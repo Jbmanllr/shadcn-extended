@@ -2,6 +2,7 @@
 
 import {
   useState,
+  useMemo,
   useLayoutEffect,
   useCallback,
   useRef,
@@ -13,6 +14,7 @@ import {
   type ReactNode,
 } from "react"
 import { cn } from "cn"
+import { useRender } from "@base-ui/react/use-render"
 import {
   DropdownMenuGroup,
   DropdownMenuLabel,
@@ -22,6 +24,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import {
   NativeNavSessionContext,
+  NativeNavLink,
   NavLink,
   NavSection,
   type NavSectionProps,
@@ -147,6 +150,9 @@ function sectionEntry(
   )
   return {
     key,
+    empty: (
+      <NativeNavSessionContext value="hidden">{item}</NativeNavSessionContext>
+    ),
     row: (
       <NativeNavSessionContext value={session?.native ?? null}>
         {item}
@@ -172,7 +178,10 @@ function sectionEntry(
       </DropdownMenuGroup>
     ) : (
       <DropdownMenuSub {...session?.sub(value)}>
+        {/* The coordinated submenu shares the session's path and focus.
+            Independent child popups must still defer a Surface Swap. */}
         <DropdownMenuSubTrigger
+          data-adaptive-inline={session ? "" : undefined}
           data-adaptive-focus={key}
           data-active={active ? "" : undefined}
           className="data-active:bg-muted"
@@ -189,6 +198,77 @@ function sectionEntry(
       </DropdownMenuSub>
     ),
   }
+}
+
+// Keep Base UI's composite registration on the stable list item. Only the
+// live control owns the consumer ref, handlers and router. Arrow keys land on
+// the list item and immediately continue to that control.
+function LinkSlot({
+  ref,
+  children,
+  onFocus,
+}: {
+  ref?: React.Ref<HTMLElement> | undefined
+  children?: ReactNode
+  onFocus?: React.FocusEventHandler<HTMLElement> | undefined
+}) {
+  return (
+    <NavigationMenuItem
+      ref={useMergedRefs(ref)}
+      hidden={!children}
+      tabIndex={children ? -1 : undefined}
+      onFocus={(event) => {
+        const slot = event.currentTarget
+        if (slot === event.target)
+          slot.querySelector<HTMLElement>("a,button")?.focus()
+        else if (slot.contains(event.target)) onFocus?.(event)
+      }}
+    >
+      {children}
+    </NavigationMenuItem>
+  )
+}
+
+function RowAnchor({
+  link,
+  props,
+}: {
+  link: NavLinkProps
+  props: ComponentProps<"a">
+}) {
+  return useRender({
+    defaultTagName: "a",
+    render: link.render,
+    ref: link.ref,
+    state: { active: link.active ?? false },
+    props: { ...props },
+  })
+}
+
+function LinkItem({ link }: { link?: NavLinkProps }) {
+  return (
+    <NativeNavLink
+      {...link}
+      ref={undefined}
+      render={({ ref, ...props }) => (
+        <LinkSlot ref={ref}>
+          {link && <RowAnchor link={link} props={props} />}
+        </LinkSlot>
+      )}
+    />
+  )
+}
+
+function triggerItem(panel: ((className?: string) => ReactNode) | null) {
+  return (
+    <NavigationMenuLink
+      render={({ ref, className, onFocus }) => (
+        <LinkSlot ref={ref} onFocus={onFocus}>
+          {panel?.(className)}
+        </LinkSlot>
+      )}
+    />
+  )
 }
 
 function navigationEntry(
@@ -208,7 +288,10 @@ function navigationEntry(
   const link = child.props as NavLinkProps
   const probe = path.length ? null : linkProbe(link)
   if (!path.length && !probe) return null
-  return overflowLink({ row: child, item: child, link, probe, path })
+  const entry = overflowLink({ row: child, item: child, link, probe, path })
+  return path.length
+    ? entry
+    : { ...entry, row: <LinkItem link={link} />, empty: <LinkItem /> }
 }
 
 type NativeRoot = ComponentProps<typeof NavigationMenu>
@@ -324,7 +407,12 @@ export function useNavigationMenuOverflow({
           parents.length &&
           event.target.closest('[role="menu"]')
         )
-          visit([...parents].reverse())
+          visit((previous) =>
+            previous.length === parents.length &&
+            previous.every((part, i) => part === parents.at(-1 - i))
+              ? previous
+              : [...parents].reverse(),
+          )
         confirmIntent()
       }
     },
@@ -426,15 +514,21 @@ export function NavigationMenuOverflowList({
   session,
   ...props
 }: NavigationMenuOverflowListProps) {
+  const entries = useMemo(
+    () =>
+      overflowChildren(children).map((child) =>
+        navigationEntry(child, [], session),
+      ),
+    [children, session],
+  )
   const list = useOverflowList<HTMLUListElement>({
-    entries: overflowChildren(children).map((child) =>
-      navigationEntry(child, [], session),
-    ),
+    entries,
     handoff: session?.handoff,
     fallback: children,
     className,
     policy: suffix,
-    renderTrigger: (button) => <NavigationMenuLink render={button} />,
+    triggerItem,
+    renderTriggerProbe: linkProbe,
     triggerLabel,
     triggerIcon,
     triggerWidth,

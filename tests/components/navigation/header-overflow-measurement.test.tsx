@@ -86,6 +86,39 @@ function hrefs(names: string[]) {
   return names.map((name) => "#" + name.toLowerCase())
 }
 
+it("Header overflow measurement recovers when column gaps change between zero and a percentage", async () => {
+  const reads = trackOverflowReads()
+  await render(<Header adaptive={false} />)
+  const lists = [
+    ["NavigationMenu", document.querySelector<HTMLElement>("header ul")!],
+    ["Breadcrumb", document.querySelector<HTMLElement>("header ol")!],
+  ] as const
+  for (const [, list] of lists) {
+    list.style.columnGap = "0px"
+    list.parentElement!.style.width = "200px"
+  }
+  await nextFrames()
+  for (const [, list] of lists)
+    expect(list.querySelector("button")).not.toBeNull()
+  for (const gap of ["5%", "0px"]) {
+    reads.reset()
+    for (const [, list] of lists) list.style.columnGap = gap
+    await nextFrames()
+    for (const [name, list] of lists) {
+      checkOverflow(name, "gap " + gap, {
+        ...reads.counts(list),
+        spacingChanged: true,
+        affectedBoxes: new Set(),
+        affectedStyles: new Set([list]),
+      })
+      expect(getComputedStyle(list).overflowX).toBe(
+        gap === "5%" ? "auto" : "visible",
+      )
+      expect(Boolean(list.querySelector("button"))).toBe(gap === "0px")
+    }
+  }
+})
+
 it.each(["standalone", "adaptive"])(
   "Header overflow measurement keeps %s allocations, focus and sessions independent",
   async (presentation) => {

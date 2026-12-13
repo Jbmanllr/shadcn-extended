@@ -575,6 +575,39 @@ describe("Breadcrumb overflow measurement with Adaptive", () => {
     await page.viewport(1280, 900)
   })
 
+  it.each(["ltr", "rtl"])(
+    "keeps the closed trigger focused across both Surface changes in %s",
+    async (dir) => {
+      await page.viewport(1024, 800)
+      await render(
+        <div dir={dir}>
+          <BrowseAncestors maxWidth={208} />
+        </div>,
+      )
+      const home = page.getByRole("link", { name: "Home" })
+      const trigger = page.getByRole("button", {
+        name: "Show project ancestors",
+      })
+      await expect.element(trigger).toBeVisible()
+      home.element().focus()
+      await pressTab()
+      await expect.element(trigger).toHaveFocus()
+      for (const [width, popup] of [
+        [390, "dialog"],
+        [1024, "menu"],
+      ] as const) {
+        await page.viewport(width, 800)
+        await expect.element(trigger).toHaveAttribute("aria-haspopup", popup)
+        await expect.element(trigger).toHaveFocus()
+        await expect.element(trigger).toHaveAttribute("aria-expanded", "false")
+      }
+      home.element().focus()
+      await page.viewport(390, 800)
+      await expect.element(trigger).toHaveAttribute("aria-haspopup", "dialog")
+      await expect.element(home).toHaveFocus()
+    },
+  )
+
   it("keeps the recipe's trail, named destinations and focus across a Surface Swap in each direction", async () => {
     await page.viewport(1024, 800)
     await document.fonts.load('14px "Geist Variable"')
@@ -818,10 +851,11 @@ describe("Breadcrumb overflow measurement with Adaptive", () => {
     const ancestors = page.getByRole("navigation", { name: "Ancestors" })
     const atlas = ancestors.getByRole("link", { name: "Atlas" })
     await expect.element(atlas).toHaveFocus()
-    expect(visible()).toEqual(["Home", "…", "Settings"])
     await expect
       .element(ancestors.getByRole("link", { name: "API", exact: true }))
       .toHaveAttribute("href", "/api")
+    expect(visible()).toEqual(["Home", "…", "Settings"])
+    await expect.element(atlas).toHaveFocus()
     expect(ref.current).toBe(atlas.element())
     expect(document.querySelectorAll("#atlas")).toHaveLength(1)
     await ancestors.getByRole("link", { name: "Projects" }).click()
@@ -872,3 +906,195 @@ describe("Breadcrumb overflow measurement with Adaptive", () => {
     await expect.element(trigger).toHaveFocus()
   })
 })
+
+it("tracks the link following a destination without href", async () => {
+  await render(
+    <Trail
+      links={[
+        { href: undefined, tabIndex: 0, ...{ "data-adaptive-focus": "first" } },
+      ]}
+    />,
+  )
+  await nextFrames()
+  const next = page.getByRole("link", { name: "Projects" })
+  next.element().focus()
+  await resize(236)
+  await expect.element(button()).toHaveFocus()
+  await resize(480)
+  await expect.element(next).toHaveFocus()
+})
+it("returns to the trigger after a veto when the next link stays hidden", async () => {
+  let veto = true
+  const close = vi.fn()
+  await render(
+    <Trail
+      width={136}
+      onOpenChange={(open, details) => {
+        if (open) return
+        close()
+        if (veto) details.cancel()
+      }}
+    />,
+  )
+  await nextFrames()
+  button().element().focus()
+  await userEvent.keyboard("{Enter}")
+  await expect.element(item("Home")).toHaveFocus()
+  await resize(236)
+  expect(close).toHaveBeenCalledOnce()
+  await userEvent.keyboard("{ArrowDown}")
+  await expect.element(item("Projects")).toHaveFocus()
+  veto = false
+  await userEvent.keyboard("{Escape}")
+  await expect.element(button()).toHaveFocus()
+  await userEvent.keyboard("{Enter}")
+  await expect.element(item("Projects")).toHaveFocus()
+})
+
+it.each(["dropdown", "drawer"] as const)(
+  "follows a reordered destination across the same range in the %s recipe",
+  async (surface) => {
+    const folders = path.map((name) => [name, "#" + name] as const)
+    const trail = (ancestors: typeof folders) => (
+      <BrowseAncestors
+        responsive={{ base: surface }}
+        maxWidth={208}
+        ancestors={ancestors}
+      />
+    )
+    const { rerender } = await render(trail(folders))
+    await nextFrames()
+    page
+      .getByRole("button", { name: "Show project ancestors" })
+      .element()
+      .focus()
+    await userEvent.keyboard("{Enter}")
+    const atlas = page.getByRole(surface === "dropdown" ? "menuitem" : "link", {
+      name: "Atlas",
+    })
+    await expect.element(atlas).toBeVisible()
+    atlas.element().focus()
+    await rerender(trail([folders[2], folders[1], folders[0], folders[3]]))
+    await expect
+      .poll(
+        () => row().querySelector('[href="#Atlas"]') === document.activeElement,
+      )
+      .toBe(true)
+  },
+)
+
+it.each(["dropdown", "drawer"] as const)(
+  "keeps Atlas focused when the path changes length in the %s recipe",
+  async (surface) => {
+    const trail = (names: string[]) => (
+      <BrowseAncestors
+        responsive={{ base: surface }}
+        maxWidth={208}
+        ancestors={names.map((name) => [name, "#" + name])}
+      />
+    )
+    const { rerender } = await render(trail(path))
+    await nextFrames()
+    page
+      .getByRole("button", { name: "Show project ancestors" })
+      .element()
+      .focus()
+    await userEvent.keyboard("{Enter}")
+    const atlas = page.getByRole(surface === "dropdown" ? "menuitem" : "link", {
+      name: "Atlas",
+    })
+    await expect.element(atlas).toBeVisible()
+    const focused = atlas.element()
+    focused.focus()
+    for (const names of [[...path, "Bench"], path.slice(0, -1)]) {
+      await rerender(trail(names))
+      await nextFrames()
+      expect(document.activeElement).toBe(focused)
+      expect(row().querySelector("button")?.ariaExpanded).toBe("true")
+    }
+  },
+)
+
+it("Breadcrumb overflow measurement includes live separator padding when the content stays fixed", async () => {
+  const reads = trackOverflowReads()
+  await render(<Trail />)
+  await nextFrames()
+  expect(visible()).toEqual([...path, "Settings"])
+  const separators = row().querySelectorAll<HTMLElement>(
+    "[data-slot=breadcrumb-separator]",
+  )
+  const last = separators[separators.length - 1]
+  reads.reset()
+  for (const separator of separators) separator.style.paddingInline = "10px"
+  await nextFrames()
+  checkOverflow("Breadcrumb", "separator padding", {
+    ...reads.counts(row()),
+    affectedBoxes: new Set([last]),
+    affectedStyles: new Set(),
+  })
+  expect(visible()).toEqual(["Home", "…", "API", "Settings"])
+  expect(row().scrollWidth).toBeLessThanOrEqual(row().clientWidth)
+  for (const separator of separators) separator.style.paddingInline = ""
+  await nextFrames()
+  expect(visible()).toEqual([...path, "Settings"])
+})
+
+it.each(["element", "function"])(
+  "Breadcrumb overflow measurement follows sizing on %s router render without mounting a second link",
+  async (kind) => {
+    const ref = createRef<HTMLAnchorElement>()
+    function pathWithStyle(style: React.CSSProperties) {
+      return (
+        <MemoryRouter>
+          <Breadcrumb>
+            <BreadcrumbOverflowList
+              style={{ width: 180, columnGap: 0 }}
+              separator={<Divider />}
+            >
+              <BreadcrumbItem>
+                <BreadcrumbLink
+                  id="router"
+                  ref={ref}
+                  data-adaptive-focus="projects"
+                  render={
+                    kind === "element" ? (
+                      <Link to="/projects" style={style} />
+                    ) : (
+                      (props) => (
+                        <Link {...props} to="/projects" style={style} />
+                      )
+                    )
+                  }
+                >
+                  Projects
+                </BreadcrumbLink>
+              </BreadcrumbItem>
+              <BreadcrumbItem style={{ width: 90 }}>
+                <BreadcrumbPage>Settings</BreadcrumbPage>
+              </BreadcrumbItem>
+            </BreadcrumbOverflowList>
+          </Breadcrumb>
+        </MemoryRouter>
+      )
+    }
+    const { rerender } = await render(pathWithStyle({}))
+    await nextFrames()
+    expect(visible()).toEqual(["Projects", "Settings"])
+    for (const style of [{ paddingInline: 32 }, { fontSize: 28 }]) {
+      await rerender(pathWithStyle(style))
+      await nextFrames()
+      expect(visible()).toEqual(["…", "Settings"])
+      expect(ref.current).toBeNull()
+      expect(document.querySelectorAll("#router")).toHaveLength(0)
+      await resize(300)
+      expect(visible()).toEqual(["Projects", "Settings"])
+      expect(document.querySelectorAll("#router")).toHaveLength(1)
+      expect(ref.current).toBe(
+        page.getByRole("link", { name: "Projects" }).element(),
+      )
+      await rerender(pathWithStyle({}))
+      await resize(180)
+      expect(visible()).toEqual(["Projects", "Settings"])
+    }
+  },
+)

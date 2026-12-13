@@ -3,7 +3,7 @@
   "type": "registry:ui",
   "title": "Navigation Menu Overflow List",
   "description": "Keep the leading NavigationMenu links and sections that fit and move the rest into one dropdown as the available width changes.",
-  "dependencies": ["cn"],
+  "dependencies": ["@base-ui/react", "cn"],
   "registryDependencies": [
     "navigation-menu",
     "dropdown-menu",

@@ -208,3 +208,50 @@ it("compares per-source maxima from each passing public host against the promote
     )
   }
 })
+
+it("requires both header presentations even when both browsers omit the same case", () => {
+  const file =
+    "tests/components/navigation/header-overflow-measurement.test.tsx"
+  const header = new Map([[file, "Header overflow measurement"]])
+  const measurements = [
+    "Header overflow measurement keeps standalone allocations, focus and sessions independent",
+    "Header overflow measurement keeps adaptive allocations, focus and sessions independent",
+    "Header overflow measurement recovers when column gaps change between zero and a percentage",
+  ].map((name) => ({ file, name, state: "passed" }))
+  for (const engine of ["chromium", "webkit"]) {
+    const run = { engine, register: "" }
+    expect(
+      verifyOverflowCases(header, measurements, measurements, undefined, run),
+    ).toEqual(measurements.map(({ name }) => `${file} > ${name}`).sort())
+    for (const missing of measurements) {
+      const remaining = measurements.filter((item) => item !== missing)
+      const wrong = [
+        ...remaining,
+        { ...missing, name: missing.name + " unrelated" },
+      ]
+      expect(() =>
+        verifyOverflowCases(header, wrong, wrong, undefined, run),
+      ).toThrow(missing.name)
+      expect(() =>
+        verifyOverflowCases(header, measurements, remaining, undefined, run),
+      ).toThrow(missing.name)
+    }
+  }
+})
+
+it("requires the adaptive measurement alongside standalone measurements in each public project", () => {
+  const name = "Breadcrumb overflow measurement"
+  for (const [project, missing] of [
+    ["unit", "reuses the adaptive Surface policy as ancestors move"],
+    [
+      "components",
+      "with Adaptive > uses the same cache and preserves the focused link over consecutive width changes",
+    ],
+  ]) {
+    const file = `tests/${project}/navigation/breadcrumb-overflow-measurement.test.tsx`
+    const other = [{ file, name: name + " unrelated", state: "passed" }]
+    expect(() =>
+      verifyOverflowCases(new Map([[file, name]]), other, other),
+    ).toThrow(missing)
+  }
+})

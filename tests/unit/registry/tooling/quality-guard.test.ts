@@ -355,3 +355,31 @@ it("protects the floor, owner approval policy and secondary limits in the Git di
     expect(inspect(1, "HEAD~1")).toContain("floor")
   })
 })
+
+it("protects registrations and assertions in test helpers without granting suppression allowances", async () => {
+  await history(({ write, commit, inspect }) => {
+    const recipe = "apps/docs/tests/browser/recipe-navigation.ts"
+    const studio = "apps/docs/tests/browser/adaptive-studio.ts"
+    const helper = "tests/setup/browser-helpers.ts"
+    const registration = 'it.each(["wide", "narrow"])("follows %s", visit)'
+    const assertion =
+      'await expect.poll(() => trigger.textContent()).toContain("Home")'
+    write(recipe, [registration])
+    write(studio, [assertion])
+    write(helper, ["expect(bounds.width).toBeGreaterThan(0)"])
+    commit()
+    write(recipe, [registration.replace("it.each", "it.skip.each")])
+    write(studio, [])
+    write(helper, ["// @ts-expect-error number is forbidden for label"])
+    write("apps/docs/src/page.ts", [
+      registration.replace("it.each", "it.skip.each"),
+    ])
+    const report = inspect(1)
+    expect(report).toContain(recipe + ":1 skip or focus")
+    expect(report).toContain(studio + " changed coverage")
+    expect(report).toContain(studio + " missing replacement")
+    expect(report).toContain(helper + " changed coverage")
+    expect(report).toContain(helper + ":1 suppression")
+    expect(report).not.toContain("page.ts")
+  })
+})
