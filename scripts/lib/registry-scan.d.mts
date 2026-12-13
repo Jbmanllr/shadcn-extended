@@ -62,6 +62,22 @@ export declare function extractImportSpecifiers(
   fileName?: string,
 ): string[]
 
+export interface RegistrySources {
+  readonly rootDir?: string | undefined
+  readonly parsedSourceByRelPath?:
+    ReadonlyMap<string, ts.SourceFile> | undefined
+  readonly specifiersByRelPath?:
+    ReadonlyMap<string, readonly string[]> | undefined
+}
+
+export declare function readRegistryFileSpecifiers(
+  file: {
+    readonly path?: string | undefined
+    readonly content?: string | undefined
+  },
+  sources: RegistrySources,
+): readonly string[]
+
 export declare function detectDependencyCycles(
   graph: ReadonlyMap<string, Iterable<string>>,
   label: string,

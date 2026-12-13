@@ -48,7 +48,7 @@ import {
   BARREL_FILENAMES,
   collectModuleSpecifierSites,
   detectDependencyCycles,
-  extractImportSpecifiers,
+  readRegistryFileSpecifiers,
   FORBIDDEN_PACKAGES,
   getNpmPackageName,
   getRegistryLayerRoot,
@@ -1074,13 +1074,9 @@ export function validateDocsSources(
 
 export function validateManifestDependencySync(
   items,
-  {
-    rootDir: scanRootDir = rootDir,
-    stockUiNames = new Set(),
-    parsedSourceByRelPath,
-    specifiersByRelPath,
-  } = {},
+  { rootDir: scanRootDir = rootDir, stockUiNames = new Set(), ...cache } = {},
 ) {
+  const sources = { rootDir: scanRootDir || ".", ...cache }
   const errors = []
   const itemByName = new Map()
   const aliasToOwner = new Map()
@@ -1226,29 +1222,7 @@ export function validateManifestDependencySync(
       if (typeof file?.path !== "string") {
         continue
       }
-      const filePosix = toPosixPath(file.path)
-      let specifiers
-      if (typeof file.content === "string") {
-        specifiers = extractImportSpecifiers(file.content, file.path)
-      } else {
-        const cachedSpecifiers = specifiersByRelPath?.get(filePosix)
-        if (cachedSpecifiers !== undefined) {
-          specifiers = cachedSpecifiers
-        } else {
-          const parsedSource = parsedSourceByRelPath?.get(filePosix)
-          if (parsedSource !== undefined) {
-            specifiers = extractImportSpecifiers(parsedSource, file.path)
-          } else {
-            const fullPath = path.join(scanRootDir, file.path)
-            if (!fs.existsSync(fullPath)) {
-              continue
-            }
-            const content = fs.readFileSync(fullPath, "utf8")
-            specifiers = extractImportSpecifiers(content, file.path)
-          }
-        }
-      }
-      for (const spec of specifiers) {
+      for (const spec of readRegistryFileSpecifiers(file, sources)) {
         if (spec.startsWith("@/")) {
           const normalized = stripSourceExtension(spec)
           const owner = aliasToOwner.get(normalized)
@@ -1404,7 +1378,6 @@ export function runRegistryInvariants() {
   const registryFiles = walkFiles(registryDir)
   const rscSourceEntries = []
   const registrySourceByRelPath = new Map()
-  const parsedSourceByRelPath = new Map()
   const specifiersByRelPath = new Map()
   for (const filePath of registryFiles) {
     const relPath = toPosixPath(path.relative(rootDir, filePath))
@@ -1430,7 +1403,6 @@ export function runRegistryInvariants() {
       const content = fs.readFileSync(filePath, "utf8")
       registrySourceByRelPath.set(relPath, content)
       const parsedSource = parseWithParents(content, relPath)
-      parsedSourceByRelPath.set(relPath, parsedSource)
       rscSourceEntries.push({
         relPath,
         source: content,
@@ -1610,13 +1582,8 @@ export function runRegistryInvariants() {
     }),
   )
 
-  errors.push(
-    ...validateCrossTargetIsolation(loadedManifestEntries, {
-      rootDir,
-      parsedSourceByRelPath,
-      specifiersByRelPath,
-    }),
-  )
+  const sources = { rootDir, specifiersByRelPath }
+  errors.push(...validateCrossTargetIsolation(loadedManifestEntries, sources))
 
   errors.push(
     ...validateManifestFilesCoverage(
@@ -1654,18 +1621,14 @@ export function runRegistryInvariants() {
   }
   errors.push(
     ...validateManifestDependencySync(assembledRegistry.items, {
-      rootDir,
+      ...sources,
       stockUiNames,
-      parsedSourceByRelPath,
-      specifiersByRelPath,
     }),
   )
   errors.push(
     ...validateCapabilityIsolation(itemByName, {
-      rootDir,
+      ...sources,
       strictRuleKeys: true,
-      parsedSourceByRelPath,
-      specifiersByRelPath,
     }),
   )
 

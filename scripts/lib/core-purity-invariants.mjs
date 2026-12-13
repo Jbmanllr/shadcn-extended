@@ -1,5 +1,3 @@
-import fs from "node:fs"
-import path from "node:path"
 import ts from "typescript"
 
 import { ICON_LIBRARY_PACKAGES } from "./capability-isolation.mjs"
@@ -13,7 +11,7 @@ import {
   resolveStaticKeyExpr,
 } from "./css-invariants-ast.mjs"
 import {
-  extractImportSpecifiers,
+  readRegistryFileSpecifiers,
   moduleReference,
   FORBIDDEN_PACKAGES,
   getRegistryLayerRoot,
@@ -522,8 +520,9 @@ export function validateCoreManifestPurity(item, relManifest) {
 
 export function validateCrossTargetIsolation(
   manifestEntries,
-  { rootDir = ROOT_DIR, parsedSourceByRelPath, specifiersByRelPath } = {},
+  { rootDir = ROOT_DIR, ...cache } = {},
 ) {
+  const sources = { rootDir: rootDir || ".", ...cache }
   const errors = []
   const ownerLayerByItemName = new Map()
   const ownerLayersByAlias = new Map()
@@ -611,31 +610,7 @@ export function validateCrossTargetIsolation(
         continue
       }
       const filePosix = toPosixPath(file.path)
-      let specifiers
-      if (typeof file.content === "string") {
-        specifiers = extractImportSpecifiers(file.content, file.path)
-      } else {
-        const cachedSpecifiers = specifiersByRelPath?.get(filePosix)
-        if (cachedSpecifiers !== undefined) {
-          specifiers = cachedSpecifiers
-        } else {
-          const parsedSource = parsedSourceByRelPath?.get(filePosix)
-          if (parsedSource !== undefined) {
-            specifiers = extractImportSpecifiers(parsedSource, file.path)
-          } else {
-            const fullPath = path.join(rootDir, file.path)
-            if (!fs.existsSync(fullPath)) {
-              continue
-            }
-            specifiers = extractImportSpecifiers(
-              fs.readFileSync(fullPath, "utf8"),
-              file.path,
-            )
-          }
-        }
-      }
-
-      for (const spec of specifiers) {
+      for (const spec of readRegistryFileSpecifiers(file, sources)) {
         if (!spec.startsWith("@/")) {
           continue
         }

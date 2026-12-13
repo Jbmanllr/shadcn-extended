@@ -3,6 +3,7 @@ import os from "node:os"
 import path from "node:path"
 import { describe, expect, it, vi } from "vitest"
 
+import { withTempDir } from "../../../setup/registry-test-helpers"
 import {
   assembleRegistryObject,
   discoverManifestPaths,
@@ -11,6 +12,7 @@ import {
   collectFoundationUiNames,
   discoverWorkspacePackageJsonPaths,
   runRegistryInvariants,
+  validateCrossTargetIsolation,
   validateLayerImport,
   validateManifestDependencySync,
   validateManifestFilesCoverage,
@@ -20,7 +22,10 @@ import {
   runDeslopPlease,
   stageWorkspaceFreeRootTree,
 } from "../../../../scripts/deslop-please.mjs"
-import { validateCapabilityIsolation } from "../../../../scripts/lib/capability-isolation.mjs"
+import {
+  resolveTransitiveRegistryGraph,
+  validateCapabilityIsolation,
+} from "../../../../scripts/lib/capability-isolation.mjs"
 import { parseWithParents } from "../../../../scripts/lib/css-invariants-ast.mjs"
 import { validateSplitSurfaceCssGovernance } from "../../../../scripts/lib/css-invariants.mjs"
 import {
@@ -982,6 +987,91 @@ describe("Gate 9 — Recursive foundation discovery & single-pass invariant scan
       }
     },
   )
+
+  const foreignEntry = {
+    relPath: "registry/sibling/ui/foreign.manifest.json",
+    item: {
+      name: "foreign",
+      files: [{ path: "registry/sibling/ui/foreign.tsx", content: "" }],
+    },
+  }
+
+  it("gives inline registry files precedence over cached imports in all three validators", () => {
+    const file = "registry/shadcn/ui/trigger.tsx"
+    const sibling = "@/components/ui/foreign"
+    const content = `import "${sibling}"; import "lucide-react"`
+    for (const inline of ["", content]) {
+      const imports = inline ? [] : [sibling, "lucide-react"]
+      const options = { specifiersByRelPath: new Map([[file, imports]]) }
+      const item = {
+        name: "trigger",
+        type: "registry:ui",
+        files: [{ path: file, content: inline }],
+      }
+      const manifestErrors = validateManifestDependencySync([item], options)
+      const capabilityErrors = validateCapabilityIsolation([item], {
+        ...options,
+        rules: { trigger: { forbiddenDirectPackages: ["lucide-react"] } },
+      })
+      const targetErrors = validateCrossTargetIsolation(
+        [
+          { relPath: "registry/shadcn/ui/trigger.manifest.json", item },
+          foreignEntry,
+        ],
+        options,
+      )
+      expect(manifestErrors).toHaveLength(inline ? 2 : 0)
+      expect(capabilityErrors).toHaveLength(inline ? 1 : 0)
+      expect(targetErrors).toHaveLength(inline ? 1 : 0)
+    }
+  })
+
+  it("treats an empty checkout root as cwd while a built graph stays offline", () => {
+    withTempDir("registry-root-", (dir) => {
+      const file = path.relative(process.cwd(), path.join(dir, "source.ts"))
+      fs.writeFileSync(file, 'import "@/components/ui/foreign"')
+      const item = {
+        name: "trigger",
+        type: "registry:ui",
+        files: [{ path: file }],
+      }
+      const sources = { rootDir: "" }
+      expect(validateManifestDependencySync([item], sources)).toHaveLength(1)
+      expect(
+        validateCrossTargetIsolation(
+          [
+            { relPath: "registry/shadcn/ui/trigger.manifest.json", item },
+            foreignEntry,
+          ],
+          sources,
+        ),
+      ).toHaveLength(1)
+      const graph = resolveTransitiveRegistryGraph(
+        "trigger",
+        new Map([["trigger", item]]),
+        "",
+      )
+      expect(graph.directDependencies.size).toBe(0)
+    })
+  })
+
+  it("reads pathless built content without resolving workspace sources unless a root is provided", () => {
+    const graph = resolveTransitiveRegistryGraph(
+      "demo",
+      new Map([
+        [
+          "demo",
+          {
+            files: [
+              { content: 'import "inline-package"' },
+              { path: "registry/shadcn/ui/pickers/time/time-picker.tsx" },
+            ],
+          },
+        ],
+      ]),
+    )
+    expect([...graph.directDependencies]).toEqual(["inline-package"])
+  })
 
   it("reuses preloaded manifests, pre-parsed ASTs, and extracted specifiers with zero disk reads in helper validators", () => {
     const syntheticPath =

@@ -15,3 +15,9 @@ Adding the missed forms to each visitor would leave future syntax changes scatte
 An installable UI entry may still be a private foundation. Examples and authored docs use the same [internal item set](../../scripts/lib/registry-scan.mjs) as catalog generation. A filename suffix alone cannot identify entries such as `picker-shell`. Implementation modules can still import a declared foundation. Other items' split files remain private. Public `ResponsiveProvider` ships with a hook.
 
 Check all authored docs in one walk. Only playgrounds have the router and Fumadocs restriction. Preserve the separate generated catalog boundary. Test imports and docs must use the four published time subpaths. Traversing above an alias root is invalid even when the workspace resolver can find that file.
+
+## Registry source lookup
+
+Manifest dependency checks, cross-target validation and capability isolation share one lookup in the registry scanner. Inline content takes precedence, including an empty file. Next use extracted imports (including an empty list), then an available syntax tree, then a checkout file. A built graph without a source root must stay independent of the checkout. The two checkout validators accept an empty directory string for the current working directory.
+
+The main scan passes the import list for each file directly. Its server analysis already retains syntax trees. A second map of the same trees added no information to the lookup. Standalone validators can still accept a parsed fixture. Item-level caching belongs to a single capability traversal batch and never outlives that run.

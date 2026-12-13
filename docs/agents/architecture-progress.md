@@ -53,6 +53,12 @@ The range baseline passed 34 cases including a new overnight restart, rejection 
 
 Before and after the migration, 153 focused unit tests passed. The four targeted Chromium files passed 31 interactions across selection and all three picker families. Registry invariants, TypeScript, lint and structural checks passed. Independent review identified a gap in reentrant request coverage. The updated 27 selection tests include distinct frame IDs and verify that both a thrown error and an outer veto preserve the nested request.
 
+#### 6. Registry file lookup · closed
+
+[ADR-0026](../adr/0026-module-references.md#registry-source-lookup) describes the single file lookup and its typed options. Replaced three fallback chains, removed the redundant parsed-source map in the main runner and shortened the capability graph arguments. Preserved standalone parsed fixtures and pathless built items.
+
+The same 53 validator cases passed before and after the migration. Independent review reproduced a regression for an explicitly empty root. Added a failing working-directory fixture, restored the two checkout validators' previous behavior and left the built graph offline. The revised 46 cases passed including the one-read-per-source and one-parse-per-manifest guards. TypeScript passed. A separate comparison against 67878abd confirmed parity for both checkout validators and capability isolation.
+
 ## Earlier audit
 
 This log records the audit through [ae8c2a65](https://github.com/Jbmanllr/shadcn-extended/commit/ae8c2a65). Counts and test results describe that revision. For current ownership and dependency checks, use the [architecture map](../architecture.md) and [quality register](../testing.md#quality-register).

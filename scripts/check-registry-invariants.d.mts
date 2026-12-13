@@ -1,7 +1,6 @@
-import type ts from "typescript"
-
 import type { ManifestEntry } from "./build-registry.mjs"
 import type { RegistryItemLike } from "./lib/capability-isolation.mjs"
+import type { RegistrySources } from "./lib/registry-scan.mjs"
 
 export {
   validateCoreManifestPurity,
@@ -64,13 +63,8 @@ export declare function validateManifestFilesCoverage(
 
 export declare function validateManifestDependencySync(
   items: readonly RegistryItemLike[],
-  options?: {
-    readonly rootDir?: string | undefined
+  options?: RegistrySources & {
     readonly stockUiNames?: ReadonlySet<string> | undefined
-    readonly parsedSourceByRelPath?:
-      ReadonlyMap<string, ts.SourceFile> | undefined
-    readonly specifiersByRelPath?:
-      ReadonlyMap<string, readonly string[]> | undefined
   },
 ): string[]
 

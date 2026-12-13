@@ -294,6 +294,29 @@ export function extractImportSpecifiers(sourceOrFile, fileName = "module.tsx") {
   return collectModuleSpecifierSites(sourceFile).map((site) => site.specifier)
 }
 
+// A built item carries its own source. In checkout scans, an empty import
+// list is a cache hit and a missing root means the caller allows no file IO.
+export function readRegistryFileSpecifiers(
+  file,
+  { rootDir, parsedSourceByRelPath, specifiersByRelPath },
+) {
+  if (typeof file.content === "string") {
+    return extractImportSpecifiers(file.content, file.path ?? "module.tsx")
+  }
+  if (typeof file.path !== "string") return []
+
+  const key = toPosixPath(file.path)
+  const cached = specifiersByRelPath?.get(key)
+  if (cached !== undefined) return cached
+  const parsed = parsedSourceByRelPath?.get(key)
+  if (parsed !== undefined) return extractImportSpecifiers(parsed, file.path)
+
+  if (!rootDir) return []
+  const fullPath = path.join(rootDir, file.path)
+  if (!fs.existsSync(fullPath)) return []
+  return extractImportSpecifiers(fs.readFileSync(fullPath, "utf8"), file.path)
+}
+
 export function detectDependencyCycles(graph, label) {
   const errors = []
   const state = new Map()
