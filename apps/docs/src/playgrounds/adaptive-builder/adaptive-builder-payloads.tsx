@@ -75,7 +75,7 @@ import {
   FacetedFilterList,
   FacetedFilterSelectAll,
 } from "@/components/ui/faceted-filter"
-import { Label } from "@/components/ui/label"
+import { Field, FieldLabel } from "@/components/ui/field"
 import { MenuList } from "@/components/ui/menu-list"
 import { NavList } from "@/components/ui/nav-list"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
@@ -261,14 +261,14 @@ function StudioDrilldownStack({ ctx }: { readonly ctx: StudioContentContext }) {
     label: string,
     key: "pushEnabled" | "quietEnabled" | "twoFactorEnabled",
   ) => (
-    <div className="flex min-h-11 items-center justify-between gap-3 px-2">
-      <Label htmlFor={id}>{label}</Label>
+    <Field orientation="horizontal" className="min-h-11">
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
       <Switch
         id={id}
         checked={ctx.state[key]}
         onCheckedChange={(checked) => ctx.patch({ [key]: checked })}
       />
-    </div>
+    </Field>
   )
   return (
     <Drilldown controller={ctx.drilldown}>
@@ -767,17 +767,15 @@ export function renderPayloadContentBody({
             }}
           >
             {FRAMEWORK_OPTIONS.map((option) => (
-              <label
+              <FieldLabel
                 key={option}
                 className={
-                  inPanel
-                    ? surfaceClasses.choice
-                    : "flex cursor-pointer items-center gap-2.5 py-0.5 text-sm font-medium leading-none"
+                  inPanel ? "min-h-11 w-full cursor-pointer" : "cursor-pointer"
                 }
               >
                 <RadioGroupItem aria-label={option} value={option} />
                 {option}
-              </label>
+              </FieldLabel>
             ))}
           </RadioGroup>
         </div>,

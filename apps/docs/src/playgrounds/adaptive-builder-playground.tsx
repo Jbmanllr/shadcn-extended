@@ -25,7 +25,13 @@ import {
   DrawerTrigger,
 } from "@/components/ui/drawer"
 import { useBreakpointValue } from "@/hooks/use-responsive-surface"
-import { Label } from "@/components/ui/label"
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field"
 import {
   Select,
   SelectContent,
@@ -196,6 +202,7 @@ function SurfaceControl({
         >
           <SelectTrigger
             size="sm"
+            id={`studio-surface-${bp}`}
             aria-label={triggerAriaLabel}
             title={triggerTitle}
             data-inherited={isExplicit ? undefined : ""}
@@ -448,12 +455,15 @@ export function AdaptiveBuilderPlayground({
       </Alert>
     ) : null
   const composition = (
-    <div className="flex min-w-0 flex-col gap-5">
-      <div className="flex min-w-0 flex-col gap-2">
-        <h2 className="text-sm font-medium">Content</h2>
+    <FieldGroup className="min-w-0">
+      <Field className="min-w-0">
+        <h2>
+          <FieldLabel htmlFor="studio-content">Content</FieldLabel>
+        </h2>
         <ButtonGroup aria-label="Content controls" className="w-full">
           <Select value={config.content.id} onValueChange={handleContentSelect}>
             <SelectTrigger
+              id="studio-content"
               aria-label={`Content, ${contentLabel}`}
               className="min-h-10 min-w-0 flex-1 lg:min-h-8"
             >
@@ -498,7 +508,7 @@ export function AdaptiveBuilderPlayground({
             />
           )}
         </ButtonGroup>
-      </div>
+      </Field>
       {notice}
       {/* Reset the Select item lists when a content change removes an option.
           Otherwise a previously opened Select can restore its initial value. */}
@@ -507,12 +517,16 @@ export function AdaptiveBuilderPlayground({
         {BUILDER_BREAKPOINTS.map((bp, index) => {
           const active = bp === liveBreakpoint
           return (
-            <div
+            <Field
               key={bp}
+              orientation="horizontal"
               aria-current={active ? "true" : undefined}
-              className="grid min-w-0 grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-2"
+              className="grid min-w-0 grid-cols-[5.5rem_minmax(0,1fr)] items-center"
             >
-              <div className="flex items-center justify-between gap-1">
+              <FieldLabel
+                htmlFor={`studio-surface-${bp}`}
+                className="w-full justify-between"
+              >
                 <span
                   className={cn(
                     "font-mono text-xs font-medium",
@@ -525,7 +539,7 @@ export function AdaptiveBuilderPlayground({
                 <span className="text-xs text-muted-foreground tabular-nums">
                   {BREAKPOINT_MIN_WIDTH_PX[bp]} px
                 </span>
-              </div>
+              </FieldLabel>
               <SurfaceControl
                 bp={bp}
                 grouped={grouped}
@@ -541,14 +555,14 @@ export function AdaptiveBuilderPlayground({
                   handleContainerSelect(target, INHERIT_VALUE)
                 }
               />
-            </div>
+            </Field>
           )
         })}
-        <p className="text-xs text-muted-foreground">
+        <FieldDescription>
           Dashed fields inherit the surface above.
-        </p>
+        </FieldDescription>
       </div>
-    </div>
+    </FieldGroup>
   )
   const inspector = (
     <div className="flex min-w-0 flex-col gap-5">
@@ -556,13 +570,13 @@ export function AdaptiveBuilderPlayground({
         composition
       ) : (
         <>
-          {" "}
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="studio-list-width" className="justify-between">
+          <Field>
+            <FieldLabel htmlFor="studio-list-width" className="justify-between">
               List width{" "}
               <span className="tabular-nums">{config.overflowWidth} px</span>
-            </Label>
+            </FieldLabel>
             <input
+              aria-describedby="studio-width-help"
               type="range"
               id="studio-list-width"
               aria-label="List width"
@@ -575,12 +589,12 @@ export function AdaptiveBuilderPlayground({
                 setConfig((prev) => ({ ...prev, overflowWidth }))
               }}
             />
-            <p className="text-sm text-foreground/75">
+            <FieldDescription id="studio-width-help">
               Limit the row width at every Breakpoint. Use the preview toolbar
               to resize the viewport.
-            </p>
-          </div>
-          <div className="flex flex-col gap-2">
+            </FieldDescription>
+          </Field>
+          <FieldGroup>
             <h2 className="text-sm font-medium">Overflow Surface</h2>
             {BUILDER_BREAKPOINTS.map((bp, index) => {
               const lowerTier =
@@ -598,11 +612,14 @@ export function AdaptiveBuilderPlayground({
                 drawer: "Drawer",
               }
               return (
-                <div
+                <Field
                   key={bp}
-                  className="grid grid-cols-[3rem_minmax(0,1fr)] items-center gap-2"
+                  orientation="horizontal"
+                  className="grid grid-cols-[3rem_minmax(0,1fr)]"
                 >
-                  <span className="text-sm font-medium">{bp}</span>
+                  <FieldLabel htmlFor={`studio-overflow-${bp}`}>
+                    {bp}
+                  </FieldLabel>
                   <Select
                     value={current}
                     items={options}
@@ -619,6 +636,7 @@ export function AdaptiveBuilderPlayground({
                     }}
                   >
                     <SelectTrigger
+                      id={`studio-overflow-${bp}`}
                       aria-label={`Overflow Surface at ${bp}`}
                       className="w-full"
                     >
@@ -634,34 +652,34 @@ export function AdaptiveBuilderPlayground({
                       </SelectGroup>
                     </SelectContent>
                   </Select>
-                </div>
+                </Field>
               )
             })}
-          </div>{" "}
-          <p className="text-sm text-foreground/75">
+          </FieldGroup>
+          <FieldDescription>
             {hasOverlay
               ? "Choose Dropdown Menu at base and inherit it everywhere for a standalone install."
               : "Standalone dropdown. Choose Drawer at any Breakpoint to include the adaptive panel."}
-          </p>
+          </FieldDescription>
         </>
       )}
       {config.overflowWidth === undefined && hasOverlay && (
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center justify-between gap-2">
-            <Label htmlFor="studio-sync-overlay">Sync overlay</Label>
-            <Switch
-              id="studio-sync-overlay"
-              aria-describedby="studio-sync-help"
-              checked={config.includeOverlaySync}
-              onCheckedChange={handleOverlaySyncChange}
-            />
-          </div>
-          <p id="studio-sync-help" className="text-sm text-foreground/75">
-            {syncOverlay
-              ? "Keep the current interaction open across widths."
-              : "Reopen after resizing to another Surface. Only saved choices carry over."}
-          </p>
-        </div>
+        <Field orientation="horizontal">
+          <FieldContent>
+            <FieldLabel htmlFor="studio-sync-overlay">Sync overlay</FieldLabel>
+            <FieldDescription id="studio-sync-help">
+              {syncOverlay
+                ? "Keep the current interaction open across widths."
+                : "Reopen after resizing to another Surface. Only saved choices carry over."}
+            </FieldDescription>
+          </FieldContent>
+          <Switch
+            id="studio-sync-overlay"
+            aria-describedby="studio-sync-help"
+            checked={config.includeOverlaySync}
+            onCheckedChange={handleOverlaySyncChange}
+          />
+        </Field>
       )}
       <details>
         <summary className="cursor-pointer text-sm font-medium">

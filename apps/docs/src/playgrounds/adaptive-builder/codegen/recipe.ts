@@ -340,6 +340,7 @@ function selectListLines(
 ): string[] {
   ctx.helpers.add("frameworks")
   ui(ctx, "radio-group", "RadioGroup RadioGroupItem")
+  ui(ctx, "field", "FieldLabel")
   const c = closeOnSelect
     ? !ctx.syncOverlay
       ? "; setOpenedAt(null)"
@@ -350,7 +351,7 @@ function selectListLines(
   return [
     `<RadioGroup aria-label="Target framework" value={${b.valueExpr} ?? FRAMEWORK_OPTIONS[0]} onValueChange={(next) => { if (typeof next === "string") { ${b.onChangeExpr}(next)${c} } }}>`,
     "  {FRAMEWORK_OPTIONS.map((option) => (",
-    `    <label key={option} className="${panel ? surfaceClasses.choice : "flex items-center gap-2"}"><RadioGroupItem aria-label={option} value={option} />{option}</label>`,
+    `    <FieldLabel key={option} className="${panel ? "min-h-11 w-full cursor-pointer" : "cursor-pointer"}"><RadioGroupItem aria-label={option} value={option} />{option}</FieldLabel>`,
     "  ))}",
     "</RadioGroup>",
   ]
@@ -1442,7 +1443,7 @@ function buildDeclarations(ctx: CodegenContext): string[] {
   if (has("project-form") || has("drilldown-body")) {
     ctx.imports.add("react", "useId", "useState")
     ui(ctx, "input", "Input")
-    ui(ctx, "label", "Label")
+    ui(ctx, "field", "Field FieldDescription FieldGroup FieldLabel")
     out.push(`  const formId = useId()
   const [projectName, setProjectName] = useState(${JSON.stringify(INITIAL_PROJECT.projectName)})
   const [projectRole, setProjectRole] = useState(${JSON.stringify(INITIAL_PROJECT.projectRole)})
@@ -1452,17 +1453,19 @@ function buildDeclarations(ctx: CodegenContext): string[] {
       event.preventDefault()
       setSavedCount(count => count + 1)
     }}>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor={formId + "-name"}>Project name</Label>
-        <Input id={formId + "-name"} name="projectName" value={projectName} onChange={(event) => setProjectName(event.target.value)} />
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor={formId + "-role"}>Owner role</Label>
-        <Input id={formId + "-role"} name="projectRole" value={projectRole} onChange={(event) => setProjectRole(event.target.value)} />
-      </div>
-      <p role="status" className="text-sm text-muted-foreground">
-        {savedCount > 0 ? "Saved (" + savedCount + ")" : "Press Enter to save changes."}
-      </p>
+      <FieldGroup>
+        <Field>
+          <FieldLabel htmlFor={formId + "-name"}>Project name</FieldLabel>
+          <Input id={formId + "-name"} name="projectName" value={projectName} onChange={(event) => setProjectName(event.target.value)} />
+        </Field>
+        <Field>
+          <FieldLabel htmlFor={formId + "-role"}>Owner role</FieldLabel>
+          <Input id={formId + "-role"} name="projectRole" value={projectRole} onChange={(event) => setProjectRole(event.target.value)} />
+        </Field>
+        <FieldDescription role="status">
+          {savedCount > 0 ? "Saved (" + savedCount + ")" : "Press Enter to save changes."}
+        </FieldDescription>
+      </FieldGroup>
     </form>
   )`)
   }
@@ -1585,7 +1588,7 @@ ${discard}
     ctx.imports.add("react", "useState", "useRef")
     ui(ctx, "button", "Button")
     ui(ctx, "checkbox", "Checkbox")
-    ui(ctx, "label", "Label")
+    ui(ctx, "field", "Field FieldLabel")
     out.push(bulkRows)
   }
 

@@ -24,9 +24,11 @@ export const bulkRows = `  const SELECTABLE_DOCS = [
       <span role="status">{selectedCount} selected {lastAction}</span>
       <ul className="divide-y rounded-lg border">
       {SELECTABLE_DOCS.map((doc) => (
-        <li key={doc.id} className="flex items-center gap-2.5 px-3 py-2 text-sm">
-          <Checkbox id={doc.id} checked={selectedIds.includes(doc.id)} onCheckedChange={() => toggleDoc(doc.id)} />
-          <Label htmlFor={doc.id}>{doc.name}</Label>
+        <li key={doc.id} className="px-3 py-2">
+          <Field orientation="horizontal">
+            <Checkbox id={doc.id} checked={selectedIds.includes(doc.id)} onCheckedChange={() => toggleDoc(doc.id)} />
+            <FieldLabel htmlFor={doc.id}>{doc.name}</FieldLabel>
+          </Field>
         </li>
       ))}
       </ul>
@@ -57,11 +59,11 @@ export function commandPalette(sync: boolean) {
 }
 export const drilldownStack = `  const [settings, setSettings] = useState({ push: true, quiet: true, twoFactor: true })
   const toggle = (key: keyof typeof settings, label: string) => (
-    <div className="flex min-h-11 items-center justify-between gap-3 px-2">
-      <Label htmlFor={formId + key}>{label}</Label>
+    <Field orientation="horizontal" className="min-h-11">
+      <FieldLabel htmlFor={formId + key}>{label}</FieldLabel>
       <Switch id={formId + key} checked={settings[key]}
         onCheckedChange={(checked) => setSettings(current => ({ ...current, [key]: checked }))} />
-    </div>
+    </Field>
   )
   const drilldownContent = (
     <Drilldown controller={drilldown}>

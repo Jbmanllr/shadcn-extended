@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useRef, useState, type Ref } from "react"
+import { useCallback, useId, useRef, useState, type Ref } from "react"
 import { Button } from "@/components/ui/button"
 import {
   Combobox,
@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/drawer"
 import { DrawerKeyboardShell } from "@/components/ui/drawer-keyboard-shell"
 import { InputGroupInput } from "@/components/ui/input-group"
+import { Field, FieldLabel } from "@/components/ui/field"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 import { useStagedValue } from "@/hooks/use-staged-value"
 
@@ -31,6 +32,7 @@ export function FindCity({
   label?: string
   ref?: Ref<HTMLInputElement>
 }) {
+  const id = useId()
   const [query, setQuery] = useState("")
   const cancel = useRef<HTMLButtonElement>(null)
   const highlighted = useRef<string | undefined>(undefined)
@@ -75,28 +77,33 @@ export function FindCity({
   const staged = overlay.commitMode === "staged"
   const inline = overlay.surface === "drawer"
   const input = (
-    <ComboboxInput
-      {...(inline ? { "data-adaptive-inline": "" } : overlay.trigger)}
-      aria-label={label}
-      className={inline ? "min-h-11 w-full [&_input]:min-h-11" : undefined}
-      placeholder="Search cities"
-      showTrigger={!inline}
-      data-adaptive-focus="city"
-      onKeyDown={(event) => {
-        if (
-          !inline &&
-          overlay.open &&
-          staged &&
-          event.key === "Tab" &&
-          !event.shiftKey &&
-          cancel.current
-        ) {
-          event.preventDefault()
-          cancel.current.focus()
-        }
-      }}
-      render={<InputGroupInput ref={ref} />}
-    />
+    <Field className="w-auto">
+      <FieldLabel htmlFor={id} className="sr-only">
+        {label}
+      </FieldLabel>
+      <ComboboxInput
+        id={id}
+        {...(inline ? { "data-adaptive-inline": "" } : overlay.trigger)}
+        className={inline ? "min-h-11 w-full [&_input]:min-h-11" : undefined}
+        placeholder="Search cities"
+        showTrigger={!inline}
+        data-adaptive-focus="city"
+        onKeyDown={(event) => {
+          if (
+            !inline &&
+            overlay.open &&
+            staged &&
+            event.key === "Tab" &&
+            !event.shiftKey &&
+            cancel.current
+          ) {
+            event.preventDefault()
+            cancel.current.focus()
+          }
+        }}
+        render={<InputGroupInput ref={ref} />}
+      />
+    </Field>
   )
   const choices = (
     <>

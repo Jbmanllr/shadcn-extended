@@ -86,6 +86,7 @@ export function schedulingRecipes(getBrowser: () => Browser) {
             )
             expect(message).not.toBe("")
             expect(await error.innerText()).toContain(message)
+            expect(await error.getAttribute("data-slot")).toBe("field-error")
             const id = await error.getAttribute("id")
             expect(id).toBeTruthy()
             expect(await input.getAttribute("aria-errormessage")).toBe(id)

@@ -4,7 +4,14 @@ import { useId } from "react"
 import { RotateCcwIcon, SlidersHorizontalIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
-import { Label } from "@/components/ui/label"
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+  FieldTitle,
+} from "@/components/ui/field"
 import {
   Popover,
   PopoverContent,
@@ -152,8 +159,8 @@ function SegmentedSetting<TValue extends string>({
   onValueChange,
 }: SegmentedSettingProps<TValue>) {
   return (
-    <div className="flex flex-col gap-1.5">
-      <span className="text-xs font-medium text-foreground">{label}</span>
+    <Field>
+      <FieldTitle>{label}</FieldTitle>
       <ToggleGroup
         variant="outline"
         size="sm"
@@ -182,7 +189,7 @@ function SegmentedSetting<TValue extends string>({
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
-    </div>
+    </Field>
   )
 }
 
@@ -202,22 +209,23 @@ function SwitchSettingRow({
   onCheckedChange,
 }: SwitchSettingRowProps) {
   return (
-    <div className="flex items-start justify-between gap-3">
-      <div className="flex min-w-0 flex-col gap-0.5">
-        <Label htmlFor={id} className="cursor-pointer">
+    <Field orientation="horizontal">
+      <FieldContent className="min-w-0">
+        <FieldLabel htmlFor={id} className="cursor-pointer">
           {label}
-        </Label>
+        </FieldLabel>
         {description !== undefined ? (
-          <p className="text-xs text-muted-foreground">{description}</p>
+          <FieldDescription id={id + "-help"}>{description}</FieldDescription>
         ) : null}
-      </div>
+      </FieldContent>
       <Switch
         id={id}
+        aria-describedby={description === undefined ? undefined : id + "-help"}
         size="sm"
         checked={checked}
         onCheckedChange={onCheckedChange}
       />
-    </div>
+    </Field>
   )
 }
 
@@ -430,7 +438,7 @@ export function ContainerSettingsPopover({
 
         <Separator />
 
-        <div className="flex flex-col gap-3">
+        <FieldGroup>
           {meta.supportsEdge ? (
             <SegmentedSetting
               label={
@@ -547,7 +555,7 @@ export function ContainerSettingsPopover({
               Renders native {contentMeta.shortLabel} popup.
             </p>
           ) : null}
-        </div>
+        </FieldGroup>
 
         <SettingsPopoverFooter
           breakpoint={breakpoint}
@@ -606,7 +614,7 @@ export function ContentSettingsPopover({
 
         <Separator />
 
-        <div className="flex flex-col gap-3">
+        <FieldGroup>
           {meta.supportsTabsOrientation ? (
             <SegmentedSetting
               label="Tabs orientation"
@@ -668,7 +676,7 @@ export function ContentSettingsPopover({
               }}
             />
           ) : null}
-        </div>
+        </FieldGroup>
       </PopoverContent>
     </Popover>
   )

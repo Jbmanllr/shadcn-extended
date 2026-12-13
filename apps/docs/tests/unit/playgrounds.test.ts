@@ -696,7 +696,8 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     const targets = url.split(" ").slice(4)
     expect(targets).toContain("drawer")
     expect(targets).toContain("input")
-    expect(targets).toContain("label")
+    expect(targets).toContain("field")
+    expect(targets).not.toContain("label")
     expect(targets).toContain("https://studio.example/r/adaptive.json")
     expect(
       targets.filter(

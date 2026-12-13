@@ -118,7 +118,7 @@ export const recipes: readonly Recipe[] = [
       "Pick an hour and minute or type a 24-hour time. Apply updates the opens field. Cancel discards your edits. Change defaultValue to start at a different time.",
     related: ["time-picker", "popover", "drawer"],
     keywords: "mobile time picker columns",
-    dependencies: [...popoverParts, "adaptive", "time-picker"],
+    dependencies: [...popoverParts, "adaptive", "field", "time-picker"],
   },
   {
     slug: "choose-time",
@@ -131,7 +131,7 @@ export const recipes: readonly Recipe[] = [
     instructions: pickerInstructions,
     keywords: "time picker TimePicker",
     related: ["time-picker", "popover"],
-    dependencies: [...popoverParts, "time-picker"],
+    dependencies: [...popoverParts, "field", "time-picker"],
   },
   {
     slug: "schedule-window",
@@ -213,6 +213,7 @@ export const recipes: readonly Recipe[] = [
     dependencies: [
       "adaptive",
       "use-adaptive-overlay",
+      "field",
       "select",
       "drawer",
       "radio-group",
@@ -234,6 +235,7 @@ export const recipes: readonly Recipe[] = [
       "use-staged-value",
       "button",
       "combobox",
+      "field",
       "input-group",
       "drawer",
       "drawer-keyboard-shell",

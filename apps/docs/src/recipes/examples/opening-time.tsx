@@ -1,5 +1,6 @@
 "use client"
 
+import { useId } from "react"
 import { Adaptive } from "@/components/ui/adaptive"
 import { Button } from "@/components/ui/button"
 import {
@@ -27,6 +28,7 @@ import {
   TimePickerPanel,
   TimePickerValue,
 } from "@/components/ui/time-picker"
+import { Field, FieldLabel } from "@/components/ui/field"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 
 export function OpeningTime({
@@ -34,6 +36,7 @@ export function OpeningTime({
 }: {
   defaultValue?: string
 }) {
+  const id = useId()
   const overlay = useAdaptiveOverlay({ nativeSurface: "popover" })
   const trigger = (
     <Button type="button" className="min-h-11">
@@ -42,7 +45,16 @@ export function OpeningTime({
   )
   const panel = (
     <TimePickerPanel className="min-h-0 overflow-hidden px-4 pt-3">
-      <TimePickerInput data-adaptive-focus="time" aria-label="Opening time" />
+      <Field>
+        <FieldLabel className="sr-only" id={id + "-label"} htmlFor={id}>
+          Opening time
+        </FieldLabel>
+        <TimePickerInput
+          id={id}
+          data-adaptive-focus="time"
+          aria-labelledby={id + "-label"}
+        />
+      </Field>
       <TimePickerColumns />
     </TimePickerPanel>
   )

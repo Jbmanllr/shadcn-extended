@@ -31,13 +31,15 @@ import {
   TimePickerInput,
   TimePickerSlots,
 } from "@/components/ui/time-picker"
+import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 
 const min = "09:00"
 const max = "11:00"
 
 export function ChooseTime({ label = "Choose time" }: { label?: string }) {
-  const errorId = useId()
+  const id = useId()
+  const errorId = id + "-error"
   const input = useRef<HTMLInputElement>(null)
   const [message, setMessage] = useState("")
   const overlay = useAdaptiveOverlay({
@@ -52,21 +54,22 @@ export function ChooseTime({ label = "Choose time" }: { label?: string }) {
   )
   const panel = (
     <TimePickerPanel>
-      <TimePickerInput
-        ref={input}
-        data-adaptive-focus="time"
-        aria-label="Meeting time"
-        aria-errormessage={errorId}
-        containerClassName="peer"
-      />
-      <p
-        id={errorId}
-        role="alert"
-        className="mt-2 hidden text-sm text-destructive peer-data-invalid:block"
-      >
-        {message}. Choose a time from {min} to {max}.
-      </p>
-
+      <Field>
+        <FieldLabel className="sr-only" id={id + "-label"} htmlFor={id}>
+          Meeting time
+        </FieldLabel>
+        <TimePickerInput
+          id={id}
+          ref={input}
+          data-adaptive-focus="time"
+          aria-labelledby={id + "-label"}
+          aria-errormessage={errorId}
+          containerClassName="peer"
+        />
+        <FieldError id={errorId} className="hidden peer-data-invalid:block">
+          {message}. Choose a time from {min} to {max}.
+        </FieldError>
+      </Field>
       <TimePickerSlots />
     </TimePickerPanel>
   )

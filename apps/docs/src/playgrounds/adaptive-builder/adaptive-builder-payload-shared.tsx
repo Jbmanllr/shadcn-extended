@@ -18,7 +18,12 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { createFacetItems } from "@/components/ui/faceted-filter"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
+import {
+  Field,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field"
 import { MenuList, MenuItem } from "@/components/ui/menu-list"
 import { STUDIO_TIMES } from "./adaptive-builder-temporal"
 import { surfaceClasses } from "../../recipes/surface-classes"
@@ -422,7 +427,7 @@ export function StudioSelectableRows({
               key={doc.id}
               className="flex items-center justify-between gap-3 px-3 py-2 text-sm hover:bg-muted/50"
             >
-              <div className="flex items-center gap-2.5">
+              <Field orientation="horizontal" className="min-w-0">
                 <Checkbox
                   id={checkboxId}
                   checked={selectedDocIds.includes(doc.id)}
@@ -434,8 +439,8 @@ export function StudioSelectableRows({
                     }))
                   }
                 />
-                <Label htmlFor={checkboxId}>{doc.name}</Label>
-              </div>
+                <FieldLabel htmlFor={checkboxId}>{doc.name}</FieldLabel>
+              </Field>
               <span className="text-xs text-muted-foreground">{doc.owner}</span>
             </li>
           )
@@ -486,28 +491,30 @@ export function StudioFormBody({
         ctx.patch((prev) => ({ savedCount: prev.savedCount + 1 }))
       }}
     >
-      {(
-        [
-          [ctx.projectFormId + "-name", "Project name", "projectName"],
-          [ctx.projectFormId + "-role", "Owner role", "projectRole"],
-        ] as const
-      ).map(([id, label, key]) => (
-        <div key={id} className="flex flex-col gap-1.5">
-          <Label htmlFor={id}>{label}</Label>
-          <Input
-            id={id}
-            name={key}
-            value={ctx.state[key]}
-            onChange={(event) => ctx.patch({ [key]: event.target.value })}
-          />
-        </div>
-      ))}
+      <FieldGroup>
+        {(
+          [
+            [ctx.projectFormId + "-name", "Project name", "projectName"],
+            [ctx.projectFormId + "-role", "Owner role", "projectRole"],
+          ] as const
+        ).map(([id, label, key]) => (
+          <Field key={id}>
+            <FieldLabel htmlFor={id}>{label}</FieldLabel>
+            <Input
+              id={id}
+              name={key}
+              value={ctx.state[key]}
+              onChange={(event) => ctx.patch({ [key]: event.target.value })}
+            />
+          </Field>
+        ))}
+        <FieldDescription role="status">
+          {ctx.state.savedCount > 0
+            ? `Saved (${ctx.state.savedCount})`
+            : "Press Enter to save changes."}
+        </FieldDescription>
+      </FieldGroup>
       <BreakpointSwapper ctx={ctx} />
-      <p role="status" className="text-sm text-muted-foreground">
-        {ctx.state.savedCount > 0
-          ? `Saved (${ctx.state.savedCount})`
-          : "Press Enter to save changes."}
-      </p>
     </form>
   )
 }
