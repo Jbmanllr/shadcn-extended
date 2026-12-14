@@ -31,6 +31,8 @@ export type GridFrame = boolean | GridAxis
 
 export type GridGuides = boolean | GridAxis
 
+export type GridSolid = boolean | GridAxis
+
 export type GridCornerMarks = "none" | CornerMarksFinish
 
 export type GridCellPattern = "hatched" | "dotted"
@@ -59,6 +61,8 @@ type GridOwnProps<T extends GridElement = "div"> = {
   readonly frame?: GridFrame | undefined
   /** Continuous interior guide axes. Defaults to `true` (both axes). */
   readonly guides?: GridGuides | undefined
+  /** Segments enabled guide axes per track so insets open at crossings. Defaults to `false`. */
+  readonly segmentedGuides?: GridGuides | undefined
   /** Corner marks finish rendered via the shared `CornerMarks` renderer. Defaults to `"none"`. */
   readonly cornerMarks?: GridCornerMarks | undefined
   /** Optional inline styles merged with Grid's private track custom properties. */
@@ -89,13 +93,9 @@ export type GridProps<T extends GridElement = "div"> = Omit<
 > &
   GridOwnProps<T>
 
-type GridCellOwnProps<T extends GridCellElement = "div"> = {
+type GridCellBaseOwnProps<T extends GridCellElement = "div"> = {
   /** Native HTML element rendered for the cell. Defaults to `"div"`. */
   readonly as?: T | undefined
-  /** 1-based column start line or `"auto"`. */
-  readonly colStart?: GridStartValue | undefined
-  /** 1-based row start line or `"auto"`. */
-  readonly rowStart?: GridStartValue | undefined
   /** Requested column span (finite positive integer, clamped to available columns). */
   readonly colSpan?: number | undefined
   /** Requested row span (finite positive integer). */
@@ -118,11 +118,34 @@ type GridCellOwnProps<T extends GridCellElement = "div"> = {
   readonly "data-unit-cell"?: never
 }
 
+type GridCellPlacementProps =
+  | {
+      /** Clips enabled interior guides inside the cell's effective span. Omitted or `false` keeps both axes visible. */
+      readonly solid?: false | undefined
+      /** 1-based column start line or `"auto"`. */
+      readonly colStart?: GridStartValue | undefined
+      /** 1-based row start line or `"auto"`. */
+      readonly rowStart?: GridStartValue | undefined
+    }
+  | {
+      /** Clips enabled interior guides inside the cell's effective span. Requires explicit `colStart` and `rowStart`. */
+      readonly solid: GridSolid
+      /** Required 1-based column start line or `"auto"` whenever `solid` can request a cut. */
+      readonly colStart: GridStartValue
+      /** Required 1-based row start line or `"auto"` whenever `solid` can request a cut. */
+      readonly rowStart: GridStartValue
+    }
+
 export type GridCellProps<T extends GridCellElement = "div"> = Omit<
   ComponentProps<T>,
-  keyof GridCellOwnProps<T> | (T extends "a" ? "href" : never)
+  | keyof GridCellBaseOwnProps<T>
+  | "solid"
+  | "colStart"
+  | "rowStart"
+  | (T extends "a" ? "href" : never)
 > &
-  GridCellOwnProps<T> &
+  GridCellBaseOwnProps<T> &
+  GridCellPlacementProps &
   (T extends "a" ? { readonly href: string } : unknown)
 
 const GRID_ELEMENT_BY_NAME: Readonly<Record<string, GridElement>> = {
@@ -205,6 +228,42 @@ export function resolveGridGuides(
   value: unknown,
 ): "both" | "horizontal" | "vertical" | undefined {
   if (value === undefined || value === true) {
+    return "both"
+  }
+  if (value === "horizontal" || value === "vertical") {
+    return value
+  }
+  return undefined
+}
+
+export function resolveGridSegmentedGuides(
+  value: unknown,
+  guides: "both" | "horizontal" | "vertical" | undefined,
+): "both" | "horizontal" | "vertical" | undefined {
+  if (guides === undefined || value === undefined || value === false) {
+    return undefined
+  }
+  const showVertical = guides === "both" || guides === "vertical"
+  const showHorizontal = guides === "both" || guides === "horizontal"
+  const segVertical = showVertical && (value === true || value === "vertical")
+  const segHorizontal =
+    showHorizontal && (value === true || value === "horizontal")
+  if (segVertical && segHorizontal) {
+    return "both"
+  }
+  if (segVertical) {
+    return "vertical"
+  }
+  if (segHorizontal) {
+    return "horizontal"
+  }
+  return undefined
+}
+
+export function resolveGridCellSolid(
+  value: unknown,
+): "both" | "horizontal" | "vertical" | undefined {
+  if (value === true) {
     return "both"
   }
   if (value === "horizontal" || value === "vertical") {

@@ -15,8 +15,8 @@ status: new
 ### Use when
 
 - You want a multi-column grid that shows its outer frame and interior divisions even before content arrives.
-- Cells need native CSS Grid flow, independent starts and spans, intentional overlaps, and transparent spans with continuous guides running through them.
-- You want hatched or dotted cell backgrounds (`pattern`) and optional corner finishes (`cornerMarks`) that render identically on first paint with page scripts disabled and zero client JavaScript.
+- Cells need native CSS Grid flow, independent starts and spans, intentional overlaps, transparent spans with continuous guides running through them, or selective **Guide Clipping** (`solid`) over photographs and gradients.
+- You want **Guide Insets** (`--guide-inset*`) at whole-guide ends or per-track crossings (`segmentedGuides`), hatched or dotted cell backgrounds (`pattern`), and optional corner finishes (`cornerMarks`) that render identically on first paint with page scripts disabled and zero client JavaScript.
 - You want typed polymorphic native HTML hosts (`div`, `section`, `article`, `aside`, `header`, `footer`, `main`, `nav`, `form` on `Grid` and `GridCell`, plus `a` and `button` on `GridCell`).
 
 ### Avoid when
@@ -113,6 +113,57 @@ export function StyledGrid() {
 }
 ```
 
+### Guide insets and segmented crossings
+
+Shorten whole interior guides with `--guide-inset` (default `0px`), axis overrides (`--guide-horizontal-inset`, `--guide-vertical-inset`), or logical end overrides (`--guide-horizontal-inset-start`, `--guide-horizontal-inset-end`, `--guide-vertical-inset-start`, `--guide-vertical-inset-end`). Inline start mirrors in RTL and vertical start follows block direction.
+
+Set `segmentedGuides` to `"vertical"`, `"horizontal"`, or `true` to open enabled guide axes at every crossing—even across empty tracks. `segmentedGuides` never enables an axis excluded by `guides`. Length or percentage insets are applied before clipping and measured from gutter centers, so two `8px` insets on facing segments leave a `16px` opening at any positive gap.
+
+```tsx
+import { Grid, GridCell } from "@/components/ui/shadcn-extended/grid"
+
+export function SegmentedInsetGrid() {
+  return (
+    <Grid
+      columns={3}
+      rows={2}
+      segmentedGuides="vertical"
+      className="[--guide-vertical-inset:12px] [--guide-horizontal-style:dashed]"
+    >
+      <GridCell className="p-4">Overview</GridCell>
+      <GridCell className="p-4">Metrics</GridCell>
+      <GridCell className="p-4">Activity</GridCell>
+    </Grid>
+  )
+}
+```
+
+### Guide clipping over transparent spans
+
+By default, spanning cells keep interior guides visible (`solid` omitted or `false`). Set `solid` to `true`, `"horizontal"`, or `"vertical"` on a `GridCell` with explicit `colStart` and `rowStart` to clip only the enabled interior strokes inside its effective span after clamping—leaving the underlying photograph or gradient visible without painting an opaque patch.
+
+```tsx
+import { Grid, GridCell } from "@/components/ui/shadcn-extended/grid"
+
+export function ClippedFeatureGrid() {
+  return (
+    <Grid columns={3} className="bg-gradient-to-br from-muted/50 to-background">
+      <GridCell className="p-4">A</GridCell>
+      <GridCell colStart={2} rowStart={1} colSpan={2} solid className="p-4">
+        B (clips the vertical guide between columns 2 and 3)
+      </GridCell>
+      <GridCell colSpan={2} className="p-4">
+        C (auto-placed; keeps its interior guide)
+      </GridCell>
+    </Grid>
+  )
+}
+```
+
+Declare clipping `GridCell` elements directly inside `Grid` (arrays, `.map()`, and nested `<Fragment>` wrappers are supported) and place custom components or asynchronous content **inside** the `GridCell`. A custom wrapper component that returns `<GridCell solid ... />` conceals the clipping declaration from `Grid`'s server-renderable pass, so ordinary children stay unrestricted while clipping cells stay directly visible to `Grid`.
+
+Both `colStart` and `rowStart` are required in TypeScript whenever `solid` can clip (pass `"auto"` to defer clipping until a breakpoint resolves numerically; if either start resolves to `"auto"` or falls out of range, both cuts suspend cleanly). Suspend or restore declared cuts in CSS with `--grid-cut: none`, `--grid-cut-horizontal: none`, or `--grid-cut-vertical: none` on `Grid` or an individual `GridCell` (CSS cannot introduce an undeclared axis). Overlapping cuts keep shared segments hidden until the last active cut releases. Removing a cell or setting `display: none` releases its space and cuts, while `visibility: hidden`, `opacity: 0`, and hidden contents retain both without hiding neighboring guides.
+
 ### List semantics recipe
 
 For plain or numbered lists, use native `<ul>` or `<ol>` with CSS Grid (or nest a native `<ol>` inside a `GridCell`). When a decorated `Grid` needs unnumbered list semantics, pair `role="list"` on `Grid` with `role="listitem"` on each `GridCell`. Decorative guides and corner marks remain hidden from assistive technology and tab order, while still existing as DOM siblings—target the last cell with `:nth-last-child(1 of [role="listitem"])`.
@@ -157,11 +208,20 @@ export function DecoratedList() {
 
 ### Interior guide tokens
 
-| Token                                                                  | Default                                                  | Notes                                                                |
-| ---------------------------------------------------------------------- | -------------------------------------------------------- | -------------------------------------------------------------------- |
-| `--guide-color`                                                        | `color-mix(in srgb, var(--foreground) 45%, transparent)` | Resolved at the stroke; meets 3:1 contrast on light and dark themes. |
-| `--guide-width`                                                        | `1px`                                                    | Centered on each interior track boundary or gutter midpoint.         |
-| `--guide-style`                                                        | `solid`                                                  | Supports `solid`, `dotted`, `dashed`, and `dash-dot`.                |
-| `--guide-opacity`                                                      | `1`                                                      | Applied separately from `--guide-color`.                             |
-| `--guide-visibility`                                                   | `visible`                                                | Shared interior guide visibility (`visible` or `hidden`).            |
-| `--guide-{horizontal,vertical}-{color,width,style,opacity,visibility}` | Inherits shared `--guide-*`                              | Orientation-specific overrides resolved at each stroke.              |
+| Token                                                                        | Default                                                  | Notes                                                                |
+| ---------------------------------------------------------------------------- | -------------------------------------------------------- | -------------------------------------------------------------------- |
+| `--guide-color`                                                              | `color-mix(in srgb, var(--foreground) 45%, transparent)` | Resolved at the stroke; meets 3:1 contrast on light and dark themes. |
+| `--guide-width`                                                              | `1px`                                                    | Centered on each interior track boundary or gutter midpoint.         |
+| `--guide-style`                                                              | `solid`                                                  | Supports `solid`, `dotted`, `dashed`, and `dash-dot`.                |
+| `--guide-opacity`                                                            | `1`                                                      | Applied separately from `--guide-color`.                             |
+| `--guide-visibility`                                                         | `visible`                                                | Shared interior guide visibility (`visible` or `hidden`).            |
+| `--guide-inset`                                                              | `0px`                                                    | Shared inset trimmed from both ends of each guide or segment.        |
+| `--guide-{horizontal,vertical}-{color,width,style,opacity,visibility,inset}` | Inherits shared `--guide-*`                              | Orientation-specific overrides resolved at each stroke.              |
+| `--guide-{horizontal,vertical}-inset-{start,end}`                            | Inherits axis `--guide-*-inset`                          | Logical end overrides; horizontal start mirrors in RTL.              |
+
+### Guide clipping tokens
+
+| Token                              | Default               | Notes                                                                           |
+| ---------------------------------- | --------------------- | ------------------------------------------------------------------------------- |
+| `--grid-cut`                       | `active`              | Set to `none` on `Grid` or `GridCell` to suspend declared cuts without remount. |
+| `--grid-cut-{horizontal,vertical}` | Inherits `--grid-cut` | Axis-specific cut suspension; cannot introduce an undeclared orientation.       |

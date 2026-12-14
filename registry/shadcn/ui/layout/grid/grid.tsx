@@ -12,6 +12,13 @@ import {
   resolveScalarStart,
 } from "@/components/ui/shadcn-extended/grid-breakpoints"
 import {
+  EMPTY_GRID_CLIPPING_PLAN,
+  EMPTY_INTERVAL_MAP,
+  partitionAxisGuideIntervals,
+  planGridClipping,
+  type GridCellCutAssignment,
+} from "@/components/ui/shadcn-extended/grid-clipping"
+import {
   collectGridDeclarations,
   estimateGridRowCeiling,
   mapDirectTree,
@@ -26,6 +33,7 @@ import {
   resolveGridElement,
   resolveGridFrame,
   resolveGridGuides,
+  resolveGridSegmentedGuides,
   type GridAxis,
   type GridCellElement,
   type GridCellPattern,
@@ -36,6 +44,7 @@ import {
   type GridGuides,
   type GridMarkFinish,
   type GridProps,
+  type GridSolid,
   type GridStartValue,
 } from "@/components/ui/shadcn-extended/grid-types"
 
@@ -54,6 +63,7 @@ export {
   type GridGuides,
   type GridMarkFinish,
   type GridProps,
+  type GridSolid,
   type GridStartValue,
 }
 
@@ -62,13 +72,12 @@ type GridCssVars = CSSProperties & {
   "--_grid-rows"?: string
 }
 
-function releaseOutOfRangeCell(
+function transformDirectCell(
   element: ReactElement,
   columns: number,
+  cellIndex: number,
+  cutAssignments: ReadonlyMap<number, GridCellCutAssignment>,
 ): ReactElement {
-  if (element.type !== GridCell) {
-    return element
-  }
   const props = element.props as {
     readonly colStart?: unknown
     readonly rowStart?: unknown
@@ -82,15 +91,22 @@ function releaseOutOfRangeCell(
       rowStart: "auto",
     } as Partial<GridCellProps>)
   }
+  const assignment = cutAssignments.get(cellIndex)
+  if (assignment !== undefined) {
+    return cloneElement(element, {
+      __gridCut: assignment,
+    } as Record<string, unknown>)
+  }
   return element
 }
 
 /**
  * Native CSS Grid layout primitive with an independent CSS perimeter frame,
- * continuous interior guides, and optional shared corner marks.
+ * continuous or segmented interior guides, transparent guide clipping, and
+ * optional shared corner marks.
  *
  * Works in React Server Components and renders identical placement, frame,
- * guides, patterns, and corner marks with page scripts disabled.
+ * guides, insets, clipping, patterns, and corner marks with page scripts disabled.
  */
 export function Grid<T extends GridElement = "div">({
   as,
@@ -98,6 +114,7 @@ export function Grid<T extends GridElement = "div">({
   rows,
   frame,
   guides,
+  segmentedGuides,
   cornerMarks,
   className,
   style,
@@ -118,12 +135,21 @@ export function Grid<T extends GridElement = "div">({
   const resolvedRows = resolveScalarRows(rows)
   const resolvedFrame = resolveGridFrame(frame)
   const resolvedGuides = resolveGridGuides(guides)
+  const resolvedSegmentedGuides = resolveGridSegmentedGuides(
+    segmentedGuides,
+    resolvedGuides,
+  )
   const resolvedCornerMarks = resolveGridCornerMarks(cornerMarks)
 
   const showVertical =
     resolvedGuides === "both" || resolvedGuides === "vertical"
   const showHorizontal =
     resolvedGuides === "both" || resolvedGuides === "horizontal"
+  const segVertical =
+    resolvedSegmentedGuides === "both" || resolvedSegmentedGuides === "vertical"
+  const segHorizontal =
+    resolvedSegmentedGuides === "both" ||
+    resolvedSegmentedGuides === "horizontal"
 
   const declarations = collectGridDeclarations(
     children,
@@ -132,16 +158,57 @@ export function Grid<T extends GridElement = "div">({
   )
 
   const verticalLineCount = showVertical ? Math.max(0, resolvedColumns - 1) : 0
-  const rowCeiling = showHorizontal
+  const needsRowCeiling =
+    showHorizontal || (segVertical && verticalLineCount > 0)
+  const rowCeiling = needsRowCeiling
     ? estimateGridRowCeiling(resolvedColumns, resolvedRows, declarations.cells)
     : 0
   const horizontalLineCount = showHorizontal ? Math.max(0, rowCeiling - 1) : 0
 
-  const renderedChildren = declarations.hasOutOfRangeStart
-    ? mapDirectTree(children, (el) =>
-        releaseOutOfRangeCell(el, resolvedColumns),
+  const clippingPlan =
+    declarations.cutCandidates.length > 0 && (showVertical || showHorizontal)
+      ? planGridClipping({
+          columns: resolvedColumns,
+          showVertical,
+          showHorizontal,
+          candidates: declarations.cutCandidates,
+        })
+      : EMPTY_GRID_CLIPPING_PLAN
+
+  const verticalIntervalsByLine = clippingPlan.hasVerticalCuts
+    ? partitionAxisGuideIntervals(
+        "vertical",
+        clippingPlan.verticalCutsByLine,
+        rowCeiling,
+        segVertical,
       )
-    : children
+    : EMPTY_INTERVAL_MAP
+  const horizontalIntervalsByLine = clippingPlan.hasHorizontalCuts
+    ? partitionAxisGuideIntervals(
+        "horizontal",
+        clippingPlan.horizontalCutsByLine,
+        resolvedColumns,
+        segHorizontal,
+      )
+    : EMPTY_INTERVAL_MAP
+
+  let renderedChildren = children
+  if (declarations.hasOutOfRangeStart || clippingPlan.hasAnyCut) {
+    let directCellIndex = 0
+    renderedChildren = mapDirectTree(children, (el) => {
+      if (el.type !== GridCell) {
+        return el
+      }
+      const idx = directCellIndex
+      directCellIndex += 1
+      return transformDirectCell(
+        el,
+        resolvedColumns,
+        idx,
+        clippingPlan.cellAssignments,
+      )
+    })
+  }
 
   const gridVars: GridCssVars = {
     "--_grid-cols": String(resolvedColumns),
@@ -155,6 +222,12 @@ export function Grid<T extends GridElement = "div">({
   const decorationNodes = GridGuidesLayer({
     verticalLineCount,
     horizontalLineCount,
+    columnTrackCount: resolvedColumns,
+    rowTrackCount: rowCeiling,
+    segVertical,
+    segHorizontal,
+    verticalIntervalsByLine,
+    horizontalIntervalsByLine,
     cornerMarks: resolvedCornerMarks,
   })
 
@@ -172,6 +245,9 @@ export function Grid<T extends GridElement = "div">({
       ...(resolvedFrame !== undefined ? { "data-frame": resolvedFrame } : {}),
       ...(resolvedGuides !== undefined
         ? { "data-guides": resolvedGuides }
+        : {}),
+      ...(resolvedSegmentedGuides !== undefined
+        ? { "data-segmented-guides": resolvedSegmentedGuides }
         : {}),
       ...(resolvedCornerMarks !== undefined
         ? { "data-corner-marks": resolvedCornerMarks }
