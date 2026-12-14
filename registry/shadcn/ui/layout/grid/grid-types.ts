@@ -24,6 +24,7 @@ export {
   normalizeSpan,
   normalizeStart,
   warnGridDev,
+  type GridResponsiveMode,
   type GridStartValue,
 }
 

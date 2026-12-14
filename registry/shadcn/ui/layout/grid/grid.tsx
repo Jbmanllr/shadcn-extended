@@ -40,6 +40,16 @@ import {
   resolveCellsAtTier,
 } from "@/components/ui/shadcn-extended/grid-geometry"
 import { GridGuidesLayer } from "@/components/ui/shadcn-extended/grid-guides"
+import {
+  GRID_CONTAINER_BREAKPOINTS,
+  GRID_VIEWPORT_BREAKPOINTS,
+  GridMark,
+  prepareGridMarks,
+  type GridMarkCoord,
+  type GridMarkProps,
+  type GridMarkResponsiveCoord,
+  type GridRegisteredBreakpoint,
+} from "@/components/ui/shadcn-extended/grid-marks"
 import { GridCell } from "@/components/ui/shadcn-extended/grid-parts"
 import {
   GRID_CELL_ELEMENTS,
@@ -67,9 +77,12 @@ import {
 export {
   GRID_BREAKPOINTS,
   GRID_CELL_ELEMENTS,
+  GRID_CONTAINER_BREAKPOINTS,
   GRID_DECORATION_MARKER,
   GRID_ELEMENTS,
+  GRID_VIEWPORT_BREAKPOINTS,
   GridCell,
+  GridMark,
   type GridAnyBreakpoint,
   type GridAxis,
   type GridBreakpointClasses,
@@ -81,9 +94,13 @@ export {
   type GridElement,
   type GridFrame,
   type GridGuides,
+  type GridMarkCoord,
   type GridMarkFinish,
+  type GridMarkProps,
+  type GridMarkResponsiveCoord,
   type GridModeBreakpoint,
   type GridProps,
+  type GridRegisteredBreakpoint,
   type GridResponsiveMode,
   type GridResponsiveObject,
   type GridResponsiveValue,
@@ -356,10 +373,10 @@ export function Grid<
       )
     : EMPTY_INTERVAL_MAP
 
-  let renderedChildren = children
+  let cellsProcessedChildren = children
   if (declarations.hasOutOfRangeStart || clippingPlan.hasAnyCut) {
     let directCellIndex = 0
-    renderedChildren = mapDirectTree(children, (el) => {
+    cellsProcessedChildren = mapDirectTree(children, (el) => {
       if (el.type !== GridCell) {
         return el
       }
@@ -375,6 +392,30 @@ export function Grid<
       )
     })
   }
+
+  const preparedMarks = prepareGridMarks(
+    cellsProcessedChildren,
+    resolvedCornerMarks,
+    resolvedResponsive,
+  )
+
+  const needsGutter =
+    verticalLineCount > 0 ||
+    horizontalLineCount > 0 ||
+    preparedMarks.needsGutterForMarks
+
+  const gutterNode = needsGutter
+    ? createElement("span", {
+        key: "grid-gutter",
+        "aria-hidden": "true",
+        "data-grid-gutter": "",
+      })
+    : null
+
+  const markProbesNode =
+    preparedMarks.markProbeNodes.length > 0
+      ? preparedMarks.markProbeNodes
+      : null
 
   const gridVars: GridCssVars = {}
   const responsiveClasses: string[] = []
@@ -410,13 +451,8 @@ export function Grid<
     gridVars["--_grid-rows"] = String(resolvedRows.base)
   }
 
+  const hasOuterScope = declarations.hasContainerQueries
   const mergedStyle = style ? { ...gridVars, ...style } : gridVars
-  const mergedClassName =
-    responsiveClasses.length > 0
-      ? cn(responsiveClasses, className)
-      : className
-        ? cn(className)
-        : undefined
 
   const decorationNodes = GridGuidesLayer({
     verticalLineCount,
@@ -428,11 +464,22 @@ export function Grid<
     verticalIntervalsByLine,
     horizontalIntervalsByLine,
     cornerMarks: resolvedCornerMarks,
+    omitGutter: true,
+    omitCornerMarks: true,
   })
 
-  const childArgs = Array.isArray(renderedChildren)
-    ? renderedChildren
-    : [renderedChildren]
+  const childArgs = Array.isArray(preparedMarks.renderedChildren)
+    ? preparedMarks.renderedChildren
+    : [preparedMarks.renderedChildren]
+
+  const mergedClassName =
+    cn(
+      responsiveClasses.length > 0 ? responsiveClasses : undefined,
+      !hasOuterScope && preparedMarks.needsContainerQueryOnGrid
+        ? "@container/grid-space"
+        : undefined,
+      className,
+    ) || undefined
 
   const gridElement = createElement(
     tag,
@@ -455,11 +502,14 @@ export function Grid<
         ? { "data-corner-marks": resolvedCornerMarks }
         : {}),
     },
+    gutterNode,
+    markProbesNode,
     ...childArgs,
     decorationNodes,
+    preparedMarks.cornerMarksNode,
   )
 
-  if (!declarations.hasContainerQueries) {
+  if (!hasOuterScope) {
     return gridElement
   }
 

@@ -1,10 +1,11 @@
 ---
 title: Grid
-description: Responsive CSS Grid with container and viewport breakpoints, square tracks, polymorphic GridCell hosts, frame, guides, patterns, and corner marks.
+description: Responsive CSS Grid with container/viewport queries, square tracks, GridCell hosts, GridMark, frame, guides, clipping, patterns, and corner marks.
 component: grid
 related:
   - corner-marks
   - section
+  - container
 status: new
 ---
 
@@ -288,6 +289,208 @@ Declare clipping `GridCell` elements directly inside `Grid` (arrays, `.map()`, a
 
 Both `colStart` and `rowStart` are required in TypeScript whenever `solid` can clip (pass `"auto"` to defer clipping until a breakpoint resolves numerically; if either start resolves to `"auto"` or falls out of range, both cuts suspend cleanly). Suspend or restore declared cuts in CSS with `--grid-cut: none`, `--grid-cut-horizontal: none`, or `--grid-cut-vertical: none` on `Grid` or an individual `GridCell` (CSS cannot introduce an undeclared axis). Overlapping cuts keep shared segments hidden until the last active cut releases. Removing a cell or setting `display: none` releases its space and cuts, while `visibility: hidden`, `opacity: 0`, and hidden contents retain both without hiding neighboring guides.
 
+### Explicit Grid Marks and priority
+
+Place `GridMark` directly inside `Grid` (including inside arrays, `.map()`, or nested fragments) using 1-based line numbers, `"start"`, or `"end"` on both `x` and `y`, including responsive objects requiring `base`. `GridMark` resolves against actual CSS Grid tracks (including implicit and collapsed tracks) independently of guide, cut, or frame visibility, and hides cleanly without creating tracks or overflow when a line is absent.
+
+At every resolved point, priority resolves in pure CSS before hydration: the first applicable `GridMark` in JSX order wins, then `cornerMarks`, then optional automatic detection. A CSS-hidden winning mark (such as `className="hidden md:block"`) reserves its point and leaves it blank; removing it from JSX releases the point.
+
+```tsx
+import { Grid, GridCell, GridMark } from "@/components/ui/shadcn-extended/grid"
+
+export function MarkedGrid() {
+  return (
+    <Grid
+      columns={3}
+      rows={2}
+      cornerMarks="crop"
+      className="gap-x-4 gap-y-3 [--guide-style:dashed]"
+    >
+      <GridCell className="p-4">Overview</GridCell>
+      <GridCell className="p-4">Metrics</GridCell>
+      <GridCell className="p-4">Activity</GridCell>
+      <GridCell className="p-4">Releases</GridCell>
+      <GridCell className="p-4">Billing</GridCell>
+      <GridCell className="p-4">Settings</GridCell>
+
+      {/* Dot at (2, 2) with local color override; cross at far corner (4, 3) */}
+      <GridMark
+        x={2}
+        y={2}
+        finish="dots"
+        className="[--mark-color:var(--primary)]"
+      />
+      <GridMark x={4} y={3} />
+      {/* Responsive mark narrowing to viewport breakpoints explicitly */}
+      <GridMark<"viewport"> x={{ base: 2, md: 4 }} y={{ base: 1, lg: "end" }} />
+    </Grid>
+  )
+}
+```
+
+### Page composition recipes
+
+`Section` and `Container` remain optional—compose them with `Grid` under an ordinary parent with no `GridSystem` wrapper. Assign each shared edge and coincident mark to one host so translucent strokes never double.
+
+#### Flush, partial-frame, and inset bands
+
+```tsx
+import { Container } from "@/components/ui/shadcn-extended/container"
+import { Grid, GridCell } from "@/components/ui/shadcn-extended/grid"
+import { Section } from "@/components/ui/shadcn-extended/section"
+
+export function SharedEdgeBands() {
+  return (
+    <div className="px-4 [--frame-color:var(--border)] [--rail-color:var(--border)] [--section-rule-color:var(--border)]">
+      {/* Flush grid between Section rules and Container rails */}
+      <Section as="div" rules>
+        <Container rails>
+          <Grid columns={3} frame={false}>
+            <GridCell className="bg-card p-4">Projects</GridCell>
+            <GridCell className="bg-card p-4">Tasks</GridCell>
+            <GridCell className="bg-card p-4">Leads</GridCell>
+          </Grid>
+        </Container>
+      </Section>
+
+      {/* Horizontal frame closing top and bottom between rails */}
+      <Container rails className="mt-6">
+        <Grid columns={3} frame="horizontal">
+          <GridCell className="bg-card p-4">Alpha</GridCell>
+          <GridCell className="bg-card p-4">Beta</GridCell>
+          <GridCell className="bg-card p-4">Gamma</GridCell>
+        </Grid>
+      </Container>
+
+      {/* Full frame on an inset grid with one-axis padding */}
+      <Section as="div" rules="top" className="mt-6">
+        <Container rails className="px-4 py-0">
+          <Grid columns={2} cornerMarks="crop">
+            <GridCell className="bg-card p-4">Inset A</GridCell>
+            <GridCell className="bg-card p-4">Inset B</GridCell>
+          </Grid>
+        </Container>
+      </Section>
+    </div>
+  )
+}
+```
+
+#### Six-column single grid vs independent frameless bands
+
+Use one six-column `Grid` when successive rows of two, three, and one cards share a layout (`colSpan={3}`, `colSpan={2}`, `colSpan={6}`). For independent bands—including a text-only band with no `Grid`—let an ordinary parent draw the sides and bottom while each band contributes one top rule:
+
+```tsx
+import { Grid, GridCell, GridMark } from "@/components/ui/shadcn-extended/grid"
+import { Section } from "@/components/ui/shadcn-extended/section"
+
+export function IndependentBandsRecipe() {
+  return (
+    <div className="border-x border-b border-border">
+      <Section as="div" rules="top">
+        <Grid columns={2} frame={false}>
+          <GridCell className="bg-card p-4">Lead story</GridCell>
+          <GridCell className="bg-card p-4">Highlights</GridCell>
+          <GridMark x={2} y="end" />
+        </Grid>
+      </Section>
+      <Section as="div" rules="top">
+        <Grid columns={3} frame={false}>
+          <GridCell className="bg-card p-4">Metric A</GridCell>
+          <GridCell className="bg-card p-4">Metric B</GridCell>
+          <GridCell className="bg-card p-4">Metric C</GridCell>
+        </Grid>
+      </Section>
+      <Section as="div" rules="top">
+        <p className="bg-card p-4 text-sm text-muted-foreground">
+          Text-only band without a Grid or placeholder cells.
+        </p>
+      </Section>
+    </div>
+  )
+}
+```
+
+#### Cove homepage recipe (7/5, 4/4/4, and 2/8/2 with collapsing patterned sides)
+
+Assign each join mark once: the `7/5` band places the interior mark at `x={8}` on its bottom edge, the `4/4/4` band places `x={5}` and `x={9}` on its top edge, and `Container` owns the two rail corner marks. Setting `--layout-max-width: 74rem` on an ancestor caps containers without altering `--container-7xl` (`80rem`), while overriding `--container-7xl: 74rem` in host `@theme` moves both.
+
+```tsx
+import { Container } from "@/components/ui/shadcn-extended/container"
+import { Grid, GridCell, GridMark } from "@/components/ui/shadcn-extended/grid"
+import { Section } from "@/components/ui/shadcn-extended/section"
+
+export function CovePageRecipe() {
+  return (
+    <div className="px-4 [--layout-max-width:74rem]">
+      <Section as="div" rules="top">
+        <Container rails cornerMarks="crosshair">
+          <Grid columns={12} frame={false}>
+            <GridCell colSpan={7} className="p-6">
+              Project overview
+            </GridCell>
+            <GridCell colSpan={5} className="p-6">
+              Live preview
+            </GridCell>
+            <GridMark x={8} y="end" />
+          </Grid>
+        </Container>
+      </Section>
+
+      <Section as="div" rules="top">
+        <Container rails>
+          <Grid columns={12} frame={false}>
+            <GridCell colSpan={4} className="p-6">
+              Speed
+            </GridCell>
+            <GridCell colSpan={4} className="p-6">
+              Clarity
+            </GridCell>
+            <GridCell colSpan={4} className="p-6">
+              Craft
+            </GridCell>
+            <GridMark x={5} y="start" />
+            <GridMark x={9} y="start" />
+          </Grid>
+        </Container>
+      </Section>
+
+      <Section as="div" rules="top">
+        <Container rails className="pattern-hatched h-8" />
+      </Section>
+
+      <Section as="div" rules="top">
+        <Container rails className="py-8">
+          <p className="mx-auto max-w-md text-center text-sm text-muted-foreground">
+            Narrower centered prose without a Grid.
+          </p>
+        </Container>
+      </Section>
+
+      <Section as="div" rules>
+        <Container rails>
+          <Grid columns={12} frame={false}>
+            <GridCell
+              colSpan={2}
+              pattern="hatched"
+              className="hidden md:block"
+            />
+            <GridCell colSpan={8} className="col-span-full p-6 md:col-span-8">
+              Contact form
+            </GridCell>
+            <GridCell
+              colSpan={2}
+              pattern="hatched"
+              className="hidden md:block"
+            />
+          </Grid>
+        </Container>
+      </Section>
+    </div>
+  )
+}
+```
+
 ### List semantics recipe
 
 For plain or numbered lists, use native `<ul>` or `<ol>` with CSS Grid (or nest a native `<ol>` inside a `GridCell`). When a decorated `Grid` needs unnumbered list semantics, pair `role="list"` on `Grid` with `role="listitem"` on each `GridCell`. Decorative guides and corner marks remain hidden from assistive technology and tab order, while still existing as DOM siblings—target the last cell with `:nth-last-child(1 of [role="listitem"])`.
@@ -355,3 +558,14 @@ export function DecoratedList() {
 | ---------------------------------- | --------------------- | ------------------------------------------------------------------------------- |
 | `--grid-cut`                       | `active`              | Set to `none` on `Grid` or `GridCell` to suspend declared cuts without remount. |
 | `--grid-cut-{horizontal,vertical}` | Inherits `--grid-cut` | Axis-specific cut suspension; cannot introduce an undeclared orientation.       |
+
+### Grid mark tokens
+
+| Token             | Default        | Notes                                                               |
+| ----------------- | -------------- | ------------------------------------------------------------------- |
+| `--mark-size`     | `12px`         | Shared symbol size for `GridMark` and `CornerMarks`.                |
+| `--mark-stroke`   | `1px`          | Stroke thickness; independent of `--mark-dot-size` and crop offset. |
+| `--mark-color`    | `currentColor` | Inherited ink color; local overrides affect only that mark.         |
+| `--mark-opacity`  | `1`            | Paint-only mark opacity.                                            |
+| `--mark-dot-size` | `6px`          | Filled circle diameter for `finish="dots"`.                         |
+| `--mark-offset`   | `4px`          | Gap before outward strokes for `cornerMarks="crop"`.                |

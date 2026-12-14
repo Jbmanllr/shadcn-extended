@@ -391,6 +391,36 @@ const requiredLayoutMeasurements = new Map<string, string[]>([
       "Grid responsive runtime and square tracks > matches scripts-disabled paint, preserves input focus and 448px frame invariance, and counts zero reads",
     ],
   ],
+  [
+    "tests/unit/layout/grid-marks.test.tsx",
+    [
+      "GridMark SSR contract, types, validation, and priority wiring > renders aria-hidden grid-mark span with default crosshair, dots, custom children, and spread protection",
+      "GridMark SSR contract, types, validation, and priority wiring > enforces responsive coordinate types, base requirement, registered keys, and explicit mode narrowing",
+      "GridMark SSR contract, types, validation, and priority wiring > warns only in development on invalid scalar/tier coordinates, hides mark, reserves nothing, and recovers at valid tiers",
+      "GridMark SSR contract, types, validation, and priority wiring > supports direct, array, map, and nested fragment declarations, orders probes ahead of marks, and gates CornerMarks cleanly",
+      "GridMark SSR contract, types, validation, and priority wiring > enforces zero scope wrappers for marks, zero unused gutter refs, ADR-0035 3-host corner budgets, and 3-host page-edge budgets (with negative controls)",
+      "GridMark SSR contract, types, validation, and priority wiring > emits zero React Flight client references for Grid + GridMark + Section + Container against a positive client control, and keeps base grid detector-free",
+      "GridMark SSR contract, types, validation, and priority wiring > compares empty vs manually marked production hosts and Geist/Cove layouts across installed source, compressed HTML, shared/inline CSS, client JS, and live elements",
+    ],
+  ],
+  [
+    "tests/components/layout/grid-marks.test.tsx",
+    [
+      "GridMark browser runtime > places crosshair, dots, and custom symbols on real CSS lines including (4, 3) on 3x2, fractional unequal gutters, dashed guides, padding, nesting, collapsed tracks, and RTL",
+      "GridMark browser runtime > resolves implicit-track corner priority in LTR and RTL when pinning and releasing a second card on row 1",
+      "GridMark browser runtime > resolves arbitrary JSX-order ties, CSS-hidden reservation, removal release, suppressed corners, and scripts-disabled first paint",
+      "GridMark browser runtime > moves responsive x/y in both modes, keeps keyed-fragment input identity on mark removal, and counts zero runtime reads/observers",
+    ],
+  ],
+  [
+    "tests/components/layout/page-composition.test.tsx",
+    [
+      "Page composition and Cove browser runtime > composes optional Section, Container, and Grid edges, keeps 448px query width at 0/1/4px strokes, and clears outward marks",
+      "Page composition and Cove browser runtime > compares 6-column single grid (2/3/1 spans of 3/2/6) against independent frameless bands under ordinary parent sides and bottom with a text-only band",
+      "Page composition and Cove browser runtime > renders Cove 7/5, 4/4/4, and 2/8/2 bands with collapsing patterned sides, 3 interior + 2 rail marks, rail modes, and 74rem caps",
+      "Page composition and Cove browser runtime > enforces 3-host page edge and ADR-0035 corner runtime budgets (zero reads, observers, subscriptions) with scripts-disabled parity",
+    ],
+  ],
 ])
 
 export function verifyLayoutCases(

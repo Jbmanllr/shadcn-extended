@@ -8,7 +8,6 @@ import {
 
 import {
   getModeBreakpointKeys,
-  hasModeResponsiveKeys,
   resolveCascadeAtTier,
   resolveResponsiveSpan,
   resolveResponsiveStart,
@@ -103,7 +102,6 @@ export function collectGridDeclarations(
   const cutCandidates: GridCutCandidate[] = []
   const modeTierSet = new Set<string>()
   let directCellIndex = 0
-  let hasDecorationContainerQueries = false
 
   for (let i = 0; i < resolvedColumns.tierKeys.length; i += 1) {
     modeTierSet.add(resolvedColumns.tierKeys[i]!)
@@ -143,18 +141,6 @@ export function collectGridDeclarations(
       return
     }
     if (isGridDecorationElement(node)) {
-      if (mode === "container" && !hasDecorationContainerQueries) {
-        const props = node.props as {
-          readonly x?: unknown
-          readonly y?: unknown
-        }
-        if (
-          hasModeResponsiveKeys(props.x, "container") ||
-          hasModeResponsiveKeys(props.y, "container")
-        ) {
-          hasDecorationContainerQueries = true
-        }
-      }
       return
     }
     if (node.type === cellComponentType) {
@@ -256,8 +242,7 @@ export function collectGridDeclarations(
   }
 
   const hasContainerQueries =
-    mode === "container" &&
-    (declaredModeTiers.length > 0 || hasDecorationContainerQueries)
+    mode === "container" && declaredModeTiers.length > 0
 
   return {
     cells,

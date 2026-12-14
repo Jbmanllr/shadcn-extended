@@ -17,7 +17,7 @@ export function SectionSmoke() {
 
 export function buildGridSmokeSource(componentsJson) {
   return `import { createRef } from "react"
-import { Grid, GridCell } from "${componentsJson.aliases.ui}/shadcn-extended/grid"
+import { Grid, GridCell, GridMark } from "${componentsJson.aliases.ui}/shadcn-extended/grid"
 export function GridSmoke() {
   const formRef = createRef<HTMLFormElement>()
   const linkRef = createRef<HTMLAnchorElement>()
@@ -28,6 +28,11 @@ export function GridSmoke() {
       <GridCell as="button">Inspect</GridCell>
       <GridCell as="button" type="submit">Save</GridCell>
       <GridCell pattern="dotted">Reserved</GridCell>
+      <GridMark x={4} y={3} />
+      <GridMark x={{ base: 2, md: 4 }} y={{ base: 1, lg: "end" }} finish="dots" />
+      <GridMark<"viewport"> x={{ base: 1, md: "end" }} y={1}>
+        <span aria-hidden="true">*</span>
+      </GridMark>
     </Grid>
   )
 }
@@ -55,6 +60,31 @@ export function GridIntersectionsSmoke() {
         <GridCell>D</GridCell>
         <GridIntersections />
       </Grid>
+    </div>
+  )
+}
+`
+}
+
+export function buildCornerContainerGridSmokeSource(componentsJson) {
+  return `import { Container } from "${componentsJson.aliases.ui}/shadcn-extended/container"
+import { CornerMarks } from "${componentsJson.aliases.ui}/shadcn-extended/corner-marks"
+import { Grid, GridCell, GridMark } from "${componentsJson.aliases.ui}/shadcn-extended/grid"
+export function CornerContainerGridSmoke() {
+  return (
+    <div>
+      <div className="relative border">
+        Standalone
+        <CornerMarks finish="crop" />
+      </div>
+      <Container rails cornerMarks="crosshair">
+        <Grid columns={3} rows={2} frame={false} cornerMarks="dots">
+          <GridCell pattern="hatched">One</GridCell>
+          <GridCell colSpan={2} pattern="dotted">Two</GridCell>
+          <GridMark x={2} y={2} finish="dots" />
+          <GridMark x="end" y={1} />
+        </Grid>
+      </Container>
     </div>
   )
 }
