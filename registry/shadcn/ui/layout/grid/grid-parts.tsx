@@ -4,9 +4,12 @@ import {
   resolveScalarSpan,
   resolveScalarStart,
 } from "@/components/ui/shadcn-extended/grid-breakpoints"
+import { isGridCellCutAssignment } from "@/components/ui/shadcn-extended/grid-clipping"
 import {
   resolveGridCellElement,
   resolveGridCellPattern,
+  resolveGridCellSolid,
+  warnGridDev,
   type GridCellElement,
   type GridCellProps,
 } from "@/components/ui/shadcn-extended/grid-types"
@@ -17,6 +20,8 @@ type GridCellCssVars = CSSProperties & {
   "--_c-span"?: string
   "--_r-start"?: string
   "--_r-span"?: string
+  "--_cut-v"?: string
+  "--_cut-h"?: string
 }
 
 /**
@@ -30,6 +35,7 @@ export function GridCell<T extends GridCellElement = "div">({
   rowStart,
   colSpan,
   rowSpan,
+  solid,
   pattern,
   style,
   render: _ignoredRender,
@@ -40,12 +46,25 @@ export function GridCell<T extends GridCellElement = "div">({
   "data-unit-cell": _ignoredUnitCell,
   ...props
 }: GridCellProps<T>) {
+  const { __gridCut, ...restProps } = props as Record<string, unknown>
+
   const tag = resolveGridCellElement(as)
+  const resolvedSolid = resolveGridCellSolid(solid)
+  if (
+    resolvedSolid !== undefined &&
+    (colStart === undefined || rowStart === undefined)
+  ) {
+    warnGridDev(
+      '`GridCell` with `solid` requires both `colStart` and `rowStart` (pass `"auto"` to defer clipping). Preserving placement without clipping.',
+    )
+  }
+
   const resolvedColStart = resolveScalarStart(colStart, "colStart")
   const resolvedRowStart = resolveScalarStart(rowStart, "rowStart")
   const resolvedColSpan = resolveScalarSpan(colSpan, "colSpan")
   const resolvedRowSpan = resolveScalarSpan(rowSpan, "rowSpan")
   const resolvedPattern = resolveGridCellPattern(pattern)
+  const verifiedCut = isGridCellCutAssignment(__gridCut) ? __gridCut : undefined
 
   const placementVars: GridCellCssVars = {}
   let hasPlacementVars = false
@@ -67,6 +86,14 @@ export function GridCell<T extends GridCellElement = "div">({
     placementVars["--_r-span"] = String(resolvedRowSpan)
     hasPlacementVars = true
   }
+  if (verifiedCut?.verticalAnchor !== undefined) {
+    placementVars["--_cut-v"] = verifiedCut.verticalAnchor
+    hasPlacementVars = true
+  }
+  if (verifiedCut?.horizontalAnchor !== undefined) {
+    placementVars["--_cut-h"] = verifiedCut.horizontalAnchor
+    hasPlacementVars = true
+  }
 
   const mergedStyle = hasPlacementVars
     ? style
@@ -74,7 +101,6 @@ export function GridCell<T extends GridCellElement = "div">({
       : placementVars
     : style
 
-  const restProps = props as Record<string, unknown>
   const buttonDefaults =
     tag === "button" && restProps.type === undefined ? { type: "button" } : {}
 
@@ -83,6 +109,9 @@ export function GridCell<T extends GridCellElement = "div">({
     ...buttonDefaults,
     ...(mergedStyle !== undefined ? { style: mergedStyle } : {}),
     "data-slot": "grid-cell",
+    ...(verifiedCut !== undefined
+      ? { "data-solid": verifiedCut.solidAttr }
+      : {}),
     ...(resolvedPattern !== undefined
       ? { "data-pattern": resolvedPattern }
       : {}),

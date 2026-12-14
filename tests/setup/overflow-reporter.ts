@@ -308,6 +308,28 @@ const requiredLayoutMeasurements = new Map<string, string[]>([
       "Grid browser runtime > matches scripts-disabled first paint, preserves focused input identity/edits/selection across hydration and updates, and counts zero runtime reads, observers, and subscriptions",
     ],
   ],
+  [
+    "tests/unit/layout/grid-clipping.test.tsx",
+    [
+      "Grid clipping & segmentedGuides contracts > resolves segmentedGuides only on enabled guide axes and emits 3, 3, 5, 5, and 7 runs on 3x2 including empty tracks",
+      "Grid clipping & segmentedGuides contracts > enforces solid start requirements in types, warns in dev only for untyped missing starts, accepts explicit auto silently, and rejects forged cut props",
+      "Grid clipping & segmentedGuides contracts > clips only enabled axes on a positioned 2x2 span, enforces V1 clipping, out-of-range release, and tall-to-wide flips",
+      "Grid clipping & segmentedGuides contracts > resolves responsive Resolution Cascade tiers, inherited starts, tall-to-wide flips, and widest-only eligibility in planGridClipping",
+      "Grid clipping & segmentedGuides contracts > supports direct declarations, arrays, .map(), nested fragments with repeated local keys, async children inside cell, and conceals custom wrapper components",
+      "Grid clipping & segmentedGuides contracts > keeps overlapping cuts combined cleanly, preserves ADR-0013 purity, and keeps manifest CSS mirrored with zero polygons",
+      "Grid clipping & inset budgets (GR9, GR14, 20x10 census) > enforces zero scopes, zero ineligible cut geometry/elements/inline styles, and zero asymmetric-inset extra elements with +1 negative controls",
+      "Grid clipping & inset budgets (GR9, GR14, 20x10 census) > separates content, guide, cut, shared CSS, and inline costs across 0, 2, 10, 50, and 100 positioned cuts on 20x10",
+    ],
+  ],
+  [
+    "tests/components/layout/grid-clipping.test.tsx",
+    [
+      "Grid clipping & inset browser runtime > applies length, percentage, exhausted, and asymmetric LTR/RTL guide insets before clipping and measures from gutter centers",
+      "Grid clipping & inset browser runtime > clips positioned 2x2 spans per axis, transitions 4->2->1->4 columns and tall-to-wide cards, and matches V1 clipping over transparent backgrounds",
+      "Grid clipping & inset browser runtime > handles CSS cut suspend/restore, overlaps, hiding modes, scripts-disabled first paint, and input focus across toggles",
+      "Grid clipping & inset browser runtime > benchmarks 0, 2, 10, 50, and 100 positioned cuts on 20x10 and counts zero client geometry reads, observers, and subscriptions with +1 negative controls",
+    ],
+  ],
 ])
 
 export function verifyLayoutCases(

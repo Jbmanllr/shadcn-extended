@@ -10,8 +10,10 @@ import {
   resolveScalarSpan,
   resolveScalarStart,
 } from "@/components/ui/shadcn-extended/grid-breakpoints"
+import type { GridCutCandidate } from "@/components/ui/shadcn-extended/grid-clipping"
 import {
   GRID_DECORATION_MARKER,
+  resolveGridCellSolid,
   type GridStartValue,
 } from "@/components/ui/shadcn-extended/grid-types"
 
@@ -28,6 +30,7 @@ export interface GridCellDescriptor {
 
 export interface GridDeclarationSummary {
   readonly cells: readonly GridCellDescriptor[]
+  readonly cutCandidates: readonly GridCutCandidate[]
   readonly hasOutOfRangeStart: boolean
 }
 
@@ -68,6 +71,8 @@ export function collectGridDeclarations(
   cellComponentType: unknown,
 ): GridDeclarationSummary {
   const cells: GridCellDescriptor[] = []
+  const cutCandidates: GridCutCandidate[] = []
+  let directCellIndex = 0
   let hasOutOfRangeStart = false
 
   const visit = (node: ReactNode): void => {
@@ -105,11 +110,14 @@ export function collectGridDeclarations(
       return
     }
     if (node.type === cellComponentType) {
+      const cellIndex = directCellIndex
+      directCellIndex += 1
       const props = node.props as {
         readonly colStart?: unknown
         readonly rowStart?: unknown
         readonly colSpan?: unknown
         readonly rowSpan?: unknown
+        readonly solid?: unknown
       }
       const rawColStart = resolveScalarStart(props.colStart, "colStart", true)
       const rawRowStart = resolveScalarStart(props.rowStart, "rowStart", true)
@@ -119,6 +127,19 @@ export function collectGridDeclarations(
         typeof rawColStart === "number" && rawColStart > columns
       if (outOfRange) {
         hasOutOfRangeStart = true
+      }
+      const resolvedSolid = resolveGridCellSolid(props.solid)
+      if (resolvedSolid !== undefined) {
+        cutCandidates.push({
+          cellIndex,
+          solid: resolvedSolid,
+          missingStart:
+            props.colStart === undefined || props.rowStart === undefined,
+          colStart: props.colStart,
+          rowStart: props.rowStart,
+          colSpan: props.colSpan,
+          rowSpan: props.rowSpan,
+        })
       }
       cells.push({
         colStart: outOfRange ? "auto" : rawColStart,
@@ -141,7 +162,7 @@ export function collectGridDeclarations(
   }
 
   visit(children)
-  return { cells, hasOutOfRangeStart }
+  return { cells, cutCandidates, hasOutOfRangeStart }
 }
 
 /**

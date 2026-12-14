@@ -30,6 +30,11 @@
       "target": "@ui/shadcn-extended/grid-geometry.ts"
     },
     {
+      "path": "registry/shadcn/ui/layout/grid/grid-clipping.ts",
+      "type": "registry:ui",
+      "target": "@ui/shadcn-extended/grid-clipping.ts"
+    },
+    {
       "path": "registry/shadcn/ui/layout/grid/grid-parts.tsx",
       "type": "registry:ui",
       "target": "@ui/shadcn-extended/grid-parts.tsx"
@@ -144,6 +149,9 @@
         "--_g-style": "var(--guide-vertical-style, var(--guide-style, solid))",
         "--_g-opacity": "var(--guide-vertical-opacity, var(--guide-opacity, 1))",
         "--_g-vis": "var(--guide-vertical-visibility, var(--guide-visibility, visible))",
+        "--_g-inset": "var(--guide-vertical-inset, var(--guide-inset, 0px))",
+        "--_g-inset-start": "var(--guide-vertical-inset-start, var(--_g-inset))",
+        "--_g-inset-end": "var(--guide-vertical-inset-end, var(--_g-inset))",
         "grid-column": "var(--_g-line) / auto",
         "inset-block": "0",
         "inset-inline-start": "calc(var(--_half-gap-start) - var(--_g-width) / 2)",
@@ -155,18 +163,29 @@
       ":where([data-slot=\"grid-guide\"][data-axis=\"vertical\"])::before": {
         "content": "\"\"",
         "position": "absolute",
-        "inset": "0",
+        "box-sizing": "border-box",
+        "inset-inline": "0",
+        "inset-block-start": "var(--_g-inset-start)",
+        "block-size": "max(0px, calc(100% - var(--_g-inset-start) - var(--_g-inset-end)))",
         "border-inline-start": "var(--_g-width) var(--_g-style) var(--_g-color)"
       },
-      "@container style(--_g-style: dash-dot)": {
-        ":where([data-slot=\"grid-guide\"][data-axis=\"vertical\"])::before": {
-          "border-inline-start": "none",
-          "background-image": "repeating-linear-gradient(to bottom, var(--_g-color) 0 calc(var(--_g-width) * 6), transparent calc(var(--_g-width) * 6) calc(var(--_g-width) * 9), var(--_g-color) calc(var(--_g-width) * 9) calc(var(--_g-width) * 11), transparent calc(var(--_g-width) * 11) calc(var(--_g-width) * 14))"
-        },
-        ":where([data-slot=\"grid-guide\"][data-axis=\"horizontal\"])::before": {
-          "border-block-start": "none",
-          "background-image": "repeating-linear-gradient(to right, var(--_g-color) 0 calc(var(--_g-width) * 6), transparent calc(var(--_g-width) * 6) calc(var(--_g-width) * 9), var(--_g-color) calc(var(--_g-width) * 9) calc(var(--_g-width) * 11), transparent calc(var(--_g-width) * 11) calc(var(--_g-width) * 14))"
-        }
+      ":where([data-slot=\"grid-guide\"][data-axis=\"vertical\"][data-seg-start])": {
+        "grid-row": "var(--_g-seg-start) / var(--_g-seg-end)",
+        "position-visibility": "always"
+      },
+      ":where([data-slot=\"grid-guide\"][data-axis=\"vertical\"][data-seg-start=\"edge\"])": {
+        "inset-block-start": "0",
+        "max-block-size": "calc(anchor-size(--_grid-host height) * sign(100%) * var(--_g-cut-alive, 1))"
+      },
+      ":where([data-slot=\"grid-guide\"][data-axis=\"vertical\"][data-seg-start=\"gutter\"])": {
+        "inset-block-start": "var(--_half-gap-start)",
+        "max-block-size": "calc(anchor-size(--_grid-host height) * min(sign(100%), sign(anchor-size(--_grid-host height) - 100%)) * var(--_g-cut-alive, 1))"
+      },
+      ":where([data-slot=\"grid-guide\"][data-axis=\"vertical\"][data-seg-end=\"edge\"])": {
+        "inset-block-end": "0"
+      },
+      ":where([data-slot=\"grid-guide\"][data-axis=\"vertical\"][data-seg-end=\"gutter\"])": {
+        "inset-block-end": "calc(var(--_half-gap-end) * max(0, sign(-0.5px - anchor(--_grid-host self-end, 0px))))"
       },
       ":where([data-slot=\"grid-guide\"][data-axis=\"horizontal\"])": {
         "--_g-color": "var(--guide-horizontal-color, var(--guide-color, color-mix(in srgb, var(--foreground) 45%, transparent)))",
@@ -174,6 +193,9 @@
         "--_g-style": "var(--guide-horizontal-style, var(--guide-style, solid))",
         "--_g-opacity": "var(--guide-horizontal-opacity, var(--guide-opacity, 1))",
         "--_g-vis": "var(--guide-horizontal-visibility, var(--guide-visibility, visible))",
+        "--_g-inset": "var(--guide-horizontal-inset, var(--guide-inset, 0px))",
+        "--_g-inset-start": "var(--guide-horizontal-inset-start, var(--_g-inset))",
+        "--_g-inset-end": "var(--guide-horizontal-inset-end, var(--_g-inset))",
         "grid-row": "var(--_g-line) / auto",
         "inset-inline": "0",
         "inset-block-start": "calc(var(--_half-gap-start) - var(--_g-width) / 2)",
@@ -185,8 +207,76 @@
       ":where([data-slot=\"grid-guide\"][data-axis=\"horizontal\"])::before": {
         "content": "\"\"",
         "position": "absolute",
-        "inset": "0",
+        "box-sizing": "border-box",
+        "inset-block": "0",
+        "inset-inline-start": "var(--_g-inset-start)",
+        "inline-size": "max(0px, calc(100% - var(--_g-inset-start) - var(--_g-inset-end)))",
         "border-block-start": "var(--_g-width) var(--_g-style) var(--_g-color)"
+      },
+      ":where([data-slot=\"grid-guide\"][data-axis=\"horizontal\"][data-seg-start])": {
+        "grid-column": "var(--_g-seg-start) / var(--_g-seg-end)",
+        "position-visibility": "always"
+      },
+      ":where([data-slot=\"grid-guide\"][data-axis=\"horizontal\"][data-seg-start=\"edge\"])": {
+        "inset-inline-start": "0",
+        "max-inline-size": "calc(anchor-size(--_grid-host width) * sign(100%) * var(--_g-cut-alive, 1))"
+      },
+      ":where([data-slot=\"grid-guide\"][data-axis=\"horizontal\"][data-seg-start=\"gutter\"])": {
+        "inset-inline-start": "var(--_half-gap-start)",
+        "max-inline-size": "calc(anchor-size(--_grid-host width) * min(sign(100%), sign(anchor-size(--_grid-host width) - 100%)) * var(--_g-cut-alive, 1))"
+      },
+      ":where([data-slot=\"grid-guide\"][data-axis=\"horizontal\"][data-seg-end=\"edge\"])": {
+        "inset-inline-end": "0"
+      },
+      ":where([data-slot=\"grid-guide\"][data-axis=\"horizontal\"][data-seg-end=\"gutter\"])": {
+        "inset-inline-end": "calc(var(--_half-gap-end) * max(0, sign(-0.5px - anchor(--_grid-host self-end, 0px))))"
+      },
+      ":where([data-slot=\"grid-guide\"][data-clipped])::before": {
+        "content": "none"
+      },
+      ":where([data-grid-stroke])": {
+        "position": "absolute",
+        "inset": "0",
+        "pointer-events": "none",
+        "position-visibility": "always"
+      },
+      ":where([data-slot=\"grid-guide\"][data-axis=\"vertical\"] > [data-grid-stroke])": {
+        "inset-inline": "0",
+        "inset-block-start": "anchor(--_grid-host self-start, 0px)",
+        "inset-block-end": "anchor(--_grid-host self-end, 0px)"
+      },
+      ":where([data-slot=\"grid-guide\"][data-axis=\"vertical\"] > [data-grid-stroke])::before": {
+        "content": "\"\"",
+        "position": "absolute",
+        "box-sizing": "border-box",
+        "inset-inline": "0",
+        "inset-block-start": "var(--_g-inset-start)",
+        "block-size": "max(0px, calc(100% - var(--_g-inset-start) - var(--_g-inset-end)))",
+        "border-inline-start": "var(--_g-width) var(--_g-style) var(--_g-color)"
+      },
+      ":where([data-slot=\"grid-guide\"][data-axis=\"horizontal\"] > [data-grid-stroke])": {
+        "inset-block": "0",
+        "inset-inline-start": "anchor(--_grid-host self-start, 0px)",
+        "inset-inline-end": "anchor(--_grid-host self-end, 0px)"
+      },
+      ":where([data-slot=\"grid-guide\"][data-axis=\"horizontal\"] > [data-grid-stroke])::before": {
+        "content": "\"\"",
+        "position": "absolute",
+        "box-sizing": "border-box",
+        "inset-block": "0",
+        "inset-inline-start": "var(--_g-inset-start)",
+        "inline-size": "max(0px, calc(100% - var(--_g-inset-start) - var(--_g-inset-end)))",
+        "border-block-start": "var(--_g-width) var(--_g-style) var(--_g-color)"
+      },
+      "@container style(--_g-style: dash-dot)": {
+        ":where([data-slot=\"grid-guide\"][data-axis=\"vertical\"])::before, :where([data-slot=\"grid-guide\"][data-axis=\"vertical\"] > [data-grid-stroke])::before": {
+          "border-inline-start": "none",
+          "background-image": "repeating-linear-gradient(to bottom, var(--_g-color) 0 calc(var(--_g-width) * 6), transparent calc(var(--_g-width) * 6) calc(var(--_g-width) * 9), var(--_g-color) calc(var(--_g-width) * 9) calc(var(--_g-width) * 11), transparent calc(var(--_g-width) * 11) calc(var(--_g-width) * 14))"
+        },
+        ":where([data-slot=\"grid-guide\"][data-axis=\"horizontal\"])::before, :where([data-slot=\"grid-guide\"][data-axis=\"horizontal\"] > [data-grid-stroke])::before": {
+          "border-block-start": "none",
+          "background-image": "repeating-linear-gradient(to right, var(--_g-color) 0 calc(var(--_g-width) * 6), transparent calc(var(--_g-width) * 6) calc(var(--_g-width) * 9), var(--_g-color) calc(var(--_g-width) * 9) calc(var(--_g-width) * 11), transparent calc(var(--_g-width) * 11) calc(var(--_g-width) * 14))"
+        }
       },
       ":where([data-slot=\"grid-cell\"])": {
         "--_c-start": "auto",
@@ -198,6 +288,46 @@
         "grid-row": "var(--_r-start) / span var(--_r-span)",
         "background-color": "transparent",
         "padding": "0px"
+      },
+      ":where([data-slot=\"grid-cell\"][data-solid])": {
+        "--_cut-v-tier": "initial",
+        "--_cut-h-tier": "initial",
+        "--_cut-v-state": "var(--_cut-v-tier, var(--grid-cut-vertical, var(--grid-cut, active)))",
+        "--_cut-h-state": "var(--_cut-h-tier, var(--grid-cut-horizontal, var(--grid-cut, active)))"
+      },
+      ":where([data-slot=\"grid-cell\"][data-solid=\"both\"], [data-slot=\"grid-cell\"][data-solid=\"vertical\"])::before": {
+        "content": "\"\"",
+        "position": "absolute",
+        "inset-block-start": "0",
+        "inset-inline-start": "0",
+        "inline-size": "1px",
+        "block-size": "1px",
+        "pointer-events": "none",
+        "visibility": "hidden",
+        "anchor-name": "var(--_cut-v)"
+      },
+      ":where([data-slot=\"grid-cell\"][data-solid=\"both\"], [data-slot=\"grid-cell\"][data-solid=\"horizontal\"])::after": {
+        "content": "\"\"",
+        "position": "absolute",
+        "inset-block-start": "0",
+        "inset-inline-start": "0",
+        "inline-size": "1px",
+        "block-size": "1px",
+        "pointer-events": "none",
+        "visibility": "hidden",
+        "anchor-name": "var(--_cut-h)"
+      },
+      "@container style(--_cut-v-state: none)": {
+        ":where([data-slot=\"grid-cell\"][data-solid=\"both\"], [data-slot=\"grid-cell\"][data-solid=\"vertical\"])::before": {
+          "content": "none",
+          "anchor-name": "none"
+        }
+      },
+      "@container style(--_cut-h-state: none)": {
+        ":where([data-slot=\"grid-cell\"][data-solid=\"both\"], [data-slot=\"grid-cell\"][data-solid=\"horizontal\"])::after": {
+          "content": "none",
+          "anchor-name": "none"
+        }
       }
     }
   },
