@@ -1,0 +1,245 @@
+---
+title: Container
+description: Centered layout container capped at the host max-width token with a typed native element selector, optional CSS Frame Rails, and shared corner marks.
+component: container
+related:
+  - section
+  - corner-marks
+status: new
+---
+
+<ComponentPreview name="container-demo" />
+
+## When to use
+
+### Use when
+
+- You want to center or realign an article, form, navigation band, or Grid up to your Tailwind host's `--container-7xl` cap (`80rem` by default) without adding forced side gutters or padding.
+- Adjacent bands with different inner content widths need aligned vertical **Frame Rails** (`rails`) that paint in CSS without consuming layout space or shifting inner Container Breakpoints.
+- You want shared corner decoration (`cornerMarks`) directly on the container box without adding a Grid, a detector, or an extra `<CornerMarks />` child.
+- You need a single native HTML host (`div`, `section`, `article`, `aside`, `header`, `footer`, `main`, `nav`, or `form`) with inferred native attributes, refs, and event targets while keeping `[data-slot="container"]` protected.
+
+### Avoid when
+
+- **You only need a full-width background band or horizontal rules:** Use `Section` for full-bleed bands and horizontal separators.
+- **You need multi-column track placement or interior guides:** Compose a `Grid` inside `Container` (or stand-alone) rather than adding grid layout utilities directly onto `Container`.
+- **You need an interactive link, button, or native list element:** `Container` excludes `a`, `button`, `ul`, `ol`, and `li` from `as` (ADR-0032). Place native lists or controls inside the container instead.
+
+## Installation
+
+<InstallTabs name="container" />
+
+### Prerequisites & Peer Setup
+
+- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`).
+- Installs `@/components/ui/shadcn-extended/container.tsx` alongside `@/components/ui/shadcn-extended/corner-marks.tsx` (the only layout item in its dependency closure) and appends their `@layer components` CSS rules once to your global stylesheet without modifying host theme tokens or adding npm packages.
+- Keeps `section`, `patterns`, `grid`, and `grid-intersections` out of its dependency closure. Install `section` or `patterns` separately when composing banded pages or textured spacers.
+- For manual installation, copy both `container.tsx` and `corner-marks.tsx` into `@/components/ui/shadcn-extended/` and copy each item's `@layer components` CSS rules from the **Manual** tab once into your global stylesheet.
+
+Runnable demo:
+
+<InstallTabs name="container-demo" />
+
+## Usage
+
+### Centered article alone
+
+`Container` fills the available width up to `var(--layout-max-width, var(--container-7xl, 80rem))`, centers itself with `margin-inline: auto`, and adds zero padding or minimum gutter. Narrowing the inner article leaves the Frame Rails fixed; narrowing the `Container` moves the rails with it.
+
+```tsx
+import { Container } from "@/components/ui/shadcn-extended/container"
+
+export function EditorialArticle() {
+  return (
+    <Container rails className="px-6 py-12">
+      <article className="mx-auto max-w-prose">
+        <h2 className="text-2xl font-semibold">Aligned reading measure</h2>
+        <p className="mt-3 text-muted-foreground">
+          The article narrows independently while the Frame Rails remain fixed
+          to the Container edges.
+        </p>
+      </article>
+    </Container>
+  )
+}
+```
+
+### Shared cap, uncapped sibling & inline-start alignment
+
+Override `--layout-max-width` on any ancestor to realign a group of containers at once, or override an individual sibling with Tailwind utilities (`max-w-none` for a full-bleed interruption, `ms-0 me-auto` for logical inline-start alignment in both LTR and RTL).
+
+```tsx
+import { Container } from "@/components/ui/shadcn-extended/container"
+
+export function AlignedPage() {
+  return (
+    <div className="[--layout-max-width:64rem]">
+      <Container rails className="px-6 py-8">
+        <p>Follows the inherited 64rem page cap.</p>
+      </Container>
+
+      <Container className="max-w-none bg-muted py-10">
+        <p className="px-6">Uncapped full-bleed interruption.</p>
+      </Container>
+
+      <Container rails="start" className="ms-0 me-auto max-w-2xl px-6 py-8">
+        <p>Aligned to the inline start in both LTR and RTL.</p>
+      </Container>
+    </div>
+  )
+}
+```
+
+### Polymorphic native hosts (`as`)
+
+`Container` renders a neutral `<div data-slot="container">` by default. Use `as` to substitute any of the nine ADR-0032 structural elements (`div`, `section`, `article`, `aside`, `header`, `footer`, `main`, `nav`, `form`) while preserving native attributes, refs, and event `currentTarget` inference.
+
+```tsx
+import { Container } from "@/components/ui/shadcn-extended/container"
+
+export function NavigationAndSignup() {
+  return (
+    <>
+      <Container
+        as="nav"
+        aria-label="Workspace outline"
+        rails
+        className="flex gap-4 px-6 py-3"
+      >
+        <a href="#overview">Overview</a>
+        <a href="#releases">Releases</a>
+      </Container>
+
+      <Container
+        as="form"
+        action="/subscribe"
+        method="post"
+        rails
+        className="px-6 py-8"
+        onSubmit={(event) => {
+          event.preventDefault()
+          event.currentTarget.checkValidity()
+        }}
+      >
+        <label htmlFor="container-email">Email</label>
+        <input id="container-email" name="email" type="email" required />
+      </Container>
+    </>
+  )
+}
+```
+
+## Frame Rails & CSS Tokens
+
+Select eligible inline edges with `rails`:
+
+| Prop value         | Inline-start rail | Inline-end rail |
+| ------------------ | ----------------- | --------------- |
+| omitted or `false` | Off               | Off             |
+| `true` / `rails`   | Eligible          | Eligible        |
+| `"start"`          | Eligible          | Off             |
+| `"end"`            | Off               | Eligible        |
+
+Inline start sits on the left in LTR and on the right in RTL. Rails paint in CSS with `pointer-events: none` and zero layout thickness—changing `--rail-width` across `0px`, `1px`, and `4px` preserves host bounds, inner container query widths, focus indicators, and edge link clicks.
+
+Customize Frame Rails on any ancestor or locally on a `Container`:
+
+| CSS custom property              | Default                     | Purpose                                                              |
+| -------------------------------- | --------------------------- | -------------------------------------------------------------------- |
+| `--layout-max-width`             | `--container-7xl` (`80rem`) | Shared maximum inline size inherited across containers               |
+| `--rail-color`                   | `var(--border)`             | Stroke color (follows host light/dark `--border` automatically)      |
+| `--rail-width`                   | `1px`                       | Stroke thickness (`0px`, `1px`, `4px`, etc.) without shifting layout |
+| `--rail-style`                   | `solid`                     | `solid`, `dotted`, or `dashed`                                       |
+| `--rail-opacity`                 | `1`                         | Stroke opacity only (leaves content and corner marks untouched)      |
+| `--rail-visibility`              | `visible`                   | Shared visibility for eligible rails (`visible` or `hidden`)         |
+| `--rail-inline-start-visibility` | shared token                | Logical start-rail visibility override for eligible start rails      |
+| `--rail-inline-end-visibility`   | shared token                | Logical end-rail visibility override for eligible end rails          |
+
+CSS can hide and restore an eligible side at a responsive threshold, but cannot reveal a side excluded by `rails`.
+
+```tsx
+<div className="[--rail-style:dashed] [--rail-width:2px]">
+  <Container
+    rails
+    className="px-6 py-8 [--rail-inline-end-visibility:hidden] md:[--rail-inline-end-visibility:visible]"
+  >
+    <p>End rail reveals at md while the start rail remains visible.</p>
+  </Container>
+</div>
+```
+
+## Shared Corner Marks
+
+`cornerMarks` defaults to `"none"`. Enable it with `cornerMarks` / `cornerMarks={true}` for crosshairs, or pass any of the five shared finishes (`"crosshair"`, `"dots"`, `"brackets"`, `"extend"`, `"crop"`). `Container` delegates directly to the shared `CornerMarks` renderer without adding a wrapper or requiring a second child, and supplies its inline and block edge widths in CSS so marks stay centered even when rails are thickened, hidden, or absent.
+
+All `--mark-*` visual tokens and logical corner suppression tokens (`--corner-start-start`, `--corner-start-end`, `--corner-end-start`, `--corner-end-end`) inherit normally and mirror in RTL. When using outward finishes (`extend` or `crop`) near a narrow viewport edge, reserve outer clearance on the parent and clip an inner content wrapper rather than setting `overflow-hidden` on the `Container` itself:
+
+```tsx
+<div className="px-5">
+  <Container rails cornerMarks="crop">
+    <div className="overflow-hidden p-4">
+      Clipped inner content with outward crop arms visible.
+    </div>
+  </Container>
+</div>
+```
+
+## Composition Recipes
+
+### Padding placement with `Section` and opt-in `patterns`
+
+Put horizontal padding on `Section` when you want outer gutter space outside the Frame Rails. Moving horizontal padding from `Section` into `Container` keeps inner content width identical while pushing the rails out to the host edges. Moving vertical padding (`12px` top and bottom around a `40px` block) from `Section` into `Container` grows the rails from `40px` to `64px` so they stay continuous across bands.
+
+Install `patterns` separately to add a dotted spacer band along the same rails:
+
+```tsx
+import { Container } from "@/components/ui/shadcn-extended/container"
+import { Section } from "@/components/ui/shadcn-extended/section"
+
+export function BandedArticle() {
+  return (
+    <>
+      <Section rules className="px-4">
+        <Container rails cornerMarks="crosshair" className="px-6 py-10">
+          <article className="mx-auto max-w-prose">
+            <h2>Release notes</h2>
+            <p>Rails stay fixed while the prose stays narrow.</p>
+          </article>
+        </Container>
+      </Section>
+
+      <Section as="div" rules="bottom" className="px-4">
+        <Container rails className="pattern-dotted px-6 py-4">
+          <p className="text-sm text-foreground/75">Dotted transition band.</p>
+        </Container>
+      </Section>
+    </>
+  )
+}
+```
+
+### Flush and inset Grids
+
+Assign each shared stroke and corner mark to one host:
+
+- **Container rails alone around a flush Grid:** keep horizontal edges on the Grid (`frame="horizontal"`).
+- **Section rules and Container rails around a flush Grid:** disable the Grid's perimeter (`frame={false}`).
+- **Padded inset Grid:** keep the Grid's default `frame` for its own inner outline.
+- **Marks on rails vs interior marks:** let `Container` own `cornerMarks` on its rails and each `Grid` own its interior marks; hide coinciding corners explicitly in CSS when adjacent bands share a point.
+
+## API Reference
+
+### `Container`
+
+<auto-type-table
+  path="registry/shadcn/ui/layout/container.tsx"
+  name="ContainerProps"
+/>
+
+## Source
+
+<ComponentSource name="container" />
+
+## Related
+
+<RelatedComponents />

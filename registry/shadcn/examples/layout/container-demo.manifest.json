@@ -1,0 +1,24 @@
+{
+  "name": "container-demo",
+  "type": "registry:component",
+  "title": "Container Demo",
+  "description": "Runnable demo showcasing Container width capping, Frame Rails, shared corner marks, Section composition with an opt-in dotted spacer band, and a named nav host.",
+  "dependencies": [],
+  "registryDependencies": [
+    "Jbmanllr/shadcn-extended/container",
+    "Jbmanllr/shadcn-extended/section",
+    "Jbmanllr/shadcn-extended/patterns"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/examples/layout/container-demo.tsx",
+      "type": "registry:component"
+    }
+  ],
+  "categories": ["layout", "demo"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `Container` showing standalone articles, Frame Rails, shared `CornerMarks`, `Section` composition, opt-in `patterns`, and polymorphic `as=\"nav\"`.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}

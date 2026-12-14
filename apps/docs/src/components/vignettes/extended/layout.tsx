@@ -3,6 +3,7 @@ import type { ReactNode } from "react"
 export const LAYOUT_VIGNETTE_SLUGS = [
   "adaptive",
   "by-input",
+  "container",
   "corner-marks",
   "grid",
   "section",
@@ -59,6 +60,29 @@ const LAYOUT_VIGNETTES: Readonly<Record<LayoutVignetteSlug, () => ReactNode>> =
           <span className="vignette-button bg-primary text-primary-foreground h-5 px-2 text-[8.5px]">
             Tap 44px
           </span>
+        </div>
+      </div>
+    ),
+
+    container: () => (
+      <div className="flex w-[88%] flex-col items-center rounded-md border border-border bg-muted/40 px-3">
+        <div className="relative flex w-full flex-col items-center gap-1.5 border-x border-border bg-card px-3 py-2.5 shadow-xs">
+          <span
+            aria-hidden="true"
+            data-slot="corner-marks"
+            data-finish="crosshair"
+            className="text-primary [--mark-size:7px]"
+          />
+          <div className="flex w-full items-center justify-between gap-1">
+            <span className="text-[9px] font-medium text-foreground">
+              Container
+            </span>
+            <span className="font-mono text-[7.5px] text-foreground/75">
+              rails
+            </span>
+          </div>
+          <div className="h-1.5 w-3/4 rounded-full bg-foreground/65" />
+          <div className="h-1.5 w-1/2 rounded-full bg-muted-foreground/45" />
         </div>
       </div>
     ),

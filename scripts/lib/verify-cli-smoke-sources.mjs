@@ -409,6 +409,23 @@ export function buildActionBarSmokeSource(componentsJson) {
   ].join("\n")
 }
 
+export function buildContainerSmokeSource(componentsJson) {
+  return `import { createRef } from "react"
+import { Container } from "${componentsJson.aliases.ui}/shadcn-extended/container"
+export function ContainerSmoke() {
+  const formRef = createRef<HTMLFormElement>()
+  return (
+    <div>
+      <Container><p>Plain article</p></Container>
+      <Container rails cornerMarks><p>Crosshair rails</p></Container>
+      <Container as="nav" aria-label="Container outline" rails="start" cornerMarks="brackets"><a href="#top">Top</a></Container>
+      <Container as="form" ref={formRef} action="/signup" method="post" rails="end" cornerMarks="crop" data-testid="intake"><input name="email" type="email" /></Container>
+    </div>
+  )
+}
+`
+}
+
 export function buildCornerMarksSmokeSource({ aliases }) {
   return `import { CORNER_MARKS_FINISHES, CornerMarks } from "${aliases.ui}/shadcn-extended/corner-marks"
 export function CornerMarksSmoke() {

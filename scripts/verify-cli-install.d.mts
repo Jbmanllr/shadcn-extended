@@ -131,6 +131,7 @@ export interface IsolatedCapabilityFixtureSpec {
   readonly itemName?: string | undefined
   readonly itemNames?: readonly string[] | undefined
   readonly sequentialSteps?: boolean | undefined
+  readonly installSteps?: readonly (readonly string[])[] | undefined
   readonly itemKind?: "ui" | "hook" | "style" | undefined
   readonly style?: string | undefined
   readonly aliasMode?: "standard" | "tilde" | undefined

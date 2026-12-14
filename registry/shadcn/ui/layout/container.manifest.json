@@ -1,0 +1,66 @@
+{
+  "name": "container",
+  "type": "registry:ui",
+  "title": "Container",
+  "description": "Centered layout container capped at the host max-width token with a typed native element selector, optional CSS Frame Rails, and shared corner marks.",
+  "dependencies": [],
+  "registryDependencies": ["Jbmanllr/shadcn-extended/corner-marks"],
+  "css": {
+    "@layer components": {
+      ":where([data-slot=\"container\"])": {
+        "position": "relative",
+        "inline-size": "100%",
+        "max-inline-size": "var(--layout-max-width, var(--container-7xl, 80rem))",
+        "margin-inline": "auto"
+      },
+      ":where([data-slot=\"container\"][data-rails~=\"start\"])::before": {
+        "content": "\"\"",
+        "position": "absolute",
+        "inset-block": "0",
+        "inset-inline-start": "0",
+        "box-sizing": "content-box",
+        "inline-size": "0",
+        "border-inline-start-width": "var(--rail-width, 1px)",
+        "border-inline-start-style": "var(--rail-style, solid)",
+        "border-inline-start-color": "var(--rail-color, var(--border))",
+        "opacity": "var(--rail-opacity, 1)",
+        "visibility": "var(--rail-inline-start-visibility, var(--rail-visibility, inherit))",
+        "pointer-events": "none",
+        "z-index": "1"
+      },
+      ":where([data-slot=\"container\"][data-rails~=\"end\"])::after": {
+        "content": "\"\"",
+        "position": "absolute",
+        "inset-block": "0",
+        "inset-inline-end": "0",
+        "box-sizing": "content-box",
+        "inline-size": "0",
+        "border-inline-end-width": "var(--rail-width, 1px)",
+        "border-inline-end-style": "var(--rail-style, solid)",
+        "border-inline-end-color": "var(--rail-color, var(--border))",
+        "opacity": "var(--rail-opacity, 1)",
+        "visibility": "var(--rail-inline-end-visibility, var(--rail-visibility, inherit))",
+        "pointer-events": "none",
+        "z-index": "1"
+      },
+      ":where([data-slot=\"container\"] > [data-slot=\"corner-marks\"])": {
+        "--_corner-border-inline": "calc(-1 * var(--rail-width, var(--corner-border-width, 1px)))",
+        "--_corner-border-block": "calc(-1 * var(--section-rule-width, var(--corner-border-width, 1px)))",
+        "z-index": "2"
+      }
+    }
+  },
+  "files": [
+    {
+      "path": "registry/shadcn/ui/layout/container.tsx",
+      "type": "registry:ui",
+      "target": "@ui/shadcn-extended/container.tsx"
+    }
+  ],
+  "categories": ["layout"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Renders a centered native element (`div` by default, or any ADR-0032 host via `as`) capped at `var(--layout-max-width, var(--container-7xl, 80rem))` with zero padding, optional CSS Frame Rails (`rails`), and shared corner marks (`cornerMarks`).",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}

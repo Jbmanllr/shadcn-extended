@@ -46,6 +46,7 @@ import type {
 import { ExtendedCheckboxDemo } from "../../../registry/shadcn/examples/controls/extended-checkbox-demo"
 import { AdaptiveDemo } from "../../../registry/shadcn/examples/layout/adaptive-demo"
 import { ByInputDemo } from "../../../registry/shadcn/examples/layout/by-input-demo"
+import { ContainerDemo } from "../../../registry/shadcn/examples/layout/container-demo"
 import { CornerMarksDemo } from "../../../registry/shadcn/examples/layout/corner-marks-demo"
 import { GridDemo } from "../../../registry/shadcn/examples/layout/grid-demo"
 import { SectionDemo } from "../../../registry/shadcn/examples/layout/section-demo"
@@ -172,6 +173,15 @@ const SHOWCASE_TIERS: readonly DemoTierSection[] = [
         surfaces: "Fine · Coarse",
         fullWidth: true,
         Demo: ByInputDemo,
+      },
+      {
+        id: "demo-container",
+        title: "Container",
+        description:
+          "Centered layout container capped at the host max-width token with a typed native element selector, optional CSS Frame Rails, and shared corner marks.",
+        surfaces: "Layout · Rails",
+        fullWidth: true,
+        Demo: ContainerDemo,
       },
       {
         id: "demo-corner-marks",
@@ -583,8 +593,8 @@ afterEach(() => {
   document.documentElement.dir = ""
 })
 
-describe("Root 26-demo showcase smoke fixture", () => {
-  it("mounts all 26 demos on desktop with zero console/fetch errors, passes axe, and opens key overlays", async () => {
+describe("Root 27-demo showcase smoke fixture", () => {
+  it("mounts all 27 demos on desktop with zero console/fetch errors, passes axe, and opens key overlays", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})
@@ -604,7 +614,7 @@ describe("Root 26-demo showcase smoke fixture", () => {
     }
     expect(
       document.querySelectorAll('section[aria-labelledby^="demo-"]'),
-    ).toHaveLength(26)
+    ).toHaveLength(27)
 
     const baseAxe = await runAxe(document.body)
     expect(baseAxe.violations).toEqual([])

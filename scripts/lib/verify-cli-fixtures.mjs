@@ -18,6 +18,7 @@ import {
   buildActionBarSmokeSource,
   buildAdaptiveDialogSheetCssSmokeSource,
   buildBreadcrumbOverflowSmokeSource,
+  buildContainerSmokeSource,
   buildCornerMarksSmokeSource,
   buildDateTimePickerSmokeSource,
   buildDrawerKeyboardShellSmokeSource,
@@ -37,6 +38,7 @@ import {
 export {
   buildActionBarSmokeSource,
   buildAdaptiveDialogSheetCssSmokeSource,
+  buildContainerSmokeSource,
   buildCornerMarksSmokeSource,
   buildDateTimePickerSmokeSource,
   buildDrawerKeyboardShellSmokeSource,
@@ -86,6 +88,7 @@ const OPT_IN_FACET_HOOK_NAMES = [
 
 const T2_ISOLATED_OVERLAY_TARGETS = [
   "adaptive",
+  "container",
   "corner-marks",
   "grid",
   "section",
@@ -638,6 +641,63 @@ export function buildIsolatedCapabilityFixtures({
           forbiddenCssSelectors: [DRAWER_ENDING_STYLE_CSS_RULE.selector],
           smokeSourceFactory: buildAdaptiveDialogSheetCssSmokeSource,
         })
+      }
+    }
+
+    if (hasTargetOverlay("container")) {
+      const containerCssRules = [
+        ...requiredCssRulesFromItem(itemsByName.get("corner-marks")),
+        ...requiredCssRulesFromItem(itemsByName.get("container")),
+        ...HOST_SEED_REQUIRED_RULES,
+      ]
+      pushUiAliasPair("container", {
+        zeroDep: true,
+        includeBaseShadcnDeps: false,
+        initialCss: HOST_SEED_CSS,
+        expectManualCssParity: true,
+        forbidPackageJsonDeps: ZERO_DEP_HOOK_FORBIDDEN_PACKAGES,
+        requiredCssRules: containerCssRules,
+        smokeSourceFactory: buildContainerSmokeSource,
+      })
+
+      if (itemsByName.has("corner-marks")) {
+        const pairRequiredBasenames = deriveRequiredBasenames(
+          ["container", "corner-marks"],
+          itemsByName,
+        )
+        const pairForbiddenBasenames = deriveForbiddenBasenames(
+          ["container", "corner-marks"],
+          itemsByName,
+          { includeUtilsWhenZeroDep: true },
+        )
+        for (const [fixtureName, installSteps] of [
+          [
+            "corner-marks-then-container-standard",
+            [["corner-marks"], ["container"]],
+          ],
+          [
+            "container-then-corner-marks-standard",
+            [["container"], ["corner-marks"]],
+          ],
+        ]) {
+          fixtures.push({
+            name: fixtureName,
+            itemNames: installSteps.flat(),
+            installSteps,
+            itemKind: "ui",
+            style: "base-nova",
+            aliasMode: "standard",
+            includeBaseShadcnDeps: false,
+            initialCss: HOST_SEED_CSS,
+            expectManualCssParity: true,
+            requiredBasenames: pairRequiredBasenames,
+            forbiddenBasenames: pairForbiddenBasenames,
+            forbidIconImportsInBasenames: pairRequiredBasenames,
+            forbidPackageJsonDeps: ZERO_DEP_HOOK_FORBIDDEN_PACKAGES,
+            requiredCssRules: containerCssRules,
+            smokeSourceFactory: buildContainerSmokeSource,
+          })
+        }
       }
     }
 

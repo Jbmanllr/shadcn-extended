@@ -26,6 +26,7 @@
 - [Alert Drawer](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/alert-drawer.mdx): Non-dismissible stock Drawer confirmation surface with role="alertdialog", data-base-ui-swipe-ignore, 4-edge swipe/outside-press/focus-out veto, Cancel-first keyboard/mouse focus, touch popup focus, Escape semantics, and alert-dialog-overlay reduced-motion CSS parity. (`alert-drawer`)
 - [Breadcrumb Overflow List](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/breadcrumb-overflow-list.mdx): Keep the current page visible in a stock Breadcrumb and move ancestors into a DropdownMenu as the trail narrows. (`breadcrumb-overflow-list`)
 - [ByInput](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/by-input.mdx): Input Capability branch switcher rendering fine-pointer or coarse-touch subtrees orthogonally to Breakpoints with zero responsive-engine dependencies. (`by-input`)
+- [Container](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/container.mdx): Centered layout container capped at the host max-width token with a typed native element selector, optional CSS Frame Rails, and shared corner marks. (`container`)
 - [CornerMarks](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/corner-marks.mdx): Decorative corner marks for any positioned button, link, or panel with five finishes (crosshair, dots, brackets, extend, crop), logical RTL corner suppression, and zero client JavaScript. (`corner-marks`)
 - [Drawer Keyboard Shell](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/drawer-keyboard-shell.mdx): Additive stock Drawer shell wrapping DrawerContent inside Drawer.VirtualKeyboardProvider with scrollable --drawer-keyboard-inset and safe-area clearance, consumer --responsive-overlay-bottom-inset override support, element/function children parity, and Chromium #12665 ending-style transition parity. (`drawer-keyboard-shell`)
 - [Drilldown](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/drilldown.mdx): Overlay-agnostic multi-level drilldown navigation component with sticky Back headers, coarse-pointer-safe trigger rows, RTL-aware chevrons, automatic focus restoration, and zero overlay primitive dependencies. (`drilldown`)
@@ -54,7 +55,7 @@
 - [Navbar](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/navbar.mdx): Unified 4-edge responsive navigation bar (top, bottom, left, right) with 6 presets, effective-edge TypeScript narrowing, Breakpoint x Scroll x Threshold x Direction x Scroll Landmark axis resolution, iOS 26 minimizable bottom pills, toggleable disclosure with detached cross-bar createNavbarHandle(), 4-edge dual-scope NavbarAccessory, virtual-keyboard handling (use-virtual-keyboard), double-layer opacity-only backdrop, Bar Item Display, static landmark deduplication, 2D Nav Indicator, Safari 26 post-transition hiding, and Retraction Lock coordination. (`navbar`)
 - [Scroll Progress](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/scroll-progress.mdx): Composable zero-re-render scroll progress primitives built on use-scroll-state with 4-edge linear bars (top, bottom, left, right), clockwise SVG rings, multi-segment stepped tracks, and live tabular percentage readouts. (`scroll-progress`)
 
-## Tier 1 Registry Catalog (52 Items)
+## Tier 1 Registry Catalog (54 Items)
 
 ### Public UI Components (`registry:ui`)
 
@@ -63,6 +64,7 @@
 - `alert-drawer`: Non-dismissible stock Drawer confirmation surface with role="alertdialog", data-base-ui-swipe-ignore, 4-edge swipe/outside-press/focus-out veto, Cancel-first keyboard/mouse focus, touch popup focus, Escape semantics, and alert-dialog-overlay reduced-motion CSS parity.
 - `breadcrumb-overflow-list`: Keep the current page visible in a stock Breadcrumb and move ancestors into a DropdownMenu as the trail narrows.
 - `by-input`: Input Capability branch switcher rendering fine-pointer or coarse-touch subtrees orthogonally to Breakpoints with zero responsive-engine dependencies.
+- `container`: Centered layout container capped at the host max-width token with a typed native element selector, optional CSS Frame Rails, and shared corner marks.
 - `corner-marks`: Decorative corner marks for any positioned button, link, or panel with five finishes (crosshair, dots, brackets, extend, crop), logical RTL corner suppression, and zero client JavaScript.
 - `drawer-keyboard-shell`: Additive stock Drawer shell wrapping DrawerContent inside Drawer.VirtualKeyboardProvider with scrollable --drawer-keyboard-inset and safe-area clearance, consumer --responsive-overlay-bottom-inset override support, element/function children parity, and Chromium #12665 ending-style transition parity.
 - `drilldown`: Overlay-agnostic multi-level drilldown navigation component with sticky Back headers, coarse-pointer-safe trigger rows, RTL-aware chevrons, automatic focus restoration, and zero overlay primitive dependencies.
@@ -97,6 +99,7 @@
 - `alert-drawer-demo`: Runnable AlertDrawer demo showcasing non-dismissible 4-edge confirmation over stock Drawer with role="alertdialog", Cancel-first focus, and keyboard-safe typed confirmation.
 - `breadcrumb-overflow-list-demo`: Runnable project trail with a named dropdown for hidden ancestors and a visible Settings page.
 - `by-input-demo`: Runnable demo showcasing ByInput switching between compact fine-pointer keyboard controls and 44 px coarse-touch actions with zero Breakpoint dependencies.
+- `container-demo`: Runnable demo showcasing Container width capping, Frame Rails, shared corner marks, Section composition with an opt-in dotted spacer band, and a named nav host.
 - `corner-marks-demo`: Runnable demo showcasing CornerMarks across a positioned stock Button, link, borderless panel, all five finishes, group framing, and logical corner suppression.
 - `drawer-keyboard-shell-demo`: Runnable DrawerKeyboardShell demo composing unmodified stock Drawer with 4-edge selection, scrollable form fields, function children, and virtual-keyboard safe-area clearance.
 - `drilldown-demo`: Runnable Drilldown demo composing useDrilldown() and <Drilldown> inside <Adaptive overlay={overlay} /> across Drawer, Sheet, and Dialog with 3-level Settings -> Notifications -> Quiet Hours navigation and level-by-level Escape popping.
@@ -169,7 +172,7 @@
 - `temporal-segments` (`registry:ui`): Internal date and time segments within a stock InputGroup.
 - `time-picker-base` (`registry:ui`): Shared segmented time field and selectable list or grid of local times.
 
-## Tier 3 Registry Catalog (9 Items — 93 Registry Items · 26 Public UI Components · 13 Public Hooks · 2 Opt-in Functional Styles · 26 Runnable Demos Total)
+## Tier 3 Registry Catalog (9 Items — 95 Registry Items · 27 Public UI Components · 13 Public Hooks · 2 Opt-in Functional Styles · 27 Runnable Demos Total)
 
 ### Public UI Components (`registry:ui`)
 

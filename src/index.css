@@ -379,6 +379,64 @@
   z-index: 1;
 }
 
+/* Centered Container sizing, Frame Rails, and shared corner edge-width bridge (ADR-0032; mirrors container.manifest.json "css") */
+@layer components {
+  :where([data-slot="container"]) {
+    position: relative;
+    inline-size: 100%;
+    max-inline-size: var(--layout-max-width, var(--container-7xl, 80rem));
+    margin-inline: auto;
+  }
+
+  :where([data-slot="container"][data-rails~="start"])::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    box-sizing: content-box;
+    inline-size: 0;
+    border-inline-start-width: var(--rail-width, 1px);
+    border-inline-start-style: var(--rail-style, solid);
+    border-inline-start-color: var(--rail-color, var(--border));
+    opacity: var(--rail-opacity, 1);
+    visibility: var(
+      --rail-inline-start-visibility,
+      var(--rail-visibility, inherit)
+    );
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  :where([data-slot="container"][data-rails~="end"])::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    box-sizing: content-box;
+    inline-size: 0;
+    border-inline-end-width: var(--rail-width, 1px);
+    border-inline-end-style: var(--rail-style, solid);
+    border-inline-end-color: var(--rail-color, var(--border));
+    opacity: var(--rail-opacity, 1);
+    visibility: var(
+      --rail-inline-end-visibility,
+      var(--rail-visibility, inherit)
+    );
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  :where([data-slot="container"] > [data-slot="corner-marks"]) {
+    --_corner-border-inline: calc(
+      -1 * var(--rail-width, var(--corner-border-width, 1px))
+    );
+    --_corner-border-block: calc(
+      -1 * var(--section-rule-width, var(--corner-border-width, 1px))
+    );
+    z-index: 2;
+  }
+}
+
 /* Standalone hatched and dotted backgrounds shared with GridCell pattern attributes (ADR-0032; mirrors patterns manifest "css") */
 @layer components {
   :where(.pattern-hatched, [data-slot="grid-cell"][data-pattern="hatched"]) {

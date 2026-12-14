@@ -759,7 +759,12 @@ function assertNoBarrelFiles(srcDir) {
   }
 }
 
-async function installAndAddFixtureItems({ fixtureDir, shadcnBin, itemUrls }) {
+async function installAndAddFixtureItems({
+  fixtureDir,
+  shadcnBin,
+  itemUrls,
+  installStepUrls,
+}) {
   const offlineEnv = {
     ...process.env,
     npm_config_prefer_offline: "true",
@@ -773,11 +778,17 @@ async function installAndAddFixtureItems({ fixtureDir, shadcnBin, itemUrls }) {
   // Feed "n\n" directly on stdin without a shell wrapper per shadcn-guardrails
   // known issue `add-overwrite-prompt` so overwrite prompts on pre-customized
   // host primitives never hang in non-TTY runs and timeouts kill cleanly.
-  await runCommandOrThrow(shadcnBin, ["add", "--yes", ...itemUrls], {
-    cwd: fixtureDir,
-    env: offlineEnv,
-    stdinFeed: "n\n",
-  })
+  const steps =
+    Array.isArray(installStepUrls) && installStepUrls.length > 0
+      ? installStepUrls
+      : [itemUrls]
+  for (const stepUrls of steps) {
+    await runCommandOrThrow(shadcnBin, ["add", "--yes", ...stepUrls], {
+      cwd: fixtureDir,
+      env: offlineEnv,
+      stdinFeed: "n\n",
+    })
+  }
 }
 
 async function verifyFixture({
@@ -861,6 +872,7 @@ async function verifyIsolatedCapabilityInstall({
   itemName,
   itemNames,
   sequentialSteps = false,
+  installSteps,
   itemKind = "ui",
   style = "base-nova",
   aliasMode = "standard",
@@ -922,24 +934,22 @@ async function verifyIsolatedCapabilityInstall({
       fs.readFileSync(path.join(fixtureDir, "package.json"), "utf8"),
     )
 
-    if (sequentialSteps) {
-      for (const entry of resolvedItemNames) {
-        await installAndAddFixtureItems({
-          fixtureDir,
-          shadcnBin,
-          itemUrls: [`${urlPrefix}/${entry}.json`],
-        })
-      }
-    } else {
-      const itemUrls = resolvedItemNames.map(
-        (entry) => `${urlPrefix}/${entry}.json`,
-      )
-      await installAndAddFixtureItems({
-        fixtureDir,
-        shadcnBin,
-        itemUrls,
-      })
-    }
+    const itemUrls = resolvedItemNames.map(
+      (entry) => `${urlPrefix}/${entry}.json`,
+    )
+    const installStepUrls = Array.isArray(installSteps)
+      ? installSteps.map((step) =>
+          step.map((entry) => `${urlPrefix}/${entry}.json`),
+        )
+      : sequentialSteps
+        ? resolvedItemNames.map((entry) => [`${urlPrefix}/${entry}.json`])
+        : undefined
+    await installAndAddFixtureItems({
+      fixtureDir,
+      shadcnBin,
+      itemUrls,
+      installStepUrls,
+    })
 
     if (
       expectUnchangedPackages ||
@@ -1001,9 +1011,16 @@ async function verifyIsolatedCapabilityInstall({
         )
       }
     }
-    const installedByBase = new Map(
-      installedFiles.map((filePath) => [path.basename(filePath), filePath]),
-    )
+    const installedByBase = new Map()
+    for (const filePath of installedFiles) {
+      const base = path.basename(filePath)
+      if (installedByBase.has(base)) {
+        throw new Error(
+          `Isolated install "${itemLabel}" created duplicate file copies for "${base}": ${installedByBase.get(base)} and ${filePath}`,
+        )
+      }
+      installedByBase.set(base, filePath)
+    }
 
     for (const requiredBase of requiredBasenames) {
       if (!installedByBase.has(requiredBase)) {
@@ -1082,7 +1099,7 @@ async function verifyIsolatedCapabilityInstall({
               `Built artifact "${entryName}" unexpectedly declares cssVars.`,
             )
           }
-          if (builtItem.css) {
+          if (builtItem.css && Object.keys(builtItem.css).length > 0) {
             manualParts.push(serializeManifestCssTree(builtItem.css))
             cssErrors.push(
               ...validateManifestCssMirrorSync(
