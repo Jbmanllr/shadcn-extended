@@ -69,23 +69,35 @@ A width threshold for the space available to a layout inside its container. Two 
 _Avoid_: Screen size, viewport breakpoint
 
 **Frame Rail**:
-A decorative line along a side of a frame. It can continue across adjacent sections whose outer edges align, even when their content widths and columns differ.
+A decorative line along a side of a **Container**. It can continue across adjacent sections whose outer edges align, even when their content widths and columns differ.
 _Avoid_: Navigation rail, column divider
 
+**Grid Frame**:
+The outline of a single **Grid**. Its edges can coincide with **Frame Rails** or section rules, or sit inside them when the grid is inset.
+_Avoid_: Frame rail, cell border
+
 **Grid Guide**:
-A decorative line along a row or column boundary. It can extend through an empty area or across a **Grid Cell** that spans several columns or rows.
+A decorative line between rows or columns of a **Grid**. It can extend through an empty area or across a **Grid Cell** that spans several columns or rows.
 _Avoid_: Cell border, navigation rail
+
+**Guide Inset**:
+The distance left clear at each end of an interior **Grid Guide** or each of its segments. At a crossing, this distance starts at the center of the gutter between tracks.
+_Avoid_: Cell padding, grid gap, guide clipping
 
 **Grid Cell**:
 A region of a layout grid that holds content and can cover one or more rows and columns. A single cell can span a visible **Grid Guide**.
 _Avoid_: Time slot, table cell
 
 **Guide Clipping**:
-The selective hiding of a **Grid Guide** where it crosses a **Grid Cell**. The rest of the guide stays visible and the cell keeps its position and span.
+The selective hiding of a **Grid Guide** where it crosses a **Grid Cell**. The hidden portion extends to the centers of the gutters that bound the cell.
 _Avoid_: Merging cells, hiding a whole guide
 
+**Grid Mark**:
+A decorative symbol at a pair of **Grid** line coordinates. Its shape can change while its position stays fixed.
+_Avoid_: Grid cross, intersection
+
 **Automatic Intersection Detection**:
-The optional identification of places where **Grid Guides** meet so that decorative marks can follow the layout. Authors can also place marks at specific coordinates independently of detection.
+The optional identification of crossings, T-junctions and corners formed by a grid's **Grid Guides** and the visible edges of its **Grid Frame**. A **Grid Mark** placed by the author takes precedence over an automatic mark at the same point.
 _Avoid_: Automatic cell placement, guide clipping
 
 **Selection Commit**:

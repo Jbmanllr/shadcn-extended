@@ -55,19 +55,84 @@ Use T1 for deterministic configuration and subscription checks. At the merge gat
 
 The Vitest reporter checks the complete measurement file inventory at collection and each case result at execution. It requires separate evidence from Core and each installed list. Add `navigation-menu-overflow-measurement.test.tsx` or `breadcrumb-overflow-measurement.test.tsx` under both navigation test directories (unit tests can use `.ts`). Start a suite or case name with `NavigationMenu overflow measurement` or `Breadcrumb overflow measurement` and use `checkOverflow` for the operations above. Both browser projects must also collect the shared header in `header-overflow-measurement.test.tsx`. CI compares the case identities from Chromium and WebKit when both jobs run.
 
+### Planned Grid rendering limits
+
+[ADR-0032](adr/0032-grid-guides.md#work-per-grid-render) assigns the work below to the base grid. These are pending targets. The [prototype comparisons](testing/grid-parity.md#work-per-grid-render) do not establish installed component baselines.
+
+| Work per render of one grid                                                       | Ceiling |
+| --------------------------------------------------------------------------------- | ------- |
+| Row count evaluations for a fixed layout                                          | 1       |
+| Client breakpoint subscriptions for base grid layout                              | 0       |
+| Query scope wrappers for simple static grids and viewport grids                   | 0 each  |
+| Query scope wrappers for a grid with container queries                            | 1       |
+| Additional scope wrappers for marks or clipping                                   | 0       |
+| Extra copies of content or guide sets per additional breakpoint                   | 0       |
+| Guide elements and guide geometry calculations for each axis excluded by `guides` | 0 each  |
+| Per-cell decorative elements for continuous guides on a regular grid              | 0       |
+| Cut geometry calculations and cut elements on an axis with no eligible cuts       | 0 each  |
+| Mark placement calculations and mark elements with all marks off                  | 0 each  |
+| Gutter reference elements when no guide or mark can use them                      | 0       |
+| Extra guide elements after pinning the first cell in a filled single-span grid    | 0       |
+| Extra elements and client calculations for placement conflicts                    | 0 each  |
+| Extra elements and client calculations for asymmetric guide insets                | 0 each  |
+| Client geometry reads and observers with detection absent                         | 0 each  |
+
+Count eligible decorations across all declared widths, including those a theme can reveal. Check [continuous guide growth](testing/grid-parity.md#interior-guide-axes) against rows plus columns. Count content, explicit marks, cutouts and segmented strokes separately. Before delivery, record the shared path, executable counters, commands, tiers and measured values. Track byte costs separately for shared assets and for each rendered grid.
+
+### Planned page edge limits
+
+Count the work specific to [drawing page edges](adr/0032-grid-guides.md#edge-rendering) per `Section`, `Container` or `Grid` host. Each host owns its own rules, rails or frame. Keep the optional intersection detector and the container query scope in their respective budgets.
+
+| Additional work per host for edges                                    | Ceiling |
+| --------------------------------------------------------------------- | ------- |
+| Wrappers dedicated to drawing edges                                   | 0       |
+| Decorative elements dedicated to sides excluded by props              | 0       |
+| Client geometry reads, observers and subscriptions for painting edges | 0 each  |
+| Client JavaScript shipped solely for painting edges                   | 0 bytes |
+
+These are pending targets. Verify the [page edge cases](testing/grid-parity.md#page-edges) with the installed primitives and record executable checks and counts before delivery. A CSS-hidden side remains eligible when its prop allows it.
+
+### Planned corner mark limits
+
+The [shared corner renderer](adr/0032-grid-guides.md#standalone-corner-marks) serves standalone hosts, `Container` and `Grid`. [ADR-0035](adr/0035-corner-mark-cost-contract.md) approves the shared path. These targets cover corner decoration alone and await verification on the installed components.
+
+| Work per box                                              | Ceiling |
+| --------------------------------------------------------- | ------- |
+| Client geometry reads, observers and subscriptions        | 0 each  |
+| Corner elements and placement calculations when omitted   | 0 each  |
+| Elements for all four corners when enabled                | 1       |
+| Additional elements per breakpoint or suppressed corner   | 0       |
+| Client module references added to server-only composition | 0       |
+| Client JavaScript added to server-only composition        | 0 bytes |
+| Additional layouts on a color-only change                 | 0       |
+
+Check at least three boxes per entry point with and without marks. Require one copy of the drawing rules per installation. With the pinned build and gzip level 9, target at most 768 bytes of compressed CSS for the combined corner rules, 256 bytes of additional compressed JavaScript for a direct client import with React external, and 96 raw HTML bytes per default decoration without caller overrides or collisions. Keep these measurements separate.
+
+On the [reference resize workload](testing/grid-parity.md#corner-mark-performance), target under 1 ms of additional median main-thread rendering work for 100 visible decorations. At 4× CPU slowdown, aim for a 95th percentile below 25 ms between animation frames at 100 when the undecorated control meets that target. Report 400 as a stress case. Keep timings diagnostic. Verify the installed counters, build sizes and commands before promoting these targets to enforced rows.
+
 ### Planned Grid intersection limits
 
-[ADR-0032](adr/0032-grid-guides.md) defines the optional detector. These limits are pending. The component and counters have no measured results yet.
+[ADR-0032](adr/0032-grid-guides.md#optional-intersection-detection) defines the optional detector. [ADR-0036](adr/0036-grid-intersection-cost-contract.md) assigns measurement to one owner per grid. The limits await verification on the installed component.
 
 | Work owned by `GridIntersections`                                  | Ceiling   |
 | ------------------------------------------------------------------ | --------- |
 | Live resize observers per enabled grid                             | 1         |
 | Observers owned by an individual cell                              | 0         |
+| Observers, reads, calculations and marks added by a duplicate      | 0 each    |
 | Batched intersection calculations per grid per animation frame     | 1         |
 | Independent geometry calculations per mark                         | 0         |
 | Geometry reads per affected cell per update                        | 1         |
 | Geometry reads per unaffected cell per update                      | 0         |
 | Intersection recalculations per color-only change                  | 0         |
+| Geometry reads per guide opacity change                            | 0         |
+| Intersection recalculations per guide opacity change               | 0         |
+| New observers per guide opacity change                             | 0         |
+| Geometry reads per mark appearance change                          | 0         |
+| Intersection recalculations per mark appearance change             | 0         |
+| New observers per mark appearance change                           | 0         |
+| Geometry reads per mark priority change                            | 0         |
+| Intersection recalculations per mark priority change               | 0         |
+| New observers per mark priority change                             | 0         |
 | Detector-triggered React updates for unchanged results             | 0         |
 | Live observers and geometry reads while disabled or after teardown | 0 of each |
 
