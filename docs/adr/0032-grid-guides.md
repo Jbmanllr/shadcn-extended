@@ -240,6 +240,7 @@ Numeric counts, starts, spans and mark coordinates must be finite positive integ
 | ------------------------ | ---------------------------------------------- |
 | `columns`                | One column                                     |
 | `rows`                   | Let content create rows                        |
+| `guideRows`              | Use automatic guide placement                  |
 | `colSpan` or `rowSpan`   | One track on that axis                         |
 | `colStart` or `rowStart` | `"auto"` on that axis, suspending `solid`      |
 | `x` or `y`               | Hide the mark until both coordinates are valid |
@@ -262,6 +263,12 @@ When cells specify only `rowStart`, CSS places them on that row even if it needs
 ```
 
 `rows` sets a minimum. Content, `rowStart` and `rowSpan` can extend the grid. Enabled horizontal guides follow the additional rows. Vertical guides cover only the boundaries between declared columns, even when CSS creates implicit columns. Leave [placement conflicts](../testing/grid-parity.md#responsive-placement) to CSS without client measurements, collision handling or extra decoration.
+
+### Guides for grouped cells
+
+When a child component returns several cells, the server cannot inspect their heights, spans or visibility. On 2026-12-15 we added an optional `guideRows` count for those groups. Pass a single maximum across all widths. Use it to prepare horizontal boundaries and segmented vertical guides. Preserve the minimum required by explicit rows and direct cells. When omitted, retain automatic guide placement. Ignore the hint if all cells are known directly.
+
+Keep the guide count separate from `rows`. It must not size tracks, influence placement, make a mark coordinate valid or require a client measurement. Check the actual lines in CSS so extra capacity leaves no visible stroke. A maximum below the number of rows hidden by a component can omit guides. See the [rendered cases](../testing/grid-parity.md#grid-follow-up-checks-2026-12-15).
 
 ## Responsive thresholds
 

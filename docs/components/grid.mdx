@@ -67,7 +67,19 @@ For ordinary auto-placement, omit `rows`. Setting it reserves explicit tracks an
 
 A component can return several cards. When each card renders one in-flow element in a single slot, Grid counts the rendered elements in CSS. Segmented guides follow equal-height rows, even when cards use relative positioning or draw their own `::after`. Continuous horizontal guides can also follow irregular rows of `GridCell` elements when the first cell of each extra row is unpositioned, has no `solid` cut and leaves `::after` free.
 
-For uneven segmented rows, hidden cards or custom placement, map the visible cells directly inside `Grid` and put each custom component inside its cell. A count of elements alone cannot tell Grid where a component hid a card or spanned several tracks. Guides can then miss a crossing or run through a card.
+If a component returns cells with different row heights or column spans, pass `guideRows` to prepare guides for the largest number of rows across all widths. For example, twelve cards in two or three columns need at most six rows.
+
+```tsx
+<Grid columns={{ base: 2, md: 3 }} segmentedGuides guideRows={6}>
+  <Cards />
+</Grid>
+```
+
+Use one positive integer. Grid sizes the tracks from the content and draws guides only where the tracks exist. A larger maximum adds decorative elements. A smaller one can leave later rows without guides. The hint never creates a row or makes a missing mark coordinate valid.
+
+When you control the list, you can instead map the visible cells directly inside `Grid` and put each custom component inside its cell. Keep cells with `solid` directly inside Grid so it can read their placement and cut the guides.
+
+Grid ignores `guideRows` when all cells are declared directly. If their row count changes at a breakpoint, put bottom padding on a surrounding element. Otherwise a guide can extend into the padding after the last row.
 
 ### Responsive reflow, container scopes, and `scopeClassName`
 
