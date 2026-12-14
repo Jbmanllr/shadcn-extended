@@ -378,7 +378,38 @@ export function SharedEdgeBands() {
 
 #### Six-column single grid vs independent frameless bands
 
-Use one six-column `Grid` when successive rows of two, three, and one cards share a layout (`colSpan={3}`, `colSpan={2}`, `colSpan={6}`). For independent bands—including a text-only band with no `Grid`—let an ordinary parent draw the sides and bottom while each band contributes one top rule:
+Use one six-column `Grid` when successive rows of two, three, and one cards share a layout (`colSpan={3}`, `colSpan={2}`, `colSpan={6}`), setting explicit `colStart` and `rowStart` with `solid` so the perimeter is drawn once and interior guides are clipped inside each card:
+
+```tsx
+import { Grid, GridCell } from "@/components/ui/shadcn-extended/grid"
+
+export function SixColumnClippedRecipe() {
+  return (
+    <Grid columns={6} rows={3}>
+      <GridCell colStart={1} rowStart={1} colSpan={3} solid className="p-4">
+        Lead story
+      </GridCell>
+      <GridCell colStart={4} rowStart={1} colSpan={3} solid className="p-4">
+        Highlights
+      </GridCell>
+      <GridCell colStart={1} rowStart={2} colSpan={2} solid className="p-4">
+        Metric A
+      </GridCell>
+      <GridCell colStart={3} rowStart={2} colSpan={2} solid className="p-4">
+        Metric B
+      </GridCell>
+      <GridCell colStart={5} rowStart={2} colSpan={2} solid className="p-4">
+        Metric C
+      </GridCell>
+      <GridCell colStart={1} rowStart={3} colSpan={6} solid className="p-4">
+        Full-width summary
+      </GridCell>
+    </Grid>
+  )
+}
+```
+
+For independent bands—including a text-only band with no `Grid`—let an ordinary parent draw the sides and bottom while each band contributes one top rule:
 
 ```tsx
 import { Grid, GridCell, GridMark } from "@/components/ui/shadcn-extended/grid"

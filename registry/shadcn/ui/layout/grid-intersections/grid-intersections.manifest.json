@@ -17,6 +17,11 @@
       "target": "@ui/shadcn-extended/grid-intersections-engine.ts"
     },
     {
+      "path": "registry/shadcn/ui/layout/grid-intersections/grid-intersections-geometry.ts",
+      "type": "registry:ui",
+      "target": "@ui/shadcn-extended/grid-intersections-geometry.ts"
+    },
+    {
       "path": "registry/shadcn/ui/layout/grid-intersections/grid-intersections-marks.tsx",
       "type": "registry:ui",
       "target": "@ui/shadcn-extended/grid-intersections-marks.tsx"
@@ -42,8 +47,8 @@
         "--_gi-fie": "var(--frame-inline-end-visibility, var(--frame-visibility, visible))",
         "--_gi-ghv": "var(--guide-horizontal-visibility, var(--guide-visibility, visible))",
         "--_gi-gvv": "var(--guide-vertical-visibility, var(--guide-visibility, visible))",
-        "--_gi-cut-h": "var(--grid-cut-horizontal, var(--grid-cut, on))",
-        "--_gi-cut-v": "var(--grid-cut-vertical, var(--grid-cut, on))",
+        "--_gi-cut-h": "var(--grid-cut-horizontal, var(--grid-cut, active))",
+        "--_gi-cut-v": "var(--grid-cut-vertical, var(--grid-cut, active))",
         "--_gi-in-hs": "var(--guide-horizontal-inset-start, var(--guide-horizontal-inset, var(--guide-inset, 0px)))",
         "--_gi-in-he": "var(--guide-horizontal-inset-end, var(--guide-horizontal-inset, var(--guide-inset, 0px)))",
         "--_gi-in-vs": "var(--guide-vertical-inset-start, var(--guide-vertical-inset, var(--guide-inset, 0px)))",
@@ -102,12 +107,12 @@
           "--_vb5": "32px"
         }
       },
-      "@container style(--_gi-cut-h: off)": {
+      "@container style(--_gi-cut-h: none)": {
         ":where([data-grid-vis-probe])": {
           "--_vb6": "64px"
         }
       },
-      "@container style(--_gi-cut-v: off)": {
+      "@container style(--_gi-cut-v: none)": {
         ":where([data-grid-vis-probe])": {
           "--_vb7": "128px"
         }

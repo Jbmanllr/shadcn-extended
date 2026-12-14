@@ -1,9 +1,5 @@
 import type { CSSProperties, ReactNode } from "react"
 
-import {
-  CornerMarks,
-  type CornerMarksFinish,
-} from "@/components/ui/shadcn-extended/corner-marks"
 import type { GuideLineInterval } from "@/components/ui/shadcn-extended/grid-clipping"
 import type { GridAxis } from "@/components/ui/shadcn-extended/grid-types"
 
@@ -31,9 +27,6 @@ export interface GridGuidesLayerProps {
     number,
     readonly GuideLineInterval[]
   >
-  readonly cornerMarks: CornerMarksFinish | undefined
-  readonly omitGutter?: boolean
-  readonly omitCornerMarks?: boolean
 }
 
 function renderSegmentedTrackRun(
@@ -130,10 +123,8 @@ function renderIntervalRun(
 }
 
 /**
- * Renders the shared gutter anchor (only when at least one guide exists and not
- * hoisted ahead of mark children), continuous, segmented, or flat rectangular
- * cut-window interior guides, and optional `CornerMarks` via the shared
- * `corner-marks` renderer.
+ * Renders continuous, segmented, or flat rectangular cut-window interior
+ * guides for `Grid`.
  */
 export function GridGuidesLayer({
   verticalLineCount,
@@ -144,25 +135,12 @@ export function GridGuidesLayer({
   segHorizontal,
   verticalIntervalsByLine,
   horizontalIntervalsByLine,
-  cornerMarks,
-  omitGutter = false,
-  omitCornerMarks = false,
 }: GridGuidesLayerProps): ReactNode {
-  const needsGutter =
-    !omitGutter && (verticalLineCount > 0 || horizontalLineCount > 0)
-  const hasGuides = verticalLineCount > 0 || horizontalLineCount > 0
-  const showCornerMarks = !omitCornerMarks && cornerMarks !== undefined
-  if (!needsGutter && !hasGuides && !showCornerMarks) {
+  if (verticalLineCount <= 0 && horizontalLineCount <= 0) {
     return null
   }
 
   const guides: ReactNode[] = []
-
-  if (needsGutter) {
-    guides.push(
-      <span key="grid-gutter" aria-hidden="true" data-grid-gutter="" />,
-    )
-  }
 
   for (let line = 2; line <= verticalLineCount + 1; line += 1) {
     const intervals = verticalIntervalsByLine.get(line)
@@ -218,10 +196,6 @@ export function GridGuidesLayer({
         />,
       )
     }
-  }
-
-  if (showCornerMarks) {
-    guides.push(<CornerMarks key="grid-corners" finish={cornerMarks} />)
   }
 
   return guides

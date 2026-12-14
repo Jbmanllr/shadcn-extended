@@ -103,8 +103,6 @@ function makeFakeGridElement(options: {
   readonly cornerMarks?: string | null
   readonly responsive?: "container" | "viewport"
   readonly marks?: readonly {
-    readonly x: string | null
-    readonly y: string | null
     readonly styleVars?: Readonly<Record<string, string>>
   }[]
 }): HTMLElement {
@@ -117,14 +115,14 @@ function makeFakeGridElement(options: {
   }
   const children = (options.marks ?? []).map((m) => {
     const childAttrs = new Map<string, string>([["data-slot", "grid-mark"]])
-    if (m.x !== null) childAttrs.set("data-mark-x", m.x)
-    if (m.y !== null) childAttrs.set("data-mark-y", m.y)
     const styleMap = m.styleVars ?? {}
     return {
+      className: "",
       getAttribute(name: string) {
         return childAttrs.get(name) ?? null
       },
       style: {
+        cssText: "",
         getPropertyValue(prop: string) {
           return styleMap[prop] ?? ""
         },
@@ -505,6 +503,44 @@ describe("GridIntersections geometry engine, insets, clipping, finishes, and pri
       left: false,
     })
 
+    // Per-cell --grid-cut*: none suspends cuts independently of sibling cells, and false restores under grid suspension
+    const perCellSuspended = computeGridIntersections(
+      make3x2Geometry({
+        solidRects: [
+          {
+            left: 0,
+            top: 0,
+            right: 200,
+            bottom: 80,
+            mode: "both",
+            cutVerticalSuspended: true,
+          },
+        ],
+      }),
+    )
+    expect(perCellSuspended.points).toHaveLength(12)
+    expect(perCellSuspended.points.find((p) => p.key === "2:1")).toBeDefined()
+
+    const perCellRestored = computeGridIntersections(
+      make3x2Geometry({
+        visibility: {
+          ...make3x2Geometry().visibility,
+          cutVerticalSuspended: true,
+        },
+        solidRects: [
+          {
+            left: 0,
+            top: 0,
+            right: 200,
+            bottom: 80,
+            mode: "vertical",
+            cutVerticalSuspended: false,
+          },
+        ],
+      }),
+    )
+    expect(perCellRestored.points.find((p) => p.key === "2:1")).toBeUndefined()
+
     // Unequal gaps + implicit column: declaredCols=1, colCount=2 -> no interior vertical guide, far corner sits at colLine=3.
     const implicitCol = computeGridIntersections(
       make3x2Geometry({
@@ -529,15 +565,24 @@ describe("GridIntersections geometry engine, insets, clipping, finishes, and pri
     expect(implicitCol.points.find((p) => p.key === "1:2")?.y).toBe(65)
   })
 
-  it("resolves GridMark > cornerMarks > automatic priority with CSS-hidden winners, suppressed corners, invalid coords, and responsive tiers", () => {
+  it("resolves GridMark > cornerMarks > automatic priority with CSS-hidden winners, suppressed corners, invalid coords, and CSS-resolved responsive vars", () => {
     const snap = computeGridIntersections(make3x2Geometry())
 
     // 4 crop corners + dot at (2, 2) -> 7 automatic crosses
     const gridA = makeFakeGridElement({
       cornerMarks: "crop",
-      marks: [{ x: "2", y: "2" }],
+      marks: [
+        {
+          styleVars: {
+            "--_mxc-base": "2",
+            "--_mxk-base": "3",
+            "--_myc-base": "2",
+            "--_myk-base": "3",
+          },
+        },
+      ],
     })
-    const reservedA = resolveReservedIntersections(gridA, 3, 2, 600, 1280)
+    const reservedA = resolveReservedIntersections(gridA, 3, 2)
     expect(
       filterMarksForFinish(snap.points, reservedA, "crosshair"),
     ).toHaveLength(7)
@@ -545,9 +590,18 @@ describe("GridIntersections geometry engine, insets, clipping, finishes, and pri
     // Move dot to (1, 1) -> 8 automatic crosses (3 other corners + (1,1) reserved = 4 reserved)
     const gridB = makeFakeGridElement({
       cornerMarks: "crop",
-      marks: [{ x: "1", y: "1" }],
+      marks: [
+        {
+          styleVars: {
+            "--_mxc-base": "1",
+            "--_mxk-base": "1",
+            "--_myc-base": "1",
+            "--_myk-base": "1",
+          },
+        },
+      ],
     })
-    const reservedB = resolveReservedIntersections(gridB, 3, 2, 600, 1280)
+    const reservedB = resolveReservedIntersections(gridB, 3, 2)
     expect(
       filterMarksForFinish(snap.points, reservedB, "crosshair"),
     ).toHaveLength(8)
@@ -556,45 +610,75 @@ describe("GridIntersections geometry engine, insets, clipping, finishes, and pri
     const gridInvalid = makeFakeGridElement({
       cornerMarks: null,
       marks: [
-        { x: "5", y: "1" },
-        { x: "invalid", y: "2" },
-        { x: null, y: "1" },
-        { x: "0", y: "1" },
+        {
+          styleVars: {
+            "--_mxc-base": "5",
+            "--_mxk-base": "3",
+            "--_myc-base": "1",
+            "--_myk-base": "1",
+          },
+        },
+        {
+          styleVars: {
+            "--_mxc-base": "auto",
+            "--_mxk-base": "0",
+            "--_myc-base": "2",
+            "--_myk-base": "3",
+          },
+        },
+        {
+          styleVars: {
+            "--_mxc-base": "0",
+            "--_mxk-base": "3",
+            "--_myc-base": "1",
+            "--_myk-base": "1",
+          },
+        },
       ],
     })
-    expect(
-      resolveReservedIntersections(gridInvalid, 3, 2, 600, 1280).size,
-    ).toBe(0)
+    expect(resolveReservedIntersections(gridInvalid, 3, 2).size).toBe(0)
 
-    // Responsive coordinate map resolves active tier in container and viewport modes
-    const gridResp = makeFakeGridElement({
-      responsive: "container",
-      marks: [{ x: '{"base":2,"md":"end"}', y: '{"base":1,"md":2}' }],
-    })
-    expect([
-      ...resolveReservedIntersections(gridResp, 3, 2, 320, 1280),
-    ]).toEqual(["2:1"])
-    expect([
-      ...resolveReservedIntersections(gridResp, 3, 2, 480, 1280),
-    ]).toEqual(["4:2"])
-
-    // Real GridMark inline style custom properties (--_mxc-base / --_mxk-base / --_mxc-c-md / --_mxk-c-md)
-    const gridEncodedStyle = makeFakeGridElement({
-      cornerMarks: "crop",
+    // Responsive coordinate resolution reads CSS-resolved --_mxc-cq/--_mxk-cq and --_mxc-vp/--_mxk-vp directly (no hardcoded px table)
+    const gridCqBase = makeFakeGridElement({
       responsive: "container",
       marks: [
         {
-          x: null,
-          y: null,
           styleVars: {
-            "--_mxc-base": "2",
-            "--_mxk-base": "3",
-            "--_myc-base": "2",
-            "--_myk-base": "3",
-            "--_mxc-c-md": "1",
-            "--_mxk-c-md": "1",
-            "--_myc-c-md": "1",
-            "--_myk-c-md": "1",
+            "--_mxc-cq": "2",
+            "--_mxk-cq": "3",
+            "--_myc-cq": "1",
+            "--_myk-cq": "1",
+          },
+        },
+      ],
+    })
+    expect([...resolveReservedIntersections(gridCqBase, 3, 2)]).toEqual(["2:1"])
+
+    const gridCqMd = makeFakeGridElement({
+      responsive: "container",
+      marks: [
+        {
+          styleVars: {
+            "--_mxc-cq": "auto",
+            "--_mxk-cq": "2",
+            "--_myc-cq": "2",
+            "--_myk-cq": "3",
+          },
+        },
+      ],
+    })
+    expect([...resolveReservedIntersections(gridCqMd, 3, 2)]).toEqual(["4:2"])
+
+    const gridVpMd = makeFakeGridElement({
+      cornerMarks: "crop",
+      responsive: "viewport",
+      marks: [
+        {
+          styleVars: {
+            "--_mxc-vp": "1",
+            "--_mxk-vp": "1",
+            "--_myc-vp": "1",
+            "--_myk-vp": "1",
           },
         },
       ],
@@ -602,17 +686,24 @@ describe("GridIntersections geometry engine, insets, clipping, finishes, and pri
     expect(
       filterMarksForFinish(
         snap.points,
-        resolveReservedIntersections(gridEncodedStyle, 3, 2, 320, 1280),
-        "crosshair",
-      ),
-    ).toHaveLength(7)
-    expect(
-      filterMarksForFinish(
-        snap.points,
-        resolveReservedIntersections(gridEncodedStyle, 3, 2, 480, 1280),
+        resolveReservedIntersections(gridVpMd, 3, 2),
         "crosshair",
       ),
     ).toHaveLength(8)
+
+    // Engine contains no hardcoded breakpoint px tables and manifest matches --grid-cut*: none
+    const engineSrc = fs.readFileSync(
+      path.join(GI_DIR, "grid-intersections-engine.ts"),
+      "utf8",
+    )
+    expect(engineSrc).not.toContain("CONTAINER_BREAKPOINT_PX")
+    expect(engineSrc).not.toContain("VIEWPORT_BREAKPOINT_PX")
+    const manifestCss = JSON.stringify(
+      JSON.parse(fs.readFileSync(GI_MANIFEST_PATH, "utf8")),
+    )
+    expect(manifestCss).toContain("style(--_gi-cut-h: none)")
+    expect(manifestCss).toContain("style(--_gi-cut-v: none)")
+    expect(manifestCss).toContain("grid-intersections-geometry.ts")
   })
 })
 
@@ -645,17 +736,29 @@ describe("GridIntersections capability isolation, CSS mirrors, Flight control, a
       validateCapabilityIsolation(Array.from(itemsByName.values())),
     ).toEqual([])
 
-    // Verify grid never imports grid-intersections in source
-    const gridFiles = fs.readdirSync(
-      path.join(ROOT_DIR, "registry/shadcn/ui/layout/grid"),
-    )
-    for (const file of gridFiles) {
-      const src = fs.readFileSync(
-        path.join(ROOT_DIR, "registry/shadcn/ui/layout/grid", file),
-        "utf8",
-      )
+    // Verify grid never imports or depends on grid-intersections in source or manifest dependencies
+    const gridDir = path.join(ROOT_DIR, "registry/shadcn/ui/layout/grid")
+    const gridSourceFiles = fs
+      .readdirSync(gridDir)
+      .filter((f) => f.endsWith(".ts") || f.endsWith(".tsx"))
+    for (const file of gridSourceFiles) {
+      const src = fs.readFileSync(path.join(gridDir, file), "utf8")
       expect(src).not.toContain("grid-intersections")
     }
+    const gridManifestObj = JSON.parse(
+      fs.readFileSync(path.join(gridDir, "grid.manifest.json"), "utf8"),
+    ) as {
+      readonly dependencies?: readonly string[]
+      readonly registryDependencies?: readonly string[]
+      readonly files?: readonly { readonly path: string }[]
+    }
+    expect(
+      JSON.stringify({
+        dependencies: gridManifestObj.dependencies,
+        registryDependencies: gridManifestObj.registryDependencies,
+        files: gridManifestObj.files,
+      }),
+    ).not.toContain("grid-intersections")
 
     // Verify zero static JSX scanning violations in grid-intersections
     const giFiles = fs

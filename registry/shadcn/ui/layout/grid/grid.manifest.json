@@ -67,8 +67,6 @@
         "--_frame-be-vis": "var(--frame-block-end-visibility, var(--frame-visibility, visible))",
         "--_frame-is-vis": "var(--frame-inline-start-visibility, var(--frame-visibility, visible))",
         "--_frame-ie-vis": "var(--frame-inline-end-visibility, var(--frame-visibility, visible))",
-        "--_corner-border-block": "0px",
-        "--_corner-border-inline": "0px",
         "--_half-gap-start": "calc((anchor(--_g1 self-end, 0px) - anchor(--_g2 self-start, 0px)) / 2)",
         "--_half-gap-end": "calc((anchor(--_g2 self-start, 0px) - anchor(--_g1 self-end, 0px)) / 2)",
         "position": "relative",
@@ -90,7 +88,7 @@
         "inline-size": "100%",
         "aspect-ratio": "var(--_sq-a, 1)"
       },
-      ":where(.grid-square[data-slot=\"grid\"]:not(:has(> :not([data-slot=\"grid-guide\"], [data-grid-gutter], [data-slot=\"corner-marks\"], [data-slot=\"grid-mark\"]))))::after": {
+      ":where(.grid-square[data-slot=\"grid\"]:not(:has(> :not([data-slot=\"grid-guide\"], [data-grid-gutter], [data-slot=\"corner-marks\"], [data-slot=\"grid-mark\"], [data-slot=\"grid-intersections\"], [data-grid-mark-probe], [data-grid-corner-gate]))))::after": {
         "content": "\"\"",
         "grid-area": "1 / 1",
         "inline-size": "100%",
@@ -99,10 +97,14 @@
         "visibility": "hidden",
         "pointer-events": "none"
       },
-      ":where([data-slot=\"grid\"][data-frame=\"all\"], [data-slot=\"grid\"][data-frame=\"horizontal\"])": {
+      ":where([data-slot=\"grid\"] > [data-slot=\"corner-marks\"], [data-slot=\"grid\"] > [data-grid-corner-gate] > [data-slot=\"corner-marks\"])": {
+        "--_corner-border-block": "0px",
+        "--_corner-border-inline": "0px"
+      },
+      ":where([data-slot=\"grid\"][data-frame=\"all\"] > [data-slot=\"corner-marks\"], [data-slot=\"grid\"][data-frame=\"horizontal\"] > [data-slot=\"corner-marks\"], [data-slot=\"grid\"][data-frame=\"all\"] > [data-grid-corner-gate] > [data-slot=\"corner-marks\"], [data-slot=\"grid\"][data-frame=\"horizontal\"] > [data-grid-corner-gate] > [data-slot=\"corner-marks\"])": {
         "--_corner-border-block": "calc(-1 * var(--_frame-width))"
       },
-      ":where([data-slot=\"grid\"][data-frame=\"all\"], [data-slot=\"grid\"][data-frame=\"vertical\"])": {
+      ":where([data-slot=\"grid\"][data-frame=\"all\"] > [data-slot=\"corner-marks\"], [data-slot=\"grid\"][data-frame=\"vertical\"] > [data-slot=\"corner-marks\"], [data-slot=\"grid\"][data-frame=\"all\"] > [data-grid-corner-gate] > [data-slot=\"corner-marks\"], [data-slot=\"grid\"][data-frame=\"vertical\"] > [data-grid-corner-gate] > [data-slot=\"corner-marks\"])": {
         "--_corner-border-inline": "calc(-1 * var(--_frame-width))"
       },
       ":where([data-slot=\"grid\"] > [data-slot=\"corner-marks\"])": {
@@ -340,8 +342,14 @@
         "padding": "0px"
       },
       ":where([data-slot=\"grid-cell\"][data-solid])": {
-        "--_cut-v-tier": "initial",
-        "--_cut-h-tier": "initial",
+        "--_cv-base": "initial",
+        "--_ch-base": "initial",
+        "--_cvt-base": "initial",
+        "--_cht-base": "initial",
+        "--_cut-v": "var(--_cv-base, none)",
+        "--_cut-h": "var(--_ch-base, none)",
+        "--_cut-v-tier": "var(--_cvt-base)",
+        "--_cut-h-tier": "var(--_cht-base)",
         "--_cut-v-state": "var(--_cut-v-tier, var(--grid-cut-vertical, var(--grid-cut, active)))",
         "--_cut-h-state": "var(--_cut-h-tier, var(--grid-cut-horizontal, var(--grid-cut, active)))"
       },

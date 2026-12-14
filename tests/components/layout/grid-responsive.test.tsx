@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
-import { Grid, GridCell } from "@/components/ui/shadcn-extended/grid"
+import { Grid, GridCell, GridMark } from "@/components/ui/shadcn-extended/grid"
+import { GridIntersections } from "@/components/ui/shadcn-extended/grid-intersections"
 import { ResponsiveProvider } from "@/components/ui/shadcn-extended/responsive-provider"
 import { useBreakpointValue } from "@/hooks/use-responsive-surface"
 import { responsiveBreakpoints } from "@/lib/responsive-config"
@@ -1078,5 +1079,34 @@ describe("Grid responsive runtime and square tracks", () => {
     } finally {
       counter.restore()
     }
+  })
+
+  it("keeps empty grid-square non-collapsed when paired with GridIntersections, GridMark probes, and corner gate", async () => {
+    const view = await render(
+      <div style={{ width: "500px" }}>
+        <Grid
+          data-testid="empty-square-decorated"
+          columns={5}
+          rows={2}
+          cornerMarks="crop"
+          className="grid-square"
+        >
+          <GridMark x={2} y={2} finish="dots" />
+          <GridIntersections finish="crosshair" />
+        </Grid>
+      </div>,
+    )
+    await nextFrames(4)
+
+    const gridEl = view.getByTestId("empty-square-decorated").element()
+    const rect = gridEl.getBoundingClientRect()
+    const rowTracks = parseTrackSizes(getComputedStyle(gridEl).gridTemplateRows)
+
+    // 500px / 5 columns = 100px per square track -> 2 rows = 200px total height (never 0px)
+    expect(rect.width).toBeCloseTo(500, 1)
+    expect(rect.height).toBeCloseTo(200, 1)
+    expect(rowTracks).toHaveLength(2)
+    expect(rowTracks[0]).toBeCloseTo(100, 1)
+    expect(rowTracks[1]).toBeCloseTo(100, 1)
   })
 })

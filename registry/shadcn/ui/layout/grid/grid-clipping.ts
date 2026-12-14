@@ -2,14 +2,11 @@ import {
   normalizeColumns,
   normalizeSpan,
   normalizeStart,
-  type GridAxis,
+  type GridResponsiveMode,
   type GridStartValue,
 } from "@/components/ui/shadcn-extended/grid-types"
 
 const INTERNAL_CUT_BRAND = Symbol("shadcn-extended.grid.internal-cut")
-
-export type GridResponsiveInput<T> =
-  T | (Readonly<Record<string, T | undefined>> & { readonly base: T })
 
 export interface GridCutCandidate {
   readonly cellIndex: number
@@ -23,6 +20,8 @@ export interface GridCutCandidate {
 
 export interface GridCellCutAssignment {
   readonly [INTERNAL_CUT_BRAND]: true
+  readonly mode: GridResponsiveMode
+  readonly tiers: readonly string[]
   readonly verticalAnchor: string | undefined
   readonly horizontalAnchor: string | undefined
   readonly solidAttr: "both" | "horizontal" | "vertical"
@@ -60,6 +59,7 @@ export interface GridClippingPlan {
 
 export interface PlanGridClippingOptions {
   readonly columns: unknown
+  readonly mode?: GridResponsiveMode | undefined
   readonly tiers?: readonly string[] | undefined
   readonly showVertical: boolean
   readonly showHorizontal: boolean
@@ -262,7 +262,6 @@ function addLineCutSpan(
 }
 
 export function partitionAxisGuideIntervals(
-  _axis: GridAxis,
   cutsByLine: ReadonlyMap<number, readonly GuideLineCutSpan[]>,
   crossTrackCount: number,
   segmented: boolean,
@@ -290,6 +289,7 @@ export function partitionAxisGuideIntervals(
  */
 export function planGridClipping({
   columns,
+  mode = "container",
   tiers = ["base"],
   showVertical,
   showHorizontal,
@@ -437,6 +437,8 @@ export function planGridClipping({
 
     cellAssignments.set(candidate.cellIndex, {
       [INTERNAL_CUT_BRAND]: true,
+      mode,
+      tiers,
       verticalAnchor: firstVAnchor,
       horizontalAnchor: firstHAnchor,
       solidAttr,

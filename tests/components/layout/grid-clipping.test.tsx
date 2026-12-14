@@ -1135,4 +1135,171 @@ describe("Grid clipping & inset browser runtime", () => {
       counter.restore()
     }
   })
+
+  it("suspends responsive solid cuts on auto/clamped/out-of-range tiers and relocates anchors across container breakpoints", async () => {
+    function ResponsiveClippingHarness() {
+      const [width, setWidth] = useState(360)
+      return (
+        <div className="p-4">
+          <button
+            type="button"
+            data-testid="rc-narrow"
+            onClick={() => setWidth(360)}
+          >
+            Narrow
+          </button>
+          <button
+            type="button"
+            data-testid="rc-wide"
+            onClick={() => setWidth(520)}
+          >
+            Wide
+          </button>
+
+          {/* 1. ADR-0032 auto-start deferral + out-of-range suspension */}
+          <div style={{ width: `${width}px` }}>
+            <Grid data-testid="rc-defer" columns={{ base: 1, md: 3 }} rows={2}>
+              <GridCell style={{ height: "48px" }}>A</GridCell>
+              <GridCell
+                data-testid="rc-defer-cell"
+                colStart={{ base: "auto", md: 2 }}
+                rowStart={{ base: "auto", md: 1 }}
+                colSpan={{ base: 1, md: 2 }}
+                solid
+                style={{ height: "48px" }}
+              >
+                B
+              </GridCell>
+            </Grid>
+          </div>
+
+          {/* 2. Tall-to-wide flip: horizontal cut at base (2x3), vertical cut at md (3x2) */}
+          <div style={{ width: `${width}px`, marginTop: "16px" }}>
+            <Grid
+              data-testid="rc-flip"
+              columns={{ base: 2, md: 3 }}
+              rows={{ base: 3, md: 2 }}
+            >
+              <GridCell
+                data-testid="rc-flip-cell"
+                colStart={{ base: 1, md: 2 }}
+                rowStart={1}
+                colSpan={{ base: 1, md: 2 }}
+                rowSpan={{ base: 2, md: 1 }}
+                solid
+                style={{ minHeight: "48px" }}
+              >
+                Flip
+              </GridCell>
+              <GridCell style={{ height: "48px" }}>S1</GridCell>
+              <GridCell style={{ height: "48px" }}>S2</GridCell>
+              <GridCell style={{ height: "48px" }}>S3</GridCell>
+            </Grid>
+          </div>
+
+          {/* 3. Relocating vertical anchor: (1..3) at base, (3..5) at md */}
+          <div style={{ width: `${width}px`, marginTop: "16px" }}>
+            <Grid
+              data-testid="rc-relocate"
+              columns={{ base: 2, md: 4 }}
+              rows={2}
+            >
+              <GridCell
+                data-testid="rc-relocate-cell"
+                colStart={{ base: 1, md: 3 }}
+                rowStart={1}
+                colSpan={2}
+                solid
+                style={{ height: "48px" }}
+              >
+                Move
+              </GridCell>
+              <GridCell style={{ height: "48px" }}>R1</GridCell>
+              <GridCell style={{ height: "48px" }}>R2</GridCell>
+            </Grid>
+          </div>
+        </div>
+      )
+    }
+
+    const screen = await render(<ResponsiveClippingHarness />)
+    await nextFrames(3)
+
+    const deferCell = screen.getByTestId("rc-defer-cell").element()
+    const flipGrid = screen.getByTestId("rc-flip").element()
+    const flipCell = screen.getByTestId("rc-flip-cell").element()
+    const relocGrid = screen.getByTestId("rc-relocate").element()
+    const relocCell = screen.getByTestId("rc-relocate-cell").element()
+
+    const guideHeight = (
+      grid: Element,
+      axis: "vertical" | "horizontal",
+      line: number,
+      segStart: string,
+    ) => {
+      const el = grid.querySelector(
+        `[data-slot="grid-guide"][data-axis="${axis}"][data-line="${line}"][data-seg-start="${segStart}"]`,
+      )
+      return el
+        ? axis === "vertical"
+          ? el.getBoundingClientRect().height
+          : el.getBoundingClientRect().width
+        : -1
+    }
+
+    // At 360px (< md 448px):
+    // 1. Defer cell vertical cut is suspended (::before content === "none")
+    expect(getComputedStyle(deferCell, "::before").content).toBe("none")
+    // 2. Flip cell cuts horizontal line 2 (width === 0) and suspends vertical cut (line 3 edge visible or vertical ::before none)
+    expect(getComputedStyle(flipCell, "::before").content).toBe("none")
+    expect(getComputedStyle(flipCell, "::after").content).not.toBe("none")
+    expect(guideHeight(flipGrid, "horizontal", 2, "edge")).toBeLessThanOrEqual(
+      0.5,
+    )
+    // 3. Relocate cell cuts vertical line 2 at base (height === 0)
+    expect(
+      getComputedStyle(relocCell).getPropertyValue("--_cut-v").trim(),
+    ).toBe("--_cv-1-3-1-2")
+    expect(guideHeight(relocGrid, "vertical", 2, "edge")).toBeLessThanOrEqual(
+      0.5,
+    )
+
+    // Widen to 520px (>= md 448px):
+    await userEvent.click(screen.getByTestId("rc-wide"))
+    await nextFrames(3)
+
+    // 1. Defer cell vertical cut activates
+    expect(getComputedStyle(deferCell, "::before").content).not.toBe("none")
+    expect(
+      getComputedStyle(deferCell).getPropertyValue("--_cut-v").trim(),
+    ).toBe("--_cv-2-4-1-2")
+    // 2. Flip cell activates vertical cut at line 3 and suspends horizontal cut at line 2 (horizontal line 2 restores!)
+    expect(getComputedStyle(flipCell, "::before").content).not.toBe("none")
+    expect(getComputedStyle(flipCell, "::after").content).toBe("none")
+    expect(guideHeight(flipGrid, "horizontal", 2, "edge")).toBeGreaterThan(20)
+    expect(guideHeight(flipGrid, "vertical", 3, "edge")).toBeLessThanOrEqual(
+      0.5,
+    )
+    // 3. Relocate cell moves cut from line 2 to line 4: line 2 restores (> 20px), line 4 clips (<= 0.5px)
+    expect(
+      getComputedStyle(relocCell).getPropertyValue("--_cut-v").trim(),
+    ).toBe("--_cv-3-5-1-2")
+    expect(guideHeight(relocGrid, "vertical", 2, "edge")).toBeGreaterThan(20)
+    expect(guideHeight(relocGrid, "vertical", 4, "edge")).toBeLessThanOrEqual(
+      0.5,
+    )
+
+    // Return to 360px: original base clipping restores cleanly
+    await userEvent.click(screen.getByTestId("rc-narrow"))
+    await nextFrames(3)
+    expect(getComputedStyle(deferCell, "::before").content).toBe("none")
+    expect(getComputedStyle(flipCell, "::before").content).toBe("none")
+    expect(getComputedStyle(flipCell, "::after").content).not.toBe("none")
+    expect(guideHeight(flipGrid, "horizontal", 2, "edge")).toBeLessThanOrEqual(
+      0.5,
+    )
+    expect(guideHeight(relocGrid, "vertical", 2, "edge")).toBeLessThanOrEqual(
+      0.5,
+    )
+  })
 })

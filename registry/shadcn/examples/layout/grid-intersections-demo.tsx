@@ -3,7 +3,7 @@
 import { useState } from "react"
 
 import { Button } from "@/components/ui/button"
-import { Grid, GridCell } from "@/components/ui/shadcn-extended/grid"
+import { Grid, GridCell, GridMark } from "@/components/ui/shadcn-extended/grid"
 import {
   GRID_INTERSECTIONS_FINISHES,
   GridIntersections,
@@ -96,6 +96,7 @@ export function GridIntersectionsDemo() {
                   </p>
                 </div>
               </GridCell>
+              <GridMark x={2} y={2} finish="dots" />
               <GridIntersections finish={finish} />
             </Grid>
           </div>

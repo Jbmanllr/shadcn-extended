@@ -31,7 +31,7 @@ status: experimental
 
 - Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`).
 - **Direct layout dependency:** `grid` only. Installing `grid-intersections` brings in the exact four-item family (`grid-intersections`, `grid`, `patterns`, and `corner-marks`) once per file and CSS rule, without pulling in `section`, `container`, overlays, or icon packages.
-- **Manual setup:** Copy `grid-intersections.tsx`, `grid-intersections-engine.ts`, and `grid-intersections-marks.tsx` into `@/components/ui/shadcn-extended/` alongside `grid`, `patterns`, and `corner-marks`, and add the `@layer components` CSS rules from `grid-intersections.manifest.json` to your stylesheet.
+- **Manual setup:** Copy `grid-intersections.tsx`, `grid-intersections-engine.ts`, `grid-intersections-geometry.ts`, and `grid-intersections-marks.tsx` into `@/components/ui/shadcn-extended/` alongside `grid`, `patterns`, and `corner-marks`, and add the `@layer components` CSS rules from `grid-intersections.manifest.json` to your stylesheet.
 
 Runnable demo:
 
@@ -76,7 +76,7 @@ export function DetectedGrid() {
 At each point, priority resolves in order: explicit `GridMark` (first applicable in JSX order, including CSS-hidden winners), then `Grid`'s `cornerMarks` (including CSS-suppressed corners), then `GridIntersections`.
 
 ```tsx
-import { Grid, GridCell } from "@/components/ui/shadcn-extended/grid"
+import { Grid, GridCell, GridMark } from "@/components/ui/shadcn-extended/grid"
 import { GridIntersections } from "@/components/ui/shadcn-extended/grid-intersections"
 
 export function MixedFinishesGrid() {
@@ -88,6 +88,12 @@ export function MixedFinishesGrid() {
       <GridCell className="p-4">D</GridCell>
       <GridCell className="p-4">E</GridCell>
       <GridCell className="p-4">F</GridCell>
+      <GridMark
+        x={2}
+        y={2}
+        finish="dots"
+        className="[--mark-color:var(--primary)]"
+      />
       <GridIntersections finish="crosshair" />
     </Grid>
   )

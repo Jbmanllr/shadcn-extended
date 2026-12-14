@@ -15,8 +15,7 @@ import {
   CornerMarks,
 } from "@/components/ui/shadcn-extended/corner-marks"
 import {
-  GRID_CONTAINER_BREAKPOINTS,
-  GRID_VIEWPORT_BREAKPOINTS,
+  GRID_BREAKPOINTS,
   Grid,
   GridCell,
   GridMark,
@@ -222,7 +221,9 @@ describe("GridMark SSR contract, types, validation, and priority wiring", () => 
   })
 
   it("enforces responsive coordinate types, base requirement, registered keys, and explicit mode narrowing", () => {
-    expect(GRID_CONTAINER_BREAKPOINTS).toEqual([
+    const containerKeys = Object.keys(GRID_BREAKPOINTS.container)
+    const viewportKeys = Object.keys(GRID_BREAKPOINTS.viewport)
+    expect(containerKeys).toEqual([
       "3xs",
       "2xs",
       "xs",
@@ -237,7 +238,25 @@ describe("GridMark SSR contract, types, validation, and priority wiring", () => 
       "6xl",
       "7xl",
     ])
-    expect(GRID_VIEWPORT_BREAKPOINTS).toEqual(["sm", "md", "lg", "xl", "2xl"])
+    expect(viewportKeys).toEqual(["sm", "md", "lg", "xl", "2xl"])
+    for (const key of containerKeys) {
+      const entry =
+        GRID_BREAKPOINTS.container[
+          key as keyof typeof GRID_BREAKPOINTS.container
+        ]
+      expect(entry.markX).toContain(`@${key}/grid-space:`)
+      expect(entry.markY).toContain(`@${key}/grid-space:`)
+      expect(entry.cutV).toContain(`@${key}/grid-space:`)
+      expect(entry.cutH).toContain(`@${key}/grid-space:`)
+    }
+    for (const key of viewportKeys) {
+      const entry =
+        GRID_BREAKPOINTS.viewport[key as keyof typeof GRID_BREAKPOINTS.viewport]
+      expect(entry.markX).toContain(`${key}:`)
+      expect(entry.markY).toContain(`${key}:`)
+      expect(entry.cutV).toContain(`${key}:`)
+      expect(entry.cutH).toContain(`${key}:`)
+    }
 
     const scalarCoord: GridMarkCoord = "end"
     const unionMark: GridMarkProps = {

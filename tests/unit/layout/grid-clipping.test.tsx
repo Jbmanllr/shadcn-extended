@@ -454,6 +454,42 @@ describe("Grid clipping & segmentedGuides contracts", () => {
     expect(flipCell?.solidAttr).toBe("both")
     expect(flipCell?.verticalInactiveTiers).toEqual(["base"])
     expect(flipCell?.horizontalInactiveTiers).toEqual(["md"])
+
+    // 4. Rendered responsive solid cell wires --_cvt-base / --_cv-md / cutV / cutH classes
+    const responsiveCutHtml = renderToString(
+      <Grid columns={{ base: 1, md: 3 }}>
+        <GridCell>A</GridCell>
+        <GridCell
+          colStart={{ base: "auto", md: 2 }}
+          rowStart={{ base: "auto", md: 1 }}
+          colSpan={{ base: 1, md: 2 }}
+          solid
+        >
+          B
+        </GridCell>
+      </Grid>,
+    )
+    expect(responsiveCutHtml).toContain("--_cvt-base:none")
+    expect(responsiveCutHtml).toContain("--_cv-md:--_cv-2-4-1-2")
+    expect(responsiveCutHtml).toContain("--_cvt-md:initial")
+    expect(responsiveCutHtml).toContain(
+      "@md/grid-space:[--_cut-v:var(--_cv-md)]",
+    )
+    expect(responsiveCutHtml).toContain(
+      "@md/grid-space:[--_cut-v-tier:var(--_cvt-md)]",
+    )
+
+    // 5. Anchor relocation across tiers emits distinct anchor vars & cutV tier class
+    const relocateHtml = renderToString(
+      <Grid columns={{ base: 2, md: 4 }}>
+        <GridCell colStart={{ base: 1, md: 3 }} rowStart={1} colSpan={2} solid>
+          Move
+        </GridCell>
+      </Grid>,
+    )
+    expect(relocateHtml).toContain("--_cv-base:--_cv-1-3-1-2")
+    expect(relocateHtml).toContain("--_cv-md:--_cv-3-5-1-2")
+    expect(relocateHtml).toContain("@md/grid-space:[--_cut-v:var(--_cv-md)]")
   })
 
   it("supports direct declarations, arrays, .map(), nested fragments with repeated local keys, async children inside cell, and conceals custom wrapper components", () => {
@@ -746,12 +782,7 @@ describe("Grid clipping & inset budgets (GR9, GR14, 20x10 census)", () => {
       )
       expect(planSpy).toHaveBeenCalledTimes(1)
       expect(partitionSpy).toHaveBeenCalledTimes(1)
-      expect(partitionSpy).toHaveBeenCalledWith(
-        "vertical",
-        expect.anything(),
-        2,
-        false,
-      )
+      expect(partitionSpy).toHaveBeenCalledWith(expect.anything(), 2, false)
       const positiveCensus = inspectClippingMarkup(positiveHtml)
       expect(positiveCensus.scopeWrappers).toBe(0)
       expect(positiveCensus.cutCellAnchors).toBe(1)

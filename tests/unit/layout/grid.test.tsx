@@ -290,7 +290,6 @@ describe("Grid SSR markup, polymorphism, placement, and validation", () => {
       "data-corner-marks": "crop",
       "data-segmented-guides": "both",
       "data-responsive": "viewport",
-      "data-declared-columns": "99",
       render: "nope",
       asChild: true,
       "data-testid": "real-grid",
@@ -324,7 +323,6 @@ describe("Grid SSR markup, polymorphism, placement, and validation", () => {
     expect(html).not.toContain("data-corner-marks")
     expect(html).not.toContain("data-segmented-guides")
     expect(html).not.toContain("data-responsive")
-    expect(html).not.toContain("data-declared-columns")
     expect(html).toContain('data-testid="real-grid"')
     expect(html).toContain('data-category="overview"')
     expect(html).toContain('data-slot="grid-cell"')
@@ -633,6 +631,48 @@ describe("Grid SSR markup, polymorphism, placement, and validation", () => {
       ]
     }
     expect(typeof _typeChecks).toBe("function")
+    // Boolean shorthand <Grid cornerMarks /> defaults to "crosshair" (matching Container & ADR-0032)
+    const boolCornerHtml = renderToString(
+      <Grid columns={2} cornerMarks>
+        <GridCell>A</GridCell>
+        <GridCell>B</GridCell>
+      </Grid>,
+    )
+    expect(boolCornerHtml).toContain('data-corner-marks="crosshair"')
+    expect(boolCornerHtml).toContain(
+      '<span aria-hidden="true" data-slot="corner-marks" data-finish="crosshair"></span>',
+    )
+
+    const boolCornerFalseHtml = renderToString(
+      <Grid columns={2} cornerMarks={false}>
+        <GridCell>A</GridCell>
+        <GridCell>B</GridCell>
+      </Grid>,
+    )
+    expect(boolCornerFalseHtml).not.toContain("data-corner-marks")
+    expect(boolCornerFalseHtml).not.toContain('data-slot="corner-marks"')
+
+    // Manifest scopes --_corner-border-* strictly to Grid's own corner marks (no leak into descendant CornerMarks)
+    const parsedGridManifest = JSON.parse(
+      fs.readFileSync(GRID_MANIFEST_PATH, "utf8"),
+    ) as {
+      readonly css: {
+        readonly "@layer components": Record<string, Record<string, string>>
+      }
+    }
+    const gridHostRule =
+      parsedGridManifest.css["@layer components"][':where([data-slot="grid"])']
+    expect(gridHostRule).not.toHaveProperty("--_corner-border-block")
+    expect(gridHostRule).not.toHaveProperty("--_corner-border-inline")
+
+    // Empty .grid-square::after excludes GridIntersections, mark probes, and corner gates
+    const cssKeys = Object.keys(parsedGridManifest.css["@layer components"])
+    const emptySquareKey = cssKeys.find((k) =>
+      k.includes('.grid-square[data-slot="grid"]:not(:has('),
+    )
+    expect(emptySquareKey).toContain('[data-slot="grid-intersections"]')
+    expect(emptySquareKey).toContain("[data-grid-mark-probe]")
+    expect(emptySquareKey).toContain("[data-grid-corner-gate]")
   })
 })
 

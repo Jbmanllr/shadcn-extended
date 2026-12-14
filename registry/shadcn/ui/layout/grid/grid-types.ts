@@ -3,6 +3,7 @@ import type { ComponentProps, CSSProperties } from "react"
 import {
   CORNER_MARKS_FINISHES,
   type CornerMarksFinish,
+  type CornerMarksOption,
 } from "@/components/ui/shadcn-extended/corner-marks"
 import {
   isFinitePositiveInt,
@@ -54,7 +55,7 @@ export type GridGuides = boolean | GridAxis
 
 export type GridSolid = boolean | GridAxis
 
-export type GridCornerMarks = "none" | CornerMarksFinish
+export type GridCornerMarks = CornerMarksOption
 
 export type GridCellPattern = "hatched" | "dotted"
 
@@ -111,8 +112,6 @@ type GridOwnProps<
   readonly "data-responsive"?: never
   /** Reserved corner marks finish attribute managed by `Grid`. */
   readonly "data-corner-marks"?: never
-  /** Reserved declared column metadata attribute managed by `Grid`. */
-  readonly "data-declared-columns"?: never
 }
 
 export type GridProps<
@@ -297,6 +296,9 @@ export function resolveGridCellSolid(
 export function resolveGridCornerMarks(
   value: unknown,
 ): CornerMarksFinish | undefined {
+  if (value === true) {
+    return "crosshair"
+  }
   if (typeof value === "string" && CORNER_MARKS_FINISH_SET.has(value)) {
     return value as CornerMarksFinish
   }

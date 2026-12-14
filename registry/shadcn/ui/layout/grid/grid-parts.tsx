@@ -38,6 +38,56 @@ function appendModeClasses(
   }
 }
 
+function applyAxisCutVars(
+  axis: "v" | "h",
+  mode: GridResponsiveMode,
+  tiers: readonly string[],
+  anchor: string | undefined,
+  inactiveTiers: readonly string[],
+  anchorByTier: Readonly<Record<string, string>> | undefined,
+  placementVars: GridCellCssVars,
+  responsiveClasses: string[],
+): boolean {
+  if (anchor === undefined) {
+    return false
+  }
+  const isResponsiveCut = inactiveTiers.length > 0 || anchorByTier !== undefined
+  if (!isResponsiveCut) {
+    placementVars[`--_cut-${axis}`] = anchor
+    return true
+  }
+
+  const inactiveSet = new Set(inactiveTiers)
+  const slot = axis === "v" ? "cutV" : "cutH"
+  let prevActive = !inactiveSet.has("base")
+  let prevAnchor = prevActive ? (anchorByTier?.base ?? anchor) : "none"
+
+  if (prevActive) {
+    placementVars[`--_c${axis}-base`] = prevAnchor
+  } else {
+    placementVars[`--_c${axis}t-base`] = "none"
+  }
+
+  for (let i = 1; i < tiers.length; i += 1) {
+    const tier = tiers[i]!
+    const isActive = !inactiveSet.has(tier)
+    const tierAnchor = isActive ? (anchorByTier?.[tier] ?? anchor) : "none"
+    if (isActive === prevActive && tierAnchor === prevAnchor) {
+      continue
+    }
+    placementVars[`--_c${axis}-${tier}`] = tierAnchor
+    placementVars[`--_c${axis}t-${tier}`] = isActive ? "initial" : "none"
+    const entry = getBreakpointEntry(mode, tier)
+    if (entry !== undefined) {
+      responsiveClasses.push(entry[slot])
+    }
+    prevActive = isActive
+    prevAnchor = tierAnchor
+  }
+
+  return true
+}
+
 /**
  * Native CSS Grid cell with polymorphic host selection (`div` default, all 9
  * ADR-0032 structural hosts plus `a` and `button`), optional responsive
@@ -221,13 +271,30 @@ export function GridCell<
       hasPlacementVars = true
     }
   }
-  if (verifiedCut?.verticalAnchor !== undefined) {
-    placementVars["--_cut-v"] = verifiedCut.verticalAnchor
-    hasPlacementVars = true
-  }
-  if (verifiedCut?.horizontalAnchor !== undefined) {
-    placementVars["--_cut-h"] = verifiedCut.horizontalAnchor
-    hasPlacementVars = true
+  if (verifiedCut !== undefined) {
+    const hasVerticalCut = applyAxisCutVars(
+      "v",
+      verifiedCut.mode,
+      verifiedCut.tiers,
+      verifiedCut.verticalAnchor,
+      verifiedCut.verticalInactiveTiers,
+      verifiedCut.verticalAnchorByTier,
+      placementVars,
+      responsiveClasses,
+    )
+    const hasHorizontalCut = applyAxisCutVars(
+      "h",
+      verifiedCut.mode,
+      verifiedCut.tiers,
+      verifiedCut.horizontalAnchor,
+      verifiedCut.horizontalInactiveTiers,
+      verifiedCut.horizontalAnchorByTier,
+      placementVars,
+      responsiveClasses,
+    )
+    if (hasVerticalCut || hasHorizontalCut) {
+      hasPlacementVars = true
+    }
   }
 
   const mergedStyle = hasPlacementVars

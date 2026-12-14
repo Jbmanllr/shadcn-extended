@@ -15,6 +15,7 @@ import {
   type CornerMarksFinish,
 } from "@/components/ui/shadcn-extended/corner-marks"
 import {
+  getBreakpointEntry,
   type GridContainerBreakpoint,
   type GridResponsiveMode,
   type GridViewportBreakpoint,
@@ -26,30 +27,6 @@ import {
   warnGridDev,
   type GridMarkFinish,
 } from "@/components/ui/shadcn-extended/grid-types"
-
-export const GRID_CONTAINER_BREAKPOINTS = [
-  "3xs",
-  "2xs",
-  "xs",
-  "sm",
-  "md",
-  "lg",
-  "xl",
-  "2xl",
-  "3xl",
-  "4xl",
-  "5xl",
-  "6xl",
-  "7xl",
-] as const satisfies readonly GridContainerBreakpoint[]
-
-export const GRID_VIEWPORT_BREAKPOINTS = [
-  "sm",
-  "md",
-  "lg",
-  "xl",
-  "2xl",
-] as const satisfies readonly GridViewportBreakpoint[]
 
 export type GridRegisteredBreakpoint =
   GridContainerBreakpoint | GridViewportBreakpoint
@@ -98,85 +75,6 @@ export type GridMarkProps<
   M extends GridResponsiveMode | undefined = undefined,
 > = Omit<ComponentProps<"span">, keyof GridMarkOwnProps<M>> &
   GridMarkOwnProps<M>
-
-// Complete statically-discoverable Tailwind v4 container & viewport utilities
-// grouped by mode so host `@theme` overrides and removed variants compile cleanly.
-const MARK_X_CONTAINER_CLASSES: Readonly<
-  Record<GridContainerBreakpoint, string>
-> = {
-  "3xs":
-    "@3xs/grid-space:[--_mxc-cq:var(--_mxc-c-3xs)] @3xs/grid-space:[--_mxk-cq:var(--_mxk-c-3xs)]",
-  "2xs":
-    "@2xs/grid-space:[--_mxc-cq:var(--_mxc-c-2xs)] @2xs/grid-space:[--_mxk-cq:var(--_mxk-c-2xs)]",
-  xs: "@xs/grid-space:[--_mxc-cq:var(--_mxc-c-xs)] @xs/grid-space:[--_mxk-cq:var(--_mxk-c-xs)]",
-  sm: "@sm/grid-space:[--_mxc-cq:var(--_mxc-c-sm)] @sm/grid-space:[--_mxk-cq:var(--_mxk-c-sm)]",
-  md: "@md/grid-space:[--_mxc-cq:var(--_mxc-c-md)] @md/grid-space:[--_mxk-cq:var(--_mxk-c-md)]",
-  lg: "@lg/grid-space:[--_mxc-cq:var(--_mxc-c-lg)] @lg/grid-space:[--_mxk-cq:var(--_mxk-c-lg)]",
-  xl: "@xl/grid-space:[--_mxc-cq:var(--_mxc-c-xl)] @xl/grid-space:[--_mxk-cq:var(--_mxk-c-xl)]",
-  "2xl":
-    "@2xl/grid-space:[--_mxc-cq:var(--_mxc-c-2xl)] @2xl/grid-space:[--_mxk-cq:var(--_mxk-c-2xl)]",
-  "3xl":
-    "@3xl/grid-space:[--_mxc-cq:var(--_mxc-c-3xl)] @3xl/grid-space:[--_mxk-cq:var(--_mxk-c-3xl)]",
-  "4xl":
-    "@4xl/grid-space:[--_mxc-cq:var(--_mxc-c-4xl)] @4xl/grid-space:[--_mxk-cq:var(--_mxk-c-4xl)]",
-  "5xl":
-    "@5xl/grid-space:[--_mxc-cq:var(--_mxc-c-5xl)] @5xl/grid-space:[--_mxk-cq:var(--_mxk-c-5xl)]",
-  "6xl":
-    "@6xl/grid-space:[--_mxc-cq:var(--_mxc-c-6xl)] @6xl/grid-space:[--_mxk-cq:var(--_mxk-c-6xl)]",
-  "7xl":
-    "@7xl/grid-space:[--_mxc-cq:var(--_mxc-c-7xl)] @7xl/grid-space:[--_mxk-cq:var(--_mxk-c-7xl)]",
-}
-
-const MARK_Y_CONTAINER_CLASSES: Readonly<
-  Record<GridContainerBreakpoint, string>
-> = {
-  "3xs":
-    "@3xs/grid-space:[--_myc-cq:var(--_myc-c-3xs)] @3xs/grid-space:[--_myk-cq:var(--_myk-c-3xs)]",
-  "2xs":
-    "@2xs/grid-space:[--_myc-cq:var(--_myc-c-2xs)] @2xs/grid-space:[--_myk-cq:var(--_myk-c-2xs)]",
-  xs: "@xs/grid-space:[--_myc-cq:var(--_myc-c-xs)] @xs/grid-space:[--_myk-cq:var(--_myk-c-xs)]",
-  sm: "@sm/grid-space:[--_myc-cq:var(--_myc-c-sm)] @sm/grid-space:[--_myk-cq:var(--_myk-c-sm)]",
-  md: "@md/grid-space:[--_myc-cq:var(--_myc-c-md)] @md/grid-space:[--_myk-cq:var(--_myk-c-md)]",
-  lg: "@lg/grid-space:[--_myc-cq:var(--_myc-c-lg)] @lg/grid-space:[--_myk-cq:var(--_myk-c-lg)]",
-  xl: "@xl/grid-space:[--_myc-cq:var(--_myc-c-xl)] @xl/grid-space:[--_myk-cq:var(--_myk-c-xl)]",
-  "2xl":
-    "@2xl/grid-space:[--_myc-cq:var(--_myc-c-2xl)] @2xl/grid-space:[--_myk-cq:var(--_myk-c-2xl)]",
-  "3xl":
-    "@3xl/grid-space:[--_myc-cq:var(--_myc-c-3xl)] @3xl/grid-space:[--_myk-cq:var(--_myk-c-3xl)]",
-  "4xl":
-    "@4xl/grid-space:[--_myc-cq:var(--_myc-c-4xl)] @4xl/grid-space:[--_myk-cq:var(--_myk-c-4xl)]",
-  "5xl":
-    "@5xl/grid-space:[--_myc-cq:var(--_myc-c-5xl)] @5xl/grid-space:[--_myk-cq:var(--_myk-c-5xl)]",
-  "6xl":
-    "@6xl/grid-space:[--_myc-cq:var(--_myc-c-6xl)] @6xl/grid-space:[--_myk-cq:var(--_myk-c-6xl)]",
-  "7xl":
-    "@7xl/grid-space:[--_myc-cq:var(--_myc-c-7xl)] @7xl/grid-space:[--_myk-cq:var(--_myk-c-7xl)]",
-}
-
-const MARK_X_VIEWPORT_CLASSES: Readonly<
-  Record<GridViewportBreakpoint, string>
-> = {
-  sm: "sm:[--_mxc-vp:var(--_mxc-v-sm)] sm:[--_mxk-vp:var(--_mxk-v-sm)]",
-  md: "md:[--_mxc-vp:var(--_mxc-v-md)] md:[--_mxk-vp:var(--_mxk-v-md)]",
-  lg: "lg:[--_mxc-vp:var(--_mxc-v-lg)] lg:[--_mxk-vp:var(--_mxk-v-lg)]",
-  xl: "xl:[--_mxc-vp:var(--_mxc-v-xl)] xl:[--_mxk-vp:var(--_mxk-v-xl)]",
-  "2xl": "2xl:[--_mxc-vp:var(--_mxc-v-2xl)] 2xl:[--_mxk-vp:var(--_mxk-v-2xl)]",
-}
-
-const MARK_Y_VIEWPORT_CLASSES: Readonly<
-  Record<GridViewportBreakpoint, string>
-> = {
-  sm: "sm:[--_myc-vp:var(--_myc-v-sm)] sm:[--_myk-vp:var(--_myk-v-sm)]",
-  md: "md:[--_myc-vp:var(--_myc-v-md)] md:[--_myk-vp:var(--_myk-v-md)]",
-  lg: "lg:[--_myc-vp:var(--_myc-v-lg)] lg:[--_myk-vp:var(--_myk-v-lg)]",
-  xl: "xl:[--_myc-vp:var(--_myc-v-xl)] xl:[--_myk-vp:var(--_myk-v-xl)]",
-  "2xl": "2xl:[--_myc-vp:var(--_myc-v-2xl)] 2xl:[--_myk-vp:var(--_myk-v-2xl)]",
-}
-
-const CONTAINER_BP_SET: ReadonlySet<string> = new Set(
-  GRID_CONTAINER_BREAKPOINTS,
-)
-const VIEWPORT_BP_SET: ReadonlySet<string> = new Set(GRID_VIEWPORT_BREAKPOINTS)
 
 type MarkCoordKind = 0 | 1 | 2 | 3
 
@@ -243,10 +141,7 @@ function encodeAxis(
   const classes: string[] = []
   const cPrefix = axis === "x" ? "--_mxc" : "--_myc"
   const kPrefix = axis === "x" ? "--_mxk" : "--_myk"
-  const containerClassMap =
-    axis === "x" ? MARK_X_CONTAINER_CLASSES : MARK_Y_CONTAINER_CLASSES
-  const viewportClassMap =
-    axis === "x" ? MARK_X_VIEWPORT_CLASSES : MARK_Y_VIEWPORT_CLASSES
+  const markSlot = axis === "x" ? "markX" : "markY"
 
   if (typeof value === "object" && value !== null && !Array.isArray(value)) {
     const record = value as Record<string, unknown>
@@ -273,9 +168,9 @@ function encodeAxis(
       if (key === "base") continue
       const tierVal = record[key]
       if (tierVal === undefined) continue
-      const isContainer = CONTAINER_BP_SET.has(key)
-      const isViewport = VIEWPORT_BP_SET.has(key)
-      if (!isContainer && !isViewport) {
+      const cqEntry = getBreakpointEntry("container", key)
+      const vpEntry = getBreakpointEntry("viewport", key)
+      if (cqEntry === undefined && vpEntry === undefined) {
         if (!silent) {
           warnGridDev(
             `Unknown breakpoint key "${key}" on \`GridMark.${axis}\`; ignoring unregistered key.`,
@@ -288,18 +183,16 @@ function encodeAxis(
       if (encoded.kind === 1) hasStart = true
       if (encoded.kind === 3) hasNumericGe2 = true
       if (encoded.kind > 0) hasAnyValid = true
-      if (isContainer) {
+      if (cqEntry !== undefined) {
         hasContainerKey = true
-        const bp = key as GridContainerBreakpoint
-        vars[`${cPrefix}-c-${bp}`] = encoded.col
-        vars[`${kPrefix}-c-${bp}`] = String(encoded.kind)
-        classes.push(containerClassMap[bp])
+        vars[`${cPrefix}-c-${key}`] = encoded.col
+        vars[`${kPrefix}-c-${key}`] = String(encoded.kind)
+        classes.push(cqEntry[markSlot])
       }
-      if (isViewport) {
-        const bp = key as GridViewportBreakpoint
-        vars[`${cPrefix}-v-${bp}`] = encoded.col
-        vars[`${kPrefix}-v-${bp}`] = String(encoded.kind)
-        classes.push(viewportClassMap[bp])
+      if (vpEntry !== undefined) {
+        vars[`${cPrefix}-v-${key}`] = encoded.col
+        vars[`${kPrefix}-v-${key}`] = String(encoded.kind)
+        classes.push(vpEntry[markSlot])
       }
     }
 

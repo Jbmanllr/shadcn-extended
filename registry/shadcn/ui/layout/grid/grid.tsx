@@ -41,8 +41,6 @@ import {
 } from "@/components/ui/shadcn-extended/grid-geometry"
 import { GridGuidesLayer } from "@/components/ui/shadcn-extended/grid-guides"
 import {
-  GRID_CONTAINER_BREAKPOINTS,
-  GRID_VIEWPORT_BREAKPOINTS,
   GridMark,
   prepareGridMarks,
   type GridMarkCoord,
@@ -77,10 +75,8 @@ import {
 export {
   GRID_BREAKPOINTS,
   GRID_CELL_ELEMENTS,
-  GRID_CONTAINER_BREAKPOINTS,
   GRID_DECORATION_MARKER,
   GRID_ELEMENTS,
-  GRID_VIEWPORT_BREAKPOINTS,
   GridCell,
   GridMark,
   type GridAnyBreakpoint,
@@ -241,7 +237,6 @@ export function Grid<
   "data-segmented-guides": _ignoredSegmentedGuides,
   "data-responsive": _ignoredResponsive,
   "data-corner-marks": _ignoredCornerMarks,
-  "data-declared-columns": _ignoredDeclaredColumns,
   ...props
 }: GridProps<T, M>) {
   const tag = resolveGridElement(as)
@@ -349,6 +344,7 @@ export function Grid<
     declarations.cutCandidates.length > 0 && (showVertical || showHorizontal)
       ? planGridClipping({
           columns,
+          mode: resolvedResponsive,
           tiers: clippingTiers,
           showVertical,
           showHorizontal,
@@ -358,7 +354,6 @@ export function Grid<
 
   const verticalIntervalsByLine = clippingPlan.hasVerticalCuts
     ? partitionAxisGuideIntervals(
-        "vertical",
         clippingPlan.verticalCutsByLine,
         rowCeiling,
         segVertical,
@@ -366,7 +361,6 @@ export function Grid<
     : EMPTY_INTERVAL_MAP
   const horizontalIntervalsByLine = clippingPlan.hasHorizontalCuts
     ? partitionAxisGuideIntervals(
-        "horizontal",
         clippingPlan.horizontalCutsByLine,
         declarations.maxCols,
         segHorizontal,
@@ -463,9 +457,6 @@ export function Grid<
     segHorizontal,
     verticalIntervalsByLine,
     horizontalIntervalsByLine,
-    cornerMarks: resolvedCornerMarks,
-    omitGutter: true,
-    omitCornerMarks: true,
   })
 
   const childArgs = Array.isArray(preparedMarks.renderedChildren)

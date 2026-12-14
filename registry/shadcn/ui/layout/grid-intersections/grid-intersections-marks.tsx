@@ -1,11 +1,12 @@
 import type { CSSProperties } from "react"
 
-import type {
-  DetectedIntersection,
-  GridIntersectionArms,
-  GridIntersectionExposed,
-  GridIntersectionSnapshot,
-} from "@/components/ui/shadcn-extended/grid-intersections-engine"
+import {
+  encodeArms,
+  type DetectedIntersection,
+  type GridIntersectionArms,
+  type GridIntersectionExposed,
+  type GridIntersectionSnapshot,
+} from "@/components/ui/shadcn-extended/grid-intersections-geometry"
 
 export const GRID_INTERSECTIONS_FINISHES = [
   "none",
@@ -28,15 +29,6 @@ export function resolveGridIntersectionsFinish(
     return value as GridIntersectionsFinish
   }
   return "crosshair"
-}
-
-function encodeArms(arms: GridIntersectionArms): string {
-  return (
-    (arms.top ? "t" : "") +
-    (arms.right ? "r" : "") +
-    (arms.bottom ? "b" : "") +
-    (arms.left ? "l" : "")
-  )
 }
 
 function encodeHorizontalArm(

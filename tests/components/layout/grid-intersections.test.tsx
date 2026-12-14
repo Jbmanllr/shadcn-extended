@@ -1326,4 +1326,138 @@ describe("GridIntersections browser runtime", () => {
       tracker.restore()
     }
   })
+
+  it("suspends cuts in GridIntersections on grid-level and per-cell --grid-cut*: none and resolves responsive GridMark via live CSS", async () => {
+    function CutAndResponsiveMarkHarness() {
+      const [gridSuspend, setGridSuspend] = useState(false)
+      const [cellSuspend, setCellSuspend] = useState(false)
+      const [width, setWidth] = useState(360)
+
+      return (
+        <div className="p-4 space-y-4">
+          <button
+            type="button"
+            data-testid="gi-toggle-grid-cut"
+            onClick={() => setGridSuspend((v) => !v)}
+          >
+            GridCut
+          </button>
+          <button
+            type="button"
+            data-testid="gi-toggle-cell-cut"
+            onClick={() => setCellSuspend((v) => !v)}
+          >
+            CellCut
+          </button>
+          <button
+            type="button"
+            data-testid="gi-set-wide"
+            onClick={() => setWidth(520)}
+          >
+            Wide
+          </button>
+          <button
+            type="button"
+            data-testid="gi-set-narrow"
+            onClick={() => setWidth(360)}
+          >
+            Narrow
+          </button>
+
+          {/* 3x2 grid with solid 2-col span at (1,1): clips top perimeter T (2,1) unless suspended by --grid-cut*: none */}
+          <div style={{ width: "300px" }}>
+            <Grid
+              data-testid="gi-cut-grid"
+              columns={3}
+              rows={2}
+              style={
+                gridSuspend
+                  ? ({ "--grid-cut": "none" } as React.CSSProperties)
+                  : undefined
+              }
+            >
+              <GridCell
+                colStart={1}
+                rowStart={1}
+                colSpan={2}
+                solid="vertical"
+                style={
+                  {
+                    height: "48px",
+                    ...(cellSuspend ? { "--grid-cut-vertical": "none" } : {}),
+                  } as React.CSSProperties
+                }
+              >
+                Span
+              </GridCell>
+              <GridCell style={{ height: "48px" }}>C3</GridCell>
+              <GridCell style={{ height: "48px" }}>C4</GridCell>
+              <GridCell style={{ height: "48px" }}>C5</GridCell>
+              <GridCell style={{ height: "48px" }}>C6</GridCell>
+              <GridIntersections finish="crosshair" />
+            </Grid>
+          </div>
+
+          {/* Responsive GridMark reserving (2,2) below md and (4,2) at md+ without hardcoded px tables */}
+          <div style={{ width: `${width}px` }}>
+            <Grid data-testid="gi-resp-mark-grid" columns={3} rows={2}>
+              {Array.from({ length: 6 }, (_, i) => (
+                <GridCell key={i} style={{ height: "48px" }}>
+                  M{i}
+                </GridCell>
+              ))}
+              <GridMark x={{ base: 2, md: 4 }} y={2} finish="dots" />
+              <GridIntersections finish="crosshair" />
+            </Grid>
+          </div>
+        </div>
+      )
+    }
+
+    const view = await render(<CutAndResponsiveMarkHarness />)
+    await nextFrames(4)
+
+    const cutGrid = view.getByTestId("gi-cut-grid").element()
+    const respGrid = view.getByTestId("gi-resp-mark-grid").element()
+    const pointsOf = (grid: Element) =>
+      queryAutoMarks(grid).map((m) => m.getAttribute("data-point"))
+
+    // Active solid cut clips vertical guide at colLine=2 in row 1 -> point "2:1" absent (11 marks)
+    expect(pointsOf(cutGrid)).not.toContain("2:1")
+    expect(queryAutoMarks(cutGrid)).toHaveLength(11)
+
+    // Grid-level --grid-cut: none suspends cut -> point "2:1" restored (12 marks)
+    await view.getByTestId("gi-toggle-grid-cut").click()
+    await nextFrames(4)
+    expect(pointsOf(cutGrid)).toContain("2:1")
+    expect(queryAutoMarks(cutGrid)).toHaveLength(12)
+
+    // Turn grid-level suspension off -> back to 11 marks
+    await view.getByTestId("gi-toggle-grid-cut").click()
+    await nextFrames(4)
+    expect(pointsOf(cutGrid)).not.toContain("2:1")
+    expect(queryAutoMarks(cutGrid)).toHaveLength(11)
+
+    // Per-cell --grid-cut-vertical: none suspends cut on that cell -> point "2:1" restored (12 marks)
+    await view.getByTestId("gi-toggle-cell-cut").click()
+    await nextFrames(4)
+    expect(pointsOf(cutGrid)).toContain("2:1")
+    expect(queryAutoMarks(cutGrid)).toHaveLength(12)
+
+    // Responsive GridMark: below md (360px) reserves "2:2", leaves "4:2" automatic
+    expect(pointsOf(respGrid)).not.toContain("2:2")
+    expect(pointsOf(respGrid)).toContain("4:2")
+
+    // Widen to 520px (>= md 448px): reserves "4:2", restores automatic mark at "2:2"
+    await view.getByTestId("gi-set-wide").click()
+    await nextFrames(4)
+    expect(pointsOf(respGrid)).toContain("2:2")
+    expect(pointsOf(respGrid)).not.toContain("4:2")
+
+    // Return to 360px: restores reservation at "2:2"
+    await view.getByTestId("gi-set-narrow").click()
+    await nextFrames(4)
+    expect(pointsOf(respGrid)).not.toContain("2:2")
+    expect(pointsOf(respGrid)).toContain("4:2")
+  })
 })

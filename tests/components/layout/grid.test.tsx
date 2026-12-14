@@ -4,7 +4,10 @@ import { afterEach, describe, expect, it } from "vitest"
 import { render } from "vitest-browser-react"
 import { userEvent } from "vitest/browser"
 
-import { CORNER_MARKS_FINISHES } from "@/components/ui/shadcn-extended/corner-marks"
+import {
+  CORNER_MARKS_FINISHES,
+  CornerMarks,
+} from "@/components/ui/shadcn-extended/corner-marks"
 import {
   Grid,
   GridCell,
@@ -1062,5 +1065,71 @@ describe("Grid browser runtime", () => {
     } finally {
       counter.restore()
     }
+  })
+
+  it("scopes --_corner-border-* strictly to Grid's own corner marks so descendant standalone CornerMarks keeps its own border width", async () => {
+    const view = await render(
+      <div style={{ width: "320px", padding: "16px" }}>
+        <Grid
+          data-testid="corner-scope-grid"
+          columns={2}
+          cornerMarks
+          style={{ "--frame-width": "1px" } as React.CSSProperties}
+        >
+          <GridCell className="p-4">
+            <button
+              type="button"
+              data-testid="inner-corner-btn"
+              className="relative border-4 border-border px-3 py-2"
+              style={{ "--corner-border-width": "4px" } as React.CSSProperties}
+            >
+              Inner action
+              <CornerMarks finish="crosshair" />
+            </button>
+          </GridCell>
+          <GridCell className="p-4">Plain cell</GridCell>
+        </Grid>
+      </div>,
+    )
+    await nextFrames(2)
+
+    const gridEl = view.getByTestId("corner-scope-grid").element()
+    const gridCorner = gridEl.querySelector(
+      ':scope > [data-slot="corner-marks"]',
+    )
+    const btnCorner = view
+      .getByTestId("inner-corner-btn")
+      .element()
+      .querySelector(':scope > [data-slot="corner-marks"]')
+
+    expect(gridCorner).not.toBeNull()
+    expect(btnCorner).not.toBeNull()
+
+    const gridCornerCs = getComputedStyle(gridCorner!)
+    const btnCornerCs = getComputedStyle(btnCorner!)
+
+    // Grid's own CornerMarks receives Grid's frame width (calc(-1 * 1px))
+    expect(gridCornerCs.getPropertyValue("--_corner-border-block").trim()).toBe(
+      "calc(-1 * 1px)",
+    )
+    expect(
+      gridCornerCs.getPropertyValue("--_corner-border-inline").trim(),
+    ).toBe("calc(-1 * 1px)")
+
+    // Descendant standalone CornerMarks inside GridCell does NOT inherit Grid's override and resolves its own 4px border width
+    expect(btnCornerCs.getPropertyValue("--_corner-border-block").trim()).toBe(
+      "",
+    )
+    expect(btnCornerCs.getPropertyValue("--_corner-border-inline").trim()).toBe(
+      "",
+    )
+    expect(btnCornerCs.getPropertyValue("--corner-border-width").trim()).toBe(
+      "4px",
+    )
+    // Verify actual computed inset on the standalone CornerMarks reflects its own 4px border rather than Grid's -1px:
+    // Default crosshair: --_outer=(12-1)/2=5.5px, --_line=1px -> -(5.5 + (1 + 4)/2) = -8px (vs -5.5px on Grid's own corner marks!)
+    expect(Number.parseFloat(gridCornerCs.top)).toBeCloseTo(-5.5, 1)
+    expect(Number.parseFloat(btnCornerCs.top)).toBeCloseTo(-8, 1)
+    expect(Number.parseFloat(btnCornerCs.left)).toBeCloseTo(-8, 1)
   })
 })

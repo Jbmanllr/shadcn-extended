@@ -340,3 +340,34 @@ Check the [rendering limits](../testing.md#planned-grid-rendering-limits) with a
 5. Repeat on small and large grids, varying cell and mark counts independently. Set byte and element budgets after benchmarking the prototype.
 
 Installed responsive and square-track coverage (`#462`): `tests/unit/layout/grid-responsive.test.tsx` (T1: 13 container + 5 viewport Tailwind v4 compilation, `29rem`/`51rem` overrides, removed-variant safety, custom `card`/`wide` container keys + TS viewport rejection, `@theme static` vs `useBreakpointValue` / `ResponsiveProvider`, scope/guide/square/Flight/Rolldown budgets with +1 controls) and `tests/components/layout/grid-responsive.test.tsx` (T2 symmetric Chromium & WebKit: exact `1×6`/`2×3`/`3×2` reflow at 1 px below/at/above thresholds, independent hosts, nested grids, RTL, `scopeClassName` in flex, `4→2→4` span clamping, out-of-range `colStart` release, implicit column vs responsive `rowStart` stacking, both `grid-square` forms including empty `5×2` `::after` and `500px`/5-col/`20px` `84px` fixed tracks, centered content padding vs gap comparison, scripts-disabled first paint, edited input/selection/focus preservation, `0`/`1`/`4px` frame width invariance near `448px`, and 0 runtime reads/observers/subscriptions).
+
+Installed clipping, insets, and segmented-guides coverage (`#463`): `tests/unit/layout/grid-clipping.test.tsx` and `tests/components/layout/grid-clipping.test.tsx` verify `GR9`/`GR14`/`GR15` (`0` ineligible cut geometry/elements/inline styles, `0` asymmetric-inset extra elements, `0` client reads/observers/subscriptions), `3`/`3`/`5`/`5`/`7` segment runs on `3 × 2`, `10%` whole (`30–100`/`200–270 px`) and segmented (`10–90`/`210–290 px`) trim intervals, LTR/RTL gutter-centered `16 px` openings, transparent clipping over gradients, `display: none` vs `visibility: hidden`/`opacity: 0`/hidden-content preservation, `--grid-cut* : none` grid/cell/overlapping cut suspension, responsive `solid` deferral/tall-to-wide flips/anchor relocation across container breakpoints, and `0`/`2`/`10`/`50`/`100` positioned cutouts on `20 × 10` (`0` and `100` clipped windows respectively).
+
+Installed explicit `GridMark`, CSS mark priority, and page/Cove composition coverage (`#464`): `tests/unit/layout/grid-marks.test.tsx`, `tests/components/layout/grid-marks.test.tsx`, and `tests/components/layout/page-composition.test.tsx` verify implicit-track corner priority in LTR and RTL, arbitrary JSX-order ties (`x={4}` vs `x="end"` through `3 → 4 → 2 → 3`), CSS-hidden reservation and JSX removal release, suppressed corners, missing/invalid line hiding without creating tracks, scripts-disabled first paint, standalone `CornerMarks` border-width isolation inside `GridCell`, and shared-edge/six-column/independent-band/Cove (`7/5`, `4/4/4`, `2/8/2`) page compositions with `0` client reads/observers/subscriptions.
+
+Installed optional `GridIntersections` detector coverage (`#465`): `tests/unit/layout/grid-intersections.test.tsx` and `tests/components/layout/grid-intersections.test.tsx` verify `GI1`–`GI19` ceilings (`1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0` with +1 negative controls), `12`/`6`/`4`/`2` frame and `12`/`8`/`6`/`4` guide counts, `10` outward perimeter points (`14` strokes) for `extend`/`crop`, grid-level and per-cell `--grid-cut*: none` suspension, live CSS responsive `GridMark` reservation without hardcoded breakpoint tables, asymmetric LTR/RTL segmented insets, `28` guides on `20 × 10` with `0`/`1`/`2` detectors, duplicate warning + ownership takeover + teardown, scripts-disabled `0` automatic marks, and `0` React Flight client references / `0 B` detector code in base `Grid`.
+
+### Installed asset sizes and diagnostic timings (`#463`–`#465`)
+
+Deterministic installed asset sizes measured separately on the repository's production Rolldown builds (React and `cn` external) and serialized manifest `@layer components` CSS at gzip level 9:
+
+| Installed artifact                                                   | Raw bytes | Gzip-9 bytes |
+| -------------------------------------------------------------------- | --------: | -----------: |
+| `patterns` shared CSS (`patterns.manifest.json`)                     |       738 |          277 |
+| `corner-marks` shared CSS (`corner-marks.manifest.json`)             |     2,742 |          660 |
+| `grid` shared CSS (`grid.manifest.json`)                             |    21,110 |        3,112 |
+| `grid-intersections` shared CSS (`grid-intersections.manifest.json`) |     8,832 |        1,196 |
+| Base `grid` module bundle (`Grid`, `GridCell`, `GridMark`)           |    42,856 |       11,550 |
+| `grid` + `grid-intersections` combined bundle                        |    69,466 |       18,959 |
+| Standalone `grid-intersections` module bundle                        |    43,468 |       11,007 |
+
+Diagnostic resize frame intervals (kept separate from deterministic operation limits above) measured on an Apple M3 Max in Playwright 1.65.1 headless Chromium `159.0.8154.6` at `1280 × 800` viewport across `36` alternating resizes per case after `8` warm-up frames:
+
+| Installed workload (36 alternating resizes, 8 warmups)                 | Grid dimensions & cycle   | Median frame interval | p95 frame interval |
+| ---------------------------------------------------------------------- | ------------------------- | --------------------: | -----------------: |
+| `20 × 10` unclipped (`0` cuts, detection off)                          | `20 × 10`, `480 ↔ 600 px` |              16.70 ms |           16.70 ms |
+| `20 × 10` clipped (`100` positioned cuts, detection off)               | `20 × 10`, `480 ↔ 600 px` |              16.70 ms |           16.80 ms |
+| `3 × 2` mixed marks (`cornerMarks="crop"` + `GridMark`), detection off | `3 × 2`, `300 ↔ 360 px`   |              16.70 ms |           16.80 ms |
+| `3 × 2` mixed marks + `GridIntersections` active                       | `3 × 2`, `300 ↔ 360 px`   |              16.70 ms |           16.80 ms |
+| `10 × 6` plain grid, detection off                                     | `10 × 6`, `480 ↔ 600 px`  |              16.70 ms |           16.80 ms |
+| `10 × 6` grid + `GridIntersections` active                             | `10 × 6`, `480 ↔ 600 px`  |              16.70 ms |           16.70 ms |

@@ -455,8 +455,6 @@
       --frame-inline-end-visibility,
       var(--frame-visibility, visible)
     );
-    --_corner-border-block: 0px;
-    --_corner-border-inline: 0px;
     --_half-gap-start: calc(
       (anchor(--_g1 self-end, 0px) - anchor(--_g2 self-start, 0px)) / 2
     );
@@ -498,7 +496,10 @@
             [data-slot="grid-guide"],
             [data-grid-gutter],
             [data-slot="corner-marks"],
-            [data-slot="grid-mark"]
+            [data-slot="grid-mark"],
+            [data-slot="grid-intersections"],
+            [data-grid-mark-probe],
+            [data-grid-corner-gate]
           )
         )
       )
@@ -513,15 +514,35 @@
   }
 
   :where(
-    [data-slot="grid"][data-frame="all"],
+    [data-slot="grid"] > [data-slot="corner-marks"],
+    [data-slot="grid"] > [data-grid-corner-gate] > [data-slot="corner-marks"]
+  ) {
+    --_corner-border-block: 0px;
+    --_corner-border-inline: 0px;
+  }
+
+  :where(
+    [data-slot="grid"][data-frame="all"] > [data-slot="corner-marks"],
+    [data-slot="grid"][data-frame="horizontal"] > [data-slot="corner-marks"],
+    [data-slot="grid"][data-frame="all"]
+      > [data-grid-corner-gate]
+      > [data-slot="corner-marks"],
     [data-slot="grid"][data-frame="horizontal"]
+      > [data-grid-corner-gate]
+      > [data-slot="corner-marks"]
   ) {
     --_corner-border-block: calc(-1 * var(--_frame-width));
   }
 
   :where(
-    [data-slot="grid"][data-frame="all"],
+    [data-slot="grid"][data-frame="all"] > [data-slot="corner-marks"],
+    [data-slot="grid"][data-frame="vertical"] > [data-slot="corner-marks"],
+    [data-slot="grid"][data-frame="all"]
+      > [data-grid-corner-gate]
+      > [data-slot="corner-marks"],
     [data-slot="grid"][data-frame="vertical"]
+      > [data-grid-corner-gate]
+      > [data-slot="corner-marks"]
   ) {
     --_corner-border-inline: calc(-1 * var(--_frame-width));
   }
@@ -951,8 +972,8 @@
       --guide-vertical-visibility,
       var(--guide-visibility, visible)
     );
-    --_gi-cut-h: var(--grid-cut-horizontal, var(--grid-cut, on));
-    --_gi-cut-v: var(--grid-cut-vertical, var(--grid-cut, on));
+    --_gi-cut-h: var(--grid-cut-horizontal, var(--grid-cut, active));
+    --_gi-cut-v: var(--grid-cut-vertical, var(--grid-cut, active));
     --_gi-in-hs: var(
       --guide-horizontal-inset-start,
       var(--guide-horizontal-inset, var(--guide-inset, 0px))
@@ -1035,13 +1056,13 @@
     }
   }
 
-  @container style(--_gi-cut-h: off) {
+  @container style(--_gi-cut-h: none) {
     :where([data-grid-vis-probe]) {
       --_vb6: 64px;
     }
   }
 
-  @container style(--_gi-cut-v: off) {
+  @container style(--_gi-cut-v: none) {
     :where([data-grid-vis-probe]) {
       --_vb7: 128px;
     }
@@ -1288,8 +1309,14 @@
   }
 
   :where([data-slot="grid-cell"][data-solid]) {
-    --_cut-v-tier: initial;
-    --_cut-h-tier: initial;
+    --_cv-base: initial;
+    --_ch-base: initial;
+    --_cvt-base: initial;
+    --_cht-base: initial;
+    --_cut-v: var(--_cv-base, none);
+    --_cut-h: var(--_ch-base, none);
+    --_cut-v-tier: var(--_cvt-base);
+    --_cut-h-tier: var(--_cht-base);
     --_cut-v-state: var(
       --_cut-v-tier,
       var(--grid-cut-vertical, var(--grid-cut, active))
