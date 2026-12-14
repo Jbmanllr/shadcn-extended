@@ -970,8 +970,8 @@
     inset-block: var(--_g-v-inset-start) var(--_g-v-inset-end);
   }
 
-  /* The fixed stroke spans the full inset box along its axis, so clipping
-     at the window preserves dash phase. The scoped anchor follows scroll. */
+  /* Clip one full-length pattern per window. Anchor its start and size
+     because Safari can move the viewport end when the keyboard closes. */
   :where([data-slot="grid-guide"][data-clipped]) {
     anchor-name: --_grid-window;
     anchor-scope: --_grid-window;
@@ -982,21 +982,22 @@
     position: fixed;
     position-anchor: --_grid-window;
     position-visibility: always;
-    inset-inline: anchor(self-start) anchor(self-end);
-    inset-block: anchor(self-start) anchor(self-end);
-    inline-size: auto;
-    block-size: auto;
+    inset-inline: anchor(self-start) auto;
+    inset-block: anchor(self-start) auto;
+    inline-size: var(--_g-width);
+    block-size: var(--_g-width);
   }
 
   :where([data-slot="grid-guide"][data-clipped][data-axis="vertical"])::before {
-    inset-block: anchor(--_grid-inset self-start) anchor(--_grid-inset self-end);
+    inset-block-start: anchor(--_grid-inset self-start);
+    block-size: anchor-size(--_grid-inset block);
   }
 
   :where(
     [data-slot="grid-guide"][data-clipped][data-axis="horizontal"]
   )::before {
-    inset-inline: anchor(--_grid-inset self-start)
-      anchor(--_grid-inset self-end);
+    inset-inline-start: anchor(--_grid-inset self-start);
+    inline-size: anchor-size(--_grid-inset inline);
   }
 
   @container style(--_g-style: dash-dot) {
