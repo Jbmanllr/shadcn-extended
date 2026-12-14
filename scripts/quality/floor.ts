@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process"
 import { existsSync, lstatSync, readFileSync } from "node:fs"
 import { pathToFileURL } from "node:url"
 import ts from "typescript"
-import { ceilings, counters, pathsAdr, table } from "./register.ts"
+import { ceilings, counters, pathsAdrs, table } from "./register.ts"
 
 function git(...args: string[]) {
   return execFileSync("git", args, {
@@ -350,7 +350,7 @@ export function inspectFloor(base: string) {
       ))
         errors.add(`${path} ${issue}`)
     }
-    if (path === pathsAdr && before)
+    if ((pathsAdrs as readonly string[]).includes(path) && before)
       errors.add(`${path} ADR change requires a separate owner decision`)
     const scripts = (contents: string) =>
       contents ? JSON.stringify(JSON.parse(contents).scripts) : undefined

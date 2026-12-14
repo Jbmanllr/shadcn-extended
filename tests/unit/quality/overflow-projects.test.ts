@@ -1,6 +1,9 @@
 import { expect, it } from "vitest"
 
-import { verifyOverflowCases } from "../../setup/overflow-reporter"
+import {
+  verifyLayoutCases,
+  verifyOverflowCases,
+} from "../../setup/overflow-reporter"
 
 const required = new Map([
   ["controlled.test.ts", "controlled overflow measurement"],
@@ -254,4 +257,78 @@ it("requires the adaptive measurement alongside standalone measurements in each 
       verifyOverflowCases(new Map([[file, name]]), other, other),
     ).toThrow(missing)
   }
+})
+
+it("requires named layout cases to be collected and pass in unit, Chromium and WebKit runs", () => {
+  const unitFile = "tests/unit/layout/corner-marks.test.tsx"
+  const browserFile = "tests/components/layout/corner-marks.test.tsx"
+  const unitRequired = new Map([
+    [
+      unitFile,
+      [
+        "CornerMarks markup and budgets > counts zero elements when omitted and one span when enabled across three boxes",
+        "CornerMarks markup and budgets > emits zero React Flight client references against a positive client control",
+      ],
+    ],
+  ])
+  const browserRequired = new Map([
+    [
+      browserFile,
+      [
+        "CornerMarks runtime and parity > renders all five finishes and matches plain control interaction",
+        "CornerMarks runtime and parity > counts zero runtime reads, observers, subscriptions and color-only layouts",
+      ],
+    ],
+  ])
+
+  const makeRuns = (req: Map<string, string[]>) =>
+    Array.from(req).flatMap(([file, names]) =>
+      names.map((name) => ({ file, name, state: "passed" })),
+    )
+
+  const unitRuns = makeRuns(unitRequired)
+  expect(verifyLayoutCases(unitRequired, unitRuns, unitRuns)).toEqual(
+    unitRuns.map(({ file, name }) => `${file} > ${name}`).sort(),
+  )
+  expect(() =>
+    verifyLayoutCases(unitRequired, unitRuns.slice(0, 1), unitRuns),
+  ).toThrow("missing from collection")
+  expect(() =>
+    verifyLayoutCases(unitRequired, unitRuns, [
+      { ...unitRuns[0], state: "skipped" },
+      ...unitRuns.slice(1),
+    ]),
+  ).toThrow("did not pass")
+
+  const browserRuns = makeRuns(browserRequired)
+  expect(verifyLayoutCases(browserRequired, browserRuns, browserRuns)).toEqual(
+    verifyLayoutCases(browserRequired, browserRuns, [...browserRuns].reverse()),
+  )
+  expect(() => verifyLayoutCases(browserRequired, [], browserRuns)).toThrow(
+    browserFile,
+  )
+
+  const sectionUnitFile = "tests/unit/layout/section.test.tsx"
+  const sectionBrowserFile = "tests/components/layout/section.test.tsx"
+  const sectionRequired = new Map([
+    [
+      sectionUnitFile,
+      [
+        "Section SSR markup, polymorphism, reserved attributes, and edge budgets > counts zero edge wrappers and zero excluded-side elements across three Section hosts (with negative control)",
+      ],
+    ],
+    [
+      sectionBrowserFile,
+      [
+        "Section browser runtime > counts zero edge wrappers, excluded-side elements, geometry reads, observers, and subscriptions across three Section hosts (with negative controls)",
+      ],
+    ],
+  ])
+  const sectionRuns = makeRuns(sectionRequired)
+  expect(
+    verifyLayoutCases(sectionRequired, sectionRuns, sectionRuns),
+  ).toHaveLength(2)
+  expect(() =>
+    verifyLayoutCases(sectionRequired, sectionRuns.slice(0, 1), sectionRuns),
+  ).toThrow(sectionBrowserFile)
 })

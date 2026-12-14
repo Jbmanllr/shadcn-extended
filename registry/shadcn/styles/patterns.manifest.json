@@ -1,0 +1,26 @@
+{
+  "name": "patterns",
+  "type": "registry:style",
+  "title": "Patterns",
+  "description": "Standalone CSS-only hatched and dotted background utilities (.pattern-hatched, .pattern-dotted) shared with GridCell [data-slot=\"grid-cell\"][data-pattern] attributes, using inherited --pattern-color, --pattern-size, --pattern-stroke, and --hatch-angle tokens.",
+  "css": {
+    "@layer components": {
+      ":where(.pattern-hatched, [data-slot=\"grid-cell\"][data-pattern=\"hatched\"])": {
+        "background-image": "repeating-linear-gradient(var(--hatch-angle, 315deg), var(--pattern-color, var(--border)) 0 var(--pattern-stroke, 1px), transparent var(--pattern-stroke, 1px) var(--pattern-size, 10px))",
+        "background-size": "auto",
+        "background-position": "center"
+      },
+      ":where(.pattern-dotted, [data-slot=\"grid-cell\"][data-pattern=\"dotted\"])": {
+        "background-image": "radial-gradient(circle, var(--pattern-color, var(--border)) calc(var(--pattern-stroke, 1px) - 0.5px), transparent calc(var(--pattern-stroke, 1px) + 0.5px))",
+        "background-size": "var(--pattern-size, 10px) var(--pattern-size, 10px)",
+        "background-position": "center"
+      }
+    }
+  },
+  "categories": ["layout", "css"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Installs zero JavaScript, React, or stock primitive files—adds strictly functional CSS for `.pattern-hatched`, `.pattern-dotted`, and matching `GridCell` pattern attributes.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}

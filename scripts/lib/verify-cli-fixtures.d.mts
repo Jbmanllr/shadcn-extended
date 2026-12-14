@@ -34,6 +34,8 @@ export function buildNavListSmokeSource(
   componentsJson: FixtureConfig["componentsJson"],
 ): string
 
+export function buildPatternsSmokeSource(): string
+
 export function buildNavbarSmokeSource(
   componentsJson: FixtureConfig["componentsJson"],
 ): string
@@ -51,6 +53,14 @@ export function buildTimeRangePickerSmokeSource(
 ): string
 
 export function buildActionBarSmokeSource(
+  componentsJson: FixtureConfig["componentsJson"],
+): string
+
+export function buildCornerMarksSmokeSource(
+  componentsJson: FixtureConfig["componentsJson"],
+): string
+
+export function buildSectionSmokeSource(
   componentsJson: FixtureConfig["componentsJson"],
 ): string
 

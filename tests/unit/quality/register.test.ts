@@ -106,3 +106,79 @@ it("requires a recorded result for each public host within a promoted limit", ()
     }),
   ).toEqual([])
 })
+
+it("recognizes approved ADR-0032, ADR-0035 and ADR-0036 ceilings and rejects unknown, inflated, or unverified layout rows", () => {
+  const allLayoutHosts = new Map([
+    ...source.hosts,
+    ["corner-marks", "CornerMarks"],
+    ["section", "Section"],
+    ["container", "Container"],
+    ["grid", "Grid"],
+    ["grid-intersections", "GridIntersections"],
+  ])
+  const appendEnforced = (row: string) =>
+    register.replace(/^(\| OV6 .+)$/m, "$1\n" + row)
+
+  // Valid promoted rows at or below approved ADR ceilings pass when all required hosts are installed
+  const validRows = [
+    "| CM1 · Elements for all four corners when enabled | ADR ceiling 1 (CornerMarks 1, Container 1, Grid 1) | `pnpm test:unit layout` | T1 |",
+    "| CM4 · Client geometry reads, observers and subscriptions | ADR ceiling 0 (CornerMarks 0, Container 0, Grid 0) | `pnpm test:browser layout` and `pnpm test:browser:webkit layout` | Merge gate, T2 |",
+    "| CM8 · Shared CSS per installation (gzip level 9) | ADR ceiling 768 bytes (CornerMarks 613) | `pnpm test:unit layout` | T1 |",
+    "| CM9 · Direct client import JavaScript (gzip level 9) | ADR ceiling 256 bytes (CornerMarks 112) | `pnpm test:unit layout` | T1 |",
+    "| CM10 · Raw HTML per default decoration | ADR ceiling 96 bytes (CornerMarks 81, Container 81, Grid 81) | `pnpm test:unit layout` | T1 |",
+    "| PE1 · Wrappers dedicated to drawing edges | ADR ceiling 0 (Section 0, Container 0, Grid 0) | `pnpm test:unit layout` | T1 |",
+    "| GR1 · Row count evaluations for a fixed layout | ADR ceiling 1 (Grid 1) | `pnpm test:unit layout` | T1 |",
+    "| GR4 · Query scope wrappers for a grid with container queries | ADR ceiling 1 (Grid 1) | `pnpm test:unit layout` | T1 |",
+    "| GI1 · Live resize observers per enabled grid | ADR ceiling 1 (GridIntersections 1) | `pnpm test:browser layout` and `pnpm test:browser:webkit layout` | Merge gate, T2 |",
+    "| GI4 · Batched intersection calculations per grid per animation frame | ADR ceiling 1 (GridIntersections 1) | `pnpm test:browser layout` and `pnpm test:browser:webkit layout` | Merge gate, T2 |",
+    "| GI6 · Geometry reads per affected cell per update | ADR ceiling 1 (GridIntersections 1) | `pnpm test:browser layout` and `pnpm test:browser:webkit layout` | Merge gate, T2 |",
+  ]
+  for (const row of validRows) {
+    expect(
+      registerProblems({
+        ...source,
+        hosts: allLayoutHosts,
+        register: appendEnforced(row),
+      }),
+      row,
+    ).toEqual([])
+  }
+
+  // Missing installed host fails even when evidence string is present
+  expect(
+    registerProblems({
+      ...source,
+      hosts: new Map([...source.hosts, ["corner-marks", "CornerMarks"]]),
+      register: appendEnforced(validRows[0]),
+    }),
+  ).not.toEqual([])
+
+  // Unknown IDs, inflated ceilings, missing evidence, and wrong commands/tiers fail
+  const invalidRows = [
+    "| XX1 · Unknown metric | ADR ceiling 0 (Grid 0) | `pnpm test:unit layout` | T1 |",
+    "| CM99 · Unknown corner metric | ADR ceiling 1 (CornerMarks 1, Container 1, Grid 1) | `pnpm test:unit layout` | T1 |",
+    "| CM1 · Inflated corner elements | ADR ceiling 2 (CornerMarks 2, Container 2, Grid 2) | `pnpm test:unit layout` | T1 |",
+    "| CM2 · Inflated omitted elements | ADR ceiling 1 (CornerMarks 1, Container 1, Grid 1) | `pnpm test:unit layout` | T1 |",
+    "| CM8 · Inflated shared CSS | ADR ceiling 769 bytes (CornerMarks 769) | `pnpm test:unit layout` | T1 |",
+    "| CM9 · Inflated client JS | ADR ceiling 257 bytes (CornerMarks 257) | `pnpm test:unit layout` | T1 |",
+    "| CM10 · Inflated raw HTML | ADR ceiling 97 bytes (CornerMarks 97, Container 97, Grid 97) | `pnpm test:unit layout` | T1 |",
+    "| CM1 · Missing evidence | ADR ceiling 1 | `pnpm test:unit layout` | T1 |",
+    "| CM1 · Incomplete hosts | ADR ceiling 1 (CornerMarks 1) | `pnpm test:unit layout` | T1 |",
+    "| CM1 · Mismatched max | ADR ceiling 1 (CornerMarks 0, Container 0, Grid 0) | `pnpm test:unit layout` | T1 |",
+    "| CM4 · Wrong command | ADR ceiling 0 (CornerMarks 0, Container 0, Grid 0) | `pnpm test:unit layout` | T1 |",
+    "| GR1 · Inflated row evaluations | ADR ceiling 2 (Grid 2) | `pnpm test:unit layout` | T1 |",
+    "| GI1 · Inflated observers | ADR ceiling 2 (GridIntersections 2) | `pnpm test:browser layout` and `pnpm test:browser:webkit layout` | Merge gate, T2 |",
+    "| GI6 · Missing evidence | ADR ceiling 1 | `pnpm test:browser layout` and `pnpm test:browser:webkit layout` | Merge gate, T2 |",
+    "| PE1 · Inflated edge wrappers | ADR ceiling 1 (Section 1, Container 1, Grid 1) | `pnpm test:unit layout` | T1 |",
+  ]
+  for (const row of invalidRows) {
+    expect(
+      registerProblems({
+        ...source,
+        hosts: allLayoutHosts,
+        register: appendEnforced(row),
+      }),
+      row,
+    ).not.toEqual([])
+  }
+})

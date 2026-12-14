@@ -816,6 +816,12 @@ describe.concurrent(
           "registry/core/hooks/navigation/use-virtual-keyboard.ts",
           "registry/shadcn/ui/foundation/selection-commit.tsx",
           "registry/core/lib/selection-commit-core.ts",
+          "registry/shadcn/ui/layout/corner-marks.tsx",
+          "registry/shadcn/ui/layout/grid.tsx",
+          "registry/shadcn/examples/layout/corner-marks-demo.tsx",
+          "registry/shadcn/styles/patterns.manifest.json",
+          "tests/components/layout/corner-marks.test.tsx",
+          "tests/unit/layout/corner-marks.test.tsx",
           ...webkitTriggerItems.flatMap(collectManifestFilePaths),
         ])
 

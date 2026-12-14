@@ -696,22 +696,22 @@ describe("prepare-registry single-pass orchestrator", () => {
     ).toContain("extended-checkbox")
   })
 
-  it("confirms live prepared catalog invariants (2 Breakpoint-adaptive, 23 extended across 6 categories, 13 hooks, 1 style, 86 total items, transitive item deps & manifest CSS)", () => {
-    expect(CATALOG_STATS.publicComponents).toBe(23)
+  it("confirms live prepared catalog invariants (2 Breakpoint-adaptive, 25 extended across 6 categories, 13 hooks, 2 styles, 91 total items, transitive item deps & manifest CSS)", () => {
+    expect(CATALOG_STATS.publicComponents).toBe(25)
     expect(CATALOG_STATS.hooks).toBe(13)
-    expect(CATALOG_STATS.styles).toBe(1)
-    expect(CATALOG_STATS.totalItems).toBe(86)
+    expect(CATALOG_STATS.styles).toBe(2)
+    expect(CATALOG_STATS.totalItems).toBe(91)
     expect(CATALOG_STATS.categories).toEqual({
       overlays: 3,
       menus: 1,
       navigation: 7,
-      layout: 2,
+      layout: 4,
       pickers: 9,
       controls: 1,
     })
-    expect(CATALOG_COMPONENTS).toHaveLength(23)
+    expect(CATALOG_COMPONENTS).toHaveLength(25)
     expect(CATALOG_HOOKS).toHaveLength(13)
-    expect(CATALOG_ITEMS).toHaveLength(86)
+    expect(CATALOG_ITEMS).toHaveLength(91)
     expect(
       CATALOG_COMPONENTS.filter((c) => c.adaptation === "breakpoint"),
     ).toHaveLength(2)

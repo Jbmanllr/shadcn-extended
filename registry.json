@@ -914,6 +914,35 @@
       }
     },
     {
+      "name": "patterns",
+      "type": "registry:style",
+      "title": "Patterns",
+      "description": "Standalone CSS-only hatched and dotted background utilities (.pattern-hatched, .pattern-dotted) shared with GridCell [data-slot=\"grid-cell\"][data-pattern] attributes, using inherited --pattern-color, --pattern-size, --pattern-stroke, and --hatch-angle tokens.",
+      "css": {
+        "@layer components": {
+          ":where(.pattern-hatched, [data-slot=\"grid-cell\"][data-pattern=\"hatched\"])": {
+            "background-image": "repeating-linear-gradient(var(--hatch-angle, 315deg), var(--pattern-color, var(--border)) 0 var(--pattern-stroke, 1px), transparent var(--pattern-stroke, 1px) var(--pattern-size, 10px))",
+            "background-size": "auto",
+            "background-position": "center"
+          },
+          ":where(.pattern-dotted, [data-slot=\"grid-cell\"][data-pattern=\"dotted\"])": {
+            "background-image": "radial-gradient(circle, var(--pattern-color, var(--border)) calc(var(--pattern-stroke, 1px) - 0.5px), transparent calc(var(--pattern-stroke, 1px) + 0.5px))",
+            "background-size": "var(--pattern-size, 10px) var(--pattern-size, 10px)",
+            "background-position": "center"
+          }
+        }
+      },
+      "categories": [
+        "layout",
+        "css"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Installs zero JavaScript, React, or stock primitive files—adds strictly functional CSS for `.pattern-hatched`, `.pattern-dotted`, and matching `GridCell` pattern attributes.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
       "name": "action-bar",
       "type": "registry:ui",
       "title": "Action Bar",
@@ -1099,6 +1128,78 @@
       "meta": {
         "base": "base",
         "tier": 2
+      }
+    },
+    {
+      "name": "corner-marks",
+      "type": "registry:ui",
+      "title": "CornerMarks",
+      "description": "Decorative corner marks for any positioned button, link, or panel with five finishes (crosshair, dots, brackets, extend, crop), logical RTL corner suppression, and zero client JavaScript.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "registry/shadcn/ui/layout/corner-marks.tsx",
+          "type": "registry:ui",
+          "target": "@ui/shadcn-extended/corner-marks.tsx"
+        }
+      ],
+      "css": {
+        "@layer components": {
+          ":where([data-slot=\"corner-marks\"])": {
+            "--_length": "var(--mark-size, 12px)",
+            "--_line": "var(--mark-stroke, 1px)",
+            "--_outer": "calc((var(--_length) - var(--_line)) / 2)",
+            "--_ink": "var(--mark-color, currentColor)",
+            "--_ss": "var(--_corner-start-start, var(--corner-start-start, var(--_ink)))",
+            "--_se": "var(--_corner-start-end, var(--corner-start-end, var(--_ink)))",
+            "--_es": "var(--_corner-end-start, var(--corner-end-start, var(--_ink)))",
+            "--_ee": "var(--_corner-end-end, var(--corner-end-end, var(--_ink)))",
+            "--_tl": "var(--_ss)",
+            "--_tr": "var(--_se)",
+            "--_bl": "var(--_es)",
+            "--_br": "var(--_ee)",
+            "--_v": "var(--_line) var(--_length) no-repeat",
+            "--_h": "var(--_length) var(--_line) no-repeat",
+            "position": "absolute",
+            "z-index": "1",
+            "contain": "content",
+            "inset-block": "calc(-1 * var(--_outer) - (var(--_line) + var(--_corner-border-block, var(--corner-border-width, 1px))) / 2)",
+            "inset-inline": "calc(-1 * var(--_outer) - (var(--_line) + var(--_corner-border-inline, var(--corner-border-width, 1px))) / 2)",
+            "pointer-events": "none",
+            "user-select": "none",
+            "opacity": "var(--mark-opacity, 1)",
+            "background": "linear-gradient(var(--_tl) 0 0) left var(--_outer) top 0 / var(--_v), linear-gradient(var(--_tr) 0 0) right var(--_outer) top 0 / var(--_v), linear-gradient(var(--_bl) 0 0) left var(--_outer) bottom 0 / var(--_v), linear-gradient(var(--_br) 0 0) right var(--_outer) bottom 0 / var(--_v), linear-gradient(var(--_tl) 0 0) left 0 top var(--_outer) / var(--_h), linear-gradient(var(--_tr) 0 0) right 0 top var(--_outer) / var(--_h), linear-gradient(var(--_bl) 0 0) left 0 bottom var(--_outer) / var(--_h), linear-gradient(var(--_br) 0 0) right 0 bottom var(--_outer) / var(--_h)"
+          },
+          ":where([data-slot=\"corner-marks\"]:dir(rtl))": {
+            "--_tl": "var(--_se)",
+            "--_tr": "var(--_ss)",
+            "--_bl": "var(--_ee)",
+            "--_br": "var(--_es)"
+          },
+          ":where([data-slot=\"corner-marks\"][data-finish=\"brackets\"])": {
+            "--_outer": "0px"
+          },
+          ":where([data-slot=\"corner-marks\"][data-finish=\"extend\"])": {
+            "--_outer": "calc(var(--_length) - var(--_line))"
+          },
+          ":where([data-slot=\"corner-marks\"][data-finish=\"crop\"])": {
+            "--_outer": "calc(var(--_length) + var(--mark-offset, 4px))"
+          },
+          ":where([data-slot=\"corner-marks\"][data-finish=\"dots\"])": {
+            "--_length": "var(--mark-dot-size, 6px)",
+            "--_dot": "var(--_length) var(--_length) no-repeat",
+            "background": "radial-gradient(circle closest-side, var(--_tl) 96%, transparent) left top / var(--_dot), radial-gradient(circle closest-side, var(--_tr) 96%, transparent) right top / var(--_dot), radial-gradient(circle closest-side, var(--_bl) 96%, transparent) left bottom / var(--_dot), radial-gradient(circle closest-side, var(--_br) 96%, transparent) right bottom / var(--_dot)"
+          }
+        }
+      },
+      "categories": [
+        "layout"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Place `<CornerMarks />` inside a positioned (`relative`) host such as a stock `Button`, link, or panel. Set `--corner-border-width: 0px` on borderless hosts, and use `--corner-start-start`, `--corner-start-end`, `--corner-end-start`, and `--corner-end-end` to hide individual logical corners in CSS.",
+      "meta": {
+        "base": "base",
+        "tier": 1
       }
     },
     {
@@ -1829,6 +1930,63 @@
       }
     },
     {
+      "name": "section",
+      "type": "registry:ui",
+      "title": "Section",
+      "description": "Full-width page band grouping related content with a typed native element selector and optional CSS horizontal rules.",
+      "dependencies": [
+        "cn"
+      ],
+      "registryDependencies": [],
+      "css": {
+        ":where([data-slot=\"section\"][data-rules~=\"top\"])::before": {
+          "content": "\"\"",
+          "position": "absolute",
+          "inset-inline": "0",
+          "inset-block-start": "0",
+          "box-sizing": "content-box",
+          "block-size": "0",
+          "border-block-start-width": "var(--section-rule-width, 1px)",
+          "border-block-start-style": "var(--section-rule-style, solid)",
+          "border-block-start-color": "var(--section-rule-color, var(--border))",
+          "opacity": "var(--section-rule-opacity, 1)",
+          "visibility": "var(--section-rule-block-start-visibility, var(--section-rule-visibility, inherit))",
+          "pointer-events": "none",
+          "z-index": "1"
+        },
+        ":where([data-slot=\"section\"][data-rules~=\"bottom\"])::after": {
+          "content": "\"\"",
+          "position": "absolute",
+          "inset-inline": "0",
+          "inset-block-end": "0",
+          "box-sizing": "content-box",
+          "block-size": "0",
+          "border-block-end-width": "var(--section-rule-width, 1px)",
+          "border-block-end-style": "var(--section-rule-style, solid)",
+          "border-block-end-color": "var(--section-rule-color, var(--border))",
+          "opacity": "var(--section-rule-opacity, 1)",
+          "visibility": "var(--section-rule-block-end-visibility, var(--section-rule-visibility, inherit))",
+          "pointer-events": "none",
+          "z-index": "1"
+        }
+      },
+      "files": [
+        {
+          "path": "registry/shadcn/ui/layout/section.tsx",
+          "type": "registry:ui",
+          "target": "@ui/shadcn-extended/section.tsx"
+        }
+      ],
+      "categories": [
+        "layout"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Renders a single native element (`section` by default, or any ADR-0032 host via `as`) with optional full-width horizontal rules (`rules`) painted in CSS without consuming layout space or requiring client JavaScript.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
       "name": "selection-commit",
       "type": "registry:ui",
       "title": "Selection Commit Foundation",
@@ -2228,6 +2386,32 @@
       "meta": {
         "base": "base",
         "tier": 2
+      }
+    },
+    {
+      "name": "corner-marks-demo",
+      "type": "registry:component",
+      "title": "CornerMarks Demo",
+      "description": "Runnable demo showcasing CornerMarks across a positioned stock Button, link, borderless panel, all five finishes, group framing, and logical corner suppression.",
+      "dependencies": [],
+      "registryDependencies": [
+        "button",
+        "Jbmanllr/shadcn-extended/corner-marks"
+      ],
+      "files": [
+        {
+          "path": "registry/shadcn/examples/layout/corner-marks-demo.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "categories": [
+        "layout",
+        "demo"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `CornerMarks` using unmodified stock `Button` and native elements.",
+      "meta": {
+        "base": "base",
+        "tier": 1
       }
     },
     {
@@ -2674,6 +2858,31 @@
       "meta": {
         "base": "base",
         "tier": 3
+      }
+    },
+    {
+      "name": "section-demo",
+      "type": "registry:component",
+      "title": "Section Demo",
+      "description": "Runnable demo showcasing Section full-width bands: centered text without a Grid, a visual div band with horizontal rules, and a heading band exposed as a named region via aria-labelledby.",
+      "dependencies": [],
+      "registryDependencies": [
+        "Jbmanllr/shadcn-extended/section"
+      ],
+      "files": [
+        {
+          "path": "registry/shadcn/examples/layout/section-demo.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "categories": [
+        "layout",
+        "demo"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `Section` showing default full-width bands, horizontal rules, visual `div` bands, and `aria-labelledby` named regions.",
+      "meta": {
+        "base": "base",
+        "tier": 1
       }
     },
     {

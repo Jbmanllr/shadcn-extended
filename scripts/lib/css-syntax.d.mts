@@ -25,3 +25,12 @@ export declare function extractCssRuleBlocks(
   strippedCss: string,
   atRules?: readonly string[],
 ): CssRuleBlock[]
+export declare function serializeManifestCssTree(
+  css: unknown,
+  indent?: string,
+): string
+export declare function collectManifestCssSelectors(css: unknown): string[]
+export declare function countCssSelectorOccurrences(
+  cssSource: string,
+  expectedSelectors: Iterable<string>,
+): Map<string, number>

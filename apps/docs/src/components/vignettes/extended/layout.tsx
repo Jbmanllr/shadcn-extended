@@ -1,6 +1,11 @@
 import type { ReactNode } from "react"
 
-export const LAYOUT_VIGNETTE_SLUGS = ["adaptive", "by-input"] as const
+export const LAYOUT_VIGNETTE_SLUGS = [
+  "adaptive",
+  "by-input",
+  "corner-marks",
+  "section",
+] as const
 
 export type LayoutVignetteSlug = (typeof LAYOUT_VIGNETTE_SLUGS)[number]
 
@@ -53,6 +58,48 @@ const LAYOUT_VIGNETTES: Readonly<Record<LayoutVignetteSlug, () => ReactNode>> =
           <span className="vignette-button bg-primary text-primary-foreground h-5 px-2 text-[8.5px]">
             Tap 44px
           </span>
+        </div>
+      </div>
+    ),
+
+    "corner-marks": () => (
+      <div className="flex w-[80%] items-center justify-center p-2">
+        <div className="relative flex w-full flex-col gap-1.5 border border-dashed border-border bg-card px-3 py-2.5 shadow-xs">
+          <span
+            aria-hidden="true"
+            data-slot="corner-marks"
+            data-finish="crosshair"
+            className="text-primary [--mark-size:8px]"
+          />
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[9px] font-medium text-foreground">
+              CornerMarks
+            </span>
+            <span className="font-mono text-[7.5px] text-muted-foreground">
+              5 finishes
+            </span>
+          </div>
+          <div className="h-2 w-2/3 rounded-xs bg-muted" />
+        </div>
+      </div>
+    ),
+
+    section: () => (
+      <div className="flex w-[88%] flex-col overflow-hidden rounded-md border border-border bg-card shadow-xs">
+        <div className="flex flex-col items-center gap-1 px-3 py-2">
+          <div className="h-1.5 w-14 rounded-full bg-foreground/75" />
+          <div className="h-1.5 w-20 rounded-full bg-muted-foreground/35" />
+        </div>
+        <div className="border-y border-border bg-muted/60 px-3 py-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="h-1.5 w-12 rounded-full bg-foreground/65" />
+            <span className="font-mono text-[7.5px] text-foreground/75">
+              rules
+            </span>
+          </div>
+        </div>
+        <div className="flex flex-col gap-1 px-3 py-2">
+          <div className="h-1.5 w-16 rounded-full bg-muted-foreground/45" />
         </div>
       </div>
     ),

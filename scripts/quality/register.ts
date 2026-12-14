@@ -1,14 +1,114 @@
-import { publicHosts } from "./hosts.ts"
+import { layoutPublicHosts, publicHosts } from "./hosts.ts"
+import {
+  approvedLayoutCeilings,
+  cornerMarkCeilings,
+  gridIntersectionCeilings,
+  gridRenderCeilings,
+  overflowLimits,
+  pageEdgeCeilings,
+} from "./limits.ts"
 
 export const pathsAdr = "docs/adr/0022-shared-path-cost-contracts.md"
-export const ceilings = new Map(
-  Object.entries({ OV1: 1, OV2: 1, OV3: 1, OV4: 0, OV5: 0, OV6: 0 }),
+export const pathsAdrs = [
+  pathsAdr,
+  "docs/adr/0035-corner-mark-cost-contract.md",
+  "docs/adr/0036-grid-intersection-cost-contract.md",
+] as const
+
+const overflowIds = Object.keys(overflowLimits)
+
+export const ceilings = new Map<string, number>(
+  Object.entries({
+    ...overflowLimits,
+    ...approvedLayoutCeilings,
+  }),
 )
 
 const zeroBounds = new Map([
   ["OV1", "0 remaining after teardown"],
   ["OV2", "0 per unaffected box"],
   ["OV3", "0 per unaffected source"],
+])
+
+const LAYOUT_UNIT_COMMAND = "`pnpm test:unit layout`"
+const LAYOUT_BROWSER_COMMANDS =
+  "`pnpm test:browser layout` and `pnpm test:browser:webkit layout`"
+
+interface LayoutContract {
+  readonly ceiling: number
+  readonly commands: string
+  readonly tier: string
+  readonly requiredHostSlugs: readonly string[]
+  readonly evidenceHosts: readonly string[]
+  readonly allowBelowCeiling: boolean
+}
+
+const layoutContracts = new Map<string, LayoutContract>([
+  ...Object.entries(cornerMarkCeilings).map(
+    ([id, ceiling]): [string, LayoutContract] => {
+      const browser = id === "CM4" || id === "CM7"
+      const assetOnly = id === "CM8" || id === "CM9"
+      const byteBudget = id === "CM8" || id === "CM9" || id === "CM10"
+      return [
+        id,
+        {
+          ceiling,
+          commands: browser ? LAYOUT_BROWSER_COMMANDS : LAYOUT_UNIT_COMMAND,
+          tier: browser ? "Merge gate, T2" : "T1",
+          requiredHostSlugs: ["corner-marks", "container", "grid"],
+          evidenceHosts: assetOnly
+            ? ["CornerMarks"]
+            : ["CornerMarks", "Container", "Grid"],
+          allowBelowCeiling: byteBudget,
+        },
+      ]
+    },
+  ),
+  ...Object.entries(pageEdgeCeilings).map(
+    ([id, ceiling]): [string, LayoutContract] => {
+      const browser = id === "PE3"
+      return [
+        id,
+        {
+          ceiling,
+          commands: browser ? LAYOUT_BROWSER_COMMANDS : LAYOUT_UNIT_COMMAND,
+          tier: browser ? "Merge gate, T2" : "T1",
+          requiredHostSlugs: ["section", "container", "grid"],
+          evidenceHosts: ["Section", "Container", "Grid"],
+          allowBelowCeiling: false,
+        },
+      ]
+    },
+  ),
+  ...Object.entries(gridRenderCeilings).map(
+    ([id, ceiling]): [string, LayoutContract] => {
+      const browser = id === "GR15"
+      return [
+        id,
+        {
+          ceiling,
+          commands: browser ? LAYOUT_BROWSER_COMMANDS : LAYOUT_UNIT_COMMAND,
+          tier: browser ? "Merge gate, T2" : "T1",
+          requiredHostSlugs: ["grid"],
+          evidenceHosts: ["Grid"],
+          allowBelowCeiling: false,
+        },
+      ]
+    },
+  ),
+  ...Object.entries(gridIntersectionCeilings).map(
+    ([id, ceiling]): [string, LayoutContract] => [
+      id,
+      {
+        ceiling,
+        commands: LAYOUT_BROWSER_COMMANDS,
+        tier: "Merge gate, T2",
+        requiredHostSlugs: ["grid-intersections"],
+        evidenceHosts: ["GridIntersections"],
+        allowBelowCeiling: false,
+      },
+    ],
+  ),
 ])
 
 export function table(text: string, heading: string) {
@@ -25,15 +125,19 @@ export function table(text: string, heading: string) {
     )
 }
 
-const evidence = / \(NavigationMenu (\d+), Breadcrumb (\d+)\)$/
+const evidenceSuffix = / \(([^()]+)\)$/
 
 function recordedCounts(rule: string) {
-  const match = evidence.exec(rule)
-  if (match)
-    return new Map([
-      ["NavigationMenu", Number(match[1])],
-      ["Breadcrumb", Number(match[2])],
-    ])
+  const match = evidenceSuffix.exec(rule)
+  if (!match) return undefined
+  const entries = match[1].split(", ")
+  const map = new Map<string, number>()
+  for (const entry of entries) {
+    const item = /^([A-Za-z][A-Za-z0-9-]*) (\d+)$/.exec(entry)
+    if (!item || map.has(item[1])) return undefined
+    map.set(item[1], Number(item[2]))
+  }
+  return map.size > 0 ? map : undefined
 }
 
 export function counters(markdown: string) {
@@ -76,12 +180,11 @@ export function registerProblems({
   const errors: string[] = []
   const rows = counters(register)
   const paths = table(adr, "## Shared paths")
-  const expected = [...ceilings.keys()]
   const inventory = paths.flatMap((row) => row[4]?.split(", ") ?? [])
   if (
     !paths.some(([path]) => path.startsWith("[Overflow measurement]")) ||
-    inventory.length !== expected.length ||
-    expected.some(
+    inventory.length !== overflowIds.length ||
+    overflowIds.some(
       (id) =>
         !inventory.includes(id) ||
         !adr.split("## Overflow measurement")[1]?.includes(id),
@@ -92,15 +195,17 @@ export function registerProblems({
     )
   }
 
-  for (const [id, ceiling] of ceilings) {
+  for (const id of overflowIds) {
+    const ceiling = ceilings.get(id)!
     const matches = rows.filter((row) => row.id === id)
     if (matches.length !== 1) {
       errors.push(`${id} requires one register row`)
       continue
     }
     const [row] = matches
-    const limit = row.rule.replace(evidence, "")
+    const limit = row.rule.replace(evidenceSuffix, "")
     if (
+      !Number.isFinite(row.value) ||
       !(row.value <= ceiling) ||
       row.value !== limits[id] ||
       (zeroBounds.has(id) && row.zeroBound !== zeroBounds.get(id)) ||
@@ -117,9 +222,12 @@ export function registerProblems({
       row.tier !== (layout ? "Merge gate, T2" : "T1")
     )
       errors.push(`${id} requires focused commands and tier`)
+    const navHostNames = [...publicHosts.values()]
     if (
       row.enforced &&
       (!row.recorded ||
+        row.recorded.size !== navHostNames.length ||
+        navHostNames.some((name) => !row.recorded!.has(name)) ||
         Math.max(...row.recorded.values()) !== row.value ||
         [...publicHosts.keys()].some((slug) => !hosts.has(slug)))
     )
@@ -127,6 +235,50 @@ export function registerProblems({
         `${id} requires both public maxima and a limit matching the higher count`,
       )
   }
+
+  const seenLayoutIds = new Set<string>()
+  for (const row of rows) {
+    const contract = layoutContracts.get(row.id)
+    if (!contract) continue
+    if (seenLayoutIds.has(row.id)) {
+      errors.push(`${row.id} requires one register row`)
+      continue
+    }
+    seenLayoutIds.add(row.id)
+    const limit = row.rule.replace(evidenceSuffix, "")
+    if (
+      !Number.isFinite(row.value) ||
+      !(row.value <= contract.ceiling) ||
+      /\b[1-9]\d*\b/.test(limit.replace(/^\D*\d+/, ""))
+    ) {
+      errors.push(
+        `${row.id} limit must not exceed ADR ceiling ${contract.ceiling}`,
+      )
+    }
+    if (row.commands !== contract.commands || row.tier !== contract.tier) {
+      errors.push(`${row.id} requires focused commands and tier`)
+    }
+    if (row.enforced) {
+      const missingInstalledHost = contract.requiredHostSlugs.some(
+        (slug) => !hosts.has(slug) || !layoutPublicHosts.has(slug),
+      )
+      const recorded = row.recorded
+      const missingEvidence =
+        !recorded ||
+        recorded.size !== contract.evidenceHosts.length ||
+        contract.evidenceHosts.some((name) => !recorded.has(name))
+      const maxRecorded = recorded ? Math.max(...recorded.values()) : NaN
+      const invalidRecorded = contract.allowBelowCeiling
+        ? !(maxRecorded <= row.value)
+        : maxRecorded !== row.value
+      if (missingInstalledHost || missingEvidence || invalidRecorded) {
+        errors.push(
+          `${row.id} requires installed host evidence matching the recorded limit`,
+        )
+      }
+    }
+  }
+
   for (const target of ["Root", "Docs"]) {
     const matching = rows.filter(
       (row) => row.label === target + " TypeScript diagnostics",
@@ -152,7 +304,17 @@ export function registerProblems({
       )
     }
   }
-  if (rows.length !== expected.length + 2)
+  const recognizedIds = new Set([...overflowIds, ...layoutContracts.keys()])
+  const hasUnknownRow = rows.some(
+    (row) =>
+      row.label !== "Root TypeScript diagnostics" &&
+      row.label !== "Docs TypeScript diagnostics" &&
+      !recognizedIds.has(row.id),
+  )
+  if (
+    hasUnknownRow ||
+    rows.length !== overflowIds.length + seenLayoutIds.size + 2
+  )
     errors.push("Unverified register command")
   if (
     root.typecheck !== "tsc --noEmit" ||

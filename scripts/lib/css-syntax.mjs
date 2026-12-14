@@ -176,3 +176,59 @@ export function extractCssRuleBlocks(strippedCss, atRules = []) {
   }
   return rules
 }
+
+export function serializeManifestCssTree(css, indent = "") {
+  if (!css || typeof css !== "object" || Array.isArray(css)) {
+    return ""
+  }
+  const blocks = []
+  for (const [key, value] of Object.entries(css)) {
+    if (typeof value === "string") {
+      blocks.push(`${indent}${key}: ${value};`)
+    } else if (value && typeof value === "object" && !Array.isArray(value)) {
+      const inner = serializeManifestCssTree(value, `${indent}  `)
+      if (inner.length > 0) {
+        blocks.push(`${indent}${key} {\n${inner}\n${indent}}`)
+      }
+    }
+  }
+  return blocks.join("\n")
+}
+
+export function collectManifestCssSelectors(css) {
+  const selectors = []
+  const visit = (node) => {
+    if (!node || typeof node !== "object" || Array.isArray(node)) {
+      return
+    }
+    for (const [key, value] of Object.entries(node)) {
+      if (!value || typeof value !== "object" || Array.isArray(value)) {
+        continue
+      }
+      if (key.trim().startsWith("@")) {
+        visit(value)
+      } else {
+        selectors.push(key)
+      }
+    }
+  }
+  visit(css)
+  return selectors
+}
+
+export function countCssSelectorOccurrences(cssSource, expectedSelectors) {
+  const counts = new Map()
+  for (const selector of expectedSelectors) {
+    counts.set(normalizeCssFragment(selector), 0)
+  }
+  const blocks = extractCssRuleBlocks(stripCssComments(cssSource))
+  for (const { prelude } of blocks) {
+    for (const sel of splitTopLevelCssSelectors(prelude)) {
+      const normalized = normalizeCssFragment(sel)
+      if (counts.has(normalized)) {
+        counts.set(normalized, (counts.get(normalized) ?? 0) + 1)
+      }
+    }
+  }
+  return counts
+}

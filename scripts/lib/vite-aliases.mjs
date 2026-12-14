@@ -45,7 +45,7 @@ export const ROLLDOWN_CODE_SPLITTING_GROUPS = Object.freeze([
   }),
   Object.freeze({
     name: "registry-foundation",
-    test: /registry\/(?:core\/(?:providers|hooks\/(?!navigation\/)|lib\/(?!(?:navigation|pickers)\/))|shadcn\/(?:ui\/foundation|examples\/layout|(?:ui|examples)\/controls)\/)/,
+    test: /registry\/(?:core\/(?:providers|hooks\/(?!navigation\/)|lib\/(?!(?:navigation|pickers)\/))|shadcn\/(?:ui\/foundation|(?:ui|examples)\/(?:layout|controls))\/)/,
   }),
   Object.freeze({
     name: "registry-overlays-menus",

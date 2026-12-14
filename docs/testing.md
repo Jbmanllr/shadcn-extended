@@ -92,21 +92,29 @@ Count the work specific to [drawing page edges](adr/0032-grid-guides.md#edge-ren
 
 These are pending targets. Verify the [page edge cases](testing/grid-parity.md#page-edges) with the installed primitives and record executable checks and counts before delivery. A CSS-hidden side remains eligible when its prop allows it.
 
+Installed `Section` verification (pending promotion into `### Enforced` once `Container` lands alongside the shared layout checks):
+
+- **T1 (`pnpm test:unit layout` — `tests/unit/layout/section.test.tsx`):** across three `Section` hosts with `rules` off and on, observed `0` edge wrappers, `0` excluded-side decorative elements, and `0 bytes` of edge-only client JavaScript in production Rolldown bundles (each counter verified with an extra-operation negative control).
+- **T2 (`pnpm test:browser layout` and `pnpm test:browser:webkit layout` — `tests/components/layout/section.test.tsx`):** across three mounted `Section` hosts with `rules` off and on through consecutive resizes, observed `0` edge wrappers, `0` excluded-side elements, `0` client geometry reads, `0` observers (`ResizeObserver`, `MutationObserver`, `IntersectionObserver`), and `0` `matchMedia` subscriptions (each counter verified with an extra-operation negative control).
+
 ### Planned corner mark limits
 
 The [shared corner renderer](adr/0032-grid-guides.md#standalone-corner-marks) serves standalone hosts, `Container` and `Grid`. [ADR-0035](adr/0035-corner-mark-cost-contract.md) approves the shared path. These targets cover corner decoration alone and await verification on the installed components.
 
-| Work per box                                              | Ceiling |
-| --------------------------------------------------------- | ------- |
-| Client geometry reads, observers and subscriptions        | 0 each  |
-| Corner elements and placement calculations when omitted   | 0 each  |
-| Elements for all four corners when enabled                | 1       |
-| Additional elements per breakpoint or suppressed corner   | 0       |
-| Client module references added to server-only composition | 0       |
-| Client JavaScript added to server-only composition        | 0 bytes |
-| Additional layouts on a color-only change                 | 0       |
+| Work per box                                                        | Ceiling | Checked by                                                       | Tier           | Standalone `CornerMarks` |
+| ------------------------------------------------------------------- | ------- | ---------------------------------------------------------------- | -------------- | ------------------------ |
+| CM4 · Client geometry reads, observers and subscriptions            | 0 each  | `pnpm test:browser layout` and `pnpm test:browser:webkit layout` | Merge gate, T2 | 0 each                   |
+| CM2 · Corner elements and placement calculations when omitted       | 0 each  | `pnpm test:unit layout`                                          | T1             | 0 each                   |
+| CM1 · Elements for all four corners when enabled                    | 1       | `pnpm test:unit layout`                                          | T1             | 1                        |
+| CM3 · Additional elements per breakpoint or suppressed corner       | 0       | `pnpm test:unit layout`                                          | T1             | 0                        |
+| CM5 · Client module references added to server-only composition     | 0       | `pnpm test:unit layout`                                          | T1             | 0                        |
+| CM6 · Client JavaScript added to server-only composition            | 0 bytes | `pnpm test:unit layout`                                          | T1             | 0 bytes                  |
+| CM7 · Additional layouts on a color-only change                     | 0       | `pnpm test:browser layout` and `pnpm test:browser:webkit layout` | Merge gate, T2 | 0                        |
+| CM8 · Shared CSS per installation (gzip level 9)                    | 768 B   | `pnpm test:unit layout`                                          | T1             | 686 B                    |
+| CM9 · Direct client import JS with React external (gzip level 9)    | 256 B   | `pnpm test:unit layout`                                          | T1             | 93 B                     |
+| CM10 · Raw HTML per default decoration without overrides/collisions | 96 B    | `pnpm test:unit layout`                                          | T1             | 76–81 B                  |
 
-Check at least three boxes per entry point with and without marks. Require one copy of the drawing rules per installation. With the pinned build and gzip level 9, target at most 768 bytes of compressed CSS for the combined corner rules, 256 bytes of additional compressed JavaScript for a direct client import with React external, and 96 raw HTML bytes per default decoration without caller overrides or collisions. Keep these measurements separate.
+Check at least three boxes per entry point with and without marks. Require one copy of the drawing rules per installation. Standalone `CornerMarks` counts above are verified in `tests/unit/layout/corner-marks.test.tsx` (T1) and `tests/components/layout/corner-marks.test.tsx` (T2 Chromium and WebKit), with negative controls proving each counter catches one extra operation. Measured and enforced rows remain deferred until `Container` and `Grid` verify all three installed entry points under ADR-0035.
 
 On the [reference resize workload](testing/grid-parity.md#corner-mark-performance), target under 1 ms of additional median main-thread rendering work for 100 visible decorations. At 4× CPU slowdown, aim for a 95th percentile below 25 ms between animation frames at 100 when the undecorated control meets that target. Report 400 as a stress case. Keep timings diagnostic. Verify the installed counters, build sizes and commands before promoting these targets to enforced rows.
 
@@ -166,7 +174,7 @@ With `.github/workflows/ci.yml` enabled, run heavy suites (`pnpm check:t2` / `pn
      - **Playground-only PRs** (`apps/docs/src/playgrounds/` without registry/code changes): run `pnpm check:t1`, `pnpm test:browser`, `pnpm test:browser:webkit`, `pnpm docs:check:t1`, and `pnpm docs:check:t2` (skip T2 build/CLI and T3).
      - **All other PRs:** run `pnpm check:t2`, plus:
        - `pnpm verify:cli:multi-style` when changes touch `registry/`, `scripts/`, `registry.json`, `components.json`, `pnpm-workspace.yaml`, `src/components/ui/`, `src/lib/`, `src/hooks/`, or `src/index.css`;
-       - `pnpm test:browser:webkit` when changes touch `apps/docs/src/playgrounds/`, navigation/runtime/overlay/selection-commit/picker core or UI modules (`registry/core/lib/{navigation,overlay,runtime,pickers}/`, `responsive-engine`, `selection-commit-core`, `registry/core/hooks/navigation/`, `registry/core/hooks/use-{adaptive-overlay,overlay-outside-dismiss,responsive-surface}`, `registry/core/providers/`, `registry/shadcn/{ui,examples}/navigation/`, `registry/shadcn/ui/foundation/selection-commit`, `registry/shadcn/ui/overlays/{drawer-keyboard-shell,alert-drawer}`, `registry/shadcn/ui/pickers/{shared,time,datetime}/`, `registry/shadcn/examples/pickers/{time,datetime}/`), `src/index.css`, `tests/components/{foundation,overlays}/*-webkit.test.*`, `tests/components/{navigation,pickers/{time,datetime}}/`, `tests/setup/`, `vitest.config.ts`, `tests/unit/**/*overflow-measurement*`, `scripts/quality/`, `scripts/with-heavy-lock*`, or `scripts/lib/process-group.mjs`;
+       - `pnpm test:browser:webkit` when changes touch `apps/docs/src/playgrounds/`, navigation/runtime/overlay/selection-commit/picker/layout core or UI modules (`registry/core/lib/{navigation,overlay,runtime,pickers}/`, `responsive-engine`, `selection-commit-core`, `registry/core/hooks/navigation/`, `registry/core/hooks/use-{adaptive-overlay,overlay-outside-dismiss,responsive-surface}`, `registry/core/providers/`, `registry/shadcn/{ui,examples}/{navigation,layout}/`, `registry/shadcn/styles/patterns.manifest.json`, `registry/shadcn/ui/foundation/selection-commit`, `registry/shadcn/ui/overlays/{drawer-keyboard-shell,alert-drawer}`, `registry/shadcn/ui/pickers/{shared,time,datetime}/`, `registry/shadcn/examples/pickers/{time,datetime}/`), `src/index.css`, `tests/components/{foundation,overlays}/*-webkit.test.*`, `tests/components/{navigation,pickers/{time,datetime}}/`, `tests/{components,unit}/layout/`, `tests/setup/`, `vitest.config.ts`, `tests/unit/**/*overflow-measurement*`, `scripts/quality/`, `scripts/with-heavy-lock*`, or `scripts/lib/process-group.mjs`;
        - `pnpm docs:check:t1 && pnpm docs:check:t2` when docs-affecting paths changed.
    - Report the fallback clearly in the PR/handoff and continue delivery without stalling.
 

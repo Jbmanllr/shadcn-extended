@@ -98,6 +98,7 @@ export default defineConfig({
           fileParallelism: false,
           include: [
             "tests/components/foundation/**/*-webkit.test.{ts,tsx}",
+            "tests/components/layout/**/*.test.{ts,tsx}",
             "tests/components/overlays/**/*-webkit.test.{ts,tsx}",
             "tests/components/navigation/**/*overflow-measurement*.test.{ts,tsx}",
             "tests/components/navigation/navbar/navbar-*.test.{ts,tsx}",

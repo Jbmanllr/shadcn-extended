@@ -775,12 +775,14 @@ export function validateManifestCssMirrorSync(
   const strippedIndexCss = stripCssComments(indexCssSource)
   const indexBlocks = extractCssRuleBlocks(strippedIndexCss)
   const indexDeclsByKey = new Map()
+  const indexRuleCounts = new Map()
 
   for (const { prelude, directDecls, atRules } of indexBlocks) {
     const parsedDecls = parseCssDeclarationMap(directDecls)
     const atKey = atRules.join(" | ")
     for (const sel of splitTopLevelCssSelectors(prelude)) {
       const ruleKey = `${atKey} :: ${normalizeCssFragment(sel)}`
+      indexRuleCounts.set(ruleKey, (indexRuleCounts.get(ruleKey) ?? 0) + 1)
       let merged = indexDeclsByKey.get(ruleKey)
       if (!merged) {
         merged = new Map()
@@ -822,6 +824,12 @@ export function validateManifestCssMirrorSync(
           `[non-modal-has-css-sync] ${indexCssPath} is missing manifest CSS selector "${rule.rawSelector}"${contextLabel} from ${relPosix} (outside comments).`,
         )
         continue
+      }
+      const copyCount = indexRuleCounts.get(ruleKey) ?? 0
+      if (copyCount > 1) {
+        errors.push(
+          `[non-modal-has-css-sync] ${indexCssPath} contains duplicate rule (${copyCount} copies) for manifest CSS selector "${rule.rawSelector}"${contextLabel} from ${relPosix}.`,
+        )
       }
       for (const [prop, expectedVal] of rule.declarations) {
         const actualVal = mirroredDecls.get(prop)

@@ -14,6 +14,8 @@ import {
   loadBuiltRegistryItemsMap,
   validateCapabilityIsolation,
 } from "./lib/capability-isolation.mjs"
+import { serializeManifestCssTree } from "./lib/css-syntax.mjs"
+import { validateManifestCssMirrorSync } from "./lib/governance-invariants.mjs"
 import { signalProcessGroup } from "./lib/process-group.mjs"
 import {
   BARREL_FILENAMES,
@@ -30,6 +32,7 @@ import {
 import {
   buildActionBarSmokeSource,
   buildAdaptiveDialogSheetCssSmokeSource,
+  buildCornerMarksSmokeSource,
   buildDateTimePickerSmokeSource,
   buildDrawerKeyboardShellSmokeSource,
   buildIsolatedCapabilityFixtures as buildIsolatedCapabilityFixturesWithRegistry,
@@ -37,6 +40,7 @@ import {
   buildNavbarNavListSmokeSource,
   buildNavbarSmokeSource,
   buildNavListSmokeSource,
+  buildPatternsSmokeSource,
   buildTimePickerSmokeSource,
   buildTimeRangePickerSmokeSource,
   createZeroDepBarHookSpecs,
@@ -85,12 +89,14 @@ export function buildIsolatedCapabilityFixtures({
 export {
   buildActionBarSmokeSource,
   buildAdaptiveDialogSheetCssSmokeSource,
+  buildCornerMarksSmokeSource,
   buildDateTimePickerSmokeSource,
   buildDrawerKeyboardShellSmokeSource,
   buildMenuListSmokeSource,
   buildNavbarNavListSmokeSource,
   buildNavbarSmokeSource,
   buildNavListSmokeSource,
+  buildPatternsSmokeSource,
   buildTimePickerSmokeSource,
   buildTimeRangePickerSmokeSource,
   validateInstalledConsumerCss,
@@ -601,6 +607,7 @@ function scaffoldConsumerFixture({
   precustomizeHostPrimitives,
   precustomizedHostPrimitivesList = [],
   includeBaseShadcnDeps = true,
+  initialCss = `@import "tailwindcss";\n@import "tw-animate-css";\n`,
 }) {
   fs.mkdirSync(path.join(fixtureDir, "src"), { recursive: true })
 
@@ -653,7 +660,7 @@ function scaffoldConsumerFixture({
   )
   fs.writeFileSync(
     path.join(fixtureDir, "src", "index.css"),
-    `@import "tailwindcss";\n@import "tw-animate-css";\n`,
+    initialCss,
     "utf8",
   )
 
@@ -855,6 +862,7 @@ async function verifyIsolatedCapabilityInstall({
   style = "base-nova",
   aliasMode = "standard",
   urlPrefix,
+  builtDir,
   shadcnBin,
   tscBin,
   requiredBasenames,
@@ -865,6 +873,10 @@ async function verifyIsolatedCapabilityInstall({
   requiredCssRules = [],
   forbiddenCssSelectors = [],
   includeBaseShadcnDeps = true,
+  initialCss,
+  expectZeroNewFiles = false,
+  expectUnchangedPackages = false,
+  expectManualCssParity = false,
   installHostIconLibraryForTypecheck = false,
   smokeSourceFactory,
 }) {
@@ -896,7 +908,16 @@ async function verifyIsolatedCapabilityInstall({
       aliasMode,
       precustomizeHostPrimitives: false,
       includeBaseShadcnDeps,
+      ...(initialCss !== undefined ? { initialCss } : {}),
     })
+
+    const srcDir = path.join(fixtureDir, "src")
+    const beforeSrcFiles = walkFiles(srcDir)
+      .map((filePath) => path.relative(srcDir, filePath))
+      .sort((a, b) => a.localeCompare(b, "en"))
+    const beforePkg = JSON.parse(
+      fs.readFileSync(path.join(fixtureDir, "package.json"), "utf8"),
+    )
 
     const itemUrls = resolvedItemNames.map(
       (entry) => `${urlPrefix}/${entry}.json`,
@@ -908,12 +929,24 @@ async function verifyIsolatedCapabilityInstall({
     })
 
     if (
+      expectUnchangedPackages ||
       forbidPackageJsonDeps.length > 0 ||
       requiredPackageJsonDeps.length > 0
     ) {
       const installedPkg = JSON.parse(
         fs.readFileSync(path.join(fixtureDir, "package.json"), "utf8"),
       )
+      if (
+        expectUnchangedPackages &&
+        (JSON.stringify(installedPkg.dependencies ?? {}) !==
+          JSON.stringify(beforePkg.dependencies ?? {}) ||
+          JSON.stringify(installedPkg.devDependencies ?? {}) !==
+            JSON.stringify(beforePkg.devDependencies ?? {}))
+      ) {
+        throw new Error(
+          `Isolated install "${itemLabel}" modified package.json dependencies`,
+        )
+      }
       for (const dep of requiredPackageJsonDeps) {
         if (!Object.hasOwn(installedPkg.dependencies ?? {}, dep)) {
           throw new Error(
@@ -937,7 +970,6 @@ async function verifyIsolatedCapabilityInstall({
       }
     }
 
-    const srcDir = path.join(fixtureDir, "src")
     assertNoBarrelFiles(srcDir)
     assertNoUnrewrittenTildeAliases(
       srcDir,
@@ -946,6 +978,16 @@ async function verifyIsolatedCapabilityInstall({
     )
 
     const installedFiles = walkFiles(srcDir)
+    if (expectZeroNewFiles) {
+      const afterSrcFiles = installedFiles
+        .map((filePath) => path.relative(srcDir, filePath))
+        .sort((a, b) => a.localeCompare(b, "en"))
+      if (JSON.stringify(afterSrcFiles) !== JSON.stringify(beforeSrcFiles)) {
+        throw new Error(
+          `Isolated install "${itemLabel}" added unexpected files: expected [${beforeSrcFiles.join(", ")}], got [${afterSrcFiles.join(", ")}]`,
+        )
+      }
+    }
     const installedByBase = new Map(
       installedFiles.map((filePath) => [path.basename(filePath), filePath]),
     )
@@ -983,7 +1025,11 @@ async function verifyIsolatedCapabilityInstall({
       }
     }
 
-    if (requiredCssRules.length > 0 || forbiddenCssSelectors.length > 0) {
+    if (
+      requiredCssRules.length > 0 ||
+      forbiddenCssSelectors.length > 0 ||
+      expectManualCssParity
+    ) {
       const consumerCss = fs.readFileSync(
         path.join(fixtureDir, "src", "index.css"),
         "utf8",
@@ -992,6 +1038,41 @@ async function verifyIsolatedCapabilityInstall({
         requiredCssRules,
         forbiddenCssSelectors,
       })
+      if (expectManualCssParity && builtDir) {
+        if (/@theme\b/i.test(consumerCss)) {
+          cssErrors.push(
+            `Consumer CSS unexpectedly contains an @theme block after installing "${itemLabel}".`,
+          )
+        }
+        for (const entryName of resolvedItemNames) {
+          const builtItem = JSON.parse(
+            fs.readFileSync(path.join(builtDir, `${entryName}.json`), "utf8"),
+          )
+          if ((builtItem.registryDependencies ?? []).length > 0) {
+            cssErrors.push(
+              `Built artifact "${entryName}" unexpectedly declares registryDependencies.`,
+            )
+          }
+          if (builtItem.cssVars && Object.keys(builtItem.cssVars).length > 0) {
+            cssErrors.push(
+              `Built artifact "${entryName}" unexpectedly declares cssVars.`,
+            )
+          }
+          const manualCss = serializeManifestCssTree(builtItem.css)
+          const manualCombined = `${initialCss ?? ""}\n${manualCss}\n`
+          cssErrors.push(
+            ...validateManifestCssMirrorSync(
+              [{ relPath: `${entryName}.json`, item: builtItem }],
+              consumerCss,
+              { indexCssPath: "src/index.css" },
+            ),
+            ...validateInstalledConsumerCss(manualCombined, {
+              requiredCssRules,
+              forbiddenCssSelectors,
+            }),
+          )
+        }
+      }
       if (cssErrors.length > 0) {
         throw new Error(
           `Installed consumer CSS verification failed for "${itemLabel}":\n${cssErrors.map((err) => `  - ${err}`).join("\n")}`,
@@ -1213,6 +1294,7 @@ async function runCliVerification({ mode, tier, fixtures = [] }) {
       await verifyIsolatedCapabilityInstall({
         ...fixture,
         urlPrefix: server.urlPrefix,
+        builtDir,
         shadcnBin,
         tscBin,
       })

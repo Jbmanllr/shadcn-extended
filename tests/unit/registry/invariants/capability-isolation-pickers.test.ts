@@ -95,6 +95,7 @@ describe(
         "breadcrumb-overflow-list",
         "by-input",
         "command-panel",
+        "corner-marks",
         "date-time-picker",
         "date-picker",
         "date-range-picker",
@@ -110,10 +111,11 @@ describe(
         "navbar",
         "navigation-menu-overflow-list",
         "scroll-progress",
+        "section",
         "time-picker",
         "time-range-picker",
       ] as const
-      expect(allPublicUiComponents).toHaveLength(23)
+      expect(allPublicUiComponents).toHaveLength(25)
 
       for (const name of allPublicUiComponents) {
         const graph = resolveTransitiveRegistryGraph(
