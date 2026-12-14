@@ -79,7 +79,7 @@ Use one positive integer. Grid sizes the tracks from the content and draws guide
 
 When you control the list, you can instead map the visible cells directly inside `Grid` and put each custom component inside its cell. Keep cells with `solid` directly inside Grid so it can read their placement and cut the guides.
 
-Grid ignores `guideRows` when all cells are declared directly. If their row count changes at a breakpoint, put bottom padding on a surrounding element. Otherwise a guide can extend into the padding after the last row.
+Grid ignores `guideRows` when all cells are declared directly. Auto-placed cells that each fill one slot can reflow with bottom padding on Grid. If you hide cells with `display: none`, filter them out of the list in JSX or move the bottom padding to a wrapper. Otherwise a guide can extend into the padding after the last visible row. Use the wrapper for responsive layouts with explicit positions or spans, too.
 
 ### Responsive reflow, container scopes, and `scopeClassName`
 
