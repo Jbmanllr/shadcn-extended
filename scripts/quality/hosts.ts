@@ -25,8 +25,10 @@ export function installedHosts() {
 
 export function installedLayoutHosts() {
   return new Map(
-    [...layoutPublicHosts].filter(([slug]) =>
-      existsSync(`registry/shadcn/ui/layout/${slug}.manifest.json`),
+    [...layoutPublicHosts].filter(
+      ([slug]) =>
+        existsSync(`registry/shadcn/ui/layout/${slug}.manifest.json`) ||
+        existsSync(`registry/shadcn/ui/layout/${slug}/${slug}.manifest.json`),
     ),
   )
 }

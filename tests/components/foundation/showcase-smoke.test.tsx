@@ -46,7 +46,10 @@ import type {
 import { ExtendedCheckboxDemo } from "../../../registry/shadcn/examples/controls/extended-checkbox-demo"
 import { AdaptiveDemo } from "../../../registry/shadcn/examples/layout/adaptive-demo"
 import { ByInputDemo } from "../../../registry/shadcn/examples/layout/by-input-demo"
+import { ContainerDemo } from "../../../registry/shadcn/examples/layout/container-demo"
 import { CornerMarksDemo } from "../../../registry/shadcn/examples/layout/corner-marks-demo"
+import { GridDemo } from "../../../registry/shadcn/examples/layout/grid-demo"
+import { GridIntersectionsDemo } from "../../../registry/shadcn/examples/layout/grid-intersections-demo"
 import { SectionDemo } from "../../../registry/shadcn/examples/layout/section-demo"
 import { MenuListDemo } from "../../../registry/shadcn/examples/menus/menu-list-demo"
 import { ActionBarDemo } from "../../../registry/shadcn/examples/navigation/action-bar-demo"
@@ -173,6 +176,15 @@ const SHOWCASE_TIERS: readonly DemoTierSection[] = [
         Demo: ByInputDemo,
       },
       {
+        id: "demo-container",
+        title: "Container",
+        description:
+          "Centered layout container capped at the host max-width token with a typed native element selector, optional CSS Frame Rails, and shared corner marks.",
+        surfaces: "Layout · Rails",
+        fullWidth: true,
+        Demo: ContainerDemo,
+      },
+      {
         id: "demo-corner-marks",
         title: "CornerMarks",
         description:
@@ -180,6 +192,24 @@ const SHOWCASE_TIERS: readonly DemoTierSection[] = [
         surfaces: "CSS · Layout",
         fullWidth: true,
         Demo: CornerMarksDemo,
+      },
+      {
+        id: "demo-grid",
+        title: "Grid",
+        description:
+          "Native CSS Grid layout with polymorphic GridCell hosts, independent CSS perimeter frame, continuous interior guides, cell patterns, and shared corner marks.",
+        surfaces: "Layout · Guides",
+        fullWidth: true,
+        Demo: GridDemo,
+      },
+      {
+        id: "demo-grid-intersections",
+        title: "GridIntersections",
+        description:
+          "Experimental client-only automatic intersection detector for Grid marking visible crossings, T-junctions, and corners while preserving authored marks.",
+        surfaces: "Experimental · Layout",
+        fullWidth: true,
+        Demo: GridIntersectionsDemo,
       },
       {
         id: "demo-section",
@@ -573,8 +603,8 @@ afterEach(() => {
   document.documentElement.dir = ""
 })
 
-describe("Root 25-demo showcase smoke fixture", () => {
-  it("mounts all 25 demos on desktop with zero console/fetch errors, passes axe, and opens key overlays", async () => {
+describe("Root 28-demo showcase smoke fixture", () => {
+  it("mounts all 28 demos on desktop with zero console/fetch errors, passes axe, and opens key overlays", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})
@@ -594,7 +624,7 @@ describe("Root 25-demo showcase smoke fixture", () => {
     }
     expect(
       document.querySelectorAll('section[aria-labelledby^="demo-"]'),
-    ).toHaveLength(25)
+    ).toHaveLength(28)
 
     const baseAxe = await runAxe(document.body)
     expect(baseAxe.violations).toEqual([])

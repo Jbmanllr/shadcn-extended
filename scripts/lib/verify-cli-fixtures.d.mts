@@ -60,7 +60,19 @@ export function buildCornerMarksSmokeSource(
   componentsJson: FixtureConfig["componentsJson"],
 ): string
 
+export function buildContainerSmokeSource(
+  componentsJson: FixtureConfig["componentsJson"],
+): string
+
 export function buildSectionSmokeSource(
+  componentsJson: FixtureConfig["componentsJson"],
+): string
+
+export function buildGridSmokeSource(
+  componentsJson: FixtureConfig["componentsJson"],
+): string
+
+export function buildGridIntersectionsSmokeSource(
   componentsJson: FixtureConfig["componentsJson"],
 ): string
 

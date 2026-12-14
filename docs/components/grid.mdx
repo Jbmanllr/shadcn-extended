@@ -1,0 +1,602 @@
+---
+title: Grid
+description: Responsive CSS Grid with container/viewport queries, square tracks, GridCell hosts, GridMark, frame, guides, clipping, patterns, and corner marks.
+component: grid
+related:
+  - corner-marks
+  - section
+  - container
+status: new
+---
+
+<ComponentPreview name="grid-demo" />
+
+## When to use
+
+### Use when
+
+- You want a multi-column grid that shows its outer frame and interior divisions even before content arrives.
+- Cards need to reflow independently by their host container width (`responsive="container"`, default) or follow viewport breakpoints (`responsive="viewport"`) with zero client JavaScript, zero subscriptions, and identical first paint when page scripts are disabled.
+- Cells need native CSS Grid flow, independent starts and spans, intentional overlaps, transparent spans with continuous guides running through them, or selective **Guide Clipping** (`solid`) over photographs and gradients.
+- You want **Guide Insets** (`--guide-inset*`) at whole-guide ends or per-track crossings (`segmentedGuides`), square galleries (`grid-square gap-5` or fixed `grid-square [--grid-gap:20px]`), hatched or dotted cell backgrounds (`pattern`), and optional corner finishes (`cornerMarks`).
+- You want typed polymorphic native HTML hosts (`div`, `section`, `article`, `aside`, `header`, `footer`, `main`, `nav`, `form` on `Grid` and `GridCell`, plus `a` and `button` on `GridCell`).
+
+### Avoid when
+
+- **You only need a plain card list or numbered list without independent guides:** Use native HTML (`<ul>` / `<ol>`) with Tailwind's CSS Grid utilities (`<ul className="grid gap-4 md:grid-cols-3">`).
+- **You need interactive spreadsheet keyboard navigation or ARIA `grid` roles:** `Grid` is a layout primitive and intentionally adds no `role="grid"` or managed arrow-key focus.
+
+## Installation
+
+<InstallTabs name="grid" />
+
+### Prerequisites & Peer Setup
+
+- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`).
+- Installs flat under `@/components/ui/shadcn-extended/` alongside its only two layout-family dependencies: `patterns` (CSS-only `.pattern-hatched` / `.pattern-dotted` and cell rules) and `corner-marks` (`CornerMarks`).
+- Keeps `section`, `container`, and optional intersection detection out of its direct and transitive dependency closure.
+
+Runnable demo:
+
+<InstallTabs name="grid-demo" />
+
+## Usage
+
+### Empty and auto-placed grids
+
+`Grid` starts transparent and unpadded with zero gap, a complete 1 px frame (`var(--border)`), and continuous 1 px interior guides (`45%` of local `--foreground` mixed with transparency in sRGB). Omit `rows` for content-created rows or pass `rows` to reserve tracks in an empty Grid.
+
+```tsx
+import { Grid, GridCell } from "@/components/ui/shadcn-extended/grid"
+
+export function SixCardGrid() {
+  return (
+    <Grid columns={3} rows={2}>
+      <GridCell className="p-4">Overview</GridCell>
+      <GridCell className="p-4">Metrics</GridCell>
+      <GridCell className="p-4">Activity</GridCell>
+      <GridCell className="p-4">Releases</GridCell>
+      <GridCell className="p-4">Billing</GridCell>
+      <GridCell className="p-4">Settings</GridCell>
+    </Grid>
+  )
+}
+```
+
+### Responsive reflow, container scopes, and `scopeClassName`
+
+`Grid` applies the mobile-first **Resolution Cascade** independently to `columns`, `rows`, `colStart`, `rowStart`, `colSpan`, and `rowSpan`. A scalar applies at all widths; a responsive object requires `base` and inherits the nearest lower configured tier at omitted breakpoints.
+
+By default (`responsive="container"`), `Grid` queries its own host width without needing a provider or the `Container` primitive. Static grids and `responsive="viewport"` grids render **zero** scope wrappers; container-responsive grids (including a fixed-count container `Grid` containing a responsive `GridCell`) render **one** outer `<div data-slot="grid-scope">`. Native props (`id`, `dir`, ARIA, `style`, `className`, `ref`) stay on `[data-slot="grid"]`. Use `scopeClassName` to style the outer `grid-scope` wrapper inside a flex or grid parent:
+
+```tsx
+import { Grid, GridCell } from "@/components/ui/shadcn-extended/grid"
+
+export function SidebarAndMain() {
+  return (
+    <div className="flex gap-6">
+      <aside className="w-72 shrink-0">
+        <Grid columns={{ base: 1, sm: 2 }}>
+          <GridCell className="p-4">Sidebar A</GridCell>
+          <GridCell className="p-4">Sidebar B</GridCell>
+        </Grid>
+      </aside>
+
+      <Grid
+        columns={{ base: 1, sm: 2, md: 3 }}
+        scopeClassName="min-w-0 flex-1"
+        className="gap-4"
+      >
+        <GridCell className="p-4">1</GridCell>
+        <GridCell className="p-4">2</GridCell>
+        <GridCell className="p-4">3</GridCell>
+        <GridCell className="p-4">4</GridCell>
+        <GridCell className="p-4">5</GridCell>
+        <GridCell className="p-4">6</GridCell>
+      </Grid>
+    </div>
+  )
+}
+```
+
+Set `responsive="viewport"` when multiple regions should switch together with the viewport. `Grid` type-checks keys against its mode (`3xs`..`7xl` in container mode, `sm`..`2xl` in viewport mode). `GridCell` accepts the union by default (keys outside the enclosing Grid's mode are ignored in CSS) or can be narrowed explicitly with `<GridCell<"viewport"> colSpan={{ base: 1, md: 2 }} />`.
+
+### Responsive placement, span clamping, and releasing `rowStart`
+
+- Column spans automatically clamp to the active column count or the remaining columns from an explicit `colStart`, and restore when wider tiers return.
+- When a numeric `colStart` exceeds the active column count, `Grid` releases **both** `colStart` and `rowStart` to `"auto"` (keeping the clamped spans) and restores placement when that column exists again.
+- Pinning two cells to `rowStart={1}` on a single-column grid creates an implicit second column with **zero** interior vertical guides. Release `rowStart` explicitly when you want them to stack on narrow layouts with a horizontal guide:
+
+```tsx
+import { Grid, GridCell } from "@/components/ui/shadcn-extended/grid"
+
+export function ResponsiveStack() {
+  return (
+    <Grid columns={{ base: 1, md: 2 }}>
+      <GridCell rowStart={{ base: "auto", md: 1 }} className="p-4">
+        First
+      </GridCell>
+      <GridCell rowStart={{ base: "auto", md: 1 }} className="p-4">
+        Second
+      </GridCell>
+    </Grid>
+  )
+}
+```
+
+### Square tracks (`grid-square`)
+
+Opt into equal square tracks in CSS with `grid-square` (zero extra DOM nodes, no blanket `contain: size`, no client measurements, and automatic per-Grid reset for nested grids):
+
+1. **Flexible native square reference (`className="grid-square gap-5"`):** A genuine, visible, in-flow `1 × 1` cell supplies `aspect-ratio: 1` for equal flexible rows (larger content can grow them; clamped multi-spans never act as a reference). Empty grids with explicit `rows` receive a pseudo-element reference that automatically frees slot `(1, 1)` when real cells arrive.
+2. **Fixed square tracks (`className="grid-square [--grid-gap:20px]"` or `[--grid-gap:0px]`):** Sets `column-gap` and default `row-gap` (override vertical spacing with `gap-y-*`; avoid competing `gap`/`column-gap` and percentage row gaps at auto height), and sizes explicit and implicit rows from the nearest inline-size query container matching usable width (`(100cqi - (C - 1) × g) / C`, e.g., `84px` tracks at `500px` with 5 columns and a `20px` gap even when every cell spans 2, 3, or 5 columns). Provide accessible overflow (`overflow-auto`) for tall content inside fixed tracks.
+
+```tsx
+import { Grid, GridCell } from "@/components/ui/shadcn-extended/grid"
+
+export function SquareGallery() {
+  return (
+    <div className="@container w-full max-w-[500px]">
+      <Grid columns={5} className="grid-square [--grid-gap:20px]">
+        <GridCell colSpan={2} className="flex items-center justify-center">
+          Span 2
+        </GridCell>
+        <GridCell colSpan={3} className="flex items-center justify-center">
+          Span 3
+        </GridCell>
+        <GridCell colSpan={5} className="overflow-auto p-3">
+          Span 5 holds exact 84px tracks at 500px width.
+        </GridCell>
+      </Grid>
+    </div>
+  )
+}
+```
+
+For centered content inside equal cells, note the layout difference between cell padding and track gaps: five `100px` cells with `p-2` (`8px` padding) produce `84px` content boxes inset `8px` from the outer frame, whereas a `16px` `[--grid-gap:16px]` keeps the outer boxes flush with the frame.
+
+### Breakpoints, custom themes, and `@theme static`
+
+`GRID_BREAKPOINTS` in `grid-breakpoints.ts` is one editable typed table of complete, statically discoverable Tailwind v4 utilities grouped by mode:
+
+| Name  | Container (`--container-*`) | Viewport (`--breakpoint-*`) |
+| ----- | --------------------------- | --------------------------- |
+| `3xs` | `16rem`                     | —                           |
+| `2xs` | `18rem`                     | —                           |
+| `xs`  | `20rem`                     | —                           |
+| `sm`  | `24rem`                     | `40rem`                     |
+| `md`  | `28rem`                     | `48rem`                     |
+| `lg`  | `32rem`                     | `64rem`                     |
+| `xl`  | `36rem`                     | `80rem`                     |
+| `2xl` | `42rem`                     | `96rem`                     |
+| `3xl` | `48rem`                     | —                           |
+| `4xl` | `56rem`                     | —                           |
+| `5xl` | `64rem`                     | —                           |
+| `6xl` | `72rem`                     | —                           |
+| `7xl` | `80rem`                     | —                           |
+
+- **Changing an existing threshold:** Override `--container-*` or `--breakpoint-*` in your host stylesheet's `@theme` block and rebuild; removing a variant (e.g., `--container-md: initial;`) compiles cleanly and leaves the preceding tier active.
+- **Registering custom names:** Declare `--container-card: 22rem` and `--container-wide: 40rem` in `@theme` and add matching `card` and `wide` entries to `GRID_BREAKPOINTS.container`. Container `Grid`s accept them automatically while viewport `Grid`s and `GridCell<"viewport">` continue to reject them. Inline width keys such as `"420px"` are rejected.
+- **Sharing viewport overrides with `useBreakpointValue` (`@theme static`):** Ordinary `@theme` rewrites `Grid`'s compiled CSS queries (e.g., `--breakpoint-md: 51rem` switches `Grid` at `816px`), but Tailwind omits unused root CSS variables, leaving `useBreakpointValue` on its default (`768px`) or local `ResponsiveProvider` width (`880px`). Use `@theme static` to publish `--breakpoint-*` onto `:root` so `useBreakpointValue` switches at `816px` as well—even inside a `ResponsiveProvider`. Changing only `ResponsiveProvider` never moves `Grid`'s compiled threshold, and `Grid` adds zero runtime width tables or subscriptions.
+
+```css
+@theme static {
+  --container-md: 29rem;
+  --breakpoint-md: 51rem;
+}
+```
+
+### Polymorphic hosts, links, and form buttons
+
+Both `Grid` and `GridCell` default to `div` and accept all nine ADR-0032 structural hosts through `as`. Only `GridCell` also accepts `as="a"` (requiring `href` in TypeScript) and `as="button"` (defaulting `type` to `"button"` so activating a card does not accidentally submit an enclosing `<form>`).
+
+```tsx
+import { Grid, GridCell } from "@/components/ui/shadcn-extended/grid"
+
+export function InteractiveCells() {
+  return (
+    <Grid as="form" action="/projects" columns={3}>
+      <GridCell as="a" href="/projects" className="p-4">
+        Explore projects
+      </GridCell>
+      <GridCell as="button" className="p-4">
+        Inspect draft
+      </GridCell>
+      <GridCell as="button" type="submit" className="p-4">
+        Publish changes
+      </GridCell>
+    </Grid>
+  )
+}
+```
+
+### Independent frame, guides, patterns, and corner marks
+
+Control `frame` and `guides` independently (`true`, `false`, `"horizontal"`, or `"vertical"`). Toggle `GridCell` backgrounds with `pattern="hatched"` or `pattern="dotted"` without adding DOM nodes, and enable shared `CornerMarks` via `cornerMarks`.
+
+```tsx
+import { Grid, GridCell } from "@/components/ui/shadcn-extended/grid"
+
+export function StyledGrid() {
+  return (
+    <Grid
+      columns={3}
+      rows={2}
+      frame="horizontal"
+      guides="vertical"
+      cornerMarks="brackets"
+      className="gap-x-6 [--guide-style:dashed]"
+    >
+      <GridCell pattern="hatched" className="p-4">
+        Reserved
+      </GridCell>
+      <GridCell colSpan={2} className="p-4">
+        Featured panel
+      </GridCell>
+    </Grid>
+  )
+}
+```
+
+### Guide insets and segmented crossings
+
+Shorten whole interior guides with `--guide-inset` (default `0px`), axis overrides (`--guide-horizontal-inset`, `--guide-vertical-inset`), or logical end overrides (`--guide-horizontal-inset-start`, `--guide-horizontal-inset-end`, `--guide-vertical-inset-start`, `--guide-vertical-inset-end`). Inline start mirrors in RTL and vertical start follows block direction.
+
+Set `segmentedGuides` to `"vertical"`, `"horizontal"`, or `true` to open enabled guide axes at every crossing—even across empty tracks. `segmentedGuides` never enables an axis excluded by `guides`. Length or percentage insets are applied before clipping and measured from gutter centers, so two `8px` insets on facing segments leave a `16px` opening at any positive gap.
+
+```tsx
+import { Grid, GridCell } from "@/components/ui/shadcn-extended/grid"
+
+export function SegmentedInsetGrid() {
+  return (
+    <Grid
+      columns={3}
+      rows={2}
+      segmentedGuides="vertical"
+      className="[--guide-vertical-inset:12px] [--guide-horizontal-style:dashed]"
+    >
+      <GridCell className="p-4">Overview</GridCell>
+      <GridCell className="p-4">Metrics</GridCell>
+      <GridCell className="p-4">Activity</GridCell>
+    </Grid>
+  )
+}
+```
+
+### Guide clipping over transparent spans
+
+By default, spanning cells keep interior guides visible (`solid` omitted or `false`). Set `solid` to `true`, `"horizontal"`, or `"vertical"` on a `GridCell` with explicit `colStart` and `rowStart` to clip only the enabled interior strokes inside its effective span after clamping—leaving the underlying photograph or gradient visible without painting an opaque patch.
+
+```tsx
+import { Grid, GridCell } from "@/components/ui/shadcn-extended/grid"
+
+export function ClippedFeatureGrid() {
+  return (
+    <Grid columns={3} className="bg-gradient-to-br from-muted/50 to-background">
+      <GridCell className="p-4">A</GridCell>
+      <GridCell colStart={2} rowStart={1} colSpan={2} solid className="p-4">
+        B (clips the vertical guide between columns 2 and 3)
+      </GridCell>
+      <GridCell colSpan={2} className="p-4">
+        C (auto-placed; keeps its interior guide)
+      </GridCell>
+    </Grid>
+  )
+}
+```
+
+Declare clipping `GridCell` elements directly inside `Grid` (arrays, `.map()`, and nested `<Fragment>` wrappers are supported) and place custom components or asynchronous content **inside** the `GridCell`. A custom wrapper component that returns `<GridCell solid ... />` conceals the clipping declaration from `Grid`'s server-renderable pass, so ordinary children stay unrestricted while clipping cells stay directly visible to `Grid`.
+
+Both `colStart` and `rowStart` are required in TypeScript whenever `solid` can clip (pass `"auto"` to defer clipping until a breakpoint resolves numerically; if either start resolves to `"auto"` or falls out of range, both cuts suspend cleanly). Suspend or restore declared cuts in CSS with `--grid-cut: none`, `--grid-cut-horizontal: none`, or `--grid-cut-vertical: none` on `Grid` or an individual `GridCell` (CSS cannot introduce an undeclared axis). Overlapping cuts keep shared segments hidden until the last active cut releases. Removing a cell or setting `display: none` releases its space and cuts, while `visibility: hidden`, `opacity: 0`, and hidden contents retain both without hiding neighboring guides.
+
+### Explicit Grid Marks and priority
+
+Place `GridMark` directly inside `Grid` (including inside arrays, `.map()`, or nested fragments) using 1-based line numbers, `"start"`, or `"end"` on both `x` and `y`, including responsive objects requiring `base`. `GridMark` resolves against actual CSS Grid tracks (including implicit and collapsed tracks) independently of guide, cut, or frame visibility, and hides cleanly without creating tracks or overflow when a line is absent.
+
+At every resolved point, priority resolves in pure CSS before hydration: the first applicable `GridMark` in JSX order wins, then `cornerMarks`, then optional automatic detection. A CSS-hidden winning mark (such as `className="hidden md:block"`) reserves its point and leaves it blank; removing it from JSX releases the point.
+
+```tsx
+import { Grid, GridCell, GridMark } from "@/components/ui/shadcn-extended/grid"
+
+export function MarkedGrid() {
+  return (
+    <Grid
+      columns={3}
+      rows={2}
+      cornerMarks="crop"
+      className="gap-x-4 gap-y-3 [--guide-style:dashed]"
+    >
+      <GridCell className="p-4">Overview</GridCell>
+      <GridCell className="p-4">Metrics</GridCell>
+      <GridCell className="p-4">Activity</GridCell>
+      <GridCell className="p-4">Releases</GridCell>
+      <GridCell className="p-4">Billing</GridCell>
+      <GridCell className="p-4">Settings</GridCell>
+
+      {/* Dot at (2, 2) with local color override; cross at far corner (4, 3) */}
+      <GridMark
+        x={2}
+        y={2}
+        finish="dots"
+        className="[--mark-color:var(--primary)]"
+      />
+      <GridMark x={4} y={3} />
+      {/* Responsive mark narrowing to viewport breakpoints explicitly */}
+      <GridMark<"viewport"> x={{ base: 2, md: 4 }} y={{ base: 1, lg: "end" }} />
+    </Grid>
+  )
+}
+```
+
+### Page composition recipes
+
+`Section` and `Container` remain optional—compose them with `Grid` under an ordinary parent with no `GridSystem` wrapper. Assign each shared edge and coincident mark to one host so translucent strokes never double.
+
+#### Flush, partial-frame, and inset bands
+
+```tsx
+import { Container } from "@/components/ui/shadcn-extended/container"
+import { Grid, GridCell } from "@/components/ui/shadcn-extended/grid"
+import { Section } from "@/components/ui/shadcn-extended/section"
+
+export function SharedEdgeBands() {
+  return (
+    <div className="px-4 [--frame-color:var(--border)] [--rail-color:var(--border)] [--section-rule-color:var(--border)]">
+      {/* Flush grid between Section rules and Container rails */}
+      <Section as="div" rules>
+        <Container rails>
+          <Grid columns={3} frame={false}>
+            <GridCell className="bg-card p-4">Projects</GridCell>
+            <GridCell className="bg-card p-4">Tasks</GridCell>
+            <GridCell className="bg-card p-4">Leads</GridCell>
+          </Grid>
+        </Container>
+      </Section>
+
+      {/* Horizontal frame closing top and bottom between rails */}
+      <Container rails className="mt-6">
+        <Grid columns={3} frame="horizontal">
+          <GridCell className="bg-card p-4">Alpha</GridCell>
+          <GridCell className="bg-card p-4">Beta</GridCell>
+          <GridCell className="bg-card p-4">Gamma</GridCell>
+        </Grid>
+      </Container>
+
+      {/* Full frame on an inset grid with one-axis padding */}
+      <Section as="div" rules="top" className="mt-6">
+        <Container rails className="px-4 py-0">
+          <Grid columns={2} cornerMarks="crop">
+            <GridCell className="bg-card p-4">Inset A</GridCell>
+            <GridCell className="bg-card p-4">Inset B</GridCell>
+          </Grid>
+        </Container>
+      </Section>
+    </div>
+  )
+}
+```
+
+#### Six-column single grid vs independent frameless bands
+
+Use one six-column `Grid` when successive rows of two, three, and one cards share a layout (`colSpan={3}`, `colSpan={2}`, `colSpan={6}`), setting explicit `colStart` and `rowStart` with `solid` so the perimeter is drawn once and interior guides are clipped inside each card:
+
+```tsx
+import { Grid, GridCell } from "@/components/ui/shadcn-extended/grid"
+
+export function SixColumnClippedRecipe() {
+  return (
+    <Grid columns={6} rows={3}>
+      <GridCell colStart={1} rowStart={1} colSpan={3} solid className="p-4">
+        Lead story
+      </GridCell>
+      <GridCell colStart={4} rowStart={1} colSpan={3} solid className="p-4">
+        Highlights
+      </GridCell>
+      <GridCell colStart={1} rowStart={2} colSpan={2} solid className="p-4">
+        Metric A
+      </GridCell>
+      <GridCell colStart={3} rowStart={2} colSpan={2} solid className="p-4">
+        Metric B
+      </GridCell>
+      <GridCell colStart={5} rowStart={2} colSpan={2} solid className="p-4">
+        Metric C
+      </GridCell>
+      <GridCell colStart={1} rowStart={3} colSpan={6} solid className="p-4">
+        Full-width summary
+      </GridCell>
+    </Grid>
+  )
+}
+```
+
+For independent bands—including a text-only band with no `Grid`—let an ordinary parent draw the sides and bottom while each band contributes one top rule:
+
+```tsx
+import { Grid, GridCell, GridMark } from "@/components/ui/shadcn-extended/grid"
+import { Section } from "@/components/ui/shadcn-extended/section"
+
+export function IndependentBandsRecipe() {
+  return (
+    <div className="border-x border-b border-border">
+      <Section as="div" rules="top">
+        <Grid columns={2} frame={false}>
+          <GridCell className="bg-card p-4">Lead story</GridCell>
+          <GridCell className="bg-card p-4">Highlights</GridCell>
+          <GridMark x={2} y="end" />
+        </Grid>
+      </Section>
+      <Section as="div" rules="top">
+        <Grid columns={3} frame={false}>
+          <GridCell className="bg-card p-4">Metric A</GridCell>
+          <GridCell className="bg-card p-4">Metric B</GridCell>
+          <GridCell className="bg-card p-4">Metric C</GridCell>
+        </Grid>
+      </Section>
+      <Section as="div" rules="top">
+        <p className="bg-card p-4 text-sm text-muted-foreground">
+          Text-only band without a Grid or placeholder cells.
+        </p>
+      </Section>
+    </div>
+  )
+}
+```
+
+#### Cove homepage recipe (7/5, 4/4/4, and 2/8/2 with collapsing patterned sides)
+
+Assign each join mark once: the `7/5` band places the interior mark at `x={8}` on its bottom edge, the `4/4/4` band places `x={5}` and `x={9}` on its top edge, and `Container` owns the two rail corner marks. Setting `--layout-max-width: 74rem` on an ancestor caps containers without altering `--container-7xl` (`80rem`), while overriding `--container-7xl: 74rem` in host `@theme` moves both.
+
+```tsx
+import { Container } from "@/components/ui/shadcn-extended/container"
+import { Grid, GridCell, GridMark } from "@/components/ui/shadcn-extended/grid"
+import { Section } from "@/components/ui/shadcn-extended/section"
+
+export function CovePageRecipe() {
+  return (
+    <div className="px-4 [--layout-max-width:74rem]">
+      <Section as="div" rules="top">
+        <Container rails cornerMarks="crosshair">
+          <Grid columns={12} frame={false}>
+            <GridCell colSpan={7} className="p-6">
+              Project overview
+            </GridCell>
+            <GridCell colSpan={5} className="p-6">
+              Live preview
+            </GridCell>
+            <GridMark x={8} y="end" />
+          </Grid>
+        </Container>
+      </Section>
+
+      <Section as="div" rules="top">
+        <Container rails>
+          <Grid columns={12} frame={false}>
+            <GridCell colSpan={4} className="p-6">
+              Speed
+            </GridCell>
+            <GridCell colSpan={4} className="p-6">
+              Clarity
+            </GridCell>
+            <GridCell colSpan={4} className="p-6">
+              Craft
+            </GridCell>
+            <GridMark x={5} y="start" />
+            <GridMark x={9} y="start" />
+          </Grid>
+        </Container>
+      </Section>
+
+      <Section as="div" rules="top">
+        <Container rails className="pattern-hatched h-8" />
+      </Section>
+
+      <Section as="div" rules="top">
+        <Container rails className="py-8">
+          <p className="mx-auto max-w-md text-center text-sm text-muted-foreground">
+            Narrower centered prose without a Grid.
+          </p>
+        </Container>
+      </Section>
+
+      <Section as="div" rules>
+        <Container rails>
+          <Grid columns={12} frame={false}>
+            <GridCell
+              colSpan={2}
+              pattern="hatched"
+              className="hidden md:block"
+            />
+            <GridCell colSpan={8} className="col-span-full p-6 md:col-span-8">
+              Contact form
+            </GridCell>
+            <GridCell
+              colSpan={2}
+              pattern="hatched"
+              className="hidden md:block"
+            />
+          </Grid>
+        </Container>
+      </Section>
+    </div>
+  )
+}
+```
+
+### List semantics recipe
+
+For plain or numbered lists, use native `<ul>` or `<ol>` with CSS Grid (or nest a native `<ol>` inside a `GridCell`). When a decorated `Grid` needs unnumbered list semantics, pair `role="list"` on `Grid` with `role="listitem"` on each `GridCell`. Decorative guides and corner marks remain hidden from assistive technology and tab order, while still existing as DOM siblings—target the last cell with `:nth-last-child(1 of [role="listitem"])`.
+
+```tsx
+import { Grid, GridCell } from "@/components/ui/shadcn-extended/grid"
+
+export function DecoratedList() {
+  return (
+    <Grid
+      columns={3}
+      role="list"
+      cornerMarks="crosshair"
+      className="[&>[role=listitem]:nth-last-child(1_of_[role=listitem])]:font-semibold"
+    >
+      <GridCell role="listitem" className="p-4">
+        Project A
+      </GridCell>
+      <GridCell role="listitem" className="p-4">
+        Project B
+      </GridCell>
+      <GridCell role="listitem" className="p-4">
+        Project C
+      </GridCell>
+    </Grid>
+  )
+}
+```
+
+## CSS Tokens
+
+### Square track tokens
+
+| Token        | Default           | Notes                                                                                                  |
+| ------------ | ----------------- | ------------------------------------------------------------------------------------------------------ |
+| `--grid-gap` | `initial` (reset) | Set a length (e.g., `[--grid-gap:20px]` or `0px`) on `.grid-square` for fixed squares. Reset per Grid. |
+
+### Frame tokens
+
+| Token                                                                | Default                       | Notes                                                             |
+| -------------------------------------------------------------------- | ----------------------------- | ----------------------------------------------------------------- |
+| `--frame-color`                                                      | `var(--border)`               | Inherited stroke color for the perimeter frame.                   |
+| `--frame-width`                                                      | `1px`                         | Drawn without consuming layout space; forwarded to `CornerMarks`. |
+| `--frame-style`                                                      | `solid`                       | Supports `solid`, `dotted`, and `dashed`.                         |
+| `--frame-opacity`                                                    | `1`                           | Paint-only opacity on the perimeter frame.                        |
+| `--frame-visibility`                                                 | `visible`                     | Shared frame visibility (`visible` or `hidden`).                  |
+| `--frame-{block-start,block-end,inline-start,inline-end}-visibility` | Inherits `--frame-visibility` | Per-side logical visibility on eligible sides only.               |
+
+### Interior guide tokens
+
+| Token                                                                        | Default                                                  | Notes                                                                |
+| ---------------------------------------------------------------------------- | -------------------------------------------------------- | -------------------------------------------------------------------- |
+| `--guide-color`                                                              | `color-mix(in srgb, var(--foreground) 45%, transparent)` | Resolved at the stroke; meets 3:1 contrast on light and dark themes. |
+| `--guide-width`                                                              | `1px`                                                    | Centered on each interior track boundary or gutter midpoint.         |
+| `--guide-style`                                                              | `solid`                                                  | Supports `solid`, `dotted`, `dashed`, and `dash-dot`.                |
+| `--guide-opacity`                                                            | `1`                                                      | Applied separately from `--guide-color`.                             |
+| `--guide-visibility`                                                         | `visible`                                                | Shared interior guide visibility (`visible` or `hidden`).            |
+| `--guide-inset`                                                              | `0px`                                                    | Shared inset trimmed from both ends of each guide or segment.        |
+| `--guide-{horizontal,vertical}-{color,width,style,opacity,visibility,inset}` | Inherits shared `--guide-*`                              | Orientation-specific overrides resolved at each stroke.              |
+| `--guide-{horizontal,vertical}-inset-{start,end}`                            | Inherits axis `--guide-*-inset`                          | Logical end overrides; horizontal start mirrors in RTL.              |
+
+### Guide clipping tokens
+
+| Token                              | Default               | Notes                                                                           |
+| ---------------------------------- | --------------------- | ------------------------------------------------------------------------------- |
+| `--grid-cut`                       | `active`              | Set to `none` on `Grid` or `GridCell` to suspend declared cuts without remount. |
+| `--grid-cut-{horizontal,vertical}` | Inherits `--grid-cut` | Axis-specific cut suspension; cannot introduce an undeclared orientation.       |
+
+### Grid mark tokens
+
+| Token             | Default        | Notes                                                               |
+| ----------------- | -------------- | ------------------------------------------------------------------- |
+| `--mark-size`     | `12px`         | Shared symbol size for `GridMark` and `CornerMarks`.                |
+| `--mark-stroke`   | `1px`          | Stroke thickness; independent of `--mark-dot-size` and crop offset. |
+| `--mark-color`    | `currentColor` | Inherited ink color; local overrides affect only that mark.         |
+| `--mark-opacity`  | `1`            | Paint-only mark opacity.                                            |
+| `--mark-dot-size` | `6px`          | Filled circle diameter for `finish="dots"`.                         |
+| `--mark-offset`   | `4px`          | Gap before outward strokes for `cornerMarks="crop"`.                |

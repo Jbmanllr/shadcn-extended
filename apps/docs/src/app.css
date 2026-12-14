@@ -344,6 +344,64 @@
   z-index: 1;
 }
 
+/* Centered Container sizing, Frame Rails, and shared corner edge-width bridge (ADR-0032; mirrors container.manifest.json "css") */
+@layer components {
+  :where([data-slot="container"]) {
+    position: relative;
+    inline-size: 100%;
+    max-inline-size: var(--layout-max-width, var(--container-7xl, 80rem));
+    margin-inline: auto;
+  }
+
+  :where([data-slot="container"][data-rails~="start"])::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    box-sizing: content-box;
+    inline-size: 0;
+    border-inline-start-width: var(--rail-width, 1px);
+    border-inline-start-style: var(--rail-style, solid);
+    border-inline-start-color: var(--rail-color, var(--border));
+    opacity: var(--rail-opacity, 1);
+    visibility: var(
+      --rail-inline-start-visibility,
+      var(--rail-visibility, inherit)
+    );
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  :where([data-slot="container"][data-rails~="end"])::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    box-sizing: content-box;
+    inline-size: 0;
+    border-inline-end-width: var(--rail-width, 1px);
+    border-inline-end-style: var(--rail-style, solid);
+    border-inline-end-color: var(--rail-color, var(--border));
+    opacity: var(--rail-opacity, 1);
+    visibility: var(
+      --rail-inline-end-visibility,
+      var(--rail-visibility, inherit)
+    );
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  :where([data-slot="container"] > [data-slot="corner-marks"]) {
+    --_corner-border-inline: calc(
+      -1 * var(--rail-width, var(--corner-border-width, 1px))
+    );
+    --_corner-border-block: calc(
+      -1 * var(--section-rule-width, var(--corner-border-width, 1px))
+    );
+    z-index: 2;
+  }
+}
+
 /* Standalone hatched and dotted backgrounds shared with GridCell pattern attributes (ADR-0032; mirrors patterns manifest "css") */
 @layer components {
   :where(.pattern-hatched, [data-slot="grid-cell"][data-pattern="hatched"]) {
@@ -365,6 +423,1154 @@
     );
     background-size: var(--pattern-size, 10px) var(--pattern-size, 10px);
     background-position: center;
+  }
+}
+
+/* Native CSS Grid layout with independent frame and continuous interior guides (ADR-0032; mirrors grid.manifest.json "css") */
+@layer components {
+  :where([data-slot="grid"]) {
+    --_gc-base: initial;
+    --_gr-base: initial;
+    --grid-gap: initial;
+    --_grid-sq-row: initial;
+    --_grid-cols: var(--_gc-base, 1);
+    --_grid-rows: var(--_gr-base);
+    --_frame-color: var(--frame-color, var(--border));
+    --_frame-width: var(--frame-width, 1px);
+    --_frame-style: var(--frame-style, solid);
+    --_frame-opacity: var(--frame-opacity, 1);
+    --_frame-bs-vis: var(
+      --frame-block-start-visibility,
+      var(--frame-visibility, visible)
+    );
+    --_frame-be-vis: var(
+      --frame-block-end-visibility,
+      var(--frame-visibility, visible)
+    );
+    --_frame-is-vis: var(
+      --frame-inline-start-visibility,
+      var(--frame-visibility, visible)
+    );
+    --_frame-ie-vis: var(
+      --frame-inline-end-visibility,
+      var(--frame-visibility, visible)
+    );
+    --_half-gap-start: calc(
+      (anchor(--_g1 self-end, 0px) - anchor(--_g2 self-start, 0px)) / 2
+    );
+    --_half-gap-end: calc(
+      (anchor(--_g2 self-start, 0px) - anchor(--_g1 self-end, 0px)) / 2
+    );
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(var(--_grid-cols), minmax(0, 1fr));
+    grid-template-rows: repeat(
+      var(--_grid-rows),
+      var(--_grid-sq-row, minmax(0, 1fr))
+    );
+    gap: 0px;
+    padding: 0px;
+    background-color: transparent;
+    anchor-scope: all;
+  }
+
+  :where(.grid-square[data-slot="grid"]) {
+    --_grid-sq-row: max(
+      0px,
+      calc((100cqi + var(--grid-gap)) / var(--_grid-cols) - var(--grid-gap))
+    );
+    column-gap: var(--grid-gap, 0px);
+    row-gap: var(--grid-gap, 0px);
+    grid-auto-rows: var(--_grid-sq-row, minmax(0, 1fr));
+  }
+
+  :where(.grid-square[data-slot="grid"] > [data-slot="grid-cell"]) {
+    inline-size: 100%;
+    aspect-ratio: var(--_sq-a, 1);
+  }
+
+  :where(
+    .grid-square[data-slot="grid"]:not(
+        :has(
+          > :not(
+            [data-slot="grid-guide"],
+            [data-grid-gutter],
+            [data-slot="corner-marks"],
+            [data-slot="grid-mark"],
+            [data-slot="grid-intersections"],
+            [data-grid-mark-probe],
+            [data-grid-corner-gate]
+          )
+        )
+      )
+  )::after {
+    content: "";
+    grid-area: 1 / 1;
+    inline-size: 100%;
+    aspect-ratio: 1;
+    align-self: start;
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  :where(
+    [data-slot="grid"] > [data-slot="corner-marks"],
+    [data-slot="grid"] > [data-grid-corner-gate] > [data-slot="corner-marks"]
+  ) {
+    --_corner-border-block: 0px;
+    --_corner-border-inline: 0px;
+  }
+
+  :where(
+    [data-slot="grid"][data-frame="all"] > [data-slot="corner-marks"],
+    [data-slot="grid"][data-frame="horizontal"] > [data-slot="corner-marks"],
+    [data-slot="grid"][data-frame="all"]
+      > [data-grid-corner-gate]
+      > [data-slot="corner-marks"],
+    [data-slot="grid"][data-frame="horizontal"]
+      > [data-grid-corner-gate]
+      > [data-slot="corner-marks"]
+  ) {
+    --_corner-border-block: calc(-1 * var(--_frame-width));
+  }
+
+  :where(
+    [data-slot="grid"][data-frame="all"] > [data-slot="corner-marks"],
+    [data-slot="grid"][data-frame="vertical"] > [data-slot="corner-marks"],
+    [data-slot="grid"][data-frame="all"]
+      > [data-grid-corner-gate]
+      > [data-slot="corner-marks"],
+    [data-slot="grid"][data-frame="vertical"]
+      > [data-grid-corner-gate]
+      > [data-slot="corner-marks"]
+  ) {
+    --_corner-border-inline: calc(-1 * var(--_frame-width));
+  }
+
+  :where([data-slot="grid"] > [data-slot="corner-marks"]) {
+    z-index: 3;
+  }
+
+  :where([data-slot="grid"])::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    box-sizing: border-box;
+    border: 0px none transparent;
+    pointer-events: none;
+    z-index: 2;
+    anchor-name: --_grid-host;
+    opacity: var(--_frame-opacity);
+  }
+
+  :where(
+    [data-slot="grid"][data-frame="all"],
+    [data-slot="grid"][data-frame="horizontal"]
+  )::before {
+    border-block-start: var(--_frame-width) var(--_frame-style)
+      var(--_frame-color);
+    border-block-end: var(--_frame-width) var(--_frame-style)
+      var(--_frame-color);
+  }
+
+  :where(
+    [data-slot="grid"][data-frame="all"],
+    [data-slot="grid"][data-frame="vertical"]
+  )::before {
+    border-inline-start: var(--_frame-width) var(--_frame-style)
+      var(--_frame-color);
+    border-inline-end: var(--_frame-width) var(--_frame-style)
+      var(--_frame-color);
+  }
+
+  @container style(--_frame-bs-vis: hidden) {
+    :where([data-slot="grid"])::before {
+      border-block-start-style: none;
+    }
+  }
+
+  @container style(--_frame-be-vis: hidden) {
+    :where([data-slot="grid"])::before {
+      border-block-end-style: none;
+    }
+  }
+
+  @container style(--_frame-is-vis: hidden) {
+    :where([data-slot="grid"])::before {
+      border-inline-start-style: none;
+    }
+  }
+
+  @container style(--_frame-ie-vis: hidden) {
+    :where([data-slot="grid"])::before {
+      border-inline-end-style: none;
+    }
+  }
+
+  :where([data-grid-gutter]) {
+    display: contents;
+  }
+
+  :where([data-grid-gutter])::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    grid-area: 1 / 1 / 2 / 2;
+    anchor-name: --_g1;
+    pointer-events: none;
+  }
+
+  :where([data-grid-gutter])::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    grid-area: 2 / 2 / auto / auto;
+    anchor-name: --_g2;
+    pointer-events: none;
+  }
+
+  :where([data-slot="grid-guide"]) {
+    position: absolute;
+    pointer-events: none;
+    user-select: none;
+    z-index: 1;
+  }
+
+  :where([data-slot="grid-guide"][data-axis="vertical"]) {
+    --_g-color: var(
+      --guide-vertical-color,
+      var(--guide-color, color-mix(in srgb, var(--foreground) 45%, transparent))
+    );
+    --_g-width: var(--guide-vertical-width, var(--guide-width, 1px));
+    --_g-style: var(--guide-vertical-style, var(--guide-style, solid));
+    --_g-opacity: var(--guide-vertical-opacity, var(--guide-opacity, 1));
+    --_g-vis: var(
+      --guide-vertical-visibility,
+      var(--guide-visibility, visible)
+    );
+    --_g-inset: var(--guide-vertical-inset, var(--guide-inset, 0px));
+    --_g-inset-start: var(--guide-vertical-inset-start, var(--_g-inset));
+    --_g-inset-end: var(--guide-vertical-inset-end, var(--_g-inset));
+    grid-column: var(--_g-line) / auto;
+    inset-block: 0;
+    inset-inline-start: calc(var(--_half-gap-start) - var(--_g-width) / 2);
+    inline-size: calc(
+      var(--_g-width) * clamp(0, var(--_grid-cols) - var(--_g-line) + 1, 1) *
+        min(sign(100%), sign(anchor-size(--_grid-host width) - 100%))
+    );
+    overflow: clip;
+    opacity: var(--_g-opacity);
+    visibility: var(--_g-vis);
+  }
+
+  :where([data-slot="grid-guide"][data-axis="vertical"])::before {
+    content: "";
+    position: absolute;
+    box-sizing: border-box;
+    inset-inline: 0;
+    inset-block-start: var(--_g-inset-start);
+    block-size: max(
+      0px,
+      calc(100% - var(--_g-inset-start) - var(--_g-inset-end))
+    );
+    border-inline-start: var(--_g-width) var(--_g-style) var(--_g-color);
+  }
+
+  :where([data-slot="grid-guide"][data-axis="vertical"][data-seg-start]) {
+    grid-row: var(--_g-seg-start) / var(--_g-seg-end);
+    position-visibility: always;
+  }
+
+  :where(
+    [data-slot="grid-guide"][data-axis="vertical"][data-seg-start="edge"]
+  ) {
+    inset-block-start: 0;
+    max-block-size: calc(
+      anchor-size(--_grid-host height) * sign(100%) * var(--_g-cut-alive, 1)
+    );
+  }
+
+  :where(
+    [data-slot="grid-guide"][data-axis="vertical"][data-seg-start="gutter"]
+  ) {
+    inset-block-start: var(--_half-gap-start);
+    max-block-size: calc(
+      anchor-size(--_grid-host height) *
+        min(sign(100%), sign(anchor-size(--_grid-host height) - 100%)) *
+        var(--_g-cut-alive, 1)
+    );
+  }
+
+  :where([data-slot="grid-guide"][data-axis="vertical"][data-seg-end="edge"]) {
+    inset-block-end: 0;
+  }
+
+  :where(
+    [data-slot="grid-guide"][data-axis="vertical"][data-seg-end="gutter"]
+  ) {
+    inset-block-end: calc(
+      var(--_half-gap-end) *
+        max(0, sign(-0.5px - anchor(--_grid-host self-end, 0px)))
+    );
+  }
+
+  :where([data-slot="grid-guide"][data-axis="horizontal"]) {
+    --_g-color: var(
+      --guide-horizontal-color,
+      var(--guide-color, color-mix(in srgb, var(--foreground) 45%, transparent))
+    );
+    --_g-width: var(--guide-horizontal-width, var(--guide-width, 1px));
+    --_g-style: var(--guide-horizontal-style, var(--guide-style, solid));
+    --_g-opacity: var(--guide-horizontal-opacity, var(--guide-opacity, 1));
+    --_g-vis: var(
+      --guide-horizontal-visibility,
+      var(--guide-visibility, visible)
+    );
+    --_g-inset: var(--guide-horizontal-inset, var(--guide-inset, 0px));
+    --_g-inset-start: var(--guide-horizontal-inset-start, var(--_g-inset));
+    --_g-inset-end: var(--guide-horizontal-inset-end, var(--_g-inset));
+    grid-row: var(--_g-line) / auto;
+    inset-inline: 0;
+    inset-block-start: calc(var(--_half-gap-start) - var(--_g-width) / 2);
+    block-size: calc(
+      var(--_g-width) *
+        min(sign(100%), sign(anchor-size(--_grid-host height) - 100%))
+    );
+    overflow: clip;
+    opacity: var(--_g-opacity);
+    visibility: var(--_g-vis);
+  }
+
+  :where([data-slot="grid-guide"][data-axis="horizontal"])::before {
+    content: "";
+    position: absolute;
+    box-sizing: border-box;
+    inset-block: 0;
+    inset-inline-start: var(--_g-inset-start);
+    inline-size: max(
+      0px,
+      calc(100% - var(--_g-inset-start) - var(--_g-inset-end))
+    );
+    border-block-start: var(--_g-width) var(--_g-style) var(--_g-color);
+  }
+
+  :where([data-slot="grid-guide"][data-axis="horizontal"][data-seg-start]) {
+    grid-column: var(--_g-seg-start) / var(--_g-seg-end);
+    position-visibility: always;
+  }
+
+  :where(
+    [data-slot="grid-guide"][data-axis="horizontal"][data-seg-start="edge"]
+  ) {
+    inset-inline-start: 0;
+    max-inline-size: calc(
+      anchor-size(--_grid-host width) * sign(100%) * var(--_g-cut-alive, 1)
+    );
+  }
+
+  :where(
+    [data-slot="grid-guide"][data-axis="horizontal"][data-seg-start="gutter"]
+  ) {
+    inset-inline-start: var(--_half-gap-start);
+    max-inline-size: calc(
+      anchor-size(--_grid-host width) *
+        min(sign(100%), sign(anchor-size(--_grid-host width) - 100%)) *
+        var(--_g-cut-alive, 1)
+    );
+  }
+
+  :where(
+    [data-slot="grid-guide"][data-axis="horizontal"][data-seg-end="edge"]
+  ) {
+    inset-inline-end: 0;
+  }
+
+  :where(
+    [data-slot="grid-guide"][data-axis="horizontal"][data-seg-end="gutter"]
+  ) {
+    inset-inline-end: calc(
+      var(--_half-gap-end) *
+        max(0, sign(-0.5px - anchor(--_grid-host self-end, 0px)))
+    );
+  }
+
+  :where([data-slot="grid-guide"][data-clipped])::before {
+    content: none;
+  }
+
+  :where([data-grid-stroke]) {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    position-visibility: always;
+  }
+
+  :where([data-slot="grid-guide"][data-axis="vertical"] > [data-grid-stroke]) {
+    inset-inline: 0;
+    inset-block-start: calc(
+      -100% * (var(--_g-seg-start) - 1) /
+        var(
+          --_g-seg-span,
+          max(1, var(--_g-tracks, 1) - var(--_g-seg-start) + 1)
+        )
+    );
+    inset-block-end: auto;
+    block-size: calc(
+      100% * var(--_g-tracks, 1) /
+        var(
+          --_g-seg-span,
+          max(1, var(--_g-tracks, 1) - var(--_g-seg-start) + 1)
+        )
+    );
+  }
+
+  :where(
+    [data-slot="grid-guide"][data-axis="vertical"] > [data-grid-stroke]
+  )::before {
+    content: "";
+    position: absolute;
+    box-sizing: border-box;
+    inset-inline: 0;
+    inset-block-start: var(--_g-inset-start);
+    block-size: max(
+      0px,
+      calc(100% - var(--_g-inset-start) - var(--_g-inset-end))
+    );
+    border-inline-start: var(--_g-width) var(--_g-style) var(--_g-color);
+  }
+
+  :where(
+    [data-slot="grid-guide"][data-axis="horizontal"] > [data-grid-stroke]
+  ) {
+    inset-block: 0;
+    inset-inline-start: calc(
+      -100% * (var(--_g-seg-start) - 1) /
+        var(--_g-seg-span, max(1, var(--_grid-cols) - var(--_g-seg-start) + 1))
+    );
+    inset-inline-end: auto;
+    inline-size: calc(
+      100% * var(--_grid-cols) /
+        var(--_g-seg-span, max(1, var(--_grid-cols) - var(--_g-seg-start) + 1))
+    );
+  }
+
+  :where(
+    [data-slot="grid-guide"][data-axis="horizontal"] > [data-grid-stroke]
+  )::before {
+    content: "";
+    position: absolute;
+    box-sizing: border-box;
+    inset-block: 0;
+    inset-inline-start: var(--_g-inset-start);
+    inline-size: max(
+      0px,
+      calc(100% - var(--_g-inset-start) - var(--_g-inset-end))
+    );
+    border-block-start: var(--_g-width) var(--_g-style) var(--_g-color);
+  }
+
+  @container style(--_g-style: dash-dot) {
+    :where([data-slot="grid-guide"][data-axis="vertical"])::before,
+    :where(
+      [data-slot="grid-guide"][data-axis="vertical"] > [data-grid-stroke]
+    )::before {
+      border-inline-start: none;
+      background-image: repeating-linear-gradient(
+        to bottom,
+        var(--_g-color) 0 calc(var(--_g-width) * 6),
+        transparent calc(var(--_g-width) * 6) calc(var(--_g-width) * 9),
+        var(--_g-color) calc(var(--_g-width) * 9) calc(var(--_g-width) * 11),
+        transparent calc(var(--_g-width) * 11) calc(var(--_g-width) * 14)
+      );
+    }
+
+    :where([data-slot="grid-guide"][data-axis="horizontal"])::before,
+    :where(
+      [data-slot="grid-guide"][data-axis="horizontal"] > [data-grid-stroke]
+    )::before {
+      border-block-start: none;
+      background-image: repeating-linear-gradient(
+        to right,
+        var(--_g-color) 0 calc(var(--_g-width) * 6),
+        transparent calc(var(--_g-width) * 6) calc(var(--_g-width) * 9),
+        var(--_g-color) calc(var(--_g-width) * 9) calc(var(--_g-width) * 11),
+        transparent calc(var(--_g-width) * 11) calc(var(--_g-width) * 14)
+      );
+    }
+  }
+
+  :where([data-slot="grid-cell"]) {
+    --_cs-base: initial;
+    --_csn-base: initial;
+    --_cp-base: initial;
+    --_rs-base: initial;
+    --_rp-base: initial;
+    --_sqa-base: initial;
+    --_c-start-cq: var(--_cs-base, auto);
+    --_c-start-vp: var(--_cs-base, auto);
+    --_c-start-num-cq: var(--_csn-base, 1);
+    --_c-start-num-vp: var(--_csn-base, 1);
+    --_c-span-cq: var(--_cp-base, 1);
+    --_c-span-vp: var(--_cp-base, 1);
+    --_r-start-cq: var(--_rs-base, auto);
+    --_r-start-vp: var(--_rs-base, auto);
+    --_r-span-cq: var(--_rp-base, 1);
+    --_r-span-vp: var(--_rp-base, 1);
+    --_sq-a-cq: var(--_sqa-base, 1);
+    --_sq-a-vp: var(--_sqa-base, 1);
+    --_c-start: var(--_c-start-cq);
+    --_c-start-num: var(--_c-start-num-cq);
+    --_c-span: var(--_c-span-cq);
+    --_r-start: var(--_r-start-cq);
+    --_r-span: var(--_r-span-cq);
+    --_sq-a: var(--_sq-a-cq);
+    grid-column: var(--_c-start) / span
+      min(
+        var(--_c-span),
+        max(1, calc(var(--_grid-cols) - var(--_c-start-num) + 1))
+      );
+    grid-row: var(--_r-start) / span var(--_r-span);
+    background-color: transparent;
+    padding: 0px;
+  }
+
+  :where([data-slot="grid-intersections"]) {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    user-select: none;
+    overflow: visible;
+    z-index: 4;
+  }
+
+  :where([data-slot="grid-cell"][data-gi-anchor]) {
+    anchor-name: var(--_gi-anchor);
+  }
+
+  :where([data-grid-probes]) {
+    --_gi-fbs: var(
+      --frame-block-start-visibility,
+      var(--frame-visibility, visible)
+    );
+    --_gi-fbe: var(
+      --frame-block-end-visibility,
+      var(--frame-visibility, visible)
+    );
+    --_gi-fis: var(
+      --frame-inline-start-visibility,
+      var(--frame-visibility, visible)
+    );
+    --_gi-fie: var(
+      --frame-inline-end-visibility,
+      var(--frame-visibility, visible)
+    );
+    --_gi-ghv: var(
+      --guide-horizontal-visibility,
+      var(--guide-visibility, visible)
+    );
+    --_gi-gvv: var(
+      --guide-vertical-visibility,
+      var(--guide-visibility, visible)
+    );
+    --_gi-cut-h: var(--grid-cut-horizontal, var(--grid-cut, active));
+    --_gi-cut-v: var(--grid-cut-vertical, var(--grid-cut, active));
+    --_gi-in-hs: var(
+      --guide-horizontal-inset-start,
+      var(--guide-horizontal-inset, var(--guide-inset, 0px))
+    );
+    --_gi-in-he: var(
+      --guide-horizontal-inset-end,
+      var(--guide-horizontal-inset, var(--guide-inset, 0px))
+    );
+    --_gi-in-vs: var(
+      --guide-vertical-inset-start,
+      var(--guide-vertical-inset, var(--guide-inset, 0px))
+    );
+    --_gi-in-ve: var(
+      --guide-vertical-inset-end,
+      var(--guide-vertical-inset, var(--guide-inset, 0px))
+    );
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    visibility: hidden;
+    overflow: hidden;
+  }
+
+  :where([data-grid-vis-probe]) {
+    --_vb0: 0px;
+    --_vb1: 0px;
+    --_vb2: 0px;
+    --_vb3: 0px;
+    --_vb4: 0px;
+    --_vb5: 0px;
+    --_vb6: 0px;
+    --_vb7: 0px;
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: calc(
+      1px + var(--_vb0) + var(--_vb1) + var(--_vb2) + var(--_vb3) +
+        var(--_vb4) + var(--_vb5) + var(--_vb6) + var(--_vb7)
+    );
+    height: 1px;
+  }
+
+  :where([data-grid-vis-probe]:dir(rtl)) {
+    height: 2px;
+  }
+
+  @container style(--_gi-fbs: hidden) {
+    :where([data-grid-vis-probe]) {
+      --_vb0: 1px;
+    }
+  }
+
+  @container style(--_gi-fbe: hidden) {
+    :where([data-grid-vis-probe]) {
+      --_vb1: 2px;
+    }
+  }
+
+  @container style(--_gi-fis: hidden) {
+    :where([data-grid-vis-probe]) {
+      --_vb2: 4px;
+    }
+  }
+
+  @container style(--_gi-fie: hidden) {
+    :where([data-grid-vis-probe]) {
+      --_vb3: 8px;
+    }
+  }
+
+  @container style(--_gi-ghv: hidden) {
+    :where([data-grid-vis-probe]) {
+      --_vb4: 16px;
+    }
+  }
+
+  @container style(--_gi-gvv: hidden) {
+    :where([data-grid-vis-probe]) {
+      --_vb5: 32px;
+    }
+  }
+
+  @container style(--_gi-cut-h: none) {
+    :where([data-grid-vis-probe]) {
+      --_vb6: 64px;
+    }
+  }
+
+  @container style(--_gi-cut-v: none) {
+    :where([data-grid-vis-probe]) {
+      --_vb7: 128px;
+    }
+  }
+
+  :where([data-grid-inset-box]) {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 0px;
+    height: 1000px;
+    pointer-events: none;
+  }
+
+  :where([data-grid-inset-probe]) {
+    position: absolute;
+    top: 0;
+    left: 0;
+  }
+
+  :where([data-grid-inset-probe="h-start"]) {
+    width: calc(1px + max(0px, var(--_gi-in-hs)));
+    height: calc(1px + max(0px, var(--_gi-in-hs)));
+  }
+
+  :where([data-grid-inset-probe="h-end"]) {
+    width: calc(1px + max(0px, var(--_gi-in-he)));
+    height: calc(1px + max(0px, var(--_gi-in-he)));
+  }
+
+  :where([data-grid-inset-probe="v-start"]) {
+    width: calc(1px + max(0px, var(--_gi-in-vs)));
+    height: calc(1px + max(0px, var(--_gi-in-vs)));
+  }
+
+  :where([data-grid-inset-probe="v-end"]) {
+    width: calc(1px + max(0px, var(--_gi-in-ve)));
+    height: calc(1px + max(0px, var(--_gi-in-ve)));
+  }
+
+  :where([data-grid-anchor-probe]) {
+    position: absolute;
+    top: 0;
+    left: 0;
+    position-visibility: always;
+    pointer-events: none;
+  }
+
+  :where([data-slot="grid-intersection-mark"]) {
+    --_m-size: var(--mark-size, 12px);
+    --_m-stroke: var(--mark-stroke, 1px);
+    --_m-color: var(--mark-color, currentColor);
+    --_m-dot: var(--mark-dot-size, 6px);
+    --_m-offset: var(--mark-offset, 4px);
+    --_m-arm: calc(var(--_m-size) / 2);
+    position: absolute;
+    left: var(--_gi-x, 0px);
+    top: var(--_gi-y, 0px);
+    width: 0px;
+    height: 0px;
+    pointer-events: none;
+    user-select: none;
+    opacity: var(--mark-opacity, 1);
+  }
+
+  :where([data-slot="grid-intersection-mark"][data-finish="dots"]) {
+    width: var(--_m-dot);
+    height: var(--_m-dot);
+    border-radius: 9999px;
+    background-color: var(--_m-color);
+    transform: translate(-50%, -50%);
+  }
+
+  :where(
+    [data-slot="grid-intersection-mark"][data-finish="crosshair"]
+  )::before {
+    content: "";
+    position: absolute;
+    left: calc(-1 * var(--_m-arm));
+    top: calc(-0.5 * var(--_m-stroke));
+    width: var(--_m-size);
+    height: var(--_m-stroke);
+    background-color: var(--_m-color);
+  }
+
+  :where([data-slot="grid-intersection-mark"][data-finish="crosshair"])::after {
+    content: "";
+    position: absolute;
+    left: calc(-0.5 * var(--_m-stroke));
+    top: calc(-1 * var(--_m-arm));
+    width: var(--_m-stroke);
+    height: var(--_m-size);
+    background-color: var(--_m-color);
+  }
+
+  :where([data-slot="grid-intersection-mark"][data-finish="brackets"])::before {
+    content: "";
+    position: absolute;
+    top: calc(-0.5 * var(--_m-stroke));
+    height: var(--_m-stroke);
+    background-color: var(--_m-color);
+  }
+
+  :where(
+    [data-slot="grid-intersection-mark"][data-finish="brackets"][data-h="both"]
+  )::before {
+    left: calc(-1 * var(--_m-arm));
+    width: var(--_m-size);
+  }
+
+  :where(
+    [data-slot="grid-intersection-mark"][data-finish="brackets"][data-h="right"]
+  )::before {
+    left: calc(-0.5 * var(--_m-stroke));
+    width: calc(var(--_m-arm) + 0.5 * var(--_m-stroke));
+  }
+
+  :where(
+    [data-slot="grid-intersection-mark"][data-finish="brackets"][data-h="left"]
+  )::before {
+    left: calc(-1 * var(--_m-arm));
+    width: calc(var(--_m-arm) + 0.5 * var(--_m-stroke));
+  }
+
+  :where([data-slot="grid-intersection-mark"][data-finish="brackets"])::after {
+    content: "";
+    position: absolute;
+    left: calc(-0.5 * var(--_m-stroke));
+    width: var(--_m-stroke);
+    background-color: var(--_m-color);
+  }
+
+  :where(
+    [data-slot="grid-intersection-mark"][data-finish="brackets"][data-v="both"]
+  )::after {
+    top: calc(-1 * var(--_m-arm));
+    height: var(--_m-size);
+  }
+
+  :where(
+    [data-slot="grid-intersection-mark"][data-finish="brackets"][data-v="bottom"]
+  )::after {
+    top: calc(-0.5 * var(--_m-stroke));
+    height: calc(var(--_m-arm) + 0.5 * var(--_m-stroke));
+  }
+
+  :where(
+    [data-slot="grid-intersection-mark"][data-finish="brackets"][data-v="top"]
+  )::after {
+    top: calc(-1 * var(--_m-arm));
+    height: calc(var(--_m-arm) + 0.5 * var(--_m-stroke));
+  }
+
+  :where(
+    [data-slot="grid-intersection-mark"][data-finish="extend"][data-eh]
+  )::before {
+    content: "";
+    position: absolute;
+    top: calc(-0.5 * var(--_m-stroke));
+    width: var(--_m-size);
+    height: var(--_m-stroke);
+    background-color: var(--_m-color);
+  }
+
+  :where(
+    [data-slot="grid-intersection-mark"][data-finish="extend"][data-eh="left"]
+  )::before {
+    right: calc(-0.5 * var(--_m-stroke));
+  }
+
+  :where(
+    [data-slot="grid-intersection-mark"][data-finish="extend"][data-eh="right"]
+  )::before {
+    left: calc(-0.5 * var(--_m-stroke));
+  }
+
+  :where(
+    [data-slot="grid-intersection-mark"][data-finish="extend"][data-ev]
+  )::after {
+    content: "";
+    position: absolute;
+    left: calc(-0.5 * var(--_m-stroke));
+    width: var(--_m-stroke);
+    height: var(--_m-size);
+    background-color: var(--_m-color);
+  }
+
+  :where(
+    [data-slot="grid-intersection-mark"][data-finish="extend"][data-ev="top"]
+  )::after {
+    bottom: calc(-0.5 * var(--_m-stroke));
+  }
+
+  :where(
+    [data-slot="grid-intersection-mark"][data-finish="extend"][data-ev="bottom"]
+  )::after {
+    top: calc(-0.5 * var(--_m-stroke));
+  }
+
+  :where(
+    [data-slot="grid-intersection-mark"][data-finish="crop"][data-eh]
+  )::before {
+    content: "";
+    position: absolute;
+    top: calc(-0.5 * var(--_m-stroke));
+    width: var(--_m-size);
+    height: var(--_m-stroke);
+    background-color: var(--_m-color);
+  }
+
+  :where(
+    [data-slot="grid-intersection-mark"][data-finish="crop"][data-eh="left"]
+  )::before {
+    right: var(--_m-offset);
+  }
+
+  :where(
+    [data-slot="grid-intersection-mark"][data-finish="crop"][data-eh="right"]
+  )::before {
+    left: var(--_m-offset);
+  }
+
+  :where(
+    [data-slot="grid-intersection-mark"][data-finish="crop"][data-ev]
+  )::after {
+    content: "";
+    position: absolute;
+    left: calc(-0.5 * var(--_m-stroke));
+    width: var(--_m-stroke);
+    height: var(--_m-size);
+    background-color: var(--_m-color);
+  }
+
+  :where(
+    [data-slot="grid-intersection-mark"][data-finish="crop"][data-ev="top"]
+  )::after {
+    bottom: var(--_m-offset);
+  }
+
+  :where(
+    [data-slot="grid-intersection-mark"][data-finish="crop"][data-ev="bottom"]
+  )::after {
+    top: var(--_m-offset);
+  }
+
+  :where([data-slot="grid-cell"][data-solid]) {
+    --_cv-base: initial;
+    --_ch-base: initial;
+    --_cvt-base: initial;
+    --_cht-base: initial;
+    --_cut-v: var(--_cv-base, none);
+    --_cut-h: var(--_ch-base, none);
+    --_cut-v-tier: var(--_cvt-base);
+    --_cut-h-tier: var(--_cht-base);
+    --_cut-v-state: var(
+      --_cut-v-tier,
+      var(--grid-cut-vertical, var(--grid-cut, active))
+    );
+    --_cut-h-state: var(
+      --_cut-h-tier,
+      var(--grid-cut-horizontal, var(--grid-cut, active))
+    );
+  }
+
+  :where(
+    [data-slot="grid-cell"][data-solid="both"],
+    [data-slot="grid-cell"][data-solid="vertical"]
+  )::before {
+    content: "";
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    inline-size: 1px;
+    block-size: 1px;
+    pointer-events: none;
+    visibility: hidden;
+    anchor-name: var(--_cut-v);
+  }
+
+  :where(
+    [data-slot="grid-cell"][data-solid="both"],
+    [data-slot="grid-cell"][data-solid="horizontal"]
+  )::after {
+    content: "";
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    inline-size: 1px;
+    block-size: 1px;
+    pointer-events: none;
+    visibility: hidden;
+    anchor-name: var(--_cut-h);
+  }
+
+  @container style(--_cut-v-state: none) {
+    :where(
+      [data-slot="grid-cell"][data-solid="both"],
+      [data-slot="grid-cell"][data-solid="vertical"]
+    )::before {
+      content: none;
+      anchor-name: none;
+    }
+  }
+
+  @container style(--_cut-h-state: none) {
+    :where(
+      [data-slot="grid-cell"][data-solid="both"],
+      [data-slot="grid-cell"][data-solid="horizontal"]
+    )::after {
+      content: none;
+      anchor-name: none;
+    }
+  }
+
+  :where(
+    [data-slot="grid"][data-responsive="viewport"] > [data-slot="grid-cell"]
+  ) {
+    --_c-start: var(--_c-start-vp);
+    --_c-start-num: var(--_c-start-num-vp);
+    --_c-span: var(--_c-span-vp);
+    --_r-start: var(--_r-start-vp);
+    --_r-span: var(--_r-span-vp);
+    --_sq-a: var(--_sq-a-vp);
+  }
+
+  :where(
+    [data-slot="grid"] > :is([data-slot="grid-mark"], [data-grid-mark-probe])
+  ) {
+    --_mxc-base: initial;
+    --_mxk-base: initial;
+    --_myc-base: initial;
+    --_myk-base: initial;
+    --_mxc-cq: var(--_mxc-base, auto);
+    --_mxk-cq: var(--_mxk-base, 0);
+    --_mxc-vp: var(--_mxc-base, auto);
+    --_mxk-vp: var(--_mxk-base, 0);
+    --_myc-cq: var(--_myc-base, auto);
+    --_myk-cq: var(--_myk-base, 0);
+    --_myc-vp: var(--_myc-base, auto);
+    --_myk-vp: var(--_myk-base, 0);
+    --_mx-col: var(--_mxc-cq);
+    --_mx-kind: var(--_mxk-cq);
+    --_my-col: var(--_myc-cq);
+    --_my-kind: var(--_myk-cq);
+    --_mx-is-start: calc(1 - sign(abs(var(--_mx-kind) - 1)));
+    --_mx-is-end: calc(1 - sign(abs(var(--_mx-kind) - 2)));
+    --_mx-is-num: calc(1 - sign(abs(var(--_mx-kind) - 3)));
+    --_my-is-start: calc(1 - sign(abs(var(--_my-kind) - 1)));
+    --_my-is-end: calc(1 - sign(abs(var(--_my-kind) - 2)));
+    --_my-is-num: calc(1 - sign(abs(var(--_my-kind) - 3)));
+  }
+  :where(
+    [data-slot="grid"][data-responsive="viewport"]
+      > :is([data-slot="grid-mark"], [data-grid-mark-probe])
+  ) {
+    --_mx-col: var(--_mxc-vp);
+    --_mx-kind: var(--_mxk-vp);
+    --_my-col: var(--_myc-vp);
+    --_my-kind: var(--_myk-vp);
+  }
+  :where([data-grid-mark-probe]) {
+    position: absolute;
+    pointer-events: none;
+    visibility: hidden;
+  }
+  :where([data-grid-mark-probe="r"]) {
+    inset: 0;
+    grid-column: var(--_mx-col) / auto;
+    grid-row: var(--_my-col) / auto;
+  }
+  :where([data-grid-mark-probe="l"]) {
+    inset: 0;
+    grid-column: auto / var(--_mx-col);
+    grid-row: auto / var(--_my-col);
+  }
+  :where([data-grid-mark-probe="p"]) {
+    inset-inline-start: 0;
+    inset-block-start: 0;
+  }
+  :where([data-slot="grid-mark"]) {
+    --_m-size: var(--mark-size, 12px);
+    --_m-stroke: var(--mark-stroke, 1px);
+    --_m-color: var(--mark-color, currentColor);
+    --_m-dot: var(--mark-dot-size, 6px);
+    --_m-show: min(sign(var(--_mx-kind)), sign(var(--_my-kind)));
+    position: absolute;
+    z-index: 4;
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    padding: 0px;
+    border: 0px;
+    margin: 0px;
+    pointer-events: none;
+    user-select: none;
+    overflow: clip;
+    opacity: var(--mark-opacity, 1);
+    grid-column: var(--_mx-col) / auto;
+    grid-row: var(--_my-col) / auto;
+    inset-inline-start: calc(
+      var(--_mx-is-end) * 100% + var(--_mx-is-num) *
+        sign(
+          max(
+            0px,
+            100% -
+              (anchor(--_g1 start, 0px) - anchor(--_grid-host start, 0px)) -
+              0.5px
+          )
+        ) *
+        var(--_half-gap-start)
+    );
+    inset-block-start: calc(
+      var(--_my-is-end) * 100% + var(--_my-is-num) *
+        sign(
+          max(
+            0px,
+            100% -
+              (anchor(--_g1 start, 0px) - anchor(--_grid-host start, 0px)) -
+              0.5px
+          )
+        ) *
+        var(--_half-gap-start)
+    );
+    translate: -50% -50%;
+    max-inline-size: calc(var(--_m-show) * 10000px);
+    max-block-size: calc(var(--_m-show) * 10000px);
+  }
+  :where([data-slot="grid-mark"]:dir(rtl)) {
+    translate: 50% -50%;
+  }
+  :where([data-slot="grid-mark"][data-finish="crosshair"]) {
+    inline-size: calc(var(--_m-show) * var(--_m-size));
+    block-size: calc(var(--_m-show) * var(--_m-size));
+    background:
+      linear-gradient(var(--_m-color) 0 0) center / var(--_m-stroke)
+        var(--_m-size) no-repeat,
+      linear-gradient(var(--_m-color) 0 0) center / var(--_m-size)
+        var(--_m-stroke) no-repeat;
+  }
+  :where([data-slot="grid-mark"][data-finish="dots"]) {
+    inline-size: calc(var(--_m-show) * var(--_m-dot));
+    block-size: calc(var(--_m-show) * var(--_m-dot));
+    background: radial-gradient(
+        circle closest-side,
+        var(--_m-color) 96%,
+        transparent
+      )
+      center / var(--_m-dot) var(--_m-dot) no-repeat;
+  }
+  :where([data-slot="grid-mark"][data-finish="custom"]) {
+    inline-size: max-content;
+    block-size: max-content;
+  }
+  :where([data-grid-corner-gate]) {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    pointer-events: none;
+    z-index: 3;
+    container: grid-corner-gate / size;
+  }
+  :where([data-grid-corner-gate] > [data-slot="corner-marks"]) {
+    inset-block-start: calc(
+      -1 * var(--_outer) -
+        (
+          var(--_line) +
+            var(--_corner-border-block, var(--corner-border-width, 1px))
+        ) /
+        2
+    );
+    inset-inline-start: calc(
+      -1 * var(--_outer) -
+        (
+          var(--_line) +
+            var(--_corner-border-inline, var(--corner-border-width, 1px))
+        ) /
+        2
+    );
+    inset-block-end: auto;
+    inset-inline-end: auto;
+    inline-size: calc(
+      anchor-size(--_grid-host inline) + 2 * var(--_outer) + var(--_line) +
+        var(--_corner-border-inline, var(--corner-border-width, 1px))
+    );
+    block-size: calc(
+      anchor-size(--_grid-host block) + 2 * var(--_outer) + var(--_line) +
+        var(--_corner-border-block, var(--corner-border-width, 1px))
+    );
+  }
+  @container grid-corner-gate ((inline-size >= 3px) and (inline-size < 5px)) or (inline-size >= 7px) {
+    :where([data-grid-corner-gate] > [data-slot="corner-marks"]) {
+      --_corner-start-start: transparent;
+    }
+  }
+  @container grid-corner-gate (inline-size >= 5px) {
+    :where([data-grid-corner-gate] > [data-slot="corner-marks"]) {
+      --_corner-start-end: transparent;
+    }
+  }
+  @container grid-corner-gate ((block-size >= 3px) and (block-size < 5px)) or (block-size >= 7px) {
+    :where([data-grid-corner-gate] > [data-slot="corner-marks"]) {
+      --_corner-end-start: transparent;
+    }
+  }
+  @container grid-corner-gate (block-size >= 5px) {
+    :where([data-grid-corner-gate] > [data-slot="corner-marks"]) {
+      --_corner-end-end: transparent;
+    }
   }
 }
 

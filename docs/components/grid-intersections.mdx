@@ -1,0 +1,125 @@
+---
+title: GridIntersections
+description: Experimental client-only automatic intersection detector for Grid that marks visible junctions while preserving authored marks.
+component: grid-intersections
+related:
+  - grid
+  - corner-marks
+status: experimental
+---
+
+<ComponentPreview name="grid-intersections-demo" />
+
+## When to use
+
+### Use when
+
+- You want automatic intersection marks at every visible crossing, T-junction, and perimeter corner inside a specific `Grid` as tracks, visibility, insets, or clipping change.
+- You want to combine automatic marks with higher-priority explicit `GridMark` symbols or `cornerMarks` on the same `Grid` without hand-maintaining every interior junction.
+- You want to keep client measurement strictly opt-in per `Grid` so sibling grids and pages using `Grid` alone ship zero detector code.
+
+### Avoid when
+
+- **You only need corner marks or a few fixed coordinates:** Use `Grid` with `cornerMarks` or explicit marks—both work on first paint with page scripts disabled and zero client measurement.
+- **You need server-rendered automatic marks before hydration:** `GridIntersections` is client-only by design and renders zero automatic marks when scripts are disabled.
+
+## Installation
+
+<InstallTabs name="grid-intersections" />
+
+### Prerequisites & Peer Setup
+
+- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`).
+- **Direct layout dependency:** `grid` only. Installing `grid-intersections` brings in the exact four-item family (`grid-intersections`, `grid`, `patterns`, and `corner-marks`) once per file and CSS rule, without pulling in `section`, `container`, overlays, or icon packages.
+- **Manual setup:** Copy `grid-intersections.tsx`, `grid-intersections-engine.ts`, `grid-intersections-geometry.ts`, and `grid-intersections-marks.tsx` into `@/components/ui/shadcn-extended/` alongside `grid`, `patterns`, and `corner-marks`, and add the `@layer components` CSS rules from `grid-intersections.manifest.json` to your stylesheet.
+
+Runnable demo:
+
+<InstallTabs name="grid-intersections-demo" />
+
+## Client measurement cost
+
+`GridIntersections` is marked **experimental** and owns a single measurement coordinator per opted-in `Grid` under ADR-0036:
+
+- **One live `ResizeObserver` per enabled `Grid`:** Zero per-cell observer instances, zero observers on sibling grids without `GridIntersections`, and zero observers remaining after unmount.
+- **Batched per animation frame:** Multiple layout or resize invalidations within a frame coalesce into at most one calculation per animation frame (`requestAnimationFrame`), reading each affected cell at most once and unaffected cells zero times.
+- **Cached across finishes and priority:** Coordinates, surviving arms, and exposed outward directions are cached per `Grid` independently of `finish` and higher-priority winners. Switching `finish`, updating `--mark-*` tokens, changing colors or patterns, fading `--frame-opacity` / `--guide-opacity` to `0`, or changing mark priority performs zero geometry reads, zero recalculations, and zero new observers.
+- **First detector wins:** Mounting a second `<GridIntersections />` inside the same `Grid` logs a development warning and adds zero observers, reads, calculations, or marks. Removing the first transfers ownership cleanly to the next detector without overlapping observers. Nested grids remain completely independent.
+
+## Usage
+
+### Opting one Grid into automatic detection
+
+Mount `<GridIntersections />` as a child of the `Grid` you want to decorate. The default `finish` is `"crosshair"`. Sibling grids without `<GridIntersections />` remain completely unmeasured.
+
+```tsx
+import { Grid, GridCell } from "@/components/ui/shadcn-extended/grid"
+import { GridIntersections } from "@/components/ui/shadcn-extended/grid-intersections"
+
+export function DetectedGrid() {
+  return (
+    <Grid columns={3} rows={2}>
+      <GridCell className="p-4">One</GridCell>
+      <GridCell className="p-4">Two</GridCell>
+      <GridCell className="p-4">Three</GridCell>
+      <GridCell className="p-4">Four</GridCell>
+      <GridCell className="p-4">Five</GridCell>
+      <GridCell className="p-4">Six</GridCell>
+      <GridIntersections />
+    </Grid>
+  )
+}
+```
+
+### Combining finishes and corner priority
+
+At each point, priority resolves in order: explicit `GridMark` (first applicable in JSX order, including CSS-hidden winners), then `Grid`'s `cornerMarks` (including CSS-suppressed corners), then `GridIntersections`.
+
+```tsx
+import { Grid, GridCell, GridMark } from "@/components/ui/shadcn-extended/grid"
+import { GridIntersections } from "@/components/ui/shadcn-extended/grid-intersections"
+
+export function MixedFinishesGrid() {
+  return (
+    <Grid columns={3} rows={2} cornerMarks="crop">
+      <GridCell className="p-4">A</GridCell>
+      <GridCell className="p-4">B</GridCell>
+      <GridCell className="p-4">C</GridCell>
+      <GridCell className="p-4">D</GridCell>
+      <GridCell className="p-4">E</GridCell>
+      <GridCell className="p-4">F</GridCell>
+      <GridMark
+        x={2}
+        y={2}
+        finish="dots"
+        className="[--mark-color:var(--primary)]"
+      />
+      <GridIntersections finish="crosshair" />
+    </Grid>
+  )
+}
+```
+
+### Finishes
+
+| Finish      | Behavior                                                                                             |
+| ----------- | ---------------------------------------------------------------------------------------------------- |
+| `crosshair` | Default. Centers a plus on every eligible unreserved crossing, T-junction, and corner.               |
+| `dots`      | Centers a filled circle (`--mark-dot-size`, independent of `--mark-stroke`) at every eligible point. |
+| `brackets`  | Follows the surviving visible arms: inward L at corners, three arms at Ts, four arms at crossings.   |
+| `extend`    | Draws outward strokes only at exposed perimeter points (2 at corners, 1 at perimeter Ts).            |
+| `crop`      | Draws the same outward perimeter strokes with a `--mark-offset` gap (independent of stroke width).   |
+| `none`      | Paints zero automatic marks while keeping the cached snapshot ready for instant finish switching.    |
+
+## CSS Tokens
+
+`GridIntersections` inherits the same six mark tokens as `CornerMarks` and `GridMark` without touching guide or frame paint:
+
+| Token             | Default        | Notes                                                                |
+| ----------------- | -------------- | -------------------------------------------------------------------- |
+| `--mark-size`     | `12px`         | Crosshair/bracket span and outward arm length for `extend`/`crop`.   |
+| `--mark-stroke`   | `1px`          | Stroke thickness; does not alter dot diameter or crop offset.        |
+| `--mark-color`    | `currentColor` | Stroke or dot color inherited from the Grid or local class override. |
+| `--mark-opacity`  | `1`            | Mark opacity independent of `--guide-opacity` and `--frame-opacity`. |
+| `--mark-dot-size` | `6px`          | Filled circle diameter for `finish="dots"`.                          |
+| `--mark-offset`   | `4px`          | Gap before outward strokes for `finish="crop"`.                      |

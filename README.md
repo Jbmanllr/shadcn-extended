@@ -1,6 +1,6 @@
 # shadcn-extended
 
-shadcn-extended adapts [Base UI](https://base-ui.com) components to viewport width and input capability. The [shadcn/ui](https://ui.shadcn.com) Style Target, `shadcn-extended`, ships 91 registry items. These include 25 public UI components, 13 public hooks, 25 runnable demos and 2 opt-in styles (`adaptive-overlay-css`, `patterns`). The remaining dependencies are 10 internal UI items and 16 libraries.
+shadcn-extended adapts [Base UI](https://base-ui.com) components to viewport width and input capability. The [shadcn/ui](https://ui.shadcn.com) Style Target, `shadcn-extended`, ships 97 registry items. These include 28 public UI components, 13 public hooks, 28 runnable demos and 2 opt-in styles (`adaptive-overlay-css`, `patterns`). The remaining dependencies are 10 internal UI items and 16 libraries.
 
 > **Status:** Pre-release. Requires a `shadcn/ui` Base UI (`base-*`) project targeting `@base-ui/react`. Zero `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.
 
@@ -25,7 +25,7 @@ Open [Adaptive Composer Studio](http://localhost:5173/playgrounds/adaptive) on t
 
 shadcn-extended installs UI files in the `shadcn-extended/` subdirectory of your configured UI directory. With the default alias, import the extended Checkbox from `@/components/ui/shadcn-extended/checkbox`. The stock Checkbox stays at `@/components/ui/checkbox`.
 
-## Components (25 Public UI Components · 91 Registry Items)
+## Components (28 Public UI Components · 97 Registry Items)
 
 ### Tier 1 — Controls, Core Layout, Overlays, Menus, Navigation & Shared Responsive Engine
 
@@ -34,10 +34,13 @@ shadcn-extended installs UI files in the `shadcn-extended/` subdirectory of your
 - [BreadcrumbOverflowList](./docs/components/breadcrumb-overflow-list.mdx) (`breadcrumb-overflow-list`)
 - [ByInput](./docs/components/by-input.mdx) (`by-input`)
 - [Checkbox](./docs/components/extended-checkbox.mdx) (`extended-checkbox`)
+- [Container](./docs/components/container.mdx) (`container`)
 - [CornerMarks](./docs/components/corner-marks.mdx) (`corner-marks`)
 - [DrawerKeyboardShell](./docs/components/drawer-keyboard-shell.mdx) (`drawer-keyboard-shell`)
 - [AlertDrawer](./docs/components/alert-drawer.mdx) (`alert-drawer`)
 - [Drilldown](./docs/components/drilldown.mdx) (`drilldown`)
+- [Grid](./docs/components/grid.mdx) (`grid`)
+- [GridIntersections](./docs/components/grid-intersections.mdx) (`grid-intersections`, experimental)
 - [MenuList](./docs/components/menu-list.mdx) (`menu-list`)
 - [NavLink and NavSection](./docs/components/nav-entries.mdx) (`nav-entries`)
 - [NavigationMenuOverflowList](./docs/components/navigation-menu-overflow-list.mdx) (`navigation-menu-overflow-list`)

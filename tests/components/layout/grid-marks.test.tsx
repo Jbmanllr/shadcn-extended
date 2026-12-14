@@ -1,0 +1,861 @@
+import { Fragment, useState, type CSSProperties } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { render } from "vitest-browser-react"
+import { userEvent } from "vitest/browser"
+
+import { Grid, GridCell, GridMark } from "@/components/ui/shadcn-extended/grid"
+
+import cornerMarksManifest from "../../../registry/shadcn/ui/layout/corner-marks.manifest.json"
+import gridManifest from "../../../registry/shadcn/ui/layout/grid/grid.manifest.json"
+import patternsManifest from "../../../registry/shadcn/styles/patterns.manifest.json"
+import { serializeManifestCssTree } from "../../../scripts/lib/css-syntax.mjs"
+import { runAxe } from "../../setup/axe"
+import {
+  expectFocusRingUnclipped,
+  nextFrames,
+  resetEmulation,
+} from "../../setup/browser-helpers"
+import { createLayoutRuntimeCounter } from "../../setup/layout-runtime-counter"
+
+afterEach(async () => {
+  document.documentElement.classList.remove("dark")
+  document.documentElement.dir = ""
+  await resetEmulation()
+})
+
+function centerOf(el: Element): { readonly x: number; readonly y: number } {
+  const r = el.getBoundingClientRect()
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+}
+
+function buildScriptsDisabledMarkSrcDoc(): string {
+  const markup = renderToStaticMarkup(
+    <div style={{ width: "360px", padding: "24px" }}>
+      <Grid id="ssr-tie-3" columns={3} rows={2} cornerMarks="crop">
+        <GridCell style={{ height: "40px" }}>1</GridCell>
+        <GridCell style={{ height: "40px" }}>2</GridCell>
+        <GridCell style={{ height: "40px" }}>3</GridCell>
+        <GridCell style={{ height: "40px" }}>4</GridCell>
+        <GridCell style={{ height: "40px" }}>5</GridCell>
+        <GridCell style={{ height: "40px" }}>6</GridCell>
+        <GridMark id="ssr-dot" x={4} y={1} finish="dots" />
+        <GridMark id="ssr-cross" x="end" y={1} finish="crosshair" />
+        <GridMark id="ssr-custom" x={2} y={2}>
+          <span style={{ display: "block", width: "10px", height: "10px" }}>
+            *
+          </span>
+        </GridMark>
+      </Grid>
+
+      <Grid
+        id="ssr-implicit"
+        columns={1}
+        guides={false}
+        cornerMarks="crosshair"
+        style={{ marginTop: "24px" }}
+      >
+        <GridCell rowStart={1} style={{ height: "40px" }}>
+          A
+        </GridCell>
+        <GridCell rowStart={1} style={{ height: "40px" }}>
+          B
+        </GridCell>
+        <GridMark id="ssr-imp-2" x={2} y={1} finish="dots" />
+        <GridMark id="ssr-imp-3" x={3} y={1} finish="dots" />
+      </Grid>
+
+      <Grid
+        id="ssr-collapsed"
+        columns={3}
+        rows={1}
+        style={{
+          marginTop: "24px",
+          gridTemplateColumns: "0px 120px 120px",
+        }}
+      >
+        <GridCell style={{ height: "40px" }} />
+        <GridCell style={{ height: "40px" }}>Two</GridCell>
+        <GridCell style={{ height: "40px" }}>Three</GridCell>
+        <GridMark id="ssr-col-2" x={2} y={1} finish="dots" />
+        <GridMark id="ssr-col-missing" x={5} y={1} finish="dots" />
+      </Grid>
+    </div>,
+  )
+
+  const css = [
+    serializeManifestCssTree(patternsManifest.css as Record<string, unknown>),
+    serializeManifestCssTree(
+      cornerMarksManifest.css as Record<string, unknown>,
+    ),
+    serializeManifestCssTree(gridManifest.css as Record<string, unknown>),
+  ].join("\n")
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<style>
+  :root {
+    --background: rgb(255, 255, 255);
+    --foreground: rgb(20, 20, 20);
+    --border: rgb(200, 200, 200);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--background); color: var(--foreground); font: 12px/1.2 sans-serif; }
+  ${css}
+</style>
+</head>
+<body>
+  <script>window.__MARK_SCRIPT_RAN = true;</script>
+  ${markup}
+</body>
+</html>`
+}
+
+describe("GridMark browser runtime", () => {
+  it("places crosshair, dots, and custom symbols on real CSS lines including (4, 3) on 3x2, fractional unequal gutters, dashed guides, padding, nesting, collapsed tracks, and RTL", async () => {
+    function PlacementHarness() {
+      const [dir, setDir] = useState<"ltr" | "rtl">("ltr")
+      const [clicks, setClicks] = useState(0)
+
+      return (
+        <div dir={dir} className="overflow-hidden p-8">
+          <button
+            type="button"
+            data-testid="toggle-dir"
+            onClick={() => setDir((d) => (d === "ltr" ? "rtl" : "ltr"))}
+          >
+            Toggle dir
+          </button>
+          <span data-testid="click-count">{clicks}</span>
+
+          {/* Marked 3x2 grid with fractional unequal gaps & dashed guides */}
+          <div style={{ width: "331px", marginTop: "16px" }}>
+            <Grid
+              data-testid="marked-grid"
+              columns={3}
+              rows={2}
+              style={
+                {
+                  columnGap: "15.5px",
+                  rowGap: "9.5px",
+                  "--guide-style": "dashed",
+                  "--mark-color": "rgb(15, 23, 42)",
+                } as CSSProperties
+              }
+            >
+              <GridCell data-testid="c1" style={{ height: "48px" }}>
+                <a
+                  href="#under-mark"
+                  data-testid="under-link"
+                  onClick={(e) => {
+                    e.preventDefault()
+                    setClicks((n) => n + 1)
+                  }}
+                  className="inline-block p-2 focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  Open
+                </a>
+              </GridCell>
+              <GridCell data-testid="c2" style={{ height: "48px" }}>
+                Two
+              </GridCell>
+              <GridCell data-testid="c3" style={{ height: "48px" }}>
+                Three
+              </GridCell>
+              <GridCell data-testid="c4" style={{ height: "48px" }}>
+                Four
+              </GridCell>
+              <GridCell data-testid="c5" style={{ height: "48px" }}>
+                Five
+              </GridCell>
+              <GridCell data-testid="c6" style={{ height: "48px" }}>
+                Six
+              </GridCell>
+
+              <GridMark data-testid="m-far" x={4} y={3} />
+              <GridMark
+                data-testid="m-center-dot"
+                x={2}
+                y={2}
+                finish="dots"
+                style={
+                  {
+                    "--mark-dot-size": "10px",
+                    "--mark-stroke": "4px",
+                    "--mark-color": "rgb(220, 38, 38)",
+                  } as CSSProperties
+                }
+              />
+              <GridMark data-testid="m-origin" x="start" y="start">
+                <svg
+                  data-testid="m-custom-svg"
+                  width="14"
+                  height="14"
+                  viewBox="0 0 14 14"
+                  aria-hidden="true"
+                >
+                  <circle cx="7" cy="7" r="5" fill="currentColor" />
+                </svg>
+              </GridMark>
+              <GridMark data-testid="m-missing" x={5} y={2} finish="dots" />
+            </Grid>
+          </div>
+
+          {/* Unmarked control with identical geometry */}
+          <div style={{ width: "331px", marginTop: "16px" }}>
+            <Grid
+              data-testid="control-grid"
+              columns={3}
+              rows={2}
+              style={{ columnGap: "15.5px", rowGap: "9.5px" }}
+            >
+              <GridCell data-testid="ctrl-c1" style={{ height: "48px" }}>
+                One
+              </GridCell>
+              <GridCell style={{ height: "48px" }}>Two</GridCell>
+              <GridCell style={{ height: "48px" }}>Three</GridCell>
+              <GridCell style={{ height: "48px" }}>Four</GridCell>
+              <GridCell style={{ height: "48px" }}>Five</GridCell>
+              <GridCell data-testid="ctrl-c6" style={{ height: "48px" }}>
+                Six
+              </GridCell>
+            </Grid>
+          </div>
+
+          {/* Collapsed first column & padded nested grid */}
+          <div style={{ width: "260px", marginTop: "16px" }}>
+            <Grid
+              data-testid="collapsed-grid"
+              columns={3}
+              rows={1}
+              style={{ gridTemplateColumns: "0px 130px 130px" }}
+            >
+              <GridCell style={{ height: "40px" }} />
+              <GridCell style={{ height: "40px" }}>B</GridCell>
+              <GridCell style={{ height: "40px" }}>C</GridCell>
+              <GridMark data-testid="m-collapsed-2" x={2} y={1} finish="dots" />
+              <GridMark
+                data-testid="m-collapsed-missing"
+                x={5}
+                y={1}
+                finish="dots"
+              />
+            </Grid>
+          </div>
+
+          <div style={{ width: "280px", marginTop: "16px" }}>
+            <Grid data-testid="outer-padded" columns={2} className="p-4">
+              <GridCell>
+                <Grid data-testid="inner-nested" columns={2} rows={1}>
+                  <GridCell style={{ height: "36px" }}>N1</GridCell>
+                  <GridCell style={{ height: "36px" }}>N2</GridCell>
+                  <GridMark data-testid="m-nested" x={2} y={1} finish="dots" />
+                </Grid>
+              </GridCell>
+              <GridCell style={{ height: "36px" }}>O2</GridCell>
+              <GridMark data-testid="m-outer" x={3} y={2} />
+            </Grid>
+          </div>
+        </div>
+      )
+    }
+
+    const screen = await render(<PlacementHarness />)
+    await nextFrames(2)
+
+    const gridEl = screen.getByTestId("marked-grid").element()
+    const ctrlEl = screen.getByTestId("control-grid").element()
+    const gridRect = gridEl.getBoundingClientRect()
+    const ctrlRect = ctrlEl.getBoundingClientRect()
+
+    // Marks never add tracks, shift cells, or create page/extra overflow beyond centered 6px edge overhang
+    expect(gridRect.width).toBeCloseTo(ctrlRect.width, 1)
+    expect(gridRect.height).toBeCloseTo(ctrlRect.height, 1)
+    expect(gridEl.scrollWidth).toBeLessThanOrEqual(gridEl.clientWidth + 6)
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(
+      document.documentElement.clientWidth,
+    )
+
+    // Cross at (4, 3) on 3x2 sits at far bottom-right corner with default 12px size
+    const farMark = screen.getByTestId("m-far").element()
+    const farRect = farMark.getBoundingClientRect()
+    const farCenter = centerOf(farMark)
+    expect(farRect.width).toBeCloseTo(12, 0)
+    expect(farRect.height).toBeCloseTo(12, 0)
+    expect(farCenter.x).toBeCloseTo(gridRect.right, 0)
+    expect(farCenter.y).toBeCloseTo(gridRect.bottom, 0)
+
+    // Dot at (2, 2) centers in fractional unequal gutters & honors independent --mark-dot-size (10px)
+    const c1Rect = screen.getByTestId("c1").element().getBoundingClientRect()
+    const c2Rect = screen.getByTestId("c2").element().getBoundingClientRect()
+    const c4Rect = screen.getByTestId("c4").element().getBoundingClientRect()
+    const dotMark = screen.getByTestId("m-center-dot").element()
+    const dotRect = dotMark.getBoundingClientRect()
+    const dotCenter = centerOf(dotMark)
+    expect(dotRect.width).toBeCloseTo(10, 0)
+    expect(dotRect.height).toBeCloseTo(10, 0)
+    expect(dotCenter.x).toBeCloseTo((c1Rect.right + c2Rect.left) / 2, 0)
+    expect(dotCenter.y).toBeCloseTo((c1Rect.bottom + c4Rect.top) / 2, 0)
+
+    // Missing line (5, 2) collapses cleanly to 0x0
+    const missingRect = screen
+      .getByTestId("m-missing")
+      .element()
+      .getBoundingClientRect()
+    expect(missingRect.width).toBe(0)
+    expect(missingRect.height).toBe(0)
+
+    // Collapsed track keeps line 2 visible while line 5 stays 0x0
+    expect(
+      screen.getByTestId("m-collapsed-2").element().getBoundingClientRect()
+        .width,
+    ).toBeGreaterThan(0)
+    expect(
+      screen
+        .getByTestId("m-collapsed-missing")
+        .element()
+        .getBoundingClientRect().width,
+    ).toBe(0)
+
+    // Nested grid resolves marks independently from outer padded grid
+    const innerRect = screen
+      .getByTestId("inner-nested")
+      .element()
+      .getBoundingClientRect()
+    const nestedCenter = centerOf(screen.getByTestId("m-nested").element())
+    expect(nestedCenter.x).toBeCloseTo(innerRect.left + innerRect.width / 2, 0)
+
+    // Link underneath custom origin mark remains clickable and focus ring stays clear
+    const linkEl = screen.getByTestId("under-link").element() as HTMLElement
+    await userEvent.click(linkEl)
+    expect(screen.getByTestId("click-count").element().textContent).toBe("1")
+    linkEl.focus()
+    expectFocusRingUnclipped(linkEl)
+
+    // Marks stay aria-hidden and outside tab order; axe passes
+    for (const mark of Array.from(
+      document.querySelectorAll('[data-slot="grid-mark"]'),
+    )) {
+      expect(mark.getAttribute("aria-hidden")).toBe("true")
+      expect(mark.getAttribute("tabindex")).toBeNull()
+    }
+    const axeResults = await runAxe(gridEl)
+    expect(axeResults.violations).toEqual([])
+
+    // RTL mirrors horizontal mark coordinates: (4, 3) moves to left edge, origin to right edge
+    await userEvent.click(screen.getByTestId("toggle-dir"))
+    await nextFrames(2)
+    const rtlGridRect = gridEl.getBoundingClientRect()
+    const rtlFarCenter = centerOf(farMark)
+    const rtlOriginCenter = centerOf(screen.getByTestId("m-origin").element())
+    expect(rtlFarCenter.x).toBeCloseTo(rtlGridRect.left, 0)
+    expect(rtlOriginCenter.x).toBeCloseTo(rtlGridRect.right, 0)
+  })
+
+  it("resolves implicit-track corner priority in LTR and RTL when pinning and releasing a second card on row 1", async () => {
+    function ImplicitHarness() {
+      const [pinSecond, setPinSecond] = useState(true)
+      const [dir, setDir] = useState<"ltr" | "rtl">("ltr")
+      const [mode, setMode] = useState<"line2" | "line3" | "end">("line2")
+
+      return (
+        <div dir={dir} className="overflow-hidden p-8">
+          <button
+            type="button"
+            data-testid="toggle-pin"
+            onClick={() => setPinSecond((v) => !v)}
+          >
+            Pin
+          </button>
+          <button
+            type="button"
+            data-testid="toggle-dir"
+            onClick={() => setDir((d) => (d === "ltr" ? "rtl" : "ltr"))}
+          >
+            Dir
+          </button>
+          <button
+            type="button"
+            data-testid="mode-2"
+            onClick={() => setMode("line2")}
+          >
+            Line 2
+          </button>
+          <button
+            type="button"
+            data-testid="mode-3"
+            onClick={() => setMode("line3")}
+          >
+            Line 3
+          </button>
+          <button
+            type="button"
+            data-testid="mode-end"
+            onClick={() => setMode("end")}
+          >
+            End
+          </button>
+
+          <div style={{ width: "300px", marginTop: "16px" }}>
+            <Grid
+              data-testid="implicit-grid"
+              columns={1}
+              guides={false}
+              cornerMarks="crosshair"
+              style={{ columnGap: "14.5px", rowGap: "10px" }}
+            >
+              <GridCell rowStart={1} style={{ height: "40px" }}>
+                Card A
+              </GridCell>
+              <GridCell
+                rowStart={pinSecond ? 1 : "auto"}
+                style={{ height: "40px" }}
+              >
+                Card B
+              </GridCell>
+              {mode === "line2" ? (
+                <GridMark data-testid="active-mark" x={2} y={1} finish="dots" />
+              ) : null}
+              {mode === "line3" ? (
+                <GridMark data-testid="active-mark" x={3} y={1} finish="dots" />
+              ) : null}
+              {mode === "end" ? (
+                <GridMark
+                  data-testid="active-mark"
+                  x="end"
+                  y={1}
+                  finish="dots"
+                />
+              ) : null}
+            </Grid>
+          </div>
+        </div>
+      )
+    }
+
+    const screen = await render(<ImplicitHarness />)
+    await nextFrames(2)
+
+    const gridEl = screen.getByTestId("implicit-grid").element()
+    const checkCornerSeHidden = () => {
+      const cm = gridEl.querySelector('[data-slot="corner-marks"]')!
+      return (
+        getComputedStyle(cm).getPropertyValue("--_corner-start-end").trim() ===
+        "transparent"
+      )
+    }
+
+    for (const direction of ["ltr", "rtl"] as const) {
+      if (direction === "rtl") {
+        await userEvent.click(screen.getByTestId("toggle-dir"))
+        await nextFrames(2)
+      }
+
+      // Pinned (2 columns: 1 declared + 1 implicit)
+      await userEvent.click(screen.getByTestId("mode-2"))
+      await nextFrames(2)
+      const pinnedGridRect = gridEl.getBoundingClientRect()
+      const line2Mark = screen.getByTestId("active-mark").element()
+      const line2Center = centerOf(line2Mark)
+      expect(line2Mark.getBoundingClientRect().width).toBeGreaterThan(0)
+      expect(line2Center.x).toBeGreaterThan(pinnedGridRect.left + 10)
+      expect(line2Center.x).toBeLessThan(pinnedGridRect.right - 10)
+      expect(checkCornerSeHidden()).toBe(false)
+
+      await userEvent.click(screen.getByTestId("mode-3"))
+      await nextFrames(2)
+      const line3Mark = screen.getByTestId("active-mark").element()
+      expect(line3Mark.getBoundingClientRect().width).toBeGreaterThan(0)
+      expect(checkCornerSeHidden()).toBe(true)
+
+      await userEvent.click(screen.getByTestId("mode-end"))
+      await nextFrames(2)
+      expect(checkCornerSeHidden()).toBe(true)
+
+      // Release second card's rowStart (back to 1 column)
+      await userEvent.click(screen.getByTestId("toggle-pin"))
+      await nextFrames(2)
+
+      // `end` still tracks outer edge and suppresses corner
+      const endCenter = centerOf(screen.getByTestId("active-mark").element())
+      const releasedRect = gridEl.getBoundingClientRect()
+      expect(endCenter.x).toBeCloseTo(
+        direction === "ltr" ? releasedRect.right : releasedRect.left,
+        0,
+      )
+      expect(checkCornerSeHidden()).toBe(true)
+
+      // Line 2 now replaces the corner
+      await userEvent.click(screen.getByTestId("mode-2"))
+      await nextFrames(2)
+      expect(
+        screen.getByTestId("active-mark").element().getBoundingClientRect()
+          .width,
+      ).toBeGreaterThan(0)
+      expect(checkCornerSeHidden()).toBe(true)
+
+      // Line 3 disappears (0x0) and restores corner
+      await userEvent.click(screen.getByTestId("mode-3"))
+      await nextFrames(2)
+      expect(
+        screen.getByTestId("active-mark").element().getBoundingClientRect()
+          .width,
+      ).toBe(0)
+      expect(checkCornerSeHidden()).toBe(false)
+
+      // Re-pin before next direction loop
+      await userEvent.click(screen.getByTestId("toggle-pin"))
+      await nextFrames(2)
+    }
+  })
+
+  it("resolves arbitrary JSX-order ties, CSS-hidden reservation, removal release, suppressed corners, and scripts-disabled first paint", async () => {
+    function TieHarness() {
+      const [cols, setCols] = useState(3)
+      const [reversed, setReversed] = useState(false)
+      const [hideWinnerCss, setHideWinnerCss] = useState(false)
+      const [removeWinnerJsx, setRemoveWinnerJsx] = useState(false)
+
+      const dot = (
+        <GridMark
+          key="dot"
+          data-testid="tie-dot"
+          x={4}
+          y={1}
+          finish="dots"
+          className={hideWinnerCss ? "hidden" : undefined}
+        />
+      )
+      const cross = (
+        <GridMark
+          key="cross"
+          data-testid="tie-cross"
+          x="end"
+          y={1}
+          finish="crosshair"
+        />
+      )
+
+      return (
+        <div className="p-8">
+          <button type="button" data-testid="cols-2" onClick={() => setCols(2)}>
+            2
+          </button>
+          <button type="button" data-testid="cols-3" onClick={() => setCols(3)}>
+            3
+          </button>
+          <button type="button" data-testid="cols-4" onClick={() => setCols(4)}>
+            4
+          </button>
+          <button
+            type="button"
+            data-testid="toggle-order"
+            onClick={() => setReversed((v) => !v)}
+          >
+            Order
+          </button>
+          <button
+            type="button"
+            data-testid="toggle-css-hide"
+            onClick={() => setHideWinnerCss((v) => !v)}
+          >
+            CSS Hide
+          </button>
+          <button
+            type="button"
+            data-testid="toggle-jsx-remove"
+            onClick={() => setRemoveWinnerJsx((v) => !v)}
+          >
+            JSX Remove
+          </button>
+
+          <div style={{ width: "360px", marginTop: "16px" }}>
+            <Grid
+              data-testid="tie-grid"
+              columns={cols}
+              rows={2}
+              cornerMarks="crop"
+              className="[--corner-start-start:transparent]"
+            >
+              <GridCell style={{ height: "40px" }}>1</GridCell>
+              <GridCell style={{ height: "40px" }}>2</GridCell>
+              <GridCell style={{ height: "40px" }}>3</GridCell>
+              <GridCell style={{ height: "40px" }}>4</GridCell>
+              {reversed
+                ? [cross, removeWinnerJsx ? null : dot]
+                : [removeWinnerJsx ? null : dot, cross]}
+              {/* Explicit mark still permitted on a CSS-suppressed corner */}
+              <GridMark
+                data-testid="suppressed-corner-mark"
+                x="start"
+                y="start"
+                finish="dots"
+              />
+            </Grid>
+          </div>
+        </div>
+      )
+    }
+
+    const screen = await render(<TieHarness />)
+    await nextFrames(2)
+
+    const widthOf = (id: string) =>
+      screen.getByTestId(id).element().getBoundingClientRect().width
+
+    // Explicit mark permitted on CSS-suppressed start-start corner
+    expect(widthOf("suppressed-corner-mark")).toBeGreaterThan(0)
+
+    // Order: dot(4, 1) before cross(end, 1) across 3 -> 4 -> 2 -> 3
+    expect(widthOf("tie-dot")).toBeGreaterThan(0)
+    expect(widthOf("tie-cross")).toBe(0)
+
+    await userEvent.click(screen.getByTestId("cols-4"))
+    await nextFrames(2)
+    expect(widthOf("tie-dot")).toBeGreaterThan(0)
+    expect(widthOf("tie-cross")).toBeGreaterThan(0)
+
+    await userEvent.click(screen.getByTestId("cols-2"))
+    await nextFrames(2)
+    expect(widthOf("tie-dot")).toBe(0)
+    expect(widthOf("tie-cross")).toBeGreaterThan(0)
+
+    await userEvent.click(screen.getByTestId("cols-3"))
+    await nextFrames(2)
+    expect(widthOf("tie-dot")).toBeGreaterThan(0)
+    expect(widthOf("tie-cross")).toBe(0)
+
+    // CSS-hidden winner leaves a blank reserved point (cross stays 0)
+    await userEvent.click(screen.getByTestId("toggle-css-hide"))
+    await nextFrames(2)
+    expect(widthOf("tie-dot")).toBe(0)
+    expect(widthOf("tie-cross")).toBe(0)
+
+    // JSX removal releases the point immediately so cross appears
+    await userEvent.click(screen.getByTestId("toggle-jsx-remove"))
+    await nextFrames(2)
+    expect(widthOf("tie-cross")).toBeGreaterThan(0)
+
+    // Restore dot and reverse JSX order: only ties change (at 3 cols cross wins; at 4 cols both appear)
+    await userEvent.click(screen.getByTestId("toggle-css-hide"))
+    await userEvent.click(screen.getByTestId("toggle-jsx-remove"))
+    await userEvent.click(screen.getByTestId("toggle-order"))
+    await nextFrames(2)
+    expect(widthOf("tie-cross")).toBeGreaterThan(0)
+    expect(widthOf("tie-dot")).toBe(0)
+
+    await userEvent.click(screen.getByTestId("cols-4"))
+    await nextFrames(2)
+    expect(widthOf("tie-cross")).toBeGreaterThan(0)
+    expect(widthOf("tie-dot")).toBeGreaterThan(0)
+
+    // Scripts-disabled iframe verifies initial CSS paint without any client JS
+    const iframe = document.createElement("iframe")
+    iframe.setAttribute("sandbox", "allow-same-origin")
+    iframe.style.width = "480px"
+    iframe.style.height = "360px"
+    document.body.appendChild(iframe)
+    try {
+      await new Promise<void>((resolve) => {
+        iframe.addEventListener("load", () => resolve(), { once: true })
+        iframe.srcdoc = buildScriptsDisabledMarkSrcDoc()
+      })
+      const doc = iframe.contentDocument!
+      const win = iframe.contentWindow as Window & {
+        __MARK_SCRIPT_RAN?: boolean
+      }
+      expect(win.__MARK_SCRIPT_RAN).toBeUndefined()
+      expect(
+        doc.getElementById("ssr-dot")!.getBoundingClientRect().width,
+      ).toBeGreaterThan(0)
+      expect(
+        doc.getElementById("ssr-cross")!.getBoundingClientRect().width,
+      ).toBe(0)
+      expect(
+        doc.getElementById("ssr-custom")!.getBoundingClientRect().width,
+      ).toBeGreaterThan(0)
+      expect(
+        doc.getElementById("ssr-col-2")!.getBoundingClientRect().width,
+      ).toBeGreaterThan(0)
+      expect(
+        doc.getElementById("ssr-col-missing")!.getBoundingClientRect().width,
+      ).toBe(0)
+    } finally {
+      iframe.remove()
+    }
+  })
+
+  it("moves responsive x/y in both modes, keeps keyed-fragment input identity on mark removal, and counts zero runtime reads/observers", async () => {
+    const counter = createLayoutRuntimeCounter()
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    try {
+      function ResponsiveAndKeyedHarness() {
+        const [width, setWidth] = useState(320)
+        const [showMark, setShowMark] = useState(true)
+        const [markColor, setMarkColor] = useState("rgb(15, 23, 42)")
+
+        return (
+          <div className="p-6">
+            <button
+              type="button"
+              data-testid="set-wide"
+              onClick={() => setWidth(560)}
+            >
+              Wide
+            </button>
+            <button
+              type="button"
+              data-testid="set-narrow"
+              onClick={() => setWidth(320)}
+            >
+              Narrow
+            </button>
+            <button
+              type="button"
+              data-testid="remove-mark"
+              onClick={() => setShowMark(false)}
+            >
+              Remove mark
+            </button>
+            <button
+              type="button"
+              data-testid="recolor"
+              onClick={() => setMarkColor("rgb(29, 78, 216)")}
+            >
+              Recolor
+            </button>
+
+            <div style={{ width: `${width}px`, marginTop: "12px" }}>
+              <Grid
+                data-testid="resp-grid"
+                columns={4}
+                rows={2}
+                cornerMarks="crosshair"
+                style={{ "--mark-color": markColor } as CSSProperties}
+              >
+                <Fragment key="marks">
+                  {showMark ? (
+                    <GridMark
+                      key="item"
+                      data-testid="resp-mark"
+                      x={{ base: 2, md: 4 }}
+                      y={{ base: 1, lg: "end" }}
+                      finish="dots"
+                    />
+                  ) : null}
+                </Fragment>
+                <Fragment key="fields">
+                  <GridCell key="item" className="p-2">
+                    <input
+                      data-testid="keyed-input"
+                      aria-label="Keyed field"
+                      defaultValue="hello"
+                    />
+                  </GridCell>
+                </Fragment>
+                <GridCell style={{ height: "40px" }}>2</GridCell>
+                <GridCell style={{ height: "40px" }}>3</GridCell>
+                <GridCell style={{ height: "40px" }}>4</GridCell>
+              </Grid>
+            </div>
+
+            <div style={{ width: `${width}px`, marginTop: "12px" }}>
+              <Grid
+                data-testid="vp-grid"
+                columns={4}
+                rows={2}
+                responsive="viewport"
+              >
+                <GridCell style={{ height: "36px" }}>V1</GridCell>
+                <GridCell style={{ height: "36px" }}>V2</GridCell>
+                <GridCell style={{ height: "36px" }}>V3</GridCell>
+                <GridCell style={{ height: "36px" }}>V4</GridCell>
+                <GridMark<"viewport">
+                  data-testid="vp-mark"
+                  x={{ base: 2, md: 4 }}
+                  y={1}
+                  finish="dots"
+                />
+              </Grid>
+            </div>
+          </div>
+        )
+      }
+
+      const screen = await render(<ResponsiveAndKeyedHarness />)
+      await nextFrames(2)
+
+      // Responsive mark alone on fixed tracks adds 0 grid-scope wrappers
+      const respGrid = screen.getByTestId("resp-grid").element()
+      expect(respGrid.closest('[data-slot="grid-scope"]')).toBeNull()
+
+      // Below md (320px < 448px): mark at x=2, y=1
+      const narrowPos = counter.whilePaused(() => {
+        const g = respGrid.getBoundingClientRect()
+        const m = centerOf(screen.getByTestId("resp-mark").element())
+        return {
+          relX: (m.x - g.left) / g.width,
+          relY: (m.y - g.top) / g.height,
+        }
+      })
+      expect(narrowPos.relX).toBeCloseTo(0.25, 1)
+      expect(narrowPos.relY).toBeCloseTo(0, 1)
+
+      // Edit and select text in keyed fragment input
+      const inputBefore = counter.whilePaused(() => {
+        const el = screen
+          .getByTestId("keyed-input")
+          .element() as HTMLInputElement
+        el.focus()
+        el.value = "edited-value"
+        el.setSelectionRange(2, 6)
+        return el
+      })
+
+      // Widen above lg (560px >= 512px): mark moves to x=4, y=end
+      await userEvent.click(screen.getByTestId("set-wide"))
+      await nextFrames(2)
+      const widePos = counter.whilePaused(() => {
+        const g = respGrid.getBoundingClientRect()
+        const m = centerOf(screen.getByTestId("resp-mark").element())
+        return {
+          relX: (m.x - g.left) / g.width,
+          relY: (m.y - g.top) / g.height,
+        }
+      })
+      expect(widePos.relX).toBeCloseTo(0.75, 1)
+      expect(widePos.relY).toBeCloseTo(1, 1)
+
+      // Recolor and remove the ONLY responsive mark: input DOM node, value, focus, and selection survive
+      await userEvent.click(screen.getByTestId("recolor"))
+      await userEvent.click(screen.getByTestId("remove-mark"))
+      await nextFrames(2)
+
+      counter.whilePaused(() => {
+        const inputAfter = screen
+          .getByTestId("keyed-input")
+          .element() as HTMLInputElement
+        expect(inputAfter).toBe(inputBefore)
+        expect(inputAfter.value).toBe("edited-value")
+        expect(inputAfter.selectionStart).toBe(2)
+        expect(inputAfter.selectionEnd).toBe(6)
+      })
+      expect(errorSpy).not.toHaveBeenCalled()
+
+      expect(counter.snapshot()).toEqual({
+        geometryReads: 0,
+        observers: 0,
+        subscriptions: 0,
+      })
+
+      // Negative control
+      respGrid.getBoundingClientRect()
+      expect(counter.snapshot().geometryReads).toBeGreaterThanOrEqual(1)
+    } finally {
+      errorSpy.mockRestore()
+      counter.restore()
+    }
+  })
+})

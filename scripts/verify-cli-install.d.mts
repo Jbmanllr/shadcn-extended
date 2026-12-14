@@ -121,6 +121,20 @@ export interface ForbiddenInstalledPackageHit {
   readonly forbiddenPkg: string
 }
 
+export function collectAllowedHostExtendedBasenames(
+  itemNames: readonly string[],
+  registryObj?: {
+    readonly items: readonly Record<string, unknown>[]
+  },
+): Set<string>
+
+export function indexInstalledFilesByBasename(options: {
+  readonly installedFiles: readonly string[]
+  readonly uiDir: string
+  readonly itemLabel: string
+  readonly allowedHostExtendedBasenames?: ReadonlySet<string> | undefined
+}): Map<string, string[]>
+
 export function findForbiddenInstalledPackages(
   installedDeps: Iterable<string>,
   forbidPackageJsonDeps: readonly string[],
@@ -130,6 +144,8 @@ export interface IsolatedCapabilityFixtureSpec {
   readonly name: string
   readonly itemName?: string | undefined
   readonly itemNames?: readonly string[] | undefined
+  readonly sequentialSteps?: boolean | undefined
+  readonly installSteps?: readonly (readonly string[])[] | undefined
   readonly itemKind?: "ui" | "hook" | "style" | undefined
   readonly style?: string | undefined
   readonly aliasMode?: "standard" | "tilde" | undefined
@@ -207,6 +223,14 @@ export function buildActionBarSmokeSource(
 ): string
 
 export function buildCornerMarksSmokeSource(
+  componentsJson: FixtureConfig["componentsJson"],
+): string
+
+export function buildGridSmokeSource(
+  componentsJson: FixtureConfig["componentsJson"],
+): string
+
+export function buildGridIntersectionsSmokeSource(
   componentsJson: FixtureConfig["componentsJson"],
 ): string
 

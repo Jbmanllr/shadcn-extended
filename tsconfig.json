@@ -22,6 +22,8 @@
         "./registry/shadcn/ui/controls/*",
         "./registry/shadcn/ui/foundation/*",
         "./registry/shadcn/ui/layout/*",
+        "./registry/shadcn/ui/layout/grid/*",
+        "./registry/shadcn/ui/layout/grid-intersections/*",
         "./registry/shadcn/ui/overlays/*",
         "./registry/shadcn/ui/menus/*",
         "./registry/shadcn/ui/pickers/*",

@@ -131,6 +131,8 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
       "./registry/shadcn/ui/controls/*",
       "./registry/shadcn/ui/foundation/*",
       "./registry/shadcn/ui/layout/*",
+      "./registry/shadcn/ui/layout/grid/*",
+      "./registry/shadcn/ui/layout/grid-intersections/*",
       "./registry/shadcn/ui/overlays/*",
       "./registry/shadcn/ui/menus/*",
       "./registry/shadcn/ui/pickers/*",
@@ -236,6 +238,12 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
     expect(
       resolveChunk("registry/shadcn/examples/layout/by-input-demo.tsx"),
     ).toBe("registry-foundation")
+    expect(resolveChunk("registry/shadcn/ui/layout/container.tsx")).toBe(
+      "registry-foundation",
+    )
+    expect(
+      resolveChunk("registry/shadcn/examples/layout/container-demo.tsx"),
+    ).toBe("registry-foundation")
     expect(resolveChunk("registry/shadcn/ui/layout/corner-marks.tsx")).toBe(
       "registry-foundation",
     )
@@ -247,6 +255,22 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
     )
     expect(
       resolveChunk("registry/shadcn/examples/layout/section-demo.tsx"),
+    ).toBe("registry-foundation")
+    expect(resolveChunk("registry/shadcn/ui/layout/grid/grid.tsx")).toBe(
+      "registry-foundation",
+    )
+    expect(resolveChunk("registry/shadcn/examples/layout/grid-demo.tsx")).toBe(
+      "registry-foundation",
+    )
+    expect(
+      resolveChunk(
+        "registry/shadcn/ui/layout/grid-intersections/grid-intersections.tsx",
+      ),
+    ).toBe("registry-foundation")
+    expect(
+      resolveChunk(
+        "registry/shadcn/examples/layout/grid-intersections-demo.tsx",
+      ),
     ).toBe("registry-foundation")
   })
 

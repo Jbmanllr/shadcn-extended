@@ -256,6 +256,26 @@ function requiredCases(unit: boolean) {
 
 const requiredLayoutMeasurements = new Map<string, string[]>([
   [
+    "tests/unit/layout/container.test.tsx",
+    [
+      "Container SSR markup, polymorphism, reserved attributes, and budgets > counts zero edge wrappers, zero excluded-side elements, and ADR-0035 corner element counts across three Container hosts (with negative controls)",
+      "Container SSR markup, polymorphism, reserved attributes, and budgets > emits zero React Flight client references and zero client bytes for server-only Container compositions against a positive client control",
+      "Container SSR markup, polymorphism, reserved attributes, and budgets > ships zero edge-only client JS bytes and stays within ADR-0035 gzip-9 CSS, direct client JS delta, and raw HTML budgets (with negative controls)",
+      "Container SSR markup, polymorphism, reserved attributes, and budgets > keeps container.manifest.json CSS mirrored once in root and docs stylesheets and enforces corner-marks-only capability isolation (with negative controls)",
+    ],
+  ],
+  [
+    "tests/components/layout/container.test.tsx",
+    [
+      "Container browser runtime > centers up to --container-7xl with zero padding, honors inherited --layout-max-width, uncapped siblings, inline-start alignment in LTR and RTL, and fixed rails around narrowed articles",
+      "Container browser runtime > compares neutral div vs named nav host, verifies all nine hosts, form refs/events, spread protection, separate HTML validation, and axe",
+      "Container browser runtime > resolves Frame Rails, RTL start/end side swaps, inherited and local tokens, dotted/dashed styles, opacity fading, logical side visibility, and light/dark themes",
+      "Container browser runtime > matches standalone CornerMarks geometry, edge widths, logical RTL suppression, opaque joins, fractional bounds, clipping, 320px clearance, and 1x/2x paint",
+      "Container browser runtime > composes article alone and with Section + dotted patterns across hydration, resize, padding transfer, 448px query width, 0/1/4px rails, focused editing, and edge links",
+      "Container browser runtime > counts zero edge wrappers, excluded-side elements, geometry reads, observers, subscriptions, and color-only layouts across three Containers (with negative controls)",
+    ],
+  ],
+  [
     "tests/unit/layout/corner-marks.test.tsx",
     [
       "CornerMarks markup and budgets > counts zero elements when omitted and one span when enabled across three boxes",
@@ -288,6 +308,117 @@ const requiredLayoutMeasurements = new Map<string, string[]>([
       "Section browser runtime > preserves bounds, 448px query width, input identity, focus, and edge link clicks across hydration and themes",
       "Section browser runtime > distinguishes a single shared translucent join from gaps, adjacent lines, and dark overlaps at fractional widths and densities",
       "Section browser runtime > counts zero edge wrappers, excluded-side elements, geometry reads, observers, and subscriptions across three Section hosts (with negative controls)",
+    ],
+  ],
+  [
+    "tests/unit/layout/grid.test.tsx",
+    [
+      "Grid render, page-edge, and CornerMarks budgets (GR, PE, CM) > keeps 10x10=18, 30x30=58, 100x100=198 boundaries across empty, full, and first-cell-pinned grids, and 20x10 100x2-col spans=28",
+      "Grid render, page-edge, and CornerMarks budgets (GR, PE, CM) > enforces GR1 row evaluation ceiling, GR7 excluded-axis counts on 12x3 (13/11/2/0), GR11/GR13, PE1/PE2, and CM1-CM3 across three Grids with +1 negative controls",
+      "Grid render, page-edge, and CornerMarks budgets (GR, PE, CM) > emits zero React Flight client references against a positive client control",
+      "Grid render, page-edge, and CornerMarks budgets (GR, PE, CM) > ships zero detector, Section, Container, Sheet, or Base UI bytes in production Rolldown bundles",
+    ],
+  ],
+  [
+    "tests/components/layout/grid.test.tsx",
+    [
+      "Grid browser runtime > starts transparent and unpadded, flows 6 cards into 3x2, extends rows={2} to 4 and restores, and clamps/releases placement in LTR and RTL with centered fractional unequal gaps",
+      "Grid browser runtime > renders independent frame and guides, stroke styles, inherited/local tokens, logical side visibility, nested geometry reset, 3:1 guide contrast, patterns, and CornerMarks",
+      "Grid browser runtime > preserves HTML validity, axe accessibility, paired list roles, interactive links/buttons, form defaults, reading order, and focus clearance",
+      "Grid browser runtime > matches scripts-disabled first paint, preserves focused input identity/edits/selection across hydration and updates, and counts zero runtime reads, observers, and subscriptions",
+    ],
+  ],
+  [
+    "tests/unit/layout/grid-intersections.test.tsx",
+    [
+      "GridIntersections SSR markup, decoration seam, and 28-guide stability > marks GridIntersections with GRID_DECORATION_MARKER and keeps 28 guides on 20x10 with 100 two-column spans for 0, 1, or 2 detectors",
+      "GridIntersections capability isolation, CSS mirrors, Flight control, and Rolldown bundle budgets > serves as the positive React Flight client control while base Grid emits zero client references",
+      "GridIntersections capability isolation, CSS mirrors, Flight control, and Rolldown bundle budgets > compares empty, base Grid, and detector production Rolldown builds and proves bundle isolation with detector as positive control",
+      "GridIntersections ADR-0036 counter controls (GI1-GI19) > passes at exact GI1-GI19 ceilings and rejects every +1 excess operation across all 19 counters",
+    ],
+  ],
+  [
+    "tests/components/layout/grid-intersections.test.tsx",
+    [
+      "GridIntersections browser runtime > detects 12/6/4/2 frame and 12/8/6/4 guide counts, ignores Section rules, honors visibility, opacity-zero, and stroke gaps",
+      "GridIntersections browser runtime > renders all six finishes with 14 outward strokes at 10 points, six tokens, cached switches, and resize during crop",
+      "GridIntersections browser runtime > honors asymmetric segmented insets on frameless 2x2 in LTR and RTL, unequal gutters, and whole vs segmented insets",
+      "GridIntersections browser runtime > enforces GridMark > cornerMarks > automatic priority with CSS-hidden winners, suppressed corners, and zero reads",
+      "GridIntersections browser runtime > keeps first detector active with dev warning, transfers ownership, isolates nested Grids, and skips scripts-disabled marks",
+      "GridIntersections browser runtime > follows cell layout changes, preserves focused input/selection across keyed fragments and patterns, links, focus, and axe",
+      "GridIntersections browser runtime > enforces ADR-0036 GI1-GI19 limits across mount, resizes, paint/opacity/token controls, teardown, and +1 negative controls",
+    ],
+  ],
+  [
+    "tests/unit/layout/grid-clipping.test.tsx",
+    [
+      "Grid clipping & segmentedGuides contracts > resolves segmentedGuides only on enabled guide axes and emits 3, 3, 5, 5, and 7 runs on 3x2 including empty tracks",
+      "Grid clipping & segmentedGuides contracts > enforces solid start requirements in types, warns in dev only for untyped missing starts, accepts explicit auto silently, and rejects forged cut props",
+      "Grid clipping & segmentedGuides contracts > clips only enabled axes on a positioned 2x2 span, enforces V1 clipping, out-of-range release, and tall-to-wide flips",
+      "Grid clipping & segmentedGuides contracts > resolves responsive Resolution Cascade tiers, inherited starts, tall-to-wide flips, and widest-only eligibility in planGridClipping",
+      "Grid clipping & segmentedGuides contracts > supports direct declarations, arrays, .map(), nested fragments with repeated local keys, async children inside cell, and conceals custom wrapper components",
+      "Grid clipping & segmentedGuides contracts > keeps overlapping cuts combined cleanly, preserves ADR-0013 purity, and keeps manifest CSS mirrored with zero polygons",
+      "Grid clipping & inset budgets (GR9, GR14, 20x10 census) > enforces zero scopes, zero ineligible cut geometry/elements/inline styles, and zero asymmetric-inset extra elements with +1 negative controls",
+      "Grid clipping & inset budgets (GR9, GR14, 20x10 census) > separates content, guide, cut, shared CSS, and inline costs across 0, 2, 10, 50, and 100 positioned cuts on 20x10",
+    ],
+  ],
+  [
+    "tests/components/layout/grid-clipping.test.tsx",
+    [
+      "Grid clipping & inset browser runtime > applies length, percentage, exhausted, and asymmetric LTR/RTL guide insets before clipping and measures from gutter centers",
+      "Grid clipping & inset browser runtime > clips positioned 2x2 spans per axis, transitions 4->2->1->4 columns and tall-to-wide cards, and matches V1 clipping over transparent backgrounds",
+      "Grid clipping & inset browser runtime > handles CSS cut suspend/restore, overlaps, hiding modes, scripts-disabled first paint, and input focus across toggles",
+      "Grid clipping & inset browser runtime > benchmarks 0, 2, 10, 50, and 100 positioned cuts on 20x10 and counts zero client geometry reads, observers, and subscriptions with +1 negative controls",
+    ],
+  ],
+  [
+    "tests/unit/layout/grid-responsive.test.tsx",
+    [
+      "Grid responsive breakpoints, Resolution Cascade, and type contracts > exposes one typed GRID_BREAKPOINTS table with 13 container keys (3xs..7xl) and 5 viewport keys (sm..2xl)",
+      "Grid responsive breakpoints, Resolution Cascade, and type contracts > enforces type contracts for scalars, required base, mode keys, explicit GridCell narrowing, and rejected unknown/inline keys",
+      "Grid responsive breakpoints, Resolution Cascade, and type contracts > warns in development on invalid numeric entries at responsive tiers, falls back cleanly, and recovers at the next tier while keeping positive out-of-range values valid",
+      "Grid responsive breakpoints, Resolution Cascade, and type contracts > enforces scope wrapper budgets (0 static/viewport, 1 container including responsive child in fixed Grid), styles grid-scope via scopeClassName, and releases out-of-range colStart per tier without flattening keyed fragments",
+      "Grid responsive breakpoints, Resolution Cascade, and type contracts > enforces responsive Grid render budgets (single guide set, unchanged-geometry reuse, 0 corner/square extras, 0 subscriptions, 0 Flight client refs) with +1 negative controls",
+      "Grid responsive breakpoints, Resolution Cascade, and type contracts > compiles Tailwind v4 default, overridden (29rem/51rem), removed-variant, and custom container keys (card 22rem / wide 40rem) and verifies @theme static publication against useBreakpointValue",
+    ],
+  ],
+  [
+    "tests/components/layout/grid-responsive.test.tsx",
+    [
+      "Grid responsive runtime and square tracks > reflows 1x6, 2x3, and 3x2 across container and viewport thresholds, nested grids, RTL, and scopeClassName",
+      "Grid responsive runtime and square tracks > clamps 4->2->4 spans, releases out-of-range colStart, and separates implicit columns from rowStart stacking",
+      "Grid responsive runtime and square tracks > renders grid-square native 1x1 references, empty 5x2 slot release, and fixed --grid-gap 84px tracks",
+      "Grid responsive runtime and square tracks > matches scripts-disabled paint, preserves input focus and 448px frame invariance, and counts zero reads",
+    ],
+  ],
+  [
+    "tests/unit/layout/grid-marks.test.tsx",
+    [
+      "GridMark SSR contract, types, validation, and priority wiring > renders aria-hidden grid-mark span with default crosshair, dots, custom children, and spread protection",
+      "GridMark SSR contract, types, validation, and priority wiring > enforces responsive coordinate types, base requirement, registered keys, and explicit mode narrowing",
+      "GridMark SSR contract, types, validation, and priority wiring > warns only in development on invalid scalar/tier coordinates, hides mark, reserves nothing, and recovers at valid tiers",
+      "GridMark SSR contract, types, validation, and priority wiring > supports direct, array, map, and nested fragment declarations, orders probes ahead of marks, and gates CornerMarks cleanly",
+      "GridMark SSR contract, types, validation, and priority wiring > enforces zero scope wrappers for marks, zero unused gutter refs, ADR-0035 3-host corner budgets, and 3-host page-edge budgets (with negative controls)",
+      "GridMark SSR contract, types, validation, and priority wiring > emits zero React Flight client references for Grid + GridMark + Section + Container against a positive client control, and keeps base grid detector-free",
+      "GridMark SSR contract, types, validation, and priority wiring > compares empty vs manually marked production hosts and Geist/Cove layouts across installed source, compressed HTML, shared/inline CSS, client JS, and live elements",
+    ],
+  ],
+  [
+    "tests/components/layout/grid-marks.test.tsx",
+    [
+      "GridMark browser runtime > places crosshair, dots, and custom symbols on real CSS lines including (4, 3) on 3x2, fractional unequal gutters, dashed guides, padding, nesting, collapsed tracks, and RTL",
+      "GridMark browser runtime > resolves implicit-track corner priority in LTR and RTL when pinning and releasing a second card on row 1",
+      "GridMark browser runtime > resolves arbitrary JSX-order ties, CSS-hidden reservation, removal release, suppressed corners, and scripts-disabled first paint",
+      "GridMark browser runtime > moves responsive x/y in both modes, keeps keyed-fragment input identity on mark removal, and counts zero runtime reads/observers",
+    ],
+  ],
+  [
+    "tests/components/layout/page-composition.test.tsx",
+    [
+      "Page composition and Cove browser runtime > composes optional Section, Container, and Grid edges, keeps 448px query width at 0/1/4px strokes, and clears outward marks",
+      "Page composition and Cove browser runtime > compares 6-column single grid (2/3/1 spans of 3/2/6) against independent frameless bands under ordinary parent sides and bottom with a text-only band",
+      "Page composition and Cove browser runtime > renders Cove 7/5, 4/4/4, and 2/8/2 bands with collapsing patterned sides, 3 interior + 2 rail marks, rail modes, and 74rem caps",
+      "Page composition and Cove browser runtime > enforces 3-host page edge and ADR-0035 corner runtime budgets (zero reads, observers, subscriptions) with scripts-disabled parity",
     ],
   ],
 ])
@@ -327,7 +458,13 @@ function requiredLayoutCases(unit: boolean) {
     files.map((file) => [file, requiredLayoutMeasurements.get(file) ?? []]),
   )
   const layoutHosts = installedLayoutHosts()
-  for (const slug of ["corner-marks", "section"] as const) {
+  for (const slug of [
+    "container",
+    "corner-marks",
+    "grid",
+    "grid-intersections",
+    "section",
+  ] as const) {
     if (layoutHosts.has(slug)) {
       const file = `${dir}/layout/${slug}.test.tsx`
       required.set(file, requiredLayoutMeasurements.get(file) ?? [])

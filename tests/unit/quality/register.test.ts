@@ -7,16 +7,25 @@ import { overflowLimits } from "../../../scripts/quality/limits"
 const read = (file: string) => readFileSync(file, "utf8")
 const register = read("docs/testing.md")
 const adr = read(pathsAdr)
+const navHosts = new Map([
+  ["navigation-menu", "NavigationMenu"],
+  ["breadcrumb", "Breadcrumb"],
+])
+const allHosts = new Map([
+  ...navHosts,
+  ["corner-marks", "CornerMarks"],
+  ["section", "Section"],
+  ["container", "Container"],
+  ["grid", "Grid"],
+  ["grid-intersections", "GridIntersections"],
+])
 const source = {
   register,
   adr,
   limits: overflowLimits,
   root: JSON.parse(read("package.json")).scripts,
   docs: JSON.parse(read("apps/docs/package.json")).scripts,
-  hosts: new Map([
-    ["navigation-menu", "NavigationMenu"],
-    ["breadcrumb", "Breadcrumb"],
-  ]),
+  hosts: allHosts,
 }
 
 it("checks actual commands, tiers and every shared path against its ADR", () => {
@@ -108,16 +117,13 @@ it("requires a recorded result for each public host within a promoted limit", ()
 })
 
 it("recognizes approved ADR-0032, ADR-0035 and ADR-0036 ceilings and rejects unknown, inflated, or unverified layout rows", () => {
-  const allLayoutHosts = new Map([
-    ...source.hosts,
-    ["corner-marks", "CornerMarks"],
-    ["section", "Section"],
-    ["container", "Container"],
-    ["grid", "Grid"],
-    ["grid-intersections", "GridIntersections"],
-  ])
+  const allLayoutHosts = allHosts
+  const baseWithoutLayout = register.replace(
+    /^\| (?:PE|CM|GR|GI)\d+ .*\n/gm,
+    "",
+  )
   const appendEnforced = (row: string) =>
-    register.replace(/^(\| OV6 .+)$/m, "$1\n" + row)
+    baseWithoutLayout.replace(/^(\| OV6 .+)$/m, "$1\n" + row)
 
   // Valid promoted rows at or below approved ADR ceilings pass when all required hosts are installed
   const validRows = [
@@ -148,7 +154,7 @@ it("recognizes approved ADR-0032, ADR-0035 and ADR-0036 ceilings and rejects unk
   expect(
     registerProblems({
       ...source,
-      hosts: new Map([...source.hosts, ["corner-marks", "CornerMarks"]]),
+      hosts: new Map([...navHosts, ["corner-marks", "CornerMarks"]]),
       register: appendEnforced(validRows[0]),
     }),
   ).not.toEqual([])

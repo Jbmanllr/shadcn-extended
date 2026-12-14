@@ -23,6 +23,7 @@ import {
   loadBuiltRegistryItemsMap,
   validateCapabilityIsolation,
 } from "../../../../scripts/lib/capability-isolation.mjs"
+import { serializeManifestCssTree } from "../../../../scripts/lib/css-syntax.mjs"
 import {
   ROOT_DIR,
   extractImportSpecifiers,
@@ -39,12 +40,14 @@ import {
   buildNavListSmokeSource,
   buildTimePickerSmokeSource,
   buildTimeRangePickerSmokeSource,
+  collectAllowedHostExtendedBasenames,
   collectPrecustomizedHostPrimitives,
   collectTargetRegistryItems,
   createFixtureConfig,
   findForbiddenInstalledPackages,
   findUnrewrittenAliasImports,
   getZeroDepBarHookSpecs,
+  indexInstalledFilesByBasename,
   parseVerifyCliArgs,
   runCommandOrThrow,
   scaffoldPrecustomizedHostPrimitives,
@@ -1186,8 +1189,23 @@ describe("verify-cli-install helpers", () => {
       "patterns-standard",
       "adaptive-dialog-sheet-css-standard",
       "adaptive-dialog-sheet-css-tilde",
+      "container-standard",
+      "container-tilde",
+      "corner-marks-then-container-standard",
+      "container-then-corner-marks-standard",
       "section-standard",
       "section-tilde",
+      "grid-standard",
+      "grid-tilde",
+      "grid-patterns-then-grid",
+      "grid-grid-then-patterns",
+      "corner-container-grid-standard",
+      "corner-container-grid-tilde",
+      "grid-container-corner-standard",
+      "grid-container-corner-tilde",
+      "grid-intersections-standard",
+      "grid-intersections-tilde",
+      "grid-then-grid-intersections",
       "drawer-keyboard-shell-standard",
       "drawer-keyboard-shell-tilde",
       "action-bar-standard",
@@ -1216,8 +1234,12 @@ describe("verify-cli-install helpers", () => {
         mode: "multi-style",
         tier: 1,
         registryObj,
-      }),
-    ).toEqual([])
+      }).map((f) => f.name),
+    ).toEqual([
+      "grid-multi-style-base-vega",
+      "corner-container-grid-multi-style-base-vega",
+      "grid-container-corner-multi-style-base-vega",
+    ])
 
     const tier2T2FromAll = buildIsolatedCapabilityFixtures({
       targets: allTargets,
@@ -1579,5 +1601,188 @@ describe("verify-cli-install helpers", () => {
         },
       ),
     ).toEqual([])
+  })
+
+  it("validates every selector in top-level comma-separated manifest and required CSS rules including nested @container style()", () => {
+    const registryObj = assembleRegistryObject()
+    const targets = collectTargetRegistryItems(registryObj)
+    const fixtures = buildIsolatedCapabilityFixtures({
+      targets,
+      mode: "t2",
+      registryObj,
+    })
+    const gridFixture = fixtures.find((f) => f.name === "grid-standard")
+    expect(gridFixture).toBeDefined()
+
+    const itemsByName = new Map(
+      registryObj.items.map((item) => [item.name, item]),
+    )
+    const combinedGridCss = [
+      gridFixture!.initialCss ?? "",
+      serializeManifestCssTree(itemsByName.get("patterns")?.css),
+      serializeManifestCssTree(itemsByName.get("corner-marks")?.css),
+      serializeManifestCssTree(itemsByName.get("grid")?.css),
+    ].join("\n")
+
+    expect(
+      validateInstalledConsumerCss(combinedGridCss, {
+        requiredCssRules: gridFixture!.requiredCssRules,
+      }),
+    ).toEqual([])
+
+    const missingClippedDashDotCss = combinedGridCss.replace(
+      ', :where([data-slot="grid-guide"][data-axis="vertical"] > [data-grid-stroke])::before',
+      "",
+    )
+    expect(
+      validateInstalledConsumerCss(missingClippedDashDotCss, {
+        requiredCssRules: gridFixture!.requiredCssRules,
+      }),
+    ).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(
+          /missing required selector.*data-grid-stroke.*@container style\(--_g-style: dash-dot\)/i,
+        ),
+      ]),
+    )
+
+    const duplicatedDashDotCss = `${combinedGridCss}\n@layer components { @container style(--_g-style: dash-dot) { :where([data-slot="grid-guide"][data-axis="vertical"])::before { border-inline-start: none; } } }\n`
+    expect(
+      validateInstalledConsumerCss(duplicatedDashDotCss, {
+        requiredCssRules: gridFixture!.requiredCssRules,
+      }),
+    ).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(
+          /duplicate rule.*data-axis="vertical".*@container style\(--_g-style: dash-dot\)/i,
+        ),
+      ]),
+    )
+
+    const directCommaRule = [
+      {
+        atRules: ["@container style(--flag: on)"],
+        selector: ".alpha::before, .beta::before",
+        declarations: { opacity: "0" },
+      },
+    ]
+    expect(
+      validateInstalledConsumerCss(
+        `@container style(--flag: on) { .alpha::before, .beta::before { opacity: 0; } }`,
+        { requiredCssRules: directCommaRule },
+      ),
+    ).toEqual([])
+    expect(
+      validateInstalledConsumerCss(
+        `@container style(--flag: on) { .alpha::before { opacity: 0; } }`,
+        { requiredCssRules: directCommaRule },
+      ),
+    ).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/missing required selector "\.beta::before"/i),
+      ]),
+    )
+  })
+
+  it("allows expected host/extended UI basename coexistence while rejecting duplicate layout or nested extended copies", () => {
+    const registryObj = assembleRegistryObject()
+    const facetedCoexistence = collectAllowedHostExtendedBasenames(
+      ["faceted-filter"],
+      registryObj,
+    )
+    expect([...facetedCoexistence]).toEqual(["checkbox.tsx"])
+
+    const layoutCoexistence = collectAllowedHostExtendedBasenames(
+      ["corner-marks", "container", "grid"],
+      registryObj,
+    )
+    expect([...layoutCoexistence]).toEqual([])
+
+    // Standard @/ alias: stock ui/checkbox.tsx + ui/shadcn-extended/checkbox.tsx coexist cleanly.
+    const standardUiDir = "/tmp/fixture-std/src/components/ui"
+    const standardIndexed = indexInstalledFilesByBasename({
+      installedFiles: [
+        "/tmp/fixture-std/src/index.css",
+        `${standardUiDir}/checkbox.tsx`,
+        `${standardUiDir}/shadcn-extended/checkbox.tsx`,
+        `${standardUiDir}/shadcn-extended/faceted-filter.tsx`,
+      ],
+      uiDir: standardUiDir,
+      itemLabel: "faceted-filter",
+      allowedHostExtendedBasenames: facetedCoexistence,
+    })
+    expect(standardIndexed.get("checkbox.tsx")).toEqual([
+      `${standardUiDir}/checkbox.tsx`,
+      `${standardUiDir}/shadcn-extended/checkbox.tsx`,
+    ])
+
+    // Custom ~/ alias: stock ui-kit/primitives/checkbox.tsx + shadcn-extended/checkbox.tsx coexist cleanly.
+    const tildeUiDir = "/tmp/fixture-tilde/src/ui-kit/primitives"
+    const tildeIndexed = indexInstalledFilesByBasename({
+      installedFiles: [
+        `${tildeUiDir}/checkbox.tsx`,
+        `${tildeUiDir}/shadcn-extended/checkbox.tsx`,
+      ],
+      uiDir: tildeUiDir,
+      itemLabel: "faceted-filter",
+      allowedHostExtendedBasenames: facetedCoexistence,
+    })
+    expect(tildeIndexed.get("checkbox.tsx")).toEqual([
+      `${tildeUiDir}/checkbox.tsx`,
+      `${tildeUiDir}/shadcn-extended/checkbox.tsx`,
+    ])
+
+    // True duplicate layout file inside shadcn-extended/ subdirectories still fails loud.
+    expect(() =>
+      indexInstalledFilesByBasename({
+        installedFiles: [
+          `${standardUiDir}/shadcn-extended/corner-marks.tsx`,
+          `${standardUiDir}/shadcn-extended/layout/corner-marks.tsx`,
+        ],
+        uiDir: standardUiDir,
+        itemLabel: "corner-marks + container + grid",
+        allowedHostExtendedBasenames: layoutCoexistence,
+      }),
+    ).toThrow(/created duplicate file copies for "corner-marks\.tsx"/)
+
+    // Unexpected stock + extended duplicate for a non-coexisting layout file fails loud.
+    expect(() =>
+      indexInstalledFilesByBasename({
+        installedFiles: [
+          `${standardUiDir}/corner-marks.tsx`,
+          `${standardUiDir}/shadcn-extended/corner-marks.tsx`,
+        ],
+        uiDir: standardUiDir,
+        itemLabel: "grid",
+        allowedHostExtendedBasenames: layoutCoexistence,
+      }),
+    ).toThrow(/created duplicate file copies for "corner-marks\.tsx"/)
+
+    // Duplicate copies inside shadcn-extended/ fail even for an allowed coexistence basename.
+    expect(() =>
+      indexInstalledFilesByBasename({
+        installedFiles: [
+          `${standardUiDir}/shadcn-extended/checkbox.tsx`,
+          `${standardUiDir}/shadcn-extended/controls/checkbox.tsx`,
+        ],
+        uiDir: standardUiDir,
+        itemLabel: "faceted-filter",
+        allowedHostExtendedBasenames: facetedCoexistence,
+      }),
+    ).toThrow(/created duplicate file copies for "checkbox\.tsx"/)
+
+    // A third unexpected copy fails even when stock + extended copies are both present.
+    expect(() =>
+      indexInstalledFilesByBasename({
+        installedFiles: [
+          `${standardUiDir}/checkbox.tsx`,
+          `${standardUiDir}/shadcn-extended/checkbox.tsx`,
+          `${standardUiDir}/shadcn-extended/controls/checkbox.tsx`,
+        ],
+        uiDir: standardUiDir,
+        itemLabel: "faceted-filter",
+        allowedHostExtendedBasenames: facetedCoexistence,
+      }),
+    ).toThrow(/created duplicate file copies for "checkbox\.tsx"/)
   })
 })
