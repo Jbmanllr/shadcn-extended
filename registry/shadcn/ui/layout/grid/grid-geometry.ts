@@ -37,20 +37,23 @@ export interface GridDeclarationSummary {
  */
 export function isGridDecorationElement(element: ReactElement): boolean {
   const { type } = element
-  if (typeof type === "function") {
-    return (
-      (type as unknown as Record<symbol, unknown>)[GRID_DECORATION_MARKER] ===
-      true
-    )
-  }
-  if (typeof type === "object" && type !== null) {
-    const ref = type as Record<string | symbol, unknown>
+  if (
+    (typeof type === "function" || typeof type === "object") &&
+    type !== null
+  ) {
+    const ref = type as unknown as Record<string | symbol, unknown>
     if (
       Object.getOwnPropertyDescriptor(ref, "$$typeof")?.value ===
       CLIENT_REFERENCE_SYMBOL
     ) {
       const id = Object.getOwnPropertyDescriptor(ref, "$$id")?.value
       return typeof id === "string" && id.endsWith("#GridIntersections")
+    }
+    if (typeof type === "function") {
+      return (
+        Object.getOwnPropertyDescriptor(ref, GRID_DECORATION_MARKER)?.value ===
+        true
+      )
     }
   }
   return false

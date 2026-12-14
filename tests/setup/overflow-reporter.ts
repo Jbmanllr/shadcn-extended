@@ -328,6 +328,27 @@ const requiredLayoutMeasurements = new Map<string, string[]>([
       "Grid browser runtime > matches scripts-disabled first paint, preserves focused input identity/edits/selection across hydration and updates, and counts zero runtime reads, observers, and subscriptions",
     ],
   ],
+  [
+    "tests/unit/layout/grid-intersections.test.tsx",
+    [
+      "GridIntersections SSR markup, decoration seam, and 28-guide stability > marks GridIntersections with GRID_DECORATION_MARKER and keeps 28 guides on 20x10 with 100 two-column spans for 0, 1, or 2 detectors",
+      "GridIntersections capability isolation, CSS mirrors, Flight control, and Rolldown bundle budgets > serves as the positive React Flight client control while base Grid emits zero client references",
+      "GridIntersections capability isolation, CSS mirrors, Flight control, and Rolldown bundle budgets > compares empty, base Grid, and detector production Rolldown builds and proves bundle isolation with detector as positive control",
+      "GridIntersections ADR-0036 counter controls (GI1-GI19) > passes at exact GI1-GI19 ceilings and rejects every +1 excess operation across all 19 counters",
+    ],
+  ],
+  [
+    "tests/components/layout/grid-intersections.test.tsx",
+    [
+      "GridIntersections browser runtime > detects 12/6/4/2 frame and 12/8/6/4 guide counts, ignores Section rules, honors visibility, opacity-zero, and stroke gaps",
+      "GridIntersections browser runtime > renders all six finishes with 14 outward strokes at 10 points, six tokens, cached switches, and resize during crop",
+      "GridIntersections browser runtime > honors asymmetric segmented insets on frameless 2x2 in LTR and RTL, unequal gutters, and whole vs segmented insets",
+      "GridIntersections browser runtime > enforces GridMark > cornerMarks > automatic priority with CSS-hidden winners, suppressed corners, and zero reads",
+      "GridIntersections browser runtime > keeps first detector active with dev warning, transfers ownership, isolates nested Grids, and skips scripts-disabled marks",
+      "GridIntersections browser runtime > follows cell layout changes, preserves focused input/selection across keyed fragments and patterns, links, focus, and axe",
+      "GridIntersections browser runtime > enforces ADR-0036 GI1-GI19 limits across mount, resizes, paint/opacity/token controls, teardown, and +1 negative controls",
+    ],
+  ],
 ])
 
 export function verifyLayoutCases(
@@ -369,6 +390,7 @@ function requiredLayoutCases(unit: boolean) {
     "container",
     "corner-marks",
     "grid",
+    "grid-intersections",
     "section",
   ] as const) {
     if (layoutHosts.has(slug)) {

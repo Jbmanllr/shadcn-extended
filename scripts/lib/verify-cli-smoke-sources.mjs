@@ -34,6 +34,33 @@ export function GridSmoke() {
 `
 }
 
+export function buildGridIntersectionsSmokeSource(componentsJson) {
+  return `import { Grid, GridCell } from "${componentsJson.aliases.ui}/shadcn-extended/grid"
+import { GRID_INTERSECTIONS_FINISHES, GridIntersections } from "${componentsJson.aliases.ui}/shadcn-extended/grid-intersections"
+export function GridIntersectionsSmoke() {
+  return (
+    <div>
+      <Grid columns={3} rows={2} cornerMarks="crop">
+        <GridCell>One</GridCell>
+        <GridCell>Two</GridCell>
+        <GridCell pattern="hatched">Three</GridCell>
+        <GridCell>Four</GridCell>
+        <GridCell colSpan={2}>Five</GridCell>
+        <GridIntersections finish={GRID_INTERSECTIONS_FINISHES[1]} />
+      </Grid>
+      <Grid columns={2} rows={2}>
+        <GridCell>A</GridCell>
+        <GridCell>B</GridCell>
+        <GridCell>C</GridCell>
+        <GridCell>D</GridCell>
+        <GridIntersections />
+      </Grid>
+    </div>
+  )
+}
+`
+}
+
 export function buildAdaptiveDialogSheetCssSmokeSource(componentsJson) {
   return [
     `import { Adaptive } from "${componentsJson.aliases.ui}/shadcn-extended/adaptive"`,

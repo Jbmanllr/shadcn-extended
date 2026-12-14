@@ -707,4 +707,378 @@
     background-color: transparent;
     padding: 0px;
   }
+
+  :where([data-slot="grid-intersections"]) {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    user-select: none;
+    overflow: visible;
+    z-index: 4;
+  }
+
+  :where([data-slot="grid-cell"][data-gi-anchor]) {
+    anchor-name: var(--_gi-anchor);
+  }
+
+  :where([data-grid-probes]) {
+    --_gi-fbs: var(
+      --frame-block-start-visibility,
+      var(--frame-visibility, visible)
+    );
+    --_gi-fbe: var(
+      --frame-block-end-visibility,
+      var(--frame-visibility, visible)
+    );
+    --_gi-fis: var(
+      --frame-inline-start-visibility,
+      var(--frame-visibility, visible)
+    );
+    --_gi-fie: var(
+      --frame-inline-end-visibility,
+      var(--frame-visibility, visible)
+    );
+    --_gi-ghv: var(
+      --guide-horizontal-visibility,
+      var(--guide-visibility, visible)
+    );
+    --_gi-gvv: var(
+      --guide-vertical-visibility,
+      var(--guide-visibility, visible)
+    );
+    --_gi-cut-h: var(--grid-cut-horizontal, var(--grid-cut, on));
+    --_gi-cut-v: var(--grid-cut-vertical, var(--grid-cut, on));
+    --_gi-in-hs: var(
+      --guide-horizontal-inset-start,
+      var(--guide-horizontal-inset, var(--guide-inset, 0px))
+    );
+    --_gi-in-he: var(
+      --guide-horizontal-inset-end,
+      var(--guide-horizontal-inset, var(--guide-inset, 0px))
+    );
+    --_gi-in-vs: var(
+      --guide-vertical-inset-start,
+      var(--guide-vertical-inset, var(--guide-inset, 0px))
+    );
+    --_gi-in-ve: var(
+      --guide-vertical-inset-end,
+      var(--guide-vertical-inset, var(--guide-inset, 0px))
+    );
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    visibility: hidden;
+    overflow: hidden;
+  }
+
+  :where([data-grid-vis-probe]) {
+    --_vb0: 0px;
+    --_vb1: 0px;
+    --_vb2: 0px;
+    --_vb3: 0px;
+    --_vb4: 0px;
+    --_vb5: 0px;
+    --_vb6: 0px;
+    --_vb7: 0px;
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: calc(
+      1px + var(--_vb0) + var(--_vb1) + var(--_vb2) + var(--_vb3) +
+        var(--_vb4) + var(--_vb5) + var(--_vb6) + var(--_vb7)
+    );
+    height: 1px;
+  }
+
+  :where([data-grid-vis-probe]:dir(rtl)) {
+    height: 2px;
+  }
+
+  @container style(--_gi-fbs: hidden) {
+    :where([data-grid-vis-probe]) {
+      --_vb0: 1px;
+    }
+  }
+
+  @container style(--_gi-fbe: hidden) {
+    :where([data-grid-vis-probe]) {
+      --_vb1: 2px;
+    }
+  }
+
+  @container style(--_gi-fis: hidden) {
+    :where([data-grid-vis-probe]) {
+      --_vb2: 4px;
+    }
+  }
+
+  @container style(--_gi-fie: hidden) {
+    :where([data-grid-vis-probe]) {
+      --_vb3: 8px;
+    }
+  }
+
+  @container style(--_gi-ghv: hidden) {
+    :where([data-grid-vis-probe]) {
+      --_vb4: 16px;
+    }
+  }
+
+  @container style(--_gi-gvv: hidden) {
+    :where([data-grid-vis-probe]) {
+      --_vb5: 32px;
+    }
+  }
+
+  @container style(--_gi-cut-h: off) {
+    :where([data-grid-vis-probe]) {
+      --_vb6: 64px;
+    }
+  }
+
+  @container style(--_gi-cut-v: off) {
+    :where([data-grid-vis-probe]) {
+      --_vb7: 128px;
+    }
+  }
+
+  :where([data-grid-inset-box]) {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 0px;
+    height: 1000px;
+    pointer-events: none;
+  }
+
+  :where([data-grid-inset-probe]) {
+    position: absolute;
+    top: 0;
+    left: 0;
+  }
+
+  :where([data-grid-inset-probe="h-start"]) {
+    width: calc(1px + max(0px, var(--_gi-in-hs)));
+    height: calc(1px + max(0px, var(--_gi-in-hs)));
+  }
+
+  :where([data-grid-inset-probe="h-end"]) {
+    width: calc(1px + max(0px, var(--_gi-in-he)));
+    height: calc(1px + max(0px, var(--_gi-in-he)));
+  }
+
+  :where([data-grid-inset-probe="v-start"]) {
+    width: calc(1px + max(0px, var(--_gi-in-vs)));
+    height: calc(1px + max(0px, var(--_gi-in-vs)));
+  }
+
+  :where([data-grid-inset-probe="v-end"]) {
+    width: calc(1px + max(0px, var(--_gi-in-ve)));
+    height: calc(1px + max(0px, var(--_gi-in-ve)));
+  }
+
+  :where([data-grid-anchor-probe]) {
+    position: absolute;
+    top: 0;
+    left: 0;
+    position-visibility: always;
+    pointer-events: none;
+  }
+
+  :where([data-slot="grid-intersection-mark"]) {
+    --_m-size: var(--mark-size, 12px);
+    --_m-stroke: var(--mark-stroke, 1px);
+    --_m-color: var(--mark-color, currentColor);
+    --_m-dot: var(--mark-dot-size, 6px);
+    --_m-offset: var(--mark-offset, 4px);
+    --_m-arm: calc(var(--_m-size) / 2);
+    position: absolute;
+    left: var(--_gi-x, 0px);
+    top: var(--_gi-y, 0px);
+    width: 0px;
+    height: 0px;
+    pointer-events: none;
+    user-select: none;
+    opacity: var(--mark-opacity, 1);
+  }
+
+  :where([data-slot="grid-intersection-mark"][data-finish="dots"]) {
+    width: var(--_m-dot);
+    height: var(--_m-dot);
+    border-radius: 9999px;
+    background-color: var(--_m-color);
+    transform: translate(-50%, -50%);
+  }
+
+  :where(
+    [data-slot="grid-intersection-mark"][data-finish="crosshair"]
+  )::before {
+    content: "";
+    position: absolute;
+    left: calc(-1 * var(--_m-arm));
+    top: calc(-0.5 * var(--_m-stroke));
+    width: var(--_m-size);
+    height: var(--_m-stroke);
+    background-color: var(--_m-color);
+  }
+
+  :where([data-slot="grid-intersection-mark"][data-finish="crosshair"])::after {
+    content: "";
+    position: absolute;
+    left: calc(-0.5 * var(--_m-stroke));
+    top: calc(-1 * var(--_m-arm));
+    width: var(--_m-stroke);
+    height: var(--_m-size);
+    background-color: var(--_m-color);
+  }
+
+  :where([data-slot="grid-intersection-mark"][data-finish="brackets"])::before {
+    content: "";
+    position: absolute;
+    top: calc(-0.5 * var(--_m-stroke));
+    height: var(--_m-stroke);
+    background-color: var(--_m-color);
+  }
+
+  :where(
+    [data-slot="grid-intersection-mark"][data-finish="brackets"][data-h="both"]
+  )::before {
+    left: calc(-1 * var(--_m-arm));
+    width: var(--_m-size);
+  }
+
+  :where(
+    [data-slot="grid-intersection-mark"][data-finish="brackets"][data-h="right"]
+  )::before {
+    left: calc(-0.5 * var(--_m-stroke));
+    width: calc(var(--_m-arm) + 0.5 * var(--_m-stroke));
+  }
+
+  :where(
+    [data-slot="grid-intersection-mark"][data-finish="brackets"][data-h="left"]
+  )::before {
+    left: calc(-1 * var(--_m-arm));
+    width: calc(var(--_m-arm) + 0.5 * var(--_m-stroke));
+  }
+
+  :where([data-slot="grid-intersection-mark"][data-finish="brackets"])::after {
+    content: "";
+    position: absolute;
+    left: calc(-0.5 * var(--_m-stroke));
+    width: var(--_m-stroke);
+    background-color: var(--_m-color);
+  }
+
+  :where(
+    [data-slot="grid-intersection-mark"][data-finish="brackets"][data-v="both"]
+  )::after {
+    top: calc(-1 * var(--_m-arm));
+    height: var(--_m-size);
+  }
+
+  :where(
+    [data-slot="grid-intersection-mark"][data-finish="brackets"][data-v="bottom"]
+  )::after {
+    top: calc(-0.5 * var(--_m-stroke));
+    height: calc(var(--_m-arm) + 0.5 * var(--_m-stroke));
+  }
+
+  :where(
+    [data-slot="grid-intersection-mark"][data-finish="brackets"][data-v="top"]
+  )::after {
+    top: calc(-1 * var(--_m-arm));
+    height: calc(var(--_m-arm) + 0.5 * var(--_m-stroke));
+  }
+
+  :where(
+    [data-slot="grid-intersection-mark"][data-finish="extend"][data-eh]
+  )::before {
+    content: "";
+    position: absolute;
+    top: calc(-0.5 * var(--_m-stroke));
+    width: var(--_m-size);
+    height: var(--_m-stroke);
+    background-color: var(--_m-color);
+  }
+
+  :where(
+    [data-slot="grid-intersection-mark"][data-finish="extend"][data-eh="left"]
+  )::before {
+    right: calc(-0.5 * var(--_m-stroke));
+  }
+
+  :where(
+    [data-slot="grid-intersection-mark"][data-finish="extend"][data-eh="right"]
+  )::before {
+    left: calc(-0.5 * var(--_m-stroke));
+  }
+
+  :where(
+    [data-slot="grid-intersection-mark"][data-finish="extend"][data-ev]
+  )::after {
+    content: "";
+    position: absolute;
+    left: calc(-0.5 * var(--_m-stroke));
+    width: var(--_m-stroke);
+    height: var(--_m-size);
+    background-color: var(--_m-color);
+  }
+
+  :where(
+    [data-slot="grid-intersection-mark"][data-finish="extend"][data-ev="top"]
+  )::after {
+    bottom: calc(-0.5 * var(--_m-stroke));
+  }
+
+  :where(
+    [data-slot="grid-intersection-mark"][data-finish="extend"][data-ev="bottom"]
+  )::after {
+    top: calc(-0.5 * var(--_m-stroke));
+  }
+
+  :where(
+    [data-slot="grid-intersection-mark"][data-finish="crop"][data-eh]
+  )::before {
+    content: "";
+    position: absolute;
+    top: calc(-0.5 * var(--_m-stroke));
+    width: var(--_m-size);
+    height: var(--_m-stroke);
+    background-color: var(--_m-color);
+  }
+
+  :where(
+    [data-slot="grid-intersection-mark"][data-finish="crop"][data-eh="left"]
+  )::before {
+    right: var(--_m-offset);
+  }
+
+  :where(
+    [data-slot="grid-intersection-mark"][data-finish="crop"][data-eh="right"]
+  )::before {
+    left: var(--_m-offset);
+  }
+
+  :where(
+    [data-slot="grid-intersection-mark"][data-finish="crop"][data-ev]
+  )::after {
+    content: "";
+    position: absolute;
+    left: calc(-0.5 * var(--_m-stroke));
+    width: var(--_m-stroke);
+    height: var(--_m-size);
+    background-color: var(--_m-color);
+  }
+
+  :where(
+    [data-slot="grid-intersection-mark"][data-finish="crop"][data-ev="top"]
+  )::after {
+    bottom: var(--_m-offset);
+  }
+
+  :where(
+    [data-slot="grid-intersection-mark"][data-finish="crop"][data-ev="bottom"]
+  )::after {
+    top: var(--_m-offset);
+  }
 }

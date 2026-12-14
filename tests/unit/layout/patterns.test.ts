@@ -84,8 +84,8 @@ describe("patterns registry:style manifest, isolation & stylesheet parity (#457)
     const demoCount = assembled.items.filter(
       (item) => item.type === "registry:component",
     ).length
-    expect(publicUiCount).toBe(27)
-    expect(demoCount).toBe(27)
+    expect(publicUiCount).toBe(28)
+    expect(demoCount).toBe(28)
 
     const renderedLlms = renderRootLlmsTxt({ registry: assembled })
     expect(renderedLlms).toContain("`patterns`")
