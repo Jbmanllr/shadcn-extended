@@ -14,6 +14,7 @@ import {
   loadBuiltRegistryItemsMap,
   validateCapabilityIsolation,
 } from "./lib/capability-isolation.mjs"
+import { serializeManifestCssTree } from "./lib/css-syntax.mjs"
 import { validateManifestCssMirrorSync } from "./lib/governance-invariants.mjs"
 import { signalProcessGroup } from "./lib/process-group.mjs"
 import {
@@ -853,24 +854,6 @@ function assertNoUnrewrittenTildeAliases(srcDir, aliasMode, label) {
   }
 }
 
-function formatManualCssTree(css, indent = "") {
-  if (!css || typeof css !== "object" || Array.isArray(css)) {
-    return ""
-  }
-  const blocks = []
-  for (const [key, value] of Object.entries(css)) {
-    if (typeof value === "string") {
-      blocks.push(`${indent}${key}: ${value};`)
-    } else if (value && typeof value === "object" && !Array.isArray(value)) {
-      const inner = formatManualCssTree(value, `${indent}  `)
-      if (inner.length > 0) {
-        blocks.push(`${indent}${key} {\n${inner}\n${indent}}`)
-      }
-    }
-  }
-  return blocks.join("\n")
-}
-
 async function verifyIsolatedCapabilityInstall({
   name,
   itemName,
@@ -1075,7 +1058,7 @@ async function verifyIsolatedCapabilityInstall({
               `Built artifact "${entryName}" unexpectedly declares cssVars.`,
             )
           }
-          const manualCss = formatManualCssTree(builtItem.css)
+          const manualCss = serializeManifestCssTree(builtItem.css)
           const manualCombined = `${initialCss ?? ""}\n${manualCss}\n`
           cssErrors.push(
             ...validateManifestCssMirrorSync(

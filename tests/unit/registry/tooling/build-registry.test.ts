@@ -1036,8 +1036,8 @@ function loadShadcnFuzzysort(): {
   return { fuzzysort, version: pkg.version }
 }
 
-describe("shadcn-extended rebrand governance: zero stale Responsive* exports/slots, 87-item assembly, and live fuzzysort ranking", () => {
-  it("assembles exact 87-item registry under name 'shadcn-extended' with zero retired responsive-<comp> or pruned adaptive-* slugs", () => {
+describe("shadcn-extended rebrand governance: zero stale Responsive* exports/slots, 91-item assembly, and live fuzzysort ranking", () => {
+  it("assembles exact 91-item registry under name 'shadcn-extended' with zero retired responsive-<comp> or pruned adaptive-* slugs", () => {
     const assembled = assembleRegistryObject()
     const checkedIn = JSON.parse(
       fs.readFileSync(ROOT_REGISTRY_PATH, "utf8"),

@@ -5,6 +5,7 @@ import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
 import patternsManifest from "../../../registry/shadcn/styles/patterns.manifest.json"
+import { serializeManifestCssTree } from "../../../scripts/lib/css-syntax.mjs"
 import {
   expectFocusRingUnclipped,
   nextFrames,
@@ -15,27 +16,6 @@ interface DecodedImage {
   readonly width: number
   readonly height: number
   readonly data: Uint8ClampedArray
-}
-
-function compileManifestCss(
-  cssObj: Record<string, unknown>,
-  indent = "",
-): string {
-  const blocks: string[] = []
-  for (const [key, value] of Object.entries(cssObj)) {
-    if (typeof value === "string") {
-      blocks.push(`${indent}${key}: ${value};`)
-    } else if (value && typeof value === "object" && !Array.isArray(value)) {
-      const inner = compileManifestCss(
-        value as Record<string, unknown>,
-        `${indent}  `,
-      )
-      if (inner.length > 0) {
-        blocks.push(`${indent}${key} {\n${inner}\n${indent}}`)
-      }
-    }
-  }
-  return blocks.join("\n")
 }
 
 async function decodePngBase64(base64: string): Promise<DecodedImage> {
@@ -138,7 +118,7 @@ function imagesMatch(a: DecodedImage, b: DecodedImage, tolerance = 2): boolean {
 }
 
 function buildScriptsDisabledSrcDoc(): string {
-  const manifestCss = compileManifestCss(
+  const manifestCss = serializeManifestCssTree(
     patternsManifest.css as Record<string, unknown>,
   )
   return `<!doctype html>
@@ -417,7 +397,7 @@ describe("patterns CSS (#457)", () => {
           {/* Ancestor inheritance vs single descendant override */}
           <div
             data-testid="inherited-ancestor"
-            className="flex gap-4"
+            className="flex gap-4 bg-background p-2"
             style={
               {
                 "--pattern-color": "rgb(220, 38, 38)",
@@ -427,6 +407,10 @@ describe("patterns CSS (#457)", () => {
               } as React.CSSProperties
             }
           >
+            <div
+              data-testid="inherited-plain-ref"
+              className="h-16 w-24 bg-background"
+            />
             <div
               data-testid="inherited-sibling-a"
               className="pattern-hatched h-16 w-24 bg-background"
@@ -452,16 +436,20 @@ describe("patterns CSS (#457)", () => {
           {/* Non-default angle continuity (20deg) and unchanged dots */}
           <div
             data-testid="angle-region"
-            className="flex gap-4"
+            className="flex gap-4 bg-background p-2"
             style={
               {
-                "--pattern-color": "rgb(15, 23, 42)",
+                "--pattern-color": "rgb(234, 88, 12)",
                 "--pattern-size": "16px",
                 "--pattern-stroke": "3px",
                 "--hatch-angle": rotated ? "20deg" : "315deg",
               } as React.CSSProperties
             }
           >
+            <div
+              data-testid="angle-plain-ref"
+              className="h-20 w-20 bg-background"
+            />
             <div
               data-testid="angle-hatched"
               className="pattern-hatched h-20 w-32 bg-background"
@@ -474,7 +462,7 @@ describe("patterns CSS (#457)", () => {
 
           {/* CSS hide and restore */}
           <div
-            className="flex gap-4"
+            className="flex gap-4 bg-background p-2"
             style={
               {
                 "--pattern-color": "rgb(37, 99, 235)",
@@ -524,123 +512,191 @@ describe("patterns CSS (#457)", () => {
     ).toBeGreaterThan(20)
     expect(imagesMatch(lightPx, darkPx)).toBe(false)
 
-    // Ancestor inheritance matches across siblings while local override changes only the target
-    const sibA = await captureElementPixels(byTestId("inherited-sibling-a"))
-    const sibB = await captureElementPixels(byTestId("inherited-sibling-b"))
-    const overridden = await captureElementPixels(
-      byTestId("overridden-descendant"),
-    )
-    expect(imagesMatch(sibA, sibB)).toBe(true)
-    expect(imagesMatch(sibA, overridden)).toBe(false)
-
-    // Rotate hatch angle from 315deg to 20deg: dots stay identical, hatched changes & stays unbroken
-    const dotsBeforeAngle = await captureElementPixels(byTestId("angle-dotted"))
-    const hatchedBeforeAngle = await captureElementPixels(
-      byTestId("angle-hatched"),
-    )
-
-    await page.getByTestId("toggle-angle").click()
-    await nextFrames(3)
-
-    const dotsAfterAngle = await captureElementPixels(byTestId("angle-dotted"))
-    const hatchedAfterAngle = await captureElementPixels(
-      byTestId("angle-hatched"),
-    )
-    expect(imagesMatch(dotsBeforeAngle, dotsAfterAngle)).toBe(true)
-    expect(imagesMatch(hatchedBeforeAngle, hatchedAfterAngle)).toBe(false)
-
-    // Verify unbroken stroke continuity at 20deg across > 3x --pattern-size (60 CSS px):
-    // In CSS gradients, 20deg points 20deg clockwise from upward (0deg -> -Y),
-    // so gradient normal is (sin 20deg, -cos 20deg) and stroke direction is (cos 20deg, sin 20deg).
+    // Verify full inheritance, local override, 20deg hatch continuity + unchanged dots, and CSS hide/restore matrix in BOTH light and .dark themes
     const rad = (20 * Math.PI) / 180
     const dx = Math.cos(rad)
     const dy = Math.sin(rad)
-    const bgWhite: readonly [number, number, number, number] = [
-      255, 255, 255, 255,
-    ]
-    // Find a dark stroke pixel near the left-middle and walk 50 pixels along (dx, dy)
-    let startX = -1
-    let startY = -1
-    const midY = Math.floor(hatchedAfterAngle.height * 0.35)
-    for (
-      let x = Math.floor(hatchedAfterAngle.width * 0.1);
-      x < Math.floor(hatchedAfterAngle.width * 0.45);
-      x += 1
-    ) {
-      if (colorDistance(pixelAt(hatchedAfterAngle, x, midY), bgWhite) > 80) {
-        startX = x
-        startY = midY
-        break
-      }
-    }
-    expect(startX).toBeGreaterThan(-1)
-    let unbrokenSteps = 0
-    for (let step = 0; step < 50; step += 1) {
-      const sx = Math.round(startX + dx * step)
-      const sy = Math.round(startY + dy * step)
-      if (
-        sx < 1 ||
-        sy < 1 ||
-        sx >= hatchedAfterAngle.width - 1 ||
-        sy >= hatchedAfterAngle.height - 1
+
+    for (const dark of [false, true]) {
+      const themeLabel = dark ? "dark" : "light"
+      document.documentElement.classList.toggle("dark", dark)
+      await nextFrames(3)
+
+      // Ancestor inheritance matches across siblings while local override changes only the target
+      const inheritedPlainPx = await captureElementPixels(
+        byTestId("inherited-plain-ref"),
+      )
+      const inheritedBg = pixelAt(inheritedPlainPx, 10, 10)
+      const sibA = await captureElementPixels(byTestId("inherited-sibling-a"))
+      const sibB = await captureElementPixels(byTestId("inherited-sibling-b"))
+      const overridden = await captureElementPixels(
+        byTestId("overridden-descendant"),
+      )
+      expect(
+        summarizePixelsAgainstBg(sibA, [
+          inheritedBg[0],
+          inheritedBg[1],
+          inheritedBg[2],
+        ]).patternHits,
+        `${themeLabel} inherited pattern visible`,
+      ).toBeGreaterThan(20)
+      expect(
+        summarizePixelsAgainstBg(overridden, [
+          inheritedBg[0],
+          inheritedBg[1],
+          inheritedBg[2],
+        ]).patternHits,
+        `${themeLabel} overridden pattern visible`,
+      ).toBeGreaterThan(20)
+      expect(imagesMatch(sibA, sibB), `${themeLabel} siblings match`).toBe(true)
+      expect(
+        imagesMatch(sibA, overridden),
+        `${themeLabel} local override differs`,
+      ).toBe(false)
+
+      // Rotate hatch angle from 315deg to 20deg: dots stay identical, hatched changes & stays unbroken
+      const anglePlainPx = await captureElementPixels(
+        byTestId("angle-plain-ref"),
+      )
+      const angleBg = pixelAt(anglePlainPx, 10, 10)
+      const dotsBeforeAngle = await captureElementPixels(
+        byTestId("angle-dotted"),
+      )
+      const hatchedBeforeAngle = await captureElementPixels(
+        byTestId("angle-hatched"),
+      )
+
+      await page.getByTestId("toggle-angle").click()
+      await nextFrames(3)
+
+      const dotsAfterAngle = await captureElementPixels(
+        byTestId("angle-dotted"),
+      )
+      const hatchedAfterAngle = await captureElementPixels(
+        byTestId("angle-hatched"),
+      )
+      expect(
+        imagesMatch(dotsBeforeAngle, dotsAfterAngle),
+        `${themeLabel} dots unchanged when hatch rotates`,
+      ).toBe(true)
+      expect(
+        imagesMatch(hatchedBeforeAngle, hatchedAfterAngle),
+        `${themeLabel} hatch changes on 20deg`,
+      ).toBe(false)
+
+      // Verify unbroken stroke continuity at 20deg across > 3x --pattern-size (60 CSS px):
+      // In CSS gradients, 20deg points 20deg clockwise from upward (0deg -> -Y),
+      // so gradient normal is (sin 20deg, -cos 20deg) and stroke direction is (cos 20deg, sin 20deg).
+      let startX = -1
+      let startY = -1
+      const midY = Math.floor(hatchedAfterAngle.height * 0.35)
+      for (
+        let x = Math.floor(hatchedAfterAngle.width * 0.1);
+        x < Math.floor(hatchedAfterAngle.width * 0.45);
+        x += 1
       ) {
-        break
-      }
-      // Allow +-1px perpendicular rounding for subpixel anti-aliasing
-      let hit = false
-      for (let oy = -1; oy <= 1 && !hit; oy += 1) {
-        for (let ox = -1; ox <= 1 && !hit; ox += 1) {
-          if (
-            colorDistance(
-              pixelAt(hatchedAfterAngle, sx + ox, sy + oy),
-              bgWhite,
-            ) > 35
-          ) {
-            hit = true
-          }
+        if (colorDistance(pixelAt(hatchedAfterAngle, x, midY), angleBg) > 80) {
+          startX = x
+          startY = midY
+          break
         }
       }
-      expect(hit, `Broken hatch stroke at step ${step} (${sx}, ${sy})`).toBe(
-        true,
+      expect(startX, `${themeLabel} stroke start pixel`).toBeGreaterThan(-1)
+      let unbrokenSteps = 0
+      for (let step = 0; step < 50; step += 1) {
+        const sx = Math.round(startX + dx * step)
+        const sy = Math.round(startY + dy * step)
+        if (
+          sx < 1 ||
+          sy < 1 ||
+          sx >= hatchedAfterAngle.width - 1 ||
+          sy >= hatchedAfterAngle.height - 1
+        ) {
+          break
+        }
+        // Allow +-1px perpendicular rounding for subpixel anti-aliasing
+        let hit = false
+        for (let oy = -1; oy <= 1 && !hit; oy += 1) {
+          for (let ox = -1; ox <= 1 && !hit; ox += 1) {
+            if (
+              colorDistance(
+                pixelAt(hatchedAfterAngle, sx + ox, sy + oy),
+                angleBg,
+              ) > 35
+            ) {
+              hit = true
+            }
+          }
+        }
+        expect(
+          hit,
+          `${themeLabel} broken hatch stroke at step ${step} (${sx}, ${sy})`,
+        ).toBe(true)
+        unbrokenSteps += 1
+      }
+      expect(unbrokenSteps).toBeGreaterThanOrEqual(40)
+
+      // Reset angle back to 315deg before next theme iteration
+      await page.getByTestId("toggle-angle").click()
+      await nextFrames(2)
+
+      // CSS hide and restore for both hatched (bg-none) and dotted (--pattern-color: transparent)
+      const plainRef = await captureElementPixels(byTestId("hide-plain-ref"))
+      const initialHatched = await captureElementPixels(
+        byTestId("hideable-hatched"),
       )
-      unbrokenSteps += 1
+      const initialDotted = await captureElementPixels(
+        byTestId("hideable-dotted"),
+      )
+      expect(
+        imagesMatch(initialHatched, plainRef),
+        `${themeLabel} initial hatched visible`,
+      ).toBe(false)
+      expect(
+        imagesMatch(initialDotted, plainRef),
+        `${themeLabel} initial dotted visible`,
+      ).toBe(false)
+
+      await page.getByTestId("toggle-hide-hatched").click()
+      await page.getByTestId("toggle-hide-dotted").click()
+      await nextFrames(3)
+
+      const hiddenHatched = await captureElementPixels(
+        byTestId("hideable-hatched"),
+      )
+      const hiddenDotted = await captureElementPixels(
+        byTestId("hideable-dotted"),
+      )
+      expect(
+        imagesMatch(hiddenHatched, plainRef),
+        `${themeLabel} hidden hatched matches plain`,
+      ).toBe(true)
+      expect(
+        imagesMatch(hiddenDotted, plainRef),
+        `${themeLabel} hidden dotted matches plain`,
+      ).toBe(true)
+
+      await page.getByTestId("toggle-hide-hatched").click()
+      await page.getByTestId("toggle-hide-dotted").click()
+      await nextFrames(3)
+
+      const restoredHatched = await captureElementPixels(
+        byTestId("hideable-hatched"),
+      )
+      const restoredDotted = await captureElementPixels(
+        byTestId("hideable-dotted"),
+      )
+      expect(
+        imagesMatch(restoredHatched, initialHatched),
+        `${themeLabel} restored hatched matches initial`,
+      ).toBe(true)
+      expect(
+        imagesMatch(restoredDotted, initialDotted),
+        `${themeLabel} restored dotted matches initial`,
+      ).toBe(true)
     }
-    expect(unbrokenSteps).toBeGreaterThanOrEqual(40)
 
-    // CSS hide and restore for both hatched (bg-none) and dotted (--pattern-color: transparent)
-    const plainRef = await captureElementPixels(byTestId("hide-plain-ref"))
-    const initialHatched = await captureElementPixels(
-      byTestId("hideable-hatched"),
-    )
-    const initialDotted = await captureElementPixels(
-      byTestId("hideable-dotted"),
-    )
-    expect(imagesMatch(initialHatched, plainRef)).toBe(false)
-    expect(imagesMatch(initialDotted, plainRef)).toBe(false)
-
-    await page.getByTestId("toggle-hide-hatched").click()
-    await page.getByTestId("toggle-hide-dotted").click()
-    await nextFrames(3)
-
-    const hiddenHatched = await captureElementPixels(
-      byTestId("hideable-hatched"),
-    )
-    const hiddenDotted = await captureElementPixels(byTestId("hideable-dotted"))
-    expect(imagesMatch(hiddenHatched, plainRef)).toBe(true)
-    expect(imagesMatch(hiddenDotted, plainRef)).toBe(true)
-
-    await page.getByTestId("toggle-hide-hatched").click()
-    await page.getByTestId("toggle-hide-dotted").click()
-    await nextFrames(3)
-
-    const restoredHatched = await captureElementPixels(
-      byTestId("hideable-hatched"),
-    )
-    const restoredDotted = await captureElementPixels(
-      byTestId("hideable-dotted"),
-    )
-    expect(imagesMatch(restoredHatched, initialHatched)).toBe(true)
-    expect(imagesMatch(restoredDotted, initialDotted)).toBe(true)
+    document.documentElement.classList.remove("dark")
   })
 
   it("keeps focused input node and selection across theme and pattern toggles with zero observers", async () => {

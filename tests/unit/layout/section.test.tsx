@@ -16,15 +16,17 @@ import {
   validateCapabilityIsolation,
 } from "../../../scripts/lib/capability-isolation.mjs"
 import {
+  countCssSelectorOccurrences,
   extractCssRuleBlocks,
+  normalizeCssFragment,
   parseCssDeclarationMap,
+  serializeManifestCssTree,
   splitTopLevelCssSelectors,
   stripCssComments,
 } from "../../../scripts/lib/css-syntax.mjs"
 import { validateManifestCssMirrorSync } from "../../../scripts/lib/governance-invariants.mjs"
 import { ROOT_DIR } from "../../../scripts/lib/registry-scan.mjs"
 import { validateInstalledConsumerCss } from "../../../scripts/lib/verify-cli-fixtures.mjs"
-import { formatRegistryCssTree } from "../../../apps/docs/src/lib/catalog/installation"
 import {
   bundleFixture,
   findActiveModulesMatching,
@@ -60,22 +62,6 @@ function countSectionEdgeMarkup(
   }).length
   expect(sectionHostTags).toHaveLength(expectedHostCount)
   return { wrappers, excludedSideElements }
-}
-
-function countCssSelectorOccurrences(
-  cssSource: string,
-  selector: string,
-): number {
-  const blocks = extractCssRuleBlocks(stripCssComments(cssSource))
-  let count = 0
-  for (const block of blocks) {
-    for (const sel of splitTopLevelCssSelectors(block.prelude)) {
-      if (sel.replace(/\s+/g, " ").trim() === selector) {
-        count += 1
-      }
-    }
-  }
-  return count
 }
 
 describe("Section SSR markup, polymorphism, reserved attributes, and edge budgets", () => {
@@ -479,9 +465,11 @@ describe("Section SSR markup, polymorphism, reserved attributes, and edge budget
       ),
     ).toEqual([])
 
+    const indexCounts = countCssSelectorOccurrences(indexCss, selectors)
+    const docsCounts = countCssSelectorOccurrences(docsCss, selectors)
     for (const selector of selectors) {
-      expect(countCssSelectorOccurrences(indexCss, selector)).toBe(1)
-      expect(countCssSelectorOccurrences(docsCss, selector)).toBe(1)
+      expect(indexCounts.get(normalizeCssFragment(selector))).toBe(1)
+      expect(docsCounts.get(normalizeCssFragment(selector))).toBe(1)
     }
 
     // Negative controls: missing selector, changed declaration, and duplicate rule are caught
@@ -507,7 +495,11 @@ describe("Section SSR markup, polymorphism, reserved attributes, and edge budget
     ).toBeGreaterThan(0)
 
     const duplicatedCss = `${docsCss}\n${selectors[0]} { content: ""; }\n`
-    expect(countCssSelectorOccurrences(duplicatedCss, selectors[0])).toBe(2)
+    expect(
+      countCssSelectorOccurrences(duplicatedCss, [selectors[0]]).get(
+        normalizeCssFragment(selectors[0]),
+      ),
+    ).toBe(2)
 
     // Verify expected token defaults are declared directly in the stylesheet
     const topBlock = extractCssRuleBlocks(stripCssComments(indexCss)).find(
@@ -533,7 +525,7 @@ describe("Section SSR markup, polymorphism, reserved attributes, and edge budget
     )
 
     // Manual CSS tree output matches installed consumer CSS requirements with single-copy uniqueness
-    const manualCss = formatRegistryCssTree(manifest.css)
+    const manualCss = serializeManifestCssTree(manifest.css)
     const manualRules = Object.entries(manifest.css ?? {}).map(
       ([selector, declarations]) => ({
         selector,

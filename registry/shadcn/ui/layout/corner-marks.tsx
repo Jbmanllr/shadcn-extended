@@ -10,8 +10,6 @@ export const CORNER_MARKS_FINISHES = [
 
 export type CornerMarksFinish = (typeof CORNER_MARKS_FINISHES)[number]
 
-export type CornerMarksOption = CornerMarksFinish | "none"
-
 export interface CornerMarksProps {
   /**
    * Visual treatment drawn at all four corners of the positioned host.

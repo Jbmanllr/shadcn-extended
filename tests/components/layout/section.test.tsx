@@ -20,6 +20,7 @@ import {
   resetEmulation,
   supportsCdp,
 } from "../../setup/browser-helpers"
+import { createLayoutRuntimeCounter } from "../../setup/layout-runtime-counter"
 
 const activeRoots: Root[] = []
 const activeContainers: HTMLElement[] = []
@@ -81,121 +82,6 @@ function validateHtmlTreeSeparatelyFromAxe(root: Element): string[] {
   }
 
   return errors
-}
-
-interface EdgeRuntimeCounters {
-  readonly geometryReads: number
-  readonly observers: number
-  readonly subscriptions: number
-}
-
-function createEdgeOperationTracker() {
-  let geometryReads = 0
-  let observers = 0
-  let subscriptions = 0
-  let active = true
-
-  const origGetBoundingClientRect = Element.prototype.getBoundingClientRect
-  const origGetClientRects = Element.prototype.getClientRects
-  const origGetComputedStyle = window.getComputedStyle
-  const origMatchMedia = window.matchMedia
-  const origResizeObserve = ResizeObserver.prototype.observe
-  const origMutationObserve = MutationObserver.prototype.observe
-  const origIntersectionObserve = IntersectionObserver.prototype.observe
-  const offsetWidthDesc = Object.getOwnPropertyDescriptor(
-    HTMLElement.prototype,
-    "offsetWidth",
-  )
-  const clientWidthDesc = Object.getOwnPropertyDescriptor(
-    Element.prototype,
-    "clientWidth",
-  )
-  const scrollWidthDesc = Object.getOwnPropertyDescriptor(
-    Element.prototype,
-    "scrollWidth",
-  )
-
-  const liveSpies = [
-    vi
-      .spyOn(Element.prototype, "getBoundingClientRect")
-      .mockImplementation(function (this: Element) {
-        if (active) geometryReads += 1
-        return origGetBoundingClientRect.call(this)
-      }),
-    vi.spyOn(Element.prototype, "getClientRects").mockImplementation(function (
-      this: Element,
-    ) {
-      if (active) geometryReads += 1
-      return origGetClientRects.call(this)
-    }),
-    vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) => {
-      if (active) geometryReads += 1
-      return origGetComputedStyle.call(window, el, pseudo)
-    }),
-    vi
-      .spyOn(HTMLElement.prototype, "offsetWidth", "get")
-      .mockImplementation(function (this: HTMLElement) {
-        if (active) geometryReads += 1
-        return offsetWidthDesc?.get?.call(this) ?? 0
-      }),
-    vi
-      .spyOn(Element.prototype, "clientWidth", "get")
-      .mockImplementation(function (this: Element) {
-        if (active) geometryReads += 1
-        return clientWidthDesc?.get?.call(this) ?? 0
-      }),
-    vi
-      .spyOn(Element.prototype, "scrollWidth", "get")
-      .mockImplementation(function (this: Element) {
-        if (active) geometryReads += 1
-        return scrollWidthDesc?.get?.call(this) ?? 0
-      }),
-    vi.spyOn(ResizeObserver.prototype, "observe").mockImplementation(function (
-      this: ResizeObserver,
-      target,
-      options,
-    ) {
-      if (active) observers += 1
-      return origResizeObserve.call(this, target, options)
-    }),
-    vi
-      .spyOn(MutationObserver.prototype, "observe")
-      .mockImplementation(function (this: MutationObserver, target, options) {
-        if (active) observers += 1
-        return origMutationObserve.call(this, target, options)
-      }),
-    vi
-      .spyOn(IntersectionObserver.prototype, "observe")
-      .mockImplementation(function (this: IntersectionObserver, target) {
-        if (active) observers += 1
-        return origIntersectionObserve.call(this, target)
-      }),
-    vi.spyOn(window, "matchMedia").mockImplementation((query) => {
-      if (active) subscriptions += 1
-      return origMatchMedia.call(window, query)
-    }),
-  ]
-
-  return {
-    snapshot(): EdgeRuntimeCounters {
-      return { geometryReads, observers, subscriptions }
-    },
-    reset() {
-      geometryReads = 0
-      observers = 0
-      subscriptions = 0
-    },
-    pause() {
-      active = false
-    },
-    resume() {
-      active = true
-    },
-    restore() {
-      active = false
-      for (const spy of liveSpies) spy.mockRestore()
-    },
-  }
 }
 
 async function sampleJoinColumnRedChannel(
@@ -912,7 +798,7 @@ describe("Section browser runtime", () => {
   })
 
   it("counts zero edge wrappers, excluded-side elements, geometry reads, observers, and subscriptions across three Section hosts (with negative controls)", async () => {
-    const tracker = createEdgeOperationTracker()
+    const tracker = createLayoutRuntimeCounter()
 
     function ThreeBands({
       enabled,
@@ -936,57 +822,64 @@ describe("Section browser runtime", () => {
       )
     }
 
-    tracker.reset()
-    const view = await render(<ThreeBands enabled={false} width={480} />)
-    await nextFrames(2)
-    const offCounts = tracker.snapshot()
-    tracker.pause()
+    let view: Awaited<ReturnType<typeof render>> | undefined
+    try {
+      tracker.reset()
+      view = await render(<ThreeBands enabled={false} width={480} />)
+      await nextFrames(2)
+      const offCounts = tracker.snapshot()
+      tracker.pause()
 
-    const container = document.querySelector('[data-testid="three-bands"]')!
-    expect(container.querySelectorAll('[data-slot="section"]')).toHaveLength(3)
-    expect(container.querySelectorAll("*")).toHaveLength(6)
+      const container = document.querySelector('[data-testid="three-bands"]')!
+      expect(container.querySelectorAll('[data-slot="section"]')).toHaveLength(
+        3,
+      )
+      expect(container.querySelectorAll("*")).toHaveLength(6)
 
-    // Enable rules and resize three consecutive times
-    tracker.reset()
-    tracker.resume()
-    await view.rerender(<ThreeBands enabled={true} width={480} />)
-    await nextFrames(1)
-    await view.rerender(<ThreeBands enabled={true} width={360} />)
-    await nextFrames(1)
-    await view.rerender(<ThreeBands enabled={true} width={620} />)
-    await nextFrames(2)
-    const onCounts = tracker.snapshot()
-    tracker.pause()
+      // Enable rules and resize three consecutive times
+      tracker.reset()
+      tracker.resume()
+      await view.rerender(<ThreeBands enabled={true} width={480} />)
+      await nextFrames(1)
+      await view.rerender(<ThreeBands enabled={true} width={360} />)
+      await nextFrames(1)
+      await view.rerender(<ThreeBands enabled={true} width={620} />)
+      await nextFrames(2)
+      const onCounts = tracker.snapshot()
+      tracker.pause()
 
-    expect(offCounts).toEqual({
-      geometryReads: 0,
-      observers: 0,
-      subscriptions: 0,
-    })
-    expect(onCounts).toEqual({
-      geometryReads: 0,
-      observers: 0,
-      subscriptions: 0,
-    })
-    expect(container.querySelectorAll('[data-slot="section"]')).toHaveLength(3)
-    expect(container.querySelectorAll("*")).toHaveLength(6)
+      expect(offCounts).toEqual({
+        geometryReads: 0,
+        observers: 0,
+        subscriptions: 0,
+      })
+      expect(onCounts).toEqual({
+        geometryReads: 0,
+        observers: 0,
+        subscriptions: 0,
+      })
+      expect(container.querySelectorAll('[data-slot="section"]')).toHaveLength(
+        3,
+      )
+      expect(container.querySelectorAll("*")).toHaveLength(6)
 
-    // Negative controls: prove each counter fails when one extra operation is injected
-    tracker.reset()
-    tracker.resume()
-    container.getBoundingClientRect()
-    const ro = new ResizeObserver(() => {})
-    ro.observe(container)
-    window.matchMedia("(min-width: 48rem)")
-    const injectedCounts = tracker.snapshot()
-    ro.disconnect()
-    tracker.restore()
+      // Negative controls: prove each counter fails when one extra operation is injected
+      tracker.reset()
+      tracker.resume()
+      container.getBoundingClientRect()
+      const ro = new ResizeObserver(() => {})
+      ro.observe(container)
+      window.matchMedia("(min-width: 48rem)")
+      const injectedCounts = tracker.snapshot()
+      ro.disconnect()
 
-    expect(injectedCounts.geometryReads).toBeGreaterThan(0)
-    expect(injectedCounts.observers).toBeGreaterThan(0)
-    expect(injectedCounts.subscriptions).toBeGreaterThan(0)
-
-    await view.unmount()
+      expect(injectedCounts.geometryReads).toBeGreaterThan(0)
+      expect(injectedCounts.observers).toBeGreaterThan(0)
+      expect(injectedCounts.subscriptions).toBeGreaterThan(0)
+    } finally {
+      tracker.restore()
+      await view?.unmount()
+    }
   })
 
   it("supports opting into standalone pattern-hatched on Section while keeping section free of pattern dependencies", async () => {

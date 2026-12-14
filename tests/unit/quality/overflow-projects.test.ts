@@ -307,4 +307,28 @@ it("requires named layout cases to be collected and pass in unit, Chromium and W
   expect(() => verifyLayoutCases(browserRequired, [], browserRuns)).toThrow(
     browserFile,
   )
+
+  const sectionUnitFile = "tests/unit/layout/section.test.tsx"
+  const sectionBrowserFile = "tests/components/layout/section.test.tsx"
+  const sectionRequired = new Map([
+    [
+      sectionUnitFile,
+      [
+        "Section SSR markup, polymorphism, reserved attributes, and edge budgets > counts zero edge wrappers and zero excluded-side elements across three Section hosts (with negative control)",
+      ],
+    ],
+    [
+      sectionBrowserFile,
+      [
+        "Section browser runtime > counts zero edge wrappers, excluded-side elements, geometry reads, observers, and subscriptions across three Section hosts (with negative controls)",
+      ],
+    ],
+  ])
+  const sectionRuns = makeRuns(sectionRequired)
+  expect(
+    verifyLayoutCases(sectionRequired, sectionRuns, sectionRuns),
+  ).toHaveLength(2)
+  expect(() =>
+    verifyLayoutCases(sectionRequired, sectionRuns.slice(0, 1), sectionRuns),
+  ).toThrow(sectionBrowserFile)
 })

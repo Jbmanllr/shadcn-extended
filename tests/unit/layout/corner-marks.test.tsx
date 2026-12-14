@@ -19,10 +19,10 @@ import {
   validateCapabilityIsolation,
 } from "../../../scripts/lib/capability-isolation.mjs"
 import {
-  extractCssRuleBlocks,
+  collectManifestCssSelectors,
+  countCssSelectorOccurrences,
   normalizeCssFragment,
-  splitTopLevelCssSelectors,
-  stripCssComments,
+  serializeManifestCssTree,
 } from "../../../scripts/lib/css-syntax.mjs"
 import { validateManifestCssMirrorSync } from "../../../scripts/lib/governance-invariants.mjs"
 import { ROOT_DIR } from "../../../scripts/lib/registry-scan.mjs"
@@ -36,52 +36,8 @@ const SOURCE_PATH = path.join(
   "registry/shadcn/ui/layout/corner-marks.tsx",
 )
 
-interface ManifestCssTree {
-  [key: string]: string | ManifestCssTree
-}
-
-function serializeManifestCss(css: ManifestCssTree): string {
-  const blocks: string[] = []
-  for (const [selector, value] of Object.entries(css)) {
-    if (typeof value === "string") continue
-    const declarations: string[] = []
-    const nested: ManifestCssTree = {}
-    for (const [prop, propVal] of Object.entries(value)) {
-      if (typeof propVal === "string") {
-        declarations.push(`${prop}:${propVal};`)
-      } else {
-        nested[prop] = propVal
-      }
-    }
-    const inner = [declarations.join(""), serializeManifestCss(nested)]
-      .filter(Boolean)
-      .join("")
-    blocks.push(`${selector}{${inner}}`)
-  }
-  return blocks.join("\n")
-}
-
 function countCornerMarkElements(html: string): number {
   return (html.match(/data-slot="corner-marks"/g) ?? []).length
-}
-
-function countSelectorOccurrences(
-  cssSource: string,
-  expectedSelectors: readonly string[],
-): Map<string, number> {
-  const counts = new Map<string, number>(
-    expectedSelectors.map((selector) => [normalizeCssFragment(selector), 0]),
-  )
-  const blocks = extractCssRuleBlocks(stripCssComments(cssSource))
-  for (const { prelude } of blocks) {
-    for (const sel of splitTopLevelCssSelectors(prelude)) {
-      const normalized = normalizeCssFragment(sel)
-      if (counts.has(normalized)) {
-        counts.set(normalized, (counts.get(normalized) ?? 0) + 1)
-      }
-    }
-  }
-  return counts
 }
 
 async function compileCssGzip9Bytes(cssText: string): Promise<number> {
@@ -392,9 +348,9 @@ async function measure(tree, manifest = {}) {
     { timeout: 20_000 },
     async () => {
       const manifest = JSON.parse(fs.readFileSync(MANIFEST_PATH, "utf8")) as {
-        css: ManifestCssTree
+        css: Record<string, unknown>
       }
-      const serializedCss = serializeManifestCss(manifest.css)
+      const serializedCss = serializeManifestCssTree(manifest.css)
       const sharedCssGzip9 = await compileCssGzip9Bytes(serializedCss)
       expect(sharedCssGzip9).toBeLessThanOrEqual(768)
 
@@ -488,7 +444,7 @@ export function DecoratedControl() {
       registryDependencies: string[]
       categories: string[]
       files: Array<{ path: string; type: string; target: string }>
-      css: ManifestCssTree
+      css: Record<string, unknown>
       meta: { base: string; tier: number }
     }
 
@@ -524,12 +480,13 @@ export function DecoratedControl() {
     ).toEqual([])
 
     // Exact rule multiplicity = 1 (catches duplicated CSS blocks before selector merging)
-    const expectedSelectors = Object.keys(manifest.css)
+    const expectedSelectors = collectManifestCssSelectors(manifest.css)
+    expect(expectedSelectors).toHaveLength(6)
     for (const [label, css] of [
       ["src/index.css", indexCss],
       ["apps/docs/src/app.css", docsCss],
     ] as const) {
-      const counts = countSelectorOccurrences(css, expectedSelectors)
+      const counts = countCssSelectorOccurrences(css, expectedSelectors)
       for (const selector of expectedSelectors) {
         expect(
           counts.get(normalizeCssFragment(selector)),
@@ -539,15 +496,14 @@ export function DecoratedControl() {
     }
 
     // Negative control: duplicated corner-marks CSS rule is caught
-    const duplicatedCss = `${indexCss}\n[data-slot="corner-marks"][data-finish="brackets"] { --_outer: 0px; }\n`
-    const dupCounts = countSelectorOccurrences(duplicatedCss, expectedSelectors)
-    expect(
-      dupCounts.get(
-        normalizeCssFragment(
-          '[data-slot="corner-marks"][data-finish="brackets"]',
-        ),
-      ),
-    ).toBe(2)
+    const bracketsSelector =
+      ':where([data-slot="corner-marks"][data-finish="brackets"])'
+    const duplicatedCss = `${indexCss}\n@layer components {\n  ${bracketsSelector} { --_outer: 0px; }\n}\n`
+    const dupCounts = countCssSelectorOccurrences(
+      duplicatedCss,
+      expectedSelectors,
+    )
+    expect(dupCounts.get(normalizeCssFragment(bracketsSelector))).toBe(2)
 
     // Capability isolation: zero deps, zero other layout items, zero Sheet
     expect(ALL_CAPABILITY_ISOLATION_RULES).toHaveProperty("corner-marks")

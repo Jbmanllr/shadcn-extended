@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { afterEach, describe, expect, it } from "vitest"
 import { render } from "vitest-browser-react"
-import { page, userEvent } from "vitest/browser"
+import { cdp, page, userEvent } from "vitest/browser"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -9,111 +9,190 @@ import {
   CornerMarks,
   type CornerMarksFinish,
 } from "@/components/ui/shadcn-extended/corner-marks"
+import cornerMarksManifest from "../../../registry/shadcn/ui/layout/corner-marks.manifest.json"
+import { serializeManifestCssTree } from "../../../scripts/lib/css-syntax.mjs"
 import { runAxe } from "../../setup/axe"
-import { expectFocusRingUnclipped } from "../../setup/browser-helpers"
+import {
+  expectFocusRingUnclipped,
+  nextFrames,
+  resetEmulation,
+  supportsCdp,
+} from "../../setup/browser-helpers"
+import { createLayoutRuntimeCounter } from "../../setup/layout-runtime-counter"
 
-afterEach(() => {
+afterEach(async () => {
   document.documentElement.dir = ""
+  await resetEmulation()
 })
 
-interface RuntimeCounterSnapshot {
-  geometryReads: number
-  observers: number
-  subscriptions: number
+interface DecodedImage {
+  readonly width: number
+  readonly height: number
+  readonly data: Uint8ClampedArray
 }
 
-function createRuntimeCounter() {
-  const counts: RuntimeCounterSnapshot = {
-    geometryReads: 0,
-    observers: 0,
-    subscriptions: 0,
+async function decodePngBase64(base64: string): Promise<DecodedImage> {
+  const img = new Image()
+  await new Promise<void>((resolve, reject) => {
+    img.onload = () => resolve()
+    img.onerror = () => reject(new Error("Failed to decode screenshot PNG"))
+    img.src = `data:image/png;base64,${base64}`
+  })
+  const canvas = document.createElement("canvas")
+  canvas.width = img.naturalWidth
+  canvas.height = img.naturalHeight
+  const ctx = canvas.getContext("2d")
+  if (!ctx) {
+    throw new Error("2D canvas context unavailable")
   }
-  let paused = false
-
-  const origGetRect = Element.prototype.getBoundingClientRect
-  const origGetComputedStyle = window.getComputedStyle
-  const origMatchMedia = window.matchMedia
-  const origAddEventListener = window.addEventListener
-  const OrigResizeObserver = window.ResizeObserver
-  const OrigMutationObserver = window.MutationObserver
-  const OrigIntersectionObserver = window.IntersectionObserver
-
-  Element.prototype.getBoundingClientRect = function (this: Element): DOMRect {
-    if (!paused) counts.geometryReads += 1
-    return origGetRect.call(this)
-  }
-  window.getComputedStyle = function (
-    elt: Element,
-    pseudoElt?: string | null,
-  ): CSSStyleDeclaration {
-    if (!paused) counts.geometryReads += 1
-    return origGetComputedStyle.call(window, elt, pseudoElt)
-  }
-  window.matchMedia = function (query: string): MediaQueryList {
-    if (!paused) counts.subscriptions += 1
-    return origMatchMedia.call(window, query)
-  }
-  window.addEventListener = function (
-    type: string,
-    listener: EventListenerOrEventListenerObject,
-    options?: boolean | AddEventListenerOptions,
-  ) {
-    if (!paused && type === "resize") counts.subscriptions += 1
-    return origAddEventListener.call(window, type, listener, options)
-  } as typeof window.addEventListener
-
-  class TrackedResizeObserver extends OrigResizeObserver {
-    constructor(callback: ResizeObserverCallback) {
-      super(callback)
-      if (!paused) counts.observers += 1
-    }
-  }
-  class TrackedMutationObserver extends OrigMutationObserver {
-    constructor(callback: MutationCallback) {
-      super(callback)
-      if (!paused) counts.observers += 1
-    }
-  }
-  class TrackedIntersectionObserver extends OrigIntersectionObserver {
-    constructor(
-      callback: IntersectionObserverCallback,
-      options?: IntersectionObserverInit,
-    ) {
-      super(callback, options)
-      if (!paused) counts.observers += 1
-    }
-  }
-
-  window.ResizeObserver = TrackedResizeObserver
-  window.MutationObserver = TrackedMutationObserver
-  window.IntersectionObserver = TrackedIntersectionObserver
-
+  ctx.drawImage(img, 0, 0)
+  const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height)
   return {
-    counts,
-    pause<T>(fn: () => T): T {
-      const prev = paused
-      paused = true
-      try {
-        return fn()
-      } finally {
-        paused = prev
-      }
-    },
-    reset() {
-      counts.geometryReads = 0
-      counts.observers = 0
-      counts.subscriptions = 0
-    },
-    restore() {
-      Element.prototype.getBoundingClientRect = origGetRect
-      window.getComputedStyle = origGetComputedStyle
-      window.matchMedia = origMatchMedia
-      window.addEventListener = origAddEventListener
-      window.ResizeObserver = OrigResizeObserver
-      window.MutationObserver = OrigMutationObserver
-      window.IntersectionObserver = OrigIntersectionObserver
-    },
+    width: canvas.width,
+    height: canvas.height,
+    data: imageData.data,
   }
+}
+
+async function captureElementPng(element: Element): Promise<DecodedImage> {
+  if (supportsCdp()) {
+    const rect = element.getBoundingClientRect()
+    const frameRect = window.frameElement?.getBoundingClientRect()
+    const { data } = (await cdp().send("Page.captureScreenshot", {
+      format: "png",
+      clip: {
+        x: Math.floor((frameRect?.left ?? 0) + rect.left),
+        y: Math.floor((frameRect?.top ?? 0) + rect.top),
+        width: Math.ceil(rect.width),
+        height: Math.ceil(rect.height),
+        scale: 1,
+      },
+    })) as { readonly data: string }
+    return decodePngBase64(data)
+  }
+  const shot = (await page.elementLocator(element).screenshot({
+    save: false,
+    base64: true,
+  })) as string | { readonly base64: string }
+  return decodePngBase64(typeof shot === "string" ? shot : shot.base64)
+}
+
+function countVividRedPixelsInRect(
+  image: DecodedImage,
+  dpr: number,
+  cssLeft: number,
+  cssTop: number,
+  cssWidth: number,
+  cssHeight: number,
+): number {
+  const x0 = Math.max(0, Math.floor(cssLeft * dpr))
+  const y0 = Math.max(0, Math.floor(cssTop * dpr))
+  const x1 = Math.min(image.width, Math.ceil((cssLeft + cssWidth) * dpr))
+  const y1 = Math.min(image.height, Math.ceil((cssTop + cssHeight) * dpr))
+  let hits = 0
+  for (let y = y0; y < y1; y += 1) {
+    for (let x = x0; x < x1; x += 1) {
+      const idx = (y * image.width + x) * 4
+      const r = image.data[idx]
+      const g = image.data[idx + 1]
+      const b = image.data[idx + 2]
+      if (r - g >= 50 && r - b >= 50) {
+        hits += 1
+      }
+    }
+  }
+  return hits
+}
+
+function buildCornerMarksScriptsDisabledSrcDoc(): string {
+  const manifestCss = serializeManifestCssTree(
+    cornerMarksManifest.css as Record<string, unknown>,
+  )
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 28px;
+    background: rgb(255, 255, 255);
+    color: rgb(15, 23, 42);
+    font: 12px/1.2 sans-serif;
+    --mark-color: rgb(220, 38, 38);
+  }
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 44px;
+    margin-bottom: 44px;
+  }
+  .box {
+    position: relative;
+    width: 72px;
+    height: 44px;
+    border: 1px solid rgb(225, 230, 240);
+    background: rgb(255, 255, 255);
+  }
+  .borderless {
+    border: 0;
+    background: rgb(245, 247, 250);
+    --corner-border-width: 0px;
+  }
+  .join {
+    display: flex;
+    align-items: center;
+  }
+  .join-right {
+    position: relative;
+    margin-left: -1px;
+    width: 72px;
+    height: 44px;
+    border: 1px solid rgb(200, 215, 235);
+    background: rgb(230, 240, 255);
+  }
+  ${manifestCss}
+</style>
+</head>
+<body>
+  <script>window.__CORNER_MARKS_SCRIPT_RAN = true;</script>
+  <div class="row">
+    <div id="plain-box" class="box"></div>
+    <div id="finish-crosshair" class="box"><span aria-hidden="true" data-slot="corner-marks" data-finish="crosshair"></span></div>
+    <div id="finish-dots" class="box"><span aria-hidden="true" data-slot="corner-marks" data-finish="dots"></span></div>
+    <div id="finish-brackets" class="box"><span aria-hidden="true" data-slot="corner-marks" data-finish="brackets"></span></div>
+    <div id="finish-extend" class="box"><span aria-hidden="true" data-slot="corner-marks" data-finish="extend"></span></div>
+    <div id="finish-crop" class="box"><span aria-hidden="true" data-slot="corner-marks" data-finish="crop"></span></div>
+  </div>
+  <div class="row">
+    <div id="borderless-box" class="box borderless"><span aria-hidden="true" data-slot="corner-marks" data-finish="brackets"></span></div>
+    <div class="join">
+      <div id="opaque-join-left" class="box"><span aria-hidden="true" data-slot="corner-marks" data-finish="extend"></span></div>
+      <div id="opaque-join-right" class="join-right"></div>
+    </div>
+    <div id="ltr-suppressed" dir="ltr" class="box"><span aria-hidden="true" data-slot="corner-marks" data-finish="crosshair" style="--corner-start-end: transparent;"></span></div>
+    <div id="rtl-suppressed" dir="rtl" class="box"><span aria-hidden="true" data-slot="corner-marks" data-finish="crosshair" style="--corner-start-end: transparent;"></span></div>
+  </div>
+</body>
+</html>`
+}
+
+async function readCdpLayoutCount(): Promise<number> {
+  const { metrics } = (await cdp().send("Performance.getMetrics")) as {
+    readonly metrics: ReadonlyArray<{
+      readonly name: string
+      readonly value: number
+    }>
+  }
+  const entry = metrics.find((metric) => metric.name === "LayoutCount")
+  if (!entry) {
+    throw new Error(
+      "Expected CDP Performance.getMetrics to include LayoutCount",
+    )
+  }
+  return entry.value
 }
 
 describe("CornerMarks runtime and parity", () => {
@@ -239,6 +318,13 @@ describe("CornerMarks runtime and parity", () => {
             >
               Sibling
               <CornerMarks />
+            </div>
+            <div
+              data-testid="utility-override-host"
+              className="relative h-12 w-24 border border-border text-foreground"
+            >
+              Utility override
+              <CornerMarks className="z-10 opacity-50" />
             </div>
           </div>
         </main>
@@ -370,6 +456,14 @@ describe("CornerMarks runtime and parity", () => {
     expect(getComputedStyle(siblingMark).backgroundImage).toContain(
       "rgb(20, 100, 200)",
     )
+
+    // 5b. Tailwind utilities passed via className win cleanly over layered base corner styles
+    const utilityOverrideMark = document
+      .querySelector<HTMLElement>('[data-testid="utility-override-host"]')!
+      .querySelector<HTMLElement>('[data-slot="corner-marks"]')!
+    const utilityOverrideStyle = getComputedStyle(utilityOverrideMark)
+    expect(utilityOverrideStyle.zIndex).toBe("10")
+    expect(utilityOverrideStyle.opacity).toBe("0.5")
 
     // 6. Tab order (proving zero added tab stops), unclipped focus ring, Enter & Space activation, and corner pointer clicks
     plainBtn.focus()
@@ -575,9 +669,194 @@ describe("CornerMarks runtime and parity", () => {
     expect(getComputedStyle(cropMark.parentElement!).overflowX).toBe("visible")
   })
 
+  it("paints all five finishes, opaque joins, borderless hosts and logical RTL suppression with scripts disabled", async () => {
+    await page.viewport(960, 640)
+    await render(
+      <iframe
+        data-testid="corner-marks-noscript-frame"
+        title="Scripts disabled CornerMarks fixture"
+        sandbox="allow-same-origin"
+        srcDoc={buildCornerMarksScriptsDisabledSrcDoc()}
+        style={{ width: 760, height: 280, border: 0 }}
+      />,
+    )
+
+    const iframe = document.querySelector<HTMLIFrameElement>(
+      '[data-testid="corner-marks-noscript-frame"]',
+    )
+    expect(iframe).not.toBeNull()
+    await expect
+      .poll(() => iframe?.contentDocument?.getElementById("rtl-suppressed"))
+      .not.toBeNull()
+    await nextFrames(3)
+
+    const frameDoc = iframe!.contentDocument!
+    const frameWin = iframe!.contentWindow as Window & {
+      __CORNER_MARKS_SCRIPT_RAN?: boolean
+    }
+    // Proves browser-level script execution is blocked inside sandboxed iframe
+    expect(frameWin.__CORNER_MARKS_SCRIPT_RAN).toBeUndefined()
+
+    const verifyPixelsAtCurrentDpr = async (expectedDpr?: number) => {
+      const frameImg = await captureElementPng(iframe!)
+      const frameRect = iframe!.getBoundingClientRect()
+      const dpr = frameImg.width / frameRect.width
+      if (expectedDpr !== undefined) {
+        expect(Math.round(dpr)).toBe(expectedDpr)
+      }
+
+      const patchSize = 18
+      const cornerHits = (rect: DOMRect) => ({
+        tl: countVividRedPixelsInRect(
+          frameImg,
+          dpr,
+          rect.left,
+          rect.top,
+          patchSize,
+          patchSize,
+        ),
+        tr: countVividRedPixelsInRect(
+          frameImg,
+          dpr,
+          rect.right - patchSize,
+          rect.top,
+          patchSize,
+          patchSize,
+        ),
+        bl: countVividRedPixelsInRect(
+          frameImg,
+          dpr,
+          rect.left,
+          rect.bottom - patchSize,
+          patchSize,
+          patchSize,
+        ),
+        br: countVividRedPixelsInRect(
+          frameImg,
+          dpr,
+          rect.right - patchSize,
+          rect.bottom - patchSize,
+          patchSize,
+          patchSize,
+        ),
+      })
+
+      // Undecorated control paints zero mark pixels across its padded perimeter
+      const plainRect = frameDoc
+        .getElementById("plain-box")!
+        .getBoundingClientRect()
+      expect(
+        countVividRedPixelsInRect(
+          frameImg,
+          dpr,
+          plainRect.left - 18,
+          plainRect.top - 18,
+          plainRect.width + 36,
+          plainRect.height + 36,
+        ),
+      ).toBe(0)
+
+      // All five finishes visibly paint all four corners
+      for (const finish of CORNER_MARKS_FINISHES) {
+        const mark = frameDoc
+          .getElementById(`finish-${finish}`)!
+          .querySelector<HTMLElement>('[data-slot="corner-marks"]')!
+        const hits = cornerHits(mark.getBoundingClientRect())
+        expect(hits.tl, `${finish} TL at dpr=${dpr}`).toBeGreaterThan(0)
+        expect(hits.tr, `${finish} TR at dpr=${dpr}`).toBeGreaterThan(0)
+        expect(hits.bl, `${finish} BL at dpr=${dpr}`).toBeGreaterThan(0)
+        expect(hits.br, `${finish} BR at dpr=${dpr}`).toBeGreaterThan(0)
+      }
+
+      // Hidden/zero border host visibly paints all four corners
+      const borderlessMark = frameDoc
+        .getElementById("borderless-box")!
+        .querySelector<HTMLElement>('[data-slot="corner-marks"]')!
+      const borderlessHits = cornerHits(borderlessMark.getBoundingClientRect())
+      expect(borderlessHits.tl).toBeGreaterThan(0)
+      expect(borderlessHits.tr).toBeGreaterThan(0)
+      expect(borderlessHits.bl).toBeGreaterThan(0)
+      expect(borderlessHits.br).toBeGreaterThan(0)
+
+      // Opaque join: left box's extended mark paints visibly over the opaque right sibling
+      const rightRect = frameDoc
+        .getElementById("opaque-join-right")!
+        .getBoundingClientRect()
+      const rightTopOverlap = countVividRedPixelsInRect(
+        frameImg,
+        dpr,
+        rightRect.left + 2,
+        rightRect.top - 2,
+        10,
+        10,
+      )
+      const rightBottomOverlap = countVividRedPixelsInRect(
+        frameImg,
+        dpr,
+        rightRect.left + 2,
+        rightRect.bottom - 8,
+        10,
+        10,
+      )
+      const rightCenter = countVividRedPixelsInRect(
+        frameImg,
+        dpr,
+        rightRect.left + 24,
+        rightRect.top + 10,
+        24,
+        24,
+      )
+      expect(rightTopOverlap).toBeGreaterThan(0)
+      expect(rightBottomOverlap).toBeGreaterThan(0)
+      expect(rightCenter).toBe(0)
+
+      // Logical start-end suppression: hides TR in LTR and TL in RTL while keeping the other 3 corners painted
+      const ltrMark = frameDoc
+        .getElementById("ltr-suppressed")!
+        .querySelector<HTMLElement>('[data-slot="corner-marks"]')!
+      const ltrHits = cornerHits(ltrMark.getBoundingClientRect())
+      expect(ltrHits.tl).toBeGreaterThan(0)
+      expect(ltrHits.tr).toBe(0)
+      expect(ltrHits.bl).toBeGreaterThan(0)
+      expect(ltrHits.br).toBeGreaterThan(0)
+
+      const rtlMark = frameDoc
+        .getElementById("rtl-suppressed")!
+        .querySelector<HTMLElement>('[data-slot="corner-marks"]')!
+      const rtlHits = cornerHits(rtlMark.getBoundingClientRect())
+      expect(rtlHits.tl).toBe(0)
+      expect(rtlHits.tr).toBeGreaterThan(0)
+      expect(rtlHits.bl).toBeGreaterThan(0)
+      expect(rtlHits.br).toBeGreaterThan(0)
+    }
+
+    if (supportsCdp()) {
+      try {
+        for (const dpr of [1, 2]) {
+          await cdp().send("Emulation.setDeviceMetricsOverride", {
+            width: 960,
+            height: 640,
+            deviceScaleFactor: dpr,
+            mobile: false,
+          })
+          await nextFrames(2)
+          await verifyPixelsAtCurrentDpr(dpr)
+        }
+      } finally {
+        await resetEmulation()
+      }
+    } else {
+      await verifyPixelsAtCurrentDpr()
+    }
+  })
+
   it("counts zero runtime reads, observers, subscriptions and color-only layouts", async () => {
     await page.viewport(1024, 768)
-    const counter = createRuntimeCounter()
+    const counter = createLayoutRuntimeCounter()
+    const useCdp = supportsCdp()
+    if (useCdp) {
+      await cdp().send("Performance.enable")
+    }
     try {
       let setTone: ((tone: string) => void) | undefined
 
@@ -616,14 +895,17 @@ describe("CornerMarks runtime and parity", () => {
 
       counter.reset()
       const view = await render(<ThreeHostPair />)
+      await nextFrames(2)
 
       // Zero geometry reads, observers, or subscriptions on mount across 3 marked + 3 unmarked boxes
-      expect(counter.counts.geometryReads).toBe(0)
-      expect(counter.counts.observers).toBe(0)
-      expect(counter.counts.subscriptions).toBe(0)
+      expect(counter.snapshot()).toEqual({
+        geometryReads: 0,
+        observers: 0,
+        subscriptions: 0,
+      })
 
       const measureBoxRects = () =>
-        counter.pause(() =>
+        counter.whilePaused(() =>
           Array.from(
             view.container.querySelectorAll<HTMLElement>(
               '[data-testid="budget-root"] > *',
@@ -637,15 +919,16 @@ describe("CornerMarks runtime and parity", () => {
 
       const beforeRects = measureBoxRects()
       expect(
-        counter.pause(
+        counter.whilePaused(
           () =>
             view.container.querySelectorAll('[data-slot="corner-marks"]')
               .length,
         ),
       ).toBe(3)
 
-      // Color-only updates: zero reads, observers, subscriptions, and zero layout geometry changes
+      // Color-only updates: zero reads, observers, subscriptions, and zero layout passes (CDP LayoutCount on Chromium + rect fallback on WebKit)
       counter.reset()
+      const layoutBeforeRecolor = useCdp ? await readCdpLayoutCount() : 0
       let layoutChangesOnRecolor = 0
       for (const nextColor of [
         "rgb(220, 38, 38)",
@@ -653,43 +936,60 @@ describe("CornerMarks runtime and parity", () => {
         "rgb(37, 99, 235)",
       ]) {
         setTone!(nextColor)
-        await new Promise((resolve) => requestAnimationFrame(resolve))
-        const afterRects = measureBoxRects()
-        if (afterRects.join("|") !== beforeRects.join("|")) {
-          layoutChangesOnRecolor += 1
+        await nextFrames(2)
+        if (!useCdp) {
+          const afterRects = measureBoxRects()
+          if (afterRects.join("|") !== beforeRects.join("|")) {
+            layoutChangesOnRecolor += 1
+          }
         }
       }
-      expect(counter.counts.geometryReads).toBe(0)
-      expect(counter.counts.observers).toBe(0)
-      expect(counter.counts.subscriptions).toBe(0)
-      expect(layoutChangesOnRecolor).toBe(0)
+      const layoutDeltaOnRecolor = useCdp
+        ? (await readCdpLayoutCount()) - layoutBeforeRecolor
+        : layoutChangesOnRecolor
+      expect(measureBoxRects()).toEqual(beforeRects)
+      expect(counter.snapshot()).toEqual({
+        geometryReads: 0,
+        observers: 0,
+        subscriptions: 0,
+      })
+      expect(layoutDeltaOnRecolor).toBe(0)
 
       // Negative controls: prove each counter detects one deliberately added operation
       counter.reset()
       view.container.getBoundingClientRect()
-      expect(counter.counts.geometryReads).toBe(1)
+      expect(counter.snapshot().geometryReads).toBe(1)
 
       counter.reset()
       const ro = new ResizeObserver(() => {})
       ro.disconnect()
-      expect(counter.counts.observers).toBe(1)
+      expect(counter.snapshot().observers).toBe(1)
 
       counter.reset()
       window.matchMedia("(min-width: 768px)")
-      expect(counter.counts.subscriptions).toBe(1)
+      expect(counter.snapshot().subscriptions).toBe(1)
 
-      // Negative control for layout-change detector: mutating width registers a layout change
-      const firstBox = counter.pause(() =>
+      // Negative control for CM7 layout detector: mutating width triggers a real layout pass and rect change
+      const firstBox = counter.whilePaused(() =>
         view.container.querySelector<HTMLElement>(
           '[data-testid="budget-root"] > *',
         )!,
       )
       const baseline = measureBoxRects()
+      const layoutBeforeMutate = useCdp ? await readCdpLayoutCount() : 0
       firstBox.style.width = "180px"
+      await nextFrames(2)
       const mutated = measureBoxRects()
       expect(mutated.join("|")).not.toBe(baseline.join("|"))
+      if (useCdp) {
+        const layoutAfterMutate = await readCdpLayoutCount()
+        expect(layoutAfterMutate - layoutBeforeMutate).toBeGreaterThan(0)
+      }
     } finally {
       counter.restore()
+      if (useCdp) {
+        await cdp().send("Performance.disable")
+      }
     }
   })
 })

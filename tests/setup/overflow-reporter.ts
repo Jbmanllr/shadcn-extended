@@ -190,9 +190,15 @@ export function verifyOverflowCases(
   return ids
 }
 
+function toPosixPath(file: string): string {
+  return file.replaceAll("\\", "/")
+}
+
 function requiredCases(unit: boolean) {
   const dir = unit ? "tests/unit" : "tests/components"
-  const files = globSync(`${dir}/**/*overflow-measurement*.test.{ts,tsx}`)
+  const files = globSync(`${dir}/**/*overflow-measurement*.test.{ts,tsx}`).map(
+    toPosixPath,
+  )
   const required = new Map(files.map((file) => [file, ""]))
   if (unit)
     required.set(
@@ -262,7 +268,26 @@ const requiredLayoutMeasurements = new Map<string, string[]>([
     [
       "CornerMarks runtime and parity > renders all five finishes and matches plain control interaction",
       "CornerMarks runtime and parity > supports logical RTL suppression, opaque joins, fractional positions and 320px clearance",
+      "CornerMarks runtime and parity > paints all five finishes, opaque joins, borderless hosts and logical RTL suppression with scripts disabled",
       "CornerMarks runtime and parity > counts zero runtime reads, observers, subscriptions and color-only layouts",
+    ],
+  ],
+  [
+    "tests/unit/layout/section.test.tsx",
+    [
+      "Section SSR markup, polymorphism, reserved attributes, and edge budgets > counts zero edge wrappers and zero excluded-side elements across three Section hosts (with negative control)",
+      "Section SSR markup, polymorphism, reserved attributes, and edge budgets > ships zero edge-only client JavaScript bytes and pulls zero other layout or UI dependencies in production Rolldown bundles",
+      "Section SSR markup, polymorphism, reserved attributes, and edge budgets > keeps section.manifest.json CSS mirrored once in both src/index.css and apps/docs/src/app.css with negative controls",
+    ],
+  ],
+  [
+    "tests/components/layout/section.test.tsx",
+    [
+      "Section browser runtime > fills parent width, grows with content, and starts transparent with zero spacing or rules",
+      "Section browser runtime > resolves rules, inherited and local CSS tokens, dotted/dashed styles, opacity fading, logical side visibility, and light/dark themes",
+      "Section browser runtime > preserves bounds, 448px query width, input identity, focus, and edge link clicks across hydration and themes",
+      "Section browser runtime > distinguishes a single shared translucent join from gaps, adjacent lines, and dark overlaps at fractional widths and densities",
+      "Section browser runtime > counts zero edge wrappers, excluded-side elements, geometry reads, observers, and subscriptions across three Section hosts (with negative controls)",
     ],
   ],
 ])
@@ -297,14 +322,16 @@ export function verifyLayoutCases(
 
 function requiredLayoutCases(unit: boolean) {
   const dir = unit ? "tests/unit" : "tests/components"
-  const files = globSync(`${dir}/layout/**/*.test.{ts,tsx}`)
+  const files = globSync(`${dir}/layout/**/*.test.{ts,tsx}`).map(toPosixPath)
   const required = new Map<string, string[]>(
     files.map((file) => [file, requiredLayoutMeasurements.get(file) ?? []]),
   )
   const layoutHosts = installedLayoutHosts()
-  if (layoutHosts.has("corner-marks")) {
-    const file = `${dir}/layout/corner-marks.test.tsx`
-    required.set(file, requiredLayoutMeasurements.get(file) ?? [])
+  for (const slug of ["corner-marks", "section"] as const) {
+    if (layoutHosts.has(slug)) {
+      const file = `${dir}/layout/${slug}.test.tsx`
+      required.set(file, requiredLayoutMeasurements.get(file) ?? [])
+    }
   }
   return required
 }
@@ -337,7 +364,7 @@ export function overflowReporter(): Reporter {
   const collected: Case[] = []
   const collectedLayout: Case[] = []
   function cases(module: TestModule, targets: ReadonlyMap<string, unknown>) {
-    const file = module.relativeModuleId
+    const file = toPosixPath(module.relativeModuleId)
     if (!targets.has(file)) return []
     if (engine !== "unit" && module.project.config.browser.name !== engine)
       throw new Error(`Expected ${engine} for ${file}`)

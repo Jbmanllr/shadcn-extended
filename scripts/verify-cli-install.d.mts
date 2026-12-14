@@ -10,7 +10,6 @@ export interface RequiredCssRuleSpec {
   readonly atRules?: readonly string[] | undefined
   readonly selector: string
   readonly declarations?: Readonly<Record<string, string>> | undefined
-  readonly unique?: boolean | undefined
 }
 
 export interface FixtureConfig {
@@ -204,6 +203,10 @@ export function buildTimeRangePickerSmokeSource(
 ): string
 
 export function buildActionBarSmokeSource(
+  componentsJson: FixtureConfig["componentsJson"],
+): string
+
+export function buildCornerMarksSmokeSource(
   componentsJson: FixtureConfig["componentsJson"],
 ): string
 

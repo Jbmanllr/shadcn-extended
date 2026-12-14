@@ -93,7 +93,7 @@ const LAYOUT_VIGNETTES: Readonly<Record<LayoutVignetteSlug, () => ReactNode>> =
         <div className="border-y border-border bg-muted/60 px-3 py-2">
           <div className="flex items-center justify-between gap-2">
             <div className="h-1.5 w-12 rounded-full bg-foreground/65" />
-            <span className="font-mono text-[7.5px] text-muted-foreground">
+            <span className="font-mono text-[7.5px] text-foreground/75">
               rules
             </span>
           </div>
