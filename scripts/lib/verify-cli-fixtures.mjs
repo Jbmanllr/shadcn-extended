@@ -19,6 +19,7 @@ import {
   buildAdaptiveDialogSheetCssSmokeSource,
   buildBreadcrumbOverflowSmokeSource,
   buildContainerSmokeSource,
+  buildCornerContainerGridSmokeSource,
   buildCornerMarksSmokeSource,
   buildDateTimePickerSmokeSource,
   buildDrawerKeyboardShellSmokeSource,
@@ -39,6 +40,7 @@ export {
   buildActionBarSmokeSource,
   buildAdaptiveDialogSheetCssSmokeSource,
   buildContainerSmokeSource,
+  buildCornerContainerGridSmokeSource,
   buildCornerMarksSmokeSource,
   buildDateTimePickerSmokeSource,
   buildDrawerKeyboardShellSmokeSource,
@@ -761,10 +763,60 @@ export function buildIsolatedCapabilityFixtures({
             requiredBasenames,
             forbiddenBasenames,
             forbidPackageJsonDeps: gridForbiddenPkgs,
-            forbidIconImportsInBasenames: ["grid.tsx", "grid-parts.tsx"],
+            forbidIconImportsInBasenames: [
+              "grid.tsx",
+              "grid-parts.tsx",
+              "grid-marks.tsx",
+            ],
             requiredCssRules: gridCssRules,
             smokeSourceFactory: buildGridSmokeSource,
           })
+        }
+      }
+      if (itemsByName.has("corner-marks") && itemsByName.has("container")) {
+        const orderedBasenames = deriveRequiredBasenames(
+          ["corner-marks", "container", "grid"],
+          itemsByName,
+        )
+        const orderedForbiddenBasenames = deriveForbiddenBasenames(
+          ["corner-marks", "container", "grid"],
+          itemsByName,
+        )
+        const orderedCssRules = [
+          ...requiredCssRulesFromItem(itemsByName.get("corner-marks")),
+          ...requiredCssRulesFromItem(itemsByName.get("container")),
+          ...requiredCssRulesFromItem(itemsByName.get("patterns")),
+          ...requiredCssRulesFromItem(itemsByName.get("grid")),
+          ...HOST_SEED_REQUIRED_RULES,
+        ]
+        for (const [suffix, installSteps] of [
+          [
+            "corner-container-grid",
+            [["corner-marks"], ["container"], ["grid"]],
+          ],
+          [
+            "grid-container-corner",
+            [["grid"], ["container"], ["corner-marks"]],
+          ],
+        ]) {
+          for (const aliasMode of ["standard", "tilde"]) {
+            fixtures.push({
+              name: `${suffix}-${aliasMode}`,
+              itemNames: installSteps.flat(),
+              installSteps,
+              itemKind: "ui",
+              style: "base-nova",
+              aliasMode,
+              initialCss: HOST_SEED_CSS,
+              expectManualCssParity: true,
+              requiredBasenames: orderedBasenames,
+              forbiddenBasenames: orderedForbiddenBasenames,
+              forbidPackageJsonDeps: gridForbiddenPkgs,
+              forbidIconImportsInBasenames: orderedBasenames,
+              requiredCssRules: orderedCssRules,
+              smokeSourceFactory: buildCornerContainerGridSmokeSource,
+            })
+          }
         }
       }
     }
@@ -1162,6 +1214,54 @@ export function buildIsolatedCapabilityFixtures({
         ],
         smokeSourceFactory: buildGridSmokeSource,
       })
+      if (itemsByName.has("corner-marks") && itemsByName.has("container")) {
+        const orderedBasenames = deriveRequiredBasenames(
+          ["corner-marks", "container", "grid"],
+          itemsByName,
+        )
+        const orderedForbiddenBasenames = deriveForbiddenBasenames(
+          ["corner-marks", "container", "grid"],
+          itemsByName,
+        )
+        const orderedCssRules = [
+          ...requiredCssRulesFromItem(itemsByName.get("corner-marks")),
+          ...requiredCssRulesFromItem(itemsByName.get("container")),
+          ...requiredCssRulesFromItem(itemsByName.get("patterns")),
+          ...requiredCssRulesFromItem(itemsByName.get("grid")),
+          ...HOST_SEED_REQUIRED_RULES,
+        ]
+        for (const [suffix, installSteps] of [
+          [
+            "corner-container-grid",
+            [["corner-marks"], ["container"], ["grid"]],
+          ],
+          [
+            "grid-container-corner",
+            [["grid"], ["container"], ["corner-marks"]],
+          ],
+        ]) {
+          fixtures.push({
+            name: `${suffix}-multi-style-base-vega`,
+            itemNames: installSteps.flat(),
+            installSteps,
+            itemKind: "ui",
+            style: "base-vega",
+            aliasMode: "standard",
+            initialCss: HOST_SEED_CSS,
+            expectManualCssParity: true,
+            requiredBasenames: orderedBasenames,
+            forbiddenBasenames: orderedForbiddenBasenames,
+            forbidPackageJsonDeps: [
+              "@base-ui/react",
+              ...ICON_LIBRARY_PACKAGES,
+              ...THIRD_PARTY_FORBIDDEN_PACKAGES,
+            ],
+            forbidIconImportsInBasenames: orderedBasenames,
+            requiredCssRules: orderedCssRules,
+            smokeSourceFactory: buildCornerContainerGridSmokeSource,
+          })
+        }
+      }
     }
 
     if (hasTargetOverlay("navbar") && itemsByName.has("nav-list")) {

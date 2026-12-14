@@ -1196,6 +1196,10 @@ describe("verify-cli-install helpers", () => {
       "grid-tilde",
       "grid-patterns-then-grid",
       "grid-grid-then-patterns",
+      "corner-container-grid-standard",
+      "corner-container-grid-tilde",
+      "grid-container-corner-standard",
+      "grid-container-corner-tilde",
       "drawer-keyboard-shell-standard",
       "drawer-keyboard-shell-tilde",
       "action-bar-standard",
@@ -1225,7 +1229,11 @@ describe("verify-cli-install helpers", () => {
         tier: 1,
         registryObj,
       }).map((f) => f.name),
-    ).toEqual(["grid-multi-style-base-vega"])
+    ).toEqual([
+      "grid-multi-style-base-vega",
+      "corner-container-grid-multi-style-base-vega",
+      "grid-container-corner-multi-style-base-vega",
+    ])
 
     const tier2T2FromAll = buildIsolatedCapabilityFixtures({
       targets: allTargets,

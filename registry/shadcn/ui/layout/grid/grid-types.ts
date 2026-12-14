@@ -39,6 +39,8 @@ export type GridStartValue = number | "auto"
 
 export type GridMarkFinish = "crosshair" | "dots"
 
+export type GridResponsiveMode = "container" | "viewport"
+
 /**
  * Public decoration marker symbol used by optional out-of-flow Grid children
  * (such as `GridIntersections`) so `Grid` skips them when estimating row
@@ -61,6 +63,8 @@ type GridOwnProps<T extends GridElement = "div"> = {
   readonly guides?: GridGuides | undefined
   /** Corner marks finish rendered via the shared `CornerMarks` renderer. Defaults to `"none"`. */
   readonly cornerMarks?: GridCornerMarks | undefined
+  /** Breakpoint query mode (`"container"` default, or `"viewport"`). */
+  readonly responsive?: GridResponsiveMode | undefined
   /** Optional inline styles merged with Grid's private track custom properties. */
   readonly style?: CSSProperties | undefined
   /** Omitted in V1 per ADR-0032; use `as` with a supported native host. */
@@ -220,6 +224,10 @@ export function resolveGridCornerMarks(
     return value as CornerMarksFinish
   }
   return undefined
+}
+
+export function resolveGridResponsive(value: unknown): GridResponsiveMode {
+  return value === "viewport" ? "viewport" : "container"
 }
 
 export function resolveGridCellPattern(

@@ -13,20 +13,28 @@ export interface GridGuidesLayerProps {
   readonly verticalLineCount: number
   readonly horizontalLineCount: number
   readonly cornerMarks: CornerMarksFinish | undefined
+  readonly omitGutter?: boolean
+  readonly omitCornerMarks?: boolean
 }
 
 /**
- * Renders the shared gutter anchor (only when at least one guide exists),
- * continuous interior vertical/horizontal guide boundaries, and optional
- * `CornerMarks` via the shared `corner-marks` renderer.
+ * Renders the shared gutter anchor (only when at least one guide exists and not
+ * hoisted ahead of mark children), continuous interior vertical/horizontal
+ * guide boundaries, and optional `CornerMarks` via the shared `corner-marks`
+ * renderer.
  */
 export function GridGuidesLayer({
   verticalLineCount,
   horizontalLineCount,
   cornerMarks,
+  omitGutter = false,
+  omitCornerMarks = false,
 }: GridGuidesLayerProps): ReactNode {
-  const needsGutter = verticalLineCount > 0 || horizontalLineCount > 0
-  if (!needsGutter && cornerMarks === undefined) {
+  const needsGutter =
+    !omitGutter && (verticalLineCount > 0 || horizontalLineCount > 0)
+  const hasGuides = verticalLineCount > 0 || horizontalLineCount > 0
+  const showCornerMarks = !omitCornerMarks && cornerMarks !== undefined
+  if (!needsGutter && !hasGuides && !showCornerMarks) {
     return null
   }
 
@@ -66,7 +74,7 @@ export function GridGuidesLayer({
     )
   }
 
-  if (cornerMarks !== undefined) {
+  if (showCornerMarks) {
     guides.push(<CornerMarks key="grid-corners" finish={cornerMarks} />)
   }
 

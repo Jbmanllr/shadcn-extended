@@ -1,4 +1,4 @@
-import { Grid, GridCell } from "@/components/ui/shadcn-extended/grid"
+import { Grid, GridCell, GridMark } from "@/components/ui/shadcn-extended/grid"
 
 export function GridDemo() {
   return (
@@ -55,6 +55,9 @@ export function GridDemo() {
             </p>
           </div>
         </GridCell>
+
+        <GridMark x={2} y={2} finish="dots" />
+        <GridMark x={4} y={3} />
       </Grid>
     </div>
   )

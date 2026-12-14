@@ -17,6 +17,18 @@ import {
   mapDirectTree,
 } from "@/components/ui/shadcn-extended/grid-geometry"
 import { GridGuidesLayer } from "@/components/ui/shadcn-extended/grid-guides"
+import {
+  GRID_CONTAINER_BREAKPOINTS,
+  GRID_VIEWPORT_BREAKPOINTS,
+  GridMark,
+  prepareGridMarks,
+  type GridContainerBreakpoint,
+  type GridMarkCoord,
+  type GridMarkProps,
+  type GridMarkResponsiveCoord,
+  type GridRegisteredBreakpoint,
+  type GridViewportBreakpoint,
+} from "@/components/ui/shadcn-extended/grid-marks"
 import { GridCell } from "@/components/ui/shadcn-extended/grid-parts"
 import {
   GRID_CELL_ELEMENTS,
@@ -26,6 +38,7 @@ import {
   resolveGridElement,
   resolveGridFrame,
   resolveGridGuides,
+  resolveGridResponsive,
   type GridAxis,
   type GridCellElement,
   type GridCellPattern,
@@ -36,25 +49,36 @@ import {
   type GridGuides,
   type GridMarkFinish,
   type GridProps,
+  type GridResponsiveMode,
   type GridStartValue,
 } from "@/components/ui/shadcn-extended/grid-types"
 
 export {
   GRID_CELL_ELEMENTS,
+  GRID_CONTAINER_BREAKPOINTS,
   GRID_DECORATION_MARKER,
   GRID_ELEMENTS,
+  GRID_VIEWPORT_BREAKPOINTS,
   GridCell,
+  GridMark,
   type GridAxis,
   type GridCellElement,
   type GridCellPattern,
   type GridCellProps,
+  type GridContainerBreakpoint,
   type GridCornerMarks,
   type GridElement,
   type GridFrame,
   type GridGuides,
+  type GridMarkCoord,
   type GridMarkFinish,
+  type GridMarkProps,
+  type GridMarkResponsiveCoord,
   type GridProps,
+  type GridRegisteredBreakpoint,
+  type GridResponsiveMode,
   type GridStartValue,
+  type GridViewportBreakpoint,
 }
 
 type GridCssVars = CSSProperties & {
@@ -99,6 +123,7 @@ export function Grid<T extends GridElement = "div">({
   frame,
   guides,
   cornerMarks,
+  responsive,
   className,
   style,
   children,
@@ -119,6 +144,7 @@ export function Grid<T extends GridElement = "div">({
   const resolvedFrame = resolveGridFrame(frame)
   const resolvedGuides = resolveGridGuides(guides)
   const resolvedCornerMarks = resolveGridCornerMarks(cornerMarks)
+  const resolvedResponsive = resolveGridResponsive(responsive)
 
   const showVertical =
     resolvedGuides === "both" || resolvedGuides === "vertical"
@@ -137,11 +163,35 @@ export function Grid<T extends GridElement = "div">({
     : 0
   const horizontalLineCount = showHorizontal ? Math.max(0, rowCeiling - 1) : 0
 
-  const renderedChildren = declarations.hasOutOfRangeStart
+  const cellsProcessedChildren = declarations.hasOutOfRangeStart
     ? mapDirectTree(children, (el) =>
         releaseOutOfRangeCell(el, resolvedColumns),
       )
     : children
+
+  const preparedMarks = prepareGridMarks(
+    cellsProcessedChildren,
+    resolvedCornerMarks,
+    resolvedResponsive,
+  )
+
+  const needsGutter =
+    verticalLineCount > 0 ||
+    horizontalLineCount > 0 ||
+    preparedMarks.needsGutterForMarks
+
+  const gutterNode = needsGutter
+    ? createElement("span", {
+        key: "grid-gutter",
+        "aria-hidden": "true",
+        "data-grid-gutter": "",
+      })
+    : null
+
+  const markProbesNode =
+    preparedMarks.markProbeNodes.length > 0
+      ? preparedMarks.markProbeNodes
+      : null
 
   const gridVars: GridCssVars = {
     "--_grid-cols": String(resolvedColumns),
@@ -156,28 +206,44 @@ export function Grid<T extends GridElement = "div">({
     verticalLineCount,
     horizontalLineCount,
     cornerMarks: resolvedCornerMarks,
+    omitGutter: true,
+    omitCornerMarks: true,
   })
 
-  const childArgs = Array.isArray(renderedChildren)
-    ? renderedChildren
-    : [renderedChildren]
+  const childArgs = Array.isArray(preparedMarks.renderedChildren)
+    ? preparedMarks.renderedChildren
+    : [preparedMarks.renderedChildren]
+
+  const mergedClassName =
+    cn(
+      preparedMarks.needsContainerQueryOnGrid
+        ? "@container/grid-space"
+        : undefined,
+      className,
+    ) || undefined
 
   return createElement(
     tag,
     {
       ...props,
-      className: className ? cn(className) : undefined,
+      ...(mergedClassName !== undefined ? { className: mergedClassName } : {}),
       style: mergedStyle,
       "data-slot": "grid",
       ...(resolvedFrame !== undefined ? { "data-frame": resolvedFrame } : {}),
       ...(resolvedGuides !== undefined
         ? { "data-guides": resolvedGuides }
         : {}),
+      ...(resolvedResponsive === "viewport"
+        ? { "data-responsive": "viewport" }
+        : {}),
       ...(resolvedCornerMarks !== undefined
         ? { "data-corner-marks": resolvedCornerMarks }
         : {}),
     },
+    gutterNode,
+    markProbesNode,
     ...childArgs,
     decorationNodes,
+    preparedMarks.cornerMarksNode,
   )
 }
