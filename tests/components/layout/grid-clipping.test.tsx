@@ -2,7 +2,7 @@ import { Fragment, useState, type CSSProperties } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it } from "vitest"
 import { render } from "vitest-browser-react"
-import { userEvent } from "vitest/browser"
+import { page, userEvent } from "vitest/browser"
 
 import {
   Grid,
@@ -148,6 +148,87 @@ function buildScriptsDisabledClippingSrcDoc(): string {
 }
 
 describe("Grid clipping & inset browser runtime", () => {
+  it("paints whole-guide insets before vertical cuts, including unequal implicit rows", async () => {
+    const screen = await render(
+      <div
+        style={
+          {
+            width: 200,
+            background: "white",
+            "--guide-width": "4px",
+            "--guide-color": "red",
+          } as CSSProperties
+        }
+      >
+        <Grid
+          data-testid="vertical"
+          columns={2}
+          rows={3}
+          guides="vertical"
+          style={
+            { height: 300, "--guide-vertical-inset": "10%" } as CSSProperties
+          }
+        >
+          <GridCell colStart={1} rowStart={2} colSpan={2} solid />
+        </Grid>
+        <Grid
+          data-testid="unequal"
+          columns={2}
+          style={
+            {
+              "--guide-vertical-inset": "20%",
+              "--guide-horizontal-color": "blue",
+            } as CSSProperties
+          }
+        >
+          <GridCell
+            colStart={1}
+            rowStart={1}
+            colSpan={2}
+            solid
+            style={{ height: 20 }}
+          />
+          <GridCell style={{ height: 180 }} />
+        </Grid>
+      </div>,
+    )
+
+    for (const [id, intervals] of [
+      [
+        "vertical",
+        [
+          [30, 100],
+          [200, 270],
+        ],
+      ],
+      ["unequal", [[40, 160]]],
+    ] as const) {
+      const grid = screen.getByTestId(id).element()
+      const shot = await page
+        .elementLocator(grid)
+        .screenshot({ save: false, base64: true })
+      const img = new Image()
+      img.src = `data:image/png;base64,${typeof shot === "string" ? shot : shot.base64}`
+      await img.decode()
+      const canvas = document.createElement("canvas")
+      canvas.width = grid.clientWidth
+      canvas.height = grid.clientHeight
+      const ctx = canvas.getContext("2d")!
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+      const pixels = ctx.getImageData(100, 0, 1, canvas.height).data
+      const painted = Array.from({ length: canvas.height }, (_, y) => y).filter(
+        (y) =>
+          pixels[4 * y] > 220 &&
+          pixels[4 * y + 1] < 30 &&
+          pixels[4 * y + 2] < 30,
+      )
+      const expected = intervals.flatMap(([start, end]) =>
+        Array.from({ length: end - start }, (_, y) => start + y),
+      )
+      expect(painted, id).toEqual(expected)
+    }
+  })
+
   it("applies length, percentage, exhausted, and asymmetric LTR/RTL guide insets before clipping and measures from gutter centers", async () => {
     function InsetHarness() {
       const [dir, setDir] = useState<"ltr" | "rtl">("ltr")
@@ -194,7 +275,7 @@ describe("Grid clipping & inset browser runtime", () => {
             <Grid
               data-testid="grid-300-whole"
               columns={3}
-              rows={2}
+              rows={3}
               guides="horizontal"
               style={
                 {
@@ -318,7 +399,7 @@ describe("Grid clipping & inset browser runtime", () => {
     const gWhole = screen.getByTestId("grid-300-whole").element()
     const wholeRect = gWhole.getBoundingClientRect()
     const wholeWindows = gWhole.querySelectorAll(
-      '[data-slot="grid-guide"][data-axis="horizontal"]',
+      '[data-slot="grid-guide"][data-axis="horizontal"][data-clipped]',
     )
     expect(wholeWindows).toHaveLength(3)
     const w0Rect = wholeWindows[0].getBoundingClientRect()
@@ -330,14 +411,32 @@ describe("Grid clipping & inset browser runtime", () => {
     expect(w2Rect.left - wholeRect.left).toBeCloseTo(200, 1)
     expect(w2Rect.width).toBeCloseTo(100, 1)
 
-    // Inner full-guide stroke spans 300px and its ::before starts at 30px with 240px width (30..270px)
-    const stroke0 = wholeWindows[0].querySelector("[data-grid-stroke]")!
+    // The uninterrupted second guide is the 30..270px reference.
+    const stroke0 = gWhole.querySelector(
+      '[data-slot="grid-guide"][data-line="3"]',
+    )!
     expect(stroke0.getBoundingClientRect().width).toBeCloseTo(300, 1)
     const stroke0Before = getComputedStyle(stroke0, "::before")
     expect(parseFloat(stroke0Before.left)).toBeCloseTo(30, 1)
     expect(parseFloat(stroke0Before.width)).toBeCloseTo(240, 1)
-    // dash-dot gradient active on clipped stroke
+    // The clipped guide keeps that inset and the same dash-dot paint.
     expect(stroke0Before.backgroundImage).toContain("repeating-linear-gradient")
+
+    const strokes = gWhole.querySelectorAll("[data-grid-stroke]")
+    expect(strokes).toHaveLength(3)
+    for (const [index, start, end] of [
+      [0, 30, 100],
+      [2, 200, 270],
+    ]) {
+      const stroke = strokes[index]
+      const rect = stroke.getBoundingClientRect()
+      expect(rect.left - wholeRect.left).toBeCloseTo(start, 1)
+      expect(rect.right - wholeRect.left).toBeCloseTo(end, 1)
+      expect(getComputedStyle(stroke, "::before").backgroundImage).toBe(
+        stroke0Before.backgroundImage,
+      )
+    }
+    expect(strokes[1].getBoundingClientRect().width).toBe(0)
 
     // 300px segmented 3x100px guide with 10% inset + middle cut -> 10-90 & 210-290px
     const gSeg = screen.getByTestId("grid-300-seg").element()

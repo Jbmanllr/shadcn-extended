@@ -7,8 +7,6 @@ type GuideLineStyle = CSSProperties & {
   "--_g-line": string
   "--_g-seg-start"?: string
   "--_g-seg-end"?: string
-  "--_g-seg-span"?: string
-  "--_g-tracks"?: string
   "--_g-cut-alive"?: string
 }
 
@@ -65,27 +63,16 @@ function renderIntervalRun(
   line: number,
   intervals: readonly GuideLineInterval[],
   segmented: boolean,
-  trackCount: number,
   out: ReactNode[],
 ): void {
   const prefix = axis === "vertical" ? "v" : "h"
   for (let idx = 0; idx < intervals.length; idx += 1) {
     const interval = intervals[idx]
     const segEnd = interval.end === null ? "auto" : String(interval.end)
-    const segSpan =
-      !segmented && interval.end !== null
-        ? String(interval.end - interval.start)
-        : undefined
-    const tracks =
-      !segmented && axis === "vertical"
-        ? String(Math.max(1, trackCount))
-        : undefined
     const style: GuideLineStyle = {
       "--_g-line": String(line),
       "--_g-seg-start": String(interval.start),
       "--_g-seg-end": segEnd,
-      "--_g-seg-span": segSpan,
-      "--_g-tracks": tracks,
       "--_g-cut-alive": interval.cutAliveExpr,
     }
     if (segmented) {
@@ -114,9 +101,14 @@ function renderIntervalRun(
           data-seg-start={interval.start === 1 ? "edge" : "gutter"}
           data-seg-end={interval.end === null ? "edge" : "gutter"}
           style={style}
-        >
-          <span aria-hidden="true" data-grid-stroke="" />
-        </span>,
+        />,
+        // Siblings resolve percentages against the full Grid. Each stroke
+        // anchors to the preceding window, even when tracks have unequal sizes.
+        <span
+          key={`${prefix}-${line}-stroke${idx}`}
+          aria-hidden="true"
+          data-grid-stroke={axis}
+        />,
       )
     }
   }
@@ -145,14 +137,7 @@ export function GridGuidesLayer({
   for (let line = 2; line <= verticalLineCount + 1; line += 1) {
     const intervals = verticalIntervalsByLine.get(line)
     if (intervals !== undefined) {
-      renderIntervalRun(
-        "vertical",
-        line,
-        intervals,
-        segVertical,
-        rowTrackCount,
-        guides,
-      )
+      renderIntervalRun("vertical", line, intervals, segVertical, guides)
     } else if (segVertical) {
       renderSegmentedTrackRun("vertical", line, rowTrackCount, guides)
     } else {
@@ -173,14 +158,7 @@ export function GridGuidesLayer({
   for (let line = 2; line <= horizontalLineCount + 1; line += 1) {
     const intervals = horizontalIntervalsByLine.get(line)
     if (intervals !== undefined) {
-      renderIntervalRun(
-        "horizontal",
-        line,
-        intervals,
-        segHorizontal,
-        columnTrackCount,
-        guides,
-      )
+      renderIntervalRun("horizontal", line, intervals, segHorizontal, guides)
     } else if (segHorizontal) {
       renderSegmentedTrackRun("horizontal", line, columnTrackCount, guides)
     } else {

@@ -1313,14 +1313,358 @@ describe("GridIntersections browser runtime", () => {
 
       tracker.reset()
       cell0.getBoundingClientRect()
+      const singleReadSnap = tracker.snapshot(grid, new Set([cell0]))
+      expect(() =>
+        checkGridIntersections("BudgetGrid", "negative-single-cell-read", {
+          affectedCellReads: singleReadSnap.maxAffectedCellReads,
+        }),
+      ).toThrow(/GI6 affectedCellReads measured 1, permitted 0/)
+
       cell0.getBoundingClientRect()
       const doubleReadSnap = tracker.snapshot(grid, new Set([cell0]))
       expect(() =>
         checkGridIntersections("BudgetGrid", "negative-double-cell-read", {
           affectedCellReads: doubleReadSnap.maxAffectedCellReads,
         }),
-      ).toThrow(/GI6 affectedCellReads measured 2, permitted 1/)
+      ).toThrow(/GI6 affectedCellReads measured 2, permitted 0/)
 
+      await view.unmount()
+    } finally {
+      tracker.restore()
+    }
+  })
+
+  it("follows actual cuts through container queries, CSS suspension, restoration and removal at fixed size", async () => {
+    const tracker = trackGridIntersectionsReads()
+    try {
+      const fixture = (
+        width: number,
+        state?: "suspended" | "restored" | "removed" | "hidden",
+      ) => (
+        <div style={{ width }}>
+          <Grid
+            columns={{ base: 2, md: 2 }}
+            rows={2}
+            style={{ width: 200, height: 200 }}
+            data-testid="cut"
+            className={state === "restored" ? "[--grid-cut:none]" : undefined}
+          >
+            {state !== "removed" && (
+              <GridCell
+                colStart={{ base: "auto", md: 1 }}
+                rowStart={1}
+                colSpan={2}
+                solid
+                className={
+                  state === "restored"
+                    ? "[--grid-cut-vertical:active]"
+                    : state === "suspended"
+                      ? "[--grid-cut:none]"
+                      : state === "hidden"
+                        ? "hidden"
+                        : undefined
+                }
+              />
+            )}
+            <GridIntersections finish="brackets" />
+          </Grid>
+        </div>
+      )
+      const view = await render(fixture(320))
+      const grid = view.getByTestId("cut").element()
+      const expectCut = async (clipped: boolean) => {
+        await tracker.waitFrames(4)
+        const guide = grid.querySelector(
+          '[data-slot="grid-guide"][data-axis="vertical"]',
+        )!
+        const length = tracker.whilePaused(
+          () => guide.getBoundingClientRect().height,
+        )
+        expect(length === 0).toBe(clipped)
+        expect(queryAutoMarks(grid)).toHaveLength(clipped ? 8 : 9)
+        expect(grid.querySelector('[data-point="2:1"]') !== null).toBe(!clipped)
+        expect(
+          grid.querySelector('[data-point="2:2"]')?.getAttribute("data-arms"),
+        ).toBe(clipped ? "rbl" : "trbl")
+        const snap = tracker.snapshot(grid)
+        checkGridIntersections("Cuts", "changed", {
+          affectedCellReads: snap.maxAffectedCellReads,
+          calculationsPerFrame: snap.maxRafCallbacksPerFrame,
+        })
+        tracker.reset()
+      }
+      await expectCut(false)
+      grid.classList.add("[--guide-opacity:0]", "[--frame-opacity:0]")
+      await tracker.waitFrames(3)
+      const opacity = tracker.snapshot(grid)
+      expect(opacity.liveResizeObservers).toBe(1)
+      checkGridIntersections("Cuts", "class-opacity", {
+        opacityReads: opacity.totalReads,
+        opacityRecalculations: opacity.rafExecuted,
+        opacityNewObservers: opacity.newObserversCreated,
+      })
+      await view.rerender(fixture(500))
+      await expectCut(true)
+      await view.rerender(fixture(500, "suspended"))
+      await expectCut(false)
+      await view.rerender(fixture(500, "restored"))
+      await expectCut(true)
+      await view.rerender(fixture(320))
+      await expectCut(false)
+      await view.rerender(fixture(500))
+      await expectCut(true)
+      await view.rerender(fixture(500, "hidden"))
+      await expectCut(false)
+      await view.rerender(fixture(500))
+      await expectCut(true)
+      await view.rerender(fixture(500, "removed"))
+      await expectCut(false)
+      await view.unmount()
+    } finally {
+      tracker.restore()
+    }
+  })
+
+  it("centers marks after gap and frame changes on an empty fixed-size grid", async () => {
+    const view = await render(
+      <Grid
+        data-testid="geometry"
+        columns={3}
+        rows={2}
+        style={{ width: 300, height: 160 }}
+      >
+        <GridIntersections />
+      </Grid>,
+    )
+    const grid = view.getByTestId("geometry").element() as HTMLElement
+    const x = (point: string) =>
+      grid
+        .querySelector('[data-point="' + point + '"]')!
+        .getBoundingClientRect().left - grid.getBoundingClientRect().left
+    await nextFrames(4)
+    expect(x("2:1")).toBeCloseTo(100, 1)
+    grid.classList.add("gap-10")
+    await nextFrames(4)
+    const guide = grid
+      .querySelector('[data-slot="grid-guide"][data-axis="vertical"]')!
+      .getBoundingClientRect()
+    expect(
+      guide.left + guide.width / 2 - grid.getBoundingClientRect().left,
+    ).toBeCloseTo(93.33, 1)
+    expect(x("2:1")).toBeCloseTo(93.33, 1)
+    for (const width of [2, 10, 2]) {
+      grid.style.setProperty("--frame-width", width + "px")
+      await nextFrames(4)
+      expect(x("1:1")).toBe(width / 2)
+      expect(x("4:3")).toBe(300 - width / 2)
+    }
+    grid.classList.remove("gap-10")
+    await nextFrames(4)
+    expect(x("2:1")).toBeCloseTo(100, 1)
+    await view.unmount()
+  })
+
+  it("keeps observing cells with custom data attributes alongside tier probes", async () => {
+    const view = await render(
+      <Grid
+        data-testid="custom"
+        columns={1}
+        style={{ width: 300, height: 200, alignContent: "start" }}
+      >
+        <GridCell data-grid-mark-tiers="container:md" style={{ height: 40 }} />
+        <GridCell style={{ height: 40 }} />
+        <GridMark x={{ base: 1, md: 2 }} y={1} />
+        <GridIntersections />
+      </Grid>,
+    )
+    const grid = view.getByTestId("custom").element()
+    const cell = grid.querySelector<HTMLElement>('[data-slot="grid-cell"]')!
+    for (const height of [40, 80, 40]) {
+      cell.style.height = height + "px"
+      await nextFrames(4)
+      const point = grid.querySelector('[data-point="1:2"]')!
+      expect(point.getBoundingClientRect().top).toBeCloseTo(
+        cell.getBoundingClientRect().bottom,
+        1,
+      )
+    }
+    await view.unmount()
+  })
+
+  it("tracks responsive counts edited without resizing or changing guide capacity", async () => {
+    const fixture = (columns: number, rows: number) => (
+      <div style={{ width: 300 }}>
+        <Grid
+          data-testid="tracks"
+          columns={{ base: columns, md: 4 }}
+          rows={{ base: rows, md: 4 }}
+          style={{ height: 200 }}
+        >
+          <GridIntersections />
+        </Grid>
+      </div>
+    )
+    const view = await render(fixture(2, 2))
+    const grid = view.getByTestId("tracks").element()
+    for (const [columns, rows] of [
+      [2, 2],
+      [3, 2],
+      [3, 3],
+      [2, 2],
+    ] as const) {
+      await view.rerender(fixture(columns, rows))
+      await nextFrames(4)
+      expect(view.getByTestId("tracks").element()).toBe(grid)
+      expect(queryAutoMarks(grid)).toHaveLength((columns + 1) * (rows + 1))
+    }
+    await view.unmount()
+  })
+
+  it("keeps all 121 points during alternating frame-by-frame resizes", async () => {
+    const view = await render(
+      <Grid
+        data-testid="animated"
+        columns={10}
+        rows={10}
+        style={{ width: 480, height: 500 }}
+      >
+        <GridIntersections />
+      </Grid>,
+    )
+    const grid = view.getByTestId("animated").element() as HTMLElement
+    await nextFrames(4)
+    for (let frame = 0; frame < 12; frame++) {
+      await new Promise(requestAnimationFrame)
+      expect(queryAutoMarks(grid)).toHaveLength(121)
+      grid.style.width = frame % 2 ? "480px" : "600px"
+    }
+    await view.unmount()
+  })
+
+  it("transfers cached marks when stable detector keys change order", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {})
+    const tracker = trackGridIntersectionsReads()
+    try {
+      const fixture = (reversed: boolean) => (
+        <Grid
+          data-testid="owners"
+          columns={2}
+          rows={2}
+          style={{ width: 200, height: 200 }}
+        >
+          {(reversed
+            ? (["dots", "brackets"] as const)
+            : (["brackets", "dots"] as const)
+          ).map((finish) => (
+            <GridIntersections key={finish} finish={finish} />
+          ))}
+        </Grid>
+      )
+      const view = await render(fixture(false))
+      await tracker.waitFrames(4)
+      const grid = view.getByTestId("owners").element()
+      const originalFirst = grid.querySelector("[data-active]")
+      for (const reversed of [true, false]) {
+        tracker.reset()
+        await view.rerender(fixture(reversed))
+        await tracker.waitFrames(3)
+        const active = grid.querySelector("[data-active]")
+        expect(active?.getAttribute("data-finish")).toBe(
+          reversed ? "dots" : "brackets",
+        )
+        expect(grid.querySelector('[data-finish="brackets"]')).toBe(
+          originalFirst,
+        )
+        expect(queryAutoMarks(grid)).toHaveLength(9)
+        const snap = tracker.snapshot(grid)
+        checkGridIntersections("Reordered", "takeover", {
+          liveResizeObservers: snap.liveResizeObservers,
+          duplicateObservers: snap.newObserversCreated,
+          duplicateCalculations: snap.rafExecuted,
+          duplicateReads: snap.totalReads,
+          duplicateMarks: grid.querySelectorAll("[data-point]").length - 9,
+        })
+      }
+      await view.unmount()
+    } finally {
+      tracker.restore()
+    }
+  })
+
+  it("finds the frame and two T junctions before any rows exist", async () => {
+    const view = await render(
+      <Grid data-testid="empty" columns={2} style={{ width: 200, height: 200 }}>
+        <GridIntersections finish="brackets" />
+      </Grid>,
+    )
+    await nextFrames(4)
+    const grid = view.getByTestId("empty").element()
+    expect(getComputedStyle(grid).gridTemplateRows).toBe("none")
+    expect(
+      queryAutoMarks(grid).map((m) => [m.dataset.point, m.dataset.arms]),
+    ).toEqual([
+      ["1:1", "rb"],
+      ["2:1", "rbl"],
+      ["3:1", "bl"],
+      ["1:2", "tr"],
+      ["2:2", "trl"],
+      ["3:2", "tl"],
+    ])
+    await view.unmount()
+  })
+
+  it("moves responsive reservations on both sides of md with zero priority reads", async () => {
+    const tracker = trackGridIntersectionsReads()
+    try {
+      const fixture = (width: number, n: number | null) => (
+        <Grid
+          data-testid="responsive"
+          columns={2}
+          rows={2}
+          style={{ width, height: 200 }}
+        >
+          {n !== null && (
+            <GridMark
+              className="hidden"
+              x={{ base: n, md: "end" }}
+              y={{ base: n, md: n, lg: 3 }}
+            />
+          )}
+          <GridIntersections />
+        </Grid>
+      )
+      const view = await render(fixture(320, 1))
+      const grid = view.getByTestId("responsive").element()
+      const expectReserved = async (point: string | null) => {
+        await tracker.waitFrames(4)
+        expect(queryAutoMarks(grid)).toHaveLength(point ? 8 : 9)
+        if (point)
+          expect(grid.querySelector('[data-point="' + point + '"]')).toBeNull()
+      }
+      const priority = async (
+        width: number,
+        n: number | null,
+        point: string | null,
+      ) => {
+        tracker.reset()
+        await view.rerender(fixture(width, n))
+        await expectReserved(point)
+        const snap = tracker.snapshot(grid)
+        checkGridIntersections("PriorityGrid", "responsive", {
+          priorityReads: snap.totalReads,
+          priorityRecalculations: snap.rafExecuted,
+          priorityNewObservers: snap.newObserversCreated,
+        })
+      }
+      await expectReserved("1:1")
+      await priority(320, 2, "2:2")
+      await view.rerender(fixture(480, 2))
+      await expectReserved("3:2")
+      await priority(480, 1, "3:1")
+      await priority(480, null, null)
+      await priority(480, 2, "3:2")
+      await view.rerender(fixture(320, 2))
+      await expectReserved("2:2")
       await view.unmount()
     } finally {
       tracker.restore()

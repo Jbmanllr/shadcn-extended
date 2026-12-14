@@ -9,7 +9,7 @@ export const cornerMarkCeilings = {
   CM5: 0,
   CM6: 0,
   CM7: 0,
-  CM8: 768,
+  CM8: 656,
   CM9: 256,
   CM10: 96,
 } as const
@@ -45,7 +45,7 @@ export const gridIntersectionCeilings = {
   GI3: 0,
   GI4: 1,
   GI5: 0,
-  GI6: 1,
+  GI6: 0,
   GI7: 0,
   GI8: 0,
   GI9: 0,

@@ -1,4 +1,8 @@
 import {
+  GRID_BREAKPOINTS,
+  type GridBreakpointClasses,
+} from "@/components/ui/shadcn-extended/grid"
+import {
   computeGridIntersections,
   decodeVisibilityMask,
   DEFAULT_VISIBILITY,
@@ -7,7 +11,6 @@ import {
   parseGuidesAttribute,
   parseInsetFallback,
   parsePx,
-  parseSolidMode,
   parseTrackSizes,
   resolveReservedIntersections,
   serializeReservedKeys,
@@ -21,8 +24,7 @@ import {
   type GridIntersectionArms,
   type GridIntersectionExposed,
   type GridIntersectionSnapshot,
-  type GridSolidMode,
-  type GridSolidRect,
+  type GridGuideCut,
   type GridVisibilityFlags,
 } from "@/components/ui/shadcn-extended/grid-intersections-geometry"
 
@@ -37,8 +39,6 @@ export {
   type GridIntersectionArms,
   type GridIntersectionExposed,
   type GridIntersectionSnapshot,
-  type GridSolidMode,
-  type GridSolidRect,
   type GridVisibilityFlags,
 }
 
@@ -95,31 +95,17 @@ function readBorderBoxSize(
   return null
 }
 
-function supportsAnchorPositioning(): boolean {
-  return (
-    typeof CSS !== "undefined" &&
-    typeof CSS.supports === "function" &&
-    CSS.supports("right", "anchor(--a right)")
-  )
-}
-
-function readCellCutOverride(cell: HTMLElement): {
-  readonly horizontal: boolean | undefined
-  readonly vertical: boolean | undefined
-} {
-  const s = cell.style
-  const shared = s.getPropertyValue("--grid-cut").trim()
-  const h = s.getPropertyValue("--grid-cut-horizontal").trim() || shared
-  const v = s.getPropertyValue("--grid-cut-vertical").trim() || shared
-  return {
-    horizontal: h === "none" ? true : h !== "" ? false : undefined,
-    vertical: v === "none" ? true : v !== "" ? false : undefined,
-  }
-}
-
 function readInlineLayoutStyleKey(el: HTMLElement): string {
   const s = el.style
+  // Responsive counts can change without resizing the host or adding guides.
+  const counts: string[] = []
+  for (const name of s) {
+    if (name.startsWith("--_gc-") || name.startsWith("--_gr-")) {
+      counts.push(name, s.getPropertyValue(name))
+    }
+  }
   return [
+    ...counts,
     s.gap,
     s.columnGap,
     s.rowGap,
@@ -155,15 +141,6 @@ function readCellInlineLayoutStyleKey(el: HTMLElement): string {
   ].join("|")
 }
 
-function readCellCutStyleKey(el: HTMLElement): string {
-  const s = el.style
-  return [
-    s.getPropertyValue("--grid-cut"),
-    s.getPropertyValue("--grid-cut-horizontal"),
-    s.getPropertyValue("--grid-cut-vertical"),
-  ].join("|")
-}
-
 const OBSERVED_MUTATION_ATTRIBUTES = [
   "data-frame",
   "data-guides",
@@ -171,7 +148,6 @@ const OBSERVED_MUTATION_ATTRIBUTES = [
   "data-corner-marks",
   "data-responsive",
   "dir",
-  "data-solid",
   "style",
 ]
 
@@ -191,14 +167,11 @@ interface CachedTracks {
   readonly declaredCols: number
 }
 
-interface AnchorProbeRecord {
-  readonly cell: HTMLElement
-  readonly probeEl: HTMLSpanElement
-  lastWidth: number
-  lastHeight: number
+interface TierProbe {
+  readonly element: HTMLElement
+  readonly tiers: readonly string[]
+  active: string
 }
-
-let nextAnchorId = 1
 
 class GridDetectorCoordinator {
   private readonly gridEl: HTMLElement
@@ -211,6 +184,9 @@ class GridDetectorCoordinator {
   private disposed = false
 
   private probeHost: HTMLSpanElement | null = null
+  private gapProbe: HTMLSpanElement | null = null
+  private frameProbe: HTMLSpanElement | null = null
+  private frameWidth: number | null = null
   private visProbe: HTMLSpanElement | null = null
   private insetProbes: {
     hStart: HTMLSpanElement
@@ -221,14 +197,11 @@ class GridDetectorCoordinator {
   private scopeEl: Element | null = null
   private viewportObserved = false
 
-  private readonly anchorSupported: boolean
+  private readonly tierProbes = new Map<string, TierProbe>()
   private readonly observedCells = new Set<HTMLElement>()
-  private readonly solidAnchorProbes = new Map<HTMLElement, AnchorProbeRecord>()
-  private readonly probeToCell = new Map<Element, AnchorProbeRecord>()
-  private readonly cachedSolidRects = new Map<HTMLElement, GridSolidRect>()
-  private readonly dirtyCells = new Set<HTMLElement>()
+  private readonly cutGuides = new Set<HTMLElement>()
+  private readonly collapsedGuides = new Set<HTMLElement>()
   private readonly cellInlineStyleKeys = new WeakMap<HTMLElement, string>()
-  private readonly cellCutStyleKeys = new WeakMap<HTMLElement, string>()
   private gridInlineStyleKey = ""
 
   private tracksDirty = true
@@ -268,45 +241,33 @@ class GridDetectorCoordinator {
 
   constructor(gridEl: HTMLElement) {
     this.gridEl = gridEl
-    this.anchorSupported = supportsAnchorPositioning()
     this.gridInlineStyleKey = readInlineLayoutStyleKey(gridEl)
     this.viewportWidth = typeof window !== "undefined" ? window.innerWidth : 0
   }
 
   register(handle: GridDetectorHandle): void {
-    const alreadyHasActive = this.handles.length > 0
     this.handles.push(handle)
-    this.handles.sort(compareHandlesInDomOrder)
-
-    const nextActive = this.handles[0]
-    if (alreadyHasActive) {
-      if (handle !== nextActive) {
-        warnDuplicateDetector()
-        handle.onState({
-          active: false,
-          snapshot: null,
-          reservedKeys: this.cachedReservedKeys,
-        })
-        return
-      }
-      // New handle mounted ahead of the previous active handle: transfer ownership.
-      warnDuplicateDetector()
-      const prev = this.activeHandle
-      this.activeHandle = nextActive
-      if (prev && prev !== nextActive) {
-        prev.onState({
-          active: false,
-          snapshot: null,
-          reservedKeys: this.cachedReservedKeys,
-        })
-      }
-      this.attachProbeHostTo(nextActive.anchorEl)
-      this.publishCurrentToActive(true)
+    if (this.handles.length === 1) {
+      this.activeHandle = handle
+      this.startEngine(handle.anchorEl)
       return
     }
+    warnDuplicateDetector()
+    this.selectOwner()
+  }
 
-    this.activeHandle = nextActive
-    this.startEngine(nextActive.anchorEl)
+  private selectOwner(): void {
+    this.handles.sort(compareHandlesInDomOrder)
+    const next = this.handles[0]
+    if (next === this.activeHandle) return
+    this.activeHandle?.onState({
+      active: false,
+      snapshot: null,
+      reservedKeys: this.cachedReservedKeys,
+    })
+    this.activeHandle = next
+    this.attachProbeHostTo(next.anchorEl)
+    this.publishCurrentToActive(true)
   }
 
   unregister(handle: GridDetectorHandle): boolean {
@@ -321,10 +282,8 @@ class GridDetectorCoordinator {
     }
 
     if (this.activeHandle === handle) {
-      const nextActive = this.handles[0]
-      this.activeHandle = nextActive
-      this.attachProbeHostTo(nextActive.anchorEl)
-      this.publishCurrentToActive(true)
+      this.activeHandle = null
+      this.selectOwner()
     }
     return false
   }
@@ -343,6 +302,15 @@ class GridDetectorCoordinator {
     const host = document.createElement("span")
     host.setAttribute("aria-hidden", "true")
     host.setAttribute("data-grid-probes", "")
+
+    // A two-track max-content box changes size with the inherited gap,
+    // even on an empty Grid with a fixed outer size.
+    this.gapProbe = document.createElement("span")
+    this.gapProbe.setAttribute("data-grid-gap-probe", "")
+    host.appendChild(this.gapProbe)
+    this.frameProbe = document.createElement("span")
+    this.frameProbe.setAttribute("data-grid-frame-probe", "")
+    host.appendChild(this.frameProbe)
 
     const visProbe = document.createElement("span")
     visProbe.setAttribute("aria-hidden", "true")
@@ -376,6 +344,8 @@ class GridDetectorCoordinator {
 
     // Single ResizeObserver watches gridEl, scope, probes, and direct cells.
     this.ro.observe(this.gridEl)
+    this.ro.observe(this.gapProbe)
+    this.ro.observe(this.frameProbe, { box: "border-box" })
     this.ro.observe(visProbe)
     this.ro.observe(insetProbes.hStart)
     this.ro.observe(insetProbes.hEnd)
@@ -383,7 +353,7 @@ class GridDetectorCoordinator {
     this.ro.observe(insetProbes.vEnd)
 
     this.attachScopeObserver()
-    this.syncDirectCells(true)
+    this.syncLayoutNodes()
 
     if (typeof MutationObserver !== "undefined") {
       this.mo = new MutationObserver((records) => {
@@ -396,8 +366,6 @@ class GridDetectorCoordinator {
         attributeFilter: OBSERVED_MUTATION_ATTRIBUTES,
       })
     }
-
-    this.scheduleFlush()
   }
 
   private attachProbeHostTo(anchorEl: HTMLElement): void {
@@ -423,100 +391,62 @@ class GridDetectorCoordinator {
     }
   }
 
-  private syncDirectCells(initial: boolean): void {
-    const currentCells = new Set<HTMLElement>()
-    const children = this.gridEl.children
-    for (let i = 0; i < children.length; i += 1) {
-      const child = children[i]
-      if (
-        child instanceof HTMLElement &&
-        child.getAttribute("data-slot") === "grid-cell"
+  private syncLayoutNodes(): void {
+    // Listen only to intervals the Grid can clip. Their length already
+    // reflects the cascade, overlapping cuts and hidden or removed cells.
+    const cells = new Set<HTMLElement>()
+    const guides = new Set<HTMLElement>()
+    for (const child of this.gridEl.children) {
+      if (!(child instanceof HTMLElement)) continue
+      if (child.dataset.slot === "grid-cell") {
+        cells.add(child)
+        if (!this.observedCells.has(child)) {
+          this.cellInlineStyleKeys.set(
+            child,
+            readCellInlineLayoutStyleKey(child),
+          )
+        }
+      } else if (
+        child.dataset.slot === "grid-guide" &&
+        child.style.getPropertyValue("--_g-cut-alive")
       ) {
-        currentCells.add(child)
+        guides.add(child)
       }
     }
-
-    // Remove departed cells
-    for (const cell of this.observedCells) {
-      if (!currentCells.has(cell)) {
-        this.ro?.unobserve(cell)
-        this.observedCells.delete(cell)
-        this.cachedSolidRects.delete(cell)
-        this.dirtyCells.delete(cell)
-        this.removeAnchorProbe(cell)
-      }
-    }
-
-    // Add newly mounted cells and sync solid anchor probes
-    for (const cell of currentCells) {
-      if (!this.observedCells.has(cell)) {
-        this.observedCells.add(cell)
-        this.ro?.observe(cell)
-        this.cellInlineStyleKeys.set(cell, readCellInlineLayoutStyleKey(cell))
-        this.cellCutStyleKeys.set(cell, readCellCutStyleKey(cell))
-        if (!initial) {
-          this.tracksDirty = true
+    for (const [current, next] of [
+      [this.observedCells, cells],
+      [this.cutGuides, guides],
+    ]) {
+      for (const node of current) {
+        if (!next.has(node)) {
+          this.ro?.unobserve(node)
+          current.delete(node)
+          this.collapsedGuides.delete(node)
         }
       }
-      const solidMode = parseSolidMode(cell.getAttribute("data-solid"))
-      if (solidMode !== null) {
-        if (!this.cachedSolidRects.has(cell)) {
-          this.dirtyCells.add(cell)
+      for (const node of next) {
+        if (!current.has(node)) {
+          current.add(node)
+          this.ro?.observe(node)
         }
-        this.ensureAnchorProbe(cell)
-      } else if (this.solidAnchorProbes.has(cell)) {
-        this.removeAnchorProbe(cell)
-        this.cachedSolidRects.delete(cell)
-        this.configDirty = true
       }
     }
   }
 
-  private ensureAnchorProbe(cell: HTMLElement): void {
-    if (!this.anchorSupported || !this.probeHost || !this.ro) {
-      return
-    }
-    if (this.solidAnchorProbes.has(cell)) {
-      return
-    }
-    const anchorName = `--_gi-c-${nextAnchorId}`
-    nextAnchorId += 1
-    cell.setAttribute("data-gi-anchor", "")
-    cell.style.setProperty("--_gi-anchor", anchorName)
-
-    const probeEl = document.createElement("span")
-    probeEl.setAttribute("aria-hidden", "true")
-    probeEl.setAttribute("data-grid-anchor-probe", "")
-    probeEl.style.setProperty("right", `anchor(${anchorName} right, 0px)`)
-    probeEl.style.setProperty("bottom", `anchor(${anchorName} bottom, 0px)`)
-    this.probeHost.appendChild(probeEl)
-
-    const record: AnchorProbeRecord = {
-      cell,
-      probeEl,
-      lastWidth: -1,
-      lastHeight: -1,
-    }
-    this.solidAnchorProbes.set(cell, record)
-    this.probeToCell.set(probeEl, record)
-    this.ro.observe(probeEl)
-  }
-
-  private removeAnchorProbe(cell: HTMLElement): void {
-    const record = this.solidAnchorProbes.get(cell)
-    if (!record) return
-    this.ro?.unobserve(record.probeEl)
-    record.probeEl.remove()
-    cell.removeAttribute("data-gi-anchor")
-    cell.style.removeProperty("--_gi-anchor")
-    this.probeToCell.delete(record.probeEl)
-    this.solidAnchorProbes.delete(cell)
+  private guideCuts(): GridGuideCut[] {
+    return Array.from(this.collapsedGuides, (guide) => ({
+      vertical: guide.dataset.axis === "vertical",
+      line: Number(guide.dataset.line),
+      start: Number(guide.style.getPropertyValue("--_g-seg-start")),
+      end: Number(guide.style.getPropertyValue("--_g-seg-end")) || null,
+    }))
   }
 
   private onResize(entries: ResizeObserverEntry[]): void {
     if (this.disposed) return
 
     let needsFlush = false
+    let tierChanged = false
 
     for (let i = 0; i < entries.length; i += 1) {
       const entry = entries[i]
@@ -532,17 +462,6 @@ class GridDetectorCoordinator {
           this.gridBoxWidth = size.width
           this.gridBoxHeight = size.height
           this.tracksDirty = true
-          // Grid size changed: solid cells may have resized or shifted.
-          for (const solidCell of this.solidAnchorProbes.keys()) {
-            this.dirtyCells.add(solidCell)
-          }
-          if (!this.anchorSupported) {
-            for (const cell of this.observedCells) {
-              if (parseSolidMode(cell.getAttribute("data-solid")) !== null) {
-                this.dirtyCells.add(cell)
-              }
-            }
-          }
           needsFlush = true
         }
         continue
@@ -554,11 +473,6 @@ class GridDetectorCoordinator {
           this.scopeWidth = size.width
           this.tracksDirty = true
           this.priorityDirty = true
-          for (const cell of this.observedCells) {
-            if (parseSolidMode(cell.getAttribute("data-solid")) !== null) {
-              this.dirtyCells.add(cell)
-            }
-          }
           needsFlush = true
         }
         continue
@@ -570,6 +484,22 @@ class GridDetectorCoordinator {
           this.viewportWidth = size.width
           this.tracksDirty = true
           this.priorityDirty = true
+          needsFlush = true
+        }
+        continue
+      }
+
+      if (target === this.gapProbe) {
+        this.tracksDirty = true
+        needsFlush = true
+        continue
+      }
+
+      if (target === this.frameProbe) {
+        const size = readBorderBoxSize(entry)
+        if (size && size.width !== this.frameWidth) {
+          this.frameWidth = size.width
+          this.configDirty = true
           needsFlush = true
         }
         continue
@@ -630,37 +560,39 @@ class GridDetectorCoordinator {
         }
       }
 
-      const anchorRecord = this.probeToCell.get(target)
-      if (anchorRecord) {
+      if (!(target instanceof HTMLElement)) continue
+      const tier = target.dataset.gridMarkTiers
+      const probe = tier ? this.tierProbes.get(tier) : undefined
+      if (probe?.element === target) {
         const size = readBorderBoxSize(entry)
         if (size) {
-          const moved =
-            anchorRecord.lastWidth < 0 ||
-            Math.abs(size.width - anchorRecord.lastWidth) > 0.25 ||
-            Math.abs(size.height - anchorRecord.lastHeight) > 0.25
-          anchorRecord.lastWidth = size.width
-          anchorRecord.lastHeight = size.height
-          if (moved) {
-            this.dirtyCells.add(anchorRecord.cell)
-            needsFlush = true
+          const active = probe.tiers[Math.round(size.width) - 1]
+          if (active && active !== probe.active) {
+            probe.active = active
+            tierChanged = true
           }
         }
-        continue
-      }
-
-      // Direct [data-slot="grid-cell"] resized or toggled display:none <-> visible.
-      // Do NOT read entry.borderBoxSize on the cell so affected-cell read count stays <= 1.
-      if (target instanceof HTMLElement && this.observedCells.has(target)) {
-        this.tracksDirty = true
-        if (parseSolidMode(target.getAttribute("data-solid")) !== null) {
-          this.dirtyCells.add(target)
+      } else if (this.cutGuides.has(target)) {
+        const size = readBorderBoxSize(entry)
+        if (!size) continue
+        const collapsed =
+          (target.dataset.axis === "vertical" ? size.height : size.width) === 0
+        if (collapsed !== this.collapsedGuides.has(target)) {
+          if (collapsed) this.collapsedGuides.add(target)
+          else this.collapsedGuides.delete(target)
+          this.configDirty = true
+          needsFlush = true
         }
+      } else if (this.observedCells.has(target)) {
+        this.tracksDirty = true
         needsFlush = true
       }
     }
 
     if (needsFlush) {
       this.scheduleFlush()
+    } else if (tierChanged) {
+      this.refreshPriorityOnly()
     }
   }
 
@@ -669,7 +601,8 @@ class GridDetectorCoordinator {
 
     let geometryDirty = false
     let priorityOnlyDirty = false
-    let cellsChanged = false
+    let layoutNodesChanged = false
+    let detectorsChanged = false
 
     for (let i = 0; i < records.length; i += 1) {
       const record = records[i]
@@ -700,14 +633,15 @@ class GridDetectorCoordinator {
             node.hasAttribute("data-grid-mark-probe")
           ) {
             priorityOnlyDirty = true
+          } else if (slot === "grid-intersections") {
+            detectorsChanged = true
           } else if (
-            slot === "grid-intersections" ||
-            slot === "grid-guide" ||
+            node.hasAttribute("data-grid-stroke") ||
             node.hasAttribute("data-grid-gutter")
           ) {
             // Ignored decorative mutations handled elsewhere.
           } else {
-            cellsChanged = true
+            layoutNodesChanged = true
             geometryDirty = true
           }
         }
@@ -765,50 +699,30 @@ class GridDetectorCoordinator {
           continue
         }
 
-        if (slot === "grid-cell" && target instanceof HTMLElement) {
-          if (attr === "data-solid") {
-            cellsChanged = true
-            this.dirtyCells.add(target)
-            this.configDirty = true
+        if (slot === "grid-guide" && attr === "style") {
+          layoutNodesChanged = true
+        } else if (
+          slot === "grid-cell" &&
+          target instanceof HTMLElement &&
+          attr === "style"
+        ) {
+          const key = readCellInlineLayoutStyleKey(target)
+          if (this.cellInlineStyleKeys.get(target) !== key) {
+            this.cellInlineStyleKeys.set(target, key)
+            this.tracksDirty = true
             geometryDirty = true
-          } else if (attr === "style") {
-            const nextKey = readCellInlineLayoutStyleKey(target)
-            const prevKey = this.cellInlineStyleKeys.get(target) ?? ""
-            const nextCutKey = readCellCutStyleKey(target)
-            const prevCutKey = this.cellCutStyleKeys.get(target) ?? ""
-            if (nextKey !== prevKey) {
-              this.cellInlineStyleKeys.set(target, nextKey)
-              this.cellCutStyleKeys.set(target, nextCutKey)
-              this.tracksDirty = true
-              if (parseSolidMode(target.getAttribute("data-solid")) !== null) {
-                this.dirtyCells.add(target)
-              }
-              geometryDirty = true
-            } else if (nextCutKey !== prevCutKey) {
-              this.cellCutStyleKeys.set(target, nextCutKey)
-              if (parseSolidMode(target.getAttribute("data-solid")) !== null) {
-                const cached = this.cachedSolidRects.get(target)
-                if (cached) {
-                  const cutOverride = readCellCutOverride(target)
-                  this.cachedSolidRects.set(target, {
-                    ...cached,
-                    cutHorizontalSuspended: cutOverride.horizontal,
-                    cutVerticalSuspended: cutOverride.vertical,
-                  })
-                } else {
-                  this.dirtyCells.add(target)
-                }
-                this.configDirty = true
-                geometryDirty = true
-              }
-            }
           }
         }
       }
     }
 
-    if (cellsChanged) {
-      this.syncDirectCells(false)
+    // React can move keyed detectors without rerunning their effects.
+    if (detectorsChanged && this.handles.length > 1) this.selectOwner()
+
+    if (layoutNodesChanged) {
+      this.syncLayoutNodes()
+      this.tracksDirty = true
+      geometryDirty = true
     }
 
     if (geometryDirty) {
@@ -825,14 +739,57 @@ class GridDetectorCoordinator {
     }
   }
 
+  private reservations(
+    snapshot: GridIntersectionSnapshot,
+  ): ReadonlySet<string> {
+    const live = new Set<string>()
+    const reserved = resolveReservedIntersections(
+      this.gridEl,
+      snapshot.colCount,
+      snapshot.rowCount,
+      (mode, keys) => {
+        if (!this.probeHost || !this.ro) return "base"
+        // Let the same host-compiled utilities select the winning tier, including
+        // omitted and reordered variants. All axes with the same keys share one
+        // probe. Its size encodes a tier index, independent of mark coordinates.
+        const id = [mode, ...keys].join(":")
+        live.add(id)
+        const cached = this.tierProbes.get(id)
+        if (cached) return cached.active
+        const tag = mode === "viewport" ? "v" : "c"
+        const suffix = mode === "viewport" ? "vp" : "cq"
+        const entries: Readonly<Record<string, GridBreakpointClasses>> =
+          GRID_BREAKPOINTS[mode]
+        const element = document.createElement("span")
+        element.dataset.gridMarkTiers = id
+        element.style.position = "absolute"
+        element.style.width = `var(--_mxk-${suffix}, 1px)`
+        const tiers = ["base"]
+        for (const key of keys) {
+          if (!Object.hasOwn(entries, key)) continue
+          element.classList.add(...entries[key].markX.split(" "))
+          const index = tiers.push(`${tag}-${key}`)
+          element.style.setProperty(`--_mxk-${tag}-${key}`, `${index}px`)
+        }
+        this.tierProbes.set(id, { element, tiers, active: "base" })
+        this.probeHost.appendChild(element)
+        this.ro.observe(element)
+        return "base"
+      },
+    )
+    for (const [id, probe] of this.tierProbes) {
+      if (live.has(id)) continue
+      this.ro?.unobserve(probe.element)
+      probe.element.remove()
+      this.tierProbes.delete(id)
+    }
+    return reserved
+  }
+
   private refreshPriorityOnly(): void {
     const snap = this.cachedSnapshot
     if (!snap) return
-    const nextReserved = resolveReservedIntersections(
-      this.gridEl,
-      snap.colCount,
-      snap.rowCount,
-    )
+    const nextReserved = this.reservations(snap)
     const nextSig = serializeReservedKeys(nextReserved)
     if (nextSig === this.cachedReservedSignature) {
       return
@@ -863,13 +820,11 @@ class GridDetectorCoordinator {
 
     const hadTracksDirty = this.tracksDirty
     const hadConfigDirty = this.configDirty
-    const hadDirtyCells = this.dirtyCells.size > 0
     const hadPriorityDirty = this.priorityDirty
 
     if (
       !hadTracksDirty &&
       !hadConfigDirty &&
-      !hadDirtyCells &&
       !hadPriorityDirty &&
       this.cachedSnapshot
     ) {
@@ -907,12 +862,6 @@ class GridDetectorCoordinator {
           ).trim()
           return val === "hidden"
         }
-        const readCut = (specific: string): boolean => {
-          const val = (
-            cs.getPropertyValue(specific) || cs.getPropertyValue("--grid-cut")
-          ).trim()
-          return val === "none"
-        }
         this.visibility = {
           frameBlockStartHidden: readVis(
             "--frame-block-start-visibility",
@@ -938,8 +887,6 @@ class GridDetectorCoordinator {
             "--guide-vertical-visibility",
             "--guide-visibility",
           ),
-          cutHorizontalSuspended: readCut("--grid-cut-horizontal"),
-          cutVerticalSuspended: readCut("--grid-cut-vertical"),
         }
       }
 
@@ -985,6 +932,19 @@ class GridDetectorCoordinator {
         }
       }
 
+      // The grid may already have resized again by this rAF. Resolve its
+      // padding box and tracks from the same style snapshot.
+      const borderBox = cs.boxSizing === "border-box"
+      const boxWidth =
+        parsePx(cs.width) +
+        (borderBox
+          ? -parsePx(cs.borderLeftWidth) - parsePx(cs.borderRightWidth)
+          : paddingLeft + paddingRight)
+      const boxHeight =
+        parsePx(cs.height) +
+        (borderBox
+          ? -parsePx(cs.borderTopWidth) - parsePx(cs.borderBottomWidth)
+          : paddingTop + paddingBottom)
       this.cachedTracks = {
         colTrackSizes,
         rowTrackSizes,
@@ -994,8 +954,8 @@ class GridDetectorCoordinator {
         paddingRight,
         paddingTop,
         paddingBottom,
-        boxWidth: this.gridBoxWidth,
-        boxHeight: this.gridBoxHeight,
+        boxWidth,
+        boxHeight,
         frameWidth,
         dir,
         declaredCols,
@@ -1003,35 +963,7 @@ class GridDetectorCoordinator {
       this.tracksDirty = false
     }
 
-    // 2. Read at most once per affected solid cell (0 reads on unaffected cells).
-    if (hadDirtyCells) {
-      const gridRect = this.gridEl.getBoundingClientRect()
-      for (const cell of this.dirtyCells) {
-        const mode = parseSolidMode(cell.getAttribute("data-solid"))
-        if (mode === null || !cell.isConnected) {
-          this.cachedSolidRects.delete(cell)
-          continue
-        }
-        const rect = cell.getBoundingClientRect()
-        if (rect.width <= 0.5 || rect.height <= 0.5) {
-          this.cachedSolidRects.delete(cell)
-        } else {
-          const cutOverride = readCellCutOverride(cell)
-          this.cachedSolidRects.set(cell, {
-            left: rect.left - gridRect.left,
-            top: rect.top - gridRect.top,
-            right: rect.right - gridRect.left,
-            bottom: rect.bottom - gridRect.top,
-            mode,
-            cutHorizontalSuspended: cutOverride.horizontal,
-            cutVerticalSuspended: cutOverride.vertical,
-          })
-        }
-      }
-      this.dirtyCells.clear()
-    }
-
-    // 3. Recompute intersection geometry from cached inputs.
+    // 2. Recompute intersection geometry from cached inputs.
     const tracks = this.cachedTracks
     const nextSnapshot = computeGridIntersections({
       colTrackSizes: tracks.colTrackSizes,
@@ -1044,7 +976,7 @@ class GridDetectorCoordinator {
       paddingBottom: tracks.paddingBottom,
       boxWidth: tracks.boxWidth,
       boxHeight: tracks.boxHeight,
-      frameWidth: tracks.frameWidth,
+      frameWidth: this.frameWidth ?? tracks.frameWidth,
       dir: this.probeDir ?? tracks.dir,
       declaredCols: tracks.declaredCols,
       frame: parseFrameAttribute(this.gridEl.getAttribute("data-frame")),
@@ -1054,16 +986,12 @@ class GridDetectorCoordinator {
       ),
       visibility: this.visibility,
       insets: this.insets,
-      solidRects: Array.from(this.cachedSolidRects.values()),
+      cuts: this.guideCuts(),
     })
 
     this.configDirty = false
 
-    const nextReserved = resolveReservedIntersections(
-      this.gridEl,
-      nextSnapshot.colCount,
-      nextSnapshot.rowCount,
-    )
+    const nextReserved = this.reservations(nextSnapshot)
     const nextReservedSig = serializeReservedKeys(nextReserved)
     this.priorityDirty = false
 
@@ -1116,19 +1044,16 @@ class GridDetectorCoordinator {
       this.mo.disconnect()
       this.mo = null
     }
-    for (const cell of this.solidAnchorProbes.keys()) {
-      cell.removeAttribute("data-gi-anchor")
-      cell.style.removeProperty("--_gi-anchor")
-    }
-    this.solidAnchorProbes.clear()
-    this.probeToCell.clear()
+    this.tierProbes.clear()
     this.observedCells.clear()
-    this.cachedSolidRects.clear()
-    this.dirtyCells.clear()
+    this.cutGuides.clear()
+    this.collapsedGuides.clear()
     if (this.probeHost) {
       this.probeHost.remove()
       this.probeHost = null
     }
+    this.frameProbe = null
+    this.gapProbe = null
     this.visProbe = null
     this.insetProbes = null
     this.activeHandle = null

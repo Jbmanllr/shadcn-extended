@@ -114,6 +114,223 @@ function buildScriptsDisabledMarkSrcDoc(): string {
 }
 
 describe("GridMark browser runtime", () => {
+  it("uses the last implicit line when the tracks leave empty space before the edge", async () => {
+    const screen = await render(
+      <div style={{ width: 500 }}>
+        <Grid
+          columns={1}
+          style={{ width: 300, height: 300, gridAutoRows: "40px" }}
+        >
+          <GridCell />
+          <GridCell data-testid="last-row" />
+          <GridMark x={1} y={3} data-testid="row-number" />
+          <GridMark x={1} y="end" data-testid="row-end" />
+        </Grid>
+        <Grid
+          columns={1}
+          guides={false}
+          style={{
+            width: 300,
+            height: 300,
+            gridAutoRows: "40px",
+            gridAutoColumns: "60px",
+            padding: "5% 10%",
+            gap: 12,
+          }}
+        >
+          <GridCell rowStart={1} />
+          <GridCell rowStart={1} data-testid="last-col" />
+          <GridMark x="end" y="end" data-testid="corner-end" />
+          <GridMark x={3} y={2} data-testid="corner-number" />
+        </Grid>
+      </div>,
+    )
+    const lastRow = screen
+      .getByTestId("last-row")
+      .element()
+      .getBoundingClientRect()
+    const lastCol = screen
+      .getByTestId("last-col")
+      .element()
+      .getBoundingClientRect()
+    expect(centerOf(screen.getByTestId("row-number").element()).y).toBeCloseTo(
+      lastRow.bottom,
+    )
+    expect(
+      screen.getByTestId("row-end").element().getBoundingClientRect().width,
+    ).toBe(0)
+    const corner = centerOf(screen.getByTestId("corner-end").element())
+    expect(corner.x).toBeCloseTo(lastCol.right)
+    expect(corner.y).toBeCloseTo(lastCol.bottom)
+    expect(
+      screen.getByTestId("corner-number").element().getBoundingClientRect()
+        .width,
+    ).toBe(0)
+  })
+
+  it("uses the last track line for percentage padding relative to a wider parent", async () => {
+    const screen = await render(
+      <div style={{ width: 500 }}>
+        <Grid
+          columns={2}
+          rows={2}
+          style={{ width: 300, height: 180, padding: "3% 10% 5% 2%", gap: 8 }}
+        >
+          <GridCell colStart={2} rowStart={2} data-testid="last" />
+          <GridMark x="end" y="end" data-testid="logical" />
+          <GridMark x={3} y={3} data-testid="numeric" />
+        </Grid>
+      </div>,
+    )
+    const last = screen.getByTestId("last").element().getBoundingClientRect()
+    const center = centerOf(screen.getByTestId("logical").element())
+    expect(center.x).toBeCloseTo(last.right)
+    expect(center.y).toBeCloseTo(last.bottom)
+    expect(
+      screen.getByTestId("numeric").element().getBoundingClientRect().width,
+    ).toBe(0)
+  })
+
+  it("centers symbols according to CSS direction independently of the page language", async () => {
+    const screen = await render(
+      <Grid
+        columns={2}
+        rows={1}
+        lang="en"
+        style={{ direction: "rtl", width: 310, gap: 14 }}
+      >
+        <GridCell data-testid="first">First</GridCell>
+        <GridMark x={1} y={1} data-testid="edge" />
+        <GridMark x={2} y={1} data-testid="custom">
+          <span style={{ width: 18, height: 12 }} />
+        </GridMark>
+      </Grid>,
+    )
+    const first = screen.getByTestId("first").element().getBoundingClientRect()
+    expect(centerOf(screen.getByTestId("edge").element()).x).toBeCloseTo(
+      first.right,
+    )
+    expect(centerOf(screen.getByTestId("custom").element()).x).toBeCloseTo(
+      first.left - 7,
+    )
+  })
+
+  it("keeps the first declaration at a collapsed point and releases the others on expansion", async () => {
+    const dot = <GridMark x={2} y={2} finish="dots" />
+    const screen = await render(
+      <Grid
+        columns={3}
+        rows={2}
+        style={{ width: 0, height: 120 }}
+        cornerMarks="crop"
+        data-testid="collapsed"
+      >
+        {dot}
+        <GridMark x={1} y={2} />
+        <GridMark x={3} y={2} />
+        {dot}
+      </Grid>,
+    )
+    const grid = screen.getByTestId("collapsed").element() as HTMLElement
+    const widths = () =>
+      Array.from(
+        grid.querySelectorAll('[data-slot="grid-mark"]'),
+        (m) => m.getBoundingClientRect().width,
+      )
+    expect(widths()).toEqual([6, 0, 0, 0])
+    grid.style.width = "300px"
+    grid.style.gridTemplateColumns = "0px 150px 150px"
+    expect(widths()).toEqual([6, 0, 12, 0])
+    grid.style.gridTemplateColumns = ""
+    expect(widths()).toEqual([6, 12, 12, 0])
+  })
+
+  it.each([false, true])(
+    "places all 100 distinct marks and resolves responsive ties (reverse=%s)",
+    async (reverse) => {
+      const marks = Array.from({ length: 100 }, (_, i) => (
+        <GridMark key={i} x={(i % 10) + 1} y={Math.floor(i / 10) + 1} />
+      ))
+      const moving = (
+        <GridMark
+          key="moving"
+          x={{ base: 10, md: 2 }}
+          y={{ base: 10, md: 2 }}
+        />
+      )
+      const mixed = [...marks.slice(0, 99), moving]
+      const screen = await render(
+        <>
+          <Grid
+            columns={10}
+            rows={10}
+            style={{ width: 500, height: 500 }}
+            data-testid="many"
+          >
+            {reverse ? marks.reverse() : marks}
+          </Grid>
+          <Grid
+            columns={10}
+            rows={10}
+            style={{ width: 400, height: 400 }}
+            data-testid="mixed"
+          >
+            {reverse ? mixed.reverse() : mixed}
+          </Grid>
+        </>,
+      )
+      const symbols = (id: string) =>
+        Array.from(
+          screen
+            .getByTestId(id)
+            .element()
+            .querySelectorAll('[data-slot="grid-mark"]'),
+        )
+      const grid = screen.getByTestId("many").element().getBoundingClientRect()
+      const points = symbols("many")
+      expect(points).toHaveLength(100)
+      if (reverse) points.reverse()
+      for (const [i, mark] of points.entries()) {
+        expect(mark.getBoundingClientRect().width).toBeGreaterThan(0)
+        expect(centerOf(mark).x).toBeCloseTo(grid.left + (i % 10) * 50)
+        expect(centerOf(mark).y).toBeCloseTo(grid.top + Math.floor(i / 10) * 50)
+      }
+      const mixedGrid = screen.getByTestId("mixed").element() as HTMLElement
+      const dynamic = symbols("mixed")
+      if (reverse) dynamic.reverse()
+      for (const width of [400, 500, 400]) {
+        mixedGrid.style.width = width + "px"
+        const hidden = dynamic.flatMap((m, i) =>
+          m.getBoundingClientRect().width ? [] : [i],
+        )
+        expect(hidden).toEqual(width === 500 ? [reverse ? 11 : 99] : [])
+      }
+    },
+  )
+
+  it("skips even an untyped focusable mark and its custom symbol when tabbing", async () => {
+    const screen = await render(
+      <Grid columns={2} rows={1}>
+        <GridCell>
+          <input aria-label="Before" />
+        </GridCell>
+        <GridMark x={2} y={1} {...({ tabIndex: 0, inert: false } as object)}>
+          <span tabIndex={0}>+</span>
+        </GridMark>
+        <GridCell>
+          <input aria-label="After" />
+        </GridCell>
+      </Grid>,
+    )
+    const before = screen
+      .getByRole("textbox", { name: "Before" })
+      .element() as HTMLElement
+    const after = screen.getByRole("textbox", { name: "After" }).element()
+    before.focus()
+    await userEvent.tab()
+    expect(document.activeElement).toBe(after)
+  })
+
   it("places crosshair, dots, and custom symbols on real CSS lines including (4, 3) on 3x2, fractional unequal gutters, dashed guides, padding, nesting, collapsed tracks, and RTL", async () => {
     function PlacementHarness() {
       const [dir, setDir] = useState<"ltr" | "rtl">("ltr")
@@ -353,6 +570,45 @@ describe("GridMark browser runtime", () => {
     expect(rtlFarCenter.x).toBeCloseTo(rtlGridRect.left, 0)
     expect(rtlOriginCenter.x).toBeCloseTo(rtlGridRect.right, 0)
   })
+
+  it.each(["ltr", "rtl"] as const)(
+    "resolves padded endpoints against the last tracks in %s",
+    async (dir) => {
+      const screen = await render(
+        <Grid
+          dir={dir}
+          columns={2}
+          rows={2}
+          cornerMarks="crop"
+          style={{
+            width: 300,
+            height: 240,
+            padding: "8px 24px 20px 12px",
+            gap: "8.5px 14px",
+          }}
+        >
+          <GridCell colStart={2} rowStart={2} data-testid="last" />
+          <GridMark x="end" y={2} data-testid="logical" />
+          <GridMark x={3} y={2} data-testid="numeric-loser" />
+          <GridMark x={3} y={3} data-testid="numeric" />
+          <GridMark x="end" y="end" data-testid="logical-loser" />
+        </Grid>,
+      )
+      const last = screen.getByTestId("last").element().getBoundingClientRect()
+      const end = dir === "ltr" ? last.right : last.left
+      const logical = centerOf(screen.getByTestId("logical").element())
+      const numeric = centerOf(screen.getByTestId("numeric").element())
+      expect(logical.x).toBeCloseTo(end)
+      expect(logical.y).toBeCloseTo(last.top - 4.25)
+      expect(numeric.x).toBeCloseTo(end)
+      expect(numeric.y).toBeCloseTo(last.bottom)
+      for (const id of ["numeric-loser", "logical-loser"]) {
+        expect(
+          screen.getByTestId(id).element().getBoundingClientRect().width,
+        ).toBe(0)
+      }
+    },
+  )
 
   it("resolves implicit-track corner priority in LTR and RTL when pinning and releasing a second card on row 1", async () => {
     function ImplicitHarness() {

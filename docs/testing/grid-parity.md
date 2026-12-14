@@ -345,11 +345,11 @@ Installed clipping, insets, and segmented-guides coverage (`#463`): `tests/unit/
 
 Installed explicit `GridMark`, CSS mark priority, and page/Cove composition coverage (`#464`): `tests/unit/layout/grid-marks.test.tsx`, `tests/components/layout/grid-marks.test.tsx`, and `tests/components/layout/page-composition.test.tsx` verify implicit-track corner priority in LTR and RTL, arbitrary JSX-order ties (`x={4}` vs `x="end"` through `3 → 4 → 2 → 3`), CSS-hidden reservation and JSX removal release, suppressed corners, missing/invalid line hiding without creating tracks, scripts-disabled first paint, standalone `CornerMarks` border-width isolation inside `GridCell`, and shared-edge/six-column/independent-band/Cove (`7/5`, `4/4/4`, `2/8/2`) page compositions with `0` client reads/observers/subscriptions.
 
-Installed optional `GridIntersections` detector coverage (`#465`): `tests/unit/layout/grid-intersections.test.tsx` and `tests/components/layout/grid-intersections.test.tsx` verify `GI1`–`GI19` ceilings (`1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0` with +1 negative controls), `12`/`6`/`4`/`2` frame and `12`/`8`/`6`/`4` guide counts, `10` outward perimeter points (`14` strokes) for `extend`/`crop`, grid-level and per-cell `--grid-cut*: none` suspension, live CSS responsive `GridMark` reservation without hardcoded breakpoint tables, asymmetric LTR/RTL segmented insets, `28` guides on `20 × 10` with `0`/`1`/`2` detectors, duplicate warning + ownership takeover + teardown, scripts-disabled `0` automatic marks, and `0` React Flight client references / `0 B` detector code in base `Grid`.
+Installed optional `GridIntersections` detector coverage (`#465`): `tests/unit/layout/grid-intersections.test.tsx` and `tests/components/layout/grid-intersections.test.tsx` verify `GI1`–`GI19` ceilings (`1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0` with +1 negative controls), `12`/`6`/`4`/`2` frame and `12`/`8`/`6`/`4` guide counts, `10` outward perimeter points (`14` strokes) for `extend`/`crop`, grid-level and per-cell `--grid-cut*: none` suspension, live CSS responsive `GridMark` reservation without hardcoded breakpoint tables, asymmetric LTR/RTL segmented insets, `28` guides on `20 × 10` with `0`/`1`/`2` detectors, duplicate warning + ownership takeover + teardown, scripts-disabled `0` automatic marks, and `0` React Flight client references / `0 B` detector code in base `Grid`.
 
 ### Installed asset sizes and diagnostic timings (`#463`–`#465`)
 
-Deterministic installed asset sizes measured separately on the repository's production Rolldown builds (React and `cn` external) and serialized manifest `@layer components` CSS at gzip level 9:
+Historical V1 installed asset sizes measured separately on the repository's production Rolldown builds (React and `cn` external) and serialized manifest `@layer components` CSS at gzip level 9:
 
 | Installed artifact                                                   | Raw bytes | Gzip-9 bytes |
 | -------------------------------------------------------------------- | --------: | -----------: |
@@ -371,3 +371,30 @@ Diagnostic resize frame intervals (kept separate from deterministic operation li
 | `3 × 2` mixed marks + `GridIntersections` active                       | `3 × 2`, `300 ↔ 360 px`   |              16.70 ms |           16.80 ms |
 | `10 × 6` plain grid, detection off                                     | `10 × 6`, `480 ↔ 600 px`  |              16.70 ms |           16.80 ms |
 | `10 × 6` grid + `GridIntersections` active                             | `10 × 6`, `480 ↔ 600 px`  |              16.70 ms |           16.70 ms |
+
+### Grid stabilization checks (2026-12-14)
+
+The comparison used the same local CLI installation, Vite production build and workloads on both sides of `7ede471e`. React and `cn` were external for the JavaScript measurement. Each shared CSS item was serialized separately before gzip level 9. These figures use a different harness from the historical V1 table.
+
+| Artifact                                          | V1 raw / gzip-9 bytes | Revised raw / gzip-9 bytes |
+| ------------------------------------------------- | --------------------: | -------------------------: |
+| Shared `corner-marks` CSS                         |           2,742 / 660 |                2,778 / 683 |
+| Shared `grid` CSS                                 |        21,110 / 3,112 |             24,834 / 3,708 |
+| Shared `grid-intersections` CSS                   |         8,832 / 1,196 |              8,627 / 1,196 |
+| Base client bundle, detector absent               |       43,050 / 11,644 |            43,029 / 12,167 |
+| Combined client bundle                            |       69,701 / 19,072 |            66,324 / 19,020 |
+| 100 fixed manual marks, 10 × 10, installed HTML   |    1,468,882 / 39,524 |             31,499 / 1,086 |
+| 99 fixed marks and one responsive, installed HTML |    1,470,608 / 39,941 |             35,137 / 1,491 |
+| 100 two-column cells, 20 × 10, no cuts            |           9,891 / 410 |                9,891 / 410 |
+| Same cells, 100 cuts                              |        53,539 / 2,314 |             51,399 / 2,283 |
+
+The CM8 counter uses compiled, minified CSS. That measurement fell from 708 to 656 gzip bytes. Check logical suppression in a minified consumer with `lang="en" dir="rtl"` and an inner `lang="ar" dir="ltr"`. A production transform previously replaced the direction selector with a language test. Keep the direction test inside the CSS scope for the corner renderer and the detector probe.
+
+On the same Apple M3 Max, Chromium 159.0.8154.6 at 1280 × 800, the mean time in Layout events for 36 alternating 480/600 px resizes after eight warmups changed from 163.67 to 12.76 ms with 100 fixed marks, from 164.14 to 12.64 ms with 99 fixed and one responsive, and from 4.78 to 8.39 ms with 100 cuts and no detector. The p95 frame interval for 100 fixed marks changed from 183.3 to 16.7 ms. The cut-heavy case needs more layout work even though its markup shrank. Timings are diagnostic.
+
+Regression cases in `tests/components/layout/` and `tests/unit/layout/`:
+
+- `grid.test.tsx` checks the painted horizontal guides for an opaque group and the native placement of mixed spans. For five columns with a three-row span, two- and three-column auto spans and a two-column cell pinned at (4, 2), Chromium used four rows and WebKit and Firefox used three. Expect three or two visible horizontal guides respectively. Check the last boundary with padding. A filled 10 × 10 layout keeps 18 guides even with explicit column starts in flow order.
+- `grid-clipping.test.tsx` checks vertical-only percentage trim, unequal tracks, fractional gaps and the painted regions outside a cut. With 20 and 180 px rows, a 20% inset exposes 40–160 px of the remaining vertical stroke.
+- `grid-marks.test.tsx` checks both declaration orders, implicit and collapsed tracks, trailing padding, tab order and mixed responsive priority. With scripts disabled, 100 fixed points at gaps of 0 and 14.5 px in both directions gave 1,200 correct centers across Chromium, WebKit and Firefox. This counts positions across 12 layouts. The fixed grid shares 11 tagged probes and one inner span, down from 299 probes. Fully dynamic pairs can still require quadratic output.
+- `grid-intersections.test.tsx` checks direct geometry changes at fixed host size, ownership after reordering, CSS suspension and restoration, an empty frame, both responsive mark axes, custom cell attributes and the complete 121 points during alternating resizes. GI6 rejects one synchronous cell read. GI15 still counts every priority style read.

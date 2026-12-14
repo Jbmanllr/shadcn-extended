@@ -39,11 +39,13 @@
         "opacity": "var(--mark-opacity, 1)",
         "background": "linear-gradient(var(--_tl) 0 0) left var(--_outer) top 0 / var(--_v), linear-gradient(var(--_tr) 0 0) right var(--_outer) top 0 / var(--_v), linear-gradient(var(--_bl) 0 0) left var(--_outer) bottom 0 / var(--_v), linear-gradient(var(--_br) 0 0) right var(--_outer) bottom 0 / var(--_v), linear-gradient(var(--_tl) 0 0) left 0 top var(--_outer) / var(--_h), linear-gradient(var(--_tr) 0 0) right 0 top var(--_outer) / var(--_h), linear-gradient(var(--_bl) 0 0) left 0 bottom var(--_outer) / var(--_h), linear-gradient(var(--_br) 0 0) right 0 bottom var(--_outer) / var(--_h)"
       },
-      ":where([data-slot=\"corner-marks\"]:dir(rtl))": {
-        "--_tl": "var(--_se)",
-        "--_tr": "var(--_ss)",
-        "--_bl": "var(--_ee)",
-        "--_br": "var(--_es)"
+      "@scope ([data-slot=\"corner-marks\"]:dir(rtl))": {
+        ":where(:scope)": {
+          "--_tl": "var(--_se)",
+          "--_tr": "var(--_ss)",
+          "--_bl": "var(--_ee)",
+          "--_br": "var(--_es)"
+        }
       },
       ":where([data-slot=\"corner-marks\"][data-finish=\"brackets\"])": {
         "--_outer": "0px"

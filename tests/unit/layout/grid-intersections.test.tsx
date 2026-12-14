@@ -85,8 +85,6 @@ function make3x2Geometry(
       frameInlineEndHidden: false,
       guideHorizontalHidden: false,
       guideVerticalHidden: false,
-      cutHorizontalSuspended: false,
-      cutVerticalSuspended: false,
     },
     insets: {
       hStart: { px: 0, ratio: 0 },
@@ -94,7 +92,7 @@ function make3x2Geometry(
       vStart: { px: 0, ratio: 0 },
       vEnd: { px: 0, ratio: 0 },
     },
-    solidRects: [],
+    cuts: [],
     ...overrides,
   }
 }
@@ -485,7 +483,7 @@ describe("GridIntersections geometry engine, insets, clipping, finishes, and pri
     // top perimeter T (2,1) loses its vertical arm (vanishes); interior (2,2) becomes a 3-arm T with zero outward strokes!
     const clipped = computeGridIntersections(
       make3x2Geometry({
-        solidRects: [{ left: 0, top: 0, right: 200, bottom: 80, mode: "both" }],
+        cuts: [{ vertical: true, line: 2, start: 1, end: 2 }],
       }),
     )
     expect(clipped.points.find((p) => p.key === "2:1")).toBeUndefined()
@@ -503,43 +501,20 @@ describe("GridIntersections geometry engine, insets, clipping, finishes, and pri
       left: false,
     })
 
-    // Per-cell --grid-cut*: none suspends cuts independently of sibling cells, and false restores under grid suspension
-    const perCellSuspended = computeGridIntersections(
+    // A cut on the other axis takes out the left arm of the same crossing.
+    const horizontalCut = computeGridIntersections(
       make3x2Geometry({
-        solidRects: [
-          {
-            left: 0,
-            top: 0,
-            right: 200,
-            bottom: 80,
-            mode: "both",
-            cutVerticalSuspended: true,
-          },
-        ],
+        cuts: [{ vertical: false, line: 2, start: 1, end: 2 }],
       }),
     )
-    expect(perCellSuspended.points).toHaveLength(12)
-    expect(perCellSuspended.points.find((p) => p.key === "2:1")).toBeDefined()
-
-    const perCellRestored = computeGridIntersections(
-      make3x2Geometry({
-        visibility: {
-          ...make3x2Geometry().visibility,
-          cutVerticalSuspended: true,
-        },
-        solidRects: [
-          {
-            left: 0,
-            top: 0,
-            right: 200,
-            bottom: 80,
-            mode: "vertical",
-            cutVerticalSuspended: false,
-          },
-        ],
-      }),
-    )
-    expect(perCellRestored.points.find((p) => p.key === "2:1")).toBeUndefined()
+    expect(horizontalCut.points).toHaveLength(11)
+    expect(horizontalCut.points.find((p) => p.key === "1:2")).toBeUndefined()
+    expect(horizontalCut.points.find((p) => p.key === "2:2")?.arms).toEqual({
+      top: true,
+      right: true,
+      bottom: true,
+      left: false,
+    })
 
     // Unequal gaps + implicit column: declaredCols=1, colCount=2 -> no interior vertical guide, far corner sits at colLine=3.
     const implicitCol = computeGridIntersections(
@@ -691,7 +666,7 @@ describe("GridIntersections geometry engine, insets, clipping, finishes, and pri
       ),
     ).toHaveLength(8)
 
-    // Engine contains no hardcoded breakpoint px tables and manifest matches --grid-cut*: none
+    // Engine contains no hardcoded breakpoint px tables and manifest ships the geometry engine
     const engineSrc = fs.readFileSync(
       path.join(GI_DIR, "grid-intersections-engine.ts"),
       "utf8",
@@ -701,8 +676,6 @@ describe("GridIntersections geometry engine, insets, clipping, finishes, and pri
     const manifestCss = JSON.stringify(
       JSON.parse(fs.readFileSync(GI_MANIFEST_PATH, "utf8")),
     )
-    expect(manifestCss).toContain("style(--_gi-cut-h: none)")
-    expect(manifestCss).toContain("style(--_gi-cut-v: none)")
     expect(manifestCss).toContain("grid-intersections-geometry.ts")
   })
 })
@@ -1038,7 +1011,7 @@ describe("GridIntersections ADR-0036 counter controls (GI1-GI19)", () => {
     duplicateMarks: 0,
     calculationsPerFrame: 1,
     perMarkGeometryReads: 0,
-    affectedCellReads: 1,
+    affectedCellReads: 0,
     unaffectedCellReads: 0,
     colorRecalculations: 0,
     opacityReads: 0,

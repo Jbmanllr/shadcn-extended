@@ -63,6 +63,8 @@ export function SixCardGrid() {
 }
 ```
 
+For ordinary auto-placement, omit `rows`. Setting it reserves explicit tracks and can change their heights. A component that returns several cells hides their count from the server. Continuous horizontal guides can follow extra rows when each starts with an unpositioned, non-solid `GridCell` with an available `::after`. For segmented guides, custom hosts or mixed placement, map the cells directly inside `Grid` and put each custom component inside its cell.
+
 ### Responsive reflow, container scopes, and `scopeClassName`
 
 `Grid` applies the mobile-first **Resolution Cascade** independently to `columns`, `rows`, `colStart`, `rowStart`, `colSpan`, and `rowSpan`. A scalar applies at all widths; a responsive object requires `base` and inherits the nearest lower configured tier at omitted breakpoints.
@@ -240,6 +242,8 @@ export function StyledGrid() {
 
 ### Guide insets and segmented crossings
 
+Use CSS lengths such as `0px` or percentages for inset tokens. Whole-guide percentages refer to the full axis even when a transparent cut exposes only part of a stroke. Segmented percentages refer to each segment. Dash patterns may restart at a cut.
+
 Shorten whole interior guides with `--guide-inset` (default `0px`), axis overrides (`--guide-horizontal-inset`, `--guide-vertical-inset`), or logical end overrides (`--guide-horizontal-inset-start`, `--guide-horizontal-inset-end`, `--guide-vertical-inset-start`, `--guide-vertical-inset-end`). Inline start mirrors in RTL and vertical start follows block direction.
 
 Set `segmentedGuides` to `"vertical"`, `"horizontal"`, or `true` to open enabled guide axes at every crossing—even across empty tracks. `segmentedGuides` never enables an axis excluded by `guides`. Length or percentage insets are applied before clipping and measured from gutter centers, so two `8px` insets on facing segments leave a `16px` opening at any positive gap.
@@ -292,6 +296,8 @@ Both `colStart` and `rowStart` are required in TypeScript whenever `solid` can c
 ### Explicit Grid Marks and priority
 
 Place `GridMark` directly inside `Grid` (including inside arrays, `.map()`, or nested fragments) using 1-based line numbers, `"start"`, or `"end"` on both `x` and `y`, including responsive objects requiring `base`. `GridMark` resolves against actual CSS Grid tracks (including implicit and collapsed tracks) independently of guide, cut, or frame visibility, and hides cleanly without creating tracks or overflow when a line is absent.
+
+Marks and their custom symbols are inert. Keep interactive content in a `GridCell`. When a component creates an unknown number of implicit tracks that leave unused space at the end of the grid, use a known numeric line or declare the cells directly so `end` can follow the final track.
 
 At every resolved point, priority resolves in pure CSS before hydration: the first applicable `GridMark` in JSX order wins, then `cornerMarks`, then optional automatic detection. A CSS-hidden winning mark (such as `className="hidden md:block"`) reserves its point and leaves it blank; removing it from JSX releases the point.
 

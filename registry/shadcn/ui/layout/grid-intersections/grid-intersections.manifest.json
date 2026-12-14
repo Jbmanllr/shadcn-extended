@@ -35,20 +35,17 @@
         "pointer-events": "none",
         "user-select": "none",
         "overflow": "visible",
+        "gap": "inherit",
         "z-index": "4"
       },
-      ":where([data-slot=\"grid-cell\"][data-gi-anchor])": {
-        "anchor-name": "var(--_gi-anchor)"
-      },
       ":where([data-grid-probes])": {
+        "gap": "inherit",
         "--_gi-fbs": "var(--frame-block-start-visibility, var(--frame-visibility, visible))",
         "--_gi-fbe": "var(--frame-block-end-visibility, var(--frame-visibility, visible))",
         "--_gi-fis": "var(--frame-inline-start-visibility, var(--frame-visibility, visible))",
         "--_gi-fie": "var(--frame-inline-end-visibility, var(--frame-visibility, visible))",
         "--_gi-ghv": "var(--guide-horizontal-visibility, var(--guide-visibility, visible))",
         "--_gi-gvv": "var(--guide-vertical-visibility, var(--guide-visibility, visible))",
-        "--_gi-cut-h": "var(--grid-cut-horizontal, var(--grid-cut, active))",
-        "--_gi-cut-v": "var(--grid-cut-vertical, var(--grid-cut, active))",
         "--_gi-in-hs": "var(--guide-horizontal-inset-start, var(--guide-horizontal-inset, var(--guide-inset, 0px)))",
         "--_gi-in-he": "var(--guide-horizontal-inset-end, var(--guide-horizontal-inset, var(--guide-inset, 0px)))",
         "--_gi-in-vs": "var(--guide-vertical-inset-start, var(--guide-vertical-inset, var(--guide-inset, 0px)))",
@@ -59,6 +56,20 @@
         "visibility": "hidden",
         "overflow": "hidden"
       },
+      ":where([data-grid-gap-probe])": {
+        "position": "absolute",
+        "display": "grid",
+        "gap": "inherit",
+        "grid-template-columns": "1px 1px",
+        "grid-template-rows": "1px 1px",
+        "width": "max-content",
+        "height": "max-content"
+      },
+      ":where([data-grid-frame-probe])": {
+        "position": "absolute",
+        "height": "1px",
+        "border-inline-start": "var(--_frame-width) solid transparent"
+      },
       ":where([data-grid-vis-probe])": {
         "--_vb0": "0px",
         "--_vb1": "0px",
@@ -66,16 +77,16 @@
         "--_vb3": "0px",
         "--_vb4": "0px",
         "--_vb5": "0px",
-        "--_vb6": "0px",
-        "--_vb7": "0px",
         "position": "absolute",
         "top": "0",
         "left": "0",
-        "width": "calc(1px + var(--_vb0) + var(--_vb1) + var(--_vb2) + var(--_vb3) + var(--_vb4) + var(--_vb5) + var(--_vb6) + var(--_vb7))",
+        "width": "calc(1px + var(--_vb0) + var(--_vb1) + var(--_vb2) + var(--_vb3) + var(--_vb4) + var(--_vb5))",
         "height": "1px"
       },
-      ":where([data-grid-vis-probe]:dir(rtl))": {
-        "height": "2px"
+      "@scope ([data-grid-vis-probe]:dir(rtl))": {
+        ":where(:scope[data-grid-vis-probe])": {
+          "height": "2px"
+        }
       },
       "@container style(--_gi-fbs: hidden)": {
         ":where([data-grid-vis-probe])": {
@@ -107,16 +118,6 @@
           "--_vb5": "32px"
         }
       },
-      "@container style(--_gi-cut-h: none)": {
-        ":where([data-grid-vis-probe])": {
-          "--_vb6": "64px"
-        }
-      },
-      "@container style(--_gi-cut-v: none)": {
-        ":where([data-grid-vis-probe])": {
-          "--_vb7": "128px"
-        }
-      },
       ":where([data-grid-inset-box])": {
         "position": "absolute",
         "top": "0",
@@ -145,13 +146,6 @@
       ":where([data-grid-inset-probe=\"v-end\"])": {
         "width": "calc(1px + max(0px, var(--_gi-in-ve)))",
         "height": "calc(1px + max(0px, var(--_gi-in-ve)))"
-      },
-      ":where([data-grid-anchor-probe])": {
-        "position": "absolute",
-        "top": "0",
-        "left": "0",
-        "position-visibility": "always",
-        "pointer-events": "none"
       },
       ":where([data-slot=\"grid-intersection-mark\"])": {
         "--_m-size": "var(--mark-size, 12px)",

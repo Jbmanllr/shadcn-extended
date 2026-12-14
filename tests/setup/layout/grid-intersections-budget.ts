@@ -17,7 +17,7 @@ export interface GridIntersectionsCounts {
   readonly calculationsPerFrame?: number | undefined
   /** GI5: Independent geometry calculations per mark (ceiling 0). */
   readonly perMarkGeometryReads?: number | undefined
-  /** GI6: Geometry reads per affected cell per update (ceiling 1). */
+  /** GI6: Geometry reads per affected cell per update (limit 0). */
   readonly affectedCellReads?: number | undefined
   /** GI7: Geometry reads per unaffected cell per update (ceiling 0). */
   readonly unaffectedCellReads?: number | undefined

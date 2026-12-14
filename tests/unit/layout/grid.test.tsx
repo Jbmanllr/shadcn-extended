@@ -718,6 +718,17 @@ describe("Grid render, page-edge, and CornerMarks budgets (GR, PE, CM)", () => {
       expect(pinnedCounts.totalGuides - fullCounts.totalGuides).toBe(0)
     }
 
+    for (const pinned of [1, 100]) {
+      const byColumn = renderToStaticMarkup(
+        <Grid columns={10}>
+          {Array.from({ length: 100 }, (_, i) => (
+            <GridCell key={i} colStart={i < pinned ? (i % 10) + 1 : "auto"} />
+          ))}
+        </Grid>,
+      )
+      expect.soft(countGridMarkup(byColumn, 1, 100).totalGuides).toBe(18)
+    }
+
     // 20x10 with 100 two-column spans = 28 boundaries (19 vertical + 9 horizontal)
     const twoColCells = Array.from({ length: 100 }, (_, i) => (
       <GridCell key={i} colSpan={2}>

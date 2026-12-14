@@ -42,9 +42,9 @@ Runnable demo:
 `GridIntersections` is marked **experimental** and owns a single measurement coordinator per opted-in `Grid` under ADR-0036:
 
 - **One live `ResizeObserver` per enabled `Grid`:** Zero per-cell observer instances, zero observers on sibling grids without `GridIntersections`, and zero observers remaining after unmount.
-- **Batched per animation frame:** Multiple layout or resize invalidations within a frame coalesce into at most one calculation per animation frame (`requestAnimationFrame`), reading each affected cell at most once and unaffected cells zero times.
+- **Batched per animation frame:** Multiple layout or resize invalidations within a frame coalesce into at most one calculation per animation frame (`requestAnimationFrame`), using the rendered guide intervals without reading individual cell geometry.
 - **Cached across finishes and priority:** Coordinates, surviving arms, and exposed outward directions are cached per `Grid` independently of `finish` and higher-priority winners. Switching `finish`, updating `--mark-*` tokens, changing colors or patterns, fading `--frame-opacity` / `--guide-opacity` to `0`, or changing mark priority performs zero geometry reads, zero recalculations, and zero new observers.
-- **First detector wins:** Mounting a second `<GridIntersections />` inside the same `Grid` logs a development warning and adds zero observers, reads, calculations, or marks. Removing the first transfers ownership cleanly to the next detector without overlapping observers. Nested grids remain completely independent.
+- **First detector wins:** Mounting a second `<GridIntersections />` inside the same `Grid` logs a development warning and adds zero observers, reads, calculations, or marks. Reordering keyed detectors or removing the first transfers ownership to the new first detector without overlapping observers. Nested grids remain completely independent.
 
 ## Usage
 

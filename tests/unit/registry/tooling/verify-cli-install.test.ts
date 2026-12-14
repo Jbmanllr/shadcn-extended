@@ -1630,9 +1630,11 @@ describe("verify-cli-install helpers", () => {
       }),
     ).toEqual([])
 
-    const missingClippedDashDotCss = combinedGridCss.replace(
-      ', :where([data-slot="grid-guide"][data-axis="vertical"] > [data-grid-stroke])::before',
-      "",
+    const verticalStroke =
+      ':where([data-slot="grid-guide"][data-axis="vertical"], [data-grid-stroke="vertical"])::before'
+    const missingClippedDashDotCss = combinedGridCss.replaceAll(
+      verticalStroke,
+      ':where([data-slot="grid-guide"][data-axis="vertical"])::before',
     )
     expect(
       validateInstalledConsumerCss(missingClippedDashDotCss, {
@@ -1646,7 +1648,7 @@ describe("verify-cli-install helpers", () => {
       ]),
     )
 
-    const duplicatedDashDotCss = `${combinedGridCss}\n@layer components { @container style(--_g-style: dash-dot) { :where([data-slot="grid-guide"][data-axis="vertical"])::before { border-inline-start: none; } } }\n`
+    const duplicatedDashDotCss = `${combinedGridCss}\n@layer components { @container style(--_g-style: dash-dot) { ${verticalStroke} { border-inline-start: none; } } }\n`
     expect(
       validateInstalledConsumerCss(duplicatedDashDotCss, {
         requiredCssRules: gridFixture!.requiredCssRules,

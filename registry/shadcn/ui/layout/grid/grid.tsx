@@ -391,9 +391,18 @@ export function Grid<
     cellsProcessedChildren,
     resolvedCornerMarks,
     resolvedResponsive,
+    resolvedColumns,
+    resolvedRows,
+    declarations.cells.length,
+    rowCeiling,
   )
 
+  // Opaque children may emit additional rows. Let first-column cells
+  // below the prepared guides draw those boundaries in native flow.
+  const flowGuides =
+    showHorizontal && !segHorizontal && declarations.hasOpaqueChildren
   const needsGutter =
+    flowGuides ||
     verticalLineCount > 0 ||
     horizontalLineCount > 0 ||
     preparedMarks.needsGutterForMarks
@@ -402,7 +411,7 @@ export function Grid<
     ? createElement("span", {
         key: "grid-gutter",
         "aria-hidden": "true",
-        "data-grid-gutter": "",
+        "data-grid-gutter": flowGuides ? "flow" : "",
       })
     : null
 
@@ -412,6 +421,9 @@ export function Grid<
       : null
 
   const gridVars: GridCssVars = {}
+  if (flowGuides) {
+    gridVars["--_g-flow-row"] = String(rowCeiling)
+  }
   const responsiveClasses: string[] = []
 
   if (resolvedColumns.isResponsive) {

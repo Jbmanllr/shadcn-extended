@@ -21,6 +21,7 @@ import {
   resolveTransitiveRegistryGraph,
   validateCapabilityIsolation,
 } from "../../../scripts/lib/capability-isolation.mjs"
+import { cornerMarkCeilings } from "../../../scripts/quality/limits"
 import {
   collectManifestCssSelectors,
   countCssSelectorOccurrences,
@@ -779,21 +780,23 @@ async function measure(tree, manifest = {}) {
       )
       expect(injectedEdgeJsBundle.code).toContain("getBoundingClientRect")
 
-      // CM8: shared corner-marks CSS <= 768 B gzip level 9
+      // CM8: shared corner-marks CSS gzip level 9
       const cornerManifest = JSON.parse(
         fs.readFileSync(CORNER_MARKS_MANIFEST_PATH, "utf8"),
       ) as { css: Record<string, unknown> }
       const cornerSerializedCss = serializeManifestCssTree(cornerManifest.css)
       const sharedCornerCssGzip9 =
         await compileCssGzip9Bytes(cornerSerializedCss)
-      expect(sharedCornerCssGzip9).toBeLessThanOrEqual(768)
+      expect(sharedCornerCssGzip9).toBeLessThanOrEqual(cornerMarkCeilings.CM8)
 
       const bloatedCss = `${cornerSerializedCss}\n${Array.from(
         { length: 40 },
         (_, i) =>
           `.container-corner-bloat-${i} { background-image: linear-gradient(${i}deg, #${(i + 10).toString(16)}2233, #4455${(i + 10).toString(16)}); transform: translate3d(${i}px, ${i * 2}px, ${i * 3}px); }`,
       ).join("\n")}`
-      expect(await compileCssGzip9Bytes(bloatedCss)).toBeGreaterThan(768)
+      expect(await compileCssGzip9Bytes(bloatedCss)).toBeGreaterThan(
+        cornerMarkCeilings.CM8,
+      )
 
       // CM9: direct client import incremental JS delta <= 256 B gzip-9 with React external
       const containerWithoutCornersBundle = await buildProductionClientBundle(`

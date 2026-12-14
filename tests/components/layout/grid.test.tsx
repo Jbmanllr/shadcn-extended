@@ -2,7 +2,7 @@ import { Fragment, useState } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it } from "vitest"
 import { render } from "vitest-browser-react"
-import { userEvent } from "vitest/browser"
+import { page, userEvent } from "vitest/browser"
 
 import {
   CORNER_MARKS_FINISHES,
@@ -124,8 +124,33 @@ function buildScriptsDisabledSrcDoc(): string {
   function EmptySibling() {
     return null
   }
+  function Group() {
+    return Array.from({ length: 6 }, (_, i) => (
+      <GridCell key={i} style={{ minHeight: 30 }} />
+    ))
+  }
   const markup = renderToStaticMarkup(
     <div style={{ width: "331px" }}>
+      <div id="opaque" style={{ display: "flex" }}>
+        {(["ltr", "rtl"] as const).map((dir) => (
+          <Grid
+            key={dir}
+            dir={dir}
+            columns={2}
+            rows={dir === "rtl" ? 1 : undefined}
+            guides="horizontal"
+            frame={false}
+            style={{
+              width: 160,
+              gridAutoRows: dir === "rtl" ? "60px 30px" : "30px 60px",
+              gap: 14,
+            }}
+          >
+            <Group />
+            <EmptySibling />
+          </Grid>
+        ))}
+      </div>
       <Grid
         id="ssr-grid"
         columns={3}
@@ -155,6 +180,16 @@ function buildScriptsDisabledSrcDoc(): string {
         </GridCell>
         <EmptySibling />
       </Grid>
+      <Grid
+        id="mixed"
+        columns={5}
+        style={{ width: 500, gridAutoRows: "100px" }}
+      >
+        <GridCell rowSpan={3} />
+        <GridCell colSpan={2} />
+        <GridCell colSpan={3} />
+        <GridCell colStart={4} rowStart={2} colSpan={2} />
+      </Grid>
     </div>,
   )
   const css = [
@@ -177,6 +212,7 @@ function buildScriptsDisabledSrcDoc(): string {
   }
   * { box-sizing: border-box; }
   body { margin: 20px; background: var(--background); color: var(--foreground); font: 12px/1.2 sans-serif; }
+  #opaque { --guide-width: 2px; --guide-color: red; --guide-horizontal-inset-start: 10%; }
   ${css}
 </style>
 </head>
@@ -869,6 +905,35 @@ describe("Grid browser runtime", () => {
         __GRID_SCRIPT_RAN?: boolean
       }
       expect(win.__GRID_SCRIPT_RAN).toBeUndefined()
+      // Group renders three actual rows per grid. Each gap gets one
+      // horizontal stroke, inset on the inline start only.
+      const shot = await page
+        .elementLocator(iframe)
+        .screenshot({ save: false, base64: true })
+      const image = new Image()
+      image.src = `data:image/png;base64,${typeof shot === "string" ? shot : shot.base64}`
+      await image.decode()
+      const canvas = document.createElement("canvas")
+      canvas.width = iframe.offsetWidth
+      canvas.height = iframe.offsetHeight
+      const ctx = canvas.getContext("2d")!
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
+      const box = doc.getElementById("opaque")!.getBoundingClientRect()
+      expect(box.height).toBe(148)
+      for (const x of [8, 24, 152, 168, 296, 312]) {
+        const pixels = ctx.getImageData(
+          iframe.clientLeft + box.x + x,
+          iframe.clientTop + box.y,
+          1,
+          box.height,
+        ).data
+        const redRows = Array.from({ length: box.height }, (_, y) => y).filter(
+          (y) => pixels[4 * y + 1] < 30,
+        )
+        expect
+          .soft(redRows, `x=${x}`)
+          .toEqual(x === 8 || x === 312 ? [] : [36, 37, 110, 111])
+      }
       const ssrGrid = doc.getElementById("ssr-grid")!
       expect(ssrGrid).not.toBeNull()
       const ssrCells = ssrGrid.querySelectorAll('[data-slot="grid-cell"]')
@@ -884,6 +949,33 @@ describe("Grid browser runtime", () => {
       expect(
         ssrGrid.querySelectorAll('[data-slot="corner-marks"]'),
       ).toHaveLength(1)
+
+      // CSS places the third cell in row four in Chromium and row three
+      // in WebKit. Match the actual tracks without forcing either result.
+      const mixed = doc.getElementById("mixed")!
+      const rect = mixed.getBoundingClientRect()
+      expect([300, 400]).toContain(rect.height)
+      const lines = [
+        ...mixed.querySelectorAll(
+          '[data-slot="grid-guide"][data-axis="horizontal"]',
+        ),
+      ]
+        .map((guide) => guide.getBoundingClientRect())
+        .filter((guide) => guide.height > 0)
+        .map((guide) => guide.top + guide.height / 2 - rect.top)
+      expect(lines).toEqual(rect.height === 400 ? [100, 200, 300] : [100, 200])
+      // The final track edge still has space after it with padding, but
+      // must not acquire an extra interior guide.
+      mixed.style.padding = "8px"
+      const paddedLines = [
+        ...mixed.querySelectorAll(
+          '[data-slot="grid-guide"][data-axis="horizontal"]',
+        ),
+      ]
+        .map((guide) => guide.getBoundingClientRect())
+        .filter((guide) => guide.height > 0)
+        .map((guide) => guide.top + guide.height / 2 - rect.top - 8)
+      expect(paddedLines).toEqual(lines)
     } finally {
       iframe.remove()
     }
