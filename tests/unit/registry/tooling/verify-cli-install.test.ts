@@ -23,6 +23,7 @@ import {
   loadBuiltRegistryItemsMap,
   validateCapabilityIsolation,
 } from "../../../../scripts/lib/capability-isolation.mjs"
+import { serializeManifestCssTree } from "../../../../scripts/lib/css-syntax.mjs"
 import {
   ROOT_DIR,
   extractImportSpecifiers,
@@ -1598,5 +1599,86 @@ describe("verify-cli-install helpers", () => {
         },
       ),
     ).toEqual([])
+  })
+
+  it("validates every selector in top-level comma-separated manifest and required CSS rules including nested @container style()", () => {
+    const registryObj = assembleRegistryObject()
+    const targets = collectTargetRegistryItems(registryObj)
+    const fixtures = buildIsolatedCapabilityFixtures({
+      targets,
+      mode: "t2",
+      registryObj,
+    })
+    const gridFixture = fixtures.find((f) => f.name === "grid-standard")
+    expect(gridFixture).toBeDefined()
+
+    const itemsByName = new Map(
+      registryObj.items.map((item) => [item.name, item]),
+    )
+    const combinedGridCss = [
+      gridFixture!.initialCss ?? "",
+      serializeManifestCssTree(itemsByName.get("patterns")?.css),
+      serializeManifestCssTree(itemsByName.get("corner-marks")?.css),
+      serializeManifestCssTree(itemsByName.get("grid")?.css),
+    ].join("\n")
+
+    expect(
+      validateInstalledConsumerCss(combinedGridCss, {
+        requiredCssRules: gridFixture!.requiredCssRules,
+      }),
+    ).toEqual([])
+
+    const missingClippedDashDotCss = combinedGridCss.replace(
+      ', :where([data-slot="grid-guide"][data-axis="vertical"] > [data-grid-stroke])::before',
+      "",
+    )
+    expect(
+      validateInstalledConsumerCss(missingClippedDashDotCss, {
+        requiredCssRules: gridFixture!.requiredCssRules,
+      }),
+    ).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(
+          /missing required selector.*data-grid-stroke.*@container style\(--_g-style: dash-dot\)/i,
+        ),
+      ]),
+    )
+
+    const duplicatedDashDotCss = `${combinedGridCss}\n@layer components { @container style(--_g-style: dash-dot) { :where([data-slot="grid-guide"][data-axis="vertical"])::before { border-inline-start: none; } } }\n`
+    expect(
+      validateInstalledConsumerCss(duplicatedDashDotCss, {
+        requiredCssRules: gridFixture!.requiredCssRules,
+      }),
+    ).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(
+          /duplicate rule.*data-axis="vertical".*@container style\(--_g-style: dash-dot\)/i,
+        ),
+      ]),
+    )
+
+    const directCommaRule = [
+      {
+        atRules: ["@container style(--flag: on)"],
+        selector: ".alpha::before, .beta::before",
+        declarations: { opacity: "0" },
+      },
+    ]
+    expect(
+      validateInstalledConsumerCss(
+        `@container style(--flag: on) { .alpha::before, .beta::before { opacity: 0; } }`,
+        { requiredCssRules: directCommaRule },
+      ),
+    ).toEqual([])
+    expect(
+      validateInstalledConsumerCss(
+        `@container style(--flag: on) { .alpha::before { opacity: 0; } }`,
+        { requiredCssRules: directCommaRule },
+      ),
+    ).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/missing required selector "\.beta::before"/i),
+      ]),
+    )
   })
 })

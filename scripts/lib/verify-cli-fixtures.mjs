@@ -243,13 +243,19 @@ function requiredCssRulesFromItem(item) {
         Object.entries(val).filter(([, v]) => typeof v === "string"),
       )
       if (Object.keys(flat).length > 0) {
-        rules.push(
-          Object.freeze({
-            ...(atRules.length > 0 ? { atRules: Object.freeze(atRules) } : {}),
-            selector: key,
-            declarations: Object.freeze(flat),
-          }),
-        )
+        const frozenAtRules =
+          atRules.length > 0 ? Object.freeze(atRules) : undefined
+        const frozenDeclarations = Object.freeze(flat)
+        const selectors = splitTopLevelCssSelectors(key)
+        for (const selector of selectors.length > 0 ? selectors : [key]) {
+          rules.push(
+            Object.freeze({
+              ...(frozenAtRules ? { atRules: frozenAtRules } : {}),
+              selector,
+              declarations: frozenDeclarations,
+            }),
+          )
+        }
       }
     }
   }
@@ -322,29 +328,37 @@ export function validateInstalledConsumerCss(
     const expectedAtKey = filterConditionalAtRules(rule.atRules ?? []).join(
       " | ",
     )
-    const normalizedSel = normalizeCssMatchKey(rule.selector)
-    const ruleKey = `${expectedAtKey} :: ${normalizedSel}`
     const context = expectedAtKey ? ` inside ${expectedAtKey}` : ""
-    const actualDecls = declsByRuleKey.get(ruleKey)
-    if (!actualDecls) {
-      errors.push(
-        `Consumer CSS missing required selector "${rule.selector}"${context}.`,
-      )
-      continue
-    }
-    const copyCount = ruleCounts.get(ruleKey) ?? 0
-    if (copyCount > 1) {
-      errors.push(
-        `Consumer CSS contains duplicate rule (${copyCount} copies) for selector "${rule.selector}"${context}.`,
-      )
-    }
-    for (const [prop, expectedVal] of Object.entries(rule.declarations ?? {})) {
-      const actualVal = actualDecls.get(prop.toLowerCase())
-      const normalizedExpected = normalizeCssMatchDeclarationValue(expectedVal)
-      if (actualVal !== normalizedExpected) {
+    const expectedSelectors = splitTopLevelCssSelectors(rule.selector)
+    for (const expectedSelector of expectedSelectors.length > 0
+      ? expectedSelectors
+      : [rule.selector]) {
+      const normalizedSel = normalizeCssMatchKey(expectedSelector)
+      const ruleKey = `${expectedAtKey} :: ${normalizedSel}`
+      const actualDecls = declsByRuleKey.get(ruleKey)
+      if (!actualDecls) {
         errors.push(
-          `Consumer CSS declaration "${prop}" on "${rule.selector}"${context} expected "${normalizedExpected}", got ${actualVal === undefined ? "missing" : `"${actualVal}"`}.`,
+          `Consumer CSS missing required selector "${expectedSelector}"${context}.`,
         )
+        continue
+      }
+      const copyCount = ruleCounts.get(ruleKey) ?? 0
+      if (copyCount > 1) {
+        errors.push(
+          `Consumer CSS contains duplicate rule (${copyCount} copies) for selector "${expectedSelector}"${context}.`,
+        )
+      }
+      for (const [prop, expectedVal] of Object.entries(
+        rule.declarations ?? {},
+      )) {
+        const actualVal = actualDecls.get(prop.toLowerCase())
+        const normalizedExpected =
+          normalizeCssMatchDeclarationValue(expectedVal)
+        if (actualVal !== normalizedExpected) {
+          errors.push(
+            `Consumer CSS declaration "${prop}" on "${expectedSelector}"${context} expected "${normalizedExpected}", got ${actualVal === undefined ? "missing" : `"${actualVal}"`}.`,
+          )
+        }
       }
     }
   }
