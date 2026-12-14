@@ -20,14 +20,20 @@ function rowAnchor(row: number) {
 }
 
 export function gridRowProbes(count: number) {
-  return Array.from({ length: count - 1 }, (_, index) => {
+  // Share each line check across both axes and every segment of its row.
+  const variables: Record<string, string> = {}
+  const nodes = Array.from({ length: count - 1 }, (_, index) => {
     const row = index + 2
+    const anchor = rowAnchor(row)
+    variables[anchor] =
+      `sign(anchor-size(--_grid-host block) - anchor-size(${anchor} block))`
     const style: GuideLineStyle = {
       "--_g-line": String(row + 1),
-      "--_g-row": rowAnchor(row),
+      "--_g-row": anchor,
     }
     return <span key={row} style={style} />
   })
+  return { variables, nodes }
 }
 
 export interface GridGuidesLayerProps {
@@ -77,9 +83,14 @@ function renderGuideLine(
       "--_g-seg-start": split ? String(start) : undefined,
       "--_g-seg-end": split ? (end === null ? "auto" : String(end)) : undefined,
       "--_g-cut-alive": interval?.cutAliveExpr,
-      "--_g-row": checkRow ? rowAnchor(vertical ? start : line) : undefined,
+      "--_g-row":
+        checkRow && (!vertical || start > 1)
+          ? `var(${rowAnchor(vertical ? start : line)})`
+          : undefined,
       "--_g-next":
-        checkRow && vertical && end !== null ? rowAnchor(end) : undefined,
+        checkRow && vertical && end !== null
+          ? `var(${rowAnchor(end)})`
+          : undefined,
     }
     out.push(
       <span

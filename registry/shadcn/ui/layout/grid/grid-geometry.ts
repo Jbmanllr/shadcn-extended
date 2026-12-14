@@ -438,10 +438,10 @@ export function estimateGridRowCeiling(
   columns: number,
   explicitRows: number | undefined,
   cells: readonly GridCellDescriptor[],
-): { ceiling: number; extraSlots: number } {
+): { ceiling: number; extraSlots: number; autoSingles?: boolean } {
   const minRows = explicitRows ?? 0
   if (cells.length === 0) {
-    return { ceiling: minRows, extraSlots: 0 }
+    return { ceiling: minRows, extraSlots: 0, autoSingles: true }
   }
 
   let maxExplicitRowEnd = 0
@@ -515,6 +515,7 @@ export function estimateGridRowCeiling(
         maxExplicitRowEnd + Math.ceil(overflow / columns),
       ),
       extraSlots: occupied - (cells.length - autoCount),
+      autoSingles: autoCount === cells.length,
     }
   }
 

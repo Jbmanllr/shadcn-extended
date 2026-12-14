@@ -283,6 +283,7 @@ export function Grid<
 
   let rowCeiling = 0
   let extraSlots = 0
+  let countAutoRows = false
   if (needsRowCeiling) {
     if (declarations.declaredModeTiers.length === 0) {
       const baseCells = resolveCellsAtTier(
@@ -300,6 +301,7 @@ export function Grid<
       extraSlots = estimate.extraSlots
     } else {
       const evaluatedGeometries = new Set<string>()
+      countAutoRows = !declarations.hasOpaqueChildren
       const allTiers: readonly string[] = [
         "base",
         ...declarations.declaredModeTiers,
@@ -331,11 +333,12 @@ export function Grid<
           continue
         }
         evaluatedGeometries.add(signature)
-        const { ceiling: tierRows } = estimateGridRowCeiling(
+        const { ceiling: tierRows, autoSingles } = estimateGridRowCeiling(
           colsAtTier,
           rowsAtTier,
           cellsAtTier,
         )
+        countAutoRows &&= autoSingles === true
         if (tierRows > rowCeiling) {
           rowCeiling = tierRows
         }
@@ -352,7 +355,9 @@ export function Grid<
   const guideRowCount = hinted
     ? Math.max(rowCeiling, declaredGuideRows)
     : rowCeiling
-  const probeRows = hinted && guideRowCount > 1
+  const probes =
+    hinted && guideRowCount > 1 ? gridRowProbes(guideRowCount) : undefined
+  const guardRows = countAutoRows && guideRowCount > 1
   const horizontalLineCount = showHorizontal
     ? Math.max(0, guideRowCount - 1)
     : 0
@@ -432,12 +437,13 @@ export function Grid<
     ? createElement("span", {
         key: "grid-gutter",
         "aria-hidden": "true",
-        "data-grid-gutter": probeRows
-          ? "rows"
-          : flowGuides && !segHorizontal
-            ? "flow"
-            : "",
-        children: probeRows ? gridRowProbes(guideRowCount) : undefined,
+        "data-grid-gutter":
+          probes || guardRows
+            ? "rows"
+            : flowGuides && !segHorizontal
+              ? "flow"
+              : "",
+        children: probes?.nodes,
       })
     : null
 
@@ -446,7 +452,7 @@ export function Grid<
       ? preparedMarks.markProbeNodes
       : null
 
-  const gridVars: GridCssVars = {}
+  const gridVars: GridCssVars = probes?.variables ?? {}
   const responsiveClasses: string[] = []
 
   if (resolvedColumns.isResponsive) {
@@ -488,13 +494,19 @@ export function Grid<
     rowTrackCount: guideRowCount,
     segVertical,
     segHorizontal,
-    probeRows,
+    probeRows: probes !== undefined,
     flowGuides,
     flowSegments,
     verticalIntervalsByLine,
     horizontalIntervalsByLine,
   })
 
+  // Bound the candidates by the active CSS columns. Hidden cells can
+  // reduce this count further, so keep the size checks on each guide.
+  if (guardRows) {
+    gridVars["--_g-rows"] =
+      `max(var(--_grid-rows, 0), round(up, ${declarations.cells.length} / var(--_grid-cols)))`
+  }
   if (flowSegments) gridVars["--_g-first-extra"] = String(rowCeiling + 1)
   if (flowGuides && !segHorizontal)
     gridVars["--_g-flow-row"] = String(rowCeiling)

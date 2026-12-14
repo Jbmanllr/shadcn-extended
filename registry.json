@@ -2230,13 +2230,13 @@
             "anchor-name": "var(--_g-row)"
           },
           ":where([data-grid-gutter=\"rows\"] ~ [data-slot=\"grid-guide\"][data-axis=\"horizontal\"])": {
-            "max-block-size": "calc(var(--_g-width) * sign(anchor-size(--_grid-host block) - anchor-size(var(--_g-row) block)))"
+            "max-block-size": "calc(var(--_g-width) * var(--_g-row, clamp(0, var(--_g-rows) - var(--_g-line) + 1, 1)))"
           },
           ":where([data-grid-gutter=\"rows\"] ~ [data-slot=\"grid-guide\"][data-axis=\"vertical\"][data-segmented][data-seg-start=\"gutter\"])": {
-            "max-block-size": "calc(anchor-size(--_grid-host height) * sign(anchor-size(--_grid-host block) - anchor-size(var(--_g-row) block)) * var(--_g-cut-alive, 1))"
+            "max-block-size": "calc(anchor-size(--_grid-host height) * var(--_g-row, clamp(0, var(--_g-rows) - var(--_g-seg-start) + 1, min(sign(100%), sign(anchor-size(--_grid-host height) - 100%)))) * var(--_g-cut-alive, 1))"
           },
           ":where([data-grid-gutter=\"rows\"] ~ [data-slot=\"grid-guide\"][data-axis=\"vertical\"][data-segmented][data-seg-end=\"gutter\"])": {
-            "--_g-more": "sign(anchor-size(--_grid-host block) - anchor-size(var(--_g-next) block))",
+            "--_g-more": "var(--_g-next, clamp(0, var(--_g-rows) - var(--_g-seg-start), sign(-0.5px - anchor(--_grid-host self-end, 0px))))",
             "inset-block-end": "calc(var(--_g-more) * var(--_half-row-gap) + (1 - var(--_g-more)) * anchor(--_grid-host self-end, 0px))"
           },
           ":where([data-slot=\"grid-inset\"])": {
