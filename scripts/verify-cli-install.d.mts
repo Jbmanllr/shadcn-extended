@@ -10,6 +10,7 @@ export interface RequiredCssRuleSpec {
   readonly atRules?: readonly string[] | undefined
   readonly selector: string
   readonly declarations?: Readonly<Record<string, string>> | undefined
+  readonly unique?: boolean | undefined
 }
 
 export interface FixtureConfig {

@@ -51,6 +51,7 @@ const OPT_IN_FACET_HOOK_NAMES = [
 
 const T2_ISOLATED_OVERLAY_TARGETS = [
   "adaptive",
+  "corner-marks",
   "drawer-keyboard-shell",
   "action-bar",
   "menu-list",
@@ -143,6 +144,54 @@ const DRAWER_ENDING_STYLE_CSS_RULE = Object.freeze({
   }),
 })
 
+const CORNER_MARKS_REQUIRED_CSS_RULES = Object.freeze([
+  Object.freeze({
+    selector: '[data-slot="corner-marks"]',
+    unique: true,
+    declarations: Object.freeze({
+      position: "absolute",
+      "z-index": "1",
+      contain: "content",
+      "pointer-events": "none",
+      "user-select": "none",
+    }),
+  }),
+  Object.freeze({
+    selector: '[data-slot="corner-marks"]:dir(rtl)',
+    unique: true,
+    declarations: Object.freeze({
+      "--_tl": "var(--_se)",
+      "--_tr": "var(--_ss)",
+    }),
+  }),
+  Object.freeze({
+    selector: '[data-slot="corner-marks"][data-finish="brackets"]',
+    unique: true,
+    declarations: Object.freeze({ "--_outer": "0px" }),
+  }),
+  Object.freeze({
+    selector: '[data-slot="corner-marks"][data-finish="extend"]',
+    unique: true,
+    declarations: Object.freeze({
+      "--_outer": "calc(var(--_length) - var(--_line))",
+    }),
+  }),
+  Object.freeze({
+    selector: '[data-slot="corner-marks"][data-finish="crop"]',
+    unique: true,
+    declarations: Object.freeze({
+      "--_outer": "calc(var(--_length) + var(--mark-offset, 4px))",
+    }),
+  }),
+  Object.freeze({
+    selector: '[data-slot="corner-marks"][data-finish="dots"]',
+    unique: true,
+    declarations: Object.freeze({
+      "--_length": "var(--mark-dot-size, 6px)",
+    }),
+  }),
+])
+
 const MULTI_STYLE_ISOLATED_OVERLAY_TARGETS = [
   "navbar",
   "nav-list",
@@ -228,6 +277,7 @@ export function validateInstalledConsumerCss(
   const errors = []
   const blocks = extractCssRuleBlocks(stripCssComments(cssSource))
   const declsByRuleKey = new Map()
+  const countByRuleKey = new Map()
   const presentSelectors = new Set()
 
   for (const { prelude, directDecls, atRules } of blocks) {
@@ -237,6 +287,7 @@ export function validateInstalledConsumerCss(
       const normalizedSel = normalizeCssMatchKey(sel)
       presentSelectors.add(normalizedSel)
       const ruleKey = `${atKey} :: ${normalizedSel}`
+      countByRuleKey.set(ruleKey, (countByRuleKey.get(ruleKey) ?? 0) + 1)
       let merged = declsByRuleKey.get(ruleKey)
       if (!merged) {
         merged = new Map()
@@ -261,6 +312,11 @@ export function validateInstalledConsumerCss(
         `Consumer CSS missing required selector "${rule.selector}"${context}.`,
       )
       continue
+    }
+    if (rule.unique && (countByRuleKey.get(ruleKey) ?? 0) !== 1) {
+      errors.push(
+        `Consumer CSS expected exactly 1 rule for "${rule.selector}"${context}, got ${countByRuleKey.get(ruleKey) ?? 0}.`,
+      )
     }
     for (const [prop, expectedVal] of Object.entries(rule.declarations ?? {})) {
       const actualVal = actualDecls.get(prop.toLowerCase())
@@ -653,6 +709,33 @@ export function buildActionBarSmokeSource(componentsJson) {
     "        <ActionBarClear />",
     "      </ActionBarContent>",
     "    </ActionBar>",
+    "  )",
+    "}",
+    "",
+  ].join("\n")
+}
+
+export function buildCornerMarksSmokeSource(componentsJson) {
+  return [
+    "import {",
+    "  CORNER_MARKS_FINISHES,",
+    "  CornerMarks,",
+    `} from "${componentsJson.aliases.ui}/shadcn-extended/corner-marks"`,
+    "",
+    "export function CornerMarksSmoke() {",
+    "  return (",
+    "    <div>",
+    '      <button type="button" className="relative border">',
+    "        Default",
+    "        <CornerMarks />",
+    "      </button>",
+    "      {CORNER_MARKS_FINISHES.map((finish) => (",
+    '        <div key={finish} className="relative border">',
+    "          {finish}",
+    '          <CornerMarks finish={finish} className="text-foreground" />',
+    "        </div>",
+    "      ))}",
+    "    </div>",
     "  )",
     "}",
     "",
@@ -1196,6 +1279,34 @@ export function buildIsolatedCapabilityFixtures({
             ...THIRD_PARTY_FORBIDDEN_PACKAGES,
           ],
           forbidIconImportsInBasenames: requiredBasenames,
+        })
+      }
+    }
+
+    if (hasTargetOverlay("corner-marks")) {
+      const requiredBasenames = deriveRequiredBasenames(
+        ["corner-marks"],
+        itemsByName,
+      )
+      const forbiddenBasenames = deriveForbiddenBasenames(
+        ["corner-marks"],
+        itemsByName,
+        { includeUtilsWhenZeroDep: true },
+      )
+      for (const aliasMode of ["standard", "tilde"]) {
+        fixtures.push({
+          name: `corner-marks-${aliasMode}`,
+          itemName: "corner-marks",
+          itemKind: "ui",
+          style: "base-nova",
+          aliasMode,
+          includeBaseShadcnDeps: false,
+          requiredBasenames,
+          forbiddenBasenames,
+          forbidPackageJsonDeps: ZERO_DEP_HOOK_FORBIDDEN_PACKAGES,
+          forbidIconImportsInBasenames: requiredBasenames,
+          requiredCssRules: CORNER_MARKS_REQUIRED_CSS_RULES,
+          smokeSourceFactory: buildCornerMarksSmokeSource,
         })
       }
     }

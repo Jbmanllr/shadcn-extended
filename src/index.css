@@ -260,3 +260,80 @@
   animation-duration: 0s;
   transition-duration: 0s;
 }
+
+/* Shared CornerMarks renderer (ADR-0032, ADR-0035; mirrors corner-marks.manifest.json "css") */
+[data-slot="corner-marks"] {
+  --_length: var(--mark-size, 12px);
+  --_line: var(--mark-stroke, 1px);
+  --_outer: calc((var(--_length) - var(--_line)) / 2);
+  --_ink: var(--mark-color, currentColor);
+  --_ss: var(--_corner-start-start, var(--corner-start-start, var(--_ink)));
+  --_se: var(--_corner-start-end, var(--corner-start-end, var(--_ink)));
+  --_es: var(--_corner-end-start, var(--corner-end-start, var(--_ink)));
+  --_ee: var(--_corner-end-end, var(--corner-end-end, var(--_ink)));
+  --_tl: var(--_ss);
+  --_tr: var(--_se);
+  --_bl: var(--_es);
+  --_br: var(--_ee);
+  --_v: var(--_line) var(--_length) no-repeat;
+  --_h: var(--_length) var(--_line) no-repeat;
+  position: absolute;
+  z-index: 1;
+  contain: content;
+  inset-block: calc(
+    -1 * var(--_outer) -
+      (
+        var(--_line) +
+          var(--_corner-border-block, var(--corner-border-width, 1px))
+      ) /
+      2
+  );
+  inset-inline: calc(
+    -1 * var(--_outer) -
+      (
+        var(--_line) +
+          var(--_corner-border-inline, var(--corner-border-width, 1px))
+      ) /
+      2
+  );
+  pointer-events: none;
+  user-select: none;
+  opacity: var(--mark-opacity, 1);
+  background:
+    linear-gradient(var(--_tl) 0 0) left var(--_outer) top 0 / var(--_v),
+    linear-gradient(var(--_tr) 0 0) right var(--_outer) top 0 / var(--_v),
+    linear-gradient(var(--_bl) 0 0) left var(--_outer) bottom 0 / var(--_v),
+    linear-gradient(var(--_br) 0 0) right var(--_outer) bottom 0 / var(--_v),
+    linear-gradient(var(--_tl) 0 0) left 0 top var(--_outer) / var(--_h),
+    linear-gradient(var(--_tr) 0 0) right 0 top var(--_outer) / var(--_h),
+    linear-gradient(var(--_bl) 0 0) left 0 bottom var(--_outer) / var(--_h),
+    linear-gradient(var(--_br) 0 0) right 0 bottom var(--_outer) / var(--_h);
+}
+[data-slot="corner-marks"]:dir(rtl) {
+  --_tl: var(--_se);
+  --_tr: var(--_ss);
+  --_bl: var(--_ee);
+  --_br: var(--_es);
+}
+[data-slot="corner-marks"][data-finish="brackets"] {
+  --_outer: 0px;
+}
+[data-slot="corner-marks"][data-finish="extend"] {
+  --_outer: calc(var(--_length) - var(--_line));
+}
+[data-slot="corner-marks"][data-finish="crop"] {
+  --_outer: calc(var(--_length) + var(--mark-offset, 4px));
+}
+[data-slot="corner-marks"][data-finish="dots"] {
+  --_length: var(--mark-dot-size, 6px);
+  --_dot: var(--_length) var(--_length) no-repeat;
+  background:
+    radial-gradient(circle closest-side, var(--_tl) 96%, transparent) left top /
+      var(--_dot),
+    radial-gradient(circle closest-side, var(--_tr) 96%, transparent) right
+      top / var(--_dot),
+    radial-gradient(circle closest-side, var(--_bl) 96%, transparent) left
+      bottom / var(--_dot),
+    radial-gradient(circle closest-side, var(--_br) 96%, transparent) right
+      bottom / var(--_dot);
+}

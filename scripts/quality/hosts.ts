@@ -5,12 +5,28 @@ export const publicHosts = new Map([
   ["breadcrumb", "Breadcrumb"],
 ])
 
+export const layoutPublicHosts = new Map([
+  ["corner-marks", "CornerMarks"],
+  ["section", "Section"],
+  ["container", "Container"],
+  ["grid", "Grid"],
+  ["grid-intersections", "GridIntersections"],
+])
+
 export function installedHosts() {
   return new Map(
     [...publicHosts].filter(([slug]) =>
       existsSync(
         `registry/shadcn/ui/navigation/${slug}-overflow-list.manifest.json`,
       ),
+    ),
+  )
+}
+
+export function installedLayoutHosts() {
+  return new Map(
+    [...layoutPublicHosts].filter(([slug]) =>
+      existsSync(`registry/shadcn/ui/layout/${slug}.manifest.json`),
     ),
   )
 }

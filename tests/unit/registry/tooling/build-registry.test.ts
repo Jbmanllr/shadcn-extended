@@ -1052,8 +1052,8 @@ describe("shadcn-extended rebrand governance: zero stale Responsive* exports/slo
 
     expect(assembled.name).toBe("shadcn-extended")
     expect(checkedIn.name).toBe("shadcn-extended")
-    expect(assembled.items).toHaveLength(86)
-    expect(checkedIn.items).toHaveLength(86)
+    expect(assembled.items).toHaveLength(88)
+    expect(checkedIn.items).toHaveLength(88)
 
     const countsByType = new Map<string, number>()
     for (const item of assembled.items) {
@@ -1064,8 +1064,8 @@ describe("shadcn-extended rebrand governance: zero stale Responsive* exports/slo
     expect(countsByType.get("registry:lib")).toBe(16)
     expect(countsByType.get("registry:hook")).toBe(13)
     expect(countsByType.get("registry:style")).toBe(1)
-    expect(countsByType.get("registry:ui")).toBe(33)
-    expect(countsByType.get("registry:component")).toBe(23)
+    expect(countsByType.get("registry:ui")).toBe(34)
+    expect(countsByType.get("registry:component")).toBe(24)
 
     const publicUiCount = assembled.items.filter(
       (item) =>
@@ -1073,7 +1073,7 @@ describe("shadcn-extended rebrand governance: zero stale Responsive* exports/slo
         typeof item.name === "string" &&
         !INTERNAL_UI_ITEMS.has(item.name),
     ).length
-    expect(publicUiCount).toBe(23)
+    expect(publicUiCount).toBe(24)
     expect(INTERNAL_UI_ITEMS.size).toBe(10)
 
     const prunedSlugs = new Set<string>([

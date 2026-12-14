@@ -3,7 +3,11 @@ import { appendFileSync, globSync, readFileSync } from "node:fs"
 import type { Reporter, TestModule } from "vitest/node"
 
 import type { OverflowSample } from "./overflow-budget"
-import { installedHosts, publicHosts } from "../../scripts/quality/hosts.ts"
+import {
+  installedHosts,
+  installedLayoutHosts,
+  publicHosts,
+} from "../../scripts/quality/hosts.ts"
 import { counters } from "../../scripts/quality/register.ts"
 
 interface Case {
@@ -244,22 +248,97 @@ function requiredCases(unit: boolean) {
   return { required, operations }
 }
 
+const requiredLayoutMeasurements = new Map<string, string[]>([
+  [
+    "tests/unit/layout/corner-marks.test.tsx",
+    [
+      "CornerMarks markup and budgets > counts zero elements when omitted and one span when enabled across three boxes",
+      "CornerMarks markup and budgets > emits zero React Flight client references against a positive client control",
+      "CornerMarks markup and budgets > stays within gzip-9 CSS, direct client JS, and raw HTML byte budgets",
+    ],
+  ],
+  [
+    "tests/components/layout/corner-marks.test.tsx",
+    [
+      "CornerMarks runtime and parity > renders all five finishes and matches plain control interaction",
+      "CornerMarks runtime and parity > supports logical RTL suppression, opaque joins, fractional positions and 320px clearance",
+      "CornerMarks runtime and parity > counts zero runtime reads, observers, subscriptions and color-only layouts",
+    ],
+  ],
+])
+
+export function verifyLayoutCases(
+  required: ReadonlyMap<string, string[]>,
+  collected: Case[],
+  executed: (Case & { state: string })[],
+) {
+  const key = ({ file, name }: Case) => `${file} > ${name}`
+  const ids = collected.map(key).sort()
+  const inventory = new Set(ids)
+  for (const [file, requiredNames] of required) {
+    if (!collected.some((test) => test.file === file)) {
+      throw new Error(`${file} missing from collection`)
+    }
+    const missing = requiredNames.filter(
+      (name) => !inventory.has(key({ file, name })),
+    )
+    if (missing.length) {
+      throw new Error(`${file} missing from collection: ${missing.join(", ")}`)
+    }
+  }
+  const passed = executed.filter((test) => test.state === "passed")
+  for (const id of ids) {
+    const index = passed.findIndex((test) => key(test) === id)
+    if (index < 0) throw new Error(`${id} did not pass`)
+    passed.splice(index, 1)
+  }
+  return ids
+}
+
+function requiredLayoutCases(unit: boolean) {
+  const dir = unit ? "tests/unit" : "tests/components"
+  const files = globSync(`${dir}/layout/**/*.test.{ts,tsx}`)
+  const required = new Map<string, string[]>(
+    files.map((file) => [file, requiredLayoutMeasurements.get(file) ?? []]),
+  )
+  const layoutHosts = installedLayoutHosts()
+  if (layoutHosts.has("corner-marks")) {
+    const file = `${dir}/layout/corner-marks.test.tsx`
+    required.set(file, requiredLayoutMeasurements.get(file) ?? [])
+  }
+  return required
+}
+
 // Apply the full inventory to gate and focused register commands. Leave individual-file runs alone.
 export function overflowReporter(): Reporter {
   const [command, flag, project, ...filters] = process.argv.slice(2)
+  const checkOverflow =
+    filters.length === 0 || filters.includes("overflow-measurement")
+  const checkLayout = filters.length === 0 || filters.includes("layout")
   if (
     command !== "run" ||
     flag !== "--project" ||
-    filters.some((filter) => filter !== "overflow-measurement")
+    filters.some(
+      (filter) => filter !== "overflow-measurement" && filter !== "layout",
+    )
   )
     return {}
   const engine =
     project === "unit" ? "unit" : project === "browser" ? "chromium" : "webkit"
-  const { required, operations } = requiredCases(engine === "unit")
+  const { required, operations } = checkOverflow
+    ? requiredCases(engine === "unit")
+    : {
+        required: new Map<string, string>(),
+        operations: new Map<string, string[]>(),
+      }
+  const layoutRequired = checkLayout
+    ? requiredLayoutCases(engine === "unit")
+    : new Map<string, string[]>()
   const collected: Case[] = []
-  function cases(module: TestModule) {
+  const collectedLayout: Case[] = []
+  function cases(module: TestModule, targets: ReadonlyMap<string, unknown>) {
     const file = module.relativeModuleId
-    if (!required.has(file)) return []
+    if (!targets.has(file)) return []
     if (engine !== "unit" && module.project.config.browser.name !== engine)
       throw new Error(`Expected ${engine} for ${file}`)
     return Array.from(module.children.allTests(), (test) => ({
@@ -271,20 +350,36 @@ export function overflowReporter(): Reporter {
   }
   return {
     onTestModuleCollected(module) {
-      collected.push(...cases(module))
+      if (checkOverflow) collected.push(...cases(module, required))
+      if (checkLayout) collectedLayout.push(...cases(module, layoutRequired))
     },
     onTestRunEnd(modules, _errors, reason) {
       if (reason !== "passed") {
         process.exitCode = 1
         return
       }
-      const ids = verifyOverflowCases(
-        required,
-        collected,
-        modules.flatMap(cases),
-        operations,
-        { engine, register: readFileSync("docs/testing.md", "utf8") },
-      )
+      const ids: string[] = []
+      if (checkOverflow) {
+        ids.push(
+          ...verifyOverflowCases(
+            required,
+            collected,
+            modules.flatMap((module) => cases(module, required)),
+            operations,
+            { engine, register: readFileSync("docs/testing.md", "utf8") },
+          ),
+        )
+      }
+      if (checkLayout && layoutRequired.size > 0) {
+        ids.push(
+          ...verifyLayoutCases(
+            layoutRequired,
+            collectedLayout,
+            modules.flatMap((module) => cases(module, layoutRequired)),
+          ),
+        )
+      }
+      ids.sort()
       for (const id of ids)
         console.info(`[${engine}] collected and passed ${id}`)
       if (process.env.GITHUB_OUTPUT) {

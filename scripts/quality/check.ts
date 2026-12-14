@@ -12,7 +12,7 @@ import { pathToFileURL } from "node:url"
 
 import { overflowLimits } from "./limits.ts"
 import { inspectFloor } from "./floor.ts"
-import { installedHosts } from "./hosts.ts"
+import { installedHosts, installedLayoutHosts } from "./hosts.ts"
 import { counters, ceilings, pathsAdr, registerProblems } from "./register.ts"
 
 function git(...args: string[]) {
@@ -86,7 +86,7 @@ async function check() {
       root: JSON.parse(read("package.json")).scripts,
       docs: JSON.parse(read("apps/docs/package.json")).scripts,
       limits: overflowLimits,
-      hosts: installedHosts(),
+      hosts: new Map([...installedHosts(), ...installedLayoutHosts()]),
     }),
   ]
 }

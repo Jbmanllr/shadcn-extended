@@ -413,3 +413,66 @@ it("protects registrations and assertions in test helpers without granting suppr
     expect(report).not.toContain("page.ts")
   })
 })
+
+it("accepts approved ADR-0032/0035/0036 ceilings in the floor guard and rejects unknown or inflated layout limits", async () => {
+  await history(({ write, commit, inspect }) => {
+    const baseRegister = [
+      "### Enforced",
+      "| Dimension | Rule | Checked by | Runs at |",
+      "| --- | --- | --- | --- |",
+      "| OV1 · Observers | ADR ceiling 1 | `pnpm test:browser overflow-measurement` and `pnpm test:browser:webkit overflow-measurement` | Merge gate, T2 |",
+      "### Exceptions",
+      "| ID | Rule | Path | Reason | Owner | Expires |",
+      "| --- | --- | --- | --- | --- | --- |",
+    ]
+    write("docs/testing.md", baseRegister)
+    commit()
+
+    // Promoting approved positive ceilings passes floor.ts
+    write("docs/testing.md", [
+      ...baseRegister.slice(0, 4),
+      "| CM1 · Elements | ADR ceiling 1 (CornerMarks 1, Container 1, Grid 1) | `pnpm test:unit layout` | T1 |",
+      "| CM8 · Shared CSS | ADR ceiling 768 bytes (CornerMarks 613) | `pnpm test:unit layout` | T1 |",
+      "| CM9 · Client JS | ADR ceiling 256 bytes (CornerMarks 112) | `pnpm test:unit layout` | T1 |",
+      "| CM10 · Raw HTML | ADR ceiling 96 bytes (CornerMarks 81, Container 81, Grid 81) | `pnpm test:unit layout` | T1 |",
+      "| GR1 · Row evaluations | ADR ceiling 1 (Grid 1) | `pnpm test:unit layout` | T1 |",
+      "| GI1 · Live observers | ADR ceiling 1 (GridIntersections 1) | `pnpm test:browser layout` and `pnpm test:browser:webkit layout` | Merge gate, T2 |",
+      ...baseRegister.slice(4),
+    ])
+    inspect(0)
+
+    // Unknown positive ID and inflated ADR-0035 / ADR-0036 limits fail floor.ts
+    write("docs/testing.md", [
+      ...baseRegister.slice(0, 4),
+      "| XX1 · Unknown | ADR ceiling 1 (Grid 1) | `pnpm test:unit layout` | T1 |",
+      "| CM1 · Elements | ADR ceiling 2 (CornerMarks 2, Container 2, Grid 2) | `pnpm test:unit layout` | T1 |",
+      "| CM8 · Shared CSS | ADR ceiling 769 bytes (CornerMarks 769) | `pnpm test:unit layout` | T1 |",
+      "| GI1 · Live observers | ADR ceiling 2 (GridIntersections 2) | `pnpm test:browser layout` and `pnpm test:browser:webkit layout` | Merge gate, T2 |",
+      ...baseRegister.slice(4),
+    ])
+    const report = inspect(1)
+    expect(report).toContain("XX1 above ADR ceiling")
+    expect(report).toContain("CM1 above ADR ceiling")
+    expect(report).toContain("CM8 above ADR ceiling")
+    expect(report).toContain("GI1 above ADR ceiling")
+  })
+})
+
+it("protects ADR-0035 and ADR-0036 cost contracts from unauthorized edits", async () => {
+  await history(({ write, commit, inspect }) => {
+    write("docs/adr/0035-corner-mark-cost-contract.md", ["# ADR-0035"])
+    write("docs/adr/0036-grid-intersection-cost-contract.md", ["# ADR-0036"])
+    commit()
+    write("docs/adr/0035-corner-mark-cost-contract.md", ["# ADR-0035 changed"])
+    write("docs/adr/0036-grid-intersection-cost-contract.md", [
+      "# ADR-0036 changed",
+    ])
+    const report = inspect(1)
+    expect(report).toContain(
+      "docs/adr/0035-corner-mark-cost-contract.md ADR change requires a separate owner decision",
+    )
+    expect(report).toContain(
+      "docs/adr/0036-grid-intersection-cost-contract.md ADR change requires a separate owner decision",
+    )
+  })
+})

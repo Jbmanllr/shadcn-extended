@@ -1,0 +1,20 @@
+{
+  "name": "corner-marks-demo",
+  "type": "registry:component",
+  "title": "CornerMarks Demo",
+  "description": "Runnable demo showcasing CornerMarks across a positioned stock Button, link, borderless panel, all five finishes, group framing, and logical corner suppression.",
+  "dependencies": [],
+  "registryDependencies": ["button", "Jbmanllr/shadcn-extended/corner-marks"],
+  "files": [
+    {
+      "path": "registry/shadcn/examples/layout/corner-marks-demo.tsx",
+      "type": "registry:component"
+    }
+  ],
+  "categories": ["layout", "demo"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `CornerMarks` using unmodified stock `Button` and native elements.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}

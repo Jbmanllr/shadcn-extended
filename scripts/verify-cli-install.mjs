@@ -30,6 +30,7 @@ import {
 import {
   buildActionBarSmokeSource,
   buildAdaptiveDialogSheetCssSmokeSource,
+  buildCornerMarksSmokeSource,
   buildDateTimePickerSmokeSource,
   buildDrawerKeyboardShellSmokeSource,
   buildIsolatedCapabilityFixtures as buildIsolatedCapabilityFixturesWithRegistry,
@@ -85,6 +86,7 @@ export function buildIsolatedCapabilityFixtures({
 export {
   buildActionBarSmokeSource,
   buildAdaptiveDialogSheetCssSmokeSource,
+  buildCornerMarksSmokeSource,
   buildDateTimePickerSmokeSource,
   buildDrawerKeyboardShellSmokeSource,
   buildMenuListSmokeSource,

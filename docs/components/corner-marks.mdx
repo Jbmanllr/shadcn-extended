@@ -1,0 +1,172 @@
+---
+title: CornerMarks
+description: Decorative corner marks for any positioned button, link, or panel with five finishes, logical RTL corner suppression, and zero client JavaScript.
+component: corner-marks
+related:
+  - adaptive
+  - by-input
+status: new
+---
+
+<ComponentPreview name="corner-marks-demo" />
+
+## When to use
+
+### Use when
+
+- You want to add precision corner treatments (`crosshair`, `dots`, `brackets`, `extend`, or `crop`) to a positioned (`relative`) stock `Button`, link, or panel without changing its layout box, focus ring, or pointer target.
+- You want marks that work on first paint with page scripts disabled, inherit page-level `--mark-*` tokens, and hide individual logical corners in CSS across writing directions and breakpoints.
+- You want a single lightweight decoration on a group wrapper instead of repeating corner elements on every inner control.
+
+### Avoid when
+
+- **The host already supplies its own `cornerMarks` prop:** `Container` and `Grid` accept `cornerMarks` directly and render the same shared corner rules automatically. Do not nest an extra `<CornerMarks />` child inside a host that already provides `cornerMarks`.
+- **Every item in a dense group would carry redundant marks:** Apply a single `<CornerMarks />` on the shared group frame when only the outer silhouette needs corners.
+- **You need per-corner mixed finishes or automatic intersection detection:** `CornerMarks` draws one finish per box. Use `GridMark` for explicit line coordinates and `GridIntersections` for automatic junction detection on a `Grid`.
+
+## Installation
+
+<InstallTabs name="corner-marks" />
+
+### Prerequisites & Peer Setup
+
+- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`).
+- Installs `@/components/ui/shadcn-extended/corner-marks.tsx` and appends the shared `[data-slot="corner-marks"]` CSS rules once to your global stylesheet without modifying host theme tokens or adding npm packages.
+- For manual installation, copy the component source and the manifest CSS rules from the **Manual** tab above into your global stylesheet once.
+
+Runnable demo:
+
+<InstallTabs name="corner-marks-demo" />
+
+## Usage
+
+### Positioned stock `Button`, link, and panel
+
+Give the host `position: relative` (`relative`) and mount `<CornerMarks />` as a child. The host keeps full ownership of its dimensions, border, spacing, overflow, focus ring, and keyboard activation.
+
+```tsx
+import { Button } from "@/components/ui/button"
+import { CornerMarks } from "@/components/ui/shadcn-extended/corner-marks"
+
+export function DecoratedControls() {
+  return (
+    <div className="flex flex-wrap items-center gap-4">
+      <Button
+        variant="ghost"
+        className="relative rounded-none border border-dashed"
+      >
+        Plus
+        <CornerMarks finish="crosshair" className="text-sky-500" />
+      </Button>
+
+      <a
+        href="/docs"
+        className="relative inline-flex items-center border px-3 py-1.5 text-sm"
+      >
+        Documentation
+        <CornerMarks finish="brackets" />
+      </a>
+
+      <div className="relative bg-muted p-4 [--corner-border-width:0px]">
+        Borderless panel
+        <CornerMarks finish="dots" />
+      </div>
+    </div>
+  )
+}
+```
+
+### Five finishes
+
+Mounting `<CornerMarks />` defaults to four centered crosshairs (`finish="crosshair"`). Choose one finish per box:
+
+| Finish      | Appearance                                                                             |
+| ----------- | -------------------------------------------------------------------------------------- |
+| `crosshair` | Centered plus at each corner (default)                                                 |
+| `dots`      | Filled circle centered at each corner (`--mark-dot-size`, independent of stroke)       |
+| `brackets`  | Inward L following the corner edges                                                    |
+| `extend`    | Two outward arms continuing past each corner                                           |
+| `crop`      | Two outward arms with a `--mark-offset` gap before each stroke (independent of stroke) |
+
+### Visual tokens & local overrides
+
+Set `--mark-*` tokens on any ancestor to share one visual system across standalone controls, `Container`, and `Grid`, or override them locally via `className` on `<CornerMarks />` without affecting the host text color or siblings.
+
+| Token                   | Default        | Controls                                                             |
+| ----------------------- | -------------- | -------------------------------------------------------------------- |
+| `--mark-size`           | `12px`         | Arm length for `crosshair`, `brackets`, `extend`, and `crop`         |
+| `--mark-stroke`         | `1px`          | Stroke thickness                                                     |
+| `--mark-color`          | `currentColor` | Stroke or dot fill color                                             |
+| `--mark-opacity`        | `1`            | Decoration opacity                                                   |
+| `--mark-dot-size`       | `6px`          | Dot diameter for `dots` (independent of `--mark-stroke`)             |
+| `--mark-offset`         | `4px`          | Clear gap before `crop` arms (independent of `--mark-stroke`)        |
+| `--corner-border-width` | `1px`          | Uniform host border width used for centering (`0px` when borderless) |
+
+Share `--corner-border-width` between a host border and its decoration so changing the border width keeps every mark centered:
+
+```tsx
+<div className="relative border-[length:var(--corner-border-width)] [--corner-border-width:2px]">
+  Thick border host
+  <CornerMarks />
+</div>
+```
+
+### Logical corner suppression & responsive hiding
+
+Hide any logical corner independently in CSS by setting its logical corner token to `transparent`, and restore it at a responsive threshold with `initial`. Logical tokens mirror automatically in `dir="rtl"` without duplicating markup or adding JavaScript.
+
+| Token                  | LTR corner   | RTL corner   |
+| ---------------------- | ------------ | ------------ |
+| `--corner-start-start` | Top-left     | Top-right    |
+| `--corner-start-end`   | Top-right    | Top-left     |
+| `--corner-end-start`   | Bottom-left  | Bottom-right |
+| `--corner-end-end`     | Bottom-right | Bottom-left  |
+
+```tsx
+<div className="grid grid-cols-1 md:grid-cols-2">
+  <div className="relative border p-4">
+    Start panel
+    <CornerMarks className="[--corner-end-start:transparent] [--corner-end-end:transparent] md:[--corner-end-start:initial] md:[--corner-start-end:transparent]" />
+  </div>
+  <div className="relative border p-4">
+    End panel
+    <CornerMarks />
+  </div>
+</div>
+```
+
+### Outward arms, inner clipping & narrow viewports
+
+`CornerMarks` leaves host spacing and overflow untouched. When using `extend` or `crop` near a viewport edge, reserve outer padding for the protruding arms and clip an inner content wrapper instead of setting `overflow-hidden` on the decorated host:
+
+```tsx
+<div className="px-4">
+  <div className="relative border">
+    <div className="overflow-hidden p-4">Clipped inner content</div>
+    <CornerMarks finish="crop" />
+  </div>
+</div>
+```
+
+## Accessibility & Rendering
+
+- Renders a single empty `<span aria-hidden="true" data-slot="corner-marks" />` outside normal flow with `pointer-events: none`, `user-select: none`, and `contain: content` scoped to the decoration alone.
+- Adds zero tab stops, zero accessibility-tree announcements, zero geometry reads, zero observers, and zero client JavaScript when composed in a Server Component.
+- Preserves the host's `::before` and `::after` pseudo-elements, layout bounds, focus ring, pointer hit target, and native `Enter` / `Space` activation.
+
+## API Reference
+
+### `CornerMarks`
+
+<auto-type-table
+  path="registry/shadcn/ui/layout/corner-marks.tsx"
+  name="CornerMarksProps"
+/>
+
+## Source
+
+<ComponentSource name="corner-marks" />
+
+## Related
+
+<RelatedComponents />
