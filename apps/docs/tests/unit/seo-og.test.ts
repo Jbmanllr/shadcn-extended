@@ -126,10 +126,10 @@ describe("seo helpers", () => {
     expect(componentsSpec.eyebrow).toBe("CATALOG")
     expect(componentsSpec.title).toBe("Component Catalog")
     expect(componentsSpec.description).toBe(
-      "25 shadcn-extended components across 6 Base UI categories.",
+      "26 shadcn-extended components across 6 Base UI categories.",
     )
     expect(componentsSpec.pills).toEqual([
-      "25 Components",
+      "26 Components",
       "6 Categories",
       "Base Nova",
     ])

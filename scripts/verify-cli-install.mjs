@@ -35,6 +35,7 @@ import {
   buildCornerMarksSmokeSource,
   buildDateTimePickerSmokeSource,
   buildDrawerKeyboardShellSmokeSource,
+  buildGridSmokeSource,
   buildIsolatedCapabilityFixtures as buildIsolatedCapabilityFixturesWithRegistry,
   buildMenuListSmokeSource,
   buildNavbarNavListSmokeSource,
@@ -92,6 +93,7 @@ export {
   buildCornerMarksSmokeSource,
   buildDateTimePickerSmokeSource,
   buildDrawerKeyboardShellSmokeSource,
+  buildGridSmokeSource,
   buildMenuListSmokeSource,
   buildNavbarNavListSmokeSource,
   buildNavbarSmokeSource,
@@ -858,6 +860,7 @@ async function verifyIsolatedCapabilityInstall({
   name,
   itemName,
   itemNames,
+  sequentialSteps = false,
   itemKind = "ui",
   style = "base-nova",
   aliasMode = "standard",
@@ -919,14 +922,24 @@ async function verifyIsolatedCapabilityInstall({
       fs.readFileSync(path.join(fixtureDir, "package.json"), "utf8"),
     )
 
-    const itemUrls = resolvedItemNames.map(
-      (entry) => `${urlPrefix}/${entry}.json`,
-    )
-    await installAndAddFixtureItems({
-      fixtureDir,
-      shadcnBin,
-      itemUrls,
-    })
+    if (sequentialSteps) {
+      for (const entry of resolvedItemNames) {
+        await installAndAddFixtureItems({
+          fixtureDir,
+          shadcnBin,
+          itemUrls: [`${urlPrefix}/${entry}.json`],
+        })
+      }
+    } else {
+      const itemUrls = resolvedItemNames.map(
+        (entry) => `${urlPrefix}/${entry}.json`,
+      )
+      await installAndAddFixtureItems({
+        fixtureDir,
+        shadcnBin,
+        itemUrls,
+      })
+    }
 
     if (
       expectUnchangedPackages ||
@@ -1044,34 +1057,49 @@ async function verifyIsolatedCapabilityInstall({
             `Consumer CSS unexpectedly contains an @theme block after installing "${itemLabel}".`,
           )
         }
-        for (const entryName of resolvedItemNames) {
-          const builtItem = JSON.parse(
-            fs.readFileSync(path.join(builtDir, `${entryName}.json`), "utf8"),
-          )
-          if ((builtItem.registryDependencies ?? []).length > 0) {
-            cssErrors.push(
-              `Built artifact "${entryName}" unexpectedly declares registryDependencies.`,
-            )
+        const visitedBuilt = new Set()
+        const queue = [...resolvedItemNames]
+        const builtItems = []
+        while (queue.length > 0) {
+          const entryName = queue.shift()
+          if (visitedBuilt.has(entryName)) continue
+          const builtPath = path.join(builtDir, `${entryName}.json`)
+          if (!fs.existsSync(builtPath)) continue
+          visitedBuilt.add(entryName)
+          const builtItem = JSON.parse(fs.readFileSync(builtPath, "utf8"))
+          builtItems.push({ entryName, builtItem })
+          for (const dep of builtItem.registryDependencies ?? []) {
+            const depName = normalizeRegistryDependencyName(dep)
+            if (depName && !visitedBuilt.has(depName)) {
+              queue.push(depName)
+            }
           }
+        }
+        const manualParts = [initialCss ?? ""]
+        for (const { entryName, builtItem } of builtItems) {
           if (builtItem.cssVars && Object.keys(builtItem.cssVars).length > 0) {
             cssErrors.push(
               `Built artifact "${entryName}" unexpectedly declares cssVars.`,
             )
           }
-          const manualCss = serializeManifestCssTree(builtItem.css)
-          const manualCombined = `${initialCss ?? ""}\n${manualCss}\n`
-          cssErrors.push(
-            ...validateManifestCssMirrorSync(
-              [{ relPath: `${entryName}.json`, item: builtItem }],
-              consumerCss,
-              { indexCssPath: "src/index.css" },
-            ),
-            ...validateInstalledConsumerCss(manualCombined, {
-              requiredCssRules,
-              forbiddenCssSelectors,
-            }),
-          )
+          if (builtItem.css) {
+            manualParts.push(serializeManifestCssTree(builtItem.css))
+            cssErrors.push(
+              ...validateManifestCssMirrorSync(
+                [{ relPath: `${entryName}.json`, item: builtItem }],
+                consumerCss,
+                { indexCssPath: "src/index.css" },
+              ),
+            )
+          }
         }
+        const manualCombined = `${manualParts.join("\n")}\n`
+        cssErrors.push(
+          ...validateInstalledConsumerCss(manualCombined, {
+            requiredCssRules,
+            forbiddenCssSelectors,
+          }),
+        )
       }
       if (cssErrors.length > 0) {
         throw new Error(

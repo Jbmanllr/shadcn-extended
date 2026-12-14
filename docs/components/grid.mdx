@@ -1,0 +1,167 @@
+---
+title: Grid
+description: Native CSS Grid layout with polymorphic GridCell hosts, independent frame, continuous interior guides, cell patterns, and shared corner marks.
+component: grid
+related:
+  - corner-marks
+  - section
+status: new
+---
+
+<ComponentPreview name="grid-demo" />
+
+## When to use
+
+### Use when
+
+- You want a multi-column grid that shows its outer frame and interior divisions even before content arrives.
+- Cells need native CSS Grid flow, independent starts and spans, intentional overlaps, and transparent spans with continuous guides running through them.
+- You want hatched or dotted cell backgrounds (`pattern`) and optional corner finishes (`cornerMarks`) that render identically on first paint with page scripts disabled and zero client JavaScript.
+- You want typed polymorphic native HTML hosts (`div`, `section`, `article`, `aside`, `header`, `footer`, `main`, `nav`, `form` on `Grid` and `GridCell`, plus `a` and `button` on `GridCell`).
+
+### Avoid when
+
+- **You only need a plain card list or numbered list without independent guides:** Use native HTML (`<ul>` / `<ol>`) with Tailwind's CSS Grid utilities (`<ul className="grid gap-4 md:grid-cols-3">`).
+- **You need interactive spreadsheet keyboard navigation or ARIA `grid` roles:** `Grid` is a layout primitive and intentionally adds no `role="grid"` or managed arrow-key focus.
+
+## Installation
+
+<InstallTabs name="grid" />
+
+### Prerequisites & Peer Setup
+
+- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`).
+- Installs flat under `@/components/ui/shadcn-extended/` alongside its only two layout-family dependencies: `patterns` (CSS-only `.pattern-hatched` / `.pattern-dotted` and cell rules) and `corner-marks` (`CornerMarks`).
+- Keeps `section`, `container`, and optional intersection detection out of its direct and transitive dependency closure.
+
+Runnable demo:
+
+<InstallTabs name="grid-demo" />
+
+## Usage
+
+### Empty and auto-placed grids
+
+`Grid` starts transparent and unpadded with zero gap, a complete 1 px frame (`var(--border)`), and continuous 1 px interior guides (`45%` of local `--foreground` mixed with transparency in sRGB). Omit `rows` for content-created rows or pass `rows` to reserve tracks in an empty Grid.
+
+```tsx
+import { Grid, GridCell } from "@/components/ui/shadcn-extended/grid"
+
+export function SixCardGrid() {
+  return (
+    <Grid columns={3} rows={2}>
+      <GridCell className="p-4">Overview</GridCell>
+      <GridCell className="p-4">Metrics</GridCell>
+      <GridCell className="p-4">Activity</GridCell>
+      <GridCell className="p-4">Releases</GridCell>
+      <GridCell className="p-4">Billing</GridCell>
+      <GridCell className="p-4">Settings</GridCell>
+    </Grid>
+  )
+}
+```
+
+### Polymorphic hosts, links, and form buttons
+
+Both `Grid` and `GridCell` default to `div` and accept all nine ADR-0032 structural hosts through `as`. Only `GridCell` also accepts `as="a"` (requiring `href` in TypeScript) and `as="button"` (defaulting `type` to `"button"` so activating a card does not accidentally submit an enclosing `<form>`).
+
+```tsx
+import { Grid, GridCell } from "@/components/ui/shadcn-extended/grid"
+
+export function InteractiveCells() {
+  return (
+    <Grid as="form" action="/projects" columns={3}>
+      <GridCell as="a" href="/projects" className="p-4">
+        Explore projects
+      </GridCell>
+      <GridCell as="button" className="p-4">
+        Inspect draft
+      </GridCell>
+      <GridCell as="button" type="submit" className="p-4">
+        Publish changes
+      </GridCell>
+    </Grid>
+  )
+}
+```
+
+### Independent frame, guides, patterns, and corner marks
+
+Control `frame` and `guides` independently (`true`, `false`, `"horizontal"`, or `"vertical"`). Toggle `GridCell` backgrounds with `pattern="hatched"` or `pattern="dotted"` without adding DOM nodes, and enable shared `CornerMarks` via `cornerMarks`.
+
+```tsx
+import { Grid, GridCell } from "@/components/ui/shadcn-extended/grid"
+
+export function StyledGrid() {
+  return (
+    <Grid
+      columns={3}
+      rows={2}
+      frame="horizontal"
+      guides="vertical"
+      cornerMarks="brackets"
+      className="gap-x-6 [--guide-style:dashed]"
+    >
+      <GridCell pattern="hatched" className="p-4">
+        Reserved
+      </GridCell>
+      <GridCell colSpan={2} className="p-4">
+        Featured panel
+      </GridCell>
+    </Grid>
+  )
+}
+```
+
+### List semantics recipe
+
+For plain or numbered lists, use native `<ul>` or `<ol>` with CSS Grid (or nest a native `<ol>` inside a `GridCell`). When a decorated `Grid` needs unnumbered list semantics, pair `role="list"` on `Grid` with `role="listitem"` on each `GridCell`. Decorative guides and corner marks remain hidden from assistive technology and tab order, while still existing as DOM siblings—target the last cell with `:nth-last-child(1 of [role="listitem"])`.
+
+```tsx
+import { Grid, GridCell } from "@/components/ui/shadcn-extended/grid"
+
+export function DecoratedList() {
+  return (
+    <Grid
+      columns={3}
+      role="list"
+      cornerMarks="crosshair"
+      className="[&>[role=listitem]:nth-last-child(1_of_[role=listitem])]:font-semibold"
+    >
+      <GridCell role="listitem" className="p-4">
+        Project A
+      </GridCell>
+      <GridCell role="listitem" className="p-4">
+        Project B
+      </GridCell>
+      <GridCell role="listitem" className="p-4">
+        Project C
+      </GridCell>
+    </Grid>
+  )
+}
+```
+
+## CSS Tokens
+
+### Frame tokens
+
+| Token                                                                | Default                       | Notes                                                             |
+| -------------------------------------------------------------------- | ----------------------------- | ----------------------------------------------------------------- |
+| `--frame-color`                                                      | `var(--border)`               | Inherited stroke color for the perimeter frame.                   |
+| `--frame-width`                                                      | `1px`                         | Drawn without consuming layout space; forwarded to `CornerMarks`. |
+| `--frame-style`                                                      | `solid`                       | Supports `solid`, `dotted`, and `dashed`.                         |
+| `--frame-opacity`                                                    | `1`                           | Paint-only opacity on the perimeter frame.                        |
+| `--frame-visibility`                                                 | `visible`                     | Shared frame visibility (`visible` or `hidden`).                  |
+| `--frame-{block-start,block-end,inline-start,inline-end}-visibility` | Inherits `--frame-visibility` | Per-side logical visibility on eligible sides only.               |
+
+### Interior guide tokens
+
+| Token                                                                  | Default                                                  | Notes                                                                |
+| ---------------------------------------------------------------------- | -------------------------------------------------------- | -------------------------------------------------------------------- |
+| `--guide-color`                                                        | `color-mix(in srgb, var(--foreground) 45%, transparent)` | Resolved at the stroke; meets 3:1 contrast on light and dark themes. |
+| `--guide-width`                                                        | `1px`                                                    | Centered on each interior track boundary or gutter midpoint.         |
+| `--guide-style`                                                        | `solid`                                                  | Supports `solid`, `dotted`, `dashed`, and `dash-dot`.                |
+| `--guide-opacity`                                                      | `1`                                                      | Applied separately from `--guide-color`.                             |
+| `--guide-visibility`                                                   | `visible`                                                | Shared interior guide visibility (`visible` or `hidden`).            |
+| `--guide-{horizontal,vertical}-{color,width,style,opacity,visibility}` | Inherits shared `--guide-*`                              | Orientation-specific overrides resolved at each stroke.              |

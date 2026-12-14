@@ -130,6 +130,7 @@ export interface IsolatedCapabilityFixtureSpec {
   readonly name: string
   readonly itemName?: string | undefined
   readonly itemNames?: readonly string[] | undefined
+  readonly sequentialSteps?: boolean | undefined
   readonly itemKind?: "ui" | "hook" | "style" | undefined
   readonly style?: string | undefined
   readonly aliasMode?: "standard" | "tilde" | undefined
@@ -207,6 +208,10 @@ export function buildActionBarSmokeSource(
 ): string
 
 export function buildCornerMarksSmokeSource(
+  componentsJson: FixtureConfig["componentsJson"],
+): string
+
+export function buildGridSmokeSource(
   componentsJson: FixtureConfig["componentsJson"],
 ): string
 

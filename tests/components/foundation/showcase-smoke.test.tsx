@@ -47,6 +47,7 @@ import { ExtendedCheckboxDemo } from "../../../registry/shadcn/examples/controls
 import { AdaptiveDemo } from "../../../registry/shadcn/examples/layout/adaptive-demo"
 import { ByInputDemo } from "../../../registry/shadcn/examples/layout/by-input-demo"
 import { CornerMarksDemo } from "../../../registry/shadcn/examples/layout/corner-marks-demo"
+import { GridDemo } from "../../../registry/shadcn/examples/layout/grid-demo"
 import { SectionDemo } from "../../../registry/shadcn/examples/layout/section-demo"
 import { MenuListDemo } from "../../../registry/shadcn/examples/menus/menu-list-demo"
 import { ActionBarDemo } from "../../../registry/shadcn/examples/navigation/action-bar-demo"
@@ -180,6 +181,15 @@ const SHOWCASE_TIERS: readonly DemoTierSection[] = [
         surfaces: "CSS · Layout",
         fullWidth: true,
         Demo: CornerMarksDemo,
+      },
+      {
+        id: "demo-grid",
+        title: "Grid",
+        description:
+          "Native CSS Grid layout with polymorphic GridCell hosts, independent CSS perimeter frame, continuous interior guides, cell patterns, and shared corner marks.",
+        surfaces: "Layout · Guides",
+        fullWidth: true,
+        Demo: GridDemo,
       },
       {
         id: "demo-section",
@@ -573,8 +583,8 @@ afterEach(() => {
   document.documentElement.dir = ""
 })
 
-describe("Root 25-demo showcase smoke fixture", () => {
-  it("mounts all 25 demos on desktop with zero console/fetch errors, passes axe, and opens key overlays", async () => {
+describe("Root 26-demo showcase smoke fixture", () => {
+  it("mounts all 26 demos on desktop with zero console/fetch errors, passes axe, and opens key overlays", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})
@@ -594,7 +604,7 @@ describe("Root 25-demo showcase smoke fixture", () => {
     }
     expect(
       document.querySelectorAll('section[aria-labelledby^="demo-"]'),
-    ).toHaveLength(25)
+    ).toHaveLength(26)
 
     const baseAxe = await runAxe(document.body)
     expect(baseAxe.violations).toEqual([])

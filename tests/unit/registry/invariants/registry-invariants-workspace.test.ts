@@ -131,6 +131,7 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
       "./registry/shadcn/ui/controls/*",
       "./registry/shadcn/ui/foundation/*",
       "./registry/shadcn/ui/layout/*",
+      "./registry/shadcn/ui/layout/grid/*",
       "./registry/shadcn/ui/overlays/*",
       "./registry/shadcn/ui/menus/*",
       "./registry/shadcn/ui/pickers/*",
@@ -248,6 +249,12 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
     expect(
       resolveChunk("registry/shadcn/examples/layout/section-demo.tsx"),
     ).toBe("registry-foundation")
+    expect(resolveChunk("registry/shadcn/ui/layout/grid/grid.tsx")).toBe(
+      "registry-foundation",
+    )
+    expect(resolveChunk("registry/shadcn/examples/layout/grid-demo.tsx")).toBe(
+      "registry-foundation",
+    )
   })
 
   it("matches every source file under registry/ to a ROLLDOWN_CODE_SPLITTING_GROUPS chunk", () => {

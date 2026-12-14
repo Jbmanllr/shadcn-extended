@@ -4,6 +4,7 @@ export const LAYOUT_VIGNETTE_SLUGS = [
   "adaptive",
   "by-input",
   "corner-marks",
+  "grid",
   "section",
 ] as const
 
@@ -80,6 +81,31 @@ const LAYOUT_VIGNETTES: Readonly<Record<LayoutVignetteSlug, () => ReactNode>> =
             </span>
           </div>
           <div className="h-2 w-2/3 rounded-xs bg-muted" />
+        </div>
+      </div>
+    ),
+
+    grid: () => (
+      <div className="flex w-[84%] items-center justify-center p-2">
+        <div className="relative grid w-full grid-cols-3 border border-border bg-card shadow-xs">
+          <span
+            aria-hidden="true"
+            data-slot="corner-marks"
+            data-finish="crosshair"
+            className="text-primary [--mark-size:7px]"
+          />
+          <div className="col-span-2 border-r border-b border-foreground/45 p-2">
+            <div className="h-1.5 w-10 rounded-full bg-foreground/75" />
+            <div className="mt-1 h-1.5 w-14 rounded-full bg-muted-foreground/35" />
+          </div>
+          <div className="pattern-hatched border-b border-foreground/45 p-2" />
+          <div className="border-r border-foreground/45 p-2">
+            <div className="h-1.5 w-6 rounded-full bg-muted-foreground/45" />
+          </div>
+          <div className="border-r border-foreground/45 p-2">
+            <div className="h-1.5 w-6 rounded-full bg-muted-foreground/45" />
+          </div>
+          <div className="pattern-dotted p-2" />
         </div>
       </div>
     ),

@@ -14,6 +14,41 @@ import {
   stripCssComments,
 } from "./css-syntax.mjs"
 import { FORBIDDEN_PACKAGES } from "./registry-scan.mjs"
+import {
+  buildActionBarSmokeSource,
+  buildAdaptiveDialogSheetCssSmokeSource,
+  buildBreadcrumbOverflowSmokeSource,
+  buildCornerMarksSmokeSource,
+  buildDateTimePickerSmokeSource,
+  buildDrawerKeyboardShellSmokeSource,
+  buildGridSmokeSource,
+  buildMenuListSmokeSource,
+  buildNavbarNavListSmokeSource,
+  buildNavbarSmokeSource,
+  buildNavEntriesSmokeSource,
+  buildNavigationOverflowSmokeSource,
+  buildNavListSmokeSource,
+  buildSectionSmokeSource,
+  buildTimePickerSmokeSource,
+  buildTimeRangePickerSmokeSource,
+  FIELD_AND_DATE_FIXTURES,
+} from "./verify-cli-smoke-sources.mjs"
+
+export {
+  buildActionBarSmokeSource,
+  buildAdaptiveDialogSheetCssSmokeSource,
+  buildCornerMarksSmokeSource,
+  buildDateTimePickerSmokeSource,
+  buildDrawerKeyboardShellSmokeSource,
+  buildGridSmokeSource,
+  buildMenuListSmokeSource,
+  buildNavbarNavListSmokeSource,
+  buildNavbarSmokeSource,
+  buildNavListSmokeSource,
+  buildSectionSmokeSource,
+  buildTimePickerSmokeSource,
+  buildTimeRangePickerSmokeSource,
+}
 
 const THIRD_PARTY_FORBIDDEN_PACKAGES = [
   "@tanstack/react-query",
@@ -52,6 +87,7 @@ const OPT_IN_FACET_HOOK_NAMES = [
 const T2_ISOLATED_OVERLAY_TARGETS = [
   "adaptive",
   "corner-marks",
+  "grid",
   "section",
   "drawer-keyboard-shell",
   "action-bar",
@@ -214,24 +250,8 @@ function requiredCssRulesFromItem(item) {
   return Object.freeze(rules)
 }
 
-export function buildSectionSmokeSource(componentsJson) {
-  return `import { createRef } from "react"
-import { Section } from "${componentsJson.aliases.ui}/shadcn-extended/section"
-export function SectionSmoke() {
-  const formRef = createRef<HTMLFormElement>()
-  return (
-    <div>
-      <Section aria-labelledby="smoke-heading" rules><h2 id="smoke-heading">Overview</h2></Section>
-      <Section as="div" rules="top" data-testid="visual-band"><p>Copy</p></Section>
-      <Section as="form" ref={formRef} action="/submit" method="post" rules="bottom" data-category="intake"><input name="email" type="email" /></Section>
-      <Section rules={false}><p>Plain</p></Section>
-    </div>
-  )
-}
-`
-}
-
 const MULTI_STYLE_ISOLATED_OVERLAY_TARGETS = [
+  "grid",
   "navbar",
   "nav-list",
   "time-picker",
@@ -247,53 +267,6 @@ const ZERO_DEP_STOCK_HOST_FORBIDDEN_ITEMS = [
   "navigation-menu",
   "toolbar",
 ]
-
-export function buildAdaptiveDialogSheetCssSmokeSource(componentsJson) {
-  return [
-    `import { Adaptive } from "${componentsJson.aliases.ui}/shadcn-extended/adaptive"`,
-    `import { useAdaptiveOverlay } from "${componentsJson.aliases.hooks}/use-adaptive-overlay"`,
-    "",
-    "export function AdaptiveDialogSheetCssSmoke() {",
-    "  const overlay = useAdaptiveOverlay({",
-    '    nativeSurface: "dialog",',
-    '    responsive: { base: "sheet", md: "dialog" },',
-    "    modal: false,",
-    "  })",
-    "  const rootProps = overlay.getRootProps()",
-    "  const contentProps = overlay.getContentProps()",
-    "  return (",
-    "    <Adaptive",
-    "      overlay={overlay}",
-    "      base={<div data-surface={overlay.surface} data-open={rootProps.open} {...contentProps} />}",
-    "      md={<div data-surface={overlay.surface} data-open={rootProps.open} {...contentProps} />}",
-    "    />",
-    "  )",
-    "}",
-    "",
-  ].join("\n")
-}
-
-export function buildDrawerKeyboardShellSmokeSource(componentsJson) {
-  return [
-    `import { Drawer, DrawerTrigger } from "${componentsJson.aliases.ui}/drawer"`,
-    "import {",
-    "  DrawerKeyboardShell,",
-    "  DrawerKeyboardShellBody,",
-    `} from "${componentsJson.aliases.ui}/shadcn-extended/drawer-keyboard-shell"`,
-    "",
-    "export function DrawerKeyboardShellSmoke() {",
-    "  return (",
-    "    <Drawer>",
-    "      <DrawerTrigger>Open</DrawerTrigger>",
-    '      <DrawerKeyboardShell edge="bottom">',
-    "        <DrawerKeyboardShellBody>Content</DrawerKeyboardShellBody>",
-    "      </DrawerKeyboardShell>",
-    "    </Drawer>",
-    "  )",
-    "}",
-    "",
-  ].join("\n")
-}
 
 function normalizeCssMatchKey(fragment) {
   return normalizeCssFragment(fragment).replaceAll("'", '"')
@@ -379,369 +352,6 @@ export function validateInstalledConsumerCss(
   }
 
   return errors
-}
-
-export function buildNavbarSmokeSource(componentsJson) {
-  return [
-    "import {",
-    "  createNavbarHandle,",
-    "  Navbar,",
-    "  NavbarAccessory,",
-    "  NavbarActions,",
-    "  NavbarBadge,",
-    "  NavbarBrand,",
-    "  NavbarContent,",
-    "  NavbarInset,",
-    "  NavbarItem,",
-    "  NavbarLabel,",
-    "  NavbarLayout,",
-    "  NavbarLink,",
-    "  NavbarList,",
-    "  NavbarNav,",
-    "  NavbarProvider,",
-    "  NavbarSeparator,",
-    "  NavbarTrigger,",
-    `} from "${componentsJson.aliases.ui}/shadcn-extended/navbar"`,
-    "",
-    "const mobileNavbarHandle = createNavbarHandle()",
-    "",
-    "export function NavbarSmoke() {",
-    "  return (",
-    "    <NavbarProvider",
-    "      handle={mobileNavbarHandle}",
-    '      edge={{ base: "bottom", md: "left" }}',
-    '      preset={{ base: "floating-pill", md: "rail" }}',
-    '      landmark="navigation"',
-    "    >",
-    "      <NavbarLayout>",
-    '        <Navbar aria-label="Primary">',
-    "          <NavbarContent>",
-    "            <NavbarBrand>Brand</NavbarBrand>",
-    "            <NavbarNav>",
-    "              <NavbarList>",
-    "                <NavbarItem>",
-    '                  <NavbarLink href="#docs" active>',
-    "                    <NavbarLabel>Docs</NavbarLabel>",
-    '                    <NavbarBadge count={3} srLabel="3 unread updates" />',
-    "                  </NavbarLink>",
-    "                </NavbarItem>",
-    "              </NavbarList>",
-    "            </NavbarNav>",
-    "            <NavbarSeparator />",
-    "            <NavbarActions>",
-    "              <NavbarTrigger handle={mobileNavbarHandle}>Menu</NavbarTrigger>",
-    "            </NavbarActions>",
-    "          </NavbarContent>",
-    '          <NavbarAccessory placement="trailing">',
-    '            <a href="#search">Search</a>',
-    "          </NavbarAccessory>",
-    "        </Navbar>",
-    "        <NavbarInset>",
-    "          <main>Main content</main>",
-    "        </NavbarInset>",
-    "      </NavbarLayout>",
-    "    </NavbarProvider>",
-    "  )",
-    "}",
-    "",
-  ].join("\n")
-}
-
-export function buildMenuListSmokeSource({ aliases }) {
-  return `import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerTrigger } from "${aliases.ui}/drawer"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "${aliases.ui}/dropdown-menu"
-import { MenuCheckboxItem, MenuGroup, MenuItem, MenuLabel, MenuList, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuShortcut, MenuSub, MenuSubContent, MenuSubTrigger } from "${aliases.ui}/shadcn-extended/menu-list"
-
-export function MenuListSmoke() {
-  const items = (
-    <>
-      <MenuGroup>
-        <MenuLabel>Actions</MenuLabel>
-        <MenuItem>Duplicate <MenuShortcut>⌘D</MenuShortcut></MenuItem>
-        <MenuCheckboxItem checked>Pinned</MenuCheckboxItem>
-      </MenuGroup>
-      <MenuSeparator />
-      <MenuRadioGroup value="list"><MenuRadioItem value="list">List</MenuRadioItem></MenuRadioGroup>
-      <MenuSub><MenuSubTrigger>Share</MenuSubTrigger><MenuSubContent><MenuItem>Copy link</MenuItem></MenuSubContent></MenuSub>
-    </>
-  )
-  return (
-    <>
-      <DropdownMenu><DropdownMenuTrigger>Actions</DropdownMenuTrigger><DropdownMenuContent>{items}</DropdownMenuContent></DropdownMenu>
-      <Drawer><DrawerTrigger>Actions</DrawerTrigger><DrawerContent><DrawerHeader><DrawerTitle>Actions</DrawerTitle></DrawerHeader><MenuList subMode="drilldown">{items}</MenuList></DrawerContent></Drawer>
-    </>
-  )
-}
-`
-}
-
-function buildBreadcrumbOverflowSmokeSource({ aliases }) {
-  return `import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbPage } from "${aliases.ui}/breadcrumb"
-import { BreadcrumbOverflowList } from "${aliases.ui}/shadcn-extended/breadcrumb-overflow-list"
-
-export function BreadcrumbOverflowSmoke() {
-  return (
-    <Breadcrumb aria-label="Project path">
-      <BreadcrumbOverflowList separator="/" triggerLabel="Parents">
-        <BreadcrumbItem><BreadcrumbLink href="/">Home</BreadcrumbLink></BreadcrumbItem>
-        <BreadcrumbItem><BreadcrumbLink render={<a href="/api"/>}>API</BreadcrumbLink></BreadcrumbItem>
-        <BreadcrumbItem><BreadcrumbPage>Settings</BreadcrumbPage></BreadcrumbItem>
-      </BreadcrumbOverflowList>
-    </Breadcrumb>
-  )
-}
-`
-}
-
-const NESTED_NAV_SECTION = `<NavSection value="products" title="Products">
-          <NavSection value="tools" title="Tools">
-            <NavLink render={<a href="/sdk" />}>SDK</NavLink>
-          </NavSection>
-        </NavSection>`
-
-function buildNavEntriesSmokeSource({ aliases }) {
-  return `import { NavLink, NavSection } from "${aliases.ui}/shadcn-extended/nav-entries"
-import { NavigationMenu, NavigationMenuList } from "${aliases.ui}/navigation-menu"
-import { isNavLinkActivation } from "${aliases.lib}/dom-utils"
-
-export function NavEntriesSmoke() {
-  return (
-    <NavigationMenu aria-label="Resources">
-      <NavigationMenuList>
-        <NavLink href="/docs" active onClick={isNavLinkActivation}>Docs</NavLink>
-        ${NESTED_NAV_SECTION}
-      </NavigationMenuList>
-    </NavigationMenu>
-  )
-}
-`
-}
-
-function buildNavigationOverflowSmokeSource({ aliases }) {
-  return `import { NavLink, NavSection } from "${aliases.ui}/shadcn-extended/nav-entries"
-import { NavigationMenu } from "${aliases.ui}/navigation-menu"
-import { NavigationMenuOverflowList, useNavigationMenuOverflow } from "${aliases.ui}/shadcn-extended/navigation-menu-overflow-list"
-
-export function Resources() {
-  const navigation = useNavigationMenuOverflow()
-  return (
-    <NavigationMenu {...navigation.root} className="min-w-0 max-w-none">
-      <NavigationMenuOverflowList {...navigation.list} triggerLabel="More links" triggerWidth={40}>
-        <NavLink href="/home" active>Home</NavLink>
-        ${NESTED_NAV_SECTION}
-        <NavLink render={<a href="/docs" />}>Docs</NavLink>
-      </NavigationMenuOverflowList>
-    </NavigationMenu>
-  )
-}
-`
-}
-
-export function buildNavListSmokeSource(componentsJson) {
-  return [
-    "import {",
-    "  Drawer,",
-    "  DrawerContent,",
-    "  DrawerHeader,",
-    "  DrawerTitle,",
-    "  DrawerTrigger,",
-    `} from "${componentsJson.aliases.ui}/drawer"`,
-    "import {",
-    "  NavigationMenu,",
-    "  NavigationMenuList,",
-    `} from "${componentsJson.aliases.ui}/navigation-menu"`,
-    "import {",
-    "  NavLink,",
-    "  NavList,",
-    "  NavSection,",
-    `} from "${componentsJson.aliases.ui}/shadcn-extended/nav-list"`,
-    "",
-    "export function NavListSmoke() {",
-    "  const items = (",
-    "    <>",
-    '      <NavSection value="product" title="Product">',
-    '        <NavLink href="#overview">Overview</NavLink>',
-    "      </NavSection>",
-    '      <NavLink href="#pricing" active>',
-    "        Pricing",
-    "      </NavLink>",
-    "    </>",
-    "  )",
-    "",
-    "  return (",
-    "    <>",
-    "      <NavigationMenu>",
-    "        <NavigationMenuList>{items}</NavigationMenuList>",
-    "      </NavigationMenu>",
-    "      <Drawer>",
-    "        <DrawerTrigger>Navigation</DrawerTrigger>",
-    "        <DrawerContent>",
-    "          <DrawerHeader>",
-    "            <DrawerTitle>Navigation</DrawerTitle>",
-    "          </DrawerHeader>",
-    '          <NavList mode="drilldown">{items}</NavList>',
-    "        </DrawerContent>",
-    "      </Drawer>",
-    "    </>",
-    "  )",
-    "}",
-    "",
-  ].join("\n")
-}
-
-export function buildNavbarNavListSmokeSource(componentsJson) {
-  return [
-    "import {",
-    "  Drawer,",
-    "  DrawerContent,",
-    "  DrawerHeader,",
-    "  DrawerTitle,",
-    "  DrawerTrigger,",
-    `} from "${componentsJson.aliases.ui}/drawer"`,
-    "import {",
-    "  Navbar,",
-    "  NavbarActions,",
-    "  NavbarBrand,",
-    "  NavbarContent,",
-    "  NavbarInset,",
-    "  NavbarLabel,",
-    "  NavbarLayout,",
-    "  NavbarProvider,",
-    `} from "${componentsJson.aliases.ui}/shadcn-extended/navbar"`,
-    "import {",
-    "  NavigationMenu,",
-    "  NavigationMenuList,",
-    `} from "${componentsJson.aliases.ui}/navigation-menu"`,
-    "import {",
-    "  NavLink,",
-    "  NavList,",
-    "  NavSection,",
-    `} from "${componentsJson.aliases.ui}/shadcn-extended/nav-list"`,
-    "",
-    "export function NavbarNavListSmoke() {",
-    "  const navItems = (",
-    "    <>",
-    '      <NavSection value="product" title={<NavbarLabel>Product</NavbarLabel>}>',
-    '        <NavLink href="#overview">Overview</NavLink>',
-    "      </NavSection>",
-    '      <NavLink href="#pricing">Pricing</NavLink>',
-    "    </>",
-    "  )",
-    "",
-    "  return (",
-    '    <NavbarProvider edge="top" landmark="banner">',
-    "      <NavbarLayout>",
-    "        <Navbar>",
-    "          <NavbarContent>",
-    "            <NavbarBrand>Brand</NavbarBrand>",
-    "            <NavigationMenu>",
-    "              <NavigationMenuList>{navItems}</NavigationMenuList>",
-    "            </NavigationMenu>",
-    "            <Drawer>",
-    "              <DrawerTrigger>Menu</DrawerTrigger>",
-    "              <DrawerContent>",
-    "                <DrawerHeader>",
-    "                  <DrawerTitle>Navigation</DrawerTitle>",
-    "                </DrawerHeader>",
-    '                <NavList mode="drilldown">{navItems}</NavList>',
-    "              </DrawerContent>",
-    "            </Drawer>",
-    "            <NavbarActions>",
-    '              <a href="#signup">Sign up</a>',
-    "            </NavbarActions>",
-    "          </NavbarContent>",
-    "        </Navbar>",
-    "        <NavbarInset>",
-    "          <main>Main content</main>",
-    "        </NavbarInset>",
-    "      </NavbarLayout>",
-    "    </NavbarProvider>",
-    "  )",
-    "}",
-    "",
-  ].join("\n")
-}
-
-export function buildTimePickerSmokeSource({ aliases }) {
-  return `import { Time } from "@internationalized/date"
-import { TimePicker, TimePickerTrigger, TimePickerValue, TimePickerContent, TimePickerPanel, TimePickerField, TimePickerSlots, TimePickerList } from "${aliases.ui}/shadcn-extended/time-picker"
-export const popup = <TimePicker defaultValue={new Time(9,30)}><TimePickerTrigger><TimePickerValue /></TimePickerTrigger><TimePickerContent><TimePickerField aria-label="Time"/><TimePickerSlots /></TimePickerContent></TimePicker>
-export const inline = <TimePicker><TimePickerPanel><TimePickerList /></TimePickerPanel></TimePicker>`
-}
-
-export function buildTimeRangePickerSmokeSource({ aliases }) {
-  return `import { Time } from "@internationalized/date"
-import { TimeRangePicker, TimeRangePickerField, TimeRangePickerList } from "${aliases.ui}/shadcn-extended/time-range-picker"
-export const range = <TimeRangePicker defaultValue={{start:new Time(9), end:new Time(11)}} startName="start" endName="end"><TimeRangePickerField bound="start" aria-label="Start"/><TimeRangePickerList bound="end"/></TimeRangePicker>`
-}
-
-export function buildActionBarSmokeSource(componentsJson) {
-  return [
-    "import {",
-    "  ActionBar,",
-    "  ActionBarAction,",
-    "  ActionBarClear,",
-    "  ActionBarContent,",
-    "  ActionBarCount,",
-    "  ActionBarGroup,",
-    "  ActionBarInput,",
-    "  ActionBarLink,",
-    "  ActionBarSeparator,",
-    `} from "${componentsJson.aliases.ui}/shadcn-extended/action-bar"`,
-    "",
-    "export function ActionBarSmoke() {",
-    "  return (",
-    "    <ActionBar defaultOpen>",
-    '      <ActionBarContent aria-label="Bulk actions">',
-    "        <ActionBarCount count={3}>3 selected</ActionBarCount>",
-    "        <ActionBarSeparator />",
-    "        <ActionBarGroup>",
-    "          <ActionBarAction>Archive</ActionBarAction>",
-    '          <ActionBarLink href="#export">Export</ActionBarLink>',
-    '          <ActionBarInput aria-label="Filter selection" />',
-    "        </ActionBarGroup>",
-    "        <ActionBarClear />",
-    "      </ActionBarContent>",
-    "    </ActionBar>",
-    "  )",
-    "}",
-    "",
-  ].join("\n")
-}
-
-export function buildCornerMarksSmokeSource({ aliases }) {
-  return `import { CORNER_MARKS_FINISHES, CornerMarks } from "${aliases.ui}/shadcn-extended/corner-marks"
-export function CornerMarksSmoke() {
-  return <div><button type="button" className="relative border">Default<CornerMarks /></button>{CORNER_MARKS_FINISHES.map((finish) => (<div key={finish} className="relative border">{finish}<CornerMarks finish={finish} className="text-foreground" /></div>))}</div>
-}\n`
-}
-
-export function buildDateTimePickerSmokeSource({ aliases }) {
-  return `import { parseZonedDateTime } from "@internationalized/date"
-import { DateTimePicker, DateTimePickerPanel, DateTimePickerCalendar, DateTimePickerContent, DateTimePickerDateField, DateTimePickerTimeField, DateTimePickerOccurrence } from "${aliases.ui}/shadcn-extended/date-time-picker"
-export const inline = <DateTimePicker timeZone="Europe/Paris" defaultValue={parseZonedDateTime("2026-03-28T09:00[Europe/Paris]")}><DateTimePickerPanel><DateTimePickerDateField aria-label="Date"/><DateTimePickerTimeField aria-label="Time"/><DateTimePickerOccurrence /></DateTimePickerPanel></DateTimePicker>
-export const popup = <DateTimePicker timeZone="UTC"><DateTimePickerContent><DateTimePickerCalendar /></DateTimePickerContent></DateTimePicker>`
-}
-
-const FIELD_AND_DATE_FIXTURES = {
-  "time-field": ({
-    aliases,
-  }) => `import { TimeField } from "${aliases.ui}/shadcn-extended/time-field"
-import { Time } from "@internationalized/date"
-export const field = <TimeField aria-label="Time" defaultValue={new Time(9,30)} />`,
-  "date-field": ({
-    aliases,
-  }) => `import { DateField } from "${aliases.ui}/shadcn-extended/date-field"
-import { CalendarDate } from "@internationalized/date"
-export const field = <DateField aria-label="Date" defaultValue={new CalendarDate(2026,1,1)} />`,
-  "date-picker": ({
-    aliases,
-  }) => `import { DatePicker, DatePickerCalendar, DatePickerPanel, DatePickerField } from "${aliases.ui}/shadcn-extended/date-picker"
-export const date = <DatePicker><DatePickerPanel><DatePickerField aria-label="Date"/><DatePickerCalendar /></DatePickerPanel></DatePicker>`,
-  "date-range-picker": ({
-    aliases,
-  }) => `import { DateRangePicker, DateRangePickerCalendar, DateRangePickerField } from "${aliases.ui}/shadcn-extended/date-range-picker"
-export const range = <DateRangePicker startName="from" endName="to"><DateRangePickerField bound="start" aria-label="Start"/><DateRangePickerCalendar /></DateRangePicker>`,
 }
 
 function buildFacetedFilterSmokeSource({ aliases }) {
@@ -1047,6 +657,56 @@ export function buildIsolatedCapabilityFixtures({
         ],
         smokeSourceFactory: buildSectionSmokeSource,
       })
+    }
+
+    if (hasTargetOverlay("grid")) {
+      const gridCssRules = [
+        ...requiredCssRulesFromItem(itemsByName.get("patterns")),
+        ...requiredCssRulesFromItem(itemsByName.get("corner-marks")),
+        ...requiredCssRulesFromItem(itemsByName.get("grid")),
+        ...HOST_SEED_REQUIRED_RULES,
+      ]
+      const gridForbiddenPkgs = [
+        "@base-ui/react",
+        ...ICON_LIBRARY_PACKAGES,
+        ...THIRD_PARTY_FORBIDDEN_PACKAGES,
+      ]
+      pushUiAliasPair("grid", {
+        initialCss: HOST_SEED_CSS,
+        expectManualCssParity: true,
+        forbidPackageJsonDeps: gridForbiddenPkgs,
+        forbidIconImportsInBasenames: ["grid.tsx", "grid-parts.tsx"],
+        requiredCssRules: gridCssRules,
+        smokeSourceFactory: buildGridSmokeSource,
+      })
+      if (itemsByName.has("patterns")) {
+        const requiredBasenames = deriveRequiredBasenames(["grid"], itemsByName)
+        const forbiddenBasenames = deriveForbiddenBasenames(
+          ["grid"],
+          itemsByName,
+        )
+        for (const [suffix, itemNames] of [
+          ["patterns-then-grid", ["patterns", "grid"]],
+          ["grid-then-patterns", ["grid", "patterns"]],
+        ]) {
+          fixtures.push({
+            name: `grid-${suffix}`,
+            itemNames,
+            sequentialSteps: true,
+            itemKind: "ui",
+            style: "base-nova",
+            aliasMode: "standard",
+            initialCss: HOST_SEED_CSS,
+            expectManualCssParity: true,
+            requiredBasenames,
+            forbiddenBasenames,
+            forbidPackageJsonDeps: gridForbiddenPkgs,
+            forbidIconImportsInBasenames: ["grid.tsx", "grid-parts.tsx"],
+            requiredCssRules: gridCssRules,
+            smokeSourceFactory: buildGridSmokeSource,
+          })
+        }
+      }
     }
 
     if (hasTargetOverlay("drawer-keyboard-shell")) {
@@ -1417,6 +1077,33 @@ export function buildIsolatedCapabilityFixtures({
       }
     }
   } else if (mode === "multi-style") {
+    if (hasTargetOverlay("grid")) {
+      fixtures.push({
+        name: "grid-multi-style-base-vega",
+        itemName: "grid",
+        itemKind: "ui",
+        style: "base-vega",
+        aliasMode: "standard",
+        initialCss: HOST_SEED_CSS,
+        expectManualCssParity: true,
+        requiredBasenames: deriveRequiredBasenames(["grid"], itemsByName),
+        forbiddenBasenames: deriveForbiddenBasenames(["grid"], itemsByName),
+        forbidPackageJsonDeps: [
+          "@base-ui/react",
+          ...ICON_LIBRARY_PACKAGES,
+          ...THIRD_PARTY_FORBIDDEN_PACKAGES,
+        ],
+        forbidIconImportsInBasenames: ["grid.tsx", "grid-parts.tsx"],
+        requiredCssRules: [
+          ...requiredCssRulesFromItem(itemsByName.get("patterns")),
+          ...requiredCssRulesFromItem(itemsByName.get("corner-marks")),
+          ...requiredCssRulesFromItem(itemsByName.get("grid")),
+          ...HOST_SEED_REQUIRED_RULES,
+        ],
+        smokeSourceFactory: buildGridSmokeSource,
+      })
+    }
+
     if (hasTargetOverlay("navbar") && itemsByName.has("nav-list")) {
       for (const variant of [
         {
