@@ -3,15 +3,19 @@ import { Grid, GridCell } from "@/components/ui/shadcn-extended/grid"
 export function GridDemo() {
   return (
     <div className="w-full max-w-xl p-3">
-      <Grid columns={3} rows={2} cornerMarks="crosshair">
-        <GridCell colSpan={2}>
+      <Grid
+        columns={{ base: 1, sm: 2, md: 3 }}
+        scopeClassName="w-full"
+        cornerMarks="crosshair"
+      >
+        <GridCell colSpan={{ base: 1, md: 2 }}>
           <div className="p-4">
             <h4 className="text-sm font-medium text-foreground">
-              Continuous guides
+              Responsive continuous guides
             </h4>
             <p className="mt-1 text-xs text-muted-foreground">
-              Native CSS Grid places cells while the Grid paints its frame and
-              interior boundaries independently.
+              Reflows by host container width using native Tailwind v4 queries
+              while keeping one set of cells, frame, and interior boundaries.
             </p>
           </div>
         </GridCell>

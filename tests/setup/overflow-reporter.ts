@@ -308,6 +308,26 @@ const requiredLayoutMeasurements = new Map<string, string[]>([
       "Grid browser runtime > matches scripts-disabled first paint, preserves focused input identity/edits/selection across hydration and updates, and counts zero runtime reads, observers, and subscriptions",
     ],
   ],
+  [
+    "tests/unit/layout/grid-responsive.test.tsx",
+    [
+      "Grid responsive breakpoints, Resolution Cascade, and type contracts > exposes one typed GRID_BREAKPOINTS table with 13 container keys (3xs..7xl) and 5 viewport keys (sm..2xl)",
+      "Grid responsive breakpoints, Resolution Cascade, and type contracts > enforces type contracts for scalars, required base, mode keys, explicit GridCell narrowing, and rejected unknown/inline keys",
+      "Grid responsive breakpoints, Resolution Cascade, and type contracts > warns in development on invalid numeric entries at responsive tiers, falls back cleanly, and recovers at the next tier while keeping positive out-of-range values valid",
+      "Grid responsive breakpoints, Resolution Cascade, and type contracts > enforces scope wrapper budgets (0 static/viewport, 1 container including responsive child in fixed Grid), styles grid-scope via scopeClassName, and releases out-of-range colStart per tier without flattening keyed fragments",
+      "Grid responsive breakpoints, Resolution Cascade, and type contracts > enforces responsive Grid render budgets (single guide set, unchanged-geometry reuse, 0 corner/square extras, 0 subscriptions, 0 Flight client refs) with +1 negative controls",
+      "Grid responsive breakpoints, Resolution Cascade, and type contracts > compiles Tailwind v4 default, overridden (29rem/51rem), removed-variant, and custom container keys (card 22rem / wide 40rem) and verifies @theme static publication against useBreakpointValue",
+    ],
+  ],
+  [
+    "tests/components/layout/grid-responsive.test.tsx",
+    [
+      "Grid responsive runtime and square tracks > reflows 1x6, 2x3, and 3x2 across container and viewport thresholds, nested grids, RTL, and scopeClassName",
+      "Grid responsive runtime and square tracks > clamps 4->2->4 spans, releases out-of-range colStart, and separates implicit columns from rowStart stacking",
+      "Grid responsive runtime and square tracks > renders grid-square native 1x1 references, empty 5x2 slot release, and fixed --grid-gap 84px tracks",
+      "Grid responsive runtime and square tracks > matches scripts-disabled paint, preserves input focus and 448px frame invariance, and counts zero reads",
+    ],
+  ],
 ])
 
 export function verifyLayoutCases(

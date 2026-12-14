@@ -1,6 +1,6 @@
 ---
 title: Grid
-description: Native CSS Grid layout with polymorphic GridCell hosts, independent frame, continuous interior guides, cell patterns, and shared corner marks.
+description: Responsive CSS Grid with container and viewport breakpoints, square tracks, polymorphic GridCell hosts, frame, guides, patterns, and corner marks.
 component: grid
 related:
   - corner-marks
@@ -15,9 +15,9 @@ status: new
 ### Use when
 
 - You want a multi-column grid that shows its outer frame and interior divisions even before content arrives.
-- Cells need native CSS Grid flow, independent starts and spans, intentional overlaps, and transparent spans with continuous guides running through them.
-- You want hatched or dotted cell backgrounds (`pattern`) and optional corner finishes (`cornerMarks`) that render identically on first paint with page scripts disabled and zero client JavaScript.
-- You want typed polymorphic native HTML hosts (`div`, `section`, `article`, `aside`, `header`, `footer`, `main`, `nav`, `form` on `Grid` and `GridCell`, plus `a` and `button` on `GridCell`).
+- Cards need to reflow independently by their host container width (`responsive="container"`, default) or follow viewport breakpoints (`responsive="viewport"`) with zero client JavaScript, zero subscriptions, and identical first paint when page scripts are disabled.
+- Galleries need square tracks—either flexible rows sized from a genuine `1 × 1` reference cell (`grid-square gap-5`) or fixed square tracks that hold even when every card spans multiple columns (`grid-square [--grid-gap:20px]`).
+- You want typed polymorphic native HTML hosts (`div`, `section`, `article`, `aside`, `header`, `footer`, `main`, `nav`, `form` on `Grid` and `GridCell`, plus `a` and `button` on `GridCell`), cell patterns (`pattern`), and optional corner finishes (`cornerMarks`).
 
 ### Avoid when
 
@@ -58,6 +58,129 @@ export function SixCardGrid() {
       <GridCell className="p-4">Settings</GridCell>
     </Grid>
   )
+}
+```
+
+### Responsive reflow, container scopes, and `scopeClassName`
+
+`Grid` applies the mobile-first **Resolution Cascade** independently to `columns`, `rows`, `colStart`, `rowStart`, `colSpan`, and `rowSpan`. A scalar applies at all widths; a responsive object requires `base` and inherits the nearest lower configured tier at omitted breakpoints.
+
+By default (`responsive="container"`), `Grid` queries its own host width without needing a provider or the `Container` primitive. Static grids and `responsive="viewport"` grids render **zero** scope wrappers; container-responsive grids (including a fixed-count container `Grid` containing a responsive `GridCell`) render **one** outer `<div data-slot="grid-scope">`. Native props (`id`, `dir`, ARIA, `style`, `className`, `ref`) stay on `[data-slot="grid"]`. Use `scopeClassName` to style the outer `grid-scope` wrapper inside a flex or grid parent:
+
+```tsx
+import { Grid, GridCell } from "@/components/ui/shadcn-extended/grid"
+
+export function SidebarAndMain() {
+  return (
+    <div className="flex gap-6">
+      <aside className="w-72 shrink-0">
+        <Grid columns={{ base: 1, sm: 2 }}>
+          <GridCell className="p-4">Sidebar A</GridCell>
+          <GridCell className="p-4">Sidebar B</GridCell>
+        </Grid>
+      </aside>
+
+      <Grid
+        columns={{ base: 1, sm: 2, md: 3 }}
+        scopeClassName="min-w-0 flex-1"
+        className="gap-4"
+      >
+        <GridCell className="p-4">1</GridCell>
+        <GridCell className="p-4">2</GridCell>
+        <GridCell className="p-4">3</GridCell>
+        <GridCell className="p-4">4</GridCell>
+        <GridCell className="p-4">5</GridCell>
+        <GridCell className="p-4">6</GridCell>
+      </Grid>
+    </div>
+  )
+}
+```
+
+Set `responsive="viewport"` when multiple regions should switch together with the viewport. `Grid` type-checks keys against its mode (`3xs`..`7xl` in container mode, `sm`..`2xl` in viewport mode). `GridCell` accepts the union by default (keys outside the enclosing Grid's mode are ignored in CSS) or can be narrowed explicitly with `<GridCell<"viewport"> colSpan={{ base: 1, md: 2 }} />`.
+
+### Responsive placement, span clamping, and releasing `rowStart`
+
+- Column spans automatically clamp to the active column count or the remaining columns from an explicit `colStart`, and restore when wider tiers return.
+- When a numeric `colStart` exceeds the active column count, `Grid` releases **both** `colStart` and `rowStart` to `"auto"` (keeping the clamped spans) and restores placement when that column exists again.
+- Pinning two cells to `rowStart={1}` on a single-column grid creates an implicit second column with **zero** interior vertical guides. Release `rowStart` explicitly when you want them to stack on narrow layouts with a horizontal guide:
+
+```tsx
+import { Grid, GridCell } from "@/components/ui/shadcn-extended/grid"
+
+export function ResponsiveStack() {
+  return (
+    <Grid columns={{ base: 1, md: 2 }}>
+      <GridCell rowStart={{ base: "auto", md: 1 }} className="p-4">
+        First
+      </GridCell>
+      <GridCell rowStart={{ base: "auto", md: 1 }} className="p-4">
+        Second
+      </GridCell>
+    </Grid>
+  )
+}
+```
+
+### Square tracks (`grid-square`)
+
+Opt into equal square tracks in CSS with `grid-square` (zero extra DOM nodes, no blanket `contain: size`, no client measurements, and automatic per-Grid reset for nested grids):
+
+1. **Flexible native square reference (`className="grid-square gap-5"`):** A genuine, visible, in-flow `1 × 1` cell supplies `aspect-ratio: 1` for equal flexible rows (larger content can grow them; clamped multi-spans never act as a reference). Empty grids with explicit `rows` receive a pseudo-element reference that automatically frees slot `(1, 1)` when real cells arrive.
+2. **Fixed square tracks (`className="grid-square [--grid-gap:20px]"` or `[--grid-gap:0px]`):** Sets `column-gap` and default `row-gap` (override vertical spacing with `gap-y-*`; avoid competing `gap`/`column-gap` and percentage row gaps at auto height), and sizes explicit and implicit rows from the nearest inline-size query container matching usable width (`(100cqi - (C - 1) × g) / C`, e.g., `84px` tracks at `500px` with 5 columns and a `20px` gap even when every cell spans 2, 3, or 5 columns). Provide accessible overflow (`overflow-auto`) for tall content inside fixed tracks.
+
+```tsx
+import { Grid, GridCell } from "@/components/ui/shadcn-extended/grid"
+
+export function SquareGallery() {
+  return (
+    <div className="@container w-full max-w-[500px]">
+      <Grid columns={5} className="grid-square [--grid-gap:20px]">
+        <GridCell colSpan={2} className="flex items-center justify-center">
+          Span 2
+        </GridCell>
+        <GridCell colSpan={3} className="flex items-center justify-center">
+          Span 3
+        </GridCell>
+        <GridCell colSpan={5} className="overflow-auto p-3">
+          Span 5 holds exact 84px tracks at 500px width.
+        </GridCell>
+      </Grid>
+    </div>
+  )
+}
+```
+
+For centered content inside equal cells, note the layout difference between cell padding and track gaps: five `100px` cells with `p-2` (`8px` padding) produce `84px` content boxes inset `8px` from the outer frame, whereas a `16px` `[--grid-gap:16px]` keeps the outer boxes flush with the frame.
+
+### Breakpoints, custom themes, and `@theme static`
+
+`GRID_BREAKPOINTS` in `grid-breakpoints.ts` is one editable typed table of complete, statically discoverable Tailwind v4 utilities grouped by mode:
+
+| Name  | Container (`--container-*`) | Viewport (`--breakpoint-*`) |
+| ----- | --------------------------- | --------------------------- |
+| `3xs` | `16rem`                     | —                           |
+| `2xs` | `18rem`                     | —                           |
+| `xs`  | `20rem`                     | —                           |
+| `sm`  | `24rem`                     | `40rem`                     |
+| `md`  | `28rem`                     | `48rem`                     |
+| `lg`  | `32rem`                     | `64rem`                     |
+| `xl`  | `36rem`                     | `80rem`                     |
+| `2xl` | `42rem`                     | `96rem`                     |
+| `3xl` | `48rem`                     | —                           |
+| `4xl` | `56rem`                     | —                           |
+| `5xl` | `64rem`                     | —                           |
+| `6xl` | `72rem`                     | —                           |
+| `7xl` | `80rem`                     | —                           |
+
+- **Changing an existing threshold:** Override `--container-*` or `--breakpoint-*` in your host stylesheet's `@theme` block and rebuild; removing a variant (e.g., `--container-md: initial;`) compiles cleanly and leaves the preceding tier active.
+- **Registering custom names:** Declare `--container-card: 22rem` and `--container-wide: 40rem` in `@theme` and add matching `card` and `wide` entries to `GRID_BREAKPOINTS.container`. Container `Grid`s accept them automatically while viewport `Grid`s and `GridCell<"viewport">` continue to reject them. Inline width keys such as `"420px"` are rejected.
+- **Sharing viewport overrides with `useBreakpointValue` (`@theme static`):** Ordinary `@theme` rewrites `Grid`'s compiled CSS queries (e.g., `--breakpoint-md: 51rem` switches `Grid` at `816px`), but Tailwind omits unused root CSS variables, leaving `useBreakpointValue` on its default (`768px`) or local `ResponsiveProvider` width (`880px`). Use `@theme static` to publish `--breakpoint-*` onto `:root` so `useBreakpointValue` switches at `816px` as well—even inside a `ResponsiveProvider`. Changing only `ResponsiveProvider` never moves `Grid`'s compiled threshold, and `Grid` adds zero runtime width tables or subscriptions.
+
+```css
+@theme static {
+  --container-md: 29rem;
+  --breakpoint-md: 51rem;
 }
 ```
 
@@ -143,6 +266,12 @@ export function DecoratedList() {
 ```
 
 ## CSS Tokens
+
+### Square track tokens
+
+| Token        | Default           | Notes                                                                                                  |
+| ------------ | ----------------- | ------------------------------------------------------------------------------------------------------ |
+| `--grid-gap` | `initial` (reset) | Set a length (e.g., `[--grid-gap:20px]` or `0px`) on `.grid-square` for fixed squares. Reset per Grid. |
 
 ### Frame tokens
 
