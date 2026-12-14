@@ -741,6 +741,43 @@ function resolveResponsiveMarkCoord(
   return null
 }
 
+function resolveEncodedMarkAxisFromStyle(
+  style: CSSStyleDeclaration | undefined,
+  axis: "x" | "y",
+  maxLine: number,
+  responsiveMode: "container" | "viewport",
+  scopeWidth: number,
+  viewportWidth: number,
+): number | null {
+  if (!style || typeof style.getPropertyValue !== "function") return null
+  const cPre = axis === "x" ? "--_mxc" : "--_myc"
+  const kPre = axis === "x" ? "--_mxk" : "--_myk"
+  let kind =
+    style.getPropertyValue(`${kPre}-base`).trim() ||
+    style.getPropertyValue(`${kPre}-cq`).trim()
+  let col =
+    style.getPropertyValue(`${cPre}-base`).trim() ||
+    style.getPropertyValue(`${cPre}-cq`).trim()
+  const isVp = responsiveMode === "viewport"
+  const width = isVp ? viewportWidth : scopeWidth
+  const table = isVp ? VIEWPORT_BREAKPOINT_PX : CONTAINER_BREAKPOINT_PX
+  const order = isVp ? VIEWPORT_TIER_ORDER : CONTAINER_TIER_ORDER
+  const tag = isVp ? "v" : "c"
+  for (let i = 0; i < order.length; i += 1) {
+    const tier = order[i]
+    if (width >= table[tier]) {
+      const tk = style.getPropertyValue(`${kPre}-${tag}-${tier}`).trim()
+      if (tk) {
+        kind = tk
+        col = style.getPropertyValue(`${cPre}-${tag}-${tier}`).trim()
+      }
+    }
+  }
+  if (kind === "1") return maxLine >= 1 ? 1 : null
+  if (kind === "2") return maxLine >= 1 ? maxLine : null
+  return kind === "3" ? parseSingleMarkCoord(col, maxLine) : null
+}
+
 /**
  * Pure DOM-attribute priority resolver (`GridMark` > `cornerMarks` > automatic).
  * Performs zero geometry or computed-style reads so priority changes incur
@@ -754,41 +791,55 @@ export function resolveReservedIntersections(
   viewportWidth: number,
 ): ReadonlySet<string> {
   const reserved = new Set<string>()
-  if (colCount === 0 || rowCount === 0) {
-    return reserved
-  }
-
+  if (colCount === 0 || rowCount === 0) return reserved
   const maxColLine = colCount + 1
   const maxRowLine = rowCount + 1
-  const responsiveMode: "container" | "viewport" =
+  const mode: "container" | "viewport" =
     gridEl.getAttribute("data-responsive") === "viewport"
       ? "viewport"
       : "container"
-
   // 1. Explicit GridMarks (direct children of this Grid only; CSS-hidden valid marks still reserve).
-  const children = gridEl.children
-  for (let i = 0; i < children.length; i += 1) {
-    const child = children[i]
-    if (child.getAttribute("data-slot") !== "grid-mark") {
-      continue
-    }
-    const x = resolveResponsiveMarkCoord(
-      child.getAttribute("data-mark-x"),
-      maxColLine,
-      responsiveMode,
-      scopeWidth,
-      viewportWidth,
-    )
-    const y = resolveResponsiveMarkCoord(
-      child.getAttribute("data-mark-y"),
-      maxRowLine,
-      responsiveMode,
-      scopeWidth,
-      viewportWidth,
-    )
-    if (x !== null && y !== null) {
-      reserved.add(`${x}:${y}`)
-    }
+  for (let i = 0; i < gridEl.children.length; i += 1) {
+    const child = gridEl.children[i]
+    if (child.getAttribute("data-slot") !== "grid-mark") continue
+    const rawX = child.getAttribute("data-mark-x")
+    const rawY = child.getAttribute("data-mark-y")
+    const st = (child as Partial<HTMLElement>).style
+    const x =
+      rawX !== null
+        ? resolveResponsiveMarkCoord(
+            rawX,
+            maxColLine,
+            mode,
+            scopeWidth,
+            viewportWidth,
+          )
+        : resolveEncodedMarkAxisFromStyle(
+            st,
+            "x",
+            maxColLine,
+            mode,
+            scopeWidth,
+            viewportWidth,
+          )
+    const y =
+      rawY !== null
+        ? resolveResponsiveMarkCoord(
+            rawY,
+            maxRowLine,
+            mode,
+            scopeWidth,
+            viewportWidth,
+          )
+        : resolveEncodedMarkAxisFromStyle(
+            st,
+            "y",
+            maxRowLine,
+            mode,
+            scopeWidth,
+            viewportWidth,
+          )
+    if (x !== null && y !== null) reserved.add(`${x}:${y}`)
   }
 
   // 2. CornerMarks (all 4 corners reserved whenever cornerMarks is enabled,
@@ -1164,11 +1215,9 @@ class GridDetectorCoordinator {
   private attachScopeObserver(): void {
     if (!this.ro) return
     const scope = this.gridEl.closest('[data-slot="grid-scope"]')
-    const targetScope =
-      scope && scope !== this.gridEl ? scope : this.gridEl.parentElement
-    if (targetScope && targetScope !== this.gridEl) {
-      this.scopeEl = targetScope
-      this.ro.observe(targetScope)
+    if (scope && scope !== this.gridEl) {
+      this.scopeEl = scope
+      this.ro.observe(scope)
     }
     if (
       this.gridEl.getAttribute("data-responsive") === "viewport" &&
@@ -1463,6 +1512,7 @@ class GridDetectorCoordinator {
             slot === "grid-mark" ||
             slot === "corner-marks" ||
             slot === "grid-corner-gate" ||
+            node.hasAttribute("data-grid-corner-gate") ||
             node.hasAttribute("data-grid-mark-probe")
           ) {
             priorityOnlyDirty = true
@@ -1529,7 +1579,11 @@ class GridDetectorCoordinator {
 
         const slot = target.getAttribute("data-slot")
         if (slot === "grid-mark") {
-          if (attr === "data-mark-x" || attr === "data-mark-y") {
+          if (
+            attr === "data-mark-x" ||
+            attr === "data-mark-y" ||
+            attr === "style"
+          ) {
             priorityOnlyDirty = true
           }
           continue

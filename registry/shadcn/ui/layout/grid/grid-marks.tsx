@@ -260,10 +260,8 @@ function encodeAxis(
       ? encodeScalarCoord(record.base, axis, "base", silent)
       : { col: "auto", kind: 0 as MarkCoordKind }
 
-    vars[`${cPrefix}-cq`] = base.col
-    vars[`${kPrefix}-cq`] = String(base.kind)
-    vars[`${cPrefix}-vp`] = base.col
-    vars[`${kPrefix}-vp`] = String(base.kind)
+    vars[`${cPrefix}-base`] = base.col
+    vars[`${kPrefix}-base`] = String(base.kind)
 
     let hasContainerKey = false
     let hasStart = base.kind === 1
@@ -320,8 +318,8 @@ function encodeAxis(
   }
 
   const scalar = encodeScalarCoord(value, axis, undefined, silent)
-  vars[`${cPrefix}-cq`] = scalar.col
-  vars[`${kPrefix}-cq`] = String(scalar.kind)
+  vars[`${cPrefix}-base`] = scalar.col
+  vars[`${kPrefix}-base`] = String(scalar.kind)
 
   return {
     vars,

@@ -570,6 +570,7 @@
     position: absolute;
     inset: 0;
     box-sizing: border-box;
+    border: 0px none transparent;
     pointer-events: none;
     z-index: 2;
     anchor-name: --_grid-host;
@@ -820,8 +821,21 @@
 
   :where([data-slot="grid-guide"][data-axis="vertical"] > [data-grid-stroke]) {
     inset-inline: 0;
-    inset-block-start: anchor(--_grid-host self-start, 0px);
-    inset-block-end: anchor(--_grid-host self-end, 0px);
+    inset-block-start: calc(
+      -100% * (var(--_g-seg-start) - 1) /
+        var(
+          --_g-seg-span,
+          max(1, var(--_g-tracks, 1) - var(--_g-seg-start) + 1)
+        )
+    );
+    inset-block-end: auto;
+    block-size: calc(
+      100% * var(--_g-tracks, 1) /
+        var(
+          --_g-seg-span,
+          max(1, var(--_g-tracks, 1) - var(--_g-seg-start) + 1)
+        )
+    );
   }
 
   :where(
@@ -843,8 +857,15 @@
     [data-slot="grid-guide"][data-axis="horizontal"] > [data-grid-stroke]
   ) {
     inset-block: 0;
-    inset-inline-start: anchor(--_grid-host self-start, 0px);
-    inset-inline-end: anchor(--_grid-host self-end, 0px);
+    inset-inline-start: calc(
+      -100% * (var(--_g-seg-start) - 1) /
+        var(--_g-seg-span, max(1, var(--_grid-cols) - var(--_g-seg-start) + 1))
+    );
+    inset-inline-end: auto;
+    inline-size: calc(
+      100% * var(--_grid-cols) /
+        var(--_g-seg-span, max(1, var(--_grid-cols) - var(--_g-seg-start) + 1))
+    );
   }
 
   :where(
@@ -1378,10 +1399,22 @@
   :where(
     [data-slot="grid"] > :is([data-slot="grid-mark"], [data-grid-mark-probe])
   ) {
-    --_mx-col: var(--_mxc-cq, auto);
-    --_mx-kind: var(--_mxk-cq, 0);
-    --_my-col: var(--_myc-cq, auto);
-    --_my-kind: var(--_myk-cq, 0);
+    --_mxc-base: initial;
+    --_mxk-base: initial;
+    --_myc-base: initial;
+    --_myk-base: initial;
+    --_mxc-cq: var(--_mxc-base, auto);
+    --_mxk-cq: var(--_mxk-base, 0);
+    --_mxc-vp: var(--_mxc-base, auto);
+    --_mxk-vp: var(--_mxk-base, 0);
+    --_myc-cq: var(--_myc-base, auto);
+    --_myk-cq: var(--_myk-base, 0);
+    --_myc-vp: var(--_myc-base, auto);
+    --_myk-vp: var(--_myk-base, 0);
+    --_mx-col: var(--_mxc-cq);
+    --_mx-kind: var(--_mxk-cq);
+    --_my-col: var(--_myc-cq);
+    --_my-kind: var(--_myk-cq);
     --_mx-is-start: calc(1 - sign(abs(var(--_mx-kind) - 1)));
     --_mx-is-end: calc(1 - sign(abs(var(--_mx-kind) - 2)));
     --_mx-is-num: calc(1 - sign(abs(var(--_mx-kind) - 3)));
@@ -1393,10 +1426,10 @@
     [data-slot="grid"][data-responsive="viewport"]
       > :is([data-slot="grid-mark"], [data-grid-mark-probe])
   ) {
-    --_mx-col: var(--_mxc-vp, var(--_mxc-cq, auto));
-    --_mx-kind: var(--_mxk-vp, var(--_mxk-cq, 0));
-    --_my-col: var(--_myc-vp, var(--_myc-cq, auto));
-    --_my-kind: var(--_myk-vp, var(--_myk-cq, 0));
+    --_mx-col: var(--_mxc-vp);
+    --_mx-kind: var(--_mxk-vp);
+    --_my-col: var(--_myc-vp);
+    --_my-kind: var(--_myk-vp);
   }
   :where([data-grid-mark-probe]) {
     position: absolute;
@@ -1439,12 +1472,26 @@
     grid-row: var(--_my-col) / auto;
     inset-inline-start: calc(
       var(--_mx-is-end) * 100% + var(--_mx-is-num) *
-        sign(max(0px, 100% - anchor(--_g1 start, 0px) - 0.5px)) *
+        sign(
+          max(
+            0px,
+            100% -
+              (anchor(--_g1 start, 0px) - anchor(--_grid-host start, 0px)) -
+              0.5px
+          )
+        ) *
         var(--_half-gap-start)
     );
     inset-block-start: calc(
       var(--_my-is-end) * 100% + var(--_my-is-num) *
-        sign(max(0px, 100% - anchor(--_g1 start, 0px) - 0.5px)) *
+        sign(
+          max(
+            0px,
+            100% -
+              (anchor(--_g1 start, 0px) - anchor(--_grid-host start, 0px)) -
+              0.5px
+          )
+        ) *
         var(--_half-gap-start)
     );
     translate: -50% -50%;

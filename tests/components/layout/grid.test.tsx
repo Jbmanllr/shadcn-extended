@@ -33,18 +33,40 @@ afterEach(async () => {
 })
 
 function parseRgb(color: string): readonly [number, number, number, number] {
-  const match = color.match(
+  const rgbMatch = color.match(
     /rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+))?\s*\)/i,
   )
-  if (!match) {
-    throw new Error(`Could not parse RGB color: ${color}`)
+  if (rgbMatch) {
+    return [
+      Number(rgbMatch[1]),
+      Number(rgbMatch[2]),
+      Number(rgbMatch[3]),
+      rgbMatch[4] === undefined ? 1 : Number(rgbMatch[4]),
+    ]
   }
-  return [
-    Number(match[1]),
-    Number(match[2]),
-    Number(match[3]),
-    match[4] === undefined ? 1 : Number(match[4]),
-  ]
+  const srgbMatch = color.match(
+    /color\(\s*srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+))?\s*\)/i,
+  )
+  if (srgbMatch) {
+    return [
+      Number(srgbMatch[1]) * 255,
+      Number(srgbMatch[2]) * 255,
+      Number(srgbMatch[3]) * 255,
+      srgbMatch[4] === undefined ? 1 : Number(srgbMatch[4]),
+    ]
+  }
+  const canvas = document.createElement("canvas")
+  canvas.width = 1
+  canvas.height = 1
+  const ctx = canvas.getContext("2d")
+  if (ctx) {
+    ctx.clearRect(0, 0, 1, 1)
+    ctx.fillStyle = color
+    ctx.fillRect(0, 0, 1, 1)
+    const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data
+    return [r, g, b, a / 255]
+  }
+  throw new Error(`Could not parse RGB color: ${color}`)
 }
 
 function relativeLuminance(r: number, g: number, b: number): number {
@@ -663,7 +685,7 @@ describe("Grid browser runtime", () => {
       const [events, setEvents] = useState<string[]>([])
       const [inputVal, setInputVal] = useState("draft")
       return (
-        <main className="p-6 space-y-6">
+        <main className="overflow-hidden p-6 space-y-6">
           <h1>Grid accessibility harness</h1>
           <output data-testid="events">{events.join(",")}</output>
 

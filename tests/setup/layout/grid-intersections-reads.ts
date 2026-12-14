@@ -38,6 +38,8 @@ export interface GridIntersectionsReadsTracker {
   pause(): void
   resume(): void
   whilePaused<T>(fn: () => T): T
+  /** Wait for `count` animation frames using the unpatched native rAF so test waits do not count as detector work. */
+  waitFrames(count?: number): Promise<void>
   restore(): void
 }
 
@@ -276,11 +278,14 @@ export function trackGridIntersectionsReads(): GridIntersectionsReadsTracker {
       let cellOwnedObservers = 0
       for (const targets of liveResizeTargets.values()) {
         let watchesGrid = false
+        let watchesOtherGrid = false
         let watchesOwnCell = false
         let watchesOtherInside = false
         for (const t of targets) {
           if (t === gridEl) {
             watchesGrid = true
+          } else if (t.getAttribute("data-slot") === "grid") {
+            watchesOtherGrid = true
           } else if (owningGridOf(t) === gridEl) {
             if (
               t.getAttribute("data-slot") === "grid-cell" &&
@@ -291,6 +296,9 @@ export function trackGridIntersectionsReads(): GridIntersectionsReadsTracker {
               watchesOtherInside = true
             }
           }
+        }
+        if (watchesOtherGrid && !watchesGrid) {
+          continue
         }
         if (watchesGrid || watchesOwnCell || watchesOtherInside) {
           liveResizeObservers += 1
@@ -364,6 +372,20 @@ export function trackGridIntersectionsReads(): GridIntersectionsReadsTracker {
       } finally {
         active = prev
       }
+    },
+    waitFrames(count = 3): Promise<void> {
+      return new Promise((resolve) => {
+        let remaining = count
+        const step = () => {
+          remaining -= 1
+          if (remaining <= 0) {
+            resolve()
+          } else {
+            origRaf.call(window, step)
+          }
+        }
+        origRaf.call(window, step)
+      })
     },
     restore() {
       if (restored) return

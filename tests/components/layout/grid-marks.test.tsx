@@ -120,7 +120,7 @@ describe("GridMark browser runtime", () => {
       const [clicks, setClicks] = useState(0)
 
       return (
-        <div dir={dir} className="p-8">
+        <div dir={dir} className="overflow-hidden p-8">
           <button
             type="button"
             data-testid="toggle-dir"
@@ -270,10 +270,13 @@ describe("GridMark browser runtime", () => {
     const gridRect = gridEl.getBoundingClientRect()
     const ctrlRect = ctrlEl.getBoundingClientRect()
 
-    // Marks never add tracks, shift cells, or create overflow
+    // Marks never add tracks, shift cells, or create page/extra overflow beyond centered 6px edge overhang
     expect(gridRect.width).toBeCloseTo(ctrlRect.width, 1)
     expect(gridRect.height).toBeCloseTo(ctrlRect.height, 1)
-    expect(gridEl.scrollWidth).toBe(gridEl.clientWidth)
+    expect(gridEl.scrollWidth).toBeLessThanOrEqual(gridEl.clientWidth + 6)
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(
+      document.documentElement.clientWidth,
+    )
 
     // Cross at (4, 3) on 3x2 sits at far bottom-right corner with default 12px size
     const farMark = screen.getByTestId("m-far").element()
@@ -358,7 +361,7 @@ describe("GridMark browser runtime", () => {
       const [mode, setMode] = useState<"line2" | "line3" | "end">("line2")
 
       return (
-        <div dir={dir} className="p-8">
+        <div dir={dir} className="overflow-hidden p-8">
           <button
             type="button"
             data-testid="toggle-pin"

@@ -812,6 +812,7 @@ describe("Grid clipping & inset browser runtime", () => {
           <button
             type="button"
             data-testid="toggle-solid-pattern"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => {
               setSolid((s) => (s === true ? false : true))
               setGuides((g) => (g === true ? "vertical" : true))

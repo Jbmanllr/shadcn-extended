@@ -564,7 +564,7 @@ describe("Page composition and Cove browser runtime", () => {
         const [color, setColor] = useState("rgb(15, 23, 42)")
 
         return (
-          <div
+          <main
             style={
               { width: `${width}px`, "--mark-color": color } as CSSProperties
             }
@@ -625,7 +625,7 @@ describe("Page composition and Cove browser runtime", () => {
                 </Grid>
               </Container>
             </Section>
-          </div>
+          </main>
         )
       }
 

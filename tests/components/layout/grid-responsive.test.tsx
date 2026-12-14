@@ -895,6 +895,7 @@ describe("Grid responsive runtime and square tracks", () => {
     }
 
     await page.viewport(800, 700)
+    document.documentElement.style.setProperty("--breakpoint-md", "880px")
     const providerScreen = await render(
       <ResponsiveProvider breakpoints={providerBreakpoints}>
         <ProviderCompareHarness />
@@ -909,6 +910,7 @@ describe("Grid responsive runtime and square tracks", () => {
       "base",
     )
     await providerScreen.unmount()
+    document.documentElement.style.removeProperty("--breakpoint-md")
 
     // 3. Live runtime counter across 3 responsive Grids, edited input/selection/focus across resizes, and 0/1/4px frame width invariance at 448px
     await page.viewport(1024, 800)
@@ -922,6 +924,7 @@ describe("Grid responsive runtime and square tracks", () => {
             <button
               type="button"
               data-testid="live-resize"
+              onMouseDown={(e) => e.preventDefault()}
               onClick={() => setWidth((w) => (w === 448 ? 360 : 448))}
             >
               Resize
@@ -929,6 +932,7 @@ describe("Grid responsive runtime and square tracks", () => {
             <button
               type="button"
               data-testid="live-frame-0"
+              onMouseDown={(e) => e.preventDefault()}
               onClick={() => setFrameWidth("0px")}
             >
               Frame 0
@@ -936,6 +940,7 @@ describe("Grid responsive runtime and square tracks", () => {
             <button
               type="button"
               data-testid="live-frame-4"
+              onMouseDown={(e) => e.preventDefault()}
               onClick={() => setFrameWidth("4px")}
             >
               Frame 4

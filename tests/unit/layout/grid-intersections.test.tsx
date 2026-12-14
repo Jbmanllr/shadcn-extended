@@ -105,6 +105,7 @@ function makeFakeGridElement(options: {
   readonly marks?: readonly {
     readonly x: string | null
     readonly y: string | null
+    readonly styleVars?: Readonly<Record<string, string>>
   }[]
 }): HTMLElement {
   const attrs = new Map<string, string>()
@@ -118,9 +119,15 @@ function makeFakeGridElement(options: {
     const childAttrs = new Map<string, string>([["data-slot", "grid-mark"]])
     if (m.x !== null) childAttrs.set("data-mark-x", m.x)
     if (m.y !== null) childAttrs.set("data-mark-y", m.y)
+    const styleMap = m.styleVars ?? {}
     return {
       getAttribute(name: string) {
         return childAttrs.get(name) ?? null
+      },
+      style: {
+        getPropertyValue(prop: string) {
+          return styleMap[prop] ?? ""
+        },
       },
     }
   })
@@ -570,6 +577,42 @@ describe("GridIntersections geometry engine, insets, clipping, finishes, and pri
     expect([
       ...resolveReservedIntersections(gridResp, 3, 2, 480, 1280),
     ]).toEqual(["4:2"])
+
+    // Real GridMark inline style custom properties (--_mxc-base / --_mxk-base / --_mxc-c-md / --_mxk-c-md)
+    const gridEncodedStyle = makeFakeGridElement({
+      cornerMarks: "crop",
+      responsive: "container",
+      marks: [
+        {
+          x: null,
+          y: null,
+          styleVars: {
+            "--_mxc-base": "2",
+            "--_mxk-base": "3",
+            "--_myc-base": "2",
+            "--_myk-base": "3",
+            "--_mxc-c-md": "1",
+            "--_mxk-c-md": "1",
+            "--_myc-c-md": "1",
+            "--_myk-c-md": "1",
+          },
+        },
+      ],
+    })
+    expect(
+      filterMarksForFinish(
+        snap.points,
+        resolveReservedIntersections(gridEncodedStyle, 3, 2, 320, 1280),
+        "crosshair",
+      ),
+    ).toHaveLength(7)
+    expect(
+      filterMarksForFinish(
+        snap.points,
+        resolveReservedIntersections(gridEncodedStyle, 3, 2, 480, 1280),
+        "crosshair",
+      ),
+    ).toHaveLength(8)
   })
 })
 

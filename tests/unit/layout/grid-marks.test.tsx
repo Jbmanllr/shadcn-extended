@@ -350,7 +350,7 @@ describe("GridMark SSR contract, types, validation, and priority wiring", () => 
         </Grid>,
       )
       expect(warnSpy).toHaveBeenCalled()
-      expect(recoverHtml).toContain("--_mxk-cq:0")
+      expect(recoverHtml).toContain("--_mxk-base:0")
       expect(recoverHtml).toContain("--_mxk-c-md:3")
       expect(recoverHtml).toContain("--_mxc-c-md:4")
       expect(recoverHtml).toContain(

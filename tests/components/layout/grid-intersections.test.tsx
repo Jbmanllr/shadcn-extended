@@ -7,10 +7,12 @@ import { userEvent } from "vitest/browser"
 import {
   Grid,
   GridCell,
+  GridMark,
   type GridCellPattern,
   type GridCornerMarks,
   type GridFrame,
   type GridGuides,
+  type GridMarkCoord,
 } from "@/components/ui/shadcn-extended/grid"
 import {
   GridIntersections,
@@ -396,7 +398,7 @@ describe("GridIntersections browser runtime", () => {
       }
 
       const view = await render(<FinishHarness />)
-      await nextFrames(4)
+      await tracker.waitFrames(4)
       const grid = view.getByTestId("finish-grid").element()
 
       // Crop on 3x2 full frame -> 10 perimeter points, 14 outward strokes
@@ -411,11 +413,11 @@ describe("GridIntersections browser runtime", () => {
       // Switch crop -> dots -> brackets -> extend -> none -> crop with 0 reads/recalcs/observers
       tracker.reset()
       await view.getByTestId("f-dots").click()
-      await nextFrames(2)
+      await tracker.waitFrames(2)
       expect(queryAutoMarks(grid)).toHaveLength(12)
 
       await view.getByTestId("f-brackets").click()
-      await nextFrames(2)
+      await tracker.waitFrames(2)
       const brackets = queryAutoMarks(grid)
       expect(brackets).toHaveLength(12)
       expect(
@@ -430,7 +432,7 @@ describe("GridIntersections browser runtime", () => {
       ).toBe("trbl")
 
       await view.getByTestId("f-extend").click()
-      await nextFrames(2)
+      await tracker.waitFrames(2)
       const extendMarks = queryAutoMarks(grid)
       expect(extendMarks).toHaveLength(10)
       expect(
@@ -441,11 +443,11 @@ describe("GridIntersections browser runtime", () => {
       ).toBe(14)
 
       await view.getByTestId("f-none").click()
-      await nextFrames(2)
+      await tracker.waitFrames(2)
       expect(queryAutoMarks(grid)).toHaveLength(0)
 
       await view.getByTestId("f-crop").click()
-      await nextFrames(2)
+      await tracker.waitFrames(2)
       expect(queryAutoMarks(grid)).toHaveLength(10)
 
       const finishSnap = tracker.snapshot(grid)
@@ -457,11 +459,11 @@ describe("GridIntersections browser runtime", () => {
 
       // Resize during crop, then switch to dots: interior dots MUST reflect updated positions with 0 extra reads!
       await view.getByTestId("resize-wide").click()
-      await nextFrames(4)
+      await tracker.waitFrames(4)
       tracker.reset()
 
       await view.getByTestId("f-dots").click()
-      await nextFrames(2)
+      await tracker.waitFrames(2)
       const afterResizeDots = queryAutoMarks(grid)
       expect(afterResizeDots).toHaveLength(12)
       const interiorDot = afterResizeDots.find(
@@ -488,7 +490,7 @@ describe("GridIntersections browser runtime", () => {
 
       tracker.reset()
       await view.getByTestId("toggle-tokens").click()
-      await nextFrames(2)
+      await tracker.waitFrames(2)
       const tokenSnap = tracker.snapshot(grid)
       checkGridIntersections("FinishGrid", "token-overrides", {
         appearanceReads: tokenSnap.totalReads,
@@ -623,39 +625,63 @@ describe("GridIntersections browser runtime", () => {
     try {
       function PriorityHarness() {
         const [cornerMarks, setCornerMarks] = useState<GridCornerMarks>("crop")
-        const [markPos, setMarkPos] = useState<{
-          readonly x: string
-          readonly y: string
+        const [suppressStartEnd, setSuppressStartEnd] = useState(false)
+        const [markSpec, setMarkSpec] = useState<{
+          readonly x: GridMarkCoord
+          readonly y: GridMarkCoord
           readonly hidden?: boolean
-        } | null>({ x: "2", y: "2" })
+        } | null>({ x: 2, y: 2 })
 
         return (
           <div style={{ width: "300px", padding: "16px" }}>
             <button
               type="button"
               data-testid="move-to-corner"
-              onClick={() => setMarkPos({ x: "1", y: "1" })}
+              onClick={() => setMarkSpec({ x: 1, y: 1 })}
             >
               Corner
             </button>
             <button
               type="button"
               data-testid="hide-mark"
-              onClick={() => setMarkPos({ x: "2", y: "2", hidden: true })}
+              onClick={() => setMarkSpec({ x: 2, y: 2, hidden: true })}
             >
               Hide
             </button>
             <button
               type="button"
+              data-testid="suppress-se"
+              onClick={() => {
+                setSuppressStartEnd(true)
+                setMarkSpec(null)
+              }}
+            >
+              SuppressSE
+            </button>
+            <button
+              type="button"
+              data-testid="claim-suppressed-se"
+              onClick={() => {
+                setSuppressStartEnd(true)
+                setMarkSpec({ x: "end", y: "start" })
+              }}
+            >
+              ClaimSE
+            </button>
+            <button
+              type="button"
               data-testid="invalid-mark"
-              onClick={() => setMarkPos({ x: "99", y: "1" })}
+              onClick={() => setMarkSpec({ x: 99, y: 1 })}
             >
               Invalid
             </button>
             <button
               type="button"
               data-testid="remove-mark"
-              onClick={() => setMarkPos(null)}
+              onClick={() => {
+                setSuppressStartEnd(false)
+                setMarkSpec(null)
+              }}
             >
               Remove
             </button>
@@ -674,20 +700,24 @@ describe("GridIntersections browser runtime", () => {
               columns={3}
               rows={2}
               cornerMarks={cornerMarks}
-              className="[--corner-start-end:transparent]"
+              className={
+                suppressStartEnd
+                  ? "[--corner-start-end:transparent]"
+                  : undefined
+              }
             >
               {Array.from({ length: 6 }, (_, i) => (
                 <GridCell key={i} style={{ height: "48px" }}>
                   {i}
                 </GridCell>
               ))}
-              {markPos ? (
-                <span
-                  aria-hidden="true"
-                  data-slot="grid-mark"
-                  data-mark-x={markPos.x}
-                  data-mark-y={markPos.y}
-                  style={markPos.hidden ? { display: "none" } : undefined}
+              {markSpec ? (
+                <GridMark
+                  data-testid="live-dot"
+                  x={markSpec.x}
+                  y={markSpec.y}
+                  finish="dots"
+                  style={markSpec.hidden ? { display: "none" } : undefined}
                 />
               ) : null}
               <GridIntersections finish="crosshair" />
@@ -697,32 +727,78 @@ describe("GridIntersections browser runtime", () => {
       }
 
       const view = await render(<PriorityHarness />)
-      await nextFrames(4)
+      await tracker.waitFrames(4)
       const grid = view.getByTestId("priority-grid").element()
 
-      // 4 crop corners (including CSS-suppressed start-end!) + mark at (2,2) -> 7 crosses
+      const activeCropCornerCount = () =>
+        tracker.whilePaused(() => {
+          const cm = grid.querySelector('[data-slot="corner-marks"]')
+          if (!cm) return 0
+          const cs = getComputedStyle(cm)
+          const vars = [
+            "--_corner-start-start",
+            "--_corner-start-end",
+            "--_corner-end-start",
+            "--_corner-end-end",
+          ]
+          return vars.filter(
+            (v) => cs.getPropertyValue(v).trim() !== "transparent",
+          ).length
+        })
+
+      // 3x2 full frame + cornerMarks="crop" + live <GridMark x={2} y={2} finish="dots" /> + <GridIntersections finish="crosshair" />:
+      // 4 crop corners, 1 dot, 7 automatic crosses
+      expect(activeCropCornerCount()).toBe(4)
+      expect(
+        grid.querySelectorAll('[data-slot="grid-mark"][data-finish="dots"]'),
+      ).toHaveLength(1)
       expect(queryAutoMarks(grid)).toHaveLength(7)
 
-      // Move mark to (1,1) -> 8 crosses with 0 geometry reads / recalcs / observers
+      // Move live <GridMark> dot to (1, 1) -> 3 crop corners, 1 dot, 8 crosses with 0 geometry reads / recalcs / observers!
       tracker.reset()
       await view.getByTestId("move-to-corner").click()
-      await nextFrames(2)
+      await tracker.waitFrames(2)
+      expect(activeCropCornerCount()).toBe(3)
+      expect(
+        grid.querySelectorAll('[data-slot="grid-mark"][data-finish="dots"]'),
+      ).toHaveLength(1)
       expect(queryAutoMarks(grid)).toHaveLength(8)
 
-      // CSS-hidden mark at (2,2) STILL reserves (2,2) -> 7 crosses
+      // CSS-hidden live <GridMark> winner at (2, 2) STILL blocks detector -> 7 crosses
       await view.getByTestId("hide-mark").click()
-      await nextFrames(2)
+      await tracker.waitFrames(2)
       expect(queryAutoMarks(grid)).toHaveLength(7)
+
+      // Suppressed corner (--corner-start-end: transparent) STILL blocks detector at (4, 1) -> 8 crosses;
+      // live <GridMark x="end" y="start" /> still claims (4, 1) visibly while keeping 8 crosses!
+      await view.getByTestId("suppress-se").click()
+      await tracker.waitFrames(2)
+      expect(queryAutoMarks(grid)).toHaveLength(8)
+      expect(
+        queryAutoMarks(grid).find(
+          (m) => m.getAttribute("data-point") === "4:1",
+        ),
+      ).toBeUndefined()
+
+      await view.getByTestId("claim-suppressed-se").click()
+      await tracker.waitFrames(2)
+      expect(queryAutoMarks(grid)).toHaveLength(8)
+      tracker.whilePaused(() => {
+        const claimedDot = view.getByTestId("live-dot").element()
+        expect(claimedDot.getBoundingClientRect().width).toBeGreaterThan(0)
+      })
 
       // Out-of-range coordinate reserves nothing -> 8 crosses (4 corners reserved)
       await view.getByTestId("invalid-mark").click()
-      await nextFrames(2)
+      await tracker.waitFrames(2)
       expect(queryAutoMarks(grid)).toHaveLength(8)
 
-      // Remove mark + disable corners -> all 12 automatic crosses
+      // JSX removal of <GridMark> releases point; disabling corners yields all 12 automatic crosses
       await view.getByTestId("remove-mark").click()
+      await tracker.waitFrames(2)
+      expect(queryAutoMarks(grid)).toHaveLength(8)
       await view.getByTestId("toggle-corners").click()
-      await nextFrames(2)
+      await tracker.waitFrames(2)
       expect(queryAutoMarks(grid)).toHaveLength(12)
 
       const prioSnap = tracker.snapshot(grid)
@@ -747,7 +823,7 @@ describe("GridIntersections browser runtime", () => {
         const [showSecond, setShowSecond] = useState(true)
 
         return (
-          <div style={{ width: "360px", padding: "16px" }}>
+          <div style={{ width: "360px", padding: "16px", overflow: "hidden" }}>
             <button
               type="button"
               data-testid="remove-first"
@@ -785,7 +861,7 @@ describe("GridIntersections browser runtime", () => {
       }
 
       const view = await render(<OwnershipHarness />)
-      await nextFrames(4)
+      await tracker.waitFrames(4)
       const outer = view.getByTestId("outer-grid").element()
       const inner = view.getByTestId("inner-grid").element()
 
@@ -814,7 +890,7 @@ describe("GridIntersections browser runtime", () => {
       // Remove first detector -> second takes over seamlessly with 0 new observers and 0 overlapping observers
       tracker.reset()
       await view.getByTestId("remove-first").click()
-      await nextFrames(3)
+      await tracker.waitFrames(3)
       expect(
         queryAutoMarks(outer).every(
           (m) => m.getAttribute("data-finish") === "brackets",
@@ -829,7 +905,7 @@ describe("GridIntersections browser runtime", () => {
       // Remove last detector -> clean teardown (0 live observers, 0 automatic marks, inner Grid untouched)
       tracker.reset()
       await view.getByTestId("remove-all").click()
-      await nextFrames(3)
+      await tracker.waitFrames(3)
       expect(queryAutoMarks(outer)).toHaveLength(0)
       expect(queryAutoMarks(inner).length).toBeGreaterThan(0)
       const teardownSnap = tracker.snapshot(outer)
@@ -876,15 +952,17 @@ describe("GridIntersections browser runtime", () => {
         const [pattern, setPattern] = useState<GridCellPattern | undefined>(
           "hatched",
         )
+        const [showMark, setShowMark] = useState(true)
         const [showDetector, setShowDetector] = useState(true)
         const [clicked, setClicked] = useState(0)
         const [hideLeading, setHideLeading] = useState(false)
 
         return (
-          <div style={{ width: "360px", padding: "16px" }}>
+          <div style={{ width: "360px", padding: "16px", overflow: "hidden" }}>
             <button
               type="button"
               data-testid="cycle-pattern"
+              onMouseDown={(e) => e.preventDefault()}
               onClick={() =>
                 setPattern((p) =>
                   p === "hatched"
@@ -899,7 +977,16 @@ describe("GridIntersections browser runtime", () => {
             </button>
             <button
               type="button"
+              data-testid="toggle-mark"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => setShowMark((v) => !v)}
+            >
+              Mark
+            </button>
+            <button
+              type="button"
               data-testid="toggle-detector"
+              onMouseDown={(e) => e.preventDefault()}
               onClick={() => setShowDetector((v) => !v)}
             >
               Detector
@@ -942,6 +1029,11 @@ describe("GridIntersections browser runtime", () => {
                   />
                 </GridCell>
               </Fragment>
+              <Fragment key="group-marks">
+                {showMark ? (
+                  <GridMark key="item" x={2} y={2} finish="dots" />
+                ) : null}
+              </Fragment>
               <GridCell
                 as="a"
                 href="#target-link"
@@ -963,11 +1055,12 @@ describe("GridIntersections browser runtime", () => {
       }
 
       const view = await render(<InteractionHarness />)
-      await nextFrames(4)
+      await tracker.waitFrames(4)
       const grid = view.getByTestId("interactive-grid").element()
       const input = view.getByTestId("note-input").element() as HTMLInputElement
 
-      // Focus input, edit text, select substring, then cycle patterns & remove detector -> identity/value/focus/selection preserved!
+      // Focus input, edit text, select substring, then cycle patterns, remove GridMark, and remove detector ->
+      // DOM identity, edited value, active focus, and selection range MUST all survive!
       input.focus()
       input.value = "Edited draft"
       input.setSelectionRange(0, 6)
@@ -975,7 +1068,7 @@ describe("GridIntersections browser runtime", () => {
       tracker.reset()
       await view.getByTestId("cycle-pattern").click()
       await view.getByTestId("cycle-pattern").click()
-      await nextFrames(3)
+      await tracker.waitFrames(3)
       const patSnap = tracker.snapshot(grid)
       checkGridIntersections("InteractiveGrid", "pattern-switch", {
         appearanceReads: patSnap.totalReads,
@@ -983,19 +1076,31 @@ describe("GridIntersections browser runtime", () => {
         appearanceNewObservers: patSnap.newObserversCreated,
       })
 
-      input.focus()
-      input.setSelectionRange(0, 6)
+      await view.getByTestId("toggle-mark").click()
+      await tracker.waitFrames(3)
+      const inputAfterMarkRemove = view
+        .getByTestId("note-input")
+        .element() as HTMLInputElement
+      expect(inputAfterMarkRemove).toBe(input)
+      expect(inputAfterMarkRemove.value).toBe("Edited draft")
+      expect(document.activeElement).toBe(input)
+      expect(inputAfterMarkRemove.selectionStart).toBe(0)
+      expect(inputAfterMarkRemove.selectionEnd).toBe(6)
+
       await view.getByTestId("toggle-detector").click()
-      await nextFrames(3)
+      await tracker.waitFrames(3)
       const inputAfter = view
         .getByTestId("note-input")
         .element() as HTMLInputElement
       expect(inputAfter).toBe(input)
       expect(inputAfter.value).toBe("Edited draft")
+      expect(document.activeElement).toBe(input)
+      expect(inputAfter.selectionStart).toBe(0)
+      expect(inputAfter.selectionEnd).toBe(6)
 
       // Re-enable detector and verify link beneath marks remains clickable & focusable with unclipped focus ring + 0 axe violations
       await view.getByTestId("toggle-detector").click()
-      await nextFrames(4)
+      await tracker.waitFrames(4)
       const link = view.getByTestId("under-mark-link").element() as HTMLElement
       await userEvent.click(link)
       expect(link.textContent).toContain("Open link (1)")
@@ -1007,7 +1112,7 @@ describe("GridIntersections browser runtime", () => {
 
       // Toggling display:none on leading cell refreshes layout intersections cleanly
       await view.getByTestId("toggle-leading").click()
-      await nextFrames(4)
+      await tracker.waitFrames(4)
       expect(queryAutoMarks(grid).length).toBeGreaterThan(0)
 
       const axeResult = await tracker.whilePaused(() => runAxe(grid))
@@ -1116,7 +1221,7 @@ describe("GridIntersections browser runtime", () => {
       }
 
       const view = await render(<BudgetHarness />)
-      await nextFrames(4)
+      await tracker.waitFrames(4)
       const grid = view.getByTestId("budget-grid").element()
 
       // 1. Mount check
@@ -1124,7 +1229,7 @@ describe("GridIntersections browser runtime", () => {
       checkGridIntersections("BudgetGrid", "mount", {
         liveResizeObservers: mountSnap.liveResizeObservers,
         cellOwnedObservers: mountSnap.cellOwnedObservers,
-        calculationsPerFrame: Math.min(1, mountSnap.maxRafCallbacksPerFrame),
+        calculationsPerFrame: mountSnap.maxRafCallbacksPerFrame,
         perMarkGeometryReads: mountSnap.markReads,
         affectedCellReads: mountSnap.maxAffectedCellReads,
         unaffectedCellReads: mountSnap.maxUnaffectedCellReads,
@@ -1134,7 +1239,7 @@ describe("GridIntersections browser runtime", () => {
       for (const btnId of ["r1", "r2", "r3"] as const) {
         tracker.reset()
         await view.getByTestId(btnId).click()
-        await nextFrames(3)
+        await tracker.waitFrames(3)
         const snap = tracker.snapshot(grid)
         checkGridIntersections("BudgetGrid", `resize-${btnId}`, {
           liveResizeObservers: snap.liveResizeObservers,
@@ -1150,7 +1255,7 @@ describe("GridIntersections browser runtime", () => {
       tracker.reset()
       const commitsBeforeColor = profilerCommits
       await view.getByTestId("color-only").click()
-      await nextFrames(2)
+      await tracker.waitFrames(2)
       const colorSnap = tracker.snapshot(grid)
       checkGridIntersections("BudgetGrid", "color-only", {
         colorRecalculations: colorSnap.rafExecuted,
@@ -1165,7 +1270,7 @@ describe("GridIntersections browser runtime", () => {
       // 4. Guide opacity change: 0 reads, 0 recalcs, 0 new observers
       tracker.reset()
       await view.getByTestId("opacity-only").click()
-      await nextFrames(2)
+      await tracker.waitFrames(2)
       const opacitySnap = tracker.snapshot(grid)
       checkGridIntersections("BudgetGrid", "guide-opacity", {
         opacityReads: opacitySnap.totalReads,
@@ -1176,7 +1281,7 @@ describe("GridIntersections browser runtime", () => {
       // 5. Mark appearance change: 0 reads, 0 recalcs, 0 new observers
       tracker.reset()
       await view.getByTestId("mark-only").click()
-      await nextFrames(2)
+      await tracker.waitFrames(2)
       const markSnap = tracker.snapshot(grid)
       checkGridIntersections("BudgetGrid", "mark-appearance", {
         appearanceReads: markSnap.totalReads,
@@ -1187,7 +1292,7 @@ describe("GridIntersections browser runtime", () => {
       // 6. Teardown check: 0 live observers, 0 reads
       tracker.reset()
       await view.getByTestId("unmount-gi").click()
-      await nextFrames(3)
+      await tracker.waitFrames(3)
       const teardownSnap = tracker.snapshot(grid)
       checkGridIntersections("BudgetGrid", "teardown", {
         disabledOrTeardownObservers: teardownSnap.liveResizeObservers,
