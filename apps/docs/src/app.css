@@ -265,6 +265,30 @@
   z-index: 1;
 }
 
+/* Standalone hatched and dotted backgrounds shared with GridCell pattern attributes (ADR-0032; mirrors patterns manifest "css") */
+@layer components {
+  :where(.pattern-hatched, [data-slot="grid-cell"][data-pattern="hatched"]) {
+    background-image: repeating-linear-gradient(
+      var(--hatch-angle, 315deg),
+      var(--pattern-color, var(--border)) 0 var(--pattern-stroke, 1px),
+      transparent var(--pattern-stroke, 1px) var(--pattern-size, 10px)
+    );
+    background-size: auto;
+    background-position: center;
+  }
+
+  :where(.pattern-dotted, [data-slot="grid-cell"][data-pattern="dotted"]) {
+    background-image: radial-gradient(
+      circle,
+      var(--pattern-color, var(--border))
+        calc(var(--pattern-stroke, 1px) - 0.5px),
+      transparent calc(var(--pattern-stroke, 1px) + 0.5px)
+    );
+    background-size: var(--pattern-size, 10px) var(--pattern-size, 10px);
+    background-position: center;
+  }
+}
+
 /* Zero open/close animation on global ⌘K site search dialog and its backdrop */
 [data-slot="dialog-overlay"]:has(~ [data-site-search-dialog]),
 [data-slot="sheet-overlay"]:has(~ [data-site-search-dialog]),

@@ -988,4 +988,33 @@ describe("Section browser runtime", () => {
 
     await view.unmount()
   })
+
+  it("supports opting into standalone pattern-hatched on Section while keeping section free of pattern dependencies", async () => {
+    const view = await render(
+      <div style={{ width: "420px" }}>
+        <Section
+          as="div"
+          rules
+          className="pattern-hatched bg-card p-6"
+          data-testid="hatched-section"
+        >
+          <p>Hatched band content</p>
+        </Section>
+      </div>,
+    )
+
+    const band = document.querySelector<HTMLElement>(
+      '[data-testid="hatched-section"]',
+    )!
+    expect(band.dataset.slot).toBe("section")
+    expect(band.children).toHaveLength(1)
+    expect(getComputedStyle(band).backgroundImage).toContain(
+      "repeating-linear-gradient",
+    )
+    expect(getComputedStyle(band, "::before").borderTopWidth).toBe("1px")
+    expect(getComputedStyle(band, "::after").borderBottomWidth).toBe("1px")
+    expect(band.getBoundingClientRect().width).toBeCloseTo(420, 1)
+
+    await view.unmount()
+  })
 })

@@ -39,6 +39,80 @@ Using the general sibling combinator `~` (instead of adjacent `+`) handles Base 
 - **Right-to-left layouts.** Logical spacing utilities such as `ps-*`, `pe-*`, `ms-*` and `me-*` follow `dir="rtl"`. The Nova Dialog and Sheet keep their close buttons on the right. The `left` and `right` **Edge Directions** for Drawers, Sheets and Navbar are physical viewport edges. Choose the opposite edge explicitly if your layout calls for it.
 - **Touch targets and reduced motion.** With `adaptive-overlay-css`, a coarse pointer enables a `::after` hit area on direct Dialog and Sheet close buttons. Its minimum width and height are `2.75rem` (44 px at a 16 px root size). The button keeps its visual size. The Dialog backdrop skips animations and transitions when the visitor prefers reduced motion.
 
+## Background Patterns (`patterns`)
+
+`patterns` is a standalone, CSS-only `registry:style` item that adds hatched and dotted background treatments on first paint with zero JavaScript, React wrappers, measurements, or theme tokens. Each low-specificity rule is shared between the utility class (`.pattern-hatched`, `.pattern-dotted`) and the matching `GridCell` attribute (`[data-slot="grid-cell"][data-pattern="hatched"]`, `[data-slot="grid-cell"][data-pattern="dotted"]`). Unrelated elements with a `data-pattern` attribute stay plain.
+
+<InstallTabs name="patterns" />
+
+### Manual CSS
+
+If you install manually instead of using the CLI, add the exact same rules to your global stylesheet (`src/index.css` or `app/globals.css`):
+
+```css
+@layer components {
+  :where(.pattern-hatched, [data-slot="grid-cell"][data-pattern="hatched"]) {
+    background-image: repeating-linear-gradient(
+      var(--hatch-angle, 315deg),
+      var(--pattern-color, var(--border)) 0 var(--pattern-stroke, 1px),
+      transparent var(--pattern-stroke, 1px) var(--pattern-size, 10px)
+    );
+    background-size: auto;
+    background-position: center;
+  }
+
+  :where(.pattern-dotted, [data-slot="grid-cell"][data-pattern="dotted"]) {
+    background-image: radial-gradient(
+      circle,
+      var(--pattern-color, var(--border))
+        calc(var(--pattern-stroke, 1px) - 0.5px),
+      transparent calc(var(--pattern-stroke, 1px) + 0.5px)
+    );
+    background-size: var(--pattern-size, 10px) var(--pattern-size, 10px);
+    background-position: center;
+  }
+}
+```
+
+### Inherited Tokens & CSS Overrides
+
+All four custom properties inherit from any ancestor and resolve locally where the background paints, so light and dark subtrees follow their local `--border` color automatically:
+
+| Custom property    | Default         | Scope                                               |
+| ------------------ | --------------- | --------------------------------------------------- |
+| `--pattern-color`  | `var(--border)` | Stroke or dot color (gaps stay transparent)         |
+| `--pattern-size`   | `10px`          | Repeat spacing for both diagonal lines and dot grid |
+| `--pattern-stroke` | `1px`           | Line width for hatching and dot radius              |
+| `--hatch-angle`    | `315deg`        | Diagonal angle for hatching only (dots stay fixed)  |
+
+Because the rules live in `@layer components` with `:where(...)` specificity, ordinary utilities or theme rules can hide and restore either texture on the same host (for example `bg-none`, `dark:bg-none`, or `[--pattern-color:transparent]`) without unmounting content or losing focus.
+
+### Native & Layout Host Examples
+
+Apply `pattern-hatched` or `pattern-dotted` directly to native HTML elements. Spaces between strokes or dots stay transparent so the host background color shows through:
+
+```tsx
+<div className="pattern-hatched bg-muted/40 p-6">
+  Full-width hatched band
+</div>
+
+<a
+  href="/changelog"
+  className="pattern-dotted inline-flex items-center rounded-md border bg-background px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring"
+>
+  Read changelog
+</a>
+
+<button
+  type="button"
+  className="pattern-hatched inline-flex items-center rounded-md border bg-background px-4 py-2 text-sm font-medium [--hatch-angle:45deg] [--pattern-size:12px]"
+>
+  Preview action
+</button>
+```
+
+Install `patterns` explicitly when decorating ordinary HTML, a full-width `Section`, or a width-limited `Container` (for example `<Section className="pattern-hatched">` or `<Container className="pattern-dotted">`). Installing `grid` includes `patterns` automatically for `<GridCell pattern="hatched" />` and `<GridCell pattern="dotted" />`.
+
 <RelatedComponents
   names={["drawer-keyboard-shell", "alert-drawer", "navbar"]}
 />

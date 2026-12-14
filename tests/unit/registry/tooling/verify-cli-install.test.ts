@@ -1183,6 +1183,7 @@ describe("verify-cli-install helpers", () => {
       registryObj,
     })
     expect(tier1T2FromAll.map((f) => f.name)).toEqual([
+      "patterns-standard",
       "adaptive-dialog-sheet-css-standard",
       "adaptive-dialog-sheet-css-tilde",
       "section-standard",

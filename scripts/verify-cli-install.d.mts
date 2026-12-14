@@ -9,7 +9,6 @@ export interface TargetRegistryItems {
 export interface RequiredCssRuleSpec {
   readonly atRules?: readonly string[] | undefined
   readonly selector: string
-  readonly maxOccurrences?: number | undefined
   readonly declarations?: Readonly<Record<string, string>> | undefined
 }
 
@@ -131,7 +130,7 @@ export interface IsolatedCapabilityFixtureSpec {
   readonly name: string
   readonly itemName?: string | undefined
   readonly itemNames?: readonly string[] | undefined
-  readonly itemKind?: "ui" | "hook" | undefined
+  readonly itemKind?: "ui" | "hook" | "style" | undefined
   readonly style?: string | undefined
   readonly aliasMode?: "standard" | "tilde" | undefined
   readonly requiredBasenames: readonly string[]
@@ -141,8 +140,11 @@ export interface IsolatedCapabilityFixtureSpec {
   readonly forbidPackageJsonDeps?: readonly string[] | undefined
   readonly requiredCssRules?: readonly RequiredCssRuleSpec[] | undefined
   readonly forbiddenCssSelectors?: readonly string[] | undefined
-  readonly initialConsumerCss?: string | undefined
   readonly includeBaseShadcnDeps?: boolean | undefined
+  readonly initialCss?: string | undefined
+  readonly expectZeroNewFiles?: boolean | undefined
+  readonly expectUnchangedPackages?: boolean | undefined
+  readonly expectManualCssParity?: boolean | undefined
   readonly installHostIconLibraryForTypecheck?: boolean | undefined
   readonly smokeSourceFactory?:
     ((componentsJson: FixtureConfig["componentsJson"]) => string) | undefined
@@ -181,6 +183,8 @@ export function buildMenuListSmokeSource(
 export function buildNavListSmokeSource(
   componentsJson: FixtureConfig["componentsJson"],
 ): string
+
+export function buildPatternsSmokeSource(): string
 
 export function buildNavbarSmokeSource(
   componentsJson: FixtureConfig["componentsJson"],

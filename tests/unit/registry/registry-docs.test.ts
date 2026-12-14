@@ -121,6 +121,7 @@ describe("Registry documentation & metadata coverage", () => {
     expect(publicUiNames.length).toBeGreaterThan(0)
     expect(publicHookNames.length).toBeGreaterThan(0)
     expect(styleNames).toContain("adaptive-overlay-css")
+    expect(styleNames).toContain("patterns")
     expect(demoNames.length).toBeGreaterThan(0)
 
     // Dynamic catalog counts in README.md and public/llms.txt
@@ -523,7 +524,7 @@ describe("Shared llms catalog renderer & registry:sync integration", () => {
     expect(appendix).toContain(`${registry.items.length} Registry Items`)
     expect(appendix).toContain("24 Public UI Components")
     expect(appendix).toContain("13 Public Hooks")
-    expect(appendix).toContain("1 Opt-in Functional Style")
+    expect(appendix).toContain("2 Opt-in Functional Styles")
     expect(appendix).toContain("24 Runnable Demos")
 
     const multiStyleAppendix = renderLlmsCatalogAppendix({

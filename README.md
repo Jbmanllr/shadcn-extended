@@ -1,6 +1,6 @@
 # shadcn-extended
 
-shadcn-extended adapts [Base UI](https://base-ui.com) components to viewport width and input capability. The [shadcn/ui](https://ui.shadcn.com) Style Target, `shadcn-extended`, ships 88 registry items. These include 24 public UI components, 13 public hooks, 24 runnable demos and one opt-in style (`adaptive-overlay-css`). The remaining dependencies are 10 internal UI items and 16 libraries.
+shadcn-extended adapts [Base UI](https://base-ui.com) components to viewport width and input capability. The [shadcn/ui](https://ui.shadcn.com) Style Target, `shadcn-extended`, ships 89 registry items. These include 24 public UI components, 13 public hooks, 24 runnable demos and 2 opt-in styles (`adaptive-overlay-css`, `patterns`). The remaining dependencies are 10 internal UI items and 16 libraries.
 
 > **Status:** Pre-release. Requires a `shadcn/ui` Base UI (`base-*`) project targeting `@base-ui/react`. Zero `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.
 
@@ -76,9 +76,10 @@ shadcn-extended installs UI files in the `shadcn-extended/` subdirectory of your
 - `use-nav-indicator` (Tier 3)
 - `use-virtual-keyboard` (Tier 3)
 
-### Opt-in Functional Styles (1 style)
+### Opt-in Functional Styles (2 styles)
 
 - `adaptive-overlay-css` (Tier 1) — zero-JS functional overlay CSS for stock `Dialog`/`Sheet` compositions without `DrawerKeyboardShell` (pulled transitively by `drawer-keyboard-shell`)
+- `patterns` (Tier 1) — standalone CSS-only hatched and dotted background utilities (`.pattern-hatched`, `.pattern-dotted`) shared with `GridCell` pattern attributes
 
 ## Documentation & Agent Discovery
 

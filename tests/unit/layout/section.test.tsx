@@ -537,7 +537,6 @@ describe("Section SSR markup, polymorphism, reserved attributes, and edge budget
     const manualRules = Object.entries(manifest.css ?? {}).map(
       ([selector, declarations]) => ({
         selector,
-        maxOccurrences: 1,
         declarations: declarations as Readonly<Record<string, string>>,
       }),
     )
@@ -549,7 +548,7 @@ describe("Section SSR markup, polymorphism, reserved attributes, and edge budget
     expect(
       validateInstalledConsumerCss(`${manualCss}\n${manualCss}`, {
         requiredCssRules: manualRules,
-      }).some((err) => err.includes("duplicated selector")),
+      }).some((err) => err.includes("duplicate rule")),
     ).toBe(true)
   })
 
