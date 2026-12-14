@@ -129,6 +129,14 @@ function buildScriptsDisabledSrcDoc(): string {
       <GridCell key={i} style={{ minHeight: 30 }} />
     ))
   }
+  function WideCards() {
+    return (
+      <>
+        <GridCell colSpan={2} />
+        <GridCell colSpan={2} />
+      </>
+    )
+  }
   function Cards({ plain }: { plain: boolean }) {
     return Array.from({ length: 11 }, (_, i) =>
       plain ? (
@@ -193,15 +201,27 @@ function buildScriptsDisabledSrcDoc(): string {
         <GridCell colStart={1} rowStart={1} colSpan={2} solid />
         <Group count={3} />
       </Grid>
-      <Grid
-        id="irregular"
-        columns={2}
-        guides="horizontal"
-        frame={false}
-        style={{ gridAutoRows: "30px 40px 60px", rowGap: 10 }}
-      >
-        <Group count={12} />
-      </Grid>
+      <div id="uneven" style={{ display: "flex", alignItems: "start" }}>
+        {["irregular", "hinted", "spanning"].map((id) => (
+          <Grid
+            key={id}
+            id={id}
+            columns={2}
+            guideRows={id === "irregular" ? undefined : 6}
+            guides={id === "irregular" ? "horizontal" : true}
+            segmentedGuides={id !== "irregular"}
+            frame={false}
+            style={{
+              width: 110,
+              gridAutoRows: "30px 40px 60px",
+              rowGap: 10,
+              paddingBlockEnd: id === "spanning" ? "10%" : undefined,
+            }}
+          >
+            {id === "spanning" ? <WideCards /> : <Group count={12} />}
+          </Grid>
+        ))}
+      </div>
       <Grid
         id="ssr-grid"
         columns={3}
@@ -263,8 +283,8 @@ function buildScriptsDisabledSrcDoc(): string {
   }
   * { box-sizing: border-box; }
   body { margin: 20px; background: var(--background); color: var(--foreground); font: 12px/1.2 sans-serif; }
-  #opaque, #cards, #irregular, #banner { --guide-width: 2px; --guide-color: red; --guide-horizontal-inset-start: 10%; }
-  #cards { --guide-vertical-color: blue; --guide-vertical-inset: 5px; }
+  #opaque, #cards, #uneven, #banner { --guide-width: 2px; --guide-color: red; --guide-horizontal-inset-start: 10%; }
+  #cards, #uneven { --guide-vertical-color: blue; --guide-vertical-inset: 5px; }
   #cards [role=listitem] { position: relative; min-height: 25px; }
   #cards [role=listitem]::after { content: "x"; color: transparent; }
   ${css}
@@ -1045,6 +1065,25 @@ describe("Grid browser runtime", () => {
       expect(paintedRows("irregular")).toEqual([
         34, 35, 84, 85, 154, 155, 194, 195, 244, 245,
       ])
+      expect(paintedRows("hinted")).toEqual(paintedRows("irregular"))
+      expect(paintedRows("spanning")).toEqual([34, 35])
+      const spanning = doc.getElementById("spanning")!.getBoundingClientRect()
+      expect(spanning.height).toBeCloseTo(113.1, 1)
+      const center = ctx.getImageData(
+        iframe.clientLeft + spanning.x + 55,
+        iframe.clientTop + spanning.y,
+        1,
+        spanning.height,
+      ).data
+      const segments = Array.from(
+        { length: spanning.height },
+        (_, y) => center[4 * y] < 30,
+      )
+      expect(
+        segments.flatMap((on, y) =>
+          on !== (segments[y - 1] ?? false) ? [y] : [],
+        ),
+      ).toEqual([5, 30, 40, 108])
       expect(paintedRows("banner")).toEqual([39, 40, 79, 80])
       const ssrGrid = doc.getElementById("ssr-grid")!
       expect(ssrGrid).not.toBeNull()

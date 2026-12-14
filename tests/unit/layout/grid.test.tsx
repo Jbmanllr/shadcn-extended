@@ -457,6 +457,36 @@ describe("Grid SSR markup, polymorphism, placement, and validation", () => {
     expect(implicitCounts.gutterRefs).toBe(0)
   })
 
+  it("prepares guide rows without declaring tracks or removing known boundaries", () => {
+    function Group() {
+      return <GridCell colSpan={2} />
+    }
+    const html = renderToStaticMarkup(
+      <Grid columns={2} guideRows={6} segmentedGuides>
+        <Group />
+      </Grid>,
+    )
+    expect(countGridMarkup(html, 1, 1)).toMatchObject({
+      horizontalGuides: 10,
+      verticalGuides: 6,
+      scopeWrappers: 0,
+    })
+    expect(html).not.toMatch(/guiderows|--_grid-rows/i)
+    const minimum = renderToStaticMarkup(
+      <Grid columns={2} rows={3} guideRows={1} />,
+    )
+    expect(countGridMarkup(minimum, 1, 0).horizontalGuides).toBe(2)
+    const empty = renderToStaticMarkup(<Grid guideRows={6} />)
+    expect(countGridMarkup(empty, 1, 0)).toMatchObject({
+      totalGuides: 0,
+      gutterRefs: 0,
+    })
+    const vertical = renderToStaticMarkup(
+      <Grid columns={2} guides="vertical" guideRows={6} />,
+    )
+    expect(countGridMarkup(vertical, 1, 0).totalGuides).toBe(1)
+  })
+
   it("warns in development only on invalid numeric inputs and applies ADR-0032 fallbacks while retaining content", () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
     try {
@@ -470,7 +500,7 @@ describe("Grid SSR markup, polymorphism, placement, and validation", () => {
       ]
       for (const bad of invalidValues) {
         const html = renderToString(
-          <Grid columns={bad} rows={bad}>
+          <Grid columns={bad} rows={bad} guideRows={bad}>
             <GridCell colStart={bad} rowStart={bad} colSpan={bad} rowSpan={bad}>
               Kept
             </GridCell>
@@ -479,7 +509,9 @@ describe("Grid SSR markup, polymorphism, placement, and validation", () => {
         expect(html).toContain("Kept")
         expect(html).toContain("--_grid-cols:1")
         expect(html).not.toContain("--_grid-rows:")
+        expect(countGridMarkup(html, 1, 1).totalGuides).toBe(0)
       }
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("guideRows"))
       expect(warnSpy.mock.calls.length).toBeGreaterThanOrEqual(
         invalidValues.length * 4,
       )
@@ -489,7 +521,7 @@ describe("Grid SSR markup, polymorphism, placement, and validation", () => {
       process.env.NODE_ENV = "production"
       try {
         const prodHtml = renderToString(
-          <Grid columns={0} rows={-1}>
+          <Grid columns={0} rows={-1} guideRows={Object.create(null)}>
             <GridCell
               colStart={0}
               rowStart={1.5}

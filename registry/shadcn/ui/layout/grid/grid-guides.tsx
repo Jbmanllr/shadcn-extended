@@ -5,9 +5,29 @@ import type { GridAxis } from "@/components/ui/shadcn-extended/grid-types"
 
 type GuideLineStyle = CSSProperties & {
   "--_g-line": string
-  "--_g-seg-start"?: string
-  "--_g-seg-end"?: string
-  "--_g-cut-alive"?: string
+  "--_g-seg-start"?: string | undefined
+  "--_g-seg-end"?: string | undefined
+  "--_g-cut-alive"?: string | undefined
+  "--_g-row"?: string | undefined
+  "--_g-next"?: string | undefined
+}
+
+// A missing absolute grid line falls back to the full height. Probe the
+// line after each candidate row so trailing padding or unused space cannot
+// be mistaken for another track. The first row needs no interior boundary.
+function rowAnchor(row: number) {
+  return `--_g-row-${row}`
+}
+
+export function gridRowProbes(count: number) {
+  return Array.from({ length: count - 1 }, (_, index) => {
+    const row = index + 2
+    const style: GuideLineStyle = {
+      "--_g-line": String(row + 1),
+      "--_g-row": rowAnchor(row),
+    }
+    return <span key={row} style={style} />
+  })
 }
 
 export interface GridGuidesLayerProps {
@@ -17,6 +37,7 @@ export interface GridGuidesLayerProps {
   readonly rowTrackCount: number
   readonly segVertical: boolean
   readonly segHorizontal: boolean
+  readonly probeRows: boolean
   readonly flowGuides: boolean
   readonly flowSegments: boolean
   readonly verticalIntervalsByLine: ReadonlyMap<
@@ -29,67 +50,49 @@ export interface GridGuidesLayerProps {
   >
 }
 
-function renderSegmentedTrackRun(
+// A cut partitions the line into intervals. Otherwise a segmented line
+// has one interval per track and a continuous line needs only one box.
+function renderGuideLine(
+  out: ReactNode[],
   axis: GridAxis,
   line: number,
-  trackCount: number,
-  out: ReactNode[],
+  intervals: readonly GuideLineInterval[] | undefined,
+  segmentCount: number | undefined,
+  probeRows: boolean,
   flow = false,
 ): void {
-  const prefix = axis === "vertical" ? "v" : "h"
-  const count = Math.max(1, trackCount)
-  for (let track = 1; track <= count; track += 1) {
-    const isLast = track === count
+  const vertical = axis === "vertical"
+  const segmented = segmentCount !== undefined
+  const clipped = !segmented && intervals !== undefined
+  const split = segmented || clipped
+  const prefix = `${vertical ? "v" : "h"}-${line}`
+  const count = intervals?.length ?? Math.max(1, segmentCount ?? 1)
+  for (let index = 0; index < count; index += 1) {
+    const interval = intervals?.[index]
+    const start = interval?.start ?? index + 1
+    const end = interval ? interval.end : index + 1 === count ? null : start + 1
+    const checkRow = probeRows && (!vertical || segmented)
     const style: GuideLineStyle = {
       "--_g-line": String(line),
-      "--_g-seg-start": String(track),
-      "--_g-seg-end": isLast ? "auto" : String(track + 1),
+      "--_g-seg-start": split ? String(start) : undefined,
+      "--_g-seg-end": split ? (end === null ? "auto" : String(end)) : undefined,
+      "--_g-cut-alive": interval?.cutAliveExpr,
+      "--_g-row": checkRow ? rowAnchor(vertical ? start : line) : undefined,
+      "--_g-next":
+        checkRow && vertical && end !== null ? rowAnchor(end) : undefined,
     }
     out.push(
       <span
-        key={`${prefix}-${line}-s${track}`}
+        key={split ? `${prefix}-${segmented ? "s" : "w"}${start}` : prefix}
         aria-hidden="true"
         data-slot="grid-guide"
         data-axis={axis}
         data-line={line}
         data-flow={flow ? "" : undefined}
-        data-segmented=""
-        data-seg-start={track === 1 ? "edge" : "gutter"}
-        data-seg-end={isLast ? "edge" : "gutter"}
-        style={style}
-      />,
-    )
-  }
-}
-
-function renderIntervalRun(
-  axis: GridAxis,
-  line: number,
-  intervals: readonly GuideLineInterval[],
-  segmented: boolean,
-  out: ReactNode[],
-): void {
-  const prefix = axis === "vertical" ? "v" : "h"
-  for (let idx = 0; idx < intervals.length; idx += 1) {
-    const interval = intervals[idx]
-    const segEnd = interval.end === null ? "auto" : String(interval.end)
-    const style: GuideLineStyle = {
-      "--_g-line": String(line),
-      "--_g-seg-start": String(interval.start),
-      "--_g-seg-end": segEnd,
-      "--_g-cut-alive": interval.cutAliveExpr,
-    }
-    out.push(
-      <span
-        key={`${prefix}-${line}-${segmented ? "s" : "w"}${interval.start}`}
-        aria-hidden="true"
-        data-slot="grid-guide"
-        data-axis={axis}
-        data-line={line}
         data-segmented={segmented ? "" : undefined}
-        data-clipped={segmented ? undefined : ""}
-        data-seg-start={interval.start === 1 ? "edge" : "gutter"}
-        data-seg-end={interval.end === null ? "edge" : "gutter"}
+        data-clipped={clipped ? "" : undefined}
+        data-seg-start={split ? (start === 1 ? "edge" : "gutter") : undefined}
+        data-seg-end={split ? (end === null ? "edge" : "gutter") : undefined}
         style={style}
       />,
     )
@@ -107,6 +110,7 @@ export function GridGuidesLayer({
   rowTrackCount,
   segVertical,
   segHorizontal,
+  probeRows,
   flowGuides,
   flowSegments,
   verticalIntervalsByLine,
@@ -127,24 +131,14 @@ export function GridGuidesLayer({
   }
 
   for (let line = 2; line <= verticalLineCount + 1; line += 1) {
-    const intervals = verticalIntervalsByLine.get(line)
-    if (intervals !== undefined) {
-      renderIntervalRun("vertical", line, intervals, segVertical, guides)
-    } else if (segVertical) {
-      renderSegmentedTrackRun("vertical", line, rowTrackCount, guides)
-    } else {
-      const lineStyle: GuideLineStyle = { "--_g-line": String(line) }
-      guides.push(
-        <span
-          key={`v-${line}`}
-          aria-hidden="true"
-          data-slot="grid-guide"
-          data-axis="vertical"
-          data-line={line}
-          style={lineStyle}
-        />,
-      )
-    }
+    renderGuideLine(
+      guides,
+      "vertical",
+      line,
+      verticalIntervalsByLine.get(line),
+      segVertical ? rowTrackCount : undefined,
+      probeRows,
+    )
     if (flowSegments) {
       // Interior rows include two half gutters. The last row has only one.
       for (const part of ["middle", "last"]) {
@@ -169,32 +163,15 @@ export function GridGuidesLayer({
   // Two interleaved runs follow odd and even boundaries independently.
   const lastLine = horizontalLineCount + 1 + (flowGuides ? 2 : 0)
   for (let line = 2; line <= lastLine; line += 1) {
-    const flow = line > horizontalLineCount + 1
-    const intervals = horizontalIntervalsByLine.get(line)
-    if (intervals !== undefined) {
-      renderIntervalRun("horizontal", line, intervals, segHorizontal, guides)
-    } else if (segHorizontal) {
-      renderSegmentedTrackRun(
-        "horizontal",
-        line,
-        columnTrackCount,
-        guides,
-        flow,
-      )
-    } else {
-      const lineStyle: GuideLineStyle = { "--_g-line": String(line) }
-      guides.push(
-        <span
-          key={`h-${line}`}
-          aria-hidden="true"
-          data-slot="grid-guide"
-          data-axis="horizontal"
-          data-line={line}
-          data-flow={flow ? "" : undefined}
-          style={lineStyle}
-        />,
-      )
-    }
+    renderGuideLine(
+      guides,
+      "horizontal",
+      line,
+      horizontalIntervalsByLine.get(line),
+      segHorizontal ? columnTrackCount : undefined,
+      probeRows,
+      line > horizontalLineCount + 1,
+    )
   }
 
   return guides

@@ -66,6 +66,7 @@ type GridMarkOwnProps<M extends GridResponsiveMode | undefined = undefined> = {
   readonly "data-slot"?: never
   /** Reserved symbol finish attribute managed by `GridMark`. */
   readonly "data-finish"?: never
+  readonly "data-grid-mark-sized"?: never
   /** Reserved decorative accessibility attribute managed by `GridMark`. */
   readonly "aria-hidden"?: never
   readonly tabIndex?: never
@@ -476,6 +477,7 @@ export function GridMark<M extends GridResponsiveMode | undefined = undefined>({
   asChild: _ignoredAsChild,
   "data-slot": _ignoredSlot,
   "data-finish": _ignoredFinish,
+  "data-grid-mark-sized": _ignoredSizing,
   "aria-hidden": _ignoredAriaHidden,
   tabIndex: _ignoredTabIndex,
   ...rawRest
@@ -528,6 +530,8 @@ export function GridMark<M extends GridResponsiveMode | undefined = undefined>({
       "aria-hidden": "true",
       "data-slot": "grid-mark",
       "data-finish": resolvedFinish,
+      // Authored styles can set one dimension independently of the other.
+      "data-grid-mark-sized": className || style ? "" : undefined,
       ...(mergedClassName ? { className: mergedClassName } : {}),
       style: mergedStyle,
     },
@@ -660,24 +664,6 @@ export function prepareGridMarks(
   const needsPriority = activeValidCount >= 2 || needsCornerGate
 
   const markProbeNodes: ReactNode[] = []
-  // The explicit -1 line gives the actual trailing space, even with percentage
-  // padding. Where tracks continue past -1, use the inherited end padding.
-  if (
-    needsGutterForMarks ||
-    marks.some(
-      ({ x, y, isAlwaysInvalid }) => !isAlwaysInvalid && (x.hasEnd || y.hasEnd),
-    )
-  ) {
-    markProbeNodes.push(
-      <span
-        key="grid-mark-padding"
-        aria-hidden="true"
-        data-grid-mark-probe="padding"
-      >
-        <span />
-      </span>,
-    )
-  }
   const bindings: (MarkRuntimeBinding | undefined)[] = []
   const lastX = lastGuaranteedLine(columns)
   const lastY = lastGuaranteedLine(rows)
@@ -759,6 +745,25 @@ export function prepareGridMarks(
         aria-hidden="true"
         style={{ "--_m-w": endX, "--_m-h": endY } as CSSProperties}
       />,
+    )
+  }
+
+  // Resolve the trailing space once, after the optional endpoint anchor
+  // is available and before any responsive probes or marks consume it.
+  if (
+    needsGutterForMarks ||
+    marks.some(
+      ({ x, y, isAlwaysInvalid }) => !isAlwaysInvalid && (x.hasEnd || y.hasEnd),
+    )
+  ) {
+    markProbeNodes.push(
+      <span
+        key="grid-mark-padding"
+        aria-hidden="true"
+        data-grid-mark-probe="padding"
+      >
+        <span />
+      </span>,
     )
   }
 

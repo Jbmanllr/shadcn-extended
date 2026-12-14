@@ -380,6 +380,8 @@ describe("GridMark SSR contract, types, validation, and priority wiring", () => 
       const badSlot = <GridMark x={1} y={1} data-slot="custom" />
       // @ts-expect-error Reserved data-finish cannot be overridden
       const badDataFinish = <GridMark x={1} y={1} data-finish="dots" />
+      // @ts-expect-error GridMark owns the sizing mode
+      const badSizing = <GridMark x={1} y={1} data-grid-mark-sized="" />
       // @ts-expect-error Reserved aria-hidden cannot be overridden
       const badAria = <GridMark x={1} y={1} aria-hidden={false} />
       // @ts-expect-error Decorative marks cannot enter the tab order
@@ -399,6 +401,7 @@ describe("GridMark SSR contract, types, validation, and priority wiring", () => 
         badFinish,
         badSlot,
         badDataFinish,
+        badSizing,
         badAria,
         badTabIndex,
         badRender,

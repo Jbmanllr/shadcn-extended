@@ -84,6 +84,8 @@ type GridOwnProps<
   /** Minimum explicit row count (finite positive integer or responsive object requiring `base`). Omit for content-created rows. */
   readonly rows?:
     GridResponsiveValue<number, GridModeBreakpoint<NoInfer<M>>> | undefined
+  /** Maximum rows across layouts when a child component returns multiple cells. Does not reserve tracks. */
+  readonly guideRows?: number | undefined
   /** Class name applied to the outer `[data-slot="grid-scope"]` wrapper when container queries are active. */
   readonly scopeClassName?: string | undefined
   /** Outer perimeter strokes. Defaults to `true` (all four sides). */
@@ -254,6 +256,14 @@ export function resolveGridGuides(
   if (value === "horizontal" || value === "vertical") {
     return value
   }
+  return undefined
+}
+
+export function resolveGridGuideRows(value: unknown): number | undefined {
+  if (value === undefined || isFinitePositiveInt(value)) return value
+  warnGridDev(
+    "Expected a finite positive integer for `guideRows`. Using automatic guide placement.",
+  )
   return undefined
 }
 

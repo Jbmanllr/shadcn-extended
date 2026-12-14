@@ -39,7 +39,10 @@ import {
   mapDirectTree,
   resolveCellsAtTier,
 } from "@/components/ui/shadcn-extended/grid-geometry"
-import { GridGuidesLayer } from "@/components/ui/shadcn-extended/grid-guides"
+import {
+  GridGuidesLayer,
+  gridRowProbes,
+} from "@/components/ui/shadcn-extended/grid-guides"
 import {
   GridMark,
   prepareGridMarks,
@@ -56,6 +59,7 @@ import {
   resolveGridCornerMarks,
   resolveGridElement,
   resolveGridFrame,
+  resolveGridGuideRows,
   resolveGridGuides,
   resolveGridSegmentedGuides,
   type GridAxis,
@@ -221,6 +225,7 @@ export function Grid<
   responsive,
   columns,
   rows,
+  guideRows,
   scopeClassName,
   frame,
   guides,
@@ -337,7 +342,20 @@ export function Grid<
       }
     }
   }
-  const horizontalLineCount = showHorizontal ? Math.max(0, rowCeiling - 1) : 0
+  // An opaque group can declare its maximum without changing track sizing
+  // or telling marks that a line is guaranteed to exist.
+  const declaredGuideRows = resolveGridGuideRows(guideRows)
+  const hinted =
+    needsRowCeiling &&
+    declarations.hasOpaqueChildren &&
+    declaredGuideRows !== undefined
+  const guideRowCount = hinted
+    ? Math.max(rowCeiling, declaredGuideRows)
+    : rowCeiling
+  const probeRows = hinted && guideRowCount > 1
+  const horizontalLineCount = showHorizontal
+    ? Math.max(0, guideRowCount - 1)
+    : 0
 
   const clippingTiers: readonly string[] =
     declarations.declaredModeTiers.length > 0
@@ -358,7 +376,7 @@ export function Grid<
   const verticalIntervalsByLine = clippingPlan.hasVerticalCuts
     ? partitionAxisGuideIntervals(
         clippingPlan.verticalCutsByLine,
-        rowCeiling,
+        guideRowCount,
         segVertical,
       )
     : EMPTY_INTERVAL_MAP
@@ -401,9 +419,9 @@ export function Grid<
     declarations.hasOpaqueChildren,
   )
 
-  const flowGuides = showHorizontal && declarations.hasOpaqueChildren
-  const flowSegments =
-    segVertical && verticalLineCount > 0 && declarations.hasOpaqueChildren
+  const needsFlow = declarations.hasOpaqueChildren && !hinted
+  const flowGuides = showHorizontal && needsFlow
+  const flowSegments = segVertical && verticalLineCount > 0 && needsFlow
   const needsGutter =
     flowGuides ||
     verticalLineCount > 0 ||
@@ -414,7 +432,12 @@ export function Grid<
     ? createElement("span", {
         key: "grid-gutter",
         "aria-hidden": "true",
-        "data-grid-gutter": flowGuides && !segHorizontal ? "flow" : "",
+        "data-grid-gutter": probeRows
+          ? "rows"
+          : flowGuides && !segHorizontal
+            ? "flow"
+            : "",
+        children: probeRows ? gridRowProbes(guideRowCount) : undefined,
       })
     : null
 
@@ -462,9 +485,10 @@ export function Grid<
     verticalLineCount,
     horizontalLineCount,
     columnTrackCount: declarations.maxCols,
-    rowTrackCount: rowCeiling,
+    rowTrackCount: guideRowCount,
     segVertical,
     segHorizontal,
+    probeRows,
     flowGuides,
     flowSegments,
     verticalIntervalsByLine,

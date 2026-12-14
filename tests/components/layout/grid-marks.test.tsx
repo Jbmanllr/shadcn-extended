@@ -259,6 +259,52 @@ describe("GridMark browser runtime", () => {
     )
   })
 
+  it("respects independent symbol sizes and collapses both dimensions of every losing mark", async () => {
+    const screen = await render(
+      <Grid
+        columns={2}
+        rows={2}
+        style={
+          {
+            width: 300,
+            height: 120,
+            "--mark-size": "15px",
+            "--mark-dot-size": "7px",
+          } as CSSProperties
+        }
+        data-testid="sizing"
+      >
+        <GridMark x={1} y={1} />
+        <GridMark x={1} y={1} finish="dots" />
+        <GridMark x={2} y={2} finish="dots" />
+        <GridMark x={2} y={2} />
+        <GridMark x={1} y={2} style={{ width: 22 }} />
+        <GridMark x={1} y={2} style={{ width: 22, height: 20 }} />
+        <GridMark x={2} y={1}>
+          <span style={{ width: 16, height: 10 }} />
+        </GridMark>
+      </Grid>,
+    )
+    const marks = screen
+      .getByTestId("sizing")
+      .element()
+      .querySelectorAll('[data-slot="grid-mark"]')
+    expect(
+      Array.from(marks, (mark) => {
+        const { width, height } = mark.getBoundingClientRect()
+        return [width, height]
+      }),
+    ).toEqual([
+      [15, 15],
+      [0, 0],
+      [7, 7],
+      [0, 0],
+      [22, 15],
+      [0, 0],
+      [16, 10],
+    ])
+  })
+
   it("keeps the first declaration at a collapsed point and releases the others on expansion", async () => {
     const dot = <GridMark x={2} y={2} finish="dots" />
     const screen = await render(
