@@ -368,6 +368,254 @@
   }
 }
 
+/* Native CSS Grid layout with independent frame and continuous interior guides (ADR-0032; mirrors grid.manifest.json "css") */
+@layer components {
+  :where([data-slot="grid"]) {
+    --_grid-cols: 1;
+    --_grid-rows: initial;
+    --_frame-color: var(--frame-color, var(--border));
+    --_frame-width: var(--frame-width, 1px);
+    --_frame-style: var(--frame-style, solid);
+    --_frame-opacity: var(--frame-opacity, 1);
+    --_frame-bs-vis: var(
+      --frame-block-start-visibility,
+      var(--frame-visibility, visible)
+    );
+    --_frame-be-vis: var(
+      --frame-block-end-visibility,
+      var(--frame-visibility, visible)
+    );
+    --_frame-is-vis: var(
+      --frame-inline-start-visibility,
+      var(--frame-visibility, visible)
+    );
+    --_frame-ie-vis: var(
+      --frame-inline-end-visibility,
+      var(--frame-visibility, visible)
+    );
+    --_corner-border-block: 0px;
+    --_corner-border-inline: 0px;
+    --_half-gap-start: calc(
+      (anchor(--_g1 self-end, 0px) - anchor(--_g2 self-start, 0px)) / 2
+    );
+    --_half-gap-end: calc(
+      (anchor(--_g2 self-start, 0px) - anchor(--_g1 self-end, 0px)) / 2
+    );
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(var(--_grid-cols), minmax(0, 1fr));
+    grid-template-rows: repeat(var(--_grid-rows), minmax(0, 1fr));
+    gap: 0px;
+    padding: 0px;
+    background-color: transparent;
+    anchor-scope: all;
+  }
+
+  :where(
+    [data-slot="grid"][data-frame="all"],
+    [data-slot="grid"][data-frame="horizontal"]
+  ) {
+    --_corner-border-block: calc(-1 * var(--_frame-width));
+  }
+
+  :where(
+    [data-slot="grid"][data-frame="all"],
+    [data-slot="grid"][data-frame="vertical"]
+  ) {
+    --_corner-border-inline: calc(-1 * var(--_frame-width));
+  }
+
+  :where([data-slot="grid"] > [data-slot="corner-marks"]) {
+    z-index: 3;
+  }
+
+  :where([data-slot="grid"])::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    box-sizing: border-box;
+    pointer-events: none;
+    z-index: 2;
+    anchor-name: --_grid-host;
+    opacity: var(--_frame-opacity);
+  }
+
+  :where(
+    [data-slot="grid"][data-frame="all"],
+    [data-slot="grid"][data-frame="horizontal"]
+  )::before {
+    border-block-start: var(--_frame-width) var(--_frame-style)
+      var(--_frame-color);
+    border-block-end: var(--_frame-width) var(--_frame-style)
+      var(--_frame-color);
+  }
+
+  :where(
+    [data-slot="grid"][data-frame="all"],
+    [data-slot="grid"][data-frame="vertical"]
+  )::before {
+    border-inline-start: var(--_frame-width) var(--_frame-style)
+      var(--_frame-color);
+    border-inline-end: var(--_frame-width) var(--_frame-style)
+      var(--_frame-color);
+  }
+
+  @container style(--_frame-bs-vis: hidden) {
+    :where([data-slot="grid"])::before {
+      border-block-start-style: none;
+    }
+  }
+
+  @container style(--_frame-be-vis: hidden) {
+    :where([data-slot="grid"])::before {
+      border-block-end-style: none;
+    }
+  }
+
+  @container style(--_frame-is-vis: hidden) {
+    :where([data-slot="grid"])::before {
+      border-inline-start-style: none;
+    }
+  }
+
+  @container style(--_frame-ie-vis: hidden) {
+    :where([data-slot="grid"])::before {
+      border-inline-end-style: none;
+    }
+  }
+
+  :where([data-grid-gutter]) {
+    display: contents;
+  }
+
+  :where([data-grid-gutter])::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    grid-area: 1 / 1 / 2 / 2;
+    anchor-name: --_g1;
+    pointer-events: none;
+  }
+
+  :where([data-grid-gutter])::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    grid-area: 2 / 2 / auto / auto;
+    anchor-name: --_g2;
+    pointer-events: none;
+  }
+
+  :where([data-slot="grid-guide"]) {
+    position: absolute;
+    pointer-events: none;
+    user-select: none;
+    z-index: 1;
+  }
+
+  :where([data-slot="grid-guide"][data-axis="vertical"]) {
+    --_g-color: var(
+      --guide-vertical-color,
+      var(--guide-color, color-mix(in srgb, var(--foreground) 45%, transparent))
+    );
+    --_g-width: var(--guide-vertical-width, var(--guide-width, 1px));
+    --_g-style: var(--guide-vertical-style, var(--guide-style, solid));
+    --_g-opacity: var(--guide-vertical-opacity, var(--guide-opacity, 1));
+    --_g-vis: var(
+      --guide-vertical-visibility,
+      var(--guide-visibility, visible)
+    );
+    grid-column: var(--_g-line) / auto;
+    inset-block: 0;
+    inset-inline-start: calc(var(--_half-gap-start) - var(--_g-width) / 2);
+    inline-size: calc(
+      var(--_g-width) *
+        min(sign(100%), sign(anchor-size(--_grid-host width) - 100%))
+    );
+    overflow: clip;
+    opacity: var(--_g-opacity);
+    visibility: var(--_g-vis);
+  }
+
+  :where([data-slot="grid-guide"][data-axis="vertical"])::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-inline-start: var(--_g-width) var(--_g-style) var(--_g-color);
+  }
+
+  @container style(--_g-style: dash-dot) {
+    :where([data-slot="grid-guide"][data-axis="vertical"])::before {
+      border-inline-start: none;
+      background-image: repeating-linear-gradient(
+        to bottom,
+        var(--_g-color) 0 calc(var(--_g-width) * 6),
+        transparent calc(var(--_g-width) * 6) calc(var(--_g-width) * 9),
+        var(--_g-color) calc(var(--_g-width) * 9) calc(var(--_g-width) * 11),
+        transparent calc(var(--_g-width) * 11) calc(var(--_g-width) * 14)
+      );
+    }
+
+    :where([data-slot="grid-guide"][data-axis="horizontal"])::before {
+      border-block-start: none;
+      background-image: repeating-linear-gradient(
+        to right,
+        var(--_g-color) 0 calc(var(--_g-width) * 6),
+        transparent calc(var(--_g-width) * 6) calc(var(--_g-width) * 9),
+        var(--_g-color) calc(var(--_g-width) * 9) calc(var(--_g-width) * 11),
+        transparent calc(var(--_g-width) * 11) calc(var(--_g-width) * 14)
+      );
+    }
+  }
+
+  :where([data-slot="grid-guide"][data-axis="horizontal"]) {
+    --_g-color: var(
+      --guide-horizontal-color,
+      var(--guide-color, color-mix(in srgb, var(--foreground) 45%, transparent))
+    );
+    --_g-width: var(--guide-horizontal-width, var(--guide-width, 1px));
+    --_g-style: var(--guide-horizontal-style, var(--guide-style, solid));
+    --_g-opacity: var(--guide-horizontal-opacity, var(--guide-opacity, 1));
+    --_g-vis: var(
+      --guide-horizontal-visibility,
+      var(--guide-visibility, visible)
+    );
+    grid-row: var(--_g-line) / auto;
+    inset-inline: 0;
+    inset-block-start: calc(var(--_half-gap-start) - var(--_g-width) / 2);
+    block-size: calc(
+      var(--_g-width) *
+        min(sign(100%), sign(anchor-size(--_grid-host height) - 100%))
+    );
+    overflow: clip;
+    opacity: var(--_g-opacity);
+    visibility: var(--_g-vis);
+  }
+
+  :where([data-slot="grid-guide"][data-axis="horizontal"])::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-block-start: var(--_g-width) var(--_g-style) var(--_g-color);
+  }
+
+  :where([data-slot="grid-cell"]) {
+    --_c-start: auto;
+    --_c-start-num: 1;
+    --_c-span: 1;
+    --_r-start: auto;
+    --_r-span: 1;
+    grid-column: var(--_c-start) / span
+      min(
+        var(--_c-span),
+        max(1, calc(var(--_grid-cols) - var(--_c-start-num) + 1))
+      );
+    grid-row: var(--_r-start) / span var(--_r-span);
+    background-color: transparent;
+    padding: 0px;
+  }
+}
+
 /* Zero open/close animation on global ⌘K site search dialog and its backdrop */
 [data-slot="dialog-overlay"]:has(~ [data-site-search-dialog]),
 [data-slot="sheet-overlay"]:has(~ [data-site-search-dialog]),

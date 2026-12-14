@@ -64,6 +64,10 @@ export function buildSectionSmokeSource(
   componentsJson: FixtureConfig["componentsJson"],
 ): string
 
+export function buildGridSmokeSource(
+  componentsJson: FixtureConfig["componentsJson"],
+): string
+
 export function buildDateTimePickerSmokeSource(
   componentsJson: FixtureConfig["componentsJson"],
 ): string

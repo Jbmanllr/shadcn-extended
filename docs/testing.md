@@ -79,6 +79,11 @@ The Vitest reporter checks the complete measurement file inventory at collection
 
 Count eligible decorations across all declared widths, including those a theme can reveal. Check [continuous guide growth](testing/grid-parity.md#interior-guide-axes) against rows plus columns. Count content, explicit marks, cutouts and segmented strokes separately. Before delivery, record the shared path, executable counters, commands, tiers and measured values. Track byte costs separately for shared assets and for each rendered grid.
 
+Installed base `Grid` verification (pending promotion into `### Enforced` once responsive, clipping, and mark slices land):
+
+- **T1 (`pnpm test:unit layout` — `tests/unit/layout/grid.test.tsx`):** observed `1` fixed row evaluation (`GR1`), `0` client breakpoint subscriptions (`GR2`), `0` static query scope wrappers (`GR3`), `0` excluded-axis guide elements/evaluations on `12 × 3` (`13`/`11`/`2`/`0`, `GR7`), `0` per-cell continuous decorations (`GR8`, retaining `18`/`58`/`198` on `10 × 10`/`30 × 30`/`100 × 100` empty/full/first-cell-pinned and `28` on `20 × 10` with 100 two-column spans), `0` cut/mark work (`GR9`/`GR10`), `0` gutter refs on `1 × 1` (`GR11`), `0` extra guides after pinning (`GR12`), `0` placement conflict elements (`GR13`), `0` React Flight client references, and `0 B` of detector/Section/Container/Sheet client code in production Rolldown bundles (each counter verified with +1 negative controls).
+- **T2 (`pnpm test:browser layout` and `pnpm test:browser:webkit layout` — `tests/components/layout/grid.test.tsx`):** verified `0` client geometry reads, `0` observers (`ResizeObserver`, `MutationObserver`, `IntersectionObserver`), and `0` `matchMedia`/resize subscriptions across three mounted `Grid` hosts through resizes and visual/token updates (`GR15`, verified with +1 negative controls).
+
 ### Planned page edge limits
 
 Count the work specific to [drawing page edges](adr/0032-grid-guides.md#edge-rendering) per `Section`, `Container` or `Grid` host. Each host owns its own rules, rails or frame. Keep the optional intersection detector and the container query scope in their respective budgets.
@@ -97,6 +102,11 @@ Installed `Section` verification (pending promotion into `### Enforced` once `Co
 - **T1 (`pnpm test:unit layout` — `tests/unit/layout/section.test.tsx`):** across three `Section` hosts with `rules` off and on, observed `0` edge wrappers, `0` excluded-side decorative elements, and `0 bytes` of edge-only client JavaScript in production Rolldown bundles (each counter verified with an extra-operation negative control).
 - **T2 (`pnpm test:browser layout` and `pnpm test:browser:webkit layout` — `tests/components/layout/section.test.tsx`):** across three mounted `Section` hosts with `rules` off and on through consecutive resizes, observed `0` edge wrappers, `0` excluded-side elements, `0` client geometry reads, `0` observers (`ResizeObserver`, `MutationObserver`, `IntersectionObserver`), and `0` `matchMedia` subscriptions (each counter verified with an extra-operation negative control).
 
+Installed `Grid` page-edge verification (pending promotion into `### Enforced` once `Container` lands alongside the shared layout checks):
+
+- **T1 (`pnpm test:unit layout` — `tests/unit/layout/grid.test.tsx`):** across three `Grid` hosts with `frame` off/partial/on, observed `0` edge wrappers (`PE1`), `0` excluded-side decorative elements (`PE2`), and `0 bytes` of edge-only client JavaScript in production Rolldown bundles (`PE4`), with +1 negative controls.
+- **T2 (`pnpm test:browser layout` and `pnpm test:browser:webkit layout` — `tests/components/layout/grid.test.tsx`):** across three mounted `Grid` hosts through resizes and `0`/`1`/`4px` frame width toggles, observed `0` client geometry reads, `0` observers, and `0` subscriptions (`PE3`), with +1 negative controls.
+
 ### Planned corner mark limits
 
 The [shared corner renderer](adr/0032-grid-guides.md#standalone-corner-marks) serves standalone hosts, `Container` and `Grid`. [ADR-0035](adr/0035-corner-mark-cost-contract.md) approves the shared path. These targets cover corner decoration alone and await verification on the installed components.
@@ -114,7 +124,7 @@ The [shared corner renderer](adr/0032-grid-guides.md#standalone-corner-marks) se
 | CM9 · Direct client import JS with React external (gzip level 9)    | 256 B   | `pnpm test:unit layout`                                          | T1             | 93 B                     |
 | CM10 · Raw HTML per default decoration without overrides/collisions | 96 B    | `pnpm test:unit layout`                                          | T1             | 76–81 B                  |
 
-Check at least three boxes per entry point with and without marks. Require one copy of the drawing rules per installation. Standalone `CornerMarks` counts above are verified in `tests/unit/layout/corner-marks.test.tsx` (T1) and `tests/components/layout/corner-marks.test.tsx` (T2 Chromium and WebKit), with negative controls proving each counter catches one extra operation. Measured and enforced rows remain deferred until `Container` and `Grid` verify all three installed entry points under ADR-0035.
+Check at least three boxes per entry point with and without marks. Require one copy of the drawing rules per installation. Standalone `CornerMarks` counts above are verified in `tests/unit/layout/corner-marks.test.tsx` (T1) and `tests/components/layout/corner-marks.test.tsx` (T2 Chromium and WebKit), with negative controls proving each counter catches one extra operation. Installed `Grid` corner counts (`CM1=1`, `CM2=0`, `CM3=0`, `CM4=0`, `CM5=0`, `CM6=0 B`, `CM10<=96 B`) across three `Grid` hosts with and without `cornerMarks` are verified in `tests/unit/layout/grid.test.tsx` (T1) and `tests/components/layout/grid.test.tsx` (T2). Measured and enforced rows remain deferred until `Container` and `Grid` verify all three installed entry points under ADR-0035.
 
 On the [reference resize workload](testing/grid-parity.md#corner-mark-performance), target under 1 ms of additional median main-thread rendering work for 100 visible decorations. At 4× CPU slowdown, aim for a 95th percentile below 25 ms between animation frames at 100 when the undecorated control meets that target. Report 400 as a stress case. Keep timings diagnostic. Verify the installed counters, build sizes and commands before promoting these targets to enforced rows.
 

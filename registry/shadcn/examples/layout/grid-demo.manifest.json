@@ -1,0 +1,20 @@
+{
+  "name": "grid-demo",
+  "type": "registry:component",
+  "title": "Grid Demo",
+  "description": "Runnable demo showcasing Grid with native GridCell placement, continuous interior guides, outer frame, hatched and dotted cell patterns, interactive link and button cells, and CornerMarks.",
+  "dependencies": [],
+  "registryDependencies": ["Jbmanllr/shadcn-extended/grid"],
+  "files": [
+    {
+      "path": "registry/shadcn/examples/layout/grid-demo.tsx",
+      "type": "registry:component"
+    }
+  ],
+  "categories": ["layout", "demo"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `Grid` and `GridCell` showing continuous guides, frame, cell patterns, interactive hosts, and corner marks.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}

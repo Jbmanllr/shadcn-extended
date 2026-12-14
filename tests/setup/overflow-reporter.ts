@@ -290,6 +290,24 @@ const requiredLayoutMeasurements = new Map<string, string[]>([
       "Section browser runtime > counts zero edge wrappers, excluded-side elements, geometry reads, observers, and subscriptions across three Section hosts (with negative controls)",
     ],
   ],
+  [
+    "tests/unit/layout/grid.test.tsx",
+    [
+      "Grid render, page-edge, and CornerMarks budgets (GR, PE, CM) > keeps 10x10=18, 30x30=58, 100x100=198 boundaries across empty, full, and first-cell-pinned grids, and 20x10 100x2-col spans=28",
+      "Grid render, page-edge, and CornerMarks budgets (GR, PE, CM) > enforces GR1 row evaluation ceiling, GR7 excluded-axis counts on 12x3 (13/11/2/0), GR11/GR13, PE1/PE2, and CM1-CM3 across three Grids with +1 negative controls",
+      "Grid render, page-edge, and CornerMarks budgets (GR, PE, CM) > emits zero React Flight client references against a positive client control",
+      "Grid render, page-edge, and CornerMarks budgets (GR, PE, CM) > ships zero detector, Section, Container, Sheet, or Base UI bytes in production Rolldown bundles",
+    ],
+  ],
+  [
+    "tests/components/layout/grid.test.tsx",
+    [
+      "Grid browser runtime > starts transparent and unpadded, flows 6 cards into 3x2, extends rows={2} to 4 and restores, and clamps/releases placement in LTR and RTL with centered fractional unequal gaps",
+      "Grid browser runtime > renders independent frame and guides, stroke styles, inherited/local tokens, logical side visibility, nested geometry reset, 3:1 guide contrast, patterns, and CornerMarks",
+      "Grid browser runtime > preserves HTML validity, axe accessibility, paired list roles, interactive links/buttons, form defaults, reading order, and focus clearance",
+      "Grid browser runtime > matches scripts-disabled first paint, preserves focused input identity/edits/selection across hydration and updates, and counts zero runtime reads, observers, and subscriptions",
+    ],
+  ],
 ])
 
 export function verifyLayoutCases(
@@ -327,7 +345,7 @@ function requiredLayoutCases(unit: boolean) {
     files.map((file) => [file, requiredLayoutMeasurements.get(file) ?? []]),
   )
   const layoutHosts = installedLayoutHosts()
-  for (const slug of ["corner-marks", "section"] as const) {
+  for (const slug of ["corner-marks", "grid", "section"] as const) {
     if (layoutHosts.has(slug)) {
       const file = `${dir}/layout/${slug}.test.tsx`
       required.set(file, requiredLayoutMeasurements.get(file) ?? [])

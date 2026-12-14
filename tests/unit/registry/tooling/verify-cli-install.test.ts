@@ -1188,6 +1188,10 @@ describe("verify-cli-install helpers", () => {
       "adaptive-dialog-sheet-css-tilde",
       "section-standard",
       "section-tilde",
+      "grid-standard",
+      "grid-tilde",
+      "grid-patterns-then-grid",
+      "grid-grid-then-patterns",
       "drawer-keyboard-shell-standard",
       "drawer-keyboard-shell-tilde",
       "action-bar-standard",
@@ -1216,8 +1220,8 @@ describe("verify-cli-install helpers", () => {
         mode: "multi-style",
         tier: 1,
         registryObj,
-      }),
-    ).toEqual([])
+      }).map((f) => f.name),
+    ).toEqual(["grid-multi-style-base-vega"])
 
     const tier2T2FromAll = buildIsolatedCapabilityFixtures({
       targets: allTargets,

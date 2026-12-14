@@ -105,6 +105,7 @@ describe(
         "drilldown",
         "extended-checkbox",
         "faceted-filter",
+        "grid",
         "menu-list",
         "nav-entries",
         "nav-list",
@@ -115,7 +116,7 @@ describe(
         "time-picker",
         "time-range-picker",
       ] as const
-      expect(allPublicUiComponents).toHaveLength(25)
+      expect(allPublicUiComponents).toHaveLength(26)
 
       for (const name of allPublicUiComponents) {
         const graph = resolveTransitiveRegistryGraph(

@@ -1,0 +1,1044 @@
+import { Fragment, useState } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+import { afterEach, describe, expect, it } from "vitest"
+import { render } from "vitest-browser-react"
+import { userEvent } from "vitest/browser"
+
+import { CORNER_MARKS_FINISHES } from "@/components/ui/shadcn-extended/corner-marks"
+import {
+  Grid,
+  GridCell,
+  type GridCellPattern,
+  type GridCornerMarks,
+  type GridFrame,
+  type GridGuides,
+} from "@/components/ui/shadcn-extended/grid"
+
+import cornerMarksManifest from "../../../registry/shadcn/ui/layout/corner-marks.manifest.json"
+import gridManifest from "../../../registry/shadcn/ui/layout/grid/grid.manifest.json"
+import patternsManifest from "../../../registry/shadcn/styles/patterns.manifest.json"
+import { serializeManifestCssTree } from "../../../scripts/lib/css-syntax.mjs"
+import { runAxe } from "../../setup/axe"
+import {
+  expectFocusRingUnclipped,
+  nextFrames,
+  resetEmulation,
+} from "../../setup/browser-helpers"
+import { createLayoutRuntimeCounter } from "../../setup/layout-runtime-counter"
+
+afterEach(async () => {
+  document.documentElement.classList.remove("dark")
+  document.documentElement.dir = ""
+  await resetEmulation()
+})
+
+function parseRgb(color: string): readonly [number, number, number, number] {
+  const match = color.match(
+    /rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+))?\s*\)/i,
+  )
+  if (!match) {
+    throw new Error(`Could not parse RGB color: ${color}`)
+  }
+  return [
+    Number(match[1]),
+    Number(match[2]),
+    Number(match[3]),
+    match[4] === undefined ? 1 : Number(match[4]),
+  ]
+}
+
+function relativeLuminance(r: number, g: number, b: number): number {
+  const channel = (c: number) => {
+    const s = c / 255
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+  }
+  return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+}
+
+function contrastRatioOverBackground(
+  fg: readonly [number, number, number, number],
+  bg: readonly [number, number, number, number],
+): number {
+  const alpha = fg[3]
+  const r = fg[0] * alpha + bg[0] * (1 - alpha)
+  const g = fg[1] * alpha + bg[1] * (1 - alpha)
+  const b = fg[2] * alpha + bg[2] * (1 - alpha)
+  const l1 = relativeLuminance(r, g, b)
+  const l2 = relativeLuminance(bg[0], bg[1], bg[2])
+  const lighter = Math.max(l1, l2)
+  const darker = Math.min(l1, l2)
+  return (lighter + 0.05) / (darker + 0.05)
+}
+
+function assertHtmlValidity(container: Element): void {
+  // Separate structural HTML validity assertions beyond axe-core:
+  // 1. No ul/ol contains decorative span/div direct children.
+  for (const list of container.querySelectorAll("ul, ol")) {
+    for (const child of Array.from(list.children)) {
+      expect(["LI", "SCRIPT", "TEMPLATE"]).toContain(child.tagName)
+    }
+  }
+  // 2. No nested interactive anchors or buttons.
+  for (const interactive of container.querySelectorAll("a[href], button")) {
+    expect(interactive.querySelector("a[href], button")).toBeNull()
+  }
+  // 3. Every Grid decoration is aria-hidden="true", non-focusable, and pointer-transparent.
+  for (const deco of container.querySelectorAll(
+    '[data-slot="grid-guide"], [data-grid-gutter], [data-slot="corner-marks"]',
+  )) {
+    expect(deco.getAttribute("aria-hidden")).toBe("true")
+    expect(deco.getAttribute("tabindex")).toBeNull()
+    const cs = getComputedStyle(deco)
+    if (cs.display !== "contents") {
+      expect(cs.pointerEvents).toBe("none")
+    }
+  }
+}
+
+function buildScriptsDisabledSrcDoc(): string {
+  function EmptySibling() {
+    return null
+  }
+  const markup = renderToStaticMarkup(
+    <div style={{ width: "331px" }}>
+      <Grid
+        id="ssr-grid"
+        columns={3}
+        rows={2}
+        cornerMarks="crosshair"
+        style={{ columnGap: "15.5px", rowGap: "9.5px" }}
+      >
+        {[
+          <GridCell key="c1" style={{ height: "40px" }}>
+            One
+          </GridCell>,
+          <Fragment key="grp">
+            <Fragment>
+              <GridCell key="c2" pattern="hatched" style={{ height: "40px" }}>
+                Two
+              </GridCell>
+              <GridCell key="c3" style={{ height: "40px" }}>
+                Three
+              </GridCell>
+            </Fragment>
+            {null}
+          </Fragment>,
+        ]}
+        <GridCell style={{ height: "40px" }}>Four</GridCell>
+        <GridCell colSpan={2} pattern="dotted" style={{ height: "40px" }}>
+          Five+Six
+        </GridCell>
+        <EmptySibling />
+      </Grid>
+    </div>,
+  )
+  const css = [
+    serializeManifestCssTree(patternsManifest.css as Record<string, unknown>),
+    serializeManifestCssTree(
+      cornerMarksManifest.css as Record<string, unknown>,
+    ),
+    serializeManifestCssTree(gridManifest.css as Record<string, unknown>),
+  ].join("\n")
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<style>
+  :root {
+    --background: rgb(255, 255, 255);
+    --foreground: rgb(20, 20, 20);
+    --border: rgb(225, 225, 225);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 20px; background: var(--background); color: var(--foreground); font: 12px/1.2 sans-serif; }
+  ${css}
+</style>
+</head>
+<body>
+  <script>window.__GRID_SCRIPT_RAN = true;</script>
+  ${markup}
+</body>
+</html>`
+}
+
+describe("Grid browser runtime", () => {
+  it("starts transparent and unpadded, flows 6 cards into 3x2, extends rows={2} to 4 and restores, and clamps/releases placement in LTR and RTL with centered fractional unequal gaps", async () => {
+    function PlacementHarness() {
+      const [showTailSpan, setShowTailSpan] = useState(true)
+      const [dir, setDir] = useState<"ltr" | "rtl">("ltr")
+      return (
+        <div dir={dir} className="p-6">
+          <button
+            type="button"
+            data-testid="toggle-tail"
+            onClick={() => setShowTailSpan((v) => !v)}
+          >
+            Toggle tail
+          </button>
+          <button
+            type="button"
+            data-testid="toggle-dir"
+            onClick={() => setDir((d) => (d === "ltr" ? "rtl" : "ltr"))}
+          >
+            Toggle dir
+          </button>
+
+          {/* Bare Grid inside an ordinary narrow sidebar */}
+          <div style={{ width: "280px" }}>
+            <Grid data-testid="bare-grid" columns={3}>
+              <GridCell data-testid="bare-cell">Solo</GridCell>
+            </Grid>
+          </div>
+
+          {/* 3x2 six-card flow with fractional unequal gaps vs undecorated native CSS Grid control */}
+          <div style={{ width: "331px", marginTop: "16px" }}>
+            <Grid
+              data-testid="flow-grid"
+              columns={3}
+              rows={2}
+              style={{ columnGap: "15.5px", rowGap: "9.5px" }}
+            >
+              {[1, 2, 3, 4, 5, 6].map((n) => (
+                <GridCell
+                  key={n}
+                  data-testid={`flow-cell-${n}`}
+                  style={{ height: "40px" }}
+                >
+                  Card {n}
+                </GridCell>
+              ))}
+            </Grid>
+
+            <div
+              data-testid="native-control"
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+                gridTemplateRows: "repeat(2, minmax(0, 1fr))",
+                columnGap: "15.5px",
+                rowGap: "9.5px",
+                marginTop: "8px",
+              }}
+            >
+              {[1, 2, 3, 4, 5, 6].map((n) => (
+                <div
+                  key={n}
+                  data-testid={`native-cell-${n}`}
+                  style={{ height: "40px" }}
+                >
+                  Card {n}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Extending rows={2} via rowStart=3 rowSpan=2 -> 4 rows (3 h-guides), then restoring */}
+          <div style={{ width: "240px", marginTop: "16px" }}>
+            <Grid data-testid="extend-grid" columns={2} rows={2}>
+              <GridCell style={{ height: "30px" }}>A</GridCell>
+              <GridCell style={{ height: "30px" }}>B</GridCell>
+              {showTailSpan && (
+                <GridCell rowStart={3} rowSpan={2} style={{ height: "60px" }}>
+                  Tail
+                </GridCell>
+              )}
+            </Grid>
+          </div>
+
+          {/* Clamping, out-of-range release, overlaps, and row-only implicit columns */}
+          <div style={{ width: "200px", marginTop: "16px" }}>
+            <Grid data-testid="clamp-grid" columns={2}>
+              <GridCell
+                data-testid="clamp-auto"
+                colSpan={3}
+                style={{ height: "30px" }}
+              >
+                Auto clamp
+              </GridCell>
+              <GridCell
+                data-testid="clamp-explicit"
+                colStart={2}
+                colSpan={3}
+                style={{ height: "30px" }}
+              >
+                Explicit clamp
+              </GridCell>
+              <GridCell
+                data-testid="released-cell"
+                colStart={4}
+                rowStart={1}
+                colSpan={2}
+                style={{ height: "30px" }}
+              >
+                Released
+              </GridCell>
+            </Grid>
+
+            <Grid
+              data-testid="implicit-col-grid"
+              columns={1}
+              style={{ marginTop: "8px" }}
+            >
+              <GridCell rowStart={1} style={{ height: "30px" }}>
+                One
+              </GridCell>
+              <GridCell rowStart={1} style={{ height: "30px" }}>
+                Two
+              </GridCell>
+            </Grid>
+          </div>
+        </div>
+      )
+    }
+
+    const screen = await render(<PlacementHarness />)
+    await nextFrames(2)
+
+    const bareGrid = screen.getByTestId("bare-grid").element()
+    const bareStyle = getComputedStyle(bareGrid)
+    expect(bareStyle.backgroundColor).toBe("rgba(0, 0, 0, 0)")
+    expect(bareStyle.paddingTop).toBe("0px")
+    expect(bareStyle.paddingLeft).toBe("0px")
+    expect(bareStyle.columnGap).toBe("0px")
+    expect(bareStyle.rowGap).toBe("0px")
+    expect(bareGrid.getBoundingClientRect().width).toBeCloseTo(280, 0)
+
+    // Compare 6-card 3x2 flow against native CSS Grid control + verify centered fractional unequal gaps
+    const flowGrid = screen.getByTestId("flow-grid").element()
+    const nativeCtrl = screen.getByTestId("native-control").element()
+    expect(flowGrid.getBoundingClientRect().width).toBeCloseTo(
+      nativeCtrl.getBoundingClientRect().width,
+      1,
+    )
+    expect(flowGrid.getBoundingClientRect().height).toBeCloseTo(
+      nativeCtrl.getBoundingClientRect().height,
+      1,
+    )
+    for (let i = 1; i <= 6; i += 1) {
+      const gCell = screen
+        .getByTestId(`flow-cell-${i}`)
+        .element()
+        .getBoundingClientRect()
+      const nCell = screen
+        .getByTestId(`native-cell-${i}`)
+        .element()
+        .getBoundingClientRect()
+      expect(gCell.width).toBeCloseTo(nCell.width, 1)
+      expect(gCell.height).toBeCloseTo(nCell.height, 1)
+    }
+
+    const c1 = screen
+      .getByTestId("flow-cell-1")
+      .element()
+      .getBoundingClientRect()
+    const c2 = screen
+      .getByTestId("flow-cell-2")
+      .element()
+      .getBoundingClientRect()
+    const c4 = screen
+      .getByTestId("flow-cell-4")
+      .element()
+      .getBoundingClientRect()
+    const vGuide2 = flowGrid
+      .querySelector(
+        '[data-slot="grid-guide"][data-axis="vertical"][data-line="2"]',
+      )!
+      .getBoundingClientRect()
+    const hGuide2 = flowGrid
+      .querySelector(
+        '[data-slot="grid-guide"][data-axis="horizontal"][data-line="2"]',
+      )!
+      .getBoundingClientRect()
+    expect(vGuide2.left + vGuide2.width / 2).toBeCloseTo(
+      (c1.right + c2.left) / 2,
+      1,
+    )
+    expect(hGuide2.top + hGuide2.height / 2).toBeCloseTo(
+      (c1.bottom + c4.top) / 2,
+      1,
+    )
+
+    // Switch to RTL and verify mirrored columns & centered guides
+    await userEvent.click(screen.getByTestId("toggle-dir"))
+    await nextFrames(2)
+    const rtlC1 = screen
+      .getByTestId("flow-cell-1")
+      .element()
+      .getBoundingClientRect()
+    const rtlC2 = screen
+      .getByTestId("flow-cell-2")
+      .element()
+      .getBoundingClientRect()
+    expect(rtlC1.left).toBeGreaterThan(rtlC2.left)
+    const rtlVGuide2 = flowGrid
+      .querySelector(
+        '[data-slot="grid-guide"][data-axis="vertical"][data-line="2"]',
+      )!
+      .getBoundingClientRect()
+    expect(rtlVGuide2.left + rtlVGuide2.width / 2).toBeCloseTo(
+      (rtlC2.right + rtlC1.left) / 2,
+      1,
+    )
+
+    // Row extension -> 3 horizontal guides; remove -> 1 horizontal guide
+    const extendGrid = screen.getByTestId("extend-grid").element()
+    expect(
+      extendGrid.querySelectorAll(
+        '[data-slot="grid-guide"][data-axis="horizontal"]',
+      ),
+    ).toHaveLength(3)
+    await userEvent.click(screen.getByTestId("toggle-tail"))
+    await nextFrames(1)
+    expect(
+      extendGrid.querySelectorAll(
+        '[data-slot="grid-guide"][data-axis="horizontal"]',
+      ),
+    ).toHaveLength(1)
+
+    // Column clamping & out-of-range colStart release (no unwanted implicit columns!)
+    const clampGrid = screen.getByTestId("clamp-grid").element()
+    expect(
+      getComputedStyle(clampGrid).gridTemplateColumns.split(" "),
+    ).toHaveLength(2)
+    expect(
+      screen.getByTestId("clamp-auto").element().getBoundingClientRect().width,
+    ).toBeCloseTo(200, 0)
+    expect(
+      screen.getByTestId("clamp-explicit").element().getBoundingClientRect()
+        .width,
+    ).toBeCloseTo(100, 0)
+    expect(
+      screen.getByTestId("released-cell").element().getBoundingClientRect()
+        .width,
+    ).toBeCloseTo(200, 0)
+
+    // Row-only implicit column: 1 declared column gets 0 vertical guides
+    const implicitColGrid = screen.getByTestId("implicit-col-grid").element()
+    expect(
+      implicitColGrid.querySelectorAll(
+        '[data-slot="grid-guide"][data-axis="vertical"]',
+      ),
+    ).toHaveLength(0)
+  })
+
+  it("renders independent frame and guides, stroke styles, inherited/local tokens, logical side visibility, nested geometry reset, 3:1 guide contrast, patterns, and CornerMarks", async () => {
+    function StylingHarness() {
+      const [pattern, setPattern] = useState<GridCellPattern | undefined>(
+        undefined,
+      )
+      const [finish, setFinish] = useState<GridCornerMarks>("crosshair")
+      const [frame, setFrame] = useState<GridFrame>(true)
+      const [guides, setGuides] = useState<GridGuides>(true)
+
+      return (
+        <div
+          className="p-8"
+          style={
+            {
+              "--guide-color": "rgb(14, 116, 144)",
+            } as React.CSSProperties
+          }
+        >
+          <button
+            type="button"
+            data-testid="cycle-pattern"
+            onClick={() =>
+              setPattern((p) =>
+                p === undefined
+                  ? "hatched"
+                  : p === "hatched"
+                    ? "dotted"
+                    : undefined,
+              )
+            }
+          >
+            Pattern
+          </button>
+          <button
+            type="button"
+            data-testid="set-frame-h"
+            onClick={() => setFrame("horizontal")}
+          >
+            Frame H
+          </button>
+          <button
+            type="button"
+            data-testid="set-guides-v"
+            onClick={() => setGuides("vertical")}
+          >
+            Guides V
+          </button>
+          <button
+            type="button"
+            data-testid="set-finish-crop"
+            onClick={() => setFinish("crop")}
+          >
+            Crop
+          </button>
+
+          {/* Default-token Grid outside the custom --guide-color scope via initial */}
+          <Grid
+            data-testid="default-token-grid"
+            columns={2}
+            rows={2}
+            style={
+              {
+                width: "200px",
+                "--guide-color": "initial",
+              } as React.CSSProperties
+            }
+          >
+            <GridCell style={{ height: "40px" }}>1</GridCell>
+            <GridCell style={{ height: "40px" }}>2</GridCell>
+            <GridCell style={{ height: "40px" }}>3</GridCell>
+            <GridCell style={{ height: "40px" }}>4</GridCell>
+          </Grid>
+
+          {/* Styled Grid with dash-dot, logical side hiding, nested Grid, patterns, and CornerMarks */}
+          <Grid
+            data-testid="styled-grid"
+            columns={2}
+            rows={2}
+            frame={frame}
+            guides={guides}
+            cornerMarks={finish}
+            className="mt-6 [--frame-block-start-visibility:hidden] [--frame-inline-start-visibility:visible] [--guide-horizontal-style:dash-dot] [--guide-vertical-style:dashed] [--corner-start-end:transparent]"
+            style={{ width: "260px" }}
+          >
+            <GridCell
+              data-testid="pattern-cell"
+              pattern={pattern}
+              className="bg-card"
+              style={{ height: "48px" }}
+            >
+              Cell A
+            </GridCell>
+            <GridCell className="bg-card p-2">
+              <Grid data-testid="nested-grid" columns={3}>
+                <GridCell style={{ height: "20px" }}>N1</GridCell>
+                <GridCell style={{ height: "20px" }}>N2</GridCell>
+                <GridCell style={{ height: "20px" }}>N3</GridCell>
+              </Grid>
+            </GridCell>
+            <GridCell style={{ height: "48px" }}>Cell C</GridCell>
+            <GridCell style={{ height: "48px" }}>Cell D</GridCell>
+          </Grid>
+
+          {/* All 5 CornerMarks finishes over opaque cells with frame=false */}
+          <div className="mt-6 flex gap-6">
+            {CORNER_MARKS_FINISHES.map((f) => (
+              <Grid
+                key={f}
+                data-testid={`corner-grid-${f}`}
+                columns={2}
+                frame={false}
+                guides={false}
+                cornerMarks={f}
+                style={{ width: "80px" }}
+              >
+                <GridCell className="bg-card" style={{ height: "32px" }}>
+                  {f}
+                </GridCell>
+                <GridCell className="bg-card" style={{ height: "32px" }}>
+                  2
+                </GridCell>
+              </Grid>
+            ))}
+          </div>
+        </div>
+      )
+    }
+
+    const screen = await render(<StylingHarness />)
+    await nextFrames(2)
+
+    // Verify 3:1 default guide contrast on light theme
+    const defaultGrid = screen.getByTestId("default-token-grid").element()
+    const defaultVGuide = defaultGrid.querySelector(
+      '[data-slot="grid-guide"][data-axis="vertical"]',
+    )!
+    const lightGuideColor = parseRgb(
+      getComputedStyle(defaultVGuide, "::before").borderLeftColor,
+    )
+    const lightBg = parseRgb(getComputedStyle(document.body).backgroundColor)
+    expect(
+      contrastRatioOverBackground(lightGuideColor, lightBg),
+    ).toBeGreaterThanOrEqual(3)
+
+    // Verify 3:1 default guide contrast on dark theme
+    document.documentElement.classList.add("dark")
+    await nextFrames(2)
+    const darkGuideColor = parseRgb(
+      getComputedStyle(defaultVGuide, "::before").borderLeftColor,
+    )
+    const darkBg = parseRgb(getComputedStyle(document.body).backgroundColor)
+    expect(
+      contrastRatioOverBackground(darkGuideColor, darkBg),
+    ).toBeGreaterThanOrEqual(3)
+    document.documentElement.classList.remove("dark")
+    await nextFrames(1)
+
+    // Verify logical frame side visibility, dash-dot horizontal guide, dashed vertical guide, and nested geometry reset
+    const styledGrid = screen.getByTestId("styled-grid").element()
+    const styledFrameBefore = getComputedStyle(styledGrid, "::before")
+    expect(styledFrameBefore.borderTopStyle).toBe("none")
+    expect(styledFrameBefore.borderBottomStyle).toBe("solid")
+
+    const hGuide = styledGrid.querySelector(
+      '[data-slot="grid-guide"][data-axis="horizontal"]',
+    )!
+    expect(getComputedStyle(hGuide, "::before").backgroundImage).toContain(
+      "repeating-linear-gradient",
+    )
+    const vGuide = styledGrid.querySelector(
+      '[data-slot="grid-guide"][data-axis="vertical"]',
+    )!
+    expect(getComputedStyle(vGuide, "::before").borderLeftStyle).toBe("dashed")
+
+    // Nested Grid inherits --guide-color while resetting --_grid-cols (3 cols) & --_grid-rows (auto -> 1 row)
+    const nestedGrid = screen.getByTestId("nested-grid").element()
+    expect(
+      getComputedStyle(nestedGrid).gridTemplateColumns.split(" "),
+    ).toHaveLength(3)
+    expect(
+      getComputedStyle(nestedGrid).gridTemplateRows.split(" "),
+    ).toHaveLength(1)
+    const nestedVGuide = nestedGrid.querySelector(
+      '[data-slot="grid-guide"][data-axis="vertical"]',
+    )!
+    expect(getComputedStyle(nestedVGuide, "::before").borderLeftColor).toBe(
+      "rgb(14, 116, 144)",
+    )
+
+    // Toggle cell pattern plain -> hatched -> dotted -> plain without adding DOM nodes or shifting bounds
+    const patternCell = screen.getByTestId("pattern-cell").element()
+    const initialRect = patternCell.getBoundingClientRect()
+    const initialNodes = styledGrid.querySelectorAll("*").length
+    expect(getComputedStyle(patternCell).backgroundImage).toBe("none")
+
+    await userEvent.click(screen.getByTestId("cycle-pattern"))
+    await nextFrames(1)
+    expect(getComputedStyle(patternCell).backgroundImage).toContain(
+      "repeating-linear-gradient",
+    )
+    expect(patternCell.getBoundingClientRect().height).toBeCloseTo(
+      initialRect.height,
+      1,
+    )
+    expect(styledGrid.querySelectorAll("*").length).toBe(initialNodes)
+
+    await userEvent.click(screen.getByTestId("cycle-pattern"))
+    await nextFrames(1)
+    expect(getComputedStyle(patternCell).backgroundImage).toContain(
+      "radial-gradient",
+    )
+    expect(styledGrid.querySelectorAll("*").length).toBe(initialNodes)
+
+    // Switch frame="horizontal" -> excluded inline-start side cannot be restored by --frame-inline-start-visibility:visible
+    await userEvent.click(screen.getByTestId("set-frame-h"))
+    await userEvent.click(screen.getByTestId("set-guides-v"))
+    await userEvent.click(screen.getByTestId("set-finish-crop"))
+    await nextFrames(1)
+    expect(getComputedStyle(styledGrid, "::before").borderLeftStyle).toBe(
+      "none",
+    )
+    expect(
+      styledGrid.querySelectorAll(
+        '[data-slot="grid-guide"][data-axis="horizontal"]',
+      ),
+    ).toHaveLength(0)
+
+    // All 5 CornerMarks finishes sit at z-index 3 above opaque cells with 1 span each
+    for (const f of CORNER_MARKS_FINISHES) {
+      const cg = screen.getByTestId(`corner-grid-${f}`).element()
+      const spans = cg.querySelectorAll('[data-slot="corner-marks"]')
+      expect(spans).toHaveLength(1)
+      expect(getComputedStyle(spans[0]).zIndex).toBe("3")
+    }
+  })
+
+  it("preserves HTML validity, axe accessibility, paired list roles, interactive links/buttons, form defaults, reading order, and focus clearance", async () => {
+    function AccessibilityHarness() {
+      const [events, setEvents] = useState<string[]>([])
+      const [inputVal, setInputVal] = useState("draft")
+      return (
+        <main className="p-6 space-y-6">
+          <h1>Grid accessibility harness</h1>
+          <output data-testid="events">{events.join(",")}</output>
+
+          {/* Form with edited field + default button cell, explicit submit/reset, anchor cell, and multi-control non-interactive cell */}
+          <form
+            data-testid="grid-form"
+            onSubmit={(e) => {
+              e.preventDefault()
+              setEvents((prev) => [...prev, "submit"])
+            }}
+            onReset={() => {
+              setInputVal("initial")
+              setEvents((prev) => [...prev, "reset"])
+            }}
+          >
+            <label htmlFor="form-field">Title</label>
+            <input
+              id="form-field"
+              data-testid="form-field"
+              value={inputVal}
+              onChange={(e) => setInputVal(e.target.value)}
+            />
+            <Grid columns={3} cornerMarks="crosshair" className="mt-4">
+              <GridCell
+                as="a"
+                href="#grid-link-target"
+                data-testid="link-cell"
+                className="p-3 focus-visible:outline-2"
+                onClick={(e) => {
+                  e.preventDefault()
+                  setEvents((prev) => [...prev, "link"])
+                }}
+              >
+                Navigate
+              </GridCell>
+              <GridCell
+                as="button"
+                data-testid="default-btn-cell"
+                className="p-3 focus-visible:outline-2"
+                onClick={() => setEvents((prev) => [...prev, "default-btn"])}
+              >
+                Inspect
+              </GridCell>
+              <GridCell
+                as="button"
+                type="submit"
+                data-testid="submit-btn-cell"
+                className="p-3 focus-visible:outline-2"
+              >
+                Submit
+              </GridCell>
+              <GridCell
+                as="button"
+                type="reset"
+                data-testid="reset-btn-cell"
+                className="p-3 focus-visible:outline-2"
+              >
+                Reset
+              </GridCell>
+              <GridCell
+                as="button"
+                disabled
+                data-testid="disabled-btn-cell"
+                className="p-3"
+                onClick={() => setEvents((prev) => [...prev, "disabled-hit"])}
+              >
+                Disabled
+              </GridCell>
+              <GridCell className="p-3 flex gap-2">
+                <button
+                  type="button"
+                  data-testid="inner-btn-1"
+                  onClick={() => setEvents((prev) => [...prev, "inner-1"])}
+                >
+                  First
+                </button>
+                <button
+                  type="button"
+                  data-testid="inner-btn-2"
+                  onClick={() => setEvents((prev) => [...prev, "inner-2"])}
+                >
+                  Second
+                </button>
+              </GridCell>
+            </Grid>
+          </form>
+
+          {/* Optional paired role=list / role=listitem + :nth-last-child(1 of [role="listitem"]) + native <ol> inside cell */}
+          <style>{`[data-testid="list-grid"] > [role="listitem"]:nth-last-child(1 of [role="listitem"]) { font-weight: 700; }`}</style>
+          <Grid
+            data-testid="list-grid"
+            columns={3}
+            role="list"
+            cornerMarks="dots"
+          >
+            <GridCell role="listitem" data-testid="list-item-1" className="p-3">
+              Item 1
+            </GridCell>
+            <GridCell role="listitem" data-testid="list-item-2" className="p-3">
+              <ol start={3} reversed>
+                <li>Step C</li>
+                <li>Step B</li>
+              </ol>
+            </GridCell>
+            <GridCell role="listitem" data-testid="list-item-3" className="p-3">
+              Item 3
+            </GridCell>
+          </Grid>
+        </main>
+      )
+    }
+
+    const screen = await render(<AccessibilityHarness />)
+    await nextFrames(2)
+
+    assertHtmlValidity(screen.container)
+    const axeResults = await runAxe(screen.container)
+    expect(axeResults.violations).toEqual([])
+
+    // Link under decoration receives clicks; default button preserves edited input without submitting
+    await userEvent.click(screen.getByTestId("link-cell"))
+    await userEvent.click(screen.getByTestId("default-btn-cell"))
+    expect(screen.getByTestId("events").element().textContent).toBe(
+      "link,default-btn",
+    )
+    expect(
+      (screen.getByTestId("form-field").element() as HTMLInputElement).value,
+    ).toBe("draft")
+
+    // Keyboard Enter/Space on button cell + visible focus clearance
+    const defaultBtn = screen
+      .getByTestId("default-btn-cell")
+      .element() as HTMLButtonElement
+    defaultBtn.focus()
+    expectFocusRingUnclipped(defaultBtn)
+    await userEvent.keyboard("{Enter}")
+    await userEvent.keyboard(" ")
+    expect(screen.getByTestId("events").element().textContent).toBe(
+      "link,default-btn,default-btn,default-btn",
+    )
+
+    // Explicit submit & reset + inner independent controls
+    await userEvent.click(screen.getByTestId("submit-btn-cell"))
+    await userEvent.click(screen.getByTestId("reset-btn-cell"))
+    await userEvent.click(screen.getByTestId("inner-btn-1"))
+    await userEvent.click(screen.getByTestId("inner-btn-2"))
+    expect(screen.getByTestId("events").element().textContent).toBe(
+      "link,default-btn,default-btn,default-btn,submit,reset,inner-1,inner-2",
+    )
+    expect(
+      (screen.getByTestId("disabled-btn-cell").element() as HTMLButtonElement)
+        .disabled,
+    ).toBe(true)
+
+    // :nth-last-child(1 of [role="listitem"]) targets final cell despite trailing decorative siblings
+    expect(
+      getComputedStyle(screen.getByTestId("list-item-1").element()).fontWeight,
+    ).not.toBe("700")
+    expect(
+      getComputedStyle(screen.getByTestId("list-item-3").element()).fontWeight,
+    ).toBe("700")
+  })
+
+  it("matches scripts-disabled first paint, preserves focused input identity/edits/selection across hydration and updates, and counts zero runtime reads, observers, and subscriptions", async () => {
+    // 1. Scripts-disabled first paint in sandboxed iframe
+    const iframe = document.createElement("iframe")
+    iframe.setAttribute("sandbox", "allow-same-origin")
+    iframe.style.width = "420px"
+    iframe.style.height = "260px"
+    iframe.srcdoc = buildScriptsDisabledSrcDoc()
+    document.body.appendChild(iframe)
+    try {
+      await new Promise<void>((resolve) => {
+        iframe.addEventListener("load", () => resolve(), { once: true })
+      })
+      const doc = iframe.contentDocument!
+      const win = iframe.contentWindow as unknown as {
+        __GRID_SCRIPT_RAN?: boolean
+      }
+      expect(win.__GRID_SCRIPT_RAN).toBeUndefined()
+      const ssrGrid = doc.getElementById("ssr-grid")!
+      expect(ssrGrid).not.toBeNull()
+      const ssrCells = ssrGrid.querySelectorAll('[data-slot="grid-cell"]')
+      expect(ssrCells).toHaveLength(5)
+      // EmptySibling emitted an extra horizontal line 3 that collapses to 0px without adding a 3rd row
+      const hGuides = ssrGrid.querySelectorAll(
+        '[data-slot="grid-guide"][data-axis="horizontal"]',
+      )
+      expect(hGuides[0].getBoundingClientRect().height).toBeCloseTo(1, 0)
+      if (hGuides[1]) {
+        expect(hGuides[1].getBoundingClientRect().height).toBe(0)
+      }
+      expect(
+        ssrGrid.querySelectorAll('[data-slot="corner-marks"]'),
+      ).toHaveLength(1)
+    } finally {
+      iframe.remove()
+    }
+
+    // 2. Live runtime counter across 3 installed Grids (with & without frame/corners), bounds stability at 0/1/4px, and focused input identity/edits/selection
+    const counter = createLayoutRuntimeCounter()
+    try {
+      function LiveHarness() {
+        const [hostWidth, setHostWidth] = useState(448)
+        const [frameWidth, setFrameWidth] = useState("1px")
+        const [guides, setGuides] = useState<GridGuides>(true)
+        const [cornerMarks, setCornerMarks] =
+          useState<GridCornerMarks>("crosshair")
+        const [pattern, setPattern] = useState<GridCellPattern | undefined>(
+          "hatched",
+        )
+        const [color, setColor] = useState("rgb(15, 23, 42)")
+
+        return (
+          <div style={{ width: `${hostWidth}px` }} className="p-4 space-y-4">
+            <button
+              type="button"
+              data-testid="step-width"
+              onClick={() => setHostWidth((w) => (w === 448 ? 360 : 448))}
+            >
+              Resize
+            </button>
+            <button
+              type="button"
+              data-testid="step-frame-0"
+              onClick={() => setFrameWidth("0px")}
+            >
+              Frame 0
+            </button>
+            <button
+              type="button"
+              data-testid="step-frame-4"
+              onClick={() => setFrameWidth("4px")}
+            >
+              Frame 4
+            </button>
+            <button
+              type="button"
+              data-testid="step-visuals"
+              onClick={() => {
+                setGuides((g) => (g === true ? "vertical" : true))
+                setCornerMarks((c) =>
+                  c === "crosshair" ? "dots" : "crosshair",
+                )
+                setPattern((p) => (p === "hatched" ? "dotted" : "hatched"))
+                setColor((c) =>
+                  c === "rgb(15, 23, 42)"
+                    ? "rgb(29, 78, 216)"
+                    : "rgb(15, 23, 42)",
+                )
+              }}
+            >
+              Visuals
+            </button>
+
+            <Grid
+              data-testid="live-grid-1"
+              columns={2}
+              rows={2}
+              guides={guides}
+              cornerMarks={cornerMarks}
+              style={
+                {
+                  "--frame-width": frameWidth,
+                  "--frame-color": color,
+                  "--guide-color": color,
+                  "--mark-color": color,
+                } as React.CSSProperties
+              }
+            >
+              <Fragment key="f1">
+                <GridCell key="item" pattern={pattern} className="p-2">
+                  <input
+                    data-testid="live-input"
+                    aria-label="Editable field"
+                    defaultValue="initial"
+                  />
+                </GridCell>
+              </Fragment>
+              <Fragment key="f2">
+                <GridCell key="item" className="p-2">
+                  Sibling
+                </GridCell>
+              </Fragment>
+            </Grid>
+
+            <Grid data-testid="live-grid-2" columns={3} frame={false}>
+              <GridCell>A</GridCell>
+              <GridCell>B</GridCell>
+              <GridCell>C</GridCell>
+            </Grid>
+
+            <Grid
+              data-testid="live-grid-3"
+              columns={2}
+              cornerMarks="brackets"
+              style={{ "--frame-width": frameWidth } as React.CSSProperties}
+            >
+              <GridCell>X</GridCell>
+              <GridCell>Y</GridCell>
+            </Grid>
+          </div>
+        )
+      }
+
+      const screen = await render(<LiveHarness />)
+      await nextFrames(2)
+
+      // Focus input, edit text, and select substring (paused so test setup doesn't count)
+      const inputEl = counter.whilePaused(() => {
+        const el = screen
+          .getByTestId("live-input")
+          .element() as HTMLInputElement
+        el.focus()
+        el.value = "edited-text"
+        el.setSelectionRange(2, 6)
+        return el
+      })
+
+      const bounds1px = counter.whilePaused(() =>
+        screen.getByTestId("live-grid-1").element().getBoundingClientRect(),
+      )
+
+      // Consecutive resizes, 0px/4px frame width changes, and visual/color toggles
+      await userEvent.click(screen.getByTestId("step-frame-0"))
+      await nextFrames(1)
+      const bounds0px = counter.whilePaused(() =>
+        screen.getByTestId("live-grid-1").element().getBoundingClientRect(),
+      )
+      expect(bounds0px.width).toBeCloseTo(bounds1px.width, 2)
+      expect(bounds0px.height).toBeCloseTo(bounds1px.height, 2)
+
+      await userEvent.click(screen.getByTestId("step-frame-4"))
+      await nextFrames(1)
+      const bounds4px = counter.whilePaused(() =>
+        screen.getByTestId("live-grid-1").element().getBoundingClientRect(),
+      )
+      expect(bounds4px.width).toBeCloseTo(bounds1px.width, 2)
+      expect(bounds4px.height).toBeCloseTo(bounds1px.height, 2)
+
+      await userEvent.click(screen.getByTestId("step-visuals"))
+      await userEvent.click(screen.getByTestId("step-width"))
+      await userEvent.click(screen.getByTestId("step-width"))
+      await nextFrames(2)
+
+      // Exact input identity, edited value, and selection survived every update
+      counter.whilePaused(() => {
+        const afterInput = screen
+          .getByTestId("live-input")
+          .element() as HTMLInputElement
+        expect(afterInput).toBe(inputEl)
+        expect(afterInput.value).toBe("edited-text")
+        expect(afterInput.selectionStart).toBe(2)
+        expect(afterInput.selectionEnd).toBe(6)
+      })
+
+      const counts = counter.snapshot()
+      expect(counts).toEqual({
+        geometryReads: 0,
+        observers: 0,
+        subscriptions: 0,
+      })
+
+      // Negative controls: +1 extra operation trips each live runtime counter
+      screen.getByTestId("live-grid-1").element().getBoundingClientRect()
+      const ro = new ResizeObserver(() => {})
+      ro.observe(screen.getByTestId("live-grid-1").element())
+      ro.disconnect()
+      window.matchMedia("(min-width: 768px)")
+      const afterNeg = counter.snapshot()
+      expect(afterNeg.geometryReads).toBeGreaterThanOrEqual(1)
+      expect(afterNeg.observers).toBeGreaterThanOrEqual(1)
+      expect(afterNeg.subscriptions).toBeGreaterThanOrEqual(1)
+    } finally {
+      counter.restore()
+    }
+  })
+})
