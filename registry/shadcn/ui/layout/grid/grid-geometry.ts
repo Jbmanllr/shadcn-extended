@@ -7,8 +7,13 @@ import {
 } from "react"
 
 import {
-  resolveScalarSpan,
-  resolveScalarStart,
+  getModeBreakpointKeys,
+  hasModeResponsiveKeys,
+  resolveCascadeAtTier,
+  resolveResponsiveSpan,
+  resolveResponsiveStart,
+  type GridResponsiveMode,
+  type ResolvedResponsive,
 } from "@/components/ui/shadcn-extended/grid-breakpoints"
 import type { GridCutCandidate } from "@/components/ui/shadcn-extended/grid-clipping"
 import {
@@ -28,10 +33,29 @@ export interface GridCellDescriptor {
   readonly outOfRangeColStart: boolean
 }
 
+export interface GridResponsiveCellDescriptor {
+  readonly colStart: ResolvedResponsive<GridStartValue>
+  readonly rowStart: ResolvedResponsive<GridStartValue>
+  readonly colSpan: ResolvedResponsive<number>
+  readonly rowSpan: ResolvedResponsive<number>
+  readonly isDirectCell: boolean
+}
+
 export interface GridDeclarationSummary {
-  readonly cells: readonly GridCellDescriptor[]
+  readonly cells: readonly GridResponsiveCellDescriptor[]
   readonly cutCandidates: readonly GridCutCandidate[]
+  readonly declaredModeTiers: readonly string[]
+  readonly maxCols: number
+  readonly hasContainerQueries: boolean
   readonly hasOutOfRangeStart: boolean
+}
+
+const STATIC_UNIT_CELL: GridResponsiveCellDescriptor = {
+  colStart: { base: "auto", tiers: {}, tierKeys: [], isResponsive: false },
+  rowStart: { base: "auto", tiers: {}, tierKeys: [], isResponsive: false },
+  colSpan: { base: 1, tiers: {}, tierKeys: [], isResponsive: false },
+  rowSpan: { base: 1, tiers: {}, tierKeys: [], isResponsive: false },
+  isDirectCell: false,
 }
 
 /**
@@ -70,13 +94,29 @@ export function isGridDecorationElement(element: ReactElement): boolean {
  */
 export function collectGridDeclarations(
   children: ReactNode,
-  columns: number,
+  mode: GridResponsiveMode,
+  resolvedColumns: ResolvedResponsive<number>,
+  resolvedRows: ResolvedResponsive<number | undefined>,
   cellComponentType: unknown,
 ): GridDeclarationSummary {
-  const cells: GridCellDescriptor[] = []
+  const cells: GridResponsiveCellDescriptor[] = []
   const cutCandidates: GridCutCandidate[] = []
+  const modeTierSet = new Set<string>()
   let directCellIndex = 0
-  let hasOutOfRangeStart = false
+  let hasDecorationContainerQueries = false
+
+  for (let i = 0; i < resolvedColumns.tierKeys.length; i += 1) {
+    modeTierSet.add(resolvedColumns.tierKeys[i]!)
+  }
+  for (let i = 0; i < resolvedRows.tierKeys.length; i += 1) {
+    modeTierSet.add(resolvedRows.tierKeys[i]!)
+  }
+
+  const addModeKeys = (resolved: ResolvedResponsive<unknown>): void => {
+    for (let i = 0; i < resolved.tierKeys.length; i += 1) {
+      modeTierSet.add(resolved.tierKeys[i]!)
+    }
+  }
 
   const visit = (node: ReactNode): void => {
     if (node === null || node === undefined || typeof node === "boolean") {
@@ -90,14 +130,7 @@ export function collectGridDeclarations(
     }
     if (typeof node === "string" || typeof node === "number") {
       if (typeof node === "number" || node.trim().length > 0) {
-        cells.push({
-          colStart: "auto",
-          rowStart: "auto",
-          colSpan: 1,
-          rowSpan: 1,
-          isDirectCell: false,
-          outOfRangeColStart: false,
-        })
+        cells.push(STATIC_UNIT_CELL)
       }
       return
     }
@@ -110,6 +143,18 @@ export function collectGridDeclarations(
       return
     }
     if (isGridDecorationElement(node)) {
+      if (mode === "container" && !hasDecorationContainerQueries) {
+        const props = node.props as {
+          readonly x?: unknown
+          readonly y?: unknown
+        }
+        if (
+          hasModeResponsiveKeys(props.x, "container") ||
+          hasModeResponsiveKeys(props.y, "container")
+        ) {
+          hasDecorationContainerQueries = true
+        }
+      }
       return
     }
     if (node.type === cellComponentType) {
@@ -122,15 +167,34 @@ export function collectGridDeclarations(
         readonly rowSpan?: unknown
         readonly solid?: unknown
       }
-      const rawColStart = resolveScalarStart(props.colStart, "colStart", true)
-      const rawRowStart = resolveScalarStart(props.rowStart, "rowStart", true)
-      const colSpan = resolveScalarSpan(props.colSpan, "colSpan", true)
-      const rowSpan = resolveScalarSpan(props.rowSpan, "rowSpan", true)
-      const outOfRange =
-        typeof rawColStart === "number" && rawColStart > columns
-      if (outOfRange) {
-        hasOutOfRangeStart = true
-      }
+      const colStart = resolveResponsiveStart(
+        props.colStart,
+        "colStart",
+        [mode],
+        true,
+      )
+      const rowStart = resolveResponsiveStart(
+        props.rowStart,
+        "rowStart",
+        [mode],
+        true,
+      )
+      const colSpan = resolveResponsiveSpan(
+        props.colSpan,
+        "colSpan",
+        [mode],
+        true,
+      )
+      const rowSpan = resolveResponsiveSpan(
+        props.rowSpan,
+        "rowSpan",
+        [mode],
+        true,
+      )
+      addModeKeys(colStart)
+      addModeKeys(rowStart)
+      addModeKeys(colSpan)
+      addModeKeys(rowSpan)
       const resolvedSolid = resolveGridCellSolid(props.solid)
       if (resolvedSolid !== undefined) {
         cutCandidates.push({
@@ -145,27 +209,125 @@ export function collectGridDeclarations(
         })
       }
       cells.push({
-        colStart: outOfRange ? "auto" : rawColStart,
-        rowStart: outOfRange ? "auto" : rawRowStart,
+        colStart,
+        rowStart,
         colSpan,
         rowSpan,
         isDirectCell: true,
-        outOfRangeColStart: outOfRange,
       })
       return
     }
-    cells.push({
-      colStart: "auto",
-      rowStart: "auto",
-      colSpan: 1,
-      rowSpan: 1,
-      isDirectCell: false,
-      outOfRangeColStart: false,
-    })
+    cells.push(STATIC_UNIT_CELL)
   }
 
   visit(children)
-  return { cells, cutCandidates, hasOutOfRangeStart }
+
+  const orderedModeKeys = getModeBreakpointKeys(mode)
+  const declaredModeTiers =
+    modeTierSet.size > 0
+      ? orderedModeKeys.filter((key) => modeTierSet.has(key))
+      : []
+
+  const allTiers: readonly string[] = ["base", ...declaredModeTiers]
+  let maxCols = resolvedColumns.base
+  let hasOutOfRangeStart = false
+
+  for (let t = 0; t < allTiers.length; t += 1) {
+    const tier = allTiers[t]!
+    const colsAtTier = resolveCascadeAtTier(
+      resolvedColumns,
+      tier,
+      orderedModeKeys,
+    )
+    if (colsAtTier > maxCols) {
+      maxCols = colsAtTier
+    }
+    if (!hasOutOfRangeStart) {
+      for (let i = 0; i < cells.length; i += 1) {
+        const cell = cells[i]!
+        if (!cell.isDirectCell) continue
+        const cs = resolveCascadeAtTier(cell.colStart, tier, orderedModeKeys)
+        if (typeof cs === "number" && cs > colsAtTier) {
+          hasOutOfRangeStart = true
+          break
+        }
+      }
+    }
+  }
+
+  const hasContainerQueries =
+    mode === "container" &&
+    (declaredModeTiers.length > 0 || hasDecorationContainerQueries)
+
+  return {
+    cells,
+    cutCandidates,
+    declaredModeTiers,
+    maxCols,
+    hasContainerQueries,
+    hasOutOfRangeStart,
+  }
+}
+
+export function resolveCellsAtTier(
+  cells: readonly GridResponsiveCellDescriptor[],
+  columnsAtTier: number,
+  tier: "base" | string,
+  orderedModeKeys: readonly string[],
+): readonly GridCellDescriptor[] {
+  const result = new Array<GridCellDescriptor>(cells.length)
+  for (let i = 0; i < cells.length; i += 1) {
+    const cell = cells[i]!
+    if (!cell.isDirectCell) {
+      result[i] = {
+        colStart: "auto",
+        rowStart: "auto",
+        colSpan: 1,
+        rowSpan: 1,
+        isDirectCell: false,
+        outOfRangeColStart: false,
+      }
+      continue
+    }
+    const rawColStart = resolveCascadeAtTier(
+      cell.colStart,
+      tier,
+      orderedModeKeys,
+    )
+    const rawRowStart = resolveCascadeAtTier(
+      cell.rowStart,
+      tier,
+      orderedModeKeys,
+    )
+    const colSpan = resolveCascadeAtTier(cell.colSpan, tier, orderedModeKeys)
+    const rowSpan = resolveCascadeAtTier(cell.rowSpan, tier, orderedModeKeys)
+    const outOfRange =
+      typeof rawColStart === "number" && rawColStart > columnsAtTier
+    result[i] = {
+      colStart: outOfRange ? "auto" : rawColStart,
+      rowStart: outOfRange ? "auto" : rawRowStart,
+      colSpan,
+      rowSpan,
+      isDirectCell: true,
+      outOfRangeColStart: outOfRange,
+    }
+  }
+  return result
+}
+
+export function buildTierGeometrySignature(
+  columns: number,
+  explicitRows: number | undefined,
+  cells: readonly GridCellDescriptor[],
+): string {
+  const parts = new Array<string>(cells.length + 1)
+  parts[0] = `${columns}:${explicitRows ?? ""}`
+  for (let i = 0; i < cells.length; i += 1) {
+    const c = cells[i]!
+    const effColSpan = clampColSpan(c.colSpan, c.colStart, columns)
+    parts[i + 1] = `${c.colStart},${c.rowStart},${effColSpan},${c.rowSpan}`
+  }
+  return parts.join("|")
 }
 
 /**

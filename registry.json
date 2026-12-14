@@ -1894,7 +1894,7 @@
       "name": "grid",
       "type": "registry:ui",
       "title": "Grid",
-      "description": "Native CSS Grid layout with polymorphic GridCell hosts, independent frame, continuous interior guides, cell patterns, and shared corner marks.",
+      "description": "Responsive CSS Grid with container and viewport breakpoints, square tracks, polymorphic GridCell hosts, frame, guides, patterns, and corner marks.",
       "dependencies": [
         "cn"
       ],
@@ -1942,8 +1942,12 @@
       "css": {
         "@layer components": {
           ":where([data-slot=\"grid\"])": {
-            "--_grid-cols": "1",
-            "--_grid-rows": "initial",
+            "--_gc-base": "initial",
+            "--_gr-base": "initial",
+            "--grid-gap": "initial",
+            "--_grid-sq-row": "initial",
+            "--_grid-cols": "var(--_gc-base, 1)",
+            "--_grid-rows": "var(--_gr-base)",
             "--_frame-color": "var(--frame-color, var(--border))",
             "--_frame-width": "var(--frame-width, 1px)",
             "--_frame-style": "var(--frame-style, solid)",
@@ -1959,11 +1963,30 @@
             "position": "relative",
             "display": "grid",
             "grid-template-columns": "repeat(var(--_grid-cols), minmax(0, 1fr))",
-            "grid-template-rows": "repeat(var(--_grid-rows), minmax(0, 1fr))",
+            "grid-template-rows": "repeat(var(--_grid-rows), var(--_grid-sq-row, minmax(0, 1fr)))",
             "gap": "0px",
             "padding": "0px",
             "background-color": "transparent",
             "anchor-scope": "all"
+          },
+          ":where(.grid-square[data-slot=\"grid\"])": {
+            "--_grid-sq-row": "max(0px, calc((100cqi + var(--grid-gap)) / var(--_grid-cols) - var(--grid-gap)))",
+            "column-gap": "var(--grid-gap, 0px)",
+            "row-gap": "var(--grid-gap, 0px)",
+            "grid-auto-rows": "var(--_grid-sq-row, minmax(0, 1fr))"
+          },
+          ":where(.grid-square[data-slot=\"grid\"] > [data-slot=\"grid-cell\"])": {
+            "inline-size": "100%",
+            "aspect-ratio": "var(--_sq-a, 1)"
+          },
+          ":where(.grid-square[data-slot=\"grid\"]:not(:has(> :not([data-slot=\"grid-guide\"], [data-grid-gutter], [data-slot=\"corner-marks\"], [data-slot=\"grid-mark\"]))))::after": {
+            "content": "\"\"",
+            "grid-area": "1 / 1",
+            "inline-size": "100%",
+            "aspect-ratio": "1",
+            "align-self": "start",
+            "visibility": "hidden",
+            "pointer-events": "none"
           },
           ":where([data-slot=\"grid\"][data-frame=\"all\"], [data-slot=\"grid\"][data-frame=\"horizontal\"])": {
             "--_corner-border-block": "calc(-1 * var(--_frame-width))"
@@ -2049,7 +2072,7 @@
             "grid-column": "var(--_g-line) / auto",
             "inset-block": "0",
             "inset-inline-start": "calc(var(--_half-gap-start) - var(--_g-width) / 2)",
-            "inline-size": "calc(var(--_g-width) * min(sign(100%), sign(anchor-size(--_grid-host width) - 100%)))",
+            "inline-size": "calc(var(--_g-width) * clamp(0, var(--_grid-cols) - var(--_g-line) + 1, 1) * min(sign(100%), sign(anchor-size(--_grid-host width) - 100%)))",
             "overflow": "clip",
             "opacity": "var(--_g-opacity)",
             "visibility": "var(--_g-vis)"
@@ -2173,11 +2196,30 @@
             }
           },
           ":where([data-slot=\"grid-cell\"])": {
-            "--_c-start": "auto",
-            "--_c-start-num": "1",
-            "--_c-span": "1",
-            "--_r-start": "auto",
-            "--_r-span": "1",
+            "--_cs-base": "initial",
+            "--_csn-base": "initial",
+            "--_cp-base": "initial",
+            "--_rs-base": "initial",
+            "--_rp-base": "initial",
+            "--_sqa-base": "initial",
+            "--_c-start-cq": "var(--_cs-base, auto)",
+            "--_c-start-vp": "var(--_cs-base, auto)",
+            "--_c-start-num-cq": "var(--_csn-base, 1)",
+            "--_c-start-num-vp": "var(--_csn-base, 1)",
+            "--_c-span-cq": "var(--_cp-base, 1)",
+            "--_c-span-vp": "var(--_cp-base, 1)",
+            "--_r-start-cq": "var(--_rs-base, auto)",
+            "--_r-start-vp": "var(--_rs-base, auto)",
+            "--_r-span-cq": "var(--_rp-base, 1)",
+            "--_r-span-vp": "var(--_rp-base, 1)",
+            "--_sq-a-cq": "var(--_sqa-base, 1)",
+            "--_sq-a-vp": "var(--_sqa-base, 1)",
+            "--_c-start": "var(--_c-start-cq)",
+            "--_c-start-num": "var(--_c-start-num-cq)",
+            "--_c-span": "var(--_c-span-cq)",
+            "--_r-start": "var(--_r-start-cq)",
+            "--_r-span": "var(--_r-span-cq)",
+            "--_sq-a": "var(--_sq-a-cq)",
             "grid-column": "var(--_c-start) / span min(var(--_c-span), max(1, calc(var(--_grid-cols) - var(--_c-start-num) + 1)))",
             "grid-row": "var(--_r-start) / span var(--_r-span)",
             "background-color": "transparent",
@@ -2222,6 +2264,14 @@
               "content": "none",
               "anchor-name": "none"
             }
+          },
+          ":where([data-slot=\"grid\"][data-responsive=\"viewport\"] > [data-slot=\"grid-cell\"])": {
+            "--_c-start": "var(--_c-start-vp)",
+            "--_c-start-num": "var(--_c-start-num-vp)",
+            "--_c-span": "var(--_c-span-vp)",
+            "--_r-start": "var(--_r-start-vp)",
+            "--_r-span": "var(--_r-span-vp)",
+            "--_sq-a": "var(--_sq-a-vp)"
           }
         }
       },

@@ -4,15 +4,25 @@ export function GridDemo() {
   return (
     <div className="w-full max-w-xl space-y-4 p-3">
       <div className="bg-muted/30">
-        <Grid columns={3} rows={2} cornerMarks="crosshair">
-          <GridCell colStart={1} rowStart={1} colSpan={2} solid>
+        <Grid
+          columns={{ base: 1, sm: 2, md: 3 }}
+          scopeClassName="w-full"
+          cornerMarks="crosshair"
+        >
+          <GridCell
+            colStart={{ base: "auto", md: 1 }}
+            rowStart={{ base: "auto", md: 1 }}
+            colSpan={{ base: 1, md: 2 }}
+            solid
+          >
             <div className="p-4">
               <h4 className="text-sm font-medium text-foreground">
-                Transparent guide clipping
+                Responsive guides &amp; transparent clipping
               </h4>
               <p className="mt-1 text-xs text-muted-foreground">
-                Explicit starts with solid clip the interior guide while letting
-                the underlying surface show through.
+                Reflows by host container width using native Tailwind v4 queries
+                and clips interior guides over transparent surfaces when placed
+                explicitly with solid.
               </p>
             </div>
           </GridCell>
@@ -39,7 +49,7 @@ export function GridDemo() {
             </span>
           </GridCell>
 
-          <GridCell colSpan={2} pattern="dotted">
+          <GridCell colSpan={{ base: 1, md: 2 }} pattern="dotted">
             <div className="p-4">
               <p className="text-xs font-medium text-foreground">
                 Auto-placed span
