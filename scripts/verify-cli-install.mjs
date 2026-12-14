@@ -757,7 +757,12 @@ function assertNoBarrelFiles(srcDir) {
   }
 }
 
-async function installAndAddFixtureItems({ fixtureDir, shadcnBin, itemUrls }) {
+async function installAndAddFixtureItems({
+  fixtureDir,
+  shadcnBin,
+  itemUrls,
+  installStepUrls,
+}) {
   const offlineEnv = {
     ...process.env,
     npm_config_prefer_offline: "true",
@@ -771,11 +776,17 @@ async function installAndAddFixtureItems({ fixtureDir, shadcnBin, itemUrls }) {
   // Feed "n\n" directly on stdin without a shell wrapper per shadcn-guardrails
   // known issue `add-overwrite-prompt` so overwrite prompts on pre-customized
   // host primitives never hang in non-TTY runs and timeouts kill cleanly.
-  await runCommandOrThrow(shadcnBin, ["add", "--yes", ...itemUrls], {
-    cwd: fixtureDir,
-    env: offlineEnv,
-    stdinFeed: "n\n",
-  })
+  const steps =
+    Array.isArray(installStepUrls) && installStepUrls.length > 0
+      ? installStepUrls
+      : [itemUrls]
+  for (const stepUrls of steps) {
+    await runCommandOrThrow(shadcnBin, ["add", "--yes", ...stepUrls], {
+      cwd: fixtureDir,
+      env: offlineEnv,
+      stdinFeed: "n\n",
+    })
+  }
 }
 
 async function verifyFixture({
@@ -858,6 +869,7 @@ async function verifyIsolatedCapabilityInstall({
   name,
   itemName,
   itemNames,
+  installSteps,
   itemKind = "ui",
   style = "base-nova",
   aliasMode = "standard",
@@ -922,10 +934,16 @@ async function verifyIsolatedCapabilityInstall({
     const itemUrls = resolvedItemNames.map(
       (entry) => `${urlPrefix}/${entry}.json`,
     )
+    const installStepUrls = Array.isArray(installSteps)
+      ? installSteps.map((step) =>
+          step.map((entry) => `${urlPrefix}/${entry}.json`),
+        )
+      : undefined
     await installAndAddFixtureItems({
       fixtureDir,
       shadcnBin,
       itemUrls,
+      installStepUrls,
     })
 
     if (
@@ -988,9 +1006,16 @@ async function verifyIsolatedCapabilityInstall({
         )
       }
     }
-    const installedByBase = new Map(
-      installedFiles.map((filePath) => [path.basename(filePath), filePath]),
-    )
+    const installedByBase = new Map()
+    for (const filePath of installedFiles) {
+      const base = path.basename(filePath)
+      if (installedByBase.has(base)) {
+        throw new Error(
+          `Isolated install "${itemLabel}" created duplicate file copies for "${base}": ${installedByBase.get(base)} and ${filePath}`,
+        )
+      }
+      installedByBase.set(base, filePath)
+    }
 
     for (const requiredBase of requiredBasenames) {
       if (!installedByBase.has(requiredBase)) {
@@ -1044,34 +1069,50 @@ async function verifyIsolatedCapabilityInstall({
             `Consumer CSS unexpectedly contains an @theme block after installing "${itemLabel}".`,
           )
         }
-        for (const entryName of resolvedItemNames) {
-          const builtItem = JSON.parse(
-            fs.readFileSync(path.join(builtDir, `${entryName}.json`), "utf8"),
-          )
-          if ((builtItem.registryDependencies ?? []).length > 0) {
-            cssErrors.push(
-              `Built artifact "${entryName}" unexpectedly declares registryDependencies.`,
-            )
+        const visitedBuilt = new Map()
+        const collectBuiltClosure = (entryName) => {
+          if (visitedBuilt.has(entryName)) return
+          const itemPath = path.join(builtDir, `${entryName}.json`)
+          if (!fs.existsSync(itemPath)) return
+          const builtItem = JSON.parse(fs.readFileSync(itemPath, "utf8"))
+          visitedBuilt.set(entryName, builtItem)
+          for (const dep of builtItem.registryDependencies ?? []) {
+            if (typeof dep !== "string") continue
+            const match = /\/([^/]+)\.json$/.exec(dep)
+            const depName = match ? match[1] : dep.split("/").pop()
+            if (depName) {
+              collectBuiltClosure(depName)
+            }
           }
+        }
+        for (const entryName of resolvedItemNames) {
+          collectBuiltClosure(entryName)
+        }
+        const manualBlocks = []
+        for (const [entryName, builtItem] of visitedBuilt.entries()) {
           if (builtItem.cssVars && Object.keys(builtItem.cssVars).length > 0) {
             cssErrors.push(
               `Built artifact "${entryName}" unexpectedly declares cssVars.`,
             )
           }
-          const manualCss = serializeManifestCssTree(builtItem.css)
-          const manualCombined = `${initialCss ?? ""}\n${manualCss}\n`
-          cssErrors.push(
-            ...validateManifestCssMirrorSync(
-              [{ relPath: `${entryName}.json`, item: builtItem }],
-              consumerCss,
-              { indexCssPath: "src/index.css" },
-            ),
-            ...validateInstalledConsumerCss(manualCombined, {
-              requiredCssRules,
-              forbiddenCssSelectors,
-            }),
-          )
+          if (builtItem.css && Object.keys(builtItem.css).length > 0) {
+            manualBlocks.push(serializeManifestCssTree(builtItem.css))
+            cssErrors.push(
+              ...validateManifestCssMirrorSync(
+                [{ relPath: `${entryName}.json`, item: builtItem }],
+                consumerCss,
+                { indexCssPath: "src/index.css" },
+              ),
+            )
+          }
         }
+        const manualCombined = `${initialCss ?? ""}\n${manualBlocks.join("\n")}\n`
+        cssErrors.push(
+          ...validateInstalledConsumerCss(manualCombined, {
+            requiredCssRules,
+            forbiddenCssSelectors,
+          }),
+        )
       }
       if (cssErrors.length > 0) {
         throw new Error(

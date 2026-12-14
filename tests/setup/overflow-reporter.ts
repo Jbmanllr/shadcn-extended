@@ -256,6 +256,26 @@ function requiredCases(unit: boolean) {
 
 const requiredLayoutMeasurements = new Map<string, string[]>([
   [
+    "tests/unit/layout/container.test.tsx",
+    [
+      "Container SSR markup, polymorphism, reserved attributes, and budgets > counts zero edge wrappers, zero excluded-side elements, and ADR-0035 corner element counts across three Container hosts (with negative controls)",
+      "Container SSR markup, polymorphism, reserved attributes, and budgets > emits zero React Flight client references and zero client bytes for server-only Container compositions against a positive client control",
+      "Container SSR markup, polymorphism, reserved attributes, and budgets > ships zero edge-only client JS bytes and stays within ADR-0035 gzip-9 CSS, direct client JS delta, and raw HTML budgets (with negative controls)",
+      "Container SSR markup, polymorphism, reserved attributes, and budgets > keeps container.manifest.json CSS mirrored once in root and docs stylesheets and enforces corner-marks-only capability isolation (with negative controls)",
+    ],
+  ],
+  [
+    "tests/components/layout/container.test.tsx",
+    [
+      "Container browser runtime > centers up to --container-7xl with zero padding, honors inherited --layout-max-width, uncapped siblings, inline-start alignment in LTR and RTL, and fixed rails around narrowed articles",
+      "Container browser runtime > compares neutral div vs named nav host, verifies all nine hosts, form refs/events, spread protection, separate HTML validation, and axe",
+      "Container browser runtime > resolves Frame Rails, RTL start/end side swaps, inherited and local tokens, dotted/dashed styles, opacity fading, logical side visibility, and light/dark themes",
+      "Container browser runtime > matches standalone CornerMarks geometry, edge widths, logical RTL suppression, opaque joins, fractional bounds, clipping, 320px clearance, and 1x/2x paint",
+      "Container browser runtime > composes article alone and with Section + dotted patterns across hydration, resize, padding transfer, 448px query width, 0/1/4px rails, focused editing, and edge links",
+      "Container browser runtime > counts zero edge wrappers, excluded-side elements, geometry reads, observers, subscriptions, and color-only layouts across three Containers (with negative controls)",
+    ],
+  ],
+  [
     "tests/unit/layout/corner-marks.test.tsx",
     [
       "CornerMarks markup and budgets > counts zero elements when omitted and one span when enabled across three boxes",
@@ -327,7 +347,7 @@ function requiredLayoutCases(unit: boolean) {
     files.map((file) => [file, requiredLayoutMeasurements.get(file) ?? []]),
   )
   const layoutHosts = installedLayoutHosts()
-  for (const slug of ["corner-marks", "section"] as const) {
+  for (const slug of ["container", "corner-marks", "section"] as const) {
     if (layoutHosts.has(slug)) {
       const file = `${dir}/layout/${slug}.test.tsx`
       required.set(file, requiredLayoutMeasurements.get(file) ?? [])

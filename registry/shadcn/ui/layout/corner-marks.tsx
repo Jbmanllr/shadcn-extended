@@ -10,6 +10,9 @@ export const CORNER_MARKS_FINISHES = [
 
 export type CornerMarksFinish = (typeof CORNER_MARKS_FINISHES)[number]
 
+/** Prop value accepted by layout hosts (`Container`, `Grid`) for corner marks. */
+export type CornerMarksOption = boolean | "none" | CornerMarksFinish
+
 export interface CornerMarksProps {
   /**
    * Visual treatment drawn at all four corners of the positioned host.

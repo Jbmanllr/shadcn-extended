@@ -51,6 +51,7 @@ const OPT_IN_FACET_HOOK_NAMES = [
 
 const T2_ISOLATED_OVERLAY_TARGETS = [
   "adaptive",
+  "container",
   "corner-marks",
   "section",
   "drawer-keyboard-shell",
@@ -212,6 +213,23 @@ function requiredCssRulesFromItem(item) {
   }
   visit(item?.css, [])
   return Object.freeze(rules)
+}
+
+export function buildContainerSmokeSource(componentsJson) {
+  return `import { createRef } from "react"
+import { Container } from "${componentsJson.aliases.ui}/shadcn-extended/container"
+export function ContainerSmoke() {
+  const formRef = createRef<HTMLFormElement>()
+  return (
+    <div>
+      <Container><p>Plain article</p></Container>
+      <Container rails cornerMarks><p>Crosshair rails</p></Container>
+      <Container as="nav" aria-label="Container outline" rails="start" cornerMarks="brackets"><a href="#top">Top</a></Container>
+      <Container as="form" ref={formRef} action="/signup" method="post" rails="end" cornerMarks="crop" data-testid="intake"><input name="email" type="email" /></Container>
+    </div>
+  )
+}
+`
 }
 
 export function buildSectionSmokeSource(componentsJson) {
@@ -381,70 +399,36 @@ export function validateInstalledConsumerCss(
   return errors
 }
 
-export function buildNavbarSmokeSource(componentsJson) {
-  return [
-    "import {",
-    "  createNavbarHandle,",
-    "  Navbar,",
-    "  NavbarAccessory,",
-    "  NavbarActions,",
-    "  NavbarBadge,",
-    "  NavbarBrand,",
-    "  NavbarContent,",
-    "  NavbarInset,",
-    "  NavbarItem,",
-    "  NavbarLabel,",
-    "  NavbarLayout,",
-    "  NavbarLink,",
-    "  NavbarList,",
-    "  NavbarNav,",
-    "  NavbarProvider,",
-    "  NavbarSeparator,",
-    "  NavbarTrigger,",
-    `} from "${componentsJson.aliases.ui}/shadcn-extended/navbar"`,
-    "",
-    "const mobileNavbarHandle = createNavbarHandle()",
-    "",
-    "export function NavbarSmoke() {",
-    "  return (",
-    "    <NavbarProvider",
-    "      handle={mobileNavbarHandle}",
-    '      edge={{ base: "bottom", md: "left" }}',
-    '      preset={{ base: "floating-pill", md: "rail" }}',
-    '      landmark="navigation"',
-    "    >",
-    "      <NavbarLayout>",
-    '        <Navbar aria-label="Primary">',
-    "          <NavbarContent>",
-    "            <NavbarBrand>Brand</NavbarBrand>",
-    "            <NavbarNav>",
-    "              <NavbarList>",
-    "                <NavbarItem>",
-    '                  <NavbarLink href="#docs" active>',
-    "                    <NavbarLabel>Docs</NavbarLabel>",
-    '                    <NavbarBadge count={3} srLabel="3 unread updates" />',
-    "                  </NavbarLink>",
-    "                </NavbarItem>",
-    "              </NavbarList>",
-    "            </NavbarNav>",
-    "            <NavbarSeparator />",
-    "            <NavbarActions>",
-    "              <NavbarTrigger handle={mobileNavbarHandle}>Menu</NavbarTrigger>",
-    "            </NavbarActions>",
-    "          </NavbarContent>",
-    '          <NavbarAccessory placement="trailing">',
-    '            <a href="#search">Search</a>',
-    "          </NavbarAccessory>",
-    "        </Navbar>",
-    "        <NavbarInset>",
-    "          <main>Main content</main>",
-    "        </NavbarInset>",
-    "      </NavbarLayout>",
-    "    </NavbarProvider>",
-    "  )",
-    "}",
-    "",
-  ].join("\n")
+export function buildNavbarSmokeSource({ aliases }) {
+  return `import { createNavbarHandle, Navbar, NavbarAccessory, NavbarActions, NavbarBadge, NavbarBrand, NavbarContent, NavbarInset, NavbarItem, NavbarLabel, NavbarLayout, NavbarLink, NavbarList, NavbarNav, NavbarProvider, NavbarSeparator, NavbarTrigger } from "${aliases.ui}/shadcn-extended/navbar"
+
+const mobileNavbarHandle = createNavbarHandle()
+
+export function NavbarSmoke() {
+  return (
+    <NavbarProvider handle={mobileNavbarHandle} edge={{ base: "bottom", md: "left" }} preset={{ base: "floating-pill", md: "rail" }} landmark="navigation">
+      <NavbarLayout>
+        <Navbar aria-label="Primary">
+          <NavbarContent>
+            <NavbarBrand>Brand</NavbarBrand>
+            <NavbarNav>
+              <NavbarList>
+                <NavbarItem>
+                  <NavbarLink href="#docs" active><NavbarLabel>Docs</NavbarLabel><NavbarBadge count={3} srLabel="3 unread updates" /></NavbarLink>
+                </NavbarItem>
+              </NavbarList>
+            </NavbarNav>
+            <NavbarSeparator />
+            <NavbarActions><NavbarTrigger handle={mobileNavbarHandle}>Menu</NavbarTrigger></NavbarActions>
+          </NavbarContent>
+          <NavbarAccessory placement="trailing"><a href="#search">Search</a></NavbarAccessory>
+        </Navbar>
+        <NavbarInset><main>Main content</main></NavbarInset>
+      </NavbarLayout>
+    </NavbarProvider>
+  )
+}
+`
 }
 
 export function buildMenuListSmokeSource({ aliases }) {
@@ -537,129 +521,58 @@ export function Resources() {
 `
 }
 
-export function buildNavListSmokeSource(componentsJson) {
-  return [
-    "import {",
-    "  Drawer,",
-    "  DrawerContent,",
-    "  DrawerHeader,",
-    "  DrawerTitle,",
-    "  DrawerTrigger,",
-    `} from "${componentsJson.aliases.ui}/drawer"`,
-    "import {",
-    "  NavigationMenu,",
-    "  NavigationMenuList,",
-    `} from "${componentsJson.aliases.ui}/navigation-menu"`,
-    "import {",
-    "  NavLink,",
-    "  NavList,",
-    "  NavSection,",
-    `} from "${componentsJson.aliases.ui}/shadcn-extended/nav-list"`,
-    "",
-    "export function NavListSmoke() {",
-    "  const items = (",
-    "    <>",
-    '      <NavSection value="product" title="Product">',
-    '        <NavLink href="#overview">Overview</NavLink>',
-    "      </NavSection>",
-    '      <NavLink href="#pricing" active>',
-    "        Pricing",
-    "      </NavLink>",
-    "    </>",
-    "  )",
-    "",
-    "  return (",
-    "    <>",
-    "      <NavigationMenu>",
-    "        <NavigationMenuList>{items}</NavigationMenuList>",
-    "      </NavigationMenu>",
-    "      <Drawer>",
-    "        <DrawerTrigger>Navigation</DrawerTrigger>",
-    "        <DrawerContent>",
-    "          <DrawerHeader>",
-    "            <DrawerTitle>Navigation</DrawerTitle>",
-    "          </DrawerHeader>",
-    '          <NavList mode="drilldown">{items}</NavList>',
-    "        </DrawerContent>",
-    "      </Drawer>",
-    "    </>",
-    "  )",
-    "}",
-    "",
-  ].join("\n")
+export function buildNavListSmokeSource({ aliases }) {
+  return `import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerTrigger } from "${aliases.ui}/drawer"
+import { NavigationMenu, NavigationMenuList } from "${aliases.ui}/navigation-menu"
+import { NavLink, NavList, NavSection } from "${aliases.ui}/shadcn-extended/nav-list"
+
+export function NavListSmoke() {
+  const items = (
+    <>
+      <NavSection value="product" title="Product"><NavLink href="#overview">Overview</NavLink></NavSection>
+      <NavLink href="#pricing" active>Pricing</NavLink>
+    </>
+  )
+  return (
+    <>
+      <NavigationMenu><NavigationMenuList>{items}</NavigationMenuList></NavigationMenu>
+      <Drawer><DrawerTrigger>Navigation</DrawerTrigger><DrawerContent><DrawerHeader><DrawerTitle>Navigation</DrawerTitle></DrawerHeader><NavList mode="drilldown">{items}</NavList></DrawerContent></Drawer>
+    </>
+  )
+}
+`
 }
 
-export function buildNavbarNavListSmokeSource(componentsJson) {
-  return [
-    "import {",
-    "  Drawer,",
-    "  DrawerContent,",
-    "  DrawerHeader,",
-    "  DrawerTitle,",
-    "  DrawerTrigger,",
-    `} from "${componentsJson.aliases.ui}/drawer"`,
-    "import {",
-    "  Navbar,",
-    "  NavbarActions,",
-    "  NavbarBrand,",
-    "  NavbarContent,",
-    "  NavbarInset,",
-    "  NavbarLabel,",
-    "  NavbarLayout,",
-    "  NavbarProvider,",
-    `} from "${componentsJson.aliases.ui}/shadcn-extended/navbar"`,
-    "import {",
-    "  NavigationMenu,",
-    "  NavigationMenuList,",
-    `} from "${componentsJson.aliases.ui}/navigation-menu"`,
-    "import {",
-    "  NavLink,",
-    "  NavList,",
-    "  NavSection,",
-    `} from "${componentsJson.aliases.ui}/shadcn-extended/nav-list"`,
-    "",
-    "export function NavbarNavListSmoke() {",
-    "  const navItems = (",
-    "    <>",
-    '      <NavSection value="product" title={<NavbarLabel>Product</NavbarLabel>}>',
-    '        <NavLink href="#overview">Overview</NavLink>',
-    "      </NavSection>",
-    '      <NavLink href="#pricing">Pricing</NavLink>',
-    "    </>",
-    "  )",
-    "",
-    "  return (",
-    '    <NavbarProvider edge="top" landmark="banner">',
-    "      <NavbarLayout>",
-    "        <Navbar>",
-    "          <NavbarContent>",
-    "            <NavbarBrand>Brand</NavbarBrand>",
-    "            <NavigationMenu>",
-    "              <NavigationMenuList>{navItems}</NavigationMenuList>",
-    "            </NavigationMenu>",
-    "            <Drawer>",
-    "              <DrawerTrigger>Menu</DrawerTrigger>",
-    "              <DrawerContent>",
-    "                <DrawerHeader>",
-    "                  <DrawerTitle>Navigation</DrawerTitle>",
-    "                </DrawerHeader>",
-    '                <NavList mode="drilldown">{navItems}</NavList>',
-    "              </DrawerContent>",
-    "            </Drawer>",
-    "            <NavbarActions>",
-    '              <a href="#signup">Sign up</a>',
-    "            </NavbarActions>",
-    "          </NavbarContent>",
-    "        </Navbar>",
-    "        <NavbarInset>",
-    "          <main>Main content</main>",
-    "        </NavbarInset>",
-    "      </NavbarLayout>",
-    "    </NavbarProvider>",
-    "  )",
-    "}",
-    "",
-  ].join("\n")
+export function buildNavbarNavListSmokeSource({ aliases }) {
+  return `import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerTrigger } from "${aliases.ui}/drawer"
+import { Navbar, NavbarActions, NavbarBrand, NavbarContent, NavbarInset, NavbarLabel, NavbarLayout, NavbarProvider } from "${aliases.ui}/shadcn-extended/navbar"
+import { NavigationMenu, NavigationMenuList } from "${aliases.ui}/navigation-menu"
+import { NavLink, NavList, NavSection } from "${aliases.ui}/shadcn-extended/nav-list"
+
+export function NavbarNavListSmoke() {
+  const navItems = (
+    <>
+      <NavSection value="product" title={<NavbarLabel>Product</NavbarLabel>}><NavLink href="#overview">Overview</NavLink></NavSection>
+      <NavLink href="#pricing">Pricing</NavLink>
+    </>
+  )
+  return (
+    <NavbarProvider edge="top" landmark="banner">
+      <NavbarLayout>
+        <Navbar>
+          <NavbarContent>
+            <NavbarBrand>Brand</NavbarBrand>
+            <NavigationMenu><NavigationMenuList>{navItems}</NavigationMenuList></NavigationMenu>
+            <Drawer><DrawerTrigger>Menu</DrawerTrigger><DrawerContent><DrawerHeader><DrawerTitle>Navigation</DrawerTitle></DrawerHeader><NavList mode="drilldown">{navItems}</NavList></DrawerContent></Drawer>
+            <NavbarActions><a href="#signup">Sign up</a></NavbarActions>
+          </NavbarContent>
+        </Navbar>
+        <NavbarInset><main>Main content</main></NavbarInset>
+      </NavbarLayout>
+    </NavbarProvider>
+  )
+}
+`
 }
 
 export function buildTimePickerSmokeSource({ aliases }) {
@@ -675,38 +588,26 @@ import { TimeRangePicker, TimeRangePickerField, TimeRangePickerList } from "${al
 export const range = <TimeRangePicker defaultValue={{start:new Time(9), end:new Time(11)}} startName="start" endName="end"><TimeRangePickerField bound="start" aria-label="Start"/><TimeRangePickerList bound="end"/></TimeRangePicker>`
 }
 
-export function buildActionBarSmokeSource(componentsJson) {
-  return [
-    "import {",
-    "  ActionBar,",
-    "  ActionBarAction,",
-    "  ActionBarClear,",
-    "  ActionBarContent,",
-    "  ActionBarCount,",
-    "  ActionBarGroup,",
-    "  ActionBarInput,",
-    "  ActionBarLink,",
-    "  ActionBarSeparator,",
-    `} from "${componentsJson.aliases.ui}/shadcn-extended/action-bar"`,
-    "",
-    "export function ActionBarSmoke() {",
-    "  return (",
-    "    <ActionBar defaultOpen>",
-    '      <ActionBarContent aria-label="Bulk actions">',
-    "        <ActionBarCount count={3}>3 selected</ActionBarCount>",
-    "        <ActionBarSeparator />",
-    "        <ActionBarGroup>",
-    "          <ActionBarAction>Archive</ActionBarAction>",
-    '          <ActionBarLink href="#export">Export</ActionBarLink>',
-    '          <ActionBarInput aria-label="Filter selection" />',
-    "        </ActionBarGroup>",
-    "        <ActionBarClear />",
-    "      </ActionBarContent>",
-    "    </ActionBar>",
-    "  )",
-    "}",
-    "",
-  ].join("\n")
+export function buildActionBarSmokeSource({ aliases }) {
+  return `import { ActionBar, ActionBarAction, ActionBarClear, ActionBarContent, ActionBarCount, ActionBarGroup, ActionBarInput, ActionBarLink, ActionBarSeparator } from "${aliases.ui}/shadcn-extended/action-bar"
+
+export function ActionBarSmoke() {
+  return (
+    <ActionBar defaultOpen>
+      <ActionBarContent aria-label="Bulk actions">
+        <ActionBarCount count={3}>3 selected</ActionBarCount>
+        <ActionBarSeparator />
+        <ActionBarGroup>
+          <ActionBarAction>Archive</ActionBarAction>
+          <ActionBarLink href="#export">Export</ActionBarLink>
+          <ActionBarInput aria-label="Filter selection" />
+        </ActionBarGroup>
+        <ActionBarClear />
+      </ActionBarContent>
+    </ActionBar>
+  )
+}
+`
 }
 
 export function buildCornerMarksSmokeSource({ aliases }) {
@@ -1028,6 +929,63 @@ export function buildIsolatedCapabilityFixtures({
           forbiddenCssSelectors: [DRAWER_ENDING_STYLE_CSS_RULE.selector],
           smokeSourceFactory: buildAdaptiveDialogSheetCssSmokeSource,
         })
+      }
+    }
+
+    if (hasTargetOverlay("container")) {
+      const containerCssRules = [
+        ...requiredCssRulesFromItem(itemsByName.get("corner-marks")),
+        ...requiredCssRulesFromItem(itemsByName.get("container")),
+        ...HOST_SEED_REQUIRED_RULES,
+      ]
+      pushUiAliasPair("container", {
+        zeroDep: true,
+        includeBaseShadcnDeps: false,
+        initialCss: HOST_SEED_CSS,
+        expectManualCssParity: true,
+        forbidPackageJsonDeps: ZERO_DEP_HOOK_FORBIDDEN_PACKAGES,
+        requiredCssRules: containerCssRules,
+        smokeSourceFactory: buildContainerSmokeSource,
+      })
+
+      if (itemsByName.has("corner-marks")) {
+        const pairRequiredBasenames = deriveRequiredBasenames(
+          ["container", "corner-marks"],
+          itemsByName,
+        )
+        const pairForbiddenBasenames = deriveForbiddenBasenames(
+          ["container", "corner-marks"],
+          itemsByName,
+          { includeUtilsWhenZeroDep: true },
+        )
+        for (const [fixtureName, installSteps] of [
+          [
+            "corner-marks-then-container-standard",
+            [["corner-marks"], ["container"]],
+          ],
+          [
+            "container-then-corner-marks-standard",
+            [["container"], ["corner-marks"]],
+          ],
+        ]) {
+          fixtures.push({
+            name: fixtureName,
+            itemNames: installSteps.flat(),
+            installSteps,
+            itemKind: "ui",
+            style: "base-nova",
+            aliasMode: "standard",
+            includeBaseShadcnDeps: false,
+            initialCss: HOST_SEED_CSS,
+            expectManualCssParity: true,
+            requiredBasenames: pairRequiredBasenames,
+            forbiddenBasenames: pairForbiddenBasenames,
+            forbidIconImportsInBasenames: pairRequiredBasenames,
+            forbidPackageJsonDeps: ZERO_DEP_HOOK_FORBIDDEN_PACKAGES,
+            requiredCssRules: containerCssRules,
+            smokeSourceFactory: buildContainerSmokeSource,
+          })
+        }
       }
     }
 

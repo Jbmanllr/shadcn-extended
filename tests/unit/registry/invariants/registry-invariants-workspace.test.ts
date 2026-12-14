@@ -236,6 +236,12 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
     expect(
       resolveChunk("registry/shadcn/examples/layout/by-input-demo.tsx"),
     ).toBe("registry-foundation")
+    expect(resolveChunk("registry/shadcn/ui/layout/container.tsx")).toBe(
+      "registry-foundation",
+    )
+    expect(
+      resolveChunk("registry/shadcn/examples/layout/container-demo.tsx"),
+    ).toBe("registry-foundation")
     expect(resolveChunk("registry/shadcn/ui/layout/corner-marks.tsx")).toBe(
       "registry-foundation",
     )
