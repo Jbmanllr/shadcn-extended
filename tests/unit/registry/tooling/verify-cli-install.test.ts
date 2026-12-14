@@ -40,12 +40,14 @@ import {
   buildNavListSmokeSource,
   buildTimePickerSmokeSource,
   buildTimeRangePickerSmokeSource,
+  collectAllowedHostExtendedBasenames,
   collectPrecustomizedHostPrimitives,
   collectTargetRegistryItems,
   createFixtureConfig,
   findForbiddenInstalledPackages,
   findUnrewrittenAliasImports,
   getZeroDepBarHookSpecs,
+  indexInstalledFilesByBasename,
   parseVerifyCliArgs,
   runCommandOrThrow,
   scaffoldPrecustomizedHostPrimitives,
@@ -1680,5 +1682,107 @@ describe("verify-cli-install helpers", () => {
         expect.stringMatching(/missing required selector "\.beta::before"/i),
       ]),
     )
+  })
+
+  it("allows expected host/extended UI basename coexistence while rejecting duplicate layout or nested extended copies", () => {
+    const registryObj = assembleRegistryObject()
+    const facetedCoexistence = collectAllowedHostExtendedBasenames(
+      ["faceted-filter"],
+      registryObj,
+    )
+    expect([...facetedCoexistence]).toEqual(["checkbox.tsx"])
+
+    const layoutCoexistence = collectAllowedHostExtendedBasenames(
+      ["corner-marks", "container", "grid"],
+      registryObj,
+    )
+    expect([...layoutCoexistence]).toEqual([])
+
+    // Standard @/ alias: stock ui/checkbox.tsx + ui/shadcn-extended/checkbox.tsx coexist cleanly.
+    const standardUiDir = "/tmp/fixture-std/src/components/ui"
+    const standardIndexed = indexInstalledFilesByBasename({
+      installedFiles: [
+        "/tmp/fixture-std/src/index.css",
+        `${standardUiDir}/checkbox.tsx`,
+        `${standardUiDir}/shadcn-extended/checkbox.tsx`,
+        `${standardUiDir}/shadcn-extended/faceted-filter.tsx`,
+      ],
+      uiDir: standardUiDir,
+      itemLabel: "faceted-filter",
+      allowedHostExtendedBasenames: facetedCoexistence,
+    })
+    expect(standardIndexed.get("checkbox.tsx")).toEqual([
+      `${standardUiDir}/checkbox.tsx`,
+      `${standardUiDir}/shadcn-extended/checkbox.tsx`,
+    ])
+
+    // Custom ~/ alias: stock ui-kit/primitives/checkbox.tsx + shadcn-extended/checkbox.tsx coexist cleanly.
+    const tildeUiDir = "/tmp/fixture-tilde/src/ui-kit/primitives"
+    const tildeIndexed = indexInstalledFilesByBasename({
+      installedFiles: [
+        `${tildeUiDir}/checkbox.tsx`,
+        `${tildeUiDir}/shadcn-extended/checkbox.tsx`,
+      ],
+      uiDir: tildeUiDir,
+      itemLabel: "faceted-filter",
+      allowedHostExtendedBasenames: facetedCoexistence,
+    })
+    expect(tildeIndexed.get("checkbox.tsx")).toEqual([
+      `${tildeUiDir}/checkbox.tsx`,
+      `${tildeUiDir}/shadcn-extended/checkbox.tsx`,
+    ])
+
+    // True duplicate layout file inside shadcn-extended/ subdirectories still fails loud.
+    expect(() =>
+      indexInstalledFilesByBasename({
+        installedFiles: [
+          `${standardUiDir}/shadcn-extended/corner-marks.tsx`,
+          `${standardUiDir}/shadcn-extended/layout/corner-marks.tsx`,
+        ],
+        uiDir: standardUiDir,
+        itemLabel: "corner-marks + container + grid",
+        allowedHostExtendedBasenames: layoutCoexistence,
+      }),
+    ).toThrow(/created duplicate file copies for "corner-marks\.tsx"/)
+
+    // Unexpected stock + extended duplicate for a non-coexisting layout file fails loud.
+    expect(() =>
+      indexInstalledFilesByBasename({
+        installedFiles: [
+          `${standardUiDir}/corner-marks.tsx`,
+          `${standardUiDir}/shadcn-extended/corner-marks.tsx`,
+        ],
+        uiDir: standardUiDir,
+        itemLabel: "grid",
+        allowedHostExtendedBasenames: layoutCoexistence,
+      }),
+    ).toThrow(/created duplicate file copies for "corner-marks\.tsx"/)
+
+    // Duplicate copies inside shadcn-extended/ fail even for an allowed coexistence basename.
+    expect(() =>
+      indexInstalledFilesByBasename({
+        installedFiles: [
+          `${standardUiDir}/shadcn-extended/checkbox.tsx`,
+          `${standardUiDir}/shadcn-extended/controls/checkbox.tsx`,
+        ],
+        uiDir: standardUiDir,
+        itemLabel: "faceted-filter",
+        allowedHostExtendedBasenames: facetedCoexistence,
+      }),
+    ).toThrow(/created duplicate file copies for "checkbox\.tsx"/)
+
+    // A third unexpected copy fails even when stock + extended copies are both present.
+    expect(() =>
+      indexInstalledFilesByBasename({
+        installedFiles: [
+          `${standardUiDir}/checkbox.tsx`,
+          `${standardUiDir}/shadcn-extended/checkbox.tsx`,
+          `${standardUiDir}/shadcn-extended/controls/checkbox.tsx`,
+        ],
+        uiDir: standardUiDir,
+        itemLabel: "faceted-filter",
+        allowedHostExtendedBasenames: facetedCoexistence,
+      }),
+    ).toThrow(/created duplicate file copies for "checkbox\.tsx"/)
   })
 })

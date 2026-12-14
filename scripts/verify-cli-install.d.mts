@@ -121,6 +121,20 @@ export interface ForbiddenInstalledPackageHit {
   readonly forbiddenPkg: string
 }
 
+export function collectAllowedHostExtendedBasenames(
+  itemNames: readonly string[],
+  registryObj?: {
+    readonly items: readonly Record<string, unknown>[]
+  },
+): Set<string>
+
+export function indexInstalledFilesByBasename(options: {
+  readonly installedFiles: readonly string[]
+  readonly uiDir: string
+  readonly itemLabel: string
+  readonly allowedHostExtendedBasenames?: ReadonlySet<string> | undefined
+}): Map<string, string[]>
+
 export function findForbiddenInstalledPackages(
   installedDeps: Iterable<string>,
   forbidPackageJsonDeps: readonly string[],

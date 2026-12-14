@@ -12,6 +12,7 @@ import {
 import {
   ICON_LIBRARY_PACKAGES,
   loadBuiltRegistryItemsMap,
+  resolveTransitiveRegistryGraph,
   validateCapabilityIsolation,
 } from "./lib/capability-isolation.mjs"
 import { serializeManifestCssTree } from "./lib/css-syntax.mjs"
@@ -579,6 +580,102 @@ export function verifyBuiltCapabilityIsolation(
   return builtItemsMap.size
 }
 
+const SHADCN_EXTENDED_UI_TARGET_PREFIX = "@ui/shadcn-extended/"
+
+export function collectAllowedHostExtendedBasenames(
+  itemNames,
+  registryObj = getDefaultRegistryObj(),
+) {
+  const itemsByName = new Map()
+  for (const item of registryObj.items ?? []) {
+    if (typeof item?.name === "string" && item.name.length > 0) {
+      itemsByName.set(item.name, item)
+    }
+  }
+
+  const hostUiBasenames = new Set()
+  const extendedUiBasenames = new Set()
+  for (const itemName of itemNames) {
+    if (!itemsByName.has(itemName)) {
+      continue
+    }
+    const graph = resolveTransitiveRegistryGraph(itemName, itemsByName)
+    for (const depName of graph.registryDependencies) {
+      if (!itemsByName.has(depName)) {
+        hostUiBasenames.add(`${depName}.tsx`)
+      }
+    }
+    for (const internalName of graph.visitedInternal) {
+      for (const file of itemsByName.get(internalName)?.files ?? []) {
+        if (
+          typeof file?.target === "string" &&
+          file.target.startsWith(SHADCN_EXTENDED_UI_TARGET_PREFIX)
+        ) {
+          const relTarget = file.target.slice(
+            SHADCN_EXTENDED_UI_TARGET_PREFIX.length,
+          )
+          if (relTarget.length > 0 && !relTarget.includes("/")) {
+            extendedUiBasenames.add(relTarget)
+          }
+        }
+      }
+    }
+  }
+
+  const coexistence = new Set()
+  for (const base of extendedUiBasenames) {
+    if (hostUiBasenames.has(base)) {
+      coexistence.add(base)
+    }
+  }
+  return coexistence
+}
+
+export function indexInstalledFilesByBasename({
+  installedFiles,
+  uiDir,
+  itemLabel,
+  allowedHostExtendedBasenames = new Set(),
+}) {
+  const filesByBase = new Map()
+  for (const filePath of installedFiles) {
+    const base = path.basename(filePath)
+    const group = filesByBase.get(base)
+    if (group) {
+      group.push(filePath)
+    } else {
+      filesByBase.set(base, [filePath])
+    }
+  }
+
+  const resolvedUiDir = path.resolve(uiDir)
+  const resolvedExtendedUiDir = path.resolve(resolvedUiDir, "shadcn-extended")
+
+  for (const [base, paths] of filesByBase.entries()) {
+    if (paths.length <= 1) {
+      continue
+    }
+    const resolvedPaths = new Set(
+      paths.map((filePath) => path.resolve(filePath)),
+    )
+    const isAllowedHostExtendedPair =
+      allowedHostExtendedBasenames.has(base) &&
+      paths.length === 2 &&
+      resolvedPaths.size === 2 &&
+      resolvedPaths.has(path.join(resolvedUiDir, base)) &&
+      resolvedPaths.has(path.join(resolvedExtendedUiDir, base))
+    if (!isAllowedHostExtendedPair) {
+      const formattedPaths =
+        paths.length === 2 ? `${paths[0]} and ${paths[1]}` : paths.join(", ")
+      throw new Error(
+        `Isolated install "${itemLabel}" created duplicate file copies for "${base}": ${formattedPaths}`,
+      )
+    }
+  }
+
+  return filesByBase
+}
+
 export function findForbiddenInstalledPackages(
   installedDeps,
   forbidPackageJsonDeps,
@@ -880,6 +977,7 @@ async function verifyIsolatedCapabilityInstall({
   aliasMode = "standard",
   urlPrefix,
   builtDir,
+  registryObj = getDefaultRegistryObj(),
   shadcnBin,
   tscBin,
   requiredBasenames,
@@ -1013,16 +1111,17 @@ async function verifyIsolatedCapabilityInstall({
         )
       }
     }
-    const installedByBase = new Map()
-    for (const filePath of installedFiles) {
-      const base = path.basename(filePath)
-      if (installedByBase.has(base)) {
-        throw new Error(
-          `Isolated install "${itemLabel}" created duplicate file copies for "${base}": ${installedByBase.get(base)} and ${filePath}`,
-        )
-      }
-      installedByBase.set(base, filePath)
-    }
+    const uiDir = resolveAliasToSrcPath(componentsJson.aliases.ui, fixtureDir)
+    const allowedHostExtendedBasenames = collectAllowedHostExtendedBasenames(
+      resolvedItemNames,
+      registryObj,
+    )
+    const installedByBase = indexInstalledFilesByBasename({
+      installedFiles,
+      uiDir,
+      itemLabel,
+      allowedHostExtendedBasenames,
+    })
 
     for (const requiredBase of requiredBasenames) {
       if (!installedByBase.has(requiredBase)) {
@@ -1041,18 +1140,16 @@ async function verifyIsolatedCapabilityInstall({
     }
 
     for (const baseName of forbidIconImportsInBasenames) {
-      const filePath = installedByBase.get(baseName)
-      if (!filePath) {
-        continue
-      }
-      const content = fs.readFileSync(filePath, "utf8")
-      for (const specifier of extractImportSpecifiers(content, baseName)) {
-        if (
-          ICON_LIBRARY_PACKAGES.some((pkg) => isPackageMatch(specifier, pkg))
-        ) {
-          throw new Error(
-            `Capability isolation violation on installed "${itemLabel}": "${baseName}" imports forbidden icon package "${specifier}"`,
-          )
+      for (const filePath of installedByBase.get(baseName) ?? []) {
+        const content = fs.readFileSync(filePath, "utf8")
+        for (const specifier of extractImportSpecifiers(content, baseName)) {
+          if (
+            ICON_LIBRARY_PACKAGES.some((pkg) => isPackageMatch(specifier, pkg))
+          ) {
+            throw new Error(
+              `Capability isolation violation on installed "${itemLabel}": "${baseName}" imports forbidden icon package "${specifier}"`,
+            )
+          }
         }
       }
     }
@@ -1340,6 +1437,7 @@ async function runCliVerification({ mode, tier, fixtures = [] }) {
     for (const fixture of isolationFixtures) {
       await verifyIsolatedCapabilityInstall({
         ...fixture,
+        registryObj,
         urlPrefix: server.urlPrefix,
         builtDir,
         shadcnBin,
