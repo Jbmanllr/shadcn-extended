@@ -52,6 +52,7 @@ const OPT_IN_FACET_HOOK_NAMES = [
 const T2_ISOLATED_OVERLAY_TARGETS = [
   "adaptive",
   "corner-marks",
+  "section",
   "drawer-keyboard-shell",
   "action-bar",
   "menu-list",
@@ -78,7 +79,49 @@ const T2_ISOLATED_HOOK_TARGETS = [
   ...ZERO_DEP_BAR_HOOK_NAMES,
 ]
 
-const T2_ISOLATED_STYLE_TARGETS = ["adaptive-overlay-css"]
+const T2_ISOLATED_STYLE_TARGETS = ["adaptive-overlay-css", "patterns"]
+
+const HOST_SEED_CSS = `@import "tailwindcss";
+@import "tw-animate-css";
+:root { --border: oklch(0.922 0 0); --background: oklch(1 0 0); }
+.dark { --border: oklch(1 0 0 / 10%); --background: oklch(0.145 0 0); }
+.host-custom-band { border-color: var(--border); }
+`
+
+const HOST_SEED_REQUIRED_RULES = Object.freeze([
+  {
+    selector: ":root",
+    declarations: {
+      "--border": "oklch(0.922 0 0)",
+      "--background": "oklch(1 0 0)",
+    },
+  },
+  {
+    selector: ".dark",
+    declarations: {
+      "--border": "oklch(1 0 0 / 10%)",
+      "--background": "oklch(0.145 0 0)",
+    },
+  },
+  {
+    selector: ".host-custom-band",
+    declarations: { "border-color": "var(--border)" },
+  },
+])
+
+export function buildPatternsSmokeSource() {
+  return `export function PatternsSmoke() {
+  return (
+    <div>
+      <div className="pattern-hatched" />
+      <div className="pattern-dotted" />
+      <div data-slot="grid-cell" data-pattern="hatched" />
+      <div data-slot="grid-cell" data-pattern="dotted" />
+    </div>
+  )
+}
+`
+}
 
 const ADAPTIVE_OVERLAY_REQUIRED_CSS_RULES = Object.freeze([
   Object.freeze({
@@ -144,53 +187,49 @@ const DRAWER_ENDING_STYLE_CSS_RULE = Object.freeze({
   }),
 })
 
-const CORNER_MARKS_REQUIRED_CSS_RULES = Object.freeze([
-  Object.freeze({
-    selector: '[data-slot="corner-marks"]',
-    unique: true,
-    declarations: Object.freeze({
-      position: "absolute",
-      "z-index": "1",
-      contain: "content",
-      "pointer-events": "none",
-      "user-select": "none",
-    }),
-  }),
-  Object.freeze({
-    selector: '[data-slot="corner-marks"]:dir(rtl)',
-    unique: true,
-    declarations: Object.freeze({
-      "--_tl": "var(--_se)",
-      "--_tr": "var(--_ss)",
-    }),
-  }),
-  Object.freeze({
-    selector: '[data-slot="corner-marks"][data-finish="brackets"]',
-    unique: true,
-    declarations: Object.freeze({ "--_outer": "0px" }),
-  }),
-  Object.freeze({
-    selector: '[data-slot="corner-marks"][data-finish="extend"]',
-    unique: true,
-    declarations: Object.freeze({
-      "--_outer": "calc(var(--_length) - var(--_line))",
-    }),
-  }),
-  Object.freeze({
-    selector: '[data-slot="corner-marks"][data-finish="crop"]',
-    unique: true,
-    declarations: Object.freeze({
-      "--_outer": "calc(var(--_length) + var(--mark-offset, 4px))",
-    }),
-  }),
-  Object.freeze({
-    selector: '[data-slot="corner-marks"][data-finish="dots"]',
-    unique: true,
-    declarations: Object.freeze({
-      "--_length": "var(--mark-dot-size, 6px)",
-    }),
-  }),
-])
+function requiredCssRulesFromItem(item) {
+  const rules = []
+  const visit = (obj, atRules) => {
+    for (const [key, val] of Object.entries(obj ?? {})) {
+      if (!val || typeof val !== "object" || Array.isArray(val)) continue
+      if (key.trim().startsWith("@")) {
+        visit(val, [...atRules, key.trim()])
+        continue
+      }
+      const flat = Object.fromEntries(
+        Object.entries(val).filter(([, v]) => typeof v === "string"),
+      )
+      if (Object.keys(flat).length > 0) {
+        rules.push(
+          Object.freeze({
+            ...(atRules.length > 0 ? { atRules: Object.freeze(atRules) } : {}),
+            selector: key,
+            declarations: Object.freeze(flat),
+          }),
+        )
+      }
+    }
+  }
+  visit(item?.css, [])
+  return Object.freeze(rules)
+}
+
+export function buildSectionSmokeSource(componentsJson) {
+  return `import { createRef } from "react"
+import { Section } from "${componentsJson.aliases.ui}/shadcn-extended/section"
+export function SectionSmoke() {
+  const formRef = createRef<HTMLFormElement>()
+  return (
+    <div>
+      <Section aria-labelledby="smoke-heading" rules><h2 id="smoke-heading">Overview</h2></Section>
+      <Section as="div" rules="top" data-testid="visual-band"><p>Copy</p></Section>
+      <Section as="form" ref={formRef} action="/submit" method="post" rules="bottom" data-category="intake"><input name="email" type="email" /></Section>
+      <Section rules={false}><p>Plain</p></Section>
+    </div>
+  )
+}
+`
+}
 
 const MULTI_STYLE_ISOLATED_OVERLAY_TARGETS = [
   "navbar",
@@ -277,7 +316,7 @@ export function validateInstalledConsumerCss(
   const errors = []
   const blocks = extractCssRuleBlocks(stripCssComments(cssSource))
   const declsByRuleKey = new Map()
-  const countByRuleKey = new Map()
+  const ruleCounts = new Map()
   const presentSelectors = new Set()
 
   for (const { prelude, directDecls, atRules } of blocks) {
@@ -287,7 +326,7 @@ export function validateInstalledConsumerCss(
       const normalizedSel = normalizeCssMatchKey(sel)
       presentSelectors.add(normalizedSel)
       const ruleKey = `${atKey} :: ${normalizedSel}`
-      countByRuleKey.set(ruleKey, (countByRuleKey.get(ruleKey) ?? 0) + 1)
+      ruleCounts.set(ruleKey, (ruleCounts.get(ruleKey) ?? 0) + 1)
       let merged = declsByRuleKey.get(ruleKey)
       if (!merged) {
         merged = new Map()
@@ -313,9 +352,10 @@ export function validateInstalledConsumerCss(
       )
       continue
     }
-    if (rule.unique && (countByRuleKey.get(ruleKey) ?? 0) !== 1) {
+    const copyCount = ruleCounts.get(ruleKey) ?? 0
+    if (copyCount > 1) {
       errors.push(
-        `Consumer CSS expected exactly 1 rule for "${rule.selector}"${context}, got ${countByRuleKey.get(ruleKey) ?? 0}.`,
+        `Consumer CSS contains duplicate rule (${copyCount} copies) for selector "${rule.selector}"${context}.`,
       )
     }
     for (const [prop, expectedVal] of Object.entries(rule.declarations ?? {})) {
@@ -407,78 +447,32 @@ export function buildNavbarSmokeSource(componentsJson) {
   ].join("\n")
 }
 
-export function buildMenuListSmokeSource(componentsJson) {
-  return [
-    "import {",
-    "  Drawer,",
-    "  DrawerContent,",
-    "  DrawerHeader,",
-    "  DrawerTitle,",
-    "  DrawerTrigger,",
-    `} from "${componentsJson.aliases.ui}/drawer"`,
-    "import {",
-    "  DropdownMenu,",
-    "  DropdownMenuContent,",
-    "  DropdownMenuTrigger,",
-    `} from "${componentsJson.aliases.ui}/dropdown-menu"`,
-    "import {",
-    "  MenuCheckboxItem,",
-    "  MenuGroup,",
-    "  MenuItem,",
-    "  MenuLabel,",
-    "  MenuList,",
-    "  MenuRadioGroup,",
-    "  MenuRadioItem,",
-    "  MenuSeparator,",
-    "  MenuShortcut,",
-    "  MenuSub,",
-    "  MenuSubContent,",
-    "  MenuSubTrigger,",
-    `} from "${componentsJson.aliases.ui}/shadcn-extended/menu-list"`,
-    "",
-    "export function MenuListSmoke() {",
-    "  const items = (",
-    "    <>",
-    "      <MenuGroup>",
-    "        <MenuLabel>Actions</MenuLabel>",
-    "        <MenuItem>",
-    "          Duplicate <MenuShortcut>⌘D</MenuShortcut>",
-    "        </MenuItem>",
-    "        <MenuCheckboxItem checked>Pinned</MenuCheckboxItem>",
-    "      </MenuGroup>",
-    "      <MenuSeparator />",
-    '      <MenuRadioGroup value="list">',
-    '        <MenuRadioItem value="list">List</MenuRadioItem>',
-    "      </MenuRadioGroup>",
-    "      <MenuSub>",
-    "        <MenuSubTrigger>Share</MenuSubTrigger>",
-    "        <MenuSubContent>",
-    "          <MenuItem>Copy link</MenuItem>",
-    "        </MenuSubContent>",
-    "      </MenuSub>",
-    "    </>",
-    "  )",
-    "",
-    "  return (",
-    "    <>",
-    "      <DropdownMenu>",
-    "        <DropdownMenuTrigger>Actions</DropdownMenuTrigger>",
-    "        <DropdownMenuContent>{items}</DropdownMenuContent>",
-    "      </DropdownMenu>",
-    "      <Drawer>",
-    "        <DrawerTrigger>Actions</DrawerTrigger>",
-    "        <DrawerContent>",
-    "          <DrawerHeader>",
-    "            <DrawerTitle>Actions</DrawerTitle>",
-    "          </DrawerHeader>",
-    '          <MenuList subMode="drilldown">{items}</MenuList>',
-    "        </DrawerContent>",
-    "      </Drawer>",
-    "    </>",
-    "  )",
-    "}",
-    "",
-  ].join("\n")
+export function buildMenuListSmokeSource({ aliases }) {
+  return `import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerTrigger } from "${aliases.ui}/drawer"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "${aliases.ui}/dropdown-menu"
+import { MenuCheckboxItem, MenuGroup, MenuItem, MenuLabel, MenuList, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuShortcut, MenuSub, MenuSubContent, MenuSubTrigger } from "${aliases.ui}/shadcn-extended/menu-list"
+
+export function MenuListSmoke() {
+  const items = (
+    <>
+      <MenuGroup>
+        <MenuLabel>Actions</MenuLabel>
+        <MenuItem>Duplicate <MenuShortcut>⌘D</MenuShortcut></MenuItem>
+        <MenuCheckboxItem checked>Pinned</MenuCheckboxItem>
+      </MenuGroup>
+      <MenuSeparator />
+      <MenuRadioGroup value="list"><MenuRadioItem value="list">List</MenuRadioItem></MenuRadioGroup>
+      <MenuSub><MenuSubTrigger>Share</MenuSubTrigger><MenuSubContent><MenuItem>Copy link</MenuItem></MenuSubContent></MenuSub>
+    </>
+  )
+  return (
+    <>
+      <DropdownMenu><DropdownMenuTrigger>Actions</DropdownMenuTrigger><DropdownMenuContent>{items}</DropdownMenuContent></DropdownMenu>
+      <Drawer><DrawerTrigger>Actions</DrawerTrigger><DrawerContent><DrawerHeader><DrawerTitle>Actions</DrawerTitle></DrawerHeader><MenuList subMode="drilldown">{items}</MenuList></DrawerContent></Drawer>
+    </>
+  )
+}
+`
 }
 
 function buildBreadcrumbOverflowSmokeSource({ aliases }) {
@@ -715,31 +709,11 @@ export function buildActionBarSmokeSource(componentsJson) {
   ].join("\n")
 }
 
-export function buildCornerMarksSmokeSource(componentsJson) {
-  return [
-    "import {",
-    "  CORNER_MARKS_FINISHES,",
-    "  CornerMarks,",
-    `} from "${componentsJson.aliases.ui}/shadcn-extended/corner-marks"`,
-    "",
-    "export function CornerMarksSmoke() {",
-    "  return (",
-    "    <div>",
-    '      <button type="button" className="relative border">',
-    "        Default",
-    "        <CornerMarks />",
-    "      </button>",
-    "      {CORNER_MARKS_FINISHES.map((finish) => (",
-    '        <div key={finish} className="relative border">',
-    "          {finish}",
-    '          <CornerMarks finish={finish} className="text-foreground" />',
-    "        </div>",
-    "      ))}",
-    "    </div>",
-    "  )",
-    "}",
-    "",
-  ].join("\n")
+export function buildCornerMarksSmokeSource({ aliases }) {
+  return `import { CORNER_MARKS_FINISHES, CornerMarks } from "${aliases.ui}/shadcn-extended/corner-marks"
+export function CornerMarksSmoke() {
+  return <div><button type="button" className="relative border">Default<CornerMarks /></button>{CORNER_MARKS_FINISHES.map((finish) => (<div key={finish} className="relative border">{finish}<CornerMarks finish={finish} className="text-foreground" /></div>))}</div>
+}\n`
 }
 
 export function buildDateTimePickerSmokeSource({ aliases }) {
@@ -949,6 +923,27 @@ export function buildIsolatedCapabilityFixtures({
   const hasTargetStyle = (name) => targetStyleSet.has(name) && matchesTier(name)
 
   const fixtures = []
+  const pushUiAliasPair = (itemName, { zeroDep = false, ...rest }) => {
+    const requiredBasenames = deriveRequiredBasenames([itemName], itemsByName)
+    const forbiddenBasenames = deriveForbiddenBasenames(
+      [itemName],
+      itemsByName,
+      zeroDep ? { includeUtilsWhenZeroDep: true } : undefined,
+    )
+    for (const aliasMode of ["standard", "tilde"]) {
+      fixtures.push({
+        name: `${itemName}-${aliasMode}`,
+        itemName,
+        itemKind: "ui",
+        style: "base-nova",
+        aliasMode,
+        requiredBasenames,
+        forbiddenBasenames,
+        forbidIconImportsInBasenames: requiredBasenames,
+        ...rest,
+      })
+    }
+  }
 
   const navbarCombinedBase = {
     itemNames: ["navbar", "nav-list"],
@@ -967,6 +962,37 @@ export function buildIsolatedCapabilityFixtures({
   }
 
   if (mode === "t2") {
+    if (hasTargetStyle("patterns")) {
+      const forbiddenBasenames = deriveForbiddenBasenames(
+        ["patterns"],
+        itemsByName,
+        { includeUtilsWhenZeroDep: true },
+      )
+      fixtures.push({
+        name: "patterns-standard",
+        itemName: "patterns",
+        itemKind: "style",
+        style: "base-nova",
+        aliasMode: "standard",
+        includeBaseShadcnDeps: false,
+        initialCss: HOST_SEED_CSS,
+        expectZeroNewFiles: true,
+        expectUnchangedPackages: true,
+        expectManualCssParity: true,
+        requiredBasenames: [],
+        forbiddenBasenames,
+        forbidPackageJsonDeps: ZERO_DEP_HOOK_FORBIDDEN_PACKAGES,
+        requiredCssRules: [
+          ...requiredCssRulesFromItem(itemsByName.get("patterns")),
+          ...HOST_SEED_REQUIRED_RULES,
+        ],
+        forbiddenCssSelectors: [
+          '[data-slot="dialog-overlay"]:has(~ [data-slot="dialog-content"][data-non-modal])',
+        ],
+        smokeSourceFactory: buildPatternsSmokeSource,
+      })
+    }
+
     if (
       hasTargetOverlay("adaptive") &&
       hasTargetHook("use-adaptive-overlay") &&
@@ -1005,36 +1031,37 @@ export function buildIsolatedCapabilityFixtures({
       }
     }
 
+    if (hasTargetOverlay("section")) {
+      pushUiAliasPair("section", {
+        initialCss: HOST_SEED_CSS,
+        expectManualCssParity: true,
+        forbidPackageJsonDeps: [
+          "@base-ui/react",
+          ...ICON_LIBRARY_PACKAGES,
+          ...THIRD_PARTY_FORBIDDEN_PACKAGES,
+        ],
+        forbidIconImportsInBasenames: ["section.tsx"],
+        requiredCssRules: [
+          ...requiredCssRulesFromItem(itemsByName.get("section")),
+          ...HOST_SEED_REQUIRED_RULES,
+        ],
+        smokeSourceFactory: buildSectionSmokeSource,
+      })
+    }
+
     if (hasTargetOverlay("drawer-keyboard-shell")) {
-      const requiredBasenames = deriveRequiredBasenames(
-        ["drawer-keyboard-shell"],
-        itemsByName,
-      )
-      const forbiddenBasenames = deriveForbiddenBasenames(
-        ["drawer-keyboard-shell"],
-        itemsByName,
-      )
-      for (const aliasMode of ["standard", "tilde"]) {
-        fixtures.push({
-          name: `drawer-keyboard-shell-${aliasMode}`,
-          itemName: "drawer-keyboard-shell",
-          itemKind: "ui",
-          style: "base-nova",
-          aliasMode,
-          requiredBasenames,
-          forbiddenBasenames,
-          forbidPackageJsonDeps: [
-            ...ICON_LIBRARY_PACKAGES,
-            ...THIRD_PARTY_FORBIDDEN_PACKAGES,
-          ],
-          forbidIconImportsInBasenames: ["drawer-keyboard-shell.tsx"],
-          requiredCssRules: [
-            ...ADAPTIVE_OVERLAY_REQUIRED_CSS_RULES,
-            DRAWER_ENDING_STYLE_CSS_RULE,
-          ],
-          smokeSourceFactory: buildDrawerKeyboardShellSmokeSource,
-        })
-      }
+      pushUiAliasPair("drawer-keyboard-shell", {
+        forbidPackageJsonDeps: [
+          ...ICON_LIBRARY_PACKAGES,
+          ...THIRD_PARTY_FORBIDDEN_PACKAGES,
+        ],
+        forbidIconImportsInBasenames: ["drawer-keyboard-shell.tsx"],
+        requiredCssRules: [
+          ...ADAPTIVE_OVERLAY_REQUIRED_CSS_RULES,
+          DRAWER_ENDING_STYLE_CSS_RULE,
+        ],
+        smokeSourceFactory: buildDrawerKeyboardShellSmokeSource,
+      })
     }
 
     if (hasTargetOverlay("action-bar")) {
@@ -1257,58 +1284,27 @@ export function buildIsolatedCapabilityFixtures({
     }
 
     if (hasTargetOverlay("scroll-progress")) {
-      const requiredBasenames = deriveRequiredBasenames(
-        ["scroll-progress"],
-        itemsByName,
-      )
-      const forbiddenBasenames = deriveForbiddenBasenames(
-        ["scroll-progress"],
-        itemsByName,
-      )
-      for (const aliasMode of ["standard", "tilde"]) {
-        fixtures.push({
-          name: `scroll-progress-${aliasMode}`,
-          itemName: "scroll-progress",
-          itemKind: "ui",
-          style: "base-nova",
-          aliasMode,
-          requiredBasenames,
-          forbiddenBasenames,
-          forbidPackageJsonDeps: [
-            ...ICON_LIBRARY_PACKAGES,
-            ...THIRD_PARTY_FORBIDDEN_PACKAGES,
-          ],
-          forbidIconImportsInBasenames: requiredBasenames,
-        })
-      }
+      pushUiAliasPair("scroll-progress", {
+        forbidPackageJsonDeps: [
+          ...ICON_LIBRARY_PACKAGES,
+          ...THIRD_PARTY_FORBIDDEN_PACKAGES,
+        ],
+      })
     }
 
     if (hasTargetOverlay("corner-marks")) {
-      const requiredBasenames = deriveRequiredBasenames(
-        ["corner-marks"],
-        itemsByName,
-      )
-      const forbiddenBasenames = deriveForbiddenBasenames(
-        ["corner-marks"],
-        itemsByName,
-        { includeUtilsWhenZeroDep: true },
-      )
-      for (const aliasMode of ["standard", "tilde"]) {
-        fixtures.push({
-          name: `corner-marks-${aliasMode}`,
-          itemName: "corner-marks",
-          itemKind: "ui",
-          style: "base-nova",
-          aliasMode,
-          includeBaseShadcnDeps: false,
-          requiredBasenames,
-          forbiddenBasenames,
-          forbidPackageJsonDeps: ZERO_DEP_HOOK_FORBIDDEN_PACKAGES,
-          forbidIconImportsInBasenames: requiredBasenames,
-          requiredCssRules: CORNER_MARKS_REQUIRED_CSS_RULES,
-          smokeSourceFactory: buildCornerMarksSmokeSource,
-        })
-      }
+      pushUiAliasPair("corner-marks", {
+        zeroDep: true,
+        includeBaseShadcnDeps: false,
+        initialCss: HOST_SEED_CSS,
+        expectManualCssParity: true,
+        forbidPackageJsonDeps: ZERO_DEP_HOOK_FORBIDDEN_PACKAGES,
+        requiredCssRules: [
+          ...requiredCssRulesFromItem(itemsByName.get("corner-marks")),
+          ...HOST_SEED_REQUIRED_RULES,
+        ],
+        smokeSourceFactory: buildCornerMarksSmokeSource,
+      })
     }
 
     if (hasTargetOverlay("navbar") && itemsByName.has("nav-list")) {

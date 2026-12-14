@@ -1,0 +1,20 @@
+{
+  "name": "section-demo",
+  "type": "registry:component",
+  "title": "Section Demo",
+  "description": "Runnable demo showcasing Section full-width bands: centered text without a Grid, a visual div band with horizontal rules, and a heading band exposed as a named region via aria-labelledby.",
+  "dependencies": [],
+  "registryDependencies": ["Jbmanllr/shadcn-extended/section"],
+  "files": [
+    {
+      "path": "registry/shadcn/examples/layout/section-demo.tsx",
+      "type": "registry:component"
+    }
+  ],
+  "categories": ["layout", "demo"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `Section` showing default full-width bands, horizontal rules, visual `div` bands, and `aria-labelledby` named regions.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}

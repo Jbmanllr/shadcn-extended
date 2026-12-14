@@ -92,6 +92,11 @@ Count the work specific to [drawing page edges](adr/0032-grid-guides.md#edge-ren
 
 These are pending targets. Verify the [page edge cases](testing/grid-parity.md#page-edges) with the installed primitives and record executable checks and counts before delivery. A CSS-hidden side remains eligible when its prop allows it.
 
+Installed `Section` verification (pending promotion into `### Enforced` once `Container` lands alongside the shared layout checks):
+
+- **T1 (`pnpm test:unit layout` — `tests/unit/layout/section.test.tsx`):** across three `Section` hosts with `rules` off and on, observed `0` edge wrappers, `0` excluded-side decorative elements, and `0 bytes` of edge-only client JavaScript in production Rolldown bundles (each counter verified with an extra-operation negative control).
+- **T2 (`pnpm test:browser layout` and `pnpm test:browser:webkit layout` — `tests/components/layout/section.test.tsx`):** across three mounted `Section` hosts with `rules` off and on through consecutive resizes, observed `0` edge wrappers, `0` excluded-side elements, `0` client geometry reads, `0` observers (`ResizeObserver`, `MutationObserver`, `IntersectionObserver`), and `0` `matchMedia` subscriptions (each counter verified with an extra-operation negative control).
+
 ### Planned corner mark limits
 
 The [shared corner renderer](adr/0032-grid-guides.md#standalone-corner-marks) serves standalone hosts, `Container` and `Grid`. [ADR-0035](adr/0035-corner-mark-cost-contract.md) approves the shared path. These targets cover corner decoration alone and await verification on the installed components.

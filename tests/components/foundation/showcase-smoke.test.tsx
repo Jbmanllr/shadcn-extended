@@ -47,6 +47,7 @@ import { ExtendedCheckboxDemo } from "../../../registry/shadcn/examples/controls
 import { AdaptiveDemo } from "../../../registry/shadcn/examples/layout/adaptive-demo"
 import { ByInputDemo } from "../../../registry/shadcn/examples/layout/by-input-demo"
 import { CornerMarksDemo } from "../../../registry/shadcn/examples/layout/corner-marks-demo"
+import { SectionDemo } from "../../../registry/shadcn/examples/layout/section-demo"
 import { MenuListDemo } from "../../../registry/shadcn/examples/menus/menu-list-demo"
 import { ActionBarDemo } from "../../../registry/shadcn/examples/navigation/action-bar-demo"
 import { BreadcrumbOverflowListDemo } from "../../../registry/shadcn/examples/navigation/breadcrumb-overflow-list-demo"
@@ -179,6 +180,15 @@ const SHOWCASE_TIERS: readonly DemoTierSection[] = [
         surfaces: "CSS · Layout",
         fullWidth: true,
         Demo: CornerMarksDemo,
+      },
+      {
+        id: "demo-section",
+        title: "Section",
+        description:
+          "Full-width page band grouping related content with a typed native element selector and optional CSS horizontal rules.",
+        surfaces: "Layout · Rules",
+        fullWidth: true,
+        Demo: SectionDemo,
       },
       {
         id: "demo-extended-checkbox",
@@ -563,8 +573,8 @@ afterEach(() => {
   document.documentElement.dir = ""
 })
 
-describe("Root 24-demo showcase smoke fixture", () => {
-  it("mounts all 24 demos on desktop with zero console/fetch errors, passes axe, and opens key overlays", async () => {
+describe("Root 25-demo showcase smoke fixture", () => {
+  it("mounts all 25 demos on desktop with zero console/fetch errors, passes axe, and opens key overlays", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})
@@ -584,7 +594,7 @@ describe("Root 24-demo showcase smoke fixture", () => {
     }
     expect(
       document.querySelectorAll('section[aria-labelledby^="demo-"]'),
-    ).toHaveLength(24)
+    ).toHaveLength(25)
 
     const baseAxe = await runAxe(document.body)
     expect(baseAxe.violations).toEqual([])

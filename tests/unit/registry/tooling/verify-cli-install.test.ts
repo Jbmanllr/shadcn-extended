@@ -1183,8 +1183,11 @@ describe("verify-cli-install helpers", () => {
       registryObj,
     })
     expect(tier1T2FromAll.map((f) => f.name)).toEqual([
+      "patterns-standard",
       "adaptive-dialog-sheet-css-standard",
       "adaptive-dialog-sheet-css-tilde",
+      "section-standard",
+      "section-tilde",
       "drawer-keyboard-shell-standard",
       "drawer-keyboard-shell-tilde",
       "action-bar-standard",
@@ -1201,6 +1204,8 @@ describe("verify-cli-install helpers", () => {
       "nav-list-tilde",
       "breadcrumb-overflow-list-standard",
       "breadcrumb-overflow-list-tilde",
+      "corner-marks-standard",
+      "corner-marks-tilde",
     ])
     expect(tier1T2FromFiltered.map((f) => f.name)).toEqual(
       tier1T2FromAll.map((f) => f.name),

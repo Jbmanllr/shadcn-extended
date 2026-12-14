@@ -88,6 +88,14 @@ pnpm dlx shadcn@latest add "$repo/action-bar"
 
 If your project already installs `drawer-keyboard-shell` (or `alert-drawer`, which depends on `drawer-keyboard-shell`), `adaptive-overlay-css` installs automatically via `registryDependencies`—no separate install step is required.
 
+## Opt-in Background Patterns (`patterns`)
+
+To add diagonal hatched or dotted backgrounds to ordinary HTML elements, links, buttons, `Section`, or `Container` without installing a layout component, install the CSS-only `patterns` style:
+
+<InstallTabs name="patterns" />
+
+`patterns` adds `.pattern-hatched`, `.pattern-dotted`, and matching `[data-slot="grid-cell"][data-pattern]` rules to your global stylesheet with zero source files, packages, or theme definitions. See [Base UI Styling](/docs/guides/styling#background-patterns-patterns) for custom properties, manual CSS, and examples.
+
 ## Next.js App Router & React Server Components
 
 Use a Client Component for interactive controls, handlers and hooks. `Adaptive` and `ByInput` use `ssrBreakpoint` and `ssrInputCapability` for their server and initial hydration snapshots. You can import `@internationalized/date` and `@/lib/responsive-config` in a Server Component. Context modules and hook utilities in Core need a client boundary.

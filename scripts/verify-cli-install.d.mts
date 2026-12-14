@@ -131,7 +131,7 @@ export interface IsolatedCapabilityFixtureSpec {
   readonly name: string
   readonly itemName?: string | undefined
   readonly itemNames?: readonly string[] | undefined
-  readonly itemKind?: "ui" | "hook" | undefined
+  readonly itemKind?: "ui" | "hook" | "style" | undefined
   readonly style?: string | undefined
   readonly aliasMode?: "standard" | "tilde" | undefined
   readonly requiredBasenames: readonly string[]
@@ -142,6 +142,10 @@ export interface IsolatedCapabilityFixtureSpec {
   readonly requiredCssRules?: readonly RequiredCssRuleSpec[] | undefined
   readonly forbiddenCssSelectors?: readonly string[] | undefined
   readonly includeBaseShadcnDeps?: boolean | undefined
+  readonly initialCss?: string | undefined
+  readonly expectZeroNewFiles?: boolean | undefined
+  readonly expectUnchangedPackages?: boolean | undefined
+  readonly expectManualCssParity?: boolean | undefined
   readonly installHostIconLibraryForTypecheck?: boolean | undefined
   readonly smokeSourceFactory?:
     ((componentsJson: FixtureConfig["componentsJson"]) => string) | undefined
@@ -180,6 +184,8 @@ export function buildMenuListSmokeSource(
 export function buildNavListSmokeSource(
   componentsJson: FixtureConfig["componentsJson"],
 ): string
+
+export function buildPatternsSmokeSource(): string
 
 export function buildNavbarSmokeSource(
   componentsJson: FixtureConfig["componentsJson"],

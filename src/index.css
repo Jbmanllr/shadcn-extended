@@ -337,3 +337,66 @@
     radial-gradient(circle closest-side, var(--_br) 96%, transparent) right
       bottom / var(--_dot);
 }
+
+/* Full-width Section horizontal rules painted without consuming layout space (ADR-0032; mirrors section.manifest.json "css") */
+:where([data-slot="section"][data-rules~="top"])::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 0;
+  box-sizing: content-box;
+  block-size: 0;
+  border-block-start-width: var(--section-rule-width, 1px);
+  border-block-start-style: var(--section-rule-style, solid);
+  border-block-start-color: var(--section-rule-color, var(--border));
+  opacity: var(--section-rule-opacity, 1);
+  visibility: var(
+    --section-rule-block-start-visibility,
+    var(--section-rule-visibility, inherit)
+  );
+  pointer-events: none;
+  z-index: 1;
+}
+
+:where([data-slot="section"][data-rules~="bottom"])::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  box-sizing: content-box;
+  block-size: 0;
+  border-block-end-width: var(--section-rule-width, 1px);
+  border-block-end-style: var(--section-rule-style, solid);
+  border-block-end-color: var(--section-rule-color, var(--border));
+  opacity: var(--section-rule-opacity, 1);
+  visibility: var(
+    --section-rule-block-end-visibility,
+    var(--section-rule-visibility, inherit)
+  );
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Standalone hatched and dotted backgrounds shared with GridCell pattern attributes (ADR-0032; mirrors patterns manifest "css") */
+@layer components {
+  :where(.pattern-hatched, [data-slot="grid-cell"][data-pattern="hatched"]) {
+    background-image: repeating-linear-gradient(
+      var(--hatch-angle, 315deg),
+      var(--pattern-color, var(--border)) 0 var(--pattern-stroke, 1px),
+      transparent var(--pattern-stroke, 1px) var(--pattern-size, 10px)
+    );
+    background-size: auto;
+    background-position: center;
+  }
+
+  :where(.pattern-dotted, [data-slot="grid-cell"][data-pattern="dotted"]) {
+    background-image: radial-gradient(
+      circle,
+      var(--pattern-color, var(--border))
+        calc(var(--pattern-stroke, 1px) - 0.5px),
+      transparent calc(var(--pattern-stroke, 1px) + 0.5px)
+    );
+    background-size: var(--pattern-size, 10px) var(--pattern-size, 10px);
+    background-position: center;
+  }
+}

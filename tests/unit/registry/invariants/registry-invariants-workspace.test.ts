@@ -242,6 +242,12 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
     expect(
       resolveChunk("registry/shadcn/examples/layout/corner-marks-demo.tsx"),
     ).toBe("registry-foundation")
+    expect(resolveChunk("registry/shadcn/ui/layout/section.tsx")).toBe(
+      "registry-foundation",
+    )
+    expect(
+      resolveChunk("registry/shadcn/examples/layout/section-demo.tsx"),
+    ).toBe("registry-foundation")
   })
 
   it("matches every source file under registry/ to a ROLLDOWN_CODE_SPLITTING_GROUPS chunk", () => {

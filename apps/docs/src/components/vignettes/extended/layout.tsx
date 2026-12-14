@@ -4,6 +4,7 @@ export const LAYOUT_VIGNETTE_SLUGS = [
   "adaptive",
   "by-input",
   "corner-marks",
+  "section",
 ] as const
 
 export type LayoutVignetteSlug = (typeof LAYOUT_VIGNETTE_SLUGS)[number]
@@ -79,6 +80,26 @@ const LAYOUT_VIGNETTES: Readonly<Record<LayoutVignetteSlug, () => ReactNode>> =
             </span>
           </div>
           <div className="h-2 w-2/3 rounded-xs bg-muted" />
+        </div>
+      </div>
+    ),
+
+    section: () => (
+      <div className="flex w-[88%] flex-col overflow-hidden rounded-md border border-border bg-card shadow-xs">
+        <div className="flex flex-col items-center gap-1 px-3 py-2">
+          <div className="h-1.5 w-14 rounded-full bg-foreground/75" />
+          <div className="h-1.5 w-20 rounded-full bg-muted-foreground/35" />
+        </div>
+        <div className="border-y border-border bg-muted/60 px-3 py-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="h-1.5 w-12 rounded-full bg-foreground/65" />
+            <span className="font-mono text-[7.5px] text-muted-foreground">
+              rules
+            </span>
+          </div>
+        </div>
+        <div className="flex flex-col gap-1 px-3 py-2">
+          <div className="h-1.5 w-16 rounded-full bg-muted-foreground/45" />
         </div>
       </div>
     ),
