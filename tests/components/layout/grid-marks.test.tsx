@@ -114,6 +114,50 @@ function buildScriptsDisabledMarkSrcDoc(): string {
 }
 
 describe("GridMark browser runtime", () => {
+  it("follows the last implicit row when a component returns several cells with spare block space", async () => {
+    function Cards() {
+      return Array.from({ length: 5 }, (_, i) => (
+        <GridCell key={i} data-testid={`card-${i}`} />
+      ))
+    }
+    const screen = await render(
+      <Grid
+        columns={2}
+        style={{ width: 300, height: 300, gridAutoRows: "40px", gap: 12 }}
+      >
+        <Cards />
+        <GridMark x={1} y="end" data-testid="last" />
+      </Grid>,
+    )
+    expect(centerOf(screen.getByTestId("last").element()).y).toBeCloseTo(
+      screen.getByTestId("card-4").element().getBoundingClientRect().bottom,
+    )
+  })
+
+  it("follows responsive implicit rows without guides or a matching numeric mark", async () => {
+    const screen = await render(
+      <div style={{ width: 500 }} data-testid="flow">
+        <Grid
+          columns={{ base: 1, md: 2 }}
+          guides={false}
+          style={{ height: 400, gridAutoRows: "40px" }}
+        >
+          {Array.from({ length: 5 }, (_, i) => (
+            <GridCell key={i} data-testid={`card-${i}`} />
+          ))}
+          <GridMark x={1} y="end" data-testid="last" />
+        </Grid>
+      </div>,
+    )
+    for (const width of [500, 300]) {
+      const flow = screen.getByTestId("flow").element() as HTMLElement
+      flow.style.width = width + "px"
+      expect(centerOf(screen.getByTestId("last").element()).y).toBeCloseTo(
+        screen.getByTestId("card-4").element().getBoundingClientRect().bottom,
+      )
+    }
+  })
+
   it("uses the last implicit line when the tracks leave empty space before the edge", async () => {
     const screen = await render(
       <div style={{ width: 500 }}>
@@ -307,6 +351,71 @@ describe("GridMark browser runtime", () => {
       }
     },
   )
+
+  it("keeps the first applicable mark on a zero-height responsive grid", async () => {
+    const screen = await render(
+      <div style={{ width: 500 }} data-testid="host">
+        <Grid columns={1} rows={{ base: 1, md: 3 }} style={{ height: 0 }}>
+          <GridMark x={1} y={{ base: 5, md: 4 }} data-testid="first" />
+          <GridMark x={1} y="end" data-testid="second" />
+        </Grid>
+      </div>,
+    )
+    const widths = () =>
+      ["first", "second"].map(
+        (id) => screen.getByTestId(id).element().getBoundingClientRect().width,
+      )
+    expect(widths()).toEqual([12, 0])
+    const host = screen.getByTestId("host").element() as HTMLElement
+    host.style.width = "300px"
+    expect(widths()).toEqual([0, 12])
+  })
+
+  it("preserves JSX order when 100 marks move at different thresholds and collapse", async () => {
+    const tiers = ["sm", "md", "lg"] as const
+    const screen = await render(
+      <Grid
+        columns={10}
+        rows={10}
+        data-testid="dense"
+        style={{ width: 300, height: 500 }}
+      >
+        {Array.from({ length: 100 }, (_, i) => {
+          const destination = (i * 37 + 9) % 100
+          return (
+            <GridMark
+              key={i}
+              x={{ base: (i % 10) + 1, [tiers[i % 3]]: (destination % 10) + 1 }}
+              y={{
+                base: Math.floor(i / 10) + 1,
+                [tiers[Math.floor(i / 3) % 3]]:
+                  Math.floor(destination / 10) + 1,
+              }}
+            />
+          )
+        })}
+      </Grid>,
+    )
+    const grid = screen.getByTestId("dense").element() as HTMLElement
+    const marks = [...grid.querySelectorAll('[data-slot="grid-mark"]')]
+    expect(marks).toHaveLength(100)
+    for (const width of [300, 400, 500, 600, 0, 500]) {
+      grid.style.width = width + "px"
+      const seen = new Set<string>()
+      const visible: number[] = []
+      const winners: number[] = []
+      marks.forEach((mark, i) => {
+        const { x, y } = centerOf(mark)
+        const key = x + "," + y
+        if (!seen.has(key)) winners.push(i)
+        seen.add(key)
+        if (mark.getBoundingClientRect().width) visible.push(i)
+      })
+      expect(visible).toEqual(winners)
+      if (width === 0 || width === 600 || width === 300)
+        expect(visible).toHaveLength(width === 0 ? 10 : 100)
+    }
+  })
 
   it("skips even an untyped focusable mark and its custom symbol when tabbing", async () => {
     const screen = await render(

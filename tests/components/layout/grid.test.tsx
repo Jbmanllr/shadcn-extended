@@ -124,10 +124,19 @@ function buildScriptsDisabledSrcDoc(): string {
   function EmptySibling() {
     return null
   }
-  function Group() {
-    return Array.from({ length: 6 }, (_, i) => (
+  function Group({ count = 6 }: { count?: number }) {
+    return Array.from({ length: count }, (_, i) => (
       <GridCell key={i} style={{ minHeight: 30 }} />
     ))
+  }
+  function Cards({ plain }: { plain: boolean }) {
+    return Array.from({ length: 11 }, (_, i) =>
+      plain ? (
+        <article role="listitem" key={i} />
+      ) : (
+        <GridCell role="listitem" key={i} />
+      ),
+    )
   }
   const markup = renderToStaticMarkup(
     <div style={{ width: "331px" }}>
@@ -151,6 +160,48 @@ function buildScriptsDisabledSrcDoc(): string {
           </Grid>
         ))}
       </div>
+      <div id="cards" style={{ display: "flex" }}>
+        {(["ltr", "rtl"] as const).map((dir) => (
+          <Grid
+            key={dir}
+            role="list"
+            dir={dir}
+            columns={2}
+            rows={dir === "rtl" ? 1 : undefined}
+            guides={dir === "rtl" ? true : "horizontal"}
+            segmentedGuides={dir === "rtl"}
+            frame={false}
+            style={{
+              width: 160,
+              gridAutoRows: dir === "rtl" ? "25px" : "20px 30px",
+              rowGap: 10,
+              columnGap: 12,
+            }}
+          >
+            <Cards plain={dir === "ltr"} />
+            <EmptySibling />
+          </Grid>
+        ))}
+      </div>
+      <Grid
+        id="banner"
+        columns={2}
+        segmentedGuides
+        frame={false}
+        style={{ gridAutoRows: "40px" }}
+      >
+        <GridCell colStart={1} rowStart={1} colSpan={2} solid />
+        <Group count={3} />
+      </Grid>
+      <Grid
+        id="irregular"
+        columns={2}
+        guides="horizontal"
+        frame={false}
+        style={{ gridAutoRows: "30px 40px 60px", rowGap: 10 }}
+      >
+        <Group count={12} />
+      </Grid>
       <Grid
         id="ssr-grid"
         columns={3}
@@ -212,7 +263,10 @@ function buildScriptsDisabledSrcDoc(): string {
   }
   * { box-sizing: border-box; }
   body { margin: 20px; background: var(--background); color: var(--foreground); font: 12px/1.2 sans-serif; }
-  #opaque { --guide-width: 2px; --guide-color: red; --guide-horizontal-inset-start: 10%; }
+  #opaque, #cards, #irregular, #banner { --guide-width: 2px; --guide-color: red; --guide-horizontal-inset-start: 10%; }
+  #cards { --guide-vertical-color: blue; --guide-vertical-inset: 5px; }
+  #cards [role=listitem] { position: relative; min-height: 25px; }
+  #cards [role=listitem]::after { content: "x"; color: transparent; }
   ${css}
 </style>
 </head>
@@ -763,6 +817,7 @@ describe("Grid browser runtime", () => {
               <GridCell
                 as="button"
                 data-testid="default-btn-cell"
+                data-grid-inset=""
                 className="p-3 focus-visible:outline-2"
                 onClick={() => setEvents((prev) => [...prev, "default-btn"])}
               >
@@ -846,6 +901,10 @@ describe("Grid browser runtime", () => {
 
     // Link under decoration receives clicks; default button preserves edited input without submitting
     await userEvent.click(screen.getByTestId("link-cell"))
+    expect(
+      getComputedStyle(screen.getByTestId("default-btn-cell").element())
+        .pointerEvents,
+    ).toBe("auto")
     await userEvent.click(screen.getByTestId("default-btn-cell"))
     expect(screen.getByTestId("events").element().textContent).toBe(
       "link,default-btn",
@@ -893,7 +952,7 @@ describe("Grid browser runtime", () => {
     const iframe = document.createElement("iframe")
     iframe.setAttribute("sandbox", "allow-same-origin")
     iframe.style.width = "420px"
-    iframe.style.height = "260px"
+    iframe.style.height = "840px"
     iframe.srcdoc = buildScriptsDisabledSrcDoc()
     document.body.appendChild(iframe)
     try {
@@ -934,6 +993,59 @@ describe("Grid browser runtime", () => {
           .soft(redRows, `x=${x}`)
           .toEqual(x === 8 || x === 312 ? [] : [36, 37, 110, 111])
       }
+      const cards = doc.getElementById("cards")!
+      expect(
+        cards.querySelectorAll('[role="list"] > [role="listitem"]'),
+      ).toHaveLength(22)
+      const cardBox = cards.getBoundingClientRect()
+      expect(cardBox.height).toBe(200)
+      for (const x of [8, 24, 152, 164, 236, 244, 316]) {
+        const pixels = ctx.getImageData(
+          iframe.clientLeft + cardBox.x + x,
+          iframe.clientTop + cardBox.y,
+          1,
+          cardBox.height,
+        ).data
+        const redRows = Array.from(
+          { length: cardBox.height },
+          (_, y) => y,
+        ).filter((y) => pixels[4 * y + 1] < 30)
+        expect
+          .soft(redRows, `cards x=${x}`)
+          .toEqual(
+            [8, 236, 316].includes(x)
+              ? []
+              : x < 160
+                ? [24, 25, 64, 65, 94, 95, 134, 135, 164, 165]
+                : [29, 30, 64, 65, 99, 100, 134, 135, 169, 170],
+          )
+      }
+      const vertical = ctx.getImageData(
+        iframe.clientLeft + cardBox.x + 240,
+        iframe.clientTop + cardBox.y,
+        1,
+        200,
+      ).data
+      const blue = Array.from({ length: 200 }, (_, y) => vertical[4 * y] < 30)
+      expect(
+        blue.flatMap((on, y) => (on !== (blue[y - 1] ?? false) ? [y] : [])),
+      ).toEqual([5, 25, 35, 60, 70, 95, 105, 130, 140, 165, 175, 195])
+      const paintedRows = (id: string) => {
+        const grid = doc.getElementById(id)!.getBoundingClientRect()
+        const column = ctx.getImageData(
+          iframe.clientLeft + grid.x + 40,
+          iframe.clientTop + grid.y,
+          1,
+          grid.height,
+        ).data
+        return Array.from({ length: grid.height }, (_, y) => y).filter(
+          (y) => column[4 * y + 1] < 30,
+        )
+      }
+      expect(paintedRows("irregular")).toEqual([
+        34, 35, 84, 85, 154, 155, 194, 195, 244, 245,
+      ])
+      expect(paintedRows("banner")).toEqual([39, 40, 79, 80])
       const ssrGrid = doc.getElementById("ssr-grid")!
       expect(ssrGrid).not.toBeNull()
       const ssrCells = ssrGrid.querySelectorAll('[data-slot="grid-cell"]')

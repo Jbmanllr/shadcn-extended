@@ -277,6 +277,7 @@ export function Grid<
     showHorizontal || (segVertical && verticalLineCount > 0)
 
   let rowCeiling = 0
+  let extraSlots = 0
   if (needsRowCeiling) {
     if (declarations.declaredModeTiers.length === 0) {
       const baseCells = resolveCellsAtTier(
@@ -285,11 +286,13 @@ export function Grid<
         "base",
         orderedModeKeys,
       )
-      rowCeiling = estimateGridRowCeiling(
+      const estimate = estimateGridRowCeiling(
         resolvedColumns.base,
         resolvedRows.base,
         baseCells,
       )
+      rowCeiling = estimate.ceiling
+      extraSlots = estimate.extraSlots
     } else {
       const evaluatedGeometries = new Set<string>()
       const allTiers: readonly string[] = [
@@ -323,7 +326,7 @@ export function Grid<
           continue
         }
         evaluatedGeometries.add(signature)
-        const tierRows = estimateGridRowCeiling(
+        const { ceiling: tierRows } = estimateGridRowCeiling(
           colsAtTier,
           rowsAtTier,
           cellsAtTier,
@@ -395,12 +398,12 @@ export function Grid<
     resolvedRows,
     declarations.cells.length,
     rowCeiling,
+    declarations.hasOpaqueChildren,
   )
 
-  // Opaque children may emit additional rows. Let first-column cells
-  // below the prepared guides draw those boundaries in native flow.
-  const flowGuides =
-    showHorizontal && !segHorizontal && declarations.hasOpaqueChildren
+  const flowGuides = showHorizontal && declarations.hasOpaqueChildren
+  const flowSegments =
+    segVertical && verticalLineCount > 0 && declarations.hasOpaqueChildren
   const needsGutter =
     flowGuides ||
     verticalLineCount > 0 ||
@@ -411,7 +414,7 @@ export function Grid<
     ? createElement("span", {
         key: "grid-gutter",
         "aria-hidden": "true",
-        "data-grid-gutter": flowGuides ? "flow" : "",
+        "data-grid-gutter": flowGuides && !segHorizontal ? "flow" : "",
       })
     : null
 
@@ -421,9 +424,6 @@ export function Grid<
       : null
 
   const gridVars: GridCssVars = {}
-  if (flowGuides) {
-    gridVars["--_g-flow-row"] = String(rowCeiling)
-  }
   const responsiveClasses: string[] = []
 
   if (resolvedColumns.isResponsive) {
@@ -458,8 +458,6 @@ export function Grid<
   }
 
   const hasOuterScope = declarations.hasContainerQueries
-  const mergedStyle = style ? { ...gridVars, ...style } : gridVars
-
   const decorationNodes = GridGuidesLayer({
     verticalLineCount,
     horizontalLineCount,
@@ -467,9 +465,29 @@ export function Grid<
     rowTrackCount: rowCeiling,
     segVertical,
     segHorizontal,
+    flowGuides,
+    flowSegments,
     verticalIntervalsByLine,
     horizontalIntervalsByLine,
   })
+
+  if (flowSegments) gridVars["--_g-first-extra"] = String(rowCeiling + 1)
+  if (flowGuides && !segHorizontal)
+    gridVars["--_g-flow-row"] = String(rowCeiling)
+  if (flowGuides || flowSegments || preparedMarks.needsDecorationCount) {
+    // Convert the DOM sibling count to occupied slots. Only elements
+    // count as siblings, even when text or a span fills extra slots.
+    gridVars["--_g-decorations"] = String(
+      declarations.decorationCount +
+        Number(needsGutter) +
+        preparedMarks.markProbeNodes.length +
+        Number(preparedMarks.cornerMarksNode !== null) +
+        (decorationNodes?.length ?? 0) -
+        declarations.textCount -
+        extraSlots,
+    )
+  }
+  const mergedStyle = style ? { ...gridVars, ...style } : gridVars
 
   const childArgs = Array.isArray(preparedMarks.renderedChildren)
     ? preparedMarks.renderedChildren

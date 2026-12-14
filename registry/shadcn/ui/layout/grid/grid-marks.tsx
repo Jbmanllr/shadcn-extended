@@ -12,6 +12,7 @@ import {
   type CornerMarksFinish,
 } from "@/components/ui/shadcn-extended/corner-marks"
 import {
+  GRID_BREAKPOINTS,
   getBreakpointEntry,
   type GridContainerBreakpoint,
   type GridResponsiveMode,
@@ -83,14 +84,14 @@ interface EncodedScalarCoord {
   readonly kind: MarkCoordKind
 }
 
-const NO_LINES: readonly number[] = []
+// Zero denotes an invalid tier. The end line follows all existing numeric lines.
+const END = Infinity
 
 interface EncodedAxis {
   readonly vars: Record<string, string>
   readonly classes: readonly string[]
   readonly lines: readonly number[]
-  readonly fixedLine: number | undefined
-  readonly hasContainerKey: boolean
+  readonly keys: string
   readonly hasEnd: boolean
   readonly hasNumericGe2: boolean
   readonly hasAnyValid: boolean
@@ -134,99 +135,85 @@ function encodeScalarCoord(
 function encodeAxis(
   value: unknown,
   axis: "x" | "y",
-  silent: boolean,
+  mode?: GridResponsiveMode,
 ): EncodedAxis {
   const vars: Record<string, string> = {}
   const classes: string[] = []
-  const cPrefix = axis === "x" ? "--_mxc" : "--_myc"
-  const kPrefix = axis === "x" ? "--_mxk" : "--_myk"
-  const markSlot = axis === "x" ? "markX" : "markY"
+  const keys: string[] = []
+  const lines: number[] = []
+  const slot = axis === "x" ? "markX" : "markY"
+  const forProbe = mode !== undefined
 
-  if (typeof value === "object" && value !== null && !Array.isArray(value)) {
-    const record = value as Record<string, unknown>
-    const hasBase = Object.hasOwn(record, "base")
-    if (!hasBase && !silent) {
-      warnGridDev(
-        `Responsive \`GridMark.${axis}\` object is missing required \`base\` entry. Hiding mark below first valid breakpoint.`,
-      )
+  const add = (coord: EncodedScalarCoord, tier?: string) => {
+    keys.push(tier ?? "base")
+    lines.push(coord.kind === 2 ? END : Number(coord.col) || 0)
+    const write = (suffix: string) => {
+      // Probe arithmetic needs a number even on invalid and end tiers.
+      // Their kind suppresses the numeric measurement in both cases.
+      vars[`--_m${axis}c-${suffix}`] =
+        forProbe && coord.col === "auto" ? "1" : coord.col
+      vars[`--_m${axis}k-${suffix}`] = String(coord.kind)
     }
-    const base = hasBase
-      ? encodeScalarCoord(record.base, axis, "base", silent)
-      : { col: "auto", kind: 0 as MarkCoordKind }
-
-    vars[`${cPrefix}-base`] = base.col
-    vars[`${kPrefix}-base`] = String(base.kind)
-
-    const lines = silent ? [Number(base.col) || Infinity] : undefined
-    let hasContainerKey = false
-    let hasEnd = base.kind === 2
-    let hasNumericGe2 = base.kind === 3
-    let hasAnyValid = base.kind > 0
-    let hasAnyTier = false
-
-    for (const key of Object.keys(record)) {
-      if (key === "base") continue
-      const tierVal = record[key]
-      if (tierVal === undefined) continue
-      const cqEntry = getBreakpointEntry("container", key)
-      const vpEntry = getBreakpointEntry("viewport", key)
-      if (cqEntry === undefined && vpEntry === undefined) {
-        if (!silent) {
-          warnGridDev(
-            `Unknown breakpoint key "${key}" on \`GridMark.${axis}\`; ignoring unregistered key.`,
-          )
-        }
-        continue
-      }
-      hasAnyTier = true
-      const encoded = encodeScalarCoord(tierVal, axis, key, silent)
-      lines?.push(Number(encoded.col) || Infinity)
-      if (encoded.kind === 2) hasEnd = true
-      if (encoded.kind === 3) hasNumericGe2 = true
-      if (encoded.kind > 0) hasAnyValid = true
-      if (cqEntry !== undefined) {
-        hasContainerKey = true
-        vars[`${cPrefix}-c-${key}`] = encoded.col
-        vars[`${kPrefix}-c-${key}`] = String(encoded.kind)
-        classes.push(cqEntry[markSlot])
-      }
-      if (vpEntry !== undefined) {
-        vars[`${cPrefix}-v-${key}`] = encoded.col
-        vars[`${kPrefix}-v-${key}`] = String(encoded.kind)
-        classes.push(vpEntry[markSlot])
+    if (!tier) {
+      write("base")
+      return
+    }
+    if (mode !== "viewport") {
+      const entry = getBreakpointEntry("container", tier)
+      if (entry) {
+        write(`c-${tier}`)
+        classes.push(entry[slot])
       }
     }
-
-    return {
-      vars,
-      classes,
-      lines: lines ?? NO_LINES,
-      fixedLine:
-        !hasAnyTier && base.col !== "auto" ? Number(base.col) : undefined,
-      hasContainerKey,
-      hasEnd,
-      hasNumericGe2,
-      hasAnyValid,
-      isStaticStart: !hasAnyTier && base.kind === 1,
-      isStaticEnd: !hasAnyTier && base.kind === 2,
+    if (mode !== "container") {
+      const entry = getBreakpointEntry("viewport", tier)
+      if (entry) {
+        write(`v-${tier}`)
+        classes.push(entry[slot])
+      }
     }
   }
 
-  const scalar = encodeScalarCoord(value, axis, undefined, silent)
-  vars[`${cPrefix}-base`] = scalar.col
-  vars[`${kPrefix}-base`] = String(scalar.kind)
+  if (typeof value === "object" && value !== null && !Array.isArray(value)) {
+    const record = value as Record<string, unknown>
+    if (Object.hasOwn(record, "base")) {
+      add(encodeScalarCoord(record.base, axis, "base", forProbe))
+    } else {
+      if (!forProbe) {
+        warnGridDev(
+          `Responsive \`GridMark.${axis}\` object is missing required \`base\` entry. Hiding mark below first valid breakpoint.`,
+        )
+      }
+      add({ col: "auto", kind: 0 })
+    }
+    for (const key of Object.keys(record).sort()) {
+      if (key === "base" || record[key] === undefined) continue
+      if (mode && !getBreakpointEntry(mode, key)) continue
+      if (
+        !getBreakpointEntry("container", key) &&
+        !getBreakpointEntry("viewport", key)
+      ) {
+        warnGridDev(
+          `Unknown breakpoint key "${key}" on \`GridMark.${axis}\`; ignoring unregistered key.`,
+        )
+        continue
+      }
+      add(encodeScalarCoord(record[key], axis, key, forProbe), key)
+    }
+  } else {
+    add(encodeScalarCoord(value, axis, undefined, forProbe))
+  }
 
   return {
     vars,
     classes,
-    lines: silent ? [Number(scalar.col) || Infinity] : NO_LINES,
-    fixedLine: scalar.col !== "auto" ? Number(scalar.col) : undefined,
-    hasContainerKey: false,
-    hasEnd: scalar.kind === 2,
-    hasNumericGe2: scalar.kind === 3,
-    hasAnyValid: scalar.kind > 0,
-    isStaticStart: scalar.kind === 1,
-    isStaticEnd: scalar.kind === 2,
+    keys: keys.join(","),
+    lines,
+    hasEnd: lines.includes(END),
+    hasNumericGe2: lines.some((line) => line >= 2 && line !== END),
+    hasAnyValid: lines.some(Boolean),
+    isStaticStart: lines.every((line) => line === 1),
+    isStaticEnd: lines.every((line) => line === END),
   }
 }
 
@@ -248,31 +235,28 @@ function resolveGridMarkFinish(
 }
 
 function axisExistsExpr(
-  axis: "inline" | "block",
-  index: number,
-  hasNumericGe2: boolean,
-): string {
-  const p = axis === "inline" ? "x" : "y"
-  if (!hasNumericGe2) {
-    return `(var(--_m${p}-is-start) + var(--_m${p}-is-end))`
-  }
-  const host = `anchor-size(--_grid-host ${axis})`
-  const r = `anchor-size(--_mpr${index} ${axis}, 0px)`
-  const l = `anchor-size(--_mpl${index} ${axis}, 0px)`
-  return `(var(--_m${p}-is-start) + var(--_m${p}-is-end) + var(--_m${p}-is-num) * min(1, sign(max(0px, ${host} - ${r} - 0.05px)) + sign(max(0px, ${host} - ${l} - 0.05px))))`
+  p: "x" | "y",
+  remaining: string,
+  leading: string | undefined,
+) {
+  if (!leading) return `sign(var(--_m${p}-kind))`
+  // A zero-size grid makes every pair of spans equal. Keep explicit
+  // lines alive there using the active CSS track count. For implicit
+  // lines compare with the containing block, independent of frame width.
+  const tracks = p === "x" ? "var(--_grid-cols)" : "var(--_grid-rows, 0)"
+  const explicit = `sign(max(0, ${tracks} + 2 - var(--_m${p}-col)))`
+  return `(var(--_m${p}-is-start) + var(--_m${p}-is-end) + var(--_m${p}-is-num) * max(${explicit}, sign(max(0px, 100% - min(${remaining}, ${leading}) - 0.05px))))`
 }
 
 // A probe spans from the line to the outer edge, including trailing padding.
 // Reserve zero for absent coordinates by adding 1px to valid measurements.
 function probeSizeExpr(
-  axis: "inline" | "block",
-  index: number,
-  hasNumericGe2: boolean,
+  p: "x" | "y",
+  remaining: string,
+  leading: string | undefined,
 ): string {
-  const p = axis === "inline" ? "x" : "y"
-  const exists = axisExistsExpr(axis, index, hasNumericGe2)
+  const exists = axisExistsExpr(p, remaining, leading)
   const end = `var(--_m-pad-${p})`
-  const remaining = `anchor-size(--_mpr${index} ${axis}, 0px)`
   return `calc(${exists} * (1px + var(--_m${p}-is-end) * ${end} + (1 - var(--_m${p}-is-end)) * ${remaining}))`
 }
 
@@ -307,39 +291,170 @@ function lastGuaranteedLine(
   return count + 1
 }
 
-type FixedRows = Map<number, Map<number, Point>>
+type Rows = Map<number, Map<number, Point>>
 
-// Line positions are monotonic even if some tracks collapse. Of earlier
-// marks on each row, only the closest on either side can win. An exact
-// column match also rules out all rows beyond it in the same direction.
-function fixedCandidates(rows: FixedRows, x: number, y: number): Point[] {
+// A nearer occupied point inside the rectangle to an earlier one always
+// coincides if that earlier one does. Walk outwards in each direction,
+// narrowing the horizontal range on each row (including collapsed tracks).
+// Keep end separate from uncertain numeric lines: an absent line between
+// the target and end cannot establish a claim.
+function collectNearest(
+  rows: Rows,
+  x: number,
+  y: number,
+  lastX: number,
+  lastY: number,
+  candidates: Set<Point>,
+) {
   const match = rows.get(y)?.get(x)
-  if (match) return [match]
-  const candidates: Point[] = []
-  let above = -Infinity
-  let below = Infinity
-  for (const [row, columns] of rows) {
-    if (!columns.has(x)) continue
-    if (row < y) above = Math.max(above, row)
-    if (row > y) below = Math.min(below, row)
+  if (match) {
+    candidates.add(match)
+    return
   }
-  for (const [row, columns] of rows) {
-    if (row < above || row > below) continue
+  const above = { left: 0, right: END }
+  const below = { ...above }
+  for (const row of [...rows.keys()].sort((a, b) =>
+    y === END ? b - a : Math.abs(a - y) - Math.abs(b - y),
+  )) {
+    const independent = row === END || (y === END && row > lastY)
+    const range = independent
+      ? { left: 0, right: END }
+      : row < y
+        ? above
+        : below
+    const columns = rows.get(row)!
+    if (range.left === range.right) continue
     const exact = columns.get(x)
     if (exact) {
-      candidates.push(exact)
+      candidates.add(exact)
+      range.left = range.right = x
       continue
     }
-    let left = -Infinity
-    let right = Infinity
-    for (const column of columns.keys()) {
-      if (column < x) left = Math.max(left, column)
-      if (column > x) right = Math.min(right, column)
+    let left = range.left
+    let right = range.right
+    for (const [col, point] of columns) {
+      if (col === END || (x === END && col > lastX)) {
+        candidates.add(point)
+      } else if (col < x) {
+        left = Math.max(left, col)
+      } else {
+        right = Math.min(right, col)
+      }
     }
-    if (columns.has(left)) candidates.push(columns.get(left)!)
-    if (columns.has(right)) candidates.push(columns.get(right)!)
+    if (left > range.left) candidates.add(columns.get(left)!)
+    if (right < range.right) candidates.add(columns.get(right)!)
+    range.left = left
+    range.right = right
+    if (row === y) Object.assign(above, range)
   }
-  return candidates
+}
+
+type TierAxis = Pick<EncodedAxis, "keys" | "lines">
+
+interface Selection {
+  readonly tiers: Map<string, number>
+  readonly rows: Rows
+}
+
+// The same breakpoint names select the same active tier, independent of
+// the host's widths, their order, and any variants removed by its theme.
+// Index the possible selections together up to the cost of one fully
+// responsive x/y pair. Further groups are queried independently so the
+// number of combinations never grows exponentially with the mark count.
+function priorityIndex(
+  marks: CollectedMark[],
+  mode: GridResponsiveMode,
+  lastX: number,
+  lastY: number,
+) {
+  const capacity = (Object.keys(GRID_BREAKPOINTS[mode]).length + 1) ** 2
+  const groups: {
+    size: number
+    axes: Map<string, number>
+    states: Selection[]
+    points: Point[]
+  }[] = []
+  const owners = marks.map(({ x, y, isAlwaysInvalid }) => {
+    if (isAlwaysInvalid) return
+    const axes = new Map([
+      [x.keys, x.lines.length],
+      [y.keys, y.lines.length],
+    ])
+    const fixed = x.lines.length === 1 && y.lines.length === 1
+    let group = groups.find(({ size, axes: known }) => {
+      // Fixed points need only one index, regardless of responsive tiers.
+      if (fixed !== (size === 1)) return false
+      for (const [key, count] of axes) if (!known.has(key)) size *= count
+      return size <= capacity
+    })
+    if (!group) {
+      group = { size: 1, axes: new Map(), states: [], points: [] }
+      groups.push(group)
+    }
+    for (const [key, count] of axes) {
+      if (group.axes.has(key)) continue
+      group.axes.set(key, count)
+      group.size *= count
+    }
+    return group
+  })
+
+  for (const group of groups) {
+    group.states = [{ tiers: new Map(), rows: new Map() }]
+    for (const [key, count] of group.axes) {
+      group.states = group.states.flatMap(({ tiers }) =>
+        Array.from({ length: count }, (_, i) => ({
+          tiers: new Map(tiers).set(key, i),
+          rows: new Map(),
+        })),
+      )
+    }
+  }
+
+  const candidatesFor = (x: TierAxis, y: TierAxis) => {
+    const candidates = new Set<Point>()
+    for (const group of groups) {
+      // Bound the search across unrelated breakpoints too. Beyond one
+      // full x/y selection table, compare the rendered points directly.
+      const visits =
+        group.size *
+        (group.axes.has(x.keys) ? 1 : x.lines.length) *
+        (group.axes.has(y.keys) ? 1 : y.lines.length)
+      if (visits > capacity) {
+        for (const point of group.points) candidates.add(point)
+        continue
+      }
+      for (const { tiers, rows } of group.states) {
+        if (!rows.size) continue
+        const options = ({ keys, lines }: TierAxis) => {
+          const index = tiers.get(keys)
+          return index === undefined ? lines : [lines[index]]
+        }
+        for (const col of options(x)) {
+          for (const row of options(y)) {
+            if (col && row)
+              collectNearest(rows, col, row, lastX, lastY, candidates)
+          }
+        }
+      }
+    }
+    return [...candidates]
+  }
+
+  const claim = (index: number, point: Point) => {
+    const { x, y } = marks[index]
+    const group = owners[index]!
+    group.points.push(point)
+    for (const { tiers, rows } of group.states) {
+      const col = x.lines[tiers.get(x.keys)!]
+      const row = y.lines[tiers.get(y.keys)!]
+      if (!col || !row) continue
+      const columns = rows.get(row) ?? new Map<number, Point>()
+      if (!columns.has(col)) columns.set(col, point)
+      rows.set(row, columns)
+    }
+  }
+  return { candidatesFor, claim }
 }
 
 /**
@@ -383,8 +498,8 @@ export function GridMark<M extends GridResponsiveMode | undefined = undefined>({
     cleanProps = restRecord
   }
 
-  const encodedX = encodeAxis(x, "x", false)
-  const encodedY = encodeAxis(y, "y", false)
+  const encodedX = encodeAxis(x, "x")
+  const encodedY = encodeAxis(y, "y")
   const resolvedFinish = resolveGridMarkFinish(finish, children)
 
   const markStyle: MarkCssStyle = {
@@ -426,7 +541,6 @@ interface CollectedMark {
   readonly x: EncodedAxis
   readonly y: EncodedAxis
   readonly isAlwaysInvalid: boolean
-  readonly needsMeasure: boolean
   readonly staticCorner: "ss" | "se" | "es" | "ee" | null
 }
 
@@ -441,7 +555,10 @@ function detectStaticCorner(
   return null
 }
 
-function collectDirectGridMarks(children: ReactNode): CollectedMark[] {
+function collectDirectGridMarks(
+  children: ReactNode,
+  mode: GridResponsiveMode,
+): CollectedMark[] {
   const marks: CollectedMark[] = []
 
   mapDirectTree(children, (node) => {
@@ -450,16 +567,13 @@ function collectDirectGridMarks(children: ReactNode): CollectedMark[] {
         readonly x?: unknown
         readonly y?: unknown
       }
-      const x = encodeAxis(props.x, "x", true)
-      const y = encodeAxis(props.y, "y", true)
+      const x = encodeAxis(props.x, "x", mode)
+      const y = encodeAxis(props.y, "y", mode)
       const isAlwaysInvalid = !x.hasAnyValid || !y.hasAnyValid
-      const needsMeasure =
-        !isAlwaysInvalid && (x.hasNumericGe2 || y.hasNumericGe2)
       marks.push({
         x,
         y,
         isAlwaysInvalid,
-        needsMeasure,
         staticCorner: isAlwaysInvalid ? null : detectStaticCorner(x, y),
       })
     }
@@ -470,6 +584,7 @@ function collectDirectGridMarks(children: ReactNode): CollectedMark[] {
 
 export interface PreparedGridMarks {
   readonly renderedChildren: ReactNode
+  readonly needsDecorationCount: boolean
   readonly markProbeNodes: readonly ReactNode[]
   readonly cornerMarksNode: ReactNode
   readonly needsGutterForMarks: boolean
@@ -488,11 +603,13 @@ export function prepareGridMarks(
   rows: ResolvedResponsive<number | undefined>,
   cellCount: number,
   rowCeiling: number,
+  hasOpaqueChildren: boolean,
 ): PreparedGridMarks {
-  const marks = collectDirectGridMarks(children)
+  const marks = collectDirectGridMarks(children, responsive)
   if (marks.length === 0) {
     return {
       renderedChildren: children,
+      needsDecorationCount: false,
       markProbeNodes: [],
       cornerMarksNode:
         cornerMarks !== undefined
@@ -516,7 +633,7 @@ export function prepareGridMarks(
     const m = marks[i]
     if (
       responsive === "container" &&
-      (m.x.hasContainerKey || m.y.hasContainerKey)
+      (m.x.lines.length > 1 || m.y.lines.length > 1)
     ) {
       needsContainerQueryOnGrid = true
     }
@@ -540,7 +657,7 @@ export function prepareGridMarks(
     cornerMarks !== undefined &&
     !allFourStaticClaimed &&
     hasDynamicCornerCandidate
-  const needsEncodedProbes = activeValidCount >= 2 || needsCornerGate
+  const needsPriority = activeValidCount >= 2 || needsCornerGate
 
   const markProbeNodes: ReactNode[] = []
   // The explicit -1 line gives the actual trailing space, even with percentage
@@ -562,12 +679,11 @@ export function prepareGridMarks(
     )
   }
   const bindings: (MarkRuntimeBinding | undefined)[] = []
-  const flexible: Point[] = []
-  const fixed: FixedRows = new Map()
   const lastX = lastGuaranteedLine(columns)
   const lastY = lastGuaranteedLine(rows)
-  const lines = new Map<number, string>()
-  const lineAnchor = (line: number) => {
+  let needsDecorationCount = false
+  const lines = new Map<number | string, string>()
+  const lineAnchor = (line: number | string) => {
     const existing = lines.get(line)
     if (existing) return existing
     const name = `--_mp${lines.size}`
@@ -605,6 +721,7 @@ export function prepareGridMarks(
     }
     if (followsEnd && cellCount > 0) {
       candidates.add(last + 1)
+      if (axis === "x" && cellCount >= last) candidates.add(cellCount + 1)
       if (axis === "y") {
         const row = rowCeiling || Math.ceil(cellCount / columns.base)
         if (row >= last) candidates.add(row + 1)
@@ -612,12 +729,24 @@ export function prepareGridMarks(
     }
     if (!candidates.size) return "0px"
     const size = axis === "x" ? "inline" : "block"
-    const remaining = (line: number) =>
+    const remaining = (line: number | string) =>
       `anchor-size(${lineAnchor(line)} ${size})`
     const terms = Array.from(
       candidates,
       (line) => `${remaining(line + 1)} - ${remaining(line)}`,
     )
+    if (
+      followsEnd &&
+      axis === "y" &&
+      (hasOpaqueChildren || columns.isResponsive)
+    ) {
+      // The active column count and the children of opaque components
+      // are only known to CSS. Check the native flow endpoint as well.
+      needsDecorationCount = true
+      terms.push(
+        `${remaining("calc(2 + var(--_g-flow-rows))")} - ${remaining("calc(1 + var(--_g-flow-rows))")}`,
+      )
+    }
     return `max(0px, ${terms.join(", ")})`
   }
   const endX = endpoint("x", lastX)
@@ -633,82 +762,82 @@ export function prepareGridMarks(
     )
   }
 
-  const candidatesFor = (xs: readonly number[], ys: readonly number[]) => {
-    const candidates = new Set(flexible)
-    for (const x of xs) {
-      for (const y of ys) {
-        for (const point of fixedCandidates(fixed, x, y)) candidates.add(point)
-      }
+  const priority = needsPriority
+    ? priorityIndex(marks, responsive, lastX, lastY)
+    : undefined
+  // Coordinates that move together share their CSS measurements. An
+  // explicit line needs only its trailing span. A potentially missing one
+  // also needs its leading span to distinguish a real line from auto.
+  const measurements = new Map<string, { position: string; valid?: string }>()
+  const measure = (axis: "x" | "y", coord: EncodedAxis, last: number) => {
+    const size = axis === "x" ? "inline" : "block"
+    if (coord.isStaticEnd) return { position: `var(--_m-pad-${axis})` }
+    if (coord.lines.length === 1 && coord.lines[0] <= last) {
+      return { position: `anchor-size(${lineAnchor(coord.lines[0])} ${size})` }
     }
-    return [...candidates]
+    const key = axis + coord.keys + "/" + coord.lines.join(",")
+    const known = measurements.get(key)
+    if (known) return known
+    const index = measurements.size
+    const uncertain = coord.lines.some((line) => line > last && line !== END)
+    const probe = (
+      kind: "r" | "l" | "p",
+      name: string,
+      sizes?: MarkCssStyle,
+    ) => {
+      markProbeNodes.push(
+        createElement("span", {
+          key: name,
+          "data-grid-mark-probe": kind,
+          "aria-hidden": true,
+          className: coord.classes.join(" ") || undefined,
+          style: { ...coord.vars, "--_m-anchor-name": name, ...sizes },
+        }),
+      )
+    }
+    const fixed = coord.lines.length === 1
+    const name = fixed ? lineAnchor(coord.lines[0]) : `--_mpr${index}`
+    if (!fixed) probe("r", name)
+    const remaining = `anchor-size(${name} ${size})`
+    if (uncertain) probe("l", `--_mpl${index}`)
+    const encoded = uncertain || coord.hasEnd || coord.lines.includes(0)
+    const valid = `anchor-size(--_md${index} ${size}, 0px)`
+    if (encoded) {
+      const leading = uncertain
+        ? `anchor-size(--_mpl${index} ${size})`
+        : undefined
+      const expr = probeSizeExpr(axis, remaining, leading)
+      probe("p", `--_md${index}`, {
+        "--_m-w": axis === "x" ? expr : "0px",
+        "--_m-h": axis === "y" ? expr : "0px",
+      })
+    }
+    const measurement = encoded
+      ? { position: `(${valid} - 1px)`, valid }
+      : { position: remaining }
+    measurements.set(key, measurement)
+    return measurement
   }
 
   for (let i = 0; i < marks.length; i++) {
-    const m = marks[i]
-    if (m.isAlwaysInvalid) continue
-    const x = m.x.fixedLine
-    const y = m.y.fixedLine
-    let showExpr: string
-    if (x !== undefined && y !== undefined && x <= lastX && y <= lastY) {
-      if (!needsEncodedProbes) continue
-      const row = fixed.get(y) ?? new Map<number, Point>()
-      if (row.has(x)) {
-        showExpr = "0"
-      } else {
-        const point = {
-          x: `anchor-size(${lineAnchor(x)} inline)`,
-          y: `anchor-size(${lineAnchor(y)} block)`,
-        }
-        showExpr = unclaimed(point, [
-          ...fixedCandidates(fixed, x, y),
-          ...flexible,
-        ])
-        row.set(x, point)
-        fixed.set(y, row)
-      }
-    } else {
-      const className = cn(...m.x.classes, ...m.y.classes) || undefined
-      const coordVars = { ...m.x.vars, ...m.y.vars }
-      const probe = (
-        kind: "r" | "l" | "p",
-        name: string,
-        sizes?: MarkCssStyle,
-      ) => {
-        markProbeNodes.push(
-          createElement("span", {
-            key: `grid-mark-${kind}-${i}`,
-            "data-grid-mark-probe": kind,
-            "aria-hidden": "true",
-            className,
-            style: { ...coordVars, "--_m-anchor-name": name, ...sizes },
-          }),
-        )
-      }
-      if (m.needsMeasure || needsEncodedProbes) {
-        probe("r", `--_mpr${i}`)
-      }
-      if (m.needsMeasure) probe("l", `--_mpl${i}`)
-      if (needsEncodedProbes) {
-        probe("p", `--_md${i}`, {
-          "--_m-w": probeSizeExpr("inline", i, m.x.hasNumericGe2),
-          "--_m-h": probeSizeExpr("block", i, m.y.hasNumericGe2),
-        })
-        const width = `anchor-size(--_md${i} inline, 0px)`
-        const height = `anchor-size(--_md${i} block, 0px)`
-        const point = { x: `(${width} - 1px)`, y: `(${height} - 1px)` }
-        showExpr = unclaimed(
-          point,
-          candidatesFor(m.x.lines, m.y.lines),
-          `min(${width}, ${height})`,
-        )
-        flexible.push(point)
-      } else {
-        if (!m.needsMeasure) continue
-        const exX = axisExistsExpr("inline", i, m.x.hasNumericGe2)
-        const exY = axisExistsExpr("block", i, m.y.hasNumericGe2)
-        showExpr = `min(${exX}, ${exY})`
-      }
-    }
+    const mark = marks[i]
+    if (mark.isAlwaysInvalid) continue
+    if (
+      !needsPriority &&
+      !mark.x.lines.some((line) => line !== END && line > lastX) &&
+      !mark.y.lines.some((line) => line !== END && line > lastY)
+    )
+      continue
+    const x = measure("x", mark.x, lastX)
+    const y = measure("y", mark.y, lastY)
+    const point = { x: x.position, y: y.position }
+    const prior = priority?.candidatesFor(mark.x, mark.y) ?? []
+    const alive =
+      x.valid && y.valid ? `min(${x.valid}, ${y.valid})` : (x.valid ?? y.valid)
+    const showExpr = prior.some((p) => p.x === point.x && p.y === point.y)
+      ? "0"
+      : unclaimed(point, prior, alive)
+    priority?.claim(i, point)
     if (showExpr !== "1") {
       const binding = { showExpr }
       VALID_MARK_BINDINGS.add(binding)
@@ -718,7 +847,7 @@ export function prepareGridMarks(
 
   let cornerMarksNode: ReactNode = null
   if (cornerMarks !== undefined && !allFourStaticClaimed) {
-    if (needsCornerGate) {
+    if (needsCornerGate && priority) {
       const cornerClaim = (x: number, y: number, claimed: boolean) => {
         if (claimed) return "1"
         const point = {
@@ -731,7 +860,11 @@ export function prepareGridMarks(
               ? `anchor-size(${lineAnchor(1)} block, 0px)`
               : "var(--_m-pad-y)",
         }
-        return `(1 - ${unclaimed(point, candidatesFor([x], [y]))})`
+        const candidates = priority.candidatesFor(
+          { keys: "base", lines: [x] },
+          { keys: "base", lines: [y] },
+        )
+        return `(1 - ${unclaimed(point, candidates)})`
       }
       const ssSum = cornerClaim(1, 1, staticClaimed.ss)
       const seSum = cornerClaim(Infinity, 1, staticClaimed.se)
@@ -795,6 +928,7 @@ export function prepareGridMarks(
 
   return {
     renderedChildren,
+    needsDecorationCount,
     markProbeNodes,
     cornerMarksNode,
     needsGutterForMarks,

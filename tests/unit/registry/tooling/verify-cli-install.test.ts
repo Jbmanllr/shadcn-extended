@@ -1631,19 +1631,19 @@ describe("verify-cli-install helpers", () => {
     ).toEqual([])
 
     const verticalStroke =
-      ':where([data-slot="grid-guide"][data-axis="vertical"], [data-grid-stroke="vertical"])::before'
-    const missingClippedDashDotCss = combinedGridCss.replaceAll(
+      ':where([data-slot="grid-guide"][data-axis="vertical"])::before'
+    const missingVerticalDashDotCss = combinedGridCss.replaceAll(
       verticalStroke,
-      ':where([data-slot="grid-guide"][data-axis="vertical"])::before',
+      ".missing::before",
     )
     expect(
-      validateInstalledConsumerCss(missingClippedDashDotCss, {
+      validateInstalledConsumerCss(missingVerticalDashDotCss, {
         requiredCssRules: gridFixture!.requiredCssRules,
       }),
     ).toEqual(
       expect.arrayContaining([
         expect.stringMatching(
-          /missing required selector.*data-grid-stroke.*@container style\(--_g-style: dash-dot\)/i,
+          /missing required selector.*data-axis="vertical".*@container style\(--_g-style: dash-dot\)/i,
         ),
       ]),
     )

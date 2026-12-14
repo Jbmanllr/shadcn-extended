@@ -31,7 +31,7 @@ interface ClippingMarkupCensus {
   readonly continuousGuides: number
   readonly segmentedGuides: number
   readonly clippedWindows: number
-  readonly strokeElements: number
+  readonly totalElements: number
   readonly cutCellAnchors: number
   readonly cutInlineStyles: number
   readonly liveCutBindings: number
@@ -56,9 +56,6 @@ function inspectClippingMarkup(html: string): ClippingMarkupCensus {
     /\bdata-clipped(?:="")?/.test(m[2] ?? ""),
   ).length
   const continuousGuides = guideTags.length - segmentedGuides - clippedWindows
-  const strokeElements = openTags.filter((m) =>
-    /\bdata-grid-stroke(?:="")?/.test(m[2] ?? ""),
-  ).length
   const cutCellAnchors = openTags.filter((m) =>
     /\bdata-solid="/.test(m[2] ?? ""),
   ).length
@@ -78,7 +75,7 @@ function inspectClippingMarkup(html: string): ClippingMarkupCensus {
     continuousGuides,
     segmentedGuides,
     clippedWindows,
-    strokeElements,
+    totalElements: openTags.length,
     cutCellAnchors,
     cutInlineStyles,
     liveCutBindings,
@@ -687,7 +684,7 @@ describe("Grid clipping & inset budgets (GR9, GR14, 20x10 census)", () => {
       expect(partitionSpy).toHaveBeenCalledTimes(0)
       expect(omittedCensus.scopeWrappers).toBe(0)
       expect(omittedCensus.clippedWindows).toBe(0)
-      expect(omittedCensus.strokeElements).toBe(0)
+      expect(omittedCensus.totalElements).toBe(7)
       expect(omittedCensus.cutCellAnchors).toBe(0)
       expect(omittedCensus.cutInlineStyles).toBe(0)
       expect(omittedCensus.liveCutBindings).toBe(0)
@@ -858,12 +855,16 @@ describe("Grid clipping & inset budgets (GR9, GR14, 20x10 census)", () => {
       expect(entry.census.cutCellAnchors).toBe(entry.cutCount)
       expect(entry.census.cutInlineStyles).toBe(entry.cutCount)
       expect(entry.census.liveCutBindings).toBe(entry.cutCount)
-      expect(entry.census.strokeElements).toBe(entry.census.clippedWindows)
+      // Host, gutter, cells and guides plus one shared inset reference for any cuts.
+      const guides = entry.census.continuousGuides + entry.census.clippedWindows
+      expect(entry.census.totalElements).toBe(
+        102 + guides + (entry.cutCount > 0 ? 1 : 0),
+      )
     }
 
     // At 100 cuts: 9 unclipped vertical lines + 9 unclipped horizontal lines = 18 continuous guides; 10 clipped vertical lines x 10 rows = 100 flat windows
     expect(results[4].census.continuousGuides).toBe(18)
     expect(results[4].census.clippedWindows).toBe(100)
-    expect(results[4].census.strokeElements).toBe(100)
+    expect(results[4].census.totalElements).toBe(221)
   })
 })

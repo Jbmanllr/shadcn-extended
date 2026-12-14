@@ -17,6 +17,8 @@ export interface GridGuidesLayerProps {
   readonly rowTrackCount: number
   readonly segVertical: boolean
   readonly segHorizontal: boolean
+  readonly flowGuides: boolean
+  readonly flowSegments: boolean
   readonly verticalIntervalsByLine: ReadonlyMap<
     number,
     readonly GuideLineInterval[]
@@ -32,6 +34,7 @@ function renderSegmentedTrackRun(
   line: number,
   trackCount: number,
   out: ReactNode[],
+  flow = false,
 ): void {
   const prefix = axis === "vertical" ? "v" : "h"
   const count = Math.max(1, trackCount)
@@ -49,6 +52,7 @@ function renderSegmentedTrackRun(
         data-slot="grid-guide"
         data-axis={axis}
         data-line={line}
+        data-flow={flow ? "" : undefined}
         data-segmented=""
         data-seg-start={track === 1 ? "edge" : "gutter"}
         data-seg-end={isLast ? "edge" : "gutter"}
@@ -75,42 +79,20 @@ function renderIntervalRun(
       "--_g-seg-end": segEnd,
       "--_g-cut-alive": interval.cutAliveExpr,
     }
-    if (segmented) {
-      out.push(
-        <span
-          key={`${prefix}-${line}-s${interval.start}`}
-          aria-hidden="true"
-          data-slot="grid-guide"
-          data-axis={axis}
-          data-line={line}
-          data-segmented=""
-          data-seg-start={interval.start === 1 ? "edge" : "gutter"}
-          data-seg-end={interval.end === null ? "edge" : "gutter"}
-          style={style}
-        />,
-      )
-    } else {
-      out.push(
-        <span
-          key={`${prefix}-${line}-w${idx}`}
-          aria-hidden="true"
-          data-slot="grid-guide"
-          data-axis={axis}
-          data-line={line}
-          data-clipped=""
-          data-seg-start={interval.start === 1 ? "edge" : "gutter"}
-          data-seg-end={interval.end === null ? "edge" : "gutter"}
-          style={style}
-        />,
-        // Siblings resolve percentages against the full Grid. Each stroke
-        // anchors to the preceding window, even when tracks have unequal sizes.
-        <span
-          key={`${prefix}-${line}-stroke${idx}`}
-          aria-hidden="true"
-          data-grid-stroke={axis}
-        />,
-      )
-    }
+    out.push(
+      <span
+        key={`${prefix}-${line}-${segmented ? "s" : "w"}${interval.start}`}
+        aria-hidden="true"
+        data-slot="grid-guide"
+        data-axis={axis}
+        data-line={line}
+        data-segmented={segmented ? "" : undefined}
+        data-clipped={segmented ? undefined : ""}
+        data-seg-start={interval.start === 1 ? "edge" : "gutter"}
+        data-seg-end={interval.end === null ? "edge" : "gutter"}
+        style={style}
+      />,
+    )
   }
 }
 
@@ -125,14 +107,24 @@ export function GridGuidesLayer({
   rowTrackCount,
   segVertical,
   segHorizontal,
+  flowGuides,
+  flowSegments,
   verticalIntervalsByLine,
   horizontalIntervalsByLine,
-}: GridGuidesLayerProps): ReactNode {
-  if (verticalLineCount <= 0 && horizontalLineCount <= 0) {
+}: GridGuidesLayerProps): readonly ReactNode[] | null {
+  if (!flowGuides && verticalLineCount <= 0 && horizontalLineCount <= 0) {
     return null
   }
 
   const guides: ReactNode[] = []
+  // One box resolves percentage insets against the full Grid on both axes.
+  // Segmented guides resolve their own insets within each track.
+  if (
+    (!segVertical && verticalIntervalsByLine.size > 0) ||
+    (!segHorizontal && horizontalIntervalsByLine.size > 0)
+  ) {
+    guides.push(<span key="inset" aria-hidden="true" data-slot="grid-inset" />)
+  }
 
   for (let line = 2; line <= verticalLineCount + 1; line += 1) {
     const intervals = verticalIntervalsByLine.get(line)
@@ -153,14 +145,42 @@ export function GridGuidesLayer({
         />,
       )
     }
+    if (flowSegments) {
+      // Interior rows include two half gutters. The last row has only one.
+      for (const part of ["middle", "last"]) {
+        const style: GuideLineStyle = { "--_g-line": String(line) }
+        guides.push(
+          <span
+            key={`v-${line}-${part}`}
+            aria-hidden="true"
+            data-slot="grid-guide"
+            data-axis="vertical"
+            data-line={line}
+            data-segmented=""
+            data-flow={part}
+            style={style}
+          />,
+        )
+      }
+    }
   }
 
-  for (let line = 2; line <= horizontalLineCount + 1; line += 1) {
+  // An opaque group may emit more rows than its declarations reveal.
+  // Two interleaved runs follow odd and even boundaries independently.
+  const lastLine = horizontalLineCount + 1 + (flowGuides ? 2 : 0)
+  for (let line = 2; line <= lastLine; line += 1) {
+    const flow = line > horizontalLineCount + 1
     const intervals = horizontalIntervalsByLine.get(line)
     if (intervals !== undefined) {
       renderIntervalRun("horizontal", line, intervals, segHorizontal, guides)
     } else if (segHorizontal) {
-      renderSegmentedTrackRun("horizontal", line, columnTrackCount, guides)
+      renderSegmentedTrackRun(
+        "horizontal",
+        line,
+        columnTrackCount,
+        guides,
+        flow,
+      )
     } else {
       const lineStyle: GuideLineStyle = { "--_g-line": String(line) }
       guides.push(
@@ -170,6 +190,7 @@ export function GridGuidesLayer({
           data-slot="grid-guide"
           data-axis="horizontal"
           data-line={line}
+          data-flow={flow ? "" : undefined}
           style={lineStyle}
         />,
       )

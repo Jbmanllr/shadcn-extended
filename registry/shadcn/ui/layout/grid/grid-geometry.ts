@@ -48,6 +48,8 @@ export interface GridDeclarationSummary {
   readonly hasContainerQueries: boolean
   readonly hasOutOfRangeStart: boolean
   readonly hasOpaqueChildren: boolean
+  readonly decorationCount: number
+  readonly textCount: number
 }
 
 const STATIC_UNIT_CELL: GridResponsiveCellDescriptor = {
@@ -102,6 +104,8 @@ export function collectGridDeclarations(
   const modeTierSet = new Set<string>()
   let directCellIndex = 0
   let hasOpaqueChildren = false
+  let decorationCount = 0
+  let textCount = 0
 
   for (let i = 0; i < resolvedColumns.tierKeys.length; i += 1) {
     modeTierSet.add(resolvedColumns.tierKeys[i]!)
@@ -126,13 +130,20 @@ export function collectGridDeclarations(
       }
       return
     }
-    if (typeof node === "string" || typeof node === "number") {
-      if (typeof node === "number" || node.trim().length > 0) {
+    if (
+      typeof node === "string" ||
+      typeof node === "number" ||
+      typeof node === "bigint"
+    ) {
+      if (typeof node !== "string" || node.trim().length > 0) {
         cells.push(STATIC_UNIT_CELL)
+        textCount += 1
       }
       return
     }
     if (!isValidElement(node)) {
+      hasOpaqueChildren = true
+      cells.push(STATIC_UNIT_CELL)
       return
     }
     if (node.type === Fragment) {
@@ -141,6 +152,7 @@ export function collectGridDeclarations(
       return
     }
     if (isGridDecorationElement(node)) {
+      decorationCount += 1
       return
     }
     if (node.type === cellComponentType) {
@@ -255,6 +267,8 @@ export function collectGridDeclarations(
     hasContainerQueries,
     hasOutOfRangeStart,
     hasOpaqueChildren,
+    decorationCount,
+    textCount,
   }
 }
 
@@ -424,10 +438,10 @@ export function estimateGridRowCeiling(
   columns: number,
   explicitRows: number | undefined,
   cells: readonly GridCellDescriptor[],
-): number {
+): { ceiling: number; extraSlots: number } {
   const minRows = explicitRows ?? 0
   if (cells.length === 0) {
-    return minRows
+    return { ceiling: minRows, extraSlots: 0 }
   }
 
   let maxExplicitRowEnd = 0
@@ -484,7 +498,7 @@ export function estimateGridRowCeiling(
 
   // Case A: No auto or col-only items (all cells have explicit rowStart)
   if (autoCount === 0 && !hasColOnly) {
-    return Math.max(minRows, maxExplicitRowEnd)
+    return { ceiling: Math.max(minRows, maxExplicitRowEnd), extraSlots: 0 }
   }
 
   // Single cells fill every gap. A row-only item can extend the grid
@@ -493,7 +507,15 @@ export function estimateGridRowCeiling(
     const occupied = countUniqueOccupiedSlots(positioned) + rowOnlyArea
     const capacity = maxExplicitRowEnd * columns
     const overflow = Math.max(0, autoCount - Math.max(0, capacity - occupied))
-    return Math.max(minRows, maxExplicitRowEnd + Math.ceil(overflow / columns))
+    // Opaque groups reveal their element count only in CSS. Count the
+    // extra slots occupied by known rectangles once, including overlaps.
+    return {
+      ceiling: Math.max(
+        minRows,
+        maxExplicitRowEnd + Math.ceil(overflow / columns),
+      ),
+      extraSlots: occupied - (cells.length - autoCount),
+    }
   }
 
   // Case C: Uniform auto spans (e.g., 100 two-column spans on 20 columns)
@@ -505,7 +527,10 @@ export function estimateGridRowCeiling(
     !hasColOnly
   ) {
     const perRow = Math.max(1, Math.floor(columns / uniformAutoColSpan))
-    return Math.max(minRows, Math.ceil(autoCount / perRow))
+    return {
+      ceiling: Math.max(minRows, Math.ceil(autoCount / perRow)),
+      extraSlots: 0,
+    }
   }
 
   // Case D: mixed spans / partial starts. Beyond the last occupied row,
@@ -528,5 +553,5 @@ export function estimateGridRowCeiling(
     }
     height = Math.max(height, cell.rowSpan)
   }
-  return Math.max(minRows, ceiling + height)
+  return { ceiling: Math.max(minRows, ceiling + height), extraSlots: 0 }
 }

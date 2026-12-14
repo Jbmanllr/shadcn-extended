@@ -636,7 +636,7 @@ class GridDetectorCoordinator {
           } else if (slot === "grid-intersections") {
             detectorsChanged = true
           } else if (
-            node.hasAttribute("data-grid-stroke") ||
+            slot === "grid-inset" ||
             node.hasAttribute("data-grid-gutter")
           ) {
             // Ignored decorative mutations handled elsewhere.

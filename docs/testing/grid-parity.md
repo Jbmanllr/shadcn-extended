@@ -398,3 +398,19 @@ Regression cases in `tests/components/layout/` and `tests/unit/layout/`:
 - `grid-clipping.test.tsx` checks vertical-only percentage trim, unequal tracks, fractional gaps and the painted regions outside a cut. With 20 and 180 px rows, a 20% inset exposes 40–160 px of the remaining vertical stroke.
 - `grid-marks.test.tsx` checks both declaration orders, implicit and collapsed tracks, trailing padding, tab order and mixed responsive priority. With scripts disabled, 100 fixed points at gaps of 0 and 14.5 px in both directions gave 1,200 correct centers across Chromium, WebKit and Firefox. This counts positions across 12 layouts. The fixed grid shares 11 tagged probes and one inner span, down from 299 probes. Fully dynamic pairs can still require quadratic output.
 - `grid-intersections.test.tsx` checks direct geometry changes at fixed host size, ownership after reordering, CSS suspension and restoration, an empty frame, both responsive mark axes, custom cell attributes and the complete 121 points during alternating resizes. GI6 rejects one synchronous cell read. GI15 still counts every priority style read.
+
+## Grid follow-up checks (2026-12-15)
+
+The following measurements compare the preceding stabilization pass at `7deadd8c` with an isolated Nova installation. Both use a production React build, Tailwind and the same markup inputs. To repeat the measurements, hydrate each grid, warm up for eight frames and alternate the host width for 36 frames. In Chromium 159 on an Apple M3 Max, record Layout time on the main thread and compress the server HTML at gzip level 9. Times are diagnostic.
+
+| Workload                     | Widths       | HTML bytes before → after | Gzip bytes before → after | Mean Layout before → after |
+| ---------------------------- | ------------ | ------------------------: | ------------------------: | -------------------------: |
+| 100 fixed marks              | 480 / 600 px |           31,499 → 31,499 |             1,086 → 1,317 |           13.43 → 13.18 ms |
+| Reverse both axes at md      | 350 / 600 px |        1,200,477 → 78,191 |            37,829 → 1,983 |          217.96 → 23.19 ms |
+| Permute both axes at md      | 350 / 600 px |       1,200,049 → 145,557 |            38,824 → 5,405 |          216.62 → 32.50 ms |
+| Permute across sm, md and lg | 350 / 600 px |       1,200,049 → 252,084 |           43,423 → 11,917 |          217.96 → 48.72 ms |
+| 100 positioned cuts          | 480 / 600 px |           51,399 → 45,454 |             2,283 → 2,249 |             8.54 → 5.43 ms |
+
+- Place 100 marks in row order on lines 1 through 10 of a 10 × 10 grid. Reverse each coordinate by subtracting it from 11. For the permutation, move zero-based index `i` to `(37 * i + 9) % 100`. Cycle the thresholds by index for x and by groups of three for y. At 350, 384, 447, 448, 512, 600 and 350 px, compare the visible winners with the first declaration at each physical point. The two-axis reversal used 21 probes instead of 301. Independent breakpoint sets can still require pairwise comparisons.
+- Span two columns per cell on a 20 × 10 grid. Count the host and all descendants. The 100-cut case fell from 320 to 221 elements. Check that clipping preserves dash phase across the hidden interval and that disabling the cuts restores the full guide.
+- Disable page scripts. Return eleven cards from one component in a two-column grid with 25 px rows, 10 px row gaps and 12 px column gaps. Verify segmented openings in RTL with a 5 px vertical inset and a 10% horizontal start inset. Repeat with a full-width solid banner and three ordinary cards. On six irregular rows, check continuous boundaries against the actual first-column cells. For irregular segmented rows or spans inside the component, use direct cell declarations as described in the [Grid guide](../components/grid.mdx).

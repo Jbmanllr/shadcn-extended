@@ -196,6 +196,62 @@ describe("GridMark SSR contract, types, validation, and priority wiring", () => 
     expect(full.total - diagonal.total).toBe(90)
   })
 
+  it("shares moving lines and keeps priority markup proportional as responsive rows fill", () => {
+    const renderRows = (count: number) => {
+      const html = renderToStaticMarkup(
+        <Grid columns={10} rows={10} cornerMarks="dots">
+          {Array.from({ length: count }, (_, i) => {
+            const x = (i % 10) + 1
+            const y = ((i + Math.floor(i / 10)) % 10) + 1
+            return (
+              <GridMark
+                key={i}
+                x={{ base: x, md: 11 - x }}
+                y={{ base: y, md: 11 - y }}
+              />
+            )
+          })}
+        </Grid>,
+      )
+      return { bytes: Buffer.byteLength(html), ...measureMarkupElements(html) }
+    }
+    const diagonal = renderRows(10)
+    const half = renderRows(50)
+    const full = renderRows(100)
+    expect(full.marks).toBe(100)
+    expect.soft(full.total - diagonal.total).toBe(90)
+    expect(full.bytes).toBeLessThan(half.bytes * 2.5)
+  })
+
+  it("bounds priority markup when different subsets move at three breakpoints", () => {
+    const tiers = ["sm", "md", "lg"] as const
+    const renderRows = (count: number) =>
+      renderToStaticMarkup(
+        <Grid columns={10} rows={10}>
+          {Array.from({ length: count }, (_, i) => {
+            const destination = (i * 37 + 9) % 100
+            return (
+              <GridMark
+                key={i}
+                x={{
+                  base: (i % 10) + 1,
+                  [tiers[i % 3]]: (destination % 10) + 1,
+                }}
+                y={{
+                  base: Math.floor(i / 10) + 1,
+                  [tiers[Math.floor(i / 3) % 3]]:
+                    Math.floor(destination / 10) + 1,
+                }}
+              />
+            )
+          })}
+        </Grid>,
+      )
+    expect(Buffer.byteLength(renderRows(100))).toBeLessThan(
+      Buffer.byteLength(renderRows(50)) * 2.5,
+    )
+  })
+
   it("renders aria-hidden grid-mark span with default crosshair, dots, custom children, and spread protection", () => {
     const spanRef = createRef<HTMLSpanElement>()
     const forgedSpread: Record<string, unknown> = {
