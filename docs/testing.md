@@ -156,6 +156,11 @@ On the [reference resize workload](testing/grid-parity.md#corner-mark-performanc
 
 Before delivery, add the [Grid checks](testing/grid-parity.md#performance) and record the commands, tiers and measured counts with the shared path. Keep manual marks in the disabled case.
 
+Installed `GridIntersections` verification (pending promotion into `### Enforced` once `#464` lands and PR 2 Chromium/WebKit browser gates run):
+
+- **T1 (`pnpm test:unit layout` — `tests/unit/layout/grid-intersections.test.tsx`):** verifies `GI1`–`GI19` ceilings (`1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0`) via `checkGridIntersections` with +1 negative controls across every counter, `28` guides on `20 × 10` with `0/1/2` detectors, positive React Flight client control against `0`-ref base `Grid`, and Rolldown bundle isolation proving `0 B` of detector code in base `Grid`.
+- **T2 (`pnpm test:browser layout` and `pnpm test:browser:webkit layout` — `tests/components/layout/grid-intersections.test.tsx`):** checks live `GI1`–`GI19` ceilings across mount, same-frame burst, three consecutive resizes, single affected cell, color/opacity/pattern/token/finish/priority controls, duplicate ownership takeover, teardown, scripts-disabled output, and +1 live browser negative controls in both Chromium and WebKit.
+
 ### Exceptions
 
 | ID  | Rule | Path | Reason | Owner | Expires |

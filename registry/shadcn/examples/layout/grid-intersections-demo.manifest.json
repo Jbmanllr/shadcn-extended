@@ -1,0 +1,25 @@
+{
+  "name": "grid-intersections-demo",
+  "type": "registry:component",
+  "title": "GridIntersections Demo",
+  "description": "Runnable demo comparing an opted-in Grid using experimental GridIntersections (with switchable finishes and mixed cornerMarks priority) beside an unmeasured Grid.",
+  "dependencies": [],
+  "registryDependencies": [
+    "button",
+    "Jbmanllr/shadcn-extended/grid",
+    "Jbmanllr/shadcn-extended/grid-intersections"
+  ],
+  "files": [
+    {
+      "path": "registry/shadcn/examples/layout/grid-intersections-demo.tsx",
+      "type": "registry:component"
+    }
+  ],
+  "categories": ["layout", "demo"],
+  "docs": "Experimental. Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo comparing one Grid with client-only `GridIntersections` and mixed `cornerMarks` priority beside a static Grid with zero detector work.",
+  "meta": {
+    "base": "base",
+    "tier": 1,
+    "experimental": true
+  }
+}

@@ -21,6 +21,7 @@ import {
   buildCornerMarksSmokeSource,
   buildDateTimePickerSmokeSource,
   buildDrawerKeyboardShellSmokeSource,
+  buildGridIntersectionsSmokeSource,
   buildGridSmokeSource,
   buildMenuListSmokeSource,
   buildNavbarNavListSmokeSource,
@@ -40,6 +41,7 @@ export {
   buildCornerMarksSmokeSource,
   buildDateTimePickerSmokeSource,
   buildDrawerKeyboardShellSmokeSource,
+  buildGridIntersectionsSmokeSource,
   buildGridSmokeSource,
   buildMenuListSmokeSource,
   buildNavbarNavListSmokeSource,
@@ -706,6 +708,63 @@ export function buildIsolatedCapabilityFixtures({
             smokeSourceFactory: buildGridSmokeSource,
           })
         }
+      }
+    }
+
+    if (hasTargetOverlay("grid-intersections")) {
+      const giCssRules = [
+        ...requiredCssRulesFromItem(itemsByName.get("patterns")),
+        ...requiredCssRulesFromItem(itemsByName.get("corner-marks")),
+        ...requiredCssRulesFromItem(itemsByName.get("grid")),
+        ...requiredCssRulesFromItem(itemsByName.get("grid-intersections")),
+        ...HOST_SEED_REQUIRED_RULES,
+      ]
+      const giForbiddenPkgs = [
+        "@base-ui/react",
+        ...ICON_LIBRARY_PACKAGES,
+        ...THIRD_PARTY_FORBIDDEN_PACKAGES,
+      ]
+      pushUiAliasPair("grid-intersections", {
+        initialCss: HOST_SEED_CSS,
+        expectManualCssParity: true,
+        forbidPackageJsonDeps: giForbiddenPkgs,
+        forbidIconImportsInBasenames: [
+          "grid.tsx",
+          "grid-intersections.tsx",
+          "grid-intersections-marks.tsx",
+        ],
+        requiredCssRules: giCssRules,
+        smokeSourceFactory: buildGridIntersectionsSmokeSource,
+      })
+      if (itemsByName.has("grid")) {
+        const requiredBasenames = deriveRequiredBasenames(
+          ["grid-intersections"],
+          itemsByName,
+        )
+        const forbiddenBasenames = deriveForbiddenBasenames(
+          ["grid-intersections"],
+          itemsByName,
+        )
+        fixtures.push({
+          name: "grid-then-grid-intersections",
+          itemNames: ["grid", "grid-intersections"],
+          sequentialSteps: true,
+          itemKind: "ui",
+          style: "base-nova",
+          aliasMode: "standard",
+          initialCss: HOST_SEED_CSS,
+          expectManualCssParity: true,
+          requiredBasenames,
+          forbiddenBasenames,
+          forbidPackageJsonDeps: giForbiddenPkgs,
+          forbidIconImportsInBasenames: [
+            "grid.tsx",
+            "grid-intersections.tsx",
+            "grid-intersections-marks.tsx",
+          ],
+          requiredCssRules: giCssRules,
+          smokeSourceFactory: buildGridIntersectionsSmokeSource,
+        })
       }
     }
 

@@ -5,6 +5,7 @@ export const LAYOUT_VIGNETTE_SLUGS = [
   "by-input",
   "corner-marks",
   "grid",
+  "grid-intersections",
   "section",
 ] as const
 
@@ -106,6 +107,40 @@ const LAYOUT_VIGNETTES: Readonly<Record<LayoutVignetteSlug, () => ReactNode>> =
             <div className="h-1.5 w-6 rounded-full bg-muted-foreground/45" />
           </div>
           <div className="pattern-dotted p-2" />
+        </div>
+      </div>
+    ),
+
+    "grid-intersections": () => (
+      <div className="flex w-[84%] items-center justify-center p-2">
+        <div className="relative grid w-full grid-cols-3 border border-border bg-card shadow-xs">
+          <span
+            aria-hidden="true"
+            data-slot="corner-marks"
+            data-finish="crop"
+            className="text-muted-foreground [--mark-offset:2px] [--mark-size:5px]"
+          />
+          <div className="relative border-r border-b border-foreground/45 p-2">
+            <div className="h-1.5 w-6 rounded-full bg-muted-foreground/45" />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute -right-1 -bottom-1 size-2 rounded-full bg-primary"
+            />
+          </div>
+          <div className="relative border-r border-b border-foreground/45 p-2">
+            <div className="h-1.5 w-6 rounded-full bg-muted-foreground/45" />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute -right-1 -bottom-1 size-2 text-primary before:absolute before:inset-x-0 before:top-1/2 before:h-px before:-translate-y-1/2 before:bg-current after:absolute after:inset-y-0 after:left-1/2 after:w-px after:-translate-x-1/2 after:bg-current"
+            />
+          </div>
+          <div className="pattern-hatched border-b border-foreground/45 p-2" />
+          <div className="border-r border-foreground/45 p-2">
+            <div className="h-1.5 w-6 rounded-full bg-muted-foreground/35" />
+          </div>
+          <div className="col-span-2 p-2">
+            <div className="h-1.5 w-10 rounded-full bg-foreground/75" />
+          </div>
         </div>
       </div>
     ),
