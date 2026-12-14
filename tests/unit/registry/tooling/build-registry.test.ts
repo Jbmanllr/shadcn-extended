@@ -1036,8 +1036,8 @@ function loadShadcnFuzzysort(): {
   return { fuzzysort, version: pkg.version }
 }
 
-describe("shadcn-extended rebrand governance: zero stale Responsive* exports/slots, 86-item assembly, and live fuzzysort ranking", () => {
-  it("assembles exact 86-item registry under name 'shadcn-extended' with zero retired responsive-<comp> or pruned adaptive-* slugs", () => {
+describe("shadcn-extended rebrand governance: zero stale Responsive* exports/slots, 87-item assembly, and live fuzzysort ranking", () => {
+  it("assembles exact 87-item registry under name 'shadcn-extended' with zero retired responsive-<comp> or pruned adaptive-* slugs", () => {
     const assembled = assembleRegistryObject()
     const checkedIn = JSON.parse(
       fs.readFileSync(ROOT_REGISTRY_PATH, "utf8"),
@@ -1052,8 +1052,8 @@ describe("shadcn-extended rebrand governance: zero stale Responsive* exports/slo
 
     expect(assembled.name).toBe("shadcn-extended")
     expect(checkedIn.name).toBe("shadcn-extended")
-    expect(assembled.items).toHaveLength(86)
-    expect(checkedIn.items).toHaveLength(86)
+    expect(assembled.items).toHaveLength(87)
+    expect(checkedIn.items).toHaveLength(87)
 
     const countsByType = new Map<string, number>()
     for (const item of assembled.items) {
@@ -1063,7 +1063,7 @@ describe("shadcn-extended rebrand governance: zero stale Responsive* exports/slo
     }
     expect(countsByType.get("registry:lib")).toBe(16)
     expect(countsByType.get("registry:hook")).toBe(13)
-    expect(countsByType.get("registry:style")).toBe(1)
+    expect(countsByType.get("registry:style")).toBe(2)
     expect(countsByType.get("registry:ui")).toBe(33)
     expect(countsByType.get("registry:component")).toBe(23)
 

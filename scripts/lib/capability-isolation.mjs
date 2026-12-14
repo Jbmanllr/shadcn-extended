@@ -283,6 +283,26 @@ export const TIER1_CAPABILITY_ISOLATION_RULES = {
       "alert-drawer",
     ],
   },
+  patterns: {
+    forbidAllRegistryDeps: true,
+    forbidAllNonReactPackages: true,
+    forbiddenTransitivePackages: [...ALLOWED_REACT_PACKAGES],
+    forbiddenTransitiveRegistryTypes: [
+      "registry:ui",
+      "registry:hook",
+      "registry:lib",
+      "registry:component",
+      "registry:style",
+    ],
+    forbiddenTransitiveRegistryDeps: [
+      "adaptive-overlay-css",
+      "drawer",
+      "sheet",
+      "dialog",
+      "popover",
+      "button",
+    ],
+  },
   "drawer-keyboard-shell": {
     allowedTransitiveRegistryDeps: [
       "adaptive-overlay-css",

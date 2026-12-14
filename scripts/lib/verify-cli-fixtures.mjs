@@ -77,7 +77,80 @@ const T2_ISOLATED_HOOK_TARGETS = [
   ...ZERO_DEP_BAR_HOOK_NAMES,
 ]
 
-const T2_ISOLATED_STYLE_TARGETS = ["adaptive-overlay-css"]
+const T2_ISOLATED_STYLE_TARGETS = ["adaptive-overlay-css", "patterns"]
+
+const PATTERNS_HOST_SEED_CSS = `@import "tailwindcss";
+@import "tw-animate-css";
+
+:root {
+  --border: oklch(0.922 0 0);
+  --background: oklch(1 0 0);
+}
+
+.dark {
+  --border: oklch(1 0 0 / 10%);
+  --background: oklch(0.145 0 0);
+}
+
+.host-custom-band {
+  border-color: var(--border);
+}
+`
+
+const PATTERNS_REQUIRED_CSS_RULES = Object.freeze([
+  {
+    selector:
+      ':where(.pattern-hatched, [data-slot="grid-cell"][data-pattern="hatched"])',
+    declarations: {
+      "background-image":
+        "repeating-linear-gradient(var(--hatch-angle, 315deg), var(--pattern-color, var(--border)) 0 var(--pattern-stroke, 1px), transparent var(--pattern-stroke, 1px) var(--pattern-size, 10px))",
+      "background-size": "auto",
+      "background-position": "center",
+    },
+  },
+  {
+    selector:
+      ':where(.pattern-dotted, [data-slot="grid-cell"][data-pattern="dotted"])',
+    declarations: {
+      "background-image":
+        "radial-gradient(circle, var(--pattern-color, var(--border)) calc(var(--pattern-stroke, 1px) - 0.5px), transparent calc(var(--pattern-stroke, 1px) + 0.5px))",
+      "background-size": "var(--pattern-size, 10px) var(--pattern-size, 10px)",
+      "background-position": "center",
+    },
+  },
+  {
+    selector: ":root",
+    declarations: {
+      "--border": "oklch(0.922 0 0)",
+      "--background": "oklch(1 0 0)",
+    },
+  },
+  {
+    selector: ".dark",
+    declarations: {
+      "--border": "oklch(1 0 0 / 10%)",
+      "--background": "oklch(0.145 0 0)",
+    },
+  },
+  {
+    selector: ".host-custom-band",
+    declarations: { "border-color": "var(--border)" },
+  },
+])
+
+export function buildPatternsSmokeSource() {
+  return `export function PatternsSmoke() {
+  return (
+    <div>
+      <div className="pattern-hatched" />
+      <div className="pattern-dotted" />
+      <div data-slot="grid-cell" data-pattern="hatched" />
+      <div data-slot="grid-cell" data-pattern="dotted" />
+    </div>
+  )
+}
+`
+}
 
 const ADAPTIVE_OVERLAY_REQUIRED_CSS_RULES = Object.freeze([
   Object.freeze({
@@ -228,6 +301,7 @@ export function validateInstalledConsumerCss(
   const errors = []
   const blocks = extractCssRuleBlocks(stripCssComments(cssSource))
   const declsByRuleKey = new Map()
+  const ruleCounts = new Map()
   const presentSelectors = new Set()
 
   for (const { prelude, directDecls, atRules } of blocks) {
@@ -237,6 +311,7 @@ export function validateInstalledConsumerCss(
       const normalizedSel = normalizeCssMatchKey(sel)
       presentSelectors.add(normalizedSel)
       const ruleKey = `${atKey} :: ${normalizedSel}`
+      ruleCounts.set(ruleKey, (ruleCounts.get(ruleKey) ?? 0) + 1)
       let merged = declsByRuleKey.get(ruleKey)
       if (!merged) {
         merged = new Map()
@@ -261,6 +336,12 @@ export function validateInstalledConsumerCss(
         `Consumer CSS missing required selector "${rule.selector}"${context}.`,
       )
       continue
+    }
+    const copyCount = ruleCounts.get(ruleKey) ?? 0
+    if (copyCount > 1) {
+      errors.push(
+        `Consumer CSS contains duplicate rule (${copyCount} copies) for selector "${rule.selector}"${context}.`,
+      )
     }
     for (const [prop, expectedVal] of Object.entries(rule.declarations ?? {})) {
       const actualVal = actualDecls.get(prop.toLowerCase())
@@ -884,6 +965,34 @@ export function buildIsolatedCapabilityFixtures({
   }
 
   if (mode === "t2") {
+    if (hasTargetStyle("patterns")) {
+      const forbiddenBasenames = deriveForbiddenBasenames(
+        ["patterns"],
+        itemsByName,
+        { includeUtilsWhenZeroDep: true },
+      )
+      fixtures.push({
+        name: "patterns-standard",
+        itemName: "patterns",
+        itemKind: "style",
+        style: "base-nova",
+        aliasMode: "standard",
+        includeBaseShadcnDeps: false,
+        initialCss: PATTERNS_HOST_SEED_CSS,
+        expectZeroNewFiles: true,
+        expectUnchangedPackages: true,
+        expectManualCssParity: true,
+        requiredBasenames: [],
+        forbiddenBasenames,
+        forbidPackageJsonDeps: ZERO_DEP_HOOK_FORBIDDEN_PACKAGES,
+        requiredCssRules: PATTERNS_REQUIRED_CSS_RULES,
+        forbiddenCssSelectors: [
+          '[data-slot="dialog-overlay"]:has(~ [data-slot="dialog-content"][data-non-modal])',
+        ],
+        smokeSourceFactory: buildPatternsSmokeSource,
+      })
+    }
+
     if (
       hasTargetOverlay("adaptive") &&
       hasTargetHook("use-adaptive-overlay") &&
