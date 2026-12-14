@@ -1,0 +1,223 @@
+---
+title: Section
+description: Full-width page band grouping related content with a typed native element selector and optional CSS horizontal rules.
+component: section
+related:
+  - adaptive
+  - by-input
+status: new
+---
+
+<ComponentPreview name="section-demo" />
+
+## When to use
+
+### Use when
+
+- You want a full-width page band whose background and horizontal rules span the available parent width even when the inner content is narrower.
+- Adjacent bands need one shared horizontal separator (`rules="top"` or `rules="bottom"`) without doubled borders or darkened translucent joins.
+- You want a transparent, zero-spacing starting point (`overflow: visible`, `margin: 0`, `padding: 0`) that works before hydration and with page scripts disabled.
+- You need a single native HTML host (`section`, `div`, `article`, `aside`, `header`, `footer`, `main`, `nav`, or `form`) with inferred native props, refs, and event targets while keeping a stable `[data-slot="section"]` styling hook.
+
+### Avoid when
+
+- **You need a max-width content cap or vertical Frame Rails:** Pair `Section` with a width-limiting container (such as `Container` when installed) rather than adding max-width utilities directly to a full-bleed band.
+- **You need an interactive link, button, or native list element:** `Section` intentionally excludes `a`, `button`, `ul`, `ol`, and `li` from `as` (ADR-0032). Place native lists or interactive controls inside the band instead.
+
+## Installation
+
+<InstallTabs name="section" />
+
+### Prerequisites & Peer Setup
+
+- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`).
+- Installs flat to `@/components/ui/shadcn-extended/section.tsx` and adds the two low-specificity `:where(...)` rule selectors to your global stylesheet.
+- Keeps every other layout item (`patterns`, `corner-marks`, `container`, `grid`, `grid-intersections`) out of its direct and transitive dependencies. To add a hatched or dotted texture to a band, install `patterns` separately and apply `pattern-hatched` or `pattern-dotted` in `className`.
+
+Runnable demo:
+
+<InstallTabs name="section-demo" />
+
+## Usage
+
+### Centered text without a Grid
+
+`Section` fills its parent width, grows with its content, and adds no spacing or rules by default. Style backgrounds, padding, and inner content width in CSS.
+
+```tsx
+import { Section } from "@/components/ui/shadcn-extended/section"
+
+export function EditorialIntro() {
+  return (
+    <Section className="px-6 py-16 text-center">
+      <h2 className="text-2xl font-semibold">Release overview</h2>
+      <p className="mx-auto mt-3 max-w-prose text-muted-foreground">
+        A heading and short paragraph need neither a Grid nor placeholder cells.
+      </p>
+    </Section>
+  )
+}
+```
+
+### Headings, named regions, and visual bands
+
+Use the default `<Section>` for thematic page sections. Reference the visible heading with `aria-labelledby` when the band should also be exposed as a named region landmark—a heading alone remains discoverable in heading navigation without creating an unnamed region. Use `<Section as="div">` for a purely visual band.
+
+```tsx
+import { Section } from "@/components/ui/shadcn-extended/section"
+
+export function PageBands() {
+  return (
+    <>
+      <Section className="py-10">
+        <h2>Section with heading only</h2>
+      </Section>
+
+      <Section as="div" rules className="bg-muted py-8">
+        <p>Purely visual band with top and bottom rules.</p>
+      </Section>
+
+      <Section
+        aria-labelledby="projects-heading"
+        rules="bottom"
+        className="py-10"
+      >
+        <h2 id="projects-heading">Projects</h2>
+        <p>Exposed as a named region via aria-labelledby.</p>
+      </Section>
+    </>
+  )
+}
+```
+
+### Polymorphic native hosts (`as`)
+
+`as` accepts all nine ADR-0032 structural hosts: `div`, `section`, `article`, `aside`, `header`, `footer`, `main`, `nav`, and `form`. Native props, `ref`, and event `currentTarget` types follow the selected tag, while `data-slot="section"` stays stable and protected from overrides.
+
+```tsx
+import { Section } from "@/components/ui/shadcn-extended/section"
+
+export function NewsletterBand() {
+  return (
+    <Section
+      as="form"
+      action="/subscribe"
+      method="post"
+      rules="top"
+      className="px-6 py-10"
+      onSubmit={(event) => {
+        event.preventDefault()
+        event.currentTarget.checkValidity()
+      }}
+    >
+      <label htmlFor="newsletter-email">Email</label>
+      <input id="newsletter-email" name="email" type="email" required />
+    </Section>
+  )
+}
+```
+
+## Rules & CSS Tokens
+
+Select eligible horizontal edges with `rules`:
+
+| Prop value         | Top rule | Bottom rule |
+| ------------------ | -------- | ----------- |
+| omitted or `false` | Off      | Off         |
+| `true` / `rules`   | Eligible | Eligible    |
+| `"top"`            | Eligible | Off         |
+| `"bottom"`         | Off      | Eligible    |
+
+Rules paint in CSS with `pointer-events: none` and zero layout thickness—changing width between `0px`, `1px`, and `4px` preserves host bounds, inner container query widths, focus rings, and edge link clicks.
+
+Customize rules on any ancestor or locally on a `Section`:
+
+| CSS custom property                     | Default         | Purpose                                                              |
+| --------------------------------------- | --------------- | -------------------------------------------------------------------- |
+| `--section-rule-color`                  | `var(--border)` | Stroke color (follows host light/dark `--border` automatically)      |
+| `--section-rule-width`                  | `1px`           | Stroke thickness (`0px`, `1px`, `4px`, etc.) without shifting layout |
+| `--section-rule-style`                  | `solid`         | `solid`, `dotted`, or `dashed`                                       |
+| `--section-rule-opacity`                | `1`             | Stroke opacity only (leaves band content untouched)                  |
+| `--section-rule-visibility`             | `visible`       | Shared visibility for eligible rules (`visible` or `hidden`)         |
+| `--section-rule-block-start-visibility` | shared token    | Logical top-rule visibility override for eligible top rules          |
+| `--section-rule-block-end-visibility`   | shared token    | Logical bottom-rule visibility override for eligible bottom rules    |
+
+CSS can hide and restore an eligible side (for example at a responsive threshold), but cannot reveal a side excluded by `rules`.
+
+```tsx
+<div className="[--section-rule-style:dashed] [--section-rule-width:2px]">
+  <Section
+    rules
+    className="py-8 [--section-rule-block-end-visibility:hidden] md:[--section-rule-block-end-visibility:visible]"
+  >
+    <p>Bottom rule appears at md while top stays visible.</p>
+  </Section>
+</div>
+```
+
+## Composition Recipes
+
+### Opt-in background patterns
+
+`Section` excludes `patterns` from its dependencies. When a band needs a hatched or dotted texture, install `patterns` separately and apply `pattern-hatched` or `pattern-dotted` to `Section`:
+
+```tsx
+<Section as="div" rules className="pattern-hatched py-10">
+  <p className="text-center text-sm">Hatched band with shared rules.</p>
+</Section>
+```
+
+### Padding placement with Container rails
+
+Put horizontal padding on `Section` when you want outer gutter space outside a Container's Frame Rails. Put padding inside `Container` to keep rails aligned at the outer edges and continuous through vertical spacing (a `40px` block with `12px` top and bottom padding gives `40px` of rail when `Section` owns the padding, and `64px` when `Container` owns it).
+
+### Flush and inset Grids
+
+Assign each shared edge once so translucent strokes never double or darken:
+
+- **Section rules alone around a flush Grid:** keep vertical edges on the Grid (`frame="vertical"`).
+- **Section rules and Container rails around a flush Grid:** disable the Grid perimeter (`frame={false}`).
+- **Padded inset Grid:** keep the Grid's default inner `frame`—changing a parent's rules or padding never changes the Grid's own choice.
+
+### Independent bands
+
+When consecutive bands use independent layouts (for example two Grids with a prose band between them), let an ordinary parent draw the outer sides and bottom, give each `Section` a single `rules="top"`, and set `frame={false}` on each flush Grid. When rows share a layout, prefer a single six-column Grid instead.
+
+```css
+.band-stack {
+  border-inline: 1px solid var(--border);
+  border-block-end: 1px solid var(--border);
+}
+```
+
+```tsx
+<div className="band-stack">
+  <Section as="div" rules="top">
+    {/* First flush band (e.g. Grid with frame={false}) */}
+  </Section>
+  <Section rules="top" className="px-6 py-8">
+    <h3>Interlude prose</h3>
+    <p>Plain editorial copy between independent collections.</p>
+  </Section>
+  <Section as="div" rules="top">
+    {/* Second flush band (e.g. Grid with frame={false}) */}
+  </Section>
+</div>
+```
+
+## API Reference
+
+### `Section`
+
+<auto-type-table
+  path="registry/shadcn/ui/layout/section.tsx"
+  name="SectionProps"
+/>
+
+## Source
+
+<ComponentSource name="section" />
+
+## Related
+
+<RelatedComponents />

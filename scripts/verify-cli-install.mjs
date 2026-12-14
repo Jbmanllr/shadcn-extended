@@ -601,6 +601,7 @@ function scaffoldConsumerFixture({
   precustomizeHostPrimitives,
   precustomizedHostPrimitivesList = [],
   includeBaseShadcnDeps = true,
+  initialConsumerCss,
 }) {
   fs.mkdirSync(path.join(fixtureDir, "src"), { recursive: true })
 
@@ -653,7 +654,9 @@ function scaffoldConsumerFixture({
   )
   fs.writeFileSync(
     path.join(fixtureDir, "src", "index.css"),
-    `@import "tailwindcss";\n@import "tw-animate-css";\n`,
+    typeof initialConsumerCss === "string"
+      ? initialConsumerCss
+      : `@import "tailwindcss";\n@import "tw-animate-css";\n`,
     "utf8",
   )
 
@@ -864,6 +867,7 @@ async function verifyIsolatedCapabilityInstall({
   requiredPackageJsonDeps = [],
   requiredCssRules = [],
   forbiddenCssSelectors = [],
+  initialConsumerCss,
   includeBaseShadcnDeps = true,
   installHostIconLibraryForTypecheck = false,
   smokeSourceFactory,
@@ -896,6 +900,7 @@ async function verifyIsolatedCapabilityInstall({
       aliasMode,
       precustomizeHostPrimitives: false,
       includeBaseShadcnDeps,
+      initialConsumerCss,
     })
 
     const itemUrls = resolvedItemNames.map(

@@ -226,6 +226,45 @@
   transition-duration: 0s;
 }
 
+/* Full-width Section horizontal rules painted without consuming layout space (ADR-0032; mirrors section.manifest.json "css") */
+:where([data-slot="section"][data-rules~="top"])::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 0;
+  box-sizing: content-box;
+  block-size: 0;
+  border-block-start-width: var(--section-rule-width, 1px);
+  border-block-start-style: var(--section-rule-style, solid);
+  border-block-start-color: var(--section-rule-color, var(--border));
+  opacity: var(--section-rule-opacity, 1);
+  visibility: var(
+    --section-rule-block-start-visibility,
+    var(--section-rule-visibility, inherit)
+  );
+  pointer-events: none;
+  z-index: 1;
+}
+
+:where([data-slot="section"][data-rules~="bottom"])::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  box-sizing: content-box;
+  block-size: 0;
+  border-block-end-width: var(--section-rule-width, 1px);
+  border-block-end-style: var(--section-rule-style, solid);
+  border-block-end-color: var(--section-rule-color, var(--border));
+  opacity: var(--section-rule-opacity, 1);
+  visibility: var(
+    --section-rule-block-end-visibility,
+    var(--section-rule-visibility, inherit)
+  );
+  pointer-events: none;
+  z-index: 1;
+}
+
 /* Zero open/close animation on global ⌘K site search dialog and its backdrop */
 [data-slot="dialog-overlay"]:has(~ [data-site-search-dialog]),
 [data-slot="sheet-overlay"]:has(~ [data-site-search-dialog]),

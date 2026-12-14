@@ -1185,6 +1185,8 @@ describe("verify-cli-install helpers", () => {
     expect(tier1T2FromAll.map((f) => f.name)).toEqual([
       "adaptive-dialog-sheet-css-standard",
       "adaptive-dialog-sheet-css-tilde",
+      "section-standard",
+      "section-tilde",
       "drawer-keyboard-shell-standard",
       "drawer-keyboard-shell-tilde",
       "action-bar-standard",

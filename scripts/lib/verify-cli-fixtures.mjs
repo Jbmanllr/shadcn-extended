@@ -51,6 +51,7 @@ const OPT_IN_FACET_HOOK_NAMES = [
 
 const T2_ISOLATED_OVERLAY_TARGETS = [
   "adaptive",
+  "section",
   "drawer-keyboard-shell",
   "action-bar",
   "menu-list",
@@ -143,6 +144,60 @@ const DRAWER_ENDING_STYLE_CSS_RULE = Object.freeze({
   }),
 })
 
+function requiredCssRulesFromItem(item, { maxOccurrences } = {}) {
+  const rules = []
+  for (const [selector, declarations] of Object.entries(item?.css ?? {})) {
+    if (!declarations || typeof declarations !== "object") continue
+    const flat = {}
+    for (const [prop, val] of Object.entries(declarations)) {
+      if (typeof val === "string") flat[prop] = val
+    }
+    if (Object.keys(flat).length > 0) {
+      rules.push(
+        Object.freeze({
+          selector,
+          ...(maxOccurrences !== undefined ? { maxOccurrences } : {}),
+          declarations: Object.freeze(flat),
+        }),
+      )
+    }
+  }
+  return Object.freeze(rules)
+}
+
+const SECTION_HOST_CSS_PRESERVED_RULES = Object.freeze([
+  Object.freeze({
+    selector: ":root",
+    declarations: Object.freeze({ "--border": "oklch(0.922 0 0)" }),
+  }),
+  Object.freeze({
+    selector: ".host-band-sentinel",
+    declarations: Object.freeze({ "letter-spacing": "0.02em" }),
+  }),
+])
+
+const SECTION_INITIAL_HOST_CSS =
+  '@import "tailwindcss";\n@import "tw-animate-css";\n:root { --border: oklch(0.922 0 0); }\n.host-band-sentinel { letter-spacing: 0.02em; }\n'
+
+export function buildSectionSmokeSource(componentsJson) {
+  return [
+    'import { createRef } from "react"',
+    `import { Section } from "${componentsJson.aliases.ui}/shadcn-extended/section"`,
+    "export function SectionSmoke() {",
+    "  const formRef = createRef<HTMLFormElement>()",
+    "  return (",
+    "    <div>",
+    '      <Section aria-labelledby="smoke-heading" rules><h2 id="smoke-heading">Overview</h2></Section>',
+    '      <Section as="div" rules="top" data-testid="visual-band"><p>Copy</p></Section>',
+    '      <Section as="form" ref={formRef} action="/submit" method="post" rules="bottom" data-category="intake"><input name="email" type="email" /></Section>',
+    "      <Section rules={false}><p>Plain</p></Section>",
+    "    </div>",
+    "  )",
+    "}",
+    "",
+  ].join("\n")
+}
+
 const MULTI_STYLE_ISOLATED_OVERLAY_TARGETS = [
   "navbar",
   "nav-list",
@@ -228,6 +283,7 @@ export function validateInstalledConsumerCss(
   const errors = []
   const blocks = extractCssRuleBlocks(stripCssComments(cssSource))
   const declsByRuleKey = new Map()
+  const countsByRuleKey = new Map()
   const presentSelectors = new Set()
 
   for (const { prelude, directDecls, atRules } of blocks) {
@@ -237,6 +293,7 @@ export function validateInstalledConsumerCss(
       const normalizedSel = normalizeCssMatchKey(sel)
       presentSelectors.add(normalizedSel)
       const ruleKey = `${atKey} :: ${normalizedSel}`
+      countsByRuleKey.set(ruleKey, (countsByRuleKey.get(ruleKey) ?? 0) + 1)
       let merged = declsByRuleKey.get(ruleKey)
       if (!merged) {
         merged = new Map()
@@ -261,6 +318,14 @@ export function validateInstalledConsumerCss(
         `Consumer CSS missing required selector "${rule.selector}"${context}.`,
       )
       continue
+    }
+    if (
+      typeof rule.maxOccurrences === "number" &&
+      (countsByRuleKey.get(ruleKey) ?? 0) > rule.maxOccurrences
+    ) {
+      errors.push(
+        `Consumer CSS duplicated selector "${rule.selector}"${context}: expected at most ${rule.maxOccurrences}, found ${countsByRuleKey.get(ruleKey)}.`,
+      )
     }
     for (const [prop, expectedVal] of Object.entries(rule.declarations ?? {})) {
       const actualVal = actualDecls.get(prop.toLowerCase())
@@ -918,6 +983,42 @@ export function buildIsolatedCapabilityFixtures({
           requiredCssRules: ADAPTIVE_OVERLAY_REQUIRED_CSS_RULES,
           forbiddenCssSelectors: [DRAWER_ENDING_STYLE_CSS_RULE.selector],
           smokeSourceFactory: buildAdaptiveDialogSheetCssSmokeSource,
+        })
+      }
+    }
+
+    if (hasTargetOverlay("section")) {
+      const requiredBasenames = deriveRequiredBasenames(
+        ["section"],
+        itemsByName,
+      )
+      const forbiddenBasenames = deriveForbiddenBasenames(
+        ["section"],
+        itemsByName,
+      )
+      for (const aliasMode of ["standard", "tilde"]) {
+        fixtures.push({
+          name: `section-${aliasMode}`,
+          itemName: "section",
+          itemKind: "ui",
+          style: "base-nova",
+          aliasMode,
+          initialConsumerCss: SECTION_INITIAL_HOST_CSS,
+          requiredBasenames,
+          forbiddenBasenames,
+          forbidPackageJsonDeps: [
+            "@base-ui/react",
+            ...ICON_LIBRARY_PACKAGES,
+            ...THIRD_PARTY_FORBIDDEN_PACKAGES,
+          ],
+          forbidIconImportsInBasenames: ["section.tsx"],
+          requiredCssRules: [
+            ...requiredCssRulesFromItem(itemsByName.get("section"), {
+              maxOccurrences: 1,
+            }),
+            ...SECTION_HOST_CSS_PRESERVED_RULES,
+          ],
+          smokeSourceFactory: buildSectionSmokeSource,
         })
       }
     }

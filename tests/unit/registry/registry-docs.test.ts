@@ -173,13 +173,13 @@ describe("Registry documentation & metadata coverage", () => {
     expect(glossaryContent).not.toContain("**TimeGrid**:")
     expect(glossaryContent).not.toContain("**ColumnGoal**:")
 
-    // Strict docs/components/*.mdx check (23 === 23, zero .md component docs permitted, zero orphans)
+    // Strict docs/components/*.mdx check (24 === 24, zero .md component docs permitted, zero orphans)
     const docsComponentsDir = path.join(ROOT_DIR, "docs", "components")
     const { slugs: docSlugs, errors: componentDocErrors } =
       collectStrictMdxComponentDocs(docsComponentsDir)
     expect(componentDocErrors).toEqual([])
-    expect(docSlugs).toHaveLength(23)
-    expect(publicUiNames).toHaveLength(23)
+    expect(docSlugs).toHaveLength(24)
+    expect(publicUiNames).toHaveLength(24)
 
     const docNames = [...docSlugs].sort((a, b) => a.localeCompare(b, "en"))
     expect(docNames).toEqual(publicUiNames)
@@ -521,10 +521,10 @@ describe("Shared llms catalog renderer & registry:sync integration", () => {
       adrs,
     })
     expect(appendix).toContain(`${registry.items.length} Registry Items`)
-    expect(appendix).toContain("23 Public UI Components")
+    expect(appendix).toContain("24 Public UI Components")
     expect(appendix).toContain("13 Public Hooks")
     expect(appendix).toContain("1 Opt-in Functional Style")
-    expect(appendix).toContain("23 Runnable Demos")
+    expect(appendix).toContain("24 Runnable Demos")
 
     const multiStyleAppendix = renderLlmsCatalogAppendix({
       registry: {

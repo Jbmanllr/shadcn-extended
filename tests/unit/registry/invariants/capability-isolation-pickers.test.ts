@@ -110,10 +110,11 @@ describe(
         "navbar",
         "navigation-menu-overflow-list",
         "scroll-progress",
+        "section",
         "time-picker",
         "time-range-picker",
       ] as const
-      expect(allPublicUiComponents).toHaveLength(23)
+      expect(allPublicUiComponents).toHaveLength(24)
 
       for (const name of allPublicUiComponents) {
         const graph = resolveTransitiveRegistryGraph(

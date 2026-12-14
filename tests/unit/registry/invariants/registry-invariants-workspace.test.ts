@@ -130,6 +130,7 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
       "./registry/core/providers/*",
       "./registry/shadcn/ui/controls/*",
       "./registry/shadcn/ui/foundation/*",
+      "./registry/shadcn/ui/layout/*",
       "./registry/shadcn/ui/overlays/*",
       "./registry/shadcn/ui/menus/*",
       "./registry/shadcn/ui/pickers/*",
@@ -234,6 +235,12 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
     ).toBe("registry-foundation")
     expect(
       resolveChunk("registry/shadcn/examples/layout/by-input-demo.tsx"),
+    ).toBe("registry-foundation")
+    expect(resolveChunk("registry/shadcn/ui/layout/section.tsx")).toBe(
+      "registry-foundation",
+    )
+    expect(
+      resolveChunk("registry/shadcn/examples/layout/section-demo.tsx"),
     ).toBe("registry-foundation")
   })
 

@@ -1829,6 +1829,63 @@
       }
     },
     {
+      "name": "section",
+      "type": "registry:ui",
+      "title": "Section",
+      "description": "Full-width page band grouping related content with a typed native element selector and optional CSS horizontal rules.",
+      "dependencies": [
+        "cn"
+      ],
+      "registryDependencies": [],
+      "css": {
+        ":where([data-slot=\"section\"][data-rules~=\"top\"])::before": {
+          "content": "\"\"",
+          "position": "absolute",
+          "inset-inline": "0",
+          "inset-block-start": "0",
+          "box-sizing": "content-box",
+          "block-size": "0",
+          "border-block-start-width": "var(--section-rule-width, 1px)",
+          "border-block-start-style": "var(--section-rule-style, solid)",
+          "border-block-start-color": "var(--section-rule-color, var(--border))",
+          "opacity": "var(--section-rule-opacity, 1)",
+          "visibility": "var(--section-rule-block-start-visibility, var(--section-rule-visibility, inherit))",
+          "pointer-events": "none",
+          "z-index": "1"
+        },
+        ":where([data-slot=\"section\"][data-rules~=\"bottom\"])::after": {
+          "content": "\"\"",
+          "position": "absolute",
+          "inset-inline": "0",
+          "inset-block-end": "0",
+          "box-sizing": "content-box",
+          "block-size": "0",
+          "border-block-end-width": "var(--section-rule-width, 1px)",
+          "border-block-end-style": "var(--section-rule-style, solid)",
+          "border-block-end-color": "var(--section-rule-color, var(--border))",
+          "opacity": "var(--section-rule-opacity, 1)",
+          "visibility": "var(--section-rule-block-end-visibility, var(--section-rule-visibility, inherit))",
+          "pointer-events": "none",
+          "z-index": "1"
+        }
+      },
+      "files": [
+        {
+          "path": "registry/shadcn/ui/layout/section.tsx",
+          "type": "registry:ui",
+          "target": "@ui/shadcn-extended/section.tsx"
+        }
+      ],
+      "categories": [
+        "layout"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Renders a single native element (`section` by default, or any ADR-0032 host via `as`) with optional full-width horizontal rules (`rules`) painted in CSS without consuming layout space or requiring client JavaScript.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
       "name": "selection-commit",
       "type": "registry:ui",
       "title": "Selection Commit Foundation",
@@ -2674,6 +2731,31 @@
       "meta": {
         "base": "base",
         "tier": 3
+      }
+    },
+    {
+      "name": "section-demo",
+      "type": "registry:component",
+      "title": "Section Demo",
+      "description": "Runnable demo showcasing Section full-width bands: centered text without a Grid, a visual div band with horizontal rules, and a heading band exposed as a named region via aria-labelledby.",
+      "dependencies": [],
+      "registryDependencies": [
+        "Jbmanllr/shadcn-extended/section"
+      ],
+      "files": [
+        {
+          "path": "registry/shadcn/examples/layout/section-demo.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "categories": [
+        "layout",
+        "demo"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `Section` showing default full-width bands, horizontal rules, visual `div` bands, and `aria-labelledby` named regions.",
+      "meta": {
+        "base": "base",
+        "tier": 1
       }
     },
     {

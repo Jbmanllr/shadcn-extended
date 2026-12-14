@@ -1,6 +1,6 @@
 # shadcn-extended
 
-shadcn-extended adapts [Base UI](https://base-ui.com) components to viewport width and input capability. The [shadcn/ui](https://ui.shadcn.com) Style Target, `shadcn-extended`, ships 86 registry items. These include 23 public UI components, 13 public hooks, 23 runnable demos and one opt-in style (`adaptive-overlay-css`). The remaining dependencies are 10 internal UI items and 16 libraries.
+shadcn-extended adapts [Base UI](https://base-ui.com) components to viewport width and input capability. The [shadcn/ui](https://ui.shadcn.com) Style Target, `shadcn-extended`, ships 88 registry items. These include 24 public UI components, 13 public hooks, 24 runnable demos and one opt-in style (`adaptive-overlay-css`). The remaining dependencies are 10 internal UI items and 16 libraries.
 
 > **Status:** Pre-release. Requires a `shadcn/ui` Base UI (`base-*`) project targeting `@base-ui/react`. Zero `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.
 
@@ -41,6 +41,7 @@ shadcn-extended installs UI files in the `shadcn-extended/` subdirectory of your
 - [NavLink and NavSection](./docs/components/nav-entries.mdx) (`nav-entries`)
 - [NavigationMenuOverflowList](./docs/components/navigation-menu-overflow-list.mdx) (`navigation-menu-overflow-list`)
 - [NavList](./docs/components/nav-list.mdx) (`nav-list`)
+- [Section](./docs/components/section.mdx) (`section`)
 
 ### Tier 2 — SaaS Pickers
 

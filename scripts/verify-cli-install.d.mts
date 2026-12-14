@@ -9,6 +9,7 @@ export interface TargetRegistryItems {
 export interface RequiredCssRuleSpec {
   readonly atRules?: readonly string[] | undefined
   readonly selector: string
+  readonly maxOccurrences?: number | undefined
   readonly declarations?: Readonly<Record<string, string>> | undefined
 }
 
@@ -140,6 +141,7 @@ export interface IsolatedCapabilityFixtureSpec {
   readonly forbidPackageJsonDeps?: readonly string[] | undefined
   readonly requiredCssRules?: readonly RequiredCssRuleSpec[] | undefined
   readonly forbiddenCssSelectors?: readonly string[] | undefined
+  readonly initialConsumerCss?: string | undefined
   readonly includeBaseShadcnDeps?: boolean | undefined
   readonly installHostIconLibraryForTypecheck?: boolean | undefined
   readonly smokeSourceFactory?:

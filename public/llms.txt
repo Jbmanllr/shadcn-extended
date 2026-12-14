@@ -33,6 +33,7 @@
 - [Nav Entries](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/nav-entries.mdx): Direct links and nested sections for the stock Base UI NavigationMenu with active routes, custom link rendering and keyboard navigation. (`nav-entries`)
 - [Nav List](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/nav-list.mdx): Overlay-agnostic polymorphic navigation list supporting accordion, multi-level drilldown, and nested Base UI Drawer modes inside Drawer, Sheet, Dialog, or inline sidebars while sharing <NavSection> and <NavLink> with desktop stock <NavigationMenu>. (`nav-list`)
 - [Navigation Menu Overflow List](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/navigation-menu-overflow-list.mdx): Keep the leading NavigationMenu links and sections that fit and move the rest into one dropdown as the available width changes. (`navigation-menu-overflow-list`)
+- [Section](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/section.mdx): Full-width page band grouping related content with a typed native element selector and optional CSS horizontal rules. (`section`)
 
 ## Tier 2 Component Documentation
 
@@ -51,7 +52,7 @@
 - [Navbar](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/navbar.mdx): Unified 4-edge responsive navigation bar (top, bottom, left, right) with 6 presets, effective-edge TypeScript narrowing, Breakpoint x Scroll x Threshold x Direction x Scroll Landmark axis resolution, iOS 26 minimizable bottom pills, toggleable disclosure with detached cross-bar createNavbarHandle(), 4-edge dual-scope NavbarAccessory, virtual-keyboard handling (use-virtual-keyboard), double-layer opacity-only backdrop, Bar Item Display, static landmark deduplication, 2D Nav Indicator, Safari 26 post-transition hiding, and Retraction Lock coordination. (`navbar`)
 - [Scroll Progress](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/scroll-progress.mdx): Composable zero-re-render scroll progress primitives built on use-scroll-state with 4-edge linear bars (top, bottom, left, right), clockwise SVG rings, multi-segment stepped tracks, and live tabular percentage readouts. (`scroll-progress`)
 
-## Tier 1 Registry Catalog (45 Items)
+## Tier 1 Registry Catalog (47 Items)
 
 ### Public UI Components (`registry:ui`)
 
@@ -67,6 +68,7 @@
 - `nav-entries`: Direct links and nested sections for the stock Base UI NavigationMenu with active routes, custom link rendering and keyboard navigation.
 - `nav-list`: Overlay-agnostic polymorphic navigation list supporting accordion, multi-level drilldown, and nested Base UI Drawer modes inside Drawer, Sheet, Dialog, or inline sidebars while sharing <NavSection> and <NavLink> with desktop stock <NavigationMenu>.
 - `navigation-menu-overflow-list`: Keep the leading NavigationMenu links and sections that fit and move the rest into one dropdown as the available width changes.
+- `section`: Full-width page band grouping related content with a typed native element selector and optional CSS horizontal rules.
 
 ### Public Hooks (`registry:hook`)
 
@@ -97,6 +99,7 @@
 - `nav-entries-demo`: Runnable navigation example with direct links and nested sections under a stock NavigationMenu.
 - `nav-list-demo`: Runnable NavList demo sharing one <NavSection>/<NavLink> subtree across desktop stock <NavigationMenu> and mobile <Drawer> with live switching between accordion, drilldown, and nested-drawer modes.
 - `navigation-menu-overflow-list-demo`: A compact navigation bar with a labelled dropdown for links beyond the available width.
+- `section-demo`: Runnable demo showcasing Section full-width bands: centered text without a Grid, a visual div band with horizontal rules, and a heading band exposed as a named region via aria-labelledby.
 
 ### Internal Tier 1 Foundation
 
@@ -159,7 +162,7 @@
 - `temporal-segments` (`registry:ui`): Internal date and time segments within a stock InputGroup.
 - `time-picker-base` (`registry:ui`): Shared segmented time field and selectable list or grid of local times.
 
-## Tier 3 Registry Catalog (9 Items — 86 Registry Items · 23 Public UI Components · 13 Public Hooks · 1 Opt-in Functional Style · 23 Runnable Demos Total)
+## Tier 3 Registry Catalog (9 Items — 88 Registry Items · 24 Public UI Components · 13 Public Hooks · 1 Opt-in Functional Style · 24 Runnable Demos Total)
 
 ### Public UI Components (`registry:ui`)
 
