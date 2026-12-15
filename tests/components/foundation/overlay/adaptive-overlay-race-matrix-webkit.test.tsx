@@ -52,18 +52,20 @@ import { useOverlayOutsideDismiss } from "@/hooks/use-overlay-outside-dismiss"
 import { useBreakpointValue } from "@/hooks/use-responsive-surface"
 import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 
-async function sleep(ms: number): Promise<void> {
-  await new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
-}
+import { nextFrames, waitMs } from "../../../setup/browser-helpers"
 
-async function waitForFrames(count = 2): Promise<void> {
-  for (let i = 0; i < count; i += 1) {
-    await new Promise<void>((resolve) => {
-      requestAnimationFrame(() => resolve())
-    })
-  }
+async function waitForSurfaceFocus(
+  slot: "dialog-content" | "drawer-popup" | "popover-content",
+) {
+  await expect
+    .poll(() =>
+      document
+        .querySelector(`[data-slot="${slot}"]`)
+        ?.contains(document.activeElement),
+    )
+    .toBe(true)
+  // Keep observing across the departing focus manager's cleanup and the next paint.
+  await nextFrames(2)
 }
 
 describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)", () => {
@@ -168,16 +170,14 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
     expect(completions).toEqual([true, false])
     completions.length = 0
 
-    // Now test live 4-step chain: Drawer -> Sheet -> Dialog -> Drawer
     await page.viewport(400, 760)
-    await waitForFrames(2)
+    await nextFrames(2)
     await page.getByTestId("open-swap-trigger").click()
     await expect.element(page.getByText("Live Swap Drawer")).toBeVisible()
     await expect.poll(() => completions.length, { timeout: 2000 }).toBe(1)
     expect(completions).toEqual([true])
     const startHostGen = latestHostGen
 
-    // Swap Drawer -> Sheet
     await page.viewport(820, 760)
     await expect.element(page.getByText("Live Swap Sheet")).toBeVisible()
     expect(
@@ -185,7 +185,7 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
         .querySelector('[data-slot="sheet-content"]')
         ?.hasAttribute("data-adaptive-swapped"),
     ).toBe(true)
-    await sleep(250)
+    await waitMs(250)
     expect(completions).toEqual([true])
 
     // Swap Sheet -> Dialog (anti-flash must suppress Dialog data-open:animate-in)
@@ -196,11 +196,10 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
         .querySelector('[data-slot="dialog-content"]')
         ?.hasAttribute("data-adaptive-swapped"),
     ).toBe(true)
-    await sleep(250)
+    await waitMs(250)
     expect(completions).toEqual([true])
     expect(swappedEnterAnims).toBe(0)
 
-    // Swap Dialog -> Drawer
     await page.viewport(400, 760)
     await expect.element(page.getByText("Live Swap Drawer")).toBeVisible()
     expect(
@@ -208,11 +207,10 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
         .querySelector('[data-slot="drawer-popup"]')
         ?.hasAttribute("data-adaptive-swapped"),
     ).toBe(true)
-    await sleep(250)
+    await waitMs(250)
     expect(completions).toEqual([true])
     expect(latestHostGen).toBe(startHostGen + 3)
 
-    // Close -> exactly one false completion
     await userEvent.keyboard("{Escape}")
     await expect.poll(() => completions.length, { timeout: 2500 }).toBe(2)
     expect(completions).toEqual([true, false])
@@ -253,13 +251,6 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
           >
             Open
           </button>
-          <button
-            type="button"
-            data-testid="imperative-close"
-            onClick={() => overlay.setOpen(false)}
-          >
-            Close
-          </button>
           {overlay.surface === "drawer" ? (
             <Drawer {...bound} swipeDirection={overlay.drawerSwipeDirection}>
               <DrawerContent {...overlay.getContentProps()}>
@@ -298,7 +289,20 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
       </StrictMode>,
     )
 
-    // 1. Mid-exit swap: start 450ms Drawer close, swap to Dialog at ~100ms
+    async function startDrawerExit() {
+      const completed = completions.length
+      latestOverlay.setOpen(false)
+      await expect
+        .poll(() =>
+          document.querySelector(
+            '[data-slot="drawer-popup"][data-ending-style]',
+          ),
+        )
+        .not.toBeNull()
+      expect(completions).toHaveLength(completed)
+      expect(rootCompletions).toEqual(completions)
+    }
+
     await page.getByTestId("imperative-open").click()
     await expect.element(page.getByText("Mid-Exit Drawer")).toBeVisible()
     await expect.poll(() => completions.length, { timeout: 2000 }).toBe(1)
@@ -306,13 +310,7 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
     const state = page.getByTestId("session-state")
     await page.getByRole("button", { name: "Notifications" }).click()
     await expect.element(state).toHaveTextContent("notifications dirty")
-    latestOverlay.setOpen(false)
-    await sleep(100)
-    const wasEndingAt100ms =
-      document.querySelector(
-        '[data-slot="drawer-popup"][data-ending-style]',
-      ) !== null
-    expect(wasEndingAt100ms).toBe(true)
+    await startDrawerExit()
 
     await page.viewport(1024, 760)
     await expect.poll(() => completions.length, { timeout: 1000 }).toBe(2)
@@ -321,37 +319,36 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
     expect(rootCompletions).toEqual([true, false])
     await expect.element(state).toHaveTextContent("root clean")
     // Wait past original 450ms Drawer exit to confirm 0 duplicate false callbacks
-    await sleep(600)
+    await waitMs(600)
     expect(completions).toEqual([true, false])
 
-    // 2. Post-swap reopen on Dialog
     latestOverlay.setOpen(true)
     await expect.element(page.getByText("Mid-Exit Dialog")).toBeVisible()
     await expect.poll(() => completions.length, { timeout: 1500 }).toBe(3)
     expect(completions).toEqual([true, false, true])
 
-    // Swap back to Drawer while open, then test same-surface mid-exit reopen
     await page.viewport(400, 760)
     await expect.element(page.getByText("Mid-Exit Drawer")).toBeVisible()
-    await sleep(100)
-
-    latestOverlay.setOpen(false)
-    await sleep(100)
+    await expect
+      .poll(() =>
+        document.querySelector('[data-slot="drawer-popup"][data-open]'),
+      )
+      .not.toBeNull()
+    await startDrawerExit()
     latestOverlay.setOpen(true)
     await expect.element(page.getByText("Mid-Exit Drawer")).toBeVisible()
     await expect.poll(() => completions.length, { timeout: 2000 }).toBe(5)
     expect(completions).toEqual([true, false, true, false, true])
     await page.getByRole("button", { name: "Notifications" }).click()
-    await sleep(500)
+    await waitMs(500)
     await expect.element(state).toHaveTextContent("notifications dirty")
 
-    // 3. Simultaneous mid-exit swap + reopen
-    latestOverlay.setOpen(false)
-    await sleep(100)
+    await startDrawerExit()
     await page.viewport(1024, 760)
     latestOverlay.setOpen(true)
     await expect.element(page.getByText("Mid-Exit Dialog")).toBeVisible()
-    await sleep(600)
+    await waitMs(600)
+    expect(completions).toEqual([true, false, true, false, true, false, true])
     expect(latestOverlay.open).toBe(true)
     expect(completions[completions.length - 1]).toBe(true)
     expect(rootCompletions).toEqual(completions)
@@ -416,15 +413,11 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
     await userEvent.keyboard("{Enter}")
     await expect.element(page.getByTestId("naive-drawer-input")).toBeVisible()
 
-    // Trigger 1-phase swap
     document
       .querySelector<HTMLButtonElement>('[data-testid="naive-swap"]')!
       .click()
-    await sleep(100)
-    // Naive 1-phase departing microtask steals focus back to naive-outside on both Chromium & WebKit!
-    expect(document.activeElement?.getAttribute("data-testid")).toBe(
-      "naive-outside",
-    )
+    await expect.element(page.getByTestId("naive-popover-input")).toBeVisible()
+    await expect.element(naiveOutside).toHaveFocus()
     await naive.unmount()
 
     // Part B: Hardened two-phase S1 swap with createAdaptiveOverlayHandle + multi-trigger finalFocus + payload
@@ -524,7 +517,6 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
         </StrictMode>,
       )
 
-      // Forward: open row-trigger-b on Drawer -> swap to Popover -> verify no focus bounce & Escape restores to row-trigger-b
       const triggerB = document.querySelector<HTMLButtonElement>(
         '[data-testid="row-trigger-b"]',
       )!
@@ -533,14 +525,14 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
       await expect
         .element(page.getByRole("heading", { name: "Invoice #42" }))
         .toBeVisible()
-      await waitForFrames(3)
+      await waitForSurfaceFocus("drawer-popup")
 
       recordingBounces = true
       await page.viewport(1024, 760)
       await expect
         .element(page.getByTestId("popover-payload"))
         .toHaveTextContent("Invoice #42")
-      await sleep(120)
+      await waitForSurfaceFocus("popover-content")
       recordingBounces = false
 
       expect(focusBouncesDuringSwap).toEqual([])
@@ -569,7 +561,6 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
       await userEvent.keyboard("{Escape}")
       await expect.element(generic).toHaveFocus()
 
-      // Reverse: open row-trigger-a on Popover -> swap to Drawer -> verify payload & Escape restores to row-trigger-a
       const triggerA = document.querySelector<HTMLButtonElement>(
         '[data-testid="row-trigger-a"]',
       )!
@@ -578,12 +569,15 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
       await expect
         .element(page.getByTestId("popover-payload"))
         .toHaveTextContent("Invoice #10")
+      recordingBounces = true
 
       await page.viewport(400, 760)
       await expect
         .element(page.getByRole("heading", { name: "Invoice #10" }))
         .toBeVisible()
-      await sleep(120)
+      await waitForSurfaceFocus("drawer-popup")
+      recordingBounces = false
+      expect(focusBouncesDuringSwap).toEqual([])
 
       await userEvent.keyboard("{Escape}")
       await expect
@@ -670,13 +664,11 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
       </StrictMode>,
     )
 
-    // 1. Open vetoed synchronously -> stays closed, 0 completions
     await page.getByTestId("actions-trigger").click()
-    await sleep(100)
+    await waitMs(100)
     expect(document.querySelector('[data-slot="drawer-popup"]')).toBeNull()
     expect(completions).toEqual([])
 
-    // 2. Allow open, swap Drawer -> Dialog, verify actionsRef stays valid and preventUnmountOnClose + unmount works
     vetoOpen = false
     await page.getByTestId("actions-trigger").click()
     await expect.element(page.getByText("Actions Drawer")).toBeVisible()
@@ -686,17 +678,15 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
     await expect.element(page.getByText("Actions Dialog")).toBeVisible()
     expect(actionsRef.current).not.toBeNull()
 
-    // Veto close -> stays open
     vetoClose = true
     actionsRef.current!.close()
-    await sleep(100)
+    await waitMs(100)
     await expect.element(page.getByText("Actions Dialog")).toBeVisible()
 
-    // Allow close with actionsRef.current.preventUnmountOnClose() -> stays mounted until unmount()
     vetoClose = false
     actionsRef.current!.preventUnmountOnClose()
     actionsRef.current!.close()
-    await sleep(300)
+    await waitMs(300)
     expect(
       document.querySelector('[data-slot="dialog-content"]'),
     ).not.toBeNull()
@@ -719,9 +709,9 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
     await expect.poll(() => completions.length, { timeout: 1500 }).toBe(1)
 
     actionsRef.current!.close()
-    await sleep(150)
+    await waitMs(150)
     await page.viewport(400, 760)
-    await sleep(150)
+    await waitMs(150)
     expect(completions).toEqual([true])
     actionsRef.current!.unmount()
     await expect.poll(() => completions.length, { timeout: 1500 }).toBe(2)
@@ -737,7 +727,6 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
 
     function ControlledSymmetryHarness() {
       const [open, setOpen] = useState(true)
-      const [refuseDismiss, setRefuseDismiss] = useState(true)
       const [draft, setDraft] = useState("unsaved-edit")
       const prevOpenRef = useRef(open)
 
@@ -754,10 +743,6 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
         open,
         onOpenChange: (next) => {
           controlledOpenChanges.push(next)
-          if (!next && refuseDismiss) {
-            return
-          }
-          setOpen(next)
         },
       })
 
@@ -769,13 +754,6 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
             onClick={() => setOpen(false)}
           >
             External Close
-          </button>
-          <button
-            type="button"
-            data-testid="allow-dismiss"
-            onClick={() => setRefuseDismiss(false)}
-          >
-            Allow Dismiss
           </button>
           <span data-testid="draft-value">{draft}</span>
           <Dialog {...overlay.getRootProps()}>
@@ -805,16 +783,13 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
       .element(page.getByTestId("draft-input"))
       .toHaveValue("unsaved-edit")
 
-    // Dismissal refused by parent -> draft preserved, draftResetCount === 0
     await userEvent.keyboard("{Escape}")
-    await sleep(120)
-    expect(controlledOpenChanges).toEqual([false])
+    await expect.poll(() => controlledOpenChanges).toEqual([false])
     expect(draftResetCount).toBe(0)
     await expect
       .element(page.getByTestId("draft-input"))
       .toHaveValue("unsaved-edit")
 
-    // External open: true -> false resets draft once silently with 0 extra onOpenChange calls
     document
       .querySelector<HTMLButtonElement>('[data-testid="force-external-close"]')!
       .click()
@@ -922,10 +897,9 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
         expect(backdrop).not.toBeNull()
         expect(getComputedStyle(backdrop!).display).toBe("none")
 
-        // Open inner Drawer(trap-focus)
         await page.getByTestId(`open-inner-${mode}`).click()
         await expect.element(page.getByText("Inner Trap Drawer")).toBeVisible()
-        await waitForFrames(2)
+        await nextFrames(2)
 
         portalScanCalls = 0
 
@@ -946,7 +920,6 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
           .toBeVisible()
         expect(portalScanCalls).toBe(0)
 
-        // Second outside click: dismisses outer Dialog!
         await page.getByTestId(`outside-btn-${mode}`).click()
         await expect
           .poll(
@@ -1041,10 +1014,9 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
         .element(page.getByText("Billing accordion body"))
         .toBeVisible()
 
-      // Collapse Account first (Billing stays open as primary), then collapse Billing (all collapsed)
       await page.getByTestId("acc-account").click()
       await page.getByTestId("acc-billing").click()
-      await waitForFrames(2)
+      await nextFrames(2)
 
       // Switch back to Tabs -> keep-last keeps last active Billing panel open (never empty!)
       await page.getByTestId("toggle-compact").click()
@@ -1118,7 +1090,7 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
             page.getByRole("dialog", { name: narrow ? "Narrow" : "Wide" }),
           )
           .toBeVisible()
-        await waitForFrames()
+        await nextFrames(2)
         expect(outside).toHaveAttribute("data-surface", surface)
         expect(outside.getAttribute("data-edge")).toBe(edge)
         expect(outside).toHaveAttribute("data-modal", String(narrow))
@@ -1167,7 +1139,7 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
     )
     for (const width of [1440, 390, 1440]) {
       await page.viewport(width, 800)
-      await waitForFrames(3)
+      await nextFrames(3)
       if (width > 768) {
         expect(
           page.getByRole("dialog", { name: "Wide" }).query(),
@@ -1240,7 +1212,7 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
       await owner.fill("Ada")
       expect(requests).not.toHaveBeenCalled()
       await page.viewport(1024, 844)
-      await waitForFrames(3)
+      await nextFrames(3)
       expect(requests).toHaveBeenCalledTimes(1)
       if (mode === "accept") {
         await expect.element(page.getByRole("dialog")).not.toBeInTheDocument()
@@ -1251,7 +1223,7 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
         expect(closed).not.toHaveBeenCalled()
       }
       await page.viewport(800, 844)
-      await waitForFrames(3)
+      await nextFrames(3)
       expect(requests).toHaveBeenCalledTimes(1)
       if (mode === "accept") expect(owner.query()).toBeNull()
       else await expect.element(owner).toHaveValue("Lynn")
@@ -1320,7 +1292,6 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
       </StrictMode>,
     )
 
-    // Open on base (<Drawer>)
     const drawerTrigger = document.querySelector<HTMLButtonElement>(
       '[data-testid="cas2-trigger-drawer"]',
     )!
@@ -1330,16 +1301,14 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
     await expect.poll(() => completions.length, { timeout: 2500 }).toBe(1)
     expect(completions).toEqual([true])
 
-    // Live open swap Drawer -> Dialog via <Adaptive overlay={overlay}>
     await page.viewport(1024, 760)
     await expect.element(page.getByText("Cas 2 Dialog")).toBeVisible()
-    await sleep(120)
+    await waitForSurfaceFocus("dialog-content")
     expect(
       document
         .querySelector('[data-slot="dialog-content"]')
         ?.hasAttribute("data-adaptive-swapped"),
     ).toBe(true)
-    // Departing Drawer must NOT steal focus away from arriving Dialog
     expect(
       document
         .querySelector('[data-slot="dialog-content"]')
@@ -1347,10 +1316,9 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
     ).toBe(true)
     expect(completions).toEqual([true])
 
-    // Live open swap Dialog -> Drawer
     await page.viewport(400, 760)
     await expect.element(page.getByText("Cas 2 Drawer")).toBeVisible()
-    await sleep(120)
+    await waitForSurfaceFocus("drawer-popup")
     expect(
       document
         .querySelector('[data-slot="drawer-popup"]')
@@ -1363,7 +1331,6 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
     ).toBe(true)
     expect(completions).toEqual([true])
 
-    // Escape closes cleanly with exactly 1 false completion
     await userEvent.keyboard("{Escape}")
     await expect.poll(() => completions.length, { timeout: 2500 }).toBe(2)
     expect(completions).toEqual([true, false])
