@@ -151,6 +151,86 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
     })
   })
 
+  it("reports direct installation edges separately for styles, stock primitives and npm packages", () => {
+    const report = spawnSync(
+      process.execPath,
+      ["scripts/dependency-graph.mjs", "--installation"],
+      { cwd: ROOT_DIR, encoding: "utf8" },
+    )
+    expect(report.status, report.stderr).toBe(0)
+    const { items } = JSON.parse(report.stdout)
+    expect(items["drawer-keyboard-shell"]).toEqual({
+      internal: ["adaptive-overlay-css", "runtime-primitives"],
+      host: ["drawer"],
+      packages: ["@base-ui/react", "cn"],
+    })
+    expect(items["extended-checkbox"].host).toEqual(["checkbox"])
+    expect(items["grid"].internal).toContain("patterns")
+    expect(items["patterns"]).toEqual({ internal: [], host: [], packages: [] })
+  })
+
+  it("rejects installation cycles and invalid checked-in addresses without requiring workspace sources", () => {
+    withTempDir("installation-cycle-", (root) => {
+      const ui = path.join(root, "src/components/ui")
+      fs.mkdirSync(ui, { recursive: true })
+      fs.writeFileSync(path.join(ui, "button.tsx"), "export {}")
+      const items = [
+        {
+          name: "panel",
+          registryDependencies: ["Jbmanllr/shadcn-extended/base", "button"],
+          dependencies: ["@scope/pkg@1"],
+          devDependencies: ["util@2"],
+        },
+        {
+          name: "base",
+          registryDependencies: ["Jbmanllr/shadcn-extended/panel"],
+        },
+        {
+          name: "broken",
+          registryDependencies: [
+            "base",
+            "drawer",
+            "Jbmanllr/shadcn-extended/missing",
+            "https://example.com/r/base.json",
+          ],
+        },
+        { name: "repeated" },
+        { name: "repeated" },
+      ]
+      fs.writeFileSync(
+        path.join(root, "registry.json"),
+        JSON.stringify({ items }),
+      )
+      const report = spawnSync(
+        process.execPath,
+        [path.join(ROOT_DIR, "scripts/dependency-graph.mjs"), "--installation"],
+        { cwd: root, encoding: "utf8" },
+      )
+      expect(report.status).toBe(1)
+      expect(JSON.parse(report.stdout).items.panel).toEqual({
+        internal: ["base"],
+        host: ["button"],
+        packages: ["@scope/pkg", "util"],
+      })
+      expect(report.stderr).toContain(
+        "Cycle detected in internal registryDependencies: panel -> base -> panel",
+      )
+      expect(report.stderr).toContain(
+        'internal item "base" without "Jbmanllr/shadcn-extended/" prefix',
+      )
+      expect(report.stderr).toContain(
+        'unknown host registryDependency "drawer"',
+      )
+      expect(report.stderr).toContain(
+        'unknown internal registryDependency "Jbmanllr/shadcn-extended/missing"',
+      )
+      expect(report.stderr).toContain(
+        'external URL registryDependency "https://example.com/r/base.json"',
+      )
+      expect(report.stderr).toContain('Duplicate registry item name "repeated"')
+    })
+  })
+
   it("keeps tsconfig.json and scripts/lib/vite-aliases.mjs alias resolution precedence and picker chunking aligned", () => {
     const tsconfig = JSON.parse(
       fs.readFileSync(path.join(ROOT_DIR, "tsconfig.json"), "utf8"),

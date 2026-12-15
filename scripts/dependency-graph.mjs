@@ -4,10 +4,13 @@ import path from "node:path"
 import ts from "typescript"
 
 import {
+  INTERNAL_GITHUB_PREFIX,
   SOURCE_EXTENSIONS_RE,
   collectModuleSpecifierSites,
   detectDependencyCycles,
+  getNpmPackageName,
   parseSourceFile,
+  stripSourceExtension,
   toPosixPath,
   unwrapTypeExpressions,
   walkFiles,
@@ -150,11 +153,125 @@ function workspaceGraph() {
   }
 }
 
-if (import.meta.main) {
-  const { report, errors } = workspaceGraph()
-  process.stdout.write(JSON.stringify(report, null, 2) + "\n")
+export function stockUiInventory(rootDir) {
+  const dir = path.join(rootDir, "src/components/ui")
+  const basenames = []
+  const sources = []
+  const stockUiNames = new Set()
+  if (fs.existsSync(dir)) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (!entry.isFile()) continue
+      basenames.push(entry.name)
+      if (!SOURCE_EXTENSIONS_RE.test(entry.name)) continue
+      const uiName = stripSourceExtension(entry.name)
+      stockUiNames.add(uiName)
+      sources.push({ fullPath: path.join(dir, entry.name), uiName })
+    }
+  }
+  return { basenames, stockUiNames, sources }
+}
+
+// Checked-in dependencies require the repository prefix. Published builds
+// support other addressing schemes in the capability isolation check.
+export function buildInstallationGraph(items, stockUiNames) {
+  const errors = []
+  const itemByName = new Map()
+  for (const item of items) {
+    if (typeof item?.name !== "string" || !item.name) {
+      errors.push('Manifest missing valid "name"')
+      continue
+    }
+    if (itemByName.has(item.name)) {
+      errors.push(`Duplicate registry item name "${item.name}"`)
+    }
+    itemByName.set(item.name, item)
+  }
+  const edges = new Map()
+  const internalEdges = new Map()
+  for (const item of itemByName.values()) {
+    const internal = new Set()
+    const host = new Set()
+
+    for (const regDep of item.registryDependencies ?? []) {
+      if (typeof regDep !== "string") {
+        errors.push(
+          `Manifest "${item.name}" declares a non-string registryDependency`,
+        )
+        continue
+      }
+      if (regDep.startsWith(INTERNAL_GITHUB_PREFIX)) {
+        const targetName = regDep.slice(INTERNAL_GITHUB_PREFIX.length)
+        if (!itemByName.has(targetName)) {
+          errors.push(
+            `Manifest "${item.name}" references unknown internal registryDependency "${regDep}"`,
+          )
+        } else {
+          internal.add(targetName)
+        }
+      } else if (itemByName.has(regDep)) {
+        errors.push(
+          `Manifest "${item.name}" lists internal item "${regDep}" without "${INTERNAL_GITHUB_PREFIX}" prefix`,
+        )
+      } else if (
+        regDep.startsWith("http://") ||
+        regDep.startsWith("https://")
+      ) {
+        errors.push(
+          `Manifest "${item.name}" declares external URL registryDependency "${regDep}" (checked-in source manifests must use bare host names or "${INTERNAL_GITHUB_PREFIX}<item>")`,
+        )
+      } else {
+        host.add(regDep)
+      }
+    }
+
+    const packages = new Set(
+      [...(item.dependencies ?? []), ...(item.devDependencies ?? [])].map(
+        getNpmPackageName,
+      ),
+    )
+
+    for (const hostDep of host) {
+      if (!stockUiNames.has(hostDep)) {
+        errors.push(
+          `Manifest "${item.name}" declares unknown host registryDependency "${hostDep}" (not found in src/components/ui/)`,
+        )
+      }
+    }
+    edges.set(item.name, { internal, host, packages })
+    internalEdges.set(item.name, internal)
+  }
+  errors.push(
+    ...detectDependencyCycles(internalEdges, "internal registryDependencies"),
+  )
+  return { itemByName, edges, errors }
+}
+
+function installationReport() {
+  const { items } = JSON.parse(fs.readFileSync("registry.json", "utf8"))
+  const { stockUiNames } = stockUiInventory(process.cwd())
+  const { edges, errors } = buildInstallationGraph(items, stockUiNames)
+  return { report: { items: Object.fromEntries(edges) }, errors }
+}
+
+function main(args) {
+  if (args.length > 1 || (args.length && args[0] !== "--installation")) {
+    console.error("Usage: node scripts/dependency-graph.mjs [--installation]")
+    process.exitCode = 1
+    return
+  }
+  const { report, errors } = args.length
+    ? installationReport()
+    : workspaceGraph()
+  const json = JSON.stringify(
+    report,
+    (_, value) => (value instanceof Set ? [...value] : value),
+    2,
+  )
+  process.stdout.write(json + "\n")
   if (errors.length > 0) {
     console.error(errors.join("\n"))
     process.exitCode = 1
   }
 }
+
+if (import.meta.main) main(process.argv.slice(2))
