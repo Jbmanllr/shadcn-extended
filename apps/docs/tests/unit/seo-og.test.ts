@@ -743,6 +743,52 @@ describe("sitemap.xml and robots.txt generation", () => {
     expect(shallowXml).not.toContain("<lastmod>")
   })
 
+  it.each([
+    "adaptive-builder-search.ts",
+    "menus-nav/reading.ts",
+    "menus-nav/reading-chapters.tsx",
+    "menus-nav/reading-navbar.tsx",
+  ])(
+    "dates Studio from %s and only other playgrounds from OptionGroup",
+    (file) => {
+      const siteUrl = "https://shadcn-extended.dev"
+      const studioDate = "2026-12-10T00:00:00Z"
+      const optionDate = "2026-12-11T00:00:00Z"
+      const workbenches = [
+        "navbar",
+        "time-pickers",
+        "faceted-filter",
+        "resolution-cascade",
+      ]
+      const xml = buildSitemapXml(
+        ["adaptive", ...workbenches].map((slug) => `/playgrounds/${slug}`),
+        {
+          siteUrl,
+          cwd: "/repo",
+          execGit: ([command]) =>
+            command === "rev-parse"
+              ? "false"
+              : [
+                  "COMMIT:2026-12-12T00:00:00Z",
+                  "apps/docs/src/playgrounds/adaptive-builder/experimental-session-portal.ts",
+                  "COMMIT:" + optionDate,
+                  "apps/docs/src/playgrounds/option-group.tsx",
+                  "COMMIT:" + studioDate,
+                  "apps/docs/src/playgrounds/adaptive-builder/" + file,
+                ].join("\n"),
+        },
+      )
+      expect(xml).toContain(
+        `<loc>${siteUrl}/playgrounds/adaptive</loc>\n    <lastmod>${studioDate}</lastmod>`,
+      )
+      for (const slug of workbenches) {
+        expect(xml).toContain(
+          `<loc>${siteUrl}/playgrounds/${slug}</loc>\n    <lastmod>${optionDate}</lastmod>`,
+        )
+      }
+    },
+  )
+
   it("picks the latest <lastmod> across all candidate source paths for each page", () => {
     const multiCandidateExec = vi.fn((args: readonly string[]) => {
       if (args[0] === "rev-parse") {
