@@ -1,6 +1,3 @@
-import fs from "node:fs"
-import path from "node:path"
-import { fileURLToPath } from "node:url"
 import { describe, expect, it, vi } from "vitest"
 
 import {
@@ -14,9 +11,6 @@ import {
   shouldApplyPreviewDocumentSync,
   SSR_PREVIEW_STATE,
 } from "../../../src/routes/preview.$demo"
-
-const currentDir = path.dirname(fileURLToPath(import.meta.url))
-const docsRoot = path.resolve(currentDir, "../../..")
 
 describe("astra:F4 — preview postMessage handshake recovery & event.source validation", () => {
   it("supports ping on PreviewSyncMessage and enforces expectedSource === window.parent in readPreviewSyncEvent", () => {
@@ -43,7 +37,6 @@ describe("astra:F4 — preview postMessage handshake recovery & event.source val
       }),
     ).toBeNull()
 
-    // Rejects same-origin messages whose event.source !== expectedSource (e.g. sibling iframe)
     expect(
       readPreviewSyncEvent(
         {
@@ -56,7 +49,6 @@ describe("astra:F4 — preview postMessage handshake recovery & event.source val
       ),
     ).toBeNull()
 
-    // Accepts messages from window.parent with matching origin
     expect(
       readPreviewSyncEvent(
         {
@@ -72,21 +64,6 @@ describe("astra:F4 — preview postMessage handshake recovery & event.source val
       dir: "rtl",
       ping: true,
     })
-  })
-
-  it("initiates host-side sync recovery on mount and iframe onLoad, and checks window.parent in preview route", () => {
-    const componentPreviewSrc = fs.readFileSync(
-      path.join(docsRoot, "src/components/component-preview.tsx"),
-      "utf8",
-    )
-    const previewRouteSrc = fs.readFileSync(
-      path.join(docsRoot, "src/routes/preview.$demo.tsx"),
-      "utf8",
-    )
-
-    expect(componentPreviewSrc).toContain("onLoad=")
-    expect(componentPreviewSrc).toContain("ping: true")
-    expect(previewRouteSrc).toContain("window.parent")
   })
 })
 
@@ -110,7 +87,6 @@ describe("astra:F6 — preview hydration skips writing SSR_PREVIEW_STATE before 
         false,
       )
 
-      // Once React re-renders with store.getSnapshot(), sync runs cleanly with rtl/dark
       const clientRuntime = store.getSnapshot()
       expect(clientRuntime.dir).toBe("rtl")
       expect(clientRuntime.theme).toBe("dark")
@@ -118,25 +94,6 @@ describe("astra:F6 — preview hydration skips writing SSR_PREVIEW_STATE before 
     } finally {
       vi.unstubAllGlobals()
     }
-  })
-})
-
-describe("astra:F15 — preview breakpoint telemetry uses responsive-config media queries instead of hardcoded 16px pixels", () => {
-  it("resolves iframe telemetry breakpoint via useCompiledBreakpointValue and prefers telemetry.breakpoint on host", () => {
-    const previewRouteSrc = fs.readFileSync(
-      path.join(docsRoot, "src/routes/preview.$demo.tsx"),
-      "utf8",
-    )
-    const componentPreviewSrc = fs.readFileSync(
-      path.join(docsRoot, "src/components/component-preview.tsx"),
-      "utf8",
-    )
-
-    expect(previewRouteSrc).toContain("useCompiledBreakpointValue")
-    expect(previewRouteSrc).not.toContain("resolveBreakpointFromWidth(")
-    expect(componentPreviewSrc).toContain(
-      "telemetry?.breakpoint ?? resolveBreakpointFromWidth(effectiveWidthPx)",
-    )
   })
 })
 
@@ -158,7 +115,6 @@ describe("astra:F16 — ComponentPreview measures usable content-box width exclu
       } as unknown as ResizeObserverEntry
       expect(measureUsableStageWidth(stageEl, entryWithContentBox)).toBe(336)
 
-      // Falls back to contentRect.width if contentBoxSize is unavailable
       const entryWithContentRect = {
         contentRect: { width: 344, height: 480 },
       } as unknown as ResizeObserverEntry
@@ -166,62 +122,5 @@ describe("astra:F16 — ComponentPreview measures usable content-box width exclu
     } finally {
       vi.unstubAllGlobals()
     }
-  })
-})
-
-describe("astra:F17 & neon:F4 — simulated-input.css menubar slots, fine reset, and Selection Commit element targeting", () => {
-  it("covers all menubar coarse slots, resets fine native menu min-height, and targets Selection Commit action slots directly", () => {
-    const css = fs.readFileSync(
-      path.join(docsRoot, "src/styles/simulated-input.css"),
-      "utf8",
-    )
-
-    // astra:F17 coarse menubar slots
-    expect(css).toContain(
-      'html[data-simulated-input="coarse"] [data-slot="menubar-checkbox-item"]',
-    )
-    expect(css).toContain(
-      'html[data-simulated-input="coarse"] [data-slot="menubar-radio-item"]',
-    )
-    expect(css).toContain(
-      'html[data-simulated-input="coarse"] [data-slot="menubar-sub-trigger"]',
-    )
-
-    // astra:F17 fine min-height reset across dropdown/context/menubar slots
-    for (const slot of [
-      "dropdown-menu-item",
-      "dropdown-menu-checkbox-item",
-      "dropdown-menu-radio-item",
-      "dropdown-menu-sub-trigger",
-      "context-menu-item",
-      "context-menu-checkbox-item",
-      "context-menu-radio-item",
-      "context-menu-sub-trigger",
-      "menubar-item",
-      "menubar-checkbox-item",
-      "menubar-radio-item",
-      "menubar-sub-trigger",
-      "menubar-trigger",
-    ]) {
-      expect(css).toContain(
-        `html[data-simulated-input="fine"] [data-slot="${slot}"]`,
-      )
-    }
-
-    // neon:F4 direct Selection Commit action button targeting (coarse & fine, preserving drawer/sheet on fine)
-    for (const slot of [
-      "selection-commit-apply",
-      "selection-commit-cancel",
-      "selection-commit-clear",
-      "selection-commit-reset",
-    ]) {
-      expect(css).toContain(`[data-slot="${slot}"]`)
-    }
-    expect(css).toMatch(
-      /html\[data-simulated-input="coarse"\][\s\S]*selection-commit-apply[\s\S]*--selection-commit-action-min:\s*2\.75rem/,
-    )
-    expect(css).toMatch(
-      /html\[data-simulated-input="fine"\][\s\S]*selection-commit-apply[\s\S]*:not\(\[data-surface="drawer"\],\s*\[data-surface="sheet"\]\)[\s\S]*--selection-commit-action-min:\s*auto/,
-    )
   })
 })

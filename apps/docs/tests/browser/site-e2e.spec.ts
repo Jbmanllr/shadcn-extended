@@ -59,6 +59,7 @@ import {
   runAxeAudit,
   setColorTheme,
   trackRequestedJsUrls,
+  waitForFiniteAnimations,
   waitForPreviewReady,
 } from "./e2e-helpers"
 
@@ -245,6 +246,377 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
 
   it("Adaptive Studio project form submits the same edits after a resize", async () => {
     await checkStudioForm(browser, baseUrl)
+  })
+
+  it("counts Navbar and inset layout changes independently from scroll in the workbench and scenarios", async ({
+    onTestFinished,
+  }) => {
+    const session = await createMonitoredPage(browser)
+    onTestFinished(session.close)
+    const { page } = session
+    await page.goto(baseUrl + "/playgrounds/navbar", {
+      waitUntil: "networkidle",
+    })
+    const navbar = page.getByTestId("playground-navbar-render-count")
+    const inset = page.getByTestId("playground-inset-render-count")
+    const reset = page.getByRole("button", { name: "Reset Counts" })
+    const expectLayout = async () => {
+      await expect
+        .poll(async () => Number(await navbar.innerText()))
+        .toBeGreaterThan(0)
+      await expect
+        .poll(async () => Number(await inset.innerText()))
+        .toBeGreaterThan(0)
+    }
+    await expectLayout()
+    await reset.click()
+    await page
+      .locator('[aria-label="Edge Direction"]')
+      .getByText("bottom", { exact: true })
+      .click()
+    await expectLayout()
+    await reset.click()
+    await page.getByRole("button", { name: "14 Scenarios" }).click()
+    await expectLayout()
+    await reset.click()
+    await page.evaluate(() => window.scrollTo(0, 600))
+    const scrolled = page
+      .getByTestId("playground-inspector")
+      .locator("dt", { hasText: "scrolled" })
+      .locator("+ dd")
+    await expect.poll(() => scrolled.textContent()).toBe("true")
+    await expect
+      .poll(async () => Number(await navbar.innerText()))
+      .toBeGreaterThan(0)
+    expect(await inset.innerText()).toBe("0")
+    session.assertZeroErrors()
+  })
+
+  it("announces the Dialog probe's own Native Surface after choosing Popover", async ({
+    onTestFinished,
+  }) => {
+    const session = await createMonitoredPage(browser)
+    onTestFinished(session.close)
+    const { page } = session
+    await page.goto(baseUrl + "/playgrounds/resolution-cascade", {
+      waitUntil: "networkidle",
+    })
+    await page
+      .locator('[aria-label="Native Surface target"]')
+      .getByText("Popover")
+      .click()
+    await expect
+      .poll(() => page.getByTestId("cascade-live-surface").textContent())
+      .toContain("Native Surface (popover)")
+    await page.getByRole("button", { name: "Open Dialog Probe" }).click()
+    const dialog = page.getByRole("dialog", { name: "Inherited Dialog Probe" })
+    await dialog.waitFor()
+    const description = await dialog.getAttribute("aria-describedby")
+    expect(description).toBeTruthy()
+    expect(await page.locator(`[id="${description}"]`).innerText()).toContain(
+      "Resolved to Native Surface (dialog)",
+    )
+    session.assertZeroErrors()
+  })
+
+  it("copies separate components.json and .mcp.json entries from the handoff menu", async ({
+    onTestFinished,
+  }) => {
+    const session = await createMonitoredPage(browser, { grantClipboard: true })
+    onTestFinished(session.close)
+    const { page } = session
+    await page.goto(baseUrl + "/docs/components/alert-drawer", {
+      waitUntil: "networkidle",
+    })
+    await page.getByRole("button", { name: "Open AI handoff options" }).click()
+    await page.getByRole("button", { name: "MCP & llms.txt" }).click()
+    const dialog = page.getByRole("dialog", {
+      name: "MCP & llms.txt Endpoints",
+    })
+    const origin = resolveSiteConfigFromEnv(process.env).registryOrigin
+    for (const [slot, label, expected] of [
+      [
+        "registry",
+        "components.json",
+        { registries: { "@shadcn-extended": origin + "/r/{name}.json" } },
+      ],
+      [
+        "mcp",
+        ".mcp.json",
+        {
+          mcpServers: {
+            shadcn: { command: "npx", args: ["shadcn@latest", "mcp"] },
+          },
+        },
+      ],
+    ] as const) {
+      expect(await dialog.innerText()).toContain(label)
+      await dialog.locator(`[data-slot="ai-handoff-copy-${slot}"]`).click()
+      await expect
+        .poll(async () =>
+          JSON.parse(await page.evaluate(() => navigator.clipboard.readText())),
+        )
+        .toEqual(expected)
+    }
+    session.assertZeroErrors()
+  })
+
+  it("reserves editable shortcuts and keeps local component matches when the search index fails", async ({
+    onTestFinished,
+  }) => {
+    const session = await createMonitoredPage(browser)
+    onTestFinished(session.close)
+    const { page } = session
+    await page.route("**/api/search.json*", (route) => route.abort())
+    await page.goto(baseUrl + "/components", { waitUntil: "networkidle" })
+    const key = await getModShortcutKey(page)
+    const dialog = page.locator("[data-site-search-dialog]")
+    await page.evaluate(() => {
+      const editor = document.createElement("div")
+      editor.contentEditable = "true"
+      document.body.append(editor)
+      editor.focus()
+    })
+    await page.keyboard.press(key)
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
+    )
+    expect(await dialog.isVisible()).toBe(false)
+    await page
+      .locator('[data-slot="site-search-trigger"]:visible')
+      .first()
+      .focus()
+    await page.keyboard.press(key)
+    await dialog.waitFor()
+    expect(await dialog.count()).toBe(1)
+    await dialog.getByRole("combobox").fill("navbar")
+    await dialog
+      .getByText(/Full-text docs search index failed to load/)
+      .waitFor()
+    await dialog.getByText("Navbar", { exact: true }).first().waitFor()
+    expect(
+      session.consoleErrors.filter(
+        (error) => !error.includes("net::ERR_FAILED"),
+      ),
+    ).toEqual([])
+    expect(session.pageErrors).toEqual([])
+    expect(session.serverErrors).toEqual([])
+  })
+
+  it.each([
+    ["MacIntel", "⌘K"],
+    ["Win32", "Ctrl K"],
+  ])("hydrates both static 404 shortcuts for %s", async (platform, label) => {
+    const session = await createMonitoredPage(browser)
+    try {
+      const { page } = session
+      await page.addInitScript((platform) => {
+        Object.defineProperty(navigator, "platform", { value: platform })
+        Object.defineProperty(navigator, "userAgentData", { value: undefined })
+      }, platform)
+      const response = await page.goto(baseUrl + "/docs/does-not-exist", {
+        waitUntil: "networkidle",
+      })
+      expect(response?.status()).toBe(404)
+      await expect
+        .poll(() => page.locator("main kbd").allTextContents())
+        .toEqual([label, label])
+      await page.getByRole("button", { name: /Search site/ }).click()
+      await page.locator("[data-site-search-dialog]").waitFor()
+      expect(session.pageErrors).toEqual([])
+      expect(
+        session.consoleErrors.filter(
+          (error) => !error.includes("status of 404"),
+        ),
+      ).toEqual([])
+    } finally {
+      await session.close()
+    }
+  })
+
+  it("recovers a ready iframe before host hydration and after reload, ignoring sibling messages", async ({
+    onTestFinished,
+  }) => {
+    const session = await createMonitoredPage(browser)
+    onTestFinished(session.close)
+    const { page } = session
+    await page.addInitScript(() => {
+      window.addEventListener("message", (event) => {
+        if (
+          event.source === window.parent &&
+          event.data?.type === "shadcn-extended:preview-sync" &&
+          event.data.ping
+        )
+          document.documentElement.dataset.receivedPing = "true"
+        if (
+          event.source !== window.parent &&
+          event.data?.type === "shadcn-extended:preview-sync" &&
+          event.origin === location.origin
+        )
+          document.documentElement.dataset.receivedSibling = "true"
+        if (
+          window === window.parent &&
+          event.data?.type === "shadcn-extended:preview-state"
+        )
+          document.documentElement.dataset.receivedState = "true"
+      })
+    })
+    // An eager iframe can hydrate before the host attaches its message listener.
+    let releaseHost: (() => void) | undefined
+    const host = new Promise<void>((resolve) => {
+      releaseHost = resolve
+    })
+    await page.route("**/*.js", async (route) => {
+      if (route.request().frame() === page.mainFrame()) await host
+      await route.continue()
+    })
+    try {
+      await page.goto(baseUrl, { waitUntil: "commit" })
+      await page
+        .locator("html[data-received-state]")
+        .waitFor({ state: "attached", timeout: 10000 })
+    } finally {
+      releaseHost?.()
+    }
+    const preview = page.locator('[data-demo="landing-hero"]')
+    await waitForPreviewReady(preview)
+    const frame = preview.frameLocator("iframe")
+    const root = frame.locator("html[data-received-ping]")
+    await root.waitFor({ state: "attached" })
+    await preview.locator('[data-slot="preview-overrides-trigger"]').click()
+    await page.locator('[data-override-dir="rtl"]').click()
+    await page.keyboard.press("Escape")
+    await expect.poll(() => root.getAttribute("dir")).toBe("rtl")
+    const reloaded = page.waitForEvent("framenavigated", (f) =>
+      f.url().includes("/preview/landing-hero"),
+    )
+    await preview
+      .locator("iframe")
+      .evaluate((iframe: HTMLIFrameElement) =>
+        iframe.contentWindow?.location.reload(),
+      )
+    await reloaded
+    await expect.poll(() => root.getAttribute("dir")).toBe("rtl")
+
+    // Use a real same-origin sibling. Its message precedes the parent's input
+    // change, which proves that the new frame is processing sync events.
+    await preview
+      .locator("iframe")
+      .evaluate(async (iframe: HTMLIFrameElement) => {
+        const sibling = document.createElement("iframe")
+        sibling.hidden = true
+        sibling.srcdoc =
+          '<script>parent.document.querySelector("[data-demo=landing-hero] iframe").contentWindow.postMessage({type:"shadcn-extended:preview-sync",dir:"ltr"},parent.location.origin)</script>'
+        const loaded = new Promise<void>((resolve) => {
+          sibling.onload = () => resolve()
+        })
+        document.body.append(sibling)
+        await loaded
+        iframe.contentWindow?.postMessage(
+          { type: "shadcn-extended:preview-sync", inputCapability: "coarse" },
+          location.origin,
+        )
+      })
+    await expect
+      .poll(() => root.getAttribute("data-simulated-input"))
+      .toBe("coarse")
+    expect(await root.getAttribute("data-received-sibling")).toBe("true")
+    expect(await root.getAttribute("dir")).toBe("rtl")
+    session.assertZeroErrors()
+  })
+
+  it("uses the iframe media query Breakpoint for the host resize handle when width estimates disagree", async ({
+    onTestFinished,
+  }) => {
+    const session = await createMonitoredPage(browser)
+    onTestFinished(session.close)
+    const { page } = session
+    await page.goto(baseUrl, { waitUntil: "networkidle" })
+    const preview = page.locator('[data-demo="landing-hero"]')
+    await waitForPreviewReady(preview)
+    await preview.locator('[data-breakpoint-preset="lg"]').click()
+    const handle = preview.locator('[data-slot="preview-resize-handle"]')
+    await expect
+      .poll(() => handle.getAttribute("aria-valuetext"))
+      .toBe("1024 pixels (lg)")
+    // Keep both width estimates at 1024px while the live media queries cross to base.
+    await preview.locator("iframe").evaluate((iframe: HTMLIFrameElement) => {
+      Object.defineProperty(iframe.contentWindow, "innerWidth", { value: 1024 })
+      iframe.style.width = "390px"
+    })
+    await expect
+      .poll(() => handle.getAttribute("aria-valuetext"))
+      .toBe("1024 pixels (base)")
+    expect(
+      await preview
+        .frameLocator("iframe")
+        .locator("html")
+        .evaluate(() => matchMedia("(min-width: 40rem)").matches),
+    ).toBe(false)
+    session.assertZeroErrors()
+  })
+
+  it("sizes menus and Selection Commit controls for coarse and fine input while preserving Drawer and Sheet targets", async ({
+    onTestFinished,
+  }) => {
+    const session = await createMonitoredPage(browser)
+    onTestFinished(session.close)
+    const { page } = session
+    for (const input of ["coarse", "fine"]) {
+      await page.goto(baseUrl + "/preview/menu-list-demo?input=" + input)
+      await page
+        .locator(`html[data-simulated-input="${input}"]`)
+        .waitFor({ state: "attached" })
+      const { menu, actions } = await page.evaluate(() => {
+        const fixture = document.body.appendChild(document.createElement("div"))
+        // An unstyled button already has a zero minimum in this layout.
+        // Give each menu slot a conflicting baseline to exercise the fine reset.
+        fixture.id = "input-fixture"
+        const style = fixture.appendChild(document.createElement("style"))
+        style.textContent =
+          ":where(#input-fixture) > button { min-height: 17px }"
+        // Start with the opposite inherited target so missing rules are observable.
+        fixture.style.setProperty(
+          "--selection-commit-action-min",
+          document.documentElement.dataset.simulatedInput === "fine"
+            ? "2.75rem"
+            : "auto",
+        )
+        const menu: Record<string, string> = {}
+        const actions: Record<string, string> = {}
+        function control(slot: string) {
+          const button = fixture.appendChild(document.createElement("button"))
+          button.dataset.slot = slot
+          return button
+        }
+        for (const family of ["dropdown-menu", "context-menu", "menubar"]) {
+          const items = ["item", "checkbox-item", "radio-item", "sub-trigger"]
+          if (family === "menubar") items.push("trigger")
+          for (const item of items) {
+            const slot = family + "-" + item
+            menu[slot] = getComputedStyle(control(slot)).minHeight
+          }
+        }
+        for (const surface of ["native", "drawer", "sheet"]) {
+          for (const action of ["apply", "cancel", "clear", "reset"]) {
+            const button = control("selection-commit-" + action)
+            button.dataset.surface = surface
+            button.style.minHeight = "var(--selection-commit-action-min)"
+            actions[surface + "-" + action] = getComputedStyle(button).minHeight
+          }
+        }
+        fixture.remove()
+        return { menu, actions }
+      })
+      for (const [slot, height] of Object.entries(menu))
+        expect(height, slot).toBe(input === "fine" ? "0px" : "44px")
+      for (const [slot, height] of Object.entries(actions))
+        expect(height, slot).toBe(
+          input === "fine" && slot.startsWith("native") ? "0px" : "44px",
+        )
+    }
+    session.assertZeroErrors()
   })
 
   it("Journey 1 (/): zero console/axe errors, live /preview/landing-hero Breakpoint & Input Capability adaptation, and theme sync", async () => {
@@ -634,7 +1006,6 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
     try {
       const { page } = session
 
-      // Verify /preview/* security headers and CORS headers on /r/*.json, /docs/*.md, and /llms.txt directly from wrangler dev
       const previewRes = await page.request.get(
         `${baseUrl}/preview/menu-list-demo`,
       )
@@ -906,21 +1277,7 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
               inset: "320px",
               paddingBottom: 320,
             })
-          await page.evaluate(async () => {
-            const finiteAnimations = document
-              .getAnimations()
-              .filter(
-                (animation) =>
-                  animation.effect?.getComputedTiming().iterations !==
-                  Number.POSITIVE_INFINITY,
-              )
-            await Promise.race([
-              Promise.allSettled(
-                finiteAnimations.map((animation) => animation.finished),
-              ),
-              new Promise((resolve) => setTimeout(resolve, 1000)),
-            ])
-          })
+          await waitForFiniteAnimations(page.mainFrame())
           await runAxeAudit(page, {
             label: `${routePath} (open DrawerKeyboardShell OSK 320px)`,
           })

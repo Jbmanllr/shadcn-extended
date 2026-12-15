@@ -230,7 +230,12 @@ export async function runAxeAudit(
   expect(mainViolations, `axe-core violations on ${baseLabel}`).toEqual([])
 
   for (const { frame, pathname, isPreview } of getSameOriginChildFrames(page)) {
-    await frame.waitForLoadState("domcontentloaded").catch(() => {})
+    try {
+      await frame.waitForLoadState("domcontentloaded")
+    } catch (error) {
+      if (!frame.isDetached()) throw error
+      continue
+    }
     if (frame.isDetached()) {
       continue
     }
@@ -262,7 +267,7 @@ export async function waitForPreviewReady(previewRoot: Locator): Promise<void> {
     .poll(async () => (await telemetry.textContent()) ?? "", {
       timeout: 15_000,
     })
-    .not.toContain("connecting")
+    .toMatch(/^(?:ready$|(?:\d+ px · )?(?:base|sm|md|lg|xl|2xl)\b)/)
 }
 
 export async function measureClsDuringAction(
@@ -650,35 +655,40 @@ export async function assertDocsLayoutGeometry(
   }
 }
 
-async function waitForCssTransitions(frame: Frame): Promise<void> {
-  if (frame.isDetached()) {
-    return
-  }
-  await frame
-    .evaluate(async () => {
-      await Promise.race([
-        (async () => {
-          await new Promise<void>((resolve) =>
-            requestAnimationFrame(() => resolve()),
+export async function waitForFiniteAnimations(frame: Frame): Promise<void> {
+  if (frame.isDetached()) return
+  try {
+    await frame.evaluate(async () => {
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => resolve()),
+      )
+      while (true) {
+        const running = document
+          .getAnimations()
+          .filter(
+            (animation) =>
+              animation.playState === "running" &&
+              Number.isFinite(animation.effect?.getComputedTiming().endTime),
           )
-          if (typeof document.getAnimations !== "function") {
-            return
-          }
-          const transitions = document
-            .getAnimations()
-            .filter(
-              (anim) =>
-                anim.playState === "running" &&
-                typeof (anim as CSSTransition).transitionProperty === "string",
-            )
-          await Promise.all(
-            transitions.map((anim) => anim.finished.catch(() => {})),
-          )
-        })(),
-        new Promise<void>((resolve) => setTimeout(resolve, 500)),
-      ])
+        if (!running.length) return
+        await Promise.all(
+          running.map(async (animation) => {
+            try {
+              await animation.finished
+            } catch (error) {
+              // A replacement transition cancels its predecessor.
+              if (!(
+                error instanceof DOMException && error.name === "AbortError"
+              ))
+                throw error
+            }
+          }),
+        )
+      }
     })
-    .catch(() => {})
+  } catch (error) {
+    if (!frame.isDetached()) throw error
+  }
 }
 
 export async function setColorTheme(
@@ -693,7 +703,7 @@ export async function setColorTheme(
     )
     .toBe(wantDark)
 
-  await waitForCssTransitions(page.mainFrame())
+  await waitForFiniteAnimations(page.mainFrame())
 
   for (const { frame, isPreview } of getSameOriginChildFrames(page)) {
     if (isPreview) {
@@ -707,7 +717,7 @@ export async function setColorTheme(
         )
         .toBe(wantDark)
     }
-    await waitForCssTransitions(frame)
+    await waitForFiniteAnimations(frame)
   }
 }
 
