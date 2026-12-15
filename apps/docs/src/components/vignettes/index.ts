@@ -174,17 +174,17 @@ export function LiveVignette({
 }: LiveVignetteProps) {
   const resolvedChunk = CATALOG_COMPONENTS_BY_NAME[name]?.primaryCategory
   const [frameNode, setFrameNode] = useState<HTMLDivElement | null>(null)
-  const [activated, setActivated] = useState<boolean>(
-    () =>
-      eager ||
-      (resolvedChunk !== undefined && categories[resolvedChunk].isPreloaded()),
-  )
+  // A warm module cache must not affect the initial markup during hydration.
+  const [activated, setActivated] = useState(eager)
 
   useEffect(() => {
     if (activated || !frameNode || !resolvedChunk) {
       return
     }
-    if (typeof IntersectionObserver === "undefined") {
+    if (
+      typeof IntersectionObserver === "undefined" ||
+      categories[resolvedChunk].isPreloaded()
+    ) {
       const timer = setTimeout(() => {
         setActivated(true)
       }, 0)
