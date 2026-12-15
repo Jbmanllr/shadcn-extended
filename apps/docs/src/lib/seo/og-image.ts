@@ -21,10 +21,7 @@ import {
   type CatalogComponentEntry,
 } from "../../.generated/catalog.ts"
 import { CATEGORY_LABELS, CATEGORY_ORDER } from "../../shared/catalog.ts"
-import {
-  isPlaygroundSlug,
-  PLAYGROUND_CATALOG_BY_SLUG,
-} from "../catalog/playgrounds.ts"
+import { findPlayground } from "../catalog/playgrounds.ts"
 import { normalizePathname, ogImagePath, stripMarkdown } from "./seo.ts"
 
 export const OG_WIDTH = 1200
@@ -326,9 +323,7 @@ export function resolveOgSpecForPathname(
 
   if (normalized.startsWith("/playgrounds/")) {
     const slug = normalized.slice("/playgrounds/".length)
-    const playground = isPlaygroundSlug(slug)
-      ? PLAYGROUND_CATALOG_BY_SLUG[slug]
-      : undefined
+    const playground = findPlayground(slug)
     if (playground) {
       return {
         pathname: normalized,

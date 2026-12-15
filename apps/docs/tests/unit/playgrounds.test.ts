@@ -249,7 +249,7 @@ describe("Pure playground modules router/Fumadocs isolation", () => {
 })
 
 describe("/playgrounds/* route registration, prerendering, meta, and SSR", () => {
-  it("registers and prerenders /playgrounds and all 4 /playgrounds/<slug> routes", () => {
+  it("registers and prerenders /playgrounds and all /playgrounds/<slug> routes", () => {
     const routePaths = routeConfig.map((entry) => entry.path)
     expect(routePaths).toContain("playgrounds")
     expect(routePaths).toContain("playgrounds/:slug")
@@ -260,7 +260,7 @@ describe("/playgrounds/* route registration, prerendering, meta, and SSR", () =>
     }
   })
 
-  it("emits WebApplication + BreadcrumbList JSON-LD meta for /playgrounds and all 4 playground slugs, and noindex for unknown slugs", () => {
+  it("emits WebApplication + BreadcrumbList JSON-LD meta for /playgrounds and all playground slugs, and noindex for unknown slugs", () => {
     const indexMeta = playgroundsIndexMeta()
     const indexLd = indexMeta.filter(
       (entry): entry is { "script:ld+json": Record<string, unknown> } =>

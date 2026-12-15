@@ -10,6 +10,7 @@ import { findUnexpandedCustomTags } from "../../../src/build/custom-mdx-tags.mjs
 import { createMockHttp } from "../infra/mock-http"
 import { handleDevLlmsRequest } from "../../../src/build/dev-llms-middleware"
 import { handleDevSeoRequest } from "../../../src/build/dev-seo-middleware"
+import { deriveDefaultExpectedInventory } from "../../../scripts/lib/expected-routes.mjs"
 import { getPublicPrerenderRoutes } from "../../../src/build/docs-routes"
 import type {
   LlmsDocPageLike,
@@ -127,7 +128,7 @@ describe("astra:F23 — Dev SEO routes, 404 on unknown OG PNGs, and playground O
     expect(renderCard).not.toHaveBeenCalled()
   })
 
-  it("resolves /playgrounds and /playgrounds/<slug> OG metadata from PLAYGROUND_CATALOG_BY_SLUG", () => {
+  it("resolves /playgrounds and /playgrounds/<slug> OG metadata from the playground catalog", () => {
     const indexSpec = resolveOgSpecForPathname("/playgrounds")
     expect(indexSpec.eyebrow).toBe("PLAYGROUNDS")
     expect(indexSpec.title).toContain("Playground")
@@ -429,6 +430,25 @@ describe("astra:F28 — OG cache pruning preserves active concurrent .tmp- files
     expect(afterOversized.cacheHit).toBe(false)
     expect(renderNodeSpy).toHaveBeenCalledTimes(4)
   })
+})
+
+it("discovers nested MDX index and detail routes without a registry", () => {
+  const root = makeTempDir("mdx-inventory-")
+  const docs = path.join(root, "docs")
+  const section = path.join(docs, "guides", "layout")
+  fs.mkdirSync(section, { recursive: true })
+  for (const file of ["index.mdx", "grid.mdx", "ignored.md"]) {
+    fs.writeFileSync(path.join(section, file), "")
+  }
+  for (const routes of [
+    deriveDefaultExpectedInventory(root).expectedRoutes,
+    getPublicPrerenderRoutes(docs),
+  ]) {
+    expect(routes.filter((route) => route.startsWith("/docs/guides"))).toEqual([
+      "/docs/guides/layout",
+      "/docs/guides/layout/grid",
+    ])
+  }
 })
 
 describe("astra:F29 — sitemap routeToCandidateSourcePaths resolves existing files for every public prerender route", () => {

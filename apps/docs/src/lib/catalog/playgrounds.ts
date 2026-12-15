@@ -1,12 +1,4 @@
-export const PLAYGROUND_SLUGS = [
-  "adaptive",
-  "navbar",
-  "time-pickers",
-  "faceted-filter",
-  "resolution-cascade",
-] as const
-
-export type PlaygroundSlug = (typeof PLAYGROUND_SLUGS)[number]
+export type PlaygroundSlug = (typeof entries)[number]["slug"]
 
 export interface PlaygroundCatalogEntry {
   readonly slug: PlaygroundSlug
@@ -21,7 +13,7 @@ export interface PlaygroundCatalogEntry {
   readonly sourcePaths: readonly string[]
 }
 
-export const PLAYGROUND_CATALOG: readonly PlaygroundCatalogEntry[] = [
+const entries = [
   {
     slug: "adaptive",
     name: "Adaptive Composer Studio",
@@ -158,16 +150,14 @@ export const PLAYGROUND_CATALOG: readonly PlaygroundCatalogEntry[] = [
       "apps/docs/src/playgrounds/resolution-cascade-playground.tsx",
     ],
   },
-]
+] as const
 
-export const PLAYGROUND_CATALOG_BY_SLUG: Readonly<
-  Record<PlaygroundSlug, PlaygroundCatalogEntry>
-> = Object.fromEntries(
-  PLAYGROUND_CATALOG.map((entry) => [entry.slug, entry]),
-) as Record<PlaygroundSlug, PlaygroundCatalogEntry>
+export const PLAYGROUND_CATALOG: readonly PlaygroundCatalogEntry[] = entries
+export const PLAYGROUND_SLUGS: readonly PlaygroundSlug[] =
+  PLAYGROUND_CATALOG.map((entry) => entry.slug)
 
-export function isPlaygroundSlug(
-  value: string | undefined,
-): value is PlaygroundSlug {
-  return value !== undefined && Object.hasOwn(PLAYGROUND_CATALOG_BY_SLUG, value)
+export function findPlayground(
+  slug: string | undefined,
+): PlaygroundCatalogEntry | undefined {
+  return PLAYGROUND_CATALOG.find((entry) => entry.slug === slug)
 }
