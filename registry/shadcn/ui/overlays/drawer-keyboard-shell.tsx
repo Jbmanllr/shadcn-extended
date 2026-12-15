@@ -15,7 +15,6 @@ export interface DrawerKeyboardShellRenderProps {
   readonly surface: "drawer"
 }
 
-/** Props for `<DrawerKeyboardShell>`. */
 export interface DrawerKeyboardShellProps extends Omit<
   DrawerPrimitive.Popup.Props,
   "className" | "children"
@@ -40,7 +39,6 @@ export interface DrawerKeyboardShellProps extends Omit<
     ReactNode | ((ctx: DrawerKeyboardShellRenderProps) => ReactNode) | undefined
 }
 
-/** Props for `<DrawerKeyboardShellBody>`. */
 export type DrawerKeyboardShellBodyProps = ComponentProps<"div">
 
 const DRAWER_REDUCED_MOTION_CLASS =

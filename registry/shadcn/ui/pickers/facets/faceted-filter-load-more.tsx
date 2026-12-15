@@ -5,6 +5,7 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
+  useMemo,
   useRef,
   type ComponentProps,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -155,17 +156,8 @@ export function FacetedFilterLoadMore({
   } | null>(null)
   const activeSyncCleanupRef = useRef<(() => void) | null>(null)
 
-  const liveStateRef = useRef({
-    hasMore: queryState.hasMore,
-    isLoading: queryState.isLoading,
-    isLoadingMore: queryState.isLoadingMore,
-    hasLoadMoreError: queryState.hasLoadMoreError,
-    disabled: state.disabled,
-    inputValue: queryState.inputValue,
-    leafCount: currentLeafCount,
-  })
-  useIsomorphicLayoutEffect(() => {
-    liveStateRef.current = {
+  const liveState = useMemo(
+    () => ({
       hasMore: queryState.hasMore,
       isLoading: queryState.isLoading,
       isLoadingMore: queryState.isLoadingMore,
@@ -173,16 +165,21 @@ export function FacetedFilterLoadMore({
       disabled: state.disabled,
       inputValue: queryState.inputValue,
       leafCount: currentLeafCount,
-    }
-  }, [
-    currentLeafCount,
-    queryState.hasLoadMoreError,
-    queryState.hasMore,
-    queryState.inputValue,
-    queryState.isLoading,
-    queryState.isLoadingMore,
-    state.disabled,
-  ])
+    }),
+    [
+      currentLeafCount,
+      queryState.hasLoadMoreError,
+      queryState.hasMore,
+      queryState.inputValue,
+      queryState.isLoading,
+      queryState.isLoadingMore,
+      state.disabled,
+    ],
+  )
+  const liveStateRef = useRef(liveState)
+  useIsomorphicLayoutEffect(() => {
+    liveStateRef.current = liveState
+  }, [liveState])
 
   useEffect(() => {
     return () => {
