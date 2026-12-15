@@ -9,11 +9,6 @@ export interface ServerE2eState {
   stderr: string
 }
 
-export interface WaitForServerReadyOptions {
-  readonly validateResponse?:
-    ((response: Response) => boolean | Promise<boolean>) | undefined
-}
-
 export interface RunCommandOptions {
   readonly cwd: string
   readonly env: NodeJS.ProcessEnv
@@ -33,8 +28,6 @@ export interface RunServerE2eOptions {
   readonly defaultSpec: string
   readonly extraArgs?: readonly string[] | undefined
   readonly readyTimeoutMs?: number | undefined
-  readonly validateResponse?:
-    ((response: Response) => boolean | Promise<boolean>) | undefined
 }
 
 export function resolvePackageBinEntry(
@@ -47,6 +40,12 @@ export function findDistinctFreePorts(
   count: number,
   host?: string,
 ): Promise<number[]>
+
+export function createServerPlan(
+  mode: "dev" | "wrangler",
+  docsDir: string,
+  extraArgs: readonly string[],
+): Promise<RunServerE2eOptions>
 
 export function isPortInUseError(error: unknown): boolean
 
@@ -69,7 +68,6 @@ export function waitForServerReady(
   serverState: ServerE2eState,
   label: string,
   timeoutMs?: number,
-  options?: WaitForServerReadyOptions,
 ): Promise<void>
 
 export function runCommand(
