@@ -597,7 +597,6 @@ export function estimateGridRowCeiling(
     }
   }
 
-  // Case A: No auto or col-only items (all cells have explicit rowStart)
   if (autoCount === 0 && !hasColOnly) {
     return { ceiling: Math.max(minRows, maxExplicitRowEnd), extraSlots: 0 }
   }
@@ -638,7 +637,6 @@ export function estimateGridRowCeiling(
     }
   }
 
-  // Case C: Uniform auto spans (e.g., 100 two-column spans on 20 columns)
   if (
     allAutoUniformRow1 &&
     uniformAutoColSpan !== null &&

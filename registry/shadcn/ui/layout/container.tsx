@@ -2,11 +2,12 @@ import { createElement, type ComponentProps } from "react"
 
 import {
   CornerMarks,
+  CORNER_MARKS_FINISHES,
   type CornerMarksFinish,
   type CornerMarksOption,
 } from "@/components/ui/shadcn-extended/corner-marks"
 
-export const CONTAINER_ELEMENTS = [
+export const CONTAINER_ELEMENTS = Object.freeze([
   "div",
   "section",
   "article",
@@ -16,7 +17,7 @@ export const CONTAINER_ELEMENTS = [
   "main",
   "nav",
   "form",
-] as const
+] as const)
 
 export type ContainerElement = (typeof CONTAINER_ELEMENTS)[number]
 
@@ -41,35 +42,8 @@ export type ContainerProps<T extends ContainerElement = "div"> = Omit<
 > &
   ContainerOwnProps<T>
 
-const CONTAINER_ELEMENT_BY_NAME: Readonly<Record<string, ContainerElement>> = {
-  div: "div",
-  section: "section",
-  article: "article",
-  aside: "aside",
-  header: "header",
-  footer: "footer",
-  main: "main",
-  nav: "nav",
-  form: "form",
-}
-
-const CORNER_MARKS_FINISH_BY_NAME: Readonly<Record<string, CornerMarksFinish>> =
-  {
-    crosshair: "crosshair",
-    dots: "dots",
-    brackets: "brackets",
-    extend: "extend",
-    crop: "crop",
-  }
-
 function resolveContainerElement(value: unknown): ContainerElement {
-  if (
-    typeof value === "string" &&
-    Object.hasOwn(CONTAINER_ELEMENT_BY_NAME, value)
-  ) {
-    return CONTAINER_ELEMENT_BY_NAME[value]
-  }
-  return "div"
+  return CONTAINER_ELEMENTS.find((tag) => tag === value) ?? "div"
 }
 
 function resolveContainerRails(rails: unknown): string | undefined {
@@ -88,13 +62,7 @@ function resolveCornerMarksFinish(
   if (option === true) {
     return "crosshair"
   }
-  if (
-    typeof option === "string" &&
-    Object.hasOwn(CORNER_MARKS_FINISH_BY_NAME, option)
-  ) {
-    return CORNER_MARKS_FINISH_BY_NAME[option]
-  }
-  return undefined
+  return CORNER_MARKS_FINISHES.find((finish) => finish === option)
 }
 
 /**

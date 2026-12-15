@@ -617,7 +617,6 @@
     padding-block-end: inherit;
   }
 
-  /* Measure both gaps once between the first two tracks on each axis. */
   :where([data-grid-gutter])::before {
     content: "";
     position: absolute;
@@ -1592,7 +1591,6 @@
     pointer-events: none;
     visibility: hidden;
   }
-  /* Resolve the end padding once for all marks and priority probes. */
   :where(
     [data-grid-mark-probe="padding"],
     [data-grid-mark-probe="padding"] > span
