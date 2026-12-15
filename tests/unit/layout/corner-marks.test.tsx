@@ -20,7 +20,6 @@ import {
   normalizeCssFragment,
   serializeManifestCssTree,
 } from "../../../scripts/lib/css-syntax.mjs"
-import { validateManifestCssMirrorSync } from "../../../scripts/lib/governance-invariants.mjs"
 import { ROOT_DIR } from "../../../scripts/lib/registry-scan.mjs"
 import {
   measureFlight,
@@ -29,6 +28,7 @@ import {
   clientGzip9Bytes,
 } from "../../setup/layout/production"
 import { getAssembledRegistryMap } from "../../setup/registry-test-helpers"
+import { checkCssMirrors } from "./css-mirrors"
 
 const MANIFEST_REL = "registry/shadcn/ui/layout/corner-marks.manifest.json"
 const MANIFEST_PATH = path.join(ROOT_DIR, MANIFEST_REL)
@@ -274,22 +274,12 @@ export function DecoratedControl() {
       },
     ])
 
-    const indexCss = fs.readFileSync(
-      path.join(ROOT_DIR, "src/index.css"),
-      "utf8",
-    )
-    const docsCss = fs.readFileSync(
-      path.join(ROOT_DIR, "apps/docs/src/app.css"),
-      "utf8",
-    )
-    const entry = [{ relPath: MANIFEST_REL, item: manifest }]
-
-    expect(validateManifestCssMirrorSync(entry, indexCss)).toEqual([])
-    expect(
-      validateManifestCssMirrorSync(entry, docsCss, {
-        indexCssPath: "apps/docs/src/app.css",
-      }),
-    ).toEqual([])
+    const {
+      indexCss,
+      docsCss,
+      errors: mirrorErrors,
+    } = checkCssMirrors([{ relPath: MANIFEST_REL, item: manifest }])
+    expect(mirrorErrors).toEqual([])
 
     // Exact rule multiplicity = 1 (catches duplicated CSS blocks before selector merging)
     const expectedSelectors = collectManifestCssSelectors(manifest.css)
@@ -317,7 +307,6 @@ export function DecoratedControl() {
     )
     expect(dupCounts.get(normalizeCssFragment(bracketsSelector))).toBe(2)
 
-    // Capability isolation: zero deps, zero other layout items, zero Sheet
     expect(ALL_CAPABILITY_ISOLATION_RULES).toHaveProperty("corner-marks")
     const itemsByName = getAssembledRegistryMap()
     const graph = resolveTransitiveRegistryGraph(

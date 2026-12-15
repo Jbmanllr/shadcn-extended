@@ -1,5 +1,5 @@
 import { Profiler, useEffect, useRef, useState } from "react"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, server, userEvent } from "vitest/browser"
 
@@ -33,12 +33,12 @@ import {
   nextFrames,
   parsePx,
   pressTab,
-  resetEmulation,
   scrollElementTo,
   scrollWindowTo,
   supportsCdp,
   supportsLayoutShiftObserver,
 } from "../../../setup/browser-helpers"
+import { resetNavbarEnvironment } from "./navbar-environment"
 
 interface LayoutShiftAttribution {
   readonly node: Node | null
@@ -52,13 +52,7 @@ interface LayoutShiftEntry extends PerformanceEntry {
   readonly sources?: readonly LayoutShiftAttribution[]
 }
 
-afterEach(async () => {
-  vi.restoreAllMocks()
-  window.scrollTo({ top: 0, behavior: "instant" })
-  await resetEmulation()
-  await page.viewport(1280, 800)
-  await nextFrames(2)
-})
+afterEach(resetNavbarEnvironment)
 
 describe("Navbar Layout & Scroll", () => {
   it("proves zero CLS via PerformanceObserver (guarded by supportedEntryTypes) across all four Edge Directions", async (context) => {
@@ -480,18 +474,14 @@ describe("Navbar Layout & Scroll", () => {
       )
     }
 
-    const { rerender } = await render(
-      <NavbarProvider
-        edge={{ base: "bottom", md: "left" }}
-        preset={{ base: "floating-pill", md: "rail" }}
-        landmark="navigation"
-        safeArea={false}
-      >
+    function indicatorProbe(indicatorActivePolicy?: "rest") {
+      return (
         <NavbarLayout>
           <Navbar data-testid="navbar" aria-label="Workspace">
             <NavbarContent data-testid="content">
               <NavbarBrand>Acme</NavbarBrand>
               <NavbarNav
+                indicatorActivePolicy={indicatorActivePolicy}
                 onIndicatorChange={(state) => {
                   indicatorEvents.push(state)
                 }}
@@ -527,6 +517,17 @@ describe("Navbar Layout & Scroll", () => {
             </main>
           </NavbarInset>
         </NavbarLayout>
+      )
+    }
+
+    const { rerender } = await render(
+      <NavbarProvider
+        edge={{ base: "bottom", md: "left" }}
+        preset={{ base: "floating-pill", md: "rail" }}
+        landmark="navigation"
+        safeArea={false}
+      >
+        {indicatorProbe()}
       </NavbarProvider>,
     )
 
@@ -541,7 +542,6 @@ describe("Navbar Layout & Scroll", () => {
     expect(initialNavbarEl.getAttribute("data-edge")).toBe("bottom")
     expect(initialNavbarEl.getAttribute("data-orientation")).toBe("horizontal")
 
-    // Increment internal child state before Breakpoint transition
     await userEvent.click(page.getByTestId("stateful-probe"))
     await expect
       .element(page.getByTestId("stateful-probe"))
@@ -552,7 +552,6 @@ describe("Navbar Layout & Scroll", () => {
 
     indicatorEvents.length = 0
 
-    // Transition 1: bottom (390px) -> left rail (1024px)
     await page.viewport(1024, 768)
     await expect
       .element(page.getByTestId("navbar"))
@@ -568,14 +567,12 @@ describe("Navbar Layout & Scroll", () => {
     expect(initialNavbarEl.getAttribute("data-orientation")).toBe("vertical")
     expect(initialNavbarEl.getAttribute("data-rail-mode")).toBe("collapsed")
 
-    // Indicator snapped instantaneously onto vertical item 2 (y > 20)
     expect(indicatorEvents.some((ev) => ev.visible && ev.instant)).toBe(true)
     const desktopRailY = parsePx(
       listEl.style.getPropertyValue("--nav-indicator-y"),
     )
     expect(desktopRailY).toBeGreaterThan(20)
 
-    // Transition 2: single-tree bottom <-> top
     await page.viewport(390, 844)
     await expect
       .element(page.getByTestId("navbar"))
@@ -589,47 +586,7 @@ describe("Navbar Layout & Scroll", () => {
         landmark="navigation"
         safeArea={false}
       >
-        <NavbarLayout>
-          <Navbar data-testid="navbar" aria-label="Workspace">
-            <NavbarContent data-testid="content">
-              <NavbarBrand>Acme</NavbarBrand>
-              <NavbarNav
-                indicatorActivePolicy="rest"
-                onIndicatorChange={(state) => {
-                  indicatorEvents.push(state)
-                }}
-              >
-                <NavbarList data-testid="list">
-                  <NavbarItem>
-                    <NavbarLink
-                      href="#home"
-                      onClick={(event) => event.preventDefault()}
-                    >
-                      <svg aria-hidden="true" viewBox="0 0 16 16" />
-                      <NavbarLabel>Home</NavbarLabel>
-                    </NavbarLink>
-                  </NavbarItem>
-                  <NavbarItem>
-                    <NavbarLink
-                      data-testid="active-link"
-                      href="#projects"
-                      active
-                      onClick={(event) => event.preventDefault()}
-                    >
-                      <svg aria-hidden="true" viewBox="0 0 16 16" />
-                      <StatefulNavProbe />
-                    </NavbarLink>
-                  </NavbarItem>
-                </NavbarList>
-              </NavbarNav>
-            </NavbarContent>
-          </Navbar>
-          <NavbarInset>
-            <main style={{ height: 1200 }}>
-              <h1>Adaptive body</h1>
-            </main>
-          </NavbarInset>
-        </NavbarLayout>
+        {indicatorProbe("rest")}
       </NavbarProvider>,
     )
 
@@ -1425,7 +1382,6 @@ describe("Navbar Layout & Scroll", () => {
     expect(parsePx(afterStyle.width)).toBeGreaterThanOrEqual(44)
     expect(parsePx(afterStyle.height)).toBeGreaterThanOrEqual(44)
 
-    // Dispatch touch tap inside the expanded 44x44 coarse hit target
     const rect = linkEl.getBoundingClientRect()
     const frameRect = window.frameElement?.getBoundingClientRect()
     const tapX = (frameRect?.left ?? 0) + rect.left + rect.width / 2

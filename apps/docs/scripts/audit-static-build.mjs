@@ -7,6 +7,7 @@ import { validatePngBuffer } from "../src/lib/seo/png-validator.ts"
 import {
   isIndexableSite,
   resolveSiteConfigFromEnv,
+  sameRegistryDependencyName,
 } from "../src/lib/site-config-core.mjs"
 import {
   auditBuiltCssThemeTokens,
@@ -280,30 +281,6 @@ function parseHeadersRules(content) {
 
 function isPlainRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value)
-}
-
-function extractSameRegistryDepName(dep, siteConfig) {
-  if (typeof dep !== "string" || dep.length === 0) {
-    return null
-  }
-  const cleanOrigin = siteConfig.registryOrigin.replace(/\/+$/, "")
-  const originPrefix = `${cleanOrigin}/r/`
-  if (dep.startsWith(originPrefix) && dep.endsWith(".json")) {
-    return dep.slice(originPrefix.length, -".json".length)
-  }
-
-  const depPrefix = siteConfig.registryDepPrefix.replace(/\/+$/, "")
-  if (
-    (depPrefix.startsWith("http://") || depPrefix.startsWith("https://")) &&
-    dep.startsWith(`${depPrefix}/`) &&
-    dep.endsWith(".json")
-  ) {
-    return dep.slice(`${depPrefix}/`.length, -".json".length)
-  }
-  if (depPrefix.startsWith("@") && dep.startsWith(`${depPrefix}/`)) {
-    return dep.slice(`${depPrefix}/`.length)
-  }
-  return null
 }
 
 function validateRegistryItemPayload(parsed, expectedName, relPosix, errors) {
@@ -618,24 +595,43 @@ function auditLazyChunkIsolation(clientDir, emittedRouteHtmlPaths, errors) {
   }
 }
 
-export function auditStaticBuild(options = {}) {
-  const clientDir = options.clientDir ?? DEFAULT_CLIENT_DIR
-  const isDefaultBuild =
-    path.resolve(clientDir) === path.resolve(DEFAULT_CLIENT_DIR)
-  const siteConfig = resolveSiteConfigFromEnv(options.env ?? process.env)
-  const indexable = isIndexableSite(siteConfig)
-  const errors = []
+function parseArtifact(text, source, errors) {
+  try {
+    return JSON.parse(text)
+  } catch {
+    errors.push(`Invalid JSON in /${source}`)
+    return undefined
+  }
+}
 
-  const defaultInventory = isDefaultBuild
-    ? deriveDefaultExpectedInventory(ROOT_DIR)
-    : null
+function auditDependencies(item, source, emitted, siteConfig, errors) {
+  const dependencies = item.registryDependencies
+  if (dependencies === undefined) return
+  if (
+    !Array.isArray(dependencies) ||
+    dependencies.some((dep) => typeof dep !== "string" || !dep.trim())
+  ) {
+    errors.push(
+      `Invalid registryDependencies in ${source}: expected an array of non-empty strings`,
+    )
+    return
+  }
+  for (const dep of dependencies) {
+    let name
+    try {
+      name = sameRegistryDependencyName(dep.trim(), siteConfig)
+    } catch (error) {
+      errors.push(`${error.message} in ${source}`)
+      continue
+    }
+    if (name && !emitted.has(name))
+      errors.push(
+        `Unresolved same-registry dependency "${dep}" in ${source}: missing /r/${name}.json`,
+      )
+  }
+}
 
-  const expectedRoutes = options.expectedRoutes
-    ? [...options.expectedRoutes]
-    : defaultInventory
-      ? defaultInventory.expectedRoutes
-      : CORE_PUBLIC_ROUTES
-
+function auditOutputFiles(allFiles, expectedRoutes, stats, errors) {
   // Only recipe detail pages have a loader. Their HTML is required below.
   const missingRecipeData = new Set(
     RECIPE_DETAIL_ROUTES.filter((route) => expectedRoutes.includes(route)).map(
@@ -643,41 +639,6 @@ export function auditStaticBuild(options = {}) {
     ),
   )
 
-  const expectedPreviewRoutes = options.expectedPreviewRoutes
-    ? [...options.expectedPreviewRoutes]
-    : defaultInventory
-      ? defaultInventory.expectedPreviewRoutes
-      : null
-
-  const expectedRegistryItems = options.expectedRegistryItems
-    ? [...options.expectedRegistryItems]
-    : defaultInventory
-      ? defaultInventory.expectedRegistryItems
-      : null
-
-  const stats = {
-    totalFiles: 0,
-    maxFileBytes: 0,
-    ogCount: 0,
-    totalOgBytes: 0,
-    sitemapUrls: 0,
-    publicHtmlRoutes: 0,
-    markdownFiles: 0,
-    registryItems: 0,
-  }
-
-  if (!fs.existsSync(clientDir)) {
-    return {
-      ok: false,
-      errors: [`Missing static build output directory: ${clientDir}`],
-      stats,
-    }
-  }
-
-  const allFiles = walkAllFiles(clientDir)
-  stats.totalFiles = allFiles.length
-
-  // 1. Cloudflare file-count and single-file-size caps
   if (allFiles.length > CLOUDFLARE_MAX_FILES) {
     errors.push(
       `Total static files (${allFiles.length}) exceed Cloudflare cap (${CLOUDFLARE_MAX_FILES})`,
@@ -709,8 +670,9 @@ export function auditStaticBuild(options = {}) {
   for (const missing of missingRecipeData) {
     errors.push(`Missing recipe loader data: ${missing}`)
   }
+}
 
-  // 2. Static 404 hygiene (zero 404/ dir, zero __spa-fallback.html, valid stamped 404.html)
+function auditStatic404(clientDir, errors) {
   if (fs.existsSync(path.join(clientDir, "404"))) {
     errors.push("Leftover build/client/404/ directory must be deleted")
   }
@@ -736,8 +698,16 @@ export function auditStaticBuild(options = {}) {
       errors.push('404.html must omit <link rel="canonical">')
     }
   }
+}
 
-  // 3. Registry parity, schema integrity, same-registry dependency closure & zero GitHub leaks
+function auditRegistry({
+  clientDir,
+  allFiles,
+  expectedRegistryItems,
+  siteConfig,
+  stats,
+  errors,
+}) {
   const emittedRegistryItemNames = new Set()
   const rItemFiles = allFiles.filter(
     (file) =>
@@ -764,8 +734,8 @@ export function auditStaticBuild(options = {}) {
     }
     const rootText = rootBuf.toString("utf8")
     auditJsonGithubPrefixes(rootText, "registry.json", errors)
-    try {
-      const parsed = JSON.parse(rootText)
+    const parsed = parseArtifact(rootText, "registry.json", errors)
+    if (parsed !== undefined) {
       if (
         !isPlainRecord(parsed) ||
         !Array.isArray(parsed.items) ||
@@ -786,14 +756,13 @@ export function auditStaticBuild(options = {}) {
               `Missing hosted registry item JSON: /r/${item.name}.json`,
             )
           }
-          for (const dep of item.registryDependencies ?? []) {
-            const depName = extractSameRegistryDepName(dep, siteConfig)
-            if (depName && !emittedRegistryItemNames.has(depName)) {
-              errors.push(
-                `Unresolved same-registry dependency "${dep}" in /registry.json item "${item.name}": missing /r/${depName}.json`,
-              )
-            }
-          }
+          auditDependencies(
+            item,
+            `/registry.json item "${item.name}"`,
+            emittedRegistryItemNames,
+            siteConfig,
+            errors,
+          )
         }
         if (expectedRegistryItems) {
           for (const expectedName of expectedRegistryItems) {
@@ -805,8 +774,6 @@ export function auditStaticBuild(options = {}) {
           }
         }
       }
-    } catch {
-      errors.push("Invalid JSON in /registry.json")
     }
   }
 
@@ -818,41 +785,35 @@ export function auditStaticBuild(options = {}) {
         continue
       }
       const expectedName = file.relPosix.slice("r/".length, -".json".length)
-      try {
-        const parsed = JSON.parse(content)
-        validateRegistryItemPayload(parsed, expectedName, file.relPosix, errors)
-        if (
-          isPlainRecord(parsed) &&
-          Array.isArray(parsed.registryDependencies)
-        ) {
-          for (const dep of parsed.registryDependencies) {
-            const depName = extractSameRegistryDepName(dep, siteConfig)
-            if (depName && !emittedRegistryItemNames.has(depName)) {
-              errors.push(
-                `Unresolved same-registry dependency "${dep}" in /${file.relPosix}: missing /r/${depName}.json`,
-              )
-            }
-          }
-        }
-      } catch {
-        errors.push(`Invalid JSON in /${file.relPosix}`)
-      }
+      const parsed = parseArtifact(content, file.relPosix, errors)
+      if (parsed === undefined) continue
+      validateRegistryItemPayload(parsed, expectedName, file.relPosix, errors)
+      if (isPlainRecord(parsed))
+        auditDependencies(
+          parsed,
+          `/${file.relPosix}`,
+          emittedRegistryItemNames,
+          siteConfig,
+          errors,
+        )
     }
   }
+}
 
-  // 4. LLM, search index, dual-prefix leak & Markdown unexpanded tag checks
+function auditTextArtifacts(clientDir, allFiles, stats, errors) {
   const searchJsonPath = path.join(clientDir, "api", "search.json")
   if (!fs.existsSync(searchJsonPath)) {
     errors.push("Missing /api/search.json")
   } else {
     const searchJsonContent = fs.readFileSync(searchJsonPath, "utf8")
     auditMarkdownGithubPrefixes(searchJsonContent, "api/search.json", errors)
-    try {
-      const parsedSearch = JSON.parse(searchJsonContent)
+    const parsedSearch = parseArtifact(
+      searchJsonContent,
+      "api/search.json",
+      errors,
+    )
+    if (parsedSearch !== undefined)
       validateSearchIndexPayload(parsedSearch, errors)
-    } catch {
-      errors.push("Invalid JSON in /api/search.json")
-    }
   }
 
   const auditedTextArtifacts = new Set()
@@ -894,8 +855,9 @@ export function auditStaticBuild(options = {}) {
       )
     }
   }
+}
 
-  // 5. OG PNG verification (full chunk-stream & CRC32 validation + dimensions + size caps)
+function auditOgImages(allFiles, stats, errors) {
   const ogFiles = allFiles.filter(
     (f) => f.relPosix.startsWith("og/") && f.relPosix.endsWith(".png"),
   )
@@ -926,8 +888,9 @@ export function auditStaticBuild(options = {}) {
       `Total /og/ size (${totalOgBytes} bytes) must be < 3 MiB (${OG_MAX_TOTAL_BYTES} bytes)`,
     )
   }
+}
 
-  // 6. Preview routes existence, noindex + no canonical
+function auditPreviews(allFiles, expectedPreviewRoutes, errors) {
   const previewHtmlFiles = allFiles.filter(
     (f) => f.relPosix.startsWith("preview/") && f.relPosix.endsWith(".html"),
   )
@@ -962,8 +925,17 @@ export function auditStaticBuild(options = {}) {
       }
     }
   }
+}
 
-  // 7. Public HTML routes, canonicals, JSON-LD, anti-FOUC head script, markdown alternates, and 1:1 sitemap.xml parity
+function auditPublicRoutes({
+  clientDir,
+  allFiles,
+  expectedRoutes,
+  siteConfig,
+  indexable,
+  stats,
+  errors,
+}) {
   const publicHtmlFiles = allFiles.filter((f) => {
     if (!f.relPosix.endsWith(".html")) return false
     if (f.relPosix === "404.html" || f.relPosix === "__spa-fallback.html")
@@ -1108,7 +1080,10 @@ export function auditStaticBuild(options = {}) {
     }
   }
 
-  // 8. /robots.txt contract
+  return { linkedCssRelPaths, emittedRouteHtmlPaths }
+}
+
+function auditRobots(clientDir, siteConfig, indexable, errors) {
   const robotsPath = path.join(clientDir, "robots.txt")
   if (!fs.existsSync(robotsPath)) {
     errors.push("Missing /robots.txt")
@@ -1123,14 +1098,87 @@ export function auditStaticBuild(options = {}) {
       )
     }
   }
+}
 
-  // 9. _headers contract
+export function auditStaticBuild(options = {}) {
+  const clientDir = options.clientDir ?? DEFAULT_CLIENT_DIR
+  const isDefaultBuild =
+    path.resolve(clientDir) === path.resolve(DEFAULT_CLIENT_DIR)
+  const siteConfig = resolveSiteConfigFromEnv(options.env ?? process.env)
+  const indexable = isIndexableSite(siteConfig)
+  const errors = []
+
+  const defaultInventory = isDefaultBuild
+    ? deriveDefaultExpectedInventory(ROOT_DIR)
+    : null
+
+  const expectedRoutes = options.expectedRoutes
+    ? [...options.expectedRoutes]
+    : defaultInventory
+      ? defaultInventory.expectedRoutes
+      : CORE_PUBLIC_ROUTES
+
+  const expectedPreviewRoutes = options.expectedPreviewRoutes
+    ? [...options.expectedPreviewRoutes]
+    : defaultInventory
+      ? defaultInventory.expectedPreviewRoutes
+      : null
+
+  const expectedRegistryItems = options.expectedRegistryItems
+    ? [...options.expectedRegistryItems]
+    : defaultInventory
+      ? defaultInventory.expectedRegistryItems
+      : null
+
+  const stats = {
+    totalFiles: 0,
+    maxFileBytes: 0,
+    ogCount: 0,
+    totalOgBytes: 0,
+    sitemapUrls: 0,
+    publicHtmlRoutes: 0,
+    markdownFiles: 0,
+    registryItems: 0,
+  }
+
+  if (!fs.existsSync(clientDir)) {
+    return {
+      ok: false,
+      errors: [`Missing static build output directory: ${clientDir}`],
+      stats,
+    }
+  }
+
+  const allFiles = walkAllFiles(clientDir)
+  stats.totalFiles = allFiles.length
+
+  auditOutputFiles(allFiles, expectedRoutes, stats, errors)
+  auditStatic404(clientDir, errors)
+  auditRegistry({
+    clientDir,
+    allFiles,
+    expectedRegistryItems,
+    siteConfig,
+    stats,
+    errors,
+  })
+  auditTextArtifacts(clientDir, allFiles, stats, errors)
+  auditOgImages(allFiles, stats, errors)
+  auditPreviews(allFiles, expectedPreviewRoutes, errors)
+  const { linkedCssRelPaths, emittedRouteHtmlPaths } = auditPublicRoutes({
+    clientDir,
+    allFiles,
+    expectedRoutes,
+    siteConfig,
+    indexable,
+    stats,
+    errors,
+  })
+  auditRobots(clientDir, siteConfig, indexable, errors)
   auditHeadersFile(clientDir, errors)
 
-  // 10. Scoped built assets/*.css Tailwind theme-token declarations
   auditBuiltCssThemeTokens(allFiles, linkedCssRelPaths, errors)
 
-  // 11. Lazy chunk isolation (/, /components, /playgrounds never eagerly load recharts/shiki)
   auditLazyChunkIsolation(clientDir, emittedRouteHtmlPaths, errors)
 
   return {

@@ -207,7 +207,6 @@ describe("keyboard-shortcut-store", () => {
     expect(fake.removeCalls).toBe(0)
     expect(fake.activeListenerCount).toBe(1)
 
-    // Partial & duplicate idempotent unsubscribes keep the single listener active.
     u1()
     u1()
     u2()
@@ -217,12 +216,10 @@ describe("keyboard-shortcut-store", () => {
     fake.dispatchKeyDown({ key: "p", metaKey: true })
     expect(h3).toHaveBeenCalledTimes(1)
 
-    // Unsubscribing the last subscriber tears down the global listener cleanly.
     u3()
     expect(fake.removeCalls).toBe(1)
     expect(fake.activeListenerCount).toBe(0)
 
-    // Re-subscribing after teardown attaches a fresh listener cleanly.
     const h4 = vi.fn()
     const u4 = subscribeCommandShortcut("mod+k", h4)
     expect(fake.addCalls).toBe(2)
@@ -256,12 +253,10 @@ describe("keyboard-shortcut-store", () => {
     expect(calls).toEqual(["third"])
     expect(res1.preventDefault).toHaveBeenCalledTimes(1)
 
-    // Unsubscribing third hands priority back to second.
     uThird()
     fake.dispatchKeyDown({ key: "k", ctrlKey: true })
     expect(calls).toEqual(["third", "second"])
 
-    // Unsubscribing second hands priority back to first.
     uSecond()
     fake.dispatchKeyDown({ key: "k", ctrlKey: true })
     expect(calls).toEqual(["third", "second", "first"])
@@ -658,19 +653,16 @@ describe("keyboard-shortcut-store", () => {
     )
 
     try {
-      // Top and middle decline (leave defaultPrevented === false) -> falls through LIFO to bottom, stops before floor.
       const res1 = fake.dispatchKeyDown({ key: "Escape" })
       expect(calls).toEqual(["top", "middle", "bottom"])
       expect(res1.getDefaultPrevented()).toBe(true)
 
-      // Middle consumes -> stops before bottom and floor.
       calls.length = 0
       middleConsumes = true
       const res2 = fake.dispatchKeyDown({ key: "Escape" })
       expect(calls).toEqual(["top", "middle"])
       expect(res2.getDefaultPrevented()).toBe(true)
 
-      // Top consumes -> only top runs.
       calls.length = 0
       topConsumes = true
       const res3 = fake.dispatchKeyDown({ key: "Escape" })
@@ -873,7 +865,6 @@ describe("keyboard-shortcut-store", () => {
       })
       expect(modKHandler).toHaveBeenCalledTimes(1)
 
-      // Empty composedPath() falls back cleanly to event.target
       fake.dispatchKeyDown({
         key: "/",
         code: "Slash",
@@ -974,17 +965,14 @@ describe("keyboard-shortcut-store", () => {
     })
 
     try {
-      // Most recently registered alias ("shift+?") runs first
       fake.dispatchKeyDown({ key: "?", code: "Slash", shiftKey: true })
       expect(calls).toEqual(["shift+?"])
 
-      // Unsubscribing "shift+?" restores newer "?" ahead of older "shift+/"
       uShiftQuestion()
       calls.length = 0
       fake.dispatchKeyDown({ key: "?", code: "Slash", shiftKey: true })
       expect(calls).toEqual(["?"])
 
-      // Unsubscribing "?" restores oldest "shift+/"
       uQuestion()
       calls.length = 0
       fake.dispatchKeyDown({ key: "?", code: "Slash", shiftKey: true })

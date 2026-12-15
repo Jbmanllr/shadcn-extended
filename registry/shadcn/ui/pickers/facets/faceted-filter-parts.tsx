@@ -9,6 +9,7 @@ import {
   useId,
   useRef,
   type ComponentProps,
+  type JSX,
   type ReactNode,
   type Ref,
 } from "react"
@@ -713,9 +714,9 @@ export function FacetedFilterGroupLabel({
 
 export type FacetedFilterCollectionProps = Combobox.Collection.Props
 
-export function FacetedFilterCollection(props: FacetedFilterCollectionProps) {
-  return <Combobox.Collection {...props} />
-}
+export const FacetedFilterCollection: (
+  props: FacetedFilterCollectionProps,
+) => JSX.Element = Combobox.Collection
 
 export interface FacetedFilterSeparatorProps extends Omit<
   Combobox.Separator.Props,

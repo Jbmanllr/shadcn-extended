@@ -59,6 +59,7 @@ import {
   runAxeAudit,
   setColorTheme,
   trackRequestedJsUrls,
+  waitForFiniteAnimations,
   waitForPreviewReady,
 } from "./e2e-helpers"
 
@@ -247,6 +248,377 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
     await checkStudioForm(browser, baseUrl)
   })
 
+  it("counts Navbar and inset layout changes independently from scroll in the workbench and scenarios", async ({
+    onTestFinished,
+  }) => {
+    const session = await createMonitoredPage(browser)
+    onTestFinished(session.close)
+    const { page } = session
+    await page.goto(baseUrl + "/playgrounds/navbar", {
+      waitUntil: "networkidle",
+    })
+    const navbar = page.getByTestId("playground-navbar-render-count")
+    const inset = page.getByTestId("playground-inset-render-count")
+    const reset = page.getByRole("button", { name: "Reset Counts" })
+    const expectLayout = async () => {
+      await expect
+        .poll(async () => Number(await navbar.innerText()))
+        .toBeGreaterThan(0)
+      await expect
+        .poll(async () => Number(await inset.innerText()))
+        .toBeGreaterThan(0)
+    }
+    await expectLayout()
+    await reset.click()
+    await page
+      .locator('[aria-label="Edge Direction"]')
+      .getByText("bottom", { exact: true })
+      .click()
+    await expectLayout()
+    await reset.click()
+    await page.getByRole("button", { name: "14 Scenarios" }).click()
+    await expectLayout()
+    await reset.click()
+    await page.evaluate(() => window.scrollTo(0, 600))
+    const scrolled = page
+      .getByTestId("playground-inspector")
+      .locator("dt", { hasText: "scrolled" })
+      .locator("+ dd")
+    await expect.poll(() => scrolled.textContent()).toBe("true")
+    await expect
+      .poll(async () => Number(await navbar.innerText()))
+      .toBeGreaterThan(0)
+    expect(await inset.innerText()).toBe("0")
+    session.assertZeroErrors()
+  })
+
+  it("announces the Dialog probe's own Native Surface after choosing Popover", async ({
+    onTestFinished,
+  }) => {
+    const session = await createMonitoredPage(browser)
+    onTestFinished(session.close)
+    const { page } = session
+    await page.goto(baseUrl + "/playgrounds/resolution-cascade", {
+      waitUntil: "networkidle",
+    })
+    await page
+      .locator('[aria-label="Native Surface target"]')
+      .getByText("Popover")
+      .click()
+    await expect
+      .poll(() => page.getByTestId("cascade-live-surface").textContent())
+      .toContain("Native Surface (popover)")
+    await page.getByRole("button", { name: "Open Dialog Probe" }).click()
+    const dialog = page.getByRole("dialog", { name: "Inherited Dialog Probe" })
+    await dialog.waitFor()
+    const description = await dialog.getAttribute("aria-describedby")
+    expect(description).toBeTruthy()
+    expect(await page.locator(`[id="${description}"]`).innerText()).toContain(
+      "Resolved to Native Surface (dialog)",
+    )
+    session.assertZeroErrors()
+  })
+
+  it("copies separate components.json and .mcp.json entries from the handoff menu", async ({
+    onTestFinished,
+  }) => {
+    const session = await createMonitoredPage(browser, { grantClipboard: true })
+    onTestFinished(session.close)
+    const { page } = session
+    await page.goto(baseUrl + "/docs/components/alert-drawer", {
+      waitUntil: "networkidle",
+    })
+    await page.getByRole("button", { name: "Open AI handoff options" }).click()
+    await page.getByRole("button", { name: "MCP & llms.txt" }).click()
+    const dialog = page.getByRole("dialog", {
+      name: "MCP & llms.txt Endpoints",
+    })
+    const origin = resolveSiteConfigFromEnv(process.env).registryOrigin
+    for (const [slot, label, expected] of [
+      [
+        "registry",
+        "components.json",
+        { registries: { "@shadcn-extended": origin + "/r/{name}.json" } },
+      ],
+      [
+        "mcp",
+        ".mcp.json",
+        {
+          mcpServers: {
+            shadcn: { command: "npx", args: ["shadcn@latest", "mcp"] },
+          },
+        },
+      ],
+    ] as const) {
+      expect(await dialog.innerText()).toContain(label)
+      await dialog.locator(`[data-slot="ai-handoff-copy-${slot}"]`).click()
+      await expect
+        .poll(async () =>
+          JSON.parse(await page.evaluate(() => navigator.clipboard.readText())),
+        )
+        .toEqual(expected)
+    }
+    session.assertZeroErrors()
+  })
+
+  it("reserves editable shortcuts and keeps local component matches when the search index fails", async ({
+    onTestFinished,
+  }) => {
+    const session = await createMonitoredPage(browser)
+    onTestFinished(session.close)
+    const { page } = session
+    await page.route("**/api/search.json*", (route) => route.abort())
+    await page.goto(baseUrl + "/components", { waitUntil: "networkidle" })
+    const key = await getModShortcutKey(page)
+    const dialog = page.locator("[data-site-search-dialog]")
+    await page.evaluate(() => {
+      const editor = document.createElement("div")
+      editor.contentEditable = "true"
+      document.body.append(editor)
+      editor.focus()
+    })
+    await page.keyboard.press(key)
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
+    )
+    expect(await dialog.isVisible()).toBe(false)
+    await page
+      .locator('[data-slot="site-search-trigger"]:visible')
+      .first()
+      .focus()
+    await page.keyboard.press(key)
+    await dialog.waitFor()
+    expect(await dialog.count()).toBe(1)
+    await dialog.getByRole("combobox").fill("navbar")
+    await dialog
+      .getByText(/Full-text docs search index failed to load/)
+      .waitFor()
+    await dialog.getByText("Navbar", { exact: true }).first().waitFor()
+    expect(
+      session.consoleErrors.filter(
+        (error) => !error.includes("net::ERR_FAILED"),
+      ),
+    ).toEqual([])
+    expect(session.pageErrors).toEqual([])
+    expect(session.serverErrors).toEqual([])
+  })
+
+  it.each([
+    ["MacIntel", "⌘K"],
+    ["Win32", "Ctrl K"],
+  ])("hydrates both static 404 shortcuts for %s", async (platform, label) => {
+    const session = await createMonitoredPage(browser)
+    try {
+      const { page } = session
+      await page.addInitScript((platform) => {
+        Object.defineProperty(navigator, "platform", { value: platform })
+        Object.defineProperty(navigator, "userAgentData", { value: undefined })
+      }, platform)
+      const response = await page.goto(baseUrl + "/docs/does-not-exist", {
+        waitUntil: "networkidle",
+      })
+      expect(response?.status()).toBe(404)
+      await expect
+        .poll(() => page.locator("main kbd").allTextContents())
+        .toEqual([label, label])
+      await page.getByRole("button", { name: /Search site/ }).click()
+      await page.locator("[data-site-search-dialog]").waitFor()
+      expect(session.pageErrors).toEqual([])
+      expect(
+        session.consoleErrors.filter(
+          (error) => !error.includes("status of 404"),
+        ),
+      ).toEqual([])
+    } finally {
+      await session.close()
+    }
+  })
+
+  it("recovers a ready iframe before host hydration and after reload, ignoring sibling messages", async ({
+    onTestFinished,
+  }) => {
+    const session = await createMonitoredPage(browser)
+    onTestFinished(session.close)
+    const { page } = session
+    await page.addInitScript(() => {
+      window.addEventListener("message", (event) => {
+        if (
+          event.source === window.parent &&
+          event.data?.type === "shadcn-extended:preview-sync" &&
+          event.data.ping
+        )
+          document.documentElement.dataset.receivedPing = "true"
+        if (
+          event.source !== window.parent &&
+          event.data?.type === "shadcn-extended:preview-sync" &&
+          event.origin === location.origin
+        )
+          document.documentElement.dataset.receivedSibling = "true"
+        if (
+          window === window.parent &&
+          event.data?.type === "shadcn-extended:preview-state"
+        )
+          document.documentElement.dataset.receivedState = "true"
+      })
+    })
+    // An eager iframe can hydrate before the host attaches its message listener.
+    let releaseHost: (() => void) | undefined
+    const host = new Promise<void>((resolve) => {
+      releaseHost = resolve
+    })
+    await page.route("**/*.js", async (route) => {
+      if (route.request().frame() === page.mainFrame()) await host
+      await route.continue()
+    })
+    try {
+      await page.goto(baseUrl, { waitUntil: "commit" })
+      await page
+        .locator("html[data-received-state]")
+        .waitFor({ state: "attached", timeout: 10000 })
+    } finally {
+      releaseHost?.()
+    }
+    const preview = page.locator('[data-demo="landing-hero"]')
+    await waitForPreviewReady(preview)
+    const frame = preview.frameLocator("iframe")
+    const root = frame.locator("html[data-received-ping]")
+    await root.waitFor({ state: "attached" })
+    await preview.locator('[data-slot="preview-overrides-trigger"]').click()
+    await page.locator('[data-override-dir="rtl"]').click()
+    await page.keyboard.press("Escape")
+    await expect.poll(() => root.getAttribute("dir")).toBe("rtl")
+    const reloaded = page.waitForEvent("framenavigated", (f) =>
+      f.url().includes("/preview/landing-hero"),
+    )
+    await preview
+      .locator("iframe")
+      .evaluate((iframe: HTMLIFrameElement) =>
+        iframe.contentWindow?.location.reload(),
+      )
+    await reloaded
+    await expect.poll(() => root.getAttribute("dir")).toBe("rtl")
+
+    // Use a real same-origin sibling. Its message precedes the parent's input
+    // change, which proves that the new frame is processing sync events.
+    await preview
+      .locator("iframe")
+      .evaluate(async (iframe: HTMLIFrameElement) => {
+        const sibling = document.createElement("iframe")
+        sibling.hidden = true
+        sibling.srcdoc =
+          '<script>parent.document.querySelector("[data-demo=landing-hero] iframe").contentWindow.postMessage({type:"shadcn-extended:preview-sync",dir:"ltr"},parent.location.origin)</script>'
+        const loaded = new Promise<void>((resolve) => {
+          sibling.onload = () => resolve()
+        })
+        document.body.append(sibling)
+        await loaded
+        iframe.contentWindow?.postMessage(
+          { type: "shadcn-extended:preview-sync", inputCapability: "coarse" },
+          location.origin,
+        )
+      })
+    await expect
+      .poll(() => root.getAttribute("data-simulated-input"))
+      .toBe("coarse")
+    expect(await root.getAttribute("data-received-sibling")).toBe("true")
+    expect(await root.getAttribute("dir")).toBe("rtl")
+    session.assertZeroErrors()
+  })
+
+  it("uses the iframe media query Breakpoint for the host resize handle when width estimates disagree", async ({
+    onTestFinished,
+  }) => {
+    const session = await createMonitoredPage(browser)
+    onTestFinished(session.close)
+    const { page } = session
+    await page.goto(baseUrl, { waitUntil: "networkidle" })
+    const preview = page.locator('[data-demo="landing-hero"]')
+    await waitForPreviewReady(preview)
+    await preview.locator('[data-breakpoint-preset="lg"]').click()
+    const handle = preview.locator('[data-slot="preview-resize-handle"]')
+    await expect
+      .poll(() => handle.getAttribute("aria-valuetext"))
+      .toBe("1024 pixels (lg)")
+    // Keep both width estimates at 1024px while the live media queries cross to base.
+    await preview.locator("iframe").evaluate((iframe: HTMLIFrameElement) => {
+      Object.defineProperty(iframe.contentWindow, "innerWidth", { value: 1024 })
+      iframe.style.width = "390px"
+    })
+    await expect
+      .poll(() => handle.getAttribute("aria-valuetext"))
+      .toBe("1024 pixels (base)")
+    expect(
+      await preview
+        .frameLocator("iframe")
+        .locator("html")
+        .evaluate(() => matchMedia("(min-width: 40rem)").matches),
+    ).toBe(false)
+    session.assertZeroErrors()
+  })
+
+  it("sizes menus and Selection Commit controls for coarse and fine input while preserving Drawer and Sheet targets", async ({
+    onTestFinished,
+  }) => {
+    const session = await createMonitoredPage(browser)
+    onTestFinished(session.close)
+    const { page } = session
+    for (const input of ["coarse", "fine"]) {
+      await page.goto(baseUrl + "/preview/menu-list-demo?input=" + input)
+      await page
+        .locator(`html[data-simulated-input="${input}"]`)
+        .waitFor({ state: "attached" })
+      const { menu, actions } = await page.evaluate(() => {
+        const fixture = document.body.appendChild(document.createElement("div"))
+        // An unstyled button already has a zero minimum in this layout.
+        // Give each menu slot a conflicting baseline to exercise the fine reset.
+        fixture.id = "input-fixture"
+        const style = fixture.appendChild(document.createElement("style"))
+        style.textContent =
+          ":where(#input-fixture) > button { min-height: 17px }"
+        // Start with the opposite inherited target so missing rules are observable.
+        fixture.style.setProperty(
+          "--selection-commit-action-min",
+          document.documentElement.dataset.simulatedInput === "fine"
+            ? "2.75rem"
+            : "auto",
+        )
+        const menu: Record<string, string> = {}
+        const actions: Record<string, string> = {}
+        function control(slot: string) {
+          const button = fixture.appendChild(document.createElement("button"))
+          button.dataset.slot = slot
+          return button
+        }
+        for (const family of ["dropdown-menu", "context-menu", "menubar"]) {
+          const items = ["item", "checkbox-item", "radio-item", "sub-trigger"]
+          if (family === "menubar") items.push("trigger")
+          for (const item of items) {
+            const slot = family + "-" + item
+            menu[slot] = getComputedStyle(control(slot)).minHeight
+          }
+        }
+        for (const surface of ["native", "drawer", "sheet"]) {
+          for (const action of ["apply", "cancel", "clear", "reset"]) {
+            const button = control("selection-commit-" + action)
+            button.dataset.surface = surface
+            button.style.minHeight = "var(--selection-commit-action-min)"
+            actions[surface + "-" + action] = getComputedStyle(button).minHeight
+          }
+        }
+        fixture.remove()
+        return { menu, actions }
+      })
+      for (const [slot, height] of Object.entries(menu))
+        expect(height, slot).toBe(input === "fine" ? "0px" : "44px")
+      for (const [slot, height] of Object.entries(actions))
+        expect(height, slot).toBe(
+          input === "fine" && slot.startsWith("native") ? "0px" : "44px",
+        )
+    }
+    session.assertZeroErrors()
+  })
+
   it("Journey 1 (/): zero console/axe errors, live /preview/landing-hero Breakpoint & Input Capability adaptation, and theme sync", async () => {
     const session = await createMonitoredPage(browser)
     try {
@@ -272,7 +644,6 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         '[data-slot="component-preview"][data-demo="landing-hero"] iframe',
       )
 
-      // 1. base (375px) -> Drawer
       await preview.locator('[data-breakpoint-preset="base"]').click()
       await expect
         .poll(
@@ -291,7 +662,6 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         .locator('[data-slot="drawer-popup"]')
         .waitFor({ state: "hidden" })
 
-      // 2. sm (640px) -> Sheet
       await preview.locator('[data-breakpoint-preset="sm"]').click()
       await expect
         .poll(
@@ -310,7 +680,6 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         .locator('[data-slot="sheet-content"]')
         .waitFor({ state: "hidden" })
 
-      // 3. lg (1024px) -> Native Surface (Dialog)
       await preview.locator('[data-breakpoint-preset="lg"]').click()
       await expect
         .poll(
@@ -329,7 +698,6 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         .locator('[data-slot="dialog-content"]')
         .waitFor({ state: "hidden" })
 
-      // 4. Input Capability adaptation (Coarse Touch vs Fine Pointer)
       await preview.locator('[data-input-option="coarse"]').click()
       await expect
         .poll(
@@ -366,7 +734,6 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
           .count(),
       ).toBe(0)
 
-      // Dark-mode axe-core check on landing page
       await setColorTheme(page, "dark")
       await runAxeAudit(page, { label: "Landing (/) dark" })
 
@@ -422,7 +789,6 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         .poll(async () => page.locator("[data-component-card]").count())
         .toBe(CATALOG_STATS.publicComponents)
 
-      // ⌘K opens site search with zero shortcut leak (tests both catalog quick-match and /api/search.json prose index)
       const shortcutKey = await getModShortcutKey(page)
       await page.keyboard.press(shortcutKey)
       const searchDialog = page.locator("[data-site-search-dialog]")
@@ -434,7 +800,6 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         .poll(async () => (await searchDialog.textContent()) ?? "")
         .toContain("Action Bar")
 
-      // Search indexed prose from the date and time guide.
       await searchInput.fill("disambiguation")
       await expect
         .poll(async () => (await searchDialog.textContent()) ?? "", {
@@ -492,7 +857,6 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       })
       expect(cls).toBe(0)
 
-      // PM-aware Copy CLI: Registry card matches exact formatRegistryAddCommand (full origin in URL mode, exact prefix in namespace mode)
       const siteConfig = resolveSiteConfigFromEnv(process.env)
       const expectedCliCommand = formatRegistryAddCommand(
         "menu-list",
@@ -514,7 +878,6 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       )
       expect(copiedText).toBe(expectedCliCommand)
 
-      // localStorage bookmarks persistence & filter
       const bookmarkBtn = menuCard.locator('[data-action="toggle-bookmark"]')
       await bookmarkBtn.click()
       await expect
@@ -535,7 +898,6 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       await setColorTheme(page, "dark")
       await runAxeAudit(page, { label: "Catalog (/components) dark" })
 
-      // Confirm clicking a static-index documentation search result navigates to its docs URL
       await page.keyboard.press(shortcutKey)
       await searchDialog.waitFor({ state: "visible" })
       await searchInput.fill("disambiguation")
@@ -644,7 +1006,6 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
     try {
       const { page } = session
 
-      // Verify /preview/* security headers and CORS headers on /r/*.json, /docs/*.md, and /llms.txt directly from wrangler dev
       const previewRes = await page.request.get(
         `${baseUrl}/preview/menu-list-demo`,
       )
@@ -694,7 +1055,6 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         label: "Docs (/docs/components/menu-list)",
       })
 
-      // Dark-mode axe-core audit on docs layout (including live preview iframe) before switching back to light
       await setColorTheme(page, "dark")
       await runAxeAudit(page, {
         label: "Docs (/docs/components/menu-list) dark",
@@ -705,7 +1065,6 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         '[data-slot="component-preview"][data-demo="menu-list-demo"] iframe',
       )
 
-      // Breakpoint resize: base -> Drawer, lg -> Native Surface (DropdownMenu)
       await preview.locator('[data-breakpoint-preset="base"]').click()
       await frame.getByRole("button", { name: "Document actions" }).click()
       await frame
@@ -726,12 +1085,10 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         )
         .toEqual({ theme: "dark", dir: "rtl" })
 
-      // Drawer stayed open across postMessage sync
       await frame
         .locator('[data-slot="drawer-popup"]')
         .waitFor({ state: "visible" })
 
-      // Resize across lg (DropdownMenu)
       await preview.locator('[data-breakpoint-preset="lg"]').click()
       await frame
         .locator('[data-slot="dropdown-menu-content"]')
@@ -741,7 +1098,6 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         .locator('[data-slot="dropdown-menu-content"]')
         .waitFor({ state: "hidden" })
 
-      // Reset preview restores defaults cleanly
       await preview.locator('[data-slot="reset-preview-button"]').click()
       await expect
         .poll(async () =>
@@ -759,7 +1115,6 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         )
         .toEqual({ theme: "light", dir: "ltr" })
 
-      // Narrow-column scaling preserves media query (lg) with zero horizontal overflow
       await page.setViewportSize({ width: 420, height: 900 })
       await preview.locator('[data-breakpoint-preset="lg"]').click()
       await preview.locator('[data-slot="preview-zoom-badge"]').waitFor({
@@ -778,7 +1133,6 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       )
       expect(overflow).toBeLessThanOrEqual(0)
 
-      // Also verify Drilldown sub-view preservation across postMessage sync on /docs/components/drilldown at sm Sheet
       await page.setViewportSize({ width: 1440, height: 900 })
       const drilldownRes = await page.goto(
         `${baseUrl}/docs/components/drilldown`,
@@ -812,7 +1166,6 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         .getByText("Push alerts")
         .waitFor({ state: "visible" })
 
-      // Trigger postMessage theme override while Drilldown Sheet is on a nested sub-view
       await drilldownPreview
         .locator('[data-slot="preview-overrides-trigger"]')
         .click()
@@ -831,7 +1184,6 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         .getByText("Push alerts")
         .waitFor({ state: "visible" })
 
-      // Back pops to root view; Close dismisses the Sheet cleanly
       await drilldownSheet.locator('[data-slot="drilldown-back"]').click()
       await drilldownSheet
         .getByRole("button", { name: "Notifications" })
@@ -925,21 +1277,7 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
               inset: "320px",
               paddingBottom: 320,
             })
-          await page.evaluate(async () => {
-            const finiteAnimations = document
-              .getAnimations()
-              .filter(
-                (animation) =>
-                  animation.effect?.getComputedTiming().iterations !==
-                  Number.POSITIVE_INFINITY,
-              )
-            await Promise.race([
-              Promise.allSettled(
-                finiteAnimations.map((animation) => animation.finished),
-              ),
-              new Promise((resolve) => setTimeout(resolve, 1000)),
-            ])
-          })
+          await waitForFiniteAnimations(page.mainFrame())
           await runAxeAudit(page, {
             label: `${routePath} (open DrawerKeyboardShell OSK 320px)`,
           })
@@ -991,7 +1329,6 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         await noJsContext.close()
       }
 
-      // Full hydrated load & axe-core check for ?sidebar=inset&theme=dark
       const queryRes = await page.goto(
         `${baseUrl}/playgrounds/resolution-cascade?sidebar=inset&theme=dark`,
         { waitUntil: "networkidle" },
@@ -1012,13 +1349,11 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
     try {
       const { page } = session
 
-      // Missing registry item must return HTTP 404 (never 200 OK HTML)
       const missingJsonRes = await page.request.get(
         `${baseUrl}/r/nonexistent.json`,
       )
       expect(missingJsonRes.status()).toBe(404)
 
-      // Unknown docs route must return HTTP 404 serving /404.html with zero React #418 hydration errors
       const missingDocRes = await page.goto(`${baseUrl}/docs/does-not-exist`, {
         waitUntil: "networkidle",
       })
@@ -1034,7 +1369,6 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
 
       await runAxeAudit(page, { label: "Static 404 (/docs/does-not-exist)" })
 
-      // ⌘K site search works on static 404 page
       const shortcutKey = await getModShortcutKey(page)
       await page.keyboard.press(shortcutKey)
       const searchDialog = page.locator("[data-site-search-dialog]")
@@ -1078,7 +1412,6 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         })
       }
 
-      // Client-side navigation /components -> /docs/components/menu-list
       await page
         .locator(
           '[data-component-card="menu-list"] a[href="/docs/components/menu-list"]',
@@ -1091,7 +1424,6 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         label: "wrangler desktop client-nav /docs/components/menu-list",
       })
 
-      // Direct load on /docs/components/menu-list at 1280x900
       const docsDesktopRes = await page.goto(
         `${baseUrl}/docs/components/menu-list`,
         { waitUntil: "networkidle" },
@@ -1102,7 +1434,6 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         label: "wrangler desktop direct /docs/components/menu-list",
       })
 
-      // Intermediate tight-desktop (1024x900) and tablet (854x900) navbar checks
       await page.setViewportSize({ width: 1024, height: 900 })
       for (const routePath of ["/", "/components"]) {
         const res = await page.goto(`${baseUrl}${routePath}`, {
@@ -1127,7 +1458,6 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         })
       }
 
-      // Mobile 390x844 checks
       await page.setViewportSize({ width: 390, height: 844 })
       for (const routePath of ["/", "/components", "/playgrounds"]) {
         const res = await page.goto(`${baseUrl}${routePath}`, {

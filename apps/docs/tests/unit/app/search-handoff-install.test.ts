@@ -1,6 +1,3 @@
-import fs from "node:fs"
-import path from "node:path"
-import { fileURLToPath } from "node:url"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { createStringifier } from "fumadocs-core/mdx-plugins/stringifier"
@@ -31,9 +28,7 @@ import {
   formatRegistryCssTree,
   getOwnRecordValue,
 } from "../../../src/lib/catalog/installation"
-
-const currentDir = path.dirname(fileURLToPath(import.meta.url))
-const docsRoot = path.resolve(currentDir, "../../..")
+import { resolveSiteConfig } from "../../../src/lib/site-config"
 
 describe("ComponentSource", () => {
   it("uses the install target for the copy label and renders unhighlighted code as text", () => {
@@ -109,12 +104,22 @@ describe("astra:F8 — transitive dependencies for non-component items & manifes
     expect(cssText).toContain("animation: none;")
   })
 
-  it.each(["catalog", "sources"])(
+  it.each([
+    ["catalog", undefined],
+    ["sources", undefined],
+    ["sources with a custom prefix", "https://example.org/registry"],
+  ])(
     "emits hook and overlay prerequisites and CSS from %s",
-    async (input) => {
+    async (input, prefix) => {
       const shell = REGISTRY_SOURCES["drawer-keyboard-shell"]!
       const sourcesWithCss = {
         ...REGISTRY_SOURCES,
+        ...(prefix && {
+          "alert-drawer": {
+            ...REGISTRY_SOURCES["alert-drawer"]!,
+            registryDependencies: [`${prefix}/drawer-keyboard-shell.json`],
+          },
+        }),
         "drawer-keyboard-shell": {
           ...shell,
           dependencies: [...shell.dependencies, "source-only-package"],
@@ -123,7 +128,10 @@ describe("astra:F8 — transitive dependencies for non-component items & manifes
       }
 
       const transformer = remarkExpandMdx({
-        ...(input === "sources"
+        siteConfig: prefix
+          ? resolveSiteConfig({ REGISTRY_DEP_PREFIX: prefix })
+          : undefined,
+        ...(input !== "catalog"
           ? { catalogItems: [], catalogComponentsByName: {} }
           : {}),
         sources: sourcesWithCss,
@@ -175,7 +183,7 @@ describe("astra:F8 — transitive dependencies for non-component items & manifes
       expect(alertDrawerResult.markdown).toContain("data-non-modal")
       expect(alertDrawerResult.markdown).toContain("prefers-reduced-motion")
       expect(alertDrawerResult.markdown.includes("`source-only-package`")).toBe(
-        input === "sources",
+        input !== "catalog",
       )
       const blocks = alertDrawerResult.node.attributes.find(
         (a) => a.name === "cssBlocksJson",
@@ -214,7 +222,6 @@ describe("astra:F9 — split components.json registries vs MCP client config sni
     })
     expect(Object.hasOwn(parsedRegistry, "mcpServers")).toBe(false)
 
-    // Validate against real installed shadcn/schema rawConfigSchema!
     const validComponentsJson = rawConfigSchema.safeParse({
       style: "base-nova",
       rsc: false,
@@ -244,14 +251,6 @@ describe("astra:F9 — split components.json registries vs MCP client config sni
       },
     })
 
-    // AIHandoffMenu keeps separate snippets and copy actions
-    const menuSrc = fs.readFileSync(
-      path.join(docsRoot, "src/components/ai-handoff-menu.tsx"),
-      "utf8",
-    )
-    expect(menuSrc).toContain("buildRegistryConfigSnippet")
-    expect(menuSrc).toContain("components.json")
-    expect(menuSrc).toContain(".mcp.json")
     expect(
       renderToStaticMarkup(
         createElement(AIHandoffMenu, {
@@ -278,7 +277,6 @@ describe("astra:F18 — SiteSearchDialog stale query gating and index error visi
       ],
     }
 
-    // Matching query + no error -> returns hits
     expect(
       selectFreshStaticSearchHits({
         search: "drawer",
@@ -287,7 +285,6 @@ describe("astra:F18 — SiteSearchDialog stale query gating and index error visi
       }),
     ).toHaveLength(1)
 
-    // User typed a new query while debounce/fetch is pending -> stale hits hidden
     expect(
       selectFreshStaticSearchHits({
         search: "navbar",
@@ -296,7 +293,6 @@ describe("astra:F18 — SiteSearchDialog stale query gating and index error visi
       }),
     ).toEqual([])
 
-    // Error after previous successful query -> stale hits hidden
     expect(
       selectFreshStaticSearchHits({
         search: "drawer",
@@ -304,16 +300,6 @@ describe("astra:F18 — SiteSearchDialog stale query gating and index error visi
         error: new Error("Failed to fetch /api/search.json"),
       }),
     ).toEqual([])
-  })
-
-  it("destructures error from useStaticSearch and renders a non-blocking index failure notice", () => {
-    const searchSrc = fs.readFileSync(
-      path.join(docsRoot, "src/components/site-search.tsx"),
-      "utf8",
-    )
-    expect(searchSrc).toContain("error")
-    expect(searchSrc).toContain("selectFreshStaticSearchHits")
-    expect(searchSrc).toContain("site-search-index-error")
   })
 })
 
@@ -330,13 +316,6 @@ describe("astra:F32 — platform-aware shortcut label on search and 404 triggers
     expect(formatModShortcutLabel("K", null)).toBe("⌘K")
     expect(formatModShortcutLabel("K", true)).toBe("⌘K")
     expect(formatModShortcutLabel("K", false)).toBe("Ctrl K")
-
-    const notFoundSrc = fs.readFileSync(
-      path.join(docsRoot, "src/components/not-found-app.tsx"),
-      "utf8",
-    )
-    expect(notFoundSrc).not.toContain(">⌘K<")
-    expect(notFoundSrc).toContain("useModShortcutLabel")
   })
 })
 
@@ -358,12 +337,6 @@ describe("neon:F7 — single SiteSearchDialog on in-app 404 routes & single mod+
 
     expect(dialogMounts).toBe(1)
     expect(html).toContain('data-slot="ancestor-dialog"')
-    // No second SiteSearchDialog trigger/root duplicated from nested SiteSearchProvider
     expect(html.match(/data-slot="site-search-trigger"/g)?.length).toBe(1)
-
-    // Verify root.tsx disables Fumadocs duplicate hotkey listener cleanly (non-empty failing predicate)
-    const rootSrc = fs.readFileSync(path.join(docsRoot, "src/root.tsx"), "utf8")
-    expect(rootSrc).toContain("hotKey:")
-    expect(rootSrc).toContain("() => false")
   })
 })

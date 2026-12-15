@@ -520,7 +520,6 @@ describe("selection-commit in real Chromium", () => {
       '[data-slot="selection-commit-cancel"]',
     ) as HTMLButtonElement
 
-    // Verify 44px touch targets on Drawer.
     expect(applyBtn.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
     expect(clearBtn.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
     expect(resetBtn.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
@@ -541,7 +540,6 @@ describe("selection-commit in real Chromium", () => {
       .toHaveAttribute("data-committed", "alpha,beta")
     expect(resetBtn.disabled).toBe(false)
 
-    // Clear empties Staged Draft without closing.
     await userEvent.click(clearBtn)
     await expect.element(telemetry).toHaveAttribute("data-empty", "true")
     await expect.element(telemetry).toHaveAttribute("data-open", "true")
@@ -562,7 +560,6 @@ describe("selection-commit in real Chromium", () => {
     expect(onCancel).not.toHaveBeenCalled()
     expect(resetBtn.disabled).toBe(false)
 
-    // Edit again and click Apply -> fires onValueChange once and closes.
     await page.getByTestId("opt-gamma").click()
     await userEvent.click(applyBtn)
     expect(onValueChange).toHaveBeenCalledTimes(2)
@@ -573,7 +570,6 @@ describe("selection-commit in real Chromium", () => {
       })
       .toBe("false")
 
-    // Reopen and click Apply when clean -> closes WITHOUT firing onValueChange.
     await page.getByTestId("open-picker").click()
     await expect.element(page.getByTestId("opt-alpha")).toBeVisible()
     const applyBtnClean = document.querySelector(
@@ -615,7 +611,6 @@ describe("selection-commit in real Chromium", () => {
       })
       .toBe("false")
 
-    // Zero axe violations on open Sheet & Drawer.
     await page.getByTestId("open-picker").click()
     await expect.element(page.getByTestId("opt-alpha")).toBeVisible()
     const sheetAxe = await runAxe()
@@ -765,7 +760,6 @@ describe("selection-commit in real Chromium", () => {
       })
       .toBe("false")
 
-    // Open and make dirty.
     await page.getByTestId("open-picker").click()
     await expect.element(page.getByTestId("opt-beta")).toBeVisible()
     await page.getByTestId("opt-beta").click()
@@ -842,7 +836,6 @@ describe("selection-commit in real Chromium", () => {
       })
       .toBe("false")
 
-    // Reopen, edit, and verify explicit Apply ALWAYS closes and commits once.
     await page.getByTestId("open-picker").click()
     await expect.element(page.getByTestId("opt-gamma")).toBeVisible()
     await page.getByTestId("opt-gamma").click()
@@ -880,7 +873,6 @@ describe("selection-commit in real Chromium", () => {
     await expect.element(telemetry).toHaveAttribute("data-dirty", "true")
     await expect.element(telemetry).toHaveAttribute("data-mode", "staged")
 
-    // Resize to desktop Popover (whose resolvedMode is "immediate").
     await page.viewport(1280, 800)
     await expect.element(telemetry).toHaveAttribute("data-surface", "native")
     // Effective mode MUST latch to "staged" with draft and footer intact!
@@ -922,12 +914,10 @@ describe("selection-commit in real Chromium", () => {
       document.querySelector('[data-slot="selection-commit-footer"]'),
     ).toBeNull()
 
-    // Escape discards transient half-range cleanly.
     await userEvent.keyboard("{Escape}")
     await expect.element(readout).toHaveAttribute("data-dirty", "false")
     expect(onRangeChange).not.toHaveBeenCalled()
 
-    // Reopen and pick complete range -> commits once and closes.
     await page.getByTestId("open-range").click()
     await expect.element(page.getByTestId("pick-complete")).toBeVisible()
     await page.getByTestId("pick-complete").click()
@@ -990,12 +980,10 @@ describe("selection-commit in real Chromium", () => {
     expect(clearBtn.disabled).toBe(true)
     expect(resetBtn.disabled).toBe(false)
 
-    // Programmatic clear() is a no-op when canClear is false.
     await page.getByTestId("programmatic-clear").click()
     expect(onValueChange).not.toHaveBeenCalled()
     await expect.element(telemetry).toHaveAttribute("data-committed", "alpha")
 
-    // Clicking Reset in immediate mode commits resetValue ("beta") immediately without closing.
     await userEvent.click(resetBtn)
     expect(onValueChange).toHaveBeenCalledTimes(1)
     expect(onValueChange).toHaveBeenLastCalledWith(["beta"])
@@ -1207,7 +1195,6 @@ describe("selection-commit in real Chromium", () => {
     await expect.element(telemetry).toHaveAttribute("data-draft", "alpha,beta")
     expect(onCancel).not.toHaveBeenCalled()
 
-    // Allowing dismissal discards the Staged Draft and invokes onCancel once.
     await page.getByTestId("toggle-veto").click()
     await page.getByTestId("attempt-dismiss").click()
     await expect.element(telemetry).toHaveAttribute("data-open", "false")

@@ -356,7 +356,6 @@ describe("Navbar 4-Edge Integrations across Chromium and WebKit", () => {
           expect(pricingRect.left).toBeGreaterThanOrEqual(triggerRect.right - 2)
         }
 
-        // Open popup and verify positionMethod="fixed" + inward physical data-side
         await productsTrigger.click()
         await expect
           .element(page.getByRole("link", { name: "Analytics" }))
@@ -380,14 +379,12 @@ describe("Navbar 4-Edge Integrations across Chromium and WebKit", () => {
         const axeResults = await runAxe(document.body)
         expect(axeResults.violations).toEqual([])
 
-        // Dismiss popup before switching edge
         await userEvent.keyboard("{Escape}")
         await waitForNoEndingOverlays()
         await nextFrames(2)
       }
     }
 
-    // Also verify behavior="static" on top resolves positionMethod="absolute"
     await rerender(
       <Navbar edge="top" behavior="static" landmark="banner">
         <NavbarContent>
@@ -837,7 +834,6 @@ describe("Navbar 4-Edge Integrations across Chromium and WebKit", () => {
     expect(getComputedStyle(liveTriggerChevronSvg).display).not.toBe("none")
     expect(liveTriggerLabel.getBoundingClientRect().width).toBeGreaterThan(20)
 
-    // Open stock NavigationMenu popup and verify axe-core compliance
     await page.getByTestId("stock-trigger").click()
     await expect
       .element(page.getByRole("link", { name: "Overview" }))
@@ -1314,7 +1310,6 @@ describe("Navbar 4-Edge Integrations across Chromium and WebKit", () => {
     const mobileOpenAxe = await runAxe(document.body)
     expect(mobileOpenAxe.violations).toEqual([])
 
-    // Dismiss via Escape -> closes cleanly
     await userEvent.keyboard("{Escape}")
     await expect.poll(() => mobileBarEl.hasAttribute("data-closed")).toBe(true)
     expect(mobileBarEl.hasAttribute("inert")).toBe(true)
@@ -1347,7 +1342,6 @@ describe("Navbar 4-Edge Integrations across Chromium and WebKit", () => {
       expect(axeResults.violations).toEqual([])
     }
 
-    // Also verify mobile viewport rendering (`390x844`)
     await page.viewport(390, 844)
     await nextFrames(3)
     await page.getByRole("button", { name: "Bottom Pills" }).click()

@@ -31,6 +31,7 @@ import {
   bundleFixture,
   findActiveModulesMatching,
 } from "../../setup/rolldown-bundle-helper"
+import { checkCssMirrors } from "./css-mirrors"
 
 const SECTION_MANIFEST_REL = "registry/shadcn/ui/layout/section.manifest.json"
 const SECTION_MANIFEST_PATH = path.join(ROOT_DIR, SECTION_MANIFEST_REL)
@@ -195,7 +196,6 @@ describe("Section SSR markup, polymorphism, reserved attributes, and edge budget
     expect(topOnlyHtml).toContain('data-category="article"')
     expect(topOnlyHtml).toContain("bg-muted")
 
-    // Untyped unsupported host falls back safely to <section>
     const badHostProps: Record<string, unknown> = { as: "ul" }
     const fallbackHtml = renderToString(
       <Section {...(badHostProps as object)}>
@@ -207,111 +207,94 @@ describe("Section SSR markup, polymorphism, reserved attributes, and edge budget
   })
 
   it("enforces compile-time polymorphic host inference and rejects unsupported tags, custom components, and reserved overrides", () => {
-    const _compileTimeGuards = () => {
-      function CustomHost({ children }: { readonly children?: string }) {
-        return <div>{children}</div>
-      }
-
-      const sectionRef = createRef<HTMLElement>()
-      const divRef = createRef<HTMLDivElement>()
-      const formRef = createRef<HTMLFormElement>()
-
-      const validDefault = (
-        <Section
-          ref={sectionRef}
-          aria-labelledby="h1"
-          data-testid="default-section"
-          data-category="editorial"
-          onClick={(event) => {
-            const target: HTMLElement = event.currentTarget
-            return target.tagName
-          }}
-        >
-          <h2 id="h1">Title</h2>
-        </Section>
-      )
-
-      const validDiv = (
-        <Section
-          as="div"
-          ref={divRef}
-          rules
-          onClick={(event) => {
-            const target: HTMLDivElement = event.currentTarget
-            return target.tagName
-          }}
-        >
-          Visual band
-        </Section>
-      )
-
-      const validForm = (
-        <Section
-          as="form"
-          ref={formRef}
-          action="/save"
-          method="post"
-          noValidate
-          rules="bottom"
-          onSubmit={(event) => {
-            const target: HTMLFormElement = event.currentTarget
-            return target.checkValidity()
-          }}
-        >
-          <button type="submit">Save</button>
-        </Section>
-      )
-
-      const allNine = SECTION_ELEMENTS.map((tag: SectionElement) => (
-        <Section key={tag} as={tag} rules="top" />
-      ))
-
-      // @ts-expect-error Section rejects form action prop on default <section>
-      const badFormPropOnDefault = <Section action="/wrong" />
-
-      // @ts-expect-error Section rejects form action prop on as="div"
-      const badFormPropOnDiv = <Section as="div" action="/wrong" />
-
-      // @ts-expect-error ul is excluded by ADR-0032
-      const badUl = <Section as="ul" />
-      // @ts-expect-error ol is excluded by ADR-0032
-      const badOl = <Section as="ol" />
-      // @ts-expect-error li is excluded by ADR-0032
-      const badLi = <Section as="li" />
-      // @ts-expect-error a is excluded on Section by ADR-0032
-      const badAnchor = <Section as="a" href="/" />
-      // @ts-expect-error button is excluded on Section by ADR-0032
-      const badButton = <Section as="button" />
-      // @ts-expect-error custom components are excluded by ADR-0032
-      const badCustom = <Section as={CustomHost} />
-
-      // @ts-expect-error Section reserves data-slot attribute
-      const badSlot = <Section data-slot="custom" />
-      // @ts-expect-error Section reserves data-rules attribute
-      const badRulesAttr = <Section data-rules="top" />
-      // @ts-expect-error rules only accepts boolean | "top" | "bottom"
-      const badRulesValue = <Section rules="horizontal" />
-
-      return [
-        validDefault,
-        validDiv,
-        validForm,
-        allNine,
-        badFormPropOnDefault,
-        badFormPropOnDiv,
-        badUl,
-        badOl,
-        badLi,
-        badAnchor,
-        badButton,
-        badCustom,
-        badSlot,
-        badRulesAttr,
-        badRulesValue,
-      ]
+    function CustomHost({ children }: { readonly children?: string }) {
+      return <div>{children}</div>
     }
 
-    expect(typeof _compileTimeGuards).toBe("function")
+    const sectionRef = createRef<HTMLElement>()
+    const divRef = createRef<HTMLDivElement>()
+    const formRef = createRef<HTMLFormElement>()
+
+    const validDefault = (
+      <Section
+        ref={sectionRef}
+        aria-labelledby="h1"
+        data-testid="default-section"
+        data-category="editorial"
+        onClick={(event) => {
+          const target: HTMLElement = event.currentTarget
+          return target.tagName
+        }}
+      >
+        <h2 id="h1">Title</h2>
+      </Section>
+    )
+
+    const validDiv = (
+      <Section
+        as="div"
+        ref={divRef}
+        rules
+        onClick={(event) => {
+          const target: HTMLDivElement = event.currentTarget
+          return target.tagName
+        }}
+      >
+        Visual band
+      </Section>
+    )
+
+    const validForm = (
+      <Section
+        as="form"
+        ref={formRef}
+        action="/save"
+        method="post"
+        noValidate
+        rules="bottom"
+        onSubmit={(event) => {
+          const target: HTMLFormElement = event.currentTarget
+          return target.checkValidity()
+        }}
+      >
+        <button type="submit">Save</button>
+      </Section>
+    )
+
+    const allNine = SECTION_ELEMENTS.map((tag: SectionElement) => (
+      <Section key={tag} as={tag} rules="top" />
+    ))
+
+    // @ts-expect-error Section rejects form action prop on default <section>
+    void (<Section action="/wrong" />)
+
+    // @ts-expect-error Section rejects form action prop on as="div"
+    void (<Section as="div" action="/wrong" />)
+
+    // @ts-expect-error ul is excluded by ADR-0032
+    void (<Section as="ul" />)
+    // @ts-expect-error ol is excluded by ADR-0032
+    void (<Section as="ol" />)
+    // @ts-expect-error li is excluded by ADR-0032
+    void (<Section as="li" />)
+    // @ts-expect-error a is excluded on Section by ADR-0032
+    void (<Section as="a" href="/" />)
+    // @ts-expect-error button is excluded on Section by ADR-0032
+    void (<Section as="button" />)
+    // @ts-expect-error custom components are excluded by ADR-0032
+    void (<Section as={CustomHost} />)
+
+    // @ts-expect-error Section reserves data-slot attribute
+    void (<Section data-slot="custom" />)
+    // @ts-expect-error Section reserves data-rules attribute
+    void (<Section data-rules="top" />)
+    // @ts-expect-error rules only accepts boolean | "top" | "bottom"
+    void (<Section rules="horizontal" />)
+
+    expect(renderToString(validDefault)).toContain('data-category="editorial"')
+    expect(renderToString(validDiv)).toContain("Visual band")
+    expect(renderToString(validForm)).toContain('action="/save"')
+    expect(renderToString(allNine).match(/data-rules="top"/g)).toHaveLength(9)
   })
 
   it("counts zero edge wrappers and zero excluded-side elements across three Section hosts (with negative control)", () => {
@@ -392,7 +375,6 @@ describe("Section SSR markup, polymorphism, reserved attributes, and edge budget
       }
     `)
 
-    // Zero extra runtime edge-painting code modules or client listeners shipped
     expect(
       findActiveModulesMatching(
         onBundle,
@@ -433,15 +415,9 @@ describe("Section SSR markup, polymorphism, reserved attributes, and edge budget
     const manifest = JSON.parse(
       fs.readFileSync(SECTION_MANIFEST_PATH, "utf8"),
     ) as { readonly name: string; readonly css?: Record<string, unknown> }
-    const indexCss = fs.readFileSync(
-      path.join(ROOT_DIR, "src/index.css"),
-      "utf8",
-    )
-    const docsCss = fs.readFileSync(
-      path.join(ROOT_DIR, "apps/docs/src/app.css"),
-      "utf8",
-    )
-
+    const { indexCss, docsCss, errors } = checkCssMirrors([
+      { relPath: SECTION_MANIFEST_REL, item: manifest },
+    ])
     expect(manifest.name).toBe("section")
     expect(manifest.css).toBeDefined()
     const selectors = Object.keys(manifest.css ?? {})
@@ -450,20 +426,7 @@ describe("Section SSR markup, polymorphism, reserved attributes, and edge budget
       ':where([data-slot="section"][data-rules~="bottom"])::after',
     ])
 
-    expect(
-      validateManifestCssMirrorSync(
-        [{ relPath: SECTION_MANIFEST_REL, item: manifest }],
-        indexCss,
-        { indexCssPath: "src/index.css" },
-      ),
-    ).toEqual([])
-    expect(
-      validateManifestCssMirrorSync(
-        [{ relPath: SECTION_MANIFEST_REL, item: manifest }],
-        docsCss,
-        { indexCssPath: "apps/docs/src/app.css" },
-      ),
-    ).toEqual([])
+    expect(errors).toEqual([])
 
     const indexCounts = countCssSelectorOccurrences(indexCss, selectors)
     const docsCounts = countCssSelectorOccurrences(docsCss, selectors)
@@ -501,7 +464,6 @@ describe("Section SSR markup, polymorphism, reserved attributes, and edge budget
       ),
     ).toBe(2)
 
-    // Verify expected token defaults are declared directly in the stylesheet
     const topBlock = extractCssRuleBlocks(stripCssComments(indexCss)).find(
       (block) =>
         splitTopLevelCssSelectors(block.prelude).some(
@@ -524,7 +486,6 @@ describe("Section SSR markup, polymorphism, reserved attributes, and edge budget
       "var(--section-rule-block-start-visibility, var(--section-rule-visibility, inherit))",
     )
 
-    // Manual CSS tree output matches installed consumer CSS requirements with single-copy uniqueness
     const manualCss = serializeManifestCssTree(manifest.css)
     const manualRules = Object.entries(manifest.css ?? {}).map(
       ([selector, declarations]) => ({

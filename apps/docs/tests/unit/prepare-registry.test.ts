@@ -1,6 +1,9 @@
 import fs from "node:fs"
 import path from "node:path"
+import { pathToFileURL } from "node:url"
 import ts from "typescript"
+import { resolveConfig } from "vite"
+import type { RunRegistryBuildOptions } from "../../../../scripts/build-registry.mjs"
 import { describe, expect, it, vi } from "vitest"
 
 import { makeTempDir } from "./infra/temp-directory"
@@ -88,51 +91,37 @@ describe("site-config and CLI addressing guards", () => {
     ).toBe("npx shadcn@latest add @custom/alert-drawer")
   })
 
-  it("exposes every SiteConfig environment key (including REGISTRY_DEP_PREFIX) in Vite client define", () => {
-    const viteConfigPath = path.resolve(__dirname, "../../vite.config.ts")
-    const viteConfigSource = fs.readFileSync(viteConfigPath, "utf8")
-    const sourceFile = ts.createSourceFile(
-      viteConfigPath,
-      viteConfigSource,
-      ts.ScriptTarget.Latest,
-      true,
-      ts.ScriptKind.TS,
-    )
-
-    const definedKeys = new Set<string>()
-    const visit = (node: ts.Node) => {
-      if (
-        ts.isPropertyAssignment(node) &&
-        ((ts.isIdentifier(node.name) && node.name.text === "define") ||
-          (ts.isStringLiteral(node.name) && node.name.text === "define")) &&
-        ts.isObjectLiteralExpression(node.initializer)
-      ) {
-        for (const prop of node.initializer.properties) {
-          if (ts.isPropertyAssignment(prop)) {
-            if (ts.isStringLiteral(prop.name)) {
-              definedKeys.add(prop.name.text)
-            } else if (ts.isIdentifier(prop.name)) {
-              definedKeys.add(prop.name.text)
-            }
-          }
-        }
-      }
-      ts.forEachChild(node, visit)
+  it("exposes every SiteConfig environment key (including REGISTRY_DEP_PREFIX) in Vite client define", async () => {
+    const env = {
+      SITE_ENV: "production",
+      SITE_URL: "https://docs.example.test",
+      REGISTRY_ORIGIN: "https://cdn.example.test",
+      REGISTRY_CLI_ADDRESSING: "namespace",
+      REGISTRY_DEP_PREFIX: "@team",
     }
-    visit(sourceFile)
-
-    const requiredDefineKeys = [
-      "import.meta.env.SITE_ENV",
-      "import.meta.env.SITE_URL",
-      "import.meta.env.REGISTRY_ORIGIN",
-      "import.meta.env.REGISTRY_CLI_ADDRESSING",
-      "import.meta.env.REGISTRY_DEP_PREFIX",
-    ]
-    for (const key of requiredDefineKeys) {
-      expect(
-        definedKeys.has(key),
-        `apps/docs/vite.config.ts define must expose ${key} for SSR/client SiteConfig parity`,
-      ).toBe(true)
+    for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value)
+    try {
+      const { define } = await resolveConfig(
+        {
+          configFile: path.resolve(import.meta.dirname, "../../vite.config.ts"),
+        },
+        "build",
+        "production",
+      )
+      const clientEnv = Object.fromEntries(
+        Object.entries(env).map(([key, expected]) => {
+          const value = define?.[`import.meta.env.${key}`]
+          expect(value, key).toBe(JSON.stringify(expected))
+          return [key, JSON.parse(value)]
+        }),
+      )
+      const cfg = resolveSiteConfig(clientEnv)
+      expect(cfg.registryDepPrefix).toBe("@team")
+      expect(formatRegistryAddCommand("adaptive-dialog", "pnpm", {}, cfg)).toBe(
+        "pnpm dlx shadcn@latest add @team/adaptive-dialog",
+      )
+    } finally {
+      vi.unstubAllEnvs()
     }
   })
 
@@ -274,6 +263,34 @@ describe("finalize-static-404", () => {
     expect(stampStatic404Html(outHtml)).toBe(outHtml)
   })
 })
+
+function writeFixtureRegistry({
+  outputDir,
+  serialized,
+}: RunRegistryBuildOptions) {
+  fs.mkdirSync(outputDir, { recursive: true })
+  const parsed = JSON.parse(serialized)
+  fs.writeFileSync(
+    path.join(outputDir, "registry.json"),
+    `${JSON.stringify(parsed, null, 2)}\n`,
+    "utf8",
+  )
+  for (const item of parsed.items) {
+    fs.writeFileSync(
+      path.join(outputDir, `${item.name}.json`),
+      `${JSON.stringify(
+        {
+          $schema: "https://ui.shadcn.com/schema/registry-item.json",
+          ...item,
+        },
+        null,
+        2,
+      )}\n`,
+      "utf8",
+    )
+  }
+  return 0
+}
 
 describe("prepare-registry single-pass orchestrator", () => {
   it("performs O(1) parses per item, derives primaryCategory from /<name>.tsx (not files[0]), mirrors registry.json, and emits typed artifacts", async () => {
@@ -532,30 +549,7 @@ describe("prepare-registry single-pass orchestrator", () => {
     }
 
     const assembleRegistry = vi.fn(() => syntheticRegistry)
-    const runBuild = vi.fn(({ outputDir, serialized }) => {
-      fs.mkdirSync(outputDir, { recursive: true })
-      const parsed = JSON.parse(serialized)
-      fs.writeFileSync(
-        path.join(outputDir, "registry.json"),
-        `${JSON.stringify(parsed, null, 2)}\n`,
-        "utf8",
-      )
-      for (const item of parsed.items) {
-        fs.writeFileSync(
-          path.join(outputDir, `${item.name}.json`),
-          `${JSON.stringify(
-            {
-              $schema: "https://ui.shadcn.com/schema/registry-item.json",
-              ...item,
-            },
-            null,
-            2,
-          )}\n`,
-          "utf8",
-        )
-      }
-      return 0
-    })
+    const runBuild = vi.fn(writeFixtureRegistry)
 
     const parseSpy = vi.spyOn(JSON, "parse")
     const rewriteOutput = vi.fn((outputDir, prefix) =>
@@ -649,12 +643,16 @@ describe("prepare-registry single-pass orchestrator", () => {
     expect(fs.existsSync(path.join(generatedDir, "catalog.ts"))).toBe(true)
     expect(fs.existsSync(path.join(generatedDir, "demos.ts"))).toBe(true)
     expect(fs.existsSync(path.join(generatedDir, "sources.ts"))).toBe(true)
-    const generatedCatalogTs = fs.readFileSync(
-      path.join(generatedDir, "catalog.ts"),
-      "utf8",
+    const catalogPath = path.join(generatedDir, "catalog.ts")
+    // Catalog metadata must load without React or the lazy demo graph.
+    expect(
+      ts.preProcessFile(fs.readFileSync(catalogPath, "utf8")).importedFiles,
+    ).toEqual([])
+    const catalog = await import(pathToFileURL(catalogPath).href)
+    expect(catalog.CATALOG_ITEMS_BY_NAME).toEqual(
+      Object.fromEntries(result.catalogItems.map((item) => [item.name, item])),
     )
-    expect(generatedCatalogTs).not.toContain("React.lazy")
-    expect(generatedCatalogTs).toContain("export const CATALOG_ITEMS_BY_NAME")
+    expect(catalog.CATALOG_COMPONENTS_BY_NAME.navbar).toEqual(navbarEntry)
 
     const hookEntry = result.catalogHooks.find(
       (h) => h.name === "use-responsive-surface",
@@ -689,11 +687,12 @@ describe("prepare-registry single-pass orchestrator", () => {
     expect(cssItemSummary?.css).toEqual({
       '[data-slot="dialog-overlay"]': { display: "none" },
     })
-    const generatedSourcesTs = fs.readFileSync(
-      path.join(generatedDir, "sources.ts"),
-      "utf8",
+    const sources = await import(
+      pathToFileURL(path.join(generatedDir, "sources.ts")).href
     )
-    expect(generatedSourcesTs).toContain('[data-slot=\\"dialog-overlay\\"]')
+    expect(sources.REGISTRY_SOURCES["input-capability-context"].css).toEqual({
+      '[data-slot="dialog-overlay"]': { display: "none" },
+    })
   })
 
   it("keeps the Checkbox extension installable alongside its stock primitive", () => {
@@ -748,7 +747,6 @@ describe("prepare-registry single-pass orchestrator", () => {
       CATALOG_COMPONENTS.some((c) => c.name.startsWith("responsive-")),
     ).toBe(false)
 
-    // Brick 1 core providers classify under the 5th extended primaryCategory ("layout")
     const adaptiveEntry = CATALOG_COMPONENTS.find((c) => c.name === "adaptive")
     expect(adaptiveEntry?.primaryCategory).toBe("layout")
     expect(adaptiveEntry?.entryFilePath).toBe(
@@ -765,14 +763,12 @@ describe("prepare-registry single-pass orchestrator", () => {
     expect(byInputEntry?.adaptation).toBe("hybrid")
     expect(byInputEntry?.usesInputCapability).toBe(true)
 
-    // F35: Every hook points to its registry/core/hooks/(navigation/)?<name>.ts entrypoint, never a helper lib.
     for (const hook of CATALOG_HOOKS) {
       expect(hook.entryFilePath).toMatch(
         new RegExp(`^registry/core/hooks/(?:navigation/)?${hook.name}\\.ts$`),
       )
     }
 
-    // F8: Non-component items (standalone hooks, demos) expose transitive dependencies and manifest CSS.
     const surfaceHookItem = CATALOG_ITEMS_BY_NAME["use-responsive-surface"]
     expect(surfaceHookItem?.internalDependencies.length).toBeGreaterThanOrEqual(
       4,
@@ -880,30 +876,7 @@ describe("prepare-registry single-pass orchestrator", () => {
           },
         ],
       }),
-      runBuild: ({ outputDir, serialized }) => {
-        fs.mkdirSync(outputDir, { recursive: true })
-        const parsed = JSON.parse(serialized)
-        fs.writeFileSync(
-          path.join(outputDir, "registry.json"),
-          `${JSON.stringify(parsed, null, 2)}\n`,
-          "utf8",
-        )
-        for (const item of parsed.items) {
-          fs.writeFileSync(
-            path.join(outputDir, `${item.name}.json`),
-            `${JSON.stringify(
-              {
-                $schema: "https://ui.shadcn.com/schema/registry-item.json",
-                ...item,
-              },
-              null,
-              2,
-            )}\n`,
-            "utf8",
-          )
-        }
-        return 0
-      },
+      runBuild: writeFixtureRegistry,
       rewriteOutput: (outputDir, prefix) =>
         rewriteBuiltOutput(outputDir, prefix),
     })
@@ -995,15 +968,7 @@ describe("prepare-registry single-pass orchestrator", () => {
               homepage: "http://localhost:5173",
               items: [],
             }),
-            runBuild: ({ outputDir }) => {
-              fs.mkdirSync(outputDir, { recursive: true })
-              fs.writeFileSync(
-                path.join(outputDir, "registry.json"),
-                '{"items":[]}\n',
-                "utf8",
-              )
-              return 0
-            },
+            runBuild: writeFixtureRegistry,
             rewriteOutput: () => new Map(),
           }),
         `expected prepareRegistry to reject ${testCase.label}`,
@@ -1059,15 +1024,7 @@ describe("prepare-registry single-pass orchestrator", () => {
             homepage: "https://docs.example.test",
             items: [],
           }),
-          runBuild: ({ outputDir }) => {
-            fs.mkdirSync(outputDir, { recursive: true })
-            fs.writeFileSync(
-              path.join(outputDir, "registry.json"),
-              '{"items":[]}\n',
-              "utf8",
-            )
-            return 0
-          },
+          runBuild: writeFixtureRegistry,
           rewriteOutput: () => leakedItems,
         }),
       ).toThrow(new RegExp(leakedPrefix.replace(/\//g, "\\/")))
@@ -1102,15 +1059,7 @@ describe("prepare-registry single-pass orchestrator", () => {
           homepage: "https://docs.example.test",
           items: [],
         }),
-        runBuild: ({ outputDir }) => {
-          fs.mkdirSync(outputDir, { recursive: true })
-          fs.writeFileSync(
-            path.join(outputDir, "registry.json"),
-            '{"items":[]}\n',
-            "utf8",
-          )
-          return 0
-        },
+        runBuild: writeFixtureRegistry,
         rewriteOutput: () =>
           new Map([
             [
@@ -1242,15 +1191,7 @@ describe("prepare-registry single-pass orchestrator", () => {
             homepage: "https://docs.example.test",
             items: [],
           }),
-          runBuild: ({ outputDir }) => {
-            fs.mkdirSync(outputDir, { recursive: true })
-            fs.writeFileSync(
-              path.join(outputDir, "registry.json"),
-              '{"items":[]}\n',
-              "utf8",
-            )
-            return 0
-          },
+          runBuild: writeFixtureRegistry,
           rewriteOutput: () => leakedItems,
         }),
       ).toThrow(new RegExp(leakedPrefix.replace(/\//g, "\\/")))
@@ -1300,15 +1241,7 @@ describe("prepare-registry single-pass orchestrator", () => {
           items: [],
         }
       },
-      runBuild: ({ outputDir }) => {
-        fs.mkdirSync(outputDir, { recursive: true })
-        fs.writeFileSync(
-          path.join(outputDir, "registry.json"),
-          '{"items":[]}\n',
-          "utf8",
-        )
-        return 0
-      },
+      runBuild: writeFixtureRegistry,
       rewriteOutput: (_outputDir, prefix) => {
         capturedPrefixes.push(prefix)
         return new Map()
@@ -1345,25 +1278,15 @@ describe("prepare-registry single-pass orchestrator", () => {
         homepage: "https://docs.example.test",
         items: [],
       }),
-      runBuild: ({ outputDir }: { readonly outputDir: string }) => {
-        fs.mkdirSync(outputDir, { recursive: true })
-        fs.writeFileSync(
-          path.join(outputDir, "registry.json"),
-          '{"items":[]}\n',
-          "utf8",
-        )
-        return 0
-      },
+      runBuild: writeFixtureRegistry,
       rewriteOutput: () => new Map(),
     }
 
-    // Default preview-tier sets reject when expected public components are absent.
     expect(() => prepareRegistry(baseOptions)).toThrow(
       /Stale or unmapped preview-tier.*TOP_ALIGNED_COMPONENTS/i,
     )
     expect(fs.existsSync(path.join(generatedDir, "catalog.ts"))).toBe(false)
 
-    // Explicit stale slugs in each preview-tier set fail loudly with set + slug context.
     expect(() =>
       prepareRegistry({
         ...baseOptions,

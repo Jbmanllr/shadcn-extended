@@ -10,8 +10,6 @@ import { validateManifestItemMetadata } from "../../../scripts/check-registry-in
 import {
   collectLlmsCatalogInputs,
   discoverComponentDocExtensions,
-  extractAdrTitle,
-  parseGlossaryTerms,
   renderLlmsCatalogAppendix,
   renderRootLlmsTxt,
 } from "../../../scripts/lib/llms-catalog.mjs"
@@ -67,7 +65,7 @@ describe("Registry documentation & metadata coverage", () => {
     expect(violations.some((msg) => /cssVars/i.test(msg))).toBe(true)
   })
 
-  it("keeps docs/components (.mdx-only 23/23), public/llms.txt, README.md, demos, and the 23-demo root smoke fixture bidirectionally aligned with the assembled catalog", () => {
+  it("keeps docs/components (.mdx only), public/llms.txt, README.md, demos, and the root smoke fixture bidirectionally aligned with the assembled catalog", () => {
     const registry = assembleRegistryObject()
     const totalCount = registry.items.length
     expect(totalCount).toBeGreaterThan(0)
@@ -124,7 +122,6 @@ describe("Registry documentation & metadata coverage", () => {
     expect(styleNames).toContain("patterns")
     expect(demoNames.length).toBeGreaterThan(0)
 
-    // Dynamic catalog counts in README.md and public/llms.txt
     expect(readmeContent).toContain(`${totalCount} registry items`)
     expect(readmeContent).toContain(
       `${publicUiNames.length} public UI components`,
@@ -174,7 +171,6 @@ describe("Registry documentation & metadata coverage", () => {
     expect(glossaryContent).not.toContain("**TimeGrid**:")
     expect(glossaryContent).not.toContain("**ColumnGoal**:")
 
-    // Strict docs/components/*.mdx check (28 === 28, zero .md component docs permitted, zero orphans)
     const docsComponentsDir = path.join(ROOT_DIR, "docs", "components")
     const { slugs: docSlugs, errors: componentDocErrors } =
       collectStrictMdxComponentDocs(docsComponentsDir)
@@ -198,7 +194,6 @@ describe("Registry documentation & metadata coverage", () => {
       "README.md must reference .mdx component docs exclusively",
     ).not.toMatch(/docs\/components\/[a-z0-9-]+\.md(?![a-z])/i)
 
-    // Single-pass MDX schema validation across all existing docs/{components,guides}/**/*.mdx
     const mdxErrors = validateSiteMdxTree(
       ROOT_DIR,
       new Set(publicUiNames),
@@ -206,7 +201,6 @@ describe("Registry documentation & metadata coverage", () => {
     )
     expect(mdxErrors).toEqual([])
 
-    // Every public registry:hook and registry:style is indexed in README.md
     for (const hookName of publicHookNames) {
       expect(readmeContent, `README.md missing hook ${hookName}`).toContain(
         hookName,
@@ -218,14 +212,12 @@ describe("Registry documentation & metadata coverage", () => {
       )
     }
 
-    // Bidirectional public UI <-> <name>-demo manifest 1:1 correspondence
     expect(demoNames).toEqual(
       publicUiNames
         .map((name) => `${name}-demo`)
         .sort((a, b) => a.localeCompare(b, "en")),
     )
 
-    // Root 23-demo smoke fixture mounts every *-demo
     const importedDemos = collectSmokeFixtureImportedDemos(
       path.join(
         ROOT_DIR,
@@ -472,22 +464,23 @@ describe("Registry documentation & metadata coverage", () => {
 
 describe("Shared llms catalog renderer & registry:sync integration", () => {
   it("renders extension-aware .md/.mdx links, optional SITE_URL pointer, and reusable catalog appendix deterministically", () => {
-    const registry = assembleRegistryObject()
-    const glossaryTerms = parseGlossaryTerms(
-      fs.readFileSync(path.join(ROOT_DIR, "GLOSSARY.md"), "utf8"),
-    )
-    const adrDir = path.join(ROOT_DIR, "docs", "adr")
-    const adrs = fs
-      .readdirSync(adrDir)
-      .filter((entry) => entry.endsWith(".md"))
-      .sort((a, b) => a.localeCompare(b, "en"))
-      .map((fileName) => ({
-        fileName,
-        title: extractAdrTitle(
-          fs.readFileSync(path.join(adrDir, fileName), "utf8"),
-          fileName,
-        ),
-      }))
+    const registry = {
+      items: [
+        { name: "alert-drawer", type: "registry:ui" },
+        { name: "navbar", type: "registry:ui" },
+        { name: "command-panel", type: "registry:ui" },
+        { name: "use-commands", type: "registry:hook" },
+        { name: "use-search", type: "registry:hook" },
+        { name: "style-a", type: "registry:style" },
+        { name: "style-b", type: "registry:style" },
+        { name: "navbar-demo", type: "registry:component" },
+        { name: "alert-drawer-demo", type: "registry:component" },
+      ],
+    }
+    const glossaryTerms = [
+      { term: "Action Bar", summary: "A toolbar for selections." },
+    ]
+    const adrs = [{ fileName: "0001-example.md", title: "Example decision" }]
 
     const mixedExtensions = new Map<string, ".md" | ".mdx">([
       ["alert-drawer", ".mdx"],
@@ -521,31 +514,14 @@ describe("Shared llms catalog renderer & registry:sync integration", () => {
       glossaryTerms,
       adrs,
     })
-    expect(appendix).toContain(`${registry.items.length} Registry Items`)
-    expect(appendix).toContain("28 Public UI Components")
-    expect(appendix).toContain("13 Public Hooks")
+    expect(appendix).toContain("9 Registry Items")
+    expect(appendix).toContain("3 Public UI Components")
+    expect(appendix).toContain("2 Public Hooks")
     expect(appendix).toContain("2 Opt-in Functional Styles")
-    expect(appendix).toContain("28 Runnable Demos")
-
-    const multiStyleAppendix = renderLlmsCatalogAppendix({
-      registry: {
-        items: [
-          {
-            name: "style-a",
-            type: "registry:style",
-            description: "Style A.",
-            meta: { tier: 1 },
-          },
-          {
-            name: "style-b",
-            type: "registry:style",
-            description: "Style B.",
-            meta: { tier: 1 },
-          },
-        ],
-      },
-    })
-    expect(multiStyleAppendix).toContain("2 Opt-in Functional Styles")
+    expect(appendix).toContain("2 Runnable Demos")
+    expect(appendix).toContain("**Action Bar**")
+    expect(appendix).toContain("Example decision")
+    expect(appendix).toContain("docs/adr/0001-example.md")
 
     const zeroStyleAppendix = renderLlmsCatalogAppendix({
       registry: {
@@ -560,8 +536,24 @@ describe("Shared llms catalog renderer & registry:sync integration", () => {
       },
     })
     expect(zeroStyleAppendix).not.toContain("Opt-in Functional Style")
-    expect(appendix).toContain("DST Disambiguation")
-    expect(appendix).toContain("docs/adr/0015-")
+  })
+
+  it("discovers component extensions, glossary terms and decisions for the repository catalog", () => {
+    const { componentDocExtensions, glossaryTerms, adrs } =
+      collectLlmsCatalogInputs({ registry: assembleRegistryObject() })
+    expect(componentDocExtensions.get("navbar")).toBe(".mdx")
+    expect(glossaryTerms).toContainEqual(
+      expect.objectContaining({
+        term: "DST Disambiguation",
+        summary: expect.stringContaining("Wall Time"),
+      }),
+    )
+    expect(adrs).toContainEqual(
+      expect.objectContaining({
+        fileName: expect.stringMatching(/^0015-/),
+        title: expect.stringContaining("Standalone"),
+      }),
+    )
   })
 
   it("rejects duplicate .md and .mdx files for the same component slug in discoverComponentDocExtensions", () => {

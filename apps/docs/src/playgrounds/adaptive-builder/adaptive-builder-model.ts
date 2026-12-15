@@ -4,7 +4,13 @@ import {
   mapBreakpoints,
 } from "../../shared/breakpoints"
 import type { Breakpoint } from "@/lib/responsive-config"
-import { overflowPolicy } from "./menus-nav/overflow/policy"
+import { isEdgeDirection } from "@/lib/runtime-primitives"
+import { isPreviewSessionNonce } from "../../lib/preview-protocol"
+import {
+  maxListWidth,
+  minListWidth,
+  overflowPolicy,
+} from "./menus-nav/overflow/policy"
 
 import {
   defaultStudioPreset,
@@ -161,6 +167,85 @@ export function createStudioContent(
 
 export function isStudioContentId(id: string): id is StudioContentId {
   return isStudioLayout(id) || Object.hasOwn(BUILDER_CONTENT_BY_ID, id)
+}
+
+export function isAdaptiveBuilderConfig(
+  value: unknown,
+): value is AdaptiveBuilderConfig {
+  const isObj = (v: unknown): v is Record<string, unknown> =>
+    typeof v === "object" && v !== null && !Array.isArray(v)
+  if (!isObj(value) || typeof value.includeOverlaySync !== "boolean")
+    return false
+  if (
+    value.sessionNonce !== undefined &&
+    !isPreviewSessionNonce(value.sessionNonce)
+  )
+    return false
+  const { content, surfaces } = value
+  if (!isObj(content) || !isObj(surfaces)) return false
+  const id = content.id
+  if (typeof id !== "string" || !isStudioContentId(id)) return false
+  if (
+    (content.orientation !== undefined &&
+      content.orientation !== "horizontal" &&
+      content.orientation !== "vertical") ||
+    (content.menuSubMode !== undefined &&
+      content.menuSubMode !== "drilldown" &&
+      content.menuSubMode !== "nested-drawer") ||
+    (content.navMode !== undefined &&
+      content.navMode !== "accordion" &&
+      content.navMode !== "drilldown" &&
+      content.navMode !== "nested-drawer") ||
+    (content.scrollProgressEdge !== undefined &&
+      !isEdgeDirection(content.scrollProgressEdge)) ||
+    (content.breadcrumbMaxItems !== undefined &&
+      typeof content.breadcrumbMaxItems !== "number")
+  )
+    return false
+  const width = value.overflowWidth
+  if (
+    width !== undefined &&
+    ((id !== "nav-list" && id !== "breadcrumb") ||
+      typeof width !== "number" ||
+      !Number.isInteger(width) ||
+      width < minListWidth(id) ||
+      width > maxListWidth)
+  )
+    return false
+  return BREAKPOINTS.every((bp) => {
+    const surface = surfaces[bp]
+    if (surface === undefined) return bp !== "base"
+    if (
+      !isObj(surface) ||
+      typeof surface.id !== "string" ||
+      !isBuilderContainerId(surface.id)
+    )
+      return false
+    if (
+      (surface.edge !== undefined && !isEdgeDirection(surface.edge)) ||
+      (surface.align !== undefined && !isAlignment(surface.align)) ||
+      (surface.actionBarAnchor !== undefined &&
+        !isAlignment(surface.actionBarAnchor)) ||
+      (surface.actionBarPosition !== undefined &&
+        surface.actionBarPosition !== "top" &&
+        surface.actionBarPosition !== "bottom") ||
+      (surface.staged !== undefined && typeof surface.staged !== "boolean") ||
+      (surface.showSwipeHandle !== undefined &&
+        typeof surface.showSwipeHandle !== "boolean") ||
+      (surface.showCloseButton !== undefined &&
+        typeof surface.showCloseButton !== "boolean") ||
+      (surface.showFooterClose !== undefined &&
+        typeof surface.showFooterClose !== "boolean")
+    )
+      return false
+    return width === undefined
+      ? isPairCompatible(surface.id, id)
+      : surface.id === "drawer" || surface.id === "dropdown-menu"
+  })
+}
+
+function isAlignment(value: unknown) {
+  return value === "start" || value === "center" || value === "end"
 }
 
 const layoutLabels: Record<StudioLayoutId, string> = {
@@ -455,7 +540,7 @@ export function resolveBuilderCascade(
 
 // Consecutive changes to presentation props belong to the same mounted
 // surface. Content and commit policy can change the controls inside it.
-export function groupSurfaceTiers(
+function groupSurfaceTiers(
   resolved: Readonly<Record<Breakpoint, ResolvedBuilderTier>>,
 ) {
   const groups: [ResolvedBuilderTier, ...ResolvedBuilderTier[]][] = []
@@ -550,59 +635,68 @@ export function pairUsesStagedValueHook(pair: EffectiveBuilderPair): boolean {
   return pair.staged && !pairUsesNativeStaging(pair)
 }
 
-function someResolvedPair(
-  resolved: Readonly<Record<Breakpoint, ResolvedBuilderTier>>,
-  predicate: (pair: EffectiveBuilderPair) => boolean,
-): boolean {
-  return BREAKPOINTS.some((bp) => {
-    const pair = resolved[bp].effectivePair
-    return pair !== null && predicate(pair)
-  })
-}
-
-function someEffectivePair(
-  config: AdaptiveBuilderConfig,
-  predicate: (pair: EffectiveBuilderPair) => boolean,
-): boolean {
-  return someResolvedPair(resolveBuilderCascade(config), predicate)
-}
-
-export function configUsesOverlay(config: AdaptiveBuilderConfig): boolean {
-  if (config.overflowWidth !== undefined) return overflowPolicy(config).adaptive
-  return someEffectivePair(
-    config,
-    (pair) => BUILDER_CONTAINER_BY_ID[pair.container.id].usesOverlayHook,
-  )
-}
-
-export function configUsesSelection(config: AdaptiveBuilderConfig): boolean {
-  return someEffectivePair(
-    config,
-    (pair) => pair.content.id === "accordion" || pair.content.id === "tabs",
-  )
-}
-
-export function configUsesDrilldown(config: AdaptiveBuilderConfig): boolean {
-  return someEffectivePair(config, pairUsesDrilldown)
-}
-
-export function configUsesStagedValue(config: AdaptiveBuilderConfig): boolean {
-  return someEffectivePair(config, pairUsesStagedValueHook)
-}
-
-export function configUsesBreadcrumbCollapse(
-  config: AdaptiveBuilderConfig,
-): boolean {
+// The two bounds and the active slot belong to one public picker root.
+// Keep it above Adaptive while its panel changes presentation.
+function sharesTimeRangePicker(tiers: readonly ResolvedBuilderTier[]) {
+  const visible = tiers.filter((tier) => tier.effectivePair !== null)
   return (
-    config.overflowWidth === undefined &&
-    someEffectivePair(config, (pair) => pair.content.id === "breadcrumb")
+    visible.length > 1 &&
+    visible.every(
+      ({ effectivePair: pair }) =>
+        pair?.content.id === "time-range-picker" &&
+        pair.container.id !== "inline" &&
+        pair.container.id !== "hover-card",
+    )
   )
 }
 
-export function getEffectiveBreadcrumbCollapseMap(
-  config: AdaptiveBuilderConfig,
-): Partial<Record<Breakpoint, number>> {
-  const resolved = resolveBuilderCascade(config)
+export type ResolvedStudio = ReturnType<typeof resolveStudio>
+
+export function resolveStudio(config: AdaptiveBuilderConfig) {
+  const cascade = resolveBuilderCascade(config)
+  const groups = groupSurfaceTiers(cascade)
+  const transitionTiers = groups.map(([first]) => first)
+  const pairs = transitionTiers
+    .map((tier) => tier.effectivePair)
+    .filter((pair) => pair !== null)
+  const hasOverlay =
+    config.overflowWidth !== undefined
+      ? overflowPolicy(config).adaptive
+      : pairs.some(
+          (pair) => BUILDER_CONTAINER_BY_ID[pair.container.id].usesOverlayHook,
+        )
+  const syncOverlay = hasOverlay && config.includeOverlaySync
+  const externalStagedContentIds = new Set(
+    pairs.filter(pairUsesStagedValueHook).map((pair) => pair.content.id),
+  )
+  const usesBreadcrumbCollapse =
+    config.overflowWidth === undefined &&
+    pairs.some((pair) => pair.content.id === "breadcrumb")
+  return {
+    config,
+    cascade,
+    groups,
+    transitionTiers,
+    hasOverlay,
+    syncOverlay,
+    hasSelection: pairs.some(
+      (pair) => pair.content.id === "accordion" || pair.content.id === "tabs",
+    ),
+    useDrilldownFlow: pairs.some(pairUsesDrilldown),
+    useStagedFlow: externalStagedContentIds.size > 0,
+    externalStagedContentIds,
+    usesBreadcrumbCollapse,
+    breadcrumbCollapseMap: getEffectiveBreadcrumbCollapseMap(cascade),
+    sharedRange: syncOverlay && sharesTimeRangePicker(transitionTiers),
+    persistentHost: config.includeOverlaySync
+      ? resolvePersistentTriggerHost(pairs)
+      : null,
+  }
+}
+
+function getEffectiveBreadcrumbCollapseMap(
+  resolved: ReturnType<typeof resolveBuilderCascade>,
+) {
   const map: Partial<Record<Breakpoint, number>> = {}
   let lastMaxItems: number | undefined
   for (const bp of BREAKPOINTS) {
@@ -644,14 +738,9 @@ const PERSISTENT_ADAPTED_SURFACES = new Set<BuilderContainerId>([
  * breakpoint while `<Adaptive overlay={overlay} />` swaps only the overlay
  * surface via `useAdaptiveOverlay().getNativeRootProps()`.
  */
-export function resolvePersistentTriggerHost(
-  config: AdaptiveBuilderConfig,
-  resolved: Readonly<Record<Breakpoint, ResolvedBuilderTier>>,
+function resolvePersistentTriggerHost(
+  pairs: readonly EffectiveBuilderPair[],
 ): PersistentTriggerHostKind | null {
-  if (!config.includeOverlaySync) return null
-  const pairs = BREAKPOINTS.map((bp) => resolved[bp])
-    .filter((tier) => tier.isTransition && tier.effectivePair !== null)
-    .map((tier) => tier.effectivePair!)
   if (pairs.length < 2) return null
 
   const hasAdaptedSurface = pairs.some((pair) =>

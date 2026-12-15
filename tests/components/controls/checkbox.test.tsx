@@ -21,6 +21,15 @@ it("shows a minus for partial selection and restores the stock indicator on Spac
   await render(<Selection />)
   const checkbox = page.getByRole("checkbox", { name: "Select all rows" })
   const root = checkbox.element()
+  // Let the browser resolve theme colors and the intermediate colors of the transition.
+  const pixel = new OffscreenCanvas(1, 1).getContext("2d")
+  if (!pixel) throw new Error("Missing 2D context")
+  const fillAlpha = () => {
+    pixel.clearRect(0, 0, 1, 1)
+    pixel.fillStyle = getComputedStyle(root).backgroundColor
+    pixel.fillRect(0, 0, 1, 1)
+    return pixel.getImageData(0, 0, 1, 1).data[3]
+  }
   expect(root.getAttribute("aria-checked")).toBe("mixed")
   expect(root.querySelector("svg.lucide-minus")).toBeVisible()
   expect(root.querySelectorAll("svg")).toHaveLength(1)
@@ -31,9 +40,11 @@ it("shows a minus for partial selection and restores the stock indicator on Spac
   expect(root.getAttribute("aria-checked")).toBe("true")
   expect(root.querySelector("svg.lucide-check")).toBeVisible()
   expect(root.querySelectorAll("svg")).toHaveLength(1)
+  await expect.poll(fillAlpha).toBe(255)
   await checkbox.click()
   expect(root.getAttribute("aria-checked")).toBe("false")
   expect(root.querySelector("svg")).toBeNull()
+  await expect.poll(fillAlpha).toBe(0)
 })
 
 it("merges the custom root's ref and events and forwards the indicator to a render callback", async () => {

@@ -7,7 +7,6 @@ import { Tabs } from "@/components/ui/tabs"
 import {
   useAdaptiveSelection,
   type AdaptiveSelectionChangeEventDetails,
-  type UseAdaptiveSelectionOptions,
   type UseAdaptiveSelectionResult,
 } from "@/hooks/use-adaptive-selection"
 
@@ -38,20 +37,13 @@ function createCancelableDetails(
 
 describe("useAdaptiveSelection<T>", () => {
   it("enforces mandatory defaultValue or fallbackValue when uncontrolled (compile-time & runtime)", () => {
-    // Compile-time check: omitting value, defaultValue, and fallbackValue is rejected by TypeScript
-    function useTypeCheck() {
-      // @ts-expect-error uncontrolled useAdaptiveSelection requires defaultValue or fallbackValue
-      useAdaptiveSelection<string>({})
-    }
-    expect(typeof useTypeCheck).toBe("function")
-
-    // Runtime check: untyped JS omitting all three throws rather than letting Base UI Tabs flip uncontrolled->controlled
     const root = createTestRoot()
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})
     function BadHarness() {
-      useAdaptiveSelection({} as unknown as UseAdaptiveSelectionOptions<string>)
+      // @ts-expect-error uncontrolled useAdaptiveSelection requires defaultValue or fallbackValue
+      useAdaptiveSelection<string>({})
       return null
     }
     try {
@@ -73,7 +65,6 @@ describe("useAdaptiveSelection<T>", () => {
     expect(numHook.current.getAccordionProps().value).toEqual([0])
     expect(numHook.current.getAccordionProps().multiple).toBe(false)
 
-    // Switch via Tabs to 2
     act(() => {
       numHook.current
         .getTabsProps()
@@ -83,7 +74,6 @@ describe("useAdaptiveSelection<T>", () => {
     expect(numHook.current.getTabsProps().value).toBe(2)
     expect(numHook.current.getAccordionProps().value).toEqual([2])
 
-    // Switch back to 0 via Accordion
     act(() => {
       numHook.current
         .getAccordionProps()
@@ -93,7 +83,6 @@ describe("useAdaptiveSelection<T>", () => {
     expect(numHook.current.getTabsProps().value).toBe(0)
     expect(numHook.current.getAccordionProps().value).toEqual([0])
 
-    // fallbackValue alone seeds uncontrolled state cleanly
     const fallbackHook = renderHook(useAdaptiveSelection<"a" | "b">, {
       fallbackValue: "b",
     })
@@ -112,7 +101,6 @@ describe("useAdaptiveSelection<T>", () => {
       },
     )
 
-    // Move to "billing"
     act(() => {
       keepLast.current
         .getTabsProps()
@@ -158,7 +146,6 @@ describe("useAdaptiveSelection<T>", () => {
   })
 
   it("supports multiPolicy='single' (default) vs multiPolicy='preserve-on-return'", () => {
-    // Default single policy: keeps only the latest item
     const single = renderHook(useAdaptiveSelection<"a" | "b" | "c">, {
       defaultValue: "a",
     })
@@ -179,7 +166,6 @@ describe("useAdaptiveSelection<T>", () => {
     })
     expect(multi.current.getAccordionProps().multiple).toBe(true)
 
-    // Expand "b" alongside "a" -> Tabs primary advances to newly added "b", Accordion holds ["a", "b"]
     act(() => {
       multi.current
         .getAccordionProps()
@@ -189,7 +175,6 @@ describe("useAdaptiveSelection<T>", () => {
     expect(multi.current.getTabsProps().value).toBe("b")
     expect(multi.current.getAccordionProps().value).toEqual(["a", "b"])
 
-    // Switching Tabs to "a" (already in multi-set) preserves ["a", "b"]
     act(() => {
       multi.current
         .getTabsProps()
@@ -198,7 +183,6 @@ describe("useAdaptiveSelection<T>", () => {
     expect(multi.current.value).toBe("a")
     expect(multi.current.getAccordionProps().value).toEqual(["a", "b"])
 
-    // Switching Tabs to new tab "c" ensures "c" is expanded alongside preserved items on return
     act(() => {
       multi.current
         .getTabsProps()
@@ -207,7 +191,6 @@ describe("useAdaptiveSelection<T>", () => {
     expect(multi.current.value).toBe("c")
     expect(multi.current.getAccordionProps().value).toEqual(["a", "b", "c"])
 
-    // Collapsing "c" in Accordion updates primary Tabs value to remaining open item
     act(() => {
       multi.current
         .getAccordionProps()
@@ -305,7 +288,6 @@ describe("useAdaptiveSelection<T>", () => {
     })
     expect(onValueChange).toHaveBeenCalledTimes(1)
     expect(onValueChange.mock.calls[0]?.[0]).toBe("b")
-    // Parent kept value="a", so value stays "a"
     expect(hook.current.value).toBe("a")
     expect(hook.current.getTabsProps().value).toBe("a")
     expect(hook.current.getAccordionProps().value).toEqual(["a"])
@@ -327,7 +309,6 @@ describe("useAdaptiveSelection<T>", () => {
     expect(hook.current.tabs.value).toBe("a")
     expect(onValueChange).toHaveBeenCalledTimes(2)
 
-    // Parent updates value="b" -> both Tabs and Accordion reflect "b"
     hook.rerender({ value: "b", onValueChange })
     expect(hook.current.value).toBe("b")
     expect(hook.current.getTabsProps().value).toBe("b")
@@ -353,7 +334,6 @@ describe("useAdaptiveSelection<T>", () => {
       onValueChange,
     })
 
-    // Expand "b" alongside "a" -> primary moves to "b", accordion holds ["a", "b"]
     act(() => {
       hook.current
         .getAccordionProps()
@@ -367,7 +347,6 @@ describe("useAdaptiveSelection<T>", () => {
     expect(hook.current.value).toBe("b")
     expect(hook.current.accordionValue).toEqual(["a", "b"])
 
-    // 1. Collapse non-primary "a" -> accordion drops "a" cleanly without wedging
     act(() => {
       hook.current
         .getAccordionProps()
@@ -376,7 +355,6 @@ describe("useAdaptiveSelection<T>", () => {
     expect(hook.current.value).toBe("b")
     expect(hook.current.accordionValue).toEqual(["b"])
 
-    // Re-expand "a" alongside "b" -> primary moves to "a", accordion holds ["b", "a"]
     act(() => {
       hook.current
         .getAccordionProps()
@@ -390,7 +368,6 @@ describe("useAdaptiveSelection<T>", () => {
     expect(hook.current.value).toBe("a")
     expect(hook.current.accordionValue).toEqual(["b", "a"])
 
-    // 2. Veto collapsing primary "a" -> accordion preserves ["b", "a"]
     vetoNext = true
     act(() => {
       hook.current
@@ -400,7 +377,6 @@ describe("useAdaptiveSelection<T>", () => {
     expect(hook.current.value).toBe("a")
     expect(hook.current.accordionValue).toEqual(["b", "a"])
 
-    // 3. Allow collapsing primary "a" -> parent updates value to "b", accordion drops "a" cleanly
     vetoNext = false
     act(() => {
       hook.current
@@ -512,7 +488,6 @@ describe("useAdaptiveSelection<T>", () => {
     expect(latestNum.tabs.value).toBe(0)
     expect(latestNum.accordion.value).toEqual([0])
 
-    // Mutate via direct spread-ready `tabs.onValueChange`
     act(() => {
       latestString.tabs.onValueChange("avis", createCancelableDetails())
     })
@@ -520,7 +495,6 @@ describe("useAdaptiveSelection<T>", () => {
     expect(latestString.tabs.value).toBe("avis")
     expect(latestString.accordion.value).toEqual(["avis"])
 
-    // Collapse all via direct spread-ready `accordion.onValueChange` -> keep-last retains "avis"
     act(() => {
       latestString.accordion.onValueChange([], createCancelableDetails())
     })
@@ -528,7 +502,6 @@ describe("useAdaptiveSelection<T>", () => {
     expect(latestString.value).toBe("avis")
     expect(latestString.tabs.value).toBe("avis")
 
-    // Mutate numeric shorthand via `accordion.onValueChange`
     act(() => {
       latestNum.accordion.onValueChange([2], createCancelableDetails())
     })
@@ -536,8 +509,7 @@ describe("useAdaptiveSelection<T>", () => {
     expect(latestNum.tabs.value).toBe(2)
     expect(latestNum.accordion.value).toEqual([2])
 
-    // Compile-time check: direct spread onto unmodified stock Tabs & Accordion
-    function CompileCheck() {
+    function StockControls() {
       const section = useAdaptiveSelection("infos")
       const numSection = useAdaptiveSelection(0)
       const nullableSection = useAdaptiveSelection<"a" | "b", "allow-null">({
@@ -555,6 +527,12 @@ describe("useAdaptiveSelection<T>", () => {
         </>
       )
     }
-    expect(typeof CompileCheck).toBe("function")
+    root.render(<StockControls />)
+    expect(root.container.querySelectorAll('[data-slot="tabs"]')).toHaveLength(
+      3,
+    )
+    expect(
+      root.container.querySelectorAll('[data-slot="accordion"]'),
+    ).toHaveLength(3)
   })
 })

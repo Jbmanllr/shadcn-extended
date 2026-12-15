@@ -15,19 +15,34 @@ import {
   serializeRegistry,
 } from "../../../../scripts/build-registry.mjs"
 import {
-  parseWithParents,
-  resolveLexicalBindings,
-} from "../../../../scripts/lib/css-invariants-ast.mjs"
-import {
   INTERNAL_UI_ITEMS,
+  parseWithParents,
   REGISTRY_SHADCN_DIR,
+  resolveLexicalBindings,
   ROOT_DIR,
   ROOT_REGISTRY_PATH,
   SOURCE_EXTENSIONS_RE,
   toPosixPath,
-  walkFiles,
   unwrapTypeExpressions,
+  walkFiles,
 } from "../../../../scripts/lib/registry-scan.mjs"
+
+function buildPath(args: readonly string[], after: "build" | "--output") {
+  const index = args.indexOf(after)
+  const value = args[index + 1]
+  if (index < 0 || !value || value.startsWith("-"))
+    throw new Error(`Missing path after ${after}`)
+  return value
+}
+
+function buildNavbar(_command: string, args: readonly string[]) {
+  fs.writeFileSync(
+    path.join(buildPath(args, "--output"), "navbar.json"),
+    '{"$schema":"https://ui.shadcn.com/schema/registry-item.json","name":"navbar"}\n',
+    "utf8",
+  )
+  return { status: 0 }
+}
 
 describe("build-registry REGISTRY_DEP_PREFIX rewriting", () => {
   it("rewrites internal GitHub dependencies for loopback CI and HTTPS URLs", () => {
@@ -229,10 +244,9 @@ describe("build-registry CLI args and --no-sync mode", () => {
         outputDir: tmpOut,
         noSync: true,
         runCommand: (_command, args) => {
-          const inputPath = args[3]
-          expect(typeof inputPath).toBe("string")
-          capturedInputDir = path.dirname(String(inputPath))
-          expect(fs.existsSync(String(inputPath))).toBe(true)
+          const inputPath = buildPath(args, "build")
+          capturedInputDir = path.dirname(inputPath)
+          expect(fs.existsSync(inputPath)).toBe(true)
           return { status: 2 }
         },
       })
@@ -247,8 +261,9 @@ describe("build-registry CLI args and --no-sync mode", () => {
           outputDir: tmpOut,
           noSync: true,
           runCommand: (_command, args) => {
-            capturedThrowDir = path.dirname(String(args[3]))
-            expect(fs.existsSync(String(args[3]))).toBe(true)
+            const inputPath = buildPath(args, "build")
+            capturedThrowDir = path.dirname(inputPath)
+            expect(fs.existsSync(inputPath)).toBe(true)
             return { status: null, error: new Error("spawn EACCES") }
           },
         }),
@@ -274,15 +289,7 @@ describe("build-registry CLI args and --no-sync mode", () => {
           serialized: '{"items":[]}\n',
           outputDir: tmpOut,
           noSync: true,
-          runCommand: (_command, args) => {
-            const stagingDir = String(args[5])
-            fs.writeFileSync(
-              path.join(stagingDir, "navbar.json"),
-              '{"$schema":"https://ui.shadcn.com/schema/registry-item.json","name":"navbar"}\n',
-              "utf8",
-            )
-            return { status: 0 }
-          },
+          runCommand: buildNavbar,
         }),
       ).toThrow(/collision|unowned|navbar\.json/i)
 
@@ -304,15 +311,7 @@ describe("build-registry CLI args and --no-sync mode", () => {
           serialized: '{"items":[]}\n',
           outputDir: tmpOut,
           noSync: true,
-          runCommand: (_command, args) => {
-            const stagingDir = String(args[5])
-            fs.writeFileSync(
-              path.join(stagingDir, "navbar.json"),
-              '{"$schema":"https://ui.shadcn.com/schema/registry-item.json","name":"navbar"}\n',
-              "utf8",
-            )
-            return { status: 0 }
-          },
+          runCommand: buildNavbar,
         }),
       ).toThrow(/collision|directory|non-file|navbar\.json/i)
 
@@ -358,7 +357,7 @@ describe("build-registry CLI args and --no-sync mode", () => {
             outputDir: tmpOut,
             noSync: true,
             runCommand: (_command, args) => {
-              const stagingDir = String(args[5])
+              const stagingDir = buildPath(args, "--output")
               fs.writeFileSync(
                 path.join(stagingDir, "alpha.json"),
                 '{"$schema":"https://ui.shadcn.com/schema/registry-item.json","name":"alpha","title":"New Alpha"}\n',
@@ -425,7 +424,7 @@ describe("build-registry CLI args and --no-sync mode", () => {
           outputDir: tmpOut,
           noSync: true,
           runCommand: (_command, args) => {
-            const stagingDir = String(args[5])
+            const stagingDir = buildPath(args, "--output")
             fs.writeFileSync(
               path.join(stagingDir, "alpha.json"),
               '{"$schema":"https://ui.shadcn.com/schema/registry-item.json","name":"alpha","title":"Updated"}\n',
@@ -578,7 +577,7 @@ describe("build-registry rewriteBuiltOutput and homepage assembly", () => {
         noSync: true,
         depPrefix: "https://cdn.example.com/r",
         runCommand: (_command, args) => {
-          const stagingDir = String(args[5])
+          const stagingDir = buildPath(args, "--output")
           fs.writeFileSync(
             path.join(stagingDir, "alpha.json"),
             JSON.stringify({

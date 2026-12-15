@@ -1411,33 +1411,30 @@ function NavbarDisclosureControl({
       ? ariaControlsProp
       : (resolvedBarId ?? undefined)
   const resolvedStyle = resolveDisclosureStyle(style, state)
-  const styleProps = resolvedStyle !== undefined ? { style: resolvedStyle } : {}
-
+  const controlProps = {
+    "data-slot": slotName,
+    "data-open": isOpen ? "" : undefined,
+    "data-closed": !isOpen ? "" : undefined,
+    "data-toggleable": isToggleable ? "" : undefined,
+    ref,
+    disabled,
+    nativeButton: resolvedNativeButton,
+    ...(resolvedStyle !== undefined ? { style: resolvedStyle } : {}),
+    ...(type !== undefined ? { type } : {}),
+    ...(ariaExpanded !== undefined ? { "aria-expanded": ariaExpanded } : {}),
+    ...(ariaControls !== undefined ? { "aria-controls": ariaControls } : {}),
+    ...props,
+    onPointerDown: handlePointerDown,
+    onKeyDown: handleKeyDown,
+    onClick: handleClick,
+  }
   if (render === undefined) {
     return (
       <Button
         variant={variant}
         size={size}
-        data-slot={slotName}
-        data-open={isOpen ? "" : undefined}
-        data-closed={!isOpen ? "" : undefined}
-        data-toggleable={isToggleable ? "" : undefined}
-        ref={ref}
-        disabled={disabled}
-        nativeButton={resolvedNativeButton}
         className={cn("relative", NAVBAR_COARSE_HIT_AREA_CLASS, className)}
-        {...styleProps}
-        {...(type !== undefined ? { type } : {})}
-        {...(ariaExpanded !== undefined
-          ? { "aria-expanded": ariaExpanded }
-          : {})}
-        {...(ariaControls !== undefined
-          ? { "aria-controls": ariaControls }
-          : {})}
-        {...props}
-        onPointerDown={handlePointerDown}
-        onKeyDown={handleKeyDown}
-        onClick={handleClick}
+        {...controlProps}
       />
     )
   }
@@ -1449,23 +1446,9 @@ function NavbarDisclosureControl({
 
   return (
     <ButtonPrimitive
-      data-slot={slotName}
-      data-open={isOpen ? "" : undefined}
-      data-closed={!isOpen ? "" : undefined}
-      data-toggleable={isToggleable ? "" : undefined}
-      ref={ref}
-      disabled={disabled}
-      nativeButton={resolvedNativeButton}
       render={resolvedRender}
       className={className}
-      {...styleProps}
-      {...(type !== undefined ? { type } : {})}
-      {...(ariaExpanded !== undefined ? { "aria-expanded": ariaExpanded } : {})}
-      {...(ariaControls !== undefined ? { "aria-controls": ariaControls } : {})}
-      {...props}
-      onPointerDown={handlePointerDown}
-      onKeyDown={handleKeyDown}
-      onClick={handleClick}
+      {...controlProps}
     />
   )
 }

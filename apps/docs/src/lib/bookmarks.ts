@@ -82,8 +82,17 @@ export function writeBookmarks(
   slugs: readonly string[],
   storage: StorageLike | null | undefined = getSafeLocalStorage(),
 ): readonly string[] {
-  const normalized = normalizeBookmarkSlugs(slugs)
-  persistPreference(storage, BOOKMARKS_STORAGE_KEY, JSON.stringify(normalized))
+  return persistBookmarks(normalizeBookmarkSlugs(slugs), storage)
+}
+function persistBookmarks(
+  normalized: readonly string[],
+  storage: StorageLike | null | undefined,
+) {
+  persistPreference(
+    storage ?? null,
+    BOOKMARKS_STORAGE_KEY,
+    JSON.stringify(normalized),
+  )
   return normalized
 }
 
@@ -173,7 +182,7 @@ export function toggleBookmark(
   const latest = readReadableBookmarks(storage)
   const base = latest.ok ? latest.bookmarks : currentBookmarks
   const result = toggleBookmarkInList(base, slug)
-  const persisted = writeBookmarks(result.bookmarks, storage)
+  const persisted = persistBookmarks(result.bookmarks, storage)
   commitBookmarksState(persisted)
   return result.bookmarked
 }
@@ -252,12 +261,9 @@ export function resetBookmarksStoreForTest(): void {
 }
 
 export interface BookmarksState {
-  readonly bookmarks: readonly string[]
   readonly bookmarkSet: ReadonlySet<string>
-  readonly count: number
   readonly isBookmarked: (slug: string) => boolean
   readonly toggle: (slug: string) => boolean
-  readonly clear: () => void
 }
 
 export function useBookmarks(): BookmarksState {
@@ -275,13 +281,10 @@ export function useBookmarks(): BookmarksState {
 
   return useMemo(
     () => ({
-      bookmarks,
       bookmarkSet,
-      count: bookmarks.length,
       isBookmarked: (slug: string) => bookmarkSet.has(slug),
       toggle: (slug: string) => toggleBookmark(slug),
-      clear: () => clearBookmarks(),
     }),
-    [bookmarks, bookmarkSet],
+    [bookmarkSet],
   )
 }

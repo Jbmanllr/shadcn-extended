@@ -263,12 +263,10 @@ describe("ReactUtils", () => {
 
       renderToString(<FallbackRenderProbe />)
 
-      // Same ID: exact identity passthrough
       expect(observedFns[0]).toBe(renderFn)
       expect(observedEls[0]).toBe(renderEl)
       expect(observedUndefined[0]).toBeUndefined()
 
-      // Divergent ID: function-form receives fallbackId while preserving other props & state
       expect(observedFns[1]).not.toBe(renderFn)
       const renderedFromFn = observedFns[1]!(
         { id: "dom-1", className: "title" },
@@ -280,19 +278,15 @@ describe("ReactUtils", () => {
       )
       expect(isValidElement(renderedFromFn)).toBe(true)
 
-      // Divergent ID: element-form cloned with fallbackId while preserving other props
       expect(observedEls[1]).not.toBe(renderEl)
       expect(observedEls[1]!.props.id).toBe("fb-1")
       expect(observedEls[1]!.props["data-role"]).toBe("heading")
 
-      // Divergent ID: undefined stays undefined
       expect(observedUndefined[1]).toBeUndefined()
 
-      // Memoized stability across re-render with unchanged (render, fallbackId, syncedId)
       expect(observedFns[2]).toBe(observedFns[1])
       expect(observedEls[2]).toBe(observedEls[1])
 
-      // Recomputes when fallbackId changes
       expect(observedFns[3]).not.toBe(observedFns[2])
       expect(observedEls[3]).not.toBe(observedEls[2])
       expect(observedEls[3]!.props.id).toBe("fb-2")
@@ -342,7 +336,6 @@ describe("ReactUtils", () => {
       })
       expect(store.getServerSnapshot()).toBe(store.getSnapshot())
 
-      // Anonymous title 1 -> notifies (hasMountedTitle: false -> true)
       const releaseAnonA = store.registerTitle()
       expect(listener).toHaveBeenCalledTimes(1)
       expect(store.getSnapshot()).toEqual({
@@ -351,19 +344,16 @@ describe("ReactUtils", () => {
         hasMountedTitle: true,
       })
 
-      // Anonymous title 2 -> ZERO notifications (snapshot unchanged)
       const snapAfterAnonA = store.getSnapshot()
       const releaseAnonB = store.registerTitle()
       expect(listener).toHaveBeenCalledTimes(1)
       expect(store.getSnapshot()).toBe(snapAfterAnonA)
 
-      // Release anonymous 1 while anonymous 2 remains -> ZERO notifications
       releaseAnonA()
       releaseAnonA() // idempotent
       expect(listener).toHaveBeenCalledTimes(1)
       expect(store.getSnapshot().hasMountedTitle).toBe(true)
 
-      // Release anonymous 2 -> notifies back to empty
       releaseAnonB()
       expect(listener).toHaveBeenCalledTimes(2)
       expect(store.getSnapshot().hasMountedTitle).toBe(false)
@@ -386,7 +376,6 @@ describe("ReactUtils", () => {
       expect(listener).toHaveBeenCalledTimes(3)
       expect(store.getSnapshot()).toBe(snapWithShared)
 
-      // Second distinct ID notifies and preserves primary order
       const releaseSecond = store.registerTitle("secondary-id")
       expect(listener).toHaveBeenCalledTimes(4)
       expect(store.getSnapshot()).toEqual({
@@ -422,12 +411,10 @@ describe("ReactUtils", () => {
       expect(store.getHasRegistered()).toBe(false)
       expect(store.getServerHasRegistered()).toBe(false)
 
-      // 0 -> 1 notifies
       const release1 = store.register()
       expect(store.getHasRegistered()).toBe(true)
       expect(listener).toHaveBeenCalledTimes(1)
 
-      // 1 -> 2 -> 3 -> 2 -> 1 fires ZERO notifications
       const release2 = store.register()
       const release3 = store.register()
       expect(store.getHasRegistered()).toBe(true)
@@ -439,7 +426,6 @@ describe("ReactUtils", () => {
       expect(store.getHasRegistered()).toBe(true)
       expect(listener).toHaveBeenCalledTimes(1)
 
-      // 1 -> 0 notifies
       release3()
       expect(store.getHasRegistered()).toBe(false)
       expect(listener).toHaveBeenCalledTimes(2)
@@ -645,12 +631,10 @@ describe("ReactUtils", () => {
 
       vi.stubGlobal("MutationObserver", FakeMutationObserver)
 
-      // Null element returns safe no-op cleanup
       const noopCleanup = observeElementIdAttribute(null, () => {})
       expect(records).toHaveLength(0)
       noopCleanup()
 
-      // Main-realm element observation
       const element = { id: "initial-title" } as unknown as HTMLElement
       const seenIds: string[] = []
       const stop = observeElementIdAttribute(element, (nextId) => {
@@ -672,7 +656,6 @@ describe("ReactUtils", () => {
       records[0]!.trigger()
       expect(seenIds).toEqual(["state-updated-title", ""])
 
-      // Idempotent disconnect stops further notifications
       stop()
       stop()
       expect(records[0]!.disconnected).toBe(true)

@@ -29,6 +29,27 @@ describe.concurrent(
   "CI workflows and .githooks/pre-push integration",
   { timeout: 15_000 },
   () => {
+    const ciContent = fs.readFileSync(
+      path.join(REPO_ROOT, ".github", "workflows", "ci.yml"),
+      "utf8",
+    )
+    const ci = parseDocument(ciContent, { stringKeys: true })
+    if (ci.errors.length) throw ci.errors[0]
+
+    function ciScript(job: string, id: string) {
+      const steps = ci.getIn(["jobs", job, "steps"])
+      if (!isSeq(steps)) throw new Error(`Missing steps for ${job}`)
+      const matches = steps.items.filter(
+        (step) => isMap(step) && step.get("id") === id,
+      )
+      expect(matches, `Expected a unique step ${job}.${id}`).toHaveLength(1)
+      const [step] = matches
+      const run = isMap(step) && step.get("run")
+      if (typeof run !== "string" || !run.trim())
+        throw new Error(`Missing run script for ${job}.${id}`)
+      return run
+    }
+
     type PrePushCall = {
       readonly args: readonly string[]
       readonly gitEnv: Record<string, string | null>
@@ -402,21 +423,7 @@ describe.concurrent(
 
     it("keeps .githooks/pre-push docs-affecting detection in parity with .github/workflows/ci.yml docs_affected", async () => {
       await withLockTestSandbox(async ({ makeTempDir }) => {
-        const ciContent = fs.readFileSync(
-          path.join(REPO_ROOT, ".github", "workflows", "ci.yml"),
-          "utf8",
-        )
-        const classifyMatch =
-          /- name: Classify changed paths[\s\S]*?run: \|\n([\s\S]*?)\n\n {2}t1:/.exec(
-            ciContent,
-          )
-        expect(classifyMatch).not.toBeNull()
-        const rawScript = (classifyMatch?.[1] ?? "")
-          .split("\n")
-          .map((line) =>
-            line.startsWith("          ") ? line.slice(10) : line,
-          )
-          .join("\n")
+        const rawScript = ciScript("changes", "classify")
 
         const parityCases: ReadonlyArray<{
           readonly relPath: string
@@ -714,9 +721,6 @@ describe.concurrent(
 
     it("wires conditional browser-webkit in .github/workflows/ci.yml across navigation, shared/time/datetime pickers, PickerTabs, and workflow_dispatch while excluding FacetedFilter", async () => {
       await withLockTestSandbox(async ({ makeTempDir }) => {
-        const ciPath = path.join(REPO_ROOT, ".github", "workflows", "ci.yml")
-        const ciContent = fs.readFileSync(ciPath, "utf8")
-
         expect(ciContent).toContain('NODE_VERSION: "22.22.0"')
         expect(ciContent).toContain("browser-webkit:")
         expect(ciContent).toContain(
@@ -740,17 +744,7 @@ describe.concurrent(
         const cleanupContent = fs.readFileSync(cleanupPath, "utf8")
         expect(cleanupContent).toContain("preview delete")
 
-        const classifyMatch =
-          /- name: Classify changed paths[\s\S]*?run: \|\n([\s\S]*?)\n\n {2}t1:/.exec(
-            ciContent,
-          )
-        expect(classifyMatch).not.toBeNull()
-        const rawScript = (classifyMatch?.[1] ?? "")
-          .split("\n")
-          .map((line) =>
-            line.startsWith("          ") ? line.slice(10) : line,
-          )
-          .join("\n")
+        const rawScript = ciScript("changes", "classify")
 
         const stubDir = makeTempDir("ci-classify-stub-")
         const classifyScriptPath = path.join(stubDir, "classify.sh")
@@ -1280,41 +1274,26 @@ describe.concurrent(
 
     it("hardens CI concurrency, loopback deploy guards, PR open checks, preview cleanup errors, and wrangler-action SHA pins", async () => {
       await withLockTestSandbox(async ({ makeTempDir }) => {
-        const ciPath = path.join(REPO_ROOT, ".github", "workflows", "ci.yml")
         const cleanupPath = path.join(
           REPO_ROOT,
           ".github",
           "workflows",
           "preview-cleanup.yml",
         )
-        const ciContent = fs.readFileSync(ciPath, "utf8")
         const cleanupContent = fs.readFileSync(cleanupPath, "utf8")
 
         // 1. Top-level concurrency must never cancel push runs on main (neon:F1)
-        const topConcurrencyMatch =
-          /^concurrency:\n([\s\S]*?)\n\n(?:env|jobs):/m.exec(ciContent)
-        expect(topConcurrencyMatch).not.toBeNull()
-        const topConcurrencyBlock = topConcurrencyMatch?.[1] ?? ""
-        expect(topConcurrencyBlock).not.toMatch(/cancel-in-progress:\s*true\b/)
-        expect(topConcurrencyBlock).toMatch(
-          /cancel-in-progress:\s*\$\{\{\s*(?:github\.event_name == 'pull_request'|github\.ref != 'refs\/heads\/main')\s*\}\}/,
+        const cancellation = ci.getIn(["concurrency", "cancel-in-progress"])
+        expect(cancellation).toBeDefined()
+        expect(cancellation).not.toBe(true)
+        expect(cancellation).toMatch(
+          /^\$\{\{\s*(?:github\.event_name == 'pull_request'|github\.ref != 'refs\/heads\/main')\s*\}\}$/,
         )
 
-        // 2. docs-t2 exposes deployable output and site-target rejects loopback URLs (astra:F4)
-        expect(ciContent).toContain(
-          "deployable: ${{ steps.site-target.outputs.deployable }}",
+        expect(ci.getIn(["jobs", "docs-t2", "outputs", "deployable"])).toBe(
+          "${{ steps.site-target.outputs.deployable }}",
         )
-        const siteTargetMatch =
-          /id: site-target[\s\S]*?run: \|\n([\s\S]*?)\n\n {6}- name: Build, audit/.exec(
-            ciContent,
-          )
-        expect(siteTargetMatch).not.toBeNull()
-        const siteTargetScript = (siteTargetMatch?.[1] ?? "")
-          .split("\n")
-          .map((line) =>
-            line.startsWith("          ") ? line.slice(10) : line,
-          )
-          .join("\n")
+        const siteTargetScript = ciScript("docs-t2", "site-target")
 
         const scriptDir = makeTempDir("ci-site-target-")
         const siteTargetScriptPath = path.join(scriptDir, "site-target.sh")
@@ -1405,22 +1384,12 @@ describe.concurrent(
           })
         }
 
-        // 3. deploy-docs check-cf fails fast when secrets are set on a non-deployable build (astra:F4)
-        const deployDocsStart = ciContent.indexOf("\n  deploy-docs:\n")
-        expect(deployDocsStart).toBeGreaterThan(-1)
-        const deployDocsBlock = ciContent.slice(deployDocsStart)
-
-        const checkCfMatch =
-          /id: check-cf[\s\S]*?run: \|\n([\s\S]*?)\n\n {6}- name:/.exec(
-            deployDocsBlock,
-          )
-        expect(checkCfMatch).not.toBeNull()
-        const checkCfScript = (checkCfMatch?.[1] ?? "")
-          .split("\n")
-          .map((line) =>
-            line.startsWith("          ") ? line.slice(10) : line,
-          )
-          .join("\n")
+        const deployment = ci.getIn(["jobs", "deploy-docs"])
+        if (!isMap(deployment) || !deployment.range)
+          throw new Error("Missing deploy-docs job")
+        const [start, end] = deployment.range
+        const deployDocsBlock = ciContent.slice(start, end)
+        const checkCfScript = ciScript("deploy-docs", "check-cf")
         const checkCfPath = path.join(scriptDir, "check-cf.sh")
         fs.writeFileSync(checkCfPath, `${checkCfScript}\n`, "utf8")
 
@@ -1483,8 +1452,7 @@ describe.concurrent(
         expect(deployDocsBlock).toMatch(
           /concurrency:\n\s+group:[\s\S]*cf-preview-pr-[\s\S]*cf-prod-docs[\s\S]*\n\s+cancel-in-progress:\s*false/,
         )
-        expect(deployDocsBlock).toContain("id: check-pr-open")
-        expect(deployDocsBlock).toContain("gh pr view")
+        expect(ciScript("deploy-docs", "check-pr-open")).toContain("gh pr view")
         expect(deployDocsBlock).toContain(
           "steps.check-pr-open.outputs.open == 'true'",
         )

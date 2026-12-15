@@ -1,7 +1,7 @@
 import { createElement, type ComponentProps } from "react"
 import { cn } from "cn"
 
-export const SECTION_ELEMENTS = [
+export const SECTION_ELEMENTS = Object.freeze([
   "div",
   "section",
   "article",
@@ -11,7 +11,7 @@ export const SECTION_ELEMENTS = [
   "main",
   "nav",
   "form",
-] as const
+] as const)
 
 export type SectionElement = (typeof SECTION_ELEMENTS)[number]
 
@@ -34,26 +34,8 @@ export type SectionProps<T extends SectionElement = "section"> = Omit<
 > &
   SectionOwnProps<T>
 
-const SECTION_ELEMENT_BY_NAME: Readonly<Record<string, SectionElement>> = {
-  div: "div",
-  section: "section",
-  article: "article",
-  aside: "aside",
-  header: "header",
-  footer: "footer",
-  main: "main",
-  nav: "nav",
-  form: "form",
-}
-
 function resolveSectionElement(value: unknown): SectionElement {
-  if (
-    typeof value === "string" &&
-    Object.hasOwn(SECTION_ELEMENT_BY_NAME, value)
-  ) {
-    return SECTION_ELEMENT_BY_NAME[value]
-  }
-  return "section"
+  return SECTION_ELEMENTS.find((tag) => tag === value) ?? "section"
 }
 
 function resolveSectionRules(rules: unknown): string | undefined {

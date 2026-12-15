@@ -31,30 +31,12 @@ import {
   buildNavEntriesSmokeSource,
   buildNavigationOverflowSmokeSource,
   buildNavListSmokeSource,
+  buildPatternsSmokeSource,
   buildSectionSmokeSource,
   buildTimePickerSmokeSource,
   buildTimeRangePickerSmokeSource,
   FIELD_AND_DATE_FIXTURES,
 } from "./verify-cli-smoke-sources.mjs"
-
-export {
-  buildActionBarSmokeSource,
-  buildAdaptiveDialogSheetCssSmokeSource,
-  buildContainerSmokeSource,
-  buildCornerContainerGridSmokeSource,
-  buildCornerMarksSmokeSource,
-  buildDateTimePickerSmokeSource,
-  buildDrawerKeyboardShellSmokeSource,
-  buildGridIntersectionsSmokeSource,
-  buildGridSmokeSource,
-  buildMenuListSmokeSource,
-  buildNavbarNavListSmokeSource,
-  buildNavbarSmokeSource,
-  buildNavListSmokeSource,
-  buildSectionSmokeSource,
-  buildTimePickerSmokeSource,
-  buildTimeRangePickerSmokeSource,
-}
 
 const THIRD_PARTY_FORBIDDEN_PACKAGES = [
   "@tanstack/react-query",
@@ -151,20 +133,6 @@ const HOST_SEED_REQUIRED_RULES = Object.freeze([
     declarations: { "border-color": "var(--border)" },
   },
 ])
-
-export function buildPatternsSmokeSource() {
-  return `export function PatternsSmoke() {
-  return (
-    <div>
-      <div className="pattern-hatched" />
-      <div className="pattern-dotted" />
-      <div data-slot="grid-cell" data-pattern="hatched" />
-      <div data-slot="grid-cell" data-pattern="dotted" />
-    </div>
-  )
-}
-`
-}
 
 const ADAPTIVE_OVERLAY_REQUIRED_CSS_RULES = Object.freeze([
   Object.freeze({
@@ -504,6 +472,103 @@ export function createZeroDepBarHookSpecs(registryObj) {
   )
 }
 
+const LAYOUT_FORBIDDEN_PACKAGES = [
+  "@base-ui/react",
+  ...ICON_LIBRARY_PACKAGES,
+  ...THIRD_PARTY_FORBIDDEN_PACKAGES,
+]
+
+function gridFixtures(itemsByName, mode) {
+  const variants =
+    mode === "t2"
+      ? ["standard", "tilde"].map((aliasMode) => ({
+          suffix: aliasMode,
+          style: "base-nova",
+          aliasMode,
+        }))
+      : [
+          {
+            suffix: "multi-style-base-vega",
+            style: "base-vega",
+            aliasMode: "standard",
+          },
+        ]
+  const shared = {
+    itemKind: "ui",
+    initialCss: HOST_SEED_CSS,
+    expectManualCssParity: true,
+    forbidPackageJsonDeps: LAYOUT_FORBIDDEN_PACKAGES,
+  }
+  const grid = {
+    ...shared,
+    requiredBasenames: deriveRequiredBasenames(["grid"], itemsByName),
+    forbiddenBasenames: deriveForbiddenBasenames(["grid"], itemsByName),
+    forbidIconImportsInBasenames: ["grid.tsx", "grid-parts.tsx"],
+    requiredCssRules: [
+      ...requiredCssRulesFromItem(itemsByName.get("patterns")),
+      ...requiredCssRulesFromItem(itemsByName.get("corner-marks")),
+      ...requiredCssRulesFromItem(itemsByName.get("grid")),
+      ...HOST_SEED_REQUIRED_RULES,
+    ],
+    smokeSourceFactory: buildGridSmokeSource,
+  }
+  const fixtures = variants.map(({ suffix, ...variant }) => ({
+    ...grid,
+    ...variant,
+    name: `grid-${suffix}`,
+    installSteps: [["grid"]],
+  }))
+  if (mode === "t2" && itemsByName.has("patterns")) {
+    for (const [first, second] of [
+      ["patterns", "grid"],
+      ["grid", "patterns"],
+    ]) {
+      fixtures.push({
+        ...grid,
+        name: `grid-${first}-then-${second}`,
+        installSteps: [[first], [second]],
+        style: "base-nova",
+        aliasMode: "standard",
+        forbidIconImportsInBasenames: [
+          ...grid.forbidIconImportsInBasenames,
+          "grid-marks.tsx",
+        ],
+      })
+    }
+  }
+  if (itemsByName.has("corner-marks") && itemsByName.has("container")) {
+    const names = ["corner-marks", "container", "grid"]
+    const requiredBasenames = deriveRequiredBasenames(names, itemsByName)
+    const forbiddenBasenames = deriveForbiddenBasenames(names, itemsByName)
+    const requiredCssRules = [
+      ...requiredCssRulesFromItem(itemsByName.get("corner-marks")),
+      ...requiredCssRulesFromItem(itemsByName.get("container")),
+      ...requiredCssRulesFromItem(itemsByName.get("patterns")),
+      ...requiredCssRulesFromItem(itemsByName.get("grid")),
+      ...HOST_SEED_REQUIRED_RULES,
+    ]
+    for (const [prefix, order] of [
+      ["corner-container-grid", names],
+      ["grid-container-corner", names.toReversed()],
+    ]) {
+      for (const { suffix, ...variant } of variants) {
+        fixtures.push({
+          ...shared,
+          ...variant,
+          name: `${prefix}-${suffix}`,
+          installSteps: order.map((name) => [name]),
+          requiredBasenames,
+          forbiddenBasenames,
+          forbidIconImportsInBasenames: requiredBasenames,
+          requiredCssRules,
+          smokeSourceFactory: buildCornerContainerGridSmokeSource,
+        })
+      }
+    }
+  }
+  return fixtures
+}
+
 export function buildIsolatedCapabilityFixtures({
   targets,
   mode,
@@ -564,7 +629,7 @@ export function buildIsolatedCapabilityFixtures({
     for (const aliasMode of ["standard", "tilde"]) {
       fixtures.push({
         name: `${itemName}-${aliasMode}`,
-        itemName,
+        installSteps: [[itemName]],
         itemKind: "ui",
         style: "base-nova",
         aliasMode,
@@ -577,7 +642,7 @@ export function buildIsolatedCapabilityFixtures({
   }
 
   const navbarCombinedBase = {
-    itemNames: ["navbar", "nav-list"],
+    installSteps: [["navbar", "nav-list"]],
     itemKind: "ui",
     requiredBasenames: deriveRequiredBasenames(
       ["navbar", "nav-list"],
@@ -601,7 +666,7 @@ export function buildIsolatedCapabilityFixtures({
       )
       fixtures.push({
         name: "patterns-standard",
-        itemName: "patterns",
+        installSteps: [["patterns"]],
         itemKind: "style",
         style: "base-nova",
         aliasMode: "standard",
@@ -646,7 +711,7 @@ export function buildIsolatedCapabilityFixtures({
       for (const aliasMode of ["standard", "tilde"]) {
         fixtures.push({
           name: `adaptive-dialog-sheet-css-${aliasMode}`,
-          itemNames: zeroDrawerItems,
+          installSteps: [zeroDrawerItems],
           itemKind: "ui",
           style: "base-nova",
           aliasMode,
@@ -700,7 +765,6 @@ export function buildIsolatedCapabilityFixtures({
         ]) {
           fixtures.push({
             name: fixtureName,
-            itemNames: installSteps.flat(),
             installSteps,
             itemKind: "ui",
             style: "base-nova",
@@ -723,11 +787,7 @@ export function buildIsolatedCapabilityFixtures({
       pushUiAliasPair("section", {
         initialCss: HOST_SEED_CSS,
         expectManualCssParity: true,
-        forbidPackageJsonDeps: [
-          "@base-ui/react",
-          ...ICON_LIBRARY_PACKAGES,
-          ...THIRD_PARTY_FORBIDDEN_PACKAGES,
-        ],
+        forbidPackageJsonDeps: LAYOUT_FORBIDDEN_PACKAGES,
         forbidIconImportsInBasenames: ["section.tsx"],
         requiredCssRules: [
           ...requiredCssRulesFromItem(itemsByName.get("section")),
@@ -738,103 +798,7 @@ export function buildIsolatedCapabilityFixtures({
     }
 
     if (hasTargetOverlay("grid")) {
-      const gridCssRules = [
-        ...requiredCssRulesFromItem(itemsByName.get("patterns")),
-        ...requiredCssRulesFromItem(itemsByName.get("corner-marks")),
-        ...requiredCssRulesFromItem(itemsByName.get("grid")),
-        ...HOST_SEED_REQUIRED_RULES,
-      ]
-      const gridForbiddenPkgs = [
-        "@base-ui/react",
-        ...ICON_LIBRARY_PACKAGES,
-        ...THIRD_PARTY_FORBIDDEN_PACKAGES,
-      ]
-      pushUiAliasPair("grid", {
-        initialCss: HOST_SEED_CSS,
-        expectManualCssParity: true,
-        forbidPackageJsonDeps: gridForbiddenPkgs,
-        forbidIconImportsInBasenames: ["grid.tsx", "grid-parts.tsx"],
-        requiredCssRules: gridCssRules,
-        smokeSourceFactory: buildGridSmokeSource,
-      })
-      if (itemsByName.has("patterns")) {
-        const requiredBasenames = deriveRequiredBasenames(["grid"], itemsByName)
-        const forbiddenBasenames = deriveForbiddenBasenames(
-          ["grid"],
-          itemsByName,
-        )
-        for (const [suffix, itemNames] of [
-          ["patterns-then-grid", ["patterns", "grid"]],
-          ["grid-then-patterns", ["grid", "patterns"]],
-        ]) {
-          fixtures.push({
-            name: `grid-${suffix}`,
-            itemNames,
-            sequentialSteps: true,
-            itemKind: "ui",
-            style: "base-nova",
-            aliasMode: "standard",
-            initialCss: HOST_SEED_CSS,
-            expectManualCssParity: true,
-            requiredBasenames,
-            forbiddenBasenames,
-            forbidPackageJsonDeps: gridForbiddenPkgs,
-            forbidIconImportsInBasenames: [
-              "grid.tsx",
-              "grid-parts.tsx",
-              "grid-marks.tsx",
-            ],
-            requiredCssRules: gridCssRules,
-            smokeSourceFactory: buildGridSmokeSource,
-          })
-        }
-      }
-      if (itemsByName.has("corner-marks") && itemsByName.has("container")) {
-        const orderedBasenames = deriveRequiredBasenames(
-          ["corner-marks", "container", "grid"],
-          itemsByName,
-        )
-        const orderedForbiddenBasenames = deriveForbiddenBasenames(
-          ["corner-marks", "container", "grid"],
-          itemsByName,
-        )
-        const orderedCssRules = [
-          ...requiredCssRulesFromItem(itemsByName.get("corner-marks")),
-          ...requiredCssRulesFromItem(itemsByName.get("container")),
-          ...requiredCssRulesFromItem(itemsByName.get("patterns")),
-          ...requiredCssRulesFromItem(itemsByName.get("grid")),
-          ...HOST_SEED_REQUIRED_RULES,
-        ]
-        for (const [suffix, installSteps] of [
-          [
-            "corner-container-grid",
-            [["corner-marks"], ["container"], ["grid"]],
-          ],
-          [
-            "grid-container-corner",
-            [["grid"], ["container"], ["corner-marks"]],
-          ],
-        ]) {
-          for (const aliasMode of ["standard", "tilde"]) {
-            fixtures.push({
-              name: `${suffix}-${aliasMode}`,
-              itemNames: installSteps.flat(),
-              installSteps,
-              itemKind: "ui",
-              style: "base-nova",
-              aliasMode,
-              initialCss: HOST_SEED_CSS,
-              expectManualCssParity: true,
-              requiredBasenames: orderedBasenames,
-              forbiddenBasenames: orderedForbiddenBasenames,
-              forbidPackageJsonDeps: gridForbiddenPkgs,
-              forbidIconImportsInBasenames: orderedBasenames,
-              requiredCssRules: orderedCssRules,
-              smokeSourceFactory: buildCornerContainerGridSmokeSource,
-            })
-          }
-        }
-      }
+      fixtures.push(...gridFixtures(itemsByName, mode))
     }
 
     if (hasTargetOverlay("grid-intersections")) {
@@ -845,15 +809,10 @@ export function buildIsolatedCapabilityFixtures({
         ...requiredCssRulesFromItem(itemsByName.get("grid-intersections")),
         ...HOST_SEED_REQUIRED_RULES,
       ]
-      const giForbiddenPkgs = [
-        "@base-ui/react",
-        ...ICON_LIBRARY_PACKAGES,
-        ...THIRD_PARTY_FORBIDDEN_PACKAGES,
-      ]
       pushUiAliasPair("grid-intersections", {
         initialCss: HOST_SEED_CSS,
         expectManualCssParity: true,
-        forbidPackageJsonDeps: giForbiddenPkgs,
+        forbidPackageJsonDeps: LAYOUT_FORBIDDEN_PACKAGES,
         forbidIconImportsInBasenames: [
           "grid.tsx",
           "grid-intersections.tsx",
@@ -873,8 +832,7 @@ export function buildIsolatedCapabilityFixtures({
         )
         fixtures.push({
           name: "grid-then-grid-intersections",
-          itemNames: ["grid", "grid-intersections"],
-          sequentialSteps: true,
+          installSteps: [["grid"], ["grid-intersections"]],
           itemKind: "ui",
           style: "base-nova",
           aliasMode: "standard",
@@ -882,7 +840,7 @@ export function buildIsolatedCapabilityFixtures({
           expectManualCssParity: true,
           requiredBasenames,
           forbiddenBasenames,
-          forbidPackageJsonDeps: giForbiddenPkgs,
+          forbidPackageJsonDeps: LAYOUT_FORBIDDEN_PACKAGES,
           forbidIconImportsInBasenames: [
             "grid.tsx",
             "grid-intersections.tsx",
@@ -921,7 +879,7 @@ export function buildIsolatedCapabilityFixtures({
       for (const aliasMode of ["standard", "tilde"]) {
         fixtures.push({
           name: `action-bar-${aliasMode}`,
-          itemName: "action-bar",
+          installSteps: [["action-bar"]],
           itemKind: "ui",
           style: "base-nova",
           aliasMode,
@@ -950,7 +908,7 @@ export function buildIsolatedCapabilityFixtures({
       for (const aliasMode of ["standard", "tilde"]) {
         fixtures.push({
           name: `${coreHook}-${aliasMode}`,
-          itemName: coreHook,
+          installSteps: [[coreHook]],
           itemKind: "hook",
           style: "base-nova",
           aliasMode,
@@ -975,7 +933,7 @@ export function buildIsolatedCapabilityFixtures({
       for (const aliasMode of ["standard", "tilde"]) {
         fixtures.push({
           name: `menu-list-${aliasMode}`,
-          itemName: "menu-list",
+          installSteps: [["menu-list"]],
           itemKind: "ui",
           style: "base-nova",
           aliasMode,
@@ -1004,7 +962,7 @@ export function buildIsolatedCapabilityFixtures({
       for (const aliasMode of ["standard", "tilde"]) {
         fixtures.push({
           name: `${itemName}-${aliasMode}`,
-          itemName,
+          installSteps: [[itemName]],
           itemKind: "ui",
           style: "base-nova",
           aliasMode,
@@ -1034,7 +992,7 @@ export function buildIsolatedCapabilityFixtures({
           name: `${itemName}-${style}-${aliasMode}`,
           style,
           aliasMode,
-          itemName,
+          installSteps: [[itemName]],
           itemKind: "ui",
           requiredBasenames,
           forbiddenBasenames,
@@ -1063,7 +1021,7 @@ export function buildIsolatedCapabilityFixtures({
       for (const aliasMode of ["standard", "tilde"]) {
         fixtures.push({
           name: `${facetHook}-${aliasMode}`,
-          itemName: facetHook,
+          installSteps: [[facetHook]],
           itemKind: "hook",
           style: "base-nova",
           aliasMode,
@@ -1090,7 +1048,7 @@ export function buildIsolatedCapabilityFixtures({
       for (const aliasMode of ["standard", "tilde"]) {
         fixtures.push({
           name: `${spec.itemName}-${aliasMode}`,
-          itemName: spec.itemName,
+          installSteps: [[spec.itemName]],
           itemKind: "hook",
           style: "base-nova",
           aliasMode,
@@ -1112,7 +1070,7 @@ export function buildIsolatedCapabilityFixtures({
       for (const aliasMode of ["standard", "tilde"]) {
         fixtures.push({
           name: `navbar-${aliasMode}`,
-          itemName: "navbar",
+          installSteps: [["navbar"]],
           itemKind: "ui",
           style: "base-nova",
           aliasMode,
@@ -1189,7 +1147,7 @@ export function buildIsolatedCapabilityFixtures({
       for (const aliasMode of ["standard", "tilde"]) {
         fixtures.push({
           name: `time-picker-${aliasMode}`,
-          itemName: "time-picker",
+          installSteps: [["time-picker"]],
           itemKind: "ui",
           style: "base-nova",
           aliasMode,
@@ -1207,7 +1165,7 @@ export function buildIsolatedCapabilityFixtures({
       if (!hasTargetOverlay(itemName)) continue
       fixtures.push({
         name: itemName + "-tilde",
-        itemName,
+        installSteps: [[itemName]],
         itemKind: "ui",
         style: "base-nova",
         aliasMode: "tilde",
@@ -1221,7 +1179,7 @@ export function buildIsolatedCapabilityFixtures({
     if (hasTargetOverlay("time-range-picker")) {
       fixtures.push({
         name: "time-range-picker-tilde",
-        itemName: "time-range-picker",
+        installSteps: [["time-range-picker"]],
         itemKind: "ui",
         style: "base-nova",
         aliasMode: "tilde",
@@ -1250,7 +1208,7 @@ export function buildIsolatedCapabilityFixtures({
       for (const aliasMode of ["standard", "tilde"]) {
         fixtures.push({
           name: `date-time-picker-${aliasMode}`,
-          itemName: "date-time-picker",
+          installSteps: [["date-time-picker"]],
           itemKind: "ui",
           style: "base-nova",
           aliasMode,
@@ -1263,78 +1221,7 @@ export function buildIsolatedCapabilityFixtures({
     }
   } else if (mode === "multi-style") {
     if (hasTargetOverlay("grid")) {
-      fixtures.push({
-        name: "grid-multi-style-base-vega",
-        itemName: "grid",
-        itemKind: "ui",
-        style: "base-vega",
-        aliasMode: "standard",
-        initialCss: HOST_SEED_CSS,
-        expectManualCssParity: true,
-        requiredBasenames: deriveRequiredBasenames(["grid"], itemsByName),
-        forbiddenBasenames: deriveForbiddenBasenames(["grid"], itemsByName),
-        forbidPackageJsonDeps: [
-          "@base-ui/react",
-          ...ICON_LIBRARY_PACKAGES,
-          ...THIRD_PARTY_FORBIDDEN_PACKAGES,
-        ],
-        forbidIconImportsInBasenames: ["grid.tsx", "grid-parts.tsx"],
-        requiredCssRules: [
-          ...requiredCssRulesFromItem(itemsByName.get("patterns")),
-          ...requiredCssRulesFromItem(itemsByName.get("corner-marks")),
-          ...requiredCssRulesFromItem(itemsByName.get("grid")),
-          ...HOST_SEED_REQUIRED_RULES,
-        ],
-        smokeSourceFactory: buildGridSmokeSource,
-      })
-      if (itemsByName.has("corner-marks") && itemsByName.has("container")) {
-        const orderedBasenames = deriveRequiredBasenames(
-          ["corner-marks", "container", "grid"],
-          itemsByName,
-        )
-        const orderedForbiddenBasenames = deriveForbiddenBasenames(
-          ["corner-marks", "container", "grid"],
-          itemsByName,
-        )
-        const orderedCssRules = [
-          ...requiredCssRulesFromItem(itemsByName.get("corner-marks")),
-          ...requiredCssRulesFromItem(itemsByName.get("container")),
-          ...requiredCssRulesFromItem(itemsByName.get("patterns")),
-          ...requiredCssRulesFromItem(itemsByName.get("grid")),
-          ...HOST_SEED_REQUIRED_RULES,
-        ]
-        for (const [suffix, installSteps] of [
-          [
-            "corner-container-grid",
-            [["corner-marks"], ["container"], ["grid"]],
-          ],
-          [
-            "grid-container-corner",
-            [["grid"], ["container"], ["corner-marks"]],
-          ],
-        ]) {
-          fixtures.push({
-            name: `${suffix}-multi-style-base-vega`,
-            itemNames: installSteps.flat(),
-            installSteps,
-            itemKind: "ui",
-            style: "base-vega",
-            aliasMode: "standard",
-            initialCss: HOST_SEED_CSS,
-            expectManualCssParity: true,
-            requiredBasenames: orderedBasenames,
-            forbiddenBasenames: orderedForbiddenBasenames,
-            forbidPackageJsonDeps: [
-              "@base-ui/react",
-              ...ICON_LIBRARY_PACKAGES,
-              ...THIRD_PARTY_FORBIDDEN_PACKAGES,
-            ],
-            forbidIconImportsInBasenames: orderedBasenames,
-            requiredCssRules: orderedCssRules,
-            smokeSourceFactory: buildCornerContainerGridSmokeSource,
-          })
-        }
-      }
+      fixtures.push(...gridFixtures(itemsByName, mode))
     }
 
     if (hasTargetOverlay("navbar") && itemsByName.has("nav-list")) {
@@ -1360,7 +1247,7 @@ export function buildIsolatedCapabilityFixtures({
     if (hasTargetOverlay("time-picker")) {
       fixtures.push({
         name: "time-picker-multi-style-base-vega",
-        itemName: "time-picker",
+        installSteps: [["time-picker"]],
         itemKind: "ui",
         style: "base-vega",
         aliasMode: "standard",
@@ -1380,7 +1267,7 @@ export function buildIsolatedCapabilityFixtures({
     if (hasTargetOverlay("date-time-picker")) {
       fixtures.push({
         name: "date-time-picker-multi-style-base-vega",
-        itemName: "date-time-picker",
+        installSteps: [["date-time-picker"]],
         itemKind: "ui",
         style: "base-vega",
         aliasMode: "standard",

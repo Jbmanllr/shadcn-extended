@@ -244,7 +244,6 @@ describe("use-responsive-surface and ResponsiveProvider SSR", () => {
       ),
     ).toBe(true)
 
-    // Re-rendering with the same misconfiguration is deduplicated
     renderToString(
       <ResponsiveProvider
         breakpoints={{ tiny: "24rem", wide: "90rem" } as const}
@@ -254,7 +253,6 @@ describe("use-responsive-surface and ResponsiveProvider SSR", () => {
     )
     expect(warnSpy).toHaveBeenCalledTimes(2)
 
-    // Explicit valid config emits zero additional warnings
     renderToString(
       <ResponsiveProvider
         breakpoints={{ tiny: "24rem", wide: "90rem" } as const}
@@ -266,7 +264,6 @@ describe("use-responsive-surface and ResponsiveProvider SSR", () => {
     )
     expect(warnSpy).toHaveBeenCalledTimes(2)
 
-    // Explicit unknown defaultResponsive map key & ssrBreakpoint emit deduplicated warnings
     renderToString(
       <ResponsiveProvider
         defaultResponsive={
@@ -279,7 +276,6 @@ describe("use-responsive-surface and ResponsiveProvider SSR", () => {
     )
     expect(warnSpy).toHaveBeenCalledTimes(4)
 
-    // Production mode suppresses warnings
     warnSpy.mockClear()
     vi.stubEnv("NODE_ENV", "production")
     renderToString(

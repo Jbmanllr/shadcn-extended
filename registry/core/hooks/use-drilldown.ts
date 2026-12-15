@@ -166,7 +166,7 @@ export function useDrilldown<TView extends string = string>(
 
   const triggerElementsRef = useRef<Map<TView, HTMLElement>>(new Map())
   const pendingReturnFocusRef = useRef<HTMLElement | null>(null)
-  const latestRef = useRef({
+  const snapshot = {
     stack: activeStack,
     depth,
     rootView,
@@ -174,20 +174,28 @@ export function useDrilldown<TView extends string = string>(
     isControlled,
     resetOnClose,
     onStackChange,
-  })
+  }
+  const latestRef = useRef(snapshot)
 
   useIsomorphicLayoutEffect(() => {
-    latestRef.current = {
-      stack: activeStack,
-      depth,
-      rootView,
-      fallbackRootStack,
-      isControlled,
-      resetOnClose,
-      onStackChange,
-    }
+    latestRef.current = snapshot
   })
 
+  const commitStack = useCallback(
+    (nextStack: readonly TView[], nextDirection: DrilldownDirection) => {
+      const latest = latestRef.current
+      if (!latest.isControlled) {
+        latest.stack = nextStack
+        latest.depth = nextStack.length - 1
+        setUncontrolledStack(nextStack)
+        setUncontrolledDirection(nextDirection)
+      } else {
+        setPendingControlledReset(nextDirection === "idle")
+      }
+      latest.onStackChange?.(nextStack)
+    },
+    [],
+  )
   const push = useCallback(
     (view: TView, triggerElement?: HTMLElement | null) => {
       const latest = latestRef.current
@@ -201,77 +209,41 @@ export function useDrilldown<TView extends string = string>(
       } else {
         triggerElementsRef.current.delete(view)
       }
-      const nextStack = Object.freeze([...latest.stack, view])
-      if (!latest.isControlled) {
-        latest.stack = nextStack
-        latest.depth = nextStack.length - 1
-        setUncontrolledStack(nextStack)
-        setUncontrolledDirection("forward")
-      } else {
-        setPendingControlledReset(false)
-      }
-      latest.onStackChange?.(nextStack)
+      commitStack(Object.freeze([...latest.stack, view]), "forward")
     },
-    [],
+    [commitStack],
   )
-
-  const pop = useCallback((): boolean => {
-    const latest = latestRef.current
-    if (latest.stack.length <= 1) {
-      return false
-    }
-    const poppedView = latest.stack[latest.stack.length - 1]
-    if (poppedView !== undefined) {
-      pendingReturnFocusRef.current =
-        triggerElementsRef.current.get(poppedView) ?? null
-      triggerElementsRef.current.delete(poppedView)
-    } else {
-      pendingReturnFocusRef.current = null
-    }
-    const nextStack = Object.freeze(latest.stack.slice(0, -1))
-    if (!latest.isControlled) {
-      latest.stack = nextStack
-      latest.depth = nextStack.length - 1
-      setUncontrolledStack(nextStack)
-      setUncontrolledDirection("back")
-    } else {
-      setPendingControlledReset(false)
-    }
-    latest.onStackChange?.(nextStack)
-    return true
-  }, [])
-
-  const popTo = useCallback((index: number) => {
-    if (!Number.isFinite(index)) {
-      return
-    }
-    const latest = latestRef.current
-    const targetIndex = Math.max(0, Math.floor(index))
-    if (targetIndex >= latest.stack.length - 1) {
-      return
-    }
-    const firstPoppedView = latest.stack[targetIndex + 1]
-    pendingReturnFocusRef.current =
-      firstPoppedView !== undefined
-        ? (triggerElementsRef.current.get(firstPoppedView) ?? null)
-        : null
-    for (let i = targetIndex + 1; i < latest.stack.length; i += 1) {
-      const removedView = latest.stack[i]
-      if (removedView !== undefined) {
-        triggerElementsRef.current.delete(removedView)
+  const goBack = useCallback(
+    (index: number): boolean => {
+      if (!Number.isFinite(index)) return false
+      const latest = latestRef.current
+      const targetIndex = Math.max(0, Math.floor(index))
+      if (targetIndex >= latest.stack.length - 1) {
+        return false
       }
-    }
-    const nextStack = Object.freeze(latest.stack.slice(0, targetIndex + 1))
-    if (!latest.isControlled) {
-      latest.stack = nextStack
-      latest.depth = nextStack.length - 1
-      setUncontrolledStack(nextStack)
-      setUncontrolledDirection("back")
-    } else {
-      setPendingControlledReset(false)
-    }
-    latest.onStackChange?.(nextStack)
-  }, [])
+      const firstPoppedView = latest.stack[targetIndex + 1]
+      pendingReturnFocusRef.current =
+        firstPoppedView !== undefined
+          ? (triggerElementsRef.current.get(firstPoppedView) ?? null)
+          : null
+      for (let i = targetIndex + 1; i < latest.stack.length; i += 1) {
+        const removedView = latest.stack[i]
+        if (removedView !== undefined) {
+          triggerElementsRef.current.delete(removedView)
+        }
+      }
+      commitStack(Object.freeze(latest.stack.slice(0, targetIndex + 1)), "back")
+      return true
+    },
+    [commitStack],
+  )
+  const pop = useCallback(() => goBack(latestRef.current.depth - 1), [goBack])
+  const popTo = useCallback(
+    (index: number) => {
+      goBack(index)
+    },
+    [goBack],
+  )
 
   const reset = useCallback(() => {
     const latest = latestRef.current
@@ -285,17 +257,8 @@ export function useDrilldown<TView extends string = string>(
       }
       return
     }
-    const nextStack = latest.fallbackRootStack
-    if (!latest.isControlled) {
-      latest.stack = nextStack
-      latest.depth = 0
-      setUncontrolledStack(nextStack)
-      setUncontrolledDirection("idle")
-    } else {
-      setPendingControlledReset(true)
-    }
-    latest.onStackChange?.(nextStack)
-  }, [])
+    commitStack(latest.fallbackRootStack, "idle")
+  }, [commitStack])
 
   const consumeReturnFocusElement = useCallback((): HTMLElement | null => {
     const element = pendingReturnFocusRef.current

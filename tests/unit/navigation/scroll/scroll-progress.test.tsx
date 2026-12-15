@@ -328,7 +328,6 @@ describe("ScrollProgress SSR & capability isolation", () => {
     expect(customBarHtml).toContain("forced-colors:bg-[Highlight]")
     expect(customBarHtml).toContain("rtl:origin-right")
 
-    // Custom formatter renders `format(0)` on SSR (not hardcoded "0%")
     const formattedValueHtml = renderToString(
       <ScrollProgressValue format={(p) => `Step ${Math.round(p * 10)}`} />,
     )
@@ -467,7 +466,6 @@ describe("ScrollProgress SSR & capability isolation", () => {
       }
     }
 
-    // Consumer className override replaces the default safe-area edge offset cleanly via cn()
     const overriddenBar = renderToString(
       <ScrollProgressBar edge="top" position="fixed" className="top-14" />,
     )
@@ -682,7 +680,6 @@ describe("ScrollProgress SSR & capability isolation", () => {
       return { event, click, preventDefault }
     }
 
-    // Unmodified Enter activates click and prevents default
     const enterAttempt = makeKeyEvent({ key: "Enter" })
     capturedProps!.onKeyDown!(enterAttempt.event)
     expect(consumerKeyDown).toHaveBeenCalledTimes(1)
@@ -694,7 +691,6 @@ describe("ScrollProgress SSR & capability isolation", () => {
     capturedProps!.onKeyDown!(spaceAttempt.event)
     expect(spaceAttempt.click).not.toHaveBeenCalled()
 
-    // IME composition is ignored
     const imeComposing = makeKeyEvent({ key: "Enter", isComposing: true })
     capturedProps!.onKeyDown!(imeComposing.event)
     expect(imeComposing.click).not.toHaveBeenCalled()
@@ -703,7 +699,6 @@ describe("ScrollProgress SSR & capability isolation", () => {
     capturedProps!.onKeyDown!(imeKeyCode229.event)
     expect(imeKeyCode229.click).not.toHaveBeenCalled()
 
-    // defaultPrevented by consumer handler suppresses synthetic click
     const preventedAttempt = makeKeyEvent({
       key: "Enter",
       defaultPrevented: true,

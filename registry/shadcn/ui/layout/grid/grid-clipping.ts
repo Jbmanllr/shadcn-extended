@@ -88,7 +88,7 @@ export function isGridCellCutAssignment(
  * cell anchor has a live layout box, `1` when all covering anchors are absent,
  * `display: none`, or CSS-suspended).
  */
-export function buildCutAliveExpression(
+function buildCutAliveExpression(
   anchors: readonly string[],
 ): string | undefined {
   if (anchors.length === 0) {
@@ -120,7 +120,7 @@ export function buildCutAliveExpression(
  * segmentation is active on that axis), keeping ineligible axes at 0 geometry
  * work.
  */
-export function partitionGuideLineIntervals(
+function partitionGuideLineIntervals(
   cuts: readonly GuideLineCutSpan[],
   crossTrackCount: number,
   segmented: boolean,

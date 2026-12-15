@@ -72,11 +72,6 @@ import {
   STUDIO_LAYOUTS,
   BUILDER_CONTENT_CATALOG,
   BUILDER_CONTENT_CATEGORIES,
-  configUsesBreadcrumbCollapse,
-  configUsesDrilldown,
-  configUsesOverlay,
-  configUsesSelection,
-  configUsesStagedValue,
   containerHasSettings,
   contentHasSettings,
   createDefaultContainer,
@@ -88,6 +83,7 @@ import {
   getStudioPreset,
   reconcileContainerEdit,
   reconcileContentEdit,
+  resolveStudio,
   resolveBuilderCascade,
   type AdaptiveBuilderConfig,
   type BuilderContainerAssignment,
@@ -315,18 +311,20 @@ export function AdaptiveBuilderPlayground({
   const [reconcileNotice, setReconcileNotice] =
     useState<ReconcileNoticeState | null>(null)
 
-  const cascade = useMemo(() => resolveBuilderCascade(config), [config])
+  const studio = useMemo(() => resolveStudio(config), [config])
+  const {
+    cascade,
+    hasOverlay,
+    syncOverlay,
+    useDrilldownFlow,
+    useStagedFlow,
+    hasSelection,
+    usesBreadcrumbCollapse,
+  } = studio
   const { code: generatedCode, installCommand } = useMemo(
-    () => generateStudioRecipe(config, formatRegistryTarget),
-    [config, formatRegistryTarget],
+    () => generateStudioRecipe(studio, formatRegistryTarget),
+    [studio, formatRegistryTarget],
   )
-
-  const hasOverlay = configUsesOverlay(config)
-  const syncOverlay = hasOverlay && config.includeOverlaySync
-  const useDrilldownFlow = configUsesDrilldown(config)
-  const useStagedFlow = configUsesStagedValue(config)
-  const hasSelection = configUsesSelection(config)
-  const usesBreadcrumbCollapse = configUsesBreadcrumbCollapse(config)
 
   const grouped = getGroupedContainersForContent(config.content.id)
   const contentLabel = studioContentLabel(config.content.id)
@@ -857,8 +855,7 @@ export function AdaptiveBuilderPlayground({
               })
             ) : (
               <AdaptiveBuilderStage
-                config={config}
-                simulationMode="simulated"
+                studio={studio}
                 simulatedBreakpoint={liveBreakpoint}
               />
             )}

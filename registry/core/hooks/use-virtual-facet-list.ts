@@ -186,7 +186,6 @@ export function useVirtualFacetList<
     DEFAULT_VIEWPORT_HEIGHT,
     "initialViewportHeight",
   )
-  // Refresh the measurement cache when the row model or either size changes.
   const layout = useMemo(
     () => ({
       getItemKey: (index: number) => model.rows[index]!.key,

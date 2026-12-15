@@ -125,7 +125,6 @@ function extractCommandPlainText(node: ReactNode): string {
 const CommandPanelGroupContext = createContext<string | null>(null)
 const InsideCommandCollectionContext = createContext<boolean>(false)
 
-/** Props for `<CommandPanelCollection>`. */
 export type CommandPanelCollectionProps = ComponentProps<
   typeof Autocomplete.Collection
 >

@@ -11,7 +11,7 @@ import { findUnexpandedCustomTags } from "../../../src/build/custom-mdx-tags.mjs
 import { createMockHttp } from "../infra/mock-http"
 import { handleDevLlmsRequest } from "../../../src/build/dev-llms-middleware"
 import { handleDevSeoRequest } from "../../../src/build/dev-seo-middleware"
-import { deriveDefaultExpectedInventory } from "../../../scripts/lib/expected-routes.mjs"
+import { deriveExpectedPublicRoutes } from "../../../scripts/lib/expected-routes.mjs"
 import { getPublicPrerenderRoutes } from "../../../src/build/docs-routes"
 import type {
   LlmsDocPageLike,
@@ -109,7 +109,6 @@ describe("astra:F23 — Dev SEO routes, 404 on unknown OG PNGs, and playground O
     expect(sitemapXml).toContain("/playgrounds</loc>")
     expect(sitemapXml).toContain("/playgrounds/resolution-cascade</loc>")
 
-    // Unknown OG route must return 404 without invoking ogGenerator.renderCard
     const renderCard = vi.fn()
     const fakeGen = { renderCard } as unknown as ReturnType<
       typeof createOgGenerator
@@ -184,7 +183,6 @@ describe("astra:F24 — Dev LLMs middleware renders lazily per request", () => {
 
     const getSource = async () => fakeSource
 
-    // 1. 404 request renders ZERO pages
     const notFoundPair = createMockHttp("/docs/nonexistent.md", "GET")
     await handleDevLlmsRequest(notFoundPair.req, notFoundPair.res, vi.fn(), {
       getSource,
@@ -193,7 +191,6 @@ describe("astra:F24 — Dev LLMs middleware renders lazily per request", () => {
     expect(page1GetText).not.toHaveBeenCalled()
     expect(page2GetText).not.toHaveBeenCalled()
 
-    // 2. HEAD on valid page renders ZERO pages
     const headPair = createMockHttp("/docs/components/navbar.md", "HEAD")
     await handleDevLlmsRequest(headPair.req, headPair.res, vi.fn(), {
       getSource,
@@ -203,7 +200,6 @@ describe("astra:F24 — Dev LLMs middleware renders lazily per request", () => {
     expect(page1GetText).not.toHaveBeenCalled()
     expect(page2GetText).not.toHaveBeenCalled()
 
-    // 3. GET on single page renders ONLY that page (not page 1!)
     const singlePair = createMockHttp("/docs/components/navbar.md", "GET")
     await handleDevLlmsRequest(singlePair.req, singlePair.res, vi.fn(), {
       getSource,
@@ -215,7 +211,6 @@ describe("astra:F24 — Dev LLMs middleware renders lazily per request", () => {
     expect(page2GetText).toHaveBeenCalledTimes(1)
     expect(page1GetText).not.toHaveBeenCalled()
 
-    // 4. GET /llms.txt does not render doc page bodies
     page2GetText.mockClear()
     const indexPair = createMockHttp("/llms.txt", "GET")
     await handleDevLlmsRequest(indexPair.req, indexPair.res, vi.fn(), {
@@ -270,7 +265,6 @@ describe("astra:F25 — disk API-table cache invalidates when imported declarati
     const fp2 = computeWorkspaceTypeSourceFingerprint(fakeRoot)
     expect(fp2).not.toBe(fp1)
 
-    // Pipeline passes fingerprinted version into its cache
     const readKeys: string[] = []
     const pipeline = createFilteredTypeTablePipeline({
       rootDir: fakeRoot,
@@ -311,7 +305,6 @@ describe("astra:F26 — CommonMark-compliant findUnexpandedCustomTags", () => {
       "line 5: <ComponentPreview>",
     ])
 
-    // Valid multiline inline code span must NOT trigger false positive
     const multilineInlineCode = [
       "# Docs",
       "",
@@ -341,24 +334,20 @@ describe("astra:F28 — OG cache pruning preserves active concurrent .tmp- files
   it("does not unlink live or fresh .tmp- files while still pruning stale dead-PID .tmp- files and stale .png entries", async () => {
     const cacheDir = makeTempDir("og-prune-")
 
-    // Active live-process .tmp- file (current PID, fresh mtime) -> MUST survive
     const liveTmp = path.join(
       cacheDir,
       `card.png.tmp-${process.pid}-active-uuid`,
     )
     await fsPromises.writeFile(liveTmp, "in-flight")
 
-    // Fresh .tmp- file from another writer (nonexistent PID, fresh mtime) -> MUST survive
     const freshOtherTmp = path.join(cacheDir, "other.png.tmp-999999-fresh-uuid")
     await fsPromises.writeFile(freshOtherTmp, "fresh-in-flight")
 
-    // Truly stale .tmp- file (dead PID + old mtime > 10m ago) -> SHOULD be pruned
     const staleTmp = path.join(cacheDir, "old.png.tmp-999999-stale-uuid")
     await fsPromises.writeFile(staleTmp, "abandoned")
     const twentyMinutesAgo = new Date(Date.now() - 20 * 60 * 1000)
     await fsPromises.utimes(staleTmp, twentyMinutesAgo, twentyMinutesAgo)
 
-    // Active .png stays, stale .png is pruned
     const activePng = path.join(cacheDir, "active-hash.png")
     const stalePng = path.join(cacheDir, "stale-hash.png")
     await fsPromises.writeFile(activePng, "png")
@@ -418,24 +407,20 @@ describe("astra:F28 — OG cache pruning preserves active concurrent .tmp- files
       renderNode: renderNodeSpy,
     })
 
-    // Seed a real valid PNG first
     const validFirst = await generator.renderCard(spec)
     expect(validFirst.cacheHit).toBe(false)
     expect(renderNodeSpy).toHaveBeenCalledTimes(1)
 
-    // Warm hit with valid PNG does not re-render
     const warmHit = await generator.renderCard(spec)
     expect(warmHit.cacheHit).toBe(true)
     expect(renderNodeSpy).toHaveBeenCalledTimes(1)
 
-    // 1. Truncated bytes -> cache miss, re-renders fresh valid PNG
     await fsPromises.writeFile(cacheFile, Buffer.from([0x89, 0x50, 0x4e, 0x47]))
     const afterTruncated = await generator.renderCard(spec)
     expect(afterTruncated.cacheHit).toBe(false)
     expect(renderNodeSpy).toHaveBeenCalledTimes(2)
     expect(afterTruncated.buffer.byteLength).toBe(validFirst.buffer.byteLength)
 
-    // 2. Corrupted IHDR CRC32 -> cache miss, re-renders fresh valid PNG
     const badCrc = Uint8Array.from(validFirst.buffer)
     badCrc[29] = (badCrc[29]! ^ 0xff) & 0xff
     await fsPromises.writeFile(cacheFile, badCrc)
@@ -443,7 +428,6 @@ describe("astra:F28 — OG cache pruning preserves active concurrent .tmp- files
     expect(afterBadCrc.cacheHit).toBe(false)
     expect(renderNodeSpy).toHaveBeenCalledTimes(3)
 
-    // 3. Oversized cached buffer (> OG_MAX_BYTES_PER_IMAGE) -> cache miss, re-renders
     const oversized = Buffer.alloc(OG_MAX_BYTES_PER_IMAGE + 16, 0)
     validFirst.buffer.forEach((b, idx) => {
       oversized[idx] = b
@@ -464,7 +448,7 @@ it("discovers nested MDX index and detail routes without a registry", () => {
     fs.writeFileSync(path.join(section, file), "")
   }
   for (const routes of [
-    deriveDefaultExpectedInventory(root).expectedRoutes,
+    deriveExpectedPublicRoutes(root),
     getPublicPrerenderRoutes(docs),
   ]) {
     expect(routes.filter((route) => route.startsWith("/docs/guides"))).toEqual([
@@ -495,7 +479,6 @@ describe("astra:F29 — sitemap routeToCandidateSourcePaths resolves existing fi
         candidates.some((rel) => fs.existsSync(path.join(repoRoot, rel))),
         `Expected /playgrounds/${entry.slug} candidates to include an existing file`,
       ).toBe(true)
-      // Implementation files (not only route wrapper) must exist on disk
       const implFiles = candidates.filter((rel) =>
         rel.startsWith("apps/docs/src/playgrounds/"),
       )
@@ -508,7 +491,6 @@ describe("astra:F29 — sitemap routeToCandidateSourcePaths resolves existing fi
       }
     }
 
-    // Every single public prerender route resolves to at least one real file on disk!
     for (const route of getPublicPrerenderRoutes()) {
       const candidates = routeToCandidateSourcePaths(route)
       expect(

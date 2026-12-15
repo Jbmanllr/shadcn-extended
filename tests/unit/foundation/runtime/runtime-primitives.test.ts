@@ -1,5 +1,7 @@
 import fs from "node:fs"
 import path from "node:path"
+import { runInNewContext } from "node:vm"
+import { build } from "vite"
 import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest"
 
 import type { EdgeDirection as ConfigEdgeDirection } from "@/lib/responsive-config"
@@ -101,6 +103,50 @@ describe("runtime-primitives", () => {
       expect(cache.has("key-b")).toBe(false)
     })
 
+    it.each([
+      ["development", true],
+      ["production", false],
+      [undefined, false],
+    ] as const)(
+      "runs without a process polyfill with NODE_ENV substitution %s",
+      async (mode, expected) => {
+        const result = await build({
+          configFile: false,
+          logLevel: "silent",
+          define: {
+            "process.env.NODE_ENV":
+              mode === undefined
+                ? "process.env.NODE_ENV"
+                : JSON.stringify(mode),
+          },
+          build: {
+            write: false,
+            lib: {
+              entry: "registry/core/lib/runtime/runtime-primitives.ts",
+              name: "runtime",
+              formats: ["iife"],
+            },
+          },
+        })
+        const output = Array.isArray(result) ? result[0] : result
+        if (!output || !("output" in output))
+          throw new Error("Missing browser build")
+        const entry = output.output.find(
+          (chunk) => chunk.type === "chunk" && chunk.isEntry,
+        )
+        if (entry?.type !== "chunk") throw new Error("Missing runtime entry")
+        const warn = vi.fn()
+        const dev: unknown = runInNewContext(
+          `${entry.code}
+        runtime.warnDevOnce(new Set(), "key", "Notice")
+        runtime.isDevEnvironment()`,
+          { console: { warn } },
+        )
+        expect(dev).toBe(expected)
+        expect(warn.mock.calls).toEqual(expected ? [["Notice"]] : [])
+      },
+    )
+
     it("evicts oldest cache entries once maxEntries is reached", () => {
       const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
       const cache = new Set<string>()
@@ -115,7 +161,6 @@ describe("runtime-primitives", () => {
       expect(cache.has("k2")).toBe(true)
       expect(cache.has("k3")).toBe(true)
 
-      // Evicted key can warn again later
       warnDevOnce(cache, "k1", "m1-again", 2)
       expect(warnSpy).toHaveBeenCalledTimes(4)
     })

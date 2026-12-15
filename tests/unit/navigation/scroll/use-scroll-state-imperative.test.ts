@@ -51,7 +51,6 @@ describe("scroll-state-store imperative reveal() and retract()", () => {
       },
     })
 
-    // Initial client snapshot at y = 0 has bound methods distinct from SSR no-ops before any scroll event.
     const snap0 = controller.getSnapshot()
     expect(snap0.scrolled).toBe(false)
     expect(snap0.retracted).toBe(false)
@@ -59,7 +58,6 @@ describe("scroll-state-store imperative reveal() and retract()", () => {
     expect(snap0.retract).not.toBe(initial.retract)
     expect(onChange).toHaveBeenCalledTimes(0)
 
-    // Immediate y = 0 retract() works before any scroll event occurs.
     snap0.retract()
     const snap1 = controller.getSnapshot()
     expect(snap1.retracted).toBe(true)
@@ -67,12 +65,10 @@ describe("scroll-state-store imperative reveal() and retract()", () => {
     expect(snap1.retract).toBe(snap0.retract)
     expect(onChange).toHaveBeenCalledTimes(1)
 
-    // Calling retract() when already retracted does not redundantly notify.
     snap1.retract()
     expect(controller.getSnapshot()).toBe(snap1)
     expect(onChange).toHaveBeenCalledTimes(1)
 
-    // Calling reveal() transitions retracted true -> false and notifies once.
     snap1.reveal()
     const snap2 = controller.getSnapshot()
     expect(snap2.retracted).toBe(false)
@@ -80,19 +76,16 @@ describe("scroll-state-store imperative reveal() and retract()", () => {
     expect(snap2.retract).toBe(snap0.retract)
     expect(onChange).toHaveBeenCalledTimes(2)
 
-    // Calling reveal() while already false does NOT notify subscribers.
     snap2.reveal()
     expect(controller.getSnapshot()).toBe(snap2)
     expect(onChange).toHaveBeenCalledTimes(2)
 
-    // Scroll into active retraction band and accumulate partial downward delta (+6 < hideDelta 12).
     win.scrollY = 100
     win.dispatchScroll()
     raf.flushNext(16)
     expect(controller.getSnapshot().scrolled).toBe(true)
     expect(controller.getSnapshot().retracted).toBe(true)
 
-    // Reveal via snapshot method, then verify referential identity across scroll transitions.
     const snapScrolled = controller.getSnapshot()
     expect(snapScrolled.reveal).toBe(snap0.reveal)
     expect(snapScrolled.retract).toBe(snap0.retract)
@@ -142,25 +135,21 @@ describe("scroll-state-store imperative reveal() and retract()", () => {
     expect(controller.getSnapshot().retracted).toBe(false)
     expect(onChange).toHaveBeenCalledTimes(0)
 
-    // retract: false
     controller.sync({ enabled: true, retract: false })
     controller.getSnapshot().retract()
     expect(controller.getSnapshot().retracted).toBe(false)
     expect(onChange).toHaveBeenCalledTimes(0)
 
-    // locked: true with retract: true
     controller.sync({ enabled: true, retract: true, locked: true })
     controller.getSnapshot().retract()
     expect(controller.getSnapshot().retracted).toBe(false)
     expect(onChange).toHaveBeenCalledTimes(0)
 
-    // enabled: false with retract: true
     controller.sync({ enabled: false, retract: true, locked: false })
     controller.getSnapshot().retract()
     expect(controller.getSnapshot().retracted).toBe(false)
     expect(onChange).toHaveBeenCalledTimes(0)
 
-    // container: null with retract: true
     controller.sync({
       enabled: true,
       container: null,
@@ -171,7 +160,6 @@ describe("scroll-state-store imperative reveal() and retract()", () => {
     expect(controller.getSnapshot().retracted).toBe(false)
     expect(onChange).toHaveBeenCalledTimes(0)
 
-    // Enabled + unlocked + retract: true -> works, then after dispose() retract() is guarded.
     controller.sync({ enabled: true, retract: true, locked: false })
     controller.getSnapshot().retract()
     expect(controller.getSnapshot().retracted).toBe(true)
@@ -255,11 +243,9 @@ describe("scroll-state-store imperative reveal() and retract()", () => {
       createInitialScrollSnapshot([], ["hero"]),
     )
 
-    // Initial sync with unmounted ref: no observer yet.
     controller.sync({ enabled: true, landmarks })
     expect(observeCalls).toBe(0)
 
-    // Repeat sync while still null -> fast-path skips without errors.
     controller.sync({ enabled: true, landmarks })
     expect(observeCalls).toBe(0)
 
@@ -271,7 +257,6 @@ describe("scroll-state-store imperative reveal() and retract()", () => {
     controller.sync({ enabled: true, landmarks })
     expect(observeCalls).toBe(2)
 
-    // Repeat sync with unchanged mounted element -> fast-path skips re-observing.
     controller.sync({ enabled: true, landmarks })
     expect(observeCalls).toBe(2)
     expect(unobserveCalls).toBe(0)
@@ -319,7 +304,6 @@ describe("scroll-state-store imperative reveal() and retract()", () => {
     controller.sync({ enabled: true, thresholds })
     expect(controller.getSnapshot().thresholds).toEqual({ hero: true })
 
-    // Mutate hero value in place and add footer on the SAME object reference
     thresholds.hero = 100
     thresholds.footer = 20
     controller.sync({ enabled: true, thresholds })
@@ -328,7 +312,6 @@ describe("scroll-state-store imperative reveal() and retract()", () => {
       footer: true,
     })
 
-    // Delete hero in place -> zero phantom key in snapshot.thresholds
     delete thresholds.hero
     win.scrollY = 60
     controller.sync({ enabled: true, thresholds })

@@ -61,6 +61,7 @@ import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 import { useCommandShortcut } from "@/lib/keyboard-shortcut-store"
 
 import {
+  CATALOG_COMPONENTS_BY_NAME,
   CATALOG_COMPONENTS,
   type CatalogComponentEntry,
 } from "../.generated/catalog"
@@ -280,12 +281,11 @@ export function useModShortcutLabel(key = "K"): string {
   return formatModShortcutLabel(key, apple)
 }
 
-export function filterCatalogQuickMatches(
-  query: string,
+export function matchCatalogTokens(
+  queryTokens: readonly string[],
   components: readonly CatalogComponentEntry[] = CATALOG_COMPONENTS,
   limit = 8,
 ): readonly CatalogComponentEntry[] {
-  const queryTokens = tokenizeSearchQuery(query)
   if (queryTokens.length === 0) {
     return []
   }
@@ -465,10 +465,9 @@ export function SiteSearchDialog({
     [onOpenChange],
   )
 
-  const hasQuery = search.trim().length > 0
+  const queryTokens = useMemo(() => tokenizeSearchQuery(search), [search])
+  const hasQuery = queryTokens.length > 0
   const hasSearchIndexError = Boolean(error)
-
-  const queryTokens = tokenizeSearchQuery(search)
   const recipeHits = hasQuery
     ? recipes.filter((recipe) =>
         matchesSearchTokens(recipeSearchText(recipe), queryTokens),
@@ -480,7 +479,10 @@ export function SiteSearchDialog({
       )
     : []
 
-  const catalogHits = useMemo(() => filterCatalogQuickMatches(search), [search])
+  const catalogHits = useMemo(
+    () => matchCatalogTokens(queryTokens),
+    [queryTokens],
+  )
 
   // Append asynchronous docs after stable local results so a highlighted
   // component keeps its position when the static index finishes loading.
@@ -506,8 +508,8 @@ export function SiteSearchDialog({
 
   const featuredComponents = useMemo(
     () =>
-      FEATURED_COMPONENT_SLUGS.map((slug) =>
-        CATALOG_COMPONENTS.find((entry) => entry.name === slug),
+      FEATURED_COMPONENT_SLUGS.map(
+        (slug) => CATALOG_COMPONENTS_BY_NAME[slug],
       ).filter((entry): entry is CatalogComponentEntry => entry !== undefined),
     [],
   )
@@ -530,7 +532,6 @@ export function SiteSearchDialog({
   }, [links])
 
   const matchingDestinations = useMemo(() => {
-    const queryTokens = tokenizeSearchQuery(search)
     if (queryTokens.length === 0) {
       return destinationItems
     }
@@ -540,7 +541,7 @@ export function SiteSearchDialog({
         queryTokens,
       ),
     )
-  }, [destinationItems, search])
+  }, [destinationItems, queryTokens])
 
   const commandPanel = (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden p-1">

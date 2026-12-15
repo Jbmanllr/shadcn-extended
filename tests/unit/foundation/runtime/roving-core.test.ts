@@ -29,11 +29,9 @@ describe("roving-core", () => {
         calls.push("B")
       })
 
-      // Idempotent set does not notify
       store.setActiveId("opt-0")
       expect(calls).toEqual([])
 
-      // Unsubscribing B from A prevents B from firing on the same tick
       store.setActiveId("opt-1")
       expect(store.getActiveId()).toBe("opt-1")
       expect(calls).toEqual(["A"])
@@ -48,7 +46,6 @@ describe("roving-core", () => {
       const store = createActiveOptionStore()
       const syncA = vi.fn()
 
-      // requestSync before bindSync is a safe no-op
       store.requestSync()
       await Promise.resolve()
       expect(syncA).not.toHaveBeenCalled()
@@ -68,7 +65,6 @@ describe("roving-core", () => {
       await Promise.resolve()
       expect(syncA).toHaveBeenCalledTimes(1)
 
-      // Re-binding schedules cleanly again
       const syncB = vi.fn()
       store.bindSync(syncB)
       store.requestSync()
@@ -166,7 +162,6 @@ describe("roving-core", () => {
 
       const labels = ["Apple", "Banana", "Blueberry", "New York"]
 
-      // Repeated-character cycling
       expect(matcher.match("b", labels, -1)).toEqual({
         matchedIndex: 1,
         consumed: true,
@@ -189,7 +184,6 @@ describe("roving-core", () => {
       now += 500
       expect(matcher.getBuffer()).toBe("")
 
-      // Leading Space is not consumed
       expect(matcher.match(" ", labels, 0)).toEqual({
         matchedIndex: -1,
         consumed: false,
@@ -255,7 +249,6 @@ describe("roving-core", () => {
       now = 2_500
       expect(matcher.isActive()).toBe(false)
 
-      // Reset immediately clears activity
       matcher.match("s", labels, 0)
       expect(matcher.isActive()).toBe(true)
       matcher.reset()
@@ -333,7 +326,6 @@ describe("roving-core", () => {
       expect(matcher.match("\n", labels, 0).consumed).toBe(false)
       expect(matcher.match("\t", labels, 0).consumed).toBe(false)
 
-      // Typing "strasse" matches "Straße"
       matcher.reset()
       let lastIndex = 0
       for (const ch of "strasse") {

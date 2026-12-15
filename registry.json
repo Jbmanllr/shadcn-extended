@@ -346,7 +346,7 @@
         "responsive",
         "foundation"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency RSC-safe roving focus and text typeahead foundation shared across MenuList and pickers.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency RSC-safe roving focus and text typeahead foundation used for MenuList keyboard navigation.",
       "meta": {
         "base": "base",
         "tier": 1

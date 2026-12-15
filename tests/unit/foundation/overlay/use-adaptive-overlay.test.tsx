@@ -35,7 +35,7 @@ import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 import { createOverlayChangeEventDetails } from "@/lib/overlay-surface-contract"
 import * as responsiveEngine from "@/lib/responsive-engine"
 import { installMediaQueries } from "../../../setup/media-queries"
-import { renderHook } from "../../../setup/react-client"
+import { createTestRoot, renderHook } from "../../../setup/react-client"
 
 function makeConnectedEl() {
   const button = document.body.appendChild(document.createElement("button"))
@@ -106,7 +106,6 @@ describe("useAdaptiveOverlay", () => {
       onOpenChange,
     })
 
-    // Open vetoed synchronously -> stays closed, transitionGeneration unchanged
     const openDetails = createCancelableOverlayDetails("trigger-press")
     act(() => {
       hook.current.getRootProps().onOpenChange(true, openDetails)
@@ -115,7 +114,6 @@ describe("useAdaptiveOverlay", () => {
     expect(hook.current.open).toBe(false)
     expect(hook.current.transitionGeneration).toBe(0)
 
-    // Allow open -> commits
     blockOpen = false
     act(() => {
       hook.current
@@ -125,7 +123,6 @@ describe("useAdaptiveOverlay", () => {
     expect(hook.current.open).toBe(true)
     expect(hook.current.transitionGeneration).toBe(1)
 
-    // Close vetoed synchronously -> stays open, transitionGeneration unchanged
     const closeDetails = createCancelableOverlayDetails("escape-key")
     act(() => {
       hook.current.getRootProps().onOpenChange(false, closeDetails)
@@ -180,7 +177,6 @@ describe("useAdaptiveOverlay", () => {
     expect(hook.current.edge).toBe("bottom")
     expect(hook.current.hostGeneration).toBe(0)
 
-    // Open on drawer-bottom
     act(() => {
       hook.current.setOpen(true)
     })
@@ -219,7 +215,6 @@ describe("useAdaptiveOverlay", () => {
     act(() => media.setWidth(400)) // mid-exit swap dialog -> drawer
     expect(hook.current.surface).toBe("drawer")
     expect(hook.current.hostGeneration).toBe(2)
-    // Synthesized exactly once!
     expect(completions).toEqual([true, false])
   })
 
@@ -238,7 +233,6 @@ describe("useAdaptiveOverlay", () => {
 
       expect(hook.current.surface).toBe("sheet")
 
-      // Opening via handle routes through hook lifecycle and surfaces payload
       act(() => {
         handle.open("row-a")
       })
@@ -301,7 +295,6 @@ describe("useAdaptiveOverlay", () => {
     })
 
     try {
-      // Vetoed click on t-a via getTriggerProps().onClick
       act(() => {
         const triggerProps = withHandle.current.getTriggerProps({
           id: "t-a",
@@ -335,7 +328,6 @@ describe("useAdaptiveOverlay", () => {
         .finalFocus as (t: "keyboard") => unknown
       expect(finalFocusAfterVetoHandleOpen("keyboard")).toBe(true)
 
-      // Allow open on t-a -> commits activeTriggerId, payload, and lastOpenTriggerRef
       vetoOpen = false
       act(() => {
         const triggerProps = withHandle.current.getTriggerProps({
@@ -406,7 +398,6 @@ describe("useAdaptiveOverlay", () => {
       .finalFocus as (t: "keyboard") => unknown
     expect(inlineFinalFocusVeto("keyboard")).toBe(true)
 
-    // Disabled overlay: clicking trigger must be ignored completely
     inlineVeto = false
     inlineHook.rerender({
       nativeSurface: "dialog",
@@ -429,7 +420,6 @@ describe("useAdaptiveOverlay", () => {
       .finalFocus as (t: "keyboard") => unknown
     expect(inlineFinalFocusDisabled("keyboard")).toBe(true)
 
-    // Enabled + accepted open -> commits inline trigger metadata and lastOpenTriggerRef
     inlineHook.rerender({
       nativeSurface: "dialog",
       responsive: { base: "drawer", md: "dialog" },
@@ -480,7 +470,6 @@ describe("useAdaptiveOverlay", () => {
     expect("finalFocus" in hook.current.hoverCardContent).toBe(false)
     expect("data-non-modal" in hook.current.hoverCardContent).toBe(false)
 
-    // Explicit modal / defaultModal opts back into emitting root.modal
     const explicitModalHook = mountOverlayHook({
       nativeSurface: "dialog",
       modal: false,
@@ -500,7 +489,6 @@ describe("useAdaptiveOverlay", () => {
     expect(defaultModalHook.current.root.modal).toBe("trap-focus")
     expect(defaultModalHook.current.modal).toBe("trap-focus")
 
-    // Primitive actionsRef synced on mount and closes overlay cleanly
     expect(primitiveActionsRef.current).not.toBeNull()
     act(() => {
       hook.current.root.onOpenChange(
@@ -510,7 +498,6 @@ describe("useAdaptiveOverlay", () => {
     })
     expect(hook.current.open).toBe(true)
 
-    // Live swap stamps data-adaptive-swapped onto hoverCardContent too (without finalFocus)
     act(() => media.setWidth(900))
     expect(hook.current.hoverCardContent["data-adaptive-swapped"]).toBe("")
     expect("finalFocus" in hook.current.hoverCardContent).toBe(false)
@@ -520,8 +507,7 @@ describe("useAdaptiveOverlay", () => {
     })
     expect(hook.current.open).toBe(false)
 
-    // Compile-time check: direct spread onto all 6 unmodified stock overlays + AlertDrawer
-    function StockSpreadCompileCheck() {
+    function StockOverlays() {
       const overlay = useAdaptiveOverlay({
         responsive: { base: "drawer", md: "dialog" },
       })
@@ -561,7 +547,9 @@ describe("useAdaptiveOverlay", () => {
         </>
       )
     }
-    expect(typeof StockSpreadCompileCheck).toBe("function")
+    const root = createTestRoot()
+    root.render(<StockOverlays />)
+    expect(root.container.textContent).toBe("Open".repeat(7))
   })
 
   it("guards setOpen, close, and actionsRef.close against duplicate onOpenChange while preserving same-tick open->close transitions", () => {
@@ -573,7 +561,6 @@ describe("useAdaptiveOverlay", () => {
       },
     })
 
-    // Already closed: close(), setOpen(false), and actionsRef.close() are no-ops
     act(() => {
       hook.current.close()
       hook.current.setOpen(false)
@@ -592,7 +579,6 @@ describe("useAdaptiveOverlay", () => {
     expect(calls).toEqual([true, false])
     expect(hook.current.open).toBe(false)
 
-    // Open once, then duplicate setOpen(true) is ignored; duplicate close() fires once
     calls.length = 0
     act(() => {
       hook.current.setOpen(true)
@@ -609,7 +595,6 @@ describe("useAdaptiveOverlay", () => {
     expect(calls).toEqual([true, false])
     expect(hook.current.open).toBe(false)
 
-    // Controlled closed overlay: close() does not emit redundant onOpenChange(false)
     const controlledCalls: boolean[] = []
     const controlled = mountOverlayHook({
       nativeSurface: "dialog",
@@ -649,7 +634,6 @@ describe("useAdaptiveOverlay", () => {
     })
     expect(horizontalHook.current.hasVerticalDrawer).toBe(false)
 
-    // Wire a connected handle trigger and inline fallback trigger
     const handleEl = makeConnectedEl()
     const inlineEl = makeConnectedEl()
     const cleanupHandleTrigger = handle.registerTrigger("trig-1", {
@@ -668,7 +652,6 @@ describe("useAdaptiveOverlay", () => {
       expect(verticalHook.current.open).toBe(true)
       expect(verticalHook.current.getDismissTriggerElement()).toBe(handleEl)
 
-      // Callback identities stay stable across state changes
       expect(verticalHook.current.getDismissTriggerElement).toBe(
         initialGetDismiss,
       )
@@ -676,7 +659,6 @@ describe("useAdaptiveOverlay", () => {
         initialOutsideChange,
       )
 
-      // onOutsideDismissOpenChange forwards cleanly through onOpenChange and closes
       act(() => {
         verticalHook.current.onOutsideDismissOpenChange(
           false,

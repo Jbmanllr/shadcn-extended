@@ -23,7 +23,7 @@ const cases: [string, OverflowCounts, number, number][] = [
 ]
 
 it.each(cases)(
-  "detects an extra operation for %s",
+  "detects an extra operation for $0 (limit $3)",
   (operation, counts, measured, limit) => {
     expect(() => checkOverflow("controlled", "second shrink", counts)).toThrow(
       `controlled / second shrink / ${operation} measured ${measured}, permitted ${limit}`,

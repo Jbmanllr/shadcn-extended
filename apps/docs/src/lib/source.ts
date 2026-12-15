@@ -1,3 +1,4 @@
+import { registerDocsSource } from "./docs-source"
 import type * as PageTree from "fumadocs-core/page-tree"
 import { loader, type PageData } from "fumadocs-core/source"
 import { pageSchema } from "fumadocs-core/source/schema"
@@ -259,5 +260,4 @@ export const source = loader({
 export type DocsSource = typeof source
 export type DocsPageRecord = ReturnType<DocsSource["getPages"]>[number]
 
-const REGISTERED_SOURCE_KEY = Symbol.for("shadcn-extended:docs-source")
-;(globalThis as Record<symbol, unknown>)[REGISTERED_SOURCE_KEY] = source
+registerDocsSource(source)

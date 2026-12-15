@@ -165,7 +165,6 @@ describe("CommandPanel", () => {
     const view = await render(<EmbeddedCommandHarness />)
     await nextFrames(3)
 
-    // 1. Populated state: zero axe violations.
     const populatedAxe = await runAxe()
     expect(populatedAxe.violations).toEqual([])
 
@@ -177,7 +176,6 @@ describe("CommandPanel", () => {
     const input = page.getByTestId("command-input")
     await userEvent.click(input)
 
-    // 2. Accent-insensitive match ("cafe" -> "café") hides empty Settings group via `hidden`.
     await userEvent.type(input, "cafe")
     await expect.element(page.getByTestId("item-cafe")).toBeVisible()
     await expect
@@ -190,7 +188,6 @@ describe("CommandPanel", () => {
     const filteredAxe = await runAxe()
     expect(filteredAxe.violations).toEqual([])
 
-    // 3. Punctuation-insensitive match ("email" -> "e-mail").
     await userEvent.clear(input)
     await userEvent.type(input, "email")
     await expect.element(page.getByTestId("item-email")).toBeVisible()
@@ -198,12 +195,10 @@ describe("CommandPanel", () => {
       .element(page.getByTestId("group-settings"))
       .toHaveAttribute("hidden", "")
 
-    // 4. Keyword match ("schedule" -> "calendar").
     await userEvent.clear(input)
     await userEvent.type(input, "schedule")
     await expect.element(page.getByTestId("item-calendar")).toBeVisible()
 
-    // 5. No-match state: hides both groups, sets data-empty (hidden) on listbox, shows Empty outside listbox, zero axe violations.
     await userEvent.clear(input)
     await userEvent.type(input, "zzz-no-match")
     await expect
@@ -220,7 +215,6 @@ describe("CommandPanel", () => {
 
     await view.unmount()
 
-    // 6. Loading state outside listbox suppresses Empty and passes axe-core with zero violations.
     const loadingView = await render(
       <EmbeddedCommandHarness loading defaultValue="zzz-no-match" />,
     )
@@ -260,7 +254,6 @@ describe("CommandPanel", () => {
     await userEvent.click(input)
     await userEvent.type(input, "cal")
 
-    // First matching item auto-highlights and pressing Enter triggers onSelect without overwriting input.
     await expect
       .element(page.getByTestId("item-calendar"))
       .toHaveAttribute("data-highlighted", "")
@@ -269,7 +262,6 @@ describe("CommandPanel", () => {
     expect(selected).toEqual(["calendar"])
     await expect.element(input).toHaveValue("cal")
 
-    // Pointer click on matching item also triggers onSelect without overwriting search text.
     await userEvent.clear(input)
     await userEvent.type(input, "prof")
     await userEvent.click(page.getByTestId("item-profile"))
@@ -328,11 +320,9 @@ describe("CommandPanel", () => {
     await userEvent.click(virtInput)
     await userEvent.type(virtInput, "zzz-external-query")
 
-    // All items remain visible when shouldFilter={false}.
     await expect.element(page.getByTestId("item-calendar")).toBeVisible()
     await expect.element(page.getByTestId("item-profile")).toBeVisible()
 
-    // content-visibility: auto is disabled when virtualized={true}.
     const virtItem = page.getByTestId("item-calendar").element() as HTMLElement
     expect(getComputedStyle(virtItem).contentVisibility).toBe("visible")
 
@@ -387,7 +377,6 @@ describe("CommandPanel", () => {
     expect(getComputedStyle(coarseShortcut).display).toBe("none")
     expect(getComputedStyle(coarseFooter).display).toBe("none")
 
-    // Hovering an item with highlightItemOnHover={false} must not highlight it.
     const coarseProfileEl = page
       .getByTestId("item-profile")
       .element() as HTMLElement
@@ -550,14 +539,12 @@ describe("CommandPanel", () => {
     await expect.element(input).toHaveValue("cal")
     await expect.element(page.getByTestId("veto-item-cal")).toBeVisible()
 
-    // Typing into uncontrolled input is vetoed before internal search mutates.
     await userEvent.click(input)
     await userEvent.type(input, "z")
     expect(vetoSpy).toHaveBeenCalled()
     await expect.element(input).toHaveValue("cal")
     await expect.element(page.getByTestId("veto-item-cal")).toBeVisible()
 
-    // Programmatic setSearch is also vetoed before mutating internal search.
     const callsBefore = vetoSpy.mock.calls.length
     await userEvent.click(page.getByTestId("programmatic-set-search"))
     expect(vetoSpy.mock.calls.length).toBe(callsBefore + 1)
@@ -742,13 +729,11 @@ describe("CommandPanel", () => {
     expect(onSelect).toHaveBeenCalledWith(ITEMS[1])
     expect(onHighlight).toHaveBeenCalled()
 
-    // Filtering down to zero matches flips data-empty and surfaces <Autocomplete.Status> empty state
     await userEvent.type(input, "zzzz-no-match")
     await nextFrames(3)
     await expect.element(list).toHaveAttribute("data-empty", "")
     await expect.element(page.getByTestId("virt-empty")).toBeVisible()
 
-    // Clearing restores items cleanly
     await userEvent.clear(input)
     await nextFrames(3)
     await expect.element(list).not.toHaveAttribute("data-empty")

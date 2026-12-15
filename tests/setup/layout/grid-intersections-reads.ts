@@ -1,4 +1,4 @@
-export interface GridIntersectionsReadSnapshot {
+interface GridIntersectionsReadSnapshot {
   /** Live ResizeObservers currently watching this Grid or any target inside it. */
   readonly liveResizeObservers: number
   /** Live ResizeObservers watching ONLY cell(s) of this Grid (never gridEl). */
@@ -29,7 +29,7 @@ export interface GridIntersectionsReadSnapshot {
   readonly maxRafCallbacksPerFrame: number
 }
 
-export interface GridIntersectionsReadsTracker {
+interface GridIntersectionsReadsTracker {
   snapshot(
     gridEl: Element,
     affectedCells?: ReadonlySet<Element>,

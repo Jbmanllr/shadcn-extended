@@ -33,7 +33,6 @@ describe("bar-retraction-lock-context", () => {
     })
     const unsubscribe = controller.subscribe(listener)
 
-    // 0 -> 1 notifies once
     const releaseFirst = controller.acquire()
     expect(controller.isLocked()).toBe(true)
     expect(controller.getSnapshot()).toBe(true)
@@ -41,37 +40,31 @@ describe("bar-retraction-lock-context", () => {
     expect(listener).toHaveBeenCalledTimes(1)
     expect(snapshots).toEqual([true])
 
-    // 1 -> 2 does not notify
     const releaseSecond = controller.acquire()
     expect(controller.isLocked()).toBe(true)
     expect(controller.getSnapshot()).toBe(true)
     expect(listener).toHaveBeenCalledTimes(1)
 
-    // 2 -> 1 does not notify
     releaseFirst()
     expect(controller.isLocked()).toBe(true)
     expect(controller.getSnapshot()).toBe(true)
     expect(listener).toHaveBeenCalledTimes(1)
 
-    // Duplicate release of first token is an idempotent no-op and must not drop second lock
     releaseFirst()
     expect(controller.isLocked()).toBe(true)
     expect(controller.getSnapshot()).toBe(true)
     expect(listener).toHaveBeenCalledTimes(1)
 
-    // 1 -> 0 notifies once
     releaseSecond()
     expect(controller.isLocked()).toBe(false)
     expect(controller.getSnapshot()).toBe(false)
     expect(listener).toHaveBeenCalledTimes(2)
     expect(snapshots).toEqual([true, false])
 
-    // Duplicate release after unlock is an idempotent no-op
     releaseSecond()
     expect(controller.isLocked()).toBe(false)
     expect(listener).toHaveBeenCalledTimes(2)
 
-    // Re-acquiring after unlock notifies again (0 -> 1 -> 0)
     const releaseThird = controller.acquire()
     expect(controller.isLocked()).toBe(true)
     expect(listener).toHaveBeenCalledTimes(3)
@@ -114,20 +107,17 @@ describe("bar-retraction-lock-context", () => {
     const listenerB = vi.fn()
     const unsubB = controllerB.subscribe(listenerB)
 
-    // Acquiring on A does not affect B
     const releaseA = controllerA.acquire()
     expect(controllerA.isLocked()).toBe(true)
     expect(controllerB.isLocked()).toBe(false)
     expect(sharedListener).toHaveBeenCalledTimes(2)
     expect(listenerB).not.toHaveBeenCalled()
 
-    // Unsubscribing first registration (twice) keeps second active
     unsubFirst()
     unsubFirst()
     releaseA()
     expect(sharedListener).toHaveBeenCalledTimes(3)
 
-    // Unsubscribing second stops all future notifications
     unsubSecond()
     const releaseA2 = controllerA.acquire()
     expect(sharedListener).toHaveBeenCalledTimes(3)

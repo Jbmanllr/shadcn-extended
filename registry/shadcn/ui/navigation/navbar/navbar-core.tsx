@@ -1387,13 +1387,9 @@ export function NavbarProvider<
   return <NavbarProviderCore {...(props as NavbarProviderCoreProps)} />
 }
 
-export type NavbarState = {
+type NavbarContentState = {
   readonly edge: EdgeDirection
   readonly orientation: BarOrientation
-  readonly preset: BarPreset
-  readonly behavior: BarBehavior
-  readonly flow: BarFlow
-  readonly keyboardBehavior: BarKeyboardBehavior | undefined
   readonly chrome: BarChrome
   readonly fill: BarFill
   readonly border: BarBorder
@@ -1402,13 +1398,42 @@ export type NavbarState = {
   readonly density: BarDensity | undefined
   readonly itemDisplay: BarItemDisplay
   readonly railMode: BarRailMode | undefined
-  readonly visibility: BarVisibility
-  readonly landmark: string | null
-  readonly open: boolean
   readonly scrolled: boolean
   readonly retracted: boolean
   readonly minimized: boolean
   readonly hidden: boolean
+}
+
+export function getNavbarContentState(
+  layout: NavbarLayoutContextValue,
+  scroll: NavbarScrollContextValue,
+): NavbarContentState {
+  return {
+    edge: layout.edge,
+    orientation: layout.orientation,
+    chrome: scroll.chrome,
+    fill: scroll.fill,
+    border: scroll.border,
+    shadow: scroll.shadow,
+    edgeOffset: scroll.edgeOffset,
+    density: scroll.density,
+    itemDisplay: scroll.itemDisplay,
+    railMode: layout.railMode,
+    scrolled: scroll.scrolled,
+    retracted: scroll.retracted,
+    minimized: scroll.minimized,
+    hidden: scroll.hidden,
+  }
+}
+
+export type NavbarState = NavbarContentState & {
+  readonly preset: BarPreset
+  readonly behavior: BarBehavior
+  readonly flow: BarFlow
+  readonly keyboardBehavior: BarKeyboardBehavior | undefined
+  readonly visibility: BarVisibility
+  readonly landmark: string | null
+  readonly open: boolean
   readonly locked: boolean
 }
 
@@ -1576,28 +1601,15 @@ function NavbarLandmarkShell({
   }
 
   const state: NavbarState = {
-    edge: layout.edge,
-    orientation: layout.orientation,
+    ...getNavbarContentState(layout, scroll),
     preset: scroll.preset,
     behavior: layout.behavior,
     flow: layout.flow,
     keyboardBehavior:
       layout.edge === "bottom" ? layout.keyboardBehavior : undefined,
-    chrome: scroll.chrome,
-    fill: scroll.fill,
-    border: scroll.border,
-    shadow: scroll.shadow,
-    edgeOffset: scroll.edgeOffset,
-    density: scroll.density,
-    itemDisplay: scroll.itemDisplay,
-    railMode: layout.railMode,
     visibility: scroll.visibility,
     landmark: scroll.activeLandmark,
     open: disclosure.open,
-    scrolled: scroll.scrolled,
-    retracted: scroll.retracted,
-    minimized: scroll.minimized,
-    hidden: scroll.hidden,
     locked: scroll.locked,
   }
 

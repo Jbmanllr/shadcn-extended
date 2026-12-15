@@ -38,7 +38,6 @@ describe("createAdaptiveOverlayHandle", () => {
     expect(handle.getSnapshot().triggerCount).toBe(2)
     expect(listener).toHaveBeenCalledTimes(2)
 
-    // Open by trigger id -> reads registered payload, marks trigger-associated
     handle.open("row-1")
     expect(handle.isOpen).toBe(true)
     expect(handle.getSnapshot()).toEqual({
@@ -52,7 +51,6 @@ describe("createAdaptiveOverlayHandle", () => {
     })
     expect(listener).toHaveBeenCalledTimes(3)
 
-    // Switch trigger while open -> updates activeTriggerId and payload
     handle.open("row-2")
     expect(handle.getSnapshot()).toEqual({
       open: true,
@@ -65,7 +63,6 @@ describe("createAdaptiveOverlayHandle", () => {
     })
     expect(listener).toHaveBeenCalledTimes(4)
 
-    // Open with explicit payload without trigger
     handle.openWithPayload({ rowId: "imperative" })
     expect(handle.getSnapshot()).toEqual({
       open: true,
@@ -78,7 +75,6 @@ describe("createAdaptiveOverlayHandle", () => {
     })
     expect(listener).toHaveBeenCalledTimes(5)
 
-    // Open with null trigger -> clears trigger association and payload
     handle.open(null)
     expect(handle.getSnapshot()).toEqual({
       open: true,
@@ -91,7 +87,6 @@ describe("createAdaptiveOverlayHandle", () => {
     })
     expect(listener).toHaveBeenCalledTimes(6)
 
-    // Close -> marks closed and stays deterministic on repeated close()
     handle.close()
     expect(handle.isOpen).toBe(false)
     expect(handle.getSnapshot().open).toBe(false)
@@ -158,7 +153,6 @@ describe("createAdaptiveOverlayHandle", () => {
     expect(handle.getSnapshot().activeSurface).toBe("dialog")
     expect(listener).toHaveBeenCalledTimes(1)
 
-    // Setting same surface is a no-op
     handle.setActiveSurface("dialog")
     expect(listener).toHaveBeenCalledTimes(1)
 
@@ -273,7 +267,6 @@ describe("createAdaptiveOverlayHandle", () => {
     expect(handle.getSurfaceSnapshot()).toBe(initialSurfaceSnap)
     expect(handle.getStateSnapshot()).toBe(initialStateSnap)
 
-    // Open/close/payload transitions notify state listeners but keep surface slice referentially identical
     handle.open("row-3")
     handle.open("row-7")
     handle.close()
@@ -281,7 +274,6 @@ describe("createAdaptiveOverlayHandle", () => {
     expect(handle.getSurfaceSnapshot()).toBe(initialSurfaceSnap)
     expect(stateListener).toHaveBeenCalledTimes(3)
 
-    // Surface/edge change notifies surface listeners once and does NOT notify state listeners
     handle.setActiveSurface("drawer", "bottom")
     expect(surfaceListener).toHaveBeenCalledTimes(1)
     expect(stateListener).toHaveBeenCalledTimes(3)
@@ -292,12 +284,10 @@ describe("createAdaptiveOverlayHandle", () => {
     })
     expect(Object.isFrozen(drawerSurfaceSnap)).toBe(true)
 
-    // No-op surface update preserves identity and emits zero notifications
     handle.setActiveSurface("drawer", "bottom")
     expect(surfaceListener).toHaveBeenCalledTimes(1)
     expect(handle.getSurfaceSnapshot()).toBe(drawerSurfaceSnap)
 
-    // Unmounting all 25 triggers emits zero surface/state notifications
     for (const cleanup of cleanups) {
       cleanup()
     }
@@ -330,7 +320,6 @@ describe("createAdaptiveOverlayHandle", () => {
     })
     expect(stateListener).toHaveBeenCalledTimes(1)
 
-    // Unrelated trigger mounting does not overwrite activeTriggerId or notify state
     const cleanupOther = handle.registerTrigger("other-row", {
       payload: { label: "Other" },
     })
@@ -338,7 +327,6 @@ describe("createAdaptiveOverlayHandle", () => {
     expect(handle.getStateSnapshot().payload).toBeUndefined()
     expect(stateListener).toHaveBeenCalledTimes(1)
 
-    // Matching lazy trigger mounts -> payload becomes available immediately
     const cleanupLazy = handle.registerTrigger("lazy-row", {
       payload: { label: "Lazy payload" },
     })
@@ -350,7 +338,6 @@ describe("createAdaptiveOverlayHandle", () => {
     })
     expect(stateListener).toHaveBeenCalledTimes(2)
 
-    // Surface swap preserves activeTriggerId and payload
     handle.setActiveSurface("sheet", "right")
     expect(handle.getStateSnapshot()).toEqual({
       open: true,
@@ -425,7 +412,6 @@ describe("createAdaptiveOverlayHandle", () => {
     expect(handle.getTriggerMetaSnapshot()).toBe(initialMeta)
     expect(stateListener).toHaveBeenCalledTimes(2)
 
-    // Opening via trigger updates payload + activeTriggerId -> notifies trigger-meta once
     handle.open("row-1")
     expect(triggerMetaListener).toHaveBeenCalledTimes(1)
     const row1Meta = handle.getTriggerMetaSnapshot()
@@ -436,12 +422,10 @@ describe("createAdaptiveOverlayHandle", () => {
     })
     expect(Object.isFrozen(row1Meta)).toBe(true)
 
-    // Closing only changes open -> zero trigger-meta notifications, snapshot identity preserved
     handle.close()
     expect(triggerMetaListener).toHaveBeenCalledTimes(1)
     expect(handle.getTriggerMetaSnapshot()).toBe(row1Meta)
 
-    // Switching trigger updates activeTriggerId & payload -> notifies trigger-meta
     handle.open("row-2")
     expect(triggerMetaListener).toHaveBeenCalledTimes(2)
     expect(handle.getTriggerMetaSnapshot()).toEqual({
@@ -450,14 +434,12 @@ describe("createAdaptiveOverlayHandle", () => {
       openedWithoutTrigger: false,
     })
 
-    // Updating registered payload of active trigger live notifies trigger-meta
     const cleanupRow2Updated = handle.registerTrigger("row-2", {
       payload: { id: 20 },
     })
     expect(triggerMetaListener).toHaveBeenCalledTimes(3)
     expect(handle.getTriggerMetaSnapshot().payload).toEqual({ id: 20 })
 
-    // Opening with explicit payload sets openedWithoutTrigger -> notifies trigger-meta
     handle.openWithPayload({ id: 99 })
     expect(triggerMetaListener).toHaveBeenCalledTimes(4)
     expect(handle.getTriggerMetaSnapshot()).toEqual({
@@ -466,7 +448,6 @@ describe("createAdaptiveOverlayHandle", () => {
       openedWithoutTrigger: true,
     })
 
-    // Server snapshot stays clean
     expect(handle.getServerTriggerMetaSnapshot()).toEqual({
       payload: undefined,
       activeTriggerId: null,
@@ -500,7 +481,6 @@ describe("createAdaptiveOverlayHandle", () => {
     expect(triggerMetaListener).toHaveBeenCalledTimes(1)
     const snapAfterOpen = handle.getStateSnapshot()
 
-    // Re-register active trigger with a fresh inline object literal carrying identical fields
     const c2 = handle.registerTrigger("row-a", {
       payload: { id: "a", tags: ["urgent"], meta: { label: "Invoice #42" } },
     })
@@ -508,7 +488,6 @@ describe("createAdaptiveOverlayHandle", () => {
     expect(triggerMetaListener).toHaveBeenCalledTimes(1)
     expect(handle.getStateSnapshot()).toBe(snapAfterOpen)
 
-    // Genuine field change notifies subscribers once
     const c3 = handle.registerTrigger("row-a", {
       payload: { id: "a", tags: ["paid"], meta: { label: "Invoice #42" } },
     })

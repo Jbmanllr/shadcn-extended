@@ -6,7 +6,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 
 import type { Route } from "./+types/home"
 import {
-  CATALOG_COMPONENTS,
+  CATALOG_COMPONENTS_BY_NAME,
   CATALOG_STATS,
   type CatalogComponentEntry,
 } from "../.generated/catalog"
@@ -75,8 +75,8 @@ export default function HomePage() {
 
   const curatedComponents = useMemo(
     () =>
-      CURATED_LANDING_SLUGS.map((slug) =>
-        CATALOG_COMPONENTS.find((entry) => entry.name === slug),
+      CURATED_LANDING_SLUGS.map(
+        (slug) => CATALOG_COMPONENTS_BY_NAME[slug],
       ).filter((entry): entry is CatalogComponentEntry => entry !== undefined),
     [],
   )
@@ -90,7 +90,6 @@ export default function HomePage() {
       activeNav="home"
       mainClassName="mx-auto w-full max-w-[1280px] px-4 pt-8 pb-16 sm:px-6 sm:pt-10"
     >
-      {/* Asymmetric typographic hero */}
       <section className="grid grid-cols-1 items-center gap-6 pb-8 lg:grid-cols-[minmax(0,1fr)_34rem]">
         <div className="max-w-2xl text-balance">
           <h1 className="text-3xl font-semibold tracking-tight text-foreground sm:text-5xl sm:leading-[1.06]">
@@ -108,7 +107,6 @@ export default function HomePage() {
           </Link>
         </div>
 
-        {/* Flagship interactive simulator */}
         <section
           className="min-w-0 lg:col-span-2"
           aria-label="Interactive Resolution Cascade simulator"
@@ -200,7 +198,6 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Curated 6-card live vignette strip */}
       <section aria-labelledby="curated-vignettes-heading" className="mt-12">
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <div>
@@ -238,7 +235,6 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 3-pillar architecture summary */}
       <section
         aria-label="Architecture pillars"
         className="mt-12 grid grid-cols-1 gap-4 md:grid-cols-3"

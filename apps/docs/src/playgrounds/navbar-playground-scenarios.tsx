@@ -887,7 +887,6 @@ export function PlaygroundScenarioScene(props: ScenarioCommonProps) {
     )
   }
 
-  // Scenarios 12, 13, 14: Read-only stock Sidebar compositions
   const sidebarVariant =
     scenarioId === "13" || scenarioId === "14" ? scenarioId : "12"
   return (

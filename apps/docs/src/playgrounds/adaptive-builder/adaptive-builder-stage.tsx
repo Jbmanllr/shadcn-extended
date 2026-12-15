@@ -9,9 +9,12 @@ import {
   useState,
   type ReactNode,
 } from "react"
-import { maxListWidth, minListWidth } from "./menus-nav/overflow/policy"
+
 import { OverflowStage } from "./menus-nav/overflow/stage"
-import { PREVIEW_READY_MESSAGE_TYPE } from "../../lib/preview-protocol"
+import {
+  PREVIEW_READY_MESSAGE_TYPE,
+  readCustomPreviewPayload,
+} from "../../lib/preview-protocol"
 import { ArchiveIcon, ShieldAlertIcon, Trash2Icon, XIcon } from "lucide-react"
 import type { DateRange } from "react-day-picker"
 import {
@@ -23,10 +26,7 @@ import {
   ActionBarGroup,
   ActionBarSeparator,
 } from "@/components/ui/shadcn-extended/action-bar"
-import {
-  sharesTimeRangePicker,
-  STUDIO_TIMES,
-} from "./adaptive-builder-temporal"
+import { STUDIO_TIMES } from "./adaptive-builder-temporal"
 import {
   TimeRangePicker,
   TimeRangePickerPanel,
@@ -136,35 +136,27 @@ import {
   useCompiledBreakpointValue,
 } from "@/hooks/use-responsive-surface"
 import { useStagedValue } from "@/hooks/use-staged-value"
-import { responsiveBreakpoints, type Breakpoint } from "@/lib/responsive-config"
+import { type Breakpoint } from "@/lib/responsive-config"
 import { edgeToDrawerSwipeDirection } from "@/lib/runtime-primitives"
 import { BREAKPOINTS, BREAKPOINT_TABLE } from "../../shared/breakpoints"
 import type { CalendarDate, Time, ZonedDateTime } from "@internationalized/date"
 import {
-  isBuilderContainerId,
-  isPairCompatible,
-  isStudioContentId,
+  isAdaptiveBuilderConfig,
   buildSimulatedBreakpoints,
-  configUsesOverlay,
   isLayoutContainer,
-  getEffectiveBreadcrumbCollapseMap,
-  groupSurfaceTiers,
   INITIAL_ADAPTIVE_BUILDER_CONFIG,
   pairSupportsStaged,
   pairUsesNativeStaging,
-  pairUsesStagedValueHook,
-  resolveBuilderCascade,
-  resolvePersistentTriggerHost,
-  type AdaptiveBuilderConfig,
+  resolveStudio,
+  type ResolvedStudio,
   type BuilderContainerId,
-  type BuilderContentId,
+  SECONDARY_MENUS,
   FRAMEWORK_OPTIONS,
   type EffectiveBuilderPair,
   type PersistentTriggerHostKind,
   type ResolvedBuilderTier,
 } from "./adaptive-builder-model"
 import {
-  BreakpointSwapper,
   FRAMEWORK_SELECT_ITEMS,
   getContentHeaderCopy,
   getStagedSummaryForContent,
@@ -197,6 +189,7 @@ import {
   toNoModalRootProps,
   toBooleanModalRootProps,
   getStagedActions,
+  stagedHandlers,
   resolveDrilldownRootProps,
   StudioAlertSurface,
   renderNativePopoverFastPath,
@@ -301,15 +294,7 @@ function renderOverlayShell(
       renderContentBody(pair, contentCtx, "overlay")
     ))
 
-  const stagedActions = getStagedActions(content.id, contentCtx.staged)
-  const applyStaged = () => {
-    stagedActions?.commit()
-    contentCtx.onCloseOverlay()
-  }
-  const cancelStaged = () => {
-    stagedActions?.discard()
-    contentCtx.onCloseOverlay()
-  }
+  const { applyStaged, cancelStaged } = stagedHandlers(content.id, contentCtx)
   const confirmDelete = () => {
     contentCtx.patch((p) => ({ confirmedCount: p.confirmedCount + 1 }))
     contentCtx.onCloseOverlay()
@@ -796,7 +781,6 @@ function renderBreadcrumbOverlayPair(
             <StudioCollapsedBreadcrumbMenuList
               collapsed={collapsed}
               ctx={contentCtx}
-              swapper={<BreakpointSwapper ctx={contentCtx} />}
             />
           ),
           hideFooter: true,
@@ -899,25 +883,11 @@ function renderTierPair(
                 <SharedMenuItems ctx={contentCtx} />
               </MenubarContent>
             </MenubarMenu>
-            {(
-              [
-                ["Edit", ["Undo", "Redo"]],
-                ["View", ["Zoom in", "Reset zoom"]],
-              ] as const
-            ).map(([title, items]) => (
-              <MenubarMenu key={title}>
-                <MenubarTrigger>{title}</MenubarTrigger>
+            {SECONDARY_MENUS.map((menu) => (
+              <MenubarMenu key={menu.id}>
+                <MenubarTrigger>{menu.label}</MenubarTrigger>
                 <MenubarContent className="w-44">
-                  {items.map((label) => (
-                    <MenuItem
-                      key={label}
-                      onClick={() =>
-                        contentCtx.patch({ lastMenuAction: label })
-                      }
-                    >
-                      {label}
-                    </MenuItem>
-                  ))}
+                  {secondaryMenuItems(menu.items, contentCtx)}
                 </MenubarContent>
               </MenubarMenu>
             ))}
@@ -1038,14 +1008,19 @@ function useStudioStagedPickers(): StudioStagedControllers {
 }
 
 interface AdaptiveBuilderInnerStageProps {
-  readonly config: AdaptiveBuilderConfig
-  readonly onSwitchBreakpoint?: ((bp: Breakpoint) => void) | undefined
+  readonly studio: ResolvedStudio
 }
 
-const STUDIO_MENUBAR_SECONDARY_MENUS = [
-  { id: "edit", label: "Edit", items: ["Undo", "Redo"] },
-  { id: "view", label: "View", items: ["Zoom in", "Reset zoom"] },
-] as const
+function secondaryMenuItems(
+  items: readonly string[],
+  ctx: StudioContentContext,
+) {
+  return items.map((label) => (
+    <MenuItem key={label} onClick={() => ctx.patch({ lastMenuAction: label })}>
+      {label}
+    </MenuItem>
+  ))
+}
 
 function renderPersistentTriggerHostStage({
   hostKind,
@@ -1065,7 +1040,7 @@ function renderPersistentTriggerHostStage({
     const isMenubarActive =
       !isWithdrawing && activePair?.container.id === "menubar"
     const activeSlot = activeOverlay.activeTriggerId ?? "file"
-    const activeMenuMeta = STUDIO_MENUBAR_SECONDARY_MENUS.find(
+    const activeMenuMeta = SECONDARY_MENUS.find(
       (menu) => menu.id === activeSlot,
     )
 
@@ -1096,16 +1071,8 @@ function renderPersistentTriggerHostStage({
         activeMenuMeta !== undefined ? (
           <div className="flex flex-col gap-2 py-1">
             <MenuList subMode={subMode} onClose={contentCtx.onCloseOverlay}>
-              {activeMenuMeta.items.map((label) => (
-                <MenuItem
-                  key={label}
-                  onClick={() => contentCtx.patch({ lastMenuAction: label })}
-                >
-                  {label}
-                </MenuItem>
-              ))}
+              {secondaryMenuItems(activeMenuMeta.items, contentCtx)}
             </MenuList>
-            <BreakpointSwapper ctx={contentCtx} />
           </div>
         ) : undefined
       adaptedBranches[bp] = renderOverlayShell(pair, stageCtx, {
@@ -1142,7 +1109,7 @@ function renderPersistentTriggerHostStage({
                 ))}
               />
             </MenubarMenu>
-            {STUDIO_MENUBAR_SECONDARY_MENUS.map((menu) => (
+            {SECONDARY_MENUS.map((menu) => (
               <MenubarMenu
                 key={menu.id}
                 {...activeOverlay.getNativeRootProps({
@@ -1155,16 +1122,7 @@ function renderPersistentTriggerHostStage({
                   overlay={activeOverlay}
                   {...buildMenuBranchProps(() => (
                     <MenubarContent {...activeOverlay.content} className="w-44">
-                      {menu.items.map((label) => (
-                        <MenuItem
-                          key={label}
-                          onClick={() =>
-                            contentCtx.patch({ lastMenuAction: label })
-                          }
-                        >
-                          {label}
-                        </MenuItem>
-                      ))}
+                      {secondaryMenuItems(menu.items, contentCtx)}
                     </MenubarContent>
                   ))}
                 />
@@ -1222,7 +1180,6 @@ function renderPersistentTriggerHostStage({
     )
   }
 
-  // Persistent stock Select host
   const isNativeSelectActive =
     !isWithdrawing && activePair?.usesNativePopup === true
   const ctrl = contentCtx.staged.framework
@@ -1319,22 +1276,26 @@ function renderPersistentTriggerHostStage({
   )
 }
 
-function AdaptiveBuilderInnerStage(props: AdaptiveBuilderInnerStageProps) {
-  const { config } = props
-  return config.overflowWidth !== undefined ? (
-    <OverflowStage config={config} />
+function AdaptiveBuilderInnerStage({ studio }: AdaptiveBuilderInnerStageProps) {
+  return studio.config.overflowWidth !== undefined ? (
+    <OverflowStage config={studio.config} />
   ) : (
-    <CompositionStage {...props} />
+    <CompositionStage studio={studio} />
   )
 }
 
-function CompositionStage({
-  config,
-  onSwitchBreakpoint,
-}: AdaptiveBuilderInnerStageProps) {
+function CompositionStage({ studio }: AdaptiveBuilderInnerStageProps) {
   const liveBreakpoint = useCompiledBreakpointValue(BREAKPOINT_TABLE)
-  const resolved = useMemo(() => resolveBuilderCascade(config), [config])
-  const groups = useMemo(() => groupSurfaceTiers(resolved), [resolved])
+  const {
+    cascade: resolved,
+    groups,
+    config,
+    breadcrumbCollapseMap,
+    externalStagedContentIds,
+    syncOverlay,
+    sharedRange,
+    persistentHost,
+  } = studio
   const branches = groups.map(([first, ...changes]) => {
     let current = first
     for (const tier of changes) {
@@ -1379,26 +1340,6 @@ function CompositionStage({
     }))
   }, [])
 
-  const breadcrumbCollapseMap = useMemo(
-    () => getEffectiveBreadcrumbCollapseMap(config),
-    [config],
-  )
-  const transitionBreakpoints = useMemo(
-    () => BREAKPOINTS.filter((bp) => resolved[bp].isTransition),
-    [resolved],
-  )
-  const externalStagedContentIds = useMemo(() => {
-    const ids = new Set<BuilderContentId>()
-    for (const bp of BREAKPOINTS) {
-      const pair = resolved[bp].effectivePair
-      if (pair !== null && pairUsesStagedValueHook(pair))
-        ids.add(pair.content.id)
-    }
-    return ids
-  }, [resolved])
-
-  const syncOverlay = configUsesOverlay(config) && config.includeOverlaySync
-  const sharedRange = syncOverlay && sharesTimeRangePicker(branches)
   let activeOverlay = overlay
   if (syncOverlay && !sharedRange && externalStagedContentIds.size > 0) {
     const bound = new Set<object>()
@@ -1450,9 +1391,6 @@ function CompositionStage({
     breadcrumbCollapseMap,
     staged,
     section,
-    activeBreakpoint: liveBreakpoint,
-    transitionBreakpoints,
-    onSwitchBreakpoint,
   }
   const nav = useNavListSession(
     activeOverlay,
@@ -1478,10 +1416,6 @@ function CompositionStage({
     syncOverlay,
     externalStagedContentIds,
   }
-  const persistentHost = useMemo(
-    () => resolvePersistentTriggerHost(config, resolved),
-    [config, resolved],
-  )
   const branchProps: Partial<Record<Breakpoint, ReactNode>> = {}
   if (persistentHost === null) {
     for (const tier of branches) {
@@ -1590,81 +1524,20 @@ function CompositionStage({
 }
 
 export interface AdaptiveBuilderStageProps {
-  readonly config: AdaptiveBuilderConfig
-  readonly simulationMode: "simulated" | "window"
+  readonly studio: ResolvedStudio
   readonly simulatedBreakpoint: Breakpoint
-  readonly onSwitchBreakpoint?: ((bp: Breakpoint) => void) | undefined
 }
 
-function isAdaptiveBuilderConfig(
-  value: unknown,
-): value is AdaptiveBuilderConfig {
-  const isObj = (v: unknown): v is Record<string, unknown> =>
-    typeof v === "object" && v !== null && !Array.isArray(v)
-  if (!isObj(value) || typeof value.includeOverlaySync !== "boolean")
-    return false
-  if (
-    value.sessionNonce !== undefined &&
-    (typeof value.sessionNonce !== "number" ||
-      !Number.isFinite(value.sessionNonce))
-  )
-    return false
-  const { content, surfaces } = value
-  if (!isObj(content) || !isObj(surfaces)) return false
-  const id = content.id
-  if (typeof id !== "string" || !isStudioContentId(id)) return false
-  const width = value.overflowWidth
-  if (
-    width !== undefined &&
-    ((id !== "nav-list" && id !== "breadcrumb") ||
-      typeof width !== "number" ||
-      !Number.isInteger(width) ||
-      width < minListWidth(id) ||
-      width > maxListWidth)
-  )
-    return false
-  return BREAKPOINTS.every((bp) => {
-    const surface = surfaces[bp]
-    if (width !== undefined && surface !== undefined)
-      return (
-        isObj(surface) &&
-        (surface.id === "drawer" || surface.id === "dropdown-menu")
-      )
-    if (surface === undefined) return bp !== "base"
-    return (
-      isObj(surface) &&
-      typeof surface.id === "string" &&
-      isBuilderContainerId(surface.id) &&
-      isPairCompatible(surface.id, id)
-    )
-  })
-}
-
-/**
- * Live iframe stage rendered at `/preview/adaptive-builder`.
- * Uses the real iframe viewport (`window.matchMedia` via parent `ResponsiveProvider`)
- * and syncs `AdaptiveBuilderConfig` live over same-origin `postMessage`.
- */
 export function AdaptiveBuilderPreviewFrame() {
-  const [config, setConfig] = useState<AdaptiveBuilderConfig>(
-    INITIAL_ADAPTIVE_BUILDER_CONFIG,
+  const [studio, setStudio] = useState(() =>
+    resolveStudio(INITIAL_ADAPTIVE_BUILDER_CONFIG),
   )
 
   useEffect(() => {
     if (typeof window === "undefined") return
     const handleMessage = (event: MessageEvent) => {
-      if (event.origin !== window.location.origin) return
-      if (window.parent !== window && event.source !== window.parent) return
-      const data = event.data as
-        | { readonly type?: unknown; readonly payload?: unknown }
-        | null
-        | undefined
-      if (
-        data?.type === "shadcn-extended:preview-custom-payload" &&
-        isAdaptiveBuilderConfig(data.payload)
-      ) {
-        setConfig(data.payload)
-      }
+      const payload = readCustomPreviewPayload(event)
+      if (isAdaptiveBuilderConfig(payload)) setStudio(resolveStudio(payload))
     }
     window.addEventListener("message", handleMessage)
     // The preview route may announce readiness before this lazy stage mounts.
@@ -1678,38 +1551,28 @@ export function AdaptiveBuilderPreviewFrame() {
 
   return (
     <AdaptiveBuilderInnerStage
-      key={config.sessionNonce ?? 0}
-      config={config}
-      onSwitchBreakpoint={undefined}
+      key={studio.config.sessionNonce ?? 0}
+      studio={studio}
     />
   )
 }
 
 export function AdaptiveBuilderStage({
-  config,
-  simulationMode,
+  studio,
   simulatedBreakpoint,
-  onSwitchBreakpoint,
 }: AdaptiveBuilderStageProps) {
   const providerBreakpoints = useMemo(
-    () =>
-      simulationMode === "simulated"
-        ? buildSimulatedBreakpoints(simulatedBreakpoint)
-        : responsiveBreakpoints,
-    [simulatedBreakpoint, simulationMode],
+    () => buildSimulatedBreakpoints(simulatedBreakpoint),
+    [simulatedBreakpoint],
   )
-
   return (
     <ResponsiveProvider
       breakpoints={providerBreakpoints}
       ssrBreakpoint={simulatedBreakpoint}
     >
       <AdaptiveBuilderInnerStage
-        key={config.sessionNonce ?? 0}
-        config={config}
-        onSwitchBreakpoint={
-          simulationMode === "simulated" ? onSwitchBreakpoint : undefined
-        }
+        key={studio.config.sessionNonce ?? 0}
+        studio={studio}
       />
     </ResponsiveProvider>
   )

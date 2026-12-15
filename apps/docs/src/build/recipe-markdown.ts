@@ -1,3 +1,4 @@
+import { formatFencedCodeBlock } from "./markdown.ts"
 import { readFile } from "node:fs/promises"
 
 import { SITE_CONFIG, type SiteConfig } from "../lib/site-config.ts"
@@ -35,12 +36,12 @@ export async function renderRecipeMarkdown(
     ...(studio ? [`[${studio.label}](${config.siteUrl}${studio.href})`] : []),
     "## Install dependencies",
     text,
-    `\`\`\`bash\n${command}\n\`\`\``,
+    formatFencedCodeBlock(command, "bash"),
     parts.join(", "),
     "## Copy recipe",
     `Save the TSX as \`${recipe.slug}.tsx\` and render \`<${recipe.component} />\`.`,
     directComposition,
-    `\`\`\`tsx\n${source}\`\`\`\n`,
+    formatFencedCodeBlock(source, "tsx") + "\n",
   ].join("\n\n")
 }
 

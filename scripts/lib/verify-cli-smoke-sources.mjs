@@ -1,3 +1,17 @@
+export function buildPatternsSmokeSource() {
+  return `export function PatternsSmoke() {
+  return (
+    <div>
+      <div className="pattern-hatched" />
+      <div className="pattern-dotted" />
+      <div data-slot="grid-cell" data-pattern="hatched" />
+      <div data-slot="grid-cell" data-pattern="dotted" />
+    </div>
+  )
+}
+`
+}
+
 export function buildSectionSmokeSource(componentsJson) {
   return `import { createRef } from "react"
 import { Section } from "${componentsJson.aliases.ui}/shadcn-extended/section"

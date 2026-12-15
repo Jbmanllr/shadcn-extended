@@ -98,7 +98,6 @@ describe("isVirtualKeyboardEditableTarget", () => {
     expect(isVirtualKeyboardEditableTarget(null)).toBe(false)
     expect(isVirtualKeyboardEditableTarget(undefined)).toBe(false)
 
-    // Text-entry inputs
     expect(
       isVirtualKeyboardEditableTarget({
         tagName: "INPUT",
@@ -123,7 +122,6 @@ describe("isVirtualKeyboardEditableTarget", () => {
       } as unknown as EventTarget),
     ).toBe(true)
 
-    // Disabled / readonly inputs and non-text input types
     expect(
       isVirtualKeyboardEditableTarget({
         tagName: "INPUT",
@@ -159,7 +157,6 @@ describe("isVirtualKeyboardEditableTarget", () => {
       ).toBe(false)
     }
 
-    // Textarea
     expect(
       isVirtualKeyboardEditableTarget({
         tagName: "TEXTAREA",
@@ -172,7 +169,6 @@ describe("isVirtualKeyboardEditableTarget", () => {
       } as unknown as EventTarget),
     ).toBe(false)
 
-    // ContentEditable and nested islands
     expect(
       isVirtualKeyboardEditableTarget({
         tagName: "DIV",
@@ -212,7 +208,6 @@ describe("isVirtualKeyboardEditableTarget", () => {
       } as unknown as EventTarget),
     ).toBe(true)
 
-    // Non-editable elements
     expect(
       isVirtualKeyboardEditableTarget({
         tagName: "BUTTON",
@@ -435,7 +430,6 @@ describe("createVirtualKeyboardController", () => {
       window: env.fakeWindow as unknown as Window,
     })
 
-    // Disabled attaches zero listeners
     controller.sync({
       enabled: false,
       target: target as unknown as HTMLElement,
@@ -460,7 +454,6 @@ describe("createVirtualKeyboardController", () => {
     expect(target.attributes.has("data-keyboard-open")).toBe(false)
     expect(onChange).toHaveBeenCalledTimes(0)
 
-    // Keyboard opens to 280px -> writes CSS var + data-keyboard-open + notifies once
     env.visualViewport!.height = 564
     env.dispatchVisualViewport("resize")
     expect(target.styles.get("--action-bar-keyboard-inset")).toBe("280px")
@@ -468,14 +461,12 @@ describe("createVirtualKeyboardController", () => {
     expect(controller.getSnapshot()).toBe(true)
     expect(onChange).toHaveBeenCalledTimes(1)
 
-    // Keyboard resizes from 280px to 320px -> updates DOM var passively with ZERO extra notifications
     env.visualViewport!.height = 524
     env.dispatchVisualViewport("resize")
     expect(target.styles.get("--action-bar-keyboard-inset")).toBe("320px")
     expect(controller.getSnapshot()).toBe(true)
     expect(onChange).toHaveBeenCalledTimes(1)
 
-    // Switching cssVarName cleans up old custom property and writes new one immediately
     controller.sync({
       enabled: true,
       target: target as unknown as HTMLElement,
@@ -486,7 +477,6 @@ describe("createVirtualKeyboardController", () => {
     expect(target.styles.get("--navbar-keyboard-inset")).toBe("320px")
     expect(target.attributes.get("data-keyboard-open")).toBe("")
 
-    // Keyboard closes -> resets var to 0px, removes attribute, notifies once
     env.visualViewport!.height = 844
     env.dispatchVisualViewport("resize")
     expect(target.styles.get("--navbar-keyboard-inset")).toBe("0px")
@@ -494,7 +484,6 @@ describe("createVirtualKeyboardController", () => {
     expect(controller.getSnapshot()).toBe(false)
     expect(onChange).toHaveBeenCalledTimes(2)
 
-    // Dispose cleans up all listeners and removes CSS var
     unsub()
     controller.dispose()
     expect(env.activeVvListeners).toBe(0)
@@ -609,7 +598,6 @@ describe("createVirtualKeyboardController", () => {
       writeCssVar: true,
     }
 
-    // Initial mount
     controller.sync(syncConfig)
     expect(env.activeVvListeners).toBe(2)
     expect(env.activeWinListeners).toBe(2)
@@ -637,7 +625,6 @@ describe("createVirtualKeyboardController", () => {
     expect(controller.getSnapshot()).toBe(true)
     expect(onChange).toHaveBeenCalledTimes(1)
 
-    // Keyboard closes cleanly after remount
     env.visualViewport!.height = 844
     env.dispatchVisualViewport("resize")
     expect(target.styles.get("--navbar-keyboard-inset")).toBe("0px")
@@ -683,7 +670,6 @@ describe("createVirtualKeyboardController", () => {
     expect(controller.getSnapshot()).toBe(true)
     expect(onChange).toHaveBeenCalledTimes(1)
 
-    // Keyboard closes cleanly
     env.visualViewport!.height = 800
     env.dispatchVisualViewport("resize")
     expect(target.styles.get("--navbar-keyboard-inset")).toBe("0px")

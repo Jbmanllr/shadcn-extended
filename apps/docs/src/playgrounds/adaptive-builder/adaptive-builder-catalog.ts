@@ -109,8 +109,15 @@ export type BuilderContainerId =
   | "inline"
   | "none"
 
+export const BUILDER_CONTENT_CATEGORIES = [
+  { id: "flows", label: "Overlays & Flows" },
+  { id: "pickers", label: "Pickers & Filters" },
+  { id: "menus-nav", label: "Menus & Navigation" },
+  { id: "sections", label: "Sections & Views" },
+  { id: "chrome", label: "Page Chrome & Input" },
+] as const
 export type BuilderContentCategory =
-  "flows" | "pickers" | "menus-nav" | "sections" | "chrome"
+  (typeof BUILDER_CONTENT_CATEGORIES)[number]["id"]
 
 export type BuilderContentId =
   | "form"
@@ -141,6 +148,39 @@ export type BuilderContentId =
   | "navbar"
   | "scroll-progress"
   | "by-input"
+
+export const SECONDARY_MENUS = [
+  { id: "edit", label: "Edit", items: ["Undo", "Redo"] },
+  { id: "view", label: "View", items: ["Zoom in", "Reset zoom"] },
+] as const
+
+export type StagedStateKey =
+  | "faceted-filter"
+  | "framework"
+  | "calendar"
+  | "calendar-range"
+  | "date-picker"
+  | "date-range-picker"
+  | "time-picker"
+  | "time-range-picker"
+  | "date-time-picker"
+
+export const CONTENT_STATE_KEY: Readonly<
+  Partial<Record<BuilderContentId, StagedStateKey>>
+> = Object.freeze({
+  "faceted-filter": "faceted-filter",
+  combobox: "framework",
+  select: "framework",
+  calendar: "calendar",
+  "calendar-range": "calendar-range",
+  "date-field": "date-picker",
+  "time-field": "time-picker",
+  "date-picker": "date-picker",
+  "date-range-picker": "date-range-picker",
+  "time-picker": "time-picker",
+  "time-range-picker": "time-range-picker",
+  "date-time-picker": "date-time-picker",
+})
 
 export type BuilderPopoverAlign = "start" | "center" | "end"
 export type BuilderTabsOrientation = "horizontal" | "vertical"
@@ -289,31 +329,6 @@ export interface GroupedBuilderContainers {
   readonly recommended: readonly BuilderContainerMeta[]
   readonly compatible: readonly BuilderContainerMeta[]
 }
-
-export const BUILDER_CONTENT_CATEGORY_LABELS: Readonly<
-  Record<BuilderContentCategory, string>
-> = Object.freeze({
-  flows: "Overlays & Flows",
-  pickers: "Pickers & Filters",
-  "menus-nav": "Menus & Navigation",
-  sections: "Sections & Views",
-  chrome: "Page Chrome & Input",
-})
-
-export const BUILDER_CONTENT_CATEGORIES: readonly {
-  readonly id: BuilderContentCategory
-  readonly label: string
-}[] = Object.freeze(
-  (
-    [
-      "flows",
-      "pickers",
-      "menus-nav",
-      "sections",
-      "chrome",
-    ] as const satisfies readonly BuilderContentCategory[]
-  ).map((id) => ({ id, label: BUILDER_CONTENT_CATEGORY_LABELS[id] })),
-)
 
 type ContainerOptionalKey =
   | "shortLabel"

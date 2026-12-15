@@ -465,7 +465,6 @@ function Catalog({ entryKey }: { readonly entryKey: string }) {
         </div>
       </div>
 
-      {/* 3 / 2 / 1-column responsive grid */}
       {filteredComponents.length > 0 ? (
         <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           {filteredComponents.map((component, index) => (
