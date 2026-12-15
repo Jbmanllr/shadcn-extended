@@ -1,5 +1,5 @@
 import { useRef } from "react"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, server } from "vitest/browser"
 
@@ -20,9 +20,9 @@ import {
 import {
   emulateFineDesktop,
   nextFrames,
-  resetEmulation,
   scrollWindowTo,
 } from "../../../setup/browser-helpers"
+import { resetNavbarEnvironment } from "./navbar-environment"
 
 function trackCssTransition(
   element: HTMLElement,
@@ -103,13 +103,7 @@ function trackCssTransition(
   }
 }
 
-afterEach(async () => {
-  vi.restoreAllMocks()
-  window.scrollTo({ top: 0, behavior: "instant" })
-  await resetEmulation()
-  await page.viewport(1280, 800)
-  await nextFrames(2)
-})
+afterEach(resetNavbarEnvironment)
 
 describe("Navbar Transitions", () => {
   it("morphs morph-pill width smoothly on scroll-down, keeps lateral above/below accessories inside the viewport, and prevents horizontal overflow on right-edge custom-container retraction", async () => {
