@@ -68,6 +68,7 @@ import { resolveSiteConfig } from "../../src/lib/site-config"
 import {
   buildOrderedDocsPageTree,
   DOCS_POSTPROCESS_OPTIONS,
+  docsFrontmatterSchema,
   source,
 } from "../../src/lib/source"
 import type { StorageLike } from "../../src/lib/preferences"
@@ -82,6 +83,43 @@ import DocsRoute, {
   meta as docsMeta,
   serializeToc,
 } from "../../src/routes/docs"
+
+describe("Fumadocs frontmatter", () => {
+  const { validate } = docsFrontmatterSchema["~standard"]
+
+  it("keeps component fields, filters related entries and validates the page title", async () => {
+    const fields = {
+      title: "Navbar",
+      component: "navbar",
+      related: ["menu-list", 3, null, "nav-list"],
+      playground: "/playgrounds/navbar",
+      status: "beta",
+    }
+    expect(await validate(fields)).toEqual({
+      value: { ...fields, related: ["menu-list", "nav-list"] },
+    })
+    expect((await validate({ ...fields, title: 3 })).issues).toBeDefined()
+  })
+
+  it("distinguishes an empty related list from absent or malformed metadata", async () => {
+    const page = { title: "Navbar" }
+    for (const fields of [
+      {},
+      {
+        component: false,
+        related: "menu-list",
+        playground: 0,
+        status: "draft",
+      },
+    ]) {
+      expect(await validate({ ...page, ...fields })).toStrictEqual({
+        value: page,
+      })
+    }
+    const empty = { ...page, component: "", related: [], playground: "" }
+    expect(await validate(empty)).toStrictEqual({ value: empty })
+  })
+})
 
 function createMemoryStorage(
   initial: Record<string, string> = {},

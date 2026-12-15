@@ -6,25 +6,17 @@ import { defineDocs } from "fumadocs-mdx/macro"
 import {
   CATALOG_COMPONENTS,
   type CatalogComponentEntry,
-  type ComponentDocStatus,
 } from "../.generated/catalog"
+import {
+  readComponentFrontmatter,
+  type ComponentFrontmatter,
+} from "../shared/catalog-metadata"
 import { recipeHref, recipeGroups } from "./catalog/recipes"
 
-export interface DocsFrontmatter extends PageData {
+export interface DocsFrontmatter extends PageData, ComponentFrontmatter {
   readonly title: string
   readonly description?: string | undefined
-  readonly component?: string | undefined
-  readonly related?: readonly string[] | undefined
-  readonly playground?: string | undefined
-  readonly status?: ComponentDocStatus | undefined
 }
-
-const VALID_STATUS_SET = new Set<string>([
-  "stable",
-  "new",
-  "beta",
-  "experimental",
-])
 
 type DocsStandardSchema<Output> = {
   readonly "~standard": {
@@ -40,7 +32,7 @@ type DocsStandardSchema<Output> = {
   }
 }
 
-const docsFrontmatterSchema: DocsStandardSchema<DocsFrontmatter> = {
+export const docsFrontmatterSchema: DocsStandardSchema<DocsFrontmatter> = {
   "~standard": {
     version: 1,
     vendor: "shadcn-extended",
@@ -49,31 +41,9 @@ const docsFrontmatterSchema: DocsStandardSchema<DocsFrontmatter> = {
       if (baseResult.issues) {
         return { issues: baseResult.issues }
       }
-      const record =
-        typeof value === "object" && value !== null
-          ? (value as Record<string, unknown>)
-          : {}
-      const out: DocsFrontmatter = {
-        ...baseResult.value,
-        ...(typeof record.component === "string"
-          ? { component: record.component }
-          : {}),
-        ...(Array.isArray(record.related)
-          ? {
-              related: record.related.filter(
-                (item): item is string => typeof item === "string",
-              ),
-            }
-          : {}),
-        ...(typeof record.playground === "string"
-          ? { playground: record.playground }
-          : {}),
-        ...(typeof record.status === "string" &&
-        VALID_STATUS_SET.has(record.status)
-          ? { status: record.status as ComponentDocStatus }
-          : {}),
+      return {
+        value: { ...baseResult.value, ...readComponentFrontmatter(value) },
       }
-      return { value: out }
     },
   },
 }

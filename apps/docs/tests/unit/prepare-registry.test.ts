@@ -288,7 +288,7 @@ describe("prepare-registry single-pass orchestrator", () => {
     fs.mkdirSync(componentDocsDir, { recursive: true })
     fs.mkdirSync(docsDir, { recursive: true })
 
-    // 1 migrated .mdx and 1 unmigrated .md (must ignore .md without failing)
+    // Catalog metadata comes from MDX. Legacy Markdown is ignored.
     fs.writeFileSync(
       path.join(componentDocsDir, "navbar.mdx"),
       [
@@ -310,6 +310,21 @@ describe("prepare-registry single-pass orchestrator", () => {
     fs.writeFileSync(
       path.join(componentDocsDir, "hybrid-tooltip.md"),
       "# Hybrid Tooltip\nLegacy markdown without YAML frontmatter\n",
+      "utf8",
+    )
+
+    fs.writeFileSync(
+      path.join(componentDocsDir, "custom-picker.mdx"),
+      [
+        "---",
+        "title: Custom Picker",
+        'component: ""',
+        "related: [menu-list, false, 3, null, drilldown]",
+        "playground: false",
+        "status: draft",
+        "---",
+        "",
+      ].join("\n"),
       "utf8",
     )
 
@@ -613,6 +628,7 @@ describe("prepare-registry single-pass orchestrator", () => {
       adaptation: "hybrid",
       usesInputCapability: true,
       demoExportName: "HybridTooltipDemo",
+      related: [],
     })
 
     const customPickerEntry = result.catalogComponents.find(
@@ -624,7 +640,10 @@ describe("prepare-registry single-pass orchestrator", () => {
       adaptation: "breakpoint",
       usesInputCapability: true,
       demoExportName: "CustomPickerDemo",
+      related: ["menu-list", "drilldown"],
     })
+    expect(customPickerEntry).not.toHaveProperty("status")
+    expect(customPickerEntry).not.toHaveProperty("playground")
 
     const generatedDir = path.join(docsDir, "src", ".generated")
     expect(fs.existsSync(path.join(generatedDir, "catalog.ts"))).toBe(true)

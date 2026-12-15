@@ -1,25 +1,5 @@
-import type {
-  CatalogComponentEntry,
-  PrimaryCategory,
-} from "../.generated/catalog.ts"
-
-export const CATEGORY_ORDER: readonly PrimaryCategory[] = [
-  "overlays",
-  "menus",
-  "navigation",
-  "layout",
-  "pickers",
-  "controls",
-] as const
-
-export const CATEGORY_LABELS: Readonly<Record<PrimaryCategory, string>> = {
-  overlays: "Overlays",
-  menus: "Menus",
-  navigation: "Navigation",
-  layout: "Layout",
-  pickers: "Pickers",
-  controls: "Controls",
-}
+import type { CatalogComponentEntry } from "../.generated/catalog.ts"
+import { CATEGORY_LABELS } from "./catalog-metadata.ts"
 
 export function buildCatalogSearchText(
   component: CatalogComponentEntry,
