@@ -5,25 +5,25 @@ import ts from "typescript"
 import {
   collectLexicalClassBranches,
   collectLexicalClassTextNodes,
-  collectSpreadObjects,
   collectStringChunks,
   getEffectiveClassTextForChunk,
-  getLineNumber,
   getPaddingAxisSignature,
   hasAnyAncestorInSet,
   hasDocumentedOverflowReason,
   hasHorizontalPadding,
   hasVerticalPadding,
+} from "./css-invariants-ast.mjs"
+import {
+  collectSpreadObjects,
+  getLineNumber,
   isIdentifierShadowed,
+  isRegistryPath,
+  isRegistryUiPath,
   isStringChunkNode,
   parseWithParents,
   resolveLexicalBindings,
   resolveLexicalPropertyName,
   resolveStaticKeyExpr,
-} from "./css-invariants-ast.mjs"
-import {
-  isRegistryPath,
-  isRegistryUiPath,
   ROOT_DIR,
   toPosixPath,
   unwrapTypeExpressions,

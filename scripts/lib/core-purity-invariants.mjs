@@ -3,23 +3,22 @@ import ts from "typescript"
 import { ICON_LIBRARY_PACKAGES } from "./capability-isolation.mjs"
 import {
   collectSpreadObjects,
-  getLineNumber,
-  isStringChunkNode,
-  parseWithParents,
-  resolveLexicalBindings,
-  resolveLexicalPropertyName,
-  resolveStaticKeyExpr,
-} from "./css-invariants-ast.mjs"
-import {
-  readRegistryFileSpecifiers,
-  moduleReference,
   FORBIDDEN_PACKAGES,
+  getLineNumber,
   getRegistryLayerRoot,
   INTERNAL_GITHUB_PREFIX,
   isPackageMatch,
+  isStringChunkNode,
+  moduleReference,
+  parseWithParents,
+  readRegistryFileSpecifiers,
   registryPathToConsumerAlias,
+  resolveLexicalBindings,
+  resolveLexicalPropertyName,
+  resolveStaticKeyExpr,
   ROOT_DIR,
   SOURCE_EXTENSIONS_RE,
+  stringChunkContext,
   stripSourceExtension,
   toPosixPath,
   unwrapTypeExpressions,
@@ -116,37 +115,6 @@ function getCoreModuleKind(relPosix) {
     return "providers"
   }
   return null
-}
-
-function isTypeOrModuleSpecifierContext(node) {
-  let current = node.parent
-  while (current) {
-    if (
-      ts.isImportDeclaration(current) ||
-      ts.isExportDeclaration(current) ||
-      ts.isLiteralTypeNode(current) ||
-      ts.isTemplateLiteralTypeNode(current) ||
-      ts.isImportTypeNode(current)
-    ) {
-      return true
-    }
-    if (
-      ts.isCallExpression(current) &&
-      current.expression.kind === ts.SyntaxKind.ImportKeyword
-    ) {
-      return true
-    }
-    if (
-      ts.isExpression(current) &&
-      !ts.isTemplateExpression(current) &&
-      !ts.isTemplateSpan(current) &&
-      !ts.isParenthesizedExpression(current)
-    ) {
-      return false
-    }
-    current = current.parent
-  }
-  return false
 }
 
 function isInsideDiagnosticMessage(node) {
@@ -278,7 +246,6 @@ function hasForbiddenTailwindString(text) {
   if (CORE_TAILWIND_MULTI_UTILITY_RE.test(text)) {
     return true
   }
-  // Ignore CSS queries/selectors/declarations (parentheses, brackets with attrs, braces, semicolons, colons without variant prefix).
   if (/[();{}]/.test(trimmed)) {
     return false
   }
@@ -366,7 +333,6 @@ export function validateCoreTargetAgnosticPurity(
       }
     }
 
-    // Rule C2 (JSX in headless core providers): forbid intrinsic tags and className/style props
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
       const isIntrinsicTag =
         (ts.isIdentifier(node.tagName) && /^[a-z]/.test(node.tagName.text)) ||
@@ -418,7 +384,7 @@ export function validateCoreTargetAgnosticPurity(
 
   for (const chunk of stringChunks) {
     if (
-      isTypeOrModuleSpecifierContext(chunk) ||
+      stringChunkContext(chunk) !== "value" ||
       isInsideDiagnosticMessage(chunk)
     ) {
       continue
@@ -427,14 +393,13 @@ export function validateCoreTargetAgnosticPurity(
     const text = chunk.text
     const line = getLineNumber(sourceFile, chunk)
 
-    // Rule C2: Tailwind utility strings
     if (hasForbiddenTailwindString(text)) {
       errors.push(
         `[core-purity-c2] Forbidden Tailwind utility/variant string in core module ${relPosix}:${line} ("${text.slice(0, 80)}").`,
       )
     }
 
-    // Rule C3: Google Stitch @theme prefix literals/declarations (skipping chunks already reported via setProperty)
+    // setProperty can already have reported this chunk.
     if (!reportedStitchChunks.has(chunk)) {
       const trimmed = text.trim()
       if (
@@ -447,7 +412,6 @@ export function validateCoreTargetAgnosticPurity(
       }
     }
 
-    // Rule C3: Bare var(--spacing) without fallback
     BARE_SPACING_VAR_RE.lastIndex = 0
     while (BARE_SPACING_VAR_RE.exec(text) !== null) {
       errors.push(

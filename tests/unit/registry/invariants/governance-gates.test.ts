@@ -1,10 +1,7 @@
 import ts from "typescript"
 import { describe, expect, it } from "vitest"
 
-import {
-  parseWithParents,
-  resolveLexicalBindings,
-} from "../../../../scripts/lib/css-invariants-ast.mjs"
+import { validateCoreTargetAgnosticPurity } from "../../../../scripts/lib/core-purity-invariants.mjs"
 import {
   validateNoBaseUiDataSelectedVariant,
   validateOverflowClearance,
@@ -18,7 +15,11 @@ import {
   validateStockFirstZeroRestyle,
   validateDateTimePurity,
 } from "../../../../scripts/lib/governance-invariants.mjs"
-import { unwrapTypeExpressions } from "../../../../scripts/lib/registry-scan.mjs"
+import {
+  parseWithParents,
+  resolveLexicalBindings,
+  unwrapTypeExpressions,
+} from "../../../../scripts/lib/registry-scan.mjs"
 
 function findLastIdentifier(sourceFile: ts.SourceFile, name: string) {
   let found: ts.Identifier | undefined
@@ -779,6 +780,26 @@ describe("Gate 2 — [rsc-boundary-purity]", () => {
 })
 
 describe("Gate 3 — [stock-first-zero-restyle]", () => {
+  it("distinguishes dynamic import templates from type and value templates in Core and UI", () => {
+    const source = [
+      "type T = `prefix${string} text-sm animate-spin`",
+      "const lazy = () => import(`prefix${name} text-sm animate-spin`)",
+      "const value = `prefix${name} text-sm animate-spin`",
+    ].join("\n")
+    expect(
+      validateCoreTargetAgnosticPurity(source, "registry/core/lib/sample.ts"),
+    ).toEqual([expect.stringContaining("sample.ts:3")])
+    expect(
+      validateStockFirstZeroRestyle(
+        source,
+        "registry/shadcn/ui/controls/sample.tsx",
+      ),
+    ).toEqual([
+      expect.stringContaining("sample.tsx:2"),
+      expect.stringContaining("sample.tsx:3"),
+    ])
+  })
+
   it("rejects raw <button>, <label>, <hr> elements, animate-spin, manual dark: colors, hardcoded base-nova tokens, and **:data-[slot=button] across ui/ and examples/", () => {
     const badUi = `
       const hoistedBtn = <button type="button">Raw</button>

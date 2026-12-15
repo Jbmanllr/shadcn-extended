@@ -15,18 +15,16 @@ import {
   serializeRegistry,
 } from "../../../../scripts/build-registry.mjs"
 import {
-  parseWithParents,
-  resolveLexicalBindings,
-} from "../../../../scripts/lib/css-invariants-ast.mjs"
-import {
   INTERNAL_UI_ITEMS,
+  parseWithParents,
   REGISTRY_SHADCN_DIR,
+  resolveLexicalBindings,
   ROOT_DIR,
   ROOT_REGISTRY_PATH,
   SOURCE_EXTENSIONS_RE,
   toPosixPath,
-  walkFiles,
   unwrapTypeExpressions,
+  walkFiles,
 } from "../../../../scripts/lib/registry-scan.mjs"
 
 describe("build-registry REGISTRY_DEP_PREFIX rewriting", () => {

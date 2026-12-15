@@ -31,22 +31,7 @@ import {
   walkFiles,
 } from "./lib/registry-scan.mjs"
 import {
-  buildActionBarSmokeSource,
-  buildAdaptiveDialogSheetCssSmokeSource,
-  buildCornerMarksSmokeSource,
-  buildDateTimePickerSmokeSource,
-  buildDrawerKeyboardShellSmokeSource,
-  buildGridIntersectionsSmokeSource,
-  buildGridSmokeSource,
-  buildIsolatedCapabilityFixtures as buildIsolatedCapabilityFixturesWithRegistry,
-  buildMenuListSmokeSource,
-  buildNavbarNavListSmokeSource,
-  buildNavbarSmokeSource,
-  buildNavListSmokeSource,
-  buildPatternsSmokeSource,
-  buildTimePickerSmokeSource,
-  buildTimeRangePickerSmokeSource,
-  createZeroDepBarHookSpecs,
+  buildIsolatedCapabilityFixtures,
   validateInstalledConsumerCss,
 } from "./lib/verify-cli-fixtures.mjs"
 
@@ -69,42 +54,6 @@ function getRepoPkg() {
     )
   }
   return cachedRepoPkg
-}
-
-export function getZeroDepBarHookSpecs(registryObj = getDefaultRegistryObj()) {
-  return createZeroDepBarHookSpecs(registryObj)
-}
-
-export function buildIsolatedCapabilityFixtures({
-  targets,
-  mode,
-  tier,
-  registryObj = getDefaultRegistryObj(),
-}) {
-  return buildIsolatedCapabilityFixturesWithRegistry({
-    targets,
-    mode,
-    tier,
-    registryObj,
-  })
-}
-
-export {
-  buildActionBarSmokeSource,
-  buildAdaptiveDialogSheetCssSmokeSource,
-  buildCornerMarksSmokeSource,
-  buildDateTimePickerSmokeSource,
-  buildDrawerKeyboardShellSmokeSource,
-  buildGridIntersectionsSmokeSource,
-  buildGridSmokeSource,
-  buildMenuListSmokeSource,
-  buildNavbarNavListSmokeSource,
-  buildNavbarSmokeSource,
-  buildNavListSmokeSource,
-  buildPatternsSmokeSource,
-  buildTimePickerSmokeSource,
-  buildTimeRangePickerSmokeSource,
-  validateInstalledConsumerCss,
 }
 
 const PRECUSTOMIZED_SYNTHETIC_HOST_FILES = {
@@ -861,8 +810,8 @@ function assertNoBarrelFiles(srcDir) {
 async function installAndAddFixtureItems({
   fixtureDir,
   shadcnBin,
-  itemUrls,
-  installStepUrls,
+  urlPrefix,
+  installSteps,
 }) {
   const offlineEnv = {
     ...process.env,
@@ -877,11 +826,8 @@ async function installAndAddFixtureItems({
   // Feed "n\n" directly on stdin without a shell wrapper per shadcn-guardrails
   // known issue `add-overwrite-prompt` so overwrite prompts on pre-customized
   // host primitives never hang in non-TTY runs and timeouts kill cleanly.
-  const steps =
-    Array.isArray(installStepUrls) && installStepUrls.length > 0
-      ? installStepUrls
-      : [itemUrls]
-  for (const stepUrls of steps) {
+  for (const step of installSteps) {
+    const stepUrls = step.map((name) => `${urlPrefix}/${name}.json`)
     await runCommandOrThrow(shadcnBin, ["add", "--yes", ...stepUrls], {
       cwd: fixtureDir,
       env: offlineEnv,
@@ -917,10 +863,12 @@ async function verifyFixture({
       precustomizedHostPrimitivesList,
     })
 
-    const itemUrls = targets.allTargetNames.map(
-      (itemName) => `${urlPrefix}/${itemName}.json`,
-    )
-    await installAndAddFixtureItems({ fixtureDir, shadcnBin, itemUrls })
+    await installAndAddFixtureItems({
+      fixtureDir,
+      shadcnBin,
+      urlPrefix,
+      installSteps: [targets.allTargetNames],
+    })
 
     const srcDir = path.join(fixtureDir, "src")
     assertNoBarrelFiles(srcDir)
@@ -968,9 +916,6 @@ function assertNoUnrewrittenTildeAliases(srcDir, aliasMode, label) {
 
 async function verifyIsolatedCapabilityInstall({
   name,
-  itemName,
-  itemNames,
-  sequentialSteps = false,
   installSteps,
   itemKind = "ui",
   style = "base-nova",
@@ -995,20 +940,14 @@ async function verifyIsolatedCapabilityInstall({
   installHostIconLibraryForTypecheck = false,
   smokeSourceFactory,
 }) {
-  let resolvedItemNames = []
-  if (Array.isArray(itemNames) && itemNames.length > 0) {
-    resolvedItemNames = itemNames
-  } else if (typeof itemName === "string" && itemName.length > 0) {
-    resolvedItemNames = [itemName]
-  }
-
-  if (resolvedItemNames.length === 0) {
+  const itemNames = installSteps.flat()
+  if (!itemNames.length || installSteps.some((step) => !step.length)) {
     throw new Error(
-      `verifyIsolatedCapabilityInstall("${name}") requires itemName or non-empty itemNames`,
+      `verifyIsolatedCapabilityInstall("${name}") requires non-empty install steps`,
     )
   }
 
-  const itemLabel = resolvedItemNames.join(" + ")
+  const itemLabel = itemNames.join(" + ")
   const fixtureDir = fs.mkdtempSync(
     path.join(os.tmpdir(), `shadcn-extended-isolation-${name}-`),
   )
@@ -1034,21 +973,11 @@ async function verifyIsolatedCapabilityInstall({
       fs.readFileSync(path.join(fixtureDir, "package.json"), "utf8"),
     )
 
-    const itemUrls = resolvedItemNames.map(
-      (entry) => `${urlPrefix}/${entry}.json`,
-    )
-    const installStepUrls = Array.isArray(installSteps)
-      ? installSteps.map((step) =>
-          step.map((entry) => `${urlPrefix}/${entry}.json`),
-        )
-      : sequentialSteps
-        ? resolvedItemNames.map((entry) => [`${urlPrefix}/${entry}.json`])
-        : undefined
     await installAndAddFixtureItems({
       fixtureDir,
       shadcnBin,
-      itemUrls,
-      installStepUrls,
+      urlPrefix,
+      installSteps,
     })
 
     if (
@@ -1113,7 +1042,7 @@ async function verifyIsolatedCapabilityInstall({
     }
     const uiDir = resolveAliasToSrcPath(componentsJson.aliases.ui, fixtureDir)
     const allowedHostExtendedBasenames = collectAllowedHostExtendedBasenames(
-      resolvedItemNames,
+      itemNames,
       registryObj,
     )
     const installedByBase = indexInstalledFilesByBasename({
@@ -1174,7 +1103,7 @@ async function verifyIsolatedCapabilityInstall({
           )
         }
         const visitedBuilt = new Set()
-        const queue = [...resolvedItemNames]
+        const queue = [...itemNames]
         const builtItems = []
         while (queue.length > 0) {
           const entryName = queue.shift()
@@ -1257,8 +1186,8 @@ async function verifyIsolatedCapabilityInstall({
         componentsJson,
         targets:
           itemKind === "hook"
-            ? { overlays: [], hooks: resolvedItemNames, demos: [] }
-            : { overlays: resolvedItemNames, hooks: [], demos: [] },
+            ? { overlays: [], hooks: itemNames, demos: [] }
+            : { overlays: itemNames, hooks: [], demos: [] },
         precustomizedHostPrimitivesList: [],
       })
     }

@@ -1,7 +1,7 @@
 import tailwindcss from "@tailwindcss/vite"
 import react from "@vitejs/plugin-react"
 import { playwright } from "@vitest/browser-playwright"
-import { defineConfig } from "vitest/config"
+import { defineConfig, defineProject } from "vitest/config"
 
 import { registryAliasPlugin } from "./scripts/lib/vite-aliases.mjs"
 
@@ -55,6 +55,25 @@ const BROWSER_OPTIMIZE_DEPS = [
   "react-router",
 ]
 
+function browserProject(browser: "chromium" | "webkit", include: string[]) {
+  return defineProject({
+    plugins: [registryAliasPlugin(), react(), tailwindcss()],
+    optimizeDeps: { include: BROWSER_OPTIMIZE_DEPS },
+    test: {
+      name: browser === "chromium" ? "browser" : "browser-webkit",
+      fileParallelism: false,
+      include,
+      setupFiles: ["./tests/setup/browser.ts"],
+      browser: {
+        enabled: true,
+        headless: true,
+        provider: playwright(),
+        instances: [{ browser }],
+      },
+    },
+  })
+}
+
 export default defineConfig({
   test: {
     reporters: ["default", overflowReporter()],
@@ -70,49 +89,15 @@ export default defineConfig({
           include: ["tests/unit/**/*.test.{ts,tsx}"],
         },
       },
-      {
-        plugins: [registryAliasPlugin(), react(), tailwindcss()],
-        optimizeDeps: {
-          include: BROWSER_OPTIMIZE_DEPS,
-        },
-        test: {
-          name: "browser",
-          fileParallelism: false,
-          include: ["tests/components/**/*.test.{ts,tsx}"],
-          setupFiles: ["./tests/setup/browser.ts"],
-          browser: {
-            enabled: true,
-            headless: true,
-            provider: playwright(),
-            instances: [{ browser: "chromium" }],
-          },
-        },
-      },
-      {
-        plugins: [registryAliasPlugin(), react(), tailwindcss()],
-        optimizeDeps: {
-          include: BROWSER_OPTIMIZE_DEPS,
-        },
-        test: {
-          name: "browser-webkit",
-          fileParallelism: false,
-          include: [
-            "tests/components/foundation/**/*-webkit.test.{ts,tsx}",
-            "tests/components/layout/**/*.test.{ts,tsx}",
-            "tests/components/overlays/**/*-webkit.test.{ts,tsx}",
-            "tests/components/navigation/**/*overflow-measurement*.test.{ts,tsx}",
-            "tests/components/navigation/navbar/navbar-*.test.{ts,tsx}",
-            "tests/components/pickers/**/*-webkit.test.{ts,tsx}",
-          ],
-          setupFiles: ["./tests/setup/browser.ts"],
-          browser: {
-            enabled: true,
-            headless: true,
-            provider: playwright(),
-            instances: [{ browser: "webkit" }],
-          },
-        },
-      },
+      browserProject("chromium", ["tests/components/**/*.test.{ts,tsx}"]),
+      browserProject("webkit", [
+        "tests/components/foundation/**/*-webkit.test.{ts,tsx}",
+        "tests/components/layout/**/*.test.{ts,tsx}",
+        "tests/components/overlays/**/*-webkit.test.{ts,tsx}",
+        "tests/components/navigation/**/*overflow-measurement*.test.{ts,tsx}",
+        "tests/components/navigation/navbar/navbar-*.test.{ts,tsx}",
+        "tests/components/pickers/**/*-webkit.test.{ts,tsx}",
+      ]),
     ],
   },
 })
