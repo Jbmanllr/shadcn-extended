@@ -1,6 +1,8 @@
 import { normalizeRegistryDependencyName } from "../../../../scripts/lib/registry-scan.mjs"
-import type { SiteConfig } from "../lib/site-config-core.mjs"
-import { sameRegistryDependencyName } from "../lib/catalog/registry-dependency.ts"
+import {
+  sameRegistryDependencyName,
+  type SiteConfig,
+} from "../lib/site-config-core.mjs"
 
 interface DependencyInput {
   readonly dependencies?: readonly string[]
