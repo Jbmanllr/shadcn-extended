@@ -69,7 +69,9 @@ At `7fe219f9` the scan found 615 modules and 2,312 local edges after generation.
 ### Follow-up work
 
 - `b3104dd9` resolved Guide endpoints once per track interval. On a segmented 100 × 100 grid, inset property reads fell from 39,604 to 400 for the same 10,201 points. The counter measures property reads during arithmetic. Browser tests measure DOM reads separately. All 32,826 snapshot comparisons matched, including a second pass in reverse axis order. The 14 unit tests and 28 cases per engine in Chromium and WebKit passed, including GI1–GI19.
-- The remaining local checks cover four-corner pixel sampling, pointer cleanup in the Bar focus guard and repeated rendering and event handling in the docs.
+- `83e76adf` put the native pixel ratio and the four 18-pixel samples next to the frame capture. The two suites retained 234 assertions and passed all ten scenarios in each engine.
+- `4de8ba8d` reused pointer cleanup for keyboard capture, deferred pointer release and unmount. All 77 focused units and four live scenarios per engine passed.
+- `469a388b` unified three section-link handlers, installation labels and type table filtering. All 97 installation tabs matched in static and hydratable HTML. Both engines preserved modified clicks and plain scrolling for all four navigation choices.
 
 ### Independent review
 

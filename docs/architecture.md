@@ -50,11 +50,12 @@ pnpm --filter @shadcn-extended/docs prepare-registry
 node scripts/dependency-graph.mjs > .scratch/workspace.json
 ```
 
-Look up a path in `imports` for direct dependencies. For callers, find the keys whose arrays contain the path. Type references and re-exports count. The scanner expands literal Vite glob patterns, including arrays, exclusions and eager imports. Raw and URL views read assets. Arbitrary computed imports, virtual modules, CSS and generated router types need separate inspection. [TypeScript paths](../tsconfig.json) and the [Vite plugin](../scripts/lib/vite-aliases.mjs) determine how a consumer alias resolves in this workspace.
+Look up a path in `imports` for direct dependencies. For callers, find the keys whose arrays contain the path. Type references and re-exports count. The scanner expands literal Vite glob patterns, including arrays, exclusions and eager imports. Raw and URL views read assets. A filename-only lookup can also avoid importing the matching modules. Inspect arbitrary computed imports, plugin-specific aliases and transforms, virtual modules, CSS and generated router types separately. [TypeScript paths](../tsconfig.json) and the [Vite plugin](../scripts/lib/vite-aliases.mjs) determine how a consumer alias resolves in this workspace.
 
 ### Trace an installation
 
 ```sh
+mkdir -p .scratch
 node scripts/dependency-graph.mjs --installation > .scratch/installation.json
 ```
 
