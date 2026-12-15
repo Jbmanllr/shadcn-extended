@@ -74,6 +74,16 @@ export interface PlaygroundNavListProps {
   readonly onJumpToSection: (sectionId: SectionId) => void
 }
 
+export function createSectionLinkHandler(
+  onJumpToSection: PlaygroundNavListProps["onJumpToSection"],
+) {
+  return (id: SectionId) => (event: MouseEvent<HTMLAnchorElement>) => {
+    if (!isNavLinkActivation(event)) return
+    event.preventDefault()
+    onJumpToSection(id)
+  }
+}
+
 export function PlaygroundNavList({
   activeSection,
   includeFifthItem = false,
@@ -81,11 +91,7 @@ export function PlaygroundNavList({
   extraEndItem,
   onJumpToSection,
 }: PlaygroundNavListProps) {
-  const onLink = (id: SectionId) => (event: MouseEvent<HTMLAnchorElement>) => {
-    if (!isNavLinkActivation(event)) return
-    event.preventDefault()
-    onJumpToSection(id)
-  }
+  const onLink = createSectionLinkHandler(onJumpToSection)
 
   return (
     <NavbarList>
@@ -153,11 +159,7 @@ export function PlaygroundTooltipNav({
   extraItems,
   onJumpToSection,
 }: PlaygroundTooltipNavProps) {
-  const onLink = (id: SectionId) => (event: MouseEvent<HTMLAnchorElement>) => {
-    if (!isNavLinkActivation(event)) return
-    event.preventDefault()
-    onJumpToSection(id)
-  }
+  const onLink = createSectionLinkHandler(onJumpToSection)
 
   return (
     <TooltipProvider>

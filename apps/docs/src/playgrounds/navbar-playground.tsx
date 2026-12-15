@@ -6,7 +6,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type MouseEvent,
   type ReactNode,
   type RefObject,
 } from "react"
@@ -53,10 +52,10 @@ import {
   NavigationMenuTrigger,
 } from "@/components/ui/navigation-menu"
 import { NavLink, NavSection } from "@/components/ui/shadcn-extended/nav-list"
-import { isNavLinkActivation } from "@/lib/dom-utils"
 
 import { PlaygroundControlDock } from "./navbar-playground-dock"
 import {
+  createSectionLinkHandler,
   PlaygroundNavList,
   PlaygroundResponsiveNavMenu,
   PlaygroundTooltipNav,
@@ -123,12 +122,7 @@ function WorkbenchBarSurface({
   const resolvedPolicy = activePolicy === "auto" ? undefined : activePolicy
   const navAriaLabel = landmark === "navigation" ? undefined : "Primary"
 
-  const handleLinkClick =
-    (sectionId: SectionId) => (event: MouseEvent<HTMLAnchorElement>) => {
-      if (!isNavLinkActivation(event)) return
-      event.preventDefault()
-      onJumpToSection(sectionId)
-    }
+  const handleLinkClick = createSectionLinkHandler(onJumpToSection)
 
   const showSiblingAccessory =
     accessoryChoice === "trailing" ||
