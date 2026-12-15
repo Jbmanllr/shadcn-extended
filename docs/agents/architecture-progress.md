@@ -1,5 +1,32 @@
 # Architecture work log
 
+## Source audit from 263cd49d
+
+On 2026-12-15 the [workspace and installation queries](../architecture.md#dependency-direction) found no cycles. Before docs preparation the source graph had 602 modules and 2,202 distinct local edges. With the three generated docs modules it had 605 modules and 2,267 edges. An independent strongly connected component check found only singleton components and no self-loops in both graphs.
+
+The 97 items owned 132 source files and had 173 internal, 105 stock and 79 npm dependency edges. All source dependencies were declared. Four additional internal edges install CSS. Drawer Keyboard Shell and the Drilldown demo install the overlay style. Grid and the Container demo install patterns.
+
+### Optimization task pool from 263cd49d
+
+The checks below observe callers through existing interfaces. Each row can proceed independently. Workflow and frontmatter parsing depend on the workspace parser decision.
+
+| Area              | Finding                                                                                                               | Check                                                                                                                  |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Configuration     | Workspace discovery, lockfile validation, workflow checks and docs tests parse YAML by hand.                          | Exercise real files and fixtures through each validator, preserving independent policies.                              |
+| Source graph      | Adding options to an executable recipe glob hides the edge. Two lint overrides still name retired Time Picker files.  | Introduce a cycle in a Git fixture. Check that raw source stays independent and inspect lint on the removed paths.     |
+| Publishing        | The audit expects 47 of 48 previews. The five playgrounds repeat across inventories. Some sitemap inputs are missing. | Remove a Studio artifact and verify route, preview and modification date coverage independently of emitted HTML.       |
+| Docs data         | Preview and Studio repeat the default Breakpoints. Two metadata readers filter the same frontmatter.                  | Compare threshold behavior, Studio output, fallback names and optional fields.                                         |
+| Grid              | The clipping plan normalizes placements a second time.                                                                | Exercise the Resolution Cascade, omitted axes, clipping markup, browser rendering and existing cost checks.            |
+| Navigation        | Bar axis types and validators list accepted literals separately.                                                      | Check type equivalence and exercise the engine against valid and invalid values.                                       |
+| Outside dismissal | Two lookups independently resolve the same trigger sources.                                                           | Exercise nested popups, connected triggers and handle IDs through document events.                                     |
+| Layout checks     | Six suites assemble React Flight probes. Browser suites duplicate image and markup checks.                            | Keep host fixtures, positive controls, assertion coverage and the [registered limits](../testing.md#quality-register). |
+
+### Scope and retained differences
+
+A scan of 536 tracked JS and TS files outside stock, declaration and tooling metadata directories compared whitespace-normalized function bodies over 65 characters and windows of twelve lines. It found 103 repeated body groups including tests and 1,066 overlapping windows. The largest cross-file clusters came from layout tests. Use the [ownership map](../architecture.md#state-and-change-ownership) to decide whether two matches need to change together.
+
+Copyable recipes must remain complete. CSS, bundle and image audits must still detect bad output independently. Small listener loops, environment checks and predicates in separate installable items do not justify adding installation edges. The query and pagination paths in Faceted Filter differ in cache ownership, cancellation and retry. Keep them separate. The static site has no application authentication service or persistent database to migrate.
+
 ## Source audit from a4f81f68
 
 On 2026-12-13 the isolated checkout started at `a4f81f68`. The [map](../architecture.md) was derived afresh from the tracked tree, package contracts, manifests, installed TypeScript resolver and ADRs. Earlier measurements below are historical.
