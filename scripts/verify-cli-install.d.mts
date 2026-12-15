@@ -1,12 +1,8 @@
 import type {
   FixtureConfig,
+  IsolatedCapabilityFixtureSpec,
   TargetRegistryItems,
 } from "./lib/verify-cli-fixtures.mjs"
-
-export interface AliasViolation {
-  readonly file: string
-  readonly specifier: string
-}
 
 export interface LoopbackRegistryServer {
   readonly port: number
@@ -43,10 +39,16 @@ export function createFixtureConfig(options: {
   readonly aliasMode: "standard" | "tilde"
 }): FixtureConfig
 
-export function findUnrewrittenAliasImports(
-  srcDir: string,
-  forbiddenPrefix?: string,
-): AliasViolation[]
+export function verifyConsumerSources(
+  options:
+    | { readonly srcDir: string; readonly aliasMode: "standard" | "tilde" }
+    | {
+        readonly srcDir: string
+        readonly uiDir: string
+        readonly fixture: IsolatedCapabilityFixtureSpec
+        readonly beforeSrcFiles: readonly string[]
+      },
+): void
 
 export function scaffoldPrecustomizedHostPrimitives(
   uiDir: string,

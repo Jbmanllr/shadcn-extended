@@ -2,12 +2,14 @@ import { createElement, type CSSProperties } from "react"
 import { cn } from "cn"
 
 import {
+  advanceCascade,
   getBreakpointEntry,
   getModeBreakpointKeys,
-  resolveCascadeAtTier,
   resolveResponsiveSpan,
   resolveResponsiveStart,
   type GridResponsiveMode,
+  type GridStartValue,
+  type ResolvedResponsive,
 } from "@/components/ui/shadcn-extended/grid-breakpoints"
 import { isGridCellCutAssignment } from "@/components/ui/shadcn-extended/grid-clipping"
 import {
@@ -23,16 +25,33 @@ const ALL_MODES: readonly GridResponsiveMode[] = ["container", "viewport"]
 
 type GridCellCssVars = CSSProperties & Record<`--_${string}`, string>
 
-function appendModeClasses(
-  classes: string[],
+const PLACEMENT_VARS = {
+  colStart: "--_cs",
+  colSpan: "--_cp",
+  rowStart: "--_rs",
+  rowSpan: "--_rp",
+} as const
+
+function applyResponsivePlacement(
+  slot: keyof typeof PLACEMENT_VARS,
+  resolved: ResolvedResponsive<GridStartValue>,
   modes: readonly GridResponsiveMode[],
-  tier: string,
-  slot: "colStart" | "rowStart" | "colSpan" | "rowSpan",
-): void {
-  for (const mode of modes) {
-    const entry = getBreakpointEntry(mode, tier)
-    if (entry !== undefined) {
-      classes.push(entry[slot])
+  vars: GridCellCssVars,
+  classes: string[],
+) {
+  const prefix = PLACEMENT_VARS[slot]
+  vars[`${prefix}-base`] = String(resolved.base)
+  if (slot === "colStart")
+    vars["--_csn-base"] = resolved.base === "auto" ? "1" : String(resolved.base)
+
+  for (const tier of resolved.tierKeys) {
+    const value = resolved.tiers[tier]
+    vars[`${prefix}-${tier}`] = String(value)
+    if (slot === "colStart")
+      vars[`--_csn-${tier}`] = value === "auto" ? "1" : String(value)
+    for (const mode of modes) {
+      const entry = getBreakpointEntry(mode, tier)
+      if (entry) classes.push(entry[slot])
     }
   }
 }
@@ -127,18 +146,10 @@ export function GridCell<
     )
   }
 
-  const resolvedColStart = resolveResponsiveStart(
-    colStart,
-    "colStart",
-    ALL_MODES,
-  )
-  const resolvedRowStart = resolveResponsiveStart(
-    rowStart,
-    "rowStart",
-    ALL_MODES,
-  )
-  const resolvedColSpan = resolveResponsiveSpan(colSpan, "colSpan", ALL_MODES)
-  const resolvedRowSpan = resolveResponsiveSpan(rowSpan, "rowSpan", ALL_MODES)
+  const resolvedColStart = resolveResponsiveStart(colStart, "colStart")
+  const resolvedRowStart = resolveResponsiveStart(rowStart, "rowStart")
+  const resolvedColSpan = resolveResponsiveSpan(colSpan, "colSpan")
+  const resolvedRowSpan = resolveResponsiveSpan(rowSpan, "rowSpan")
   const resolvedPattern = resolveGridCellPattern(pattern)
   const verifiedCut = isGridCellCutAssignment(__gridCut) ? __gridCut : undefined
 
@@ -149,18 +160,13 @@ export function GridCell<
   let hasPlacementVars = false
 
   if (resolvedColStart.isResponsive) {
-    const baseStart = resolvedColStart.base
-    placementVars["--_cs-base"] = String(baseStart)
-    placementVars["--_csn-base"] =
-      typeof baseStart === "number" ? String(baseStart) : "1"
-    for (let i = 0; i < resolvedColStart.tierKeys.length; i += 1) {
-      const tier = resolvedColStart.tierKeys[i]!
-      const value = resolvedColStart.tiers[tier]!
-      placementVars[`--_cs-${tier}`] = String(value)
-      placementVars[`--_csn-${tier}`] =
-        typeof value === "number" ? String(value) : "1"
-      appendModeClasses(responsiveClasses, modes, tier, "colStart")
-    }
+    applyResponsivePlacement(
+      "colStart",
+      resolvedColStart,
+      modes,
+      placementVars,
+      responsiveClasses,
+    )
     hasPlacementVars = true
   } else if (typeof resolvedColStart.base === "number") {
     placementVars["--_c-start"] = String(resolvedColStart.base)
@@ -169,12 +175,13 @@ export function GridCell<
   }
 
   if (resolvedColSpan.isResponsive) {
-    placementVars["--_cp-base"] = String(resolvedColSpan.base)
-    for (let i = 0; i < resolvedColSpan.tierKeys.length; i += 1) {
-      const tier = resolvedColSpan.tierKeys[i]!
-      placementVars[`--_cp-${tier}`] = String(resolvedColSpan.tiers[tier]!)
-      appendModeClasses(responsiveClasses, modes, tier, "colSpan")
-    }
+    applyResponsivePlacement(
+      "colSpan",
+      resolvedColSpan,
+      modes,
+      placementVars,
+      responsiveClasses,
+    )
     hasPlacementVars = true
   } else if (resolvedColSpan.base > 1) {
     placementVars["--_c-span"] = String(resolvedColSpan.base)
@@ -182,12 +189,13 @@ export function GridCell<
   }
 
   if (resolvedRowStart.isResponsive) {
-    placementVars["--_rs-base"] = String(resolvedRowStart.base)
-    for (let i = 0; i < resolvedRowStart.tierKeys.length; i += 1) {
-      const tier = resolvedRowStart.tierKeys[i]!
-      placementVars[`--_rs-${tier}`] = String(resolvedRowStart.tiers[tier]!)
-      appendModeClasses(responsiveClasses, modes, tier, "rowStart")
-    }
+    applyResponsivePlacement(
+      "rowStart",
+      resolvedRowStart,
+      modes,
+      placementVars,
+      responsiveClasses,
+    )
     hasPlacementVars = true
   } else if (typeof resolvedRowStart.base === "number") {
     placementVars["--_r-start"] = String(resolvedRowStart.base)
@@ -195,12 +203,13 @@ export function GridCell<
   }
 
   if (resolvedRowSpan.isResponsive) {
-    placementVars["--_rp-base"] = String(resolvedRowSpan.base)
-    for (let i = 0; i < resolvedRowSpan.tierKeys.length; i += 1) {
-      const tier = resolvedRowSpan.tierKeys[i]!
-      placementVars[`--_rp-${tier}`] = String(resolvedRowSpan.tiers[tier]!)
-      appendModeClasses(responsiveClasses, modes, tier, "rowSpan")
-    }
+    applyResponsivePlacement(
+      "rowSpan",
+      resolvedRowSpan,
+      modes,
+      placementVars,
+      responsiveClasses,
+    )
     hasPlacementVars = true
   } else if (resolvedRowSpan.base > 1) {
     placementVars["--_r-span"] = String(resolvedRowSpan.base)
@@ -216,10 +225,6 @@ export function GridCell<
       hasPlacementVars = true
     }
   } else {
-    const spanTierSet = new Set<string>([
-      ...resolvedColSpan.tierKeys,
-      ...resolvedRowSpan.tierKeys,
-    ])
     const entries: {
       mode: GridResponsiveMode
       tier: string
@@ -227,12 +232,17 @@ export function GridCell<
     }[] = []
     let unitChanges = false
     for (const mode of modes) {
-      const keys = getModeBreakpointKeys(mode)
-      for (const tier of keys) {
-        if (!spanTierSet.has(tier)) continue
-        const isUnit =
-          resolveCascadeAtTier(resolvedColSpan, tier, keys) === 1 &&
-          resolveCascadeAtTier(resolvedRowSpan, tier, keys) === 1
+      let columns = resolvedColSpan.base
+      let rows = resolvedRowSpan.base
+      for (const tier of getModeBreakpointKeys(mode)) {
+        if (
+          !Object.hasOwn(resolvedColSpan.tiers, tier) &&
+          !Object.hasOwn(resolvedRowSpan.tiers, tier)
+        )
+          continue
+        columns = advanceCascade(resolvedColSpan, tier, columns)
+        rows = advanceCascade(resolvedRowSpan, tier, rows)
+        const isUnit = columns === 1 && rows === 1
         if (isUnit !== baseIsUnit) unitChanges = true
         entries.push({ mode, tier, isUnit })
       }

@@ -49,12 +49,12 @@ import {
   collectTargetRegistryItems,
   createFixtureConfig,
   findForbiddenInstalledPackages,
-  findUnrewrittenAliasImports,
   parseVerifyCliArgs,
   runCommandOrThrow,
   scaffoldPrecustomizedHostPrimitives,
   startLoopbackRegistryServer,
   verifyBuiltCapabilityIsolation,
+  verifyConsumerSources,
 } from "../../../../scripts/verify-cli-install.mjs"
 
 describe("verify-cli-install helpers", () => {
@@ -372,10 +372,13 @@ describe("verify-cli-install helpers", () => {
         "utf8",
       )
 
-      const violations = findUnrewrittenAliasImports(srcDir, "@/")
-      expect(violations).toEqual([
-        { file: "bad.tsx", specifier: "@/components/ui/drawer" },
-      ])
+      expect(() =>
+        verifyConsumerSources({ srcDir, aliasMode: "tilde" }),
+      ).toThrow(
+        new Error(
+          'Found unrewritten "@/" imports in custom "~/" fixture:\n  - bad.tsx: @/components/ui/drawer',
+        ),
+      )
     })
   })
 

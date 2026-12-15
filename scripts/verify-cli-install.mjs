@@ -277,25 +277,6 @@ export function createFixtureConfig({ style, aliasMode }) {
   return { componentsJson, tsconfigJson }
 }
 
-export function findUnrewrittenAliasImports(srcDir, forbiddenPrefix = "@/") {
-  const violations = []
-  for (const filePath of walkFiles(srcDir)) {
-    if (!SOURCE_EXTENSIONS_RE.test(filePath)) {
-      continue
-    }
-    const content = fs.readFileSync(filePath, "utf8")
-    for (const specifier of extractImportSpecifiers(content, filePath)) {
-      if (specifier.startsWith(forbiddenPrefix)) {
-        violations.push({
-          file: path.relative(srcDir, filePath),
-          specifier,
-        })
-      }
-    }
-  }
-  return violations
-}
-
 export async function startLoopbackRegistryServer(outputDir) {
   const resolvedRoot = path.resolve(outputDir)
 
@@ -700,8 +681,8 @@ function writeConsumerSmokeFile({
   )
 }
 
-function assertNoBarrelFiles(srcDir) {
-  for (const filePath of walkFiles(srcDir)) {
+function assertNoBarrelFiles(srcDir, files) {
+  for (const filePath of files) {
     const baseName = path.basename(filePath)
     if (BARREL_FILENAMES.has(baseName)) {
       throw new Error(
@@ -775,8 +756,7 @@ async function verifyFixture({
     })
 
     const srcDir = path.join(fixtureDir, "src")
-    assertNoBarrelFiles(srcDir)
-    assertNoUnrewrittenTildeAliases(srcDir, aliasMode, 'custom "~/" fixture')
+    verifyConsumerSources({ srcDir, aliasMode })
 
     for (const [sentinelPath, expectedContent] of sentinels.entries()) {
       const actualContent = fs.readFileSync(sentinelPath, "utf8")
@@ -806,15 +786,78 @@ async function verifyFixture({
   }
 }
 
-function assertNoUnrewrittenTildeAliases(srcDir, aliasMode, label) {
-  if (aliasMode !== "tilde") {
-    return
+function relativeSourcePaths(srcDir, files) {
+  return files
+    .map((file) => path.relative(srcDir, file))
+    .sort((a, b) => a.localeCompare(b, "en"))
+}
+
+export function verifyConsumerSources(options) {
+  const { srcDir, fixture, uiDir, beforeSrcFiles } = options
+  const installedFiles = walkFiles(srcDir)
+  assertNoBarrelFiles(srcDir, installedFiles)
+
+  // Stock and extended files can share a basename but have different imports.
+  const imports = new Map()
+  function importsFor(file) {
+    if (!imports.has(file)) {
+      imports.set(
+        file,
+        extractImportSpecifiers(fs.readFileSync(file, "utf8"), file),
+      )
+    }
+    return imports.get(file)
   }
-  const violations = findUnrewrittenAliasImports(srcDir, "@/")
-  if (violations.length > 0) {
-    throw new Error(
-      `Found unrewritten "@/" imports in ${label}:\n${violations.map((v) => `  - ${v.file}: ${v.specifier}`).join("\n")}`,
-    )
+
+  const itemLabel = fixture?.installSteps.flat().join(" + ")
+  if ((fixture?.aliasMode ?? options.aliasMode) === "tilde") {
+    const violations = []
+    for (const file of installedFiles) {
+      if (!SOURCE_EXTENSIONS_RE.test(file)) continue
+      for (const specifier of importsFor(file)) {
+        if (specifier.startsWith("@/")) {
+          violations.push(`  - ${path.relative(srcDir, file)}: ${specifier}`)
+        }
+      }
+    }
+    if (violations.length) {
+      const label = fixture
+        ? `isolated "${itemLabel}" ("~/") fixture`
+        : 'custom "~/" fixture'
+      throw new Error(
+        `Found unrewritten "@/" imports in ${label}:\n${violations.join("\n")}`,
+      )
+    }
+  }
+
+  if (!fixture) return
+  const { expectZeroNewFiles, forbidIconImportsInBasenames = [] } = fixture
+  if (expectZeroNewFiles) {
+    const afterSrcFiles = relativeSourcePaths(srcDir, installedFiles)
+    if (JSON.stringify(afterSrcFiles) !== JSON.stringify(beforeSrcFiles)) {
+      throw new Error(
+        `Isolated install "${itemLabel}" added unexpected files: expected [${beforeSrcFiles.join(", ")}], got [${afterSrcFiles.join(", ")}]`,
+      )
+    }
+  }
+  const installedByBase = verifyInstalledFiles({
+    fixture,
+    installedFiles,
+    uiDir,
+  })
+
+  for (const baseName of forbidIconImportsInBasenames) {
+    for (const filePath of installedByBase.get(baseName) ?? []) {
+      for (const specifier of importsFor(filePath)) {
+        if (
+          ICON_LIBRARY_PACKAGES.some((pkg) => isPackageMatch(specifier, pkg))
+        ) {
+          throw new Error(
+            `Capability isolation violation on installed "${itemLabel}": "${baseName}" imports forbidden icon package "${specifier}"`,
+          )
+        }
+      }
+    }
   }
 }
 
@@ -831,7 +874,6 @@ async function verifyIsolatedCapabilityInstall({
     itemKind = "ui",
     style = "base-nova",
     aliasMode = "standard",
-    forbidIconImportsInBasenames = [],
     forbidPackageJsonDeps = [],
     requiredPackageJsonDeps = [],
     requiredCssRules = [],
@@ -870,12 +912,14 @@ async function verifyIsolatedCapabilityInstall({
     })
 
     const srcDir = path.join(fixtureDir, "src")
-    const beforeSrcFiles = walkFiles(srcDir)
-      .map((filePath) => path.relative(srcDir, filePath))
-      .sort((a, b) => a.localeCompare(b, "en"))
-    const beforePkg = JSON.parse(
-      fs.readFileSync(path.join(fixtureDir, "package.json"), "utf8"),
-    )
+    const beforeSrcFiles = expectZeroNewFiles
+      ? relativeSourcePaths(srcDir, walkFiles(srcDir))
+      : []
+    const beforePkg = expectUnchangedPackages
+      ? JSON.parse(
+          fs.readFileSync(path.join(fixtureDir, "package.json"), "utf8"),
+        )
+      : undefined
 
     await installAndAddFixtureItems({
       fixtureDir,
@@ -926,45 +970,12 @@ async function verifyIsolatedCapabilityInstall({
       }
     }
 
-    assertNoBarrelFiles(srcDir)
-    assertNoUnrewrittenTildeAliases(
+    verifyConsumerSources({
       srcDir,
-      aliasMode,
-      `isolated "${itemLabel}" ("~/") fixture`,
-    )
-
-    const installedFiles = walkFiles(srcDir)
-    if (expectZeroNewFiles) {
-      const afterSrcFiles = installedFiles
-        .map((filePath) => path.relative(srcDir, filePath))
-        .sort((a, b) => a.localeCompare(b, "en"))
-      if (JSON.stringify(afterSrcFiles) !== JSON.stringify(beforeSrcFiles)) {
-        throw new Error(
-          `Isolated install "${itemLabel}" added unexpected files: expected [${beforeSrcFiles.join(", ")}], got [${afterSrcFiles.join(", ")}]`,
-        )
-      }
-    }
-    const uiDir = resolveAliasToSrcPath(componentsJson.aliases.ui, fixtureDir)
-    const installedByBase = verifyInstalledFiles({
       fixture,
-      installedFiles,
-      uiDir,
+      uiDir: resolveAliasToSrcPath(componentsJson.aliases.ui, fixtureDir),
+      beforeSrcFiles,
     })
-
-    for (const baseName of forbidIconImportsInBasenames) {
-      for (const filePath of installedByBase.get(baseName) ?? []) {
-        const content = fs.readFileSync(filePath, "utf8")
-        for (const specifier of extractImportSpecifiers(content, baseName)) {
-          if (
-            ICON_LIBRARY_PACKAGES.some((pkg) => isPackageMatch(specifier, pkg))
-          ) {
-            throw new Error(
-              `Capability isolation violation on installed "${itemLabel}": "${baseName}" imports forbidden icon package "${specifier}"`,
-            )
-          }
-        }
-      }
-    }
 
     if (
       requiredCssRules.length > 0 ||

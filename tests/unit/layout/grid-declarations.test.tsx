@@ -55,9 +55,9 @@ function visits(
         },
       }),
   )
-  const plan = guides.planGridRows
+  const plan = guides.planGridGuides
   const planning = vi
-    .spyOn(guides, "planGridRows")
+    .spyOn(guides, "planGridGuides")
     .mockImplementation((inputs) => {
       if (extra) {
         phase = extra.phase

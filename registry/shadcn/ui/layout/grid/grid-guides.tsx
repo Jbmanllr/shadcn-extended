@@ -2,9 +2,16 @@ import type { CSSProperties, ReactNode } from "react"
 
 import {
   resolveCascadeAtTier,
+  type GridResponsiveMode,
   type ResolvedResponsive,
 } from "@/components/ui/shadcn-extended/grid-breakpoints"
-import type { GuideLineInterval } from "@/components/ui/shadcn-extended/grid-clipping"
+import {
+  EMPTY_GRID_CLIPPING_PLAN,
+  EMPTY_INTERVAL_MAP,
+  partitionAxisGuideIntervals,
+  planGridClipping,
+  type GuideLineInterval,
+} from "@/components/ui/shadcn-extended/grid-clipping"
 import type { GridDeclarationSummary } from "@/components/ui/shadcn-extended/grid-declarations"
 import {
   buildTierGeometrySignature,
@@ -12,7 +19,11 @@ import {
   estimateGridRowCeiling,
   resolveCellsAtTier,
 } from "@/components/ui/shadcn-extended/grid-geometry"
-import type { GridAxis } from "@/components/ui/shadcn-extended/grid-types"
+import type {
+  GridAxis,
+  resolveGridGuides,
+  resolveGridSegmentedGuides,
+} from "@/components/ui/shadcn-extended/grid-types"
 
 type GuideLineStyle = CSSProperties & {
   "--_g-line": string
@@ -49,14 +60,14 @@ function gridRowProbes(count: number) {
   return { variables, nodes, lineAnchor }
 }
 
-interface GridRowInputs {
+interface GridGuideInputs {
   declarations: GridDeclarationSummary
   columns: ResolvedResponsive<number>
   rows: ResolvedResponsive<number | undefined>
-  orderedModeKeys: readonly string[]
-  tiers: readonly string[]
+  mode: GridResponsiveMode
+  guides: ReturnType<typeof resolveGridGuides>
+  segmentedGuides: ReturnType<typeof resolveGridSegmentedGuides>
   guideRows: number | undefined
-  needsGuides: boolean
   followsEnd: boolean
 }
 
@@ -90,16 +101,11 @@ function activeRowCount(layouts: RowLayout[], cellCount: number) {
   ).join(" + ")
 }
 
-export function planGridRows({
-  declarations,
-  columns,
-  rows,
-  orderedModeKeys,
-  tiers,
-  guideRows,
-  needsGuides,
-  followsEnd,
-}: GridRowInputs) {
+function planGridRows(
+  { declarations, columns, rows, guideRows, followsEnd }: GridGuideInputs,
+  needsGuides: boolean,
+) {
+  const { orderedModeKeys, tiers } = declarations
   const rowEnds = followsEnd ? new Set<number>() : undefined
   const hint =
     needsGuides && declarations.hasOpaqueChildren ? guideRows : undefined
@@ -109,7 +115,7 @@ export function planGridRows({
   let probe = declarations.hasOpaqueChildren || declarations.hasConditionalCells
   if (needsGuides || rowEnds) {
     const seen = tiers.length > 1 ? new Set<string>() : undefined
-    const layouts: RowLayout[] = []
+    const layouts: RowLayout[] | undefined = seen ? [] : undefined
     for (const tier of tiers) {
       const cols = resolveCascadeAtTier(columns, tier, orderedModeKeys)
       const explicit = resolveCascadeAtTier(rows, tier, orderedModeKeys)
@@ -131,13 +137,13 @@ export function planGridRows({
           collectRowEnds(rowEnds, cells, estimate.ceiling, cols, explicit)
         else rowEnds.add(estimate.ceiling)
       }
-      if (seen) layouts.push({ ...estimate, columns: cols, rows: explicit })
+      if (layouts) layouts.push({ ...estimate, columns: cols, rows: explicit })
       else {
         extraSlots = estimate.extraSlots
         probe ||= !!estimate.uncertain && estimate.ceiling > (explicit ?? 0)
       }
     }
-    if (seen && needsGuides && !probe && rowCount > 1) {
+    if (layouts && needsGuides && !probe && rowCount > 1) {
       activeRows = activeRowCount(layouts, declarations.cells.length)
       probe = activeRows === undefined
     }
@@ -158,25 +164,130 @@ export function planGridRows({
   return { rowCount, rowEnds, extraSlots, activeRows, probes, needsFlow }
 }
 
-export interface GridGuidesLayerProps {
-  readonly verticalLineCount: number
-  readonly horizontalLineCount: number
-  readonly columnTrackCount: number
-  readonly rowTrackCount: number
-  readonly segVertical: boolean
-  readonly segHorizontal: boolean
-  readonly probeRows: boolean
-  readonly flowGuides: boolean
-  readonly flowSegments: boolean
-  readonly trailingRows: number
-  readonly verticalIntervalsByLine: ReadonlyMap<
-    number,
-    readonly GuideLineInterval[]
-  >
-  readonly horizontalIntervalsByLine: ReadonlyMap<
-    number,
-    readonly GuideLineInterval[]
-  >
+// Only the declaration module applies cuts and protection to children.
+// End marks need row ends even without guides and reuse any available probes.
+export function planGridGuides(inputs: GridGuideInputs) {
+  const { declarations, columns, mode, guides, segmentedGuides } = inputs
+  const showVertical = guides === "both" || guides === "vertical"
+  const showHorizontal = guides === "both" || guides === "horizontal"
+  const segVertical =
+    segmentedGuides === "both" || segmentedGuides === "vertical"
+  const segHorizontal =
+    segmentedGuides === "both" || segmentedGuides === "horizontal"
+
+  const verticalLineCount = showVertical
+    ? Math.max(0, declarations.maxCols - 1)
+    : 0
+  const needsVerticalRows = segVertical && verticalLineCount > 0
+  const { rowCount, rowEnds, extraSlots, activeRows, probes, needsFlow } =
+    planGridRows(inputs, showHorizontal || needsVerticalRows)
+  const horizontalLineCount = showHorizontal ? Math.max(0, rowCount - 1) : 0
+  const clippingPlan =
+    declarations.cutCandidates.length > 0 && (showVertical || showHorizontal)
+      ? planGridClipping({
+          columns,
+          mode,
+          tiers: declarations.tiers,
+          showVertical,
+          showHorizontal,
+          candidates: declarations.cutCandidates,
+        })
+      : EMPTY_GRID_CLIPPING_PLAN
+
+  const verticalIntervalsByLine = clippingPlan.hasVerticalCuts
+    ? partitionAxisGuideIntervals(
+        clippingPlan.verticalCutsByLine,
+        rowCount,
+        segVertical,
+      )
+    : EMPTY_INTERVAL_MAP
+  const horizontalIntervalsByLine = clippingPlan.hasHorizontalCuts
+    ? partitionAxisGuideIntervals(
+        clippingPlan.horizontalCutsByLine,
+        declarations.maxCols,
+        segHorizontal,
+      )
+    : EMPTY_INTERVAL_MAP
+
+  const flowGuides = showHorizontal && needsFlow
+  const flowSegments = needsVerticalRows && needsFlow
+  const anchorCells = flowGuides && !segHorizontal
+  const protectCells = anchorCells && declarations.directCellCount > 0
+  let trailingCells = 0
+  if (protectCells) {
+    while (declarations.cells.at(-1 - trailingCells)?.isDirectCell)
+      trailingCells++
+  }
+
+  const hasGuides =
+    flowGuides || verticalLineCount > 0 || horizontalLineCount > 0
+  const gutterMode = anchorCells ? "flow" : probes || activeRows ? "rows" : ""
+  return {
+    clippingPlan,
+    protectCells,
+    rowEnds,
+    probes,
+    extraSlots,
+    needsDecorationCount: flowGuides || flowSegments,
+    gutterMode: hasGuides ? gutterMode : undefined,
+    render,
+  }
+
+  // Grid composes the final sibling count after marks and guides are rendered.
+  function render(
+    gridVars: Record<`--_${string}`, string>,
+  ): readonly ReactNode[] | null {
+    if (!hasGuides) return null
+    const probeRows = probes !== undefined
+    if (activeRows) gridVars["--_g-rows"] = activeRows
+    if (trailingCells)
+      gridVars["--_g-before-tail"] =
+        `max(var(--_g-flow-row), round(up, (sibling-count() - var(--_g-decorations) - ${trailingCells}) / var(--_grid-cols)))`
+    if (flowSegments) gridVars["--_g-first-extra"] = String(rowCount + 1)
+    if (anchorCells) gridVars["--_g-flow-row"] = String(rowCount)
+
+    const guides: ReactNode[] = []
+    // One box resolves percentage insets against the full Grid on both axes.
+    // Segmented guides resolve their own insets within each track.
+    if (
+      (!segVertical && verticalIntervalsByLine.size > 0) ||
+      (!segHorizontal && horizontalIntervalsByLine.size > 0)
+    ) {
+      guides.push(
+        <span key="inset" aria-hidden="true" data-slot="grid-inset" />,
+      )
+    }
+
+    for (let line = 2; line <= verticalLineCount + 1; line += 1) {
+      renderGuideLine(
+        guides,
+        "vertical",
+        line,
+        verticalIntervalsByLine.get(line),
+        segVertical ? rowCount : undefined,
+        probeRows,
+      )
+      if (flowSegments) appendVerticalFlow(guides, line)
+    }
+
+    // An opaque group may emit more rows than its declarations reveal.
+    // Two interleaved runs follow odd and even boundaries independently.
+    const lastLine = horizontalLineCount + 1 + (flowGuides ? 2 : 0)
+    for (let line = 2; line <= lastLine; line += 1) {
+      renderGuideLine(
+        guides,
+        "horizontal",
+        line,
+        horizontalIntervalsByLine.get(line),
+        segHorizontal ? declarations.maxCols : undefined,
+        probeRows,
+        line > horizontalLineCount + 1,
+      )
+    }
+
+    if (trailingCells) appendTrailingGuides(guides, trailingCells, columns)
+    return guides
+  }
 }
 
 // A cut partitions the line into intervals. Otherwise a segmented line
@@ -233,84 +344,35 @@ function renderGuideLine(
   }
 }
 
-/**
- * Renders continuous, segmented, or flat rectangular cut-window interior
- * guides for `Grid`.
- */
-export function GridGuidesLayer({
-  verticalLineCount,
-  horizontalLineCount,
-  columnTrackCount,
-  rowTrackCount,
-  segVertical,
-  segHorizontal,
-  probeRows,
-  flowGuides,
-  flowSegments,
-  trailingRows,
-  verticalIntervalsByLine,
-  horizontalIntervalsByLine,
-}: GridGuidesLayerProps): readonly ReactNode[] | null {
-  if (!flowGuides && verticalLineCount <= 0 && horizontalLineCount <= 0) {
-    return null
-  }
-
-  const guides: ReactNode[] = []
-  // One box resolves percentage insets against the full Grid on both axes.
-  // Segmented guides resolve their own insets within each track.
-  if (
-    (!segVertical && verticalIntervalsByLine.size > 0) ||
-    (!segHorizontal && horizontalIntervalsByLine.size > 0)
-  ) {
-    guides.push(<span key="inset" aria-hidden="true" data-slot="grid-inset" />)
-  }
-
-  for (let line = 2; line <= verticalLineCount + 1; line += 1) {
-    renderGuideLine(
-      guides,
-      "vertical",
-      line,
-      verticalIntervalsByLine.get(line),
-      segVertical ? rowTrackCount : undefined,
-      probeRows,
-    )
-    if (flowSegments) {
-      // Interior rows include two half gutters. The last row has only one.
-      for (const part of ["middle", "last"]) {
-        const style: GuideLineStyle = { "--_g-line": String(line) }
-        guides.push(
-          <span
-            key={`v-${line}-${part}`}
-            aria-hidden="true"
-            data-slot="grid-guide"
-            data-axis="vertical"
-            data-line={line}
-            data-segmented=""
-            data-flow={part}
-            style={style}
-          />,
-        )
-      }
-    }
-  }
-
-  // An opaque group may emit more rows than its declarations reveal.
-  // Two interleaved runs follow odd and even boundaries independently.
-  const lastLine = horizontalLineCount + 1 + (flowGuides ? 2 : 0)
-  for (let line = 2; line <= lastLine; line += 1) {
-    renderGuideLine(
-      guides,
-      "horizontal",
-      line,
-      horizontalIntervalsByLine.get(line),
-      segHorizontal ? columnTrackCount : undefined,
-      probeRows,
-      line > horizontalLineCount + 1,
+function appendVerticalFlow(guides: ReactNode[], line: number) {
+  // Interior rows include two half gutters. The last row has only one.
+  for (const part of ["middle", "last"]) {
+    const style: GuideLineStyle = { "--_g-line": String(line) }
+    guides.push(
+      <span
+        key={`v-${line}-${part}`}
+        aria-hidden="true"
+        data-slot="grid-guide"
+        data-axis="vertical"
+        data-line={line}
+        data-segmented=""
+        data-flow={part}
+        style={style}
+      />,
     )
   }
+}
 
+function appendTrailingGuides(
+  guides: ReactNode[],
+  trailingCells: number,
+  columns: ResolvedResponsive<number>,
+) {
   // When the opaque group paints irregular rows, its anchors stop at the
   // last grouped cell. Complete the run on native lines from the end.
+  const trailingRows = Math.ceil(
+    trailingCells / Math.min(columns.base, ...Object.values(columns.tiers)),
+  )
   for (let i = 0; i < trailingRows; i++) {
     const style: GuideLineStyle = {
       "--_g-line": `calc(var(--_g-flow-rows) - ${i})`,
@@ -327,6 +389,4 @@ export function GridGuidesLayer({
       />,
     )
   }
-
-  return guides
 }

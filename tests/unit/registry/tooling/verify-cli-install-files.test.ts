@@ -3,6 +3,7 @@ import fs from "node:fs"
 import { syncBuiltinESMExports } from "node:module"
 import path from "node:path"
 import { afterEach, expect, it, vi } from "vitest"
+import { withTempDir } from "../../../setup/registry-test-helpers"
 
 import { assembleRegistryObject } from "../../../../scripts/build-registry.mjs"
 import * as isolation from "../../../../scripts/lib/capability-isolation.mjs"
@@ -14,8 +15,10 @@ import {
 } from "../../../../scripts/lib/verify-cli-fixtures.mjs"
 import {
   collectTargetRegistryItems,
+  findForbiddenInstalledPackages,
   parseVerifyCliArgs,
   runCommandOrThrow,
+  verifyConsumerSources,
 } from "../../../../scripts/verify-cli-install.mjs"
 
 import { cliCeilings } from "../../../../scripts/quality/limits"
@@ -42,6 +45,38 @@ afterEach(() => {
   syncBuiltinESMExports()
 })
 
+it("rejects calendar dependencies in every standalone temporal install", () => {
+  const controls = new Set([
+    "date-picker",
+    "date-range-picker",
+    "date-time-picker",
+    "date-field",
+    "time-field",
+    "time-picker",
+    "time-range-picker",
+  ])
+  const checked = new Set<string>()
+  for (const fixture of [...plan(), ...plan("--multi-style")]) {
+    const [item] = fixture.installSteps[0]
+    if (!controls.has(item)) continue
+    checked.add(item)
+    const hits = findForbiddenInstalledPackages(
+      [
+        "@internationalized/date",
+        "react-aria-components",
+        "date-fns",
+        "react-day-picker",
+      ],
+      fixture.forbidPackageJsonDeps ?? [],
+    )
+    expect(
+      hits.map((hit) => hit.installedDep),
+      fixture.name,
+    ).toEqual(["date-fns", "react-day-picker"])
+  }
+  expect(checked).toEqual(controls)
+})
+
 function checkPlanning(roots: string[], selected: Set<string>) {
   for (const root of selected) {
     expect(roots.filter((name) => name === root).length, "CLI1 " + root).toBe(
@@ -53,6 +88,24 @@ function checkPlanning(roots: string[], selected: Set<string>) {
     "CLI2",
   ).toHaveLength(cliCeilings.CLI2)
 }
+
+it("reports a missing Grid Intersections target instead of skipping its installs", () => {
+  const targets = collectTargetRegistryItems(registryObj)
+  expect(() =>
+    buildIsolatedCapabilityFixtures({
+      registryObj,
+      mode: "t2",
+      targets: {
+        ...targets,
+        overlays: targets.overlays.filter(
+          (name) => name !== "grid-intersections",
+        ),
+      },
+    }),
+  ).toThrow(
+    /Missing isolated CLI capability fixture target.*grid-intersections/,
+  )
+})
 
 it.each([{ args: [] }, { args: ["--multi-style"] }])(
   "resolves each distinct root once in the unfiltered catalog $args",
@@ -345,6 +398,60 @@ it("detects one extra resolution of a selected or unrelated root (CLI1, CLI2)", 
     isolation.resolveTransitiveRegistryGraph(extra, new Map())
     expect(check).toThrow(id)
   }
+})
+
+it("checks aliases and icons in both copies with one walk and one read per source", () => {
+  withTempDir("installed-sources-", (srcDir) => {
+    const uiDir = path.join(srcDir, "ui")
+    const extended = path.join(uiDir, "shadcn-extended")
+    fs.mkdirSync(extended, { recursive: true })
+    const stock = path.join(uiDir, "checkbox.tsx")
+    const control = path.join(extended, "checkbox.tsx")
+    fs.writeFileSync(stock, "export const host = true")
+    fs.writeFileSync(control, 'import { Check } from "lucide-react"')
+    const [facets] = plan("--fixture", variants[1])
+    const fixture = {
+      ...facets,
+      requiredBasenames: ["checkbox.tsx"],
+      forbidIconImportsInBasenames: ["checkbox.tsx"],
+    }
+    const verify = () =>
+      verifyConsumerSources({ srcDir, uiDir, fixture, beforeSrcFiles: [] })
+    const walk = vi.spyOn(fs, "readdirSync")
+    const read = vi.spyOn(fs, "readFileSync")
+    expect(verify).toThrow(/forbidden icon package "lucide-react"/)
+    for (const dir of [srcDir, uiDir, extended]) {
+      expect(walk.mock.calls.filter(([file]) => file === dir)).toHaveLength(1)
+    }
+    for (const file of [stock, control]) {
+      expect(read.mock.calls.filter(([path]) => path === file)).toHaveLength(1)
+    }
+    fs.writeFileSync(control, 'import "~/ui/checkbox"')
+    verify()
+    fs.writeFileSync(stock, 'import "@/bad"')
+    expect(verify).toThrow(/unrewritten.*imports/)
+    fs.writeFileSync(path.join(srcDir, "index.ts"), "")
+    expect(verify).toThrow(/Barrel file emitted/)
+  })
+})
+
+it("compares the pre-install inventory for styles without parsing unrelated sources", () => {
+  withTempDir("style-inventory-", (srcDir) => {
+    const [fixture] = plan("--fixture=patterns-standard")
+    const verify = () =>
+      verifyConsumerSources({
+        srcDir,
+        uiDir: path.join(srcDir, "ui"),
+        fixture,
+        beforeSrcFiles: ["host.ts"],
+      })
+    fs.writeFileSync(path.join(srcDir, "host.ts"), "export const host = true")
+    const read = vi.spyOn(fs, "readFileSync")
+    verify()
+    expect(read).not.toHaveBeenCalled()
+    fs.writeFileSync(path.join(srcDir, "added.ts"), "")
+    expect(verify).toThrow(/added unexpected files:.*added.ts/)
+  })
 })
 
 it("uses the supplied inventory for each destination check, including failures (CLI3–CLI5)", async () => {

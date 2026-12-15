@@ -384,6 +384,23 @@ describe("Grid responsive breakpoints, Resolution Cascade, and type contracts", 
     }
   })
 
+  it("keeps cell placement current when the same breakpoint map changes between renders", () => {
+    const span = { base: 1, md: 2, sm: 1 }
+    const render = () =>
+      renderToStaticMarkup(
+        <Grid columns={4}>
+          <GridCell colSpan={span} />
+          <GridCell />
+        </Grid>,
+      )
+
+    expect(render()).toContain("--_cp-md:2")
+    span.md = 3
+    const updated = render()
+    expect(updated).toContain("--_cp-md:3")
+    expect(updated).not.toContain("--_cp-md:2")
+  })
+
   it("enforces scope wrapper budgets (0 static/viewport, 1 container including responsive child in fixed Grid), styles grid-scope via scopeClassName, and releases out-of-range colStart per tier without flattening keyed fragments", () => {
     const staticHtml = renderToStaticMarkup(
       <Grid columns={3} scopeClassName="flex-1">
@@ -445,7 +462,12 @@ describe("Grid responsive breakpoints, Resolution Cascade, and type contracts", 
     const releaseHtml = renderToStaticMarkup(
       <Grid columns={{ base: 1, sm: 2, lg: 4 }}>
         <Fragment key="grp-a">
-          <GridCell key="item" colStart={1} rowStart={1}>
+          <GridCell
+            key="item"
+            colStart={1}
+            rowStart={1}
+            rowSpan={{ base: 1, md: 2 }}
+          >
             A
           </GridCell>
         </Fragment>
@@ -464,6 +486,9 @@ describe("Grid responsive breakpoints, Resolution Cascade, and type contracts", 
     expect(releaseHtml).toContain("--_rs-base:auto")
     expect(releaseHtml).toContain("--_rs-sm:auto")
     expect(releaseHtml).toContain("--_rs-lg:1")
+    // The other cell's md span must not insert a placement step on B.
+    expect(releaseHtml).not.toContain("--_cs-md:")
+    expect(releaseHtml).not.toContain("--_rs-md:")
     expect(releaseHtml).toContain("--_c-span:2")
   })
 

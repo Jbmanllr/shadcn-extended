@@ -4,6 +4,7 @@ import {
   ALL_CAPABILITY_ISOLATION_RULES,
   ICON_LIBRARY_PACKAGES,
   resolveTransitiveRegistryGraph,
+  TEMPORAL_FORBIDDEN_PACKAGES,
 } from "./capability-isolation.mjs"
 import {
   extractCssRuleBlocks,
@@ -53,9 +54,16 @@ const ZERO_DEP_HOOK_FORBIDDEN_PACKAGES = [
   ...THIRD_PARTY_FORBIDDEN_PACKAGES,
 ]
 
-const TIME_PICKER_FORBIDDEN_PACKAGES = [
-  "date-fns",
-  "react-day-picker",
+const TEMPORAL_FIXTURES = {
+  "time-picker": buildTimePickerSmokeSource,
+  ...FIELD_AND_DATE_FIXTURES,
+  "time-range-picker": buildTimeRangePickerSmokeSource,
+  "date-time-picker": buildDateTimePickerSmokeSource,
+}
+
+const FULL_COVERAGE_PICKERS = ["time-picker", "date-time-picker"]
+const TEMPORAL_INSTALL_EXCLUSIONS = [
+  ...TEMPORAL_FORBIDDEN_PACKAGES,
   ...THIRD_PARTY_FORBIDDEN_PACKAGES,
 ]
 
@@ -77,6 +85,7 @@ const T2_ISOLATED_OVERLAY_TARGETS = [
   "container",
   "corner-marks",
   "grid",
+  "grid-intersections",
   "section",
   "drawer-keyboard-shell",
   "action-bar",
@@ -88,13 +97,7 @@ const T2_ISOLATED_OVERLAY_TARGETS = [
   "faceted-filter",
   "navbar",
   "scroll-progress",
-  "time-picker",
-  "time-range-picker",
-  "date-field",
-  "time-field",
-  "date-picker",
-  "date-range-picker",
-  "date-time-picker",
+  ...Object.keys(TEMPORAL_FIXTURES),
 ]
 
 const T2_ISOLATED_HOOK_TARGETS = [
@@ -235,8 +238,7 @@ const MULTI_STYLE_ISOLATED_OVERLAY_TARGETS = [
   "grid",
   "navbar",
   "nav-list",
-  "time-picker",
-  "date-time-picker",
+  ...FULL_COVERAGE_PICKERS,
 ]
 
 const ZERO_DEP_STOCK_HOST_FORBIDDEN_ITEMS = [
@@ -1090,61 +1092,6 @@ export function buildIsolatedCapabilityFixtures({
         })
       }
     }
-
-    if (hasTargetOverlay("time-picker")) {
-      for (const aliasMode of ["standard", "tilde"]) {
-        fixtures.push({
-          name: `time-picker-${aliasMode}`,
-          installSteps: [["time-picker"]],
-          itemKind: "ui",
-          style: "base-nova",
-          aliasMode,
-          forbidPackageJsonDeps: TIME_PICKER_FORBIDDEN_PACKAGES,
-          smokeSourceFactory: buildTimePickerSmokeSource,
-        })
-      }
-    }
-
-    for (const [itemName, smokeSourceFactory] of Object.entries(
-      FIELD_AND_DATE_FIXTURES,
-    )) {
-      if (!hasTargetOverlay(itemName)) continue
-      fixtures.push({
-        name: itemName + "-tilde",
-        installSteps: [[itemName]],
-        itemKind: "ui",
-        style: "base-nova",
-        aliasMode: "tilde",
-        forbidPackageJsonDeps: TIME_PICKER_FORBIDDEN_PACKAGES,
-        smokeSourceFactory,
-      })
-    }
-
-    if (hasTargetOverlay("time-range-picker")) {
-      fixtures.push({
-        name: "time-range-picker-tilde",
-        installSteps: [["time-range-picker"]],
-        itemKind: "ui",
-        style: "base-nova",
-        aliasMode: "tilde",
-        forbidPackageJsonDeps: TIME_PICKER_FORBIDDEN_PACKAGES,
-        smokeSourceFactory: buildTimeRangePickerSmokeSource,
-      })
-    }
-
-    if (hasTargetOverlay("date-time-picker")) {
-      for (const aliasMode of ["standard", "tilde"]) {
-        fixtures.push({
-          name: `date-time-picker-${aliasMode}`,
-          installSteps: [["date-time-picker"]],
-          itemKind: "ui",
-          style: "base-nova",
-          aliasMode,
-          forbidPackageJsonDeps: TIME_PICKER_FORBIDDEN_PACKAGES,
-          smokeSourceFactory: buildDateTimePickerSmokeSource,
-        })
-      }
-    }
   } else if (mode === "multi-style") {
     if (hasTargetOverlay("grid")) {
       fixtures.push(...gridFixtures(itemsByName, mode))
@@ -1169,28 +1116,34 @@ export function buildIsolatedCapabilityFixtures({
         })
       }
     }
+  }
 
-    if (hasTargetOverlay("time-picker")) {
-      fixtures.push({
-        name: "time-picker-multi-style-base-vega",
-        installSteps: [["time-picker"]],
-        itemKind: "ui",
-        style: "base-vega",
-        aliasMode: "standard",
-        forbidPackageJsonDeps: TIME_PICKER_FORBIDDEN_PACKAGES,
-        smokeSourceFactory: buildTimePickerSmokeSource,
-      })
+  for (const [item, smokeSourceFactory] of Object.entries(TEMPORAL_FIXTURES)) {
+    if (!hasTargetOverlay(item)) continue
+    const fullCoverage = FULL_COVERAGE_PICKERS.includes(item)
+    const picker = {
+      installSteps: [[item]],
+      itemKind: "ui",
+      forbidPackageJsonDeps: TEMPORAL_INSTALL_EXCLUSIONS,
+      smokeSourceFactory,
     }
-
-    if (hasTargetOverlay("date-time-picker")) {
+    if (mode === "t2") {
+      for (const aliasMode of fullCoverage
+        ? ["standard", "tilde"]
+        : ["tilde"]) {
+        fixtures.push({
+          ...picker,
+          name: `${item}-${aliasMode}`,
+          style: "base-nova",
+          aliasMode,
+        })
+      }
+    } else if (fullCoverage) {
       fixtures.push({
-        name: "date-time-picker-multi-style-base-vega",
-        installSteps: [["date-time-picker"]],
-        itemKind: "ui",
+        ...picker,
+        name: `${item}-multi-style-base-vega`,
         style: "base-vega",
         aliasMode: "standard",
-        forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
-        smokeSourceFactory: buildDateTimePickerSmokeSource,
       })
     }
   }

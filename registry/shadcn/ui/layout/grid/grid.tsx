@@ -3,7 +3,6 @@ import { cn } from "cn"
 
 import {
   getBreakpointEntry,
-  getModeBreakpointKeys,
   GRID_BREAKPOINTS,
   resolveGridResponsiveMode,
   resolveResponsiveColumns,
@@ -18,20 +17,11 @@ import {
   type GridViewportBreakpoint,
 } from "@/components/ui/shadcn-extended/grid-breakpoints"
 import {
-  EMPTY_GRID_CLIPPING_PLAN,
-  EMPTY_INTERVAL_MAP,
-  partitionAxisGuideIntervals,
-  planGridClipping,
-} from "@/components/ui/shadcn-extended/grid-clipping"
-import {
   collectGridDeclarations,
   hasGridSiblings,
   applyGridDeclarations,
 } from "@/components/ui/shadcn-extended/grid-declarations"
-import {
-  GridGuidesLayer,
-  planGridRows,
-} from "@/components/ui/shadcn-extended/grid-guides"
+import { planGridGuides } from "@/components/ui/shadcn-extended/grid-guides"
 import {
   GridMark,
   prepareGridMarks,
@@ -139,7 +129,6 @@ export function Grid<
 }: GridProps<T, M>) {
   const tag = resolveGridElement(as)
   const resolvedResponsive = resolveGridResponsiveMode(responsive)
-  const orderedModeKeys = getModeBreakpointKeys(resolvedResponsive)
   const resolvedColumns = resolveResponsiveColumns(columns, resolvedResponsive)
   const resolvedRows = resolveResponsiveRows(rows, resolvedResponsive)
   const resolvedFrame = resolveGridFrame(frame)
@@ -150,16 +139,6 @@ export function Grid<
   )
   const resolvedCornerMarks = resolveGridCornerMarks(cornerMarks)
 
-  const showVertical =
-    resolvedGuides === "both" || resolvedGuides === "vertical"
-  const showHorizontal =
-    resolvedGuides === "both" || resolvedGuides === "horizontal"
-  const segVertical =
-    resolvedSegmentedGuides === "both" || resolvedSegmentedGuides === "vertical"
-  const segHorizontal =
-    resolvedSegmentedGuides === "both" ||
-    resolvedSegmentedGuides === "horizontal"
-
   const declarations = collectGridDeclarations(
     children,
     resolvedResponsive,
@@ -167,59 +146,17 @@ export function Grid<
     resolvedRows,
   )
 
-  const verticalLineCount = showVertical
-    ? Math.max(0, declarations.maxCols - 1)
-    : 0
   const { marks } = declarations
-  const tiers = ["base", ...declarations.declaredModeTiers]
-  const { rowCount, rowEnds, extraSlots, activeRows, probes, needsFlow } =
-    planGridRows({
-      declarations,
-      columns: resolvedColumns,
-      rows: resolvedRows,
-      orderedModeKeys,
-      tiers,
-      guideRows: resolveGridGuideRows(guideRows),
-      needsGuides: showHorizontal || (segVertical && verticalLineCount > 0),
-      followsEnd: marks.some((mark) => !mark.isAlwaysInvalid && mark.y.hasEnd),
-    })
-  const horizontalLineCount = showHorizontal ? Math.max(0, rowCount - 1) : 0
-  const clippingPlan =
-    declarations.cutCandidates.length > 0 && (showVertical || showHorizontal)
-      ? planGridClipping({
-          columns: resolvedColumns,
-          mode: resolvedResponsive,
-          tiers,
-          showVertical,
-          showHorizontal,
-          candidates: declarations.cutCandidates,
-        })
-      : EMPTY_GRID_CLIPPING_PLAN
-
-  const verticalIntervalsByLine = clippingPlan.hasVerticalCuts
-    ? partitionAxisGuideIntervals(
-        clippingPlan.verticalCutsByLine,
-        rowCount,
-        segVertical,
-      )
-    : EMPTY_INTERVAL_MAP
-  const horizontalIntervalsByLine = clippingPlan.hasHorizontalCuts
-    ? partitionAxisGuideIntervals(
-        clippingPlan.horizontalCutsByLine,
-        declarations.maxCols,
-        segHorizontal,
-      )
-    : EMPTY_INTERVAL_MAP
-
-  const flowGuides = showHorizontal && needsFlow
-  const flowSegments = segVertical && verticalLineCount > 0 && needsFlow
-  const protectCells =
-    flowGuides && !segHorizontal && declarations.directCellCount > 0
-  let trailingCells = 0
-  if (protectCells) {
-    while (declarations.cells.at(-1 - trailingCells)?.isDirectCell)
-      trailingCells++
-  }
+  const guidePlan = planGridGuides({
+    declarations,
+    columns: resolvedColumns,
+    rows: resolvedRows,
+    mode: resolvedResponsive,
+    guides: resolvedGuides,
+    segmentedGuides: resolvedSegmentedGuides,
+    guideRows: resolveGridGuideRows(guideRows),
+    followsEnd: marks.some((mark) => !mark.isAlwaysInvalid && mark.y.hasEnd),
+  })
   const preparedMarks = prepareGridMarks(
     marks,
     resolvedCornerMarks,
@@ -227,18 +164,17 @@ export function Grid<
     resolvedColumns,
     resolvedRows,
     declarations.cells.length,
-    rowEnds,
+    guidePlan.rowEnds,
     declarations.hasOpaqueChildren,
-    probes?.lineAnchor,
+    guidePlan.probes?.lineAnchor,
   )
 
   const renderedChildren = applyGridDeclarations({
     children,
     declarations,
     resolvedColumns,
-    orderedModeKeys,
-    protectCells,
-    clippingPlan,
+    protectCells: guidePlan.protectCells,
+    clippingPlan: guidePlan.clippingPlan,
     bindings: preparedMarks.bindings,
   })
 
@@ -246,22 +182,15 @@ export function Grid<
   // single track. All direct marks, including invalid ones, count separately.
   const needsGutter =
     declarations.decorationCount > marks.length ||
-    flowGuides ||
-    verticalLineCount > 0 ||
-    horizontalLineCount > 0 ||
+    guidePlan.gutterMode !== undefined ||
     preparedMarks.needsGutterForMarks
 
   const gutterNode = needsGutter
     ? createElement("span", {
         key: "grid-gutter",
         "aria-hidden": "true",
-        "data-grid-gutter":
-          flowGuides && !segHorizontal
-            ? "flow"
-            : probes || activeRows
-              ? "rows"
-              : "",
-        children: probes?.nodes,
+        "data-grid-gutter": guidePlan.gutterMode ?? "",
+        children: guidePlan.probes?.nodes,
       })
     : null
 
@@ -270,7 +199,7 @@ export function Grid<
       ? preparedMarks.markProbeNodes
       : null
 
-  const gridVars: GridCssVars = probes?.variables ?? {}
+  const gridVars: GridCssVars = guidePlan.probes?.variables ?? {}
   const responsiveClasses: string[] = []
 
   if (resolvedColumns.isResponsive) {
@@ -305,36 +234,8 @@ export function Grid<
   }
 
   const hasOuterScope = declarations.hasContainerQueries
-  const decorationNodes = GridGuidesLayer({
-    verticalLineCount,
-    horizontalLineCount,
-    columnTrackCount: declarations.maxCols,
-    rowTrackCount: rowCount,
-    segVertical,
-    segHorizontal,
-    probeRows: probes !== undefined,
-    flowGuides,
-    flowSegments,
-    trailingRows: trailingCells
-      ? Math.ceil(
-          trailingCells /
-            Math.min(
-              resolvedColumns.base,
-              ...Object.values(resolvedColumns.tiers),
-            ),
-        )
-      : 0,
-    verticalIntervalsByLine,
-    horizontalIntervalsByLine,
-  })
-
-  if (activeRows) gridVars["--_g-rows"] = activeRows
-  if (trailingCells)
-    gridVars["--_g-before-tail"] =
-      `max(var(--_g-flow-row), round(up, (sibling-count() - var(--_g-decorations) - ${trailingCells}) / var(--_grid-cols)))`
-  if (flowSegments) gridVars["--_g-first-extra"] = String(rowCount + 1)
-  if (flowGuides && !segHorizontal) gridVars["--_g-flow-row"] = String(rowCount)
-  if (flowGuides || flowSegments || preparedMarks.needsDecorationCount) {
+  const decorationNodes = guidePlan.render(gridVars)
+  if (guidePlan.needsDecorationCount || preparedMarks.needsDecorationCount) {
     // Convert the DOM sibling count to occupied slots. Only elements
     // count as siblings, even when text or a span fills extra slots.
     gridVars["--_g-decorations"] = String(
@@ -344,7 +245,7 @@ export function Grid<
         Number(preparedMarks.cornerMarksNode !== null) +
         (decorationNodes?.length ?? 0) -
         declarations.textCount -
-        extraSlots,
+        guidePlan.extraSlots,
     )
   }
   const mergedStyle = style ? { ...gridVars, ...style } : gridVars

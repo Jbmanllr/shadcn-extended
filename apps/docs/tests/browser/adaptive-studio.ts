@@ -1200,6 +1200,9 @@ async function exerciseRange(
   await expect.poll(() => apply.isDisabled()).toBe(true)
   await resize(800)
   await scope.locator('[data-slot="popover-content"]').waitFor()
+  await expect
+    .poll(() => slot("11:00").getAttribute("aria-selected"))
+    .toBe("true")
   await expect.poll(() => apply.isDisabled()).toBe(true)
   await slot("12:30").click()
   await expect.poll(() => apply.isEnabled()).toBe(true)
@@ -1313,16 +1316,33 @@ export async function checkPair(
 export function checkStudioRange(
   browser: Browser,
   baseUrl: string,
-  hidden: boolean,
+  layout: "inherited" | "hidden" | "inline",
 ) {
   return checkPair(
     browser,
     baseUrl,
     "time-range-picker",
-    exerciseRange,
-    hidden
-      ? (page) => pick(page, /^Surface at lg/, "Hidden (null)")
-      : undefined,
+    async (scope, resize) => {
+      await exerciseRange(scope, resize)
+      if (layout !== "inline") return
+      await resize(1300)
+      await scope.getByRole("dialog").waitFor({ state: "hidden" })
+      const starts = scope.getByRole("listbox", { name: "Start options" })
+      await starts
+        .getByRole("option", { name: "11:00", selected: true })
+        .waitFor()
+      await starts.getByRole("option", { name: "10:00" }).click()
+      await resize(390)
+      await scope.getByRole("button").first().click()
+      await starts
+        .getByRole("option", { name: "10:00", selected: true })
+        .waitFor()
+    },
+    async (page) => {
+      if (layout === "hidden")
+        await pick(page, /^Surface at lg/, "Hidden (null)")
+      if (layout === "inline") await pick(page, /^Surface at xl/, "Inline")
+    },
   )
 }
 

@@ -643,6 +643,11 @@ const TEMPORAL_PICKER_DEPS = [
 const TIME_VIEW_DEPS = ["time-field", "time-picker-base"]
 const DATE_VIEW_DEPS = ["date-field", "calendar-adapter"]
 
+export const TEMPORAL_FORBIDDEN_PACKAGES = Object.freeze([
+  "date-fns",
+  "react-day-picker",
+])
+
 function temporalRule(allowed, { calendar = false } = {}) {
   return {
     allowedTransitiveRegistryDeps: allowed,
@@ -660,8 +665,7 @@ function temporalRule(allowed, { calendar = false } = {}) {
       "use-adaptive-overlay",
     ],
     forbiddenTransitivePackages: [
-      "date-fns",
-      "react-day-picker",
+      ...TEMPORAL_FORBIDDEN_PACKAGES,
       ...FORBIDDEN_PACKAGES,
       ...(calendar ? [] : ICON_LIBRARY_PACKAGES),
     ],
@@ -688,8 +692,7 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "cn",
       "@base-ui/react",
       "react-aria-components",
-      "date-fns",
-      "react-day-picker",
+      ...TEMPORAL_FORBIDDEN_PACKAGES,
       ...ICON_LIBRARY_PACKAGES,
       ...FORBIDDEN_PACKAGES,
     ],
