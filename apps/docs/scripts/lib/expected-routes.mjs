@@ -1,6 +1,7 @@
 import fs from "node:fs"
 import path from "node:path"
 
+import { standalonePreviews } from "../../src/lib/catalog/preview-demos.ts"
 import { recipeHref, recipes } from "../../src/lib/catalog/recipes.ts"
 
 export const RECIPE_DETAIL_ROUTES = Object.freeze(recipes.map(recipeHref))
@@ -73,7 +74,7 @@ export function deriveDefaultExpectedInventory(rootDir) {
   }
 
   const expectedPreviewRoutes = new Set([
-    "/preview/landing-hero",
+    ...Object.values(standalonePreviews).map((name) => `/preview/${name}`),
     ...recipes.map(({ slug }) => `/preview/${slug}`),
   ])
   const expectedRegistryItems = []

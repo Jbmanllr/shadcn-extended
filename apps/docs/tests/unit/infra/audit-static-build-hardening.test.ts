@@ -2,6 +2,7 @@ import fs from "node:fs"
 import path from "node:path"
 import { describe, expect, it } from "vitest"
 
+import { deriveDefaultExpectedInventory } from "../../../scripts/lib/expected-routes.mjs"
 import { auditStaticBuild } from "../../../scripts/audit-static-build.mjs"
 import {
   buildHtmlDocument,
@@ -146,6 +147,20 @@ describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () =
     expect(missingNsRes.ok).toBe(false)
     expect(missingNsRes.errors.some((e) => e.includes("missing-dep"))).toBe(
       true,
+    )
+  })
+
+  it("reports a missing Studio preview with the default preview inventory", () => {
+    const { expectedPreviewRoutes } = deriveDefaultExpectedInventory(
+      path.resolve(import.meta.dirname, "../../../../.."),
+    )
+    const result = auditStaticBuild({
+      clientDir: createValidStaticClientFixture(),
+      env: PROD_ENV,
+      expectedPreviewRoutes,
+    })
+    expect(result.errors).toContain(
+      "Missing required preview route /preview/adaptive-builder",
     )
   })
 

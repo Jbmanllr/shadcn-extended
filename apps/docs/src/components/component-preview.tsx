@@ -18,6 +18,7 @@ import {
   CATALOG_COMPONENTS,
   type CatalogComponentEntry,
 } from "../.generated/catalog"
+import { standalonePreviews } from "../lib/catalog/preview-demos"
 import { useCopyFeedback } from "../shared/clipboard"
 import {
   buildPreviewSyncMessage,
@@ -157,7 +158,7 @@ export function ComponentPreview({
   sessionNonce,
   onTelemetryChange,
 }: ComponentPreviewProps) {
-  const studio = name === "adaptive-builder"
+  const studio = name === standalonePreviews.studio
   const maxWidth = studio ? STUDIO_MAX_WIDTH : PREVIEW_MAX_WIDTH
   const catalogEntry = findCatalogEntry(name)
   const demoName = catalogEntry?.demoName ?? name

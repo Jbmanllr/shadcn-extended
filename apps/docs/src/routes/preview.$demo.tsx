@@ -27,6 +27,7 @@ import {
   type EdgeDirection,
 } from "@/lib/responsive-engine"
 
+import { standalonePreviews } from "../lib/catalog/preview-demos"
 import { recipes, recipeSourcePath } from "../lib/catalog/recipes"
 import type { Route } from "./+types/preview.$demo"
 import {
@@ -116,7 +117,7 @@ const recipePreviews = recipes.map((recipe) => {
 
 const CUSTOM_PREVIEW_DEMOS: Readonly<Record<string, CustomPreviewDemoEntry>> = {
   ...Object.fromEntries(recipePreviews),
-  "landing-hero": {
+  [standalonePreviews.landing]: {
     title: "Resolution Cascade Simulator",
     description:
       "Interactive 3-way Adaptive overlay Breakpoint and ByInput Input Capability showcase.",
@@ -128,7 +129,7 @@ const CUSTOM_PREVIEW_DEMOS: Readonly<Record<string, CustomPreviewDemoEntry>> = {
       })),
     ),
   },
-  "adaptive-builder": {
+  [standalonePreviews.studio]: {
     title: "Adaptive Composer Live Preview",
     description:
       "Live resizable viewport preview for the Adaptive Composer Studio.",

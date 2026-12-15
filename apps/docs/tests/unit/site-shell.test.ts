@@ -1,9 +1,11 @@
+import path from "node:path"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { createMemoryRouter, MemoryRouter, RouterProvider } from "react-router"
 import { describe, expect, it } from "vitest"
 
 import { findDuplicateIds } from "./infra/html-helpers"
+import { deriveDefaultExpectedInventory } from "../../scripts/lib/expected-routes.mjs"
 import reactRouterConfig from "../../react-router.config"
 import { LandingHeroDemo } from "../../src/components/landing-hero-demo"
 import { NotFoundApp } from "../../src/components/not-found-app"
@@ -287,6 +289,25 @@ describe("ShowcaseShell dogfooded Navbar & /components wrapping", () => {
 })
 
 describe("landing-hero preview registration & flagship Landing (/) showcase", () => {
+  it("matches the audited routes to prerendering and registers every preview", () => {
+    const { expectedPreviewRoutes, expectedRoutes } =
+      deriveDefaultExpectedInventory(
+        path.resolve(import.meta.dirname, "../../../.."),
+      )
+    expect(expectedPreviewRoutes).toContain("/preview/adaptive-builder")
+    expect([...reactRouterConfig.prerender].sort()).toEqual(
+      [
+        ...expectedRoutes,
+        ...expectedPreviewRoutes,
+        "/404",
+        "/api/search.json",
+      ].sort(),
+    )
+    for (const route of expectedPreviewRoutes) {
+      expect(hasPreviewDemo(route.slice("/preview/".length)), route).toBe(true)
+    }
+  })
+
   it("registers and prerenders /preview/landing-hero", () => {
     expect(hasPreviewDemo("landing-hero")).toBe(true)
     expect(hasPreviewDemo("menu-list-demo")).toBe(true)

@@ -11,6 +11,7 @@ import { ComponentPreview } from "../components/component-preview"
 import { NotFoundApp } from "../components/not-found-app"
 import { ShowcaseShell } from "../components/showcase-shell"
 import { ThemeToggle } from "../components/theme-toggle"
+import { standalonePreviews } from "../lib/catalog/preview-demos"
 import { formatRegistryTarget } from "../lib/cli-command"
 import { defaultStudioPreset, isStudioPresetId } from "../lib/studio-presets"
 import { buildPageMeta } from "../lib/seo/seo"
@@ -126,7 +127,7 @@ export default function PlaygroundSlugPage() {
             asMain={false}
             renderPreview={({ compact, config, onActiveBreakpointChange }) => (
               <ComponentPreview
-                name="adaptive-builder"
+                name={standalonePreviews.studio}
                 title="Adaptive Composer Live Preview"
                 className="my-0"
                 heightTier={compact ? "md" : "lg"}
