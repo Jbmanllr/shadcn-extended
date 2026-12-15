@@ -374,6 +374,75 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
     })
   })
 
+  it("checks resolved keys once across flow and indented lockfile mappings in file order", () => {
+    withTempDir("lockfile-yaml-", (root) => {
+      const file = path.join(root, "pnpm-lock.yaml")
+      fs.writeFileSync(
+        file,
+        [
+          "importers: {'.': {dependencies: {cmdk: 1}}}",
+          "'snapshots': { 'vaul@1': {}, 'safe@1': { dependencies: { 'motion@1': 1 } } }",
+          '"packages":',
+          "    vaul@1: {}",
+          "    alias@npm:@radix-ui/react-slot@1: {}",
+          '    "/\\u0063mdk@1": {}',
+        ].join("\n"),
+      )
+      expect(validateLockfileForbiddenPackages(file)).toEqual([
+        'Forbidden resolved package "vaul@1" in pnpm-lock.yaml (snapshots)',
+        'Forbidden resolved package "alias@npm:@radix-ui/react-slot@1" in pnpm-lock.yaml (packages)',
+        'Forbidden resolved package "/cmdk@1" in pnpm-lock.yaml (packages)',
+      ])
+    })
+  })
+
+  it("reports invalid lockfile syntax and section types instead of silently passing", () => {
+    withTempDir("lockfile-invalid-", (root) => {
+      const file = path.join(root, "pnpm-lock.yaml")
+      expect(validateLockfileForbiddenPackages(file)).toEqual([
+        `Missing pnpm-lock.yaml at ${file}`,
+      ])
+      for (const invalid of ["packages: {", "snapshots: [vaul@1]", "[]"]) {
+        fs.writeFileSync(file, invalid)
+        expect(validateLockfileForbiddenPackages(file)).toEqual([
+          expect.stringContaining(file),
+        ])
+      }
+    })
+  })
+
+  it("honors quoted workspace keys, YAML aliases and exclusions when scanning manifests", () => {
+    withTempDir("workspace-yaml-", (root) => {
+      for (const dir of ["visible", "excluded"]) {
+        fs.mkdirSync(path.join(root, dir))
+        fs.writeFileSync(
+          path.join(root, dir, "package.json"),
+          '{"dependencies":{"alias":"npm:vaul@1"}}',
+        )
+      }
+      fs.writeFileSync(
+        path.join(root, "pnpm-workspace.yaml"),
+        ["patterns: &members ['*', '!excluded']", '"packages": *members'].join(
+          "\n",
+        ),
+      )
+      expect(validateWorkspaceManifests(root)).toEqual([
+        'Forbidden aliased dependency "alias" -> "npm:vaul@1" in visible/package.json (dependencies)',
+      ])
+    })
+  })
+
+  it("rejects malformed workspace patterns even alongside a valid member", () => {
+    withTempDir("workspace-invalid-", (root) => {
+      fs.writeFileSync(path.join(root, "package.json"), "{}")
+      const file = path.join(root, "pnpm-workspace.yaml")
+      for (const entry of ["[unfinished", "{unexpected: mapping}"]) {
+        fs.writeFileSync(file, `packages:\n  - "."\n  - ${entry}\n`)
+        expect(() => discoverWorkspacePackageJsonPaths(root)).toThrow(file)
+      }
+    })
+  })
+
   it("parses pnpm-workspace.yaml inline flow sequences, quoted trailing comments, and multi-segment globs, and fails loudly on zero discovered workspace packages", () => {
     // 1. Inline flow sequence + multi-segment globs
     withTempDir("shadcn-ws-flow-", (tmp) => {
