@@ -199,6 +199,46 @@ describe("GridIntersections SSR markup, decoration seam, and 28-guide stability"
 })
 
 describe("GridIntersections geometry engine, insets, clipping, finishes, and priority", () => {
+  it("shares segmented insets across parallel guides but clips coincident lines independently", () => {
+    let reads = 0
+    const inset = {
+      px: 0,
+      get ratio() {
+        reads++
+        return 0.1
+      },
+    }
+    const zero = { px: 0, ratio: 0 }
+    const { points } = computeGridIntersections(
+      make3x2Geometry({
+        dir: "rtl",
+        frame: "none",
+        segmentedGuides: "both",
+        insets: { hStart: inset, hEnd: zero, vStart: zero, vEnd: inset },
+        colTrackSizes: [100, 0, 100, 100],
+        rowTrackSizes: [80, 80, 80, 80],
+        boxHeight: 320,
+        cuts: [
+          { vertical: false, line: 2, start: 1, end: 2 },
+          { vertical: true, line: 2, start: 3, end: null },
+          { vertical: true, line: 3, start: 4, end: null },
+        ],
+      }),
+    )
+    // At row line 3 only the second of the coincident guides reaches down.
+    // Column 4 is implicit, so there is no vertical guide at its start.
+    expect(points.map(({ key }) => key)).toEqual(["2:3"])
+    expect(points[0]?.aliases).toEqual(["3:3"])
+    expect(points[0]?.arms).toEqual({
+      top: false,
+      right: true,
+      bottom: true,
+      left: false,
+    })
+    // One nonzero inset per orientation, three nonempty columns and four rows.
+    expect(reads).toBeLessThanOrEqual(7)
+  })
+
   it("keeps exposed arms when a guide meets the center of the frame", () => {
     const { points } = computeGridIntersections(
       make3x2Geometry({

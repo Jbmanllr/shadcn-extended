@@ -394,7 +394,7 @@ export function computeGridIntersections(
     vertexArms[row * rowWidth + column] |= bit
   }
 
-  // 1. Frame edges (never clipped or inset-trimmed)
+  // Frame edges (never clipped or inset-trimmed)
   for (let c = 1; c <= colCount; c++) {
     if (columns[c + 1]) continue
     if (frameBSActive) {
@@ -418,115 +418,73 @@ export function computeGridIntersections(
     }
   }
 
-  // 2. Interior horizontal guides (rowLine = 2..rowCount)
-  const guideHActive =
-    (input.guides === "both" || input.guides === "horizontal") &&
-    !input.visibility.guideHorizontalHidden
-  const hSegmented =
-    input.segmentedGuides === "both" || input.segmentedGuides === "horizontal"
+  // Parallel guides share their endpoints along a track. Only the cut mask
+  // varies between lines. Coincident lines still contribute arms separately.
+  function markGuides(axis: "horizontal" | "vertical") {
+    if (input.guides !== "both" && input.guides !== axis) return
+    const vertical = axis === "vertical"
+    const hidden = vertical
+      ? input.visibility.guideVerticalHidden
+      : input.visibility.guideHorizontalHidden
+    // Implicit rows have guides, implicit columns do not.
+    const lastLine = vertical
+      ? Math.min(input.declaredCols, colCount)
+      : rowCount
+    if (hidden || lastLine < 2) return
 
-  if (guideHActive && rowCount >= 2) {
-    const fullStart = inlinePos[1]
-    const fullEnd = inlinePos[colCount + 1]
-    const fullLen = Math.max(0, fullEnd - fullStart)
-    const wholeA = fullStart + resolveInsetLength(input.insets.hStart, fullLen)
-    const wholeB = fullEnd - resolveInsetLength(input.insets.hEnd, fullLen)
+    const positions = vertical ? blockPos : inlinePos
+    const cut = vertical ? vCut : hCut
+    const stride = vertical ? vStride : hStride
+    const startInset = vertical ? input.insets.vStart : input.insets.hStart
+    const endInset = vertical ? input.insets.vEnd : input.insets.hEnd
+    const segmented =
+      input.segmentedGuides === "both" || input.segmentedGuides === axis
 
-    for (let rowLine = 2; rowLine <= rowCount; rowLine += 1) {
-      const cutBase = rowLine * hStride
-      for (let s = 0; s < colCount; s += 1) {
-        if (hCut[cutBase + s] > 0) {
+    let wholeStart = positions[1]
+    let wholeEnd = positions[stride]
+    if (!segmented) {
+      const length = Math.max(0, wholeEnd - wholeStart)
+      wholeStart += resolveInsetLength(startInset, length)
+      wholeEnd -= resolveInsetLength(endInset, length)
+    }
+
+    for (let track = 1; track < stride; track++) {
+      const start = positions[track]
+      const end = positions[track + 1]
+      const length = end - start
+      if (length <= EPS) continue
+
+      let atStart: boolean
+      let atEnd: boolean
+      if (segmented) {
+        const before = resolveInsetLength(startInset, length)
+        const after = resolveInsetLength(endInset, length)
+        if (before >= length - after - EPS) continue
+        atStart = before <= EPS
+        atEnd = after <= EPS
+      } else {
+        if (Math.max(start, wholeStart) >= Math.min(end, wholeEnd) - EPS)
           continue
-        }
-        const u = inlinePos[s + 1]
-        const v = inlinePos[s + 2]
-        const segLen = v - u
-        if (segLen <= EPS) {
-          continue
-        }
-        if (hSegmented) {
-          const inStart = resolveInsetLength(input.insets.hStart, segLen)
-          const inEnd = resolveInsetLength(input.insets.hEnd, segLen)
-          if (inStart < segLen - inEnd - EPS) {
-            if (inStart <= EPS) {
-              markArm(s + 1, rowLine, 8)
-            }
-            if (inEnd <= EPS) {
-              markArm(s + 2, rowLine, 4)
-            }
-          }
+        atStart = wholeStart <= start + EPS
+        atEnd = wholeEnd >= end - EPS
+      }
+      if (!atStart && !atEnd) continue
+
+      for (let line = 2; line <= lastLine; line++) {
+        if (cut[line * stride + track - 1]) continue
+        if (vertical) {
+          if (atStart) markArm(line, track, 2)
+          if (atEnd) markArm(line, track + 1, 1)
         } else {
-          const visA = Math.max(u, wholeA)
-          const visB = Math.min(v, wholeB)
-          if (visA < visB - EPS) {
-            if (wholeA <= u + EPS) {
-              markArm(s + 1, rowLine, 8)
-            }
-            if (wholeB >= v - EPS) {
-              markArm(s + 2, rowLine, 4)
-            }
-          }
+          if (atStart) markArm(track, line, 8)
+          if (atEnd) markArm(track + 1, line, 4)
         }
       }
     }
   }
 
-  // 3. Interior vertical guides (colLine = 2..min(declaredCols, colCount))
-  const guideVActive =
-    (input.guides === "both" || input.guides === "vertical") &&
-    !input.visibility.guideVerticalHidden
-  const vSegmented =
-    input.segmentedGuides === "both" || input.segmentedGuides === "vertical"
-  const maxVerticalGuideLine = Math.min(
-    Math.max(1, input.declaredCols),
-    colCount,
-  )
-
-  if (guideVActive && maxVerticalGuideLine >= 2) {
-    const fullStart = blockPos[1]
-    const fullEnd = blockPos[rowCount + 1]
-    const fullLen = Math.max(0, fullEnd - fullStart)
-    const wholeA = fullStart + resolveInsetLength(input.insets.vStart, fullLen)
-    const wholeB = fullEnd - resolveInsetLength(input.insets.vEnd, fullLen)
-
-    for (let colLine = 2; colLine <= maxVerticalGuideLine; colLine += 1) {
-      const cutBase = colLine * vStride
-      for (let s = 0; s < rowCount; s += 1) {
-        if (vCut[cutBase + s] > 0) {
-          continue
-        }
-        const u = blockPos[s + 1]
-        const v = blockPos[s + 2]
-        const segLen = v - u
-        if (segLen <= EPS) {
-          continue
-        }
-        if (vSegmented) {
-          const inStart = resolveInsetLength(input.insets.vStart, segLen)
-          const inEnd = resolveInsetLength(input.insets.vEnd, segLen)
-          if (inStart < segLen - inEnd - EPS) {
-            if (inStart <= EPS) {
-              markArm(colLine, s + 1, 2)
-            }
-            if (inEnd <= EPS) {
-              markArm(colLine, s + 2, 1)
-            }
-          }
-        } else {
-          const visA = Math.max(u, wholeA)
-          const visB = Math.min(v, wholeB)
-          if (visA < visB - EPS) {
-            if (wholeA <= u + EPS) {
-              markArm(colLine, s + 1, 2)
-            }
-            if (wholeB >= v - EPS) {
-              markArm(colLine, s + 2, 1)
-            }
-          }
-        }
-      }
-    }
-  }
+  markGuides("horizontal")
+  markGuides("vertical")
 
   const aliases = new Map<number, string[]>()
   if (columns.length || rows.length) {
@@ -541,7 +499,7 @@ export function computeGridIntersections(
     }
   }
 
-  // 4. Collect eligible intersections in deterministic row-major order.
+  // Collect eligible intersections in deterministic row-major order.
   const lastColumn = columns[colCount + 1] ?? colCount + 1
   const lastRow = rows[rowCount + 1] ?? rowCount + 1
   const points: DetectedIntersection[] = []
