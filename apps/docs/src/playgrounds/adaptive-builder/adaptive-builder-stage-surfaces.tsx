@@ -504,7 +504,8 @@ export interface StageRenderContext {
   readonly contentCtx: StudioContentContext
   readonly activeOverlay: ReturnType<typeof useAdaptiveOverlay>
   readonly syncOverlay: boolean
-  readonly externalStagedContentIds: ReadonlySet<BuilderContentId>
+  readonly stagedContentId: BuilderContentId | undefined
+  readonly sharedRange: boolean
 }
 
 export function toNoModalRootProps(
@@ -708,8 +709,7 @@ export function renderNativePopoverFastPath(
   pair: EffectiveBuilderPair,
   ctx: StageRenderContext,
 ): ReactNode {
-  const { contentCtx, activeOverlay, syncOverlay, externalStagedContentIds } =
-    ctx
+  const { contentCtx, activeOverlay, syncOverlay, stagedContentId } = ctx
   const side = pair.container.edge
   const align = pair.container.align
   const rootProps = syncOverlay ? activeOverlay.root : ctx.localPicker
@@ -927,8 +927,7 @@ export function renderNativePopoverFastPath(
     case "time-picker":
     case "time-range-picker":
     case "date-time-picker": {
-      const useExternal =
-        pair.staged && externalStagedContentIds.has(pair.content.id)
+      const useExternal = pair.staged && stagedContentId === pair.content.id
       const useNative = pair.staged && !useExternal
       const temporalProps = <T,>(ctrl: {
         readonly draft: T

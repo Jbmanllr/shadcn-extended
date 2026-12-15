@@ -603,19 +603,28 @@ export function pairUsesStagedValueHook(pair: EffectiveBuilderPair): boolean {
   return pair.staged && !pairUsesNativeStaging(pair)
 }
 
-// The two bounds and the active slot belong to one public picker root.
-// Keep it above Adaptive while its panel changes presentation.
-function sharesTimeRangePicker(tiers: readonly ResolvedBuilderTier[]) {
-  const visible = tiers.filter((tier) => tier.effectivePair !== null)
-  return (
-    visible.length > 1 &&
-    visible.every(
-      ({ effectivePair: pair }) =>
-        pair?.content.id === "time-range-picker" &&
-        pair.container.id !== "inline" &&
-        pair.container.id !== "hover-card",
-    )
+function resolveDraftOwnership(
+  pairs: readonly EffectiveBuilderPair[],
+  syncOverlay: boolean,
+) {
+  // A layout or hidden tier ends a session. It cannot change who holds the
+  // selection while the user moves between the remaining overlays.
+  const overlays = pairs.filter((pair) =>
+    pairSupportsStaged(pair.container.id, pair.content.id),
   )
+  const sharedSession = syncOverlay && overlays.length > 1
+
+  // Keep the range and its validation in one picker root above Adaptive.
+  if (overlays[0]?.content.id === "time-range-picker") {
+    return { sharedRange: sharedSession, stagedContentId: undefined }
+  }
+
+  // Studio edits one selection. Even an immediate destination must be able to
+  // continue a staged opening after the native Popover unmounts.
+  const staged = overlays.find((pair) =>
+    sharedSession ? pair.staged : pairUsesStagedValueHook(pair),
+  )
+  return { sharedRange: false, stagedContentId: staged?.content.id }
 }
 
 export type ResolvedStudio = ReturnType<typeof resolveStudio>
@@ -634,8 +643,9 @@ export function resolveStudio(config: AdaptiveBuilderConfig) {
           (pair) => BUILDER_CONTAINER_BY_ID[pair.container.id].usesOverlayHook,
         )
   const syncOverlay = hasOverlay && config.includeOverlaySync
-  const externalStagedContentIds = new Set(
-    pairs.filter(pairUsesStagedValueHook).map((pair) => pair.content.id),
+  const { stagedContentId, sharedRange } = resolveDraftOwnership(
+    pairs,
+    syncOverlay,
   )
   const usesBreadcrumbCollapse =
     config.overflowWidth === undefined &&
@@ -651,11 +661,11 @@ export function resolveStudio(config: AdaptiveBuilderConfig) {
       (pair) => pair.content.id === "accordion" || pair.content.id === "tabs",
     ),
     useDrilldownFlow: pairs.some(pairUsesDrilldown),
-    useStagedFlow: externalStagedContentIds.size > 0,
-    externalStagedContentIds,
+    useStagedFlow: stagedContentId !== undefined,
+    stagedContentId,
     usesBreadcrumbCollapse,
     breadcrumbCollapseMap: getEffectiveBreadcrumbCollapseMap(cascade),
-    sharedRange: syncOverlay && sharesTimeRangePicker(transitionTiers),
+    sharedRange,
     persistentHost: config.includeOverlaySync
       ? resolvePersistentTriggerHost(pairs)
       : null,

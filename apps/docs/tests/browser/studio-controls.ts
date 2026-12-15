@@ -193,6 +193,64 @@ export function checkStudioCalendar(
   })
 }
 
+export function checkStudioStagedPopover(browser: Browser, baseUrl: string) {
+  return checkPair(
+    browser,
+    baseUrl,
+    "time-picker",
+    async (scope, resize) => {
+      const trigger = scope.getByRole("button").first()
+      const apply = scope.getByRole("button", { name: "Apply" })
+      const slot = (name: string, selected?: boolean) =>
+        scope.getByRole("option", { name, selected, exact: true })
+      const popup = scope.locator('[data-slot="popover-content"]')
+      const drawer = scope.locator('[data-slot="drawer-popup"]')
+
+      await resize(1100)
+      await trigger.click()
+      await slot("11:00").click()
+      await resize(390)
+      await drawer.waitFor()
+      await slot("11:00", true).waitFor()
+      await apply.click()
+      await drawer.waitFor({ state: "hidden" })
+
+      await trigger.click()
+      await drawer.waitFor()
+      await resize(1100)
+      await popup.waitFor()
+      await slot("11:00", true).waitFor()
+      expect(await apply.count()).toBe(0)
+      await slot("12:00").click()
+      await popup.waitFor({ state: "hidden" })
+
+      await trigger.click()
+      await slot("12:00", true).waitFor()
+      await slot("13:00").click()
+      await resize(390)
+      await drawer.waitFor()
+      await slot("13:00", true).press("Escape")
+      await drawer.waitFor({ state: "hidden" })
+      await trigger.click()
+      await slot("12:00", true).waitFor()
+      expect(await apply.count()).toBe(0)
+    },
+    async (page) => {
+      for (const name of [
+        /Drawer settings at base/,
+        /Popover settings at md/,
+      ]) {
+        await page.getByRole("button", { name }).click()
+        await page
+          .locator('[data-slot="popover-content"][data-open]')
+          .getByRole("switch", { name: /Staged draft/ })
+          .click()
+        await page.keyboard.press("Escape")
+      }
+    },
+  )
+}
+
 export function checkStudioSlots(
   browser: Browser,
   baseUrl: string,

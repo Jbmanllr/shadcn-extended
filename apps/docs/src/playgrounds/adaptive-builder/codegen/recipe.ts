@@ -45,7 +45,6 @@ import {
   isLayoutContainer,
   isPanel,
   pairUsesNativeStaging,
-  pairUsesStagedValueHook,
   type ResolvedStudio,
   SECONDARY_MENUS,
   CONTENT_STATE_KEY,
@@ -114,8 +113,7 @@ interface CodegenContext {
   readonly commitDefaults: string
   readonly syncOverlay: boolean
   readonly imports: ImportCollector
-  readonly stagedHookVars: ReadonlyMap<StagedStateKey, string>
-  readonly stagedHookOrder: readonly StagedStateKey[]
+  readonly stagedKey: StagedStateKey | undefined
   readonly usedStateKeys: Set<StagedStateKey>
   readonly helpers: Set<HelperId>
   readonly breadcrumbCollapseRule: string
@@ -147,7 +145,7 @@ function resolveBinding(
   if (key === undefined) return EMPTY_BINDING
   ctx.usedStateKeys.add(key)
   const spec = STATE_SPECS[key]
-  const sv = ctx.stagedHookVars.get(key) ?? null
+  const sv = ctx.stagedKey === key ? "staged" : null
   if (!ctx.syncOverlay && pair.container.id !== "inline")
     ctx.helpers.add("local-picker")
   if (sv !== null) {
@@ -1231,7 +1229,10 @@ function renderPairLines(
     if (!ctx.syncOverlay && container.id !== "inline")
       ctx.helpers.add("local-picker")
   }
-  if (container.id === "inline") return renderInlineContentLines(pair, ctx)
+  if (container.id === "inline")
+    return ctx.sharedRange
+      ? ["rangePanel"]
+      : renderInlineContentLines(pair, ctx)
   if (pair.usesNativePopup && !ctx.sharedRange)
     return renderNativePopupLines(pair, ctx)
 
@@ -1419,11 +1420,10 @@ function buildDeclarations(ctx: CodegenContext): string[] {
     out.push(
       `  const [${s.stateVar}, ${s.setVar}] = useState<${s.tsType}>(${s.init})`,
     )
-    const sv = ctx.stagedHookVars.get(key)
-    if (sv !== undefined) {
+    if (ctx.stagedKey === key) {
       ctx.imports.add("@/hooks/use-staged-value", "useStagedValue")
       out.push(
-        `  const ${sv} = useStagedValue({ value: ${s.stateVar}, onValueChange: ${s.setVar}${key === "faceted-filter" ? ", isEqual: (a, b) => a.length === b.length && a.every((v, i) => v === b[i])" : ""} })`,
+        `  const staged = useStagedValue({ value: ${s.stateVar}, onValueChange: ${s.setVar}${key === "faceted-filter" ? ", isEqual: (a, b) => a.length === b.length && a.every((v, i) => v === b[i])" : ""} })`,
       )
     }
   }
@@ -1431,9 +1431,7 @@ function buildDeclarations(ctx: CodegenContext): string[] {
   if (has("local-picker")) {
     ctx.imports.add("react", "useState")
     ctx.imports.add("@/hooks/use-responsive-surface", "useBreakpointValue")
-    const discard = [...ctx.stagedHookVars.values()]
-      .map((name) => `      if (next) ${name}.discard()`)
-      .join("\n")
+    const discard = ctx.stagedKey ? "      if (next) staged.discard()" : ""
     out.push(`  const current = useBreakpointValue(${ctx.localTiers})
   const [openedAt, setOpenedAt] = useState<string | null>(null)
   if (openedAt !== null && openedAt !== current.tier) setOpenedAt(null)
@@ -1455,7 +1453,7 @@ ${discard}
     if (search.declarations.length) ctx.imports.add("react", "useState")
     out.push(...search.declarations)
     const options: string[] = []
-    if (ctx.stagedHookOrder.length || ctx.sharedRange) {
+    if (ctx.stagedKey || ctx.sharedRange) {
       ctx.imports.add("@/hooks/use-responsive-surface", "useBreakpointValue")
       out.push(
         `  const defaultMode = useBreakpointValue<"immediate" | "staged">(${ctx.commitDefaults})`,
@@ -1466,12 +1464,9 @@ ${discard}
     let expr = options.length
       ? `useAdaptiveOverlay({ ${options.join(", ")} })`
       : "useAdaptiveOverlay()"
-    for (const key of ctx.stagedHookOrder) {
-      const sv = ctx.stagedHookVars.get(key)
-      if (sv !== undefined) expr = `${sv}.bindOverlay(${expr})`
-    }
+    if (ctx.stagedKey) expr = `staged.bindOverlay(${expr})`
     out.push(`  const overlay = ${expr}`)
-    if (ctx.stagedHookOrder.length || ctx.sharedRange)
+    if (ctx.stagedKey || ctx.sharedRange)
       out.push('  const isStaged = overlay.commitMode === "staged"')
   }
 
@@ -1649,25 +1644,6 @@ ${SECONDARY_MENUS.map(({ id, items }) => `  const ${id}Items = commands([${items
   return out
 }
 
-function collectStagedPlan(tiers: readonly ResolvedBuilderTier[]) {
-  const order: StagedStateKey[] = []
-  const seen = new Set<StagedStateKey>()
-  for (const tier of tiers) {
-    const pair = tier.effectivePair
-    if (pair === null || !pairUsesStagedValueHook(pair)) continue
-    const key = CONTENT_STATE_KEY[pair.content.id]
-    if (key !== undefined && !seen.has(key)) {
-      seen.add(key)
-      order.push(key)
-    }
-  }
-  const vars = new Map<StagedStateKey, string>()
-  for (const key of order) {
-    vars.set(key, order.length === 1 ? "staged" : STATE_SPECS[key].multiVar)
-  }
-  return { stagedHookOrder: order, stagedHookVars: vars }
-}
-
 const MODULE_FORMATTERS: ReadonlyArray<readonly [HelperId, string]> = [
   [
     "date-format",
@@ -1697,9 +1673,6 @@ export function generateStudioRecipe(
   } = studio
   if (config.overflowWidth !== undefined)
     return generateOverflowRecipe(config, formatRegistryTarget)
-  const { stagedHookOrder, stagedHookVars } = collectStagedPlan(
-    sharedRange ? [] : transitionTiers,
-  )
 
   const imports = new ImportCollector()
   if (transitionTiers.length > 1)
@@ -1730,8 +1703,9 @@ export function generateStudioRecipe(
     ),
     syncOverlay,
     imports,
-    stagedHookVars,
-    stagedHookOrder,
+    stagedKey: studio.stagedContentId
+      ? CONTENT_STATE_KEY[studio.stagedContentId]
+      : undefined,
     usedStateKeys: new Set<StagedStateKey>(),
     helpers: new Set<HelperId>(),
     breadcrumbCollapseRule: studio.usesBreadcrumbCollapse

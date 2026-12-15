@@ -33,6 +33,7 @@ import {
   checkStudioCalendar,
   checkStudioSegments,
   checkStudioSlots,
+  checkStudioStagedPopover,
 } from "./studio-controls"
 import { checkStudioSurfaces } from "./studio-surfaces"
 import { overlayRecipes } from "./recipe-overlays"
@@ -112,14 +113,18 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
     await checkStudioOpening(browser, baseUrl)
   })
 
+  it("Adaptive Studio keeps a staged Popover edit across an immediate Drawer", async () => {
+    await checkStudioStagedPopover(browser, baseUrl)
+  })
+
   it("Adaptive Studio uses working pointer controls in both versions", async () => {
     await checkStudioPointer(browser, baseUrl)
   })
 
-  it.each([false, true])(
-    "Adaptive Studio keeps the partial time range and submits only the applied value (lg hidden %s)",
-    async (hidden) => {
-      await checkStudioRange(browser, baseUrl, hidden)
+  it.each(["inherited", "hidden", "inline"] as const)(
+    "Adaptive Studio keeps the partial time range and submits only the applied value (%s)",
+    async (layout) => {
+      await checkStudioRange(browser, baseUrl, layout)
     },
   )
 

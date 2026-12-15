@@ -811,6 +811,16 @@ function renderTierPair(
     isLayoutContainer(containerId)
   )
     return null
+  if (ctx.sharedRange) {
+    if (containerId === "inline") return <RangePanel />
+    return renderOverlayShell(pair, ctx, {
+      titleOverride: "Focus block",
+      descriptionOverride: "Select a start and end time.",
+      triggerChildren: <TimeRangePickerValue placeholder="Pick range" />,
+      hideFooter: true,
+      bodyOverride: <RangePanel />,
+    })
+  }
   if (pair.content.id === "breadcrumb" && containerId !== "inline") {
     return containerId === "none"
       ? null
@@ -1291,7 +1301,7 @@ function CompositionStage({ studio }: AdaptiveBuilderInnerStageProps) {
     groups,
     config,
     breadcrumbCollapseMap,
-    externalStagedContentIds,
+    stagedContentId,
     syncOverlay,
     sharedRange,
     persistentHost,
@@ -1340,17 +1350,11 @@ function CompositionStage({ studio }: AdaptiveBuilderInnerStageProps) {
     }))
   }, [])
 
-  let activeOverlay = overlay
-  if (syncOverlay && !sharedRange && externalStagedContentIds.size > 0) {
-    const bound = new Set<object>()
-    for (const id of externalStagedContentIds) {
-      const ctrl = getStagedActions(id, staged)
-      if (ctrl !== null && !bound.has(ctrl)) {
-        bound.add(ctrl)
-        activeOverlay = ctrl.bindOverlay(activeOverlay)
-      }
-    }
-  }
+  const controller =
+    syncOverlay && stagedContentId
+      ? getStagedActions(stagedContentId, staged)
+      : null
+  const activeOverlay = controller ? controller.bindOverlay(overlay) : overlay
 
   const openingTier =
     useBreakpointValue<Breakpoint>(
@@ -1414,7 +1418,8 @@ function CompositionStage({ studio }: AdaptiveBuilderInnerStageProps) {
     contentCtx,
     activeOverlay,
     syncOverlay,
-    externalStagedContentIds,
+    stagedContentId,
+    sharedRange,
   }
   const branchProps: Partial<Record<Breakpoint, ReactNode>> = {}
   if (persistentHost === null) {
@@ -1423,29 +1428,17 @@ function CompositionStage({ studio }: AdaptiveBuilderInnerStageProps) {
       branchProps[bp] =
         tier.effectivePair === null
           ? null
-          : sharedRange
-            ? renderOverlayShell(tier.effectivePair, stageCtx, {
-                titleOverride: "Focus block",
-                descriptionOverride: "Select a start and end time.",
-                triggerChildren: (
-                  <TimeRangePickerValue placeholder="Pick range" />
-                ),
-                hideFooter: true,
-                bodyOverride: <RangePanel />,
-              })
-            : renderTierPair(tier.effectivePair, stageCtx)
+          : renderTierPair(tier.effectivePair, stageCtx)
     }
   }
-  const stagedContentId =
-    activePair !== null &&
-    (externalStagedContentIds.has(activePair.content.id) ||
-      (activePair.content.id === "time-range-picker" &&
-        (sharedRange || activePair.staged)))
+  const summaryId =
+    activePair?.content.id === "time-range-picker" &&
+    (sharedRange || activePair.staged)
       ? activePair.content.id
-      : ([...externalStagedContentIds][0] ?? null)
+      : stagedContentId
   const stagedSummary =
-    stagedContentId !== null
-      ? getStagedSummaryForContent(stagedContentId, staged)
+    summaryId !== undefined
+      ? getStagedSummaryForContent(summaryId, staged)
       : null
 
   return (
