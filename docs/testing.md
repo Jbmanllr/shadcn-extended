@@ -77,6 +77,9 @@ For an allowed change that the floor would flag, use a `Quality-change: <file or
 | GR13 · Extra elements and client calculations for placement conflicts                 | ADR ceiling 0 each (Grid 0)                                                                   | `pnpm test:unit layout`                                                                      | T1                                        |
 | GR14 · Extra elements and client calculations for asymmetric guide insets             | ADR ceiling 0 each (Grid 0)                                                                   | `pnpm test:unit layout`                                                                      | T1                                        |
 | GR15 · Client geometry reads and observers with detection absent                      | ADR ceiling 0 each (Grid 0)                                                                   | `pnpm test:browser layout` and `pnpm test:browser:webkit layout`                             | Merge gate, T2                            |
+| GR16 · Collection walks per Grid render                                               | ADR ceiling 1 (Grid 1)                                                                        | `pnpm test:unit layout`                                                                      | T1                                        |
+| GR17 · Application walks per Grid render                                              | ADR ceiling 1 (Grid 1)                                                                        | `pnpm test:unit layout`                                                                      | T1                                        |
+| GR18 · Application walks when no child needs an update                                | ADR ceiling 0 (Grid 0)                                                                        | `pnpm test:unit layout`                                                                      | T1                                        |
 | GI1 · Live resize observers per enabled grid                                          | ADR ceiling 1 (GridIntersections 1)                                                           | `pnpm test:browser layout` and `pnpm test:browser:webkit layout`                             | Merge gate, T2                            |
 | GI2 · Observers owned by an individual cell                                           | ADR ceiling 0 (GridIntersections 0)                                                           | `pnpm test:browser layout` and `pnpm test:browser:webkit layout`                             | Merge gate, T2                            |
 | GI3 · Observers, reads, calculations and marks added by a duplicate                   | ADR ceiling 0 each (GridIntersections 0)                                                      | `pnpm test:browser layout` and `pnpm test:browser:webkit layout`                             | Merge gate, T2                            |
@@ -117,13 +120,7 @@ Promoted into [Enforced](#enforced) (`GR1`–`GR15`). [ADR-0032](adr/0032-grid-g
 
 ### Planned Grid traversal limits
 
-[ADR-0039](adr/0039-grid-declaration-order.md) assigns child traversal to the base Grid declaration module. These limits are pending. Promote them to [Enforced](#enforced) once the unit tests count visits and the register checker verifies the rows.
-
-| Dimension                                              | Ceiling | Planned command         | Tier |
-| ------------------------------------------------------ | ------- | ----------------------- | ---- |
-| GR16 · Collection walks per Grid render                | 1       | `pnpm test:unit layout` | T1   |
-| GR17 · Application walks per Grid render               | 1       | `pnpm test:unit layout` | T1   |
-| GR18 · Application walks when no child needs an update | 0       | `pnpm test:unit layout` | T1   |
+Promoted into [Enforced](#enforced) (`GR16`–`GR18`). [ADR-0039](adr/0039-grid-declaration-order.md) assigns child traversal to the base Grid declaration module. The [T1 traversal tests](../tests/unit/layout/grid-declarations.test.tsx) measured one collection per Grid render. Application fell from two walks to one for combined changes and from one to zero for an opaque group alone. Plain cells and an unbound mark also need zero applications. The controls add an array read, an element inspection or a full walk in each phase.
 
 Count visits that inspect or transform the original child tree. Exclude planning over collected data and ordinary output assembly. Check at least three Grids independently, including plain cells, an opaque group alone, a mark needing no binding, clipping alone, competing marks and combined changes. Detect an extra visit inside a walk as well as an extra walk. Give each counter a failing control. Check unchanged branch identity separately. Review for added work or allocations per cell, including extra placement resolution or a second set of order records.
 
@@ -136,7 +133,7 @@ First reproduce both failures at `66ce8b96` through the public Grid. Fix them an
 
 #### During consolidation
 
-Use the public Grid in Chromium and WebKit. Retain the [existing regression cases](testing/grid-parity.md#grid-line-and-mark-priority-regressions) and check these transitions separately.
+The [Grid Declaration Order tests](../tests/components/layout/grid-declarations.test.tsx) use the public Grid in Chromium and WebKit. Retain the [existing regression cases](testing/grid-parity.md#grid-line-and-mark-priority-regressions) and check these transitions separately.
 
 - Mix text, keyed fragments reusing local keys, an opaque group and a direct solid cell spanning columns 3 and 4. Resize from four columns to two and back. Both starts release and recover together. Only the intended cell clips the guide when eligible. Check fallback guides with and without `guideRows`.
 - At fixed geometry, remove the first of two competing marks. The next eligible mark wins. Check GI15–GI17 independently of resize work. Keep the same input node, edited value, focus and selection. Repeat with a static layout whose only responsive child is a mark.

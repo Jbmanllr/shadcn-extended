@@ -1,6 +1,6 @@
 # ADR-0039: Keep Grid Declaration Order through planning and rendering
 
-Accepted on 2026-12-15 as an amendment to [ADR-0022](0022-shared-path-cost-contracts.md#shared-paths). Implementation and [traversal checks](../testing.md#planned-grid-traversal-limits) are pending.
+Accepted on 2026-12-15 as an amendment to [ADR-0022](0022-shared-path-cost-contracts.md#shared-paths). The [declaration module](../../registry/shadcn/ui/layout/grid/grid-declarations.ts) implements this decision. The [traversal checks](../testing.md#planned-grid-traversal-limits) run at T1.
 
 At `66ce8b96`, Grid can walk its children four times. Given text, cell A, a mark, a component returning several cells and cell B, B is the fourth layout item and the second direct Grid Cell. Both positions are correct. Independent walks require each caller to know which children the others counted.
 

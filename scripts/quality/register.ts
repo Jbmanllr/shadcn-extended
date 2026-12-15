@@ -15,6 +15,7 @@ export const pathsAdrs = [
   "docs/adr/0035-corner-mark-cost-contract.md",
   "docs/adr/0036-grid-intersection-cost-contract.md",
   "docs/adr/0038-isolated-cli-install-verification.md",
+  "docs/adr/0039-grid-declaration-order.md",
 ] as const
 
 const overflowIds = Object.keys(overflowLimits)
@@ -255,6 +256,19 @@ export function registerProblems({
       row.tier !== "T1"
     ) {
       errors.push(`${id} requires focused commands and tier`)
+    }
+  }
+
+  for (const id of ["GR16", "GR17", "GR18"] as const) {
+    if (
+      !rows.some(
+        (row) =>
+          row.id === id && row.enforced && row.value === gridRenderCeilings[id],
+      )
+    ) {
+      errors.push(
+        `${id} requires an enforced row matching the traversal counter`,
+      )
     }
   }
 
