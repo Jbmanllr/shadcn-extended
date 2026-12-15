@@ -7,12 +7,10 @@ import {
   TEMPORAL_FORBIDDEN_PACKAGES,
 } from "./capability-isolation.mjs"
 import {
-  extractCssRuleBlocks,
-  normalizeCssDeclarationValue,
-  normalizeCssFragment,
-  parseCssDeclarationMap,
-  splitTopLevelCssSelectors,
-  stripCssComments,
+  flattenManifestCss,
+  hasIndexedCssSelector,
+  indexStylesheetRules,
+  verifyStylesheetRule,
 } from "./css-syntax.mjs"
 import { FORBIDDEN_PACKAGES } from "./registry-scan.mjs"
 import {
@@ -202,36 +200,17 @@ const DRAWER_ENDING_STYLE_CSS_RULE = Object.freeze({
 })
 
 function requiredCssRulesFromItem(item) {
-  const rules = []
-  const visit = (obj, atRules) => {
-    for (const [key, val] of Object.entries(obj ?? {})) {
-      if (!val || typeof val !== "object" || Array.isArray(val)) continue
-      if (key.trim().startsWith("@")) {
-        visit(val, [...atRules, key.trim()])
-        continue
-      }
-      const flat = Object.fromEntries(
-        Object.entries(val).filter(([, v]) => typeof v === "string"),
-      )
-      if (Object.keys(flat).length > 0) {
-        const frozenAtRules =
-          atRules.length > 0 ? Object.freeze(atRules) : undefined
-        const frozenDeclarations = Object.freeze(flat)
-        const selectors = splitTopLevelCssSelectors(key)
-        for (const selector of selectors.length > 0 ? selectors : [key]) {
-          rules.push(
-            Object.freeze({
-              ...(frozenAtRules ? { atRules: frozenAtRules } : {}),
-              selector,
-              declarations: frozenDeclarations,
-            }),
-          )
-        }
-      }
-    }
-  }
-  visit(item?.css, [])
-  return Object.freeze(rules)
+  return Object.freeze(
+    flattenManifestCss(item?.css).map((rule) =>
+      Object.freeze({
+        ...(rule.atRules.length > 0
+          ? { atRules: Object.freeze([...rule.atRules]) }
+          : {}),
+        selector: rule.rawSelector,
+        declarations: Object.freeze(Object.fromEntries(rule.declarations)),
+      }),
+    ),
+  )
 }
 
 const MULTI_STYLE_ISOLATED_OVERLAY_TARGETS = [
@@ -251,91 +230,36 @@ const ZERO_DEP_STOCK_HOST_FORBIDDEN_ITEMS = [
   "toolbar",
 ]
 
-function normalizeCssMatchKey(fragment) {
-  return normalizeCssFragment(fragment).replaceAll("'", '"')
-}
-
-function normalizeCssMatchDeclarationValue(value) {
-  return normalizeCssDeclarationValue(value).replaceAll("'", '"').toLowerCase()
-}
-
-function filterConditionalAtRules(atRules) {
-  return atRules
-    .filter((rule) => !/^@layer\b/i.test(rule))
-    .map((rule) => normalizeCssMatchKey(rule).toLowerCase())
-}
-
 export function validateInstalledConsumerCss(
   cssSource,
   { requiredCssRules = [], forbiddenCssSelectors = [] } = {},
 ) {
   const errors = []
-  const blocks = extractCssRuleBlocks(stripCssComments(cssSource))
-  const declsByRuleKey = new Map()
-  const ruleCounts = new Map()
-  const presentSelectors = new Set()
-
-  for (const { prelude, directDecls, atRules } of blocks) {
-    const parsedDecls = parseCssDeclarationMap(directDecls)
-    const atKey = filterConditionalAtRules(atRules).join(" | ")
-    for (const sel of splitTopLevelCssSelectors(prelude)) {
-      const normalizedSel = normalizeCssMatchKey(sel)
-      presentSelectors.add(normalizedSel)
-      const ruleKey = `${atKey} :: ${normalizedSel}`
-      ruleCounts.set(ruleKey, (ruleCounts.get(ruleKey) ?? 0) + 1)
-      let merged = declsByRuleKey.get(ruleKey)
-      if (!merged) {
-        merged = new Map()
-        declsByRuleKey.set(ruleKey, merged)
-      }
-      for (const [prop, val] of parsedDecls) {
-        merged.set(prop, val.replaceAll("'", '"').toLowerCase())
-      }
-    }
-  }
+  const stylesheetIndex = indexStylesheetRules(cssSource, {
+    matchMode: "consumer",
+  })
 
   for (const rule of requiredCssRules) {
-    const expectedAtKey = filterConditionalAtRules(rule.atRules ?? []).join(
-      " | ",
-    )
-    const context = expectedAtKey ? ` inside ${expectedAtKey}` : ""
-    const expectedSelectors = splitTopLevelCssSelectors(rule.selector)
-    for (const expectedSelector of expectedSelectors.length > 0
-      ? expectedSelectors
-      : [rule.selector]) {
-      const normalizedSel = normalizeCssMatchKey(expectedSelector)
-      const ruleKey = `${expectedAtKey} :: ${normalizedSel}`
-      const actualDecls = declsByRuleKey.get(ruleKey)
-      if (!actualDecls) {
+    for (const issue of verifyStylesheetRule(stylesheetIndex, rule)) {
+      const context = issue.atKey ? ` inside ${issue.atKey}` : ""
+      if (issue.kind === "missing") {
         errors.push(
-          `Consumer CSS missing required selector "${expectedSelector}"${context}.`,
+          `Consumer CSS missing required selector "${issue.selector}"${context}.`,
         )
-        continue
-      }
-      const copyCount = ruleCounts.get(ruleKey) ?? 0
-      if (copyCount > 1) {
+      } else if (issue.kind === "duplicate") {
         errors.push(
-          `Consumer CSS contains duplicate rule (${copyCount} copies) for selector "${expectedSelector}"${context}.`,
+          `Consumer CSS contains duplicate rule (${issue.copyCount} copies) for selector "${issue.selector}"${context}.`,
         )
-      }
-      for (const [prop, expectedVal] of Object.entries(
-        rule.declarations ?? {},
-      )) {
-        const actualVal = actualDecls.get(prop.toLowerCase())
-        const normalizedExpected =
-          normalizeCssMatchDeclarationValue(expectedVal)
-        if (actualVal !== normalizedExpected) {
-          errors.push(
-            `Consumer CSS declaration "${prop}" on "${expectedSelector}"${context} expected "${normalizedExpected}", got ${actualVal === undefined ? "missing" : `"${actualVal}"`}.`,
-          )
-        }
+      } else {
+        errors.push(
+          `Consumer CSS declaration "${issue.property}" on "${issue.selector}"${context} expected "${issue.expected}", got ${issue.actual === undefined ? "missing" : `"${issue.actual}"`}.`,
+        )
       }
     }
   }
 
   for (const forbiddenSelector of forbiddenCssSelectors) {
-    const normalizedForbidden = normalizeCssMatchKey(forbiddenSelector)
-    if (presentSelectors.has(normalizedForbidden)) {
+    if (hasIndexedCssSelector(stylesheetIndex, forbiddenSelector)) {
       errors.push(
         `Consumer CSS contains forbidden selector "${forbiddenSelector}".`,
       )

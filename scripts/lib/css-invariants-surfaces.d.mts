@@ -1,3 +1,5 @@
+import type { StylesheetRuleIndex } from "./css-syntax.mjs"
+
 export declare function readOverlayManifests<T>(read: (relPath: string) => T): {
   readonly adaptiveOverlayCssManifest: T
   readonly drawerKeyboardShellManifest: T
@@ -8,7 +10,7 @@ export declare function validateSplitSurfaceCssGovernance(options?: {
   readonly adaptiveOverlayCssManifest?: Record<string, unknown> | undefined
   readonly drawerKeyboardShellManifest?: Record<string, unknown> | undefined
   readonly alertDrawerOverlayManifest?: Record<string, unknown> | undefined
-  readonly indexCssSource?: string | undefined
+  readonly indexCssSource?: string | StylesheetRuleIndex | undefined
   readonly adaptiveOverlayCssManifestPath?: string | undefined
   readonly drawerKeyboardShellManifestPath?: string | undefined
   readonly alertDrawerOverlayManifestPath?: string | undefined

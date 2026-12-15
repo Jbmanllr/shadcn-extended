@@ -1,4 +1,5 @@
 import type ts from "typescript"
+import type { StylesheetRuleIndex } from "./css-syntax.mjs"
 import type { ModuleReference } from "./registry-scan.mjs"
 
 export interface RscSourceEntry {
@@ -42,7 +43,7 @@ export declare function validateStockFirstZeroRestyle(
 
 export declare function validateManifestCssMirrorSync(
   manifestEntries: readonly ManifestItemEntry[],
-  indexCssSource: string,
+  indexCssSource: string | StylesheetRuleIndex,
   options?: {
     readonly indexCssPath?: string | undefined
   },

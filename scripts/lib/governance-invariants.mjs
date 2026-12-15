@@ -4,8 +4,6 @@ import ts from "typescript"
 import {
   collectDestructuredPaths,
   collectFileImports,
-  findForbiddenThemeSelectorsInManifestCss,
-  findForbiddenThemeTokensInManifestCss,
   getLineNumber,
   getMemberKey,
   isStringChunkNode,
@@ -16,12 +14,11 @@ import {
   unwrapEnclosingTypeWrappers,
 } from "./ast-inspector.mjs"
 import {
-  extractCssRuleBlocks,
-  normalizeCssDeclarationValue,
-  normalizeCssFragment,
-  parseCssDeclarationMap,
-  splitTopLevelCssSelectors,
-  stripCssComments,
+  findForbiddenThemeSelectorsInManifestCss,
+  findForbiddenThemeTokensInManifestCss,
+  flattenManifestCss,
+  indexStylesheetRules,
+  verifyStylesheetRule,
 } from "./css-syntax.mjs"
 import {
   collectModuleSpecifierSites,
@@ -574,83 +571,15 @@ export function validateStockFirstZeroRestyle(
   return errors
 }
 
-function flattenManifestCssRules(cssObj, atRules = []) {
-  if (!cssObj || typeof cssObj !== "object" || Array.isArray(cssObj)) {
-    return []
-  }
-  const rules = []
-  for (const [key, value] of Object.entries(cssObj)) {
-    if (!value || typeof value !== "object" || Array.isArray(value)) {
-      continue
-    }
-    const trimmedKey = key.trim()
-    if (trimmedKey.startsWith("@")) {
-      rules.push(
-        ...flattenManifestCssRules(value, [
-          ...atRules,
-          normalizeCssFragment(trimmedKey),
-        ]),
-      )
-      continue
-    }
-    const directDecls = []
-    const nestedEntries = {}
-    let hasNested = false
-    for (const [prop, propVal] of Object.entries(value)) {
-      if (propVal && typeof propVal === "object" && !Array.isArray(propVal)) {
-        nestedEntries[prop] = propVal
-        hasNested = true
-      } else if (typeof propVal === "string" || typeof propVal === "number") {
-        directDecls.push([
-          prop.trim().toLowerCase(),
-          normalizeCssDeclarationValue(propVal),
-        ])
-      }
-    }
-    if (directDecls.length > 0) {
-      for (const selector of splitTopLevelCssSelectors(trimmedKey)) {
-        rules.push({
-          atRules,
-          rawSelector: selector,
-          normalizedSelector: normalizeCssFragment(selector),
-          declarations: directDecls,
-        })
-      }
-    }
-    if (hasNested) {
-      rules.push(...flattenManifestCssRules(nestedEntries, atRules))
-    }
-  }
-  return rules
-}
-
 export function validateManifestCssMirrorSync(
   manifestEntries,
   indexCssSource,
   { indexCssPath = "src/index.css" } = {},
 ) {
   const errors = []
-  const strippedIndexCss = stripCssComments(indexCssSource)
-  const indexBlocks = extractCssRuleBlocks(strippedIndexCss)
-  const indexDeclsByKey = new Map()
-  const indexRuleCounts = new Map()
-
-  for (const { prelude, directDecls, atRules } of indexBlocks) {
-    const parsedDecls = parseCssDeclarationMap(directDecls)
-    const atKey = atRules.join(" | ")
-    for (const sel of splitTopLevelCssSelectors(prelude)) {
-      const ruleKey = `${atKey} :: ${normalizeCssFragment(sel)}`
-      indexRuleCounts.set(ruleKey, (indexRuleCounts.get(ruleKey) ?? 0) + 1)
-      let merged = indexDeclsByKey.get(ruleKey)
-      if (!merged) {
-        merged = new Map()
-        indexDeclsByKey.set(ruleKey, merged)
-      }
-      for (const [prop, val] of parsedDecls) {
-        merged.set(prop, val)
-      }
-    }
-  }
+  const stylesheetIndex = indexStylesheetRules(indexCssSource, {
+    matchMode: "strict",
+  })
 
   for (const { relPath, item } of manifestEntries) {
     const relPosix = toPosixPath(relPath)
@@ -671,29 +600,21 @@ export function validateManifestCssMirrorSync(
       )
     }
 
-    for (const rule of flattenManifestCssRules(cssObj)) {
-      const atKey = rule.atRules.join(" | ")
-      const ruleKey = `${atKey} :: ${rule.normalizedSelector}`
-      const contextLabel =
-        rule.atRules.length > 0 ? ` inside ${rule.atRules.join(" > ")}` : ""
-      const mirroredDecls = indexDeclsByKey.get(ruleKey)
-      if (!mirroredDecls) {
-        errors.push(
-          `[non-modal-has-css-sync] ${indexCssPath} is missing manifest CSS selector "${rule.rawSelector}"${contextLabel} from ${relPosix} (outside comments).`,
-        )
-        continue
-      }
-      const copyCount = indexRuleCounts.get(ruleKey) ?? 0
-      if (copyCount > 1) {
-        errors.push(
-          `[non-modal-has-css-sync] ${indexCssPath} contains duplicate rule (${copyCount} copies) for manifest CSS selector "${rule.rawSelector}"${contextLabel} from ${relPosix}.`,
-        )
-      }
-      for (const [prop, expectedVal] of rule.declarations) {
-        const actualVal = mirroredDecls.get(prop)
-        if (actualVal !== expectedVal) {
+    for (const rule of flattenManifestCss(cssObj)) {
+      for (const issue of verifyStylesheetRule(stylesheetIndex, rule)) {
+        const contextLabel =
+          issue.atRules.length > 0 ? ` inside ${issue.atRules.join(" > ")}` : ""
+        if (issue.kind === "missing") {
           errors.push(
-            `[non-modal-has-css-sync] ${indexCssPath} declaration "${prop}" on "${rule.rawSelector}"${contextLabel} drifted from ${relPosix} (expected "${expectedVal}", got ${actualVal === undefined ? "missing" : `"${actualVal}"`}).`,
+            `[non-modal-has-css-sync] ${indexCssPath} is missing manifest CSS selector "${issue.selector}"${contextLabel} from ${relPosix} (outside comments).`,
+          )
+        } else if (issue.kind === "duplicate") {
+          errors.push(
+            `[non-modal-has-css-sync] ${indexCssPath} contains duplicate rule (${issue.copyCount} copies) for manifest CSS selector "${issue.selector}"${contextLabel} from ${relPosix}.`,
+          )
+        } else {
+          errors.push(
+            `[non-modal-has-css-sync] ${indexCssPath} declaration "${issue.property}" on "${issue.selector}"${contextLabel} drifted from ${relPosix} (expected "${issue.expected}", got ${issue.actual === undefined ? "missing" : `"${issue.actual}"`}).`,
           )
         }
       }

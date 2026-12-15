@@ -14,7 +14,10 @@ import {
   loadBuiltRegistryItemsMap,
   validateCapabilityIsolation,
 } from "./lib/capability-isolation.mjs"
-import { serializeManifestCssTree } from "./lib/css-syntax.mjs"
+import {
+  indexStylesheetRules,
+  serializeManifestCssTree,
+} from "./lib/css-syntax.mjs"
 import { validateManifestCssMirrorSync } from "./lib/governance-invariants.mjs"
 import { signalProcessGroup } from "./lib/process-group.mjs"
 import {
@@ -986,7 +989,10 @@ async function verifyIsolatedCapabilityInstall({
         path.join(fixtureDir, "src", "index.css"),
         "utf8",
       )
-      const cssErrors = validateInstalledConsumerCss(consumerCss, {
+      const consumerCssIndex = indexStylesheetRules(consumerCss, {
+        matchMode: "consumer",
+      })
+      const cssErrors = validateInstalledConsumerCss(consumerCssIndex, {
         requiredCssRules,
         forbiddenCssSelectors,
       })
@@ -1015,6 +1021,7 @@ async function verifyIsolatedCapabilityInstall({
           }
         }
         const manualParts = [initialCss ?? ""]
+        const builtCssEntries = []
         for (const { entryName, builtItem } of builtItems) {
           if (builtItem.cssVars && Object.keys(builtItem.cssVars).length > 0) {
             cssErrors.push(
@@ -1023,14 +1030,20 @@ async function verifyIsolatedCapabilityInstall({
           }
           if (builtItem.css && Object.keys(builtItem.css).length > 0) {
             manualParts.push(serializeManifestCssTree(builtItem.css))
-            cssErrors.push(
-              ...validateManifestCssMirrorSync(
-                [{ relPath: `${entryName}.json`, item: builtItem }],
-                consumerCss,
-                { indexCssPath: "src/index.css" },
-              ),
-            )
+            builtCssEntries.push({
+              relPath: `${entryName}.json`,
+              item: builtItem,
+            })
           }
+        }
+        if (builtCssEntries.length > 0) {
+          cssErrors.push(
+            ...validateManifestCssMirrorSync(
+              builtCssEntries,
+              consumerCssIndex,
+              { indexCssPath: "src/index.css" },
+            ),
+          )
         }
         const manualCombined = `${manualParts.join("\n")}\n`
         cssErrors.push(

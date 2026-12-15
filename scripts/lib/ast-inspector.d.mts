@@ -86,19 +86,6 @@ export interface ClassBranchEntry {
   readonly sources: readonly ts.Node[]
 }
 
-export interface ForbiddenThemeSelectorHit {
-  readonly token: string
-  readonly selector: string
-  readonly atRules: readonly string[]
-}
-
-export interface ForbiddenThemeTokenHit {
-  readonly kind: "at-rule" | "token"
-  readonly token: string
-  readonly selector: string
-  readonly atRules: readonly string[]
-}
-
 export declare function getLineNumber(
   sourceFile: ts.SourceFile,
   node: ts.Node,
@@ -163,12 +150,3 @@ export declare function collectLexicalClassBranches(
     readonly getSignature?: ((branch: ClassBranchEntry) => string) | undefined
   },
 ): ClassBranchEntry[]
-export declare function findForbiddenThemeSelectorsInManifestCss(
-  cssObj: unknown,
-  atRules?: readonly string[],
-): ForbiddenThemeSelectorHit[]
-export declare function findForbiddenThemeTokensInManifestCss(
-  cssObj: unknown,
-  atRules?: readonly string[],
-  parentSelector?: string,
-): ForbiddenThemeTokenHit[]
