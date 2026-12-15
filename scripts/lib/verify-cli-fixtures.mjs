@@ -480,6 +480,37 @@ export function planIsolatedFixtures({
     ? available.filter(({ name }) => names.has(name))
     : available
   const filesByRoot = new Map()
+  const basenamesByRule = new Map()
+
+  function planBasenames(roots, basenameRoots, includeUtilsWhenZeroDep) {
+    // Install order matters for steps, but ordinary file rules use a set of roots.
+    const itemNames = (basenameRoots ?? [...roots]).toSorted()
+    const requiredRoots = itemNames.filter((name) => roots.has(name))
+    const key = JSON.stringify([
+      itemNames,
+      requiredRoots,
+      Boolean(includeUtilsWhenZeroDep),
+    ])
+    const cached = basenamesByRule.get(key)
+    if (cached) return cached
+
+    const required = new Set()
+    for (const root of requiredRoots) {
+      for (const base of filesByRoot.get(root).basenames) required.add(base)
+    }
+    const plan = {
+      requiredBasenames: [...required].sort((a, b) => a.localeCompare(b, "en")),
+      forbiddenBasenames: deriveForbiddenBasenames(
+        itemNames,
+        itemsByName,
+        required,
+        includeUtilsWhenZeroDep,
+      ),
+    }
+    basenamesByRule.set(key, plan)
+    return plan
+  }
+
   return selected.map(
     ({
       basenameRoots,
@@ -488,7 +519,6 @@ export function planIsolatedFixtures({
       ...fixture
     }) => {
       const roots = new Set(fixture.installSteps.flat())
-      const required = new Set()
       const stock = new Set()
       const extended = new Set()
       for (const root of roots) {
@@ -498,23 +528,16 @@ export function planIsolatedFixtures({
         const files = filesByRoot.get(root)
         for (const base of files.stock) stock.add(base)
         for (const base of files.extended) extended.add(base)
-        if (!basenameRoots || basenameRoots.includes(root)) {
-          for (const base of files.basenames) required.add(base)
-        }
       }
+      const plan = planBasenames(roots, basenameRoots, includeUtilsWhenZeroDep)
       const requiredBasenames = fixture.expectZeroNewFiles
         ? []
-        : [...required].sort((a, b) => a.localeCompare(b, "en"))
+        : plan.requiredBasenames
       return {
         ...fixture,
         requiredBasenames,
         pairedBasenames: stock.intersection(extended),
-        forbiddenBasenames: deriveForbiddenBasenames(
-          basenameRoots ?? [...roots],
-          itemsByName,
-          required,
-          includeUtilsWhenZeroDep,
-        ),
+        forbiddenBasenames: plan.forbiddenBasenames,
         forbidIconImportsInBasenames:
           forbidIconImportsInBasenames === "required"
             ? requiredBasenames

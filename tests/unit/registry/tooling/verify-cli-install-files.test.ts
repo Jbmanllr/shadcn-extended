@@ -108,6 +108,42 @@ it("resolves only the selected roots once for aliases, styles and cross-tier ste
   ])
 })
 
+it("reads forbidden peer files once across variants with the same basename rules", () => {
+  const peer = {
+    get files() {
+      return [{ path: "peer.ts" }]
+    },
+  }
+  const reads = vi.spyOn(peer, "files", "get")
+  const itemsByName = new Map([
+    ["use-staged-value", { files: [{ path: "use-staged-value.ts" }] }],
+    ["peer", peer],
+  ])
+  const installSteps = [["use-staged-value"]] as const
+  const available = [
+    { name: "standard", installSteps },
+    { name: "tilde", installSteps, aliasMode: "tilde" },
+    { name: "vega", installSteps, style: "base-vega" },
+  ] as const
+  const fixtures = planIsolatedFixtures({ available, itemsByName })
+  expect(reads).toHaveBeenCalledTimes(1)
+  for (const fixture of fixtures) {
+    expect(fixture.forbiddenBasenames).toContain("peer.ts")
+    expect(fixture.forbiddenBasenames).not.toContain("utils.ts")
+  }
+  itemsByName.set("peer", { files: [{ path: "changed.ts" }] })
+  const [ordinary, strict] = planIsolatedFixtures({
+    itemsByName,
+    available: [
+      available[0],
+      { name: "strict", installSteps, includeUtilsWhenZeroDep: true },
+    ],
+  })
+  expect(ordinary.forbiddenBasenames).toContain("changed.ts")
+  expect(ordinary.forbiddenBasenames).not.toContain("utils.ts")
+  expect(strict.forbiddenBasenames).toContain("utils.ts")
+})
+
 it("pairs stock dependencies with direct extended targets across all steps in either order, once per root and only within one fixture", () => {
   const resolve = vi.spyOn(isolation, "resolveTransitiveRegistryGraph")
   const available = [
