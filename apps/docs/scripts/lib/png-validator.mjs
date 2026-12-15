@@ -62,7 +62,8 @@ export function validatePngBuffer(buffer) {
     }
 
     const length = buffer.readUInt32BE(offset)
-    const type = buffer.subarray(offset + 4, offset + 8).toString("ascii")
+    // Latin-1 preserves every byte. ASCII would drop the high bit of each one.
+    const type = buffer.toString("latin1", offset + 4, offset + 8)
     const dataStart = offset + 8
     const dataEnd = dataStart + length
     const crcOffset = dataEnd
