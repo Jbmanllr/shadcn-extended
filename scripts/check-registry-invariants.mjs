@@ -8,6 +8,10 @@ import {
   discoverManifestPaths,
   validateRegistryJsonFreshness,
 } from "./build-registry.mjs"
+import {
+  buildInstallationGraph,
+  stockUiInventory,
+} from "./dependency-graph.mjs"
 import { validateCapabilityIsolation } from "./lib/capability-isolation.mjs"
 import {
   validateCoreManifestPurity,
@@ -51,7 +55,6 @@ import {
   ALLOWED_REACT_PACKAGES,
   BARREL_FILENAMES,
   collectModuleSpecifierSites,
-  detectDependencyCycles,
   readRegistryFileSpecifiers,
   FORBIDDEN_PACKAGES,
   getNpmPackageName,
@@ -100,7 +103,6 @@ const rootDir = ROOT_DIR
 const registryDir = REGISTRY_DIR
 const registryCoreDir = REGISTRY_CORE_DIR
 const registryShadcnDir = REGISTRY_SHADCN_DIR
-const stockUiDir = path.join(rootDir, "src", "components", "ui")
 const stockHooksDir = path.join(rootDir, "src", "hooks")
 const lockfilePath = path.join(rootDir, "pnpm-lock.yaml")
 
@@ -870,17 +872,13 @@ export function validateManifestDependencySync(
   { rootDir: scanRootDir = rootDir, stockUiNames = new Set(), ...cache } = {},
 ) {
   const sources = { rootDir: scanRootDir || ".", ...cache }
-  const errors = []
-  const itemByName = new Map()
+  const { itemByName, edges, errors } = buildInstallationGraph(
+    items,
+    stockUiNames,
+  )
   const aliasToOwner = new Map()
   const nonEntryUiAliases = collectNonEntryUiAliases(items)
-  const internalDepsGraph = new Map()
-
-  for (const item of items) {
-    if (typeof item?.name !== "string") {
-      continue
-    }
-    itemByName.set(item.name, item)
+  for (const item of itemByName.values()) {
     for (const file of item.files ?? []) {
       if (typeof file?.path !== "string") {
         continue
@@ -899,82 +897,30 @@ export function validateManifestDependencySync(
     }
   }
 
-  for (const item of items) {
-    if (typeof item?.name !== "string") {
-      continue
-    }
-    const declaredInternalDeps = new Set()
-    const declaredHostDeps = new Set()
-
-    for (const regDep of item.registryDependencies ?? []) {
-      if (typeof regDep !== "string") {
-        continue
-      }
-      if (regDep.startsWith(INTERNAL_GITHUB_PREFIX)) {
-        const targetName = regDep.slice(INTERNAL_GITHUB_PREFIX.length)
-        if (!itemByName.has(targetName)) {
-          errors.push(
-            `Manifest "${item.name}" references unknown internal registryDependency "${regDep}"`,
-          )
-        } else {
-          declaredInternalDeps.add(targetName)
-        }
-      } else if (itemByName.has(regDep)) {
-        errors.push(
-          `Manifest "${item.name}" lists internal item "${regDep}" without "${INTERNAL_GITHUB_PREFIX}" prefix`,
-        )
-      } else if (
-        regDep.startsWith("http://") ||
-        regDep.startsWith("https://")
-      ) {
-        errors.push(
-          `Manifest "${item.name}" declares external URL registryDependency "${regDep}" (checked-in source manifests must use bare host names or "${INTERNAL_GITHUB_PREFIX}<item>")`,
-        )
-      } else {
-        declaredHostDeps.add(regDep)
-      }
-    }
-
-    internalDepsGraph.set(item.name, [...declaredInternalDeps])
-
-    if (item.type === "registry:lib") {
+  for (const item of itemByName.values()) {
+    const {
+      internal: declaredInternalDeps,
+      host: declaredHostDeps,
+      packages: declaredNpmDeps,
+    } = edges.get(item.name)
+    if (item.type === "registry:lib" || item.type === "registry:hook") {
       for (const internalDep of declaredInternalDeps) {
-        const depItem = itemByName.get(internalDep)
+        const dependency = itemByName.get(internalDep)
         if (
-          depItem?.type === "registry:ui" ||
-          depItem?.type === "registry:hook" ||
-          depItem?.type === "registry:component" ||
-          depItem?.type === "registry:style"
+          dependency.type === "registry:ui" ||
+          dependency.type === "registry:component" ||
+          dependency.type === "registry:style" ||
+          (dependency.type === "registry:hook" && item.type === "registry:lib")
         ) {
           errors.push(
-            `Layer violation: registry:lib manifest "${item.name}" must not declare ${depItem.type} dependency "${INTERNAL_GITHUB_PREFIX}${internalDep}"`,
+            `Layer violation: ${item.type} manifest "${item.name}" must not declare ${dependency.type} dependency "${INTERNAL_GITHUB_PREFIX}${internalDep}"`,
           )
         }
       }
       for (const hostDep of declaredHostDeps) {
         if (stockUiNames.has(hostDep)) {
           errors.push(
-            `Layer violation: registry:lib manifest "${item.name}" must not declare stock host UI dependency "${hostDep}"`,
-          )
-        }
-      }
-    } else if (item.type === "registry:hook") {
-      for (const internalDep of declaredInternalDeps) {
-        const depItem = itemByName.get(internalDep)
-        if (
-          depItem?.type === "registry:ui" ||
-          depItem?.type === "registry:component" ||
-          depItem?.type === "registry:style"
-        ) {
-          errors.push(
-            `Layer violation: registry:hook manifest "${item.name}" must not declare ${depItem.type} dependency "${INTERNAL_GITHUB_PREFIX}${internalDep}"`,
-          )
-        }
-      }
-      for (const hostDep of declaredHostDeps) {
-        if (stockUiNames.has(hostDep)) {
-          errors.push(
-            `Layer violation: registry:hook manifest "${item.name}" must not declare stock host UI dependency "${hostDep}"`,
+            `Layer violation: ${item.type} manifest "${item.name}" must not declare stock host UI dependency "${hostDep}"`,
           )
         }
       }
@@ -1000,12 +946,6 @@ export function validateManifestDependencySync(
         }
       }
     }
-
-    const declaredNpmDeps = new Set(
-      [...(item.dependencies ?? []), ...(item.devDependencies ?? [])].map(
-        getNpmPackageName,
-      ),
-    )
 
     const importedInternalDeps = new Set()
     const importedHostDeps = new Set()
@@ -1095,24 +1035,13 @@ export function validateManifestDependencySync(
     }
 
     for (const hostDep of declaredHostDeps) {
-      if (!stockUiNames.has(hostDep)) {
-        errors.push(
-          `Manifest "${item.name}" declares unknown host registryDependency "${hostDep}" (not found in src/components/ui/)`,
-        )
-      } else if (!importedHostDeps.has(hostDep)) {
+      if (stockUiNames.has(hostDep) && !importedHostDeps.has(hostDep)) {
         errors.push(
           `Manifest "${item.name}" declares unused host registryDependency "${hostDep}"`,
         )
       }
     }
   }
-
-  errors.push(
-    ...detectDependencyCycles(
-      internalDepsGraph,
-      "internal registryDependencies",
-    ),
-  )
 
   return errors
 }
@@ -1123,32 +1052,22 @@ export function runRegistryInvariants() {
   errors.push(...validateWorkspaceManifests(rootDir))
   errors.push(...validateLockfileForbiddenPackages(lockfilePath))
 
-  const stockBasenames = new Set(RESERVED_STOCK_FILENAMES)
-  const stockUiNames = new Set()
+  const {
+    basenames,
+    stockUiNames,
+    sources: stockSources,
+  } = stockUiInventory(rootDir)
+  const stockBasenames = new Set([...RESERVED_STOCK_FILENAMES, ...basenames])
   const stockClientAliases = new Set()
-  if (fs.existsSync(stockUiDir)) {
-    for (const entry of fs.readdirSync(stockUiDir, { withFileTypes: true })) {
-      if (entry.isFile()) {
-        stockBasenames.add(entry.name)
-        if (SOURCE_EXTENSIONS_RE.test(entry.name)) {
-          const uiName = stripSourceExtension(entry.name)
-          stockUiNames.add(uiName)
-          const stockFullPath = path.join(stockUiDir, entry.name)
-          const stockSource = fs.readFileSync(stockFullPath, "utf8")
-          if (
-            stockSource.includes("use client") &&
-            hasUseClientDirective(
-              parseSourceFile(
-                stockSource,
-                toPosixPath(path.relative(rootDir, stockFullPath)),
-                false,
-              ),
-            )
-          ) {
-            stockClientAliases.add(`@/components/ui/${uiName}`)
-          }
-        }
-      }
+  for (const { fullPath, uiName } of stockSources) {
+    const source = fs.readFileSync(fullPath, "utf8")
+    if (
+      source.includes("use client") &&
+      hasUseClientDirective(
+        parseSourceFile(source, toPosixPath(path.relative(rootDir, fullPath))),
+      )
+    ) {
+      stockClientAliases.add(`@/components/ui/${uiName}`)
     }
   }
   if (fs.existsSync(stockHooksDir)) {
