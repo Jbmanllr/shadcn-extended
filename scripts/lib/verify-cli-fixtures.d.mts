@@ -69,16 +69,6 @@ export type SmokeSourceFactory = (
   componentsJson: FixtureConfig["componentsJson"],
 ) => string
 
-export interface ZeroDepBarHookSpec {
-  readonly itemName: string
-  readonly files: readonly string[]
-  readonly peerFiles: readonly string[]
-}
-
-export function createZeroDepBarHookSpecs(registryObj: {
-  readonly items: readonly Record<string, unknown>[]
-}): readonly ZeroDepBarHookSpec[]
-
 export function validateInstalledConsumerCss(
   cssSource: string,
   options?: {
@@ -92,6 +82,7 @@ export function buildIsolatedCapabilityFixtures(options: {
     readonly styles?: readonly string[] | undefined
   }
   readonly mode: "t2" | "multi-style"
+  readonly fixtures?: readonly string[]
   readonly tier?: number | undefined
   readonly registryObj: {
     readonly items: readonly Record<string, unknown>[]

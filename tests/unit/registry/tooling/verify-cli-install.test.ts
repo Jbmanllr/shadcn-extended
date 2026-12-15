@@ -42,7 +42,6 @@ import {
 } from "../../../../scripts/lib/verify-cli-smoke-sources.mjs"
 import {
   buildIsolatedCapabilityFixtures,
-  createZeroDepBarHookSpecs,
   validateInstalledConsumerCss,
 } from "../../../../scripts/lib/verify-cli-fixtures.mjs"
 import {
@@ -424,12 +423,8 @@ describe("verify-cli-install helpers", () => {
     })
   })
 
-  it("plans t2 vs multi-style isolated capability fixtures for ZERO_DEP_BAR_HOOK_SPECS, isolated menu-list/nav-list/navbar, and combined navbar + nav-list without @/ leaks", () => {
+  it("plans t2 vs multi-style isolated capability fixtures for zero-dependency bar hooks, isolated menu-list/nav-list/navbar, and combined navbar + nav-list without @/ leaks", () => {
     const registryObj = assembleRegistryObject()
-    expect(
-      createZeroDepBarHookSpecs(registryObj).map((spec) => spec.itemName),
-    ).toEqual(["use-scroll-state", "use-nav-indicator", "use-virtual-keyboard"])
-
     const targets = {
       overlays: ["menu-list", "nav-list", "navbar", "scroll-progress"],
       hooks: ["use-nav-indicator", "use-scroll-state", "use-virtual-keyboard"],
@@ -460,6 +455,12 @@ describe("verify-cli-install helpers", () => {
       mode: "t2",
       tier: 3,
     })
+
+    expect(
+      t2Fixtures
+        .filter((f) => f.itemKind === "hook" && f.aliasMode === "standard")
+        .map((f) => f.installSteps[0][0]),
+    ).toEqual(["use-scroll-state", "use-nav-indicator", "use-virtual-keyboard"])
 
     // Zero-dep bar hooks: standard & tilde for use-scroll-state, use-nav-indicator, and use-virtual-keyboard
     for (const aliasMode of ["standard", "tilde"] as const) {

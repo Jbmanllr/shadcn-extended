@@ -373,30 +373,26 @@ function getItemBasenames(itemName, itemsByName) {
   return [`${itemName}.tsx`]
 }
 
-function deriveRequiredBasenames(itemNames, itemsByName) {
+function resolveRootFiles(itemName, itemsByName) {
+  const graph = resolveTransitiveRegistryGraph(itemName, itemsByName)
   const basenames = new Set()
-  for (const itemName of itemNames) {
-    const graph = resolveTransitiveRegistryGraph(itemName, itemsByName)
-    for (const internalName of graph.visitedInternal) {
-      for (const base of getItemBasenames(internalName, itemsByName)) {
-        basenames.add(base)
-      }
-    }
-    for (const depName of graph.registryDependencies) {
-      if (!itemsByName.has(depName)) {
-        basenames.add(`${depName}.tsx`)
-      }
+  for (const internalName of graph.visitedInternal) {
+    for (const base of getItemBasenames(internalName, itemsByName)) {
+      basenames.add(base)
     }
   }
-  return [...basenames].sort((a, b) => a.localeCompare(b, "en"))
+  for (const depName of graph.registryDependencies) {
+    if (!itemsByName.has(depName)) basenames.add(`${depName}.tsx`)
+  }
+  return basenames
 }
 
 function deriveForbiddenBasenames(
   itemNames,
   itemsByName,
-  { includeUtilsWhenZeroDep = false } = {},
+  requiredSet,
+  includeUtilsWhenZeroDep,
 ) {
-  const requiredSet = new Set(deriveRequiredBasenames(itemNames, itemsByName))
   const itemNameSet = new Set(itemNames)
   const forbidden = new Set()
 
@@ -454,21 +450,54 @@ function deriveForbiddenBasenames(
   return [...forbidden].sort((a, b) => a.localeCompare(b, "en"))
 }
 
-export function createZeroDepBarHookSpecs(registryObj) {
-  const itemsByName = buildRegistryItemsMap(registryObj)
-  return Object.freeze(
-    ZERO_DEP_BAR_HOOK_NAMES.map((itemName) => {
-      const files = Object.freeze(
-        deriveRequiredBasenames([itemName], itemsByName),
-      )
-      const peerFiles = Object.freeze(
-        deriveRequiredBasenames(
-          ZERO_DEP_BAR_HOOK_NAMES.filter((peer) => peer !== itemName),
+function planIsolatedFixtures(available, itemsByName, requested) {
+  const names = new Set(requested)
+  const availableNames = available.map((fixture) => fixture.name)
+  const unknown = [...names].filter((name) => !availableNames.includes(name))
+  if (unknown.length) {
+    throw new Error(
+      `Unknown --fixture name(s): ${unknown.join(", ")} (available: ${availableNames.join(", ")})`,
+    )
+  }
+  const selected = names.size
+    ? available.filter(({ name }) => names.has(name))
+    : available
+  const filesByRoot = new Map()
+  return selected.map(
+    ({
+      basenameRoots,
+      includeUtilsWhenZeroDep,
+      forbidIconImportsInBasenames,
+      ...fixture
+    }) => {
+      const roots = new Set(fixture.installSteps.flat())
+      const required = new Set()
+      for (const root of roots) {
+        if (!filesByRoot.has(root)) {
+          filesByRoot.set(root, resolveRootFiles(root, itemsByName))
+        }
+        if (!basenameRoots || basenameRoots.includes(root)) {
+          for (const base of filesByRoot.get(root)) required.add(base)
+        }
+      }
+      const requiredBasenames = fixture.expectZeroNewFiles
+        ? []
+        : [...required].sort((a, b) => a.localeCompare(b, "en"))
+      return {
+        ...fixture,
+        requiredBasenames,
+        forbiddenBasenames: deriveForbiddenBasenames(
+          basenameRoots ?? [...roots],
           itemsByName,
+          required,
+          includeUtilsWhenZeroDep,
         ),
-      )
-      return Object.freeze({ itemName, files, peerFiles })
-    }),
+        forbidIconImportsInBasenames:
+          forbidIconImportsInBasenames === "required"
+            ? requiredBasenames
+            : forbidIconImportsInBasenames,
+      }
+    },
   )
 }
 
@@ -501,8 +530,6 @@ function gridFixtures(itemsByName, mode) {
   }
   const grid = {
     ...shared,
-    requiredBasenames: deriveRequiredBasenames(["grid"], itemsByName),
-    forbiddenBasenames: deriveForbiddenBasenames(["grid"], itemsByName),
     forbidIconImportsInBasenames: ["grid.tsx", "grid-parts.tsx"],
     requiredCssRules: [
       ...requiredCssRulesFromItem(itemsByName.get("patterns")),
@@ -527,6 +554,7 @@ function gridFixtures(itemsByName, mode) {
         ...grid,
         name: `grid-${first}-then-${second}`,
         installSteps: [[first], [second]],
+        basenameRoots: ["grid"],
         style: "base-nova",
         aliasMode: "standard",
         forbidIconImportsInBasenames: [
@@ -538,8 +566,6 @@ function gridFixtures(itemsByName, mode) {
   }
   if (itemsByName.has("corner-marks") && itemsByName.has("container")) {
     const names = ["corner-marks", "container", "grid"]
-    const requiredBasenames = deriveRequiredBasenames(names, itemsByName)
-    const forbiddenBasenames = deriveForbiddenBasenames(names, itemsByName)
     const requiredCssRules = [
       ...requiredCssRulesFromItem(itemsByName.get("corner-marks")),
       ...requiredCssRulesFromItem(itemsByName.get("container")),
@@ -557,9 +583,7 @@ function gridFixtures(itemsByName, mode) {
           ...variant,
           name: `${prefix}-${suffix}`,
           installSteps: order.map((name) => [name]),
-          requiredBasenames,
-          forbiddenBasenames,
-          forbidIconImportsInBasenames: requiredBasenames,
+          forbidIconImportsInBasenames: "required",
           requiredCssRules,
           smokeSourceFactory: buildCornerContainerGridSmokeSource,
         })
@@ -574,6 +598,7 @@ export function buildIsolatedCapabilityFixtures({
   mode,
   tier,
   registryObj,
+  fixtures: requested = [],
 }) {
   if (!registryObj) {
     throw new Error(
@@ -619,13 +644,7 @@ export function buildIsolatedCapabilityFixtures({
   const hasTargetStyle = (name) => targetStyleSet.has(name) && matchesTier(name)
 
   const fixtures = []
-  const pushUiAliasPair = (itemName, { zeroDep = false, ...rest }) => {
-    const requiredBasenames = deriveRequiredBasenames([itemName], itemsByName)
-    const forbiddenBasenames = deriveForbiddenBasenames(
-      [itemName],
-      itemsByName,
-      zeroDep ? { includeUtilsWhenZeroDep: true } : undefined,
-    )
+  const pushUiAliasPair = (itemName, rest) => {
     for (const aliasMode of ["standard", "tilde"]) {
       fixtures.push({
         name: `${itemName}-${aliasMode}`,
@@ -633,9 +652,7 @@ export function buildIsolatedCapabilityFixtures({
         itemKind: "ui",
         style: "base-nova",
         aliasMode,
-        requiredBasenames,
-        forbiddenBasenames,
-        forbidIconImportsInBasenames: requiredBasenames,
+        forbidIconImportsInBasenames: "required",
         ...rest,
       })
     }
@@ -644,14 +661,6 @@ export function buildIsolatedCapabilityFixtures({
   const navbarCombinedBase = {
     installSteps: [["navbar", "nav-list"]],
     itemKind: "ui",
-    requiredBasenames: deriveRequiredBasenames(
-      ["navbar", "nav-list"],
-      itemsByName,
-    ),
-    forbiddenBasenames: deriveForbiddenBasenames(
-      ["navbar", "nav-list"],
-      itemsByName,
-    ),
     forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
     installHostIconLibraryForTypecheck: true,
     smokeSourceFactory: buildNavbarNavListSmokeSource,
@@ -659,13 +668,9 @@ export function buildIsolatedCapabilityFixtures({
 
   if (mode === "t2") {
     if (hasTargetStyle("patterns")) {
-      const forbiddenBasenames = deriveForbiddenBasenames(
-        ["patterns"],
-        itemsByName,
-        { includeUtilsWhenZeroDep: true },
-      )
       fixtures.push({
         name: "patterns-standard",
+        includeUtilsWhenZeroDep: true,
         installSteps: [["patterns"]],
         itemKind: "style",
         style: "base-nova",
@@ -675,8 +680,6 @@ export function buildIsolatedCapabilityFixtures({
         expectZeroNewFiles: true,
         expectUnchangedPackages: true,
         expectManualCssParity: true,
-        requiredBasenames: [],
-        forbiddenBasenames,
         forbidPackageJsonDeps: ZERO_DEP_HOOK_FORBIDDEN_PACKAGES,
         requiredCssRules: [
           ...requiredCssRulesFromItem(itemsByName.get("patterns")),
@@ -699,27 +702,17 @@ export function buildIsolatedCapabilityFixtures({
         "use-adaptive-overlay",
         "adaptive-overlay-css",
       ]
-      const requiredBasenames = deriveRequiredBasenames(
-        zeroDrawerItems,
-        itemsByName,
-      )
-      const forbiddenBasenames = deriveForbiddenBasenames(
-        zeroDrawerItems,
-        itemsByName,
-        { includeUtilsWhenZeroDep: true },
-      )
       for (const aliasMode of ["standard", "tilde"]) {
         fixtures.push({
           name: `adaptive-dialog-sheet-css-${aliasMode}`,
           installSteps: [zeroDrawerItems],
+          includeUtilsWhenZeroDep: true,
           itemKind: "ui",
           style: "base-nova",
           aliasMode,
           includeBaseShadcnDeps: false,
-          requiredBasenames,
-          forbiddenBasenames,
           forbidPackageJsonDeps: ZERO_DEP_HOOK_FORBIDDEN_PACKAGES,
-          forbidIconImportsInBasenames: requiredBasenames,
+          forbidIconImportsInBasenames: "required",
           requiredCssRules: ADAPTIVE_OVERLAY_REQUIRED_CSS_RULES,
           forbiddenCssSelectors: [DRAWER_ENDING_STYLE_CSS_RULE.selector],
           smokeSourceFactory: buildAdaptiveDialogSheetCssSmokeSource,
@@ -734,7 +727,7 @@ export function buildIsolatedCapabilityFixtures({
         ...HOST_SEED_REQUIRED_RULES,
       ]
       pushUiAliasPair("container", {
-        zeroDep: true,
+        includeUtilsWhenZeroDep: true,
         includeBaseShadcnDeps: false,
         initialCss: HOST_SEED_CSS,
         expectManualCssParity: true,
@@ -744,15 +737,6 @@ export function buildIsolatedCapabilityFixtures({
       })
 
       if (itemsByName.has("corner-marks")) {
-        const pairRequiredBasenames = deriveRequiredBasenames(
-          ["container", "corner-marks"],
-          itemsByName,
-        )
-        const pairForbiddenBasenames = deriveForbiddenBasenames(
-          ["container", "corner-marks"],
-          itemsByName,
-          { includeUtilsWhenZeroDep: true },
-        )
         for (const [fixtureName, installSteps] of [
           [
             "corner-marks-then-container-standard",
@@ -765,6 +749,7 @@ export function buildIsolatedCapabilityFixtures({
         ]) {
           fixtures.push({
             name: fixtureName,
+            includeUtilsWhenZeroDep: true,
             installSteps,
             itemKind: "ui",
             style: "base-nova",
@@ -772,9 +757,7 @@ export function buildIsolatedCapabilityFixtures({
             includeBaseShadcnDeps: false,
             initialCss: HOST_SEED_CSS,
             expectManualCssParity: true,
-            requiredBasenames: pairRequiredBasenames,
-            forbiddenBasenames: pairForbiddenBasenames,
-            forbidIconImportsInBasenames: pairRequiredBasenames,
+            forbidIconImportsInBasenames: "required",
             forbidPackageJsonDeps: ZERO_DEP_HOOK_FORBIDDEN_PACKAGES,
             requiredCssRules: containerCssRules,
             smokeSourceFactory: buildContainerSmokeSource,
@@ -822,24 +805,15 @@ export function buildIsolatedCapabilityFixtures({
         smokeSourceFactory: buildGridIntersectionsSmokeSource,
       })
       if (itemsByName.has("grid")) {
-        const requiredBasenames = deriveRequiredBasenames(
-          ["grid-intersections"],
-          itemsByName,
-        )
-        const forbiddenBasenames = deriveForbiddenBasenames(
-          ["grid-intersections"],
-          itemsByName,
-        )
         fixtures.push({
           name: "grid-then-grid-intersections",
           installSteps: [["grid"], ["grid-intersections"]],
+          basenameRoots: ["grid-intersections"],
           itemKind: "ui",
           style: "base-nova",
           aliasMode: "standard",
           initialCss: HOST_SEED_CSS,
           expectManualCssParity: true,
-          requiredBasenames,
-          forbiddenBasenames,
           forbidPackageJsonDeps: LAYOUT_FORBIDDEN_PACKAGES,
           forbidIconImportsInBasenames: [
             "grid.tsx",
@@ -868,14 +842,6 @@ export function buildIsolatedCapabilityFixtures({
     }
 
     if (hasTargetOverlay("action-bar")) {
-      const requiredBasenames = deriveRequiredBasenames(
-        ["action-bar"],
-        itemsByName,
-      )
-      const forbiddenBasenames = deriveForbiddenBasenames(
-        ["action-bar"],
-        itemsByName,
-      )
       for (const aliasMode of ["standard", "tilde"]) {
         fixtures.push({
           name: `action-bar-${aliasMode}`,
@@ -883,8 +849,6 @@ export function buildIsolatedCapabilityFixtures({
           itemKind: "ui",
           style: "base-nova",
           aliasMode,
-          requiredBasenames,
-          forbiddenBasenames,
           forbidPackageJsonDeps: [
             ...ICON_LIBRARY_PACKAGES,
             ...THIRD_PARTY_FORBIDDEN_PACKAGES,
@@ -899,37 +863,22 @@ export function buildIsolatedCapabilityFixtures({
       if (!hasTargetHook(coreHook)) {
         continue
       }
-      const requiredBasenames = deriveRequiredBasenames([coreHook], itemsByName)
-      const forbiddenBasenames = deriveForbiddenBasenames(
-        [coreHook],
-        itemsByName,
-        { includeUtilsWhenZeroDep: true },
-      )
       for (const aliasMode of ["standard", "tilde"]) {
         fixtures.push({
           name: `${coreHook}-${aliasMode}`,
           installSteps: [[coreHook]],
+          includeUtilsWhenZeroDep: true,
           itemKind: "hook",
           style: "base-nova",
           aliasMode,
           includeBaseShadcnDeps: false,
-          requiredBasenames,
-          forbiddenBasenames,
           forbidPackageJsonDeps: ZERO_DEP_HOOK_FORBIDDEN_PACKAGES,
-          forbidIconImportsInBasenames: requiredBasenames,
+          forbidIconImportsInBasenames: "required",
         })
       }
     }
 
     if (hasTargetOverlay("menu-list")) {
-      const requiredBasenames = deriveRequiredBasenames(
-        ["menu-list"],
-        itemsByName,
-      )
-      const forbiddenBasenames = deriveForbiddenBasenames(
-        ["menu-list"],
-        itemsByName,
-      )
       for (const aliasMode of ["standard", "tilde"]) {
         fixtures.push({
           name: `menu-list-${aliasMode}`,
@@ -937,8 +886,6 @@ export function buildIsolatedCapabilityFixtures({
           itemKind: "ui",
           style: "base-nova",
           aliasMode,
-          requiredBasenames,
-          forbiddenBasenames,
           forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
           forbidIconImportsInBasenames: ["menu-list.tsx"],
           installHostIconLibraryForTypecheck: true,
@@ -954,11 +901,6 @@ export function buildIsolatedCapabilityFixtures({
       ["breadcrumb-overflow-list", buildBreadcrumbOverflowSmokeSource],
     ]) {
       if (!hasTargetOverlay(itemName)) continue
-      const requiredBasenames = deriveRequiredBasenames([itemName], itemsByName)
-      const forbiddenBasenames = deriveForbiddenBasenames(
-        [itemName],
-        itemsByName,
-      )
       for (const aliasMode of ["standard", "tilde"]) {
         fixtures.push({
           name: `${itemName}-${aliasMode}`,
@@ -966,8 +908,6 @@ export function buildIsolatedCapabilityFixtures({
           itemKind: "ui",
           style: "base-nova",
           aliasMode,
-          requiredBasenames,
-          forbiddenBasenames,
           forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
           forbidIconImportsInBasenames: [`${itemName}.tsx`],
           installHostIconLibraryForTypecheck: true,
@@ -978,11 +918,6 @@ export function buildIsolatedCapabilityFixtures({
 
     if (hasTargetOverlay("faceted-filter")) {
       const itemName = "faceted-filter"
-      const requiredBasenames = deriveRequiredBasenames([itemName], itemsByName)
-      const forbiddenBasenames = deriveForbiddenBasenames(
-        [itemName],
-        itemsByName,
-      )
       for (const [style, aliasMode] of [
         ["base-nova", "standard"],
         ["base-nova", "tilde"],
@@ -994,8 +929,6 @@ export function buildIsolatedCapabilityFixtures({
           aliasMode,
           installSteps: [[itemName]],
           itemKind: "ui",
-          requiredBasenames,
-          forbiddenBasenames,
           forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
           smokeSourceFactory: buildFacetedFilterSmokeSource,
         })
@@ -1006,14 +939,6 @@ export function buildIsolatedCapabilityFixtures({
       if (!hasTargetHook(facetHook)) {
         continue
       }
-      const requiredBasenames = deriveRequiredBasenames(
-        [facetHook],
-        itemsByName,
-      )
-      const forbiddenBasenames = deriveForbiddenBasenames(
-        [facetHook],
-        itemsByName,
-      )
       const requiredPackageJsonDeps =
         facetHook === "use-virtual-facet-list"
           ? ["@tanstack/react-virtual"]
@@ -1026,8 +951,6 @@ export function buildIsolatedCapabilityFixtures({
           style: "base-nova",
           aliasMode,
           includeBaseShadcnDeps: false,
-          requiredBasenames,
-          forbiddenBasenames,
           requiredPackageJsonDeps,
           forbidPackageJsonDeps: ZERO_DEP_HOOK_FORBIDDEN_PACKAGES.filter(
             (dep) => !requiredPackageJsonDeps.includes(dep),
@@ -1036,37 +959,26 @@ export function buildIsolatedCapabilityFixtures({
       }
     }
 
-    for (const spec of createZeroDepBarHookSpecs(registryObj)) {
-      if (!hasTargetHook(spec.itemName)) {
+    for (const itemName of ZERO_DEP_BAR_HOOK_NAMES) {
+      if (!hasTargetHook(itemName)) {
         continue
       }
-      const forbiddenBasenames = deriveForbiddenBasenames(
-        [spec.itemName],
-        itemsByName,
-        { includeUtilsWhenZeroDep: true },
-      )
       for (const aliasMode of ["standard", "tilde"]) {
         fixtures.push({
-          name: `${spec.itemName}-${aliasMode}`,
-          installSteps: [[spec.itemName]],
+          name: `${itemName}-${aliasMode}`,
+          installSteps: [[itemName]],
+          includeUtilsWhenZeroDep: true,
           itemKind: "hook",
           style: "base-nova",
           aliasMode,
           includeBaseShadcnDeps: false,
-          requiredBasenames: spec.files,
-          forbiddenBasenames,
           forbidPackageJsonDeps: ZERO_DEP_HOOK_FORBIDDEN_PACKAGES,
-          forbidIconImportsInBasenames: spec.files,
+          forbidIconImportsInBasenames: "required",
         })
       }
     }
 
     if (hasTargetOverlay("navbar")) {
-      const requiredBasenames = deriveRequiredBasenames(["navbar"], itemsByName)
-      const forbiddenBasenames = deriveForbiddenBasenames(
-        ["navbar"],
-        itemsByName,
-      )
       for (const aliasMode of ["standard", "tilde"]) {
         fixtures.push({
           name: `navbar-${aliasMode}`,
@@ -1074,13 +986,11 @@ export function buildIsolatedCapabilityFixtures({
           itemKind: "ui",
           style: "base-nova",
           aliasMode,
-          requiredBasenames,
-          forbiddenBasenames,
           forbidPackageJsonDeps: [
             ...ICON_LIBRARY_PACKAGES,
             ...THIRD_PARTY_FORBIDDEN_PACKAGES,
           ],
-          forbidIconImportsInBasenames: requiredBasenames,
+          forbidIconImportsInBasenames: "required",
           smokeSourceFactory: buildNavbarSmokeSource,
         })
       }
@@ -1097,7 +1007,7 @@ export function buildIsolatedCapabilityFixtures({
 
     if (hasTargetOverlay("corner-marks")) {
       pushUiAliasPair("corner-marks", {
-        zeroDep: true,
+        includeUtilsWhenZeroDep: true,
         includeBaseShadcnDeps: false,
         initialCss: HOST_SEED_CSS,
         expectManualCssParity: true,
@@ -1136,14 +1046,6 @@ export function buildIsolatedCapabilityFixtures({
     }
 
     if (hasTargetOverlay("time-picker")) {
-      const requiredBasenames = deriveRequiredBasenames(
-        ["time-picker"],
-        itemsByName,
-      )
-      const forbiddenBasenames = deriveForbiddenBasenames(
-        ["time-picker"],
-        itemsByName,
-      )
       for (const aliasMode of ["standard", "tilde"]) {
         fixtures.push({
           name: `time-picker-${aliasMode}`,
@@ -1151,8 +1053,6 @@ export function buildIsolatedCapabilityFixtures({
           itemKind: "ui",
           style: "base-nova",
           aliasMode,
-          requiredBasenames,
-          forbiddenBasenames,
           forbidPackageJsonDeps: TIME_PICKER_FORBIDDEN_PACKAGES,
           smokeSourceFactory: buildTimePickerSmokeSource,
         })
@@ -1169,8 +1069,6 @@ export function buildIsolatedCapabilityFixtures({
         itemKind: "ui",
         style: "base-nova",
         aliasMode: "tilde",
-        requiredBasenames: deriveRequiredBasenames([itemName], itemsByName),
-        forbiddenBasenames: deriveForbiddenBasenames([itemName], itemsByName),
         forbidPackageJsonDeps: TIME_PICKER_FORBIDDEN_PACKAGES,
         smokeSourceFactory,
       })
@@ -1183,28 +1081,12 @@ export function buildIsolatedCapabilityFixtures({
         itemKind: "ui",
         style: "base-nova",
         aliasMode: "tilde",
-        requiredBasenames: deriveRequiredBasenames(
-          ["time-range-picker"],
-          itemsByName,
-        ),
-        forbiddenBasenames: deriveForbiddenBasenames(
-          ["time-range-picker"],
-          itemsByName,
-        ),
         forbidPackageJsonDeps: TIME_PICKER_FORBIDDEN_PACKAGES,
         smokeSourceFactory: buildTimeRangePickerSmokeSource,
       })
     }
 
     if (hasTargetOverlay("date-time-picker")) {
-      const requiredBasenames = deriveRequiredBasenames(
-        ["date-time-picker"],
-        itemsByName,
-      )
-      const forbiddenBasenames = deriveForbiddenBasenames(
-        ["date-time-picker"],
-        itemsByName,
-      )
       for (const aliasMode of ["standard", "tilde"]) {
         fixtures.push({
           name: `date-time-picker-${aliasMode}`,
@@ -1212,8 +1094,6 @@ export function buildIsolatedCapabilityFixtures({
           itemKind: "ui",
           style: "base-nova",
           aliasMode,
-          requiredBasenames,
-          forbiddenBasenames,
           forbidPackageJsonDeps: TIME_PICKER_FORBIDDEN_PACKAGES,
           smokeSourceFactory: buildDateTimePickerSmokeSource,
         })
@@ -1251,14 +1131,6 @@ export function buildIsolatedCapabilityFixtures({
         itemKind: "ui",
         style: "base-vega",
         aliasMode: "standard",
-        requiredBasenames: deriveRequiredBasenames(
-          ["time-picker"],
-          itemsByName,
-        ),
-        forbiddenBasenames: deriveForbiddenBasenames(
-          ["time-picker"],
-          itemsByName,
-        ),
         forbidPackageJsonDeps: TIME_PICKER_FORBIDDEN_PACKAGES,
         smokeSourceFactory: buildTimePickerSmokeSource,
       })
@@ -1271,19 +1143,11 @@ export function buildIsolatedCapabilityFixtures({
         itemKind: "ui",
         style: "base-vega",
         aliasMode: "standard",
-        requiredBasenames: deriveRequiredBasenames(
-          ["date-time-picker"],
-          itemsByName,
-        ),
-        forbiddenBasenames: deriveForbiddenBasenames(
-          ["date-time-picker"],
-          itemsByName,
-        ),
         forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
         smokeSourceFactory: buildDateTimePickerSmokeSource,
       })
     }
   }
 
-  return fixtures
+  return planIsolatedFixtures(fixtures, itemsByName, requested)
 }

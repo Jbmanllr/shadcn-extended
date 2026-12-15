@@ -258,7 +258,9 @@ describe("patterns registry:style manifest, isolation & stylesheet parity (#457)
       targets,
       mode: "t2",
       registryObj: assembled,
+      fixtures: ["patterns-standard"],
     })
+    expect(fixtures).toHaveLength(1)
     const patternsFixture = fixtures.find((f) => f.name === "patterns-standard")
     expect(patternsFixture).toBeDefined()
     expect(patternsFixture?.installSteps).toEqual([["patterns"]])

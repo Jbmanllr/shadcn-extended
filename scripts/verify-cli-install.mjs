@@ -1326,8 +1326,7 @@ async function runCliVerification({ mode, tier, fixtures = [] }) {
             },
           ]
 
-    const requestedFixtures = new Set(fixtures)
-    const activeScenarios = requestedFixtures.size > 0 ? [] : scenarios
+    const activeScenarios = fixtures.length > 0 ? [] : scenarios
     for (const scenario of activeScenarios) {
       await verifyFixture({
         ...scenario,
@@ -1338,30 +1337,13 @@ async function runCliVerification({ mode, tier, fixtures = [] }) {
       })
     }
 
-    const allIsolationFixtures = buildIsolatedCapabilityFixtures({
+    const isolationFixtures = buildIsolatedCapabilityFixtures({
       targets,
       mode,
       tier,
       registryObj,
+      fixtures,
     })
-    const isolationFixtures =
-      requestedFixtures.size > 0
-        ? allIsolationFixtures.filter((fixture) =>
-            requestedFixtures.has(fixture.name),
-          )
-        : allIsolationFixtures
-
-    if (requestedFixtures.size > 0) {
-      const matchedNames = new Set(isolationFixtures.map((f) => f.name))
-      const unknown = [...requestedFixtures].filter(
-        (name) => !matchedNames.has(name),
-      )
-      if (unknown.length > 0) {
-        throw new Error(
-          `Unknown --fixture name(s): ${unknown.join(", ")} (available: ${allIsolationFixtures.map((f) => f.name).join(", ")})`,
-        )
-      }
-    }
 
     for (const fixture of isolationFixtures) {
       await verifyIsolatedCapabilityInstall({
