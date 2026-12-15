@@ -20,7 +20,7 @@ import {
   CATALOG_STATS,
   type CatalogComponentEntry,
 } from "../../.generated/catalog.ts"
-import { CATEGORY_LABELS, CATEGORY_ORDER } from "../catalog/metadata.ts"
+import { CATEGORY_LABELS, CATEGORY_ORDER } from "../../shared/catalog.ts"
 import { PLAYGROUND_CATALOG_BY_SLUG } from "../catalog/playgrounds.ts"
 import { normalizePathname, ogImagePath, stripMarkdown } from "./seo.ts"
 

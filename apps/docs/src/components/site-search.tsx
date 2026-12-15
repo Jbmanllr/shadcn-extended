@@ -69,8 +69,8 @@ import {
   componentHref,
   matchesSearchTokens,
   tokenizeSearchQuery,
-} from "../shared/catalog"
-import { CATEGORY_LABELS } from "../lib/catalog/metadata"
+} from "../shared/catalog-search"
+import { CATEGORY_LABELS } from "../shared/catalog"
 
 import {
   recipeHref,

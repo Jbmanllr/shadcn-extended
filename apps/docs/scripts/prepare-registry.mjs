@@ -21,10 +21,10 @@ import {
 } from "../../../scripts/lib/registry-scan.mjs"
 import { collectTransitiveDependencies } from "../src/build/registry-dependencies.ts"
 import {
-  CATEGORY_ORDER,
   COMPONENT_DOC_STATUSES,
   readComponentFrontmatter,
 } from "../src/lib/catalog/metadata.ts"
+import { CATEGORY_ORDER } from "../src/shared/catalog.ts"
 import { resolveSiteConfigFromEnv } from "../src/lib/site-config-core.mjs"
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url))

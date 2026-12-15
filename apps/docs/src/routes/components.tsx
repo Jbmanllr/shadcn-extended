@@ -44,8 +44,8 @@ import {
   buildCatalogSearchText,
   matchesSearchTokens,
   tokenizeSearchQuery,
-} from "../shared/catalog"
-import { CATEGORY_ORDER, CATEGORY_LABELS } from "../lib/catalog/metadata"
+} from "../shared/catalog-search"
+import { CATEGORY_ORDER, CATEGORY_LABELS } from "../shared/catalog"
 import { useBookmarks } from "../lib/bookmarks"
 import { buildPageMeta } from "../lib/seo/seo"
 
