@@ -19,11 +19,10 @@ import * as gridClipping from "@/components/ui/shadcn-extended/grid-clipping"
 import * as gridGeometry from "@/components/ui/shadcn-extended/grid-geometry"
 
 import { serializeManifestCssTree } from "../../../scripts/lib/css-syntax.mjs"
-import {
-  validateManifestCssMirrorSync,
-  validateNoStaticJsxInspection,
-} from "../../../scripts/lib/governance-invariants.mjs"
+import { validateNoStaticJsxInspection } from "../../../scripts/lib/governance-invariants.mjs"
 import { ROOT_DIR } from "../../../scripts/lib/registry-scan.mjs"
+import { checkCssMirrors } from "./css-mirrors"
+import { inspectGridMarkup } from "./grid-markup"
 
 const GRID_DIR = path.join(ROOT_DIR, "registry/shadcn/ui/layout/grid")
 const GRID_MANIFEST_REL = "registry/shadcn/ui/layout/grid/grid.manifest.json"
@@ -43,16 +42,13 @@ interface ClippingMarkupCensus {
 }
 
 function inspectClippingMarkup(html: string): ClippingMarkupCensus {
-  const openTags = [...html.matchAll(/<([a-z][a-z0-9-]*)\b([^>]*)>/gi)]
-  const scopeWrappers = openTags.filter((m) =>
-    /\bdata-slot="grid-scope"/.test(m[2] ?? ""),
-  ).length
-  const contentCells = openTags.filter((m) =>
-    /\bdata-slot="grid-cell"/.test(m[2] ?? ""),
-  ).length
-  const guideTags = openTags.filter((m) =>
-    /\bdata-slot="grid-guide"/.test(m[2] ?? ""),
-  )
+  const {
+    tags: openTags,
+    guideTags,
+    scopeWrappers,
+    contentCells,
+    gutterRefs,
+  } = inspectGridMarkup(html)
   const segmentedGuides = guideTags.filter((m) =>
     /\bdata-segmented(?:="")?/.test(m[2] ?? ""),
   ).length
@@ -69,10 +65,6 @@ function inspectClippingMarkup(html: string): ClippingMarkupCensus {
   const liveCutBindings = openTags.filter((m) =>
     /--_g-cut-alive:/.test(m[2] ?? ""),
   ).length
-  const gutterRefs = openTags.filter((m) =>
-    /\bdata-grid-gutter(?:="")?/.test(m[2] ?? ""),
-  ).length
-
   return {
     scopeWrappers,
     contentCells,
@@ -118,7 +110,6 @@ describe("Grid clipping & segmentedGuides contracts", () => {
     expect(horizontal).toContain('data-segmented-guides="horizontal"')
     expect(both).toContain('data-segmented-guides="both"')
 
-    // Zero inset keeps segments present in DOM without removing them
     const zeroInsetSegmented = renderToString(
       <Grid
         columns={3}
@@ -152,14 +143,12 @@ describe("Grid clipping & segmentedGuides contracts", () => {
   it("enforces solid start requirements in types, warns in dev only for untyped missing starts, accepts explicit auto silently, and rejects forged cut props", () => {
     const validSolid: GridSolid = true
     const validAxis: GridGuides = "vertical"
-    expect([validSolid, validAxis]).toEqual([true, "vertical"])
 
-    // Valid typed compositions
     const okElements = (
       <Fragment>
         <GridCell>Plain</GridCell>
         <GridCell solid={false}>False</GridCell>
-        <GridCell solid colStart={2} rowStart={1} colSpan={2}>
+        <GridCell solid={validSolid} colStart={2} rowStart={1} colSpan={2}>
           Clipped
         </GridCell>
         <GridCell solid="vertical" colStart={1} rowStart={1} colSpan={2}>
@@ -176,28 +165,27 @@ describe("Grid clipping & segmentedGuides contracts", () => {
         </GridCell>
       </Fragment>
     )
-    expect(okElements).toBeTruthy()
+    const html = renderToStaticMarkup(
+      <Grid columns={3} rows={2} guides={validAxis}>
+        {okElements}
+      </Grid>,
+    )
+    expect(inspectGridMarkup(html).contentCells).toBe(7)
+    expect(html).toContain('data-solid="vertical"')
 
-    // Negative type tests: missing either or both starts whenever solid can clip
-    function _negativeSolidTypeChecks() {
-      // @ts-expect-error GridCell solid true requires both colStart and rowStart
-      const missingBoth = <GridCell solid colSpan={2} />
-      // @ts-expect-error GridCell solid true requires rowStart
-      const missingRow = <GridCell solid colStart={2} colSpan={2} />
-      // @ts-expect-error GridCell solid true requires colStart
-      const missingCol = <GridCell solid rowStart={1} colSpan={2} />
-      // @ts-expect-error GridCell solid horizontal requires colStart
-      const cH = <GridCell solid="horizontal" rowStart={1} rowSpan={2} />
-      // @ts-expect-error GridCell solid vertical requires rowStart
-      const rV = <GridCell solid="vertical" colStart={2} colSpan={2} />
-      const dynamicSolid: boolean = true
-      // @ts-expect-error GridCell boolean solid may clip and requires both starts
-      const dyn = <GridCell solid={dynamicSolid} colSpan={2} />
-      return [missingBoth, missingRow, missingCol, cH, rV, dyn]
-    }
-    expect(typeof _negativeSolidTypeChecks).toBe("function")
-
-    // Untyped missing starts warn in dev and preserve placement without cuts
+    // @ts-expect-error GridCell solid true requires both colStart and rowStart
+    const missingBoth = <GridCell solid colSpan={2} />
+    // @ts-expect-error GridCell solid true requires rowStart
+    const missingRow = <GridCell solid colStart={2} colSpan={2} />
+    // @ts-expect-error GridCell solid true requires colStart
+    const missingCol = <GridCell solid rowStart={1} colSpan={2} />
+    // @ts-expect-error GridCell solid horizontal requires colStart
+    const cH = <GridCell solid="horizontal" rowStart={1} rowSpan={2} />
+    // @ts-expect-error GridCell solid vertical requires rowStart
+    const rV = <GridCell solid="vertical" colStart={2} colSpan={2} />
+    const dynamicSolid: boolean = true
+    // @ts-expect-error GridCell boolean solid may clip and requires both starts
+    const dyn = <GridCell solid={dynamicSolid} colSpan={2} />
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
     try {
       const missingStartHtml = renderToStaticMarkup(
@@ -228,7 +216,6 @@ describe("Grid clipping & segmentedGuides contracts", () => {
       expect(explicitAutoHtml).not.toContain("data-solid")
       expect(explicitAutoHtml).not.toContain("data-clipped")
 
-      // Invalid numeric start warns in dev and suspends BOTH cuts
       for (const bad of [0, -1, 1.5, Number.NaN, Infinity, -Infinity]) {
         warnSpy.mockClear()
         const invalidStartHtml = renderToStaticMarkup(
@@ -244,7 +231,6 @@ describe("Grid clipping & segmentedGuides contracts", () => {
         expect(invalidStartHtml).not.toContain("data-clipped")
       }
 
-      // Forged internal __gridCut or data-solid spreads are ignored and stripped
       const forgedHtml = renderToStaticMarkup(
         <Grid columns={3} rows={2}>
           <GridCell
@@ -269,7 +255,6 @@ describe("Grid clipping & segmentedGuides contracts", () => {
   })
 
   it("clips only enabled axes on a positioned 2x2 span, enforces V1 clipping, out-of-range release, and tall-to-wide flips", () => {
-    // 2x2 span at (1, 1) on 3x3 grid across all four solid options
     const renderSolidMode = (solid: GridSolid | undefined) =>
       renderToString(
         <Grid columns={3} rows={3}>
@@ -358,7 +343,6 @@ describe("Grid clipping & segmentedGuides contracts", () => {
     expect(inspectClippingMarkup(at1).cutCellAnchors).toBe(0)
     expect(backAt4).toBe(at4)
 
-    // Tall-to-wide card flip and back
     const tallHtml = renderToString(
       <Grid columns={3} rows={3}>
         <GridCell colStart={1} rowStart={1} colSpan={1} rowSpan={2} solid>
@@ -593,7 +577,6 @@ describe("Grid clipping & segmentedGuides contracts", () => {
     expect(groupedHtml).toContain("--_cut-v:--_cv-2-4-1-2")
     expect(groupedHtml).toContain("B")
 
-    // Verify mapDirectTree preserves repeated local keys inside separate keyed fragments without cloning unchanged branches
     const fragA = (
       <Fragment key="a">
         <GridCell key="item">Keep</GridCell>
@@ -683,7 +666,6 @@ describe("Grid clipping & segmentedGuides contracts", () => {
       expect(validateNoStaticJsxInspection(source, rel)).toEqual([])
     }
 
-    // Manifest CSS parity in src/index.css and apps/docs/src/app.css + zero polygon masks + position-visibility: always
     const manifest = JSON.parse(fs.readFileSync(GRID_MANIFEST_PATH, "utf8"))
     const cssText = serializeManifestCssTree(
       manifest.css as Record<string, unknown>,
@@ -695,27 +677,8 @@ describe("Grid clipping & segmentedGuides contracts", () => {
     expect(cssText).toContain("--grid-cut-vertical")
     expect(cssText).toContain("--grid-cut-horizontal")
 
-    const rootCss = fs.readFileSync(
-      path.join(ROOT_DIR, "src/index.css"),
-      "utf8",
-    )
-    const docsCss = fs.readFileSync(
-      path.join(ROOT_DIR, "apps/docs/src/app.css"),
-      "utf8",
-    )
     expect(
-      validateManifestCssMirrorSync(
-        [{ relPath: GRID_MANIFEST_REL, item: manifest }],
-        rootCss,
-        { indexCssPath: "src/index.css" },
-      ),
-    ).toEqual([])
-    expect(
-      validateManifestCssMirrorSync(
-        [{ relPath: GRID_MANIFEST_REL, item: manifest }],
-        docsCss,
-        { indexCssPath: "apps/docs/src/app.css" },
-      ),
+      checkCssMirrors([{ relPath: GRID_MANIFEST_REL, item: manifest }]).errors,
     ).toEqual([])
   })
 })
@@ -725,7 +688,6 @@ describe("Grid clipping & inset budgets (GR9, GR14, 20x10 census)", () => {
     const planSpy = vi.spyOn(gridClipping, "planGridClipping")
     const partitionSpy = vi.spyOn(gridClipping, "partitionAxisGuideIntervals")
     try {
-      // 1. Omitted solid / solid={false}
       planSpy.mockClear()
       partitionSpy.mockClear()
       const omittedHtml = renderToString(
@@ -806,7 +768,6 @@ describe("Grid clipping & inset budgets (GR9, GR14, 20x10 census)", () => {
       expect(inspectClippingMarkup(guidesOffHtml).cutCellAnchors).toBe(0)
       expect(inspectClippingMarkup(guidesOffHtml).cutInlineStyles).toBe(0)
 
-      // 4. Asymmetric insets add 0 extra elements compared to symmetric zero inset
       const symHtml = renderToString(<Grid columns={3} rows={2} />)
       const asymHtml = renderToString(
         <Grid
@@ -885,7 +846,6 @@ describe("Grid clipping & inset budgets (GR9, GR14, 20x10 census)", () => {
             </GridCell>,
           )
         } else {
-          // Ordinary auto-placed 2-column cell (native placement, no cut)
           cells.push(
             <GridCell key={i} colSpan={2}>
               {i}

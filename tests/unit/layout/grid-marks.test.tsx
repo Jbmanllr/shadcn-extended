@@ -23,10 +23,7 @@ import cornerMarksManifest from "../../../registry/shadcn/ui/layout/corner-marks
 import gridManifest from "../../../registry/shadcn/ui/layout/grid/grid.manifest.json"
 import { serializeManifestCssTree } from "../../../scripts/lib/css-syntax.mjs"
 import { cornerMarkCeilings } from "../../../scripts/quality/limits"
-import {
-  validateManifestCssMirrorSync,
-  validateNoStaticJsxInspection,
-} from "../../../scripts/lib/governance-invariants.mjs"
+import { validateNoStaticJsxInspection } from "../../../scripts/lib/governance-invariants.mjs"
 import { ROOT_DIR } from "../../../scripts/lib/registry-scan.mjs"
 import {
   measureFlight,
@@ -37,36 +34,36 @@ import {
   bundleFixture,
   findActiveModulesMatching,
 } from "../../setup/rolldown-bundle-helper"
+import { checkCssMirrors } from "./css-mirrors"
+import { inspectGridMarkup, gridTags } from "./grid-markup"
 
 const GRID_DIR = path.join(ROOT_DIR, "registry/shadcn/ui/layout/grid")
 const GRID_MANIFEST_REL = "registry/shadcn/ui/layout/grid/grid.manifest.json"
 
-function countOpenTags(html: string): RegExpExecArray[] {
-  const regex = /<([a-z][a-z0-9-]*)\b([^>]*)>/gi
-  const results: RegExpExecArray[] = []
-  let match = regex.exec(html)
-  while (match !== null) {
-    results.push(match)
-    match = regex.exec(html)
-  }
-  return results
-}
-
 function measureMarkupElements(html: string) {
-  const tags = countOpenTags(html)
+  const {
+    tags,
+    gridHosts,
+    scopeWrappers,
+    contentCells,
+    totalGuides,
+    gutterRefs,
+    markElements,
+    cornerMarks,
+  } = inspectGridMarkup(html)
   const countAttr = (pattern: RegExp) =>
     tags.filter((m) => pattern.test(m[2] ?? "")).length
 
   return {
     total: tags.length,
-    grids: countAttr(/\bdata-slot="grid"/),
-    scopes: countAttr(/\bdata-slot="grid-scope"/),
-    cells: countAttr(/\bdata-slot="grid-cell"/),
-    guides: countAttr(/\bdata-slot="grid-guide"/),
-    gutters: countAttr(/\bdata-grid-gutter\b/),
-    marks: countAttr(/\bdata-slot="grid-mark"/),
+    grids: gridHosts,
+    scopes: scopeWrappers,
+    cells: contentCells,
+    guides: totalGuides,
+    gutters: gutterRefs,
+    marks: markElements,
     markProbes: countAttr(/\bdata-grid-mark-probe=/),
-    cornerMarks: countAttr(/\bdata-slot="corner-marks"/),
+    cornerMarks,
     cornerGates: countAttr(/\bdata-grid-corner-gate\b/),
     sections: countAttr(/\bdata-slot="section"/),
     containers: countAttr(/\bdata-slot="container"/),
@@ -340,61 +337,53 @@ describe("GridMark SSR contract, types, validation, and priority wiring", () => 
       x: { base: 2, md: 4 },
       y: scalarCoord,
     }
-    expect(unionMark.x).toBeDefined()
-    expect(containerNarrowed.x).toBeDefined()
-    expect(viewportNarrowed.x).toBeDefined()
+    const html = renderToStaticMarkup(
+      <>
+        <Grid columns={4} rows={3}>
+          <GridMark {...unionMark} />
+          <GridMark {...containerNarrowed} />
+        </Grid>
+        <Grid columns={4} rows={3} responsive="viewport">
+          <GridMark {...viewportNarrowed} />
+        </Grid>
+      </>,
+    )
+    expect(measureMarkupElements(html)).toMatchObject({
+      grids: 2,
+      scopes: 0,
+      marks: 3,
+    })
 
-    // Negative type assertions (never executed at runtime; verified by `pnpm typecheck`).
-    const typeChecks = () => {
-      // @ts-expect-error GridMark requires both x and y coordinates
-      const missingY = <GridMark x={2} />
-      // @ts-expect-error GridMark requires both x and y coordinates
-      const missingX = <GridMark y={2} />
-      // @ts-expect-error Responsive x requires base key
-      const emptyX = <GridMark x={{}} y={1} />
-      // @ts-expect-error Responsive y requires base key
-      const noBaseY = <GridMark x={1} y={{ md: 2 }} />
-      // @ts-expect-error Reject unknown breakpoint names
-      const unknownKey = <GridMark x={{ base: 1, tablet: 2 }} y={1} />
-      // @ts-expect-error Reject inline width keys such as 420px
-      const inlineWidth = <GridMark x={{ base: 1, "420px": 2 }} y={1} />
-      // @ts-expect-error Viewport mode GridMark rejects container-only key 3xs
-      const vpKey = <GridMark<"viewport"> x={{ base: 1, "3xs": 2 }} y={1} />
-      // @ts-expect-error GridMark finish only allows crosshair or dots
-      const badFinish = <GridMark x={1} y={1} finish="crop" />
-      // @ts-expect-error Reserved data-slot cannot be overridden
-      const badSlot = <GridMark x={1} y={1} data-slot="custom" />
-      // @ts-expect-error Reserved data-finish cannot be overridden
-      const badDataFinish = <GridMark x={1} y={1} data-finish="dots" />
-      // @ts-expect-error GridMark owns the sizing mode
-      const badSizing = <GridMark x={1} y={1} data-grid-mark-sized="" />
-      // @ts-expect-error Reserved aria-hidden cannot be overridden
-      const badAria = <GridMark x={1} y={1} aria-hidden={false} />
-      // @ts-expect-error Decorative marks cannot enter the tab order
-      const badTabIndex = <GridMark x={1} y={1} tabIndex={0} />
-      // @ts-expect-error V1 omits render prop on GridMark
-      const badRender = <GridMark x={1} y={1} render={<div />} />
-      // @ts-expect-error V1 omits asChild prop on GridMark
-      const badAsChild = <GridMark x={1} y={1} asChild />
-      return [
-        missingY,
-        missingX,
-        emptyX,
-        noBaseY,
-        unknownKey,
-        inlineWidth,
-        vpKey,
-        badFinish,
-        badSlot,
-        badDataFinish,
-        badSizing,
-        badAria,
-        badTabIndex,
-        badRender,
-        badAsChild,
-      ]
-    }
-    expect(typeof typeChecks).toBe("function")
+    // @ts-expect-error GridMark requires both x and y coordinates
+    const missingY = <GridMark x={2} />
+    // @ts-expect-error GridMark requires both x and y coordinates
+    const missingX = <GridMark y={2} />
+    // @ts-expect-error Responsive x requires base key
+    const emptyX = <GridMark x={{}} y={1} />
+    // @ts-expect-error Responsive y requires base key
+    const noBaseY = <GridMark x={1} y={{ md: 2 }} />
+    // @ts-expect-error Reject unknown breakpoint names
+    const unknownKey = <GridMark x={{ base: 1, tablet: 2 }} y={1} />
+    // @ts-expect-error Reject inline width keys such as 420px
+    const inlineWidth = <GridMark x={{ base: 1, "420px": 2 }} y={1} />
+    // @ts-expect-error Viewport mode GridMark rejects container-only key 3xs
+    const vpKey = <GridMark<"viewport"> x={{ base: 1, "3xs": 2 }} y={1} />
+    // @ts-expect-error GridMark finish only allows crosshair or dots
+    const badFinish = <GridMark x={1} y={1} finish="crop" />
+    // @ts-expect-error Reserved data-slot cannot be overridden
+    const badSlot = <GridMark x={1} y={1} data-slot="custom" />
+    // @ts-expect-error Reserved data-finish cannot be overridden
+    const badDataFinish = <GridMark x={1} y={1} data-finish="dots" />
+    // @ts-expect-error GridMark owns the sizing mode
+    const badSizing = <GridMark x={1} y={1} data-grid-mark-sized="" />
+    // @ts-expect-error Reserved aria-hidden cannot be overridden
+    const badAria = <GridMark x={1} y={1} aria-hidden={false} />
+    // @ts-expect-error Decorative marks cannot enter the tab order
+    const badTabIndex = <GridMark x={1} y={1} tabIndex={0} />
+    // @ts-expect-error V1 omits render prop on GridMark
+    const badRender = <GridMark x={1} y={1} render={<div />} />
+    // @ts-expect-error V1 omits asChild prop on GridMark
+    const badAsChild = <GridMark x={1} y={1} asChild />
   })
 
   it("warns only in development on invalid scalar/tier coordinates, hides mark, reserves nothing, and recovers at valid tiers", () => {
@@ -420,7 +409,6 @@ describe("GridMark SSR contract, types, validation, and priority wiring", () => 
         expect(warnSpy).toHaveBeenCalled()
         expect(html).toContain("--_m-show:0")
         const counts = measureMarkupElements(html)
-        // Always-invalid mark emits 0 probes and 0 corner gates (reserves nothing).
         expect(counts.markProbes).toBe(0)
         expect(counts.cornerGates).toBe(0)
         expect(counts.cornerMarks).toBe(1)
@@ -453,7 +441,6 @@ describe("GridMark SSR contract, types, validation, and priority wiring", () => 
       expect(recoverHtml).toContain("md:[--_mxc-vp:var(--_mxc-v-md)]")
       expect(recoverHtml).not.toContain("420px")
 
-      // Production mode silences dev warnings while still hiding invalid marks.
       process.env.NODE_ENV = "production"
       warnSpy.mockClear()
       const prodHtml = renderToStaticMarkup(
@@ -518,7 +505,7 @@ describe("GridMark SSR contract, types, validation, and priority wiring", () => 
         <GridMark x={2} y={2} finish="crosshair" />
       </Grid>,
     )
-    const probeTags = countOpenTags(cssHiddenWinnerHtml).filter((m) =>
+    const probeTags = gridTags(cssHiddenWinnerHtml).filter((m) =>
       /\bdata-grid-mark-probe=/.test(m[2] ?? ""),
     )
     expect(probeTags.length).toBeGreaterThanOrEqual(2)
@@ -575,7 +562,6 @@ describe("GridMark SSR contract, types, validation, and priority wiring", () => 
       "--_corner-start-start:transparent",
     )
 
-    // Claiming all 4 static corners omits CornerMarks completely.
     const allFourStaticHtml = renderToStaticMarkup(
       <Grid columns={3} rows={2} cornerMarks="crosshair">
         <GridMark x="start" y="start" />
@@ -603,7 +589,6 @@ describe("GridMark SSR contract, types, validation, and priority wiring", () => 
     expect(respCounts.marks).toBe(1)
     expect(responsiveMarkFixedTracksHtml).toContain("@container/grid-space")
 
-    // Viewport mode responsive mark sets data-responsive="viewport" and adds 0 scopes.
     const viewportMarkHtml = renderToStaticMarkup(
       <Grid columns={4} rows={2} responsive="viewport">
         <GridMark<"viewport"> x={{ base: 2, md: 4 }} y={2} />
@@ -806,7 +791,6 @@ export const extra = ${JSON.stringify(Array.from({ length: 60 }, (_, i) => `extr
     "emits zero React Flight client references for Grid + GridMark + Section + Container against a positive client control, and keeps base grid detector-free",
     { timeout: 25_000 },
     async () => {
-      // Governance & RSC purity across all files in registry/shadcn/ui/layout/grid/
       const gridFiles = fs
         .readdirSync(GRID_DIR)
         .filter((f) => /\.(ts|tsx)$/.test(f))
@@ -823,25 +807,9 @@ export const extra = ${JSON.stringify(Array.from({ length: 60 }, (_, i) => `extr
         ).toEqual([])
       }
 
-      // Manifest CSS mirror sync in root and docs stylesheets
-      const manifestEntry = [{ relPath: GRID_MANIFEST_REL, item: gridManifest }]
-      const rootCss = fs.readFileSync(
-        path.join(ROOT_DIR, "src/index.css"),
-        "utf8",
-      )
-      const docsCss = fs.readFileSync(
-        path.join(ROOT_DIR, "apps/docs/src/app.css"),
-        "utf8",
-      )
       expect(
-        validateManifestCssMirrorSync(manifestEntry, rootCss, {
-          indexCssPath: "src/index.css",
-        }),
-      ).toEqual([])
-      expect(
-        validateManifestCssMirrorSync(manifestEntry, docsCss, {
-          indexCssPath: "apps/docs/src/app.css",
-        }),
+        checkCssMirrors([{ relPath: GRID_MANIFEST_REL, item: gridManifest }])
+          .errors,
       ).toEqual([])
 
       // React Flight RSC stream check with positive client control
@@ -889,7 +857,6 @@ export function createTrees(clientControl) {
     "compares empty vs manually marked production hosts and Geist/Cove layouts across installed source, compressed HTML, shared/inline CSS, client JS, and live elements",
     { timeout: 25_000 },
     async () => {
-      // 1. Installed source bytes for `grid` + its direct registry deps
       const gridSourceBytes = gridManifest.files.reduce(
         (sum, f) =>
           sum + fs.readFileSync(path.join(ROOT_DIR, f.path), "utf8").length,
@@ -900,7 +867,6 @@ export function createTrees(clientControl) {
       )
       const sharedGridCssGzip9 = gzip9Bytes(sharedGridCssMin)
 
-      // 2. Production Rolldown bundle comparison: empty host vs Grid with GridMark (zero detector)
       const emptyBundle = await bundleFixture(
         `export function EmptyHost() { return <main><div className="grid grid-cols-3" /></main> }`,
       )
@@ -1010,7 +976,6 @@ export function MarkedHost() {
       const markedStats = measureHtml(markedSixCellHtml)
       const coveStats = measureHtml(coveBandsHtml)
 
-      // Separate shared vs per-Grid invariants
       expect(gridSourceBytes).toBeGreaterThan(0)
       expect(sharedGridCssGzip9).toBeGreaterThan(0)
       expect(sharedGridCssGzip9).toBeLessThan(4096)

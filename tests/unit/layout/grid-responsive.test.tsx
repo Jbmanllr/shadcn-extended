@@ -31,70 +31,30 @@ import {
   bundleFixture,
   findActiveModulesMatching,
 } from "../../setup/rolldown-bundle-helper"
+import { inspectGridMarkup } from "./grid-markup"
 
 const GRID_BREAKPOINTS_FILE = path.join(
   ROOT_DIR,
   "registry/shadcn/ui/layout/grid/grid-breakpoints.ts",
 )
 
-interface ResponsiveMarkupCounts {
-  readonly gridHosts: number
-  readonly scopeWrappers: number
-  readonly verticalGuides: number
-  readonly horizontalGuides: number
-  readonly totalGuides: number
-  readonly gutterRefs: number
-  readonly cornerMarks: number
-  readonly extraSquareOrEdgeNodes: number
-}
-
 function countResponsiveMarkup(
   html: string,
   expectedHosts: number,
   expectedCells: number,
-): ResponsiveMarkupCounts {
-  const openTags = [...html.matchAll(/<([a-z][a-z0-9-]*)\b([^>]*)>/gi)]
-  const gridHosts = openTags.filter((m) =>
-    /\bdata-slot="grid"/.test(m[2] ?? ""),
-  ).length
-  const scopeWrappers = openTags.filter((m) =>
-    /\bdata-slot="grid-scope"/.test(m[2] ?? ""),
-  ).length
-  const guideTags = openTags.filter((m) =>
-    /\bdata-slot="grid-guide"/.test(m[2] ?? ""),
-  )
-  const verticalGuides = guideTags.filter((m) =>
-    /\bdata-axis="vertical"/.test(m[2] ?? ""),
-  ).length
-  const horizontalGuides = guideTags.filter((m) =>
-    /\bdata-axis="horizontal"/.test(m[2] ?? ""),
-  ).length
-  const gutterRefs = openTags.filter((m) =>
-    /\bdata-grid-gutter\b/.test(m[2] ?? ""),
-  ).length
-  const cornerMarks = openTags.filter((m) =>
-    /\bdata-slot="corner-marks"/.test(m[2] ?? ""),
-  ).length
-
+) {
+  const counts = inspectGridMarkup(html)
+  expect(counts.gridHosts).toBe(expectedHosts)
   const accounted =
-    gridHosts +
-    scopeWrappers +
+    counts.gridHosts +
+    counts.scopeWrappers +
     expectedCells +
-    guideTags.length +
-    gutterRefs +
-    cornerMarks
-  const extraSquareOrEdgeNodes = Math.max(0, openTags.length - accounted)
-
-  expect(gridHosts).toBe(expectedHosts)
+    counts.totalGuides +
+    counts.gutterRefs +
+    counts.cornerMarks
   return {
-    gridHosts,
-    scopeWrappers,
-    verticalGuides,
-    horizontalGuides,
-    totalGuides: guideTags.length,
-    gutterRefs,
-    cornerMarks,
-    extraSquareOrEdgeNodes,
+    ...counts,
+    extraSquareOrEdgeNodes: Math.max(0, counts.totalElements - accounted),
   }
 }
 
@@ -219,16 +179,8 @@ describe("Grid responsive breakpoints, Resolution Cascade, and type contracts", 
       md: 3,
       lg: 4,
       xl: 5,
-      "2xl": 6,
+      [viewportKey]: 6,
     }
-    expect([
-      modeDefault,
-      modeViewport,
-      containerKey,
-      viewportKey,
-      scalarOrObj,
-    ]).toHaveLength(5)
-
     const gridRef = createRef<HTMLElement>()
     const validElements = [
       <Grid key="omitted" />,
@@ -239,9 +191,10 @@ describe("Grid responsive breakpoints, Resolution Cascade, and type contracts", 
       </Grid>,
       <Grid
         key="all-cq"
+        responsive={modeDefault}
         columns={{
           base: 1,
-          "3xs": 1,
+          [containerKey]: 1,
           "2xs": 2,
           xs: 2,
           sm: 2,
@@ -269,8 +222,8 @@ describe("Grid responsive breakpoints, Resolution Cascade, and type contracts", 
       </Grid>,
       <Grid
         key="all-vp"
-        responsive="viewport"
-        columns={{ base: 1, sm: 2, md: 3, lg: 4, xl: 5, "2xl": 6 }}
+        responsive={modeViewport}
+        columns={scalarOrObj}
         rows={{ base: 2, md: 3 }}
       >
         <GridCell<"viewport">
@@ -291,9 +244,15 @@ describe("Grid responsive breakpoints, Resolution Cascade, and type contracts", 
         </GridCell>
       </Grid>,
     ]
-    expect(validElements).toHaveLength(5)
+    const html = renderToString(validElements)
+    expect(inspectGridMarkup(html)).toMatchObject({
+      gridHosts: 5,
+      scopeWrappers: 2,
+      contentCells: 5,
+    })
+    expect(html).toContain('data-responsive="viewport"')
 
-    const _typeErrors = () => [
+    const invalidElements = [
       // @ts-expect-error responsive columns requires base
       <Grid key="e1" columns={{}} />,
       // @ts-expect-error responsive columns requires base
@@ -335,7 +294,6 @@ describe("Grid responsive breakpoints, Resolution Cascade, and type contracts", 
       // @ts-expect-error container key 3xl rejected on GridCell<"viewport"> colStart
       <GridCell<"viewport"> key="e20" colStart={{ base: "auto", "3xl": 2 }} />,
     ]
-    expect(typeof _typeErrors).toBe("function")
   })
 
   it("warns in development on invalid numeric entries at responsive tiers, falls back cleanly, and recovers at the next tier while keeping positive out-of-range values valid", () => {
@@ -382,7 +340,6 @@ describe("Grid responsive breakpoints, Resolution Cascade, and type contracts", 
         expect(html).toContain("--_rp-md:2")
       }
 
-      // Missing base and unknown/mode-mismatched keys at runtime warn and recover
       warnSpy.mockClear()
       const missingBaseHtml = renderToString(
         <Grid
@@ -413,7 +370,6 @@ describe("Grid responsive breakpoints, Resolution Cascade, and type contracts", 
       expect(missingBaseHtml).not.toContain("420px")
       expect(missingBaseHtml).toContain("--_cp-md:2")
 
-      // Positive out-of-range values remain valid (zero warnings)
       warnSpy.mockClear()
       renderToString(
         <Grid columns={{ base: 2, md: 4 }}>
@@ -429,7 +385,6 @@ describe("Grid responsive breakpoints, Resolution Cascade, and type contracts", 
   })
 
   it("enforces scope wrapper budgets (0 static/viewport, 1 container including responsive child in fixed Grid), styles grid-scope via scopeClassName, and releases out-of-range colStart per tier without flattening keyed fragments", () => {
-    // 1. Static grid -> 0 scopes
     const staticHtml = renderToStaticMarkup(
       <Grid columns={3} scopeClassName="flex-1">
         <GridCell>A</GridCell>
@@ -439,7 +394,6 @@ describe("Grid responsive breakpoints, Resolution Cascade, and type contracts", 
     expect(staticHtml).not.toContain("scopeClassName")
     expect(staticHtml).not.toContain("flex-1")
 
-    // 2. Viewport grid -> 0 scopes, data-responsive="viewport"
     const viewportHtml = renderToStaticMarkup(
       <Grid
         responsive="viewport"
@@ -454,7 +408,6 @@ describe("Grid responsive breakpoints, Resolution Cascade, and type contracts", 
     expect(viewportHtml).toContain("md:[--_grid-cols:var(--_gc-md)]")
     expect(viewportHtml).not.toContain("@md/grid-space:[--_grid-cols:")
 
-    // 3. Container grid -> 1 scope with scopeClassName; props stay on [data-slot="grid"]
     const containerHtml = renderToStaticMarkup(
       <Grid
         id="cards-grid"
@@ -478,7 +431,6 @@ describe("Grid responsive breakpoints, Resolution Cascade, and type contracts", 
     expect(containerHtml).toContain("background-color:rgb(1, 2, 3)")
     expect(containerHtml).not.toContain('data-responsive="viewport"')
 
-    // 4. Responsive GridCell inside a fixed-count container Grid -> 1 scope
     const responsiveChildHtml = renderToStaticMarkup(
       <Grid columns={3} scopeClassName="flex-1">
         <GridCell colSpan={{ base: 1, md: 2 }}>Adaptive child</GridCell>
@@ -553,7 +505,6 @@ describe("Grid responsive breakpoints, Resolution Cascade, and type contracts", 
       gridGeometry.estimateGridRowCeiling(2, undefined, [])
       expect(rowEvalSpy).toHaveBeenCalledTimes(1)
 
-      // Three independent Grid hosts (static square Form 1, viewport square Form 2, container responsive square Form 2)
       const threeHostsHtml = renderToStaticMarkup(
         <>
           <Grid columns={5} rows={2} className="grid-square gap-5" />
@@ -577,7 +528,6 @@ describe("Grid responsive breakpoints, Resolution Cascade, and type contracts", 
         </>,
       )
       const threeCounts = countResponsiveMarkup(threeHostsHtml, 3, 5)
-      // 0 static + 0 viewport + 1 container = 1 scope wrapper total
       expect(threeCounts.scopeWrappers).toBe(1)
       expect(threeCounts.cornerMarks).toBe(1)
       // 0 extra square DOM nodes across both forms (including empty 5x2 ::after)

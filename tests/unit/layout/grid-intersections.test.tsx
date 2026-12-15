@@ -28,10 +28,7 @@ import {
   collectManifestCssSelectors,
   countCssSelectorOccurrences,
 } from "../../../scripts/lib/css-syntax.mjs"
-import {
-  validateManifestCssMirrorSync,
-  validateNoStaticJsxInspection,
-} from "../../../scripts/lib/governance-invariants.mjs"
+import { validateNoStaticJsxInspection } from "../../../scripts/lib/governance-invariants.mjs"
 import { ROOT_DIR } from "../../../scripts/lib/registry-scan.mjs"
 import { measureFlight, gzip9Bytes } from "../../setup/layout/production"
 import {
@@ -44,6 +41,7 @@ import {
   bundleFixture,
   findActiveModulesMatching,
 } from "../../setup/rolldown-bundle-helper"
+import { checkCssMirrors } from "./css-mirrors"
 
 const GI_DIR = path.join(
   ROOT_DIR,
@@ -403,7 +401,6 @@ describe("GridIntersections geometry engine, insets, clipping, finishes, and pri
     })
     expect(hBothLtr.points).toHaveLength(0)
 
-    // Restored -> 4 arms.
     const hRestored = make2x2Frameless("ltr", "horizontal", {
       hStart: { px: 0, ratio: 0 },
       hEnd: { px: 0, ratio: 0 },
@@ -613,7 +610,6 @@ describe("GridIntersections geometry engine, insets, clipping, finishes, and pri
       filterMarksForFinish(snap.points, reservedB, "crosshair"),
     ).toHaveLength(8)
 
-    // Missing/invalid/out-of-range coordinates reserve nothing
     const gridInvalid = makeFakeGridElement({
       cornerMarks: null,
       marks: [
@@ -698,7 +694,6 @@ describe("GridIntersections geometry engine, insets, clipping, finishes, and pri
       ),
     ).toHaveLength(8)
 
-    // Engine contains no hardcoded breakpoint px tables and manifest ships the geometry engine
     const engineSrc = fs.readFileSync(
       path.join(GI_DIR, "grid-intersections-engine.ts"),
       "utf8",
@@ -741,7 +736,6 @@ describe("GridIntersections capability isolation, CSS mirrors, Flight control, a
       validateCapabilityIsolation(Array.from(itemsByName.values())),
     ).toEqual([])
 
-    // Verify grid never imports or depends on grid-intersections in source or manifest dependencies
     const gridDir = path.join(ROOT_DIR, "registry/shadcn/ui/layout/grid")
     const gridSourceFiles = fs
       .readdirSync(gridDir)
@@ -765,7 +759,6 @@ describe("GridIntersections capability isolation, CSS mirrors, Flight control, a
       }),
     ).not.toContain("grid-intersections")
 
-    // Verify zero static JSX scanning violations in grid-intersections
     const giFiles = fs
       .readdirSync(GI_DIR)
       .filter((f) => f.endsWith(".ts") || f.endsWith(".tsx"))
@@ -775,26 +768,10 @@ describe("GridIntersections capability isolation, CSS mirrors, Flight control, a
       expect(validateNoStaticJsxInspection(src, relPath)).toEqual([])
     }
 
-    // Verify manifest CSS is mirrored once in both src/index.css and apps/docs/src/app.css
-    const manifestEntry = [{ relPath: GI_MANIFEST_REL, item: manifest }]
-    const rootCss = fs.readFileSync(
-      path.join(ROOT_DIR, "src/index.css"),
-      "utf8",
-    )
-    const docsCss = fs.readFileSync(
-      path.join(ROOT_DIR, "apps/docs/src/app.css"),
-      "utf8",
-    )
-    expect(
-      validateManifestCssMirrorSync(manifestEntry, rootCss, {
-        indexCssPath: "src/index.css",
-      }),
-    ).toEqual([])
-    expect(
-      validateManifestCssMirrorSync(manifestEntry, docsCss, {
-        indexCssPath: "apps/docs/src/app.css",
-      }),
-    ).toEqual([])
+    const { indexCss: rootCss, errors } = checkCssMirrors([
+      { relPath: GI_MANIFEST_REL, item: manifest },
+    ])
+    expect(errors).toEqual([])
     const selectors = collectManifestCssSelectors(manifest.css)
     expect(selectors.length).toBeGreaterThan(0)
     const rootCounts = countCssSelectorOccurrences(rootCss, [
@@ -913,7 +890,6 @@ export function createTrees(clientControl, controlUrl) {
       expect(detectorJsGz).toBeGreaterThan(baseJsGz)
       expect(baseJsGz).toBeGreaterThanOrEqual(emptyJsGz)
 
-      // Compare small vs large grids including 100 positioned cuts beside ordinary auto-placed cells (SSR HTML + source).
       const smallHtml = renderToStaticMarkup(
         <Grid columns={3} rows={2}>
           <GridCell>1</GridCell>

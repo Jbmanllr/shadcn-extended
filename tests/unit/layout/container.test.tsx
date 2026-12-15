@@ -41,6 +41,7 @@ import {
   bundleFixture,
   findActiveModulesMatching,
 } from "../../setup/rolldown-bundle-helper"
+import { checkCssMirrors } from "./css-mirrors"
 
 const CONTAINER_MANIFEST_REL =
   "registry/shadcn/ui/layout/container.manifest.json"
@@ -248,7 +249,6 @@ describe("Container SSR markup, polymorphism, reserved attributes, and budgets",
     expect(startOnlyHtml).toContain('data-category="guide"')
     expect(startOnlyHtml).toContain("max-w-none")
 
-    // Untyped unsupported host, rails, and cornerMarks fall back safely
     const badProps: Record<string, unknown> = {
       as: "ul",
       rails: "left",
@@ -266,116 +266,98 @@ describe("Container SSR markup, polymorphism, reserved attributes, and budgets",
   })
 
   it("enforces compile-time polymorphic host inference and rejects unsupported tags, custom components, and reserved overrides", () => {
-    const _compileTimeGuards = () => {
-      function CustomHost({ children }: { readonly children?: string }) {
-        return <div>{children}</div>
-      }
-
-      const divRef = createRef<HTMLDivElement>()
-      const navRef = createRef<HTMLElement>()
-      const formRef = createRef<HTMLFormElement>()
-
-      const validDefault = (
-        <Container
-          ref={divRef}
-          data-testid="default-container"
-          data-category="editorial"
-          onClick={(event) => {
-            const target: HTMLDivElement = event.currentTarget
-            return target.tagName
-          }}
-        >
-          <p>Article</p>
-        </Container>
-      )
-
-      const validNav = (
-        <Container
-          as="nav"
-          ref={navRef}
-          aria-label="Primary sections"
-          rails
-          cornerMarks
-          onClick={(event) => {
-            const target: HTMLElement = event.currentTarget
-            return target.tagName
-          }}
-        >
-          <a href="#intro">Intro</a>
-        </Container>
-      )
-
-      const validForm = (
-        <Container
-          as="form"
-          ref={formRef}
-          action="/save"
-          method="post"
-          noValidate
-          rails="end"
-          cornerMarks="crop"
-          onSubmit={(event) => {
-            const target: HTMLFormElement = event.currentTarget
-            return target.checkValidity()
-          }}
-        >
-          <button type="submit">Save</button>
-        </Container>
-      )
-
-      const allNine = CONTAINER_ELEMENTS.map((tag: ContainerElement) => (
-        <Container key={tag} as={tag} rails="start" cornerMarks="dots" />
-      ))
-
-      // @ts-expect-error Container rejects form action prop on default <div>
-      const badFormPropOnDefault = <Container action="/wrong" />
-
-      // @ts-expect-error Container rejects form action prop on as="nav"
-      const badFormPropOnNav = <Container as="nav" action="/wrong" />
-
-      // @ts-expect-error ul is excluded by ADR-0032
-      const badUl = <Container as="ul" />
-      // @ts-expect-error ol is excluded by ADR-0032
-      const badOl = <Container as="ol" />
-      // @ts-expect-error li is excluded by ADR-0032
-      const badLi = <Container as="li" />
-      // @ts-expect-error a is excluded on Container by ADR-0032
-      const badAnchor = <Container as="a" href="/" />
-      // @ts-expect-error button is excluded on Container by ADR-0032
-      const badButton = <Container as="button" />
-      // @ts-expect-error custom components are excluded by ADR-0032
-      const badCustom = <Container as={CustomHost} />
-
-      // @ts-expect-error Container reserves data-slot attribute
-      const badSlot = <Container data-slot="custom" />
-      // @ts-expect-error Container reserves data-rails attribute
-      const badRailsAttr = <Container data-rails="start" />
-      // @ts-expect-error rails only accepts boolean | "start" | "end"
-      const badRailsValue = <Container rails="left" />
-      // @ts-expect-error cornerMarks only accepts boolean | "none" | CornerMarksFinish
-      const badCornerMarksValue = <Container cornerMarks="invalid" />
-
-      return [
-        validDefault,
-        validNav,
-        validForm,
-        allNine,
-        badFormPropOnDefault,
-        badFormPropOnNav,
-        badUl,
-        badOl,
-        badLi,
-        badAnchor,
-        badButton,
-        badCustom,
-        badSlot,
-        badRailsAttr,
-        badRailsValue,
-        badCornerMarksValue,
-      ]
+    function CustomHost({ children }: { readonly children?: string }) {
+      return <div>{children}</div>
     }
 
-    expect(typeof _compileTimeGuards).toBe("function")
+    const divRef = createRef<HTMLDivElement>()
+    const navRef = createRef<HTMLElement>()
+    const formRef = createRef<HTMLFormElement>()
+
+    const validDefault = (
+      <Container
+        ref={divRef}
+        data-testid="default-container"
+        data-category="editorial"
+        onClick={(event) => {
+          const target: HTMLDivElement = event.currentTarget
+          return target.tagName
+        }}
+      >
+        <p>Article</p>
+      </Container>
+    )
+
+    const validNav = (
+      <Container
+        as="nav"
+        ref={navRef}
+        aria-label="Primary sections"
+        rails
+        cornerMarks
+        onClick={(event) => {
+          const target: HTMLElement = event.currentTarget
+          return target.tagName
+        }}
+      >
+        <a href="#intro">Intro</a>
+      </Container>
+    )
+
+    const validForm = (
+      <Container
+        as="form"
+        ref={formRef}
+        action="/save"
+        method="post"
+        noValidate
+        rails="end"
+        cornerMarks="crop"
+        onSubmit={(event) => {
+          const target: HTMLFormElement = event.currentTarget
+          return target.checkValidity()
+        }}
+      >
+        <button type="submit">Save</button>
+      </Container>
+    )
+
+    const allNine = CONTAINER_ELEMENTS.map((tag: ContainerElement) => (
+      <Container key={tag} as={tag} rails="start" cornerMarks="dots" />
+    ))
+
+    // @ts-expect-error Container rejects form action prop on default <div>
+    const badFormPropOnDefault = <Container action="/wrong" />
+
+    // @ts-expect-error Container rejects form action prop on as="nav"
+    const badFormPropOnNav = <Container as="nav" action="/wrong" />
+
+    // @ts-expect-error ul is excluded by ADR-0032
+    const badUl = <Container as="ul" />
+    // @ts-expect-error ol is excluded by ADR-0032
+    const badOl = <Container as="ol" />
+    // @ts-expect-error li is excluded by ADR-0032
+    const badLi = <Container as="li" />
+    // @ts-expect-error a is excluded on Container by ADR-0032
+    const badAnchor = <Container as="a" href="/" />
+    // @ts-expect-error button is excluded on Container by ADR-0032
+    const badButton = <Container as="button" />
+    // @ts-expect-error custom components are excluded by ADR-0032
+    const badCustom = <Container as={CustomHost} />
+
+    // @ts-expect-error Container reserves data-slot attribute
+    const badSlot = <Container data-slot="custom" />
+    // @ts-expect-error Container reserves data-rails attribute
+    const badRailsAttr = <Container data-rails="start" />
+    // @ts-expect-error rails only accepts boolean | "start" | "end"
+    const badRailsValue = <Container rails="left" />
+    // @ts-expect-error cornerMarks only accepts boolean | "none" | CornerMarksFinish
+    const badCornerMarksValue = <Container cornerMarks="invalid" />
+
+    expect(renderToString(validDefault)).toContain('data-category="editorial"')
+    expect(renderToString(validNav)).toContain('aria-label="Primary sections"')
+    expect(renderToString(validForm)).toContain('action="/save"')
+    expect(renderToString(allNine).match(/data-rails="start"/g)).toHaveLength(9)
   })
 
   it("counts zero edge wrappers, zero excluded-side elements, and ADR-0035 corner element counts across three Container hosts (with negative controls)", () => {
@@ -686,15 +668,9 @@ export function createTrees(clientControl) {
     const cornerManifest = JSON.parse(
       fs.readFileSync(CORNER_MARKS_MANIFEST_PATH, "utf8"),
     ) as { readonly css?: Record<string, unknown> }
-    const indexCss = fs.readFileSync(
-      path.join(ROOT_DIR, "src/index.css"),
-      "utf8",
-    )
-    const docsCss = fs.readFileSync(
-      path.join(ROOT_DIR, "apps/docs/src/app.css"),
-      "utf8",
-    )
-
+    const { indexCss, docsCss, errors } = checkCssMirrors([
+      { relPath: CONTAINER_MANIFEST_REL, item: manifest },
+    ])
     expect(manifest.name).toBe("container")
     expect(manifest.type).toBe("registry:ui")
     expect(manifest.dependencies).toEqual([])
@@ -711,20 +687,7 @@ export function createTrees(clientControl) {
       ':where([data-slot="container"] > [data-slot="corner-marks"])',
     ])
 
-    expect(
-      validateManifestCssMirrorSync(
-        [{ relPath: CONTAINER_MANIFEST_REL, item: manifest }],
-        indexCss,
-        { indexCssPath: "src/index.css" },
-      ),
-    ).toEqual([])
-    expect(
-      validateManifestCssMirrorSync(
-        [{ relPath: CONTAINER_MANIFEST_REL, item: manifest }],
-        docsCss,
-        { indexCssPath: "apps/docs/src/app.css" },
-      ),
-    ).toEqual([])
+    expect(errors).toEqual([])
 
     const indexCounts = countCssSelectorOccurrences(indexCss, selectors)
     const docsCounts = countCssSelectorOccurrences(docsCss, selectors)
@@ -733,7 +696,6 @@ export function createTrees(clientControl) {
       expect(docsCounts.get(normalizeCssFragment(selector))).toBe(1)
     }
 
-    // Verify expected CSS token defaults and @layer components wrapping
     const blocks = extractCssRuleBlocks(stripCssComments(indexCss))
     const containerBlock = blocks.find((block) =>
       splitTopLevelCssSelectors(block.prelude).some(
@@ -800,7 +762,6 @@ export function createTrees(clientControl) {
       ),
     ).toBe(2)
 
-    // Manual CSS tree output (corner-marks + container) has single-copy rule uniqueness
     const manualCss = `${serializeManifestCssTree(cornerManifest.css)}\n${serializeManifestCssTree(manifest.css)}`
     const containerLayer = (
       manifest.css as Record<string, Record<string, Record<string, string>>>
@@ -822,7 +783,6 @@ export function createTrees(clientControl) {
       }).some((err) => err.includes("duplicate rule")),
     ).toBe(true)
 
-    // Capability isolation: ONLY corner-marks in closure; zero section, grid, patterns, Sheet, or non-React npm deps
     expect(ALL_CAPABILITY_ISOLATION_RULES).toHaveProperty("container")
     const itemsByName = getAssembledRegistryMap()
     const graph = resolveTransitiveRegistryGraph(

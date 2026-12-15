@@ -28,6 +28,7 @@ import {
   validateInstalledConsumerCss,
 } from "../../../scripts/lib/verify-cli-fixtures.mjs"
 import { collectTargetRegistryItems } from "../../../scripts/verify-cli-install.mjs"
+import { checkCssMirrors } from "./css-mirrors"
 
 const PATTERNS_REL = "registry/shadcn/styles/patterns.manifest.json"
 const HATCHED_SELECTOR =
@@ -168,21 +169,12 @@ describe("patterns registry:style manifest, isolation & stylesheet parity (#457)
     const manifest = readPatternsManifest()
     const entries = [{ relPath: PATTERNS_REL, item: manifest }]
 
-    const indexCssSource = fs.readFileSync(
-      path.join(ROOT_DIR, "src/index.css"),
-      "utf8",
-    )
-    const docsAppCssSource = fs.readFileSync(
-      path.join(ROOT_DIR, "apps/docs/src/app.css"),
-      "utf8",
-    )
-
-    expect(validateManifestCssMirrorSync(entries, indexCssSource)).toEqual([])
-    expect(
-      validateManifestCssMirrorSync(entries, docsAppCssSource, {
-        indexCssPath: "apps/docs/src/app.css",
-      }),
-    ).toEqual([])
+    const {
+      indexCss: indexCssSource,
+      docsCss: docsAppCssSource,
+      errors,
+    } = checkCssMirrors(entries)
+    expect(errors).toEqual([])
 
     // Negative control 1: missing selector in stylesheet
     const missingSelectorCss = indexCssSource.replace(
