@@ -6,6 +6,7 @@ import { Grid, GridCell, GridMark } from "@/components/ui/shadcn-extended/grid"
 import { GridIntersections } from "@/components/ui/shadcn-extended/grid-intersections"
 
 import { nextFrames } from "../../setup/browser-helpers"
+import { editGridDraft, winningMarkIds } from "../../setup/layout/grid-draft"
 import { checkGridIntersections } from "../../setup/layout/grid-intersections-budget"
 import { trackGridIntersectionsReads } from "../../setup/layout/grid-intersections-reads"
 
@@ -21,25 +22,6 @@ const field = (
   </GridCell>
 )
 const leading = <GridMark key="mark" id="leading" x={2} y={2} />
-
-function editDraft(grid: Element) {
-  const input = grid.querySelector("input")!
-  input.focus()
-  input.value = "edited draft"
-  input.setSelectionRange(2, 6)
-  return () => {
-    expect(grid.querySelector("input")).toBe(input)
-    expect(document.activeElement).toBe(input)
-    expect(input.value).toBe("edited draft")
-    expect([input.selectionStart, input.selectionEnd]).toEqual([2, 6])
-  }
-}
-
-function winners(grid: Element) {
-  return [...grid.querySelectorAll('[data-slot="grid-mark"]')]
-    .filter((mark) => mark.getBoundingClientRect().width > 0)
-    .map((mark) => mark.id)
-}
 
 function mixed(first: boolean, guideRows?: number) {
   return (
@@ -74,7 +56,7 @@ describe("Grid Declaration Order", () => {
       const grid = view.container.querySelector('[data-slot="grid"]')!
       const host = view.container.firstElementChild
       if (!(host instanceof HTMLElement)) throw Error("Missing host")
-      const checkDraft = editDraft(grid)
+      const checkDraft = editGridDraft(grid)
       const solid = view.getByText("Tail").element()
       for (const width of [520, 360, 520]) {
         host.style.width = width + "px"
@@ -105,7 +87,7 @@ describe("Grid Declaration Order", () => {
           )!
           expect(crossing.getBoundingClientRect().height).toBe(0)
         }
-        expect(winners(grid)).toEqual(["leading"])
+        expect(winningMarkIds(grid)).toEqual(["leading"])
         // 15 single slots plus the two-column tail. The hint adds no tracks.
         expect(grid.getBoundingClientRect().height).toBe(wide ? 200 : 360)
         expect(grid.querySelector('[data-point="1:5"]')).not.toBeNull()
@@ -150,8 +132,8 @@ describe("Grid Declaration Order", () => {
         const view = await render(fixture(true))
         await tracker.waitFrames(4)
         const grid = view.container.querySelector('[data-slot="grid"]')!
-        const checkDraft = editDraft(grid)
-        expect(winners(grid)).toEqual(["leading"])
+        const checkDraft = editGridDraft(grid)
+        expect(winningMarkIds(grid)).toEqual(["leading"])
         if (layout === "mark-only")
           expect(grid.parentElement).toBe(view.container)
         tracker.reset()
@@ -163,7 +145,7 @@ describe("Grid Declaration Order", () => {
           priorityRecalculations: snap.rafExecuted,
           priorityNewObservers: snap.newObserversCreated,
         })
-        expect(winners(grid)).toEqual(["next"])
+        expect(winningMarkIds(grid)).toEqual(["next"])
         checkDraft()
         await view.unmount()
       } finally {

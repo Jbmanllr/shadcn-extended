@@ -17,6 +17,7 @@ import {
   resetEmulation,
 } from "../../setup/browser-helpers"
 import { createLayoutRuntimeCounter } from "../../setup/layout-runtime-counter"
+import { editGridDraft, winningMarkIds } from "../../setup/layout/grid-draft"
 
 afterEach(async () => {
   document.documentElement.classList.remove("dark")
@@ -1266,30 +1267,16 @@ describe("GridMark browser runtime", () => {
       const errors = vi.spyOn(console, "error")
       try {
         const view = await render(fixture(!add))
-        const winner = () =>
-          [...view.container.querySelectorAll('[data-slot="grid-mark"]')]
-            .filter((mark) => mark.getBoundingClientRect().width > 0)
-            .map((mark) => mark.id)
-        expect(winner()).toEqual([add ? "persistent" : markedWinner])
-        const field = view.container.querySelector("input")!
-        field.focus()
-        field.value = "edited draft"
-        field.setSelectionRange(2, 6)
+        expect(winningMarkIds(view.container)).toEqual([
+          add ? "persistent" : markedWinner,
+        ])
+        const checkDraft = editGridDraft(view.container)
 
         await view.rerender(fixture(add))
-        expect(winner()).toEqual([add ? markedWinner : "persistent"])
-        const current = view.container.querySelector("input")!
-        expect({
-          sameNode: current === field,
-          focused: document.activeElement === current,
-          value: current.value,
-          selection: [current.selectionStart, current.selectionEnd],
-        }).toEqual({
-          sameNode: true,
-          focused: true,
-          value: "edited draft",
-          selection: [2, 6],
-        })
+        expect(winningMarkIds(view.container)).toEqual([
+          add ? markedWinner : "persistent",
+        ])
+        checkDraft()
         expect(errors).not.toHaveBeenCalled()
       } finally {
         errors.mockRestore()
