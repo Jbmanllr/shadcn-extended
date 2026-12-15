@@ -1,3 +1,4 @@
+import { formatPropertyKey } from "../../format-property-key"
 import { formatBranchProp } from "./format"
 import {
   type EffectiveBuilderPair,
@@ -37,7 +38,7 @@ export function persistentHostDeclarations(
   tiers: readonly ResolvedBuilderTier[],
 ): string[] {
   const entries = tiers.map(({ breakpoint, effectivePair: pair }) => {
-    const key = breakpoint === "2xl" ? '"2xl"' : breakpoint
+    const key = formatPropertyKey(breakpoint)
     const native =
       hostKind === "select"
         ? pair?.usesNativePopup === true

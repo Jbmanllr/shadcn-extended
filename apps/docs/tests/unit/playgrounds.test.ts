@@ -54,6 +54,7 @@ import {
 } from "../../src/playgrounds/adaptive-builder/adaptive-builder-settings-popover"
 import { AdaptiveBuilderStage } from "../../src/playgrounds/adaptive-builder/adaptive-builder-stage"
 import { studioPresetNames } from "../../src/lib/studio-presets"
+import { BREAKPOINTS } from "../../src/shared/breakpoints"
 import { AdaptiveBuilderPlayground } from "../../src/playgrounds/adaptive-builder-playground"
 import {
   PLAYGROUND_CATALOG,
@@ -880,6 +881,30 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(targets(popover)).toContain("select")
     expect(targets(popover)).not.toContain("popover")
   })
+
+  it.each(BREAKPOINTS.filter((tier) => /^\d/.test(tier)))(
+    "copies valid TSX for a persistent Select switching at %s",
+    (tier) => {
+      const code = recipeCode({
+        content: createDefaultContent("select"),
+        surfaces: {
+          base: createDefaultContainer("drawer", "select"),
+          [tier]: createDefaultContainer("popover", "select"),
+        },
+        includeOverlaySync: true,
+      })
+      expect(code).toContain(tier)
+      const result = ts.transpileModule(code, {
+        fileName: "AdaptiveExample.tsx",
+        compilerOptions: {
+          jsx: ts.JsxEmit.Preserve,
+          target: ts.ScriptTarget.ESNext,
+        },
+        reportDiagnostics: true,
+      })
+      expect(result.diagnostics?.map((error) => error.messageText)).toEqual([])
+    },
+  )
 
   it("generates accurate runtime TSX and CLI install commands across presets, staged pairs, menus, combobox, breadcrumb, pure layouts, and 2xl spreads", () => {
     // Cards -> Table -> Split (0 B overlay hook)

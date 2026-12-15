@@ -14,6 +14,7 @@ export interface PlaygroundCatalogEntry {
 }
 
 const breakpointSource = "apps/docs/src/shared/breakpoints.ts"
+const propertyKeySource = "apps/docs/src/playgrounds/format-property-key.ts"
 const optionGroupSource = "apps/docs/src/playgrounds/option-group.tsx"
 
 const entries = [
@@ -36,6 +37,7 @@ const entries = [
     ctaLabel: "Open Adaptive Composer",
     sourcePaths: [
       breakpointSource,
+      propertyKeySource,
       "apps/docs/src/lib/studio-presets.ts",
       "apps/docs/src/playgrounds/adaptive-builder/menus-nav/reading.ts",
       "apps/docs/src/playgrounds/adaptive-builder/menus-nav/reading-chapters.tsx",
@@ -163,6 +165,7 @@ const entries = [
     sourcePaths: [
       optionGroupSource,
       breakpointSource,
+      propertyKeySource,
       "apps/docs/src/playgrounds/resolution-cascade-playground.tsx",
     ],
   },
