@@ -66,11 +66,11 @@ import {
 } from "../.generated/catalog"
 import {
   buildCatalogSearchText,
-  CATEGORY_LABELS,
   componentHref,
   matchesSearchTokens,
   tokenizeSearchQuery,
-} from "../shared/catalog"
+} from "../shared/catalog-search"
+import { CATEGORY_LABELS } from "../shared/catalog"
 
 import {
   recipeHref,

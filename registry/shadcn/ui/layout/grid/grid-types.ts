@@ -7,10 +7,6 @@ import {
 } from "@/components/ui/shadcn-extended/corner-marks"
 import {
   isFinitePositiveInt,
-  normalizeColumns,
-  normalizeRows,
-  normalizeSpan,
-  normalizeStart,
   warnGridDev,
   type GridModeBreakpoint,
   type GridResponsiveMode,
@@ -20,10 +16,6 @@ import {
 
 export {
   isFinitePositiveInt,
-  normalizeColumns,
-  normalizeRows,
-  normalizeSpan,
-  normalizeStart,
   warnGridDev,
   type GridResponsiveMode,
   type GridStartValue,

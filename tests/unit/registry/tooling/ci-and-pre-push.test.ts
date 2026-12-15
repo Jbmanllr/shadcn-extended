@@ -3,6 +3,14 @@ import fs from "node:fs"
 import path from "node:path"
 import { promisify } from "node:util"
 import { describe, expect, it } from "vitest"
+import {
+  isAlias,
+  isMap,
+  isScalar,
+  isSeq,
+  LineCounter,
+  parseDocument,
+} from "yaml"
 
 import { getAssembledRegistryMap } from "../../../setup/registry-test-helpers"
 import {
@@ -1518,113 +1526,63 @@ describe.concurrent(
     })
 
     it("rejects GitHub Actions secrets context references in job-level and step-level if: conditions across all workflows", () => {
-      const stripYamlComment = (line: string): string => {
-        let inSingle = false
-        let inDouble = false
-        for (let i = 0; i < line.length; i += 1) {
-          const ch = line[i]
-          if (inSingle) {
-            if (ch === "'") {
-              if (line[i + 1] === "'") {
-                i += 1
-              } else {
-                inSingle = false
-              }
-            }
-            continue
-          }
-          if (inDouble) {
-            if (ch === "\\") {
-              i += 1
-            } else if (ch === '"') {
-              inDouble = false
-            }
-            continue
-          }
-          if (ch === "'") {
-            inSingle = true
-          } else if (ch === '"') {
-            inDouble = true
-          } else if (ch === "#" && (i === 0 || /\s/.test(line[i - 1] ?? ""))) {
-            return line.slice(0, i)
-          }
-        }
-        return line
-      }
-
       const SECRETS_CONTEXT_RE = /\bsecrets(?:\.[A-Za-z_][A-Za-z0-9_]*|\s*\[)/
-      const findSecretsInWorkflowIfConditions = (
-        yamlContent: string,
-      ): Array<{ readonly line: number; readonly expression: string }> => {
-        const violations: Array<{
-          readonly line: number
-          readonly expression: string
-        }> = []
-        const lines = yamlContent.split(/\r?\n/)
-        let blockMode: "none" | "skip" | "if" = "none"
-        let blockParentIndent = -1
-        let plainIfParentIndent: number | null = null
+      function findSecretsInWorkflowIfConditions(source: string) {
+        const lineCounter = new LineCounter()
+        const workflow = parseDocument(source, {
+          lineCounter,
+          stringKeys: true,
+        })
+        if (workflow.errors.length) throw workflow.errors[0]
 
-        for (let idx = 0; idx < lines.length; idx += 1) {
-          const rawLine = lines[idx] ?? ""
-          const trimmed = rawLine.trim()
-          const indent = rawLine.length - rawLine.trimStart().length
+        const violations: { line: number; expression: string }[] = []
+        function resolve(node: unknown) {
+          if (!isAlias(node)) return node
+          const target = node.resolve(workflow)
+          if (!target)
+            throw new Error(`Unresolved workflow alias *${node.source}`)
+          return target
+        }
 
-          if (blockMode !== "none") {
-            if (trimmed === "" || indent > blockParentIndent) {
-              if (blockMode === "if" && trimmed !== "") {
-                if (SECRETS_CONTEXT_RE.test(trimmed)) {
-                  violations.push({ line: idx + 1, expression: trimmed })
-                }
-              }
-              continue
-            }
-            blockMode = "none"
-            blockParentIndent = -1
+        function checkCondition(node: unknown) {
+          const owner = resolve(node)
+          if (!isMap(owner)) throw new Error("Expected a workflow job or step")
+          const condition = resolve(owner.get("if", true))
+          if (condition === undefined) return owner
+          if (!isScalar(condition) || !condition.range) {
+            throw new Error("Expected a scalar workflow condition")
           }
+          if (
+            typeof condition.value !== "string" ||
+            !SECRETS_CONTEXT_RE.test(condition.value)
+          )
+            return owner
 
-          if (plainIfParentIndent !== null) {
-            if (trimmed === "") {
-              continue
-            }
-            if (indent > plainIfParentIndent) {
-              const code = stripYamlComment(rawLine).trim()
-              if (SECRETS_CONTEXT_RE.test(code)) {
-                violations.push({ line: idx + 1, expression: code })
-              }
-              continue
-            }
-            plainIfParentIndent = null
-          }
+          // Report physical lines even when YAML folded the expression.
+          const [start, end] = condition.range
+          const { line } = lineCounter.linePos(start)
+          const block =
+            condition.type === "BLOCK_FOLDED" ||
+            condition.type === "BLOCK_LITERAL"
+          const lines = source.slice(start, end).trimEnd().split(/\r?\n/)
+          const matches = lines.flatMap((text, index) =>
+            (index > 0 || !block) && SECRETS_CONTEXT_RE.test(text)
+              ? [{ line: line + index, expression: text.trim() }]
+              : [],
+          )
+          if (lines.length > 1 && matches.length) violations.push(...matches)
+          else violations.push({ line, expression: condition.value.trim() })
+          return owner
+        }
 
-          if (trimmed === "" || trimmed.startsWith("#")) {
-            continue
-          }
-
-          const ifMatch = /^(\s*)(?:-\s+)?if\s*:\s*(.*)$/.exec(rawLine)
-          if (ifMatch) {
-            const keyIndent = (ifMatch[1] ?? "").length
-            const rest = stripYamlComment(ifMatch[2] ?? "").trim()
-            if (/^[|>][+-]?\d*$/.test(rest)) {
-              blockMode = "if"
-              blockParentIndent = keyIndent
-            } else {
-              if (SECRETS_CONTEXT_RE.test(rest)) {
-                violations.push({ line: idx + 1, expression: rest })
-              }
-              plainIfParentIndent = keyIndent
-            }
-            continue
-          }
-
-          const otherBlockMatch =
-            /^(\s*)(?:-\s+)?[^:#\s][^:]*:\s*([|>][+-]?\d*)\s*(?:#.*)?$/.exec(
-              rawLine,
-            )
-          if (otherBlockMatch) {
-            blockMode = "skip"
-            blockParentIndent = (otherBlockMatch[1] ?? "").length
-          }
+        const jobs = resolve(workflow.get("jobs"))
+        if (!isMap(jobs)) throw new Error("Expected a workflow jobs mapping")
+        for (const { value } of jobs.items) {
+          const job = checkCondition(value)
+          const steps = resolve(job.get("steps"))
+          if (steps === undefined) continue
+          if (!isSeq(steps)) throw new Error("Expected a workflow steps list")
+          for (const step of steps.items) checkCondition(step)
         }
         return violations
       }
@@ -1657,6 +1615,41 @@ describe.concurrent(
           ].join("\n"),
         ),
       ).toHaveLength(2)
+
+      expect(
+        findSecretsInWorkflowIfConditions(
+          [
+            "jobs:",
+            "  deploy:",
+            '    "if": >- # secrets.COMMENT',
+            "      success() &&",
+            "      secrets.TOKEN != ''",
+            "    steps:",
+            `      - { "if": "se\\u0063rets['KEY']", run: test }`,
+            "      - if: success()",
+            "        env: { KEY: '${{ secrets.ALLOWED }}' }",
+          ].join("\n"),
+        ),
+      ).toEqual([
+        { line: 5, expression: "secrets.TOKEN != ''" },
+        { line: 7, expression: "secrets['KEY']" },
+      ])
+
+      expect(
+        findSecretsInWorkflowIfConditions(
+          [
+            "env: { CHECK: &check secrets.ALIASED }",
+            "jobs: { deploy: { if: *check } }",
+          ].join("\n"),
+        ),
+      ).toEqual([{ line: 1, expression: "secrets.ALIASED" }])
+
+      expect(() => findSecretsInWorkflowIfConditions("jobs: {")).toThrow()
+      expect(() =>
+        findSecretsInWorkflowIfConditions(
+          "jobs: { deploy: { if: [secrets.KEY] } }",
+        ),
+      ).toThrow(/condition/)
 
       // Synthetic positives: env/with secrets, comments, and shell scripts inside run: |
       expect(

@@ -131,13 +131,16 @@ import {
 } from "@/hooks/use-adaptive-overlay"
 import { useAdaptiveSelection } from "@/hooks/use-adaptive-selection"
 import { useDrilldown } from "@/hooks/use-drilldown"
-import { useBreakpointValue } from "@/hooks/use-responsive-surface"
+import {
+  useBreakpointValue,
+  useCompiledBreakpointValue,
+} from "@/hooks/use-responsive-surface"
 import { useStagedValue } from "@/hooks/use-staged-value"
-import type { Breakpoint } from "@/lib/responsive-config"
+import { responsiveBreakpoints, type Breakpoint } from "@/lib/responsive-config"
 import { edgeToDrawerSwipeDirection } from "@/lib/runtime-primitives"
+import { BREAKPOINTS, BREAKPOINT_TABLE } from "../../shared/breakpoints"
 import type { CalendarDate, Time, ZonedDateTime } from "@internationalized/date"
 import {
-  BUILDER_BREAKPOINTS,
   isBuilderContainerId,
   isPairCompatible,
   isStudioContentId,
@@ -145,7 +148,6 @@ import {
   configUsesOverlay,
   isLayoutContainer,
   getEffectiveBreadcrumbCollapseMap,
-  getRealBreakpoints,
   groupSurfaceTiers,
   INITIAL_ADAPTIVE_BUILDER_CONFIG,
   pairSupportsStaged,
@@ -200,10 +202,6 @@ import {
   renderNativePopoverFastPath,
   type StageRenderContext,
 } from "./adaptive-builder-stage-surfaces"
-
-const LIVE_BREAKPOINT_MAP = Object.freeze(
-  Object.fromEntries(BUILDER_BREAKPOINTS.map((bp) => [bp, bp])),
-) as Readonly<Record<Breakpoint, Breakpoint>>
 
 interface OverlayShellOverrides {
   readonly triggerRender?: React.ReactElement | undefined
@@ -1041,7 +1039,6 @@ function useStudioStagedPickers(): StudioStagedControllers {
 
 interface AdaptiveBuilderInnerStageProps {
   readonly config: AdaptiveBuilderConfig
-  readonly activeBreakpoint: Breakpoint
   readonly onSwitchBreakpoint?: ((bp: Breakpoint) => void) | undefined
 }
 
@@ -1333,19 +1330,17 @@ function AdaptiveBuilderInnerStage(props: AdaptiveBuilderInnerStageProps) {
 
 function CompositionStage({
   config,
-  activeBreakpoint,
   onSwitchBreakpoint,
 }: AdaptiveBuilderInnerStageProps) {
-  const liveBreakpoint =
-    useBreakpointValue(LIVE_BREAKPOINT_MAP) ?? activeBreakpoint
+  const liveBreakpoint = useCompiledBreakpointValue(BREAKPOINT_TABLE)
   const resolved = useMemo(() => resolveBuilderCascade(config), [config])
   const groups = useMemo(() => groupSurfaceTiers(resolved), [resolved])
   const branches = groups.map(([first, ...changes]) => {
     let current = first
     for (const tier of changes) {
       if (
-        BUILDER_BREAKPOINTS.indexOf(tier.breakpoint) >
-        BUILDER_BREAKPOINTS.indexOf(liveBreakpoint)
+        BREAKPOINTS.indexOf(tier.breakpoint) >
+        BREAKPOINTS.indexOf(liveBreakpoint)
       )
         break
       current = tier
@@ -1389,12 +1384,12 @@ function CompositionStage({
     [config],
   )
   const transitionBreakpoints = useMemo(
-    () => BUILDER_BREAKPOINTS.filter((bp) => resolved[bp].isTransition),
+    () => BREAKPOINTS.filter((bp) => resolved[bp].isTransition),
     [resolved],
   )
   const externalStagedContentIds = useMemo(() => {
     const ids = new Set<BuilderContentId>()
-    for (const bp of BUILDER_BREAKPOINTS) {
+    for (const bp of BREAKPOINTS) {
       const pair = resolved[bp].effectivePair
       if (pair !== null && pairUsesStagedValueHook(pair))
         ids.add(pair.content.id)
@@ -1628,7 +1623,7 @@ function isAdaptiveBuilderConfig(
       width > maxListWidth)
   )
     return false
-  return BUILDER_BREAKPOINTS.every((bp) => {
+  return BREAKPOINTS.every((bp) => {
     const surface = surfaces[bp]
     if (width !== undefined && surface !== undefined)
       return (
@@ -1685,7 +1680,6 @@ export function AdaptiveBuilderPreviewFrame() {
     <AdaptiveBuilderInnerStage
       key={config.sessionNonce ?? 0}
       config={config}
-      activeBreakpoint="base"
       onSwitchBreakpoint={undefined}
     />
   )
@@ -1701,7 +1695,7 @@ export function AdaptiveBuilderStage({
     () =>
       simulationMode === "simulated"
         ? buildSimulatedBreakpoints(simulatedBreakpoint)
-        : getRealBreakpoints(),
+        : responsiveBreakpoints,
     [simulatedBreakpoint, simulationMode],
   )
 
@@ -1713,7 +1707,6 @@ export function AdaptiveBuilderStage({
       <AdaptiveBuilderInnerStage
         key={config.sessionNonce ?? 0}
         config={config}
-        activeBreakpoint={simulatedBreakpoint}
         onSwitchBreakpoint={
           simulationMode === "simulated" ? onSwitchBreakpoint : undefined
         }

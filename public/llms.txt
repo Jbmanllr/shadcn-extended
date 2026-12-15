@@ -237,3 +237,4 @@
 - [ADR-0034](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0034-tanstack-facet-virtualization.md): Virtualize facet lists with TanStack Virtual
 - [ADR-0035](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0035-corner-mark-cost-contract.md): Share one corner mark budget across layout hosts
 - [ADR-0036](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0036-grid-intersection-cost-contract.md): Measure intersections once per grid
+- [ADR-0037](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0037-resolve-component-inputs-once.md): Resolve component inputs once at their owner

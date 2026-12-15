@@ -1,12 +1,4 @@
-export const PLAYGROUND_SLUGS = [
-  "adaptive",
-  "navbar",
-  "time-pickers",
-  "faceted-filter",
-  "resolution-cascade",
-] as const
-
-export type PlaygroundSlug = (typeof PLAYGROUND_SLUGS)[number]
+export type PlaygroundSlug = (typeof entries)[number]["slug"]
 
 export interface PlaygroundCatalogEntry {
   readonly slug: PlaygroundSlug
@@ -21,7 +13,11 @@ export interface PlaygroundCatalogEntry {
   readonly sourcePaths: readonly string[]
 }
 
-export const PLAYGROUND_CATALOG: readonly PlaygroundCatalogEntry[] = [
+const breakpointSource = "apps/docs/src/shared/breakpoints.ts"
+const propertyKeySource = "apps/docs/src/playgrounds/format-property-key.ts"
+const optionGroupSource = "apps/docs/src/playgrounds/option-group.tsx"
+
+const entries = [
   {
     slug: "adaptive",
     name: "Adaptive Composer Studio",
@@ -40,7 +36,12 @@ export const PLAYGROUND_CATALOG: readonly PlaygroundCatalogEntry[] = [
     ],
     ctaLabel: "Open Adaptive Composer",
     sourcePaths: [
+      breakpointSource,
+      propertyKeySource,
       "apps/docs/src/lib/studio-presets.ts",
+      "apps/docs/src/playgrounds/adaptive-builder/menus-nav/reading.ts",
+      "apps/docs/src/playgrounds/adaptive-builder/menus-nav/reading-chapters.tsx",
+      "apps/docs/src/playgrounds/adaptive-builder/menus-nav/reading-navbar.tsx",
       "apps/docs/src/playgrounds/adaptive-builder/menus-nav/overflow/codegen.ts",
       "apps/docs/src/playgrounds/adaptive-builder/menus-nav/overflow/policy.ts",
       "apps/docs/src/playgrounds/adaptive-builder/menus-nav/overflow/stage.tsx",
@@ -62,6 +63,7 @@ export const PLAYGROUND_CATALOG: readonly PlaygroundCatalogEntry[] = [
       "apps/docs/src/playgrounds/adaptive-builder/menus-nav/adaptive-builder-nav-items.tsx",
       "apps/docs/src/playgrounds/adaptive-builder/menus-nav/adaptive-builder-menu-items.tsx",
       "apps/docs/src/playgrounds/adaptive-builder/adaptive-builder-model.ts",
+      "apps/docs/src/playgrounds/adaptive-builder/adaptive-builder-search.ts",
       "apps/docs/src/playgrounds/adaptive-builder/adaptive-builder-payload-shared.tsx",
       "apps/docs/src/playgrounds/adaptive-builder/adaptive-builder-payloads.tsx",
       "apps/docs/src/playgrounds/adaptive-builder/adaptive-builder-settings-popover.tsx",
@@ -87,6 +89,7 @@ export const PLAYGROUND_CATALOG: readonly PlaygroundCatalogEntry[] = [
     ],
     ctaLabel: "Open Fullscreen Playground",
     sourcePaths: [
+      optionGroupSource,
       "apps/docs/src/playgrounds/navbar-playground.tsx",
       "apps/docs/src/playgrounds/navbar-playground-dock.tsx",
       "apps/docs/src/playgrounds/navbar-playground-nav.tsx",
@@ -112,6 +115,8 @@ export const PLAYGROUND_CATALOG: readonly PlaygroundCatalogEntry[] = [
     ],
     ctaLabel: "Open Date & Time Playground",
     sourcePaths: [
+      optionGroupSource,
+      breakpointSource,
       "apps/docs/src/playgrounds/time-pickers/time-pickers-playground.tsx",
       "apps/docs/src/playgrounds/time-pickers/time-pickers-playground-adaptive.tsx",
       "apps/docs/src/playgrounds/time-pickers/time-pickers-playground-time.tsx",
@@ -135,7 +140,10 @@ export const PLAYGROUND_CATALOG: readonly PlaygroundCatalogEntry[] = [
       "Exact Bounds",
     ],
     ctaLabel: "Open Faceted Filter Workbench",
-    sourcePaths: ["apps/docs/src/playgrounds/faceted-filter-showcase.tsx"],
+    sourcePaths: [
+      optionGroupSource,
+      "apps/docs/src/playgrounds/faceted-filter-showcase.tsx",
+    ],
   },
   {
     slug: "resolution-cascade",
@@ -155,19 +163,19 @@ export const PLAYGROUND_CATALOG: readonly PlaygroundCatalogEntry[] = [
     ],
     ctaLabel: "Open Resolution Cascade Workbench",
     sourcePaths: [
+      optionGroupSource,
+      breakpointSource,
+      propertyKeySource,
       "apps/docs/src/playgrounds/resolution-cascade-playground.tsx",
     ],
   },
-]
+] as const
 
-export const PLAYGROUND_CATALOG_BY_SLUG: Readonly<
-  Record<PlaygroundSlug, PlaygroundCatalogEntry>
-> = Object.fromEntries(
-  PLAYGROUND_CATALOG.map((entry) => [entry.slug, entry]),
-) as Record<PlaygroundSlug, PlaygroundCatalogEntry>
+export const PLAYGROUND_CATALOG: readonly PlaygroundCatalogEntry[] = entries
+export const PLAYGROUND_SLUGS: readonly PlaygroundSlug[] =
+  PLAYGROUND_CATALOG.map((entry) => entry.slug)
 
-export function isPlaygroundSlug(
-  value: string | undefined,
-): value is PlaygroundSlug {
-  return value !== undefined && Object.hasOwn(PLAYGROUND_CATALOG_BY_SLUG, value)
-}
+export const PLAYGROUND_CATALOG_BY_SLUG: ReadonlyMap<
+  string,
+  PlaygroundCatalogEntry
+> = new Map(PLAYGROUND_CATALOG.map((entry) => [entry.slug, entry]))

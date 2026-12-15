@@ -1,12 +1,17 @@
 import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
+import { parse as parseYaml } from "yaml"
 
 import {
   assembleRegistryObject,
   discoverManifestPaths,
   validateRegistryJsonFreshness,
 } from "./build-registry.mjs"
+import {
+  buildInstallationGraph,
+  stockUiInventory,
+} from "./dependency-graph.mjs"
 import { validateCapabilityIsolation } from "./lib/capability-isolation.mjs"
 import {
   validateCoreManifestPurity,
@@ -50,7 +55,6 @@ import {
   ALLOWED_REACT_PACKAGES,
   BARREL_FILENAMES,
   collectModuleSpecifierSites,
-  detectDependencyCycles,
   readRegistryFileSpecifiers,
   FORBIDDEN_PACKAGES,
   getNpmPackageName,
@@ -99,7 +103,6 @@ const rootDir = ROOT_DIR
 const registryDir = REGISTRY_DIR
 const registryCoreDir = REGISTRY_CORE_DIR
 const registryShadcnDir = REGISTRY_SHADCN_DIR
-const stockUiDir = path.join(rootDir, "src", "components", "ui")
 const stockHooksDir = path.join(rootDir, "src", "hooks")
 const lockfilePath = path.join(rootDir, "pnpm-lock.yaml")
 
@@ -127,206 +130,23 @@ function isForbiddenSpecifier(specifier) {
   return FORBIDDEN_PACKAGES.some((pkg) => isPackageMatch(specifier, pkg))
 }
 
-function stripYamlInlineComment(line) {
-  let inSingle = false
-  let inDouble = false
-  for (let i = 0; i < line.length; i += 1) {
-    const ch = line[i]
-    if (inSingle) {
-      if (ch === "'") {
-        if (line[i + 1] === "'") {
-          i += 1
-        } else {
-          inSingle = false
-        }
-      }
-      continue
-    }
-    if (inDouble) {
-      if (ch === "\\") {
-        i += 1
-      } else if (ch === '"') {
-        inDouble = false
-      }
-      continue
-    }
-    if (ch === "'") {
-      inSingle = true
-    } else if (ch === '"') {
-      inDouble = true
-    } else if (ch === "#" && (i === 0 || /\s/.test(line[i - 1] ?? ""))) {
-      return line.slice(0, i)
-    }
+function readPnpmYaml(file) {
+  const content = fs.readFileSync(file, "utf8")
+  try {
+    const data = parseYaml(content, { stringKeys: true, mapAsMap: true })
+    if (!(data instanceof Map)) throw new Error("Expected a YAML mapping")
+    return data
+  } catch (cause) {
+    throw new Error(`Invalid YAML in ${file}: ${cause.message}`, { cause })
   }
-  return line
 }
 
-function unquoteYamlScalar(value) {
-  const trimmed = value.trim()
-  if (trimmed.startsWith("'") && trimmed.endsWith("'") && trimmed.length >= 2) {
-    return trimmed.slice(1, -1).replace(/''/g, "'")
+function readWorkspacePackageGlobs(file) {
+  const packages = readPnpmYaml(file).get("packages") ?? []
+  if (!Array.isArray(packages) || packages.some((p) => typeof p !== "string")) {
+    throw new Error(`Invalid packages in ${file}: expected a list of strings`)
   }
-  if (trimmed.startsWith('"') && trimmed.endsWith('"') && trimmed.length >= 2) {
-    return trimmed
-      .slice(1, -1)
-      .replace(
-        /\\(?:u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2})|(.))/g,
-        (_, u, x, ch) => {
-          if (u) return String.fromCharCode(Number.parseInt(u, 16))
-          if (x) return String.fromCharCode(Number.parseInt(x, 16))
-          if (ch === "n") return "\n"
-          if (ch === "r") return "\r"
-          if (ch === "t") return "\t"
-          if (ch === "0") return "\0"
-          return ch
-        },
-      )
-  }
-  return trimmed
-}
-
-function parseYamlFlowSequenceItems(inner) {
-  const items = []
-  let current = ""
-  let inSingle = false
-  let inDouble = false
-  for (let i = 0; i < inner.length; i += 1) {
-    const ch = inner[i]
-    if (inSingle) {
-      current += ch
-      if (ch === "'") {
-        if (inner[i + 1] === "'") {
-          current += inner[i + 1]
-          i += 1
-        } else {
-          inSingle = false
-        }
-      }
-      continue
-    }
-    if (inDouble) {
-      current += ch
-      if (ch === "\\" && i + 1 < inner.length) {
-        current += inner[i + 1]
-        i += 1
-      } else if (ch === '"') {
-        inDouble = false
-      }
-      continue
-    }
-    if (ch === "'") {
-      inSingle = true
-      current += ch
-    } else if (ch === '"') {
-      inDouble = true
-      current += ch
-    } else if (ch === ",") {
-      const value = unquoteYamlScalar(current).trim()
-      if (value.length > 0) {
-        items.push(value)
-      }
-      current = ""
-    } else {
-      current += ch
-    }
-  }
-  const tail = unquoteYamlScalar(current).trim()
-  if (tail.length > 0) {
-    items.push(tail)
-  }
-  return items
-}
-
-function findUnquotedClosingBracket(text) {
-  let inSingle = false
-  let inDouble = false
-  for (let i = 0; i < text.length; i += 1) {
-    const ch = text[i]
-    if (inSingle) {
-      if (ch === "'") {
-        if (text[i + 1] === "'") {
-          i += 1
-        } else {
-          inSingle = false
-        }
-      }
-      continue
-    }
-    if (inDouble) {
-      if (ch === "\\") {
-        i += 1
-      } else if (ch === '"') {
-        inDouble = false
-      }
-      continue
-    }
-    if (ch === "'") {
-      inSingle = true
-    } else if (ch === '"') {
-      inDouble = true
-    } else if (ch === "]") {
-      return i
-    }
-  }
-  return -1
-}
-
-function parseWorkspacePackageGlobs(workspaceYamlContent) {
-  const patterns = []
-  let inPackages = false
-  let flowBuffer = null
-  for (const line of workspaceYamlContent.split(/\r?\n/)) {
-    const code = stripYamlInlineComment(line)
-    if (flowBuffer !== null) {
-      flowBuffer += ` ${code}`
-      const closeIdx = findUnquotedClosingBracket(flowBuffer)
-      if (closeIdx >= 0) {
-        patterns.push(
-          ...parseYamlFlowSequenceItems(flowBuffer.slice(0, closeIdx)),
-        )
-        flowBuffer = null
-        inPackages = false
-      }
-      continue
-    }
-    if (/^[A-Za-z0-9_-]+:/.test(line)) {
-      if (line.startsWith("packages:")) {
-        const rest = code.slice("packages:".length).trim()
-        if (rest.startsWith("[")) {
-          const afterOpen = rest.slice(1)
-          const closeIdx = findUnquotedClosingBracket(afterOpen)
-          if (closeIdx >= 0) {
-            patterns.push(
-              ...parseYamlFlowSequenceItems(afterOpen.slice(0, closeIdx)),
-            )
-            inPackages = false
-          } else {
-            flowBuffer = afterOpen
-            inPackages = true
-          }
-        } else {
-          inPackages = true
-        }
-      } else {
-        inPackages = false
-      }
-      continue
-    }
-    if (!inPackages) {
-      continue
-    }
-    const trimmed = code.trim()
-    if (!trimmed) {
-      continue
-    }
-    if (trimmed.startsWith("-")) {
-      const unquoted = unquoteYamlScalar(trimmed.slice(1)).trim()
-      if (unquoted.length > 0) {
-        patterns.push(unquoted)
-      }
-    }
-  }
-  return patterns
+  return packages.map((pattern) => pattern.trim()).filter(Boolean)
 }
 
 function expandWorkspacePattern(scanRootDir, pattern) {
@@ -372,7 +192,7 @@ export function discoverWorkspacePackageJsonPaths(scanRootDir = rootDir) {
   const workspaceFile = path.join(scanRootDir, "pnpm-workspace.yaml")
   const hasWorkspaceFile = fs.existsSync(workspaceFile)
   const patterns = hasWorkspaceFile
-    ? parseWorkspacePackageGlobs(fs.readFileSync(workspaceFile, "utf8"))
+    ? readWorkspacePackageGlobs(workspaceFile)
     : ["packages/*", "apps/*"]
 
   const excluded = new Set()
@@ -445,31 +265,14 @@ export function validateWorkspaceManifests(scanRootDir = rootDir) {
   return errors
 }
 
-function extractLockfileResolvedPackageKeys(lockfileContent) {
-  const keys = []
-  let section = ""
-  for (const line of lockfileContent.split(/\r?\n/)) {
-    if (/^[A-Za-z0-9_-]+:/.test(line)) {
-      section = line.slice(0, line.indexOf(":"))
-      continue
-    }
-    if (
-      (section !== "packages" && section !== "snapshots") ||
-      !/^ {2}\S/.test(line)
-    ) {
-      continue
-    }
-    const trimmed = line.trim()
-    if (!trimmed || trimmed.startsWith("#")) {
-      continue
-    }
-    const match = /^(['"])(.+?)\1\s*:|^([^:\s]+)\s*:/.exec(trimmed)
-    const rawKey = match ? (match[2] ?? match[3]) : null
-    if (rawKey) {
-      keys.push({ section, rawKey })
-    }
-  }
-  return keys
+function isForbiddenResolution(rawKey) {
+  const candidate = rawKey.startsWith("/") ? rawKey.slice(1) : rawKey
+  const npmAliasIdx = candidate.indexOf("@npm:")
+  return (
+    isForbiddenSpecifier(candidate) ||
+    (npmAliasIdx >= 0 &&
+      isForbiddenSpecifier(candidate.slice(npmAliasIdx + "@npm:".length)))
+  )
 }
 
 export function validateLockfileForbiddenPackages(
@@ -478,28 +281,31 @@ export function validateLockfileForbiddenPackages(
   if (!fs.existsSync(targetLockfilePath)) {
     return [`Missing pnpm-lock.yaml at ${targetLockfilePath}`]
   }
-  const content = fs.readFileSync(targetLockfilePath, "utf8")
-  const entries = extractLockfileResolvedPackageKeys(content)
+  let lockfile
+  try {
+    lockfile = readPnpmYaml(targetLockfilePath)
+  } catch (error) {
+    return [error.message]
+  }
+
   const errors = []
   const seenKeys = new Set()
-
-  for (const { section, rawKey } of entries) {
-    if (seenKeys.has(rawKey)) {
+  for (const [section, entries] of lockfile) {
+    if (section !== "packages" && section !== "snapshots") continue
+    if (!(entries instanceof Map)) {
+      errors.push(
+        `Invalid ${section} in ${targetLockfilePath}: expected a mapping`,
+      )
       continue
     }
-    const candidate = rawKey.startsWith("/") ? rawKey.slice(1) : rawKey
-    const npmAliasIdx = candidate.indexOf("@npm:")
-    const aliasedTarget =
-      npmAliasIdx >= 0 ? candidate.slice(npmAliasIdx + "@npm:".length) : null
-
-    if (
-      isForbiddenSpecifier(candidate) ||
-      (aliasedTarget !== null && isForbiddenSpecifier(aliasedTarget))
-    ) {
+    for (const rawKey of entries.keys()) {
+      if (seenKeys.has(rawKey)) continue
       seenKeys.add(rawKey)
-      errors.push(
-        `Forbidden resolved package "${rawKey}" in pnpm-lock.yaml (${section})`,
-      )
+      if (isForbiddenResolution(rawKey)) {
+        errors.push(
+          `Forbidden resolved package "${rawKey}" in pnpm-lock.yaml (${section})`,
+        )
+      }
     }
   }
 
@@ -1066,17 +872,13 @@ export function validateManifestDependencySync(
   { rootDir: scanRootDir = rootDir, stockUiNames = new Set(), ...cache } = {},
 ) {
   const sources = { rootDir: scanRootDir || ".", ...cache }
-  const errors = []
-  const itemByName = new Map()
+  const { itemByName, edges, errors } = buildInstallationGraph(
+    items,
+    stockUiNames,
+  )
   const aliasToOwner = new Map()
   const nonEntryUiAliases = collectNonEntryUiAliases(items)
-  const internalDepsGraph = new Map()
-
-  for (const item of items) {
-    if (typeof item?.name !== "string") {
-      continue
-    }
-    itemByName.set(item.name, item)
+  for (const item of itemByName.values()) {
     for (const file of item.files ?? []) {
       if (typeof file?.path !== "string") {
         continue
@@ -1095,82 +897,30 @@ export function validateManifestDependencySync(
     }
   }
 
-  for (const item of items) {
-    if (typeof item?.name !== "string") {
-      continue
-    }
-    const declaredInternalDeps = new Set()
-    const declaredHostDeps = new Set()
-
-    for (const regDep of item.registryDependencies ?? []) {
-      if (typeof regDep !== "string") {
-        continue
-      }
-      if (regDep.startsWith(INTERNAL_GITHUB_PREFIX)) {
-        const targetName = regDep.slice(INTERNAL_GITHUB_PREFIX.length)
-        if (!itemByName.has(targetName)) {
-          errors.push(
-            `Manifest "${item.name}" references unknown internal registryDependency "${regDep}"`,
-          )
-        } else {
-          declaredInternalDeps.add(targetName)
-        }
-      } else if (itemByName.has(regDep)) {
-        errors.push(
-          `Manifest "${item.name}" lists internal item "${regDep}" without "${INTERNAL_GITHUB_PREFIX}" prefix`,
-        )
-      } else if (
-        regDep.startsWith("http://") ||
-        regDep.startsWith("https://")
-      ) {
-        errors.push(
-          `Manifest "${item.name}" declares external URL registryDependency "${regDep}" (checked-in source manifests must use bare host names or "${INTERNAL_GITHUB_PREFIX}<item>")`,
-        )
-      } else {
-        declaredHostDeps.add(regDep)
-      }
-    }
-
-    internalDepsGraph.set(item.name, [...declaredInternalDeps])
-
-    if (item.type === "registry:lib") {
+  for (const item of itemByName.values()) {
+    const {
+      internal: declaredInternalDeps,
+      host: declaredHostDeps,
+      packages: declaredNpmDeps,
+    } = edges.get(item.name)
+    if (item.type === "registry:lib" || item.type === "registry:hook") {
       for (const internalDep of declaredInternalDeps) {
-        const depItem = itemByName.get(internalDep)
+        const dependency = itemByName.get(internalDep)
         if (
-          depItem?.type === "registry:ui" ||
-          depItem?.type === "registry:hook" ||
-          depItem?.type === "registry:component" ||
-          depItem?.type === "registry:style"
+          dependency.type === "registry:ui" ||
+          dependency.type === "registry:component" ||
+          dependency.type === "registry:style" ||
+          (dependency.type === "registry:hook" && item.type === "registry:lib")
         ) {
           errors.push(
-            `Layer violation: registry:lib manifest "${item.name}" must not declare ${depItem.type} dependency "${INTERNAL_GITHUB_PREFIX}${internalDep}"`,
+            `Layer violation: ${item.type} manifest "${item.name}" must not declare ${dependency.type} dependency "${INTERNAL_GITHUB_PREFIX}${internalDep}"`,
           )
         }
       }
       for (const hostDep of declaredHostDeps) {
         if (stockUiNames.has(hostDep)) {
           errors.push(
-            `Layer violation: registry:lib manifest "${item.name}" must not declare stock host UI dependency "${hostDep}"`,
-          )
-        }
-      }
-    } else if (item.type === "registry:hook") {
-      for (const internalDep of declaredInternalDeps) {
-        const depItem = itemByName.get(internalDep)
-        if (
-          depItem?.type === "registry:ui" ||
-          depItem?.type === "registry:component" ||
-          depItem?.type === "registry:style"
-        ) {
-          errors.push(
-            `Layer violation: registry:hook manifest "${item.name}" must not declare ${depItem.type} dependency "${INTERNAL_GITHUB_PREFIX}${internalDep}"`,
-          )
-        }
-      }
-      for (const hostDep of declaredHostDeps) {
-        if (stockUiNames.has(hostDep)) {
-          errors.push(
-            `Layer violation: registry:hook manifest "${item.name}" must not declare stock host UI dependency "${hostDep}"`,
+            `Layer violation: ${item.type} manifest "${item.name}" must not declare stock host UI dependency "${hostDep}"`,
           )
         }
       }
@@ -1196,12 +946,6 @@ export function validateManifestDependencySync(
         }
       }
     }
-
-    const declaredNpmDeps = new Set(
-      [...(item.dependencies ?? []), ...(item.devDependencies ?? [])].map(
-        getNpmPackageName,
-      ),
-    )
 
     const importedInternalDeps = new Set()
     const importedHostDeps = new Set()
@@ -1291,24 +1035,13 @@ export function validateManifestDependencySync(
     }
 
     for (const hostDep of declaredHostDeps) {
-      if (!stockUiNames.has(hostDep)) {
-        errors.push(
-          `Manifest "${item.name}" declares unknown host registryDependency "${hostDep}" (not found in src/components/ui/)`,
-        )
-      } else if (!importedHostDeps.has(hostDep)) {
+      if (stockUiNames.has(hostDep) && !importedHostDeps.has(hostDep)) {
         errors.push(
           `Manifest "${item.name}" declares unused host registryDependency "${hostDep}"`,
         )
       }
     }
   }
-
-  errors.push(
-    ...detectDependencyCycles(
-      internalDepsGraph,
-      "internal registryDependencies",
-    ),
-  )
 
   return errors
 }
@@ -1319,32 +1052,22 @@ export function runRegistryInvariants() {
   errors.push(...validateWorkspaceManifests(rootDir))
   errors.push(...validateLockfileForbiddenPackages(lockfilePath))
 
-  const stockBasenames = new Set(RESERVED_STOCK_FILENAMES)
-  const stockUiNames = new Set()
+  const {
+    basenames,
+    stockUiNames,
+    sources: stockSources,
+  } = stockUiInventory(rootDir)
+  const stockBasenames = new Set([...RESERVED_STOCK_FILENAMES, ...basenames])
   const stockClientAliases = new Set()
-  if (fs.existsSync(stockUiDir)) {
-    for (const entry of fs.readdirSync(stockUiDir, { withFileTypes: true })) {
-      if (entry.isFile()) {
-        stockBasenames.add(entry.name)
-        if (SOURCE_EXTENSIONS_RE.test(entry.name)) {
-          const uiName = stripSourceExtension(entry.name)
-          stockUiNames.add(uiName)
-          const stockFullPath = path.join(stockUiDir, entry.name)
-          const stockSource = fs.readFileSync(stockFullPath, "utf8")
-          if (
-            stockSource.includes("use client") &&
-            hasUseClientDirective(
-              parseSourceFile(
-                stockSource,
-                toPosixPath(path.relative(rootDir, stockFullPath)),
-                false,
-              ),
-            )
-          ) {
-            stockClientAliases.add(`@/components/ui/${uiName}`)
-          }
-        }
-      }
+  for (const { fullPath, uiName } of stockSources) {
+    const source = fs.readFileSync(fullPath, "utf8")
+    if (
+      source.includes("use client") &&
+      hasUseClientDirective(
+        parseSourceFile(source, toPosixPath(path.relative(rootDir, fullPath))),
+      )
+    ) {
+      stockClientAliases.add(`@/components/ui/${uiName}`)
     }
   }
   if (fs.existsSync(stockHooksDir)) {

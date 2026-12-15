@@ -27,7 +27,7 @@ export function isFinitePositiveInt(value: unknown): value is number {
   )
 }
 
-export function normalizeColumns(value: unknown, silent = false): number {
+function normalizeColumns(value: unknown, silent = false): number {
   if (value === undefined) {
     return 1
   }
@@ -42,10 +42,7 @@ export function normalizeColumns(value: unknown, silent = false): number {
   return 1
 }
 
-export function normalizeRows(
-  value: unknown,
-  silent = false,
-): number | undefined {
+function normalizeRows(value: unknown, silent = false): number | undefined {
   if (value === undefined) {
     return undefined
   }
@@ -60,7 +57,7 @@ export function normalizeRows(
   return undefined
 }
 
-export function normalizeSpan(
+function normalizeSpan(
   value: unknown,
   propName: "colSpan" | "rowSpan",
   silent = false,
@@ -79,7 +76,7 @@ export function normalizeSpan(
   return 1
 }
 
-export function normalizeStart(
+function normalizeStart(
   value: unknown,
   propName: "colStart" | "rowStart",
   silent = false,
@@ -465,30 +462,10 @@ export function getBreakpointEntry(
   return Object.hasOwn(table, tier) ? table[tier] : undefined
 }
 
-export function isPlainResponsiveMap(
+function isPlainResponsiveMap(
   value: unknown,
 ): value is Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
-}
-
-export function hasModeResponsiveKeys(
-  value: unknown,
-  mode: GridResponsiveMode,
-): boolean {
-  if (!isPlainResponsiveMap(value)) {
-    return false
-  }
-  const table = GRID_BREAKPOINTS[mode]
-  for (const key of Object.keys(value)) {
-    if (
-      key !== "base" &&
-      value[key] !== undefined &&
-      Object.hasOwn(table, key)
-    ) {
-      return true
-    }
-  }
-  return false
 }
 
 export function resolveGridResponsiveMode(
@@ -636,6 +613,15 @@ export function resolveResponsiveStart(
   )
 }
 
+/** Advance one ordered tier, retaining the previous value for omitted keys. */
+export function advanceCascade<T>(
+  resolved: ResolvedResponsive<T>,
+  tier: string,
+  previous: T,
+): T {
+  return Object.hasOwn(resolved.tiers, tier) ? resolved.tiers[tier] : previous
+}
+
 /**
  * Applies the mobile-first Resolution Cascade for a resolved responsive value
  * at a given tier (`"base"` or a registered key in `orderedModeKeys`),
@@ -655,9 +641,7 @@ export function resolveCascadeAtTier<T>(
     if (key === undefined) {
       continue
     }
-    if (Object.hasOwn(resolved.tiers, key)) {
-      current = resolved.tiers[key] as T
-    }
+    current = advanceCascade(resolved, key, current)
     if (key === tier) {
       return current
     }

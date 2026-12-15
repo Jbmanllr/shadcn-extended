@@ -13,6 +13,7 @@ import {
   compileBreakpointCascade,
   createBreakpointConfigCache,
   isDevEnvironment,
+  isEdgeDirection,
   warnDevOnce,
   warnUnknownResponsiveConfig,
   type CompiledBreakpointTable,
@@ -21,24 +22,57 @@ import type { ScrollDirection } from "@/lib/scroll-state-store"
 
 export type { BarOrientation, BarPopupSide }
 
-export type BarPreset =
-  "solid" | "glass" | "morph-pill" | "floating-pill" | "minimal" | "rail"
+const BAR_PRESET_VALUES = [
+  "solid",
+  "glass",
+  "morph-pill",
+  "floating-pill",
+  "minimal",
+  "rail",
+] as const
+const BAR_BEHAVIOR_VALUES = [
+  "static",
+  "pinned",
+  "retractable",
+  "minimizable",
+  "toggleable",
+] as const
+const BAR_FLOW_VALUES = ["inline", "overlay"] as const
+const BAR_CHROME_VALUES = ["full", "contained", "pill"] as const
+const BAR_FILL_VALUES = ["transparent", "solid", "glass"] as const
+const BAR_BORDER_VALUES = ["none", "hairline"] as const
+const BAR_SHADOW_VALUES = ["none", "sm", "md"] as const
+const BAR_EDGE_OFFSET_VALUES = ["none", "sm", "md"] as const
+const BAR_DENSITY_VALUES = ["xs", "sm", "md", "lg"] as const
+const BAR_ITEM_DISPLAY_VALUES = [
+  "icon-label",
+  "stacked",
+  "icon",
+  "label",
+] as const
+const BAR_RAIL_MODE_VALUES = ["icon", "collapsed", "expanded"] as const
+const BAR_VISIBILITY_VALUES = [
+  "visible",
+  "retracted",
+  "minimized",
+  "auto",
+] as const
+const BAR_KEYBOARD_BEHAVIOR_VALUES = ["hide", "lift", "none"] as const
 
-export type BarBehavior =
-  "static" | "pinned" | "retractable" | "minimizable" | "toggleable"
-
-export type BarFlow = "inline" | "overlay"
-export type BarChrome = "full" | "contained" | "pill"
-export type BarFill = "transparent" | "solid" | "glass"
-export type BarBorder = "none" | "hairline"
-export type BarShadow = "none" | "sm" | "md"
-export type BarEdgeOffset = "none" | "sm" | "md"
-export type BarDensity = "xs" | "sm" | "md" | "lg"
-export type BarItemDisplay = "icon-label" | "stacked" | "icon" | "label"
-export type BarRailMode = "icon" | "collapsed" | "expanded"
-export type BarVisibility = "visible" | "retracted" | "minimized" | "auto"
+export type BarPreset = (typeof BAR_PRESET_VALUES)[number]
+export type BarBehavior = (typeof BAR_BEHAVIOR_VALUES)[number]
+export type BarFlow = (typeof BAR_FLOW_VALUES)[number]
+export type BarChrome = (typeof BAR_CHROME_VALUES)[number]
+export type BarFill = (typeof BAR_FILL_VALUES)[number]
+export type BarBorder = (typeof BAR_BORDER_VALUES)[number]
+export type BarShadow = (typeof BAR_SHADOW_VALUES)[number]
+export type BarEdgeOffset = (typeof BAR_EDGE_OFFSET_VALUES)[number]
+export type BarDensity = (typeof BAR_DENSITY_VALUES)[number]
+export type BarItemDisplay = (typeof BAR_ITEM_DISPLAY_VALUES)[number]
+export type BarRailMode = (typeof BAR_RAIL_MODE_VALUES)[number]
+export type BarVisibility = (typeof BAR_VISIBILITY_VALUES)[number]
+export type BarKeyboardBehavior = (typeof BAR_KEYBOARD_BEHAVIOR_VALUES)[number]
 export type BarLandmark = "navigation" | "banner" | "none"
-export type BarKeyboardBehavior = "hide" | "lift" | "none"
 export type BarToggleableScrollBehavior =
   "pinned" | "retractable" | "minimizable"
 
@@ -574,44 +608,6 @@ const EDGE_OFFSET_MULTIPLIER: Readonly<Record<BarEdgeOffset, number>> =
     md: 3,
   })
 
-const EDGE_VALUES = new Set<EdgeDirection>(["top", "bottom", "left", "right"])
-const BAR_BEHAVIOR_VALUES = new Set<BarBehavior>([
-  "static",
-  "pinned",
-  "retractable",
-  "minimizable",
-  "toggleable",
-])
-const BAR_FLOW_VALUES = new Set<BarFlow>(["inline", "overlay"])
-const BAR_CHROME_VALUES = new Set<BarChrome>(["full", "contained", "pill"])
-const BAR_FILL_VALUES = new Set<BarFill>(["transparent", "solid", "glass"])
-const BAR_BORDER_VALUES = new Set<BarBorder>(["none", "hairline"])
-const BAR_SHADOW_VALUES = new Set<BarShadow>(["none", "sm", "md"])
-const BAR_EDGE_OFFSET_VALUES = new Set<BarEdgeOffset>(["none", "sm", "md"])
-const BAR_DENSITY_VALUES = new Set<BarDensity>(["xs", "sm", "md", "lg"])
-const BAR_ITEM_DISPLAY_VALUES = new Set<BarItemDisplay>([
-  "icon-label",
-  "stacked",
-  "icon",
-  "label",
-])
-const BAR_RAIL_MODE_VALUES = new Set<BarRailMode>([
-  "icon",
-  "collapsed",
-  "expanded",
-])
-const BAR_VISIBILITY_VALUES = new Set<BarVisibility>([
-  "visible",
-  "retracted",
-  "minimized",
-  "auto",
-])
-const BAR_KEYBOARD_BEHAVIOR_VALUES = new Set<BarKeyboardBehavior>([
-  "hide",
-  "lift",
-  "none",
-])
-
 const warnedInvalidBarConfigs = new Set<string>()
 const warnedUnknownBarBreakpoints = new Set<string>()
 const warnedInvalidBarPresets = new Set<string>()
@@ -735,20 +731,10 @@ export function getBarEdgeOffsetToken({
   return `calc(${terms.join(" + ")})`
 }
 
-const BAR_PRESET_VALUES: readonly BarPreset[] = [
-  "solid",
-  "glass",
-  "morph-pill",
-  "floating-pill",
-  "minimal",
-  "rail",
-]
-
 function resolveValidBarPreset(preset: string): BarPreset {
-  for (const valid of BAR_PRESET_VALUES) {
-    if (valid === preset) {
-      return valid
-    }
+  const valid = parseAxisValue(preset, BAR_PRESET_VALUES)
+  if (valid !== undefined) {
+    return valid
   }
   warnDevOnce(
     warnedInvalidBarPresets,
@@ -842,7 +828,7 @@ function resolveBreakpointAxis<TOut>(params: {
 
 function parseAxisValue<TValue extends string>(
   raw: unknown,
-  validValues: ReadonlySet<TValue>,
+  validValues: readonly TValue[],
 ): TValue | undefined {
   if (typeof raw !== "string") {
     return undefined
@@ -864,7 +850,7 @@ function resolveBreakpointScalar<TValue extends string>(
   field: string,
   allTiers: readonly string[],
   breakpoints: Readonly<Record<string, string>>,
-  validValues: ReadonlySet<TValue>,
+  parseEntry: (raw: unknown) => TValue | undefined,
 ): ReadonlyMap<string, TValue> {
   return resolveBreakpointAxis<TValue>({
     input,
@@ -872,29 +858,13 @@ function resolveBreakpointScalar<TValue extends string>(
     allTiers,
     breakpoints,
     isFlat: (value) => typeof value === "string",
-    parseEntry: (raw) => parseAxisValue(raw, validValues),
-  })
-}
-
-function resolveBreakpointRawString(
-  input: BarBreakpointValue<string, string> | undefined,
-  field: string,
-  allTiers: readonly string[],
-  breakpoints: Readonly<Record<string, string>>,
-): ReadonlyMap<string, string> {
-  return resolveBreakpointAxis<string>({
-    input,
-    field,
-    allTiers,
-    breakpoints,
-    isFlat: (value) => typeof value === "string",
-    parseEntry: parseRawString,
+    parseEntry,
   })
 }
 
 function parseNamedAxisRecord<TValue extends string>(
   raw: unknown,
-  validValues: ReadonlySet<TValue>,
+  validValues: readonly TValue[],
 ): Readonly<Record<string, TValue>> | null {
   if (!isPlainRecord(raw)) {
     return null
@@ -914,7 +884,7 @@ function parseNamedAxisRecord<TValue extends string>(
 
 function normalizeScrollAxisEntry<TValue extends string>(
   raw: unknown,
-  validValues: ReadonlySet<TValue>,
+  validValues: readonly TValue[],
 ): NormalizedBarScrollAxis<TValue> | undefined {
   if (raw === undefined) {
     return undefined
@@ -967,7 +937,7 @@ function resolveBreakpointVisualAxis<TValue extends string>(
   field: string,
   allTiers: readonly string[],
   breakpoints: Readonly<Record<string, string>>,
-  validValues: ReadonlySet<TValue>,
+  validValues: readonly TValue[],
 ): ReadonlyMap<string, NormalizedBarScrollAxis<TValue>> {
   return resolveBreakpointAxis<NormalizedBarScrollAxis<TValue>>({
     input,
@@ -1530,34 +1500,35 @@ export function compileBarTable(
     "edge",
     allTiers,
     config.breakpoints,
-    EDGE_VALUES,
+    (raw) => (isEdgeDirection(raw) ? raw : undefined),
   )
-  const presetByTier = resolveBreakpointRawString(
+  const presetByTier = resolveBreakpointScalar(
     input.preset,
     "preset",
     allTiers,
     config.breakpoints,
+    parseRawString,
   )
   const behaviorByTier = resolveBreakpointScalar(
     input.behavior,
     "behavior",
     allTiers,
     config.breakpoints,
-    BAR_BEHAVIOR_VALUES,
+    (raw) => parseAxisValue(raw, BAR_BEHAVIOR_VALUES),
   )
   const flowByTier = resolveBreakpointScalar(
     input.flow,
     "flow",
     allTiers,
     config.breakpoints,
-    BAR_FLOW_VALUES,
+    (raw) => parseAxisValue(raw, BAR_FLOW_VALUES),
   )
   const railModeByTier = resolveBreakpointScalar(
     input.railMode,
     "railMode",
     allTiers,
     config.breakpoints,
-    BAR_RAIL_MODE_VALUES,
+    (raw) => parseAxisValue(raw, BAR_RAIL_MODE_VALUES),
   )
   const visualByTier = {
     chrome: resolveBreakpointVisualAxis(

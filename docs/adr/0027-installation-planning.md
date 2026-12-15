@@ -1,5 +1,7 @@
 # ADR-0027: Derive installation instructions from catalog dependencies
 
+> [ADR-0033](0033-adobe-date-and-time.md) retired the time workspace. References below to its package, exports and installation describe the earlier design.
+
 Accepted on 2026-12-13. Applies to recipe pages, exported Markdown and Adaptive Composer Studio.
 
 Recipes used component and hook lists to remove dependencies already installed by another item. Studio repeated that work against the full catalog. Recipe setup also named the two components that installed the overlay style. A new component with the same dependency would need edits in several places.

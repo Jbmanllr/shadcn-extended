@@ -1,11 +1,6 @@
-import { spawnSync } from "node:child_process"
 import fs from "node:fs"
-import os from "node:os"
 import path from "node:path"
-import { gzipSync } from "node:zlib"
-import react from "@vitejs/plugin-react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { build, type Plugin } from "vite"
 import { describe, expect, it } from "vitest"
 
 import {
@@ -27,7 +22,12 @@ import {
 } from "../../../scripts/lib/css-syntax.mjs"
 import { validateManifestCssMirrorSync } from "../../../scripts/lib/governance-invariants.mjs"
 import { ROOT_DIR } from "../../../scripts/lib/registry-scan.mjs"
-import { registryAliasPlugin } from "../../../scripts/lib/vite-aliases.mjs"
+import {
+  measureFlight,
+  countCornerMarkElements,
+  compileCssGzip9Bytes,
+  clientGzip9Bytes,
+} from "../../setup/layout/production"
 import { getAssembledRegistryMap } from "../../setup/registry-test-helpers"
 
 const MANIFEST_REL = "registry/shadcn/ui/layout/corner-marks.manifest.json"
@@ -36,109 +36,6 @@ const SOURCE_PATH = path.join(
   ROOT_DIR,
   "registry/shadcn/ui/layout/corner-marks.tsx",
 )
-
-function countCornerMarkElements(html: string): number {
-  return (html.match(/data-slot="corner-marks"/g) ?? []).length
-}
-
-async function compileCssGzip9Bytes(cssText: string): Promise<number> {
-  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "corner-marks-css-"))
-  try {
-    const cssFile = path.join(tempDir, "entry.css")
-    const entryFile = path.join(tempDir, "entry.js")
-    fs.writeFileSync(cssFile, cssText, "utf8")
-    fs.writeFileSync(entryFile, 'import "./entry.css"\nexport {}\n', "utf8")
-
-    const result = await build({
-      configFile: false,
-      logLevel: "silent",
-      build: {
-        write: false,
-        cssMinify: true,
-        minify: true,
-        rolldownOptions: {
-          input: entryFile,
-        },
-      },
-    })
-    const outputs = Array.isArray(result) ? result : [result]
-    const cssAssets = outputs.flatMap((output) =>
-      "output" in output
-        ? output.output.filter(
-            (asset) =>
-              asset.type === "asset" && asset.fileName.endsWith(".css"),
-          )
-        : [],
-    )
-    expect(cssAssets.length).toBeGreaterThan(0)
-    const combinedCss = cssAssets
-      .map((asset) =>
-        asset.type === "asset"
-          ? typeof asset.source === "string"
-            ? asset.source
-            : Buffer.from(asset.source).toString("utf8")
-          : "",
-      )
-      .join("\n")
-    return gzipSync(Buffer.from(combinedCss, "utf8"), { level: 9 }).byteLength
-  } finally {
-    fs.rmSync(tempDir, { recursive: true, force: true })
-  }
-}
-
-async function buildProductionClientBundle(entrySource: string): Promise<{
-  readonly code: string
-  readonly rawBytes: number
-  readonly gzip9Bytes: number
-}> {
-  const virtualId = "\0corner-marks-prod-entry.tsx"
-  const virtualPlugin: Plugin = {
-    name: "corner-marks-virtual-prod-entry",
-    resolveId(id) {
-      return id === virtualId ? id : null
-    },
-    load(id) {
-      return id === virtualId ? entrySource : null
-    },
-  }
-  const result = await build({
-    configFile: false,
-    mode: "production",
-    logLevel: "silent",
-    oxc: { jsx: { development: false } },
-    define: {
-      "process.env.NODE_ENV": JSON.stringify("production"),
-    },
-    plugins: [registryAliasPlugin(), react(), virtualPlugin],
-    build: {
-      write: false,
-      minify: true,
-      target: "es2022",
-      rolldownOptions: {
-        input: virtualId,
-        preserveEntrySignatures: "strict",
-        external: ["react", "react-dom", "react/jsx-runtime"],
-      },
-    },
-  })
-  const outputs = Array.isArray(result) ? result : [result]
-  const firstOutput = outputs[0]
-  if (firstOutput === undefined || !("output" in firstOutput)) {
-    throw new Error("Expected Vite/Rolldown production build output")
-  }
-  const entryChunk = firstOutput.output.find(
-    (entry) => entry.type === "chunk" && entry.isEntry,
-  )
-  if (!entryChunk || entryChunk.type !== "chunk") {
-    throw new Error("Expected entry chunk in production build output")
-  }
-  return {
-    code: entryChunk.code,
-    rawBytes: Buffer.byteLength(entryChunk.code, "utf8"),
-    gzip9Bytes: gzipSync(Buffer.from(entryChunk.code, "utf8"), { level: 9 })
-      .byteLength,
-  }
-}
 
 describe("CornerMarks markup and budgets", () => {
   it("counts zero elements when omitted and one span when enabled across three boxes", () => {
@@ -219,73 +116,12 @@ describe("CornerMarks markup and budgets", () => {
       const source = fs.readFileSync(SOURCE_PATH, "utf8")
       expect(source).not.toMatch(/^\s*["']use client["']/m)
 
-      const compiled = await buildProductionClientBundle(
-        `export { CornerMarks, CORNER_MARKS_FINISHES } from "@/components/ui/shadcn-extended/corner-marks"`,
-      )
-      const tempDir = fs.mkdtempSync(
-        path.join(os.tmpdir(), "corner-marks-flight-"),
-      )
-      try {
-        const serverMod = path.join(tempDir, "corner-marks.cjs")
-        const controlMod = path.join(tempDir, "client-control.cjs")
-        const runner = path.join(tempDir, "flight-check.cjs")
-        const rootPackageJson = path.join(ROOT_DIR, "package.json")
+      const [off, on, control] = await measureFlight(
+        `import { createElement as h } from "react"
+import { CornerMarks, CORNER_MARKS_FINISHES } from "@/components/ui/shadcn-extended/corner-marks"
+export { CornerMarks, CORNER_MARKS_FINISHES }
 
-        const cjsBody = [
-          `const __req = require("node:module").createRequire(${JSON.stringify(rootPackageJson)});`,
-          compiled.code
-            .replace(
-              /import\s*\{([^}]+)\}\s*from\s*["']react\/jsx-runtime["'];?/g,
-              (_, spec: string) => {
-                const mapped = spec.replace(/\bas\b/g, ":")
-                return `const {${mapped}} = __req("react/jsx-runtime");`
-              },
-            )
-            .replace(/export\s*\{([^}]+)\};?/g, (_, spec: string) => {
-              const entries = spec
-                .split(",")
-                .map((part) => part.trim())
-                .filter(Boolean)
-                .map((part) => {
-                  const [local, exported] = part.split(/\s+as\s+/)
-                  return `${exported ?? local}: ${local}`
-                })
-                .join(", ")
-              return `module.exports = { ${entries} };`
-            }),
-        ].join("\n")
-
-        fs.writeFileSync(serverMod, cjsBody, "utf8")
-        fs.writeFileSync(controlMod, `"use client";\n${cjsBody}`, "utf8")
-
-        const runnerCode = `
-process.env.NODE_ENV = "production";
-const { createRequire } = require("node:module");
-const { pathToFileURL } = require("node:url");
-const { buffer } = require("node:stream/consumers");
-const rootRequire = createRequire(${JSON.stringify(rootPackageJson)});
-rootRequire("react-server-dom-webpack/node-register")();
-const { renderToReadableStream } = rootRequire("react-server-dom-webpack/server");
-const { createElement: h } = rootRequire("react");
-const { CornerMarks, CORNER_MARKS_FINISHES } = require(${JSON.stringify(serverMod)});
-const clientControl = require(${JSON.stringify(controlMod)});
-
-async function measure(tree, manifest = {}) {
-  const errors = [];
-  const bytes = await buffer(
-    renderToReadableStream(tree, manifest, {
-      onError: (err) => {
-        errors.push(String(err));
-      },
-    }),
-  );
-  if (errors.length > 0) throw new Error(errors.join("; "));
-  const text = bytes.toString("utf8");
-  const refs = [...text.matchAll(/^[\\da-f]+:I(.+)$/gm)].length;
-  return { refs, bytes: bytes.length };
-}
-
-(async () => {
+export function createTrees(clientControl) {
   const withoutMarks = h("main", null, [
     h("button", { key: "b1", type: "button" }, "One"),
     h("a", { key: "a1", href: "#one" }, "Two"),
@@ -306,41 +142,15 @@ async function measure(tree, manifest = {}) {
     "Client control",
     h(clientControl.CornerMarks, { finish: "crosshair" }),
   );
-  const manifest = {
-    [pathToFileURL(require("node:fs").realpathSync(${JSON.stringify(controlMod)})).href]: {
-      id: "client-control",
-      chunks: ["1", "client-control.js"],
-    },
-  };
-  const off = await measure(withoutMarks);
-  const on = await measure(withMarks);
-  const control = await measure(controlTree, manifest);
-  process.stdout.write(JSON.stringify({ off, on, control }));
-})().catch((err) => {
-  console.error(err);
-  process.exitCode = 1;
-});
-`
-        fs.writeFileSync(runner, runnerCode, "utf8")
-
-        const run = spawnSync(
-          process.execPath,
-          ["--conditions", "react-server", runner],
-          { cwd: ROOT_DIR, encoding: "utf8" },
-        )
-        expect(run.status, run.stderr).toBe(0)
-        const payload = JSON.parse(run.stdout) as {
-          off: { refs: number; bytes: number }
-          on: { refs: number; bytes: number }
-          control: { refs: number; bytes: number }
-        }
-        expect(payload.off.refs).toBe(0)
-        expect(payload.on.refs).toBe(0)
-        // Positive client control proves the Flight counter catches a "use client" module
-        expect(payload.control.refs).toBeGreaterThanOrEqual(1)
-      } finally {
-        fs.rmSync(tempDir, { recursive: true, force: true })
-      }
+  return { trees: [withoutMarks, withMarks], control: controlTree, controlId: "client-control" }
+}`,
+      )
+      expect(off.bytes).toBeGreaterThan(0)
+      expect(off.refs).toBe(0)
+      expect(on.bytes).toBeGreaterThan(0)
+      expect(on.refs).toBe(0)
+      expect(control.bytes).toBeGreaterThan(0)
+      expect(control.refs).toBeGreaterThanOrEqual(1)
     },
   )
 
@@ -365,7 +175,7 @@ async function measure(tree, manifest = {}) {
       expect(bloatedCssGzip9).toBeGreaterThan(cornerMarkCeilings.CM8)
 
       // Direct client import incremental JS delta (gzip-9, React & JSX runtime external)
-      const plainBundle = await buildProductionClientBundle(`
+      const plainGzip9 = await clientGzip9Bytes(`
 export function PlainControl() {
   return (
     <button type="button" className="relative border">
@@ -374,7 +184,7 @@ export function PlainControl() {
   )
 }
 `)
-      const decoratedBundle = await buildProductionClientBundle(`
+      const decoratedGzip9 = await clientGzip9Bytes(`
 import { CornerMarks } from "@/components/ui/shadcn-extended/corner-marks"
 
 export function DecoratedControl() {
@@ -386,12 +196,11 @@ export function DecoratedControl() {
   )
 }
 `)
-      const directClientDeltaGzip9 =
-        decoratedBundle.gzip9Bytes - plainBundle.gzip9Bytes
-      expect(directClientDeltaGzip9).toBeLessThanOrEqual(256)
+      const directClientDeltaGzip9 = decoratedGzip9 - plainGzip9
+      expect(directClientDeltaGzip9).toBeLessThanOrEqual(cornerMarkCeilings.CM9)
 
       // Negative control: extra client code trips the incremental JS delta counter
-      const bloatedClientBundle = await buildProductionClientBundle(`
+      const bloatedClientGzip9 = await clientGzip9Bytes(`
 import { CornerMarks } from "@/components/ui/shadcn-extended/corner-marks"
 
 const EXTRA_TABLE = ${JSON.stringify(
@@ -410,30 +219,32 @@ export function DecoratedControl() {
   )
 }
 `)
-      expect(
-        bloatedClientBundle.gzip9Bytes - plainBundle.gzip9Bytes,
-      ).toBeGreaterThan(256)
+      expect(bloatedClientGzip9 - plainGzip9).toBeGreaterThan(
+        cornerMarkCeilings.CM9,
+      )
 
-      // Raw default HTML bytes <= 96 per finish without overrides or collisions
+      // Raw default HTML bytes per finish without overrides or collisions
       const defaultRawBytes = Buffer.byteLength(
         renderToStaticMarkup(<CornerMarks />),
         "utf8",
       )
-      expect(defaultRawBytes).toBeLessThanOrEqual(96)
+      expect(defaultRawBytes).toBeLessThanOrEqual(cornerMarkCeilings.CM10)
       for (const finish of CORNER_MARKS_FINISHES) {
         const html = renderToStaticMarkup(<CornerMarks finish={finish} />)
         const rawBytes = Buffer.byteLength(html, "utf8")
-        expect(rawBytes, `Raw HTML bytes for ${finish}`).toBeLessThanOrEqual(96)
+        expect(rawBytes, `Raw HTML bytes for ${finish}`).toBeLessThanOrEqual(
+          cornerMarkCeilings.CM10,
+        )
       }
 
-      // Negative control: extra inline override markup exceeds the default 96-byte check
+      // Negative control: extra inline override markup exceeds the default byte budget
       const bloatedHtmlBytes = Buffer.byteLength(
         renderToStaticMarkup(
           <CornerMarks className="[--mark-color:var(--primary)] [--mark-size:16px] [--mark-stroke:2px]" />,
         ),
         "utf8",
       )
-      expect(bloatedHtmlBytes).toBeGreaterThan(96)
+      expect(bloatedHtmlBytes).toBeGreaterThan(cornerMarkCeilings.CM10)
     },
   )
 

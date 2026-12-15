@@ -294,7 +294,7 @@ export function Grid<
   const clippingPlan =
     declarations.cutCandidates.length > 0 && (showVertical || showHorizontal)
       ? planGridClipping({
-          columns,
+          columns: resolvedColumns,
           mode: resolvedResponsive,
           tiers,
           showVertical,

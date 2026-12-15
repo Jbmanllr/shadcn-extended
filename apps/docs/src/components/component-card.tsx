@@ -11,7 +11,7 @@ import type {
   CatalogComponentEntry,
 } from "../.generated/catalog"
 import { useCopyFeedback } from "../shared/clipboard"
-import { componentHref } from "../shared/catalog"
+import { componentHref } from "../shared/catalog-search"
 import { useBookmarks } from "../lib/bookmarks"
 import { formatRegistryAddCommand } from "../lib/cli-command"
 import { readStoredPackageManager } from "../lib/package-manager-store"

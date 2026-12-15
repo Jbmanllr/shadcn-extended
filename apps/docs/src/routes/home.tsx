@@ -13,6 +13,7 @@ import {
 import { ComponentCard } from "../components/component-card"
 import { ComponentPreview } from "../components/component-preview"
 import { ShowcaseShell } from "../components/showcase-shell"
+import { standalonePreviews } from "../lib/catalog/preview-demos"
 import { useCopyFeedback } from "../shared/clipboard"
 import { useBookmarks } from "../lib/bookmarks"
 import { formatRegistryAddCommand } from "../lib/cli-command"
@@ -113,7 +114,7 @@ export default function HomePage() {
           aria-label="Interactive Resolution Cascade simulator"
         >
           <ComponentPreview
-            name="landing-hero"
+            name={standalonePreviews.landing}
             title="Resolution Cascade & Input Capability"
             heightTier="md"
             inputCapabilityControl="primary"

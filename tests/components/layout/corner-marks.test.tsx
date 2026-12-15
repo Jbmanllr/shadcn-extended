@@ -18,91 +18,16 @@ import {
   resetEmulation,
   supportsCdp,
 } from "../../setup/browser-helpers"
+import {
+  captureCornerPaint,
+  readCdpLayoutCount,
+} from "../../setup/layout/paint"
 import { createLayoutRuntimeCounter } from "../../setup/layout-runtime-counter"
 
 afterEach(async () => {
   document.documentElement.dir = ""
   await resetEmulation()
 })
-
-interface DecodedImage {
-  readonly width: number
-  readonly height: number
-  readonly data: Uint8ClampedArray
-}
-
-async function decodePngBase64(base64: string): Promise<DecodedImage> {
-  const img = new Image()
-  await new Promise<void>((resolve, reject) => {
-    img.onload = () => resolve()
-    img.onerror = () => reject(new Error("Failed to decode screenshot PNG"))
-    img.src = `data:image/png;base64,${base64}`
-  })
-  const canvas = document.createElement("canvas")
-  canvas.width = img.naturalWidth
-  canvas.height = img.naturalHeight
-  const ctx = canvas.getContext("2d")
-  if (!ctx) {
-    throw new Error("2D canvas context unavailable")
-  }
-  ctx.drawImage(img, 0, 0)
-  const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height)
-  return {
-    width: canvas.width,
-    height: canvas.height,
-    data: imageData.data,
-  }
-}
-
-async function captureElementPng(element: Element): Promise<DecodedImage> {
-  if (supportsCdp()) {
-    const rect = element.getBoundingClientRect()
-    const frameRect = window.frameElement?.getBoundingClientRect()
-    const { data } = (await cdp().send("Page.captureScreenshot", {
-      format: "png",
-      clip: {
-        x: Math.floor((frameRect?.left ?? 0) + rect.left),
-        y: Math.floor((frameRect?.top ?? 0) + rect.top),
-        width: Math.ceil(rect.width),
-        height: Math.ceil(rect.height),
-        scale: 1,
-      },
-    })) as { readonly data: string }
-    return decodePngBase64(data)
-  }
-  const shot = (await page.elementLocator(element).screenshot({
-    save: false,
-    base64: true,
-  })) as string | { readonly base64: string }
-  return decodePngBase64(typeof shot === "string" ? shot : shot.base64)
-}
-
-function countVividRedPixelsInRect(
-  image: DecodedImage,
-  dpr: number,
-  cssLeft: number,
-  cssTop: number,
-  cssWidth: number,
-  cssHeight: number,
-): number {
-  const x0 = Math.max(0, Math.floor(cssLeft * dpr))
-  const y0 = Math.max(0, Math.floor(cssTop * dpr))
-  const x1 = Math.min(image.width, Math.ceil((cssLeft + cssWidth) * dpr))
-  const y1 = Math.min(image.height, Math.ceil((cssTop + cssHeight) * dpr))
-  let hits = 0
-  for (let y = y0; y < y1; y += 1) {
-    for (let x = x0; x < x1; x += 1) {
-      const idx = (y * image.width + x) * 4
-      const r = image.data[idx]
-      const g = image.data[idx + 1]
-      const b = image.data[idx + 2]
-      if (r - g >= 50 && r - b >= 50) {
-        hits += 1
-      }
-    }
-  }
-  return hits
-}
 
 function buildCornerMarksScriptsDisabledSrcDoc(): string {
   const manifestCss = serializeManifestCssTree(
@@ -177,22 +102,6 @@ function buildCornerMarksScriptsDisabledSrcDoc(): string {
   </div>
 </body>
 </html>`
-}
-
-async function readCdpLayoutCount(): Promise<number> {
-  const { metrics } = (await cdp().send("Performance.getMetrics")) as {
-    readonly metrics: ReadonlyArray<{
-      readonly name: string
-      readonly value: number
-    }>
-  }
-  const entry = metrics.find((metric) => metric.name === "LayoutCount")
-  if (!entry) {
-    throw new Error(
-      "Expected CDP Performance.getMetrics to include LayoutCount",
-    )
-  }
-  return entry.value
 }
 
 describe("CornerMarks runtime and parity", () => {
@@ -698,63 +607,17 @@ describe("CornerMarks runtime and parity", () => {
     expect(frameWin.__CORNER_MARKS_SCRIPT_RAN).toBeUndefined()
 
     const verifyPixelsAtCurrentDpr = async (expectedDpr?: number) => {
-      const frameImg = await captureElementPng(iframe!)
-      const frameRect = iframe!.getBoundingClientRect()
-      const dpr = frameImg.width / frameRect.width
+      const { dpr, redPixels, cornerHits, paddedBoxHits } =
+        await captureCornerPaint(iframe!)
       if (expectedDpr !== undefined) {
         expect(Math.round(dpr)).toBe(expectedDpr)
       }
-
-      const patchSize = 18
-      const cornerHits = (rect: DOMRect) => ({
-        tl: countVividRedPixelsInRect(
-          frameImg,
-          dpr,
-          rect.left,
-          rect.top,
-          patchSize,
-          patchSize,
-        ),
-        tr: countVividRedPixelsInRect(
-          frameImg,
-          dpr,
-          rect.right - patchSize,
-          rect.top,
-          patchSize,
-          patchSize,
-        ),
-        bl: countVividRedPixelsInRect(
-          frameImg,
-          dpr,
-          rect.left,
-          rect.bottom - patchSize,
-          patchSize,
-          patchSize,
-        ),
-        br: countVividRedPixelsInRect(
-          frameImg,
-          dpr,
-          rect.right - patchSize,
-          rect.bottom - patchSize,
-          patchSize,
-          patchSize,
-        ),
-      })
 
       // Undecorated control paints zero mark pixels across its padded perimeter
       const plainRect = frameDoc
         .getElementById("plain-box")!
         .getBoundingClientRect()
-      expect(
-        countVividRedPixelsInRect(
-          frameImg,
-          dpr,
-          plainRect.left - 18,
-          plainRect.top - 18,
-          plainRect.width + 36,
-          plainRect.height + 36,
-        ),
-      ).toBe(0)
+      expect(paddedBoxHits(plainRect)).toBe(0)
 
       // All five finishes visibly paint all four corners
       for (const finish of CORNER_MARKS_FINISHES) {
@@ -782,25 +645,19 @@ describe("CornerMarks runtime and parity", () => {
       const rightRect = frameDoc
         .getElementById("opaque-join-right")!
         .getBoundingClientRect()
-      const rightTopOverlap = countVividRedPixelsInRect(
-        frameImg,
-        dpr,
+      const rightTopOverlap = redPixels(
         rightRect.left + 2,
         rightRect.top - 2,
         10,
         10,
       )
-      const rightBottomOverlap = countVividRedPixelsInRect(
-        frameImg,
-        dpr,
+      const rightBottomOverlap = redPixels(
         rightRect.left + 2,
         rightRect.bottom - 8,
         10,
         10,
       )
-      const rightCenter = countVividRedPixelsInRect(
-        frameImg,
-        dpr,
+      const rightCenter = redPixels(
         rightRect.left + 24,
         rightRect.top + 10,
         24,
@@ -854,10 +711,8 @@ describe("CornerMarks runtime and parity", () => {
     await page.viewport(1024, 768)
     const counter = createLayoutRuntimeCounter()
     const useCdp = supportsCdp()
-    if (useCdp) {
-      await cdp().send("Performance.enable")
-    }
     try {
+      if (useCdp) await cdp().send("Performance.enable")
       let setTone: ((tone: string) => void) | undefined
 
       function ThreeHostPair() {

@@ -136,17 +136,13 @@ const outsideDismissStacksByDocument = /* @__PURE__ */ new WeakMap<
   DocumentOutsideDismissStack
 >()
 
-function isEntryTriggerInsideContainer(
+function someConnectedTrigger(
   entry: OutsideDismissStackEntry,
-  container: HTMLElement,
   doc: Document,
+  matches: (trigger: HTMLElement) => boolean,
 ): boolean {
-  const inlineTrigger = entry.getTriggerElement?.() ?? null
-  if (
-    inlineTrigger !== null &&
-    inlineTrigger.isConnected &&
-    container.contains(inlineTrigger)
-  ) {
+  const inlineTrigger = entry.getTriggerElement?.()
+  if (inlineTrigger?.isConnected && matches(inlineTrigger)) {
     return true
   }
   if (entry.handle !== undefined) {
@@ -154,11 +150,7 @@ function isEntryTriggerInsideContainer(
       const candidate =
         entry.handle.getTrigger(triggerId)?.element ??
         doc.getElementById(triggerId)
-      if (
-        candidate !== null &&
-        candidate.isConnected &&
-        container.contains(candidate)
-      ) {
+      if (candidate?.isConnected && matches(candidate)) {
         return true
       }
     }
@@ -182,7 +174,9 @@ function isAncestorOverlayEntry(
   ) {
     return true
   }
-  return isEntryTriggerInsideContainer(candidateDescendant, ancestorPopup, doc)
+  return someConnectedTrigger(candidateDescendant, doc, (trigger) =>
+    ancestorPopup.contains(trigger),
+  )
 }
 
 function getTopmostEntry(
@@ -237,36 +231,6 @@ function isPortalOwnedByLowerStackEntry(
     const entryPortal = entryPopup.closest(BASE_UI_PORTAL_SELECTOR)
     if (entryPortal === targetPortal) {
       return true
-    }
-  }
-  return false
-}
-
-function isTargetInEntryTriggers(
-  entry: OutsideDismissStackEntry,
-  target: Node,
-  targetDoc: Document,
-): boolean {
-  const triggerEl = entry.getTriggerElement?.() ?? null
-  if (
-    triggerEl !== null &&
-    triggerEl.isConnected &&
-    triggerEl.contains(target)
-  ) {
-    return true
-  }
-  if (entry.handle !== undefined) {
-    for (const triggerId of entry.handle.getTriggerIds()) {
-      const candidate =
-        entry.handle.getTrigger(triggerId)?.element ??
-        targetDoc.getElementById(triggerId)
-      if (
-        candidate !== null &&
-        candidate.isConnected &&
-        candidate.contains(target)
-      ) {
-        return true
-      }
     }
   }
   return false
@@ -344,11 +308,9 @@ function isOutsideDismissiblePress(
     return false
   }
 
-  if (isTargetInEntryTriggers(topmost, target, targetDoc)) {
-    return false
-  }
-
-  return true
+  return !someConnectedTrigger(topmost, targetDoc, (trigger) =>
+    trigger.contains(target),
+  )
 }
 
 function dispatchOutsideDismiss(

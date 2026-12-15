@@ -96,6 +96,61 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
         'export const demo = () => import("../model")',
       )
 
+      fs.writeFileSync(
+        path.join(src, "eager.ts"),
+        'export const entries = import.meta.glob("./eager-*.ts", { eager: true, import: "default" })',
+      )
+      fs.writeFileSync(path.join(src, "eager-entry.ts"), 'import "./eager"')
+      fs.writeFileSync(
+        path.join(src, "viewer.ts"),
+        'export const sources = import.meta.glob("./eager-*.ts", { query: "?raw", import: "default" })',
+      )
+
+      fs.writeFileSync(
+        path.join(src, "recipes/index.ts"),
+        'export const entries = import.meta.glob(["./eager*.ts", "!./eager.ts"], { base: "../", import: "default" })',
+      )
+
+      fs.writeFileSync(
+        path.join(src, "custom.ts"),
+        'export const entries = import.meta.glob("/src/{custom,eager}.ts", { query: "?raw-source" })',
+      )
+
+      const globCases = {
+        asserted:
+          'import.meta.glob("./eager-*.ts" as const, { eager: true } satisfies object)',
+        array:
+          'import.meta.glob(["./eager*.ts" as const, "!./eager.ts"] as const)',
+        raw: 'import.meta.glob("./eager-*.ts", { query: "?raw" } as const)',
+        url: 'import.meta.glob("./eager-*.ts", { ["query" as const]: { url: "" } })',
+        keys: 'Object.keys(import.meta.glob("./eager-*.ts", { eager: true }))',
+        qualifiedKeys:
+          'globalThis.Object.keys(import.meta.glob("./eager-*.ts", { eager: true }))',
+        keysWithFallback:
+          'Object.keys(import.meta.glob("./eager-*.ts", { eager: true }) ?? {})',
+        assertedKeys:
+          'Object.keys((import.meta.glob("./eager-*.ts") as object) ?? {})',
+        groupedKeys:
+          'Object.keys((import.meta.glob("./eager-*.ts") ?? history.state) || {})',
+        fallbackGlob:
+          'Object.keys(history.state ?? import.meta.glob("./eager-*.ts", { eager: true }))',
+        optionalKeys:
+          'globalThis.Object?.keys(import.meta.glob("./eager-*.ts"))',
+        values:
+          'Object.values(import.meta.glob("./eager-*.ts", { eager: true }))',
+        sensitive: 'import.meta.glob("./EAGER-*.ts")',
+        insensitive:
+          'import.meta.glob("./EAGER-*.ts", { caseSensitive: false })',
+        visible: 'import.meta.glob("./**/demos.ts")',
+        exhaustive: 'import.meta.glob("./**/demos.ts", { exhaustive: true })',
+      }
+      for (const [name, expression] of Object.entries(globCases)) {
+        fs.writeFileSync(
+          path.join(src, name + ".ts"),
+          "export const entries = " + expression,
+        )
+      }
+
       const report = spawnSync(
         process.execPath,
         [path.join(ROOT_DIR, "scripts/dependency-graph.mjs")],
@@ -106,7 +161,39 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
         },
       )
       expect(report.status).toBe(1)
+      const { imports } = JSON.parse(report.stdout)
+      expect(imports["apps/docs/src/eager.ts"]).toEqual([
+        "apps/docs/src/eager-entry.ts",
+      ])
+      expect(imports["apps/docs/src/viewer.ts"]).toEqual([])
+      expect(imports["apps/docs/src/custom.ts"]).toEqual([
+        "apps/docs/src/eager.ts",
+      ])
+      expect(imports["apps/docs/src/recipes/index.ts"]).toEqual([
+        "apps/docs/src/eager-entry.ts",
+      ])
+      expect(imports).toMatchObject({
+        "apps/docs/src/asserted.ts": ["apps/docs/src/eager-entry.ts"],
+        "apps/docs/src/array.ts": ["apps/docs/src/eager-entry.ts"],
+        "apps/docs/src/raw.ts": [],
+        "apps/docs/src/url.ts": [],
+        "apps/docs/src/keys.ts": [],
+        "apps/docs/src/qualifiedKeys.ts": [],
+        "apps/docs/src/keysWithFallback.ts": [],
+        "apps/docs/src/assertedKeys.ts": [],
+        "apps/docs/src/groupedKeys.ts": ["apps/docs/src/eager-entry.ts"],
+        "apps/docs/src/fallbackGlob.ts": ["apps/docs/src/eager-entry.ts"],
+        "apps/docs/src/optionalKeys.ts": ["apps/docs/src/eager-entry.ts"],
+        "apps/docs/src/values.ts": ["apps/docs/src/eager-entry.ts"],
+        "apps/docs/src/sensitive.ts": [],
+        "apps/docs/src/insensitive.ts": ["apps/docs/src/eager-entry.ts"],
+        "apps/docs/src/visible.ts": [],
+        "apps/docs/src/exhaustive.ts": ["apps/docs/src/.generated/demos.ts"],
+      })
+      expect(report.stderr).toContain("Cycle detected in workspace imports")
       for (const file of [
+        "eager.ts",
+        "eager-entry.ts",
         "model.ts",
         "preview.ts",
         "recipes/recipe.ts",
@@ -114,6 +201,86 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
       ]) {
         expect(report.stderr).toContain("apps/docs/src/" + file)
       }
+    })
+  })
+
+  it("reports direct installation edges separately for styles, stock primitives and npm packages", () => {
+    const report = spawnSync(
+      process.execPath,
+      ["scripts/dependency-graph.mjs", "--installation"],
+      { cwd: ROOT_DIR, encoding: "utf8" },
+    )
+    expect(report.status, report.stderr).toBe(0)
+    const { items } = JSON.parse(report.stdout)
+    expect(items["drawer-keyboard-shell"]).toEqual({
+      internal: ["adaptive-overlay-css", "runtime-primitives"],
+      host: ["drawer"],
+      packages: ["@base-ui/react", "cn"],
+    })
+    expect(items["extended-checkbox"].host).toEqual(["checkbox"])
+    expect(items["grid"].internal).toContain("patterns")
+    expect(items["patterns"]).toEqual({ internal: [], host: [], packages: [] })
+  })
+
+  it("rejects installation cycles and invalid checked-in addresses without requiring workspace sources", () => {
+    withTempDir("installation-cycle-", (root) => {
+      const ui = path.join(root, "src/components/ui")
+      fs.mkdirSync(ui, { recursive: true })
+      fs.writeFileSync(path.join(ui, "button.tsx"), "export {}")
+      const items = [
+        {
+          name: "panel",
+          registryDependencies: ["Jbmanllr/shadcn-extended/base", "button"],
+          dependencies: ["@scope/pkg@1"],
+          devDependencies: ["util@2"],
+        },
+        {
+          name: "base",
+          registryDependencies: ["Jbmanllr/shadcn-extended/panel"],
+        },
+        {
+          name: "broken",
+          registryDependencies: [
+            "base",
+            "drawer",
+            "Jbmanllr/shadcn-extended/missing",
+            "https://example.com/r/base.json",
+          ],
+        },
+        { name: "repeated" },
+        { name: "repeated" },
+      ]
+      fs.writeFileSync(
+        path.join(root, "registry.json"),
+        JSON.stringify({ items }),
+      )
+      const report = spawnSync(
+        process.execPath,
+        [path.join(ROOT_DIR, "scripts/dependency-graph.mjs"), "--installation"],
+        { cwd: root, encoding: "utf8" },
+      )
+      expect(report.status).toBe(1)
+      expect(JSON.parse(report.stdout).items.panel).toEqual({
+        internal: ["base"],
+        host: ["button"],
+        packages: ["@scope/pkg", "util"],
+      })
+      expect(report.stderr).toContain(
+        "Cycle detected in internal registryDependencies: panel -> base -> panel",
+      )
+      expect(report.stderr).toContain(
+        'internal item "base" without "Jbmanllr/shadcn-extended/" prefix',
+      )
+      expect(report.stderr).toContain(
+        'unknown host registryDependency "drawer"',
+      )
+      expect(report.stderr).toContain(
+        'unknown internal registryDependency "Jbmanllr/shadcn-extended/missing"',
+      )
+      expect(report.stderr).toContain(
+        'external URL registryDependency "https://example.com/r/base.json"',
+      )
+      expect(report.stderr).toContain('Duplicate registry item name "repeated"')
     })
   })
 
@@ -371,6 +538,75 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
       const lockErrs = validateLockfileForbiddenPackages(lock)
       expect(lockErrs).toHaveLength(6)
       expect(lockErrs.join("\n")).not.toContain("motion-dom")
+    })
+  })
+
+  it("checks resolved keys once across flow and indented lockfile mappings in file order", () => {
+    withTempDir("lockfile-yaml-", (root) => {
+      const file = path.join(root, "pnpm-lock.yaml")
+      fs.writeFileSync(
+        file,
+        [
+          "importers: {'.': {dependencies: {cmdk: 1}}}",
+          "'snapshots': { 'vaul@1': {}, 'safe@1': { dependencies: { 'motion@1': 1 } } }",
+          '"packages":',
+          "    vaul@1: {}",
+          "    alias@npm:@radix-ui/react-slot@1: {}",
+          '    "/\\u0063mdk@1": {}',
+        ].join("\n"),
+      )
+      expect(validateLockfileForbiddenPackages(file)).toEqual([
+        'Forbidden resolved package "vaul@1" in pnpm-lock.yaml (snapshots)',
+        'Forbidden resolved package "alias@npm:@radix-ui/react-slot@1" in pnpm-lock.yaml (packages)',
+        'Forbidden resolved package "/cmdk@1" in pnpm-lock.yaml (packages)',
+      ])
+    })
+  })
+
+  it("reports invalid lockfile syntax and section types instead of silently passing", () => {
+    withTempDir("lockfile-invalid-", (root) => {
+      const file = path.join(root, "pnpm-lock.yaml")
+      expect(validateLockfileForbiddenPackages(file)).toEqual([
+        `Missing pnpm-lock.yaml at ${file}`,
+      ])
+      for (const invalid of ["packages: {", "snapshots: [vaul@1]", "[]"]) {
+        fs.writeFileSync(file, invalid)
+        expect(validateLockfileForbiddenPackages(file)).toEqual([
+          expect.stringContaining(file),
+        ])
+      }
+    })
+  })
+
+  it("honors quoted workspace keys, YAML aliases and exclusions when scanning manifests", () => {
+    withTempDir("workspace-yaml-", (root) => {
+      for (const dir of ["visible", "excluded"]) {
+        fs.mkdirSync(path.join(root, dir))
+        fs.writeFileSync(
+          path.join(root, dir, "package.json"),
+          '{"dependencies":{"alias":"npm:vaul@1"}}',
+        )
+      }
+      fs.writeFileSync(
+        path.join(root, "pnpm-workspace.yaml"),
+        ["patterns: &members ['*', '!excluded']", '"packages": *members'].join(
+          "\n",
+        ),
+      )
+      expect(validateWorkspaceManifests(root)).toEqual([
+        'Forbidden aliased dependency "alias" -> "npm:vaul@1" in visible/package.json (dependencies)',
+      ])
+    })
+  })
+
+  it("rejects malformed workspace patterns even alongside a valid member", () => {
+    withTempDir("workspace-invalid-", (root) => {
+      fs.writeFileSync(path.join(root, "package.json"), "{}")
+      const file = path.join(root, "pnpm-workspace.yaml")
+      for (const entry of ["[unfinished", "{unexpected: mapping}"]) {
+        fs.writeFileSync(file, `packages:\n  - "."\n  - ${entry}\n`)
+        expect(() => discoverWorkspacePackageJsonPaths(root)).toThrow(file)
+      }
     })
   })
 

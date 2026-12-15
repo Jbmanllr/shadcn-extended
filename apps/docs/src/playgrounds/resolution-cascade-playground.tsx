@@ -91,12 +91,18 @@ import {
   type InputCapability,
 } from "@/lib/responsive-config"
 import {
-  compileBreakpointCascade,
   compileResponsiveTable,
   type CompiledResponsiveTable,
   type EdgeDirection,
 } from "@/lib/responsive-engine"
 
+import {
+  BREAKPOINTS,
+  BREAKPOINT_TABLE,
+  BREAKPOINT_MIN_WIDTH_PX,
+  mapBreakpoints,
+} from "../shared/breakpoints"
+import { formatPropertyKey } from "./format-property-key"
 import { OptionGroup, type OptionGroupItem } from "./option-group"
 
 export type CascadeSurfaceChoice = "inherit" | "drawer" | "sheet" | "native"
@@ -124,44 +130,18 @@ export interface CascadePresetSpec {
   readonly config: CascadeWorkbenchConfig
 }
 
-const BREAKPOINT_TIERS: readonly Breakpoint[] = [
-  "base",
-  "sm",
-  "md",
-  "lg",
-  "xl",
-  "2xl",
-]
-
-const BREAKPOINT_WIDTH_LABELS: Readonly<Record<Breakpoint, string>> = {
-  base: "0px+",
-  sm: "640px (40rem)",
-  md: "768px (48rem)",
-  lg: "1024px (64rem)",
-  xl: "1280px (80rem)",
-  "2xl": "1536px (96rem)",
-}
-
-const BREAKPOINT_IDENTITY_TABLE = compileBreakpointCascade<Breakpoint>({
-  allTiers: BREAKPOINT_TIERS,
-  fallbackValue: "base",
-  getExplicitValue: (tier) => tier as Breakpoint,
-  getValueKey: (value) => value,
-})
+const BREAKPOINT_WIDTH_LABELS = mapBreakpoints((tier) =>
+  tier === "base"
+    ? "0px+"
+    : `${BREAKPOINT_MIN_WIDTH_PX[tier]}px (${responsiveBreakpoints[tier]})`,
+)
 
 const INHERIT_TIER: CascadeTierRule = { surface: "inherit", edge: "default" }
 
 function createTierMap(
   overrides: Partial<Record<Breakpoint, Partial<CascadeTierRule>>>,
 ): Readonly<Record<Breakpoint, CascadeTierRule>> {
-  return {
-    base: { ...INHERIT_TIER, ...overrides.base },
-    sm: { ...INHERIT_TIER, ...overrides.sm },
-    md: { ...INHERIT_TIER, ...overrides.md },
-    lg: { ...INHERIT_TIER, ...overrides.lg },
-    xl: { ...INHERIT_TIER, ...overrides.xl },
-    "2xl": { ...INHERIT_TIER, ...overrides["2xl"] },
-  }
+  return mapBreakpoints((tier) => ({ ...INHERIT_TIER, ...overrides[tier] }))
 }
 
 export const INITIAL_CASCADE_CONFIG: CascadeWorkbenchConfig = {
@@ -326,7 +306,7 @@ function areCascadeConfigsEqual(
   ) {
     return false
   }
-  return BREAKPOINT_TIERS.every(
+  return BREAKPOINTS.every(
     (tier) =>
       a.tiers[tier].surface === b.tiers[tier].surface &&
       a.tiers[tier].edge === b.tiers[tier].edge,
@@ -338,7 +318,7 @@ export function buildDefaultResponsiveInput(
 ): DefaultResponsiveInput<Breakpoint> {
   const map: Partial<Record<Breakpoint, DefaultResponsiveSurfaceSpec>> = {}
 
-  for (const tier of BREAKPOINT_TIERS) {
+  for (const tier of BREAKPOINTS) {
     const rule = config.tiers[tier]
     if (rule.surface === "inherit") {
       continue
@@ -354,8 +334,6 @@ export function buildDefaultResponsiveInput(
   return map
 }
 
-const JS_IDENTIFIER_KEY_PATTERN = /^[A-Za-z_$][A-Za-z0-9_$]*$/
-
 function formatJsxObjectLiteral(
   record: Readonly<Record<string, string | undefined>>,
 ): string {
@@ -364,10 +342,7 @@ function formatJsxObjectLiteral(
     if (value === undefined) {
       continue
     }
-    const formattedKey = JS_IDENTIFIER_KEY_PATTERN.test(key)
-      ? key
-      : JSON.stringify(key)
-    pairs.push(`${formattedKey}: ${JSON.stringify(value)}`)
+    pairs.push(`${formatPropertyKey(key)}: ${JSON.stringify(value)}`)
   }
   if (pairs.length === 0) {
     return "{}"
@@ -435,18 +410,14 @@ export function compileCascadeInspection(
     defaultResponsive,
   })
 
-  const origins = {} as Record<Breakpoint, "explicit" | "cascade" | "fallback">
   let hasConfiguredLowerTier = false
-  for (const tier of BREAKPOINT_TIERS) {
+  const origins = mapBreakpoints((tier) => {
     if (config.tiers[tier].surface !== "inherit") {
-      origins[tier] = "explicit"
       hasConfiguredLowerTier = true
-    } else if (hasConfiguredLowerTier) {
-      origins[tier] = "cascade"
-    } else {
-      origins[tier] = "fallback"
+      return "explicit"
     }
-  }
+    return hasConfiguredLowerTier ? "cascade" : "fallback"
+  })
 
   return {
     defaultResponsive,
@@ -776,7 +747,7 @@ export function ResolutionCascadePlayground({
   const [config, setConfig] = useState<CascadeWorkbenchConfig>(
     INITIAL_CASCADE_CONFIG,
   )
-  const activeBreakpoint = useCompiledBreakpointValue(BREAKPOINT_IDENTITY_TABLE)
+  const activeBreakpoint = useCompiledBreakpointValue(BREAKPOINT_TABLE)
   const liveInputCapability = useInputCapability()
 
   const activePreset = useMemo(
@@ -1015,7 +986,7 @@ export function ResolutionCascadePlayground({
           </CardHeader>
           <CardContent>
             <div className="flex flex-col gap-2">
-              {BREAKPOINT_TIERS.map((tier) => {
+              {BREAKPOINTS.map((tier) => {
                 const rule = config.tiers[tier]
                 const isCurrent = activeBreakpoint === tier
                 const resolved = inspection.compiled.table[tier]

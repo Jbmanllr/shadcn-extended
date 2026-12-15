@@ -1,7 +1,6 @@
 import { createRef, useState } from "react"
-import { hydrateRoot, type Root } from "react-dom/client"
 import { renderToString } from "react-dom/server"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { cdp, page, userEvent } from "vitest/browser"
 
@@ -20,129 +19,30 @@ import {
   resetEmulation,
   supportsCdp,
 } from "../../setup/browser-helpers"
+import {
+  setupPageEdgeTests,
+  validateHtmlTreeSeparatelyFromAxe,
+} from "../../setup/layout/page-edges"
+import { captureViewportPixels } from "../../setup/layout/paint"
 import { createLayoutRuntimeCounter } from "../../setup/layout-runtime-counter"
 
-const activeRoots: Root[] = []
-const activeContainers: HTMLElement[] = []
-
-function createScratchContainer(): HTMLDivElement {
-  const host = document.createElement("div")
-  document.body.append(host)
-  activeContainers.push(host)
-  return host
-}
-
-function validateHtmlTreeSeparatelyFromAxe(root: Element): string[] {
-  const errors: string[] = []
-  const seenIds = new Set<string>()
-  const elements = [root, ...Array.from(root.querySelectorAll("*"))]
-
-  for (const el of elements) {
-    const id = el.getAttribute("id")
-    if (id !== null) {
-      if (id.trim().length === 0) {
-        errors.push(`<${el.tagName.toLowerCase()}> has empty id attribute`)
-      } else if (seenIds.has(id)) {
-        errors.push(`Duplicate id="${id}"`)
-      } else {
-        seenIds.add(id)
-      }
-    }
-
-    const labelledBy = el.getAttribute("aria-labelledby")
-    if (labelledBy !== null) {
-      for (const refId of labelledBy.trim().split(/\s+/)) {
-        if (refId.length > 0 && !document.getElementById(refId)) {
-          errors.push(
-            `<${el.tagName.toLowerCase()}> aria-labelledby references missing id "${refId}"`,
-          )
-        }
-      }
-    }
-
-    if (el.tagName === "FORM" && el.parentElement?.closest("form") !== null) {
-      errors.push("Nested <form> element is invalid HTML")
-    }
-    if (
-      (el.tagName === "UL" || el.tagName === "OL") &&
-      Array.from(el.children).some(
-        (child) =>
-          child.tagName !== "LI" &&
-          child.tagName !== "SCRIPT" &&
-          child.tagName !== "TEMPLATE",
-      )
-    ) {
-      errors.push(
-        `<${el.tagName.toLowerCase()}> contains invalid non-<li> direct child`,
-      )
-    }
-    if (el.tagName === "MAIN" && el.parentElement?.closest("main") !== null) {
-      errors.push("Nested <main> element is invalid HTML")
-    }
-  }
-
-  return errors
-}
+const { createScratchContainer, hydrate } = setupPageEdgeTests()
 
 async function sampleJoinColumnRedChannel(
   element: Element,
   sampleCount: number,
   dpr: number,
 ): Promise<readonly number[]> {
-  const rect = element.getBoundingClientRect()
-  const session = cdp()
-  const { data } = (await session.send("Page.captureScreenshot", {
-    format: "png",
-    clip: {
-      x: Math.floor(rect.left),
-      y: Math.floor(rect.top),
-      width: Math.ceil(rect.width),
-      height: Math.ceil(rect.height),
-      scale: 1,
-    },
-  })) as { readonly data: string }
-
-  const binary = atob(data)
-  const bytes = new Uint8Array(binary.length)
-  for (let i = 0; i < binary.length; i += 1) {
-    bytes[i] = binary.charCodeAt(i)
-  }
-  const blob = new Blob([bytes], { type: "image/png" })
-  const bitmap = await createImageBitmap(blob)
-  const canvas = document.createElement("canvas")
-  canvas.width = bitmap.width
-  canvas.height = bitmap.height
-  const ctx = canvas.getContext("2d")
-  if (!ctx) {
-    bitmap.close()
-    throw new Error("Expected 2D canvas context")
-  }
-  ctx.drawImage(bitmap, 0, 0)
-  bitmap.close()
-
-  const centerX = Math.floor(canvas.width / 2)
+  const image = await captureViewportPixels(element.getBoundingClientRect())
+  const centerX = Math.floor(image.width / 2)
   const pixels: number[] = []
-  const maxY = Math.min(canvas.height, sampleCount * dpr)
+  const maxY = Math.min(image.height, sampleCount * dpr)
   for (let y = 0; y < maxY; y += 1) {
-    const rgba = ctx.getImageData(centerX, y, 1, 1).data
-    // Return green channel (255 = pure white, ~128 = 50% red once, ~64 = 50% red twice)
-    pixels.push(rgba[1] ?? 255)
+    // Green channel: 255 = white, ~128 = 50% red once, ~64 = 50% red twice.
+    pixels.push(image.data[(y * image.width + centerX) * 4 + 1] ?? 255)
   }
   return pixels
 }
-
-afterEach(async () => {
-  while (activeRoots.length > 0) {
-    activeRoots.pop()?.unmount()
-  }
-  while (activeContainers.length > 0) {
-    activeContainers.pop()?.remove()
-  }
-  document.documentElement.classList.remove("dark")
-  document.documentElement.dir = ""
-  await resetEmulation()
-  vi.restoreAllMocks()
-})
 
 describe("Section browser runtime", () => {
   it("fills parent width, grows with content, and starts transparent with zero spacing or rules", async () => {
@@ -616,8 +516,7 @@ describe("Section browser runtime", () => {
 
     // 2. Hydrate with zero errors
     const consoleErrorSpy = vi.spyOn(console, "error")
-    const root = hydrateRoot(host, <HydratedBandApp initialWidth={448} />)
-    activeRoots.push(root)
+    hydrate(host, <HydratedBandApp initialWidth={448} />)
     await nextFrames(3)
     expect(consoleErrorSpy).not.toHaveBeenCalled()
 

@@ -47,6 +47,9 @@ export declare function parseSourceFile(
 export declare function unwrapTypeExpressions(
   expr: ts.Expression | undefined,
 ): ts.Expression | undefined
+export declare function getStaticPropertyName(
+  name: ts.PropertyName,
+): string | null
 
 export interface ModuleReference {
   readonly specifier: string
@@ -57,6 +60,7 @@ export interface ModuleReference {
 export declare function moduleReference(node: ts.Node): ModuleReference | null
 export declare function collectModuleSpecifierSites(
   sourceFile: ts.SourceFile,
+  onGlob?: (args: ts.NodeArray<ts.Expression>) => void,
 ): ModuleReference[]
 export declare function extractImportSpecifiers(
   sourceOrFile: string | ts.SourceFile,

@@ -16,10 +16,7 @@ import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
 import { useInputCapability } from "@/hooks/use-input-capability"
 import { useCompiledBreakpointValue } from "@/hooks/use-responsive-surface"
-import type {
-  Breakpoint,
-  CompiledBreakpointTable,
-} from "@/lib/responsive-engine"
+import { BREAKPOINT_TABLE } from "../../shared/breakpoints"
 
 import { OptionGroup, type OptionGroupItem } from "../option-group"
 import {
@@ -34,18 +31,6 @@ const OSK_OPTIONS: readonly OptionGroupItem<VirtualKeyboardInsetChoice>[] = [
   { value: "280", label: "Simulate OSK (280px)" },
   { value: "320", label: "iPhone OSK (320px)" },
 ]
-
-const BREAKPOINT_TABLE: CompiledBreakpointTable<Breakpoint> = {
-  table: {
-    base: "base",
-    sm: "sm",
-    md: "md",
-    lg: "lg",
-    xl: "xl",
-    "2xl": "2xl",
-  },
-  transitions: ["sm", "md", "lg", "xl", "2xl"],
-}
 
 function parseInsetPx(choice: VirtualKeyboardInsetChoice): number {
   switch (choice) {

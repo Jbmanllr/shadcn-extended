@@ -1,11 +1,7 @@
-import { spawnSync } from "node:child_process"
 import fs from "node:fs"
-import os from "node:os"
 import path from "node:path"
 import { createRef, Fragment, type ReactNode } from "react"
-import react from "@vitejs/plugin-react"
 import { renderToStaticMarkup, renderToString } from "react-dom/server"
-import { build, type Plugin } from "vite"
 import { describe, expect, it, vi } from "vitest"
 
 import { CORNER_MARKS_FINISHES } from "@/components/ui/shadcn-extended/corner-marks"
@@ -33,8 +29,9 @@ import {
   validateManifestCssMirrorSync,
   validateNoStaticJsxInspection,
 } from "../../../scripts/lib/governance-invariants.mjs"
+import { cornerMarkCeilings } from "../../../scripts/quality/limits"
 import { ROOT_DIR } from "../../../scripts/lib/registry-scan.mjs"
-import { registryAliasPlugin } from "../../../scripts/lib/vite-aliases.mjs"
+import { measureFlight } from "../../setup/layout/production"
 import { getAssembledRegistryMap } from "../../setup/registry-test-helpers"
 import {
   bundleFixture,
@@ -116,53 +113,6 @@ function countGridMarkup(
     cutElements,
     markElements,
   }
-}
-
-async function buildProductionServerModule(
-  entrySource: string,
-): Promise<string> {
-  const virtualId = "\0grid-flight-entry.tsx"
-  const virtualPlugin: Plugin = {
-    name: "grid-virtual-flight-entry",
-    resolveId(id) {
-      return id === virtualId ? id : null
-    },
-    load(id) {
-      return id === virtualId ? entrySource : null
-    },
-  }
-  const result = await build({
-    configFile: false,
-    mode: "production",
-    logLevel: "silent",
-    oxc: { jsx: { development: false } },
-    define: {
-      "process.env.NODE_ENV": JSON.stringify("production"),
-    },
-    plugins: [registryAliasPlugin(), react(), virtualPlugin],
-    build: {
-      write: false,
-      minify: false,
-      target: "es2022",
-      rolldownOptions: {
-        input: virtualId,
-        preserveEntrySignatures: "strict",
-        external: ["react", "react-dom", "react/jsx-runtime", "cn"],
-      },
-    },
-  })
-  const outputs = Array.isArray(result) ? result : [result]
-  const firstOutput = outputs[0]
-  if (firstOutput === undefined || !("output" in firstOutput)) {
-    throw new Error("Expected Vite/Rolldown build output")
-  }
-  const entryChunk = firstOutput.output.find(
-    (entry) => entry.type === "chunk" && entry.isEntry,
-  )
-  if (!entryChunk || entryChunk.type !== "chunk") {
-    throw new Error("Expected entry chunk")
-  }
-  return entryChunk.code
 }
 
 describe("Grid SSR markup, polymorphism, placement, and validation", () => {
@@ -902,7 +852,7 @@ describe("Grid render, page-edge, and CornerMarks budgets (GR, PE, CM)", () => {
     expect(withCounts.cornerMarks).toBe(3)
     expect(withCounts.edgeWrappers).toBe(1)
 
-    // All 5 CornerMarks finishes render 1 span <= 96 raw HTML bytes (CM1, CM10)
+    // All 5 CornerMarks finishes render 1 span within the raw HTML budget (CM1, CM10)
     for (const finish of CORNER_MARKS_FINISHES) {
       const html = renderToStaticMarkup(
         <Grid columns={2} cornerMarks={finish}>
@@ -913,7 +863,9 @@ describe("Grid render, page-edge, and CornerMarks budgets (GR, PE, CM)", () => {
         /<span\b[^>]*data-slot="corner-marks"[^>]*><\/span>/,
       )
       expect(cornerMatch).not.toBeNull()
-      expect(Buffer.byteLength(cornerMatch![0], "utf8")).toBeLessThanOrEqual(96)
+      expect(Buffer.byteLength(cornerMatch![0], "utf8")).toBeLessThanOrEqual(
+        cornerMarkCeilings.CM10,
+      )
     }
 
     // Negative controls: +1 extra element trips each counter
@@ -946,74 +898,12 @@ describe("Grid render, page-edge, and CornerMarks budgets (GR, PE, CM)", () => {
         ).toEqual([])
       }
 
-      const compiledCode = await buildProductionServerModule(
-        `export { Grid, GridCell } from "@/components/ui/shadcn-extended/grid"`,
-      )
-      const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "grid-flight-"))
-      try {
-        const serverMod = path.join(tempDir, "grid.cjs")
-        const controlMod = path.join(tempDir, "grid-client-control.cjs")
-        const runner = path.join(tempDir, "flight-check.cjs")
-        const rootPackageJson = path.join(ROOT_DIR, "package.json")
+      const [server, control] = await measureFlight(
+        `import { createElement as h } from "react"
+import { Grid, GridCell } from "@/components/ui/shadcn-extended/grid"
+export { Grid, GridCell }
 
-        const cjsBody = [
-          `const __req = require("node:module").createRequire(${JSON.stringify(rootPackageJson)});`,
-          `const cn = (...args) => args.filter(Boolean).join(" ");`,
-          compiledCode
-            .replace(
-              /import\s*\{([^}]+)\}\s*from\s*["']react\/jsx-runtime["'];?/g,
-              (_, spec: string) =>
-                `const {${spec.replace(/\bas\b/g, ":")}} = __req("react/jsx-runtime");`,
-            )
-            .replace(
-              /import\s*\{([^}]+)\}\s*from\s*["']react["'];?/g,
-              (_, spec: string) =>
-                `const {${spec.replace(/\bas\b/g, ":")}} = __req("react");`,
-            )
-            .replace(/import\s*\{[^}]*\}\s*from\s*["']cn["'];?/g, "")
-            .replace(/export\s*\{([^}]+)\};?/g, (_, spec: string) => {
-              const entries = spec
-                .split(",")
-                .map((part) => part.trim())
-                .filter(Boolean)
-                .map((part) => {
-                  const [local, exported] = part.split(/\s+as\s+/)
-                  return `${exported ?? local}: ${local}`
-                })
-                .join(", ")
-              return `module.exports = { ${entries} };`
-            }),
-        ].join("\n")
-
-        fs.writeFileSync(serverMod, cjsBody, "utf8")
-        fs.writeFileSync(controlMod, `"use client";\n${cjsBody}`, "utf8")
-
-        const runnerCode = `
-process.env.NODE_ENV = "production";
-const { createRequire } = require("node:module");
-const { pathToFileURL } = require("node:url");
-const { buffer } = require("node:stream/consumers");
-const rootRequire = createRequire(${JSON.stringify(rootPackageJson)});
-rootRequire("react-server-dom-webpack/node-register")();
-const { renderToReadableStream } = rootRequire("react-server-dom-webpack/server");
-const { createElement: h } = rootRequire("react");
-const { Grid, GridCell } = require(${JSON.stringify(serverMod)});
-const clientControl = require(${JSON.stringify(controlMod)});
-
-async function measure(tree, manifest = {}) {
-  const errors = [];
-  const bytes = await buffer(
-    renderToReadableStream(tree, manifest, {
-      onError: (err) => errors.push(String(err)),
-    }),
-  );
-  if (errors.length > 0) throw new Error(errors.join("; "));
-  const text = bytes.toString("utf8");
-  const refs = [...text.matchAll(/^[\\da-f]+:I(.+)$/gm)].length;
-  return { refs, bytes: bytes.length };
-}
-
-(async () => {
+export function createTrees(clientControl) {
   const serverTree = h(
     "main",
     null,
@@ -1031,37 +921,13 @@ async function measure(tree, manifest = {}) {
     { columns: 2 },
     h(clientControl.GridCell, null, "Client"),
   );
-  const manifest = {
-    [pathToFileURL(require("node:fs").realpathSync(${JSON.stringify(controlMod)})).href]: {
-      id: "grid-client-control",
-      chunks: ["1", "grid-client-control.js"],
-    },
-  };
-  const server = await measure(serverTree);
-  const control = await measure(controlTree, manifest);
-  process.stdout.write(JSON.stringify({ server, control }));
-})().catch((err) => {
-  console.error(err);
-  process.exitCode = 1;
-});
-`
-        fs.writeFileSync(runner, runnerCode, "utf8")
-
-        const run = spawnSync(
-          process.execPath,
-          ["--conditions", "react-server", runner],
-          { cwd: ROOT_DIR, encoding: "utf8" },
-        )
-        expect(run.status, run.stderr).toBe(0)
-        const payload = JSON.parse(run.stdout) as {
-          server: { refs: number; bytes: number }
-          control: { refs: number; bytes: number }
-        }
-        expect(payload.server.refs).toBe(0)
-        expect(payload.control.refs).toBeGreaterThanOrEqual(1)
-      } finally {
-        fs.rmSync(tempDir, { recursive: true, force: true })
-      }
+  return { trees: [serverTree], control: controlTree, controlId: "grid-client-control" }
+}`,
+      )
+      expect(server.bytes).toBeGreaterThan(0)
+      expect(server.refs).toBe(0)
+      expect(control.bytes).toBeGreaterThan(0)
+      expect(control.refs).toBeGreaterThanOrEqual(1)
     },
   )
 

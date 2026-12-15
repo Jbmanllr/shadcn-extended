@@ -317,6 +317,32 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
     }
   })
 
+  it("inherits valid axes across invalid literals but resets an unknown preset to solid", () => {
+    const warnings = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const compiled = compileBarTable({
+      // @ts-expect-error Prototype names are not Edge Directions.
+      edge: { base: "bottom", md: "constructor", xl: "top" },
+      // @ts-expect-error Only the canonical preset names are valid.
+      preset: { base: "glass", md: "__proto__" },
+      // @ts-expect-error A Bar Fill is not a Bar Behavior.
+      behavior: { base: "retractable", md: "glass" },
+      // @ts-expect-error A Bar Behavior is not a Bar Fill.
+      fill: { base: "transparent", md: "pinned", xl: "solid" },
+    })
+
+    expect(compiled.table.base.preset).toBe("glass")
+    expect(compiled.table.md.edge).toBe("bottom")
+    expect(compiled.table.md.behavior).toBe("retractable")
+    expect(compiled.table.md.atTop.fill).toBe("transparent")
+    expect(compiled.table.md.preset).toBe("solid")
+    expect(compiled.table.xl.edge).toBe("top")
+    expect(compiled.table.xl.atTop.fill).toBe("solid")
+    expect(warnings).toHaveBeenCalledTimes(1)
+    expect(warnings).toHaveBeenCalledWith(
+      expect.stringContaining('Unknown Navbar preset "__proto__"'),
+    )
+  })
+
   it("supports Breakpoint-mappable edge and preset on the canonical Resolution Cascade", () => {
     const compiled = compileBarTable({
       edge: { base: "bottom", md: "left", xl: "top" },

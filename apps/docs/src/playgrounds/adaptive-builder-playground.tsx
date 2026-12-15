@@ -61,14 +61,13 @@ import {
   minListWidth,
 } from "./adaptive-builder/menus-nav/overflow/policy"
 import { groupRecipesBySurface } from "../lib/catalog/recipes"
+import { BREAKPOINTS, BREAKPOINT_MIN_WIDTH_PX } from "../shared/breakpoints"
 import { useCopyFeedback } from "../shared/clipboard"
 import { useHighlightedCode } from "@/hooks/use-highlighted-code"
 import type { Breakpoint } from "@/lib/responsive-config"
 
 import {
   ADAPTIVE_BUILDER_PRESETS,
-  BREAKPOINT_MIN_WIDTH_PX,
-  BUILDER_BREAKPOINTS,
   BUILDER_CONTAINER_BY_ID,
   STUDIO_LAYOUTS,
   BUILDER_CONTENT_CATALOG,
@@ -510,7 +509,7 @@ export function AdaptiveBuilderPlayground({
           Otherwise a previously opened Select can restore its initial value. */}
       <div key={config.content.id} className="flex min-w-0 flex-col gap-2">
         <h2 className="text-sm font-medium">Surface by breakpoint</h2>
-        {BUILDER_BREAKPOINTS.map((bp, index) => {
+        {BREAKPOINTS.map((bp, index) => {
           const active = bp === liveBreakpoint
           return (
             <Field
@@ -540,9 +539,7 @@ export function AdaptiveBuilderPlayground({
                 bp={bp}
                 grouped={grouped}
                 tier={cascade[bp]}
-                lowerTier={
-                  index > 0 ? cascade[BUILDER_BREAKPOINTS[index - 1]!] : null
-                }
+                lowerTier={index > 0 ? cascade[BREAKPOINTS[index - 1]!] : null}
                 includeOverlaySync={config.includeOverlaySync}
                 onSelect={handleContainerSelect}
                 onPatch={handleContainerPatch}
@@ -592,9 +589,9 @@ export function AdaptiveBuilderPlayground({
           </Field>
           <FieldGroup>
             <h2 className="text-sm font-medium">Overflow Surface</h2>
-            {BUILDER_BREAKPOINTS.map((bp, index) => {
+            {BREAKPOINTS.map((bp, index) => {
               const lowerTier =
-                index > 0 ? cascade[BUILDER_BREAKPOINTS[index - 1]!] : null
+                index > 0 ? cascade[BREAKPOINTS[index - 1]!] : null
               const current = config.surfaces[bp]?.id ?? INHERIT_VALUE
               const inherit =
                 lowerTier?.container.value.id === "drawer"

@@ -439,6 +439,50 @@ describe("useOverlayOutsideDismiss (registerOverlayOutsideDismiss)", () => {
     cleanupTrigger()
   })
 
+  it("recognizes a child overlay by its trigger ID even when the parent registered last", () => {
+    const doc = new FakeDocument()
+    const parent = doc.body.appendChild(doc.createElement())
+    const child = doc.body.appendChild(doc.createElement())
+    const trigger = parent.appendChild(doc.createElement({ id: "open-child" }))
+    const icon = trigger.appendChild(doc.createElement())
+    const stale = parent.appendChild(doc.createElement({ id: "old-trigger" }))
+    const handle = createAdaptiveOverlayHandle()
+    const releaseStale = handle.registerTrigger(stale.id, {
+      element: stale as unknown as HTMLElement,
+    })
+    stale.remove()
+    const replacement = parent.appendChild(doc.createElement({ id: stale.id }))
+    const releaseTrigger = handle.registerTrigger(trigger.id, { element: null })
+
+    const dismissChild = vi.fn()
+    const dismissParent = vi.fn()
+    const childSub = registerOverlayOutsideDismiss(doc as unknown as Document, {
+      popupRef: { current: child as unknown as HTMLElement },
+      handle,
+      onDismiss: dismissChild,
+    })
+    const parentSub = registerOverlayOutsideDismiss(
+      doc as unknown as Document,
+      {
+        popupRef: { current: parent as unknown as HTMLElement },
+        onDismiss: dismissParent,
+      },
+    )
+
+    doc.dispatchPointer("pointerdown", { target: icon })
+    expect(dismissChild).not.toHaveBeenCalled()
+
+    // A disconnected explicit element does not transfer ownership to a reused ID.
+    doc.dispatchPointer("pointerdown", { target: replacement })
+    expect(dismissChild).toHaveBeenCalledTimes(1)
+    expect(dismissParent).not.toHaveBeenCalled()
+
+    childSub.unregister()
+    parentSub.unregister()
+    releaseTrigger()
+    releaseStale()
+  })
+
   it("attaches zero document listeners when disablePointerDismissal is true", () => {
     const doc = new FakeDocument()
     const popup = doc.body.appendChild(doc.createElement({ id: "popup" }))
