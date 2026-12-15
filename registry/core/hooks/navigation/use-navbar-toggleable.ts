@@ -143,19 +143,8 @@ export function useNavbarToggleableController({
     setPrevEffectiveOpenState(effectiveOpen)
   }
 
-  const liveRef = useRef({
-    barId,
-    toggleable,
-    isControlled,
-    rawOpen,
-    effectiveOpen,
-    focusOnOpen,
-    hasFocusWithin,
-    onOpenChange,
-    onOpenChangeComplete,
-  })
-  useIsomorphicLayoutEffect(() => {
-    liveRef.current = {
+  const liveState = useMemo(
+    () => ({
       barId,
       toggleable,
       isControlled,
@@ -165,18 +154,23 @@ export function useNavbarToggleableController({
       hasFocusWithin,
       onOpenChange,
       onOpenChangeComplete,
-    }
-  }, [
-    barId,
-    effectiveOpen,
-    focusOnOpen,
-    hasFocusWithin,
-    isControlled,
-    onOpenChange,
-    onOpenChangeComplete,
-    rawOpen,
-    toggleable,
-  ])
+    }),
+    [
+      barId,
+      effectiveOpen,
+      focusOnOpen,
+      hasFocusWithin,
+      isControlled,
+      onOpenChange,
+      onOpenChangeComplete,
+      rawOpen,
+      toggleable,
+    ],
+  )
+  const liveRef = useRef(liveState)
+  useIsomorphicLayoutEffect(() => {
+    liveRef.current = liveState
+  }, [liveState])
 
   const lastTriggerRef = useRef<HTMLElement | null>(null)
   const pendingOpenFocusRef = useRef<{
@@ -425,7 +419,6 @@ export function useNavbarToggleableController({
     })
   }, [barId, bridge, effectiveOpen, handle, toggleable])
 
-  // Opt-in shortcut toggling via shared `keyboard-shortcut-store`
   useCommandShortcut(
     shortcut,
     (event) => {

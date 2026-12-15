@@ -312,7 +312,6 @@ export function createVirtualKeyboardController(
       vv !== null && (vv.scale ?? 1) > PINCH_ZOOM_SCALE_THRESHOLD
 
     if (isPinchZoomed) {
-      // Bail out without corrupting baselineInnerHeight or lastWidth.
       applyMeasuredState(0, false)
       return
     }

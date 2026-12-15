@@ -176,17 +176,11 @@ function watchTransformTransition(
     onSettled()
   }
 
-  if (el === null || typeof window === "undefined" || prefersReducedMotion()) {
-    const immediateTimer = setTimeout(finish, 0)
-    return () => {
-      aborted = true
-      settled = true
-      clearTimeout(immediateTimer)
-    }
-  }
-
-  const transformMs = parseTransformTransitionMs(window.getComputedStyle(el))
-  if (transformMs <= 0) {
+  const transformMs =
+    el === null || typeof window === "undefined" || prefersReducedMotion()
+      ? 0
+      : parseTransformTransitionMs(window.getComputedStyle(el))
+  if (el === null || transformMs <= 0) {
     const immediateTimer = setTimeout(finish, 0)
     return () => {
       aborted = true
@@ -209,7 +203,6 @@ function watchTransformTransition(
   )
   fallbackTimer = setTimeout(finish, fallbackMs)
 
-  // Web Animations API path (Chromium, WebKit/Safari, Firefox).
   if (
     typeof el.getAnimations === "function" &&
     typeof requestAnimationFrame === "function"
@@ -321,55 +314,14 @@ export function useBarHidingLifecycle({
 
   let effectiveState = state
   if (hidden !== state.prevHidden) {
-    if (hidden) {
-      effectiveState =
-        reducedMotion || state.startingStyle
-          ? {
-              prevHidden: true,
-              domHidden: true,
-              startingStyle: false,
-              endingStyle: false,
-              entering: false,
-            }
-          : {
-              prevHidden: true,
-              domHidden: false,
-              startingStyle: false,
-              endingStyle: true,
-              entering: false,
-            }
-    } else if (state.domHidden) {
-      effectiveState = reducedMotion
-        ? {
-            prevHidden: false,
-            domHidden: false,
-            startingStyle: false,
-            endingStyle: false,
-            entering: false,
-          }
-        : {
-            prevHidden: false,
-            domHidden: false,
-            startingStyle: true,
-            endingStyle: false,
-            entering: true,
-          }
-    } else {
-      effectiveState = reducedMotion
-        ? {
-            prevHidden: false,
-            domHidden: false,
-            startingStyle: false,
-            endingStyle: false,
-            entering: false,
-          }
-        : {
-            prevHidden: false,
-            domHidden: false,
-            startingStyle: false,
-            endingStyle: false,
-            entering: true,
-          }
+    const entering = !hidden && !reducedMotion
+    const endingStyle = hidden && !reducedMotion && !state.startingStyle
+    effectiveState = {
+      prevHidden: hidden,
+      domHidden: hidden && !endingStyle,
+      startingStyle: entering && state.domHidden,
+      endingStyle,
+      entering,
     }
     setState(effectiveState)
   }
@@ -401,7 +353,6 @@ export function useBarHidingLifecycle({
     effectiveState.startingStyle,
   ])
 
-  // Exit lifecycle: wait for active `transform` animations via WAAPI before committing `hidden`.
   // Mirrors Base UI's `useAnimationsFinished` (`flushSync` prevents a 1-frame post-animation flicker).
   useEffect(() => {
     if (!effectiveState.endingStyle) {
@@ -424,8 +375,6 @@ export function useBarHidingLifecycle({
     })
   }, [effectiveState.endingStyle, elementRef])
 
-  // Re-entry lifecycle: flush starting-style geometry synchronously in layout,
-  // then clear `data-starting-style` on the next animation frame (Base UI pattern).
   useIsomorphicLayoutEffect(() => {
     if (!effectiveState.startingStyle) {
       return
@@ -468,7 +417,6 @@ export function useBarHidingLifecycle({
     }
   }, [effectiveState.startingStyle, elementRef])
 
-  // Entrance completion lifecycle: settle `entering` once active `transform` animations finish.
   useEffect(() => {
     if (effectiveState.startingStyle || !effectiveState.entering) {
       return

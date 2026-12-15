@@ -35,7 +35,7 @@ export interface BarRetractionLockControllerOptions {
   readonly insideNavigationLandmark?: boolean | undefined
 }
 
-export interface BarRetractionLockController {
+export interface BarRetractionLockController extends BarRetractionLockControllerOptions {
   /** Acquires a re-entrant Retraction Lock token and returns an idempotent release callback. */
   readonly acquire: () => () => void
   /** Returns whether at least one Retraction Lock token is currently active. */
@@ -46,14 +46,6 @@ export interface BarRetractionLockController {
   readonly getSnapshot: () => boolean
   /** Returns the deterministic SSR Retraction Lock snapshot (`false`) for `useSyncExternalStore`. */
   readonly getServerSnapshot: () => boolean
-  /** Optional anchored popup positioning method associated with this navigation bar. */
-  readonly positionMethod?: BarPositionMethod | undefined
-  /** Optional inward popup side associated with this navigation bar. */
-  readonly popupSide?: BarPopupSide | undefined
-  /** Optional layout orientation associated with this navigation bar. */
-  readonly orientation?: BarOrientation | undefined
-  /** Optional flag indicating whether the enclosing navigation bar renders a `<nav>` landmark. */
-  readonly insideNavigationLandmark?: boolean | undefined
 }
 
 export type BarRetractionLockContextValue = BarRetractionLockController

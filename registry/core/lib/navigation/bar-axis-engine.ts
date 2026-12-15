@@ -1233,7 +1233,6 @@ function buildCompiledBarTier(params: {
   let flow = params.flowOverride ?? baseDef.flow
   const hasExplicitFlow = params.flowOverride !== undefined
 
-  // Normalize flow first (bottom & toggleable force overlay)
   if (edge === "bottom" && flow === "inline") {
     if (hasExplicitFlow) {
       warnConfigMismatch(
@@ -1253,7 +1252,6 @@ function buildCompiledBarTier(params: {
     flow = "overlay"
   }
 
-  // Normalize behavior against edge & flow
   if (edge === "bottom" && behavior === "static") {
     if (hasExplicitBehavior) {
       warnConfigMismatch(
@@ -1286,7 +1284,6 @@ function buildCompiledBarTier(params: {
     behavior = "pinned"
   }
 
-  // Normalize scrollBehavior (only meaningful when behavior === "toggleable")
   let scrollBehavior: BarToggleableScrollBehavior = "pinned"
   if (params.scrollBehaviorOverride !== undefined) {
     if (behavior !== "toggleable") {
