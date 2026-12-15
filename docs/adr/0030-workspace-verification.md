@@ -45,3 +45,9 @@ Use mappings for workspace members and resolved package keys. Only the packages 
 The [Flight runner](../../tests/setup/layout/flight.mjs) loads native CommonJS output under the React server condition. This removes six sets of substitutions that depended on the spelling of emitted imports. Each host still defines its own trees, client control and expected measurements.
 
 [Browser fixtures](../../tests/setup/layout/page-edges.ts) own hydration cleanup and structural HTML checks. [Screenshot helpers](../../tests/setup/layout/paint.ts) retain native pixel sizes. A frame capture accounts for its offset in the outer viewport. Grid’s CSS-sized sampling remains separate because rescaling changes the pixels being counted.
+
+## Social cards · 2026-12-15
+
+The [PNG validator](../../apps/docs/src/lib/seo/png-validator.ts) checks structure, dimensions and checksums for both the image cache and the static audit. Preserve all eight bits when comparing chunk names. Node’s CRC32 function also computes the test fixtures’ checksums. A fixed malformed terminator with a valid checksum exercises the distinction between an intact chunk and the correct chunk.
+
+Keep the parser with SEO. The audit already imports site code, so importing a script back into SEO would introduce a cycle between the two directories. The cache rejects files over 100 KiB before parsing. The published site must stay below 100 KiB per image and below 3 MiB in total. Both callers require 1200 × 630 pixels.

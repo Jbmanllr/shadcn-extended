@@ -58,6 +58,16 @@ The independent graph audit checked strongly connected components and self-loops
 - The previous GridMark comparison measured two 46-byte bundles with both exports removed. Retaining both exports produced 129 and 221 bytes. Positive and oversized controls exercise the 92-byte difference and the limit.
 - `04a3c7f4` consolidated browser capture, markup validation and cleanup. All 21 selected cases in each of Chromium and WebKit retained their names and outcomes.
 
+### Social cards
+
+- `b9138b40` reproduced a malformed PNG terminator that passed the audit even with a distinct byte sequence. `7aafe695` removed the cache’s second parser and three checksum implementations. The first dependency direction created a cycle between the script and application directories. `7fa1bd1c` put the validator in SEO and removed the separate type declaration. All 61 cases and 617 comparisons against the corrected parser passed. Cache and publication size policies remain separate.
+
+## Second scan
+
+At `7fe219f9` the scan found 615 modules and 2,312 local edges after generation. TypeScript resolution agreed on all sites checked. Both graphs remained acyclic and all 28 demo imports were present. The duplicate inventory fell to 86 repeated bodies and 712 overlapping twelve-line windows across 545 files. Of those bodies, 58 occurred only in tests.
+
+The remaining review covers repeated guide inset calculations, four-corner pixel sampling, pointer cleanup in the Bar focus guard and repeated local rendering and event handling in the docs. These changes can stay within the existing owners.
+
 ## Boundaries retained after review
 
 - A recipe must work when copied. Do not trade repeated example markup for an import the reader cannot install.
