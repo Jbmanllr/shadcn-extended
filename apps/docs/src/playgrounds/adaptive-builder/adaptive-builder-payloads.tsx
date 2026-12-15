@@ -634,11 +634,14 @@ export function renderPayloadContentBody({
       )
 
     case "faceted-filter": {
-      const [value, onChange] = bindStaged(ctx.staged.facets, pair.staged)
+      const [value, onChange] = bindStaged(
+        ctx.staged["faceted-filter"],
+        pair.staged,
+      )
       return frame(
         "w-full max-w-sm",
         "Active",
-        ctx.staged.facets.committed.join(", ") || "None",
+        ctx.staged["faceted-filter"].committed.join(", ") || "None",
         <FacetedFilterInline
           inputValue={ctx.syncOverlay ? ctx.facetQuery : undefined}
           onInputValueChange={ctx.syncOverlay ? ctx.setFacetQuery : undefined}
@@ -778,19 +781,19 @@ export function renderPayloadContentBody({
     case "calendar-range": {
       const isRange = contentId === "calendar-range"
       const [singleDate, setSingleDate] = bindStaged(
-        ctx.staged.date,
+        ctx.staged.calendar,
         pair.staged,
       )
       const [rangeDate, setRangeDate] = bindStaged(
-        ctx.staged.dateRange,
+        ctx.staged["calendar-range"],
         pair.staged,
       )
       return frame(
         "items-center",
         "Selected",
         isRange
-          ? formatDateRangeShort(ctx.staged.dateRange.committed)
-          : formatDateShort(ctx.staged.date.committed),
+          ? formatDateRangeShort(ctx.staged["calendar-range"].committed)
+          : formatDateShort(ctx.staged.calendar.committed),
         <div
           data-slot="card-content"
           className={cn(
@@ -826,11 +829,14 @@ export function renderPayloadContentBody({
 
     case "date-field":
     case "date-picker": {
-      const [value, onChange] = bindStaged(ctx.staged.pickerDate, pair.staged)
+      const [value, onChange] = bindStaged(
+        ctx.staged["date-picker"],
+        pair.staged,
+      )
       return frame(
         "w-full max-w-sm items-center",
         "Committed",
-        ctx.staged.pickerDate.committed?.toString() ?? "None",
+        ctx.staged["date-picker"].committed?.toString() ?? "None",
         contentId === "date-field" ? (
           <DateField aria-label="Date" value={value} onChange={onChange} />
         ) : (
@@ -846,11 +852,14 @@ export function renderPayloadContentBody({
     }
 
     case "date-range-picker": {
-      const [value, onChange] = bindStaged(ctx.staged.pickerDates, pair.staged)
+      const [value, onChange] = bindStaged(
+        ctx.staged["date-range-picker"],
+        pair.staged,
+      )
       return frame(
         "w-full max-w-sm items-center",
         "Committed",
-        formatPickerDates(ctx.staged.pickerDates.committed),
+        formatPickerDates(ctx.staged["date-range-picker"].committed),
         <DateRangePicker value={value} onValueChange={onChange}>
           <DateRangePickerPanel>
             <DateRangePickerField bound="start" aria-label="Check-in" />
@@ -864,11 +873,14 @@ export function renderPayloadContentBody({
 
     case "time-field":
     case "time-picker": {
-      const [value, onChange] = bindStaged(ctx.staged.time, pair.staged)
+      const [value, onChange] = bindStaged(
+        ctx.staged["time-picker"],
+        pair.staged,
+      )
       return frame(
         "w-full max-w-sm items-center",
         "Committed",
-        formatTimeShort(ctx.staged.time.committed),
+        formatTimeShort(ctx.staged["time-picker"].committed),
         contentId === "time-field" ? (
           <TimeField aria-label="Time" value={value} onChange={onChange} />
         ) : (
@@ -891,7 +903,7 @@ export function renderPayloadContentBody({
     }
 
     case "time-range-picker": {
-      const range = ctx.staged.timeRange
+      const range = ctx.staged["time-range-picker"]
       return frame(
         "w-full max-w-sm items-center",
         "Committed",
@@ -921,11 +933,14 @@ export function renderPayloadContentBody({
     }
 
     case "date-time-picker": {
-      const [value, onChange] = bindStaged(ctx.staged.dateTime, pair.staged)
+      const [value, onChange] = bindStaged(
+        ctx.staged["date-time-picker"],
+        pair.staged,
+      )
       return frame(
         "w-full max-w-lg items-center",
         "Committed",
-        formatDateTimeShort(ctx.staged.dateTime.committed),
+        formatDateTimeShort(ctx.staged["date-time-picker"].committed),
         <DateTimePicker
           value={value}
           onValueChange={onChange}

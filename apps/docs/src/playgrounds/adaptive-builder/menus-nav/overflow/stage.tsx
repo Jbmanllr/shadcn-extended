@@ -9,8 +9,10 @@ import {
   SiteMenu,
 } from "../../../../recipes/navigation/browse-overflow"
 import type { Breakpoint } from "@/lib/responsive-config"
-import type { AdaptiveBuilderConfig } from "../../adaptive-builder-catalog"
-import { overflowPolicy } from "./policy"
+import type {
+  ResolvedStudioOverflow,
+  StudioOverflowSurface,
+} from "../../adaptive-builder-model"
 
 function DropdownNavigation() {
   const navigation = useNavigationMenuOverflow()
@@ -24,7 +26,7 @@ const OverflowExample = memo(function OverflowExample({
   adaptive,
   ...responsive
 }: { navigation: boolean; adaptive: boolean } & Partial<
-  Record<Breakpoint, "dropdown" | "drawer">
+  Record<Breakpoint, StudioOverflowSurface>
 >) {
   if (!adaptive)
     return navigation ? (
@@ -36,15 +38,21 @@ const OverflowExample = memo(function OverflowExample({
   return <List maxWidth="100%" responsive={responsive} />
 })
 
-export function OverflowStage({ config }: { config: AdaptiveBuilderConfig }) {
-  const { navigation, adaptive, responsive } = overflowPolicy(config)
+export function OverflowStage({
+  overflow,
+  sessionNonce = 0,
+}: {
+  readonly overflow: ResolvedStudioOverflow
+  readonly sessionNonce?: number | undefined
+}) {
+  const { navigation, adaptive, responsive, width } = overflow
   return (
     <div
       data-testid="adaptive-builder-live-output"
-      data-preview-session={config.sessionNonce ?? 0}
+      data-preview-session={sessionNonce}
       data-surface={adaptive ? undefined : "dropdown"}
       className="mx-auto w-full min-w-0 max-w-(--list-width) rounded-md outline-1 outline-offset-4 outline-dashed outline-border"
-      style={{ "--list-width": `${config.overflowWidth}px` } as CSSProperties}
+      style={{ "--list-width": `${width}px` } as CSSProperties}
     >
       <OverflowExample
         navigation={navigation}

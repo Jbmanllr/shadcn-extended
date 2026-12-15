@@ -182,6 +182,27 @@ export const CONTENT_STATE_KEY: Readonly<
   "date-time-picker": "date-time-picker",
 })
 
+export const STUDIO_SEEDS = Object.freeze({
+  "faceted-filter": Object.freeze(["todo"] as readonly string[]),
+  framework: "React Router",
+  calendar: "2026-06-15T12:00:00.000Z",
+  "calendar-range": Object.freeze({
+    from: "2026-06-15T12:00:00.000Z",
+    to: "2026-06-19T12:00:00.000Z",
+  }),
+  "date-picker": [2026, 6, 15] as const,
+  "date-range-picker": Object.freeze({
+    start: [2026, 6, 15] as const,
+    end: [2026, 6, 19] as const,
+  }),
+  "time-picker": [9, 30] as const,
+  "time-range-picker": Object.freeze({
+    start: [9] as const,
+    end: [10, 30] as const,
+  }),
+  "date-time-picker": "2026-06-15T10:30[America/New_York]",
+} satisfies Record<StagedStateKey, unknown>)
+
 export type BuilderPopoverAlign = "start" | "center" | "end"
 export type BuilderTabsOrientation = "horizontal" | "vertical"
 export type BuilderMenuSubMode = "drilldown" | "nested-drawer"
@@ -270,12 +291,19 @@ export interface BuilderContainerMeta {
   readonly canonicalContent: BuilderContentId
 }
 
+export interface BuilderContentOverlayCopy {
+  readonly triggerLabel: string
+  readonly title: string
+  readonly description: string
+}
+
 export interface BuilderContentMeta {
   readonly id: BuilderContentId
   readonly label: string
   readonly shortLabel: string
   readonly category: BuilderContentCategory
   readonly description: string
+  readonly overlay: BuilderContentOverlayCopy
   readonly supportsStaged: boolean
   readonly supportsNativePopup: boolean
   readonly supportsTabsOrientation: boolean
@@ -509,8 +537,14 @@ type ContentOptionalKey =
   | "supportsScrollProgressEdge"
   | "supportsBreadcrumbMaxItems"
 
-type ContentSpec = Omit<BuilderContentMeta, "id" | ContentOptionalKey> &
-  Partial<Pick<BuilderContentMeta, ContentOptionalKey>>
+type ContentSpec = Omit<
+  BuilderContentMeta,
+  "id" | "overlay" | ContentOptionalKey
+> &
+  Partial<Pick<BuilderContentMeta, ContentOptionalKey>> & {
+    readonly triggerLabel: string
+    readonly title?: string
+  }
 
 function buildContentCatalog(
   entries: Readonly<Record<BuilderContentId, ContentSpec>>,
@@ -521,7 +555,7 @@ function buildContentCatalog(
   const byId = {} as Record<BuilderContentId, BuilderContentMeta>
   const catalog: BuilderContentMeta[] = []
   for (const id of Object.keys(entries) as BuilderContentId[]) {
-    const spec = entries[id]
+    const { triggerLabel, title, ...spec } = entries[id]
     const meta: BuilderContentMeta = Object.freeze({
       supportsStaged: false,
       supportsNativePopup: false,
@@ -533,6 +567,11 @@ function buildContentCatalog(
       ...spec,
       id,
       shortLabel: spec.shortLabel ?? spec.label,
+      overlay: Object.freeze({
+        triggerLabel,
+        title: title ?? triggerLabel,
+        description: spec.description,
+      }),
     })
     byId[id] = meta
     catalog.push(meta)
@@ -595,6 +634,7 @@ const CONTENT_REGISTRY = buildContentCatalog({
     label: "Project Form",
     shortLabel: "Form",
     category: "flows",
+    triggerLabel: "Edit project",
     description: "Update the project name and your role.",
     recommendedContainers: FLOW_RECOMMENDED,
     compatibleContainers: GENERAL_WITH_HOVER,
@@ -604,7 +644,8 @@ const CONTENT_REGISTRY = buildContentCatalog({
     label: "Drilldown (3-Level Stack)",
     shortLabel: "Drilldown",
     category: "flows",
-    description: "Multi-view useDrilldown() stack: Settings → Security → 2FA.",
+    triggerLabel: "Workspace settings",
+    description: "Drilldown stack persists across breakpoints.",
     recommendedContainers: FLOW_RECOMMENDED,
     compatibleContainers: GENERAL_COMPATIBLE,
     defaultDesktopContainer: "dialog",
@@ -612,7 +653,8 @@ const CONTENT_REGISTRY = buildContentCatalog({
   "command-panel": {
     label: "CommandPanel",
     category: "flows",
-    description: "Searchable CommandPanel inside overlays or Inline flow.",
+    triggerLabel: "Command palette",
+    description: "Search workspace actions.",
     recommendedContainers: [
       "drawer-keyboard-shell",
       "dialog",
@@ -627,7 +669,9 @@ const CONTENT_REGISTRY = buildContentCatalog({
     label: "Destructive Confirmation",
     shortLabel: "Confirmation",
     category: "flows",
-    description: "Non-dismissible delete confirmation for alert surfaces.",
+    triggerLabel: "Delete project",
+    title: "Delete project?",
+    description: "This action cannot be undone.",
     recommendedContainers: ["alert-drawer", "alert-dialog"],
     compatibleContainers: [
       "alert-drawer",
@@ -640,13 +684,15 @@ const CONTENT_REGISTRY = buildContentCatalog({
     ...PICKER_BASE,
     label: "FacetedFilter",
     shortLabel: "FacetFilter",
-    description: "Multi-select FacetedFilter: native Popover or inline panel.",
+    triggerLabel: "Filter status",
+    description: "Choose matching statuses.",
     supportsNativePopup: true,
   },
   combobox: {
     ...PICKER_BASE,
     label: "Combobox",
-    description: "Searchable Base UI Combobox: native popup or inline list.",
+    triggerLabel: "Select framework",
+    description: "Search and select a framework.",
     supportsNativePopup: true,
     recommendedContainers: [
       "drawer-keyboard-shell",
@@ -659,67 +705,83 @@ const CONTENT_REGISTRY = buildContentCatalog({
   select: {
     ...PICKER_BASE,
     label: "Select",
-    description: "Single-choice Select sharing framework state with Combobox.",
+    triggerLabel: "Choose framework",
+    description: "Pick one framework.",
     supportsNativePopup: true,
   },
   calendar: {
     ...PICKER_BASE,
     label: "Calendar (Single Date)",
     shortLabel: "Calendar",
-    description: "Stock Calendar single-date picker with optional staging.",
+    triggerLabel: "Pick a date",
+    description: "Choose a calendar date.",
   },
   "calendar-range": {
     ...PICKER_BASE,
     label: "Calendar (Date Range)",
     shortLabel: "Date Range",
-    description: "Stock Calendar date-range picker with optional staging.",
+    triggerLabel: "Pick date range",
+    description: "Choose start and end dates.",
   },
   "date-field": {
     ...PICKER_BASE,
     label: "DateField",
-    description: "Edit a calendar date by segment.",
+    triggerLabel: "Enter a date",
+    description: "Use the arrow keys to edit each segment.",
   },
   "time-field": {
     ...PICKER_BASE,
     label: "TimeField",
-    description: "Edit a time by segment.",
+    triggerLabel: "Enter a time",
+    description: "Use the arrow keys to edit each segment.",
   },
   "date-picker": {
     ...PICKER_BASE,
     label: "DatePicker",
-    description: "Choose a date on the calendar or enter its segments.",
+    triggerLabel: "Pick a date",
+    title: "Choose a date",
+    description: "Select a value.",
     supportsNativePopup: true,
   },
   "date-range-picker": {
     ...PICKER_BASE,
     label: "DateRangePicker",
     shortLabel: "DateRange",
-    description: "Choose a start and end date on one calendar.",
+    triggerLabel: "Pick a date range",
+    title: "Choose a stay",
+    description: "Select a value.",
     supportsNativePopup: true,
   },
   "time-picker": {
     ...PICKER_BASE,
     label: "TimePicker",
-    description: "Edit a time or choose an available slot.",
+    triggerLabel: "Pick time",
+    title: "Meeting time",
+    description: "Select a value.",
     supportsNativePopup: true,
   },
   "time-range-picker": {
     ...PICKER_BASE,
     label: "TimeRangePicker",
     shortLabel: "TimeRange",
-    description: "Edit the start and end of a time range.",
+    triggerLabel: "Pick time range",
+    title: "Focus block",
+    description: "Select a start and end time.",
     supportsNativePopup: true,
   },
   "date-time-picker": {
     ...PICKER_BASE,
     label: "DateTimePicker",
     shortLabel: "DateTime",
-    description: "Choose a date and time.",
+    triggerLabel: "Pick date & time",
+    title: "Schedule event",
+    description: "Select a value.",
     supportsNativePopup: true,
   },
   "menu-list": {
     label: "MenuList",
     category: "menus-nav",
+    triggerLabel: "Document actions",
     description: "Choose a document action.",
     supportsMenuSubMode: true,
     recommendedContainers: [
@@ -739,6 +801,8 @@ const CONTENT_REGISTRY = buildContentCatalog({
   "nav-list": {
     label: "NavList",
     category: "menus-nav",
+    triggerLabel: "Navigation menu",
+    title: "Workspace navigation",
     description: "Browse sections.",
     supportsNavMode: true,
     recommendedContainers: ["drawer", "sheet", "navigation-menu"],
@@ -749,7 +813,9 @@ const CONTENT_REGISTRY = buildContentCatalog({
     label: "Breadcrumb Trail",
     shortLabel: "Breadcrumb",
     category: "menus-nav",
-    description: "Stock Breadcrumb + useBreadcrumbCollapse() overflow host.",
+    triggerLabel: "Show collapsed breadcrumbs",
+    title: "Navigate to",
+    description: "Choose a collapsed breadcrumb level.",
     supportsBreadcrumbMaxItems: true,
     recommendedContainers: ["drawer", "dropdown-menu", "inline"],
     compatibleContainers: ["dropdown-menu", ...GENERAL_COMPATIBLE],
@@ -758,7 +824,8 @@ const CONTENT_REGISTRY = buildContentCatalog({
   "bulk-actions": {
     label: "Bulk Actions",
     category: "menus-nav",
-    description: "Selectable document rows paired with Drawer or ActionBar.",
+    triggerLabel: "Bulk actions",
+    description: "Act on the selected documents.",
     recommendedContainers: ["drawer", "action-bar"],
     compatibleContainers: ["action-bar", ...GENERAL_COMPATIBLE],
     defaultDesktopContainer: "action-bar",
@@ -767,14 +834,16 @@ const CONTENT_REGISTRY = buildContentCatalog({
     ...INLINE_FIRST,
     label: "Accordion",
     category: "sections",
-    description: "Stock Accordion synced via useAdaptiveSelection().",
+    triggerLabel: "Workspace sections",
+    description: "Switch between workspace sections.",
     compatibleContainers: SECTION_COMPATIBLE,
   },
   tabs: {
     ...INLINE_FIRST,
     label: "Tabs",
     category: "sections",
-    description: "Stock Tabs with orientation synced via selection hook.",
+    triggerLabel: "Workspace tabs",
+    description: "Switch between workspace tabs.",
     supportsTabsOrientation: true,
     compatibleContainers: SECTION_COMPATIBLE,
   },
@@ -783,7 +852,9 @@ const CONTENT_REGISTRY = buildContentCatalog({
     label: "Card List",
     shortLabel: "Cards",
     category: "sections",
-    description: "Stacked summary cards sharing selected project state.",
+    triggerLabel: "View projects",
+    title: "Projects",
+    description: "Select a workspace project.",
     compatibleContainers: [...SECTION_COMPATIBLE, "hover-card"],
   },
   "data-table": {
@@ -791,7 +862,9 @@ const CONTENT_REGISTRY = buildContentCatalog({
     label: "Data Table",
     shortLabel: "Table",
     category: "sections",
-    description: "Dense tabular grid sharing selected project state.",
+    triggerLabel: "Project table",
+    title: "Projects table",
+    description: "Select a workspace project.",
     compatibleContainers: ["inline", "dialog", "sheet", "none"],
   },
   "split-workbench": {
@@ -799,14 +872,17 @@ const CONTENT_REGISTRY = buildContentCatalog({
     label: "Split Workbench",
     shortLabel: "Split View",
     category: "sections",
-    description: "Two-pane master/detail layout sharing selected project.",
+    triggerLabel: "Project workbench",
+    title: "Split workbench",
+    description: "Inspect and update the selected project.",
     compatibleContainers: ["inline", "dialog", "none"],
   },
   navbar: {
     ...INLINE_FIRST,
     label: "Navbar",
     category: "chrome",
-    description: "Scroll-reactive sticky/floating Navbar preview.",
+    triggerLabel: "Navbar preview",
+    description: "Scroll to inspect the sticky navigation bar.",
     compatibleContainers: ["inline", "none"],
   },
   "scroll-progress": {
@@ -814,7 +890,8 @@ const CONTENT_REGISTRY = buildContentCatalog({
     label: "ScrollProgress",
     shortLabel: "ScrollProg",
     category: "chrome",
-    description: "Synchronized scroll progress bar, ring, and chapters.",
+    triggerLabel: "Scroll progress",
+    description: "Scroll to inspect reading progress.",
     supportsScrollProgressEdge: true,
     compatibleContainers: ["inline", "none"],
   },
@@ -823,7 +900,9 @@ const CONTENT_REGISTRY = buildContentCatalog({
     label: "ByInput (Fine / Coarse)",
     shortLabel: "ByInput",
     category: "chrome",
-    description: "Branches strictly by Input Capability (fine vs coarse).",
+    triggerLabel: "Input controls",
+    title: "Input capability",
+    description: "Branch controls by pointer capability.",
     compatibleContainers: [
       "inline",
       "drawer",

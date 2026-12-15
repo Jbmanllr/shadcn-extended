@@ -1,16 +1,14 @@
 import navigationSource from "../../../../recipes/navigation/browse-overflow.tsx?raw"
 import breadcrumbSource from "../../../../recipes/navigation/browse-ancestors.tsx?raw"
 import { recipes } from "../../../../lib/catalog/recipes"
-import type { AdaptiveBuilderConfig } from "../../adaptive-builder-catalog"
+import type { ResolvedStudioOverflow } from "../../adaptive-builder-model"
 import { ImportCollector } from "../../adaptive-builder-imports"
-import { overflowPolicy } from "./policy"
 
 export function generateOverflowRecipe(
-  config: AdaptiveBuilderConfig,
+  overflow: ResolvedStudioOverflow,
   formatTarget: (name: string) => string,
 ) {
-  const maxWidth = config.overflowWidth
-  const { navigation, adaptive, responsive } = overflowPolicy(config)
+  const { width: maxWidth, navigation, adaptive, responsive } = overflow
   const source = navigation ? navigationSource : breadcrumbSource
   const imports = new ImportCollector()
   if (adaptive) {

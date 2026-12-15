@@ -141,15 +141,18 @@ import { edgeToDrawerSwipeDirection } from "@/lib/runtime-primitives"
 import { BREAKPOINTS, BREAKPOINT_TABLE } from "../../shared/breakpoints"
 import type { CalendarDate, Time, ZonedDateTime } from "@internationalized/date"
 import {
+  BUILDER_CONTENT_BY_ID,
   isAdaptiveBuilderConfig,
   buildSimulatedBreakpoints,
   isLayoutContainer,
   INITIAL_ADAPTIVE_BUILDER_CONFIG,
   pairSupportsStaged,
-  pairUsesNativeStaging,
+  resolveOverlayFooter,
   resolveStudio,
+  STUDIO_SEEDS,
   type ResolvedStudio,
   type BuilderContainerId,
+  type StagedStateKey,
   SECONDARY_MENUS,
   FRAMEWORK_OPTIONS,
   type EffectiveBuilderPair,
@@ -158,8 +161,6 @@ import {
 } from "./adaptive-builder-model"
 import {
   FRAMEWORK_SELECT_ITEMS,
-  getContentHeaderCopy,
-  getStagedSummaryForContent,
   INITIAL_STUDIO_DATE,
   INITIAL_STUDIO_DATE_RANGE,
   INITIAL_STUDIO_DATE_TIME,
@@ -173,6 +174,7 @@ import {
   StudioBreadcrumbTrailHost,
   StudioCollapsedBreadcrumbMenuList,
   StudioSelectableRows,
+  summarizeStagedState,
   type BuilderDrilldownView,
   type StudioBreadcrumbSegment,
   type StudioContentContext,
@@ -200,7 +202,6 @@ interface OverlayShellOverrides {
   readonly triggerRender?: React.ReactElement | undefined
   readonly triggerChildren?: ReactNode | undefined
   readonly bodyOverride?: ReactNode | undefined
-  readonly hideFooter?: boolean | undefined
   readonly hideTrigger?: boolean | undefined
   readonly titleOverride?: string | undefined
   readonly descriptionOverride?: string | undefined
@@ -253,7 +254,7 @@ function renderOverlayShell(
     "data-surface": container.id,
     "data-edge": container.edge,
   }
-  const baseHeaderCopy = getContentHeaderCopy(content.id)
+  const baseHeaderCopy = BUILDER_CONTENT_BY_ID[content.id].overlay
   const headerCopy = {
     ...baseHeaderCopy,
     ...(overrides.titleOverride !== undefined
@@ -265,23 +266,13 @@ function renderOverlayShell(
   }
   const isCalendar =
     content.id === "calendar" || content.id === "calendar-range"
-  const isFormLike = content.id === "form" || content.id === "drilldown"
   const isConfirm = content.id === "alert-confirm"
-  const showFooterClose = container.showFooterClose
-  const localRange =
-    content.id === "time-range-picker" &&
-    pairUsesNativeStaging(pair) &&
-    !overrides.bodyOverride
-  const rangeActions =
-    content.id === "time-range-picker" &&
-    (localRange ||
-      (overrides.bodyOverride && activeOverlay.commitMode === "staged")) ? (
-      <>
-        <TimeRangePickerCancel />
-        <TimeRangePickerApply />
-      </>
-    ) : null
-  const hideFooter = overrides.hideFooter || pairUsesNativeStaging(pair)
+  const footer = resolveOverlayFooter(pair, {
+    syncOverlay,
+    sharedRange: ctx.sharedRange,
+    stagedStateKey: ctx.stagedStateKey,
+  })
+  const localRange = footer.kind === "native-range" && !footer.dynamicStaged
   const body =
     overrides.bodyOverride ??
     (localRange ? (
@@ -299,13 +290,6 @@ function renderOverlayShell(
     contentCtx.patch((p) => ({ confirmedCount: p.confirmedCount + 1 }))
     contentCtx.onCloseOverlay()
   }
-  const saveProps =
-    content.id === "form"
-      ? { type: "submit" as const, form: contentCtx.projectFormId }
-      : {
-          onClick: () =>
-            contentCtx.patch((p) => ({ savedCount: p.savedCount + 1 })),
-        }
 
   const triggerRender = overrides.triggerRender ?? (
     <Button
@@ -331,51 +315,70 @@ function renderOverlayShell(
     closeButton: ReactNode,
     size: "default" | "sm" = "default",
   ): ReactNode => {
-    if (rangeActions) return rangeActions
-    if (hideFooter) return null
-    if (pair.staged)
-      return (
-        <StagedActionButtons
-          size={size}
-          onCancel={cancelStaged}
-          onApply={applyStaged}
-        />
-      )
-    if (isConfirm) {
-      return (
-        <>
-          {closeButton}
-          <Button
-            data-adaptive-focus="delete"
-            size={size}
-            variant="destructive"
-            onClick={confirmDelete}
-          >
-            Delete
-          </Button>
-        </>
-      )
+    switch (footer.kind) {
+      case "none":
+        return null
+      case "native-range":
+        return !footer.dynamicStaged ||
+          activeOverlay.commitMode === "staged" ? (
+          <>
+            <TimeRangePickerCancel />
+            <TimeRangePickerApply />
+          </>
+        ) : null
+      case "staged":
+        if (!footer.dynamicStaged || pair.staged) {
+          return (
+            <StagedActionButtons
+              size={size}
+              onCancel={cancelStaged}
+              onApply={applyStaged}
+            />
+          )
+        }
+        return footer.immediateFallback === "close" && footer.showClose
+          ? closeButton
+          : null
+      case "confirm":
+        return (
+          <>
+            {closeButton}
+            <Button
+              data-adaptive-focus="delete"
+              size={size}
+              variant="destructive"
+              onClick={confirmDelete}
+            >
+              Delete
+            </Button>
+          </>
+        )
+      case "save":
+        return (
+          <>
+            {footer.showClose ? closeButton : null}
+            <Button
+              data-adaptive-focus="save"
+              size={size}
+              type="submit"
+              form={contentCtx.projectFormId}
+            >
+              Save changes
+            </Button>
+          </>
+        )
+      case "close":
+        return footer.showClose ? closeButton : null
+      default: {
+        const _exhaustive: never = footer.kind
+        return _exhaustive
+      }
     }
-    if (isFormLike) {
-      return (
-        <>
-          {showFooterClose ? closeButton : null}
-          <Button data-adaptive-focus="save" size={size} {...saveProps}>
-            Save changes
-          </Button>
-        </>
-      )
-    }
-    return container.id === "popover" && isCalendar
-      ? null
-      : showFooterClose
-        ? closeButton
-        : null
   }
 
   const wrapHost = (shell: ReactNode): ReactNode => {
     if (localRange) {
-      const range = contentCtx.staged.timeRange
+      const range = contentCtx.staged["time-range-picker"]
       return (
         <TimeRangePicker
           {...STUDIO_TIMES["time-range-picker"]}
@@ -597,16 +600,14 @@ function renderOverlayShell(
       const side = container.edge
       const align = container.align
       const footerNodes = buildFooter(
-        syncOverlay || isConfirm ? (
-          <Button
-            data-adaptive-focus={isConfirm ? "cancel" : "close"}
-            size="sm"
-            variant="outline"
-            onClick={contentCtx.onCloseOverlay}
-          >
-            {isConfirm ? "Cancel" : "Close"}
-          </Button>
-        ) : null,
+        <Button
+          data-adaptive-focus={isConfirm ? "cancel" : "close"}
+          size="sm"
+          variant="outline"
+          onClick={contentCtx.onCloseOverlay}
+        >
+          {isConfirm ? "Cancel" : "Close"}
+        </Button>,
         "sm",
       )
       return wrapHost(
@@ -783,7 +784,6 @@ function renderBreadcrumbOverlayPair(
               ctx={contentCtx}
             />
           ),
-          hideFooter: true,
         })
       }}
     />
@@ -814,10 +814,7 @@ function renderTierPair(
   if (ctx.sharedRange) {
     if (containerId === "inline") return <RangePanel />
     return renderOverlayShell(pair, ctx, {
-      titleOverride: "Focus block",
-      descriptionOverride: "Select a start and end time.",
       triggerChildren: <TimeRangePickerValue placeholder="Pick range" />,
-      hideFooter: true,
       bodyOverride: <RangePanel />,
     })
   }
@@ -983,36 +980,39 @@ function useLocalStaged<T>(
 }
 
 function useStudioStagedPickers(): StudioStagedControllers {
-  const date = useLocalStaged<Date | undefined>(INITIAL_STUDIO_DATE, sameDate)
-  const dateRange = useLocalStaged<DateRange | undefined>(
+  const calendar = useLocalStaged<Date | undefined>(
+    INITIAL_STUDIO_DATE,
+    sameDate,
+  )
+  const calendarRange = useLocalStaged<DateRange | undefined>(
     INITIAL_STUDIO_DATE_RANGE,
     (a, b) => sameDate(a?.from, b?.from) && sameDate(a?.to, b?.to),
   )
-  const pickerDate = useLocalStaged<CalendarDate | null>(INITIAL_PICKER_DATE)
-  const pickerDates = useLocalStaged<typeof INITIAL_PICKER_DATES | null>(
+  const datePicker = useLocalStaged<CalendarDate | null>(INITIAL_PICKER_DATE)
+  const dateRangePicker = useLocalStaged<typeof INITIAL_PICKER_DATES | null>(
     INITIAL_PICKER_DATES,
   )
-  const time = useLocalStaged<Time | null>(INITIAL_STUDIO_TIME)
-  const timeRange = useLocalStaged<typeof INITIAL_STUDIO_TIME_RANGE | null>(
-    INITIAL_STUDIO_TIME_RANGE,
-  )
-  const dateTime = useLocalStaged<ZonedDateTime | null>(
+  const timePicker = useLocalStaged<Time | null>(INITIAL_STUDIO_TIME)
+  const timeRangePicker = useLocalStaged<
+    typeof INITIAL_STUDIO_TIME_RANGE | null
+  >(INITIAL_STUDIO_TIME_RANGE)
+  const dateTimePicker = useLocalStaged<ZonedDateTime | null>(
     INITIAL_STUDIO_DATE_TIME,
   )
-  const facets = useLocalStaged<readonly string[]>(
-    ["todo"],
+  const facetedFilter = useLocalStaged<readonly string[]>(
+    STUDIO_SEEDS["faceted-filter"],
     (a, b) => a.length === b.length && a.every((v, i) => v === b[i]),
   )
-  const framework = useLocalStaged<string | null>("React Router")
+  const framework = useLocalStaged<string | null>(STUDIO_SEEDS.framework)
   return {
-    date,
-    dateRange,
-    pickerDate,
-    pickerDates,
-    time,
-    timeRange,
-    dateTime,
-    facets,
+    calendar,
+    "calendar-range": calendarRange,
+    "date-picker": datePicker,
+    "date-range-picker": dateRangePicker,
+    "time-picker": timePicker,
+    "time-range-picker": timeRangePicker,
+    "date-time-picker": dateTimePicker,
+    "faceted-filter": facetedFilter,
     framework,
   }
 }
@@ -1287,8 +1287,11 @@ function renderPersistentTriggerHostStage({
 }
 
 function AdaptiveBuilderInnerStage({ studio }: AdaptiveBuilderInnerStageProps) {
-  return studio.config.overflowWidth !== undefined ? (
-    <OverflowStage config={studio.config} />
+  return studio.overflow !== null ? (
+    <OverflowStage
+      overflow={studio.overflow}
+      sessionNonce={studio.config.sessionNonce}
+    />
   ) : (
     <CompositionStage studio={studio} />
   )
@@ -1301,7 +1304,7 @@ function CompositionStage({ studio }: AdaptiveBuilderInnerStageProps) {
     groups,
     config,
     breadcrumbCollapseMap,
-    stagedContentId,
+    stagedStateKey,
     syncOverlay,
     sharedRange,
     persistentHost,
@@ -1351,9 +1354,7 @@ function CompositionStage({ studio }: AdaptiveBuilderInnerStageProps) {
   }, [])
 
   const controller =
-    syncOverlay && stagedContentId
-      ? getStagedActions(stagedContentId, staged)
-      : null
+    syncOverlay && stagedStateKey ? staged[stagedStateKey] : null
   const activeOverlay = controller ? controller.bindOverlay(overlay) : overlay
 
   const openingTier =
@@ -1418,7 +1419,7 @@ function CompositionStage({ studio }: AdaptiveBuilderInnerStageProps) {
     contentCtx,
     activeOverlay,
     syncOverlay,
-    stagedContentId,
+    stagedStateKey,
     sharedRange,
   }
   const branchProps: Partial<Record<Breakpoint, ReactNode>> = {}
@@ -1431,15 +1432,13 @@ function CompositionStage({ studio }: AdaptiveBuilderInnerStageProps) {
           : renderTierPair(tier.effectivePair, stageCtx)
     }
   }
-  const summaryId =
+  const summaryKey: StagedStateKey | undefined =
     activePair?.content.id === "time-range-picker" &&
     (sharedRange || activePair.staged)
-      ? activePair.content.id
-      : stagedContentId
+      ? "time-range-picker"
+      : stagedStateKey
   const stagedSummary =
-    summaryId !== undefined
-      ? getStagedSummaryForContent(summaryId, staged)
-      : null
+    summaryKey !== undefined ? summarizeStagedState(summaryKey, staged) : null
 
   return (
     <div
@@ -1469,8 +1468,10 @@ function CompositionStage({ studio }: AdaptiveBuilderInnerStageProps) {
         {sharedRange ? (
           <form onSubmit={(event) => event.preventDefault()}>
             <TimeRangePicker
-              value={staged.timeRange.committed}
-              onValueChange={(value) => staged.timeRange.commit(value)}
+              value={staged["time-range-picker"].committed}
+              onValueChange={(value) =>
+                staged["time-range-picker"].commit(value)
+              }
               startName="start"
               endName="end"
               {...STUDIO_TIMES["time-range-picker"]}

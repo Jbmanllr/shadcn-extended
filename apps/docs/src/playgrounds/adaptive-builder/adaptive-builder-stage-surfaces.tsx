@@ -162,6 +162,7 @@ import {
   SAMPLE_PROJECTS,
   type BuilderContentId,
   CONTENT_STATE_KEY,
+  pairNeedsLocalOpen,
   type StagedStateKey,
   FRAMEWORK_OPTIONS,
   type EffectiveBuilderPair,
@@ -504,7 +505,7 @@ export interface StageRenderContext {
   readonly contentCtx: StudioContentContext
   readonly activeOverlay: ReturnType<typeof useAdaptiveOverlay>
   readonly syncOverlay: boolean
-  readonly stagedContentId: BuilderContentId | undefined
+  readonly stagedStateKey: StagedStateKey | undefined
   readonly sharedRange: boolean
 }
 
@@ -539,20 +540,8 @@ export function getStagedActions(
   staged: StudioStagedControllers,
 ) {
   const key = CONTENT_STATE_KEY[contentId]
-  return key ? staged[controllerKeys[key]] : null
+  return key ? staged[key] : null
 }
-
-const controllerKeys = {
-  calendar: "date",
-  "calendar-range": "dateRange",
-  "date-picker": "pickerDate",
-  "date-range-picker": "pickerDates",
-  "time-picker": "time",
-  "time-range-picker": "timeRange",
-  "date-time-picker": "dateTime",
-  "faceted-filter": "facets",
-  framework: "framework",
-} as const satisfies Record<StagedStateKey, keyof StudioStagedControllers>
 
 export function stagedHandlers(
   id: BuilderContentId,
@@ -576,14 +565,7 @@ export function resolveDrilldownRootProps(
   ctx: StageRenderContext,
 ): Partial<AdaptiveOverlayRootProps> {
   const id = pair.content.id
-  if (!ctx.syncOverlay)
-    return id === "nav-list" ||
-      id === "menu-list" ||
-      id === "bulk-actions" ||
-      id === "alert-confirm" ||
-      getStagedActions(id, ctx.contentCtx.staged)
-      ? ctx.localPicker
-      : {}
+  if (!ctx.syncOverlay) return pairNeedsLocalOpen(pair) ? ctx.localPicker : {}
   if (id === "nav-list") return ctx.nav.root
   if (id === "menu-list") return ctx.menu.root
   const root = ctx.activeOverlay.root
@@ -709,7 +691,7 @@ export function renderNativePopoverFastPath(
   pair: EffectiveBuilderPair,
   ctx: StageRenderContext,
 ): ReactNode {
-  const { contentCtx, activeOverlay, syncOverlay, stagedContentId } = ctx
+  const { contentCtx, activeOverlay, syncOverlay, stagedStateKey } = ctx
   const side = pair.container.edge
   const align = pair.container.align
   const rootProps = syncOverlay ? activeOverlay.root : ctx.localPicker
@@ -734,7 +716,7 @@ export function renderNativePopoverFastPath(
 
   switch (pair.content.id) {
     case "faceted-filter": {
-      const ctrl = contentCtx.staged.facets
+      const ctrl = contentCtx.staged["faceted-filter"]
       return (
         <PickerReadoutFrame
           label="Active"
@@ -927,7 +909,8 @@ export function renderNativePopoverFastPath(
     case "time-picker":
     case "time-range-picker":
     case "date-time-picker": {
-      const useExternal = pair.staged && stagedContentId === pair.content.id
+      const useExternal =
+        pair.staged && stagedStateKey === CONTENT_STATE_KEY[pair.content.id]
       const useNative = pair.staged && !useExternal
       const temporalProps = <T,>(ctrl: {
         readonly draft: T
@@ -952,7 +935,8 @@ export function renderNativePopoverFastPath(
       const externalBanner = useExternal ? stagedBanner : null
 
       if (pair.content.id === "date-picker") {
-        const ctrl = contentCtx.staged.pickerDate
+        const ctrl = contentCtx.staged["date-picker"]
+        const spec = TEMPORAL_SPECS["date-picker"]
         return (
           <PickerReadoutFrame
             mono
@@ -961,11 +945,11 @@ export function renderNativePopoverFastPath(
           >
             <DatePicker {...temporalProps(ctrl)}>
               <DatePickerTrigger {...triggerProps} className="w-48">
-                <DatePickerValue placeholder="Pick a date" />
+                <DatePickerValue placeholder={spec.placeholder} />
               </DatePickerTrigger>
               <DatePickerContent {...contentProps} side={side} align={align}>
                 <DatePickerHeader>
-                  <DatePickerTitle>Choose a date</DatePickerTitle>
+                  <DatePickerTitle>{spec.title}</DatePickerTitle>
                 </DatePickerHeader>
                 {externalBanner}
                 <DatePickerField aria-label="Date" />
@@ -986,7 +970,8 @@ export function renderNativePopoverFastPath(
       }
 
       if (pair.content.id === "date-range-picker") {
-        const ctrl = contentCtx.staged.pickerDates
+        const ctrl = contentCtx.staged["date-range-picker"]
+        const spec = TEMPORAL_SPECS["date-range-picker"]
         return (
           <PickerReadoutFrame
             mono
@@ -995,7 +980,7 @@ export function renderNativePopoverFastPath(
           >
             <DateRangePicker {...temporalProps(ctrl)}>
               <DateRangePickerTrigger {...triggerProps} className="w-64">
-                <DateRangePickerValue placeholder="Pick a date range" />
+                <DateRangePickerValue placeholder={spec.placeholder} />
               </DateRangePickerTrigger>
               <DateRangePickerContent
                 {...contentProps}
@@ -1003,7 +988,7 @@ export function renderNativePopoverFastPath(
                 align={align}
               >
                 <DateRangePickerHeader>
-                  <DateRangePickerTitle>Choose a stay</DateRangePickerTitle>
+                  <DateRangePickerTitle>{spec.title}</DateRangePickerTitle>
                 </DateRangePickerHeader>
                 {externalBanner}
                 <DateRangePickerField bound="start" aria-label="Check-in" />
@@ -1025,7 +1010,8 @@ export function renderNativePopoverFastPath(
       }
 
       if (pair.content.id === "time-picker") {
-        const ctrl = contentCtx.staged.time
+        const ctrl = contentCtx.staged["time-picker"]
+        const spec = TEMPORAL_SPECS["time-picker"]
         return (
           <PickerReadoutFrame
             mono
@@ -1038,11 +1024,11 @@ export function renderNativePopoverFastPath(
             >
               <TimePickerTrigger {...triggerProps} className="w-44">
                 <ClockIcon data-icon="inline-start" aria-hidden="true" />
-                <TimePickerValue placeholder="Pick a time" />
+                <TimePickerValue placeholder={spec.placeholder} />
               </TimePickerTrigger>
               <TimePickerContent {...contentProps} side={side} align={align}>
                 <TimePickerHeader>
-                  <TimePickerTitle>Meeting time</TimePickerTitle>
+                  <TimePickerTitle>{spec.title}</TimePickerTitle>
                 </TimePickerHeader>
                 {externalBanner}
                 <TimePickerField aria-label="Meeting time" />
@@ -1066,7 +1052,8 @@ export function renderNativePopoverFastPath(
       }
 
       if (pair.content.id === "time-range-picker") {
-        const ctrl = contentCtx.staged.timeRange
+        const ctrl = contentCtx.staged["time-range-picker"]
+        const spec = TEMPORAL_SPECS["time-range-picker"]
         return (
           <PickerReadoutFrame
             mono
@@ -1079,7 +1066,7 @@ export function renderNativePopoverFastPath(
             >
               <TimeRangePickerTrigger {...triggerProps} className="w-56">
                 <ClockIcon data-icon="inline-start" aria-hidden="true" />
-                <TimeRangePickerValue placeholder="Pick a time range" />
+                <TimeRangePickerValue placeholder={spec.placeholder} />
               </TimeRangePickerTrigger>
               <TimeRangePickerContent
                 {...contentProps}
@@ -1087,7 +1074,7 @@ export function renderNativePopoverFastPath(
                 align={align}
               >
                 <TimeRangePickerHeader>
-                  <TimeRangePickerTitle>Focus block</TimeRangePickerTitle>
+                  <TimeRangePickerTitle>{spec.title}</TimeRangePickerTitle>
                 </TimeRangePickerHeader>
                 {externalBanner}
                 <TimeRangePickerField bound="start" aria-label="Start time" />
@@ -1117,7 +1104,8 @@ export function renderNativePopoverFastPath(
         )
       }
 
-      const ctrl = contentCtx.staged.dateTime
+      const ctrl = contentCtx.staged["date-time-picker"]
+      const spec = TEMPORAL_SPECS["date-time-picker"]
       return (
         <PickerReadoutFrame
           mono
@@ -1130,13 +1118,11 @@ export function renderNativePopoverFastPath(
           >
             <DateTimePickerTrigger {...triggerProps} className="w-60">
               <CalendarClockIcon data-icon="inline-start" aria-hidden="true" />
-              <DateTimePickerValue placeholder="Pick date & time" />
+              <DateTimePickerValue placeholder={spec.placeholder} />
             </DateTimePickerTrigger>
             <DateTimePickerContent {...contentProps} side={side} align={align}>
               <DateTimePickerHeader>
-                <DateTimePickerTitle>
-                  {TEMPORAL_SPECS["date-time-picker"].title}
-                </DateTimePickerTitle>
+                <DateTimePickerTitle>{spec.title}</DateTimePickerTitle>
               </DateTimePickerHeader>
               {externalBanner}
               <DateTimePickerCalendar />

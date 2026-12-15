@@ -6,11 +6,6 @@ import {
 import type { Breakpoint } from "@/lib/responsive-config"
 import { isEdgeDirection } from "@/lib/runtime-primitives"
 import { isPreviewSessionNonce } from "../../lib/preview-protocol"
-import {
-  maxListWidth,
-  minListWidth,
-  overflowPolicy,
-} from "./menus-nav/overflow/policy"
 
 import {
   defaultStudioPreset,
@@ -21,8 +16,10 @@ import {
   BUILDER_CONTAINER_BY_ID,
   BUILDER_CONTAINER_CATALOG,
   BUILDER_CONTENT_BY_ID,
+  CONTENT_STATE_KEY,
   DEFAULT_BREADCRUMB_MAX_ITEMS,
   STUDIO_LAYOUTS,
+  type StagedStateKey,
   type StudioContentId,
   type StudioLayoutId,
   type AdaptiveBuilderConfig,
@@ -39,6 +36,44 @@ import {
 } from "./adaptive-builder-catalog"
 
 export * from "./adaptive-builder-catalog"
+
+const STUDIO_OVERFLOW_MAX_WIDTH = 560
+
+export type StudioOverflowKind = "navigation" | "breadcrumb"
+export type StudioOverflowSurface = "drawer" | "dropdown"
+
+export interface ResolvedStudioOverflow {
+  readonly kind: StudioOverflowKind
+  readonly navigation: boolean
+  readonly width: number
+  readonly minWidth: number
+  readonly maxWidth: number
+  readonly adaptive: boolean
+  readonly responsive: Readonly<
+    Partial<Record<Breakpoint, StudioOverflowSurface>>
+  >
+}
+
+function getOverflowMinWidth(contentId: StudioContentId): number {
+  return contentId === "nav-list" ? 64 : 128
+}
+
+export type OverlayFooterKind =
+  "none" | "native-range" | "staged" | "confirm" | "save" | "close"
+
+export interface OverlayFooterPolicy {
+  readonly kind: OverlayFooterKind
+  readonly allowsClose: boolean
+  readonly showClose: boolean
+  readonly dynamicStaged: boolean
+  readonly immediateFallback: "close" | "none"
+}
+
+export interface OverlayFooterContext {
+  readonly syncOverlay: boolean
+  readonly sharedRange: boolean
+  readonly stagedStateKey: StagedStateKey | undefined
+}
 
 function capitalizeWord(value: string): string {
   return value.length === 0
@@ -198,8 +233,8 @@ export function isAdaptiveBuilderConfig(
     ((id !== "nav-list" && id !== "breadcrumb") ||
       typeof width !== "number" ||
       !Number.isInteger(width) ||
-      width < minListWidth(id) ||
-      width > maxListWidth)
+      width < getOverflowMinWidth(id) ||
+      width > STUDIO_OVERFLOW_MAX_WIDTH)
   )
     return false
   return BREAKPOINTS.every((bp) => {
@@ -527,7 +562,7 @@ function groupSurfaceTiers(
 }
 
 export function reconcileContainerEdit(
-  { config, cascade }: ResolvedStudio,
+  { config, cascade, overflow }: ResolvedStudio,
   bp: Breakpoint,
   nextId: BuilderContainerId | null,
 ): AdaptiveBuilderConfig {
@@ -537,10 +572,32 @@ export function reconcileContainerEdit(
     delete surfaces[bp]
     return { ...config, surfaces }
   }
+  if (overflow !== null) {
+    if (nextId !== "drawer" && nextId !== "dropdown-menu") return config
+    if (config.surfaces[bp]?.id === nextId) return config
+    return {
+      ...config,
+      surfaces: { ...config.surfaces, [bp]: { id: nextId } },
+    }
+  }
   if (!isPairCompatible(nextId, config.content.id)) return config
   const current = cascade[bp].container.value
   const surface = current.id === nextId ? current : { id: nextId }
   return { ...config, surfaces: { ...config.surfaces, [bp]: surface } }
+}
+
+export function reconcileOverflowWidth(
+  { config, overflow }: ResolvedStudio,
+  width: number,
+): AdaptiveBuilderConfig {
+  if (overflow === null || !Number.isFinite(width)) return config
+  const clamped = Math.min(
+    overflow.maxWidth,
+    Math.max(overflow.minWidth, Math.round(width)),
+  )
+  return clamped === overflow.width
+    ? config
+    : { ...config, overflowWidth: clamped }
 }
 
 export function patchContainerSettings(
@@ -603,6 +660,133 @@ export function pairUsesStagedValueHook(pair: EffectiveBuilderPair): boolean {
   return pair.staged && !pairUsesNativeStaging(pair)
 }
 
+const LOCAL_OPEN_CONTENTS = new Set<BuilderContentId>([
+  "nav-list",
+  "menu-list",
+  "bulk-actions",
+  "alert-confirm",
+])
+
+/** True when an unsynced overlay needs controlled local open state so internal actions can dismiss it. */
+export function pairNeedsLocalOpen(pair: EffectiveBuilderPair): boolean {
+  const { id } = pair.container
+  if (id === "dropdown-menu" || !BUILDER_CONTAINER_BY_ID[id].usesOverlayHook) {
+    return false
+  }
+  return (
+    CONTENT_STATE_KEY[pair.content.id] !== undefined ||
+    LOCAL_OPEN_CONTENTS.has(pair.content.id)
+  )
+}
+
+export function resolveOverlayFooter(
+  pair: EffectiveBuilderPair,
+  ctx: OverlayFooterContext,
+): OverlayFooterPolicy {
+  const contentId = pair.content.id
+  const containerId = pair.container.id
+  if (contentId === "breadcrumb") {
+    return {
+      kind: "none",
+      allowsClose: false,
+      showClose: false,
+      dynamicStaged: false,
+      immediateFallback: "none",
+    }
+  }
+  if (
+    contentId === "time-range-picker" &&
+    (ctx.sharedRange || pairUsesNativeStaging(pair))
+  ) {
+    return {
+      kind: "native-range",
+      allowsClose: false,
+      showClose: false,
+      dynamicStaged: ctx.sharedRange,
+      immediateFallback: "none",
+    }
+  }
+  const isCalendarPopover =
+    containerId === "popover" &&
+    (contentId === "calendar" || contentId === "calendar-range")
+  const allowsClose =
+    !isCalendarPopover && (containerId !== "popover" || ctx.syncOverlay)
+  const showClose = allowsClose && Boolean(pair.container.showFooterClose)
+  const stateKey = CONTENT_STATE_KEY[contentId]
+  const hasHookStaging =
+    stateKey !== undefined && ctx.stagedStateKey === stateKey
+  if (hasHookStaging && (ctx.syncOverlay || pair.staged)) {
+    return {
+      kind: "staged",
+      allowsClose,
+      showClose,
+      dynamicStaged: ctx.syncOverlay,
+      immediateFallback: allowsClose ? "close" : "none",
+    }
+  }
+  if (contentId === "alert-confirm") {
+    return {
+      kind: "confirm",
+      allowsClose: true,
+      showClose: true,
+      dynamicStaged: false,
+      immediateFallback: "none",
+    }
+  }
+  if (contentId === "form") {
+    return {
+      kind: "save",
+      allowsClose,
+      showClose,
+      dynamicStaged: false,
+      immediateFallback: "none",
+    }
+  }
+  if (!allowsClose) {
+    return {
+      kind: "none",
+      allowsClose: false,
+      showClose: false,
+      dynamicStaged: false,
+      immediateFallback: "none",
+    }
+  }
+  return {
+    kind: "close",
+    allowsClose: true,
+    showClose,
+    dynamicStaged: false,
+    immediateFallback: "none",
+  }
+}
+
+function resolveOverflow(
+  config: AdaptiveBuilderConfig,
+  cascade: Readonly<Record<Breakpoint, ResolvedBuilderTier>>,
+): ResolvedStudioOverflow | null {
+  if (config.overflowWidth === undefined) return null
+  const responsive: Partial<Record<Breakpoint, StudioOverflowSurface>> = {}
+  let adaptive = false
+  for (const bp of BREAKPOINTS) {
+    const { isExplicit, value } = cascade[bp].container
+    if (!isExplicit) continue
+    const surface: StudioOverflowSurface =
+      value.id === "drawer" ? "drawer" : "dropdown"
+    responsive[bp] = surface
+    if (surface === "drawer") adaptive = true
+  }
+  const navigation = config.content.id === "nav-list"
+  return {
+    kind: navigation ? "navigation" : "breadcrumb",
+    navigation,
+    width: config.overflowWidth,
+    minWidth: getOverflowMinWidth(config.content.id),
+    maxWidth: STUDIO_OVERFLOW_MAX_WIDTH,
+    adaptive,
+    responsive,
+  }
+}
+
 function resolveDraftOwnership(
   pairs: readonly EffectiveBuilderPair[],
   syncOverlay: boolean,
@@ -616,7 +800,11 @@ function resolveDraftOwnership(
 
   // Keep the range and its validation in one picker root above Adaptive.
   if (overlays[0]?.content.id === "time-range-picker") {
-    return { sharedRange: sharedSession, stagedContentId: undefined }
+    return {
+      sharedRange: sharedSession,
+      stagedContentId: undefined,
+      stagedStateKey: undefined,
+    }
   }
 
   // Studio edits one selection. Even an immediate destination must be able to
@@ -624,51 +812,71 @@ function resolveDraftOwnership(
   const staged = overlays.find((pair) =>
     sharedSession ? pair.staged : pairUsesStagedValueHook(pair),
   )
-  return { sharedRange: false, stagedContentId: staged?.content.id }
+  const stagedContentId = staged?.content.id
+  return {
+    sharedRange: false,
+    stagedContentId,
+    stagedStateKey: stagedContentId
+      ? CONTENT_STATE_KEY[stagedContentId]
+      : undefined,
+  }
 }
 
 export type ResolvedStudio = ReturnType<typeof resolveStudio>
 
 export function resolveStudio(config: AdaptiveBuilderConfig) {
   const cascade = resolveBuilderCascade(config)
+  const overflow = resolveOverflow(config, cascade)
   const groups = groupSurfaceTiers(cascade)
   const transitionTiers = groups.map(([first]) => first)
   const pairs = transitionTiers
     .map((tier) => tier.effectivePair)
     .filter((pair) => pair !== null)
   const hasOverlay =
-    config.overflowWidth !== undefined
-      ? overflowPolicy(config).adaptive
+    overflow !== null
+      ? overflow.adaptive
       : pairs.some(
           (pair) => BUILDER_CONTAINER_BY_ID[pair.container.id].usesOverlayHook,
         )
   const syncOverlay = hasOverlay && config.includeOverlaySync
-  const { stagedContentId, sharedRange } = resolveDraftOwnership(
-    pairs,
-    syncOverlay,
-  )
+  const { stagedContentId, stagedStateKey, sharedRange } =
+    overflow !== null
+      ? {
+          sharedRange: false,
+          stagedContentId: undefined,
+          stagedStateKey: undefined,
+        }
+      : resolveDraftOwnership(pairs, syncOverlay)
   const usesBreadcrumbCollapse =
-    config.overflowWidth === undefined &&
-    pairs.some((pair) => pair.content.id === "breadcrumb")
+    overflow === null && pairs.some((pair) => pair.content.id === "breadcrumb")
   return {
     config,
     cascade,
+    overflow,
     groups,
     transitionTiers,
     hasOverlay,
     syncOverlay,
-    hasSelection: pairs.some(
-      (pair) => pair.content.id === "accordion" || pair.content.id === "tabs",
-    ),
-    useDrilldownFlow: pairs.some(pairUsesDrilldown),
-    useStagedFlow: stagedContentId !== undefined,
+    hasSelection:
+      overflow === null &&
+      pairs.some(
+        (pair) => pair.content.id === "accordion" || pair.content.id === "tabs",
+      ),
+    useDrilldownFlow: overflow === null && pairs.some(pairUsesDrilldown),
+    useStagedFlow: stagedStateKey !== undefined,
     stagedContentId,
+    stagedStateKey,
+    usesLocalPicker:
+      overflow === null && !syncOverlay && pairs.some(pairNeedsLocalOpen),
     usesBreadcrumbCollapse,
-    breadcrumbCollapseMap: getEffectiveBreadcrumbCollapseMap(cascade),
+    breadcrumbCollapseMap: usesBreadcrumbCollapse
+      ? getEffectiveBreadcrumbCollapseMap(cascade)
+      : {},
     sharedRange,
-    persistentHost: config.includeOverlaySync
-      ? resolvePersistentTriggerHost(pairs)
-      : null,
+    persistentHost:
+      overflow === null && config.includeOverlaySync
+        ? resolvePersistentTriggerHost(pairs)
+        : null,
   }
 }
 
