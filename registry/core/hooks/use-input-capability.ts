@@ -23,25 +23,16 @@ function subscribeNoop(): () => void {
   return noop
 }
 
-function subscribeFinePointer(onStoreChange: () => void): () => void {
-  return subscribeMediaQuery(FINE_POINTER_QUERY, onStoreChange)
-}
-
-function subscribeAnyCoarsePointer(onStoreChange: () => void): () => void {
-  return subscribeMediaQuery(ANY_COARSE_POINTER_QUERY, onStoreChange)
-}
-
-function subscribeAnyHover(onStoreChange: () => void): () => void {
-  return subscribeMediaQuery(ANY_HOVER_QUERY, onStoreChange)
-}
-
 function useBooleanMediaQuery(
   query: string,
-  subscribeQuery: (onStoreChange: () => void) => () => void,
   matchCapability: InputCapability,
 ): boolean {
   const { inputCapability, ssrInputCapability } = use(InputCapabilityContext)
 
+  const subscribeQuery = useCallback(
+    (onStoreChange: () => void) => subscribeMediaQuery(query, onStoreChange),
+    [query],
+  )
   const subscribe =
     inputCapability !== undefined ? subscribeNoop : subscribeQuery
 
@@ -73,9 +64,7 @@ function useBooleanMediaQuery(
  * independently.
  */
 export function useInputCapability(): InputCapability {
-  return useBooleanMediaQuery(FINE_POINTER_QUERY, subscribeFinePointer, "fine")
-    ? "fine"
-    : "coarse"
+  return useBooleanMediaQuery(FINE_POINTER_QUERY, "fine") ? "fine" : "coarse"
 }
 
 /**
@@ -88,11 +77,7 @@ export function useInputCapability(): InputCapability {
  * coarse touchscreen and a hover-capable fine pointer simultaneously.
  */
 export function useHasCoarsePointer(): boolean {
-  return useBooleanMediaQuery(
-    ANY_COARSE_POINTER_QUERY,
-    subscribeAnyCoarsePointer,
-    "coarse",
-  )
+  return useBooleanMediaQuery(ANY_COARSE_POINTER_QUERY, "coarse")
 }
 
 /**
@@ -105,5 +90,5 @@ export function useHasCoarsePointer(): boolean {
  * `(any-pointer: coarse)` and `(any-hover: hover)` match concurrently.
  */
 export function useHasAnyHover(): boolean {
-  return useBooleanMediaQuery(ANY_HOVER_QUERY, subscribeAnyHover, "fine")
+  return useBooleanMediaQuery(ANY_HOVER_QUERY, "fine")
 }

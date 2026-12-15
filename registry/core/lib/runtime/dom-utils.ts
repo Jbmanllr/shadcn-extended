@@ -192,57 +192,51 @@ export function isEditableEventTarget(
   target: EventTarget | null | undefined,
   options?: EditableTargetOptions,
 ): boolean {
-  const resolved = resolveEditableOptions(options)
-  if (resolved.policy === "none" || !isElementLike(target)) {
-    return false
-  }
+  return matchesEditableTarget(target, resolveEditableOptions(options))
+}
 
-  let current: unknown = target
+function matchesEditableTarget(
+  target: EventTarget | null | undefined,
+  resolved: ResolvedEditableOptions,
+  path?: readonly EventTarget[],
+): boolean {
+  if (resolved.policy === "none") return false
   let contentEditableBlocked = false
   let checkedNativeElement = false
-  let walkedParent = false
-
-  while (isElementLike(current)) {
+  function visit(node: ElementLike) {
     if (!contentEditableBlocked) {
-      const ceState = checkContentEditableNode(current)
-      if (ceState === "editable") {
-        return true
-      }
-      if (ceState === "blocked") {
-        contentEditableBlocked = true
-      }
+      const state = checkContentEditableNode(node)
+      if (state === "editable") return true
+      contentEditableBlocked = state === "blocked"
     }
-
     if (
-      resolved.policy === "all" &&
-      (!checkedNativeElement || resolved.walkAncestors)
-    ) {
-      if (typeof current.tagName === "string") {
-        checkedNativeElement = true
-      }
-      if (matchesNativeOrAriaEditable(current, resolved)) {
-        return true
-      }
-    }
-
-    if (current.parentElement !== undefined) {
-      walkedParent = true
-    }
-    current = current.parentElement
+      resolved.policy !== "all" ||
+      (checkedNativeElement && !resolved.walkAncestors)
+    )
+      return false
+    if (typeof node.tagName === "string") checkedNativeElement = true
+    return matchesNativeOrAriaEditable(node, resolved)
   }
-
-  if (
-    !walkedParent &&
-    !contentEditableBlocked &&
-    typeof target.closest === "function"
-  ) {
-    return (
-      target.closest('[contenteditable]:not([contenteditable="false"])') !==
-      null
+  if (Array.isArray(path) && path.length > 0) {
+    return path.some(
+      (node) =>
+        isElementLike(node) && typeof node.tagName === "string" && visit(node),
     )
   }
-
-  return false
+  if (!isElementLike(target)) return false
+  let current: unknown = target
+  let walkedParent = false
+  while (isElementLike(current)) {
+    if (visit(current)) return true
+    current = current.parentElement
+    if (current !== undefined) walkedParent = true
+  }
+  return (
+    !walkedParent &&
+    !contentEditableBlocked &&
+    typeof target.closest === "function" &&
+    target.closest('[contenteditable]:not([contenteditable="false"])') !== null
+  )
 }
 
 export interface KeyboardEventTargetLike {
@@ -266,37 +260,7 @@ export function isEditableKeyboardEvent(
 
   const path =
     typeof event.composedPath === "function" ? event.composedPath() : undefined
-  if (Array.isArray(path) && path.length > 0) {
-    let contentEditableBlocked = false
-    let checkedNativeElement = false
-
-    for (const node of path) {
-      if (!isElementLike(node) || typeof node.tagName !== "string") {
-        continue
-      }
-      if (!contentEditableBlocked) {
-        const ceState = checkContentEditableNode(node)
-        if (ceState === "editable") {
-          return true
-        }
-        if (ceState === "blocked") {
-          contentEditableBlocked = true
-        }
-      }
-      if (
-        resolved.policy === "all" &&
-        (!checkedNativeElement || resolved.walkAncestors)
-      ) {
-        checkedNativeElement = true
-        if (matchesNativeOrAriaEditable(node, resolved)) {
-          return true
-        }
-      }
-    }
-    return false
-  }
-
-  return isEditableEventTarget(event.target, options)
+  return matchesEditableTarget(event.target, resolved, path)
 }
 
 /**

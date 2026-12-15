@@ -142,22 +142,17 @@ export function useStagedValue<T>(
   const draft = currentEdit ? edit.value : committed
   const isDirty = !isEqual(draft, committed)
 
-  const latestRef = useRef({
+  const snapshot = {
     committed,
     draft,
     isControlled,
     isEqual,
     onValueChange,
-  })
+  }
+  const latestRef = useRef(snapshot)
 
   useIsomorphicLayoutEffect(() => {
-    latestRef.current = {
-      committed,
-      draft,
-      isControlled,
-      isEqual,
-      onValueChange,
-    }
+    latestRef.current = snapshot
   })
 
   const setDraft: Dispatch<SetStateAction<T>> = useCallback((action) => {
