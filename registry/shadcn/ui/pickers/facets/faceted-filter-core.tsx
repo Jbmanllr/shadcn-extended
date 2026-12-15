@@ -1073,8 +1073,8 @@ export function FacetedFilterCore<
   const titleRegistryStore = useTitleRegistryStore()
   const inputSlotStore = useSlotRegistrationStore()
 
-  const [selectionStore] = useState<FacetedFilterSelectionStore>(() =>
-    createFacetedFilterSelectionStore({
+  const selection = useMemo(
+    () => ({
       selectionMode,
       minSelection: bounds.min,
       maxSelection: bounds.max,
@@ -1087,36 +1087,26 @@ export function FacetedFilterCore<
       canClearCommitted,
       canReset,
     }),
-  )
-
-  useIsomorphicLayoutEffect(() => {
-    selectionStore.update({
-      selectionMode,
-      minSelection: bounds.min,
-      maxSelection: bounds.max,
-      isExactCountMultiple: bounds.isExactCountMultiple,
-      draftValues,
-      draftValueSet,
-      committedValues,
-      isEmpty,
+    [
+      bounds.isExactCountMultiple,
+      bounds.max,
+      bounds.min,
       canClear,
       canClearCommitted,
       canReset,
-    })
-  }, [
-    bounds.isExactCountMultiple,
-    bounds.max,
-    bounds.min,
-    canClear,
-    canClearCommitted,
-    canReset,
-    committedValues,
-    draftValueSet,
-    draftValues,
-    isEmpty,
-    selectionMode,
-    selectionStore,
-  ])
+      committedValues,
+      draftValueSet,
+      draftValues,
+      isEmpty,
+      selectionMode,
+    ],
+  )
+  const [selectionStore] = useState<FacetedFilterSelectionStore>(() =>
+    createFacetedFilterSelectionStore(selection),
+  )
+  useIsomorphicLayoutEffect(() => {
+    selectionStore.update(selection)
+  }, [selectionStore, selection])
 
   const hasVisibleResults = orderedData.leafCount > 0
   const isInitialLoading = isLoading && !hasVisibleResults

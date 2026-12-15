@@ -7,6 +7,8 @@ import {
   useMemo,
   useRef,
   type ComponentProps,
+  type JSX,
+  type Ref,
 } from "react"
 import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import { cn } from "cn"
@@ -40,7 +42,6 @@ type AlertDrawerSwipeDirection = NonNullable<
   DrawerPrimitive.Root.Props["swipeDirection"]
 >
 
-/** Props for `<AlertDrawer>`. */
 export interface AlertDrawerProps extends Omit<
   DrawerPrimitive.Root.Props,
   | "modal"
@@ -59,30 +60,22 @@ export interface AlertDrawerProps extends Omit<
   readonly edge?: EdgeDirection | undefined
 }
 
-/** Props for `<AlertDrawerTrigger>`. */
 export type AlertDrawerTriggerProps = ComponentProps<typeof DrawerTrigger>
 
-/** Props for `<AlertDrawerContent>`. */
 export type AlertDrawerContentProps = Omit<DrawerKeyboardShellProps, "role">
 
-/** Props for `<AlertDrawerHeader>`. */
 export type AlertDrawerHeaderProps = ComponentProps<typeof DrawerHeader>
 
-/** Props for `<AlertDrawerFooter>`. */
 export type AlertDrawerFooterProps = ComponentProps<typeof DrawerFooter>
 
-/** Props for `<AlertDrawerTitle>`. */
 export type AlertDrawerTitleProps = ComponentProps<typeof DrawerTitle>
 
-/** Props for `<AlertDrawerDescription>`. */
 export type AlertDrawerDescriptionProps = ComponentProps<
   typeof DrawerDescription
 >
 
-/** Props for `<AlertDrawerAction>`. */
 export type AlertDrawerActionProps = ComponentProps<typeof Button>
 
-/** Props for `<AlertDrawerCancel>`. */
 export type AlertDrawerCancelProps = Omit<
   DrawerPrimitive.Close.Props,
   "className"
@@ -93,15 +86,20 @@ interface AlertDrawerRootContextValue {
   readonly edge: EdgeDirection
 }
 
+function useFocusTarget() {
+  const target = useRef<HTMLElement | null>(null)
+  const register = useCallback(
+    (node: HTMLElement | null, previous: HTMLElement | null) => {
+      if (node !== null || target.current === previous) target.current = node
+    },
+    [],
+  )
+  return [target, register] as const
+}
+
 interface AlertDrawerFocusContextValue {
-  readonly setCancelElement: (
-    node: HTMLElement | null,
-    previous: HTMLElement | null,
-  ) => void
-  readonly setActionElement: (
-    node: HTMLElement | null,
-    previous: HTMLElement | null,
-  ) => void
+  readonly setCancelElement: ReturnType<typeof useFocusTarget>[1]
+  readonly setActionElement: ReturnType<typeof useFocusTarget>[1]
 }
 
 const AlertDrawerRootContext =
@@ -242,9 +240,8 @@ function AlertDrawer({
 }
 
 /** Trigger opening `<AlertDrawer>` (delegates to stock `DrawerTrigger`). */
-function AlertDrawerTrigger(props: AlertDrawerTriggerProps) {
-  return <DrawerTrigger {...props} />
-}
+const AlertDrawerTrigger: (props: AlertDrawerTriggerProps) => JSX.Element =
+  DrawerTrigger
 
 /**
  * Alert **Drawer** popup container enforcing `role="alertdialog"`,
@@ -264,52 +261,33 @@ function AlertDrawerContent({
   const resolvedEdge: EdgeDirection = edgeProp ?? rootContext?.edge ?? "bottom"
   const popupRef = useRef<HTMLDivElement | null>(null)
   const mergedPopupRef = useMergedRefs(popupRef, ref)
-  const cancelRef = useRef<HTMLElement | null>(null)
-  const actionRef = useRef<HTMLElement | null>(null)
-
-  const setCancelElement = useCallback(
-    (node: HTMLElement | null, previous: HTMLElement | null) => {
-      if (node !== null) {
-        cancelRef.current = node
-      } else if (cancelRef.current === previous) {
-        cancelRef.current = null
-      }
-    },
-    [],
-  )
-
-  const setActionElement = useCallback(
-    (node: HTMLElement | null, previous: HTMLElement | null) => {
-      if (node !== null) {
-        actionRef.current = node
-      } else if (actionRef.current === previous) {
-        actionRef.current = null
-      }
-    },
-    [],
-  )
+  const [cancelRef, setCancelElement] = useFocusTarget()
+  const [actionRef, setActionElement] = useFocusTarget()
 
   const focusContextValue = useMemo<AlertDrawerFocusContextValue>(
     () => ({ setCancelElement, setActionElement }),
     [setActionElement, setCancelElement],
   )
 
-  const defaultInitialFocus = useCallback((openType: string) => {
-    if (openType === "touch") {
+  const defaultInitialFocus = useCallback(
+    (openType: string) => {
+      if (openType === "touch") {
+        return popupRef.current ?? true
+      }
+      if (isFocusableTarget(cancelRef.current)) {
+        return cancelRef.current
+      }
+      const fallbackCancel = findFocusableFallbackCancel(popupRef.current)
+      if (fallbackCancel !== null) {
+        return fallbackCancel
+      }
+      if (isFocusableTarget(actionRef.current)) {
+        return actionRef.current
+      }
       return popupRef.current ?? true
-    }
-    if (isFocusableTarget(cancelRef.current)) {
-      return cancelRef.current
-    }
-    const fallbackCancel = findFocusableFallbackCancel(popupRef.current)
-    if (fallbackCancel !== null) {
-      return fallbackCancel
-    }
-    if (isFocusableTarget(actionRef.current)) {
-      return actionRef.current
-    }
-    return popupRef.current ?? true
-  }, [])
+    },
+    [actionRef, cancelRef],
+  )
 
   const resolvedInitialFocus = initialFocus ?? defaultInitialFocus
 
@@ -340,15 +318,41 @@ function AlertDrawerContent({
 }
 
 /** Header region for `<AlertDrawerTitle>` and `<AlertDrawerDescription>`. */
-function AlertDrawerHeader(props: AlertDrawerHeaderProps) {
-  return <DrawerHeader {...props} />
-}
+const AlertDrawerHeader: (props: AlertDrawerHeaderProps) => JSX.Element =
+  DrawerHeader
 
 /** Footer action bar stacking confirmation and cancel controls for touch ergonomics. */
 function AlertDrawerFooter({ className, ...props }: AlertDrawerFooterProps) {
   return (
     <DrawerFooter className={cn("flex-col-reverse", className)} {...props} />
   )
+}
+
+function useDrawerTextProps<TElement extends HTMLElement>({
+  id,
+  render,
+  ref,
+  className,
+}: Pick<AlertDrawerTitleProps, "id" | "render" | "className"> & {
+  ref?: Ref<TElement> | undefined
+}) {
+  const {
+    fallbackId,
+    syncedId,
+    ref: mergedRef,
+  } = useSyncedRenderElementId<TElement>({ render, id, ref })
+  const effectiveRender = useSyncedFallbackRender(render, fallbackId, syncedId)
+  const resolvedId = render === undefined ? id : syncedId
+  const resolvedClassName =
+    typeof className === "function" ? className({}) : className
+  return {
+    ...(resolvedId !== undefined ? { id: resolvedId } : {}),
+    ...(resolvedClassName !== undefined
+      ? { className: resolvedClassName }
+      : {}),
+    render: effectiveRender,
+    ref: mergedRef,
+  }
 }
 
 /** Accessible alert drawer title wired to `aria-labelledby`. */
@@ -359,27 +363,13 @@ function AlertDrawerTitle({
   ref,
   ...props
 }: AlertDrawerTitleProps) {
-  const {
-    fallbackId,
-    syncedId,
-    ref: mergedRef,
-  } = useSyncedRenderElementId<HTMLHeadingElement>({ render, id, ref })
-  const effectiveRender = useSyncedFallbackRender(render, fallbackId, syncedId)
-  const resolvedId = render === undefined ? id : syncedId
-  const resolvedClassName =
-    typeof className === "function" ? className({}) : className
-
-  return (
-    <DrawerTitle
-      {...props}
-      {...(resolvedId !== undefined ? { id: resolvedId } : {})}
-      {...(resolvedClassName !== undefined
-        ? { className: resolvedClassName }
-        : {})}
-      render={effectiveRender}
-      ref={mergedRef}
-    />
-  )
+  const text = useDrawerTextProps<HTMLHeadingElement>({
+    className,
+    id,
+    render,
+    ref,
+  })
+  return <DrawerTitle {...props} {...text} />
 }
 
 /** Accessible alert drawer description wired to `aria-describedby`. */
@@ -390,42 +380,30 @@ function AlertDrawerDescription({
   ref,
   ...props
 }: AlertDrawerDescriptionProps) {
-  const {
-    fallbackId,
-    syncedId,
-    ref: mergedRef,
-  } = useSyncedRenderElementId<HTMLParagraphElement>({ render, id, ref })
-  const effectiveRender = useSyncedFallbackRender(render, fallbackId, syncedId)
-  const resolvedId = render === undefined ? id : syncedId
-  const resolvedClassName =
-    typeof className === "function" ? className({}) : className
+  const text = useDrawerTextProps<HTMLParagraphElement>({
+    className,
+    id,
+    render,
+    ref,
+  })
+  return <DrawerDescription {...props} {...text} />
+}
 
-  return (
-    <DrawerDescription
-      {...props}
-      {...(resolvedId !== undefined ? { id: resolvedId } : {})}
-      {...(resolvedClassName !== undefined
-        ? { className: resolvedClassName }
-        : {})}
-      render={effectiveRender}
-      ref={mergedRef}
-    />
+function useFocusRegistration(setter: keyof AlertDrawerFocusContextValue) {
+  const register = use(AlertDrawerFocusContext)?.[setter]
+  const nodeRef = useRef<HTMLElement | null>(null)
+  return useCallback(
+    (node: HTMLElement | null) => {
+      register?.(node, nodeRef.current)
+      nodeRef.current = node
+    },
+    [register],
   )
 }
 
 /** Primary confirmation button tracked as focus fallback when Cancel is unavailable. */
 function AlertDrawerAction({ ref, ...props }: AlertDrawerActionProps) {
-  const focusContext = use(AlertDrawerFocusContext)
-  const nodeRef = useRef<HTMLElement | null>(null)
-
-  const attachActionRef = useCallback(
-    (node: HTMLElement | null) => {
-      focusContext?.setActionElement(node, nodeRef.current)
-      nodeRef.current = node
-    },
-    [focusContext],
-  )
-
+  const attachActionRef = useFocusRegistration("setActionElement")
   const mergedRef = useMergedRefs(attachActionRef, ref)
 
   return <Button ref={mergedRef} data-alert-drawer-action="" {...props} />
@@ -439,17 +417,7 @@ function AlertDrawerCancel({
   ref,
   ...props
 }: AlertDrawerCancelProps) {
-  const focusContext = use(AlertDrawerFocusContext)
-  const nodeRef = useRef<HTMLElement | null>(null)
-
-  const attachCancelRef = useCallback(
-    (node: HTMLElement | null) => {
-      focusContext?.setCancelElement(node, nodeRef.current)
-      nodeRef.current = node
-    },
-    [focusContext],
-  )
-
+  const attachCancelRef = useFocusRegistration("setCancelElement")
   const mergedRef = useMergedRefs(attachCancelRef, ref)
   const resolvedClassName =
     typeof className === "function"

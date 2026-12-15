@@ -150,6 +150,14 @@ const OWNER_ICON = <UsersIcon aria-hidden="true" />
 const REGION_ICON = <GlobeIcon aria-hidden="true" />
 const ENVIRONMENT_ICON = <LayersIcon aria-hidden="true" />
 
+function renderOption(item: FacetOption<string>) {
+  return (
+    <FacetedFilterItem key={item.value} value={item.value} count={item.count}>
+      {item.label}
+    </FacetedFilterItem>
+  )
+}
+
 function CustomLabelTrigger() {
   const { state } = useFacetedFilter()
 
@@ -239,17 +247,7 @@ export function FacetedFilterDemo() {
           <FacetedFilterContent className="w-64">
             <FacetedFilterInput placeholder="Filter labels…" />
             <FacetedFilterSelectAll />
-            <FacetedFilterList>
-              {(item) => (
-                <FacetedFilterItem
-                  key={item.value}
-                  value={item.value}
-                  count={item.count}
-                >
-                  {item.label}
-                </FacetedFilterItem>
-              )}
-            </FacetedFilterList>
+            <FacetedFilterList>{renderOption}</FacetedFilterList>
             <FacetedFilterEmpty>No matching labels.</FacetedFilterEmpty>
             <FacetedFilterFooter />
           </FacetedFilterContent>
@@ -272,17 +270,7 @@ export function FacetedFilterDemo() {
                 Searchless single-select requiring 1 active value.
               </FacetedFilterDescription>
             </FacetedFilterHeader>
-            <FacetedFilterList>
-              {(item) => (
-                <FacetedFilterItem
-                  key={item.value}
-                  value={item.value}
-                  count={item.count}
-                >
-                  {item.label}
-                </FacetedFilterItem>
-              )}
-            </FacetedFilterList>
+            <FacetedFilterList>{renderOption}</FacetedFilterList>
             <FacetedFilterFooter />
           </FacetedFilterContent>
         </FacetedFilter>
@@ -309,17 +297,7 @@ export function FacetedFilterDemo() {
               </FacetedFilterDescription>
             </FacetedFilterHeader>
             <FacetedFilterInput placeholder="Filter owners or @handle…" />
-            <FacetedFilterList>
-              {(item) => (
-                <FacetedFilterItem
-                  key={item.value}
-                  value={item.value}
-                  count={item.count}
-                >
-                  {item.label}
-                </FacetedFilterItem>
-              )}
-            </FacetedFilterList>
+            <FacetedFilterList>{renderOption}</FacetedFilterList>
             <FacetedFilterEmpty>No matching owners.</FacetedFilterEmpty>
             <FacetedFilterFooter>
               <FacetedFilterClear />
@@ -342,17 +320,7 @@ export function FacetedFilterDemo() {
             <FacetedFilterTriggerClear aria-label="Clear Region" />
           </FacetedFilterTriggerGroup>
           <FacetedFilterContent className="w-60">
-            <FacetedFilterList>
-              {(item) => (
-                <FacetedFilterItem
-                  key={item.value}
-                  value={item.value}
-                  count={item.count}
-                >
-                  {item.label}
-                </FacetedFilterItem>
-              )}
-            </FacetedFilterList>
+            <FacetedFilterList>{renderOption}</FacetedFilterList>
           </FacetedFilterContent>
         </FacetedFilter>
       </div>
@@ -376,17 +344,7 @@ export function FacetedFilterDemo() {
           </FacetedFilterHeader>
           <FacetedFilterInput placeholder="Filter environment…" />
           <FacetedFilterSelectAll />
-          <FacetedFilterList>
-            {(item) => (
-              <FacetedFilterItem
-                key={item.value}
-                value={item.value}
-                count={item.count}
-              >
-                {item.label}
-              </FacetedFilterItem>
-            )}
-          </FacetedFilterList>
+          <FacetedFilterList>{renderOption}</FacetedFilterList>
           <FacetedFilterEmpty>No matching environments.</FacetedFilterEmpty>
           <FacetedFilterFooter>
             <FacetedFilterClear />

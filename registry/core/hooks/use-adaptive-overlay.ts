@@ -625,7 +625,6 @@ export function useAdaptiveOverlay<
     triggerIdProp !== undefined ? triggerIdProp : activeMeta.activeTriggerId
   const activePayload = activeMeta.payload
 
-  // Track real `effectiveOpen` transitions via monotonic `transitionGeneration`
   const [openTracking, setOpenTracking] = useState<{
     readonly prevOpen: boolean
     readonly transitionGeneration: number
@@ -703,7 +702,6 @@ export function useAdaptiveOverlay<
     ? "withdrawing"
     : "idle"
 
-  // Refs synced in layout effects (never mutated during render)
   const triggerRef = useRef<HTMLElement | null>(null)
   const lastOpenTriggerRef = useRef<HTMLElement | null>(null)
   const pendingTriggerClickRef = useRef<{
@@ -730,7 +728,7 @@ export function useAdaptiveOverlay<
   const preventUnmountRequestedRef = useRef(false)
   const effectiveOpenRef = useRef(effectiveOpen)
 
-  const latestCallbacksRef = useRef({
+  const callbacks = {
     onOpenChange: onOpenChangeProp,
     onOpenChangeComplete: onOpenChangeCompleteProp,
     isControlled,
@@ -738,7 +736,8 @@ export function useAdaptiveOverlay<
     handle,
     activeTriggerId,
     activePayload,
-  })
+  }
+  const latestCallbacksRef = useRef(callbacks)
 
   const getDismissTriggerElement = useCallback((): HTMLElement | null => {
     const latest = latestCallbacksRef.current
@@ -789,15 +788,7 @@ export function useAdaptiveOverlay<
       focusSnapshot.current = null
       lastFocused.current = null
     }
-    latestCallbacksRef.current = {
-      onOpenChange: onOpenChangeProp,
-      onOpenChangeComplete: onOpenChangeCompleteProp,
-      isControlled,
-      disabled,
-      handle,
-      activeTriggerId,
-      activePayload,
-    }
+    latestCallbacksRef.current = callbacks
   })
 
   // Phase 2 of hardened S1 Surface Swap: runs synchronously after departing child
@@ -869,7 +860,6 @@ export function useAdaptiveOverlay<
     }
   }, [])
 
-  // Sync active surface/edge & controlled open into optional handle
   const committedSurface = committedResolved.surface as
     TNative | "drawer" | "sheet"
   const committedEdge = getResolvedSurfaceEdge(committedResolved)
@@ -896,7 +886,6 @@ export function useAdaptiveOverlay<
     }
   }, [acceptedTrigger, effectiveOpen, handle, isControlled, requestedTrigger])
 
-  // Seed uncontrolled defaultOpen onto handle on mount
   useEffect(() => {
     if (
       handle === undefined ||
@@ -1588,6 +1577,28 @@ export function useAdaptiveOverlay<
     [attachDefaultTriggerRef, handle, watchEditableTrigger],
   )
 
+  const hoverCardContent = useMemo<AdaptiveOverlayHoverCardContentProps>(
+    () => ({
+      ref: attachContentRef,
+      ...(deferred ? { "data-adaptive-deferred": deferred } : {}),
+      ...(swappedEntry ? { "data-adaptive-swapped": "" as const } : {}),
+    }),
+    [attachContentRef, deferred, swappedEntry],
+  )
+
+  const content = useMemo<AdaptiveOverlayContentProps>(
+    () => ({
+      ...hoverCardContent,
+      finalFocus: needsTwoPhaseSwap ? false : resolveDefaultFinalFocus,
+      ...(resolvedModal !== true ? { "data-non-modal": "" as const } : {}),
+    }),
+    [
+      hoverCardContent,
+      needsTwoPhaseSwap,
+      resolveDefaultFinalFocus,
+      resolvedModal,
+    ],
+  )
   const [getContentRef] = useState(createContentRefGetter)
 
   const getContentProps = useCallback(
@@ -1605,39 +1616,28 @@ export function useAdaptiveOverlay<
         ...rest
       } = (overrides ?? {}) as AdaptiveOverlayContentPropOverrides
 
-      const mergedRef = getContentRef(attachContentRef, callerRef)
-
-      // Phase 1 withdrawal: pass `finalFocus: false` so departing FloatingFocusManager
-      // updates `returnFocusRef.current = false` before Phase 2 unmounts it.
-      const resolvedFinalFocus: AdaptiveOverlayFinalFocus = needsTwoPhaseSwap
-        ? false
-        : userFinalFocus === false
+      // During withdrawal the departing FloatingFocusManager needs finalFocus=false
+      // before it unmounts, even when the caller supplied a destination.
+      const finalFocus: AdaptiveOverlayFinalFocus =
+        content.finalFocus === false || userFinalFocus === false
           ? false
-          : (interactionType) =>
-              resolveFallbackFinalFocusTarget(userFinalFocus, interactionType)
+          : userFinalFocus === undefined
+            ? content.finalFocus
+            : (interactionType) =>
+                resolveFallbackFinalFocusTarget(userFinalFocus, interactionType)
 
       return {
         ...rest,
-        ref: mergedRef,
-        finalFocus: resolvedFinalFocus,
-        ...(deferred ? { "data-adaptive-deferred": deferred } : {}),
-        ...(swappedEntry ? { "data-adaptive-swapped": "" as const } : {}),
-        ...(resolvedModal !== true ? { "data-non-modal": "" as const } : {}),
+        ...content,
+        ref: getContentRef(content.ref, callerRef),
+        finalFocus,
       } as Omit<
         TProps,
         "ref" | "finalFocus" | "data-adaptive-swapped" | "data-non-modal"
       > &
         AdaptiveOverlayContentProps
     },
-    [
-      attachContentRef,
-      getContentRef,
-      deferred,
-      needsTwoPhaseSwap,
-      resolveFallbackFinalFocusTarget,
-      resolvedModal,
-      swappedEntry,
-    ],
+    [content, getContentRef, resolveFallbackFinalFocusTarget],
   )
 
   const root = getRootProps()
@@ -1648,32 +1648,6 @@ export function useAdaptiveOverlay<
     }),
     [attachDefaultTriggerRef, handleDefaultTriggerClick],
   )
-  const content = useMemo<AdaptiveOverlayContentProps>(
-    () => ({
-      ref: attachContentRef,
-      finalFocus: needsTwoPhaseSwap ? false : resolveDefaultFinalFocus,
-      ...(deferred ? { "data-adaptive-deferred": deferred } : {}),
-      ...(swappedEntry ? { "data-adaptive-swapped": "" as const } : {}),
-      ...(resolvedModal !== true ? { "data-non-modal": "" as const } : {}),
-    }),
-    [
-      attachContentRef,
-      deferred,
-      needsTwoPhaseSwap,
-      resolveDefaultFinalFocus,
-      resolvedModal,
-      swappedEntry,
-    ],
-  )
-  const hoverCardContent = useMemo<AdaptiveOverlayHoverCardContentProps>(
-    () => ({
-      ref: attachContentRef,
-      ...(deferred ? { "data-adaptive-deferred": deferred } : {}),
-      ...(swappedEntry ? { "data-adaptive-swapped": "" as const } : {}),
-    }),
-    [attachContentRef, deferred, swappedEntry],
-  )
-
   return {
     isHoverPreview: hoverOnly,
     confirmIntent,

@@ -274,7 +274,6 @@ export function useAdaptiveSelection<
     ? (options.value as T | null)
     : uncontrolledSingle
 
-  // Track last non-null value during render when controlled value updates
   const effectiveLastNonNull: T | null =
     rawControlled !== null
       ? rawControlled
@@ -290,7 +289,6 @@ export function useAdaptiveSelection<
         ? null
         : effectiveLastNonNull
 
-  // Reconcile accordion array when controlled value changes externally
   const [prevControlledValue, setPrevControlledValue] = useState<
     T | null | undefined
   >(isControlled ? rawControlled : undefined)
@@ -312,7 +310,7 @@ export function useAdaptiveSelection<
     }
   }
 
-  const latestRef = useRef({
+  const snapshot = {
     emptyPolicy,
     multiPolicy,
     isControlled,
@@ -325,23 +323,11 @@ export function useAdaptiveSelection<
           details: AdaptiveSelectionChangeEventDetails,
         ) => void)
       | undefined,
-  })
+  }
+  const latestRef = useRef(snapshot)
 
   useIsomorphicLayoutEffect(() => {
-    latestRef.current = {
-      emptyPolicy,
-      multiPolicy,
-      isControlled,
-      resolvedSingle,
-      effectiveLastNonNull,
-      accordionValues: accordionValuesState,
-      onValueChange: options.onValueChange as
-        | ((
-            value: T | null,
-            details: AdaptiveSelectionChangeEventDetails,
-          ) => void)
-        | undefined,
-    }
+    latestRef.current = snapshot
   })
 
   const commitSingleSelection = useCallback(

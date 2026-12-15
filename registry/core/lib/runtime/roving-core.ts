@@ -75,7 +75,7 @@ export interface ResolveLinearRovingOptions {
 const DEFAULT_PAGE_STEP = 10
 
 /** Use -1 for no active item, including stale indices after the list shrinks. */
-export function normalizeRovingIndex(index: number, length: number): number {
+function normalizeRovingIndex(index: number, length: number): number {
   if (!Number.isInteger(index) || index < 0 || index >= length) {
     return -1
   }
@@ -463,26 +463,19 @@ export function findCyclicalCollatorMatch(
 }
 
 /**
- * Owns the clock and query for a single matcher. A policy can ignore a key
- * (null), consume it and save its query, or reject it and clear the query.
+ * Creates a zero-timer text typeahead matcher using a cached `Intl.Collator`,
+ * NFC accent-insensitive prefix matching, repeated-character cycling, and
+ * mid-query `Space` handling.
  */
-export function createBufferedTypeaheadMatcher(
-  options: CreateTextTypeaheadMatcherOptions | undefined,
-  defaultTimeoutMs: number,
-  resolve: (input: {
-    readonly key: string
-    readonly labels: readonly string[]
-    readonly safeIndex: number
-    readonly prevBuffer: string
-    readonly collator: Intl.Collator
-  }) => TypeaheadMatchResult | null,
+export function createTextTypeaheadMatcher(
+  options?: CreateTextTypeaheadMatcherOptions,
 ): TypeaheadMatcher {
   const collator = getTypeaheadCollator(options?.locale)
   const rawTimeout = options?.timeoutMs
   const timeoutMs =
     rawTimeout !== undefined && Number.isFinite(rawTimeout) && rawTimeout > 0
       ? rawTimeout
-      : defaultTimeoutMs
+      : DEFAULT_TEXT_TYPEAHEAD_TIMEOUT_MS
   const now = options?.now ?? Date.now
 
   let buffer = ""
@@ -514,21 +507,34 @@ export function createBufferedTypeaheadMatcher(
     }
 
     const timestamp = now()
-    const result = resolve({
-      key,
+    const safeIndex = normalizeRovingIndex(currentIndex, labels.length)
+    const prevBuffer = readActiveBuffer(timestamp)
+    if (key === " " && prevBuffer.length === 0)
+      return UNCONSUMED_TYPEAHEAD_RESULT
+
+    const cycle =
+      key !== " " &&
+      prevBuffer.length > 0 &&
+      prevBuffer !== " " &&
+      isPrintableTypeaheadKey(prevBuffer) &&
+      collator.compare(prevBuffer.normalize("NFC"), key.normalize("NFC")) === 0
+    const query = cycle ? key : prevBuffer + key
+    const startIndex = cycle
+      ? (safeIndex + 1) % labels.length
+      : Math.max(0, safeIndex)
+    const matchedIndex = findCyclicalCollatorMatch(
       labels,
-      safeIndex: normalizeRovingIndex(currentIndex, labels.length),
-      prevBuffer: readActiveBuffer(timestamp),
+      query,
+      startIndex,
       collator,
-    })
-    if (result === null) return UNCONSUMED_TYPEAHEAD_RESULT
-    if (result.consumed) {
-      buffer = result.query
-      lastTimestamp = timestamp
-    } else {
+    )
+    if (key === " " && matchedIndex === -1) {
       reset()
+      return UNCONSUMED_TYPEAHEAD_RESULT
     }
-    return result
+    buffer = query
+    lastTimestamp = timestamp
+    return { matchedIndex, consumed: true, query }
   }
 
   return {
@@ -542,60 +548,4 @@ export function createBufferedTypeaheadMatcher(
     },
     reset,
   }
-}
-
-/**
- * Creates a zero-timer text typeahead matcher using a cached `Intl.Collator`,
- * NFC accent-insensitive prefix matching, repeated-character cycling, and
- * mid-query `Space` handling.
- */
-export function createTextTypeaheadMatcher(
-  options?: CreateTextTypeaheadMatcherOptions,
-): TypeaheadMatcher {
-  return createBufferedTypeaheadMatcher(
-    options,
-    DEFAULT_TEXT_TYPEAHEAD_TIMEOUT_MS,
-    ({ key, labels, safeIndex, prevBuffer, collator }) => {
-      if (key === " ") {
-        if (prevBuffer.length === 0) {
-          return UNCONSUMED_TYPEAHEAD_RESULT
-        }
-        const candidateQuery = `${prevBuffer} `
-        const startIndex = safeIndex >= 0 ? safeIndex : 0
-        const matchedIndex = findCyclicalCollatorMatch(
-          labels,
-          candidateQuery,
-          startIndex,
-          collator,
-        )
-        if (matchedIndex !== -1) {
-          return { matchedIndex, consumed: true, query: candidateQuery }
-        }
-        return UNCONSUMED_TYPEAHEAD_RESULT
-      }
-
-      const isRepeatedSingleChar =
-        prevBuffer.length > 0 &&
-        prevBuffer !== " " &&
-        isPrintableTypeaheadKey(prevBuffer) &&
-        collator.compare(prevBuffer.normalize("NFC"), key.normalize("NFC")) ===
-          0
-      const query = isRepeatedSingleChar ? key : prevBuffer + key
-
-      let startIndex = 0
-      if (safeIndex !== -1) {
-        startIndex = isRepeatedSingleChar
-          ? (safeIndex + 1) % labels.length
-          : safeIndex
-      }
-
-      const matchedIndex = findCyclicalCollatorMatch(
-        labels,
-        query,
-        startIndex,
-        collator,
-      )
-      return { matchedIndex, consumed: true, query }
-    },
-  )
 }
