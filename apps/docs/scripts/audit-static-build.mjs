@@ -8,6 +8,7 @@ import {
   isIndexableSite,
   resolveSiteConfigFromEnv,
 } from "../src/lib/site-config-core.mjs"
+import { sameRegistryDependencyName } from "../src/lib/catalog/registry-dependency.ts"
 import {
   auditBuiltCssThemeTokens,
   extractLinkedAssetStylesheets,
@@ -280,30 +281,6 @@ function parseHeadersRules(content) {
 
 function isPlainRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value)
-}
-
-function extractSameRegistryDepName(dep, siteConfig) {
-  if (typeof dep !== "string" || dep.length === 0) {
-    return null
-  }
-  const cleanOrigin = siteConfig.registryOrigin.replace(/\/+$/, "")
-  const originPrefix = `${cleanOrigin}/r/`
-  if (dep.startsWith(originPrefix) && dep.endsWith(".json")) {
-    return dep.slice(originPrefix.length, -".json".length)
-  }
-
-  const depPrefix = siteConfig.registryDepPrefix.replace(/\/+$/, "")
-  if (
-    (depPrefix.startsWith("http://") || depPrefix.startsWith("https://")) &&
-    dep.startsWith(`${depPrefix}/`) &&
-    dep.endsWith(".json")
-  ) {
-    return dep.slice(`${depPrefix}/`.length, -".json".length)
-  }
-  if (depPrefix.startsWith("@") && dep.startsWith(`${depPrefix}/`)) {
-    return dep.slice(`${depPrefix}/`.length)
-  }
-  return null
 }
 
 function validateRegistryItemPayload(parsed, expectedName, relPosix, errors) {
@@ -640,7 +617,7 @@ function auditDependencies(item, source, emitted, siteConfig, errors) {
     return
   }
   for (const dep of dependencies) {
-    const name = extractSameRegistryDepName(dep, siteConfig)
+    const name = sameRegistryDependencyName(dep, siteConfig)
     if (name && !emitted.has(name))
       errors.push(
         `Unresolved same-registry dependency "${dep}" in ${source}: missing /r/${name}.json`,

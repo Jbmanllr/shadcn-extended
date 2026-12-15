@@ -279,7 +279,7 @@ export function remarkExpandMdx(
       ...Object.entries(itemsByName),
     ])
     return collectTransitiveDependencies(itemName, sourceGraph, {
-      published: true,
+      publishedSite: siteConfig,
     })
   }
 

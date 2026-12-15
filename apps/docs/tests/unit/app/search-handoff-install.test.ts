@@ -31,6 +31,7 @@ import {
   formatRegistryCssTree,
   getOwnRecordValue,
 } from "../../../src/lib/catalog/installation"
+import { resolveSiteConfig } from "../../../src/lib/site-config"
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url))
 const docsRoot = path.resolve(currentDir, "../../..")
@@ -109,12 +110,22 @@ describe("astra:F8 — transitive dependencies for non-component items & manifes
     expect(cssText).toContain("animation: none;")
   })
 
-  it.each(["catalog", "sources"])(
+  it.each([
+    ["catalog", undefined],
+    ["sources", undefined],
+    ["sources with a custom prefix", "https://example.org/registry"],
+  ])(
     "emits hook and overlay prerequisites and CSS from %s",
-    async (input) => {
+    async (input, prefix) => {
       const shell = REGISTRY_SOURCES["drawer-keyboard-shell"]!
       const sourcesWithCss = {
         ...REGISTRY_SOURCES,
+        ...(prefix && {
+          "alert-drawer": {
+            ...REGISTRY_SOURCES["alert-drawer"]!,
+            registryDependencies: [`${prefix}/drawer-keyboard-shell.json`],
+          },
+        }),
         "drawer-keyboard-shell": {
           ...shell,
           dependencies: [...shell.dependencies, "source-only-package"],
@@ -123,7 +134,10 @@ describe("astra:F8 — transitive dependencies for non-component items & manifes
       }
 
       const transformer = remarkExpandMdx({
-        ...(input === "sources"
+        siteConfig: prefix
+          ? resolveSiteConfig({ REGISTRY_DEP_PREFIX: prefix })
+          : undefined,
+        ...(input !== "catalog"
           ? { catalogItems: [], catalogComponentsByName: {} }
           : {}),
         sources: sourcesWithCss,
@@ -175,7 +189,7 @@ describe("astra:F8 — transitive dependencies for non-component items & manifes
       expect(alertDrawerResult.markdown).toContain("data-non-modal")
       expect(alertDrawerResult.markdown).toContain("prefers-reduced-motion")
       expect(alertDrawerResult.markdown.includes("`source-only-package`")).toBe(
-        input === "sources",
+        input !== "catalog",
       )
       const blocks = alertDrawerResult.node.attributes.find(
         (a) => a.name === "cssBlocksJson",
