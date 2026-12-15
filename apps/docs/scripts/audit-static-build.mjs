@@ -7,8 +7,8 @@ import { validatePngBuffer } from "../src/lib/seo/png-validator.ts"
 import {
   isIndexableSite,
   resolveSiteConfigFromEnv,
+  sameRegistryDependencyName,
 } from "../src/lib/site-config-core.mjs"
-import { sameRegistryDependencyName } from "../src/lib/catalog/registry-dependency.ts"
 import {
   auditBuiltCssThemeTokens,
   extractLinkedAssetStylesheets,

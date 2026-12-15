@@ -4,10 +4,6 @@ import { renderToString } from "react-dom/server"
 import { expect } from "vitest"
 import { cdp, page, server, userEvent } from "vitest/browser"
 
-/**
- * Returns `true` when the active Vitest Browser Mode instance runs on Chromium
- * and exposes the Chromium DevTools Protocol (`server.browser === "chromium"`).
- */
 export function supportsCdp(): boolean {
   return server.browser === "chromium"
 }
@@ -29,10 +25,6 @@ export async function pressTab(
   await userEvent.tab(options)
 }
 
-/**
- * Returns `true` when the active browser engine supports Layout Instability
- * (`layout-shift`) entries via `PerformanceObserver.supportedEntryTypes`.
- */
 export function supportsLayoutShiftObserver(): boolean {
   return (
     typeof PerformanceObserver !== "undefined" &&
@@ -41,9 +33,6 @@ export function supportsLayoutShiftObserver(): boolean {
   )
 }
 
-/**
- * Waits for `ms` milliseconds using `setTimeout`.
- */
 export function waitMs(ms: number): Promise<void> {
   return new Promise((resolve) => {
     setTimeout(resolve, ms)
@@ -66,9 +55,6 @@ export function getTransformTranslate(element: Element): {
   return { x: matrix.e, y: matrix.f }
 }
 
-/**
- * Waits for `count` consecutive `requestAnimationFrame` ticks.
- */
 export function nextFrames(count = 3): Promise<void> {
   return new Promise((resolve) => {
     let remaining = count
@@ -102,7 +88,7 @@ export async function resetEmulation(): Promise<void> {
   await session.send("Emulation.setEmulatedMedia", { features: [] })
 }
 
-export interface SafeAreaInsetsOverride {
+interface SafeAreaInsetsOverride {
   readonly top?: number
   readonly left?: number
   readonly bottom?: number
@@ -149,7 +135,7 @@ export async function emulateReducedMotion(
   return true
 }
 
-export interface EmulateCoarseTouchOptions {
+interface EmulateCoarseTouchOptions {
   /** Also call `page.viewport(width, height)` before applying CDP metrics. Defaults to `true`. */
   readonly setViewport?: boolean
   /** Number of animation frames to wait after enabling emulation. Defaults to `2`. */
@@ -194,9 +180,6 @@ export async function emulateCoarseTouch(
   return true
 }
 
-/**
- * Resets emulation to a fine-pointer desktop viewport.
- */
 export async function emulateFineDesktop(
   width = 1280,
   height = 800,
@@ -233,7 +216,7 @@ export async function dispatchTouchTapAt(x: number, y: number): Promise<void> {
   })
 }
 
-export interface DispatchTouchTapOptions {
+interface DispatchTouchTapOptions {
   /** Enable CDP touch emulation before tapping. Defaults to `true`. */
   readonly enableTouch?: boolean
   /** Override mobile 390x844 device metrics before tapping. Defaults to `false`. */
@@ -314,7 +297,7 @@ export async function tapOverflowTrigger(button: Element) {
   }
 }
 
-export interface DispatchTouchDragFromPointOptions {
+interface DispatchTouchDragFromPointOptions {
   /** Number of intermediate `touchMove` steps. Defaults to `8`. */
   readonly steps?: number
   /** Enable CDP touch emulation before dispatching touch events. Defaults to `false`. */
@@ -384,7 +367,7 @@ async function dispatchTouchDragFromPoint(
   }
 }
 
-export interface DispatchTouchDragOptions extends DispatchTouchDragFromPointOptions {
+interface DispatchTouchDragOptions extends DispatchTouchDragFromPointOptions {
   /** Clamp the starting Y offset from the top of the element (e.g. `32` for top-edge drag handles). */
   readonly maxStartYOffset?: number
 }
@@ -413,7 +396,7 @@ export async function dispatchTouchDrag(
   await dispatchTouchDragFromPoint(startX, startY, dx, dy, dragOptions)
 }
 
-export interface DispatchPointerDragFromPointOptions {
+interface DispatchPointerDragFromPointOptions {
   /** Number of intermediate `mouseMoved` steps. Defaults to `10`. */
   readonly steps?: number
   /** Extra animation frames to wait after `mouseReleased`. Defaults to `4`. */
@@ -481,7 +464,7 @@ export async function dispatchPointerDragFromPoint(
   }
 }
 
-export interface DispatchVerticalSwipeDismissOptions {
+interface DispatchVerticalSwipeDismissOptions {
   /** Enable CDP touch emulation before dispatching touch events. Defaults to `false`. */
   readonly enableTouch?: boolean
   /** Clamp the starting Y offset from the top of `element`. Defaults to `48`. */
@@ -729,88 +712,6 @@ export function expectFocusRingUnclipped(
   }
 }
 
-function parseAlphaToken(rawToken: string): number {
-  const token = rawToken.trim().toLowerCase()
-  if (token === "none") {
-    return 0
-  }
-  if (token.endsWith("%")) {
-    const parsed = Number.parseFloat(token.slice(0, -1))
-    return Number.isFinite(parsed) ? Math.min(1, Math.max(0, parsed / 100)) : 1
-  }
-  const parsed = Number.parseFloat(token)
-  return Number.isFinite(parsed) ? Math.min(1, Math.max(0, parsed)) : 1
-}
-
-/**
- * Extracts the normalized `[0, 1]` alpha channel from a computed CSS color
- * string, handling `"transparent"`, legacy comma-separated `rgba`/`hsla`,
- * CSS Color 4 slash-alpha (`rgb(... / a)`, `oklch(... / a)`, `color(... / a)`),
- * percentage alpha, and `#rgba`/`#rrggbbaa` hex forms.
- */
-function parseComputedColorAlpha(color: string): number {
-  const trimmed = color.trim().toLowerCase()
-  if (trimmed === "" || trimmed === "transparent") {
-    return 0
-  }
-
-  if (trimmed.startsWith("#")) {
-    const hex = trimmed.slice(1)
-    if (hex.length === 4) {
-      const parsed = Number.parseInt(hex[3] + hex[3], 16)
-      return Number.isFinite(parsed) ? parsed / 255 : 1
-    }
-    if (hex.length === 8) {
-      const parsed = Number.parseInt(hex.slice(6, 8), 16)
-      return Number.isFinite(parsed) ? parsed / 255 : 1
-    }
-    return 1
-  }
-
-  const fnMatch = /^[a-z0-9-]+\((.+)\)$/.exec(trimmed)
-  if (fnMatch === null) {
-    return 1
-  }
-  const args = fnMatch[1] ?? ""
-
-  const slashIndex = args.lastIndexOf("/")
-  if (slashIndex !== -1) {
-    return parseAlphaToken(args.slice(slashIndex + 1))
-  }
-
-  const commaParts = args.split(",")
-  if (commaParts.length === 4) {
-    return parseAlphaToken(commaParts[3] ?? "")
-  }
-
-  return 1
-}
-
-/**
- * Asserts that a checkbox/selection indicator element renders a visible
- * non-transparent fill when `expectedChecked` is `true`, or a transparent
- * background (`alpha === 0`) when `false`.
- */
-export function expectVisuallyChecked(
-  indicatorEl: HTMLElement,
-  expectedChecked: boolean,
-): void {
-  const { backgroundColor } = getComputedStyle(indicatorEl)
-  const isTransparent = parseComputedColorAlpha(backgroundColor) === 0
-
-  if (expectedChecked) {
-    expect(
-      isTransparent,
-      `Expected visually checked fill, got transparent backgroundColor="${backgroundColor}"`,
-    ).toBe(false)
-  } else {
-    expect(
-      isTransparent,
-      `Expected transparent unchecked background, got backgroundColor="${backgroundColor}"`,
-    ).toBe(true)
-  }
-}
-
 /**
  * Asserts that a vertical `<Separator>` renders with `align-self: center`,
  * visible height (`>= 8px`), and vertical center alignment within `tolerancePx`
@@ -881,13 +782,13 @@ export async function scrollWindowTo(top: number, frames = 3): Promise<void> {
   await nextFrames(frames)
 }
 
-export interface WithHydratedRootContext {
+interface WithHydratedRootContext {
   readonly container: HTMLDivElement
   readonly root: Root
   readonly ssrHtml: string
 }
 
-export interface WithHydratedRootOptions {
+interface WithHydratedRootOptions {
   /** Number of animation frames to wait after calling `hydrateRoot`. Defaults to `3`. */
   readonly settleFrames?: number
   /** Optional callback invoked after SSR markup is appended to `document.body` and before `hydrateRoot` runs. */

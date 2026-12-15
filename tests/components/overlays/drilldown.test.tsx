@@ -126,7 +126,6 @@ describe("Drilldown browser contracts", () => {
       .element(page.getByRole("dialog", { name: "Dialog Settings" }))
       .toBeVisible()
 
-    // Push depth 0 -> 1
     await page.getByRole("button", { name: "Notifications" }).click()
     const backToSettings = page.getByRole("button", { name: "Settings" })
     await expect.element(backToSettings).toBeVisible()
@@ -139,7 +138,6 @@ describe("Drilldown browser contracts", () => {
     expect(backRect.width).toBeGreaterThanOrEqual(44)
     expect(backRect.height).toBeGreaterThanOrEqual(44)
 
-    // Push depth 1 -> 2
     await page.getByRole("button", { name: "Quiet Hours" }).click()
     const backToNotifications = page.getByRole("button", {
       name: "Notifications",
@@ -152,7 +150,6 @@ describe("Drilldown browser contracts", () => {
     const axeResults = await runAxe(document.body)
     expect(axeResults.violations).toEqual([])
 
-    // Escape at depth 2 -> pops to depth 1, Dialog remains open, focus returns to Quiet Hours trigger
     await userEvent.keyboard("{Escape}")
     const quietTrigger = page.getByRole("button", { name: "Quiet Hours" })
     await expect.element(quietTrigger).toBeVisible()
@@ -161,7 +158,6 @@ describe("Drilldown browser contracts", () => {
       .toBeVisible()
     await expect.poll(() => document.activeElement).toBe(quietTrigger.element())
 
-    // Escape at depth 1 -> pops to depth 0, Dialog remains open, focus returns to Notifications trigger
     await userEvent.keyboard("{Escape}")
     const notificationsTrigger = page.getByRole("button", {
       name: "Notifications",
@@ -171,7 +167,6 @@ describe("Drilldown browser contracts", () => {
       .poll(() => document.activeElement)
       .toBe(notificationsTrigger.element())
 
-    // Escape at depth 0 -> closes Dialog
     await userEvent.keyboard("{Escape}")
     await expect
       .element(page.getByRole("dialog", { name: "Dialog Settings" }))
@@ -272,14 +267,12 @@ describe("Drilldown browser contracts", () => {
       .element(page.getByRole("dialog", { name: "Drawer Settings" }))
       .toBeVisible()
 
-    // Drill down to depth 2
     await page.getByRole("button", { name: "Notifications" }).click()
     await page.getByRole("button", { name: "Quiet Hours" }).click()
     await expect
       .element(page.getByText("Muted between 22:00 and 07:00."))
       .toBeVisible()
 
-    // Escape pops depth 2 -> 1 while keeping Drawer open
     await userEvent.keyboard("{Escape}")
     await expect
       .element(page.getByRole("button", { name: "Quiet Hours" }))
@@ -288,13 +281,11 @@ describe("Drilldown browser contracts", () => {
       .element(page.getByRole("dialog", { name: "Drawer Settings" }))
       .toBeVisible()
 
-    // Close Drawer while at depth 1 -> resets to root after close completes
     await page.getByRole("button", { name: "Done" }).click()
     await expect
       .element(page.getByRole("dialog", { name: "Drawer Settings" }))
       .not.toBeInTheDocument()
 
-    // Reopen Drawer -> back at root view
     await page.getByRole("button", { name: "Open Drawer Settings" }).click()
     await expect
       .element(page.getByRole("button", { name: "Notifications" }))
@@ -422,7 +413,6 @@ describe("Drilldown browser contracts", () => {
       </StrictMode>,
     )
 
-    // Open on base (<Drawer>) and navigate to depth 1 ("notifications")
     await page.getByRole("button", { name: "Open Adaptive Settings" }).click()
     await expect
       .element(page.getByRole("dialog", { name: "Adaptive Drawer Settings" }))
@@ -432,12 +422,10 @@ describe("Drilldown browser contracts", () => {
       .element(page.getByRole("button", { name: "Quiet Hours" }))
       .toBeVisible()
 
-    // Live breakpoint swap Drawer -> Dialog while open at depth 1
     await page.viewport(1280, 900)
     await expect
       .element(page.getByRole("dialog", { name: "Adaptive Dialog Settings" }))
       .toBeVisible()
-    // Active sub-view ("notifications", depth 1) is preserved on incoming Dialog
     await expect
       .element(page.getByRole("button", { name: "Quiet Hours" }))
       .toBeVisible()
@@ -477,7 +465,6 @@ describe("Drilldown browser contracts", () => {
       .poll(() => document.activeElement)
       .toBe(notificationsTrigger.element())
 
-    // Second Escape at depth 0 closes incoming Dialog
     await userEvent.keyboard("{Escape}")
     await expect
       .element(page.getByRole("dialog", { name: "Adaptive Dialog Settings" }))
@@ -552,7 +539,6 @@ describe("Drilldown browser contracts", () => {
     expect(forwardView?.getAttribute("data-direction")).toBe("forward")
     expect(forwardView?.getAnimations().length ?? 0).toBeGreaterThan(0)
 
-    // Keyboard interaction clears pointer focus suppression
     await userEvent.keyboard("{Escape}")
     const notificationsTrigger = page.getByRole("button", {
       name: "Notifications",

@@ -84,7 +84,6 @@ describe("ScrollProgress browser behavior", () => {
     const maxScroll = scroller!.scrollHeight - scroller!.clientHeight
     expect(maxScroll).toBeGreaterThan(200)
 
-    // Scroll to 50% across several steps and verify 0 React re-renders
     for (const ratio of [0.15, 0.3, 0.5]) {
       scroller!.scrollTop = Math.round(maxScroll * ratio)
       scroller!.dispatchEvent(new Event("scroll"))
@@ -133,7 +132,6 @@ describe("ScrollProgress browser behavior", () => {
     expect(bar.getAttribute("data-orientation")).toBe("vertical")
     expect(barFill.style.scale).toContain("1 0.5")
 
-    // Scroll to 100%
     scroller!.scrollTop = maxScroll
     scroller!.dispatchEvent(new Event("scroll"))
     await nextFrames(2)
@@ -169,13 +167,11 @@ describe("ScrollProgress browser behavior", () => {
     )!
     expect(valueEl.textContent).toBe("100%")
 
-    // onProgress callback telemetry updates imperatively
     const telemetryEl = document.querySelector<HTMLElement>(
       '[data-slot="scroll-progress-demo-telemetry"]',
     )!
     expect(telemetryEl.textContent).toContain("100%")
 
-    // Switch through all remaining edges (bottom, left, right)
     for (const edge of ["bottom", "left", "right"] as const) {
       await page.getByRole("button", { name: edge, exact: true }).click()
       await nextFrames(2)
@@ -186,7 +182,6 @@ describe("ScrollProgress browser behavior", () => {
       ).toBe(edge)
     }
 
-    // Switch presentation from explicit progressbar to decorative (role="presentation" aria-hidden="true")
     expect(
       document
         .querySelector('[data-slot="scroll-progress-bar"]')
@@ -207,7 +202,6 @@ describe("ScrollProgress browser behavior", () => {
         ?.getAttribute("role"),
     ).toBe("progressbar")
 
-    // Switch format while scrolled to bottom: updates cleanly to custom chapter readout
     await page.getByRole("button", { name: "Chapters" }).click()
     await nextFrames(2)
     expect(valueEl.textContent).toBe("4/4")
@@ -215,7 +209,6 @@ describe("ScrollProgress browser behavior", () => {
     await nextFrames(2)
     expect(valueEl.textContent).toBe("100%")
 
-    // Switch scroll range to custom Intro (0..160px) while scrolled partway
     scroller.scrollTop = 80
     scroller.dispatchEvent(new Event("scroll"))
     await nextFrames(2)
@@ -562,7 +555,6 @@ describe("ScrollProgress browser behavior", () => {
     const view = await render(<NotificationHarness tick={0} height={600} />)
     try {
       await nextFrames(3)
-      // Exact initial notification count: 1 active, 0 disabled, 0 null container
       expect(rootSpy).toHaveBeenCalledTimes(1)
       expect(childSpy).toHaveBeenCalledTimes(1)
       expect(disabledRootSpy).toHaveBeenCalledTimes(0)
@@ -578,7 +570,6 @@ describe("ScrollProgress browser behavior", () => {
       expect(disabledChildSpy).toHaveBeenCalledTimes(0)
       expect(nullContainerSpy).toHaveBeenCalledTimes(0)
 
-      // Legitimate content resize still notifies active provider and child
       await view.rerender(<NotificationHarness tick={2} height={1000} />)
       await expect.poll(() => childSpy.mock.calls.length).toBeGreaterThan(1)
       expect(disabledChildSpy).toHaveBeenCalledTimes(0)
@@ -695,7 +686,6 @@ describe("ScrollProgress browser behavior", () => {
           ?.textContent,
       ).toBe("25%")
 
-      // Toggling enabled=false resets that child cleanly without detaching sibling
       await page.getByRole("button", { name: "Toggle ring" }).click()
       await nextFrames(2)
       expect(
@@ -774,7 +764,6 @@ describe("ScrollProgress browser behavior", () => {
         '[data-testid="dynamic-format-value"]',
       )!
 
-      // Scroll to 50% (200 / 400)
       scroller.scrollTop = 200
       scroller.dispatchEvent(new Event("scroll"))
       await nextFrames(2)
@@ -863,7 +852,6 @@ describe("ScrollProgress browser behavior", () => {
       scroller.dispatchEvent(new Event("scroll"))
       await nextFrames(2)
 
-      // Zero extra DOM queries during scroll
       expect(segmentQueryCount).toBe(1)
     } finally {
       qsaSpy.mockRestore()
@@ -1076,7 +1064,6 @@ describe("ScrollProgress browser behavior", () => {
         document.documentElement.scrollHeight - window.innerHeight
       expect(initialMaxScroll).toBeGreaterThan(400)
 
-      // Scroll to 50% of initial document height
       const targetY = Math.round(initialMaxScroll * 0.5)
       await scrollWindowTo(targetY, 3)
 

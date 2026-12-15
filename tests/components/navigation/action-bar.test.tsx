@@ -105,7 +105,6 @@ describe("ActionBar browser contracts", () => {
     expect(contentEl.hasAttribute("data-closed")).toBe(true)
     expect(contentEl.hasAttribute("data-open")).toBe(false)
 
-    // Selecting first item opens the bar and announces opened message once
     await page.getByRole("button", { name: "Add item" }).click()
     await expect
       .element(page.getByRole("toolbar", { name: "Bulk selection actions" }))
@@ -113,14 +112,12 @@ describe("ActionBar browser contracts", () => {
     expect(contentEl.hasAttribute("data-open")).toBe(true)
     await expect.poll(() => liveRegion.textContent).toBe("Bulk actions ready")
 
-    // Incrementing selection while open announces formatted countChanged message
     await page.getByRole("button", { name: "Add item" }).click()
     await expect.poll(() => liveRegion.textContent).toBe("2 items chosen")
 
     const axeResults = await runAxe(document.body)
     expect(axeResults.violations).toEqual([])
 
-    // Clicking ActionBarClear closes the bar and announces closed message
     await page.getByRole("button", { name: "Clear selection" }).click()
     await expect.poll(() => contentEl.hasAttribute("data-closed")).toBe(true)
     await expect.poll(() => liveRegion.textContent).toBe("Selection emptied")
@@ -189,7 +186,6 @@ describe("ActionBar browser contracts", () => {
       .toBeVisible()
     expect(reasons).toEqual([])
 
-    // Focus the external button, then move focus into the toolbar and rove with ArrowRight
     ;(openBtn.element() as HTMLButtonElement).focus()
     const archiveBtn = page.getByRole("button", { name: "Archive" })
     ;(archiveBtn.element() as HTMLButtonElement).focus()
@@ -200,12 +196,10 @@ describe("ActionBar browser contracts", () => {
     const lockedBtn = page.getByRole("button", { name: "Locked" })
     await expect.poll(() => document.activeElement).toBe(lockedBtn.element())
 
-    // ArrowRight moves to ActionBarLink
     await userEvent.keyboard("{ArrowRight}")
     const shareLink = page.getByRole("link", { name: "Share" })
     await expect.poll(() => document.activeElement).toBe(shareLink.element())
 
-    // Pressing Escape inside the bar dismisses with escape-key and restores focus to Open bar
     await userEvent.keyboard("{Escape}")
     await expect
       .poll(() =>
@@ -274,7 +268,6 @@ describe("ActionBar browser contracts", () => {
 
     let preventClear = true
 
-    // closeOnEscape={false} ignores Escape
     await userEvent.keyboard("{Escape}")
     expect(onOpenChange).not.toHaveBeenCalled()
 
@@ -292,7 +285,6 @@ describe("ActionBar browser contracts", () => {
       .element(page.getByRole("toolbar", { name: "Uncontrolled bar" }))
       .toBeVisible()
 
-    // Imperative dismiss succeeds once veto is cleared
     await page.getByRole("button", { name: "Imperative dismiss" }).click()
     expect(onOpenChange).toHaveBeenCalledTimes(2)
     expect(onOpenChange.mock.calls[1]?.[1].reason).toBe("imperative-action")
@@ -300,7 +292,6 @@ describe("ActionBar browser contracts", () => {
       .poll(() => document.querySelector('[data-status="state"]')?.textContent)
       .toBe("closed")
 
-    // Imperative setOpen(true) re-opens uncontrolled ActionBar
     await page.getByRole("button", { name: "Imperative open" }).click()
     await expect
       .element(page.getByRole("toolbar", { name: "Uncontrolled bar" }))
@@ -392,7 +383,6 @@ describe("ActionBar browser contracts", () => {
       </StrictMode>,
     )
 
-    // Open composable DropdownMenu inside ActionBarGroup on desktop
     await page.getByRole("button", { name: "More" }).click()
     await expect
       .element(page.getByRole("menuitem", { name: "Duplicate" }))
@@ -401,7 +391,6 @@ describe("ActionBar browser contracts", () => {
     const axeResults = await runPortalAxe(document.body)
     expect(axeResults.violations).toEqual([])
 
-    // Escape closes ONLY the DropdownMenu, leaving ActionBar open
     await userEvent.keyboard("{Escape}")
     await expect
       .element(page.getByRole("menuitem", { name: "Duplicate" }))
@@ -410,12 +399,10 @@ describe("ActionBar browser contracts", () => {
       .element(page.getByRole("toolbar", { name: "Overflow toolbar" }))
       .toBeVisible()
 
-    // Re-open and invoke menu item
     await page.getByRole("button", { name: "More" }).click()
     await page.getByRole("menuitem", { name: "Export CSV" }).click()
     expect(onMenuAction).toHaveBeenCalledWith("export")
 
-    // On mobile viewport, overflow adapts to Drawer + MenuList
     await page.viewport(390, 844)
     await page.getByRole("button", { name: "More" }).click()
     await expect
@@ -438,7 +425,6 @@ describe("ActionBar browser contracts", () => {
       </main>,
     )
 
-    // Desktop: selecting an item opens floating ActionBar
     await page.getByText("Q4 Launch Plan").click()
     await expect
       .element(
@@ -449,7 +435,6 @@ describe("ActionBar browser contracts", () => {
     const barAxe = await runAxe(document.body)
     expect(barAxe.violations).toEqual([])
 
-    // Open overflow menu inside ActionBarGroup
     await page.getByRole("button", { name: "More actions" }).click()
     await expect
       .element(page.getByRole("menuitem", { name: "Duplicate" }))
@@ -458,11 +443,9 @@ describe("ActionBar browser contracts", () => {
     const desktopAxe = await runPortalAxe(document.body)
     expect(desktopAxe.violations).toEqual([])
 
-    // Close overflow via Duplicate action
     await page.getByRole("menuitem", { name: "Duplicate" }).click()
     await expect.element(page.getByText(/Duplicated \(1\)/)).toBeVisible()
 
-    // Mobile: Adaptive composes compact bottom Drawer
     await page.viewport(390, 844)
     await page.getByText("Design Tokens Spec").click()
     await expect

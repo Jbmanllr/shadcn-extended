@@ -21,3 +21,8 @@ export function isIndexableSite(
 ): boolean
 
 export function resolveSiteConfigFromEnv(env?: SiteConfigEnvInput): SiteConfig
+
+export function sameRegistryDependencyName(
+  dependency: string,
+  config: Pick<SiteConfig, "registryOrigin" | "registryDepPrefix">,
+): string | null

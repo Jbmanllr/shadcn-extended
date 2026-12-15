@@ -1,5 +1,5 @@
 import { Profiler, StrictMode, useEffect, useRef, useState } from "react"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
@@ -32,9 +32,55 @@ import {
   getTransformTranslate,
   nextFrames,
   pressTab,
-  resetEmulation,
   scrollWindowTo,
 } from "../../../setup/browser-helpers"
+import { resetNavbarEnvironment } from "./navbar-environment"
+
+function installVisualViewport() {
+  const listeners = new Map<string, Set<EventListener>>()
+  const fakeVisualViewport = {
+    width: window.innerWidth,
+    height: window.innerHeight,
+    offsetTop: 0,
+    scale: 1,
+    addEventListener(type: string, listener: EventListener) {
+      let set = listeners.get(type)
+      if (!set) {
+        set = new Set()
+        listeners.set(type, set)
+      }
+      set.add(listener)
+    },
+    removeEventListener(type: string, listener: EventListener) {
+      listeners.get(type)?.delete(listener)
+    },
+  }
+
+  const emitVisualViewportResize = (insetPx: number) => {
+    fakeVisualViewport.width = window.innerWidth
+    fakeVisualViewport.height = window.innerHeight - insetPx
+    for (const listener of listeners.get("resize") ?? []) {
+      listener(new Event("resize"))
+    }
+  }
+
+  const originalVV = Object.getOwnPropertyDescriptor(window, "visualViewport")
+  Object.defineProperty(window, "visualViewport", {
+    configurable: true,
+    get: () => fakeVisualViewport,
+  })
+  return {
+    listeners,
+    emitVisualViewportResize,
+    restore() {
+      if (originalVV) {
+        Object.defineProperty(window, "visualViewport", originalVV)
+      } else {
+        Reflect.deleteProperty(window, "visualViewport")
+      }
+    },
+  }
+}
 
 function ExpandTrigger() {
   const actions = useNavbarActions()
@@ -50,13 +96,7 @@ function ExpandTrigger() {
   )
 }
 
-afterEach(async () => {
-  vi.restoreAllMocks()
-  window.scrollTo({ top: 0, behavior: "instant" })
-  await resetEmulation()
-  await page.viewport(1280, 800)
-  await nextFrames(2)
-})
+afterEach(resetNavbarEnvironment)
 
 describe("Navbar Minimizable & Keyboard Behaviors", () => {
   it("supports minimizable (iOS 26) defaults, pure CSS :has() + :first-child fallback, per-slot minimizeBehavior, compaction, indicator sync, and expand() override", async () => {
@@ -191,7 +231,6 @@ describe("Navbar Minimizable & Keyboard Behaviors", () => {
     expect(nav.hasAttribute("inert")).toBe(false)
     expect(content.hasAttribute("hidden")).toBe(false)
 
-    // Wait for width transition to compact
     await expect
       .poll(() => content.getBoundingClientRect().width)
       .toBeLessThan(140)
@@ -265,7 +304,6 @@ describe("Navbar Minimizable & Keyboard Behaviors", () => {
     expect(
       getComputedStyle(page.getByTestId("badge-0").element()).position,
     ).toBe("absolute")
-    // minimizeBehavior="keep" keeps brand and actions visible
     expect(
       getComputedStyle(page.getByTestId("min-brand").element()).display,
     ).not.toBe("none")
@@ -402,7 +440,6 @@ describe("Navbar Minimizable & Keyboard Behaviors", () => {
 
     const nav = page.getByTestId("tap-nav").element() as HTMLElement
 
-    // Scroll down to minimize
     await scrollWindowTo(120)
     await scrollWindowTo(240)
     await expect
@@ -449,7 +486,6 @@ describe("Navbar Minimizable & Keyboard Behaviors", () => {
       getComputedStyle(page.getByTestId("tab-home").element()).display,
     ).not.toBe("none")
 
-    // Clicking an expanded link navigates normally
     await userEvent.click(page.getByTestId("tab-home"))
     expect(navClickCount).toBe(1)
     window.location.hash = ""
@@ -801,38 +837,8 @@ describe("Navbar Minimizable & Keyboard Behaviors", () => {
     await page.viewport(390, 844)
     await nextFrames(2)
 
-    const listeners = new Map<string, Set<EventListener>>()
-    const fakeVisualViewport = {
-      width: window.innerWidth,
-      height: window.innerHeight,
-      offsetTop: 0,
-      scale: 1,
-      addEventListener(type: string, listener: EventListener) {
-        let set = listeners.get(type)
-        if (!set) {
-          set = new Set()
-          listeners.set(type, set)
-        }
-        set.add(listener)
-      },
-      removeEventListener(type: string, listener: EventListener) {
-        listeners.get(type)?.delete(listener)
-      },
-    }
-
-    const emitVisualViewportResize = (insetPx: number) => {
-      fakeVisualViewport.width = window.innerWidth
-      fakeVisualViewport.height = window.innerHeight - insetPx
-      for (const listener of listeners.get("resize") ?? []) {
-        listener(new Event("resize"))
-      }
-    }
-
-    const originalVV = Object.getOwnPropertyDescriptor(window, "visualViewport")
-    Object.defineProperty(window, "visualViewport", {
-      configurable: true,
-      get: () => fakeVisualViewport,
-    })
+    const { listeners, emitVisualViewportResize, restore } =
+      installVisualViewport()
 
     try {
       // 1. keyboardBehavior="none" attaches ZERO visualViewport listeners
@@ -1061,9 +1067,7 @@ describe("Navbar Minimizable & Keyboard Behaviors", () => {
 
       await unmountStrict()
     } finally {
-      if (originalVV) {
-        Object.defineProperty(window, "visualViewport", originalVV)
-      }
+      restore()
     }
   })
 
@@ -1071,38 +1075,7 @@ describe("Navbar Minimizable & Keyboard Behaviors", () => {
     await page.viewport(390, 844)
     await nextFrames(2)
 
-    const listeners = new Map<string, Set<EventListener>>()
-    const fakeVisualViewport = {
-      width: window.innerWidth,
-      height: window.innerHeight,
-      offsetTop: 0,
-      scale: 1,
-      addEventListener(type: string, listener: EventListener) {
-        let set = listeners.get(type)
-        if (!set) {
-          set = new Set()
-          listeners.set(type, set)
-        }
-        set.add(listener)
-      },
-      removeEventListener(type: string, listener: EventListener) {
-        listeners.get(type)?.delete(listener)
-      },
-    }
-
-    const emitVisualViewportResize = (insetPx: number) => {
-      fakeVisualViewport.width = window.innerWidth
-      fakeVisualViewport.height = window.innerHeight - insetPx
-      for (const listener of listeners.get("resize") ?? []) {
-        listener(new Event("resize"))
-      }
-    }
-
-    const originalVV = Object.getOwnPropertyDescriptor(window, "visualViewport")
-    Object.defineProperty(window, "visualViewport", {
-      configurable: true,
-      get: () => fakeVisualViewport,
-    })
+    const { emitVisualViewportResize, restore } = installVisualViewport()
 
     try {
       let providerRenders = 0
@@ -1228,9 +1201,7 @@ describe("Navbar Minimizable & Keyboard Behaviors", () => {
       emitVisualViewportResize(0)
       await unmount()
     } finally {
-      if (originalVV) {
-        Object.defineProperty(window, "visualViewport", originalVV)
-      }
+      restore()
     }
   })
 })

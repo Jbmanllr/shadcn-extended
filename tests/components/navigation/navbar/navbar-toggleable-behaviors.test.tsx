@@ -43,14 +43,9 @@ import {
   scrollWindowTo,
   supportsCdp,
 } from "../../../setup/browser-helpers"
+import { resetNavbarEnvironment } from "./navbar-environment"
 
-afterEach(async () => {
-  vi.restoreAllMocks()
-  window.scrollTo({ top: 0, behavior: "instant" })
-  await resetEmulation()
-  await page.viewport(1280, 800)
-  await nextFrames(2)
-})
+afterEach(resetNavbarEnvironment)
 
 function LockHolder({ locked }: { readonly locked: boolean }) {
   useBarRetractionLock(locked)
@@ -505,7 +500,6 @@ describe("Navbar Toggleable & Handle Behaviors", () => {
     await nextFrames(2)
     expect(crossBarTriggerRenders).toBe(baselineRenders)
 
-    // Imperative handle methods (minimize / reveal / close / open)
     await scrollWindowTo(120)
     bottomHandle.minimize()
     await nextFrames(2)
@@ -659,7 +653,6 @@ describe("Navbar Toggleable & Handle Behaviors", () => {
       page.getByTestId("nav-one-link").element(),
     )
 
-    // 2. Open ActionBar second, then nav-two third
     await userEvent.click(page.getByTestId("open-action-bar"))
     await nextFrames(2)
     await userEvent.click(page.getByTestId("trigger-two"))
@@ -1273,7 +1266,6 @@ describe("Navbar Toggleable & Handle Behaviors", () => {
     expect(divClose.getAttribute("role")).toBe("button")
     expect(divClose.tabIndex).toBe(0)
 
-    // Keyboard Enter on intrinsic <div /> trigger opens bar
     divTrigger.focus()
     await userEvent.keyboard("{Enter}")
     await expect
@@ -1573,7 +1565,6 @@ describe("Navbar Toggleable & Handle Behaviors", () => {
     expect(triggerEl.getAttribute("aria-controls")).toBe("el-workspace-nav")
     expect(closeEl.getAttribute("aria-controls")).toBe("el-workspace-nav")
 
-    // Switch to function-form render id
     await view.rerender(<CustomRenderIdHarness mode="function" />)
     await nextFrames(2)
     expect(

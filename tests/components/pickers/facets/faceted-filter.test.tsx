@@ -169,7 +169,6 @@ describe("FacetedFilter & FacetedFilterInline", () => {
       expect(fineRect.width).toBeGreaterThanOrEqual(24)
       expect(fineRect.height).toBeGreaterThanOrEqual(24)
 
-      // Open popover, filter by keyword, select option: popover stays open & query stays intact!
       const trigger = host.querySelector<HTMLElement>(
         '[data-testid="status-trigger"]',
       )!
@@ -190,19 +189,16 @@ describe("FacetedFilter & FacetedFilterInline", () => {
       await userEvent.click(cafeOption)
       await nextFrames(2)
 
-      // Popover stayed open and search query remained intact.
       expect(input.isConnected).toBe(true)
       expect(input.value).toBe("coffee")
       expect(cafeOption.getAttribute("aria-selected")).toBe("true")
 
-      // Open popover passes portal axe audit with zero violations.
       const popup = document.querySelector<HTMLElement>(
         '[data-faceted-filter-part="content"]',
       )!
       const openAxe = await runPortalAxe(popup)
       expect(openAxe.violations).toEqual([])
 
-      // 2-step Escape: first clears non-empty query and keeps popover open; second closes popover.
       await userEvent.keyboard("{Escape}")
       await nextFrames(2)
       expect(input.isConnected).toBe(true)
@@ -215,7 +211,6 @@ describe("FacetedFilter & FacetedFilterInline", () => {
         document.querySelector('[data-faceted-filter-part="content"]'),
       ).toBeNull()
 
-      // Split-button quick clear empties selection without opening popover and returns focus to trigger.
       quickClearBtn!.focus()
       await userEvent.click(quickClearBtn!)
       await nextFrames(2)
@@ -358,13 +353,11 @@ describe("FacetedFilter & FacetedFilterInline", () => {
     )
     expect(separator?.getAttribute("role")).toBe("presentation")
 
-    // count={0} is rendered on Canceled.
     const canceledOption = screen.container.querySelector(
       '[role="option"][data-label="Canceled"]',
     )
     expect(canceledOption?.textContent).toContain("0")
 
-    // Filtering to "Todo" hides the "Closed" group automatically.
     const input = screen.container.querySelector<HTMLInputElement>(
       '[data-faceted-filter-part="input"]',
     )!
@@ -446,7 +439,6 @@ describe("FacetedFilter & FacetedFilterInline", () => {
     )
     await nextFrames(3)
 
-    // SelectAll returns null in single mode.
     expect(
       document.querySelector('[data-slot="faceted-filter-select-all"]'),
     ).toBeNull()
@@ -465,7 +457,6 @@ describe("FacetedFilter & FacetedFilterInline", () => {
     expect(highOption.getAttribute("aria-disabled")).toBe("true")
     expect(highOption.hasAttribute("data-disabled")).toBe(false)
 
-    // Clicking selected option is blocked and announces politely.
     await userEvent.click(highOption, { force: true })
     await nextFrames(2)
     expect(onValueChange).not.toHaveBeenCalled()
@@ -482,7 +473,6 @@ describe("FacetedFilter & FacetedFilterInline", () => {
     await nextFrames(2)
     expect(onValueChange).toHaveBeenCalledTimes(1)
     expect(onValueChange).toHaveBeenCalledWith("low")
-    // closeOnSelect={false} keeps popover open.
     expect(
       document.querySelector('[data-faceted-filter-part="content"]'),
     ).not.toBeNull()
@@ -539,7 +529,6 @@ describe("FacetedFilter & FacetedFilterInline", () => {
     expect(doneOption.hasAttribute("data-disabled")).toBe(true)
     expect(doneOption.getAttribute("data-selection-locked")).toBe("max")
 
-    // Clicking locked option emits max-blocked and announces politely.
     await userEvent.click(doneOption, { force: true })
     await nextFrames(2)
     expect(limitEvents.at(-1)?.reason).toBe("max-blocked")
@@ -557,12 +546,10 @@ describe("FacetedFilter & FacetedFilterInline", () => {
     expect(onExactChange).not.toHaveBeenCalled()
     expect(doneOption.getAttribute("data-selection-locked")).toBeNull()
 
-    // Closing prematurely while in transient state reverts cleanly back to ["backlog", "todo"].
     await userEvent.keyboard("{Escape}")
     await waitForNoEndingOverlays()
     expect(onExactChange).not.toHaveBeenCalled()
 
-    // Reopen, deselect "Todo", then pick "Done" -> commits ["backlog", "done"] cleanly!
     await userEvent.click(
       screen.getByTestId("exact-trigger").element() as HTMLElement,
     )
@@ -609,7 +596,6 @@ describe("FacetedFilter & FacetedFilterInline", () => {
     )
     await nextFrames(2)
     expect(onOutOfBoundsChange).not.toHaveBeenCalled()
-    // Deselecting "Done" converges 3 -> 2 cleanly.
     await userEvent.click(
       oobScreen.container.querySelector<HTMLElement>(
         '[role="option"][data-label="Done"]',
@@ -737,7 +723,6 @@ describe("FacetedFilter & FacetedFilterInline", () => {
     expect(selectAll.getAttribute("data-partial")).toBe("true")
     expect(selectAll.querySelector("svg.lucide-minus")).toBeVisible()
 
-    // Filter to "a" -> matches Alpha, Apricot, Avocado (disabled), Banana (contains 'a'). Filter to "ap" -> only Apricot!
     const input = screen.container.querySelector<HTMLInputElement>(
       '[data-faceted-filter-part="input"]',
     )!
@@ -745,13 +730,11 @@ describe("FacetedFilter & FacetedFilterInline", () => {
     await nextFrames(2)
     expect(selectAll.getAttribute("aria-checked")).toBe("false")
 
-    // Clicking SelectAll selects "alpha" while preserving out-of-filter "banana"!
     await userEvent.click(selectAll)
     await nextFrames(2)
     expect(onValueChange).toHaveBeenLastCalledWith(["banana", "alpha"])
     expect(selectAll.getAttribute("aria-checked")).toBe("true")
 
-    // Clicking SelectAll again deselects "alpha" while STILL preserving "banana"!
     await userEvent.click(selectAll)
     await nextFrames(2)
     expect(onValueChange).toHaveBeenLastCalledWith(["banana"])
@@ -773,7 +756,6 @@ describe("FacetedFilter & FacetedFilterInline", () => {
     await nextFrames(2)
     expect(selectAll.getAttribute("aria-checked")).toBe("false")
 
-    // Clearing filter and selecting all skips disabled "avocado".
     await userEvent.clear(input)
     await nextFrames(2)
     await userEvent.click(selectAll)
@@ -833,7 +815,6 @@ describe("FacetedFilter & FacetedFilterInline", () => {
     expect(clearBtn.disabled).toBe(false)
     expect(resetBtn.disabled).toBe(false)
 
-    // Activate Reset while focused -> restores resetValue ["backlog"], disables Reset, returns focus to input!
     resetBtn.focus()
     await userEvent.click(resetBtn)
     await nextFrames(2)
@@ -841,7 +822,6 @@ describe("FacetedFilter & FacetedFilterInline", () => {
     expect(resetBtn.disabled).toBe(true)
     expect(document.activeElement).toBe(input)
 
-    // Activate Clear while focused -> empties selection [], disables Clear, enables Reset, returns focus to input!
     clearBtn.focus()
     await userEvent.click(clearBtn)
     await nextFrames(2)
@@ -895,7 +875,6 @@ describe("FacetedFilter & FacetedFilterInline", () => {
     await nextFrames(2)
     expect(onValueChange).toHaveBeenLastCalledWith(["cafe-review"])
 
-    // Home jumps to first item ("Backlog"); End jumps to last item ("Café Review").
     await userEvent.keyboard("{Home}")
     await nextFrames(2)
     expect(
@@ -904,7 +883,6 @@ describe("FacetedFilter & FacetedFilterInline", () => {
         ?.getAttribute("data-label"),
     ).toBe("Backlog")
 
-    // Clear in searchless mode returns focus synchronously to listbox!
     const clearBtn = screen.container.querySelector<HTMLButtonElement>(
       '[data-slot="faceted-filter-clear"]',
     )!

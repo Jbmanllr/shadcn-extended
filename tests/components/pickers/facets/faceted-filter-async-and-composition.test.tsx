@@ -223,7 +223,6 @@ describe("FacetedFilter async search, pinning & controlled lifecycle", () => {
     await userEvent.click(trigger)
     await nextFrames(3)
 
-    // Input stays enabled during isLoading, and Empty is suppressed while loading!
     const input = document.querySelector<HTMLInputElement>(
       '[data-faceted-filter-part="input"]',
     )!
@@ -278,7 +277,6 @@ describe("FacetedFilter async search, pinning & controlled lifecycle", () => {
     )
     expect(errorAxe.violations).toEqual([])
 
-    // Clear error + empty list -> Empty render function renders query-aware text.
     await userEvent.click(asyncScreen.getByTestId("simulate-empty").element())
     await nextFrames(2)
     expect(
@@ -294,7 +292,6 @@ describe("FacetedFilter async search, pinning & controlled lifecycle", () => {
     ).toBe('No match for "zzz".')
     expect(inputDetailsLog.some((d) => d.reason === "input-change")).toBe(true)
 
-    // Closing overlay emits close-reset on controlled input when resetInputOnClose is true.
     await userEvent.keyboard("{Escape}")
     await nextFrames(2)
     expect(inputDetailsLog.some((d) => d.reason === "escape")).toBe(true)
@@ -347,7 +344,6 @@ describe("FacetedFilter async search, pinning & controlled lifecycle", () => {
       .getByTestId("inline-cb-trigger")
       .element() as HTMLElement
 
-    // Open, type a query, then close -> emits close-reset exactly once.
     await userEvent.click(trigger)
     await nextFrames(3)
     const firstInput = document.querySelector<HTMLInputElement>(
@@ -366,7 +362,6 @@ describe("FacetedFilter async search, pinning & controlled lifecycle", () => {
       "",
     )
 
-    // Reopen and type a new query -> MUST NOT wipe query or re-emit close-reset!
     await userEvent.click(trigger)
     await nextFrames(3)
     const secondInput = document.querySelector<HTMLInputElement>(
@@ -518,7 +513,6 @@ describe("FacetedFilter async search, pinning & controlled lifecycle", () => {
       </main>,
     )
 
-    // On empty query, pinned out-of-window option remains visible alongside window options.
     await expect
       .element(page.getByRole("option", { name: "Remote Pinned Option" }))
       .toBeVisible()
@@ -526,7 +520,6 @@ describe("FacetedFilter async search, pinning & controlled lifecycle", () => {
       .element(page.getByRole("option", { name: "Alpha Option" }))
       .toBeVisible()
 
-    // Typing a query applies the custom filter to window options.
     await userEvent.type(screen.getByTestId("custom-filter-input"), "beta")
     await nextFrames(2)
     await expect
@@ -944,7 +937,6 @@ describe("FacetedFilter custom render composition & viewport layout", () => {
 
     expect((await runAxe(document.body)).violations).toEqual([])
 
-    // Popover mode also forwards render on Title & Description
     await userEvent.click(screen.getByTestId("popover-render-trigger"))
     await nextFrames(3)
 
