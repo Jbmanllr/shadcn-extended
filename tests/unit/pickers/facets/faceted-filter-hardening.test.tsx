@@ -21,10 +21,9 @@ import {
 } from "@/components/ui/shadcn-extended/faceted-filter"
 import {
   FacetedFilterCore,
-  useFacetedFilterBridge,
   type FacetedFilterCoreProps,
 } from "@/components/ui/shadcn-extended/faceted-filter-core"
-import type { FacetedFilterInternalBridge } from "@/lib/faceted-filter-helpers"
+import { createFacetedFilterNavigator } from "@/components/ui/shadcn-extended/faceted-filter-navigator"
 
 import { createTestRoot } from "../../../setup/react-client"
 
@@ -210,19 +209,34 @@ describe("FacetedFilter keyboard isolation, virtual sync & pagination hardening 
   it("handles Home/End on searchless virtualized list and calls preventBaseUIHandler on virtual keydown for list and input (neon:F5, astra:F7)", async () => {
     const scrollToIndex = vi.fn()
     const keyDown =
-      vi.fn<(event: { readonly baseUIHandlerPrevented?: boolean }) => void>()
-    let capturedBridge: FacetedFilterInternalBridge | null = null
+      vi.fn<
+        (event: {
+          readonly key?: string
+          readonly baseUIHandlerPrevented?: boolean
+        }) => void
+      >()
 
-    function VirtualHarness({ withInput }: { readonly withInput: boolean }) {
+    function VirtualHarness({
+      withInput,
+      mountIndexZero = false,
+    }: {
+      readonly withInput: boolean
+      readonly mountIndexZero?: boolean
+    }) {
       return (
         <FacetedFilterInline title="Status" items={ITEMS} virtualized>
-          <VirtualBody withInput={withInput} />
+          <VirtualBody withInput={withInput} mountIndexZero={mountIndexZero} />
         </FacetedFilterInline>
       )
     }
 
-    function VirtualBody({ withInput }: { readonly withInput: boolean }) {
-      capturedBridge = useFacetedFilterBridge()
+    function VirtualBody({
+      withInput,
+      mountIndexZero,
+    }: {
+      readonly withInput: boolean
+      readonly mountIndexZero: boolean
+    }) {
       useFacetedFilterVirtualSync({
         leafCount: 100,
         scrollToIndex,
@@ -231,6 +245,11 @@ describe("FacetedFilter keyboard isolation, virtual sync & pagination hardening 
         <>
           {withInput ? <FacetedFilterInput onKeyDown={keyDown} /> : null}
           <FacetedFilterList onKeyDown={keyDown}>
+            {mountIndexZero ? (
+              <FacetedFilterItem value="b" index={0}>
+                Beta
+              </FacetedFilterItem>
+            ) : null}
             <FacetedFilterItem value="a" index={50}>
               Alpha
             </FacetedFilterItem>
@@ -245,7 +264,6 @@ describe("FacetedFilter keyboard isolation, virtual sync & pagination hardening 
       '[data-slot="faceted-filter-list"]',
     )
     assert(listEl)
-    const syncSpy = vi.spyOn(capturedBridge!, "syncActiveIndex")
 
     async function navigate(target: Element, key: string) {
       keyDown.mockClear()
@@ -258,18 +276,39 @@ describe("FacetedFilter keyboard isolation, virtual sync & pagination hardening 
         target.dispatchEvent(event)
       })
       expect(event.defaultPrevented).toBe(true)
-      expect(keyDown).toHaveBeenCalledOnce()
-      expect(keyDown.mock.lastCall?.[0].baseUIHandlerPrevented).toBe(true)
+      const matchingKeyCalls = keyDown.mock.calls.filter(
+        ([received]) => received.key === key,
+      )
+      expect(matchingKeyCalls).toHaveLength(1)
+      expect(matchingKeyCalls[0]?.[0].baseUIHandlerPrevented).toBe(true)
     }
 
+    // Target index 0 is not mounted yet: Home scrolls to 0 without falling back to row 50
+    const row50 = listEl.querySelector<HTMLElement>(
+      '[role="option"][data-faceted-filter-index="50"]',
+    )
+    assert(row50)
+    const row50Moves = vi.fn()
+    row50.addEventListener("mousemove", row50Moves)
     await navigate(listEl, "Home")
     expect(scrollToIndex).toHaveBeenCalledWith(0, "start")
-    expect(syncSpy).toHaveBeenCalledWith(
-      0,
-      expect.objectContaining({ exactIndex: true }),
+    expect(row50Moves).not.toHaveBeenCalled()
+
+    // Once row 0 mounts, Home jumps and highlights exact row 0
+    await root.render(<VirtualHarness withInput={false} mountIndexZero />)
+    const row0 = listEl.querySelector<HTMLElement>(
+      '[role="option"][data-faceted-filter-index="0"]',
     )
+    assert(row0)
+    const row0Moves = vi.fn()
+    row0.addEventListener("mousemove", row0Moves)
+    await navigate(listEl, "Home")
+    expect(scrollToIndex).toHaveBeenLastCalledWith(0, "start")
+    expect(row0Moves).toHaveBeenCalledTimes(1)
+    expect(row50Moves).not.toHaveBeenCalled()
+
     await navigate(listEl, "End")
-    expect(scrollToIndex).toHaveBeenCalledWith(99, "end")
+    expect(scrollToIndex).toHaveBeenLastCalledWith(99, "end")
 
     await root.render(<VirtualHarness withInput />)
     const input = root.container.querySelector("input")
@@ -428,5 +467,195 @@ describe("FacetedFilter keyboard isolation, virtual sync & pagination hardening 
 
     expect(document.activeElement).toBe(inputEl)
     expect(document.activeElement).not.toBe(listEl)
+  })
+})
+
+describe("createFacetedFilterNavigator indexed/virtualized sync guard (astra:F13, astra:F7)", () => {
+  function mountOption(
+    list: HTMLDivElement,
+    {
+      index,
+      label,
+      highlighted = false,
+    }: {
+      readonly index?: number
+      readonly label?: string
+      readonly highlighted?: boolean
+    } = {},
+  ) {
+    const option = document.createElement("div")
+    option.setAttribute("role", "option")
+    if (index !== undefined) {
+      option.setAttribute("data-faceted-filter-index", String(index))
+    }
+    if (label !== undefined) {
+      option.setAttribute("data-label", label)
+      option.textContent = label
+    }
+    if (highlighted) {
+      option.setAttribute("data-highlighted", "")
+    }
+    const moves: string[] = []
+    option.addEventListener("mousemove", () => {
+      moves.push("mousemove")
+      option.setAttribute("data-highlighted", "")
+    })
+    const scrollIntoView = vi.fn()
+    option.scrollIntoView = scrollIntoView
+    list.append(option)
+    return { option, moves, scrollIntoView }
+  }
+
+  it("never falls back to positional option 0 when virtualized or indexed options are mounted and target row has not mounted yet", () => {
+    const rafCallbacks: FrameRequestCallback[] = []
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      rafCallbacks.push(cb)
+      return rafCallbacks.length
+    })
+    vi.stubGlobal("cancelAnimationFrame", vi.fn())
+
+    const host = document.createElement("div")
+    const list = document.createElement("div")
+    host.append(list)
+    document.body.append(host)
+
+    try {
+      const navigator = createFacetedFilterNavigator({
+        hasRegisteredInput: () => false,
+      })
+      navigator.attachList(list)
+
+      const opt100 = mountOption(list, { index: 100, highlighted: true })
+      mountOption(list, { index: 101 })
+
+      // Case 1: virtual adapter attached, target index 0 not mounted yet
+      const scrollToIndex = vi.fn()
+      const detachVirtual = navigator.attachVirtualAdapter({
+        getLeafItems: () => [],
+        getLeafCount: () => 200,
+        getInputValue: () => "",
+        getPageSize: () => undefined,
+        getEstimateItemHeight: () => 32,
+        scrollToIndex,
+      })
+      navigator.jumpToLeafIndex(0)
+      expect(scrollToIndex).toHaveBeenCalledWith(0, "auto")
+      expect(opt100.moves).toEqual([])
+      expect(opt100.scrollIntoView).not.toHaveBeenCalled()
+
+      // Case 2: even without virtual adapter, indexed options disable positional fallback
+      detachVirtual()
+      navigator.jumpToLeafIndex(0)
+      expect(opt100.moves).toEqual([])
+      expect(opt100.scrollIntoView).not.toHaveBeenCalled()
+
+      // Case 3: once target row 0 mounts, jumpToLeafIndex highlights row 0 cleanly
+      const opt0 = mountOption(list, { index: 0 })
+      navigator.jumpToLeafIndex(0)
+      expect(opt0.moves).toEqual(["mousemove"])
+      expect(opt100.moves).toEqual([])
+
+      // Case 4: non-indexed non-virtualized custom list retains positional fallback
+      list.replaceChildren()
+      const plainOpt0 = mountOption(list, { label: "Alpha" })
+      const plainOpt1 = mountOption(list, { label: "Beta" })
+      navigator.jumpToLeafIndex(1)
+      expect(plainOpt1.moves).toEqual(["mousemove"])
+      expect(plainOpt1.scrollIntoView).toHaveBeenCalledTimes(1)
+      navigator.jumpToLeafIndex(0)
+      expect(plainOpt0.moves).toEqual(["mousemove"])
+      expect(plainOpt0.scrollIntoView).toHaveBeenCalledTimes(1)
+      navigator.cancelPendingJump()
+    } finally {
+      host.remove()
+    }
+  })
+
+  it("enforces exactIndex matching and activeIndex agreement across rAF retries until Base UI emits matching highlight (astra:F7)", () => {
+    const rafCallbacks: FrameRequestCallback[] = []
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      rafCallbacks.push(cb)
+      return rafCallbacks.length
+    })
+    vi.stubGlobal("cancelAnimationFrame", vi.fn())
+
+    const host = document.createElement("div")
+    const list = document.createElement("div")
+    host.append(list)
+    document.body.append(host)
+
+    try {
+      const navigator = createFacetedFilterNavigator({
+        hasRegisteredInput: () => false,
+      })
+      navigator.attachList(list)
+
+      // Even without a virtual adapter and with non-indexed DOM options,
+      // exactIndex: true must reject positional fallback.
+      const plainOpt0 = mountOption(list, { highlighted: true })
+      navigator.jumpToLeafIndex(0, { exactIndex: true })
+      expect(plainOpt0.moves).toEqual([])
+      expect(rafCallbacks.length).toBe(1)
+
+      // When activeIndex is currently 100 and row 0 mounts with stale data-highlighted
+      // (before Base UI emits highlight for index 0), exactIndex must keep retrying
+      // until emitHighlight updates activeIndex to 0.
+      list.replaceChildren()
+      rafCallbacks.length = 0
+      navigator.emitHighlight("item-100", { reason: "keyboard", index: 100 })
+      const opt0 = mountOption(list, { index: 0, highlighted: true })
+      navigator.jumpToLeafIndex(0, { exactIndex: true })
+      expect(opt0.moves).toEqual(["mousemove"])
+      expect(rafCallbacks.length).toBe(1)
+
+      navigator.emitHighlight("item-0", { reason: "keyboard", index: 0 })
+      rafCallbacks.shift()!(16)
+      expect(opt0.moves).toEqual(["mousemove", "mousemove"])
+      expect(rafCallbacks.length).toBe(0)
+    } finally {
+      host.remove()
+    }
+  })
+
+  it("routes searchless typeahead across both DOM options and attached virtual adapters", () => {
+    const host = document.createElement("div")
+    const list = document.createElement("div")
+    host.append(list)
+    document.body.append(host)
+
+    try {
+      const navigator = createFacetedFilterNavigator({
+        hasRegisteredInput: () => false,
+      })
+      navigator.attachList(list)
+
+      const alpha = mountOption(list, { label: "Alpha", highlighted: true })
+      const beta = mountOption(list, { label: "Beta" })
+      const startsWith = (label: string, query: string) =>
+        label.toLowerCase().startsWith(query.toLowerCase())
+
+      expect(navigator.handleSearchlessTypeahead("be", startsWith)).toBe(true)
+      expect(beta.moves).toEqual(["mousemove"])
+      expect(beta.scrollIntoView).toHaveBeenCalledTimes(1)
+      expect(alpha.moves).toEqual([])
+
+      const scrollToIndex = vi.fn()
+      const detach = navigator.attachVirtualAdapter({
+        getLeafItems: () => [
+          { value: "a", label: "Alpha" },
+          { value: "g", label: "Gamma" },
+        ],
+        getLeafCount: () => 2,
+        getInputValue: () => "",
+        getPageSize: () => undefined,
+        getEstimateItemHeight: () => 32,
+        scrollToIndex,
+      })
+      expect(navigator.handleSearchlessTypeahead("ga", startsWith)).toBe(true)
+      expect(scrollToIndex).toHaveBeenCalledWith(1, "auto")
+      detach()
+    } finally {
+      host.remove()
+    }
   })
 })

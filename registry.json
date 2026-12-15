@@ -1527,13 +1527,14 @@
       ],
       "files": [
         {
-          "path": "registry/core/lib/faceted-filter-helpers.ts",
-          "type": "registry:lib"
+          "path": "registry/shadcn/ui/pickers/facets/faceted-filter-model.ts",
+          "type": "registry:ui",
+          "target": "@ui/shadcn-extended/faceted-filter-model.ts"
         },
         {
-          "path": "registry/shadcn/ui/pickers/facets/faceted-filter-context.tsx",
+          "path": "registry/shadcn/ui/pickers/facets/faceted-filter-navigator.ts",
           "type": "registry:ui",
-          "target": "@ui/shadcn-extended/faceted-filter-context.tsx"
+          "target": "@ui/shadcn-extended/faceted-filter-navigator.ts"
         },
         {
           "path": "registry/shadcn/ui/pickers/facets/faceted-filter-core.tsx",

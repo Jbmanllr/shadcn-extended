@@ -28,21 +28,28 @@ import {
 import {
   FacetedFilterViewportContext,
   useFacetedFilterActions,
-  useFacetedFilterBridge,
   useFacetedFilterFilteredCount,
   useFacetedFilterHasInput,
   useFacetedFilterItemLock,
   useFacetedFilterMeta,
+  useFacetedFilterNavigator,
   useFacetedFilterQueryState,
-  useFacetedFilterSelection,
-  useFacetedFilterSelectionFlag,
+  useFacetedFilterRuntime,
+  useFacetedFilterSelectionSelector,
   useFacetedFilterState,
+  type FacetedFilterSelectionSnapshot,
 } from "@/components/ui/shadcn-extended/faceted-filter-core"
 import {
   FacetedFilterLoadMore,
   type FacetedFilterLoadMoreMode,
   type FacetedFilterLoadMoreProps,
 } from "@/components/ui/shadcn-extended/faceted-filter-load-more"
+import {
+  computeFacetAriaSetSize,
+  computeFacetSelectAllState,
+  extractFacetLeafItems,
+  resolveFacetContentAriaProps,
+} from "@/components/ui/shadcn-extended/faceted-filter-model"
 import {
   InputGroup,
   InputGroupAddon,
@@ -51,13 +58,6 @@ import {
 } from "@/components/ui/input-group"
 import { Label } from "@/components/ui/label"
 import { isEditableEventTarget } from "@/lib/dom-utils"
-import {
-  attachInlineScrollIntoViewGuard,
-  computeFacetAriaSetSize,
-  extractFacetLeafItems,
-  findCyclicTypeaheadMatchIndex,
-  resolveFacetContentAriaProps,
-} from "@/lib/faceted-filter-helpers"
 import type { FacetGroup, FacetOption } from "@/lib/facet-items"
 import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
 
@@ -127,9 +127,9 @@ export function FacetedFilterInput({
   const state = useFacetedFilterState()
   const queryState = useFacetedFilterQueryState()
   const actions = useFacetedFilterActions()
-  const meta = useFacetedFilterMeta()
+  const navigator = useFacetedFilterNavigator()
   const { registerInput } = actions
-  const { attachInput } = meta
+  const { attachInput } = navigator
   const mergedInputRef = useMergedRefs(attachInput, ref)
 
   useIsomorphicLayoutEffect(() => registerInput(), [registerInput])
@@ -158,7 +158,7 @@ export function FacetedFilterInput({
       actions.clearQuery("escape", event.nativeEvent)
       return
     }
-    if (meta.runVirtualKeyDown(event.nativeEvent, "input")) {
+    if (navigator.handleKeyDown(event.nativeEvent, "input")) {
       event.preventBaseUIHandler()
       event.preventDefault()
       event.stopPropagation()
@@ -232,9 +232,10 @@ export function FacetedFilterList({
 }: FacetedFilterListProps) {
   const state = useFacetedFilterState()
   const meta = useFacetedFilterMeta()
+  const { navigator, inputSlotStore } = useFacetedFilterRuntime()
   const hasInput = useFacetedFilterHasInput()
   const isInsideViewport = use(FacetedFilterViewportContext)
-  const { attachList, attachScrollContainer } = meta
+  const { attachList, attachScrollContainer } = navigator
   const mergedListRef = useMergedRefs(attachList, ref)
   const collatorFilter = Combobox.useFilter({ locale: meta.locale })
 
@@ -285,7 +286,7 @@ export function FacetedFilterList({
       return
     }
 
-    if (meta.runVirtualKeyDown(event.nativeEvent, "list")) {
+    if (navigator.handleKeyDown(event.nativeEvent, "list")) {
       event.preventBaseUIHandler()
       event.preventDefault()
       event.stopPropagation()
@@ -304,7 +305,7 @@ export function FacetedFilterList({
     }
 
     if (
-      !meta.inputSlotStore.getHasRegistered() &&
+      !inputSlotStore.getHasRegistered() &&
       event.key.length === 1 &&
       !event.ctrlKey &&
       !event.metaKey &&
@@ -323,44 +324,9 @@ export function FacetedFilterList({
 
       event.preventDefault()
 
-      if (meta.runSearchlessTypeahead(nextBuffer, event.nativeEvent)) {
-        return
-      }
-
-      const options = Array.from(
-        event.currentTarget.querySelectorAll<HTMLElement>('[role="option"]'),
+      navigator.handleSearchlessTypeahead(nextBuffer, (label, query) =>
+        collatorFilter.startsWith(label, query),
       )
-      if (options.length === 0) {
-        return
-      }
-
-      const currentIndex = options.findIndex((el) =>
-        el.hasAttribute("data-highlighted"),
-      )
-      const matchIndex = findCyclicTypeaheadMatchIndex(
-        options,
-        currentIndex,
-        nextBuffer,
-        (candidate) =>
-          candidate.getAttribute("data-label") ??
-          candidate.textContent?.trim() ??
-          "",
-        (label, query) => collatorFilter.startsWith(label, query),
-      )
-
-      if (matchIndex !== -1) {
-        meta.syncActiveIndex(matchIndex, {
-          reason: "keyboard",
-          suppressAutoScroll: false,
-        })
-        const matchedOption = options[matchIndex]
-        if (
-          matchedOption !== undefined &&
-          typeof matchedOption.scrollIntoView === "function"
-        ) {
-          matchedOption.scrollIntoView({ block: "nearest" })
-        }
-      }
     }
   }
 
@@ -431,17 +397,16 @@ function FacetedFilterItemBase({
 }: FacetedFilterItemProps) {
   const state = useFacetedFilterState()
   const actions = useFacetedFilterActions()
-  const bridge = useFacetedFilterBridge()
-  const { getScrollElement } = bridge
+  const navigator = useFacetedFilterNavigator()
 
   const inlineScrollGuardRef = useCallback(
     (node: HTMLDivElement | null) => {
       if (!state.isInline || node === null) {
         return
       }
-      return attachInlineScrollIntoViewGuard(node, getScrollElement)
+      return navigator.guardInlineItemScroll(node)
     },
-    [getScrollElement, state.isInline],
+    [navigator, state.isInline],
   )
   const mergedItemRef = useMergedRefs(
     ref,
@@ -473,14 +438,20 @@ function FacetedFilterItemBase({
 
   const handleMouseMove = (event: ComboboxItemMouseMoveEvent) => {
     onMouseMove?.(event)
-    if (!state.highlightItemOnHover && !bridge.isProgrammaticHighlightSync()) {
+    if (
+      !state.highlightItemOnHover &&
+      !navigator.isProgrammaticHighlightSync()
+    ) {
       event.preventBaseUIHandler()
     }
   }
 
   const handlePointerLeave = (event: ComboboxItemPointerLeaveEvent) => {
     onPointerLeave?.(event)
-    if (!state.highlightItemOnHover && !bridge.isProgrammaticHighlightSync()) {
+    if (
+      !state.highlightItemOnHover &&
+      !navigator.isProgrammaticHighlightSync()
+    ) {
       event.preventBaseUIHandler()
     }
   }
@@ -981,6 +952,18 @@ export interface FacetedFilterSelectAllProps extends Omit<
  * bounds would be violated, returns `null` in `single` mode or incomplete
  * paginated lists, and never intercepts `Cmd/Ctrl+A`.
  */
+const selectDraftSelection = (snapshot: FacetedFilterSelectionSnapshot) => ({
+  draftValues: snapshot.draftValues,
+  draftValueSet: snapshot.draftValueSet,
+})
+
+function areDraftSelectionsEqual(
+  a: ReturnType<typeof selectDraftSelection>,
+  b: ReturnType<typeof selectDraftSelection>,
+): boolean {
+  return a.draftValues === b.draftValues && a.draftValueSet === b.draftValueSet
+}
+
 export function FacetedFilterSelectAll({
   selectAllLabel = "Select all",
   deselectAllLabel = "Deselect all",
@@ -990,7 +973,10 @@ export function FacetedFilterSelectAll({
   ...props
 }: FacetedFilterSelectAllProps) {
   const state = useFacetedFilterState()
-  const selection = useFacetedFilterSelection()
+  const selection = useFacetedFilterSelectionSelector(
+    selectDraftSelection,
+    areDraftSelectionsEqual,
+  )
   const queryState = useFacetedFilterQueryState()
   const actions = useFacetedFilterActions()
   const labelId = useId()
@@ -1003,49 +989,20 @@ export function FacetedFilterSelectAll({
   }
 
   const filteredLeafItems = extractFacetLeafItems(undefined, rawFiltered)
-  const selectableValues: string[] = []
-  for (const item of filteredLeafItems) {
-    if (!item.disabled) {
-      selectableValues.push(item.value)
-    }
-  }
-
-  const selectableSet = new Set(selectableValues)
-  let selectedInFilterCount = 0
-  for (const val of selectableValues) {
-    if (selection.draftValueSet.has(val)) {
-      selectedInFilterCount += 1
-    }
-  }
-
-  const allSelected =
-    selectableValues.length > 0 &&
-    selectedInFilterCount === selectableValues.length
-  const someSelected = selectedInFilterCount > 0 && !allSelected
-
-  const preservedValues = selection.draftValues.filter(
-    (val) => !selectableSet.has(val),
-  )
-  const targetValues = allSelected
-    ? preservedValues
-    : [...preservedValues, ...selectableValues]
-
-  const wouldViolateMax =
-    !allSelected &&
-    state.maxSelection !== undefined &&
-    targetValues.length > state.maxSelection
-  const wouldViolateMin =
-    allSelected &&
-    !state.isExactCountMultiple &&
-    state.minSelection > 0 &&
-    targetValues.length < state.minSelection
-
-  const resolvedDisabled =
-    Boolean(disabledProp) ||
-    state.disabled ||
-    selectableValues.length === 0 ||
-    wouldViolateMax ||
-    wouldViolateMin
+  const {
+    allSelected,
+    someSelected,
+    targetValues,
+    isDisabled: resolvedDisabled,
+  } = computeFacetSelectAllState({
+    filteredLeafItems,
+    draftValues: selection.draftValues,
+    draftValueSet: selection.draftValueSet,
+    minSelection: state.minSelection,
+    maxSelection: state.maxSelection,
+    isExactCountMultiple: state.isExactCountMultiple,
+    disabled: Boolean(disabledProp) || state.disabled,
+  })
 
   const handleCheckedChange = () => {
     if (resolvedDisabled) {
@@ -1114,7 +1071,7 @@ function FacetedFilterFooterActionButton({
   ...props
 }: FacetedFilterFooterActionButtonProps) {
   const state = useFacetedFilterState()
-  const meta = useFacetedFilterMeta()
+  const navigator = useFacetedFilterNavigator()
   const resolvedDisabled = Boolean(disabledProp) || state.disabled || !canAct
 
   const handleClick = (event: ButtonClickEvent) => {
@@ -1125,7 +1082,7 @@ function FacetedFilterFooterActionButton({
     const wasFocused = document.activeElement === event.currentTarget
     onAction()
     if (wasFocused) {
-      meta.focusFallbackTarget()
+      navigator.focusFallbackTarget()
     }
   }
 
@@ -1169,7 +1126,7 @@ export function FacetedFilterClear({
   children = "Clear",
   ...props
 }: FacetedFilterClearProps) {
-  const canClear = useFacetedFilterSelectionFlag(selectCanClear)
+  const canClear = useFacetedFilterSelectionSelector(selectCanClear)
   const actions = useFacetedFilterActions()
   return (
     <FacetedFilterFooterActionButton
@@ -1199,7 +1156,7 @@ export function FacetedFilterReset({
   children = "Reset",
   ...props
 }: FacetedFilterResetProps) {
-  const canReset = useFacetedFilterSelectionFlag(selectCanReset)
+  const canReset = useFacetedFilterSelectionSelector(selectCanReset)
   const actions = useFacetedFilterActions()
   return (
     <FacetedFilterFooterActionButton
@@ -1291,8 +1248,8 @@ export function FacetedFilterViewport({
   ref,
   ...props
 }: FacetedFilterViewportProps) {
-  const meta = useFacetedFilterMeta()
-  const { attachScrollContainer } = meta
+  const navigator = useFacetedFilterNavigator()
+  const { attachScrollContainer } = navigator
   const mergedScrollRef = useMergedRefs(attachScrollContainer, ref)
 
   return (
