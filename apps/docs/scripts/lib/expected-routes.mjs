@@ -45,6 +45,14 @@ export function deriveExpectedPublicRoutes(rootDir) {
   return [...expectedRoutes].sort((a, b) => a.localeCompare(b, "en"))
 }
 
+const registryTypes = new Set([
+  "registry:lib",
+  "registry:hook",
+  "registry:ui",
+  "registry:component",
+  "registry:style",
+])
+
 export function deriveDefaultExpectedInventory(rootDir) {
   const expectedPreviewRoutes = new Set([
     ...Object.values(standalonePreviews).map((name) => `/preview/${name}`),
@@ -65,15 +73,16 @@ export function deriveDefaultExpectedInventory(rootDir) {
   for (const item of registry.items) {
     if (
       typeof item?.name !== "string" ||
-      !item.name.trim() ||
-      typeof item.type !== "string" ||
-      !item.type.trim()
+      !item.name ||
+      item.name !== item.name.trim() ||
+      !registryTypes.has(item.type) ||
+      item.name.endsWith("-demo") !== (item.type === "registry:component")
     )
       throw new Error(
         `${rootRegistryPath} contains an item without a valid name or type`,
       )
     expectedRegistryItems.push(item.name)
-    if (item.type === "registry:component" && item.name.endsWith("-demo"))
+    if (item.type === "registry:component")
       expectedPreviewRoutes.add(`/preview/${item.name}`)
   }
   return {

@@ -156,6 +156,18 @@ describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () =
     },
   )
 
+  it.each([
+    ["grid-demo", "registry:componnt"],
+    ["grid-demo", "registry:component "],
+    ["grid-demo", "registry:ui"],
+    ["grid-demo ", "registry:component"],
+  ])("rejects a malformed preview source %s (%s)", (name, type) => {
+    const root = makeTempDir("audit-preview-")
+    const file = path.join(root, "registry.json")
+    fs.writeFileSync(file, JSON.stringify({ items: [{ name, type }] }))
+    expect(() => deriveDefaultExpectedInventory(root)).toThrow(file)
+  })
+
   it("distinguishes malformed dependencies from JSON syntax errors in the index and hosted item", () => {
     const clientDir = createValidStaticClientFixture()
     const invalid = {
