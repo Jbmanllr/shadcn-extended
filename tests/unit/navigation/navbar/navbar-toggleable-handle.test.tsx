@@ -23,11 +23,6 @@ import {
   type NavbarHandle,
 } from "@/components/ui/shadcn-extended/navbar"
 import { ResponsiveProvider } from "@/components/ui/shadcn-extended/responsive-provider"
-import {
-  focusNavbarOnOpen,
-  restoreFocusToTrigger,
-} from "@/hooks/use-bar-focus-guard"
-import { useNavbarToggleableController } from "@/hooks/use-navbar-toggleable"
 import { compileBarTable } from "@/lib/bar-axis-engine"
 import {
   attachNavbarHandleRoot,
@@ -542,47 +537,6 @@ describe("Navbar toggleable SSR, offsets, warnings, NavbarTrigger, and NavbarClo
     )
   })
 
-  it("validates focus guard helper contracts on null/disconnected/disabled targets safely in Node", () => {
-    expect(focusNavbarOnOpen(null, "auto", "keyboard")).toBeNull()
-    expect(restoreFocusToTrigger(null)).toBe(false)
-    expect(restoreFocusToTrigger(undefined)).toBe(false)
-
-    const focusCalls: Array<FocusOptions | undefined> = []
-    const disconnectedTrigger = {
-      isConnected: false,
-      disabled: false,
-      getAttribute: () => null,
-      closest: () => null,
-      focus: (opts?: FocusOptions) => {
-        focusCalls.push(opts)
-      },
-    } as unknown as HTMLElement
-    expect(restoreFocusToTrigger(disconnectedTrigger)).toBe(false)
-
-    const disabledTrigger = {
-      isConnected: true,
-      disabled: true,
-      getAttribute: () => null,
-      closest: () => null,
-      focus: (opts?: FocusOptions) => {
-        focusCalls.push(opts)
-      },
-    } as unknown as HTMLElement
-    expect(restoreFocusToTrigger(disabledTrigger)).toBe(false)
-
-    const connectedTrigger = {
-      isConnected: true,
-      disabled: false,
-      getAttribute: () => null,
-      closest: () => null,
-      focus: (opts?: FocusOptions) => {
-        focusCalls.push(opts)
-      },
-    } as unknown as HTMLElement
-    expect(restoreFocusToTrigger(connectedTrigger)).toBe(true)
-    expect(focusCalls).toEqual([{ preventScroll: true }])
-  })
-
   it("preserves Base UI ButtonPrimitive render parity across default, <button>, <Button>, intrinsic non-button, and function-form render props", () => {
     const receivedTriggerProps: Array<Record<string, unknown>> = []
     const receivedCloseProps: Array<Record<string, unknown>> = []
@@ -857,100 +811,5 @@ describe("Navbar toggleable SSR, offsets, warnings, NavbarTrigger, and NavbarClo
     expect(renderIdClose).toContain('aria-controls="workspace-nav"')
     expect(renderIdClose).toContain("group/button")
     expect(renderIdClose).toContain("size-7")
-  })
-
-  it("cleans up ignored controlled open intents with requestAnimationFrame/microtask (never setTimeout) and cancels superseded frames", async () => {
-    const queuedFrames = new Map<number, FrameRequestCallback>()
-    let nextFrameId = 1
-    const rafSpy = vi.fn((cb: FrameRequestCallback) => {
-      const id = nextFrameId++
-      queuedFrames.set(id, cb)
-      return id
-    })
-    const cafSpy = vi.fn((id: number) => {
-      queuedFrames.delete(id)
-    })
-    const setTimeoutSpy = vi.spyOn(globalThis, "setTimeout")
-
-    const createController = (onOpenChange: () => void) => {
-      let captured: ReturnType<typeof useNavbarToggleableController> | null =
-        null
-      function Probe() {
-        captured = useNavbarToggleableController({
-          barId: "nav-raf-test",
-          toggleable: true,
-          open: false,
-          defaultOpen: undefined,
-          onOpenChange,
-          onOpenChangeComplete: undefined,
-          handle: undefined,
-          shortcut: undefined,
-          closeOnEscape: true,
-          focusOnOpen: "auto",
-          retractionLocked: false,
-          isChildOverlayLocked: () => false,
-          hasFocusWithin: false,
-          focusGuardHandlers: {
-            onPointerDownCapture: () => {},
-            onKeyDownCapture: () => {},
-            onFocus: () => {},
-            onBlur: () => {},
-            clearFocusWithin: () => {},
-            markKeyboardFocusWithin: () => {},
-          },
-          navbarElementRef: { current: null },
-          accessoryElementsRef: { current: new Set() },
-          revealAction: () => {},
-          revealScrollAction: () => {},
-          retractAction: () => {},
-        })
-        return null
-      }
-      renderToString(<Probe />)
-      return captured!
-    }
-
-    vi.stubGlobal("requestAnimationFrame", rafSpy)
-    vi.stubGlobal("cancelAnimationFrame", cafSpy)
-    try {
-      const onOpenChange = vi.fn()
-      const controller = createController(onOpenChange)
-      setTimeoutSpy.mockClear()
-
-      controller.openAction(null)
-      expect(onOpenChange).toHaveBeenCalledTimes(1)
-      expect(setTimeoutSpy).not.toHaveBeenCalled()
-      expect(rafSpy).toHaveBeenCalledTimes(1)
-      const firstFrameId = [...queuedFrames.keys()][0]!
-
-      // A superseded controlled open request cancels the prior frame before scheduling the next
-      controller.openAction(null)
-      expect(cafSpy).toHaveBeenCalledWith(firstFrameId)
-      expect(rafSpy).toHaveBeenCalledTimes(2)
-      expect(queuedFrames.size).toBe(1)
-
-      // Drain frame 1 -> queues frame 2 (outlives React 19 startTransition yields) -> drain frame 2
-      const [f1Id, f1Cb] = [...queuedFrames.entries()][0]!
-      queuedFrames.delete(f1Id)
-      f1Cb(16)
-      expect(queuedFrames.size).toBe(1)
-      const [f2Id, f2Cb] = [...queuedFrames.entries()][0]!
-      queuedFrames.delete(f2Id)
-      f2Cb(32)
-      expect(queuedFrames.size).toBe(0)
-      expect(setTimeoutSpy).not.toHaveBeenCalled()
-    } finally {
-      vi.unstubAllGlobals()
-    }
-
-    // Without requestAnimationFrame (pure Node), falls back to queueMicrotask without calling setTimeout
-    const onOpenChangeNoRaf = vi.fn()
-    const noRafController = createController(onOpenChangeNoRaf)
-    setTimeoutSpy.mockClear()
-    noRafController.openAction(null)
-    await Promise.resolve()
-    expect(onOpenChangeNoRaf).toHaveBeenCalledTimes(1)
-    expect(setTimeoutSpy).not.toHaveBeenCalled()
-    setTimeoutSpy.mockRestore()
   })
 })

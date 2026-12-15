@@ -3,13 +3,8 @@
 import {
   createContext,
   use,
-  useCallback,
   useEffect,
-  useId,
-  useMemo,
   useRef,
-  useState,
-  useSyncExternalStore,
   type CSSProperties,
   type FocusEvent,
   type KeyboardEvent,
@@ -24,11 +19,7 @@ import {
   getNavbarTrackLayoutClasses,
 } from "@/components/ui/shadcn-extended/navbar-backdrop"
 import {
-  compileBarTable,
-  getBarEdgeOffsetToken,
   getBarTrackSize,
-  resolveBarSafeArea,
-  resolveBarVisualAxes,
   type BarAxisConfigInput,
   type BarBehavior,
   type BarBorder,
@@ -40,30 +31,14 @@ import {
   type BarFlow,
   type BarItemDisplay,
   type BarKeyboardBehavior,
-  type BarLandmark,
   type BarOrientation,
-  type BarPopupSide,
   type BarPreset,
   type BarRailMode,
-  type BarSafeAreaConfig,
   type BarShadow,
   type BarVisibility,
   type UntypedBarAxisConfigInput,
 } from "@/lib/bar-axis-engine"
-import {
-  BarRetractionLockContext,
-  createBarRetractionLockController,
-  type BarPositionMethod,
-  type BarRetractionLockController,
-} from "@/lib/bar-retraction-lock-context"
-import { syncElementScrollPadding } from "@/lib/bar-scroll-padding"
-import type { CommandShortcutOptions } from "@/lib/keyboard-shortcut-store"
-import type {
-  BarOpenInteractionModality,
-  NavbarCloseOptions,
-  NavbarHandle,
-  NavbarOpenChangeEventDetails,
-} from "@/lib/navbar-handle"
+import { BarRetractionLockContext } from "@/lib/bar-retraction-lock-context"
 import {
   getRenderElementId,
   useIsomorphicLayoutEffect,
@@ -71,101 +46,25 @@ import {
   useSyncedRenderElementId,
 } from "@/lib/react-utils"
 import type { Breakpoint, EdgeDirection } from "@/lib/responsive-config"
-import { useResponsiveConfig } from "@/lib/responsive-config-context"
 import { isDevEnvironment, warnDevOnce } from "@/lib/responsive-engine"
 import {
-  useBarFocusGuard,
-  type BarFocusGuardHandlers,
-  type BarFocusOnOpen,
-} from "@/hooks/use-bar-focus-guard"
-import { useBarKeyboardBehavior } from "@/hooks/use-bar-keyboard-behavior"
-import {
-  useNavbarOpenCompleteFallback,
-  useNavbarToggleableController,
-} from "@/hooks/use-navbar-toggleable"
-import { useCompiledBreakpointValue } from "@/hooks/use-responsive-surface"
+  useBarRuntime,
+  type BarActions,
+  type BarDisclosureSnapshot,
+  type BarLayoutSnapshot,
+  type BarNavStateSnapshot,
+  type BarRuntimeConfigOptions,
+  type BarRuntimeInternals,
+  type BarScrollCssVarsOption,
+  type BarScrollSnapshot,
+} from "@/hooks/use-bar-runtime"
 import {
   isWindowScrollContainer,
   resolveScrollContainer,
-  useScrollState,
   type ScrollContainerInput,
-  type ScrollCssVarsConfig,
-  type ScrollDirection,
-  type ScrollLandmarkInput,
-  type ScrollLandmarkPhase,
-  type ScrollMetrics,
-  type ScrollPrimaryThresholdOption,
-  type ScrollRange,
-  type ScrollRetractConfig,
-  type ScrollThresholdConfig,
 } from "@/hooks/use-scroll-state"
 
-export type NavbarScrollCssVarsOption =
-  | boolean
-  | (Omit<ScrollCssVarsConfig, "element"> & {
-      readonly element?: ScrollCssVarsConfig["element"] | undefined
-    })
-
-interface NavbarRuntimeConfigProps<
-  TThresholds extends string = string,
-  TLandmarks extends string = string,
-> {
-  /** Static HTML landmark element for `<Navbar>` (`"navigation"` -> `<nav>`, `"banner"` -> `<header>`, `"none"` -> `<div>`). Defaults to `"navigation"`. */
-  readonly landmark?: BarLandmark | undefined
-  /** Scroll container (`undefined` -> `window`, `null` or `.current === null` -> idle). */
-  readonly container?: ScrollContainerInput
-  /** Primary scroll threshold (`number | { enter, exit } | false`). Defaults to `{ enter: 8, exit: 0 }`. */
-  readonly scrollThreshold?: ScrollPrimaryThresholdOption | undefined
-  /** Optional named pixel thresholds with optional hysteresis. */
-  readonly thresholds?:
-    Readonly<Record<TThresholds, ScrollThresholdConfig>> | undefined
-  /** Optional named Scroll Landmarks observed via pooled `IntersectionObserver` instances. */
-  readonly landmarks?:
-    Readonly<Record<TLandmarks, ScrollLandmarkInput>> | undefined
-  /** Whether to track scroll direction (`"idle" | "up" | "down"`). Auto-enabled when any tier uses `scrollingDown` or `scrollingUp`. */
-  readonly trackDirection?: boolean | undefined
-  /** Cumulative pixel deadband before `direction` transitions. Defaults to `8`. */
-  readonly directionDeadband?: number | undefined
-  /** Fine-tuning for retractable **Bar Behavior** (`threshold`, `revealAtTop`, `hideDelta`, `showDelta`, `minVelocity`, `showOnScrollUp`). */
-  readonly retract?: ScrollRetractConfig | undefined
-  /** Fine-tuning for minimizable **Bar Behavior** on `edge="bottom"`. Defaults to iOS 26 thresholds (`threshold: 64`, `revealAtTop: 32`, `hideDelta: 16`, `showDelta: 10`, `minVelocity: 0`, `showOnScrollUp: true`). */
-  readonly minimize?: ScrollRetractConfig | undefined
-  /** Explicit external **Retraction Lock**. Combines with `BarRetractionLockContext` and keyboard-aware `hasFocusWithin`. */
-  readonly retractionLocked?: boolean | undefined
-  /** Continuous scroll range `{ start?, end? }` used when `scrollCssVars` or `onScrollProgress` is opted in. */
-  readonly range?: ScrollRange | undefined
-  /** Opt-in imperative CSS custom properties (`--navbar-scroll-y`, `--navbar-scroll-progress`) written directly onto `<Navbar>` with zero React re-renders. */
-  readonly scrollCssVars?: NavbarScrollCssVarsOption | undefined
-  /** Opt-in imperative scroll progress callback invoked inside the store rAF pipeline. */
-  readonly onScrollProgress?: ((metrics: ScrollMetrics) => void) | undefined
-  /** Single-owner 4-edge safe-area clearance. Defaults to `true` on `window` and `false` on custom scroll containers. */
-  readonly safeArea?: BarSafeAreaConfig | undefined
-  /**
-   * Synchronizes active-edge `scrollPadding*` on `document.documentElement`
-   * when scrolling on `window` (with per-edge reference counting and clean
-   * restoration) so keyboard `Tab` focus clears pinned and overlay bars
-   * (WCAG 2.2 SC 2.4.11). Defaults to `true` on `window`; opt out via `false`.
-   */
-  readonly syncDocumentScrollPadding?: boolean | undefined
-  /** Optional detached external store (`createNavbarHandle()`) for cross-bar triggers and imperative actions. */
-  readonly handle?: NavbarHandle | undefined
-  /** Controlled open state when `behavior="toggleable"`. */
-  readonly open?: boolean | undefined
-  /** Initial uncontrolled open state when `behavior="toggleable"`. Defaults to `false`. */
-  readonly defaultOpen?: boolean | undefined
-  /** Cancelable open-state change callback invoked before mutating uncontrolled state. */
-  readonly onOpenChange?:
-    | ((open: boolean, eventDetails: NavbarOpenChangeEventDetails) => void)
-    | undefined
-  /** Callback invoked after an `open` transition finishes (or immediately under `prefers-reduced-motion: reduce`). */
-  readonly onOpenChangeComplete?: ((open: boolean) => void) | undefined
-  /** Opt-in global toggle shortcut (`"mod+j"` or options) wired via `keyboard-shortcut-store`. Defaults to `undefined`. */
-  readonly shortcut?: string | CommandShortcutOptions | false | undefined
-  /** Dismisses an open `toggleable` bar on global `Escape` in LIFO order. Defaults to `true`. */
-  readonly closeOnEscape?: boolean | undefined
-  /** Initial focus policy on `open: false -> true` (`"auto"` keyboard-only default, `"first"`, `"container"`, `"none"`). */
-  readonly focusOnOpen?: BarFocusOnOpen | undefined
-}
+export type NavbarScrollCssVarsOption = BarScrollCssVarsOption
 
 export interface NavbarConfigProps<
   TBreakpoint extends string = Breakpoint,
@@ -190,93 +89,17 @@ export interface NavbarConfigProps<
       TFlow,
       TBehavior
     >,
-    NavbarRuntimeConfigProps<TThresholds, TLandmarks> {}
+    BarRuntimeConfigOptions<TThresholds, TLandmarks> {}
 
-export interface NavbarLayoutContextValue {
-  readonly edge: EdgeDirection
-  readonly orientation: BarOrientation
-  readonly popupSide: BarPopupSide
-  readonly behavior: BarBehavior
-  readonly flow: BarFlow
-  readonly keyboardBehavior: BarKeyboardBehavior
-  readonly landmark: BarLandmark
-  readonly railMode: BarRailMode | undefined
-  readonly container: ScrollContainerInput
-  readonly isCustomScrollContainer: boolean
-  readonly trackDensity: BarDensity | undefined
-  readonly maxScrollEdgeOffset: BarEdgeOffset
-  readonly safeArea: Readonly<Record<EdgeDirection, boolean>>
-  readonly barId: string
-  readonly offsets: Readonly<Record<EdgeDirection, string>>
-  readonly parentSameEdgeOffset: string | undefined
-  readonly parentTopOffset: string | undefined
-}
-
-export interface NavbarDisclosureContextValue {
-  readonly open: boolean
-  readonly toggleable: boolean
-}
-
-export interface NavbarActionsContextValue {
-  readonly open: (trigger?: HTMLElement | null) => void
-  readonly close: (options?: NavbarCloseOptions) => void
-  readonly toggle: (trigger?: HTMLElement | null) => void
-  readonly setOpen: (next: boolean) => void
-  readonly reveal: () => void
-  readonly retract: () => void
-  readonly expand: () => void
-  readonly minimize: () => void
-}
-
-export interface NavbarScrollContextValue<
+export type NavbarLayoutContextValue = BarLayoutSnapshot
+export type NavbarDisclosureContextValue = BarDisclosureSnapshot
+export type NavbarActionsContextValue = BarActions
+export type NavbarScrollContextValue<
   TThresholds extends string = string,
   TLandmarks extends string = string,
-> {
-  readonly preset: BarPreset
-  readonly scrolled: boolean
-  readonly retracted: boolean
-  readonly minimized: boolean
-  readonly hidden: boolean
-  readonly locked: boolean
-  readonly direction: ScrollDirection
-  readonly thresholds: Readonly<Record<TThresholds, boolean>>
-  readonly landmarks: Readonly<Record<TLandmarks, ScrollLandmarkPhase>>
-  readonly passedLandmarks: readonly TLandmarks[]
-  readonly activeLandmark: TLandmarks | null
-  readonly chrome: BarChrome
-  readonly fill: BarFill
-  readonly border: BarBorder
-  readonly shadow: BarShadow
-  readonly edgeOffset: BarEdgeOffset
-  readonly density: BarDensity | undefined
-  readonly itemDisplay: BarItemDisplay
-  readonly visibility: BarVisibility
-}
-
-export interface NavbarNavStateContextValue {
-  readonly minimized: boolean
-  readonly itemDisplay: BarItemDisplay
-}
-
-interface NavbarRuntimeContextValue {
-  readonly tierUsesGlass: boolean
-  readonly defaultBarId: string
-  readonly barLockController: BarRetractionLockController
-  readonly focusGuard: BarFocusGuardHandlers
-  readonly navbarElementRef: { current: HTMLElement | null }
-  readonly setNavbarElement: (element: HTMLElement | null) => void
-  readonly accessoryElementsRef: { current: ReadonlySet<HTMLElement> }
-  readonly registerAccessoryElement: (element: HTMLElement) => () => void
-  readonly dispatchTriggerPress: (
-    trigger: HTMLElement | null,
-    event: Event,
-    modality: BarOpenInteractionModality,
-  ) => void
-  readonly dispatchClosePress: (event: Event) => void
-  readonly registerContentMount: () => () => void
-  readonly notifyContentHidingSettled: (settledHidden: boolean) => void
-  readonly registerBarId: (id: string) => () => void
-}
+> = BarScrollSnapshot<TThresholds, TLandmarks>
+export type NavbarNavStateContextValue = BarNavStateSnapshot
+type NavbarRuntimeContextValue = BarRuntimeInternals
 
 const NavbarLayoutContext = createContext<NavbarLayoutContextValue | null>(null)
 const NavbarDisclosureContext =
@@ -402,16 +225,6 @@ export const MINIMIZED_SLOT_HIDE_CLASSES =
 
 export function useOptionalNavbarRuntime(): NavbarRuntimeContextValue | null {
   return use(NavbarRuntimeContext)
-}
-
-function addCssOffsetValues(parentOffset: string, ownOffset: string): string {
-  if (parentOffset === "0px") {
-    return ownOffset
-  }
-  if (ownOffset === "0px") {
-    return parentOffset
-  }
-  return `calc(${parentOffset} + ${ownOffset})`
 }
 
 type NavbarTokenStyle = CSSProperties & {
@@ -644,31 +457,6 @@ const NAVBAR_DENSITY_TOKEN_CLASSES = [
 const NAVBAR_ITEM_DISPLAY_CLASSES =
   "data-[item-display=label]:[&_svg:has(+[data-slot=navbar-label])]:hidden"
 
-const DEFAULT_MINIMIZE_SCROLL_CONFIG: ScrollRetractConfig = Object.freeze({
-  threshold: 64,
-  revealAtTop: 32,
-  hideDelta: 16,
-  showDelta: 10,
-  minVelocity: 0,
-  showOnScrollUp: true,
-})
-
-function getScrollSignature(
-  scrolled: boolean,
-  direction: ScrollDirection,
-  activeLandmark: string | null,
-  passedLandmarks: readonly string[],
-  thresholds: Readonly<Record<string, boolean>>,
-): string {
-  let thresholdPart = ""
-  for (const [key, passed] of Object.entries(thresholds)) {
-    if (passed) {
-      thresholdPart += `${key},`
-    }
-  }
-  return `${scrolled ? "1" : "0"}|${direction}|${activeLandmark ?? ""}|${passedLandmarks.join(",")}|${thresholdPart}`
-}
-
 export interface NavbarProviderProps<
   TBreakpoint extends string = Breakpoint,
   TThresholds extends string = string,
@@ -696,654 +484,29 @@ export interface NavbarProviderProps<
 }
 
 type NavbarProviderConfigProps = UntypedBarAxisConfigInput &
-  NavbarRuntimeConfigProps
+  BarRuntimeConfigOptions
 
 type NavbarProviderCoreProps = NavbarProviderConfigProps & {
   readonly id?: string | undefined
   readonly children?: ReactNode | undefined
 }
 
-function NavbarProviderCore({
-  edge,
-  preset,
-  behavior,
-  flow,
-  chrome,
-  fill,
-  border,
-  shadow,
-  edgeOffset,
-  density,
-  itemDisplay,
-  visibility,
-  railMode,
-  scrollBehavior,
-  keyboardBehavior,
-  landmark = "navigation",
-  container,
-  scrollThreshold,
-  thresholds,
-  landmarks,
-  trackDirection,
-  directionDeadband,
-  retract,
-  minimize,
-  retractionLocked = false,
-  range,
-  scrollCssVars,
-  onScrollProgress,
-  safeArea: safeAreaProp,
-  syncDocumentScrollPadding = true,
-  handle,
-  open: openProp,
-  defaultOpen,
-  onOpenChange,
-  onOpenChangeComplete,
-  shortcut,
-  closeOnEscape = true,
-  focusOnOpen = "auto",
-  id: idProp,
-  children,
-}: NavbarProviderCoreProps) {
-  const responsiveConfig = useResponsiveConfig()
+function NavbarProviderCore({ children, ...options }: NavbarProviderCoreProps) {
   const parentLayout = use(NavbarLayoutContext)
-  const reactId = useId()
-  const [registeredBarId, setRegisteredBarId] = useState<string | null>(null)
-  const explicitProviderId =
-    idProp !== undefined && idProp.length > 0 ? idProp : undefined
-  const defaultBarId = explicitProviderId ?? `navbar-${reactId}`
-  const barId = registeredBarId ?? defaultBarId
-  const registerBarId = useCallback((explicitId: string) => {
-    setRegisteredBarId(explicitId)
-    return () => {
-      setRegisteredBarId((prev) => (prev === explicitId ? null : prev))
-    }
-  }, [])
-
-  const compiledTable = useMemo(
-    () =>
-      compileBarTable(
-        {
-          edge,
-          preset,
-          behavior,
-          flow,
-          chrome,
-          fill,
-          border,
-          shadow,
-          edgeOffset,
-          density,
-          itemDisplay,
-          visibility,
-          railMode,
-          scrollBehavior,
-          keyboardBehavior,
-        },
-        responsiveConfig,
-      ),
-    [
-      behavior,
-      border,
-      chrome,
-      density,
-      edge,
-      edgeOffset,
-      fill,
-      flow,
-      itemDisplay,
-      keyboardBehavior,
-      preset,
-      railMode,
-      responsiveConfig,
-      scrollBehavior,
-      shadow,
-      visibility,
-    ],
-  )
-
-  const tier = useCompiledBreakpointValue(compiledTable)
-  const isWindowContainer = isWindowScrollContainer(container)
-  const isCustomScrollContainer = !isWindowContainer
-  const parentOffsets = parentLayout?.offsets
-  const safeArea = useMemo(
-    () => resolveBarSafeArea(safeAreaProp, isWindowContainer, parentOffsets),
-    [isWindowContainer, parentOffsets, safeAreaProp],
-  )
-
-  const [baseLockController] = useState(() =>
-    createBarRetractionLockController(),
-  )
-  const contextLocked = useSyncExternalStore(
-    baseLockController.subscribe,
-    baseLockController.getSnapshot,
-    baseLockController.getServerSnapshot,
-  )
-
-  const navbarElementRef = useRef<HTMLElement | null>(null)
-  const setNavbarElement = useCallback((element: HTMLElement | null) => {
-    navbarElementRef.current = element
-  }, [])
-
-  const [accessoryElements] = useState(() => new Set<HTMLElement>())
-  const accessoryElementsRef = useRef<Set<HTMLElement>>(accessoryElements)
-  const registerAccessoryElement = useCallback(
-    (element: HTMLElement) => {
-      accessoryElements.add(element)
-      return () => {
-        accessoryElements.delete(element)
-      }
-    },
-    [accessoryElements],
-  )
-
-  const focusGuard = useBarFocusGuard(navbarElementRef)
-
-  const positionMethod: BarPositionMethod =
-    tier.behavior === "static" ? "absolute" : "fixed"
-  const insideNavigationLandmark = landmark === "navigation"
-
-  const barLockController = useMemo<BarRetractionLockController>(
-    () =>
-      Object.freeze({
-        ...baseLockController,
-        positionMethod,
-        popupSide: tier.popupSide,
-        orientation: tier.orientation,
-        insideNavigationLandmark,
-      }),
-    [
-      baseLockController,
-      insideNavigationLandmark,
-      positionMethod,
-      tier.orientation,
-      tier.popupSide,
-    ],
-  )
-
-  const effectiveLocked =
-    Boolean(retractionLocked) || contextLocked || focusGuard.hasFocusWithin
-
-  const effectiveCssVars = useMemo<ScrollCssVarsConfig | undefined>(() => {
-    if (!scrollCssVars) {
-      return undefined
-    }
-    if (scrollCssVars === true) {
-      return {
-        element: navbarElementRef,
-        prefix: "navbar-scroll",
-      }
-    }
-    return {
-      element: scrollCssVars.element ?? navbarElementRef,
-      prefix: scrollCssVars.prefix ?? "navbar-scroll",
-      writeY: scrollCssVars.writeY,
-      writeProgress: scrollCssVars.writeProgress,
-    }
-  }, [scrollCssVars])
-
-  const effectiveMinimizeConfig = useMemo<ScrollRetractConfig>(
-    () =>
-      minimize === undefined
-        ? DEFAULT_MINIMIZE_SCROLL_CONFIG
-        : {
-            threshold: minimize.threshold ?? 64,
-            revealAtTop: minimize.revealAtTop ?? 32,
-            hideDelta: minimize.hideDelta ?? 16,
-            showDelta: minimize.showDelta ?? 10,
-            minVelocity: minimize.minVelocity ?? 0,
-            showOnScrollUp: minimize.showOnScrollUp ?? true,
-          },
-    [minimize],
-  )
-
-  const [manualRevealState, setManualRevealState] = useState<{
-    readonly active: boolean
-    readonly signature: string
-  }>({ active: false, signature: "" })
-
-  const latestScrollRef = useRef<{
-    readonly reveal: (() => void) | null
-    readonly retract: (() => void) | null
-    readonly signature: string
-  }>({ reveal: null, retract: null, signature: "" })
-
-  const revealScrollAction = useCallback(() => {
-    latestScrollRef.current.reveal?.()
-  }, [])
-
-  const revealAction = useCallback(() => {
-    latestScrollRef.current.reveal?.()
-    setManualRevealState((prev) => {
-      const { signature } = latestScrollRef.current
-      return prev.active && prev.signature === signature
-        ? prev
-        : { active: true, signature }
+  const { layout, disclosure, actions, scroll, navState, runtime } =
+    useBarRuntime({
+      ...options,
+      parentOffsets: parentLayout?.offsets,
     })
-  }, [])
-
-  const retractAction = useCallback(() => {
-    setManualRevealState((prev) => {
-      const { signature } = latestScrollRef.current
-      return !prev.active && prev.signature === signature
-        ? prev
-        : { active: false, signature }
-    })
-    latestScrollRef.current.retract?.()
-  }, [])
-
-  const toggleable = tier.behavior === "toggleable"
-  const toggleableController = useNavbarToggleableController({
-    barId,
-    toggleable,
-    open: openProp,
-    defaultOpen,
-    onOpenChange,
-    onOpenChangeComplete,
-    handle,
-    shortcut,
-    closeOnEscape,
-    focusOnOpen,
-    retractionLocked: Boolean(retractionLocked),
-    isChildOverlayLocked: baseLockController.isLocked,
-    hasFocusWithin: focusGuard.hasFocusWithin,
-    focusGuardHandlers: focusGuard.handlers,
-    navbarElementRef,
-    accessoryElementsRef,
-    revealAction,
-    revealScrollAction,
-    retractAction,
-  })
-  const { effectiveOpen } = toggleableController
-
-  const effectiveRetract: boolean | ScrollRetractConfig =
-    tier.behavior === "retractable"
-      ? (retract ?? true)
-      : tier.behavior === "minimizable"
-        ? effectiveMinimizeConfig
-        : toggleable && effectiveOpen
-          ? tier.scrollBehavior === "retractable"
-            ? (retract ?? true)
-            : tier.scrollBehavior === "minimizable"
-              ? effectiveMinimizeConfig
-              : false
-          : false
-  const hasDynamicRetractionOrMinimize =
-    tier.behavior === "retractable" ||
-    tier.behavior === "minimizable" ||
-    (toggleable &&
-      (tier.scrollBehavior === "retractable" ||
-        tier.scrollBehavior === "minimizable")) ||
-    tier.tierUsesDirection
-  const effectiveTrackDirection =
-    Boolean(trackDirection) ||
-    tier.tierUsesDirection ||
-    (manualRevealState.active && hasDynamicRetractionOrMinimize)
-
-  const scrollSnapshot = useScrollState<string, string>({
-    container,
-    threshold: scrollThreshold,
-    thresholds,
-    landmarks,
-    trackDirection: effectiveTrackDirection,
-    directionDeadband,
-    retract: effectiveRetract,
-    locked: effectiveLocked,
-    range,
-    cssVars: effectiveCssVars,
-    onProgress: onScrollProgress,
-  })
-
-  const scrollSignature = getScrollSignature(
-    scrollSnapshot.scrolled,
-    scrollSnapshot.direction,
-    scrollSnapshot.activeLandmark,
-    scrollSnapshot.passedLandmarks,
-    scrollSnapshot.thresholds,
-  )
-
-  // Transient manual reveal override clears automatically on the next discrete
-  // scroll, direction, threshold, or landmark transition (and activates on
-  // `open: false -> true` so reopened toggleable bars never start retracted/minimized).
-  let manualRevealActive = manualRevealState.active
-  if (toggleableController.reopenedInRender) {
-    manualRevealActive = true
-    if (
-      !manualRevealState.active ||
-      manualRevealState.signature !== scrollSignature
-    ) {
-      setManualRevealState({ active: true, signature: scrollSignature })
-    }
-  } else if (
-    manualRevealState.active &&
-    manualRevealState.signature !== scrollSignature
-  ) {
-    manualRevealActive = false
-    setManualRevealState({ active: false, signature: scrollSignature })
-  }
-
-  useIsomorphicLayoutEffect(() => {
-    latestScrollRef.current = {
-      reveal: scrollSnapshot.reveal,
-      retract: scrollSnapshot.retract,
-      signature: scrollSignature,
-    }
-  }, [scrollSignature, scrollSnapshot.retract, scrollSnapshot.reveal])
-
-  const visualAxes = useMemo(
-    () =>
-      resolveBarVisualAxes(tier, {
-        scrolled: scrollSnapshot.scrolled,
-        direction: scrollSnapshot.direction,
-        thresholds: scrollSnapshot.thresholds,
-        passedLandmarks: scrollSnapshot.passedLandmarks,
-      }),
-    [
-      tier,
-      scrollSnapshot.scrolled,
-      scrollSnapshot.direction,
-      scrollSnapshot.thresholds,
-      scrollSnapshot.passedLandmarks,
-    ],
-  )
-
-  const keyboardHidden = useBarKeyboardBehavior({
-    keyboardBehavior: tier.edge === "bottom" ? tier.keyboardBehavior : "none",
-    navbarElementRef,
-    accessoryElementsRef,
-  })
-
-  const isRetractableActive =
-    tier.behavior === "retractable" ||
-    (toggleable && effectiveOpen && tier.scrollBehavior === "retractable")
-  const isMinimizableActive =
-    tier.behavior === "minimizable" ||
-    (toggleable && effectiveOpen && tier.scrollBehavior === "minimizable")
-
-  let rawRetracted = false
-  if (effectiveOpen) {
-    if (visualAxes.visibility === "retracted") {
-      rawRetracted = !manualRevealActive
-    } else if (visualAxes.visibility === "auto") {
-      rawRetracted = isRetractableActive && scrollSnapshot.retracted
-    }
-  }
-
-  let rawMinimized = false
-  if (effectiveOpen && tier.edge === "bottom") {
-    if (visualAxes.visibility === "minimized") {
-      rawMinimized = !manualRevealActive
-    } else if (visualAxes.visibility === "auto") {
-      rawMinimized = isMinimizableActive && scrollSnapshot.retracted
-    }
-  }
-
-  const retracted = rawRetracted && !effectiveLocked
-  const effectivelyHidden = !effectiveOpen || retracted || keyboardHidden
-  const minimized = !effectivelyHidden && rawMinimized && !effectiveLocked
-
-  useNavbarOpenCompleteFallback(
-    effectiveOpen,
-    effectivelyHidden,
-    toggleableController.flushOpenCompleteIfUnchanged,
-  )
-
-  const ownEdgeOffset = getBarEdgeOffsetToken({
-    edge: tier.edge,
-    behavior: tier.behavior,
-    open: effectiveOpen,
-    trackDensity: tier.trackDensity,
-    railMode: tier.railMode,
-    maxScrollEdgeOffset: tier.maxScrollEdgeOffset,
-    safeArea: safeArea[tier.edge],
-  })
-
-  const scrollPaddingSyncRef = useRef<{
-    element: HTMLElement | null
-    edge: EdgeDirection
-    offset: string
-    cleanup: (() => void) | null
-  }>({
-    element: null,
-    edge: tier.edge,
-    offset: "0px",
-    cleanup: null,
-  })
-
-  // Sync active-edge scroll-padding (handles late `container={ref}` attachment cleanly).
-  useEffect(() => {
-    const targetEl =
-      ownEdgeOffset === "0px"
-        ? null
-        : isWindowContainer
-          ? syncDocumentScrollPadding && typeof document !== "undefined"
-            ? document.documentElement
-            : null
-          : (() => {
-              const el = resolveCustomScrollContainerElement(container)
-              return el !== null &&
-                el.getAttribute("data-slot") !== "navbar-inset"
-                ? el
-                : null
-            })()
-
-    const current = scrollPaddingSyncRef.current
-    if (
-      current.element === targetEl &&
-      current.edge === tier.edge &&
-      current.offset === ownEdgeOffset
-    ) {
-      return
-    }
-    if (current.cleanup !== null) {
-      current.cleanup()
-      current.cleanup = null
-    }
-    current.element = targetEl
-    current.edge = tier.edge
-    current.offset = ownEdgeOffset
-    if (targetEl !== null) {
-      current.cleanup = syncElementScrollPadding(
-        targetEl,
-        tier.edge,
-        ownEdgeOffset,
-      )
-    }
-  })
-
-  useEffect(() => {
-    const sync = scrollPaddingSyncRef.current
-    return () => {
-      if (sync.cleanup !== null) {
-        sync.cleanup()
-        sync.cleanup = null
-        sync.element = null
-      }
-    }
-  }, [])
-
-  const mergedOffsets = useMemo<Readonly<Record<EdgeDirection, string>>>(() => {
-    const base: Record<EdgeDirection, string> = {
-      top: parentLayout?.offsets.top ?? "0px",
-      bottom: parentLayout?.offsets.bottom ?? "0px",
-      left: parentLayout?.offsets.left ?? "0px",
-      right: parentLayout?.offsets.right ?? "0px",
-    }
-    base[tier.edge] = addCssOffsetValues(base[tier.edge], ownEdgeOffset)
-    return Object.freeze(base)
-  }, [parentLayout?.offsets, tier.edge, ownEdgeOffset])
-
-  const parentSameEdgeOffset =
-    parentLayout !== null && parentLayout.offsets[tier.edge] !== "0px"
-      ? parentLayout.offsets[tier.edge]
-      : undefined
-
-  const parentTopOffset =
-    parentLayout !== null && parentLayout.offsets.top !== "0px"
-      ? parentLayout.offsets.top
-      : undefined
-
-  const layoutValue = useMemo<NavbarLayoutContextValue>(
-    () =>
-      Object.freeze({
-        edge: tier.edge,
-        orientation: tier.orientation,
-        popupSide: tier.popupSide,
-        behavior: tier.behavior,
-        flow: tier.flow,
-        keyboardBehavior: tier.keyboardBehavior,
-        landmark,
-        railMode: tier.railMode,
-        container,
-        isCustomScrollContainer,
-        trackDensity: tier.trackDensity,
-        maxScrollEdgeOffset: tier.maxScrollEdgeOffset,
-        safeArea,
-        barId,
-        offsets: mergedOffsets,
-        parentSameEdgeOffset,
-        parentTopOffset,
-      }),
-    [
-      barId,
-      container,
-      isCustomScrollContainer,
-      landmark,
-      mergedOffsets,
-      parentSameEdgeOffset,
-      parentTopOffset,
-      safeArea,
-      tier.behavior,
-      tier.edge,
-      tier.flow,
-      tier.keyboardBehavior,
-      tier.maxScrollEdgeOffset,
-      tier.orientation,
-      tier.popupSide,
-      tier.railMode,
-      tier.trackDensity,
-    ],
-  )
-
-  const disclosureValue = useMemo<NavbarDisclosureContextValue>(
-    () => Object.freeze({ open: effectiveOpen, toggleable }),
-    [effectiveOpen, toggleable],
-  )
-
-  const {
-    openAction,
-    closeAction,
-    toggleAction,
-    setOpenAction,
-    dispatchTriggerPress,
-    dispatchClosePress,
-    registerContentMount,
-    notifyContentHidingSettled,
-  } = toggleableController
-
-  const actionsValue = useMemo<NavbarActionsContextValue>(
-    () => ({
-      open: openAction,
-      close: closeAction,
-      toggle: toggleAction,
-      setOpen: setOpenAction,
-      reveal: revealAction,
-      retract: retractAction,
-      expand: revealAction,
-      minimize: retractAction,
-    }),
-    [
-      closeAction,
-      openAction,
-      retractAction,
-      revealAction,
-      setOpenAction,
-      toggleAction,
-    ],
-  )
-
-  const scrollValue = useMemo<NavbarScrollContextValue<string, string>>(
-    () =>
-      Object.freeze({
-        preset: tier.preset,
-        scrolled: scrollSnapshot.scrolled,
-        retracted,
-        minimized,
-        hidden: effectivelyHidden,
-        locked: effectiveLocked,
-        direction: scrollSnapshot.direction,
-        thresholds: scrollSnapshot.thresholds,
-        landmarks: scrollSnapshot.landmarks,
-        passedLandmarks: scrollSnapshot.passedLandmarks,
-        activeLandmark: scrollSnapshot.activeLandmark,
-        chrome: visualAxes.chrome,
-        fill: visualAxes.fill,
-        border: visualAxes.border,
-        shadow: visualAxes.shadow,
-        edgeOffset: visualAxes.edgeOffset,
-        density: visualAxes.density,
-        itemDisplay: visualAxes.itemDisplay,
-        visibility: visualAxes.visibility,
-      }),
-    [
-      effectiveLocked,
-      effectivelyHidden,
-      minimized,
-      retracted,
-      scrollSnapshot,
-      tier.preset,
-      visualAxes,
-    ],
-  )
-
-  const navStateValue = useMemo<NavbarNavStateContextValue>(
-    () =>
-      Object.freeze({
-        minimized,
-        itemDisplay: visualAxes.itemDisplay,
-      }),
-    [minimized, visualAxes.itemDisplay],
-  )
-
-  const runtimeValue = useMemo<NavbarRuntimeContextValue>(
-    () => ({
-      tierUsesGlass: tier.tierUsesGlass,
-      defaultBarId,
-      barLockController,
-      focusGuard: focusGuard.handlers,
-      navbarElementRef,
-      setNavbarElement,
-      accessoryElementsRef,
-      registerAccessoryElement,
-      dispatchTriggerPress,
-      dispatchClosePress,
-      registerContentMount,
-      notifyContentHidingSettled,
-      registerBarId,
-    }),
-    [
-      barLockController,
-      defaultBarId,
-      dispatchClosePress,
-      dispatchTriggerPress,
-      focusGuard.handlers,
-      notifyContentHidingSettled,
-      registerAccessoryElement,
-      registerBarId,
-      registerContentMount,
-      setNavbarElement,
-      tier.tierUsesGlass,
-    ],
-  )
 
   return (
-    <NavbarRuntimeContext value={runtimeValue}>
-      <NavbarLayoutContext value={layoutValue}>
-        <NavbarDisclosureContext value={disclosureValue}>
-          <NavbarActionsContext value={actionsValue}>
-            <NavbarScrollContext value={scrollValue}>
-              <NavbarNavStateContext value={navStateValue}>
-                <NavbarMinimizedContext value={minimized}>
+    <NavbarRuntimeContext value={runtime}>
+      <NavbarLayoutContext value={layout}>
+        <NavbarDisclosureContext value={disclosure}>
+          <NavbarActionsContext value={actions}>
+            <NavbarScrollContext value={scroll}>
+              <NavbarNavStateContext value={navState}>
+                <NavbarMinimizedContext value={scroll.minimized}>
                   {children}
                 </NavbarMinimizedContext>
               </NavbarNavStateContext>
@@ -1528,7 +691,6 @@ function NavbarLandmarkShell({
   const runtime = useNavbarRuntime()
   const inNavbarLayout = use(NavbarLayoutScopeContext)
   const { focusGuard, registerBarId, defaultBarId, navbarElementRef } = runtime
-  const { clearFocusWithin } = focusGuard
   const explicitId = id !== undefined && id.length > 0 ? id : undefined
 
   const {
@@ -1573,12 +735,6 @@ function NavbarLandmarkShell({
       warnRedundantNavigationLabel("Navbar", effectiveAriaLabel)
     }
   }, [ariaLabel, ariaLabelledBy, layout.landmark, navbarElementRef, render])
-
-  useEffect(() => {
-    return () => {
-      clearFocusWithin()
-    }
-  }, [clearFocusWithin])
 
   const handlePointerDownCapture = (event: PointerEvent<HTMLElement>) => {
     focusGuard.onPointerDownCapture()

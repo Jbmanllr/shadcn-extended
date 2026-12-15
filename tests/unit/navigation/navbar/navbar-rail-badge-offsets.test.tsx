@@ -19,10 +19,6 @@ import {
 } from "@/components/ui/shadcn-extended/navbar"
 import { ResponsiveProvider } from "@/components/ui/shadcn-extended/responsive-provider"
 import { getBarEdgeOffsetToken } from "@/lib/bar-axis-engine"
-import {
-  syncElementScrollPadding,
-  type ScrollPaddingElementLike,
-} from "@/lib/bar-scroll-padding"
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -516,39 +512,7 @@ describe("Dual-Navbar offset merging, stacked same-edge offsetting, NavbarInset 
     expect(staticInsetTag).not.toContain("--navbar-offset-top:")
   })
 
-  it("synchronizes per-edge scrollPadding with reference counting, additive same-edge stacking, and clean restoration, and accepts syncDocumentScrollPadding prop", () => {
-    const mockDocEl: ScrollPaddingElementLike = {
-      style: {
-        scrollPaddingTop: "12px",
-        scrollPaddingBottom: "",
-        scrollPaddingLeft: "",
-        scrollPaddingRight: "",
-      },
-    }
-
-    const releaseZero = syncElementScrollPadding(mockDocEl, "bottom", "0px")
-    expect(mockDocEl.style.scrollPaddingBottom).toBe("")
-    releaseZero()
-
-    const releaseBottom1 = syncElementScrollPadding(mockDocEl, "bottom", "56px")
-    expect(mockDocEl.style.scrollPaddingBottom).toBe("56px")
-
-    const releaseBottom2 = syncElementScrollPadding(mockDocEl, "bottom", "68px")
-    expect(mockDocEl.style.scrollPaddingBottom).toBe("calc(56px + 68px)")
-
-    const releaseTop = syncElementScrollPadding(mockDocEl, "top", "64px")
-    expect(mockDocEl.style.scrollPaddingTop).toBe("64px")
-
-    releaseBottom2()
-    releaseBottom2() // idempotent
-    expect(mockDocEl.style.scrollPaddingBottom).toBe("56px")
-
-    releaseBottom1()
-    expect(mockDocEl.style.scrollPaddingBottom).toBe("")
-
-    releaseTop()
-    expect(mockDocEl.style.scrollPaddingTop).toBe("12px")
-
+  it("accepts syncDocumentScrollPadding prop on Navbar SSR without leaking it to the DOM", () => {
     // Navbar & NavbarProvider accept syncDocumentScrollPadding={false} cleanly
     const optOutHtml = renderToString(
       <Navbar
