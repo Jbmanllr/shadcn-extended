@@ -25,7 +25,6 @@ describe("astra:F10 — the theme switcher uses roving tabIndex and arrow-key na
     expect(resolveRovingRadioIndex(0, 3, "ArrowUp", false)).toBe(2)
     expect(resolveRovingRadioIndex(1, 3, "Home", false)).toBe(0)
     expect(resolveRovingRadioIndex(1, 3, "End", false)).toBe(2)
-    // RTL reverses horizontal arrows
     expect(resolveRovingRadioIndex(0, 3, "ArrowRight", true)).toBe(2)
     expect(resolveRovingRadioIndex(0, 3, "ArrowLeft", true)).toBe(1)
     expect(resolveRovingRadioIndex(1, 3, "Enter", false)).toBeNull()
@@ -42,14 +41,12 @@ describe("astra:F10 — the theme switcher uses roving tabIndex and arrow-key na
 
 describe("astra:F21 — LiveVignette defers offscreen chunk loading until IntersectionObserver fires", () => {
   it("renders VignetteSkeleton for offscreen (non-eager) LiveVignette without invoking lazy chunk import, and activates on intersection", () => {
-    // Non-eager LiveVignette renders skeleton synchronously without kicking off chunk download
     const deferredHtml = renderToStaticMarkup(
       createElement(LiveVignette, { name: "menu-list" }),
     )
     expect(deferredHtml).toContain('data-slot="vignette-frame"')
     expect(deferredHtml).toContain('data-slot="vignette-skeleton"')
 
-    // observeVignettePreload invokes onIntersect callback only when target intersects
     type ObsCallback = (
       entries: Array<{
         readonly isIntersecting: boolean

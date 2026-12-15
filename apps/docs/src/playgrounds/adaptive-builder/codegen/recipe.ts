@@ -15,7 +15,6 @@ import calendarSource from "../../../recipes/examples/choose-date.tsx?raw"
 import menuSource from "../menus-nav/adaptive-builder-menu-items.tsx?raw"
 import navigationSource from "../menus-nav/adaptive-builder-nav-items.tsx?raw"
 import {
-  sharesTimeRangePicker,
   TEMPORAL_SPECS,
   STUDIO_TIMES,
   temporalAttributes,
@@ -43,23 +42,20 @@ import {
   INITIAL_PROJECT,
   SAMPLE_PROJECTS,
   WORKSPACE_SECTIONS,
-  configUsesBreadcrumbCollapse,
-  configUsesOverlay,
   isLayoutContainer,
   isPanel,
-  getEffectiveBreadcrumbCollapseMap,
-  groupSurfaceTiers,
   pairUsesNativeStaging,
   pairUsesStagedValueHook,
-  resolveBuilderCascade,
-  resolvePersistentTriggerHost,
-  type AdaptiveBuilderConfig,
+  type ResolvedStudio,
+  SECONDARY_MENUS,
+  CONTENT_STATE_KEY,
+  type StagedStateKey,
   type BuilderContentId,
   type EffectiveBuilderPair,
   type ResolvedBuilderTier,
 } from "../adaptive-builder-model"
 
-import { CONTENT_STATE_KEY, STATE_SPECS, type StagedStateKey } from "./state"
+import { STATE_SPECS } from "./state"
 
 type GenericOverlayId =
   | "drawer"
@@ -1298,8 +1294,7 @@ function renderPairLines(
       uiP(ctx, "menubar", "Menubar", ". Content Menu Trigger")
       return splitBlock(`<Menubar>
   <MenubarMenu><MenubarTrigger>File</MenubarTrigger><MenubarContent>{menuItems}</MenubarContent></MenubarMenu>
-  <MenubarMenu><MenubarTrigger>Edit</MenubarTrigger><MenubarContent>{editItems}</MenubarContent></MenubarMenu>
-  <MenubarMenu><MenubarTrigger>View</MenubarTrigger><MenubarContent>{viewItems}</MenubarContent></MenubarMenu>
+${SECONDARY_MENUS.map(({ id, label }) => `  <MenubarMenu><MenubarTrigger>${label}</MenubarTrigger><MenubarContent>{${id}Items}</MenubarContent></MenubarMenu>`).join("\n")}
 </Menubar>`)
 
     case "navigation-menu":
@@ -1553,8 +1548,7 @@ ${discard}
       out.push(`  const commands = (labels:string[]) => labels.map(label => (
     <MenuItem key={label} onClick={() => setLastAction(label)}>{label}</MenuItem>
   ))
-  const editItems = commands(["Undo", "Redo"])
-  const viewItems = commands(["Zoom in", "Reset zoom"])`)
+${SECONDARY_MENUS.map(({ id, items }) => `  const ${id}Items = commands([${items.map((item) => JSON.stringify(item)).join(", ")}])`).join("\n")}`)
     }
     if (ctx.syncOverlay) {
       ui(ctx, "menu-list", "useMenuListSession")
@@ -1693,17 +1687,19 @@ const MODULE_FORMATTERS: ReadonlyArray<readonly [HelperId, string]> = [
 ]
 
 export function generateStudioRecipe(
-  config: AdaptiveBuilderConfig,
+  studio: ResolvedStudio,
   formatRegistryTarget: (name: string) => string,
 ) {
+  const {
+    config,
+    groups,
+    transitionTiers,
+    syncOverlay,
+    persistentHost,
+    sharedRange,
+  } = studio
   if (config.overflowWidth !== undefined)
     return generateOverflowRecipe(config, formatRegistryTarget)
-  const resolved = resolveBuilderCascade(config)
-  const groups = groupSurfaceTiers(resolved)
-  const transitionTiers = groups.map(([first]) => first)
-  const syncOverlay = configUsesOverlay(config) && config.includeOverlaySync
-  const persistentHost = resolvePersistentTriggerHost(config, resolved)
-  const sharedRange = syncOverlay && sharesTimeRangePicker(transitionTiers)
   const { stagedHookOrder, stagedHookVars } = collectStagedPlan(
     sharedRange ? [] : transitionTiers,
   )
@@ -1741,8 +1737,8 @@ export function generateStudioRecipe(
     stagedHookOrder,
     usedStateKeys: new Set<StagedStateKey>(),
     helpers: new Set<HelperId>(),
-    breadcrumbCollapseRule: configUsesBreadcrumbCollapse(config)
-      ? formatCollapseRule(getEffectiveBreadcrumbCollapseMap(config))
+    breadcrumbCollapseRule: studio.usesBreadcrumbCollapse
+      ? formatCollapseRule(studio.breadcrumbCollapseMap)
       : "{ base: 2 }",
   }
 

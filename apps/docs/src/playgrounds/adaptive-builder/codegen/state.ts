@@ -1,16 +1,4 @@
-import type { BuilderContentId } from "../adaptive-builder-model"
-
-export type StagedStateKey =
-  | "faceted-filter"
-  | "framework"
-  | "calendar"
-  | "calendar-range"
-  | "date-picker"
-  | "date-range-picker"
-  | "time-picker"
-  | "time-range-picker"
-  | "date-time-picker"
-
+import type { StagedStateKey } from "../adaptive-builder-model"
 interface StateSpec {
   readonly stateVar: string
   readonly setVar: string
@@ -97,20 +85,3 @@ export const STATE_SPECS: Readonly<Record<StagedStateKey, StateSpec>> =
       ],
     },
   })
-
-export const CONTENT_STATE_KEY: Readonly<
-  Partial<Record<BuilderContentId, StagedStateKey>>
-> = Object.freeze({
-  "faceted-filter": "faceted-filter",
-  combobox: "framework",
-  select: "framework",
-  calendar: "calendar",
-  "calendar-range": "calendar-range",
-  "date-field": "date-picker",
-  "time-field": "time-picker",
-  "date-picker": "date-picker",
-  "date-range-picker": "date-range-picker",
-  "time-picker": "time-picker",
-  "time-range-picker": "time-range-picker",
-  "date-time-picker": "date-time-picker",
-})

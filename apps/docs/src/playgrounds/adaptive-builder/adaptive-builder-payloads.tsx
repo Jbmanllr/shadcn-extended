@@ -128,7 +128,6 @@ import {
   formatTimeRangeShort,
   formatDateTimeShort,
   getStagedSummaryForContent,
-  BreakpointSwapper,
   ScrollProgressMiniPreview,
   SharedMenuItems,
   SharedNavItems,
@@ -149,14 +148,12 @@ function StudioSectionsView({
   ctx,
   isInline,
   inPanel,
-  swapper,
 }: {
   readonly mode: "accordion" | "tabs"
   readonly orientation: "horizontal" | "vertical"
   readonly ctx: StudioContentContext
   readonly isInline: boolean
   readonly inPanel: boolean
-  readonly swapper: ReactNode
 }) {
   const { section } = ctx
   const items = WORKSPACE_SECTIONS
@@ -252,24 +249,11 @@ function StudioSectionsView({
       {inner}
     </div>
   ) : (
-    <div className="flex flex-col gap-2.5 py-1">
-      {inner}
-      {swapper}
-    </div>
+    <div className="flex flex-col gap-2.5 py-1">{inner}</div>
   )
 }
 
 function StudioDrilldownStack({ ctx }: { readonly ctx: StudioContentContext }) {
-  const depthSwapper = (
-    <BreakpointSwapper
-      ctx={ctx}
-      label={
-        ctx.syncOverlay
-          ? "Swap breakpoint (preserves drilldown depth):"
-          : "Swap breakpoint while open:"
-      }
-    />
-  )
   const toggleRow = (
     id: string,
     label: string,
@@ -306,7 +290,6 @@ function StudioDrilldownStack({ ctx }: { readonly ctx: StudioContentContext }) {
             "pushEnabled",
           )}
           <DrilldownTrigger to="quiet-hours">Quiet hours</DrilldownTrigger>
-          {depthSwapper}
         </div>
       </DrilldownView>
       <DrilldownView
@@ -319,7 +302,6 @@ function StudioDrilldownStack({ ctx }: { readonly ctx: StudioContentContext }) {
           <DrilldownTrigger to="two-factor">
             Two-factor authentication
           </DrilldownTrigger>
-          {depthSwapper}
         </div>
       </DrilldownView>
       {(
@@ -353,7 +335,6 @@ function StudioDrilldownStack({ ctx }: { readonly ctx: StudioContentContext }) {
         >
           <div className="flex flex-col gap-2 py-1">
             {toggleRow(inputId, label, key)}
-            {depthSwapper}
           </div>
         </DrilldownView>
       ))}
@@ -462,7 +443,6 @@ export function renderPayloadContentBody({
     stagedSummary !== null ? (
       <StagedDraftBanner summary={stagedSummary} />
     ) : null
-  const swapper = isInline ? null : <BreakpointSwapper ctx={ctx} />
   const frame = (
     inlineClassName: string,
     label: string,
@@ -481,9 +461,7 @@ export function renderPayloadContentBody({
       {node}
       {isInline ? (
         <InlineMeta label={label} value={metaValue} mono={mono} />
-      ) : (
-        swapper
-      )}
+      ) : null}
     </div>
   )
 
@@ -598,7 +576,6 @@ export function renderPayloadContentBody({
           {ctx.state.lastCommand !== null ? (
             <InlineMeta label="Last command" value={ctx.state.lastCommand} />
           ) : null}
-          {isInline ? null : swapper}
         </div>
       )
 
@@ -653,7 +630,6 @@ export function renderPayloadContentBody({
               {ctx.state.confirmedCount === 1 ? "" : "s"}
             </Badge>
           ) : null}
-          {swapper}
         </div>
       )
 
@@ -996,10 +972,7 @@ export function renderPayloadContentBody({
           </Badge>
         </div>
       ) : (
-        <div className="flex flex-col gap-2.5 py-1">
-          {list}
-          {swapper}
-        </div>
+        <div className="flex flex-col gap-2.5 py-1">{list}</div>
       )
     }
 
@@ -1010,7 +983,6 @@ export function renderPayloadContentBody({
         <StudioCollapsedBreadcrumbMenuList
           collapsed={STUDIO_BREADCRUMB_ITEMS}
           ctx={ctx}
-          swapper={swapper}
         />
       )
 
@@ -1033,7 +1005,6 @@ export function renderPayloadContentBody({
             sync with desktop ActionBar.
           </p>
           <StudioBulkActionButtons ctx={ctx} closeAfterAction />
-          {swapper}
         </div>
       )
 
@@ -1050,7 +1021,6 @@ export function renderPayloadContentBody({
           ctx={ctx}
           isInline={isInline}
           inPanel={inPanel}
-          swapper={swapper}
         />
       )
 
@@ -1132,7 +1102,6 @@ export function renderPayloadContentBody({
               ? `Saved ${ctx.state.byInputCount} time${ctx.state.byInputCount === 1 ? "" : "s"}.`
               : "Toggle Input Capability in the preview toolbar to switch live."}
           </p>
-          {swapper}
         </div>
       )
 

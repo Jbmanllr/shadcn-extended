@@ -212,9 +212,6 @@ export interface StudioContentContext {
   readonly breadcrumbCollapseMap: Partial<Record<Breakpoint, number>>
   readonly staged: StudioStagedControllers
   readonly section: ReturnType<typeof useAdaptiveSelection<string>>
-  readonly activeBreakpoint: Breakpoint
-  readonly transitionBreakpoints: readonly Breakpoint[]
-  readonly onSwitchBreakpoint?: ((bp: Breakpoint) => void) | undefined
 }
 
 const DATE_SHORT_FMT = new Intl.DateTimeFormat("en-US", { dateStyle: "medium" })
@@ -356,46 +353,6 @@ export function getContentHeaderCopy(
     title,
     description: BUILDER_CONTENT_BY_ID[contentId].description,
   }
-}
-
-export function BreakpointSwapper({
-  ctx,
-  label,
-}: {
-  readonly ctx: StudioContentContext
-  readonly label?: string | undefined
-}) {
-  const {
-    onSwitchBreakpoint,
-    transitionBreakpoints,
-    syncOverlay,
-    activeBreakpoint,
-  } = ctx
-  if (onSwitchBreakpoint === undefined || transitionBreakpoints.length <= 1) {
-    return null
-  }
-  return (
-    <div className="flex flex-col gap-1.5 rounded-lg border border-border bg-muted/40 p-2.5">
-      <span className="text-xs font-medium text-foreground">
-        {label ??
-          (syncOverlay
-            ? "Swap breakpoint while open (stays open):"
-            : "Swap breakpoint while open (closes without hook):")}
-      </span>
-      <div className="flex flex-wrap gap-1.5">
-        {transitionBreakpoints.map((bp) => (
-          <Button
-            key={bp}
-            size="xs"
-            variant={bp === activeBreakpoint ? "default" : "outline"}
-            onClick={() => onSwitchBreakpoint(bp)}
-          >
-            {bp}
-          </Button>
-        ))}
-      </div>
-    </div>
-  )
 }
 
 export function SharedMenuItems({
@@ -553,7 +510,6 @@ export function StudioFormBody({
             : "Press Enter to save changes."}
         </FieldDescription>
       </FieldGroup>
-      <BreakpointSwapper ctx={ctx} />
     </form>
   )
 }
@@ -561,11 +517,9 @@ export function StudioFormBody({
 export function StudioCollapsedBreadcrumbMenuList({
   collapsed,
   ctx,
-  swapper,
 }: {
   readonly collapsed: readonly StudioBreadcrumbSegment[]
   readonly ctx: StudioContentContext
-  readonly swapper?: ReactNode
 }) {
   return (
     <div className="flex flex-col gap-2.5 py-1">
@@ -584,7 +538,6 @@ export function StudioCollapsedBreadcrumbMenuList({
           </MenuItem>
         ))}
       </MenuList>
-      {swapper}
     </div>
   )
 }

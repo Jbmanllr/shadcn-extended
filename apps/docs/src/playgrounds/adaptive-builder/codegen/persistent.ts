@@ -1,6 +1,7 @@
 import { formatPropertyKey } from "../../format-property-key"
 import { formatBranchProp } from "./format"
 import {
+  SECONDARY_MENUS,
   type EffectiveBuilderPair,
   type PersistentTriggerHostKind,
   type ResolvedBuilderTier,
@@ -92,35 +93,41 @@ export function renderPersistentHostReturnLines(
           : ["null"],
       "          ",
     )
-    const editContentAdaptive = buildBranchBlock(
-      (tier) =>
-        tier.effectivePair?.container.id === "menubar"
-          ? [
-              "<MenubarContent {...overlay.content}>{editItems}</MenubarContent>",
-            ]
-          : ["null"],
-      "          ",
+    const secondaryMenus = SECONDARY_MENUS.flatMap(({ id, label }) => [
+      `        <MenubarMenu {...overlay.getNativeRootProps({ slotId: "${id}", active })}>`,
+      `          <MenubarTrigger>${label}</MenubarTrigger>`,
+      ...buildBranchBlock(
+        (tier) =>
+          tier.effectivePair?.container.id === "menubar"
+            ? [
+                `<MenubarContent {...overlay.content}>{${id}Items}</MenubarContent>`,
+              ]
+            : ["null"],
+        "          ",
+      ),
+      "        </MenubarMenu>",
+    ])
+    const active = SECONDARY_MENUS.map(
+      ({ id }) => `overlay.activeTriggerId === "${id}"`,
     )
-    const viewContentAdaptive = buildBranchBlock(
-      (tier) =>
-        tier.effectivePair?.container.id === "menubar"
-          ? [
-              "<MenubarContent {...overlay.content}>{viewItems}</MenubarContent>",
-            ]
-          : ["null"],
-      "          ",
-    )
+    const title = SECONDARY_MENUS.map(
+      ({ label }, i) => `${active[i]} ? "${label}" : `,
+    ).join("")
+    const items = SECONDARY_MENUS.map(({ id }, i) =>
+      i === SECONDARY_MENUS.length - 1
+        ? `${id}Items`
+        : `${active[i]} ? ${id}Items : `,
+    ).join("")
     const adaptedOverlay = buildBranchBlock((tier) => {
       const pair = tier.effectivePair
       if (pair === null || pair.container.id === "menubar") return ["null"]
       return deps.renderOverlayShell(pair, {
         omitTrigger: true,
-        titleOverride:
-          '{overlay.activeTriggerId === "edit" ? "Edit" : overlay.activeTriggerId === "view" ? "View" : "File"}',
+        titleOverride: `{${title}"File"}`,
         bodyLinesOverride: [
-          '{overlay.activeTriggerId === "edit" || overlay.activeTriggerId === "view" ? (',
+          `{${active.join(" || ")} ? (`,
           "  <MenuList onClose={overlay.close}>",
-          '    {overlay.activeTriggerId === "edit" ? editItems : viewItems}',
+          `    {${items}}`,
           "  </MenuList>",
           ") : <MenuList {...menu.list} />}",
         ],
@@ -134,14 +141,7 @@ export function renderPersistentHostReturnLines(
       "          <MenubarTrigger>File</MenubarTrigger>",
       ...fileContentAdaptive,
       "        </MenubarMenu>",
-      '        <MenubarMenu {...overlay.getNativeRootProps({ slotId: "edit", active })}>',
-      "          <MenubarTrigger>Edit</MenubarTrigger>",
-      ...editContentAdaptive,
-      "        </MenubarMenu>",
-      '        <MenubarMenu {...overlay.getNativeRootProps({ slotId: "view", active })}>',
-      "          <MenubarTrigger>View</MenubarTrigger>",
-      ...viewContentAdaptive,
-      "        </MenubarMenu>",
+      ...secondaryMenus,
       "      </Menubar>}",
       ...adaptedOverlay,
       "      {host.visible && menuStatus}",

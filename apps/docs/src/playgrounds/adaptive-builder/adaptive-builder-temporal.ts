@@ -1,5 +1,4 @@
 import { Time } from "@internationalized/date"
-import type { ResolvedBuilderTier } from "./adaptive-builder-catalog"
 
 export type TemporalContentId =
   | "date-picker"
@@ -7,21 +6,6 @@ export type TemporalContentId =
   | "time-picker"
   | "time-range-picker"
   | "date-time-picker"
-
-// The two bounds and the active slot belong to one public picker root.
-// Keep it above Adaptive while its panel changes presentation.
-export function sharesTimeRangePicker(tiers: readonly ResolvedBuilderTier[]) {
-  const visible = tiers.filter((tier) => tier.effectivePair !== null)
-  return (
-    visible.length > 1 &&
-    visible.every(
-      ({ effectivePair: pair }) =>
-        pair?.content.id === "time-range-picker" &&
-        pair.container.id !== "inline" &&
-        pair.container.id !== "hover-card",
-    )
-  )
-}
 
 // The preview and exported JSX share the same bounds.
 export const STUDIO_TIMES = {

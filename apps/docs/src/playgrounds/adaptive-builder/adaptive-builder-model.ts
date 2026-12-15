@@ -540,7 +540,7 @@ export function resolveBuilderCascade(
 
 // Consecutive changes to presentation props belong to the same mounted
 // surface. Content and commit policy can change the controls inside it.
-export function groupSurfaceTiers(
+function groupSurfaceTiers(
   resolved: Readonly<Record<Breakpoint, ResolvedBuilderTier>>,
 ) {
   const groups: [ResolvedBuilderTier, ...ResolvedBuilderTier[]][] = []
@@ -635,59 +635,68 @@ export function pairUsesStagedValueHook(pair: EffectiveBuilderPair): boolean {
   return pair.staged && !pairUsesNativeStaging(pair)
 }
 
-function someResolvedPair(
-  resolved: Readonly<Record<Breakpoint, ResolvedBuilderTier>>,
-  predicate: (pair: EffectiveBuilderPair) => boolean,
-): boolean {
-  return BREAKPOINTS.some((bp) => {
-    const pair = resolved[bp].effectivePair
-    return pair !== null && predicate(pair)
-  })
-}
-
-function someEffectivePair(
-  config: AdaptiveBuilderConfig,
-  predicate: (pair: EffectiveBuilderPair) => boolean,
-): boolean {
-  return someResolvedPair(resolveBuilderCascade(config), predicate)
-}
-
-export function configUsesOverlay(config: AdaptiveBuilderConfig): boolean {
-  if (config.overflowWidth !== undefined) return overflowPolicy(config).adaptive
-  return someEffectivePair(
-    config,
-    (pair) => BUILDER_CONTAINER_BY_ID[pair.container.id].usesOverlayHook,
-  )
-}
-
-export function configUsesSelection(config: AdaptiveBuilderConfig): boolean {
-  return someEffectivePair(
-    config,
-    (pair) => pair.content.id === "accordion" || pair.content.id === "tabs",
-  )
-}
-
-export function configUsesDrilldown(config: AdaptiveBuilderConfig): boolean {
-  return someEffectivePair(config, pairUsesDrilldown)
-}
-
-export function configUsesStagedValue(config: AdaptiveBuilderConfig): boolean {
-  return someEffectivePair(config, pairUsesStagedValueHook)
-}
-
-export function configUsesBreadcrumbCollapse(
-  config: AdaptiveBuilderConfig,
-): boolean {
+// The two bounds and the active slot belong to one public picker root.
+// Keep it above Adaptive while its panel changes presentation.
+function sharesTimeRangePicker(tiers: readonly ResolvedBuilderTier[]) {
+  const visible = tiers.filter((tier) => tier.effectivePair !== null)
   return (
-    config.overflowWidth === undefined &&
-    someEffectivePair(config, (pair) => pair.content.id === "breadcrumb")
+    visible.length > 1 &&
+    visible.every(
+      ({ effectivePair: pair }) =>
+        pair?.content.id === "time-range-picker" &&
+        pair.container.id !== "inline" &&
+        pair.container.id !== "hover-card",
+    )
   )
 }
 
-export function getEffectiveBreadcrumbCollapseMap(
-  config: AdaptiveBuilderConfig,
-): Partial<Record<Breakpoint, number>> {
-  const resolved = resolveBuilderCascade(config)
+export type ResolvedStudio = ReturnType<typeof resolveStudio>
+
+export function resolveStudio(config: AdaptiveBuilderConfig) {
+  const cascade = resolveBuilderCascade(config)
+  const groups = groupSurfaceTiers(cascade)
+  const transitionTiers = groups.map(([first]) => first)
+  const pairs = transitionTiers
+    .map((tier) => tier.effectivePair)
+    .filter((pair) => pair !== null)
+  const hasOverlay =
+    config.overflowWidth !== undefined
+      ? overflowPolicy(config).adaptive
+      : pairs.some(
+          (pair) => BUILDER_CONTAINER_BY_ID[pair.container.id].usesOverlayHook,
+        )
+  const syncOverlay = hasOverlay && config.includeOverlaySync
+  const externalStagedContentIds = new Set(
+    pairs.filter(pairUsesStagedValueHook).map((pair) => pair.content.id),
+  )
+  const usesBreadcrumbCollapse =
+    config.overflowWidth === undefined &&
+    pairs.some((pair) => pair.content.id === "breadcrumb")
+  return {
+    config,
+    cascade,
+    groups,
+    transitionTiers,
+    hasOverlay,
+    syncOverlay,
+    hasSelection: pairs.some(
+      (pair) => pair.content.id === "accordion" || pair.content.id === "tabs",
+    ),
+    useDrilldownFlow: pairs.some(pairUsesDrilldown),
+    useStagedFlow: externalStagedContentIds.size > 0,
+    externalStagedContentIds,
+    usesBreadcrumbCollapse,
+    breadcrumbCollapseMap: getEffectiveBreadcrumbCollapseMap(cascade),
+    sharedRange: syncOverlay && sharesTimeRangePicker(transitionTiers),
+    persistentHost: config.includeOverlaySync
+      ? resolvePersistentTriggerHost(pairs)
+      : null,
+  }
+}
+
+function getEffectiveBreadcrumbCollapseMap(
+  resolved: ReturnType<typeof resolveBuilderCascade>,
+) {
   const map: Partial<Record<Breakpoint, number>> = {}
   let lastMaxItems: number | undefined
   for (const bp of BREAKPOINTS) {
@@ -729,14 +738,9 @@ const PERSISTENT_ADAPTED_SURFACES = new Set<BuilderContainerId>([
  * breakpoint while `<Adaptive overlay={overlay} />` swaps only the overlay
  * surface via `useAdaptiveOverlay().getNativeRootProps()`.
  */
-export function resolvePersistentTriggerHost(
-  config: AdaptiveBuilderConfig,
-  resolved: Readonly<Record<Breakpoint, ResolvedBuilderTier>>,
+function resolvePersistentTriggerHost(
+  pairs: readonly EffectiveBuilderPair[],
 ): PersistentTriggerHostKind | null {
-  if (!config.includeOverlaySync) return null
-  const pairs = BREAKPOINTS.map((bp) => resolved[bp])
-    .filter((tier) => tier.isTransition && tier.effectivePair !== null)
-    .map((tier) => tier.effectivePair!)
   if (pairs.length < 2) return null
 
   const hasAdaptedSurface = pairs.some((pair) =>
