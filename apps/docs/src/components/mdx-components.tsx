@@ -324,6 +324,23 @@ function TransitiveDependencyDisclosure({
   )
 }
 
+function renderDependencyLabel(label: string, dependencies: readonly string[]) {
+  if (dependencies.length === 0) return null
+  return (
+    <span>
+      {`${label}:`}{" "}
+      {dependencies.map((dep, idx) => (
+        <span key={dep}>
+          {idx > 0 ? ", " : ""}
+          <code className="rounded bg-muted px-1 py-0.5 font-mono text-[11px] text-foreground">
+            {dep}
+          </code>
+        </span>
+      ))}
+    </span>
+  )
+}
+
 export type InstallTabsProps =
   | {
       readonly name: string
@@ -482,32 +499,8 @@ export function InstallTabs(props: InstallTabsProps) {
 
           {itemName && (npmDeps.length > 0 || hostDeps.length > 0) && (
             <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
-              {hostDeps.length > 0 && (
-                <span>
-                  Host primitives:{" "}
-                  {hostDeps.map((dep, idx) => (
-                    <span key={dep}>
-                      {idx > 0 ? ", " : ""}
-                      <code className="rounded bg-muted px-1 py-0.5 font-mono text-[11px] text-foreground">
-                        {dep}
-                      </code>
-                    </span>
-                  ))}
-                </span>
-              )}
-              {npmDeps.length > 0 && (
-                <span>
-                  npm packages:{" "}
-                  {npmDeps.map((dep, idx) => (
-                    <span key={dep}>
-                      {idx > 0 ? ", " : ""}
-                      <code className="rounded bg-muted px-1 py-0.5 font-mono text-[11px] text-foreground">
-                        {dep}
-                      </code>
-                    </span>
-                  ))}
-                </span>
-              )}
+              {renderDependencyLabel("Host primitives", hostDeps)}
+              {renderDependencyLabel("npm packages", npmDeps)}
             </div>
           )}
         </Tabs.Panel>

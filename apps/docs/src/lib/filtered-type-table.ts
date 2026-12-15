@@ -168,14 +168,10 @@ export function createFilteredTypeTableCache(
       return baseCache.read(versionedKey(hash))
     },
     write(hash, value) {
-      if (!Array.isArray(value)) {
-        return baseCache.write(versionedKey(hash), value)
-      }
-      const filteredDocs = (value as readonly GeneratedDoc[]).map((doc) => ({
-        ...doc,
-        entries: doc.entries.filter((entry) => !droppedDocEntries.has(entry)),
-      }))
-      return baseCache.write(versionedKey(hash), filteredDocs)
+      return baseCache.write(
+        versionedKey(hash),
+        Array.isArray(value) ? filterDocsEntries(value) : value,
+      )
     },
   }
 }
@@ -217,7 +213,7 @@ function resolveTableInputProps(
   return { props, options }
 }
 
-function filterDocsEntries(docs: GeneratedDoc[]): GeneratedDoc[] {
+function filterDocsEntries(docs: readonly GeneratedDoc[]): GeneratedDoc[] {
   return docs.map((doc) => ({
     ...doc,
     entries: doc.entries.filter((entry) => !droppedDocEntries.has(entry)),
