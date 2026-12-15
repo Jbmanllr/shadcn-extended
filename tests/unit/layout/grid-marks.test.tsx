@@ -355,35 +355,35 @@ describe("GridMark SSR contract, types, validation, and priority wiring", () => 
     })
 
     // @ts-expect-error GridMark requires both x and y coordinates
-    const missingY = <GridMark x={2} />
+    void (<GridMark x={2} />)
     // @ts-expect-error GridMark requires both x and y coordinates
-    const missingX = <GridMark y={2} />
+    void (<GridMark y={2} />)
     // @ts-expect-error Responsive x requires base key
-    const emptyX = <GridMark x={{}} y={1} />
+    void (<GridMark x={{}} y={1} />)
     // @ts-expect-error Responsive y requires base key
-    const noBaseY = <GridMark x={1} y={{ md: 2 }} />
+    void (<GridMark x={1} y={{ md: 2 }} />)
     // @ts-expect-error Reject unknown breakpoint names
-    const unknownKey = <GridMark x={{ base: 1, tablet: 2 }} y={1} />
+    void (<GridMark x={{ base: 1, tablet: 2 }} y={1} />)
     // @ts-expect-error Reject inline width keys such as 420px
-    const inlineWidth = <GridMark x={{ base: 1, "420px": 2 }} y={1} />
+    void (<GridMark x={{ base: 1, "420px": 2 }} y={1} />)
     // @ts-expect-error Viewport mode GridMark rejects container-only key 3xs
-    const vpKey = <GridMark<"viewport"> x={{ base: 1, "3xs": 2 }} y={1} />
+    void (<GridMark<"viewport"> x={{ base: 1, "3xs": 2 }} y={1} />)
     // @ts-expect-error GridMark finish only allows crosshair or dots
-    const badFinish = <GridMark x={1} y={1} finish="crop" />
+    void (<GridMark x={1} y={1} finish="crop" />)
     // @ts-expect-error Reserved data-slot cannot be overridden
-    const badSlot = <GridMark x={1} y={1} data-slot="custom" />
+    void (<GridMark x={1} y={1} data-slot="custom" />)
     // @ts-expect-error Reserved data-finish cannot be overridden
-    const badDataFinish = <GridMark x={1} y={1} data-finish="dots" />
+    void (<GridMark x={1} y={1} data-finish="dots" />)
     // @ts-expect-error GridMark owns the sizing mode
-    const badSizing = <GridMark x={1} y={1} data-grid-mark-sized="" />
+    void (<GridMark x={1} y={1} data-grid-mark-sized="" />)
     // @ts-expect-error Reserved aria-hidden cannot be overridden
-    const badAria = <GridMark x={1} y={1} aria-hidden={false} />
+    void (<GridMark x={1} y={1} aria-hidden={false} />)
     // @ts-expect-error Decorative marks cannot enter the tab order
-    const badTabIndex = <GridMark x={1} y={1} tabIndex={0} />
+    void (<GridMark x={1} y={1} tabIndex={0} />)
     // @ts-expect-error V1 omits render prop on GridMark
-    const badRender = <GridMark x={1} y={1} render={<div />} />
+    void (<GridMark x={1} y={1} render={<div />} />)
     // @ts-expect-error V1 omits asChild prop on GridMark
-    const badAsChild = <GridMark x={1} y={1} asChild />
+    void (<GridMark x={1} y={1} asChild />)
   })
 
   it("warns only in development on invalid scalar/tier coordinates, hides mark, reserves nothing, and recovers at valid tiers", () => {

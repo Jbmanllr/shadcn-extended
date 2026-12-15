@@ -327,32 +327,32 @@ describe("Container SSR markup, polymorphism, reserved attributes, and budgets",
     ))
 
     // @ts-expect-error Container rejects form action prop on default <div>
-    const badFormPropOnDefault = <Container action="/wrong" />
+    void (<Container action="/wrong" />)
 
     // @ts-expect-error Container rejects form action prop on as="nav"
-    const badFormPropOnNav = <Container as="nav" action="/wrong" />
+    void (<Container as="nav" action="/wrong" />)
 
     // @ts-expect-error ul is excluded by ADR-0032
-    const badUl = <Container as="ul" />
+    void (<Container as="ul" />)
     // @ts-expect-error ol is excluded by ADR-0032
-    const badOl = <Container as="ol" />
+    void (<Container as="ol" />)
     // @ts-expect-error li is excluded by ADR-0032
-    const badLi = <Container as="li" />
+    void (<Container as="li" />)
     // @ts-expect-error a is excluded on Container by ADR-0032
-    const badAnchor = <Container as="a" href="/" />
+    void (<Container as="a" href="/" />)
     // @ts-expect-error button is excluded on Container by ADR-0032
-    const badButton = <Container as="button" />
+    void (<Container as="button" />)
     // @ts-expect-error custom components are excluded by ADR-0032
-    const badCustom = <Container as={CustomHost} />
+    void (<Container as={CustomHost} />)
 
     // @ts-expect-error Container reserves data-slot attribute
-    const badSlot = <Container data-slot="custom" />
+    void (<Container data-slot="custom" />)
     // @ts-expect-error Container reserves data-rails attribute
-    const badRailsAttr = <Container data-rails="start" />
+    void (<Container data-rails="start" />)
     // @ts-expect-error rails only accepts boolean | "start" | "end"
-    const badRailsValue = <Container rails="left" />
+    void (<Container rails="left" />)
     // @ts-expect-error cornerMarks only accepts boolean | "none" | CornerMarksFinish
-    const badCornerMarksValue = <Container cornerMarks="invalid" />
+    void (<Container cornerMarks="invalid" />)
 
     expect(renderToString(validDefault)).toContain('data-category="editorial"')
     expect(renderToString(validNav)).toContain('aria-label="Primary sections"')

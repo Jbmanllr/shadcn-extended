@@ -169,11 +169,7 @@ describe("patterns registry:style manifest, isolation & stylesheet parity (#457)
     const manifest = readPatternsManifest()
     const entries = [{ relPath: PATTERNS_REL, item: manifest }]
 
-    const {
-      indexCss: indexCssSource,
-      docsCss: docsAppCssSource,
-      errors,
-    } = checkCssMirrors(entries)
+    const { indexCss: indexCssSource, errors } = checkCssMirrors(entries)
     expect(errors).toEqual([])
 
     // Negative control 1: missing selector in stylesheet

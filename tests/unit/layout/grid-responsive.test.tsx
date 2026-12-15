@@ -252,7 +252,7 @@ describe("Grid responsive breakpoints, Resolution Cascade, and type contracts", 
     })
     expect(html).toContain('data-responsive="viewport"')
 
-    const invalidElements = [
+    void [
       // @ts-expect-error responsive columns requires base
       <Grid key="e1" columns={{}} />,
       // @ts-expect-error responsive columns requires base

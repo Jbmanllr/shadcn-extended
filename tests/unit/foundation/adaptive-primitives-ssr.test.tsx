@@ -182,7 +182,7 @@ describe("Brick 1 SSR semantics (<Adaptive>, <ByInput>, useBreakpointValue)", ()
         fallback={<span>Menu</span>}
       />
     )
-    const unresolved = (
+    void (
       <Adaptive.Surface
         // @ts-expect-error Surface requires the controller's committed Surface
         overlay={{ swapPhase: "idle" }}
@@ -190,16 +190,18 @@ describe("Brick 1 SSR semantics (<Adaptive>, <ByInput>, useBreakpointValue)", ()
         fallback={<span />}
       />
     )
-    const missingFallback = (
-      // @ts-expect-error Surface requires a live fallback when the Drawer is inactive
-      <Adaptive.Surface
-        overlay={{ swapPhase: "idle", surface: "drawer" }}
-        drawer={<span />}
-      />
+    void (
+      (
+        // @ts-expect-error Surface requires a live fallback when the Drawer is inactive
+        <Adaptive.Surface
+          overlay={{ swapPhase: "idle", surface: "drawer" }}
+          drawer={<span />}
+        />
+      )
     )
     const validByInput = <ByInput fine={<span>F</span>} coarse={null} />
 
-    const badOverlayPhase = (
+    void (
       <Adaptive
         // @ts-expect-error Adaptive rejects invalid overlay.swapPhase literal
         overlay={{ swapPhase: "bogus" }}
@@ -209,16 +211,16 @@ describe("Brick 1 SSR semantics (<Adaptive>, <ByInput>, useBreakpointValue)", ()
     )
 
     // @ts-expect-error Adaptive forbids children
-    const badChildren = <Adaptive base={<span>A</span>}>nope</Adaptive>
+    void (<Adaptive base={<span>A</span>}>nope</Adaptive>)
 
     // @ts-expect-error Adaptive forbids ssr="css"
-    const badSsrCss = <Adaptive ssr="css" base={<span>A</span>} />
+    void (<Adaptive ssr="css" base={<span>A</span>} />)
 
     // @ts-expect-error Adaptive forbids unknown Breakpoint prop by default
-    const badBreakpoint = <Adaptive bogus={<span>X</span>} />
+    void (<Adaptive bogus={<span>X</span>} />)
 
     // @ts-expect-error ByInput forbids children
-    const badByInputChildren = <ByInput fine={<span>F</span>}>nope</ByInput>
+    void (<ByInput fine={<span>F</span>}>nope</ByInput>)
 
     const markup = renderToString(
       <ResponsiveProvider ssrBreakpoint="base" inputCapability="fine">

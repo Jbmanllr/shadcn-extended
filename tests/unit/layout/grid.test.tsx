@@ -481,50 +481,50 @@ describe("Grid SSR markup, polymorphism, placement, and validation", () => {
     )
 
     // @ts-expect-error Grid rejects anchor host
-    const badGridAnchor = <Grid as="a" href="/x" />
+    void (<Grid as="a" href="/x" />)
     // @ts-expect-error Grid rejects button host
-    const badGridButton = <Grid as="button" />
+    void (<Grid as="button" />)
     // @ts-expect-error Grid rejects ul list host
-    const badGridUl = <Grid as="ul" />
+    void (<Grid as="ul" />)
     // @ts-expect-error Grid rejects ol list host
-    const badGridOl = <Grid as="ol" />
+    void (<Grid as="ol" />)
     // @ts-expect-error Grid rejects li list host
-    const badGridLi = <Grid as="li" />
+    void (<Grid as="li" />)
     // @ts-expect-error Grid rejects custom component host
-    const badGridCustom = <Grid as={Custom} />
+    void (<Grid as={Custom} />)
     // @ts-expect-error Grid rejects render prop
-    const badGridRender = <Grid render={<div />} />
+    void (<Grid render={<div />} />)
     // @ts-expect-error Grid rejects asChild prop
-    const badGridAsChild = <Grid asChild />
+    void (<Grid asChild />)
     // @ts-expect-error Grid rejects data-slot override
-    const badGridSlot = <Grid data-slot="custom" />
+    void (<Grid data-slot="custom" />)
     // @ts-expect-error Grid rejects data-frame override
-    const badGridFrame = <Grid data-frame="all" />
+    void (<Grid data-frame="all" />)
     // @ts-expect-error Grid rejects data-guides override
-    const badGridGuides = <Grid data-guides="both" />
+    void (<Grid data-guides="both" />)
     // @ts-expect-error Grid rejects data-corner-marks override
-    const badGridCorners = <Grid data-corner-marks="crop" />
+    void (<Grid data-corner-marks="crop" />)
 
     // @ts-expect-error GridCell anchor requires href
-    const badCellAnchor = <GridCell as="a">No href</GridCell>
+    void (<GridCell as="a">No href</GridCell>)
     // @ts-expect-error GridCell rejects ul list host
-    const badCellUl = <GridCell as="ul" />
+    void (<GridCell as="ul" />)
     // @ts-expect-error GridCell rejects ol list host
-    const badCellOl = <GridCell as="ol" />
+    void (<GridCell as="ol" />)
     // @ts-expect-error GridCell rejects li list host
-    const badCellLi = <GridCell as="li" />
+    void (<GridCell as="li" />)
     // @ts-expect-error GridCell rejects custom component host
-    const badCellCustom = <GridCell as={Custom} />
+    void (<GridCell as={Custom} />)
     // @ts-expect-error GridCell rejects render prop
-    const badCellRender = <GridCell render={<div />} />
+    void (<GridCell render={<div />} />)
     // @ts-expect-error GridCell rejects asChild prop
-    const badCellAsChild = <GridCell asChild />
+    void (<GridCell asChild />)
     // @ts-expect-error GridCell rejects data-slot override
-    const badCellSlot = <GridCell data-slot="custom" />
+    void (<GridCell data-slot="custom" />)
     // @ts-expect-error GridCell rejects data-pattern override
-    const badCellPattern = <GridCell data-pattern="hatched" />
+    void (<GridCell data-pattern="hatched" />)
     // @ts-expect-error GridCell rejects data-solid override
-    const badCellSolid = <GridCell data-solid="both" />
+    void (<GridCell data-solid="both" />)
 
     const _elGrid: GridElement = "section"
     const _elCell: GridCellElement = "a"

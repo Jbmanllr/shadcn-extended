@@ -531,7 +531,7 @@ describe("Navbar toggleable SSR, offsets, warnings, NavbarTrigger, and NavbarClo
     expect(renderToString(toggleableBottom)).toContain(
       'data-behavior="toggleable"',
     )
-    const invalidTop = (
+    void (
       <Navbar
         edge="top"
         behavior="toggleable"
@@ -752,7 +752,7 @@ describe("Navbar toggleable SSR, offsets, warnings, NavbarTrigger, and NavbarClo
     expect(html).toContain("Wrapped close")
     expect(html).toContain("Optional render")
 
-    const invalidControls = (maybeRender?: ReactElement) => (
+    const _invalidControls = (maybeRender?: ReactElement) => (
       <>
         {/* @ts-expect-error variant is forbidden when custom render is passed to NavbarTrigger */}
         <NavbarTrigger variant="outline" render={<a href="#nav" />}>

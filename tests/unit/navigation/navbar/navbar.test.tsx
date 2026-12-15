@@ -549,7 +549,7 @@ describe("Navbar deterministic Node SSR, landmarks, contexts, and parts", () => 
     expect(html).toContain('data-edge="left"')
     expect(html).toContain('data-rail-mode="collapsed"')
 
-    const invalidJsxChecks = (
+    void (
       <>
         {/* @ts-expect-error railMode forbidden on effective top edge */}
         <Navbar edge="top" railMode="expanded" aria-label="Bad top" />

@@ -577,7 +577,7 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
       "minimizable",
     )
 
-    const invalidTopRailMode: BarAxisConfigInput<
+    const _invalidTopRailMode: BarAxisConfigInput<
       "base",
       string,
       string,
@@ -588,7 +588,7 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
       railMode: "expanded",
     }
 
-    const invalidDefaultOmittedRailMode: BarAxisConfigInput<
+    const _invalidDefaultOmittedRailMode: BarAxisConfigInput<
       "base",
       string,
       string,
@@ -600,7 +600,7 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
       railMode: "collapsed",
     }
 
-    const invalidBottomProps: BarAxisConfigInput<
+    const _invalidBottomProps: BarAxisConfigInput<
       "base",
       string,
       string,
@@ -617,7 +617,7 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
       railMode: "icon",
     }
 
-    const invalidTopBottomOnlyProps: BarAxisConfigInput<
+    const _invalidTopBottomOnlyProps: BarAxisConfigInput<
       "base",
       string,
       string,
@@ -634,7 +634,7 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
       scrollBehavior: "minimizable",
     }
 
-    const invalidLeftInlineProps: BarAxisConfigInput<
+    const _invalidLeftInlineProps: BarAxisConfigInput<
       "base",
       string,
       string,
@@ -652,7 +652,7 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
       keyboardBehavior: "hide",
     }
 
-    const invalidToggleableInline: BarAxisConfigInput<
+    const _invalidToggleableInline: BarAxisConfigInput<
       "base",
       string,
       string,

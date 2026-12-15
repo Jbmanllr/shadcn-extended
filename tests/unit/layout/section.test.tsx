@@ -266,30 +266,30 @@ describe("Section SSR markup, polymorphism, reserved attributes, and edge budget
     ))
 
     // @ts-expect-error Section rejects form action prop on default <section>
-    const badFormPropOnDefault = <Section action="/wrong" />
+    void (<Section action="/wrong" />)
 
     // @ts-expect-error Section rejects form action prop on as="div"
-    const badFormPropOnDiv = <Section as="div" action="/wrong" />
+    void (<Section as="div" action="/wrong" />)
 
     // @ts-expect-error ul is excluded by ADR-0032
-    const badUl = <Section as="ul" />
+    void (<Section as="ul" />)
     // @ts-expect-error ol is excluded by ADR-0032
-    const badOl = <Section as="ol" />
+    void (<Section as="ol" />)
     // @ts-expect-error li is excluded by ADR-0032
-    const badLi = <Section as="li" />
+    void (<Section as="li" />)
     // @ts-expect-error a is excluded on Section by ADR-0032
-    const badAnchor = <Section as="a" href="/" />
+    void (<Section as="a" href="/" />)
     // @ts-expect-error button is excluded on Section by ADR-0032
-    const badButton = <Section as="button" />
+    void (<Section as="button" />)
     // @ts-expect-error custom components are excluded by ADR-0032
-    const badCustom = <Section as={CustomHost} />
+    void (<Section as={CustomHost} />)
 
     // @ts-expect-error Section reserves data-slot attribute
-    const badSlot = <Section data-slot="custom" />
+    void (<Section data-slot="custom" />)
     // @ts-expect-error Section reserves data-rules attribute
-    const badRulesAttr = <Section data-rules="top" />
+    void (<Section data-rules="top" />)
     // @ts-expect-error rules only accepts boolean | "top" | "bottom"
-    const badRulesValue = <Section rules="horizontal" />
+    void (<Section rules="horizontal" />)
 
     expect(renderToString(validDefault)).toContain('data-category="editorial"')
     expect(renderToString(validDiv)).toContain("Visual band")

@@ -174,18 +174,18 @@ describe("Grid clipping & segmentedGuides contracts", () => {
     expect(html).toContain('data-solid="vertical"')
 
     // @ts-expect-error GridCell solid true requires both colStart and rowStart
-    const missingBoth = <GridCell solid colSpan={2} />
+    void (<GridCell solid colSpan={2} />)
     // @ts-expect-error GridCell solid true requires rowStart
-    const missingRow = <GridCell solid colStart={2} colSpan={2} />
+    void (<GridCell solid colStart={2} colSpan={2} />)
     // @ts-expect-error GridCell solid true requires colStart
-    const missingCol = <GridCell solid rowStart={1} colSpan={2} />
+    void (<GridCell solid rowStart={1} colSpan={2} />)
     // @ts-expect-error GridCell solid horizontal requires colStart
-    const cH = <GridCell solid="horizontal" rowStart={1} rowSpan={2} />
+    void (<GridCell solid="horizontal" rowStart={1} rowSpan={2} />)
     // @ts-expect-error GridCell solid vertical requires rowStart
-    const rV = <GridCell solid="vertical" colStart={2} colSpan={2} />
+    void (<GridCell solid="vertical" colStart={2} colSpan={2} />)
     const dynamicSolid: boolean = true
     // @ts-expect-error GridCell boolean solid may clip and requires both starts
-    const dyn = <GridCell solid={dynamicSolid} colSpan={2} />
+    void (<GridCell solid={dynamicSolid} colSpan={2} />)
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
     try {
       const missingStartHtml = renderToStaticMarkup(

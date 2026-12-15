@@ -1,6 +1,6 @@
 import { Field } from "@base-ui/react/field"
 import { renderToString } from "react-dom/server"
-import { describe, expect, expectTypeOf, it, vi } from "vitest"
+import { describe, expect, expectTypeOf, it } from "vitest"
 
 import { Checkbox as StockCheckbox } from "@/components/ui/checkbox"
 import {
@@ -486,34 +486,40 @@ describe("FacetedFilter & FacetedFilterInline SSR", () => {
       />
     )
 
-    const invalidCloseOnSelectMultiple = (
-      // @ts-expect-error closeOnSelect is disallowed in multiple mode
-      <FacetedFilter
-        items={STATUS_ITEMS}
-        selectionMode="multiple"
-        closeOnSelect={true}
-      />
+    void (
+      (
+        // @ts-expect-error closeOnSelect is disallowed in multiple mode
+        <FacetedFilter
+          items={STATUS_ITEMS}
+          selectionMode="multiple"
+          closeOnSelect={true}
+        />
+      )
     )
 
-    const invalidMaxOnSingle = (
-      // @ts-expect-error maxSelection is disallowed in single mode
-      <FacetedFilter
-        items={PRIORITY_ITEMS}
-        selectionMode="single"
-        maxSelection={2}
-      />
+    void (
+      (
+        // @ts-expect-error maxSelection is disallowed in single mode
+        <FacetedFilter
+          items={PRIORITY_ITEMS}
+          selectionMode="single"
+          maxSelection={2}
+        />
+      )
     )
 
-    const invalidMinTwoOnSingle = (
-      // @ts-expect-error minSelection on single is narrowed to 0 | 1
-      <FacetedFilter
-        items={PRIORITY_ITEMS}
-        selectionMode="single"
-        minSelection={2}
-      />
+    void (
+      (
+        // @ts-expect-error minSelection on single is narrowed to 0 | 1
+        <FacetedFilter
+          items={PRIORITY_ITEMS}
+          selectionMode="single"
+          minSelection={2}
+        />
+      )
     )
 
-    const invalidOpenOnInline = (
+    void (
       <FacetedFilterInline
         items={STATUS_ITEMS}
         // @ts-expect-error open is an overlay-only prop disallowed on FacetedFilterInline
@@ -521,7 +527,7 @@ describe("FacetedFilter & FacetedFilterInline SSR", () => {
       />
     )
 
-    const invalidCloseOnSelectOnInline = (
+    void (
       <FacetedFilterInline
         items={PRIORITY_ITEMS}
         selectionMode="single"
@@ -530,7 +536,7 @@ describe("FacetedFilter & FacetedFilterInline SSR", () => {
       />
     )
 
-    const invalidResetInputOnCloseOnInline = (
+    void (
       <FacetedFilterInline
         items={STATUS_ITEMS}
         // @ts-expect-error resetInputOnClose is an overlay-only prop disallowed on FacetedFilterInline
@@ -1071,15 +1077,28 @@ describe("FacetedFilter & FacetedFilterInline SSR", () => {
       },
     }
     // @ts-expect-error array value is rejected in single mode
-    const invalidSingle: FacetedFilterProps = {
+    const _invalidSingle: FacetedFilterProps = {
       selectionMode: "single",
       value: ["todo"],
     }
-    const invalidInlineClose: FacetedFilterInlineProps = {
+    const _invalidInlineClose: FacetedFilterInlineProps = {
       selectionMode: "single",
       // @ts-expect-error closeOnSelect is disallowed on FacetedFilterInline
       closeOnSelect: true,
     }
+    const selected = renderToString(
+      <>
+        <FacetedFilter {...singleDemo} items={PRIORITY_ITEMS}>
+          <FacetedFilterTrigger />
+        </FacetedFilter>
+        <FacetedFilter {...multiDemo} items={STATUS_ITEMS}>
+          <FacetedFilterTrigger />
+        </FacetedFilter>
+      </>,
+    )
+    expect(selected).toContain("High")
+    expect(selected).toContain("Todo")
+
     const untitledHtml = renderToString(
       <FacetedFilterInline items={STATUS_ITEMS}>
         <FacetedFilterList>
