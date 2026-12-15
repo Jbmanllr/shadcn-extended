@@ -41,12 +41,11 @@ import {
 import { ComponentCard } from "../components/component-card"
 import { ShowcaseShell } from "../components/showcase-shell"
 import {
-  CATEGORY_ORDER,
-  CATEGORY_LABELS,
   buildCatalogSearchText,
   matchesSearchTokens,
   tokenizeSearchQuery,
 } from "../shared/catalog"
+import { CATEGORY_ORDER, CATEGORY_LABELS } from "../lib/catalog/metadata"
 import { useBookmarks } from "../lib/bookmarks"
 import { buildPageMeta } from "../lib/seo/seo"
 

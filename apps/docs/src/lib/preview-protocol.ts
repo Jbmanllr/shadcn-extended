@@ -1,4 +1,7 @@
+import type { Breakpoint, InputCapability } from "@/lib/responsive-config"
 import { isEdgeDirection, type EdgeDirection } from "@/lib/runtime-primitives"
+
+import { BREAKPOINTS, BREAKPOINT_MIN_WIDTH_PX } from "../shared/breakpoints"
 
 export const PREVIEW_SYNC_MESSAGE_TYPE = "shadcn-extended:preview-sync" as const
 export const PREVIEW_READY_MESSAGE_TYPE =
@@ -15,10 +18,7 @@ export type PreviewDirection = (typeof PREVIEW_DIRECTIONS)[number]
 export const PREVIEW_INPUT_OVERRIDES = ["auto", "fine", "coarse"] as const
 export type PreviewInputOverride = (typeof PREVIEW_INPUT_OVERRIDES)[number]
 
-export type InputCapability = "fine" | "coarse"
-
-export const BREAKPOINTS = ["base", "sm", "md", "lg", "xl", "2xl"] as const
-export type Breakpoint = (typeof BREAKPOINTS)[number]
+export type { Breakpoint, InputCapability }
 
 export type PreviewHeightTier = "sm" | "md" | "lg"
 export type PreviewAlign = "center" | "start" | "flush"
@@ -33,12 +33,22 @@ export const PREVIEW_HEIGHT_TIERS: Readonly<Record<PreviewHeightTier, number>> =
 export const PREVIEW_MIN_WIDTH = 320
 export const PREVIEW_MAX_WIDTH = 1440
 export const STUDIO_MAX_WIDTH = 1600
-export const PREVIEW_SNAP_DETENTS = [375, 640, 768, 1024, 1280] as const
+const presetIds = [
+  "base",
+  "sm",
+  "md",
+  "lg",
+] as const satisfies readonly Breakpoint[]
+const presetWidths = { ...BREAKPOINT_MIN_WIDTH_PX, base: 375 }
+export const PREVIEW_SNAP_DETENTS = [
+  ...presetIds.map((id) => presetWidths[id]),
+  presetWidths.xl,
+] as const
 export const PREVIEW_SNAP_THRESHOLD_PX = 12
 export const PREVIEW_STEP_PX = 16
 export const PREVIEW_SHIFT_STEP_PX = 64
 
-export type PreviewBreakpointPresetId = "auto" | "base" | "sm" | "md" | "lg"
+export type PreviewBreakpointPresetId = "auto" | (typeof presetIds)[number]
 
 export interface PreviewBreakpointPreset {
   readonly id: PreviewBreakpointPresetId
@@ -48,10 +58,7 @@ export interface PreviewBreakpointPreset {
 
 export const PREVIEW_BREAKPOINT_PRESETS: readonly PreviewBreakpointPreset[] = [
   { id: "auto", label: "Auto", width: null },
-  { id: "base", label: "base", width: 375 },
-  { id: "sm", label: "sm", width: 640 },
-  { id: "md", label: "md", width: 768 },
-  { id: "lg", label: "lg", width: 1024 },
+  ...presetIds.map((id) => ({ id, label: id, width: presetWidths[id] })),
 ]
 
 export interface PreviewSyncMessage {
@@ -213,7 +220,12 @@ export function hasActivePopoverOverrides(
 const THEME_SET = new Set<string>(PREVIEW_THEMES)
 const DIR_SET = new Set<string>(PREVIEW_DIRECTIONS)
 const INPUT_OVERRIDE_SET = new Set<string>(PREVIEW_INPUT_OVERRIDES)
+
 const BREAKPOINT_SET = new Set<string>(BREAKPOINTS)
+
+function isBreakpoint(value: unknown): value is Breakpoint {
+  return typeof value === "string" && BREAKPOINT_SET.has(value)
+}
 
 const SURFACE_LABELS: Readonly<Record<string, string>> = {
   drawer: "Drawer",
@@ -376,10 +388,8 @@ export function parsePreviewHostMessage(
     return null
   }
 
-  if (
-    typeof data.breakpoint !== "string" ||
-    !BREAKPOINT_SET.has(data.breakpoint)
-  ) {
+  const { breakpoint } = data
+  if (!isBreakpoint(breakpoint)) {
     return null
   }
 
@@ -421,7 +431,7 @@ export function parsePreviewHostMessage(
     ...(deferred !== undefined ? { deferred } : {}),
     ...(sessionNonce !== undefined ? { sessionNonce } : {}),
     width: Math.round(data.width),
-    breakpoint: data.breakpoint as Breakpoint,
+    breakpoint,
     inputCapability: data.inputCapability,
     ...(surface !== undefined ? { surface } : {}),
     ...(edge !== undefined ? { edge } : {}),
@@ -544,22 +554,13 @@ export function stepPreviewWidth(
 }
 
 export function resolveBreakpointFromWidth(width: number): Breakpoint {
-  if (!Number.isFinite(width) || width < 640) {
-    return "base"
+  if (!Number.isFinite(width)) return "base"
+  let active: Breakpoint = "base"
+  for (const tier of BREAKPOINTS) {
+    if (width < BREAKPOINT_MIN_WIDTH_PX[tier]) break
+    active = tier
   }
-  if (width < 768) {
-    return "sm"
-  }
-  if (width < 1024) {
-    return "md"
-  }
-  if (width < 1280) {
-    return "lg"
-  }
-  if (width < 1536) {
-    return "xl"
-  }
-  return "2xl"
+  return active
 }
 
 export function measureUsableStageWidth(

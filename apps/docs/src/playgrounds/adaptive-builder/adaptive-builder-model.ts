@@ -1,4 +1,9 @@
-import { responsiveBreakpoints, type Breakpoint } from "@/lib/responsive-config"
+import {
+  BREAKPOINTS,
+  BREAKPOINT_MIN_WIDTH_PX,
+  mapBreakpoints,
+} from "../../shared/breakpoints"
+import type { Breakpoint } from "@/lib/responsive-config"
 import { overflowPolicy } from "./menus-nav/overflow/policy"
 
 import {
@@ -7,7 +12,6 @@ import {
   type StudioPresetId,
 } from "../../lib/studio-presets"
 import {
-  BUILDER_BREAKPOINTS,
   BUILDER_CONTAINER_BY_ID,
   BUILDER_CONTAINER_CATALOG,
   BUILDER_CONTENT_BY_ID,
@@ -446,14 +450,7 @@ export function resolveBuilderCascade(
     }
   }
 
-  return Object.freeze({
-    base: step("base"),
-    sm: step("sm"),
-    md: step("md"),
-    lg: step("lg"),
-    xl: step("xl"),
-    "2xl": step("2xl"),
-  })
+  return mapBreakpoints(step)
 }
 
 // Consecutive changes to presentation props belong to the same mounted
@@ -462,7 +459,7 @@ export function groupSurfaceTiers(
   resolved: Readonly<Record<Breakpoint, ResolvedBuilderTier>>,
 ) {
   const groups: [ResolvedBuilderTier, ...ResolvedBuilderTier[]][] = []
-  for (const bp of BUILDER_BREAKPOINTS) {
+  for (const bp of BREAKPOINTS) {
     const tier = resolved[bp]
     if (!tier.isTransition) continue
     const group = groups.at(-1)
@@ -513,7 +510,7 @@ export function reconcileContentEdit(
   const meta = BUILDER_CONTENT_BY_ID[view]
   const surfaces = { ...config.surfaces }
   const changes: string[] = []
-  for (const bp of BUILDER_BREAKPOINTS) {
+  for (const bp of BREAKPOINTS) {
     const surface = surfaces[bp]
     if (!surface || isPairCompatible(surface.id, nextId)) continue
     const id =
@@ -557,7 +554,7 @@ function someResolvedPair(
   resolved: Readonly<Record<Breakpoint, ResolvedBuilderTier>>,
   predicate: (pair: EffectiveBuilderPair) => boolean,
 ): boolean {
-  return BUILDER_BREAKPOINTS.some((bp) => {
+  return BREAKPOINTS.some((bp) => {
     const pair = resolved[bp].effectivePair
     return pair !== null && predicate(pair)
   })
@@ -608,7 +605,7 @@ export function getEffectiveBreadcrumbCollapseMap(
   const resolved = resolveBuilderCascade(config)
   const map: Partial<Record<Breakpoint, number>> = {}
   let lastMaxItems: number | undefined
-  for (const bp of BUILDER_BREAKPOINTS) {
+  for (const bp of BREAKPOINTS) {
     const pair = resolved[bp].effectivePair
     if (pair === null || pair.content.id !== "breadcrumb") continue
     const maxItems =
@@ -625,18 +622,11 @@ export function getEffectiveBreadcrumbCollapseMap(
 export function buildSimulatedBreakpoints(
   activeBreakpoint: Breakpoint,
 ): Readonly<Record<BuilderOverrideBreakpoint, string>> {
-  const activeIdx = BUILDER_BREAKPOINTS.indexOf(activeBreakpoint)
-  return Object.freeze({
-    sm: activeIdx >= 1 ? "1px" : "99991px",
-    md: activeIdx >= 2 ? "2px" : "99992px",
-    lg: activeIdx >= 3 ? "3px" : "99993px",
-    xl: activeIdx >= 4 ? "4px" : "99994px",
-    "2xl": activeIdx >= 5 ? "5px" : "99995px",
-  })
-}
-
-export function getRealBreakpoints(): typeof responsiveBreakpoints {
-  return responsiveBreakpoints
+  const activeIdx = BREAKPOINTS.indexOf(activeBreakpoint)
+  const { base: _base, ...named } = mapBreakpoints(
+    (_, index) => `${index <= activeIdx ? index : 99990 + index}px`,
+  )
+  return Object.freeze(named)
 }
 
 export type PersistentTriggerHostKind = "menubar" | "context-menu" | "select"
@@ -659,7 +649,7 @@ export function resolvePersistentTriggerHost(
   resolved: Readonly<Record<Breakpoint, ResolvedBuilderTier>>,
 ): PersistentTriggerHostKind | null {
   if (!config.includeOverlaySync) return null
-  const pairs = BUILDER_BREAKPOINTS.map((bp) => resolved[bp])
+  const pairs = BREAKPOINTS.map((bp) => resolved[bp])
     .filter((tier) => tier.isTransition && tier.effectivePair !== null)
     .map((tier) => tier.effectivePair!)
   if (pairs.length < 2) return null
@@ -785,7 +775,7 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
     definePreset(
       "drawer-right-dialog",
       "Dialog",
-      "Edit the same form in a bottom Drawer, a right Drawer from 768 px and a Dialog from 1024 px.",
+      `Edit the same form in a bottom Drawer, a right Drawer from ${BREAKPOINT_MIN_WIDTH_PX.md} px and a Dialog from ${BREAKPOINT_MIN_WIDTH_PX.lg} px.`,
       DEFAULT_DRAWER,
       "form",
       { md: { ...DEFAULT_DRAWER, edge: "right" }, lg: DEFAULT_DIALOG },
@@ -793,7 +783,7 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
     definePreset(
       "drawer-sheet-dialog",
       "Dialog",
-      "Use a bottom Drawer, a right Sheet from 640 px and a Dialog from 1024 px.",
+      `Use a bottom Drawer, a right Sheet from ${BREAKPOINT_MIN_WIDTH_PX.sm} px and a Dialog from ${BREAKPOINT_MIN_WIDTH_PX.lg} px.`,
       DEFAULT_DRAWER,
       "form",
       { sm: DEFAULT_SHEET, lg: DEFAULT_DIALOG },
@@ -801,7 +791,7 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
     definePreset(
       "drawer-dialog",
       "Dialog",
-      "Use a bottom Drawer on phones and a Dialog from 768 px.",
+      `Use a bottom Drawer on phones and a Dialog from ${BREAKPOINT_MIN_WIDTH_PX.md} px.`,
       DEFAULT_DRAWER,
       "form",
       { md: DEFAULT_DIALOG },
@@ -817,7 +807,7 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
     definePreset(
       "drawer-popover",
       "Popover",
-      "Use a bottom Drawer on phones and a Popover beside the trigger from 768 px.",
+      `Use a bottom Drawer on phones and a Popover beside the trigger from ${BREAKPOINT_MIN_WIDTH_PX.md} px.`,
       DEFAULT_DRAWER,
       "form",
       { md: DEFAULT_POPOVER },
@@ -825,7 +815,7 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
     definePreset(
       "alert-drawer-dialog",
       "Alert Dialog",
-      "Ask for confirmation in an Alert Drawer on phones or an Alert Dialog from 768 px.",
+      `Ask for confirmation in an Alert Drawer on phones or an Alert Dialog from ${BREAKPOINT_MIN_WIDTH_PX.md} px.`,
       { id: "alert-drawer", edge: "bottom" },
       "alert-confirm",
       { md: { id: "alert-dialog" } },
@@ -841,7 +831,7 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
     definePreset(
       "menu-list-context",
       "Context Menu",
-      "Use a Drawer on phones and right-click to open a Context Menu from 768 px.",
+      `Use a Drawer on phones and right-click to open a Context Menu from ${BREAKPOINT_MIN_WIDTH_PX.md} px.`,
       DEFAULT_DRAWER,
       "menu-list",
       { md: { id: "context-menu" } },
@@ -955,7 +945,7 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
     definePreset(
       "time-picker",
       "Popover",
-      "Apply a time in a Drawer or pick it immediately in a Popover from 768 px.",
+      `Apply a time in a Drawer or pick it immediately in a Popover from ${BREAKPOINT_MIN_WIDTH_PX.md} px.`,
       STAGED_DRAWER,
       "time-picker",
       { md: NATIVE_IMMEDIATE_POPOVER },
@@ -979,7 +969,7 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
     definePreset(
       "combobox-inline-popup",
       "Combobox",
-      "Search in a keyboard-aware Drawer or use the Combobox popup from 768 px.",
+      `Search in a keyboard-aware Drawer or use the Combobox popup from ${BREAKPOINT_MIN_WIDTH_PX.md} px.`,
       STAGED_DRAWER_KB,
       "combobox",
       { md: NATIVE_IMMEDIATE_POPOVER },

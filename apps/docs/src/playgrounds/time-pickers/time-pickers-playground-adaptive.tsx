@@ -77,6 +77,7 @@ import {
   edgeToDrawerSwipeDirection,
   type EdgeDirection,
 } from "@/lib/runtime-primitives"
+import { responsiveBreakpoints } from "@/lib/responsive-config"
 import { OptionGroup, type OptionGroupItem } from "../option-group"
 import { repeatedTime } from "./time-pickers-playground-datetime"
 
@@ -91,7 +92,7 @@ const FORCE_DRAWER_BREAKPOINTS = Object.freeze({
 })
 
 const AUTO_MD_BREAKPOINTS = Object.freeze({
-  desktop: "48rem",
+  desktop: responsiveBreakpoints.md,
 })
 
 const FORCE_POPOVER_BREAKPOINTS = Object.freeze({

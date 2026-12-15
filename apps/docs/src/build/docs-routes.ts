@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url"
 
 import { createGetUrl, getSlugs } from "fumadocs-core/source"
 
+import { mdxRelativePaths } from "./mdx-files.ts"
 import { CATALOG_COMPONENTS } from "../.generated/catalog.ts"
 import { isPublicSitemapRoute } from "../lib/seo/sitemap-robots.ts"
 import { recipes, recipeHref } from "../lib/catalog/recipes.ts"
@@ -11,31 +12,6 @@ import { PLAYGROUND_CATALOG } from "../lib/catalog/playgrounds.ts"
 
 const BUILD_DIR = path.dirname(fileURLToPath(import.meta.url))
 const DEFAULT_DOCS_CONTENT_DIR = path.resolve(BUILD_DIR, "../../../../docs")
-
-function walkMdxRelativePaths(
-  rootDir: string,
-  currentDir: string,
-  out: string[],
-): void {
-  if (!fs.existsSync(currentDir)) {
-    return
-  }
-  const entries = fs
-    .readdirSync(currentDir, { withFileTypes: true })
-    .sort((a, b) => a.name.localeCompare(b.name, "en"))
-
-  for (const entry of entries) {
-    const absPath = path.join(currentDir, entry.name)
-    if (entry.isDirectory()) {
-      walkMdxRelativePaths(rootDir, absPath, out)
-      continue
-    }
-    if (entry.isFile() && entry.name.endsWith(".mdx")) {
-      const relPosix = path.relative(rootDir, absPath).split(path.sep).join("/")
-      out.push(relPosix)
-    }
-  }
-}
 
 export function getDocsPrerenderPaths(
   docsRootDir: string = DEFAULT_DOCS_CONTENT_DIR,
@@ -54,9 +30,7 @@ export function getDocsPrerenderPaths(
 
   for (const section of ["guides", "components"] as const) {
     const sectionDir = path.join(docsRootDir, section)
-    const relPaths: string[] = []
-    walkMdxRelativePaths(sectionDir, sectionDir, relPaths)
-    for (const relPath of relPaths) {
+    for (const relPath of mdxRelativePaths(sectionDir)) {
       urls.add(getUrl(getSlugs(`${section}/${relPath}`)))
     }
   }

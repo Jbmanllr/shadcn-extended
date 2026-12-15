@@ -4,12 +4,14 @@ import path from "node:path"
 import { createElement } from "react"
 import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server"
 import { MemoryRouter, Route, Routes } from "react-router"
-import { describe, expect, it } from "vitest"
+import ts from "typescript"
+import { assert, describe, expect, it } from "vitest"
 
 import { validateImportSpecifier } from "../../../../scripts/check-registry-invariants.mjs"
 import {
   extractImportSpecifiers,
   ROOT_DIR,
+  toPosixPath,
 } from "../../../../scripts/lib/registry-scan.mjs"
 import { cn } from "cn"
 import { buttonVariants } from "@/components/ui/button"
@@ -218,6 +220,9 @@ describe("ResolutionCascadePlayground pure engine & SSR", () => {
     expect(html).toContain("Resolution Cascade Workbench")
     expect(html).toContain("Back to Playgrounds")
     expect(html).toContain("Default Fallback Surface")
+    expect(html).toContain("0px+")
+    expect(html).toContain("768px (48rem)")
+    expect(html).toContain("1536px (96rem)")
     expect(html).toContain("Compiled Resolution Output")
     expect(html).toContain("Open Dialog Probe")
     expect(html).toContain("ByInput (Input Capability)")
@@ -227,7 +232,7 @@ describe("ResolutionCascadePlayground pure engine & SSR", () => {
 })
 
 describe("Pure playground modules router/Fumadocs isolation", () => {
-  it("contains zero react-router or fumadocs-* imports inside apps/docs/src/playgrounds/", () => {
+  it("isolates playground modules from routers and includes local dependencies in sitemap dates", () => {
     const playgroundsDir = path.resolve(
       import.meta.dirname,
       "../../src/playgrounds",
@@ -239,17 +244,38 @@ describe("Pure playground modules router/Fumadocs isolation", () => {
     expect(files.length).toBeGreaterThanOrEqual(11)
 
     for (const file of files) {
-      const content = fs.readFileSync(path.join(playgroundsDir, file), "utf8")
-      const relPath = path.relative(ROOT_DIR, path.join(playgroundsDir, file))
+      const absolute = path.join(playgroundsDir, file)
+      const content = fs.readFileSync(absolute, "utf8")
+      const relPath = toPosixPath(path.relative(ROOT_DIR, absolute))
+      const owners = PLAYGROUND_CATALOG.filter((entry) =>
+        entry.sourcePaths.includes(relPath),
+      )
       for (const specifier of extractImportSpecifiers(content, file)) {
         expect(validateImportSpecifier(specifier, relPath), file).toBeNull()
+        if (!specifier.startsWith(".")) continue
+        const target = ts.resolveModuleName(
+          specifier.split("?")[0],
+          absolute,
+          {},
+          ts.sys,
+        ).resolvedModule
+        assert.isDefined(target, `${file} imports ${specifier}`)
+        const dependency = toPosixPath(
+          path.relative(ROOT_DIR, target.resolvedFileName),
+        )
+        if (!dependency.startsWith("apps/docs/src/playgrounds/")) continue
+        for (const owner of owners) {
+          expect(owner.sourcePaths, `${owner.slug} uses ${file}`).toContain(
+            dependency,
+          )
+        }
       }
     }
   })
 })
 
 describe("/playgrounds/* route registration, prerendering, meta, and SSR", () => {
-  it("registers and prerenders /playgrounds and all 4 /playgrounds/<slug> routes", () => {
+  it("registers and prerenders /playgrounds and all /playgrounds/<slug> routes", () => {
     const routePaths = routeConfig.map((entry) => entry.path)
     expect(routePaths).toContain("playgrounds")
     expect(routePaths).toContain("playgrounds/:slug")
@@ -260,7 +286,7 @@ describe("/playgrounds/* route registration, prerendering, meta, and SSR", () =>
     }
   })
 
-  it("emits WebApplication + BreadcrumbList JSON-LD meta for /playgrounds and all 4 playground slugs, and noindex for unknown slugs", () => {
+  it("emits WebApplication + BreadcrumbList JSON-LD meta for /playgrounds and all playground slugs, and noindex for unknown slugs", () => {
     const indexMeta = playgroundsIndexMeta()
     const indexLd = indexMeta.filter(
       (entry): entry is { "script:ld+json": Record<string, unknown> } =>
@@ -641,6 +667,20 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(hiddenResolved.lg.effectivePair?.container.id).toBe("dialog")
     expect(hiddenResolved.lg.effectivePair?.content.id).toBe("form")
 
+    expect(Object.values(buildSimulatedBreakpoints("base"))).toEqual([
+      "99991px",
+      "99992px",
+      "99993px",
+      "99994px",
+      "99995px",
+    ])
+    expect(Object.values(buildSimulatedBreakpoints("2xl"))).toEqual([
+      "1px",
+      "2px",
+      "3px",
+      "4px",
+      "5px",
+    ])
     expect(buildSimulatedBreakpoints("md")).toEqual({
       sm: "1px",
       md: "2px",

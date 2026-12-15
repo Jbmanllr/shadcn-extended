@@ -1,5 +1,6 @@
 import type { Config } from "@react-router/dev/config"
 
+import { standalonePreviews } from "./src/lib/catalog/preview-demos"
 import { recipes } from "./src/lib/catalog/recipes"
 import { CATALOG_COMPONENTS } from "./src/.generated/catalog"
 import { getPublicPrerenderRoutes } from "./src/build/docs-routes"
@@ -18,8 +19,7 @@ export default {
     ...getPublicPrerenderRoutes(),
     "/api/search.json",
     "/404",
-    "/preview/landing-hero",
-    "/preview/adaptive-builder",
+    ...Object.values(standalonePreviews).map((demo) => `/preview/${demo}`),
     ...recipes.map((recipe) => `/preview/${recipe.slug}`),
     ...PREVIEW_ROUTES,
   ],

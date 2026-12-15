@@ -1,6 +1,9 @@
 import fs from "node:fs"
 import path from "node:path"
 
+import { mdxRelativePaths } from "../../src/build/mdx-files.ts"
+import { PLAYGROUND_SLUGS } from "../../src/lib/catalog/playgrounds.ts"
+import { standalonePreviews } from "../../src/lib/catalog/preview-demos.ts"
 import { recipeHref, recipes } from "../../src/lib/catalog/recipes.ts"
 
 export const RECIPE_DETAIL_ROUTES = Object.freeze(recipes.map(recipeHref))
@@ -11,34 +14,6 @@ export const CORE_PUBLIC_ROUTES = Object.freeze([
   "/docs",
   "/playgrounds",
 ])
-
-export const REQUIRED_PLAYGROUND_ROUTES = Object.freeze([
-  "/playgrounds/adaptive",
-  "/playgrounds/navbar",
-  "/playgrounds/time-pickers",
-  "/playgrounds/faceted-filter",
-  "/playgrounds/resolution-cascade",
-])
-
-function walkMdxRelativePaths(rootDir, currentDir, out) {
-  if (!fs.existsSync(currentDir)) {
-    return
-  }
-  const entries = fs
-    .readdirSync(currentDir, { withFileTypes: true })
-    .sort((a, b) => a.name.localeCompare(b.name, "en"))
-
-  for (const entry of entries) {
-    const absPath = path.join(currentDir, entry.name)
-    if (entry.isDirectory()) {
-      walkMdxRelativePaths(rootDir, absPath, out)
-      continue
-    }
-    if (entry.isFile() && entry.name.endsWith(".mdx")) {
-      out.push(path.relative(rootDir, absPath).split(path.sep).join("/"))
-    }
-  }
-}
 
 function mdxRelPathToDocRoute(relPosix) {
   const withoutExt = relPosix.slice(0, -".mdx".length)
@@ -54,26 +29,21 @@ function mdxRelPathToDocRoute(relPosix) {
 export function deriveDefaultExpectedInventory(rootDir) {
   const expectedRoutes = new Set([
     ...CORE_PUBLIC_ROUTES,
-    ...REQUIRED_PLAYGROUND_ROUTES,
+    ...PLAYGROUND_SLUGS.map((slug) => `/playgrounds/${slug}`),
     "/recipes",
     ...RECIPE_DETAIL_ROUTES,
   ])
 
   const docsContentDir = path.join(rootDir, "docs")
-  if (fs.existsSync(path.join(docsContentDir, "index.mdx"))) {
-    expectedRoutes.add("/docs")
-  }
   for (const section of ["guides", "components"]) {
     const sectionDir = path.join(docsContentDir, section)
-    const relPaths = []
-    walkMdxRelativePaths(sectionDir, sectionDir, relPaths)
-    for (const relPath of relPaths) {
+    for (const relPath of mdxRelativePaths(sectionDir)) {
       expectedRoutes.add(mdxRelPathToDocRoute(`${section}/${relPath}`))
     }
   }
 
   const expectedPreviewRoutes = new Set([
-    "/preview/landing-hero",
+    ...Object.values(standalonePreviews).map((name) => `/preview/${name}`),
     ...recipes.map(({ slug }) => `/preview/${slug}`),
   ])
   const expectedRegistryItems = []

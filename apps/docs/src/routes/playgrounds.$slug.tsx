@@ -11,13 +11,11 @@ import { ComponentPreview } from "../components/component-preview"
 import { NotFoundApp } from "../components/not-found-app"
 import { ShowcaseShell } from "../components/showcase-shell"
 import { ThemeToggle } from "../components/theme-toggle"
+import { standalonePreviews } from "../lib/catalog/preview-demos"
 import { formatRegistryTarget } from "../lib/cli-command"
 import { defaultStudioPreset, isStudioPresetId } from "../lib/studio-presets"
 import { buildPageMeta } from "../lib/seo/seo"
-import {
-  isPlaygroundSlug,
-  PLAYGROUND_CATALOG_BY_SLUG,
-} from "../lib/catalog/playgrounds"
+import { PLAYGROUND_CATALOG_BY_SLUG } from "../lib/catalog/playgrounds"
 
 const AdaptiveBuilderPlayground = lazy(() =>
   import("../playgrounds/adaptive-builder-playground").then((mod) => ({
@@ -51,7 +49,8 @@ const ResolutionCascadePlayground = lazy(() =>
 
 export function meta({ params }: Route.MetaArgs) {
   const rawSlug = params.slug
-  if (!isPlaygroundSlug(rawSlug)) {
+  const entry = PLAYGROUND_CATALOG_BY_SLUG.get(rawSlug ?? "")
+  if (!entry) {
     return buildPageMeta({
       title: "Playground not found — shadcn-extended",
       description: "The requested playground route does not exist.",
@@ -61,7 +60,6 @@ export function meta({ params }: Route.MetaArgs) {
     })
   }
 
-  const entry = PLAYGROUND_CATALOG_BY_SLUG[rawSlug]
   return buildPageMeta({
     title: entry.pageTitle,
     description: entry.metaDescription,
@@ -97,10 +95,10 @@ export default function PlaygroundSlugPage() {
     () => params.get("preset"),
     () => null,
   )
-  const { slug } = useParams()
+  const slug = PLAYGROUND_CATALOG_BY_SLUG.get(useParams().slug ?? "")?.slug
   const navigate = useNavigate()
 
-  if (!isPlaygroundSlug(slug)) {
+  if (!slug) {
     return <NotFoundApp />
   }
 
@@ -126,7 +124,7 @@ export default function PlaygroundSlugPage() {
             asMain={false}
             renderPreview={({ compact, config, onActiveBreakpointChange }) => (
               <ComponentPreview
-                name="adaptive-builder"
+                name={standalonePreviews.studio}
                 title="Adaptive Composer Live Preview"
                 className="my-0"
                 heightTier={compact ? "md" : "lg"}
