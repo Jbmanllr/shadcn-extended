@@ -1,13 +1,15 @@
 import { type ChildProcess, spawn } from "node:child_process"
+import { once } from "node:events"
+import { createInterface } from "node:readline"
 import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { makeTempDir } from "./temp-directory"
-
 import {
   buildVitestTestArgs,
+  createServerPlan,
+  type ServerE2eState,
   findDistinctFreePorts,
   resolvePackageBinEntry,
   runCommand,
@@ -53,18 +55,19 @@ describe("e2e-runner cross-platform CLI resolution (F29)", () => {
     }
   })
 
-  it("never spawns extensionless node_modules/.bin shims in e2e launcher scripts", () => {
-    for (const scriptName of [
-      "e2e-runner.mjs",
-      "run-dev-e2e.mjs",
-      "run-wrangler-e2e.mjs",
-    ]) {
-      const source = fs.readFileSync(path.join(SCRIPTS_DIR, scriptName), "utf8")
-      expect(
-        source,
-        `${scriptName} must resolve JS bin entrypoints and spawn via process.execPath`,
-      ).not.toContain('".bin"')
-      expect(source).not.toContain("'.bin'")
+  it("launches each server through Node with its JS executable and default spec", async () => {
+    for (const [mode, packageName, cli, spec] of [
+      ["dev", "@react-router/dev", "react-router", "dev-smoke"],
+      ["wrangler", "wrangler", "wrangler", "site-e2e"],
+    ] as const) {
+      const plan = await createServerPlan(mode, DOCS_DIR, ["-t", "Journey"])
+      expect(plan.bin).toBe(process.execPath)
+      expect(plan.serverArgs[0]).toBe(
+        resolvePackageBinEntry(packageName, cli, DOCS_DIR),
+      )
+      expect(plan.docsDir).toBe(DOCS_DIR)
+      expect(plan.defaultSpec).toBe(`tests/browser/${spec}.spec.ts`)
+      expect(plan.extraArgs).toEqual(["-t", "Journey"])
     }
   })
 })
@@ -158,116 +161,91 @@ describe("e2e-runner port allocation and strictPort retry (F28)", () => {
     expect(nonPortAttempts).toBe(1)
   })
 
-  it("configures --strictPort in run-dev-e2e.mjs and distinct ports in run-wrangler-e2e.mjs", () => {
-    const devScript = fs.readFileSync(
-      path.join(SCRIPTS_DIR, "run-dev-e2e.mjs"),
-      "utf8",
-    )
-    const wranglerScript = fs.readFileSync(
-      path.join(SCRIPTS_DIR, "run-wrangler-e2e.mjs"),
-      "utf8",
-    )
-
-    expect(devScript).toContain("--strictPort")
-    expect(wranglerScript).toContain("findDistinctFreePorts")
+  it("binds each server to the test URL with strict dev and separate inspector ports", async () => {
+    const dev = await createServerPlan("dev", DOCS_DIR, [])
+    const wrangler = await createServerPlan("wrangler", DOCS_DIR, [])
+    for (const { baseUrl, serverArgs } of [dev, wrangler]) {
+      const port = serverArgs[serverArgs.indexOf("--port") + 1]
+      expect(Number(port)).toBeGreaterThan(0)
+      expect(baseUrl).toBe(`http://127.0.0.1:${port}`)
+    }
+    expect(dev.serverArgs).toContain("--strictPort")
+    const inspector =
+      wrangler.serverArgs[wrangler.serverArgs.indexOf("--inspector-port") + 1]
+    expect(Number(inspector)).toBeGreaterThan(0)
+    expect(inspector).not.toBe(new URL(wrangler.baseUrl).port)
   })
 })
 
 describe("e2e-runner waitForServerReady timeout and abort handling (F26)", () => {
-  it("passes an abort signal to fetch and does not hang past timeoutMs when fetch stalls", async () => {
-    const observedSignals: AbortSignal[] = []
-    vi.stubGlobal(
-      "fetch",
-      vi.fn((_url: string, init?: RequestInit) => {
-        if (init?.signal) {
-          observedSignals.push(init.signal)
-        }
-        return new Promise<Response>((_resolve, reject) => {
-          init?.signal?.addEventListener("abort", () => {
-            reject(init.signal?.reason ?? new Error("aborted"))
-          })
-        })
-      }),
-    )
-
-    const start = Date.now()
-    await expect(
-      waitForServerReady(
-        "http://127.0.0.1:49999",
-        {
-          aborted: false,
-          exited: false,
-          exitCode: null,
-          spawnError: null,
-          stderr: "",
-        },
-        "test-server",
-        120,
-      ),
-    ).rejects.toThrow(/Timed out waiting 120ms/)
-
-    const elapsed = Date.now() - start
-    expect(observedSignals.length).toBeGreaterThan(0)
-    expect(elapsed).toBeLessThan(1_000)
-  })
-
-  it("rejects as timed out when a slow 200 response resolves after the deadline has elapsed", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(
-        () =>
-          new Promise<Response>((resolve) => {
-            setTimeout(() => {
-              resolve(new Response("ok", { status: 200 }))
-            }, 90)
-          }),
-      ),
-    )
-
-    await expect(
-      waitForServerReady(
-        "http://127.0.0.1:49998",
-        {
-          aborted: false,
-          exited: false,
-          exitCode: null,
-          spawnError: null,
-          stderr: "",
-        },
-        "slow-server",
-        40,
-      ),
-    ).rejects.toThrow(/Timed out waiting 40ms/)
-  })
-
-  it("aborts immediately when serverState.abortSignal aborts during a stalled fetch", async () => {
-    const abortController = new AbortController()
-    const state = {
+  function startingServer(): ServerE2eState {
+    return {
       aborted: false,
       exited: false,
       exitCode: null,
       spawnError: null,
       stderr: "",
-      abortSignal: abortController.signal,
     }
+  }
 
-    vi.stubGlobal(
-      "fetch",
-      vi.fn((_url: string, init?: RequestInit) => {
-        return new Promise<Response>((_resolve, reject) => {
-          init?.signal?.addEventListener("abort", () => {
-            reject(init.signal?.reason ?? new Error("aborted"))
-          })
+  function stalledRequest(start: (signal: AbortSignal) => void) {
+    vi.stubGlobal("fetch", (_url: string, init?: RequestInit) => {
+      const signal = init?.signal
+      if (!signal) throw new Error("Missing startup abort signal")
+      return new Promise<Response>((_, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason), {
+          once: true,
         })
-      }),
-    )
+        start(signal)
+      })
+    })
+  }
 
-    setTimeout(() => {
+  it("passes an abort signal to fetch and does not hang past timeoutMs when fetch stalls", async () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(0)
+    const signals: AbortSignal[] = []
+    stalledRequest((signal) => {
+      signals.push(signal)
+      clock.mockReturnValue(120)
+    })
+    await expect(
+      waitForServerReady(
+        "http://127.0.0.1:49999",
+        startingServer(),
+        "test-server",
+        120,
+      ),
+    ).rejects.toThrow(/Timed out waiting 120ms/)
+    expect(signals).toHaveLength(1)
+    expect(signals[0].reason).toMatchObject({ name: "TimeoutError" })
+  })
+
+  it("rejects as timed out when a slow 200 response resolves after the deadline has elapsed", async () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(0)
+    const response = new Response("late")
+    vi.stubGlobal("fetch", async () => {
+      clock.mockReturnValue(41)
+      return response
+    })
+    await expect(
+      waitForServerReady(
+        "http://127.0.0.1:49998",
+        startingServer(),
+        "slow-server",
+        40,
+      ),
+    ).rejects.toThrow(/Timed out waiting 40ms/)
+    expect(response.bodyUsed).toBe(true)
+  })
+
+  it("aborts immediately when serverState.abortSignal aborts during a stalled fetch", async () => {
+    const controller = new AbortController()
+    const state = { ...startingServer(), abortSignal: controller.signal }
+    const reason = new Error("server shutdown")
+    stalledRequest(() => {
       state.aborted = true
-      abortController.abort()
-    }, 30)
-
-    const start = Date.now()
+      controller.abort(reason)
+    })
     await expect(
       waitForServerReady(
         "http://127.0.0.1:49997",
@@ -275,96 +253,65 @@ describe("e2e-runner waitForServerReady timeout and abort handling (F26)", () =>
         "aborted-server",
         5_000,
       ),
-    ).rejects.toThrow(/aborted by signal/)
-
-    expect(Date.now() - start).toBeLessThan(1_000)
+    ).rejects.toMatchObject({
+      message: "aborted-server startup aborted by signal",
+      cause: reason,
+    })
   })
 
-  it("cancels unconsumed response bodies across status>=400, omitted validateResponse, and non-consuming validateResponse", async () => {
-    const cancels: string[] = []
-    const makeMockRes = (
-      label: string,
-      status: number,
-      bodyUsed = false,
-    ): Response =>
-      ({
-        status,
-        bodyUsed,
-        body: {
-          cancel: vi.fn(async () => {
-            cancels.push(label)
-          }),
-        },
-      }) as unknown as Response
-
-    let attempt = 0
+  it("cancels unconsumed bodies on retry and successful startup", async () => {
+    const canceled: number[] = []
+    const response = (status: number) =>
+      new Response(
+        new ReadableStream({
+          cancel() {
+            canceled.push(status)
+          },
+        }),
+        { status },
+      )
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => {
-        attempt += 1
-        if (attempt === 1) return makeMockRes("503-retry", 503)
-        if (attempt === 2) return makeMockRes("200-rejected", 200)
-        return makeMockRes("200-ready", 200)
-      }),
+      vi
+        .fn()
+        .mockResolvedValueOnce(response(503))
+        .mockResolvedValueOnce(response(200)),
     )
-
-    let validateCalls = 0
     await waitForServerReady(
       "http://127.0.0.1:49996",
-      {
-        aborted: false,
-        exited: false,
-        exitCode: null,
-        spawnError: null,
-        stderr: "",
-      },
+      startingServer(),
       "body-cancel-server",
       5_000,
-      {
-        validateResponse: async () => {
-          validateCalls += 1
-          return validateCalls >= 2
-        },
-      },
     )
-
-    expect(cancels).toEqual(["503-retry", "200-rejected", "200-ready"])
+    expect(canceled).toEqual([503, 200])
   })
 })
 
 describe("e2e-runner child tracking and signal cleanup (F25)", () => {
-  it("exposes spawned child handle from runCommand and terminates its process group via stopProcess", async () => {
-    let spawnedChild: ChildProcess | null = null
-
+  it("exposes spawned child handle from runCommand and terminates its process group via stopProcess", async ({
+    onTestFinished,
+  }) => {
+    const onSpawn = vi.fn<(child: ChildProcess) => void>()
     const runPromise = runCommand(
       process.execPath,
       ["-e", "setInterval(() => {}, 10_000)"],
       {
         cwd: DOCS_DIR,
         env: process.env,
-        onSpawn: (child) => {
-          spawnedChild = child
-        },
+        onSpawn,
       },
     )
-
-    const waitStart = Date.now()
-    while (!spawnedChild && Date.now() - waitStart < 2_000) {
-      await new Promise((resolve) => setTimeout(resolve, 10))
-    }
-
-    expect(spawnedChild).not.toBeNull()
-    expect(spawnedChild!.pid).toBeGreaterThan(0)
-
-    await stopProcess(spawnedChild)
-    const exitCode = await runPromise
-    expect(exitCode).not.toBe(0)
-    expect(
-      spawnedChild!.exitCode !== null || spawnedChild!.signalCode !== null,
-    ).toBe(true)
+    const child = onSpawn.mock.calls[0]?.[0]
+    onTestFinished(() => stopProcess(child))
+    expect(child.pid).toBeGreaterThan(0)
+    await stopProcess(child)
+    expect(await runPromise).not.toBe(0)
+    expect(child.exitCode !== null || child.signalCode !== null).toBe(true)
   })
 
-  it("stops a child that shares the parent process group", async () => {
+  it("stops a child that shares the parent process group", async ({
+    onTestFinished,
+  }) => {
     const child = spawn(
       process.execPath,
       ["-e", "setTimeout(() => {}, 2500)"],
@@ -374,64 +321,55 @@ describe("e2e-runner child tracking and signal cleanup (F25)", () => {
         stdio: "ignore",
       },
     )
+    onTestFinished(() => stopProcess(child))
     await stopProcess(child)
     expect(child.killed).toBe(true)
     expect(child.exitCode).not.toBe(0)
   })
 
-  it("terminates an active child process cleanly when parent receives SIGTERM with handleSignals: true", async () => {
-    const tempDir = makeTempDir("docs-e2e-runner-")
-    const pidFile = path.join(tempDir, "grandchild.pid")
+  it("terminates an active child process cleanly when parent receives SIGTERM with handleSignals: true", async ({
+    onTestFinished,
+  }) => {
     const runnerUrl = pathToFileURL(
       path.join(SCRIPTS_DIR, "e2e-runner.mjs"),
     ).href
-
     const driverScript = `
-      import fs from "node:fs"
       import { runCommand } from ${JSON.stringify(runnerUrl)}
       await runCommand(
         process.execPath,
-        ["-e", "const fs = require('node:fs'); fs.writeFileSync(" + ${JSON.stringify(JSON.stringify(pidFile))} + ", String(process.pid)); setInterval(() => {}, 10_000);"],
+        ["-e", "console.log(process.pid); setInterval(() => {}, 10_000)"],
         { cwd: process.cwd(), env: process.env, handleSignals: true },
       )
     `
-
     const parent = spawn(
       process.execPath,
       ["--input-type=module", "-e", driverScript],
-      { cwd: DOCS_DIR, env: process.env, stdio: "ignore" },
+      { cwd: DOCS_DIR, stdio: ["ignore", "pipe", "inherit"] },
     )
-
+    const lines = createInterface({ input: parent.stdout })
     let grandchildPid = 0
-    const start = Date.now()
-    while (Date.now() - start < 3_000) {
-      if (fs.existsSync(pidFile)) {
-        const raw = fs.readFileSync(pidFile, "utf8").trim()
-        const parsed = Number.parseInt(raw, 10)
-        if (Number.isFinite(parsed) && parsed > 0) {
-          grandchildPid = parsed
-          break
-        }
-      }
-      await new Promise((resolve) => setTimeout(resolve, 20))
-    }
-
+    onTestFinished(async () => {
+      lines.close()
+      await stopProcess(parent)
+      if (grandchildPid > 0 && isProcessAlive(grandchildPid))
+        process.kill(grandchildPid, "SIGKILL")
+    })
+    const [line] = await once(lines, "line", {
+      signal: AbortSignal.timeout(3000),
+    })
+    grandchildPid = Number(line)
     expect(grandchildPid).toBeGreaterThan(0)
     expect(isProcessAlive(grandchildPid)).toBe(true)
-
-    const parentClosed = new Promise<number | null>((resolve) => {
-      parent.once("close", (code) => resolve(code))
-    })
-
+    const closed = once(parent, "close")
     parent.kill("SIGTERM")
-    const parentExitCode = await parentClosed
-    expect(parentExitCode).toBe(143)
-
-    // Allow OS brief time to reap the terminated child.
-    const reapStart = Date.now()
-    while (isProcessAlive(grandchildPid) && Date.now() - reapStart < 1_000) {
-      await new Promise((resolve) => setTimeout(resolve, 20))
-    }
-    expect(isProcessAlive(grandchildPid)).toBe(false)
+    const [code] = await closed
+    expect(code).toBe(143)
+    // The OS may reap the grandchild after the driver exits.
+    await expect
+      .poll(() => isProcessAlive(grandchildPid), {
+        timeout: 1000,
+        interval: 20,
+      })
+      .toBe(false)
   })
 })

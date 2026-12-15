@@ -144,6 +144,61 @@ export async function findDistinctFreePorts(count, host = "127.0.0.1") {
   }
 }
 
+export async function createServerPlan(mode, docsDir, extraArgs) {
+  const host = "127.0.0.1"
+  const [port, inspectorPort] = await findDistinctFreePorts(
+    mode === "dev" ? 1 : 2,
+    host,
+  )
+  const common = {
+    docsDir,
+    bin: process.execPath,
+    baseUrl: `http://${host}:${port}`,
+    env: { ...process.env, NO_COLOR: "1" },
+    extraArgs,
+  }
+  if (mode === "dev") {
+    return {
+      ...common,
+      label: "react-router dev",
+      logPrefix: "[dev-e2e]",
+      serverArgs: [
+        resolvePackageBinEntry("@react-router/dev", "react-router", docsDir),
+        "dev",
+        "--force",
+        "--host",
+        host,
+        "--port",
+        String(port),
+        "--strictPort",
+      ],
+      defaultSpec: "tests/browser/dev-smoke.spec.ts",
+    }
+  }
+  return {
+    ...common,
+    label: "wrangler dev",
+    logPrefix: "[wrangler-e2e]",
+    serverArgs: [
+      resolvePackageBinEntry("wrangler", "wrangler", docsDir),
+      "dev",
+      "--local",
+      "--ip",
+      host,
+      "--port",
+      String(port),
+      "--inspector-port",
+      String(inspectorPort),
+      "--show-interactive-dev-session=false",
+      "--log-level",
+      "error",
+    ],
+    env: { ...common.env, WRANGLER_SEND_METRICS: "false" },
+    defaultSpec: "tests/browser/site-e2e.spec.ts",
+    readyTimeoutMs: 30_000,
+  }
+}
+
 export function isPortInUseError(error) {
   const message = error instanceof Error ? error.message : String(error)
   return (
@@ -248,7 +303,6 @@ export async function waitForServerReady(
   serverState,
   label,
   timeoutMs = 45_000,
-  options = {},
 ) {
   const deadline = Date.now() + timeoutMs
   while (true) {
@@ -286,12 +340,7 @@ export async function waitForServerReady(
         break
       }
       if (res.status >= 200 && res.status < 400) {
-        if (
-          typeof options.validateResponse !== "function" ||
-          (await options.validateResponse(res))
-        ) {
-          return
-        }
+        return
       }
     } catch (error) {
       if (serverState.aborted) {
@@ -387,7 +436,6 @@ export async function runServerE2e({
   defaultSpec,
   extraArgs = [],
   readyTimeoutMs = 45_000,
-  validateResponse,
 }) {
   const vitestEntry = resolvePackageBinEntry("vitest", "vitest", docsDir)
   const abortController = new AbortController()
@@ -448,9 +496,7 @@ export async function runServerE2e({
   process.on("SIGTERM", handleSigterm)
 
   try {
-    await waitForServerReady(baseUrl, serverState, label, readyTimeoutMs, {
-      validateResponse,
-    })
+    await waitForServerReady(baseUrl, serverState, label, readyTimeoutMs)
     console.log(`${logPrefix} Serving ${label} at ${baseUrl}`)
     const testArgs = buildVitestTestArgs(defaultSpec, extraArgs)
     return await runCommand(

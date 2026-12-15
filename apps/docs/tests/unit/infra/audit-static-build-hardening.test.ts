@@ -479,7 +479,6 @@ describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () =
       }),
     )
 
-    // Linked app stylesheet references --radius-secret and --color-lazy-only
     fs.writeFileSync(
       path.join(assetsDir, "app-main.css"),
       [
@@ -489,7 +488,6 @@ describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () =
       ].join("\n"),
     )
 
-    // Separate UNLINKED lazy CSS file declares :root { --color-lazy-only }
     fs.writeFileSync(
       path.join(assetsDir, "lazy-route.css"),
       ":root { --color-lazy-only: #123456; }\n.lazy { color: var(--color-lazy-only); }\n",
@@ -507,7 +505,6 @@ describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () =
         (e) => e.includes("app-main.css") && e.includes("--color-lazy-only"),
       ),
     ).toBe(true)
-    // lazy-route.css itself uses its own :root declaration, so it should NOT fail.
     expect(res.errors.some((e) => e.includes("lazy-route.css"))).toBe(false)
 
     // Unquoted HTML attributes on <link rel=stylesheet href=/assets/...> supply shared global

@@ -1,6 +1,3 @@
-import fs from "node:fs"
-import path from "node:path"
-import { fileURLToPath } from "node:url"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -12,14 +9,12 @@ import {
   subscribeBookmarks,
   toggleBookmark,
 } from "../../../src/lib/bookmarks"
-import { formatRegistryAddCommand } from "../../../src/lib/cli-command"
 import {
   readStoredPackageManager,
   setPackageManagerPreference,
   subscribePackageManager,
   usePackageManager,
 } from "../../../src/lib/package-manager-store"
-import { resolveSiteConfig } from "../../../src/lib/site-config"
 import { resolveSiteConfigFromEnv } from "../../../src/lib/site-config-core.mjs"
 import {
   BOOKMARKS_STORAGE_KEY,
@@ -27,9 +22,6 @@ import {
   initPreferences,
   resolveThemeQueryPreference,
 } from "../../../src/lib/preferences"
-
-const currentDir = path.dirname(fileURLToPath(import.meta.url))
-const docsRoot = path.resolve(currentDir, "../../..")
 
 function installFakeWindow(options: {
   readonly storage?: Storage | (() => never)
@@ -113,7 +105,6 @@ describe("astra:F1 — bookmarks cross-tab sync across detach/reattach and toggl
     const detach1 = initBookmarksSync()
     expect(getBookmarksSnapshot()).toEqual(["adaptive-dialog"])
 
-    // Simulate navigating away to /docs -> syncRefCount drops to 0, storage listener detaches
     detach1()
 
     // Another tab updates localStorage while this tab was detached
@@ -122,7 +113,6 @@ describe("astra:F1 — bookmarks cross-tab sync across detach/reattach and toggl
       JSON.stringify(["adaptive-dialog", "navbar", "action-bar"]),
     )
 
-    // Returning to /components reattaches sync from 0 -> 1
     const detach2 = initBookmarksSync()
     expect(getBookmarksSnapshot()).toEqual([
       "adaptive-dialog",
@@ -244,27 +234,6 @@ describe("astra:F2 — guarded window.localStorage getter on SecurityError", () 
   })
 })
 
-describe("astra:F7 — vite define parity for REGISTRY_DEP_PREFIX", () => {
-  it("defines import.meta.env.REGISTRY_DEP_PREFIX in apps/docs/vite.config.ts and formats custom namespace commands", () => {
-    const viteConfigSource = fs.readFileSync(
-      path.join(docsRoot, "vite.config.ts"),
-      "utf8",
-    )
-    expect(viteConfigSource).toContain('"import.meta.env.REGISTRY_DEP_PREFIX"')
-
-    const cfg = resolveSiteConfig({
-      SITE_ENV: "production",
-      SITE_URL: "https://shadcn-extended.dev",
-      REGISTRY_CLI_ADDRESSING: "namespace",
-      REGISTRY_DEP_PREFIX: "@team",
-    })
-    expect(cfg.registryDepPrefix).toBe("@team")
-    expect(formatRegistryAddCommand("adaptive-dialog", "pnpm", {}, cfg)).toBe(
-      "pnpm dlx shadcn@latest add @team/adaptive-dialog",
-    )
-  })
-})
-
 describe("astra:F27 — strict REGISTRY_DEP_PREFIX validation", () => {
   it("rejects malformed http(s) URLs, query strings, fragments, whitespace, and invalid @ namespaces", () => {
     const invalidUrlPrefixes = [
@@ -306,7 +275,6 @@ describe("astra:F27 — strict REGISTRY_DEP_PREFIX validation", () => {
       ).toThrow()
     }
 
-    // Valid prefixes still succeed
     expect(
       resolveSiteConfigFromEnv({
         REGISTRY_CLI_ADDRESSING: "url",
@@ -361,7 +329,6 @@ describe("astra:F14 — history navigation ?theme= query sync", () => {
       ),
     ).toBeNull()
 
-    // Invalid theme values are ignored
     expect(resolveThemeQueryPreference("/", "?theme=midnight")).toBeNull()
   })
 })

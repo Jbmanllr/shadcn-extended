@@ -412,7 +412,6 @@ describe("Filtered TypeTable pipeline & O(1) invariants", () => {
       expect(generated).toHaveLength(1)
       const propNames = generated[0]!.entries.map((entry) => entry.name)
 
-      // Strips all 260 noisy DOM/ARIA props while preserving authored, Base UI, and core HTML allowlist props.
       for (const noisy of domNoiseNames) {
         expect(propNames).not.toContain(noisy)
       }
@@ -729,7 +728,6 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
       ),
     ).rejects.toThrow(/missing-preview-demo/)
 
-    // Non-demo registry items (hooks, internal UI, libs) must fail fast instead of falling back to non-demo source
     for (const nonDemoName of [
       "use-responsive-surface",
       "selection-commit",
@@ -756,7 +754,6 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
       ).rejects.toThrow(new RegExp(nonDemoName))
     }
 
-    // Short component slug resolves its "-demo" registry:component source, not the component UI source
     const shortSlugTree = makeFakeMdxTree([
       {
         type: "mdxJsxFlowElement",

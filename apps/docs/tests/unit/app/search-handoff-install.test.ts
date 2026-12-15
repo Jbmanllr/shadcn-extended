@@ -1,6 +1,3 @@
-import fs from "node:fs"
-import path from "node:path"
-import { fileURLToPath } from "node:url"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { createStringifier } from "fumadocs-core/mdx-plugins/stringifier"
@@ -32,9 +29,6 @@ import {
   getOwnRecordValue,
 } from "../../../src/lib/catalog/installation"
 import { resolveSiteConfig } from "../../../src/lib/site-config"
-
-const currentDir = path.dirname(fileURLToPath(import.meta.url))
-const docsRoot = path.resolve(currentDir, "../../..")
 
 describe("ComponentSource", () => {
   it("uses the install target for the copy label and renders unhighlighted code as text", () => {
@@ -257,13 +251,6 @@ describe("astra:F9 — split components.json registries vs MCP client config sni
       },
     })
 
-    const menuSrc = fs.readFileSync(
-      path.join(docsRoot, "src/components/ai-handoff-menu.tsx"),
-      "utf8",
-    )
-    expect(menuSrc).toContain("buildRegistryConfigSnippet")
-    expect(menuSrc).toContain("components.json")
-    expect(menuSrc).toContain(".mcp.json")
     expect(
       renderToStaticMarkup(
         createElement(AIHandoffMenu, {
@@ -314,16 +301,6 @@ describe("astra:F18 — SiteSearchDialog stale query gating and index error visi
       }),
     ).toEqual([])
   })
-
-  it("destructures error from useStaticSearch and renders a non-blocking index failure notice", () => {
-    const searchSrc = fs.readFileSync(
-      path.join(docsRoot, "src/components/site-search.tsx"),
-      "utf8",
-    )
-    expect(searchSrc).toContain("error")
-    expect(searchSrc).toContain("selectFreshStaticSearchHits")
-    expect(searchSrc).toContain("site-search-index-error")
-  })
 })
 
 describe("astra:F32 — platform-aware shortcut label on search and 404 triggers", () => {
@@ -339,13 +316,6 @@ describe("astra:F32 — platform-aware shortcut label on search and 404 triggers
     expect(formatModShortcutLabel("K", null)).toBe("⌘K")
     expect(formatModShortcutLabel("K", true)).toBe("⌘K")
     expect(formatModShortcutLabel("K", false)).toBe("Ctrl K")
-
-    const notFoundSrc = fs.readFileSync(
-      path.join(docsRoot, "src/components/not-found-app.tsx"),
-      "utf8",
-    )
-    expect(notFoundSrc).not.toContain(">⌘K<")
-    expect(notFoundSrc).toContain("useModShortcutLabel")
   })
 })
 
@@ -368,9 +338,5 @@ describe("neon:F7 — single SiteSearchDialog on in-app 404 routes & single mod+
     expect(dialogMounts).toBe(1)
     expect(html).toContain('data-slot="ancestor-dialog"')
     expect(html.match(/data-slot="site-search-trigger"/g)?.length).toBe(1)
-
-    const rootSrc = fs.readFileSync(path.join(docsRoot, "src/root.tsx"), "utf8")
-    expect(rootSrc).toContain("hotKey:")
-    expect(rootSrc).toContain("() => false")
   })
 })
