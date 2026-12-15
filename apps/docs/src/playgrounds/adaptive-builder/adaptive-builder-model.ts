@@ -75,16 +75,23 @@ export function pairUsesNativeStaging(pair: EffectiveBuilderPair): boolean {
   )
 }
 
+function usesNativePopup(
+  containerId: BuilderContainerId,
+  contentId: BuilderContentId,
+) {
+  return (
+    containerId === "popover" &&
+    BUILDER_CONTENT_BY_ID[contentId].supportsNativePopup
+  )
+}
+
 export function containerSupportsFooterClose(
   containerId: BuilderContainerId,
   contentId: BuilderContentId,
 ): boolean {
   return (
-    BUILDER_CONTAINER_BY_ID[containerId].supportsFooterClose &&
-    !(
-      containerId === "popover" &&
-      BUILDER_CONTENT_BY_ID[contentId].supportsNativePopup
-    )
+    BUILDER_CONTAINER_BY_ID[containerId].defaults.showFooterClose !==
+      undefined && !usesNativePopup(containerId, contentId)
   )
 }
 
@@ -109,29 +116,12 @@ export function createDefaultContainer(
   id: BuilderContainerId,
   contentId?: BuilderContentId,
 ): BuilderContainerAssignment {
-  const meta = BUILDER_CONTAINER_BY_ID[id]
-  const includeFooterClose =
-    contentId === undefined
-      ? meta.supportsFooterClose
-      : containerSupportsFooterClose(id, contentId)
-  return {
-    id,
-    ...(meta.supportsEdge && meta.defaultEdge !== undefined
-      ? { edge: meta.defaultEdge }
-      : {}),
-    ...(meta.supportsAlign ? { align: "start" as const } : {}),
-    ...(meta.supportsSwipeHandle ? { showSwipeHandle: true } : {}),
-    ...(meta.supportsCloseButton
-      ? { showCloseButton: meta.defaultShowCloseButton ?? true }
-      : {}),
-    ...(includeFooterClose ? { showFooterClose: true } : {}),
-    ...(meta.supportsActionBarLayout
-      ? {
-          actionBarPosition: "bottom" as const,
-          actionBarAnchor: "center" as const,
-        }
-      : {}),
+  const { defaults } = BUILDER_CONTAINER_BY_ID[id]
+  if (contentId !== undefined && !containerSupportsFooterClose(id, contentId)) {
+    const { showFooterClose, ...applicable } = defaults
+    return { id, ...applicable }
   }
+  return { id, ...defaults }
 }
 
 export function createDefaultContent(
@@ -293,14 +283,8 @@ export function containerHasSettings(
   containerId: BuilderContainerId,
   contentId: BuilderContentId,
 ): boolean {
-  const meta = BUILDER_CONTAINER_BY_ID[containerId]
   return (
-    meta.supportsEdge ||
-    meta.supportsAlign ||
-    meta.supportsSwipeHandle ||
-    meta.supportsCloseButton ||
-    containerSupportsFooterClose(containerId, contentId) ||
-    meta.supportsActionBarLayout ||
+    BUILDER_CONTAINER_BY_ID[containerId].hasPresentationSettings ||
     pairSupportsStaged(containerId, contentId)
   )
 }
@@ -321,36 +305,6 @@ export function contentHasSettings(
   if (meta.supportsMenuSubMode) return !isNativeMenuContainer(containerId)
   if (meta.supportsNavMode) return containerId !== "navigation-menu"
   return false
-}
-
-export function isContainerCustomized(
-  assignment: BuilderContainerAssignment,
-  contentId: BuilderContentId,
-): boolean {
-  const meta = BUILDER_CONTAINER_BY_ID[assignment.id]
-  return (
-    (meta.supportsEdge &&
-      assignment.edge !== undefined &&
-      assignment.edge !== meta.defaultEdge) ||
-    (meta.supportsAlign &&
-      assignment.align !== undefined &&
-      assignment.align !== "start") ||
-    (meta.supportsSwipeHandle &&
-      assignment.showSwipeHandle !== undefined &&
-      assignment.showSwipeHandle !== true) ||
-    (meta.supportsCloseButton &&
-      assignment.showCloseButton !== undefined &&
-      assignment.showCloseButton !== (meta.defaultShowCloseButton ?? true)) ||
-    (containerSupportsFooterClose(assignment.id, contentId) &&
-      assignment.showFooterClose !== undefined &&
-      assignment.showFooterClose !== true) ||
-    (meta.supportsActionBarLayout &&
-      ((assignment.actionBarPosition !== undefined &&
-        assignment.actionBarPosition !== "bottom") ||
-        (assignment.actionBarAnchor !== undefined &&
-          assignment.actionBarAnchor !== "center"))) ||
-    (pairSupportsStaged(assignment.id, contentId) && Boolean(assignment.staged))
-  )
 }
 
 export function isContentCustomized(
@@ -375,38 +329,23 @@ export function isContentCustomized(
   )
 }
 
-export function summarizeContainerSettings(
-  assignment: BuilderContainerAssignment,
-  contentId: BuilderContentId,
-): string {
-  const meta = BUILDER_CONTAINER_BY_ID[assignment.id]
+export function summarizeContainerSettings({
+  container,
+  content,
+  staged,
+}: EffectiveBuilderPair): string {
   const parts: string[] = []
-  if (meta.supportsEdge) {
-    parts.push(capitalizeWord(assignment.edge ?? meta.defaultEdge ?? "bottom"))
-  }
-  if (meta.supportsAlign)
-    parts.push(capitalizeWord(assignment.align ?? "start"))
-  if (meta.supportsActionBarLayout) {
-    parts.push(capitalizeWord(assignment.actionBarPosition ?? "bottom"))
-    parts.push(capitalizeWord(assignment.actionBarAnchor ?? "center"))
-  }
-  if (meta.supportsSwipeHandle && (assignment.showSwipeHandle ?? true)) {
-    parts.push("Handle")
-  }
-  if (
-    meta.supportsCloseButton &&
-    (assignment.showCloseButton ?? meta.defaultShowCloseButton ?? true)
-  ) {
-    parts.push("Corner ×")
-  }
-  if (
-    containerSupportsFooterClose(assignment.id, contentId) &&
-    (assignment.showFooterClose ?? true)
-  ) {
-    parts.push("Footer close")
-  }
-  if (pairSupportsStaged(assignment.id, contentId)) {
-    parts.push(assignment.staged ? "Staged draft" : "Immediate")
+  if (container.edge) parts.push(capitalizeWord(container.edge))
+  if (container.align) parts.push(capitalizeWord(container.align))
+  if (container.actionBarPosition)
+    parts.push(capitalizeWord(container.actionBarPosition))
+  if (container.actionBarAnchor)
+    parts.push(capitalizeWord(container.actionBarAnchor))
+  if (container.showSwipeHandle) parts.push("Handle")
+  if (container.showCloseButton) parts.push("Corner ×")
+  if (container.showFooterClose) parts.push("Footer close")
+  if (pairSupportsStaged(container.id, content.id)) {
+    parts.push(staged ? "Staged draft" : "Immediate")
   }
   return parts.join(" · ")
 }
@@ -448,39 +387,55 @@ export function summarizeContentSettings(
 }
 
 function buildEffectivePair(
-  container: BuilderContainerAssignment,
+  assignment: BuilderContainerAssignment,
   content: BuilderContentAssignment,
 ): EffectiveBuilderPair | null {
-  if (container.id === "none") return null
+  const { id } = assignment
+  if (id === "none") return null
+  const { defaults } = BUILDER_CONTAINER_BY_ID[id]
+  const nativePopup = usesNativePopup(id, content.id)
+  const staged =
+    pairSupportsStaged(id, content.id) && Boolean(assignment.staged)
+  let customized = staged
+  function setting<K extends keyof typeof defaults>(key: K) {
+    const fallback = defaults[key]
+    if (fallback === undefined) return undefined
+    const value = assignment[key] ?? fallback
+    if (value !== fallback) customized = true
+    return value
+  }
+  const container = {
+    id,
+    edge: setting("edge"),
+    align: setting("align"),
+    showSwipeHandle: setting("showSwipeHandle"),
+    showCloseButton: setting("showCloseButton"),
+    showFooterClose: nativePopup ? undefined : setting("showFooterClose"),
+    actionBarPosition: setting("actionBarPosition"),
+    actionBarAnchor: setting("actionBarAnchor"),
+  }
   return {
     container,
     content,
-    staged:
-      pairSupportsStaged(container.id, content.id) && Boolean(container.staged),
-    usesNativePopup:
-      container.id === "popover" &&
-      BUILDER_CONTENT_BY_ID[content.id].supportsNativePopup,
+    staged,
+    usesNativePopup: nativePopup,
+    customized,
   }
 }
 
 function effectivePairSignature(pair: EffectiveBuilderPair | null): string {
   if (pair === null) return "none"
   const { container: c, content: k, staged, usesNativePopup } = pair
-  const cMeta = BUILDER_CONTAINER_BY_ID[c.id]
   const kMeta = BUILDER_CONTENT_BY_ID[k.id]
   return [
     c.id,
-    cMeta.supportsEdge ? (c.edge ?? cMeta.defaultEdge ?? "") : "",
-    cMeta.supportsAlign ? (c.align ?? "start") : "",
-    cMeta.supportsSwipeHandle ? String(c.showSwipeHandle ?? true) : "",
-    cMeta.supportsCloseButton
-      ? String(c.showCloseButton ?? cMeta.defaultShowCloseButton ?? true)
-      : "",
-    containerSupportsFooterClose(c.id, k.id)
-      ? String(c.showFooterClose ?? true)
-      : "",
-    cMeta.supportsActionBarLayout ? (c.actionBarPosition ?? "bottom") : "",
-    cMeta.supportsActionBarLayout ? (c.actionBarAnchor ?? "center") : "",
+    c.edge,
+    c.align,
+    c.showSwipeHandle,
+    c.showCloseButton,
+    c.showFooterClose,
+    c.actionBarPosition,
+    c.actionBarAnchor,
     String(staged),
     String(usesNativePopup),
     k.id,
@@ -507,6 +462,7 @@ export function resolveBuilderCascade(
   let view = baseView(content.id)
   let activeContainer = surfaces.base
   let activeContainerSource: Breakpoint = "base"
+  let effectivePair: EffectiveBuilderPair | null = null
   let prevSignature: string | null = null
 
   const step = (bp: Breakpoint): ResolvedBuilderTier => {
@@ -515,14 +471,18 @@ export function resolveBuilderCascade(
       activeContainer = surface
       activeContainerSource = bp
     }
-    view = views[bp] ?? view
-    const effectivePair = buildEffectivePair(activeContainer, {
-      ...content,
-      id: view,
-    })
-    const signature = effectivePairSignature(effectivePair)
-    const isTransition = bp === "base" || signature !== prevSignature
-    prevSignature = signature
+    const nextView = views[bp] ?? view
+    let isTransition = false
+    if (surface || nextView !== view) {
+      view = nextView
+      effectivePair = buildEffectivePair(activeContainer, {
+        ...content,
+        id: view,
+      })
+      const signature = effectivePairSignature(effectivePair)
+      isTransition = signature !== prevSignature
+      prevSignature = signature
+    }
     return {
       breakpoint: bp,
       container: {
@@ -567,7 +527,7 @@ function groupSurfaceTiers(
 }
 
 export function reconcileContainerEdit(
-  config: AdaptiveBuilderConfig,
+  { config, cascade }: ResolvedStudio,
   bp: Breakpoint,
   nextId: BuilderContainerId | null,
 ): AdaptiveBuilderConfig {
@@ -578,11 +538,19 @@ export function reconcileContainerEdit(
     return { ...config, surfaces }
   }
   if (!isPairCompatible(nextId, config.content.id)) return config
-  const current = resolveBuilderCascade(config)[bp].container.value
-  const surface =
-    current.id === nextId
-      ? current
-      : createDefaultContainer(nextId, baseView(config.content.id))
+  const current = cascade[bp].container.value
+  const surface = current.id === nextId ? current : { id: nextId }
+  return { ...config, surfaces: { ...config.surfaces, [bp]: surface } }
+}
+
+export function patchContainerSettings(
+  { config, cascade }: ResolvedStudio,
+  bp: Breakpoint,
+  patch?: Partial<Omit<BuilderContainerAssignment, "id">>,
+): AdaptiveBuilderConfig {
+  // Copy the editable assignment, including choices hidden by the current content.
+  const assignment = cascade[bp].container.value
+  const surface = patch ? { ...assignment, ...patch } : { id: assignment.id }
   return { ...config, surfaces: { ...config.surfaces, [bp]: surface } }
 }
 
@@ -804,9 +772,7 @@ const DEFAULT_DIALOG = createDefaultContainer("dialog")
 const DEFAULT_POPOVER = createDefaultContainer("popover")
 const DEFAULT_INLINE = createDefaultContainer("inline")
 const NATIVE_IMMEDIATE_POPOVER: BuilderContainerAssignment = Object.freeze({
-  id: "popover",
-  edge: "bottom",
-  align: "start",
+  ...createDefaultContainer("popover", "time-picker"),
   staged: false,
 })
 
@@ -905,7 +871,7 @@ export const ADAPTIVE_BUILDER_PRESETS: readonly AdaptiveBuilderPreset[] =
       "alert-drawer-dialog",
       "Alert Dialog",
       `Ask for confirmation in an Alert Drawer on phones or an Alert Dialog from ${BREAKPOINT_MIN_WIDTH_PX.md} px.`,
-      { id: "alert-drawer", edge: "bottom" },
+      createDefaultContainer("alert-drawer"),
       "alert-confirm",
       { md: { id: "alert-dialog" } },
     ),

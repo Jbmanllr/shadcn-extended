@@ -1,12 +1,14 @@
 import { formatPropertyKey } from "../../format-property-key"
 import type {
-  BuilderContainerAssignment,
+  EffectiveSurfaceSettings,
   EffectiveBuilderPair,
   ResolvedBuilderTier,
 } from "../adaptive-builder-catalog"
 import type { ImportCollector } from "../adaptive-builder-imports"
 
-type ReadSetting = (container: BuilderContainerAssignment) => string | boolean
+type ReadSetting = (
+  container: EffectiveSurfaceSettings,
+) => string | boolean | undefined
 
 // Only emit hooks for props the selected control actually uses. The first
 // value covers base even when Adaptive mounts this surface at a later tier.
@@ -20,11 +22,11 @@ export function surfaceProps(
     const [first, ...changes] = groups.find(
       ([tier]) => tier.effectivePair === pair,
     )!
-    let previous = read(first.container.value)
+    let previous = read(pair.container)
     const values = new Set([previous])
     const entries = [`base: ${JSON.stringify(previous)}`]
     for (const tier of changes) {
-      const current = read(tier.container.value)
+      const current = read(tier.effectivePair!.container)
       if (current === previous) continue
       const key = formatPropertyKey(tier.breakpoint)
       values.add(current)
@@ -54,12 +56,12 @@ export function surfaceProps(
     pair: EffectiveBuilderPair,
     name: string,
     read: ReadSetting,
-    defaultValue?: boolean,
+    stockDefault?: boolean,
   ) {
     const variable = value(pair, name, read)
     if (variable) return ` ${name}={${variable}}`
     const literal = read(pair.container)
-    if (literal === defaultValue) return ""
+    if (literal === stockDefault) return ""
     if (typeof literal === "boolean")
       return literal ? " " + name : ` ${name}={false}`
     return ` ${name}="${literal}"`
@@ -67,8 +69,8 @@ export function surfaceProps(
 
   function popup(pair: EffectiveBuilderPair) {
     return (
-      attribute(pair, "side", (c) => c.edge ?? "bottom") +
-      attribute(pair, "align", (c) => c.align ?? "start")
+      attribute(pair, "side", (c) => c.edge) +
+      attribute(pair, "align", (c) => c.align)
     )
   }
 
@@ -76,9 +78,7 @@ export function surfaceProps(
     pair: EffectiveBuilderPair,
     name: "showCloseButton" | "showFooterClose",
   ) {
-    const read = (c: BuilderContainerAssignment) =>
-      c[name] ?? name === "showFooterClose"
-    return value(pair, name, read) ?? read(pair.container)
+    return value(pair, name, (c) => c[name]) ?? pair.container[name]
   }
 
   return { declarations, attribute, popup, visibility }

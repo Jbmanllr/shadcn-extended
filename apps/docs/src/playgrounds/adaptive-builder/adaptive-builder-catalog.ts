@@ -189,15 +189,23 @@ export type BuilderNavMode = "accordion" | "drilldown" | "nested-drawer"
 export type BuilderActionBarPosition = "bottom" | "top"
 export type BuilderActionBarAnchor = "center" | "start" | "end"
 
-export interface BuilderContainerAssignment {
+interface SurfaceSettings {
+  readonly edge: EdgeDirection | undefined
+  readonly align: BuilderPopoverAlign | undefined
+  readonly showSwipeHandle: boolean | undefined
+  readonly showCloseButton: boolean | undefined
+  readonly showFooterClose: boolean | undefined
+  readonly actionBarPosition: BuilderActionBarPosition | undefined
+  readonly actionBarAnchor: BuilderActionBarAnchor | undefined
+}
+
+/** Only inapplicable settings are undefined after resolution. */
+export interface EffectiveSurfaceSettings extends SurfaceSettings {
   readonly id: BuilderContainerId
-  readonly edge?: EdgeDirection | undefined
-  readonly align?: BuilderPopoverAlign | undefined
-  readonly showSwipeHandle?: boolean | undefined
-  readonly showCloseButton?: boolean | undefined
-  readonly showFooterClose?: boolean | undefined
-  readonly actionBarPosition?: BuilderActionBarPosition | undefined
-  readonly actionBarAnchor?: BuilderActionBarAnchor | undefined
+}
+
+export interface BuilderContainerAssignment extends Partial<SurfaceSettings> {
+  readonly id: BuilderContainerId
   /** Per-container Selection Commit policy (applies when resolved Content supports staging). */
   readonly staged?: boolean | undefined
 }
@@ -255,14 +263,9 @@ export interface BuilderContainerMeta {
   readonly description: string
   readonly isOverlay: boolean
   readonly usesOverlayHook: boolean
-  readonly supportsEdge: boolean
-  readonly defaultEdge?: EdgeDirection | undefined
-  readonly supportsAlign: boolean
-  readonly supportsSwipeHandle: boolean
-  readonly supportsCloseButton: boolean
-  readonly defaultShowCloseButton?: boolean | undefined
-  readonly supportsFooterClose: boolean
-  readonly supportsActionBarLayout: boolean
+  /** A setting is available on this Surface exactly when it has a default. */
+  readonly defaults: Partial<SurfaceSettings>
+  readonly hasPresentationSettings: boolean
   readonly supportsStaged: boolean
   readonly canonicalContent: BuilderContentId
 }
@@ -303,7 +306,8 @@ export interface ResolvedBuilderAxis<T> {
 }
 
 export interface EffectiveBuilderPair {
-  readonly container: BuilderContainerAssignment
+  readonly container: EffectiveSurfaceSettings
+  readonly customized: boolean
   readonly content: BuilderContentAssignment
   /** Resolved staged flag: explicit `container.staged` when both axes support staging, else `false`. */
   readonly staged: boolean
@@ -331,18 +335,12 @@ export interface GroupedBuilderContainers {
 }
 
 type ContainerOptionalKey =
-  | "shortLabel"
-  | "isOverlay"
-  | "usesOverlayHook"
-  | "supportsEdge"
-  | "supportsAlign"
-  | "supportsSwipeHandle"
-  | "supportsCloseButton"
-  | "supportsFooterClose"
-  | "supportsActionBarLayout"
-  | "supportsStaged"
+  "shortLabel" | "isOverlay" | "usesOverlayHook" | "defaults" | "supportsStaged"
 
-type ContainerSpec = Omit<BuilderContainerMeta, "id" | ContainerOptionalKey> &
+type ContainerSpec = Omit<
+  BuilderContainerMeta,
+  "id" | "hasPresentationSettings" | ContainerOptionalKey
+> &
   Partial<Pick<BuilderContainerMeta, ContainerOptionalKey>>
 
 function buildContainerCatalog(
@@ -358,12 +356,8 @@ function buildContainerCatalog(
     const meta: BuilderContainerMeta = Object.freeze({
       isOverlay: false,
       usesOverlayHook: false,
-      supportsEdge: false,
-      supportsAlign: false,
-      supportsSwipeHandle: false,
-      supportsCloseButton: false,
-      supportsFooterClose: false,
-      supportsActionBarLayout: false,
+      defaults: {},
+      hasPresentationSettings: spec.defaults !== undefined,
       supportsStaged: false,
       ...spec,
       id,
@@ -384,12 +378,12 @@ const OVERLAY_BASE = {
 
 const DRAWER_SHARED = {
   ...OVERLAY_BASE,
-  supportsEdge: true,
-  defaultEdge: "bottom" as const,
-  supportsSwipeHandle: true,
-  supportsCloseButton: true,
-  defaultShowCloseButton: false,
-  supportsFooterClose: true,
+  defaults: {
+    edge: "bottom",
+    showSwipeHandle: true,
+    showCloseButton: false,
+    showFooterClose: true,
+  } as const,
   supportsStaged: true,
 }
 
@@ -410,20 +404,14 @@ const CONTAINER_REGISTRY = buildContainerCatalog({
     ...OVERLAY_BASE,
     label: "Sheet",
     description: "Edge-anchored stock Sheet without swipe-to-dismiss gestures.",
-    supportsEdge: true,
-    defaultEdge: "right",
-    supportsCloseButton: true,
-    defaultShowCloseButton: true,
-    supportsFooterClose: true,
+    defaults: { edge: "right", showCloseButton: true, showFooterClose: true },
     supportsStaged: true,
   },
   dialog: {
     ...OVERLAY_BASE,
     label: "Dialog",
     description: "Centered stock modal Dialog.",
-    supportsCloseButton: true,
-    defaultShowCloseButton: true,
-    supportsFooterClose: true,
+    defaults: { showCloseButton: true, showFooterClose: true },
     supportsStaged: true,
   },
   popover: {
@@ -431,19 +419,14 @@ const CONTAINER_REGISTRY = buildContainerCatalog({
     label: "Popover",
     description:
       "Trigger-anchored Popover—or Native Surface popup for pickers.",
-    supportsEdge: true,
-    defaultEdge: "bottom",
-    supportsAlign: true,
-    supportsFooterClose: true,
+    defaults: { edge: "bottom", align: "start", showFooterClose: true },
     supportsStaged: true,
   },
   "hover-card": {
     ...OVERLAY_BASE,
     label: "HoverCard",
     description: "Pointer-hover preview card using stock HoverCard.",
-    supportsEdge: true,
-    defaultEdge: "bottom",
-    supportsAlign: true,
+    defaults: { edge: "bottom", align: "start" },
   },
   "alert-drawer": {
     label: "AlertDrawer",
@@ -451,8 +434,7 @@ const CONTAINER_REGISTRY = buildContainerCatalog({
     description: "Non-dismissible alert Drawer with Cancel-first focus.",
     isOverlay: true,
     usesOverlayHook: true,
-    supportsEdge: true,
-    defaultEdge: "bottom",
+    defaults: { edge: "bottom" },
     canonicalContent: "alert-confirm",
   },
   "alert-dialog": {
@@ -496,7 +478,7 @@ const CONTAINER_REGISTRY = buildContainerCatalog({
     label: "ActionBar",
     category: "specialized",
     description: "Floating selection toolbar with top/bottom & anchor layout.",
-    supportsActionBarLayout: true,
+    defaults: { actionBarPosition: "bottom", actionBarAnchor: "center" },
     canonicalContent: "bulk-actions",
   },
   inline: {
