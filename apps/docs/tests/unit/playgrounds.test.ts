@@ -4,12 +4,14 @@ import path from "node:path"
 import { createElement } from "react"
 import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server"
 import { MemoryRouter, Route, Routes } from "react-router"
-import { describe, expect, it } from "vitest"
+import ts from "typescript"
+import { assert, describe, expect, it } from "vitest"
 
 import { validateImportSpecifier } from "../../../../scripts/check-registry-invariants.mjs"
 import {
   extractImportSpecifiers,
   ROOT_DIR,
+  toPosixPath,
 } from "../../../../scripts/lib/registry-scan.mjs"
 import { cn } from "cn"
 import { buttonVariants } from "@/components/ui/button"
@@ -230,7 +232,7 @@ describe("ResolutionCascadePlayground pure engine & SSR", () => {
 })
 
 describe("Pure playground modules router/Fumadocs isolation", () => {
-  it("contains zero react-router or fumadocs-* imports inside apps/docs/src/playgrounds/", () => {
+  it("isolates playground modules from routers and includes local dependencies in sitemap dates", () => {
     const playgroundsDir = path.resolve(
       import.meta.dirname,
       "../../src/playgrounds",
@@ -242,10 +244,31 @@ describe("Pure playground modules router/Fumadocs isolation", () => {
     expect(files.length).toBeGreaterThanOrEqual(11)
 
     for (const file of files) {
-      const content = fs.readFileSync(path.join(playgroundsDir, file), "utf8")
-      const relPath = path.relative(ROOT_DIR, path.join(playgroundsDir, file))
+      const absolute = path.join(playgroundsDir, file)
+      const content = fs.readFileSync(absolute, "utf8")
+      const relPath = toPosixPath(path.relative(ROOT_DIR, absolute))
+      const owners = PLAYGROUND_CATALOG.filter((entry) =>
+        entry.sourcePaths.includes(relPath),
+      )
       for (const specifier of extractImportSpecifiers(content, file)) {
         expect(validateImportSpecifier(specifier, relPath), file).toBeNull()
+        if (!specifier.startsWith(".")) continue
+        const target = ts.resolveModuleName(
+          specifier.split("?")[0],
+          absolute,
+          {},
+          ts.sys,
+        ).resolvedModule
+        assert.isDefined(target, `${file} imports ${specifier}`)
+        const dependency = toPosixPath(
+          path.relative(ROOT_DIR, target.resolvedFileName),
+        )
+        if (!dependency.startsWith("apps/docs/src/playgrounds/")) continue
+        for (const owner of owners) {
+          expect(owner.sourcePaths, `${owner.slug} uses ${file}`).toContain(
+            dependency,
+          )
+        }
       }
     }
   })
