@@ -26,7 +26,7 @@ function mdxRelPathToDocRoute(relPosix) {
   return `/docs/${withoutExt}`
 }
 
-export function deriveDefaultExpectedInventory(rootDir) {
+export function deriveExpectedPublicRoutes(rootDir) {
   const expectedRoutes = new Set([
     ...CORE_PUBLIC_ROUTES,
     ...PLAYGROUND_SLUGS.map((slug) => `/playgrounds/${slug}`),
@@ -42,6 +42,10 @@ export function deriveDefaultExpectedInventory(rootDir) {
     }
   }
 
+  return [...expectedRoutes].sort((a, b) => a.localeCompare(b, "en"))
+}
+
+export function deriveDefaultExpectedInventory(rootDir) {
   const expectedPreviewRoutes = new Set([
     ...Object.values(standalonePreviews).map((name) => `/preview/${name}`),
     ...recipes.map(({ slug }) => `/preview/${slug}`),
@@ -49,32 +53,31 @@ export function deriveDefaultExpectedInventory(rootDir) {
   const expectedRegistryItems = []
 
   const rootRegistryPath = path.join(rootDir, "registry.json")
-  if (fs.existsSync(rootRegistryPath)) {
-    try {
-      const parsed = JSON.parse(fs.readFileSync(rootRegistryPath, "utf8"))
-      if (Array.isArray(parsed.items)) {
-        for (const item of parsed.items) {
-          if (typeof item?.name !== "string" || item.name.length === 0) {
-            continue
-          }
-          expectedRegistryItems.push(item.name)
-          if (
-            item.type === "registry:component" &&
-            item.name.endsWith("-demo")
-          ) {
-            expectedPreviewRoutes.add(`/preview/${item.name}`)
-          }
-        }
-      }
-    } catch {
-      // Fall back to filesystem-derived docs routes if root registry.json is unavailable.
-    }
+  const raw = fs.readFileSync(rootRegistryPath, "utf8")
+  let registry
+  try {
+    registry = JSON.parse(raw)
+  } catch (cause) {
+    throw new Error(`Invalid JSON in ${rootRegistryPath}`, { cause })
   }
-
+  if (!Array.isArray(registry?.items) || !registry.items.length)
+    throw new Error(`${rootRegistryPath} must contain a non-empty items array`)
+  for (const item of registry.items) {
+    if (
+      typeof item?.name !== "string" ||
+      !item.name.trim() ||
+      typeof item.type !== "string" ||
+      !item.type.trim()
+    )
+      throw new Error(
+        `${rootRegistryPath} contains an item without a valid name or type`,
+      )
+    expectedRegistryItems.push(item.name)
+    if (item.type === "registry:component" && item.name.endsWith("-demo"))
+      expectedPreviewRoutes.add(`/preview/${item.name}`)
+  }
   return {
-    expectedRoutes: [...expectedRoutes].sort((a, b) =>
-      a.localeCompare(b, "en"),
-    ),
+    expectedRoutes: deriveExpectedPublicRoutes(rootDir),
     expectedPreviewRoutes: [...expectedPreviewRoutes].sort((a, b) =>
       a.localeCompare(b, "en"),
     ),

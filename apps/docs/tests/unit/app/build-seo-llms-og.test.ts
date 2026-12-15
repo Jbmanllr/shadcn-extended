@@ -11,7 +11,7 @@ import { findUnexpandedCustomTags } from "../../../src/build/custom-mdx-tags.mjs
 import { createMockHttp } from "../infra/mock-http"
 import { handleDevLlmsRequest } from "../../../src/build/dev-llms-middleware"
 import { handleDevSeoRequest } from "../../../src/build/dev-seo-middleware"
-import { deriveDefaultExpectedInventory } from "../../../scripts/lib/expected-routes.mjs"
+import { deriveExpectedPublicRoutes } from "../../../scripts/lib/expected-routes.mjs"
 import { getPublicPrerenderRoutes } from "../../../src/build/docs-routes"
 import type {
   LlmsDocPageLike,
@@ -464,7 +464,7 @@ it("discovers nested MDX index and detail routes without a registry", () => {
     fs.writeFileSync(path.join(section, file), "")
   }
   for (const routes of [
-    deriveDefaultExpectedInventory(root).expectedRoutes,
+    deriveExpectedPublicRoutes(root),
     getPublicPrerenderRoutes(docs),
   ]) {
     expect(routes.filter((route) => route.startsWith("/docs/guides"))).toEqual([

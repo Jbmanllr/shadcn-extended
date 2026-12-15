@@ -2,6 +2,7 @@ import fs from "node:fs"
 import path from "node:path"
 import { describe, expect, it } from "vitest"
 
+import { makeTempDir } from "./temp-directory"
 import { deriveDefaultExpectedInventory } from "../../../scripts/lib/expected-routes.mjs"
 import { auditStaticBuild } from "../../../scripts/audit-static-build.mjs"
 import {
@@ -19,7 +20,6 @@ const PROD_ENV = {
 
 describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () => {
   it("F11: rejects empty registry indexes, malformed /r/*.json items, missing required fields, and missing same-registry dependencies", () => {
-    // 1. Empty items array
     const emptyIndexDir = createValidStaticClientFixture()
     const emptyIndex = JSON.stringify({ name: "shadcn-extended", items: [] })
     fs.writeFileSync(path.join(emptyIndexDir, "registry.json"), emptyIndex)
@@ -33,7 +33,6 @@ describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () =
       emptyRes.errors.some((e) => /registry\.json.*empty|non-empty/i.test(e)),
     ).toBe(true)
 
-    // 2. Truncated / malformed /r/<item>.json
     const truncatedDir = createValidStaticClientFixture()
     fs.writeFileSync(
       path.join(truncatedDir, "r", "adaptive-dialog.json"),
@@ -50,7 +49,6 @@ describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () =
       ),
     ).toBe(true)
 
-    // 3. Schema-invalid item missing files/type
     const schemaBadDir = createValidStaticClientFixture()
     fs.writeFileSync(
       path.join(schemaBadDir, "r", "adaptive-dialog.json"),
@@ -68,7 +66,6 @@ describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () =
       ),
     ).toBe(true)
 
-    // 4. Missing same-registry URL dependency (/r/responsive-overlay.json deleted)
     const missingDepDir = createValidStaticClientFixture()
     fs.rmSync(path.join(missingDepDir, "r", "responsive-overlay.json"))
     const singleItemRegistry = JSON.stringify({
@@ -105,7 +102,6 @@ describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () =
       ),
     ).toBe(true)
 
-    // 5. Missing same-registry @namespace dependency
     const missingNsDir = createValidStaticClientFixture()
     fs.rmSync(path.join(missingNsDir, "r", "responsive-overlay.json"))
     const nsRegistry = JSON.stringify({
@@ -150,6 +146,47 @@ describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () =
     )
   })
 
+  it.each([undefined, "{", "{}", '{"items":[]}', '{"items":[{}]}'])(
+    "requires a usable source registry for the default build inventory (%s)",
+    (source) => {
+      const root = makeTempDir("audit-inventory-")
+      const file = path.join(root, "registry.json")
+      if (source !== undefined) fs.writeFileSync(file, source)
+      expect(() => deriveDefaultExpectedInventory(root)).toThrow(file)
+    },
+  )
+
+  it("distinguishes malformed dependencies from JSON syntax errors in the index and hosted item", () => {
+    const clientDir = createValidStaticClientFixture()
+    const invalid = {
+      name: "adaptive-dialog",
+      type: "registry:ui",
+      registryDependencies: {},
+    }
+    for (const file of ["registry.json", "r/registry.json"])
+      fs.writeFileSync(
+        path.join(clientDir, file),
+        JSON.stringify({ items: [invalid] }),
+      )
+    fs.writeFileSync(
+      path.join(clientDir, "r/adaptive-dialog.json"),
+      JSON.stringify({
+        ...invalid,
+        files: [{ path: "dialog.tsx", type: "registry:ui" }],
+      }),
+    )
+    const { errors } = auditStaticBuild({ clientDir, env: PROD_ENV })
+    expect(errors).toContainEqual(
+      expect.stringMatching(
+        /registryDependencies.*registry\.json.*adaptive-dialog/,
+      ),
+    )
+    expect(errors).toContainEqual(
+      expect.stringMatching(/registryDependencies.*r\/adaptive-dialog\.json/),
+    )
+    expect(errors).not.toContainEqual(expect.stringMatching(/Invalid JSON/))
+  })
+
   it("reports a missing Studio preview with the default preview inventory", () => {
     const { expectedPreviewRoutes } = deriveDefaultExpectedInventory(
       path.resolve(import.meta.dirname, "../../../../.."),
@@ -165,7 +202,6 @@ describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () =
   })
 
   it("F12: enforces independent expected routes, non-zero/expected previews, and non-empty per-page Markdown companions", () => {
-    // 1. Missing core route (/playgrounds) and missing custom expected route
     const missingRouteDir = createValidStaticClientFixture()
     fs.rmSync(path.join(missingRouteDir, "playgrounds", "index.html"))
     const routeRes = auditStaticBuild({
@@ -192,7 +228,6 @@ describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () =
       routeRes.errors.some((e) => e.includes("/preview/landing-hero")),
     ).toBe(true)
 
-    // 2. Zero preview HTML files emitted
     const noPreviewsDir = createValidStaticClientFixture()
     fs.rmSync(path.join(noPreviewsDir, "preview"), {
       recursive: true,
@@ -205,7 +240,6 @@ describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () =
     expect(noPreviewsRes.ok).toBe(false)
     expect(noPreviewsRes.errors.some((e) => /preview/i.test(e))).toBe(true)
 
-    // 3. Empty per-page Markdown companion
     const emptyMdDir = createValidStaticClientFixture()
     fs.writeFileSync(
       path.join(emptyMdDir, "docs", "components", "adaptive-dialog.md"),
@@ -251,7 +285,6 @@ describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () =
   })
 
   it("F14: rejects truncated 24-byte PNG headers, bad CRCs, missing IDAT, and missing IEND", () => {
-    // 1. 24-byte truncated header stub
     const stubDir = createValidStaticClientFixture()
     const truncated = new Uint8Array(24)
     truncated.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0)
@@ -265,7 +298,6 @@ describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () =
     expect(stubRes.ok).toBe(false)
     expect(stubRes.errors.some((e) => e.includes("og/index.png"))).toBe(true)
 
-    // 2. Corrupted CRC32 inside an otherwise complete PNG
     const badCrcDir = createValidStaticClientFixture()
     const corrupted = new Uint8Array(buildRealValidPng())
     corrupted[29] = (corrupted[29]! ^ 0xff) & 0xff // flip IHDR CRC byte
@@ -274,7 +306,6 @@ describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () =
     expect(badCrcRes.ok).toBe(false)
     expect(badCrcRes.errors.some((e) => e.includes("og/index.png"))).toBe(true)
 
-    // 3. Truncated before IEND
     const noIendDir = createValidStaticClientFixture()
     const fullPng = buildRealValidPng()
     fs.writeFileSync(
@@ -329,7 +360,6 @@ describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () =
   })
 
   it("F16 & neon:F7: catches root-relative /assets/*.js imports, missing static chunks, missing isolation routes, and flat *.html routes", () => {
-    // 1. Root-relative /assets/*.js import & flat components.html / playgrounds.html
     const flatDir = createValidStaticClientFixture()
     const assetsDir = path.join(flatDir, "assets")
     fs.mkdirSync(assetsDir, { recursive: true })
@@ -405,7 +435,6 @@ describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () =
       ),
     ).toBe(true)
 
-    // 2. Missing isolation route (/components deleted) reports an explicit error
     const missingIsoDir = createValidStaticClientFixture()
     fs.rmSync(path.join(missingIsoDir, "components"), {
       recursive: true,
