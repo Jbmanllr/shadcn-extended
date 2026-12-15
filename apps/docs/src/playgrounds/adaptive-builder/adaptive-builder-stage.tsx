@@ -267,7 +267,7 @@ function renderOverlayShell(
     content.id === "calendar" || content.id === "calendar-range"
   const isFormLike = content.id === "form" || content.id === "drilldown"
   const isConfirm = content.id === "alert-confirm"
-  const showFooterClose = container.showFooterClose ?? true
+  const showFooterClose = container.showFooterClose
   const localRange =
     content.id === "time-range-picker" &&
     pairUsesNativeStaging(pair) &&
@@ -434,7 +434,7 @@ function renderOverlayShell(
   switch (container.id) {
     case "drawer":
     case "drawer-keyboard-shell": {
-      const edge = container.edge ?? "bottom"
+      const edge = container.edge
       const isKb = container.id === "drawer-keyboard-shell"
       const footerNodes = buildFooter(
         <DrawerClose
@@ -490,7 +490,7 @@ function renderOverlayShell(
         <Drawer
           {...rootProps}
           swipeDirection={edgeToDrawerSwipeDirection(edge)}
-          showSwipeHandle={container.showSwipeHandle ?? true}
+          showSwipeHandle={container.showSwipeHandle}
         >
           {overrides.hideTrigger ? null : (
             <DrawerTrigger {...triggerProps} render={triggerRender}>
@@ -518,7 +518,7 @@ function renderOverlayShell(
     }
 
     case "sheet": {
-      const side = container.edge ?? "right"
+      const side = container.edge
       const footerNodes = buildFooter(
         <SheetClose
           data-adaptive-focus={isConfirm ? "cancel" : "close"}
@@ -538,7 +538,7 @@ function renderOverlayShell(
             {...contentProps}
             side={side}
             className="max-h-dvh"
-            showCloseButton={container.showCloseButton ?? true}
+            showCloseButton={container.showCloseButton}
           >
             <SheetHeader>
               <SheetTitle>{headerCopy.title}</SheetTitle>
@@ -576,7 +576,7 @@ function renderOverlayShell(
           <DialogContent
             {...contentProps}
             className="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto]"
-            showCloseButton={container.showCloseButton ?? true}
+            showCloseButton={container.showCloseButton}
           >
             <DialogHeader>
               <DialogTitle>{headerCopy.title}</DialogTitle>
@@ -594,8 +594,8 @@ function renderOverlayShell(
     }
 
     case "popover": {
-      const side = container.edge ?? "bottom"
-      const align = container.align ?? "start"
+      const side = container.edge
+      const align = container.align
       const footerNodes = buildFooter(
         syncOverlay || isConfirm ? (
           <Button
@@ -649,8 +649,8 @@ function renderOverlayShell(
     }
 
     case "hover-card": {
-      const side = container.edge ?? "bottom"
-      const align = container.align ?? "start"
+      const side = container.edge
+      const align = container.align
       return wrapHost(
         <HoverCard
           {...(syncOverlay
@@ -837,7 +837,7 @@ function renderTierPair(
       return (
         <StudioAlertSurface
           kind={containerId}
-          edge={pair.container.edge ?? "bottom"}
+          edge={pair.container.edge}
           ctx={ctx}
         />
       )
@@ -929,8 +929,8 @@ function renderTierPair(
             onOpenChange={(nextOpen) => {
               if (!nextOpen) contentCtx.patch({ selectedDocIds: [] })
             }}
-            position={pair.container.actionBarPosition ?? "bottom"}
-            anchor={pair.container.actionBarAnchor ?? "center"}
+            position={pair.container.actionBarPosition}
+            anchor={pair.container.actionBarAnchor}
           >
             <ActionBarContent aria-label="Studio selection actions">
               <ActionBarCount count={selectedCount}>
@@ -1197,8 +1197,8 @@ function renderPersistentTriggerHostStage({
         <SelectContent
           alignItemWithTrigger={false}
           {...activeOverlay.content}
-          side={pair.container.edge ?? "bottom"}
-          align={pair.container.align ?? "start"}
+          side={pair.container.edge}
+          align={pair.container.align}
         >
           <SelectGroup>
             {FRAMEWORK_OPTIONS.map((option) => (

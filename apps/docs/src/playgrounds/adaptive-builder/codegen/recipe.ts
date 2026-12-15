@@ -1057,7 +1057,7 @@ function renderOverlayShellLines(
         ctx.props.attribute(
           pair,
           "showSwipeHandle",
-          (c) => c.showSwipeHandle ?? true,
+          (c) => c.showSwipeHandle,
           false,
         )
       : ""
@@ -1076,15 +1076,14 @@ function renderOverlayShellLines(
         ? ctx.props.attribute(
             pair,
             "showCloseButton",
-            (c) => c.showCloseButton ?? true,
+            (c) => c.showCloseButton,
             true,
           )
         : ""
     const cExtra = isKb
-      ? ctx.props.attribute(pair, "edge", (c) => c.edge ?? "bottom")
+      ? ctx.props.attribute(pair, "edge", (c) => c.edge)
       : cid === "sheet"
-        ? ctx.props.attribute(pair, "side", (c) => c.edge ?? "right") +
-          closeButton
+        ? ctx.props.attribute(pair, "side", (c) => c.edge) + closeButton
         : cid === "popover"
           ? ctx.props.popup(pair)
           : closeButton
@@ -1196,9 +1195,7 @@ function renderAlertLines(
   ctx: CodegenContext,
 ): string[] {
   const P = isDrawer ? "AlertDrawer" : "AlertDialog"
-  const edge = isDrawer
-    ? ctx.props.attribute(pair, "edge", (c) => c.edge ?? "bottom")
-    : ""
+  const edge = isDrawer ? ctx.props.attribute(pair, "edge", (c) => c.edge) : ""
   const rootS = ctx.syncOverlay ? " {...overlay.root}" : " {...localPicker}"
   const trigS = ctx.syncOverlay ? " {...overlay.trigger}" : ""
   const contS = ctx.syncOverlay ? " {...overlay.content}" : ""
@@ -1314,12 +1311,12 @@ ${SECONDARY_MENUS.map(({ id, label }) => `  <MenubarMenu><MenubarTrigger>${label
       const pos = ctx.props.attribute(
         pair,
         "position",
-        (c) => c.actionBarPosition ?? "bottom",
+        (c) => c.actionBarPosition,
       )
       const anchor = ctx.props.attribute(
         pair,
         "anchor",
-        (c) => c.actionBarAnchor ?? "center",
+        (c) => c.actionBarAnchor,
       )
       ctx.helpers.add("bulk-rows")
       uiP(

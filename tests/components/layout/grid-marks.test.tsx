@@ -17,6 +17,7 @@ import {
   resetEmulation,
 } from "../../setup/browser-helpers"
 import { createLayoutRuntimeCounter } from "../../setup/layout-runtime-counter"
+import { editGridDraft, winningMarkIds } from "../../setup/layout/grid-draft"
 
 afterEach(async () => {
   document.documentElement.classList.remove("dark")
@@ -1226,6 +1227,62 @@ describe("GridMark browser runtime", () => {
       iframe.remove()
     }
   })
+
+  it.each([
+    { group: "flat", add: true },
+    { group: "flat", add: false },
+    { group: "nested", add: true },
+    { group: "nested", add: false },
+    { group: "root", add: true },
+    { group: "root", add: false },
+  ])(
+    "preserves an edited field across competing marks (group=$group, add=$add)",
+    async ({ group, add }) => {
+      const fixture = (marked: boolean) => {
+        const fields = [
+          <GridCell key="field">
+            <input aria-label="Draft" defaultValue="Note" />
+          </GridCell>,
+          <GridMark key="mark" id="persistent" x={2} y={2} />,
+        ]
+        const mark = <GridMark key="mark" id="toggle" x={2} y={2} />
+        const children =
+          group === "root"
+            ? marked
+              ? [fields, mark]
+              : [fields]
+            : [
+                <Fragment key="priority">{marked && mark}</Fragment>,
+                <Fragment key="fields">
+                  {group === "nested" ? [fields] : fields}
+                </Fragment>,
+              ]
+        return (
+          <Grid columns={3} rows={2} style={{ width: 420, height: 160 }}>
+            {children}
+          </Grid>
+        )
+      }
+      const markedWinner = group === "root" ? "persistent" : "toggle"
+      const errors = vi.spyOn(console, "error")
+      try {
+        const view = await render(fixture(!add))
+        expect(winningMarkIds(view.container)).toEqual([
+          add ? "persistent" : markedWinner,
+        ])
+        const checkDraft = editGridDraft(view.container)
+
+        await view.rerender(fixture(add))
+        expect(winningMarkIds(view.container)).toEqual([
+          add ? markedWinner : "persistent",
+        ])
+        checkDraft()
+        expect(errors).not.toHaveBeenCalled()
+      } finally {
+        errors.mockRestore()
+      }
+    },
+  )
 
   it("moves responsive x/y in both modes, keeps keyed-fragment input identity on mark removal, and counts zero runtime reads/observers", async () => {
     const counter = createLayoutRuntimeCounter()

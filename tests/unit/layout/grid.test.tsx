@@ -14,6 +14,7 @@ import {
   type GridCellElement,
   type GridElement,
 } from "@/components/ui/shadcn-extended/grid"
+import * as gridDeclarations from "@/components/ui/shadcn-extended/grid-declarations"
 import * as gridGeometry from "@/components/ui/shadcn-extended/grid-geometry"
 
 import {
@@ -300,7 +301,7 @@ describe("Grid SSR markup, polymorphism, placement, and validation", () => {
       </Fragment>
     )
     const tree: ReactNode = [unchangedFrag, changedFrag]
-    const mapped = gridGeometry.mapDirectTree(tree, (el) => {
+    const mapped = gridDeclarations.mapDirectTree(tree, (el) => {
       const p = el.props as { readonly colStart?: number }
       return p.colStart === 5 ? (
         <GridCell key="item" colSpan={2}>
@@ -668,7 +669,7 @@ describe("Grid render, page-edge, and CornerMarks budgets (GR, PE, CM)", () => {
       key: null,
       props: {},
     } as unknown as React.ReactElement
-    expect(gridGeometry.isGridDecorationElement(flightElement)).toBe(true)
+    expect(gridDeclarations.isGridDecorationElement(flightElement)).toBe(true)
   })
 
   it("enforces GR1 row evaluation ceiling, GR7 excluded-axis counts on 12x3 (13/11/2/0), GR11/GR13, PE1/PE2, and CM1-CM3 across three Grids with +1 negative controls", () => {

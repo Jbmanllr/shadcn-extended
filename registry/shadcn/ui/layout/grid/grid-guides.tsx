@@ -5,12 +5,12 @@ import {
   type ResolvedResponsive,
 } from "@/components/ui/shadcn-extended/grid-breakpoints"
 import type { GuideLineInterval } from "@/components/ui/shadcn-extended/grid-clipping"
+import type { GridDeclarationSummary } from "@/components/ui/shadcn-extended/grid-declarations"
 import {
   buildTierGeometrySignature,
   collectRowEnds,
   estimateGridRowCeiling,
   resolveCellsAtTier,
-  type GridDeclarationSummary,
 } from "@/components/ui/shadcn-extended/grid-geometry"
 import type { GridAxis } from "@/components/ui/shadcn-extended/grid-types"
 

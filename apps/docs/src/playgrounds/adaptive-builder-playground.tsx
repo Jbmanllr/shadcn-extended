@@ -72,20 +72,19 @@ import {
   STUDIO_LAYOUTS,
   BUILDER_CONTENT_CATALOG,
   BUILDER_CONTENT_CATEGORIES,
-  containerHasSettings,
   contentHasSettings,
-  createDefaultContainer,
   createStudioContent,
   isBuilderContainerId,
   isStudioContentId,
   studioContentLabel,
   getGroupedContainersForContent,
   getStudioPreset,
+  patchContainerSettings,
   reconcileContainerEdit,
   reconcileContentEdit,
   resolveStudio,
-  resolveBuilderCascade,
   type AdaptiveBuilderConfig,
+  type ResolvedStudio,
   type BuilderContainerAssignment,
   type StudioLayoutId,
   type GroupedBuilderContainers,
@@ -161,7 +160,7 @@ function SurfaceControl({
   onClear,
 }: SurfaceControlProps) {
   const { value: container, isExplicit, sourceBreakpoint } = tier.container
-  const content = tier.effectivePair?.content
+  const pair = tier.effectivePair
   const containerMeta = BUILDER_CONTAINER_BY_ID[container.id]
   const canClear = isExplicit && bp !== "base"
   const lowerSourceBp = lowerTier?.container.sourceBreakpoint ?? "base"
@@ -248,11 +247,10 @@ function SurfaceControl({
           </SelectContent>
         </Select>
 
-        {content && containerHasSettings(container.id, content.id) ? (
+        {pair ? (
           <ContainerSettingsPopover
             breakpoint={bp}
-            container={container}
-            contentId={content.id}
+            pair={pair}
             isExplicit={isExplicit}
             sourceBreakpoint={sourceBreakpoint}
             includeOverlaySync={includeOverlaySync}
@@ -302,17 +300,22 @@ export function AdaptiveBuilderPlayground({
   renderPreview,
 }: AdaptiveBuilderPlaygroundProps) {
   const [preset, setPreset] = useState(() => getStudioPreset(initialPresetId))
-  const [config, setConfig] = useState<AdaptiveBuilderConfig>(() => ({
-    ...preset.config,
-    sessionNonce: 1,
-  }))
+  const [studio, setStudio] = useState(() =>
+    resolveStudio({ ...preset.config, sessionNonce: 1 }),
+  )
+  const edit = (update: (current: ResolvedStudio) => AdaptiveBuilderConfig) => {
+    setStudio((current) => {
+      const next = update(current)
+      return next === current.config ? current : resolveStudio(next)
+    })
+  }
   const [showFallback, setShowFallback] = useState(unavailablePreset)
   const [liveBreakpoint, setLiveBreakpoint] = useState<Breakpoint>("base")
   const [reconcileNotice, setReconcileNotice] =
     useState<ReconcileNoticeState | null>(null)
 
-  const studio = useMemo(() => resolveStudio(config), [config])
   const {
+    config,
     cascade,
     hasOverlay,
     syncOverlay,
@@ -347,8 +350,12 @@ export function AdaptiveBuilderPlayground({
     )
       return
     setReconcileNotice(null)
-    setConfig((prev) =>
-      reconcileContainerEdit(prev, bp, value === INHERIT_VALUE ? null : value),
+    edit((current) =>
+      reconcileContainerEdit(
+        current,
+        bp,
+        value === INHERIT_VALUE ? null : value,
+      ),
     )
   }
 
@@ -358,7 +365,7 @@ export function AdaptiveBuilderPlayground({
     setReconcileNotice(
       result.notice ? { message: result.notice, previousConfig: config } : null,
     )
-    setConfig(result.config)
+    edit(() => result.config)
   }
 
   const handleContainerPatch = (
@@ -366,21 +373,14 @@ export function AdaptiveBuilderPlayground({
     patch?: Partial<BuilderContainerAssignment>,
   ) => {
     setReconcileNotice(null)
-    setConfig((prev) => {
-      const pair = resolveBuilderCascade(prev)[bp].effectivePair
-      if (!pair) return prev
-      const surface = patch
-        ? { ...pair.container, ...patch }
-        : createDefaultContainer(pair.container.id, pair.content.id)
-      return { ...prev, surfaces: { ...prev.surfaces, [bp]: surface } }
-    })
+    edit((current) => patchContainerSettings(current, bp, patch))
   }
 
   const handleContentPatch = (
     patch?: Partial<Omit<BuilderContentAssignment, "id">>,
   ) => {
     setReconcileNotice(null)
-    setConfig((prev) => ({
+    edit(({ config: prev }) => ({
       ...prev,
       content: patch
         ? { ...prev.content, ...patch }
@@ -390,7 +390,7 @@ export function AdaptiveBuilderPlayground({
 
   const handleOverlaySyncChange = (checked: boolean) => {
     setReconcileNotice(null)
-    setConfig((prev) => ({
+    edit(({ config: prev }) => ({
       ...prev,
       includeOverlaySync: checked,
     }))
@@ -398,7 +398,7 @@ export function AdaptiveBuilderPlayground({
 
   const handleSelectPreset = (id: StudioPresetId) => {
     const next = getStudioPreset(id)
-    setConfig((prev) => ({
+    edit(({ config: prev }) => ({
       ...next.config,
       sessionNonce: (prev.sessionNonce ?? 0) + 1,
     }))
@@ -411,7 +411,7 @@ export function AdaptiveBuilderPlayground({
     if (reconcileNotice === null) {
       return
     }
-    setConfig(reconcileNotice.previousConfig)
+    edit(() => reconcileNotice.previousConfig)
     setReconcileNotice(null)
   }
 
@@ -577,7 +577,7 @@ export function AdaptiveBuilderPlayground({
               value={config.overflowWidth}
               onChange={(event) => {
                 const overflowWidth = event.currentTarget.valueAsNumber
-                setConfig((prev) => ({ ...prev, overflowWidth }))
+                edit(({ config: prev }) => ({ ...prev, overflowWidth }))
               }}
             />
             <FieldDescription id="studio-width-help">
@@ -616,7 +616,7 @@ export function AdaptiveBuilderPlayground({
                     items={options}
                     onValueChange={(id) => {
                       if (!id) return
-                      setConfig((prev) => {
+                      edit(({ config: prev }) => {
                         const surfaces = { ...prev.surfaces }
                         if (id === "drawer" || id === "dropdown-menu")
                           surfaces[bp] = { id }

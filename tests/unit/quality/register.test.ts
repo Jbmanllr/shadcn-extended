@@ -118,12 +118,12 @@ it("requires a recorded result for each public host within a promoted limit", ()
 
 it("recognizes approved ADR-0032, ADR-0035 and ADR-0036 ceilings and rejects unknown, inflated, or unverified layout rows", () => {
   const allLayoutHosts = allHosts
-  const baseWithoutLayout = register.replace(
-    /^\| (?:PE|CM|GR|GI)\d+ .*\n/gm,
+  const baseWithoutOptionalLayout = register.replace(
+    /^\| (?!GR1[678] )(?:PE|CM|GR|GI)\d+ .*\n/gm,
     "",
   )
   const appendEnforced = (row: string) =>
-    baseWithoutLayout.replace(/^(\| OV6 .+)$/m, "$1\n" + row)
+    baseWithoutOptionalLayout.replace(/^(\| OV6 .+)$/m, "$1\n" + row)
 
   // Valid promoted rows at or below approved ADR ceilings pass when all required hosts are installed
   const validRows = [
@@ -154,7 +154,11 @@ it("recognizes approved ADR-0032, ADR-0035 and ADR-0036 ceilings and rejects unk
   expect(
     registerProblems({
       ...source,
-      hosts: new Map([...navHosts, ["corner-marks", "CornerMarks"]]),
+      hosts: new Map([
+        ...navHosts,
+        ["grid", "Grid"],
+        ["corner-marks", "CornerMarks"],
+      ]),
       register: appendEnforced(validRows[0]),
     }),
   ).not.toEqual([])
@@ -189,3 +193,35 @@ it("recognizes approved ADR-0032, ADR-0035 and ADR-0036 ceilings and rejects unk
     ).not.toEqual([])
   }
 })
+
+it.each(["CLI1", "CLI2", "CLI3", "CLI4", "CLI5", "GR16", "GR17", "GR18"])(
+  "requires one enforced %s row with its approved ceiling, command and tier",
+  (id) => {
+    const row = register.split("\n").find((line) => line.startsWith(`| ${id} `))
+    if (!row) throw new Error(`Missing ${id} row`)
+    for (const replacement of [
+      "",
+      row + "\n" + row,
+      row.replace(/ADR ceiling \d/, "ADR ceiling 2"),
+      ...(id.startsWith("GR")
+        ? [
+            row.replace(/\(Grid \d\)/, "(Grid 2)"),
+            row.replace("layout", "verify-cli-install"),
+            row.replace(
+              /ceiling \d \(Grid \d\)/,
+              id === "GR18" ? "ceiling 1 (Grid 1)" : "ceiling 0 (Grid 0)",
+            ),
+          ]
+        : [row.replace("verify-cli-install", "layout")]),
+      row.replace("T1", "T2"),
+    ]) {
+      expect(
+        registerProblems({
+          ...source,
+          register: register.replace(row, replacement),
+        }).some((problem) => problem.startsWith(id)),
+        replacement,
+      ).toBe(true)
+    }
+  },
+)

@@ -595,7 +595,7 @@ export function StudioAlertSurface({
   ctx,
 }: {
   readonly kind: "alert-dialog" | "alert-drawer"
-  readonly edge: EdgeDirection
+  readonly edge: EdgeDirection | undefined
   readonly ctx: StageRenderContext
 }) {
   const [localOpen, setLocalOpen] = useState(false)
@@ -710,8 +710,8 @@ export function renderNativePopoverFastPath(
 ): ReactNode {
   const { contentCtx, activeOverlay, syncOverlay, externalStagedContentIds } =
     ctx
-  const side = pair.container.edge ?? "bottom"
-  const align = pair.container.align ?? "start"
+  const side = pair.container.edge
+  const align = pair.container.align
   const rootProps = syncOverlay ? activeOverlay.root : ctx.localPicker
   const triggerProps = syncOverlay ? activeOverlay.trigger : {}
   const contentProps = syncOverlay ? activeOverlay.content : {}

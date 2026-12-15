@@ -29,8 +29,6 @@ import {
   BUILDER_CONTAINER_BY_ID,
   BUILDER_CONTENT_BY_ID,
   containerHasSettings,
-  containerSupportsFooterClose,
-  isContainerCustomized,
   isContentCustomized,
   pairSupportsStaged,
   summarizeContainerSettings,
@@ -39,7 +37,7 @@ import {
   type BuilderActionBarPosition,
   type BuilderContainerAssignment,
   type BuilderContentAssignment,
-  type BuilderContentId,
+  type EffectiveBuilderPair,
   type BuilderMenuSubMode,
   type BuilderNavMode,
   type BuilderPopoverAlign,
@@ -363,8 +361,7 @@ function SettingsPopoverFooter({
 
 export interface ContainerSettingsPopoverProps {
   readonly breakpoint: Breakpoint
-  readonly container: BuilderContainerAssignment
-  readonly contentId: BuilderContentId
+  readonly pair: EffectiveBuilderPair
   readonly isExplicit: boolean
   readonly sourceBreakpoint: Breakpoint
   readonly includeOverlaySync: boolean
@@ -375,8 +372,7 @@ export interface ContainerSettingsPopoverProps {
 
 export function ContainerSettingsPopover({
   breakpoint,
-  container,
-  contentId,
+  pair,
   isExplicit,
   sourceBreakpoint,
   includeOverlaySync,
@@ -386,28 +382,27 @@ export function ContainerSettingsPopover({
 }: ContainerSettingsPopoverProps) {
   const idPrefix = useId()
 
+  const {
+    container,
+    content: { id: contentId },
+    staged,
+    customized,
+    usesNativePopup,
+  } = pair
   if (!containerHasSettings(container.id, contentId)) {
     return null
   }
 
   const meta = BUILDER_CONTAINER_BY_ID[container.id]
   const contentMeta = BUILDER_CONTENT_BY_ID[contentId]
-  const customized = isContainerCustomized(container, contentId)
-  const summary = summarizeContainerSettings(container, contentId)
-  const supportsFooterClose = containerSupportsFooterClose(
-    container.id,
-    contentId,
-  )
+  const summary = summarizeContainerSettings(pair)
   const supportsStaged = pairSupportsStaged(container.id, contentId)
-  const isNativePopupPopover =
-    container.id === "popover" && contentMeta.supportsNativePopup
-
   const hasPlacementControls =
-    meta.supportsEdge || meta.supportsAlign || meta.supportsActionBarLayout
+    container.edge || container.align || container.actionBarPosition
   const hasSwitchControls =
-    meta.supportsSwipeHandle ||
-    meta.supportsCloseButton ||
-    supportsFooterClose ||
+    container.showSwipeHandle !== undefined ||
+    container.showCloseButton !== undefined ||
+    container.showFooterClose !== undefined ||
     supportsStaged
 
   const ariaLabel = isExplicit
@@ -439,7 +434,7 @@ export function ContainerSettingsPopover({
         <Separator />
 
         <FieldGroup>
-          {meta.supportsEdge ? (
+          {container.edge ? (
             <SegmentedSetting
               label={
                 container.id === "popover" || container.id === "hover-card"
@@ -447,7 +442,7 @@ export function ContainerSettingsPopover({
                   : "Edge"
               }
               ariaLabel={`${meta.label} edge at ${breakpoint}`}
-              value={container.edge ?? meta.defaultEdge ?? "bottom"}
+              value={container.edge}
               options={EDGE_OPTIONS}
               onValueChange={(edge) => {
                 onPatch({ edge })
@@ -455,11 +450,11 @@ export function ContainerSettingsPopover({
             />
           ) : null}
 
-          {meta.supportsAlign ? (
+          {container.align ? (
             <SegmentedSetting
               label="Align"
               ariaLabel={`${meta.label} align at ${breakpoint}`}
-              value={container.align ?? "start"}
+              value={container.align}
               options={ALIGN_OPTIONS}
               onValueChange={(align) => {
                 onPatch({ align })
@@ -467,12 +462,12 @@ export function ContainerSettingsPopover({
             />
           ) : null}
 
-          {meta.supportsActionBarLayout ? (
+          {container.actionBarPosition && container.actionBarAnchor ? (
             <>
               <SegmentedSetting
                 label="ActionBar Position"
                 ariaLabel={`ActionBar position at ${breakpoint}`}
-                value={container.actionBarPosition ?? "bottom"}
+                value={container.actionBarPosition}
                 options={ACTION_BAR_POSITION_OPTIONS}
                 onValueChange={(actionBarPosition) => {
                   onPatch({ actionBarPosition })
@@ -481,7 +476,7 @@ export function ContainerSettingsPopover({
               <SegmentedSetting
                 label="Anchor"
                 ariaLabel={`ActionBar anchor at ${breakpoint}`}
-                value={container.actionBarAnchor ?? "center"}
+                value={container.actionBarAnchor}
                 options={ACTION_BAR_ANCHOR_OPTIONS}
                 onValueChange={(actionBarAnchor) => {
                   onPatch({ actionBarAnchor })
@@ -492,31 +487,29 @@ export function ContainerSettingsPopover({
 
           {hasPlacementControls && hasSwitchControls ? <Separator /> : null}
 
-          {meta.supportsSwipeHandle ? (
+          {container.showSwipeHandle !== undefined ? (
             <SwitchSettingRow
               id={`${idPrefix}-swipe-handle`}
               label="Swipe handle"
-              checked={container.showSwipeHandle ?? true}
+              checked={container.showSwipeHandle}
               onCheckedChange={(showSwipeHandle) => {
                 onPatch({ showSwipeHandle })
               }}
             />
           ) : null}
 
-          {meta.supportsCloseButton ? (
+          {container.showCloseButton !== undefined ? (
             <SwitchSettingRow
               id={`${idPrefix}-corner-close`}
               label="Corner close (×)"
-              checked={
-                container.showCloseButton ?? meta.defaultShowCloseButton ?? true
-              }
+              checked={container.showCloseButton}
               onCheckedChange={(showCloseButton) => {
                 onPatch({ showCloseButton })
               }}
             />
           ) : null}
 
-          {supportsFooterClose ? (
+          {container.showFooterClose !== undefined ? (
             <SwitchSettingRow
               id={`${idPrefix}-footer-close`}
               label="Footer Close"
@@ -525,7 +518,7 @@ export function ContainerSettingsPopover({
                   ? "Requires Sync overlay"
                   : undefined
               }
-              checked={container.showFooterClose ?? true}
+              checked={container.showFooterClose}
               onCheckedChange={(showFooterClose) => {
                 onPatch({ showFooterClose })
               }}
@@ -537,7 +530,7 @@ export function ContainerSettingsPopover({
               id={`${idPrefix}-staged-draft`}
               label="Staged draft (Apply / Cancel)"
               description="Wait for Apply before saving. Cancel discards the draft."
-              checked={Boolean(container.staged)}
+              checked={staged}
               onCheckedChange={(staged) => {
                 onPatch({ staged })
               }}
@@ -550,7 +543,7 @@ export function ContainerSettingsPopover({
             </p>
           ) : null}
 
-          {isNativePopupPopover ? (
+          {usesNativePopup ? (
             <p className="text-xs text-muted-foreground">
               Renders native {contentMeta.shortLabel} popup.
             </p>

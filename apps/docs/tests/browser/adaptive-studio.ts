@@ -21,7 +21,7 @@ async function copyExample(page: Page) {
   return example
 }
 
-async function pick(page: Page, control: RegExp, name: string) {
+export async function pick(page: Page, control: RegExp, name: string) {
   await page
     .getByRole("region", { name: "Inspector" })
     .getByRole("combobox", { name: control })
@@ -1249,7 +1249,7 @@ async function exerciseRange(
 
 type ExercisePair = (
   scope: FrameLocator | Page,
-  resize: (width: number) => Promise<void>,
+  resize: (width: number, keepFocus?: boolean) => Promise<void>,
 ) => Promise<void>
 
 export async function checkPair(
@@ -1258,6 +1258,7 @@ export async function checkPair(
   preset: string,
   exercise: ExercisePair,
   configure?: (page: Page) => Promise<void>,
+  height = 600,
 ) {
   const { session, page, frame, preview } = await openStudio(
     browser,
@@ -1269,8 +1270,23 @@ export async function checkPair(
   )
   try {
     await configure?.(page)
-    await exercise(frame, async (width) => {
-      await preview.getByRole("spinbutton").fill(String(width))
+    // Give the Popover room to honor the requested side and alignment without collision adjustments.
+    if (height !== 600) {
+      await preview.locator("iframe").evaluate((el, h) => {
+        el.style.height = h + "px"
+      }, height)
+    }
+    await exercise(frame, async (width, keepFocus) => {
+      const input = preview.getByRole("spinbutton")
+      if (keepFocus) {
+        // Changing the outer control with fill() deliberately shifts focus out of the frame.
+        await input.evaluate((el: HTMLInputElement, width) => {
+          el.valueAsNumber = width
+          el.dispatchEvent(new Event("input", { bubbles: true }))
+        }, width)
+      } else {
+        await input.fill(String(width))
+      }
       await expect
         .poll(() =>
           preview.locator('[data-slot="preview-telemetry"]').innerText(),
@@ -1279,8 +1295,13 @@ export async function checkPair(
     })
     const example = await copyExample(page)
     await example.addStyleTag({ content: await previewStyles(frame) })
+    if (height !== 600) {
+      await example.addStyleTag({
+        content: "#root {display:grid;place-items:center;min-height:100vh}",
+      })
+    }
     await exercise(example, (width) =>
-      example.setViewportSize({ width, height: 600 }),
+      example.setViewportSize({ width, height }),
     )
     await example.close()
     session.assertZeroErrors(preset)
@@ -1698,7 +1719,15 @@ export function checkStudioWithdrawal(
 ) {
   const breadcrumb = preset === "breadcrumb-collapse"
   const configure = async (page: Page) => {
-    if (!breadcrumb) return
+    if (!breadcrumb) {
+      await page
+        .getByRole("button", { name: /^ActionBar settings at lg/ })
+        .click()
+      await page.getByText("Top", { exact: true }).click()
+      await page.getByText("End", { exact: true }).click()
+      await page.keyboard.press("Escape")
+      return
+    }
     await page.getByRole("button", { name: /^Drawer settings at sm/ }).click()
     await page.getByRole("switch", { name: "Corner close" }).click()
     await page.keyboard.press("Escape")
@@ -1726,6 +1755,18 @@ export function checkStudioWithdrawal(
       await resize(breadcrumb ? 1150 : 800)
       await drawer.waitFor({ state: "detached" })
       if (!breadcrumb) {
+        const bar = scope.locator('[data-slot="action-bar-content"]')
+        for (const [width, position, anchor] of [
+          [800, "bottom", "center"],
+          [1100, "top", "end"],
+          [800, "bottom", "center"],
+        ] as const) {
+          await resize(width)
+          await expect
+            .poll(() => bar.getAttribute("data-position"))
+            .toBe(position)
+          expect(await bar.getAttribute("data-anchor")).toBe(anchor)
+        }
         await scope.locator('[data-slot="action-bar-clear"]').click()
         await expect
           .poll(() => scope.getByRole("checkbox", { checked: true }).count())
