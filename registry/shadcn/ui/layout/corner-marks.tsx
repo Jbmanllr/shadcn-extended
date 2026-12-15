@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react"
 
-export const CORNER_MARKS_FINISHES = Object.freeze([
+export const CORNER_MARKS_FINISHES = /* @__PURE__ */ Object.freeze([
   "crosshair",
   "dots",
   "brackets",
