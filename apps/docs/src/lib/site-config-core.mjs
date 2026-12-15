@@ -127,17 +127,25 @@ export function resolveSiteConfigFromEnv(env = {}) {
 }
 
 export function sameRegistryDependencyName(dependency, config) {
-  // Either prefix can contain the other. Only a direct child names a flat item.
+  const { registryDepPrefix, registryOrigin } = config
+  if (
+    registryDepPrefix.startsWith("@") &&
+    dependency.startsWith(`${registryDepPrefix}/`)
+  ) {
+    const name = dependency.slice(registryDepPrefix.length + 1)
+    if (!name || name.includes("/"))
+      throw new Error(
+        `Invalid registry dependency "${dependency}": expected ${registryDepPrefix}/<name>`,
+      )
+    return name
+  }
+
+  // Either URL prefix can contain the other. Only a direct child names a flat item.
   const separator = dependency.lastIndexOf("/")
   if (separator < 0) return null
   const prefix = dependency.slice(0, separator)
-  if (
-    prefix !== config.registryDepPrefix &&
-    prefix !== `${config.registryOrigin}/r`
-  ) {
+  if (prefix !== registryDepPrefix && prefix !== `${registryOrigin}/r`)
     return null
-  }
   const item = dependency.slice(separator + 1)
-  if (prefix.startsWith("@")) return item
   return item.endsWith(".json") ? item.slice(0, -".json".length) : null
 }

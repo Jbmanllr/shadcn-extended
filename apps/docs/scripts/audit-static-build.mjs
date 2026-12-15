@@ -617,7 +617,13 @@ function auditDependencies(item, source, emitted, siteConfig, errors) {
     return
   }
   for (const dep of dependencies) {
-    const name = sameRegistryDependencyName(dep, siteConfig)
+    let name
+    try {
+      name = sameRegistryDependencyName(dep.trim(), siteConfig)
+    } catch (error) {
+      errors.push(`${error.message} in ${source}`)
+      continue
+    }
     if (name && !emitted.has(name))
       errors.push(
         `Unresolved same-registry dependency "${dep}" in ${source}: missing /r/${name}.json`,
