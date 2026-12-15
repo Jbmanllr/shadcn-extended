@@ -75,7 +75,9 @@ At `7fe219f9` the scan found 615 modules and 2,312 local edges after generation.
 
 ### Independent review
 
-The standards review found that asserted glob arguments could both hide a cycle and add an edge for a raw view. Vite’s case sensitivity and key-only expansion also differed from the scanner. The objective review found that three Studio generators still handled the numeric Breakpoint name separately. Both findings have reproduction cases.
+- **Standards.** Asserted glob arguments could both hide a cycle and add an edge for a raw view. Vite’s case sensitivity and key-only expansion also differed from the scanner. `628bceba` aligned 24 cases with Vite 8.4.0, using its already locked matcher. An independent CLI fixture confirmed the cycle and excluded the raw view. A further check found that qualified and nested key-only calls could still add a false edge.
+- **Objective.** Three Studio generators handled the numeric Breakpoint name separately. Adding Core’s documented `3xl` example in memory broke five of 34 snippets. `eac8590f` shared the Resolution Cascade property formatter. All 34 generated outputs stayed byte-identical with the shipped tiers and all 34 parsed with the extension. The extension remained in the test setup.
+- A fresh review compared another 3,000 complete Grid intersection snapshots against the prior implementation. All matched. The review found no other issues in pointer handling, paint samples or the local docs changes.
 
 ## Boundaries retained after review
 

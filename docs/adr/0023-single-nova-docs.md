@@ -27,3 +27,5 @@ The [category labels](../../apps/docs/src/shared/catalog.ts) define filter order
 [Playground entries](../../apps/docs/src/lib/catalog/playgrounds.ts) own slugs and sitemap sources. The site and audit share [MDX discovery](../../apps/docs/src/build/mdx-files.ts) and [standalone preview names](../../apps/docs/src/lib/catalog/preview-demos.ts). The audit still computes expected URLs independently and checks the files on disk. Using the build output as its own inventory would hide a missing frame.
 
 [Studio and preview estimates](../../apps/docs/src/shared/breakpoints.ts) follow the Core Breakpoints. Live media queries remain authoritative in the iframe. A host estimate cannot account for every browser’s default font size.
+
+Studio and Resolution Cascade both emit source code. Their [property formatter](../../apps/docs/src/playgrounds/format-property-key.ts) quotes keys that cannot be emitted as bare identifiers. Studio spreads those properties in JSX. Checking one fixed Breakpoint name in each generator broke copied snippets when a second numeric tier was added to Core.
