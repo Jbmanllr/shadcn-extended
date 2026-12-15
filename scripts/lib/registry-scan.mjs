@@ -288,34 +288,55 @@ export function moduleReference(node) {
   return { specifier: literal.text, node: literal, isTypeOnly, isDynamicImport }
 }
 
+// Vite matches the Object.keys( prefix, including a qualified Object.
+function objectKeysArgument(call) {
+  const callee = call.expression
+  if (
+    callee.name.text !== "keys" ||
+    callee.questionDotToken ||
+    call.questionDotToken
+  ) {
+    return
+  }
+  const receiver = unwrapTypeExpressions(callee.expression)
+  const name = ts.isPropertyAccessExpression(receiver)
+    ? receiver.name
+    : receiver
+  if (!ts.isIdentifier(name) || name.text !== "Object") return
+
+  return unwrapTypeExpressions(call.arguments[0])
+}
+
 // Vite glob expansion depends on the workspace file inventory. Other checks
 // only need ordinary module names and must not treat a pattern as a package.
 export function collectModuleSpecifierSites(sourceFile, onGlob) {
   const sites = []
-  const keysOnly = onGlob && new Set()
+  const keysOnlyStarts = onGlob && new Set()
   function visit(node) {
     const site = moduleReference(node)
     if (site) sites.push(site)
+    // A type assertion around the leading call can add parentheses that
+    // disappear before Vite sees it. Keep grouping around other expressions.
+    if (ts.isParenthesizedExpression(node) && keysOnlyStarts?.has(node.pos)) {
+      const inner = unwrapTypeExpressions(node)
+      if (ts.isCallExpression(inner)) keysOnlyStarts.add(inner.pos)
+    }
     if (
       onGlob &&
       ts.isCallExpression(node) &&
       ts.isPropertyAccessExpression(node.expression)
     ) {
       const callee = node.expression
-      // Vite emits filenames and no module imports for Object.keys(import.meta.glob(...)).
-      if (
-        callee.name.text === "keys" &&
-        !ts.isOptionalChain(node) &&
-        ts.isIdentifier(callee.expression) &&
-        callee.expression.text === "Object"
-      ) {
-        keysOnly.add(unwrapTypeExpressions(node.arguments[0]))
+      const argument = objectKeysArgument(node)
+      if (argument) {
+        // Only a glob starting the argument loses its imports, even before ??.
+        keysOnlyStarts.add(argument.pos)
       } else if (
         callee.name.text === "glob" &&
         ts.isMetaProperty(callee.expression) &&
         callee.expression.keywordToken === ts.SyntaxKind.ImportKeyword &&
         callee.expression.name.text === "meta" &&
-        !keysOnly.has(node)
+        !keysOnlyStarts.has(node.pos)
       ) {
         onGlob(node.arguments)
       }

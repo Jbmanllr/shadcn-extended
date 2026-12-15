@@ -124,6 +124,18 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
         raw: 'import.meta.glob("./eager-*.ts", { query: "?raw" } as const)',
         url: 'import.meta.glob("./eager-*.ts", { ["query" as const]: { url: "" } })',
         keys: 'Object.keys(import.meta.glob("./eager-*.ts", { eager: true }))',
+        qualifiedKeys:
+          'globalThis.Object.keys(import.meta.glob("./eager-*.ts", { eager: true }))',
+        keysWithFallback:
+          'Object.keys(import.meta.glob("./eager-*.ts", { eager: true }) ?? {})',
+        assertedKeys:
+          'Object.keys((import.meta.glob("./eager-*.ts") as object) ?? {})',
+        groupedKeys:
+          'Object.keys((import.meta.glob("./eager-*.ts") ?? history.state) || {})',
+        fallbackGlob:
+          'Object.keys(history.state ?? import.meta.glob("./eager-*.ts", { eager: true }))',
+        optionalKeys:
+          'globalThis.Object?.keys(import.meta.glob("./eager-*.ts"))',
         values:
           'Object.values(import.meta.glob("./eager-*.ts", { eager: true }))',
         sensitive: 'import.meta.glob("./EAGER-*.ts")',
@@ -166,6 +178,12 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
         "apps/docs/src/raw.ts": [],
         "apps/docs/src/url.ts": [],
         "apps/docs/src/keys.ts": [],
+        "apps/docs/src/qualifiedKeys.ts": [],
+        "apps/docs/src/keysWithFallback.ts": [],
+        "apps/docs/src/assertedKeys.ts": [],
+        "apps/docs/src/groupedKeys.ts": ["apps/docs/src/eager-entry.ts"],
+        "apps/docs/src/fallbackGlob.ts": ["apps/docs/src/eager-entry.ts"],
+        "apps/docs/src/optionalKeys.ts": ["apps/docs/src/eager-entry.ts"],
         "apps/docs/src/values.ts": ["apps/docs/src/eager-entry.ts"],
         "apps/docs/src/sensitive.ts": [],
         "apps/docs/src/insensitive.ts": ["apps/docs/src/eager-entry.ts"],
