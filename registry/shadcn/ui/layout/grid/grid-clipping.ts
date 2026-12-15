@@ -1,22 +1,11 @@
 import {
-  normalizeColumns,
-  normalizeSpan,
-  normalizeStart,
+  advanceCascade,
   type GridResponsiveMode,
-  type GridStartValue,
-} from "@/components/ui/shadcn-extended/grid-types"
+  type ResolvedResponsive,
+} from "@/components/ui/shadcn-extended/grid-breakpoints"
+import type { GridCutCandidate } from "@/components/ui/shadcn-extended/grid-geometry"
 
 const INTERNAL_CUT_BRAND = Symbol("shadcn-extended.grid.internal-cut")
-
-export interface GridCutCandidate {
-  readonly cellIndex: number
-  readonly solid: "both" | "horizontal" | "vertical"
-  readonly missingStart: boolean
-  readonly colStart: unknown
-  readonly rowStart: unknown
-  readonly colSpan: unknown
-  readonly rowSpan: unknown
-}
 
 export interface GridCellCutAssignment {
   readonly [INTERNAL_CUT_BRAND]: true
@@ -58,7 +47,7 @@ export interface GridClippingPlan {
 }
 
 export interface PlanGridClippingOptions {
-  readonly columns: unknown
+  readonly columns: ResolvedResponsive<number>
   readonly mode?: GridResponsiveMode | undefined
   readonly tiers?: readonly string[] | undefined
   readonly showVertical: boolean
@@ -92,37 +81,6 @@ export function isGridCellCutAssignment(
     value !== null &&
     (value as Record<symbol, unknown>)[INTERNAL_CUT_BRAND] === true
   )
-}
-
-function isResponsiveMap(
-  value: unknown,
-): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-}
-
-/**
- * Resolves a scalar or responsive breakpoint map at each ordered tier using the
- * ascending Resolution Cascade (inheriting the nearest lower configured tier).
- */
-export function resolveCascadeValues<T>(
-  input: unknown,
-  tiers: readonly string[],
-  normalize: (raw: unknown) => T,
-): readonly T[] {
-  if (!isResponsiveMap(input)) {
-    const scalar = normalize(input)
-    return tiers.map(() => scalar)
-  }
-  const out = new Array<T>(tiers.length)
-  let current = normalize(input.base)
-  for (let i = 0; i < tiers.length; i += 1) {
-    const key = tiers[i]
-    if (i > 0 && Object.hasOwn(input, key) && input[key] !== undefined) {
-      current = normalize(input[key])
-    }
-    out[i] = current
-  }
-  return out
 }
 
 /**
@@ -299,9 +257,12 @@ export function planGridClipping({
     return EMPTY_GRID_CLIPPING_PLAN
   }
 
-  const colsByTier = resolveCascadeValues(columns, tiers, (v) =>
-    normalizeColumns(v, true),
-  )
+  const colsByTier = new Array<number>(tiers.length)
+  let cols = columns.base
+  for (let t = 0; t < tiers.length; t += 1) {
+    cols = advanceCascade(columns, tiers[t], cols)
+    colsByTier[t] = cols
+  }
 
   const verticalCutsByLine = new Map<number, GuideLineCutSpan[]>()
   const horizontalCutsByLine = new Map<number, GuideLineCutSpan[]>()
@@ -324,23 +285,6 @@ export function planGridClipping({
       continue
     }
 
-    const colStarts = resolveCascadeValues<GridStartValue>(
-      candidate.colStart,
-      tiers,
-      (v) => normalizeStart(v, "colStart", true),
-    )
-    const rowStarts = resolveCascadeValues<GridStartValue>(
-      candidate.rowStart,
-      tiers,
-      (v) => normalizeStart(v, "rowStart", true),
-    )
-    const colSpans = resolveCascadeValues(candidate.colSpan, tiers, (v) =>
-      normalizeSpan(v, "colSpan", true),
-    )
-    const rowSpans = resolveCascadeValues(candidate.rowSpan, tiers, (v) =>
-      normalizeSpan(v, "rowSpan", true),
-    )
-
     const vAnchorsByTier: Record<string, string> = {}
     const hAnchorsByTier: Record<string, string> = {}
     const vInactiveTiers: string[] = []
@@ -350,29 +294,28 @@ export function planGridClipping({
     let hasDistinctVAnchors = false
     let hasDistinctHAnchors = false
 
+    const { cell } = candidate
+    let colStart = cell.colStart.base
+    let rowStart = cell.rowStart.base
+    let colSpan = cell.colSpan.base
+    let rowSpan = cell.rowSpan.base
     for (let t = 0; t < tiers.length; t += 1) {
       const tierKey = tiers[t]
       const cols = colsByTier[t]
-      const rawColStart = colStarts[t]
-      const rawRowStart = rowStarts[t]
-      const outOfRange = typeof rawColStart === "number" && rawColStart > cols
-      const bothNumeric =
-        !outOfRange &&
-        typeof rawColStart === "number" &&
-        typeof rawRowStart === "number"
+      colStart = advanceCascade(cell.colStart, tierKey, colStart)
+      rowStart = advanceCascade(cell.rowStart, tierKey, rowStart)
+      colSpan = advanceCascade(cell.colSpan, tierKey, colSpan)
+      rowSpan = advanceCascade(cell.rowSpan, tierKey, rowSpan)
 
-      if (!bothNumeric) {
+      if (colStart === "auto" || rowStart === "auto" || colStart > cols) {
         if (wantsVertical) vInactiveTiers.push(tierKey)
         if (wantsHorizontal) hInactiveTiers.push(tierKey)
         continue
       }
 
-      const colStart = rawColStart
-      const rowStart = rawRowStart
-      const effColSpan = Math.max(1, Math.min(colSpans[t], cols - colStart + 1))
-      const effRowSpan = rowSpans[t]
+      const effColSpan = Math.min(colSpan, cols - colStart + 1)
       const colEnd = colStart + effColSpan
-      const rowEnd = rowStart + effRowSpan
+      const rowEnd = rowStart + rowSpan
 
       if (wantsVertical) {
         if (effColSpan >= 2) {
@@ -401,7 +344,7 @@ export function planGridClipping({
       }
 
       if (wantsHorizontal) {
-        if (effRowSpan >= 2) {
+        if (rowSpan >= 2) {
           const anchor = makeHorizontalAnchorName(
             rowStart,
             rowEnd,
