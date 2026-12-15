@@ -30,9 +30,9 @@ import {
   createDefaultContent,
   getGroupedContainersForContent,
   INITIAL_ADAPTIVE_BUILDER_CONFIG,
-  isContainerCustomized,
   isContentCustomized,
   pairSupportsStaged,
+  patchContainerSettings,
   reconcileContainerEdit,
   reconcileContentEdit,
   resolveStudio,
@@ -545,6 +545,124 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     const code = recipeCode(config)
     expect(code.match(/<Drawer\b/g)).toHaveLength(1)
     expect(code.match(/<Dialog\b/g)).toHaveLength(1)
+    expect(code).not.toContain("showCloseButton")
+    expect(code).toContain("showSwipeHandle")
+  })
+
+  it("keeps equal explicit Surface Assignments independent without generating a transition", () => {
+    const defaults = {
+      id: "drawer",
+      edge: "bottom",
+      showSwipeHandle: true,
+      showCloseButton: false,
+      showFooterClose: true,
+    } as const
+    const config: AdaptiveBuilderConfig = {
+      content: { id: "form" },
+      surfaces: { base: { id: "drawer" }, md: defaults, xl: { id: "drawer" } },
+      includeOverlaySync: false,
+    }
+    const original = resolveBuilderCascade(config)
+    expect(original.base.effectivePair?.container).toMatchObject(defaults)
+    expect(original.base.container.value).toStrictEqual({ id: "drawer" })
+    expect(original.md.container.isExplicit).toBe(true)
+    expect(original.md.isTransition).toBe(false)
+    expect(original.md.effectivePair?.customized).toBe(false)
+    expect(original.lg.container.sourceBreakpoint).toBe("md")
+    expect(original.xl.isTransition).toBe(false)
+    expect(recipeCode(config)).not.toContain("useBreakpointValue")
+
+    const overrides = {
+      id: "drawer",
+      edge: "left",
+      showSwipeHandle: false,
+      showCloseButton: true,
+      showFooterClose: false,
+    } as const
+    const edited = resolveBuilderCascade({
+      ...config,
+      surfaces: { ...config.surfaces, base: overrides },
+    })
+    expect(edited.sm.effectivePair?.container).toMatchObject(overrides)
+    expect(edited.md.isTransition).toBe(true)
+    const handleOff = recipeCode({
+      ...config,
+      surfaces: { base: { id: "drawer", showSwipeHandle: false } },
+    })
+    expect(handleOff).not.toContain("showSwipeHandle")
+    expect(edited.lg.effectivePair?.container).toMatchObject(defaults)
+    const fresh = resolveBuilderCascade({
+      ...config,
+      surfaces: { ...config.surfaces, md: overrides },
+    })
+    expect(fresh.xl.isTransition).toBe(true)
+    expect(fresh["2xl"].effectivePair?.container).toMatchObject(defaults)
+  })
+
+  it("edits inherited settings locally, preserves dormant choices and clears them on reset", () => {
+    const form: AdaptiveBuilderConfig = {
+      content: { id: "form" },
+      surfaces: { base: { id: "popover", showFooterClose: false } },
+      includeOverlaySync: true,
+    }
+    const picker = resolveStudio(
+      reconcileContentEdit(form, "time-picker").config,
+    )
+    expect(picker.cascade.base.effectivePair?.customized).toBe(false)
+    expect(
+      picker.cascade.base.effectivePair?.container.showFooterClose,
+    ).toBeUndefined()
+    const edited = patchContainerSettings(picker, "sm", { align: "end" })
+    expect(edited.surfaces).toStrictEqual({
+      base: { id: "popover", showFooterClose: false },
+      sm: { id: "popover", showFooterClose: false, align: "end" },
+    })
+    const restored = resolveBuilderCascade(
+      reconcileContentEdit(edited, "form").config,
+    )
+    expect(restored.md.effectivePair?.container).toMatchObject({
+      align: "end",
+      showFooterClose: false,
+    })
+    const reset = patchContainerSettings(resolveStudio(edited), "sm")
+    const defaults = resolveStudio(reconcileContentEdit(reset, "form").config)
+    expect(defaults.cascade.sm.container.isExplicit).toBe(true)
+    expect(defaults.cascade.sm.effectivePair?.container).toMatchObject({
+      id: "popover",
+      align: "start",
+      showFooterClose: true,
+    })
+    const inherited = resolveBuilderCascade(
+      reconcileContainerEdit(defaults, "sm", null),
+    )
+    expect(inherited.sm.container.sourceBreakpoint).toBe("base")
+    expect(inherited.sm.effectivePair?.container.showFooterClose).toBe(false)
+  })
+
+  it("reads a Drawer assignment once across inheritance, preview renders and export", () => {
+    let edgeReads = 0
+    const studio = resolveStudio({
+      content: { id: "form" },
+      surfaces: {
+        base: {
+          id: "drawer",
+          get edge() {
+            edgeReads++
+            return undefined
+          },
+        },
+      },
+      includeOverlaySync: true,
+    })
+    expect(edgeReads).toBe(1)
+    for (const simulatedBreakpoint of ["base", "sm", "lg"] as const) {
+      renderToStaticMarkup(
+        createElement(AdaptiveBuilderStage, { studio, simulatedBreakpoint }),
+      )
+    }
+    const { code } = generateStudioRecipe(studio, formatRegistryTarget)
+    expect(code).toMatch(/<Drawer\b[^>]* showSwipeHandle[ >]/)
+    expect(edgeReads).toBe(1)
   })
 
   it("keeps presentation settings on one surface across adjacent breakpoints", () => {
@@ -592,12 +710,14 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     )!
     expect(resolveBuilderCascade(time.config).base.effectivePair).toMatchObject(
       {
-        container: { id: "drawer", staged: true },
+        container: { id: "drawer" },
+        staged: true,
         content: { id: "time-picker" },
       },
     )
     expect(resolveBuilderCascade(time.config).md.effectivePair).toMatchObject({
-      container: { id: "popover", staged: false },
+      container: { id: "popover" },
+      staged: false,
       content: { id: "time-picker" },
     })
 
@@ -635,14 +755,15 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(contentHasSettings("tabs", "none")).toBe(false)
     expect(contentHasSettings("form", "drawer")).toBe(false)
 
+    const facets = getStudioPreset("faceted-filter-staged").config
+    expect(resolveBuilderCascade(facets).base.effectivePair?.customized).toBe(
+      true,
+    )
     expect(
-      isContainerCustomized(
-        { ...createDefaultContainer("drawer"), staged: true },
-        "faceted-filter",
-      ),
-    ).toBe(true)
-    expect(
-      isContainerCustomized(createDefaultContainer("drawer"), "faceted-filter"),
+      resolveBuilderCascade({
+        ...facets,
+        surfaces: { base: createDefaultContainer("drawer") },
+      }).base.effectivePair?.customized,
     ).toBe(false)
     expect(isContentCustomized({ id: "tabs", orientation: "vertical" })).toBe(
       true,
@@ -657,7 +778,11 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       getStudioPreset("drawer-sheet-dialog").config,
       "time-picker",
     )
-    const updated = reconcileContainerEdit(config, "md", "popover")
+    const updated = reconcileContainerEdit(
+      resolveStudio(config),
+      "md",
+      "popover",
+    )
     const tiers = resolveBuilderCascade(updated)
     expect(
       Object.values(tiers).map((t) => t.effectivePair?.content.id),
@@ -665,10 +790,13 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(
       Object.values(tiers).map((t) => t.effectivePair?.container.id),
     ).toEqual(["drawer", "sheet", "popover", "dialog", "dialog", "dialog"])
-    expect(reconcileContainerEdit(updated, "md", "dropdown-menu")).toBe(updated)
     expect(
-      resolveBuilderCascade(reconcileContainerEdit(updated, "md", null)).md
-        .container.sourceBreakpoint,
+      reconcileContainerEdit(resolveStudio(updated), "md", "dropdown-menu"),
+    ).toBe(updated)
+    expect(
+      resolveBuilderCascade(
+        reconcileContainerEdit(resolveStudio(updated), "md", null),
+      ).md.container.sourceBreakpoint,
     ).toBe("sm")
   })
 
@@ -719,7 +847,11 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(layout.xl.effectivePair?.content.id).toBe("split-workbench")
     expect(layout.xl.isTransition).toBe(true)
 
-    const hiddenTierConfig = reconcileContainerEdit(form, "md", "none")
+    const hiddenTierConfig = reconcileContainerEdit(
+      resolveStudio(form),
+      "md",
+      "none",
+    )
     const hiddenResolved = resolveBuilderCascade(hiddenTierConfig)
     expect(hiddenResolved.md.effectivePair).toBeNull()
     expect(hiddenResolved.lg.effectivePair?.container.id).toBe("dialog")
@@ -750,7 +882,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
 
   it("adjusts only incompatible surfaces on content change and keeps hidden and inherited widths", () => {
     const menu = getStudioPreset("menu-list-dropdown").config
-    const custom = reconcileContainerEdit(menu, "xl", "none")
+    const custom = reconcileContainerEdit(resolveStudio(menu), "xl", "none")
     const { config, notice } = reconcileContentEdit(custom, "time-picker")
     expect(notice).toContain("md")
     expect(config.surfaces).toEqual({
@@ -761,7 +893,9 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(resolveBuilderCascade(config).lg.effectivePair?.content.id).toBe(
       "time-picker",
     )
-    expect(reconcileContainerEdit(config, "base", null)).toBe(config)
+    expect(reconcileContainerEdit(resolveStudio(config), "base", null)).toBe(
+      config,
+    )
     expect(reconcileContentEdit(config, "time-picker").config).toBe(config)
     expect(menu.surfaces.md?.id).toBe("dropdown-menu")
   })
@@ -932,7 +1066,11 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     }
     expect(targets(select)).toContain("radio-group")
     expect(targets(select)).not.toContain("select")
-    const popover = reconcileContainerEdit(select, "md", "popover")
+    const popover = reconcileContainerEdit(
+      resolveStudio(select),
+      "md",
+      "popover",
+    )
     expect(targets(popover)).toContain("select")
     expect(targets(popover)).not.toContain("popover")
   })
@@ -1394,8 +1532,11 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       renderToStaticMarkup(
         createElement(ContainerSettingsPopover, {
           breakpoint: "base",
-          container: createDefaultContainer("inline"),
-          contentId: "form",
+          pair: resolveBuilderCascade({
+            content: { id: "form" },
+            surfaces: { base: { id: "inline" } },
+            includeOverlaySync: true,
+          }).base.effectivePair!,
           isExplicit: true,
           sourceBreakpoint: "base",
           includeOverlaySync: true,
@@ -1418,8 +1559,9 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     const customizedTriggerHtml = renderToStaticMarkup(
       createElement(ContainerSettingsPopover, {
         breakpoint: "base",
-        container: { ...createDefaultContainer("drawer"), staged: true },
-        contentId: "faceted-filter",
+        pair: resolveBuilderCascade(
+          getStudioPreset("faceted-filter-staged").config,
+        ).base.effectivePair!,
         isExplicit: true,
         sourceBreakpoint: "base",
         includeOverlaySync: true,
@@ -1436,8 +1578,9 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     const inheritedTriggerHtml = renderToStaticMarkup(
       createElement(ContainerSettingsPopover, {
         breakpoint: "md",
-        container: { ...createDefaultContainer("drawer"), staged: true },
-        contentId: "faceted-filter",
+        pair: resolveBuilderCascade(
+          getStudioPreset("faceted-filter-staged").config,
+        ).base.effectivePair!,
         isExplicit: false,
         sourceBreakpoint: "base",
         includeOverlaySync: true,

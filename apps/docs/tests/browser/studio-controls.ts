@@ -230,6 +230,42 @@ export function checkStudioSlots(
     await dialog.waitFor({ state: "hidden" })
     if (preset === "date-time-picker") {
       await scope.getByText(/11:00/).first().waitFor()
+    } else {
+      const trigger = scope.getByRole("button").first()
+      await trigger.click()
+      await dialog
+        .getByRole("option", { name: "11:00", selected: true })
+        .waitFor()
+      await dialog.getByRole("option", { name: "12:00" }).click()
+      const saved =
+        "setViewportSize" in scope
+          ? scope.locator('[data-slot="drawer-trigger"]')
+          : scope.getByText(/Saved value/)
+      await expect.poll(() => saved.innerText()).toContain("11:00")
+      await resize(1100)
+      const popup = scope.locator('[data-slot="popover-content"]')
+      const pending = popup.getByRole("option", {
+        name: "12:00",
+        selected: true,
+      })
+      await pending.waitFor()
+      await popup.getByRole("button", { name: "Apply" }).waitFor()
+      await popup.getByRole("button", { name: "Cancel" }).waitFor()
+      if (!("setViewportSize" in scope)) {
+        await expect.poll(() => saved.innerText()).toContain("11:00")
+      }
+      await pending.press("Escape")
+      await popup.waitFor({ state: "hidden" })
+      // Reopening reveals the committed value even when the native trigger
+      // temporarily renders the Staged Draft during dismissal.
+      await trigger.click()
+      await popup
+        .getByRole("option", { name: "11:00", selected: true })
+        .waitFor()
+      expect(await popup.getByRole("button", { name: "Apply" }).count()).toBe(0)
+      await popup.getByRole("option", { name: "12:00" }).click()
+      await popup.waitFor({ state: "hidden" })
+      await expect.poll(() => trigger.innerText()).toContain("12:00")
     }
   })
 }
