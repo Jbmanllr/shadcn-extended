@@ -49,6 +49,7 @@ export interface IsolatedCapabilityFixtureSpec {
   readonly itemKind?: "ui" | "hook" | "style" | undefined
   readonly style?: string | undefined
   readonly aliasMode?: "standard" | "tilde" | undefined
+  readonly pairedBasenames: ReadonlySet<string>
   readonly requiredBasenames: readonly string[]
   readonly forbiddenBasenames: readonly string[]
   readonly forbidIconImportsInBasenames?: readonly string[] | undefined
@@ -77,6 +78,24 @@ export function validateInstalledConsumerCss(
   },
 ): string[]
 
+type IsolatedFixtureDefinition = Omit<
+  IsolatedCapabilityFixtureSpec,
+  | "pairedBasenames"
+  | "requiredBasenames"
+  | "forbiddenBasenames"
+  | "forbidIconImportsInBasenames"
+> & {
+  readonly basenameRoots?: readonly string[]
+  readonly includeUtilsWhenZeroDep?: boolean
+  readonly forbidIconImportsInBasenames?: "required" | readonly string[]
+}
+
+export function planIsolatedFixtures(options: {
+  readonly available: readonly IsolatedFixtureDefinition[]
+  readonly itemsByName: ReadonlyMap<string, Record<string, unknown>>
+  readonly requested?: readonly string[]
+}): IsolatedCapabilityFixtureSpec[]
+
 export function buildIsolatedCapabilityFixtures(options: {
   readonly targets: Omit<TargetRegistryItems, "styles"> & {
     readonly styles?: readonly string[] | undefined
@@ -88,3 +107,9 @@ export function buildIsolatedCapabilityFixtures(options: {
     readonly items: readonly Record<string, unknown>[]
   }
 }): IsolatedCapabilityFixtureSpec[]
+
+export function verifyInstalledFiles(options: {
+  readonly fixture: IsolatedCapabilityFixtureSpec
+  readonly installedFiles: readonly string[]
+  readonly uiDir: string
+}): Map<string, string[]>

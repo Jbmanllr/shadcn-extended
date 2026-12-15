@@ -376,15 +376,28 @@ function getItemBasenames(itemName, itemsByName) {
 function resolveRootFiles(itemName, itemsByName) {
   const graph = resolveTransitiveRegistryGraph(itemName, itemsByName)
   const basenames = new Set()
+  const stock = new Set()
+  const extended = new Set()
   for (const internalName of graph.visitedInternal) {
-    for (const base of getItemBasenames(internalName, itemsByName)) {
-      basenames.add(base)
+    for (const file of itemsByName.get(internalName).files ?? []) {
+      if (typeof file?.path === "string")
+        basenames.add(path.basename(file.path))
+      if (
+        typeof file?.target === "string" &&
+        path.posix.dirname(file.target) === "@ui/shadcn-extended"
+      ) {
+        extended.add(path.posix.basename(file.target))
+      }
     }
   }
   for (const depName of graph.registryDependencies) {
-    if (!itemsByName.has(depName)) basenames.add(`${depName}.tsx`)
+    if (!itemsByName.has(depName)) {
+      const base = `${depName}.tsx`
+      stock.add(base)
+      basenames.add(base)
+    }
   }
-  return basenames
+  return { basenames, stock, extended }
 }
 
 function deriveForbiddenBasenames(
@@ -450,7 +463,11 @@ function deriveForbiddenBasenames(
   return [...forbidden].sort((a, b) => a.localeCompare(b, "en"))
 }
 
-function planIsolatedFixtures(available, itemsByName, requested) {
+export function planIsolatedFixtures({
+  available,
+  itemsByName,
+  requested = [],
+}) {
   const names = new Set(requested)
   const availableNames = available.map((fixture) => fixture.name)
   const unknown = [...names].filter((name) => !availableNames.includes(name))
@@ -472,12 +489,17 @@ function planIsolatedFixtures(available, itemsByName, requested) {
     }) => {
       const roots = new Set(fixture.installSteps.flat())
       const required = new Set()
+      const stock = new Set()
+      const extended = new Set()
       for (const root of roots) {
         if (!filesByRoot.has(root)) {
           filesByRoot.set(root, resolveRootFiles(root, itemsByName))
         }
+        const files = filesByRoot.get(root)
+        for (const base of files.stock) stock.add(base)
+        for (const base of files.extended) extended.add(base)
         if (!basenameRoots || basenameRoots.includes(root)) {
-          for (const base of filesByRoot.get(root)) required.add(base)
+          for (const base of files.basenames) required.add(base)
         }
       }
       const requiredBasenames = fixture.expectZeroNewFiles
@@ -486,6 +508,7 @@ function planIsolatedFixtures(available, itemsByName, requested) {
       return {
         ...fixture,
         requiredBasenames,
+        pairedBasenames: stock.intersection(extended),
         forbiddenBasenames: deriveForbiddenBasenames(
           basenameRoots ?? [...roots],
           itemsByName,
@@ -1149,5 +1172,58 @@ export function buildIsolatedCapabilityFixtures({
     }
   }
 
-  return planIsolatedFixtures(fixtures, itemsByName, requested)
+  return planIsolatedFixtures({ available: fixtures, itemsByName, requested })
+}
+
+export function verifyInstalledFiles({ fixture, installedFiles, uiDir }) {
+  const { name, requiredBasenames, forbiddenBasenames, pairedBasenames } =
+    fixture
+  const filesByBase = new Map()
+  // Include declared pairs even when neither destination exists.
+  for (const base of pairedBasenames) filesByBase.set(base, [])
+  for (const file of installedFiles) {
+    const base = path.basename(file)
+    const group = filesByBase.get(base)
+    if (group) group.push(file)
+    else filesByBase.set(base, [file])
+  }
+
+  const missing = []
+  const conflicts = []
+  for (const [base, paths] of filesByBase) {
+    if (pairedBasenames.has(base)) {
+      const resolved = new Set(paths.map((file) => path.resolve(file)))
+      const absent = [base, `shadcn-extended/${base}`].filter(
+        (target) => !resolved.has(path.resolve(uiDir, target)),
+      )
+      missing.push(...absent)
+      if (!absent.length && paths.length === 2) continue
+    }
+    if (paths.length > 1) {
+      conflicts.push(
+        `Isolated install "${name}" created duplicate file copies for "${base}": ${paths.join(paths.length === 2 ? " and " : ", ")}`,
+      )
+    }
+  }
+  if (missing.length)
+    conflicts.push(
+      `Isolated install "${name}" missing UI destinations: ${missing.join(", ")}`,
+    )
+  if (conflicts.length) throw new Error(conflicts.join("\n"))
+
+  for (const base of requiredBasenames) {
+    if (!filesByBase.has(base)) {
+      throw new Error(
+        `Isolated install "${name}" missing expected file "${base}" (found: ${[...filesByBase.keys()].sort().join(", ")})`,
+      )
+    }
+  }
+  for (const base of forbiddenBasenames) {
+    if (filesByBase.has(base)) {
+      throw new Error(
+        `Capability isolation violation on installed "${name}": forbidden file "${base}" was installed`,
+      )
+    }
+  }
+  return filesByBase
 }
