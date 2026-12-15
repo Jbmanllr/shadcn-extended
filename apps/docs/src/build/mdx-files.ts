@@ -4,14 +4,18 @@ import path from "node:path"
 export function mdxRelativePaths(rootDir: string): string[] {
   if (!fs.existsSync(rootDir)) return []
 
-  return fs
-    .readdirSync(rootDir, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile() && entry.name.endsWith(".mdx"))
-    .map((entry) =>
-      path
-        .relative(rootDir, path.join(entry.parentPath, entry.name))
-        .split(path.sep)
-        .join("/"),
-    )
-    .sort((a, b) => a.localeCompare(b, "en"))
+  // Recursive readdir also descends through symlinks outside the docs tree.
+  const paths: string[] = []
+  function visit(dir: string, prefix: string) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.isDirectory()) {
+        visit(path.join(dir, entry.name), prefix + entry.name + "/")
+      } else if (entry.isFile() && entry.name.endsWith(".mdx")) {
+        paths.push(prefix + entry.name)
+      }
+    }
+  }
+
+  visit(rootDir, "")
+  return paths.sort((a, b) => a.localeCompare(b, "en"))
 }
