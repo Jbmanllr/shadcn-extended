@@ -484,8 +484,51 @@ describe("/playgrounds/* route registration, prerendering, meta, and SSR", () =>
   )
 })
 
-const recipeCode = (config: AdaptiveBuilderConfig) =>
-  generateStudioRecipe(resolveStudio(config), formatRegistryTarget).code
+function recipeCode(config: AdaptiveBuilderConfig) {
+  const { code } = generateStudioRecipe(
+    resolveStudio(config),
+    formatRegistryTarget,
+  )
+  const { diagnostics, outputText } = ts.transpileModule(code, {
+    fileName: "AdaptiveExample.tsx",
+    compilerOptions: {
+      jsx: ts.JsxEmit.Preserve,
+      target: ts.ScriptTarget.ESNext,
+      removeComments: true,
+    },
+    reportDiagnostics: true,
+  })
+  expect(
+    diagnostics?.map((error) => error.messageText),
+    config.content.id,
+  ).toEqual([])
+  return outputText
+}
+
+// Follow the local returned by a specific hook or constructor. Its name is
+// editable, while invoking the right controller is part of the copied recipe.
+function recipeBinding(code: string, factory: string) {
+  const source = ts.createSourceFile(
+    "AdaptiveExample.tsx",
+    code,
+    ts.ScriptTarget.Latest,
+  )
+  function find(node: ts.Node): string | undefined {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name)) {
+      const init = node.initializer
+      if (
+        init &&
+        (ts.isCallExpression(init) || ts.isNewExpression(init)) &&
+        init.expression.getText(source) === factory
+      )
+        return node.name.text
+    }
+    return ts.forEachChild(node, find)
+  }
+  const name = find(source)
+  assert.isDefined(name, `Missing result of ${factory}`)
+  return name
+}
 
 describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
   it("exports a single editable Drawer when only its direction changes before a Dialog", () => {
@@ -906,15 +949,6 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
         includeOverlaySync: true,
       })
       expect(code).toContain(tier)
-      const result = ts.transpileModule(code, {
-        fileName: "AdaptiveExample.tsx",
-        compilerOptions: {
-          jsx: ts.JsxEmit.Preserve,
-          target: ts.ScriptTarget.ESNext,
-        },
-        reportDiagnostics: true,
-      })
-      expect(result.diagnostics?.map((error) => error.messageText)).toEqual([])
     },
   )
 
@@ -964,9 +998,10 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       'import { useStagedValue } from "@/hooks/use-staged-value"',
     )
     expect(stagedDateCode).toContain("useStagedValue(")
-    expect(stagedDateCode).toContain("staged.bindOverlay(")
-    expect(stagedDateCode).toContain("staged.draft")
-    expect(stagedDateCode).toContain("staged.committed")
+    const staged = recipeBinding(stagedDateCode, "useStagedValue")
+    expect(stagedDateCode).toContain(`${staged}.bindOverlay(`)
+    expect(stagedDateCode).toContain(`${staged}.draft`)
+    expect(stagedDateCode).toContain(`${staged}.committed`)
     expect(stagedDateCode).toContain("new Intl.DateTimeFormat(")
     expect(stagedDateCode).not.toContain("date-fns")
     expect(namespaceCommand(stagedDatePreset.config)).toContain(
@@ -982,7 +1017,8 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       includeOverlaySync: true,
     })
     expect(calendarRangeCode).toContain("new Intl.DateTimeFormat(")
-    expect(calendarRangeCode).toContain("MONTH_DAY_FORMATTER.format(")
+    const formatter = recipeBinding(calendarRangeCode, "Intl.DateTimeFormat")
+    expect(calendarRangeCode).toContain(`${formatter}.format(`)
     expect(calendarRangeCode).not.toContain("date-fns")
 
     const facetedPreset = ADAPTIVE_BUILDER_PRESETS.find(
@@ -1002,7 +1038,13 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     const menuDropdownCode = recipeCode(menuDropdownPreset.config)
     expect(menuDropdownCode).toContain("<MenuList")
     expect(menuDropdownCode).toContain("<DropdownMenu")
-    expect(menuDropdownCode).toContain("modal={overlay.modal === true}")
+    const menuDropdownOverlay = recipeBinding(
+      menuDropdownCode,
+      "useAdaptiveOverlay",
+    )
+    expect(menuDropdownCode).toContain(
+      `modal={${menuDropdownOverlay}.modal === true}`,
+    )
     expect(menuDropdownCode).toContain(
       'from "@/components/ui/shadcn-extended/menu-list"',
     )
@@ -1092,7 +1134,13 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(breadcrumbCode).toContain('from "@/components/ui/breadcrumb"')
     expect(breadcrumbCode).toContain("<BreadcrumbEllipsis")
     expect(breadcrumbCode).toContain("useAdaptiveOverlay()")
-    expect(breadcrumbCode).toContain("modal={overlay.modal === true}")
+    const breadcrumbOverlay = recipeBinding(
+      breadcrumbCode,
+      "useAdaptiveOverlay",
+    )
+    expect(breadcrumbCode).toContain(
+      `modal={${breadcrumbOverlay}.modal === true}`,
+    )
     const breadcrumbCli = namespaceCommand(breadcrumbPreset.config)
     expect(breadcrumbCli).toContain("@shadcn-extended/use-breadcrumb-collapse")
     expect(breadcrumbCli).toContain("breadcrumb")
@@ -1128,7 +1176,8 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     )!
     const drilldownCode = recipeCode(drilldownPreset.config)
     expect(drilldownCode).toContain("useDrilldown(")
-    expect(drilldownCode).toContain("drilldown.bindOverlay(")
+    const drilldown = recipeBinding(drilldownCode, "useDrilldown")
+    expect(drilldownCode).toContain(`${drilldown}.bindOverlay(`)
     expect(drilldownCode).toContain("<Drilldown")
 
     const dateTimeCode = recipeCode(
@@ -1175,8 +1224,9 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(customCode).toContain('swipeDirection="left"')
     expect(customCode).toContain('side="top"')
     expect(customCode).toContain('align="end"')
-    expect(customCode).toContain("overlay={overlay}")
-    expect(customCode).toContain('{...{ "2xl": null }}')
+    const controller = recipeBinding(customCode, "useAdaptiveOverlay")
+    expect(customCode).toContain(`overlay={${controller}}`)
+    expect(customCode).toMatch(/\{\.\.\.\{\s*["']2xl["']:\s*null\s*\}\}/)
 
     const hoverCardConfig: AdaptiveBuilderConfig = {
       content: createDefaultContent("form"),
@@ -1189,7 +1239,8 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     const hoverCardCode = recipeCode(hoverCardConfig)
     expect(hoverCardCode).toContain("<HoverCard")
     expect(hoverCardCode).toContain('swipeDirection="down"')
-    expect(hoverCardCode).toContain("overlay.hoverCardContent")
+    const hoverOverlay = recipeBinding(hoverCardCode, "useAdaptiveOverlay")
+    expect(hoverCardCode).toContain(`${hoverOverlay}.hoverCardContent`)
 
     const unsyncedConfig: AdaptiveBuilderConfig = {
       ...custom2xlConfig,
@@ -1197,8 +1248,8 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     }
     const unsyncedCode = recipeCode(unsyncedConfig)
     expect(unsyncedCode).not.toContain("useAdaptiveOverlay")
-    expect(unsyncedCode).not.toContain("overlay={overlay}")
-    expect(unsyncedCode).not.toContain("{...overlay.root}")
+    expect(unsyncedCode).not.toMatch(/\boverlay=\{[\w$]+\}/)
+    expect(unsyncedCode).not.toMatch(/\{\.\.\.[\w$]+\.root\}/)
     expect(namespaceCommand(unsyncedConfig)).not.toContain(
       "@shadcn-extended/use-adaptive-overlay",
     )
