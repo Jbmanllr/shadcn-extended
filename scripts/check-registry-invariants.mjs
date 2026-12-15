@@ -21,7 +21,6 @@ import {
 import {
   findForbiddenThemeSelectorsInManifestCss,
   findForbiddenThemeTokensInManifestCss,
-  parseWithParents,
 } from "./lib/css-invariants-ast.mjs"
 import {
   readOverlayManifests,
@@ -55,7 +54,6 @@ import {
   ALLOWED_REACT_PACKAGES,
   BARREL_FILENAMES,
   collectModuleSpecifierSites,
-  readRegistryFileSpecifiers,
   FORBIDDEN_PACKAGES,
   getNpmPackageName,
   getRegistryLayerRoot,
@@ -65,6 +63,8 @@ import {
   isRegistryExamplePath,
   isRegistryUiPath,
   parseSourceFile,
+  parseWithParents,
+  readRegistryFileSpecifiers,
   REGISTRY_CORE_DIR,
   REGISTRY_DIR,
   REGISTRY_SHADCN_DIR,

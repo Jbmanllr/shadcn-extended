@@ -4,13 +4,6 @@ import ts from "typescript"
 import {
   findForbiddenThemeSelectorsInManifestCss,
   findForbiddenThemeTokensInManifestCss,
-  getLineNumber,
-  isIdentifierShadowed,
-  isStringChunkNode,
-  parseWithParents,
-  resolveLexicalBindings,
-  resolveLexicalPropertyName,
-  resolveStaticKeyExpr,
 } from "./css-invariants-ast.mjs"
 import {
   extractCssRuleBlocks,
@@ -22,14 +15,22 @@ import {
 } from "./css-syntax.mjs"
 import {
   collectModuleSpecifierSites,
-  moduleReference,
+  getLineNumber,
   getNpmPackageName,
+  isIdentifierShadowed,
   isPackageMatch,
   isRegistryExamplePath,
   isRegistryPath,
   isRegistryUiPath,
+  isStringChunkNode,
+  moduleReference,
+  parseWithParents,
   registryPathToConsumerAlias,
+  resolveLexicalBindings,
+  resolveLexicalPropertyName,
+  resolveStaticKeyExpr,
   SOURCE_EXTENSIONS_RE,
+  stringChunkContext,
   stripSourceExtension,
   toPosixPath,
   unwrapTypeExpressions,
@@ -605,30 +606,6 @@ export function validateDateTimePurity(source, relPath, parsedSourceFile) {
   return errors
 }
 
-function isTypeOrModuleSpecifierString(node) {
-  let current = node.parent
-  while (current) {
-    if (
-      ts.isImportDeclaration(current) ||
-      ts.isExportDeclaration(current) ||
-      ts.isLiteralTypeNode(current) ||
-      ts.isTemplateLiteralTypeNode(current) ||
-      ts.isImportTypeNode(current)
-    ) {
-      return true
-    }
-    if (
-      ts.isExpression(current) &&
-      !ts.isTemplateExpression(current) &&
-      !ts.isParenthesizedExpression(current)
-    ) {
-      return false
-    }
-    current = current.parent
-  }
-  return false
-}
-
 function getFinalTailwindUtility(token) {
   let bracketDepth = 0
   let parenDepth = 0
@@ -676,7 +653,7 @@ export function validateStockFirstZeroRestyle(
       }
     } else if (
       isStringChunkNode(node) &&
-      !isTypeOrModuleSpecifierString(node)
+      stringChunkContext(node) !== "declaration"
     ) {
       const line = getLineNumber(sourceFile, node)
       for (const rawToken of node.text.split(/\s+/)) {

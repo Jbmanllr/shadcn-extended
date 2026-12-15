@@ -1,12 +1,5 @@
 import type ts from "typescript"
 
-export interface LexicalBinding {
-  readonly decl: ts.VariableDeclaration
-  readonly initializer: ts.Expression
-  readonly bindingKind: "const" | "let" | "var"
-  readonly propertyPath: readonly string[]
-}
-
 export interface ClassTextNodeEntry {
   readonly text: string
   readonly chunkNode: ts.Node
@@ -17,36 +10,6 @@ export interface ClassBranchEntry {
   readonly sources: readonly ts.Node[]
 }
 
-export declare function parseWithParents(
-  source: string,
-  relPosix: string,
-): ts.SourceFile
-export declare function getLineNumber(
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
-): number
-export declare function isIdentifierShadowed(
-  identifierName: string,
-  fromNode: ts.Node | undefined,
-  options?: {
-    readonly ignoreImports?: boolean | undefined
-  },
-): boolean
-export declare function resolveLexicalBindings(
-  identifierName: string,
-  fromNode: ts.Node | undefined,
-  options?: {
-    readonly constOnly?: boolean | undefined
-    readonly includeDestructured?: boolean | undefined
-  },
-): LexicalBinding[]
-export declare function resolveStaticKeyExpr(
-  rawExpr: ts.Expression | undefined,
-  visited?: ReadonlySet<ts.Node>,
-): string | null
-export declare function resolveLexicalPropertyName(
-  nameNode: ts.PropertyName,
-): string | null
 export declare function collectLexicalClassTextNodes(
   rawExpr: ts.Expression | undefined,
   visited?: ReadonlySet<ts.Node>,
@@ -63,11 +26,6 @@ export declare function hasAnyAncestorInSet(
   node: ts.Node | undefined,
   nodeSet: Pick<ReadonlySet<ts.Node>, "has">,
 ): boolean
-export declare function collectSpreadObjects(
-  rawExpr: ts.Expression | undefined,
-  visited?: ReadonlySet<ts.Node>,
-): ts.ObjectLiteralExpression[]
-export declare function isStringChunkNode(node: ts.Node): boolean
 export declare function collectStringChunks(root: ts.Node): ts.Node[]
 export declare function getPaddingAxisSignature(classText: string): string
 export declare function hasHorizontalPadding(classText: string): boolean
