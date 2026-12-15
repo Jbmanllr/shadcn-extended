@@ -118,50 +118,49 @@ export interface UseAsyncFacetItemsOptions<
   readonly cacheKey?: AsyncFacetCacheKey
 }
 
-export interface AsyncFacetFilterProps<
-  TItem extends FacetOption<string> = FacetOption<string>,
-> {
-  /** Disables local Combobox filtering because results are filtered remotely. */
-  readonly filter: null
+interface AsyncFacetData<TItem extends FacetOption<string>> {
   /** Memoized O(1) indexed collection built from merged loaded pages. */
   readonly items: FacetItemCollection<TItem, string>
   /** Controlled search input value. */
   readonly inputValue: string
-  /** Controlled search input change handler compatible with `FacetedFilter`. */
-  readonly onInputValueChange: (
-    value: string,
-    details?: FacetInputChangeDetails,
-  ) => void
   /** True while a primary query request is in flight (`loading` or `refetching`). */
   readonly isLoading: boolean
   /** Primary query error, or `null` when healthy. */
   readonly error: unknown
-  /** Retries the active query immediately, bypassing debounce and cache TTL. */
-  readonly onRetry: () => void
   /** True when additional pages remain available. */
   readonly hasMore: boolean
   /** True while a subsequent page (`loadMore`) request is in flight. */
   readonly isLoadingMore: boolean
   /** Isolated pagination error that preserves loaded pages and never flips `status` to `"error"`. */
   readonly loadMoreError: unknown
+  /** Optional server-reported total matching item count. */
+  readonly totalCount: number | undefined
+}
+
+export interface AsyncFacetFilterProps<
+  TItem extends FacetOption<string> = FacetOption<string>,
+> extends AsyncFacetData<TItem> {
+  /** Disables local Combobox filtering because results are filtered remotely. */
+  readonly filter: null
+  /** Controlled search input change handler compatible with `FacetedFilter`. */
+  readonly onInputValueChange: (
+    value: string,
+    details?: FacetInputChangeDetails,
+  ) => void
+  /** Retries the active query immediately, bypassing debounce and cache TTL. */
+  readonly onRetry: () => void
   /** Loads the next page idempotently when `hasMore` is true. */
   readonly onLoadMore: () => void
   /** Retries a failed `loadMore` request with the same cursor and page index. */
   readonly onRetryLoadMore: () => void
-  /** Optional server-reported total matching item count. */
-  readonly totalCount: number | undefined
 }
 
 export interface UseAsyncFacetItemsResult<
   TItem extends FacetOption<string> = FacetOption<string>,
   TCursor = string | number,
-> {
+> extends AsyncFacetData<TItem> {
   /** Discriminated lifecycle status (`idle`, `loading`, `refetching`, `success`, `empty`, `error`). */
   readonly status: AsyncFacetStatus
-  /** Memoized O(1) indexed collection built from merged loaded pages. */
-  readonly items: FacetItemCollection<TItem, string>
-  /** Raw controlled search input value. */
-  readonly inputValue: string
   /** Normalized search query (trimmed when `trimQuery` is enabled). */
   readonly query: string
   /** Updates the search input value (accepts optional `FacetInputChangeDetails`). */
@@ -169,24 +168,12 @@ export interface UseAsyncFacetItemsResult<
     value: string,
     details?: FacetInputChangeDetails,
   ) => void
-  /** True while a primary query request is in flight (`status === "loading" || status === "refetching"`). */
-  readonly isLoading: boolean
   /** True only while loading with no items to show (`status === "loading"`). */
   readonly isInitialLoading: boolean
   /** True while refetching with previous or stale items still visible (`status === "refetching"`). */
   readonly isRefetching: boolean
-  /** Primary query error, or `null` when healthy. */
-  readonly error: unknown
   /** Retries the active query immediately, bypassing debounce and cache TTL. */
   readonly retry: () => void
-  /** True when additional pages remain available. */
-  readonly hasMore: boolean
-  /** True while a subsequent page (`loadMore`) request is in flight. */
-  readonly isLoadingMore: boolean
-  /** Isolated pagination error that preserves loaded pages and never flips `status` to `"error"`. */
-  readonly loadMoreError: unknown
-  /** Optional server-reported total matching item count. */
-  readonly totalCount: number | undefined
   /** Cursor token for the next page, or `null` when none. */
   readonly nextCursor: TCursor | null
   /** Loads the next page idempotently and merges it via `mergeFacetPages`. */
@@ -209,7 +196,7 @@ interface NormalizedAsyncFacetPage<
   readonly totalCount: number | undefined
 }
 
-interface AsyncFacetCacheEntry<
+interface AsyncFacetPages<
   TItem extends FacetOption<string> = FacetOption<string>,
   TCursor = string | number,
 > {
@@ -217,6 +204,12 @@ interface AsyncFacetCacheEntry<
   readonly hasMore: boolean
   readonly nextCursor: TCursor | null
   readonly totalCount: number | undefined
+}
+
+interface AsyncFacetCacheEntry<
+  TItem extends FacetOption<string>,
+  TCursor,
+> extends AsyncFacetPages<TItem, TCursor> {
   readonly cachedAt: number
 }
 
@@ -393,12 +386,11 @@ function createAsyncFacetCache<
   }
 }
 
-interface AsyncFacetStateBase<TItem extends FacetOption<string>, TCursor> {
+interface AsyncFacetStateBase<
+  TItem extends FacetOption<string>,
+  TCursor,
+> extends AsyncFacetPages<TItem, TCursor> {
   readonly cacheRevision: number
-  readonly pages: readonly AsyncFacetPageItems<TItem>[]
-  readonly hasMore: boolean
-  readonly nextCursor: TCursor | null
-  readonly totalCount: number | undefined
   readonly activeQuery: string
   readonly activeRawQuery: string
 }
@@ -450,6 +442,23 @@ type AsyncFacetState<
       readonly loadMoreError: null
     })
 
+function canPaginate<TItem extends FacetOption<string>, TCursor>(
+  state: AsyncFacetState<TItem, TCursor>,
+) {
+  return state.status === "success" || state.status === "empty"
+}
+
+function fetchPage<TItem extends FacetOption<string>, TCursor>(
+  fetcher: AsyncFacetFetcher<TItem, TCursor>,
+  params: AsyncFacetFetchParams<TCursor>,
+) {
+  try {
+    return Promise.resolve(fetcher(params))
+  } catch (error) {
+    return Promise.reject(error)
+  }
+}
+
 type AsyncFacetAction<
   TItem extends FacetOption<string> = FacetOption<string>,
   TCursor = string | number,
@@ -465,10 +474,7 @@ type AsyncFacetAction<
       readonly type: "FETCH_SUCCESS"
       readonly query: string
       readonly rawQuery: string
-      readonly pages: readonly AsyncFacetPageItems<TItem>[]
-      readonly hasMore: boolean
-      readonly nextCursor: TCursor | null
-      readonly totalCount: number | undefined
+      readonly data: AsyncFacetPages<TItem, TCursor>
     }
   | {
       readonly type: "FETCH_ERROR"
@@ -562,6 +568,37 @@ const INITIAL_IDLE_STATE: AsyncFacetState<
   unknown
 > = Object.freeze(createInitialAsyncFacetState<FacetOption<string>, unknown>(0))
 
+function pagesForQuery<TItem extends FacetOption<string>, TCursor>(
+  cacheRevision: number,
+  { query, rawQuery }: Pick<AsyncFacetFetchParams, "query" | "rawQuery">,
+  { pages, hasMore, nextCursor, totalCount }: AsyncFacetPages<TItem, TCursor>,
+): AsyncFacetStateBase<TItem, TCursor> {
+  return {
+    cacheRevision,
+    pages,
+    hasMore,
+    nextCursor,
+    totalCount,
+    activeQuery: query,
+    activeRawQuery: rawQuery,
+  }
+}
+
+function pageState<TItem extends FacetOption<string>, TCursor>(
+  data: AsyncFacetStateBase<TItem, TCursor>,
+  status: "refetching" | "success" | "empty" = hasAnyLeafItems(data.pages)
+    ? "success"
+    : "empty",
+): AsyncFacetState<TItem, TCursor> {
+  return {
+    ...data,
+    status,
+    error: null,
+    isLoadingMore: false,
+    loadMoreError: null,
+  }
+}
+
 function reduceAsyncFacetState<
   TItem extends FacetOption<string> = FacetOption<string>,
   TCursor = string | number,
@@ -574,35 +611,12 @@ function reduceAsyncFacetState<
       if (action.keepPreviousData) {
         const stale = action.staleEntry
         if (stale !== undefined && hasAnyLeafItems(stale.pages)) {
-          return {
-            cacheRevision: state.cacheRevision,
-            status: "refetching",
-            pages: stale.pages,
-            error: null,
-            hasMore: stale.hasMore,
-            nextCursor: stale.nextCursor,
-            totalCount: stale.totalCount,
-            isLoadingMore: false,
-            loadMoreError: null,
-            activeQuery: action.query,
-            activeRawQuery: action.rawQuery,
-          }
+          return pageState(
+            pagesForQuery(state.cacheRevision, action, stale),
+            "refetching",
+          )
         }
-        if (hasAnyLeafItems(state.pages)) {
-          return {
-            cacheRevision: state.cacheRevision,
-            status: "refetching",
-            pages: state.pages,
-            error: null,
-            hasMore: state.hasMore,
-            nextCursor: state.nextCursor,
-            totalCount: state.totalCount,
-            isLoadingMore: false,
-            loadMoreError: null,
-            activeQuery: state.activeQuery,
-            activeRawQuery: state.activeRawQuery,
-          }
-        }
+        if (hasAnyLeafItems(state.pages)) return pageState(state, "refetching")
       }
       return {
         cacheRevision: state.cacheRevision,
@@ -620,20 +634,7 @@ function reduceAsyncFacetState<
     }
 
     case "FETCH_SUCCESS": {
-      const hasItems = hasAnyLeafItems(action.pages)
-      return {
-        cacheRevision: state.cacheRevision,
-        status: hasItems ? "success" : "empty",
-        pages: action.pages,
-        error: null,
-        hasMore: action.hasMore,
-        nextCursor: action.nextCursor,
-        totalCount: action.totalCount,
-        isLoadingMore: false,
-        loadMoreError: null,
-        activeQuery: action.query,
-        activeRawQuery: action.rawQuery,
-      }
+      return pageState(pagesForQuery(state.cacheRevision, action, action.data))
     }
 
     case "FETCH_ERROR": {
@@ -656,7 +657,7 @@ function reduceAsyncFacetState<
     }
 
     case "LOAD_MORE_START": {
-      if (state.status !== "success" && state.status !== "empty") {
+      if (!canPaginate(state)) {
         return state
       }
       return {
@@ -667,28 +668,20 @@ function reduceAsyncFacetState<
     }
 
     case "LOAD_MORE_SUCCESS": {
-      if (state.status !== "success" && state.status !== "empty") {
+      if (!canPaginate(state)) {
         return state
       }
-      const nextPages = Object.freeze([...state.pages, action.pageItems])
-      const hasItems = hasAnyLeafItems(nextPages)
-      return {
-        cacheRevision: state.cacheRevision,
-        status: hasItems ? "success" : "empty",
-        pages: nextPages,
-        error: null,
+      return pageState({
+        ...state,
+        pages: Object.freeze([...state.pages, action.pageItems]),
         hasMore: action.hasMore,
         nextCursor: action.nextCursor,
         totalCount: action.totalCount ?? state.totalCount,
-        isLoadingMore: false,
-        loadMoreError: null,
-        activeQuery: state.activeQuery,
-        activeRawQuery: state.activeRawQuery,
-      }
+      })
     }
 
     case "LOAD_MORE_ERROR": {
-      if (state.status !== "success" && state.status !== "empty") {
+      if (!canPaginate(state)) {
         return state
       }
       return {
@@ -698,45 +691,18 @@ function reduceAsyncFacetState<
       }
     }
 
-    case "CANCEL_LOAD_MORE": {
-      if (
-        (state.status !== "success" && state.status !== "empty") ||
-        !state.isLoadingMore
-      ) {
-        return state
-      }
-      return {
-        ...state,
-        isLoadingMore: false,
-      }
-    }
-
+    case "CANCEL_LOAD_MORE":
     case "DISABLE": {
-      if (state.status === "loading") {
+      if (action.type === "DISABLE" && state.status === "loading") {
         return createInitialAsyncFacetState<TItem, TCursor>(state.cacheRevision)
       }
-      if (state.status === "refetching") {
+      if (action.type === "DISABLE" && state.status === "refetching") {
         if (action.keepPreviousData && state.pages.length > 0) {
-          return {
-            cacheRevision: state.cacheRevision,
-            status: hasAnyLeafItems(state.pages) ? "success" : "empty",
-            pages: state.pages,
-            error: null,
-            hasMore: state.hasMore,
-            nextCursor: state.nextCursor,
-            totalCount: state.totalCount,
-            isLoadingMore: false,
-            loadMoreError: null,
-            activeQuery: state.activeQuery,
-            activeRawQuery: state.activeRawQuery,
-          }
+          return pageState(state)
         }
         return createInitialAsyncFacetState<TItem, TCursor>(state.cacheRevision)
       }
-      if (
-        (state.status === "success" || state.status === "empty") &&
-        state.isLoadingMore
-      ) {
+      if (canPaginate(state) && state.isLoadingMore) {
         return {
           ...state,
           isLoadingMore: false,
@@ -848,17 +814,11 @@ export function useAsyncFacetItems<
 
   if (enabled !== prevEnabled) {
     setPrevEnabled(enabled)
-    if (enabled) {
+    if (enabled || resetQueryOnDisable) {
       setTrigger((prev) => ({
-        inputValue: prev.inputValue,
+        ...prev,
+        inputValue: enabled ? prev.inputValue : initialQuery,
         mode: "immediate",
-        revision: prev.revision,
-      }))
-    } else if (resetQueryOnDisable) {
-      setTrigger((prev) => ({
-        inputValue: initialQuery,
-        mode: "immediate",
-        revision: prev.revision,
       }))
     }
   }
@@ -866,11 +826,7 @@ export function useAsyncFacetItems<
   if (!Object.is(cacheKey, prevCacheKey)) {
     setPrevCacheKey(cacheKey)
     setCacheRevision((rev) => rev + 1)
-    setTrigger((prev) => ({
-      inputValue: prev.inputValue,
-      mode: "immediate",
-      revision: prev.revision,
-    }))
+    setTrigger((prev) => ({ ...prev, mode: "immediate" }))
   }
 
   const [state, dispatch] = useReducer(
@@ -894,18 +850,21 @@ export function useAsyncFacetItems<
 
   const fetcherRef = useRef(fetcher)
   const latestCacheRevisionRef = useRef(cacheRevision)
-  const callbackStateRef = useRef({
-    enabled,
-    normalizedQuery,
-    resolvedMinQueryLength,
-    state: effectiveState,
-  })
+  const callbackState = useMemo(
+    () => ({
+      enabled,
+      normalizedQuery,
+      resolvedMinQueryLength,
+      state: effectiveState,
+    }),
+    [effectiveState, enabled, normalizedQuery, resolvedMinQueryLength],
+  )
+  const callbackStateRef = useRef(callbackState)
   const requestIdRef = useRef(0)
   const loadMoreRequestIdRef = useRef(0)
   const cacheGenerationRef = useRef(0)
   const primaryAbortRef = useRef<AbortController | null>(null)
   const loadMoreAbortRef = useRef<AbortController | null>(null)
-  const loadMoreInFlightRef = useRef(false)
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const appliedCacheRevisionRef = useRef(0)
 
@@ -915,19 +874,8 @@ export function useAsyncFacetItems<
 
   useIsomorphicLayoutEffect(() => {
     latestCacheRevisionRef.current = cacheRevision
-    callbackStateRef.current = {
-      enabled,
-      normalizedQuery,
-      resolvedMinQueryLength,
-      state: effectiveState,
-    }
-  }, [
-    cacheRevision,
-    effectiveState,
-    enabled,
-    normalizedQuery,
-    resolvedMinQueryLength,
-  ])
+    callbackStateRef.current = callbackState
+  }, [callbackState, cacheRevision])
 
   const readEffectConfig = useEffectEvent(() => ({
     rawQuery: trigger.inputValue,
@@ -951,7 +899,6 @@ export function useAsyncFacetItems<
         loadMoreAbortRef.current.abort()
         loadMoreAbortRef.current = null
       }
-      loadMoreInFlightRef.current = false
       requestIdRef.current += 1
       loadMoreRequestIdRef.current += 1
     }
@@ -1009,10 +956,7 @@ export function useAsyncFacetItems<
           type: "FETCH_SUCCESS",
           query: normalizedQuery,
           rawQuery,
-          pages: cached.pages,
-          hasMore: cached.hasMore,
-          nextCursor: cached.nextCursor,
-          totalCount: cached.totalCount,
+          data: cached,
         })
         return
       }
@@ -1033,69 +977,40 @@ export function useAsyncFacetItems<
         staleEntry: cached,
       })
 
-      let pending: Promise<AsyncFacetFetchResult<TItem, TCursor>>
-      try {
-        pending = Promise.resolve(
-          fetcherRef.current({
-            query: normalizedQuery,
-            rawQuery,
-            signal: controller.signal,
-            cursor: undefined,
-            page: 0,
-          }),
+      function settleRequest() {
+        if (
+          controller.signal.aborted ||
+          requestIdRef.current !== currentRequestId ||
+          latestCacheRevisionRef.current !== startCacheRevision ||
+          primaryAbortRef.current !== controller
         )
-      } catch (syncError) {
-        pending = Promise.reject(syncError)
+          return false
+        primaryAbortRef.current = null
+        return true
       }
-
-      pending.then(
+      fetchPage(fetcherRef.current, {
+        query: normalizedQuery,
+        rawQuery,
+        signal: controller.signal,
+        cursor: undefined,
+        page: 0,
+      }).then(
         (rawResult) => {
-          if (
-            controller.signal.aborted ||
-            requestIdRef.current !== currentRequestId ||
-            latestCacheRevisionRef.current !== startCacheRevision
-          ) {
-            return
-          }
-          if (primaryAbortRef.current === controller) {
-            primaryAbortRef.current = null
-          }
-
-          const normalizedPage = normalizeAsyncFacetPage(rawResult)
-          const nextPages = Object.freeze([normalizedPage.items])
-
+          if (!settleRequest()) return
+          const { items, ...pagination } = normalizeAsyncFacetPage(rawResult)
+          const data = { pages: Object.freeze([items]), ...pagination }
           if (cacheGenerationRef.current === startCacheGeneration) {
-            cache.set(normalizedQuery, {
-              pages: nextPages,
-              hasMore: normalizedPage.hasMore,
-              nextCursor: normalizedPage.nextCursor,
-              totalCount: normalizedPage.totalCount,
-              cachedAt: Date.now(),
-            })
+            cache.set(normalizedQuery, { ...data, cachedAt: Date.now() })
           }
-
           dispatch({
             type: "FETCH_SUCCESS",
             query: normalizedQuery,
             rawQuery,
-            pages: nextPages,
-            hasMore: normalizedPage.hasMore,
-            nextCursor: normalizedPage.nextCursor,
-            totalCount: normalizedPage.totalCount,
+            data,
           })
         },
         (error: unknown) => {
-          if (
-            controller.signal.aborted ||
-            requestIdRef.current !== currentRequestId ||
-            latestCacheRevisionRef.current !== startCacheRevision
-          ) {
-            return
-          }
-          if (primaryAbortRef.current === controller) {
-            primaryAbortRef.current = null
-          }
-
+          if (!settleRequest()) return
           dispatch({
             type: "FETCH_ERROR",
             error,
@@ -1200,9 +1115,9 @@ export function useAsyncFacetItems<
     const { enabled: isEnabled, state: currentState } = callbackStateRef.current
     if (
       !isEnabled ||
-      loadMoreInFlightRef.current ||
+      loadMoreAbortRef.current !== null ||
       !currentState.hasMore ||
-      (currentState.status !== "success" && currentState.status !== "empty") ||
+      !canPaginate(currentState) ||
       currentState.isLoadingMore
     ) {
       return
@@ -1211,7 +1126,6 @@ export function useAsyncFacetItems<
     const primaryRequestId = requestIdRef.current
     const currentLoadMoreId = loadMoreRequestIdRef.current + 1
     loadMoreRequestIdRef.current = currentLoadMoreId
-    loadMoreInFlightRef.current = true
     const startCacheGeneration = cacheGenerationRef.current
     const startCacheRevision = latestCacheRevisionRef.current
 
@@ -1227,75 +1141,44 @@ export function useAsyncFacetItems<
 
     dispatch({ type: "LOAD_MORE_START" })
 
-    let pending: Promise<AsyncFacetFetchResult<TItem, TCursor>>
-    try {
-      pending = Promise.resolve(
-        fetcherRef.current({
-          query: queryForPage,
-          rawQuery: rawQueryForPage,
-          signal: controller.signal,
-          cursor,
-          page: pageIndex,
-        }),
+    function settleRequest() {
+      if (
+        controller.signal.aborted ||
+        loadMoreRequestIdRef.current !== currentLoadMoreId ||
+        requestIdRef.current !== primaryRequestId ||
+        latestCacheRevisionRef.current !== startCacheRevision ||
+        loadMoreAbortRef.current !== controller
       )
-    } catch (syncError) {
-      pending = Promise.reject(syncError)
+        return false
+      loadMoreAbortRef.current = null
+      return true
     }
-
-    pending.then(
+    fetchPage(fetcherRef.current, {
+      query: queryForPage,
+      rawQuery: rawQueryForPage,
+      signal: controller.signal,
+      cursor,
+      page: pageIndex,
+    }).then(
       (rawResult) => {
-        if (
-          controller.signal.aborted ||
-          loadMoreRequestIdRef.current !== currentLoadMoreId ||
-          requestIdRef.current !== primaryRequestId ||
-          latestCacheRevisionRef.current !== startCacheRevision
-        ) {
-          return
+        if (!settleRequest()) return
+        const { items, totalCount, ...rest } =
+          normalizeAsyncFacetPage(rawResult)
+        const pagination = {
+          ...rest,
+          totalCount: totalCount ?? previousTotalCount,
         }
-        loadMoreInFlightRef.current = false
-        if (loadMoreAbortRef.current === controller) {
-          loadMoreAbortRef.current = null
-        }
-
-        const normalizedPage = normalizeAsyncFacetPage(rawResult)
-        const nextPages = Object.freeze([
-          ...existingPages,
-          normalizedPage.items,
-        ])
-        const nextTotalCount = normalizedPage.totalCount ?? previousTotalCount
-
         if (cacheGenerationRef.current === startCacheGeneration) {
           cache.set(queryForPage, {
-            pages: nextPages,
-            hasMore: normalizedPage.hasMore,
-            nextCursor: normalizedPage.nextCursor,
-            totalCount: nextTotalCount,
+            pages: Object.freeze([...existingPages, items]),
+            ...pagination,
             cachedAt: Date.now(),
           })
         }
-
-        dispatch({
-          type: "LOAD_MORE_SUCCESS",
-          pageItems: normalizedPage.items,
-          hasMore: normalizedPage.hasMore,
-          nextCursor: normalizedPage.nextCursor,
-          totalCount: nextTotalCount,
-        })
+        dispatch({ type: "LOAD_MORE_SUCCESS", pageItems: items, ...pagination })
       },
       (error: unknown) => {
-        if (
-          controller.signal.aborted ||
-          loadMoreRequestIdRef.current !== currentLoadMoreId ||
-          requestIdRef.current !== primaryRequestId ||
-          latestCacheRevisionRef.current !== startCacheRevision
-        ) {
-          return
-        }
-        loadMoreInFlightRef.current = false
-        if (loadMoreAbortRef.current === controller) {
-          loadMoreAbortRef.current = null
-        }
-
+        if (!settleRequest()) return
         dispatch({
           type: "LOAD_MORE_ERROR",
           error,

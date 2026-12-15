@@ -296,7 +296,6 @@ function useScrollProgressSubscription(
 
   const handleAmbientMetrics = useEffectEvent(applyMetrics)
 
-  // Ambient context subscription path
   useEffect(() => {
     if (!useAmbient || ambient === null) {
       return
@@ -509,19 +508,22 @@ const SCROLL_PROGRESS_BAR_STATE_MAPPING = {
   size: (value: ScrollProgressBarSize) => ({ "data-size": value }),
 }
 
-export interface ScrollProgressBarProps
-  extends
-    ScrollProgressConfigProps,
-    Omit<
-      useRender.ComponentProps<"div", ScrollProgressBarState>,
-      keyof ScrollProgressConfigProps
-    > {
-  /** Edge Direction along which the linear bar anchors (`"top"`, `"bottom"`, `"left"`, `"right"`). Defaults to `"top"`. */
+interface ScrollProgressTrackProps extends ScrollProgressConfigProps {
+  /** Edge Direction along which the bar anchors (`"top"`, `"bottom"`, `"left"`, `"right"`). Defaults to `"top"`. */
   readonly edge?: ScrollProgressEdge | undefined
   /** Flow positioning (`"sticky"` default on top/bottom, `"fixed"` default on left/right, or `"static"` inline). */
   readonly position?: ScrollProgressPosition | undefined
   /** Track thickness scale (`"xs"`, `"sm"`, `"md"`). Defaults to `"sm"`. */
   readonly size?: ScrollProgressBarSize | undefined
+}
+
+export interface ScrollProgressBarProps
+  extends
+    ScrollProgressTrackProps,
+    Omit<
+      useRender.ComponentProps<"div", ScrollProgressBarState>,
+      keyof ScrollProgressConfigProps
+    > {
   /** Optional class name applied to the inner GPU-scaled fill indicator. */
   readonly indicatorClassName?: string | undefined
 }
@@ -911,39 +913,24 @@ export function ScrollProgressRing({
   )
 }
 
-export type ScrollProgressSegmentsState = {
-  readonly edge: ScrollProgressEdge
-  readonly orientation: ScrollProgressOrientation
-  readonly position: ScrollProgressPosition
-  readonly size: ScrollProgressBarSize
+export type ScrollProgressSegmentsState = ScrollProgressBarState & {
   readonly segments: number
 }
 
 const SCROLL_PROGRESS_SEGMENTS_STATE_MAPPING = {
-  edge: (value: ScrollProgressEdge) => ({ "data-edge": value }),
-  orientation: (value: ScrollProgressOrientation) => ({
-    "data-orientation": value,
-  }),
-  position: (value: ScrollProgressPosition) => ({ "data-position": value }),
-  size: (value: ScrollProgressBarSize) => ({ "data-size": value }),
+  ...SCROLL_PROGRESS_BAR_STATE_MAPPING,
   segments: (value: number) => ({ "data-segments": String(value) }),
 }
 
 export interface ScrollProgressSegmentsProps
   extends
-    ScrollProgressConfigProps,
+    ScrollProgressTrackProps,
     Omit<
       useRender.ComponentProps<"div", ScrollProgressSegmentsState>,
       keyof ScrollProgressConfigProps
     > {
   /** Number of visual track segments (`2`–`24`). Defaults to `5`. */
   readonly segments?: number | undefined
-  /** Edge Direction along which the segmented bar anchors (`"top"`, `"bottom"`, `"left"`, `"right"`). Defaults to `"top"`. */
-  readonly edge?: ScrollProgressEdge | undefined
-  /** Flow positioning (`"sticky"` default on top/bottom, `"fixed"` default on left/right, or `"static"` inline). */
-  readonly position?: ScrollProgressPosition | undefined
-  /** Track thickness scale (`"xs"`, `"sm"`, `"md"`). Defaults to `"sm"`. */
-  readonly size?: ScrollProgressBarSize | undefined
   /** Optional class name applied to each segment track. */
   readonly trackClassName?: string | undefined
   /** Optional class name applied to each segment's GPU-scaled fill indicator. */

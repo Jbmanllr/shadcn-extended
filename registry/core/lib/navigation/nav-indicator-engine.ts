@@ -121,6 +121,17 @@ const CSS_VAR_PROPS = [CSS_VAR_X, CSS_VAR_Y, CSS_VAR_W, CSS_VAR_H] as const
 const ATTR_VISIBLE = "data-indicator-visible"
 const ATTR_INSTANT = "data-indicator-instant"
 
+function skipQuotedString(selector: string, start: number) {
+  const quote = selector[start]
+  let i = start + 1
+  while (i < selector.length) {
+    const c = selector[i++]
+    if (c === "\\") i++
+    else if (c === quote) break
+  }
+  return i
+}
+
 function collectSelectorObservedAttributes(
   selector: string,
   attributes: Set<string>,
@@ -134,19 +145,7 @@ function collectSelectorObservedAttributes(
       continue
     }
     if (ch === '"' || ch === "'") {
-      const quote = ch
-      i += 1
-      while (i < len) {
-        const q = selector[i]
-        if (q === "\\") {
-          i += 2
-          continue
-        }
-        i += 1
-        if (q === quote) {
-          break
-        }
-      }
+      i = skipQuotedString(selector, i)
       continue
     }
     if (ch === "[") {
@@ -200,19 +199,7 @@ function collectSelectorObservedAttributes(
           continue
         }
         if (c === '"' || c === "'") {
-          const quote = c
-          i += 1
-          while (i < len) {
-            const q = selector[i]
-            if (q === "\\") {
-              i += 2
-              continue
-            }
-            i += 1
-            if (q === quote) {
-              break
-            }
-          }
+          i = skipQuotedString(selector, i)
           continue
         }
         i += 1
@@ -246,6 +233,11 @@ function deriveMutationAttributeFilter(
   return [...attributes]
 }
 
+function axisScale(size: number, offset: number | undefined) {
+  const factor = offset !== undefined && offset > 0 ? size / offset : 1
+  return Number.isFinite(factor) && factor > 0 ? factor : 1
+}
+
 /**
  * Measures an item's subpixel bounding box relative to `container`'s
  * padding-box (`clientLeft`/`clientTop` subtracted, `scrollLeft`/`scrollTop`
@@ -262,22 +254,8 @@ export function measureNavIndicatorRect(
     return null
   }
   const containerRect = container.getBoundingClientRect()
-  const rawHorizontalFactor =
-    container.offsetWidth !== undefined && container.offsetWidth > 0
-      ? containerRect.width / container.offsetWidth
-      : 1
-  const rawVerticalFactor =
-    container.offsetHeight !== undefined && container.offsetHeight > 0
-      ? containerRect.height / container.offsetHeight
-      : 1
-  const horizontalFactor =
-    Number.isFinite(rawHorizontalFactor) && rawHorizontalFactor > 0
-      ? rawHorizontalFactor
-      : 1
-  const verticalFactor =
-    Number.isFinite(rawVerticalFactor) && rawVerticalFactor > 0
-      ? rawVerticalFactor
-      : 1
+  const horizontalFactor = axisScale(containerRect.width, container.offsetWidth)
+  const verticalFactor = axisScale(containerRect.height, container.offsetHeight)
 
   const rawX =
     (itemRect.left - containerRect.left) / horizontalFactor -
@@ -895,7 +873,6 @@ export function createNavIndicatorController(
     }
   }
 
-  // Initial evaluation (e.g. activePolicy === "rest", already-open popup, or already focus-visible).
   evaluate(true)
 
   return {

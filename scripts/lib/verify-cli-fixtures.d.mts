@@ -1,22 +1,83 @@
-import type {
-  FixtureConfig,
-  IsolatedCapabilityFixtureSpec,
-  RequiredCssRuleSpec,
-  TargetRegistryItems,
-  ZeroDepBarHookSpec,
-} from "../verify-cli-install.mjs"
+export interface TargetRegistryItems {
+  readonly overlays: readonly string[]
+  readonly hooks: readonly string[]
+  readonly demos: readonly string[]
+  readonly styles: readonly string[]
+  readonly allTargetNames: readonly string[]
+}
+
+export interface RequiredCssRuleSpec {
+  readonly atRules?: readonly string[] | undefined
+  readonly selector: string
+  readonly declarations?: Readonly<Record<string, string>> | undefined
+}
+
+export interface FixtureConfig {
+  readonly componentsJson: {
+    readonly $schema: string
+    readonly style: string
+    readonly rsc: boolean
+    readonly tsx: boolean
+    readonly tailwind: Record<string, unknown>
+    readonly iconLibrary: string
+    readonly rtl: boolean
+    readonly aliases: {
+      readonly components: string
+      readonly utils: string
+      readonly ui: string
+      readonly lib: string
+      readonly hooks: string
+    }
+    readonly menuColor: string
+    readonly menuAccent: string
+    readonly registries: Record<string, unknown>
+  }
+  readonly tsconfigJson: {
+    readonly compilerOptions: {
+      readonly paths: Record<string, string[]>
+      readonly [key: string]: unknown
+    }
+    readonly include: string[]
+  }
+}
+
+type InstallBatch = readonly [string, ...string[]]
+
+export interface IsolatedCapabilityFixtureSpec {
+  readonly name: string
+  readonly installSteps: readonly [InstallBatch, ...InstallBatch[]]
+  readonly itemKind?: "ui" | "hook" | "style" | undefined
+  readonly style?: string | undefined
+  readonly aliasMode?: "standard" | "tilde" | undefined
+  readonly requiredBasenames: readonly string[]
+  readonly forbiddenBasenames: readonly string[]
+  readonly forbidIconImportsInBasenames?: readonly string[] | undefined
+  readonly requiredPackageJsonDeps?: readonly string[] | undefined
+  readonly forbidPackageJsonDeps?: readonly string[] | undefined
+  readonly requiredCssRules?: readonly RequiredCssRuleSpec[] | undefined
+  readonly forbiddenCssSelectors?: readonly string[] | undefined
+  readonly includeBaseShadcnDeps?: boolean | undefined
+  readonly initialCss?: string | undefined
+  readonly expectZeroNewFiles?: boolean | undefined
+  readonly expectUnchangedPackages?: boolean | undefined
+  readonly expectManualCssParity?: boolean | undefined
+  readonly installHostIconLibraryForTypecheck?: boolean | undefined
+  readonly smokeSourceFactory?: SmokeSourceFactory | undefined
+}
+
+export type SmokeSourceFactory = (
+  componentsJson: FixtureConfig["componentsJson"],
+) => string
+
+export interface ZeroDepBarHookSpec {
+  readonly itemName: string
+  readonly files: readonly string[]
+  readonly peerFiles: readonly string[]
+}
 
 export function createZeroDepBarHookSpecs(registryObj: {
   readonly items: readonly Record<string, unknown>[]
 }): readonly ZeroDepBarHookSpec[]
-
-export function buildAdaptiveDialogSheetCssSmokeSource(
-  componentsJson: FixtureConfig["componentsJson"],
-): string
-
-export function buildDrawerKeyboardShellSmokeSource(
-  componentsJson: FixtureConfig["componentsJson"],
-): string
 
 export function validateInstalledConsumerCss(
   cssSource: string,
@@ -25,60 +86,6 @@ export function validateInstalledConsumerCss(
     readonly forbiddenCssSelectors?: readonly string[] | undefined
   },
 ): string[]
-
-export function buildMenuListSmokeSource(
-  componentsJson: FixtureConfig["componentsJson"],
-): string
-
-export function buildNavListSmokeSource(
-  componentsJson: FixtureConfig["componentsJson"],
-): string
-
-export function buildPatternsSmokeSource(): string
-
-export function buildNavbarSmokeSource(
-  componentsJson: FixtureConfig["componentsJson"],
-): string
-
-export function buildNavbarNavListSmokeSource(
-  componentsJson: FixtureConfig["componentsJson"],
-): string
-
-export function buildTimePickerSmokeSource(
-  componentsJson: FixtureConfig["componentsJson"],
-): string
-
-export function buildTimeRangePickerSmokeSource(
-  componentsJson: FixtureConfig["componentsJson"],
-): string
-
-export function buildActionBarSmokeSource(
-  componentsJson: FixtureConfig["componentsJson"],
-): string
-
-export function buildCornerMarksSmokeSource(
-  componentsJson: FixtureConfig["componentsJson"],
-): string
-
-export function buildContainerSmokeSource(
-  componentsJson: FixtureConfig["componentsJson"],
-): string
-
-export function buildSectionSmokeSource(
-  componentsJson: FixtureConfig["componentsJson"],
-): string
-
-export function buildGridSmokeSource(
-  componentsJson: FixtureConfig["componentsJson"],
-): string
-
-export function buildGridIntersectionsSmokeSource(
-  componentsJson: FixtureConfig["componentsJson"],
-): string
-
-export function buildDateTimePickerSmokeSource(
-  componentsJson: FixtureConfig["componentsJson"],
-): string
 
 export function buildIsolatedCapabilityFixtures(options: {
   readonly targets: Omit<TargetRegistryItems, "styles"> & {

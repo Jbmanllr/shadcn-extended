@@ -28,7 +28,6 @@ import {
   resolveTransitiveRegistryGraph,
   validateCapabilityIsolation,
 } from "../../../../scripts/lib/capability-isolation.mjs"
-import { parseWithParents } from "../../../../scripts/lib/css-invariants-ast.mjs"
 import { validateSplitSurfaceCssGovernance } from "../../../../scripts/lib/css-invariants-surfaces.mjs"
 import {
   validateManifestCssMirrorSync,
@@ -36,6 +35,7 @@ import {
   validateTemporalImports,
 } from "../../../../scripts/lib/governance-invariants.mjs"
 import {
+  parseWithParents,
   ROOT_DIR,
   SOURCE_EXTENSIONS_RE,
   toPosixPath,

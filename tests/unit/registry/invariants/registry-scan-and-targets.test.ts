@@ -12,6 +12,7 @@ import {
 import { validateCapabilityIsolation } from "../../../../scripts/lib/capability-isolation.mjs"
 import {
   extractImportSpecifiers,
+  normalizeRegistryDependencyName,
   ROOT_DIR,
 } from "../../../../scripts/lib/registry-scan.mjs"
 import { withTempDir } from "../../../setup/registry-test-helpers"
@@ -230,6 +231,18 @@ describe("ImportTypeNode extraction, flat target validation, and URL registryDep
       )
       expect(validErrors).toEqual([])
     })
+  })
+
+  it("keeps malformed URL references distinct from published and checked-in dependency names", () => {
+    expect(
+      normalizeRegistryDependencyName("Jbmanllr/shadcn-extended/grid.json"),
+    ).toBe("grid")
+    expect(
+      normalizeRegistryDependencyName("https://example.test/r/grid.json?q=1"),
+    ).toBe("grid")
+    expect(
+      normalizeRegistryDependencyName("https://[invalid/r/grid.json"),
+    ).toBe("https://[invalid/r/grid")
   })
 
   it("rejects arbitrary HTTP(S) registryDependencies in checked-in source manifests while allowing matching built URL prefixes", () => {

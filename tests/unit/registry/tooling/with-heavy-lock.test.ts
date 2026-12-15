@@ -266,6 +266,37 @@ describe.concurrent(
       })
     })
 
+    it("removes a partially written lock and reports the write failure without starting the command", async () => {
+      await withLockTestSandbox(async ({ makeTempDir, trackLockFile }) => {
+        const cwd = makeTempDir("heavy-lock-write-")
+        const lockFile = trackLockFile(resolveLockFilePath(cwd))
+        const preload = path.join(cwd, "fail-write.mjs")
+        fs.writeFileSync(
+          preload,
+          `
+          import fs from "node:fs"
+          const write = fs.writeSync
+          fs.writeSync = (fd, ...args) => {
+            if (fd <= 2) return write(fd, ...args)
+            write(fd, "{")
+            throw new Error("lock write failed")
+          }
+        `,
+        )
+        const result = await runHeavyLock(
+          ["--", process.execPath, "-e", 'process.stdout.write("started")'],
+          {
+            cwd,
+            env: { NODE_OPTIONS: `--import=${pathToFileURL(preload).href}` },
+          },
+        )
+        expect(result.code).toBe(1)
+        expect(result.stderr).toContain("lock write failed")
+        expect(result.stdout).toBe("")
+        expect(fs.existsSync(lockFile)).toBe(false)
+      })
+    })
+
     it("reclaims a stale lock left behind by a dead PID", async () => {
       await withLockTestSandbox(async ({ makeTempDir, trackLockFile }) => {
         const cwd = makeTempDir("heavy-lock-stale-")

@@ -25,9 +25,9 @@ import {
 } from "../../../scripts/lib/registry-scan.mjs"
 import {
   buildIsolatedCapabilityFixtures,
-  collectTargetRegistryItems,
   validateInstalledConsumerCss,
-} from "../../../scripts/verify-cli-install.mjs"
+} from "../../../scripts/lib/verify-cli-fixtures.mjs"
+import { collectTargetRegistryItems } from "../../../scripts/verify-cli-install.mjs"
 
 const PATTERNS_REL = "registry/shadcn/styles/patterns.manifest.json"
 const HATCHED_SELECTOR =
@@ -273,7 +273,7 @@ describe("patterns registry:style manifest, isolation & stylesheet parity (#457)
     })
     const patternsFixture = fixtures.find((f) => f.name === "patterns-standard")
     expect(patternsFixture).toBeDefined()
-    expect(patternsFixture?.itemName).toBe("patterns")
+    expect(patternsFixture?.installSteps).toEqual([["patterns"]])
     expect(patternsFixture?.itemKind).toBe("style")
     expect(patternsFixture?.includeBaseShadcnDeps).toBe(false)
     expect(patternsFixture?.expectZeroNewFiles).toBe(true)

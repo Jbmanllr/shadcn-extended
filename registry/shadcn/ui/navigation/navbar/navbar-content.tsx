@@ -18,6 +18,7 @@ import {
   getNavbarSurfaceTransformClass,
 } from "@/components/ui/shadcn-extended/navbar-backdrop"
 import {
+  getNavbarContentState,
   MINIMIZED_SLOT_HIDE_CLASSES,
   NAVBAR_CONTENT_STATE_MAPPING,
   NavbarContentScopeContext,
@@ -33,11 +34,8 @@ import {
   getBarEdgeOffsetValue,
   type BarBorder,
   type BarChrome,
-  type BarDensity,
-  type BarEdgeOffset,
   type BarFill,
   type BarFlow,
-  type BarItemDisplay,
   type BarOrientation,
   type BarRailMode,
   type BarShadow,
@@ -124,22 +122,7 @@ function NavbarBackdropLayers({
   )
 }
 
-export type NavbarContentState = {
-  readonly edge: EdgeDirection
-  readonly orientation: BarOrientation
-  readonly chrome: BarChrome
-  readonly fill: BarFill
-  readonly border: BarBorder
-  readonly shadow: BarShadow
-  readonly edgeOffset: BarEdgeOffset
-  readonly density: BarDensity | undefined
-  readonly itemDisplay: BarItemDisplay
-  readonly railMode: BarRailMode | undefined
-  readonly scrolled: boolean
-  readonly retracted: boolean
-  readonly minimized: boolean
-  readonly hidden: boolean
-}
+export type NavbarContentState = ReturnType<typeof getNavbarContentState>
 
 export type NavbarContentProps = useRender.ComponentProps<
   "div",
@@ -226,22 +209,7 @@ export function NavbarContent({
     onTransitionComplete: notifyContentHidingSettled,
   })
 
-  const state: NavbarContentState = {
-    edge: layout.edge,
-    orientation: layout.orientation,
-    chrome: scroll.chrome,
-    fill: scroll.fill,
-    border: scroll.border,
-    shadow: scroll.shadow,
-    edgeOffset: scroll.edgeOffset,
-    density: scroll.density,
-    itemDisplay: scroll.itemDisplay,
-    railMode: layout.railMode,
-    scrolled: scroll.scrolled,
-    retracted: scroll.retracted,
-    minimized: scroll.minimized,
-    hidden: scroll.hidden,
-  }
+  const state = getNavbarContentState(layout, scroll)
 
   const mergedStyle: NavbarTokenStyle = {
     "--navbar-edge-offset": getBarEdgeOffsetValue(scroll.edgeOffset),
@@ -459,7 +427,6 @@ function getSiblingAccessoryPlacementClass(
     return "row-start-2 col-start-3 ms-2 self-center"
   }
 
-  // Horizontal orientation (top / bottom)
   if (placement === "leading") {
     return "row-start-2 col-start-1 me-2 self-center"
   }
@@ -470,7 +437,6 @@ function getSiblingAccessoryPlacementClass(
     return "row-start-3 col-span-full mt-2"
   }
 
-  // placement === "above"
   const inlineCollapseClass =
     edge === "bottom" && minimizeBehavior === "auto"
       ? "data-[minimized]:row-start-2 data-[minimized]:col-start-3 data-[minimized]:col-end-4 data-[minimized]:mb-0 data-[minimized]:ms-2 data-[minimized]:w-auto data-[minimized]:self-center"

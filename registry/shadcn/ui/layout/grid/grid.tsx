@@ -31,11 +31,11 @@ import {
   EMPTY_INTERVAL_MAP,
   partitionAxisGuideIntervals,
   planGridClipping,
-  type GridCellCutAssignment,
 } from "@/components/ui/shadcn-extended/grid-clipping"
 import {
   collectGridDeclarations,
   mapDirectTree,
+  type GridResponsiveCellDescriptor,
 } from "@/components/ui/shadcn-extended/grid-geometry"
 import {
   GridGuidesLayer,
@@ -110,32 +110,12 @@ export {
 
 type GridCssVars = CSSProperties & Record<`--_${string}`, string>
 
-function transformDirectCell(
+function releaseInvalidStarts(
   element: ReactElement,
-  mode: GridResponsiveMode,
+  { colStart, rowStart }: GridResponsiveCellDescriptor,
   resolvedColumns: ResolvedResponsive<number>,
   orderedModeKeys: readonly string[],
-  cellIndex: number,
-  cutAssignments: ReadonlyMap<number, GridCellCutAssignment>,
-): ReactElement {
-  const props = element.props as {
-    readonly colStart?: unknown
-    readonly rowStart?: unknown
-  }
-
-  const colStart = resolveResponsiveStart(
-    props.colStart,
-    "colStart",
-    [mode],
-    true,
-  )
-  const rowStart = resolveResponsiveStart(
-    props.rowStart,
-    "rowStart",
-    [mode],
-    true,
-  )
-
+) {
   const tierSet = new Set<string>([
     ...resolvedColumns.tierKeys,
     ...colStart.tierKeys,
@@ -172,38 +152,19 @@ function transformDirectCell(
     }
   }
 
-  const assignment = cutAssignments.get(cellIndex)
-
-  if (!hasOutOfRange && assignment === undefined) {
-    return element
+  if (!hasOutOfRange) return
+  const props = element.props as {
+    readonly colStart?: unknown
+    readonly rowStart?: unknown
   }
+  // Emit any dev warnings for invalid entries in colStart/rowStart once before
+  // substituting clean released values on the cloned element.
+  resolveResponsiveStart(props.colStart, "colStart", ["container", "viewport"])
+  resolveResponsiveStart(props.rowStart, "rowStart", ["container", "viewport"])
 
-  const updates: Record<string, unknown> = {}
-  if (hasOutOfRange) {
-    // Emit any dev warnings for invalid entries in colStart/rowStart once before
-    // substituting clean released values on the cloned element.
-    resolveResponsiveStart(props.colStart, "colStart", [
-      "container",
-      "viewport",
-    ])
-    resolveResponsiveStart(props.rowStart, "rowStart", [
-      "container",
-      "viewport",
-    ])
-
-    if (allOutOfRange || relevantTiers.length === 0) {
-      updates.colStart = "auto"
-      updates.rowStart = "auto"
-    } else {
-      updates.colStart = effColByTier
-      updates.rowStart = effRowByTier
-    }
-  }
-  if (assignment !== undefined) {
-    updates.__gridCut = assignment
-  }
-
-  return cloneElement(element, updates)
+  return allOutOfRange
+    ? { colStart: "auto", rowStart: "auto" }
+    : { colStart: effColByTier, rowStart: effRowByTier }
 }
 
 /**
@@ -331,29 +292,32 @@ export function Grid<
   let cellsProcessedChildren = children
   if (updatePlacement || protectCells) {
     let directCellIndex = 0
+    let descriptorIndex = 0
     cellsProcessedChildren = mapDirectTree(children, (el) => {
-      if (el.type !== GridCell) {
-        return el
+      if (el.type !== GridCell) return el
+      const assignment = clippingPlan.cellAssignments.get(directCellIndex++)
+      let placement
+      if (declarations.hasOutOfRangeStart) {
+        // Only the geometry list counts text, ordinary elements and opaque groups.
+        while (!declarations.cells[descriptorIndex].isDirectCell)
+          descriptorIndex++
+        placement = releaseInvalidStarts(
+          el,
+          declarations.cells[descriptorIndex++],
+          resolvedColumns,
+          orderedModeKeys,
+        )
       }
-      const idx = directCellIndex
-      directCellIndex += 1
-      const cell = updatePlacement
-        ? transformDirectCell(
-            el,
-            resolvedResponsive,
-            resolvedColumns,
-            orderedModeKeys,
-            idx,
-            clippingPlan.cellAssignments,
-          )
-        : el
+      if (!placement && !assignment && !protectCells) return el
+      const updates: Record<string, unknown> = { ...placement }
+      if (assignment) updates.__gridCut = assignment
       // Only cells hidden inside an opaque group can supply the fallback
       // row anchors. Direct declarations keep their own pseudo-elements.
-      if (!protectCells) return cell
-      const direct = cell as ReactElement<{ className?: string }>
-      return cloneElement(direct, {
-        className: cn(direct.props.className, "_grid-direct"),
-      })
+      if (protectCells) {
+        const { className } = el.props as { className?: string }
+        updates.className = cn(className, "_grid-direct")
+      }
+      return cloneElement(el, updates)
     })
   }
 

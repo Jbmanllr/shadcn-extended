@@ -21,7 +21,7 @@ export {
   type GridStartValue,
 }
 
-export const GRID_ELEMENTS = [
+export const GRID_ELEMENTS = Object.freeze([
   "div",
   "section",
   "article",
@@ -31,11 +31,15 @@ export const GRID_ELEMENTS = [
   "main",
   "nav",
   "form",
-] as const
+] as const)
 
 export type GridElement = (typeof GRID_ELEMENTS)[number]
 
-export const GRID_CELL_ELEMENTS = [...GRID_ELEMENTS, "a", "button"] as const
+export const GRID_CELL_ELEMENTS = Object.freeze([
+  ...GRID_ELEMENTS,
+  "a",
+  "button",
+] as const)
 
 export type GridCellElement = (typeof GRID_CELL_ELEMENTS)[number]
 
@@ -188,43 +192,12 @@ export type GridCellProps<
   GridCellPlacementProps<M> &
   (T extends "a" ? { readonly href: string } : unknown)
 
-const GRID_ELEMENT_BY_NAME: Readonly<Record<string, GridElement>> = {
-  div: "div",
-  section: "section",
-  article: "article",
-  aside: "aside",
-  header: "header",
-  footer: "footer",
-  main: "main",
-  nav: "nav",
-  form: "form",
-}
-
-const GRID_CELL_ELEMENT_BY_NAME: Readonly<Record<string, GridCellElement>> = {
-  ...GRID_ELEMENT_BY_NAME,
-  a: "a",
-  button: "button",
-}
-
-const CORNER_MARKS_FINISH_SET: ReadonlySet<string> = new Set(
-  CORNER_MARKS_FINISHES,
-)
-
 export function resolveGridElement(value: unknown): GridElement {
-  if (typeof value === "string" && Object.hasOwn(GRID_ELEMENT_BY_NAME, value)) {
-    return GRID_ELEMENT_BY_NAME[value]
-  }
-  return "div"
+  return GRID_ELEMENTS.find((tag) => tag === value) ?? "div"
 }
 
 export function resolveGridCellElement(value: unknown): GridCellElement {
-  if (
-    typeof value === "string" &&
-    Object.hasOwn(GRID_CELL_ELEMENT_BY_NAME, value)
-  ) {
-    return GRID_CELL_ELEMENT_BY_NAME[value]
-  }
-  return "div"
+  return GRID_CELL_ELEMENTS.find((tag) => tag === value) ?? "div"
 }
 
 export function resolveGridFrame(
@@ -301,10 +274,7 @@ export function resolveGridCornerMarks(
   if (value === true) {
     return "crosshair"
   }
-  if (typeof value === "string" && CORNER_MARKS_FINISH_SET.has(value)) {
-    return value as CornerMarksFinish
-  }
-  return undefined
+  return CORNER_MARKS_FINISHES.find((finish) => finish === value)
 }
 
 export function resolveGridCellPattern(

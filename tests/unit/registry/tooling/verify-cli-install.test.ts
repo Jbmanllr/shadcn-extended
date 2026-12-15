@@ -33,26 +33,30 @@ import {
   buildAdaptiveDialogSheetCssSmokeSource,
   buildDateTimePickerSmokeSource,
   buildDrawerKeyboardShellSmokeSource,
-  buildIsolatedCapabilityFixtures,
   buildMenuListSmokeSource,
   buildNavbarNavListSmokeSource,
   buildNavbarSmokeSource,
   buildNavListSmokeSource,
   buildTimePickerSmokeSource,
   buildTimeRangePickerSmokeSource,
+} from "../../../../scripts/lib/verify-cli-smoke-sources.mjs"
+import {
+  buildIsolatedCapabilityFixtures,
+  createZeroDepBarHookSpecs,
+  validateInstalledConsumerCss,
+} from "../../../../scripts/lib/verify-cli-fixtures.mjs"
+import {
   collectAllowedHostExtendedBasenames,
   collectPrecustomizedHostPrimitives,
   collectTargetRegistryItems,
   createFixtureConfig,
   findForbiddenInstalledPackages,
   findUnrewrittenAliasImports,
-  getZeroDepBarHookSpecs,
   indexInstalledFilesByBasename,
   parseVerifyCliArgs,
   runCommandOrThrow,
   scaffoldPrecustomizedHostPrimitives,
   startLoopbackRegistryServer,
-  validateInstalledConsumerCss,
   verifyBuiltCapabilityIsolation,
 } from "../../../../scripts/verify-cli-install.mjs"
 
@@ -421,11 +425,10 @@ describe("verify-cli-install helpers", () => {
   })
 
   it("plans t2 vs multi-style isolated capability fixtures for ZERO_DEP_BAR_HOOK_SPECS, isolated menu-list/nav-list/navbar, and combined navbar + nav-list without @/ leaks", () => {
-    expect(getZeroDepBarHookSpecs().map((spec) => spec.itemName)).toEqual([
-      "use-scroll-state",
-      "use-nav-indicator",
-      "use-virtual-keyboard",
-    ])
+    const registryObj = assembleRegistryObject()
+    expect(
+      createZeroDepBarHookSpecs(registryObj).map((spec) => spec.itemName),
+    ).toEqual(["use-scroll-state", "use-nav-indicator", "use-virtual-keyboard"])
 
     const targets = {
       overlays: ["menu-list", "nav-list", "navbar", "scroll-progress"],
@@ -452,6 +455,7 @@ describe("verify-cli-install helpers", () => {
     }
 
     const t2Fixtures = buildIsolatedCapabilityFixtures({
+      registryObj,
       targets,
       mode: "t2",
       tier: 3,
@@ -559,7 +563,7 @@ describe("verify-cli-install helpers", () => {
     ]) {
       const combined = t2Fixtures.find((f) => f.name === expectedCombinedName)
       expect(combined, `Missing ${expectedCombinedName}`).toBeDefined()
-      expect(combined?.itemNames).toEqual(["navbar", "nav-list"])
+      expect(combined?.installSteps).toEqual([["navbar", "nav-list"]])
       expect(combined?.forbiddenBasenames).toEqual(
         expect.arrayContaining(["use-input-capability.ts", "sidebar.tsx"]),
       )
@@ -573,6 +577,7 @@ describe("verify-cli-install helpers", () => {
     }
     expect(
       buildIsolatedCapabilityFixtures({
+        registryObj,
         targets: emptyTargets,
         mode: "t2",
         tier: 1,
@@ -580,6 +585,7 @@ describe("verify-cli-install helpers", () => {
     ).toEqual([])
 
     const multiStyleFixtures = buildIsolatedCapabilityFixtures({
+      registryObj,
       targets,
       mode: "multi-style",
       tier: 3,
@@ -589,7 +595,7 @@ describe("verify-cli-install helpers", () => {
       "base-vega",
     ])
     for (const fixture of multiStyleFixtures) {
-      expect(fixture.itemNames).toEqual(["navbar", "nav-list"])
+      expect(fixture.installSteps).toEqual([["navbar", "nav-list"]])
       expect(fixture.forbiddenBasenames).toEqual(
         expect.arrayContaining(["use-input-capability.ts", "sidebar.tsx"]),
       )
@@ -692,6 +698,7 @@ describe("verify-cli-install helpers", () => {
       expect(lineCount, `${relPath} exceeded 1,500 lines`).toBeLessThan(1500)
     }
 
+    const registryObj = assembleRegistryObject()
     const pickerTargets = {
       overlays: [
         "time-picker",
@@ -716,6 +723,7 @@ describe("verify-cli-install helpers", () => {
     }
 
     const t2Fixtures = buildIsolatedCapabilityFixtures({
+      registryObj,
       targets: pickerTargets,
       mode: "t2",
       tier: 2,
@@ -727,7 +735,12 @@ describe("verify-cli-install helpers", () => {
       "date-picker",
       "date-range-picker",
     ]) {
-      const fixture = t2Fixtures.find((f) => f.itemName === item)
+      const fixture = t2Fixtures.find(
+        (f) =>
+          f.installSteps.length === 1 &&
+          f.installSteps[0].length === 1 &&
+          f.installSteps[0][0] === item,
+      )
       expect(fixture?.requiredBasenames).toContain(item + ".tsx")
       expect(fixture?.forbidPackageJsonDeps).toContain("react-day-picker")
     }
@@ -812,6 +825,7 @@ describe("verify-cli-install helpers", () => {
 
     // T3 multi-style: time-picker & date-time-picker (base-vega)
     const t3Fixtures = buildIsolatedCapabilityFixtures({
+      registryObj,
       targets: pickerTargets,
       mode: "multi-style",
       tier: 2,
@@ -948,8 +962,10 @@ describe("verify-cli-install helpers", () => {
   })
 
   it("plans isolated CLI capability fixtures for action-bar, use-staged-value, and navbar", () => {
-    const targets = collectTargetRegistryItems(assembleRegistryObject())
+    const registryObj = assembleRegistryObject()
+    const targets = collectTargetRegistryItems(registryObj)
     const fixtures = buildIsolatedCapabilityFixtures({
+      registryObj,
       targets,
       mode: "t2",
     })
@@ -1393,10 +1409,8 @@ describe("verify-cli-install helpers", () => {
         zeroDrawerFixture,
         `Missing adaptive-dialog-sheet-css-${aliasMode}`,
       ).toBeDefined()
-      expect(zeroDrawerFixture?.itemNames).toEqual([
-        "adaptive",
-        "use-adaptive-overlay",
-        "adaptive-overlay-css",
+      expect(zeroDrawerFixture?.installSteps).toEqual([
+        ["adaptive", "use-adaptive-overlay", "adaptive-overlay-css"],
       ])
       expect(zeroDrawerFixture?.includeBaseShadcnDeps).toBe(false)
       expect(zeroDrawerFixture?.requiredBasenames).toEqual(
@@ -1434,8 +1448,10 @@ describe("verify-cli-install helpers", () => {
         drawerShellFixture,
         `Missing drawer-keyboard-shell-${aliasMode}`,
       ).toBeDefined()
-      expect(drawerShellFixture?.itemName).toBe("drawer-keyboard-shell")
-      expect(drawerShellFixture?.itemNames).toBeUndefined()
+      expect(drawerShellFixture?.installSteps[0]).toEqual([
+        "drawer-keyboard-shell",
+      ])
+      expect(drawerShellFixture?.installSteps).toHaveLength(1)
       expect(drawerShellFixture?.requiredBasenames).toEqual(
         expect.arrayContaining([
           "drawer-keyboard-shell.tsx",
