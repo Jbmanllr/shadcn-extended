@@ -13,7 +13,7 @@ The [map](../architecture.md) describes where changes belong. This log tracks wo
 
 The independent graph audit checked strongly connected components and self-loops. TypeScript resolution agreed with the source inventory. Drawer Keyboard Shell and the Drilldown demo install the overlay style. Grid and the Container demo install patterns. These four edges explain why deriving all installation dependencies from imports would lose functionality.
 
-## Optimization task pool
+## Optimization task pool · closed
 
 | Area          | Work                                                                                                  | Evidence required                                                                        |
 | ------------- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
@@ -75,7 +75,7 @@ At `7fe219f9` the scan found 615 modules and 2,312 local edges after generation.
 
 ### Independent review
 
-- **Standards.** Asserted glob arguments could both hide a cycle and add an edge for a raw view. Vite’s case sensitivity and key-only expansion also differed from the scanner. `628bceba` aligned 24 cases with Vite 8.4.0, using its already locked matcher. An independent CLI fixture confirmed the cycle and excluded the raw view. A further check found that qualified and nested key-only calls could still add a false edge.
+- **Standards.** Asserted glob arguments could both hide a cycle and add an edge for a raw view. Vite’s case sensitivity and key-only expansion also differed from the scanner. `628bceba` aligned 24 cases with Vite 8.4.0, using its already locked matcher. An independent CLI fixture confirmed the cycle and excluded the raw view. A further check found that qualified and nested key-only calls could still add a false edge. `97a94690` fixed both false cycles while preserving executable fallback imports. All 43 comparisons with Vite passed. A fresh reviewer confirmed both corrections.
 - **Objective.** Three Studio generators handled the numeric Breakpoint name separately. Adding Core’s documented `3xl` example in memory broke five of 34 snippets. `eac8590f` shared the Resolution Cascade property formatter. All 34 generated outputs stayed byte-identical with the shipped tiers and all 34 parsed with the extension. The extension remained in the test setup.
 - A fresh review compared another 3,000 complete Grid intersection snapshots against the prior implementation. All matched. The review found no other issues in pointer handling, paint samples or the local docs changes.
 
@@ -85,3 +85,25 @@ At `7fe219f9` the scan found 615 modules and 2,312 local edges after generation.
 - Small environment predicates and listener loops can be local to separately installed items. A shared module would add dependencies without owning the stores’ different lifetimes.
 - Facet query retries replace a result set. Pagination retries extend one. Bookmarks retain a snapshot on a failed read while package manager preferences reread storage. A uniform retry or storage abstraction would erase these policies.
 - The static site publishes files without a database, account service or application authorization layer. CI owns credentials. Runtime diagnostics, build failures and preview messages have separate audiences.
+
+## Final inventory
+
+| Check               | Result at `97a94690`                                                                                                                                                                                                                       |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Source dependencies | A clean archive contained 613 modules and 2,251 local edges. Preparing docs produced 616 modules and 2,316 edges, including all 28 demo imports. Both scans were acyclic. TypeScript resolution agreed with all the literal sites checked. |
+| Installation        | 97 unchanged item records, 132 owned files, 173 internal, 105 stock and 79 npm edges. No cycles, unowned registry files or missing declarations. The four CSS-only dependencies are unchanged.                                             |
+| Public interfaces   | Compared 695 exports of 42 public UI, provider and hook entry points. TypeScript printed three Bar aliases as literal unions. All values matched. A separate comparison matched 384 supported Grid server renders byte for byte.           |
+| Repetition          | The starting method found 80 repeated function bodies and 681 overlapping windows across 546 files. Of the 80 bodies, 57 were confined to tests, ten to the registry and seven to the site. Six crossed those groups or involved tools.    |
+| Dependency changes  | Declared the existing locked versions of `yaml` and `picomatch` as root development dependencies. Frozen installation and the supply-chain check passed. No new package resolutions or consumer dependencies.                              |
+
+The duplicate scan counts matching text. The remaining cross-file groups include render fixtures, complete copyable examples, isolated stores, environment checks and independently computed test expectations. Keeping expected values separate lets a test detect mistakes in the production calculation. Removing the remaining small component-local expressions would pass their state and handlers through additional helpers.
+
+The [graph command](../architecture.md#trace-a-dependency) covers statically discoverable module references and supported literal glob forms. Its workspace inventory excludes arbitrary plugin behavior and dynamically selected modules. Two examples of dynamic loading are the quality floor from the trusted base and production fixtures from temporary directories. Their respective tests exercise those paths.
+
+## Verification and disposition
+
+Both integrated T1 commands passed at `97a94690`. Root passed 872 tests. Docs passed 20 shared parity checks and 247 site tests. The quality floor ran against `263cd49d`. Registry synchronization left the index unchanged. The only lint warning was the existing React Compiler warning for `useVirtualizer` in [the virtual facet hook](../../registry/core/hooks/use-virtual-facet-list.ts). Its upstream integration and behavior were outside the changes.
+
+The browser results above are targeted runs on macOS, reused for unchanged paths. The full T2 and T3 gates, full static site build, consumer CLI matrix, hosted CI and physical device checks remain outside this local implementer pass. The extended Breakpoint check covered snippet syntax. It did not install a modified consumer registry.
+
+All six work areas above and the second scan’s follow-ups are closed. The reviews found no unresolved regressions. No product decision, migration, contract change or increase to an enforced limit awaits approval. Release and remote publication remain with the owner.
