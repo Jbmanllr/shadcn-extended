@@ -118,7 +118,7 @@ export function createDefaultContainer(
 ): BuilderContainerAssignment {
   const { defaults } = BUILDER_CONTAINER_BY_ID[id]
   if (contentId !== undefined && !containerSupportsFooterClose(id, contentId)) {
-    const { showFooterClose, ...applicable } = defaults
+    const { showFooterClose: _footer, ...applicable } = defaults
     return { id, ...applicable }
   }
   return { id, ...defaults }
