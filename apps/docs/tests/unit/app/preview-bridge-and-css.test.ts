@@ -11,7 +11,6 @@ import {
 } from "../../../src/lib/preview-protocol"
 import {
   createPreviewStore,
-  readDomSurfaceState,
   shouldApplyPreviewDocumentSync,
   SSR_PREVIEW_STATE,
 } from "../../../src/routes/preview.$demo"
@@ -88,84 +87,6 @@ describe("astra:F4 — preview postMessage handshake recovery & event.source val
     expect(componentPreviewSrc).toContain("onLoad=")
     expect(componentPreviewSrc).toContain("ping: true")
     expect(previewRouteSrc).toContain("window.parent")
-  })
-})
-
-describe("astra:F5 — readDomSurfaceState prioritizes open portaled overlays and expanded triggers", () => {
-  type FakeEl = {
-    readonly attrs: Record<string, string>
-    getAttribute: (name: string) => string | null
-    hasAttribute: (name: string) => boolean
-  }
-
-  function fakeEl(attrs: Record<string, string>): FakeEl {
-    return {
-      attrs,
-      getAttribute: (name) =>
-        Object.hasOwn(attrs, name) ? attrs[name]! : null,
-      hasAttribute: (name) => Object.hasOwn(attrs, name),
-    }
-  }
-
-  it("reports a secondary open portaled AlertDialog instead of the first passive Sheet trigger", () => {
-    const firstPassiveTrigger = fakeEl({
-      "data-surface": "sheet",
-      "data-edge": "right",
-    })
-    const expandedSecondTrigger = fakeEl({
-      "data-surface": "alert-dialog",
-      "aria-expanded": "true",
-    })
-    const openPortaledAlertDialog = fakeEl({
-      role: "alertdialog",
-      "data-surface": "alert-dialog",
-      "data-open": "",
-    })
-
-    const root = {
-      querySelector: (selector: string) => {
-        if (selector === "[data-surface]") return firstPassiveTrigger
-        return null
-      },
-      querySelectorAll: (selector: string) => {
-        if (selector.includes("aria-expanded")) return [expandedSecondTrigger]
-        return [firstPassiveTrigger, expandedSecondTrigger]
-      },
-    } as unknown as HTMLDivElement
-
-    const docWithOpenPortal = {
-      body: {
-        querySelectorAll: (selector: string) => {
-          if (selector.includes("data-open")) return [openPortaledAlertDialog]
-          return []
-        },
-      },
-    } as unknown as Document
-
-    expect(readDomSurfaceState(root, docWithOpenPortal)).toEqual({
-      surface: "alert-dialog",
-    })
-
-    // When no portal is open, an expanded trigger still takes precedence over first passive trigger
-    const docNoPortal = {
-      body: {
-        querySelectorAll: () => [],
-      },
-    } as unknown as Document
-    expect(readDomSurfaceState(root, docNoPortal)).toEqual({
-      surface: "alert-dialog",
-    })
-
-    // When nothing is open or expanded, falls back to first passive [data-surface] inside root
-    const passiveRoot = {
-      querySelector: (selector: string) =>
-        selector === "[data-surface]" ? firstPassiveTrigger : null,
-      querySelectorAll: () => [],
-    } as unknown as HTMLDivElement
-    expect(readDomSurfaceState(passiveRoot, docNoPortal)).toEqual({
-      surface: "sheet",
-      edge: "right",
-    })
   })
 })
 

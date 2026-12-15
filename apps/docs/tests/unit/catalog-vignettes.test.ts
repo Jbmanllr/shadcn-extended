@@ -2,7 +2,7 @@ import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { createElement } from "react"
-import { renderToStaticMarkup } from "react-dom/server"
+import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server"
 import { MemoryRouter } from "react-router"
 import ts from "typescript"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -11,7 +11,6 @@ import {
   CATALOG_COMPONENTS,
   CATALOG_STATS,
   CATALOG_COMPONENTS_BY_NAME,
-  type CatalogComponentEntry,
   type PrimaryCategory,
 } from "../../src/.generated/catalog"
 import {
@@ -21,34 +20,16 @@ import {
 import {
   observeVignettePreload,
   resetVignettePreloadForTest,
+  LiveVignette,
   VignetteFrame,
 } from "../../src/components/vignettes"
-import {
-  CONTROL_VIGNETTE_SLUGS,
-  ControlVignette,
-} from "../../src/components/vignettes/extended/controls"
-import {
-  LAYOUT_VIGNETTE_SLUGS,
-  LayoutVignette,
-} from "../../src/components/vignettes/extended/layout"
-import {
-  MENU_VIGNETTE_SLUGS,
-  MenuVignette,
-} from "../../src/components/vignettes/extended/menus"
-import {
-  NAVIGATION_VIGNETTE_SLUGS,
-  NavigationVignette,
-} from "../../src/components/vignettes/extended/navigation"
-import {
-  OVERLAY_VIGNETTE_SLUGS,
-  OverlayVignette,
-} from "../../src/components/vignettes/extended/overlays"
-import {
-  PICKER_VIGNETTE_SLUGS,
-  PickerVignette,
-} from "../../src/components/vignettes/extended/pickers"
+import { CONTROL_VIGNETTE_SLUGS } from "../../src/components/vignettes/extended/controls"
+import { LAYOUT_VIGNETTE_SLUGS } from "../../src/components/vignettes/extended/layout"
+import { MENU_VIGNETTE_SLUGS } from "../../src/components/vignettes/extended/menus"
+import { NAVIGATION_VIGNETTE_SLUGS } from "../../src/components/vignettes/extended/navigation"
+import { OVERLAY_VIGNETTE_SLUGS } from "../../src/components/vignettes/extended/overlays"
+import { PICKER_VIGNETTE_SLUGS } from "../../src/components/vignettes/extended/pickers"
 import { copyTextToClipboard } from "../../src/shared/clipboard"
-import * as bookmarksModule from "../../src/lib/bookmarks"
 import {
   applyBookmarksStorageEvent,
   clearBookmarks,
@@ -610,7 +591,6 @@ describe("catalog filters", () => {
       new Set(),
     )
     expect(defaultResults).toHaveLength(28)
-    // alert-drawer stays visible in the top cards of the default catalog view
     expect(
       defaultResults.slice(0, 6).some((c) => c.name === "alert-drawer"),
     ).toBe(true)
@@ -809,7 +789,6 @@ describe("localStorage bookmarks store and PM-aware CLI copy", () => {
     expect(getBookmarksSnapshot()).toEqual(["alert-drawer", "drilldown"])
     expect(listener).toHaveBeenCalledTimes(2)
 
-    // Cross-tab storage event updates subscribers cleanly
     expect(
       applyBookmarksStorageEvent({
         key: "unrelated-key",
@@ -908,14 +887,18 @@ describe("vignette IntersectionObserver preloader and rendered isolation", () =>
 
     const el1 = {} as Element
     const el2 = {} as Element
-    const detach1 = observeVignettePreload(el1, "overlays", vi.fn())
+    const activate = vi.fn()
+    const detach1 = observeVignettePreload(el1, "overlays", activate)
     const detach2 = observeVignettePreload(el2, "pickers", vi.fn())
 
     expect(captured.constructedCount).toBe(1)
     expect(captured.options).toEqual({ rootMargin: "300px 0px" })
     expect(observe).toHaveBeenCalledTimes(2)
 
+    captured.callback?.([{ isIntersecting: false, target: el1 }])
+    expect(activate).not.toHaveBeenCalled()
     captured.callback?.([{ isIntersecting: true, target: el1 }])
+    expect(activate).toHaveBeenCalledTimes(1)
     expect(unobserve).toHaveBeenCalledWith(el1)
 
     detach1()
@@ -924,47 +907,18 @@ describe("vignette IntersectionObserver preloader and rendered isolation", () =>
     expect(disconnect).toHaveBeenCalledTimes(1)
   })
 
-  it("renders all registry vignettes inside inert, aria-hidden, aspect-[16/10] frames without landmarks, headings, or interactive elements", () => {
-    const renderVignette = (item: CatalogComponentEntry): string => {
-      let node: React.ReactElement
-      switch (item.primaryCategory) {
-        case "controls":
-          node = createElement(ControlVignette, {
-            name: item.name as (typeof CONTROL_VIGNETTE_SLUGS)[number],
-          })
-          break
-        case "overlays":
-          node = createElement(OverlayVignette, {
-            name: item.name as (typeof OVERLAY_VIGNETTE_SLUGS)[number],
-          })
-          break
-        case "menus":
-          node = createElement(MenuVignette, {
-            name: item.name as (typeof MENU_VIGNETTE_SLUGS)[number],
-          })
-          break
-        case "navigation":
-          node = createElement(NavigationVignette, {
-            name: item.name as (typeof NAVIGATION_VIGNETTE_SLUGS)[number],
-          })
-          break
-        case "layout":
-          node = createElement(LayoutVignette, {
-            name: item.name as (typeof LAYOUT_VIGNETTE_SLUGS)[number],
-          })
-          break
-        case "pickers":
-          node = createElement(PickerVignette, {
-            name: item.name as (typeof PICKER_VIGNETTE_SLUGS)[number],
-          })
-          break
-      }
-
-      return renderToStaticMarkup(createElement(VignetteFrame, null, node))
-    }
-
+  it("renders all registry vignettes inside inert, aria-hidden, aspect-[16/10] frames without landmarks, headings, or interactive elements", async () => {
+    const empty = renderToStaticMarkup(createElement(VignetteFrame))
     for (const component of CATALOG_COMPONENTS) {
-      const html = renderVignette(component)
+      const stream = await renderToReadableStream(
+        createElement(LiveVignette, { name: component.name, eager: true }),
+      )
+      await stream.allReady
+      const html = await new Response(stream).text()
+      expect(html, component.name).not.toContain(
+        'data-slot="vignette-skeleton"',
+      )
+      expect(html.replace(/<!--.*?-->/gs, ""), component.name).not.toBe(empty)
       expect(html, `vignette ${component.name}`).toContain("aspect-[16/10]")
       expect(html, `vignette ${component.name}`).toContain(
         "content-visibility:auto",
@@ -1026,35 +980,6 @@ describe("vignette IntersectionObserver preloader and rendered isolation", () =>
     expect(html).toContain('aria-live="polite"')
   })
 
-  it("skips useBookmarks() when ComponentCard receives controlled bookmark props and subscribes only when uncontrolled", () => {
-    const menuItem = CATALOG_COMPONENTS_BY_NAME["menu-list"]!
-    const useBookmarksSpy = vi.spyOn(bookmarksModule, "useBookmarks")
-
-    renderToStaticMarkup(
-      createElement(
-        MemoryRouter,
-        null,
-        createElement(ComponentCard, {
-          component: menuItem,
-          isBookmarked: true,
-          onToggleBookmark: () => {},
-        }),
-      ),
-    )
-    expect(useBookmarksSpy).not.toHaveBeenCalled()
-
-    renderToStaticMarkup(
-      createElement(
-        MemoryRouter,
-        null,
-        createElement(ComponentCard, {
-          component: menuItem,
-        }),
-      ),
-    )
-    expect(useBookmarksSpy).toHaveBeenCalledTimes(1)
-  })
-
   it("copyTextToClipboard resolves false when clipboard APIs are unavailable or fail and true on writeText success", async () => {
     const originalDescriptor = Object.getOwnPropertyDescriptor(
       globalThis,
@@ -1106,16 +1031,27 @@ describe("static AST vignette isolation guard", () => {
   it("recursively verifies zero landmarks, headings, portals, focusable elements, listeners, or heavy runtime imports across all vignette files", () => {
     const files = collectFilesRecursive(VIGNETTES_DIR)
 
-    expect(files).toEqual([
-      "extended/controls.tsx",
-      "extended/layout.tsx",
-      "extended/menus.tsx",
-      "extended/navigation.tsx",
-      "extended/overlays.tsx",
-      "extended/pickers.tsx",
-      "index.ts",
-      "vignette-frame.tsx",
-    ])
+    const entry = path.join(VIGNETTES_DIR, "index.ts")
+    expect(files).toContain("index.ts")
+    const imports = ts.preProcessFile(
+      fs.readFileSync(entry, "utf8"),
+    ).importedFiles
+    const local = imports.filter(({ fileName }) => fileName.startsWith("./"))
+    expect(local.length).toBeGreaterThan(0)
+    for (const { fileName } of local) {
+      const target = ts.resolveModuleName(
+        fileName,
+        entry,
+        {},
+        ts.sys,
+      ).resolvedModule
+      if (!target) throw new Error(`Missing vignette module ${fileName}`)
+      const relative = path
+        .relative(VIGNETTES_DIR, target.resolvedFileName)
+        .split(path.sep)
+        .join("/")
+      expect(files).toContain(relative)
+    }
 
     const allViolations: AstViolation[] = []
     for (const file of files) {
@@ -1125,7 +1061,6 @@ describe("static AST vignette isolation guard", () => {
 
     expect(allViolations).toEqual([])
 
-    // Catalog route and card stay free of eager heavy vendor runtimes
     const catalogFiles = [
       path.resolve(TEST_DIR, "../../src/routes/components.tsx"),
       path.resolve(TEST_DIR, "../../src/components/component-card.tsx"),

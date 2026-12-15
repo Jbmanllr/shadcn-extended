@@ -161,7 +161,6 @@ describe("ResolutionCascadePlayground pure engine & SSR", () => {
       ].join("\n"),
     )
 
-    // All-inherit produces an empty map formatted cleanly as defaultResponsive={{}}
     const allInheritConfig: CascadeWorkbenchConfig = {
       ...INITIAL_CASCADE_CONFIG,
       tiers: {
@@ -189,7 +188,6 @@ describe("ResolutionCascadePlayground pure engine & SSR", () => {
       ].join("\n"),
     )
 
-    // String breakpoint shorthand formats cleanly too
     expect(
       formatResponsiveProviderSnippet({
         defaultResponsive: "md",
@@ -239,7 +237,19 @@ describe("Pure playground modules router/Fumadocs isolation", () => {
       .readdirSync(playgroundsDir, { recursive: true, encoding: "utf8" })
       .filter((name) => /\.(ts|tsx)$/.test(name))
 
-    expect(files.length).toBeGreaterThanOrEqual(11)
+    const sources = new Set(
+      files.map((file) =>
+        toPosixPath(path.relative(ROOT_DIR, path.join(playgroundsDir, file))),
+      ),
+    )
+    for (const entry of PLAYGROUND_CATALOG) {
+      const declared = entry.sourcePaths.filter((source) =>
+        source.startsWith("apps/docs/src/playgrounds/"),
+      )
+      expect(declared, entry.slug).not.toHaveLength(0)
+      for (const source of declared)
+        expect(sources.has(source), source).toBe(true)
+    }
 
     for (const file of files) {
       const absolute = path.join(playgroundsDir, file)
@@ -248,6 +258,13 @@ describe("Pure playground modules router/Fumadocs isolation", () => {
       const owners = PLAYGROUND_CATALOG.filter((entry) =>
         entry.sourcePaths.includes(relPath),
       )
+      // Only the root WebKit suite imports the experimental portal.
+      if (
+        relPath !==
+        "apps/docs/src/playgrounds/adaptive-builder/experimental-session-portal.ts"
+      ) {
+        expect(owners, relPath).not.toHaveLength(0)
+      }
       for (const specifier of extractImportSpecifiers(content, file)) {
         expect(validateImportSpecifier(specifier, relPath), file).toBeNull()
         if (!specifier.startsWith(".")) continue
