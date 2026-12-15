@@ -281,19 +281,11 @@ export function useModShortcutLabel(key = "K"): string {
   return formatModShortcutLabel(key, apple)
 }
 
-export function filterCatalogQuickMatches(
-  query: string,
+export function matchCatalogTokens(
+  queryTokens: readonly string[],
   components: readonly CatalogComponentEntry[] = CATALOG_COMPONENTS,
   limit = 8,
 ): readonly CatalogComponentEntry[] {
-  return matchCatalogTokens(tokenizeSearchQuery(query), components, limit)
-}
-
-function matchCatalogTokens(
-  queryTokens: readonly string[],
-  components: readonly CatalogComponentEntry[],
-  limit: number,
-) {
   if (queryTokens.length === 0) {
     return []
   }
@@ -488,7 +480,7 @@ export function SiteSearchDialog({
     : []
 
   const catalogHits = useMemo(
-    () => matchCatalogTokens(queryTokens, CATALOG_COMPONENTS, 8),
+    () => matchCatalogTokens(queryTokens),
     [queryTokens],
   )
 
