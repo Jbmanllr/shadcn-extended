@@ -305,7 +305,6 @@ describe("astra:F26 — CommonMark-compliant findUnexpandedCustomTags", () => {
       "line 5: <ComponentPreview>",
     ])
 
-    // Valid multiline inline code span must NOT trigger false positive
     const multilineInlineCode = [
       "# Docs",
       "",
@@ -335,24 +334,20 @@ describe("astra:F28 — OG cache pruning preserves active concurrent .tmp- files
   it("does not unlink live or fresh .tmp- files while still pruning stale dead-PID .tmp- files and stale .png entries", async () => {
     const cacheDir = makeTempDir("og-prune-")
 
-    // Active live-process .tmp- file (current PID, fresh mtime) -> MUST survive
     const liveTmp = path.join(
       cacheDir,
       `card.png.tmp-${process.pid}-active-uuid`,
     )
     await fsPromises.writeFile(liveTmp, "in-flight")
 
-    // Fresh .tmp- file from another writer (nonexistent PID, fresh mtime) -> MUST survive
     const freshOtherTmp = path.join(cacheDir, "other.png.tmp-999999-fresh-uuid")
     await fsPromises.writeFile(freshOtherTmp, "fresh-in-flight")
 
-    // Truly stale .tmp- file (dead PID + old mtime > 10m ago) -> SHOULD be pruned
     const staleTmp = path.join(cacheDir, "old.png.tmp-999999-stale-uuid")
     await fsPromises.writeFile(staleTmp, "abandoned")
     const twentyMinutesAgo = new Date(Date.now() - 20 * 60 * 1000)
     await fsPromises.utimes(staleTmp, twentyMinutesAgo, twentyMinutesAgo)
 
-    // Active .png stays, stale .png is pruned
     const activePng = path.join(cacheDir, "active-hash.png")
     const stalePng = path.join(cacheDir, "stale-hash.png")
     await fsPromises.writeFile(activePng, "png")
@@ -484,7 +479,6 @@ describe("astra:F29 — sitemap routeToCandidateSourcePaths resolves existing fi
         candidates.some((rel) => fs.existsSync(path.join(repoRoot, rel))),
         `Expected /playgrounds/${entry.slug} candidates to include an existing file`,
       ).toBe(true)
-      // Implementation files (not only route wrapper) must exist on disk
       const implFiles = candidates.filter((rel) =>
         rel.startsWith("apps/docs/src/playgrounds/"),
       )
