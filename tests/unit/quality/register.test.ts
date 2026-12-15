@@ -189,3 +189,26 @@ it("recognizes approved ADR-0032, ADR-0035 and ADR-0036 ceilings and rejects unk
     ).not.toEqual([])
   }
 })
+
+it.each(["CLI1", "CLI2", "CLI3", "CLI4", "CLI5"])(
+  "requires one enforced %s row with its approved ceiling, command and tier",
+  (id) => {
+    const row = register.split("\n").find((line) => line.startsWith(`| ${id} `))
+    if (!row) throw new Error(`Missing ${id} row`)
+    for (const replacement of [
+      "",
+      row + "\n" + row,
+      row.replace(/ADR ceiling \d/, "ADR ceiling 2"),
+      row.replace("verify-cli-install", "layout"),
+      row.replace("T1", "T2"),
+    ]) {
+      expect(
+        registerProblems({
+          ...source,
+          register: register.replace(row, replacement),
+        }).some((problem) => problem.startsWith(id)),
+        replacement,
+      ).toBe(true)
+    }
+  },
+)

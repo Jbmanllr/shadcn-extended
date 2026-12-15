@@ -14,6 +14,7 @@ export const pathsAdrs = [
   pathsAdr,
   "docs/adr/0035-corner-mark-cost-contract.md",
   "docs/adr/0036-grid-intersection-cost-contract.md",
+  "docs/adr/0038-isolated-cli-install-verification.md",
 ] as const
 
 const overflowIds = Object.keys(overflowLimits)
@@ -238,6 +239,25 @@ export function registerProblems({
       )
   }
 
+  for (const [id, ceiling] of Object.entries(cliCeilings)) {
+    const matches = rows.filter((row) => row.id === id)
+    if (matches.length !== 1 || !matches[0].enforced) {
+      errors.push(`${id} requires one enforced register row`)
+      continue
+    }
+    const [row] = matches
+    const each = id === "CLI4" || id === "CLI5" ? " each" : ""
+    if (row.rule !== `ADR ceiling ${ceiling}${each}`) {
+      errors.push(`${id} limit must match counter and ADR ceiling ${ceiling}`)
+    }
+    if (
+      row.commands !== "`pnpm test:unit verify-cli-install`" ||
+      row.tier !== "T1"
+    ) {
+      errors.push(`${id} requires focused commands and tier`)
+    }
+  }
+
   const seenLayoutIds = new Set<string>()
   for (const row of rows) {
     const contract = layoutContracts.get(row.id)
@@ -306,16 +326,19 @@ export function registerProblems({
       )
     }
   }
-  const recognizedIds = new Set([...overflowIds, ...layoutContracts.keys()])
   const hasUnknownRow = rows.some(
     (row) =>
       row.label !== "Root TypeScript diagnostics" &&
       row.label !== "Docs TypeScript diagnostics" &&
-      !recognizedIds.has(row.id),
+      !ceilings.has(row.id),
   )
   if (
     hasUnknownRow ||
-    rows.length !== overflowIds.length + seenLayoutIds.size + 2
+    rows.length !==
+      overflowIds.length +
+        Object.keys(cliCeilings).length +
+        seenLayoutIds.size +
+        2
   )
     errors.push("Unverified register command")
   if (

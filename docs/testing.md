@@ -96,6 +96,11 @@ For an allowed change that the floor would flag, use a `Quality-change: <file or
 | GI17 · New observers per mark priority change                                         | ADR ceiling 0 (GridIntersections 0)                                                           | `pnpm test:browser layout` and `pnpm test:browser:webkit layout`                             | Merge gate, T2                            |
 | GI18 · Detector-triggered React updates for unchanged results                         | ADR ceiling 0 (GridIntersections 0)                                                           | `pnpm test:browser layout` and `pnpm test:browser:webkit layout`                             | Merge gate, T2                            |
 | GI19 · Live observers and geometry reads while disabled or after teardown             | ADR ceiling 0 of each (GridIntersections 0)                                                   | `pnpm test:browser layout` and `pnpm test:browser:webkit layout`                             | Merge gate, T2                            |
+| CLI1 · Installation graph resolutions per selected root per planning run              | ADR ceiling 1                                                                                 | `pnpm test:unit verify-cli-install`                                                          | T1                                        |
+| CLI2 · Separate graph resolutions for unselected roots per planning run               | ADR ceiling 0                                                                                 | `pnpm test:unit verify-cli-install`                                                          | T1                                        |
+| CLI3 · Graph resolutions per fixture during destination verification                  | ADR ceiling 0                                                                                 | `pnpm test:unit verify-cli-install`                                                          | T1                                        |
+| CLI4 · Extra filesystem walks and file reads per fixture destination check            | ADR ceiling 0 each                                                                            | `pnpm test:unit verify-cli-install`                                                          | T1                                        |
+| CLI5 · Extra CLI invocations and typechecks per fixture destination check             | ADR ceiling 0 each                                                                            | `pnpm test:unit verify-cli-install`                                                          | T1                                        |
 
 For [#434](https://github.com/Jbmanllr/shadcn-extended/issues/434), Chromium and WebKit observed the same OV1–OV4 maxima. OV2 counts each entry, trigger, separator and gap sensor individually. The row’s delivered allocation supplies the available width. OV3 counts each style source individually. The reporter compares each engine’s observed maxima with these public counts. Controlled and prototype results do not establish public baselines.
 
@@ -158,15 +163,7 @@ Promoted into [Enforced](#enforced) (`GI1`–`GI19`). [ADR-0032](adr/0032-grid-g
 
 ### Planned isolated CLI install limits
 
-[ADR-0038](adr/0038-isolated-cli-install-verification.md) assigns file expectations to the isolated fixture planner. These limits are pending. Promote them to [Enforced](#enforced) when the [CLI unit tests](../tests/unit/registry/tooling/verify-cli-install.test.ts) count the operations and the register checker verifies the rows.
-
-| Dimension                                                                                        | Ceiling | Planned command                     | Tier |
-| ------------------------------------------------------------------------------------------------ | ------- | ----------------------------------- | ---- |
-| CLI1 · Installation graph resolutions per selected root per planning run                         | 1       | `pnpm test:unit verify-cli-install` | T1   |
-| CLI2 · Separate graph resolutions for unselected roots per planning run                          | 0       | `pnpm test:unit verify-cli-install` | T1   |
-| CLI3 · Graph resolutions per fixture during destination verification                             | 0       | `pnpm test:unit verify-cli-install` | T1   |
-| CLI4 · Additional filesystem walks and file reads per fixture for destination verification       | 0 each  | `pnpm test:unit verify-cli-install` | T1   |
-| CLI5 · Additional CLI invocations and TypeScript checks per fixture for destination verification | 0 each  | `pnpm test:unit verify-cli-install` | T1   |
+[ADR-0038](adr/0038-isolated-cli-install-verification.md) assigns file expectations to the isolated fixture planner. The [CLI unit tests](../tests/unit/registry/tooling/verify-cli-install-files.test.ts) enforce [CLI1–CLI5](#enforced) at T1. The planner resolves each selected root once. Destination checks reuse the final installed inventory and make no graph resolutions, filesystem walks, file reads, CLI invocations or typechecks.
 
 Exercise the planner and file verifier through the same interfaces as the runner. Count each root separately across all three Faceted Filter variants, then select just one with `--fixture`. Check repeated roots and a pair supplied by separate roots in one fixture. Prove each project-defined counter detects one extra operation.
 
