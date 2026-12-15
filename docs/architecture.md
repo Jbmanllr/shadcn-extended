@@ -50,9 +50,15 @@ pnpm --filter @shadcn-extended/docs prepare-registry
 node scripts/dependency-graph.mjs > .scratch/workspace.json
 ```
 
-Look up a path in `imports` for direct dependencies. For callers, find the keys whose arrays contain the path. Type references and re-exports count. A raw source viewer reads text. Arbitrary computed imports, virtual modules, CSS and generated router types need separate inspection. [TypeScript paths](../tsconfig.json) and the [Vite plugin](../scripts/lib/vite-aliases.mjs) determine how a consumer alias resolves in this workspace.
+Look up a path in `imports` for direct dependencies. For callers, find the keys whose arrays contain the path. Type references and re-exports count. The scanner expands literal Vite glob patterns, including arrays, exclusions and eager imports. Raw and URL views read assets. Arbitrary computed imports, virtual modules, CSS and generated router types need separate inspection. [TypeScript paths](../tsconfig.json) and the [Vite plugin](../scripts/lib/vite-aliases.mjs) determine how a consumer alias resolves in this workspace.
 
 ### Trace an installation
+
+```sh
+node scripts/dependency-graph.mjs --installation > .scratch/installation.json
+```
+
+Look up an item name in `items`. Each entry lists direct `internal` item names, `host` stock components and normalized npm `packages`. Both commands write JSON to standard output and cycle diagnostics to standard error. A nonzero exit indicates failure. Use the [graph decision](adr/0024-workspace-dependencies.md) to distinguish a source cycle from an installation cycle.
 
 1. Start at the item manifest. Each file has an owning item and a consumer target. A hook can install several files including a provider. The [installation namespace](adr/0031-shadcn-extended-ui-namespace.md) lets stock `checkbox` and `extended-checkbox` coexist even though both export `Checkbox`.
 2. Follow internal registry dependencies, stock names and npm packages separately. A CSS-only edge can have no TypeScript import. [Assembly](../scripts/build-registry.mjs) produces the flat [index](../registry.json). Run `pnpm registry:sync` after registry edits. Keep authored rules in the manifest and verify the [stylesheet](../src/index.css) against that source.
@@ -78,7 +84,7 @@ Look up a path in `imports` for direct dependencies. For callers, find the keys 
 
 [Grid](../registry/shadcn/ui/layout/grid/) resolves placement for viewport or Container Breakpoints. The server can render guides and apply Guide Clipping without measuring the browser. The optional [GridIntersections](../registry/shadcn/ui/layout/grid-intersections/) depends on Grid. Its coordinator shares a result per enabled grid. Changing mark priority reuses that geometry. Read the [Grid design](adr/0032-grid-guides.md), [detector contract](adr/0036-grid-intersection-cost-contract.md) and [quality register](testing.md#quality-register) before changing this work.
 
-## From source to a published page
+## Build and runtime boundaries
 
 | Stage   | Owner                                                                                                                                                                | Inputs, outputs and failure handling                                                                                                                                                                                                              |
 | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -90,6 +96,12 @@ Look up a path in `imports` for direct dependencies. For callers, find the keys 
 [Site configuration](../apps/docs/src/lib/site-config-core.mjs) reads `SITE_ENV` and `SITE_URL` for publication and indexing. `REGISTRY_ORIGIN`, `REGISTRY_CLI_ADDRESSING` and `REGISTRY_DEP_PREFIX` control installation addresses. The [prefix policy](../scripts/lib/registry-addressing.mjs) distinguishes hosted URLs, namespaces and local build paths. Registry assembly also accepts `REGISTRY_HOMEPAGE`.
 
 The site serves static assets. It has no application account service, database or server-side permission model. The [workflows](../.github/workflows/) own deployment credentials and preview cleanup. Keep development warnings, route failures, local preview telemetry, build diagnostics and test reports in their respective environments.
+
+### Editing a page or preview
+
+- [Component metadata](../apps/docs/src/lib/catalog/metadata.ts) decodes the custom fields of an MDX page. [Category definitions](../apps/docs/src/shared/catalog.ts) supply the display order and labels. Keep these inputs independent of the catalog they produce.
+- Add a [playground](../apps/docs/src/lib/catalog/playgrounds.ts) with its source paths so the sitemap can date it. Recipes and demos already have their own preview names. Register any [standalone frame](../apps/docs/src/lib/catalog/preview-demos.ts) with its host and route. The [static audit](../apps/docs/scripts/lib/expected-routes.mjs) derives expected pages before looking at emitted files.
+- [Preview widths](../apps/docs/src/shared/breakpoints.ts) come from Core. Width labels use a 16px rem estimate. Inside the frame, media queries determine the active Breakpoint.
 
 ## Working in parallel
 

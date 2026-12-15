@@ -43,6 +43,20 @@ The independent graph audit checked strongly connected components and self-loops
 - `de74ea91` made the two standalone preview names available to page hosts, routing and the audit. Two missing Studio checks failed on the base. All 22 focused tests passed after the change.
 - `165a08a5` derived playground slugs from their entries and shared sorted MDX discovery. `e9677221` restored the original directory symlink boundary after a follow-up probe showed recursive enumeration could cross it. The initial 69 checks and the affected 34 after correction passed.
 - `6eb3e771` included Studio search, reading sources and shared controls in sitemap dates. Four synthetic histories failed before the change. All 31 focused cases passed afterwards.
+- `5a98f4bf` replaced repeated tier lists, width branches and identity tables in Studio, the preview protocol, Resolution Cascade and temporal examples. All 83 affected cases passed. `040ddf52` checks the local source links behind sitemap dates. The previous lists missed eight.
+- `136f3a70`, `21be06ea` and `22f8f6df` separated component frontmatter, category order and search. Lint caught a dependency from shared data into application code. Moving the order next to the labels fixed the direction. Generated catalog bytes matched. Studio width, six-surface composition and direct Navbar navigation passed in Chromium.
+
+### Graphs and lint
+
+- `f34beeae` replaced the workspace scan. Three probes exposed missed edges from eager globs, patterns relative to a base and a query whose name began with “raw”. Raw and URL views stay outside the executable graph. All 17 focused cases passed.
+- `eb12b646` replaced the private installation classifier. The [graph command](../architecture.md#trace-an-installation) and manifest checker consume the same direct dependencies. Synthetic projects catch missing prefixes, cycles, duplicate names and unknown targets. All 131 focused cases passed. All 97 installation records matched the independent inventory.
+- `7401e7cb` deleted both time picker overrides. ESLint’s resolved configuration matched on the four live files. The two retired paths would receive ordinary rules. All 17 policy tests passed.
+
+### Layout verification
+
+- `46dcbb06` removed six independent production harnesses. The 83 layout tests retained their names and outcomes. All 14 Flight measurements matched in bytes and client references. The measured CSS stayed at 656 bytes, Container at 6 extra bytes and CornerMarks at 96 extra bytes with Node 26.13.1. The register’s earlier observation was 93 bytes for CornerMarks. The 256-byte limit is unchanged.
+- The previous GridMark comparison measured two 46-byte bundles with both exports removed. Retaining both exports produced 129 and 221 bytes. Positive and oversized controls exercise the 92-byte difference and the limit.
+- `04a3c7f4` consolidated browser capture, markup validation and cleanup. All 21 selected cases in each of Chromium and WebKit retained their names and outcomes.
 
 ## Boundaries retained after review
 

@@ -37,3 +37,11 @@ Four picker suites share current-month day lookup. A caller with multiple mounte
 The [pnpm checks](../../scripts/check-registry-invariants.mjs), [workflow checks](../../tests/unit/registry/tooling/ci-and-pre-push.test.ts) and [component document checks](../../tests/unit/registry/docs/registry-docs-helpers.ts) use the same YAML dependency. The lockfile already included this version. Declaring it directly makes the root tools independent of other packages’ dependency choices.
 
 Use mappings for workspace members and resolved package keys. Only the packages and snapshots sections describe lockfile resolutions. Workflow conditions need the syntax tree to distinguish an actual condition from a command or environment value and to report its location. The MDX check needs decoded values and retains its own editorial rules. A shared document schema would conflate those three different contracts.
+
+## Layout measurements · 2026-12-15
+
+[Production builds](../../tests/setup/layout/production.ts) keep the fixture exports. Otherwise tree shaking can remove both sides of a comparison and make an empty bundle look inexpensive. The GridMark test checks for a positive difference and also measures an oversized control. Direct client entry measurements include `cn`. The GridMark comparison counts every chunk and treats `cn` as external. Both use gzip level 9.
+
+The [Flight runner](../../tests/setup/layout/flight.mjs) loads native CommonJS output under the React server condition. This removes six sets of substitutions that depended on the spelling of emitted imports. Each host still defines its own trees, client control and expected measurements.
+
+[Browser fixtures](../../tests/setup/layout/page-edges.ts) own hydration cleanup and structural HTML checks. [Screenshot helpers](../../tests/setup/layout/paint.ts) retain native pixel sizes. A frame capture accounts for its offset in the outer viewport. Grid’s CSS-sized sampling remains separate because rescaling changes the pixels being counted.

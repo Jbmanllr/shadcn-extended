@@ -15,3 +15,11 @@ For Core Purity Rule C1, keep the stylesheet pattern with the registry checker. 
 ## Alternatives and consequences
 
 Removing the re-export alone fixes the immediate cycle but leaves the same failure possible in a different family. Combining model and generator would couple every model consumer to rendering source. A source scan adds work to T1 and gives maintainers a [queryable dependency graph](../architecture.md#dependency-direction). Type checking, package purity and install verification remain responsible for their own contracts.
+
+## Graph queries · 2026-12-15
+
+The [graph command](../../scripts/dependency-graph.mjs) answers two questions. Its default scan uses the [module reference visitor](0026-module-references.md) and each workspace’s TypeScript resolution settings. Vite glob options can change the set of imported modules. Expand executable literal patterns even with options. Exclude raw and URL views because they cannot introduce an executable cycle. The scanner never evaluates user code.
+
+With `--installation`, read the synchronized index and use the same direct edge classification as manifest validation. Resolve stock names against the actual host files. Reject bare internal names, unknown targets, duplicate names and published URLs in checked-in declarations. Capability checks on published artifacts must still understand rewritten URLs. Inferring installation from imports alone would drop style dependencies.
+
+[Workspace fixtures](../../tests/unit/registry/invariants/registry-invariants-workspace.test.ts) exercise both query modes in temporary projects. The [map](../architecture.md#trace-a-dependency) shows how to include generated loaders.

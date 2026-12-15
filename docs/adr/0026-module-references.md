@@ -1,5 +1,7 @@
 # ADR-0026: Use one classifier for source dependencies
 
+> [ADR-0033](0033-adobe-date-and-time.md) retired the time workspace. References below to its package, exports and installation describe the earlier design.
+
 Accepted on 2026-12-13. Extends [ADR-0024](0024-workspace-dependencies.md).
 
 An import wrapped in a TypeScript assertion and a type imported through an external module reference both went missing from the workspace graph. The registry scanner, Core purity and time package checks each had a separate traversal for these forms.

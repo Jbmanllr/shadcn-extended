@@ -19,3 +19,11 @@ This replaces the family routes in [ADR-0016](0016-static-docs-site-and-multi-st
 ## Consumer projects
 
 The [Style Target](0017-modular-architecture-and-rebrand.md) remains `shadcn-extended`. Installed components use the consumer's Base UI primitives and theme tokens. Keep the separate CLI installation checks across consumer styles and the optional [functional overlay CSS](0019-composable-adaptive-unification-and-wrapper-retirement.md).
+
+## Catalog and preview inputs · 2026-12-15
+
+The [category labels](../../apps/docs/src/shared/catalog.ts) define filter order. Both the MDX loader and the catalog builder read [component fields](../../apps/docs/src/lib/catalog/metadata.ts). Only the builder supplies catalog defaults. Keeping search downstream lets preparation run without an existing generated catalog.
+
+[Playground entries](../../apps/docs/src/lib/catalog/playgrounds.ts) own slugs and sitemap sources. The site and audit share [MDX discovery](../../apps/docs/src/build/mdx-files.ts) and [standalone preview names](../../apps/docs/src/lib/catalog/preview-demos.ts). The audit still computes expected URLs independently and checks the files on disk. Using the build output as its own inventory would hide a missing frame.
+
+[Studio and preview estimates](../../apps/docs/src/shared/breakpoints.ts) follow the Core Breakpoints. Live media queries remain authoritative in the iframe. A host estimate cannot account for every browser’s default font size.
