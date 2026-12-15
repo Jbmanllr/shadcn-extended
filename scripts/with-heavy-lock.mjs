@@ -295,11 +295,13 @@ function createLock(lockFile, command) {
       throw error
     }
 
+    const errors = []
     try {
       if (fs.writeSync(fd, payload) !== Buffer.byteLength(payload)) {
         throw new Error(`Incomplete write to ${lockFile}`)
       }
     } catch (error) {
+      errors.push(error)
       // A partial record has no usable token. Only remove the file we opened.
       try {
         const opened = fs.fstatSync(fd)
@@ -307,22 +309,19 @@ function createLock(lockFile, command) {
         if (opened.dev === current?.dev && opened.ino === current.ino) {
           fs.rmSync(lockFile, { force: true })
         }
-      } catch {
-        // Preserve the write error. Stale detection handles leftover files.
+      } catch (cleanupError) {
+        errors.push(cleanupError)
       }
-      try {
-        fs.closeSync(fd)
-      } catch {
-        // The write failure is the primary error.
-      }
-      throw error
     }
     try {
       fs.closeSync(fd)
     } catch (error) {
+      errors.push(error)
       release()
-      throw error
     }
+    if (errors.length > 1)
+      throw new AggregateError(errors, `Could not initialize ${lockFile}`)
+    if (errors.length) throw errors[0]
     return true
   }
 
