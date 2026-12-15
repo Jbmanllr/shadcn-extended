@@ -39,7 +39,10 @@ import {
   mapDirectTree,
   resolveCellsAtTier,
 } from "@/components/ui/shadcn-extended/grid-geometry"
-import { GridGuidesLayer } from "@/components/ui/shadcn-extended/grid-guides"
+import {
+  GridGuidesLayer,
+  gridRowProbes,
+} from "@/components/ui/shadcn-extended/grid-guides"
 import {
   GridMark,
   prepareGridMarks,
@@ -56,6 +59,7 @@ import {
   resolveGridCornerMarks,
   resolveGridElement,
   resolveGridFrame,
+  resolveGridGuideRows,
   resolveGridGuides,
   resolveGridSegmentedGuides,
   type GridAxis,
@@ -221,6 +225,7 @@ export function Grid<
   responsive,
   columns,
   rows,
+  guideRows,
   scopeClassName,
   frame,
   guides,
@@ -277,6 +282,8 @@ export function Grid<
     showHorizontal || (segVertical && verticalLineCount > 0)
 
   let rowCeiling = 0
+  let extraSlots = 0
+  let countAutoRows = false
   if (needsRowCeiling) {
     if (declarations.declaredModeTiers.length === 0) {
       const baseCells = resolveCellsAtTier(
@@ -285,13 +292,16 @@ export function Grid<
         "base",
         orderedModeKeys,
       )
-      rowCeiling = estimateGridRowCeiling(
+      const estimate = estimateGridRowCeiling(
         resolvedColumns.base,
         resolvedRows.base,
         baseCells,
       )
+      rowCeiling = estimate.ceiling
+      extraSlots = estimate.extraSlots
     } else {
       const evaluatedGeometries = new Set<string>()
+      countAutoRows = !declarations.hasOpaqueChildren
       const allTiers: readonly string[] = [
         "base",
         ...declarations.declaredModeTiers,
@@ -323,18 +333,34 @@ export function Grid<
           continue
         }
         evaluatedGeometries.add(signature)
-        const tierRows = estimateGridRowCeiling(
+        const { ceiling: tierRows, autoSingles } = estimateGridRowCeiling(
           colsAtTier,
           rowsAtTier,
           cellsAtTier,
         )
+        countAutoRows &&= autoSingles === true
         if (tierRows > rowCeiling) {
           rowCeiling = tierRows
         }
       }
     }
   }
-  const horizontalLineCount = showHorizontal ? Math.max(0, rowCeiling - 1) : 0
+  // An opaque group can declare its maximum without changing track sizing
+  // or telling marks that a line is guaranteed to exist.
+  const declaredGuideRows = resolveGridGuideRows(guideRows)
+  const hinted =
+    needsRowCeiling &&
+    declarations.hasOpaqueChildren &&
+    declaredGuideRows !== undefined
+  const guideRowCount = hinted
+    ? Math.max(rowCeiling, declaredGuideRows)
+    : rowCeiling
+  const probes =
+    hinted && guideRowCount > 1 ? gridRowProbes(guideRowCount) : undefined
+  const guardRows = countAutoRows && guideRowCount > 1
+  const horizontalLineCount = showHorizontal
+    ? Math.max(0, guideRowCount - 1)
+    : 0
 
   const clippingTiers: readonly string[] =
     declarations.declaredModeTiers.length > 0
@@ -355,7 +381,7 @@ export function Grid<
   const verticalIntervalsByLine = clippingPlan.hasVerticalCuts
     ? partitionAxisGuideIntervals(
         clippingPlan.verticalCutsByLine,
-        rowCeiling,
+        guideRowCount,
         segVertical,
       )
     : EMPTY_INTERVAL_MAP
@@ -391,9 +417,18 @@ export function Grid<
     cellsProcessedChildren,
     resolvedCornerMarks,
     resolvedResponsive,
+    resolvedColumns,
+    resolvedRows,
+    declarations.cells.length,
+    rowCeiling,
+    declarations.hasOpaqueChildren,
   )
 
+  const needsFlow = declarations.hasOpaqueChildren && !hinted
+  const flowGuides = showHorizontal && needsFlow
+  const flowSegments = segVertical && verticalLineCount > 0 && needsFlow
   const needsGutter =
+    flowGuides ||
     verticalLineCount > 0 ||
     horizontalLineCount > 0 ||
     preparedMarks.needsGutterForMarks
@@ -402,7 +437,13 @@ export function Grid<
     ? createElement("span", {
         key: "grid-gutter",
         "aria-hidden": "true",
-        "data-grid-gutter": "",
+        "data-grid-gutter":
+          probes || guardRows
+            ? "rows"
+            : flowGuides && !segHorizontal
+              ? "flow"
+              : "",
+        children: probes?.nodes,
       })
     : null
 
@@ -411,7 +452,7 @@ export function Grid<
       ? preparedMarks.markProbeNodes
       : null
 
-  const gridVars: GridCssVars = {}
+  const gridVars: GridCssVars = probes?.variables ?? {}
   const responsiveClasses: string[] = []
 
   if (resolvedColumns.isResponsive) {
@@ -446,18 +487,43 @@ export function Grid<
   }
 
   const hasOuterScope = declarations.hasContainerQueries
-  const mergedStyle = style ? { ...gridVars, ...style } : gridVars
-
   const decorationNodes = GridGuidesLayer({
     verticalLineCount,
     horizontalLineCount,
     columnTrackCount: declarations.maxCols,
-    rowTrackCount: rowCeiling,
+    rowTrackCount: guideRowCount,
     segVertical,
     segHorizontal,
+    probeRows: probes !== undefined,
+    flowGuides,
+    flowSegments,
     verticalIntervalsByLine,
     horizontalIntervalsByLine,
   })
+
+  // Bound the candidates by the active CSS columns. Hidden cells can
+  // reduce this count further, so keep the size checks on each guide.
+  if (guardRows) {
+    gridVars["--_g-rows"] =
+      `max(var(--_grid-rows, 0), round(up, ${declarations.cells.length} / var(--_grid-cols)))`
+  }
+  if (flowSegments) gridVars["--_g-first-extra"] = String(rowCeiling + 1)
+  if (flowGuides && !segHorizontal)
+    gridVars["--_g-flow-row"] = String(rowCeiling)
+  if (flowGuides || flowSegments || preparedMarks.needsDecorationCount) {
+    // Convert the DOM sibling count to occupied slots. Only elements
+    // count as siblings, even when text or a span fills extra slots.
+    gridVars["--_g-decorations"] = String(
+      declarations.decorationCount +
+        Number(needsGutter) +
+        preparedMarks.markProbeNodes.length +
+        Number(preparedMarks.cornerMarksNode !== null) +
+        (decorationNodes?.length ?? 0) -
+        declarations.textCount -
+        extraSlots,
+    )
+  }
+  const mergedStyle = style ? { ...gridVars, ...style } : gridVars
 
   const childArgs = Array.isArray(preparedMarks.renderedChildren)
     ? preparedMarks.renderedChildren

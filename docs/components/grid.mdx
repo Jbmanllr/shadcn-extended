@@ -63,6 +63,24 @@ export function SixCardGrid() {
 }
 ```
 
+For ordinary auto-placement, omit `rows`. Setting it reserves explicit tracks and can change their heights.
+
+A component can return several cards. When each card renders one in-flow element in a single slot, Grid counts the rendered elements in CSS. Segmented guides follow equal-height rows, even when cards use relative positioning or draw their own `::after`. Continuous horizontal guides can also follow irregular rows of `GridCell` elements when the first cell of each extra row is unpositioned, has no `solid` cut and leaves `::after` free.
+
+If a component returns cells with different row heights or column spans, pass `guideRows` to prepare guides for the largest number of rows across all widths. For example, twelve cards in two or three columns need at most six rows.
+
+```tsx
+<Grid columns={{ base: 2, md: 3 }} segmentedGuides guideRows={6}>
+  <Cards />
+</Grid>
+```
+
+Use one positive integer. Grid sizes the tracks from the content and draws guides only where the tracks exist. A larger maximum adds decorative elements. A smaller one can leave later rows without guides. The hint never creates a row or makes a missing mark coordinate valid.
+
+When you control the list, you can instead map the visible cells directly inside `Grid` and put each custom component inside its cell. Keep cells with `solid` directly inside Grid so it can read their placement and cut the guides.
+
+Grid ignores `guideRows` when all cells are declared directly. Auto-placed cells that each fill one slot can reflow with bottom padding on Grid. If you hide cells with `display: none`, filter them out of the list in JSX or move the bottom padding to a wrapper. Otherwise a guide can extend into the padding after the last visible row. Use the wrapper for responsive layouts with explicit positions or spans, too.
+
 ### Responsive reflow, container scopes, and `scopeClassName`
 
 `Grid` applies the mobile-first **Resolution Cascade** independently to `columns`, `rows`, `colStart`, `rowStart`, `colSpan`, and `rowSpan`. A scalar applies at all widths; a responsive object requires `base` and inherits the nearest lower configured tier at omitted breakpoints.
@@ -240,6 +258,8 @@ export function StyledGrid() {
 
 ### Guide insets and segmented crossings
 
+Use CSS lengths such as `0px` or percentages for inset tokens. Whole-guide percentages refer to the full axis even when a transparent cut exposes only part of a stroke. Segmented percentages refer to each segment. A cut preserves the dash pattern of the whole guide. Each segmented guide starts its own pattern.
+
 Shorten whole interior guides with `--guide-inset` (default `0px`), axis overrides (`--guide-horizontal-inset`, `--guide-vertical-inset`), or logical end overrides (`--guide-horizontal-inset-start`, `--guide-horizontal-inset-end`, `--guide-vertical-inset-start`, `--guide-vertical-inset-end`). Inline start mirrors in RTL and vertical start follows block direction.
 
 Set `segmentedGuides` to `"vertical"`, `"horizontal"`, or `true` to open enabled guide axes at every crossing—even across empty tracks. `segmentedGuides` never enables an axis excluded by `guides`. Length or percentage insets are applied before clipping and measured from gutter centers, so two `8px` insets on facing segments leave a `16px` opening at any positive gap.
@@ -292,6 +312,10 @@ Both `colStart` and `rowStart` are required in TypeScript whenever `solid` can c
 ### Explicit Grid Marks and priority
 
 Place `GridMark` directly inside `Grid` (including inside arrays, `.map()`, or nested fragments) using 1-based line numbers, `"start"`, or `"end"` on both `x` and `y`, including responsive objects requiring `base`. `GridMark` resolves against actual CSS Grid tracks (including implicit and collapsed tracks) independently of guide, cut, or frame visibility, and hides cleanly without creating tracks or overflow when a line is absent.
+
+Marks and their custom symbols are inert. Keep interactive content in a `GridCell`. For ordinary auto-placement, `y="end"` follows the last row even when empty space remains below the cards. If a custom component creates implicit tracks with overlapping or spanning cells, declare the cells directly or use a known numeric line.
+
+When many marks move together, reuse the same breakpoint keys on each axis. Grid can share the measurements of matching coordinates. Many different sets of keys leave more potential collisions to resolve.
 
 At every resolved point, priority resolves in pure CSS before hydration: the first applicable `GridMark` in JSX order wins, then `cornerMarks`, then optional automatic detection. A CSS-hidden winning mark (such as `className="hidden md:block"`) reserves its point and leaves it blank; removing it from JSX releases the point.
 

@@ -18,6 +18,7 @@ import {
   resolveTransitiveRegistryGraph,
   validateCapabilityIsolation,
 } from "../../../scripts/lib/capability-isolation.mjs"
+import { cornerMarkCeilings } from "../../../scripts/quality/limits"
 import {
   collectManifestCssSelectors,
   countCssSelectorOccurrences,
@@ -352,7 +353,7 @@ async function measure(tree, manifest = {}) {
       }
       const serializedCss = serializeManifestCssTree(manifest.css)
       const sharedCssGzip9 = await compileCssGzip9Bytes(serializedCss)
-      expect(sharedCssGzip9).toBeLessThanOrEqual(768)
+      expect(sharedCssGzip9).toBeLessThanOrEqual(cornerMarkCeilings.CM8)
 
       // Negative control: extra CSS rules trip the CSS byte ceiling check
       const bloatedCss = `${serializedCss}\n${Array.from(
@@ -361,7 +362,7 @@ async function measure(tree, manifest = {}) {
           `.corner-marks-bloat-${i} { background-image: linear-gradient(${i}deg, #${(i + 10).toString(16)}2233, #4455${(i + 10).toString(16)}); transform: translate3d(${i}px, ${i * 2}px, ${i * 3}px); }`,
       ).join("\n")}`
       const bloatedCssGzip9 = await compileCssGzip9Bytes(bloatedCss)
-      expect(bloatedCssGzip9).toBeGreaterThan(768)
+      expect(bloatedCssGzip9).toBeGreaterThan(cornerMarkCeilings.CM8)
 
       // Direct client import incremental JS delta (gzip-9, React & JSX runtime external)
       const plainBundle = await buildProductionClientBundle(`

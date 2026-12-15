@@ -129,7 +129,7 @@ it("recognizes approved ADR-0032, ADR-0035 and ADR-0036 ceilings and rejects unk
   const validRows = [
     "| CM1 · Elements for all four corners when enabled | ADR ceiling 1 (CornerMarks 1, Container 1, Grid 1) | `pnpm test:unit layout` | T1 |",
     "| CM4 · Client geometry reads, observers and subscriptions | ADR ceiling 0 (CornerMarks 0, Container 0, Grid 0) | `pnpm test:browser layout` and `pnpm test:browser:webkit layout` | Merge gate, T2 |",
-    "| CM8 · Shared CSS per installation (gzip level 9) | ADR ceiling 768 bytes (CornerMarks 613) | `pnpm test:unit layout` | T1 |",
+    "| CM8 · Shared CSS per installation (gzip level 9) | ≤ 656 bytes (CornerMarks 646) | `pnpm test:unit layout` | T1 |",
     "| CM9 · Direct client import JavaScript (gzip level 9) | ADR ceiling 256 bytes (CornerMarks 112) | `pnpm test:unit layout` | T1 |",
     "| CM10 · Raw HTML per default decoration | ADR ceiling 96 bytes (CornerMarks 81, Container 81, Grid 81) | `pnpm test:unit layout` | T1 |",
     "| PE1 · Wrappers dedicated to drawing edges | ADR ceiling 0 (Section 0, Container 0, Grid 0) | `pnpm test:unit layout` | T1 |",
@@ -137,7 +137,7 @@ it("recognizes approved ADR-0032, ADR-0035 and ADR-0036 ceilings and rejects unk
     "| GR4 · Query scope wrappers for a grid with container queries | ADR ceiling 1 (Grid 1) | `pnpm test:unit layout` | T1 |",
     "| GI1 · Live resize observers per enabled grid | ADR ceiling 1 (GridIntersections 1) | `pnpm test:browser layout` and `pnpm test:browser:webkit layout` | Merge gate, T2 |",
     "| GI4 · Batched intersection calculations per grid per animation frame | ADR ceiling 1 (GridIntersections 1) | `pnpm test:browser layout` and `pnpm test:browser:webkit layout` | Merge gate, T2 |",
-    "| GI6 · Geometry reads per affected cell per update | ADR ceiling 1 (GridIntersections 1) | `pnpm test:browser layout` and `pnpm test:browser:webkit layout` | Merge gate, T2 |",
+    "| GI6 · Geometry reads per affected cell per update | ≤ 0 (GridIntersections 0) | `pnpm test:browser layout` and `pnpm test:browser:webkit layout` | Merge gate, T2 |",
   ]
   for (const row of validRows) {
     expect(
@@ -165,7 +165,7 @@ it("recognizes approved ADR-0032, ADR-0035 and ADR-0036 ceilings and rejects unk
     "| CM99 · Unknown corner metric | ADR ceiling 1 (CornerMarks 1, Container 1, Grid 1) | `pnpm test:unit layout` | T1 |",
     "| CM1 · Inflated corner elements | ADR ceiling 2 (CornerMarks 2, Container 2, Grid 2) | `pnpm test:unit layout` | T1 |",
     "| CM2 · Inflated omitted elements | ADR ceiling 1 (CornerMarks 1, Container 1, Grid 1) | `pnpm test:unit layout` | T1 |",
-    "| CM8 · Inflated shared CSS | ADR ceiling 769 bytes (CornerMarks 769) | `pnpm test:unit layout` | T1 |",
+    "| CM8 · Inflated shared CSS | ≤ 657 bytes (CornerMarks 657) | `pnpm test:unit layout` | T1 |",
     "| CM9 · Inflated client JS | ADR ceiling 257 bytes (CornerMarks 257) | `pnpm test:unit layout` | T1 |",
     "| CM10 · Inflated raw HTML | ADR ceiling 97 bytes (CornerMarks 97, Container 97, Grid 97) | `pnpm test:unit layout` | T1 |",
     "| CM1 · Missing evidence | ADR ceiling 1 | `pnpm test:unit layout` | T1 |",
@@ -174,7 +174,8 @@ it("recognizes approved ADR-0032, ADR-0035 and ADR-0036 ceilings and rejects unk
     "| CM4 · Wrong command | ADR ceiling 0 (CornerMarks 0, Container 0, Grid 0) | `pnpm test:unit layout` | T1 |",
     "| GR1 · Inflated row evaluations | ADR ceiling 2 (Grid 2) | `pnpm test:unit layout` | T1 |",
     "| GI1 · Inflated observers | ADR ceiling 2 (GridIntersections 2) | `pnpm test:browser layout` and `pnpm test:browser:webkit layout` | Merge gate, T2 |",
-    "| GI6 · Missing evidence | ADR ceiling 1 | `pnpm test:browser layout` and `pnpm test:browser:webkit layout` | Merge gate, T2 |",
+    "| GI6 · Extra read | ≤ 1 (GridIntersections 1) | `pnpm test:browser layout` and `pnpm test:browser:webkit layout` | Merge gate, T2 |",
+    "| GI6 · Missing evidence | ≤ 0 | `pnpm test:browser layout` and `pnpm test:browser:webkit layout` | Merge gate, T2 |",
     "| PE1 · Inflated edge wrappers | ADR ceiling 1 (Section 1, Container 1, Grid 1) | `pnpm test:unit layout` | T1 |",
   ]
   for (const row of invalidRows) {

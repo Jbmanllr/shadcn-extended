@@ -66,6 +66,16 @@ function buildResponsiveScriptsDisabledSrcDoc(): string {
           <GridCell key={n}>Card {n}</GridCell>
         ))}
       </Grid>
+      <Grid
+        id="ssr-padded-grid"
+        columns={{ base: 1, sm: 2, md: 3 }}
+        segmentedGuides
+        style={{ gridAutoRows: "40px", rowGap: 12, paddingBottom: "10%" }}
+      >
+        {[1, 2, 3, 4, 5, 6].map((n) => (
+          <GridCell key={n}>Card {n}</GridCell>
+        ))}
+      </Grid>
     </div>,
   )
 
@@ -871,6 +881,42 @@ describe("Grid responsive runtime and square tracks", () => {
       expect(
         ssrGrid.querySelectorAll('[data-slot="corner-marks"]'),
       ).toHaveLength(1)
+
+      const padded = doc.getElementById("ssr-padded-grid")!
+      const segments = (axis: "horizontal" | "vertical") =>
+        Array.from(
+          padded.querySelectorAll(
+            `[data-slot="grid-guide"][data-axis="${axis}"]`,
+          ),
+          (guide) => guide.getBoundingClientRect(),
+        ).filter(({ width, height }) => width > 0 && height > 0)
+      for (const [width, columns, rows] of [
+        [448, 3, 2],
+        [360, 1, 6],
+        [400, 2, 3],
+      ] as const) {
+        doc.getElementById("host")!.style.width = `${width}px`
+        expect(segments("horizontal")).toHaveLength((rows - 1) * columns)
+        const vertical = segments("vertical")
+        expect(vertical).toHaveLength(rows * (columns - 1))
+        if (columns > 1) {
+          expect(Math.max(...vertical.map((rect) => rect.bottom))).toBeCloseTo(
+            padded.getBoundingClientRect().bottom,
+            0,
+          )
+        }
+      }
+
+      // CSS can remove tracks without changing the declared cell count.
+      padded.style.paddingBottom = "0"
+      const cards = padded.querySelectorAll<HTMLElement>(
+        '[data-slot="grid-cell"]',
+      )
+      for (const card of Array.from(cards).slice(2)) {
+        card.style.display = "none"
+      }
+      expect(segments("vertical")).toHaveLength(1)
+      expect(segments("horizontal")).toHaveLength(0)
     } finally {
       iframe.remove()
     }

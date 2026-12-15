@@ -56,7 +56,11 @@ export function normalizeCssFragment(fragment) {
       const before = str.slice(0, offset)
       const openParens = (before.match(/\(/g) ?? []).length
       const closeParens = (before.match(/\)/g) ?? []).length
-      if (str.startsWith("@") && openParens > closeParens) {
+      if (
+        str.startsWith("@") &&
+        !/^@scope\b/i.test(str) &&
+        openParens > closeParens
+      ) {
         return ": "
       }
       return m
@@ -159,7 +163,7 @@ export function splitCssBlock(css) {
 export function extractCssRuleBlocks(strippedCss, atRules = []) {
   const rules = []
   for (const { prelude, body } of splitCssBlock(strippedCss).blocks) {
-    if (/^@(?:layer|media|supports|container)\b/i.test(prelude)) {
+    if (/^@(?:layer|media|supports|container|scope)\b/i.test(prelude)) {
       rules.push(
         ...extractCssRuleBlocks(body, [
           ...atRules,

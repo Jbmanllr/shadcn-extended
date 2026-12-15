@@ -41,24 +41,17 @@ export interface GridVisibilityFlags {
   readonly frameInlineEndHidden: boolean
   readonly guideHorizontalHidden: boolean
   readonly guideVerticalHidden: boolean
-  readonly cutHorizontalSuspended: boolean
-  readonly cutVerticalSuspended: boolean
 }
 
 export type GridFrameAttribute = "all" | "horizontal" | "vertical" | "none"
 export type GridGuidesAttribute = "both" | "horizontal" | "vertical" | "none"
-export type GridSolidMode = "both" | "horizontal" | "vertical"
 
-export interface GridSolidRect {
-  readonly left: number
-  readonly top: number
-  readonly right: number
-  readonly bottom: number
-  readonly mode: GridSolidMode
-  /** Optional per-cell horizontal cut override (`true` suspends, `false` restores, `undefined` inherits grid). */
-  readonly cutHorizontalSuspended?: boolean | undefined
-  /** Optional per-cell vertical cut override (`true` suspends, `false` restores, `undefined` inherits grid). */
-  readonly cutVerticalSuspended?: boolean | undefined
+/** An interval collapsed by the guide's own CSS, expressed in 1-based lines. */
+export interface GridGuideCut {
+  readonly vertical: boolean
+  readonly line: number
+  readonly start: number
+  readonly end: number | null
 }
 
 export interface GridGeometryInput {
@@ -85,7 +78,7 @@ export interface GridGeometryInput {
     readonly vStart: GridInsetSpec
     readonly vEnd: GridInsetSpec
   }
-  readonly solidRects: readonly GridSolidRect[]
+  readonly cuts: readonly GridGuideCut[]
 }
 
 export interface GridIntersectionSnapshot {
@@ -107,8 +100,6 @@ export const DEFAULT_VISIBILITY: GridVisibilityFlags = {
   frameInlineEndHidden: false,
   guideHorizontalHidden: false,
   guideVerticalHidden: false,
-  cutHorizontalSuspended: false,
-  cutVerticalSuspended: false,
 }
 
 export function encodeArms(arms: GridIntersectionArms): string {
@@ -183,16 +174,6 @@ export function parseGuidesAttribute(
   return "none"
 }
 
-export function parseSolidMode(value: string | null): GridSolidMode | null {
-  if (value === null || value === "false" || value === "none") {
-    return null
-  }
-  if (value === "horizontal" || value === "vertical") {
-    return value
-  }
-  return "both"
-}
-
 export function decodeVisibilityMask(mask: number): GridVisibilityFlags {
   const safe = mask < 0 ? 0 : mask
   return {
@@ -202,8 +183,6 @@ export function decodeVisibilityMask(mask: number): GridVisibilityFlags {
     frameInlineEndHidden: (safe & 8) !== 0,
     guideHorizontalHidden: (safe & 16) !== 0,
     guideVerticalHidden: (safe & 32) !== 0,
-    cutHorizontalSuspended: (safe & 64) !== 0,
-    cutVerticalSuspended: (safe & 128) !== 0,
   }
 }
 
@@ -217,9 +196,7 @@ export function visibilityEquals(
     a.frameInlineStartHidden === b.frameInlineStartHidden &&
     a.frameInlineEndHidden === b.frameInlineEndHidden &&
     a.guideHorizontalHidden === b.guideHorizontalHidden &&
-    a.guideVerticalHidden === b.guideVerticalHidden &&
-    a.cutHorizontalSuspended === b.cutHorizontalSuspended &&
-    a.cutVerticalSuspended === b.cutVerticalSuspended
+    a.guideVerticalHidden === b.guideVerticalHidden
   )
 }
 
@@ -236,7 +213,9 @@ export function computeGridIntersections(
   input: GridGeometryInput,
 ): GridIntersectionSnapshot {
   const colCount = input.colTrackSizes.length
-  const rowCount = input.rowTrackSizes.length
+  // An empty box with height has two frame edges joined by the vertical
+  // guides. Use one interval for the arms, but create no numeric CSS line.
+  const rowCount = input.rowTrackSizes.length || (input.boxHeight > 0 ? 1 : 0)
   if (colCount === 0 || rowCount === 0) {
     return {
       colCount,
@@ -263,7 +242,7 @@ export function computeGridIntersections(
   cursor = 0
   for (let r = 0; r < rowCount; r += 1) {
     rowTrackStarts[r] = cursor
-    cursor += input.rowTrackSizes[r]
+    cursor += input.rowTrackSizes[r] ?? input.boxHeight
     rowTrackEnds[r] = cursor
     cursor += input.rowGap
   }
@@ -317,102 +296,20 @@ export function computeGridIntersections(
   }
   blockPos[rowCount + 1] = Math.max(0, boxH - beInset)
 
-  // 2D difference masks for solid-cell clipping: O(S + C*R).
-  // vCut[colLine * (rowCount + 1) + rowSeg] > 0 means vertical guide `colLine` is clipped in row segment `rowSeg` (0..rowCount-1).
-  // hCut[rowLine * (colCount + 1) + colSeg] > 0 means horizontal guide `rowLine` is clipped in col segment `colSeg` (0..colCount-1).
+  // The guide intervals are already partitioned. A collapsed interval
+  // removes just the corresponding run of arms on its own line.
   const vStride = rowCount + 1
   const hStride = colCount + 1
-  const vCut = new Int32Array((colCount + 2) * vStride)
-  const hCut = new Int32Array((rowCount + 2) * hStride)
-
-  for (let i = 0; i < input.solidRects.length; i += 1) {
-    const rect = input.solidRects[i]
-    if (rect.right - rect.left <= 0.5 || rect.bottom - rect.top <= 0.5) {
-      continue
-    }
-    const relInlineStart =
-      input.dir === "ltr"
-        ? rect.left - input.paddingLeft
-        : boxW - input.paddingRight - rect.right
-    const relInlineEnd =
-      input.dir === "ltr"
-        ? rect.right - input.paddingLeft
-        : boxW - input.paddingRight - rect.left
-    const relBlockStart = rect.top - input.paddingTop
-    const relBlockEnd = rect.bottom - input.paddingTop
-
-    let cStart = colCount
-    let cEnd = 0
-    for (let c = 0; c < colCount; c += 1) {
-      if (
-        relInlineStart < colTrackEnds[c] - 0.5 &&
-        relInlineEnd > colTrackStarts[c] + 0.5
-      ) {
-        if (c < cStart) cStart = c
-        if (c + 1 > cEnd) cEnd = c + 1
-      }
-    }
-
-    let rStart = rowCount
-    let rEnd = 0
-    for (let r = 0; r < rowCount; r += 1) {
-      if (
-        relBlockStart < rowTrackEnds[r] - 0.5 &&
-        relBlockEnd > rowTrackStarts[r] + 0.5
-      ) {
-        if (r < rStart) rStart = r
-        if (r + 1 > rEnd) rEnd = r + 1
-      }
-    }
-
-    if (cStart >= cEnd || rStart >= rEnd) {
-      continue
-    }
-
-    const vSuspended =
-      rect.cutVerticalSuspended ?? input.visibility.cutVerticalSuspended
-    if (
-      !vSuspended &&
-      (rect.mode === "both" || rect.mode === "vertical") &&
-      cEnd - cStart > 1
-    ) {
-      for (let line = cStart + 2; line <= cEnd; line += 1) {
-        const base = line * vStride
-        vCut[base + rStart] += 1
-        vCut[base + rEnd] -= 1
-      }
-    }
-
-    const hSuspended =
-      rect.cutHorizontalSuspended ?? input.visibility.cutHorizontalSuspended
-    if (
-      !hSuspended &&
-      (rect.mode === "both" || rect.mode === "horizontal") &&
-      rEnd - rStart > 1
-    ) {
-      for (let line = rStart + 2; line <= rEnd; line += 1) {
-        const base = line * hStride
-        hCut[base + cStart] += 1
-        hCut[base + cEnd] -= 1
-      }
-    }
-  }
-
-  for (let line = 2; line <= colCount; line += 1) {
-    const base = line * vStride
-    let acc = 0
-    for (let r = 0; r < rowCount; r += 1) {
-      acc += vCut[base + r]
-      vCut[base + r] = acc
-    }
-  }
-
-  for (let line = 2; line <= rowCount; line += 1) {
-    const base = line * hStride
-    let acc = 0
-    for (let c = 0; c < colCount; c += 1) {
-      acc += hCut[base + c]
-      hCut[base + c] = acc
+  const vCut = new Uint8Array((colCount + 2) * vStride)
+  const hCut = new Uint8Array((rowCount + 2) * hStride)
+  for (const cut of input.cuts) {
+    if (cut.line > (cut.vertical ? colCount : rowCount)) continue
+    const stride = cut.vertical ? vStride : hStride
+    const base = cut.line * stride
+    const end = Math.min(cut.end ?? stride, stride)
+    if (cut.start < end) {
+      const mask = cut.vertical ? vCut : hCut
+      mask.fill(1, base + cut.start - 1, base + end - 1)
     }
   }
 
@@ -563,7 +460,9 @@ export function computeGridIntersections(
 
   // 4. Collect eligible intersections in deterministic row-major order.
   const points: DetectedIntersection[] = []
-  const sigParts: string[] = [`${colCount}x${rowCount}:${input.dir}`]
+  const sigParts: string[] = [
+    `${colCount}x${input.rowTrackSizes.length}:${input.dir}`,
+  ]
 
   for (let rowLine = 1; rowLine <= rowCount + 1; rowLine += 1) {
     const y = roundCoord(blockPos[rowLine])
@@ -613,7 +512,7 @@ export function computeGridIntersections(
 
   return {
     colCount,
-    rowCount,
+    rowCount: input.rowTrackSizes.length,
     dir: input.dir,
     points,
     signature: sigParts.join("|"),
@@ -644,99 +543,60 @@ function decodeEncodedMarkCoord(
   maxLine: number,
 ): number | null {
   if (kind === "1") return maxLine >= 1 ? 1 : null
-  if (kind === "2") return maxLine >= 1 ? maxLine : null
+  if (kind === "2") return Math.max(2, maxLine)
   return kind === "3" ? parseSingleMarkCoord(col, maxLine) : null
 }
 
-function hasResponsiveMarkAxis(
-  el: Element,
-  axis: "x" | "y",
+type SelectMarkTier = (
   mode: "container" | "viewport",
-): boolean {
-  const kPre = axis === "x" ? "--_mxk" : "--_myk"
-  const suffix = mode === "viewport" ? "vp" : "cq"
-  const cls = typeof el.className === "string" ? el.className : ""
-  if (cls.includes(`[${kPre}-${suffix}:`)) {
-    return true
-  }
-  const st = (el as Partial<HTMLElement>).style
-  const cssText = typeof st?.cssText === "string" ? st.cssText : ""
-  const tag = mode === "viewport" ? "v" : "c"
-  return cssText.includes(`${kPre}-${tag}-`)
-}
+  keys: readonly string[],
+) => string
 
 function resolveMarkAxis(
   el: Element,
   axis: "x" | "y",
   maxLine: number,
   mode: "container" | "viewport",
+  selectTier?: SelectMarkTier,
 ): number | null {
-  const st = (el as Partial<HTMLElement>).style
-  const cPre = axis === "x" ? "--_mxc" : "--_myc"
-  const kPre = axis === "x" ? "--_mxk" : "--_myk"
-  const resolvedKindVar = axis === "x" ? "--_mx-kind" : "--_my-kind"
-  const resolvedColVar = axis === "x" ? "--_mx-col" : "--_my-col"
-  const modeSuffix = mode === "viewport" ? "vp" : "cq"
-
-  if (st && typeof st.getPropertyValue === "function") {
-    const directKind =
-      st.getPropertyValue(resolvedKindVar).trim() ||
-      st.getPropertyValue(`${kPre}-${modeSuffix}`).trim()
-    if (directKind) {
-      const directCol =
-        st.getPropertyValue(resolvedColVar).trim() ||
-        st.getPropertyValue(`${cPre}-${modeSuffix}`).trim()
-      return decodeEncodedMarkCoord(directKind, directCol, maxLine)
-    }
-
-    if (!hasResponsiveMarkAxis(el, axis, mode)) {
-      const baseKind = st.getPropertyValue(`${kPre}-base`).trim()
-      const baseCol = st.getPropertyValue(`${cPre}-base`).trim()
-      return decodeEncodedMarkCoord(baseKind, baseCol, maxLine)
-    }
+  const style = (el as HTMLElement).style
+  const col = `--_m${axis}c-`
+  const kind = `--_m${axis}k-`
+  const suffix = mode === "viewport" ? "vp" : "cq"
+  const direct = style.getPropertyValue(kind + suffix)
+  if (direct) {
+    return decodeEncodedMarkCoord(
+      direct.trim(),
+      style.getPropertyValue(col + suffix),
+      maxLine,
+    )
   }
-
-  if (
-    typeof window !== "undefined" &&
-    typeof window.getComputedStyle === "function" &&
-    el instanceof Element
-  ) {
-    const cs = window.getComputedStyle(el)
-    const kind =
-      cs.getPropertyValue(resolvedKindVar).trim() ||
-      cs.getPropertyValue(`${kPre}-${modeSuffix}`).trim() ||
-      cs.getPropertyValue(`${kPre}-base`).trim()
-    const col =
-      cs.getPropertyValue(resolvedColVar).trim() ||
-      cs.getPropertyValue(`${cPre}-${modeSuffix}`).trim() ||
-      cs.getPropertyValue(`${cPre}-base`).trim()
-    return decodeEncodedMarkCoord(kind, col, maxLine)
+  let tier = "base"
+  if (selectTier) {
+    const prefix = kind + (mode === "viewport" ? "v-" : "c-")
+    const keys = Array.from(style)
+      .filter((name) => name.startsWith(prefix))
+      .map((name) => name.slice(prefix.length))
+    if (keys.length) tier = selectTier(mode, keys.sort())
   }
-
-  if (st && typeof st.getPropertyValue === "function") {
-    const baseKind = st.getPropertyValue(`${kPre}-base`).trim()
-    const baseCol = st.getPropertyValue(`${cPre}-base`).trim()
-    return decodeEncodedMarkCoord(baseKind, baseCol, maxLine)
-  }
-
-  return null
+  return decodeEncodedMarkCoord(
+    style.getPropertyValue(kind + tier).trim(),
+    style.getPropertyValue(col + tier),
+    maxLine,
+  )
 }
 
-/**
- * Priority resolver (`GridMark` > `cornerMarks` > automatic).
- * Reads static inline style vars directly (0 geometry/style reads on static
- * priority changes per ADR-0036) and resolves responsive `GridMark` coordinates
- * from the active CSS custom properties without hardcoded breakpoint widths.
- */
+/** Resolve priority from declarations and the Grid's cached CSS tiers. */
 export function resolveReservedIntersections(
   gridEl: HTMLElement,
   colCount: number,
   rowCount: number,
+  selectTier?: SelectMarkTier,
 ): ReadonlySet<string> {
   const reserved = new Set<string>()
-  if (colCount === 0 || rowCount === 0) return reserved
+  if (colCount === 0) return reserved
   const maxColLine = colCount + 1
-  const maxRowLine = rowCount + 1
+  const maxRowLine = Math.max(2, rowCount + 1)
   const mode: "container" | "viewport" =
     gridEl.getAttribute("data-responsive") === "viewport"
       ? "viewport"
@@ -746,8 +606,8 @@ export function resolveReservedIntersections(
   for (let i = 0; i < gridEl.children.length; i += 1) {
     const child = gridEl.children[i]
     if (child.getAttribute("data-slot") !== "grid-mark") continue
-    const x = resolveMarkAxis(child, "x", maxColLine, mode)
-    const y = resolveMarkAxis(child, "y", maxRowLine, mode)
+    const x = resolveMarkAxis(child, "x", maxColLine, mode, selectTier)
+    const y = resolveMarkAxis(child, "y", rowCount + 1, mode, selectTier)
     if (x !== null && y !== null) reserved.add(`${x}:${y}`)
   }
 

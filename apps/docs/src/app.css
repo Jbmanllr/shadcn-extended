@@ -275,11 +275,13 @@
       linear-gradient(var(--_bl) 0 0) left 0 bottom var(--_outer) / var(--_h),
       linear-gradient(var(--_br) 0 0) right 0 bottom var(--_outer) / var(--_h);
   }
-  :where([data-slot="corner-marks"]:dir(rtl)) {
-    --_tl: var(--_se);
-    --_tr: var(--_ss);
-    --_bl: var(--_ee);
-    --_br: var(--_es);
+  @scope ([data-slot="corner-marks"]:dir(rtl)) {
+    :where(:scope) {
+      --_tl: var(--_se);
+      --_tr: var(--_ss);
+      --_bl: var(--_ee);
+      --_br: var(--_es);
+    }
   }
   :where([data-slot="corner-marks"][data-finish="brackets"]) {
     --_outer: 0px;
@@ -435,6 +437,12 @@
     --_grid-sq-row: initial;
     --_grid-cols: var(--_gc-base, 1);
     --_grid-rows: var(--_gr-base);
+    --_g-first-extra: initial;
+    --_g-cell-flow: initial;
+    --_g-flow-rows: round(
+      up,
+      (sibling-count() - var(--_g-decorations)) / var(--_grid-cols)
+    );
     --_frame-color: var(--frame-color, var(--border));
     --_frame-width: var(--frame-width, 1px);
     --_frame-style: var(--frame-style, solid);
@@ -455,12 +463,8 @@
       --frame-inline-end-visibility,
       var(--frame-visibility, visible)
     );
-    --_half-gap-start: calc(
-      (anchor(--_g1 self-end, 0px) - anchor(--_g2 self-start, 0px)) / 2
-    );
-    --_half-gap-end: calc(
-      (anchor(--_g2 self-start, 0px) - anchor(--_g1 self-end, 0px)) / 2
-    );
+    --_half-column-gap: calc(anchor-size(--_g-gap inline, 0px) / -2);
+    --_half-row-gap: calc(anchor-size(--_g-gap block, 0px) / -2);
     position: relative;
     display: grid;
     grid-template-columns: repeat(var(--_grid-cols), minmax(0, 1fr));
@@ -609,23 +613,29 @@
 
   :where([data-grid-gutter]) {
     display: contents;
+    padding-block-end: inherit;
   }
 
+  /* Measure both gaps once between the first two tracks on each axis. */
   :where([data-grid-gutter])::before {
     content: "";
     position: absolute;
     inset: 0;
-    grid-area: 1 / 1 / 2 / 2;
-    anchor-name: --_g1;
+    grid-area: 2 / 1 / auto / 2;
+    padding-block-end: inherit;
+    block-size: 0;
+    inset-block-end: auto;
+    anchor-name: --_g-first;
     pointer-events: none;
   }
 
   :where([data-grid-gutter])::after {
     content: "";
     position: absolute;
-    inset: 0;
-    grid-area: 2 / 2 / auto / auto;
-    anchor-name: --_g2;
+    grid-area: 1 / 2 / 2 / auto;
+    inset-inline: anchor(--_g-first self-end) 100%;
+    inset-block: 100% anchor(--_g-first self-start);
+    anchor-name: --_g-gap;
     pointer-events: none;
   }
 
@@ -634,9 +644,28 @@
     pointer-events: none;
     user-select: none;
     z-index: 1;
+    overflow: clip;
+    opacity: var(--_g-opacity);
+    visibility: var(--_g-vis);
+  }
+
+  :where(
+    [data-slot="grid-guide"][data-axis="vertical"],
+    [data-slot="grid-inset"]
+  ) {
+    --_g-v-inset: var(--guide-vertical-inset, var(--guide-inset, 0px));
+    --_g-v-inset-start: var(--guide-vertical-inset-start, var(--_g-v-inset));
+    --_g-v-inset-end: var(--guide-vertical-inset-end, var(--_g-v-inset));
   }
 
   :where([data-slot="grid-guide"][data-axis="vertical"]) {
+    grid-column: var(--_g-line) / auto;
+    inset-block: 0;
+    inset-inline-start: calc(var(--_half-column-gap) - var(--_g-width) / 2);
+    inline-size: calc(
+      var(--_g-width) * clamp(0, var(--_grid-cols) - var(--_g-line) + 1, 1) *
+        min(sign(100%), sign(anchor-size(--_grid-host width) - 100%))
+    );
     --_g-color: var(
       --guide-vertical-color,
       var(--guide-color, color-mix(in srgb, var(--foreground) 45%, transparent))
@@ -648,19 +677,6 @@
       --guide-vertical-visibility,
       var(--guide-visibility, visible)
     );
-    --_g-inset: var(--guide-vertical-inset, var(--guide-inset, 0px));
-    --_g-inset-start: var(--guide-vertical-inset-start, var(--_g-inset));
-    --_g-inset-end: var(--guide-vertical-inset-end, var(--_g-inset));
-    grid-column: var(--_g-line) / auto;
-    inset-block: 0;
-    inset-inline-start: calc(var(--_half-gap-start) - var(--_g-width) / 2);
-    inline-size: calc(
-      var(--_g-width) * clamp(0, var(--_grid-cols) - var(--_g-line) + 1, 1) *
-        min(sign(100%), sign(anchor-size(--_grid-host width) - 100%))
-    );
-    overflow: clip;
-    opacity: var(--_g-opacity);
-    visibility: var(--_g-vis);
   }
 
   :where([data-slot="grid-guide"][data-axis="vertical"])::before {
@@ -668,32 +684,26 @@
     position: absolute;
     box-sizing: border-box;
     inset-inline: 0;
-    inset-block-start: var(--_g-inset-start);
-    block-size: max(
-      0px,
-      calc(100% - var(--_g-inset-start) - var(--_g-inset-end))
-    );
+    inset-block: var(--_g-v-inset-start) var(--_g-v-inset-end);
     border-inline-start: var(--_g-width) var(--_g-style) var(--_g-color);
   }
 
   :where([data-slot="grid-guide"][data-axis="vertical"][data-seg-start]) {
     grid-row: var(--_g-seg-start) / var(--_g-seg-end);
     position-visibility: always;
-  }
-
-  :where(
-    [data-slot="grid-guide"][data-axis="vertical"][data-seg-start="edge"]
-  ) {
-    inset-block-start: 0;
     max-block-size: calc(
       anchor-size(--_grid-host height) * sign(100%) * var(--_g-cut-alive, 1)
+    );
+    inset-block-end: calc(
+      var(--_half-row-gap) *
+        max(0, sign(-0.5px - anchor(--_grid-host self-end, 0px)))
     );
   }
 
   :where(
     [data-slot="grid-guide"][data-axis="vertical"][data-seg-start="gutter"]
   ) {
-    inset-block-start: var(--_half-gap-start);
+    inset-block-start: var(--_half-row-gap);
     max-block-size: calc(
       anchor-size(--_grid-host height) *
         min(sign(100%), sign(anchor-size(--_grid-host height) - 100%)) *
@@ -702,19 +712,50 @@
   }
 
   :where([data-slot="grid-guide"][data-axis="vertical"][data-seg-end="edge"]) {
-    inset-block-end: 0;
+    grid-row-end: var(--_g-first-extra, auto);
   }
 
-  :where(
-    [data-slot="grid-guide"][data-axis="vertical"][data-seg-end="gutter"]
-  ) {
-    inset-block-end: calc(
-      var(--_half-gap-end) *
-        max(0, sign(-0.5px - anchor(--_grid-host self-end, 0px)))
+  :where([data-slot="grid-guide"][data-axis="vertical"][data-flow]) {
+    --_g-extra: calc(var(--_g-flow-rows) - var(--_g-first-extra));
+    inset-block-start: var(--_half-row-gap);
+    grid-row: max(var(--_g-flow-rows), var(--_g-first-extra)) / auto;
+    max-block-size: calc(
+      anchor-size(--_grid-host height) * clamp(0, var(--_g-extra) + 1, 1)
     );
   }
-
-  :where([data-slot="grid-guide"][data-axis="horizontal"]) {
+  :where([data-slot="grid-guide"][data-axis="vertical"][data-flow="middle"]) {
+    grid-row: var(--_g-first-extra) /
+      max(var(--_g-flow-rows), var(--_g-first-extra));
+    inset-block-end: var(--_half-row-gap);
+    max-block-size: calc(
+      anchor-size(--_grid-host height) * clamp(0, var(--_g-extra), 1)
+    );
+    mask-image: linear-gradient(
+      transparent var(--_g-v-inset-start),
+      black 0 calc(100% - var(--_g-v-inset-end)),
+      transparent 0
+    );
+    mask-size: 100% calc(100% / max(1, var(--_g-extra)));
+    mask-repeat: round;
+  }
+  :where(
+    [data-slot="grid-guide"][data-axis="vertical"][data-flow="middle"]
+  )::before {
+    inset-block: 0;
+  }
+  :where(
+    [data-slot="grid-guide"][data-axis="horizontal"],
+    [data-slot="grid-inset"],
+    [data-grid-gutter="flow"] ~ [data-slot="grid-cell"]:not([data-solid])
+  ) {
+    --_g-inset: var(--guide-horizontal-inset, var(--guide-inset, 0px));
+    --_g-inset-start: var(--guide-horizontal-inset-start, var(--_g-inset));
+    --_g-inset-end: var(--guide-horizontal-inset-end, var(--_g-inset));
+  }
+  :where(
+    [data-slot="grid-guide"][data-axis="horizontal"],
+    [data-grid-gutter="flow"] ~ [data-slot="grid-cell"]:not([data-solid])
+  ) {
     --_g-color: var(
       --guide-horizontal-color,
       var(--guide-color, color-mix(in srgb, var(--foreground) 45%, transparent))
@@ -726,43 +767,152 @@
       --guide-horizontal-visibility,
       var(--guide-visibility, visible)
     );
-    --_g-inset: var(--guide-horizontal-inset, var(--guide-inset, 0px));
-    --_g-inset-start: var(--guide-horizontal-inset-start, var(--_g-inset));
-    --_g-inset-end: var(--guide-horizontal-inset-end, var(--_g-inset));
+  }
+  :where([data-slot="grid-guide"][data-axis="horizontal"]) {
     grid-row: var(--_g-line) / auto;
     inset-inline: 0;
-    inset-block-start: calc(var(--_half-gap-start) - var(--_g-width) / 2);
+    inset-block-start: calc(var(--_half-row-gap) - var(--_g-width) / 2);
     block-size: calc(
       var(--_g-width) *
-        min(sign(100%), sign(anchor-size(--_grid-host height) - 100%))
+        min(
+          sign(100% - anchor-size(--_g-first block)),
+          sign(anchor-size(--_grid-host height) - 100%)
+        )
     );
-    overflow: clip;
-    opacity: var(--_g-opacity);
-    visibility: var(--_g-vis);
   }
-
   :where([data-slot="grid-guide"][data-axis="horizontal"])::before {
     content: "";
     position: absolute;
     box-sizing: border-box;
     inset-block: 0;
-    inset-inline-start: var(--_g-inset-start);
-    inline-size: max(
-      0px,
-      calc(100% - var(--_g-inset-start) - var(--_g-inset-end))
-    );
+    inset-inline: var(--_g-inset-start) var(--_g-inset-end);
     border-block-start: var(--_g-width) var(--_g-style) var(--_g-color);
   }
-
+  /* A continuous run of GridCells can follow even irregular rows via its own anchors. */
+  :where(
+    [data-slot="grid"]:has(> [data-grid-gutter="flow"]):not(
+        :has(
+          > :not(
+            [data-slot="grid-cell"],
+            [data-slot="grid-guide"],
+            [data-slot="grid-inset"],
+            [data-grid-gutter],
+            [data-slot="corner-marks"],
+            [data-slot="grid-mark"],
+            [data-slot="grid-intersections"],
+            [data-grid-mark-probe],
+            [data-grid-corner-gate]
+          )
+        )
+      )
+  ) {
+    --_g-cell-flow: active;
+  }
+  @container style(--_g-cell-flow: active) {
+    :where(
+      [data-grid-gutter="flow"] ~ [data-slot="grid-cell"]:not([data-solid])
+    ) {
+      anchor-name: --_g-cell;
+      anchor-scope: --_g-cell;
+    }
+    :where(
+      [data-grid-gutter="flow"] ~ [data-slot="grid-cell"]:not([data-solid])
+    )::after {
+      content: "";
+      position: absolute;
+      pointer-events: none;
+      z-index: 1;
+      position-anchor: --_g-cell;
+      grid-row: var(--_g-flow-row) / auto;
+      inset-inline-start: max(
+        var(--_g-inset-start),
+        100% *
+          sign(
+            abs(anchor(self-start, 0px) - anchor(--_g-first self-start, 0px))
+          )
+      );
+      inset-inline-end: var(--_g-inset-end);
+      inset-block-start: calc(
+        anchor(self-start, 0px) + var(--_half-row-gap) - var(--_g-width) / 2
+      );
+      --_g-below: clamp(
+        0,
+        sign(100% - anchor(self-start, 100%)),
+        max(
+          2 - var(--_g-flow-row),
+          sign(anchor-size(--_grid-host height) - 100%)
+        )
+      );
+      inset-block-end: calc(
+        anchor(self-start, 100%) - var(--_half-row-gap) + var(--_g-width) *
+          (0.5 - var(--_g-below))
+      );
+      opacity: var(--_g-opacity);
+      visibility: var(--_g-vis);
+      anchor-name: --_g-boundary;
+      max-block-size: anchor-size(--_grid-host height, 0px);
+    }
+  }
+  /* Otherwise, anchor each run at its first and last gutter center. */
+  :where([data-slot="grid-guide"][data-flow=""]) {
+    --_g-runs: round(down, (var(--_g-flow-rows) - var(--_g-line)) / 2);
+    --_g-stride: calc((100% - var(--_g-width)) / max(1, var(--_g-runs)));
+    grid-row-end: calc(var(--_g-line) + 2 * max(0, var(--_g-runs)));
+    inset-block-end: calc(
+      var(--_half-row-gap) + clamp(0, 1 - var(--_g-runs), 1) *
+        (100% - 2 * var(--_half-row-gap)) - var(--_g-width) / 2
+    );
+    block-size: auto;
+    max-block-size: calc(
+      anchor-size(--_grid-host height) *
+        clamp(
+          0,
+          var(--_g-runs) + 1,
+          sign(anchor-size(--_grid-host height) - 100%)
+        ) *
+        (1 - sign(anchor-size(--_g-boundary block, 0px)))
+    );
+    mask-image: repeating-linear-gradient(
+      black 0 var(--_g-width),
+      transparent 0 var(--_g-stride)
+    );
+  }
+  :where([data-slot="grid-guide"][data-flow=""])::before,
+  :where(
+    [data-grid-gutter="flow"] ~ [data-slot="grid-cell"]:not([data-solid])
+  )::after {
+    border-block-start: none;
+    background-image: linear-gradient(var(--_g-color), var(--_g-color));
+  }
+  @container style(--_g-style: dashed) {
+    :where([data-slot="grid-guide"][data-flow=""])::before,
+    :where(
+      [data-grid-gutter="flow"] ~ [data-slot="grid-cell"]:not([data-solid])
+    )::after {
+      background-image: repeating-linear-gradient(
+        to right,
+        var(--_g-color) 0 calc(var(--_g-width) * 3),
+        transparent 0 calc(var(--_g-width) * 6)
+      );
+    }
+  }
+  @container style(--_g-style: dotted) {
+    :where([data-slot="grid-guide"][data-flow=""])::before,
+    :where(
+      [data-grid-gutter="flow"] ~ [data-slot="grid-cell"]:not([data-solid])
+    )::after {
+      background-image: radial-gradient(
+        circle at center calc(var(--_g-width) / 2),
+        var(--_g-color) calc(var(--_g-width) / 2),
+        transparent 0
+      );
+      background-size: calc(var(--_g-width) * 2)
+        max(var(--_g-width), var(--_g-stride, 100%));
+    }
+  }
   :where([data-slot="grid-guide"][data-axis="horizontal"][data-seg-start]) {
     grid-column: var(--_g-seg-start) / var(--_g-seg-end);
     position-visibility: always;
-  }
-
-  :where(
-    [data-slot="grid-guide"][data-axis="horizontal"][data-seg-start="edge"]
-  ) {
-    inset-inline-start: 0;
     max-inline-size: calc(
       anchor-size(--_grid-host width) * sign(100%) * var(--_g-cut-alive, 1)
     );
@@ -771,7 +921,7 @@
   :where(
     [data-slot="grid-guide"][data-axis="horizontal"][data-seg-start="gutter"]
   ) {
-    inset-inline-start: var(--_half-gap-start);
+    inset-inline-start: var(--_half-column-gap);
     max-inline-size: calc(
       anchor-size(--_grid-host width) *
         min(sign(100%), sign(anchor-size(--_grid-host width) - 100%)) *
@@ -780,121 +930,123 @@
   }
 
   :where(
-    [data-slot="grid-guide"][data-axis="horizontal"][data-seg-end="edge"]
-  ) {
-    inset-inline-end: 0;
-  }
-
-  :where(
     [data-slot="grid-guide"][data-axis="horizontal"][data-seg-end="gutter"]
   ) {
     inset-inline-end: calc(
-      var(--_half-gap-end) *
+      var(--_half-column-gap) *
         max(0, sign(-0.5px - anchor(--_grid-host self-end, 0px)))
     );
   }
-
-  :where([data-slot="grid-guide"][data-clipped])::before {
-    content: none;
-  }
-
-  :where([data-grid-stroke]) {
+  /* A row exists when its end line leaves less than the entire Grid. */
+  :where([data-grid-gutter] > span) {
     position: absolute;
     inset: 0;
-    pointer-events: none;
-    position-visibility: always;
+    visibility: hidden;
+    grid-row-start: var(--_g-line);
+    anchor-name: var(--_g-row);
   }
-
-  :where([data-slot="grid-guide"][data-axis="vertical"] > [data-grid-stroke]) {
-    inset-inline: 0;
-    inset-block-start: calc(
-      -100% * (var(--_g-seg-start) - 1) /
-        var(
-          --_g-seg-span,
-          max(1, var(--_g-tracks, 1) - var(--_g-seg-start) + 1)
-        )
-    );
-    inset-block-end: auto;
-    block-size: calc(
-      100% * var(--_g-tracks, 1) /
-        var(
-          --_g-seg-span,
-          max(1, var(--_g-tracks, 1) - var(--_g-seg-start) + 1)
-        )
-    );
-  }
-
   :where(
-    [data-slot="grid-guide"][data-axis="vertical"] > [data-grid-stroke]
-  )::before {
-    content: "";
-    position: absolute;
-    box-sizing: border-box;
-    inset-inline: 0;
-    inset-block-start: var(--_g-inset-start);
-    block-size: max(
-      0px,
-      calc(100% - var(--_g-inset-start) - var(--_g-inset-end))
-    );
-    border-inline-start: var(--_g-width) var(--_g-style) var(--_g-color);
-  }
-
-  :where(
-    [data-slot="grid-guide"][data-axis="horizontal"] > [data-grid-stroke]
+    [data-grid-gutter="rows"] ~ [data-slot="grid-guide"][data-axis="horizontal"]
   ) {
-    inset-block: 0;
-    inset-inline-start: calc(
-      -100% * (var(--_g-seg-start) - 1) /
-        var(--_g-seg-span, max(1, var(--_grid-cols) - var(--_g-seg-start) + 1))
+    max-block-size: calc(
+      var(--_g-width) *
+        var(--_g-row, clamp(0, var(--_g-rows) - var(--_g-line) + 1, 1))
     );
-    inset-inline-end: auto;
-    inline-size: calc(
-      100% * var(--_grid-cols) /
-        var(--_g-seg-span, max(1, var(--_grid-cols) - var(--_g-seg-start) + 1))
+  }
+  :where(
+    [data-grid-gutter="rows"]
+      ~ [data-slot="grid-guide"][data-axis="vertical"][data-segmented][data-seg-start="gutter"]
+  ) {
+    max-block-size: calc(
+      anchor-size(--_grid-host height) *
+        var(
+          --_g-row,
+          clamp(
+            0,
+            var(--_g-rows) - var(--_g-seg-start) + 1,
+            min(sign(100%), sign(anchor-size(--_grid-host height) - 100%))
+          )
+        ) *
+        var(--_g-cut-alive, 1)
+    );
+  }
+  :where(
+    [data-grid-gutter="rows"]
+      ~ [data-slot="grid-guide"][data-axis="vertical"][data-segmented][data-seg-end="gutter"]
+  ) {
+    --_g-more: var(
+      --_g-next,
+      clamp(
+        0,
+        var(--_g-rows) - var(--_g-seg-start),
+        sign(-0.5px - anchor(--_grid-host self-end, 0px))
+      )
+    );
+    inset-block-end: calc(
+      var(--_g-more) * var(--_half-row-gap) + (1 - var(--_g-more)) *
+        anchor(--_grid-host self-end, 0px)
     );
   }
 
-  :where(
-    [data-slot="grid-guide"][data-axis="horizontal"] > [data-grid-stroke]
-  )::before {
-    content: "";
+  :where([data-slot="grid-inset"]) {
     position: absolute;
-    box-sizing: border-box;
-    inset-block: 0;
-    inset-inline-start: var(--_g-inset-start);
-    inline-size: max(
-      0px,
-      calc(100% - var(--_g-inset-start) - var(--_g-inset-end))
-    );
-    border-block-start: var(--_g-width) var(--_g-style) var(--_g-color);
+    pointer-events: none;
+    anchor-name: --_grid-inset;
+    inset-inline: var(--_g-inset-start) var(--_g-inset-end);
+    inset-block: var(--_g-v-inset-start) var(--_g-v-inset-end);
+  }
+
+  /* Clip one full-length pattern per window. Anchor its start and size
+     because Safari can move the viewport end when the keyboard closes. */
+  :where([data-slot="grid-guide"][data-clipped]) {
+    anchor-name: --_grid-window;
+    anchor-scope: --_grid-window;
+    clip-path: inset(0);
+  }
+
+  :where([data-slot="grid-guide"][data-clipped])::before {
+    position: fixed;
+    position-anchor: --_grid-window;
+    position-visibility: always;
+    inset-inline: anchor(self-start) auto;
+    inset-block: anchor(self-start) auto;
+    inline-size: var(--_g-width);
+    block-size: var(--_g-width);
+  }
+
+  :where([data-slot="grid-guide"][data-clipped][data-axis="vertical"])::before {
+    inset-block-start: anchor(--_grid-inset self-start);
+    block-size: anchor-size(--_grid-inset block);
+  }
+
+  :where(
+    [data-slot="grid-guide"][data-clipped][data-axis="horizontal"]
+  )::before {
+    inset-inline-start: anchor(--_grid-inset self-start);
+    inline-size: anchor-size(--_grid-inset inline);
   }
 
   @container style(--_g-style: dash-dot) {
-    :where([data-slot="grid-guide"][data-axis="vertical"])::before,
-    :where(
-      [data-slot="grid-guide"][data-axis="vertical"] > [data-grid-stroke]
-    )::before {
+    :where([data-slot="grid-guide"][data-axis="vertical"])::before {
       border-inline-start: none;
       background-image: repeating-linear-gradient(
-        to bottom,
         var(--_g-color) 0 calc(var(--_g-width) * 6),
-        transparent calc(var(--_g-width) * 6) calc(var(--_g-width) * 9),
-        var(--_g-color) calc(var(--_g-width) * 9) calc(var(--_g-width) * 11),
-        transparent calc(var(--_g-width) * 11) calc(var(--_g-width) * 14)
+        transparent 0 calc(var(--_g-width) * 9),
+        var(--_g-color) 0 calc(var(--_g-width) * 11),
+        transparent 0 calc(var(--_g-width) * 14)
       );
     }
-
     :where([data-slot="grid-guide"][data-axis="horizontal"])::before,
     :where(
-      [data-slot="grid-guide"][data-axis="horizontal"] > [data-grid-stroke]
-    )::before {
+      [data-grid-gutter="flow"] ~ [data-slot="grid-cell"]:not([data-solid])
+    )::after {
       border-block-start: none;
       background-image: repeating-linear-gradient(
         to right,
         var(--_g-color) 0 calc(var(--_g-width) * 6),
-        transparent calc(var(--_g-width) * 6) calc(var(--_g-width) * 9),
-        var(--_g-color) calc(var(--_g-width) * 9) calc(var(--_g-width) * 11),
-        transparent calc(var(--_g-width) * 11) calc(var(--_g-width) * 14)
+        transparent 0 calc(var(--_g-width) * 9),
+        var(--_g-color) 0 calc(var(--_g-width) * 11),
+        transparent 0 calc(var(--_g-width) * 14)
       );
     }
   }
@@ -935,6 +1087,7 @@
   }
 
   :where([data-slot="grid-intersections"]) {
+    gap: inherit;
     position: absolute;
     inset: 0;
     pointer-events: none;
@@ -943,11 +1096,8 @@
     z-index: 4;
   }
 
-  :where([data-slot="grid-cell"][data-gi-anchor]) {
-    anchor-name: var(--_gi-anchor);
-  }
-
   :where([data-grid-probes]) {
+    gap: inherit;
     --_gi-fbs: var(
       --frame-block-start-visibility,
       var(--frame-visibility, visible)
@@ -972,8 +1122,6 @@
       --guide-vertical-visibility,
       var(--guide-visibility, visible)
     );
-    --_gi-cut-h: var(--grid-cut-horizontal, var(--grid-cut, active));
-    --_gi-cut-v: var(--grid-cut-vertical, var(--grid-cut, active));
     --_gi-in-hs: var(
       --guide-horizontal-inset-start,
       var(--guide-horizontal-inset, var(--guide-inset, 0px))
@@ -997,6 +1145,22 @@
     overflow: hidden;
   }
 
+  :where([data-grid-gap-probe]) {
+    position: absolute;
+    display: grid;
+    gap: inherit;
+    grid-template-columns: 1px 1px;
+    grid-template-rows: 1px 1px;
+    width: max-content;
+    height: max-content;
+  }
+
+  :where([data-grid-frame-probe]) {
+    position: absolute;
+    height: 1px;
+    border-inline-start: var(--_frame-width) solid transparent;
+  }
+
   :where([data-grid-vis-probe]) {
     --_vb0: 0px;
     --_vb1: 0px;
@@ -1004,20 +1168,20 @@
     --_vb3: 0px;
     --_vb4: 0px;
     --_vb5: 0px;
-    --_vb6: 0px;
-    --_vb7: 0px;
     position: absolute;
     top: 0;
     left: 0;
     width: calc(
       1px + var(--_vb0) + var(--_vb1) + var(--_vb2) + var(--_vb3) +
-        var(--_vb4) + var(--_vb5) + var(--_vb6) + var(--_vb7)
+        var(--_vb4) + var(--_vb5)
     );
     height: 1px;
   }
 
-  :where([data-grid-vis-probe]:dir(rtl)) {
-    height: 2px;
+  @scope ([data-grid-vis-probe]:dir(rtl)) {
+    :where(:scope[data-grid-vis-probe]) {
+      height: 2px;
+    }
   }
 
   @container style(--_gi-fbs: hidden) {
@@ -1056,18 +1220,6 @@
     }
   }
 
-  @container style(--_gi-cut-h: none) {
-    :where([data-grid-vis-probe]) {
-      --_vb6: 64px;
-    }
-  }
-
-  @container style(--_gi-cut-v: none) {
-    :where([data-grid-vis-probe]) {
-      --_vb7: 128px;
-    }
-  }
-
   :where([data-grid-inset-box]) {
     position: absolute;
     top: 0;
@@ -1101,14 +1253,6 @@
   :where([data-grid-inset-probe="v-end"]) {
     width: calc(1px + max(0px, var(--_gi-in-ve)));
     height: calc(1px + max(0px, var(--_gi-in-ve)));
-  }
-
-  :where([data-grid-anchor-probe]) {
-    position: absolute;
-    top: 0;
-    left: 0;
-    position-visibility: always;
-    pointer-events: none;
   }
 
   :where([data-slot="grid-intersection-mark"]) {
@@ -1317,14 +1461,10 @@
     --_cut-h: var(--_ch-base, none);
     --_cut-v-tier: var(--_cvt-base);
     --_cut-h-tier: var(--_cht-base);
-    --_cut-v-state: var(
-      --_cut-v-tier,
-      var(--grid-cut-vertical, var(--grid-cut, active))
-    );
-    --_cut-h-state: var(
-      --_cut-h-tier,
-      var(--grid-cut-horizontal, var(--grid-cut, active))
-    );
+    --_cut-v-theme: var(--grid-cut-vertical, var(--grid-cut, active));
+    --_cut-h-theme: var(--grid-cut-horizontal, var(--grid-cut, active));
+    --_cut-v-state: var(--_cut-v-tier, var(--_cut-v-theme));
+    --_cut-h-state: var(--_cut-h-tier, var(--_cut-h-theme));
   }
 
   :where(
@@ -1357,13 +1497,23 @@
     anchor-name: var(--_cut-h);
   }
 
+  /* A theme can detach a cut anchor without removing its box. Firefox
+     can retain the previous anchor when content toggles with the token. */
   @container style(--_cut-v-state: none) {
     :where(
       [data-slot="grid-cell"][data-solid="both"],
       [data-slot="grid-cell"][data-solid="vertical"]
     )::before {
-      content: none;
       anchor-name: none;
+    }
+  }
+
+  @container style(--_cut-v-tier: none) {
+    :where(
+      [data-slot="grid-cell"][data-solid="both"],
+      [data-slot="grid-cell"][data-solid="vertical"]
+    )::before {
+      content: none;
     }
   }
 
@@ -1372,8 +1522,16 @@
       [data-slot="grid-cell"][data-solid="both"],
       [data-slot="grid-cell"][data-solid="horizontal"]
     )::after {
-      content: none;
       anchor-name: none;
+    }
+  }
+
+  @container style(--_cut-h-tier: none) {
+    :where(
+      [data-slot="grid-cell"][data-solid="both"],
+      [data-slot="grid-cell"][data-solid="horizontal"]
+    )::after {
+      content: none;
     }
   }
 
@@ -1424,14 +1582,86 @@
     --_my-kind: var(--_myk-vp);
   }
   :where([data-grid-mark-probe]) {
+    anchor-name: var(--_m-anchor-name);
     position: absolute;
     pointer-events: none;
     visibility: hidden;
   }
+  /* Resolve the end padding once for all marks and priority probes. */
+  :where(
+    [data-grid-mark-probe="padding"],
+    [data-grid-mark-probe="padding"] > span
+  ) {
+    display: contents;
+    padding-inline-end: inherit;
+    padding-block-end: inherit;
+  }
+  :where([data-grid-mark-probe="padding"])::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    grid-area: -1 / -1;
+    anchor-name: --_m-explicit;
+  }
+  :where([data-grid-mark-probe="padding"] > span)::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    grid-column: calc(var(--_grid-cols) + 2);
+    grid-row: calc(var(--_grid-rows, 0) + 2);
+    anchor-name: --_m-next;
+  }
+  :where([data-grid-mark-probe="padding"] > span)::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    inline-size: 0;
+    block-size: 0;
+    padding-inline-end: inherit;
+    padding-block-end: inherit;
+    anchor-name: --_m-pad;
+  }
+  :where([data-grid-mark-probe="end"]) {
+    anchor-name: --_m-end;
+    inline-size: var(--_m-w);
+    block-size: var(--_m-h);
+    inset-inline-start: 0;
+    inset-block-start: 0;
+  }
+  :where([data-grid-mark-probe="padding"])::after {
+    content: "";
+    position: absolute;
+    inset-inline-start: 0;
+    inset-block-start: 0;
+    anchor-name: --_m-insets;
+    inline-size: var(--_m-inset);
+    block-size: var(--_m-inset);
+    --_m-more: sign(
+      max(0px, anchor-size(--_grid-host, 0px) - anchor-size(--_m-next, 0px))
+    );
+    --_m-endpoint: anchor-size(--_m-end, 0px);
+    --_m-inset: calc(
+      (1 - sign(var(--_m-endpoint))) *
+        calc(
+          (1 - var(--_m-more)) * anchor-size(--_m-explicit, 0px) +
+            var(--_m-more) * anchor-size(--_m-pad, 0px)
+        ) +
+        sign(var(--_m-endpoint)) *
+        (anchor-size(--_grid-host, 0px) - var(--_m-endpoint))
+    );
+  }
+  :where(
+    [data-slot="grid-mark"],
+    [data-grid-mark-probe="p"],
+    [data-grid-corner-gate]
+  ) {
+    --_m-pad-x: anchor-size(--_m-insets inline, 0px);
+    --_m-pad-y: anchor-size(--_m-insets block, 0px);
+  }
   :where([data-grid-mark-probe="r"]) {
     inset: 0;
-    grid-column: var(--_mx-col) / auto;
-    grid-row: var(--_my-col) / auto;
+    grid-column: var(--_mx-col);
+    grid-row: var(--_my-col);
   }
   :where([data-grid-mark-probe="l"]) {
     inset: 0;
@@ -1439,14 +1669,14 @@
     grid-row: auto / var(--_my-col);
   }
   :where([data-grid-mark-probe="p"]) {
-    inset-inline-start: 0;
-    inset-block-start: 0;
+    inline-size: var(--_m-w);
+    block-size: var(--_m-h);
+    inset-inline-start: -1px;
+    inset-block-start: -1px;
   }
   :where([data-slot="grid-mark"]) {
-    --_m-size: var(--mark-size, 12px);
     --_m-stroke: var(--mark-stroke, 1px);
     --_m-color: var(--mark-color, currentColor);
-    --_m-dot: var(--mark-dot-size, 6px);
     --_m-show: min(sign(var(--_mx-kind)), sign(var(--_my-kind)));
     position: absolute;
     z-index: 4;
@@ -1460,61 +1690,51 @@
     user-select: none;
     overflow: clip;
     opacity: var(--mark-opacity, 1);
-    grid-column: var(--_mx-col) / auto;
-    grid-row: var(--_my-col) / auto;
-    inset-inline-start: calc(
-      var(--_mx-is-end) * 100% + var(--_mx-is-num) *
-        sign(
-          max(
-            0px,
-            100% -
-              (anchor(--_g1 start, 0px) - anchor(--_grid-host start, 0px)) -
-              0.5px
-          )
-        ) *
-        var(--_half-gap-start)
-    );
+    grid-column: var(--_mx-col);
+    grid-row: var(--_my-col);
+    inset-inline-start: var(--_m-x);
+    inset-inline-end: calc(100% - var(--_m-x));
+    justify-self: unsafe center;
+    translate: 0 -50%;
     inset-block-start: calc(
-      var(--_my-is-end) * 100% + var(--_my-is-num) *
-        sign(
-          max(
-            0px,
-            100% -
-              (anchor(--_g1 start, 0px) - anchor(--_grid-host start, 0px)) -
-              0.5px
-          )
-        ) *
-        var(--_half-gap-start)
+      var(--_my-is-end) * (100% - var(--_m-pad-y)) + var(--_my-is-num) *
+        sign(max(0px, 100% - var(--_m-pad-y) - 0.05px)) * var(--_half-row-gap)
     );
-    translate: -50% -50%;
     max-inline-size: calc(var(--_m-show) * 10000px);
+    inline-size: var(--_m-dimension);
+    aspect-ratio: 1;
+    --_m-x: calc(
+      var(--_mx-is-end) * (100% - var(--_m-pad-x)) + var(--_mx-is-num) *
+        sign(max(0px, 100% - var(--_m-pad-x) - 0.05px)) *
+        var(--_half-column-gap)
+    );
+  }
+  :where(
+    [data-slot="grid-mark"]:is([data-finish="custom"], [data-grid-mark-sized])
+  ) {
+    aspect-ratio: auto;
+    block-size: var(--_m-dimension);
     max-block-size: calc(var(--_m-show) * 10000px);
   }
-  :where([data-slot="grid-mark"]:dir(rtl)) {
-    translate: 50% -50%;
-  }
   :where([data-slot="grid-mark"][data-finish="crosshair"]) {
-    inline-size: calc(var(--_m-show) * var(--_m-size));
-    block-size: calc(var(--_m-show) * var(--_m-size));
+    --_m-dimension: var(--mark-size, 12px);
     background:
       linear-gradient(var(--_m-color) 0 0) center / var(--_m-stroke)
-        var(--_m-size) no-repeat,
-      linear-gradient(var(--_m-color) 0 0) center / var(--_m-size)
+        var(--_m-dimension) no-repeat,
+      linear-gradient(var(--_m-color) 0 0) center / var(--_m-dimension)
         var(--_m-stroke) no-repeat;
   }
   :where([data-slot="grid-mark"][data-finish="dots"]) {
-    inline-size: calc(var(--_m-show) * var(--_m-dot));
-    block-size: calc(var(--_m-show) * var(--_m-dot));
+    --_m-dimension: var(--mark-dot-size, 6px);
     background: radial-gradient(
         circle closest-side,
         var(--_m-color) 96%,
         transparent
       )
-      center / var(--_m-dot) var(--_m-dot) no-repeat;
+      center / var(--_m-dimension) var(--_m-dimension) no-repeat;
   }
   :where([data-slot="grid-mark"][data-finish="custom"]) {
-    inline-size: max-content;
-    block-size: max-content;
+    --_m-dimension: max-content;
   }
   :where([data-grid-corner-gate]) {
     position: absolute;

@@ -2,7 +2,7 @@ import { Fragment, useState } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it } from "vitest"
 import { render } from "vitest-browser-react"
-import { userEvent } from "vitest/browser"
+import { page, userEvent } from "vitest/browser"
 
 import {
   CORNER_MARKS_FINISHES,
@@ -124,8 +124,104 @@ function buildScriptsDisabledSrcDoc(): string {
   function EmptySibling() {
     return null
   }
+  function Group({ count = 6 }: { count?: number }) {
+    return Array.from({ length: count }, (_, i) => (
+      <GridCell key={i} style={{ minHeight: 30 }} />
+    ))
+  }
+  function WideCards() {
+    return (
+      <>
+        <GridCell colSpan={2} />
+        <GridCell colSpan={2} />
+      </>
+    )
+  }
+  function Cards({ plain }: { plain: boolean }) {
+    return Array.from({ length: 11 }, (_, i) =>
+      plain ? (
+        <article role="listitem" key={i} />
+      ) : (
+        <GridCell role="listitem" key={i} />
+      ),
+    )
+  }
   const markup = renderToStaticMarkup(
     <div style={{ width: "331px" }}>
+      <div id="opaque" style={{ display: "flex" }}>
+        {(["ltr", "rtl"] as const).map((dir) => (
+          <Grid
+            key={dir}
+            dir={dir}
+            columns={2}
+            rows={dir === "rtl" ? 1 : undefined}
+            guides="horizontal"
+            frame={false}
+            style={{
+              width: 160,
+              gridAutoRows: dir === "rtl" ? "60px 30px" : "30px 60px",
+              gap: 14,
+            }}
+          >
+            <Group />
+            <EmptySibling />
+          </Grid>
+        ))}
+      </div>
+      <div id="cards" style={{ display: "flex" }}>
+        {(["ltr", "rtl"] as const).map((dir) => (
+          <Grid
+            key={dir}
+            role="list"
+            dir={dir}
+            columns={2}
+            rows={dir === "rtl" ? 1 : undefined}
+            guides={dir === "rtl" ? true : "horizontal"}
+            segmentedGuides={dir === "rtl"}
+            frame={false}
+            style={{
+              width: 160,
+              gridAutoRows: dir === "rtl" ? "25px" : "20px 30px",
+              rowGap: 10,
+              columnGap: 12,
+            }}
+          >
+            <Cards plain={dir === "ltr"} />
+            <EmptySibling />
+          </Grid>
+        ))}
+      </div>
+      <Grid
+        id="banner"
+        columns={2}
+        segmentedGuides
+        frame={false}
+        style={{ gridAutoRows: "40px" }}
+      >
+        <GridCell colStart={1} rowStart={1} colSpan={2} solid />
+        <Group count={3} />
+      </Grid>
+      <div id="uneven" style={{ display: "flex", alignItems: "start" }}>
+        {["irregular", "hinted", "spanning"].map((id) => (
+          <Grid
+            key={id}
+            id={id}
+            columns={2}
+            guideRows={id === "irregular" ? undefined : 6}
+            guides={id === "irregular" ? "horizontal" : true}
+            segmentedGuides={id !== "irregular"}
+            frame={false}
+            style={{
+              width: 110,
+              gridAutoRows: "30px 40px 60px",
+              rowGap: 10,
+              paddingBlockEnd: id === "spanning" ? "10%" : undefined,
+            }}
+          >
+            {id === "spanning" ? <WideCards /> : <Group count={12} />}
+          </Grid>
+        ))}
+      </div>
       <Grid
         id="ssr-grid"
         columns={3}
@@ -155,6 +251,16 @@ function buildScriptsDisabledSrcDoc(): string {
         </GridCell>
         <EmptySibling />
       </Grid>
+      <Grid
+        id="mixed"
+        columns={5}
+        style={{ width: 500, gridAutoRows: "100px" }}
+      >
+        <GridCell rowSpan={3} />
+        <GridCell colSpan={2} />
+        <GridCell colSpan={3} />
+        <GridCell colStart={4} rowStart={2} colSpan={2} />
+      </Grid>
     </div>,
   )
   const css = [
@@ -177,6 +283,10 @@ function buildScriptsDisabledSrcDoc(): string {
   }
   * { box-sizing: border-box; }
   body { margin: 20px; background: var(--background); color: var(--foreground); font: 12px/1.2 sans-serif; }
+  #opaque, #cards, #uneven, #banner { --guide-width: 2px; --guide-color: red; --guide-horizontal-inset-start: 10%; }
+  #cards, #uneven { --guide-vertical-color: blue; --guide-vertical-inset: 5px; }
+  #cards [role=listitem] { position: relative; min-height: 25px; }
+  #cards [role=listitem]::after { content: "x"; color: transparent; }
   ${css}
 </style>
 </head>
@@ -727,6 +837,7 @@ describe("Grid browser runtime", () => {
               <GridCell
                 as="button"
                 data-testid="default-btn-cell"
+                data-grid-inset=""
                 className="p-3 focus-visible:outline-2"
                 onClick={() => setEvents((prev) => [...prev, "default-btn"])}
               >
@@ -810,6 +921,10 @@ describe("Grid browser runtime", () => {
 
     // Link under decoration receives clicks; default button preserves edited input without submitting
     await userEvent.click(screen.getByTestId("link-cell"))
+    expect(
+      getComputedStyle(screen.getByTestId("default-btn-cell").element())
+        .pointerEvents,
+    ).toBe("auto")
     await userEvent.click(screen.getByTestId("default-btn-cell"))
     expect(screen.getByTestId("events").element().textContent).toBe(
       "link,default-btn",
@@ -857,7 +972,7 @@ describe("Grid browser runtime", () => {
     const iframe = document.createElement("iframe")
     iframe.setAttribute("sandbox", "allow-same-origin")
     iframe.style.width = "420px"
-    iframe.style.height = "260px"
+    iframe.style.height = "840px"
     iframe.srcdoc = buildScriptsDisabledSrcDoc()
     document.body.appendChild(iframe)
     try {
@@ -869,6 +984,107 @@ describe("Grid browser runtime", () => {
         __GRID_SCRIPT_RAN?: boolean
       }
       expect(win.__GRID_SCRIPT_RAN).toBeUndefined()
+      // Group renders three actual rows per grid. Each gap gets one
+      // horizontal stroke, inset on the inline start only.
+      const shot = await page
+        .elementLocator(iframe)
+        .screenshot({ save: false, base64: true })
+      const image = new Image()
+      image.src = `data:image/png;base64,${typeof shot === "string" ? shot : shot.base64}`
+      await image.decode()
+      const canvas = document.createElement("canvas")
+      canvas.width = iframe.offsetWidth
+      canvas.height = iframe.offsetHeight
+      const ctx = canvas.getContext("2d")!
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
+      const box = doc.getElementById("opaque")!.getBoundingClientRect()
+      expect(box.height).toBe(148)
+      for (const x of [8, 24, 152, 168, 296, 312]) {
+        const pixels = ctx.getImageData(
+          iframe.clientLeft + box.x + x,
+          iframe.clientTop + box.y,
+          1,
+          box.height,
+        ).data
+        const redRows = Array.from({ length: box.height }, (_, y) => y).filter(
+          (y) => pixels[4 * y + 1] < 30,
+        )
+        expect
+          .soft(redRows, `x=${x}`)
+          .toEqual(x === 8 || x === 312 ? [] : [36, 37, 110, 111])
+      }
+      const cards = doc.getElementById("cards")!
+      expect(
+        cards.querySelectorAll('[role="list"] > [role="listitem"]'),
+      ).toHaveLength(22)
+      const cardBox = cards.getBoundingClientRect()
+      expect(cardBox.height).toBe(200)
+      for (const x of [8, 24, 152, 164, 236, 244, 316]) {
+        const pixels = ctx.getImageData(
+          iframe.clientLeft + cardBox.x + x,
+          iframe.clientTop + cardBox.y,
+          1,
+          cardBox.height,
+        ).data
+        const redRows = Array.from(
+          { length: cardBox.height },
+          (_, y) => y,
+        ).filter((y) => pixels[4 * y + 1] < 30)
+        expect
+          .soft(redRows, `cards x=${x}`)
+          .toEqual(
+            [8, 236, 316].includes(x)
+              ? []
+              : x < 160
+                ? [24, 25, 64, 65, 94, 95, 134, 135, 164, 165]
+                : [29, 30, 64, 65, 99, 100, 134, 135, 169, 170],
+          )
+      }
+      const vertical = ctx.getImageData(
+        iframe.clientLeft + cardBox.x + 240,
+        iframe.clientTop + cardBox.y,
+        1,
+        200,
+      ).data
+      const blue = Array.from({ length: 200 }, (_, y) => vertical[4 * y] < 30)
+      expect(
+        blue.flatMap((on, y) => (on !== (blue[y - 1] ?? false) ? [y] : [])),
+      ).toEqual([5, 25, 35, 60, 70, 95, 105, 130, 140, 165, 175, 195])
+      const paintedRows = (id: string) => {
+        const grid = doc.getElementById(id)!.getBoundingClientRect()
+        const column = ctx.getImageData(
+          iframe.clientLeft + grid.x + 40,
+          iframe.clientTop + grid.y,
+          1,
+          grid.height,
+        ).data
+        return Array.from({ length: grid.height }, (_, y) => y).filter(
+          (y) => column[4 * y + 1] < 30,
+        )
+      }
+      expect(paintedRows("irregular")).toEqual([
+        34, 35, 84, 85, 154, 155, 194, 195, 244, 245,
+      ])
+      expect(paintedRows("hinted")).toEqual(paintedRows("irregular"))
+      expect(paintedRows("spanning")).toEqual([34, 35])
+      const spanning = doc.getElementById("spanning")!.getBoundingClientRect()
+      expect(spanning.height).toBeCloseTo(113.1, 1)
+      const center = ctx.getImageData(
+        iframe.clientLeft + spanning.x + 55,
+        iframe.clientTop + spanning.y,
+        1,
+        spanning.height,
+      ).data
+      const segments = Array.from(
+        { length: spanning.height },
+        (_, y) => center[4 * y] < 30,
+      )
+      expect(
+        segments.flatMap((on, y) =>
+          on !== (segments[y - 1] ?? false) ? [y] : [],
+        ),
+      ).toEqual([5, 30, 40, 108])
+      expect(paintedRows("banner")).toEqual([39, 40, 79, 80])
       const ssrGrid = doc.getElementById("ssr-grid")!
       expect(ssrGrid).not.toBeNull()
       const ssrCells = ssrGrid.querySelectorAll('[data-slot="grid-cell"]')
@@ -884,6 +1100,33 @@ describe("Grid browser runtime", () => {
       expect(
         ssrGrid.querySelectorAll('[data-slot="corner-marks"]'),
       ).toHaveLength(1)
+
+      // CSS places the third cell in row four in Chromium and row three
+      // in WebKit. Match the actual tracks without forcing either result.
+      const mixed = doc.getElementById("mixed")!
+      const rect = mixed.getBoundingClientRect()
+      expect([300, 400]).toContain(rect.height)
+      const lines = [
+        ...mixed.querySelectorAll(
+          '[data-slot="grid-guide"][data-axis="horizontal"]',
+        ),
+      ]
+        .map((guide) => guide.getBoundingClientRect())
+        .filter((guide) => guide.height > 0)
+        .map((guide) => guide.top + guide.height / 2 - rect.top)
+      expect(lines).toEqual(rect.height === 400 ? [100, 200, 300] : [100, 200])
+      // The final track edge still has space after it with padding, but
+      // must not acquire an extra interior guide.
+      mixed.style.padding = "8px"
+      const paddedLines = [
+        ...mixed.querySelectorAll(
+          '[data-slot="grid-guide"][data-axis="horizontal"]',
+        ),
+      ]
+        .map((guide) => guide.getBoundingClientRect())
+        .filter((guide) => guide.height > 0)
+        .map((guide) => guide.top + guide.height / 2 - rect.top - 8)
+      expect(paddedLines).toEqual(lines)
     } finally {
       iframe.remove()
     }

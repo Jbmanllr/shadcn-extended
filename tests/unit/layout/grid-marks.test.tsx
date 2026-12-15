@@ -27,6 +27,7 @@ import { Section } from "@/components/ui/shadcn-extended/section"
 import cornerMarksManifest from "../../../registry/shadcn/ui/layout/corner-marks.manifest.json"
 import gridManifest from "../../../registry/shadcn/ui/layout/grid/grid.manifest.json"
 import { serializeManifestCssTree } from "../../../scripts/lib/css-syntax.mjs"
+import { cornerMarkCeilings } from "../../../scripts/quality/limits"
 import {
   validateManifestCssMirrorSync,
   validateNoStaticJsxInspection,
@@ -172,12 +173,93 @@ async function bundleMinifiedClientBytes(entrySource: string): Promise<number> {
 }
 
 describe("GridMark SSR contract, types, validation, and priority wiring", () => {
+  it("reuses line measurements as fixed marks fill the grid beside a responsive mark and corners", () => {
+    const renderMarks = (count: number) =>
+      measureMarkupElements(
+        renderToStaticMarkup(
+          <Grid columns={10} rows={10} cornerMarks="dots">
+            <GridMark x={{ base: 1, md: "end" }} y={1} />
+            {Array.from({ length: count }, (_, i) => (
+              <GridMark
+                key={i}
+                x={(i % 10) + 1}
+                y={((i + Math.floor(i / 10)) % 10) + 1}
+              />
+            ))}
+          </Grid>,
+        ),
+      )
+    const diagonal = renderMarks(10)
+    const full = renderMarks(100)
+    expect(full.marks).toBe(101)
+    expect(full.markProbes).toBe(diagonal.markProbes)
+    expect(full.total - diagonal.total).toBe(90)
+  })
+
+  it("shares moving lines and keeps priority markup proportional as responsive rows fill", () => {
+    const renderRows = (count: number) => {
+      const html = renderToStaticMarkup(
+        <Grid columns={10} rows={10} cornerMarks="dots">
+          {Array.from({ length: count }, (_, i) => {
+            const x = (i % 10) + 1
+            const y = ((i + Math.floor(i / 10)) % 10) + 1
+            return (
+              <GridMark
+                key={i}
+                x={{ base: x, md: 11 - x }}
+                y={{ base: y, md: 11 - y }}
+              />
+            )
+          })}
+        </Grid>,
+      )
+      return { bytes: Buffer.byteLength(html), ...measureMarkupElements(html) }
+    }
+    const diagonal = renderRows(10)
+    const half = renderRows(50)
+    const full = renderRows(100)
+    expect(full.marks).toBe(100)
+    expect.soft(full.total - diagonal.total).toBe(90)
+    expect(full.bytes).toBeLessThan(half.bytes * 2.5)
+  })
+
+  it("bounds priority markup when different subsets move at three breakpoints", () => {
+    const tiers = ["sm", "md", "lg"] as const
+    const renderRows = (count: number) =>
+      renderToStaticMarkup(
+        <Grid columns={10} rows={10}>
+          {Array.from({ length: count }, (_, i) => {
+            const destination = (i * 37 + 9) % 100
+            return (
+              <GridMark
+                key={i}
+                x={{
+                  base: (i % 10) + 1,
+                  [tiers[i % 3]]: (destination % 10) + 1,
+                }}
+                y={{
+                  base: Math.floor(i / 10) + 1,
+                  [tiers[Math.floor(i / 3) % 3]]:
+                    Math.floor(destination / 10) + 1,
+                }}
+              />
+            )
+          })}
+        </Grid>,
+      )
+    expect(Buffer.byteLength(renderRows(100))).toBeLessThan(
+      Buffer.byteLength(renderRows(50)) * 2.5,
+    )
+  })
+
   it("renders aria-hidden grid-mark span with default crosshair, dots, custom children, and spread protection", () => {
     const spanRef = createRef<HTMLSpanElement>()
     const forgedSpread: Record<string, unknown> = {
       "data-slot": "fake-mark",
       "data-finish": "dots",
       "aria-hidden": "false",
+      tabIndex: 0,
+      inert: false,
       render: "nope",
       asChild: true,
       __gridMarkBinding: { showExpr: "0" },
@@ -216,6 +298,7 @@ describe("GridMark SSR contract, types, validation, and priority wiring", () => 
     expect(html).not.toContain("fake-mark")
     expect(html).not.toContain("forged-narrow")
     expect(html).not.toContain('aria-hidden="false"')
+    expect(html).not.toMatch(/tabindex=/i)
     expect(html).not.toContain("__gridMarkBinding")
     expect(html).not.toContain("asChild")
   })
@@ -297,8 +380,12 @@ describe("GridMark SSR contract, types, validation, and priority wiring", () => 
       const badSlot = <GridMark x={1} y={1} data-slot="custom" />
       // @ts-expect-error Reserved data-finish cannot be overridden
       const badDataFinish = <GridMark x={1} y={1} data-finish="dots" />
+      // @ts-expect-error GridMark owns the sizing mode
+      const badSizing = <GridMark x={1} y={1} data-grid-mark-sized="" />
       // @ts-expect-error Reserved aria-hidden cannot be overridden
       const badAria = <GridMark x={1} y={1} aria-hidden={false} />
+      // @ts-expect-error Decorative marks cannot enter the tab order
+      const badTabIndex = <GridMark x={1} y={1} tabIndex={0} />
       // @ts-expect-error V1 omits render prop on GridMark
       const badRender = <GridMark x={1} y={1} render={<div />} />
       // @ts-expect-error V1 omits asChild prop on GridMark
@@ -314,7 +401,9 @@ describe("GridMark SSR contract, types, validation, and priority wiring", () => 
         badFinish,
         badSlot,
         badDataFinish,
+        badSizing,
         badAria,
+        badTabIndex,
         badRender,
         badAsChild,
       ]
@@ -638,7 +727,7 @@ describe("GridMark SSR contract, types, validation, and priority wiring", () => 
       }
     }
 
-    // Shared corner-marks CSS <= 768 B gzip-9 (CM8)
+    // Shared corner-marks CSS gzip-9 (CM8)
     const cornerCss = minifyCssForBudget(
       serializeManifestCssTree(
         cornerMarksManifest.css as Record<string, unknown>,
@@ -647,7 +736,7 @@ describe("GridMark SSR contract, types, validation, and priority wiring", () => 
     const cornerCssGzip9 = gzipSync(Buffer.from(cornerCss, "utf8"), {
       level: 9,
     }).length
-    expect(cornerCssGzip9).toBeLessThanOrEqual(768)
+    expect(cornerCssGzip9).toBeLessThanOrEqual(cornerMarkCeilings.CM8)
 
     // Direct client import JS delta <= 256 B gzip-9 with React external (CM9)
     const baselineClientBytes = await bundleMinifiedClientBytes(

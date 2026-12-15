@@ -47,6 +47,9 @@ export interface GridDeclarationSummary {
   readonly maxCols: number
   readonly hasContainerQueries: boolean
   readonly hasOutOfRangeStart: boolean
+  readonly hasOpaqueChildren: boolean
+  readonly decorationCount: number
+  readonly textCount: number
 }
 
 const STATIC_UNIT_CELL: GridResponsiveCellDescriptor = {
@@ -86,10 +89,8 @@ export function isGridDecorationElement(element: ReactElement): boolean {
 }
 
 /**
- * Read-only recursive walk over direct Grid children (arrays and nested
- * `Fragment`s) without calling `React.Children.*` (ADR-0013 compliant).
- * Treats unknown elements and opaque components as 1x1 auto-placed items and
- * skips null/boolean/empty nodes and marked out-of-flow decorations.
+ * Collect direct declarations through arrays and fragments. An opaque
+ * component is one estimate slot, but its rendered cell count is unknown.
  */
 export function collectGridDeclarations(
   children: ReactNode,
@@ -102,6 +103,9 @@ export function collectGridDeclarations(
   const cutCandidates: GridCutCandidate[] = []
   const modeTierSet = new Set<string>()
   let directCellIndex = 0
+  let hasOpaqueChildren = false
+  let decorationCount = 0
+  let textCount = 0
 
   for (let i = 0; i < resolvedColumns.tierKeys.length; i += 1) {
     modeTierSet.add(resolvedColumns.tierKeys[i]!)
@@ -126,13 +130,20 @@ export function collectGridDeclarations(
       }
       return
     }
-    if (typeof node === "string" || typeof node === "number") {
-      if (typeof node === "number" || node.trim().length > 0) {
+    if (
+      typeof node === "string" ||
+      typeof node === "number" ||
+      typeof node === "bigint"
+    ) {
+      if (typeof node !== "string" || node.trim().length > 0) {
         cells.push(STATIC_UNIT_CELL)
+        textCount += 1
       }
       return
     }
     if (!isValidElement(node)) {
+      hasOpaqueChildren = true
+      cells.push(STATIC_UNIT_CELL)
       return
     }
     if (node.type === Fragment) {
@@ -141,6 +152,7 @@ export function collectGridDeclarations(
       return
     }
     if (isGridDecorationElement(node)) {
+      decorationCount += 1
       return
     }
     if (node.type === cellComponentType) {
@@ -203,6 +215,9 @@ export function collectGridDeclarations(
       })
       return
     }
+    if (typeof node.type !== "string") {
+      hasOpaqueChildren = true
+    }
     cells.push(STATIC_UNIT_CELL)
   }
 
@@ -251,6 +266,9 @@ export function collectGridDeclarations(
     maxCols,
     hasContainerQueries,
     hasOutOfRangeStart,
+    hasOpaqueChildren,
+    decorationCount,
+    textCount,
   }
 }
 
@@ -327,17 +345,16 @@ export function mapDirectTree(
     return node
   }
   if (Array.isArray(node)) {
-    let changed = false
-    const mapped = new Array<ReactNode>(node.length)
+    let mapped: ReactNode[] | undefined
     for (let i = 0; i < node.length; i += 1) {
       const orig = node[i]
       const next = mapDirectTree(orig, transform)
-      mapped[i] = next
       if (next !== orig) {
-        changed = true
+        mapped ??= node.slice()
+        mapped[i] = next
       }
     }
-    return changed ? mapped : node
+    return mapped ?? node
   }
   if (!isValidElement(node)) {
     return node
@@ -409,62 +426,26 @@ function countUniqueOccupiedSlots(rects: readonly PositionedRect[]): number {
   return occupied
 }
 
-function markGridRange(
-  occupied: Map<number, Set<number>>,
-  rowStart: number,
-  rowEnd: number,
-  colStart: number,
-  colEnd: number,
-): void {
-  for (let r = rowStart; r < rowEnd; r += 1) {
-    let rowSet = occupied.get(r)
-    if (!rowSet) {
-      rowSet = new Set<number>()
-      occupied.set(r, rowSet)
-    }
-    for (let c = colStart; c < colEnd; c += 1) {
-      rowSet.add(c)
-    }
-  }
-}
-
-function isRangeFree(
-  occupied: Map<number, Set<number>>,
-  rowStart: number,
-  rowEnd: number,
-  colStart: number,
-  colEnd: number,
-): boolean {
-  for (let r = rowStart; r < rowEnd; r += 1) {
-    const rowSet = occupied.get(r)
-    if (!rowSet) continue
-    for (let c = colStart; c < colEnd; c += 1) {
-      if (rowSet.has(c)) return false
-    }
-  }
-  return true
-}
-
 /**
  * Computes the horizontal guide row ceiling once per fixed Grid render.
  *
- * Uses O(1) exact math for empty, regular single-span, first-cell-pinned, and
+ * Uses exact counts for empty, regular single-span, first-cell-pinned, and
  * uniform-span grids (keeping 10x10 = 18, 30x30 = 58, 100x100 = 198, and
- * 20x10 100x2-col spans = 28 boundaries), and falls back to sparse row-flow
- * estimation for mixed spans without ever overriding native CSS cell placement.
+ * 20x10 100x2-col spans = 28 boundaries), and bounds mixed spans without
+ * predicting individual placements, which can differ between browsers.
  */
 export function estimateGridRowCeiling(
   columns: number,
   explicitRows: number | undefined,
   cells: readonly GridCellDescriptor[],
-): number {
+): { ceiling: number; extraSlots: number; autoSingles?: boolean } {
   const minRows = explicitRows ?? 0
   if (cells.length === 0) {
-    return minRows
+    return { ceiling: minRows, extraSlots: 0, autoSingles: true }
   }
 
   let maxExplicitRowEnd = 0
-  let hasRowOnly = false
+  let rowOnlyArea = 0
   let hasColOnly = false
   let autoCount = 0
   let allAutoSingle = true
@@ -493,7 +474,7 @@ export function estimateGridRowCeiling(
         rowEnd,
       })
     } else if (hasRow) {
-      hasRowOnly = true
+      rowOnlyArea += effColSpan * effRowSpan
       const rowEnd = (cell.rowStart as number) + effRowSpan - 1
       if (rowEnd > maxExplicitRowEnd) {
         maxExplicitRowEnd = rowEnd
@@ -517,18 +498,25 @@ export function estimateGridRowCeiling(
 
   // Case A: No auto or col-only items (all cells have explicit rowStart)
   if (autoCount === 0 && !hasColOnly) {
-    return Math.max(minRows, maxExplicitRowEnd)
+    return { ceiling: Math.max(minRows, maxExplicitRowEnd), extraSlots: 0 }
   }
 
-  // Case B: Regular 1x1 auto cells with zero or more fully positioned rects
-  if (allAutoSingle && !hasRowOnly && !hasColOnly) {
-    const occupied = countUniqueOccupiedSlots(positioned)
-    const freeWithinExplicit = maxExplicitRowEnd * columns - occupied
-    if (autoCount <= freeWithinExplicit) {
-      return Math.max(minRows, maxExplicitRowEnd)
+  // Single cells fill every gap. A row-only item can extend the grid
+  // sideways, so using the declared column count bounds the rows needed.
+  if (allAutoSingle && !hasColOnly) {
+    const occupied = countUniqueOccupiedSlots(positioned) + rowOnlyArea
+    const capacity = maxExplicitRowEnd * columns
+    const overflow = Math.max(0, autoCount - Math.max(0, capacity - occupied))
+    // Opaque groups reveal their element count only in CSS. Count the
+    // extra slots occupied by known rectangles once, including overlaps.
+    return {
+      ceiling: Math.max(
+        minRows,
+        maxExplicitRowEnd + Math.ceil(overflow / columns),
+      ),
+      extraSlots: occupied - (cells.length - autoCount),
+      autoSingles: autoCount === cells.length,
     }
-    const overflow = autoCount - freeWithinExplicit
-    return Math.max(minRows, maxExplicitRowEnd + Math.ceil(overflow / columns))
   }
 
   // Case C: Uniform auto spans (e.g., 100 two-column spans on 20 columns)
@@ -536,120 +524,35 @@ export function estimateGridRowCeiling(
     allAutoUniformRow1 &&
     uniformAutoColSpan !== null &&
     positioned.length === 0 &&
-    !hasRowOnly &&
+    rowOnlyArea === 0 &&
     !hasColOnly
   ) {
     const perRow = Math.max(1, Math.floor(columns / uniformAutoColSpan))
-    return Math.max(minRows, Math.ceil(autoCount / perRow))
+    return {
+      ceiling: Math.max(minRows, Math.ceil(autoCount / perRow)),
+      extraSlots: 0,
+    }
   }
 
-  // Case D: Mixed spans / partial starts — sparse cursor simulation
-  const occupied = new Map<number, Set<number>>()
-  let maxRow = Math.max(minRows, maxExplicitRowEnd)
-
-  for (let i = 0; i < positioned.length; i += 1) {
-    const r = positioned[i]
-    markGridRange(occupied, r.rowStart, r.rowEnd, r.colStart, r.colEnd)
-  }
-
-  // Place row-only items next (CSS Grid step 2: items locked to a row)
-  const rowCursor = new Map<number, number>()
-  for (let i = 0; i < cells.length; i += 1) {
-    const cell = cells[i]
-    if (
-      typeof cell.rowStart !== "number" ||
-      typeof cell.colStart === "number"
-    ) {
-      continue
-    }
-    const rowStart = cell.rowStart
-    const rowEnd = rowStart + cell.rowSpan
-    const colSpan = clampColSpan(cell.colSpan, "auto", columns)
-    let col = rowCursor.get(rowStart) ?? 1
-    while (!isRangeFree(occupied, rowStart, rowEnd, col, col + colSpan)) {
-      col += 1
-    }
-    markGridRange(occupied, rowStart, rowEnd, col, col + colSpan)
-    rowCursor.set(rowStart, col + colSpan)
-  }
-
-  // Place remaining items (col-only and auto) with sparse row-major cursor
-  let cursorRow = 1
-  let cursorCol = 1
-  for (let i = 0; i < cells.length; i += 1) {
-    const cell = cells[i]
-    if (typeof cell.rowStart === "number") {
-      continue
-    }
-    const effColSpan = clampColSpan(cell.colSpan, cell.colStart, columns)
-    const effRowSpan = cell.rowSpan
-    if (typeof cell.colStart === "number") {
-      const colStart = cell.colStart
-      if (colStart < cursorCol) {
-        cursorRow += 1
-      }
-      while (
-        !isRangeFree(
-          occupied,
-          cursorRow,
-          cursorRow + effRowSpan,
-          colStart,
-          colStart + effColSpan,
-        )
-      ) {
-        cursorRow += 1
-      }
-      markGridRange(
-        occupied,
-        cursorRow,
-        cursorRow + effRowSpan,
-        colStart,
-        colStart + effColSpan,
-      )
-      if (cursorRow + effRowSpan - 1 > maxRow) {
-        maxRow = cursorRow + effRowSpan - 1
-      }
-      cursorCol = colStart + effColSpan
-      if (cursorCol > columns) {
-        cursorRow += 1
-        cursorCol = 1
-      }
+  // Case D: mixed spans / partial starts. Beyond the last occupied row,
+  // consecutive cells that fit side by side need at most the height
+  // of the tallest one. Starting before the cursor forces a new row.
+  // CSS collapses guides for boundaries the browser doesn't actually use.
+  let ceiling = maxExplicitRowEnd
+  let width = 0
+  let height = 0
+  for (const cell of cells) {
+    if (cell.rowStart !== "auto") continue
+    const span = clampColSpan(cell.colSpan, cell.colStart, columns)
+    const start = cell.colStart === "auto" ? width : cell.colStart - 1
+    if (start < width || start + span > columns) {
+      ceiling += height
+      height = 0
+      width = cell.colStart === "auto" ? span : start + span
     } else {
-      for (;;) {
-        if (cursorCol + effColSpan - 1 > columns) {
-          cursorRow += 1
-          cursorCol = 1
-        }
-        if (
-          isRangeFree(
-            occupied,
-            cursorRow,
-            cursorRow + effRowSpan,
-            cursorCol,
-            cursorCol + effColSpan,
-          )
-        ) {
-          markGridRange(
-            occupied,
-            cursorRow,
-            cursorRow + effRowSpan,
-            cursorCol,
-            cursorCol + effColSpan,
-          )
-          if (cursorRow + effRowSpan - 1 > maxRow) {
-            maxRow = cursorRow + effRowSpan - 1
-          }
-          cursorCol += effColSpan
-          if (cursorCol > columns) {
-            cursorRow += 1
-            cursorCol = 1
-          }
-          break
-        }
-        cursorCol += 1
-      }
+      width = start + span
     }
+    height = Math.max(height, cell.rowSpan)
   }
-
-  return maxRow
+  return { ceiling: Math.max(minRows, ceiling + height), extraSlots: 0 }
 }

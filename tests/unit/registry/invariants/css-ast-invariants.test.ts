@@ -344,6 +344,20 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
     ])
   })
 
+  it("keeps direction selectors intact when checking scoped manifest rules", () => {
+    expect(
+      extractCssRuleBlocks(
+        "@layer components{@scope (.mark:dir(rtl)){:where(:scope){color:red}}}",
+      ),
+    ).toEqual([
+      {
+        prelude: ":where(:scope)",
+        directDecls: "color:red",
+        atRules: ["@layer components", "@scope (.mark:dir(rtl))"],
+      },
+    ])
+  })
+
   it("preserves immediately adjacent CSS rule preludes and at-rules in extractCssRuleBlocks", () => {
     expect(extractCssRuleBlocks(".a{color:red}.b{color:blue}")).toEqual([
       { prelude: ".a", directDecls: "color:red", atRules: [] },

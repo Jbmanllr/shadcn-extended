@@ -428,11 +428,11 @@ it("accepts approved ADR-0032/0035/0036 ceilings in the floor guard and rejects 
     write("docs/testing.md", baseRegister)
     commit()
 
-    // Promoting approved positive ceilings passes floor.ts
+    // Promoting approved positive limits passes floor.ts
     write("docs/testing.md", [
       ...baseRegister.slice(0, 4),
       "| CM1 · Elements | ADR ceiling 1 (CornerMarks 1, Container 1, Grid 1) | `pnpm test:unit layout` | T1 |",
-      "| CM8 · Shared CSS | ADR ceiling 768 bytes (CornerMarks 613) | `pnpm test:unit layout` | T1 |",
+      "| CM8 · Shared CSS | ≤ 656 bytes (CornerMarks 646) | `pnpm test:unit layout` | T1 |",
       "| CM9 · Client JS | ADR ceiling 256 bytes (CornerMarks 112) | `pnpm test:unit layout` | T1 |",
       "| CM10 · Raw HTML | ADR ceiling 96 bytes (CornerMarks 81, Container 81, Grid 81) | `pnpm test:unit layout` | T1 |",
       "| GR1 · Row evaluations | ADR ceiling 1 (Grid 1) | `pnpm test:unit layout` | T1 |",
@@ -446,7 +446,7 @@ it("accepts approved ADR-0032/0035/0036 ceilings in the floor guard and rejects 
       ...baseRegister.slice(0, 4),
       "| XX1 · Unknown | ADR ceiling 1 (Grid 1) | `pnpm test:unit layout` | T1 |",
       "| CM1 · Elements | ADR ceiling 2 (CornerMarks 2, Container 2, Grid 2) | `pnpm test:unit layout` | T1 |",
-      "| CM8 · Shared CSS | ADR ceiling 769 bytes (CornerMarks 769) | `pnpm test:unit layout` | T1 |",
+      "| CM8 · Shared CSS | ≤ 657 bytes (CornerMarks 657) | `pnpm test:unit layout` | T1 |",
       "| GI1 · Live observers | ADR ceiling 2 (GridIntersections 2) | `pnpm test:browser layout` and `pnpm test:browser:webkit layout` | Merge gate, T2 |",
       ...baseRegister.slice(4),
     ])
