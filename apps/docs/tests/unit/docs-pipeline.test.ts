@@ -675,7 +675,6 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
     expect(readFileSyncSpy).not.toHaveBeenCalled()
     expect(readFileSpy).not.toHaveBeenCalled()
 
-    // Confirm build-time highlighting payload attributes were injected on ComponentSource and ComponentPreview.
     const previewNode = (
       syntheticPages[0]!.children as Array<Record<string, unknown>>
     )[1] as {
@@ -710,7 +709,6 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
       highlightCode: async (code) => `<pre><code>${code.length}</code></pre>`,
     }) as (tree: unknown, file: unknown) => Promise<void>
 
-    // (1) Missing preview demo throws instead of emitting a silent HTML comment
     await expect(
       plugin(
         makeFakeMdxTree([
@@ -791,7 +789,6 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
     expect(injectedCode).toBe(expectedDemoCode)
     expect(injectedCode).not.toBe(componentUiCode)
 
-    // Preview demo with zero files also fails fast
     const emptyFilesPlugin = remarkExpandMdx({
       sources: {
         "empty-demo": {
@@ -824,7 +821,6 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
       ),
     ).rejects.toThrow(/empty-demo/)
 
-    // (2) Missing component source throws instead of emitting a silent HTML comment
     await expect(
       plugin(
         makeFakeMdxTree([
@@ -845,7 +841,6 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
       ),
     ).rejects.toThrow(/missing-source-item/)
 
-    // (3) InstallTabs allows standalone hooks (all 86 registry items) and rejects invalid slugs
     await expect(
       plugin(
         makeFakeMdxTree([
@@ -886,7 +881,6 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
       ),
     ).rejects.toThrow(/invalid-install-target/)
 
-    // (4) RelatedComponents validates against the 23 extended UI catalog items (both inline and frontmatter)
     await expect(
       plugin(
         makeFakeMdxTree([
@@ -990,6 +984,11 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
       "utf8",
     )
 
+    const recipe = path.join(clientDir, "recipes/edit-profile")
+    await fsPromises.mkdir(path.dirname(recipe))
+    await fsPromises.writeFile(recipe + ".md.data", "stale")
+    await fsPromises.writeFile(recipe + ".data", "loader")
+
     const pages: LlmsDocPageLike[] = [
       {
         url: "/docs",
@@ -1065,6 +1064,10 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
     expect(assembleSpy).toHaveBeenCalledTimes(1)
     expect(collectSpy).toHaveBeenCalledTimes(1)
     expect(emitResult.pageCount).toBe(3)
+    await expect(fsPromises.access(recipe + ".md.data")).rejects.toMatchObject({
+      code: "ENOENT",
+    })
+    expect(await fsPromises.readFile(recipe + ".data", "utf8")).toBe("loader")
 
     const llmsTxt = await fsPromises.readFile(emitResult.llmsTxtPath, "utf8")
     expect(llmsTxt).toContain("https://ui.shadcn-extended.dev/llms.txt")

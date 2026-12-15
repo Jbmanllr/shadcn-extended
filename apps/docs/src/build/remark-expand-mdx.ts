@@ -1,3 +1,4 @@
+import { formatFencedCodeBlock } from "./markdown.ts"
 import { replaceSource } from "fumadocs-core/mdx-plugins/stringifier"
 import type { remarkAutoTypeTable } from "fumadocs-typescript"
 
@@ -45,8 +46,7 @@ interface EstreeLiteralNode {
   readonly value?: unknown
 }
 
-interface EstreeExpressionNode {
-  readonly type?: string | undefined
+interface EstreeExpressionNode extends EstreeLiteralNode {
   readonly elements?: readonly (EstreeLiteralNode | null)[] | undefined
 }
 
@@ -90,45 +90,33 @@ export interface RemarkExpandMdxOptions {
     ((code: string, lang: string) => Promise<string>) | undefined
 }
 
-function getStringAttribute(
-  node: MdxJsxElementNode,
-  attrName: string,
-): string | undefined {
-  const attr = node.attributes?.find(
-    (entry) => entry.type === "mdxJsxAttribute" && entry.name === attrName,
+function findAttribute(node: MdxJsxElementNode, name: string) {
+  return node.attributes?.find(
+    (entry) => entry.type === "mdxJsxAttribute" && entry.name === name,
   )
-  if (!attr) {
-    return undefined
-  }
-  if (typeof attr.value === "string") {
-    return attr.value
-  }
-  if (
-    attr.value &&
-    typeof attr.value === "object" &&
-    attr.value.type === "mdxJsxAttributeValueExpression"
-  ) {
-    const stmt = attr.value.data?.estree?.body?.[0]
-    const expr = stmt?.expression as EstreeLiteralNode | undefined
-    if (expr?.type === "Literal" && typeof expr.value === "string") {
-      return expr.value
-    }
-  }
-  return undefined
+}
+
+function attributeExpression(
+  node: MdxJsxElementNode,
+  name: string,
+): EstreeExpressionNode | undefined {
+  const value = findAttribute(node, name)?.value
+  if (typeof value === "string") return { type: "Literal", value }
+  return value?.data?.estree?.body?.[0]?.expression
+}
+
+function getStringAttribute(node: MdxJsxElementNode, name: string) {
+  const expr = attributeExpression(node, name)
+  return expr?.type === "Literal" && typeof expr.value === "string"
+    ? expr.value
+    : undefined
 }
 
 function getStringArrayAttribute(
   node: MdxJsxElementNode,
-  attrName: string,
+  name: string,
 ): readonly string[] | undefined {
-  const attr = node.attributes?.find(
-    (entry) => entry.type === "mdxJsxAttribute" && entry.name === attrName,
-  )
-  if (!attr || !attr.value || typeof attr.value !== "object") {
-    return undefined
-  }
-  const stmt = attr.value.data?.estree?.body?.[0]
-  const expr = stmt?.expression
+  const expr = attributeExpression(node, name)
   if (expr?.type === "ArrayExpression" && Array.isArray(expr.elements)) {
     const out: string[] = []
     for (const element of expr.elements) {
@@ -147,9 +135,7 @@ function upsertStringAttribute(
   value: string,
 ): void {
   const attrs = (node.attributes ??= [])
-  const existing = attrs.find(
-    (attr) => attr.type === "mdxJsxAttribute" && attr.name === name,
-  )
+  const existing = findAttribute(node, name)
   if (existing) {
     existing.value = value
     return
@@ -175,15 +161,6 @@ function inferCodeLang(filePath: string): string {
     return "json"
   }
   return "tsx"
-}
-
-function formatFencedCodeBlock(code: string, lang: string): string {
-  const trimmed = code.replace(/\s+$/, "")
-  let fence = "```"
-  while (trimmed.includes(fence)) {
-    fence += "`"
-  }
-  return `${fence}${lang}\n${trimmed}\n${fence}`
 }
 
 function resolvePrimarySourceFile(item: RegistryItemSource) {

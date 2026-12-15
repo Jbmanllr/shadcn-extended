@@ -1,3 +1,4 @@
+import { removeDataSidecars } from "./data-sidecars.ts"
 import fsPromises from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
@@ -143,26 +144,6 @@ export async function discoverBuiltHtmlRoutes(
   )
 }
 
-async function removePngDataSidecars(dir: string): Promise<void> {
-  let entries: import("node:fs").Dirent[]
-  try {
-    entries = await fsPromises.readdir(dir, { withFileTypes: true })
-  } catch {
-    return
-  }
-
-  for (const entry of entries) {
-    const fullPath = path.join(dir, entry.name)
-    if (entry.isDirectory()) {
-      await removePngDataSidecars(fullPath)
-      continue
-    }
-    if (entry.isFile() && entry.name.endsWith(".png.data")) {
-      await fsPromises.rm(fullPath, { force: true })
-    }
-  }
-}
-
 export async function emitSeoArtifacts(
   options: EmitSeoArtifactsOptions,
 ): Promise<EmitSeoArtifactsResult> {
@@ -191,7 +172,7 @@ export async function emitSeoArtifacts(
     ogFiles.push(targetPath)
   }
 
-  await removePngDataSidecars(path.join(clientDir, "og"))
+  await removeDataSidecars(path.join(clientDir, "og"), ".png.data")
 
   const sitemapXml = buildSitemapXml(routePaths, {
     siteUrl: siteConfig.siteUrl,

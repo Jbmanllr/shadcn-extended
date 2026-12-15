@@ -51,57 +51,45 @@ import { ComponentCard } from "./component-card"
 import { ComponentPreview } from "./component-preview"
 import { CopyButtonContent, SourceCode, SourceCodeActions } from "./source-code"
 
-function parseSourceFilesJson(
-  rawJson: string | undefined,
-): readonly HighlightedSourceFilePayload[] {
-  if (!rawJson) {
-    return []
-  }
+function decodeList<T>(
+  json: string | undefined,
+  accepts: (value: unknown) => value is T,
+): readonly T[] {
+  if (!json) return []
+  let list: unknown
   try {
-    const parsed = JSON.parse(rawJson)
-    return Array.isArray(parsed)
-      ? (parsed as HighlightedSourceFilePayload[])
-      : []
+    list = JSON.parse(json)
   } catch {
     return []
   }
+  return Array.isArray(list) ? list.filter(accepts) : []
 }
 
-function parseNamesJson(rawJson: string | undefined): readonly string[] {
-  if (!rawJson) {
-    return []
-  }
-  try {
-    const parsed = JSON.parse(rawJson)
-    return Array.isArray(parsed)
-      ? parsed.filter((item): item is string => typeof item === "string")
-      : []
-  } catch {
-    return []
-  }
+function isSourceFile(value: unknown): value is HighlightedSourceFilePayload {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "path" in value &&
+    typeof value.path === "string" &&
+    "code" in value &&
+    typeof value.code === "string" &&
+    "highlightedHtml" in value &&
+    typeof value.highlightedHtml === "string" &&
+    (!("target" in value) ||
+      value.target === undefined ||
+      typeof value.target === "string")
+  )
 }
 
-function parseCssBlocksJson(
-  rawJson: string | undefined,
-): readonly ManualCssBlockPayload[] {
-  if (!rawJson) {
-    return []
-  }
-  try {
-    const parsed = JSON.parse(rawJson)
-    if (!Array.isArray(parsed)) {
-      return []
-    }
-    return parsed.filter(
-      (item): item is ManualCssBlockPayload =>
-        typeof item === "object" &&
-        item !== null &&
-        typeof (item as ManualCssBlockPayload).name === "string" &&
-        typeof (item as ManualCssBlockPayload).css === "string",
-    )
-  } catch {
-    return []
-  }
+function isCssBlock(value: unknown): value is ManualCssBlockPayload {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "name" in value &&
+    typeof value.name === "string" &&
+    "css" in value &&
+    typeof value.css === "string"
+  )
 }
 
 function HighlightedSourceBlock({
@@ -157,7 +145,7 @@ export function ComponentSource({
   filesJson,
 }: ComponentSourceProps) {
   const resolvedFiles = useMemo(
-    () => files ?? parseSourceFilesJson(filesJson),
+    () => files ?? decodeList(filesJson, isSourceFile),
     [files, filesJson],
   )
 
@@ -385,7 +373,7 @@ export function InstallTabs(props: InstallTabsProps) {
       : undefined
     const supplied = props.cssBlocks?.length
       ? props.cssBlocks
-      : parseCssBlocksJson(props.cssBlocksJson)
+      : decodeList(props.cssBlocksJson, isCssBlock)
     const resolvedCssBlocks =
       supplied.length || !item
         ? supplied
@@ -402,7 +390,7 @@ export function InstallTabs(props: InstallTabsProps) {
   const internalDeps = item?.internalDependencies ?? []
 
   const resolvedSourceFiles = useMemo(
-    () => props.sourceFiles ?? parseSourceFilesJson(props.sourceFilesJson),
+    () => props.sourceFiles ?? decodeList(props.sourceFilesJson, isSourceFile),
     [props.sourceFiles, props.sourceFilesJson],
   )
 
@@ -669,7 +657,7 @@ export function RelatedComponents({
     if (names && names.length > 0) {
       return names
     }
-    const fromJson = parseNamesJson(namesJson)
+    const fromJson = decodeList(namesJson, (value) => typeof value === "string")
     if (fromJson.length > 0) {
       return fromJson
     }

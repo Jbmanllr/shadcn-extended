@@ -360,20 +360,23 @@ function renderCatalogTs({
     "  readonly surfaceProbe: boolean",
     "}",
     "",
-    "export interface CatalogComponentEntry {",
+    "interface CatalogMetadata {",
     "  readonly name: string",
     "  readonly title: string",
     "  readonly description: string",
     "  readonly tier: 1 | 2 | 3",
     "  readonly categories: readonly string[]",
+    "  readonly internalDependencies: readonly string[]",
+    "  readonly hostDependencies: readonly string[]",
+    "  readonly npmDependencies: readonly string[]",
+    "}",
+    "",
+    "export interface CatalogComponentEntry extends CatalogMetadata {",
     "  readonly primaryCategory: PrimaryCategory",
     "  readonly entryFilePath: string",
     "  readonly importPath: string",
     "  readonly adaptation: AdaptationKind",
     "  readonly usesInputCapability: boolean",
-    "  readonly internalDependencies: readonly string[]",
-    "  readonly hostDependencies: readonly string[]",
-    "  readonly npmDependencies: readonly string[]",
     "  readonly demoName: string",
     "  readonly demoExportName: string",
     "  readonly demoFilePath: string",
@@ -383,31 +386,15 @@ function renderCatalogTs({
     "  readonly preview: CatalogPreviewMeta",
     "}",
     "",
-    "export interface CatalogHookEntry {",
-    "  readonly name: string",
-    "  readonly title: string",
-    "  readonly description: string",
-    "  readonly tier: 1 | 2 | 3",
-    "  readonly categories: readonly string[]",
+    "export interface CatalogHookEntry extends CatalogMetadata {",
     "  readonly entryFilePath: string",
-    "  readonly internalDependencies: readonly string[]",
-    "  readonly hostDependencies: readonly string[]",
-    "  readonly npmDependencies: readonly string[]",
     "}",
     "",
-    "export interface CatalogItemSummary {",
-    "  readonly name: string",
+    "export interface CatalogItemSummary extends CatalogMetadata {",
     "  readonly type: string",
-    "  readonly title: string",
-    "  readonly description: string",
-    "  readonly tier: 1 | 2 | 3",
-    "  readonly categories: readonly string[]",
     "  readonly isInternal: boolean",
     "  readonly registryDependencies: readonly string[]",
     "  readonly dependencies: readonly string[]",
-    "  readonly internalDependencies: readonly string[]",
-    "  readonly hostDependencies: readonly string[]",
-    "  readonly npmDependencies: readonly string[]",
     "  readonly css?: Readonly<Record<string, unknown>> | undefined",
     "}",
     "",
@@ -603,21 +590,22 @@ export function prepareRegistry(options = {}) {
     const fullDeps = collectTransitiveDependencies(item.name, itemsByName)
     const itemCss = extractItemCss(item)
 
-    catalogItems.push({
+    const metadata = {
       name: item.name,
-      type: item.type,
       title: item.title ?? item.name,
       description: item.description ?? "",
       tier,
       categories: Array.isArray(item.categories) ? item.categories : [],
+      ...fullDeps,
+    }
+    catalogItems.push({
+      ...metadata,
+      type: item.type,
       isInternal,
       registryDependencies: Array.isArray(item.registryDependencies)
         ? item.registryDependencies
         : [],
       dependencies: Array.isArray(item.dependencies) ? item.dependencies : [],
-      internalDependencies: fullDeps.internalDependencies,
-      hostDependencies: fullDeps.hostDependencies,
-      npmDependencies: fullDeps.npmDependencies,
       ...(itemCss ? { css: itemCss } : {}),
     })
 
@@ -638,17 +626,7 @@ export function prepareRegistry(options = {}) {
 
     if (item.type === "registry:hook") {
       const entryFilePath = deriveHookEntryFilePath(item)
-      catalogHooks.push({
-        name: item.name,
-        title: item.title ?? item.name,
-        description: item.description ?? "",
-        tier,
-        categories: Array.isArray(item.categories) ? item.categories : [],
-        entryFilePath,
-        internalDependencies: fullDeps.internalDependencies,
-        hostDependencies: fullDeps.hostDependencies,
-        npmDependencies: fullDeps.npmDependencies,
-      })
+      catalogHooks.push({ ...metadata, entryFilePath })
       continue
     }
 
@@ -707,19 +685,12 @@ export function prepareRegistry(options = {}) {
     const mdxMeta = mdxMetaBySlug.get(item.name)
 
     catalogComponents.push({
-      name: item.name,
-      title: item.title ?? item.name,
-      description: item.description ?? "",
-      tier,
-      categories: Array.isArray(item.categories) ? item.categories : [],
+      ...metadata,
       primaryCategory,
       entryFilePath,
       importPath,
       adaptation,
       usesInputCapability,
-      internalDependencies: fullDeps.internalDependencies,
-      hostDependencies: fullDeps.hostDependencies,
-      npmDependencies: fullDeps.npmDependencies,
       demoName,
       demoExportName,
       demoFilePath,

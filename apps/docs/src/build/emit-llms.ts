@@ -2,12 +2,13 @@ import fsPromises from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
+import { llms } from "fumadocs-core/source"
 import {
-  llms,
-  type LoaderConfig,
-  type LoaderOutput,
-} from "fumadocs-core/source"
-
+  readDocsSource,
+  type LlmsDocPageLike,
+  type LlmsSourceLike,
+} from "../lib/docs-source.ts"
+import { removeDataSidecars } from "./data-sidecars.ts"
 import { assembleRegistryObject } from "../../../../scripts/build-registry.mjs"
 import {
   collectLlmsCatalogInputs,
@@ -19,26 +20,11 @@ import { getMarkdownPath } from "../lib/ai-handoff.ts"
 import { resolveSiteConfig, type SiteConfig } from "../lib/site-config.ts"
 import { assertNoUnexpandedCustomTags } from "./remark-expand-mdx.ts"
 
-const REGISTERED_SOURCE_KEY = Symbol.for("shadcn-extended:docs-source")
-
 const BUILD_DIR = path.dirname(fileURLToPath(import.meta.url))
 export const DEFAULT_DOCS_APP_DIR = path.resolve(BUILD_DIR, "../..")
 export const DEFAULT_REPO_ROOT_DIR = path.resolve(DEFAULT_DOCS_APP_DIR, "../..")
 
-export interface LlmsDocPageLike {
-  readonly url: string
-  readonly slugs: readonly string[]
-  readonly data: {
-    readonly title?: string | undefined
-    readonly description?: string | undefined
-    readonly getText: (type: "raw" | "processed") => Promise<string>
-  }
-}
-
-export type LlmsSourceLike = LoaderOutput<LoaderConfig> & {
-  getPages(language?: string): readonly LlmsDocPageLike[]
-}
-
+export type { LlmsDocPageLike, LlmsSourceLike }
 export interface EmitLlmsArtifactsOptions {
   readonly buildDirectory: string
   readonly rootDir?: string | undefined
@@ -76,18 +62,10 @@ export async function renderDocPageMarkdown(
     if (description && description.length > 0) {
       lines.push("", `> ${description}`)
     }
-    if (processed.length > 0) {
-      lines.push("", processed)
-    }
-  } else {
-    if (processed.length > 0) {
-      lines.push(processed)
-    } else if (expectedHeading) {
-      lines.push(expectedHeading)
-      if (description && description.length > 0) {
-        lines.push("", `> ${description}`)
-      }
-    }
+  }
+  if (processed) {
+    if (lines.length) lines.push("")
+    lines.push(processed)
   }
 
   return `${lines.join("\n").trimEnd()}\n`
@@ -96,9 +74,7 @@ export async function renderDocPageMarkdown(
 async function loadSourceViaViteRunner(
   docsDir: string,
 ): Promise<LlmsSourceLike> {
-  const registered = (globalThis as Record<symbol, unknown>)[
-    REGISTERED_SOURCE_KEY
-  ] as LlmsSourceLike | undefined
+  const registered = readDocsSource()
   if (registered) {
     return registered
   }
@@ -123,26 +99,6 @@ async function loadSourceViaViteRunner(
   )
 
   return module.source
-}
-
-async function removeMarkdownDataSidecars(dir: string): Promise<void> {
-  let entries: import("node:fs").Dirent[]
-  try {
-    entries = await fsPromises.readdir(dir, { withFileTypes: true })
-  } catch {
-    return
-  }
-
-  for (const entry of entries) {
-    const fullPath = path.join(dir, entry.name)
-    if (entry.isDirectory()) {
-      await removeMarkdownDataSidecars(fullPath)
-      continue
-    }
-    if (entry.isFile() && entry.name.endsWith(".md.data")) {
-      await fsPromises.rm(fullPath, { force: true })
-    }
-  }
 }
 
 export function findDocPageByMarkdownPath(
@@ -311,9 +267,12 @@ export async function emitLlmsArtifacts(
     markdownFiles.push(targetPath)
   }
 
-  await removeMarkdownDataSidecars(path.join(clientDir, "docs"))
-  await fsPromises.rm(path.join(clientDir, "docs.md.data"), { force: true })
-
+  for (const section of ["docs", "recipes"]) {
+    await removeDataSidecars(path.join(clientDir, section), ".md.data")
+    await fsPromises.rm(path.join(clientDir, section + ".md.data"), {
+      force: true,
+    })
+  }
   return {
     llmsTxtPath,
     llmsFullTxtPath,
