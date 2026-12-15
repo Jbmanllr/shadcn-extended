@@ -4,7 +4,13 @@ import {
   mapBreakpoints,
 } from "../../shared/breakpoints"
 import type { Breakpoint } from "@/lib/responsive-config"
-import { overflowPolicy } from "./menus-nav/overflow/policy"
+import { isEdgeDirection } from "@/lib/runtime-primitives"
+import { isPreviewSessionNonce } from "../../lib/preview-protocol"
+import {
+  maxListWidth,
+  minListWidth,
+  overflowPolicy,
+} from "./menus-nav/overflow/policy"
 
 import {
   defaultStudioPreset,
@@ -161,6 +167,85 @@ export function createStudioContent(
 
 export function isStudioContentId(id: string): id is StudioContentId {
   return isStudioLayout(id) || Object.hasOwn(BUILDER_CONTENT_BY_ID, id)
+}
+
+export function isAdaptiveBuilderConfig(
+  value: unknown,
+): value is AdaptiveBuilderConfig {
+  const isObj = (v: unknown): v is Record<string, unknown> =>
+    typeof v === "object" && v !== null && !Array.isArray(v)
+  if (!isObj(value) || typeof value.includeOverlaySync !== "boolean")
+    return false
+  if (
+    value.sessionNonce !== undefined &&
+    !isPreviewSessionNonce(value.sessionNonce)
+  )
+    return false
+  const { content, surfaces } = value
+  if (!isObj(content) || !isObj(surfaces)) return false
+  const id = content.id
+  if (typeof id !== "string" || !isStudioContentId(id)) return false
+  if (
+    (content.orientation !== undefined &&
+      content.orientation !== "horizontal" &&
+      content.orientation !== "vertical") ||
+    (content.menuSubMode !== undefined &&
+      content.menuSubMode !== "drilldown" &&
+      content.menuSubMode !== "nested-drawer") ||
+    (content.navMode !== undefined &&
+      content.navMode !== "accordion" &&
+      content.navMode !== "drilldown" &&
+      content.navMode !== "nested-drawer") ||
+    (content.scrollProgressEdge !== undefined &&
+      !isEdgeDirection(content.scrollProgressEdge)) ||
+    (content.breadcrumbMaxItems !== undefined &&
+      typeof content.breadcrumbMaxItems !== "number")
+  )
+    return false
+  const width = value.overflowWidth
+  if (
+    width !== undefined &&
+    ((id !== "nav-list" && id !== "breadcrumb") ||
+      typeof width !== "number" ||
+      !Number.isInteger(width) ||
+      width < minListWidth(id) ||
+      width > maxListWidth)
+  )
+    return false
+  return BREAKPOINTS.every((bp) => {
+    const surface = surfaces[bp]
+    if (surface === undefined) return bp !== "base"
+    if (
+      !isObj(surface) ||
+      typeof surface.id !== "string" ||
+      !isBuilderContainerId(surface.id)
+    )
+      return false
+    if (
+      (surface.edge !== undefined && !isEdgeDirection(surface.edge)) ||
+      (surface.align !== undefined && !isAlignment(surface.align)) ||
+      (surface.actionBarAnchor !== undefined &&
+        !isAlignment(surface.actionBarAnchor)) ||
+      (surface.actionBarPosition !== undefined &&
+        surface.actionBarPosition !== "top" &&
+        surface.actionBarPosition !== "bottom") ||
+      (surface.staged !== undefined && typeof surface.staged !== "boolean") ||
+      (surface.showSwipeHandle !== undefined &&
+        typeof surface.showSwipeHandle !== "boolean") ||
+      (surface.showCloseButton !== undefined &&
+        typeof surface.showCloseButton !== "boolean") ||
+      (surface.showFooterClose !== undefined &&
+        typeof surface.showFooterClose !== "boolean")
+    )
+      return false
+    return width === undefined
+      ? isPairCompatible(surface.id, id)
+      : surface.id === "drawer" || surface.id === "dropdown-menu"
+  })
+}
+
+function isAlignment(value: unknown) {
+  return value === "start" || value === "center" || value === "end"
 }
 
 const layoutLabels: Record<StudioLayoutId, string> = {

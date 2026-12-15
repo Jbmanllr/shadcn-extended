@@ -9,9 +9,12 @@ import {
   useState,
   type ReactNode,
 } from "react"
-import { maxListWidth, minListWidth } from "./menus-nav/overflow/policy"
+
 import { OverflowStage } from "./menus-nav/overflow/stage"
-import { PREVIEW_READY_MESSAGE_TYPE } from "../../lib/preview-protocol"
+import {
+  PREVIEW_READY_MESSAGE_TYPE,
+  readCustomPreviewPayload,
+} from "../../lib/preview-protocol"
 import { ArchiveIcon, ShieldAlertIcon, Trash2Icon, XIcon } from "lucide-react"
 import type { DateRange } from "react-day-picker"
 import {
@@ -141,9 +144,7 @@ import { edgeToDrawerSwipeDirection } from "@/lib/runtime-primitives"
 import { BREAKPOINTS, BREAKPOINT_TABLE } from "../../shared/breakpoints"
 import type { CalendarDate, Time, ZonedDateTime } from "@internationalized/date"
 import {
-  isBuilderContainerId,
-  isPairCompatible,
-  isStudioContentId,
+  isAdaptiveBuilderConfig,
   buildSimulatedBreakpoints,
   configUsesOverlay,
   isLayoutContainer,
@@ -1596,55 +1597,6 @@ export interface AdaptiveBuilderStageProps {
   readonly onSwitchBreakpoint?: ((bp: Breakpoint) => void) | undefined
 }
 
-function isAdaptiveBuilderConfig(
-  value: unknown,
-): value is AdaptiveBuilderConfig {
-  const isObj = (v: unknown): v is Record<string, unknown> =>
-    typeof v === "object" && v !== null && !Array.isArray(v)
-  if (!isObj(value) || typeof value.includeOverlaySync !== "boolean")
-    return false
-  if (
-    value.sessionNonce !== undefined &&
-    (typeof value.sessionNonce !== "number" ||
-      !Number.isFinite(value.sessionNonce))
-  )
-    return false
-  const { content, surfaces } = value
-  if (!isObj(content) || !isObj(surfaces)) return false
-  const id = content.id
-  if (typeof id !== "string" || !isStudioContentId(id)) return false
-  const width = value.overflowWidth
-  if (
-    width !== undefined &&
-    ((id !== "nav-list" && id !== "breadcrumb") ||
-      typeof width !== "number" ||
-      !Number.isInteger(width) ||
-      width < minListWidth(id) ||
-      width > maxListWidth)
-  )
-    return false
-  return BREAKPOINTS.every((bp) => {
-    const surface = surfaces[bp]
-    if (width !== undefined && surface !== undefined)
-      return (
-        isObj(surface) &&
-        (surface.id === "drawer" || surface.id === "dropdown-menu")
-      )
-    if (surface === undefined) return bp !== "base"
-    return (
-      isObj(surface) &&
-      typeof surface.id === "string" &&
-      isBuilderContainerId(surface.id) &&
-      isPairCompatible(surface.id, id)
-    )
-  })
-}
-
-/**
- * Live iframe stage rendered at `/preview/adaptive-builder`.
- * Uses the real iframe viewport (`window.matchMedia` via parent `ResponsiveProvider`)
- * and syncs `AdaptiveBuilderConfig` live over same-origin `postMessage`.
- */
 export function AdaptiveBuilderPreviewFrame() {
   const [config, setConfig] = useState<AdaptiveBuilderConfig>(
     INITIAL_ADAPTIVE_BUILDER_CONFIG,
@@ -1653,18 +1605,8 @@ export function AdaptiveBuilderPreviewFrame() {
   useEffect(() => {
     if (typeof window === "undefined") return
     const handleMessage = (event: MessageEvent) => {
-      if (event.origin !== window.location.origin) return
-      if (window.parent !== window && event.source !== window.parent) return
-      const data = event.data as
-        | { readonly type?: unknown; readonly payload?: unknown }
-        | null
-        | undefined
-      if (
-        data?.type === "shadcn-extended:preview-custom-payload" &&
-        isAdaptiveBuilderConfig(data.payload)
-      ) {
-        setConfig(data.payload)
-      }
+      const payload = readCustomPreviewPayload(event)
+      if (isAdaptiveBuilderConfig(payload)) setConfig(payload)
     }
     window.addEventListener("message", handleMessage)
     // The preview route may announce readiness before this lazy stage mounts.

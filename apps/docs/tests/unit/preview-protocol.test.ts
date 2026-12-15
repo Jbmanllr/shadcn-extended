@@ -27,6 +27,15 @@ import {
 } from "../../src/lib/preview-protocol"
 
 describe("preview protocol origin & schema validation", () => {
+  it("labels unfamiliar surfaces including names inherited from Object", () => {
+    expect(
+      formatPreviewTelemetry({ breakpoint: "md", surface: "slide-panel" }),
+    ).toContain("Slide Panel")
+    expect(
+      formatPreviewTelemetry({ breakpoint: "md", surface: "constructor" }),
+    ).toContain("Constructor")
+  })
+
   it("accepts strictly matching window.location.origin and rejects null or cross-origin senders", () => {
     const expected = "https://docs.shadcn-extended.dev"
     expect(isAllowedPreviewOrigin(expected, expected)).toBe(true)

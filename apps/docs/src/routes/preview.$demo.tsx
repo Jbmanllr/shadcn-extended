@@ -49,6 +49,7 @@ import {
 import { buildPageMeta } from "../lib/seo/seo"
 import {
   getSafeLocalStorage,
+  readPreference,
   normalizeThemePreference,
   THEME_STORAGE_KEY,
 } from "../lib/preferences"
@@ -153,19 +154,10 @@ function readReadonlyInitialTheme(): PreviewTheme {
   if (typeof window === "undefined") {
     return "light"
   }
-  const storage = getSafeLocalStorage()
-  if (storage) {
-    try {
-      const stored = normalizeThemePreference(
-        storage.getItem(THEME_STORAGE_KEY),
-      )
-      if (stored === "light" || stored === "dark") {
-        return stored
-      }
-    } catch {
-      // Ignore storage read errors.
-    }
-  }
+  const stored = normalizeThemePreference(
+    readPreference(getSafeLocalStorage(), THEME_STORAGE_KEY),
+  )
+  if (stored === "light" || stored === "dark") return stored
   return window.matchMedia?.("(prefers-color-scheme: dark)").matches
     ? "dark"
     : "light"
