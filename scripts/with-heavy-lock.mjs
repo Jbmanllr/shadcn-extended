@@ -230,7 +230,7 @@ function isLockOwnerAlive(owner) {
   return true
 }
 
-export function isLockStale(lockFile) {
+function isStale(lockFile, corruptGraceMs) {
   const owner = readLockOwner(lockFile)
   if (owner) {
     return !isLockOwnerAlive(owner)
@@ -238,7 +238,7 @@ export function isLockStale(lockFile) {
 
   try {
     const stat = fs.statSync(lockFile)
-    return Date.now() - stat.mtimeMs > STALE_CORRUPT_GRACE_MS
+    return Date.now() - stat.mtimeMs > corruptGraceMs
   } catch {
     return false
   }
@@ -268,75 +268,101 @@ function tryRemoveDeadFile(filePath, stalePredicate, suffixToken) {
   return false
 }
 
+export function isLockStale(lockFile) {
+  return isStale(lockFile, STALE_CORRUPT_GRACE_MS)
+}
+
 function isReclaimSidecarStale(sidecarPath) {
-  const owner = readLockOwner(sidecarPath)
-  if (owner) {
-    return !isLockOwnerAlive(owner)
+  return isStale(sidecarPath, RECLAIM_STALE_MS)
+}
+
+function createLock(lockFile, command) {
+  const token = crypto.randomBytes(8).toString("hex")
+  const payload = `${JSON.stringify({
+    pid: process.pid,
+    startTime: getProcessStartTime(process.pid) ?? "",
+    token,
+    command,
+    createdAt: new Date().toISOString(),
+  })}\n`
+
+  function tryAcquire() {
+    let fd
+    try {
+      fd = fs.openSync(lockFile, "wx")
+    } catch (error) {
+      if (error?.code === "EEXIST") return false
+      throw error
+    }
+
+    try {
+      if (fs.writeSync(fd, payload) !== Buffer.byteLength(payload)) {
+        throw new Error(`Incomplete write to ${lockFile}`)
+      }
+    } catch (error) {
+      // A partial record has no usable token. Only remove the file we opened.
+      try {
+        const opened = fs.fstatSync(fd)
+        const current = fs.statSync(lockFile, { throwIfNoEntry: false })
+        if (opened.dev === current?.dev && opened.ino === current.ino) {
+          fs.rmSync(lockFile, { force: true })
+        }
+      } catch {
+        // Preserve the write error. Stale detection handles leftover files.
+      }
+      try {
+        fs.closeSync(fd)
+      } catch {
+        // The write failure is the primary error.
+      }
+      throw error
+    }
+    try {
+      fs.closeSync(fd)
+    } catch (error) {
+      release()
+      throw error
+    }
+    return true
   }
-  try {
-    const stat = fs.statSync(sidecarPath)
-    return Date.now() - stat.mtimeMs > RECLAIM_STALE_MS
-  } catch {
-    return false
+
+  let released = false
+  function release() {
+    if (released) return
+    released = true
+    const owner = readLockOwner(lockFile)
+    if (owner?.pid === process.pid && owner.token === token) {
+      fs.rmSync(lockFile, { force: true })
+    }
   }
+
+  return { token, tryAcquire, release }
 }
 
 export function tryReclaimStaleLock(lockFile) {
   const reclaimFile = `${lockFile}.reclaim`
-  const reclaimToken = crypto.randomBytes(8).toString("hex")
-  const sidecarPayload = `${JSON.stringify({
-    pid: process.pid,
-    startTime: getProcessStartTime(process.pid) ?? "",
-    token: reclaimToken,
-    createdAt: new Date().toISOString(),
-  })}\n`
-  let reclaimFd
-
+  const sidecar = createLock(reclaimFile)
+  let acquired
   try {
-    reclaimFd = fs.openSync(reclaimFile, "wx")
-    fs.writeSync(reclaimFd, sidecarPayload)
-    fs.closeSync(reclaimFd)
-    reclaimFd = undefined
-  } catch (error) {
-    if (reclaimFd !== undefined) {
-      try {
-        fs.closeSync(reclaimFd)
-      } catch {
-        // Best-effort fd cleanup after write failure.
-      }
-      const partialOwner = readLockOwner(reclaimFile)
-      if (!partialOwner || partialOwner.token === reclaimToken) {
-        fs.rmSync(reclaimFile, { force: true })
-      }
-    }
-    if (error && typeof error === "object" && "code" in error) {
-      if (error.code === "EEXIST") {
-        if (isReclaimSidecarStale(reclaimFile)) {
-          tryRemoveDeadFile(reclaimFile, isReclaimSidecarStale, reclaimToken)
-        }
-        return false
-      }
+    acquired = sidecar.tryAcquire()
+  } catch {
+    return false
+  }
+  if (!acquired) {
+    if (isReclaimSidecarStale(reclaimFile)) {
+      tryRemoveDeadFile(reclaimFile, isReclaimSidecarStale, sidecar.token)
     }
     return false
   }
 
   try {
-    if (!fs.existsSync(lockFile)) {
-      return true
-    }
-    if (isLockStale(lockFile)) {
-      return tryRemoveDeadFile(lockFile, isLockStale, reclaimToken)
-    }
-    return false
+    if (!fs.existsSync(lockFile)) return true
+    return (
+      isLockStale(lockFile) &&
+      tryRemoveDeadFile(lockFile, isLockStale, sidecar.token)
+    )
   } finally {
-    const currentSidecar = readLockOwner(reclaimFile)
-    if (
-      currentSidecar &&
-      currentSidecar.pid === process.pid &&
-      currentSidecar.token === reclaimToken
-    ) {
-      fs.rmSync(reclaimFile, { force: true })
-    }
+    sidecar.release()
   }
 }
 
@@ -368,74 +394,19 @@ async function acquireHeavyLock(
   } = {},
 ) {
   fs.mkdirSync(path.dirname(lockFile), { recursive: true })
-  const token = crypto.randomBytes(8).toString("hex")
-  const payload = `${JSON.stringify({
-    pid: process.pid,
-    startTime: getProcessStartTime(process.pid) ?? "",
-    token,
-    command,
-    createdAt: new Date().toISOString(),
-  })}\n`
-
+  const lock = createLock(lockFile, command)
   let loggedWait = false
 
   while (!signal?.aborted) {
-    let fd
-    try {
-      fd = fs.openSync(lockFile, "wx")
-      fs.writeSync(fd, payload)
-      fs.closeSync(fd)
-      fd = undefined
+    if (lock.tryAcquire()) return lock
+    if (isLockStale(lockFile) && tryReclaimStaleLock(lockFile)) continue
 
-      let released = false
-      const release = () => {
-        if (released) {
-          return
-        }
-        released = true
-        const currentOwner = readLockOwner(lockFile)
-        if (
-          currentOwner &&
-          currentOwner.pid === process.pid &&
-          currentOwner.token === token
-        ) {
-          fs.rmSync(lockFile, { force: true })
-        }
-      }
-
-      return { lockFile, release }
-    } catch (error) {
-      if (fd !== undefined) {
-        try {
-          fs.closeSync(fd)
-        } catch {
-          // Best-effort fd cleanup after write failure.
-        }
-      }
-
-      if (
-        !error ||
-        typeof error !== "object" ||
-        !("code" in error) ||
-        error.code !== "EEXIST"
-      ) {
-        throw error
-      }
-
-      if (isLockStale(lockFile)) {
-        if (tryReclaimStaleLock(lockFile)) {
-          continue
-        }
-      }
-
-      if (!loggedWait) {
-        loggedWait = true
-        const owner = readLockOwner(lockFile)
-        onWait?.(owner)
-      }
-
-      await sleep(pollIntervalMs, signal)
+    if (!loggedWait) {
+      loggedWait = true
+      onWait?.(readLockOwner(lockFile))
     }
+
+    await sleep(pollIntervalMs, signal)
   }
 
   return null
@@ -614,7 +585,6 @@ async function main() {
       killEscalationTimer = null
     }
     if (terminatingSignal !== null && activeChild) {
-      // Ensure no descendant processes survive past lock release.
       signalProcessGroup(activeChild, "SIGKILL")
     }
     releaseLock()
