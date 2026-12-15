@@ -140,6 +140,48 @@ describe("Grid clipping & segmentedGuides contracts", () => {
     }
   })
 
+  it.each([
+    { colStart: 1, explicitAuto: false },
+    { colStart: 3, explicitAuto: false },
+    { colStart: 1, explicitAuto: true },
+    { colStart: 3, explicitAuto: true },
+  ])(
+    "distinguishes omitted and automatic row starts at column $colStart (explicitAuto=$explicitAuto)",
+    ({ colStart, explicitAuto }) => {
+      const props: object = {
+        solid: true,
+        colStart,
+        colSpan: 2,
+        ...(explicitAuto ? { rowStart: "auto" } : {}),
+      }
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+      try {
+        const html = renderToStaticMarkup(
+          <Grid columns={2}>
+            <GridCell {...props}>Draft</GridCell>
+          </Grid>,
+        )
+        expect(html).toContain("Draft")
+        expect(html).toContain("--_c-span:2")
+        if (colStart === 1) expect(html).toContain("--_c-start:1")
+        else expect(html).not.toContain("--_c-start:")
+        expect(html).not.toContain("--_r-start:")
+        expect(inspectClippingMarkup(html)).toMatchObject({
+          continuousGuides: 1,
+          clippedWindows: 0,
+          cutCellAnchors: 0,
+        })
+        expect(warn).toHaveBeenCalledTimes(explicitAuto ? 0 : 1)
+        if (!explicitAuto)
+          expect(warn).toHaveBeenCalledWith(
+            expect.stringContaining("requires both `colStart` and `rowStart`"),
+          )
+      } finally {
+        warn.mockRestore()
+      }
+    },
+  )
+
   it("enforces solid start requirements in types, warns in dev only for untyped missing starts, accepts explicit auto silently, and rejects forged cut props", () => {
     const validSolid: GridSolid = true
     const validAxis: GridGuides = "vertical"

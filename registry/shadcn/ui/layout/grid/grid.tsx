@@ -34,6 +34,7 @@ import {
 } from "@/components/ui/shadcn-extended/grid-clipping"
 import {
   collectGridDeclarations,
+  hasGridSiblings,
   mapDirectTree,
   type GridResponsiveCellDescriptor,
 } from "@/components/ui/shadcn-extended/grid-geometry"
@@ -162,9 +163,14 @@ function releaseInvalidStarts(
   resolveResponsiveStart(props.colStart, "colStart", ["container", "viewport"])
   resolveResponsiveStart(props.rowStart, "rowStart", ["container", "viewport"])
 
-  return allOutOfRange
-    ? { colStart: "auto", rowStart: "auto" }
-    : { colStart: effColByTier, rowStart: effRowByTier }
+  const releasedColumn = allOutOfRange ? "auto" : effColByTier
+  // An omitted row is already automatic. Keep it omitted so GridCell can
+  // distinguish a missing solid start from an explicit opt-out.
+  if (props.rowStart === undefined) return { colStart: releasedColumn }
+  return {
+    colStart: releasedColumn,
+    rowStart: allOutOfRange ? "auto" : effRowByTier,
+  }
 }
 
 /**
@@ -441,7 +447,7 @@ export function Grid<
   }
   const mergedStyle = style ? { ...gridVars, ...style } : gridVars
 
-  const childArgs = Array.isArray(preparedMarks.renderedChildren)
+  const childArgs = hasGridSiblings(preparedMarks.renderedChildren)
     ? preparedMarks.renderedChildren
     : [preparedMarks.renderedChildren]
 
