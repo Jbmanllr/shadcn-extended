@@ -350,6 +350,14 @@ export function buildTierGeometrySignature(
   return parts.join("|")
 }
 
+// React treats multiple arguments as static siblings, which avoids false key
+// warnings on cloned JSX. Spreading a singleton instead drops an array level.
+export function hasGridSiblings(
+  children: ReactNode,
+): children is [ReactNode, ReactNode, ...ReactNode[]] {
+  return Array.isArray(children) && children.length > 1
+}
+
 /**
  * Tree-preserving recursive mapper that never flattens arrays or keyed
  * `Fragment`s and preserves exact object references for unchanged branches.
@@ -382,7 +390,7 @@ export function mapDirectTree(
     if (nextChildren === props.children) {
       return node
     }
-    return Array.isArray(nextChildren)
+    return hasGridSiblings(nextChildren)
       ? cloneElement(node, undefined, ...nextChildren)
       : cloneElement(node, undefined, nextChildren)
   }

@@ -34,6 +34,7 @@ import {
 } from "@/components/ui/shadcn-extended/grid-clipping"
 import {
   collectGridDeclarations,
+  hasGridSiblings,
   mapDirectTree,
   type GridResponsiveCellDescriptor,
 } from "@/components/ui/shadcn-extended/grid-geometry"
@@ -441,7 +442,7 @@ export function Grid<
   }
   const mergedStyle = style ? { ...gridVars, ...style } : gridVars
 
-  const childArgs = Array.isArray(preparedMarks.renderedChildren)
+  const childArgs = hasGridSiblings(preparedMarks.renderedChildren)
     ? preparedMarks.renderedChildren
     : [preparedMarks.renderedChildren]
 
