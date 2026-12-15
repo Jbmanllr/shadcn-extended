@@ -66,7 +66,14 @@ The independent graph audit checked strongly connected components and self-loops
 
 At `7fe219f9` the scan found 615 modules and 2,312 local edges after generation. TypeScript resolution agreed on all sites checked. Both graphs remained acyclic and all 28 demo imports were present. The duplicate inventory fell to 86 repeated bodies and 712 overlapping twelve-line windows across 545 files. Of those bodies, 58 occurred only in tests.
 
-The remaining review covers repeated guide inset calculations, four-corner pixel sampling, pointer cleanup in the Bar focus guard and repeated local rendering and event handling in the docs. These changes can stay within the existing owners.
+### Follow-up work
+
+- `b3104dd9` resolved Guide endpoints once per track interval. On a segmented 100 × 100 grid, inset property reads fell from 39,604 to 400 for the same 10,201 points. The counter measures property reads during arithmetic. Browser tests measure DOM reads separately. All 32,826 snapshot comparisons matched, including a second pass in reverse axis order. The 14 unit tests and 28 cases per engine in Chromium and WebKit passed, including GI1–GI19.
+- The remaining local checks cover four-corner pixel sampling, pointer cleanup in the Bar focus guard and repeated rendering and event handling in the docs.
+
+### Independent review
+
+The standards review found that asserted glob arguments could both hide a cycle and add an edge for a raw view. Vite’s case sensitivity and key-only expansion also differed from the scanner. The objective review found that three Studio generators still handled the numeric Breakpoint name separately. Both findings have reproduction cases.
 
 ## Boundaries retained after review
 

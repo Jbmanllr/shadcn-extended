@@ -10,6 +10,12 @@ A cell whose placement inherited a prototype property could hide part of a guide
 
 Repeating a single-tier lookup for every tier would revisit earlier tiers. The sequential pass advances once per tier and keeps the current values locally. It needs no per-cell arrays of starts and spans. The Grid owns its viewport and Container Breakpoint vocabulary independently of Core.
 
+### Optional intersections
+
+Parallel guides share track positions and insets. [Intersection geometry](../../registry/shadcn/ui/layout/grid-intersections/grid-intersections-geometry.ts) resolves both endpoints of a track interval before visiting parallel guides. A segmented guide uses the interval length. A continuous guide uses the full extent. Iterating over tracks first avoids an extra array of endpoint decisions.
+
+Each line still has its own cuts. Coincident lines can contribute different arms to one point. Vertical guides stop at the declared columns. Preserve these distinctions when changing the shared calculation. The detector remains optional under [ADR-0036](0036-grid-intersection-cost-contract.md).
+
 ## Navbar
 
 Each closed axis in the [Bar engine](../../registry/core/lib/navigation/bar-axis-engine.ts) has one list of accepted values. TypeScript derives the corresponding literal union and the parser validates unknown input against that list. A type annotation on a set only checked whether the listed values were valid. It could not detect a missing value.
