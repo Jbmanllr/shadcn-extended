@@ -46,7 +46,7 @@ export async function captureViewportPixels(
 }
 
 // CDP clips the outer viewport. The tested iframe sits inside Vitest's own frame.
-export function captureFramePixels(element: Element) {
+function captureFramePixels(element: Element) {
   if (!supportsCdp()) return captureElementPixels(element)
   const rect = element.getBoundingClientRect()
   const frame = window.frameElement?.getBoundingClientRect()
@@ -58,7 +58,7 @@ export function captureFramePixels(element: Element) {
   })
 }
 
-export function countVividRedPixelsInRect(
+function countVividRedPixelsInRect(
   image: DecodedImage,
   dpr: number,
   cssLeft: number,
@@ -83,6 +83,35 @@ export function countVividRedPixelsInRect(
     }
   }
   return hits
+}
+
+export async function captureCornerPaint(frame: HTMLIFrameElement) {
+  const image = await captureFramePixels(frame)
+  const dpr = image.width / frame.getBoundingClientRect().width
+  const redPixels = countVividRedPixelsInRect.bind(null, image, dpr)
+  // Sample 18 CSS pixels at each corner and allow the same margin for
+  // outward strokes around the undecorated control.
+  const size = 18
+  return {
+    dpr,
+    redPixels,
+    cornerHits({ left, top, right, bottom }: DOMRectReadOnly) {
+      return {
+        tl: redPixels(left, top, size, size),
+        tr: redPixels(right - size, top, size, size),
+        bl: redPixels(left, bottom - size, size, size),
+        br: redPixels(right - size, bottom - size, size, size),
+      }
+    },
+    paddedBoxHits({ left, top, width, height }: DOMRectReadOnly) {
+      return redPixels(
+        left - size,
+        top - size,
+        width + 2 * size,
+        height + 2 * size,
+      )
+    },
+  }
 }
 
 export async function readCdpLayoutCount(): Promise<number> {
