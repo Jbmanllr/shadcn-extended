@@ -116,6 +116,29 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
         'export const entries = import.meta.glob("/src/{custom,eager}.ts", { query: "?raw-source" })',
       )
 
+      const globCases = {
+        asserted:
+          'import.meta.glob("./eager-*.ts" as const, { eager: true } satisfies object)',
+        array:
+          'import.meta.glob(["./eager*.ts" as const, "!./eager.ts"] as const)',
+        raw: 'import.meta.glob("./eager-*.ts", { query: "?raw" } as const)',
+        url: 'import.meta.glob("./eager-*.ts", { ["query" as const]: { url: "" } })',
+        keys: 'Object.keys(import.meta.glob("./eager-*.ts", { eager: true }))',
+        values:
+          'Object.values(import.meta.glob("./eager-*.ts", { eager: true }))',
+        sensitive: 'import.meta.glob("./EAGER-*.ts")',
+        insensitive:
+          'import.meta.glob("./EAGER-*.ts", { caseSensitive: false })',
+        visible: 'import.meta.glob("./**/demos.ts")',
+        exhaustive: 'import.meta.glob("./**/demos.ts", { exhaustive: true })',
+      }
+      for (const [name, expression] of Object.entries(globCases)) {
+        fs.writeFileSync(
+          path.join(src, name + ".ts"),
+          "export const entries = " + expression,
+        )
+      }
+
       const report = spawnSync(
         process.execPath,
         [path.join(ROOT_DIR, "scripts/dependency-graph.mjs")],
@@ -137,6 +160,18 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
       expect(imports["apps/docs/src/recipes/index.ts"]).toEqual([
         "apps/docs/src/eager-entry.ts",
       ])
+      expect(imports).toMatchObject({
+        "apps/docs/src/asserted.ts": ["apps/docs/src/eager-entry.ts"],
+        "apps/docs/src/array.ts": ["apps/docs/src/eager-entry.ts"],
+        "apps/docs/src/raw.ts": [],
+        "apps/docs/src/url.ts": [],
+        "apps/docs/src/keys.ts": [],
+        "apps/docs/src/values.ts": ["apps/docs/src/eager-entry.ts"],
+        "apps/docs/src/sensitive.ts": [],
+        "apps/docs/src/insensitive.ts": ["apps/docs/src/eager-entry.ts"],
+        "apps/docs/src/visible.ts": [],
+        "apps/docs/src/exhaustive.ts": ["apps/docs/src/.generated/demos.ts"],
+      })
       expect(report.stderr).toContain("Cycle detected in workspace imports")
       for (const file of [
         "eager.ts",

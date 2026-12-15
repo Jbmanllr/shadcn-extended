@@ -235,6 +235,14 @@ export function unwrapTypeExpressions(expr) {
   return current
 }
 
+export function getStaticPropertyName(name) {
+  if (ts.isIdentifier(name)) return name.text
+  const literal = ts.isComputedPropertyName(name)
+    ? unwrapTypeExpressions(name.expression)
+    : name
+  return ts.isStringLiteralLike(literal) ? literal.text : null
+}
+
 // Keep syntax recognition independent of the policies that consume an edge.
 export function moduleReference(node) {
   let literal
@@ -284,17 +292,30 @@ export function moduleReference(node) {
 // only need ordinary module names and must not treat a pattern as a package.
 export function collectModuleSpecifierSites(sourceFile, onGlob) {
   const sites = []
+  const keysOnly = onGlob && new Set()
   function visit(node) {
     const site = moduleReference(node)
     if (site) sites.push(site)
-    if (onGlob && ts.isCallExpression(node)) {
+    if (
+      onGlob &&
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression)
+    ) {
       const callee = node.expression
+      // Vite emits filenames and no module imports for Object.keys(import.meta.glob(...)).
       if (
-        ts.isPropertyAccessExpression(callee) &&
+        callee.name.text === "keys" &&
+        !ts.isOptionalChain(node) &&
+        ts.isIdentifier(callee.expression) &&
+        callee.expression.text === "Object"
+      ) {
+        keysOnly.add(unwrapTypeExpressions(node.arguments[0]))
+      } else if (
         callee.name.text === "glob" &&
         ts.isMetaProperty(callee.expression) &&
         callee.expression.keywordToken === ts.SyntaxKind.ImportKeyword &&
-        callee.expression.name.text === "meta"
+        callee.expression.name.text === "meta" &&
+        !keysOnly.has(node)
       ) {
         onGlob(node.arguments)
       }

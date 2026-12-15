@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process"
 import fs from "node:fs"
 import path from "node:path"
+import picomatch from "picomatch"
 import ts from "typescript"
 
 import {
@@ -9,6 +10,7 @@ import {
   collectModuleSpecifierSites,
   detectDependencyCycles,
   getNpmPackageName,
+  getStaticPropertyName,
   parseSourceFile,
   stripSourceExtension,
   toPosixPath,
@@ -79,13 +81,11 @@ function moduleResolver(configFile) {
 
 function option(object, key) {
   if (!object || !ts.isObjectLiteralExpression(object)) return
-  const property = object.properties.findLast((entry) => {
-    if (!ts.isPropertyAssignment(entry)) return false
-    return ts.isComputedPropertyName(entry.name)
-      ? ts.isStringLiteralLike(entry.name.expression) &&
-          entry.name.expression.text === key
-      : entry.name.text === key
-  })
+  const property = object.properties.findLast(
+    (entry) =>
+      ts.isPropertyAssignment(entry) &&
+      getStaticPropertyName(entry.name) === key,
+  )
   return unwrapTypeExpressions(property?.initializer)
 }
 
@@ -101,7 +101,8 @@ function readsAsset(options) {
   return option(query, "raw")?.text === "" || option(query, "url")?.text === ""
 }
 
-function globImports(files, importer, [pattern, options]) {
+function globImports(files, importer, args) {
+  const [pattern, options] = args.map(unwrapTypeExpressions)
   if (!pattern || readsAsset(options)) return []
   const root = importer.startsWith("apps/docs/") ? "apps/docs" : "."
   const resolve = (dir, spec) =>
@@ -115,7 +116,8 @@ function globImports(files, importer, [pattern, options]) {
     : [pattern]
   const include = []
   const exclude = []
-  for (const literal of patterns) {
+  for (const element of patterns) {
+    const literal = unwrapTypeExpressions(element)
     if (!ts.isStringLiteralLike(literal)) continue
     const negative = literal.text.startsWith("!")
     const relative = negative ? literal.text.slice(1) : literal.text
@@ -123,11 +125,22 @@ function globImports(files, importer, [pattern, options]) {
     if (negative) exclude.push(target)
     else include.push(target)
   }
+  // Match Vite's glob options against the workspace inventory, without crawling the disk.
+  const exhaustive =
+    option(options, "exhaustive")?.kind === ts.SyntaxKind.TrueKeyword
+  if (!exhaustive) exclude.push("**/node_modules/**")
+  const matchOptions = {
+    dot: exhaustive,
+    nocase:
+      option(options, "caseSensitive")?.kind === ts.SyntaxKind.FalseKeyword,
+    noextglob: true,
+    posix: true,
+    windows: false,
+  }
+  const matches = picomatch(include, matchOptions)
+  const ignores = picomatch(exclude, matchOptions)
   return files.filter(
-    (file) =>
-      file !== importer &&
-      include.some((glob) => path.posix.matchesGlob(file, glob)) &&
-      !exclude.some((glob) => path.posix.matchesGlob(file, glob)),
+    (file) => file !== importer && matches(file) && !ignores(file),
   )
 }
 

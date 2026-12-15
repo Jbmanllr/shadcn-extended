@@ -47,6 +47,9 @@ export declare function parseSourceFile(
 export declare function unwrapTypeExpressions(
   expr: ts.Expression | undefined,
 ): ts.Expression | undefined
+export declare function getStaticPropertyName(
+  name: ts.PropertyName,
+): string | null
 
 export interface ModuleReference {
   readonly specifier: string
