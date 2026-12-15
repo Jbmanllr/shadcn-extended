@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, type RefObject } from "react"
+import { useEffect, useMemo, useRef, type RefObject } from "react"
 
 import {
   createCancelableChangeDetails,
@@ -347,6 +347,11 @@ function syncDocumentStackListeners(stack: DocumentOutsideDismissStack): void {
   }
 }
 
+function movedBeyondSlop(event: PointerEvent, pending: PendingOutsidePointer) {
+  const dx = event.clientX - pending.startX
+  const dy = event.clientY - pending.startY
+  return dx * dx + dy * dy > TOUCH_DISMISS_SLOP_SQ
+}
 function getOrCreateDocumentOutsideDismissStack(
   doc: Document,
 ): DocumentOutsideDismissStack {
@@ -373,29 +378,22 @@ function getOrCreateDocumentOutsideDismissStack(
       }
 
       const topmost = getTopmostEntry(stack)
-      if (topmost === null || topmost.disablePointerDismissal) {
+      if (
+        topmost === null ||
+        topmost.disablePointerDismissal ||
+        event.button !== 0 ||
+        (isDeferredPointer && event.isPrimary === false) ||
+        !isOutsideDismissiblePress(stack, topmost, event.target)
+      )
         return
-      }
-
       if (isDeferredPointer) {
-        if (event.button !== 0 || event.isPrimary === false) {
-          return
+        stack.pendingPointer = {
+          pointerId: event.pointerId,
+          startX: event.clientX,
+          startY: event.clientY,
+          entry: topmost,
         }
-        if (isOutsideDismissiblePress(stack, topmost, event.target)) {
-          stack.pendingPointer = {
-            pointerId: event.pointerId,
-            startX: event.clientX,
-            startY: event.clientY,
-            entry: topmost,
-          }
-        }
-        return
-      }
-
-      if (event.button !== 0) {
-        return
-      }
-      if (isOutsideDismissiblePress(stack, topmost, event.target)) {
+      } else {
         dispatchOutsideDismiss(topmost, event)
       }
     },
@@ -404,9 +402,7 @@ function getOrCreateDocumentOutsideDismissStack(
       if (pending === null || event.pointerId !== pending.pointerId) {
         return
       }
-      const dx = event.clientX - pending.startX
-      const dy = event.clientY - pending.startY
-      if (dx * dx + dy * dy > TOUCH_DISMISS_SLOP_SQ) {
+      if (movedBeyondSlop(event, pending)) {
         stack.pendingPointer = null
       }
     },
@@ -416,9 +412,7 @@ function getOrCreateDocumentOutsideDismissStack(
         return
       }
       stack.pendingPointer = null
-      const dx = event.clientX - pending.startX
-      const dy = event.clientY - pending.startY
-      if (dx * dx + dy * dy > TOUCH_DISMISS_SLOP_SQ) {
+      if (movedBeyondSlop(event, pending)) {
         return
       }
       const topmost = getTopmostEntry(stack)
@@ -528,34 +522,29 @@ export function useOverlayOutsideDismiss({
   const isActive =
     open && enabled && (modal === undefined || modal === "trap-focus")
   const subscriptionRef = useRef<OverlayOutsideDismissSubscription | null>(null)
-  const latestConfigRef = useRef<OverlayOutsideDismissRegistration>({
-    popupRef,
-    disablePointerDismissal,
-    onDismiss,
-    onOpenChange,
-    getTriggerElement,
-    handle,
-  })
-
-  useIsomorphicLayoutEffect(() => {
-    const nextConfig: OverlayOutsideDismissRegistration = {
+  const config = useMemo<OverlayOutsideDismissRegistration>(
+    () => ({
       popupRef,
       disablePointerDismissal,
       onDismiss,
       onOpenChange,
       getTriggerElement,
       handle,
-    }
-    latestConfigRef.current = nextConfig
-    subscriptionRef.current?.update(nextConfig)
-  }, [
-    disablePointerDismissal,
-    getTriggerElement,
-    handle,
-    onDismiss,
-    onOpenChange,
-    popupRef,
-  ])
+    }),
+    [
+      popupRef,
+      disablePointerDismissal,
+      onDismiss,
+      onOpenChange,
+      getTriggerElement,
+      handle,
+    ],
+  )
+  const latestConfigRef = useRef(config)
+  useIsomorphicLayoutEffect(() => {
+    latestConfigRef.current = config
+    subscriptionRef.current?.update(config)
+  }, [config])
 
   useEffect(() => {
     if (!isActive) {
