@@ -233,6 +233,30 @@ function buildScriptsDisabledSrcDoc(): string {
             )}
           </Grid>
         ))}
+        {/* The last stroke separates two rows of direct cells. */}
+        {[false, true].map((segmented) => (
+          <Grid
+            key={String(segmented)}
+            id={segmented ? "hinted-tail" : "continuous-tail"}
+            columns={2}
+            guideRows={segmented ? 6 : undefined}
+            guides="horizontal"
+            segmentedGuides={segmented}
+            frame={false}
+            style={{
+              width: 60,
+              flexShrink: 0,
+              gridAutoRows: "30px 40px 60px",
+              rowGap: 10,
+            }}
+          >
+            <Group count={8} />
+            <GridCell />
+            <GridCell />
+            <GridCell />
+            <GridCell />
+          </Grid>
+        ))}
       </div>
       <div style={{ display: "flex" }}>
         {["mixed-span", "with-mark", "pinned", "no-guides"].map((id) => (
@@ -1085,10 +1109,10 @@ describe("Grid browser runtime", () => {
   it("matches scripts-disabled first paint, preserves focused input identity/edits/selection across hydration and updates, and counts zero runtime reads, observers, and subscriptions", async () => {
     // WebKit clips element screenshots at the viewport edge.
     const { innerWidth, innerHeight } = window
-    await page.viewport(480, 1100)
+    await page.viewport(600, 1100)
     const iframe = document.createElement("iframe")
     iframe.setAttribute("sandbox", "allow-same-origin")
-    iframe.style.width = "420px"
+    iframe.style.width = "560px"
     iframe.style.height = "1060px"
     iframe.srcdoc = buildScriptsDisabledSrcDoc()
     document.body.appendChild(iframe)
@@ -1183,6 +1207,11 @@ describe("Grid browser runtime", () => {
         34, 35, 84, 85, 154, 155, 194, 195, 244, 245,
       ])
       expect(paintedRows("tail", 20)).toEqual(paintedRows("irregular"))
+      for (const id of ["continuous-tail", "hinted-tail"]) {
+        for (const x of [15, 45]) {
+          expect(paintedRows(id, x)).toEqual(paintedRows("irregular"))
+        }
+      }
       expect(paintedRows("hinted")).toEqual(paintedRows("irregular"))
       expect(paintedRows("spanning")).toEqual([34, 35])
       const spanning = doc.getElementById("spanning")!.getBoundingClientRect()

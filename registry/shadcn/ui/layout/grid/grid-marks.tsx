@@ -13,8 +13,8 @@ import {
   type CornerMarksFinish,
 } from "@/components/ui/shadcn-extended/corner-marks"
 import {
-  GRID_BREAKPOINTS,
   getBreakpointEntry,
+  getModeBreakpointKeys,
   type GridContainerBreakpoint,
   type GridResponsiveMode,
   type GridViewportBreakpoint,
@@ -368,7 +368,7 @@ function priorityIndex(
   lastX: number,
   lastY: number,
 ) {
-  const capacity = (Object.keys(GRID_BREAKPOINTS[mode]).length + 1) ** 2
+  const capacity = (getModeBreakpointKeys(mode).length + 1) ** 2
   interface Claim {
     point: Point
     mark: CollectedMark

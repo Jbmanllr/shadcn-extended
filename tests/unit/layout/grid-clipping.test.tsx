@@ -449,7 +449,7 @@ describe("Grid clipping & segmentedGuides contracts", () => {
       )
       return gridClipping.planGridClipping({
         columns: resolved,
-        tiers: ["base", ...declarations.declaredModeTiers],
+        tiers: declarations.tiers,
         showVertical: true,
         showHorizontal: true,
         candidates: declarations.cutCandidates,

@@ -8,10 +8,13 @@ import {
 import { cn } from "cn"
 
 import {
+  advanceCascade,
+  AUTO_START,
   getModeBreakpointKeys,
   resolveCascadeAtTier,
   resolveResponsiveSpan,
   resolveResponsiveStart,
+  UNIT_SPAN,
   type GridResponsiveMode,
   type ResolvedResponsive,
 } from "@/components/ui/shadcn-extended/grid-breakpoints"
@@ -41,7 +44,8 @@ export interface GridDeclarationSummary {
   readonly directCellCount: number
   readonly cells: readonly GridResponsiveCellDescriptor[]
   readonly cutCandidates: readonly GridCutCandidate[]
-  readonly declaredModeTiers: readonly string[]
+  readonly orderedModeKeys: readonly string[]
+  readonly tiers: readonly string[]
   readonly maxCols: number
   readonly hasContainerQueries: boolean
   readonly hasOutOfRangeStart: boolean
@@ -51,11 +55,13 @@ export interface GridDeclarationSummary {
   readonly textCount: number
 }
 
+const BASE_TIERS = ["base"] as const
+
 const STATIC_UNIT_CELL: GridResponsiveCellDescriptor = {
-  colStart: { base: "auto", tiers: {}, tierKeys: [], isResponsive: false },
-  rowStart: { base: "auto", tiers: {}, tierKeys: [], isResponsive: false },
-  colSpan: { base: 1, tiers: {}, tierKeys: [], isResponsive: false },
-  rowSpan: { base: 1, tiers: {}, tierKeys: [], isResponsive: false },
+  colStart: AUTO_START,
+  rowStart: AUTO_START,
+  colSpan: UNIT_SPAN,
+  rowSpan: UNIT_SPAN,
   isDirectCell: false,
 }
 
@@ -107,18 +113,14 @@ export function collectGridDeclarations(
   let decorationCount = 0
   let textCount = 0
 
-  for (let i = 0; i < resolvedColumns.tierKeys.length; i += 1) {
-    modeTierSet.add(resolvedColumns.tierKeys[i]!)
-  }
-  for (let i = 0; i < resolvedRows.tierKeys.length; i += 1) {
-    modeTierSet.add(resolvedRows.tierKeys[i]!)
-  }
-
   const addModeKeys = (resolved: ResolvedResponsive<unknown>): void => {
     for (let i = 0; i < resolved.tierKeys.length; i += 1) {
       modeTierSet.add(resolved.tierKeys[i]!)
     }
   }
+
+  addModeKeys(resolvedColumns)
+  addModeKeys(resolvedRows)
 
   const visit = (node: ReactNode): void => {
     if (node === null || node === undefined || typeof node === "boolean") {
@@ -175,25 +177,25 @@ export function collectGridDeclarations(
       const colStart = resolveResponsiveStart(
         props.colStart,
         "colStart",
-        [mode],
+        mode,
         true,
       )
       const rowStart = resolveResponsiveStart(
         props.rowStart,
         "rowStart",
-        [mode],
+        mode,
         true,
       )
       const colSpan = resolveResponsiveSpan(
         props.colSpan,
         "colSpan",
-        [mode],
+        mode,
         true,
       )
       const rowSpan = resolveResponsiveSpan(
         props.rowSpan,
         "rowSpan",
-        [mode],
+        mode,
         true,
       )
       addModeKeys(colStart)
@@ -230,17 +232,16 @@ export function collectGridDeclarations(
   visit(children)
 
   const orderedModeKeys = getModeBreakpointKeys(mode)
-  const declaredModeTiers =
-    modeTierSet.size > 0
-      ? orderedModeKeys.filter((key) => modeTierSet.has(key))
-      : []
-
-  const allTiers: readonly string[] = ["base", ...declaredModeTiers]
+  // Placement, row estimates and clipping use the same layout tiers.
+  // Breakpoints used only by marks never enter this set.
+  const tiers = modeTierSet.size
+    ? ["base", ...orderedModeKeys.filter((key) => modeTierSet.has(key))]
+    : BASE_TIERS
   let maxCols = resolvedColumns.base
   let hasOutOfRangeStart = false
 
-  for (let t = 0; t < allTiers.length; t += 1) {
-    const tier = allTiers[t]!
+  for (let t = 0; t < tiers.length; t += 1) {
+    const tier = tiers[t]!
     const colsAtTier = resolveCascadeAtTier(
       resolvedColumns,
       tier,
@@ -262,15 +263,15 @@ export function collectGridDeclarations(
     }
   }
 
-  const hasContainerQueries =
-    mode === "container" && declaredModeTiers.length > 0
+  const hasContainerQueries = mode === "container" && tiers.length > 1
 
   return {
     marks,
     directCellCount: directCellIndex,
     cells,
     cutCandidates,
-    declaredModeTiers,
+    orderedModeKeys,
+    tiers,
     maxCols,
     hasContainerQueries,
     hasOutOfRangeStart,
@@ -332,32 +333,32 @@ function releaseInvalidStarts(
   element: ReactElement,
   { colStart, rowStart }: GridResponsiveCellDescriptor,
   resolvedColumns: ResolvedResponsive<number>,
-  orderedModeKeys: readonly string[],
+  tiers: readonly string[],
 ) {
-  const tierSet = new Set<string>([
-    ...resolvedColumns.tierKeys,
-    ...colStart.tierKeys,
-    ...rowStart.tierKeys,
-  ])
-  const relevantTiers =
-    tierSet.size > 0 ? orderedModeKeys.filter((key) => tierSet.has(key)) : []
+  if (!colStart.isResponsive && colStart.base === "auto") return
 
-  const allTiers: readonly string[] = ["base", ...relevantTiers]
   let hasOutOfRange = false
   let allOutOfRange = true
 
   const effColByTier: Record<string, GridStartValue> = {}
   const effRowByTier: Record<string, GridStartValue> = {}
 
-  for (let i = 0; i < allTiers.length; i += 1) {
-    const tier = allTiers[i]!
-    const colsAtTier = resolveCascadeAtTier(
-      resolvedColumns,
-      tier,
-      orderedModeKeys,
-    )
-    const rawCol = resolveCascadeAtTier(colStart, tier, orderedModeKeys)
-    const rawRow = resolveCascadeAtTier(rowStart, tier, orderedModeKeys)
+  let colsAtTier = resolvedColumns.base
+  let rawCol = colStart.base
+  let rawRow = rowStart.base
+  for (const tier of tiers) {
+    // A sibling's placement must not introduce a breakpoint on this cell.
+    if (tier !== "base") {
+      if (
+        !Object.hasOwn(resolvedColumns.tiers, tier) &&
+        !Object.hasOwn(colStart.tiers, tier) &&
+        !Object.hasOwn(rowStart.tiers, tier)
+      )
+        continue
+      colsAtTier = advanceCascade(resolvedColumns, tier, colsAtTier)
+      rawCol = advanceCascade(colStart, tier, rawCol)
+      rawRow = advanceCascade(rowStart, tier, rawRow)
+    }
     const outOfRange = typeof rawCol === "number" && rawCol > colsAtTier
     if (outOfRange) {
       hasOutOfRange = true
@@ -377,8 +378,8 @@ function releaseInvalidStarts(
   }
   // Emit any dev warnings for invalid entries in colStart/rowStart once before
   // substituting clean released values on the cloned element.
-  resolveResponsiveStart(props.colStart, "colStart", ["container", "viewport"])
-  resolveResponsiveStart(props.rowStart, "rowStart", ["container", "viewport"])
+  resolveResponsiveStart(props.colStart, "colStart")
+  resolveResponsiveStart(props.rowStart, "rowStart")
 
   const releasedColumn = allOutOfRange ? "auto" : effColByTier
   // An omitted row is already automatic. Keep it omitted so GridCell can
@@ -394,7 +395,6 @@ interface GridApplication {
   children: ReactNode
   declarations: GridDeclarationSummary
   resolvedColumns: ResolvedResponsive<number>
-  orderedModeKeys: readonly string[]
   protectCells: boolean
   clippingPlan: GridClippingPlan
   bindings: PreparedGridMarks["bindings"]
@@ -404,7 +404,6 @@ export function applyGridDeclarations({
   children,
   declarations,
   resolvedColumns,
-  orderedModeKeys,
   protectCells,
   clippingPlan,
   bindings,
@@ -433,7 +432,7 @@ export function applyGridDeclarations({
         el,
         declarations.cells[descriptorIndex++],
         resolvedColumns,
-        orderedModeKeys,
+        declarations.tiers,
       )
     }
     if (!placement && !assignment && !protectCells) return el

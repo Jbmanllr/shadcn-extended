@@ -27,21 +27,6 @@ export function isFinitePositiveInt(value: unknown): value is number {
   )
 }
 
-function normalizeColumns(value: unknown, silent = false): number {
-  if (value === undefined) {
-    return 1
-  }
-  if (isFinitePositiveInt(value)) {
-    return value
-  }
-  if (!silent) {
-    warnGridDev(
-      `Invalid \`columns\` value (${String(value)}); expected a finite positive integer. Falling back to 1.`,
-    )
-  }
-  return 1
-}
-
 function normalizeRows(value: unknown, silent = false): number | undefined {
   if (value === undefined) {
     return undefined
@@ -57,10 +42,10 @@ function normalizeRows(value: unknown, silent = false): number | undefined {
   return undefined
 }
 
-function normalizeSpan(
+function normalizeCount(
   value: unknown,
-  propName: "colSpan" | "rowSpan",
-  silent = false,
+  silent: boolean,
+  propName: "columns" | "colSpan" | "rowSpan",
 ): number {
   if (value === undefined) {
     return 1
@@ -78,8 +63,8 @@ function normalizeSpan(
 
 function normalizeStart(
   value: unknown,
+  silent: boolean,
   propName: "colStart" | "rowStart",
-  silent = false,
 ): GridStartValue {
   if (value === undefined || value === "auto") {
     return "auto"
@@ -446,10 +431,18 @@ export interface ResolvedResponsive<T> {
   readonly isResponsive: boolean
 }
 
+// The installed table defines the order. A standalone cell accepts keys
+// from both modes, with shared names appearing once in container order.
+const MODE_KEYS = {
+  container: Object.keys(GRID_BREAKPOINTS.container),
+  viewport: Object.keys(GRID_BREAKPOINTS.viewport),
+}
+const CELL_KEYS = [...new Set([...MODE_KEYS.container, ...MODE_KEYS.viewport])]
+
 export function getModeBreakpointKeys(
   mode: GridResponsiveMode,
 ): readonly string[] {
-  return Object.keys(GRID_BREAKPOINTS[mode])
+  return MODE_KEYS[mode]
 }
 
 export function getBreakpointEntry(
@@ -486,21 +479,22 @@ export function resolveGridResponsiveMode(
   return "container"
 }
 
-function resolveResponsiveProp<T>(
+function fixed<T>(base: T): ResolvedResponsive<T> {
+  return { base, tiers: {}, tierKeys: [], isResponsive: false }
+}
+
+export const AUTO_START = fixed<GridStartValue>("auto")
+export const UNIT_SPAN = fixed(1)
+
+function resolveResponsiveProp<T, K extends string>(
   input: unknown,
-  propName: string,
-  allowedModes: readonly GridResponsiveMode[],
-  normalizeEntry: (raw: unknown, silent: boolean) => T,
+  propName: K,
+  mode: GridResponsiveMode | undefined,
+  normalizeEntry: (raw: unknown, silent: boolean, propName: K) => T,
   silent: boolean,
 ): ResolvedResponsive<T> {
-  if (!isPlainResponsiveMap(input)) {
-    return {
-      base: normalizeEntry(input, silent),
-      tiers: {},
-      tierKeys: [],
-      isResponsive: false,
-    }
-  }
+  if (!isPlainResponsiveMap(input))
+    return fixed(normalizeEntry(input, silent, propName))
 
   const hasBase = Object.hasOwn(input, "base") && input.base !== undefined
   if (!hasBase && !silent) {
@@ -508,29 +502,23 @@ function resolveResponsiveProp<T>(
       `Missing \`base\` in responsive \`${propName}\`; using fallback at base width.`,
     )
   }
-  const base = normalizeEntry(hasBase ? input.base : undefined, silent)
+  const base = normalizeEntry(
+    hasBase ? input.base : undefined,
+    silent,
+    propName,
+  )
 
-  const orderedAllowedKeys: string[] = []
-  const allowedSet = new Set<string>()
-  for (const mode of allowedModes) {
-    for (const key of Object.keys(GRID_BREAKPOINTS[mode])) {
-      if (!allowedSet.has(key)) {
-        allowedSet.add(key)
-        orderedAllowedKeys.push(key)
-      }
-    }
-  }
+  const keys = mode ? MODE_KEYS[mode] : CELL_KEYS
 
   if (!silent) {
     for (const key of Object.keys(input)) {
       if (key === "base" || input[key] === undefined) {
         continue
       }
-      if (!allowedSet.has(key)) {
-        const modeLabel =
-          allowedModes.length === 1
-            ? `\`responsive="${allowedModes[0]}"\``
-            : "registered Grid breakpoints"
+      if (!keys.includes(key)) {
+        const modeLabel = mode
+          ? `\`responsive="${mode}"\``
+          : "registered Grid breakpoints"
         warnGridDev(
           `Unknown or inactive breakpoint "${key}" in \`${propName}\` for ${modeLabel}; ignoring it.`,
         )
@@ -540,9 +528,9 @@ function resolveResponsiveProp<T>(
 
   const tiers: Record<string, T> = {}
   const tierKeys: string[] = []
-  for (const key of orderedAllowedKeys) {
+  for (const key of keys) {
     if (Object.hasOwn(input, key) && input[key] !== undefined) {
-      tiers[key] = normalizeEntry(input[key], silent)
+      tiers[key] = normalizeEntry(input[key], silent, propName)
       tierKeys.push(key)
     }
   }
@@ -560,13 +548,7 @@ export function resolveResponsiveColumns(
   mode: GridResponsiveMode,
   silent = false,
 ): ResolvedResponsive<number> {
-  return resolveResponsiveProp(
-    value,
-    "columns",
-    [mode],
-    (raw, s) => normalizeColumns(raw, s),
-    silent,
-  )
+  return resolveResponsiveProp(value, "columns", mode, normalizeCount, silent)
 }
 
 export function resolveResponsiveRows(
@@ -574,43 +556,27 @@ export function resolveResponsiveRows(
   mode: GridResponsiveMode,
   silent = false,
 ): ResolvedResponsive<number | undefined> {
-  return resolveResponsiveProp(
-    value,
-    "rows",
-    [mode],
-    (raw, s) => normalizeRows(raw, s),
-    silent,
-  )
+  return resolveResponsiveProp(value, "rows", mode, normalizeRows, silent)
 }
 
 export function resolveResponsiveSpan(
   value: unknown,
   propName: "colSpan" | "rowSpan",
-  allowedModes: readonly GridResponsiveMode[],
+  mode?: GridResponsiveMode,
   silent = false,
 ): ResolvedResponsive<number> {
-  return resolveResponsiveProp(
-    value,
-    propName,
-    allowedModes,
-    (raw, s) => normalizeSpan(raw, propName, s),
-    silent,
-  )
+  if (value === undefined || value === 1) return UNIT_SPAN
+  return resolveResponsiveProp(value, propName, mode, normalizeCount, silent)
 }
 
 export function resolveResponsiveStart(
   value: unknown,
   propName: "colStart" | "rowStart",
-  allowedModes: readonly GridResponsiveMode[],
+  mode?: GridResponsiveMode,
   silent = false,
 ): ResolvedResponsive<GridStartValue> {
-  return resolveResponsiveProp(
-    value,
-    propName,
-    allowedModes,
-    (raw, s) => normalizeStart(raw, propName, s),
-    silent,
-  )
+  if (value === undefined || value === "auto") return AUTO_START
+  return resolveResponsiveProp(value, propName, mode, normalizeStart, silent)
 }
 
 /** Advance one ordered tier, retaining the previous value for omitted keys. */
@@ -633,7 +599,7 @@ export function resolveCascadeAtTier<T>(
   orderedModeKeys: readonly string[],
 ): T {
   let current = resolved.base
-  if (tier === "base") {
+  if (tier === "base" || !resolved.isResponsive) {
     return current
   }
   for (let i = 0; i < orderedModeKeys.length; i += 1) {
