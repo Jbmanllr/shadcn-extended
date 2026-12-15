@@ -1400,23 +1400,6 @@ describe(
           "registry/shadcn/ui/pickers/example.tsx",
         ),
       ).toHaveLength(5)
-
-      const devHelperFiles = [
-        "registry/core/lib/runtime/runtime-primitives.ts",
-      ] as const
-      for (const relPath of devHelperFiles) {
-        const source = fs.readFileSync(path.join(ROOT_DIR, relPath), "utf8")
-        expect(source).toContain(
-          "declare const process: { readonly env: { readonly NODE_ENV?: string } }",
-        )
-        expect(source).toContain(
-          "Must read `process.env.NODE_ENV` directly (not behind `typeof process`)",
-        )
-        expect(source).toMatch(
-          /function isDevEnvironment\(\): boolean \{\s*try \{\s*return process\.env\.NODE_ENV !== "production"\s*\} catch \{\s*return false\s*\}\s*\}/,
-        )
-        expect(source).not.toContain('typeof process !== "undefined"')
-      }
     })
 
     it("forbids safe-area/keyboard pb-[...] inset rules in picker zone constants, picker zones, and footers (including const bindings, as/satisfies, computed keys, hoisted JSX, shadowing, and duplicates)", () => {

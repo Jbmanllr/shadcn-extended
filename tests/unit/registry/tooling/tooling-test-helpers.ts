@@ -58,7 +58,7 @@ export function initTempGitRepo(repoDir: string): void {
   )
 }
 
-export interface LockTestSandbox {
+interface LockTestSandbox {
   readonly makeTempDir: (prefix: string) => string
   readonly trackLockFile: (lockFile: string) => string
 }

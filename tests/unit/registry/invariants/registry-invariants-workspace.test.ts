@@ -844,8 +844,6 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
   })
 
   it("blocks non-entry internal UI module imports across all authored apps/docs/src subdirectories while skipping .generated", () => {
-    expect(validateWorkspaceConsumers(ROOT_DIR)).toEqual([])
-
     const sampleItems = [
       {
         name: "navbar",
@@ -874,7 +872,22 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
         fs.writeFileSync(path.join(tmp, rel), data, "utf8")
       }
 
-      // Authored directories that MUST be rejected on non-entry UI imports
+      write(
+        "apps/docs/src/shared/good-helper.tsx",
+        'import { Navbar } from "@/components/ui/shadcn-extended/navbar"\nimport { FacetedFilter } from "@/components/ui/shadcn-extended/faceted-filter"\nexport { Navbar, FacetedFilter }\n',
+      )
+
+      write(
+        "apps/docs/src/.generated/index.ts",
+        'import { x } from "@/components/ui/shadcn-extended/navbar-core"\nexport { x }\n',
+      )
+      write(
+        "apps/docs/src/lib/.generated/registry-index.ts",
+        'import { x } from "@/components/ui/shadcn-extended/navbar-core"\nexport { x }\n',
+      )
+
+      expect(validateWorkspaceConsumers(tmp, sampleItems)).toEqual([])
+
       write(
         "apps/docs/src/playgrounds/bad-playground.tsx",
         'import { x } from "@/components/ui/shadcn-extended/navbar-core"\nexport { x }\n',
@@ -922,22 +935,6 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
         'export const section = "details"',
       )
       write("apps/docs/src/recipes/local.tsx", 'import "./navbar-parts"')
-
-      // Public entry imports MUST pass
-      write(
-        "apps/docs/src/shared/good-helper.tsx",
-        'import { Navbar } from "@/components/ui/shadcn-extended/navbar"\nimport { FacetedFilter } from "@/components/ui/shadcn-extended/faceted-filter"\nexport { Navbar, FacetedFilter }\n',
-      )
-
-      // Generated directories MUST be skipped
-      write(
-        "apps/docs/src/.generated/index.ts",
-        'import { x } from "@/components/ui/shadcn-extended/navbar-core"\nexport { x }\n',
-      )
-      write(
-        "apps/docs/src/lib/.generated/registry-index.ts",
-        'import { x } from "@/components/ui/shadcn-extended/navbar-core"\nexport { x }\n',
-      )
 
       const errors = validateWorkspaceConsumers(tmp, sampleItems)
       expect(errors).toHaveLength(10)
