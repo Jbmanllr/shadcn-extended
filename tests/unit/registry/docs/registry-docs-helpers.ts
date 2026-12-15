@@ -1,6 +1,7 @@
 import fs from "node:fs"
 import path from "node:path"
 import ts from "typescript"
+import { parse as parseYaml } from "yaml"
 
 import {
   extractImportSpecifiers,
@@ -331,120 +332,23 @@ interface MdxValidationOptions {
   readonly demoSlugs?: ReadonlySet<string> | undefined
 }
 
-function unquoteYamlScalar(raw: string): {
-  readonly value: string | null
-  readonly error?: string
-} {
-  const trimmed = raw.trim()
-  if (trimmed.length === 0) return { value: "" }
-  if (trimmed.startsWith('"') || trimmed.startsWith("'")) {
-    const quote = trimmed[0]
-    let out = ""
-    for (let i = 1; i < trimmed.length; i += 1) {
-      const ch = trimmed[i]
-      if (quote === '"' && ch === "\\" && i + 1 < trimmed.length) {
-        const next = trimmed[i + 1]
-        out += next === "n" ? "\n" : next === "t" ? "\t" : next
-        i += 1
-        continue
-      }
-      if (quote === "'" && ch === "'" && trimmed[i + 1] === "'") {
-        out += "'"
-        i += 1
-        continue
-      }
-      if (ch === quote) {
-        const rest = trimmed.slice(i + 1).trim()
-        if (rest.length > 0 && !rest.startsWith("#")) {
-          return { value: null, error: `Unexpected trailing chars: ${rest}` }
-        }
-        return { value: out }
-      }
-      out += ch
-    }
-    return { value: null, error: "Unterminated quoted YAML string" }
-  }
-  const commentIdx = trimmed.indexOf(" #")
-  return {
-    value: commentIdx >= 0 ? trimmed.slice(0, commentIdx).trim() : trimmed,
-  }
-}
-
 function parseYamlFrontmatter(rawYaml: string): {
   readonly data: Record<string, unknown>
   readonly errors: string[]
 } {
-  const data: Record<string, unknown> = {}
-  const errors: string[] = []
-  let currentListKey: string | null = null
-
-  for (const [idx, line] of rawYaml.split(/\r?\n/).entries()) {
-    if (/^\t/.test(line)) {
-      errors.push(`Frontmatter line ${idx + 1} uses tabs for indentation`)
-      continue
+  try {
+    const fields: unknown = parseYaml(rawYaml, {
+      stringKeys: true,
+      mapAsMap: true,
+    })
+    if (!(fields instanceof Map)) {
+      return { data: {}, errors: ["Expected a YAML frontmatter mapping"] }
     }
-    const trimmed = line.trim()
-    if (trimmed.length === 0 || trimmed.startsWith("#")) continue
-
-    const listMatch = /^ {2,}-\s*(.*)$/.exec(line)
-    if (listMatch) {
-      if (currentListKey === null || !Array.isArray(data[currentListKey])) {
-        errors.push(`Frontmatter line ${idx + 1} unexpected list item`)
-        continue
-      }
-      const parsed = unquoteYamlScalar(listMatch[1] ?? "")
-      if (parsed.error !== undefined || parsed.value === null) {
-        errors.push(`Frontmatter line ${idx + 1}: ${parsed.error ?? "Invalid"}`)
-      } else {
-        ;(data[currentListKey] as string[]).push(parsed.value)
-      }
-      continue
-    }
-
-    const kvMatch = /^([A-Za-z_][A-Za-z0-9_-]*):(?:\s*(.*))?$/.exec(line)
-    if (!kvMatch) {
-      errors.push(`Malformed YAML frontmatter line ${idx + 1}: "${trimmed}"`)
-      currentListKey = null
-      continue
-    }
-    const key = kvMatch[1] ?? ""
-    if (Object.hasOwn(data, key)) {
-      errors.push(`Duplicate YAML frontmatter key "${key}"`)
-      currentListKey = null
-      continue
-    }
-    const rawVal = (kvMatch[2] ?? "").trim()
-    const val = rawVal.startsWith("#") || rawVal.length === 0 ? "" : rawVal
-    if (val.length === 0) {
-      data[key] = []
-      currentListKey = key
-      continue
-    }
-    currentListKey = null
-    if (val.startsWith("[") && val.endsWith("]")) {
-      const inner = val.slice(1, -1).trim()
-      const items: string[] = []
-      if (inner.length > 0) {
-        for (const part of inner.split(",")) {
-          const parsed = unquoteYamlScalar(part)
-          if (parsed.error !== undefined || parsed.value === null) {
-            errors.push(`Frontmatter "${key}": ${parsed.error ?? "Invalid"}`)
-          } else {
-            items.push(parsed.value)
-          }
-        }
-      }
-      data[key] = items
-      continue
-    }
-    const scalar = unquoteYamlScalar(val)
-    if (scalar.error !== undefined || scalar.value === null) {
-      errors.push(`Frontmatter "${key}": ${scalar.error ?? "Invalid scalar"}`)
-    } else {
-      data[key] = scalar.value
-    }
+    return { data: Object.fromEntries(fields), errors: [] }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    return { data: {}, errors: [`Malformed YAML frontmatter: ${message}`] }
   }
-  return { data, errors }
 }
 
 interface ParsedTagAttr {

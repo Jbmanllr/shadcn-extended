@@ -807,6 +807,56 @@ description: Install and configure shadcn-extended in a Base UI project.
     })
   })
 
+  it("validates decoded YAML values in MDX frontmatter", () => {
+    const validate = (fields: string) =>
+      validateMdxDocument({
+        filePath: "docs/guides/example.mdx",
+        content: `---\n${fields}\n---\n\n## Usage\n`,
+        kind: "guide",
+        publicUiSlugs,
+      })
+    expect(
+      validate(
+        [
+          '"title": "Shapes: #1"',
+          "description: >-",
+          "  Two lines",
+          "  of text.",
+          "related: [alert-drawer, command-panel] # see also",
+        ].join("\n"),
+      ),
+    ).toEqual([])
+
+    for (const title of ["false", "42", "null", "{value: nested}"]) {
+      expect(validate(`title: ${title}\ndescription: Hello`)).toEqual([
+        'docs/guides/example.mdx: Frontmatter requires non-empty string "title"',
+      ])
+    }
+  })
+
+  it("reports invalid YAML at the MDX file and still checks its body", () => {
+    for (const invalid of [
+      "title: [unterminated",
+      "title: Other\ntitle: Duplicated",
+      "\ttitle: Indented",
+    ]) {
+      const errors = validateMdxDocument({
+        filePath: "docs/guides/example.mdx",
+        content: `---\n${invalid}\ndescription: Text\n---\n# Extra title\n`,
+        kind: "guide",
+        publicUiSlugs,
+      })
+      expect(errors).toContainEqual(
+        expect.stringMatching(
+          /^docs\/guides\/example\.mdx: .*frontmatter.*line/i,
+        ),
+      )
+      expect(errors).toContainEqual(
+        expect.stringMatching(/example\.mdx:\d+: Body ATX/),
+      )
+    }
+  })
+
   it("rejects invalid frontmatter, self/duplicate/out-of-range related slugs, and duplicated registry.json metadata", () => {
     const missingFrontmatter = validateMdxDocument({
       filePath: "docs/components/alert-drawer.mdx",
