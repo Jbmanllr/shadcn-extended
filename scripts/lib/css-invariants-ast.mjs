@@ -1,7 +1,11 @@
 import ts from "typescript"
 
 import { normalizeCssFragment } from "./css-syntax.mjs"
-import { parseSourceFile, unwrapTypeExpressions } from "./registry-scan.mjs"
+import {
+  getStaticPropertyName,
+  parseSourceFile,
+  unwrapTypeExpressions,
+} from "./registry-scan.mjs"
 
 const ZERO_CSS_LENGTH_RE =
   /^[+-]?(?:0+(?:\.0+)?|\.0+)(?:px|rem|em|ex|ch|lh|rlh|vw|vh|vmin|vmax|vi|vb|svw|svh|lvw|lvh|dvw|dvh|cqw|cqh|cqi|cqb|cqmin|cqmax|cm|mm|q|in|pt|pc|%)?$/i
@@ -1143,28 +1147,6 @@ function collectReturnExpressions(block) {
   }
   ts.forEachChild(block, visit)
   return expressions
-}
-
-function getStaticPropertyName(nameNode) {
-  if (ts.isIdentifier(nameNode)) {
-    return nameNode.text
-  }
-  if (
-    ts.isStringLiteral(nameNode) ||
-    ts.isNoSubstitutionTemplateLiteral(nameNode)
-  ) {
-    return nameNode.text
-  }
-  if (ts.isComputedPropertyName(nameNode)) {
-    const inner = unwrapTypeExpressions(nameNode.expression)
-    if (
-      ts.isStringLiteral(inner) ||
-      ts.isNoSubstitutionTemplateLiteral(inner)
-    ) {
-      return inner.text
-    }
-  }
-  return null
 }
 
 function bindingPatternContainsIdentifier(bindingName, identifierName) {
