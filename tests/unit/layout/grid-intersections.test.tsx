@@ -1,11 +1,6 @@
-import { spawnSync } from "node:child_process"
 import fs from "node:fs"
-import os from "node:os"
 import path from "node:path"
-import zlib from "node:zlib"
-import react from "@vitejs/plugin-react"
 import { renderToStaticMarkup, renderToString } from "react-dom/server"
-import { build, type Plugin } from "vite"
 import { describe, expect, it } from "vitest"
 
 import {
@@ -38,7 +33,7 @@ import {
   validateNoStaticJsxInspection,
 } from "../../../scripts/lib/governance-invariants.mjs"
 import { ROOT_DIR } from "../../../scripts/lib/registry-scan.mjs"
-import { registryAliasPlugin } from "../../../scripts/lib/vite-aliases.mjs"
+import { measureFlight, gzip9Bytes } from "../../setup/layout/production"
 import {
   checkGridIntersections,
   GRID_INTERSECTION_COUNTER_RULES,
@@ -133,57 +128,6 @@ function makeFakeGridElement(options: {
     },
     children,
   } as unknown as HTMLElement
-}
-
-async function buildProductionServerModule(
-  entrySource: string,
-): Promise<string> {
-  const virtualId = "\0gi-flight-entry.tsx"
-  const virtualPlugin: Plugin = {
-    name: "gi-virtual-flight-entry",
-    resolveId(id) {
-      return id === virtualId ? id : null
-    },
-    load(id) {
-      return id === virtualId ? entrySource : null
-    },
-  }
-  const result = await build({
-    configFile: false,
-    mode: "production",
-    logLevel: "silent",
-    oxc: { jsx: { development: false } },
-    define: {
-      "process.env.NODE_ENV": JSON.stringify("production"),
-    },
-    plugins: [registryAliasPlugin(), react(), virtualPlugin],
-    build: {
-      write: false,
-      minify: false,
-      target: "es2022",
-      rolldownOptions: {
-        input: virtualId,
-        preserveEntrySignatures: "strict",
-        external: ["react", "react-dom", "react/jsx-runtime", "cn"],
-      },
-    },
-  })
-  const outputs = Array.isArray(result) ? result : [result]
-  const firstOutput = outputs[0]
-  if (firstOutput === undefined || !("output" in firstOutput)) {
-    throw new Error("Expected Vite/Rolldown build output")
-  }
-  const entryChunk = firstOutput.output.find(
-    (entry) => entry.type === "chunk" && entry.isEntry,
-  )
-  if (!entryChunk || entryChunk.type !== "chunk") {
-    throw new Error("Expected entry chunk")
-  }
-  return entryChunk.code
-}
-
-function gzipBytes(text: string): number {
-  return zlib.gzipSync(Buffer.from(text, "utf8"), { level: 9 }).byteLength
 }
 
 describe("GridIntersections SSR markup, decoration seam, and 28-guide stability", () => {
@@ -827,89 +771,18 @@ describe("GridIntersections capability isolation, CSS mirrors, Flight control, a
     "serves as the positive React Flight client control while base Grid emits zero client references",
     { timeout: 20_000 },
     async () => {
-      const gridCode = await buildProductionServerModule(
-        `export { Grid, GridCell } from "@/components/ui/shadcn-extended/grid"`,
-      )
-      const detectorCode = await buildProductionServerModule(
-        `export { GridIntersections } from "@/components/ui/shadcn-extended/grid-intersections"`,
-      )
       const giSource = fs.readFileSync(
         path.join(GI_DIR, "grid-intersections.tsx"),
         "utf8",
       )
       expect(giSource).toMatch(/^\s*["']use client["']/m)
 
-      const rootPackageJson = path.join(ROOT_DIR, "package.json")
-      const toCjs = (code: string) =>
-        [
-          `const __req = require("node:module").createRequire(${JSON.stringify(rootPackageJson)});`,
-          `const cn = (...args) => args.filter(Boolean).join(" ");`,
-          code
-            .replace(
-              /import\s*\{([^}]+)\}\s*from\s*["']react\/jsx-runtime["'];?/g,
-              (_, spec: string) =>
-                `const {${spec.replace(/\bas\b/g, ":")}} = __req("react/jsx-runtime");`,
-            )
-            .replace(
-              /import\s*\{([^}]+)\}\s*from\s*["']react["'];?/g,
-              (_, spec: string) =>
-                `const {${spec.replace(/\bas\b/g, ":")}} = __req("react");`,
-            )
-            .replace(/import\s*\{[^}]*\}\s*from\s*["']cn["'];?/g, "")
-            .replace(/export\s*\{([^}]+)\};?/g, (_, spec: string) => {
-              const entries = spec
-                .split(",")
-                .map((part) => part.trim())
-                .filter(Boolean)
-                .map((part) => {
-                  const [local, exported] = part.split(/\s+as\s+/)
-                  return `${exported ?? local}: ${local}`
-                })
-                .join(", ")
-              return `module.exports = { ${entries} };`
-            }),
-        ].join("\n")
+      const [base, detector] = await measureFlight(
+        `import { createElement as h } from "react"
+import { Grid, GridCell } from "@/components/ui/shadcn-extended/grid"
+export { Grid, GridCell }
 
-      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "gi-flight-"))
-      try {
-        const gridModPath = path.join(tmpDir, "grid.cjs")
-        const detModPath = path.join(tmpDir, "grid-intersections.cjs")
-        const runner = path.join(tmpDir, "flight-check.cjs")
-        fs.writeFileSync(gridModPath, toCjs(gridCode), "utf8")
-        fs.writeFileSync(
-          detModPath,
-          `"use client";\n${toCjs(detectorCode)}`,
-          "utf8",
-        )
-
-        const runnerCode = `
-process.env.NODE_ENV = "production";
-const { createRequire } = require("node:module");
-const { pathToFileURL } = require("node:url");
-const { buffer } = require("node:stream/consumers");
-const rootRequire = createRequire(${JSON.stringify(rootPackageJson)});
-rootRequire("react-server-dom-webpack/node-register")();
-const { renderToReadableStream } = rootRequire("react-server-dom-webpack/server");
-const { createElement: h } = rootRequire("react");
-const { Grid, GridCell } = require(${JSON.stringify(gridModPath)});
-const { GridIntersections } = require(${JSON.stringify(detModPath)});
-
-async function measure(tree, manifest = {}) {
-  const errors = [];
-  const bytes = await buffer(
-    renderToReadableStream(tree, manifest, {
-      onError: (err) => {
-        errors.push(String(err))
-      },
-    }),
-  );
-  if (errors.length > 0) throw new Error(errors.join("; "));
-  const text = bytes.toString("utf8");
-  const refs = [...text.matchAll(/^[\\da-f]+:I(.+)$/gm)].length;
-  return { refs, bytes: bytes.length };
-}
-
-(async () => {
+export function createTrees(clientControl, controlUrl) {
   const baseTree = h(
     Grid,
     { columns: 3, rows: 2, cornerMarks: "crop" },
@@ -919,45 +792,28 @@ async function measure(tree, manifest = {}) {
     Grid,
     { columns: 3, rows: 2, cornerMarks: "crop" },
     h(GridCell, null, "A"),
-    h(GridIntersections, { finish: "crosshair" }),
+    h(clientControl.GridIntersections, { finish: "crosshair" }),
   );
-  const detUrl = pathToFileURL(require("node:fs").realpathSync(${JSON.stringify(detModPath)})).href;
   const manifest = {
-    [detUrl]: {
+    [controlUrl]: {
       id: "grid-intersections",
       chunks: ["1", "grid-intersections.js"],
       name: "*",
     },
-    [detUrl + "#GridIntersections"]: {
+    [controlUrl + "#GridIntersections"]: {
       id: "grid-intersections",
       chunks: ["1", "grid-intersections.js"],
       name: "GridIntersections",
     },
   };
-  const base = await measure(baseTree);
-  const detector = await measure(detectorTree, manifest);
-  process.stdout.write(JSON.stringify({ base, detector }));
-})().catch((err) => {
-  console.error(err);
-  process.exitCode = 1;
-});
-`
-        fs.writeFileSync(runner, runnerCode, "utf8")
-        const res = spawnSync(
-          process.execPath,
-          ["--conditions", "react-server", runner],
-          { encoding: "utf8", cwd: ROOT_DIR },
-        )
-        expect(res.status, res.stderr).toBe(0)
-        const parsed = JSON.parse(res.stdout.trim()) as {
-          readonly base: { readonly refs: number; readonly bytes: number }
-          readonly detector: { readonly refs: number; readonly bytes: number }
-        }
-        expect(parsed.base.refs).toBe(0)
-        expect(parsed.detector.refs).toBeGreaterThanOrEqual(1)
-      } finally {
-        fs.rmSync(tmpDir, { recursive: true, force: true })
-      }
+  return { trees: [baseTree], control: detectorTree, manifest }
+}`,
+        `export { GridIntersections } from "@/components/ui/shadcn-extended/grid-intersections"`,
+      )
+      expect(base.bytes).toBeGreaterThan(0)
+      expect(base.refs).toBe(0)
+      expect(detector.bytes).toBeGreaterThan(0)
+      expect(detector.refs).toBeGreaterThanOrEqual(1)
     },
   )
 
@@ -1011,9 +867,9 @@ async function measure(tree, manifest = {}) {
         ),
       ).toEqual([])
 
-      const emptyJsGz = gzipBytes(emptyBundle.code)
-      const baseJsGz = gzipBytes(baseGridBundle.code)
-      const detectorJsGz = gzipBytes(detectorBundle.code)
+      const emptyJsGz = gzip9Bytes(emptyBundle.code)
+      const baseJsGz = gzip9Bytes(baseGridBundle.code)
+      const detectorJsGz = gzip9Bytes(detectorBundle.code)
       expect(detectorJsGz).toBeGreaterThan(baseJsGz)
       expect(baseJsGz).toBeGreaterThanOrEqual(emptyJsGz)
 
@@ -1044,7 +900,7 @@ async function measure(tree, manifest = {}) {
           <GridIntersections />
         </Grid>,
       )
-      expect(gzipBytes(largeHtml)).toBeGreaterThan(gzipBytes(smallHtml))
+      expect(gzip9Bytes(largeHtml)).toBeGreaterThan(gzip9Bytes(smallHtml))
     },
   )
 })

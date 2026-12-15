@@ -1,14 +1,12 @@
 // @vitest-environment jsdom
-import { spawnSync } from "node:child_process"
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { act, createRef, Fragment } from "react"
 import tailwindcss from "@tailwindcss/vite"
-import react from "@vitejs/plugin-react"
 import { renderToStaticMarkup, renderToString } from "react-dom/server"
 import ts from "typescript"
-import { build, type Plugin } from "vite"
+import { build } from "vite"
 import { describe, expect, it, vi } from "vitest"
 
 import {
@@ -26,7 +24,7 @@ import { useBreakpointValue } from "@/hooks/use-responsive-surface"
 import { responsiveBreakpoints } from "@/lib/responsive-config"
 
 import { ROOT_DIR } from "../../../scripts/lib/registry-scan.mjs"
-import { registryAliasPlugin } from "../../../scripts/lib/vite-aliases.mjs"
+import { measureFlight } from "../../setup/layout/production"
 import { installMediaQueries } from "../../setup/media-queries"
 import { createTestRoot } from "../../setup/react-client"
 import {
@@ -157,53 +155,6 @@ async function compileTailwindCssFixture(
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true })
   }
-}
-
-async function buildProductionServerModule(
-  entrySource: string,
-): Promise<string> {
-  const virtualId = "\0grid-responsive-flight-entry.tsx"
-  const virtualPlugin: Plugin = {
-    name: "grid-responsive-virtual-flight-entry",
-    resolveId(id) {
-      return id === virtualId ? id : null
-    },
-    load(id) {
-      return id === virtualId ? entrySource : null
-    },
-  }
-  const result = await build({
-    configFile: false,
-    mode: "production",
-    logLevel: "silent",
-    oxc: { jsx: { development: false } },
-    define: {
-      "process.env.NODE_ENV": JSON.stringify("production"),
-    },
-    plugins: [registryAliasPlugin(), react(), virtualPlugin],
-    build: {
-      write: false,
-      minify: false,
-      target: "es2022",
-      rolldownOptions: {
-        input: virtualId,
-        preserveEntrySignatures: "strict",
-        external: ["react", "react-dom", "react/jsx-runtime", "cn"],
-      },
-    },
-  })
-  const outputs = Array.isArray(result) ? result : [result]
-  const firstOutput = outputs[0]
-  if (firstOutput === undefined || !("output" in firstOutput)) {
-    throw new Error("Expected Vite/Rolldown build output")
-  }
-  const entryChunk = firstOutput.output.find(
-    (entry) => entry.type === "chunk" && entry.isEntry,
-  )
-  if (!entryChunk || entryChunk.type !== "chunk") {
-    throw new Error("Expected entry chunk")
-  }
-  return entryChunk.code
 }
 
 describe("Grid responsive breakpoints, Resolution Cascade, and type contracts", () => {
@@ -665,115 +616,36 @@ describe("Grid responsive breakpoints, Resolution Cascade, and type contracts", 
     }
 
     // Zero React Flight client references (against a positive client control) and zero matchMedia/runtime-width-table imports in production bundle
-    const compiledCode = await buildProductionServerModule(
-      `export { Grid, GridCell } from "@/components/ui/shadcn-extended/grid"`,
+    const [server, control] = await measureFlight(
+      `import { createElement as h } from "react"
+import { Grid, GridCell } from "@/components/ui/shadcn-extended/grid"
+export { Grid, GridCell }
+
+export function createTrees(clientControl, controlUrl) {
+  const serverTree = h(
+    Grid,
+    {
+      columns: { base: 1, sm: 2, md: 3 },
+      rows: { base: 2, md: 3 },
+      scopeClassName: "min-w-0 flex-1",
+      className: "grid-square [--grid-gap:20px]",
+      cornerMarks: "crosshair",
+    },
+    h(GridCell, { colSpan: { base: 1, md: 2 } }, "One"),
+    h(GridCell, { colStart: { base: "auto", md: 3 }, rowStart: { base: "auto", md: 1 } }, "Two"),
+  );
+  const controlTree = h(clientControl.Grid, { columns: { base: 1, md: 2 } }, h(clientControl.GridCell, null, "C"));
+  const manifest = {
+    [controlUrl + "#Grid"]: { id: "grid-client", chunks: [], name: "Grid" },
+    [controlUrl + "#GridCell"]: { id: "grid-client", chunks: [], name: "GridCell" },
+  };
+  return { trees: [serverTree], control: controlTree, manifest }
+}`,
     )
-    const flightDir = fs.mkdtempSync(
-      path.join(os.tmpdir(), "grid-resp-flight-"),
-    )
-    try {
-      const serverMod = path.join(flightDir, "grid.cjs")
-      const controlMod = path.join(flightDir, "grid-client-control.cjs")
-      const runner = path.join(flightDir, "flight-check.cjs")
-      const rootPackageJson = path.join(ROOT_DIR, "package.json")
-
-      const cjsBody = [
-        `const __req = require("node:module").createRequire(${JSON.stringify(rootPackageJson)});`,
-        `const cn = (...args) => args.flat().filter(Boolean).join(" ");`,
-        compiledCode
-          .replace(
-            /import\s*\{([^}]+)\}\s*from\s*["']react\/jsx-runtime["'];?/g,
-            (_, spec: string) =>
-              `const {${spec.replace(/\bas\b/g, ":")}} = __req("react/jsx-runtime");`,
-          )
-          .replace(
-            /import\s*\{([^}]+)\}\s*from\s*["']react["'];?/g,
-            (_, spec: string) =>
-              `const {${spec.replace(/\bas\b/g, ":")}} = __req("react");`,
-          )
-          .replace(/import\s*\{[^}]*\}\s*from\s*["']cn["'];?/g, "")
-          .replace(/export\s*\{([^}]+)\};?/g, (_, spec: string) => {
-            const entries = spec
-              .split(",")
-              .map((part) => part.trim())
-              .filter(Boolean)
-              .map((part) => {
-                const [local, exported] = part.split(/\s+as\s+/)
-                return `${exported ?? local}: ${local}`
-              })
-              .join(", ")
-            return `module.exports = { ${entries} };`
-          }),
-      ].join("\n")
-
-      fs.writeFileSync(serverMod, cjsBody, "utf8")
-      fs.writeFileSync(controlMod, `"use client";\n${cjsBody}`, "utf8")
-
-      const runnerCode = `
-process.env.NODE_ENV = "production";
-const { createRequire } = require("node:module");
-const { pathToFileURL } = require("node:url");
-const { buffer } = require("node:stream/consumers");
-const rootRequire = createRequire(${JSON.stringify(rootPackageJson)});
-rootRequire("react-server-dom-webpack/node-register")();
-const { renderToReadableStream } = rootRequire("react-server-dom-webpack/server");
-const { createElement: h } = rootRequire("react");
-const { Grid, GridCell } = require(${JSON.stringify(serverMod)});
-const clientControl = require(${JSON.stringify(controlMod)});
-
-async function measure(tree, manifest = {}) {
-  const errors = [];
-  const bytes = await buffer(
-    renderToReadableStream(tree, manifest, {
-      onError: (err) => {
-        errors.push(String(err));
-      },
-    }),
-  );
-  if (errors.length > 0) throw new Error(errors.join("; "));
-  const text = bytes.toString("utf8");
-  return [...text.matchAll(/^[\\da-f]+:I(.+)$/gm)].length;
-}
-
-(async () => {
-  const serverRefs = await measure(
-    h(
-      Grid,
-      {
-        columns: { base: 1, sm: 2, md: 3 },
-        rows: { base: 2, md: 3 },
-        scopeClassName: "min-w-0 flex-1",
-        className: "grid-square [--grid-gap:20px]",
-        cornerMarks: "crosshair",
-      },
-      h(GridCell, { colSpan: { base: 1, md: 2 } }, "One"),
-      h(GridCell, { colStart: { base: "auto", md: 3 }, rowStart: { base: "auto", md: 1 } }, "Two"),
-    ),
-  );
-  const controlUrl = pathToFileURL(require("node:fs").realpathSync(${JSON.stringify(controlMod)})).href;
-  const controlRefs = await measure(
-    h(clientControl.Grid, { columns: { base: 1, md: 2 } }, h(clientControl.GridCell, null, "C")),
-    { [controlUrl + "#Grid"]: { id: "grid-client", chunks: [], name: "Grid" }, [controlUrl + "#GridCell"]: { id: "grid-client", chunks: [], name: "GridCell" } },
-  );
-  console.log(JSON.stringify({ serverRefs, controlRefs }));
-})().catch((err) => { console.error(err); process.exit(1); });
-`
-      fs.writeFileSync(runner, runnerCode, "utf8")
-      const flightProbe = spawnSync(
-        process.execPath,
-        ["--conditions=react-server", runner],
-        { cwd: ROOT_DIR, encoding: "utf8" },
-      )
-      expect(flightProbe.status, flightProbe.stderr).toBe(0)
-      const flightResult = JSON.parse(flightProbe.stdout.trim()) as {
-        readonly serverRefs: number
-        readonly controlRefs: number
-      }
-      expect(flightResult.serverRefs).toBe(0)
-      expect(flightResult.controlRefs).toBeGreaterThanOrEqual(1)
-    } finally {
-      fs.rmSync(flightDir, { recursive: true, force: true })
-    }
+    expect(server.bytes).toBeGreaterThan(0)
+    expect(server.refs).toBe(0)
+    expect(control.bytes).toBeGreaterThan(0)
+    expect(control.refs).toBeGreaterThanOrEqual(1)
 
     const bundle = await bundleFixture(`
       import { Grid, GridCell } from "@/components/ui/shadcn-extended/grid"

@@ -1,7 +1,6 @@
 import { createRef, useState } from "react"
-import { hydrateRoot, type Root } from "react-dom/client"
 import { renderToString } from "react-dom/server"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { cdp, page, userEvent } from "vitest/browser"
 
@@ -29,164 +28,18 @@ import {
   resetEmulation,
   supportsCdp,
 } from "../../setup/browser-helpers"
+import {
+  setupPageEdgeTests,
+  validateHtmlTreeSeparatelyFromAxe,
+} from "../../setup/layout/page-edges"
+import {
+  captureFramePixels,
+  countVividRedPixelsInRect,
+  readCdpLayoutCount,
+} from "../../setup/layout/paint"
 import { createLayoutRuntimeCounter } from "../../setup/layout-runtime-counter"
 
-const activeRoots: Root[] = []
-const activeContainers: HTMLElement[] = []
-
-function createScratchContainer(): HTMLDivElement {
-  const host = document.createElement("div")
-  document.body.append(host)
-  activeContainers.push(host)
-  return host
-}
-
-function validateHtmlTreeSeparatelyFromAxe(root: Element): string[] {
-  const errors: string[] = []
-  const seenIds = new Set<string>()
-  const elements = [root, ...Array.from(root.querySelectorAll("*"))]
-
-  for (const el of elements) {
-    const id = el.getAttribute("id")
-    if (id !== null) {
-      if (id.trim().length === 0) {
-        errors.push(`<${el.tagName.toLowerCase()}> has empty id attribute`)
-      } else if (seenIds.has(id)) {
-        errors.push(`Duplicate id="${id}"`)
-      } else {
-        seenIds.add(id)
-      }
-    }
-
-    const labelledBy = el.getAttribute("aria-labelledby")
-    if (labelledBy !== null) {
-      for (const refId of labelledBy.trim().split(/\s+/)) {
-        if (refId.length > 0 && !document.getElementById(refId)) {
-          errors.push(
-            `<${el.tagName.toLowerCase()}> aria-labelledby references missing id "${refId}"`,
-          )
-        }
-      }
-    }
-
-    if (el.tagName === "FORM" && el.parentElement?.closest("form") !== null) {
-      errors.push("Nested <form> element is invalid HTML")
-    }
-    if (
-      (el.tagName === "UL" || el.tagName === "OL") &&
-      Array.from(el.children).some(
-        (child) =>
-          child.tagName !== "LI" &&
-          child.tagName !== "SCRIPT" &&
-          child.tagName !== "TEMPLATE",
-      )
-    ) {
-      errors.push(
-        `<${el.tagName.toLowerCase()}> contains invalid non-<li> direct child`,
-      )
-    }
-    if (el.tagName === "MAIN" && el.parentElement?.closest("main") !== null) {
-      errors.push("Nested <main> element is invalid HTML")
-    }
-  }
-
-  return errors
-}
-
-interface DecodedImage {
-  readonly width: number
-  readonly height: number
-  readonly data: Uint8ClampedArray
-}
-
-async function decodePngBase64(base64: string): Promise<DecodedImage> {
-  const img = new Image()
-  await new Promise<void>((resolve, reject) => {
-    img.onload = () => resolve()
-    img.onerror = () => reject(new Error("Failed to decode screenshot PNG"))
-    img.src = `data:image/png;base64,${base64}`
-  })
-  const canvas = document.createElement("canvas")
-  canvas.width = img.naturalWidth
-  canvas.height = img.naturalHeight
-  const ctx = canvas.getContext("2d")
-  if (!ctx) {
-    throw new Error("2D canvas context unavailable")
-  }
-  ctx.drawImage(img, 0, 0)
-  const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height)
-  return {
-    width: canvas.width,
-    height: canvas.height,
-    data: imageData.data,
-  }
-}
-
-async function captureElementPng(element: Element): Promise<DecodedImage> {
-  if (supportsCdp()) {
-    const rect = element.getBoundingClientRect()
-    const frameRect = window.frameElement?.getBoundingClientRect()
-    const { data } = (await cdp().send("Page.captureScreenshot", {
-      format: "png",
-      clip: {
-        x: Math.floor((frameRect?.left ?? 0) + rect.left),
-        y: Math.floor((frameRect?.top ?? 0) + rect.top),
-        width: Math.ceil(rect.width),
-        height: Math.ceil(rect.height),
-        scale: 1,
-      },
-    })) as { readonly data: string }
-    return decodePngBase64(data)
-  }
-  const shot = (await page.elementLocator(element).screenshot({
-    save: false,
-    base64: true,
-  })) as string | { readonly base64: string }
-  return decodePngBase64(typeof shot === "string" ? shot : shot.base64)
-}
-
-function countVividRedPixelsInRect(
-  image: DecodedImage,
-  dpr: number,
-  cssLeft: number,
-  cssTop: number,
-  cssWidth: number,
-  cssHeight: number,
-): number {
-  const x0 = Math.max(0, Math.floor(cssLeft * dpr))
-  const y0 = Math.max(0, Math.floor(cssTop * dpr))
-  const x1 = Math.min(image.width, Math.ceil((cssLeft + cssWidth) * dpr))
-  const y1 = Math.min(image.height, Math.ceil((cssTop + cssHeight) * dpr))
-  let hits = 0
-  for (let y = y0; y < y1; y += 1) {
-    for (let x = x0; x < x1; x += 1) {
-      const idx = (y * image.width + x) * 4
-      const r = image.data[idx]
-      const g = image.data[idx + 1]
-      const b = image.data[idx + 2]
-      if (r - g >= 50 && r - b >= 50) {
-        hits += 1
-      }
-    }
-  }
-  return hits
-}
-
-async function readCdpLayoutCount(): Promise<number> {
-  const { metrics } = (await cdp().send("Performance.getMetrics")) as {
-    readonly metrics: ReadonlyArray<{
-      readonly name: string
-      readonly value: number
-    }>
-  }
-  const entry = metrics.find((metric) => metric.name === "LayoutCount")
-  if (!entry) {
-    throw new Error(
-      "Expected CDP Performance.getMetrics to include LayoutCount",
-    )
-  }
-  return entry.value
-}
+const { createScratchContainer, hydrate } = setupPageEdgeTests()
 
 function buildContainerScriptsDisabledSrcDoc(): string {
   const cornerCss = serializeManifestCssTree(
@@ -267,19 +120,6 @@ function buildContainerScriptsDisabledSrcDoc(): string {
 </body>
 </html>`
 }
-
-afterEach(async () => {
-  while (activeRoots.length > 0) {
-    activeRoots.pop()?.unmount()
-  }
-  while (activeContainers.length > 0) {
-    activeContainers.pop()?.remove()
-  }
-  document.documentElement.classList.remove("dark")
-  document.documentElement.dir = ""
-  await resetEmulation()
-  vi.restoreAllMocks()
-})
 
 describe("Container browser runtime", () => {
   it("centers up to --container-7xl with zero padding, honors inherited --layout-max-width, uncapped siblings, inline-start alignment in LTR and RTL, and fixed rails around narrowed articles", async () => {
@@ -1030,7 +870,7 @@ describe("Container browser runtime", () => {
     expect(frameWin.__CONTAINER_SCRIPT_RAN).toBeUndefined()
 
     const verifyPaintedAtCurrentDpr = async (expectedDpr?: number) => {
-      const frameImg = await captureElementPng(iframe)
+      const frameImg = await captureFramePixels(iframe)
       const frameRect = iframe.getBoundingClientRect()
       const dpr = frameImg.width / frameRect.width
       if (expectedDpr !== undefined) {
@@ -1352,8 +1192,7 @@ describe("Container browser runtime", () => {
 
     // 2. Hydrate with zero errors
     const consoleErrorSpy = vi.spyOn(console, "error")
-    const root = hydrateRoot(host, <ComposedPageApp initialWidth={448} />)
-    activeRoots.push(root)
+    hydrate(host, <ComposedPageApp initialWidth={448} />)
     await nextFrames(3)
     expect(consoleErrorSpy).not.toHaveBeenCalled()
 
@@ -1517,23 +1356,31 @@ describe("Container browser runtime", () => {
       // CM7: color-only change adds 0 layouts (measured via CDP Performance.getMetrics LayoutCount)
       if (supportsCdp()) {
         await cdp().send("Performance.enable")
-        await nextFrames(2)
-        const root = counter.whilePaused(() =>
-          document.querySelector<HTMLElement>('[data-testid="counter-root"]')!,
-        )
-        const beforeColor = await readCdpLayoutCount()
-        root.style.setProperty("--rail-color", "rgb(14, 116, 144)")
-        root.style.setProperty("--mark-color", "rgb(220, 38, 38)")
-        await nextFrames(2)
-        const afterColor = await readCdpLayoutCount()
-        expect(afterColor - beforeColor).toBe(0)
+        try {
+          await nextFrames(2)
+          const root = counter.whilePaused(() =>
+            document.querySelector<HTMLElement>(
+              '[data-testid="counter-root"]',
+            )!,
+          )
+          const beforeColor = await readCdpLayoutCount()
+          root.style.setProperty("--rail-color", "rgb(14, 116, 144)")
+          root.style.setProperty("--mark-color", "rgb(220, 38, 38)")
+          await nextFrames(2)
+          const afterColor = await readCdpLayoutCount()
+          expect(afterColor - beforeColor).toBe(0)
 
-        // Negative control for CM7: a real layout change increments LayoutCount
-        const beforeResizeLayout = await readCdpLayoutCount()
-        root.style.width = "520px"
-        await nextFrames(2)
-        const afterResizeLayout = await readCdpLayoutCount()
-        expect(afterResizeLayout - beforeResizeLayout).toBeGreaterThanOrEqual(1)
+          // Negative control for CM7: a real layout change increments LayoutCount
+          const beforeResizeLayout = await readCdpLayoutCount()
+          root.style.width = "520px"
+          await nextFrames(2)
+          const afterResizeLayout = await readCdpLayoutCount()
+          expect(afterResizeLayout - beforeResizeLayout).toBeGreaterThanOrEqual(
+            1,
+          )
+        } finally {
+          await cdp().send("Performance.disable")
+        }
       }
 
       // Negative controls for geometryReads, observers, and subscriptions
