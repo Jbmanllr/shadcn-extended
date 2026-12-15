@@ -139,7 +139,6 @@ describe("NavList browser contracts", () => {
     expect(axeResults.violations).toEqual([])
 
     await reactSdkLink.click()
-    // Re-open Products to verify active state moved to React SDK
     await productsTrigger.click()
     await expect
       .element(page.getByRole("link", { name: "React SDK" }))
@@ -233,13 +232,11 @@ describe("NavList browser contracts", () => {
       </StrictMode>,
     )
 
-    // 1. Drawer accordion
     await page.getByRole("button", { name: "Open Accordion Drawer" }).click()
     await expect
       .element(page.getByRole("dialog", { name: "Drawer Navigation" }))
       .toBeVisible()
 
-    // Expand Products and nested Developer SDKs without collapsing Products
     await page.getByRole("button", { name: "Products" }).click()
     await expect
       .element(page.getByRole("link", { name: "Analytics" }))
@@ -263,14 +260,12 @@ describe("NavList browser contracts", () => {
     const drawerAxe = await runAxe(document.body)
     expect(drawerAxe.violations).toEqual([])
 
-    // Clicking normal link calls onNavigate and closes Drawer
     await page.getByRole("link", { name: "React SDK" }).click()
     expect(onDrawerNavigate).toHaveBeenCalledTimes(1)
     await expect
       .element(page.getByRole("dialog", { name: "Drawer Navigation" }))
       .not.toBeInTheDocument()
 
-    // 2. Sheet accordion
     await page.getByRole("button", { name: "Open Accordion Sheet" }).click()
     await expect
       .element(page.getByRole("dialog", { name: "Sheet Navigation" }))
@@ -374,13 +369,11 @@ describe("NavList browser contracts", () => {
       })
       await expect.element(overlayDialog).toBeVisible()
 
-      // Root view shows Products trigger + Pricing link
       await expect
         .element(page.getByRole("link", { name: "Pricing" }))
         .toBeVisible()
       await page.getByRole("button", { name: "Products" }).click()
 
-      // Depth 1: Analytics + Developer SDKs trigger; Pricing hidden
       await expect
         .element(page.getByRole("link", { name: "Analytics" }))
         .toBeVisible()
@@ -388,7 +381,6 @@ describe("NavList browser contracts", () => {
         .element(page.getByRole("link", { name: "Pricing" }))
         .not.toBeInTheDocument()
 
-      // Depth 2: push nested Developer SDKs section
       await page.getByRole("button", { name: "Developer SDKs" }).click()
       await expect
         .element(page.getByRole("link", { name: "React SDK" }))
@@ -403,7 +395,6 @@ describe("NavList browser contracts", () => {
       const axeResults = await runAxe(document.body)
       expect(axeResults.violations).toEqual([])
 
-      // Escape at depth 2 pops to depth 1 WITHOUT closing the overlay
       await userEvent.keyboard("{Escape}")
       const sdksTrigger = page.getByRole("button", { name: "Developer SDKs" })
       await expect.element(sdksTrigger).toBeVisible()
@@ -412,7 +403,6 @@ describe("NavList browser contracts", () => {
         .poll(() => document.activeElement)
         .toBe(sdksTrigger.element())
 
-      // Escape at depth 1 pops to depth 0 WITHOUT closing the overlay
       await userEvent.keyboard("{Escape}")
       const productsTrigger = page.getByRole("button", { name: "Products" })
       await expect.element(productsTrigger).toBeVisible()
@@ -421,7 +411,6 @@ describe("NavList browser contracts", () => {
         .poll(() => document.activeElement)
         .toBe(productsTrigger.element())
 
-      // Navigate into Products and click Analytics -> calls onNavigate and closes overlay
       await productsTrigger.click()
       await page.getByRole("link", { name: "Analytics" }).click()
       expect(onNavigate).toHaveBeenCalledTimes(1)
@@ -479,7 +468,6 @@ describe("NavList browser contracts", () => {
       .element(page.getByRole("dialog", { name: "Main Menu" }))
       .toBeVisible()
 
-    // Open depth-1 nested Drawer ("Products")
     await page.getByRole("button", { name: "Products" }).click()
     await expect
       .element(page.getByRole("dialog", { name: "Products" }))
@@ -492,7 +480,6 @@ describe("NavList browser contracts", () => {
       .toBe(true)
     expect(document.querySelector("[data-nested-drawer-open]")).not.toBeNull()
 
-    // Open depth-2 nested Drawer ("Developer SDKs")
     await page.getByRole("button", { name: "Developer SDKs" }).click()
     await expect
       .element(page.getByRole("dialog", { name: "Developer SDKs" }))
@@ -507,7 +494,6 @@ describe("NavList browser contracts", () => {
     const axeResults = await runAxe(document.body)
     expect(axeResults.violations).toEqual([])
 
-    // Click CLI Tools -> calls onNavigate and closes entire stack
     await page.getByRole("link", { name: "CLI Tools" }).click()
     expect(onNavigate).toHaveBeenCalledTimes(1)
     await expect
@@ -582,7 +568,6 @@ describe("NavList browser contracts", () => {
       </StrictMode>,
     )
 
-    // Base (390px): Drawer branch active, zero desktop NavigationMenu
     expect(document.querySelector('[data-slot="navigation-menu"]')).toBeNull()
     await page.getByRole("button", { name: "Open Adaptive Nav" }).click()
     await expect
@@ -593,7 +578,6 @@ describe("NavList browser contracts", () => {
       .element(page.getByRole("link", { name: "Analytics" }))
       .toBeVisible()
 
-    // Widen to md (1024px): swaps to stock desktop NavigationMenu
     await page.viewport(1024, 768)
     await expect
       .poll(() => document.querySelector('[data-slot="navigation-menu"]'))
@@ -611,7 +595,6 @@ describe("NavList browser contracts", () => {
 
     await view.unmount()
 
-    // Smoke-verify runnable NavListDemo at mobile and desktop viewports
     await page.viewport(390, 844)
     const demoView = await render(
       <main className="p-4">

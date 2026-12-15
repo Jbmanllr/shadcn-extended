@@ -1,10 +1,10 @@
-export interface LayoutRuntimeCounts {
+interface LayoutRuntimeCounts {
   readonly geometryReads: number
   readonly observers: number
   readonly subscriptions: number
 }
 
-export interface LayoutRuntimeCounter {
+interface LayoutRuntimeCounter {
   snapshot(): LayoutRuntimeCounts
   reset(): void
   pause(): void

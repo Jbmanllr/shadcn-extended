@@ -180,26 +180,22 @@ describe("MenuList browser contracts", () => {
       .element(page.getByRole("menuitem", { name: /Rename/ }))
       .toBeVisible()
 
-    // Checkbox toggle keeps DropdownMenu open
     const pinnedItem = page.getByRole("menuitemcheckbox", { name: "Pinned" })
     await expect.element(pinnedItem).toHaveAttribute("aria-checked", "false")
     await pinnedItem.click()
     await expect.element(pinnedItem).toHaveAttribute("aria-checked", "true")
 
-    // Radio selection updates checked item
     const compactItem = page.getByRole("menuitemradio", { name: "Compact" })
     await expect.element(compactItem).toHaveAttribute("aria-checked", "false")
     await compactItem.click()
     await expect.element(compactItem).toHaveAttribute("aria-checked", "true")
 
-    // Submenu opens and activates item
     await page.getByRole("menuitem", { name: "Share" }).hover()
     const copyLink = page.getByRole("menuitem", { name: "Copy link" })
     await expect.element(copyLink).toBeVisible()
     await copyLink.click()
     expect(onAction).toHaveBeenCalledWith("Copy link")
 
-    // Reopen and click primary item
     await page.getByRole("button", { name: "Open Dropdown" }).click()
     await page.getByRole("menuitem", { name: /Rename/ }).click()
     expect(onAction).toHaveBeenCalledWith("Rename")
@@ -243,7 +239,6 @@ describe("MenuList browser contracts", () => {
 
     const view = await render(<Harness />)
 
-    // ContextMenu right-click
     const zone = page.getByText("Right-click zone")
     await zone.element().dispatchEvent(
       new MouseEvent("contextmenu", {
@@ -258,7 +253,6 @@ describe("MenuList browser contracts", () => {
     await renameItem.click()
     expect(onAction).toHaveBeenCalledWith("Rename")
 
-    // Menubar click
     await page.getByRole("menuitem", { name: "File" }).click()
     const deleteItem = page.getByRole("menuitem", { name: "Delete" })
     await expect.element(deleteItem).toBeVisible()
@@ -379,7 +373,6 @@ describe("MenuList browser contracts", () => {
       </StrictMode>,
     )
 
-    // 1. Drawer host: 2-level drilldown + Escape popping + checkbox/radio + roving keyboard + onClose
     await page.getByRole("button", { name: "Open Drawer Menu" }).click()
     await expect
       .element(page.getByRole("dialog", { name: "Drawer Menu" }))
@@ -391,7 +384,6 @@ describe("MenuList browser contracts", () => {
       renameRow.element().getBoundingClientRect().height,
     ).toBeGreaterThanOrEqual(44)
 
-    // Axe accessibility check at root
     expect((await runAxe(document.body)).violations).toEqual([])
 
     // Keyboard roving skips disabled item and activates KeepOpen via Enter
@@ -406,11 +398,9 @@ describe("MenuList browser contracts", () => {
       .element(page.getByRole("dialog", { name: "Drawer Menu" }))
       .toBeVisible()
 
-    // ArrowUp returns to Rename
     await userEvent.keyboard("{ArrowUp}")
     await expect.poll(() => document.activeElement).toBe(renameRow.element())
 
-    // Checkbox & radio toggle without closing Drawer
     const pinnedRow = page.getByRole("menuitemcheckbox", { name: "Pinned" })
     await pinnedRow.click()
     await expect.element(pinnedRow).toHaveAttribute("aria-checked", "true")
@@ -418,7 +408,6 @@ describe("MenuList browser contracts", () => {
     await compactRow.click()
     await expect.element(compactRow).toHaveAttribute("aria-checked", "true")
 
-    // Push depth 0 -> 1 ("Share") -> 2 ("Export")
     await page.getByRole("menuitem", { name: "Share" }).click()
     await expect
       .element(page.getByRole("menuitem", { name: "Copy link" }))
@@ -442,7 +431,6 @@ describe("MenuList browser contracts", () => {
       .element(page.getByRole("menuitem", { name: "Export PDF" }))
       .toBeVisible()
 
-    // Escape pops depth 2 -> 1 without closing Drawer
     await userEvent.keyboard("{Escape}")
     const exportTrigger = page.getByRole("menuitem", { name: "Export" })
     await expect.element(exportTrigger).toBeVisible()
@@ -453,20 +441,17 @@ describe("MenuList browser contracts", () => {
       .poll(() => document.activeElement)
       .toBe(exportTrigger.element())
 
-    // Escape pops depth 1 -> 0 without closing Drawer
     await userEvent.keyboard("{Escape}")
     const shareTrigger = page.getByRole("menuitem", { name: "Share" })
     await expect.element(shareTrigger).toBeVisible()
     await expect.poll(() => document.activeElement).toBe(shareTrigger.element())
 
-    // Item click fires onClick AND onClose
     await renameRow.click()
     expect(onAction).toHaveBeenCalledWith("Rename")
     await expect
       .element(page.getByRole("dialog", { name: "Drawer Menu" }))
       .not.toBeInTheDocument()
 
-    // 2. Sheet host: drilldown + Escape popping + close
     await page.getByRole("button", { name: "Open Sheet Menu" }).click()
     await expect
       .element(page.getByRole("dialog", { name: "Sheet Menu" }))
@@ -485,7 +470,6 @@ describe("MenuList browser contracts", () => {
       .element(page.getByRole("dialog", { name: "Sheet Menu" }))
       .not.toBeInTheDocument()
 
-    // 3. Dialog host: drilldown + Escape popping + close
     await page.getByRole("button", { name: "Open Dialog Menu" }).click()
     await expect
       .element(page.getByRole("dialog", { name: "Dialog Menu" }))
@@ -559,7 +543,6 @@ describe("MenuList browser contracts", () => {
       .element(page.getByRole("dialog", { name: "Root Actions" }))
       .toBeVisible()
 
-    // Open level-1 nested drawer ("Share")
     await page.getByRole("menuitem", { name: "Share" }).click()
     await expect
       .element(page.getByRole("dialog", { name: "Share" }))
@@ -571,7 +554,6 @@ describe("MenuList browser contracts", () => {
 
     expect((await runAxe(document.body)).violations).toEqual([])
 
-    // Open level-2 nested drawer ("Export") and click "Export PDF" -> closes entire stack
     await page.getByRole("menuitem", { name: "Export" }).click()
     await expect
       .element(page.getByRole("dialog", { name: "Export" }))
@@ -665,7 +647,6 @@ describe("MenuList browser contracts", () => {
       </StrictMode>,
     )
 
-    // Open on mobile as Drawer
     await page.getByRole("button", { name: "Adaptive Menu" }).click()
     await expect
       .element(page.getByRole("dialog", { name: "Adaptive Drawer Menu" }))
@@ -674,7 +655,6 @@ describe("MenuList browser contracts", () => {
       .element(page.getByRole("menuitem", { name: /Rename/ }))
       .toBeVisible()
 
-    // Live resize to desktop -> swaps to stock DropdownMenu while staying open
     await page.viewport(1024, 768)
     await expect
       .element(page.getByRole("dialog", { name: "Adaptive Drawer Menu" }))
@@ -685,7 +665,6 @@ describe("MenuList browser contracts", () => {
       document.querySelector('[data-slot="dropdown-menu-content"]'),
     ).not.toBeNull()
 
-    // Click item on incoming DropdownMenu closes cleanly
     await desktopRename.click()
     expect(onAction).toHaveBeenCalledWith("Rename")
     await expect.element(desktopRename).not.toBeInTheDocument()

@@ -1,4 +1,4 @@
-import { StrictMode, useState } from "react"
+import { act, StrictMode, useState } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 
@@ -12,7 +12,6 @@ import {
   type UseAsyncFacetItemsResult,
 } from "@/hooks/use-async-facet-items"
 import type { FacetGroup, FacetOption } from "@/lib/facet-items"
-import { waitMs } from "../../setup/browser-helpers"
 
 interface Deferred<T> {
   readonly promise: Promise<T>
@@ -166,18 +165,23 @@ function AsyncFacetHarness({
   )
 }
 
+// Vitest advances fake timers by the polling interval on each retry. A slow
+// render must not expire a cache entry or satisfy a pending debounce.
+const pollWithoutAdvancingTime = { interval: 0 }
+
 afterEach(() => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
 describe("useAsyncFacetItems (<StrictMode> Chromium lifecycle)", () => {
   it("survives StrictMode initial open, debounces typing, ignores whitespace-only edits, and bypasses debounce on clear-button and retry", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
     const calls: AsyncFacetFetchParams<string>[] = []
     const fetcher: AsyncFacetFetcher<FacetOption<string>, string> = async (
       params,
     ) => {
       calls.push(params)
-      await waitMs(10)
       return {
         items: [makeOption(`${params.query || "all"}-1`)],
         hasMore: false,
@@ -199,44 +203,40 @@ describe("useAsyncFacetItems (<StrictMode> Chromium lifecycle)", () => {
 
     const root = screen.getByTestId("async-facet")
 
-    // Initial open bypasses debounce and settles cleanly under StrictMode
-    await expect.element(root).toHaveAttribute("data-status", "success")
+    await expect
+      .element(root, pollWithoutAdvancingTime)
+      .toHaveAttribute("data-status", "success")
     await expect.element(root).toHaveAttribute("data-items", "all-1")
 
     const initialCallCount = calls.length
     expect(initialCallCount).toBeGreaterThanOrEqual(1)
 
-    // Typing coalesces within debounceMs: "r" then "re" -> only fetches "re"
     const input = screen.getByRole("textbox", { name: "Search options" })
     await input.fill("r")
-    await waitMs(25)
+    await vi.advanceTimersByTimeAsync(25)
     await input.fill("re")
-    // Still inside debounce window -> no new fetch yet
+    await vi.advanceTimersByTimeAsync(79)
     expect(calls.length).toBe(initialCallCount)
+    await vi.advanceTimersByTimeAsync(1)
 
-    await expect.element(root).toHaveAttribute("data-items", "re-1")
     expect(calls.length).toBe(initialCallCount + 1)
+    await expect.element(root).toHaveAttribute("data-items", "re-1")
     expect(calls.at(-1)?.query).toBe("re")
 
-    // Adding trailing spaces with trimQuery=true must not retrigger fetch
     const afterReCalls = calls.length
     await input.fill("  re  ")
-    await waitMs(110)
+    await vi.advanceTimersByTimeAsync(80)
     expect(calls.length).toBe(afterReCalls)
     await expect.element(root).toHaveAttribute("data-query", "re")
 
-    // Clear button bypasses debounceMs (maxCacheEntries: 0 ensures network call)
     const callsBeforeClear = calls.length
     await screen.getByTestId("async-facet-clear").click()
-    await waitMs(30) // well below 80ms debounce
     expect(calls.length).toBe(callsBeforeClear + 1)
     expect(calls.at(-1)?.query).toBe("")
     await expect.element(root).toHaveAttribute("data-items", "all-1")
 
-    // Retry bypasses debounceMs
     const callsBeforeRetry = calls.length
     await screen.getByTestId("async-facet-retry").click()
-    await waitMs(30)
     expect(calls.length).toBe(callsBeforeRetry + 1)
     await expect.element(root).toHaveAttribute("data-status", "success")
   })
@@ -275,7 +275,6 @@ describe("useAsyncFacetItems (<StrictMode> Chromium lifecycle)", () => {
     const root = screen.getByTestId("async-facet")
     await expect.element(root).toHaveAttribute("data-status", "loading")
 
-    // Resolve the active (non-aborted) initial StrictMode mount request
     const initialRequests = deferredByQuery.get("") ?? []
     expect(initialRequests.length).toBeGreaterThanOrEqual(2)
     expect(signals.length).toBeGreaterThanOrEqual(2)
@@ -284,7 +283,6 @@ describe("useAsyncFacetItems (<StrictMode> Chromium lifecycle)", () => {
     initialRequests.at(-1)?.resolve({ items: [makeOption("init")] })
     await expect.element(root).toHaveAttribute("data-items", "init")
 
-    // Launch slow query "slow" then fast query "fast"
     const input = screen.getByRole("textbox", { name: "Search options" })
     await input.fill("slow")
     await expect.element(root).toHaveAttribute("data-status", "refetching")
@@ -297,27 +295,27 @@ describe("useAsyncFacetItems (<StrictMode> Chromium lifecycle)", () => {
     const fastDeferred = deferredByQuery.get("fast")?.at(-1)
     expect(fastDeferred).toBeDefined()
 
-    // Fast finishes first
     fastDeferred?.resolve({ items: [makeOption("fast-item")] })
     await expect.element(root).toHaveAttribute("data-status", "success")
     await expect.element(root).toHaveAttribute("data-items", "fast-item")
 
-    // Slow resolves LATE ignoring AbortSignal -> must be dropped
-    slowDeferred?.resolve({ items: [makeOption("stale-slow-item")] })
-    await waitMs(20)
+    await act(async () => {
+      slowDeferred?.resolve({ items: [makeOption("stale-slow-item")] })
+    })
     await expect.element(root).toHaveAttribute("data-items", "fast-item")
     await expect.element(root).toHaveAttribute("data-status", "success")
 
-    // Another slow request rejects LATE with a non-abort error after a newer request succeeds -> must be dropped
     await input.fill("slow-err")
     const slowErrDeferred = deferredByQuery.get("slow-err")?.at(-1)
+    expect(slowErrDeferred).toBeDefined()
     await input.fill("fast-2")
     const fast2Deferred = deferredByQuery.get("fast-2")?.at(-1)
     fast2Deferred?.resolve({ items: [makeOption("fast-2-item")] })
     await expect.element(root).toHaveAttribute("data-items", "fast-2-item")
 
-    slowErrDeferred?.reject(new Error("Stale late failure"))
-    await waitMs(20)
+    await act(async () => {
+      slowErrDeferred?.reject(new Error("Stale late failure"))
+    })
     await expect.element(root).toHaveAttribute("data-status", "success")
     await expect.element(root).toHaveAttribute("data-error", "")
     await expect.element(root).toHaveAttribute("data-items", "fast-2-item")
@@ -364,7 +362,6 @@ describe("useAsyncFacetItems (<StrictMode> Chromium lifecycle)", () => {
           </button>
           <AsyncFacetHarness
             options={{
-              // Brand-new inline arrow closure on every render
               fetcher: ({ query }) => fetchSpy(query),
               debounceMs: 0,
             }}
@@ -388,7 +385,9 @@ describe("useAsyncFacetItems (<StrictMode> Chromium lifecycle)", () => {
 
     await screen.getByTestId("bump-parent").click()
     await screen.getByTestId("bump-parent").click()
-    await waitMs(20)
+    await expect
+      .element(screen.getByTestId("bump-parent"))
+      .toHaveTextContent("Tick 2")
 
     expect(fetchSpy).toHaveBeenCalledTimes(1)
     expect(capturedFilterProps.at(-1)).toBe(settledPropsRef)
@@ -432,7 +431,6 @@ describe("useAsyncFacetItems (<StrictMode> Chromium lifecycle)", () => {
     await expect.element(root).toHaveAttribute("data-status", "success")
     await expect.element(root).toHaveAttribute("data-items", "alpha")
 
-    // Next query enters refetching and keeps "alpha" visible
     const input = screen.getByRole("textbox", { name: "Search options" })
     await input.fill("beta")
     await expect.element(root).toHaveAttribute("data-status", "refetching")
@@ -440,12 +438,10 @@ describe("useAsyncFacetItems (<StrictMode> Chromium lifecycle)", () => {
     await expect.element(root).toHaveAttribute("data-initial-loading", "false")
     await expect.element(root).toHaveAttribute("data-items", "alpha")
 
-    // Empty response transitions to status="empty"
     pendingByQuery.get("beta")?.resolve({ items: [] })
     await expect.element(root).toHaveAttribute("data-status", "empty")
     await expect.element(root).toHaveAttribute("data-size", "0")
 
-    // Load items again then fail next query -> non-destructive error preserves prior items
     await input.fill("gamma")
     pendingByQuery.get("gamma")?.resolve({ items: [makeOption("gamma-1")] })
     await expect.element(root).toHaveAttribute("data-status", "success")
@@ -456,7 +452,6 @@ describe("useAsyncFacetItems (<StrictMode> Chromium lifecycle)", () => {
     await expect.element(root).toHaveAttribute("data-error", "Upstream 503")
     await expect.element(root).toHaveAttribute("data-items", "gamma-1")
 
-    // Retry recovers cleanly
     shouldFail = false
     await screen.getByTestId("async-facet-retry").click()
     await expect.element(root).toHaveAttribute("data-status", "refetching")
@@ -465,7 +460,6 @@ describe("useAsyncFacetItems (<StrictMode> Chromium lifecycle)", () => {
     await expect.element(root).toHaveAttribute("data-items", "fixed-1")
     await expect.element(root).toHaveAttribute("data-error", "")
 
-    // With keepPreviousData=false, refetching clears items into "loading" immediately
     const noSwrPending = new Map<
       string,
       Deferred<AsyncFacetFetchResult<FacetOption<string>, string>>
@@ -504,6 +498,7 @@ describe("useAsyncFacetItems (<StrictMode> Chromium lifecycle)", () => {
   })
 
   it("serves fresh per-instance LRU cache hits, revalidates after TTL, invalidates on cacheKey/clearCache, and isolates instances", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] })
     let callCountA = 0
     let callCountB = 0
 
@@ -551,47 +546,57 @@ describe("useAsyncFacetItems (<StrictMode> Chromium lifecycle)", () => {
     const facetA = screen.getByTestId("facet-a")
     const facetB = screen.getByTestId("facet-b")
 
-    await expect.element(facetA).toHaveAttribute("data-items", "org-1-all-1")
-    await expect.element(facetB).toHaveAttribute("data-items", "b-all-1")
+    await expect
+      .element(facetA, pollWithoutAdvancingTime)
+      .toHaveAttribute("data-items", "org-1-all-1")
+    await expect
+      .element(facetB, pollWithoutAdvancingTime)
+      .toHaveAttribute("data-items", "b-all-1")
     expect(callCountA).toBe(1)
     expect(callCountB).toBe(1)
 
-    // Switch query to "x" and back to "" within TTL -> cache hit, zero extra fetch for ""
     const inputs = screen.getByRole("textbox", { name: "Search options" })
     const inputA = inputs.nth(0)
     await inputA.fill("x")
-    await expect.element(facetA).toHaveAttribute("data-items", "org-1-x-2")
+    await expect
+      .element(facetA, pollWithoutAdvancingTime)
+      .toHaveAttribute("data-items", "org-1-x-2")
     expect(callCountA).toBe(2)
 
     await screen.getByTestId("facet-a-clear").click()
-    await expect.element(facetA).toHaveAttribute("data-items", "org-1-all-1")
+    await expect
+      .element(facetA, pollWithoutAdvancingTime)
+      .toHaveAttribute("data-items", "org-1-all-1")
     expect(callCountA).toBe(2) // served from fresh LRU cache
 
-    // Wait past TTL (90ms) -> revalidates on next query return
-    await waitMs(110)
+    await vi.advanceTimersByTimeAsync(90)
     await inputA.fill("x")
-    await expect.element(facetA).toHaveAttribute("data-items", "org-1-x-3")
+    await expect
+      .element(facetA, pollWithoutAdvancingTime)
+      .toHaveAttribute("data-items", "org-1-x-3")
     expect(callCountA).toBe(3)
 
-    // Changing cacheKey clears cache and refetches immediately (isolated from facetB)
     await screen.getByTestId("switch-org").click()
-    await expect.element(facetA).toHaveAttribute("data-items", "org-2-x-4")
+    await expect
+      .element(facetA, pollWithoutAdvancingTime)
+      .toHaveAttribute("data-items", "org-2-x-4")
     expect(callCountA).toBe(4)
     expect(callCountB).toBe(1)
 
-    // clearCache() evicts entries so subsequent clear-button fetches fresh data
     await screen.getByTestId("facet-a-clear").click()
-    await expect.element(facetA).toHaveAttribute("data-items", "org-2-all-5")
+    await expect
+      .element(facetA, pollWithoutAdvancingTime)
+      .toHaveAttribute("data-items", "org-2-all-5")
     await screen.getByTestId("facet-a-clear-cache").click()
     await inputA.fill("x")
-    await expect.element(facetA).toHaveAttribute("data-items", "org-2-x-6")
+    await expect
+      .element(facetA, pollWithoutAdvancingTime)
+      .toHaveAttribute("data-items", "org-2-x-6")
   })
 
   it("handles lazy open/close, minQueryLength, resetQueryOnDisable, and aborts in-flight requests on disable/unmount", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
     const signals: AbortSignal[] = []
-    const pending: Deferred<
-      AsyncFacetFetchResult<FacetOption<string>, string>
-    >[] = []
     const queries: string[] = []
 
     function LazyApp() {
@@ -623,12 +628,9 @@ describe("useAsyncFacetItems (<StrictMode> Chromium lifecycle)", () => {
                 fetcher: ({ query, signal }) => {
                   queries.push(query)
                   signals.push(signal)
-                  const d =
-                    createDeferred<
-                      AsyncFacetFetchResult<FacetOption<string>, string>
-                    >()
-                  pending.push(d)
-                  return d.promise
+                  return createDeferred<
+                    AsyncFacetFetchResult<FacetOption<string>, string>
+                  >().promise
                 },
               }}
             />
@@ -640,43 +642,38 @@ describe("useAsyncFacetItems (<StrictMode> Chromium lifecycle)", () => {
     const screen = await render(<LazyApp />)
     const root = screen.getByTestId("async-facet")
 
-    // Disabled initially -> 0 fetches
     await expect.element(root).toHaveAttribute("data-status", "idle")
     expect(queries).toEqual([])
 
-    // Enable with empty query (< minQueryLength 2) -> still 0 fetches
     await screen.getByTestId("toggle-open").click()
-    await waitMs(20)
+    await vi.advanceTimersByTimeAsync(80)
     expect(queries).toEqual([])
     await expect.element(root).toHaveAttribute("data-status", "idle")
 
-    // 1 character (< minQueryLength 2) -> still idle
     const input = screen.getByRole("textbox", { name: "Search options" })
     await input.fill("a")
-    await waitMs(100)
+    await vi.advanceTimersByTimeAsync(80)
     expect(queries).toEqual([])
 
-    // 2 characters -> triggers fetch after debounce
     await input.fill("ab")
+    await vi.advanceTimersByTimeAsync(80)
     await expect.element(root).toHaveAttribute("data-status", "loading")
     expect(queries).toEqual(["ab"])
 
-    // Disabling while in-flight aborts signal, resets input (resetQueryOnDisable), settles to idle
     await screen.getByTestId("toggle-open").click()
     expect(signals[0]?.aborted).toBe(true)
     await expect.element(root).toHaveAttribute("data-input", "")
     await expect.element(root).toHaveAttribute("data-status", "idle")
 
-    // Re-open, type "cd", start fetch, then unmount -> aborts signal cleanly
     await screen.getByTestId("toggle-open").click()
     await input.fill("cd")
+    await vi.advanceTimersByTimeAsync(80)
     await expect.element(root).toHaveAttribute("data-status", "loading")
     expect(queries).toEqual(["ab", "cd"])
 
     await screen.getByTestId("unmount-btn").click()
     expect(signals[1]?.aborted).toBe(true)
 
-    // Lazy open with enabled: false -> true bypasses debounceMs immediately
     const lazyOpenCalls: string[] = []
     function LazyOpenImmediateApp() {
       const [open, setOpen] = useState(false)
@@ -707,7 +704,6 @@ describe("useAsyncFacetItems (<StrictMode> Chromium lifecycle)", () => {
     const lazyScreen = await render(<LazyOpenImmediateApp />)
     expect(lazyOpenCalls).toEqual([])
     await lazyScreen.getByTestId("open-lazy-immediate").click()
-    await waitMs(40) // far below 250ms debounce
     expect(lazyOpenCalls).toEqual([""])
     await expect
       .element(lazyScreen.getByTestId("lazy-immediate"))
@@ -766,7 +762,6 @@ describe("useAsyncFacetItems (<StrictMode> Chromium lifecycle)", () => {
       }
 
       if (page === 1) {
-        await waitMs(15)
         if (failPage1) {
           throw new Error("Page 1 network timeout")
         }
@@ -811,7 +806,6 @@ describe("useAsyncFacetItems (<StrictMode> Chromium lifecycle)", () => {
 
     const root = screen.getByTestId("async-facet")
 
-    // Page 0 loaded
     await expect.element(root).toHaveAttribute("data-status", "success")
     await expect.element(root).toHaveAttribute("data-grouped", "true")
     await expect.element(root).toHaveAttribute("data-items", "a,b")
@@ -819,11 +813,9 @@ describe("useAsyncFacetItems (<StrictMode> Chromium lifecycle)", () => {
     await expect.element(root).toHaveAttribute("data-next-cursor", "cursor-p1")
     await expect.element(root).toHaveAttribute("data-total-count", "5")
 
-    // Calling loadMore twice synchronously in one click must be idempotent (only 1 fetch)
     const callsBeforeLoadMore = pageCalls.length
     await screen.getByTestId("async-facet-load-more-double").click()
 
-    // Page 1 fails -> isolated loadMoreError, status stays "success", pages [a,b] preserved!
     await expect
       .element(root)
       .toHaveAttribute("data-load-more-error", "Page 1 network timeout")
@@ -840,7 +832,6 @@ describe("useAsyncFacetItems (<StrictMode> Chromium lifecycle)", () => {
       page: 1,
     })
 
-    // retryLoadMore() resends same cursor + page 1 and merges grouped pages cleanly
     failPage1 = false
     await screen.getByTestId("async-facet-retry-load-more").click()
     await expect.element(root).toHaveAttribute("data-items", "a,b,c,d")
@@ -854,7 +845,6 @@ describe("useAsyncFacetItems (<StrictMode> Chromium lifecycle)", () => {
       page: 1,
     })
 
-    // Start page 2 loadMore, then type new query "new" while page 2 is still in flight
     await screen.getByTestId("async-facet-load-more").click()
     await expect.element(root).toHaveAttribute("data-loading-more", "true")
     const page2Signal = pageSignals.at(-1)
@@ -864,31 +854,29 @@ describe("useAsyncFacetItems (<StrictMode> Chromium lifecycle)", () => {
     const input = screen.getByRole("textbox", { name: "Search options" })
     await input.fill("new")
 
-    // New query aborts in-flight page 2 and resolves with ["new-1"]
     expect(page2Signal?.aborted).toBe(true)
     await expect.element(root).toHaveAttribute("data-items", "new-1")
     await expect.element(root).toHaveAttribute("data-has-more", "false")
     await expect.element(root).toHaveAttribute("data-loading-more", "false")
 
     // Even if page 2 resolves late ignoring signal, it must never merge into "new"
-    activePage2Deferred?.resolve({
-      items: [
-        {
-          value: "g3",
-          label: "Stale Group",
-          items: [makeOption("stale-p2")],
-        },
-      ] as readonly FacetGroup<FacetOption<string>>[],
-      hasMore: false,
+    await act(async () => {
+      activePage2Deferred?.resolve({
+        items: [
+          {
+            value: "g3",
+            label: "Stale Group",
+            items: [makeOption("stale-p2")],
+          },
+        ] as readonly FacetGroup<FacetOption<string>>[],
+        hasMore: false,
+      })
     })
-    await waitMs(20)
     await expect.element(root).toHaveAttribute("data-items", "new-1")
     await expect.element(root).toHaveAttribute("data-size", "1")
 
-    // Calling loadMore when hasMore=false is a complete no-op
     const callsWhenExhausted = pageCalls.length
     await screen.getByTestId("async-facet-load-more").click()
-    await waitMs(20)
     expect(pageCalls.length).toBe(callsWhenExhausted)
   })
 
@@ -906,7 +894,6 @@ describe("useAsyncFacetItems (<StrictMode> Chromium lifecycle)", () => {
         }
       }
       page1Attempts += 1
-      await waitMs(10)
       if (page1Attempts === 1) {
         expect(signal.aborted).toBe(false)
         throw new DOMException("Pagination timed out", "AbortError")
@@ -1043,7 +1030,6 @@ describe("useAsyncFacetItems (<StrictMode> Chromium lifecycle)", () => {
     await expect.element(root).toHaveAttribute("data-items", "")
     await expect.element(root).toHaveAttribute("data-size", "0")
 
-    // Retry recovers org-2 cleanly.
     await screen.getByTestId("tenant-facet-retry").click()
     pendingByKey
       .get("org-2:")
@@ -1143,16 +1129,14 @@ describe("useAsyncFacetItems (<StrictMode> Chromium lifecycle)", () => {
     await expect.element(root).toHaveAttribute("data-items", "root-a")
     await expect.element(root).toHaveAttribute("data-next-cursor", "root-c1")
 
-    // Start a new query -> enters "refetching" with prior pages visible while "xyz" is in flight.
     const input = root.getByRole("textbox", { name: "Search options" })
     await input.fill("xyz")
     await expect.element(root).toHaveAttribute("data-status", "refetching")
     await expect.element(root).toHaveAttribute("data-items", "root-a")
 
-    // Disable before "xyz" resolves: aborts in-flight refetch and settles cleanly to "success"
-    // while preserving previously loaded pages and pagination metadata.
     await screen.getByTestId("toggle-refetch-enabled").click()
     expect(signalsByQuery.get("xyz")?.at(-1)?.aborted).toBe(true)
+    expect(pendingByQuery.get("xyz")?.at(-1)).toBeDefined()
     await expect.element(root).toHaveAttribute("data-status", "success")
     await expect.element(root).toHaveAttribute("data-loading", "false")
     await expect.element(root).toHaveAttribute("data-refetching", "false")
@@ -1162,16 +1146,15 @@ describe("useAsyncFacetItems (<StrictMode> Chromium lifecycle)", () => {
     await expect.element(root).toHaveAttribute("data-next-cursor", "root-c1")
     await expect.element(root).toHaveAttribute("data-total-count", "20")
 
-    // Late resolution of aborted "xyz" request must be ignored.
-    pendingByQuery
-      .get("xyz")
-      ?.at(-1)
-      ?.resolve({ items: [makeOption("aborted-late")] })
-    await waitMs(20)
+    await act(async () => {
+      pendingByQuery
+        .get("xyz")
+        ?.at(-1)
+        ?.resolve({ items: [makeOption("aborted-late")] })
+    })
     await expect.element(root).toHaveAttribute("data-status", "success")
     await expect.element(root).toHaveAttribute("data-items", "root-a")
 
-    // Re-enabling enters "refetching" (keeping prior items visible) and resolves to "xyz-fresh".
     await screen.getByTestId("toggle-refetch-enabled").click()
     await expect.element(root).toHaveAttribute("data-status", "refetching")
     await expect.element(root).toHaveAttribute("data-items", "root-a")
@@ -1184,6 +1167,7 @@ describe("useAsyncFacetItems (<StrictMode> Chromium lifecycle)", () => {
   })
 
   it("bypasses debounceMs on escape, close-reset, and fresh LRU cache hits while still debouncing stale revalidations", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] })
     const uncachedCalls: string[] = []
     const uncachedScreen = await render(
       <AsyncFacetHarness
@@ -1199,35 +1183,41 @@ describe("useAsyncFacetItems (<StrictMode> Chromium lifecycle)", () => {
       />,
     )
     const uncachedRoot = uncachedScreen.getByTestId("immediate-reasons")
-    await expect.element(uncachedRoot).toHaveAttribute("data-items", "root-1")
+    await expect
+      .element(uncachedRoot, pollWithoutAdvancingTime)
+      .toHaveAttribute("data-items", "root-1")
 
     const uncachedInput = uncachedRoot.getByRole("textbox", {
       name: "Search options",
     })
     await uncachedInput.fill("foo")
-    await expect.element(uncachedRoot).toHaveAttribute("data-items", "foo-2")
+    await vi.advanceTimersByTimeAsync(200)
+    await expect
+      .element(uncachedRoot, pollWithoutAdvancingTime)
+      .toHaveAttribute("data-items", "foo-2")
 
-    // "escape" reason bypasses 200ms debounce immediately
     const callsBeforeEscape = uncachedCalls.length
     await uncachedScreen.getByTestId("immediate-reasons-escape").click()
-    await waitMs(40)
     expect(uncachedCalls.length).toBe(callsBeforeEscape + 1)
     expect(uncachedCalls.at(-1)).toBe("")
-    await expect.element(uncachedRoot).toHaveAttribute("data-items", "root-3")
+    await expect
+      .element(uncachedRoot, pollWithoutAdvancingTime)
+      .toHaveAttribute("data-items", "root-3")
 
     await uncachedInput.fill("bar")
-    await expect.element(uncachedRoot).toHaveAttribute("data-items", "bar-4")
+    await vi.advanceTimersByTimeAsync(200)
+    await expect
+      .element(uncachedRoot, pollWithoutAdvancingTime)
+      .toHaveAttribute("data-items", "bar-4")
 
-    // "close-reset" reason bypasses 200ms debounce immediately
     const callsBeforeCloseReset = uncachedCalls.length
     await uncachedScreen.getByTestId("immediate-reasons-close-reset").click()
-    await waitMs(40)
     expect(uncachedCalls.length).toBe(callsBeforeCloseReset + 1)
     expect(uncachedCalls.at(-1)).toBe("")
-    await expect.element(uncachedRoot).toHaveAttribute("data-items", "root-5")
+    await expect
+      .element(uncachedRoot, pollWithoutAdvancingTime)
+      .toHaveAttribute("data-items", "root-5")
 
-    // Fresh LRU cache hits resolve immediately without waiting for debounceMs (200ms),
-    // while expired entries still wait for debounceMs before revalidating.
     const cachedCalls: string[] = []
     const cachedScreen = await render(
       <AsyncFacetHarness
@@ -1243,27 +1233,34 @@ describe("useAsyncFacetItems (<StrictMode> Chromium lifecycle)", () => {
       />,
     )
     const cachedRoot = cachedScreen.getByTestId("cached-immediate")
-    await expect.element(cachedRoot).toHaveAttribute("data-items", "all-1")
+    await expect
+      .element(cachedRoot, pollWithoutAdvancingTime)
+      .toHaveAttribute("data-items", "all-1")
 
     const cachedInput = cachedRoot.getByRole("textbox", {
       name: "Search options",
     })
     await cachedInput.fill("alpha")
-    await expect.element(cachedRoot).toHaveAttribute("data-items", "alpha-2")
+    await vi.advanceTimersByTimeAsync(200)
+    await expect
+      .element(cachedRoot, pollWithoutAdvancingTime)
+      .toHaveAttribute("data-items", "alpha-2")
     expect(cachedCalls).toEqual(["", "alpha"])
 
-    // Backspace/change back to fresh cached "" via normal input-change -> immediate (< 50ms), zero network call!
     await cachedInput.fill("")
-    await waitMs(40)
-    await expect.element(cachedRoot).toHaveAttribute("data-items", "all-1")
+    await expect
+      .element(cachedRoot, pollWithoutAdvancingTime)
+      .toHaveAttribute("data-items", "all-1")
     expect(cachedCalls).toEqual(["", "alpha"])
 
-    // Wait past TTL (300ms) -> "alpha" is now stale, so typing "alpha" must debounce (no immediate fetch at 40ms)
-    await waitMs(330)
+    await vi.advanceTimersByTimeAsync(300)
     await cachedInput.fill("alpha")
-    await waitMs(40)
+    await vi.advanceTimersByTimeAsync(199)
     expect(cachedCalls).toEqual(["", "alpha"])
-    await expect.element(cachedRoot).toHaveAttribute("data-items", "alpha-3")
+    await vi.advanceTimersByTimeAsync(1)
+    await expect
+      .element(cachedRoot, pollWithoutAdvancingTime)
+      .toHaveAttribute("data-items", "alpha-3")
     expect(cachedCalls).toEqual(["", "alpha", "alpha"])
   })
 
@@ -1307,7 +1304,6 @@ describe("useAsyncFacetItems (<StrictMode> Chromium lifecycle)", () => {
     await expect.element(root).toHaveAttribute("data-status", "success")
     await expect.element(root).toHaveAttribute("data-items", "p0-1")
 
-    // Start loadMore (page 1 in flight), then call clearCache() before it resolves
     await screen.getByTestId("clear-cache-race-load-more").click()
     await expect.element(root).toHaveAttribute("data-loading-more", "true")
     expect(page1Deferred).toBeDefined()
@@ -1323,7 +1319,6 @@ describe("useAsyncFacetItems (<StrictMode> Chromium lifecycle)", () => {
     await expect.element(root).toHaveAttribute("data-items", "p0-1,p1-late")
     await expect.element(root).toHaveAttribute("data-loading-more", "false")
 
-    // Navigate away to "other" and back to "" -> must fetch "" fresh instead of hitting stale cache
     const input = root.getByRole("textbox", { name: "Search options" })
     await input.fill("other")
     await expect.element(root).toHaveAttribute("data-items", "other-1")
@@ -1390,11 +1385,9 @@ describe("useAsyncFacetItems (<StrictMode> Chromium lifecycle)", () => {
     const initialSnapshot = snapshots[0]
     expect(initialSnapshot).toBeDefined()
 
-    // Trigger loadMore -> state transitions (isLoadingMore, pages, hasMore)
     await screen.getByTestId("stable-callbacks-load-more").click()
     await expect.element(root).toHaveAttribute("data-items", "root-p0,root-p1")
 
-    // Trigger query change into error -> retry
     shouldFail = true
     const input = root.getByRole("textbox", { name: "Search options" })
     await input.fill("alpha")
@@ -1405,7 +1398,6 @@ describe("useAsyncFacetItems (<StrictMode> Chromium lifecycle)", () => {
     await expect.element(root).toHaveAttribute("data-status", "success")
     await expect.element(root).toHaveAttribute("data-items", "alpha-p0")
 
-    // Toggle enabled off and back on
     await screen.getByTestId("toggle-enabled").click()
     await screen.getByTestId("toggle-enabled").click()
     await expect.element(root).toHaveAttribute("data-status", "success")

@@ -216,7 +216,6 @@ describe("useScrollState in Chromium", () => {
     const output = page.getByTestId("landmark-output")
     const box = page.getByTestId("landmark-box").element() as HTMLDivElement
 
-    // Assert zero scroll listeners were attached on window or the scroll container!
     expect(
       scrollListenerTargets.filter((t) => t === window || t === box),
     ).toHaveLength(0)
@@ -226,21 +225,18 @@ describe("useScrollState in Chromium", () => {
     await expect.element(output).toHaveAttribute("data-active", "hero")
     await expect.element(output).toHaveAttribute("data-passed", "")
 
-    // Scroll past hero into pricing
     box.scrollTop = 360
     await expect.element(output).toHaveAttribute("data-hero", "passed")
     await expect.element(output).toHaveAttribute("data-pricing", "visible")
     await expect.element(output).toHaveAttribute("data-passed", "hero")
     await expect.element(output).toHaveAttribute("data-active", "pricing")
 
-    // Scroll past pricing into footer
     box.scrollTop = 720
     await expect.element(output).toHaveAttribute("data-pricing", "passed")
     await expect.element(output).toHaveAttribute("data-footer", "visible")
     await expect.element(output).toHaveAttribute("data-passed", "hero,pricing")
     await expect.element(output).toHaveAttribute("data-active", "footer")
 
-    // Confirm still zero scroll listeners after scrolling.
     expect(
       scrollListenerTargets.filter((t) => t === window || t === box),
     ).toHaveLength(0)
@@ -291,13 +287,11 @@ describe("useScrollState in Chromium", () => {
     )
     expect(windowScrollCalls).toHaveLength(0)
 
-    // Scrolling window leaves all three false.
     await scrollWindowTo(200)
     await expect.element(output).toHaveAttribute("data-box", "false")
     await expect.element(output).toHaveAttribute("data-null", "false")
     await expect.element(output).toHaveAttribute("data-unmounted", "false")
 
-    // Scrolling custom container flips only boxState.
     await scrollElementTo(box, 80)
     await expect.element(output).toHaveAttribute("data-box", "true")
     await expect.element(output).toHaveAttribute("data-null", "false")
@@ -398,10 +392,8 @@ describe("useScrollState in Chromium", () => {
     await scrollElementTo(box, 800)
     expect(setPropSpy.mock.calls.length).toBe(setPropCountAtEnd)
 
-    // ZERO React re-renders across all continuous scroll frames!
     expect(renders.length).toBe(initialRenderCount)
 
-    // Unmounting hook cleans up --header-scroll-progress via removeProperty.
     await page.getByTestId("toggle-mount").click()
     await nextFrames(2)
     expect(bar.style.getPropertyValue("--header-scroll-progress")).toBe("")

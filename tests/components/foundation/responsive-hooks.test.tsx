@@ -204,7 +204,6 @@ describe("useResponsiveSurface & ResponsiveProvider", () => {
     await expect.element(output).toHaveAttribute("data-swipe", "down")
     expect(Object.isFrozen(snapshots[snapshots.length - 1])).toBe(true)
 
-    // Cross sm (40rem = 640px) -> sheet
     await page.viewport(700, 844)
     await expect.element(output).toHaveAttribute("data-surface", "sheet")
     await expect.element(output).toHaveAttribute("data-edge", "right")
@@ -216,7 +215,6 @@ describe("useResponsiveSurface & ResponsiveProvider", () => {
     expect(snapshots.length).toBe(rendersAtSm)
     await expect.element(output).toHaveAttribute("data-surface", "sheet")
 
-    // Cross lg (64rem = 1024px) -> dialog
     await page.viewport(1100, 844)
     await expect.element(output).toHaveAttribute("data-surface", "dialog")
     await expect.element(output).toHaveAttribute("data-edge", "none")
@@ -410,7 +408,6 @@ describe("useResponsiveSurface & ResponsiveProvider", () => {
     await expect.element(output).toHaveAttribute("data-coarse", "true")
     await expect.element(output).toHaveAttribute("data-hover", "false")
 
-    // Restore desktop fine pointer and confirm live transition back.
     await resetEmulation()
     await expect.element(output).toHaveAttribute("data-capability", "fine")
     await expect.element(output).toHaveAttribute("data-coarse", "false")
@@ -518,7 +515,6 @@ describe("useResponsiveSurface & ResponsiveProvider", () => {
     const initialConfig = observedConfigs[observedConfigs.length - 1]
     const matchMediaCallsAfterMount = matchMediaSpy.mock.calls.length
 
-    // Re-render parent multiple times with structurally equal fresh inline objects
     await page.getByTestId("bump-provider").click()
     await expect
       .element(page.getByTestId("bump-provider"))
@@ -531,7 +527,6 @@ describe("useResponsiveSurface & ResponsiveProvider", () => {
     expect(observedConfigs[observedConfigs.length - 1]).toBe(initialConfig)
     expect(matchMediaSpy.mock.calls.length).toBe(matchMediaCallsAfterMount)
 
-    // Changing breakpoints/defaultResponsive structurally updates config and resolved surface
     await page.getByTestId("toggle-breakpoints").click()
     await expect.element(output).toHaveTextContent("drawer")
     expect(observedConfigs[observedConfigs.length - 1]).not.toBe(initialConfig)
@@ -991,7 +986,6 @@ describe("useResponsiveSurface & ResponsiveProvider", () => {
       ])
       expect(getComputedStyleSpy.mock.calls.length).toBe(callsAfterFirstRead)
 
-      // Toggling a class on :root MUST invalidate immediately.
       document.documentElement.classList.add("bp-cache-test")
       expect(buildTransitionQueries(["md"], responsiveBreakpoints)).toEqual([
         { tier: "md", query: "(min-width: 500px)" },
@@ -1000,7 +994,6 @@ describe("useResponsiveSurface & ResponsiveProvider", () => {
         callsAfterFirstRead + 1,
       )
 
-      // Changing --breakpoint-md inline value MUST invalidate immediately.
       rootStyle.setProperty("--breakpoint-md", "540px")
       expect(buildTransitionQueries(["md"], responsiveBreakpoints)).toEqual([
         { tier: "md", query: "(min-width: 540px)" },
@@ -1009,7 +1002,6 @@ describe("useResponsiveSurface & ResponsiveProvider", () => {
         callsAfterFirstRead + 2,
       )
 
-      // Adding a stylesheet MUST invalidate immediately.
       injectedStyle.textContent = ":root { --breakpoint-lg: 900px; }"
       document.head.appendChild(injectedStyle)
       expect(buildTransitionQueries(["lg"], responsiveBreakpoints)).toEqual([
@@ -1149,7 +1141,6 @@ describe("useResponsiveSurface & ResponsiveProvider", () => {
       .element(page.getByTestId("slot-counter-output"))
       .toHaveTextContent("1:true")
 
-    // Dropping from 1 -> 0 updates presence cleanly back to 0:false.
     await counterView.rerender(<SlotPresenceChurnHarness count={0} />)
     await expect
       .element(page.getByTestId("slot-counter-output"))

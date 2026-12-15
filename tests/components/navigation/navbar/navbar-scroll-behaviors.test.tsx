@@ -28,11 +28,11 @@ import {
   getTransformTranslate,
   nextFrames,
   pressTab,
-  resetEmulation,
   scrollElementTo,
   scrollWindowTo,
   waitMs,
 } from "../../../setup/browser-helpers"
+import { resetNavbarEnvironment } from "./navbar-environment"
 
 function RevealButton() {
   const actions = useNavbarActions()
@@ -53,13 +53,7 @@ function ChildLockHolder({ active }: { readonly active: boolean }) {
   return null
 }
 
-afterEach(async () => {
-  vi.restoreAllMocks()
-  window.scrollTo({ top: 0, behavior: "instant" })
-  await resetEmulation()
-  await page.viewport(1280, 800)
-  await nextFrames(2)
-})
+afterEach(resetNavbarEnvironment)
 
 describe("Navbar Scroll Behaviors", () => {
   it("supports 4-edge retractable behavior with zero layout/inset scroll re-renders", async () => {
@@ -128,7 +122,6 @@ describe("Navbar Scroll Behaviors", () => {
     const initialTrackHeight = Math.round(topNav.getBoundingClientRect().height)
     expect(initialTrackHeight).toBe(56)
 
-    // Scroll down in steps past threshold + hideDelta
     await scrollWindowTo(100)
     await scrollWindowTo(240)
     await scrollWindowTo(380)
@@ -146,7 +139,6 @@ describe("Navbar Scroll Behaviors", () => {
       initialTrackHeight,
     )
 
-    // Scroll back up to reveal
     await scrollWindowTo(260)
     await scrollWindowTo(160)
     await expect
@@ -155,7 +147,6 @@ describe("Navbar Scroll Behaviors", () => {
     await expect.poll(() => topContent.hasAttribute("hidden")).toBe(false)
     expect(topNav.hasAttribute("inert")).toBe(false)
 
-    // Zero scroll re-renders on NavbarLayout & NavbarInset
     expect(layoutRenderCount).toBe(initialLayoutRenders)
     expect(insetRenderCount).toBe(initialInsetRenders)
 
@@ -273,7 +264,6 @@ describe("Navbar Scroll Behaviors", () => {
       await expect.poll(() => sideContent.hasAttribute("hidden")).toBe(true)
       expect(getComputedStyle(sideContent).display).toBe("none")
 
-      // Scroll up reveals
       await scrollWindowTo(160)
       await expect
         .element(page.getByTestId("navbar"))
@@ -373,12 +363,11 @@ describe("Navbar Scroll Behaviors", () => {
     const navbar = page.getByTestId("navbar").element() as HTMLElement
     const content = page.getByTestId("content").element() as HTMLElement
 
-    // 1. At top -> visible
     expect(navbar.getAttribute("data-visibility")).toBe("visible")
     expect(navbar.hasAttribute("data-minimized")).toBe(false)
     expect(navbar.hasAttribute("data-retracted")).toBe(false)
 
-    // 2. Scroll down past scrollThreshold (20) but before mid (220) -> scrollingDown: "minimized" (never inert or hidden!)
+    // The last threshold passed overrides direction until the footer landmark takes precedence.
     await scrollElementTo(container, 80)
     await scrollElementTo(container, 140)
     await expect
@@ -388,21 +377,18 @@ describe("Navbar Scroll Behaviors", () => {
     expect(navbar.hasAttribute("inert")).toBe(false)
     expect(content.hasAttribute("hidden")).toBe(false)
 
-    // 3. Scroll up slightly (still scrolled, before mid) -> scrollingUp: "visible"
     await scrollElementTo(container, 100)
     await expect
       .element(page.getByTestId("navbar"))
       .toHaveAttribute("data-visibility", "visible")
     expect(navbar.hasAttribute("data-minimized")).toBe(false)
 
-    // 4. Scroll down past `mid` (220) -> threshold `mid: "visible"` beats `scrollingDown: "minimized"`
     await scrollElementTo(container, 300)
     await expect
       .element(page.getByTestId("navbar"))
       .toHaveAttribute("data-visibility", "visible")
     expect(navbar.hasAttribute("data-minimized")).toBe(false)
 
-    // 5. Scroll down past `deep` (520) -> last passed threshold `deep: "retracted"` beats `mid` and direction
     await scrollElementTo(container, 620)
     await expect
       .element(page.getByTestId("navbar"))
@@ -410,20 +396,18 @@ describe("Navbar Scroll Behaviors", () => {
     expect(navbar.hasAttribute("data-retracted")).toBe(true)
     expect(navbar.hasAttribute("inert")).toBe(true)
 
-    // 6. Imperative `actions.reveal()` temporarily overrides declarative retraction...
+    // Manual reveal lasts until the next discrete scroll change.
     await userEvent.click(page.getByTestId("manual-reveal"))
     await expect
       .element(page.getByTestId("navbar"))
       .not.toHaveAttribute("data-retracted")
     expect(navbar.hasAttribute("inert")).toBe(false)
 
-    // ...and clears automatically on the next discrete scroll transition (scrolling up changes direction)
     await scrollElementTo(container, 560)
     await expect
       .element(page.getByTestId("navbar"))
       .toHaveAttribute("data-retracted", "")
 
-    // 7. Scroll through and past `footer` Scroll Landmark (footer top = 1160, height 500 -> bottom = 1660) -> landmark `footer: "visible"` beats `deep: "retracted"`!
     await scrollElementTo(container, 1300, 4)
     await scrollElementTo(container, 1750, 6)
     await expect
@@ -538,7 +522,6 @@ describe("Navbar Scroll Behaviors", () => {
       .element(page.getByTestId("navbar"))
       .toHaveAttribute("data-retracted", "")
 
-    // Return to top
     await scrollWindowTo(0)
     await expect
       .element(page.getByTestId("navbar"))
@@ -580,14 +563,12 @@ describe("Navbar Scroll Behaviors", () => {
       .element(page.getByTestId("navbar"))
       .not.toHaveAttribute("data-locked")
 
-    // Now scrolling down retracts cleanly
     await scrollWindowTo(540)
     await scrollWindowTo(700)
     await expect
       .element(page.getByTestId("navbar"))
       .toHaveAttribute("data-retracted", "")
 
-    // Return to top
     await scrollWindowTo(0)
     await expect
       .element(page.getByTestId("navbar"))
@@ -602,7 +583,6 @@ describe("Navbar Scroll Behaviors", () => {
     await scrollWindowTo(320)
     expect(navbar.hasAttribute("data-retracted")).toBe(false)
 
-    // Blurring to outside button releases focus lock
     await userEvent.click(page.getByTestId("outside-before"))
     await expect
       .element(page.getByTestId("navbar"))
@@ -727,7 +707,6 @@ describe("Navbar Scroll Behaviors", () => {
     await expect.poll(() => !initialContent.hasAttribute("hidden")).toBe(true)
     await nextFrames(3)
 
-    // Start exit (data-ending-style active)
     await userEvent.click(page.getByTestId("toggle-hide"))
     expect(initialContent.hasAttribute("data-ending-style")).toBe(true)
     expect(initialContent.hasAttribute("hidden")).toBe(false)

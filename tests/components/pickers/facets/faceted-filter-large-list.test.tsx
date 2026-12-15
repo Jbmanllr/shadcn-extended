@@ -310,7 +310,6 @@ describe("FacetedFilter large-list", () => {
       "auto",
     )
 
-    // Portal axe audit in open virtualized state.
     const openAxe = await runPortalAxe(
       document.querySelector('[data-faceted-filter-part="content"]')!,
     )
@@ -340,7 +339,6 @@ describe("FacetedFilter large-list", () => {
     await nextFrames(2)
     expect(onValueChange).toHaveBeenLastCalledWith(["opt-1199"])
 
-    // Home jumps back to index 0.
     await userEvent.keyboard("{Home}")
     await nextFrames(5)
     expect(viewport.scrollTop).toBe(0)
@@ -350,7 +348,6 @@ describe("FacetedFilter large-list", () => {
     expect(firstOption).not.toBeNull()
     expect(firstOption?.hasAttribute("data-highlighted")).toBe(true)
 
-    // ArrowUp wrap-around from 0 jumps to 1199 and mounts it.
     await userEvent.keyboard("{ArrowUp}")
     await nextFrames(5)
     expect(viewport.scrollTop).toBeGreaterThan(20000)
@@ -360,7 +357,6 @@ describe("FacetedFilter large-list", () => {
     expect(wrappedLast).not.toBeNull()
     expect(wrappedLast?.hasAttribute("data-highlighted")).toBe(true)
 
-    // Jump back to 0 and test PageDown / PageUp without scrolling host window!
     await userEvent.keyboard("{Home}")
     await nextFrames(5)
     expect(window.scrollY).toBe(0)
@@ -386,7 +382,6 @@ describe("FacetedFilter large-list", () => {
     )
     expect(pagedBackOption?.hasAttribute("data-highlighted")).toBe(true)
 
-    // Scroll deep, then type a query -> scrollTop resets to 0 & aria-setsize updates to filtered count (10)!
     await userEvent.keyboard("{End}")
     await nextFrames(5)
     expect(viewport.scrollTop).toBeGreaterThan(20000)
@@ -457,11 +452,9 @@ describe("FacetedFilter large-list", () => {
     expect(firstOpt?.getAttribute("aria-setsize")).toBe("1000")
     expect(firstOpt?.getAttribute("aria-posinset")).toBe("1")
 
-    // Zero axe violations on grouped virtualized listbox!
     const axeResult = await runAxe(container)
     expect(axeResult.violations).toEqual([])
 
-    // Focus searchless listbox and use off-window virtualized typeahead ("zulu")!
     list.focus()
     await nextFrames(2)
     await userEvent.keyboard("zulu")
@@ -476,7 +469,6 @@ describe("FacetedFilter large-list", () => {
     expect(zuluOption?.textContent).toContain("Zulu Target")
     expect(zuluOption?.hasAttribute("data-highlighted")).toBe(true)
 
-    // Pressing Enter immediately toggles the off-window typeahead match!
     await userEvent.keyboard("{Enter}")
     await nextFrames(2)
     expect(onValueChange).toHaveBeenLastCalledWith(["zulu-target"])
@@ -591,7 +583,6 @@ describe("FacetedFilter large-list", () => {
     )
     await nextFrames(3)
 
-    // SelectAll is hidden while hasMore === true.
     expect(container.querySelector('[data-testid="lm-select-all"]')).toBeNull()
 
     // Single viewport container and LoadMore strictly outside role="listbox".
@@ -612,10 +603,8 @@ describe("FacetedFilter large-list", () => {
     expect(loadMoreBtn.className).toContain("any-pointer-coarse:min-h-11")
     expect(loadMoreBtn.className.split(/\s+/)).not.toContain("min-h-11")
 
-    // Axe audit before loading.
     expect((await runAxe(container)).violations).toEqual([])
 
-    // Keyboard activation on Load more button!
     loadGate.hold = true
     loadMoreBtn.focus()
     expect(document.activeElement).toBe(loadMoreBtn)
@@ -637,7 +626,6 @@ describe("FacetedFilter large-list", () => {
     loadGate.hold = false
     loadGate.resolve?.()
 
-    // Wait for page 2 arrival (options 25..49).
     await vi.waitFor(() => {
       expect(container.querySelectorAll('[role="option"]').length).toBe(50)
     })
@@ -666,7 +654,6 @@ describe("FacetedFilter large-list", () => {
       firstNewHighlighted: true,
     })
 
-    // Pressing Enter selects option 25 immediately!
     await userEvent.keyboard("{Enter}")
     await nextFrames(2)
     expect(onValueChange).toHaveBeenLastCalledWith(["opt-25"])
@@ -681,7 +668,6 @@ describe("FacetedFilter large-list", () => {
     })
     await nextFrames(4)
     expect(document.activeElement).not.toBe(input)
-    // SelectAll now appears once hasMore === false!
     expect(
       container.querySelector('[data-testid="lm-select-all"]'),
     ).not.toBeNull()
@@ -821,7 +807,6 @@ describe("FacetedFilter large-list", () => {
     )!
     expect(onLoadMoreSpy).toHaveBeenCalledTimes(0)
 
-    // Scroll to bottom -> IntersectionObserver triggers page 2 (which fails once).
     viewport.scrollTop = viewport.scrollHeight
     await vi.waitFor(() => {
       expect(
@@ -855,7 +840,6 @@ describe("FacetedFilter large-list", () => {
     await nextFrames(5)
     expect(onLoadMoreSpy).toHaveBeenCalledTimes(1)
 
-    // Clicking Retry invokes onRetryLoadMore and loads page 2 (50 items total)!
     const retryBtn = container.querySelector<HTMLButtonElement>(
       '[data-slot="faceted-filter-load-more-retry"]',
     )!
@@ -898,7 +882,6 @@ describe("FacetedFilter large-list", () => {
     await nextFrames(5)
     expect(onLoadMoreSpy).toHaveBeenCalledTimes(1)
 
-    // Missing FacetedFilterViewport fallback + dev warning test!
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
     const missingVpLoadMore = vi.fn()
     await rerender(
@@ -959,7 +942,6 @@ describe("FacetedFilter large-list", () => {
             return
           }
           if (nextAttempt === 2) {
-            // Retry succeeds -> 100 items total
             setItems((current) => [
               ...current,
               ...buildFlatOptions(50, current.length),

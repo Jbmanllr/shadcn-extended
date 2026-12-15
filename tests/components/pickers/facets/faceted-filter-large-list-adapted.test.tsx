@@ -30,7 +30,10 @@ import {
   useFacetedFilterVirtualSync,
   type FacetOption,
 } from "@/components/ui/shadcn-extended/faceted-filter"
-import { useVirtualFacetList } from "@/hooks/use-virtual-facet-list"
+import {
+  useVirtualFacetList,
+  type UseVirtualFacetListResult,
+} from "@/hooks/use-virtual-facet-list"
 import { FacetedFilterShowcase } from "../../../../apps/docs/src/playgrounds/faceted-filter-showcase"
 import {
   emulateCoarseTouch,
@@ -45,6 +48,41 @@ afterEach(async () => {
   await page.viewport(1280, 800)
   window.scrollTo(0, 0)
 })
+
+function VirtualOptions({
+  virtual,
+}: {
+  readonly virtual: UseVirtualFacetListResult
+}) {
+  return (
+    <div
+      role="presentation"
+      className="relative w-full"
+      style={{ height: virtual.totalSize }}
+    >
+      {virtual.virtualRows.map((entry) =>
+        entry.row.kind === "item" ? (
+          <div
+            key={entry.key}
+            role="presentation"
+            className="absolute inset-x-0 top-0 px-1"
+            style={{
+              transform: `translateY(${entry.start}px)`,
+              height: entry.size,
+            }}
+          >
+            <FacetedFilterItem
+              value={entry.row.item.value}
+              index={entry.row.leafIndex}
+            >
+              {entry.row.item.label}
+            </FacetedFilterItem>
+          </div>
+        ) : null,
+      )}
+    </div>
+  )
+}
 
 describe("FacetedFilter large-list adapted", () => {
   it("Scenario 5: coarse-pointer virtualized keyboard nav, typeahead, and LoadMore highlight sync keep touch hover off", async () => {
@@ -96,32 +134,7 @@ describe("FacetedFilter large-list adapted", () => {
               data-testid="coarse-kb-list"
               className="block p-0"
             >
-              <div
-                role="presentation"
-                className="relative w-full"
-                style={{ height: virtual.totalSize }}
-              >
-                {virtual.virtualRows.map((entry) =>
-                  entry.row.kind === "item" ? (
-                    <div
-                      key={entry.key}
-                      role="presentation"
-                      className="absolute inset-x-0 top-0 px-1"
-                      style={{
-                        transform: `translateY(${entry.start}px)`,
-                        height: entry.size,
-                      }}
-                    >
-                      <FacetedFilterItem
-                        value={entry.row.item.value}
-                        index={entry.row.leafIndex}
-                      >
-                        {entry.row.item.label}
-                      </FacetedFilterItem>
-                    </div>
-                  ) : null,
-                )}
-              </div>
+              <VirtualOptions virtual={virtual} />
             </FacetedFilterList>
             {showLoadMore ? <FacetedFilterLoadMore mode="load-more" /> : null}
           </FacetedFilterViewport>
@@ -175,7 +188,7 @@ describe("FacetedFilter large-list adapted", () => {
     input.focus()
     await nextFrames(2)
 
-    // 1. Real hover on coarse pointer MUST stay suppressed (option-3 must NOT highlight)
+    // Coarse pointers can still produce hover events.
     const option3 = document.querySelector<HTMLElement>(
       '[role="option"][data-faceted-filter-index="3"]',
     )!
@@ -186,7 +199,6 @@ describe("FacetedFilter large-list adapted", () => {
     await nextFrames(2)
     expect(option3.hasAttribute("data-highlighted")).toBe(false)
 
-    // 2. Hardware keyboard PageDown -> End -> Home -> PageUp highlight target options
     await userEvent.keyboard("{PageDown}")
     await expect
       .poll(() =>
@@ -231,7 +243,7 @@ describe("FacetedFilter large-list adapted", () => {
       )
       .toBe("0")
 
-    // 3. Post-LoadMore keyboard activation transfers highlight to first new item (index 60)
+    // Keyboard activation should transfer the highlight to the first newly loaded item.
     const loadMoreBtn = document.querySelector<HTMLButtonElement>(
       '[data-slot="faceted-filter-load-more-button"]',
     )!
@@ -247,7 +259,6 @@ describe("FacetedFilter large-list adapted", () => {
 
     await view.unmount()
 
-    // 4. Searchless coarse-pointer virtualized typeahead highlights target option ("Zebra Target" at index 35)
     const searchlessView = await render(
       <main className="p-4">
         <FacetedFilter
@@ -306,32 +317,7 @@ describe("FacetedFilter large-list adapted", () => {
       return (
         <FacetedFilterViewport className="h-48">
           <FacetedFilterList className="block p-0">
-            <div
-              role="presentation"
-              className="relative w-full"
-              style={{ height: virtual.totalSize }}
-            >
-              {virtual.virtualRows.map((entry) =>
-                entry.row.kind === "item" ? (
-                  <div
-                    key={entry.key}
-                    role="presentation"
-                    className="absolute inset-x-0 top-0 px-1"
-                    style={{
-                      transform: `translateY(${entry.start}px)`,
-                      height: entry.size,
-                    }}
-                  >
-                    <FacetedFilterItem
-                      value={entry.row.item.value}
-                      index={entry.row.leafIndex}
-                    >
-                      {entry.row.item.label}
-                    </FacetedFilterItem>
-                  </div>
-                ) : null,
-              )}
-            </div>
+            <VirtualOptions virtual={virtual} />
           </FacetedFilterList>
         </FacetedFilterViewport>
       )
@@ -398,7 +384,6 @@ describe("FacetedFilter large-list adapted", () => {
     expect(headerRenders).toBe(headerAfterMount)
     expect(footerRenders).toBe(footerAfterMount)
 
-    // Clear query back to empty so all items are visible
     await userEvent.clear(input)
     await nextFrames(2)
     const filteredRefsBeforeClick = seenFilteredRefs.size
@@ -517,7 +502,6 @@ describe("FacetedFilter large-list adapted", () => {
     expect(scroller.getAttribute("data-first-index")).toBe("0")
     expect(scroller.getAttribute("data-last-index")).toBe("7")
 
-    // Crossing row boundaries updates [startIndex, endIndex] cleanly.
     scroller.scrollTop = 160
     scroller.dispatchEvent(new Event("scroll"))
     await nextFrames(2)
@@ -688,32 +672,7 @@ describe("FacetedFilter large-list adapted", () => {
             data-testid="coarse-auto-list"
             className="block p-0"
           >
-            <div
-              role="presentation"
-              className="relative w-full"
-              style={{ height: virtual.totalSize }}
-            >
-              {virtual.virtualRows.map((entry) =>
-                entry.row.kind === "item" ? (
-                  <div
-                    key={entry.key}
-                    role="presentation"
-                    className="absolute inset-x-0 top-0 px-1"
-                    style={{
-                      transform: `translateY(${entry.start}px)`,
-                      height: entry.size,
-                    }}
-                  >
-                    <FacetedFilterItem
-                      value={entry.row.item.value}
-                      index={entry.row.leafIndex}
-                    >
-                      {entry.row.item.label}
-                    </FacetedFilterItem>
-                  </div>
-                ) : null,
-              )}
-            </div>
+            <VirtualOptions virtual={virtual} />
           </FacetedFilterList>
         </FacetedFilterViewport>
       )
@@ -739,7 +698,6 @@ describe("FacetedFilter large-list adapted", () => {
       })
     }
 
-    // 1. Default omitted estimateItemHeight on coarse-pointer "popover" Surface
     const autoView = await render(
       <main className="p-4">
         <FacetedFilter
@@ -774,7 +732,6 @@ describe("FacetedFilter large-list adapted", () => {
       .toBe("5")
     await autoView.unmount()
 
-    // 2. FacetedFilterShowcase VirtualFacetBody on coarse-pointer "popover" Surface (standalone + responsive)
     const showcaseView = await render(
       <main className="p-4">
         <FacetedFilterShowcase />

@@ -32,8 +32,8 @@ import {
   expectFocusRingUnclipped,
   nextFrames,
   parsePx,
-  resetEmulation,
 } from "../../../setup/browser-helpers"
+import { resetNavbarEnvironment } from "./navbar-environment"
 
 const OVERFLOW_LINKS = [
   { id: "overview", label: "Overview" },
@@ -54,13 +54,7 @@ async function scrollHorizontalTo(
   await nextFrames(frames)
 }
 
-afterEach(async () => {
-  vi.restoreAllMocks()
-  window.scrollTo({ top: 0, behavior: "instant" })
-  await resetEmulation()
-  await page.viewport(1280, 800)
-  await nextFrames(2)
-})
+afterEach(resetNavbarEnvironment)
 
 describe("Navbar overflow & collapsed rail", () => {
   it("contains edge='top' overflow at 390x844 with unclipped focus rings and aligned Nav Indicator", async () => {
@@ -208,7 +202,6 @@ describe("Navbar overflow & collapsed rail", () => {
     expect(Math.abs(indicatorY - expectedY)).toBeLessThanOrEqual(1.5)
     expect(Math.abs(indicatorW - lastRect.width)).toBeLessThanOrEqual(1.5)
 
-    // Custom NavbarIndicator also tracks horizontal scroll cleanly
     await rerender(<TopOverflowHarness customIndicator activeId="enterprise" />)
     await nextFrames(3)
     const customIndicator = page
@@ -485,7 +478,6 @@ describe("Navbar overflow & collapsed rail", () => {
       }
     }
 
-    // 1. Workbench at 390x844
     await page.viewport(390, 844)
     await nextFrames(2)
     const { rerender } = await render(
@@ -518,7 +510,6 @@ describe("Navbar overflow & collapsed rail", () => {
     )
     assertNoHorizontalLinkOverlap(wbNavbar)
 
-    // 2. Scenario #5 (bottom minimizable + accessories) at 390x844
     await rerender(
       <ResponsiveProvider>
         <NavbarPlayground
@@ -998,7 +989,6 @@ describe("Navbar overflow & collapsed rail", () => {
     const navRect = navEl.getBoundingClientRect()
     const actionsRect = actionsEl.getBoundingClientRect()
 
-    // Slots share pill width cleanly without collision
     expect(brandRect.right).toBeLessThanOrEqual(navRect.left + 1)
     expect(navRect.right).toBeLessThanOrEqual(actionsRect.left + 1)
     expect(actionsRect.right).toBeLessThanOrEqual(contentRect.right + 1)

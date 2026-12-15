@@ -419,7 +419,6 @@ describe("useNavIndicator in Chromium", () => {
       .toBe(true)
     expect(states.at(-1)?.reason).toBe("focus")
 
-    // Tab to About
     await userEvent.tab()
     const aboutLink = view
       .getByRole("link", { name: "About" })
@@ -431,7 +430,6 @@ describe("useNavIndicator in Chromium", () => {
       .toBeCloseTo(expectedAboutX, 0)
     expect(states.at(-1)?.reason).toBe("focus")
 
-    // Tab outside the list -> indicator hides
     await userEvent.tab()
     await expect
       .poll(() => list.hasAttribute("data-indicator-visible"))
@@ -452,7 +450,6 @@ describe("useNavIndicator in Chromium", () => {
     await expect.poll(() => states.at(-1)?.reason).toBe("popup")
     expect(list.hasAttribute("data-indicator-visible")).toBe(true)
 
-    // Close popup -> MutationObserver hides indicator
     await userEvent.click(view.getByTestId("toggle-popup"))
     await expect
       .poll(() => list.hasAttribute("data-indicator-visible"))
@@ -596,7 +593,6 @@ describe("useNavIndicator in Chromium", () => {
       .toBeCloseTo(expectedDocsX, 0)
     expect(states.at(-1)?.reason).toBe("active")
 
-    // hide() hides indicator; sync() restores resting active link
     await userEvent.click(view.getByTestId("btn-hide"))
     await expect
       .poll(() => list.hasAttribute("data-indicator-visible"))
@@ -606,13 +602,11 @@ describe("useNavIndicator in Chromium", () => {
       .poll(() => list.hasAttribute("data-indicator-visible"))
       .toBe(true)
 
-    // Switching to "separate" hides resting active indicator
     await userEvent.click(view.getByTestId("policy-separate"))
     await expect
       .poll(() => list.hasAttribute("data-indicator-visible"))
       .toBe(false)
 
-    // Switching to "none" stays hidden
     await userEvent.click(view.getByTestId("policy-none"))
     await nextFrames(2)
     expect(list.hasAttribute("data-indicator-visible")).toBe(false)
@@ -847,7 +841,6 @@ describe("useNavIndicator in Chromium", () => {
         .getByRole("link", { name: "Home" })
         .element() as HTMLElement
 
-      // Initial mount writes CSS vars onto <ul>
       await expect
         .poll(() => list.hasAttribute("data-indicator-visible"))
         .toBe(true)

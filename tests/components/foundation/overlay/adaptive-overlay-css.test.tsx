@@ -288,7 +288,6 @@ describe("adaptive-overlay-css zero-Drawer (#372)", () => {
       })
       .toBeNull()
 
-    // Open Sheet at mobile width, then live Surface Swap Sheet -> Dialog.
     await page.viewport(400, 760)
     await nextFrames(2)
     await page.getByTestId("open-zero-drawer-overlay").click()
@@ -296,7 +295,6 @@ describe("adaptive-overlay-css zero-Drawer (#372)", () => {
       .element(page.getByText("Zero-Drawer Adaptive Sheet"))
       .toBeVisible()
 
-    // Swap Sheet -> Dialog
     await page.viewport(1024, 760)
     await expect
       .element(page.getByText("Zero-Drawer Adaptive Dialog"))
@@ -314,7 +312,6 @@ describe("adaptive-overlay-css zero-Drawer (#372)", () => {
     await waitMs(150)
     expect(swappedEnterAnims).toBe(0)
 
-    // Swap back Dialog -> Sheet
     await page.viewport(400, 760)
     await expect
       .element(page.getByText("Zero-Drawer Adaptive Sheet"))
@@ -376,7 +373,6 @@ describe("adaptive-overlay-css zero-Drawer (#372)", () => {
     for (const modalMode of ["trap-focus", false] as const) {
       let backgroundClicks = 0
 
-      // 1. Non-modal Dialog (desktop)
       await page.viewport(1024, 760)
       const dialogMount = await render(
         <StrictMode>
@@ -409,14 +405,12 @@ describe("adaptive-overlay-css zero-Drawer (#372)", () => {
           expect(getComputedStyle(dialogOverlay).display).toBe("none")
         }
 
-        // Background remains interactive while non-modal Dialog is open.
         await page.getByTestId("background-action").click()
         expect(backgroundClicks).toBe(1)
       } finally {
         await dialogMount.unmount()
       }
 
-      // 2. Non-modal Sheet (mobile)
       await page.viewport(400, 760)
       await nextFrames(2)
       const sheetMount = await render(
@@ -450,7 +444,6 @@ describe("adaptive-overlay-css zero-Drawer (#372)", () => {
           expect(getComputedStyle(sheetOverlay).display).toBe("none")
         }
 
-        // Background remains interactive while non-modal Sheet is open.
         await page.getByTestId("background-action").click()
         expect(backgroundClicks).toBe(2)
       } finally {

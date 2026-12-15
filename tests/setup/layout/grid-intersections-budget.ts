@@ -49,7 +49,7 @@ export interface GridIntersectionsCounts {
   readonly disabledOrTeardownReads?: number | undefined
 }
 
-export interface GridIntersectionCounterRule {
+interface GridIntersectionCounterRule {
   readonly id: keyof typeof gridIntersectionCeilings
   readonly field: keyof GridIntersectionsCounts
   readonly label: string

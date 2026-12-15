@@ -170,5 +170,4 @@ If the Chromium or WebKit preflight fails locally, install the missing browser o
 - **Isolated browser smokes:** run autonomous visual checks in an isolated headless browser (e.g., headless `agent-browser` saving temporary screenshots to a scratch folder). Never hijack or interact with the user's open browser preview tab.
 - **Computed-CSS regression helpers:** assert layout and painted-style invariants in browser tests with the shared helpers in `tests/setup/browser-helpers.ts`:
   - `expectFocusRingUnclipped` — walks all ancestors up to `document.documentElement` (respecting `fixed`/`absolute` containing blocks), checks every X/Y clipping ancestor (`overflow !== "visible"`), and asserts `minClearancePx` (default `3`) clearance on each clipped axis.
-  - `expectVisuallyChecked` — verifies checked indicators paint a non-transparent computed background (catching broken attribute variants).
   - `expectCenteredVerticalSeparator` — verifies vertical `<Separator>` elements render visible height and vertical centering inside flex containers.
