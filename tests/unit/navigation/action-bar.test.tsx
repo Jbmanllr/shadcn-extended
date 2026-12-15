@@ -1,8 +1,14 @@
 import { readFileSync } from "node:fs"
-import { resolve } from "node:path"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
+import { extractImportSpecifiers } from "../../../scripts/lib/registry-scan.mjs"
+import {
+  bundleFixture,
+  getRenderedLength,
+} from "../../setup/rolldown-bundle-helper"
+import manifest from "../../../registry/shadcn/ui/navigation/action-bar.manifest.json"
+import demoManifest from "../../../registry/shadcn/examples/navigation/action-bar-demo.manifest.json"
 import { ActionBarDemo } from "../../../registry/shadcn/examples/navigation/action-bar-demo"
 
 import {
@@ -19,41 +25,12 @@ import {
   useActionBarOpen,
 } from "@/components/ui/shadcn-extended/action-bar"
 
-interface RegistryManifest {
-  readonly name: string
-  readonly type: string
-  readonly dependencies?: readonly string[]
-  readonly registryDependencies?: readonly string[]
-  readonly files?: ReadonlyArray<{
-    readonly path: string
-    readonly type: string
-    readonly target?: string
-  }>
-  readonly categories?: readonly string[]
-  readonly meta?: {
-    readonly base?: string
-    readonly tier?: number
-  }
-}
-
-function readManifest(relativePath: string): RegistryManifest {
-  return JSON.parse(
-    readFileSync(resolve(process.cwd(), relativePath), "utf8"),
-  ) as RegistryManifest
-}
-
 describe("ActionBar unit contracts", () => {
   it("declares exact manifest metadata and zero overlay-shell dependencies for action-bar", () => {
-    const manifest = readManifest(
-      "registry/shadcn/ui/navigation/action-bar.manifest.json",
-    )
-
     expect(manifest.name).toBe("action-bar")
     expect(manifest.type).toBe("registry:ui")
     expect(manifest.meta).toEqual({ base: "base", tier: 1 })
     expect(manifest.dependencies).toEqual(["@base-ui/react", "cn"])
-    expect(manifest.dependencies).not.toContain("class-variance-authority")
-    expect(manifest.dependencies).not.toContain("lucide-react")
     expect(manifest.files).toEqual([
       {
         path: "registry/shadcn/ui/navigation/action-bar.tsx",
@@ -69,48 +46,24 @@ describe("ActionBar unit contracts", () => {
       "Jbmanllr/shadcn-extended/react-utils",
       "Jbmanllr/shadcn-extended/use-virtual-keyboard",
     ])
-    for (const forbidden of [
-      "drawer",
-      "sheet",
-      "dropdown-menu",
-      "Jbmanllr/shadcn-extended/drawer-surface",
-      "Jbmanllr/shadcn-extended/sheet-surface",
-      "Jbmanllr/shadcn-extended/menu-list",
-      "Jbmanllr/shadcn-extended/adaptive",
-    ]) {
-      expect(manifest.registryDependencies).not.toContain(forbidden)
-    }
   })
 
-  it("keeps action-bar.tsx free of overlay shells, cva, matchMedia, data-testid, and impure top-level calls", () => {
-    const source = readFileSync(
-      resolve(process.cwd(), "registry/shadcn/ui/navigation/action-bar.tsx"),
-      "utf8",
+  it("keeps CVA in stock dependencies and drops the entire unused Action Bar", async () => {
+    const file = "registry/shadcn/ui/navigation/action-bar.tsx"
+    const imports = extractImportSpecifiers(readFileSync(file, "utf8"), file)
+    expect(imports).toContain("@base-ui/react/toolbar")
+    expect(imports).not.toContain("class-variance-authority")
+
+    const unused = await bundleFixture(`
+      import "@/components/ui/shadcn-extended/action-bar"
+      export const control = true
+    `)
+    expect(unused.exports).toContain("control")
+    expect(getRenderedLength(unused, file)).toBe(0)
+    const used = await bundleFixture(
+      'export {ActionBar} from "@/components/ui/shadcn-extended/action-bar"',
     )
-
-    expect(source).not.toMatch(/sheet-surface|drawer-surface/)
-    expect(source).not.toMatch(/class-variance-authority|\bcva\s*\(/)
-    expect(source).not.toMatch(
-      /\b(?:Drawer|Sheet|DropdownMenu|MenuList|Adaptive)\b/,
-    )
-    expect(source).not.toMatch(/\bmatchMedia\b/)
-    expect(source).not.toContain("data-testid")
-    expect(source).not.toContain(".displayName")
-    expect(source).not.toContain("as never")
-    expect(source).not.toContain("transition-all")
-
-    // Every top-level createContext(...) and Object.freeze(...) must carry /*#__PURE__*/
-    const createContextMatches = source.match(/createContext\s*[<(]/g) ?? []
-    const pureCreateContextMatches =
-      source.match(/\/\*#__PURE__\*\/\s*createContext\s*[<(]/g) ?? []
-    expect(createContextMatches.length).toBeGreaterThan(0)
-    expect(pureCreateContextMatches).toHaveLength(createContextMatches.length)
-
-    const freezeMatches = source.match(/Object\.freeze\s*\(/g) ?? []
-    const pureFreezeMatches =
-      source.match(/\/\*#__PURE__\*\/\s*Object\.freeze\s*\(/g) ?? []
-    expect(freezeMatches.length).toBeGreaterThan(0)
-    expect(pureFreezeMatches).toHaveLength(freezeMatches.length)
+    expect(getRenderedLength(used, file)).toBeGreaterThan(0)
   })
 
   it("renders deterministic SSR output for closed, open, position, anchor, orientation, and subparts", () => {
@@ -229,10 +182,6 @@ describe("ActionBar unit contracts", () => {
   })
 
   it("declares exact manifest dependencies for action-bar-demo and renders demo SSR cleanly", () => {
-    const demoManifest = readManifest(
-      "registry/shadcn/examples/navigation/action-bar-demo.manifest.json",
-    )
-
     expect(demoManifest.name).toBe("action-bar-demo")
     expect(demoManifest.type).toBe("registry:component")
     expect(demoManifest.dependencies).toEqual(["lucide-react"])

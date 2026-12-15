@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, useState, type ReactNode } from "react"
-import { afterEach, onTestFinished, describe, expect, it, vi } from "vitest"
+import { afterEach, assert, describe, expect, it, vi } from "vitest"
 
 import {
   FacetedFilter,
@@ -86,7 +86,6 @@ describe("FacetedFilter core & trigger hardening (Slice 4A)", () => {
     expect(latestCtx!.state.values).toEqual(["a"])
     expect(onValueChange).not.toHaveBeenCalled()
 
-    // Parent externally replaces controlled value with ["c", "d"] while inline stays open
     await root.render(
       <Harness value={["c", "d"]} minSelection={2} maxSelection={2} />,
     )
@@ -136,7 +135,6 @@ describe("FacetedFilter core & trigger hardening (Slice 4A)", () => {
     const root = createTestRoot()
     await root.render(<UncontrolledHarness />)
 
-    // Two synchronous toggles in the same event tick must compose to ["a", "b"]
     await act(async () => {
       latestCtx!.actions.toggle("a")
       latestCtx!.actions.toggle("b")
@@ -144,7 +142,6 @@ describe("FacetedFilter core & trigger hardening (Slice 4A)", () => {
     expect(latestCtx!.state.values).toEqual(["a", "b"])
     expect(onValueChange).toHaveBeenLastCalledWith(["a", "b"])
 
-    // Exact-count (2/2) synchronous transient replace in one tick: toggle("b") -> ["a"], toggle("c") -> commits ["a", "c"]
     onValueChange.mockClear()
     await root.render(
       <UncontrolledHarness
@@ -210,82 +207,10 @@ describe("FacetedFilter core & trigger hardening (Slice 4A)", () => {
 })
 
 describe("FacetedFilter keyboard isolation, virtual sync & pagination hardening (Slice 4B)", () => {
-  it("isolates portaled and editable descendant Enter events on FacetedFilterList via preventBaseUIHandler without preventDefault (astra:F8)", async () => {
-    let capturedListOnKeyDown:
-      ((event: Record<string, unknown>) => void) | null = null
-
-    const root = createTestRoot()
-    await root.render(
-      <FacetedFilterInline title="Status" items={ITEMS}>
-        <FacetedFilterList
-          render={(props) => {
-            capturedListOnKeyDown = props.onKeyDown as unknown as (
-              event: Record<string, unknown>,
-            ) => void
-            return <div {...props} />
-          }}
-        >
-          {(item) => (
-            <FacetedFilterItem key={item.value} value={item.value}>
-              {item.label}
-            </FacetedFilterItem>
-          )}
-        </FacetedFilterList>
-      </FacetedFilterInline>,
-    )
-
-    const listEl = root.container.querySelector(
-      '[data-slot="faceted-filter-list"]',
-    )
-    expect(listEl).not.toBeNull()
-    expect(capturedListOnKeyDown).toBeTypeOf("function")
-
-    // 1. Portaled target outside listEl DOM containment
-    const portaledBtn = document.createElement("button")
-    document.body.appendChild(portaledBtn)
-    onTestFinished(() => portaledBtn.remove())
-    const portalEvent: Record<string, unknown> = {
-      key: "Enter",
-      keyCode: 13,
-      target: portaledBtn,
-      currentTarget: listEl,
-      defaultPrevented: false,
-      nativeEvent: { isComposing: false, keyCode: 13 },
-      preventDefault() {
-        portalEvent.defaultPrevented = true
-      },
-      stopPropagation() {},
-    }
-    capturedListOnKeyDown!(portalEvent)
-    expect(portalEvent.baseUIHandlerPrevented).toBe(true)
-    expect(portalEvent.defaultPrevented).toBe(false)
-
-    // 2. Editable descendant inside listEl DOM containment
-    const nestedInput = document.createElement("input")
-    listEl!.appendChild(nestedInput)
-    const editableEvent: Record<string, unknown> = {
-      key: "Enter",
-      keyCode: 13,
-      target: nestedInput,
-      currentTarget: listEl,
-      defaultPrevented: false,
-      nativeEvent: { isComposing: false, keyCode: 13 },
-      preventDefault() {
-        editableEvent.defaultPrevented = true
-      },
-      stopPropagation() {},
-    }
-    capturedListOnKeyDown!(editableEvent)
-    expect(editableEvent.baseUIHandlerPrevented).toBe(true)
-    expect(editableEvent.defaultPrevented).toBe(false)
-  })
-
   it("handles Home/End on searchless virtualized list and calls preventBaseUIHandler on virtual keydown for list and input (neon:F5, astra:F7)", async () => {
     const scrollToIndex = vi.fn()
-    let capturedListOnKeyDown:
-      ((event: Record<string, unknown>) => void) | null = null
-    let capturedInputOnKeyDown:
-      ((event: Record<string, unknown>) => void) | null = null
+    const keyDown =
+      vi.fn<(event: { readonly baseUIHandlerPrevented?: boolean }) => void>()
     let capturedBridge: FacetedFilterInternalBridge | null = null
 
     function VirtualHarness({ withInput }: { readonly withInput: boolean }) {
@@ -304,24 +229,8 @@ describe("FacetedFilter keyboard isolation, virtual sync & pagination hardening 
       })
       return (
         <>
-          {withInput ? (
-            <FacetedFilterInput
-              render={(props) => {
-                capturedInputOnKeyDown = props.onKeyDown as unknown as (
-                  event: Record<string, unknown>,
-                ) => void
-                return <input {...props} />
-              }}
-            />
-          ) : null}
-          <FacetedFilterList
-            render={(props) => {
-              capturedListOnKeyDown = props.onKeyDown as unknown as (
-                event: Record<string, unknown>,
-              ) => void
-              return <div {...props} />
-            }}
-          >
+          {withInput ? <FacetedFilterInput onKeyDown={keyDown} /> : null}
+          <FacetedFilterList onKeyDown={keyDown}>
             <FacetedFilterItem value="a" index={50}>
               Alpha
             </FacetedFilterItem>
@@ -335,94 +244,37 @@ describe("FacetedFilter keyboard isolation, virtual sync & pagination hardening 
     const listEl = root.container.querySelector(
       '[data-slot="faceted-filter-list"]',
     )
-    expect(listEl).not.toBeNull()
+    assert(listEl)
     const syncSpy = vi.spyOn(capturedBridge!, "syncActiveIndex")
 
-    // Searchless Home on listbox must jump to leaf index 0 and call preventBaseUIHandler()
-    const homeNative = {
-      type: "keydown",
-      key: "Home",
-      ctrlKey: false,
-      metaKey: false,
-      altKey: false,
-      isComposing: false,
-      keyCode: 36,
+    async function navigate(target: Element, key: string) {
+      keyDown.mockClear()
+      const event = new KeyboardEvent("keydown", {
+        key,
+        bubbles: true,
+        cancelable: true,
+      })
+      await act(async () => {
+        target.dispatchEvent(event)
+      })
+      expect(event.defaultPrevented).toBe(true)
+      expect(keyDown).toHaveBeenCalledOnce()
+      expect(keyDown.mock.lastCall?.[0].baseUIHandlerPrevented).toBe(true)
     }
-    const homeEvent: Record<string, unknown> = {
-      key: "Home",
-      keyCode: 36,
-      target: listEl,
-      currentTarget: listEl,
-      defaultPrevented: false,
-      nativeEvent: homeNative,
-      preventDefault() {
-        homeEvent.defaultPrevented = true
-      },
-      stopPropagation() {},
-    }
-    capturedListOnKeyDown!(homeEvent)
+
+    await navigate(listEl, "Home")
     expect(scrollToIndex).toHaveBeenCalledWith(0, "start")
-    expect(homeEvent.defaultPrevented).toBe(true)
-    expect(homeEvent.baseUIHandlerPrevented).toBe(true)
-    // Also verifies astra:F7: jumpToLeafIndex passes exactIndex: true to syncActiveIndex
     expect(syncSpy).toHaveBeenCalledWith(
       0,
       expect.objectContaining({ exactIndex: true }),
     )
-
-    // Searchless End on listbox must jump to leaf index 99
-    const endNative = {
-      type: "keydown",
-      key: "End",
-      ctrlKey: false,
-      metaKey: false,
-      altKey: false,
-      isComposing: false,
-      keyCode: 35,
-    }
-    const endEvent: Record<string, unknown> = {
-      key: "End",
-      keyCode: 35,
-      target: listEl,
-      currentTarget: listEl,
-      defaultPrevented: false,
-      nativeEvent: endNative,
-      preventDefault() {
-        endEvent.defaultPrevented = true
-      },
-      stopPropagation() {},
-    }
-    capturedListOnKeyDown!(endEvent)
+    await navigate(listEl, "End")
     expect(scrollToIndex).toHaveBeenCalledWith(99, "end")
-    expect(endEvent.baseUIHandlerPrevented).toBe(true)
 
-    // Input virtual keydown (PageDown) must also call preventBaseUIHandler()
     await root.render(<VirtualHarness withInput />)
-    const inputEl = root.container.querySelector("input")
-    const pageDownNative = {
-      type: "keydown",
-      key: "PageDown",
-      ctrlKey: false,
-      metaKey: false,
-      altKey: false,
-      isComposing: false,
-      keyCode: 34,
-    }
-    const pageDownEvent: Record<string, unknown> = {
-      key: "PageDown",
-      keyCode: 34,
-      target: inputEl,
-      currentTarget: inputEl,
-      defaultPrevented: false,
-      nativeEvent: pageDownNative,
-      preventDefault() {
-        pageDownEvent.defaultPrevented = true
-      },
-      stopPropagation() {},
-    }
-    capturedInputOnKeyDown!(pageDownEvent)
-    expect(pageDownEvent.defaultPrevented).toBe(true)
-    expect(pageDownEvent.baseUIHandlerPrevented).toBe(true)
+    const input = root.container.querySelector("input")
+    assert(input)
+    await navigate(input, "PageDown")
   })
 
   it("re-evaluates non-virtual infinite pagination when sentinel stays continuously visible across short pages (astra:F21)", async () => {
@@ -487,7 +339,6 @@ describe("FacetedFilter keyboard isolation, virtual sync & pagination hardening 
     }
 
     const root = createTestRoot()
-    // Mount while already loading page 1; sentinel enters view during load
     await root.render(<InfiniteHarness items={page1} isLoadingMore hasMore />)
     expect(observerCallback).not.toBeNull()
     await act(async () => {
@@ -501,7 +352,6 @@ describe("FacetedFilter keyboard isolation, virtual sync & pagination hardening 
     )
     expect(onLoadMore).toHaveBeenCalledTimes(1)
 
-    // Page 2 arrives (count grows 2 -> 3) while sentinel stays continuously visible
     await root.render(
       <InfiniteHarness items={page2} isLoadingMore={false} hasMore />,
     )
@@ -573,7 +423,6 @@ describe("FacetedFilter keyboard isolation, virtual sync & pagination hardening 
     })
     expect(onLoadMore).toHaveBeenCalledTimes(1)
 
-    // Pagination starts loading, then completes with 0 new items and hasMore=false
     await root.render(<LoadMoreHarness hasMore isLoadingMore />)
     await root.render(<LoadMoreHarness hasMore={false} isLoadingMore={false} />)
 

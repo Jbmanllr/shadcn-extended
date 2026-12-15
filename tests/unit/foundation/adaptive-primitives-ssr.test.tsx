@@ -48,7 +48,6 @@ describe("Brick 1 SSR semantics (<Adaptive>, <ByInput>, useBreakpointValue)", ()
       ),
     ).toBe("")
 
-    // Preserves falsy valid ReactNode values like 0
     expect(renderToString(<Adaptive base={0} />)).toBe("0")
 
     // Single mounted branch guarantees zero duplicate form field names in SSR HTML
@@ -135,12 +134,10 @@ describe("Brick 1 SSR semantics (<Adaptive>, <ByInput>, useBreakpointValue)", ()
       )
     }
 
-    // Default: md + fine
     expect(renderToString(<TwoAxisLayout />)).toBe(
       "<span>Wide Fine Mouse</span>",
     )
 
-    // Tablet: wide (md) + coarse touch
     expect(
       renderToString(
         <ResponsiveProvider ssrBreakpoint="md" ssrInputCapability="coarse">
@@ -149,7 +146,6 @@ describe("Brick 1 SSR semantics (<Adaptive>, <ByInput>, useBreakpointValue)", ()
       ),
     ).toBe("<span>Wide Coarse Touch</span>")
 
-    // Phone: compact (base) + coarse touch
     expect(
       renderToString(
         <ResponsiveProvider ssrBreakpoint="base" inputCapability="coarse">
@@ -158,7 +154,6 @@ describe("Brick 1 SSR semantics (<Adaptive>, <ByInput>, useBreakpointValue)", ()
       ),
     ).toBe("<span>Compact Stacked</span>")
 
-    // Omitted ByInput branch renders empty
     expect(renderToString(<ByInput coarse={<span>Touch Only</span>} />)).toBe(
       "",
     )
@@ -172,75 +167,71 @@ describe("Brick 1 SSR semantics (<Adaptive>, <ByInput>, useBreakpointValue)", ()
   })
 
   it("enforces compile-time rejection of children, ssr='css', and unknown Breakpoint props", () => {
-    // Type-only compile-time assertions (never executed at runtime)
-    const _compileTimeGuards = () => {
-      const validAdaptive = <Adaptive base={<span>A</span>} md={null} />
-      const validAdaptiveWithOverlay = (
-        <Adaptive
-          overlay={{ swapPhase: "idle" }}
-          base={<span>A</span>}
-          md={<span>B</span>}
-        />
-      )
-      const validSurface = (
-        <Adaptive.Surface
-          overlay={{ swapPhase: "idle", surface: "dropdown" }}
-          drawer={<span>Drawer</span>}
-          fallback={<span>Menu</span>}
-        />
-      )
-      const unresolved = (
-        <Adaptive.Surface
-          // @ts-expect-error Surface requires the controller's committed Surface
-          overlay={{ swapPhase: "idle" }}
-          drawer={<span />}
-          fallback={<span />}
-        />
-      )
-      const missingFallback = (
+    const validAdaptive = <Adaptive base={<span>A</span>} md={null} />
+    const validAdaptiveWithOverlay = (
+      <Adaptive
+        overlay={{ swapPhase: "idle" }}
+        base={<span>A</span>}
+        md={<span>B</span>}
+      />
+    )
+    const validSurface = (
+      <Adaptive.Surface
+        overlay={{ swapPhase: "idle", surface: "dropdown" }}
+        drawer={<span>Drawer</span>}
+        fallback={<span>Menu</span>}
+      />
+    )
+    void (
+      <Adaptive.Surface
+        // @ts-expect-error Surface requires the controller's committed Surface
+        overlay={{ swapPhase: "idle" }}
+        drawer={<span />}
+        fallback={<span />}
+      />
+    )
+    void (
+      (
         // @ts-expect-error Surface requires a live fallback when the Drawer is inactive
         <Adaptive.Surface
           overlay={{ swapPhase: "idle", surface: "drawer" }}
           drawer={<span />}
         />
       )
-      const validByInput = <ByInput fine={<span>F</span>} coarse={null} />
+    )
+    const validByInput = <ByInput fine={<span>F</span>} coarse={null} />
 
-      const badOverlayPhase = (
-        <Adaptive
-          // @ts-expect-error Adaptive rejects invalid overlay.swapPhase literal
-          overlay={{ swapPhase: "bogus" }}
-          base={<span>A</span>}
-          md={<span>B</span>}
-        />
-      )
+    void (
+      <Adaptive
+        // @ts-expect-error Adaptive rejects invalid overlay.swapPhase literal
+        overlay={{ swapPhase: "bogus" }}
+        base={<span>A</span>}
+        md={<span>B</span>}
+      />
+    )
 
-      // @ts-expect-error Adaptive forbids children
-      const badChildren = <Adaptive base={<span>A</span>}>nope</Adaptive>
+    // @ts-expect-error Adaptive forbids children
+    void (<Adaptive base={<span>A</span>}>nope</Adaptive>)
 
-      // @ts-expect-error Adaptive forbids ssr="css"
-      const badSsrCss = <Adaptive ssr="css" base={<span>A</span>} />
+    // @ts-expect-error Adaptive forbids ssr="css"
+    void (<Adaptive ssr="css" base={<span>A</span>} />)
 
-      // @ts-expect-error Adaptive forbids unknown Breakpoint prop by default
-      const badBreakpoint = <Adaptive bogus={<span>X</span>} />
+    // @ts-expect-error Adaptive forbids unknown Breakpoint prop by default
+    void (<Adaptive bogus={<span>X</span>} />)
 
-      // @ts-expect-error ByInput forbids children
-      const badByInputChildren = <ByInput fine={<span>F</span>}>nope</ByInput>
+    // @ts-expect-error ByInput forbids children
+    void (<ByInput fine={<span>F</span>}>nope</ByInput>)
 
-      return [
-        validAdaptive,
-        validAdaptiveWithOverlay,
-        validSurface,
-        unresolved,
-        missingFallback,
-        validByInput,
-        badOverlayPhase,
-        badChildren,
-        badSsrCss,
-        badBreakpoint,
-        badByInputChildren,
-      ]
-    }
-    expect(typeof _compileTimeGuards).toBe("function")
+    const markup = renderToString(
+      <ResponsiveProvider ssrBreakpoint="base" inputCapability="fine">
+        {validAdaptive}
+        {validAdaptiveWithOverlay}
+        {validSurface}
+        {validByInput}
+      </ResponsiveProvider>,
+    )
+    expect(markup).toBe(
+      "<span>A</span><span>A</span><span>Menu</span><span>F</span>",
+    )
   })
 })

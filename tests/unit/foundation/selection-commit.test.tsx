@@ -500,24 +500,20 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
     renderToString(<Probe />)
     expect(captured).not.toBeNull()
 
-    // Invalid draft with explicit { close: true } must NOT commit or close.
     captured!.actions.select("invalid", { close: true })
     expect(onValueChange).not.toHaveBeenCalled()
     expect(requestClose).not.toHaveBeenCalled()
 
-    // Valid draft with explicit { close: false } commits without closing.
     captured!.actions.select("09:00", { close: false })
     expect(onValueChange).toHaveBeenCalledTimes(1)
     expect(onValueChange).toHaveBeenLastCalledWith("09:00")
     expect(requestClose).not.toHaveBeenCalled()
 
-    // Valid draft with 1-arg call inherits closeOnImmediateSelect: true.
     captured!.actions.select("10:00")
     expect(onValueChange).toHaveBeenCalledTimes(2)
     expect(onValueChange).toHaveBeenLastCalledWith("10:00")
     expect(requestClose).toHaveBeenCalledTimes(1)
 
-    // Valid draft with explicit { close: true } commits and closes.
     captured!.actions.select("11:00", { close: true })
     expect(onValueChange).toHaveBeenCalledTimes(3)
     expect(onValueChange).toHaveBeenLastCalledWith("11:00")
@@ -587,7 +583,6 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
       hasDirtyPendingInput: () => false,
     })
 
-    // Exact meta keys stay untouched after registration.
     expect(Object.keys(captured!.meta)).toEqual(["activeSurface", "edge"])
     expect(captured!.hasRegisteredPendingInputs()).toBe(true)
     expect(captured!.hasDirtyPendingInputs()).toBe(true)
@@ -615,7 +610,6 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
     expect(onValueChange).toHaveBeenLastCalledWith("14:30")
     expect(requestClose).toHaveBeenCalledTimes(1)
 
-    // discard() and setCommittedValue() invoke discardPendingInput() across all registered inputs.
     captured!.actions.discard()
     expect(discard1).toHaveBeenCalledTimes(1)
     expect(discard2).toHaveBeenCalledTimes(1)
@@ -624,7 +618,6 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
     expect(discard1).toHaveBeenCalledTimes(2)
     expect(discard2).toHaveBeenCalledTimes(2)
 
-    // Consumer onOpenChange veto prevents discarding draft or pending inputs.
     captured!.actions.select("16:00", { close: false })
     const vetoDetails = makeDetails("trigger-press")
     captured!.handleOpenChange(false, vetoDetails, (_open, details) => {
@@ -634,7 +627,6 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
     expect(discard1).toHaveBeenCalledTimes(2)
     expect(onCancel).not.toHaveBeenCalled()
 
-    // Unvetoed close discards draft + pending inputs and notifies onCancel.
     const allowDetails = makeDetails("trigger-press")
     captured!.handleOpenChange(false, allowDetails, () => {})
     expect(allowDetails.isCanceled).toBe(false)
@@ -733,7 +725,6 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
       if (shouldReject) {
         return false
       }
-      // Re-entrant override when next === "14:00"
       if (next === "14:00") {
         captured!.setCommittedValue("14:30")
       }
@@ -803,7 +794,6 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
       discardPendingInput: discardInput,
     })
 
-    // Stage a draft and fire a dismissal request while controlled open remains true
     captured!.actions.select("15:00")
     const escapeDetails = makeDetails("escape-key")
     captured!.handleOpenChange(false, escapeDetails, () => {})
@@ -1242,7 +1232,6 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
     const listener = vi.fn()
     const unsubscribe = guard.subscribe(listener)
 
-    // 0 -> 1 notifies once
     const unregister1 = captured!.registerPendingInput({
       flushPendingInput: () => true,
       discardPendingInput: () => {},
@@ -1252,7 +1241,6 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
     expect(guard.getServerSnapshot()).toBe(false)
     expect(listener).toHaveBeenCalledTimes(1)
 
-    // 1 -> 2 does NOT notify
     const unregister2 = captured!.registerPendingInput({
       flushPendingInput: () => true,
       discardPendingInput: () => {},
@@ -1260,22 +1248,18 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
     expect(guard.getSnapshot()).toBe(true)
     expect(listener).toHaveBeenCalledTimes(1)
 
-    // 2 -> 1 does NOT notify
     unregister1()
     expect(guard.getSnapshot()).toBe(true)
     expect(listener).toHaveBeenCalledTimes(1)
 
-    // 1 -> 0 notifies once
     unregister2()
     expect(guard.getSnapshot()).toBe(false)
     expect(guard.hasRegisteredPendingInputs()).toBe(false)
     expect(listener).toHaveBeenCalledTimes(2)
 
-    // Idempotent duplicate unregister does NOT notify
     unregister2()
     expect(listener).toHaveBeenCalledTimes(2)
 
-    // Unsubscribed listener receives no further notifications
     unsubscribe()
     const unregister3 = captured!.registerPendingInput({
       flushPendingInput: () => true,

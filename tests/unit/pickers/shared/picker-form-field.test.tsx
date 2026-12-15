@@ -20,7 +20,6 @@ describe("PickerFieldIsolation", () => {
       </Field.Root>,
     )
 
-    // Zero extra DOM wrapper between data-wrapper="input-group" and <input>
     expect(html).toMatch(/<div data-wrapper="input-group"><input /)
     const inputTag =
       html.match(/<input[^>]*data-testid="inner-search"[^>]*>/)?.[0] ?? ""
@@ -109,7 +108,6 @@ describe("PickerFormField", () => {
       ),
     ).not.toContain("<input")
 
-    // Direct Field.Root name + invalid inheritance on single proxy
     const directInvalidHtml = renderToString(
       <Field.Root name="meetingTime" invalid>
         <PickerFormField value="09:00" />
@@ -124,7 +122,6 @@ describe("PickerFormField", () => {
     expect(directInvalidTag).toContain('data-invalid=""')
     expect(directInvalidTag).toContain('value="09:00"')
 
-    // Direct Field.Root disabled inheritance on single proxy
     const directDisabledHtml = renderToString(
       <Field.Root name="meetingTime" disabled>
         <PickerFormField value="09:00" />

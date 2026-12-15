@@ -118,7 +118,6 @@ describe("scroll-state-store fundamentals", () => {
       maxScroll: 1200,
     })
 
-    // Teardown only after the last subscriber unsubscribes.
     unsubA()
     unsubA() // Idempotent
     expect(win.removeCalls).toBe(0)
@@ -127,7 +126,6 @@ describe("scroll-state-store fundamentals", () => {
     win.dispatchScroll()
     expect(raf.pendingCount).toBe(1)
 
-    // Unsubscribing last subscriber cancels pending rAF and removes listener.
     unsubB()
     expect(win.removeCalls).toBe(1)
     expect(win.activeListenerCount).toBe(0)
@@ -352,7 +350,6 @@ describe("scroll-state-store discrete engine (thresholds, direction, retraction,
     expect(controller.getSnapshot().direction).toBe("up")
     expect(onChange).toHaveBeenCalledTimes(2)
 
-    // Reaching y = 0 resets direction to idle.
     win.scrollY = 0
     win.dispatchScroll()
     raf.flushNext(144)
@@ -432,7 +429,6 @@ describe("scroll-state-store discrete engine (thresholds, direction, retraction,
     raf.flushNext(2080)
     expect(controller.getSnapshot().retracted).toBe(false)
 
-    // Retract again with fast downward scroll, then engage locked: true.
     win.scrollY = 1200
     win.dispatchScroll()
     raf.flushNext(2090)
@@ -445,7 +441,6 @@ describe("scroll-state-store discrete engine (thresholds, direction, retraction,
     raf.flushNext(2122)
     expect(controller.getSnapshot().retracted).toBe(true)
 
-    // Locking immediately forces retracted: false and resets accumulators.
     controller.sync({
       enabled: true,
       threshold: false,
@@ -461,7 +456,6 @@ describe("scroll-state-store discrete engine (thresholds, direction, retraction,
     })
     expect(controller.getSnapshot().retracted).toBe(false)
 
-    // Scrolling down 100px while locked stays unretracted and does not accumulate pending delta.
     win.scrollY = 640
     win.dispatchScroll()
     raf.flushNext(2138)
@@ -547,7 +541,6 @@ describe("scroll-state-store discrete engine (thresholds, direction, retraction,
       onProgress: (metrics) => received.push(metrics),
     })
 
-    // Initial sync reports velocity === 0.
     expect(received[0]?.velocity).toBe(0)
 
     // Scroll slowly down to y = 100 across 16ms frames (4px/frame = 0.25 px/ms < 0.5) -> stays revealed.
@@ -560,7 +553,6 @@ describe("scroll-state-store discrete engine (thresholds, direction, retraction,
     }
     expect(controller.getSnapshot().retracted).toBe(false)
 
-    // Zero-displacement frame reports velocity === 0.
     t += 16
     win.dispatchScroll()
     raf.flushNext(t)
@@ -702,13 +694,11 @@ describe("scroll-state-store landmarks pooling, pure IO fast-path, cssVars, and 
     ])
     expect(controllerA.getSnapshot().activeLandmark).toBe("pricing")
 
-    // Disposing controllerA keeps defaultPool alive for controllerB, but disconnects offsetPool.
     controllerA.dispose()
     expect(offsetPool.disconnected).toBe(true)
     expect(defaultPool.disconnected).toBe(false)
     expect(defaultPool.observed.has(heroEl)).toBe(true)
 
-    // Disposing controllerB disconnects defaultPool cleanly.
     controllerB.dispose()
     expect(defaultPool.disconnected).toBe(true)
   })
@@ -738,20 +728,17 @@ describe("scroll-state-store landmarks pooling, pure IO fast-path, cssVars, and 
       },
     })
 
-    // Initial attachment writes --header-scroll-progress: "0" once and never writes --header-scroll-y.
     expect(host.props.get("--header-scroll-progress")).toBe("0")
     expect(host.props.has("--header-scroll-y")).toBe(false)
     expect(host.setCalls).toHaveLength(1)
     expect(onChange).toHaveBeenCalledTimes(0)
 
-    // Scroll to 100 -> progress 0.5
     win.scrollY = 100
     win.dispatchScroll()
     raf.flushNext(16)
     expect(host.props.get("--header-scroll-progress")).toBe("0.5")
     expect(host.setCalls).toHaveLength(2)
 
-    // Scroll to 200 (end) -> progress 1
     win.scrollY = 200
     win.dispatchScroll()
     raf.flushNext(32)
@@ -771,7 +758,6 @@ describe("scroll-state-store landmarks pooling, pure IO fast-path, cssVars, and 
     expect(host.setCalls).toHaveLength(3)
     expect(onChange).toHaveBeenCalledTimes(0)
 
-    // Dispose removes written property cleanly via removeProperty.
     controller.dispose()
     expect(host.removeCalls).toContain("--header-scroll-progress")
     expect(host.props.size).toBe(0)

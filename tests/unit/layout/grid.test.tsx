@@ -37,81 +37,32 @@ import {
   bundleFixture,
   findActiveModulesMatching,
 } from "../../setup/rolldown-bundle-helper"
+import { checkCssMirrors } from "./css-mirrors"
+import { inspectGridMarkup } from "./grid-markup"
 
 const GRID_DIR = path.join(ROOT_DIR, "registry/shadcn/ui/layout/grid")
 const GRID_MANIFEST_REL = "registry/shadcn/ui/layout/grid/grid.manifest.json"
 const GRID_MANIFEST_PATH = path.join(ROOT_DIR, GRID_MANIFEST_REL)
 
-interface GridMarkupCounts {
-  readonly gridHosts: number
-  readonly scopeWrappers: number
-  readonly verticalGuides: number
-  readonly horizontalGuides: number
-  readonly totalGuides: number
-  readonly gutterRefs: number
-  readonly cornerMarks: number
-  readonly edgeWrappers: number
-  readonly cutElements: number
-  readonly markElements: number
-}
-
 function countGridMarkup(
   html: string,
   expectedHosts: number,
   expectedCells: number,
-): GridMarkupCounts {
-  const openTags = [...html.matchAll(/<([a-z][a-z0-9-]*)\b([^>]*)>/gi)]
-  const gridHosts = openTags.filter((m) =>
-    /\bdata-slot="grid"/.test(m[2] ?? ""),
-  ).length
-  const scopeWrappers = openTags.filter((m) =>
-    /\bdata-slot="grid-scope"/.test(m[2] ?? ""),
-  ).length
-  const guideTags = openTags.filter((m) =>
-    /\bdata-slot="grid-guide"/.test(m[2] ?? ""),
-  )
-  const verticalGuides = guideTags.filter((m) =>
-    /\bdata-axis="vertical"/.test(m[2] ?? ""),
-  ).length
-  const horizontalGuides = guideTags.filter((m) =>
-    /\bdata-axis="horizontal"/.test(m[2] ?? ""),
-  ).length
-  const gutterRefs = openTags.filter((m) =>
-    /\bdata-grid-gutter\b/.test(m[2] ?? ""),
-  ).length
-  const cornerMarks = openTags.filter((m) =>
-    /\bdata-slot="corner-marks"/.test(m[2] ?? ""),
-  ).length
-  const cutElements = openTags.filter((m) =>
-    /\bdata-slot="grid-cut"/.test(m[2] ?? ""),
-  ).length
-  const markElements = openTags.filter((m) =>
-    /\bdata-slot="grid-mark"/.test(m[2] ?? ""),
-  ).length
-
-  const accountedElements =
-    gridHosts +
-    scopeWrappers +
+) {
+  const counts = inspectGridMarkup(html)
+  expect(counts.gridHosts).toBe(expectedHosts)
+  const accounted =
+    counts.gridHosts +
+    counts.scopeWrappers +
     expectedCells +
-    guideTags.length +
-    gutterRefs +
-    cornerMarks +
-    cutElements +
-    markElements
-  const edgeWrappers = Math.max(0, openTags.length - accountedElements)
-
-  expect(gridHosts).toBe(expectedHosts)
+    counts.totalGuides +
+    counts.gutterRefs +
+    counts.cornerMarks +
+    counts.cutElements +
+    counts.markElements
   return {
-    gridHosts,
-    scopeWrappers,
-    verticalGuides,
-    horizontalGuides,
-    totalGuides: guideTags.length,
-    gutterRefs,
-    cornerMarks,
-    edgeWrappers,
-    cutElements,
-    markElements,
+    ...counts,
+    edgeWrappers: Math.max(0, counts.totalElements - accounted),
   }
 }
 
@@ -211,7 +162,6 @@ describe("Grid SSR markup, polymorphism, placement, and validation", () => {
     expect(interactiveHtml).toContain('type="reset"')
     expect(interactiveHtml).toContain("disabled")
 
-    // Untyped anchor missing href leaves destination unset
     const untypedAnchor = renderToStaticMarkup(
       <Grid columns={1}>
         <GridCell {...({ as: "a" } as object)}>No destination</GridCell>
@@ -222,7 +172,6 @@ describe("Grid SSR markup, polymorphism, placement, and validation", () => {
     )
     expect(untypedAnchor).not.toContain("href=")
 
-    // Untyped unsupported host falls back safely to <div>
     const badHost = renderToStaticMarkup(
       <Grid {...({ as: "ul" } as object)}>
         <GridCell {...({ as: "li" } as object)}>Fallback</GridCell>
@@ -284,7 +233,6 @@ describe("Grid SSR markup, polymorphism, placement, and validation", () => {
     expect(html).toContain('data-testid="real-cell"')
     expect(html).toContain('data-category="metric"')
 
-    // Narrowed TypeScript spread carrying conflicting active states
     const narrowedSpread: { readonly id: string; readonly className?: string } =
       {
         id: "narrow-grid",
@@ -339,7 +287,6 @@ describe("Grid SSR markup, polymorphism, placement, and validation", () => {
     expect(groupedHtml).toContain("C")
     expect(groupedHtml).toContain("Opaque")
 
-    // Verify mapDirectTree preserves Fragment keys and exact object references for unchanged branches
     const unchangedFrag = (
       <Fragment key="f1">
         <GridCell key="item">First</GridCell>
@@ -493,126 +440,96 @@ describe("Grid SSR markup, polymorphism, placement, and validation", () => {
   })
 
   it("enforces compile-time polymorphic types, required href on links, and rejects list/custom/render/asChild/reserved props", () => {
-    const _typeChecks = () => {
-      function Custom({ children }: { readonly children?: string }) {
-        return <div>{children}</div>
-      }
-      const gridDivRef = createRef<HTMLDivElement>()
-      const gridFormRef = createRef<HTMLFormElement>()
-      const cellAnchorRef = createRef<HTMLAnchorElement>()
-      const cellButtonRef = createRef<HTMLButtonElement>()
-
-      const okGrid = (
-        <Grid
-          ref={gridDivRef}
-          columns={3}
-          rows={2}
-          frame="horizontal"
-          guides="vertical"
-          cornerMarks="crop"
-          data-testid="ok-grid"
-        >
-          <GridCell as="a" ref={cellAnchorRef} href="/docs">
-            Docs
-          </GridCell>
-          <GridCell
-            as="button"
-            ref={cellButtonRef}
-            type="submit"
-            pattern="hatched"
-            onClick={(e) => e.currentTarget.form}
-          >
-            Submit
-          </GridCell>
-        </Grid>
-      )
-      const okFormGrid = (
-        <Grid as="form" ref={gridFormRef} action="/save">
-          <GridCell as="article" pattern="dotted">
-            Body
-          </GridCell>
-        </Grid>
-      )
-
-      // @ts-expect-error Grid rejects anchor host
-      const badGridAnchor = <Grid as="a" href="/x" />
-      // @ts-expect-error Grid rejects button host
-      const badGridButton = <Grid as="button" />
-      // @ts-expect-error Grid rejects ul list host
-      const badGridUl = <Grid as="ul" />
-      // @ts-expect-error Grid rejects ol list host
-      const badGridOl = <Grid as="ol" />
-      // @ts-expect-error Grid rejects li list host
-      const badGridLi = <Grid as="li" />
-      // @ts-expect-error Grid rejects custom component host
-      const badGridCustom = <Grid as={Custom} />
-      // @ts-expect-error Grid rejects render prop
-      const badGridRender = <Grid render={<div />} />
-      // @ts-expect-error Grid rejects asChild prop
-      const badGridAsChild = <Grid asChild />
-      // @ts-expect-error Grid rejects data-slot override
-      const badGridSlot = <Grid data-slot="custom" />
-      // @ts-expect-error Grid rejects data-frame override
-      const badGridFrame = <Grid data-frame="all" />
-      // @ts-expect-error Grid rejects data-guides override
-      const badGridGuides = <Grid data-guides="both" />
-      // @ts-expect-error Grid rejects data-corner-marks override
-      const badGridCorners = <Grid data-corner-marks="crop" />
-
-      // @ts-expect-error GridCell anchor requires href
-      const badCellAnchor = <GridCell as="a">No href</GridCell>
-      // @ts-expect-error GridCell rejects ul list host
-      const badCellUl = <GridCell as="ul" />
-      // @ts-expect-error GridCell rejects ol list host
-      const badCellOl = <GridCell as="ol" />
-      // @ts-expect-error GridCell rejects li list host
-      const badCellLi = <GridCell as="li" />
-      // @ts-expect-error GridCell rejects custom component host
-      const badCellCustom = <GridCell as={Custom} />
-      // @ts-expect-error GridCell rejects render prop
-      const badCellRender = <GridCell render={<div />} />
-      // @ts-expect-error GridCell rejects asChild prop
-      const badCellAsChild = <GridCell asChild />
-      // @ts-expect-error GridCell rejects data-slot override
-      const badCellSlot = <GridCell data-slot="custom" />
-      // @ts-expect-error GridCell rejects data-pattern override
-      const badCellPattern = <GridCell data-pattern="hatched" />
-      // @ts-expect-error GridCell rejects data-solid override
-      const badCellSolid = <GridCell data-solid="both" />
-
-      const _elGrid: GridElement = "section"
-      const _elCell: GridCellElement = "a"
-      return [
-        okGrid,
-        okFormGrid,
-        badGridAnchor,
-        badGridButton,
-        badGridUl,
-        badGridOl,
-        badGridLi,
-        badGridCustom,
-        badGridRender,
-        badGridAsChild,
-        badGridSlot,
-        badGridFrame,
-        badGridGuides,
-        badGridCorners,
-        badCellAnchor,
-        badCellUl,
-        badCellOl,
-        badCellLi,
-        badCellCustom,
-        badCellRender,
-        badCellAsChild,
-        badCellSlot,
-        badCellPattern,
-        badCellSolid,
-        _elGrid,
-        _elCell,
-        GRID_DECORATION_MARKER,
-      ]
+    function Custom({ children }: { readonly children?: string }) {
+      return <div>{children}</div>
     }
-    expect(typeof _typeChecks).toBe("function")
+    const gridDivRef = createRef<HTMLDivElement>()
+    const gridFormRef = createRef<HTMLFormElement>()
+    const cellAnchorRef = createRef<HTMLAnchorElement>()
+    const cellButtonRef = createRef<HTMLButtonElement>()
+
+    const okGrid = (
+      <Grid
+        ref={gridDivRef}
+        columns={3}
+        rows={2}
+        frame="horizontal"
+        guides="vertical"
+        cornerMarks="crop"
+        data-testid="ok-grid"
+      >
+        <GridCell as="a" ref={cellAnchorRef} href="/docs">
+          Docs
+        </GridCell>
+        <GridCell
+          as="button"
+          ref={cellButtonRef}
+          type="submit"
+          pattern="hatched"
+          onClick={(e) => e.currentTarget.form}
+        >
+          Submit
+        </GridCell>
+      </Grid>
+    )
+    const okFormGrid = (
+      <Grid as="form" ref={gridFormRef} action="/save">
+        <GridCell as="article" pattern="dotted">
+          Body
+        </GridCell>
+      </Grid>
+    )
+
+    // @ts-expect-error Grid rejects anchor host
+    void (<Grid as="a" href="/x" />)
+    // @ts-expect-error Grid rejects button host
+    void (<Grid as="button" />)
+    // @ts-expect-error Grid rejects ul list host
+    void (<Grid as="ul" />)
+    // @ts-expect-error Grid rejects ol list host
+    void (<Grid as="ol" />)
+    // @ts-expect-error Grid rejects li list host
+    void (<Grid as="li" />)
+    // @ts-expect-error Grid rejects custom component host
+    void (<Grid as={Custom} />)
+    // @ts-expect-error Grid rejects render prop
+    void (<Grid render={<div />} />)
+    // @ts-expect-error Grid rejects asChild prop
+    void (<Grid asChild />)
+    // @ts-expect-error Grid rejects data-slot override
+    void (<Grid data-slot="custom" />)
+    // @ts-expect-error Grid rejects data-frame override
+    void (<Grid data-frame="all" />)
+    // @ts-expect-error Grid rejects data-guides override
+    void (<Grid data-guides="both" />)
+    // @ts-expect-error Grid rejects data-corner-marks override
+    void (<Grid data-corner-marks="crop" />)
+
+    // @ts-expect-error GridCell anchor requires href
+    void (<GridCell as="a">No href</GridCell>)
+    // @ts-expect-error GridCell rejects ul list host
+    void (<GridCell as="ul" />)
+    // @ts-expect-error GridCell rejects ol list host
+    void (<GridCell as="ol" />)
+    // @ts-expect-error GridCell rejects li list host
+    void (<GridCell as="li" />)
+    // @ts-expect-error GridCell rejects custom component host
+    void (<GridCell as={Custom} />)
+    // @ts-expect-error GridCell rejects render prop
+    void (<GridCell render={<div />} />)
+    // @ts-expect-error GridCell rejects asChild prop
+    void (<GridCell asChild />)
+    // @ts-expect-error GridCell rejects data-slot override
+    void (<GridCell data-slot="custom" />)
+    // @ts-expect-error GridCell rejects data-pattern override
+    void (<GridCell data-pattern="hatched" />)
+    // @ts-expect-error GridCell rejects data-solid override
+    void (<GridCell data-solid="both" />)
+
+    const _elGrid: GridElement = "section"
+    const _elCell: GridCellElement = "a"
+    expect(renderToString(okGrid)).toContain('href="/docs"')
+    expect(renderToString(okFormGrid)).toContain('action="/save"')
     // Boolean shorthand <Grid cornerMarks /> defaults to "crosshair" (matching Container & ADR-0032)
     const boolCornerHtml = renderToString(
       <Grid columns={2} cornerMarks>
@@ -992,7 +909,6 @@ export function GridPage() {
       validateCapabilityIsolation(Array.from(itemsByName.values())),
     ).toEqual([])
 
-    // Reject missing patterns or corner-marks or extra forbidden edges
     const missingPatterns = new Map(itemsByName)
     missingPatterns.set("grid", {
       ...manifest,
@@ -1033,26 +949,9 @@ export function GridPage() {
       ).toBe(true)
     }
 
-    // Root & docs CSS mirror parity + negative controls
     const manifestEntry = [{ relPath: GRID_MANIFEST_REL, item: manifest }]
-    const rootCss = fs.readFileSync(
-      path.join(ROOT_DIR, "src/index.css"),
-      "utf8",
-    )
-    const docsCss = fs.readFileSync(
-      path.join(ROOT_DIR, "apps/docs/src/app.css"),
-      "utf8",
-    )
-    expect(
-      validateManifestCssMirrorSync(manifestEntry, rootCss, {
-        indexCssPath: "src/index.css",
-      }),
-    ).toEqual([])
-    expect(
-      validateManifestCssMirrorSync(manifestEntry, docsCss, {
-        indexCssPath: "apps/docs/src/app.css",
-      }),
-    ).toEqual([])
+    const { indexCss: rootCss, errors } = checkCssMirrors(manifestEntry)
+    expect(errors).toEqual([])
 
     // Negative control: missing or duplicated rule is caught
     const missingCss = rootCss.replaceAll(

@@ -88,7 +88,6 @@ describe("createNavbarHandle external store & LIFO root attachment", () => {
       attached: false,
     })
 
-    // Safe no-ops while unattached
     handle.open()
     handle.close()
     handle.toggle()
@@ -206,7 +205,6 @@ describe("createNavbarHandle external store & LIFO root attachment", () => {
       attached: true,
     })
 
-    // Cancelable veto aborts state mutation
     vetoNextA = true
     handle.open(null)
     expect(handle.isOpen).toBe(false)
@@ -217,7 +215,6 @@ describe("createNavbarHandle external store & LIFO root attachment", () => {
       trigger: null,
     })
 
-    // Unvetoed open, close with restoreFocus, toggle, reveal, expand, minimize
     vetoNextA = false
     handle.open(null)
     expect(handle.isOpen).toBe(true)
@@ -282,7 +279,6 @@ describe("createNavbarHandle external store & LIFO root attachment", () => {
       attached: true,
     })
 
-    // Syncing inactive bridgeA does NOT clobber active LIFO bridgeB
     syncNavbarHandleBridgeState(handle, bridgeA, {
       open: true,
       toggleable: true,
@@ -290,11 +286,9 @@ describe("createNavbarHandle external store & LIFO root attachment", () => {
     })
     expect(handle.getSnapshot().barId).toBe("navbar-b")
 
-    // Imperative reveal routes to active LIFO bridgeB even when non-toggleable
     handle.reveal()
     expect(callsB).toEqual(["reveal"])
 
-    // Detaching bridgeB restores bridgeA's state cleanly
     detachB()
     expect(handle.getSnapshot()).toEqual({
       open: true,
@@ -303,12 +297,10 @@ describe("createNavbarHandle external store & LIFO root attachment", () => {
       attached: true,
     })
 
-    // Re-attaching a second provider to the SAME handle deduplicates the warning
     const detachB2 = attachNavbarHandleRoot(handle, bridgeB)
     expect(warnSpy).toHaveBeenCalledTimes(1)
     detachB2()
 
-    // Detaching bridgeA resets handle to unattached snapshot
     detachA()
     expect(handle.getSnapshot()).toEqual({
       open: false,
@@ -353,7 +345,6 @@ describe("Navbar toggleable SSR, offsets, warnings, NavbarTrigger, and NavbarClo
       </NavbarProvider>,
     )
 
-    // Closed toggleable contributes 0px to --navbar-offset-bottom (omitted from style)
     expect(closedHtml).not.toContain("--navbar-offset-bottom:")
 
     const navMatch = /<nav [^>]+>/.exec(closedHtml)
@@ -393,7 +384,6 @@ describe("Navbar toggleable SSR, offsets, warnings, NavbarTrigger, and NavbarClo
     expect(closeMatch?.[0]).toContain('data-closed=""')
     expect(warnSpy).not.toHaveBeenCalled()
 
-    // Open toggleable contributes non-zero --navbar-offset-bottom and has no inert/hidden
     const openHtml = renderToString(
       <NavbarProvider edge="bottom" behavior="toggleable" defaultOpen>
         <NavbarLayout>
@@ -516,7 +506,6 @@ describe("Navbar toggleable SSR, offsets, warnings, NavbarTrigger, and NavbarClo
     expect(desktopHtml).toContain('data-testid="cross-bar-close"')
     expect(desktopHtml).toContain('data-fn-open="false"')
 
-    // Unattached handle-wired trigger on SSR omits data-toggleable and aria-controls
     const crossTriggerMatch =
       /<button [^>]*data-testid="cross-bar-trigger"[^>]*>/.exec(desktopHtml)
     expect(crossTriggerMatch?.[0]).toContain('aria-expanded="false"')
@@ -524,7 +513,6 @@ describe("Navbar toggleable SSR, offsets, warnings, NavbarTrigger, and NavbarClo
     expect(crossTriggerMatch?.[0]).not.toContain("data-toggleable")
     expect(crossTriggerMatch?.[0]).not.toContain("aria-controls=")
 
-    // Throwing guard when rendered without ambient NavbarProvider or explicit handle
     expect(() => renderToString(<NavbarTrigger>Orphan</NavbarTrigger>)).toThrow(
       /NavbarTrigger/,
     )
@@ -532,25 +520,26 @@ describe("Navbar toggleable SSR, offsets, warnings, NavbarTrigger, and NavbarClo
       /NavbarClose/,
     )
 
-    // Compile-time narrowing for toggleable + scrollBehavior
-    const compileTimeChecks = () => (
-      <>
-        <Navbar
-          edge="bottom"
-          behavior="toggleable"
-          scrollBehavior="minimizable"
-          aria-label="Bottom toggleable min"
-        />
-        <Navbar
-          edge="top"
-          behavior="toggleable"
-          // @ts-expect-error scrollBehavior="minimizable" is rejected off static edge="bottom"
-          scrollBehavior="minimizable"
-          aria-label="Bad top scrollBehavior"
-        />
-      </>
+    const toggleableBottom = (
+      <Navbar
+        edge="bottom"
+        behavior="toggleable"
+        scrollBehavior="minimizable"
+        aria-label="Bottom toggleable min"
+      />
     )
-    expect(typeof compileTimeChecks).toBe("function")
+    expect(renderToString(toggleableBottom)).toContain(
+      'data-behavior="toggleable"',
+    )
+    void (
+      <Navbar
+        edge="top"
+        behavior="toggleable"
+        // @ts-expect-error scrollBehavior="minimizable" is rejected off static edge="bottom"
+        scrollBehavior="minimizable"
+        aria-label="Bad top scrollBehavior"
+      />
+    )
   })
 
   it("validates focus guard helper contracts on null/disconnected/disabled targets safely in Node", () => {
@@ -727,7 +716,7 @@ describe("Navbar toggleable SSR, offsets, warnings, NavbarTrigger, and NavbarClo
   })
 
   it("rejects variant and size props alongside custom render on NavbarTrigger and NavbarClose at compile time", () => {
-    const _typeCheck = (maybeRender?: ReactElement) => (
+    const controls = (maybeRender?: ReactElement) => (
       <>
         <NavbarTrigger variant="outline" size="sm">
           Default styled trigger
@@ -752,6 +741,19 @@ describe("Navbar toggleable SSR, offsets, warnings, NavbarTrigger, and NavbarClo
         <NavbarClose render={<Button variant="outline" size="sm" />}>
           Wrapped close
         </NavbarClose>
+      </>
+    )
+    const html = renderToString(
+      <NavbarProvider behavior="toggleable">
+        {controls(<button />)}
+      </NavbarProvider>,
+    )
+    expect(html).toContain('data-state-open="false"')
+    expect(html).toContain("Wrapped close")
+    expect(html).toContain("Optional render")
+
+    const _invalidControls = (maybeRender?: ReactElement) => (
+      <>
         {/* @ts-expect-error variant is forbidden when custom render is passed to NavbarTrigger */}
         <NavbarTrigger variant="outline" render={<a href="#nav" />}>
           Bad trigger variant
@@ -781,7 +783,6 @@ describe("Navbar toggleable SSR, offsets, warnings, NavbarTrigger, and NavbarClo
         </NavbarClose>
       </>
     )
-    expect(typeof _typeCheck).toBe("function")
   })
 
   it("forwards explicit standalone <Navbar id='main-nav'> and <NavbarProvider id='main-nav'> to aria-controls on SSR", () => {

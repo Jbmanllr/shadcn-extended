@@ -6,8 +6,34 @@ import {
   PickerFormField,
   usePickerFormField,
 } from "@/components/ui/shadcn-extended/picker-form-field"
-import { observeListeners } from "./picker-client"
 import { createTestRoot } from "../../../setup/react-client"
+
+// EventTarget matches listener identity and capture. Passive and once do not
+// affect removal. Only a removal after this registration counts.
+function observeListeners(target: EventTarget) {
+  const added = vi.spyOn(target, "addEventListener").mock
+  const removed = vi.spyOn(target, "removeEventListener").mock
+
+  function captures(options?: boolean | EventListenerOptions) {
+    return typeof options === "boolean" ? options : (options?.capture ?? false)
+  }
+
+  return function registrations(type: string) {
+    return added.calls.flatMap(([name, listener, options], index) => {
+      if (name !== type) return []
+      const capture = captures(options)
+      const released = removed.calls.some(
+        ([event, callback, cleanup], removal) =>
+          event === type &&
+          callback === listener &&
+          captures(cleanup) === capture &&
+          removed.invocationCallOrder[removal]! >
+            added.invocationCallOrder[index]!,
+      )
+      return [{ capture, released }]
+    })
+  }
+}
 
 afterEach(() => {
   vi.restoreAllMocks()
