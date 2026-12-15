@@ -11,6 +11,7 @@ import {
 import {
   Grid,
   GridCell,
+  GridMark,
   type GridCellPattern,
   type GridCornerMarks,
   type GridFrame,
@@ -202,25 +203,95 @@ function buildScriptsDisabledSrcDoc(): string {
         <Group count={3} />
       </Grid>
       <div id="uneven" style={{ display: "flex", alignItems: "start" }}>
-        {["irregular", "hinted", "spanning"].map((id) => (
+        {["irregular", "tail", "hinted", "spanning"].map((id) => (
           <Grid
             key={id}
             id={id}
             columns={2}
-            guideRows={id === "irregular" ? undefined : 6}
-            guides={id === "irregular" ? "horizontal" : true}
-            segmentedGuides={id !== "irregular"}
+            guideRows={id === "irregular" || id === "tail" ? undefined : 6}
+            guides={id === "irregular" || id === "tail" ? "horizontal" : true}
+            segmentedGuides={id !== "irregular" && id !== "tail"}
             frame={false}
             style={{
-              width: 110,
+              width: id === "tail" ? 50 : 110,
+              flexShrink: 0,
               gridAutoRows: "30px 40px 60px",
               rowGap: 10,
               paddingBlockEnd: id === "spanning" ? "10%" : undefined,
             }}
           >
-            {id === "spanning" ? <WideCards /> : <Group count={12} />}
+            {id === "spanning" ? (
+              <WideCards />
+            ) : id === "tail" ? (
+              <>
+                <Group count={10} />
+                <GridCell />
+                <GridCell />
+              </>
+            ) : (
+              <Group count={12} />
+            )}
           </Grid>
         ))}
+      </div>
+      <div style={{ display: "flex" }}>
+        {["mixed-span", "with-mark", "pinned", "no-guides"].map((id) => (
+          <Grid
+            key={id}
+            id={id}
+            columns={2}
+            guides={id === "no-guides" ? false : "horizontal"}
+            style={{
+              width: 50,
+              height: 200,
+              gridAutoRows: id === "pinned" ? "30px" : "40px",
+            }}
+          >
+            {id === "pinned" ? (
+              <>
+                <GridCell colStart={1} rowStart={1} />
+                <GridCell />
+                <GridCell colSpan={2} />
+              </>
+            ) : id === "no-guides" ? (
+              <GridCell rowSpan={3} />
+            ) : (
+              <>
+                <GridCell rowSpan={2} />
+                <GridCell />
+                <GridCell />
+              </>
+            )}
+            <GridMark x={1} y="end" />
+            {id === "with-mark" && <GridMark x={2} y={3} />}
+          </Grid>
+        ))}
+        <div id="shortened" style={{ display: "flex" }}>
+          {["group", "span-group", "hidden"].map((id) => (
+            <Grid
+              key={id}
+              id={id}
+              columns={2}
+              style={{ width: 50, height: 100, gridAutoRows: "20px" }}
+            >
+              {id === "span-group" ? (
+                <GridCell rowSpan={2} />
+              ) : (
+                <>
+                  <GridCell />
+                  <GridCell />
+                </>
+              )}
+              <GridCell />
+              <GridCell />
+              {id === "hidden" ? (
+                <GridCell style={{ display: "none" }} />
+              ) : (
+                <Group count={0} />
+              )}
+            </Grid>
+          ))}
+        </div>
       </div>
       <Grid
         id="ssr-grid"
@@ -285,6 +356,7 @@ function buildScriptsDisabledSrcDoc(): string {
   body { margin: 20px; background: var(--background); color: var(--foreground); font: 12px/1.2 sans-serif; }
   #opaque, #cards, #uneven, #banner { --guide-width: 2px; --guide-color: red; --guide-horizontal-inset-start: 10%; }
   #cards, #uneven { --guide-vertical-color: blue; --guide-vertical-inset: 5px; }
+  #mixed-span, #with-mark, #pinned, #shortened { --guide-width: 2px; --guide-color: red; }
   #cards [role=listitem] { position: relative; min-height: 25px; }
   #cards [role=listitem]::after { content: "x"; color: transparent; }
   ${css}
@@ -298,6 +370,49 @@ function buildScriptsDisabledSrcDoc(): string {
 }
 
 describe("Grid browser runtime", () => {
+  it("preserves a direct cell badge beside an opaque group with or without a row hint", async () => {
+    function Cards({ count }: { count: number }) {
+      return Array.from({ length: count }, (_, i) => <GridCell key={i} />)
+    }
+    const sample = (count: number, guideRows?: number) => (
+      <>
+        <style>
+          {
+            '[data-testid="badge"]::after { content: "New"; display: inline-block; }'
+          }
+        </style>
+        <Grid
+          columns={2}
+          guideRows={guideRows}
+          style={{ gridAutoRows: "30px" }}
+        >
+          <GridCell data-testid="first" />
+          <GridCell as="button" data-testid="badge">
+            Inbox
+          </GridCell>
+          <Cards count={count} />
+        </Grid>
+      </>
+    )
+    const view = await render(sample(0))
+    const badge = view.getByTestId("badge").element() as HTMLElement
+    badge.focus()
+    for (const [count, rows] of [[0], [4], [4, 6], [0]] as const) {
+      await view.rerender(sample(count, rows))
+      const after = getComputedStyle(badge, "::after")
+      expect(document.activeElement).toBe(badge)
+      expect(after.content).toBe('"New"')
+      expect.soft(parseFloat(after.width)).toBeGreaterThan(0)
+      expect.soft(parseFloat(after.height)).toBeGreaterThan(0)
+      expect
+        .soft(
+          getComputedStyle(view.getByTestId("first").element(), "::after")
+            .content,
+        )
+        .toBe("none")
+    }
+  })
+
   it("starts transparent and unpadded, flows 6 cards into 3x2, extends rows={2} to 4 and restores, and clamps/releases placement in LTR and RTL with centered fractional unequal gaps", async () => {
     function PlacementHarness() {
       const [showTailSpan, setShowTailSpan] = useState(true)
@@ -968,11 +1083,13 @@ describe("Grid browser runtime", () => {
   })
 
   it("matches scripts-disabled first paint, preserves focused input identity/edits/selection across hydration and updates, and counts zero runtime reads, observers, and subscriptions", async () => {
-    // 1. Scripts-disabled first paint in sandboxed iframe
+    // WebKit clips element screenshots at the viewport edge.
+    const { innerWidth, innerHeight } = window
+    await page.viewport(480, 1100)
     const iframe = document.createElement("iframe")
     iframe.setAttribute("sandbox", "allow-same-origin")
     iframe.style.width = "420px"
-    iframe.style.height = "840px"
+    iframe.style.height = "1060px"
     iframe.srcdoc = buildScriptsDisabledSrcDoc()
     document.body.appendChild(iframe)
     try {
@@ -1050,10 +1167,10 @@ describe("Grid browser runtime", () => {
       expect(
         blue.flatMap((on, y) => (on !== (blue[y - 1] ?? false) ? [y] : [])),
       ).toEqual([5, 25, 35, 60, 70, 95, 105, 130, 140, 165, 175, 195])
-      const paintedRows = (id: string) => {
+      const paintedRows = (id: string, offset = 40) => {
         const grid = doc.getElementById(id)!.getBoundingClientRect()
         const column = ctx.getImageData(
-          iframe.clientLeft + grid.x + 40,
+          iframe.clientLeft + grid.x + offset,
           iframe.clientTop + grid.y,
           1,
           grid.height,
@@ -1065,6 +1182,7 @@ describe("Grid browser runtime", () => {
       expect(paintedRows("irregular")).toEqual([
         34, 35, 84, 85, 154, 155, 194, 195, 244, 245,
       ])
+      expect(paintedRows("tail", 20)).toEqual(paintedRows("irregular"))
       expect(paintedRows("hinted")).toEqual(paintedRows("irregular"))
       expect(paintedRows("spanning")).toEqual([34, 35])
       const spanning = doc.getElementById("spanning")!.getBoundingClientRect()
@@ -1085,6 +1203,28 @@ describe("Grid browser runtime", () => {
         ),
       ).toEqual([5, 30, 40, 108])
       expect(paintedRows("banner")).toEqual([39, 40, 79, 80])
+      for (const [id, end] of [
+        ["mixed-span", 80],
+        ["with-mark", 80],
+        ["pinned", 60],
+        ["no-guides", 120],
+      ] as const) {
+        const grid = doc.getElementById(id)!
+        const mark = grid
+          .querySelector('[data-slot="grid-mark"]')!
+          .getBoundingClientRect()
+        expect
+          .soft(mark.y + mark.height / 2 - grid.getBoundingClientRect().y, id)
+          .toBe(end)
+        expect
+          .soft(paintedRows(id, 10), id)
+          .toEqual(
+            id === "no-guides" ? [] : id === "pinned" ? [29, 30] : [39, 40],
+          )
+      }
+      for (const id of ["group", "span-group", "hidden"]) {
+        expect.soft(paintedRows(id, 10), id).toEqual([19, 20])
+      }
       const ssrGrid = doc.getElementById("ssr-grid")!
       expect(ssrGrid).not.toBeNull()
       const ssrCells = ssrGrid.querySelectorAll('[data-slot="grid-cell"]')
@@ -1129,6 +1269,7 @@ describe("Grid browser runtime", () => {
       expect(paddedLines).toEqual(lines)
     } finally {
       iframe.remove()
+      await page.viewport(innerWidth, innerHeight)
     }
 
     // 2. Live runtime counter across 3 installed Grids (with & without frame/corners), bounds stability at 0/1/4px, and focused input identity/edits/selection

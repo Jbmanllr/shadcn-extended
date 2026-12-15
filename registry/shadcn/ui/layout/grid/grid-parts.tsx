@@ -25,16 +25,15 @@ type GridCellCssVars = CSSProperties & Record<`--_${string}`, string>
 
 function appendModeClasses(
   classes: string[],
+  modes: readonly GridResponsiveMode[],
   tier: string,
   slot: "colStart" | "rowStart" | "colSpan" | "rowSpan",
 ): void {
-  const cq = getBreakpointEntry("container", tier)
-  if (cq !== undefined) {
-    classes.push(cq[slot])
-  }
-  const vp = getBreakpointEntry("viewport", tier)
-  if (vp !== undefined) {
-    classes.push(vp[slot])
+  for (const mode of modes) {
+    const entry = getBreakpointEntry(mode, tier)
+    if (entry !== undefined) {
+      classes.push(entry[slot])
+    }
   }
 }
 
@@ -143,6 +142,8 @@ export function GridCell<
   const resolvedPattern = resolveGridCellPattern(pattern)
   const verifiedCut = isGridCellCutAssignment(__gridCut) ? __gridCut : undefined
 
+  // Only a verified cut tells the cell which query mode its grid uses.
+  const modes = verifiedCut ? [verifiedCut.mode] : ALL_MODES
   const placementVars: GridCellCssVars = {}
   const responsiveClasses: string[] = []
   let hasPlacementVars = false
@@ -158,7 +159,7 @@ export function GridCell<
       placementVars[`--_cs-${tier}`] = String(value)
       placementVars[`--_csn-${tier}`] =
         typeof value === "number" ? String(value) : "1"
-      appendModeClasses(responsiveClasses, tier, "colStart")
+      appendModeClasses(responsiveClasses, modes, tier, "colStart")
     }
     hasPlacementVars = true
   } else if (typeof resolvedColStart.base === "number") {
@@ -172,7 +173,7 @@ export function GridCell<
     for (let i = 0; i < resolvedColSpan.tierKeys.length; i += 1) {
       const tier = resolvedColSpan.tierKeys[i]!
       placementVars[`--_cp-${tier}`] = String(resolvedColSpan.tiers[tier]!)
-      appendModeClasses(responsiveClasses, tier, "colSpan")
+      appendModeClasses(responsiveClasses, modes, tier, "colSpan")
     }
     hasPlacementVars = true
   } else if (resolvedColSpan.base > 1) {
@@ -185,7 +186,7 @@ export function GridCell<
     for (let i = 0; i < resolvedRowStart.tierKeys.length; i += 1) {
       const tier = resolvedRowStart.tierKeys[i]!
       placementVars[`--_rs-${tier}`] = String(resolvedRowStart.tiers[tier]!)
-      appendModeClasses(responsiveClasses, tier, "rowStart")
+      appendModeClasses(responsiveClasses, modes, tier, "rowStart")
     }
     hasPlacementVars = true
   } else if (typeof resolvedRowStart.base === "number") {
@@ -198,7 +199,7 @@ export function GridCell<
     for (let i = 0; i < resolvedRowSpan.tierKeys.length; i += 1) {
       const tier = resolvedRowSpan.tierKeys[i]!
       placementVars[`--_rp-${tier}`] = String(resolvedRowSpan.tiers[tier]!)
-      appendModeClasses(responsiveClasses, tier, "rowSpan")
+      appendModeClasses(responsiveClasses, modes, tier, "rowSpan")
     }
     hasPlacementVars = true
   } else if (resolvedRowSpan.base > 1) {
@@ -215,59 +216,41 @@ export function GridCell<
       hasPlacementVars = true
     }
   } else {
-    const cqKeys = getModeBreakpointKeys("container")
-    const vpKeys = getModeBreakpointKeys("viewport")
     const spanTierSet = new Set<string>([
       ...resolvedColSpan.tierKeys,
       ...resolvedRowSpan.tierKeys,
     ])
-    const cqEntries: { readonly tier: string; readonly isUnit: boolean }[] = []
-    const vpEntries: { readonly tier: string; readonly isUnit: boolean }[] = []
-    let allUnit = baseIsUnit
-    let allNonUnit = !baseIsUnit
-
-    for (let i = 0; i < cqKeys.length; i += 1) {
-      const tier = cqKeys[i]!
-      if (!spanTierSet.has(tier)) continue
-      const isUnit =
-        resolveCascadeAtTier(resolvedColSpan, tier, cqKeys) === 1 &&
-        resolveCascadeAtTier(resolvedRowSpan, tier, cqKeys) === 1
-      cqEntries.push({ tier, isUnit })
-      if (isUnit) allNonUnit = false
-      else allUnit = false
-    }
-    for (let i = 0; i < vpKeys.length; i += 1) {
-      const tier = vpKeys[i]!
-      if (!spanTierSet.has(tier)) continue
-      const isUnit =
-        resolveCascadeAtTier(resolvedColSpan, tier, vpKeys) === 1 &&
-        resolveCascadeAtTier(resolvedRowSpan, tier, vpKeys) === 1
-      vpEntries.push({ tier, isUnit })
-      if (isUnit) allNonUnit = false
-      else allUnit = false
+    const entries: {
+      mode: GridResponsiveMode
+      tier: string
+      isUnit: boolean
+    }[] = []
+    let unitChanges = false
+    for (const mode of modes) {
+      const keys = getModeBreakpointKeys(mode)
+      for (const tier of keys) {
+        if (!spanTierSet.has(tier)) continue
+        const isUnit =
+          resolveCascadeAtTier(resolvedColSpan, tier, keys) === 1 &&
+          resolveCascadeAtTier(resolvedRowSpan, tier, keys) === 1
+        if (isUnit !== baseIsUnit) unitChanges = true
+        entries.push({ mode, tier, isUnit })
+      }
     }
 
-    if (allNonUnit) {
-      placementVars["--_sq-a"] = "auto"
-      hasPlacementVars = true
-    } else if (!allUnit) {
+    if (unitChanges) {
       placementVars["--_sqa-base"] = baseIsUnit ? "1" : "auto"
-      for (let i = 0; i < cqEntries.length; i += 1) {
-        const entry = cqEntries[i]!
-        placementVars[`--_sqa-cq-${entry.tier}`] = entry.isUnit ? "1" : "auto"
-        const bp = getBreakpointEntry("container", entry.tier)
+      for (const { mode, tier, isUnit } of entries) {
+        const suffix = mode === "container" ? "cq" : "vp"
+        placementVars[`--_sqa-${suffix}-${tier}`] = isUnit ? "1" : "auto"
+        const bp = getBreakpointEntry(mode, tier)
         if (bp !== undefined) {
           responsiveClasses.push(bp.unitCell)
         }
       }
-      for (let i = 0; i < vpEntries.length; i += 1) {
-        const entry = vpEntries[i]!
-        placementVars[`--_sqa-vp-${entry.tier}`] = entry.isUnit ? "1" : "auto"
-        const bp = getBreakpointEntry("viewport", entry.tier)
-        if (bp !== undefined) {
-          responsiveClasses.push(bp.unitCell)
-        }
-      }
+      hasPlacementVars = true
+    } else if (!baseIsUnit) {
+      placementVars["--_sq-a"] = "auto"
       hasPlacementVars = true
     }
   }

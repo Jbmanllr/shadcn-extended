@@ -489,6 +489,44 @@ describe("Grid clipping & segmentedGuides contracts", () => {
     expect(relocateHtml).toContain("@md/grid-space:[--_cut-v:var(--_cv-md)]")
   })
 
+  it.each([
+    ["container", "@md/grid-space", "cq", "md", "vp"],
+    ["viewport", "md", "vp", "@md/grid-space", "cq"],
+  ] as const)(
+    "emits only %s placement, square and clipping utilities for a clipped cell",
+    (responsive, prefix, mode, inactivePrefix, inactiveMode) => {
+      const html = renderToString(
+        <Grid
+          columns={3}
+          rows={3}
+          responsive={responsive}
+          className="grid-square"
+        >
+          <GridCell
+            colStart={{ base: 1, md: 2 }}
+            rowStart={{ base: 1, md: 2 }}
+            colSpan={{ base: 1, md: 2 }}
+            rowSpan={{ base: 1, md: 2 }}
+            solid
+          />
+          <GridCell colStart={3} rowStart={1} />
+        </Grid>,
+      )
+      expect(html).toContain(`${prefix}:[--_c-start-${mode}:var(--_cs-md)]`)
+      expect(html).toContain(`${prefix}:[--_r-start-${mode}:var(--_rs-md)]`)
+      expect(html).toContain(`${prefix}:[--_c-span-${mode}:var(--_cp-md)]`)
+      expect(html).toContain(`${prefix}:[--_r-span-${mode}:var(--_rp-md)]`)
+      expect(html).toContain(
+        `${prefix}:[--_sq-a-${mode}:var(--_sqa-${mode}-md)]`,
+      )
+      expect(html).toContain(`--_sqa-${mode}-md:auto`)
+      expect(html).toContain(`${prefix}:[--_cut-v:var(--_cv-md)]`)
+      expect(html).toContain(`${prefix}:[--_cut-h:var(--_ch-md)]`)
+      expect(html).not.toContain(`${inactivePrefix}:[--_`)
+      expect(html).not.toContain(`--_sqa-${inactiveMode}-md`)
+    },
+  )
+
   it("supports direct declarations, arrays, .map(), nested fragments with repeated local keys, async children inside cell, and conceals custom wrapper components", () => {
     function CustomWrapper() {
       return (

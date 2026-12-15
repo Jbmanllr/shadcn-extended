@@ -431,6 +431,7 @@
 /* Native CSS Grid layout with independent frame and continuous interior guides (ADR-0032; mirrors grid.manifest.json "css") */
 @layer components {
   :where([data-slot="grid"]) {
+    --_g-rows: initial;
     --_gc-base: initial;
     --_gr-base: initial;
     --grid-gap: initial;
@@ -746,7 +747,8 @@
   :where(
     [data-slot="grid-guide"][data-axis="horizontal"],
     [data-slot="grid-inset"],
-    [data-grid-gutter="flow"] ~ [data-slot="grid-cell"]:not([data-solid])
+    [data-grid-gutter="flow"]
+      ~ [data-slot="grid-cell"]:not([data-solid], ._grid-direct)
   ) {
     --_g-inset: var(--guide-horizontal-inset, var(--guide-inset, 0px));
     --_g-inset-start: var(--guide-horizontal-inset-start, var(--_g-inset));
@@ -754,7 +756,8 @@
   }
   :where(
     [data-slot="grid-guide"][data-axis="horizontal"],
-    [data-grid-gutter="flow"] ~ [data-slot="grid-cell"]:not([data-solid])
+    [data-grid-gutter="flow"]
+      ~ [data-slot="grid-cell"]:not([data-solid], ._grid-direct)
   ) {
     --_g-color: var(
       --guide-horizontal-color,
@@ -779,6 +782,10 @@
           sign(anchor-size(--_grid-host height) - 100%)
         )
     );
+    max-block-size: calc(
+      var(--_g-width) *
+        var(--_g-row, clamp(0, var(--_g-rows) - var(--_g-line) + 1, 1))
+    );
   }
   :where([data-slot="grid-guide"][data-axis="horizontal"])::before {
     content: "";
@@ -790,33 +797,35 @@
   }
   /* A continuous run of GridCells can follow even irregular rows via its own anchors. */
   :where(
-    [data-slot="grid"]:has(> [data-grid-gutter="flow"]):not(
-        :has(
-          > :not(
-            [data-slot="grid-cell"],
-            [data-slot="grid-guide"],
-            [data-slot="grid-inset"],
-            [data-grid-gutter],
-            [data-slot="corner-marks"],
-            [data-slot="grid-mark"],
-            [data-slot="grid-intersections"],
-            [data-grid-mark-probe],
-            [data-grid-corner-gate]
-          )
+    [data-slot="grid"]:not(
+      :has(
+        > :not(
+          [data-slot="grid-cell"],
+          [data-slot="grid-guide"],
+          [data-slot="grid-inset"],
+          [data-grid-gutter],
+          [data-slot="corner-marks"],
+          [data-slot="grid-mark"],
+          [data-slot="grid-intersections"],
+          [data-grid-mark-probe],
+          [data-grid-corner-gate]
         )
       )
+    )
   ) {
     --_g-cell-flow: active;
   }
   @container style(--_g-cell-flow: active) {
     :where(
-      [data-grid-gutter="flow"] ~ [data-slot="grid-cell"]:not([data-solid])
+      [data-grid-gutter="flow"]
+        ~ [data-slot="grid-cell"]:not([data-solid], ._grid-direct)
     ) {
       anchor-name: --_g-cell;
       anchor-scope: --_g-cell;
     }
     :where(
-      [data-grid-gutter="flow"] ~ [data-slot="grid-cell"]:not([data-solid])
+      [data-grid-gutter="flow"]
+        ~ [data-slot="grid-cell"]:not([data-solid], ._grid-direct)
     )::after {
       content: "";
       position: absolute;
@@ -879,7 +888,8 @@
   }
   :where([data-slot="grid-guide"][data-flow=""])::before,
   :where(
-    [data-grid-gutter="flow"] ~ [data-slot="grid-cell"]:not([data-solid])
+    [data-grid-gutter="flow"]
+      ~ [data-slot="grid-cell"]:not([data-solid], ._grid-direct)
   )::after {
     border-block-start: none;
     background-image: linear-gradient(var(--_g-color), var(--_g-color));
@@ -887,7 +897,8 @@
   @container style(--_g-style: dashed) {
     :where([data-slot="grid-guide"][data-flow=""])::before,
     :where(
-      [data-grid-gutter="flow"] ~ [data-slot="grid-cell"]:not([data-solid])
+      [data-grid-gutter="flow"]
+        ~ [data-slot="grid-cell"]:not([data-solid], ._grid-direct)
     )::after {
       background-image: repeating-linear-gradient(
         to right,
@@ -899,7 +910,8 @@
   @container style(--_g-style: dotted) {
     :where([data-slot="grid-guide"][data-flow=""])::before,
     :where(
-      [data-grid-gutter="flow"] ~ [data-slot="grid-cell"]:not([data-solid])
+      [data-grid-gutter="flow"]
+        ~ [data-slot="grid-cell"]:not([data-solid], ._grid-direct)
     )::after {
       background-image: radial-gradient(
         circle at center calc(var(--_g-width) / 2),
@@ -944,14 +956,6 @@
     visibility: hidden;
     grid-row-start: var(--_g-line);
     anchor-name: var(--_g-row);
-  }
-  :where(
-    [data-grid-gutter="rows"] ~ [data-slot="grid-guide"][data-axis="horizontal"]
-  ) {
-    max-block-size: calc(
-      var(--_g-width) *
-        var(--_g-row, clamp(0, var(--_g-rows) - var(--_g-line) + 1, 1))
-    );
   }
   :where(
     [data-grid-gutter="rows"]
@@ -1038,7 +1042,8 @@
     }
     :where([data-slot="grid-guide"][data-axis="horizontal"])::before,
     :where(
-      [data-grid-gutter="flow"] ~ [data-slot="grid-cell"]:not([data-solid])
+      [data-grid-gutter="flow"]
+        ~ [data-slot="grid-cell"]:not([data-solid], ._grid-direct)
     )::after {
       border-block-start: none;
       background-image: repeating-linear-gradient(

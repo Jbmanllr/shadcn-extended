@@ -95,6 +95,12 @@ function readBorderBoxSize(
   return null
 }
 
+function resolveGap(value: string, contentSize: number): number {
+  return value.endsWith("%")
+    ? (parsePx(value) * contentSize) / 100
+    : parsePx(value)
+}
+
 function readInlineLayoutStyleKey(el: HTMLElement): string {
   const s = el.style
   // Responsive counts can change without resizing the host or adding guides.
@@ -199,6 +205,10 @@ class GridDetectorCoordinator {
 
   private readonly tierProbes = new Map<string, TierProbe>()
   private readonly observedCells = new Set<HTMLElement>()
+  private gutter: HTMLElement | undefined
+  private readonly lineProbes = new Map<HTMLElement, number>()
+  private readonly columnEnds: number[] = []
+  private readonly rowEnds: number[] = []
   private readonly cutGuides = new Set<HTMLElement>()
   private readonly collapsedGuides = new Set<HTMLElement>()
   private readonly cellInlineStyleKeys = new WeakMap<HTMLElement, string>()
@@ -229,8 +239,8 @@ class GridDetectorCoordinator {
     vEnd: ZERO_INSET,
   }
 
-  private gridBoxWidth = 0
-  private gridBoxHeight = 0
+  private contentWidth = 0
+  private contentHeight = 0
   private scopeWidth = 0
   private viewportWidth = 0
   private cachedTracks: CachedTracks | null = null
@@ -396,6 +406,8 @@ class GridDetectorCoordinator {
     // reflects the cascade, overlapping cuts and hidden or removed cells.
     const cells = new Set<HTMLElement>()
     const guides = new Set<HTMLElement>()
+    let gutter: HTMLElement | undefined
+    let lastLine = 2
     for (const child of this.gridEl.children) {
       if (!(child instanceof HTMLElement)) continue
       if (child.dataset.slot === "grid-cell") {
@@ -406,13 +418,20 @@ class GridDetectorCoordinator {
             readCellInlineLayoutStyleKey(child),
           )
         }
-      } else if (
-        child.dataset.slot === "grid-guide" &&
-        child.style.getPropertyValue("--_g-cut-alive")
-      ) {
-        guides.add(child)
+      } else if (child.dataset.slot === "grid-guide") {
+        lastLine = Math.max(lastLine, Number(child.dataset.line ?? 0))
+        if (child.style.getPropertyValue("--_g-cut-alive")) guides.add(child)
+      } else if (child.hasAttribute("data-grid-gutter")) {
+        gutter ??= child
       }
     }
+    // Start measuring numbered lines in the first observer delivery.
+    // The active track list refines this estimate after layout.
+    if (this.gutter !== gutter) {
+      this.syncLineProbes(0)
+      this.gutter = gutter
+    }
+    if (lastLine > this.lineProbes.size) this.syncLineProbes(lastLine)
     for (const [current, next] of [
       [this.observedCells, cells],
       [this.cutGuides, guides],
@@ -430,6 +449,34 @@ class GridDetectorCoordinator {
           this.ro?.observe(node)
         }
       }
+    }
+  }
+
+  // Absolute children of the display:contents gutter follow native lines
+  // even when a class moves the tracks without resizing the Grid or cells.
+  // Each box reports both axes. Line 1 measures back from the opposite edge
+  // to the start of track 2, the others end at the preceding track.
+  private syncLineProbes(lastLine: number): void {
+    const gutter = this.gutter
+    const count = gutter && lastLine > 1 ? lastLine : 0
+    if (count === this.lineProbes.size) return
+    for (const [probe, line] of this.lineProbes) {
+      if (line <= count) continue
+      this.ro?.unobserve(probe)
+      probe.remove()
+      this.lineProbes.delete(probe)
+    }
+    this.columnEnds.length = this.rowEnds.length = this.lineProbes.size
+    if (!gutter) return
+    for (let line = this.lineProbes.size + 1; line <= count; line++) {
+      const probe = document.createElement("i")
+      probe.style.cssText =
+        "position:absolute;inset:0;visibility:hidden;pointer-events:none"
+      probe.style.gridArea =
+        line === 1 ? "2 / 2 / auto / auto" : `auto / auto / ${line} / ${line}`
+      gutter.appendChild(probe)
+      this.lineProbes.set(probe, line)
+      this.ro?.observe(probe)
     }
   }
 
@@ -453,17 +500,10 @@ class GridDetectorCoordinator {
       const target = entry.target
 
       if (target === this.gridEl) {
-        const size = readBorderBoxSize(entry)
-        if (
-          size &&
-          (Math.abs(size.width - this.gridBoxWidth) > 0.01 ||
-            Math.abs(size.height - this.gridBoxHeight) > 0.01)
-        ) {
-          this.gridBoxWidth = size.width
-          this.gridBoxHeight = size.height
-          this.tracksDirty = true
-          needsFlush = true
-        }
+        this.contentWidth = entry.contentRect.width
+        this.contentHeight = entry.contentRect.height
+        this.tracksDirty = true
+        needsFlush = true
         continue
       }
 
@@ -472,7 +512,6 @@ class GridDetectorCoordinator {
         if (size && Math.abs(size.width - this.scopeWidth) > 0.01) {
           this.scopeWidth = size.width
           this.tracksDirty = true
-          this.priorityDirty = true
           needsFlush = true
         }
         continue
@@ -483,7 +522,6 @@ class GridDetectorCoordinator {
         if (size && Math.abs(size.width - this.viewportWidth) > 0.01) {
           this.viewportWidth = size.width
           this.tracksDirty = true
-          this.priorityDirty = true
           needsFlush = true
         }
         continue
@@ -561,6 +599,18 @@ class GridDetectorCoordinator {
       }
 
       if (!(target instanceof HTMLElement)) continue
+      const line = this.lineProbes.get(target)
+      if (line) {
+        const size = readBorderBoxSize(entry)
+        if (size) {
+          if (this.columnEnds[line - 1] !== undefined) this.tracksDirty = true
+          this.columnEnds[line - 1] = size.width
+          this.rowEnds[line - 1] = size.height
+          this.configDirty = true
+          needsFlush = true
+        }
+        continue
+      }
       const tier = target.dataset.gridMarkTiers
       const probe = tier ? this.tierProbes.get(tier) : undefined
       if (probe?.element === target) {
@@ -590,6 +640,7 @@ class GridDetectorCoordinator {
     }
 
     if (needsFlush) {
+      if (tierChanged) this.priorityDirty = true
       this.scheduleFlush()
     } else if (tierChanged) {
       this.refreshPriorityOnly()
@@ -729,7 +780,14 @@ class GridDetectorCoordinator {
       if (priorityOnlyDirty) {
         this.priorityDirty = true
       }
-      this.scheduleFlush()
+      if (this.tracksDirty && this.ro && this.gapProbe) {
+        // Request a fresh delivery even when a removed cut resizes no
+        // boxes. Batch the mutation with this layout's native lines.
+        this.ro.unobserve(this.gapProbe)
+        this.ro.observe(this.gapProbe)
+      } else {
+        this.scheduleFlush()
+      }
       return
     }
 
@@ -776,6 +834,7 @@ class GridDetectorCoordinator {
         this.ro.observe(element)
         return "base"
       },
+      snapshot.detachedEdges,
     )
     for (const [id, probe] of this.tierProbes) {
       if (live.has(id)) continue
@@ -836,8 +895,6 @@ class GridDetectorCoordinator {
       const cs = window.getComputedStyle(this.gridEl)
       const colTrackSizes = parseTrackSizes(cs.gridTemplateColumns)
       const rowTrackSizes = parseTrackSizes(cs.gridTemplateRows)
-      const colGap = parsePx(cs.columnGap)
-      const rowGap = parsePx(cs.rowGap)
       const paddingLeft = parsePx(cs.paddingLeft)
       const paddingRight = parsePx(cs.paddingRight)
       const paddingTop = parsePx(cs.paddingTop)
@@ -948,8 +1005,8 @@ class GridDetectorCoordinator {
       this.cachedTracks = {
         colTrackSizes,
         rowTrackSizes,
-        colGap,
-        rowGap,
+        colGap: resolveGap(cs.columnGap, boxWidth - paddingLeft - paddingRight),
+        rowGap: resolveGap(cs.rowGap, boxHeight - paddingTop - paddingBottom),
         paddingLeft,
         paddingRight,
         paddingTop,
@@ -965,9 +1022,46 @@ class GridDetectorCoordinator {
 
     // 2. Recompute intersection geometry from cached inputs.
     const tracks = this.cachedTracks
+    const guides = parseGuidesAttribute(this.gridEl.getAttribute("data-guides"))
+    if (hadTracksDirty || hadConfigDirty) {
+      // Count native tracks, including rows emitted by an opaque group.
+      // Declared guide capacity may be larger or smaller than this layout.
+      const lastLine = Math.max(
+        2,
+        guides === "both" || guides === "vertical"
+          ? Math.min(tracks.declaredCols, tracks.colTrackSizes.length)
+          : 0,
+        guides === "both" || guides === "horizontal"
+          ? tracks.rowTrackSizes.length
+          : 0,
+      )
+      this.syncLineProbes(lastLine)
+      // New lines are observed together before publishing their crossings.
+      if (this.lineProbes.size > this.columnEnds.length) return
+    }
     const nextSnapshot = computeGridIntersections({
       colTrackSizes: tracks.colTrackSizes,
       rowTrackSizes: tracks.rowTrackSizes,
+      // An animation frame can change the Grid again after observation.
+      // Use the observed lines only when their content size is current.
+      columnEnds:
+        Math.abs(
+          tracks.boxWidth -
+            tracks.paddingLeft -
+            tracks.paddingRight -
+            this.contentWidth,
+        ) < 0.01
+          ? this.columnEnds
+          : undefined,
+      rowEnds:
+        Math.abs(
+          tracks.boxHeight -
+            tracks.paddingTop -
+            tracks.paddingBottom -
+            this.contentHeight,
+        ) < 0.01
+          ? this.rowEnds
+          : undefined,
       colGap: tracks.colGap,
       rowGap: tracks.rowGap,
       paddingLeft: tracks.paddingLeft,
@@ -980,7 +1074,7 @@ class GridDetectorCoordinator {
       dir: this.probeDir ?? tracks.dir,
       declaredCols: tracks.declaredCols,
       frame: parseFrameAttribute(this.gridEl.getAttribute("data-frame")),
-      guides: parseGuidesAttribute(this.gridEl.getAttribute("data-guides")),
+      guides,
       segmentedGuides: parseGuidesAttribute(
         this.gridEl.getAttribute("data-segmented-guides"),
       ),
@@ -991,8 +1085,19 @@ class GridDetectorCoordinator {
 
     this.configDirty = false
 
-    const nextReserved = this.reservations(nextSnapshot)
-    const nextReservedSig = serializeReservedKeys(nextReserved)
+    // Reuse declarations across resizes while the active lines and their
+    // relationship to the frame are unchanged.
+    const reusePriority =
+      !hadPriorityDirty &&
+      this.cachedSnapshot?.colCount === nextSnapshot.colCount &&
+      this.cachedSnapshot.rowCount === nextSnapshot.rowCount &&
+      this.cachedSnapshot.detachedEdges === nextSnapshot.detachedEdges
+    const nextReserved = reusePriority
+      ? this.cachedReservedKeys
+      : this.reservations(nextSnapshot)
+    const nextReservedSig = reusePriority
+      ? this.cachedReservedSignature
+      : serializeReservedKeys(nextReserved)
     this.priorityDirty = false
 
     const snapshotChanged =
@@ -1000,9 +1105,8 @@ class GridDetectorCoordinator {
       this.cachedSnapshot.signature !== nextSnapshot.signature
     const reservedChanged = nextReservedSig !== this.cachedReservedSignature
 
-    if (snapshotChanged) {
-      this.cachedSnapshot = nextSnapshot
-    }
+    // A movement inside the frame may affect future claims only.
+    this.cachedSnapshot = nextSnapshot
     if (reservedChanged) {
       this.cachedReservedKeys = nextReserved
       this.cachedReservedSignature = nextReservedSig
@@ -1045,6 +1149,7 @@ class GridDetectorCoordinator {
       this.mo = null
     }
     this.tierProbes.clear()
+    this.syncLineProbes(0)
     this.observedCells.clear()
     this.cutGuides.clear()
     this.collapsedGuides.clear()
