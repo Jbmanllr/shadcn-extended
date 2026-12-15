@@ -8,6 +8,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -36,39 +37,16 @@ import {
 } from "../.generated/catalog"
 import { type DemoName, LAZY_DEMOS } from "../.generated/demos"
 import {
-  parsePreviewQueryParams,
-  isDeferredReason,
-  PREVIEW_READY_MESSAGE_TYPE,
-  PREVIEW_STATE_MESSAGE_TYPE,
-  type PreviewDirection,
-  type PreviewHostMessage,
-  type PreviewInputOverride,
-  type PreviewTheme,
-  readPreviewSyncEvent,
-} from "../lib/preview-protocol"
+  createPreviewFrameBridge,
+  createWindowFrameEndpoint,
+  type PreviewFrameBridge,
+  type PreviewViewportObservation,
+} from "../lib/preview/bridge"
+import { PreviewFrameBridgeProvider } from "../lib/preview/react"
 import { buildPageMeta } from "../lib/seo/seo"
-import {
-  getSafeLocalStorage,
-  readPreference,
-  normalizeThemePreference,
-  THEME_STORAGE_KEY,
-} from "../lib/preferences"
 
-export interface PreviewRuntimeState {
-  readonly theme: PreviewTheme
-  readonly dir: PreviewDirection
-  readonly inputOverride: PreviewInputOverride
-  readonly remountKey: number
-  readonly syncSeq: number
-}
-
-export const SSR_PREVIEW_STATE: PreviewRuntimeState = {
-  theme: "light",
-  dir: "ltr",
-  inputOverride: "auto",
-  remountKey: 0,
-  syncSeq: 0,
-}
+const useIsomorphicLayoutEffect =
+  typeof window !== "undefined" ? useLayoutEffect : useEffect
 
 const OPEN_PORTAL_SURFACE_SELECTOR = [
   "[data-surface][data-open]:not([data-closed]):not([data-ending-style])",
@@ -150,98 +128,6 @@ function findComponentByDemoName(
   return CATALOG_COMPONENTS.find((entry) => entry.demoName === demoName)
 }
 
-function readReadonlyInitialTheme(): PreviewTheme {
-  if (typeof window === "undefined") {
-    return "light"
-  }
-  const stored = normalizeThemePreference(
-    readPreference(getSafeLocalStorage(), THEME_STORAGE_KEY),
-  )
-  if (stored === "light" || stored === "dark") return stored
-  return window.matchMedia?.("(prefers-color-scheme: dark)").matches
-    ? "dark"
-    : "light"
-}
-
-function resolveInitialClientPreviewState(): PreviewRuntimeState {
-  if (typeof window === "undefined") {
-    return SSR_PREVIEW_STATE
-  }
-  const query = parsePreviewQueryParams(window.location.search)
-  return {
-    theme: query.theme ?? readReadonlyInitialTheme(),
-    dir: query.dir ?? "ltr",
-    inputOverride: query.input ?? "auto",
-    remountKey: 0,
-    syncSeq: 0,
-  }
-}
-
-export interface PreviewStore {
-  readonly getSnapshot: () => PreviewRuntimeState
-  readonly getServerSnapshot: () => PreviewRuntimeState
-  readonly subscribe: (listener: () => void) => () => void
-  readonly update: (
-    updater: (prev: PreviewRuntimeState) => PreviewRuntimeState,
-  ) => void
-}
-
-export function createPreviewStore(): PreviewStore {
-  let state: PreviewRuntimeState | null = null
-  const listeners = new Set<() => void>()
-
-  const getSnapshot = (): PreviewRuntimeState => {
-    if (state === null) {
-      state = resolveInitialClientPreviewState()
-    }
-    return state
-  }
-
-  return {
-    getSnapshot,
-    getServerSnapshot: () => SSR_PREVIEW_STATE,
-    subscribe: (listener: () => void) => {
-      listeners.add(listener)
-      return () => {
-        listeners.delete(listener)
-      }
-    },
-    update: (
-      updater: (prev: PreviewRuntimeState) => PreviewRuntimeState,
-    ): void => {
-      const prev = getSnapshot()
-      const next = updater(prev)
-      if (
-        next.theme === prev.theme &&
-        next.dir === prev.dir &&
-        next.inputOverride === prev.inputOverride &&
-        next.remountKey === prev.remountKey &&
-        next.syncSeq === prev.syncSeq
-      ) {
-        return
-      }
-      state = next
-      for (const listener of listeners) {
-        listener()
-      }
-    },
-  }
-}
-
-export function shouldApplyPreviewDocumentSync(
-  runtime: PreviewRuntimeState,
-  store: Pick<PreviewStore, "getSnapshot">,
-): boolean {
-  return runtime === store.getSnapshot()
-}
-
-function postHostMessage(message: PreviewHostMessage): void {
-  if (typeof window === "undefined" || window.parent === window) {
-    return
-  }
-  window.parent.postMessage(message, window.location.origin)
-}
-
 function extractSurfaceFromElement(
   el: Element | null | undefined,
 ): { readonly surface: string; readonly edge?: EdgeDirection } | null {
@@ -308,6 +194,7 @@ export function readDomSurfaceState(
 }
 
 interface PreviewTelemetryProbeProps {
+  readonly bridge: PreviewFrameBridge
   readonly demoRootRef: RefObject<HTMLDivElement | null>
   readonly surfaceProbe: boolean
   readonly remountKey: number
@@ -315,6 +202,7 @@ interface PreviewTelemetryProbeProps {
 }
 
 function PreviewTelemetryProbe({
+  bridge,
   demoRootRef,
   surfaceProbe,
   remountKey,
@@ -323,92 +211,65 @@ function PreviewTelemetryProbe({
   const inputCapability = useInputCapability()
   const breakpoint = useCompiledBreakpointValue(BREAKPOINT_TABLE)
   const fallbackVariant = useResponsiveSurface(undefined, "native")
-  const lastSignatureRef = useRef<string | null>(null)
-  const readySentRef = useRef(false)
 
-  const emitStateIfChanged = useCallback(
-    (force = false) => {
-      if (typeof window === "undefined") {
-        return
-      }
-      const width = Math.max(
-        0,
-        Math.round(
-          window.innerWidth || document.documentElement.clientWidth || 0,
-        ),
-      )
-      const domSurface = readDomSurfaceState(demoRootRef.current)
-      const stage = demoRootRef.current?.querySelector("[data-preview-session]")
-      const sessionNonce = stage
-        ? Number(stage.getAttribute("data-preview-session"))
+  const readObservation = useCallback((): PreviewViewportObservation => {
+    const width =
+      typeof window === "undefined"
+        ? 0
+        : Math.max(
+            0,
+            Math.round(
+              window.innerWidth || document.documentElement.clientWidth || 0,
+            ),
+          )
+    const domSurface = readDomSurfaceState(demoRootRef.current)
+    const fallbackEdge = getResolvedSurfaceEdge(fallbackVariant)
+    const resolvedSurface =
+      domSurface?.surface ?? (surfaceProbe ? fallbackVariant.surface : "native")
+    const resolvedEdge = domSurface
+      ? domSurface.edge
+      : surfaceProbe
+        ? fallbackEdge
         : undefined
-      const mode = stage?.getAttribute("data-opening-mode")
-      const openingMode =
-        mode === "staged" || mode === "immediate" ? mode : undefined
-      const reason = stage?.getAttribute("data-adaptive-deferred")
-      const deferred = isDeferredReason(reason) ? reason : undefined
-      const fallbackEdge = getResolvedSurfaceEdge(fallbackVariant)
-      const resolvedSurface =
-        domSurface?.surface ??
-        (surfaceProbe ? fallbackVariant.surface : "native")
-      const resolvedEdge = domSurface
-        ? domSurface.edge
-        : surfaceProbe
-          ? fallbackEdge
-          : undefined
+    return {
+      width,
+      breakpoint,
+      inputCapability,
+      surface: resolvedSurface,
+      ...(resolvedEdge !== undefined ? { edge: resolvedEdge } : {}),
+    }
+  }, [breakpoint, demoRootRef, fallbackVariant, inputCapability, surfaceProbe])
 
-      const signature = `${width}|${breakpoint}|${inputCapability}|${resolvedSurface}|${resolvedEdge ?? ""}|${openingMode ?? ""}|${deferred ?? ""}|${sessionNonce ?? ""}`
-      if (!force && signature === lastSignatureRef.current) {
-        return
-      }
-      lastSignatureRef.current = signature
-
-      postHostMessage({
-        type: PREVIEW_STATE_MESSAGE_TYPE,
-        width,
-        breakpoint,
-        inputCapability,
-        surface: resolvedSurface,
-        ...(openingMode ? { openingMode } : {}),
-        ...(deferred ? { deferred } : {}),
-        ...(sessionNonce !== undefined ? { sessionNonce } : {}),
-        ...(resolvedEdge !== undefined ? { edge: resolvedEdge } : {}),
-      })
-    },
-    [breakpoint, demoRootRef, fallbackVariant, inputCapability, surfaceProbe],
-  )
+  useIsomorphicLayoutEffect(() => {
+    bridge.setTelemetryReader(readObservation)
+    return () => {
+      bridge.setTelemetryReader(null)
+    }
+  }, [bridge, readObservation])
 
   useEffect(() => {
-    if (!readySentRef.current) {
-      readySentRef.current = true
-      postHostMessage({ type: PREVIEW_READY_MESSAGE_TYPE })
-    }
-    emitStateIfChanged(syncSeq > 0)
-  }, [emitStateIfChanged, remountKey, syncSeq])
+    bridge.refreshTelemetry()
+  }, [bridge, readObservation, remountKey, syncSeq])
 
   useEffect(() => {
     if (typeof window === "undefined") {
       return
     }
-    const handleResize = () => {
-      emitStateIfChanged()
+    const handleChange = () => {
+      bridge.refreshTelemetry()
     }
-    window.addEventListener("resize", handleResize)
+    window.addEventListener("resize", handleChange)
 
     const resizeObserver =
       typeof ResizeObserver !== "undefined"
-        ? new ResizeObserver(() => {
-            emitStateIfChanged()
-          })
+        ? new ResizeObserver(handleChange)
         : null
     resizeObserver?.observe(document.documentElement)
 
     const observeTarget = document.body ?? demoRootRef.current
     const mutationObserver =
       typeof MutationObserver !== "undefined" && observeTarget
-        ? new MutationObserver(() => {
-            emitStateIfChanged()
-          })
+        ? new MutationObserver(handleChange)
         : null
     if (mutationObserver && observeTarget) {
       mutationObserver.observe(observeTarget, {
@@ -417,9 +278,6 @@ function PreviewTelemetryProbe({
         attributes: true,
         attributeFilter: [
           "data-surface",
-          "data-adaptive-deferred",
-          "data-opening-mode",
-          "data-preview-session",
           "data-edge",
           "data-open",
           "data-closed",
@@ -431,11 +289,11 @@ function PreviewTelemetryProbe({
     }
 
     return () => {
-      window.removeEventListener("resize", handleResize)
+      window.removeEventListener("resize", handleChange)
       resizeObserver?.disconnect()
       mutationObserver?.disconnect()
     }
-  }, [demoRootRef, emitStateIfChanged])
+  }, [bridge, demoRootRef])
 
   return null
 }
@@ -479,14 +337,15 @@ export function meta({ params }: Route.MetaArgs) {
 
 export default function PreviewDemoRoute() {
   const { demo = "" } = useParams()
-  const [store] = useState(() => createPreviewStore())
+  const [bridge] = useState(() =>
+    createPreviewFrameBridge(createWindowFrameEndpoint()),
+  )
   const runtime = useSyncExternalStore(
-    store.subscribe,
-    store.getSnapshot,
-    store.getServerSnapshot,
+    bridge.subscribe,
+    bridge.getSnapshot,
+    bridge.getServerSnapshot,
   )
   const demoRootRef = useRef<HTMLDivElement | null>(null)
-  const lastResetNonceRef = useRef<number>(0)
 
   const component = findComponentByDemoName(demo)
   const customDemo = Object.hasOwn(CUSTOM_PREVIEW_DEMOS, demo)
@@ -500,60 +359,15 @@ export default function PreviewDemoRoute() {
     if (typeof document === "undefined") {
       return
     }
-    if (!shouldApplyPreviewDocumentSync(runtime, store)) {
-      return
-    }
-    const root = document.documentElement
-    root.setAttribute("dir", runtime.dir)
-
-    root.classList.remove("light", "dark")
-    root.classList.add(runtime.theme)
-    root.style.colorScheme = runtime.theme
-
-    if (runtime.inputOverride === "auto") {
-      root.removeAttribute("data-simulated-input")
-    } else {
-      root.setAttribute("data-simulated-input", runtime.inputOverride)
-    }
-  }, [runtime, store])
+    bridge.syncDocument(document, runtime)
+  }, [bridge, runtime])
 
   useEffect(() => {
-    if (typeof window === "undefined") {
+    if (!DemoComponent) {
       return
     }
-    const handleMessage = (event: MessageEvent) => {
-      const msg = readPreviewSyncEvent(
-        event,
-        window.location.origin,
-        window.parent,
-      )
-      if (!msg) {
-        return
-      }
-      store.update((prev) => {
-        let nextRemountKey = prev.remountKey
-        if (
-          msg.resetNonce !== undefined &&
-          msg.resetNonce !== lastResetNonceRef.current
-        ) {
-          lastResetNonceRef.current = msg.resetNonce
-          nextRemountKey = msg.resetNonce
-        }
-        return {
-          theme: msg.theme ?? prev.theme,
-          dir: msg.dir ?? prev.dir,
-          inputOverride: msg.inputCapability ?? prev.inputOverride,
-          remountKey: nextRemountKey,
-          syncSeq: prev.syncSeq + 1,
-        }
-      })
-    }
-
-    window.addEventListener("message", handleMessage)
-    return () => {
-      window.removeEventListener("message", handleMessage)
-    }
-  }, [store])
+    return bridge.start()
+  }, [bridge, DemoComponent])
 
   useEffect(() => {
     if (typeof window !== "undefined" && runtime.remountKey > 0) {
@@ -579,34 +393,37 @@ export default function PreviewDemoRoute() {
     component?.preview.surfaceProbe ?? customDemo?.surfaceProbe ?? false
 
   return (
-    <DirectionProvider direction={runtime.dir}>
-      <ResponsiveProvider
-        inputCapability={
-          runtime.inputOverride === "auto" ? undefined : runtime.inputOverride
-        }
-      >
-        <PreviewTelemetryProbe
-          demoRootRef={demoRootRef}
-          surfaceProbe={surfaceProbe}
-          remountKey={runtime.remountKey}
-          syncSeq={runtime.syncSeq}
-        />
-        <div
-          ref={demoRootRef}
-          data-preview-demo={demo}
-          dir={runtime.dir}
-          className={cn(
-            "min-h-screen w-full bg-background text-foreground",
-            align === "top"
-              ? "flex flex-col items-stretch justify-start p-4 sm:p-6"
-              : "flex items-center justify-center p-4 sm:p-6",
-          )}
+    <PreviewFrameBridgeProvider bridge={bridge}>
+      <DirectionProvider direction={runtime.dir}>
+        <ResponsiveProvider
+          inputCapability={
+            runtime.inputOverride === "auto" ? undefined : runtime.inputOverride
+          }
         >
-          <Suspense fallback={<PreviewDemoSkeleton />}>
-            <DemoComponent key={runtime.remountKey} />
-          </Suspense>
-        </div>
-      </ResponsiveProvider>
-    </DirectionProvider>
+          <PreviewTelemetryProbe
+            bridge={bridge}
+            demoRootRef={demoRootRef}
+            surfaceProbe={surfaceProbe}
+            remountKey={runtime.remountKey}
+            syncSeq={runtime.syncSeq}
+          />
+          <div
+            ref={demoRootRef}
+            data-preview-demo={demo}
+            dir={runtime.dir}
+            className={cn(
+              "min-h-screen w-full bg-background text-foreground",
+              align === "top"
+                ? "flex flex-col items-stretch justify-start p-4 sm:p-6"
+                : "flex items-center justify-center p-4 sm:p-6",
+            )}
+          >
+            <Suspense fallback={<PreviewDemoSkeleton />}>
+              <DemoComponent key={runtime.remountKey} />
+            </Suspense>
+          </div>
+        </ResponsiveProvider>
+      </DirectionProvider>
+    </PreviewFrameBridgeProvider>
   )
 }

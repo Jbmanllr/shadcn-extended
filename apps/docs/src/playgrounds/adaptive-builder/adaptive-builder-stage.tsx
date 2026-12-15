@@ -2,7 +2,6 @@
 
 import {
   useCallback,
-  useEffect,
   useId,
   useMemo,
   useRef,
@@ -11,10 +10,11 @@ import {
 } from "react"
 
 import { OverflowStage } from "./menus-nav/overflow/stage"
+import { isDeferredReason } from "../../lib/preview/bridge"
 import {
-  PREVIEW_READY_MESSAGE_TYPE,
-  readCustomPreviewPayload,
-} from "../../lib/preview-protocol"
+  usePreviewCustomPayload,
+  usePreviewFrameMetadata,
+} from "../../lib/preview/react"
 import { ArchiveIcon, ShieldAlertIcon, Trash2Icon, XIcon } from "lucide-react"
 import type { DateRange } from "react-day-picker"
 import {
@@ -1439,23 +1439,29 @@ function CompositionStage({ studio }: AdaptiveBuilderInnerStageProps) {
       : stagedStateKey
   const stagedSummary =
     summaryKey !== undefined ? summarizeStagedState(summaryKey, staged) : null
+  const openingMode =
+    syncOverlay &&
+    overlay.open &&
+    activePair &&
+    pairSupportsStaged(activePair.container.id, activePair.content.id) &&
+    overlay.commitMode !== nextMode
+      ? overlay.commitMode
+      : undefined
+  const rawDeferred = syncOverlay
+    ? overlay.content["data-adaptive-deferred"]
+    : undefined
+  const deferred = isDeferredReason(rawDeferred) ? rawDeferred : undefined
+
+  usePreviewFrameMetadata({
+    sessionNonce: config.sessionNonce ?? 0,
+    openingMode,
+    deferred,
+  })
 
   return (
     <div
       data-testid="adaptive-builder-live-output"
       data-preview-session={config.sessionNonce ?? 0}
-      data-opening-mode={
-        syncOverlay &&
-        overlay.open &&
-        activePair &&
-        pairSupportsStaged(activePair.container.id, activePair.content.id) &&
-        overlay.commitMode !== nextMode
-          ? overlay.commitMode
-          : undefined
-      }
-      data-adaptive-deferred={
-        syncOverlay ? overlay.content["data-adaptive-deferred"] : undefined
-      }
       data-surface={
         activePair?.usesNativePopup && !sharedRange
           ? activePair.content.id
@@ -1523,25 +1529,22 @@ export interface AdaptiveBuilderStageProps {
 }
 
 export function AdaptiveBuilderPreviewFrame() {
+  const payload = usePreviewCustomPayload()
   const [studio, setStudio] = useState(() =>
-    resolveStudio(INITIAL_ADAPTIVE_BUILDER_CONFIG),
+    resolveStudio(
+      isAdaptiveBuilderConfig(payload)
+        ? payload
+        : INITIAL_ADAPTIVE_BUILDER_CONFIG,
+    ),
   )
+  const [lastPayload, setLastPayload] = useState<unknown>(payload)
 
-  useEffect(() => {
-    if (typeof window === "undefined") return
-    const handleMessage = (event: MessageEvent) => {
-      const payload = readCustomPreviewPayload(event)
-      if (isAdaptiveBuilderConfig(payload)) setStudio(resolveStudio(payload))
+  if (!Object.is(payload, lastPayload)) {
+    setLastPayload(payload)
+    if (isAdaptiveBuilderConfig(payload)) {
+      setStudio(resolveStudio(payload))
     }
-    window.addEventListener("message", handleMessage)
-    // The preview route may announce readiness before this lazy stage mounts.
-    if (window.parent !== window)
-      window.parent.postMessage(
-        { type: PREVIEW_READY_MESSAGE_TYPE },
-        window.location.origin,
-      )
-    return () => window.removeEventListener("message", handleMessage)
-  }, [])
+  }
 
   return (
     <AdaptiveBuilderInnerStage

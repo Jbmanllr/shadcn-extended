@@ -4,7 +4,6 @@ import { GripVerticalIcon } from "lucide-react"
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
-  useCallback,
   useEffect,
   useEffectEvent,
   useMemo,
@@ -20,30 +19,29 @@ import {
 import { standalonePreviews } from "../lib/catalog/preview-demos"
 import { useCopyFeedback } from "../shared/clipboard"
 import {
-  buildPreviewSyncMessage,
   buildPreviewUrl,
-  computePreviewScale,
   DEFAULT_PREVIEW_OVERRIDES,
-  handlePreviewHostMessageEvent,
+  type PreviewOverrideState,
+  type PreviewStateMessage,
+  type PreviewTheme,
+  resetPreviewOverrides,
+  resolvePreviewSyncState,
+} from "../lib/preview/bridge"
+import { usePreviewHostBridge } from "../lib/preview/react"
+import {
+  computePreviewScale,
   measureUsableStageWidth,
   PREVIEW_BREAKPOINT_PRESETS,
   PREVIEW_HEIGHT_TIERS,
   PREVIEW_MAX_WIDTH,
-  STUDIO_MAX_WIDTH,
   PREVIEW_MIN_WIDTH,
-  PREVIEW_READY_MESSAGE_TYPE,
-  buildCustomPreviewMessage,
   type PreviewBreakpointPresetId,
   type PreviewHeightTier,
-  type PreviewOverrideState,
-  type PreviewStateMessage,
-  type PreviewSyncMessage,
-  type PreviewTheme,
-  resetPreviewOverrides,
   resolveBreakpointFromWidth,
   snapPreviewWidth,
   stepPreviewWidth,
-} from "../lib/preview-protocol"
+  STUDIO_MAX_WIDTH,
+} from "../lib/preview/viewport"
 import {
   ComponentPreviewToolbar,
   type PreviewViewMode,
@@ -173,19 +171,17 @@ export function ComponentPreview({
   )
   const [availableWidth, setAvailableWidth] = useState<number>(0)
   const [isDragging, setIsDragging] = useState<boolean>(false)
-  const [previewReady, setPreviewReady] = useState<boolean>(false)
-  const [telemetry, setTelemetry] = useState<PreviewStateMessage | null>(null)
   const [isCodeExpanded, setIsCodeExpanded] = useState<boolean>(false)
   const { copied, copy: copyCode } = useCopyFeedback()
 
-  const syncMessage = useMemo(
-    () => buildPreviewSyncMessage(overrides, globalTheme),
+  const syncState = useMemo(
+    () => resolvePreviewSyncState(overrides, globalTheme),
     [overrides, globalTheme],
   )
   const openInNewTabUrl = buildPreviewUrl(demoName, {
-    theme: syncMessage.theme,
-    dir: syncMessage.dir,
-    input: syncMessage.inputCapability,
+    theme: syncState.theme,
+    dir: syncState.dir,
+    input: syncState.inputCapability,
   })
   const [frozenIframeSrc, setFrozenIframeSrc] = useState<string | null>(
     eager ? openInNewTabUrl : null,
@@ -193,7 +189,6 @@ export function ComponentPreview({
 
   const containerRef = useRef<HTMLDivElement | null>(null)
   const stageRef = useRef<HTMLDivElement | null>(null)
-  const iframeRef = useRef<HTMLIFrameElement | null>(null)
   const dragSessionRef = useRef<{
     readonly pointerX: number
     readonly startWidth: number
@@ -204,13 +199,18 @@ export function ComponentPreview({
     setFrozenIframeSrc((prev) => prev ?? openInNewTabUrl)
   })
 
-  const postSyncToIframe = useCallback((message: PreviewSyncMessage) => {
-    const win = iframeRef.current?.contentWindow
-    if (!win || typeof window === "undefined") {
-      return
-    }
-    win.postMessage(message, window.location.origin)
-  }, [])
+  const {
+    iframeRef,
+    ready: previewReady,
+    telemetry,
+    handleLoad: handleIframeLoad,
+  } = usePreviewHostBridge({
+    sync: syncState,
+    customPayload,
+    expectedSession: sessionNonce,
+    matchFrameWidth: studio,
+    onTelemetryChange,
+  })
 
   useEffect(() => {
     if (frozenIframeSrc !== null) {
@@ -271,74 +271,6 @@ export function ComponentPreview({
       observer.disconnect()
     }
   }, [])
-
-  const getLatestSyncMessage = useEffectEvent(() => syncMessage)
-
-  const postCustomPayload = useCallback((payload: unknown) => {
-    const win = iframeRef.current?.contentWindow
-    if (!win || typeof window === "undefined" || payload === undefined) {
-      return
-    }
-    win.postMessage(buildCustomPreviewMessage(payload), window.location.origin)
-  }, [])
-
-  const onHostWindowMessage = useEffectEvent((event: MessageEvent) => {
-    handlePreviewHostMessageEvent(event, {
-      iframeWindow: iframeRef.current?.contentWindow,
-      expectedOrigin: window.location.origin,
-      expectedSession: sessionNonce,
-      expectedWidth: studio ? iframeRef.current?.clientWidth : undefined,
-      getLatestSyncMessage: () => getLatestSyncMessage(),
-      onReady: () => {
-        setPreviewReady(true)
-        if (!previewReady || event.data?.type === PREVIEW_READY_MESSAGE_TYPE)
-          postCustomPayload(customPayload)
-      },
-      onState: (stateMsg) => {
-        setTelemetry(stateMsg)
-        onTelemetryChange?.(stateMsg)
-      },
-      postSync: postSyncToIframe,
-    })
-  })
-
-  useEffect(() => {
-    if (typeof window === "undefined") {
-      return
-    }
-    const handleMessage = (event: MessageEvent) => {
-      onHostWindowMessage(event)
-    }
-
-    window.addEventListener("message", handleMessage)
-    // Host-initiated handshake recovery for eager SSR iframes that hydrated
-    // before this listener mounted.
-    if (iframeRef.current?.contentWindow) {
-      postSyncToIframe({ ...getLatestSyncMessage(), ping: true })
-    }
-    return () => {
-      window.removeEventListener("message", handleMessage)
-    }
-  }, [postSyncToIframe])
-
-  const handleIframeLoad = () => {
-    postSyncToIframe({ ...syncMessage, ping: true })
-    postCustomPayload(customPayload)
-  }
-
-  useEffect(() => {
-    if (!previewReady || customPayload === undefined) {
-      return
-    }
-    postCustomPayload(customPayload)
-  }, [customPayload, postCustomPayload, previewReady])
-
-  // Live overrides must preserve the iframe and its open overlay session.
-  useEffect(() => {
-    if (previewReady) {
-      postSyncToIframe(syncMessage)
-    }
-  }, [postSyncToIframe, previewReady, syncMessage])
 
   const presetEntry = PREVIEW_BREAKPOINT_PRESETS.find(
     (item) => item.id === selectedPreset,
@@ -476,11 +408,7 @@ export function ComponentPreview({
         onExactWidth={studio ? setCustomWidth : undefined}
         zoomPercent={scaleMetrics.zoomPercent}
         isScaled={scaleMetrics.isScaled}
-        telemetry={
-          sessionNonce === undefined || telemetry?.sessionNonce === sessionNonce
-            ? telemetry
-            : null
-        }
+        telemetry={telemetry}
         previewReady={previewReady}
         openInNewTabUrl={openInNewTabUrl}
         inputCapabilityControl={resolvedInputControl}

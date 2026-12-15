@@ -1,78 +1,172 @@
 import { describe, expect, it, vi } from "vitest"
 
 import {
-  measureUsableStageWidth,
-  parsePreviewSyncMessage,
-  PREVIEW_SYNC_MESSAGE_TYPE,
-  readPreviewSyncEvent,
-} from "../../../src/lib/preview-protocol"
-import {
-  createPreviewStore,
-  shouldApplyPreviewDocumentSync,
+  createMemoryPreviewChannel,
+  createPreviewFrameBridge,
+  createPreviewHostBridge,
+  createWindowFrameEndpoint,
   SSR_PREVIEW_STATE,
-} from "../../../src/routes/preview.$demo"
+  type PreviewRuntimeState,
+} from "../../../src/lib/preview/bridge"
+import { measureUsableStageWidth } from "../../../src/lib/preview/viewport"
+
+const INITIAL_CLIENT_STATE: PreviewRuntimeState = {
+  theme: "light",
+  dir: "ltr",
+  inputOverride: "auto",
+  remountKey: 0,
+  syncSeq: 0,
+}
 
 describe("astra:F4 — preview postMessage handshake recovery & event.source validation", () => {
-  it("supports ping on PreviewSyncMessage and enforces expectedSource === window.parent in readPreviewSyncEvent", () => {
-    const origin = "https://docs.shadcn-extended.dev"
-    const parentWindow = { name: "parent" }
-    const rogueWindow = { name: "rogue" }
+  it("recovers an eager iframe that booted before host hydration via ping, delivers customPayload, and rejects rogue sources", () => {
+    const channel = createMemoryPreviewChannel()
+    const frame = createPreviewFrameBridge(channel.frameEndpoint, {
+      resolveInitialState: () => INITIAL_CLIENT_STATE,
+    })
+    frame.setTelemetryReader(() => ({
+      width: 640,
+      breakpoint: "sm",
+      inputCapability: "fine",
+      surface: "sheet",
+      edge: "right",
+    }))
 
-    expect(
-      parsePreviewSyncMessage({
-        type: PREVIEW_SYNC_MESSAGE_TYPE,
+    // Frame boots and sends preview-ready + preview-state BEFORE host attaches
+    const stopFrame = frame.start()
+    expect(channel.frameOutbound).toHaveLength(2)
+
+    const onTelemetryChange = vi.fn()
+    const host = createPreviewHostBridge(channel.hostEndpoint, {
+      sync: {
         theme: "dark",
+        dir: "rtl",
+        inputCapability: "auto",
+        resetNonce: 0,
+      },
+      customPayload: { recovered: true },
+      onTelemetryChange,
+    })
+    const stopHost = host.start()
+
+    try {
+      // Host-initiated ping recovered the eager frame without a second preview-ready
+      expect(channel.hostOutbound[0]).toEqual({
+        type: "shadcn-extended:preview-sync",
+        theme: "dark",
+        dir: "rtl",
+        inputCapability: "auto",
+        resetNonce: 0,
         ping: true,
-      }),
-    ).toEqual({
-      type: PREVIEW_SYNC_MESSAGE_TYPE,
-      theme: "dark",
-      ping: true,
-    })
+      })
+      expect(frame.getSnapshot()).toMatchObject({
+        theme: "dark",
+        dir: "rtl",
+        inputOverride: "auto",
+        syncSeq: 1,
+      })
+      expect(frame.getCustomPayload()).toEqual({ recovered: true })
+      expect(host.getSnapshot().ready).toBe(true)
+      expect(host.getSnapshot().telemetry).toEqual({
+        type: "shadcn-extended:preview-state",
+        width: 640,
+        breakpoint: "sm",
+        inputCapability: "fine",
+        surface: "sheet",
+        edge: "right",
+      })
+      expect(onTelemetryChange).toHaveBeenCalledTimes(1)
 
-    expect(
-      parsePreviewSyncMessage({
-        type: PREVIEW_SYNC_MESSAGE_TYPE,
-        ping: "yes",
-      }),
-    ).toBeNull()
-
-    expect(
-      readPreviewSyncEvent(
-        {
-          origin,
-          source: rogueWindow,
-          data: { type: PREVIEW_SYNC_MESSAGE_TYPE, dir: "rtl", ping: true },
+      // Same-origin sibling (wrong source) cannot mutate frame state, while parent source can
+      const rogueWindow = { name: "rogue" }
+      channel.deliverToFrame({
+        source: rogueWindow,
+        data: {
+          type: "shadcn-extended:preview-sync",
+          dir: "ltr",
+          ping: true,
         },
-        origin,
-        parentWindow,
-      ),
-    ).toBeNull()
+      })
+      expect(frame.getSnapshot().dir).toBe("rtl")
+      expect(frame.getSnapshot().syncSeq).toBe(1)
 
-    expect(
-      readPreviewSyncEvent(
-        {
-          origin,
-          source: parentWindow,
-          data: { type: PREVIEW_SYNC_MESSAGE_TYPE, dir: "rtl", ping: true },
+      channel.deliverToFrame({
+        data: {
+          type: "shadcn-extended:preview-sync",
+          inputCapability: "coarse",
         },
-        origin,
-        parentWindow,
-      ),
-    ).toEqual({
-      type: PREVIEW_SYNC_MESSAGE_TYPE,
-      dir: "rtl",
-      ping: true,
-    })
+      })
+      expect(frame.getSnapshot().inputOverride).toBe("coarse")
+      expect(frame.getSnapshot().dir).toBe("rtl")
+      expect(frame.getSnapshot().syncSeq).toBe(2)
+    } finally {
+      stopHost()
+      stopFrame()
+    }
+  })
+
+  it("supports top-level /preview/* window endpoints without self-posting loops while accepting direct custom payloads", () => {
+    const listeners = new Set<(event: MessageEvent) => void>()
+    const postMessage = vi.fn()
+    const topWindow = {
+      location: { origin: "https://docs.shadcn-extended.dev" } as Location,
+      postMessage,
+      addEventListener: (
+        _type: string,
+        fn: EventListenerOrEventListenerObject,
+      ) => {
+        if (typeof fn === "function") {
+          listeners.add(fn as (event: MessageEvent) => void)
+        }
+      },
+      removeEventListener: (
+        _type: string,
+        fn: EventListenerOrEventListenerObject,
+      ) => {
+        if (typeof fn === "function") {
+          listeners.delete(fn as (event: MessageEvent) => void)
+        }
+      },
+      parent: null as unknown as Window,
+    }
+    topWindow.parent = topWindow as unknown as Window
+
+    const frame = createPreviewFrameBridge(
+      createWindowFrameEndpoint(topWindow),
+      {
+        resolveInitialState: () => INITIAL_CLIENT_STATE,
+      },
+    )
+    const stop = frame.start()
+    try {
+      // Top-level preview route does not post preview-ready back to itself
+      expect(postMessage).not.toHaveBeenCalled()
+
+      // Direct window.postMessage({ type: "shadcn-extended:preview-custom-payload", payload })
+      // used by Playwright studio-surfaces.ts is accepted when source === window.parent
+      for (const listener of listeners) {
+        listener({
+          origin: "https://docs.shadcn-extended.dev",
+          source: topWindow,
+          data: {
+            type: "shadcn-extended:preview-custom-payload",
+            payload: { sessionNonce: 7 },
+          },
+        } as unknown as MessageEvent)
+      }
+      expect(frame.getCustomPayload()).toEqual({ sessionNonce: 7 })
+    } finally {
+      stop()
+    }
   })
 })
 
 describe("astra:F6 — preview hydration skips writing SSR_PREVIEW_STATE before client snapshot syncs", () => {
-  it("guards DOM sync effect against initial SSR_PREVIEW_STATE hydration flush", () => {
+  it("guards DOM sync effect against initial SSR_PREVIEW_STATE hydration flush and applies client runtime once synced", () => {
     vi.stubGlobal("window", {
       location: {
         pathname: "/preview/adaptive-dialog-demo",
-        search: "?dir=rtl&theme=dark",
+        search: "?dir=rtl&theme=dark&input=coarse",
       },
       localStorage: {
         getItem: () => null,
@@ -81,16 +175,42 @@ describe("astra:F6 — preview hydration skips writing SSR_PREVIEW_STATE before 
     })
 
     try {
-      const store = createPreviewStore()
-      // During hydrateRoot passive effect flush, runtime is SSR_PREVIEW_STATE while live snapshot is client state
-      expect(shouldApplyPreviewDocumentSync(SSR_PREVIEW_STATE, store)).toBe(
-        false,
-      )
+      const channel = createMemoryPreviewChannel()
+      const frame = createPreviewFrameBridge(channel.frameEndpoint)
 
-      const clientRuntime = store.getSnapshot()
+      const classes = new Set<string>(["dark"])
+      const attributes = new Map<string, string>([["dir", "rtl"]])
+      const style = { colorScheme: "dark" }
+      const fakeDoc = {
+        documentElement: {
+          setAttribute: (name: string, value: string) =>
+            attributes.set(name, value),
+          removeAttribute: (name: string) => attributes.delete(name),
+          classList: {
+            remove: (...names: string[]) => {
+              for (const n of names) classes.delete(n)
+            },
+            add: (...names: string[]) => {
+              for (const n of names) classes.add(n)
+            },
+          },
+          style,
+        },
+      } as unknown as Document
+
+      // During hydrateRoot passive effect flush, runtime is SSR_PREVIEW_STATE while live snapshot is client state
+      expect(frame.shouldSyncDocument(SSR_PREVIEW_STATE)).toBe(false)
+      expect(frame.syncDocument(fakeDoc, SSR_PREVIEW_STATE)).toBe(false)
+      expect(attributes.get("dir")).toBe("rtl")
+      expect(classes.has("dark")).toBe(true)
+
+      const clientRuntime = frame.getSnapshot()
       expect(clientRuntime.dir).toBe("rtl")
       expect(clientRuntime.theme).toBe("dark")
-      expect(shouldApplyPreviewDocumentSync(clientRuntime, store)).toBe(true)
+      expect(clientRuntime.inputOverride).toBe("coarse")
+      expect(frame.shouldSyncDocument(clientRuntime)).toBe(true)
+      expect(frame.syncDocument(fakeDoc, clientRuntime)).toBe(true)
+      expect(attributes.get("data-simulated-input")).toBe("coarse")
     } finally {
       vi.unstubAllGlobals()
     }

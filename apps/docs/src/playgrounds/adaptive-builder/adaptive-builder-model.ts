@@ -5,7 +5,7 @@ import {
 } from "../../shared/breakpoints"
 import type { Breakpoint } from "@/lib/responsive-config"
 import { isEdgeDirection } from "@/lib/runtime-primitives"
-import { isPreviewSessionNonce } from "../../lib/preview-protocol"
+import { isPreviewSessionNonce } from "../../lib/preview/bridge"
 
 import {
   defaultStudioPreset,

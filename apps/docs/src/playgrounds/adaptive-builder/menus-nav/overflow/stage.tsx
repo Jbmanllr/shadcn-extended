@@ -13,6 +13,7 @@ import type {
   ResolvedStudioOverflow,
   StudioOverflowSurface,
 } from "../../adaptive-builder-model"
+import { usePreviewFrameMetadata } from "../../../../lib/preview/react"
 
 function DropdownNavigation() {
   const navigation = useNavigationMenuOverflow()
@@ -46,6 +47,7 @@ export function OverflowStage({
   readonly sessionNonce?: number | undefined
 }) {
   const { navigation, adaptive, responsive, width } = overflow
+  usePreviewFrameMetadata({ sessionNonce })
   return (
     <div
       data-testid="adaptive-builder-live-output"
