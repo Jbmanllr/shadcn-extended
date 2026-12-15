@@ -1,7 +1,9 @@
-import { removeDataSidecars } from "./data-sidecars.ts"
 import fsPromises from "node:fs/promises"
+import type { IncomingMessage, ServerResponse } from "node:http"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
+
+import type { Plugin } from "vite"
 
 import {
   getDefaultOgGenerator,
@@ -9,18 +11,32 @@ import {
   type OgGenerator,
   resolveOgSpecForPathname,
 } from "../lib/seo/og-image.ts"
-import { normalizePathname } from "../lib/seo/seo.ts"
+import { normalizePathname, parseOgImagePath } from "../lib/seo/seo.ts"
 import {
   buildRobotsTxt,
   buildSitemapXml,
   isPublicSitemapRoute,
 } from "../lib/seo/sitemap-robots.ts"
 import { resolveSiteConfig, type SiteConfig } from "../lib/site-config.ts"
+import {
+  createDevArtifactPlugin,
+  removeDataSidecars,
+  serveDevArtifactRequest,
+  type DevArtifactResolution,
+  type StaticArtifactDomain,
+} from "./build-artifacts.ts"
+import { getPublicPrerenderRoutes } from "./docs-routes.ts"
 
 export interface DiscoveredHtmlRoute {
   readonly pathname: string
   readonly title?: string | undefined
   readonly description?: string | undefined
+}
+
+export interface SeoArtifactRequestOptions {
+  readonly siteConfig?: Pick<SiteConfig, "siteEnv" | "siteUrl"> | undefined
+  readonly ogGenerator?: OgGenerator | undefined
+  readonly getRoutes?: (() => readonly string[]) | undefined
 }
 
 export interface EmitSeoArtifactsOptions {
@@ -134,7 +150,7 @@ async function walkHtmlRoutes(
   }
 }
 
-export async function discoverBuiltHtmlRoutes(
+async function discoverBuiltHtmlRoutes(
   clientDir: string,
 ): Promise<readonly DiscoveredHtmlRoute[]> {
   const routes = new Map<string, DiscoveredHtmlRoute>()
@@ -144,7 +160,57 @@ export async function discoverBuiltHtmlRoutes(
   )
 }
 
-export async function emitSeoArtifacts(
+function resolveSeoArtifactRequest(
+  pathname: string,
+  options: SeoArtifactRequestOptions = {},
+): DevArtifactResolution {
+  const getRoutes = options.getRoutes ?? getPublicPrerenderRoutes
+  const siteConfig = options.siteConfig ?? resolveSiteConfig()
+
+  if (pathname === "/robots.txt") {
+    return {
+      kind: "ok",
+      contentType: "text/plain; charset=utf-8",
+      renderBody: () => buildRobotsTxt(siteConfig),
+    }
+  }
+
+  if (pathname === "/sitemap.xml") {
+    return {
+      kind: "ok",
+      contentType: "application/xml; charset=utf-8",
+      renderBody: () => {
+        const routes = getRoutes()
+        return buildSitemapXml(routes, { siteUrl: siteConfig.siteUrl })
+      },
+    }
+  }
+
+  if (pathname.startsWith("/og/") && pathname.endsWith(".png")) {
+    const targetRoute = parseOgImagePath(pathname)
+    if (targetRoute === null) {
+      return { kind: "not-found" }
+    }
+    const publicRoutes = new Set(getRoutes().map(normalizePathname))
+    if (!publicRoutes.has(targetRoute)) {
+      return { kind: "not-found" }
+    }
+    const ogGenerator = options.ogGenerator ?? getDefaultOgGenerator()
+    return {
+      kind: "ok",
+      contentType: "image/png",
+      renderBody: async () => {
+        const spec = resolveOgSpecForPathname(targetRoute)
+        const generated = await ogGenerator.renderCard(spec)
+        return generated.buffer
+      },
+    }
+  }
+
+  return { kind: "pass" }
+}
+
+async function emitSeoStatic(
   options: EmitSeoArtifactsOptions,
 ): Promise<EmitSeoArtifactsResult> {
   const clientDir = path.join(options.buildDirectory, "client")
@@ -192,4 +258,33 @@ export async function emitSeoArtifacts(
     sitemapPath,
     robotsPath,
   }
+}
+
+export const seoArtifacts = {
+  resolveRequest: resolveSeoArtifactRequest,
+  emitStatic: emitSeoStatic,
+} satisfies StaticArtifactDomain<
+  SeoArtifactRequestOptions,
+  EmitSeoArtifactsOptions,
+  EmitSeoArtifactsResult
+>
+
+export function handleDevSeoRequest(
+  req: IncomingMessage,
+  res: ServerResponse,
+  next: (error?: unknown) => void,
+  options: SeoArtifactRequestOptions = {},
+): Promise<void> {
+  return serveDevArtifactRequest(req, res, next, (pathname) =>
+    seoArtifacts.resolveRequest(pathname, options),
+  )
+}
+
+export function devSeoMiddleware(
+  options: SeoArtifactRequestOptions = {},
+): Plugin {
+  return createDevArtifactPlugin(
+    "shadcn-extended-dev-seo",
+    () => (pathname) => seoArtifacts.resolveRequest(pathname, options),
+  )
 }

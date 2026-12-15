@@ -32,7 +32,7 @@ describe("public recipe exports", () => {
 
 it("publishes copyable profile TSX and only installable dependencies in both addressing modes", async () => {
   const { renderRecipeMarkdown } =
-    await import("../../../src/build/recipe-markdown")
+    await import("../../../src/build/llms-artifacts")
   const { profileRecipe } = await import("../../../src/lib/catalog/recipes")
   const { resolveSiteConfig } = await import("../../../src/lib/site-config")
   const source = await readFile("src/recipes/examples/edit-profile.tsx", "utf8")
@@ -69,6 +69,14 @@ it("publishes copyable profile TSX and only installable dependencies in both add
       "[Dialog](https://ui.shadcn.com/docs/components/base/dialog)",
     )
   }
+
+  await expect(
+    renderRecipeMarkdown({
+      ...profileRecipe,
+      instructions:
+        'Unexpanded custom tag leak: <ComponentPreview name="navbar" />',
+    }),
+  ).rejects.toThrow(/Unexpanded custom MDX tag.*\/recipes\/edit-profile\.md/)
 })
 
 it("keeps the stock Checkbox import distinct from the Studio extension and installs both through one item", async () => {
@@ -175,7 +183,7 @@ it("lists every local import of each standalone recipe and resolves it to a real
 
 it("indexes each choice by its own stock control and links the runnable example", async () => {
   const { renderRecipeIndex } =
-    await import("../../../src/build/recipe-markdown")
+    await import("../../../src/build/llms-artifacts")
   const markdown = renderRecipeIndex("https://recipes.example")
   for (const [heading, slug] of [
     ["Select", "set-priority"],
@@ -192,7 +200,7 @@ it("links each supported composition to the same named Studio starting recipe in
   const { recipes } = await import("../../../src/lib/catalog/recipes")
   const { studioPresetNames } = await import("../../../src/lib/studio-presets")
   const { renderRecipeMarkdown } =
-    await import("../../../src/build/recipe-markdown")
+    await import("../../../src/build/llms-artifacts")
   const examples = {
     "edit-profile": "drawer-sheet-dialog",
     "archive-project": "alert-drawer-dialog",
@@ -231,7 +239,7 @@ it.each([
     const { recipeInstallation } =
       await import("../../../src/recipes/dependencies")
     const { renderRecipeMarkdown } =
-      await import("../../../src/build/recipe-markdown")
+      await import("../../../src/build/llms-artifacts")
     const { resolveSiteConfig } = await import("../../../src/lib/site-config")
     expect(hasPreviewDemo(slug)).toBe(true)
     expect(config.prerender).toEqual(

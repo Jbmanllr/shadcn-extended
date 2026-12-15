@@ -9,14 +9,18 @@ import { makeTempDir } from "../infra/temp-directory"
 
 import { findUnexpandedCustomTags } from "../../../src/build/custom-mdx-tags.mjs"
 import { createMockHttp } from "../infra/mock-http"
-import { handleDevLlmsRequest } from "../../../src/build/dev-llms-middleware"
-import { handleDevSeoRequest } from "../../../src/build/dev-seo-middleware"
 import { deriveExpectedPublicRoutes } from "../../../scripts/lib/expected-routes.mjs"
 import { getPublicPrerenderRoutes } from "../../../src/build/docs-routes"
-import type {
-  LlmsDocPageLike,
-  LlmsSourceLike,
-} from "../../../src/build/emit-llms"
+import {
+  handleDevLlmsRequest,
+  llmsArtifacts,
+  type LlmsDocPageLike,
+  type LlmsSourceLike,
+} from "../../../src/build/llms-artifacts"
+import {
+  handleDevSeoRequest,
+  seoArtifacts,
+} from "../../../src/build/seo-artifacts"
 import {
   computeWorkspaceTypeSourceFingerprint,
   createFilteredTypeTablePipeline,
@@ -126,6 +130,37 @@ describe("astra:F23 — Dev SEO routes, 404 on unknown OG PNGs, and playground O
     })
     expect(wrongPathPair.getResult().statusCode).toBe(404)
     expect(renderCard).not.toHaveBeenCalled()
+
+    const nonCanonicalPair = createMockHttp("/og//components.png")
+    await handleDevSeoRequest(
+      nonCanonicalPair.req,
+      nonCanonicalPair.res,
+      vi.fn(),
+      {
+        ogGenerator: fakeGen,
+      },
+    )
+    expect(nonCanonicalPair.getResult().statusCode).toBe(404)
+    expect(nonCanonicalPair.getResult().headers.get("content-type")).toBe(
+      "text/plain; charset=utf-8",
+    )
+    expect(nonCanonicalPair.getResult().headers.get("cache-control")).toBe(
+      "no-cache",
+    )
+    expect(renderCard).not.toHaveBeenCalled()
+
+    const headOgPair = createMockHttp("/og/docs/components/navbar.png", "HEAD")
+    await handleDevSeoRequest(headOgPair.req, headOgPair.res, vi.fn(), {
+      ogGenerator: fakeGen,
+    })
+    expect(headOgPair.getResult()).toMatchObject({
+      ended: true,
+      statusCode: 200,
+      body: undefined,
+    })
+    expect(headOgPair.getResult().headers.get("content-type")).toBe("image/png")
+    expect(headOgPair.getResult().headers.get("cache-control")).toBe("no-cache")
+    expect(renderCard).not.toHaveBeenCalled()
   })
 
   it("resolves /playgrounds and /playgrounds/<slug> OG metadata from the playground catalog", () => {
@@ -232,6 +267,71 @@ describe("astra:F24 — Dev LLMs middleware renders lazily per request", () => {
     })
     expect(page1GetText).not.toHaveBeenCalled()
     expect(page2GetText).not.toHaveBeenCalled()
+  })
+
+  it("sets Cache-Control: no-cache on recipe markdown and serves text/plain 404s consistently", async () => {
+    const fakeSource = {
+      getPages: () => [],
+      getPage: () => undefined,
+      getPageByHref: () => undefined,
+      getNodeMeta: () => undefined,
+      getNodePage: () => undefined,
+      generateParams: () => [],
+      pageTree: { name: "Docs", children: [] },
+      getPageTree: () => ({ name: "Docs", children: [] }),
+    } as unknown as LlmsSourceLike
+    const getSource = async () => fakeSource
+
+    const recipeIndex = createMockHttp("/recipes.md", "GET")
+    await handleDevLlmsRequest(recipeIndex.req, recipeIndex.res, vi.fn())
+    expect(recipeIndex.getResult().statusCode).toBe(200)
+    expect(recipeIndex.getResult().headers.get("content-type")).toBe(
+      "text/markdown; charset=utf-8",
+    )
+    expect(recipeIndex.getResult().headers.get("cache-control")).toBe(
+      "no-cache",
+    )
+
+    const recipeDetail = createMockHttp("/recipes/edit-profile.md", "GET")
+    await handleDevLlmsRequest(recipeDetail.req, recipeDetail.res, vi.fn())
+    expect(recipeDetail.getResult().statusCode).toBe(200)
+    expect(recipeDetail.getResult().headers.get("content-type")).toBe(
+      "text/markdown; charset=utf-8",
+    )
+    expect(recipeDetail.getResult().headers.get("cache-control")).toBe(
+      "no-cache",
+    )
+
+    const readFileSpy = vi.spyOn(fsPromises, "readFile")
+    const recipeHead = createMockHttp("/recipes/edit-profile.md", "HEAD")
+    await handleDevLlmsRequest(recipeHead.req, recipeHead.res, vi.fn())
+    expect(recipeHead.getResult()).toMatchObject({
+      ended: true,
+      statusCode: 200,
+      body: undefined,
+    })
+    expect(recipeHead.getResult().headers.get("cache-control")).toBe("no-cache")
+    expect(readFileSpy).not.toHaveBeenCalled()
+
+    for (const missingPath of [
+      "/recipes/does-not-exist.md",
+      "/docs/does-not-exist.md",
+    ]) {
+      const missing = createMockHttp(missingPath, "GET")
+      await handleDevLlmsRequest(missing.req, missing.res, vi.fn(), {
+        getSource,
+      })
+      expect(missing.getResult().statusCode).toBe(404)
+      expect(missing.getResult().headers.get("content-type")).toBe(
+        "text/plain; charset=utf-8",
+      )
+      expect(missing.getResult().headers.get("cache-control")).toBe("no-cache")
+    }
+
+    const lazyLlms = await llmsArtifacts.resolveRequest("/recipes.md")
+    expect(lazyLlms.kind).toBe("ok")
+    const lazySeo = seoArtifacts.resolveRequest("/robots.txt")
+    expect(lazySeo.kind).toBe("ok")
   })
 })
 

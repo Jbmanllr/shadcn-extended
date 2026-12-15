@@ -73,12 +73,30 @@ export function canonicalUrl(
   return `${origin}${normalizedPath}`
 }
 
+const OG_IMAGE_PREFIX = "/og/"
+const OG_IMAGE_SUFFIX = ".png"
+
 export function ogImagePath(pathname: string): string {
   const normalized = normalizePathname(pathname)
   if (normalized === "/") {
-    return "/og/index.png"
+    return `${OG_IMAGE_PREFIX}index${OG_IMAGE_SUFFIX}`
   }
-  return `/og${normalized}.png`
+  return `/og${normalized}${OG_IMAGE_SUFFIX}`
+}
+
+export function parseOgImagePath(pathname: string): string | null {
+  if (
+    !pathname.startsWith(OG_IMAGE_PREFIX) ||
+    !pathname.endsWith(OG_IMAGE_SUFFIX)
+  ) {
+    return null
+  }
+  const inner = pathname.slice(OG_IMAGE_PREFIX.length, -OG_IMAGE_SUFFIX.length)
+  if (inner.length === 0) {
+    return null
+  }
+  const candidate = inner === "index" ? "/" : normalizePathname(`/${inner}`)
+  return ogImagePath(candidate) === pathname ? candidate : null
 }
 
 export function ogImageUrl(

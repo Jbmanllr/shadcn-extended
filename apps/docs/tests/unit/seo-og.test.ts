@@ -7,8 +7,10 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { makeTempDir } from "./infra/temp-directory"
 
 import { createMockHttp } from "./infra/mock-http"
-import { handleDevSeoRequest } from "../../src/build/dev-seo-middleware"
-import { emitSeoArtifacts } from "../../src/build/emit-seo-artifacts"
+import {
+  handleDevSeoRequest,
+  seoArtifacts,
+} from "../../src/build/seo-artifacts"
 
 import {
   createOgGenerator,
@@ -30,6 +32,7 @@ import {
   canonicalUrl,
   isIndexable,
   ogImagePath,
+  parseOgImagePath,
   stripMarkdown,
 } from "../../src/lib/seo/seo"
 import {
@@ -118,6 +121,26 @@ describe("seo helpers", () => {
     expect(ogImagePath("/playgrounds/navbar")).toBe(
       "/og/playgrounds/navbar.png",
     )
+
+    for (const route of [
+      "/",
+      "/components",
+      "/docs",
+      "/docs/components/navbar",
+      "/playgrounds/navbar",
+    ]) {
+      expect(parseOgImagePath(ogImagePath(route))).toBe(route)
+    }
+    for (const invalid of [
+      "/og/.png",
+      "/og//components.png",
+      "/og/components/.png",
+      "/og/docs/../components.png",
+      "/og/components",
+      "/components",
+    ]) {
+      expect(parseOgImagePath(invalid)).toBeNull()
+    }
   })
 
   it("resolves OG card specs and sitemap source paths for the component catalog", () => {
@@ -901,7 +924,7 @@ describe("emit-seo-artifacts and dev-seo-middleware", () => {
     )
 
     const ogGenerator = createOgGenerator({ cacheDir })
-    const result = await emitSeoArtifacts({
+    const result = await seoArtifacts.emitStatic({
       buildDirectory: buildDir,
       siteConfig: {
         siteEnv: "production",
