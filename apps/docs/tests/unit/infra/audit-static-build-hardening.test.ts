@@ -286,6 +286,22 @@ describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () =
     expect(noIendRes.errors.some((e) => e.includes("og/index.png"))).toBe(true)
   })
 
+  it("requires the exact IEND bytes even when a lookalike chunk has a valid CRC", () => {
+    const clientDir = createValidStaticClientFixture()
+    const png = Buffer.from(buildRealValidPng())
+    expect(png.subarray(-8).toString("hex")).toBe("49454e44ae426082")
+
+    // 0xc9 followed by END, with its own CRC. ASCII decoding masks the high bit.
+    png.write("c9454e44431bd6b9", png.length - 8, "hex")
+    fs.writeFileSync(path.join(clientDir, "og", "index.png"), png)
+
+    const result = auditStaticBuild({ clientDir, env: PROD_ENV })
+    expect(result.ok).toBe(false)
+    expect(result.errors).toContainEqual(
+      expect.stringMatching(/og\/index\.png .*missing IEND chunk/),
+    )
+  })
+
   it("F15: enforces Access-Control-Allow-Origin and required CORS/Content-Type directives in _headers", () => {
     const clientDir = createValidStaticClientFixture()
     const headersWithoutCors = VALID_HEADERS.replaceAll(

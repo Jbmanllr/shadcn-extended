@@ -1,3 +1,5 @@
+import { crc32 } from "node:zlib"
+
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
 
 const VALID_BIT_DEPTHS_BY_COLOR_TYPE = new Map([
@@ -7,26 +9,6 @@ const VALID_BIT_DEPTHS_BY_COLOR_TYPE = new Map([
   [4, new Set([8, 16])],
   [6, new Set([8, 16])],
 ])
-
-const CRC32_TABLE = (() => {
-  const table = new Uint32Array(256)
-  for (let n = 0; n < 256; n += 1) {
-    let c = n
-    for (let k = 0; k < 8; k += 1) {
-      c = (c & 1) !== 0 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
-    }
-    table[n] = c >>> 0
-  }
-  return table
-})()
-
-export function computeCrc32(bytes) {
-  let c = 0xffffffff
-  for (let i = 0; i < bytes.length; i += 1) {
-    c = CRC32_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8)
-  }
-  return (c ^ 0xffffffff) >>> 0
-}
 
 export function validatePngBuffer(buffer) {
   if (!buffer || buffer.byteLength < 8 + 12 + 13 + 12) {
@@ -62,7 +44,8 @@ export function validatePngBuffer(buffer) {
     }
 
     const length = buffer.readUInt32BE(offset)
-    const type = buffer.subarray(offset + 4, offset + 8).toString("ascii")
+    // Latin-1 preserves every byte. ASCII would drop the high bit of each one.
+    const type = buffer.toString("latin1", offset + 4, offset + 8)
     const dataStart = offset + 8
     const dataEnd = dataStart + length
     const crcOffset = dataEnd
@@ -77,7 +60,7 @@ export function validatePngBuffer(buffer) {
     }
 
     const expectedCrc = buffer.readUInt32BE(crcOffset)
-    const actualCrc = computeCrc32(buffer.subarray(offset + 4, dataEnd))
+    const actualCrc = crc32(buffer.subarray(offset + 4, dataEnd))
     if (actualCrc !== expectedCrc) {
       return {
         valid: false,
