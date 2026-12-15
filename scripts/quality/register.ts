@@ -1,6 +1,7 @@
 import { layoutPublicHosts, publicHosts } from "./hosts.ts"
 import {
   approvedLayoutCeilings,
+  cliCeilings,
   cornerMarkCeilings,
   gridIntersectionCeilings,
   gridRenderCeilings,
@@ -21,6 +22,7 @@ export const ceilings = new Map<string, number>(
   Object.entries({
     ...overflowLimits,
     ...approvedLayoutCeilings,
+    ...cliCeilings,
   }),
 )
 

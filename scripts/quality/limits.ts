@@ -37,6 +37,9 @@ export const gridRenderCeilings = {
   GR13: 0,
   GR14: 0,
   GR15: 0,
+  GR16: 1,
+  GR17: 1,
+  GR18: 0,
 } as const
 
 export const gridIntersectionCeilings = {
@@ -59,6 +62,14 @@ export const gridIntersectionCeilings = {
   GI17: 0,
   GI18: 0,
   GI19: 0,
+} as const
+
+export const cliCeilings = {
+  CLI1: 1,
+  CLI2: 0,
+  CLI3: 0,
+  CLI4: 0,
+  CLI5: 0,
 } as const
 
 export const approvedLayoutCeilings = {
