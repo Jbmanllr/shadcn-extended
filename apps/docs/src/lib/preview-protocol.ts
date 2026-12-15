@@ -1,6 +1,7 @@
 import type { Breakpoint, InputCapability } from "@/lib/responsive-config"
 import { isEdgeDirection, type EdgeDirection } from "@/lib/runtime-primitives"
 
+import { preferenceNormalizer } from "./preferences"
 import { BREAKPOINTS, BREAKPOINT_MIN_WIDTH_PX } from "../shared/breakpoints"
 
 export const PREVIEW_SYNC_MESSAGE_TYPE = "shadcn-extended:preview-sync" as const
@@ -21,7 +22,6 @@ export type PreviewInputOverride = (typeof PREVIEW_INPUT_OVERRIDES)[number]
 export type { Breakpoint, InputCapability }
 
 export type PreviewHeightTier = "sm" | "md" | "lg"
-export type PreviewAlign = "center" | "start" | "flush"
 
 export const PREVIEW_HEIGHT_TIERS: Readonly<Record<PreviewHeightTier, number>> =
   {
@@ -139,9 +139,7 @@ export function resetPreviewOverrides(
   prev: PreviewOverrideState,
 ): PreviewOverrideState {
   return {
-    theme: null,
-    dir: "ltr",
-    inputCapability: "auto",
+    ...DEFAULT_PREVIEW_OVERRIDES,
     resetNonce: prev.resetNonce + 1,
   }
 }
@@ -217,68 +215,47 @@ export function hasActivePopoverOverrides(
   )
 }
 
-const THEME_SET = new Set<string>(PREVIEW_THEMES)
-const DIR_SET = new Set<string>(PREVIEW_DIRECTIONS)
-const INPUT_OVERRIDE_SET = new Set<string>(PREVIEW_INPUT_OVERRIDES)
-
 const BREAKPOINT_SET = new Set<string>(BREAKPOINTS)
 
 function isBreakpoint(value: unknown): value is Breakpoint {
   return typeof value === "string" && BREAKPOINT_SET.has(value)
 }
 
-const SURFACE_LABELS: Readonly<Record<string, string>> = {
-  drawer: "Drawer",
-  sheet: "Sheet",
-  native: "Native Surface",
-  dialog: "Dialog",
-  "alert-dialog": "Alert Dialog",
-  popover: "Popover",
-  "hover-card": "Hover Card",
-  tooltip: "Tooltip",
-  dropdown: "Dropdown",
-  "context-menu": "Context Menu",
-  menubar: "Menubar",
-  "navigation-menu": "Navigation Menu",
-  select: "Select",
-  combobox: "Combobox",
-  panel: "Panel",
-  bar: "Bar",
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
-export function normalizePreviewTheme(
-  raw: string | null | undefined,
-): PreviewTheme | undefined {
-  if (typeof raw !== "string") {
-    return undefined
-  }
-  const normalized = raw.trim().toLowerCase()
-  return THEME_SET.has(normalized) ? (normalized as PreviewTheme) : undefined
+export const normalizePreviewTheme = preferenceNormalizer(
+  PREVIEW_THEMES,
+  undefined,
+)
+export const normalizePreviewDirection = preferenceNormalizer(
+  PREVIEW_DIRECTIONS,
+  undefined,
+)
+export const normalizePreviewInputOverride = preferenceNormalizer(
+  PREVIEW_INPUT_OVERRIDES,
+  undefined,
+)
+
+export function isPreviewSessionNonce(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0
 }
 
-export function normalizePreviewDirection(
-  raw: string | null | undefined,
-): PreviewDirection | undefined {
-  if (typeof raw !== "string") {
-    return undefined
-  }
-  const normalized = raw.trim().toLowerCase()
-  return DIR_SET.has(normalized) ? (normalized as PreviewDirection) : undefined
+const customPayloadType = "shadcn-extended:preview-custom-payload"
+
+export function buildCustomPreviewMessage(payload: unknown) {
+  return { type: customPayloadType, payload }
 }
 
-export function normalizePreviewInputOverride(
-  raw: string | null | undefined,
-): PreviewInputOverride | undefined {
-  if (typeof raw !== "string") {
-    return undefined
-  }
-  const normalized = raw.trim().toLowerCase()
-  return INPUT_OVERRIDE_SET.has(normalized)
-    ? (normalized as PreviewInputOverride)
+export function readCustomPreviewPayload({
+  data,
+  origin,
+  source,
+}: MessageEvent<unknown>): unknown {
+  if (!isAllowedPreviewOrigin(origin) || source !== window.parent) return
+  return isRecord(data) && data.type === customPayloadType
+    ? data.payload
     : undefined
 }
 
@@ -308,32 +285,17 @@ export function parsePreviewSyncMessage(
     return null
   }
 
-  let theme: PreviewTheme | undefined
-  if (data.theme !== undefined) {
-    if (typeof data.theme !== "string" || !THEME_SET.has(data.theme)) {
-      return null
-    }
-    theme = data.theme as PreviewTheme
-  }
-
-  let dir: PreviewDirection | undefined
-  if (data.dir !== undefined) {
-    if (typeof data.dir !== "string" || !DIR_SET.has(data.dir)) {
-      return null
-    }
-    dir = data.dir as PreviewDirection
-  }
-
-  let inputCapability: PreviewInputOverride | undefined
-  if (data.inputCapability !== undefined) {
-    if (
-      typeof data.inputCapability !== "string" ||
-      !INPUT_OVERRIDE_SET.has(data.inputCapability)
-    ) {
-      return null
-    }
-    inputCapability = data.inputCapability as PreviewInputOverride
-  }
+  const theme = PREVIEW_THEMES.find((value) => value === data.theme)
+  const dir = PREVIEW_DIRECTIONS.find((value) => value === data.dir)
+  const inputCapability = PREVIEW_INPUT_OVERRIDES.find(
+    (value) => value === data.inputCapability,
+  )
+  if (
+    (data.theme !== undefined && !theme) ||
+    (data.dir !== undefined && !dir) ||
+    (data.inputCapability !== undefined && !inputCapability)
+  )
+    return null
 
   let resetNonce: number | undefined
   if (data.resetNonce !== undefined) {
@@ -418,12 +380,7 @@ export function parsePreviewHostMessage(
   )
     return null
   if (deferred !== undefined && !isDeferredReason(deferred)) return null
-  if (
-    sessionNonce !== undefined &&
-    (typeof sessionNonce !== "number" ||
-      !Number.isSafeInteger(sessionNonce) ||
-      sessionNonce < 0)
-  )
+  if (sessionNonce !== undefined && !isPreviewSessionNonce(sessionNonce))
     return null
   return {
     type: PREVIEW_STATE_MESSAGE_TYPE,
@@ -616,24 +573,16 @@ export function computePreviewScale({
   const safeAvailable =
     Number.isFinite(availableWidth) && availableWidth > 0 ? availableWidth : 0
 
-  if (requestedWidth === null || safeAvailable <= 0) {
+  if (
+    requestedWidth === null ||
+    safeAvailable <= 0 ||
+    requestedWidth <= safeAvailable
+  ) {
     return {
       requestedWidth: requestedWidth ?? safeAvailable,
       availableWidth: safeAvailable,
       scale: 1,
       scaledWidth: requestedWidth ?? safeAvailable,
-      scaledHeight: safeHeight,
-      zoomPercent: 100,
-      isScaled: false,
-    }
-  }
-
-  if (requestedWidth <= safeAvailable) {
-    return {
-      requestedWidth,
-      availableWidth: safeAvailable,
-      scale: 1,
-      scaledWidth: requestedWidth,
       scaledHeight: safeHeight,
       zoomPercent: 100,
       isScaled: false,
@@ -653,10 +602,7 @@ export function computePreviewScale({
 }
 
 export function formatSurfaceLabel(surface: string): string {
-  const mapped = SURFACE_LABELS[surface]
-  if (mapped !== undefined) {
-    return mapped
-  }
+  if (surface === "native") return "Native Surface"
   return surface
     .split("-")
     .filter(Boolean)

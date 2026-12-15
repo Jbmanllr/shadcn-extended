@@ -1,10 +1,9 @@
 import { cn } from "cn"
 import { useTheme } from "fumadocs-ui/provider/base"
-import { ChevronDownIcon, ChevronUpIcon, GripVerticalIcon } from "lucide-react"
+import { GripVerticalIcon } from "lucide-react"
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
-  type ReactNode,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -33,7 +32,7 @@ import {
   STUDIO_MAX_WIDTH,
   PREVIEW_MIN_WIDTH,
   PREVIEW_READY_MESSAGE_TYPE,
-  type PreviewAlign,
+  buildCustomPreviewMessage,
   type PreviewBreakpointPresetId,
   type PreviewHeightTier,
   type PreviewOverrideState,
@@ -62,14 +61,10 @@ const getServerMounted = () => false
 export interface ComponentPreviewProps {
   readonly name: string
   readonly title?: string | undefined
-  readonly description?: string | undefined
   readonly code?: string | undefined
   readonly highlightedHtml?: string | undefined
-  readonly codeBlock?: ReactNode | undefined
   readonly heightTier?: PreviewHeightTier | undefined
-  readonly align?: PreviewAlign | "top" | undefined
   readonly inputCapabilityControl?: "primary" | "override" | undefined
-  readonly showCodePeek?: boolean | undefined
   readonly eager?: boolean | undefined
   readonly className?: string | undefined
   readonly sessionNonce?: number | undefined
@@ -87,8 +82,7 @@ function findCatalogEntry(name: string): CatalogComponentEntry | undefined {
 interface PreviewCodeSurfaceProps {
   readonly code?: string | undefined
   readonly highlightedHtml?: string | undefined
-  readonly codeBlock?: ReactNode | undefined
-  readonly expansion?: SourceExpansion | undefined
+  readonly expansion: SourceExpansion
   readonly copied: boolean
   readonly onCopy: () => void
 }
@@ -96,7 +90,6 @@ interface PreviewCodeSurfaceProps {
 function PreviewCodeSurface({
   code,
   highlightedHtml,
-  codeBlock,
   expansion,
   copied,
   onCopy,
@@ -121,16 +114,10 @@ function PreviewCodeSurface({
       <div
         className={cn(
           "overflow-auto text-xs",
-          !expansion
-            ? "max-h-56"
-            : expansion.expanded
-              ? "max-h-[42rem]"
-              : "max-h-80",
+          expansion.expanded ? "max-h-[42rem]" : "max-h-80",
         )}
       >
-        {codeBlock ? (
-          codeBlock
-        ) : highlightedHtml || code ? (
+        {highlightedHtml || code ? (
           <SourceCode code={code ?? ""} highlightedHtml={highlightedHtml} />
         ) : (
           <div className="p-4 text-xs text-muted-foreground">
@@ -147,11 +134,8 @@ export function ComponentPreview({
   title,
   code,
   highlightedHtml,
-  codeBlock,
   heightTier,
-  align,
   inputCapabilityControl,
-  showCodePeek = false,
   eager = false,
   className,
   customPayload,
@@ -166,7 +150,7 @@ export function ComponentPreview({
   const resolvedHeightTier =
     heightTier ?? catalogEntry?.preview.heightTier ?? "md"
   const tierHeight = PREVIEW_HEIGHT_TIERS[resolvedHeightTier]
-  const resolvedAlign = align ?? catalogEntry?.preview.align ?? "center"
+  const resolvedAlign = catalogEntry?.preview.align ?? "center"
   const resolvedInputControl =
     inputCapabilityControl ??
     (catalogEntry?.preview.inputCapabilityControl ? "primary" : "override")
@@ -192,7 +176,6 @@ export function ComponentPreview({
   const [previewReady, setPreviewReady] = useState<boolean>(false)
   const [telemetry, setTelemetry] = useState<PreviewStateMessage | null>(null)
   const [isCodeExpanded, setIsCodeExpanded] = useState<boolean>(false)
-  const [isPeekOpen, setIsPeekOpen] = useState<boolean>(false)
   const { copied, copy: copyCode } = useCopyFeedback()
 
   const syncMessage = useMemo(
@@ -229,7 +212,6 @@ export function ComponentPreview({
     win.postMessage(message, window.location.origin)
   }, [])
 
-  // Lazy mount via IntersectionObserver (rootMargin: "400px 0px") unless eager
   useEffect(() => {
     if (frozenIframeSrc !== null) {
       return
@@ -264,7 +246,6 @@ export function ComponentPreview({
     }
   }, [frozenIframeSrc])
 
-  // Measure usable stage content-box width (excluding horizontal padding) for proportional scaling
   useEffect(() => {
     const stage = stageRef.current
     if (!stage) {
@@ -298,13 +279,9 @@ export function ComponentPreview({
     if (!win || typeof window === "undefined" || payload === undefined) {
       return
     }
-    win.postMessage(
-      { type: "shadcn-extended:preview-custom-payload", payload },
-      window.location.origin,
-    )
+    win.postMessage(buildCustomPreviewMessage(payload), window.location.origin)
   }, [])
 
-  // Receive discrete PreviewHostMessage events strictly from this preview's iframe
   const onHostWindowMessage = useEffectEvent((event: MessageEvent) => {
     handlePreviewHostMessageEvent(event, {
       iframeWindow: iframeRef.current?.contentWindow,
@@ -349,7 +326,6 @@ export function ComponentPreview({
     postCustomPayload(customPayload)
   }
 
-  // Push live custom payload changes (e.g. Adaptive Composer config) into the iframe
   useEffect(() => {
     if (!previewReady || customPayload === undefined) {
       return
@@ -470,7 +446,7 @@ export function ComponentPreview({
     }
   }
 
-  const hasCode = Boolean(code || highlightedHtml || codeBlock)
+  const hasCode = Boolean(code || highlightedHtml)
 
   const frameBoxWidth =
     requestedWidth === null
@@ -508,14 +484,12 @@ export function ComponentPreview({
         previewReady={previewReady}
         openInNewTabUrl={openInNewTabUrl}
         inputCapabilityControl={resolvedInputControl}
-        localTheme={overrides.theme}
+        overrides={overrides}
         globalTheme={globalTheme}
         onLocalThemeChange={(theme) =>
           setOverrides((prev) => ({ ...prev, theme }))
         }
-        localDir={overrides.dir}
         onLocalDirChange={(dir) => setOverrides((prev) => ({ ...prev, dir }))}
-        localInput={overrides.inputCapability}
         onLocalInputChange={(inputCapability) =>
           setOverrides((prev) => ({ ...prev, inputCapability }))
         }
@@ -529,7 +503,7 @@ export function ComponentPreview({
         data-slot="component-preview-stage"
         className={cn(
           "relative flex w-full justify-center overflow-hidden bg-muted/25",
-          resolvedAlign === "flush" ? "p-0" : "px-2 py-0 sm:px-3",
+          "px-2 py-0 sm:px-3",
           view === "code" && "hidden",
         )}
       >
@@ -594,7 +568,6 @@ export function ComponentPreview({
             )}
           </div>
 
-          {/* Vertical drag & keyboard resize separator */}
           <div
             role="separator"
             tabIndex={0}
@@ -625,12 +598,10 @@ export function ComponentPreview({
         </div>
       </div>
 
-      {/* Full Code Panel (visible when view === "code") */}
       {view === "code" && (
         <PreviewCodeSurface
           code={code}
           highlightedHtml={highlightedHtml}
-          codeBlock={codeBlock}
           expansion={{
             expanded: isCodeExpanded,
             toggle: () => setIsCodeExpanded((prev) => !prev),
@@ -638,34 +609,6 @@ export function ComponentPreview({
           copied={copied}
           onCopy={handleCopyCode}
         />
-      )}
-
-      {/* Optional collapsible Show code peek strip */}
-      {showCodePeek && view === "preview" && hasCode && (
-        <div className="border-t border-border">
-          <button
-            type="button"
-            aria-expanded={isPeekOpen}
-            onClick={() => setIsPeekOpen((prev) => !prev)}
-            className="flex w-full items-center justify-between bg-muted/30 px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none"
-          >
-            <span>{isPeekOpen ? "Hide code" : "Show code"}</span>
-            {isPeekOpen ? (
-              <ChevronUpIcon aria-hidden="true" className="size-3.5" />
-            ) : (
-              <ChevronDownIcon aria-hidden="true" className="size-3.5" />
-            )}
-          </button>
-          {isPeekOpen && (
-            <PreviewCodeSurface
-              code={code}
-              highlightedHtml={highlightedHtml}
-              codeBlock={codeBlock}
-              copied={copied}
-              onCopy={handleCopyCode}
-            />
-          )}
-        </div>
       )}
     </figure>
   )

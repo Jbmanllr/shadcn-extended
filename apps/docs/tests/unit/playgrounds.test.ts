@@ -22,11 +22,7 @@ import {
   BUILDER_CONTAINER_CATALOG,
   BUILDER_CONTENT_CATALOG,
   getStudioPreset,
-  getEffectiveBreadcrumbCollapseMap,
   buildSimulatedBreakpoints,
-  configUsesOverlay,
-  configUsesBreadcrumbCollapse,
-  configUsesDrilldown,
   containerHasSettings,
   containerSupportsFooterClose,
   contentHasSettings,
@@ -39,6 +35,7 @@ import {
   pairSupportsStaged,
   reconcileContainerEdit,
   reconcileContentEdit,
+  resolveStudio,
   resolveBuilderCascade,
   type AdaptiveBuilderConfig,
 } from "../../src/playgrounds/adaptive-builder/adaptive-builder-model"
@@ -471,7 +468,7 @@ describe("/playgrounds/* route registration, prerendering, meta, and SSR", () =>
 })
 
 const recipeCode = (config: AdaptiveBuilderConfig) =>
-  generateStudioRecipe(config, formatRegistryTarget).code
+  generateStudioRecipe(resolveStudio(config), formatRegistryTarget).code
 
 describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
   it("exports a single editable Drawer when only its direction changes before a Dialog", () => {
@@ -652,7 +649,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
 
     const projects = getStudioPreset("cards-table-split").config
     const layout = resolveBuilderCascade(projects)
-    expect(configUsesOverlay(projects)).toBe(false)
+    expect(resolveStudio(projects).hasOverlay).toBe(false)
     expect(layout.base.effectivePair?.content.id).toBe("card-list")
     expect(layout.sm.isTransition).toBe(false)
     expect(layout.md.container.isExplicit).toBe(false)
@@ -711,7 +708,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
 
   it("applies explicit content settings globally while Auto follows the available width", () => {
     const config = getStudioPreset("breadcrumb-collapse").config
-    expect(getEffectiveBreadcrumbCollapseMap(config)).toEqual({
+    expect(resolveStudio(config).breadcrumbCollapseMap).toEqual({
       base: 2,
       sm: 3,
       md: 4,
@@ -721,18 +718,18 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       ...config,
       content: { ...config.content, breadcrumbMaxItems: 3 },
     }
-    expect(getEffectiveBreadcrumbCollapseMap(custom)).toEqual({ base: 3 })
+    expect(resolveStudio(custom).breadcrumbCollapseMap).toEqual({ base: 3 })
   })
 
   it("addresses only registry targets and includes adaptive styles once", () => {
     const config = INITIAL_ADAPTIVE_BUILDER_CONFIG
-    const url = generateStudioRecipe(config, (name) =>
+    const url = generateStudioRecipe(resolveStudio(config), (name) =>
       formatRegistryTarget(name, {
         addressing: "url",
         registryOrigin: "https://studio.example",
       }),
     ).installCommand
-    const namespace = generateStudioRecipe(config, (name) =>
+    const namespace = generateStudioRecipe(resolveStudio(config), (name) =>
       formatRegistryTarget(name, {
         addressing: "namespace",
         namespacePrefix: "@local",
@@ -761,7 +758,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
   })
 
   const namespaceCommand = (config: AdaptiveBuilderConfig) =>
-    generateStudioRecipe(config, (name) =>
+    generateStudioRecipe(resolveStudio(config), (name) =>
       formatRegistryTarget(name, {
         addressing: "namespace",
         namespacePrefix: "@shadcn-extended",
@@ -810,15 +807,14 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
           .sort(),
       )
       expect(targets(standalone)).toEqual(["@shadcn-extended/" + host])
-      expect(configUsesOverlay(config)).toBe(true)
-      expect(configUsesOverlay(standalone)).toBe(false)
-      expect(configUsesDrilldown(config)).toBe(false)
-      expect(configUsesBreadcrumbCollapse(config)).toBe(false)
+      expect(resolveStudio(config).hasOverlay).toBe(true)
+      expect(resolveStudio(standalone).hasOverlay).toBe(false)
+      expect(resolveStudio(config).useDrilldownFlow).toBe(false)
+      expect(resolveStudio(config).usesBreadcrumbCollapse).toBe(false)
       for (const value of [config, standalone]) {
         const html = renderToStaticMarkup(
           createElement(AdaptiveBuilderStage, {
-            config: value,
-            simulationMode: "simulated",
+            studio: resolveStudio(value),
             simulatedBreakpoint: "md",
           }),
         )
@@ -844,8 +840,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(
       renderToStaticMarkup(
         createElement(AdaptiveBuilderStage, {
-          config,
-          simulationMode: "simulated",
+          studio: resolveStudio(config),
           simulatedBreakpoint: "md",
         }),
       ),
@@ -907,7 +902,6 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
   )
 
   it("generates accurate runtime TSX and CLI install commands across presets, staged pairs, menus, combobox, breadcrumb, pure layouts, and 2xl spreads", () => {
-    // Cards -> Table -> Split (0 B overlay hook)
     const layoutPreset = ADAPTIVE_BUILDER_PRESETS.find(
       (p) => p.id === "cards-table-split",
     )!
@@ -933,7 +927,6 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       "table",
     ])
 
-    // Accordion -> Tabs (useAdaptiveSelection, 0 B overlay hook)
     const selectionPreset = ADAPTIVE_BUILDER_PRESETS.find(
       (p) => p.id === "accordion-tabs",
     )!
@@ -946,7 +939,6 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       "@shadcn-extended/use-adaptive-selection",
     )
 
-    // Drawer [staged] -> Popover [immediate]
     const stagedDatePreset = ADAPTIVE_BUILDER_PRESETS.find(
       (p) => p.id === "date-picker-staged",
     )!
@@ -964,7 +956,6 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       "@shadcn-extended/use-staged-value",
     )
 
-    // Calendar range (Drawer -> Popover) uses Intl.DateTimeFormat with zero date-fns imports
     const calendarRangeCode = recipeCode({
       content: createDefaultContent("calendar-range"),
       surfaces: {
@@ -977,7 +968,6 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(calendarRangeCode).toContain("MONTH_DAY_FORMATTER.format(")
     expect(calendarRangeCode).not.toContain("date-fns")
 
-    // FacetedFilter (Drawer [staged] -> native Popover [immediate])
     const facetedPreset = ADAPTIVE_BUILDER_PRESETS.find(
       (p) => p.id === "faceted-filter-staged",
     )!
@@ -989,7 +979,6 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       "@shadcn-extended/faceted-filter",
     )
 
-    // MenuList -> DropdownMenu (strict Base UI modal={overlay.modal === true})
     const menuDropdownPreset = ADAPTIVE_BUILDER_PRESETS.find(
       (p) => p.id === "menu-list-dropdown",
     )!
@@ -1012,8 +1001,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(menuContextCode).toContain("<ContextMenu")
     const menuContextBaseHtml = renderToStaticMarkup(
       createElement(AdaptiveBuilderStage, {
-        config: menuContextPreset.config,
-        simulationMode: "simulated",
+        studio: resolveStudio(menuContextPreset.config),
         simulatedBreakpoint: "base",
       }),
     )
@@ -1027,8 +1015,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(menuMenubarCode).toContain("<Menubar")
     const menuMenubarBaseHtml = renderToStaticMarkup(
       createElement(AdaptiveBuilderStage, {
-        config: menuMenubarPreset.config,
-        simulationMode: "simulated",
+        studio: resolveStudio(menuMenubarPreset.config),
         simulatedBreakpoint: "base",
       }),
     )
@@ -1052,14 +1039,12 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     )
     const persistentSelectBaseHtml = renderToStaticMarkup(
       createElement(AdaptiveBuilderStage, {
-        config: persistentSelectConfig,
-        simulationMode: "simulated",
+        studio: resolveStudio(persistentSelectConfig),
         simulatedBreakpoint: "base",
       }),
     )
     expect(persistentSelectBaseHtml).toContain('data-slot="select-trigger"')
 
-    // NavList -> NavigationMenu
     const navPreset = ADAPTIVE_BUILDER_PRESETS.find(
       (p) => p.id === "nav-list-navigation",
     )!
@@ -1070,7 +1055,6 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       "@shadcn-extended/nav-list",
     )
 
-    // Combobox Inline -> Native Popup (strict Base UI modal={false})
     const comboboxPreset = ADAPTIVE_BUILDER_PRESETS.find(
       (p) => p.id === "combobox-inline-popup",
     )!
@@ -1080,7 +1064,6 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(comboboxCode).toContain("<ComboboxContent")
     expect(namespaceCommand(comboboxPreset.config)).toContain("combobox")
 
-    // Breadcrumb Collapse (Drawer -> DropdownMenu -> Inline)
     const breadcrumbPreset = ADAPTIVE_BUILDER_PRESETS.find(
       (p) => p.id === "breadcrumb-collapse",
     )!
@@ -1098,7 +1081,6 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(breadcrumbCli).toContain("breadcrumb")
     expect(breadcrumbCli).toContain("@shadcn-extended/menu-list")
 
-    // ActionBar + Bulk Actions, Command Palette, Alert, Drilldown, Temporal Pickers, ByInput, Navbar/ScrollProgress
     const actionBarPreset = ADAPTIVE_BUILDER_PRESETS.find(
       (p) => p.id === "action-bar-drawer",
     )!
@@ -1162,7 +1144,6 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(navbarProgressCode).toContain("<NavbarProvider")
     expect(navbarProgressCode).toContain("<ScrollProgress")
 
-    // Custom 2xl spread, HoverCard, and unsynced overlay toggle
     const custom2xlConfig: AdaptiveBuilderConfig = {
       content: createDefaultContent("form"),
       surfaces: {
@@ -1205,7 +1186,6 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       "@shadcn-extended/use-adaptive-overlay",
     )
 
-    // Standalone inline Breadcrumb uses useBreadcrumbCollapse with 0 B overlay hook
     const standaloneBreadcrumbConfig: AdaptiveBuilderConfig = {
       content: createDefaultContent("breadcrumb"),
       surfaces: {
@@ -1222,7 +1202,6 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
   })
 
   it("emits @shadcn-extended/adaptive-overlay-css for multi-tier Dialog/Sheet compositions without DrawerKeyboardShell and omits duplicates", () => {
-    // Multi-tier Sheet -> Dialog without DrawerKeyboardShell emits adaptive-overlay-css
     const sheetDialogConfig: AdaptiveBuilderConfig = {
       content: createDefaultContent("form"),
       surfaces: {
@@ -1238,7 +1217,6 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       "@shadcn-extended/drawer-keyboard-shell",
     )
 
-    // Built-in multi-tier presets using Dialog/Sheet without DrawerKeyboardShell emit adaptive-overlay-css
     const drawerDialogPreset = ADAPTIVE_BUILDER_PRESETS.find(
       (p) => p.id === "drawer-dialog",
     )!
@@ -1252,7 +1230,6 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       "@shadcn-extended/adaptive-overlay-css",
     )
 
-    // Multi-tier Sheet -> Inline emits adaptive-overlay-css
     const sheetInlineConfig: AdaptiveBuilderConfig = {
       content: createDefaultContent("form"),
       surfaces: {
@@ -1292,7 +1269,6 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       "@shadcn-extended/adaptive-overlay-css",
     )
 
-    // Single-tier modal Dialog and single-tier modal Sheet omit adaptive-overlay-css
     const singleDialogConfig: AdaptiveBuilderConfig = {
       content: createDefaultContent("form"),
       surfaces: {
@@ -1315,7 +1291,6 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       "@shadcn-extended/adaptive-overlay-css",
     )
 
-    // Inline-only composition omits adaptive-overlay-css
     const layoutPreset = ADAPTIVE_BUILDER_PRESETS.find(
       (p) => p.id === "cards-table-split",
     )!
@@ -1347,7 +1322,6 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
   })
 
   it("renders ContainerSettingsPopover and ContentSettingsPopover cleanly via SSR with zero dead buttons", () => {
-    // Zero dead buttons when container or content has no configurable settings
     expect(
       renderToStaticMarkup(
         createElement(ContainerSettingsPopover, {
@@ -1373,7 +1347,6 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       ),
     ).toBe("")
 
-    // Customized drawer trigger renders accessible settings button + indicator dot
     const customizedTriggerHtml = renderToStaticMarkup(
       createElement(ContainerSettingsPopover, {
         breakpoint: "base",
@@ -1392,7 +1365,6 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(customizedTriggerHtml).toContain("bg-primary")
     expect(customizedTriggerHtml).not.toContain("data-inherited")
 
-    // Inherited trigger marks data-inherited and omits customized dot
     const inheritedTriggerHtml = renderToStaticMarkup(
       createElement(ContainerSettingsPopover, {
         breakpoint: "md",
@@ -1411,7 +1383,6 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(inheritedTriggerHtml).toContain("data-inherited")
     expect(inheritedTriggerHtml).not.toContain("bg-primary")
 
-    // Content settings trigger for tabs renders cleanly
     const tabsTriggerHtml = renderToStaticMarkup(
       createElement(ContentSettingsPopover, {
         content: { id: "tabs", orientation: "vertical" },
@@ -1428,8 +1399,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       for (const bp of ["base", "md", "lg"] as const) {
         const html = renderToStaticMarkup(
           createElement(AdaptiveBuilderStage, {
-            config: preset.config,
-            simulationMode: "simulated",
+            studio: resolveStudio(preset.config),
             simulatedBreakpoint: bp,
           }),
         )
@@ -1456,8 +1426,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       }
       const html = renderToStaticMarkup(
         createElement(AdaptiveBuilderStage, {
-          config,
-          simulationMode: "simulated",
+          studio: resolveStudio(config),
           simulatedBreakpoint: "base",
         }),
       )
@@ -1479,8 +1448,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       }
       const html = renderToStaticMarkup(
         createElement(AdaptiveBuilderStage, {
-          config,
-          simulationMode: "simulated",
+          studio: resolveStudio(config),
           simulatedBreakpoint: "base",
         }),
       )
@@ -1535,8 +1503,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
 
     const baseHtml = renderToStaticMarkup(
       createElement(AdaptiveBuilderStage, {
-        config: breadcrumbPreset.config,
-        simulationMode: "simulated",
+        studio: resolveStudio(breadcrumbPreset.config),
         simulatedBreakpoint: "base",
       }),
     )
@@ -1547,8 +1514,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
 
     const smHtml = renderToStaticMarkup(
       createElement(AdaptiveBuilderStage, {
-        config: breadcrumbPreset.config,
-        simulationMode: "simulated",
+        studio: resolveStudio(breadcrumbPreset.config),
         simulatedBreakpoint: "sm",
       }),
     )
@@ -1557,8 +1523,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
 
     const mdHtml = renderToStaticMarkup(
       createElement(AdaptiveBuilderStage, {
-        config: breadcrumbPreset.config,
-        simulationMode: "simulated",
+        studio: resolveStudio(breadcrumbPreset.config),
         simulatedBreakpoint: "md",
       }),
     )
@@ -1568,8 +1533,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
 
     const lgHtml = renderToStaticMarkup(
       createElement(AdaptiveBuilderStage, {
-        config: breadcrumbPreset.config,
-        simulationMode: "simulated",
+        studio: resolveStudio(breadcrumbPreset.config),
         simulatedBreakpoint: "lg",
       }),
     )

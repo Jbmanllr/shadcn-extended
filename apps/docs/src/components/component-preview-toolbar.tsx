@@ -24,6 +24,7 @@ import {
   STUDIO_MAX_WIDTH,
   type PreviewBreakpointPresetId,
   type PreviewDirection,
+  type PreviewOverrideState,
   type PreviewInputOverride,
   type PreviewStateMessage,
   type PreviewTheme,
@@ -43,12 +44,10 @@ export interface ComponentPreviewToolbarProps {
   readonly previewReady: boolean
   readonly openInNewTabUrl: string
   readonly inputCapabilityControl: "primary" | "override"
-  readonly localTheme: PreviewTheme | null
+  readonly overrides: PreviewOverrideState
   readonly globalTheme: PreviewTheme
   readonly onLocalThemeChange: (theme: PreviewTheme | null) => void
-  readonly localDir: PreviewDirection
   readonly onLocalDirChange: (dir: PreviewDirection) => void
-  readonly localInput: PreviewInputOverride
   readonly onLocalInputChange: (input: PreviewInputOverride) => void
   readonly onReset: () => void
   readonly hasCode?: boolean | undefined
@@ -127,26 +126,23 @@ export function ComponentPreviewToolbar({
   previewReady,
   openInNewTabUrl,
   inputCapabilityControl,
-  localTheme,
+  overrides,
   globalTheme,
   onLocalThemeChange,
-  localDir,
   onLocalDirChange,
-  localInput,
   onLocalInputChange,
   onReset,
   hasCode = true,
 }: ComponentPreviewToolbarProps) {
+  const {
+    theme: localTheme,
+    dir: localDir,
+    inputCapability: localInput,
+  } = overrides
   const hasPopoverOverrides = hasActivePopoverOverrides(
-    {
-      theme: localTheme,
-      dir: localDir,
-      inputCapability: localInput,
-      resetNonce: 0,
-    },
+    overrides,
     inputCapabilityControl,
   )
-
   const studio = onExactWidth !== undefined
   const telemetryText = telemetry
     ? formatPreviewTelemetry(telemetry)
@@ -166,7 +162,6 @@ export function ComponentPreviewToolbar({
       data-slot="component-preview-toolbar"
       className="flex flex-col gap-2 border-b border-border bg-muted/40 px-3 py-2 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between"
     >
-      {/* Row 1 (Mobile) / Left cluster (Desktop): View toggle + live telemetry + zoom + Open in new tab */}
       <div className="flex flex-wrap items-center justify-between gap-2 lg:justify-start">
         {hasCode && (
           <div
@@ -283,7 +278,6 @@ export function ComponentPreviewToolbar({
         </div>
       </div>
 
-      {/* Row 2 (Mobile) / Right cluster (Desktop): Breakpoints + primary Input Capability + Overrides + Reset */}
       <div className="flex flex-wrap items-center justify-between gap-2 lg:justify-end">
         <div
           role="group"

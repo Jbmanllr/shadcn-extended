@@ -151,7 +151,6 @@ export function LandingHeroDemo() {
     >
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,0.9fr)]">
         <div className="flex flex-col gap-3">
-          {/* 3-way Adaptive overlay card */}
           <div className="flex flex-col gap-2.5 rounded-xl border border-dashed border-border bg-muted/25 p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
@@ -168,7 +167,6 @@ export function LandingHeroDemo() {
             <EditProfile />
           </div>
 
-          {/* ByInput Input Capability card */}
           <ResponsiveProvider
             inputCapability={
               inputOverride === "auto" ? undefined : inputOverride

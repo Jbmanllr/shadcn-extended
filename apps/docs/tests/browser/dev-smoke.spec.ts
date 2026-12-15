@@ -351,7 +351,6 @@ describe("Live react-router dev regression suite", () => {
     try {
       const { page } = session
 
-      // 1. Desktop 1280x900 direct route loads
       for (const routePath of [
         "/",
         "/components",
@@ -402,7 +401,6 @@ describe("Live react-router dev regression suite", () => {
         }
       }
 
-      // 2. Real client-side navigation: /components -> /docs/components/menu-list
       const componentsRes = await page.goto(`${baseUrl}/components`, {
         waitUntil: "networkidle",
       })
@@ -440,14 +438,12 @@ describe("Live react-router dev regression suite", () => {
         label: "dev desktop /docs/components/menu-list",
       })
 
-      // 2c. Dark-mode axe-core audit on docs layout (sidebar + Shiki + badges)
       await setColorTheme(page, "dark")
       await runAxeAudit(page, {
         label: "dev desktop /docs/components/menu-list (dark)",
       })
       await setColorTheme(page, "light")
 
-      // 3. Mobile 390x844 geometry checks
       await page.setViewportSize({ width: 390, height: 844 })
       for (const routePath of ["/", "/components", "/playgrounds"]) {
         const res = await page.goto(`${baseUrl}${routePath}`, {

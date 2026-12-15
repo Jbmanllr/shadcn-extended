@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { createMemoryRouter, MemoryRouter, RouterProvider } from "react-router"
 import { describe, expect, it } from "vitest"
 
+import { tokenizeSearchQuery } from "../../src/shared/catalog-search"
 import { findDuplicateIds } from "./infra/html-helpers"
 import { deriveDefaultExpectedInventory } from "../../scripts/lib/expected-routes.mjs"
 import reactRouterConfig from "../../react-router.config"
@@ -12,7 +13,7 @@ import { NotFoundApp } from "../../src/components/not-found-app"
 import { ShowcaseShell } from "../../src/components/showcase-shell"
 import {
   DEFAULT_SEARCH_DESTINATIONS,
-  filterCatalogQuickMatches,
+  matchCatalogTokens,
   flattenStaticSearchResults,
   SITE_SEARCH_DESCRIPTION,
   SiteSearchProvider,
@@ -33,6 +34,13 @@ import HomePage, {
 import { hasPreviewDemo } from "../../src/routes/preview.$demo"
 
 describe("site-search static ZBSearch helpers & SSR seams", () => {
+  function filterCatalogQuickMatches(
+    query: string,
+    components?: Parameters<typeof matchCatalogTokens>[1],
+  ) {
+    return matchCatalogTokens(tokenizeSearchQuery(query), components)
+  }
+
   it("flattens ZBSearch page, heading, prose, and table results cleanly", () => {
     const items = [
       {

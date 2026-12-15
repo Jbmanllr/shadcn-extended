@@ -31,6 +31,7 @@ import {
   formatRegistryCssTree,
   getOwnRecordValue,
 } from "../../../src/lib/catalog/installation"
+import { resolveSiteConfig } from "../../../src/lib/site-config"
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url))
 const docsRoot = path.resolve(currentDir, "../../..")
@@ -109,12 +110,22 @@ describe("astra:F8 — transitive dependencies for non-component items & manifes
     expect(cssText).toContain("animation: none;")
   })
 
-  it.each(["catalog", "sources"])(
+  it.each([
+    ["catalog", undefined],
+    ["sources", undefined],
+    ["sources with a custom prefix", "https://example.org/registry"],
+  ])(
     "emits hook and overlay prerequisites and CSS from %s",
-    async (input) => {
+    async (input, prefix) => {
       const shell = REGISTRY_SOURCES["drawer-keyboard-shell"]!
       const sourcesWithCss = {
         ...REGISTRY_SOURCES,
+        ...(prefix && {
+          "alert-drawer": {
+            ...REGISTRY_SOURCES["alert-drawer"]!,
+            registryDependencies: [`${prefix}/drawer-keyboard-shell.json`],
+          },
+        }),
         "drawer-keyboard-shell": {
           ...shell,
           dependencies: [...shell.dependencies, "source-only-package"],
@@ -123,7 +134,10 @@ describe("astra:F8 — transitive dependencies for non-component items & manifes
       }
 
       const transformer = remarkExpandMdx({
-        ...(input === "sources"
+        siteConfig: prefix
+          ? resolveSiteConfig({ REGISTRY_DEP_PREFIX: prefix })
+          : undefined,
+        ...(input !== "catalog"
           ? { catalogItems: [], catalogComponentsByName: {} }
           : {}),
         sources: sourcesWithCss,
@@ -175,7 +189,7 @@ describe("astra:F8 — transitive dependencies for non-component items & manifes
       expect(alertDrawerResult.markdown).toContain("data-non-modal")
       expect(alertDrawerResult.markdown).toContain("prefers-reduced-motion")
       expect(alertDrawerResult.markdown.includes("`source-only-package`")).toBe(
-        input === "sources",
+        input !== "catalog",
       )
       const blocks = alertDrawerResult.node.attributes.find(
         (a) => a.name === "cssBlocksJson",
@@ -214,7 +228,6 @@ describe("astra:F9 — split components.json registries vs MCP client config sni
     })
     expect(Object.hasOwn(parsedRegistry, "mcpServers")).toBe(false)
 
-    // Validate against real installed shadcn/schema rawConfigSchema!
     const validComponentsJson = rawConfigSchema.safeParse({
       style: "base-nova",
       rsc: false,
@@ -244,7 +257,6 @@ describe("astra:F9 — split components.json registries vs MCP client config sni
       },
     })
 
-    // AIHandoffMenu keeps separate snippets and copy actions
     const menuSrc = fs.readFileSync(
       path.join(docsRoot, "src/components/ai-handoff-menu.tsx"),
       "utf8",
@@ -278,7 +290,6 @@ describe("astra:F18 — SiteSearchDialog stale query gating and index error visi
       ],
     }
 
-    // Matching query + no error -> returns hits
     expect(
       selectFreshStaticSearchHits({
         search: "drawer",
@@ -287,7 +298,6 @@ describe("astra:F18 — SiteSearchDialog stale query gating and index error visi
       }),
     ).toHaveLength(1)
 
-    // User typed a new query while debounce/fetch is pending -> stale hits hidden
     expect(
       selectFreshStaticSearchHits({
         search: "navbar",
@@ -296,7 +306,6 @@ describe("astra:F18 — SiteSearchDialog stale query gating and index error visi
       }),
     ).toEqual([])
 
-    // Error after previous successful query -> stale hits hidden
     expect(
       selectFreshStaticSearchHits({
         search: "drawer",
@@ -358,10 +367,8 @@ describe("neon:F7 — single SiteSearchDialog on in-app 404 routes & single mod+
 
     expect(dialogMounts).toBe(1)
     expect(html).toContain('data-slot="ancestor-dialog"')
-    // No second SiteSearchDialog trigger/root duplicated from nested SiteSearchProvider
     expect(html.match(/data-slot="site-search-trigger"/g)?.length).toBe(1)
 
-    // Verify root.tsx disables Fumadocs duplicate hotkey listener cleanly (non-empty failing predicate)
     const rootSrc = fs.readFileSync(path.join(docsRoot, "src/root.tsx"), "utf8")
     expect(rootSrc).toContain("hotKey:")
     expect(rootSrc).toContain("() => false")

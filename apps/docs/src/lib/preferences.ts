@@ -8,16 +8,25 @@ export const PM_STORAGE_KEY = "shadcn-extended:pm" as const
 export const BOOKMARKS_STORAGE_KEY = "shadcn-extended:bookmarks" as const
 export const THEME_STORAGE_KEY = "theme" as const
 
-function preferenceNormalizer<T extends string>(choices: readonly T[]) {
-  return (raw: string | null | undefined): T | null => {
-    if (typeof raw !== "string") return null
+export function preferenceNormalizer<
+  T extends string,
+  F extends null | undefined,
+>(choices: readonly T[], fallback: F) {
+  return (raw: string | null | undefined): T | F => {
+    if (typeof raw !== "string") return fallback
     const normalized = raw.trim().toLowerCase()
-    return choices.find((choice) => choice === normalized) ?? null
+    return choices.find((choice) => choice === normalized) ?? fallback
   }
 }
 
-export const normalizeThemePreference = preferenceNormalizer(THEME_PREFERENCES)
-export const normalizePackageManager = preferenceNormalizer(PACKAGE_MANAGERS)
+export const normalizeThemePreference = preferenceNormalizer(
+  THEME_PREFERENCES,
+  null,
+)
+export const normalizePackageManager = preferenceNormalizer(
+  PACKAGE_MANAGERS,
+  null,
+)
 
 export function isPreviewRoute(pathname: string): boolean {
   return pathname === "/preview" || pathname.startsWith("/preview/")

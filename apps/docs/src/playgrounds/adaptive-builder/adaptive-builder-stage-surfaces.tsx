@@ -161,11 +161,12 @@ import type { EdgeDirection } from "@/lib/responsive-engine"
 import {
   SAMPLE_PROJECTS,
   type BuilderContentId,
+  CONTENT_STATE_KEY,
+  type StagedStateKey,
   FRAMEWORK_OPTIONS,
   type EffectiveBuilderPair,
 } from "./adaptive-builder-model"
 import {
-  BreakpointSwapper,
   FACET_ITEMS,
   formatDateTimeShort,
   formatPickerDates,
@@ -292,12 +293,10 @@ function StudioProjectView({
   kind,
   ctx,
   isInline,
-  swapper,
 }: {
   readonly kind: "card-list" | "data-table" | "split-workbench"
   readonly ctx: StudioContentContext
   readonly isInline: boolean
-  readonly swapper: ReactNode
 }) {
   const selectProject = (id: string) => ctx.patch({ selectedProject: id })
   const save = () => ctx.patch((p) => ({ savedCount: p.savedCount + 1 }))
@@ -332,7 +331,6 @@ function StudioProjectView({
             />
           )
         })}
-        {isInline ? null : swapper}
       </div>
     )
   }
@@ -405,7 +403,6 @@ function StudioProjectView({
             </TableBody>
           </Table>
         </div>
-        {isInline ? null : swapper}
       </div>
     )
   }
@@ -468,7 +465,6 @@ function StudioProjectView({
           />
         </div>
       </div>
-      {isInline ? null : swapper}
     </div>
   )
 }
@@ -485,14 +481,7 @@ export function renderContentBody(
     contentId === "data-table" ||
     contentId === "split-workbench"
   ) {
-    return (
-      <StudioProjectView
-        kind={contentId}
-        ctx={ctx}
-        isInline={isInline}
-        swapper={isInline ? null : <BreakpointSwapper ctx={ctx} />}
-      />
-    )
+    return <StudioProjectView kind={contentId} ctx={ctx} isInline={isInline} />
   }
   return renderPayloadContentBody({
     contentId,
@@ -548,30 +537,37 @@ export function getStagedActions(
   contentId: BuilderContentId,
   staged: StudioStagedControllers,
 ) {
-  const map: Partial<
-    Record<
-      BuilderContentId,
-      {
-        readonly commit: () => void
-        readonly discard: () => void
-        readonly bindOverlay: typeof staged.date.bindOverlay
-      }
-    >
-  > = {
-    calendar: staged.date,
-    "calendar-range": staged.dateRange,
-    "date-picker": staged.pickerDate,
-    "date-field": staged.pickerDate,
-    "date-range-picker": staged.pickerDates,
-    "time-field": staged.time,
-    "time-picker": staged.time,
-    "time-range-picker": staged.timeRange,
-    "date-time-picker": staged.dateTime,
-    "faceted-filter": staged.facets,
-    combobox: staged.framework,
-    select: staged.framework,
+  const key = CONTENT_STATE_KEY[contentId]
+  return key ? staged[controllerKeys[key]] : null
+}
+
+const controllerKeys = {
+  calendar: "date",
+  "calendar-range": "dateRange",
+  "date-picker": "pickerDate",
+  "date-range-picker": "pickerDates",
+  "time-picker": "time",
+  "time-range-picker": "timeRange",
+  "date-time-picker": "dateTime",
+  "faceted-filter": "facets",
+  framework: "framework",
+} as const satisfies Record<StagedStateKey, keyof StudioStagedControllers>
+
+export function stagedHandlers(
+  id: BuilderContentId,
+  ctx: StudioContentContext,
+) {
+  const actions = getStagedActions(id, ctx.staged)
+  return {
+    applyStaged() {
+      actions?.commit()
+      ctx.onCloseOverlay()
+    },
+    cancelStaged() {
+      actions?.discard()
+      ctx.onCloseOverlay()
+    },
   }
-  return map[contentId] ?? null
 }
 
 export function resolveDrilldownRootProps(
@@ -726,15 +722,10 @@ export function renderNativePopoverFastPath(
     stagedSummary !== null ? (
       <StagedDraftBanner summary={stagedSummary} />
     ) : null
-  const stagedActions = getStagedActions(pair.content.id, contentCtx.staged)
-  const applyStaged = () => {
-    stagedActions?.commit()
-    contentCtx.onCloseOverlay()
-  }
-  const cancelStaged = () => {
-    stagedActions?.discard()
-    contentCtx.onCloseOverlay()
-  }
+  const { applyStaged, cancelStaged } = stagedHandlers(
+    pair.content.id,
+    contentCtx,
+  )
   const popupStagedFooter = pair.staged ? (
     <div className="flex items-center justify-end gap-1.5 border-t border-border p-1.5">
       <StagedActionButtons onCancel={cancelStaged} onApply={applyStaged} />

@@ -908,8 +908,8 @@ describe("vignette IntersectionObserver preloader and rendered isolation", () =>
 
     const el1 = {} as Element
     const el2 = {} as Element
-    const detach1 = observeVignettePreload(el1, "overlays")
-    const detach2 = observeVignettePreload(el2, "pickers")
+    const detach1 = observeVignettePreload(el1, "overlays", vi.fn())
+    const detach2 = observeVignettePreload(el2, "pickers", vi.fn())
 
     expect(captured.constructedCount).toBe(1)
     expect(captured.options).toEqual({ rootMargin: "300px 0px" })
