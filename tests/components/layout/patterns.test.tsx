@@ -11,43 +11,10 @@ import {
   nextFrames,
   pressTab,
 } from "../../setup/browser-helpers"
-
-interface DecodedImage {
-  readonly width: number
-  readonly height: number
-  readonly data: Uint8ClampedArray
-}
-
-async function decodePngBase64(base64: string): Promise<DecodedImage> {
-  const img = new Image()
-  await new Promise<void>((resolve, reject) => {
-    img.onload = () => resolve()
-    img.onerror = () => reject(new Error("Failed to decode screenshot PNG"))
-    img.src = `data:image/png;base64,${base64}`
-  })
-  const canvas = document.createElement("canvas")
-  canvas.width = img.naturalWidth
-  canvas.height = img.naturalHeight
-  const ctx = canvas.getContext("2d")
-  if (!ctx) {
-    throw new Error("2D canvas context unavailable")
-  }
-  ctx.drawImage(img, 0, 0)
-  const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height)
-  return {
-    width: canvas.width,
-    height: canvas.height,
-    data: imageData.data,
-  }
-}
-
-async function captureElementPixels(element: Element): Promise<DecodedImage> {
-  const shot = (await page.elementLocator(element).screenshot({
-    save: false,
-    base64: true,
-  })) as string | { readonly base64: string }
-  return decodePngBase64(typeof shot === "string" ? shot : shot.base64)
-}
+import {
+  captureElementPixels,
+  type DecodedImage,
+} from "../../setup/layout/paint"
 
 function pixelAt(
   image: DecodedImage,
@@ -261,13 +228,7 @@ describe("patterns CSS (#457)", () => {
     )
 
     // Real painted pixel verification inside the scripts-disabled iframe
-    const frameShot = (await page.elementLocator(iframe!).screenshot({
-      save: false,
-      base64: true,
-    })) as string | { readonly base64: string }
-    const frameImg = await decodePngBase64(
-      typeof frameShot === "string" ? frameShot : frameShot.base64,
-    )
+    const frameImg = await captureElementPixels(iframe!)
     const dpr = frameImg.width / iframe!.getBoundingClientRect().width
 
     const cropBox = (el: Element): DecodedImage => {
