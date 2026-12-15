@@ -37,6 +37,8 @@ import {
 const CLIENT_REFERENCE_SYMBOL = Symbol.for("react.client.reference")
 
 export interface GridDeclarationSummary {
+  readonly marks: readonly CollectedMark[]
+  readonly directCellCount: number
   readonly cells: readonly GridResponsiveCellDescriptor[]
   readonly cutCandidates: readonly GridCutCandidate[]
   readonly declaredModeTiers: readonly string[]
@@ -95,6 +97,7 @@ export function collectGridDeclarations(
   resolvedColumns: ResolvedResponsive<number>,
   resolvedRows: ResolvedResponsive<number | undefined>,
 ): GridDeclarationSummary {
+  const marks: CollectedMark[] = []
   const cells: GridResponsiveCellDescriptor[] = []
   const cutCandidates: GridCutCandidate[] = []
   const modeTierSet = new Set<string>()
@@ -150,6 +153,7 @@ export function collectGridDeclarations(
     }
     if (isGridDecorationElement(node)) {
       decorationCount += 1
+      if (node.type === GridMark) marks.push(collectGridMark(node, mode))
       return
     }
     const { className, hidden, style } = node.props as {
@@ -262,6 +266,8 @@ export function collectGridDeclarations(
     mode === "container" && declaredModeTiers.length > 0
 
   return {
+    marks,
+    directCellCount: directCellIndex,
     cells,
     cutCandidates,
     declaredModeTiers,
@@ -384,18 +390,6 @@ function releaseInvalidStarts(
   }
 }
 
-export function collectDirectGridMarks(
-  children: ReactNode,
-  mode: GridResponsiveMode,
-) {
-  const marks: CollectedMark[] = []
-  mapDirectTree(children, (node) => {
-    if (node.type === GridMark) marks.push(collectGridMark(node, mode))
-    return node
-  })
-  return marks
-}
-
 interface GridApplication {
   children: ReactNode
   declarations: GridDeclarationSummary
@@ -415,46 +409,42 @@ export function applyGridDeclarations({
   clippingPlan,
   bindings,
 }: GridApplication) {
-  const updatePlacement =
-    declarations.hasOutOfRangeStart || clippingPlan.hasAnyCut
-  let cellsProcessedChildren = children
-  if (updatePlacement || protectCells) {
-    let directCellIndex = 0
-    let descriptorIndex = 0
-    cellsProcessedChildren = mapDirectTree(children, (el) => {
-      if (el.type !== GridCell) return el
-      const assignment = clippingPlan.cellAssignments.get(directCellIndex++)
-      let placement
-      if (declarations.hasOutOfRangeStart) {
-        // Only the geometry list counts text, ordinary elements and opaque groups.
-        while (!declarations.cells[descriptorIndex].isDirectCell)
-          descriptorIndex++
-        placement = releaseInvalidStarts(
-          el,
-          declarations.cells[descriptorIndex++],
-          resolvedColumns,
-          orderedModeKeys,
-        )
-      }
-      if (!placement && !assignment && !protectCells) return el
-      const updates: Record<string, unknown> = { ...placement }
-      if (assignment) updates.__gridCut = assignment
-      // Only cells hidden inside an opaque group can supply the fallback
-      // row anchors. Direct declarations keep their own pseudo-elements.
-      if (protectCells) {
-        const { className } = el.props as { className?: string }
-        updates.className = cn(className, "_grid-direct")
-      }
-      return cloneElement(el, updates)
-    })
-  }
+  const updateCells =
+    declarations.hasOutOfRangeStart || clippingPlan.hasAnyCut || protectCells
+  if (!updateCells && bindings.length === 0) return children
 
+  let directCellIndex = 0
+  let descriptorIndex = 0
   let markIndex = 0
-  return bindings.length > 0
-    ? mapDirectTree(cellsProcessedChildren, (el) => {
-        if (el.type !== GridMark) return el
-        const binding = bindings[markIndex++]
-        return binding ? bindGridMark(el, binding) : el
-      })
-    : cellsProcessedChildren
+  return mapDirectTree(children, (el) => {
+    if (el.type === GridMark) {
+      // Invalid and unbound marks still occupy a slot in the sparse plan.
+      const binding = bindings[markIndex++]
+      return binding ? bindGridMark(el, binding) : el
+    }
+    if (!updateCells || el.type !== GridCell) return el
+    const assignment = clippingPlan.cellAssignments.get(directCellIndex++)
+    let placement
+    if (declarations.hasOutOfRangeStart) {
+      // Only the geometry list counts text, ordinary elements and opaque groups.
+      while (!declarations.cells[descriptorIndex].isDirectCell)
+        descriptorIndex++
+      placement = releaseInvalidStarts(
+        el,
+        declarations.cells[descriptorIndex++],
+        resolvedColumns,
+        orderedModeKeys,
+      )
+    }
+    if (!placement && !assignment && !protectCells) return el
+    const updates: Record<string, unknown> = { ...placement }
+    if (assignment) updates.__gridCut = assignment
+    // Only cells hidden inside an opaque group can supply the fallback
+    // row anchors. Direct declarations keep their own pseudo-elements.
+    if (protectCells) {
+      const { className } = el.props as { className?: string }
+      updates.className = cn(className, "_grid-direct")
+    }
+    return cloneElement(el, updates)
+  })
 }

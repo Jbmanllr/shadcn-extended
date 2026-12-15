@@ -27,7 +27,6 @@ import {
   collectGridDeclarations,
   hasGridSiblings,
   applyGridDeclarations,
-  collectDirectGridMarks,
 } from "@/components/ui/shadcn-extended/grid-declarations"
 import {
   GridGuidesLayer,
@@ -171,7 +170,7 @@ export function Grid<
   const verticalLineCount = showVertical
     ? Math.max(0, declarations.maxCols - 1)
     : 0
-  const marks = collectDirectGridMarks(children, resolvedResponsive)
+  const { marks } = declarations
   const tiers = ["base", ...declarations.declaredModeTiers]
   const { rowCount, rowEnds, extraSlots, activeRows, probes, needsFlow } =
     planGridRows({
@@ -214,7 +213,8 @@ export function Grid<
 
   const flowGuides = showHorizontal && needsFlow
   const flowSegments = segVertical && verticalLineCount > 0 && needsFlow
-  const protectCells = flowGuides && !segHorizontal
+  const protectCells =
+    flowGuides && !segHorizontal && declarations.directCellCount > 0
   let trailingCells = 0
   if (protectCells) {
     while (declarations.cells.at(-1 - trailingCells)?.isDirectCell)
