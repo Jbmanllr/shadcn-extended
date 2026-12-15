@@ -218,6 +218,9 @@ describe("ResolutionCascadePlayground pure engine & SSR", () => {
     expect(html).toContain("Resolution Cascade Workbench")
     expect(html).toContain("Back to Playgrounds")
     expect(html).toContain("Default Fallback Surface")
+    expect(html).toContain("0px+")
+    expect(html).toContain("768px (48rem)")
+    expect(html).toContain("1536px (96rem)")
     expect(html).toContain("Compiled Resolution Output")
     expect(html).toContain("Open Dialog Probe")
     expect(html).toContain("ByInput (Input Capability)")
@@ -641,6 +644,20 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(hiddenResolved.lg.effectivePair?.container.id).toBe("dialog")
     expect(hiddenResolved.lg.effectivePair?.content.id).toBe("form")
 
+    expect(Object.values(buildSimulatedBreakpoints("base"))).toEqual([
+      "99991px",
+      "99992px",
+      "99993px",
+      "99994px",
+      "99995px",
+    ])
+    expect(Object.values(buildSimulatedBreakpoints("2xl"))).toEqual([
+      "1px",
+      "2px",
+      "3px",
+      "4px",
+      "5px",
+    ])
     expect(buildSimulatedBreakpoints("md")).toEqual({
       sm: "1px",
       md: "2px",

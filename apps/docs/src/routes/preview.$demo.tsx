@@ -21,12 +21,12 @@ import {
   useResponsiveSurface,
 } from "@/hooks/use-responsive-surface"
 import {
-  compileBreakpointCascade,
   getResolvedSurfaceEdge,
   isEdgeDirection,
   type EdgeDirection,
 } from "@/lib/responsive-engine"
 
+import { BREAKPOINT_TABLE } from "../shared/breakpoints"
 import { standalonePreviews } from "../lib/catalog/preview-demos"
 import { recipes, recipeSourcePath } from "../lib/catalog/recipes"
 import type { Route } from "./+types/preview.$demo"
@@ -36,8 +36,6 @@ import {
 } from "../.generated/catalog"
 import { type DemoName, LAZY_DEMOS } from "../.generated/demos"
 import {
-  type Breakpoint,
-  BREAKPOINTS,
   parsePreviewQueryParams,
   isDeferredReason,
   PREVIEW_READY_MESSAGE_TYPE,
@@ -70,13 +68,6 @@ export const SSR_PREVIEW_STATE: PreviewRuntimeState = {
   remountKey: 0,
   syncSeq: 0,
 }
-
-const PREVIEW_BREAKPOINT_TABLE = compileBreakpointCascade<Breakpoint>({
-  allTiers: BREAKPOINTS,
-  fallbackValue: "base",
-  getExplicitValue: (tier) => tier as Breakpoint,
-  getValueKey: (value) => value,
-})
 
 const OPEN_PORTAL_SURFACE_SELECTOR = [
   "[data-surface][data-open]:not([data-closed]):not([data-ending-style])",
@@ -338,7 +329,7 @@ function PreviewTelemetryProbe({
   syncSeq,
 }: PreviewTelemetryProbeProps) {
   const inputCapability = useInputCapability()
-  const breakpoint = useCompiledBreakpointValue(PREVIEW_BREAKPOINT_TABLE)
+  const breakpoint = useCompiledBreakpointValue(BREAKPOINT_TABLE)
   const fallbackVariant = useResponsiveSurface(undefined, "native")
   const lastSignatureRef = useRef<string | null>(null)
   const readySentRef = useRef(false)

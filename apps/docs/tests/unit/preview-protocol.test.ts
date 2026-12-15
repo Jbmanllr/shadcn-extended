@@ -12,6 +12,7 @@ import {
   parsePreviewHostMessage,
   parsePreviewQueryParams,
   parsePreviewSyncMessage,
+  PREVIEW_BREAKPOINT_PRESETS,
   PREVIEW_MAX_WIDTH,
   PREVIEW_MIN_WIDTH,
   PREVIEW_READY_MESSAGE_TYPE,
@@ -204,6 +205,12 @@ describe("preview URL query serialization & parsing", () => {
 
 describe("breakpoint resolution, snap detents & proportional scaling math", () => {
   it("resolves Tailwind v4 breakpoints from viewport width", () => {
+    for (const width of [NaN, Infinity, -Infinity, -1]) {
+      expect(resolveBreakpointFromWidth(width)).toBe("base")
+    }
+    expect(resolveBreakpointFromWidth(1023.9)).toBe("md")
+    expect(resolveBreakpointFromWidth(1279.9)).toBe("lg")
+    expect(resolveBreakpointFromWidth(1535.9)).toBe("xl")
     expect(resolveBreakpointFromWidth(320)).toBe("base")
     expect(resolveBreakpointFromWidth(639)).toBe("base")
     expect(resolveBreakpointFromWidth(640)).toBe("sm")
@@ -212,6 +219,19 @@ describe("breakpoint resolution, snap detents & proportional scaling math", () =
     expect(resolveBreakpointFromWidth(1024)).toBe("lg")
     expect(resolveBreakpointFromWidth(1280)).toBe("xl")
     expect(resolveBreakpointFromWidth(1536)).toBe("2xl")
+  })
+
+  it("offers presets through lg and snap detents through xl even at Studio widths", () => {
+    expect(
+      PREVIEW_BREAKPOINT_PRESETS.map(({ id, width }) => [id, width]),
+    ).toEqual([
+      ["auto", null],
+      ["base", 375],
+      ["sm", 640],
+      ["md", 768],
+      ["lg", 1024],
+    ])
+    expect(snapPreviewWidth(1534, { maxWidth: 1600 })).toBe(1534)
   })
 
   it("clamps width to 320-1440px, snaps to detents within threshold, and steps keyboard deltas", () => {

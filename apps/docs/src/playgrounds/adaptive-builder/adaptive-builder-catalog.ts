@@ -77,19 +77,7 @@ export const FRAMEWORK_OPTIONS: readonly string[] = [
   "Vite SPA",
 ] as const
 
-export const BUILDER_BREAKPOINTS = [
-  "base",
-  "sm",
-  "md",
-  "lg",
-  "xl",
-  "2xl",
-] as const satisfies readonly Breakpoint[]
-
 export type BuilderOverrideBreakpoint = Exclude<Breakpoint, "base">
-
-export const BREAKPOINT_MIN_WIDTH_PX: Readonly<Record<Breakpoint, number>> =
-  Object.freeze({ base: 0, sm: 640, md: 768, lg: 1024, xl: 1280, "2xl": 1536 })
 
 export const DEFAULT_BREADCRUMB_MAX_ITEMS: Readonly<
   Record<Breakpoint, number>

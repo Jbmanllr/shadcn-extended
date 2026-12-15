@@ -1,12 +1,10 @@
-import {
-  BUILDER_BREAKPOINTS,
-  type AdaptiveBuilderConfig,
-} from "../../adaptive-builder-catalog"
+import { BREAKPOINTS } from "../../../../shared/breakpoints"
+import type { AdaptiveBuilderConfig } from "../../adaptive-builder-catalog"
 
 export function overflowPolicy({ surfaces, content }: AdaptiveBuilderConfig) {
   const responsive: Record<string, "drawer" | "dropdown"> = {}
   let adaptive = false
-  for (const bp of BUILDER_BREAKPOINTS) {
+  for (const bp of BREAKPOINTS) {
     const id = surfaces[bp]?.id
     if (!id) continue
     responsive[bp] = id === "drawer" ? "drawer" : "dropdown"

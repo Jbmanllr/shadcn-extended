@@ -1,5 +1,5 @@
+import { BREAKPOINTS } from "../../../shared/breakpoints"
 import type { Breakpoint } from "@/lib/responsive-config"
-import { BUILDER_BREAKPOINTS } from "../adaptive-builder-catalog"
 
 export const indent = (lines: readonly string[], pad: string) =>
   lines.map((l) => (l.length === 0 ? "" : `${pad}${l}`))
@@ -9,7 +9,7 @@ export const splitBlock = (raw: string) => raw.split("\n")
 export function formatCollapseRule(
   map: Partial<Record<Breakpoint, number>>,
 ): string {
-  const entries = BUILDER_BREAKPOINTS.flatMap((bp) => {
+  const entries = BREAKPOINTS.flatMap((bp) => {
     const v = map[bp]
     if (v === undefined) return []
     const k = bp === "2xl" ? '"2xl"' : bp

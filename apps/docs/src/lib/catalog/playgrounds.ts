@@ -13,6 +13,7 @@ export interface PlaygroundCatalogEntry {
   readonly sourcePaths: readonly string[]
 }
 
+const breakpointSource = "apps/docs/src/shared/breakpoints.ts"
 const optionGroupSource = "apps/docs/src/playgrounds/option-group.tsx"
 
 const entries = [
@@ -34,6 +35,7 @@ const entries = [
     ],
     ctaLabel: "Open Adaptive Composer",
     sourcePaths: [
+      breakpointSource,
       "apps/docs/src/lib/studio-presets.ts",
       "apps/docs/src/playgrounds/adaptive-builder/menus-nav/reading.ts",
       "apps/docs/src/playgrounds/adaptive-builder/menus-nav/reading-chapters.tsx",
@@ -112,6 +114,7 @@ const entries = [
     ctaLabel: "Open Date & Time Playground",
     sourcePaths: [
       optionGroupSource,
+      breakpointSource,
       "apps/docs/src/playgrounds/time-pickers/time-pickers-playground.tsx",
       "apps/docs/src/playgrounds/time-pickers/time-pickers-playground-adaptive.tsx",
       "apps/docs/src/playgrounds/time-pickers/time-pickers-playground-time.tsx",
@@ -159,6 +162,7 @@ const entries = [
     ctaLabel: "Open Resolution Cascade Workbench",
     sourcePaths: [
       optionGroupSource,
+      breakpointSource,
       "apps/docs/src/playgrounds/resolution-cascade-playground.tsx",
     ],
   },
