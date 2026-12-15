@@ -4,7 +4,7 @@ import {
 } from "../.generated/catalog.ts"
 import type { PackageManager } from "../shared/package-manager.ts"
 import { planInstallation } from "../lib/catalog/installation.ts"
-import { componentHref } from "../shared/catalog.ts"
+import { componentHref } from "../shared/catalog-search.ts"
 import { formatRegistryTarget } from "../lib/cli-command.ts"
 import { SITE_CONFIG, type SiteConfig } from "../lib/site-config.ts"
 import type { Recipe } from "../lib/catalog/recipes.ts"
