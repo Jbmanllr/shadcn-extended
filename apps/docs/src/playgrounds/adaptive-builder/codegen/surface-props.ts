@@ -1,3 +1,4 @@
+import { formatPropertyKey } from "../../format-property-key"
 import type {
   BuilderContainerAssignment,
   EffectiveBuilderPair,
@@ -25,7 +26,7 @@ export function surfaceProps(
     for (const tier of changes) {
       const current = read(tier.container.value)
       if (current === previous) continue
-      const key = tier.breakpoint === "2xl" ? '"2xl"' : tier.breakpoint
+      const key = formatPropertyKey(tier.breakpoint)
       values.add(current)
       entries.push(`${key}: ${JSON.stringify(current)}`)
       previous = current

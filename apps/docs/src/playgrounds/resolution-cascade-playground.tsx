@@ -102,6 +102,7 @@ import {
   BREAKPOINT_MIN_WIDTH_PX,
   mapBreakpoints,
 } from "../shared/breakpoints"
+import { formatPropertyKey } from "./format-property-key"
 import { OptionGroup, type OptionGroupItem } from "./option-group"
 
 export type CascadeSurfaceChoice = "inherit" | "drawer" | "sheet" | "native"
@@ -333,8 +334,6 @@ export function buildDefaultResponsiveInput(
   return map
 }
 
-const JS_IDENTIFIER_KEY_PATTERN = /^[A-Za-z_$][A-Za-z0-9_$]*$/
-
 function formatJsxObjectLiteral(
   record: Readonly<Record<string, string | undefined>>,
 ): string {
@@ -343,10 +342,7 @@ function formatJsxObjectLiteral(
     if (value === undefined) {
       continue
     }
-    const formattedKey = JS_IDENTIFIER_KEY_PATTERN.test(key)
-      ? key
-      : JSON.stringify(key)
-    pairs.push(`${formattedKey}: ${JSON.stringify(value)}`)
+    pairs.push(`${formatPropertyKey(key)}: ${JSON.stringify(value)}`)
   }
   if (pairs.length === 0) {
     return "{}"
