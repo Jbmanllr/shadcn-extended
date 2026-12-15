@@ -767,18 +767,13 @@ describe(
         "keyboard-shortcut-store",
         "picker-value-utils",
         "date-time-picker-base",
-        "selection-commit",
-        "picker-form-field",
-        "picker-shell",
         "temporal-segments",
         "time-field",
         "time-picker-base",
         "time-picker",
         "temporal-picker",
         "time-range-picker",
-        "date-time-picker-base",
         "date-time-picker",
-        "selection-commit-core",
         "faceted-filter",
         "command-panel",
       ]) {
@@ -879,23 +874,6 @@ describe(
           files: [],
         },
         {
-          name: "selection-commit",
-          dependencies: ["lucide-react"],
-          registryDependencies: [
-            "popover",
-            "Jbmanllr/shadcn-extended/responsive-engine",
-            "Jbmanllr/shadcn-extended/responsive-config",
-            "Jbmanllr/shadcn-extended/input-capability-context",
-          ],
-          files: [],
-        },
-        {
-          name: "picker-shell",
-          dependencies: [],
-          registryDependencies: ["Jbmanllr/shadcn-extended/responsive-engine"],
-          files: [],
-        },
-        {
           name: "time-picker",
           dependencies: [],
           registryDependencies: ["Jbmanllr/shadcn-extended/responsive-engine"],
@@ -913,8 +891,11 @@ describe(
         },
         {
           name: "temporal-picker",
-          dependencies: [],
+          dependencies: ["lucide-react"],
           registryDependencies: [
+            "drawer",
+            "sheet",
+            "Jbmanllr/shadcn-extended/responsive-engine",
             "Jbmanllr/shadcn-extended/responsive-config",
             "Jbmanllr/shadcn-extended/input-capability-context",
           ],
@@ -971,13 +952,6 @@ describe(
           registryDependencies: ["Jbmanllr/shadcn-extended/runtime-primitives"],
           files: [],
         },
-        {
-          name: "selection-commit-core",
-          type: "registry:lib",
-          dependencies: ["react"],
-          registryDependencies: ["Jbmanllr/shadcn-extended/responsive-engine"],
-          files: [],
-        },
       ]
 
       for (const leafName of [
@@ -995,17 +969,25 @@ describe(
         expect(Array.from(leafGraph.transitiveDependencies)).toEqual([])
       }
 
-      const selectionCommitCoreGraph = resolveTransitiveRegistryGraph(
-        "selection-commit-core",
+      const temporalPickerGraph = resolveTransitiveRegistryGraph(
+        "temporal-picker",
         itemsByName,
         ROOT_DIR,
       )
-      expect(selectionCommitCoreGraph.found).toBe(true)
-      expect(Array.from(selectionCommitCoreGraph.registryDependencies)).toEqual(
-        ["runtime-primitives"],
-      )
+      expect(temporalPickerGraph.found).toBe(true)
       expect(
-        selectionCommitCoreGraph.registryDependencies.has("responsive-engine"),
+        Array.from(temporalPickerGraph.registryDependencies).sort(),
+      ).toEqual([
+        "button",
+        "input",
+        "input-group",
+        "popover",
+        "react-utils",
+        "runtime-primitives",
+        "temporal-segments",
+      ])
+      expect(
+        temporalPickerGraph.registryDependencies.has("responsive-engine"),
       ).toBe(false)
 
       const reactUtilsGraph = resolveTransitiveRegistryGraph(
@@ -1043,16 +1025,14 @@ describe(
         ["menu-list", "responsive-drilldown"],
         ["keyboard-shortcut-store", "cn"],
         ["keyboard-shortcut-store", "responsive-engine"],
-        ["selection-commit", "popover"],
-        ["selection-commit", "lucide-react"],
-        ["selection-commit", "responsive-engine"],
-        ["selection-commit", "responsive-config"],
-        ["selection-commit", "input-capability-context"],
-        ["picker-shell", "responsive-engine"],
         ["time-picker", "responsive-engine"],
         ["time-range-picker", "responsive-engine"],
         ["time-range-picker", "responsive-config"],
         ["time-range-picker", "input-capability-context"],
+        ["temporal-picker", "lucide-react"],
+        ["temporal-picker", "drawer"],
+        ["temporal-picker", "sheet"],
+        ["temporal-picker", "responsive-engine"],
         ["temporal-picker", "responsive-config"],
         ["temporal-picker", "input-capability-context"],
         ["scroll-progress", "use-responsive-surface"],
@@ -1064,8 +1044,6 @@ describe(
         ["dom-utils", "runtime-primitives"],
         ["roving-core", "react"],
         ["roving-core", "runtime-primitives"],
-        ["selection-commit-core", "react"],
-        ["selection-commit-core", "responsive-engine"],
       ] as const) {
         expect(
           errors.some((e) => e.includes(itemName) && e.includes(forbidden)),

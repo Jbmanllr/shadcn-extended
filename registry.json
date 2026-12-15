@@ -377,32 +377,6 @@
       }
     },
     {
-      "name": "selection-commit-core",
-      "type": "registry:lib",
-      "title": "Selection Commit Core",
-      "description": "Zero-npm-dependency pure TypeScript Selection Commit mode and draft resolution, pending input registration, and fast Object.is / Set / Date / DateRange comparators powering selection-commit and staged picker workflows.",
-      "dependencies": [],
-      "registryDependencies": [
-        "Jbmanllr/shadcn-extended/runtime-primitives"
-      ],
-      "files": [
-        {
-          "path": "registry/core/lib/selection-commit-core.ts",
-          "type": "registry:lib"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "picker",
-        "foundation"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Pure `registry:lib` Selection Commit policy, pending inputs, types and comparators with zero UI or npm dependencies.",
-      "meta": {
-        "base": "base",
-        "tier": 2
-      }
-    },
-    {
       "name": "use-adaptive-overlay",
       "type": "registry:hook",
       "title": "useAdaptiveOverlay Hook",
@@ -2882,74 +2856,6 @@
       }
     },
     {
-      "name": "picker-form-field",
-      "type": "registry:ui",
-      "title": "Picker Form Field",
-      "description": "Shared committed-value HTML form proxy, native form reset controller, and zero-DOM Base UI Field.Root isolation primitive for Tier 2 pickers.",
-      "dependencies": [
-        "@base-ui/react"
-      ],
-      "registryDependencies": [
-        "input",
-        "Jbmanllr/shadcn-extended/react-utils"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/ui/pickers/shared/picker-form-field.tsx",
-          "type": "registry:ui",
-          "target": "@ui/shadcn-extended/picker-form-field.tsx"
-        }
-      ],
-      "categories": [
-        "picker",
-        "form"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared form-proxy and `<Field.Root>` isolation primitive wrapping unmodified stock `Input` with zero overlay or responsive runtime dependencies.",
-      "meta": {
-        "base": "base",
-        "tier": 2
-      }
-    },
-    {
-      "name": "picker-shell",
-      "type": "registry:ui",
-      "title": "Picker Shell Foundation",
-      "description": "Connects Selection Commit to the shadcn popover or an inline panel, with accessible labels, trigger focus and picker actions.",
-      "dependencies": [
-        "@base-ui/react",
-        "cn"
-      ],
-      "registryDependencies": [
-        "button",
-        "popover",
-        "Jbmanllr/shadcn-extended/picker-form-field",
-        "Jbmanllr/shadcn-extended/react-utils",
-        "Jbmanllr/shadcn-extended/runtime-primitives",
-        "Jbmanllr/shadcn-extended/selection-commit"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/ui/pickers/shared/picker-shell-core.tsx",
-          "type": "registry:ui",
-          "target": "@ui/shadcn-extended/picker-shell-core.tsx"
-        },
-        {
-          "path": "registry/shadcn/ui/pickers/shared/picker-shell.tsx",
-          "type": "registry:ui",
-          "target": "@ui/shadcn-extended/picker-shell.tsx"
-        }
-      ],
-      "categories": [
-        "overlay",
-        "picker"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared non-responsive picker shell wrapping unmodified host `Popover` and `Button` primitives.",
-      "meta": {
-        "base": "base",
-        "tier": 2
-      }
-    },
-    {
       "name": "scroll-progress",
       "type": "registry:ui",
       "title": "Scroll Progress",
@@ -3038,51 +2944,29 @@
       }
     },
     {
-      "name": "selection-commit",
-      "type": "registry:ui",
-      "title": "Selection Commit Foundation",
-      "description": "Shared zero-effect Selection Commit engine (useSelectionCommit, resolveCommitMode, fast Object.is / Set / Date / DateRange comparators), React 19 SelectionCommitContext ({ state, actions, meta }) for standalone and injected slice DI, and composable sticky footer and action primitives (SelectionCommitFooter, Apply, Clear, Reset, Cancel) built on host Button.",
-      "dependencies": [
-        "cn"
-      ],
-      "registryDependencies": [
-        "button",
-        "Jbmanllr/shadcn-extended/react-utils",
-        "Jbmanllr/shadcn-extended/runtime-primitives",
-        "Jbmanllr/shadcn-extended/selection-commit-core"
-      ],
-      "files": [
-        {
-          "path": "registry/shadcn/ui/foundation/selection-commit.tsx",
-          "type": "registry:ui",
-          "target": "@ui/shadcn-extended/selection-commit.tsx"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay",
-        "picker"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared Selection Commit and Staged Draft lifecycle foundation wrapping unmodified host `Button` primitives.",
-      "meta": {
-        "base": "base",
-        "tier": 2
-      }
-    },
-    {
       "name": "temporal-picker",
       "type": "registry:ui",
       "title": "Temporal Picker",
-      "description": "Shared draft, form and locale integration for date and time pickers.",
+      "description": "Shared Selection Commit lifecycle, Popover/inline shell, form proxy, and locale integration for date and time pickers.",
       "dependencies": [
+        "@base-ui/react",
         "cn",
         "react-aria-components"
       ],
       "registryDependencies": [
-        "Jbmanllr/shadcn-extended/picker-shell",
+        "button",
+        "input",
+        "popover",
+        "Jbmanllr/shadcn-extended/react-utils",
+        "Jbmanllr/shadcn-extended/runtime-primitives",
         "Jbmanllr/shadcn-extended/temporal-segments"
       ],
       "files": [
+        {
+          "path": "registry/shadcn/ui/pickers/shared/temporal-picker-core.tsx",
+          "type": "registry:ui",
+          "target": "@ui/shadcn-extended/temporal-picker-core.tsx"
+        },
         {
           "path": "registry/shadcn/ui/pickers/shared/temporal-picker.tsx",
           "type": "registry:ui",
@@ -3093,7 +2977,7 @@
         "overlay",
         "picker"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared non-responsive picker shell wrapping unmodified host `Popover` and `Button` primitives.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared non-responsive temporal picker foundation combining Selection Commit, form proxy integration, and unmodified host `Popover`, `Input`, and `Button` primitives.",
       "meta": {
         "base": "base",
         "tier": 2

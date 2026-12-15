@@ -1,40 +1,41 @@
 import { Field } from "@base-ui/react/field"
+import { Time } from "@internationalized/date"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
-import { Input } from "@/components/ui/input"
-import {
-  PickerFieldIsolation,
-  PickerFormField,
-} from "@/components/ui/shadcn-extended/picker-form-field"
+import { TemporalPicker } from "@/components/ui/shadcn-extended/temporal-picker"
+import { TimePicker } from "@/components/ui/shadcn-extended/time-picker"
+import { TimeRangePicker } from "@/components/ui/shadcn-extended/time-range-picker"
 
-describe("PickerFieldIsolation", () => {
-  it("isolates inner stock Input from outer Field.Root name and disabled without adding a wrapper DOM node", () => {
+describe("TemporalPicker Field.Root isolation", () => {
+  it("isolates explicit picker names from outer Field.Root name and disabled without adding a wrapper DOM node", () => {
     const html = renderToString(
       <Field.Root name="region" disabled>
         <div data-wrapper="input-group">
-          <PickerFieldIsolation>
-            <Input data-testid="inner-search" />
-          </PickerFieldIsolation>
+          <TimePicker name="explicit" defaultValue={new Time(9)} />
         </div>
       </Field.Root>,
     )
 
     expect(html).toMatch(/<div data-wrapper="input-group"><input /)
     const inputTag =
-      html.match(/<input[^>]*data-testid="inner-search"[^>]*>/)?.[0] ?? ""
+      html.match(/<input[^>]*data-slot="picker-form-field"[^>]*>/)?.[0] ?? ""
+    expect(inputTag).toContain('name="explicit"')
     expect(inputTag).not.toContain('name="region"')
     expect(inputTag).not.toContain('disabled=""')
     expect(inputTag).not.toContain("data-disabled")
   })
 })
 
-describe("PickerFormField", () => {
-  it("renders PickerFormField using stock Input and preserves explicit name inside Field.Root", () => {
+describe("TemporalPicker form proxy", () => {
+  it("renders PickerFormField using stock Input and preserves explicit range names inside Field.Root", () => {
     const html = renderToString(
       <Field.Root name="range">
-        <PickerFormField name="start" value="09:00" />
-        <PickerFormField name="end" value="17:00" />
+        <TimeRangePicker
+          startName="start"
+          endName="end"
+          defaultValue={{ start: new Time(9), end: new Time(17) }}
+        />
       </Field.Root>,
     )
 
@@ -46,8 +47,18 @@ describe("PickerFormField", () => {
   it("preserves native validation and successful controls on read-only and required proxies", () => {
     const html = renderToString(
       <>
-        <PickerFormField name="a" form="booking" value="09:00" required />
-        <PickerFormField name="b" form="booking" value="17:00" readOnly />
+        <TimePicker
+          name="a"
+          form="booking"
+          defaultValue={new Time(9)}
+          required
+        />
+        <TimePicker
+          name="b"
+          form="booking"
+          defaultValue={new Time(17)}
+          readOnly
+        />
       </>,
     )
     const inputs = html.match(/<input[^>]*>/g) ?? []
@@ -65,7 +76,9 @@ describe("PickerFormField", () => {
   })
 
   it("overrides stock Input width, height, border, and padding on sr-only proxy to prevent horizontal overflow", () => {
-    const html = renderToString(<PickerFormField name="start" value="09:00" />)
+    const html = renderToString(
+      <TimePicker name="start" defaultValue={new Time(9)} />,
+    )
 
     const tag =
       html.match(/<input[^>]*data-slot="picker-form-field"[^>]*>/)?.[0] ?? ""
@@ -86,8 +99,9 @@ describe("PickerFormField", () => {
   it("prevents dual-proxy name collisions directly inside Field.Root", () => {
     const dualDirectHtml = renderToString(
       <Field.Root name="range">
-        <PickerFormField value="09:00" inheritFieldName={false} />
-        <PickerFormField value="17:00" inheritFieldName={false} />
+        <TimeRangePicker
+          defaultValue={{ start: new Time(9), end: new Time(17) }}
+        />
       </Field.Root>,
     )
     expect(dualDirectHtml).not.toContain('name="range"')
@@ -96,21 +110,23 @@ describe("PickerFormField", () => {
   it("emits zero sr-only input nodes when unowned while preserving direct Field.Root inheritance and explicit ownership triggers", () => {
     // Unowned single proxy (even with disabled) emits zero <input>
     expect(
-      renderToString(<PickerFormField value="09:00" disabled />),
+      renderToString(<TimePicker defaultValue={new Time(9)} disabled />),
     ).not.toContain("<input")
 
-    // Unowned dual proxy (inheritFieldName={false}) emits zero <input> even inside Field.Root
+    // Unowned dual proxy emits zero <input> even inside Field.Root
     expect(
       renderToString(
         <Field.Root name="range" invalid disabled>
-          <PickerFormField value="09:00" inheritFieldName={false} />
+          <TimeRangePicker
+            defaultValue={{ start: new Time(9), end: new Time(17) }}
+          />
         </Field.Root>,
       ),
     ).not.toContain("<input")
 
     const directInvalidHtml = renderToString(
       <Field.Root name="meetingTime" invalid>
-        <PickerFormField value="09:00" />
+        <TimePicker defaultValue={new Time(9)} />
       </Field.Root>,
     )
     const directInvalidTag =
@@ -120,11 +136,11 @@ describe("PickerFormField", () => {
     expect(directInvalidTag).toContain('name="meetingTime"')
     expect(directInvalidTag).toContain('aria-invalid="true"')
     expect(directInvalidTag).toContain('data-invalid=""')
-    expect(directInvalidTag).toContain('value="09:00"')
+    expect(directInvalidTag).toContain('value="09:00:00"')
 
     const directDisabledHtml = renderToString(
       <Field.Root name="meetingTime" disabled>
-        <PickerFormField value="09:00" />
+        <TimePicker defaultValue={new Time(9)} />
       </Field.Root>,
     )
     const directDisabledTag =
@@ -136,17 +152,19 @@ describe("PickerFormField", () => {
     expect(directDisabledTag).toContain('data-disabled=""')
 
     expect(
-      renderToString(<PickerFormField value="09:00" required />),
+      renderToString(<TimePicker defaultValue={new Time(9)} required />),
     ).toContain('data-slot="picker-form-field"')
     expect(
-      renderToString(<PickerFormField value="09:00" form="f1" />),
+      renderToString(<TimePicker defaultValue={new Time(9)} form="f1" />),
     ).toContain('data-slot="picker-form-field"')
     expect(
       renderToString(
-        <PickerFormField
-          value=""
-          inheritFieldName={false}
-          error="Choose both times."
+        <TemporalPicker<Time, Time | null>
+          slot="time-range-picker"
+          toDraft={(v) => v}
+          resolve={() => ({ value: null, error: "Choose both times." })}
+          format={(v) => v.toString()}
+          serialize={() => ["", ""] as const}
         />,
       ),
     ).toContain('data-slot="picker-form-field"')

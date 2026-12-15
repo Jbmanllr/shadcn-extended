@@ -134,7 +134,7 @@ it("publishes recipe metadata, without assigning registry slugs to examples", as
     await import("../../../src/lib/seo/og-image")
   const { routeToCandidateSourcePaths } =
     await import("../../../src/lib/seo/sitemap-robots")
-  expect(CATALOG_ITEMS).toHaveLength(97)
+  expect(CATALOG_ITEMS).toHaveLength(93)
   for (const recipe of recipes) {
     const href = recipeHref(recipe)
     expect(resolveOgSpecForPathname(href)).toMatchObject({

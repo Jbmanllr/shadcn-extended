@@ -42,8 +42,7 @@ const LAYOUT_FORBIDDEN_PACKAGES = Object.freeze([
 
 const OPT_IN_FACET_HOOK_FORBIDDEN_REGISTRY_DEPS = [
   "faceted-filter",
-  "selection-commit",
-  "selection-commit-core",
+  "temporal-picker",
   "responsive-engine",
   "media-query-store",
   "input-capability-context",
@@ -625,15 +624,11 @@ export const TIER1_CAPABILITY_ISOLATION_RULES = {
 
 const SEGMENTED_FIELD_DEPS = ["temporal-segments", "input-group"]
 const TEMPORAL_SHELL_DEPS = [
-  "picker-shell",
   "button",
   "input",
   "popover",
-  "picker-form-field",
   "react-utils",
   "runtime-primitives",
-  "selection-commit",
-  "selection-commit-core",
 ]
 const TEMPORAL_PICKER_DEPS = [
   ...TEMPORAL_SHELL_DEPS,
@@ -730,62 +725,6 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
     forbidAllRegistryDeps: true,
     forbidAllNonReactPackages: true,
   },
-  "selection-commit": {
-    allowedTransitiveRegistryDeps: [
-      "button",
-      "react-utils",
-      "runtime-primitives",
-      "selection-commit-core",
-    ],
-    forbiddenTransitiveRegistryDeps: [
-      "responsive-engine",
-      "responsive-config",
-      "input-capability-context",
-    ],
-    forbiddenTransitivePackages: [
-      ...ICON_LIBRARY_PACKAGES,
-      ...FORBIDDEN_PACKAGES,
-    ],
-  },
-  "picker-form-field": {
-    allowedTransitiveRegistryDeps: ["input", "react-utils"],
-    forbiddenTransitivePackages: [
-      ...ICON_LIBRARY_PACKAGES,
-      ...FORBIDDEN_PACKAGES,
-    ],
-  },
-  "picker-shell": {
-    allowedTransitiveRegistryDeps: [
-      "button",
-      "input",
-      "popover",
-      "picker-form-field",
-      "react-utils",
-      "runtime-primitives",
-      "selection-commit",
-      "selection-commit-core",
-    ],
-    forbiddenTransitiveRegistryDeps: [
-      "responsive-engine",
-      "responsive-config",
-      "input-capability-context",
-    ],
-    forbiddenTransitivePackages: [
-      ...ICON_LIBRARY_PACKAGES,
-      ...FORBIDDEN_PACKAGES,
-    ],
-  },
-  "selection-commit-core": {
-    allowedTransitiveRegistryDeps: ["runtime-primitives"],
-    forbidAllNonReactPackages: true,
-    forbiddenTransitivePackages: [...ALLOWED_REACT_PACKAGES],
-    forbiddenTransitiveRegistryTypes: ["registry:ui", "registry:hook"],
-    forbiddenTransitiveRegistryDeps: [
-      "responsive-engine",
-      "selection-commit",
-      "button",
-    ],
-  },
   "faceted-filter": {
     forbiddenTransitiveRegistryDeps: [
       "responsive-engine",
@@ -793,8 +732,7 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "input-capability-context",
       "use-responsive-surface",
       "use-input-capability",
-      "selection-commit",
-      "selection-commit-core",
+      "temporal-picker",
       "drawer",
       "sheet",
       "use-async-facet-items",
@@ -823,9 +761,8 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "media-query-store",
       "responsive-config",
       "responsive-engine",
-      "selection-commit",
-      "selection-commit-core",
       "sheet",
+      "temporal-picker",
       "use-input-capability",
       "use-responsive-surface",
     ],

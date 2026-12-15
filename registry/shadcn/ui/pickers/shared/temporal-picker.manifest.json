@@ -2,13 +2,22 @@
   "name": "temporal-picker",
   "type": "registry:ui",
   "title": "Temporal Picker",
-  "description": "Shared draft, form and locale integration for date and time pickers.",
-  "dependencies": ["cn", "react-aria-components"],
+  "description": "Shared Selection Commit lifecycle, Popover/inline shell, form proxy, and locale integration for date and time pickers.",
+  "dependencies": ["@base-ui/react", "cn", "react-aria-components"],
   "registryDependencies": [
-    "Jbmanllr/shadcn-extended/picker-shell",
+    "button",
+    "input",
+    "popover",
+    "Jbmanllr/shadcn-extended/react-utils",
+    "Jbmanllr/shadcn-extended/runtime-primitives",
     "Jbmanllr/shadcn-extended/temporal-segments"
   ],
   "files": [
+    {
+      "path": "registry/shadcn/ui/pickers/shared/temporal-picker-core.tsx",
+      "type": "registry:ui",
+      "target": "@ui/shadcn-extended/temporal-picker-core.tsx"
+    },
     {
       "path": "registry/shadcn/ui/pickers/shared/temporal-picker.tsx",
       "type": "registry:ui",
@@ -16,7 +25,7 @@
     }
   ],
   "categories": ["overlay", "picker"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared non-responsive picker shell wrapping unmodified host `Popover` and `Button` primitives.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared non-responsive temporal picker foundation combining Selection Commit, form proxy integration, and unmodified host `Popover`, `Input`, and `Button` primitives.",
   "meta": {
     "base": "base",
     "tier": 2

@@ -16,7 +16,7 @@ describe(
   "capability-isolation transitive dependency rules (pickers & non-Sheet isolation)",
   { timeout: 15_000 },
   () => {
-    it("enforces strict capability isolation on command-panel (forbidding cmdk, Radix, overlay surfaces, and selection-commit)", () => {
+    it("enforces strict capability isolation on command-panel (forbidding cmdk, Radix, overlay surfaces, and temporal-picker)", () => {
       const itemsByName = getAssembledRegistryMap()
       expect(ALL_CAPABILITY_ISOLATION_RULES).toHaveProperty("command-panel")
 
@@ -43,7 +43,7 @@ describe(
         "drawer",
         "sheet",
         "responsive-engine",
-        "selection-commit",
+        "temporal-picker",
         "use-input-capability",
       ]) {
         expect(cmdGraph.registryDependencies.has(forbidden)).toBe(false)
@@ -59,7 +59,7 @@ describe(
             "drawer",
             "sheet",
             "Jbmanllr/shadcn-extended/responsive-engine",
-            "Jbmanllr/shadcn-extended/selection-commit",
+            "Jbmanllr/shadcn-extended/temporal-picker",
             "Jbmanllr/shadcn-extended/use-input-capability",
           ],
           files: [],
@@ -72,7 +72,7 @@ describe(
         "drawer",
         "sheet",
         "responsive-engine",
-        "selection-commit",
+        "temporal-picker",
         "use-input-capability",
         "cmdk",
         "@radix-ui/",
@@ -291,7 +291,7 @@ describe(
       expect(facetedGraph.registryDependencies.has("responsive-engine")).toBe(
         false,
       )
-      expect(facetedGraph.registryDependencies.has("selection-commit")).toBe(
+      expect(facetedGraph.registryDependencies.has("temporal-picker")).toBe(
         false,
       )
       expect(
@@ -312,7 +312,7 @@ describe(
         {
           name: "command-panel",
           dependencies: ["cmdk", "@radix-ui/react-dialog"],
-          registryDependencies: ["Jbmanllr/shadcn-extended/selection-commit"],
+          registryDependencies: ["Jbmanllr/shadcn-extended/temporal-picker"],
         },
         {
           name: "faceted-filter",
@@ -335,7 +335,7 @@ describe(
         ["faceted-filter", "responsive-engine"],
         ["faceted-filter", "use-async-facet-items"],
         ["faceted-filter", "use-virtual-facet-list"],
-        ["command-panel", "selection-commit"],
+        ["command-panel", "temporal-picker"],
         ["command-panel", "cmdk"],
         ["command-panel", "@radix-ui/"],
       ] as const) {
@@ -353,7 +353,7 @@ describe(
             "drawer",
             "sheet",
             "Jbmanllr/shadcn-extended/responsive-engine",
-            "Jbmanllr/shadcn-extended/selection-commit",
+            "Jbmanllr/shadcn-extended/temporal-picker",
             "Jbmanllr/shadcn-extended/use-responsive-surface",
             "Jbmanllr/shadcn-extended/use-async-facet-items",
             "Jbmanllr/shadcn-extended/use-virtual-facet-list",
@@ -366,7 +366,7 @@ describe(
         "drawer",
         "sheet",
         "responsive-engine",
-        "selection-commit",
+        "temporal-picker",
         "use-responsive-surface",
         "use-async-facet-items",
         "use-virtual-facet-list",
@@ -490,7 +490,7 @@ describe(
             "Jbmanllr/shadcn-extended/facet-items",
             "Jbmanllr/shadcn-extended/use-virtual-facet-list",
             "Jbmanllr/shadcn-extended/faceted-filter",
-            "Jbmanllr/shadcn-extended/selection-commit",
+            "Jbmanllr/shadcn-extended/temporal-picker",
             "Jbmanllr/shadcn-extended/responsive-engine",
             "Jbmanllr/shadcn-extended/custom-ui-widget",
           ],
@@ -517,7 +517,7 @@ describe(
       const asyncHookErrors = validateCapabilityIsolation(poisonedAsyncHook)
       for (const forbidden of [
         "faceted-filter",
-        "selection-commit",
+        "temporal-picker",
         "use-virtual-facet-list",
         "responsive-engine",
         "custom-ui-widget",
@@ -535,16 +535,13 @@ describe(
       }
     })
 
-    it("registers the exact 10 kept internal UI items in INTERNAL_UI_ITEMS and unconditionally rejects cross-item non-entry internal UI imports", () => {
+    it("registers the exact 7 kept internal UI items in INTERNAL_UI_ITEMS and unconditionally rejects cross-item non-entry internal UI imports", () => {
       const itemsByName = getAssembledRegistryMap()
       expect(Array.from(INTERNAL_UI_ITEMS).sort()).toEqual([
         "calendar-adapter",
         "date-time-picker-base",
         "nav-indicator-classes",
         "overflow-list",
-        "picker-form-field",
-        "picker-shell",
-        "selection-commit",
         "temporal-picker",
         "temporal-segments",
         "time-picker-base",
@@ -553,8 +550,11 @@ describe(
         "adaptive-picker-overlay",
         "date-picker-base",
         "drawer-surface",
+        "picker-form-field",
+        "picker-shell",
         "responsive-drilldown",
         "responsive-picker-frame",
+        "selection-commit",
         "sheet-filters-surface",
         "sheet-surface",
         "dialog-surface",
@@ -606,12 +606,12 @@ describe(
         `Expected unconditional non-entry internal UI rejection, got: ${nonEntryErrors.join("; ")}`,
       ).toBe(true)
 
-      const pickerShellGraph = resolveTransitiveRegistryGraph(
-        "picker-shell",
+      const temporalPickerGraph = resolveTransitiveRegistryGraph(
+        "temporal-picker",
         itemsByName,
         ROOT_DIR,
       )
-      expect(pickerShellGraph.found).toBe(true)
+      expect(temporalPickerGraph.found).toBe(true)
       for (const forbidden of [
         "drawer",
         "sheet",
@@ -621,11 +621,13 @@ describe(
         "responsive-config",
         "input-capability-context",
       ]) {
-        expect(pickerShellGraph.registryDependencies.has(forbidden)).toBe(false)
+        expect(temporalPickerGraph.registryDependencies.has(forbidden)).toBe(
+          false,
+        )
       }
 
       for (const nonResponsivePicker of [
-        "selection-commit",
+        "temporal-picker",
         "time-picker-base",
         "time-picker",
         "time-range-picker",
@@ -648,6 +650,10 @@ describe(
         "picker-roving-navigation",
         "calendar-date-helpers",
         "time-range-picker-base",
+        "selection-commit",
+        "selection-commit-core",
+        "picker-form-field",
+        "picker-shell",
       ]) {
         expect(itemsByName.has(retired)).toBe(false)
       }

@@ -1,16 +1,34 @@
+import { useState } from "react"
 import { Time } from "@internationalized/date"
 import { expect, it, vi } from "vitest"
-import { page } from "vitest/browser"
+import { page, userEvent } from "vitest/browser"
 import { render } from "vitest-browser-react"
 
 import {
   TemporalPicker,
   TemporalPickerApply,
   TemporalPickerCancel,
+  TemporalPickerClear,
+  TemporalPickerContent,
+  TemporalPickerFooter,
   TemporalPickerPanel,
+  TemporalPickerReset,
+  TemporalPickerTrigger,
   TemporalPickerValue,
   useTemporalPicker,
 } from "@/components/ui/shadcn-extended/temporal-picker"
+import {
+  TimePicker,
+  TimePickerApply,
+  TimePickerCancel,
+  TimePickerClear,
+  TimePickerContent,
+  TimePickerFooter,
+  TimePickerReset,
+  TimePickerSlots,
+  TimePickerTrigger,
+  TimePickerValue,
+} from "@/components/ui/shadcn-extended/time-picker"
 
 function ChooseTime() {
   const { setDraft } = useTemporalPicker<Time, Time | null>()
@@ -79,4 +97,191 @@ it("keeps an invalid or staged time out of FormData, then restores the original 
   await button("Reset form").click()
   await expect.poll(time).toEqual(["09:00:00"])
   expect(change).toHaveBeenCalledTimes(1)
+})
+
+it("enforces dismissPolicy discard, commit, and prevent on Popover dismissals", async () => {
+  const times = [new Time(9), new Time(11), new Time(13)]
+  const onValueChange = vi.fn()
+  const onCancel = vi.fn()
+  const onDirtyDismissAttempt = vi.fn()
+
+  // 1. dismissPolicy="commit" commits a valid dirty draft on Escape
+  const commitView = await render(
+    <TimePicker
+      locale="en-GB"
+      hourCycle={24}
+      defaultValue={times[0]}
+      commitMode="staged"
+      dismissPolicy="commit"
+      onValueChange={onValueChange}
+      onCancel={onCancel}
+    >
+      <TimePickerTrigger>
+        <TimePickerValue />
+      </TimePickerTrigger>
+      <TimePickerContent aria-label="Schedule">
+        <TimePickerSlots items={times} />
+        <TimePickerFooter>
+          <TimePickerClear />
+          <TimePickerReset />
+          <TimePickerCancel />
+          <TimePickerApply />
+        </TimePickerFooter>
+      </TimePickerContent>
+    </TimePicker>,
+  )
+
+  await page.getByRole("button", { name: "09:00" }).click()
+  await page.getByRole("option", { name: "11:00" }).click()
+  expect(onValueChange).not.toHaveBeenCalled()
+  await userEvent.keyboard("{Escape}")
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument()
+  expect(onValueChange).toHaveBeenCalledExactlyOnceWith(times[1])
+  expect(onCancel).not.toHaveBeenCalled()
+  await expect
+    .element(page.getByRole("button", { name: "11:00" }))
+    .toBeVisible()
+  await commitView.unmount()
+
+  // 2. dismissPolicy="prevent" blocks Escape when dirty, fires onDirtyDismissAttempt, allows explicit Cancel
+  onValueChange.mockClear()
+  onCancel.mockClear()
+  const preventView = await render(
+    <TimePicker
+      locale="en-GB"
+      hourCycle={24}
+      defaultValue={times[0]}
+      commitMode="staged"
+      dismissPolicy="prevent"
+      onValueChange={onValueChange}
+      onCancel={onCancel}
+      onDirtyDismissAttempt={onDirtyDismissAttempt}
+    >
+      <TimePickerTrigger>
+        <TimePickerValue />
+      </TimePickerTrigger>
+      <TimePickerContent aria-label="Prevent schedule">
+        <TimePickerSlots items={times} />
+        <TimePickerFooter>
+          <TimePickerCancel />
+          <TimePickerApply />
+        </TimePickerFooter>
+      </TimePickerContent>
+    </TimePicker>,
+  )
+
+  await page.getByRole("button", { name: "09:00" }).click()
+  await page.getByRole("option", { name: "13:00" }).click()
+  await userEvent.keyboard("{Escape}")
+  await expect.element(page.getByRole("dialog")).toBeVisible()
+  expect(onDirtyDismissAttempt).toHaveBeenCalledTimes(1)
+  expect(onCancel).not.toHaveBeenCalled()
+  expect(onValueChange).not.toHaveBeenCalled()
+
+  await page.getByRole("button", { name: "Cancel" }).click()
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument()
+  expect(onCancel).toHaveBeenCalledTimes(1)
+  expect(onValueChange).not.toHaveBeenCalled()
+  await preventView.unmount()
+})
+
+it("applies Reset in immediate mode without closing, disables Clear when required, and never flashes staged footer for invalid drafts", async () => {
+  const onValueChange = vi.fn()
+  await render(
+    <TemporalPicker<Time, Time | null>
+      slot="time-picker"
+      defaultValue={new Time(9)}
+      required
+      commitMode="immediate"
+      onValueChange={onValueChange}
+      toDraft={(v) => v}
+      resolve={(v) =>
+        v && v.hour < 9 ? { value: null, error: "Too early" } : { value: v }
+      }
+      format={(v) => v.toString()}
+      serialize={(v) => v?.toString() ?? ""}
+    >
+      <TemporalPickerTrigger>
+        <TemporalPickerValue />
+      </TemporalPickerTrigger>
+      <TemporalPickerContent aria-label="Immediate actions">
+        <ChooseTime />
+        <TemporalPickerFooter visibility="always">
+          <TemporalPickerClear />
+          <TemporalPickerReset />
+          <TemporalPickerApply />
+        </TemporalPickerFooter>
+      </TemporalPickerContent>
+    </TemporalPicker>,
+  )
+
+  await page.getByRole("button", { name: "09:00:00" }).click()
+  const clearBtn = page.getByRole("button", { name: "Clear" })
+  const resetBtn = page.getByRole("button", { name: "Reset" })
+  await expect.element(clearBtn).toBeDisabled()
+  await expect.element(resetBtn).toBeDisabled()
+  expect(page.getByRole("button", { name: "Apply" }).query()).toBeNull()
+
+  // Transient invalid immediate edit stays immediate (Apply never appears)
+  await page.getByRole("button", { name: "Outside hours" }).click()
+  await expect.element(page.getByText("Too early")).toBeVisible()
+  expect(page.getByRole("button", { name: "Apply" }).query()).toBeNull()
+  expect(onValueChange).not.toHaveBeenCalled()
+
+  // Valid immediate edit commits, then Reset restores defaultValue without closing
+  await page.getByRole("button", { name: "Later" }).click()
+  expect(onValueChange).toHaveBeenCalledExactlyOnceWith(new Time(11))
+  await expect.element(page.getByRole("dialog")).toBeVisible()
+  await expect.element(resetBtn).toBeEnabled()
+  await resetBtn.click()
+  expect(onValueChange).toHaveBeenCalledTimes(2)
+  expect(onValueChange).toHaveBeenLastCalledWith(new Time(9))
+  await expect.element(page.getByRole("dialog")).toBeVisible()
+  await expect.element(resetBtn).toBeDisabled()
+})
+
+it("preserves opening staged policy across mid-session commitMode changes even after reverting to the initial value", async () => {
+  function PolicySwitchHarness() {
+    const [mode, setMode] = useState<"staged" | "immediate">("staged")
+    return (
+      <>
+        <button type="button" onClick={() => setMode("immediate")}>
+          Switch to immediate
+        </button>
+        <TimePicker
+          locale="en-GB"
+          hourCycle={24}
+          defaultValue={new Time(9)}
+          commitMode={mode}
+        >
+          <TimePickerTrigger>
+            <TimePickerValue />
+          </TimePickerTrigger>
+          <TimePickerContent aria-label="Session policy">
+            <TimePickerSlots items={[new Time(9), new Time(11)]} />
+            <TimePickerFooter>
+              <TimePickerCancel />
+              <TimePickerApply />
+            </TimePickerFooter>
+          </TimePickerContent>
+        </TimePicker>
+      </>
+    )
+  }
+
+  await render(<PolicySwitchHarness />)
+  await page.getByRole("button", { name: "09:00" }).click()
+  await page.getByRole("option", { name: "11:00" }).click()
+  await page.getByRole("button", { name: "Switch to immediate" }).click()
+  // Even after returning draft to initial value, staged footer stays until closure.
+  await page.getByRole("option", { name: "09:00" }).click()
+  await expect
+    .element(page.getByRole("button", { name: "Apply" }))
+    .toBeVisible()
+  await page.getByRole("button", { name: "Cancel" }).click()
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument()
+
+  // Next opening uses immediate mode.
+  await page.getByRole("button", { name: "09:00" }).click()
+  expect(page.getByRole("button", { name: "Apply" }).query()).toBeNull()
 })

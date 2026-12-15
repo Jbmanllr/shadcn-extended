@@ -20,7 +20,6 @@
       "@/components/ui/shadcn-extended/*": [
         "./registry/core/providers/*",
         "./registry/shadcn/ui/controls/*",
-        "./registry/shadcn/ui/foundation/*",
         "./registry/shadcn/ui/layout/*",
         "./registry/shadcn/ui/layout/grid/*",
         "./registry/shadcn/ui/layout/grid-intersections/*",

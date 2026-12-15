@@ -5,7 +5,7 @@
 - **Source:** [Issue #13](https://github.com/Jbmanllr/shadcn-extended/issues/13)
 - **Related:** [ADR-0001](0001-responsive-resolution-engine-and-api.md), [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0004](0004-registry-architecture-and-verification.md), [ADR-0013](0013-architectural-entropy-normalization-and-enforceable-invariants.md), [ADR-0014](0014-composable-time-and-date-time-pickers.md), [ADR-0018](0018-adaptive-three-brick-architecture-and-surface-split-foundations.md), [ADR-0019](0019-composable-adaptive-unification-and-wrapper-retirement.md)
 
-[ADR-0020](0020-overlay-session-continuity.md) extends the dirty-draft rule below. An Overlay Session keeps its opening Selection Commit policy across Surface Swaps, even before the first edit. A new default applies on the next opening. The standalone time and date-time pickers retain `useSelectionCommit`. Custom overlays can use `useStagedValue`.
+[ADR-0020](0020-overlay-session-continuity.md) extends the dirty-draft rule below. An Overlay Session keeps its opening Selection Commit policy across Surface Swaps, even before the first edit. A new default applies on the next opening. Following [ADR-0033](0033-adobe-date-and-time.md), the internal `selection-commit-core`, `selection-commit`, `picker-form-field`, and `picker-shell` chain was consolidated into the single `temporal-picker` foundation (`temporal-picker-core.tsx` + `temporal-picker.tsx`) serving the five temporal pickers (`DatePicker`, `DateRangePicker`, `DateTimePicker`, `TimePicker`, `TimeRangePicker`). Custom overlays use `useStagedValue`.
 
 ## Context
 

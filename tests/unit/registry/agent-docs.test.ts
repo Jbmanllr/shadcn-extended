@@ -455,7 +455,7 @@ describe("agent-facing documentation invariants", () => {
     expect(
       validateBacktickedRepoPaths(
         [
-          "Valid: `scripts/check-registry-invariants.mjs`, `registry/shadcn/ui/foundation/selection-commit`, `docs/agents/*.md`, `docs/<name>.mdx`, `registry/shadcn/ui/overlays/{drawer-keyboard-shell,alert-drawer}`, `apps/docs/build`.",
+          "Valid: `scripts/check-registry-invariants.mjs`, `registry/shadcn/ui/pickers/shared/temporal-picker`, `docs/agents/*.md`, `docs/<name>.mdx`, `registry/shadcn/ui/overlays/{drawer-keyboard-shell,alert-drawer}`, `apps/docs/build`.",
           "Broken: `scripts/does-not-exist.mjs` and `registry/shadcn/ui/nope.tsx` and `apps/docs/src/missing.ts`.",
           "```ts",
           "// `scripts/ignored-in-fence.mjs`",

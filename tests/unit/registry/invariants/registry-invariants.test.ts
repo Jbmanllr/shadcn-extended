@@ -83,7 +83,7 @@ describe(
       expect(
         validateImportSpecifier(
           "@base-ui/react",
-          "registry/shadcn/ui/pickers/shared/picker-shell.tsx",
+          "registry/shadcn/ui/pickers/shared/temporal-picker.tsx",
         ),
       ).toContain("@base-ui/react")
       expect(
@@ -1420,7 +1420,7 @@ describe(
       `
       const directErrors = validatePickerZoneNoInsetOverride(
         badConstantsAndFooters,
-        "registry/shadcn/ui/pickers/shared/picker-shell.tsx",
+        "registry/shadcn/ui/pickers/shared/temporal-picker.tsx",
       )
       expect(directErrors).toHaveLength(5)
       expect(directErrors[0]).toContain("[picker-zone-no-inset-override]")
@@ -1480,7 +1480,7 @@ describe(
       expect(
         validatePickerZoneNoInsetOverride(
           goodSource,
-          "registry/shadcn/ui/pickers/shared/picker-shell.tsx",
+          "registry/shadcn/ui/pickers/shared/temporal-picker.tsx",
         ),
       ).toEqual([])
 
@@ -1492,8 +1492,8 @@ describe(
         ),
       ).toEqual([])
       for (const realRelPath of [
-        "registry/shadcn/ui/pickers/shared/picker-shell.tsx",
-        "registry/shadcn/ui/foundation/selection-commit.tsx",
+        "registry/shadcn/ui/pickers/shared/temporal-picker.tsx",
+        "registry/shadcn/ui/pickers/shared/temporal-picker-core.tsx",
         "registry/shadcn/ui/pickers/command-panel.tsx",
       ]) {
         const realSource = fs.readFileSync(
