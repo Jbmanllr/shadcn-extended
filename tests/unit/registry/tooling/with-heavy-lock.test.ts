@@ -22,6 +22,70 @@ import {
   SCRIPT_PATH,
   withLockTestSandbox,
 } from "./tooling-test-helpers"
+
+async function writeStaleLock(lockFile: string) {
+  // Spawn a short-lived process and wait for it to exit to obtain a guaranteed-dead PID.
+  const deadPid = await new Promise<number>((resolve, reject) => {
+    const child = spawn(process.execPath, ["-e", "process.exit(0)"], {
+      stdio: "ignore",
+    })
+    const pid = child.pid
+    child.once("error", reject)
+    child.once("close", () => {
+      if (typeof pid !== "number") {
+        reject(new Error("Missing child PID"))
+        return
+      }
+      resolve(pid)
+    })
+  })
+
+  fs.writeFileSync(
+    lockFile,
+    `${JSON.stringify({
+      pid: deadPid,
+      token: "stale-token",
+      command: "crashed-suite",
+      createdAt: new Date(Date.now() - 60_000).toISOString(),
+    })}\n`,
+    "utf8",
+  )
+}
+
+function runWithLockWriteFailure(cwd: string, failCleanup = false) {
+  const preload = path.join(cwd, "fail-write.mjs")
+  fs.writeFileSync(
+    preload,
+    `
+      import fs from "node:fs"
+      const write = fs.writeSync
+      fs.writeSync = (fd, ...args) => {
+        if (fd <= 2) return write(fd, ...args)
+        fs.writeSync = write
+        write(fd, "{")
+        throw new Error("lock write failed")
+      }
+      if (${failCleanup}) {
+        const remove = fs.rmSync
+        fs.rmSync = (file, options) => {
+          if (file.endsWith(".reclaim")) {
+            fs.rmSync = remove
+            throw new Error("reclaim cleanup failed")
+          }
+          return remove(file, options)
+        }
+      }
+    `,
+  )
+  return runHeavyLock(
+    ["--", process.execPath, "-e", 'process.stdout.write("started")'],
+    {
+      cwd,
+      env: { NODE_OPTIONS: `--import=${pathToFileURL(preload).href}` },
+    },
+  )
+}
+
 describe("with-heavy-lock", { timeout: 15_000 }, () => {
   it("parses flags and command arguments with or without -- separator", () => {
     expect(
@@ -270,26 +334,7 @@ describe.concurrent(
       await withLockTestSandbox(async ({ makeTempDir, trackLockFile }) => {
         const cwd = makeTempDir("heavy-lock-write-")
         const lockFile = trackLockFile(resolveLockFilePath(cwd))
-        const preload = path.join(cwd, "fail-write.mjs")
-        fs.writeFileSync(
-          preload,
-          `
-          import fs from "node:fs"
-          const write = fs.writeSync
-          fs.writeSync = (fd, ...args) => {
-            if (fd <= 2) return write(fd, ...args)
-            write(fd, "{")
-            throw new Error("lock write failed")
-          }
-        `,
-        )
-        const result = await runHeavyLock(
-          ["--", process.execPath, "-e", 'process.stdout.write("started")'],
-          {
-            cwd,
-            env: { NODE_OPTIONS: `--import=${pathToFileURL(preload).href}` },
-          },
-        )
+        const result = await runWithLockWriteFailure(cwd)
         expect(result.code).toBe(1)
         expect(result.stderr).toContain("lock write failed")
         expect(result.stdout).toBe("")
@@ -297,37 +342,31 @@ describe.concurrent(
       })
     })
 
+    it.each([false, true])(
+      "reports a failed reclaim write without starting the command (cleanup failure %s)",
+      async (failCleanup) => {
+        await withLockTestSandbox(async ({ makeTempDir, trackLockFile }) => {
+          const cwd = makeTempDir("heavy-lock-reclaim-write-")
+          const lockFile = trackLockFile(resolveLockFilePath(cwd))
+          await writeStaleLock(lockFile)
+          const result = await runWithLockWriteFailure(cwd, failCleanup)
+          expect(result.code).toBe(1)
+          expect(result.stderr).toContain("lock write failed")
+          if (failCleanup)
+            expect(result.stderr).toContain("reclaim cleanup failed")
+          expect(result.stdout).toBe("")
+          expect(fs.existsSync(lockFile)).toBe(true)
+          expect(fs.existsSync(`${lockFile}.reclaim`)).toBe(failCleanup)
+        })
+      },
+    )
+
     it("reclaims a stale lock left behind by a dead PID", async () => {
       await withLockTestSandbox(async ({ makeTempDir, trackLockFile }) => {
         const cwd = makeTempDir("heavy-lock-stale-")
         const lockFile = trackLockFile(resolveLockFilePath(cwd))
 
-        // Spawn a short-lived process and wait for it to exit to obtain a guaranteed-dead PID.
-        const deadPid = await new Promise<number>((resolve, reject) => {
-          const child = spawn(process.execPath, ["-e", "process.exit(0)"], {
-            stdio: "ignore",
-          })
-          const pid = child.pid
-          child.once("error", reject)
-          child.once("close", () => {
-            if (typeof pid !== "number") {
-              reject(new Error("Missing child PID"))
-              return
-            }
-            resolve(pid)
-          })
-        })
-
-        fs.writeFileSync(
-          lockFile,
-          `${JSON.stringify({
-            pid: deadPid,
-            token: "stale-token",
-            command: "crashed-suite",
-            createdAt: new Date(Date.now() - 60_000).toISOString(),
-          })}\n`,
-          "utf8",
-        )
+        await writeStaleLock(lockFile)
 
         const result = await runHeavyLock(
           ["--", process.execPath, "-e", 'process.stdout.write("recovered")'],

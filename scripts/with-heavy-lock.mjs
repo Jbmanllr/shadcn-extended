@@ -341,13 +341,7 @@ function createLock(lockFile, command) {
 export function tryReclaimStaleLock(lockFile) {
   const reclaimFile = `${lockFile}.reclaim`
   const sidecar = createLock(reclaimFile)
-  let acquired
-  try {
-    acquired = sidecar.tryAcquire()
-  } catch {
-    return false
-  }
-  if (!acquired) {
+  if (!sidecar.tryAcquire()) {
     if (isReclaimSidecarStale(reclaimFile)) {
       tryRemoveDeadFile(reclaimFile, isReclaimSidecarStale, sidecar.token)
     }
