@@ -325,21 +325,17 @@ export function useBarFocusGuard(
 ): UseBarFocusGuardReturn {
   const [hasFocusWithin, setHasFocusWithinState] = useState(false)
   const pointerOriginRef = useRef(false)
-  const disarmKeydownResetRef = useRef<(() => void) | null>(null)
+  const removePointerListenersRef = useRef<(() => void) | null>(null)
 
   const disarmPointerOrigin = useCallback(() => {
     pointerOriginRef.current = false
-    if (disarmKeydownResetRef.current !== null) {
-      disarmKeydownResetRef.current()
-      disarmKeydownResetRef.current = null
+    if (removePointerListenersRef.current !== null) {
+      removePointerListenersRef.current()
+      removePointerListenersRef.current = null
     }
   }, [])
 
-  useEffect(() => {
-    return () => {
-      disarmPointerOrigin()
-    }
-  }, [disarmPointerOrigin])
+  useEffect(() => disarmPointerOrigin, [disarmPointerOrigin])
 
   const setHasFocusWithin = useCallback((active: boolean) => {
     setHasFocusWithinState((prev) => (prev === active ? prev : active))
@@ -359,19 +355,12 @@ export function useBarFocusGuard(
     pointerOriginRef.current = true
     if (
       typeof window !== "undefined" &&
-      disarmKeydownResetRef.current === null
+      removePointerListenersRef.current === null
     ) {
-      const resetPointerOrigin = () => {
-        pointerOriginRef.current = false
-        if (disarmKeydownResetRef.current !== null) {
-          disarmKeydownResetRef.current()
-          disarmKeydownResetRef.current = null
-        }
-      }
       const handlePointerEnd = () => {
-        queueMicrotask(resetPointerOrigin)
+        queueMicrotask(disarmPointerOrigin)
       }
-      window.addEventListener("keydown", resetPointerOrigin, {
+      window.addEventListener("keydown", disarmPointerOrigin, {
         capture: true,
         once: true,
       })
@@ -383,16 +372,12 @@ export function useBarFocusGuard(
         capture: true,
         once: true,
       })
-      disarmKeydownResetRef.current = () => {
-        window.removeEventListener("keydown", resetPointerOrigin, true)
+      removePointerListenersRef.current = () => {
+        window.removeEventListener("keydown", disarmPointerOrigin, true)
         window.removeEventListener("pointerup", handlePointerEnd, true)
         window.removeEventListener("pointercancel", handlePointerEnd, true)
       }
     }
-  }, [])
-
-  const onKeyDownCapture = useCallback(() => {
-    disarmPointerOrigin()
   }, [disarmPointerOrigin])
 
   const onFocus = useCallback(
@@ -413,11 +398,10 @@ export function useBarFocusGuard(
         !(nextTarget instanceof Node) ||
         !event.currentTarget.contains(nextTarget)
       ) {
-        disarmPointerOrigin()
-        setHasFocusWithin(false)
+        clearFocusWithin()
       }
     },
-    [disarmPointerOrigin, setHasFocusWithin],
+    [clearFocusWithin],
   )
 
   useEffect(() => {
@@ -460,7 +444,7 @@ export function useBarFocusGuard(
   const handlers = useMemo<BarFocusGuardHandlers>(
     () => ({
       onPointerDownCapture,
-      onKeyDownCapture,
+      onKeyDownCapture: disarmPointerOrigin,
       onFocus,
       onBlur,
       clearFocusWithin,
@@ -471,7 +455,7 @@ export function useBarFocusGuard(
       markKeyboardFocusWithin,
       onBlur,
       onFocus,
-      onKeyDownCapture,
+      disarmPointerOrigin,
       onPointerDownCapture,
     ],
   )
