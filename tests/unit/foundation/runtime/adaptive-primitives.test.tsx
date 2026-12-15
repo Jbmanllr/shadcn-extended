@@ -70,7 +70,6 @@ describe("Brick 1 zero-churn client subscriptions & live viewport/pointer transi
     expect(mountSubscribeCalls).toBe(INSTANCE_COUNT * 2)
     expect(mountCompileCalls).toBeLessThanOrEqual(1)
 
-    // Trigger 20 parent re-renders with fresh inline JSX props & maps
     for (let i = 0; i < RERENDER_COUNT; i += 1) {
       await act(async () => {
         triggerParentRerender?.()
@@ -84,7 +83,6 @@ describe("Brick 1 zero-churn client subscriptions & live viewport/pointer transi
       `row-11-mobile-c1-t${RERENDER_COUNT}`,
     )
 
-    // Zero post-mount churn across all 20 parent re-renders
     expect(media.matchMedia).toHaveBeenCalledTimes(mountMatchMediaCalls)
     expect(media.addEventListenerSpy).toHaveBeenCalledTimes(1)
     expect(media.removeEventListenerSpy).toHaveBeenCalledTimes(0)
@@ -92,7 +90,6 @@ describe("Brick 1 zero-churn client subscriptions & live viewport/pointer transi
     expect(compileSpy).toHaveBeenCalledTimes(mountCompileCalls)
     expect(buildQueriesSpy).toHaveBeenCalledTimes(mountBuildQueriesCalls)
 
-    // Live media-query transition updates all N instances without re-subscribing
     await act(async () => {
       media.setMatches("(min-width: 48rem)", true)
     })
@@ -189,7 +186,6 @@ describe("Brick 1 zero-churn client subscriptions & live viewport/pointer transi
     expect(subscribeSpy).toHaveBeenCalledTimes(1)
     const mountMatchMediaCalls = media.matchMedia.mock.calls.length
 
-    // Parent re-renders while idle incur 0 re-subscribe churn
     for (let i = 0; i < 5; i += 1) {
       await act(async () => {
         setTick?.((n) => n + 1)
@@ -229,7 +225,6 @@ describe("Brick 1 zero-churn client subscriptions & live viewport/pointer transi
     })
     expect(root.container.textContent).toBe("drawer-branch-phase:idle-tick:5")
 
-    // Still zero unknown-breakpoint warnings and zero re-subscribe churn
     expect(warnSpy).not.toHaveBeenCalled()
     expect(media.matchMedia).toHaveBeenCalledTimes(mountMatchMediaCalls)
     expect(media.addEventListenerSpy).toHaveBeenCalledTimes(1)

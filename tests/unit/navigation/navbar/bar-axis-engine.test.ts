@@ -38,7 +38,6 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
       [...expectedPresets].sort(),
     )
 
-    // Default (omitted preset + edge) -> solid on top
     const defaultTable = compileBarTable({})
     expect(defaultTable.transitions).toEqual([])
     expect(defaultTable.table.base.preset).toBe("solid")
@@ -51,7 +50,6 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
     expect(defaultTable.table.base.atTop.itemDisplay).toBe("icon-label")
     expect(defaultTable.table.base.atTop.visibility).toBe("auto")
 
-    // preset="rail" with edge omitted defaults to left, collapsed railMode, pinned inline
     const railTable = compileBarTable({ preset: "rail" })
     expect(railTable.transitions).toEqual([])
     expect(railTable.table.base.edge).toBe("left")
@@ -67,7 +65,6 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
     expect(railTable.table.base.atTop.edgeOffset).toBe("none")
     expect(railTable.table.base.atTop.itemDisplay).toBe("stacked")
 
-    // Explicit edge overrides rail defaultEdge
     const rightRail = compileBarTable({ preset: "rail", edge: "right" })
     expect(rightRail.table.base.edge).toBe("right")
     expect(rightRail.table.base.orientation).toBe("vertical")
@@ -214,7 +211,6 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
       expect(bottomInline.table.base.atTop.chrome).toBe("full")
       expect(warnSpy).toHaveBeenCalledTimes(3)
 
-      // Repeat identical invalid config -> deduplicated (no extra warnings)
       compileBarTableFresh(
         {
           edge: "bottom",
@@ -226,7 +222,6 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
       )
       expect(warnSpy).toHaveBeenCalledTimes(3)
 
-      // Left inline + explicit retractable -> normalized to pinned with warning
       const leftInlineRetract = compileBarTableFresh({
         edge: "left",
         flow: "inline",
@@ -235,7 +230,6 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
       expect(leftInlineRetract.table.base.behavior).toBe("pinned")
       expect(warnSpy).toHaveBeenCalledTimes(4)
 
-      // Left overlay + explicit retractable -> valid, no warning
       const leftOverlayRetract = compileBarTableFresh({
         edge: "left",
         flow: "overlay",
@@ -244,7 +238,6 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
       expect(leftOverlayRetract.table.base.behavior).toBe("retractable")
       expect(warnSpy).toHaveBeenCalledTimes(4)
 
-      // Top + explicit minimizable / visibility="minimized" -> normalized with warnings
       const topMinimizable = compileBarTableFresh({
         edge: "top",
         behavior: "minimizable" as never,
@@ -254,7 +247,6 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
       expect(topMinimizable.table.base.atTop.visibility).toBe("visible")
       expect(warnSpy).toHaveBeenCalledTimes(6)
 
-      // Left inline + explicit visibility="retracted" -> normalized to "visible"
       const leftInlineVisRetract = compileBarTableFresh({
         edge: "left",
         flow: "inline",
@@ -263,7 +255,6 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
       expect(leftInlineVisRetract.table.base.atTop.visibility).toBe("visible")
       expect(warnSpy).toHaveBeenCalledTimes(7)
 
-      // Toggleable + explicit flow="inline" -> normalized to "overlay"
       const toggleInline = compileBarTableFresh({
         edge: "top",
         behavior: "toggleable",
@@ -272,7 +263,6 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
       expect(toggleInline.table.base.flow).toBe("overlay")
       expect(warnSpy).toHaveBeenCalledTimes(8)
 
-      // Full chrome + explicit edgeOffset="md" -> clamped to "none"
       const fullOffset = compileBarTableFresh({
         edge: "top",
         chrome: "full",
@@ -370,7 +360,6 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
     expect(compiled.table.xl.flow).toBe("overlay")
     expect(compiled.table.xl.popupSide).toBe("bottom")
 
-    // Breakpoint-mappable preset with omitted edge resolves rail tier to left!
     const presetOnlyCascade = compileBarTable({
       preset: { base: "floating-pill", md: "rail" },
     })
@@ -379,7 +368,6 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
     expect(presetOnlyCascade.table.md.edge).toBe("left")
     expect(presetOnlyCascade.table.md.railMode).toBe("collapsed")
 
-    // Custom breakpoints config
     const customConfig: ResponsiveConfig<{ readonly tablet: string }> = {
       breakpoints: { tablet: "48rem" },
       defaultResponsive: "tablet",
@@ -510,7 +498,6 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
     expect(footerLandmark.visibility).toBe("retracted")
     expect(footerLandmark.fill).toBe("solid")
 
-    // Non-directional config keeps tierUsesDirection: false
     const nonDirectional = compileBarTable({
       visibility: { atTop: "visible", scrolled: "retracted" },
     })
@@ -937,7 +924,6 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
       expect(warnSpy).toHaveBeenCalledTimes(1)
       expect(String(warnSpy.mock.calls[0]?.[0])).toContain('behavior="static"')
 
-      // Repeated call is deduplicated
       compileBarTableFresh(
         {
           edge: "top",

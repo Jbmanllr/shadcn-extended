@@ -82,7 +82,6 @@ describe("<Adaptive overlay={overlay} /> auto-triggered 2-phase S1 withdrawal", 
     expect(root.container.textContent).toBe("base")
     expect(latestOverlay.hostGeneration).toBe(0)
 
-    // Open at base and complete open transition
     act(() => {
       latestOverlay.setOpen(true)
     })
@@ -189,7 +188,6 @@ describe("<Adaptive overlay={overlay} /> auto-triggered 2-phase S1 withdrawal", 
           s.hostGeneration === 2,
       ),
     ).toBe(true)
-    // Synthesized exact-once close completion!
     expect(completions).toEqual([true, false])
   })
 })

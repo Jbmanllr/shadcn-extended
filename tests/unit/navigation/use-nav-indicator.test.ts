@@ -697,7 +697,6 @@ describe("createNavIndicatorController", () => {
     expect(controller.getSnapshot()).toBe(IDLE_NAV_INDICATOR_STATE)
     expect(controller.getServerSnapshot()).toBe(IDLE_NAV_INDICATOR_STATE)
 
-    // Touch pointer is ignored
     list.dispatch("pointerover", { pointerType: "touch", target: itemA })
     expect(controller.getSnapshot()).toBe(IDLE_NAV_INDICATOR_STATE)
     expect(list.hasAttribute("data-indicator-visible")).toBe(false)
@@ -754,7 +753,6 @@ describe("createNavIndicatorController", () => {
     expect(storeListener).toHaveBeenCalledTimes(states.length)
     unsubscribe()
 
-    // Destroy cleans up CSS vars and attributes
     controller.destroy()
     expect(list.style.getPropertyValue("--nav-indicator-x")).toBe("")
     expect(list.hasAttribute("data-indicator-visible")).toBe(false)
@@ -804,7 +802,6 @@ describe("createNavIndicatorController", () => {
     expect(nav.style.getPropertyValue("--nav-indicator-x")).toBe("80px")
     expect(list.hasAttribute("data-indicator-visible")).toBe(false)
 
-    // Clear initial instant
     env.flushRaf()
     env.flushRaf()
     expect(controller.getSnapshot().instant).toBe(false)
@@ -842,12 +839,10 @@ describe("createNavIndicatorController", () => {
     expect(controller.getSnapshot().reason).toBe("active")
     expect(controller.getSnapshot().rect?.x).toBe(80)
 
-    // hide() explicitly hides indicator
     controller.hide()
     expect(controller.getSnapshot().visible).toBe(false)
     expect(controller.getSnapshot().reason).toBe("idle")
 
-    // sync() restores resting active item
     controller.sync()
     expect(controller.getSnapshot().visible).toBe(true)
     expect(controller.getSnapshot().reason).toBe("active")
@@ -1029,7 +1024,6 @@ describe("createNavIndicatorController", () => {
       activePolicy: "rest",
     })
 
-    // Recognizes active [data-slot="navbar-link"] item directly.
     expect(controller.getSnapshot()).toEqual({
       visible: true,
       instant: true,
@@ -1037,7 +1031,6 @@ describe("createNavIndicatorController", () => {
       reason: "active",
     })
 
-    // Ignores disabled [data-slot="navbar-link"] on pointerover.
     list.dispatch("pointerover", {
       pointerType: "mouse",
       target: disabledNavbarLink,
@@ -1049,7 +1042,6 @@ describe("createNavIndicatorController", () => {
       height: 36,
     })
 
-    // Moves to enabled [data-slot="navbar-link"] on pointerover.
     list.dispatch("pointerover", {
       pointerType: "mouse",
       target: secondNavbarLink,
@@ -1060,7 +1052,6 @@ describe("createNavIndicatorController", () => {
       rect: { x: 180, y: 6, width: 72, height: 36 },
     })
 
-    // Pointer leave returns to active navbar-link.
     list.dispatch("pointerleave", { pointerType: "mouse" })
     expect(controller.getSnapshot().rect?.x).toBe(12)
     expect(navbarLink.getAttribute("data-slot")).toBe("navbar-link")
@@ -1122,7 +1113,6 @@ describe("createNavIndicatorController", () => {
     expect(railList.listeners.get("scroll")?.size).toBe(1)
     expect(railList.listenerOptions.get("scroll")).toEqual({ passive: true })
 
-    // Clear initial instant state.
     env.flushRaf()
     env.flushRaf()
     expect(railController.getSnapshot().instant).toBe(false)
@@ -1166,7 +1156,6 @@ describe("createNavIndicatorController", () => {
       reason: "active",
     })
 
-    // Destroy cleanly removes the passive scroll listener from listElement.
     railController.destroy()
     expect(railList.listeners.get("scroll")?.size ?? 0).toBe(0)
   })

@@ -33,7 +33,6 @@ describe("useStagedValue — uncontrolled lifecycle", () => {
     expect(hook.current.draft).toBe("all")
     expect(hook.current.isDirty).toBe(false)
 
-    // Staging draft edits never fires onValueChange
     act(() => {
       hook.current.setDraft("open")
     })
@@ -42,7 +41,6 @@ describe("useStagedValue — uncontrolled lifecycle", () => {
     expect(hook.current.isDirty).toBe(true)
     expect(onValueChange).not.toHaveBeenCalled()
 
-    // Functional updater chains cleanly in the same batch
     act(() => {
       hook.current.setDraft((prev) => `${prev}:urgent`)
       hook.current.setDraft((prev) => `${prev}:mine`)
@@ -50,7 +48,6 @@ describe("useStagedValue — uncontrolled lifecycle", () => {
     expect(hook.current.draft).toBe("open:urgent:mine")
     expect(hook.current.isDirty).toBe(true)
 
-    // discard() restores committed without calling onValueChange
     act(() => {
       hook.current.discard()
     })
@@ -59,13 +56,11 @@ describe("useStagedValue — uncontrolled lifecycle", () => {
     expect(hook.current.isDirty).toBe(false)
     expect(onValueChange).not.toHaveBeenCalled()
 
-    // commit() when clean is a no-op
     act(() => {
       hook.current.commit()
     })
     expect(onValueChange).not.toHaveBeenCalled()
 
-    // commit() applies current draft and notifies onValueChange
     act(() => {
       hook.current.setDraft("closed")
     })
@@ -78,7 +73,6 @@ describe("useStagedValue — uncontrolled lifecycle", () => {
     expect(onValueChange).toHaveBeenCalledTimes(1)
     expect(onValueChange).toHaveBeenLastCalledWith("closed")
 
-    // commit(overrideValue) commits override directly and syncs draft
     act(() => {
       hook.current.setDraft("ignored-draft")
     })
@@ -91,7 +85,6 @@ describe("useStagedValue — uncontrolled lifecycle", () => {
     expect(onValueChange).toHaveBeenCalledTimes(2)
     expect(onValueChange).toHaveBeenLastCalledWith("archived")
 
-    // reset(nextValue) updates both committed and draft and notifies when changed
     act(() => {
       hook.current.setDraft("pending")
     })
@@ -104,7 +97,6 @@ describe("useStagedValue — uncontrolled lifecycle", () => {
     expect(onValueChange).toHaveBeenCalledTimes(3)
     expect(onValueChange).toHaveBeenLastCalledWith("all")
 
-    // reset() to the already-committed value cleans draft without duplicate notification
     act(() => {
       hook.current.setDraft("temp")
     })
@@ -149,7 +141,6 @@ describe("useStagedValue — controlled lifecycle & custom isEqual", () => {
     expect(hook.current.draft).toBe("alpha")
     expect(hook.current.isDirty).toBe(false)
 
-    // setDraft mutates only draft; committed remains controlled value
     act(() => {
       hook.current.setDraft("beta")
     })
@@ -166,13 +157,11 @@ describe("useStagedValue — controlled lifecycle & custom isEqual", () => {
     expect(onValueChange).toHaveBeenLastCalledWith("beta")
     expect(hook.current.committed).toBe("alpha")
 
-    // Parent applies the update
     hook.rerender({ value: "beta", onValueChange })
     expect(hook.current.committed).toBe("beta")
     expect(hook.current.draft).toBe("beta")
     expect(hook.current.isDirty).toBe(false)
 
-    // Dirty draft discarded back to controlled value
     act(() => {
       hook.current.setDraft("gamma")
     })
@@ -195,7 +184,6 @@ describe("useStagedValue — controlled lifecycle & custom isEqual", () => {
     expect(hook.current.draft).toBe("external-reset")
     expect(hook.current.isDirty).toBe(false)
 
-    // commit(override) notifies immediately with override
     act(() => {
       hook.current.commit("omega")
     })
@@ -206,7 +194,6 @@ describe("useStagedValue — controlled lifecycle & custom isEqual", () => {
     expect(hook.current.committed).toBe("omega")
     expect(hook.current.isDirty).toBe(false)
 
-    // reset(nextValue) notifies parent when changed
     act(() => {
       hook.current.reset("alpha")
     })
@@ -233,7 +220,6 @@ describe("useStagedValue — controlled lifecycle & custom isEqual", () => {
     expect(hook.current.committed).toBe("selected")
     expect(hook.current.draft).toBe("selected")
 
-    // commit(undefined) explicitly overrides draft with undefined
     act(() => {
       hook.current.setDraft("drafted")
     })
@@ -243,7 +229,6 @@ describe("useStagedValue — controlled lifecycle & custom isEqual", () => {
     expect(onValueChange).toHaveBeenCalledTimes(1)
     expect(onValueChange).toHaveBeenLastCalledWith(undefined)
 
-    // Controlled transition back to undefined stays synced
     hook.rerender({ value: undefined, onValueChange })
     expect(hook.current.committed).toBeUndefined()
     expect(hook.current.draft).toBeUndefined()
@@ -293,7 +278,6 @@ describe("useStagedValue — controlled lifecycle & custom isEqual", () => {
       isEqual: isSameDate,
     })
 
-    // Fresh Date with same timestamp keeps isDirty false and skips onValueChange
     act(() => {
       dateHook.current.setDraft(new Date(baseMs))
     })
@@ -317,7 +301,6 @@ describe("useStagedValue — controlled lifecycle & custom isEqual", () => {
     expect(dateHook.current.draft?.getTime()).toBe(editedMs)
     expect(dateHook.current.isDirty).toBe(true)
 
-    // Shallow array equality drives isDirty and prevents redundant commit calls
     const areStringArraysEqual = (
       a: readonly string[],
       b: readonly string[],
@@ -368,7 +351,6 @@ describe("useStagedValue — bindOverlay() & SSR", () => {
       },
     })
 
-    // Non-destructive wrapper preserves sibling properties
     expect(bound.meta).toBe(sentinel)
 
     act(() => {
@@ -377,7 +359,6 @@ describe("useStagedValue — bindOverlay() & SSR", () => {
     expect(hook.current.draft).toBe("unsaved")
     expect(hook.current.isDirty).toBe(true)
 
-    // Opening completion does NOT discard
     act(() => {
       bound.root.onOpenChangeComplete?.(true)
     })
@@ -385,7 +366,6 @@ describe("useStagedValue — bindOverlay() & SSR", () => {
     expect(hook.current.draft).toBe("unsaved")
     expect(hook.current.isDirty).toBe(true)
 
-    // Close completion discards uncommitted draft after exit finishes
     act(() => {
       bound.root.onOpenChangeComplete?.(false)
     })
@@ -395,7 +375,6 @@ describe("useStagedValue — bindOverlay() & SSR", () => {
     expect(hook.current.isDirty).toBe(false)
     expect(onValueChange).not.toHaveBeenCalled()
 
-    // Committed values remain intact when close completes after Apply
     act(() => {
       hook.current.setDraft("saved")
       hook.current.commit()
@@ -435,7 +414,6 @@ describe("useStagedValue — bindOverlay() & SSR", () => {
 
     const root = createTestRoot()
 
-    // Start closed, mutate draft while closed, then transition open false -> true
     root.render(createElement(BoundHost, { open: false }))
     act(() => {
       staged.setDraft("stale-while-closed")
@@ -446,7 +424,6 @@ describe("useStagedValue — bindOverlay() & SSR", () => {
     expect(staged.draft).toBe("v1")
     expect(staged.isDirty).toBe(false)
 
-    // While open, edits are preserved across rerenders
     act(() => {
       staged.setDraft("editing")
     })
@@ -467,7 +444,6 @@ describe("useStagedValue — bindOverlay() & SSR", () => {
     root.render(createElement(BoundHost, { open: false }))
     expect(staged.draft).toBe("editing")
 
-    // Canceled open request does NOT discard draft
     rawOnOpenChange.mockImplementationOnce(
       (_nextOpen: boolean, details?: { isCanceled?: boolean }) => {
         if (details) {
@@ -480,7 +456,6 @@ describe("useStagedValue — bindOverlay() & SSR", () => {
     })
     expect(staged.draft).toBe("editing")
 
-    // Uncanceled open request syncs draft back to committed
     act(() => {
       bound.root.onOpenChange?.(true, { isCanceled: false })
     })

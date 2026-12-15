@@ -529,13 +529,11 @@ describe("Navbar deterministic Node SSR, landmarks, contexts, and parts", () => 
   })
 
   it("enforces effective-edge compile-time JSX narrowing on Navbar and NavbarProvider", () => {
-    // Valid: preset="rail" with omitted edge accepts railMode="expanded"
     const validRail = (
       <Navbar preset="rail" railMode="expanded" aria-label="Rail" />
     )
     expect(renderToString(validRail)).toContain('data-rail-mode="expanded"')
 
-    // Valid: Breakpoint-mappable preset widens cleanly
     const validResponsivePreset = (
       <Navbar
         preset={{ base: "floating-pill", md: "rail" }}
@@ -551,7 +549,6 @@ describe("Navbar deterministic Node SSR, landmarks, contexts, and parts", () => 
     expect(html).toContain('data-edge="left"')
     expect(html).toContain('data-rail-mode="collapsed"')
 
-    // Invalid static JSX combinations fail typechecking
     const invalidJsxChecks = (
       <>
         {/* @ts-expect-error railMode forbidden on effective top edge */}

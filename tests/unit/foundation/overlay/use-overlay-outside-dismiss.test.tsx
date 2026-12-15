@@ -266,14 +266,12 @@ describe("useOverlayOutsideDismiss (registerOverlayOutsideDismiss)", () => {
     expect(onOpenChange).not.toHaveBeenCalled()
     expect(doc.querySelectorAll).not.toHaveBeenCalled()
 
-    // Also guard data-nested-drawer-open
     dialogPopup.removeAttribute("data-nested-dialog-open")
     dialogPopup.setAttribute("data-nested-drawer-open", "")
     doc.dispatchPointer("pointerdown", { target: outsideButton })
     expect(onOpenChange).not.toHaveBeenCalled()
     expect(doc.querySelectorAll).not.toHaveBeenCalled()
 
-    // Once inner Drawer closes, outer Dialog dismisses on outside click
     dialogPopup.removeAttribute("data-nested-drawer-open")
     doc.dispatchPointer("pointerdown", { target: outsideButton })
     expect(onOpenChange).toHaveBeenCalledTimes(1)
@@ -319,7 +317,6 @@ describe("useOverlayOutsideDismiss (registerOverlayOutsideDismiss)", () => {
       onDismiss,
     })
 
-    // Click inside sibling Drawer portal -> exempt
     doc.dispatchPointer("pointerdown", { target: siblingDrawerPopup })
     expect(onDismiss).not.toHaveBeenCalled()
 
@@ -379,7 +376,6 @@ describe("useOverlayOutsideDismiss (registerOverlayOutsideDismiss)", () => {
       onDismiss: onInnerDismiss,
     })
 
-    // Clicking inside outer portal dismisses ONLY the inner layer
     doc.dispatchPointer("pointerdown", { target: outerPopup })
     expect(onInnerDismiss).toHaveBeenCalledTimes(1)
     expect(onOuterDismiss).not.toHaveBeenCalled()
@@ -387,7 +383,6 @@ describe("useOverlayOutsideDismiss (registerOverlayOutsideDismiss)", () => {
     innerSub.unregister()
     innerPortal.remove()
 
-    // Inline and detached triggers are exempt from outside dismissal
     doc.dispatchPointer("pointerdown", { target: inlineTrigger })
     doc.dispatchPointer("pointerdown", { target: detachedTrigger })
     expect(onOuterDismiss).not.toHaveBeenCalled()

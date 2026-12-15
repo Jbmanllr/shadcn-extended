@@ -48,7 +48,6 @@ describe("Brick 1 SSR semantics (<Adaptive>, <ByInput>, useBreakpointValue)", ()
       ),
     ).toBe("")
 
-    // Preserves falsy valid ReactNode values like 0
     expect(renderToString(<Adaptive base={0} />)).toBe("0")
 
     // Single mounted branch guarantees zero duplicate form field names in SSR HTML
@@ -135,12 +134,10 @@ describe("Brick 1 SSR semantics (<Adaptive>, <ByInput>, useBreakpointValue)", ()
       )
     }
 
-    // Default: md + fine
     expect(renderToString(<TwoAxisLayout />)).toBe(
       "<span>Wide Fine Mouse</span>",
     )
 
-    // Tablet: wide (md) + coarse touch
     expect(
       renderToString(
         <ResponsiveProvider ssrBreakpoint="md" ssrInputCapability="coarse">
@@ -149,7 +146,6 @@ describe("Brick 1 SSR semantics (<Adaptive>, <ByInput>, useBreakpointValue)", ()
       ),
     ).toBe("<span>Wide Coarse Touch</span>")
 
-    // Phone: compact (base) + coarse touch
     expect(
       renderToString(
         <ResponsiveProvider ssrBreakpoint="base" inputCapability="coarse">

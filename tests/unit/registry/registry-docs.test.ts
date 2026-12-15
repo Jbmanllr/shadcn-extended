@@ -122,7 +122,6 @@ describe("Registry documentation & metadata coverage", () => {
     expect(styleNames).toContain("patterns")
     expect(demoNames.length).toBeGreaterThan(0)
 
-    // Dynamic catalog counts in README.md and public/llms.txt
     expect(readmeContent).toContain(`${totalCount} registry items`)
     expect(readmeContent).toContain(
       `${publicUiNames.length} public UI components`,
@@ -172,7 +171,6 @@ describe("Registry documentation & metadata coverage", () => {
     expect(glossaryContent).not.toContain("**TimeGrid**:")
     expect(glossaryContent).not.toContain("**ColumnGoal**:")
 
-    // Strict docs/components/*.mdx check (28 === 28, zero .md component docs permitted, zero orphans)
     const docsComponentsDir = path.join(ROOT_DIR, "docs", "components")
     const { slugs: docSlugs, errors: componentDocErrors } =
       collectStrictMdxComponentDocs(docsComponentsDir)
@@ -196,7 +194,6 @@ describe("Registry documentation & metadata coverage", () => {
       "README.md must reference .mdx component docs exclusively",
     ).not.toMatch(/docs\/components\/[a-z0-9-]+\.md(?![a-z])/i)
 
-    // Single-pass MDX schema validation across all existing docs/{components,guides}/**/*.mdx
     const mdxErrors = validateSiteMdxTree(
       ROOT_DIR,
       new Set(publicUiNames),
@@ -204,7 +201,6 @@ describe("Registry documentation & metadata coverage", () => {
     )
     expect(mdxErrors).toEqual([])
 
-    // Every public registry:hook and registry:style is indexed in README.md
     for (const hookName of publicHookNames) {
       expect(readmeContent, `README.md missing hook ${hookName}`).toContain(
         hookName,
@@ -216,14 +212,12 @@ describe("Registry documentation & metadata coverage", () => {
       )
     }
 
-    // Bidirectional public UI <-> <name>-demo manifest 1:1 correspondence
     expect(demoNames).toEqual(
       publicUiNames
         .map((name) => `${name}-demo`)
         .sort((a, b) => a.localeCompare(b, "en")),
     )
 
-    // Root 23-demo smoke fixture mounts every *-demo
     const importedDemos = collectSmokeFixtureImportedDemos(
       path.join(
         ROOT_DIR,

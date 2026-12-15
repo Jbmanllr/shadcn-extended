@@ -135,14 +135,11 @@ describe("NavList unit contracts", () => {
       </NavigationMenu>,
     )
 
-    // Top-level NavSection renders stock NavigationMenuItem + NavigationMenuTrigger
     expect(html).toContain('data-slot="navigation-menu-item"')
     expect(html).toContain('data-slot="navigation-menu-trigger"')
     expect(html).toContain("Products")
-    // Top-level NavLink wraps in its own NavigationMenuItem + NavigationMenuLink
     expect(html).toContain('data-slot="navigation-menu-link"')
     expect(html).toContain('href="#pricing"')
-    // Exactly 2 top-level navigation-menu-item elements (Products section + Pricing link)
     const itemMatches = html.match(/data-slot="navigation-menu-item"/g) ?? []
     expect(itemMatches).toHaveLength(2)
   })
@@ -156,7 +153,6 @@ describe("NavList unit contracts", () => {
       </NavigationMenu>,
     )
 
-    // Still only 2 top-level NavigationMenuItem elements; nested links/sections do not emit extra NavigationMenuItem
     const itemMatches = html.match(/data-slot="navigation-menu-item"/g) ?? []
     expect(itemMatches).toHaveLength(2)
   })

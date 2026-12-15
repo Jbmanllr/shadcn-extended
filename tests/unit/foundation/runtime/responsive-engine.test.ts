@@ -603,7 +603,6 @@ describe("resolveBreakpointValue and buildTransitionQueries caching", () => {
     ])
     expect(getPropertyValue).toHaveBeenCalledTimes(2)
 
-    // Updating :root inline style invalidates the cache immediately.
     cssVars["--breakpoint-md"] = "600px"
     rootStyleObj.cssText = "--breakpoint-md: 600px;"
     expect(buildTransitionQueries(["md"], responsiveBreakpoints)).toEqual([
@@ -662,7 +661,6 @@ describe("resolveBreakpointValue and buildTransitionQueries caching", () => {
     ])
     expect(getComputedStyle).toHaveBeenCalledTimes(1)
 
-    // Root className change MUST invalidate immediately.
     cssVars["--breakpoint-md"] = "560px"
     ;(fakeRoot as { className: string }).className = "theme-compact"
     expect(buildTransitionQueries(["md"], responsiveBreakpoints)).toEqual([
@@ -670,7 +668,6 @@ describe("resolveBreakpointValue and buildTransitionQueries caching", () => {
     ])
     expect(getComputedStyle).toHaveBeenCalledTimes(2)
 
-    // Stylesheet count change MUST invalidate immediately.
     cssVars["--breakpoint-md"] = "620px"
     styleSheets.length = 2
     expect(buildTransitionQueries(["md"], responsiveBreakpoints)).toEqual([
@@ -678,7 +675,6 @@ describe("resolveBreakpointValue and buildTransitionQueries caching", () => {
     ])
     expect(getComputedStyle).toHaveBeenCalledTimes(3)
 
-    // Updating a --breakpoint-* inline property MUST invalidate immediately.
     cssVars["--breakpoint-md"] = "700px"
     inlineProps.set("--breakpoint-md", "700px")
     ;(fakeRoot as { style: CSSStyleDeclaration }).style = buildStyleMock()
@@ -723,7 +719,6 @@ describe("dev-only unknown Breakpoint diagnostics", () => {
   it("emits a deduplicated dev-only console.warn when responsive shorthand or map keys reference unknown Breakpoints", () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
 
-    // Unknown shorthand tier
     compileResponsiveTable(
       "tablet" as unknown as ResponsiveInput<"dialog">,
       "dialog",
@@ -731,14 +726,12 @@ describe("dev-only unknown Breakpoint diagnostics", () => {
     expect(warnSpy).toHaveBeenCalledTimes(1)
     expect(String(warnSpy.mock.calls[0]?.[0])).toContain("tablet")
 
-    // Calling again with the same unknown tier is deduplicated
     compileResponsiveTable(
       "tablet" as unknown as ResponsiveInput<"dialog">,
       "dialog",
     )
     expect(warnSpy).toHaveBeenCalledTimes(1)
 
-    // Unknown map key (while "base" and known tiers do not warn)
     compileResponsiveTable(
       {
         base: "drawer",
@@ -750,7 +743,6 @@ describe("dev-only unknown Breakpoint diagnostics", () => {
     expect(warnSpy).toHaveBeenCalledTimes(2)
     expect(String(warnSpy.mock.calls[1]?.[0])).toContain("phablet")
 
-    // Calling again with the same unknown map key is deduplicated
     compileResponsiveTable(
       {
         base: "drawer",
@@ -780,11 +772,9 @@ describe("dev-only unknown Breakpoint diagnostics", () => {
       messages.some((m) => m.includes("ssrBreakpoint") && m.includes("md")),
     ).toBe(true)
 
-    // Repeated call is deduplicated
     compileResponsiveTable(undefined, "dialog", inheritedMdConfig)
     expect(warnSpy).toHaveBeenCalledTimes(2)
 
-    // Map-form defaultResponsive with an unknown tier
     const mapConfig = {
       ...responsiveConfig,
       breakpoints: customBreakpoints,
@@ -820,7 +810,6 @@ describe("dev-only unknown Breakpoint diagnostics", () => {
     compileResponsiveTable("md", "dialog")
     expect(warnSpy).not.toHaveBeenCalled()
 
-    // Production mode suppresses warnings even for fresh unknown tiers
     vi.stubEnv("NODE_ENV", "production")
     compileResponsiveTable(
       "unknown-prod-tier" as unknown as ResponsiveInput<"dialog">,
@@ -849,7 +838,6 @@ describe("dev-only unknown Breakpoint diagnostics", () => {
     expect(String(warnSpy.mock.calls[0]?.[0])).toContain("md")
     expect(String(warnSpy.mock.calls[0]?.[0])).toContain("sm")
 
-    // Deduplicated on repeat calls
     compileResponsiveTable("sm", "dialog", descendingConfig)
     expect(warnSpy).toHaveBeenCalledTimes(1)
 
@@ -882,7 +870,6 @@ describe("dev-only unknown Breakpoint diagnostics", () => {
     compileResponsiveTable("lg", "dialog", withNonComparableConfig)
     expect(warnSpy).toHaveBeenCalledTimes(2)
 
-    // Production mode suppresses non-ascending breakpoint warnings
     vi.stubEnv("NODE_ENV", "production")
     compileResponsiveTable("a", "dialog", {
       breakpoints: { a: "900px", b: "300px" },
@@ -915,7 +902,6 @@ describe("dev-only unknown Breakpoint diagnostics", () => {
     expect(String(warnSpy.mock.calls[0]?.[0])).toContain("modal")
     expect(String(warnSpy.mock.calls[0]?.[0])).toContain("dialog")
 
-    // Deduplicated on repeat call
     compileResponsiveTable(
       {
         base: "drawer",
@@ -940,7 +926,6 @@ describe("dev-only unknown Breakpoint diagnostics", () => {
     expect(warnSpy).toHaveBeenCalledTimes(2)
     expect(String(warnSpy.mock.calls[1]?.[0])).toContain("native")
 
-    // Malformed edge literals ("drawer-", "sheet-foo", "drawer-down", "sheet-LEFT", "drawer-bottom-extra")
     const malformedEdges = [
       "drawer-",
       "sheet-foo",
@@ -968,7 +953,6 @@ describe("dev-only unknown Breakpoint diagnostics", () => {
       expect(msg).toContain('"left"')
       expect(msg).toContain('"right"')
 
-      // Deduplicated on repeat
       compileResponsiveTable(
         { base: "sheet-left", md: badEdge as unknown as "sheet" },
         "dialog",
@@ -1015,7 +999,6 @@ describe("dev-only unknown Breakpoint diagnostics", () => {
       "slideover",
     )
 
-    // Production mode suppresses warnings
     const callsBeforeProd = warnSpy.mock.calls.length
     vi.stubEnv("NODE_ENV", "production")
     compileResponsiveTable(
@@ -1237,13 +1220,11 @@ describe("areResponsiveInputsEqual, cloneAndFreezeResponsiveInput, and getResolv
     expect(Object.isFrozen(frozen)).toBe(true)
     expect("lg" in frozen).toBe(false)
 
-    // Return type is Readonly<TInput>
     expect(() => {
       // @ts-expect-error frozen snapshot properties are readonly
       frozen.sm = "sheet-top"
     }).toThrow(TypeError)
 
-    // Mutating the original input must not affect the frozen snapshot
     mutableInput.sm = "sheet-top"
     expect(frozen.sm).toBe("sheet-left")
     expect(warnSpy).not.toHaveBeenCalled()
@@ -1275,7 +1256,6 @@ describe("areResponsiveInputsEqual, cloneAndFreezeResponsiveInput, and getResolv
     expect(String(warnSpy.mock.calls[0]?.[0])).toContain("[shadcn-extended]")
     expect(String(warnSpy.mock.calls[0]?.[0])).toContain("xl")
 
-    // Repeating stabilization with the same legacy entry is deduplicated
     cloneAndFreezeResponsiveInput(legacyInput)
     expect(warnSpy).toHaveBeenCalledTimes(1)
   })
@@ -1374,7 +1354,6 @@ describe("areResponsiveInputsEqual, cloneAndFreezeResponsiveInput, and getResolv
       "2xl": "xl",
     })
 
-    // Empty map has zero transitions and resolves to null everywhere
     const empty = compileBreakpointTierTable({})
     expect(empty.transitions).toEqual([])
     expect(empty.table).toEqual({

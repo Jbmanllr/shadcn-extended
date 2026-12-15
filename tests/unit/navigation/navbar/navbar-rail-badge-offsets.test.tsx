@@ -330,7 +330,6 @@ describe("NavbarBadge and NavbarSeparator zero-dependency primitives", () => {
       </Navbar>,
     )
 
-    // In a horizontal bar, default NavbarSeparator inverts to vertical and wraps stock Separator
     const sepTags = horizontalBarHtml.match(
       /<div [^>]*data-slot="navbar-separator"[^>]*>/g,
     )
@@ -341,7 +340,6 @@ describe("NavbarBadge and NavbarSeparator zero-dependency primitives", () => {
     expect(sepTags?.[0]).toContain("bg-border")
     expect(sepTags?.[0]).toContain("data-vertical:self-center")
     expect(sepTags?.[0]).toContain("group-data-[minimized]/navbar:hidden")
-    // Explicit orientation override and className passthrough both apply
     expect(sepTags?.[1]).toContain('aria-orientation="horizontal"')
     expect(sepTags?.[1]).toContain('data-orientation="horizontal"')
     expect(sepTags?.[1]).toContain("opacity-50")
@@ -356,7 +354,6 @@ describe("NavbarBadge and NavbarSeparator zero-dependency primitives", () => {
       </Navbar>,
     )
 
-    // In a vertical rail, default NavbarSeparator inverts to horizontal
     const verticalSepTag =
       /<div [^>]*data-slot="navbar-separator"[^>]*>/.exec(
         verticalRailHtml,
@@ -529,33 +526,26 @@ describe("Dual-Navbar offset merging, stacked same-edge offsetting, NavbarInset 
       },
     }
 
-    // Zero offset is a safe no-op
     const releaseZero = syncElementScrollPadding(mockDocEl, "bottom", "0px")
     expect(mockDocEl.style.scrollPaddingBottom).toBe("")
     releaseZero()
 
-    // Single bottom bar registers and restores empty string on release
     const releaseBottom1 = syncElementScrollPadding(mockDocEl, "bottom", "56px")
     expect(mockDocEl.style.scrollPaddingBottom).toBe("56px")
 
-    // Second stacked bottom bar accumulates additively; releasing inner keeps outer 56px
     const releaseBottom2 = syncElementScrollPadding(mockDocEl, "bottom", "68px")
     expect(mockDocEl.style.scrollPaddingBottom).toBe("calc(56px + 68px)")
 
-    // Sibling top bar preserves pre-existing "12px" baseline for final restoration
     const releaseTop = syncElementScrollPadding(mockDocEl, "top", "64px")
     expect(mockDocEl.style.scrollPaddingTop).toBe("64px")
 
-    // Release inner bottom -> outer bottom still active ("56px")
     releaseBottom2()
     releaseBottom2() // idempotent
     expect(mockDocEl.style.scrollPaddingBottom).toBe("56px")
 
-    // Release outer bottom -> restored to ""
     releaseBottom1()
     expect(mockDocEl.style.scrollPaddingBottom).toBe("")
 
-    // Release top -> restored to pre-existing "12px"
     releaseTop()
     expect(mockDocEl.style.scrollPaddingTop).toBe("12px")
 

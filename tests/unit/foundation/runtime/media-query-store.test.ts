@@ -65,7 +65,6 @@ describe("media-query-store", () => {
     expect(listenerB).toHaveBeenCalledTimes(1)
     expect(listenerC).toHaveBeenCalledTimes(1)
 
-    // Unsubscribing first two subscribers keeps the single MQL listener alive.
     unsubA()
     unsubA() // Idempotent double-unsubscribe must not tear down siblings.
     unsubB()
@@ -77,12 +76,10 @@ describe("media-query-store", () => {
     expect(listenerB).toHaveBeenCalledTimes(1)
     expect(listenerC).toHaveBeenCalledTimes(2)
 
-    // Unsubscribing the final subscriber removes the underlying MQL listener cleanly.
     unsubC()
     expect(mql.removeCalls).toBe(1)
     expect(mql.activeListenerCount).toBe(0)
 
-    // Re-subscribing later allocates a fresh MQL listener rather than reusing a torn-down entry.
     const listenerD = vi.fn()
     const unsubD = subscribeMediaQuery(query, listenerD)
     expect(fake.getInstances(query)).toHaveLength(2)

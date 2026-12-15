@@ -22,7 +22,6 @@ describe("useDrilldown core hook", () => {
     expect(hook.current.canGoBack).toBe(false)
     expect(hook.current.direction).toBe("idle")
 
-    // Popping at root is a no-op returning false
     let popped = true
     act(() => {
       popped = hook.current.pop()
@@ -31,7 +30,6 @@ describe("useDrilldown core hook", () => {
     expect(hook.current.stack).toEqual(["root"])
     expect(onStackChange).not.toHaveBeenCalled()
 
-    // Pushing the current view is a no-op
     act(() => {
       hook.current.push("root")
     })
@@ -39,7 +37,6 @@ describe("useDrilldown core hook", () => {
     expect(hook.current.direction).toBe("idle")
     expect(onStackChange).not.toHaveBeenCalled()
 
-    // Push two levels deep
     act(() => {
       hook.current.push("notifications")
     })
@@ -58,7 +55,6 @@ describe("useDrilldown core hook", () => {
     expect(hook.current.depth).toBe(2)
     expect(hook.current.direction).toBe("forward")
 
-    // Pop one level
     act(() => {
       popped = hook.current.pop()
     })
@@ -68,7 +64,6 @@ describe("useDrilldown core hook", () => {
     expect(hook.current.depth).toBe(1)
     expect(hook.current.direction).toBe("back")
 
-    // Push again and popTo(0)
     act(() => {
       hook.current.push("security")
     })
@@ -83,7 +78,6 @@ describe("useDrilldown core hook", () => {
     expect(hook.current.canGoBack).toBe(false)
     expect(hook.current.direction).toBe("back")
 
-    // Push and reset -> resets to root with idle direction
     act(() => {
       hook.current.push("notifications")
     })
@@ -112,14 +106,12 @@ describe("useDrilldown core hook", () => {
       hook.current.push("level-2", triggerB)
     })
 
-    // Pop level-2 -> returns triggerB once then clears
     act(() => {
       hook.current.pop()
     })
     expect(hook.current.consumeReturnFocusElement()).toBe(triggerB)
     expect(hook.current.consumeReturnFocusElement()).toBeNull()
 
-    // Pop level-1 -> returns triggerA once then clears
     act(() => {
       hook.current.pop()
     })
@@ -137,7 +129,6 @@ describe("useDrilldown core hook", () => {
     expect(hook.current.consumeReturnFocusElement()).toBe(triggerA)
     expect(hook.current.consumeReturnFocusElement()).toBeNull()
 
-    // reset clears saved trigger focus targets
     act(() => {
       hook.current.push("level-1", triggerA)
       hook.current.reset()
@@ -182,7 +173,6 @@ describe("useDrilldown core hook", () => {
     expect(hook.current.depth).toBe(0)
     expect(hook.current.direction).toBe("back")
 
-    // Empty controlled stack normalizes safely to [defaultView]
     hook.rerender({ defaultView: "root", stack: [], onStackChange })
     expect(hook.current.stack).toEqual(["root"])
     expect(hook.current.currentView).toBe("root")
@@ -201,7 +191,6 @@ describe("useDrilldown core hook", () => {
       onOpenChangeComplete: rawOnOpenChangeComplete,
     }
 
-    // Push 2 levels deep
     act(() => {
       hook.current.push("notifications")
       hook.current.push("quiet-hours")
@@ -280,14 +269,12 @@ describe("useDrilldown core hook", () => {
     expect(rawOnOpenChange).toHaveBeenCalledTimes(3)
     expect(hook.current.depth).toBe(1)
 
-    // onOpenChangeComplete(true) must NOT reset
     act(() => {
       bound.onOpenChangeComplete?.(true)
     })
     expect(rawOnOpenChangeComplete).toHaveBeenCalledWith(true)
     expect(hook.current.depth).toBe(1)
 
-    // onOpenChangeComplete(false) forwards and resets to root
     act(() => {
       bound.onOpenChangeComplete?.(false)
     })

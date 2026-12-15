@@ -88,7 +88,6 @@ describe("createNavbarHandle external store & LIFO root attachment", () => {
       attached: false,
     })
 
-    // Safe no-ops while unattached
     handle.open()
     handle.close()
     handle.toggle()
@@ -206,7 +205,6 @@ describe("createNavbarHandle external store & LIFO root attachment", () => {
       attached: true,
     })
 
-    // Cancelable veto aborts state mutation
     vetoNextA = true
     handle.open(null)
     expect(handle.isOpen).toBe(false)
@@ -217,7 +215,6 @@ describe("createNavbarHandle external store & LIFO root attachment", () => {
       trigger: null,
     })
 
-    // Unvetoed open, close with restoreFocus, toggle, reveal, expand, minimize
     vetoNextA = false
     handle.open(null)
     expect(handle.isOpen).toBe(true)
@@ -282,7 +279,6 @@ describe("createNavbarHandle external store & LIFO root attachment", () => {
       attached: true,
     })
 
-    // Syncing inactive bridgeA does NOT clobber active LIFO bridgeB
     syncNavbarHandleBridgeState(handle, bridgeA, {
       open: true,
       toggleable: true,
@@ -290,11 +286,9 @@ describe("createNavbarHandle external store & LIFO root attachment", () => {
     })
     expect(handle.getSnapshot().barId).toBe("navbar-b")
 
-    // Imperative reveal routes to active LIFO bridgeB even when non-toggleable
     handle.reveal()
     expect(callsB).toEqual(["reveal"])
 
-    // Detaching bridgeB restores bridgeA's state cleanly
     detachB()
     expect(handle.getSnapshot()).toEqual({
       open: true,
@@ -303,12 +297,10 @@ describe("createNavbarHandle external store & LIFO root attachment", () => {
       attached: true,
     })
 
-    // Re-attaching a second provider to the SAME handle deduplicates the warning
     const detachB2 = attachNavbarHandleRoot(handle, bridgeB)
     expect(warnSpy).toHaveBeenCalledTimes(1)
     detachB2()
 
-    // Detaching bridgeA resets handle to unattached snapshot
     detachA()
     expect(handle.getSnapshot()).toEqual({
       open: false,
@@ -353,7 +345,6 @@ describe("Navbar toggleable SSR, offsets, warnings, NavbarTrigger, and NavbarClo
       </NavbarProvider>,
     )
 
-    // Closed toggleable contributes 0px to --navbar-offset-bottom (omitted from style)
     expect(closedHtml).not.toContain("--navbar-offset-bottom:")
 
     const navMatch = /<nav [^>]+>/.exec(closedHtml)
@@ -393,7 +384,6 @@ describe("Navbar toggleable SSR, offsets, warnings, NavbarTrigger, and NavbarClo
     expect(closeMatch?.[0]).toContain('data-closed=""')
     expect(warnSpy).not.toHaveBeenCalled()
 
-    // Open toggleable contributes non-zero --navbar-offset-bottom and has no inert/hidden
     const openHtml = renderToString(
       <NavbarProvider edge="bottom" behavior="toggleable" defaultOpen>
         <NavbarLayout>
@@ -516,7 +506,6 @@ describe("Navbar toggleable SSR, offsets, warnings, NavbarTrigger, and NavbarClo
     expect(desktopHtml).toContain('data-testid="cross-bar-close"')
     expect(desktopHtml).toContain('data-fn-open="false"')
 
-    // Unattached handle-wired trigger on SSR omits data-toggleable and aria-controls
     const crossTriggerMatch =
       /<button [^>]*data-testid="cross-bar-trigger"[^>]*>/.exec(desktopHtml)
     expect(crossTriggerMatch?.[0]).toContain('aria-expanded="false"')
@@ -524,7 +513,6 @@ describe("Navbar toggleable SSR, offsets, warnings, NavbarTrigger, and NavbarClo
     expect(crossTriggerMatch?.[0]).not.toContain("data-toggleable")
     expect(crossTriggerMatch?.[0]).not.toContain("aria-controls=")
 
-    // Throwing guard when rendered without ambient NavbarProvider or explicit handle
     expect(() => renderToString(<NavbarTrigger>Orphan</NavbarTrigger>)).toThrow(
       /NavbarTrigger/,
     )

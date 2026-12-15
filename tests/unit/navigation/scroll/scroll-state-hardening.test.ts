@@ -57,7 +57,6 @@ describe("scroll-state hardening (F24, F25, F26, F27, F7)", () => {
     expect(Object.keys(nextSnap.thresholds)).toEqual(["footer", "hero"])
     expect(onChange).toHaveBeenCalledTimes(1)
 
-    // Verify Navbar threshold resolution picks the newly last-declared winner ("hero")
     const compiled = compileBarTable({
       preset: "solid",
       fill: { thresholds: { hero: "glass", footer: "transparent" } },
@@ -517,7 +516,6 @@ describe("scroll-state hardening (F24, F25, F26, F27, F7)", () => {
     ])
     expect(ctrl.getSnapshot().landmarks.hero).toBe("visible")
 
-    // Dispose cleans up BOTH primary and companion observers.
     ctrl.dispose()
     for (const instance of io.instances) {
       expect(instance.disconnected).toBe(true)
