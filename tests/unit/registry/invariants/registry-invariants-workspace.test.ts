@@ -96,6 +96,26 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
         'export const demo = () => import("../model")',
       )
 
+      fs.writeFileSync(
+        path.join(src, "eager.ts"),
+        'export const entries = import.meta.glob("./eager-*.ts", { eager: true, import: "default" })',
+      )
+      fs.writeFileSync(path.join(src, "eager-entry.ts"), 'import "./eager"')
+      fs.writeFileSync(
+        path.join(src, "viewer.ts"),
+        'export const sources = import.meta.glob("./eager-*.ts", { query: "?raw", import: "default" })',
+      )
+
+      fs.writeFileSync(
+        path.join(src, "recipes/index.ts"),
+        'export const entries = import.meta.glob(["./eager*.ts", "!./eager.ts"], { base: "../", import: "default" })',
+      )
+
+      fs.writeFileSync(
+        path.join(src, "custom.ts"),
+        'export const entries = import.meta.glob("/src/{custom,eager}.ts", { query: "?raw-source" })',
+      )
+
       const report = spawnSync(
         process.execPath,
         [path.join(ROOT_DIR, "scripts/dependency-graph.mjs")],
@@ -106,7 +126,21 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
         },
       )
       expect(report.status).toBe(1)
+      const { imports } = JSON.parse(report.stdout)
+      expect(imports["apps/docs/src/eager.ts"]).toEqual([
+        "apps/docs/src/eager-entry.ts",
+      ])
+      expect(imports["apps/docs/src/viewer.ts"]).toEqual([])
+      expect(imports["apps/docs/src/custom.ts"]).toEqual([
+        "apps/docs/src/eager.ts",
+      ])
+      expect(imports["apps/docs/src/recipes/index.ts"]).toEqual([
+        "apps/docs/src/eager-entry.ts",
+      ])
+      expect(report.stderr).toContain("Cycle detected in workspace imports")
       for (const file of [
+        "eager.ts",
+        "eager-entry.ts",
         "model.ts",
         "preview.ts",
         "recipes/recipe.ts",

@@ -280,11 +280,25 @@ export function moduleReference(node) {
   return { specifier: literal.text, node: literal, isTypeOnly, isDynamicImport }
 }
 
-export function collectModuleSpecifierSites(sourceFile) {
+// Vite glob expansion depends on the workspace file inventory. Other checks
+// only need ordinary module names and must not treat a pattern as a package.
+export function collectModuleSpecifierSites(sourceFile, onGlob) {
   const sites = []
   function visit(node) {
     const site = moduleReference(node)
     if (site) sites.push(site)
+    if (onGlob && ts.isCallExpression(node)) {
+      const callee = node.expression
+      if (
+        ts.isPropertyAccessExpression(callee) &&
+        callee.name.text === "glob" &&
+        ts.isMetaProperty(callee.expression) &&
+        callee.expression.keywordToken === ts.SyntaxKind.ImportKeyword &&
+        callee.expression.name.text === "meta"
+      ) {
+        onGlob(node.arguments)
+      }
+    }
     ts.forEachChild(node, visit)
   }
   visit(sourceFile)
