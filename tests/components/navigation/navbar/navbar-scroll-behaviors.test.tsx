@@ -367,7 +367,7 @@ describe("Navbar Scroll Behaviors", () => {
     expect(navbar.hasAttribute("data-minimized")).toBe(false)
     expect(navbar.hasAttribute("data-retracted")).toBe(false)
 
-    // 2. Scroll down past scrollThreshold (20) but before mid (220) -> scrollingDown: "minimized" (never inert or hidden!)
+    // The last threshold passed overrides direction until the footer landmark takes precedence.
     await scrollElementTo(container, 80)
     await scrollElementTo(container, 140)
     await expect
@@ -377,21 +377,18 @@ describe("Navbar Scroll Behaviors", () => {
     expect(navbar.hasAttribute("inert")).toBe(false)
     expect(content.hasAttribute("hidden")).toBe(false)
 
-    // 3. Scroll up slightly (still scrolled, before mid) -> scrollingUp: "visible"
     await scrollElementTo(container, 100)
     await expect
       .element(page.getByTestId("navbar"))
       .toHaveAttribute("data-visibility", "visible")
     expect(navbar.hasAttribute("data-minimized")).toBe(false)
 
-    // 4. Scroll down past `mid` (220) -> threshold `mid: "visible"` beats `scrollingDown: "minimized"`
     await scrollElementTo(container, 300)
     await expect
       .element(page.getByTestId("navbar"))
       .toHaveAttribute("data-visibility", "visible")
     expect(navbar.hasAttribute("data-minimized")).toBe(false)
 
-    // 5. Scroll down past `deep` (520) -> last passed threshold `deep: "retracted"` beats `mid` and direction
     await scrollElementTo(container, 620)
     await expect
       .element(page.getByTestId("navbar"))
@@ -399,20 +396,18 @@ describe("Navbar Scroll Behaviors", () => {
     expect(navbar.hasAttribute("data-retracted")).toBe(true)
     expect(navbar.hasAttribute("inert")).toBe(true)
 
-    // 6. Imperative `actions.reveal()` temporarily overrides declarative retraction...
+    // Manual reveal lasts until the next discrete scroll change.
     await userEvent.click(page.getByTestId("manual-reveal"))
     await expect
       .element(page.getByTestId("navbar"))
       .not.toHaveAttribute("data-retracted")
     expect(navbar.hasAttribute("inert")).toBe(false)
 
-    // ...and clears automatically on the next discrete scroll transition (scrolling up changes direction)
     await scrollElementTo(container, 560)
     await expect
       .element(page.getByTestId("navbar"))
       .toHaveAttribute("data-retracted", "")
 
-    // 7. Scroll through and past `footer` Scroll Landmark (footer top = 1160, height 500 -> bottom = 1660) -> landmark `footer: "visible"` beats `deep: "retracted"`!
     await scrollElementTo(container, 1300, 4)
     await scrollElementTo(container, 1750, 6)
     await expect

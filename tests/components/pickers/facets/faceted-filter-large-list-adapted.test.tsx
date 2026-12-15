@@ -188,7 +188,7 @@ describe("FacetedFilter large-list adapted", () => {
     input.focus()
     await nextFrames(2)
 
-    // 1. Real hover on coarse pointer MUST stay suppressed (option-3 must NOT highlight)
+    // Coarse pointers can still produce hover events.
     const option3 = document.querySelector<HTMLElement>(
       '[role="option"][data-faceted-filter-index="3"]',
     )!
@@ -243,7 +243,7 @@ describe("FacetedFilter large-list adapted", () => {
       )
       .toBe("0")
 
-    // 3. Post-LoadMore keyboard activation transfers highlight to first new item (index 60)
+    // Keyboard activation should transfer the highlight to the first newly loaded item.
     const loadMoreBtn = document.querySelector<HTMLButtonElement>(
       '[data-slot="faceted-filter-load-more-button"]',
     )!
@@ -259,7 +259,6 @@ describe("FacetedFilter large-list adapted", () => {
 
     await view.unmount()
 
-    // 4. Searchless coarse-pointer virtualized typeahead highlights target option ("Zebra Target" at index 35)
     const searchlessView = await render(
       <main className="p-4">
         <FacetedFilter

@@ -559,13 +559,11 @@ describe("FacetedFilter & FacetedFilterInline hardening (#238)", () => {
     )
     await nextFrames(3)
 
-    // Switch async showcase to deterministic Local Simulated API
     await userEvent.click(
       view.getByRole("button", { name: "Local Simulated API" }),
     )
     await userEvent.click(view.getByRole("button", { name: /^Products/ }))
 
-    // Wait for first page (10 / 45) to finish loading
     await expect
       .poll(() => document.body.textContent ?? "")
       .toContain("Loaded 10 / 45")
@@ -648,7 +646,6 @@ describe("FacetedFilter & FacetedFilterInline hardening (#238)", () => {
     )
     await nextFrames(3)
 
-    // Axe + landmark checks on expanded demo
     const axeResults = await runAxe(document.body)
     expect(axeResults.violations).toEqual([])
 
@@ -679,19 +676,16 @@ describe("FacetedFilter & FacetedFilterInline hardening (#238)", () => {
     expect(regionNames.every((name) => name.length > 0)).toBe(true)
     expect(new Set(regionNames).size).toBe(regionNames.length)
 
-    // 1. Disabled filter trigger is disabled and does not open
     const disabledTrigger = view
       .getByRole("button", { name: /Region/ })
       .element() as HTMLButtonElement
     expect(disabledTrigger.disabled).toBe(true)
 
-    // 2. Out-of-page selectedOptions / resolveOption badges appear on Owner trigger
     const ownerTrigger = view
       .getByRole("button", { name: /^Owner/ })
       .element() as HTMLButtonElement
     expect(ownerTrigger.textContent).toContain("Pat (Archived)")
 
-    // 3. Open Owner filter, exercise custom client-side filter by handle, and close via FacetedFilterClose
     await userEvent.click(ownerTrigger)
     await nextFrames(2)
 

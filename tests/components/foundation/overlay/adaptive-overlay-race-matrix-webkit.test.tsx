@@ -51,7 +51,6 @@ import { useStagedValue } from "@/hooks/use-staged-value"
 import { useOverlayOutsideDismiss } from "@/hooks/use-overlay-outside-dismiss"
 import { useBreakpointValue } from "@/hooks/use-responsive-surface"
 import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
-
 import { nextFrames, waitMs } from "../../../setup/browser-helpers"
 
 async function waitForSurfaceFocus(
@@ -701,7 +700,7 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
     await expect.poll(() => completions.length, { timeout: 1500 }).toBe(2)
     expect(completions).toEqual([true, false])
 
-    // 3. details.preventUnmountOnClose() followed by swap defers complete(false) until unmount()
+    // The pending close belongs to the session even when its original Surface unmounts.
     completions.length = 0
     preventViaDetails = true
     await page.getByTestId("actions-trigger").click()
@@ -720,7 +719,6 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
     expect(rootCloses).toHaveBeenCalledTimes(2)
     await first.unmount()
 
-    // 4. Controlled open symmetry (§8)
     await page.viewport(1024, 760)
     const controlledOpenChanges: boolean[] = []
     let draftResetCount = 0

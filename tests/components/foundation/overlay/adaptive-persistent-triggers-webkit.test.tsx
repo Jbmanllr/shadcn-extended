@@ -216,7 +216,6 @@ describe("useAdaptiveOverlay.getNativeRootProps persistent stock triggers", () =
       </StrictMode>,
     )
 
-    // Stock Menubar is visible on mobile (base)
     const menubarEl = document.querySelector<HTMLElement>(
       '[data-slot="menubar"]',
     )
@@ -226,7 +225,6 @@ describe("useAdaptiveOverlay.getNativeRootProps persistent stock triggers", () =
     await expect.element(fileTrigger).toBeVisible()
     await expect.element(editTrigger).toBeVisible()
 
-    // Click Edit on mobile -> opens Drawer with Edit items (not MenubarContent)
     await editTrigger.click()
     await expect
       .element(page.getByRole("dialog", { name: "Edit" }))
@@ -237,14 +235,12 @@ describe("useAdaptiveOverlay.getNativeRootProps persistent stock triggers", () =
     expect(document.querySelector('[data-slot="menubar-content"]')).toBeNull()
     expect((await runAxe(document.body)).violations).toEqual([])
 
-    // Escape closes Drawer and restores focus to stock Edit MenubarTrigger
     await userEvent.keyboard("{Escape}")
     await expect
       .element(page.getByRole("dialog", { name: "Edit" }))
       .not.toBeInTheDocument()
     await expect.poll(() => document.activeElement).toBe(editTrigger.element())
 
-    // Open File on mobile, then resize live to md (1024px) -> Surface Swap Drawer -> MenubarContent
     await fileTrigger.click()
     await expect
       .element(page.getByRole("dialog", { name: "File" }))
@@ -260,10 +256,8 @@ describe("useAdaptiveOverlay.getNativeRootProps persistent stock triggers", () =
     expect(
       document.querySelector('[data-slot="menubar-content"]'),
     ).not.toBeNull()
-    // Same stock Menubar DOM node stayed mounted across the swap
     expect(document.querySelector('[data-slot="menubar"]')).toBe(menubarEl)
 
-    // Switch sibling menu to Edit on desktop via Menubar hover, then swap back live to mobile Drawer
     await editTrigger.hover()
     await expect
       .element(page.getByRole("menuitem", { name: "Undo" }))
@@ -288,7 +282,6 @@ describe("useAdaptiveOverlay.getNativeRootProps persistent stock triggers", () =
       .element(page.getByRole("menuitem", { name: "Undo" }))
       .toBeVisible()
 
-    // Activating item fires handler and closes Drawer
     await page.getByRole("menuitem", { name: "Undo" }).click()
     expect(onAction).toHaveBeenCalledWith("Undo")
     await expect
@@ -411,7 +404,6 @@ describe("useAdaptiveOverlay.getNativeRootProps persistent stock triggers", () =
     const card = page.getByText("Document card")
     await expect.element(card).toBeVisible()
 
-    // On mobile (base), contextmenu on the stock ContextMenuTrigger opens Drawer (not ContextMenuContent)
     card.element().dispatchEvent(
       new MouseEvent("contextmenu", {
         bubbles: true,
@@ -432,7 +424,6 @@ describe("useAdaptiveOverlay.getNativeRootProps persistent stock triggers", () =
       .element(page.getByRole("dialog", { name: "Card actions" }))
       .not.toBeInTheDocument()
 
-    // On desktop (md), contextmenu on the same stock ContextMenuTrigger opens native ContextMenuContent
     await page.viewport(1024, 768)
     card.element().dispatchEvent(
       new MouseEvent("contextmenu", {
@@ -543,21 +534,18 @@ describe("useAdaptiveOverlay.getNativeRootProps persistent stock triggers", () =
       </StrictMode>,
     )
 
-    // Real stock SelectTrigger is visible on mobile showing "React Router"
     const trigger = page.getByRole("combobox", { name: "Framework" })
     await expect.element(trigger).toBeVisible()
     await expect
       .poll(() => trigger.element().textContent)
       .toContain("React Router")
 
-    // Click stock SelectTrigger on mobile -> opens Drawer (not SelectContent)
     await trigger.click()
     await expect
       .element(page.getByRole("dialog", { name: "Choose framework" }))
       .toBeVisible()
     expect(document.querySelector('[data-slot="select-content"]')).toBeNull()
 
-    // Select "Next.js" in Drawer -> updates SelectTrigger value, closes Drawer, restores focus
     await page.getByRole("button", { name: "Next.js" }).click()
     await expect
       .element(page.getByRole("dialog", { name: "Choose framework" }))
@@ -565,7 +553,6 @@ describe("useAdaptiveOverlay.getNativeRootProps persistent stock triggers", () =
     await expect.poll(() => trigger.element().textContent).toContain("Next.js")
     await expect.poll(() => document.activeElement).toBe(trigger.element())
 
-    // Open on mobile with the keyboard and live-swap to desktop SelectContent
     await userEvent.keyboard("{Enter}")
     await expect
       .element(page.getByRole("dialog", { name: "Choose framework" }))
