@@ -110,6 +110,32 @@ Promoted into [Enforced](#enforced) (`GR1`–`GR15`). [ADR-0032](adr/0032-grid-g
 - **T1 (`pnpm test:unit layout` — `tests/unit/layout/grid.test.tsx`, `tests/unit/layout/grid-responsive.test.tsx`, `tests/unit/layout/grid-clipping.test.tsx`, `tests/unit/layout/grid-marks.test.tsx`):** enforces `GR1`–`GR14` (`1` fixed row evaluation + unchanged-geometry reuse, `0` client breakpoint subscriptions, `0` static/viewport scope wrappers, at most `1` container scope wrapper, `0` additional scope wrappers for marks/clipping, `0` duplicate content/guide sets per breakpoint, `0` excluded-axis guides on `12 × 3`, `0` per-cell continuous decorations retaining `18`/`58`/`198` on `10 × 10`/`30 × 30`/`100 × 100` and `28` on `20 × 10` with 100 two-column spans, `0` ineligible cut/mark work, `0` unused gutter refs, `0` extra guides after pinning, `0` placement conflict or asymmetric-inset extra elements, `0` React Flight client references, and `0 B` of detector/Section/Container/Sheet/Base UI client code in production Rolldown bundles, each with +1 negative controls).
 - **T2 (`pnpm test:browser layout` and `pnpm test:browser:webkit layout` — `tests/components/layout/grid.test.tsx`, `tests/components/layout/grid-responsive.test.tsx`, `tests/components/layout/grid-clipping.test.tsx`, `tests/components/layout/grid-marks.test.tsx`):** enforces `GR15` (`0` client geometry reads, `0` observers, `0` subscriptions across mounted base, responsive, square, clipped, and manually marked `Grid` hosts through resizes, `0`/`1`/`4px` frame invariance at `448px`, scripts-disabled first paint, and token updates, each with +1 negative controls).
 
+### Planned Grid traversal limits
+
+[ADR-0039](adr/0039-grid-declaration-order.md) assigns child traversal to the base Grid declaration module. These limits are pending. Promote them to [Enforced](#enforced) once the unit tests count visits and the register checker verifies the rows.
+
+| Dimension                                              | Ceiling | Planned command         | Tier |
+| ------------------------------------------------------ | ------- | ----------------------- | ---- |
+| GR16 · Collection walks per Grid render                | 1       | `pnpm test:unit layout` | T1   |
+| GR17 · Application walks per Grid render               | 1       | `pnpm test:unit layout` | T1   |
+| GR18 · Application walks when no child needs an update | 0       | `pnpm test:unit layout` | T1   |
+
+Count visits that inspect or transform the original child tree. Exclude planning over collected data and ordinary output assembly. Check at least three Grids independently, including plain cells, an opaque group alone, a mark needing no binding, clipping alone, competing marks and combined changes. Detect an extra visit inside a walk as well as an extra walk. Give each counter a failing control. Check unchanged branch identity separately. Review for added work or allocations per cell, including extra placement resolution or a second set of order records.
+
+#### Before combining the walks
+
+First reproduce both failures at `66ce8b96` through the public Grid. Fix them and verify each independently while the walks are still separate. Keep both tests through the refactor. If consolidation breaks a feature or exceeds an existing limit, revise the design before proceeding.
+
+- **Input preservation in Chromium and WebKit.** In a three-column, two-row Grid, toggle a mark at (2, 2) in one keyed fragment. In another, render `[inner]` where `inner` is an array containing a keyed cell with an uncontrolled input and a keyed mark at the same point. Adding or removing the first mark replaced the input and reset its value in both browsers. Rendering `inner` directly preserved it. Require both shapes to retain the same node, focus, edited value and selection in both directions. Keep clipping off so the second fragment can switch between unchanged and cloned.
+- **Missing start warning in development server rendering.** In a two-column Grid, use untyped input to pass `solid`, `colSpan={2}` and `colStart={3}` while omitting `rowStart`. Releasing the out-of-range start suppressed the [required warning](adr/0032-grid-guides.md#guide-clipping-in-v1). Expect one warning, just as with `colStart={1}`. An explicit `rowStart="auto"` must remain silent. In every case preserve the content and leave the guides uncut.
+
+#### During consolidation
+
+Use the public Grid in Chromium and WebKit. Retain the [existing regression cases](testing/grid-parity.md#grid-line-and-mark-priority-regressions) and check these transitions separately.
+
+- Mix text, keyed fragments reusing local keys, an opaque group and a direct solid cell spanning columns 3 and 4. Resize from four columns to two and back. Both starts release and recover together. Only the intended cell clips the guide when eligible. Check fallback guides with and without `guideRows`.
+- At fixed geometry, remove the first of two competing marks. The next eligible mark wins. Check GI15–GI17 independently of resize work. Keep the same input node, edited value, focus and selection. Repeat with a static layout whose only responsive child is a mark.
+
 ### Planned page edge limits
 
 Promoted into [Enforced](#enforced) (`PE1`–`PE4`). Count the work specific to [drawing page edges](adr/0032-grid-guides.md#edge-rendering) per `Section`, `Container` or `Grid` host. Each host owns its own rules, rails or frame. Keep the optional intersection detector and the container query scope in their respective budgets. A CSS-hidden side remains eligible when its prop allows it.
@@ -129,6 +155,22 @@ Promoted into [Enforced](#enforced) (`GI1`–`GI19`). [ADR-0032](adr/0032-grid-g
 
 - **T1 (`pnpm test:unit layout` — `tests/unit/layout/grid-intersections.test.tsx`):** verifies `GI1`–`GI19` ceilings (`1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0`) via `checkGridIntersections` with +1 negative controls across every counter, `28` guides on `20 × 10` with `0/1/2` detectors, live `<GridMark>` style-encoded priority resolution, positive React Flight client control against `0`-ref base `Grid`, and Rolldown bundle isolation proving `0 B` of detector code in base `Grid`.
 - **T2 (`pnpm test:browser layout` and `pnpm test:browser:webkit layout` — `tests/components/layout/grid-intersections.test.tsx`):** enforces live `GI1`–`GI19` ceilings across mount, same-frame burst, three consecutive resizes, single affected cell, color/opacity/pattern/token/finish controls, live `<GridMark>` + `cornerMarks` + `<GridIntersections>` priority transitions (`0` reads/recalcs/observers), keyed-fragment input preservation, duplicate ownership takeover, teardown, scripts-disabled output, and +1 live browser negative controls in both Chromium and WebKit. [Geometry and priority tests](../tests/components/layout/grid-intersections-geometry.test.tsx) also check GI15–GI17 when a manual mark enters or leaves a keyed list.
+
+### Planned isolated CLI install limits
+
+[ADR-0038](adr/0038-isolated-cli-install-verification.md) assigns file expectations to the isolated fixture planner. These limits are pending. Promote them to [Enforced](#enforced) when the [CLI unit tests](../tests/unit/registry/tooling/verify-cli-install.test.ts) count the operations and the register checker verifies the rows.
+
+| Dimension                                                                                        | Ceiling | Planned command                     | Tier |
+| ------------------------------------------------------------------------------------------------ | ------- | ----------------------------------- | ---- |
+| CLI1 · Installation graph resolutions per selected root per planning run                         | 1       | `pnpm test:unit verify-cli-install` | T1   |
+| CLI2 · Separate graph resolutions for unselected roots per planning run                          | 0       | `pnpm test:unit verify-cli-install` | T1   |
+| CLI3 · Graph resolutions per fixture during destination verification                             | 0       | `pnpm test:unit verify-cli-install` | T1   |
+| CLI4 · Additional filesystem walks and file reads per fixture for destination verification       | 0 each  | `pnpm test:unit verify-cli-install` | T1   |
+| CLI5 · Additional CLI invocations and TypeScript checks per fixture for destination verification | 0 each  | `pnpm test:unit verify-cli-install` | T1   |
+
+Exercise the planner and file verifier through the same interfaces as the runner. Count each root separately across all three Faceted Filter variants, then select just one with `--fixture`. Check repeated roots and a pair supplied by separate roots in one fixture. Prove each project-defined counter detects one extra operation.
+
+Cover both UI aliases, each missing Checkbox destination, both missing, a misplaced file, the valid pair and unexpected duplicates. Keep the independent consumer smoke imports. The installation tests still run at T2 and multi-style at T3.
 
 ### Exceptions
 

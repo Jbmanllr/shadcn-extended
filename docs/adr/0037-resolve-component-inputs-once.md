@@ -1,6 +1,6 @@
 # ADR-0037: Resolve component inputs once at their owner
 
-Decided on 2026-12-15. Applies to [Grid placement](0032-grid-guides.md), [Bar Behavior](0012-unified-4-edge-navbar-and-shared-bar-primitives.md) and [Overlay Sessions](0020-overlay-session-continuity.md). The installation boundaries in [ADR-0019](0019-composable-adaptive-unification-and-wrapper-retirement.md) stay in force.
+Decided on 2026-12-15. Applies to [Grid placement](0032-grid-guides.md), [Bar Behavior](0012-unified-4-edge-navbar-and-shared-bar-primitives.md), [Overlay Sessions](0020-overlay-session-continuity.md) and [Adaptive Composer Studio](#adaptive-composer-studio). The installation boundaries in [ADR-0019](0019-composable-adaptive-unification-and-wrapper-retirement.md) stay in force.
 
 ## Grid
 
@@ -28,6 +28,20 @@ Edge Direction already has a guard in Core. Keep shadow and offset independent e
 
 The caller supplies the containment question. To identify an ancestor, ask whether its popup contains a descendant’s trigger. To exclude a trigger press, ask whether a trigger contains the event target. This keeps the two decisions explicit and adds no dependency on the optional handle implementation.
 
+## Adaptive Composer Studio
+
+The preview and exported TSX agree on the Drawer and Sheet close controls today, but each interprets missing settings independently. Define Studio defaults in the [catalog](../../apps/docs/src/playgrounds/adaptive-builder/adaptive-builder-catalog.ts) for Edge Direction, popup alignment, swipe handle, corner close, footer close, Action Bar position and anchor.
+
+Keep the editable [Surface Assignment](../../GLOSSARY.md#language) separate from the Effective Surface Settings. A missing Breakpoint inherits the whole assignment. An explicit assignment starts from its own Surface defaults even when it looks identical to the preceding one. Preserve temporarily unavailable settings across compatible content edits. For example, changing alignment while a native picker hides Footer Close must preserve the author's choice when the form returns. Reset to defaults replaces the assignment. Inherit removes it.
+
+The editor and preview iframe each run the [model](../../apps/docs/src/playgrounds/adaptive-builder/adaptive-builder-model.ts) on their own configuration. Apply defaults once during the existing Resolution Cascade. Reuse unchanged inherited settings without another Breakpoint pass or recalculation on preview renders. Keep grouping after resolution and live Breakpoint selection in the iframe. Leave overflow measurement unchanged.
+
+Use the effective values for editor controls and summaries, grouping, preview and export. Equivalent settings create no transition. Presentation changes alone update the mounted Surface in place. Preserve content-specific actions and the opening Selection Commit policy under [ADR-0020](0020-overlay-session-continuity.md).
+
+Keep the [generator downstream](0024-workspace-dependencies.md). It can omit a prop when the stock primitive supplies the intended value. Studio enables the swipe handle by default. [Nova's Drawer](../../src/components/ui/drawer.tsx) disables it, so the exported Drawer must request it explicitly.
+
 ## Evidence
+
+For Studio, preserve the generated TSX for unchanged configurations. Extend the [paired browser journey](../../apps/docs/tests/browser/studio-recipes.ts) to compare omitted settings, explicit defaults and overrides in the preview and copied example. Check the visible controls and a pending edit through resize, dismissal and reopening.
 
 [Grid clipping](../../tests/unit/layout/grid-clipping.test.tsx) covers missing and inherited starts. [Bar axes](../../tests/unit/navigation/navbar/bar-axis-engine.test.ts) exercise runtime rejection and type constraints. [Stacked overlays](../../tests/unit/foundation/overlay/use-overlay-outside-dismiss.test.tsx) exercise connected triggers and document fallback. The [cost contracts](../testing.md#quality-register) are unchanged.

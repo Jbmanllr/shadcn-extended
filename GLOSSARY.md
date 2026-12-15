@@ -32,6 +32,14 @@ _Avoid_: Side (when used interchangeably with direction), placement
 The mobile-first ascending rule that derives an unspecified **Breakpoint**'s active value from the nearest lower configured **Breakpoint**. Declarative **Breakpoint** branches render empty below their lowest configured **Breakpoint**, whereas surface resolution helpers fall back to the **Default Fallback Surface** and adopt a newly resolved **Surface**'s own default **Edge Direction** rather than inheriting across surfaces.
 _Avoid_: Fallback (when referring to breakpoint inheritance)
 
+**Surface Assignment**:
+The choice of a **Surface** and its optional settings, or a choice to hide the content, at a specific **Breakpoint** in Adaptive Composer Studio. An explicit assignment stays independent of earlier choices even when it looks the same.
+_Avoid_: Surface change, per-setting override
+
+**Effective Surface Settings**:
+The presentation settings that apply at a **Breakpoint** after the **Resolution Cascade** selects a **Surface Assignment** and Studio fills in its missing settings. For example, a new **Drawer** assignment that omits the corner close setting hides the button even if the previous **Drawer** showed it.
+_Avoid_: Explicit settings, inherited defaults
+
 **Default Fallback Surface**:
 The **Drawer** that surface resolution helpers use below the first configured **Breakpoint**. It uses the configured **Edge Direction** for Drawers, initially bottom. With the default `"md"` shorthand, the **Native Surface** takes over at `md`. Declarative **Breakpoint** branches render nothing below their first configured tier.
 _Avoid_: Mobile mode, default surface, unqualified fallback
@@ -95,6 +103,10 @@ _Avoid_: Merging cells, hiding a whole guide
 **Grid Mark**:
 A decorative symbol at a pair of **Grid** line coordinates. Its shape can change while its position stays fixed.
 _Avoid_: Grid cross, intersection
+
+**Grid Declaration Order**:
+The order in which an author places children directly inside a **Grid**, including those grouped in arrays or fragments. A custom component occupies one place in that order, even when it renders several **Grid Cells**.
+_Avoid_: Visual order, row order
 
 **Automatic Intersection Detection**:
 The optional identification of crossings, T-junctions and corners formed by a grid's **Grid Guides** and the visible edges of its **Grid Frame**. A **Grid Mark** placed by the author takes precedence over an automatic mark at the same point.
