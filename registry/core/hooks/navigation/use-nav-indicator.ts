@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useState } from "react"
 
 import {
   createNavIndicatorController,
@@ -8,7 +8,6 @@ import {
   DEFAULT_NAV_INDICATOR_ITEM_SELECTOR,
   IDLE_NAV_INDICATOR_STATE,
   type NavIndicatorActivePolicy,
-  type NavIndicatorController,
   type NavIndicatorReason,
   type NavIndicatorRect,
   type NavIndicatorState,
@@ -87,109 +86,25 @@ export interface UseNavIndicatorReturn extends NavIndicatorStore {
   readonly store: NavIndicatorStore
 }
 
-interface NavIndicatorStoreFacade {
-  readonly publicHandle: UseNavIndicatorReturn
-  readonly attach: (controller: NavIndicatorController) => void
-  readonly detach: (expectedController?: NavIndicatorController) => boolean
-  readonly sync: (options?: NavIndicatorSyncOptions) => void
-}
-
 const useIsomorphicLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect
 
-function getIdleServerSnapshot(): NavIndicatorState {
-  return IDLE_NAV_INDICATOR_STATE
-}
-
-function createNavIndicatorStoreFacade(): NavIndicatorStoreFacade {
-  const listeners = new Set<() => void>()
-  let activeController: NavIndicatorController | null = null
-  let unsubscribeController: (() => void) | null = null
-
-  function notifyListeners(): void {
-    for (const listener of [...listeners]) {
-      if (listeners.has(listener)) {
-        listener()
-      }
-    }
-  }
-
-  function subscribe(listener: () => void): () => void {
-    listeners.add(listener)
-    return () => {
-      listeners.delete(listener)
-    }
-  }
-
-  function getSnapshot(): NavIndicatorState {
-    return activeController?.getSnapshot() ?? IDLE_NAV_INDICATOR_STATE
-  }
-
-  function sync(options?: NavIndicatorSyncOptions): void {
-    activeController?.sync(options)
-  }
-
-  function hide(): void {
-    activeController?.hide()
-  }
-
+function createNavIndicatorHookState() {
+  const controller = createNavIndicatorController()
   const store: NavIndicatorStore = Object.freeze({
-    subscribe,
-    getSnapshot,
-    getServerSnapshot: getIdleServerSnapshot,
+    subscribe: controller.subscribe,
+    getSnapshot: controller.getSnapshot,
+    getServerSnapshot: controller.getServerSnapshot,
   })
-
-  const publicHandle: UseNavIndicatorReturn = Object.freeze({
-    sync,
-    hide,
+  const handle: UseNavIndicatorReturn = Object.freeze({
+    sync: controller.remeasure,
+    hide: controller.hide,
     store,
-    subscribe,
-    getSnapshot,
-    getServerSnapshot: getIdleServerSnapshot,
+    subscribe: controller.subscribe,
+    getSnapshot: controller.getSnapshot,
+    getServerSnapshot: controller.getServerSnapshot,
   })
-
-  return {
-    publicHandle,
-    attach(controller: NavIndicatorController): void {
-      const previousSnapshot = getSnapshot()
-      if (unsubscribeController !== null) {
-        unsubscribeController()
-        unsubscribeController = null
-      }
-      if (activeController !== null && activeController !== controller) {
-        activeController.destroy()
-      }
-      activeController = controller
-      unsubscribeController = controller.subscribe(notifyListeners)
-      if (controller.getSnapshot() !== previousSnapshot) {
-        notifyListeners()
-      }
-    },
-    detach(expectedController?: NavIndicatorController): boolean {
-      if (
-        expectedController !== undefined &&
-        activeController !== expectedController
-      ) {
-        expectedController.destroy()
-        return false
-      }
-      const previousSnapshot = getSnapshot()
-      const wasVisible = previousSnapshot.visible
-      if (unsubscribeController !== null) {
-        unsubscribeController()
-        unsubscribeController = null
-      }
-      if (activeController !== null) {
-        activeController.destroy()
-        activeController = null
-      }
-      if (previousSnapshot !== IDLE_NAV_INDICATOR_STATE) {
-        notifyListeners()
-      }
-      return wasVisible
-    },
-    sync,
-  }
+  return { controller, handle }
 }
 
 /**
@@ -217,139 +132,27 @@ export function useNavIndicator(
     writeCssVars = true,
   } = options
 
-  const [facade] = useState(createNavIndicatorStoreFacade)
-  const onIndicatorChangeRef = useRef(onIndicatorChange)
-  const attachmentRef = useRef<{
-    readonly listElement: HTMLElement | null
-    readonly measureContainer: HTMLElement | null
-    readonly itemSelector: string | undefined
-    readonly activeSelector: string | undefined
-    readonly activePolicy: NavIndicatorActivePolicy
-    readonly writeCssVars: boolean
-    readonly controller: NavIndicatorController | null
-  }>({
-    listElement: null,
-    measureContainer: null,
-    itemSelector: undefined,
-    activeSelector: undefined,
-    activePolicy: "separate",
-    writeCssVars: true,
-    controller: null,
-  })
+  const [{ controller, handle }] = useState(createNavIndicatorHookState)
 
   useIsomorphicLayoutEffect(() => {
-    onIndicatorChangeRef.current = onIndicatorChange
-
-    const prev = attachmentRef.current
-    const listElement = enabled ? listRef.current : null
-    if (listElement === null) {
-      if (prev.controller !== null) {
-        const wasVisible = facade.detach(prev.controller)
-        attachmentRef.current = {
-          ...prev,
-          listElement: null,
-          measureContainer: null,
-          controller: null,
-        }
-        if (wasVisible) {
-          onIndicatorChangeRef.current?.(IDLE_NAV_INDICATOR_STATE)
-        }
-      }
-      return
-    }
-
-    const measureContainer = measureContainerRef?.current ?? null
-
-    if (
-      prev.controller !== null &&
-      prev.listElement === listElement &&
-      prev.itemSelector === itemSelector &&
-      prev.activeSelector === activeSelector &&
-      prev.activePolicy === activePolicy
-    ) {
-      if (
-        prev.measureContainer !== measureContainer ||
-        prev.writeCssVars !== writeCssVars
-      ) {
-        prev.controller.update({ measureContainer, writeCssVars })
-        attachmentRef.current = {
-          ...prev,
-          measureContainer,
-          writeCssVars,
-        }
-      }
-      return
-    }
-
-    const wasVisible =
-      prev.controller !== null ? facade.detach(prev.controller) : false
-
-    let isInitializing = true
-    let emittedDuringInit = false
-    const controller = createNavIndicatorController({
-      listElement,
-      measureContainer,
+    controller.sync({
+      enabled,
+      listElement: listRef.current,
+      measureContainer: measureContainerRef?.current ?? null,
       itemSelector,
       activeSelector,
       activePolicy,
+      syncKey,
       writeCssVars,
-      onIndicatorChange: (nextState) => {
-        if (isInitializing) {
-          emittedDuringInit = true
-        }
-        onIndicatorChangeRef.current?.(nextState)
-      },
+      onIndicatorChange,
     })
-    isInitializing = false
-
-    facade.attach(controller)
-    attachmentRef.current = {
-      listElement,
-      measureContainer,
-      itemSelector,
-      activeSelector,
-      activePolicy,
-      writeCssVars,
-      controller,
-    }
-
-    if (wasVisible && !emittedDuringInit && !controller.getSnapshot().visible) {
-      onIndicatorChangeRef.current?.(IDLE_NAV_INDICATOR_STATE)
-    }
   })
 
   useIsomorphicLayoutEffect(() => {
     return () => {
-      const active = attachmentRef.current.controller
-      if (active !== null) {
-        facade.detach(active)
-        attachmentRef.current = {
-          ...attachmentRef.current,
-          listElement: null,
-          measureContainer: null,
-          controller: null,
-        }
-      }
+      controller.dispose()
     }
-  }, [facade])
+  }, [controller])
 
-  const hasMountedSyncKeyRef = useRef(false)
-  const prevSyncKeyRef = useRef(syncKey)
-
-  useIsomorphicLayoutEffect(() => {
-    if (!hasMountedSyncKeyRef.current) {
-      hasMountedSyncKeyRef.current = true
-      prevSyncKeyRef.current = syncKey
-      return
-    }
-    if (Object.is(prevSyncKeyRef.current, syncKey)) {
-      return
-    }
-    prevSyncKeyRef.current = syncKey
-    if (enabled) {
-      facade.sync()
-    }
-  }, [enabled, facade, syncKey])
-
-  return facade.publicHandle
+  return handle
 }
