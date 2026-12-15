@@ -18,7 +18,7 @@ import {
 import {
   hasHorizontalPadding,
   hasVerticalPadding,
-} from "../../../../scripts/lib/css-invariants-ast.mjs"
+} from "../../../../scripts/lib/css-invariants.mjs"
 import { extractCssRuleBlocks } from "../../../../scripts/lib/css-syntax.mjs"
 import {
   validateManifestCssMirrorSync,

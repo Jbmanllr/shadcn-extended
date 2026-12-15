@@ -1,6 +1,7 @@
 import ts from "typescript"
 import { describe, expect, it } from "vitest"
 
+import { resolveLexicalBindings } from "../../../../scripts/lib/ast-inspector.mjs"
 import { validateCoreTargetAgnosticPurity } from "../../../../scripts/lib/core-purity-invariants.mjs"
 import {
   validateNoBaseUiDataSelectedVariant,
@@ -17,7 +18,6 @@ import {
 } from "../../../../scripts/lib/governance-invariants.mjs"
 import {
   parseWithParents,
-  resolveLexicalBindings,
   unwrapTypeExpressions,
 } from "../../../../scripts/lib/registry-scan.mjs"
 

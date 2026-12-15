@@ -1,24 +1,25 @@
 import ts from "typescript"
 
+import {
+  collectJsxProps,
+  getLineNumber,
+  isStringChunkNode,
+  resolveLexicalBindings,
+  resolveLexicalReference,
+  stringChunkContext,
+} from "./ast-inspector.mjs"
 import { ICON_LIBRARY_PACKAGES } from "./capability-isolation.mjs"
 import {
-  collectSpreadObjects,
   FORBIDDEN_PACKAGES,
-  getLineNumber,
   getRegistryLayerRoot,
   INTERNAL_GITHUB_PREFIX,
   isPackageMatch,
-  isStringChunkNode,
   moduleReference,
   parseWithParents,
   readRegistryFileSpecifiers,
   registryPathToConsumerAlias,
-  resolveLexicalBindings,
-  resolveLexicalPropertyName,
-  resolveStaticKeyExpr,
   ROOT_DIR,
   SOURCE_EXTENSIONS_RE,
-  stringChunkContext,
   stripSourceExtension,
   toPosixPath,
   unwrapTypeExpressions,
@@ -151,17 +152,7 @@ function isInsideDiagnosticMessage(node) {
 }
 
 function isSetPropertyCallee(rawExpr) {
-  const expr = unwrapTypeExpressions(rawExpr)
-  if (!expr) {
-    return false
-  }
-  if (ts.isPropertyAccessExpression(expr)) {
-    return expr.name.text === "setProperty"
-  }
-  if (ts.isElementAccessExpression(expr)) {
-    return resolveStaticKeyExpr(expr.argumentExpression) === "setProperty"
-  }
-  return false
+  return resolveLexicalReference(rawExpr)?.path.at(-1) === "setProperty"
 }
 
 function resolveStaticStringNodes(rawExpr, visited = new Set()) {
@@ -344,31 +335,13 @@ export function validateCoreTargetAgnosticPurity(
           `[core-purity-c2] Forbidden intrinsic DOM/SVG JSX element <${tagName}> in headless core module ${relPosix}:${line}.`,
         )
       }
-      for (const attr of node.attributes.properties) {
-        if (ts.isJsxAttribute(attr)) {
-          const attrName = attr.name.getText(sourceFile)
-          if (attrName === "className" || attrName === "style") {
-            const line = getLineNumber(sourceFile, attr)
-            errors.push(
-              `[core-purity-c2] Forbidden JSX "${attrName}" attribute in headless core module ${relPosix}:${line}.`,
-            )
-          }
-        } else if (ts.isJsxSpreadAttribute(attr)) {
-          for (const spreadObj of collectSpreadObjects(attr.expression)) {
-            for (const prop of spreadObj.properties) {
-              const propName = ts.isShorthandPropertyAssignment(prop)
-                ? prop.name.text
-                : ts.isPropertyAssignment(prop)
-                  ? resolveLexicalPropertyName(prop.name)
-                  : null
-              if (propName === "className" || propName === "style") {
-                const line = getLineNumber(sourceFile, attr)
-                errors.push(
-                  `[core-purity-c2] Forbidden spread JSX "${propName}" attribute in headless core module ${relPosix}:${line}.`,
-                )
-              }
-            }
-          }
+      for (const prop of collectJsxProps(node, sourceFile)) {
+        if (prop.name === "className" || prop.name === "style") {
+          const line = getLineNumber(sourceFile, prop.attrNode)
+          const kind = prop.isSpread ? "spread JSX" : "JSX"
+          errors.push(
+            `[core-purity-c2] Forbidden ${kind} "${prop.name}" attribute in headless core module ${relPosix}:${line}.`,
+          )
         }
       }
     }

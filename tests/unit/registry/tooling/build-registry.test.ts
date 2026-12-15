@@ -14,11 +14,11 @@ import {
   runRegistryBuild,
   serializeRegistry,
 } from "../../../../scripts/build-registry.mjs"
+import { resolveLexicalBindings } from "../../../../scripts/lib/ast-inspector.mjs"
 import {
   INTERNAL_UI_ITEMS,
   parseWithParents,
   REGISTRY_SHADCN_DIR,
-  resolveLexicalBindings,
   ROOT_DIR,
   ROOT_REGISTRY_PATH,
   SOURCE_EXTENSIONS_RE,

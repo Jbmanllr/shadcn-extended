@@ -21,7 +21,7 @@ import {
 import {
   findForbiddenThemeSelectorsInManifestCss,
   findForbiddenThemeTokensInManifestCss,
-} from "./lib/css-invariants-ast.mjs"
+} from "./lib/ast-inspector.mjs"
 import {
   readOverlayManifests,
   validateSplitSurfaceCssGovernance,
