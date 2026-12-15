@@ -7,7 +7,6 @@ import { Tabs } from "@/components/ui/tabs"
 import {
   useAdaptiveSelection,
   type AdaptiveSelectionChangeEventDetails,
-  type UseAdaptiveSelectionOptions,
   type UseAdaptiveSelectionResult,
 } from "@/hooks/use-adaptive-selection"
 
@@ -38,20 +37,13 @@ function createCancelableDetails(
 
 describe("useAdaptiveSelection<T>", () => {
   it("enforces mandatory defaultValue or fallbackValue when uncontrolled (compile-time & runtime)", () => {
-    // Compile-time check: omitting value, defaultValue, and fallbackValue is rejected by TypeScript
-    function useTypeCheck() {
-      // @ts-expect-error uncontrolled useAdaptiveSelection requires defaultValue or fallbackValue
-      useAdaptiveSelection<string>({})
-    }
-    expect(typeof useTypeCheck).toBe("function")
-
-    // Runtime check: untyped JS omitting all three throws rather than letting Base UI Tabs flip uncontrolled->controlled
     const root = createTestRoot()
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})
     function BadHarness() {
-      useAdaptiveSelection({} as unknown as UseAdaptiveSelectionOptions<string>)
+      // @ts-expect-error uncontrolled useAdaptiveSelection requires defaultValue or fallbackValue
+      useAdaptiveSelection<string>({})
       return null
     }
     try {
@@ -536,8 +528,7 @@ describe("useAdaptiveSelection<T>", () => {
     expect(latestNum.tabs.value).toBe(2)
     expect(latestNum.accordion.value).toEqual([2])
 
-    // Compile-time check: direct spread onto unmodified stock Tabs & Accordion
-    function CompileCheck() {
+    function StockControls() {
       const section = useAdaptiveSelection("infos")
       const numSection = useAdaptiveSelection(0)
       const nullableSection = useAdaptiveSelection<"a" | "b", "allow-null">({
@@ -555,6 +546,12 @@ describe("useAdaptiveSelection<T>", () => {
         </>
       )
     }
-    expect(typeof CompileCheck).toBe("function")
+    root.render(<StockControls />)
+    expect(root.container.querySelectorAll('[data-slot="tabs"]')).toHaveLength(
+      3,
+    )
+    expect(
+      root.container.querySelectorAll('[data-slot="accordion"]'),
+    ).toHaveLength(3)
   })
 })

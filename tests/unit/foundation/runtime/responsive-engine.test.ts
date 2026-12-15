@@ -1216,11 +1216,16 @@ describe("areResponsiveInputsEqual, cloneAndFreezeResponsiveInput, and getResolv
       cloneAndFreezeResponsiveInput(42 as unknown as ResponsiveInput<"dialog">),
     ).toBe(42)
 
-    const mutableInput = {
-      base: "drawer" as const,
-      sm: "sheet-left" as const,
+    const mutableInput: {
+      base: "drawer"
+      sm: AdaptedSurfaceSpec
+      lg: undefined
+      xl: "dialog"
+    } = {
+      base: "drawer",
+      sm: "sheet-left",
       lg: undefined,
-      xl: "dialog" as const,
+      xl: "dialog",
     }
 
     const frozen = cloneAndFreezeResponsiveInput(mutableInput)
@@ -1233,14 +1238,13 @@ describe("areResponsiveInputsEqual, cloneAndFreezeResponsiveInput, and getResolv
     expect("lg" in frozen).toBe(false)
 
     // Return type is Readonly<TInput>
-    const verifyReadonly = () => {
+    expect(() => {
       // @ts-expect-error frozen snapshot properties are readonly
       frozen.sm = "sheet-top"
-    }
-    expect(typeof verifyReadonly).toBe("function")
+    }).toThrow(TypeError)
 
     // Mutating the original input must not affect the frozen snapshot
-    ;(mutableInput as { sm: string }).sm = "sheet-top"
+    mutableInput.sm = "sheet-top"
     expect(frozen.sm).toBe("sheet-left")
     expect(warnSpy).not.toHaveBeenCalled()
 

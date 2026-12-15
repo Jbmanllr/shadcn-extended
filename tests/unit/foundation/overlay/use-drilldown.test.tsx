@@ -318,8 +318,7 @@ describe("useDrilldown core hook", () => {
   })
 
   it("type-checks structurally with useAdaptiveOverlay().root and stock Dialog, Sheet, and Drawer props", () => {
-    // Compile-time structural compatibility verification (no runtime mount required)
-    const VerifyTypes = () => {
+    const bound = renderHook(function useBoundOverlays() {
       const overlay = useAdaptiveOverlay({ nativeSurface: "dialog" })
       const drilldown = useDrilldown()
       const boundOverlayRoot = drilldown.bindOverlay(overlay.root)
@@ -335,8 +334,12 @@ describe("useDrilldown core hook", () => {
           swipeDirection: overlay.drawerSwipeDirection,
         }),
         createElement(Dialog, boundRawDialog),
-      ]
-    }
-    expect(typeof VerifyTypes).toBe("function")
+      ] as const
+    }, undefined)
+    const [dialog, sheet, drawer, rawDialog] = bound.current
+    expect(dialog.props.open).toBe(false)
+    expect(sheet.props.open).toBe(false)
+    expect(drawer.props.open).toBe(false)
+    expect(rawDialog.props.open).toBe(true)
   })
 })

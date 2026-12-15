@@ -518,7 +518,6 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
   })
 
   it("enforces effective-edge static TypeScript narrowing including preset='rail' with omitted edge", () => {
-    // Valid: preset="rail" with edge omitted -> effective edge "left" -> railMode="expanded" compiles!
     const validRailOmittedEdge: BarAxisConfigInput<
       "base" | "md",
       string,
@@ -532,9 +531,10 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
       behavior: "pinned",
       chrome: "full",
     }
-    expect(validRailOmittedEdge.railMode).toBe("expanded")
+    expect(compileBarTable(validRailOmittedEdge).table.base.railMode).toBe(
+      "expanded",
+    )
 
-    // Valid: Breakpoint-mappable preset widens cleanly
     const validResponsivePreset: BarAxisConfigInput<
       "base" | "md",
       string,
@@ -545,9 +545,10 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
       preset: { base: "floating-pill", md: "rail" },
       railMode: "expanded",
     }
-    expect(validResponsivePreset.railMode).toBe("expanded")
+    expect(compileBarTable(validResponsivePreset).table.md.railMode).toBe(
+      "expanded",
+    )
 
-    // Valid: left + overlay + retractable
     const validLeftOverlayRetract: BarAxisConfigInput<
       "base" | "md",
       string,
@@ -561,9 +562,10 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
       behavior: "retractable",
       chrome: "pill",
     }
-    expect(validLeftOverlayRetract.behavior).toBe("retractable")
+    expect(compileBarTable(validLeftOverlayRetract).table.base.behavior).toBe(
+      "retractable",
+    )
 
-    // Valid: bottom + minimizable + visibility="minimized" + keyboardBehavior="lift"
     const validBottom: BarAxisConfigInput<
       "base" | "md",
       string,
@@ -576,11 +578,18 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
       chrome: "pill",
       visibility: "minimized",
       keyboardBehavior: "lift",
+    }
+    expect(compileBarTable(validBottom).table.base.behavior).toBe("minimizable")
+
+    const toggleableBottom: typeof validBottom = {
+      edge: "bottom",
+      behavior: "toggleable",
       scrollBehavior: "minimizable",
     }
-    expect(validBottom.behavior).toBe("minimizable")
+    expect(compileBarTable(toggleableBottom).table.base.scrollBehavior).toBe(
+      "minimizable",
+    )
 
-    // Invalid static combinations rejected at compile time:
     const invalidTopRailMode: BarAxisConfigInput<
       "base",
       string,
@@ -591,7 +600,6 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
       // @ts-expect-error railMode is forbidden on static effective edge="top"
       railMode: "expanded",
     }
-    expect(invalidTopRailMode.edge).toBe("top")
 
     const invalidDefaultOmittedRailMode: BarAxisConfigInput<
       "base",
@@ -604,7 +612,6 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
       // @ts-expect-error effective edge is "top" when preset="solid" and edge is omitted
       railMode: "collapsed",
     }
-    expect(invalidDefaultOmittedRailMode.preset).toBe("solid")
 
     const invalidBottomProps: BarAxisConfigInput<
       "base",
@@ -622,7 +629,6 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
       // @ts-expect-error railMode is forbidden on edge="bottom"
       railMode: "icon",
     }
-    expect(invalidBottomProps.edge).toBe("bottom")
 
     const invalidTopBottomOnlyProps: BarAxisConfigInput<
       "base",
@@ -640,7 +646,6 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
       // @ts-expect-error scrollBehavior="minimizable" is exclusive to edge="bottom"
       scrollBehavior: "minimizable",
     }
-    expect(invalidTopBottomOnlyProps.edge).toBe("top")
 
     const invalidLeftInlineProps: BarAxisConfigInput<
       "base",
@@ -659,7 +664,6 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
       // @ts-expect-error keyboardBehavior is forbidden on left/right
       keyboardBehavior: "hide",
     }
-    expect(invalidLeftInlineProps.edge).toBe("left")
 
     const invalidToggleableInline: BarAxisConfigInput<
       "base",
@@ -675,7 +679,6 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
       // @ts-expect-error flow="inline" is forbidden with behavior="toggleable"
       flow: "inline",
     }
-    expect(invalidToggleableInline.behavior).toBe("toggleable")
   })
 
   it("computes pill --navbar-offset-* using max(edgeOffset, safe-area) without double-counting notched insets", () => {

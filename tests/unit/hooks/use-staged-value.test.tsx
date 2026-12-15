@@ -9,7 +9,7 @@ import {
   type UseStagedValueOptions,
   type UseStagedValueResult,
 } from "@/hooks/use-staged-value"
-
+import { createOverlayChangeEventDetails } from "@/lib/overlay-surface-contract"
 import { createTestRoot, renderHook } from "../../setup/react-client"
 
 function mountStagedValue<T>(
@@ -490,17 +490,24 @@ describe("useStagedValue — bindOverlay() & SSR", () => {
   })
 
   it("type-checks structurally with useAdaptiveOverlay() without importing overlay modules in core hook", () => {
-    const VerifyTypes = () => {
-      const overlay = useAdaptiveOverlay({ nativeSurface: "dialog" })
+    const hook = renderHook(function useBoundOverlay() {
+      const overlay = useAdaptiveOverlay({
+        nativeSurface: "dialog",
+        responsive: { base: "dialog" },
+      })
       const staged = useStagedValue({ defaultValue: "all" })
-      const boundOverlay = staged.bindOverlay(overlay)
-      return {
-        open: boundOverlay.open,
-        surface: boundOverlay.surface,
-        root: boundOverlay.root,
-        trigger: boundOverlay.trigger,
-      }
-    }
-    expect(typeof VerifyTypes).toBe("function")
+      return staged.bindOverlay(overlay)
+    }, undefined)
+    expect(hook.current.open).toBe(false)
+    expect(hook.current.root.open).toBe(false)
+    expect(hook.current.surface).toBe("dialog")
+    expect(hook.current.trigger.onClick).toBeTypeOf("function")
+    act(() =>
+      hook.current.root.onOpenChange(
+        true,
+        createOverlayChangeEventDetails({ reason: "trigger-press" }),
+      ),
+    )
+    expect(hook.current.open).toBe(true)
   })
 })

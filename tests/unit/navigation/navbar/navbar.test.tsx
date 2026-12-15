@@ -533,7 +533,7 @@ describe("Navbar deterministic Node SSR, landmarks, contexts, and parts", () => 
     const validRail = (
       <Navbar preset="rail" railMode="expanded" aria-label="Rail" />
     )
-    expect(validRail).toBeDefined()
+    expect(renderToString(validRail)).toContain('data-rail-mode="expanded"')
 
     // Valid: Breakpoint-mappable preset widens cleanly
     const validResponsivePreset = (
@@ -543,10 +543,16 @@ describe("Navbar deterministic Node SSR, landmarks, contexts, and parts", () => 
         aria-label="Adaptive"
       />
     )
-    expect(validResponsivePreset).toBeDefined()
+    const html = renderToString(
+      <ResponsiveProvider ssrBreakpoint="md">
+        {validResponsivePreset}
+      </ResponsiveProvider>,
+    )
+    expect(html).toContain('data-edge="left"')
+    expect(html).toContain('data-rail-mode="collapsed"')
 
     // Invalid static JSX combinations fail typechecking
-    const invalidJsxChecks = () => (
+    const invalidJsxChecks = (
       <>
         {/* @ts-expect-error railMode forbidden on effective top edge */}
         <Navbar edge="top" railMode="expanded" aria-label="Bad top" />
@@ -558,7 +564,6 @@ describe("Navbar deterministic Node SSR, landmarks, contexts, and parts", () => 
         <Navbar edge="left" chrome="contained" aria-label="Bad left chrome" />
       </>
     )
-    expect(typeof invalidJsxChecks).toBe("function")
   })
 
   it("uses physical pl-/pr- classes for --navbar-safe-area-left/right so RTL layouts never invert notch safe-area insets", () => {

@@ -35,7 +35,7 @@ import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 import { createOverlayChangeEventDetails } from "@/lib/overlay-surface-contract"
 import * as responsiveEngine from "@/lib/responsive-engine"
 import { installMediaQueries } from "../../../setup/media-queries"
-import { renderHook } from "../../../setup/react-client"
+import { createTestRoot, renderHook } from "../../../setup/react-client"
 
 function makeConnectedEl() {
   const button = document.body.appendChild(document.createElement("button"))
@@ -520,8 +520,7 @@ describe("useAdaptiveOverlay", () => {
     })
     expect(hook.current.open).toBe(false)
 
-    // Compile-time check: direct spread onto all 6 unmodified stock overlays + AlertDrawer
-    function StockSpreadCompileCheck() {
+    function StockOverlays() {
       const overlay = useAdaptiveOverlay({
         responsive: { base: "drawer", md: "dialog" },
       })
@@ -561,7 +560,9 @@ describe("useAdaptiveOverlay", () => {
         </>
       )
     }
-    expect(typeof StockSpreadCompileCheck).toBe("function")
+    const root = createTestRoot()
+    root.render(<StockOverlays />)
+    expect(root.container.textContent).toBe("Open".repeat(7))
   })
 
   it("guards setOpen, close, and actionsRef.close against duplicate onOpenChange while preserving same-tick open->close transitions", () => {

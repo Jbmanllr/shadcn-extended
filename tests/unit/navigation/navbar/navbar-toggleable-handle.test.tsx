@@ -532,25 +532,26 @@ describe("Navbar toggleable SSR, offsets, warnings, NavbarTrigger, and NavbarClo
       /NavbarClose/,
     )
 
-    // Compile-time narrowing for toggleable + scrollBehavior
-    const compileTimeChecks = () => (
-      <>
-        <Navbar
-          edge="bottom"
-          behavior="toggleable"
-          scrollBehavior="minimizable"
-          aria-label="Bottom toggleable min"
-        />
-        <Navbar
-          edge="top"
-          behavior="toggleable"
-          // @ts-expect-error scrollBehavior="minimizable" is rejected off static edge="bottom"
-          scrollBehavior="minimizable"
-          aria-label="Bad top scrollBehavior"
-        />
-      </>
+    const toggleableBottom = (
+      <Navbar
+        edge="bottom"
+        behavior="toggleable"
+        scrollBehavior="minimizable"
+        aria-label="Bottom toggleable min"
+      />
     )
-    expect(typeof compileTimeChecks).toBe("function")
+    expect(renderToString(toggleableBottom)).toContain(
+      'data-behavior="toggleable"',
+    )
+    const invalidTop = (
+      <Navbar
+        edge="top"
+        behavior="toggleable"
+        // @ts-expect-error scrollBehavior="minimizable" is rejected off static edge="bottom"
+        scrollBehavior="minimizable"
+        aria-label="Bad top scrollBehavior"
+      />
+    )
   })
 
   it("validates focus guard helper contracts on null/disconnected/disabled targets safely in Node", () => {
@@ -727,7 +728,7 @@ describe("Navbar toggleable SSR, offsets, warnings, NavbarTrigger, and NavbarClo
   })
 
   it("rejects variant and size props alongside custom render on NavbarTrigger and NavbarClose at compile time", () => {
-    const _typeCheck = (maybeRender?: ReactElement) => (
+    const controls = (maybeRender?: ReactElement) => (
       <>
         <NavbarTrigger variant="outline" size="sm">
           Default styled trigger
@@ -752,6 +753,19 @@ describe("Navbar toggleable SSR, offsets, warnings, NavbarTrigger, and NavbarClo
         <NavbarClose render={<Button variant="outline" size="sm" />}>
           Wrapped close
         </NavbarClose>
+      </>
+    )
+    const html = renderToString(
+      <NavbarProvider behavior="toggleable">
+        {controls(<button />)}
+      </NavbarProvider>,
+    )
+    expect(html).toContain('data-state-open="false"')
+    expect(html).toContain("Wrapped close")
+    expect(html).toContain("Optional render")
+
+    const invalidControls = (maybeRender?: ReactElement) => (
+      <>
         {/* @ts-expect-error variant is forbidden when custom render is passed to NavbarTrigger */}
         <NavbarTrigger variant="outline" render={<a href="#nav" />}>
           Bad trigger variant
@@ -781,7 +795,6 @@ describe("Navbar toggleable SSR, offsets, warnings, NavbarTrigger, and NavbarClo
         </NavbarClose>
       </>
     )
-    expect(typeof _typeCheck).toBe("function")
   })
 
   it("forwards explicit standalone <Navbar id='main-nav'> and <NavbarProvider id='main-nav'> to aria-controls on SSR", () => {
