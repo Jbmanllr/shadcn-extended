@@ -168,6 +168,16 @@ describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () =
     expect(() => deriveDefaultExpectedInventory(root)).toThrow(file)
   })
 
+  it("rejects a repeated demo name before it can hide a missing preview", () => {
+    const root = makeTempDir("audit-preview-")
+    const file = path.join(root, "registry.json")
+    const demo = { name: "grid-demo", type: "registry:component" }
+    fs.writeFileSync(file, JSON.stringify({ items: [demo, demo] }))
+    expect(() => deriveDefaultExpectedInventory(root)).toThrow(
+      `${file} contains duplicate item "grid-demo"`,
+    )
+  })
+
   it("distinguishes malformed dependencies from JSON syntax errors in the index and hosted item", () => {
     const clientDir = createValidStaticClientFixture()
     const invalid = {

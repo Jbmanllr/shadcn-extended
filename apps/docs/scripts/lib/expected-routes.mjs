@@ -58,7 +58,7 @@ export function deriveDefaultExpectedInventory(rootDir) {
     ...Object.values(standalonePreviews).map((name) => `/preview/${name}`),
     ...recipes.map(({ slug }) => `/preview/${slug}`),
   ])
-  const expectedRegistryItems = []
+  const expectedRegistryItems = new Set()
 
   const rootRegistryPath = path.join(rootDir, "registry.json")
   const raw = fs.readFileSync(rootRegistryPath, "utf8")
@@ -81,7 +81,11 @@ export function deriveDefaultExpectedInventory(rootDir) {
       throw new Error(
         `${rootRegistryPath} contains an item without a valid name or type`,
       )
-    expectedRegistryItems.push(item.name)
+    if (expectedRegistryItems.has(item.name))
+      throw new Error(
+        `${rootRegistryPath} contains duplicate item "${item.name}"`,
+      )
+    expectedRegistryItems.add(item.name)
     if (item.type === "registry:component")
       expectedPreviewRoutes.add(`/preview/${item.name}`)
   }
@@ -90,7 +94,7 @@ export function deriveDefaultExpectedInventory(rootDir) {
     expectedPreviewRoutes: [...expectedPreviewRoutes].sort((a, b) =>
       a.localeCompare(b, "en"),
     ),
-    expectedRegistryItems: expectedRegistryItems.sort((a, b) =>
+    expectedRegistryItems: [...expectedRegistryItems].sort((a, b) =>
       a.localeCompare(b, "en"),
     ),
   }
