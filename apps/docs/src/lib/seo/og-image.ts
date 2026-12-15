@@ -15,7 +15,6 @@ import { render } from "takumi-js"
 import { container, text, type Node } from "takumi-js/helpers"
 import { Renderer } from "takumi-js/node"
 
-import { validatePngBuffer } from "../../../scripts/lib/png-validator.mjs"
 import {
   CATALOG_COMPONENTS,
   CATALOG_STATS,
@@ -23,6 +22,7 @@ import {
 } from "../../.generated/catalog.ts"
 import { CATEGORY_LABELS, CATEGORY_ORDER } from "../../shared/catalog.ts"
 import { PLAYGROUND_CATALOG_BY_SLUG } from "../catalog/playgrounds.ts"
+import { validatePngBuffer } from "./png-validator.ts"
 import { normalizePathname, ogImagePath, stripMarkdown } from "./seo.ts"
 
 export const OG_WIDTH = 1200

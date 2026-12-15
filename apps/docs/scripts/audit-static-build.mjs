@@ -3,6 +3,7 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 
 import { findUnexpandedCustomTags } from "../src/build/custom-mdx-tags.mjs"
+import { validatePngBuffer } from "../src/lib/seo/png-validator.ts"
 import {
   isIndexableSite,
   resolveSiteConfigFromEnv,
@@ -16,7 +17,6 @@ import {
   deriveDefaultExpectedInventory,
   RECIPE_DETAIL_ROUTES,
 } from "./lib/expected-routes.mjs"
-import { validatePngBuffer } from "./lib/png-validator.mjs"
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url))
 export const DOCS_DIR = path.resolve(SCRIPT_DIR, "..")

@@ -10,19 +10,18 @@ const VALID_BIT_DEPTHS_BY_COLOR_TYPE = new Map([
   [6, new Set([8, 16])],
 ])
 
-export function validatePngBuffer(buffer) {
+function invalidPng(reason: string) {
+  return { valid: false, width: 0, height: 0, reason } as const
+}
+
+export function validatePngBuffer(buffer: Buffer) {
   if (!buffer || buffer.byteLength < 8 + 12 + 13 + 12) {
-    return { valid: false, width: 0, height: 0, reason: "truncated PNG buffer" }
+    return invalidPng("truncated PNG buffer")
   }
 
   for (let i = 0; i < PNG_SIGNATURE.length; i += 1) {
     if (buffer[i] !== PNG_SIGNATURE[i]) {
-      return {
-        valid: false,
-        width: 0,
-        height: 0,
-        reason: "invalid PNG signature",
-      }
+      return invalidPng("invalid PNG signature")
     }
   }
 
@@ -35,12 +34,7 @@ export function validatePngBuffer(buffer) {
 
   while (offset < buffer.byteLength) {
     if (offset + 12 > buffer.byteLength) {
-      return {
-        valid: false,
-        width: 0,
-        height: 0,
-        reason: "truncated chunk header",
-      }
+      return invalidPng("truncated chunk header")
     }
 
     const length = buffer.readUInt32BE(offset)
@@ -51,33 +45,18 @@ export function validatePngBuffer(buffer) {
     const crcOffset = dataEnd
 
     if (crcOffset + 4 > buffer.byteLength) {
-      return {
-        valid: false,
-        width: 0,
-        height: 0,
-        reason: `truncated "${type}" chunk`,
-      }
+      return invalidPng(`truncated "${type}" chunk`)
     }
 
     const expectedCrc = buffer.readUInt32BE(crcOffset)
     const actualCrc = crc32(buffer.subarray(offset + 4, dataEnd))
     if (actualCrc !== expectedCrc) {
-      return {
-        valid: false,
-        width: 0,
-        height: 0,
-        reason: `CRC32 mismatch in "${type}" chunk`,
-      }
+      return invalidPng(`CRC32 mismatch in "${type}" chunk`)
     }
 
     if (chunkIndex === 0) {
       if (type !== "IHDR" || length !== 13) {
-        return {
-          valid: false,
-          width: 0,
-          height: 0,
-          reason: "first PNG chunk must be 13-byte IHDR",
-        }
+        return invalidPng("first PNG chunk must be 13-byte IHDR")
       }
       width = buffer.readUInt32BE(dataStart)
       height = buffer.readUInt32BE(dataStart + 4)
@@ -96,12 +75,7 @@ export function validatePngBuffer(buffer) {
         filter !== 0 ||
         (interlace !== 0 && interlace !== 1)
       ) {
-        return {
-          valid: false,
-          width: 0,
-          height: 0,
-          reason: "invalid IHDR parameters",
-        }
+        return invalidPng("invalid IHDR parameters")
       }
     } else if (type === "IDAT") {
       if (length > 0) {
@@ -109,12 +83,7 @@ export function validatePngBuffer(buffer) {
       }
     } else if (type === "IEND") {
       if (length !== 0) {
-        return {
-          valid: false,
-          width: 0,
-          height: 0,
-          reason: "IEND chunk must have zero length",
-        }
+        return invalidPng("IEND chunk must have zero length")
       }
       sawIend = true
       offset = crcOffset + 4
@@ -126,19 +95,14 @@ export function validatePngBuffer(buffer) {
   }
 
   if (!hasIdat) {
-    return { valid: false, width: 0, height: 0, reason: "missing IDAT chunk" }
+    return invalidPng("missing IDAT chunk")
   }
   if (!sawIend) {
-    return { valid: false, width: 0, height: 0, reason: "missing IEND chunk" }
+    return invalidPng("missing IEND chunk")
   }
   if (offset !== buffer.byteLength) {
-    return {
-      valid: false,
-      width: 0,
-      height: 0,
-      reason: "trailing bytes after IEND chunk",
-    }
+    return invalidPng("trailing bytes after IEND chunk")
   }
 
-  return { valid: true, width, height, reason: null }
+  return { valid: true, width, height, reason: null } as const
 }
