@@ -1,109 +1,98 @@
-# shadcn-extended architecture
+# Where a change belongs
 
-A consumer installs selected source files into a Base UI project. The installed files use the project's aliases, primitives and theme. The temporal controls use React Aria and @internationalized/date. The static docs site is another consumer and also publishes the registry. A change can therefore affect source imports, installed contents, retained JavaScript and copied examples differently.
+Start with the artifact someone uses. The [registry](../registry/) ships editable source into a consumer’s project. The [documentation site](../apps/docs/) runs that source and publishes installation files, instructions and examples. A change to an import, an install dependency and a demo can therefore have three different effects.
 
 ## Dependency direction
 
-Arrows group source dependencies by consumer. The file-level queries below include tooling and individual test imports. This map was rebuilt from tracked files, TypeScript resolution, manifests and the workspace scripts starting at `a4f81f68` and refreshed after the closed rounds in the [work log](agents/architecture-progress.md). Direct edges matter. In particular, pickers consume Adobe values directly and a demo can compose stock primitives without a registry wrapper.
+An arrow means “imports from”. This diagram groups the allowed paths through the shipped code. The graph commands below trace individual files, tooling and tests.
 
 ```mermaid
 flowchart TD
-  site[Docs routes, previews and components] --> recipes[Recipes and playgrounds]
-  site --> generated[Generated catalog, sources and demos]
-  generated --> demos[Registry examples]
-  recipes --> generated
-  recipes --> demos
-  recipes --> ui[Style Target UI]
-  demos --> ui
-  site --> ui
-  detector[Optional GridIntersections] --> grid[Grid]
-  demos --> detector
-  demos --> grid
-  grid --> corners[CornerMarks]
-  container[Container] --> corners
-  demos --> container
-  ui --> stock[Stock Nova and src/lib/utils]
-  ui --> core[Core hooks and libraries]
-  demos --> providers[Adaptive, ByInput, ResponsiveProvider]
-  site --> providers
-  site --> stock
-  site --> core
-  demos --> core
-  demos --> stock
-  recipes --> stock
-  recipes --> providers
-  providers --> core
-  recipes --> core
-  ui --> time[Adobe date and time]
-  demos --> time
-  recipes --> time
-  build[Docs preparation and static build] --> registry[Registry assembly and manifest scan]
-  build --> generated
-  build --> recipes
-  build --> content[MDX and recipe metadata]
-  site --> addressing[CLI addressing policy]
-  registry --> addressing
-  checks[Unit, browser and CLI checks] --> registry
-  checks --> tools[CSS syntax and process cleanup]
-  audits[Docs static audit and E2E] --> tools
-  checks --> time
-  checks --> core
-  checks --> site
-  checks --> ui
+  routes[Site and preview routes] --> work[Playgrounds and recipes]
+  routes --> catalog[Generated demo loaders]
+  catalog --> examples[Runnable registry examples]
+  routes --> ui[Public Style Target entries]
+  work --> examples
+  work --> ui
+  examples --> ui
+  examples --> providers[Adaptive, ByInput, ResponsiveProvider]
+  work --> providers
+  routes --> providers
+  ui --> private[Style Target foundations and parts]
+  ui --> stock[Stock Nova and host utilities]
+  private --> stock
+  routes --> stock
+  examples --> stock
+  work --> stock
+  providers --> hooks[Core hooks]
+  providers --> lib[Core libraries]
+  hooks --> lib
+  ui --> hooks
+  ui --> lib
+  private --> lib
+  private --> hooks
+  work --> hooks
+  examples --> hooks
+  routes --> hooks
 ```
 
-Use these queries on the checkout to get every direct edge. Keep their results in scratch space. A stored graph would drift on the next import.
+- **Core** owns presentation-independent behavior. [Libraries](../registry/core/lib/) own pure decisions, store mechanics and context definitions. [Hooks](../registry/core/hooks/) bind them to React. [Providers](../registry/core/providers/) configure or select branches without styling them. The [purity checks](../scripts/lib/core-purity-invariants.mjs) enforce this boundary.
+- **Style Target** code composes [unmodified stock components](../src/components/ui/) with Core and its own internal UI. Use the public component entry in examples, recipes and site code. Keep implementation parts local to their owner. A shared, installable foundation can still be private. The [scanner](../scripts/lib/registry-scan.mjs) identifies those items.
+- **Consumer** code chooses a composition. For example, an Action Bar can host an overflow trigger without making a menu part of every Action Bar installation. Keep copied examples complete. [ADR-0019](adr/0019-composable-adaptive-unification-and-wrapper-retirement.md) explains the removal of adaptive wrappers.
+
+### Trace a dependency
+
+Run from the repository root. Docs preparation includes the otherwise ignored generated loaders. Use the clean-checkout scan without preparation when investigating whether a dependency comes from generation.
 
 ```sh
 mkdir -p .scratch
+pnpm --filter @shadcn-extended/docs prepare-registry
 node scripts/dependency-graph.mjs > .scratch/workspace.json
-node --input-type=module > .scratch/install.json <<'JS'
-import fs from 'node:fs'
-import { normalizeRegistryDependencyName } from './scripts/lib/registry-scan.mjs'
-const { items } = JSON.parse(fs.readFileSync('registry.json', 'utf8'))
-const graph = Object.fromEntries(items.map(item => [
-  item.name, (item.registryDependencies ?? []).map(normalizeRegistryDependencyName)
-]))
-console.log(JSON.stringify(graph, null, 2))
-JS
 ```
 
-- [Workspace scan](../scripts/dependency-graph.mjs) follows imports, re-exports, type references and literal lazy recipe globs. Query `imports[file]` for dependencies and filter values containing that file for direct callers. Run `pnpm --filter @shadcn-extended/docs prepare-registry` to include generated demos. Raw source text, stylesheets, virtual modules, arbitrary computed loads and router-generated types are outside the executable source census.
-- [Item manifests](../registry/) own paths, targets, dependencies, CSS and install metadata. [Assembly](../scripts/build-registry.mjs) writes [registry.json](../registry.json). An install edge to a name outside the item set requests a stock primitive. The separate `dependencies` field identifies npm requirements. The 28 public UI items consist of 26 Style Target components and two headless entries, `Adaptive` and `ByInput`. One item can install multiple files. For example, `use-responsive-surface` installs `ResponsiveProvider`.
-- [Registry checks](../scripts/check-registry-invariants.mjs) match imports to declared dependencies. [Capability isolation](../scripts/lib/capability-isolation.mjs) checks the installation closure. [Bundle tests](../tests/unit/registry/) measure what the bundler retains. An acyclic import graph alone proves neither of the latter two properties.
+Look up a path in `imports` for direct dependencies. For callers, find the keys whose arrays contain the path. Type references and re-exports count. A raw source viewer reads text. Arbitrary computed imports, virtual modules, CSS and generated router types need separate inspection. [TypeScript paths](../tsconfig.json) and the [Vite plugin](../scripts/lib/vite-aliases.mjs) determine how a consumer alias resolves in this workspace.
 
-[ADR-0031](adr/0031-shadcn-extended-ui-namespace.md) places all shadcn-extended UI under `@ui/shadcn-extended/`. The `extended-checkbox` registry item installs `shadcn-extended/checkbox.tsx` next to the stock dependency at `checkbox.tsx` in the consumer's UI directory. Both export `Checkbox`.
+### Trace an installation
 
-## Build and runtime boundaries
-
-The private pnpm workspace uses TypeScript and ES modules. React 19 and Base UI provide component behavior. Tailwind and the root Nova primitives supply presentation. Vite, React Router and Fumadocs compile the site and MDX to Cloudflare static assets. The browser reads [addressing rules](../scripts/lib/registry-addressing.mjs) and generated metadata. Only tools load the [source scanner](adr/0026-module-references.md). Both workspaces share [lint policy and verification utilities](adr/0030-workspace-verification.md). [ADR-0019](adr/0019-composable-adaptive-unification-and-wrapper-retirement.md) explains why composition replaced the wrappers. [ADR-0023](adr/0023-single-nova-docs.md) explains the single Nova source.
+1. Start at the item manifest. Each file has an owning item and a consumer target. A hook can install several files including a provider. The [installation namespace](adr/0031-shadcn-extended-ui-namespace.md) lets stock `checkbox` and `extended-checkbox` coexist even though both export `Checkbox`.
+2. Follow internal registry dependencies, stock names and npm packages separately. A CSS-only edge can have no TypeScript import. [Assembly](../scripts/build-registry.mjs) produces the flat [index](../registry.json). Run `pnpm registry:sync` after registry edits. Keep authored rules in the manifest and verify the [stylesheet](../src/index.css) against that source.
+3. [Registry checks](../scripts/check-registry-invariants.mjs) validate ownership, aliases, imports and dependency declarations. [Capability isolation](../scripts/lib/capability-isolation.mjs) checks the reachable installation. [Bundle tests](../tests/unit/registry/) inspect retained JavaScript. [CLI verification](../scripts/verify-cli-install.mjs) exercises installation in consumer projects.
 
 ## State and change ownership
 
-| Change                                    | Authority and public entry                                                                                                                                                                                                         | State lifetime and constraints                                                                                                                                                                                                                                                                                                                   |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Grid placement and Guide Clipping         | [Grid](../registry/shadcn/ui/layout/grid/), [placement rules](adr/0032-grid-guides.md)                                                                                                                                             | The server can render guides and cells without client measurement. Container Breakpoints use the available width. [CornerMarks](adr/0035-corner-mark-cost-contract.md) owns shared decoration for standalone use, Container and Grid.                                                                                                            |
-| Automatic Intersection Detection          | [GridIntersections](../registry/shadcn/ui/layout/grid-intersections/), [cost contract](adr/0036-grid-intersection-cost-contract.md)                                                                                                | Each enabled grid shares one coordinator and one geometry result across detectors. Changes to mark priority reuse geometry. The base Grid imports no detector.                                                                                                                                                                                   |
-| Wall Time, Time Range, DST Disambiguation | [Date and time controls](guides/date-and-time.mdx) use React Aria and @internationalized/date                                                                                                                                      | [ADR-0033](adr/0033-adobe-date-and-time.md) separates local values, drafts and zoned instants.                                                                                                                                                                                                                                                   |
-| Breakpoint and Input Capability           | [responsive-config](../registry/core/lib/runtime/responsive-config.ts), [responsive-engine](../registry/core/lib/responsive-engine.ts), [Core hooks](../registry/core/hooks/) and [providers](../registry/core/providers/)         | The provider scopes configuration and SSR defaults. The media store releases a query's listener with its last subscriber. Adaptive and ByInput select branches independently.                                                                                                                                                                    |
-| Edge Direction and keyboard interaction   | [runtime primitives](../registry/core/lib/runtime/runtime-primitives.ts), [overlay contract](../registry/core/lib/overlay/overlay-surface-contract.ts), [roving core](../registry/core/lib/runtime/roving-core.ts)                 | Surface-specific defaults determine edge and swipe. Roving policies handle wrapping and disabled items. The shortcut store routes keys outside editable targets according to its caller's policy.                                                                                                                                                |
-| Overlay Session                           | [useAdaptiveOverlay](../registry/core/hooks/use-adaptive-overlay.ts) and [overlay helpers](../registry/core/lib/overlay/)                                                                                                          | Keep open state, intent, focus, scroll and Selection Commit policy above changing Surfaces. A controlled dismissal request can be declined. Standalone useStagedValue has no registry dependencies. Preserve the session through a Surface Swap per [ADR-0020](adr/0020-overlay-session-continuity.md).                                          |
-| Selection and forms                       | [selection-commit-core](../registry/core/lib/selection-commit-core.ts), [foundation](../registry/shadcn/ui/foundation/selection-commit.tsx), [picker controls](../registry/shadcn/ui/pickers/)                                     | The caller owns a controlled committed value. The [picker root](adr/0029-picker-lifecycle.md) owns an uncontrolled one and manages Staged Draft and Partial Selection separately. Only committed values reach the form proxy. useAdaptiveSelection reconciles cardinality.                                                                       |
-| Menus, commands and navigation            | [MenuList](../registry/shadcn/ui/menus/menu-list.tsx), [Drilldown](../registry/shadcn/ui/overlays/drilldown.tsx), [navigation](../registry/shadcn/ui/navigation/), [CommandPanel](../registry/shadcn/ui/pickers/command-panel.tsx) | useDrilldown owns the view stack. Menu and navigation sessions retain paths across presentations. CommandPanel uses Base UI Autocomplete. ActionBar leaves overflow composition to the caller.                                                                                                                                                   |
-| Bar Behavior and Navigation Overflow      | [navigation engines](../registry/core/lib/navigation/) and [hooks](../registry/core/hooks/navigation/)                                                                                                                             | Container stores pool scroll work. Navbar owns Retraction Locks. One cache and observer per measured list. Fit from cached numbers on allocation changes per [ADR-0022](adr/0022-shared-path-cost-contracts.md). Count-based Breadcrumb Collapse is separate.                                                                                    |
-| Facet data and retry                      | [useAsyncFacetItems](../registry/core/hooks/use-async-facet-items.ts), [facet model](../registry/core/lib/facet-items.ts), [FacetedFilter](../registry/shadcn/ui/pickers/facets/)                                                  | Caller supplies the loader. Each hook owns query, page cache, abort controllers and request identities. Retry initial query and load-more separately. [TanStack Virtual](adr/0034-tanstack-facet-virtualization.md) owns the visible window. The optional hook maps grouped rows to selectable items.                                            |
-| Design and accessibility                  | [Stock primitives](../src/components/ui/), [style manifest](../registry/shadcn/styles/), [theme](../src/index.css)                                                                                                                 | Pinned CLI owns stock files. Style Target owns JSX and functional styles. CSS mirror checks protect consumer installs. Core purity and semantic token rules apply per [ADR-0017](adr/0017-modular-architecture-and-rebrand.md).                                                                                                                  |
-| Site preferences and preview              | [preferences](../apps/docs/src/lib/preferences.ts), [boot script](../apps/docs/src/lib/boot-script.ts), [preview protocol](../apps/docs/src/lib/preview-protocol.ts)                                                               | Before paint the script uses shared keys and choices. Root reconciles URL theme. Package manager and bookmarks have separate storage subscriptions and fallback semantics. Each iframe owns its document.                                                                                                                                        |
-| Publishing and discoverability            | [Docs preparation](../apps/docs/scripts/prepare-registry.mjs), [build modules](../apps/docs/src/build/), [site configuration](../apps/docs/src/lib/site-config-core.mjs)                                                           | SITE_ENV and SITE_URL govern origin and indexing. REGISTRY_ORIGIN, REGISTRY_CLI_ADDRESSING and REGISTRY_DEP_PREFIX govern CLI output. Registry build also supports local paths and REGISTRY_HOMEPAGE. Static Markdown, search and SEO artifacts derive from docs and recipes.                                                                    |
-| Copyable code                             | [Recipes](../apps/docs/src/recipes/), [Studio](../apps/docs/src/playgrounds/adaptive-builder/), [source loading](../apps/docs/src/lib/catalog/dependency-source.ts)                                                                | Recipe metadata selects runnable source. Studio configuration drives preview and code generation. Both use the [catalog planner](../apps/docs/src/lib/catalog/installation.ts) per [ADR-0027](adr/0027-installation-planning.md). The source loader validates item identity and files, shares pending requests and evicts failed ones for retry. |
-| Operations and trust                      | [Workflows](../.github/workflows/), [quality floor](../scripts/quality/floor.ts), [local heavy lock](../scripts/with-heavy-lock.mjs)                                                                                               | Static site and library have no application account service, database or authorization layer. Deployment credentials belong to CI. Browser storage and network payloads can fail. Diagnostics include development warnings, route errors, same-origin preview messages, build errors and test reports.                                           |
+### Interactive components
 
-## Where to prove a change
+| Change                              | Edit here                                                                                                                                                                                                                                 | State and lifetime                                                                                                                                                                                                                                                 |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Breakpoint or Input Capability      | [Responsive configuration](../registry/core/lib/runtime/responsive-config.ts), [Resolution Cascade](../registry/core/lib/responsive-engine.ts), [media queries](../registry/core/lib/runtime/media-query-store.ts)                        | ResponsiveProvider scopes defaults and the server snapshot. Adaptive selects by width, ByInput by pointer capability. The last subscriber releases a query listener. A missing branch below its first tier differs from the Default Fallback Surface.              |
+| Overlay Session or Surface Swap     | [Controller](../registry/core/hooks/use-adaptive-overlay.ts), [handle and focus](../registry/core/lib/overlay/), [outside dismissal](../registry/core/hooks/use-overlay-outside-dismiss.ts)                                               | The owner can veto a request. Preserve intent, focus and Selection Commit during a swap. Route outside presses through the document’s stack. See [session continuity](adr/0020-overlay-session-continuity.md).                                                     |
+| Selection or form submission        | [Commit rules](../registry/core/lib/selection-commit-core.ts), [React foundation](../registry/shadcn/ui/foundation/selection-commit.tsx), [form proxy](../registry/shadcn/ui/pickers/shared/picker-form-field.tsx)                        | The caller owns a controlled value. Otherwise the root owns it. Only committed values reach the form. Keep Partial Selection apart from a Staged Draft. The standalone [draft hook](../registry/core/hooks/use-staged-value.ts) has its own installation boundary. |
+| Date, Wall Time or Time Range       | [Temporal controls](../registry/shadcn/ui/pickers/shared/temporal-picker.tsx), [instant resolution](../registry/shadcn/ui/pickers/datetime/date-time-picker-base.ts)                                                                      | React Aria owns field and calendar interaction. Immutable Adobe values retain date and clock inputs until bounds and DST Disambiguation allow a commit. [ADR-0033](adr/0033-adobe-date-and-time.md) limits this exception to temporal controls.                    |
+| Facet data                          | [Item model](../registry/core/lib/facet-items.ts), [query hook](../registry/core/hooks/use-async-facet-items.ts), [windowing hook](../registry/core/hooks/use-virtual-facet-list.ts)                                                      | The consumer supplies the loader. Each hook owns its cache, invalidation and abort controllers. Retry the initial query and the next page independently. [TanStack Virtual](adr/0034-tanstack-facet-virtualization.md) owns the visible window.                    |
+| Menu, navigation or command         | [Menu List](../registry/shadcn/ui/menus/menu-list.tsx), [Nav List](../registry/shadcn/ui/navigation/nav-list.tsx), [Drilldown](../registry/core/hooks/use-drilldown.ts), [Command Panel](../registry/shadcn/ui/pickers/command-panel.tsx) | Drilldown stores the path and return focus. Menu and navigation compose that stack with their host. Command Panel delegates interaction to Base UI Autocomplete.                                                                                                   |
+| Bar Behavior or Navigation Overflow | [Bar axes](../registry/core/lib/navigation/bar-axis-engine.ts), [scroll runtime](../registry/core/lib/navigation/scroll-state-runtime.ts), [measurement](../registry/core/lib/navigation/overflow-measurement.ts)                         | Scroll work is pooled by container. Navbar holds Retraction Locks. One observer and cache serve a measured list. Width-only updates reuse measurements. [Breadcrumb Collapse](../registry/core/hooks/use-breadcrumb-collapse.ts) works by count.                   |
 
-1. Trace the public entry and its reverse imports. For registry work also check the owning manifest, installation closure and stock controls. Check the consumer aliases. [tsconfig](../tsconfig.json) drives [Vite resolution](../scripts/lib/vite-aliases.mjs).
-2. Keep a domain rule in the lowest module that already has its inputs. Keep DOM and presentation in the consuming layer. Follow [coding standards](../CODING_STANDARDS.md) for controlled transitions, keyboard handling and render props. Check [domain guidance](agents/domain.md) before splitting files.
-3. Edit manifests at their source. Regenerate registry.json with `pnpm registry:sync` after registry changes and again after integrating concurrent manifest edits. Never hand-merge generated item bodies. Rebuild docs artifacts from the same checkout.
-4. If adding a decision, update the [README index](../README.md) and regenerate the public catalog with `pnpm registry:sync`. The registry docs test checks both links.
-5. Use [testing tiers](testing.md) and [the quality register](testing.md#quality-register). Node proves pure logic, server rendering and graph contracts. jsdom covers client lifetimes. Browser checks cover real layout, focus, gestures and accessibility. CLI fixtures exercise installed projects.
+### Layout and design
 
-See the [audit log and task pool](agents/architecture-progress.md) for evidence, alternatives and decisions.
+[Section](../registry/shadcn/ui/layout/section.tsx) groups content. [Container](../registry/shadcn/ui/layout/container.tsx) owns width and Frame Rails. Either can stand alone. [CornerMarks](adr/0035-corner-mark-cost-contract.md) draws shared decoration. The [style items](../registry/shadcn/styles/) provide optional overlay rules and patterns. The [stock source](adr/0023-single-nova-docs.md) is CLI-owned.
+
+[Grid](../registry/shadcn/ui/layout/grid/) resolves placement for viewport or Container Breakpoints. The server can render guides and apply Guide Clipping without measuring the browser. The optional [GridIntersections](../registry/shadcn/ui/layout/grid-intersections/) depends on Grid. Its coordinator shares a result per enabled grid. Changing mark priority reuses that geometry. Read the [Grid design](adr/0032-grid-guides.md), [detector contract](adr/0036-grid-intersection-cost-contract.md) and [quality register](testing.md#quality-register) before changing this work.
+
+## From source to a published page
+
+| Stage   | Owner                                                                                                                                                                | Inputs, outputs and failure handling                                                                                                                                                                                                              |
+| ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Prepare | [Registry preparation](../apps/docs/scripts/prepare-registry.mjs)                                                                                                    | Read the registry and authored docs. Generate catalog data, demo loaders and source references. Rebuild generated files locally.                                                                                                                  |
+| Compose | [Recipes](../apps/docs/src/recipes/), [Studio](../apps/docs/src/playgrounds/adaptive-builder/), [installation planner](../apps/docs/src/lib/catalog/installation.ts) | Preview and copied code consume the same configuration. The planner removes dependencies installed transitively. The [source loader](../apps/docs/src/lib/catalog/dependency-source.ts) shares pending requests and evicts failed ones for retry. |
+| Publish | [Prerender](../apps/docs/react-router.config.ts), [build modules](../apps/docs/src/build/), [audit](../apps/docs/scripts/audit-static-build.mjs)                     | React Router and Fumadocs produce static HTML, Markdown and search data. Build tools emit sitemap, metadata and social cards. Check actual files against expected inputs, including preview pages.                                                |
+| Run     | [Preferences](../apps/docs/src/lib/preferences.ts), [boot script](../apps/docs/src/lib/boot-script.ts), [preview protocol](../apps/docs/src/lib/preview-protocol.ts) | Apply the initial theme before paint. The root handles URL changes. Each iframe owns its document and validates messages. Bookmarks retain a local snapshot if reads fail. Package manager subscribers reread storage.                            |
+
+[Site configuration](../apps/docs/src/lib/site-config-core.mjs) reads `SITE_ENV` and `SITE_URL` for publication and indexing. `REGISTRY_ORIGIN`, `REGISTRY_CLI_ADDRESSING` and `REGISTRY_DEP_PREFIX` control installation addresses. The [prefix policy](../scripts/lib/registry-addressing.mjs) distinguishes hosted URLs, namespaces and local build paths. Registry assembly also accepts `REGISTRY_HOMEPAGE`.
+
+The site serves static assets. It has no application account service, database or server-side permission model. The [workflows](../.github/workflows/) own deployment credentials and preview cleanup. Keep development warnings, route failures, local preview telemetry, build diagnostics and test reports in their respective environments.
+
+## Working in parallel
+
+Split changes by the authority above. Coordinate edits to a public type, shared cost limit or consumer target before splitting callers across branches. Keep host primitives read-only. Reassemble the index after merging manifest changes. For a new ADR, link the latest entry from the [README](../README.md) and refresh the generated catalog.
+
+Use the [testing policy](testing.md) for role-specific gates and the [work log](agents/architecture-progress.md) for this audit’s measurements, decisions and open work.
