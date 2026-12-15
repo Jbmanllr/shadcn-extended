@@ -29,6 +29,7 @@ export interface GridCellDescriptor {
   readonly colSpan: number
   readonly rowSpan: number
   readonly isDirectCell: boolean
+  readonly hidden?: boolean
   readonly outOfRangeColStart: boolean
 }
 
@@ -38,6 +39,7 @@ export interface GridResponsiveCellDescriptor {
   readonly colSpan: ResolvedResponsive<number>
   readonly rowSpan: ResolvedResponsive<number>
   readonly isDirectCell: boolean
+  readonly hidden?: boolean
 }
 
 export interface GridDeclarationSummary {
@@ -48,6 +50,7 @@ export interface GridDeclarationSummary {
   readonly hasContainerQueries: boolean
   readonly hasOutOfRangeStart: boolean
   readonly hasOpaqueChildren: boolean
+  readonly hasConditionalCells: boolean
   readonly decorationCount: number
   readonly textCount: number
 }
@@ -104,6 +107,7 @@ export function collectGridDeclarations(
   const modeTierSet = new Set<string>()
   let directCellIndex = 0
   let hasOpaqueChildren = false
+  let hasConditionalCells = false
   let decorationCount = 0
   let textCount = 0
 
@@ -155,6 +159,12 @@ export function collectGridDeclarations(
       decorationCount += 1
       return
     }
+    const { className, hidden, style } = node.props as {
+      className?: string
+      hidden?: boolean
+      style?: { display?: string }
+    }
+    hasConditionalCells ||= !!(hidden || className || style?.display)
     if (node.type === cellComponentType) {
       const cellIndex = directCellIndex
       directCellIndex += 1
@@ -212,6 +222,7 @@ export function collectGridDeclarations(
         colSpan,
         rowSpan,
         isDirectCell: true,
+        hidden: !!hidden || style?.display === "none",
       })
       return
     }
@@ -267,6 +278,7 @@ export function collectGridDeclarations(
     hasContainerQueries,
     hasOutOfRangeStart,
     hasOpaqueChildren,
+    hasConditionalCells,
     decorationCount,
     textCount,
   }
@@ -312,6 +324,7 @@ export function resolveCellsAtTier(
       colSpan,
       rowSpan,
       isDirectCell: true,
+      hidden: cell.hidden,
       outOfRangeColStart: outOfRange,
     }
   }
@@ -365,7 +378,9 @@ export function mapDirectTree(
     if (nextChildren === props.children) {
       return node
     }
-    return cloneElement(node, undefined, nextChildren)
+    return Array.isArray(nextChildren)
+      ? cloneElement(node, undefined, ...nextChildren)
+      : cloneElement(node, undefined, nextChildren)
   }
   return transform(node)
 }
@@ -386,6 +401,83 @@ function clampColSpan(
     return Math.max(1, Math.min(colSpan, columns - colStart + 1))
   }
   return Math.max(1, Math.min(colSpan, columns))
+}
+
+// For single-column spans only, the next cell starts on the shortest
+// column. This gives one candidate for long stacks without enumerating
+// every subset of spans. Browser lines still decide which end exists.
+function stackEnd(cells: readonly GridCellDescriptor[], columns: number) {
+  const heights: number[] = []
+  let end = 0
+  for (const cell of cells) {
+    if (cell.hidden) continue
+    let index = heights.length
+    if (index >= columns) {
+      index = 0
+      for (let i = 1; i < columns; i++) {
+        if (heights[i] < heights[index]) index = i
+      }
+    }
+    const row = (heights[index] ?? 0) + cell.rowSpan
+    heights[index] = row
+    end = Math.max(end, row)
+  }
+  return end
+}
+
+// Hidden cells can shorten a run of automatic rows. Start at the origin
+// or a pinned boundary, then advance by whole spans. Keep equal spans
+// together so two tall cells have only two non-empty ends to test.
+export function collectRowEnds(
+  ends: Set<number>,
+  cells: readonly GridCellDescriptor[],
+  ceiling: number,
+  columns: number,
+  explicitRows = 0,
+) {
+  const candidates = new Set([0])
+  const spans = new Map<number, number>()
+  let columnStarts = 0
+  let maxPinned = 0
+  let autoRows = 0
+  let stack = true
+  for (const cell of cells) {
+    if (cell.rowStart !== "auto") {
+      const row = cell.rowStart - 1 + cell.rowSpan
+      candidates.add(row)
+      maxPinned = Math.max(maxPinned, row)
+      if (row > explicitRows) ends.add(row)
+    } else {
+      autoRows += cell.rowSpan
+      stack &&=
+        cell.colStart === "auto" && (columns === 1 || cell.colSpan === 1)
+      spans.set(cell.rowSpan, (spans.get(cell.rowSpan) ?? 0) + 1)
+      if (cell.colStart !== "auto" && cell.rowSpan > 1) columnStarts++
+    }
+  }
+  // A column start before the cursor advances one row, irrespective of span.
+  if (columnStarts)
+    spans.set(1, (spans.get(1) ?? 0) + Math.min(cells.length - 1, columnStarts))
+  ends.add(ceiling)
+  // A pin can push two otherwise adjacent spans into the same column.
+  const limit = maxPinned && spans.size > 1 ? maxPinned + autoRows : ceiling
+  const budget = 2 * cells.length + columnStarts + 1
+  for (const [span, count] of spans) {
+    const bases = Array.from(candidates).sort((a, b) => a - b)
+    for (let i = 1; i <= count && span * i <= limit; i++) {
+      for (const base of bases) {
+        const row = base + span * i
+        if (row > limit) break
+        candidates.add(row)
+        if (row > explicitRows) ends.add(row)
+        // Bound sparse candidates by two boundaries per declaration.
+        if (candidates.size > budget) {
+          if (!maxPinned && stack) ends.add(stackEnd(cells, columns))
+          return
+        }
+      }
+    }
+  }
 }
 
 function countUniqueOccupiedSlots(rects: readonly PositionedRect[]): number {
@@ -438,7 +530,12 @@ export function estimateGridRowCeiling(
   columns: number,
   explicitRows: number | undefined,
   cells: readonly GridCellDescriptor[],
-): { ceiling: number; extraSlots: number; autoSingles?: boolean } {
+): {
+  ceiling: number
+  extraSlots: number
+  autoSingles?: boolean
+  uncertain?: boolean
+} {
   const minRows = explicitRows ?? 0
   if (cells.length === 0) {
     return { ceiling: minRows, extraSlots: 0, autoSingles: true }
@@ -501,12 +598,29 @@ export function estimateGridRowCeiling(
     return { ceiling: Math.max(minRows, maxExplicitRowEnd), extraSlots: 0 }
   }
 
+  // When every fixed edge lines up with a uniform span, whole spans
+  // occupy slots in a narrower grid and still fill every available gap.
+  const slot =
+    allAutoUniformRow1 &&
+    uniformAutoColSpan !== null &&
+    columns % uniformAutoColSpan === 0 &&
+    !rowOnlyArea &&
+    positioned.every(
+      (r) =>
+        (r.colStart - 1) % uniformAutoColSpan === 0 &&
+        (r.colEnd - 1) % uniformAutoColSpan === 0,
+    )
+      ? uniformAutoColSpan
+      : 1
   // Single cells fill every gap. A row-only item can extend the grid
   // sideways, so using the declared column count bounds the rows needed.
-  if (allAutoSingle && !hasColOnly) {
+  if ((allAutoSingle || slot > 1) && !hasColOnly) {
     const occupied = countUniqueOccupiedSlots(positioned) + rowOnlyArea
     const capacity = maxExplicitRowEnd * columns
-    const overflow = Math.max(0, autoCount - Math.max(0, capacity - occupied))
+    const overflow = Math.max(
+      0,
+      autoCount * slot - Math.max(0, capacity - occupied),
+    )
     // Opaque groups reveal their element count only in CSS. Count the
     // extra slots occupied by known rectangles once, including overlaps.
     return {
@@ -515,7 +629,8 @@ export function estimateGridRowCeiling(
         maxExplicitRowEnd + Math.ceil(overflow / columns),
       ),
       extraSlots: occupied - (cells.length - autoCount),
-      autoSingles: autoCount === cells.length,
+      autoSingles: allAutoSingle && autoCount === cells.length,
+      uncertain: rowOnlyArea > 0,
     }
   }
 
@@ -541,9 +656,15 @@ export function estimateGridRowCeiling(
   let ceiling = maxExplicitRowEnd
   let width = 0
   let height = 0
+  let fullWidth = true
+  let stack = !maxExplicitRowEnd && !hasColOnly
+  let extraSlots = 0
   for (const cell of cells) {
     if (cell.rowStart !== "auto") continue
     const span = clampColSpan(cell.colSpan, cell.colStart, columns)
+    fullWidth &&= span === columns
+    stack &&= span === 1
+    extraSlots += cell.hidden ? -1 : cell.rowSpan - 1
     const start = cell.colStart === "auto" ? width : cell.colStart - 1
     if (start < width || start + span > columns) {
       ceiling += height
@@ -554,5 +675,11 @@ export function estimateGridRowCeiling(
     }
     height = Math.max(height, cell.rowSpan)
   }
-  return { ceiling: Math.max(minRows, ceiling + height), extraSlots: 0 }
+  return {
+    ceiling: Math.max(minRows, ceiling + height),
+    extraSlots: stack ? extraSlots : 0,
+    uncertain:
+      maxExplicitRowEnd > 0 ||
+      (!fullWidth && cells.some((cell) => cell.rowSpan > 1)),
+  }
 }

@@ -93,7 +93,10 @@ export function filterMarksForFinish(
   const out: DetectedIntersection[] = []
   for (let i = 0; i < points.length; i += 1) {
     const point = points[i]
-    if (reservedKeys.has(point.key)) {
+    if (
+      reservedKeys.has(point.key) ||
+      point.aliases?.some((key) => reservedKeys.has(key))
+    ) {
       continue
     }
     if (outwardOnly && countExposedStrokes(point.exposed) === 0) {

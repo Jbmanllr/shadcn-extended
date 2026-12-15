@@ -363,20 +363,27 @@ interface Selection {
 // responsive x/y pair. Further groups are queried independently so the
 // number of combinations never grows exponentially with the mark count.
 function priorityIndex(
-  marks: CollectedMark[],
+  marks: readonly CollectedMark[],
   mode: GridResponsiveMode,
   lastX: number,
   lastY: number,
 ) {
   const capacity = (Object.keys(GRID_BREAKPOINTS[mode]).length + 1) ** 2
-  const groups: {
+  interface Claim {
+    point: Point
+    mark: CollectedMark
+  }
+  interface Group {
     size: number
     axes: Map<string, number>
     states: Selection[]
-    points: Point[]
-  }[] = []
+    claims: Claim[]
+  }
+  const groups: Group[] = []
+  let allTiersValid = true
   const owners = marks.map(({ x, y, isAlwaysInvalid }) => {
     if (isAlwaysInvalid) return
+    if (x.lines.includes(0) || y.lines.includes(0)) allTiersValid = false
     const axes = new Map([
       [x.keys, x.lines.length],
       [y.keys, y.lines.length],
@@ -389,7 +396,7 @@ function priorityIndex(
       return size <= capacity
     })
     if (!group) {
-      group = { size: 1, axes: new Map(), states: [], points: [] }
+      group = { size: 1, axes: new Map(), states: [], claims: [] }
       groups.push(group)
     }
     for (const [key, count] of axes) {
@@ -400,7 +407,21 @@ function priorityIndex(
     return group
   })
 
-  for (const group of groups) {
+  const register = (states: Selection[], { point, mark: { x, y } }: Claim) => {
+    for (const { tiers, rows } of states) {
+      const col = x.lines[tiers.get(x.keys)!]
+      const row = y.lines[tiers.get(y.keys)!]
+      if (!col || !row) continue
+      const columns = rows.get(row) ?? new Map<number, Point>()
+      if (!columns.has(col)) columns.set(col, point)
+      rows.set(row, columns)
+    }
+  }
+
+  // Most groups with independent thresholds are only compared directly.
+  // Build their index on the first search and replay earlier claims once.
+  const selectionsFor = (group: Group) => {
+    if (group.states.length) return group.states
     group.states = [{ tiers: new Map(), rows: new Map() }]
     for (const [key, count] of group.axes) {
       group.states = group.states.flatMap(({ tiers }) =>
@@ -410,22 +431,27 @@ function priorityIndex(
         })),
       )
     }
+    for (const claim of group.claims) register(group.states, claim)
+    return group.states
   }
 
   const candidatesFor = (x: TierAxis, y: TierAxis) => {
     const candidates = new Set<Point>()
     for (const group of groups) {
+      if (!group.claims.length) continue
       // Bound the search across unrelated breakpoints too. Beyond one
       // full x/y selection table, compare the rendered points directly.
       const visits =
         group.size *
         (group.axes.has(x.keys) ? 1 : x.lines.length) *
         (group.axes.has(y.keys) ? 1 : y.lines.length)
-      if (visits > capacity) {
-        for (const point of group.points) candidates.add(point)
+      // A single prior point needs no index unless some selections
+      // can exclude it because a coordinate is invalid.
+      if (visits > capacity || (allTiersValid && group.claims.length === 1)) {
+        for (const { point } of group.claims) candidates.add(point)
         continue
       }
-      for (const { tiers, rows } of group.states) {
+      for (const { tiers, rows } of selectionsFor(group)) {
         if (!rows.size) continue
         const options = ({ keys, lines }: TierAxis) => {
           const index = tiers.get(keys)
@@ -443,17 +469,10 @@ function priorityIndex(
   }
 
   const claim = (index: number, point: Point) => {
-    const { x, y } = marks[index]
     const group = owners[index]!
-    group.points.push(point)
-    for (const { tiers, rows } of group.states) {
-      const col = x.lines[tiers.get(x.keys)!]
-      const row = y.lines[tiers.get(y.keys)!]
-      if (!col || !row) continue
-      const columns = rows.get(row) ?? new Map<number, Point>()
-      if (!columns.has(col)) columns.set(col, point)
-      rows.set(row, columns)
-    }
+    const entry = { point, mark: marks[index] }
+    group.claims.push(entry)
+    if (group.states.length) register(group.states, entry)
   }
   return { candidatesFor, claim }
 }
@@ -559,7 +578,7 @@ function detectStaticCorner(
   return null
 }
 
-function collectDirectGridMarks(
+export function collectDirectGridMarks(
   children: ReactNode,
   mode: GridResponsiveMode,
 ): CollectedMark[] {
@@ -601,15 +620,16 @@ export interface PreparedGridMarks {
  */
 export function prepareGridMarks(
   children: ReactNode,
+  marks: readonly CollectedMark[],
   cornerMarks: CornerMarksFinish | undefined,
   responsive: GridResponsiveMode,
   columns: ResolvedResponsive<number>,
   rows: ResolvedResponsive<number | undefined>,
   cellCount: number,
-  rowCeiling: number,
+  rowEnds: ReadonlySet<number> | undefined,
   hasOpaqueChildren: boolean,
+  rowAnchor?: (line: number) => string | undefined,
 ): PreparedGridMarks {
-  const marks = collectDirectGridMarks(children, responsive)
   if (marks.length === 0) {
     return {
       renderedChildren: children,
@@ -708,15 +728,19 @@ export function prepareGridMarks(
     if (followsEnd && cellCount > 0) {
       candidates.add(last + 1)
       if (axis === "x" && cellCount >= last) candidates.add(cellCount + 1)
-      if (axis === "y") {
-        const row = rowCeiling || Math.ceil(cellCount / columns.base)
-        if (row >= last) candidates.add(row + 1)
+      if (axis === "y" && rowEnds) {
+        for (const row of rowEnds) {
+          if (row >= last) candidates.add(row + 1)
+        }
       }
     }
     if (!candidates.size) return "0px"
     const size = axis === "x" ? "inline" : "block"
-    const remaining = (line: number | string) =>
-      `anchor-size(${lineAnchor(line)} ${size})`
+    const remaining = (line: number | string) => {
+      const shared =
+        axis === "y" && typeof line === "number" ? rowAnchor?.(line) : undefined
+      return `anchor-size(${shared ?? lineAnchor(line)} ${size})`
+    }
     const terms = Array.from(
       candidates,
       (line) => `${remaining(line + 1)} - ${remaining(line)}`,

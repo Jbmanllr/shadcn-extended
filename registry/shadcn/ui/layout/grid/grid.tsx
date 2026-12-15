@@ -1,6 +1,7 @@
 import {
   cloneElement,
   createElement,
+  Fragment,
   type CSSProperties,
   type ReactElement,
 } from "react"
@@ -33,17 +34,15 @@ import {
   type GridCellCutAssignment,
 } from "@/components/ui/shadcn-extended/grid-clipping"
 import {
-  buildTierGeometrySignature,
   collectGridDeclarations,
-  estimateGridRowCeiling,
   mapDirectTree,
-  resolveCellsAtTier,
 } from "@/components/ui/shadcn-extended/grid-geometry"
 import {
   GridGuidesLayer,
-  gridRowProbes,
+  planGridRows,
 } from "@/components/ui/shadcn-extended/grid-guides"
 import {
+  collectDirectGridMarks,
   GridMark,
   prepareGridMarks,
   type GridMarkCoord,
@@ -278,100 +277,26 @@ export function Grid<
   const verticalLineCount = showVertical
     ? Math.max(0, declarations.maxCols - 1)
     : 0
-  const needsRowCeiling =
-    showHorizontal || (segVertical && verticalLineCount > 0)
-
-  let rowCeiling = 0
-  let extraSlots = 0
-  let countAutoRows = false
-  if (needsRowCeiling) {
-    if (declarations.declaredModeTiers.length === 0) {
-      const baseCells = resolveCellsAtTier(
-        declarations.cells,
-        resolvedColumns.base,
-        "base",
-        orderedModeKeys,
-      )
-      const estimate = estimateGridRowCeiling(
-        resolvedColumns.base,
-        resolvedRows.base,
-        baseCells,
-      )
-      rowCeiling = estimate.ceiling
-      extraSlots = estimate.extraSlots
-    } else {
-      const evaluatedGeometries = new Set<string>()
-      countAutoRows = !declarations.hasOpaqueChildren
-      const allTiers: readonly string[] = [
-        "base",
-        ...declarations.declaredModeTiers,
-      ]
-      for (let t = 0; t < allTiers.length; t += 1) {
-        const tier = allTiers[t]!
-        const colsAtTier = resolveCascadeAtTier(
-          resolvedColumns,
-          tier,
-          orderedModeKeys,
-        )
-        const rowsAtTier = resolveCascadeAtTier(
-          resolvedRows,
-          tier,
-          orderedModeKeys,
-        )
-        const cellsAtTier = resolveCellsAtTier(
-          declarations.cells,
-          colsAtTier,
-          tier,
-          orderedModeKeys,
-        )
-        const signature = buildTierGeometrySignature(
-          colsAtTier,
-          rowsAtTier,
-          cellsAtTier,
-        )
-        if (evaluatedGeometries.has(signature)) {
-          continue
-        }
-        evaluatedGeometries.add(signature)
-        const { ceiling: tierRows, autoSingles } = estimateGridRowCeiling(
-          colsAtTier,
-          rowsAtTier,
-          cellsAtTier,
-        )
-        countAutoRows &&= autoSingles === true
-        if (tierRows > rowCeiling) {
-          rowCeiling = tierRows
-        }
-      }
-    }
-  }
-  // An opaque group can declare its maximum without changing track sizing
-  // or telling marks that a line is guaranteed to exist.
-  const declaredGuideRows = resolveGridGuideRows(guideRows)
-  const hinted =
-    needsRowCeiling &&
-    declarations.hasOpaqueChildren &&
-    declaredGuideRows !== undefined
-  const guideRowCount = hinted
-    ? Math.max(rowCeiling, declaredGuideRows)
-    : rowCeiling
-  const probes =
-    hinted && guideRowCount > 1 ? gridRowProbes(guideRowCount) : undefined
-  const guardRows = countAutoRows && guideRowCount > 1
-  const horizontalLineCount = showHorizontal
-    ? Math.max(0, guideRowCount - 1)
-    : 0
-
-  const clippingTiers: readonly string[] =
-    declarations.declaredModeTiers.length > 0
-      ? ["base", ...declarations.declaredModeTiers]
-      : ["base"]
+  const marks = collectDirectGridMarks(children, resolvedResponsive)
+  const tiers = ["base", ...declarations.declaredModeTiers]
+  const { rowCount, rowEnds, extraSlots, activeRows, probes, needsFlow } =
+    planGridRows({
+      declarations,
+      columns: resolvedColumns,
+      rows: resolvedRows,
+      orderedModeKeys,
+      tiers,
+      guideRows: resolveGridGuideRows(guideRows),
+      needsGuides: showHorizontal || (segVertical && verticalLineCount > 0),
+      followsEnd: marks.some((mark) => !mark.isAlwaysInvalid && mark.y.hasEnd),
+    })
+  const horizontalLineCount = showHorizontal ? Math.max(0, rowCount - 1) : 0
   const clippingPlan =
     declarations.cutCandidates.length > 0 && (showVertical || showHorizontal)
       ? planGridClipping({
           columns,
           mode: resolvedResponsive,
-          tiers: clippingTiers,
+          tiers,
           showVertical,
           showHorizontal,
           candidates: declarations.cutCandidates,
@@ -381,7 +306,7 @@ export function Grid<
   const verticalIntervalsByLine = clippingPlan.hasVerticalCuts
     ? partitionAxisGuideIntervals(
         clippingPlan.verticalCutsByLine,
-        guideRowCount,
+        rowCount,
         segVertical,
       )
     : EMPTY_INTERVAL_MAP
@@ -393,8 +318,18 @@ export function Grid<
       )
     : EMPTY_INTERVAL_MAP
 
+  const flowGuides = showHorizontal && needsFlow
+  const flowSegments = segVertical && verticalLineCount > 0 && needsFlow
+  const protectCells = flowGuides && !segHorizontal
+  let trailingCells = 0
+  if (protectCells) {
+    while (declarations.cells.at(-1 - trailingCells)?.isDirectCell)
+      trailingCells++
+  }
+  const updatePlacement =
+    declarations.hasOutOfRangeStart || clippingPlan.hasAnyCut
   let cellsProcessedChildren = children
-  if (declarations.hasOutOfRangeStart || clippingPlan.hasAnyCut) {
+  if (updatePlacement || protectCells) {
     let directCellIndex = 0
     cellsProcessedChildren = mapDirectTree(children, (el) => {
       if (el.type !== GridCell) {
@@ -402,32 +337,43 @@ export function Grid<
       }
       const idx = directCellIndex
       directCellIndex += 1
-      return transformDirectCell(
-        el,
-        resolvedResponsive,
-        resolvedColumns,
-        orderedModeKeys,
-        idx,
-        clippingPlan.cellAssignments,
-      )
+      const cell = updatePlacement
+        ? transformDirectCell(
+            el,
+            resolvedResponsive,
+            resolvedColumns,
+            orderedModeKeys,
+            idx,
+            clippingPlan.cellAssignments,
+          )
+        : el
+      // Only cells hidden inside an opaque group can supply the fallback
+      // row anchors. Direct declarations keep their own pseudo-elements.
+      if (!protectCells) return cell
+      const direct = cell as ReactElement<{ className?: string }>
+      return cloneElement(direct, {
+        className: cn(direct.props.className, "_grid-direct"),
+      })
     })
   }
 
   const preparedMarks = prepareGridMarks(
     cellsProcessedChildren,
+    marks,
     resolvedCornerMarks,
     resolvedResponsive,
     resolvedColumns,
     resolvedRows,
     declarations.cells.length,
-    rowCeiling,
+    rowEnds,
     declarations.hasOpaqueChildren,
+    probes?.lineAnchor,
   )
 
-  const needsFlow = declarations.hasOpaqueChildren && !hinted
-  const flowGuides = showHorizontal && needsFlow
-  const flowSegments = segVertical && verticalLineCount > 0 && needsFlow
+  // A detector also needs the native lines for frame priority, even on a
+  // single track. All direct marks, including invalid ones, count separately.
   const needsGutter =
+    declarations.decorationCount > marks.length ||
     flowGuides ||
     verticalLineCount > 0 ||
     horizontalLineCount > 0 ||
@@ -438,10 +384,10 @@ export function Grid<
         key: "grid-gutter",
         "aria-hidden": "true",
         "data-grid-gutter":
-          probes || guardRows
-            ? "rows"
-            : flowGuides && !segHorizontal
-              ? "flow"
+          flowGuides && !segHorizontal
+            ? "flow"
+            : probes || activeRows
+              ? "rows"
               : "",
         children: probes?.nodes,
       })
@@ -491,25 +437,31 @@ export function Grid<
     verticalLineCount,
     horizontalLineCount,
     columnTrackCount: declarations.maxCols,
-    rowTrackCount: guideRowCount,
+    rowTrackCount: rowCount,
     segVertical,
     segHorizontal,
     probeRows: probes !== undefined,
     flowGuides,
     flowSegments,
+    trailingRows: trailingCells
+      ? Math.ceil(
+          trailingCells /
+            Math.min(
+              resolvedColumns.base,
+              ...Object.values(resolvedColumns.tiers),
+            ),
+        )
+      : 0,
     verticalIntervalsByLine,
     horizontalIntervalsByLine,
   })
 
-  // Bound the candidates by the active CSS columns. Hidden cells can
-  // reduce this count further, so keep the size checks on each guide.
-  if (guardRows) {
-    gridVars["--_g-rows"] =
-      `max(var(--_grid-rows, 0), round(up, ${declarations.cells.length} / var(--_grid-cols)))`
-  }
-  if (flowSegments) gridVars["--_g-first-extra"] = String(rowCeiling + 1)
-  if (flowGuides && !segHorizontal)
-    gridVars["--_g-flow-row"] = String(rowCeiling)
+  if (activeRows) gridVars["--_g-rows"] = activeRows
+  if (trailingCells)
+    gridVars["--_g-before-tail"] =
+      `max(var(--_g-flow-row), round(up, (sibling-count() - var(--_g-decorations) - ${trailingCells}) / var(--_grid-cols)))`
+  if (flowSegments) gridVars["--_g-first-extra"] = String(rowCount + 1)
+  if (flowGuides && !segHorizontal) gridVars["--_g-flow-row"] = String(rowCount)
   if (flowGuides || flowSegments || preparedMarks.needsDecorationCount) {
     // Convert the DOM sibling count to occupied slots. Only elements
     // count as siblings, even when text or a span fills extra slots.
@@ -561,7 +513,8 @@ export function Grid<
     },
     gutterNode,
     markProbesNode,
-    ...childArgs,
+    // Keep the guide layer mounted as keyed marks enter or leave the list.
+    createElement(Fragment, null, ...childArgs),
     decorationNodes,
     preparedMarks.cornerMarksNode,
   )

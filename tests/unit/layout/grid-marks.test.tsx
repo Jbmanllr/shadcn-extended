@@ -196,6 +196,82 @@ describe("GridMark SSR contract, types, validation, and priority wiring", () => 
     expect(full.total - diagonal.total).toBe(90)
   })
 
+  it("does not probe every empty row before an isolated cell with guides off", () => {
+    const probes = (rowStart: number) =>
+      measureMarkupElements(
+        renderToStaticMarkup(
+          <Grid columns={2} guides={false}>
+            <GridCell colStart={1} rowStart={rowStart} />
+            <GridMark x={1} y="end" />
+          </Grid>,
+        ),
+      ).markProbes
+    expect(probes(1000)).toEqual(probes(10))
+  })
+
+  it("scales end probes with possible boundaries instead of the height of two equal spans", () => {
+    const probes = (span: number) =>
+      measureMarkupElements(
+        renderToStaticMarkup(
+          <Grid columns={1} guides={false}>
+            <GridCell rowSpan={span} />
+            <GridCell rowSpan={span} />
+            <GridMark x={1} y="end" />
+          </Grid>,
+        ),
+      ).markProbes
+    expect(probes(1000)).toEqual(probes(10))
+  })
+
+  it("ignores an unused guide hint when placing an end mark after grouped cells", () => {
+    function Group() {
+      return (
+        <>
+          <GridCell />
+          <GridCell />
+        </>
+      )
+    }
+    const renderGroup = (guideRows?: number) =>
+      renderToStaticMarkup(
+        <Grid columns={2} guides={false} guideRows={guideRows}>
+          <Group />
+          <GridMark x={1} y="end" />
+        </Grid>,
+      )
+    expect(renderGroup(1000).length).toBe(renderGroup().length)
+  })
+
+  it("checks a single end for a stack of visible full-width cells", () => {
+    const probes = (count: number) =>
+      measureMarkupElements(
+        renderToStaticMarkup(
+          <Grid columns={2} guides={false}>
+            {Array.from({ length: count }, (_, i) => (
+              <GridCell key={i} colSpan={2} rowSpan={2 ** (i + 2)} />
+            ))}
+            <GridMark x={1} y="end" />
+          </Grid>,
+        ),
+      ).markProbes
+    expect(probes(10)).toEqual(probes(2))
+  })
+
+  it("avoids a probe for every subset of tall auto-placed cells", () => {
+    const probes = (count: number) =>
+      measureMarkupElements(
+        renderToStaticMarkup(
+          <Grid columns={2} guides={false}>
+            {Array.from({ length: count }, (_, i) => (
+              <GridCell key={i} rowSpan={2 ** i} />
+            ))}
+            <GridMark x={1} y="end" />
+          </Grid>,
+        ),
+      ).markProbes
+    expect(probes(10)).toBeLessThanOrEqual(probes(5) * 2)
+  })
+
   it("shares moving lines and keeps priority markup proportional as responsive rows fill", () => {
     const renderRows = (count: number) => {
       const html = renderToStaticMarkup(

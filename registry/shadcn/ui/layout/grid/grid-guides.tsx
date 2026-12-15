@@ -1,6 +1,17 @@
 import type { CSSProperties, ReactNode } from "react"
 
+import {
+  resolveCascadeAtTier,
+  type ResolvedResponsive,
+} from "@/components/ui/shadcn-extended/grid-breakpoints"
 import type { GuideLineInterval } from "@/components/ui/shadcn-extended/grid-clipping"
+import {
+  buildTierGeometrySignature,
+  collectRowEnds,
+  estimateGridRowCeiling,
+  resolveCellsAtTier,
+  type GridDeclarationSummary,
+} from "@/components/ui/shadcn-extended/grid-geometry"
 import type { GridAxis } from "@/components/ui/shadcn-extended/grid-types"
 
 type GuideLineStyle = CSSProperties & {
@@ -19,7 +30,7 @@ function rowAnchor(row: number) {
   return `--_g-row-${row}`
 }
 
-export function gridRowProbes(count: number) {
+function gridRowProbes(count: number) {
   // Share each line check across both axes and every segment of its row.
   const variables: Record<string, string> = {}
   const nodes = Array.from({ length: count - 1 }, (_, index) => {
@@ -33,7 +44,118 @@ export function gridRowProbes(count: number) {
     }
     return <span key={row} style={style} />
   })
-  return { variables, nodes }
+  const lineAnchor = (line: number) =>
+    line >= 3 && line <= count + 1 ? rowAnchor(line - 1) : undefined
+  return { variables, nodes, lineAnchor }
+}
+
+interface GridRowInputs {
+  declarations: GridDeclarationSummary
+  columns: ResolvedResponsive<number>
+  rows: ResolvedResponsive<number | undefined>
+  orderedModeKeys: readonly string[]
+  tiers: readonly string[]
+  guideRows: number | undefined
+  needsGuides: boolean
+  followsEnd: boolean
+}
+
+type RowLayout = ReturnType<typeof estimateGridRowCeiling> & {
+  columns: number
+  rows: number | undefined
+}
+
+// A count is safe only when the active CSS tracks identify it uniquely.
+// Otherwise let the native lines decide, even with unused block space.
+function activeRowCount(layouts: RowLayout[], cellCount: number) {
+  if (layouts.every((layout) => layout.rows === layout.ceiling)) {
+    return "var(--_grid-rows)"
+  }
+  if (layouts.every((layout) => layout.autoSingles)) {
+    return `max(var(--_grid-rows, 0), round(up, ${cellCount} / var(--_grid-cols)))`
+  }
+  const byColumns = new Map<number, number>()
+  for (const { columns, ceiling, uncertain } of layouts) {
+    if (
+      uncertain ||
+      (byColumns.has(columns) && byColumns.get(columns) !== ceiling)
+    )
+      return undefined
+    byColumns.set(columns, ceiling)
+  }
+  return Array.from(
+    byColumns,
+    ([cols, count]) =>
+      `${count} * (1 - sign(abs(var(--_grid-cols) - ${cols})))`,
+  ).join(" + ")
+}
+
+export function planGridRows({
+  declarations,
+  columns,
+  rows,
+  orderedModeKeys,
+  tiers,
+  guideRows,
+  needsGuides,
+  followsEnd,
+}: GridRowInputs) {
+  const rowEnds = followsEnd ? new Set<number>() : undefined
+  const hint =
+    needsGuides && declarations.hasOpaqueChildren ? guideRows : undefined
+  let rowCount = hint ?? 0
+  let extraSlots = 0
+  let activeRows: string | undefined
+  let probe = declarations.hasOpaqueChildren || declarations.hasConditionalCells
+  if (needsGuides || rowEnds) {
+    const seen = tiers.length > 1 ? new Set<string>() : undefined
+    const layouts: RowLayout[] = []
+    for (const tier of tiers) {
+      const cols = resolveCascadeAtTier(columns, tier, orderedModeKeys)
+      const explicit = resolveCascadeAtTier(rows, tier, orderedModeKeys)
+      const cells = resolveCellsAtTier(
+        declarations.cells,
+        cols,
+        tier,
+        orderedModeKeys,
+      )
+      if (seen) {
+        const signature = buildTierGeometrySignature(cols, explicit, cells)
+        if (seen.has(signature)) continue
+        seen.add(signature)
+      }
+      const estimate = estimateGridRowCeiling(cols, explicit, cells)
+      rowCount = Math.max(rowCount, estimate.ceiling)
+      if (rowEnds && estimate.ceiling > (explicit ?? 0)) {
+        if (probe || estimate.uncertain)
+          collectRowEnds(rowEnds, cells, estimate.ceiling, cols, explicit)
+        else rowEnds.add(estimate.ceiling)
+      }
+      if (seen) layouts.push({ ...estimate, columns: cols, rows: explicit })
+      else {
+        extraSlots = estimate.extraSlots
+        probe ||= !!estimate.uncertain && estimate.ceiling > (explicit ?? 0)
+      }
+    }
+    if (seen && needsGuides && !probe && rowCount > 1) {
+      activeRows = activeRowCount(layouts, declarations.cells.length)
+      probe = activeRows === undefined
+    }
+  }
+
+  // A hint only prepares candidates. It cannot create a line in CSS.
+  if (rowEnds && hint) {
+    for (let row = 2; row <= hint; row++) rowEnds.add(row)
+  }
+  const needsFlow = declarations.hasOpaqueChildren && hint === undefined
+  const probes =
+    needsGuides &&
+    probe &&
+    rowCount > 1 &&
+    rowCount > (rows.isResponsive ? 0 : (rows.base ?? 0))
+      ? gridRowProbes(rowCount)
+      : undefined
+  return { rowCount, rowEnds, extraSlots, activeRows, probes, needsFlow }
 }
 
 export interface GridGuidesLayerProps {
@@ -46,6 +168,7 @@ export interface GridGuidesLayerProps {
   readonly probeRows: boolean
   readonly flowGuides: boolean
   readonly flowSegments: boolean
+  readonly trailingRows: number
   readonly verticalIntervalsByLine: ReadonlyMap<
     number,
     readonly GuideLineInterval[]
@@ -124,6 +247,7 @@ export function GridGuidesLayer({
   probeRows,
   flowGuides,
   flowSegments,
+  trailingRows,
   verticalIntervalsByLine,
   horizontalIntervalsByLine,
 }: GridGuidesLayerProps): readonly ReactNode[] | null {
@@ -182,6 +306,25 @@ export function GridGuidesLayer({
       segHorizontal ? columnTrackCount : undefined,
       probeRows,
       line > horizontalLineCount + 1,
+    )
+  }
+
+  // When the opaque group paints irregular rows, its anchors stop at the
+  // last grouped cell. Complete the run on native lines from the end.
+  for (let i = 0; i < trailingRows; i++) {
+    const style: GuideLineStyle = {
+      "--_g-line": `calc(var(--_g-flow-rows) - ${i})`,
+      "--_g-row":
+        "min(sign(anchor-size(--_g-boundary block, 0px)), var(--_g-line) - var(--_g-before-tail))",
+    }
+    guides.push(
+      <span
+        key={`tail-${i}`}
+        aria-hidden="true"
+        data-slot="grid-guide"
+        data-axis="horizontal"
+        style={style}
+      />,
     )
   }
 

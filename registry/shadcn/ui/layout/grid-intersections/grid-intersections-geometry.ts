@@ -15,6 +15,8 @@ export interface GridIntersectionExposed {
 export interface DetectedIntersection {
   /** Logical 1-based line key `"${colLine}:${rowLine}"`. */
   readonly key: string
+  /** Other logical lines that meet at this same physical point. */
+  readonly aliases?: readonly string[]
   /** 1-based logical column line index (`1..colCount + 1`). */
   readonly colLine: number
   /** 1-based logical row line index (`1..rowCount + 1`). */
@@ -57,6 +59,8 @@ export interface GridGuideCut {
 export interface GridGeometryInput {
   readonly colTrackSizes: readonly number[]
   readonly rowTrackSizes: readonly number[]
+  readonly columnEnds?: readonly number[]
+  readonly rowEnds?: readonly number[]
   readonly colGap: number
   readonly rowGap: number
   readonly paddingLeft: number
@@ -81,7 +85,15 @@ export interface GridGeometryInput {
   readonly cuts: readonly GridGuideCut[]
 }
 
+// A frame edge and the outermost track can share a line number but be
+// separated by padding or unused space. CornerMarks stay on the box.
+const INLINE_START = 1
+const INLINE_END = 2
+const BLOCK_START = 4
+const BLOCK_END = 8
+
 export interface GridIntersectionSnapshot {
+  readonly detachedEdges: number
   readonly colCount: number
   readonly rowCount: number
   readonly dir: "ltr" | "rtl"
@@ -109,6 +121,53 @@ export function encodeArms(arms: GridIntersectionArms): string {
     (arms.bottom ? "b" : "") +
     (arms.left ? "l" : "")
   )
+}
+
+function coincidentLines(positions: Float64Array, size: number): number[] {
+  // The frame paints inward. A zero-sized outer track can place a guide
+  // on the exact box edge. Merge only that line at the stroke center.
+  const last = positions.length - 1
+  for (let i = 2; i < last; i++) {
+    const pos = positions[i]
+    if (pos === 0) positions[i] = positions[1]
+    else if (pos === size) positions[i] = positions[last]
+  }
+  const aliases: number[] = []
+  for (let i = 2; i < positions.length; i++) {
+    if (positions[i] === positions[i - 1]) aliases[i] = aliases[i - 1] ?? i - 1
+  }
+  return aliases
+}
+
+function trackLines(
+  ends: readonly number[] | undefined,
+  size: number,
+  stops: Float64Array,
+  padding: number,
+  fallbackGap: number,
+  startInset: number,
+  endInset: number,
+) {
+  const count = stops.length
+  const positions = new Float64Array(count + 2)
+  positions[1] = startInset
+  positions[count + 1] = Math.max(0, size - endInset)
+  // Two observations give the start offset and the actual gutter, including
+  // space distributed by alignment. Both axes share the same observations.
+  const measured = ends?.[0] !== undefined && ends[1] !== undefined
+  const gap = measured ? size - ends[0] - ends[1] : fallbackGap
+  const first = measured ? ends[1] - stops[0] : padding
+  const stop = (track: number) =>
+    ends?.[track + 1] ?? first + stops[track] + track * (gap - fallbackGap)
+  for (let line = 2; line <= count; line++) {
+    positions[line] = stop(line - 2) + gap / 2
+  }
+  const last = stop(count - 1)
+  return {
+    positions,
+    detachedStart: Math.abs(first) > startInset + EPS,
+    detachedEnd: Math.abs(size - last) > endInset + EPS,
+  }
 }
 
 function roundCoord(value: number): number {
@@ -222,26 +281,23 @@ export function computeGridIntersections(
       rowCount,
       dir: input.dir,
       points: [],
+      detachedEdges: 0,
       signature: `${colCount}x${rowCount}:${input.dir}:`,
     }
   }
 
-  const colTrackStarts = new Float64Array(colCount)
   const colTrackEnds = new Float64Array(colCount)
   let cursor = 0
   for (let c = 0; c < colCount; c += 1) {
-    colTrackStarts[c] = cursor
     cursor += input.colTrackSizes[c]
     colTrackEnds[c] = cursor
     cursor += input.colGap
   }
   const contentWidth = colTrackEnds[colCount - 1]
 
-  const rowTrackStarts = new Float64Array(rowCount)
   const rowTrackEnds = new Float64Array(rowCount)
   cursor = 0
   for (let r = 0; r < rowCount; r += 1) {
-    rowTrackStarts[r] = cursor
     cursor += input.rowTrackSizes[r] ?? input.boxHeight
     rowTrackEnds[r] = cursor
     cursor += input.rowGap
@@ -280,21 +336,31 @@ export function computeGridIntersections(
   const beInset = frameBEActive ? halfFrame : 0
 
   // 1-based logical line positions along inline [0..boxW] and block [0..boxH].
-  const inlinePos = new Float64Array(colCount + 2)
-  inlinePos[1] = isInset
-  for (let c = 2; c <= colCount; c += 1) {
-    inlinePos[c] =
-      inlineStartPad + (colTrackEnds[c - 2] + colTrackStarts[c - 1]) / 2
-  }
-  inlinePos[colCount + 1] = Math.max(0, boxW - ieInset)
-
-  const blockPos = new Float64Array(rowCount + 2)
-  blockPos[1] = bsInset
-  for (let r = 2; r <= rowCount; r += 1) {
-    blockPos[r] =
-      input.paddingTop + (rowTrackEnds[r - 2] + rowTrackStarts[r - 1]) / 2
-  }
-  blockPos[rowCount + 1] = Math.max(0, boxH - beInset)
+  const inline = trackLines(
+    input.columnEnds,
+    boxW,
+    colTrackEnds,
+    inlineStartPad,
+    input.colGap,
+    isInset,
+    ieInset,
+  )
+  const block = trackLines(
+    input.rowEnds,
+    boxH,
+    rowTrackEnds,
+    input.paddingTop,
+    input.rowGap,
+    bsInset,
+    beInset,
+  )
+  const inlinePos = inline.positions
+  const blockPos = block.positions
+  const detachedEdges =
+    (inline.detachedStart ? INLINE_START : 0) |
+    (inline.detachedEnd ? INLINE_END : 0) |
+    (block.detachedStart ? BLOCK_START : 0) |
+    (block.detachedEnd ? BLOCK_END : 0)
 
   // The guide intervals are already partitioned. A collapsed interval
   // removes just the corresponding run of arms on its own line.
@@ -318,31 +384,35 @@ export function computeGridIntersections(
   const rowWidth = colCount + 2
   const vertexArms = new Uint8Array((rowCount + 2) * rowWidth)
 
+  // Merge arms before checking eligibility. A crossing split across a
+  // zero-size track can otherwise become two distinct T junctions.
+  const columns = coincidentLines(inlinePos, boxW)
+  const rows = coincidentLines(blockPos, boxH)
   const markArm = (colLine: number, rowLine: number, bit: number): void => {
-    vertexArms[rowLine * rowWidth + colLine] |= bit
+    const column = columns[colLine] ?? colLine
+    const row = rows[rowLine] ?? rowLine
+    vertexArms[row * rowWidth + column] |= bit
   }
 
   // 1. Frame edges (never clipped or inset-trimmed)
-  if (frameBSActive) {
-    for (let c = 1; c <= colCount; c += 1) {
+  for (let c = 1; c <= colCount; c++) {
+    if (columns[c + 1]) continue
+    if (frameBSActive) {
       markArm(c, 1, 8)
       markArm(c + 1, 1, 4)
     }
-  }
-  if (frameBEActive) {
-    for (let c = 1; c <= colCount; c += 1) {
+    if (frameBEActive) {
       markArm(c, rowCount + 1, 8)
       markArm(c + 1, rowCount + 1, 4)
     }
   }
-  if (frameISActive) {
-    for (let r = 1; r <= rowCount; r += 1) {
+  for (let r = 1; r <= rowCount; r++) {
+    if (rows[r + 1]) continue
+    if (frameISActive) {
       markArm(1, r, 2)
       markArm(1, r + 1, 1)
     }
-  }
-  if (frameIEActive) {
-    for (let r = 1; r <= rowCount; r += 1) {
+    if (frameIEActive) {
       markArm(colCount + 1, r, 2)
       markArm(colCount + 1, r + 1, 1)
     }
@@ -458,7 +528,22 @@ export function computeGridIntersections(
     }
   }
 
+  const aliases = new Map<number, string[]>()
+  if (columns.length || rows.length) {
+    for (let r = 1; r <= rowCount + 1; r++) {
+      for (let c = 1; c <= colCount + 1; c++) {
+        if (!columns[c] && !rows[r]) continue
+        const index = (rows[r] ?? r) * rowWidth + (columns[c] ?? c)
+        const keys = aliases.get(index) ?? []
+        keys.push(`${c}:${r}`)
+        aliases.set(index, keys)
+      }
+    }
+  }
+
   // 4. Collect eligible intersections in deterministic row-major order.
+  const lastColumn = columns[colCount + 1] ?? colCount + 1
+  const lastRow = rows[rowCount + 1] ?? rowCount + 1
   const points: DetectedIntersection[] = []
   const sigParts: string[] = [
     `${colCount}x${input.rowTrackSizes.length}:${input.dir}`,
@@ -482,12 +567,12 @@ export function computeGridIntersections(
 
       const exposed: GridIntersectionExposed = {
         top: rowLine === 1 && bottom,
-        bottom: rowLine === rowCount + 1 && top,
+        bottom: rowLine === lastRow && top,
         left:
-          (input.dir === "ltr" ? colLine === 1 : colLine === colCount + 1) &&
+          (input.dir === "ltr" ? colLine === 1 : colLine === lastColumn) &&
           right,
         right:
-          (input.dir === "ltr" ? colLine === colCount + 1 : colLine === 1) &&
+          (input.dir === "ltr" ? colLine === lastColumn : colLine === 1) &&
           left,
       }
 
@@ -495,8 +580,11 @@ export function computeGridIntersections(
         input.dir === "ltr" ? inlinePos[colLine] : boxW - inlinePos[colLine],
       )
       const key = `${colLine}:${rowLine}`
+      const otherKeys = aliases.get(rowLine * rowWidth + colLine)
+      if (otherKeys) sigParts.push(otherKeys.join(","))
       points.push({
         key,
+        aliases: otherKeys,
         colLine,
         rowLine,
         x: physX,
@@ -513,6 +601,7 @@ export function computeGridIntersections(
   return {
     colCount,
     rowCount: input.rowTrackSizes.length,
+    detachedEdges,
     dir: input.dir,
     points,
     signature: sigParts.join("|"),
@@ -592,6 +681,7 @@ export function resolveReservedIntersections(
   colCount: number,
   rowCount: number,
   selectTier?: SelectMarkTier,
+  detachedEdges = 0,
 ): ReadonlySet<string> {
   const reserved = new Set<string>()
   if (colCount === 0) return reserved
@@ -608,7 +698,15 @@ export function resolveReservedIntersections(
     if (child.getAttribute("data-slot") !== "grid-mark") continue
     const x = resolveMarkAxis(child, "x", maxColLine, mode, selectTier)
     const y = resolveMarkAxis(child, "y", rowCount + 1, mode, selectTier)
-    if (x !== null && y !== null) reserved.add(`${x}:${y}`)
+    if (x === null || y === null) continue
+    if (
+      (x === 1 && detachedEdges & INLINE_START) ||
+      (x === maxColLine && detachedEdges & INLINE_END) ||
+      (y === 1 && detachedEdges & BLOCK_START) ||
+      (y === maxRowLine && detachedEdges & BLOCK_END)
+    )
+      continue
+    reserved.add(`${x}:${y}`)
   }
 
   // 2. CornerMarks (all 4 corners reserved whenever cornerMarks is enabled,

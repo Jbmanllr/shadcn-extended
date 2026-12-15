@@ -255,6 +255,54 @@ describe("GridIntersections SSR markup, decoration seam, and 28-guide stability"
 })
 
 describe("GridIntersections geometry engine, insets, clipping, finishes, and priority", () => {
+  it("keeps exposed arms when a guide meets the center of the frame", () => {
+    const { points } = computeGridIntersections(
+      make3x2Geometry({
+        colTrackSizes: [299, 1],
+        frameWidth: 2,
+      }),
+    )
+    expect(points).toHaveLength(6)
+    const right = points.filter(({ x }) => x === 299)
+    expect(right.map(({ arms }) => arms.right)).toEqual([false, false, false])
+    expect(right.every(({ exposed }) => exposed.right)).toBe(true)
+    for (const finish of ["crop", "extend"] as const) {
+      expect(filterMarksForFinish(points, new Set(), finish)).toHaveLength(6)
+    }
+    expect(
+      filterMarksForFinish(points, new Set(["3:2"]), "brackets"),
+    ).toHaveLength(5)
+  })
+
+  it("keeps a guide distinct from a wide frame crossing its track", () => {
+    const { points } = computeGridIntersections(
+      make3x2Geometry({
+        colTrackSizes: [295, 5],
+        frameWidth: 24,
+      }),
+    )
+    expect(
+      points.filter(({ rowLine }) => rowLine === 1).map(({ x }) => x),
+    ).toEqual([12, 295, 288])
+  })
+
+  it("merges a zero-sized last track into the frame before counting arms", () => {
+    const { points } = computeGridIntersections(
+      make3x2Geometry({
+        rowTrackSizes: [80, 80, 0],
+      }),
+    )
+    expect(points).toHaveLength(12)
+    const bottom = points.filter(({ y }) => y === 159.5)
+    expect(bottom).toHaveLength(4)
+    expect(
+      bottom.every(({ arms, exposed }) => !arms.bottom && exposed.bottom),
+    ).toBe(true)
+    expect(filterMarksForFinish(points, new Set(["2:4"]), "dots")).toHaveLength(
+      11,
+    )
+  })
+
   it("computes 12/6/4/2 across frame modes, 12/8/6/4 across guide axes, 8 with top edge hidden, and 12 with zero opacity", () => {
     expect(
       computeGridIntersections(make3x2Geometry({ frame: "all" })).points,

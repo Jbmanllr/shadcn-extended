@@ -114,6 +114,135 @@ function buildScriptsDisabledMarkSrcDoc(): string {
 }
 
 describe("GridMark browser runtime", () => {
+  it("keeps end at the last native line across span, guide and visibility changes", async () => {
+    const sample = (guides: boolean) => (
+      <div data-testid="flow" style={{ width: 350 }}>
+        <Grid
+          columns={2}
+          guides={guides}
+          style={{ height: 320, gridAutoRows: "40px" }}
+        >
+          <GridCell rowSpan={5} />
+          <GridCell />
+          <GridCell />
+          <GridMark x={1} y="end" data-testid="tall-end" />
+        </Grid>
+        <Grid
+          columns={2}
+          guides={guides}
+          style={{ height: 300, gap: 12, gridAutoRows: "40px" }}
+        >
+          {Array.from({ length: 4 }, (_, i) => (
+            <GridCell key={i} colSpan={{ base: 1, md: 2 }} />
+          ))}
+          <GridMark x={1} y="end" data-testid="span-end" />
+        </Grid>
+      </div>
+    )
+    const screen = await render(sample(false))
+    for (const guides of [false, true, false]) {
+      await screen.rerender(sample(guides))
+      const flow = screen.getByTestId("flow").element() as HTMLElement
+      const tall = flow.firstElementChild!
+      const grid = flow.querySelectorAll('[data-slot="grid"]')[1]
+      const end = (id: string, host: Element) =>
+        centerOf(screen.getByTestId(id).element()).y -
+        host.getBoundingClientRect().top
+      expect.soft(end("tall-end", tall)).toBe(200)
+      for (const width of [447, 448, 449, 448, 447]) {
+        flow.style.width = width + "px"
+        expect.soft(end("span-end", grid)).toBe(width < 448 ? 92 : 196)
+      }
+    }
+  })
+
+  it("keeps end on the accumulated visible spans when a later row is hidden", async () => {
+    const sample = (guides: boolean, extra: boolean) => (
+      <Grid
+        columns={1}
+        guides={guides}
+        style={{ height: 200, gridAutoRows: "10px" }}
+      >
+        <GridCell rowSpan={3} />
+        <GridCell data-testid="last-cell" rowSpan={3} />
+        <GridCell rowStart={10} style={{ display: "none" }} />
+        <GridMark x={1} y="end" data-testid="last-mark" />
+        {extra && <GridMark x={2} y={7} />}
+      </Grid>
+    )
+    const view = await render(sample(false, false))
+    for (const guides of [false, true]) {
+      for (const extra of [false, true, false]) {
+        await view.rerender(sample(guides, extra))
+        const last = view
+          .getByTestId("last-cell")
+          .element()
+          .getBoundingClientRect()
+        expect
+          .soft(centerOf(view.getByTestId("last-mark").element()).y)
+          .toBe(last.bottom)
+      }
+    }
+  })
+
+  it("checks a one-row cursor advance between tall cells pinned to different columns", async () => {
+    const view = await render(
+      <Grid
+        columns={2}
+        guides={false}
+        style={{ height: 200, gridAutoRows: "10px" }}
+      >
+        <GridCell colStart={2} rowSpan={5} />
+        <GridCell colStart={1} rowSpan={5} style={{ height: 5 }} />
+        <GridMark x={1} y="end" data-testid="shifted" />
+      </Grid>,
+    )
+    const mark = view.getByTestId("shifted").element()
+    expect(
+      centerOf(mark).y - mark.parentElement!.getBoundingClientRect().top,
+    ).toBe(60)
+  })
+
+  it("uses native lines for tall stacks even when content is shorter than its span", async () => {
+    function Group() {
+      return (
+        <>
+          <GridCell />
+          <GridCell />
+        </>
+      )
+    }
+    const view = await render(
+      <>
+        {[1, 2].map((columns) => (
+          <Grid
+            key={columns}
+            columns={columns}
+            guides={false}
+            style={{ height: 500, gridAutoRows: "10px", rowGap: 2 }}
+          >
+            {Array.from({ length: 5 }, (_, i) => (
+              <GridCell key={i} rowSpan={2 ** i} style={{ height: 2 }} />
+            ))}
+            <Group />
+            <GridMark x={1} y="end" data-testid={`tall-${columns}`} />
+          </Grid>
+        ))}
+      </>,
+    )
+    for (const [columns, expected] of [
+      [1, 394],
+      [2, 250],
+    ]) {
+      const mark = view.getByTestId(`tall-${columns}`).element()
+      expect
+        .soft(
+          centerOf(mark).y - mark.parentElement!.getBoundingClientRect().top,
+        )
+        .toBe(expected)
+    }
+  })
+
   it("follows the last implicit row when a component returns several cells with spare block space", async () => {
     function Cards() {
       return Array.from({ length: 5 }, (_, i) => (
