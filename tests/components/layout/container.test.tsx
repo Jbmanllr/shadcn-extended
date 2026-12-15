@@ -33,8 +33,7 @@ import {
   validateHtmlTreeSeparatelyFromAxe,
 } from "../../setup/layout/page-edges"
 import {
-  captureFramePixels,
-  countVividRedPixelsInRect,
+  captureCornerPaint,
   readCdpLayoutCount,
 } from "../../setup/layout/paint"
 import { createLayoutRuntimeCounter } from "../../setup/layout-runtime-counter"
@@ -870,63 +869,17 @@ describe("Container browser runtime", () => {
     expect(frameWin.__CONTAINER_SCRIPT_RAN).toBeUndefined()
 
     const verifyPaintedAtCurrentDpr = async (expectedDpr?: number) => {
-      const frameImg = await captureFramePixels(iframe)
-      const frameRect = iframe.getBoundingClientRect()
-      const dpr = frameImg.width / frameRect.width
+      const { dpr, redPixels, cornerHits, paddedBoxHits } =
+        await captureCornerPaint(iframe)
       if (expectedDpr !== undefined) {
         expect(Math.round(dpr)).toBe(expectedDpr)
       }
-
-      const patchSize = 18
-      const cornerHits = (rect: DOMRect) => ({
-        tl: countVividRedPixelsInRect(
-          frameImg,
-          dpr,
-          rect.left,
-          rect.top,
-          patchSize,
-          patchSize,
-        ),
-        tr: countVividRedPixelsInRect(
-          frameImg,
-          dpr,
-          rect.right - patchSize,
-          rect.top,
-          patchSize,
-          patchSize,
-        ),
-        bl: countVividRedPixelsInRect(
-          frameImg,
-          dpr,
-          rect.left,
-          rect.bottom - patchSize,
-          patchSize,
-          patchSize,
-        ),
-        br: countVividRedPixelsInRect(
-          frameImg,
-          dpr,
-          rect.right - patchSize,
-          rect.bottom - patchSize,
-          patchSize,
-          patchSize,
-        ),
-      })
 
       // Plain Container paints zero red corner pixels
       const plainRect = frameDoc
         .getElementById("plain-container")!
         .getBoundingClientRect()
-      expect(
-        countVividRedPixelsInRect(
-          frameImg,
-          dpr,
-          plainRect.left - 18,
-          plainRect.top - 18,
-          plainRect.width + 36,
-          plainRect.height + 36,
-        ),
-      ).toBe(0)
+      expect(paddedBoxHits(plainRect)).toBe(0)
 
       // Standalone crosshair vs Container crosshair paint matching corners
       const standaloneHits = cornerHits(
@@ -966,14 +919,7 @@ describe("Container browser runtime", () => {
         .getElementById("opaque-join-sibling")!
         .getBoundingClientRect()
       expect(
-        countVividRedPixelsInRect(
-          frameImg,
-          dpr,
-          siblingRect.left + 2,
-          siblingRect.top - 2,
-          10,
-          10,
-        ),
+        redPixels(siblingRect.left + 2, siblingRect.top - 2, 10, 10),
       ).toBeGreaterThan(0)
 
       // LTR suppresses top-right; RTL suppresses top-left

@@ -19,8 +19,7 @@ import {
   supportsCdp,
 } from "../../setup/browser-helpers"
 import {
-  captureFramePixels,
-  countVividRedPixelsInRect,
+  captureCornerPaint,
   readCdpLayoutCount,
 } from "../../setup/layout/paint"
 import { createLayoutRuntimeCounter } from "../../setup/layout-runtime-counter"
@@ -608,63 +607,17 @@ describe("CornerMarks runtime and parity", () => {
     expect(frameWin.__CORNER_MARKS_SCRIPT_RAN).toBeUndefined()
 
     const verifyPixelsAtCurrentDpr = async (expectedDpr?: number) => {
-      const frameImg = await captureFramePixels(iframe!)
-      const frameRect = iframe!.getBoundingClientRect()
-      const dpr = frameImg.width / frameRect.width
+      const { dpr, redPixels, cornerHits, paddedBoxHits } =
+        await captureCornerPaint(iframe!)
       if (expectedDpr !== undefined) {
         expect(Math.round(dpr)).toBe(expectedDpr)
       }
-
-      const patchSize = 18
-      const cornerHits = (rect: DOMRect) => ({
-        tl: countVividRedPixelsInRect(
-          frameImg,
-          dpr,
-          rect.left,
-          rect.top,
-          patchSize,
-          patchSize,
-        ),
-        tr: countVividRedPixelsInRect(
-          frameImg,
-          dpr,
-          rect.right - patchSize,
-          rect.top,
-          patchSize,
-          patchSize,
-        ),
-        bl: countVividRedPixelsInRect(
-          frameImg,
-          dpr,
-          rect.left,
-          rect.bottom - patchSize,
-          patchSize,
-          patchSize,
-        ),
-        br: countVividRedPixelsInRect(
-          frameImg,
-          dpr,
-          rect.right - patchSize,
-          rect.bottom - patchSize,
-          patchSize,
-          patchSize,
-        ),
-      })
 
       // Undecorated control paints zero mark pixels across its padded perimeter
       const plainRect = frameDoc
         .getElementById("plain-box")!
         .getBoundingClientRect()
-      expect(
-        countVividRedPixelsInRect(
-          frameImg,
-          dpr,
-          plainRect.left - 18,
-          plainRect.top - 18,
-          plainRect.width + 36,
-          plainRect.height + 36,
-        ),
-      ).toBe(0)
+      expect(paddedBoxHits(plainRect)).toBe(0)
 
       // All five finishes visibly paint all four corners
       for (const finish of CORNER_MARKS_FINISHES) {
@@ -692,25 +645,19 @@ describe("CornerMarks runtime and parity", () => {
       const rightRect = frameDoc
         .getElementById("opaque-join-right")!
         .getBoundingClientRect()
-      const rightTopOverlap = countVividRedPixelsInRect(
-        frameImg,
-        dpr,
+      const rightTopOverlap = redPixels(
         rightRect.left + 2,
         rightRect.top - 2,
         10,
         10,
       )
-      const rightBottomOverlap = countVividRedPixelsInRect(
-        frameImg,
-        dpr,
+      const rightBottomOverlap = redPixels(
         rightRect.left + 2,
         rightRect.bottom - 8,
         10,
         10,
       )
-      const rightCenter = countVividRedPixelsInRect(
-        frameImg,
-        dpr,
+      const rightCenter = redPixels(
         rightRect.left + 24,
         rightRect.top + 10,
         24,
