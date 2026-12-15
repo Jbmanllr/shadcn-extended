@@ -14,7 +14,6 @@ import {
   type GridResponsiveMode,
   type ResolvedResponsive,
 } from "@/components/ui/shadcn-extended/grid-breakpoints"
-import type { GridCutCandidate } from "@/components/ui/shadcn-extended/grid-clipping"
 import {
   GRID_DECORATION_MARKER,
   resolveGridCellSolid,
@@ -40,6 +39,13 @@ export interface GridResponsiveCellDescriptor {
   readonly rowSpan: ResolvedResponsive<number>
   readonly isDirectCell: boolean
   readonly hidden?: boolean
+}
+
+export interface GridCutCandidate {
+  readonly cellIndex: number
+  readonly solid: "both" | "horizontal" | "vertical"
+  readonly missingStart: boolean
+  readonly cell: GridResponsiveCellDescriptor
 }
 
 export interface GridDeclarationSummary {
@@ -203,6 +209,15 @@ export function collectGridDeclarations(
       addModeKeys(rowStart)
       addModeKeys(colSpan)
       addModeKeys(rowSpan)
+      const cell: GridResponsiveCellDescriptor = {
+        colStart,
+        rowStart,
+        colSpan,
+        rowSpan,
+        isDirectCell: true,
+        hidden: !!hidden || style?.display === "none",
+      }
+      cells.push(cell)
       const resolvedSolid = resolveGridCellSolid(props.solid)
       if (resolvedSolid !== undefined) {
         cutCandidates.push({
@@ -210,20 +225,9 @@ export function collectGridDeclarations(
           solid: resolvedSolid,
           missingStart:
             props.colStart === undefined || props.rowStart === undefined,
-          colStart: props.colStart,
-          rowStart: props.rowStart,
-          colSpan: props.colSpan,
-          rowSpan: props.rowSpan,
+          cell,
         })
       }
-      cells.push({
-        colStart,
-        rowStart,
-        colSpan,
-        rowSpan,
-        isDirectCell: true,
-        hidden: !!hidden || style?.display === "none",
-      })
       return
     }
     if (typeof node.type !== "string") {

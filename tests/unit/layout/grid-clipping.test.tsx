@@ -11,6 +11,10 @@ import {
   type GridGuides,
   type GridSolid,
 } from "@/components/ui/shadcn-extended/grid"
+import {
+  resolveResponsiveColumns,
+  resolveResponsiveRows,
+} from "@/components/ui/shadcn-extended/grid-breakpoints"
 import * as gridClipping from "@/components/ui/shadcn-extended/grid-clipping"
 import * as gridGeometry from "@/components/ui/shadcn-extended/grid-geometry"
 
@@ -378,25 +382,62 @@ describe("Grid clipping & segmentedGuides contracts", () => {
     expect(wideHtml).not.toContain("--_cut-h:")
   })
 
+  it("uses the same own starts and invalid-value defaults for placement and clipping", () => {
+    class Starts {
+      get base() {
+        return 2
+      }
+      sm = 1
+      lg = 0
+    }
+
+    const warnings = vi.spyOn(console, "warn").mockImplementation(() => {})
+    try {
+      const html = renderToStaticMarkup(
+        <Grid columns={3} rows={{ base: 1, md: 2 }}>
+          <GridCell colStart={new Starts()} rowStart={1} colSpan={2} solid />
+        </Grid>,
+      )
+      expect(warnings).toHaveBeenCalledTimes(2)
+      expect(html).toContain("--_cvt-base:none")
+      expect(html).toContain("--_cv-sm:--_cv-1-3-1-2")
+      expect(html).not.toContain("--_cvt-md:")
+      expect(html).toContain("--_cvt-lg:none")
+    } finally {
+      warnings.mockRestore()
+    }
+  })
+
   it("resolves responsive Resolution Cascade tiers, inherited starts, tall-to-wide flips, and widest-only eligibility in planGridClipping", () => {
+    function plan(
+      columns: { base: number; sm?: number; md: number },
+      children: ReactNode,
+    ) {
+      const resolved = resolveResponsiveColumns(columns, "container")
+      const declarations = gridGeometry.collectGridDeclarations(
+        children,
+        "container",
+        resolved,
+        resolveResponsiveRows(undefined, "container"),
+        GridCell,
+      )
+      return gridClipping.planGridClipping({
+        columns: resolved,
+        tiers: ["base", ...declarations.declaredModeTiers],
+        showVertical: true,
+        showHorizontal: true,
+        candidates: declarations.cutCandidates,
+      })
+    }
+
     // 1. Inherited rowStart + responsive colStart & columns: B at (3, 1) colSpan=2 across base(1) -> sm(2) -> md(4)
-    const widestOnlyPlan = gridClipping.planGridClipping({
-      columns: { base: 1, sm: 2, md: 4 },
-      tiers: ["base", "sm", "md"],
-      showVertical: true,
-      showHorizontal: true,
-      candidates: [
-        {
-          cellIndex: 1,
-          solid: "both",
-          missingStart: false,
-          colStart: 3,
-          rowStart: { base: 1 },
-          colSpan: 2,
-          rowSpan: 1,
-        },
-      ],
-    })
+    const widestOnlyPlan = plan(
+      { base: 1, sm: 2, md: 4 },
+      <>
+        <GridCell />
+        <GridCell solid colStart={3} rowStart={{ base: 1 }} colSpan={2} />
+      </>,
+    )
     expect(widestOnlyPlan.hasAnyCut).toBe(true)
     expect(widestOnlyPlan.hasVerticalCuts).toBe(true)
     expect(widestOnlyPlan.hasHorizontalCuts).toBe(false)
@@ -407,46 +448,32 @@ describe("Grid clipping & segmentedGuides contracts", () => {
     expect(widestCell?.verticalInactiveTiers).toEqual(["base", "sm"])
 
     // 2. Responsive auto start suspends both cuts at base, inherits numeric rowStart at md
-    const inheritedPlan = gridClipping.planGridClipping({
-      columns: { base: 1, md: 3 },
-      tiers: ["base", "md"],
-      showVertical: true,
-      showHorizontal: true,
-      candidates: [
-        {
-          cellIndex: 0,
-          solid: "both",
-          missingStart: false,
-          colStart: { base: "auto", md: 2 },
-          rowStart: { base: 1 },
-          colSpan: { base: 1, md: 2 },
-          rowSpan: 2,
-        },
-      ],
-    })
+    const inheritedPlan = plan(
+      { base: 1, md: 3 },
+      <GridCell
+        solid
+        colStart={{ base: "auto", md: 2 }}
+        rowStart={{ base: 1 }}
+        colSpan={{ base: 1, md: 2 }}
+        rowSpan={2}
+      />,
+    )
     const inheritedCell = inheritedPlan.cellAssignments.get(0)
     expect(inheritedCell?.solidAttr).toBe("both")
     expect(inheritedCell?.verticalInactiveTiers).toEqual(["base"])
     expect(inheritedCell?.horizontalInactiveTiers).toEqual(["base"])
 
     // 3. Responsive tall-to-wide flip: horizontal at base, vertical at md
-    const flipPlan = gridClipping.planGridClipping({
-      columns: { base: 2, md: 3 },
-      tiers: ["base", "md"],
-      showVertical: true,
-      showHorizontal: true,
-      candidates: [
-        {
-          cellIndex: 0,
-          solid: "both",
-          missingStart: false,
-          colStart: 1,
-          rowStart: 1,
-          colSpan: { base: 1, md: 2 },
-          rowSpan: { base: 2, md: 1 },
-        },
-      ],
-    })
+    const flipPlan = plan(
+      { base: 2, md: 3 },
+      <GridCell
+        solid
+        colStart={1}
+        rowStart={1}
+        colSpan={{ base: 1, md: 2 }}
+        rowSpan={{ base: 2, md: 1 }}
+      />,
+    )
     const flipCell = flipPlan.cellAssignments.get(0)
     expect(flipCell?.solidAttr).toBe("both")
     expect(flipCell?.verticalInactiveTiers).toEqual(["base"])
