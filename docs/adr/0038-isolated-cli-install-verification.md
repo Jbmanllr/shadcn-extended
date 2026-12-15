@@ -1,6 +1,6 @@
 # ADR-0038: Plan isolated CLI file checks once per selected root
 
-Accepted on 2026-12-15 as an amendment to [ADR-0022](0022-shared-path-cost-contracts.md#shared-paths). The [Quality register](../testing.md#planned-isolated-cli-install-limits) lists the pending checks.
+Accepted on 2026-12-15 as an amendment to [ADR-0022](0022-shared-path-cost-contracts.md#shared-paths). The [Quality register](../testing.md#enforced) enforces CLI1–CLI5 at T1.
 
 [ADR-0031](0031-shadcn-extended-ui-namespace.md) permits stock and extended controls to share a filename. In all three Faceted Filter fixtures at `66ce8b96`, either Checkbox file alone satisfied the filename check. The later TypeScript smoke check imports both. Checking placement first lets the verifier identify the missing destination even when the filename exists elsewhere.
 
