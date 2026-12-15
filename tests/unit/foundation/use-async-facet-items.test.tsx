@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { renderToString } from "react-dom/server"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest"
 
 import {
   useAsyncFacetItems,
@@ -51,6 +51,13 @@ function AsyncFacetSsrProbe({
   ) => void
 }) {
   const result = useAsyncFacetItems(options)
+  expectTypeOf(result.status).toEqualTypeOf<AsyncFacetStatus>()
+  expectTypeOf(result.filterProps).toEqualTypeOf<
+    AsyncFacetFilterProps<FacetOption<string>>
+  >()
+  expectTypeOf(options.fetcher)
+    .parameter(0)
+    .toEqualTypeOf<AsyncFacetFetchParams<string>>()
   onResult?.(result)
 
   return (
@@ -205,13 +212,3 @@ describe("useAsyncFacetItems SSR safety (zero server fetches & zero shared state
     expect(committed.loadMoreError).toBeNull()
   })
 })
-
-export type _AsyncFacetContractSmoke = [
-  AsyncFacetPage<FacetOption<string>, string>,
-  AsyncFacetFetchParams<string>,
-  AsyncFacetFetcher<FacetOption<string>, string>,
-  AsyncFacetStatus,
-  UseAsyncFacetItemsOptions<FacetOption<string>, string>,
-  UseAsyncFacetItemsResult<FacetOption<string>, string>,
-  AsyncFacetFilterProps<FacetOption<string>>,
-]

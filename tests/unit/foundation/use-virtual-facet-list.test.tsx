@@ -1,5 +1,5 @@
 import { renderToString } from "react-dom/server"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest"
 
 import {
   useVirtualFacetList,
@@ -53,6 +53,12 @@ describe("useVirtualFacetList SSR and imperative scroll contract", () => {
     ) => void
   }) {
     const result = useVirtualFacetList(options)
+    expectTypeOf(result.virtualRows).items.toEqualTypeOf<
+      VirtualFacetRowEntry<FacetOption<string>>
+    >()
+    expectTypeOf(result.scrollToIndex)
+      .parameter(1)
+      .toEqualTypeOf<VirtualFacetAlign | undefined>()
     onResult?.(result)
 
     return (
@@ -187,11 +193,3 @@ describe("useVirtualFacetList SSR and imperative scroll contract", () => {
     expect(warnSpy).toHaveBeenCalledTimes(2)
   })
 })
-
-export type _VirtualFacetContractSmoke = [
-  VirtualFacetAlign,
-  VirtualFacetRowEntry<FacetOption<string>>,
-  UseVirtualFacetListOptions<FacetOption<string>>,
-  UseVirtualFacetListResult<FacetOption<string>>,
-  typeof renderToString,
-]

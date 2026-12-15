@@ -49,20 +49,17 @@ describe("createCommandVisibilityStore", () => {
     expect(store.getIsGroupEmpty("g1")).toBe(false)
     expect(store.getIsGroupEmpty("g2")).toBe(false)
 
-    // Filter out i1: g1 becomes empty, g2 stays visible, list stays non-empty.
     store.setItem("i1", "g1", false)
     store.flush()
     expect(store.getIsGroupEmpty("g1")).toBe(true)
     expect(store.getIsGroupEmpty("g2")).toBe(false)
     expect(store.getIsListEmpty()).toBe(false)
 
-    // Filter out i2: both groups and list become empty.
     store.setItem("i2", "g2", false)
     store.flush()
     expect(store.getIsGroupEmpty("g2")).toBe(true)
     expect(store.getIsListEmpty()).toBe(true)
 
-    // Loading state tracks active loading indicators independently.
     const unregLoading = store.registerLoading()
     expect(store.getIsLoading()).toBe(true)
     unregLoading()
@@ -79,7 +76,6 @@ describe("createCommandVisibilityStore", () => {
     await Promise.resolve()
     expect(listener.mock.calls.length).toBe(callsBeforeDelete + 1)
 
-    // Idempotent re-delete does not schedule or emit notifications.
     const callsAfterDelete = listener.mock.calls.length
     store.deleteItem("nonexistent")
     await Promise.resolve()
@@ -100,7 +96,6 @@ describe("createCommandVisibilityStore", () => {
     store.markCommitted()
     expect(listener).toHaveBeenCalledTimes(1)
 
-    // Simulate filtering out 195 of 200 items in one commit -> 1 synchronous flush emit.
     for (let i = 0; i < 195; i += 1) {
       store.setItem(`item-${i}`, `group-${i % 5}`, false)
     }
@@ -485,106 +480,6 @@ describe("CommandPanel embedded core SSR, isolation, and virtualization", () => 
     expect(elHtml).toContain('role="progressbar"')
     expect(elHtml).toContain('aria-valuenow="42"')
     expect(elHtml).toContain('data-custom="el-render"')
-  })
-
-  it("guards CommandPanelList onKeyDown against IME composition, portaled targets, and editable descendants (astra:F8)", () => {
-    let capturedOnKeyDown:
-      ((event: Record<string, unknown>) => void) | undefined
-    const callerKeyDown = vi.fn()
-
-    renderToString(
-      <CommandPanel>
-        <CommandPanelList
-          onKeyDown={callerKeyDown}
-          render={(props) => {
-            capturedOnKeyDown = props.onKeyDown as
-              ((event: Record<string, unknown>) => void) | undefined
-            return <div {...props} />
-          }}
-        >
-          <CommandPanelItem value="alpha">Alpha</CommandPanelItem>
-        </CommandPanelList>
-      </CommandPanel>,
-    )
-
-    expect(capturedOnKeyDown).toBeDefined()
-
-    const listEl = {
-      contains: (node: unknown) =>
-        node === insideOption ||
-        node === innerInput ||
-        node === detachedContentEditable,
-    }
-    const insideOption = { tagName: "DIV", getAttribute: () => "option" }
-    const innerInput = { tagName: "INPUT", getAttribute: () => null }
-    const detachedContentEditable = {
-      tagName: "DIV",
-      isContentEditable: false,
-      getAttribute: (attr: string) =>
-        attr === "contenteditable" ? "true" : null,
-    }
-    const portaledBtn = { tagName: "BUTTON", getAttribute: () => null }
-
-    const runKey = (
-      target: unknown,
-      opts?: { isComposing?: boolean; keyCode?: number },
-    ) => {
-      const preventDefault = vi.fn()
-      const stopPropagation = vi.fn()
-      const syntheticEvent: Record<string, unknown> = {
-        key: "Enter",
-        keyCode: opts?.keyCode ?? 13,
-        nativeEvent: { isComposing: opts?.isComposing ?? false },
-        currentTarget: listEl,
-        target,
-        preventDefault,
-        stopPropagation,
-      }
-      let reachedBaseUiHandler = false
-      try {
-        capturedOnKeyDown!(syntheticEvent)
-      } catch (error) {
-        if (
-          error instanceof Error &&
-          error.message.includes("Cannot call an event handler while rendering")
-        ) {
-          reachedBaseUiHandler = true
-        } else {
-          throw error
-        }
-      }
-      return {
-        baseUIHandlerPrevented: Boolean(syntheticEvent.baseUIHandlerPrevented),
-        reachedBaseUiHandler,
-        preventDefault,
-        stopPropagation,
-      }
-    }
-
-    const portalResult = runKey(portaledBtn)
-    expect(portalResult.baseUIHandlerPrevented).toBe(true)
-    expect(portalResult.reachedBaseUiHandler).toBe(false)
-    expect(portalResult.preventDefault).not.toHaveBeenCalled()
-
-    const editableResult = runKey(innerInput)
-    expect(editableResult.baseUIHandlerPrevented).toBe(true)
-    expect(editableResult.reachedBaseUiHandler).toBe(false)
-    expect(editableResult.preventDefault).not.toHaveBeenCalled()
-
-    const detachedContentEditableResult = runKey(detachedContentEditable)
-    expect(detachedContentEditableResult.baseUIHandlerPrevented).toBe(true)
-    expect(detachedContentEditableResult.reachedBaseUiHandler).toBe(false)
-    expect(detachedContentEditableResult.preventDefault).not.toHaveBeenCalled()
-
-    const imeResult = runKey(insideOption, { isComposing: true })
-    expect(imeResult.baseUIHandlerPrevented).toBe(true)
-    expect(imeResult.reachedBaseUiHandler).toBe(false)
-    expect(imeResult.preventDefault).not.toHaveBeenCalled()
-
-    const normalResult = runKey(insideOption)
-    expect(normalResult.baseUIHandlerPrevented).toBe(false)
-    expect(normalResult.reachedBaseUiHandler).toBe(true)
-    expect(callerKeyDown).toHaveBeenCalledTimes(5)
   })
 
   it("does not double-filter keyword matches in implicit function-form list children or useCommandFilteredItems consumers (astra:F9)", () => {

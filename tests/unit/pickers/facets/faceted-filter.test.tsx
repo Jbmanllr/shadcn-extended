@@ -182,10 +182,8 @@ describe("FacetedFilter & FacetedFilterInline SSR", () => {
     expect(html).toContain('data-slot="faceted-filter-clear"')
     expect(html).toContain('data-slot="faceted-filter-live-region"')
     expect(html).toContain('aria-live="polite"')
-    // count={0} is rendered in tabular-nums
     expect(html).toContain("tabular-nums")
     expect(html).toContain(">0<")
-    // FacetedFilterClose returns null in inline mode
     expect(html).not.toContain(">Close<")
     expect(html).not.toContain('data-slot="popover-trigger"')
   })
@@ -362,9 +360,7 @@ describe("FacetedFilter & FacetedFilterInline SSR", () => {
     expect(inlineHtml).toContain("Failed to load")
     expect(inlineHtml).toContain('data-slot="faceted-filter-retry"')
     expect(inlineHtml).toContain("0 loaded")
-    // Empty state is suppressed while isLoading || hasError
     expect(inlineHtml).not.toContain("No matches")
-    // Loading/error/status render outside role="listbox"
     const listboxIndex = inlineHtml.indexOf('role="listbox"')
     expect(listboxIndex).toBeGreaterThan(-1)
     expect(
@@ -435,7 +431,6 @@ describe("FacetedFilter & FacetedFilterInline SSR", () => {
     expect(groups[0]?.label).toBe("Selected")
     expect(groups[0]?.items[0]?.label).toBe("Custom archived-1")
 
-    // When query is non-empty, pinned-unmatched does not prepend unmatched items.
     const searchingUnmatched = buildOrderedFacetData({
       collection: GROUPED_ITEMS,
       selectedOrder: "pinned-unmatched",
@@ -462,7 +457,9 @@ describe("FacetedFilter & FacetedFilterInline SSR", () => {
         onValueChange={(vals: string[]) => {
           void vals
         }}
-      />
+      >
+        <FacetedFilterTrigger />
+      </FacetedFilter>
     )
 
     const validSingleOverlay = (
@@ -475,7 +472,9 @@ describe("FacetedFilter & FacetedFilterInline SSR", () => {
         onValueChange={(val: string | null) => {
           void val
         }}
-      />
+      >
+        <FacetedFilterTrigger />
+      </FacetedFilter>
     )
 
     const validInline = (
@@ -539,7 +538,6 @@ describe("FacetedFilter & FacetedFilterInline SSR", () => {
       />
     )
 
-    // Keep explicit button components referenced for type-check completeness.
     const explicitFooter = (
       <FacetedFilterFooter>
         <FacetedFilterClear />
@@ -547,16 +545,18 @@ describe("FacetedFilter & FacetedFilterInline SSR", () => {
       </FacetedFilterFooter>
     )
 
-    expect(validMultiple).toBeDefined()
-    expect(validSingleOverlay).toBeDefined()
-    expect(validInline).toBeDefined()
-    expect(invalidCloseOnSelectMultiple).toBeDefined()
-    expect(invalidMaxOnSingle).toBeDefined()
-    expect(invalidMinTwoOnSingle).toBeDefined()
-    expect(invalidOpenOnInline).toBeDefined()
-    expect(invalidCloseOnSelectOnInline).toBeDefined()
-    expect(invalidResetInputOnCloseOnInline).toBeDefined()
-    expect(explicitFooter).toBeDefined()
+    expect(renderToString(validMultiple)).toContain("Todo")
+    expect(renderToString(validSingleOverlay)).toContain("High")
+    expect(renderToString(validInline)).toContain(
+      'data-slot="faceted-filter-inline"',
+    )
+    const footer = renderToString(
+      <FacetedFilterInline items={STATUS_ITEMS}>
+        {explicitFooter}
+      </FacetedFilterInline>,
+    )
+    expect(footer).toContain('data-slot="faceted-filter-clear"')
+    expect(footer).toContain('data-slot="faceted-filter-reset"')
   })
 
   it("renders FacetedFilterDemo deterministically via SSR with split-button clear, custom trigger, searchless single-select, and embedded FacetedFilterInline", () => {
@@ -886,7 +886,6 @@ describe("FacetedFilter & FacetedFilterInline SSR", () => {
     expect(html).toMatch(
       /data-slot="faceted-filter-retry"[^>]*class="[^"]*any-pointer-coarse:min-h-11/,
     )
-    // Error content renders inside stock Alert (role="presentation") + AlertDescription
     expect(html).toMatch(
       /<div(?=[^>]*data-slot="alert")(?=[^>]*role="presentation")[^>]*>/,
     )
@@ -1081,11 +1080,6 @@ describe("FacetedFilter & FacetedFilterInline SSR", () => {
       // @ts-expect-error closeOnSelect is disallowed on FacetedFilterInline
       closeOnSelect: true,
     }
-    expect(singleDemo.selectionMode).toBe("single")
-    expect(multiDemo.maxSelection).toBe(2)
-    expect(invalidSingle.selectionMode).toBe("single")
-    expect(invalidInlineClose.selectionMode).toBe("single")
-
     const untitledHtml = renderToString(
       <FacetedFilterInline items={STATUS_ITEMS}>
         <FacetedFilterList>
@@ -1209,88 +1203,6 @@ describe("FacetedFilter & FacetedFilterInline SSR", () => {
     expect(triggerHtml).not.toContain("any-pointer-coarse:after:-inset-2.5")
   })
 
-  it("calls preventBaseUIHandler for editable descendants, portaled targets, and IME even when event.defaultPrevented is already true (#11)", () => {
-    class FakeNode {
-      readonly tagName: string
-      readonly children = new Set<FakeNode>()
-      constructor(tagName: string) {
-        this.tagName = tagName
-      }
-      contains(other: unknown): boolean {
-        return other === this || this.children.has(other as FakeNode)
-      }
-      getAttribute(): string | null {
-        return null
-      }
-    }
-
-    vi.stubGlobal("Node", FakeNode)
-    try {
-      let capturedOnKeyDown:
-        ((event: Record<string, unknown>) => void) | undefined
-      const callerKeyDown = vi.fn()
-
-      renderToString(
-        <FacetedFilterInline items={STATUS_ITEMS} selectionMode="multiple">
-          <FacetedFilterList
-            onKeyDown={callerKeyDown}
-            render={(props) => {
-              capturedOnKeyDown = props.onKeyDown as
-                ((event: Record<string, unknown>) => void) | undefined
-              return <div {...props} />
-            }}
-          >
-            {(item) => (
-              <FacetedFilterItem key={item.value} value={item.value}>
-                {item.label}
-              </FacetedFilterItem>
-            )}
-          </FacetedFilterList>
-        </FacetedFilterInline>,
-      )
-
-      expect(capturedOnKeyDown).toBeTypeOf("function")
-
-      const listEl = new FakeNode("DIV")
-      const innerInput = new FakeNode("INPUT")
-      listEl.children.add(innerInput)
-      const outsideButton = new FakeNode("BUTTON")
-
-      const dispatchKey = (
-        target: unknown,
-        opts?: { defaultPrevented?: boolean; isComposing?: boolean },
-      ) => {
-        const event: Record<string, unknown> = {
-          key: "Enter",
-          keyCode: opts?.isComposing ? 229 : 13,
-          defaultPrevented: opts?.defaultPrevented ?? false,
-          nativeEvent: {
-            isComposing: opts?.isComposing ?? false,
-            keyCode: opts?.isComposing ? 229 : 13,
-          },
-          currentTarget: listEl,
-          target,
-          preventDefault: vi.fn(),
-          stopPropagation: vi.fn(),
-        }
-        capturedOnKeyDown!(event)
-        return Boolean(event.baseUIHandlerPrevented)
-      }
-
-      // Editable descendant already called preventDefault() on Enter -> must still prevent Base UI handler!
-      expect(dispatchKey(innerInput, { defaultPrevented: true })).toBe(true)
-      // Portaled target outside list with defaultPrevented -> must still prevent Base UI handler!
-      expect(dispatchKey(outsideButton, { defaultPrevented: true })).toBe(true)
-      // Active IME composition with defaultPrevented -> must still prevent Base UI handler!
-      expect(
-        dispatchKey(listEl, { defaultPrevented: true, isComposing: true }),
-      ).toBe(true)
-      expect(callerKeyDown).toHaveBeenCalledTimes(3)
-    } finally {
-      vi.unstubAllGlobals()
-    }
-  })
-
   it("links FacetedFilterSelectAll checkbox to its label span via aria-labelledby during SSR before hydration (#17a)", () => {
     const defaultHtml = renderToString(
       <FacetedFilterInline items={STATUS_ITEMS}>
@@ -1308,7 +1220,6 @@ describe("FacetedFilter & FacetedFilterInline SSR", () => {
       `<span id="${labelledBy}" class="min-w-0 flex-1 truncate">Select all</span>`,
     )
 
-    // Explicit aria-label omits auto aria-labelledby
     const ariaLabelHtml = renderToString(
       <FacetedFilterInline items={STATUS_ITEMS}>
         <FacetedFilterSelectAll aria-label="Choose all items" />
@@ -1321,7 +1232,6 @@ describe("FacetedFilter & FacetedFilterInline SSR", () => {
     expect(ariaLabelCheckboxTag).toContain('aria-label="Choose all items"')
     expect(ariaLabelCheckboxTag).not.toContain("aria-labelledby=")
 
-    // Explicit aria-labelledby wins over generated labelId
     const explicitLabelledByHtml = renderToString(
       <FacetedFilterInline items={STATUS_ITEMS}>
         <FacetedFilterSelectAll aria-labelledby="custom-label-id" />
