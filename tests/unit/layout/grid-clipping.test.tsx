@@ -16,6 +16,7 @@ import {
   resolveResponsiveRows,
 } from "@/components/ui/shadcn-extended/grid-breakpoints"
 import * as gridClipping from "@/components/ui/shadcn-extended/grid-clipping"
+import * as gridDeclarations from "@/components/ui/shadcn-extended/grid-declarations"
 import * as gridGeometry from "@/components/ui/shadcn-extended/grid-geometry"
 
 import { serializeManifestCssTree } from "../../../scripts/lib/css-syntax.mjs"
@@ -440,12 +441,11 @@ describe("Grid clipping & segmentedGuides contracts", () => {
       children: ReactNode,
     ) {
       const resolved = resolveResponsiveColumns(columns, "container")
-      const declarations = gridGeometry.collectGridDeclarations(
+      const declarations = gridDeclarations.collectGridDeclarations(
         children,
         "container",
         resolved,
         resolveResponsiveRows(undefined, "container"),
-        GridCell,
       )
       return gridClipping.planGridClipping({
         columns: resolved,
@@ -631,7 +631,7 @@ describe("Grid clipping & segmentedGuides contracts", () => {
         </GridCell>
       </Fragment>
     )
-    const mapped = gridGeometry.mapDirectTree([fragA, fragB], (el) => {
+    const mapped = gridDeclarations.mapDirectTree([fragA, fragB], (el) => {
       const p = el.props as { readonly solid?: unknown }
       return p.solid ? <GridCell key="item">Mapped</GridCell> : el
     }) as ReactNode[]

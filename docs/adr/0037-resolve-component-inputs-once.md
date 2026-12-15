@@ -6,7 +6,7 @@ Decided on 2026-12-15. Applies to [Grid placement](0032-grid-guides.md), [Bar Be
 
 A cell whose placement inherited a prototype property could hide part of a guide while remaining auto-placed. The clipping pass read the raw property again after the placement pass had ignored it.
 
-[Declaration collection](../../registry/shadcn/ui/layout/grid/grid-geometry.ts) attaches the resolved cell to each cut candidate. [Clipping](../../registry/shadcn/ui/layout/grid/grid-clipping.ts) uses those values and the resolved column count. Both single-tier lookups and sequential scans use the same [cascade step](../../registry/shadcn/ui/layout/grid/grid-breakpoints.ts). Preserve the distinction between an omitted start and a specified start that resolves to automatic placement.
+[Declaration collection](../../registry/shadcn/ui/layout/grid/grid-declarations.ts) attaches the resolved cell to each cut candidate. [Clipping](../../registry/shadcn/ui/layout/grid/grid-clipping.ts) uses those values and the resolved column count. Both single-tier lookups and sequential scans use the same [cascade step](../../registry/shadcn/ui/layout/grid/grid-breakpoints.ts). Preserve the distinction between an omitted start and a specified start that resolves to automatic placement.
 
 Repeating a single-tier lookup for every tier would revisit earlier tiers. The sequential pass advances once per tier and keeps the current values locally. It needs no per-cell arrays of starts and spans. The Grid owns its viewport and Container Breakpoint vocabulary independently of Core.
 

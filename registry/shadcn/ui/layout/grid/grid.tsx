@@ -1,21 +1,13 @@
-import {
-  cloneElement,
-  createElement,
-  Fragment,
-  type CSSProperties,
-  type ReactElement,
-} from "react"
+import { createElement, Fragment, type CSSProperties } from "react"
 import { cn } from "cn"
 
 import {
   getBreakpointEntry,
   getModeBreakpointKeys,
   GRID_BREAKPOINTS,
-  resolveCascadeAtTier,
   resolveGridResponsiveMode,
   resolveResponsiveColumns,
   resolveResponsiveRows,
-  resolveResponsiveStart,
   type GridAnyBreakpoint,
   type GridBreakpointClasses,
   type GridContainerBreakpoint,
@@ -24,7 +16,6 @@ import {
   type GridResponsiveObject,
   type GridResponsiveValue,
   type GridViewportBreakpoint,
-  type ResolvedResponsive,
 } from "@/components/ui/shadcn-extended/grid-breakpoints"
 import {
   EMPTY_GRID_CLIPPING_PLAN,
@@ -35,15 +26,14 @@ import {
 import {
   collectGridDeclarations,
   hasGridSiblings,
-  mapDirectTree,
-  type GridResponsiveCellDescriptor,
-} from "@/components/ui/shadcn-extended/grid-geometry"
+  applyGridDeclarations,
+  collectDirectGridMarks,
+} from "@/components/ui/shadcn-extended/grid-declarations"
 import {
   GridGuidesLayer,
   planGridRows,
 } from "@/components/ui/shadcn-extended/grid-guides"
 import {
-  collectDirectGridMarks,
   GridMark,
   prepareGridMarks,
   type GridMarkCoord,
@@ -111,68 +101,6 @@ export {
 
 type GridCssVars = CSSProperties & Record<`--_${string}`, string>
 
-function releaseInvalidStarts(
-  element: ReactElement,
-  { colStart, rowStart }: GridResponsiveCellDescriptor,
-  resolvedColumns: ResolvedResponsive<number>,
-  orderedModeKeys: readonly string[],
-) {
-  const tierSet = new Set<string>([
-    ...resolvedColumns.tierKeys,
-    ...colStart.tierKeys,
-    ...rowStart.tierKeys,
-  ])
-  const relevantTiers =
-    tierSet.size > 0 ? orderedModeKeys.filter((key) => tierSet.has(key)) : []
-
-  const allTiers: readonly string[] = ["base", ...relevantTiers]
-  let hasOutOfRange = false
-  let allOutOfRange = true
-
-  const effColByTier: Record<string, GridStartValue> = {}
-  const effRowByTier: Record<string, GridStartValue> = {}
-
-  for (let i = 0; i < allTiers.length; i += 1) {
-    const tier = allTiers[i]!
-    const colsAtTier = resolveCascadeAtTier(
-      resolvedColumns,
-      tier,
-      orderedModeKeys,
-    )
-    const rawCol = resolveCascadeAtTier(colStart, tier, orderedModeKeys)
-    const rawRow = resolveCascadeAtTier(rowStart, tier, orderedModeKeys)
-    const outOfRange = typeof rawCol === "number" && rawCol > colsAtTier
-    if (outOfRange) {
-      hasOutOfRange = true
-      effColByTier[tier] = "auto"
-      effRowByTier[tier] = "auto"
-    } else {
-      allOutOfRange = false
-      effColByTier[tier] = rawCol
-      effRowByTier[tier] = rawRow
-    }
-  }
-
-  if (!hasOutOfRange) return
-  const props = element.props as {
-    readonly colStart?: unknown
-    readonly rowStart?: unknown
-  }
-  // Emit any dev warnings for invalid entries in colStart/rowStart once before
-  // substituting clean released values on the cloned element.
-  resolveResponsiveStart(props.colStart, "colStart", ["container", "viewport"])
-  resolveResponsiveStart(props.rowStart, "rowStart", ["container", "viewport"])
-
-  const releasedColumn = allOutOfRange ? "auto" : effColByTier
-  // An omitted row is already automatic. Keep it omitted so GridCell can
-  // distinguish a missing solid start from an explicit opt-out.
-  if (props.rowStart === undefined) return { colStart: releasedColumn }
-  return {
-    colStart: releasedColumn,
-    rowStart: allOutOfRange ? "auto" : effRowByTier,
-  }
-}
-
 /**
  * Native CSS Grid layout primitive with responsive Tailwind v4 container or
  * viewport queries, an independent CSS perimeter frame, continuous or
@@ -238,7 +166,6 @@ export function Grid<
     resolvedResponsive,
     resolvedColumns,
     resolvedRows,
-    GridCell,
   )
 
   const verticalLineCount = showVertical
@@ -293,42 +220,7 @@ export function Grid<
     while (declarations.cells.at(-1 - trailingCells)?.isDirectCell)
       trailingCells++
   }
-  const updatePlacement =
-    declarations.hasOutOfRangeStart || clippingPlan.hasAnyCut
-  let cellsProcessedChildren = children
-  if (updatePlacement || protectCells) {
-    let directCellIndex = 0
-    let descriptorIndex = 0
-    cellsProcessedChildren = mapDirectTree(children, (el) => {
-      if (el.type !== GridCell) return el
-      const assignment = clippingPlan.cellAssignments.get(directCellIndex++)
-      let placement
-      if (declarations.hasOutOfRangeStart) {
-        // Only the geometry list counts text, ordinary elements and opaque groups.
-        while (!declarations.cells[descriptorIndex].isDirectCell)
-          descriptorIndex++
-        placement = releaseInvalidStarts(
-          el,
-          declarations.cells[descriptorIndex++],
-          resolvedColumns,
-          orderedModeKeys,
-        )
-      }
-      if (!placement && !assignment && !protectCells) return el
-      const updates: Record<string, unknown> = { ...placement }
-      if (assignment) updates.__gridCut = assignment
-      // Only cells hidden inside an opaque group can supply the fallback
-      // row anchors. Direct declarations keep their own pseudo-elements.
-      if (protectCells) {
-        const { className } = el.props as { className?: string }
-        updates.className = cn(className, "_grid-direct")
-      }
-      return cloneElement(el, updates)
-    })
-  }
-
   const preparedMarks = prepareGridMarks(
-    cellsProcessedChildren,
     marks,
     resolvedCornerMarks,
     resolvedResponsive,
@@ -339,6 +231,16 @@ export function Grid<
     declarations.hasOpaqueChildren,
     probes?.lineAnchor,
   )
+
+  const renderedChildren = applyGridDeclarations({
+    children,
+    declarations,
+    resolvedColumns,
+    orderedModeKeys,
+    protectCells,
+    clippingPlan,
+    bindings: preparedMarks.bindings,
+  })
 
   // A detector also needs the native lines for frame priority, even on a
   // single track. All direct marks, including invalid ones, count separately.
@@ -447,9 +349,9 @@ export function Grid<
   }
   const mergedStyle = style ? { ...gridVars, ...style } : gridVars
 
-  const childArgs = hasGridSiblings(preparedMarks.renderedChildren)
-    ? preparedMarks.renderedChildren
-    : [preparedMarks.renderedChildren]
+  const childArgs = hasGridSiblings(renderedChildren)
+    ? renderedChildren
+    : [renderedChildren]
 
   const mergedClassName =
     cn(

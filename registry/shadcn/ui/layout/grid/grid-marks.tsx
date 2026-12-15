@@ -3,6 +3,7 @@ import {
   createElement,
   type ComponentProps,
   type CSSProperties,
+  type ReactElement,
   type ReactNode,
 } from "react"
 import { cn } from "cn"
@@ -19,7 +20,6 @@ import {
   type GridViewportBreakpoint,
   type ResolvedResponsive,
 } from "@/components/ui/shadcn-extended/grid-breakpoints"
-import { mapDirectTree } from "@/components/ui/shadcn-extended/grid-geometry"
 import {
   GRID_DECORATION_MARKER,
   isFinitePositiveInt,
@@ -560,7 +560,7 @@ export function GridMark<M extends GridResponsiveMode | undefined = undefined>({
 
 Object.assign(GridMark, { [GRID_DECORATION_MARKER]: true })
 
-interface CollectedMark {
+export interface CollectedMark {
   readonly x: EncodedAxis
   readonly y: EncodedAxis
   readonly isAlwaysInvalid: boolean
@@ -578,35 +578,35 @@ function detectStaticCorner(
   return null
 }
 
-export function collectDirectGridMarks(
-  children: ReactNode,
+export function collectGridMark(
+  node: ReactElement,
   mode: GridResponsiveMode,
-): CollectedMark[] {
-  const marks: CollectedMark[] = []
+): CollectedMark {
+  const props = node.props as {
+    readonly x?: unknown
+    readonly y?: unknown
+  }
+  const x = encodeAxis(props.x, "x", mode)
+  const y = encodeAxis(props.y, "y", mode)
+  const isAlwaysInvalid = !x.hasAnyValid || !y.hasAnyValid
+  return {
+    x,
+    y,
+    isAlwaysInvalid,
+    staticCorner: isAlwaysInvalid ? null : detectStaticCorner(x, y),
+  }
+}
 
-  mapDirectTree(children, (node) => {
-    if (node.type === GridMark) {
-      const props = node.props as {
-        readonly x?: unknown
-        readonly y?: unknown
-      }
-      const x = encodeAxis(props.x, "x", mode)
-      const y = encodeAxis(props.y, "y", mode)
-      const isAlwaysInvalid = !x.hasAnyValid || !y.hasAnyValid
-      marks.push({
-        x,
-        y,
-        isAlwaysInvalid,
-        staticCorner: isAlwaysInvalid ? null : detectStaticCorner(x, y),
-      })
-    }
-    return node
-  })
-  return marks
+export function bindGridMark(
+  element: ReactElement,
+  binding: MarkRuntimeBinding,
+) {
+  const updates: Record<string, unknown> = { [INTERNAL_BINDING_PROP]: binding }
+  return cloneElement(element, updates)
 }
 
 export interface PreparedGridMarks {
-  readonly renderedChildren: ReactNode
+  readonly bindings: readonly (MarkRuntimeBinding | undefined)[]
   readonly needsDecorationCount: boolean
   readonly markProbeNodes: readonly ReactNode[]
   readonly cornerMarksNode: ReactNode
@@ -619,7 +619,6 @@ export interface PreparedGridMarks {
  * and 1-span `CornerMarks` precedence for all direct `GridMark` children.
  */
 export function prepareGridMarks(
-  children: ReactNode,
   marks: readonly CollectedMark[],
   cornerMarks: CornerMarksFinish | undefined,
   responsive: GridResponsiveMode,
@@ -632,7 +631,7 @@ export function prepareGridMarks(
 ): PreparedGridMarks {
   if (marks.length === 0) {
     return {
-      renderedChildren: children,
+      bindings: [],
       needsDecorationCount: false,
       markProbeNodes: [],
       cornerMarksNode:
@@ -940,23 +939,8 @@ export function prepareGridMarks(
     }
   }
 
-  let markIndex = 0
-  const renderedChildren =
-    bindings.length > 0
-      ? mapDirectTree(children, (el) => {
-          if (el.type !== GridMark) return el
-          const binding = bindings[markIndex++]
-          if (!binding) {
-            return el
-          }
-          return cloneElement(el, {
-            [INTERNAL_BINDING_PROP]: binding,
-          } as Record<string, unknown>)
-        })
-      : children
-
   return {
-    renderedChildren,
+    bindings,
     needsDecorationCount,
     markProbeNodes,
     cornerMarksNode,
