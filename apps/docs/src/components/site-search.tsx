@@ -70,7 +70,7 @@ import {
   matchesSearchTokens,
   tokenizeSearchQuery,
 } from "../shared/catalog"
-import { CATEGORY_LABELS } from "../shared/catalog-metadata"
+import { CATEGORY_LABELS } from "../lib/catalog/metadata"
 
 import {
   recipeHref,

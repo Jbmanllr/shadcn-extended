@@ -10,7 +10,7 @@ export const CATEGORY_LABELS = {
 
 type PrimaryCategory = keyof typeof CATEGORY_LABELS
 
-export function isPrimaryCategory(value: string): value is PrimaryCategory {
+function isPrimaryCategory(value: string): value is PrimaryCategory {
   return Object.hasOwn(CATEGORY_LABELS, value)
 }
 
@@ -31,27 +31,33 @@ export interface ComponentFrontmatter {
   readonly status?: (typeof COMPONENT_DOC_STATUSES)[number] | undefined
 }
 
+function readRelated(value: unknown): readonly string[] | undefined {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string")
+    : undefined
+}
+
+function readStatus(value: unknown) {
+  return COMPONENT_DOC_STATUSES.find((candidate) => candidate === value)
+}
+
+function readString(value: unknown) {
+  return typeof value === "string" ? value : undefined
+}
+
 export function readComponentFrontmatter(value: unknown): ComponentFrontmatter {
   if (!value || typeof value !== "object") return {}
 
-  const status =
-    "status" in value
-      ? COMPONENT_DOC_STATUSES.find((candidate) => candidate === value.status)
-      : undefined
+  const component =
+    "component" in value ? readString(value.component) : undefined
+  const playground =
+    "playground" in value ? readString(value.playground) : undefined
+  const related = "related" in value ? readRelated(value.related) : undefined
+  const status = "status" in value ? readStatus(value.status) : undefined
   return {
-    ...("component" in value && typeof value.component === "string"
-      ? { component: value.component }
-      : {}),
-    ...("related" in value && Array.isArray(value.related)
-      ? {
-          related: value.related.filter(
-            (item): item is string => typeof item === "string",
-          ),
-        }
-      : {}),
-    ...("playground" in value && typeof value.playground === "string"
-      ? { playground: value.playground }
-      : {}),
+    ...(component !== undefined ? { component } : {}),
+    ...(related ? { related } : {}),
+    ...(playground !== undefined ? { playground } : {}),
     ...(status ? { status } : {}),
   }
 }

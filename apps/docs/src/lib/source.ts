@@ -10,7 +10,7 @@ import {
 import {
   readComponentFrontmatter,
   type ComponentFrontmatter,
-} from "../shared/catalog-metadata"
+} from "./catalog/metadata"
 import { recipeHref, recipeGroups } from "./catalog/recipes"
 
 export interface DocsFrontmatter extends PageData, ComponentFrontmatter {

@@ -172,8 +172,7 @@ export const PLAYGROUND_CATALOG: readonly PlaygroundCatalogEntry[] = entries
 export const PLAYGROUND_SLUGS: readonly PlaygroundSlug[] =
   PLAYGROUND_CATALOG.map((entry) => entry.slug)
 
-export function findPlayground(
-  slug: string | undefined,
-): PlaygroundCatalogEntry | undefined {
-  return PLAYGROUND_CATALOG.find((entry) => entry.slug === slug)
-}
+export const PLAYGROUND_CATALOG_BY_SLUG: ReadonlyMap<
+  string,
+  PlaygroundCatalogEntry
+> = new Map(PLAYGROUND_CATALOG.map((entry) => [entry.slug, entry]))

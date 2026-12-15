@@ -15,7 +15,7 @@ import { standalonePreviews } from "../lib/catalog/preview-demos"
 import { formatRegistryTarget } from "../lib/cli-command"
 import { defaultStudioPreset, isStudioPresetId } from "../lib/studio-presets"
 import { buildPageMeta } from "../lib/seo/seo"
-import { findPlayground } from "../lib/catalog/playgrounds"
+import { PLAYGROUND_CATALOG_BY_SLUG } from "../lib/catalog/playgrounds"
 
 const AdaptiveBuilderPlayground = lazy(() =>
   import("../playgrounds/adaptive-builder-playground").then((mod) => ({
@@ -49,7 +49,7 @@ const ResolutionCascadePlayground = lazy(() =>
 
 export function meta({ params }: Route.MetaArgs) {
   const rawSlug = params.slug
-  const entry = findPlayground(rawSlug)
+  const entry = PLAYGROUND_CATALOG_BY_SLUG.get(rawSlug ?? "")
   if (!entry) {
     return buildPageMeta({
       title: "Playground not found — shadcn-extended",
@@ -95,7 +95,7 @@ export default function PlaygroundSlugPage() {
     () => params.get("preset"),
     () => null,
   )
-  const slug = findPlayground(useParams().slug)?.slug
+  const slug = PLAYGROUND_CATALOG_BY_SLUG.get(useParams().slug ?? "")?.slug
   const navigate = useNavigate()
 
   if (!slug) {

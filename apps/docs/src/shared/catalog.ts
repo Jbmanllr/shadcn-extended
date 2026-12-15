@@ -1,5 +1,5 @@
 import type { CatalogComponentEntry } from "../.generated/catalog.ts"
-import { CATEGORY_LABELS } from "./catalog-metadata.ts"
+import { CATEGORY_LABELS } from "../lib/catalog/metadata.ts"
 
 export function buildCatalogSearchText(
   component: CatalogComponentEntry,

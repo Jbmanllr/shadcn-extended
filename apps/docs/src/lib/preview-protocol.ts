@@ -1,11 +1,7 @@
 import type { Breakpoint, InputCapability } from "@/lib/responsive-config"
 import { isEdgeDirection, type EdgeDirection } from "@/lib/runtime-primitives"
 
-import {
-  BREAKPOINTS,
-  BREAKPOINT_MIN_WIDTH_PX,
-  isBreakpoint,
-} from "../shared/breakpoints"
+import { BREAKPOINTS, BREAKPOINT_MIN_WIDTH_PX } from "../shared/breakpoints"
 
 export const PREVIEW_SYNC_MESSAGE_TYPE = "shadcn-extended:preview-sync" as const
 export const PREVIEW_READY_MESSAGE_TYPE =
@@ -225,6 +221,12 @@ const THEME_SET = new Set<string>(PREVIEW_THEMES)
 const DIR_SET = new Set<string>(PREVIEW_DIRECTIONS)
 const INPUT_OVERRIDE_SET = new Set<string>(PREVIEW_INPUT_OVERRIDES)
 
+const BREAKPOINT_SET = new Set<string>(BREAKPOINTS)
+
+function isBreakpoint(value: unknown): value is Breakpoint {
+  return typeof value === "string" && BREAKPOINT_SET.has(value)
+}
+
 const SURFACE_LABELS: Readonly<Record<string, string>> = {
   drawer: "Drawer",
   sheet: "Sheet",
@@ -386,7 +388,8 @@ export function parsePreviewHostMessage(
     return null
   }
 
-  if (!isBreakpoint(data.breakpoint)) {
+  const { breakpoint } = data
+  if (!isBreakpoint(breakpoint)) {
     return null
   }
 
@@ -428,7 +431,7 @@ export function parsePreviewHostMessage(
     ...(deferred !== undefined ? { deferred } : {}),
     ...(sessionNonce !== undefined ? { sessionNonce } : {}),
     width: Math.round(data.width),
-    breakpoint: data.breakpoint,
+    breakpoint,
     inputCapability: data.inputCapability,
     ...(surface !== undefined ? { surface } : {}),
     ...(edge !== undefined ? { edge } : {}),

@@ -5,17 +5,9 @@ import {
 } from "@/lib/responsive-config"
 import type { CompiledBreakpointTable } from "@/lib/responsive-engine"
 
-function isNamedBreakpoint(tier: string): tier is NamedBreakpoint {
-  return Object.hasOwn(responsiveBreakpoints, tier)
-}
-
-export function isBreakpoint(value: unknown): value is Breakpoint {
-  return (
-    typeof value === "string" && (value === "base" || isNamedBreakpoint(value))
-  )
-}
-
-const named = Object.keys(responsiveBreakpoints).filter(isNamedBreakpoint)
+const named = Object.keys(responsiveBreakpoints).filter(
+  (tier): tier is NamedBreakpoint => Object.hasOwn(responsiveBreakpoints, tier),
+)
 export const BREAKPOINTS: readonly Breakpoint[] = ["base", ...named]
 
 export function mapBreakpoints<T>(

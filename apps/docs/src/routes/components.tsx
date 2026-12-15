@@ -45,11 +45,7 @@ import {
   matchesSearchTokens,
   tokenizeSearchQuery,
 } from "../shared/catalog"
-import {
-  CATEGORY_ORDER,
-  CATEGORY_LABELS,
-  isPrimaryCategory,
-} from "../shared/catalog-metadata"
+import { CATEGORY_ORDER, CATEGORY_LABELS } from "../lib/catalog/metadata"
 import { useBookmarks } from "../lib/bookmarks"
 import { buildPageMeta } from "../lib/seo/seo"
 
@@ -85,7 +81,7 @@ const categoryPills = [
 function isCatalogCategoryFilter(
   value: string,
 ): value is CatalogCategoryFilter {
-  return value === "all" || isPrimaryCategory(value)
+  return value === "all" || Object.hasOwn(CATEGORY_LABELS, value)
 }
 
 export function hasActiveCatalogFilters(filter: CatalogFilterState): boolean {

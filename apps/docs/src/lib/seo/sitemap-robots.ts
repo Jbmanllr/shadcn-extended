@@ -1,7 +1,7 @@
 import { recipeSourcePath, recipeHref, recipes } from "../catalog/recipes.ts"
 import { execFileSync } from "node:child_process"
 
-import { findPlayground } from "../catalog/playgrounds.ts"
+import { PLAYGROUND_CATALOG_BY_SLUG } from "../catalog/playgrounds.ts"
 import { SITE_CONFIG, type SiteConfig } from "../site-config.ts"
 import { normalizeOrigin } from "../site-config-core.mjs"
 import { canonicalUrl, isIndexable, normalizePathname } from "./seo.ts"
@@ -190,7 +190,7 @@ export function routeToCandidateSourcePaths(
   }
   if (normalized.startsWith("/playgrounds/")) {
     const slug = normalized.slice("/playgrounds/".length)
-    const implPaths = findPlayground(slug)?.sourcePaths ?? []
+    const implPaths = PLAYGROUND_CATALOG_BY_SLUG.get(slug)?.sourcePaths ?? []
     return [
       ...implPaths,
       "apps/docs/src/lib/catalog/playgrounds.ts",

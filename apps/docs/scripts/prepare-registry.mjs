@@ -23,9 +23,8 @@ import { collectTransitiveDependencies } from "../src/build/registry-dependencie
 import {
   CATEGORY_ORDER,
   COMPONENT_DOC_STATUSES,
-  isPrimaryCategory,
   readComponentFrontmatter,
-} from "../src/shared/catalog-metadata.ts"
+} from "../src/lib/catalog/metadata.ts"
 import { resolveSiteConfigFromEnv } from "../src/lib/site-config-core.mjs"
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url))
@@ -160,7 +159,7 @@ function deriveEntryFileAndCategory(item) {
   const category =
     targetMatch?.[1] ??
     (/^registry\/core\/providers\//.test(entryFilePath) ? "layout" : undefined)
-  if (!category || !isPrimaryCategory(category)) {
+  if (!category || !CATEGORY_ORDER.includes(category)) {
     throw new Error(
       `Could not derive valid primaryCategory from entryFilePath "${entryFilePath}" for "${item.name}".`,
     )
