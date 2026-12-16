@@ -9,7 +9,6 @@
     "kbd",
     "separator",
     "Jbmanllr/shadcn-extended/dom-utils",
-    "Jbmanllr/shadcn-extended/picker-value-utils",
     "Jbmanllr/shadcn-extended/react-utils",
     "Jbmanllr/shadcn-extended/runtime-primitives"
   ],

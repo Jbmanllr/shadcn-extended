@@ -16,13 +16,17 @@ import {
   CommandPanelLoading,
   CommandPanelSeparator,
   CommandPanelShortcut,
+  useCommandActions,
   useCommandFilteredItems,
+  useCommandMeta,
   useCommandPanel,
   type CommandPanelContextValue,
+  type CommandPanelMeta,
+  type CommandPanelStableActions,
 } from "@/components/ui/shadcn-extended/command-panel"
 import {
   createCommandVisibilityStore,
-  useCommandActions,
+  stringifyCommandItem,
 } from "@/components/ui/shadcn-extended/command-panel-core"
 import { CommandPanelDemo } from "../../../registry/shadcn/examples/pickers/command-panel-demo"
 
@@ -140,6 +144,7 @@ describe("CommandPanel embedded core SSR, isolation, and virtualization", () => 
       "drawer",
       "sheet",
       "command",
+      "picker-value-utils",
       "selection-commit",
       "selection-commit-core",
     ]
@@ -250,20 +255,56 @@ describe("CommandPanel embedded core SSR, isolation, and virtualization", () => 
     )
   })
 
-  it("exposes CommandPanelActionsContext with resetScroll and setSearch", () => {
-    const capturedActions: unknown[] = []
+  it("exposes CommandPanelActionsContext with resetScroll and setSearch and keeps visibilityStore off public useCommandMeta", () => {
+    const capturedActions: CommandPanelStableActions[] = []
+    const capturedMeta: CommandPanelMeta[] = []
+    const capturedContext: CommandPanelContextValue[] = []
 
-    function ActionsProbe() {
+    function ContextProbes() {
       capturedActions.push(useCommandActions())
+      capturedMeta.push(useCommandMeta())
+      capturedContext.push(useCommandPanel())
       return null
     }
 
     renderToString(
       <CommandPanel onValueChange={() => {}}>
-        <ActionsProbe />
+        <ContextProbes />
       </CommandPanel>,
     )
+
     expect(capturedActions).toHaveLength(1)
+    expect(capturedMeta).toHaveLength(1)
+    expect(capturedContext).toHaveLength(1)
+
+    const actions = capturedActions[0]!
+    const meta = capturedMeta[0]!
+    const ctx = capturedContext[0]!
+
+    expect(Object.keys(actions).sort()).toEqual(["resetScroll", "setSearch"])
+    expect("closeDialog" in actions).toBe(false)
+    expect(typeof actions.setSearch).toBe("function")
+    expect(typeof actions.resetScroll).toBe("function")
+    expect(ctx.actions.setSearch).toBe(actions.setSearch)
+    expect(ctx.actions.resetScroll).toBe(actions.resetScroll)
+
+    expect(Object.keys(meta).sort()).toEqual([
+      "hasItemsProp",
+      "inputRef",
+      "listRef",
+    ])
+    expect("visibilityStore" in meta).toBe(false)
+    expect("surface" in meta).toBe(false)
+    expect("isDialog" in meta).toBe(false)
+    expect(ctx.meta).toBe(meta)
+    expect("visibilityStore" in ctx.meta).toBe(false)
+
+    expect(Object.keys(ctx.state).sort()).toEqual([
+      "search",
+      "shouldFilter",
+      "virtualized",
+    ])
+    expect("isCoarse" in ctx.state).toBe(false)
   })
 
   it("disables content-visibility:auto when virtualized is true", () => {
@@ -406,7 +447,7 @@ describe("CommandPanel embedded core SSR, isolation, and virtualization", () => 
     expect(shortcutTag).not.toMatch(/\bml-auto\b/)
   })
 
-  it("stamps data-surface with 44px Drawer/Sheet row classes and preserves aria-activedescendant spread precedence", () => {
+  it("cascades Drawer/Sheet CSS custom properties to 44px rows without dead data-surface attributes and preserves shortcut isolation", () => {
     const html = renderToString(
       <CommandPanel>
         <CommandPanelInput
@@ -422,20 +463,32 @@ describe("CommandPanel embedded core SSR, isolation, and virtualization", () => 
       </CommandPanel>,
     )
 
-    expect(html).toMatch(
-      /data-slot="command-panel-item"[^>]*data-surface="embedded"/,
+    expect(html).toContain("rounded-(--command-inset,var(--radius-xl))")
+    expect(html).toContain(
+      "in-[:is([data-slot=drawer-content],[data-slot=sheet-content])]:[--command-inset:0px]",
     )
-    expect(html).toContain("data-[surface=drawer]:min-h-11")
-    expect(html).toContain("data-[surface=sheet]:min-h-11")
+    expect(html).toContain(
+      "in-[:is([data-slot=drawer-content],[data-slot=sheet-content])]:[--command-background:transparent]",
+    )
+    expect(html).toContain(
+      "in-[:is([data-slot=drawer-content],[data-slot=sheet-content])]:[--command-target:2.75rem]",
+    )
+    expect(html).toContain("min-h-(--command-target)")
+    expect(html).toContain("any-pointer-coarse:min-h-11")
+    expect(html).not.toContain("data-surface=")
+    expect(html).not.toContain("data-[surface=drawer]:min-h-11")
+    expect(html).not.toContain("data-[surface=sheet]:min-h-11")
     expect(html).toMatch(
       /<kbd[^>]*data-slot="command-panel-shortcut"[^>]*dir="ltr"/,
     )
     expect(html).toContain("[unicode-bidi:isolate]")
   })
 
-  it("exports useCommandActions and useCommandMeta from the public command-panel entrypoint", () => {
+  it("exports useCommandActions and useCommandMeta while omitting retired overlay bridge exports", () => {
     expect(typeof CommandPanelModule.useCommandActions).toBe("function")
     expect(typeof CommandPanelModule.useCommandMeta).toBe("function")
+    expect("CommandPanelBody" in CommandPanelModule).toBe(false)
+    expect("useCommandSearch" in CommandPanelModule).toBe(false)
   })
 
   it("supports function-form style and element/function render on determinate CommandPanelLoading (astra:F1)", () => {
@@ -552,7 +605,7 @@ describe("CommandPanel embedded core SSR, isolation, and virtualization", () => 
     expect(hookHtml).not.toContain('data-empty=""')
   })
 
-  it("stamps data-disabled on disabled CommandPanel root and data-surface on CommandPanelFooter (astra:F33)", () => {
+  it("stamps data-disabled on disabled CommandPanel root and footer zone/touch classes on CommandPanelFooter (astra:F33)", () => {
     const html = renderToString(
       <CommandPanel disabled>
         <CommandPanelInput placeholder="Search…" />
@@ -566,8 +619,140 @@ describe("CommandPanel embedded core SSR, isolation, and virtualization", () => 
     expect(html).toMatch(
       /<div[^>]*data-slot="command-panel"[^>]*data-disabled=""[^>]*>/,
     )
-    expect(html).toMatch(
-      /<div[^>]*data-slot="command-panel-footer"[^>]*data-surface="embedded"[^>]*>/,
+    const footerTag =
+      html.match(/<div[^>]*data-slot="command-panel-footer"[^>]*>/)?.[0] ?? ""
+    expect(footerTag).toContain('data-picker-zone="footer"')
+    expect(footerTag).toContain("[@media(any-hover:none)]:hidden")
+    expect(html).not.toContain("data-surface=")
+  })
+
+  it("stringifies labeled, value-bearing, inherited, primitive, and nullish items cleanly via stringifyCommandItem", () => {
+    expect(stringifyCommandItem({ label: "France" })).toBe("France")
+    expect(stringifyCommandItem({ label: "" })).toBe("")
+    expect(stringifyCommandItem({ label: 0 })).toBe("0")
+    expect(stringifyCommandItem({ label: null, value: "fr" })).toBe("fr")
+    expect(stringifyCommandItem({ label: undefined, value: "fr" })).toBe("fr")
+    expect(stringifyCommandItem({ label: null })).toBe("[object Object]")
+    expect(stringifyCommandItem({ label: undefined })).toBe("[object Object]")
+
+    expect(stringifyCommandItem({ value: "fr" })).toBe("fr")
+    expect(stringifyCommandItem({ value: null })).toBe("null")
+    expect(stringifyCommandItem({ value: undefined })).toBe("undefined")
+    expect(stringifyCommandItem({})).toBe("[object Object]")
+
+    const inheritedLabel = Object.create({ label: "Inherited Label" }) as object
+    const inheritedValue = Object.create({ value: "inherited-val" }) as object
+    expect(stringifyCommandItem(inheritedLabel)).toBe("Inherited Label")
+    expect(stringifyCommandItem(inheritedValue)).toBe("inherited-val")
+
+    expect(stringifyCommandItem("France")).toBe("France")
+    expect(stringifyCommandItem(42)).toBe("42")
+    expect(stringifyCommandItem(null)).toBe("")
+    expect(stringifyCommandItem(undefined)).toBe("")
+    expect(
+      stringifyCommandItem({ id: "x", label: "Ignored" }, (item) => item.id),
+    ).toBe("x")
+    expect(
+      stringifyCommandItem(null as { readonly id: string } | null, () => "no"),
+    ).toBe("")
+  })
+
+  it("distinguishes grouped item arrays from flat objects with non-array items fields in CommandPanel", () => {
+    const emptyGroupHtml = renderToString(
+      <CommandPanel items={[{ items: [] }]}>
+        <CommandPanelInput placeholder="Search…" />
+        <CommandPanelList>
+          <div />
+        </CommandPanelList>
+        <CommandPanelEmpty>No grouped items.</CommandPanelEmpty>
+      </CommandPanel>,
     )
+    expect(emptyGroupHtml).toContain('data-empty=""')
+    expect(emptyGroupHtml).toContain("No grouped items.")
+
+    const labeledGroupHtml = renderToString(
+      <CommandPanel
+        items={[
+          { value: "G1", items: ["alpha", "beta"] },
+          { value: "grp", items: ["gamma"] },
+        ]}
+        defaultValue="beta"
+      >
+        <CommandPanelInput placeholder="Search…" />
+        <CommandPanelList>
+          {(group: {
+            readonly value: string
+            readonly items: readonly string[]
+          }) => (
+            <CommandPanelGroup
+              key={group.value}
+              heading={group.value}
+              items={group.items}
+            >
+              <CommandPanelCollection>
+                {(item: string) => (
+                  <CommandPanelItem key={item} value={item}>
+                    {item}
+                  </CommandPanelItem>
+                )}
+              </CommandPanelCollection>
+            </CommandPanelGroup>
+          )}
+        </CommandPanelList>
+        <CommandPanelEmpty>No grouped items.</CommandPanelEmpty>
+      </CommandPanel>,
+    )
+    expect(labeledGroupHtml).not.toContain('data-empty=""')
+    expect(labeledGroupHtml).toContain("beta")
+    expect(labeledGroupHtml).not.toContain("alpha")
+    expect(labeledGroupHtml).not.toContain("gamma")
+
+    const nonArrayItemsPropHtml = renderToString(
+      <CommandPanel<{ readonly items?: unknown; readonly label?: string }>
+        items={[
+          { items: "not-an-array", label: "String items field" },
+          { items: null, label: "Null items field" },
+          {},
+        ]}
+      >
+        <CommandPanelInput placeholder="Search…" />
+        <CommandPanelList>
+          <CommandPanelCollection>
+            {(
+              item: { readonly items?: unknown; readonly label?: string },
+              index: number,
+            ) => (
+              <CommandPanelItem key={index} value={item}>
+                {item.label ?? "Plain object"}
+              </CommandPanelItem>
+            )}
+          </CommandPanelCollection>
+        </CommandPanelList>
+        <CommandPanelEmpty>No flat items.</CommandPanelEmpty>
+      </CommandPanel>,
+    )
+    expect(nonArrayItemsPropHtml).not.toContain('data-empty=""')
+    expect(nonArrayItemsPropHtml).toContain("String items field")
+    expect(nonArrayItemsPropHtml).toContain("Null items field")
+    expect(nonArrayItemsPropHtml).toContain("Plain object")
+
+    const primitiveFlatHtml = renderToString(
+      <CommandPanel items={["group", "single"]}>
+        <CommandPanelInput placeholder="Search…" />
+        <CommandPanelList>
+          <CommandPanelCollection>
+            {(item: string) => (
+              <CommandPanelItem key={item} value={item}>
+                {item}
+              </CommandPanelItem>
+            )}
+          </CommandPanelCollection>
+        </CommandPanelList>
+        <CommandPanelEmpty>No flat items.</CommandPanelEmpty>
+      </CommandPanel>,
+    )
+    expect(primitiveFlatHtml).not.toContain('data-empty=""')
+    expect(primitiveFlatHtml).toContain("group")
+    expect(primitiveFlatHtml).toContain("single")
   })
 })

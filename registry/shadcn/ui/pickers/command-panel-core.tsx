@@ -21,11 +21,6 @@ import {
 import { cn } from "cn"
 
 import {
-  hasLabelProp,
-  hasValueProp,
-  isLabeledItemGroup,
-} from "@/lib/picker-value-utils"
-import {
   createCancelableChangeDetails,
   useIsomorphicLayoutEffect,
   useRequiredContext,
@@ -34,6 +29,30 @@ import { warnDevOnce } from "@/lib/runtime-primitives"
 
 const PUNCTUATION_RE = /[\p{P}\p{S}]+/gu
 const warnedCommandKeys = new Set<string>()
+
+function hasLabelProp(value: unknown): value is { readonly label: ReactNode } {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "label" in value &&
+    value.label != null
+  )
+}
+
+function hasValueProp(value: unknown): value is { readonly value: unknown } {
+  return typeof value === "object" && value !== null && "value" in value
+}
+
+function isLabeledItemGroup<TItem = unknown>(
+  entry: unknown,
+): entry is { readonly items: readonly TItem[] } {
+  return (
+    typeof entry === "object" &&
+    entry !== null &&
+    "items" in entry &&
+    Array.isArray(entry.items)
+  )
+}
 
 const VIRTUALIZED_WITHOUT_ITEMS_WARNING =
   "[shadcn-extended] CommandPanel: `virtualized={true}` requires passing `items` (or `filteredItems`) so Base UI `Autocomplete.Root` can register virtualized indices and keyboard navigation. Pass `items` (and optional `filteredItems` / `itemToStringValue`) alongside `CommandPanelItem index={virtualRow.index}`."
@@ -284,136 +303,25 @@ export function createCommandVisibilityStore(): CommandVisibilityStore {
   }
 }
 
-export type CommandPanelSurface = "embedded" | "dialog" | "drawer" | "sheet"
-
 export type CommandPanelFilter = (
   value: string,
   search: string,
   keywords?: readonly string[],
 ) => boolean | number
 
-export interface UseCommandSearchOptions {
-  readonly value?: string | undefined
-  readonly defaultValue?: string | undefined
-  readonly onValueChange?:
-    | ((
-        value: string,
-        eventDetails: AutocompleteRootChangeEventDetails,
-      ) => void)
-    | undefined
-}
-
-export interface CommandSearchSlice {
-  readonly search: string
-  readonly inputRef: RefObject<HTMLInputElement | null>
-  readonly listRef: RefObject<HTMLDivElement | null>
-  readonly setSearch: (next: string) => void
-  readonly handleSearchChange: (
-    nextValue: string,
-    eventDetails: AutocompleteRootChangeEventDetails,
-  ) => void
-  readonly resetScroll: () => void
-}
-
-export function useCommandSearch({
-  value: valueProp,
-  defaultValue = "",
-  onValueChange,
-}: UseCommandSearchOptions): CommandSearchSlice {
-  const isSearchControlled = valueProp !== undefined
-  const [internalSearch, setInternalSearch] = useState<string>(defaultValue)
-  const search = isSearchControlled ? valueProp : internalSearch
-
-  const inputRef = useRef<HTMLInputElement | null>(null)
-  const listRef = useRef<HTMLDivElement | null>(null)
-
-  const searchRef = useRef<string>(search)
-  const onValueChangeRef = useRef(onValueChange)
-
-  useIsomorphicLayoutEffect(() => {
-    searchRef.current = search
-    onValueChangeRef.current = onValueChange
-  }, [onValueChange, search])
-
-  const resetScroll = useCallback(() => {
-    resetCommandListScroll(listRef.current)
-  }, [])
-
-  const setSearch = useCallback(
-    (next: string) => {
-      if (next === searchRef.current) {
-        return
-      }
-      const eventDetails = createCancelableChangeDetails({
-        reason: "none",
-        event: new Event("command-search-reset"),
-        trigger: undefined,
-      })
-      onValueChangeRef.current?.(next, eventDetails)
-      if (eventDetails.isCanceled) {
-        return
-      }
-      if (!isSearchControlled) {
-        searchRef.current = next
-        setInternalSearch(next)
-      }
-    },
-    [isSearchControlled],
-  )
-
-  const handleSearchChange = useCallback(
-    (nextValue: string, eventDetails: AutocompleteRootChangeEventDetails) => {
-      if (eventDetails.isCanceled) {
-        return
-      }
-      // Prevent item activation (`item-press`) from overwriting the search query.
-      if (eventDetails.reason === "item-press") {
-        eventDetails.cancel()
-        return
-      }
-      onValueChangeRef.current?.(nextValue, eventDetails)
-      if (eventDetails.isCanceled) {
-        return
-      }
-      if (!isSearchControlled) {
-        searchRef.current = nextValue
-        setInternalSearch(nextValue)
-      }
-    },
-    [isSearchControlled],
-  )
-
-  return useMemo<CommandSearchSlice>(
-    () => ({
-      search,
-      inputRef,
-      listRef,
-      setSearch,
-      handleSearchChange,
-      resetScroll,
-    }),
-    [handleSearchChange, resetScroll, search, setSearch],
-  )
-}
-
 export interface CommandPanelState {
   readonly search: string
   readonly shouldFilter: boolean
   readonly virtualized: boolean
-  readonly isCoarse: boolean
 }
 
 export interface CommandPanelActions {
   readonly setSearch: (next: string) => void
   readonly matchesItem: (value: string, keywords?: readonly string[]) => boolean
   readonly resetScroll: () => void
-  readonly closeDialog: (() => void) | undefined
 }
 
 export interface CommandPanelMeta {
-  readonly surface: CommandPanelSurface
-  readonly isDialog: boolean
-  readonly visibilityStore: CommandVisibilityStore
   readonly hasItemsProp: boolean
   readonly inputRef: RefObject<HTMLInputElement | null>
   readonly listRef: RefObject<HTMLDivElement | null>
@@ -437,6 +345,7 @@ interface CommandPanelFilterState {
 }
 
 export interface CommandPanelInternalBridge {
+  readonly visibilityStore: CommandVisibilityStore
   readonly onListUnmount: (list: HTMLElement) => void
   readonly shouldHighlightItemOnHover: () => boolean
   readonly isProgrammaticHighlightSync: () => boolean
@@ -567,8 +476,7 @@ export interface CommandPanelProps<ItemValue = string> extends Omit<
   readonly autoHighlight?: boolean | "always" | undefined
   /**
    * Controls whether moving the pointer highlights items.
-   * Defaults to `true` on standalone `CommandPanel` and `!isCoarse`
-   * inside modal command overlays.
+   * @default true
    */
   readonly highlightItemOnHover?: boolean | undefined
   /**
@@ -582,26 +490,19 @@ export interface CommandPanelProps<ItemValue = string> extends Omit<
     AutocompleteRootProps<ItemValue>["onItemHighlighted"] | undefined
 }
 
-export interface CommandPanelBodyProps<ItemValue = string> extends Omit<
-  CommandPanelProps<ItemValue>,
-  "value" | "defaultValue" | "onValueChange"
-> {
-  readonly nav: CommandSearchSlice
-  readonly surface: CommandPanelSurface
-  readonly isCoarse?: boolean | undefined
-  readonly closeDialog: (() => void) | undefined
-}
-
 // Read the same results as Autocomplete.Collection, including external groups.
 // Only JSX items register their visibility with the local store.
 function CommandPanelResults({
   children,
+  hasItemsProp,
+  visibilityStore,
   ensureHighlight,
 }: {
   readonly children: ReactNode
+  readonly hasItemsProp: boolean
+  readonly visibilityStore: CommandVisibilityStore
   readonly ensureHighlight: (visibleCount: number) => void
 }) {
-  const { hasItemsProp, visibilityStore } = useCommandMeta()
   const results = Autocomplete.useFilteredItems()
   const count = hasItemsProp ? countCommandLeafItems(results) : undefined
 
@@ -625,11 +526,16 @@ function CommandPanelResults({
   )
 }
 
-export function CommandPanelBody<ItemValue = string>({
-  nav,
-  surface,
-  isCoarse = false,
-  closeDialog,
+/**
+ * Embedded `CommandPanel` core built directly on
+ * `@base-ui/react/autocomplete` (`<Autocomplete.Root inline open autoHighlight>`)
+ * per ADR-0007 — zero `cmdk`, zero `@radix-ui/*`, zero overlay/dialog deps,
+ * and fixed `"immediate"` Selection Commit (zero `selection-commit` dependency).
+ */
+export function CommandPanel<ItemValue = string>({
+  value: valueProp,
+  defaultValue = "",
+  onValueChange,
   items,
   filteredItems,
   itemToStringValue,
@@ -637,7 +543,7 @@ export function CommandPanelBody<ItemValue = string>({
   shouldFilter = true,
   virtualized = false,
   autoHighlight = true,
-  highlightItemOnHover: highlightItemOnHoverProp,
+  highlightItemOnHover = true,
   loopFocus = true,
   locale,
   disabled = false,
@@ -645,11 +551,19 @@ export function CommandPanelBody<ItemValue = string>({
   className,
   children,
   ...divProps
-}: CommandPanelBodyProps<ItemValue>) {
+}: CommandPanelProps<ItemValue>) {
+  const isSearchControlled = valueProp !== undefined
+  const [internalSearch, setInternalSearch] = useState<string>(defaultValue)
+  const search = isSearchControlled ? valueProp : internalSearch
+
+  const inputRef = useRef<HTMLInputElement | null>(null)
+  const listRef = useRef<HTMLDivElement | null>(null)
+  const searchRef = useRef<string>(search)
+  const onValueChangeRef = useRef(onValueChange)
+
   const [visibilityStore] = useState(createCommandVisibilityStore)
   const lastHighlightedIndexRef = useRef<number>(-1)
-  const resolvedHighlightItemOnHover = highlightItemOnHoverProp ?? !isCoarse
-  const highlightItemOnHoverRef = useRef<boolean>(resolvedHighlightItemOnHover)
+  const highlightItemOnHoverRef = useRef<boolean>(highlightItemOnHover)
   const isProgrammaticHighlightSyncRef = useRef<boolean>(false)
   const filteredItemsConsumerCountRef = useRef<number>(0)
   const filteredItemsConsumerListenersRef = useRef<Set<() => void>>(new Set())
@@ -660,14 +574,17 @@ export function CommandPanelBody<ItemValue = string>({
     ignorePunctuation: true,
   })
 
-  const isDialog = surface !== "embedded"
-  const { listRef, setSearch, resetScroll } = nav
   const hasItemsProp = items !== undefined || filteredItems !== undefined
   const hasExternalFilteredItems = filteredItems !== undefined
 
   useIsomorphicLayoutEffect(() => {
-    highlightItemOnHoverRef.current = resolvedHighlightItemOnHover
-  }, [resolvedHighlightItemOnHover])
+    searchRef.current = search
+    onValueChangeRef.current = onValueChange
+  }, [onValueChange, search])
+
+  useIsomorphicLayoutEffect(() => {
+    highlightItemOnHoverRef.current = highlightItemOnHover
+  }, [highlightItemOnHover])
 
   useEffect(() => {
     if (virtualized && !hasItemsProp) {
@@ -678,6 +595,54 @@ export function CommandPanelBody<ItemValue = string>({
       )
     }
   }, [hasItemsProp, virtualized])
+
+  const resetScroll = useCallback(() => {
+    resetCommandListScroll(listRef.current)
+  }, [])
+
+  const setSearch = useCallback(
+    (next: string) => {
+      if (next === searchRef.current) {
+        return
+      }
+      const eventDetails = createCancelableChangeDetails({
+        reason: "none",
+        event: new Event("command-search-reset"),
+        trigger: undefined,
+      })
+      onValueChangeRef.current?.(next, eventDetails)
+      if (eventDetails.isCanceled) {
+        return
+      }
+      if (!isSearchControlled) {
+        searchRef.current = next
+        setInternalSearch(next)
+      }
+    },
+    [isSearchControlled],
+  )
+
+  const handleSearchChange = useCallback(
+    (nextValue: string, eventDetails: AutocompleteRootChangeEventDetails) => {
+      if (eventDetails.isCanceled) {
+        return
+      }
+      // Prevent item activation (`item-press`) from overwriting the search query.
+      if (eventDetails.reason === "item-press") {
+        eventDetails.cancel()
+        return
+      }
+      onValueChangeRef.current?.(nextValue, eventDetails)
+      if (eventDetails.isCanceled) {
+        return
+      }
+      if (!isSearchControlled) {
+        searchRef.current = nextValue
+        setInternalSearch(nextValue)
+      }
+    },
+    [isSearchControlled],
+  )
 
   // Keep the visual highlight, active descendant and Base UI keyboard
   // navigation on the same option.
@@ -706,7 +671,7 @@ export function CommandPanelBody<ItemValue = string>({
       )
       if (firstOption?.isConnected) syncHighlight(firstOption)
     },
-    [listRef, syncHighlight],
+    [syncHighlight],
   )
 
   const onListUnmount = useCallback(
@@ -731,10 +696,10 @@ export function CommandPanelBody<ItemValue = string>({
         }
       })
     },
-    [listRef, syncHighlight],
+    [syncHighlight],
   )
 
-  const trimmedSearch = nav.search.trim()
+  const trimmedSearch = search.trim()
   const strippedSearch =
     trimmedSearch.length > 0 ? trimmedSearch.replace(PUNCTUATION_RE, "") : ""
 
@@ -815,30 +780,19 @@ export function CommandPanelBody<ItemValue = string>({
 
   const meta = useMemo<CommandPanelMeta>(
     () => ({
-      surface,
-      isDialog,
-      visibilityStore,
       hasItemsProp,
-      inputRef: nav.inputRef,
-      listRef: nav.listRef,
+      inputRef,
+      listRef,
     }),
-    [
-      hasItemsProp,
-      isDialog,
-      nav.inputRef,
-      nav.listRef,
-      surface,
-      visibilityStore,
-    ],
+    [hasItemsProp],
   )
 
   const stableActions = useMemo<CommandPanelStableActions>(
     () => ({
       setSearch,
       resetScroll,
-      closeDialog,
     }),
-    [closeDialog, resetScroll, setSearch],
+    [resetScroll, setSearch],
   )
 
   const filterState = useMemo<CommandPanelFilterState>(
@@ -863,6 +817,7 @@ export function CommandPanelBody<ItemValue = string>({
 
   const internalBridge = useMemo<CommandPanelInternalBridge>(
     () => ({
+      visibilityStore,
       onListUnmount,
       shouldHighlightItemOnHover: () => highlightItemOnHoverRef.current,
       isProgrammaticHighlightSync: () => isProgrammaticHighlightSyncRef.current,
@@ -903,16 +858,15 @@ export function CommandPanelBody<ItemValue = string>({
       hasFilteredItemsConsumer: () => filteredItemsConsumerCountRef.current > 0,
       warnItemsWithStaticChildren,
     }),
-    [onListUnmount],
+    [onListUnmount, visibilityStore],
   )
 
   const contextValue = useMemo<CommandPanelContextValue>(
     () => ({
       state: {
-        search: nav.search,
+        search,
         shouldFilter,
         virtualized,
-        isCoarse,
       },
       actions: {
         ...stableActions,
@@ -920,15 +874,7 @@ export function CommandPanelBody<ItemValue = string>({
       },
       meta,
     }),
-    [
-      isCoarse,
-      matchesItem,
-      meta,
-      nav.search,
-      shouldFilter,
-      stableActions,
-      virtualized,
-    ],
+    [matchesItem, meta, search, shouldFilter, stableActions, virtualized],
   )
 
   return (
@@ -952,20 +898,22 @@ export function CommandPanelBody<ItemValue = string>({
                 loopFocus={loopFocus}
                 virtualized={virtualized}
                 disabled={disabled}
-                value={nav.search}
-                onValueChange={nav.handleSearchChange}
+                value={search}
+                onValueChange={handleSearchChange}
                 onItemHighlighted={handleItemHighlighted}
                 filter={shouldFilter ? filterCollection : null}
               >
-                <CommandPanelResults ensureHighlight={ensureHighlight}>
+                <CommandPanelResults
+                  hasItemsProp={hasItemsProp}
+                  visibilityStore={visibilityStore}
+                  ensureHighlight={ensureHighlight}
+                >
                   <div
                     data-slot="command-panel"
-                    data-surface={surface}
                     data-disabled={disabled ? "" : undefined}
                     data-virtualized={virtualized ? "" : undefined}
                     className={cn(
-                      "flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-(color:--command-background,var(--popover)) p-(--command-inset,--spacing(1)) text-popover-foreground",
-                      !isDialog && "rounded-(--command-inset,var(--radius-xl))",
+                      "flex min-h-0 w-full flex-1 flex-col overflow-hidden rounded-(--command-inset,var(--radius-xl)) bg-(color:--command-background,var(--popover)) p-(--command-inset,--spacing(1)) text-popover-foreground",
                       "in-[:is([data-slot=drawer-content],[data-slot=sheet-content])]:[--command-inset:0px]",
                       "in-[:is([data-slot=drawer-content],[data-slot=sheet-content])]:[--command-background:transparent]",
                       "in-[:is([data-slot=drawer-content],[data-slot=sheet-content])]:[--command-target:2.75rem]",
@@ -982,33 +930,5 @@ export function CommandPanelBody<ItemValue = string>({
         </CommandPanelActionsContext>
       </CommandPanelMetaContext>
     </CommandPanelInternalContext>
-  )
-}
-
-/**
- * Embedded `CommandPanel` core built directly on
- * `@base-ui/react/autocomplete` (`<Autocomplete.Root inline open autoHighlight>`)
- * per ADR-0007 — zero `cmdk`, zero `@radix-ui/*`, zero overlay/dialog deps,
- * and fixed `"immediate"` Selection Commit (zero `selection-commit` dependency).
- */
-export function CommandPanel<ItemValue = string>({
-  value,
-  defaultValue = "",
-  onValueChange,
-  ...bodyProps
-}: CommandPanelProps<ItemValue>) {
-  const nav = useCommandSearch({
-    value,
-    defaultValue,
-    onValueChange,
-  })
-
-  return (
-    <CommandPanelBody<ItemValue>
-      {...bodyProps}
-      nav={nav}
-      surface="embedded"
-      closeDialog={undefined}
-    />
   )
 }
