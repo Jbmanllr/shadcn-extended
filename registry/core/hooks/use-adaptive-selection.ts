@@ -145,13 +145,7 @@ function createSyntheticSelectionDetails(): AdaptiveSelectionChangeEventDetails 
 function dedupeValues<T extends AdaptiveSelectionValue>(
   values: readonly T[],
 ): T[] {
-  const result: T[] = []
-  for (const item of values) {
-    if (!result.includes(item)) {
-      result.push(item)
-    }
-  }
-  return result
+  return Array.from(new Set(values))
 }
 
 function areArraysEqual<T extends AdaptiveSelectionValue>(
@@ -178,9 +172,10 @@ function pickPrimaryFromAccordionChange<T extends AdaptiveSelectionValue>(
     return null
   }
   // Prefer the most recently added item not present in the prior accordion array.
+  const prevSet = new Set(prevValues)
   for (let i = nextValues.length - 1; i >= 0; i -= 1) {
     const candidate = nextValues[i]
-    if (candidate !== undefined && !prevValues.includes(candidate)) {
+    if (candidate !== undefined && !prevSet.has(candidate)) {
       return candidate
     }
   }

@@ -248,6 +248,7 @@ function PreviewTelemetryProbe({
   }, [bridge, readObservation])
 
   useEffect(() => {
+    bridge.setTelemetryReader(readObservation)
     bridge.refreshTelemetry()
   }, [bridge, readObservation, remountKey, syncSeq])
 

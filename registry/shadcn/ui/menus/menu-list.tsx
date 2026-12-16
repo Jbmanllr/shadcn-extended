@@ -115,12 +115,12 @@ export function useMenuListSession<TOverlay extends MenuOverlay>(
     acceptBack,
   )
   const nativeRoot = useRef<HTMLDivElement>(null)
+  const sessionValue = useMemo(
+    () => ({ overlay, drilldown, registerBack, nativeRoot }),
+    [drilldown, overlay, registerBack],
+  )
   const tree = (
-    <MenuSessionContext
-      value={{ overlay, drilldown, registerBack, nativeRoot }}
-    >
-      {items}
-    </MenuSessionContext>
+    <MenuSessionContext value={sessionValue}>{items}</MenuSessionContext>
   )
   const parent = { ...overlay.content, ref: undefined }
   return {

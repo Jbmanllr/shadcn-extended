@@ -1,6 +1,6 @@
 "use client"
 
-import { createContext, use } from "react"
+import { createContext, use, useMemo } from "react"
 import {
   DateFormatter,
   today,
@@ -148,33 +148,53 @@ export function DateTimePicker({
   ...props
 }: DateTimePickerProps) {
   const { locale } = useLocale()
-  const rules: Rules = {
-    instants: { timeZone, minValue, maxValue },
-    dates: {
-      minValue: minValue && toCalendarDate(toTimeZone(minValue, timeZone)),
-      maxValue: maxValue && toCalendarDate(toTimeZone(maxValue, timeZone)),
-      isDateUnavailable,
-    },
-    times: {
-      minValue: minTime,
-      maxValue: maxTime,
-      minuteStep,
+  const rules = useMemo<Rules>(
+    () => ({
+      instants: { timeZone, minValue, maxValue },
+      dates: {
+        minValue: minValue && toCalendarDate(toTimeZone(minValue, timeZone)),
+        maxValue: maxValue && toCalendarDate(toTimeZone(maxValue, timeZone)),
+        isDateUnavailable,
+      },
+      times: {
+        minValue: minTime,
+        maxValue: maxTime,
+        minuteStep,
+        granularity,
+        hourCycle,
+        isTimeUnavailable,
+      },
+    }),
+    [
       granularity,
       hourCycle,
+      isDateUnavailable,
       isTimeUnavailable,
-    },
-  }
-  const formatter = new DateFormatter(props.locale ?? locale, {
-    timeZone,
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "numeric",
-    minute: granularity === "hour" ? undefined : "2-digit",
-    second: granularity === "second" ? "2-digit" : undefined,
-    hourCycle: hourCycle === 24 ? "h23" : hourCycle === 12 ? "h12" : undefined,
-    timeZoneName: "shortOffset",
-  })
+      maxTime,
+      maxValue,
+      minTime,
+      minValue,
+      minuteStep,
+      timeZone,
+    ],
+  )
+  const resolvedLocale = props.locale ?? locale
+  const formatter = useMemo(
+    () =>
+      new DateFormatter(resolvedLocale, {
+        timeZone,
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        hour: "numeric",
+        minute: granularity === "hour" ? undefined : "2-digit",
+        second: granularity === "second" ? "2-digit" : undefined,
+        hourCycle:
+          hourCycle === 24 ? "h23" : hourCycle === 12 ? "h12" : undefined,
+        timeZoneName: "shortOffset",
+      }),
+    [granularity, hourCycle, resolvedLocale, timeZone],
+  )
   return (
     <RulesContext value={rules}>
       <TemporalPicker<ZonedDateTime, Draft>

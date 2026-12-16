@@ -571,20 +571,9 @@ export function TemporalPicker<T, D>({
     [canClear, canCommit, canReset, incomplete, locked, mode],
   )
 
-  const context: TemporalPickerState<T, D> = {
-    draft,
-    value: committed,
-    error: error ?? report,
-    reportId,
-    disabled,
-    required,
-    readOnly,
-    locale,
-    slot,
-    format,
-    open: session.open,
-    resetKey,
-    setDraft(next, finish = false) {
+  const contextError = error ?? report
+  const setDraft = useCallback(
+    (next: D, finish = false) => {
       if (disabled || readOnly) return
       setReported(false)
       select(
@@ -592,7 +581,40 @@ export function TemporalPicker<T, D>({
         { close: finish ? undefined : false },
       )
     },
-  }
+    [disabled, pending, readOnly, select],
+  )
+  const context = useMemo<TemporalPickerState<T, D>>(
+    () => ({
+      draft,
+      value: committed,
+      error: contextError,
+      reportId,
+      disabled,
+      required,
+      readOnly,
+      locale,
+      slot,
+      format,
+      open: session.open,
+      resetKey,
+      setDraft,
+    }),
+    [
+      committed,
+      contextError,
+      disabled,
+      draft,
+      format,
+      locale,
+      readOnly,
+      reportId,
+      required,
+      resetKey,
+      session.open,
+      setDraft,
+      slot,
+    ],
+  )
 
   const serialized = serialize(committed)
   const isRange = typeof serialized !== "string"

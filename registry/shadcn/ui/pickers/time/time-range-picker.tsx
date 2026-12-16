@@ -1,6 +1,6 @@
 "use client"
 
-import { createContext, use } from "react"
+import { createContext, use, useMemo } from "react"
 import type { Time } from "@internationalized/date"
 import { useLocale } from "react-aria-components/I18nProvider"
 
@@ -105,17 +105,30 @@ export function TimeRangePicker({
   ...props
 }: TimeRangePickerProps) {
   const { locale } = useLocale()
-  const rules = {
-    minValue,
-    maxValue,
-    minuteStep,
-    isTimeUnavailable,
-    granularity,
-    hourCycle,
-    minDurationSeconds,
-    maxDurationSeconds,
-    allowOvernight,
-  }
+  const rules = useMemo(
+    () => ({
+      minValue,
+      maxValue,
+      minuteStep,
+      isTimeUnavailable,
+      granularity,
+      hourCycle,
+      minDurationSeconds,
+      maxDurationSeconds,
+      allowOvernight,
+    }),
+    [
+      allowOvernight,
+      granularity,
+      hourCycle,
+      isTimeUnavailable,
+      maxDurationSeconds,
+      maxValue,
+      minDurationSeconds,
+      minValue,
+      minuteStep,
+    ],
+  )
   const format = timeFormatter(rules, props.locale ?? locale)
   return (
     <RulesContext value={rules}>

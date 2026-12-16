@@ -379,8 +379,9 @@ function useOverflowFocus(
     const moved =
       entry && inPanel(target, entries.indexOf(entry)) ? entry : null
     const restored = rowEntries(entries, target)
+    const restoredSet = new Set(restored)
     const leaving = visible.find(
-      (e) => e.key === handoff?.rowKey && !restored.includes(e),
+      (e) => e.key === handoff?.rowKey && !restoredSet.has(e),
     )
     if (leaving && handoff) {
       if (closingRow.current !== leaving.key) {

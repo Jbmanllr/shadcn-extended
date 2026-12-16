@@ -301,8 +301,9 @@ function useNavSession<TOverlay extends NavOverlay>(
     return {
       value,
       onValueChange(next: string[]) {
+        const expandedSet = new Set(value)
         const current =
-          next.find((item) => !value.includes(item)) ?? next.at(-1)
+          next.find((item) => !expandedSet.has(item)) ?? next.at(-1)
         const nextPath = current === undefined ? path : [...path, current]
         if (overflow) return overflow.visit(nextPath)
         setHistory({
