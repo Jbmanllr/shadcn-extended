@@ -12,14 +12,16 @@ import {
   CornerMarks,
   type CornerMarksFinish,
 } from "@/components/ui/shadcn-extended/corner-marks"
+import type {
+  GridContainerBreakpoint,
+  GridResponsiveMode,
+  GridViewportBreakpoint,
+} from "@/components/ui/shadcn-extended/grid-breakpoints"
 import {
   getBreakpointEntry,
   getModeBreakpointKeys,
-  type GridContainerBreakpoint,
-  type GridResponsiveMode,
-  type GridViewportBreakpoint,
   type ResolvedResponsive,
-} from "@/components/ui/shadcn-extended/grid-breakpoints"
+} from "@/components/ui/shadcn-extended/grid-responsive"
 import {
   GRID_DECORATION_MARKER,
   isFinitePositiveInt,

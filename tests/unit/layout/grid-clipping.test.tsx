@@ -14,7 +14,7 @@ import {
 import {
   resolveResponsiveColumns,
   resolveResponsiveRows,
-} from "@/components/ui/shadcn-extended/grid-breakpoints"
+} from "@/components/ui/shadcn-extended/grid-responsive"
 import * as gridClipping from "@/components/ui/shadcn-extended/grid-clipping"
 import * as gridDeclarations from "@/components/ui/shadcn-extended/grid-declarations"
 import * as gridGeometry from "@/components/ui/shadcn-extended/grid-geometry"

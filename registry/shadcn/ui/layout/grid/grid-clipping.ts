@@ -1,9 +1,9 @@
+import type { GridResponsiveMode } from "@/components/ui/shadcn-extended/grid-breakpoints"
+import type { GridCutCandidate } from "@/components/ui/shadcn-extended/grid-geometry"
 import {
   advanceCascade,
-  type GridResponsiveMode,
   type ResolvedResponsive,
-} from "@/components/ui/shadcn-extended/grid-breakpoints"
-import type { GridCutCandidate } from "@/components/ui/shadcn-extended/grid-geometry"
+} from "@/components/ui/shadcn-extended/grid-responsive"
 
 const INTERNAL_CUT_BRAND = Symbol("shadcn-extended.grid.internal-cut")
 

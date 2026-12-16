@@ -1,10 +1,6 @@
 import type { CSSProperties, ReactNode } from "react"
 
-import {
-  resolveCascadeAtTier,
-  type GridResponsiveMode,
-  type ResolvedResponsive,
-} from "@/components/ui/shadcn-extended/grid-breakpoints"
+import type { GridResponsiveMode } from "@/components/ui/shadcn-extended/grid-breakpoints"
 import {
   EMPTY_GRID_CLIPPING_PLAN,
   EMPTY_INTERVAL_MAP,
@@ -19,6 +15,10 @@ import {
   estimateGridRowCeiling,
   resolveCellsAtTier,
 } from "@/components/ui/shadcn-extended/grid-geometry"
+import {
+  resolveCascadeAtTier,
+  type ResolvedResponsive,
+} from "@/components/ui/shadcn-extended/grid-responsive"
 import type {
   GridAxis,
   resolveGridGuides,

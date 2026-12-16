@@ -7,17 +7,7 @@ import {
 } from "react"
 import { cn } from "cn"
 
-import {
-  advanceCascade,
-  AUTO_START,
-  getModeBreakpointKeys,
-  resolveCascadeAtTier,
-  resolveResponsiveSpan,
-  resolveResponsiveStart,
-  UNIT_SPAN,
-  type GridResponsiveMode,
-  type ResolvedResponsive,
-} from "@/components/ui/shadcn-extended/grid-breakpoints"
+import type { GridResponsiveMode } from "@/components/ui/shadcn-extended/grid-breakpoints"
 import type { GridClippingPlan } from "@/components/ui/shadcn-extended/grid-clipping"
 import type {
   GridCutCandidate,
@@ -31,6 +21,16 @@ import {
   type PreparedGridMarks,
 } from "@/components/ui/shadcn-extended/grid-marks"
 import { GridCell } from "@/components/ui/shadcn-extended/grid-parts"
+import {
+  advanceCascade,
+  AUTO_START,
+  getModeBreakpointKeys,
+  resolveCascadeAtTier,
+  resolveResponsiveSpan,
+  resolveResponsiveStart,
+  UNIT_SPAN,
+  type ResolvedResponsive,
+} from "@/components/ui/shadcn-extended/grid-responsive"
 import {
   GRID_DECORATION_MARKER,
   resolveGridCellSolid,

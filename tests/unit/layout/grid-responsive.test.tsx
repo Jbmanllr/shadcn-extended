@@ -696,27 +696,6 @@ export function createTrees(clientControl, controlUrl) {
     expect(hasMediaQuery(removedCss, "64rem")).toBe(true)
 
     // 4. Registering container-only card (22rem) and wide (40rem) in host @theme + GRID_BREAKPOINTS.container
-    const customTableSnippet = `
-      const CUSTOM_CLASSES = [
-        "@card/grid-space:[--_grid-cols:var(--_gc-card)]",
-        "@wide/grid-space:[--_grid-cols:var(--_gc-wide)]",
-      ]
-    `
-    const customCss = await compileTailwindCssFixture(
-      `
-      @theme {
-        --container-card: 22rem;
-        --container-wide: 40rem;
-      }
-      `,
-      [{ filename: "custom-grid-breakpoints.ts", content: customTableSnippet }],
-    )
-    expect(hasContainerQuery(customCss, "22rem")).toBe(true)
-    expect(hasContainerQuery(customCss, "40rem")).toBe(true)
-    expect(hasMediaQuery(customCss, "22rem")).toBe(false)
-
-    // Type-check an installed copy of grid-breakpoints.ts with container-only card & wide added:
-    // accepted on container Grid and rejected on viewport Grid & GridCell<"viewport">
     const baseTableSource = fs.readFileSync(GRID_BREAKPOINTS_FILE, "utf8")
     const extendedTableSource = baseTableSource.replace(
       '"7xl": {',
@@ -728,6 +707,10 @@ export function createTrees(clientControl, controlUrl) {
       colSpan: "@card/grid-space:[--_c-span-cq:var(--_cp-card)]",
       rowSpan: "@card/grid-space:[--_r-span-cq:var(--_rp-card)]",
       unitCell: "@card/grid-space:[--_sq-a-cq:var(--_sqa-cq-card)]",
+      cutV: "@card/grid-space:[--_cut-v:var(--_cv-card)] @card/grid-space:[--_cut-v-tier:var(--_cvt-card)]",
+      cutH: "@card/grid-space:[--_cut-h:var(--_ch-card)] @card/grid-space:[--_cut-h-tier:var(--_cht-card)]",
+      markX: "@card/grid-space:[--_mxc-cq:var(--_mxc-c-card)] @card/grid-space:[--_mxk-cq:var(--_mxk-c-card)]",
+      markY: "@card/grid-space:[--_myc-cq:var(--_myc-c-card)] @card/grid-space:[--_myk-cq:var(--_myk-c-card)]",
     },
     wide: {
       columns: "@wide/grid-space:[--_grid-cols:var(--_gc-wide)]",
@@ -737,9 +720,34 @@ export function createTrees(clientControl, controlUrl) {
       colSpan: "@wide/grid-space:[--_c-span-cq:var(--_cp-wide)]",
       rowSpan: "@wide/grid-space:[--_r-span-cq:var(--_rp-wide)]",
       unitCell: "@wide/grid-space:[--_sq-a-cq:var(--_sqa-cq-wide)]",
+      cutV: "@wide/grid-space:[--_cut-v:var(--_cv-wide)] @wide/grid-space:[--_cut-v-tier:var(--_cvt-wide)]",
+      cutH: "@wide/grid-space:[--_cut-h:var(--_ch-wide)] @wide/grid-space:[--_cut-h-tier:var(--_cht-wide)]",
+      markX: "@wide/grid-space:[--_mxc-cq:var(--_mxc-c-wide)] @wide/grid-space:[--_mxk-cq:var(--_mxk-c-wide)]",
+      markY: "@wide/grid-space:[--_myc-cq:var(--_myc-c-wide)] @wide/grid-space:[--_myk-cq:var(--_myk-c-wide)]",
     },
     "7xl": {`,
     )
+    expect(extendedTableSource).not.toBe(baseTableSource)
+    const customCss = await compileTailwindCssFixture(
+      `
+      @theme {
+        --container-card: 22rem;
+        --container-wide: 40rem;
+      }
+      `,
+      [
+        {
+          filename: "custom-grid-breakpoints.ts",
+          content: extendedTableSource,
+        },
+      ],
+    )
+    expect(hasContainerQuery(customCss, "22rem")).toBe(true)
+    expect(hasContainerQuery(customCss, "40rem")).toBe(true)
+    expect(hasMediaQuery(customCss, "22rem")).toBe(false)
+
+    // Type-check an installed copy of grid-breakpoints.ts with container-only card & wide added:
+    // accepted on container Grid and rejected on viewport Grid & GridCell<"viewport">
     const virtualCheckFile = path.join(
       ROOT_DIR,
       "tests/unit/layout/__virtual-grid-custom-breakpoints.tsx",
@@ -794,9 +802,14 @@ export function createTrees(clientControl, controlUrl) {
       },
     }
     const program = ts.createProgram([virtualCheckFile], compilerOptions, host)
-    const diagnostics = ts
-      .getPreEmitDiagnostics(program, program.getSourceFile(virtualCheckFile))
-      .map((d) => ts.flattenDiagnosticMessageText(d.messageText, "\n"))
+    const breakpointsSourceFile = program.getSourceFile(GRID_BREAKPOINTS_FILE)
+    const virtualCheckSourceFile = program.getSourceFile(virtualCheckFile)
+    expect(breakpointsSourceFile).toBeDefined()
+    expect(virtualCheckSourceFile).toBeDefined()
+    const diagnostics = [
+      ...ts.getPreEmitDiagnostics(program, breakpointsSourceFile),
+      ...ts.getPreEmitDiagnostics(program, virtualCheckSourceFile),
+    ].map((d) => ts.flattenDiagnosticMessageText(d.messageText, "\n"))
     expect(diagnostics).toEqual([])
 
     // 5. @theme static publishes :root --breakpoint-md: 51rem AND moves useBreakpointValue to 816px

@@ -25,6 +25,11 @@
       "target": "@ui/shadcn-extended/grid-breakpoints.ts"
     },
     {
+      "path": "registry/shadcn/ui/layout/grid/grid-responsive.ts",
+      "type": "registry:ui",
+      "target": "@ui/shadcn-extended/grid-responsive.ts"
+    },
+    {
       "path": "registry/shadcn/ui/layout/grid/grid-declarations.ts",
       "type": "registry:ui",
       "target": "@ui/shadcn-extended/grid-declarations.ts"

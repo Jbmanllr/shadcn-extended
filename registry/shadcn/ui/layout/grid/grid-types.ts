@@ -5,14 +5,16 @@ import {
   type CornerMarksFinish,
   type CornerMarksOption,
 } from "@/components/ui/shadcn-extended/corner-marks"
+import type {
+  GridModeBreakpoint,
+  GridResponsiveMode,
+  GridResponsiveValue,
+} from "@/components/ui/shadcn-extended/grid-breakpoints"
 import {
   isFinitePositiveInt,
   warnGridDev,
-  type GridModeBreakpoint,
-  type GridResponsiveMode,
-  type GridResponsiveValue,
   type GridStartValue,
-} from "@/components/ui/shadcn-extended/grid-breakpoints"
+} from "@/components/ui/shadcn-extended/grid-responsive"
 
 export {
   isFinitePositiveInt,

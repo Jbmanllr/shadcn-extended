@@ -2,7 +2,7 @@ import { Children, Fragment, isValidElement, type ReactElement } from "react"
 import { describe, expect, it, vi } from "vitest"
 
 import { Grid, GridCell, GridMark } from "@/components/ui/shadcn-extended/grid"
-import * as breakpoints from "@/components/ui/shadcn-extended/grid-breakpoints"
+import * as responsive from "@/components/ui/shadcn-extended/grid-responsive"
 import * as guides from "@/components/ui/shadcn-extended/grid-guides"
 
 import { gridRenderCeilings } from "../../../scripts/quality/limits"
@@ -117,8 +117,8 @@ describe("Grid Declaration Order", () => {
   it("reuses placement and untouched branches when clipping and binding repeated marks together", () => {
     const stable = <Fragment key="stable">{[[cell, mark]]}</Fragment>
     const changed = <Fragment key="changed">{[[cell, clip, mark]]}</Fragment>
-    const starts = vi.spyOn(breakpoints, "resolveResponsiveStart")
-    const spans = vi.spyOn(breakpoints, "resolveResponsiveSpan")
+    const starts = vi.spyOn(responsive, "resolveResponsiveStart")
+    const spans = vi.spyOn(responsive, "resolveResponsiveSpan")
     try {
       const grid = Grid({ columns: 3, rows: 2, children: [[stable, changed]] })
       // One resolution per axis for each direct cell, before rendering the cells.

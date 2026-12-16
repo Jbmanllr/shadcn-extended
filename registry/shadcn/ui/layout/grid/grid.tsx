@@ -2,11 +2,7 @@ import { createElement, Fragment, type CSSProperties } from "react"
 import { cn } from "cn"
 
 import {
-  getBreakpointEntry,
   GRID_BREAKPOINTS,
-  resolveGridResponsiveMode,
-  resolveResponsiveColumns,
-  resolveResponsiveRows,
   type GridAnyBreakpoint,
   type GridBreakpointClasses,
   type GridContainerBreakpoint,
@@ -31,6 +27,12 @@ import {
   type GridRegisteredBreakpoint,
 } from "@/components/ui/shadcn-extended/grid-marks"
 import { GridCell } from "@/components/ui/shadcn-extended/grid-parts"
+import {
+  getBreakpointEntry,
+  resolveGridResponsiveMode,
+  resolveResponsiveColumns,
+  resolveResponsiveRows,
+} from "@/components/ui/shadcn-extended/grid-responsive"
 import {
   GRID_CELL_ELEMENTS,
   GRID_DECORATION_MARKER,

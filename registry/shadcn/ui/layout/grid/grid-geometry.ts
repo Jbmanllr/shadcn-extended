@@ -1,7 +1,7 @@
 import {
   resolveCascadeAtTier,
   type ResolvedResponsive,
-} from "@/components/ui/shadcn-extended/grid-breakpoints"
+} from "@/components/ui/shadcn-extended/grid-responsive"
 import type { GridStartValue } from "@/components/ui/shadcn-extended/grid-types"
 
 export interface GridCellDescriptor {

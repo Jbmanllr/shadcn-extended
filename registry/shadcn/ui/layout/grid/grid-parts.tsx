@@ -1,17 +1,17 @@
 import { createElement, type CSSProperties } from "react"
 import { cn } from "cn"
 
+import type { GridResponsiveMode } from "@/components/ui/shadcn-extended/grid-breakpoints"
+import { isGridCellCutAssignment } from "@/components/ui/shadcn-extended/grid-clipping"
 import {
   advanceCascade,
   getBreakpointEntry,
   getModeBreakpointKeys,
   resolveResponsiveSpan,
   resolveResponsiveStart,
-  type GridResponsiveMode,
   type GridStartValue,
   type ResolvedResponsive,
-} from "@/components/ui/shadcn-extended/grid-breakpoints"
-import { isGridCellCutAssignment } from "@/components/ui/shadcn-extended/grid-clipping"
+} from "@/components/ui/shadcn-extended/grid-responsive"
 import {
   resolveGridCellElement,
   resolveGridCellPattern,
