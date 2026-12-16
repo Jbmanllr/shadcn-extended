@@ -1,6 +1,13 @@
 import fs from "node:fs"
 import path from "node:path"
-import { createRef, Fragment, type ReactNode } from "react"
+import {
+  createRef,
+  Fragment,
+  isValidElement,
+  type CSSProperties,
+  type ReactElement,
+  type ReactNode,
+} from "react"
 import { renderToStaticMarkup, renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
@@ -14,7 +21,6 @@ import {
   type GridCellElement,
   type GridElement,
 } from "@/components/ui/shadcn-extended/grid"
-import * as gridDeclarations from "@/components/ui/shadcn-extended/grid-declarations"
 import * as gridGeometry from "@/components/ui/shadcn-extended/grid-geometry"
 
 import {
@@ -44,6 +50,43 @@ import { inspectGridMarkup } from "./grid-markup"
 const GRID_DIR = path.join(ROOT_DIR, "registry/shadcn/ui/layout/grid")
 const GRID_MANIFEST_REL = "registry/shadcn/ui/layout/grid/grid.manifest.json"
 const GRID_MANIFEST_PATH = path.join(ROOT_DIR, GRID_MANIFEST_REL)
+
+function getElementChildren(node: unknown): ReactNode {
+  return isValidElement<{ readonly children?: ReactNode }>(node)
+    ? node.props.children
+    : undefined
+}
+
+function getArrayChildren(node: unknown): readonly unknown[] {
+  const children = getElementChildren(node)
+  if (!Array.isArray(children)) {
+    throw new Error("Expected element to have array children")
+  }
+  return children
+}
+
+function findGridContentFragment(grid: unknown): ReactElement | undefined {
+  return getArrayChildren(grid).find(
+    (child): child is ReactElement =>
+      isValidElement(child) && child.type === Fragment,
+  )
+}
+
+function findGridGutter(
+  grid: unknown,
+): ReactElement<{ readonly "data-grid-gutter"?: string }> | undefined {
+  return getArrayChildren(grid).find(
+    (child): child is ReactElement<{ readonly "data-grid-gutter"?: string }> =>
+      isValidElement<{ readonly "data-grid-gutter"?: string }>(child) &&
+      child.props["data-grid-gutter"] !== undefined,
+  )
+}
+
+function findGridDecorationList(grid: unknown): readonly unknown[] | undefined {
+  return getArrayChildren(grid).find((child): child is readonly unknown[] =>
+    Array.isArray(child),
+  )
+}
 
 function countGridMarkup(
   html: string,
@@ -199,7 +242,6 @@ describe("Grid SSR markup, polymorphism, placement, and validation", () => {
       "data-slot": "fake-cell",
       "data-pattern": "hatched",
       "data-solid": "both",
-      "data-unit-cell": "",
       render: "nope",
       asChild: true,
       "data-testid": "real-cell",
@@ -229,7 +271,7 @@ describe("Grid SSR markup, polymorphism, placement, and validation", () => {
     expect(html).not.toContain("fake-cell")
     expect(html).not.toContain("data-pattern")
     expect(html).not.toContain("data-solid")
-    expect(html).not.toContain("data-unit-cell")
+    expect(html).not.toContain("render")
     expect(html).not.toContain("asChild")
     expect(html).toContain('data-testid="real-cell"')
     expect(html).toContain('data-category="metric"')
@@ -290,29 +332,46 @@ describe("Grid SSR markup, polymorphism, placement, and validation", () => {
 
     const unchangedFrag = (
       <Fragment key="f1">
-        <GridCell key="item">First</GridCell>
+        <Fragment key="nested">
+          {[<GridCell key="item">First</GridCell>]}
+        </Fragment>
       </Fragment>
+    )
+    const nestedWrapper = (
+      <div key="wrap">
+        <GridCell colStart={5}>Wrapped</GridCell>
+      </div>
+    )
+    const untouchedSibling = <GridCell key="keep">Keep</GridCell>
+    const releasedCell = (
+      <GridCell key="item" colStart={5} rowStart={2} colSpan={2}>
+        Released
+      </GridCell>
     )
     const changedFrag = (
       <Fragment key="f2">
-        <GridCell key="item" colStart={5} rowStart={2} colSpan={2}>
-          Released
-        </GridCell>
+        <Fragment key="nested">{[untouchedSibling, releasedCell]}</Fragment>
       </Fragment>
     )
-    const tree: ReactNode = [unchangedFrag, changedFrag]
-    const mapped = gridDeclarations.mapDirectTree(tree, (el) => {
-      const p = el.props as { readonly colStart?: number }
-      return p.colStart === 5 ? (
-        <GridCell key="item" colSpan={2}>
-          Released
-        </GridCell>
-      ) : (
-        el
-      )
-    }) as ReactNode[]
+    const treeGrid = Grid({
+      columns: 2,
+      children: [unchangedFrag, nestedWrapper, changedFrag],
+    })
+    const mapped = getArrayChildren(findGridContentFragment(treeGrid))
     expect(mapped[0]).toBe(unchangedFrag)
-    expect(mapped[1]).not.toBe(changedFrag)
+    expect(mapped[1]).toBe(nestedWrapper)
+    expect(mapped[2]).not.toBe(changedFrag)
+    expect(isValidElement(mapped[2]) ? mapped[2].key : null).toBe("f2")
+    const mappedNested = getElementChildren(mapped[2])
+    expect(isValidElement(mappedNested) ? mappedNested.key : null).toBe(
+      "nested",
+    )
+    const mappedInner = getArrayChildren(mappedNested)
+    expect(mappedInner[0]).toBe(untouchedSibling)
+    expect(mappedInner[1]).not.toBe(releasedCell)
+    expect(isValidElement(mappedInner[1]) ? mappedInner[1].key : null).toBe(
+      "item",
+    )
 
     // Out-of-range colStart releases both starts to auto and keeps span
     const releasedHtml = renderToString(
@@ -659,17 +718,236 @@ describe("Grid render, page-edge, and CornerMarks budgets (GR, PE, CM)", () => {
     )
     expect(countGridMarkup(withTwoDetectors, 1, 100).totalGuides).toBe(28)
 
-    const fakeFlightRef = {
-      $$typeof: Symbol.for("react.client.reference"),
-      $$id: "file:///grid-intersections.tsx#GridIntersections",
+    const createFlightElement = (id: string, key: string): ReactElement =>
+      ({
+        $$typeof: Symbol.for("react.transitional.element"),
+        type: {
+          $$typeof: Symbol.for("react.client.reference"),
+          $$id: id,
+        },
+        key,
+        props: {},
+      }) as unknown as ReactElement
+
+    const flightDetector = createFlightElement(
+      "file:///grid-intersections.tsx#GridIntersections",
+      "flight-detector",
+    )
+    const flightGrid = Grid({
+      columns: 20,
+      children: [twoColCells, flightDetector],
+    })
+    const flightGutter = findGridGutter(flightGrid)
+    const flightContent = getArrayChildren(findGridContentFragment(flightGrid))
+    const flightDecorations = findGridDecorationList(flightGrid)
+    expect(flightGutter?.props["data-grid-gutter"]).toBe("")
+    expect(
+      isValidElement<{ readonly style?: Record<string, unknown> }>(flightGrid)
+        ? flightGrid.props.style
+        : undefined,
+    ).not.toHaveProperty("--_g-decorations")
+    expect(flightDecorations?.length ?? -1).toBe(28)
+    expect(flightContent[0]).toBe(twoColCells)
+    expect(flightContent[1]).toBe(flightDetector)
+
+    const otherFlightChild = createFlightElement(
+      "file:///other-client.tsx#OtherClient",
+      "other-client",
+    )
+    const opaqueFlightGrid = Grid({
+      columns: 20,
+      children: [twoColCells, otherFlightChild],
+    })
+    const opaqueGutter = findGridGutter(opaqueFlightGrid)
+    const opaqueContent = getArrayChildren(
+      findGridContentFragment(opaqueFlightGrid),
+    )
+    const opaqueDecorations = findGridDecorationList(opaqueFlightGrid)
+    expect(opaqueGutter?.props["data-grid-gutter"]).toBe("flow")
+    expect(
+      isValidElement<{ readonly style?: Record<string, unknown> }>(
+        opaqueFlightGrid,
+      )
+        ? opaqueFlightGrid.props.style
+        : undefined,
+    ).toHaveProperty("--_g-decorations")
+    expect(opaqueDecorations?.length ?? -1).toBe(31)
+    expect(opaqueContent[0]).not.toBe(twoColCells)
+  })
+
+  it("emits row probes only for flow-removal props and emits zero probes for styled cells across auto and 100x100 grids", () => {
+    const nonHidingCases: readonly {
+      readonly label: string
+      readonly props: {
+        readonly className?: string
+        readonly style?: CSSProperties
+      }
+    }[] = [
+      { label: "p-4", props: { className: "p-4" } },
+      { label: "overflow-hidden", props: { className: "overflow-hidden" } },
+      { label: "backface-hidden", props: { className: "backface-hidden" } },
+      { label: "md:p-6", props: { className: "md:p-6" } },
+      { label: "relative", props: { className: "relative" } },
+      { label: "sticky", props: { className: "sticky" } },
+      { label: "flex", props: { className: "flex" } },
+      { label: "block", props: { className: "block" } },
+      {
+        label: "custom property with hidden value",
+        props: { className: "[--foo:hidden]" },
+      },
+      { label: "not-sr-only", props: { className: "not-sr-only" } },
+      {
+        label: "visibility and opacity",
+        props: { className: "invisible opacity-0" },
+      },
+      { label: "style display flex", props: { style: { display: "flex" } } },
+      { label: "style display grid", props: { style: { display: "grid" } } },
+      { label: "style color red", props: { style: { color: "red" } } },
+      {
+        label: "style position relative",
+        props: { style: { position: "relative" } },
+      },
+      {
+        label: "style position sticky",
+        props: { style: { position: "sticky" } },
+      },
+    ]
+
+    for (const { label, props } of nonHidingCases) {
+      const html = renderToStaticMarkup(
+        <Grid columns={2}>
+          <GridCell {...props}>1</GridCell>
+          <GridCell>2</GridCell>
+          <GridCell>3</GridCell>
+          <GridCell>4</GridCell>
+        </Grid>,
+      )
+      expect(inspectGridMarkup(html).rowProbes, label).toBe(0)
+      expect(html, label).not.toContain("--_g-row-2:")
     }
-    const flightElement = {
-      $$typeof: Symbol.for("react.transitional.element"),
-      type: fakeFlightRef,
-      key: null,
-      props: {},
-    } as unknown as React.ReactElement
-    expect(gridDeclarations.isGridDecorationElement(flightElement)).toBe(true)
+
+    // Native direct child with non-hiding styling also emits zero row probes.
+    const nativeStyledHtml = renderToStaticMarkup(
+      <Grid columns={2}>
+        <div className="p-4 overflow-hidden">1</div>
+        <div>2</div>
+        <div>3</div>
+        <div>4</div>
+      </Grid>,
+    )
+    expect(inspectGridMarkup(nativeStyledHtml).rowProbes).toBe(0)
+
+    // Large 100x100 styled grid stays at 0 row probes and 198 guides.
+    const styled100x100Html = renderToStaticMarkup(
+      <Grid columns={100}>
+        {Array.from({ length: 10_000 }, (_, i) => (
+          <GridCell key={i} className="p-4">
+            {i}
+          </GridCell>
+        ))}
+      </Grid>,
+    )
+    const styled100x100Counts = countGridMarkup(styled100x100Html, 1, 10_000)
+    expect(styled100x100Counts.totalGuides).toBe(198)
+    expect(styled100x100Counts.rowProbes).toBe(0)
+    expect(styled100x100Counts.markProbes).toBe(0)
+    expect(styled100x100Counts.edgeWrappers).toBe(0)
+
+    const flowRemovalCases: readonly {
+      readonly label: string
+      readonly props: {
+        readonly hidden?: boolean
+        readonly className?: string
+        readonly style?: CSSProperties
+      }
+    }[] = [
+      { label: "hidden attr", props: { hidden: true } },
+      { label: "hidden class", props: { className: "hidden" } },
+      { label: "md:hidden", props: { className: "md:hidden" } },
+      { label: "hidden md:block", props: { className: "hidden md:block" } },
+      {
+        label: "data-[state=closed]:hidden",
+        props: { className: "data-[state=closed]:hidden" },
+      },
+      {
+        label: "[&>*:first-child]:hidden",
+        props: { className: "[&>*:first-child]:hidden" },
+      },
+      { label: "!hidden", props: { className: "!hidden" } },
+      { label: "hidden!", props: { className: "hidden!" } },
+      { label: "contents", props: { className: "contents" } },
+      { label: "sr-only", props: { className: "sr-only" } },
+      { label: "absolute", props: { className: "absolute" } },
+      { label: "fixed", props: { className: "fixed" } },
+      { label: "[display:none]", props: { className: "[display:none]" } },
+      {
+        label: "md:[display:none]",
+        props: { className: "md:[display:none]" },
+      },
+      {
+        label: "[position:absolute]",
+        props: { className: "[position:absolute]" },
+      },
+      {
+        label: "md:![position:fixed]",
+        props: { className: "md:![position:fixed]" },
+      },
+      {
+        label: "style display none",
+        props: { style: { display: "none" } },
+      },
+      {
+        label: "style display contents",
+        props: { style: { display: "contents" } },
+      },
+      {
+        label: "style display var",
+        props: { style: { display: "var(--d)" } },
+      },
+      {
+        label: "style position absolute",
+        props: { style: { position: "absolute" } },
+      },
+      {
+        label: "style position fixed",
+        props: { style: { position: "fixed" } },
+      },
+      {
+        label: "data-[state=closed]:[display:none]",
+        props: { className: "data-[state=closed]:[display:none]" },
+      },
+      {
+        label: "style position var",
+        props: {
+          style: { position: "var(--pos)" as CSSProperties["position"] },
+        },
+      },
+    ]
+
+    for (const { label, props } of flowRemovalCases) {
+      const html = renderToStaticMarkup(
+        <Grid columns={2}>
+          <GridCell>1</GridCell>
+          <GridCell>2</GridCell>
+          <GridCell>3</GridCell>
+          <GridCell {...props}>4</GridCell>
+        </Grid>,
+      )
+      expect(inspectGridMarkup(html).rowProbes, label).toBe(1)
+      expect(html, label).toContain("--_g-row-2:")
+    }
+
+    // Native direct child with flow-removal utility also triggers row probes.
+    const nativeHiddenHtml = renderToStaticMarkup(
+      <Grid columns={2}>
+        <div>1</div>
+        <div>2</div>
+        <div>3</div>
+        <div className="md:hidden">4</div>
+      </Grid>,
+    )
+    expect(inspectGridMarkup(nativeHiddenHtml).rowProbes).toBe(1)
+    expect(nativeHiddenHtml).toContain("--_g-row-2:")
   })
 
   it("enforces GR1 row evaluation ceiling, GR7 excluded-axis counts on 12x3 (13/11/2/0), GR11/GR13, PE1/PE2, and CM1-CM3 across three Grids with +1 negative controls", () => {

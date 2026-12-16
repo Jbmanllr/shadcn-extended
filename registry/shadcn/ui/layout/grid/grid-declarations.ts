@@ -5,57 +5,161 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react"
-import { cn } from "cn"
 
+import type { GridResponsiveMode } from "@/components/ui/shadcn-extended/grid-breakpoints"
+import type {
+  GridClippingPlan,
+  GridCutCandidate,
+} from "@/components/ui/shadcn-extended/grid-clipping"
+import {
+  isColStartOutOfRange,
+  type GridResponsiveCellDescriptor,
+} from "@/components/ui/shadcn-extended/grid-geometry"
+import {
+  bindGridMark,
+  createGridMarkCollector,
+  EMPTY_COLLECTED_MARKS,
+  GRID_DECORATION_MARKER,
+  GridMark,
+  type GridCollectedMarks,
+  type GridMarkCollector,
+  type PreparedGridMarks,
+} from "@/components/ui/shadcn-extended/grid-marks"
+import {
+  bindGridCell,
+  GridCell,
+  resolveGridCellSolid,
+} from "@/components/ui/shadcn-extended/grid-parts"
 import {
   advanceCascade,
   AUTO_START,
   getModeBreakpointKeys,
-  resolveCascadeAtTier,
   resolveResponsiveSpan,
   resolveResponsiveStart,
   UNIT_SPAN,
-  type GridResponsiveMode,
-  type ResolvedResponsive,
-} from "@/components/ui/shadcn-extended/grid-breakpoints"
-import type { GridClippingPlan } from "@/components/ui/shadcn-extended/grid-clipping"
-import type {
-  GridCutCandidate,
-  GridResponsiveCellDescriptor,
-} from "@/components/ui/shadcn-extended/grid-geometry"
-import {
-  GridMark,
-  collectGridMark,
-  bindGridMark,
-  type CollectedMark,
-  type PreparedGridMarks,
-} from "@/components/ui/shadcn-extended/grid-marks"
-import { GridCell } from "@/components/ui/shadcn-extended/grid-parts"
-import {
-  GRID_DECORATION_MARKER,
-  resolveGridCellSolid,
   type GridStartValue,
-} from "@/components/ui/shadcn-extended/grid-types"
+  type ResolvedResponsive,
+} from "@/components/ui/shadcn-extended/grid-responsive"
 
 const CLIENT_REFERENCE_SYMBOL = Symbol.for("react.client.reference")
 
 export interface GridDeclarationSummary {
-  readonly marks: readonly CollectedMark[]
+  readonly marks: GridCollectedMarks
   readonly directCellCount: number
   readonly cells: readonly GridResponsiveCellDescriptor[]
   readonly cutCandidates: readonly GridCutCandidate[]
-  readonly orderedModeKeys: readonly string[]
   readonly tiers: readonly string[]
+  readonly colsByTier: readonly number[]
   readonly maxCols: number
   readonly hasContainerQueries: boolean
   readonly hasOutOfRangeStart: boolean
   readonly hasOpaqueChildren: boolean
   readonly hasConditionalCells: boolean
   readonly decorationCount: number
+  readonly hasExternalDecorations: boolean
   readonly textCount: number
 }
 
 const BASE_TIERS = ["base"] as const
+
+const WHITESPACE_CHAR_RE = /\s/
+const FLOW_REMOVAL_UTILITY_RE = /^(?:hidden|contents|sr-only|absolute|fixed)$/
+const FLOW_REMOVAL_ARBITRARY_RE = /^\[(?:display|position):/
+const MIN_FLOW_REMOVAL_UTILITY_LENGTH = 5
+
+function isWhitespaceCode(code: number): boolean {
+  return (
+    code === 32 ||
+    (code >= 9 && code <= 13) ||
+    (code >= 0xa0 && WHITESPACE_CHAR_RE.test(String.fromCharCode(code)))
+  )
+}
+
+function isFlowRemovalToken(
+  className: string,
+  start: number,
+  end: number,
+): boolean {
+  let bracketDepth = 0
+  let lastVariantColon = -1
+  for (let i = start; i < end; i += 1) {
+    const code = className.charCodeAt(i)
+    if (code === 91) {
+      bracketDepth += 1
+    } else if (code === 93) {
+      if (bracketDepth > 0) bracketDepth -= 1
+    } else if (code === 58 && bracketDepth === 0) {
+      lastVariantColon = i
+    }
+  }
+  let baseStart = lastVariantColon >= 0 ? lastVariantColon + 1 : start
+  let baseEnd = end
+  if (baseStart < baseEnd && className.charCodeAt(baseStart) === 33) {
+    baseStart += 1
+  }
+  if (baseStart < baseEnd && className.charCodeAt(baseEnd - 1) === 33) {
+    baseEnd -= 1
+  }
+  if (baseEnd - baseStart < MIN_FLOW_REMOVAL_UTILITY_LENGTH) {
+    return false
+  }
+  const base = className.slice(baseStart, baseEnd)
+  return (
+    FLOW_REMOVAL_UTILITY_RE.test(base) || FLOW_REMOVAL_ARBITRARY_RE.test(base)
+  )
+}
+
+function hasFlowRemovalClass(className: string): boolean {
+  const len = className.length
+  let i = 0
+  while (i < len) {
+    while (i < len && isWhitespaceCode(className.charCodeAt(i))) {
+      i += 1
+    }
+    if (i >= len) break
+    const start = i
+    while (i < len && !isWhitespaceCode(className.charCodeAt(i))) {
+      i += 1
+    }
+    if (isFlowRemovalToken(className, start, i)) {
+      return true
+    }
+  }
+  return false
+}
+
+function isFlowRemovalStyleValue(
+  value: unknown,
+  first: string,
+  second: string,
+): boolean {
+  if (typeof value !== "string") return false
+  const normalized = value.trim().toLowerCase()
+  return (
+    normalized === first || normalized === second || normalized.includes("var(")
+  )
+}
+
+function hasConditionalCellProps(
+  hidden: unknown,
+  className: unknown,
+  style: unknown,
+): boolean {
+  if (hidden) return true
+  if (typeof style === "object" && style !== null) {
+    const { display, position } = style as {
+      readonly display?: unknown
+      readonly position?: unknown
+    }
+    if (
+      isFlowRemovalStyleValue(display, "none", "contents") ||
+      isFlowRemovalStyleValue(position, "absolute", "fixed")
+    ) {
+      return true
+    }
+  }
+  return typeof className === "string" && hasFlowRemovalClass(className)
+}
 
 const STATIC_UNIT_CELL: GridResponsiveCellDescriptor = {
   colStart: AUTO_START,
@@ -69,7 +173,7 @@ const STATIC_UNIT_CELL: GridResponsiveCellDescriptor = {
  * Flight-safe detector for non-flow Grid decorative children (such as
  * `GridIntersections` or `GridMark`) without reverse-importing detector code.
  */
-export function isGridDecorationElement(element: ReactElement): boolean {
+function isGridDecorationElement(element: ReactElement): boolean {
   const { type } = element
   if (
     (typeof type === "function" || typeof type === "object") &&
@@ -103,7 +207,7 @@ export function collectGridDeclarations(
   resolvedColumns: ResolvedResponsive<number>,
   resolvedRows: ResolvedResponsive<number | undefined>,
 ): GridDeclarationSummary {
-  const marks: CollectedMark[] = []
+  let markCollector: GridMarkCollector | undefined
   const cells: GridResponsiveCellDescriptor[] = []
   const cutCandidates: GridCutCandidate[] = []
   const modeTierSet = new Set<string>()
@@ -111,6 +215,7 @@ export function collectGridDeclarations(
   let hasOpaqueChildren = false
   let hasConditionalCells = false
   let decorationCount = 0
+  let hasExternalDecorations = false
   let textCount = 0
 
   const addModeKeys = (resolved: ResolvedResponsive<unknown>): void => {
@@ -155,15 +260,25 @@ export function collectGridDeclarations(
     }
     if (isGridDecorationElement(node)) {
       decorationCount += 1
-      if (node.type === GridMark) marks.push(collectGridMark(node, mode))
+      if (node.type === GridMark) {
+        markCollector ??= createGridMarkCollector(mode)
+        markCollector.add(node)
+      } else {
+        hasExternalDecorations = true
+      }
       return
     }
     const { className, hidden, style } = node.props as {
-      className?: string
-      hidden?: boolean
-      style?: { display?: string }
+      readonly className?: unknown
+      readonly hidden?: unknown
+      readonly style?: {
+        readonly display?: unknown
+        readonly position?: unknown
+      }
     }
-    hasConditionalCells ||= !!(hidden || className || style?.display)
+    if (!hasConditionalCells) {
+      hasConditionalCells = hasConditionalCellProps(hidden, className, style)
+    }
     if (node.type === GridCell) {
       const cellIndex = directCellIndex
       directCellIndex += 1
@@ -208,7 +323,11 @@ export function collectGridDeclarations(
         colSpan,
         rowSpan,
         isDirectCell: true,
-        hidden: !!hidden || style?.display === "none",
+        hidden:
+          Boolean(hidden) ||
+          (typeof style === "object" &&
+            style !== null &&
+            style.display === "none"),
       }
       cells.push(cell)
       const resolvedSolid = resolveGridCellSolid(props.solid)
@@ -237,47 +356,60 @@ export function collectGridDeclarations(
   const tiers = modeTierSet.size
     ? ["base", ...orderedModeKeys.filter((key) => modeTierSet.has(key))]
     : BASE_TIERS
-  let maxCols = resolvedColumns.base
-  let hasOutOfRangeStart = false
 
-  for (let t = 0; t < tiers.length; t += 1) {
-    const tier = tiers[t]!
-    const colsAtTier = resolveCascadeAtTier(
-      resolvedColumns,
-      tier,
-      orderedModeKeys,
-    )
+  const colsByTier = new Array<number>(tiers.length)
+  let colsAtTier = resolvedColumns.base
+  let maxCols = colsAtTier
+  colsByTier[0] = colsAtTier
+  for (let t = 1; t < tiers.length; t += 1) {
+    colsAtTier = advanceCascade(resolvedColumns, tiers[t]!, colsAtTier)
+    colsByTier[t] = colsAtTier
     if (colsAtTier > maxCols) {
       maxCols = colsAtTier
     }
-    if (!hasOutOfRangeStart) {
-      for (let i = 0; i < cells.length; i += 1) {
-        const cell = cells[i]!
-        if (!cell.isDirectCell) continue
-        const cs = resolveCascadeAtTier(cell.colStart, tier, orderedModeKeys)
-        if (typeof cs === "number" && cs > colsAtTier) {
-          hasOutOfRangeStart = true
-          break
-        }
+  }
+
+  let hasOutOfRangeStart = false
+  for (let i = 0; i < cells.length; i += 1) {
+    const cell = cells[i]!
+    if (!cell.isDirectCell) continue
+    const { colStart } = cell
+    if (!colStart.isResponsive && colStart.base === "auto") continue
+    let cs = colStart.base
+    if (isColStartOutOfRange(cs, colsByTier[0]!)) {
+      hasOutOfRangeStart = true
+      break
+    }
+    for (let t = 1; t < tiers.length; t += 1) {
+      if (colStart.isResponsive) {
+        cs = advanceCascade(colStart, tiers[t]!, cs)
+      }
+      if (isColStartOutOfRange(cs, colsByTier[t]!)) {
+        hasOutOfRangeStart = true
+        break
       }
     }
+    if (hasOutOfRangeStart) break
   }
 
   const hasContainerQueries = mode === "container" && tiers.length > 1
+
+  const marks = markCollector ? markCollector.finish() : EMPTY_COLLECTED_MARKS
 
   return {
     marks,
     directCellCount: directCellIndex,
     cells,
     cutCandidates,
-    orderedModeKeys,
     tiers,
+    colsByTier,
     maxCols,
     hasContainerQueries,
     hasOutOfRangeStart,
     hasOpaqueChildren,
     hasConditionalCells,
     decorationCount,
+    hasExternalDecorations,
     textCount,
   }
 }
@@ -294,7 +426,7 @@ export function hasGridSiblings(
  * Tree-preserving recursive mapper that never flattens arrays or keyed
  * `Fragment`s and preserves exact object references for unchanged branches.
  */
-export function mapDirectTree(
+function mapDirectTree(
   node: ReactNode,
   transform: (element: ReactElement) => ReactElement,
 ): ReactNode {
@@ -334,66 +466,98 @@ function releaseInvalidStarts(
   { colStart, rowStart }: GridResponsiveCellDescriptor,
   resolvedColumns: ResolvedResponsive<number>,
   tiers: readonly string[],
-) {
-  if (!colStart.isResponsive && colStart.base === "auto") return
+  colsByTier: readonly number[],
+):
+  | {
+      readonly colStart: ResolvedResponsive<GridStartValue>
+      readonly rowStart?: ResolvedResponsive<GridStartValue> | undefined
+    }
+  | undefined {
+  if (!colStart.isResponsive && colStart.base === "auto") return undefined
 
   let hasOutOfRange = false
-  let allOutOfRange = true
+  let colAllAuto = true
+  let rowAllAuto = true
+  let colBase: GridStartValue = "auto"
+  let rowBase: GridStartValue = "auto"
+  const colTiers: Record<string, GridStartValue> = {}
+  const rowTiers: Record<string, GridStartValue> = {}
+  const tierKeys: string[] = []
 
-  const effColByTier: Record<string, GridStartValue> = {}
-  const effRowByTier: Record<string, GridStartValue> = {}
-
-  let colsAtTier = resolvedColumns.base
   let rawCol = colStart.base
   let rawRow = rowStart.base
-  for (const tier of tiers) {
+  for (let t = 0; t < tiers.length; t += 1) {
+    const tier = tiers[t]!
     // A sibling's placement must not introduce a breakpoint on this cell.
-    if (tier !== "base") {
+    if (t > 0) {
       if (
         !Object.hasOwn(resolvedColumns.tiers, tier) &&
         !Object.hasOwn(colStart.tiers, tier) &&
         !Object.hasOwn(rowStart.tiers, tier)
       )
         continue
-      colsAtTier = advanceCascade(resolvedColumns, tier, colsAtTier)
       rawCol = advanceCascade(colStart, tier, rawCol)
       rawRow = advanceCascade(rowStart, tier, rawRow)
     }
-    const outOfRange = typeof rawCol === "number" && rawCol > colsAtTier
-    if (outOfRange) {
+    let effCol: GridStartValue
+    let effRow: GridStartValue
+    if (isColStartOutOfRange(rawCol, colsByTier[t]!)) {
       hasOutOfRange = true
-      effColByTier[tier] = "auto"
-      effRowByTier[tier] = "auto"
+      effCol = "auto"
+      effRow = "auto"
     } else {
-      allOutOfRange = false
-      effColByTier[tier] = rawCol
-      effRowByTier[tier] = rawRow
+      effCol = rawCol
+      effRow = rawRow
+      if (effCol !== "auto") colAllAuto = false
+      if (effRow !== "auto") rowAllAuto = false
+    }
+    if (tier === "base") {
+      colBase = effCol
+      rowBase = effRow
+    } else {
+      colTiers[tier] = effCol
+      rowTiers[tier] = effRow
+      tierKeys.push(tier)
     }
   }
 
-  if (!hasOutOfRange) return
+  if (!hasOutOfRange) return undefined
+
+  const releasedColStart: ResolvedResponsive<GridStartValue> = colAllAuto
+    ? AUTO_START
+    : {
+        base: colBase,
+        tiers: colTiers,
+        tierKeys,
+        isResponsive: tierKeys.length > 0,
+      }
+
   const props = element.props as {
-    readonly colStart?: unknown
     readonly rowStart?: unknown
   }
-  // Emit any dev warnings for invalid entries in colStart/rowStart once before
-  // substituting clean released values on the cloned element.
-  resolveResponsiveStart(props.colStart, "colStart")
-  resolveResponsiveStart(props.rowStart, "rowStart")
+  // An omitted row stays omitted so GridCell distinguishes a missing solid
+  // start from an explicit "auto" opt-out.
+  if (props.rowStart === undefined) return { colStart: releasedColStart }
 
-  const releasedColumn = allOutOfRange ? "auto" : effColByTier
-  // An omitted row is already automatic. Keep it omitted so GridCell can
-  // distinguish a missing solid start from an explicit opt-out.
-  if (props.rowStart === undefined) return { colStart: releasedColumn }
+  const releasedRowStart: ResolvedResponsive<GridStartValue> = rowAllAuto
+    ? AUTO_START
+    : {
+        base: rowBase,
+        tiers: rowTiers,
+        tierKeys,
+        isResponsive: tierKeys.length > 0,
+      }
+
   return {
-    colStart: releasedColumn,
-    rowStart: allOutOfRange ? "auto" : effRowByTier,
+    colStart: releasedColStart,
+    rowStart: releasedRowStart,
   }
 }
 
 interface GridApplication {
   children: ReactNode
   declarations: GridDeclarationSummary
+  mode: GridResponsiveMode
   resolvedColumns: ResolvedResponsive<number>
   protectCells: boolean
   clippingPlan: GridClippingPlan
@@ -403,6 +567,7 @@ interface GridApplication {
 export function applyGridDeclarations({
   children,
   declarations,
+  mode,
   resolvedColumns,
   protectCells,
   clippingPlan,
@@ -433,17 +598,15 @@ export function applyGridDeclarations({
         declarations.cells[descriptorIndex++],
         resolvedColumns,
         declarations.tiers,
+        declarations.colsByTier,
       )
     }
     if (!placement && !assignment && !protectCells) return el
-    const updates: Record<string, unknown> = { ...placement }
-    if (assignment) updates.__gridCut = assignment
-    // Only cells hidden inside an opaque group can supply the fallback
-    // row anchors. Direct declarations keep their own pseudo-elements.
-    if (protectCells) {
-      const { className } = el.props as { className?: string }
-      updates.className = cn(className, "_grid-direct")
-    }
-    return cloneElement(el, updates)
+    return bindGridCell(el, {
+      mode,
+      ...(assignment ? { cut: assignment } : {}),
+      ...(protectCells ? { protectDirect: true } : {}),
+      ...placement,
+    })
   })
 }

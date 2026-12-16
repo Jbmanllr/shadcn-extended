@@ -236,3 +236,4 @@
 - [ADR-0037](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0037-resolve-component-inputs-once.md): Resolve component inputs once at their owner
 - [ADR-0038](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0038-isolated-cli-install-verification.md): Plan isolated CLI file checks once per selected root
 - [ADR-0039](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0039-grid-declaration-order.md): Keep Grid Declaration Order through planning and rendering
+- [ADR-0040](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0040-grid-internal-seams.md): Preserve Grid internal module seams and static probe boundaries

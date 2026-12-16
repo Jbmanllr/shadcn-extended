@@ -11,11 +11,13 @@ import {
 } from "@/components/ui/shadcn-extended/corner-marks"
 import {
   GRID_BREAKPOINTS,
+  GRID_DECORATION_MARKER,
   Grid,
   GridCell,
   GridMark,
   type GridMarkCoord,
   type GridMarkProps,
+  type GridMarkResponsiveCoord,
 } from "@/components/ui/shadcn-extended/grid"
 import { Section } from "@/components/ui/shadcn-extended/section"
 
@@ -354,6 +356,37 @@ describe("GridMark SSR contract, types, validation, and priority wiring", () => 
       marks: 3,
     })
 
+    const defaultCoord: GridMarkResponsiveCoord = {
+      base: 1,
+      "3xs": 2,
+      md: "end",
+    }
+    const containerCoord: GridMarkResponsiveCoord<"container"> = {
+      base: "start",
+      "3xs": 2,
+      "7xl": "end",
+    }
+    const viewportCoord: GridMarkResponsiveCoord<"viewport"> = {
+      base: 1,
+      sm: 2,
+      "2xl": "end",
+    }
+    const narrowedCoordsHtml = renderToStaticMarkup(
+      <>
+        <Grid columns={4} rows={3}>
+          <GridMark<"container"> x={containerCoord} y={defaultCoord} />
+        </Grid>
+        <Grid columns={4} rows={3} responsive="viewport">
+          <GridMark<"viewport"> x={viewportCoord} y={1} />
+        </Grid>
+      </>,
+    )
+    expect(measureMarkupElements(narrowedCoordsHtml)).toMatchObject({
+      grids: 2,
+      scopes: 0,
+      marks: 2,
+    })
+
     // @ts-expect-error GridMark requires both x and y coordinates
     void (<GridMark x={2} />)
     // @ts-expect-error GridMark requires both x and y coordinates
@@ -366,8 +399,24 @@ describe("GridMark SSR contract, types, validation, and priority wiring", () => 
     void (<GridMark x={{ base: 1, tablet: 2 }} y={1} />)
     // @ts-expect-error Reject inline width keys such as 420px
     void (<GridMark x={{ base: 1, "420px": 2 }} y={1} />)
+    // @ts-expect-error Container mode GridMark rejects unknown breakpoint names
+    void (<GridMark<"container"> x={{ base: 1, tablet: 2 }} y={1} />)
+    const badContainerCoord: GridMarkResponsiveCoord<"container"> = {
+      base: 1,
+      // @ts-expect-error Container mode GridMarkResponsiveCoord rejects inline width keys
+      "420px": 2,
+    }
+    void badContainerCoord
     // @ts-expect-error Viewport mode GridMark rejects container-only key 3xs
     void (<GridMark<"viewport"> x={{ base: 1, "3xs": 2 }} y={1} />)
+    // @ts-expect-error Viewport mode GridMark rejects container-only key 7xl
+    void (<GridMark<"viewport"> x={{ base: 1, "7xl": 2 }} y={1} />)
+    const badViewportCoord: GridMarkResponsiveCoord<"viewport"> = {
+      base: 1,
+      // @ts-expect-error Viewport mode GridMarkResponsiveCoord rejects container-only key 3xs
+      "3xs": 2,
+    }
+    void badViewportCoord
     // @ts-expect-error GridMark finish only allows crosshair or dots
     void (<GridMark x={1} y={1} finish="crop" />)
     // @ts-expect-error Reserved data-slot cannot be overridden
@@ -452,6 +501,198 @@ describe("GridMark SSR contract, types, validation, and priority wiring", () => 
       expect(prodHtml).toContain("--_m-show:0")
     } finally {
       process.env.NODE_ENV = originalEnv
+      warnSpy.mockRestore()
+    }
+  })
+
+  it("does not attach @container/grid-space when a responsive mark is always invalid", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    try {
+      const invalidResponsiveHtml = renderToStaticMarkup(
+        <Grid columns={3}>
+          <GridMark x={{ base: 0, md: -1 }} y={1} />
+        </Grid>,
+      )
+      const gridTag = gridTags(invalidResponsiveHtml).find((m) =>
+        /\bdata-slot="grid"/.test(m[2] ?? ""),
+      )
+      expect(gridTag).toBeDefined()
+      expect(gridTag![2]).not.toContain("@container/grid-space")
+      expect(invalidResponsiveHtml).not.toContain("@container/grid-space")
+      expect(invalidResponsiveHtml).toContain("--_m-show:0")
+
+      const invalidOtherAxisHtml = renderToStaticMarkup(
+        <Grid columns={3}>
+          <GridMark x={{ base: 1, md: 2 }} y={0} />
+        </Grid>,
+      )
+      expect(invalidOtherAxisHtml).not.toContain("@container/grid-space")
+
+      const recoverableResponsiveHtml = renderToStaticMarkup(
+        <Grid columns={3}>
+          <GridMark x={{ base: 0, md: 2 }} y={1} />
+        </Grid>,
+      )
+      expect(recoverableResponsiveHtml).toContain("@container/grid-space")
+    } finally {
+      warnSpy.mockRestore()
+    }
+  })
+
+  it("emits exactly one dev warning across missing/undefined/invalid base cases and keeps element auto separate from probe numeric rewrite", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    try {
+      // 1. { base: undefined, md: 3 } — exact 1 missing-base warning, element preserves auto, probe rewrites auto -> 1 (single-mode, silent)
+      warnSpy.mockClear()
+      const undefBaseHtml = renderToStaticMarkup(
+        <Grid columns={4} rows={2}>
+          <GridMark
+            x={{ base: undefined, md: 3 } as unknown as GridMarkCoord}
+            y={1}
+          />
+          <GridMark x={2} y={1} />
+        </Grid>,
+      )
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+      expect(String(warnSpy.mock.calls[0]?.[0])).toContain("Missing `base`")
+      const markTags = gridTags(undefBaseHtml).filter((m) =>
+        /\bdata-slot="grid-mark"/.test(m[2] ?? ""),
+      )
+      expect(markTags[0]?.[2]).toContain("--_mxc-base:auto")
+      expect(markTags[0]?.[2]).toContain("--_mxk-base:0")
+      expect(markTags[0]?.[2]).toContain("--_mxc-c-md:3")
+      const responsiveProbe = gridTags(undefBaseHtml).find((m) =>
+        /\bdata-grid-mark-probe="r"[^>]*--_mxk-base:0/.test(m[2] ?? ""),
+      )
+      expect(responsiveProbe).toBeDefined()
+      expect(responsiveProbe![2]).toContain("--_mxc-base:1")
+      expect(responsiveProbe![2]).toContain("--_mxc-c-md:3")
+      expect(responsiveProbe![2]).toContain("@md/grid-space:")
+      expect(responsiveProbe![2]).not.toContain("--_mxc-v-md")
+
+      // 2. { md: 3 } — exact 1 missing-base warning
+      warnSpy.mockClear()
+      const omittedBaseHtml = renderToStaticMarkup(
+        <Grid columns={4} rows={2}>
+          <GridMark x={{ md: 3 } as unknown as GridMarkCoord} y={1} />
+        </Grid>,
+      )
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+      expect(String(warnSpy.mock.calls[0]?.[0])).toContain("Missing `base`")
+      expect(omittedBaseHtml).toContain("--_mxc-base:auto")
+      expect(omittedBaseHtml).toContain("--_mxk-base:0")
+      expect(omittedBaseHtml).toContain("--_mxc-c-md:3")
+
+      // 3. scalar x={undefined} — exact 1 invalid-value warning
+      warnSpy.mockClear()
+      const scalarUndefHtml = renderToStaticMarkup(
+        <Grid columns={4} rows={2}>
+          <GridMark x={undefined as unknown as GridMarkCoord} y={1} />
+        </Grid>,
+      )
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+      expect(String(warnSpy.mock.calls[0]?.[0])).toContain(
+        "Invalid `GridMark.x`",
+      )
+      expect(scalarUndefHtml).toContain("--_m-show:0")
+
+      // 4. { base: 0, md: 3 } — exact 1 invalid-base warning (no missing-base warning)
+      warnSpy.mockClear()
+      const invalidBaseHtml = renderToStaticMarkup(
+        <Grid columns={4} rows={2}>
+          <GridMark x={{ base: 0, md: 3 }} y={1} />
+        </Grid>,
+      )
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+      expect(String(warnSpy.mock.calls[0]?.[0])).toContain(
+        "Invalid `GridMark.x.base`",
+      )
+      expect(invalidBaseHtml).toContain("--_mxc-base:auto")
+      expect(invalidBaseHtml).toContain("--_mxk-base:0")
+      expect(invalidBaseHtml).toContain("--_mxc-c-md:3")
+
+      // 5. Viewport mode probe uses single-mode viewport vars/classes, rewrites "end" auto -> 1, and stays silent on container-only keys
+      warnSpy.mockClear()
+      const viewportProbeHtml = renderToStaticMarkup(
+        <Grid responsive="viewport" columns={4} rows={2}>
+          <GridMark x={{ base: "end", "3xs": 2, md: 3 }} y={1} />
+          <GridMark x={2} y={1} />
+        </Grid>,
+      )
+      expect(warnSpy).not.toHaveBeenCalled()
+      const viewportMarkTags = gridTags(viewportProbeHtml).filter((m) =>
+        /\bdata-slot="grid-mark"/.test(m[2] ?? ""),
+      )
+      expect(viewportMarkTags[0]?.[2]).toContain("--_mxc-base:auto")
+      expect(viewportMarkTags[0]?.[2]).toContain("--_mxk-base:2")
+      const viewportProbe = gridTags(viewportProbeHtml).find((m) =>
+        /\bdata-grid-mark-probe="r"[^>]*--_mxk-base:2/.test(m[2] ?? ""),
+      )
+      expect(viewportProbe).toBeDefined()
+      expect(viewportProbe![2]).toContain("--_mxc-base:1")
+      expect(viewportProbe![2]).toContain("--_mxc-v-md:3")
+      expect(viewportProbe![2]).toContain("md:[--_mxc-vp:var(--_mxc-v-md)]")
+      expect(viewportProbe![2]).not.toContain("--_mxc-c-md")
+      expect(viewportProbe![2]).not.toContain("3xs")
+
+      // 6. Non-base invalid tier forwards the tier name into the dev warning
+      warnSpy.mockClear()
+      const invalidTierHtml = renderToStaticMarkup(
+        <Grid columns={4} rows={2}>
+          <GridMark x={{ base: 1, sm: -1 }} y={1} />
+        </Grid>,
+      )
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+      expect(String(warnSpy.mock.calls[0]?.[0])).toContain(
+        "Invalid `GridMark.x.sm`",
+      )
+      expect(invalidTierHtml).toContain("--_mxc-base:1")
+      expect(invalidTierHtml).toContain("--_mxc-c-sm:auto")
+      expect(invalidTierHtml).toContain("--_mxk-c-sm:0")
+
+      // 7. Out-of-order keys emit canonical breakpoint order and silent probe collection avoids duplicate missing-base/unknown warnings
+      warnSpy.mockClear()
+      const outOfOrderHtml = renderToStaticMarkup(
+        <Grid responsive="viewport" columns={4} rows={2}>
+          <GridMark
+            x={
+              { lg: 4, sm: 2, "3xs": 1, unknown: 9 } as unknown as GridMarkCoord
+            }
+            y={1}
+          />
+          <GridMark x={2} y={1} />
+        </Grid>,
+      )
+      expect(warnSpy).toHaveBeenCalledTimes(2)
+      expect(String(warnSpy.mock.calls[0]?.[0])).toContain("Missing `base`")
+      expect(String(warnSpy.mock.calls[1]?.[0])).toContain('"unknown"')
+      const orderedMarkTag = gridTags(outOfOrderHtml).find((m) =>
+        /\bdata-slot="grid-mark"[^>]*--_mxk-base:0/.test(m[2] ?? ""),
+      )
+      expect(orderedMarkTag).toBeDefined()
+      const markSmPos = orderedMarkTag![2].indexOf(
+        "sm:[--_mxc-vp:var(--_mxc-v-sm)]",
+      )
+      const markLgPos = orderedMarkTag![2].indexOf(
+        "lg:[--_mxc-vp:var(--_mxc-v-lg)]",
+      )
+      expect(markSmPos).toBeGreaterThan(-1)
+      expect(markSmPos).toBeLessThan(markLgPos)
+      const orderedProbe = gridTags(outOfOrderHtml).find((m) =>
+        /\bdata-grid-mark-probe="r"[^>]*--_mxk-base:0/.test(m[2] ?? ""),
+      )
+      expect(orderedProbe).toBeDefined()
+      const probeSmPos = orderedProbe![2].indexOf(
+        "sm:[--_mxc-vp:var(--_mxc-v-sm)]",
+      )
+      const probeLgPos = orderedProbe![2].indexOf(
+        "lg:[--_mxc-vp:var(--_mxc-v-lg)]",
+      )
+      expect(probeSmPos).toBeGreaterThan(-1)
+      expect(probeSmPos).toBeLessThan(probeLgPos)
+      expect(orderedProbe![2]).not.toContain("3xs")
+      expect(orderedProbe![2]).not.toContain("unknown")
+    } finally {
       warnSpy.mockRestore()
     }
   })
@@ -990,4 +1231,136 @@ export function MarkedHost() {
       expect(coveStats.elements.scopes).toBe(0)
     },
   )
+
+  it("keeps styled cells free of row probes and extra end-mark probes while retaining probes for flow-removal cells", () => {
+    const plainWithGuides = renderToStaticMarkup(
+      <Grid columns={2}>
+        {Array.from({ length: 20 }, (_, i) => (
+          <GridCell key={i}>{i}</GridCell>
+        ))}
+        <GridMark x={1} y="end" />
+      </Grid>,
+    )
+    const styledWithGuides = renderToStaticMarkup(
+      <Grid columns={2}>
+        {Array.from({ length: 20 }, (_, i) => (
+          <GridCell
+            key={i}
+            className="p-4 overflow-hidden backface-hidden md:p-6"
+            style={{ display: "flex" }}
+          >
+            {i}
+          </GridCell>
+        ))}
+        <GridMark x={1} y="end" />
+      </Grid>,
+    )
+    expect(inspectGridMarkup(styledWithGuides).rowProbes).toBe(0)
+    expect(measureMarkupElements(styledWithGuides).markProbes).toBe(
+      measureMarkupElements(plainWithGuides).markProbes,
+    )
+
+    const plainNoGuides = renderToStaticMarkup(
+      <Grid columns={2} guides={false}>
+        {Array.from({ length: 20 }, (_, i) => (
+          <GridCell key={i}>{i}</GridCell>
+        ))}
+        <GridMark x={1} y="end" />
+      </Grid>,
+    )
+    const styledNoGuides = renderToStaticMarkup(
+      <Grid columns={2} guides={false}>
+        {Array.from({ length: 20 }, (_, i) => (
+          <GridCell key={i} className="p-4 md:p-6" style={{ display: "flex" }}>
+            {i}
+          </GridCell>
+        ))}
+        <GridMark x={1} y="end" />
+      </Grid>,
+    )
+    const hiddenNoGuides = renderToStaticMarkup(
+      <Grid columns={2} guides={false}>
+        {Array.from({ length: 19 }, (_, i) => (
+          <GridCell key={i} className="p-4">
+            {i}
+          </GridCell>
+        ))}
+        <GridCell className="md:hidden">19</GridCell>
+        <GridMark x={1} y="end" />
+      </Grid>,
+    )
+    expect(measureMarkupElements(styledNoGuides).markProbes).toBe(
+      measureMarkupElements(plainNoGuides).markProbes,
+    )
+    expect(measureMarkupElements(hiddenNoGuides).markProbes).toBeGreaterThan(
+      measureMarkupElements(plainNoGuides).markProbes,
+    )
+  })
+
+  it("ignores invalid y=end marks for row probing, reserves gutters for external decorations independently of GridMarks, and preserves end -> padding -> measure probe order", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    try {
+      // 1. Invalid y="end" mark must not emit gutters or mark probes when guides are off.
+      const invalidEndHtml = renderToStaticMarkup(
+        <Grid columns={2} guides={false}>
+          <GridCell>A</GridCell>
+          <GridCell>B</GridCell>
+          <GridMark x={0} y="end" />
+        </Grid>,
+      )
+      expect(measureMarkupElements(invalidEndHtml)).toMatchObject({
+        gutters: 0,
+        markProbes: 0,
+      })
+
+      // 2. External GRID_DECORATION_MARKER children reserve a gutter even on a single-track guides={false} Grid,
+      // while valid/invalid GridMarks alone do not trigger external-decoration gutter reservation.
+      function ExternalDecoration() {
+        return null
+      }
+      Object.assign(ExternalDecoration, { [GRID_DECORATION_MARKER]: true })
+
+      const marksOnlyHtml = renderToStaticMarkup(
+        <Grid columns={1} guides={false}>
+          <GridCell>Solo</GridCell>
+          <GridMark x={1} y={1} />
+          <GridMark x={0} y={1} />
+        </Grid>,
+      )
+      expect(measureMarkupElements(marksOnlyHtml).gutters).toBe(0)
+
+      const externalOnSingleTrackHtml = renderToStaticMarkup(
+        <Grid columns={1} guides={false}>
+          <GridCell>Solo</GridCell>
+          <ExternalDecoration />
+        </Grid>,
+      )
+      expect(measureMarkupElements(externalOnSingleTrackHtml).gutters).toBe(1)
+
+      // 3. Consolidated metadata scan preserves exact probe DOM order: end -> padding -> measure -> mark.
+      const orderedProbesHtml = renderToStaticMarkup(
+        <Grid columns={2} rows={2} cornerMarks="crop">
+          <GridCell>A</GridCell>
+          <GridMark x={5} y={1} />
+          <GridMark x={{ base: 2, md: "end" }} y={{ base: 1, lg: "end" }} />
+        </Grid>,
+      )
+      const endProbeIdx = orderedProbesHtml.indexOf(
+        'data-grid-mark-probe="end"',
+      )
+      const paddingProbeIdx = orderedProbesHtml.indexOf(
+        'data-grid-mark-probe="padding"',
+      )
+      const measureProbeIdx = orderedProbesHtml.indexOf(
+        'data-grid-mark-probe="p"',
+      )
+      const firstMarkIdx = orderedProbesHtml.indexOf('data-slot="grid-mark"')
+      expect(endProbeIdx).toBeGreaterThan(-1)
+      expect(paddingProbeIdx).toBeGreaterThan(endProbeIdx)
+      expect(measureProbeIdx).toBeGreaterThan(paddingProbeIdx)
+      expect(firstMarkIdx).toBeGreaterThan(measureProbeIdx)
+    } finally {
+      warnSpy.mockRestore()
+    }
+  })
 })

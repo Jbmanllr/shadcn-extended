@@ -1,27 +1,196 @@
-import { createElement, type CSSProperties } from "react"
+import {
+  cloneElement,
+  createElement,
+  type ComponentProps,
+  type CSSProperties,
+  type ReactElement,
+} from "react"
 import { cn } from "cn"
 
+import type {
+  GridModeBreakpoint,
+  GridResponsiveMode,
+  GridResponsiveValue,
+} from "@/components/ui/shadcn-extended/grid-breakpoints"
+import type { GridCellCutAssignment } from "@/components/ui/shadcn-extended/grid-clipping"
+import type { GridAxis } from "@/components/ui/shadcn-extended/grid-geometry"
 import {
   advanceCascade,
   getBreakpointEntry,
   getModeBreakpointKeys,
+  isDevEnvironment,
+  isFinitePositiveInt,
   resolveResponsiveSpan,
   resolveResponsiveStart,
-  type GridResponsiveMode,
+  warnGridDev,
   type GridStartValue,
   type ResolvedResponsive,
-} from "@/components/ui/shadcn-extended/grid-breakpoints"
-import { isGridCellCutAssignment } from "@/components/ui/shadcn-extended/grid-clipping"
-import {
-  resolveGridCellElement,
-  resolveGridCellPattern,
-  resolveGridCellSolid,
-  warnGridDev,
-  type GridCellElement,
-  type GridCellProps,
-} from "@/components/ui/shadcn-extended/grid-types"
+} from "@/components/ui/shadcn-extended/grid-responsive"
+
+export const GRID_ELEMENTS = Object.freeze([
+  "div",
+  "section",
+  "article",
+  "aside",
+  "header",
+  "footer",
+  "main",
+  "nav",
+  "form",
+] as const)
+
+export type GridElement = (typeof GRID_ELEMENTS)[number]
+
+export const GRID_CELL_ELEMENTS = Object.freeze([
+  ...GRID_ELEMENTS,
+  "a",
+  "button",
+] as const)
+
+export type GridCellElement = (typeof GRID_CELL_ELEMENTS)[number]
+
+export type GridSolid = boolean | GridAxis
+
+export type GridCellPattern = "hatched" | "dotted"
+
+type GridCellBaseOwnProps<
+  T extends GridCellElement = "div",
+  M extends GridResponsiveMode = GridResponsiveMode,
+> = {
+  /** Native HTML element rendered for the cell. Defaults to `"div"`. */
+  readonly as?: T | undefined
+  /** Requested column span (finite positive integer or responsive object requiring `base`, clamped to available columns). */
+  readonly colSpan?:
+    GridResponsiveValue<number, GridModeBreakpoint<NoInfer<M>>> | undefined
+  /** Requested row span (finite positive integer or responsive object requiring `base`). */
+  readonly rowSpan?:
+    GridResponsiveValue<number, GridModeBreakpoint<NoInfer<M>>> | undefined
+  /** Optional cell background pattern (`"hatched"` or `"dotted"`). Plain when omitted. */
+  readonly pattern?: GridCellPattern | undefined
+  /** Optional class name merged with GridCell's responsive placement utilities. */
+  readonly className?: string | undefined
+  /** Optional inline styles merged with GridCell's private placement custom properties. */
+  readonly style?: CSSProperties | undefined
+  /** Omitted in V1 per ADR-0032; use `as` with a supported native host. */
+  readonly render?: never
+  /** Omitted in V1 per ADR-0032; use `as` with a supported native host. */
+  readonly asChild?: never
+  /** Reserved public slot attribute managed by `GridCell`. */
+  readonly "data-slot"?: never
+  /** Reserved pattern attribute managed by `GridCell`. */
+  readonly "data-pattern"?: never
+  /** Reserved clipping attribute managed by `GridCell`. */
+  readonly "data-solid"?: never
+}
+
+type GridCellPlacementProps<M extends GridResponsiveMode = GridResponsiveMode> =
+  | {
+      /** Clips enabled interior guides inside the cell's effective span. Omitted or `false` keeps both axes visible. */
+      readonly solid?: false | undefined
+      /** 1-based column start line or `"auto"` (scalar or responsive object requiring `base`). */
+      readonly colStart?:
+        | GridResponsiveValue<GridStartValue, GridModeBreakpoint<NoInfer<M>>>
+        | undefined
+      /** 1-based row start line or `"auto"` (scalar or responsive object requiring `base`). */
+      readonly rowStart?:
+        | GridResponsiveValue<GridStartValue, GridModeBreakpoint<NoInfer<M>>>
+        | undefined
+    }
+  | {
+      /** Clips enabled interior guides inside the cell's effective span. Requires explicit `colStart` and `rowStart`. */
+      readonly solid: GridSolid
+      /** Required 1-based column start line or `"auto"` (scalar or responsive object requiring `base`) whenever `solid` can request a cut. */
+      readonly colStart: GridResponsiveValue<
+        GridStartValue,
+        GridModeBreakpoint<NoInfer<M>>
+      >
+      /** Required 1-based row start line or `"auto"` (scalar or responsive object requiring `base`) whenever `solid` can request a cut. */
+      readonly rowStart: GridResponsiveValue<
+        GridStartValue,
+        GridModeBreakpoint<NoInfer<M>>
+      >
+    }
+
+export type GridCellProps<
+  T extends GridCellElement = "div",
+  M extends GridResponsiveMode = GridResponsiveMode,
+> = Omit<
+  ComponentProps<T>,
+  | keyof GridCellBaseOwnProps<T, M>
+  | "solid"
+  | "colStart"
+  | "rowStart"
+  | (T extends "a" ? "href" : never)
+> &
+  GridCellBaseOwnProps<T, M> &
+  GridCellPlacementProps<M> &
+  (T extends "a" ? { readonly href: string } : unknown)
+
+function resolveGridCellElement(value: unknown): GridCellElement {
+  return GRID_CELL_ELEMENTS.find((tag) => tag === value) ?? "div"
+}
+
+export function resolveGridCellSolid(
+  value: unknown,
+): "both" | "horizontal" | "vertical" | undefined {
+  if (value === true) {
+    return "both"
+  }
+  if (value === "horizontal" || value === "vertical") {
+    return value
+  }
+  return undefined
+}
+
+function resolveGridCellPattern(value: unknown): GridCellPattern | undefined {
+  if (value === "hatched" || value === "dotted") {
+    return value
+  }
+  return undefined
+}
 
 const ALL_MODES: readonly GridResponsiveMode[] = ["container", "viewport"]
+
+interface GridCellBinding {
+  readonly mode: GridResponsiveMode
+  readonly cut?: GridCellCutAssignment | undefined
+  readonly protectDirect?: boolean | undefined
+  readonly colStart?: ResolvedResponsive<GridStartValue> | undefined
+  readonly rowStart?: ResolvedResponsive<GridStartValue> | undefined
+}
+
+const INTERNAL_CELL_BINDING_PROP = "__gridCellBinding"
+const VALID_CELL_BINDINGS = new WeakSet<object>()
+
+function isValidCellBinding(value: unknown): value is GridCellBinding {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    VALID_CELL_BINDINGS.has(value)
+  )
+}
+
+export function bindGridCell(
+  element: ReactElement,
+  binding: GridCellBinding,
+): ReactElement {
+  VALID_CELL_BINDINGS.add(binding)
+  const updates: Record<string, unknown> = {
+    [INTERNAL_CELL_BINDING_PROP]: binding,
+  }
+  return cloneElement(element, updates)
+}
+
+function warnReleasedStart(value: unknown, propName: "colStart" | "rowStart") {
+  if (
+    isDevEnvironment() &&
+    value !== undefined &&
+    value !== "auto" &&
+    !isFinitePositiveInt(value)
+  ) {
+    resolveResponsiveStart(value, propName)
+  }
+}
 
 type GridCellCssVars = CSSProperties & Record<`--_${string}`, string>
 
@@ -56,56 +225,6 @@ function applyResponsivePlacement(
   }
 }
 
-function applyAxisCutVars(
-  axis: "v" | "h",
-  mode: GridResponsiveMode,
-  tiers: readonly string[],
-  anchor: string | undefined,
-  inactiveTiers: readonly string[],
-  anchorByTier: Readonly<Record<string, string>> | undefined,
-  placementVars: GridCellCssVars,
-  responsiveClasses: string[],
-): boolean {
-  if (anchor === undefined) {
-    return false
-  }
-  const isResponsiveCut = inactiveTiers.length > 0 || anchorByTier !== undefined
-  if (!isResponsiveCut) {
-    placementVars[`--_cut-${axis}`] = anchor
-    return true
-  }
-
-  const inactiveSet = new Set(inactiveTiers)
-  const slot = axis === "v" ? "cutV" : "cutH"
-  let prevActive = !inactiveSet.has("base")
-  let prevAnchor = prevActive ? (anchorByTier?.base ?? anchor) : "none"
-
-  if (prevActive) {
-    placementVars[`--_c${axis}-base`] = prevAnchor
-  } else {
-    placementVars[`--_c${axis}t-base`] = "none"
-  }
-
-  for (let i = 1; i < tiers.length; i += 1) {
-    const tier = tiers[i]!
-    const isActive = !inactiveSet.has(tier)
-    const tierAnchor = isActive ? (anchorByTier?.[tier] ?? anchor) : "none"
-    if (isActive === prevActive && tierAnchor === prevAnchor) {
-      continue
-    }
-    placementVars[`--_c${axis}-${tier}`] = tierAnchor
-    placementVars[`--_c${axis}t-${tier}`] = isActive ? "initial" : "none"
-    const entry = getBreakpointEntry(mode, tier)
-    if (entry !== undefined) {
-      responsiveClasses.push(entry[slot])
-    }
-    prevActive = isActive
-    prevAnchor = tierAnchor
-  }
-
-  return true
-}
-
 /**
  * Native CSS Grid cell with polymorphic host selection (`div` default, all 9
  * ADR-0032 structural hosts plus `a` and `button`), optional responsive
@@ -130,10 +249,10 @@ export function GridCell<
   "data-slot": _ignoredSlot,
   "data-pattern": _ignoredPattern,
   "data-solid": _ignoredSolid,
-  "data-unit-cell": _ignoredUnitCell,
   ...props
 }: GridCellProps<T, M>) {
-  const { __gridCut, ...restProps } = props as Record<string, unknown>
+  const { [INTERNAL_CELL_BINDING_PROP]: rawBinding, ...restProps } =
+    props as Record<string, unknown>
 
   const tag = resolveGridCellElement(as)
   const resolvedSolid = resolveGridCellSolid(solid)
@@ -146,15 +265,20 @@ export function GridCell<
     )
   }
 
-  const resolvedColStart = resolveResponsiveStart(colStart, "colStart")
-  const resolvedRowStart = resolveResponsiveStart(rowStart, "rowStart")
+  const binding = isValidCellBinding(rawBinding) ? rawBinding : undefined
+  const resolvedColStart =
+    binding?.colStart ?? resolveResponsiveStart(colStart, "colStart")
+  const resolvedRowStart =
+    binding?.rowStart ?? resolveResponsiveStart(rowStart, "rowStart")
+  if (binding?.colStart !== undefined) warnReleasedStart(colStart, "colStart")
+  if (binding?.rowStart !== undefined) warnReleasedStart(rowStart, "rowStart")
   const resolvedColSpan = resolveResponsiveSpan(colSpan, "colSpan")
   const resolvedRowSpan = resolveResponsiveSpan(rowSpan, "rowSpan")
   const resolvedPattern = resolveGridCellPattern(pattern)
-  const verifiedCut = isGridCellCutAssignment(__gridCut) ? __gridCut : undefined
+  const cut = binding?.cut
 
-  // Only a verified cut tells the cell which query mode its grid uses.
-  const modes = verifiedCut ? [verifiedCut.mode] : ALL_MODES
+  // A verified Grid binding tells the cell which query mode its grid uses.
+  const modes = binding ? [binding.mode] : ALL_MODES
   const placementVars: GridCellCssVars = {}
   const responsiveClasses: string[] = []
   let hasPlacementVars = false
@@ -264,30 +388,12 @@ export function GridCell<
       hasPlacementVars = true
     }
   }
-  if (verifiedCut !== undefined) {
-    const hasVerticalCut = applyAxisCutVars(
-      "v",
-      verifiedCut.mode,
-      verifiedCut.tiers,
-      verifiedCut.verticalAnchor,
-      verifiedCut.verticalInactiveTiers,
-      verifiedCut.verticalAnchorByTier,
-      placementVars,
-      responsiveClasses,
-    )
-    const hasHorizontalCut = applyAxisCutVars(
-      "h",
-      verifiedCut.mode,
-      verifiedCut.tiers,
-      verifiedCut.horizontalAnchor,
-      verifiedCut.horizontalInactiveTiers,
-      verifiedCut.horizontalAnchorByTier,
-      placementVars,
-      responsiveClasses,
-    )
-    if (hasVerticalCut || hasHorizontalCut) {
-      hasPlacementVars = true
+  if (cut !== undefined) {
+    Object.assign(placementVars, cut.vars)
+    if (cut.classes.length > 0) {
+      responsiveClasses.push(...cut.classes)
     }
+    hasPlacementVars = true
   }
 
   const mergedStyle = hasPlacementVars
@@ -296,9 +402,10 @@ export function GridCell<
       : placementVars
     : style
 
+  const directClass = binding?.protectDirect ? "_grid-direct" : undefined
   const mergedClassName =
-    responsiveClasses.length > 0
-      ? cn(responsiveClasses, className)
+    responsiveClasses.length > 0 || directClass !== undefined
+      ? cn(responsiveClasses, className, directClass)
       : className
         ? cn(className)
         : undefined
@@ -311,9 +418,7 @@ export function GridCell<
     ...(mergedClassName !== undefined ? { className: mergedClassName } : {}),
     ...(mergedStyle !== undefined ? { style: mergedStyle } : {}),
     "data-slot": "grid-cell",
-    ...(verifiedCut !== undefined
-      ? { "data-solid": verifiedCut.solidAttr }
-      : {}),
+    ...(cut !== undefined ? { "data-solid": cut.solidAttr } : {}),
     ...(resolvedPattern !== undefined
       ? { "data-pattern": resolvedPattern }
       : {}),

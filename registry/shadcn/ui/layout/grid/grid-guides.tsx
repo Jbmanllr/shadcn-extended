@@ -1,10 +1,6 @@
 import type { CSSProperties, ReactNode } from "react"
 
-import {
-  resolveCascadeAtTier,
-  type GridResponsiveMode,
-  type ResolvedResponsive,
-} from "@/components/ui/shadcn-extended/grid-breakpoints"
+import type { GridResponsiveMode } from "@/components/ui/shadcn-extended/grid-breakpoints"
 import {
   EMPTY_GRID_CLIPPING_PLAN,
   EMPTY_INTERVAL_MAP,
@@ -16,14 +12,15 @@ import type { GridDeclarationSummary } from "@/components/ui/shadcn-extended/gri
 import {
   buildTierGeometrySignature,
   collectRowEnds,
+  createTierCellCursor,
   estimateGridRowCeiling,
-  resolveCellsAtTier,
+  type GridAxis,
+  type ResolvedGridAxis,
 } from "@/components/ui/shadcn-extended/grid-geometry"
-import type {
-  GridAxis,
-  resolveGridGuides,
-  resolveGridSegmentedGuides,
-} from "@/components/ui/shadcn-extended/grid-types"
+import {
+  advanceCascade,
+  type ResolvedResponsive,
+} from "@/components/ui/shadcn-extended/grid-responsive"
 
 type GuideLineStyle = CSSProperties & {
   "--_g-line": string
@@ -37,13 +34,13 @@ type GuideLineStyle = CSSProperties & {
 // A missing absolute grid line falls back to the full height. Probe the
 // line after each candidate row so trailing padding or unused space cannot
 // be mistaken for another track. The first row needs no interior boundary.
-function rowAnchor(row: number) {
+function rowAnchor(row: number): `--_g-row-${number}` {
   return `--_g-row-${row}`
 }
 
 function gridRowProbes(count: number) {
   // Share each line check across both axes and every segment of its row.
-  const variables: Record<string, string> = {}
+  const variables: Record<`--_${string}`, string> = {}
   const nodes = Array.from({ length: count - 1 }, (_, index) => {
     const row = index + 2
     const anchor = rowAnchor(row)
@@ -62,11 +59,10 @@ function gridRowProbes(count: number) {
 
 interface GridGuideInputs {
   declarations: GridDeclarationSummary
-  columns: ResolvedResponsive<number>
   rows: ResolvedResponsive<number | undefined>
   mode: GridResponsiveMode
-  guides: ReturnType<typeof resolveGridGuides>
-  segmentedGuides: ReturnType<typeof resolveGridSegmentedGuides>
+  guides: ResolvedGridAxis
+  segmentedGuides: ResolvedGridAxis
   guideRows: number | undefined
   followsEnd: boolean
 }
@@ -79,9 +75,6 @@ type RowLayout = ReturnType<typeof estimateGridRowCeiling> & {
 // A count is safe only when the active CSS tracks identify it uniquely.
 // Otherwise let the native lines decide, even with unused block space.
 function activeRowCount(layouts: RowLayout[], cellCount: number) {
-  if (layouts.every((layout) => layout.rows === layout.ceiling)) {
-    return "var(--_grid-rows)"
-  }
   if (layouts.every((layout) => layout.autoSingles)) {
     return `max(var(--_grid-rows, 0), round(up, ${cellCount} / var(--_grid-cols)))`
   }
@@ -102,10 +95,10 @@ function activeRowCount(layouts: RowLayout[], cellCount: number) {
 }
 
 function planGridRows(
-  { declarations, columns, rows, guideRows, followsEnd }: GridGuideInputs,
+  { declarations, rows, guideRows, followsEnd }: GridGuideInputs,
   needsGuides: boolean,
 ) {
-  const { orderedModeKeys, tiers } = declarations
+  const { tiers, colsByTier } = declarations
   const rowEnds = followsEnd ? new Set<number>() : undefined
   const hint =
     needsGuides && declarations.hasOpaqueChildren ? guideRows : undefined
@@ -116,15 +109,13 @@ function planGridRows(
   if (needsGuides || rowEnds) {
     const seen = tiers.length > 1 ? new Set<string>() : undefined
     const layouts: RowLayout[] | undefined = seen ? [] : undefined
-    for (const tier of tiers) {
-      const cols = resolveCascadeAtTier(columns, tier, orderedModeKeys)
-      const explicit = resolveCascadeAtTier(rows, tier, orderedModeKeys)
-      const cells = resolveCellsAtTier(
-        declarations.cells,
-        cols,
-        tier,
-        orderedModeKeys,
-      )
+    const nextTierCells = createTierCellCursor(declarations.cells)
+    let explicit = rows.base
+    for (let t = 0; t < tiers.length; t += 1) {
+      const tier = tiers[t]!
+      const cols = colsByTier[t]!
+      if (t > 0) explicit = advanceCascade(rows, tier, explicit)
+      const cells = nextTierCells(tier, cols)
       if (seen) {
         const signature = buildTierGeometrySignature(cols, explicit, cells)
         if (seen.has(signature)) continue
@@ -143,9 +134,19 @@ function planGridRows(
         probe ||= !!estimate.uncertain && estimate.ceiling > (explicit ?? 0)
       }
     }
-    if (layouts && needsGuides && !probe && rowCount > 1) {
-      activeRows = activeRowCount(layouts, declarations.cells.length)
-      probe = activeRows === undefined
+    if (layouts && needsGuides && rowCount > 1) {
+      // Explicit grid-template-rows covering every tier's ceiling cannot
+      // collapse when conditional cells are hidden.
+      if (
+        !declarations.hasOpaqueChildren &&
+        layouts.every((layout) => layout.rows === layout.ceiling)
+      ) {
+        activeRows = "var(--_grid-rows)"
+        probe = false
+      } else if (!probe) {
+        activeRows = activeRowCount(layouts, declarations.cells.length)
+        probe = activeRows === undefined
+      }
     }
   }
 
@@ -167,7 +168,7 @@ function planGridRows(
 // Only the declaration module applies cuts and protection to children.
 // End marks need row ends even without guides and reuse any available probes.
 export function planGridGuides(inputs: GridGuideInputs) {
-  const { declarations, columns, mode, guides, segmentedGuides } = inputs
+  const { declarations, mode, guides, segmentedGuides } = inputs
   const showVertical = guides === "both" || guides === "vertical"
   const showHorizontal = guides === "both" || guides === "horizontal"
   const segVertical =
@@ -185,7 +186,7 @@ export function planGridGuides(inputs: GridGuideInputs) {
   const clippingPlan =
     declarations.cutCandidates.length > 0 && (showVertical || showHorizontal)
       ? planGridClipping({
-          columns,
+          colsByTier: declarations.colsByTier,
           mode,
           tiers: declarations.tiers,
           showVertical,
@@ -222,52 +223,43 @@ export function planGridGuides(inputs: GridGuideInputs) {
   const hasGuides =
     flowGuides || verticalLineCount > 0 || horizontalLineCount > 0
   const gutterMode = anchorCells ? "flow" : probes || activeRows ? "rows" : ""
-  return {
-    clippingPlan,
-    protectCells,
-    rowEnds,
-    probes,
-    extraSlots,
-    needsDecorationCount: flowGuides || flowSegments,
-    gutterMode: hasGuides ? gutterMode : undefined,
-    render,
-  }
 
-  // Grid composes the final sibling count after marks and guides are rendered.
-  function render(
-    gridVars: Record<`--_${string}`, string>,
-  ): readonly ReactNode[] | null {
-    if (!hasGuides) return null
+  let variables: Record<`--_${string}`, string> | undefined
+  let nodes: readonly ReactNode[] | null = null
+
+  if (hasGuides) {
+    const guideVars: Record<`--_${string}`, string> = {}
     const probeRows = probes !== undefined
-    if (activeRows) gridVars["--_g-rows"] = activeRows
+    if (activeRows) guideVars["--_g-rows"] = activeRows
     if (trailingCells)
-      gridVars["--_g-before-tail"] =
+      guideVars["--_g-before-tail"] =
         `max(var(--_g-flow-row), round(up, (sibling-count() - var(--_g-decorations) - ${trailingCells}) / var(--_grid-cols)))`
-    if (flowSegments) gridVars["--_g-first-extra"] = String(rowCount + 1)
-    if (anchorCells) gridVars["--_g-flow-row"] = String(rowCount)
+    if (flowSegments) guideVars["--_g-first-extra"] = String(rowCount + 1)
+    if (anchorCells) guideVars["--_g-flow-row"] = String(rowCount)
+    variables = guideVars
 
-    const guides: ReactNode[] = []
+    const guideNodes: ReactNode[] = []
     // One box resolves percentage insets against the full Grid on both axes.
     // Segmented guides resolve their own insets within each track.
     if (
       (!segVertical && verticalIntervalsByLine.size > 0) ||
       (!segHorizontal && horizontalIntervalsByLine.size > 0)
     ) {
-      guides.push(
+      guideNodes.push(
         <span key="inset" aria-hidden="true" data-slot="grid-inset" />,
       )
     }
 
     for (let line = 2; line <= verticalLineCount + 1; line += 1) {
       renderGuideLine(
-        guides,
+        guideNodes,
         "vertical",
         line,
         verticalIntervalsByLine.get(line),
         segVertical ? rowCount : undefined,
         probeRows,
       )
-      if (flowSegments) appendVerticalFlow(guides, line)
+      if (flowSegments) appendVerticalFlow(guideNodes, line)
     }
 
     // An opaque group may emit more rows than its declarations reveal.
@@ -275,7 +267,7 @@ export function planGridGuides(inputs: GridGuideInputs) {
     const lastLine = horizontalLineCount + 1 + (flowGuides ? 2 : 0)
     for (let line = 2; line <= lastLine; line += 1) {
       renderGuideLine(
-        guides,
+        guideNodes,
         "horizontal",
         line,
         horizontalIntervalsByLine.get(line),
@@ -285,8 +277,21 @@ export function planGridGuides(inputs: GridGuideInputs) {
       )
     }
 
-    if (trailingCells) appendTrailingGuides(guides, trailingCells, columns)
-    return guides
+    if (trailingCells)
+      appendTrailingGuides(guideNodes, trailingCells, declarations.colsByTier)
+    nodes = guideNodes
+  }
+
+  return {
+    clippingPlan,
+    protectCells,
+    rowEnds,
+    probes,
+    extraSlots,
+    needsDecorationCount: flowGuides || flowSegments,
+    gutterMode: hasGuides ? gutterMode : undefined,
+    variables,
+    nodes,
   }
 }
 
@@ -366,13 +371,11 @@ function appendVerticalFlow(guides: ReactNode[], line: number) {
 function appendTrailingGuides(
   guides: ReactNode[],
   trailingCells: number,
-  columns: ResolvedResponsive<number>,
+  colsByTier: readonly number[],
 ) {
   // When the opaque group paints irregular rows, its anchors stop at the
   // last grouped cell. Complete the run on native lines from the end.
-  const trailingRows = Math.ceil(
-    trailingCells / Math.min(columns.base, ...Object.values(columns.tiers)),
-  )
+  const trailingRows = Math.ceil(trailingCells / Math.min(...colsByTier))
   for (let i = 0; i < trailingRows; i++) {
     const style: GuideLineStyle = {
       "--_g-line": `calc(var(--_g-flow-rows) - ${i})`,

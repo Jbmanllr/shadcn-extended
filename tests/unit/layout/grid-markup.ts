@@ -24,6 +24,8 @@ export function inspectGridMarkup(html: string) {
       /\bdata-axis="horizontal"/.test(tag[2]),
     ).length,
     gutterRefs: count(/\bdata-grid-gutter\b/),
+    rowProbes: count(/--_g-row:--_g-row-\d+/),
+    markProbes: count(/\bdata-grid-mark-probe=/),
     cornerMarks: count(/\bdata-slot="corner-marks"/),
     cutElements: count(/\bdata-slot="grid-cut"/),
     markElements: count(/\bdata-slot="grid-mark"/),

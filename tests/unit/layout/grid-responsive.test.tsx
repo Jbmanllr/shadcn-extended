@@ -18,6 +18,7 @@ import {
   type GridResponsiveValue,
   type GridViewportBreakpoint,
 } from "@/components/ui/shadcn-extended/grid"
+import * as gridResponsive from "@/components/ui/shadcn-extended/grid-responsive"
 import * as gridGeometry from "@/components/ui/shadcn-extended/grid-geometry"
 import { ResponsiveProvider } from "@/components/ui/shadcn-extended/responsive-provider"
 import { useBreakpointValue } from "@/hooks/use-responsive-surface"
@@ -492,6 +493,155 @@ describe("Grid responsive breakpoints, Resolution Cascade, and type contracts", 
     expect(releaseHtml).toContain("--_c-span:2")
   })
 
+  it("emits single-mode utilities and omits redundant auto rowStart vars on released non-solid cells while preserving dev warnings", () => {
+    const containerHtml = renderToStaticMarkup(
+      <Grid columns={{ base: 2, md: 4 }} className="grid-square">
+        <GridCell colStart={3} colSpan={{ base: 1, md: 2 }}>
+          Released container
+        </GridCell>
+      </Grid>,
+    )
+    expect(containerHtml).toContain("--_cs-base:auto")
+    expect(containerHtml).toContain("--_cs-md:3")
+    expect(containerHtml).toContain(
+      "@md/grid-space:[--_c-start-cq:var(--_cs-md)]",
+    )
+    expect(containerHtml).toContain(
+      "@md/grid-space:[--_c-span-cq:var(--_cp-md)]",
+    )
+    expect(containerHtml).toContain(
+      "@md/grid-space:[--_sq-a-cq:var(--_sqa-cq-md)]",
+    )
+    expect(containerHtml).not.toContain("md:[--_")
+    expect(containerHtml).not.toContain("--_sqa-vp-md")
+
+    const viewportHtml = renderToStaticMarkup(
+      <Grid responsive="viewport" columns={{ base: 2, md: 4 }}>
+        <GridCell colStart={3} colSpan={{ base: 1, md: 2 }}>
+          Released viewport
+        </GridCell>
+      </Grid>,
+    )
+    expect(viewportHtml).toContain("md:[--_c-start-vp:var(--_cs-md)]")
+    expect(viewportHtml).toContain("md:[--_c-span-vp:var(--_cp-md)]")
+    expect(viewportHtml).not.toContain("@md/grid-space:[--_")
+
+    const explicitAutoRowHtml = renderToStaticMarkup(
+      <Grid columns={{ base: 2, md: 4 }}>
+        <GridCell colStart={3} rowStart="auto">
+          Auto row
+        </GridCell>
+      </Grid>,
+    )
+    expect(explicitAutoRowHtml).toContain("--_cs-base:auto")
+    expect(explicitAutoRowHtml).toContain("--_cs-md:3")
+    expect(explicitAutoRowHtml).not.toContain("--_rs-")
+    expect(explicitAutoRowHtml).not.toContain("--_r-start")
+
+    const startSpy = vi.spyOn(gridResponsive, "resolveResponsiveStart")
+    try {
+      const parsedOnceHtml = renderToStaticMarkup(
+        <Grid columns={{ base: 2, md: 4 }}>
+          <GridCell colStart={3} rowStart={1}>
+            Parsed once
+          </GridCell>
+        </Grid>,
+      )
+      expect(startSpy).toHaveBeenCalledTimes(2)
+      expect(parsedOnceHtml).toContain("--_cs-base:auto")
+      expect(parsedOnceHtml).toContain("--_cs-md:3")
+      expect(parsedOnceHtml).toContain("--_rs-base:auto")
+      expect(parsedOnceHtml).toContain("--_rs-md:1")
+      expect(parsedOnceHtml).not.toContain("md:[--_")
+    } finally {
+      startSpy.mockRestore()
+    }
+
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    try {
+      const invalidReleasedHtml = renderToStaticMarkup(
+        <Grid columns={{ base: 2, sm: 2, md: 4 }}>
+          <GridCell
+            colStart={{ base: 3, sm: -1, md: 2 }}
+            rowStart={{ base: 1, sm: 0, md: 2 }}
+          >
+            Invalid released
+          </GridCell>
+        </Grid>,
+      )
+      expect(warnSpy).toHaveBeenCalledTimes(2)
+      expect(invalidReleasedHtml).toContain("--_cs-base:auto")
+      expect(invalidReleasedHtml).toContain("--_cs-sm:auto")
+      expect(invalidReleasedHtml).toContain("--_cs-md:2")
+      expect(invalidReleasedHtml).toContain("--_rs-base:auto")
+      expect(invalidReleasedHtml).toContain("--_rs-sm:auto")
+      expect(invalidReleasedHtml).toContain("--_rs-md:2")
+      expect(invalidReleasedHtml).not.toContain("sm:[--_")
+      expect(invalidReleasedHtml).not.toContain("md:[--_")
+    } finally {
+      warnSpy.mockRestore()
+    }
+  })
+
+  it("keeps starts pinned while suspending clamped cuts at 3 columns, releases both starts at 2 columns, and preserves raw placement across ascending tiers (4->3->2->4)", () => {
+    const html = renderToStaticMarkup(
+      <Grid columns={{ base: 2, sm: 3, md: 4 }} className="grid-square">
+        <GridCell>A</GridCell>
+        <GridCell>B</GridCell>
+        <GridCell solid colStart={3} rowStart={1} colSpan={2}>
+          C
+        </GridCell>
+      </Grid>,
+    )
+
+    // base (2 cols): colStart=3 > 2 releases both starts to auto and suspends vertical cut
+    expect(html).toContain("--_cs-base:auto")
+    expect(html).toContain("--_rs-base:auto")
+    expect(html).toContain("--_cvt-base:none")
+    // sm (3 cols): colStart=3 <= 3 keeps starts (3, 1); colSpan=2 clamps 2->1 in CSS so cut stays suspended
+    expect(html).toContain("--_cs-sm:3")
+    expect(html).toContain("--_rs-sm:1")
+    expect(html).not.toContain("--_cvt-sm:")
+    expect(html).not.toContain("@sm/grid-space:[--_cut-v:")
+    // md (4 cols): starts (3, 1), effective span 2, vertical cut activates
+    expect(html).toContain("--_cs-md:3")
+    expect(html).toContain("--_rs-md:1")
+    expect(html).toContain("--_c-span:2")
+    expect(html).toContain('data-solid="vertical"')
+    expect(html).toContain("--_cv-md:--_cv-3-5-1-2")
+    expect(html).toContain("--_cvt-md:initial")
+    expect(html).toContain("@md/grid-space:[--_cut-v:var(--_cv-md)]")
+    // .grid-square uses requested colSpan (2), never the sm-clamped effective span (1)
+    expect(html).toContain("--_sq-a:auto")
+    expect(html).not.toContain("--_sqa-cq-sm")
+
+    // Releasing out-of-range starts at base (2 cols) must not poison raw rowStart/colStart at sm/md (3/4 cols)
+    const recoveredStartHtml = renderToStaticMarkup(
+      <Grid columns={{ base: 2, sm: 3, md: 4 }}>
+        <GridCell solid colStart={3} rowStart={2} colSpan={2}>
+          Pinned row 2
+        </GridCell>
+      </Grid>,
+    )
+    expect(
+      countResponsiveMarkup(recoveredStartHtml, 1, 1).horizontalGuides,
+    ).toBe(1)
+
+    // Clamping colSpan (3->1) at base (3 cols) must not poison raw colSpan (3) when md widens to 4 cols
+    const recoveredSpanHtml = renderToStaticMarkup(
+      <Grid columns={{ base: 3, md: 4 }}>
+        <GridCell colStart={{ base: 3, md: 2 }} rowStart={1} colSpan={3}>
+          Wide
+        </GridCell>
+        <GridCell>B</GridCell>
+        <GridCell>C</GridCell>
+      </Grid>,
+    )
+    expect(
+      countResponsiveMarkup(recoveredSpanHtml, 1, 3).horizontalGuides,
+    ).toBe(1)
+  })
+
   it("enforces responsive Grid render budgets (single guide set, unchanged-geometry reuse, 0 corner/square extras, 0 subscriptions, 0 Flight client refs) with +1 negative controls", async () => {
     const rowEvalSpy = vi.spyOn(gridGeometry, "estimateGridRowCeiling")
     try {
@@ -636,6 +786,120 @@ export function createTrees(clientControl, controlUrl) {
     expect(bundle.code).not.toContain("ResizeObserver")
   })
 
+  it("skips row probes when explicit responsive rows cover every tier, and retains probes for implicit rows or opaque children", () => {
+    const coveredHtml = renderToStaticMarkup(
+      <Grid columns={{ base: 2, md: 3 }} rows={{ base: 3, md: 2 }}>
+        <GridCell>1</GridCell>
+        <GridCell>2</GridCell>
+        <GridCell>3</GridCell>
+        <GridCell>4</GridCell>
+        <GridCell>5</GridCell>
+        <GridCell hidden>6</GridCell>
+      </Grid>,
+    )
+    expect(inspectGridMarkup(coveredHtml)).toMatchObject({
+      rowProbes: 0,
+      markProbes: 0,
+      horizontalGuides: 2,
+      verticalGuides: 2,
+    })
+    expect(coveredHtml).toContain("--_g-rows:var(--_grid-rows)")
+    expect(coveredHtml).not.toContain("--_g-row-2:")
+
+    const coveredSegmentedHtml = renderToStaticMarkup(
+      <Grid columns={2} rows={{ base: 3, md: 2 }} segmentedGuides>
+        <GridCell>1</GridCell>
+        <GridCell>2</GridCell>
+        <GridCell style={{ display: "none" }}>3</GridCell>
+        <GridCell>4</GridCell>
+      </Grid>,
+    )
+    expect(inspectGridMarkup(coveredSegmentedHtml)).toMatchObject({
+      rowProbes: 0,
+      markProbes: 0,
+    })
+    expect(coveredSegmentedHtml).toContain("--_g-rows:var(--_grid-rows)")
+    expect(coveredSegmentedHtml).toContain('data-grid-gutter="rows"')
+
+    // Implicit row 3 at base (6 cells in 2 cols > explicit 2 rows) must keep probes.
+    const implicitOverflowHtml = renderToStaticMarkup(
+      <Grid columns={{ base: 2, md: 3 }} rows={{ base: 2, md: 2 }}>
+        <GridCell>1</GridCell>
+        <GridCell>2</GridCell>
+        <GridCell>3</GridCell>
+        <GridCell>4</GridCell>
+        <GridCell>5</GridCell>
+        <GridCell hidden>6</GridCell>
+      </Grid>,
+    )
+    expect(inspectGridMarkup(implicitOverflowHtml).rowProbes).toBe(2)
+    expect(implicitOverflowHtml).toContain("--_g-row-2:")
+    expect(implicitOverflowHtml).not.toContain("--_g-rows:var(--_grid-rows)")
+
+    // Opaque children cannot prove every tier fits inside explicit rows.
+    function OpaqueCards() {
+      return (
+        <>
+          <GridCell>1</GridCell>
+          <GridCell>2</GridCell>
+        </>
+      )
+    }
+    const opaqueHtml = renderToStaticMarkup(
+      <Grid
+        columns={{ base: 2, md: 3 }}
+        rows={{ base: 3, md: 2 }}
+        guideRows={3}
+      >
+        <OpaqueCards />
+      </Grid>,
+    )
+    expect(inspectGridMarkup(opaqueHtml).rowProbes).toBe(2)
+    expect(opaqueHtml).not.toContain("--_g-rows:var(--_grid-rows)")
+
+    // When a responsive rows tier falls back to undefined, explicit rows do not cover it.
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    try {
+      const uncoveredTierHtml = renderToStaticMarkup(
+        <Grid columns={{ base: 2, md: 3 }} rows={{ base: 3, md: 0 }}>
+          <GridCell>1</GridCell>
+          <GridCell>2</GridCell>
+          <GridCell>3</GridCell>
+          <GridCell>4</GridCell>
+          <GridCell>5</GridCell>
+          <GridCell hidden>6</GridCell>
+        </Grid>,
+      )
+      expect(inspectGridMarkup(uncoveredTierHtml).rowProbes).toBe(2)
+      expect(uncoveredTierHtml).not.toContain("--_g-rows:var(--_grid-rows)")
+    } finally {
+      warnSpy.mockRestore()
+    }
+
+    // Responsive auto-placed grid with non-hiding classes/styles emits zero row probes.
+    const styledResponsiveHtml = renderToStaticMarkup(
+      <Grid columns={{ base: 1, sm: 2, md: 3 }} segmentedGuides>
+        {[1, 2, 3, 4, 5, 6].map((n) => (
+          <GridCell
+            key={n}
+            className="p-4 overflow-hidden backface-hidden md:p-6"
+            style={{ display: "flex" }}
+          >
+            Card {n}
+          </GridCell>
+        ))}
+      </Grid>,
+    )
+    expect(inspectGridMarkup(styledResponsiveHtml)).toMatchObject({
+      rowProbes: 0,
+      markProbes: 0,
+    })
+    expect(styledResponsiveHtml).toContain(
+      "--_g-rows:max(var(--_grid-rows, 0), round(up, 6 / var(--_grid-cols)))",
+    )
+    expect(styledResponsiveHtml).not.toContain("--_g-row-2:")
+  })
+
   it("compiles Tailwind v4 default, overridden (29rem/51rem), removed-variant, and custom container keys (card 22rem / wide 40rem) and verifies @theme static publication against useBreakpointValue", async () => {
     const hasContainerQuery = (css: string, rem: string) =>
       new RegExp(
@@ -696,27 +960,6 @@ export function createTrees(clientControl, controlUrl) {
     expect(hasMediaQuery(removedCss, "64rem")).toBe(true)
 
     // 4. Registering container-only card (22rem) and wide (40rem) in host @theme + GRID_BREAKPOINTS.container
-    const customTableSnippet = `
-      const CUSTOM_CLASSES = [
-        "@card/grid-space:[--_grid-cols:var(--_gc-card)]",
-        "@wide/grid-space:[--_grid-cols:var(--_gc-wide)]",
-      ]
-    `
-    const customCss = await compileTailwindCssFixture(
-      `
-      @theme {
-        --container-card: 22rem;
-        --container-wide: 40rem;
-      }
-      `,
-      [{ filename: "custom-grid-breakpoints.ts", content: customTableSnippet }],
-    )
-    expect(hasContainerQuery(customCss, "22rem")).toBe(true)
-    expect(hasContainerQuery(customCss, "40rem")).toBe(true)
-    expect(hasMediaQuery(customCss, "22rem")).toBe(false)
-
-    // Type-check an installed copy of grid-breakpoints.ts with container-only card & wide added:
-    // accepted on container Grid and rejected on viewport Grid & GridCell<"viewport">
     const baseTableSource = fs.readFileSync(GRID_BREAKPOINTS_FILE, "utf8")
     const extendedTableSource = baseTableSource.replace(
       '"7xl": {',
@@ -728,6 +971,10 @@ export function createTrees(clientControl, controlUrl) {
       colSpan: "@card/grid-space:[--_c-span-cq:var(--_cp-card)]",
       rowSpan: "@card/grid-space:[--_r-span-cq:var(--_rp-card)]",
       unitCell: "@card/grid-space:[--_sq-a-cq:var(--_sqa-cq-card)]",
+      cutV: "@card/grid-space:[--_cut-v:var(--_cv-card)] @card/grid-space:[--_cut-v-tier:var(--_cvt-card)]",
+      cutH: "@card/grid-space:[--_cut-h:var(--_ch-card)] @card/grid-space:[--_cut-h-tier:var(--_cht-card)]",
+      markX: "@card/grid-space:[--_mxc-cq:var(--_mxc-c-card)] @card/grid-space:[--_mxk-cq:var(--_mxk-c-card)]",
+      markY: "@card/grid-space:[--_myc-cq:var(--_myc-c-card)] @card/grid-space:[--_myk-cq:var(--_myk-c-card)]",
     },
     wide: {
       columns: "@wide/grid-space:[--_grid-cols:var(--_gc-wide)]",
@@ -737,9 +984,34 @@ export function createTrees(clientControl, controlUrl) {
       colSpan: "@wide/grid-space:[--_c-span-cq:var(--_cp-wide)]",
       rowSpan: "@wide/grid-space:[--_r-span-cq:var(--_rp-wide)]",
       unitCell: "@wide/grid-space:[--_sq-a-cq:var(--_sqa-cq-wide)]",
+      cutV: "@wide/grid-space:[--_cut-v:var(--_cv-wide)] @wide/grid-space:[--_cut-v-tier:var(--_cvt-wide)]",
+      cutH: "@wide/grid-space:[--_cut-h:var(--_ch-wide)] @wide/grid-space:[--_cut-h-tier:var(--_cht-wide)]",
+      markX: "@wide/grid-space:[--_mxc-cq:var(--_mxc-c-wide)] @wide/grid-space:[--_mxk-cq:var(--_mxk-c-wide)]",
+      markY: "@wide/grid-space:[--_myc-cq:var(--_myc-c-wide)] @wide/grid-space:[--_myk-cq:var(--_myk-c-wide)]",
     },
     "7xl": {`,
     )
+    expect(extendedTableSource).not.toBe(baseTableSource)
+    const customCss = await compileTailwindCssFixture(
+      `
+      @theme {
+        --container-card: 22rem;
+        --container-wide: 40rem;
+      }
+      `,
+      [
+        {
+          filename: "custom-grid-breakpoints.ts",
+          content: extendedTableSource,
+        },
+      ],
+    )
+    expect(hasContainerQuery(customCss, "22rem")).toBe(true)
+    expect(hasContainerQuery(customCss, "40rem")).toBe(true)
+    expect(hasMediaQuery(customCss, "22rem")).toBe(false)
+
+    // Type-check an installed copy of grid-breakpoints.ts with container-only card & wide added:
+    // accepted on container Grid and rejected on viewport Grid & GridCell<"viewport">
     const virtualCheckFile = path.join(
       ROOT_DIR,
       "tests/unit/layout/__virtual-grid-custom-breakpoints.tsx",
@@ -794,9 +1066,14 @@ export function createTrees(clientControl, controlUrl) {
       },
     }
     const program = ts.createProgram([virtualCheckFile], compilerOptions, host)
-    const diagnostics = ts
-      .getPreEmitDiagnostics(program, program.getSourceFile(virtualCheckFile))
-      .map((d) => ts.flattenDiagnosticMessageText(d.messageText, "\n"))
+    const breakpointsSourceFile = program.getSourceFile(GRID_BREAKPOINTS_FILE)
+    const virtualCheckSourceFile = program.getSourceFile(virtualCheckFile)
+    expect(breakpointsSourceFile).toBeDefined()
+    expect(virtualCheckSourceFile).toBeDefined()
+    const diagnostics = [
+      ...ts.getPreEmitDiagnostics(program, breakpointsSourceFile),
+      ...ts.getPreEmitDiagnostics(program, virtualCheckSourceFile),
+    ].map((d) => ts.flattenDiagnosticMessageText(d.messageText, "\n"))
     expect(diagnostics).toEqual([])
 
     // 5. @theme static publishes :root --breakpoint-md: 51rem AND moves useBreakpointValue to 816px
