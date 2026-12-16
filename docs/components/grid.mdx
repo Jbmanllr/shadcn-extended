@@ -171,6 +171,8 @@ export function SquareGallery() {
 }
 ```
 
+**Static grids need an explicit `@container` ancestor:** Because a non-responsive `Grid` emits zero query scope wrappers (`GR3`), fixed `grid-square [--grid-gap:...]` rows resolve `100cqi` against the nearest inline-size container. Wrap a width-constrained static grid in `className="@container"` (as in `SquareGallery` above); without it, `100cqi` falls back to the viewport width and produces oversized row tracks.
+
 For centered content inside equal cells, note the layout difference between cell padding and track gaps: five `100px` cells with `p-2` (`8px` padding) produce `84px` content boxes inset `8px` from the outer frame, whereas a `16px` `[--grid-gap:16px]` keeps the outer boxes flush with the frame.
 
 ### Breakpoints, custom themes, and `@theme static`
