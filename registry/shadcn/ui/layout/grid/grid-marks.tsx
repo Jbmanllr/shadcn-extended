@@ -595,7 +595,6 @@ const COLLECTED_MARKS_BRAND = Symbol("shadcn-extended.grid.collected-marks")
  */
 export interface GridCollectedMarks {
   readonly [COLLECTED_MARKS_BRAND]: true
-  readonly count: number
   readonly followsEndY: boolean
 }
 
@@ -612,7 +611,6 @@ const COLLECTED_MARKS_STORAGE = new WeakMap<
 export const EMPTY_COLLECTED_MARKS: GridCollectedMarks =
   Object.freeze<GridCollectedMarks>({
     [COLLECTED_MARKS_BRAND]: true,
-    count: 0,
     followsEndY: false,
   })
 
@@ -672,7 +670,6 @@ export function createGridMarkCollector(
       }
       const handle: GridCollectedMarks = Object.freeze<GridCollectedMarks>({
         [COLLECTED_MARKS_BRAND]: true,
-        count: collected.length,
         followsEndY,
       })
       COLLECTED_MARKS_STORAGE.set(handle, collected)
@@ -699,7 +696,7 @@ export interface PreparedGridMarks {
   readonly needsContainerQueryOnGrid: boolean
 }
 
-export interface PrepareGridMarksOptions {
+interface PrepareGridMarksOptions {
   readonly marks: GridCollectedMarks
   readonly cornerMarks: CornerMarksFinish | undefined
   readonly responsive: GridResponsiveMode
@@ -738,7 +735,10 @@ export function prepareGridMarks({
   hasOpaqueChildren,
   rowAnchor,
 }: PrepareGridMarksOptions): PreparedGridMarks {
-  const items = marks.count > 0 ? COLLECTED_MARKS_STORAGE.get(marks) : undefined
+  const items =
+    marks === EMPTY_COLLECTED_MARKS
+      ? undefined
+      : COLLECTED_MARKS_STORAGE.get(marks)
   if (!items || items.length === 0) {
     if (cornerMarks === undefined) {
       return EMPTY_PREPARED_GRID_MARKS

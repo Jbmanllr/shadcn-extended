@@ -274,10 +274,6 @@ describe("Grid clipping & segmentedGuides contracts", () => {
           <GridCell
             {...({
               "data-solid": "both",
-              __gridCut: {
-                verticalAnchor: "--_forged",
-                solidAttr: "both",
-              },
               __gridCellBinding: {
                 mode: "viewport",
                 protectDirect: true,
@@ -301,7 +297,7 @@ describe("Grid clipping & segmentedGuides contracts", () => {
       )
       expect(forgedHtml).not.toContain("data-solid")
       expect(forgedHtml).not.toContain("--_forged")
-      expect(forgedHtml).not.toContain("__gridCut")
+      expect(forgedHtml).not.toContain("--_cut-v")
       expect(forgedHtml).not.toContain("__gridCellBinding")
       expect(forgedHtml).not.toContain("_grid-direct")
       expect(forgedHtml).not.toContain("--_c-start:2")
@@ -666,7 +662,9 @@ describe("Grid clipping & segmentedGuides contracts", () => {
       Array.isArray(gridTree.props.children)
         ? gridTree.props.children
         : []
-    const content = gridChildren[2]
+    const content = gridChildren.find(
+      (child) => isValidElement(child) && child.type === Fragment,
+    )
     const mapped =
       isValidElement<{ readonly children?: readonly ReactNode[] }>(content) &&
       Array.isArray(content.props.children)

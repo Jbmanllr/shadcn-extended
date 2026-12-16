@@ -634,6 +634,64 @@ describe("GridMark SSR contract, types, validation, and priority wiring", () => 
       expect(viewportProbe![2]).toContain("md:[--_mxc-vp:var(--_mxc-v-md)]")
       expect(viewportProbe![2]).not.toContain("--_mxc-c-md")
       expect(viewportProbe![2]).not.toContain("3xs")
+
+      // 6. Non-base invalid tier forwards the tier name into the dev warning
+      warnSpy.mockClear()
+      const invalidTierHtml = renderToStaticMarkup(
+        <Grid columns={4} rows={2}>
+          <GridMark x={{ base: 1, sm: -1 }} y={1} />
+        </Grid>,
+      )
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+      expect(String(warnSpy.mock.calls[0]?.[0])).toContain(
+        "Invalid `GridMark.x.sm`",
+      )
+      expect(invalidTierHtml).toContain("--_mxc-base:1")
+      expect(invalidTierHtml).toContain("--_mxc-c-sm:auto")
+      expect(invalidTierHtml).toContain("--_mxk-c-sm:0")
+
+      // 7. Out-of-order keys emit canonical breakpoint order and silent probe collection avoids duplicate missing-base/unknown warnings
+      warnSpy.mockClear()
+      const outOfOrderHtml = renderToStaticMarkup(
+        <Grid responsive="viewport" columns={4} rows={2}>
+          <GridMark
+            x={
+              { lg: 4, sm: 2, "3xs": 1, unknown: 9 } as unknown as GridMarkCoord
+            }
+            y={1}
+          />
+          <GridMark x={2} y={1} />
+        </Grid>,
+      )
+      expect(warnSpy).toHaveBeenCalledTimes(2)
+      expect(String(warnSpy.mock.calls[0]?.[0])).toContain("Missing `base`")
+      expect(String(warnSpy.mock.calls[1]?.[0])).toContain('"unknown"')
+      const orderedMarkTag = gridTags(outOfOrderHtml).find((m) =>
+        /\bdata-slot="grid-mark"[^>]*--_mxk-base:0/.test(m[2] ?? ""),
+      )
+      expect(orderedMarkTag).toBeDefined()
+      const markSmPos = orderedMarkTag![2].indexOf(
+        "sm:[--_mxc-vp:var(--_mxc-v-sm)]",
+      )
+      const markLgPos = orderedMarkTag![2].indexOf(
+        "lg:[--_mxc-vp:var(--_mxc-v-lg)]",
+      )
+      expect(markSmPos).toBeGreaterThan(-1)
+      expect(markSmPos).toBeLessThan(markLgPos)
+      const orderedProbe = gridTags(outOfOrderHtml).find((m) =>
+        /\bdata-grid-mark-probe="r"[^>]*--_mxk-base:0/.test(m[2] ?? ""),
+      )
+      expect(orderedProbe).toBeDefined()
+      const probeSmPos = orderedProbe![2].indexOf(
+        "sm:[--_mxc-vp:var(--_mxc-v-sm)]",
+      )
+      const probeLgPos = orderedProbe![2].indexOf(
+        "lg:[--_mxc-vp:var(--_mxc-v-lg)]",
+      )
+      expect(probeSmPos).toBeGreaterThan(-1)
+      expect(probeSmPos).toBeLessThan(probeLgPos)
+      expect(orderedProbe![2]).not.toContain("3xs")
+      expect(orderedProbe![2]).not.toContain("unknown")
     } finally {
       warnSpy.mockRestore()
     }

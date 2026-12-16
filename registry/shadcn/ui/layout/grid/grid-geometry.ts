@@ -75,9 +75,14 @@ export function clampColSpan(
 }
 
 /**
- * Builds an `O(N)` reusable cursor over `cells` that advances raw cascaded
- * placement across ascending layout tiers without feeding released `"auto"`
- * starts or clamped spans back into the cascade.
+ * Builds a single-pass, `O(N)` ascending-tier cursor over `cells` that advances
+ * raw cascaded placement across ascending layout tiers without feeding released
+ * `"auto"` starts or clamped spans back into the cascade.
+ *
+ * Callers must invoke the returned callback in ascending tier order starting
+ * with `"base"` (re-invoking `"base"` after a higher tier does not reset raw
+ * cascade state) and consume the returned array synchronously—the array and
+ * its descriptor entries are mutated in place on every call.
  */
 export function createTierCellCursor(
   cells: readonly GridResponsiveCellDescriptor[],

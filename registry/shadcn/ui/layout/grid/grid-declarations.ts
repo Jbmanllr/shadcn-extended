@@ -62,39 +62,66 @@ export interface GridDeclarationSummary {
 
 const BASE_TIERS = ["base"] as const
 
-const WHITESPACE_RE = /\s+/
+const WHITESPACE_CHAR_RE = /\s/
 const FLOW_REMOVAL_UTILITY_RE = /^(?:hidden|contents|sr-only|absolute|fixed)$/
 const FLOW_REMOVAL_ARBITRARY_RE = /^\[(?:display|position):/
+const MIN_FLOW_REMOVAL_UTILITY_LENGTH = 5
 
-function extractTailwindUtility(token: string): string {
+function isWhitespaceCode(code: number): boolean {
+  return (
+    code === 32 ||
+    (code >= 9 && code <= 13) ||
+    (code >= 0xa0 && WHITESPACE_CHAR_RE.test(String.fromCharCode(code)))
+  )
+}
+
+function isFlowRemovalToken(
+  className: string,
+  start: number,
+  end: number,
+): boolean {
   let bracketDepth = 0
   let lastVariantColon = -1
-  for (let i = 0; i < token.length; i += 1) {
-    const ch = token[i]
-    if (ch === "[") {
+  for (let i = start; i < end; i += 1) {
+    const code = className.charCodeAt(i)
+    if (code === 91) {
       bracketDepth += 1
-    } else if (ch === "]") {
+    } else if (code === 93) {
       if (bracketDepth > 0) bracketDepth -= 1
-    } else if (ch === ":" && bracketDepth === 0) {
+    } else if (code === 58 && bracketDepth === 0) {
       lastVariantColon = i
     }
   }
-  let base = lastVariantColon >= 0 ? token.slice(lastVariantColon + 1) : token
-  if (base.startsWith("!")) base = base.slice(1)
-  if (base.endsWith("!")) base = base.slice(0, -1)
-  return base
+  let baseStart = lastVariantColon >= 0 ? lastVariantColon + 1 : start
+  let baseEnd = end
+  if (baseStart < baseEnd && className.charCodeAt(baseStart) === 33) {
+    baseStart += 1
+  }
+  if (baseStart < baseEnd && className.charCodeAt(baseEnd - 1) === 33) {
+    baseEnd -= 1
+  }
+  if (baseEnd - baseStart < MIN_FLOW_REMOVAL_UTILITY_LENGTH) {
+    return false
+  }
+  const base = className.slice(baseStart, baseEnd)
+  return (
+    FLOW_REMOVAL_UTILITY_RE.test(base) || FLOW_REMOVAL_ARBITRARY_RE.test(base)
+  )
 }
 
 function hasFlowRemovalClass(className: string): boolean {
-  const tokens = className.split(WHITESPACE_RE)
-  for (let i = 0; i < tokens.length; i += 1) {
-    const token = tokens[i]!
-    if (token.length === 0) continue
-    const base = extractTailwindUtility(token)
-    if (
-      FLOW_REMOVAL_UTILITY_RE.test(base) ||
-      FLOW_REMOVAL_ARBITRARY_RE.test(base)
-    ) {
+  const len = className.length
+  let i = 0
+  while (i < len) {
+    while (i < len && isWhitespaceCode(className.charCodeAt(i))) {
+      i += 1
+    }
+    if (i >= len) break
+    const start = i
+    while (i < len && !isWhitespaceCode(className.charCodeAt(i))) {
+      i += 1
+    }
+    if (isFlowRemovalToken(className, start, i)) {
       return true
     }
   }

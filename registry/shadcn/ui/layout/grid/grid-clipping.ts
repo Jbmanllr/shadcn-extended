@@ -49,8 +49,8 @@ export interface GridClippingPlan {
 
 interface PlanGridClippingOptions {
   readonly colsByTier: readonly number[]
-  readonly mode?: GridResponsiveMode | undefined
-  readonly tiers?: readonly string[] | undefined
+  readonly mode: GridResponsiveMode
+  readonly tiers: readonly string[]
   readonly showVertical: boolean
   readonly showHorizontal: boolean
   readonly candidates: readonly GridCutCandidate[]
@@ -299,8 +299,8 @@ function finishAxisCut(
  */
 export function planGridClipping({
   colsByTier,
-  mode = "container",
-  tiers = ["base"],
+  mode,
+  tiers,
   showVertical,
   showHorizontal,
   candidates,

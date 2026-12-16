@@ -17,7 +17,7 @@ export interface ResolvedResponsive<T> {
 
 // Read `process.env.NODE_ENV` directly so production bundlers statically fold
 // it to `false` without requiring a `process` polyfill.
-function isDevEnvironment(): boolean {
+export function isDevEnvironment(): boolean {
   try {
     return process.env.NODE_ENV !== "production"
   } catch {
@@ -147,7 +147,7 @@ function fixed<T>(base: T): ResolvedResponsive<T> {
 export const AUTO_START = fixed<GridStartValue>("auto")
 export const UNIT_SPAN = fixed(1)
 
-export interface ResolveResponsivePropOptions<T> {
+interface ResolveResponsivePropOptions<T> {
   readonly input: unknown
   readonly propName: string
   readonly mode?: GridResponsiveMode | undefined

@@ -18,6 +18,7 @@ import {
   advanceCascade,
   getBreakpointEntry,
   getModeBreakpointKeys,
+  isDevEnvironment,
   isFinitePositiveInt,
   resolveResponsiveSpan,
   resolveResponsiveStart,
@@ -148,19 +149,9 @@ function resolveGridCellPattern(value: unknown): GridCellPattern | undefined {
   return undefined
 }
 
-declare const process: { readonly env: { readonly NODE_ENV?: string } }
-
-function isDevEnvironment(): boolean {
-  try {
-    return process.env.NODE_ENV !== "production"
-  } catch {
-    return false
-  }
-}
-
 const ALL_MODES: readonly GridResponsiveMode[] = ["container", "viewport"]
 
-export interface GridCellBinding {
+interface GridCellBinding {
   readonly mode: GridResponsiveMode
   readonly cut?: GridCellCutAssignment | undefined
   readonly protectDirect?: boolean | undefined
@@ -260,11 +251,8 @@ export function GridCell<
   "data-solid": _ignoredSolid,
   ...props
 }: GridCellProps<T, M>) {
-  const {
-    [INTERNAL_CELL_BINDING_PROP]: rawBinding,
-    __gridCut: _ignoredLegacyCut,
-    ...restProps
-  } = props as Record<string, unknown>
+  const { [INTERNAL_CELL_BINDING_PROP]: rawBinding, ...restProps } =
+    props as Record<string, unknown>
 
   const tag = resolveGridCellElement(as)
   const resolvedSolid = resolveGridCellSolid(solid)

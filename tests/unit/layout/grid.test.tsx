@@ -65,6 +65,29 @@ function getArrayChildren(node: unknown): readonly unknown[] {
   return children
 }
 
+function findGridContentFragment(grid: unknown): ReactElement | undefined {
+  return getArrayChildren(grid).find(
+    (child): child is ReactElement =>
+      isValidElement(child) && child.type === Fragment,
+  )
+}
+
+function findGridGutter(
+  grid: unknown,
+): ReactElement<{ readonly "data-grid-gutter"?: string }> | undefined {
+  return getArrayChildren(grid).find(
+    (child): child is ReactElement<{ readonly "data-grid-gutter"?: string }> =>
+      isValidElement<{ readonly "data-grid-gutter"?: string }>(child) &&
+      child.props["data-grid-gutter"] !== undefined,
+  )
+}
+
+function findGridDecorationList(grid: unknown): readonly unknown[] | undefined {
+  return getArrayChildren(grid).find((child): child is readonly unknown[] =>
+    Array.isArray(child),
+  )
+}
+
 function countGridMarkup(
   html: string,
   expectedHosts: number,
@@ -334,7 +357,7 @@ describe("Grid SSR markup, polymorphism, placement, and validation", () => {
       columns: 2,
       children: [unchangedFrag, nestedWrapper, changedFrag],
     })
-    const mapped = getArrayChildren(getArrayChildren(treeGrid)[2])
+    const mapped = getArrayChildren(findGridContentFragment(treeGrid))
     expect(mapped[0]).toBe(unchangedFrag)
     expect(mapped[1]).toBe(nestedWrapper)
     expect(mapped[2]).not.toBe(changedFrag)
@@ -714,23 +737,16 @@ describe("Grid render, page-edge, and CornerMarks budgets (GR, PE, CM)", () => {
       columns: 20,
       children: [twoColCells, flightDetector],
     })
-    const flightGridChildren = getArrayChildren(flightGrid)
-    const flightGutter = flightGridChildren[0]
-    const flightContent = getArrayChildren(flightGridChildren[2])
-    const flightDecorations = flightGridChildren[3]
-    expect(
-      isValidElement<{ readonly "data-grid-gutter"?: string }>(flightGutter)
-        ? flightGutter.props["data-grid-gutter"]
-        : undefined,
-    ).toBe("")
+    const flightGutter = findGridGutter(flightGrid)
+    const flightContent = getArrayChildren(findGridContentFragment(flightGrid))
+    const flightDecorations = findGridDecorationList(flightGrid)
+    expect(flightGutter?.props["data-grid-gutter"]).toBe("")
     expect(
       isValidElement<{ readonly style?: Record<string, unknown> }>(flightGrid)
         ? flightGrid.props.style
         : undefined,
     ).not.toHaveProperty("--_g-decorations")
-    expect(
-      Array.isArray(flightDecorations) ? flightDecorations.length : -1,
-    ).toBe(28)
+    expect(flightDecorations?.length ?? -1).toBe(28)
     expect(flightContent[0]).toBe(twoColCells)
     expect(flightContent[1]).toBe(flightDetector)
 
@@ -742,15 +758,12 @@ describe("Grid render, page-edge, and CornerMarks budgets (GR, PE, CM)", () => {
       columns: 20,
       children: [twoColCells, otherFlightChild],
     })
-    const opaqueGridChildren = getArrayChildren(opaqueFlightGrid)
-    const opaqueGutter = opaqueGridChildren[0]
-    const opaqueContent = getArrayChildren(opaqueGridChildren[2])
-    const opaqueDecorations = opaqueGridChildren[3]
-    expect(
-      isValidElement<{ readonly "data-grid-gutter"?: string }>(opaqueGutter)
-        ? opaqueGutter.props["data-grid-gutter"]
-        : undefined,
-    ).toBe("flow")
+    const opaqueGutter = findGridGutter(opaqueFlightGrid)
+    const opaqueContent = getArrayChildren(
+      findGridContentFragment(opaqueFlightGrid),
+    )
+    const opaqueDecorations = findGridDecorationList(opaqueFlightGrid)
+    expect(opaqueGutter?.props["data-grid-gutter"]).toBe("flow")
     expect(
       isValidElement<{ readonly style?: Record<string, unknown> }>(
         opaqueFlightGrid,
@@ -758,9 +771,7 @@ describe("Grid render, page-edge, and CornerMarks budgets (GR, PE, CM)", () => {
         ? opaqueFlightGrid.props.style
         : undefined,
     ).toHaveProperty("--_g-decorations")
-    expect(
-      Array.isArray(opaqueDecorations) ? opaqueDecorations.length : -1,
-    ).toBe(31)
+    expect(opaqueDecorations?.length ?? -1).toBe(31)
     expect(opaqueContent[0]).not.toBe(twoColCells)
   })
 
