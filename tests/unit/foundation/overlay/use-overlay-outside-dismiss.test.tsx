@@ -911,6 +911,7 @@ describe("useOverlayOutsideDismiss", () => {
         <BaseDialog.Root open={open} modal="trap-focus">
           <BaseDialog.Portal container={iframeDoc.body}>
             <BaseDialog.Popup ref={attachPopup} id="iframe-dialog-popup">
+              <BaseDialog.Title>Iframe dialog</BaseDialog.Title>
               <span>Iframe dialog text</span>
             </BaseDialog.Popup>
           </BaseDialog.Portal>
