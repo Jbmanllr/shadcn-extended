@@ -28,19 +28,35 @@ interface UseBarHidingLifecycleOptions {
   readonly onTransitionComplete?: ((hidden: boolean) => void) | undefined
 }
 
-interface BarHidingLifecycleState {
-  /** Whether the element should carry the native HTML `hidden` attribute (`display: none`). */
-  readonly domHidden: boolean
-  /** Presence flag for `data-starting-style` on the first frame after removing `hidden`. */
-  readonly startingStyle: boolean
-  /** Presence flag for `data-ending-style` while sliding out before `hidden` is applied. */
-  readonly endingStyle: boolean
+export interface BarHidingDomProps {
+  readonly hidden?: true
+  readonly "data-starting-style"?: ""
+  readonly "data-ending-style"?: ""
 }
 
-interface InternalHidingState extends BarHidingLifecycleState {
+export interface BarHidingLifecycleState {
+  /** Whether the surface should apply its offscreen transform (hidden, starting entry, or ending exit). */
+  readonly isOffscreen: boolean
+  /** Frozen DOM attributes (`hidden`, `data-starting-style`, or `data-ending-style`) ready to spread onto `useRender`. */
+  readonly hidingProps: BarHidingDomProps
+}
+
+interface InternalHidingState {
   readonly prevHidden: boolean
+  readonly domHidden: boolean
+  readonly startingStyle: boolean
+  readonly endingStyle: boolean
   readonly entering: boolean
 }
+
+const EMPTY_HIDING_PROPS: BarHidingDomProps = Object.freeze({})
+const HIDDEN_PROPS: BarHidingDomProps = Object.freeze({ hidden: true })
+const STARTING_STYLE_PROPS: BarHidingDomProps = Object.freeze({
+  "data-starting-style": "",
+})
+const ENDING_STYLE_PROPS: BarHidingDomProps = Object.freeze({
+  "data-ending-style": "",
+})
 
 const FALLBACK_PADDING_MS = 80
 // Maximum signed 32-bit timer delay in JS runtimes (avoids setTimeout overflow
@@ -70,7 +86,7 @@ function parseCssTimeToMs(raw: string): number {
  * the `transform` property from a computed style declaration. Returns `0` when
  * `transform` is not transitioned or has zero duration.
  */
-export function parseTransformTransitionMs(
+function parseTransformTransitionMs(
   style: Pick<
     CSSStyleDeclaration,
     "transitionProperty" | "transitionDuration" | "transitionDelay"
@@ -287,16 +303,15 @@ function watchTransformTransition(
  * `NavbarContent` and sibling `NavbarAccessory` surfaces (never applied to the
  * outer inline track).
  *
- * - Initial hidden mounts start directly with `domHidden: true` (zero flash,
+ * - Initial hidden mounts start directly with `hidden: true` (zero flash,
  *   zero Safari 26 compositor ghost tint).
- * - Exit sets `endingStyle: true` (`data-ending-style`) immediately, then
- *   commits `domHidden: true` (`hidden`) once active `transform` animations
- *   settle via `el.getAnimations()` / `animation.finished` (or a
- *   computed-style-bounded fallback timeout).
+ * - Exit sets `data-ending-style` immediately, then commits `hidden: true`
+ *   once active `transform` animations settle via `el.getAnimations()` /
+ *   `animation.finished` (or a computed-style-bounded fallback timeout).
  * - Re-entry aborts in-flight exit watchers, removes `hidden` with
- *   `startingStyle: true` (`data-starting-style`), flushes starting geometry
- *   in a layout effect, and clears `startingStyle` on the next animation frame
- *   (immediate under `prefers-reduced-motion`).
+ *   `data-starting-style`, flushes starting geometry in a layout effect, and
+ *   clears `data-starting-style` on the next animation frame (immediate under
+ *   `prefers-reduced-motion`).
  */
 export function useBarHidingLifecycle({
   hidden,
@@ -436,9 +451,17 @@ export function useBarHidingLifecycle({
     })
   }, [effectiveState.entering, effectiveState.startingStyle, elementRef])
 
+  const hidingProps = effectiveState.domHidden
+    ? HIDDEN_PROPS
+    : effectiveState.startingStyle
+      ? STARTING_STYLE_PROPS
+      : effectiveState.endingStyle
+        ? ENDING_STYLE_PROPS
+        : EMPTY_HIDING_PROPS
+
   return {
-    domHidden: effectiveState.domHidden,
-    startingStyle: effectiveState.startingStyle,
-    endingStyle: effectiveState.endingStyle,
+    isOffscreen:
+      hidden || effectiveState.startingStyle || effectiveState.endingStyle,
+    hidingProps,
   }
 }

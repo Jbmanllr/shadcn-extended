@@ -41,8 +41,7 @@ import {
   useNavbarLayout,
   useNavbarNavState,
   useOptionalNavbarDisclosure,
-  useOptionalNavbarLayout,
-  useOptionalNavbarRuntime,
+  useOptionalNavbarDisclosureRuntime,
   warnRedundantNavigationLabel,
   type NavbarMinimizeBehavior,
 } from "@/components/ui/shadcn-extended/navbar-core"
@@ -1453,21 +1452,29 @@ function NavbarDisclosureControl({
   )
 }
 
-function NavbarDetachedTrigger({
+function NavbarDetachedDisclosure({
+  kind,
   handle,
   ...props
-}: NavbarDisclosureInternalProps & { readonly handle: NavbarHandle }) {
+}: NavbarDisclosureInternalProps & {
+  readonly kind: "trigger" | "close"
+  readonly handle: NavbarHandle
+}) {
   const handleSnapshot = useNavbarHandleSnapshot(handle)
   const activate = (
-    triggerEl: HTMLElement | null,
+    controlEl: HTMLElement | null,
     nativeEvent: Event,
     modality: BarOpenInteractionModality,
   ) => {
-    dispatchNavbarHandleTriggerPress(handle, triggerEl, nativeEvent, modality)
+    if (kind === "trigger") {
+      dispatchNavbarHandleTriggerPress(handle, controlEl, nativeEvent, modality)
+    } else {
+      dispatchNavbarHandleClosePress(handle, nativeEvent)
+    }
   }
   return (
     <NavbarDisclosureControl
-      kind="trigger"
+      kind={kind}
       isDetached
       isOpen={handleSnapshot.open}
       isToggleable={handleSnapshot.toggleable}
@@ -1478,29 +1485,42 @@ function NavbarDetachedTrigger({
   )
 }
 
-function NavbarAmbientTrigger(props: NavbarDisclosureInternalProps) {
-  const ambientLayout = useOptionalNavbarLayout()
+function NavbarAmbientDisclosure({
+  kind,
+  ...props
+}: NavbarDisclosureInternalProps & { readonly kind: "trigger" | "close" }) {
   const ambientDisclosure = useOptionalNavbarDisclosure()
-  const ambientRuntime = useOptionalNavbarRuntime()
+  const ambientDisclosureRuntime = useOptionalNavbarDisclosureRuntime()
 
-  if (
-    ambientLayout === null ||
-    ambientDisclosure === null ||
-    ambientRuntime === null
-  ) {
+  if (ambientDisclosure === null || ambientDisclosureRuntime === null) {
+    const partName = kind === "trigger" ? "NavbarTrigger" : "NavbarClose"
     throw new Error(
-      "<NavbarTrigger> must be used within <NavbarProvider> or <Navbar>, or receive an explicit `handle` prop.",
+      `<${partName}> must be used within <NavbarProvider> or <Navbar>, or receive an explicit \`handle\` prop.`,
     )
+  }
+
+  const { barId, dispatchTriggerPress, dispatchClosePress } =
+    ambientDisclosureRuntime
+  const activate = (
+    controlEl: HTMLElement | null,
+    nativeEvent: Event,
+    modality: BarOpenInteractionModality,
+  ) => {
+    if (kind === "trigger") {
+      dispatchTriggerPress(controlEl, nativeEvent, modality)
+    } else {
+      dispatchClosePress(nativeEvent)
+    }
   }
 
   return (
     <NavbarDisclosureControl
-      kind="trigger"
+      kind={kind}
       isDetached={false}
       isOpen={ambientDisclosure.open}
       isToggleable={ambientDisclosure.toggleable}
-      resolvedBarId={ambientLayout.barId}
-      onActivate={ambientRuntime.dispatchTriggerPress}
+      resolvedBarId={barId}
+      onActivate={activate}
       {...props}
     />
   )
@@ -1520,63 +1540,11 @@ function NavbarAmbientTrigger(props: NavbarDisclosureInternalProps) {
  */
 export function NavbarTrigger({ handle, ...props }: NavbarTriggerProps) {
   if (handle !== undefined) {
-    return <NavbarDetachedTrigger handle={handle} {...props} />
-  }
-  return <NavbarAmbientTrigger {...props} />
-}
-
-function NavbarDetachedClose({
-  handle,
-  ...props
-}: NavbarDisclosureInternalProps & { readonly handle: NavbarHandle }) {
-  const handleSnapshot = useNavbarHandleSnapshot(handle)
-  const activate = (_el: HTMLElement | null, nativeEvent: Event) => {
-    dispatchNavbarHandleClosePress(handle, nativeEvent)
-  }
-  return (
-    <NavbarDisclosureControl
-      kind="close"
-      isDetached
-      isOpen={handleSnapshot.open}
-      isToggleable={handleSnapshot.toggleable}
-      resolvedBarId={handleSnapshot.barId}
-      onActivate={activate}
-      {...props}
-    />
-  )
-}
-
-function NavbarAmbientClose(props: NavbarDisclosureInternalProps) {
-  const ambientLayout = useOptionalNavbarLayout()
-  const ambientDisclosure = useOptionalNavbarDisclosure()
-  const ambientRuntime = useOptionalNavbarRuntime()
-
-  if (
-    ambientLayout === null ||
-    ambientDisclosure === null ||
-    ambientRuntime === null
-  ) {
-    throw new Error(
-      "<NavbarClose> must be used within <NavbarProvider> or <Navbar>, or receive an explicit `handle` prop.",
+    return (
+      <NavbarDetachedDisclosure kind="trigger" handle={handle} {...props} />
     )
   }
-
-  const { dispatchClosePress } = ambientRuntime
-  const activate = (_el: HTMLElement | null, nativeEvent: Event) => {
-    dispatchClosePress(nativeEvent)
-  }
-
-  return (
-    <NavbarDisclosureControl
-      kind="close"
-      isDetached={false}
-      isOpen={ambientDisclosure.open}
-      isToggleable={ambientDisclosure.toggleable}
-      resolvedBarId={ambientLayout.barId}
-      onActivate={activate}
-      {...props}
-    />
-  )
+  return <NavbarAmbientDisclosure kind="trigger" {...props} />
 }
 
 /**
@@ -1586,7 +1554,7 @@ function NavbarAmbientClose(props: NavbarDisclosureInternalProps) {
  */
 export function NavbarClose({ handle, ...props }: NavbarCloseProps) {
   if (handle !== undefined) {
-    return <NavbarDetachedClose handle={handle} {...props} />
+    return <NavbarDetachedDisclosure kind="close" handle={handle} {...props} />
   }
-  return <NavbarAmbientClose {...props} />
+  return <NavbarAmbientDisclosure kind="close" {...props} />
 }

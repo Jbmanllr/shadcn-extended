@@ -30,12 +30,14 @@ import {
   getScrollSignature,
   isElementInsideBar,
   isFocusInsideBar,
+  resolveActiveBarScrollMode,
   resolveBarEffectiveRetract,
   resolveBarVisibilityState,
   resolveMinimizeScrollConfig,
   restoreFocusToTrigger,
   shouldLockFocusTarget,
   syncElementScrollPadding,
+  syncElementScrollportHeight,
   type BarActions,
   type BarDisclosureSnapshot,
   type BarEditableFocusScope,
@@ -106,27 +108,34 @@ export interface UseBarRuntimeOptions
 
 export interface BarRuntimeInternals {
   readonly tierUsesGlass: boolean
+  readonly trackHeight: string
+  readonly parentSameEdgeOffset: string | undefined
+  readonly parentTopOffset: string | undefined
   readonly defaultBarId: string
   readonly barLockController: BarRetractionLockController
   readonly focusGuard: BarRuntimeHandlers
-  readonly navbarElementRef: { readonly current: HTMLElement | null }
   readonly setNavbarElement: (element: HTMLElement | null) => void
   readonly registerAccessoryElement: (element: HTMLElement) => () => void
-  readonly dispatchTriggerPress: (
-    trigger: HTMLElement | null,
-    event: Event,
-    modality: BarOpenInteractionModality,
-  ) => void
-  readonly dispatchClosePress: (event: Event) => void
   readonly registerLandmarkMount: () => () => void
   readonly registerContentMount: () => () => void
   readonly notifyContentHidingSettled: (settledHidden: boolean) => void
   readonly registerBarId: (id: string) => () => void
 }
 
+export interface BarDisclosureRuntime {
+  readonly barId: string
+  readonly dispatchTriggerPress: (
+    trigger: HTMLElement | null,
+    event: Event,
+    modality: BarOpenInteractionModality,
+  ) => void
+  readonly dispatchClosePress: (event: Event) => void
+}
+
 export interface UseBarRuntimeReturn {
   readonly layout: BarLayoutSnapshot
   readonly disclosure: BarDisclosureSnapshot
+  readonly disclosureRuntime: BarDisclosureRuntime
   readonly actions: BarActions
   readonly scroll: BarScrollSnapshot<string, string>
   readonly navState: BarNavStateSnapshot
@@ -333,9 +342,90 @@ export function useBarRuntime({
     setHasFocusWithin(true)
   }, [disarmPointerOrigin, setHasFocusWithin])
 
-  const setNavbarElement = useCallback((element: HTMLElement | null) => {
-    navbarElementRef.current = element
+  const scrollportConfigRef = useRef({
+    isCustomScrollContainer,
+    container,
+  })
+  useIsomorphicLayoutEffect(() => {
+    scrollportConfigRef.current = {
+      isCustomScrollContainer,
+      container,
+    }
+  }, [container, isCustomScrollContainer])
+
+  const scrollportSyncRef = useRef<{
+    navEl: HTMLElement | null
+    containerEl: HTMLElement | null
+    cleanup: (() => void) | null
+    microtaskScheduled: boolean
+    unmounted: boolean
+  }>({
+    navEl: null,
+    containerEl: null,
+    cleanup: null,
+    microtaskScheduled: false,
+    unmounted: false,
+  })
+
+  const reconcileScrollportSync = useCallback(() => {
+    const navEl = navbarElementRef.current
+    const { isCustomScrollContainer: isCustom, container: containerInput } =
+      scrollportConfigRef.current
+    const containerEl =
+      isCustom && navEl !== null
+        ? resolveCustomScrollContainerElement(containerInput)
+        : null
+    const current = scrollportSyncRef.current
+    if (current.navEl === navEl && current.containerEl === containerEl) {
+      return
+    }
+    if (current.cleanup !== null) {
+      current.cleanup()
+      current.cleanup = null
+    }
+    current.navEl = navEl
+    current.containerEl = containerEl
+    if (navEl === null || containerEl === null) {
+      return
+    }
+    current.cleanup = syncElementScrollportHeight(navEl, containerEl)
   }, [])
+
+  // Sync `--navbar-scrollport-height` on custom scroll containers (supports late ref attachment).
+  useEffect(() => {
+    reconcileScrollportSync()
+  })
+
+  useEffect(() => {
+    const sync = scrollportSyncRef.current
+    sync.unmounted = false
+    return () => {
+      sync.unmounted = true
+      if (sync.cleanup !== null) {
+        sync.cleanup()
+        sync.cleanup = null
+        sync.navEl = null
+        sync.containerEl = null
+      }
+    }
+  }, [])
+
+  const setNavbarElement = useCallback(
+    (element: HTMLElement | null) => {
+      navbarElementRef.current = element
+      const sync = scrollportSyncRef.current
+      if (element !== sync.navEl && !sync.microtaskScheduled) {
+        sync.microtaskScheduled = true
+        queueMicrotask(() => {
+          sync.microtaskScheduled = false
+          if (!sync.unmounted && navbarElementRef.current !== sync.navEl) {
+            reconcileScrollportSync()
+          }
+        })
+      }
+    },
+    [reconcileScrollportSync],
+  )
 
   const focusGuardHandlers = useMemo<BarRuntimeHandlers>(
     () => ({
@@ -611,18 +701,16 @@ export function useBarRuntime({
   const effectiveRetract = resolveBarEffectiveRetract({
     behavior: tier.behavior,
     scrollBehavior: tier.scrollBehavior,
-    toggleable,
     effectiveOpen,
     retract,
     minimizeConfig: effectiveMinimizeConfig,
   })
   const hasDynamicRetractionOrMinimize =
-    tier.behavior === "retractable" ||
-    tier.behavior === "minimizable" ||
-    (toggleable &&
-      (tier.scrollBehavior === "retractable" ||
-        tier.scrollBehavior === "minimizable")) ||
-    tier.tierUsesDirection
+    resolveActiveBarScrollMode(
+      tier.behavior,
+      tier.scrollBehavior,
+      effectiveOpen,
+    ) !== "none" || tier.tierUsesDirection
   const effectiveTrackDirection =
     Boolean(trackDirection) ||
     tier.tierUsesDirection ||
@@ -896,6 +984,45 @@ export function useBarRuntime({
     [requestOpenChange],
   )
 
+  const actions = useMemo<BarActions>(
+    () => ({
+      open: (trigger?: HTMLElement | null) => {
+        requestOpenChange(true, {
+          reason: "imperative-action",
+          trigger,
+          modality: "mouse",
+        })
+      },
+      close: (options?: NavbarCloseOptions) => {
+        requestOpenChange(false, {
+          reason: "imperative-action",
+          restoreFocusOverride: options?.restoreFocus ?? false,
+        })
+      },
+      toggle: (trigger?: HTMLElement | null) => {
+        const next = !liveRef.current.rawOpen
+        requestOpenChange(next, {
+          reason: "imperative-action",
+          trigger,
+          modality: "mouse",
+          restoreFocusOverride: next ? undefined : false,
+        })
+      },
+      setOpen: (next: boolean) => {
+        requestOpenChange(next, {
+          reason: "imperative-action",
+          modality: "mouse",
+          restoreFocusOverride: next ? undefined : false,
+        })
+      },
+      reveal: revealAction,
+      retract: retractAction,
+      expand: revealAction,
+      minimize: retractAction,
+    }),
+    [requestOpenChange, retractAction, revealAction],
+  )
+
   const bridge = useMemo<NavbarHandleRootBridge>(
     () => ({
       getState: () => ({
@@ -903,45 +1030,21 @@ export function useBarRuntime({
         toggleable: liveRef.current.toggleable,
         barId: liveRef.current.barId,
       }),
-      open: (
-        trigger,
-        reason = "imperative-action",
-        event,
-        modality = "mouse",
-      ) => {
-        requestOpenChange(true, { reason, event, trigger, modality })
-      },
-      close: (options, reason = "imperative-action", event) => {
-        requestOpenChange(false, {
-          reason,
-          event,
-          restoreFocusOverride:
-            reason === "imperative-action"
-              ? (options?.restoreFocus ?? false)
-              : options?.restoreFocus,
-        })
-      },
-      toggle: (
-        trigger,
-        reason = "imperative-action",
-        event,
-        modality = "mouse",
-      ) => {
-        const next = !liveRef.current.rawOpen
-        requestOpenChange(next, {
-          reason,
-          event,
-          trigger,
-          modality,
-          restoreFocusOverride:
-            !next && reason === "imperative-action" ? false : undefined,
-        })
-      },
+      open: actions.open,
+      close: actions.close,
+      toggle: actions.toggle,
       reveal: revealAction,
-      expand: revealAction,
       minimize: retractAction,
+      dispatchTriggerPress,
+      dispatchClosePress,
     }),
-    [requestOpenChange, retractAction, revealAction],
+    [
+      actions,
+      dispatchClosePress,
+      dispatchTriggerPress,
+      retractAction,
+      revealAction,
+    ],
   )
 
   useIsomorphicLayoutEffect(() => {
@@ -1092,6 +1195,7 @@ export function useBarRuntime({
 
   const registerLandmarkMount = useCallback(() => {
     landmarkMountCountRef.current += 1
+    reconcileScrollportSync()
     let released = false
     return () => {
       if (released) {
@@ -1105,8 +1209,9 @@ export function useBarRuntime({
       if (landmarkMountCountRef.current === 0) {
         clearFocusWithin()
       }
+      reconcileScrollportSync()
     }
-  }, [clearFocusWithin])
+  }, [clearFocusWithin, reconcileScrollportSync])
 
   const registerContentMount = useCallback(() => {
     contentMountCountRef.current += 1
@@ -1148,7 +1253,6 @@ export function useBarRuntime({
     edge: tier.edge,
     behavior: tier.behavior,
     scrollBehavior: tier.scrollBehavior,
-    toggleable,
     effectiveOpen,
     visibility: visualAxes.visibility,
     scrollRetracted: scrollSnapshot.retracted,
@@ -1279,34 +1383,24 @@ export function useBarRuntime({
         keyboardBehavior: tier.keyboardBehavior,
         landmark,
         railMode: tier.railMode,
-        container,
         isCustomScrollContainer,
-        trackDensity: tier.trackDensity,
-        maxScrollEdgeOffset: tier.maxScrollEdgeOffset,
         safeArea,
         barId,
         offsets: mergedOffsets,
-        parentSameEdgeOffset,
-        parentTopOffset,
       }),
     [
       barId,
-      container,
       isCustomScrollContainer,
       landmark,
       mergedOffsets,
-      parentSameEdgeOffset,
-      parentTopOffset,
       safeArea,
       tier.behavior,
       tier.edge,
       tier.flow,
       tier.keyboardBehavior,
-      tier.maxScrollEdgeOffset,
       tier.orientation,
       tier.popupSide,
       tier.railMode,
-      tier.trackDensity,
     ],
   )
 
@@ -1315,48 +1409,13 @@ export function useBarRuntime({
     [effectiveOpen, toggleable],
   )
 
-  const actions = useMemo<BarActions>(
+  const disclosureRuntime = useMemo<BarDisclosureRuntime>(
     () => ({
-      open: (trigger?: HTMLElement | null) => {
-        requestOpenChange(true, {
-          reason: "imperative-action",
-          trigger,
-          modality: "mouse",
-        })
-      },
-      close: (options?: NavbarCloseOptions) => {
-        requestOpenChange(false, {
-          reason: "imperative-action",
-          restoreFocusOverride: options?.restoreFocus ?? false,
-        })
-      },
-      toggle: (trigger?: HTMLElement | null) => {
-        if (liveRef.current.rawOpen) {
-          requestOpenChange(false, {
-            reason: "imperative-action",
-            restoreFocusOverride: false,
-          })
-        } else {
-          requestOpenChange(true, {
-            reason: "imperative-action",
-            trigger,
-            modality: "mouse",
-          })
-        }
-      },
-      setOpen: (next: boolean) => {
-        requestOpenChange(next, {
-          reason: "imperative-action",
-          modality: "mouse",
-          restoreFocusOverride: next ? undefined : false,
-        })
-      },
-      reveal: revealAction,
-      retract: retractAction,
-      expand: revealAction,
-      minimize: retractAction,
+      barId,
+      dispatchTriggerPress,
+      dispatchClosePress,
     }),
-    [requestOpenChange, retractAction, revealAction],
+    [barId, dispatchClosePress, dispatchTriggerPress],
   )
 
   const scroll = useMemo<BarScrollSnapshot<string, string>>(
@@ -1405,14 +1464,14 @@ export function useBarRuntime({
   const runtime = useMemo<BarRuntimeInternals>(
     () => ({
       tierUsesGlass: tier.tierUsesGlass,
+      trackHeight: tier.trackHeight,
+      parentSameEdgeOffset,
+      parentTopOffset,
       defaultBarId,
       barLockController,
       focusGuard: focusGuardHandlers,
-      navbarElementRef,
       setNavbarElement,
       registerAccessoryElement,
-      dispatchTriggerPress,
-      dispatchClosePress,
       registerLandmarkMount,
       registerContentMount,
       notifyContentHidingSettled,
@@ -1421,22 +1480,24 @@ export function useBarRuntime({
     [
       barLockController,
       defaultBarId,
-      dispatchClosePress,
-      dispatchTriggerPress,
       focusGuardHandlers,
       notifyContentHidingSettled,
+      parentSameEdgeOffset,
+      parentTopOffset,
       registerAccessoryElement,
       registerBarId,
       registerContentMount,
       registerLandmarkMount,
       setNavbarElement,
       tier.tierUsesGlass,
+      tier.trackHeight,
     ],
   )
 
   return {
     layout,
     disclosure,
+    disclosureRuntime,
     actions,
     scroll,
     navState,

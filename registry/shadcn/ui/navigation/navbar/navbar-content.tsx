@@ -14,10 +14,6 @@ import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
 
 import {
-  getBarBackdropClasses,
-  getNavbarSurfaceTransformClass,
-} from "@/components/ui/shadcn-extended/navbar-backdrop"
-import {
   getNavbarContentState,
   MINIMIZED_SLOT_HIDE_CLASSES,
   NAVBAR_CONTENT_STATE_MAPPING,
@@ -40,9 +36,9 @@ import {
   type BarRailMode,
   type BarShadow,
 } from "@/lib/bar-axis-engine"
-import { useBarHidingLifecycle } from "@/lib/bar-hiding"
 import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
 import type { EdgeDirection } from "@/lib/responsive-config"
+import { useBarHidingLifecycle } from "@/hooks/use-bar-hiding"
 
 type NavbarTokenStyle = CSSProperties & {
   [key: `--navbar-${string}`]: string | undefined
@@ -64,20 +60,186 @@ const HORIZONTAL_CONTENT_TRANSITION_CLASS =
 const HORIZONTAL_ACCESSORY_TRANSITION_CLASS =
   "transition-[max-width,border-radius,height,transform] duration-300 ease-in-out motion-reduce:transition-none group-data-[keyboard-open]/navbar:transition-none"
 
-function getHidingAttributes(hiding: {
-  readonly domHidden: boolean
-  readonly startingStyle: boolean
-  readonly endingStyle: boolean
-}): {
-  readonly hidden?: true | undefined
-  readonly "data-starting-style"?: ""
-  readonly "data-ending-style"?: ""
-} {
-  return {
-    hidden: hiding.domHidden || undefined,
-    ...(hiding.startingStyle ? { "data-starting-style": "" } : {}),
-    ...(hiding.endingStyle ? { "data-ending-style": "" } : {}),
+interface BarBackdropOptions {
+  readonly edge: EdgeDirection
+  readonly chrome: BarChrome
+  readonly fill: BarFill
+  readonly border: BarBorder
+  readonly shadow: BarShadow
+  readonly tierUsesGlass: boolean
+  readonly radiusClass: string
+}
+
+interface BarBackdropClasses {
+  readonly backdropClassName: string
+  readonly frameClassName: string
+  readonly hasFrameDecoration: boolean
+}
+
+const FULL_INWARD_HAIRLINE_BORDER: Readonly<Record<EdgeDirection, string>> =
+  Object.freeze({
+    top: "border-b border-border/60 contrast-more:border-border",
+    bottom: "border-t border-border/60 contrast-more:border-border",
+    left: "border-r border-border/60 contrast-more:border-border",
+    right: "border-l border-border/60 contrast-more:border-border",
+  })
+
+const FULL_INWARD_CONTRAST_BORDER: Readonly<Record<EdgeDirection, string>> =
+  Object.freeze({
+    top: "contrast-more:border-b contrast-more:border-border",
+    bottom: "contrast-more:border-t contrast-more:border-border",
+    left: "contrast-more:border-r contrast-more:border-border",
+    right: "contrast-more:border-l contrast-more:border-border",
+  })
+
+const BAR_SHADOW_CLASSES: Readonly<Record<BarShadow, string>> = Object.freeze({
+  none: "",
+  sm: "shadow-sm",
+  md: "shadow-md",
+})
+
+function joinClasses(...parts: readonly (string | false)[]): string {
+  let result = ""
+  for (const part of parts) {
+    if (part && part.length > 0) {
+      result = result.length > 0 ? `${result} ${part}` : part
+    }
   }
+  return result
+}
+
+/**
+ * Pure zero-`cn` double-layer backdrop class generator for 4-edge navigation
+ * bars and sibling accessories.
+ *
+ * - Layer 1 (`backdropClassName`): constant `backdrop-blur-md` whenever a
+ *   Breakpoint tier can render glass, `opacity`-only transitions, and all four
+ *   accessibility media queries (`prefers-reduced-motion`,
+ *   `prefers-contrast: more`, `prefers-reduced-transparency: reduce`, and
+ *   `forced-colors`).
+ * - Layer 2 (`frameClassName`): inward physical hairline border on
+ *   `chrome="full"`, 4-sided border on `pill`/`contained`, `contrast-more`
+ *   edge contrast, `forced-colors` transparent border on pills/contained, and
+ *   shadow tokens.
+ */
+function getBarBackdropClasses(
+  options: BarBackdropOptions,
+): BarBackdropClasses {
+  const { edge, chrome, fill, border, shadow, tierUsesGlass, radiusClass } =
+    options
+
+  const useTranslucentFill = fill !== "solid" && tierUsesGlass
+
+  const backdropClassName = joinClasses(
+    "pointer-events-none absolute inset-0 -z-10",
+    radiusClass,
+    "motion-safe:transition-opacity motion-safe:duration-200 motion-safe:ease-out motion-reduce:transition-none",
+    tierUsesGlass &&
+      "backdrop-blur-md contrast-more:backdrop-blur-none [@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none forced-colors:backdrop-blur-none",
+    useTranslucentFill
+      ? "bg-background/80 contrast-more:bg-background [@media(prefers-reduced-transparency:reduce)]:bg-background"
+      : "bg-background",
+    fill === "transparent" ? "opacity-0" : "opacity-100",
+  )
+
+  let borderClass = ""
+  if (border === "hairline") {
+    borderClass =
+      chrome === "full"
+        ? FULL_INWARD_HAIRLINE_BORDER[edge]
+        : "border border-border/60 contrast-more:border-border"
+  } else if (fill !== "transparent") {
+    borderClass =
+      chrome === "full"
+        ? FULL_INWARD_CONTRAST_BORDER[edge]
+        : "contrast-more:border contrast-more:border-border"
+  }
+
+  const forcedColorsBorderClass =
+    chrome === "pill" || chrome === "contained"
+      ? "forced-colors:border forced-colors:border-transparent"
+      : ""
+
+  const shadowClass = BAR_SHADOW_CLASSES[shadow]
+  const hasFrameDecoration =
+    borderClass.length > 0 ||
+    forcedColorsBorderClass.length > 0 ||
+    shadowClass.length > 0
+
+  const frameClassName = hasFrameDecoration
+    ? joinClasses(
+        "pointer-events-none absolute inset-0 -z-10",
+        radiusClass,
+        borderClass,
+        forcedColorsBorderClass,
+        shadowClass,
+      )
+    : ""
+
+  return Object.freeze({
+    backdropClassName,
+    frameClassName,
+    hasFrameDecoration,
+  })
+}
+
+function getNavbarSurfaceTransformClass(
+  edge: EdgeDirection,
+  flow: BarFlow,
+  chrome: BarChrome,
+  safeArea: Readonly<Record<EdgeDirection, boolean>>,
+  isOffscreen: boolean,
+  stackedCompanion = false,
+): string {
+  if (edge === "top") {
+    if (isOffscreen) {
+      return stackedCompanion
+        ? "[transform:translate3d(0,calc(-100%-var(--navbar-bar-height,3.5rem)-var(--navbar-edge-offset,0px)-var(--navbar-safe-area-top,0px)-1.5rem),0)]"
+        : "[transform:translate3d(0,calc(-100%-var(--navbar-edge-offset,0px)-var(--navbar-safe-area-top,0px)-1rem),0)]"
+    }
+    if (safeArea.top && chrome === "pill") {
+      return "[transform:translate3d(0,max(var(--navbar-edge-offset,0px),var(--navbar-safe-area-top,0px)),0)]"
+    }
+    return "[transform:translate3d(0,var(--navbar-edge-offset,0px),0)]"
+  }
+
+  if (edge === "bottom") {
+    if (isOffscreen) {
+      return stackedCompanion
+        ? "[transform:translate3d(0,calc(100%+var(--navbar-bar-height,3.5rem)+var(--navbar-edge-offset,0px)+var(--navbar-safe-area-bottom,0px)+1.5rem),0)]"
+        : "[transform:translate3d(0,calc(100%+var(--navbar-edge-offset,0px)+var(--navbar-safe-area-bottom,0px)+1rem),0)]"
+    }
+    if (safeArea.bottom && chrome === "pill") {
+      return "[transform:translate3d(0,calc(-1*max(var(--navbar-edge-offset,0px),var(--navbar-safe-area-bottom,0px))-var(--navbar-keyboard-inset,0px)),0)]"
+    }
+    return "[transform:translate3d(0,calc(-1*var(--navbar-edge-offset,0px)-var(--navbar-keyboard-inset,0px)),0)]"
+  }
+
+  if (flow === "inline") {
+    return isOffscreen
+      ? edge === "left"
+        ? "[transform:translate3d(calc(-100%-1rem),0,0)]"
+        : "[transform:translate3d(calc(100%+1rem),0,0)]"
+      : "[transform:translate3d(0,0,0)]"
+  }
+
+  if (edge === "left") {
+    if (isOffscreen) {
+      return "[transform:translate3d(calc(-100%-var(--navbar-edge-offset,0px)-var(--navbar-safe-area-left,0px)-1rem),0,0)]"
+    }
+    if (safeArea.left && chrome === "pill") {
+      return "[transform:translate3d(max(var(--navbar-edge-offset,0px),var(--navbar-safe-area-left,0px)),0,0)]"
+    }
+    return "[transform:translate3d(var(--navbar-edge-offset,0px),0,0)]"
+  }
+
+  if (isOffscreen) {
+    return "[transform:translate3d(calc(100%+var(--navbar-edge-offset,0px)+var(--navbar-safe-area-right,0px)+1rem),0,0)]"
+  }
+  if (safeArea.right && chrome === "pill") {
+    return "[transform:translate3d(calc(-1*max(var(--navbar-edge-offset,0px),var(--navbar-safe-area-right,0px))),0,0)]"
+  }
+  return "[transform:translate3d(calc(-1*var(--navbar-edge-offset,0px)),0,0)]"
 }
 
 interface NavbarBackdropLayersProps {
@@ -224,8 +386,6 @@ export function NavbarContent({
   }
 
   const isHorizontal = layout.orientation === "horizontal"
-  const isOffscreen =
-    scroll.hidden || hiding.startingStyle || hiding.endingStyle
 
   let geometryClass: string
   if (isHorizontal) {
@@ -296,7 +456,7 @@ export function NavbarContent({
     layout.flow,
     effectiveBackdropChrome,
     layout.safeArea,
-    isOffscreen,
+    hiding.isOffscreen,
   )
 
   const refs = ref !== undefined ? [setContentElement, ref] : setContentElement
@@ -309,7 +469,7 @@ export function NavbarContent({
     stateAttributesMapping: NAVBAR_CONTENT_STATE_MAPPING,
     props: {
       "data-slot": "navbar-content",
-      ...getHidingAttributes(hiding),
+      ...hiding.hidingProps,
       className: cn(
         "relative isolate",
         scroll.hidden ? "pointer-events-none" : "pointer-events-auto",
@@ -586,8 +746,6 @@ function NavbarSiblingAccessory({
       ? "rounded-(--navbar-pill-radius)"
       : "rounded-none"
 
-  const isOffscreen =
-    siblingHidden || hiding.startingStyle || hiding.endingStyle
   const stackedCompanion =
     (layout.edge === "bottom" && placement === "above") ||
     (layout.edge === "top" && placement === "below")
@@ -597,7 +755,7 @@ function NavbarSiblingAccessory({
     layout.flow,
     effectiveChrome,
     layout.safeArea,
-    isOffscreen,
+    hiding.isOffscreen,
     stackedCompanion,
   )
 
@@ -672,7 +830,7 @@ function NavbarSiblingAccessory({
     props: {
       "data-slot": "navbar-accessory",
       inert: siblingHidden ? true : undefined,
-      ...getHidingAttributes(hiding),
+      ...hiding.hidingProps,
       className: accessoryClassName,
       style: mergedStyle,
       ...props,

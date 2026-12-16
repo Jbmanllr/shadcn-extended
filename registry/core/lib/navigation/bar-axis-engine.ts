@@ -327,6 +327,19 @@ const VISUAL_AXIS_KEYS: readonly VisualAxisKey[] = [
   "visibility",
 ]
 
+const VISUAL_AXIS_VALID_VALUES: {
+  readonly [K in VisualAxisKey]: readonly VisualAxisValueMap[K][]
+} = Object.freeze({
+  chrome: BAR_CHROME_VALUES,
+  fill: BAR_FILL_VALUES,
+  border: BAR_BORDER_VALUES,
+  shadow: BAR_SHADOW_VALUES,
+  edgeOffset: BAR_EDGE_OFFSET_VALUES,
+  density: BAR_DENSITY_VALUES,
+  itemDisplay: BAR_ITEM_DISPLAY_VALUES,
+  visibility: BAR_VISIBILITY_VALUES,
+})
+
 interface ResolvedBarVisualAxes {
   readonly chrome: BarChrome
   readonly fill: BarFill
@@ -372,20 +385,43 @@ interface ExplicitBarVisualFlags {
   readonly visibility: boolean
 }
 
-type CompiledBarNamedAxes = {
-  readonly [K in VisualAxisKey]: Readonly<
-    Record<string, VisualAxisValueMap[K]>
-  > | null
+interface VisualAxisContainerMap<TValue extends string> {
+  readonly byTier: ReadonlyMap<string, NormalizedBarScrollAxis<TValue>>
+  readonly override: NormalizedBarScrollAxis<TValue> | undefined
+  readonly directional: TValue | undefined
+  readonly named: Readonly<Record<string, TValue>> | null
 }
 
-type CompiledBarDirectionalAxes = {
-  readonly [K in VisualAxisKey]: VisualAxisValueMap[K] | undefined
+type VisualAxisContainerKind = keyof VisualAxisContainerMap<string>
+
+type VisualAxisMap<TKind extends VisualAxisContainerKind> = {
+  readonly [K in VisualAxisKey]: VisualAxisContainerMap<
+    VisualAxisValueMap[K]
+  >[TKind]
 }
 
-type VisualAxisOverrides = {
-  readonly [K in VisualAxisKey]:
-    NormalizedBarScrollAxis<VisualAxisValueMap[K]> | undefined
+function mapVisualAxes<TKind extends VisualAxisContainerKind>(
+  build: <K extends VisualAxisKey>(
+    key: K,
+  ) => VisualAxisContainerMap<VisualAxisValueMap[K]>[TKind],
+): VisualAxisMap<TKind> {
+  return {
+    chrome: build("chrome"),
+    fill: build("fill"),
+    border: build("border"),
+    shadow: build("shadow"),
+    edgeOffset: build("edgeOffset"),
+    density: build("density"),
+    itemDisplay: build("itemDisplay"),
+    visibility: build("visibility"),
+  }
 }
+
+type CompiledBarNamedAxes = VisualAxisMap<"named">
+
+type CompiledBarDirectionalAxes = VisualAxisMap<"directional">
+
+type VisualAxisOverrides = VisualAxisMap<"override">
 
 interface CompiledBarTier {
   readonly edge: EdgeDirection
@@ -400,6 +436,7 @@ interface CompiledBarTier {
   readonly atTop: ResolvedBarVisualAxes
   readonly scrolled: ResolvedBarVisualAxes
   readonly trackDensity: BarDensity | undefined
+  readonly trackHeight: string
   readonly maxScrollEdgeOffset: BarEdgeOffset
   readonly tierUsesGlass: boolean
   readonly tierUsesDirection: boolean
@@ -435,132 +472,79 @@ interface BarEdgeOffsetTokenOptions {
   readonly safeArea: boolean
 }
 
-export const BAR_PRESET_DEFINITIONS: Readonly<
-  Record<BarPreset, BarPresetDefinition>
-> = Object.freeze({
-  solid: Object.freeze({
-    behavior: "pinned",
-    flow: "inline",
-    atTop: Object.freeze({
-      chrome: "full",
-      fill: "solid",
-      border: "hairline",
-      shadow: "none",
-      edgeOffset: "none",
-      density: undefined,
-    }),
-    scrolled: Object.freeze({
-      chrome: "full",
-      fill: "solid",
-      border: "hairline",
-      shadow: "sm",
-      edgeOffset: "none",
-      density: undefined,
-    }),
-  }),
-  glass: Object.freeze({
-    behavior: "pinned",
-    flow: "inline",
-    atTop: Object.freeze({
-      chrome: "full",
-      fill: "glass",
-      border: "hairline",
-      shadow: "none",
-      edgeOffset: "none",
-      density: undefined,
-    }),
-    scrolled: Object.freeze({
-      chrome: "full",
-      fill: "glass",
-      border: "hairline",
-      shadow: "sm",
-      edgeOffset: "none",
-      density: undefined,
-    }),
-  }),
-  "morph-pill": Object.freeze({
-    behavior: "pinned",
-    flow: "overlay",
-    atTop: Object.freeze({
-      chrome: "full",
-      fill: "transparent",
-      border: "none",
-      shadow: "none",
-      edgeOffset: "none",
-      density: undefined,
-    }),
-    scrolled: Object.freeze({
-      chrome: "pill",
-      fill: "glass",
-      border: "hairline",
-      shadow: "md",
-      edgeOffset: "md",
-      density: undefined,
-    }),
-  }),
-  "floating-pill": Object.freeze({
-    behavior: "pinned",
-    flow: "overlay",
-    atTop: Object.freeze({
-      chrome: "pill",
-      fill: "glass",
-      border: "hairline",
-      shadow: "sm",
-      edgeOffset: "md",
-      density: undefined,
-    }),
-    scrolled: Object.freeze({
-      chrome: "pill",
-      fill: "glass",
-      border: "hairline",
-      shadow: "md",
-      edgeOffset: "md",
-      density: undefined,
-    }),
-  }),
-  minimal: Object.freeze({
-    behavior: "retractable",
-    flow: "inline",
-    atTop: Object.freeze({
-      chrome: "full",
-      fill: "transparent",
-      border: "none",
-      shadow: "none",
-      edgeOffset: "none",
-      density: undefined,
-    }),
-    scrolled: Object.freeze({
-      chrome: "full",
-      fill: "solid",
-      border: "hairline",
-      shadow: "none",
-      edgeOffset: "none",
-      density: undefined,
-    }),
-  }),
-  rail: Object.freeze({
-    defaultEdge: "left",
-    defaultRailMode: "collapsed",
-    behavior: "pinned",
-    flow: "inline",
-    atTop: Object.freeze({
-      chrome: "full",
-      fill: "solid",
-      border: "hairline",
-      shadow: "none",
-      edgeOffset: "none",
-      density: undefined,
-    }),
-    scrolled: Object.freeze({
-      chrome: "full",
-      fill: "solid",
-      border: "hairline",
-      shadow: "none",
-      edgeOffset: "none",
-      density: undefined,
-    }),
-  }),
+const DEFAULT_PRESET_VISUALS: BarPresetVisualDefaults = Object.freeze({
+  chrome: "full",
+  fill: "solid",
+  border: "hairline",
+  shadow: "none",
+  edgeOffset: "none",
+  density: undefined,
 })
+
+function presetVisuals(
+  overrides?: Partial<BarPresetVisualDefaults>,
+): BarPresetVisualDefaults {
+  return overrides === undefined
+    ? DEFAULT_PRESET_VISUALS
+    : Object.freeze({ ...DEFAULT_PRESET_VISUALS, ...overrides })
+}
+
+const BAR_PRESET_DEFINITIONS: Readonly<Record<BarPreset, BarPresetDefinition>> =
+  Object.freeze({
+    solid: Object.freeze({
+      behavior: "pinned",
+      flow: "inline",
+      atTop: presetVisuals(),
+      scrolled: presetVisuals({ shadow: "sm" }),
+    }),
+    glass: Object.freeze({
+      behavior: "pinned",
+      flow: "inline",
+      atTop: presetVisuals({ fill: "glass" }),
+      scrolled: presetVisuals({ fill: "glass", shadow: "sm" }),
+    }),
+    "morph-pill": Object.freeze({
+      behavior: "pinned",
+      flow: "overlay",
+      atTop: presetVisuals({ fill: "transparent", border: "none" }),
+      scrolled: presetVisuals({
+        chrome: "pill",
+        fill: "glass",
+        shadow: "md",
+        edgeOffset: "md",
+      }),
+    }),
+    "floating-pill": Object.freeze({
+      behavior: "pinned",
+      flow: "overlay",
+      atTop: presetVisuals({
+        chrome: "pill",
+        fill: "glass",
+        shadow: "sm",
+        edgeOffset: "md",
+      }),
+      scrolled: presetVisuals({
+        chrome: "pill",
+        fill: "glass",
+        shadow: "md",
+        edgeOffset: "md",
+      }),
+    }),
+    minimal: Object.freeze({
+      behavior: "retractable",
+      flow: "inline",
+      atTop: presetVisuals({ fill: "transparent", border: "none" }),
+      scrolled: presetVisuals(),
+    }),
+    rail: Object.freeze({
+      defaultEdge: "left",
+      defaultRailMode: "collapsed",
+      behavior: "pinned",
+      flow: "inline",
+      atTop: presetVisuals(),
+      scrolled: presetVisuals(),
+    }),
+  })
 
 const EDGE_ORIENTATION: Readonly<Record<EdgeDirection, BarOrientation>> =
   Object.freeze({
@@ -612,15 +596,15 @@ const warnedInvalidBarConfigs = new Set<string>()
 const warnedUnknownBarBreakpoints = new Set<string>()
 const warnedInvalidBarPresets = new Set<string>()
 
-export function getBarOrientation(edge: EdgeDirection): BarOrientation {
+function getBarOrientation(edge: EdgeDirection): BarOrientation {
   return EDGE_ORIENTATION[edge]
 }
 
-export function getBarPopupSide(edge: EdgeDirection): BarPopupSide {
+function getBarPopupSide(edge: EdgeDirection): BarPopupSide {
   return EDGE_POPUP_SIDE[edge]
 }
 
-export function getDefaultBarItemDisplay(
+function getDefaultBarItemDisplay(
   edge: EdgeDirection,
   railMode: BarRailMode | undefined,
 ): BarItemDisplay {
@@ -637,19 +621,6 @@ export function getDefaultBarItemDisplay(
     return "icon-label"
   }
   return "stacked"
-}
-
-export function getBarTrackSize(
-  edge: EdgeDirection,
-  density: BarDensity | undefined,
-  railMode: BarRailMode | undefined,
-): string {
-  if (edge === "left" || edge === "right") {
-    const multiplier = RAIL_WIDTH_MULTIPLIER[railMode ?? "collapsed"]
-    return `calc(var(--spacing, 0.25rem) * ${multiplier})`
-  }
-  const multiplier = TRACK_HEIGHT_MULTIPLIER[density ?? "md"]
-  return `calc(var(--spacing, 0.25rem) * ${multiplier})`
 }
 
 export function getBarEdgeOffsetValue(edgeOffset: BarEdgeOffset): string {
@@ -731,15 +702,18 @@ export function getBarEdgeOffsetToken({
   return `calc(${terms.join(" + ")})`
 }
 
-function resolveValidBarPreset(preset: string): BarPreset {
-  const valid = parseAxisValue(preset, BAR_PRESET_VALUES)
+function parseBarPreset(raw: unknown): BarPreset | undefined {
+  if (typeof raw !== "string") {
+    return undefined
+  }
+  const valid = parseAxisValue(raw, BAR_PRESET_VALUES)
   if (valid !== undefined) {
     return valid
   }
   warnDevOnce(
     warnedInvalidBarPresets,
-    preset,
-    `[shadcn-extended] Unknown Navbar preset "${preset}"; falling back to "solid".`,
+    raw,
+    `[shadcn-extended] Unknown Navbar preset "${raw}"; falling back to "solid".`,
   )
   return "solid"
 }
@@ -841,10 +815,6 @@ function parseAxisValue<TValue extends string>(
   return undefined
 }
 
-function parseRawString(raw: unknown): string | undefined {
-  return typeof raw === "string" ? raw : undefined
-}
-
 function resolveBreakpointScalar<TValue extends string>(
   input: BarBreakpointValue<TValue, string> | undefined,
   field: string,
@@ -933,7 +903,7 @@ function normalizeScrollAxisEntry<TValue extends string>(
 }
 
 function resolveBreakpointVisualAxis<TValue extends string>(
-  input: BarVisualAxisValue<TValue, string, string, string> | undefined,
+  input: unknown,
   field: string,
   allTiers: readonly string[],
   breakpoints: Readonly<Record<string, string>>,
@@ -1173,16 +1143,9 @@ function extractDirectionalAxes(
   visual: VisualAxisOverrides,
   field: "scrollingDown" | "scrollingUp",
 ): CompiledBarDirectionalAxes | null {
-  const axes: CompiledBarDirectionalAxes = Object.freeze({
-    chrome: visual.chrome?.[field],
-    fill: visual.fill?.[field],
-    border: visual.border?.[field],
-    shadow: visual.shadow?.[field],
-    edgeOffset: visual.edgeOffset?.[field],
-    density: visual.density?.[field],
-    itemDisplay: visual.itemDisplay?.[field],
-    visibility: visual.visibility?.[field],
-  })
+  const axes = Object.freeze(
+    mapVisualAxes<"directional">((key) => visual[key]?.[field]),
+  )
   return VISUAL_AXIS_KEYS.some((key) => axes[key] !== undefined) ? axes : null
 }
 
@@ -1190,16 +1153,9 @@ function extractNamedAxes(
   visual: VisualAxisOverrides,
   field: "thresholds" | "landmarks",
 ): CompiledBarNamedAxes | null {
-  const axes: CompiledBarNamedAxes = Object.freeze({
-    chrome: visual.chrome?.[field] ?? null,
-    fill: visual.fill?.[field] ?? null,
-    border: visual.border?.[field] ?? null,
-    shadow: visual.shadow?.[field] ?? null,
-    edgeOffset: visual.edgeOffset?.[field] ?? null,
-    density: visual.density?.[field] ?? null,
-    itemDisplay: visual.itemDisplay?.[field] ?? null,
-    visibility: visual.visibility?.[field] ?? null,
-  })
+  const axes = Object.freeze(
+    mapVisualAxes<"named">((key) => visual[key]?.[field] ?? null),
+  )
   return VISUAL_AXIS_KEYS.some((key) => axes[key] !== null) ? axes : null
 }
 
@@ -1209,7 +1165,7 @@ const compiledBarTableCache = createBreakpointConfigCache<AnyCompiledBarTable>()
 
 function buildCompiledBarTier(params: {
   readonly edgeOverride: EdgeDirection | undefined
-  readonly preset: string
+  readonly preset: BarPreset
   readonly behaviorOverride: BarBehavior | undefined
   readonly flowOverride: BarFlow | undefined
   readonly railModeOverride: BarRailMode | undefined
@@ -1221,8 +1177,7 @@ function buildCompiledBarTier(params: {
   readonly hasAnyToggleableTier: boolean
   readonly visual: VisualAxisOverrides
 }): CompiledBarTier {
-  const resolvedPreset = resolveValidBarPreset(params.preset)
-  const baseDef = BAR_PRESET_DEFINITIONS[resolvedPreset]
+  const baseDef = BAR_PRESET_DEFINITIONS[params.preset]
   const edge: EdgeDirection =
     params.edgeOverride ?? baseDef.defaultEdge ?? "top"
   const orientation = getBarOrientation(edge)
@@ -1443,11 +1398,13 @@ function buildCompiledBarTier(params: {
     }
   }
 
+  const trackHeight = `calc(var(--spacing, 0.25rem) * ${TRACK_HEIGHT_MULTIPLIER[atTop.density ?? "md"]})`
+
   return Object.freeze({
     edge,
     orientation,
     popupSide,
-    preset: resolvedPreset,
+    preset: params.preset,
     behavior,
     flow,
     railMode,
@@ -1456,6 +1413,7 @@ function buildCompiledBarTier(params: {
     atTop,
     scrolled,
     trackDensity: atTop.density,
+    trackHeight,
     maxScrollEdgeOffset: maxScrollOffset,
     tierUsesGlass,
     tierUsesDirection,
@@ -1504,7 +1462,7 @@ export function compileBarTable(
     "preset",
     allTiers,
     config.breakpoints,
-    parseRawString,
+    parseBarPreset,
   )
   const behaviorByTier = resolveBreakpointScalar(
     input.behavior,
@@ -1527,64 +1485,15 @@ export function compileBarTable(
     config.breakpoints,
     (raw) => parseAxisValue(raw, BAR_RAIL_MODE_VALUES),
   )
-  const visualByTier = {
-    chrome: resolveBreakpointVisualAxis(
-      input.chrome,
-      "chrome",
+  const visualByTier = mapVisualAxes<"byTier">((key) =>
+    resolveBreakpointVisualAxis(
+      input[key],
+      key,
       allTiers,
       config.breakpoints,
-      BAR_CHROME_VALUES,
+      VISUAL_AXIS_VALID_VALUES[key],
     ),
-    fill: resolveBreakpointVisualAxis(
-      input.fill,
-      "fill",
-      allTiers,
-      config.breakpoints,
-      BAR_FILL_VALUES,
-    ),
-    border: resolveBreakpointVisualAxis(
-      input.border,
-      "border",
-      allTiers,
-      config.breakpoints,
-      BAR_BORDER_VALUES,
-    ),
-    shadow: resolveBreakpointVisualAxis(
-      input.shadow,
-      "shadow",
-      allTiers,
-      config.breakpoints,
-      BAR_SHADOW_VALUES,
-    ),
-    edgeOffset: resolveBreakpointVisualAxis(
-      input.edgeOffset,
-      "edgeOffset",
-      allTiers,
-      config.breakpoints,
-      BAR_EDGE_OFFSET_VALUES,
-    ),
-    density: resolveBreakpointVisualAxis(
-      input.density,
-      "density",
-      allTiers,
-      config.breakpoints,
-      BAR_DENSITY_VALUES,
-    ),
-    itemDisplay: resolveBreakpointVisualAxis(
-      input.itemDisplay,
-      "itemDisplay",
-      allTiers,
-      config.breakpoints,
-      BAR_ITEM_DISPLAY_VALUES,
-    ),
-    visibility: resolveBreakpointVisualAxis(
-      input.visibility,
-      "visibility",
-      allTiers,
-      config.breakpoints,
-      BAR_VISIBILITY_VALUES,
-    ),
-  }
+  )
 
   const cacheParts = [input.scrollBehavior ?? "", input.keyboardBehavior ?? ""]
   let hasAnyBottomTier = false
@@ -1592,7 +1501,7 @@ export function compileBarTable(
   let hasAnyLateralTier = false
   let hasAnyToggleableTier = false
   for (const tier of allTiers) {
-    const tierPreset = resolveValidBarPreset(presetByTier.get(tier) ?? "solid")
+    const tierPreset = presetByTier.get(tier) ?? "solid"
     const effectiveTierEdge =
       edgeByTier.get(tier) ??
       BAR_PRESET_DEFINITIONS[tierPreset].defaultEdge ??
@@ -1614,7 +1523,7 @@ export function compileBarTable(
       [
         JSON.stringify(tier),
         edgeByTier.get(tier) ?? "",
-        presetByTier.get(tier) ?? "solid",
+        tierPreset,
         behaviorByTier.get(tier) ?? "",
         flowByTier.get(tier) ?? "",
         railModeByTier.get(tier) ?? "",
@@ -1644,16 +1553,7 @@ export function compileBarTable(
       hasAnyBottomToggleableTier,
       hasAnyLateralTier,
       hasAnyToggleableTier,
-      visual: {
-        chrome: visualByTier.chrome.get(tier),
-        fill: visualByTier.fill.get(tier),
-        border: visualByTier.border.get(tier),
-        shadow: visualByTier.shadow.get(tier),
-        edgeOffset: visualByTier.edgeOffset.get(tier),
-        density: visualByTier.density.get(tier),
-        itemDisplay: visualByTier.itemDisplay.get(tier),
-        visibility: visualByTier.visibility.get(tier),
-      },
+      visual: mapVisualAxes<"override">((key) => visualByTier[key].get(tier)),
     })
 
   const baseTier = buildForTier("base")
@@ -1768,73 +1668,22 @@ export function resolveBarVisualAxes(
     return baseState
   }
 
-  const overrideChrome = pickAxisValue(
-    activeLandmarks?.chrome,
-    activeThresholds?.chrome,
-    directionAxes?.chrome,
-    scroll.passedLandmarks,
-    scroll.thresholds,
-  )
-  const overrideFill = pickAxisValue(
-    activeLandmarks?.fill,
-    activeThresholds?.fill,
-    directionAxes?.fill,
-    scroll.passedLandmarks,
-    scroll.thresholds,
-  )
-  const overrideBorder = pickAxisValue(
-    activeLandmarks?.border,
-    activeThresholds?.border,
-    directionAxes?.border,
-    scroll.passedLandmarks,
-    scroll.thresholds,
-  )
-  const overrideShadow = pickAxisValue(
-    activeLandmarks?.shadow,
-    activeThresholds?.shadow,
-    directionAxes?.shadow,
-    scroll.passedLandmarks,
-    scroll.thresholds,
-  )
-  const overrideEdgeOffset = pickAxisValue(
-    activeLandmarks?.edgeOffset,
-    activeThresholds?.edgeOffset,
-    directionAxes?.edgeOffset,
-    scroll.passedLandmarks,
-    scroll.thresholds,
-  )
-  const overrideDensity = pickAxisValue(
-    activeLandmarks?.density,
-    activeThresholds?.density,
-    directionAxes?.density,
-    scroll.passedLandmarks,
-    scroll.thresholds,
-  )
-  const overrideItemDisplay = pickAxisValue(
-    activeLandmarks?.itemDisplay,
-    activeThresholds?.itemDisplay,
-    directionAxes?.itemDisplay,
-    scroll.passedLandmarks,
-    scroll.thresholds,
-  )
-  const overrideVisibility = pickAxisValue(
-    activeLandmarks?.visibility,
-    activeThresholds?.visibility,
-    directionAxes?.visibility,
-    scroll.passedLandmarks,
-    scroll.thresholds,
-  )
+  let hasOverride = false
+  const overrides = mapVisualAxes<"directional">((key) => {
+    const picked = pickAxisValue(
+      activeLandmarks?.[key],
+      activeThresholds?.[key],
+      directionAxes?.[key],
+      scroll.passedLandmarks,
+      scroll.thresholds,
+    )
+    if (picked !== undefined) {
+      hasOverride = true
+    }
+    return picked
+  })
 
-  if (
-    overrideChrome === undefined &&
-    overrideFill === undefined &&
-    overrideBorder === undefined &&
-    overrideShadow === undefined &&
-    overrideEdgeOffset === undefined &&
-    overrideDensity === undefined &&
-    overrideItemDisplay === undefined &&
-    overrideVisibility === undefined
-  ) {
+  if (!hasOverride) {
     return baseState
   }
 
@@ -1847,21 +1696,21 @@ export function resolveBarVisualAxes(
     behavior: tier.behavior,
     flow: tier.flow,
     railMode: tier.railMode,
-    chrome: overrideChrome ?? baseState.chrome,
-    fill: overrideFill ?? baseState.fill,
-    border: overrideBorder ?? baseState.border,
-    shadow: overrideShadow ?? baseState.shadow,
+    chrome: overrides.chrome ?? baseState.chrome,
+    fill: overrides.fill ?? baseState.fill,
+    border: overrides.border ?? baseState.border,
+    shadow: overrides.shadow ?? baseState.shadow,
     edgeOffset:
-      overrideEdgeOffset ??
+      overrides.edgeOffset ??
       (baseExplicit.edgeOffset ? baseState.edgeOffset : undefined),
-    density: overrideDensity ?? baseState.density,
-    itemDisplay: overrideItemDisplay ?? baseState.itemDisplay,
-    visibility: overrideVisibility ?? baseState.visibility,
-    hasExplicitChrome: overrideChrome !== undefined || baseExplicit.chrome,
-    hasExplicitShadow: overrideShadow !== undefined || baseExplicit.shadow,
+    density: overrides.density ?? baseState.density,
+    itemDisplay: overrides.itemDisplay ?? baseState.itemDisplay,
+    visibility: overrides.visibility ?? baseState.visibility,
+    hasExplicitChrome: overrides.chrome !== undefined || baseExplicit.chrome,
+    hasExplicitShadow: overrides.shadow !== undefined || baseExplicit.shadow,
     hasExplicitEdgeOffset:
-      overrideEdgeOffset !== undefined || baseExplicit.edgeOffset,
+      overrides.edgeOffset !== undefined || baseExplicit.edgeOffset,
     hasExplicitVisibility:
-      overrideVisibility !== undefined || baseExplicit.visibility,
+      overrides.visibility !== undefined || baseExplicit.visibility,
   })
 }
