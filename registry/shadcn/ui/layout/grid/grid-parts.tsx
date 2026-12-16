@@ -1,31 +1,154 @@
 import {
   cloneElement,
   createElement,
+  type ComponentProps,
   type CSSProperties,
   type ReactElement,
 } from "react"
 import { cn } from "cn"
 
-import type { GridResponsiveMode } from "@/components/ui/shadcn-extended/grid-breakpoints"
+import type {
+  GridModeBreakpoint,
+  GridResponsiveMode,
+  GridResponsiveValue,
+} from "@/components/ui/shadcn-extended/grid-breakpoints"
 import type { GridCellCutAssignment } from "@/components/ui/shadcn-extended/grid-clipping"
+import type { GridAxis } from "@/components/ui/shadcn-extended/grid-geometry"
 import {
   advanceCascade,
   getBreakpointEntry,
   getModeBreakpointKeys,
+  isFinitePositiveInt,
   resolveResponsiveSpan,
   resolveResponsiveStart,
+  warnGridDev,
   type GridStartValue,
   type ResolvedResponsive,
 } from "@/components/ui/shadcn-extended/grid-responsive"
-import {
-  isFinitePositiveInt,
-  resolveGridCellElement,
-  resolveGridCellPattern,
-  resolveGridCellSolid,
-  warnGridDev,
-  type GridCellElement,
-  type GridCellProps,
-} from "@/components/ui/shadcn-extended/grid-types"
+
+export const GRID_ELEMENTS = Object.freeze([
+  "div",
+  "section",
+  "article",
+  "aside",
+  "header",
+  "footer",
+  "main",
+  "nav",
+  "form",
+] as const)
+
+export type GridElement = (typeof GRID_ELEMENTS)[number]
+
+export const GRID_CELL_ELEMENTS = Object.freeze([
+  ...GRID_ELEMENTS,
+  "a",
+  "button",
+] as const)
+
+export type GridCellElement = (typeof GRID_CELL_ELEMENTS)[number]
+
+export type GridSolid = boolean | GridAxis
+
+export type GridCellPattern = "hatched" | "dotted"
+
+type GridCellBaseOwnProps<
+  T extends GridCellElement = "div",
+  M extends GridResponsiveMode = GridResponsiveMode,
+> = {
+  /** Native HTML element rendered for the cell. Defaults to `"div"`. */
+  readonly as?: T | undefined
+  /** Requested column span (finite positive integer or responsive object requiring `base`, clamped to available columns). */
+  readonly colSpan?:
+    GridResponsiveValue<number, GridModeBreakpoint<NoInfer<M>>> | undefined
+  /** Requested row span (finite positive integer or responsive object requiring `base`). */
+  readonly rowSpan?:
+    GridResponsiveValue<number, GridModeBreakpoint<NoInfer<M>>> | undefined
+  /** Optional cell background pattern (`"hatched"` or `"dotted"`). Plain when omitted. */
+  readonly pattern?: GridCellPattern | undefined
+  /** Optional class name merged with GridCell's responsive placement utilities. */
+  readonly className?: string | undefined
+  /** Optional inline styles merged with GridCell's private placement custom properties. */
+  readonly style?: CSSProperties | undefined
+  /** Omitted in V1 per ADR-0032; use `as` with a supported native host. */
+  readonly render?: never
+  /** Omitted in V1 per ADR-0032; use `as` with a supported native host. */
+  readonly asChild?: never
+  /** Reserved public slot attribute managed by `GridCell`. */
+  readonly "data-slot"?: never
+  /** Reserved pattern attribute managed by `GridCell`. */
+  readonly "data-pattern"?: never
+  /** Reserved clipping attribute managed by `GridCell`. */
+  readonly "data-solid"?: never
+  /** Reserved square unit-cell reference attribute managed by `GridCell`. */
+  readonly "data-unit-cell"?: never
+}
+
+type GridCellPlacementProps<M extends GridResponsiveMode = GridResponsiveMode> =
+  | {
+      /** Clips enabled interior guides inside the cell's effective span. Omitted or `false` keeps both axes visible. */
+      readonly solid?: false | undefined
+      /** 1-based column start line or `"auto"` (scalar or responsive object requiring `base`). */
+      readonly colStart?:
+        | GridResponsiveValue<GridStartValue, GridModeBreakpoint<NoInfer<M>>>
+        | undefined
+      /** 1-based row start line or `"auto"` (scalar or responsive object requiring `base`). */
+      readonly rowStart?:
+        | GridResponsiveValue<GridStartValue, GridModeBreakpoint<NoInfer<M>>>
+        | undefined
+    }
+  | {
+      /** Clips enabled interior guides inside the cell's effective span. Requires explicit `colStart` and `rowStart`. */
+      readonly solid: GridSolid
+      /** Required 1-based column start line or `"auto"` (scalar or responsive object requiring `base`) whenever `solid` can request a cut. */
+      readonly colStart: GridResponsiveValue<
+        GridStartValue,
+        GridModeBreakpoint<NoInfer<M>>
+      >
+      /** Required 1-based row start line or `"auto"` (scalar or responsive object requiring `base`) whenever `solid` can request a cut. */
+      readonly rowStart: GridResponsiveValue<
+        GridStartValue,
+        GridModeBreakpoint<NoInfer<M>>
+      >
+    }
+
+export type GridCellProps<
+  T extends GridCellElement = "div",
+  M extends GridResponsiveMode = GridResponsiveMode,
+> = Omit<
+  ComponentProps<T>,
+  | keyof GridCellBaseOwnProps<T, M>
+  | "solid"
+  | "colStart"
+  | "rowStart"
+  | (T extends "a" ? "href" : never)
+> &
+  GridCellBaseOwnProps<T, M> &
+  GridCellPlacementProps<M> &
+  (T extends "a" ? { readonly href: string } : unknown)
+
+function resolveGridCellElement(value: unknown): GridCellElement {
+  return GRID_CELL_ELEMENTS.find((tag) => tag === value) ?? "div"
+}
+
+export function resolveGridCellSolid(
+  value: unknown,
+): "both" | "horizontal" | "vertical" | undefined {
+  if (value === true) {
+    return "both"
+  }
+  if (value === "horizontal" || value === "vertical") {
+    return value
+  }
+  return undefined
+}
+
+function resolveGridCellPattern(value: unknown): GridCellPattern | undefined {
+  if (value === "hatched" || value === "dotted") {
+    return value
+  }
+  return undefined
+}
 
 declare const process: { readonly env: { readonly NODE_ENV?: string } }
 

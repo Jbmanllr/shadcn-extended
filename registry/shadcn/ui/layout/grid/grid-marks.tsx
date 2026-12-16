@@ -20,14 +20,21 @@ import type {
 import {
   getBreakpointEntry,
   getModeBreakpointKeys,
-  type ResolvedResponsive,
-} from "@/components/ui/shadcn-extended/grid-responsive"
-import {
-  GRID_DECORATION_MARKER,
   isFinitePositiveInt,
   warnGridDev,
-  type GridMarkFinish,
-} from "@/components/ui/shadcn-extended/grid-types"
+  type ResolvedResponsive,
+} from "@/components/ui/shadcn-extended/grid-responsive"
+
+export type GridMarkFinish = "crosshair" | "dots"
+
+/**
+ * Public decoration marker symbol used by optional out-of-flow Grid children
+ * (such as `GridIntersections`) so `Grid` skips them when estimating row
+ * boundaries without importing detector code.
+ */
+export const GRID_DECORATION_MARKER: unique symbol = Symbol.for(
+  "shadcn-extended.grid.decoration",
+) as typeof GRID_DECORATION_MARKER
 
 export type GridRegisteredBreakpoint =
   GridContainerBreakpoint | GridViewportBreakpoint

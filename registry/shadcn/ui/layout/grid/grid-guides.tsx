@@ -14,16 +14,13 @@ import {
   collectRowEnds,
   createTierCellCursor,
   estimateGridRowCeiling,
+  type GridAxis,
+  type ResolvedGridAxis,
 } from "@/components/ui/shadcn-extended/grid-geometry"
 import {
   advanceCascade,
   type ResolvedResponsive,
 } from "@/components/ui/shadcn-extended/grid-responsive"
-import type {
-  GridAxis,
-  resolveGridGuides,
-  resolveGridSegmentedGuides,
-} from "@/components/ui/shadcn-extended/grid-types"
 
 type GuideLineStyle = CSSProperties & {
   "--_g-line": string
@@ -64,8 +61,8 @@ interface GridGuideInputs {
   declarations: GridDeclarationSummary
   rows: ResolvedResponsive<number | undefined>
   mode: GridResponsiveMode
-  guides: ReturnType<typeof resolveGridGuides>
-  segmentedGuides: ReturnType<typeof resolveGridSegmentedGuides>
+  guides: ResolvedGridAxis
+  segmentedGuides: ResolvedGridAxis
   guideRows: number | undefined
   followsEnd: boolean
 }

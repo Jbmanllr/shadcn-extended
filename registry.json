@@ -1885,11 +1885,6 @@
           "target": "@ui/shadcn-extended/grid.tsx"
         },
         {
-          "path": "registry/shadcn/ui/layout/grid/grid-types.ts",
-          "type": "registry:ui",
-          "target": "@ui/shadcn-extended/grid-types.ts"
-        },
-        {
           "path": "registry/shadcn/ui/layout/grid/grid-breakpoints.ts",
           "type": "registry:ui",
           "target": "@ui/shadcn-extended/grid-breakpoints.ts"

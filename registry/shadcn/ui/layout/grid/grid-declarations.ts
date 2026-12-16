@@ -16,10 +16,11 @@ import {
   type GridResponsiveCellDescriptor,
 } from "@/components/ui/shadcn-extended/grid-geometry"
 import {
-  GridMark,
-  EMPTY_COLLECTED_MARKS,
-  createGridMarkCollector,
   bindGridMark,
+  createGridMarkCollector,
+  EMPTY_COLLECTED_MARKS,
+  GRID_DECORATION_MARKER,
+  GridMark,
   type GridCollectedMarks,
   type GridMarkCollector,
   type PreparedGridMarks,
@@ -27,6 +28,7 @@ import {
 import {
   bindGridCell,
   GridCell,
+  resolveGridCellSolid,
 } from "@/components/ui/shadcn-extended/grid-parts"
 import {
   advanceCascade,
@@ -35,13 +37,9 @@ import {
   resolveResponsiveSpan,
   resolveResponsiveStart,
   UNIT_SPAN,
+  type GridStartValue,
   type ResolvedResponsive,
 } from "@/components/ui/shadcn-extended/grid-responsive"
-import {
-  GRID_DECORATION_MARKER,
-  resolveGridCellSolid,
-  type GridStartValue,
-} from "@/components/ui/shadcn-extended/grid-types"
 
 const CLIENT_REFERENCE_SYMBOL = Symbol.for("react.client.reference")
 

@@ -1,8 +1,12 @@
 import {
   advanceCascade,
+  type GridStartValue,
   type ResolvedResponsive,
 } from "@/components/ui/shadcn-extended/grid-responsive"
-import type { GridStartValue } from "@/components/ui/shadcn-extended/grid-types"
+
+export type GridAxis = "horizontal" | "vertical"
+
+export type ResolvedGridAxis = "both" | GridAxis | undefined
 
 export interface GridCellDescriptor {
   readonly colStart: GridStartValue
