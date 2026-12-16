@@ -48,6 +48,7 @@ const ITEMS = createFacetItems([
 ])
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
 })
 
@@ -699,6 +700,200 @@ describe("FacetedFilter core & trigger hardening (Slice 4A)", () => {
     })
     expect(desc?.id).toBe(fallbackId)
   })
+
+  it("applies FacetedFilterSelectAll over filtered non-disabled items while preserving out-of-filter selections and honoring minSelection/maxSelection", async () => {
+    const selectAllItems = createFacetItems([
+      { value: "alpha", label: "Alpha" },
+      { value: "altar", label: "Altar", disabled: true },
+      { value: "alpine", label: "Alpine" },
+      { value: "echo", label: "Echo" },
+    ])
+    const onValueChange = vi.fn()
+
+    function SelectAllHarness({
+      value,
+      inputValue = "al",
+      minSelection,
+      maxSelection,
+      items = selectAllItems,
+    }: {
+      readonly value?: readonly string[]
+      readonly inputValue?: string
+      readonly minSelection?: number
+      readonly maxSelection?: number
+      readonly items?: FacetItemCollection<FacetOption<string>, string>
+    }) {
+      return (
+        <FacetedFilterInline
+          title="Status"
+          items={items}
+          defaultValue={value === undefined ? ["echo", "alpha"] : undefined}
+          value={value}
+          onValueChange={onValueChange}
+          inputValue={inputValue}
+          onInputValueChange={() => {}}
+          minSelection={minSelection}
+          maxSelection={maxSelection}
+        >
+          <FacetedFilterInput />
+          <FacetedFilterSelectAll />
+          <FacetedFilterList>
+            {(item) => (
+              <FacetedFilterItem
+                key={item.value}
+                value={item.value}
+                disabled={item.disabled}
+              >
+                {item.label}
+              </FacetedFilterItem>
+            )}
+          </FacetedFilterList>
+        </FacetedFilterInline>
+      )
+    }
+
+    const root = createTestRoot()
+    await root.render(<SelectAllHarness />)
+
+    const checkbox = () =>
+      root.container.querySelector<HTMLElement>(
+        '[data-slot="faceted-filter-select-all"]',
+      )
+
+    // Filtered items for "al" are Alpha (selected), Altar (disabled), Alpine (unselected); Echo is out-of-filter.
+    expect(checkbox()?.hasAttribute("data-indeterminate")).toBe(true)
+    expect(checkbox()?.hasAttribute("data-disabled")).toBe(false)
+
+    // Clicking Select all adds only enabled filtered items and preserves out-of-filter "echo".
+    await act(async () => {
+      checkbox()!.click()
+    })
+    expect(onValueChange).toHaveBeenLastCalledWith(["echo", "alpha", "alpine"])
+    expect(checkbox()?.hasAttribute("data-checked")).toBe(true)
+    expect(root.container.textContent).toContain("Deselect all")
+
+    // Clicking Deselect all removes filtered enabled items while preserving out-of-filter "echo".
+    await act(async () => {
+      checkbox()!.click()
+    })
+    expect(onValueChange).toHaveBeenLastCalledWith(["echo"])
+    expect(checkbox()?.hasAttribute("data-unchecked")).toBe(true)
+
+    // Disables when selecting all filtered items would exceed maxSelection.
+    onValueChange.mockClear()
+    await root.render(
+      <SelectAllHarness value={["echo", "alpha"]} maxSelection={2} />,
+    )
+    expect(checkbox()?.hasAttribute("data-disabled")).toBe(true)
+    expect(checkbox()?.getAttribute("aria-disabled")).toBe("true")
+    await act(async () => {
+      checkbox()!.click()
+    })
+    expect(onValueChange).not.toHaveBeenCalled()
+
+    // Disables when deselecting all filtered items would drop below minSelection.
+    await root.render(
+      <SelectAllHarness value={["echo", "alpha", "alpine"]} minSelection={2} />,
+    )
+    expect(checkbox()?.hasAttribute("data-checked")).toBe(true)
+    expect(checkbox()?.hasAttribute("data-disabled")).toBe(true)
+    await act(async () => {
+      checkbox()!.click()
+    })
+    expect(onValueChange).not.toHaveBeenCalled()
+
+    // Remains enabled when preserved out-of-filter items alone satisfy minSelection.
+    await root.render(
+      <SelectAllHarness value={["echo", "alpha", "alpine"]} minSelection={1} />,
+    )
+    expect(checkbox()?.hasAttribute("data-disabled")).toBe(false)
+
+    // Disables when all filtered items are disabled.
+    const onlyDisabled = createFacetItems([
+      { value: "altar", label: "Altar", disabled: true },
+    ])
+    await root.render(
+      <SelectAllHarness items={onlyDisabled} value={[]} inputValue="" />,
+    )
+    expect(checkbox()?.hasAttribute("data-disabled")).toBe(true)
+  })
+
+  it("keeps FacetedFilterIndexedItem from re-rendering on queryState updates when ariaSetSize is unchanged", async () => {
+    let itemARenders = 0
+    const renderItemA: ComponentProps<typeof FacetedFilterItem>["render"] = (
+      props,
+    ) => {
+      itemARenders += 1
+      return <div {...props} />
+    }
+
+    const staticList = (
+      <FacetedFilterList>
+        <FacetedFilterItem value="a" index={0} render={renderItemA}>
+          Alpha
+        </FacetedFilterItem>
+        <FacetedFilterItem value="b" index={1}>
+          Beta
+        </FacetedFilterItem>
+      </FacetedFilterList>
+    )
+
+    function IndexedHarness({
+      isLoadingMore,
+      inputValue,
+      totalCount,
+    }: {
+      readonly isLoadingMore: boolean
+      readonly inputValue: string
+      readonly totalCount: number
+    }) {
+      return (
+        <FacetedFilterInline
+          title="Status"
+          items={ITEMS}
+          filter={null}
+          virtualized
+          hasMore
+          totalCount={totalCount}
+          isLoadingMore={isLoadingMore}
+          inputValue={inputValue}
+          onInputValueChange={() => {}}
+        >
+          {staticList}
+        </FacetedFilterInline>
+      )
+    }
+
+    const root = createTestRoot()
+    await root.render(
+      <IndexedHarness isLoadingMore={false} inputValue="" totalCount={50} />,
+    )
+
+    const itemA = root.container.querySelector(
+      '[role="option"][data-faceted-filter-index="0"]',
+    )
+    expect(itemA?.getAttribute("aria-posinset")).toBe("1")
+    expect(itemA?.getAttribute("aria-setsize")).toBe("50")
+
+    const rendersBefore = itemARenders
+
+    await root.render(
+      <IndexedHarness isLoadingMore inputValue="al" totalCount={50} />,
+    )
+    expect(itemARenders).toBe(rendersBefore)
+
+    await root.render(
+      <IndexedHarness isLoadingMore={false} inputValue="alp" totalCount={50} />,
+    )
+    expect(itemARenders).toBe(rendersBefore)
+
+    // Positive control: changing ariaSetSize (50 -> 60) re-renders the indexed item with the new setsize.
+    await root.render(
+      <IndexedHarness isLoadingMore={false} inputValue="alp" totalCount={60} />,
+    )
+    expect(itemARenders).toBeGreaterThan(rendersBefore)
+    expect(itemA?.getAttribute("aria-setsize")).toBe("60")
+  })
 })
 
 describe("FacetedFilter keyboard isolation, virtual sync & pagination hardening (Slice 4B)", () => {
@@ -1113,7 +1308,7 @@ describe("createFacetedFilterNavigator indexed/virtualized sync guard (astra:F13
     }
   })
 
-  it("routes searchless typeahead across both DOM options and attached virtual adapters", () => {
+  it("routes navigator-owned searchless typeahead across both DOM options and attached virtual adapters", () => {
     const host = document.createElement("div")
     const list = document.createElement("div")
     host.append(list)
@@ -1130,9 +1325,12 @@ describe("createFacetedFilterNavigator indexed/virtualized sync guard (astra:F13
       const startsWith = (label: string, query: string) =>
         label.toLowerCase().startsWith(query.toLowerCase())
 
-      expect(navigator.handleSearchlessTypeahead("be", startsWith)).toBe(true)
-      expect(beta.moves).toEqual(["mousemove"])
-      expect(beta.scrollIntoView).toHaveBeenCalledTimes(1)
+      expect(navigator.isTypeaheadActive()).toBe(false)
+      expect(navigator.handleTypeaheadKey("b", startsWith)).toBe(true)
+      expect(navigator.isTypeaheadActive()).toBe(true)
+      expect(navigator.handleTypeaheadKey("e", startsWith)).toBe(true)
+      expect(beta.moves).toEqual(["mousemove", "mousemove"])
+      expect(beta.scrollIntoView).toHaveBeenCalledTimes(2)
       expect(alpha.moves).toEqual([])
 
       const scrollToIndex = vi.fn()
@@ -1144,14 +1342,151 @@ describe("createFacetedFilterNavigator indexed/virtualized sync guard (astra:F13
         getLeafCount: () => 2,
         getInputValue: () => "",
         getPageSize: () => undefined,
-        getEstimateItemHeight: () => 32,
+        getEstimateItemHeight: () => undefined,
         scrollToIndex,
       })
-      expect(navigator.handleSearchlessTypeahead("ga", startsWith)).toBe(true)
+      expect(navigator.isTypeaheadActive()).toBe(false)
+      expect(navigator.handleTypeaheadKey("g", startsWith)).toBe(true)
+      expect(navigator.handleTypeaheadKey("a", startsWith)).toBe(true)
       expect(scrollToIndex).toHaveBeenCalledWith(1, "auto")
       detach()
+      expect(navigator.isTypeaheadActive()).toBe(false)
+      navigator.dispose()
     } finally {
       host.remove()
     }
+  })
+
+  it("resets navigator typeahead buffer after 500ms, routes Space during active typeahead vs empty-buffer toggle, and clears timers on attachList(null) and dispose()", async () => {
+    vi.useFakeTimers()
+    const cancelRaf = vi.fn()
+    vi.stubGlobal("requestAnimationFrame", () => 42)
+    vi.stubGlobal("cancelAnimationFrame", cancelRaf)
+
+    const host = document.createElement("div")
+    const list = document.createElement("div")
+    host.append(list)
+    document.body.append(host)
+
+    try {
+      const navigator = createFacetedFilterNavigator({
+        hasRegisteredInput: () => false,
+      })
+      navigator.attachList(list)
+
+      mountOption(list, { label: "Alpha", highlighted: true })
+      const beta = mountOption(list, { label: "Beta" })
+      const bravo = mountOption(list, { label: "Bravo" })
+      const startsWith = (label: string, query: string) =>
+        label.toLowerCase().startsWith(query.toLowerCase())
+
+      // Space with empty buffer is rejected so the list can toggle the highlighted option.
+      expect(navigator.handleTypeaheadKey(" ", startsWith)).toBe(false)
+      expect(navigator.isTypeaheadActive()).toBe(false)
+      expect(vi.getTimerCount()).toBe(0)
+
+      // Typing "b" starts the 500ms window and matches Beta.
+      expect(navigator.handleTypeaheadKey("b", startsWith)).toBe(true)
+      expect(beta.moves).toHaveLength(1)
+      expect(navigator.isTypeaheadActive()).toBe(true)
+      expect(vi.getTimerCount()).toBe(1)
+
+      // 499ms later the buffer is still active; typing "r" extends buffer to "br" -> Bravo and restarts the 500ms window.
+      vi.advanceTimersByTime(499)
+      expect(navigator.isTypeaheadActive()).toBe(true)
+      expect(navigator.handleTypeaheadKey("r", startsWith)).toBe(true)
+      expect(bravo.moves).toHaveLength(1)
+
+      // 500ms of inactivity resets the buffer cleanly.
+      vi.advanceTimersByTime(500)
+      expect(navigator.isTypeaheadActive()).toBe(false)
+      expect(vi.getTimerCount()).toBe(0)
+
+      // attachList(null) clears both active typeahead timer/buffer and pending jump rAF.
+      expect(navigator.handleTypeaheadKey("b", startsWith)).toBe(true)
+      navigator.jumpToLeafIndex(99, { exactIndex: true })
+      expect(navigator.isTypeaheadActive()).toBe(true)
+      expect(vi.getTimerCount()).toBe(1)
+      navigator.attachList(null)
+      expect(navigator.isTypeaheadActive()).toBe(false)
+      expect(vi.getTimerCount()).toBe(0)
+      expect(cancelRaf).toHaveBeenCalledWith(42)
+
+      // dispose() clears both active typeahead timer/buffer and pending jump rAF.
+      cancelRaf.mockClear()
+      navigator.attachList(list)
+      expect(navigator.handleTypeaheadKey("b", startsWith)).toBe(true)
+      navigator.jumpToLeafIndex(99, { exactIndex: true })
+      expect(vi.getTimerCount()).toBe(1)
+      navigator.dispose()
+      expect(navigator.isTypeaheadActive()).toBe(false)
+      expect(vi.getTimerCount()).toBe(0)
+      expect(cancelRaf).toHaveBeenCalledWith(42)
+    } finally {
+      host.remove()
+    }
+
+    // Mounted searchless FacetedFilterInline: Space during active typeahead extends the query
+    // without toggling selection, whereas Space after the 500ms reset toggles the highlighted option.
+    const onValueChange = vi.fn()
+    const spaceItems = createFacetItems([
+      { value: "info", label: "Info" },
+      { value: "in-progress", label: "In Progress" },
+    ])
+    const root = createTestRoot()
+    await root.render(
+      <FacetedFilterInline
+        title="Status"
+        items={spaceItems}
+        defaultValue={[]}
+        onValueChange={onValueChange}
+      >
+        <FacetedFilterList>
+          {(item) => (
+            <FacetedFilterItem key={item.value} value={item.value}>
+              {item.label}
+            </FacetedFilterItem>
+          )}
+        </FacetedFilterList>
+      </FacetedFilterInline>,
+    )
+
+    const listEl = root.container.querySelector<HTMLDivElement>(
+      '[data-slot="faceted-filter-list"]',
+    )
+    assert(listEl)
+
+    const dispatchListKey = async (key: string) => {
+      const event = new KeyboardEvent("keydown", {
+        key,
+        bubbles: true,
+        cancelable: true,
+      })
+      await act(async () => {
+        listEl.dispatchEvent(event)
+      })
+      return event
+    }
+
+    await dispatchListKey("i")
+    await dispatchListKey("n")
+    const spaceDuringTypeahead = await dispatchListKey(" ")
+    expect(spaceDuringTypeahead.defaultPrevented).toBe(true)
+    expect(onValueChange).not.toHaveBeenCalled()
+    await dispatchListKey("p")
+
+    const inProgressOption = listEl.querySelector<HTMLElement>(
+      '[role="option"][data-label="In Progress"]',
+    )
+    expect(inProgressOption?.hasAttribute("data-highlighted")).toBe(true)
+
+    await act(async () => {
+      vi.advanceTimersByTime(500)
+    })
+
+    const spaceAfterReset = await dispatchListKey(" ")
+    expect(spaceAfterReset.defaultPrevented).toBe(true)
+    expect(onValueChange).toHaveBeenCalledTimes(1)
+    expect(onValueChange).toHaveBeenCalledWith(["in-progress"])
   })
 })

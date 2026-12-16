@@ -44,8 +44,8 @@ import {
 import {
   areFacetStringArraysEqual,
   buildOrderedFacetData,
-  computeFacetSelectAllState,
   createFacetedFilterSelectionStore,
+  deriveFacetSelectionFlags,
   isFacetValueValidForBounds,
   normalizeFacetSelectionBounds,
   reconcileSelectedOptionsCache,
@@ -1331,7 +1331,7 @@ describe("FacetedFilter core & trigger hardening (Slice 4A)", () => {
     expect(html).toContain("opacity:0.42")
   })
 
-  it("resolves single/multiple bounds, exact-count transient transitions, and SelectAll targets in the pure model", () => {
+  it("resolves single/multiple bounds, exact-count transient transitions, and derived selection flags in the pure model", () => {
     const singleBounds = normalizeFacetSelectionBounds("single", 1, undefined)
     expect(
       resolveFacetSelectionTransition({
@@ -1423,24 +1423,49 @@ describe("FacetedFilter core & trigger hardening (Slice 4A)", () => {
       limitReached: { reason: "min-reached", count: 1 },
     })
 
-    const selectAll = computeFacetSelectAllState({
-      filteredLeafItems: [
-        { value: "a", label: "Alpha" },
-        { value: "b", label: "Beta", disabled: true },
-        { value: "c", label: "Gamma" },
-      ],
-      draftValues: ["out-of-filter", "a"],
-      draftValueSet: new Set(["out-of-filter", "a"]),
-      minSelection: 0,
-      maxSelection: 3,
-      isExactCountMultiple: false,
-      disabled: false,
+    expect(
+      deriveFacetSelectionFlags({
+        draftValues: [],
+        committedValues: ["a"],
+        bounds: normalizeFacetSelectionBounds("multiple", 0, undefined),
+        resolvedResetValues: ["a"],
+        isResetTargetValid: true,
+      }),
+    ).toEqual({
+      isEmpty: true,
+      canClear: false,
+      canClearCommitted: true,
+      canReset: true,
     })
-    expect(selectAll).toEqual({
-      allSelected: false,
-      someSelected: true,
-      targetValues: ["out-of-filter", "a", "c"],
-      isDisabled: false,
+
+    expect(
+      deriveFacetSelectionFlags({
+        draftValues: ["a"],
+        committedValues: ["a"],
+        bounds: rangeBounds,
+        resolvedResetValues: ["a"],
+        isResetTargetValid: true,
+      }),
+    ).toEqual({
+      isEmpty: false,
+      canClear: false,
+      canClearCommitted: false,
+      canReset: false,
+    })
+
+    expect(
+      deriveFacetSelectionFlags({
+        draftValues: ["a"],
+        committedValues: ["a"],
+        bounds: rangeBounds,
+        resolvedResetValues: [],
+        isResetTargetValid: false,
+      }),
+    ).toEqual({
+      isEmpty: false,
+      canClear: false,
+      canClearCommitted: false,
+      canReset: false,
     })
   })
 
@@ -1468,7 +1493,7 @@ describe("FacetedFilter core & trigger hardening (Slice 4A)", () => {
       resolveLabel,
     }
     const baseConfig: FacetedFilterSelectionLiveConfig = {
-      baseDraftValues: draftValues,
+      committedValues: draftValues,
       bounds,
       resolvedResetValues: draftValues,
       isResetTargetValid: true,
@@ -1513,7 +1538,7 @@ describe("FacetedFilter core & trigger hardening (Slice 4A)", () => {
         committedValues: nextDraft,
         canReset: true,
       },
-      { ...baseConfig, baseDraftValues: nextDraft },
+      { ...baseConfig, committedValues: nextDraft },
     )
     expect(notifications).toBe(1)
     expect(store.getItemLock("a")).toBe("min")
@@ -1540,7 +1565,7 @@ describe("FacetedFilter core & trigger hardening (Slice 4A)", () => {
         ...baseConfig,
         selectionMode: "single",
         bounds: singleMinBounds,
-        baseDraftValues: nextDraft,
+        committedValues: nextDraft,
       },
     )
     expect(store.getItemLock("a")).toBe("min-single")
@@ -1593,7 +1618,7 @@ describe("FacetedFilter core & trigger hardening (Slice 4A)", () => {
     expect(refreshed?.get("b")?.label).toBe("Beta v2")
   })
 
-  it("updates live.canClearCommitted in applyPendingLocalDraft only when nextBaseDraftValues is provided", () => {
+  it("updates live.canClearCommitted in applyPendingLocalDraft only when nextCommittedValues is provided", () => {
     const clearableBounds = normalizeFacetSelectionBounds(
       "multiple",
       0,
@@ -1618,7 +1643,7 @@ describe("FacetedFilter core & trigger hardening (Slice 4A)", () => {
         resolveLabel,
       },
       {
-        baseDraftValues: ["a"],
+        committedValues: ["a"],
         bounds: clearableBounds,
         resolvedResetValues: [],
         isResetTargetValid: true,
@@ -1634,7 +1659,7 @@ describe("FacetedFilter core & trigger hardening (Slice 4A)", () => {
       },
     )
 
-    // Transient draft without nextBaseDraftValues preserves canClearCommitted.
+    // Transient draft without nextCommittedValues preserves canClearCommitted.
     store.applyPendingLocalDraft([])
     expect(store.getLive().canClear).toBe(false)
     expect(store.getLive().canClearCommitted).toBe(true)
@@ -1647,7 +1672,7 @@ describe("FacetedFilter core & trigger hardening (Slice 4A)", () => {
     store.applyPendingLocalDraft(["b"], ["b"])
     expect(store.getLive().canClearCommitted).toBe(true)
 
-    // Respects bounds.min > 0 even when nextBaseDraftValues is non-empty.
+    // Respects bounds.min > 0 even when nextCommittedValues is non-empty.
     const minOneBounds = normalizeFacetSelectionBounds("multiple", 1, undefined)
     store.sync(
       {

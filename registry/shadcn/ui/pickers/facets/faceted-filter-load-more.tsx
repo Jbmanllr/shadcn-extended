@@ -23,7 +23,6 @@ import {
   useFacetedFilterQueryState,
   useFacetedFilterState,
 } from "@/components/ui/shadcn-extended/faceted-filter-core"
-import { extractFacetErrorAnnouncement } from "@/components/ui/shadcn-extended/faceted-filter-model"
 import { Spinner } from "@/components/ui/spinner"
 import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
 import { isDevEnvironment } from "@/lib/runtime-primitives"
@@ -41,6 +40,25 @@ const LOADING_MORE_ICON = (
 
 const DEFAULT_LOAD_MORE_THRESHOLD = 5
 const DEFAULT_INFINITE_ROOT_MARGIN = "120px 0px"
+
+function extractFacetErrorAnnouncement(
+  error: unknown,
+  errorLabel: ReactNode | ((err: unknown) => ReactNode) | undefined,
+): string {
+  if (typeof errorLabel === "string" && errorLabel.length > 0) {
+    return errorLabel
+  }
+  if (typeof errorLabel === "function") {
+    const rendered = errorLabel(error)
+    if (typeof rendered === "string" && rendered.length > 0) {
+      return rendered
+    }
+  }
+  if (error instanceof Error && error.message.length > 0) {
+    return `Failed to load more options: ${error.message}`
+  }
+  return "Failed to load more options."
+}
 
 type ButtonClickEvent = Parameters<
   NonNullable<ComponentProps<typeof Button>["onClick"]>
@@ -230,12 +248,9 @@ export function FacetedFilterLoadMore({
       const firstNewIndex = pending.prevLeafCount
       pendingKeyboardTransferRef.current = null
 
-      navigator.focusFallbackTarget({ respectInputSlot: true })
-      activeJumpCleanupRef.current?.()
+      navigator.focusFallbackTarget()
       activeJumpCleanupRef.current = navigator.jumpToLeafIndex(firstNewIndex, {
         align: "start",
-        reason: "keyboard",
-        suppressAutoScroll: true,
         exactIndex: state.virtualized,
         deferToNextFrame: true,
         retryScroll: true,
@@ -245,10 +260,7 @@ export function FacetedFilterLoadMore({
 
     if (pending.sawLoading || !queryState.hasMore) {
       pendingKeyboardTransferRef.current = null
-      navigator.focusFallbackTarget({
-        respectInputSlot: true,
-        requireNonEmptyList: true,
-      })
+      navigator.focusFallbackTarget()
     }
   }, [
     currentLeafCount,
