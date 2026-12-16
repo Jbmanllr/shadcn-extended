@@ -227,6 +227,32 @@ interface TemporalPickerConfig<T, D> extends TemporalPickerProps<T> {
   readonly serialize: (value: T | null) => string | readonly [string, string]
 }
 
+function sameDraftFieldValue(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true
+  if (
+    a === null ||
+    b === null ||
+    typeof a !== "object" ||
+    typeof b !== "object"
+  ) {
+    return false
+  }
+  if ("compare" in a && typeof a.compare === "function" && "compare" in b) {
+    return String(a) === String(b)
+  }
+  const aKeys = Object.keys(a)
+  const bKeys = Object.keys(b)
+  if (aKeys.length !== bKeys.length) return false
+  return aKeys.every(
+    (key) =>
+      Object.hasOwn(b, key) &&
+      sameDraftFieldValue(
+        (a as Record<string, unknown>)[key],
+        (b as Record<string, unknown>)[key],
+      ),
+  )
+}
+
 interface TemporalEdit<D> {
   readonly fields: D
   readonly pending?: readonly HTMLDivElement[]
@@ -360,7 +386,23 @@ export function TemporalPicker<T, D>({
     return !result.error && (!required || result.value !== null)
   }
 
-  const committedEdit: TemporalEdit<D> = { fields: toDraft(committed) }
+  // Preserve stable draft object identity across internal re-renders (such as
+  // incomplete segment registration) so React Aria's field state never sees a
+  // synthetic `value` identity change and resets placeholder segments.
+  const rawCommittedDraft = toDraft(committed)
+  const [stableCommittedDraft, setStableCommittedDraft] =
+    useState(rawCommittedDraft)
+  const committedDraft = sameDraftFieldValue(
+    stableCommittedDraft,
+    rawCommittedDraft,
+  )
+    ? stableCommittedDraft
+    : rawCommittedDraft
+  if (committedDraft !== stableCommittedDraft) {
+    setStableCommittedDraft(committedDraft)
+  }
+
+  const committedEdit: TemporalEdit<D> = { fields: committedDraft }
   const emptyEdit: TemporalEdit<D> = { fields: toDraft(null) }
   const resetEdit: TemporalEdit<D> = { fields: toDraft(initial) }
 

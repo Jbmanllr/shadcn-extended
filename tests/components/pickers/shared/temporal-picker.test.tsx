@@ -1,4 +1,3 @@
-import { useState } from "react"
 import { Time } from "@internationalized/date"
 import { expect, it, vi } from "vitest"
 import { page, userEvent } from "vitest/browser"
@@ -241,38 +240,36 @@ it("applies Reset in immediate mode without closing, disables Clear when require
 })
 
 it("preserves opening staged policy across mid-session commitMode changes even after reverting to the initial value", async () => {
-  function PolicySwitchHarness() {
-    const [mode, setMode] = useState<"staged" | "immediate">("staged")
+  function PolicySwitchHarness({
+    mode,
+  }: {
+    readonly mode: "staged" | "immediate"
+  }) {
     return (
-      <>
-        <button type="button" onClick={() => setMode("immediate")}>
-          Switch to immediate
-        </button>
-        <TimePicker
-          locale="en-GB"
-          hourCycle={24}
-          defaultValue={new Time(9)}
-          commitMode={mode}
-        >
-          <TimePickerTrigger>
-            <TimePickerValue />
-          </TimePickerTrigger>
-          <TimePickerContent aria-label="Session policy">
-            <TimePickerSlots items={[new Time(9), new Time(11)]} />
-            <TimePickerFooter>
-              <TimePickerCancel />
-              <TimePickerApply />
-            </TimePickerFooter>
-          </TimePickerContent>
-        </TimePicker>
-      </>
+      <TimePicker
+        locale="en-GB"
+        hourCycle={24}
+        defaultValue={new Time(9)}
+        commitMode={mode}
+      >
+        <TimePickerTrigger>
+          <TimePickerValue />
+        </TimePickerTrigger>
+        <TimePickerContent aria-label="Session policy">
+          <TimePickerSlots items={[new Time(9), new Time(11)]} />
+          <TimePickerFooter>
+            <TimePickerCancel />
+            <TimePickerApply />
+          </TimePickerFooter>
+        </TimePickerContent>
+      </TimePicker>
     )
   }
 
-  await render(<PolicySwitchHarness />)
+  const view = await render(<PolicySwitchHarness mode="staged" />)
   await page.getByRole("button", { name: "09:00" }).click()
   await page.getByRole("option", { name: "11:00" }).click()
-  await page.getByRole("button", { name: "Switch to immediate" }).click()
+  await view.rerender(<PolicySwitchHarness mode="immediate" />)
   // Even after returning draft to initial value, staged footer stays until closure.
   await page.getByRole("option", { name: "09:00" }).click()
   await expect
