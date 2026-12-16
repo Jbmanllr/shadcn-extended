@@ -15,7 +15,12 @@ import {
   type RefObject,
 } from "react"
 
-import { useCompiledResponsiveSurface } from "@/hooks/use-responsive-surface"
+import {
+  ResponsiveDefaultResponsiveContext,
+  useCompiledBreakpointValue,
+  useResponsiveBreakpointConfig,
+  useResponsiveDefaultEdge,
+} from "@/hooks/use-responsive-surface"
 import {
   canReceiveFocus,
   captureOverlayFocus,
@@ -34,11 +39,6 @@ import {
   useIsomorphicLayoutEffect,
   useValueWhileOpen,
 } from "@/lib/react-utils"
-import {
-  ResponsiveDefaultResponsiveContext,
-  useResponsiveBreakpointConfig,
-  useResponsiveDefaultEdge,
-} from "@/lib/responsive-config-context"
 import {
   compileResponsiveTable,
   getResolvedSurfaceEdge,
@@ -558,7 +558,7 @@ export function useAdaptiveOverlay<
     defaultResponsive,
     ssrBreakpoint: breakpointConfig.ssrBreakpoint,
   })
-  const targetResolved = useCompiledResponsiveSurface(compiled, {
+  const targetResolved = useCompiledBreakpointValue(compiled, {
     breakpointConfig,
     disabled: disableInternalSurfaceListeners,
     ...(disableInternalSurfaceListeners

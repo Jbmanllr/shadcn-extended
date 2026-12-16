@@ -25,10 +25,10 @@ import {
 } from "@/hooks/use-input-capability"
 import {
   useCompiledBreakpointValue,
+  useResponsiveDefaultEdge,
   useResponsiveSurface,
 } from "@/hooks/use-responsive-surface"
 import { responsiveBreakpoints } from "@/lib/responsive-config"
-import { useResponsiveDefaultEdge } from "@/lib/responsive-config-context"
 import {
   buildTransitionQueries,
   compileBreakpointCascade,
