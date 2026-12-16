@@ -7,8 +7,10 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { makeTempDir } from "./infra/temp-directory"
 
 import { createMockHttp } from "./infra/mock-http"
-import { handleDevSeoRequest } from "../../src/build/dev-seo-middleware"
-import { emitSeoArtifacts } from "../../src/build/emit-seo-artifacts"
+import {
+  handleDevSeoRequest,
+  seoArtifacts,
+} from "../../src/build/seo-artifacts"
 
 import {
   createOgGenerator,
@@ -29,7 +31,9 @@ import {
   buildWebSiteJsonLd,
   canonicalUrl,
   isIndexable,
+  normalizePathname,
   ogImagePath,
+  parseOgImagePath,
   stripMarkdown,
 } from "../../src/lib/seo/seo"
 import {
@@ -118,6 +122,45 @@ describe("seo helpers", () => {
     expect(ogImagePath("/playgrounds/navbar")).toBe(
       "/og/playgrounds/navbar.png",
     )
+
+    for (const route of [
+      "/",
+      "/components",
+      "/docs",
+      "/docs/components/navbar",
+      "/playgrounds/navbar",
+    ]) {
+      expect(parseOgImagePath(ogImagePath(route))).toBe(route)
+    }
+    for (const invalid of [
+      "/og/.png",
+      "/og//components.png",
+      "/og/components/.png",
+      "/og/docs/../components.png",
+      "/og/components",
+      "/components",
+    ]) {
+      expect(parseOgImagePath(invalid)).toBeNull()
+    }
+  })
+
+  it("rejects backslash, control-char, query, and hash OG paths cleanly without throwing", () => {
+    for (const malformed of [
+      "/og/\\[::1.png",
+      "/og/\\foo:99999.png",
+      "/og/\t/[::1.png",
+      "/og/\r/[::1.png",
+      "/og/\n/[::1.png",
+      "/og/docs?foo=1.png",
+      "/og/docs#section.png",
+    ]) {
+      expect(() => parseOgImagePath(malformed)).not.toThrow()
+      expect(parseOgImagePath(malformed)).toBeNull()
+    }
+
+    expect(normalizePathname("/\\[::1")).toBe("/[::1")
+    expect(normalizePathname("/\\foo:99999")).toBe("/foo:99999")
+    expect(normalizePathname("/\t/[::1")).toBe("/[::1")
   })
 
   it("resolves OG card specs and sitemap source paths for the component catalog", () => {
@@ -901,7 +944,7 @@ describe("emit-seo-artifacts and dev-seo-middleware", () => {
     )
 
     const ogGenerator = createOgGenerator({ cacheDir })
-    const result = await emitSeoArtifacts({
+    const result = await seoArtifacts.emitStatic({
       buildDirectory: buildDir,
       siteConfig: {
         siteEnv: "production",

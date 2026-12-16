@@ -94,7 +94,7 @@ export {
   type NavbarOpenChangeReason,
 } from "@/lib/navbar-handle"
 
-export type { BarFocusOnOpen } from "@/hooks/use-bar-focus-guard"
+export type { BarFocusOnOpen } from "@/hooks/use-bar-runtime"
 
 export type { CommandShortcutOptions } from "@/lib/keyboard-shortcut-store"
 

@@ -2,40 +2,60 @@ import { execFileSync } from "node:child_process"
 import { existsSync, lstatSync, readFileSync } from "node:fs"
 import { pathToFileURL } from "node:url"
 import ts from "typescript"
-import { ceilings, counters, pathsAdrs, table } from "./register.ts"
+import { diffRegister, pathsAdrs, registerPath } from "./register.ts"
 
-function git(...args: string[]) {
+export function runGit(...args: string[]): string {
   return execFileSync("git", args, {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
     maxBuffer: 64 * 1024 * 1024,
   })
 }
-function files(...args: string[]) {
-  return git(...args)
+
+export function listGitFiles(...args: string[]): string[] {
+  return runGit(...args)
     .split("\0")
     .filter(Boolean)
 }
 
-type Change = { path: string; before: string; after: string }
+export interface FileChange {
+  readonly path: string
+  readonly before: string
+  readonly after: string
+}
 
-function changes(base: string) {
-  const prior = new Set(files("ls-tree", "-r", "--name-only", "-z", base))
-  const staged = new Set(
-    files("diff", "--cached", "--name-only", "--no-renames", "-z", base),
+export interface FloorDiffInput {
+  readonly changes: readonly FileChange[]
+  readonly trailers?: readonly string[]
+  readonly now?: number
+}
+
+function collectGitChanges(base: string): FileChange[] {
+  const prior = new Set(
+    listGitFiles("ls-tree", "-r", "--name-only", "-z", base),
   )
-  const unstaged = new Set(files("diff", "--name-only", "--no-renames", "-z"))
-  const index = new Set(files("ls-files", "-z"))
-  const untracked = files("ls-files", "--others", "--exclude-standard", "-z")
-  const result: Change[] = []
+  const staged = new Set(
+    listGitFiles("diff", "--cached", "--name-only", "--no-renames", "-z", base),
+  )
+  const unstaged = new Set(
+    listGitFiles("diff", "--name-only", "--no-renames", "-z"),
+  )
+  const index = new Set(listGitFiles("ls-files", "-z"))
+  const untracked = listGitFiles(
+    "ls-files",
+    "--others",
+    "--exclude-standard",
+    "-z",
+  )
+  const result: FileChange[] = []
   for (const path of new Set([...staged, ...unstaged, ...untracked])) {
-    const before = prior.has(path) ? git("show", base + ":" + path) : ""
+    const before = prior.has(path) ? runGit("show", `${base}:${path}`) : ""
     const after =
       existsSync(path) && lstatSync(path).isFile()
         ? readFileSync(path, "utf8")
         : ""
     if (staged.has(path) && unstaged.has(path) && index.has(path)) {
-      result.push({ path, before, after: git("show", ":" + path) })
+      result.push({ path, before, after: runGit("show", `:${path}`) })
     }
     if (after !== before) result.push({ path, before, after })
   }
@@ -48,6 +68,7 @@ const suppression =
   /(?:\/\/|\/\*+|<!--|#)\s*(?:@ts-(?:expect-error|ignore|nocheck)|eslint-disable|prettier-ignore|(?:c8|v8|istanbul) ignore|biome-ignore|stylelint-disable|@vite-ignore)/
 const allowedClass =
   /\/\/ eslint-disable-next-line shadcn\/require-static-classes -- (?=.*Base UI)(?=.*function)(?=.*className).+/
+
 // Inspect only this Git snapshot. Resolving imports would mix working-tree
 // declarations into the comparison with the index or the base revision.
 function localValues(source: ts.SourceFile) {
@@ -148,16 +169,18 @@ function scan(path: string, text: string) {
   const testFile = /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(path)
   const checkCoverage = testFile || /^(?:apps\/docs\/)?tests\//.test(path)
   const functionClasses = new Set<number>()
-  function comment(text: string, line: number) {
-    if (!suppression.test(text)) return
+  function comment(content: string, lineNumber: number) {
+    if (!suppression.test(content)) return
     const negative =
-      testFile && /^(?:\/\/|\/\*)\s*@ts-expect-error[: ]+\w+\s+\w+/.test(text)
-    const className = allowedClass.test(text) && functionClasses.has(line + 1)
-    if (!negative && !className) record("suppression", line, text)
+      testFile &&
+      /^(?:\/\/|\/\*)\s*@ts-expect-error[: ]+\w+\s+\w+/.test(content)
+    const className =
+      allowedClass.test(content) && functionClasses.has(lineNumber + 1)
+    if (!negative && !className) record("suppression", lineNumber, content)
   }
-  lines.forEach((line, i) => {
-    if (secret.test(line)) record("secret", i, line)
-    if (!code) comment(line, i)
+  lines.forEach((lineContent, i) => {
+    if (secret.test(lineContent)) record("secret", i, lineContent)
+    if (!code) comment(lineContent, i)
   })
   const tests: string[] = []
   const assertions: string[] = []
@@ -238,82 +261,38 @@ function missing(previous: string[], current: string[]) {
   })
 }
 
-function renamedDocsTypecheck(
-  manifest: Change | undefined,
-  before: string,
-  after: string,
-) {
-  if (!manifest?.before || !manifest.after) return false
-  const previous = JSON.parse(manifest.before)
-  const current = JSON.parse(manifest.after)
-  const matches = (name: string, command: string) =>
-    /^@[a-z0-9][a-z0-9-]*\/docs$/.test(name) &&
-    command === `\`pnpm --filter ${name} typecheck\``
-  return (
-    matches(previous.name, before) &&
-    matches(current.name, after) &&
-    Boolean(previous.scripts?.typecheck) &&
-    previous.scripts.typecheck === current.scripts?.typecheck
-  )
+function parseQualityChangeTrailers(
+  trailers: readonly string[],
+): Map<string, string> {
+  const reasons = new Map<string, string>()
+  for (const trailer of trailers) {
+    const match = /^Quality-change: (\S+?): (\S.*)$/.exec(trailer)
+    if (match) reasons.set(match[1], match[2])
+  }
+  return reasons
 }
 
-function registerChanges(
-  { before, after }: Change,
-  reasons: Map<string, string>,
-  docsManifest: Change | undefined,
-) {
-  const issues = []
-  for (const entry of table(after, "### Exceptions")) {
-    if (
-      !table(before, "### Exceptions").some(
-        (row) => row.join("|") === entry.join("|"),
-      )
-    )
-      issues.push("new or extended exception")
-    if (!(Date.parse(entry[5]) > Date.now())) issues.push("expired exception")
+function serializedPackageScripts(contents: string): string | undefined {
+  if (!contents) return undefined
+  const parsed: unknown = JSON.parse(contents)
+  if (typeof parsed !== "object" || parsed === null || !("scripts" in parsed)) {
+    return undefined
   }
-  const next = counters(after)
-  for (const row of next) {
-    if (row.value > (ceilings.get(row.id) ?? 0))
-      issues.push(row.id + " above ADR ceiling")
-  }
-  for (const prior of counters(before)) {
-    const row = next.find((row) => row.id === prior.id)
-    if (
-      !row ||
-      (prior.enforced && !row.enforced) ||
-      (prior.zeroBound && prior.zeroBound !== row.zeroBound) ||
-      (prior.commands &&
-        prior.commands !== row.commands &&
-        !(
-          prior.id === "Docs" &&
-          renamedDocsTypecheck(docsManifest, prior.commands, row.commands)
-        )) ||
-      (prior.tier && prior.tier !== row.tier)
-    )
-      issues.push(prior.id + " removed or weakened check")
-    else if (row.value > prior.value && !reasons.has(row.id))
-      issues.push(prior.id + " increase needs Quality-change")
-  }
-  return issues
+  return JSON.stringify(parsed.scripts)
 }
 
 const checks =
   /^(?:(?:apps\/docs\/)?(?:scripts\/|tests\/setup\/|(?:eslint|vitest|playwright)\.config\.|tsconfig\.json|\.deslop-please)|\.github\/workflows\/|\.githooks\/)/
-export function inspectFloor(base: string) {
+const protectedAdrs: ReadonlySet<string> = new Set(pathsAdrs)
+
+export function inspectDiff({
+  changes,
+  trailers = [],
+  now = Date.now(),
+}: FloorDiffInput): string[] {
   const errors = new Set<string>()
-  const reasons = new Map<string, string>()
-  const trailers = git(
-    "log",
-    "--reverse",
-    "--format=%(trailers:key=Quality-change)",
-    base + "..HEAD",
-  )
-  for (const trailer of trailers.split("\n")) {
-    const match = /^Quality-change: (\S+?): (\S.*)$/.exec(trailer)
-    if (match) reasons.set(match[1], match[2])
-  }
-  const diff = changes(base).map((change) => ({
+  const reasons = parseQualityChangeTrailers(trailers)
+  const diff = changes.map((change) => ({
     ...change,
     old: scan(change.path, change.before),
     next: scan(change.path, change.after),
@@ -321,43 +300,34 @@ export function inspectFloor(base: string) {
   for (const { path, before, after, old, next } of diff) {
     for (const [key, lines] of next.problems) {
       const [rule] = key.split("\n")
-      for (const line of lines.slice(old.problems.get(key)?.length ?? 0))
+      for (const line of lines.slice(old.problems.get(key)?.length ?? 0)) {
         errors.add(`${path}:${line} ${rule}`)
+      }
     }
     const reason = reasons.get(path)
-    if (path === "docs/testing.md") {
-      for (const [heading, label] of [
-        ["### Floor", "floor"],
-        ["### Changing and checking limits", "limit policy"],
-      ]) {
-        const section = (doc: string) =>
-          doc
-            .split(heading + "\n")[1]
-            ?.split(/^##+ /m)[0]
-            .trim()
-        if (section(before) && !section(after))
-          errors.add(path + " removed " + label)
-        else if (section(before) !== section(after) && !reason)
-          errors.add(path + " " + label + " changes need Quality-change")
-      }
+    if (path === registerPath) {
       const docsManifest = diff.find(
         (file) => file.path === "apps/docs/package.json",
       )
-      for (const issue of registerChanges(
-        { path, before, after },
+      for (const issue of diffRegister({
+        before,
+        after,
         reasons,
         docsManifest,
-      ))
+        now,
+      })) {
         errors.add(`${path} ${issue}`)
+      }
     }
-    if ((pathsAdrs as readonly string[]).includes(path) && before)
+    if (protectedAdrs.has(path) && before) {
       errors.add(`${path} ADR change requires a separate owner decision`)
-    const scripts = (contents: string) =>
-      contents ? JSON.stringify(JSON.parse(contents).scripts) : undefined
+    }
     const manifest =
-      /(^|\/)package\.json$/.test(path) && scripts(before) !== scripts(after)
-    if ((checks.test(path) || manifest) && !reason)
+      /(^|\/)package\.json$/.test(path) &&
+      serializedPackageScripts(before) !== serializedPackageScripts(after)
+    if ((checks.test(path) || manifest) && !reason) {
       errors.add(`${path} check definition needs Quality-change`)
+    }
     if (
       missing(old.tests, next.tests) ||
       missing(old.assertions, next.assertions)
@@ -378,17 +348,33 @@ export function inspectFloor(base: string) {
                 missing(next.tests, old.tests)) &&
               missing(file.next.assertions, file.old.assertions),
           )
-        )
+        ) {
           errors.add(`${path} missing replacement coverage`)
+        }
       }
     }
   }
   return [...errors]
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+export function inspectFloor(base: string): string[] {
+  return inspectDiff({
+    changes: collectGitChanges(base),
+    trailers: runGit(
+      "log",
+      "--reverse",
+      "--format=%(trailers:key=Quality-change)",
+      `${base}..HEAD`,
+    ).split("\n"),
+  })
+}
+
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
   try {
-    const base = git("merge-base", process.argv[2], "HEAD").trim()
+    const base = runGit("merge-base", process.argv[2], "HEAD").trim()
     const issues = inspectFloor(base)
     if (issues.length) {
       console.error(issues.join("\n"))

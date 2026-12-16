@@ -17,18 +17,20 @@ import {
 } from "lucide-react"
 
 import {
-  formatPreviewTelemetry,
   hasActivePopoverOverrides,
+  type PreviewDirection,
+  type PreviewInputOverride,
+  type PreviewOverrideState,
+  type PreviewStateMessage,
+  type PreviewTheme,
+} from "../lib/preview/bridge"
+import {
+  formatPreviewTelemetry,
   PREVIEW_BREAKPOINT_PRESETS,
   PREVIEW_MIN_WIDTH,
   STUDIO_MAX_WIDTH,
   type PreviewBreakpointPresetId,
-  type PreviewDirection,
-  type PreviewOverrideState,
-  type PreviewInputOverride,
-  type PreviewStateMessage,
-  type PreviewTheme,
-} from "../lib/preview-protocol"
+} from "../lib/preview/viewport"
 export type PreviewViewMode = "preview" | "code"
 
 export interface ComponentPreviewToolbarProps {

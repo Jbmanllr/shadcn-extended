@@ -2,35 +2,35 @@ import path from "node:path"
 import ts from "typescript"
 
 import {
+  collectDestructuredPaths,
+  collectFileImports,
+  getLineNumber,
+  getMemberKey,
+  isStringChunkNode,
+  resolveLexicalPropertyName,
+  resolveLexicalReference,
+  resolveStaticKeyExpr,
+  stringChunkContext,
+  unwrapEnclosingTypeWrappers,
+} from "./ast-inspector.mjs"
+import {
   findForbiddenThemeSelectorsInManifestCss,
   findForbiddenThemeTokensInManifestCss,
-} from "./css-invariants-ast.mjs"
-import {
-  extractCssRuleBlocks,
-  normalizeCssDeclarationValue,
-  normalizeCssFragment,
-  parseCssDeclarationMap,
-  splitTopLevelCssSelectors,
-  stripCssComments,
+  flattenManifestCss,
+  indexStylesheetRules,
+  verifyStylesheetRule,
 } from "./css-syntax.mjs"
 import {
   collectModuleSpecifierSites,
-  getLineNumber,
   getNpmPackageName,
-  isIdentifierShadowed,
   isPackageMatch,
   isRegistryExamplePath,
   isRegistryPath,
   isRegistryUiPath,
-  isStringChunkNode,
   moduleReference,
   parseWithParents,
   registryPathToConsumerAlias,
-  resolveLexicalBindings,
-  resolveLexicalPropertyName,
-  resolveStaticKeyExpr,
   SOURCE_EXTENSIONS_RE,
-  stringChunkContext,
   stripSourceExtension,
   toPosixPath,
   unwrapTypeExpressions,
@@ -83,16 +83,6 @@ const HARDCODED_BASE_NOVA_TOKEN_RE =
   /(?:^|:)(bg-input\/30|border-input\/30|rounded-\[min\(var\(--radius-md\),10px\)\])$/
 const DESTRUCTIVE_SLOT_REACH_RE = /(?:^|:)\*\*:data-\[slot=button\](?:$|:)/
 
-function getMemberKey(expr) {
-  if (ts.isPropertyAccessExpression(expr)) {
-    return expr.name.text
-  }
-  if (ts.isElementAccessExpression(expr)) {
-    return resolveStaticKeyExpr(expr.argumentExpression)
-  }
-  return null
-}
-
 export function hasUseClientDirective(sourceFile) {
   for (const stmt of sourceFile.statements) {
     if (ts.isExpressionStatement(stmt) && ts.isStringLiteral(stmt.expression)) {
@@ -112,50 +102,29 @@ function isBaseUiSpecifier(specifier) {
   )
 }
 
-function resolveNamespaceKind(
-  rawExpr,
-  reactNamespaces,
-  reactDomNamespaces,
-  visited = new Set(),
-) {
-  const expr = unwrapTypeExpressions(rawExpr)
-  if (!expr || visited.has(expr) || !ts.isIdentifier(expr)) {
+function getReactNamespaceKindForRoot(root) {
+  if (
+    root.kind === "import-namespace" ||
+    root.kind === "import-default" ||
+    root.kind === "import-equals"
+  ) {
+    if (root.module === "react") return "react"
+    if (root.module === "react-dom") return "react-dom"
     return null
   }
-  const bindings = resolveLexicalBindings(expr.text, expr, {
-    constOnly: false,
-    includeDestructured: true,
-  })
-  if (bindings.length === 1) {
-    const { initializer, propertyPath } = bindings[0]
-    if (propertyPath.length !== 0) {
-      return null
-    }
-    const nextVisited = new Set(visited)
-    nextVisited.add(expr)
-    return resolveNamespaceKind(
-      initializer,
-      reactNamespaces,
-      reactDomNamespaces,
-      nextVisited,
-    )
-  }
-  if (isIdentifierShadowed(expr.text, expr, { ignoreImports: true })) {
-    return null
-  }
-  if (reactNamespaces.has(expr.text)) {
-    return "react"
-  }
-  if (reactDomNamespaces.has(expr.text)) {
-    return "react-dom"
-  }
-  if (expr.text === "React" && !isIdentifierShadowed("React", expr)) {
-    return "react"
-  }
-  if (expr.text === "ReactDOM" && !isIdentifierShadowed("ReactDOM", expr)) {
-    return "react-dom"
+  if (root.kind === "global") {
+    if (root.name === "React") return "react"
+    if (root.name === "ReactDOM") return "react-dom"
   }
   return null
+}
+
+function resolveNamespaceKind(rawExpr, imports) {
+  const ref = resolveLexicalReference(rawExpr, imports)
+  if (!ref || ref.path.length !== 0) {
+    return null
+  }
+  return getReactNamespaceKindForRoot(ref.root)
 }
 
 function isClientApiForNamespace(nsKind, memberName) {
@@ -166,21 +135,6 @@ function isClientApiForNamespace(nsKind, memberName) {
     return REACT_DOM_CLIENT_APIS.has(memberName)
   }
   return false
-}
-
-function unwrapEnclosingTypeWrappers(node) {
-  let current = node
-  while (
-    current.parent &&
-    (ts.isParenthesizedExpression(current.parent) ||
-      ts.isAsExpression(current.parent) ||
-      ts.isSatisfiesExpression(current.parent) ||
-      ts.isTypeAssertionExpression(current.parent) ||
-      ts.isNonNullExpression(current.parent))
-  ) {
-    current = current.parent
-  }
-  return current
 }
 
 function getEnclosingCallCalleeParent(node) {
@@ -202,78 +156,42 @@ function getEnclosingVarDeclInitializer(node) {
     : null
 }
 
-function resolveClientApiCall(
-  rawExpr,
-  { reactNamespaces, reactDomNamespaces, namedClientImports, usedImports },
-  visited = new Set(),
-  touchedKeys,
-) {
-  const expr = unwrapTypeExpressions(rawExpr)
-  if (!expr || visited.has(expr)) {
+function resolveClientApiCall(rawExpr, imports, usedImports, invokedKeys) {
+  const ref = resolveLexicalReference(rawExpr, imports)
+  if (!ref) {
     return null
   }
-  const memberKey = getMemberKey(expr)
-  if (memberKey !== null) {
-    const nsKind = resolveNamespaceKind(
-      expr.expression,
-      reactNamespaces,
-      reactDomNamespaces,
-      visited,
-    )
-    if (nsKind !== null && isClientApiForNamespace(nsKind, memberKey)) {
-      return `${nsKind === "react" ? "React" : "ReactDOM"}.${memberKey}`
-    }
-    return null
-  }
-  if (!ts.isIdentifier(expr)) {
-    return null
-  }
-  const bindings = resolveLexicalBindings(expr.text, expr, {
-    constOnly: false,
-    includeDestructured: true,
-  })
-  if (bindings.length === 1) {
-    const { decl, initializer, propertyPath } = bindings[0]
-    const nextVisited = new Set(visited)
-    nextVisited.add(expr)
-    if (propertyPath.length === 0) {
-      const resolved = resolveClientApiCall(
-        initializer,
-        {
-          reactNamespaces,
-          reactDomNamespaces,
-          namedClientImports,
-          usedImports,
-        },
-        nextVisited,
-        touchedKeys,
-      )
-      if (resolved !== null) {
-        touchedKeys?.add(`${decl.pos}:*`)
+  const { root, path: propPath, steps } = ref
+  if (propPath.length === 0) {
+    if (
+      root.kind === "import-named" &&
+      (root.module === "react" || root.module === "react-dom") &&
+      isClientApiForNamespace(root.module, root.importedName)
+    ) {
+      usedImports.add(root.localName)
+      for (const step of steps) {
+        if (step.propertyPath.length === 0) {
+          invokedKeys.add(`${step.decl.pos}:*`)
+        }
       }
-      return resolved
+      return root.importedName
     }
-    if (propertyPath.length === 1) {
-      const nsKind = resolveNamespaceKind(
-        initializer,
-        reactNamespaces,
-        reactDomNamespaces,
-        nextVisited,
-      )
-      if (nsKind !== null && isClientApiForNamespace(nsKind, propertyPath[0])) {
-        touchedKeys?.add(`${decl.pos}:${propertyPath[0]}`)
-        return propertyPath[0]
+    return null
+  }
+  if (propPath.length === 1) {
+    const nsKind = getReactNamespaceKindForRoot(root)
+    if (nsKind !== null && isClientApiForNamespace(nsKind, propPath[0])) {
+      for (const step of steps) {
+        if (step.propertyPath.length === 0) {
+          invokedKeys.add(`${step.decl.pos}:*`)
+        } else if (step.propertyPath.length === 1) {
+          invokedKeys.add(`${step.decl.pos}:${step.propertyPath[0]}`)
+        }
       }
+      return steps.some((step) => step.propertyPath.length === 1)
+        ? propPath[0]
+        : `${nsKind === "react" ? "React" : "ReactDOM"}.${propPath[0]}`
     }
-    return null
-  }
-  if (isIdentifierShadowed(expr.text, expr, { ignoreImports: true })) {
-    return null
-  }
-  const imported = namedClientImports.get(expr.text)
-  if (imported) {
-    usedImports.add(expr.text)
-    return imported.apiName
   }
   return null
 }
@@ -345,9 +263,21 @@ export function validateRscBoundaryPurity(
       continue
     }
 
-    const reactNamespaces = new Set()
-    const reactDomNamespaces = new Set()
+    const imports = collectFileImports(sourceFile)
     const namedClientImports = new Map()
+    for (const binding of imports.values()) {
+      if (
+        binding.kind === "import-named" &&
+        (binding.module === "react" || binding.module === "react-dom") &&
+        isClientApiForNamespace(binding.module, binding.importedName)
+      ) {
+        namedClientImports.set(binding.localName, {
+          apiName: binding.importedName,
+          specNode: binding.node,
+          moduleSpec: binding.module,
+        })
+      }
+    }
     const usedImports = new Set()
 
     for (const stmt of sourceFile.statements) {
@@ -365,41 +295,6 @@ export function validateRscBoundaryPurity(
           "value-imports",
           errors,
         )
-        if (ts.isImportEqualsDeclaration(stmt)) {
-          if (spec === "react") reactNamespaces.add(stmt.name.text)
-          if (spec === "react-dom") reactDomNamespaces.add(stmt.name.text)
-          continue
-        }
-        const clause = stmt.importClause
-        if (!clause || (spec !== "react" && spec !== "react-dom")) {
-          continue
-        }
-        const nsSet = spec === "react" ? reactNamespaces : reactDomNamespaces
-        const apiSet =
-          spec === "react"
-            ? REACT_CLIENT_HOOKS_AND_CONTEXT
-            : REACT_DOM_CLIENT_APIS
-        if (clause.name) {
-          nsSet.add(clause.name.text)
-        }
-        const nb = clause.namedBindings
-        if (nb && ts.isNamespaceImport(nb)) {
-          nsSet.add(nb.name.text)
-        } else if (nb && ts.isNamedImports(nb)) {
-          for (const elem of nb.elements) {
-            if (elem.isTypeOnly) {
-              continue
-            }
-            const importedName = elem.propertyName?.text ?? elem.name.text
-            if (apiSet.has(importedName)) {
-              namedClientImports.set(elem.name.text, {
-                apiName: importedName,
-                specNode: elem,
-                moduleSpec: spec,
-              })
-            }
-          }
-        }
       } else if (ts.isExportDeclaration(stmt)) {
         checkClientModuleSpecifier(
           spec,
@@ -451,11 +346,7 @@ export function validateRscBoundaryPurity(
         ts.isObjectBindingPattern(node.name) &&
         node.initializer
       ) {
-        const nsKind = resolveNamespaceKind(
-          node.initializer,
-          reactNamespaces,
-          reactDomNamespaces,
-        )
+        const nsKind = resolveNamespaceKind(node.initializer, imports)
         if (nsKind !== null) {
           const nsLabel = nsKind === "react" ? "React" : "ReactDOM"
           for (const {
@@ -482,11 +373,7 @@ export function validateRscBoundaryPurity(
       ) {
         const memberKey = getMemberKey(node)
         if (memberKey !== null) {
-          const nsKind = resolveNamespaceKind(
-            node.expression,
-            reactNamespaces,
-            reactDomNamespaces,
-          )
+          const nsKind = resolveNamespaceKind(node.expression, imports)
           if (nsKind !== null && isClientApiForNamespace(nsKind, memberKey)) {
             const nsLabel = nsKind === "react" ? "React" : "ReactDOM"
             const apiName = `${nsLabel}.${memberKey}`
@@ -520,22 +407,13 @@ export function validateRscBoundaryPurity(
             errors,
           )
         } else {
-          const touchedKeys = new Set()
           const apiName = resolveClientApiCall(
             node.expression,
-            {
-              reactNamespaces,
-              reactDomNamespaces,
-              namedClientImports,
-              usedImports,
-            },
-            new Set(),
-            touchedKeys,
+            imports,
+            usedImports,
+            invokedKeys,
           )
           if (apiName !== null) {
-            for (const key of touchedKeys) {
-              invokedKeys.add(key)
-            }
             const line = getLineNumber(sourceFile, node)
             errors.push(
               `[rsc-boundary-purity] Missing top-level "use client" directive in ${relPosix}:${line} — calls client React API "${apiName}()".`,
@@ -693,83 +571,15 @@ export function validateStockFirstZeroRestyle(
   return errors
 }
 
-function flattenManifestCssRules(cssObj, atRules = []) {
-  if (!cssObj || typeof cssObj !== "object" || Array.isArray(cssObj)) {
-    return []
-  }
-  const rules = []
-  for (const [key, value] of Object.entries(cssObj)) {
-    if (!value || typeof value !== "object" || Array.isArray(value)) {
-      continue
-    }
-    const trimmedKey = key.trim()
-    if (trimmedKey.startsWith("@")) {
-      rules.push(
-        ...flattenManifestCssRules(value, [
-          ...atRules,
-          normalizeCssFragment(trimmedKey),
-        ]),
-      )
-      continue
-    }
-    const directDecls = []
-    const nestedEntries = {}
-    let hasNested = false
-    for (const [prop, propVal] of Object.entries(value)) {
-      if (propVal && typeof propVal === "object" && !Array.isArray(propVal)) {
-        nestedEntries[prop] = propVal
-        hasNested = true
-      } else if (typeof propVal === "string" || typeof propVal === "number") {
-        directDecls.push([
-          prop.trim().toLowerCase(),
-          normalizeCssDeclarationValue(propVal),
-        ])
-      }
-    }
-    if (directDecls.length > 0) {
-      for (const selector of splitTopLevelCssSelectors(trimmedKey)) {
-        rules.push({
-          atRules,
-          rawSelector: selector,
-          normalizedSelector: normalizeCssFragment(selector),
-          declarations: directDecls,
-        })
-      }
-    }
-    if (hasNested) {
-      rules.push(...flattenManifestCssRules(nestedEntries, atRules))
-    }
-  }
-  return rules
-}
-
 export function validateManifestCssMirrorSync(
   manifestEntries,
   indexCssSource,
   { indexCssPath = "src/index.css" } = {},
 ) {
   const errors = []
-  const strippedIndexCss = stripCssComments(indexCssSource)
-  const indexBlocks = extractCssRuleBlocks(strippedIndexCss)
-  const indexDeclsByKey = new Map()
-  const indexRuleCounts = new Map()
-
-  for (const { prelude, directDecls, atRules } of indexBlocks) {
-    const parsedDecls = parseCssDeclarationMap(directDecls)
-    const atKey = atRules.join(" | ")
-    for (const sel of splitTopLevelCssSelectors(prelude)) {
-      const ruleKey = `${atKey} :: ${normalizeCssFragment(sel)}`
-      indexRuleCounts.set(ruleKey, (indexRuleCounts.get(ruleKey) ?? 0) + 1)
-      let merged = indexDeclsByKey.get(ruleKey)
-      if (!merged) {
-        merged = new Map()
-        indexDeclsByKey.set(ruleKey, merged)
-      }
-      for (const [prop, val] of parsedDecls) {
-        merged.set(prop, val)
-      }
-    }
-  }
+  const stylesheetIndex = indexStylesheetRules(indexCssSource, {
+    matchMode: "strict",
+  })
 
   for (const { relPath, item } of manifestEntries) {
     const relPosix = toPosixPath(relPath)
@@ -790,29 +600,21 @@ export function validateManifestCssMirrorSync(
       )
     }
 
-    for (const rule of flattenManifestCssRules(cssObj)) {
-      const atKey = rule.atRules.join(" | ")
-      const ruleKey = `${atKey} :: ${rule.normalizedSelector}`
-      const contextLabel =
-        rule.atRules.length > 0 ? ` inside ${rule.atRules.join(" > ")}` : ""
-      const mirroredDecls = indexDeclsByKey.get(ruleKey)
-      if (!mirroredDecls) {
-        errors.push(
-          `[non-modal-has-css-sync] ${indexCssPath} is missing manifest CSS selector "${rule.rawSelector}"${contextLabel} from ${relPosix} (outside comments).`,
-        )
-        continue
-      }
-      const copyCount = indexRuleCounts.get(ruleKey) ?? 0
-      if (copyCount > 1) {
-        errors.push(
-          `[non-modal-has-css-sync] ${indexCssPath} contains duplicate rule (${copyCount} copies) for manifest CSS selector "${rule.rawSelector}"${contextLabel} from ${relPosix}.`,
-        )
-      }
-      for (const [prop, expectedVal] of rule.declarations) {
-        const actualVal = mirroredDecls.get(prop)
-        if (actualVal !== expectedVal) {
+    for (const rule of flattenManifestCss(cssObj)) {
+      for (const issue of verifyStylesheetRule(stylesheetIndex, rule)) {
+        const contextLabel =
+          issue.atRules.length > 0 ? ` inside ${issue.atRules.join(" > ")}` : ""
+        if (issue.kind === "missing") {
           errors.push(
-            `[non-modal-has-css-sync] ${indexCssPath} declaration "${prop}" on "${rule.rawSelector}"${contextLabel} drifted from ${relPosix} (expected "${expectedVal}", got ${actualVal === undefined ? "missing" : `"${actualVal}"`}).`,
+            `[non-modal-has-css-sync] ${indexCssPath} is missing manifest CSS selector "${issue.selector}"${contextLabel} from ${relPosix} (outside comments).`,
+          )
+        } else if (issue.kind === "duplicate") {
+          errors.push(
+            `[non-modal-has-css-sync] ${indexCssPath} contains duplicate rule (${issue.copyCount} copies) for manifest CSS selector "${issue.selector}"${contextLabel} from ${relPosix}.`,
+          )
+        } else {
+          errors.push(
+            `[non-modal-has-css-sync] ${indexCssPath} declaration "${issue.property}" on "${issue.selector}"${contextLabel} drifted from ${relPosix} (expected "${issue.expected}", got ${issue.actual === undefined ? "missing" : `"${issue.actual}"`}).`,
           )
         }
       }
@@ -936,31 +738,49 @@ const FORBIDDEN_CHILDREN_METHODS = new Set([
 
 const GLOBAL_WINDOW_NAMES = new Set(["window", "globalThis", "self"])
 
-function collectDestructuredPaths(bindingName, prefix = []) {
-  if (!ts.isObjectBindingPattern(bindingName)) {
-    return []
+function isReactNamespaceRef(ref) {
+  return Boolean(
+    ref &&
+    ref.path.length === 0 &&
+    getReactNamespaceKindForRoot(ref.root) === "react",
+  )
+}
+
+function isReactChildrenRef(ref) {
+  if (!ref) {
+    return false
   }
-  const paths = []
-  for (const elem of bindingName.elements) {
-    if (!ts.isBindingElement(elem) || elem.dotDotDotToken) {
-      continue
-    }
-    const key = elem.propertyName
-      ? resolveLexicalPropertyName(elem.propertyName)
-      : ts.isIdentifier(elem.name)
-        ? elem.name.text
-        : null
-    if (key === null) {
-      continue
-    }
-    const nextPath = [...prefix, key]
-    if (ts.isIdentifier(elem.name)) {
-      paths.push({ path: nextPath, node: elem })
-    } else if (ts.isObjectBindingPattern(elem.name)) {
-      paths.push(...collectDestructuredPaths(elem.name, nextPath))
-    }
+  const { root, path: propPath } = ref
+  if (propPath.length === 0) {
+    return (
+      (root.kind === "import-named" &&
+        root.module === "react" &&
+        root.importedName === "Children") ||
+      (root.kind === "global" && root.name === "Children")
+    )
   }
-  return paths
+  return (
+    propPath.length === 1 &&
+    propPath[0] === "Children" &&
+    getReactNamespaceKindForRoot(root) === "react"
+  )
+}
+
+function resolveForbiddenChildrenMethod(ref) {
+  if (!ref || ref.path.length === 0) {
+    return null
+  }
+  const method = ref.path[ref.path.length - 1]
+  if (!FORBIDDEN_CHILDREN_METHODS.has(method)) {
+    return null
+  }
+  return isReactChildrenRef({
+    root: ref.root,
+    path: ref.path.slice(0, -1),
+    steps: ref.steps,
+  })
+    ? method
+    : null
 }
 
 export function validateNoStaticJsxInspection(
@@ -974,179 +794,29 @@ export function validateNoStaticJsxInspection(
   }
 
   const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
+  const imports = collectFileImports(sourceFile)
   const errors = []
-  const reactNamespaceBindings = new Set()
-  const reactChildrenBindings = new Set()
   const invokedDecls = new Set()
   const destructuredCandidates = []
 
-  for (const stmt of sourceFile.statements) {
-    if (
-      !ts.isImportDeclaration(stmt) ||
-      !stmt.importClause ||
-      stmt.importClause.isTypeOnly ||
-      !ts.isStringLiteralLike(stmt.moduleSpecifier)
-    ) {
+  for (const binding of imports.values()) {
+    if (binding.kind !== "import-named") {
       continue
     }
-    const moduleSpec = stmt.moduleSpecifier.text
-    if (moduleSpec === "react" && stmt.importClause.name) {
-      reactNamespaceBindings.add(stmt.importClause.name.text)
-    }
-    const nb = stmt.importClause.namedBindings
-    if (!nb) {
-      continue
-    }
-    if (moduleSpec === "react" && ts.isNamespaceImport(nb)) {
-      reactNamespaceBindings.add(nb.name.text)
-    } else if (ts.isNamedImports(nb)) {
-      for (const spec of nb.elements) {
-        if (spec.isTypeOnly) {
-          continue
-        }
-        const importedName = spec.propertyName?.text ?? spec.name.text
-        if (FORBIDDEN_STATIC_JSX_HELPERS.has(importedName)) {
-          const line = getLineNumber(sourceFile, spec)
-          errors.push(
-            `[no-static-jsx-inspection] Forbidden static JSX inspection import "${importedName}" in ${relPosix}:${line} — coordinate compound components through context or registration instead.`,
-          )
-        } else if (moduleSpec === "react" && importedName === "Children") {
-          reactChildrenBindings.add(spec.name.text)
-          const line = getLineNumber(sourceFile, spec)
-          errors.push(
-            `[no-static-jsx-inspection] Forbidden React.Children import in ${relPosix}:${line} — coordinate compound components through context or registration instead.`,
-          )
-        }
-      }
-    }
-  }
-
-  function isReactNamespaceExpr(rawExpr, visited = new Set()) {
-    const expr = unwrapTypeExpressions(rawExpr)
-    if (!expr || visited.has(expr) || !ts.isIdentifier(expr)) {
-      return false
-    }
-    const bindings = resolveLexicalBindings(expr.text, expr, {
-      constOnly: false,
-      includeDestructured: true,
-    })
-    if (bindings.length === 1) {
-      const nextVisited = new Set(visited)
-      nextVisited.add(expr)
-      return (
-        bindings[0].propertyPath.length === 0 &&
-        isReactNamespaceExpr(bindings[0].initializer, nextVisited)
+    if (FORBIDDEN_STATIC_JSX_HELPERS.has(binding.importedName)) {
+      const line = getLineNumber(sourceFile, binding.node)
+      errors.push(
+        `[no-static-jsx-inspection] Forbidden static JSX inspection import "${binding.importedName}" in ${relPosix}:${line} — coordinate compound components through context or registration instead.`,
       )
-    }
-    if (isIdentifierShadowed(expr.text, expr, { ignoreImports: true })) {
-      return false
-    }
-    if (reactNamespaceBindings.has(expr.text)) {
-      return true
-    }
-    return expr.text === "React" && !isIdentifierShadowed("React", expr)
-  }
-
-  function isReactChildrenExpr(rawExpr, visited = new Set(), touchedDecls) {
-    const expr = unwrapTypeExpressions(rawExpr)
-    if (!expr || visited.has(expr)) {
-      return false
-    }
-    const key = getMemberKey(expr)
-    if (key !== null) {
-      return (
-        key === "Children" && isReactNamespaceExpr(expr.expression, visited)
-      )
-    }
-    if (!ts.isIdentifier(expr)) {
-      return false
-    }
-    const bindings = resolveLexicalBindings(expr.text, expr, {
-      constOnly: false,
-      includeDestructured: true,
-    })
-    if (bindings.length === 1) {
-      const { decl, initializer, propertyPath } = bindings[0]
-      const nextVisited = new Set(visited)
-      nextVisited.add(expr)
-      const matched =
-        (propertyPath.length === 0 &&
-          isReactChildrenExpr(initializer, nextVisited, touchedDecls)) ||
-        (propertyPath.length === 1 &&
-          propertyPath[0] === "Children" &&
-          isReactNamespaceExpr(initializer, nextVisited))
-      if (matched) {
-        touchedDecls?.add(decl)
-      }
-      return matched
-    }
-    if (isIdentifierShadowed(expr.text, expr, { ignoreImports: true })) {
-      return false
-    }
-    if (reactChildrenBindings.has(expr.text)) {
-      return true
-    }
-    return expr.text === "Children" && !isIdentifierShadowed("Children", expr)
-  }
-
-  function resolveForbiddenChildrenMethod(
-    rawExpr,
-    visited = new Set(),
-    touchedDecls,
-  ) {
-    const expr = unwrapTypeExpressions(rawExpr)
-    if (!expr || visited.has(expr)) {
-      return null
-    }
-    const key = getMemberKey(expr)
-    if (key !== null) {
-      return FORBIDDEN_CHILDREN_METHODS.has(key) &&
-        isReactChildrenExpr(expr.expression, visited, touchedDecls)
-        ? key
-        : null
-    }
-    if (!ts.isIdentifier(expr)) {
-      return null
-    }
-    const bindings = resolveLexicalBindings(expr.text, expr, {
-      constOnly: false,
-      includeDestructured: true,
-    })
-    if (bindings.length !== 1) {
-      return null
-    }
-    const { decl, initializer, propertyPath } = bindings[0]
-    const nextVisited = new Set(visited)
-    nextVisited.add(expr)
-    if (propertyPath.length === 0) {
-      const resolved = resolveForbiddenChildrenMethod(
-        initializer,
-        nextVisited,
-        touchedDecls,
-      )
-      if (resolved) {
-        touchedDecls?.add(decl)
-      }
-      return resolved
-    }
-    if (
-      propertyPath.length === 1 &&
-      FORBIDDEN_CHILDREN_METHODS.has(propertyPath[0]) &&
-      isReactChildrenExpr(initializer, nextVisited, touchedDecls)
+    } else if (
+      binding.module === "react" &&
+      binding.importedName === "Children"
     ) {
-      touchedDecls?.add(decl)
-      return propertyPath[0]
+      const line = getLineNumber(sourceFile, binding.node)
+      errors.push(
+        `[no-static-jsx-inspection] Forbidden React.Children import in ${relPosix}:${line} — coordinate compound components through context or registration instead.`,
+      )
     }
-    if (
-      propertyPath.length === 2 &&
-      propertyPath[0] === "Children" &&
-      FORBIDDEN_CHILDREN_METHODS.has(propertyPath[1]) &&
-      isReactNamespaceExpr(initializer, nextVisited)
-    ) {
-      touchedDecls?.add(decl)
-      return propertyPath[1]
-    }
-    return null
   }
 
   function visit(node) {
@@ -1155,18 +825,22 @@ export function validateNoStaticJsxInspection(
       ts.isObjectBindingPattern(node.name) &&
       node.initializer
     ) {
-      const paths = collectDestructuredPaths(node.name)
-      for (const { path: propPath, node: elemNode } of paths) {
+      const initRef = resolveLexicalReference(node.initializer, imports)
+      const isReactNs = isReactNamespaceRef(initRef)
+      const isReactChildren = isReactChildrenRef(initRef)
+      for (const { path: propPath, node: elemNode } of collectDestructuredPaths(
+        node.name,
+      )) {
         const isChildrenExtract =
+          isReactNs &&
           propPath[0] === "Children" &&
           (propPath.length === 1 ||
             (propPath.length === 2 &&
-              FORBIDDEN_CHILDREN_METHODS.has(propPath[1]))) &&
-          isReactNamespaceExpr(node.initializer)
+              FORBIDDEN_CHILDREN_METHODS.has(propPath[1])))
         const isMethodExtract =
+          isReactChildren &&
           propPath.length === 1 &&
-          FORBIDDEN_CHILDREN_METHODS.has(propPath[0]) &&
-          isReactChildrenExpr(node.initializer)
+          FORBIDDEN_CHILDREN_METHODS.has(propPath[0])
         if (isChildrenExtract || isMethodExtract) {
           destructuredCandidates.push({
             decl: node,
@@ -1197,15 +871,11 @@ export function validateNoStaticJsxInspection(
           `[no-static-jsx-inspection] Forbidden static JSX inspection call "${expr.name.text}()" in ${relPosix}:${line} — coordinate compound components through context or registration instead.`,
         )
       } else {
-        const touchedDecls = new Set()
-        const methodName = resolveForbiddenChildrenMethod(
-          expr,
-          new Set(),
-          touchedDecls,
-        )
+        const ref = resolveLexicalReference(expr, imports)
+        const methodName = resolveForbiddenChildrenMethod(ref)
         if (methodName !== null) {
-          for (const d of touchedDecls) {
-            invokedDecls.add(d)
+          for (const step of ref.steps) {
+            invokedDecls.add(step.decl)
           }
           const line = getLineNumber(sourceFile, node)
           errors.push(
@@ -1232,36 +902,12 @@ export function validateNoStaticJsxInspection(
   return errors
 }
 
-function isGlobalWindowExpr(rawExpr, visited = new Set()) {
-  const expr = unwrapTypeExpressions(rawExpr)
-  if (!expr || visited.has(expr)) {
-    return false
-  }
-  const key = getMemberKey(expr)
-  if (key !== null) {
-    return (
-      GLOBAL_WINDOW_NAMES.has(key) &&
-      isGlobalWindowExpr(expr.expression, visited)
-    )
-  }
-  if (!ts.isIdentifier(expr)) {
-    return false
-  }
-  const bindings = resolveLexicalBindings(expr.text, expr, {
-    constOnly: false,
-    includeDestructured: true,
-  })
-  if (bindings.length === 1) {
-    const { initializer, propertyPath } = bindings[0]
-    const nextVisited = new Set(visited)
-    nextVisited.add(expr)
-    return (
-      propertyPath.every((part) => GLOBAL_WINDOW_NAMES.has(part)) &&
-      isGlobalWindowExpr(initializer, nextVisited)
-    )
-  }
-  return (
-    GLOBAL_WINDOW_NAMES.has(expr.text) && !isIdentifierShadowed(expr.text, expr)
+function isGlobalWindowRef(ref) {
+  return Boolean(
+    ref &&
+    ref.root.kind === "global" &&
+    GLOBAL_WINDOW_NAMES.has(ref.root.name) &&
+    ref.path.every((part) => GLOBAL_WINDOW_NAMES.has(part)),
   )
 }
 
@@ -1273,37 +919,16 @@ function isGlobalMatchMediaPath(propPath) {
   )
 }
 
-function isGlobalMatchMediaExpr(rawExpr, visited = new Set(), touchedDecls) {
-  const expr = unwrapTypeExpressions(rawExpr)
-  if (!expr || visited.has(expr)) {
+function isGlobalMatchMediaRef(ref) {
+  if (!ref || ref.root.kind !== "global") {
     return false
   }
-  const key = getMemberKey(expr)
-  if (key !== null) {
-    return key === "matchMedia" && isGlobalWindowExpr(expr.expression, visited)
+  if (ref.root.name === "matchMedia" && ref.path.length === 0) {
+    return true
   }
-  if (!ts.isIdentifier(expr)) {
-    return false
-  }
-  const bindings = resolveLexicalBindings(expr.text, expr, {
-    constOnly: false,
-    includeDestructured: true,
-  })
-  if (bindings.length === 1) {
-    const { decl, initializer, propertyPath } = bindings[0]
-    const nextVisited = new Set(visited)
-    nextVisited.add(expr)
-    const matched =
-      (propertyPath.length === 0 &&
-        isGlobalMatchMediaExpr(initializer, nextVisited, touchedDecls)) ||
-      (isGlobalMatchMediaPath(propertyPath) &&
-        isGlobalWindowExpr(initializer, nextVisited))
-    if (matched) {
-      touchedDecls?.add(decl)
-    }
-    return matched
-  }
-  return expr.text === "matchMedia" && !isIdentifierShadowed("matchMedia", expr)
+  return (
+    GLOBAL_WINDOW_NAMES.has(ref.root.name) && isGlobalMatchMediaPath(ref.path)
+  )
 }
 
 export function validateNoDirectMatchMedia(source, relPath, parsedSourceFile) {
@@ -1316,6 +941,7 @@ export function validateNoDirectMatchMedia(source, relPath, parsedSourceFile) {
   }
 
   const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
+  const imports = collectFileImports(sourceFile)
   const errors = []
   const invokedDecls = new Set()
   const destructuredCandidates = []
@@ -1325,7 +951,7 @@ export function validateNoDirectMatchMedia(source, relPath, parsedSourceFile) {
       ts.isVariableDeclaration(node) &&
       ts.isObjectBindingPattern(node.name) &&
       node.initializer &&
-      isGlobalWindowExpr(node.initializer)
+      isGlobalWindowRef(resolveLexicalReference(node.initializer, imports))
     ) {
       for (const { path: propPath, node: elemNode } of collectDestructuredPaths(
         node.name,
@@ -1335,10 +961,10 @@ export function validateNoDirectMatchMedia(source, relPath, parsedSourceFile) {
         }
       }
     } else if (ts.isCallExpression(node)) {
-      const touchedDecls = new Set()
-      if (isGlobalMatchMediaExpr(node.expression, new Set(), touchedDecls)) {
-        for (const d of touchedDecls) {
-          invokedDecls.add(d)
+      const ref = resolveLexicalReference(node.expression, imports)
+      if (isGlobalMatchMediaRef(ref)) {
+        for (const step of ref.steps) {
+          invokedDecls.add(step.decl)
         }
         const line = getLineNumber(sourceFile, node)
         const calleeText = node.expression.getText(sourceFile)
@@ -1392,34 +1018,6 @@ export function validateNoAsNever(source, relPath, parsedSourceFile) {
   return errors
 }
 
-function isDatasetExpr(rawExpr, visited = new Set()) {
-  const expr = unwrapTypeExpressions(rawExpr)
-  if (!expr || visited.has(expr)) {
-    return false
-  }
-  const key = getMemberKey(expr)
-  if (key !== null) {
-    return key === "dataset"
-  }
-  if (!ts.isIdentifier(expr)) {
-    return false
-  }
-  const bindings = resolveLexicalBindings(expr.text, expr, {
-    constOnly: false,
-    includeDestructured: true,
-  })
-  if (bindings.length !== 1) {
-    return false
-  }
-  const { initializer, propertyPath } = bindings[0]
-  if (propertyPath.length > 0) {
-    return propertyPath[propertyPath.length - 1] === "dataset"
-  }
-  const nextVisited = new Set(visited)
-  nextVisited.add(expr)
-  return isDatasetExpr(initializer, nextVisited)
-}
-
 export function validateNoTestId(source, relPath, parsedSourceFile) {
   const relPosix = toPosixPath(relPath)
   if (!isRegistryPath(relPosix)) {
@@ -1461,7 +1059,7 @@ export function validateNoTestId(source, relPath, parsedSourceFile) {
       if (
         lhs &&
         getMemberKey(lhs) === "testid" &&
-        isDatasetExpr(lhs.expression)
+        resolveLexicalReference(lhs.expression)?.path.at(-1) === "dataset"
       ) {
         pushTestIdError(node)
       }

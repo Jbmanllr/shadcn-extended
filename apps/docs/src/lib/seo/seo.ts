@@ -40,8 +40,19 @@ export interface BuildPageMetaInput {
 const SITE_NAME = "shadcn-extended"
 const REPOSITORY_URL = "https://github.com/Jbmanllr/shadcn-extended"
 
+function stripAsciiControlChars(value: string): string {
+  let result = ""
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i)
+    if (code >= 0x20 && code !== 0x7f) {
+      result += value[i]
+    }
+  }
+  return result
+}
+
 export function normalizePathname(rawPath: string): string {
-  const trimmed = rawPath.trim()
+  const trimmed = stripAsciiControlChars(rawPath).trim()
   if (trimmed.length === 0) {
     return "/"
   }
@@ -50,7 +61,7 @@ export function normalizePathname(rawPath: string): string {
   if (/^[a-zA-Z][a-zA-Z\d+.-]*:\/\//.test(trimmed)) {
     pathname = new URL(trimmed).pathname
   } else {
-    const withoutLeadingProtocolSlash = trimmed.replace(/^\/\/+/, "/")
+    const withoutLeadingProtocolSlash = trimmed.replace(/^[/\\]+/, "/")
     const withLeadingSlash = withoutLeadingProtocolSlash.startsWith("/")
       ? withoutLeadingProtocolSlash
       : `/${withoutLeadingProtocolSlash}`
@@ -73,12 +84,34 @@ export function canonicalUrl(
   return `${origin}${normalizedPath}`
 }
 
+const OG_IMAGE_PREFIX = "/og/"
+const OG_IMAGE_SUFFIX = ".png"
+
 export function ogImagePath(pathname: string): string {
   const normalized = normalizePathname(pathname)
   if (normalized === "/") {
-    return "/og/index.png"
+    return `${OG_IMAGE_PREFIX}index${OG_IMAGE_SUFFIX}`
   }
-  return `/og${normalized}.png`
+  return `/og${normalized}${OG_IMAGE_SUFFIX}`
+}
+
+export function parseOgImagePath(pathname: string): string | null {
+  if (
+    !pathname.startsWith(OG_IMAGE_PREFIX) ||
+    !pathname.endsWith(OG_IMAGE_SUFFIX)
+  ) {
+    return null
+  }
+  const inner = pathname.slice(OG_IMAGE_PREFIX.length, -OG_IMAGE_SUFFIX.length)
+  if (inner.length === 0 || /[\\\t\r\n?#]/.test(inner)) {
+    return null
+  }
+  try {
+    const candidate = inner === "index" ? "/" : normalizePathname(`/${inner}`)
+    return ogImagePath(candidate) === pathname ? candidate : null
+  } catch {
+    return null
+  }
 }
 
 export function ogImageUrl(

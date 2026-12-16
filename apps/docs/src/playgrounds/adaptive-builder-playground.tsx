@@ -56,10 +56,6 @@ import {
   isStudioPresetId,
   type StudioPresetId,
 } from "../lib/studio-presets"
-import {
-  maxListWidth,
-  minListWidth,
-} from "./adaptive-builder/menus-nav/overflow/policy"
 import { groupRecipesBySurface } from "../lib/catalog/recipes"
 import { BREAKPOINTS, BREAKPOINT_MIN_WIDTH_PX } from "../shared/breakpoints"
 import { useCopyFeedback } from "../shared/clipboard"
@@ -82,6 +78,7 @@ import {
   patchContainerSettings,
   reconcileContainerEdit,
   reconcileContentEdit,
+  reconcileOverflowWidth,
   resolveStudio,
   type AdaptiveBuilderConfig,
   type ResolvedStudio,
@@ -317,6 +314,7 @@ export function AdaptiveBuilderPlayground({
   const {
     config,
     cascade,
+    overflow,
     hasOverlay,
     syncOverlay,
     useDrilldownFlow,
@@ -335,8 +333,7 @@ export function AdaptiveBuilderPlayground({
     ({ effectivePair: pair }) =>
       pair && contentHasSettings(pair.content.id, pair.container.id),
   )?.effectivePair
-  const navigationOverflow =
-    config.overflowWidth !== undefined && config.content.id === "nav-list"
+  const navigationOverflow = overflow?.navigation === true
   const isOriginal =
     config.overflowWidth === preset.config.overflowWidth &&
     config.surfaces === preset.config.surfaces &&
@@ -557,14 +554,14 @@ export function AdaptiveBuilderPlayground({
   )
   const inspector = (
     <div className="flex min-w-0 flex-col gap-5">
-      {config.overflowWidth === undefined ? (
+      {overflow === null ? (
         composition
       ) : (
         <>
           <Field>
             <FieldLabel htmlFor="studio-list-width" className="justify-between">
               List width{" "}
-              <span className="tabular-nums">{config.overflowWidth} px</span>
+              <span className="tabular-nums">{overflow.width} px</span>
             </FieldLabel>
             <input
               aria-describedby="studio-width-help"
@@ -572,12 +569,12 @@ export function AdaptiveBuilderPlayground({
               id="studio-list-width"
               aria-label="List width"
               className="h-6 w-full cursor-pointer accent-primary"
-              min={minListWidth(config.content.id)}
-              max={maxListWidth}
-              value={config.overflowWidth}
+              min={overflow.minWidth}
+              max={overflow.maxWidth}
+              value={overflow.width}
               onChange={(event) => {
-                const overflowWidth = event.currentTarget.valueAsNumber
-                edit(({ config: prev }) => ({ ...prev, overflowWidth }))
+                const nextWidth = event.currentTarget.valueAsNumber
+                edit((current) => reconcileOverflowWidth(current, nextWidth))
               }}
             />
             <FieldDescription id="studio-width-help">
@@ -588,9 +585,12 @@ export function AdaptiveBuilderPlayground({
           <FieldGroup>
             <h2 className="text-sm font-medium">Overflow Surface</h2>
             {BREAKPOINTS.map((bp, index) => {
+              const tier = cascade[bp]
               const lowerTier =
                 index > 0 ? cascade[BREAKPOINTS[index - 1]!] : null
-              const current = config.surfaces[bp]?.id ?? INHERIT_VALUE
+              const current = tier.container.isExplicit
+                ? tier.container.value.id
+                : INHERIT_VALUE
               const inherit =
                 lowerTier?.container.value.id === "drawer"
                   ? "Drawer"
@@ -615,15 +615,7 @@ export function AdaptiveBuilderPlayground({
                     value={current}
                     items={options}
                     onValueChange={(id) => {
-                      if (!id) return
-                      edit(({ config: prev }) => {
-                        const surfaces = { ...prev.surfaces }
-                        if (id === "drawer" || id === "dropdown-menu")
-                          surfaces[bp] = { id }
-                        else if (id === INHERIT_VALUE && bp !== "base")
-                          delete surfaces[bp]
-                        return { ...prev, surfaces }
-                      })
+                      handleContainerSelect(bp, id)
                     }}
                   >
                     <SelectTrigger
@@ -654,7 +646,7 @@ export function AdaptiveBuilderPlayground({
           </FieldDescription>
         </>
       )}
-      {config.overflowWidth === undefined && hasOverlay && (
+      {overflow === null && hasOverlay && (
         <Field orientation="horizontal">
           <FieldContent>
             <FieldLabel htmlFor="studio-sync-overlay">Sync overlay</FieldLabel>

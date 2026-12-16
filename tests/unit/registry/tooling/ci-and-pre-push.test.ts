@@ -770,7 +770,6 @@ describe.concurrent(
 
         const webkitTriggerItems = [
           "navbar",
-          "picker-shell",
           "temporal-segments",
           "calendar-adapter",
           "time-field",
@@ -816,8 +815,6 @@ describe.concurrent(
           "registry/core/hooks/navigation/use-scroll-state.ts",
           "registry/core/hooks/navigation/use-nav-indicator.ts",
           "registry/core/hooks/navigation/use-virtual-keyboard.ts",
-          "registry/shadcn/ui/foundation/selection-commit.tsx",
-          "registry/core/lib/selection-commit-core.ts",
           "registry/shadcn/ui/layout/corner-marks.tsx",
           "registry/shadcn/ui/layout/grid.tsx",
           "registry/shadcn/examples/layout/corner-marks-demo.tsx",

@@ -753,7 +753,7 @@ describe("createNavIndicatorController", () => {
     expect(storeListener).toHaveBeenCalledTimes(states.length)
     unsubscribe()
 
-    controller.destroy()
+    controller.dispose()
     expect(list.style.getPropertyValue("--nav-indicator-x")).toBe("")
     expect(list.hasAttribute("data-indicator-visible")).toBe(false)
     expect(list.hasAttribute("data-indicator-instant")).toBe(false)
@@ -843,12 +843,12 @@ describe("createNavIndicatorController", () => {
     expect(controller.getSnapshot().visible).toBe(false)
     expect(controller.getSnapshot().reason).toBe("idle")
 
-    controller.sync()
+    controller.remeasure()
     expect(controller.getSnapshot().visible).toBe(true)
     expect(controller.getSnapshot().reason).toBe("active")
 
-    // Destroy cancels pending fonts.ready re-measurement and pending rAFs
-    controller.destroy()
+    // Dispose cancels pending fonts.ready re-measurement and pending rAFs
+    controller.dispose()
     expect(env.getPendingRafCount()).toBe(0)
     itemA.rect = { left: 300, top: 20, width: 70, height: 36 }
     await env.resolveFonts()
@@ -916,7 +916,7 @@ describe("createNavIndicatorController", () => {
     expect(controller.getSnapshot().reason).toBe("popup")
     expect(itemA.hasAttribute("data-popup-open")).toBe(true)
 
-    controller.destroy()
+    controller.dispose()
   })
   it("observes childList mutations so dynamically added active links trigger re-measurement", () => {
     const env = installFakeDomEnvironment()
@@ -952,7 +952,7 @@ describe("createNavIndicatorController", () => {
       rect: { x: 16, y: 4, width: 88, height: 32 },
       reason: "active",
     })
-    controller.destroy()
+    controller.dispose()
   })
 
   it("matches navbar-link items cleanly and exposes forced-colors highlight borders", () => {
@@ -1056,7 +1056,7 @@ describe("createNavIndicatorController", () => {
     expect(controller.getSnapshot().rect?.x).toBe(12)
     expect(navbarLink.getAttribute("data-slot")).toBe("navbar-link")
 
-    controller.destroy()
+    controller.dispose()
   })
 
   it("attaches a passive scroll listener on listElement strictly when measureElement !== listElement to track scrollable vertical rails synchronously", () => {
@@ -1081,7 +1081,7 @@ describe("createNavIndicatorController", () => {
       activePolicy: "rest",
     })
     expect(defaultList.listeners.get("scroll")?.size ?? 0).toBe(0)
-    defaultController.destroy()
+    defaultController.dispose()
 
     // 2. Scrollable vertical rail with separate measureContainer (measureElement !== listElement):
     // passive scroll listener on listElement recalculates synchronously with instant = true.
@@ -1146,9 +1146,9 @@ describe("createNavIndicatorController", () => {
     expect(railController.getSnapshot().instant).toBe(false)
     expect(notifications).toHaveBeenCalledTimes(0)
 
-    // Structural orientation transition via sync({ instant: true }) snaps synchronously without diagonal slide.
+    // Structural orientation transition via remeasure({ instant: true }) snaps synchronously without diagonal slide.
     railItem.rect = { left: 160, top: 8, width: 96, height: 36 }
-    railController.sync({ instant: true })
+    railController.remeasure({ instant: true })
     expect(railController.getSnapshot()).toEqual({
       visible: true,
       instant: true,
@@ -1156,7 +1156,7 @@ describe("createNavIndicatorController", () => {
       reason: "active",
     })
 
-    railController.destroy()
+    railController.dispose()
     expect(railList.listeners.get("scroll")?.size ?? 0).toBe(0)
   })
 
@@ -1214,7 +1214,12 @@ describe("createNavIndicatorController", () => {
     itemARectSpy.mockClear()
 
     // 1. Retarget measureContainer in place from list -> nav (simulating custom NavbarIndicator mount)
-    controller.update({ measureContainer: nav as unknown as HTMLElement })
+    controller.sync({
+      listElement: list as unknown as HTMLElement,
+      measureContainer: nav as unknown as HTMLElement,
+      activePolicy: "rest",
+      writeCssVars: true,
+    })
 
     expect(itemARectSpy).toHaveBeenCalledTimes(1)
     expect(list.style.getPropertyValue("--nav-indicator-x")).toBe("")
@@ -1246,7 +1251,12 @@ describe("createNavIndicatorController", () => {
 
     // 2. Toggle writeCssVars -> false without changing measureContainer: cleans nav DOM with 0 layout reads
     itemARectSpy.mockClear()
-    controller.update({ writeCssVars: false })
+    controller.sync({
+      listElement: list as unknown as HTMLElement,
+      measureContainer: nav as unknown as HTMLElement,
+      activePolicy: "rest",
+      writeCssVars: false,
+    })
 
     expect(itemARectSpy).toHaveBeenCalledTimes(0)
     expect(nav.style.getPropertyValue("--nav-indicator-x")).toBe("")
@@ -1268,7 +1278,12 @@ describe("createNavIndicatorController", () => {
     // 3. Batch-update BOTH measureContainer (back to null -> list) and writeCssVars -> true in one call:
     // at most 1 re-measurement, unobserves nav, removes scroll listener, writes list-relative CSS vars.
     itemARectSpy.mockClear()
-    controller.update({ measureContainer: null, writeCssVars: true })
+    controller.sync({
+      listElement: list as unknown as HTMLElement,
+      measureContainer: null,
+      activePolicy: "rest",
+      writeCssVars: true,
+    })
 
     expect(itemARectSpy).toHaveBeenCalledTimes(1)
     expect(env.getObservedResizeTargets().includes(nav)).toBe(false)
@@ -1285,12 +1300,17 @@ describe("createNavIndicatorController", () => {
     // 4. Updating measureContainer while hidden keeps indicator hidden with 0 re-measurements
     controller.hide()
     itemARectSpy.mockClear()
-    controller.update({ measureContainer: nav as unknown as HTMLElement })
+    controller.sync({
+      listElement: list as unknown as HTMLElement,
+      measureContainer: nav as unknown as HTMLElement,
+      activePolicy: "rest",
+      writeCssVars: true,
+    })
     expect(itemARectSpy).toHaveBeenCalledTimes(0)
     expect(controller.getSnapshot()).toBe(IDLE_NAV_INDICATOR_STATE)
     expect(list.style.getPropertyValue("--nav-indicator-x")).toBe("")
 
-    controller.destroy()
+    controller.dispose()
   })
 
   it("derives MutationObserver attributeFilter from baseline eligibility and custom selectors, ignores self-mutations, and drops disabled pointer/focus targets (F28)", () => {
@@ -1379,7 +1399,7 @@ describe("createNavIndicatorController", () => {
     ])
     expect(defaultController.getSnapshot().visible).toBe(false)
     expect(defaultController.getSnapshot().reason).toBe("idle")
-    defaultController.destroy()
+    defaultController.dispose()
 
     // 2. Custom activeSelector=".selected" observes "class" and tracks class swaps between items.
     const customList = new FakeElement("ul", {
@@ -1432,7 +1452,7 @@ describe("createNavIndicatorController", () => {
       width: 90,
       height: 32,
     })
-    classController.destroy()
+    classController.dispose()
 
     // 3. Custom attribute and id selectors extract attribute names without being fooled by quoted strings.
     const attrController = createNavIndicatorController({
@@ -1446,7 +1466,486 @@ describe("createNavIndicatorController", () => {
     expect(attrFilter).toContain("data-state")
     expect(attrFilter).toContain("id")
     expect(attrFilter).not.toContain("class")
-    attrController.destroy()
+    attrController.dispose()
+  })
+
+  it("supports zero-arg construction, late attachment, enabled toggling, and reversible dispose() without dropping subscribers or letting stale fonts.ready interfere", async () => {
+    const env = installFakeDomEnvironment()
+    const list = new FakeElement("ul", {
+      left: 0,
+      top: 0,
+      width: 400,
+      height: 40,
+    })
+    const itemA = list.appendChild(
+      new FakeElement(
+        "a",
+        { left: 10, top: 4, width: 80, height: 32 },
+        { href: "#a", "aria-current": "page" },
+      ),
+    )
+
+    const changes: NavIndicatorState[] = []
+    const storeListener = vi.fn()
+    const controller = createNavIndicatorController()
+    const unsubscribe = controller.subscribe(storeListener)
+
+    expect(controller.getSnapshot()).toBe(IDLE_NAV_INDICATOR_STATE)
+    expect(controller.getServerSnapshot()).toBe(IDLE_NAV_INDICATOR_STATE)
+
+    // Detached remeasure/hide and null listElement sync are safe idle no-ops.
+    controller.remeasure()
+    controller.hide()
+    controller.sync({
+      enabled: true,
+      listElement: null,
+      activePolicy: "rest",
+      onIndicatorChange: (s) => changes.push(s),
+    })
+    expect(controller.getSnapshot()).toBe(IDLE_NAV_INDICATOR_STATE)
+    expect(changes).toEqual([])
+    expect(storeListener).toHaveBeenCalledTimes(0)
+
+    // Late attachment attaches once and notifies existing subscribers.
+    controller.sync({
+      enabled: true,
+      listElement: list as unknown as HTMLElement,
+      activePolicy: "rest",
+      onIndicatorChange: (s) => changes.push(s),
+    })
+    expect(controller.getSnapshot()).toEqual({
+      visible: true,
+      instant: true,
+      rect: { x: 10, y: 4, width: 80, height: 32 },
+      reason: "active",
+    })
+    expect(changes).toHaveLength(1)
+    expect(storeListener).toHaveBeenCalledTimes(1)
+
+    // Disabling detaches observers/DOM vars and emits IDLE_NAV_INDICATOR_STATE once while keeping subscriber wired.
+    changes.length = 0
+    storeListener.mockClear()
+    controller.sync({
+      enabled: false,
+      listElement: list as unknown as HTMLElement,
+      activePolicy: "rest",
+      onIndicatorChange: (s) => changes.push(s),
+    })
+    expect(controller.getSnapshot()).toBe(IDLE_NAV_INDICATOR_STATE)
+    expect(changes).toEqual([IDLE_NAV_INDICATOR_STATE])
+    expect(storeListener).toHaveBeenCalledTimes(1)
+    expect(list.style.getPropertyValue("--nav-indicator-x")).toBe("")
+    expect(list.hasAttribute("data-indicator-visible")).toBe(false)
+    expect(env.getObserverCounts()).toEqual({
+      resizeConstructed: 1,
+      resizeDisconnected: 1,
+      mutationConstructed: 1,
+      mutationDisconnected: 1,
+    })
+
+    // Re-enabling re-attaches cleanly and notifies the preserved subscriber.
+    changes.length = 0
+    storeListener.mockClear()
+    controller.sync({
+      enabled: true,
+      listElement: list as unknown as HTMLElement,
+      activePolicy: "rest",
+      onIndicatorChange: (s) => changes.push(s),
+    })
+    expect(controller.getSnapshot().visible).toBe(true)
+    expect(changes).toHaveLength(1)
+    expect(storeListener).toHaveBeenCalledTimes(1)
+
+    // Reversible dispose() (StrictMode cleanup) cleans DOM/observers/rAFs without dropping subscribers,
+    // and invalidates stale fonts.ready promises from the disposed session.
+    changes.length = 0
+    storeListener.mockClear()
+    controller.dispose()
+    expect(controller.getSnapshot()).toBe(IDLE_NAV_INDICATOR_STATE)
+    expect(list.style.getPropertyValue("--nav-indicator-x")).toBe("")
+    expect(env.getPendingRafCount()).toBe(0)
+    expect(changes).toEqual([])
+    expect(storeListener).toHaveBeenCalledTimes(0)
+
+    // Remount with a fresh fonts.ready promise; resolving the OLD session's fonts.ready is ignored.
+    let resolveRemountFonts: () => void = () => {}
+    const remountFontsReady = new Promise<void>((resolve) => {
+      resolveRemountFonts = resolve
+    })
+    vi.stubGlobal("document", {
+      activeElement: null,
+      fonts: { ready: remountFontsReady },
+    })
+
+    controller.sync({
+      enabled: true,
+      listElement: list as unknown as HTMLElement,
+      activePolicy: "rest",
+      onIndicatorChange: (s) => changes.push(s),
+    })
+    env.flushRaf()
+    env.flushRaf()
+    expect(controller.getSnapshot().instant).toBe(false)
+    expect(storeListener).toHaveBeenCalledTimes(2)
+
+    // Shift item rect and resolve the pre-dispose fonts.ready promise -> MUST be ignored by generation guard.
+    changes.length = 0
+    storeListener.mockClear()
+    itemA.rect = { left: 24, top: 4, width: 88, height: 32 }
+    await env.resolveFonts()
+    expect(controller.getSnapshot().rect?.x).toBe(10)
+    expect(changes).toEqual([])
+    expect(storeListener).toHaveBeenCalledTimes(0)
+
+    // Resolving the CURRENT session's fonts.ready re-measures with instant=true.
+    resolveRemountFonts()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(controller.getSnapshot()).toEqual({
+      visible: true,
+      instant: true,
+      rect: { x: 24, y: 4, width: 88, height: 32 },
+      reason: "active",
+    })
+    expect(storeListener).toHaveBeenCalledTimes(1)
+
+    unsubscribe()
+    controller.dispose()
+  })
+
+  it("reconciles activePolicy, activeSelector, itemSelector, syncKey, listElement swaps, and onIndicatorChange in place with F30 single-emission guarantees", () => {
+    const env = installFakeDomEnvironment()
+    const listA = new FakeElement("ul", {
+      left: 0,
+      top: 0,
+      width: 400,
+      height: 40,
+    })
+    const itemA1 = listA.appendChild(
+      new FakeElement(
+        "a",
+        { left: 10, top: 4, width: 80, height: 32 },
+        { href: "#a1", "aria-current": "page" },
+      ),
+    )
+    const itemA2 = listA.appendChild(
+      new FakeElement(
+        "a",
+        { left: 120, top: 4, width: 90, height: 32 },
+        { href: "#a2", class: "alt-active", "data-nav-custom": "" },
+      ),
+    )
+
+    const listB = new FakeElement("ul", {
+      left: 0,
+      top: 0,
+      width: 400,
+      height: 40,
+    })
+    listB.appendChild(
+      new FakeElement(
+        "a",
+        { left: 40, top: 4, width: 70, height: 32 },
+        { href: "#b1", "aria-current": "page" },
+      ),
+    )
+    const emptyListC = new FakeElement("ul", {
+      left: 0,
+      top: 0,
+      width: 400,
+      height: 40,
+    })
+
+    const changes: NavIndicatorState[] = []
+    const storeListener = vi.fn()
+    const controller = createNavIndicatorController()
+    const unsubscribe = controller.subscribe(storeListener)
+
+    const baseConfig = {
+      listElement: listA as unknown as HTMLElement,
+      activePolicy: "rest" as const,
+      syncKey: "route-1",
+      onIndicatorChange: (s: NavIndicatorState) => changes.push(s),
+    }
+
+    controller.sync(baseConfig)
+    env.flushRaf()
+    env.flushRaf()
+    expect(controller.getSnapshot()).toEqual({
+      visible: true,
+      instant: false,
+      rect: { x: 10, y: 4, width: 80, height: 32 },
+      reason: "active",
+    })
+
+    // Fresh inline onIndicatorChange identity alone causes zero observer churn and zero emissions.
+    const itemA1RectSpy = vi.spyOn(itemA1, "getBoundingClientRect")
+    const v2Changes: NavIndicatorState[] = []
+    storeListener.mockClear()
+    controller.sync({
+      ...baseConfig,
+      onIndicatorChange: (s) => v2Changes.push(s),
+    })
+    expect(itemA1RectSpy).toHaveBeenCalledTimes(0)
+    expect(storeListener).toHaveBeenCalledTimes(0)
+    expect(env.getObserverCounts()).toEqual({
+      resizeConstructed: 1,
+      resizeDisconnected: 0,
+      mutationConstructed: 1,
+      mutationDisconnected: 0,
+    })
+
+    // F30: visible -> activePolicy "none" emits IDLE_NAV_INDICATOR_STATE once to the latest callback without tearing down observers.
+    controller.sync({
+      ...baseConfig,
+      activePolicy: "none",
+      onIndicatorChange: (s) => v2Changes.push(s),
+    })
+    expect(controller.getSnapshot()).toBe(IDLE_NAV_INDICATOR_STATE)
+    expect(v2Changes).toEqual([IDLE_NAV_INDICATOR_STATE])
+    expect(storeListener).toHaveBeenCalledTimes(1)
+    expect(env.getObserverCounts()).toEqual({
+      resizeConstructed: 1,
+      resizeDisconnected: 0,
+      mutationConstructed: 1,
+      mutationDisconnected: 0,
+    })
+
+    // F30: idle -> idle ("none" -> "separate") emits 0 times.
+    v2Changes.length = 0
+    storeListener.mockClear()
+    controller.sync({
+      ...baseConfig,
+      activePolicy: "separate",
+      onIndicatorChange: (s) => v2Changes.push(s),
+    })
+    expect(v2Changes).toEqual([])
+    expect(storeListener).toHaveBeenCalledTimes(0)
+
+    // Hover -> leave leaves held-rect idle; disabling from held-rect idle clears store snapshot without double-emitting onIndicatorChange.
+    listA.dispatch("pointerover", { pointerType: "mouse", target: itemA1 })
+    listA.dispatch("pointerleave", { pointerType: "mouse" })
+    expect(controller.getSnapshot().visible).toBe(false)
+    expect(controller.getSnapshot().rect).not.toBeNull()
+    v2Changes.length = 0
+    storeListener.mockClear()
+    controller.sync({
+      ...baseConfig,
+      enabled: false,
+      activePolicy: "separate",
+      onIndicatorChange: (s) => v2Changes.push(s),
+    })
+    expect(controller.getSnapshot()).toBe(IDLE_NAV_INDICATOR_STATE)
+    expect(v2Changes).toEqual([])
+    expect(storeListener).toHaveBeenCalledTimes(1)
+
+    // Re-enable with activePolicy "rest", then swap activeSelector -> visible-to-visible emits once and updates MutationObserver filter.
+    controller.sync({
+      ...baseConfig,
+      activePolicy: "rest",
+      onIndicatorChange: (s) => v2Changes.push(s),
+    })
+    v2Changes.length = 0
+    storeListener.mockClear()
+    controller.sync({
+      ...baseConfig,
+      activePolicy: "rest",
+      activeSelector: ".alt-active",
+      onIndicatorChange: (s) => v2Changes.push(s),
+    })
+    expect(v2Changes).toHaveLength(1)
+    expect(v2Changes[0]).toMatchObject({
+      visible: true,
+      reason: "active",
+      rect: { x: 120, y: 4, width: 90, height: 32 },
+    })
+    expect(env.getLastMutationOptions()?.attributeFilter).toContain("class")
+    expect(storeListener).toHaveBeenCalledTimes(1)
+
+    // Changing itemSelector updates attributeFilter and re-evaluates cleanly in place.
+    v2Changes.length = 0
+    controller.sync({
+      ...baseConfig,
+      activePolicy: "rest",
+      itemSelector: "[data-nav-custom]",
+      activeSelector: ".alt-active",
+      onIndicatorChange: (s) => v2Changes.push(s),
+    })
+    expect(env.getLastMutationOptions()?.attributeFilter).toContain(
+      "data-nav-custom",
+    )
+    expect(controller.getSnapshot().rect?.x).toBe(120)
+
+    // syncKey change triggers smooth re-evaluation (instant remains false when already visible).
+    env.flushRaf()
+    env.flushRaf()
+    expect(controller.getSnapshot().instant).toBe(false)
+    itemA2.rect = { left: 150, top: 4, width: 90, height: 32 }
+    v2Changes.length = 0
+    controller.sync({
+      ...baseConfig,
+      activePolicy: "rest",
+      itemSelector: "[data-nav-custom]",
+      activeSelector: ".alt-active",
+      syncKey: "route-2",
+      onIndicatorChange: (s) => v2Changes.push(s),
+    })
+    expect(controller.getSnapshot()).toEqual({
+      visible: true,
+      instant: false,
+      rect: { x: 150, y: 4, width: 90, height: 32 },
+      reason: "active",
+    })
+    expect(v2Changes).toHaveLength(1)
+
+    // Swapping listElement A -> B (both have active items) emits B's visible state directly (1 emission, no intermediate idle).
+    v2Changes.length = 0
+    storeListener.mockClear()
+    controller.sync({
+      listElement: listB as unknown as HTMLElement,
+      activePolicy: "rest",
+      syncKey: "route-2",
+      onIndicatorChange: (s) => v2Changes.push(s),
+    })
+    expect(v2Changes).toHaveLength(1)
+    expect(v2Changes[0]).toMatchObject({
+      visible: true,
+      instant: true,
+      reason: "active",
+      rect: { x: 40, y: 4, width: 70, height: 32 },
+    })
+    expect(listA.style.getPropertyValue("--nav-indicator-x")).toBe("")
+    expect(listB.style.getPropertyValue("--nav-indicator-x")).toBe("40px")
+    expect(storeListener).toHaveBeenCalledTimes(1)
+
+    // Swapping listElement B (visible) -> emptyListC (no active item) emits IDLE_NAV_INDICATOR_STATE once.
+    v2Changes.length = 0
+    storeListener.mockClear()
+    controller.sync({
+      listElement: emptyListC as unknown as HTMLElement,
+      activePolicy: "rest",
+      syncKey: "route-2",
+      onIndicatorChange: (s) => v2Changes.push(s),
+    })
+    expect(controller.getSnapshot()).toBe(IDLE_NAV_INDICATOR_STATE)
+    expect(v2Changes).toEqual([IDLE_NAV_INDICATOR_STATE])
+    expect(listB.style.getPropertyValue("--nav-indicator-x")).toBe("")
+    expect(storeListener).toHaveBeenCalledTimes(1)
+
+    unsubscribe()
+    controller.dispose()
+  })
+
+  it("resets stale container-relative held rect to IDLE_NAV_INDICATOR_STATE when measureContainer and syncKey change together while idle", () => {
+    installFakeDomEnvironment()
+    const containerA = new FakeElement("div", {
+      left: 20,
+      top: 10,
+      width: 400,
+      height: 48,
+    })
+    const containerB = new FakeElement("div", {
+      left: 100,
+      top: 20,
+      width: 400,
+      height: 48,
+    })
+    const list = new FakeElement("ul", {
+      left: 100,
+      top: 20,
+      width: 300,
+      height: 40,
+    })
+    const itemA = list.appendChild(
+      new FakeElement(
+        "a",
+        { left: 120, top: 24, width: 80, height: 32 },
+        { href: "#a" },
+      ),
+    )
+
+    const changes: NavIndicatorState[] = []
+    const storeListener = vi.fn()
+    const controller = createNavIndicatorController({
+      listElement: list as unknown as HTMLElement,
+      measureContainer: containerA as unknown as HTMLElement,
+      syncKey: "route-1",
+      onIndicatorChange: (s) => changes.push(s),
+    })
+    const unsubscribe = controller.subscribe(storeListener)
+
+    list.dispatch("pointerover", { pointerType: "mouse", target: itemA })
+    list.dispatch("pointerleave", { pointerType: "mouse" })
+    expect(controller.getSnapshot()).toEqual({
+      visible: false,
+      instant: false,
+      rect: { x: 100, y: 14, width: 80, height: 32 },
+      reason: "idle",
+    })
+
+    changes.length = 0
+    storeListener.mockClear()
+
+    controller.sync({
+      listElement: list as unknown as HTMLElement,
+      measureContainer: containerB as unknown as HTMLElement,
+      syncKey: "route-2",
+      onIndicatorChange: (s) => changes.push(s),
+    })
+
+    expect(controller.getSnapshot()).toBe(IDLE_NAV_INDICATOR_STATE)
+    expect(containerA.style.getPropertyValue("--nav-indicator-x")).toBe("")
+    expect(containerB.style.getPropertyValue("--nav-indicator-x")).toBe("")
+    expect(storeListener).toHaveBeenCalledTimes(1)
+    expect(changes).toEqual([])
+
+    unsubscribe()
+    controller.dispose()
+  })
+
+  it("re-seeds active :focus-visible target when itemSelector updates in place from [data-nav-row] to button", () => {
+    installFakeDomEnvironment()
+    const list = new FakeElement("ul", {
+      left: 0,
+      top: 0,
+      width: 400,
+      height: 48,
+    })
+    const row = list.appendChild(
+      new FakeElement(
+        "div",
+        { left: 10, top: 4, width: 120, height: 40 },
+        { "data-nav-row": "" },
+      ),
+    )
+    const btn = row.appendChild(
+      new FakeElement("button", { left: 20, top: 8, width: 90, height: 32 }),
+    )
+    row.focusVisible = true
+    btn.focusVisible = true
+    ;(document as unknown as { activeElement: unknown }).activeElement = btn
+
+    const controller = createNavIndicatorController({
+      listElement: list as unknown as HTMLElement,
+      itemSelector: "[data-nav-row]",
+    })
+    expect(controller.getSnapshot()).toMatchObject({
+      visible: true,
+      reason: "focus",
+      rect: { x: 10, y: 4, width: 120, height: 40 },
+    })
+
+    controller.sync({
+      listElement: list as unknown as HTMLElement,
+      itemSelector: "button",
+    })
+    expect(controller.getSnapshot()).toMatchObject({
+      visible: true,
+      reason: "focus",
+      rect: { x: 20, y: 8, width: 90, height: 32 },
+    })
+
+    controller.dispose()
   })
 })
 

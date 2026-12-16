@@ -2,7 +2,6 @@
 
 import { Fragment, useRef, type ReactNode, type Ref } from "react"
 import { cn } from "cn"
-import { TEMPORAL_SPECS } from "./adaptive-builder-temporal"
 import type { DateRange } from "react-day-picker"
 import { Badge } from "@/components/ui/badge"
 import {
@@ -53,11 +52,13 @@ import {
   type ZonedDateTime,
 } from "@internationalized/date"
 import {
-  BUILDER_CONTENT_BY_ID,
+  CONTENT_STATE_KEY,
   FRAMEWORK_OPTIONS,
   STATUS_OPTIONS,
+  STUDIO_SEEDS,
   INITIAL_PROJECT,
   type BuilderContentId,
+  type StagedStateKey,
 } from "./adaptive-builder-model"
 
 export const FRAMEWORK_SELECT_ITEMS: Readonly<Record<string, string>> =
@@ -103,23 +104,25 @@ export const STUDIO_BREADCRUMB_ITEMS: readonly StudioBreadcrumbSegment[] = [
   },
 ] as const
 
-export const INITIAL_STUDIO_DATE = new Date("2026-06-15T12:00:00.000Z")
+export const INITIAL_STUDIO_DATE = new Date(STUDIO_SEEDS.calendar)
 export const INITIAL_STUDIO_DATE_RANGE: DateRange = {
-  from: new Date("2026-06-15T12:00:00.000Z"),
-  to: new Date("2026-06-19T12:00:00.000Z"),
+  from: new Date(STUDIO_SEEDS["calendar-range"].from),
+  to: new Date(STUDIO_SEEDS["calendar-range"].to),
 }
-export const INITIAL_PICKER_DATE = new CalendarDate(2026, 6, 15)
+export const INITIAL_PICKER_DATE = new CalendarDate(
+  ...STUDIO_SEEDS["date-picker"],
+)
 export const INITIAL_PICKER_DATES = {
-  start: INITIAL_PICKER_DATE,
-  end: INITIAL_PICKER_DATE.add({ days: 4 }),
+  start: new CalendarDate(...STUDIO_SEEDS["date-range-picker"].start),
+  end: new CalendarDate(...STUDIO_SEEDS["date-range-picker"].end),
 }
-export const INITIAL_STUDIO_TIME = new Time(9, 30)
+export const INITIAL_STUDIO_TIME = new Time(...STUDIO_SEEDS["time-picker"])
 export const INITIAL_STUDIO_TIME_RANGE = {
-  start: new Time(9),
-  end: new Time(10, 30),
+  start: new Time(...STUDIO_SEEDS["time-range-picker"].start),
+  end: new Time(...STUDIO_SEEDS["time-range-picker"].end),
 }
 export const INITIAL_STUDIO_DATE_TIME = parseZonedDateTime(
-  "2026-06-15T10:30[America/New_York]",
+  STUDIO_SEEDS["date-time-picker"],
 )
 
 export type BuilderDrilldownView =
@@ -136,18 +139,20 @@ export interface StagedDraftSummary {
   readonly committedLabel: string
 }
 
-export interface StudioStagedControllers {
-  readonly date: UseStagedValueResult<Date | undefined>
-  readonly dateRange: UseStagedValueResult<DateRange | undefined>
-  readonly pickerDate: UseStagedValueResult<CalendarDate | null>
-  readonly pickerDates: UseStagedValueResult<typeof INITIAL_PICKER_DATES | null>
-  readonly time: UseStagedValueResult<Time | null>
-  readonly timeRange: UseStagedValueResult<
-    typeof INITIAL_STUDIO_TIME_RANGE | null
-  >
-  readonly dateTime: UseStagedValueResult<ZonedDateTime | null>
-  readonly facets: UseStagedValueResult<readonly string[]>
-  readonly framework: UseStagedValueResult<string | null>
+interface StudioStagedValueMap {
+  readonly "faceted-filter": readonly string[]
+  readonly framework: string | null
+  readonly calendar: Date | undefined
+  readonly "calendar-range": DateRange | undefined
+  readonly "date-picker": CalendarDate | null
+  readonly "date-range-picker": typeof INITIAL_PICKER_DATES | null
+  readonly "time-picker": Time | null
+  readonly "time-range-picker": typeof INITIAL_STUDIO_TIME_RANGE | null
+  readonly "date-time-picker": ZonedDateTime | null
+}
+
+export type StudioStagedControllers = {
+  readonly [K in StagedStateKey]: UseStagedValueResult<StudioStagedValueMap[K]>
 }
 
 export interface StudioDomainState {
@@ -260,10 +265,26 @@ export function formatDateTimeShort(date: ZonedDateTime | null): string {
   return date === null ? "None" : DATE_TIME_SHORT_FMT.format(date.toDate())
 }
 
-function summarizeStaged<T>(
-  ctrl: UseStagedValueResult<T>,
-  fmt: (value: T) => string,
+const STAGED_FORMATTERS: {
+  readonly [K in StagedStateKey]: (value: StudioStagedValueMap[K]) => string
+} = {
+  calendar: formatDateShort,
+  "calendar-range": formatDateRangeShort,
+  "date-picker": (v) => v?.toString() ?? "None",
+  "date-range-picker": formatPickerDates,
+  "time-picker": formatTimeShort,
+  "time-range-picker": formatTimeRangeShort,
+  "date-time-picker": formatDateTimeShort,
+  "faceted-filter": (v) => v.join(", ") || "None",
+  framework: (v) => v ?? "None",
+}
+
+export function summarizeStagedState<K extends StagedStateKey>(
+  key: K,
+  staged: StudioStagedControllers,
 ): StagedDraftSummary {
+  const ctrl = staged[key]
+  const fmt = STAGED_FORMATTERS[key]
   return {
     isDirty: ctrl.isDirty,
     draftLabel: fmt(ctrl.draft),
@@ -275,84 +296,8 @@ export function getStagedSummaryForContent(
   contentId: BuilderContentId,
   staged: StudioStagedControllers,
 ): StagedDraftSummary | null {
-  switch (contentId) {
-    case "calendar":
-      return summarizeStaged(staged.date, formatDateShort)
-    case "calendar-range":
-      return summarizeStaged(staged.dateRange, formatDateRangeShort)
-    case "date-field":
-    case "date-picker":
-      return summarizeStaged(staged.pickerDate, (v) => v?.toString() ?? "None")
-    case "date-range-picker":
-      return summarizeStaged(staged.pickerDates, formatPickerDates)
-    case "time-field":
-    case "time-picker":
-      return summarizeStaged(staged.time, formatTimeShort)
-    case "time-range-picker":
-      return summarizeStaged(staged.timeRange, formatTimeRangeShort)
-    case "date-time-picker":
-      return summarizeStaged(staged.dateTime, formatDateTimeShort)
-    case "faceted-filter":
-      return summarizeStaged(staged.facets, (v) => v.join(", ") || "None")
-    case "combobox":
-    case "select":
-      return summarizeStaged(staged.framework, (v) => v ?? "None")
-    default:
-      return null
-  }
-}
-
-export interface ContentHeaderCopy {
-  readonly triggerLabel: string
-  readonly title: string
-  readonly description: string
-}
-
-const CONTENT_TITLES: Readonly<
-  Record<BuilderContentId, readonly [triggerLabel: string, title: string]>
-> = Object.freeze({
-  form: ["Edit project", "Edit project"],
-  drilldown: ["Workspace settings", "Workspace settings"],
-  "command-panel": ["Open command palette", "Command palette"],
-  "alert-confirm": ["Delete project", "Delete project?"],
-  "faceted-filter": ["Filter status", "Filter by status"],
-  combobox: ["Choose framework", "Target framework"],
-  select: ["Choose framework", "Target framework"],
-  calendar: ["Pick date", "Pick a date"],
-  "calendar-range": ["Pick date range", "Pick date range"],
-  "date-field": ["Enter a date", "Enter a date"],
-  "time-field": ["Enter a time", "Enter a time"],
-  "date-picker": ["Pick a date", "Choose a date"],
-  "date-range-picker": ["Pick a date range", "Choose a stay"],
-  "time-picker": ["Pick time", "Meeting time"],
-  "time-range-picker": ["Pick time range", "Book focus block"],
-  "date-time-picker": [
-    "Pick date & time",
-    TEMPORAL_SPECS["date-time-picker"].title,
-  ],
-  "menu-list": ["Document actions", "Document actions"],
-  "nav-list": ["Navigation menu", "Workspace navigation"],
-  breadcrumb: ["Show collapsed breadcrumbs", "Navigate to"],
-  "bulk-actions": ["Bulk actions", "Selected documents"],
-  accordion: ["Workspace sections", "Workspace sections"],
-  tabs: ["Workspace tabs", "Workspace tabs"],
-  "card-list": ["View projects", "Projects"],
-  "data-table": ["Project table", "Projects table"],
-  "split-workbench": ["Project workbench", "Split workbench"],
-  navbar: ["Navbar preview", "Navbar preview"],
-  "scroll-progress": ["Scroll progress", "Scroll progress"],
-  "by-input": ["Input controls", "Input capability"],
-})
-
-export function getContentHeaderCopy(
-  contentId: BuilderContentId,
-): ContentHeaderCopy {
-  const [triggerLabel, title] = CONTENT_TITLES[contentId]
-  return {
-    triggerLabel,
-    title,
-    description: BUILDER_CONTENT_BY_ID[contentId].description,
-  }
+  const key = CONTENT_STATE_KEY[contentId]
+  return key ? summarizeStagedState(key, staged) : null
 }
 
 export function SharedMenuItems({

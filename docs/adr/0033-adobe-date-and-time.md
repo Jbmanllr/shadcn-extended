@@ -12,9 +12,7 @@ The pre-release replacement retires the time package, free-text parser, scroll c
 
 The user can enter the date or time first. A local date and a clock time can still name zero or two instants. Preserve both inputs until the zone, bounds and occurrence identify one instant. Resolve with the library's earlier and later policies, round-trip to detect gaps, and require an explicit offset when both instants remain eligible. The [date-time resolver](../../registry/shadcn/ui/pickers/datetime/date-time-picker-base.ts) only imports the date library.
 
-The [shared picker](../../registry/shadcn/ui/pickers/shared/temporal-picker.tsx) connects the existing Selection Commit and form foundations. A staged edit, half range or unresolved time stays out of the committed form value. Segment navigation and editing belong to React Aria. Keep the picker root above a changing Surface to preserve complete draft values.
-
-[Picker Shell](../../registry/shadcn/ui/pickers/shared/picker-shell.tsx) wraps the stock Popover for a trigger and content pair. An adaptive Surface owns its trigger and hosts the public Panel directly. This retires the internal `renderOverlay` callback from [ADR-0018](0018-adaptive-three-brick-architecture-and-surface-split-foundations.md).
+The [shared picker](../../registry/shadcn/ui/pickers/shared/temporal-picker.tsx) and its [session/form core](../../registry/shadcn/ui/pickers/shared/temporal-picker-core.tsx) own Selection Commit, committed-value form serialization, and the stock Popover trigger/content shell in one internal foundation. A staged edit, half range or unresolved time stays out of the committed form value. Segment navigation and editing belong to React Aria. Keep the picker root above a changing Surface to preserve complete draft values. An adaptive Surface owns its trigger and hosts the public Panel directly, retiring the internal `renderOverlay` callback from [ADR-0018](0018-adaptive-three-brick-architecture-and-surface-split-foundations.md).
 
 ## Scope
 

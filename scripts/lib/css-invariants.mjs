@@ -3,27 +3,23 @@ import path from "node:path"
 import ts from "typescript"
 
 import {
+  collectFileImports,
+  collectJsxProps,
   collectLexicalClassBranches,
   collectLexicalClassTextNodes,
   collectStringChunks,
-  getEffectiveClassTextForChunk,
-  getPaddingAxisSignature,
-  hasAnyAncestorInSet,
-  hasDocumentedOverflowReason,
-  hasHorizontalPadding,
-  hasVerticalPadding,
-} from "./css-invariants-ast.mjs"
-import {
-  collectSpreadObjects,
   getLineNumber,
-  isIdentifierShadowed,
-  isRegistryPath,
-  isRegistryUiPath,
+  hasAnyAncestorInSet,
   isStringChunkNode,
-  parseWithParents,
   resolveLexicalBindings,
   resolveLexicalPropertyName,
-  resolveStaticKeyExpr,
+  resolveLexicalReference,
+  unwrapEnclosingTypeWrappers,
+} from "./ast-inspector.mjs"
+import {
+  isRegistryPath,
+  isRegistryUiPath,
+  parseWithParents,
   ROOT_DIR,
   toPosixPath,
   unwrapTypeExpressions,
@@ -164,49 +160,15 @@ export function validateNoBaseUiDataSelectedVariant(
   }
 
   function visit(node) {
-    if (
-      ts.isStringLiteral(node) ||
-      ts.isNoSubstitutionTemplateLiteral(node) ||
-      ts.isTemplateHead(node) ||
-      ts.isTemplateMiddle(node) ||
-      ts.isTemplateTail(node)
-    ) {
+    if (isStringChunkNode(node)) {
       allStringChunks.push(node)
     } else if (
       ts.isJsxOpeningElement(node) ||
       ts.isJsxSelfClosingElement(node)
     ) {
-      for (const attr of node.attributes.properties) {
-        if (ts.isJsxAttribute(attr)) {
-          if (
-            attr.name.getText(sourceFile) === "className" &&
-            attr.initializer
-          ) {
-            if (ts.isStringLiteral(attr.initializer)) {
-              inspectClassExpr(attr.initializer, attr)
-            } else if (
-              ts.isJsxExpression(attr.initializer) &&
-              attr.initializer.expression
-            ) {
-              inspectClassExpr(attr.initializer.expression, attr)
-            }
-          }
-        } else if (ts.isJsxSpreadAttribute(attr)) {
-          for (const spreadObj of collectSpreadObjects(attr.expression)) {
-            for (const prop of spreadObj.properties) {
-              if (
-                ts.isShorthandPropertyAssignment(prop) &&
-                prop.name.text === "className"
-              ) {
-                inspectClassExpr(prop.name, attr)
-              } else if (
-                ts.isPropertyAssignment(prop) &&
-                resolveLexicalPropertyName(prop.name) === "className"
-              ) {
-                inspectClassExpr(prop.initializer, attr)
-              }
-            }
-          }
+      for (const prop of collectJsxProps(node, sourceFile)) {
+        if (prop.name === "className" && prop.value) {
+          inspectClassExpr(prop.value, prop.attrNode)
         }
       }
     }
@@ -245,34 +207,22 @@ export function validateNoOverlayShellDataSlotOverride(
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
       const tagName = node.tagName.getText(sourceFile)
       if (isOverlayShellTagName(tagName)) {
-        for (const attr of node.attributes.properties) {
-          if (
-            ts.isJsxAttribute(attr) &&
-            attr.name.getText(sourceFile) === "data-slot"
-          ) {
-            const line = getLineNumber(sourceFile, attr)
-            errors.push(
-              `[no-overlay-shell-data-slot-override] Passing data-slot directly on <${tagName}> is forbidden in ${relPosix}:${line} — it overwrites host data-slot="drawer-popup" and breaks [data-ending-style] close animations (shadcn-ui/ui#12665). Use data-<feature>-part="..." instead.`,
-            )
-          } else if (ts.isJsxSpreadAttribute(attr)) {
-            let spreadReported = false
-            for (const spreadObj of collectSpreadObjects(attr.expression)) {
-              for (const prop of spreadObj.properties) {
-                if (
-                  ts.isPropertyAssignment(prop) &&
-                  resolveLexicalPropertyName(prop.name) === "data-slot"
-                ) {
-                  if (!spreadReported) {
-                    spreadReported = true
-                    const line = getLineNumber(sourceFile, attr)
-                    errors.push(
-                      `[no-overlay-shell-data-slot-override] Passing data-slot via spread on <${tagName}> is forbidden in ${relPosix}:${line} — it overwrites host data-slot="drawer-popup" and breaks [data-ending-style] close animations (shadcn-ui/ui#12665). Use data-<feature>-part="..." instead.`,
-                    )
-                  }
-                }
-              }
-            }
+        const reportedSpreads = new Set()
+        for (const prop of collectJsxProps(node, sourceFile)) {
+          if (prop.name !== "data-slot") {
+            continue
           }
+          if (prop.isSpread) {
+            if (reportedSpreads.has(prop.attrNode)) {
+              continue
+            }
+            reportedSpreads.add(prop.attrNode)
+          }
+          const line = getLineNumber(sourceFile, prop.attrNode)
+          const via = prop.isSpread ? "via spread" : "directly"
+          errors.push(
+            `[no-overlay-shell-data-slot-override] Passing data-slot ${via} on <${tagName}> is forbidden in ${relPosix}:${line} — it overwrites host data-slot="drawer-popup" and breaks [data-ending-style] close animations (shadcn-ui/ui#12665). Use data-<feature>-part="..." instead.`,
+          )
         }
       }
     }
@@ -323,78 +273,41 @@ export function validateVerticalSeparatorAlignment(
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
       const tagName = node.tagName.getText(sourceFile)
       if (VERTICAL_SEPARATOR_TAG_NAMES.has(tagName)) {
-        let hasOrientation = false
-        let orientationExpr = null
-        let classNameExpr = null
+        let orientationCandidates = []
+        let classNameCandidates = []
 
-        for (const attr of node.attributes.properties) {
-          if (ts.isJsxAttribute(attr)) {
-            const attrName = attr.name.getText(sourceFile)
-            if (attrName === "orientation") {
-              hasOrientation = true
-              if (attr.initializer) {
-                if (ts.isStringLiteral(attr.initializer)) {
-                  orientationExpr = attr.initializer
-                } else if (
-                  ts.isJsxExpression(attr.initializer) &&
-                  attr.initializer.expression
-                ) {
-                  orientationExpr = attr.initializer.expression
-                } else {
-                  orientationExpr = null
-                }
-              } else {
-                orientationExpr = null
+        for (const prop of collectJsxProps(node, sourceFile)) {
+          if (prop.name === "orientation") {
+            orientationCandidates = prop.isConditional
+              ? [...orientationCandidates, prop.value]
+              : [prop.value]
+          } else if (prop.name === "className") {
+            if (prop.isConditional) {
+              if (prop.value) {
+                classNameCandidates.push(prop.value)
               }
-            } else if (attrName === "className" && attr.initializer) {
-              if (ts.isStringLiteral(attr.initializer)) {
-                classNameExpr = attr.initializer
-              } else if (
-                ts.isJsxExpression(attr.initializer) &&
-                attr.initializer.expression
-              ) {
-                classNameExpr = attr.initializer.expression
-              }
-            }
-          } else if (ts.isJsxSpreadAttribute(attr)) {
-            for (const spreadObj of collectSpreadObjects(attr.expression)) {
-              for (const prop of spreadObj.properties) {
-                if (ts.isShorthandPropertyAssignment(prop)) {
-                  if (prop.name.text === "orientation") {
-                    hasOrientation = true
-                    orientationExpr = prop.name
-                  } else if (prop.name.text === "className") {
-                    classNameExpr = prop.name
-                  }
-                } else if (ts.isPropertyAssignment(prop)) {
-                  const propName = resolveLexicalPropertyName(prop.name)
-                  if (propName === "orientation") {
-                    hasOrientation = true
-                    orientationExpr = prop.initializer
-                  } else if (propName === "className") {
-                    classNameExpr = prop.initializer
-                  }
-                }
-              }
+            } else {
+              classNameCandidates = prop.value ? [prop.value] : []
             }
           }
         }
 
-        if (
-          hasOrientation &&
-          classNameExpr &&
-          !isStaticallyHorizontalOrientation(orientationExpr)
-        ) {
-          const branches = collectLexicalClassBranches(
-            classNameExpr,
-            undefined,
-            new Set(),
-            branchOptions,
-          )
-          const hasUnalignedFixedHeight = branches.some(
-            (branch) =>
-              FIXED_HEIGHT_CLASS_RE.test(branch.text) &&
-              !VERTICAL_SEPARATOR_CENTER_RE.test(branch.text),
+        const mayBeVertical = orientationCandidates.some(
+          (expr) => !isStaticallyHorizontalOrientation(expr),
+        )
+        if (mayBeVertical && classNameCandidates.length > 0) {
+          const hasUnalignedFixedHeight = classNameCandidates.some(
+            (classNameExpr) =>
+              collectLexicalClassBranches(
+                classNameExpr,
+                undefined,
+                new Set(),
+                branchOptions,
+              ).some(
+                (branch) =>
+                  FIXED_HEIGHT_CLASS_RE.test(branch.text) &&
+                  !VERTICAL_SEPARATOR_CENTER_RE.test(branch.text),
+              ),
           )
 
           if (hasUnalignedFixedHeight) {
@@ -411,6 +324,204 @@ export function validateVerticalSeparatorAlignment(
 
   visit(sourceFile)
   return errors
+}
+
+const ZERO_CSS_LENGTH_RE =
+  /^[+-]?(?:0+(?:\.0+)?|\.0+)(?:px|rem|em|ex|ch|lh|rlh|vw|vh|vmin|vmax|vi|vb|svw|svh|lvw|lvh|dvw|dvh|cqw|cqh|cqi|cqb|cqmin|cqmax|cm|mm|q|in|pt|pc|%)?$/i
+
+const PADDING_TOKEN_RE = /^(p|px|py|pl|pr|ps|pe|pt|pb)-(.+)$/
+
+function isNonZeroSpaceTokenValue(value) {
+  if (!value) {
+    return false
+  }
+  if (value === "px") {
+    return true
+  }
+  if (/^(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)$/.test(value)) {
+    return true
+  }
+  if (value.startsWith("[") && value.endsWith("]")) {
+    const inner = value.slice(1, -1).trim()
+    if (inner.length === 0 || ZERO_CSS_LENGTH_RE.test(inner)) {
+      return false
+    }
+    if (/^[a-z-]+:/i.test(inner)) {
+      const afterType = inner.slice(inner.indexOf(":") + 1).trim()
+      if (ZERO_CSS_LENGTH_RE.test(afterType)) {
+        return false
+      }
+    }
+    return true
+  }
+  if (value.startsWith("(") && value.endsWith(")")) {
+    return value.slice(1, -1).trim().length > 0
+  }
+  return false
+}
+
+function getPaddingAxisSignature(classText) {
+  let h = 0
+  let v = 0
+  let l = 0
+  let r = 0
+  let s = 0
+  let e = 0
+  let t = 0
+  let b = 0
+  for (const token of classText.split(/\s+/)) {
+    const match = PADDING_TOKEN_RE.exec(token)
+    if (!match || !isNonZeroSpaceTokenValue(match[2])) {
+      continue
+    }
+    switch (match[1]) {
+      case "p":
+        h = 1
+        v = 1
+        break
+      case "px":
+        h = 1
+        break
+      case "py":
+        v = 1
+        break
+      case "pl":
+        l = 1
+        break
+      case "pr":
+        r = 1
+        break
+      case "ps":
+        s = 1
+        break
+      case "pe":
+        e = 1
+        break
+      case "pt":
+        t = 1
+        break
+      case "pb":
+        b = 1
+        break
+    }
+  }
+  return `${h}${l}${r}${s}${e}:${v}${t}${b}`
+}
+
+export function hasHorizontalPadding(classText) {
+  const [horiz] = getPaddingAxisSignature(classText).split(":")
+  return (
+    horiz[0] === "1" ||
+    (horiz[1] === "1" && horiz[2] === "1") ||
+    (horiz[3] === "1" && horiz[4] === "1")
+  )
+}
+
+export function hasVerticalPadding(classText) {
+  const [, vert] = getPaddingAxisSignature(classText).split(":")
+  return vert[0] === "1" || (vert[1] === "1" && vert[2] === "1")
+}
+
+function hasOverflowCommentNearLine(lines, oneBasedLine, commentRe) {
+  const idx = oneBasedLine - 1
+  if (idx < 0 || idx >= lines.length) {
+    return false
+  }
+  if (commentRe.test(lines[idx])) {
+    return true
+  }
+  for (let i = idx - 1; i >= 0; i -= 1) {
+    const trimmed = lines[i].trim()
+    if (commentRe.test(trimmed)) {
+      return true
+    }
+    if (
+      !trimmed.startsWith("//") &&
+      !trimmed.startsWith("/*") &&
+      !trimmed.startsWith("*")
+    ) {
+      break
+    }
+  }
+  return false
+}
+
+function hasDocumentedOverflowReason(node, sourceFile, lines, commentRe) {
+  const candidateLines = new Set([getLineNumber(sourceFile, node)])
+  let current = node.parent
+  while (current) {
+    if (
+      ts.isJsxAttribute(current) ||
+      ts.isJsxOpeningElement(current) ||
+      ts.isJsxSelfClosingElement(current) ||
+      ts.isVariableStatement(current) ||
+      ts.isPropertyAssignment(current)
+    ) {
+      candidateLines.add(getLineNumber(sourceFile, current))
+      if (ts.isVariableStatement(current)) {
+        break
+      }
+    }
+    current = current.parent
+  }
+
+  for (const line of candidateLines) {
+    if (hasOverflowCommentNearLine(lines, line, commentRe)) {
+      return true
+    }
+  }
+  return false
+}
+
+function extractStaticTemplateText(expr) {
+  if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) {
+    return expr.text
+  }
+  if (ts.isTemplateExpression(expr)) {
+    return [
+      expr.head.text,
+      ...expr.templateSpans.map((span) => span.literal.text),
+    ].join(" ")
+  }
+  return null
+}
+
+function getEffectiveClassTextForChunk(chunk) {
+  let expr = chunk
+  if (
+    (ts.isTemplateHead(chunk) ||
+      ts.isTemplateMiddle(chunk) ||
+      ts.isTemplateTail(chunk)) &&
+    chunk.parent
+  ) {
+    expr = ts.isTemplateSpan(chunk.parent) ? chunk.parent.parent : chunk.parent
+  }
+
+  const baseText = extractStaticTemplateText(expr) ?? chunk.text
+  const argNode = unwrapEnclosingTypeWrappers(expr)
+
+  if (
+    argNode.parent &&
+    ts.isCallExpression(argNode.parent) &&
+    ts.isIdentifier(argNode.parent.expression) &&
+    argNode.parent.expression.text === "cn"
+  ) {
+    const parts = [baseText]
+    for (const sibling of argNode.parent.arguments) {
+      if (sibling === argNode) {
+        continue
+      }
+      const staticSibling = extractStaticTemplateText(
+        unwrapTypeExpressions(sibling),
+      )
+      if (staticSibling !== null) {
+        parts.push(staticSibling)
+      }
+    }
+    return parts.join(" ")
+  }
+
+  return baseText
 }
 
 function verticalOverflowError(text, matchedClass, location) {
@@ -832,91 +943,38 @@ function isGuardedByCondition(rawExpr, guardedIdentifiers) {
   )
 }
 
-function collectMergePropsImportBindings(sourceFile) {
-  const mergePropsNames = new Set(["mergeProps"])
-  const mergePropsNNames = new Set(["mergePropsN"])
-  const mergePropsNamespaces = new Set()
-
-  for (const stmt of sourceFile.statements) {
-    if (
-      !ts.isImportDeclaration(stmt) ||
-      !ts.isStringLiteralLike(stmt.moduleSpecifier) ||
-      stmt.moduleSpecifier.text !== "@base-ui/react/merge-props"
-    ) {
-      continue
-    }
-    const clause = stmt.importClause
-    if (!clause || clause.isTypeOnly || !clause.namedBindings) {
-      continue
-    }
-    if (ts.isNamespaceImport(clause.namedBindings)) {
-      mergePropsNamespaces.add(clause.namedBindings.name.text)
-    } else if (ts.isNamedImports(clause.namedBindings)) {
-      for (const spec of clause.namedBindings.elements) {
-        if (spec.isTypeOnly) {
-          continue
-        }
-        const importedName = spec.propertyName
-          ? spec.propertyName.text
-          : spec.name.text
-        if (importedName === "mergeProps") {
-          mergePropsNames.add(spec.name.text)
-        } else if (importedName === "mergePropsN") {
-          mergePropsNNames.add(spec.name.text)
-        }
-      }
-    }
-  }
-
-  return { mergePropsNames, mergePropsNNames, mergePropsNamespaces }
-}
-
-function classifyMergePropsCallee(rawCallee, bindings) {
-  const callee = unwrapTypeExpressions(rawCallee)
-  if (!callee) {
+function classifyMergePropsCallee(rawCallee, imports) {
+  const ref = resolveLexicalReference(rawCallee, imports)
+  if (!ref) {
     return null
   }
-  if (ts.isIdentifier(callee)) {
-    if (isIdentifierShadowed(callee.text, callee, { ignoreImports: true })) {
-      return null
+  const { root, path: propPath } = ref
+  if (propPath.length === 0) {
+    if (
+      root.kind === "import-named" &&
+      root.module === "@base-ui/react/merge-props" &&
+      (root.importedName === "mergeProps" ||
+        root.importedName === "mergePropsN")
+    ) {
+      return root.importedName
     }
-    if (bindings.mergePropsNames.has(callee.text)) {
-      return "mergeProps"
-    }
-    if (bindings.mergePropsNNames.has(callee.text)) {
-      return "mergePropsN"
+    if (
+      root.kind === "global" &&
+      (root.name === "mergeProps" || root.name === "mergePropsN")
+    ) {
+      return root.name
     }
     return null
   }
-  if (ts.isPropertyAccessExpression(callee)) {
-    const obj = unwrapTypeExpressions(callee.expression)
-    if (
-      obj &&
-      ts.isIdentifier(obj) &&
-      bindings.mergePropsNamespaces.has(obj.text) &&
-      !isIdentifierShadowed(obj.text, obj, { ignoreImports: true })
-    ) {
-      if (callee.name.text === "mergeProps") {
-        return "mergeProps"
-      }
-      if (callee.name.text === "mergePropsN") {
-        return "mergePropsN"
-      }
-    }
-    return null
-  }
-  if (ts.isElementAccessExpression(callee)) {
-    const obj = unwrapTypeExpressions(callee.expression)
-    const prop = resolveStaticKeyExpr(callee.argumentExpression)
-    if (
-      obj &&
-      ts.isIdentifier(obj) &&
-      bindings.mergePropsNamespaces.has(obj.text) &&
-      !isIdentifierShadowed(obj.text, obj, { ignoreImports: true }) &&
-      (prop === "mergeProps" || prop === "mergePropsN")
-    ) {
-      return prop
-    }
+  if (
+    propPath.length === 1 &&
+    (propPath[0] === "mergeProps" || propPath[0] === "mergePropsN") &&
+    (root.kind === "import-namespace" ||
+      root.kind === "import-default" ||
+      root.kind === "import-equals") &&
+    root.module === "@base-ui/react/merge-props"
+  ) {
+    return propPath[0]
   }
   return null
 }
@@ -932,7 +990,7 @@ export function validateNoMergePropsUndefinedKeys(
   }
 
   const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
-  const bindings = collectMergePropsImportBindings(sourceFile)
+  const imports = collectFileImports(sourceFile)
   const reportedProps = new Set()
   const errors = []
 
@@ -1053,7 +1111,7 @@ export function validateNoMergePropsUndefinedKeys(
 
   function visit(node) {
     if (ts.isCallExpression(node)) {
-      const kind = classifyMergePropsCallee(node.expression, bindings)
+      const kind = classifyMergePropsCallee(node.expression, imports)
       if (kind === "mergeProps") {
         for (const arg of node.arguments) {
           inspectMergePropsExpr(arg)
@@ -1146,44 +1204,11 @@ export function validatePickerZoneNoInsetOverride(
         PICKER_FOOTER_OR_LIST_TAG_RE.test(tagName)
       const classSources = []
 
-      for (const attr of node.attributes.properties) {
-        if (ts.isJsxAttribute(attr)) {
-          const attrName = attr.name.getText(sourceFile)
-          if (attrName === "data-picker-zone") {
-            isPickerZone = true
-          } else if (attrName === "className" && attr.initializer) {
-            if (ts.isStringLiteral(attr.initializer)) {
-              classSources.push({ expr: attr.initializer, reportNode: attr })
-            } else if (
-              ts.isJsxExpression(attr.initializer) &&
-              attr.initializer.expression
-            ) {
-              classSources.push({
-                expr: attr.initializer.expression,
-                reportNode: attr,
-              })
-            }
-          }
-        } else if (ts.isJsxSpreadAttribute(attr)) {
-          for (const spreadObj of collectSpreadObjects(attr.expression)) {
-            for (const prop of spreadObj.properties) {
-              if (ts.isShorthandPropertyAssignment(prop)) {
-                if (prop.name.text === "className") {
-                  classSources.push({ expr: prop.name, reportNode: attr })
-                }
-              } else if (ts.isPropertyAssignment(prop)) {
-                const propName = resolveLexicalPropertyName(prop.name)
-                if (propName === "data-picker-zone") {
-                  isPickerZone = true
-                } else if (propName === "className") {
-                  classSources.push({
-                    expr: prop.initializer,
-                    reportNode: attr,
-                  })
-                }
-              }
-            }
-          }
+      for (const prop of collectJsxProps(node, sourceFile)) {
+        if (prop.name === "data-picker-zone") {
+          isPickerZone = true
+        } else if (prop.name === "className" && prop.value) {
+          classSources.push({ expr: prop.value, reportNode: prop.attrNode })
         }
       }
 

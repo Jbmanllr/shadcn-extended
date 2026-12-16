@@ -1,4 +1,5 @@
 import { Time } from "@internationalized/date"
+import { BUILDER_CONTENT_BY_ID } from "./adaptive-builder-catalog"
 
 export type TemporalContentId =
   | "date-picker"
@@ -44,13 +45,14 @@ export function temporalAttributes(kind: TemporalContentId) {
 }
 
 function pickerSpec(
+  id: TemporalContentId,
   prefix: string,
-  title: string,
   placeholder: string,
   triggerW: string,
   parts: string,
   body: readonly string[],
 ) {
+  const { title } = BUILDER_CONTENT_BY_ID[id].overlay
   return {
     prefix,
     title,
@@ -68,16 +70,16 @@ function pickerSpec(
 
 export const TEMPORAL_SPECS = {
   "date-picker": pickerSpec(
+    "date-picker",
     "DatePicker",
-    "Choose a date",
     "Pick a date",
     "w-48",
     "Field Calendar",
     ['    <DatePickerField aria-label="Date" />', "    <DatePickerCalendar />"],
   ),
   "date-range-picker": pickerSpec(
+    "date-range-picker",
     "DateRangePicker",
-    "Choose a stay",
     "Pick a date range",
     "w-64",
     "Field Calendar",
@@ -88,8 +90,8 @@ export const TEMPORAL_SPECS = {
     ],
   ),
   "time-picker": pickerSpec(
+    "time-picker",
     "TimePicker",
-    "Meeting time",
     "Pick a time",
     "w-44",
     "Field Slots",
@@ -99,8 +101,8 @@ export const TEMPORAL_SPECS = {
     ],
   ),
   "time-range-picker": pickerSpec(
+    "time-range-picker",
     "TimeRangePicker",
-    "Focus block",
     "Pick a time range",
     "w-56",
     "Field Slots",
@@ -112,8 +114,8 @@ export const TEMPORAL_SPECS = {
     ],
   ),
   "date-time-picker": pickerSpec(
+    "date-time-picker",
     "DateTimePicker",
-    "Schedule event",
     "Pick date & time",
     "w-60",
     "Calendar TimeField TimeSlots Occurrence",

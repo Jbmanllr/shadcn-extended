@@ -21,7 +21,8 @@ import {
 import {
   findForbiddenThemeSelectorsInManifestCss,
   findForbiddenThemeTokensInManifestCss,
-} from "./lib/css-invariants-ast.mjs"
+  indexStylesheetRules,
+} from "./lib/css-syntax.mjs"
 import {
   readOverlayManifests,
   validateSplitSurfaceCssGovernance,
@@ -1272,12 +1273,17 @@ export function runRegistryInvariants() {
     }
   }
 
+  const indexedIndexCss =
+    typeof indexCssSource === "string"
+      ? indexStylesheetRules(indexCssSource, { matchMode: "strict" })
+      : undefined
+
   errors.push(
     ...validateSplitSurfaceCssGovernance({
       ...readOverlayManifests((relPath) =>
         loadedManifestByRelPath.get(relPath),
       ),
-      indexCssSource,
+      indexCssSource: indexedIndexCss,
     }),
   )
 
@@ -1292,9 +1298,9 @@ export function runRegistryInvariants() {
     ),
   )
   errors.push(...validateManifestDepSpecifierConsistency(loadedManifestEntries))
-  if (typeof indexCssSource === "string") {
+  if (indexedIndexCss !== undefined) {
     errors.push(
-      ...validateManifestCssMirrorSync(loadedManifestEntries, indexCssSource),
+      ...validateManifestCssMirrorSync(loadedManifestEntries, indexedIndexCss),
     )
   } else {
     errors.push(

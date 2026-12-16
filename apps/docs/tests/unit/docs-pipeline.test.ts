@@ -25,13 +25,14 @@ import {
 import { REGISTRY_SOURCES } from "../../src/.generated/sources"
 import { createMockHttp } from "./infra/mock-http"
 import { makeTempDir } from "./infra/temp-directory"
-import { handleDevLlmsRequest } from "../../src/build/dev-llms-middleware"
 import {
-  emitLlmsArtifacts,
+  handleDevLlmsRequest,
+  llmsArtifacts,
   type LlmsDocPageLike,
   type LlmsSourceLike,
   renderDocPageMarkdown,
-} from "../../src/build/emit-llms"
+  renderLlmsFullTxt,
+} from "../../src/build/llms-artifacts"
 import {
   assertNoUnexpandedCustomTags,
   findUnexpandedCustomTags,
@@ -694,7 +695,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
   })
 
   it("throws build-time errors on missing preview demos, missing component sources, invalid install targets, and invalid related slugs while allowing standalone hooks", async () => {
-    expect(CATALOG_ITEMS).toHaveLength(97)
+    expect(CATALOG_ITEMS).toHaveLength(93)
     expect(Object.keys(CATALOG_COMPONENTS_BY_NAME)).toHaveLength(28)
 
     const plugin = remarkExpandMdx({
@@ -730,7 +731,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
 
     for (const nonDemoName of [
       "use-responsive-surface",
-      "selection-commit",
+      "temporal-picker",
       "responsive-engine",
     ]) {
       await expect(
@@ -1047,7 +1048,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
       catalog: [],
     }))
 
-    const emitResult = await emitLlmsArtifacts({
+    const emitResult = await llmsArtifacts.emitStatic({
       buildDirectory: tempDir,
       source: fakeSource,
       siteConfig: {
@@ -1120,6 +1121,50 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
     )
     await handleDevLlmsRequest(missingReq, missingRes, next, options)
     expect(missingRes.statusCode).toBe(404)
+
+    const recipeIndexMd = await fsPromises.readFile(
+      path.join(clientDir, "recipes.md"),
+      "utf8",
+    )
+    for (const [url, body] of [
+      ["/recipes.md", recipeIndexMd],
+      ["/recipes/edit-profile.md", recipeMd],
+    ] as const) {
+      const { req, res, getResult } = createMockHttp(url)
+      await handleDevLlmsRequest(req, res, next, options)
+      expect(res.statusCode).toBe(200)
+      expect(getResult().headers.get("content-type")).toBe(
+        "text/markdown; charset=utf-8",
+      )
+      expect(getResult().headers.get("cache-control")).toBe("no-cache")
+      expect(getResult().body?.toString("utf8")).toBe(body)
+    }
+
+    const pageReadCounts = new Map<string, number>()
+    const countedPages: LlmsDocPageLike[] = pages.map((page) => ({
+      ...page,
+      data: {
+        ...page.data,
+        getText: async (type: "raw" | "processed") => {
+          pageReadCounts.set(page.url, (pageReadCounts.get(page.url) ?? 0) + 1)
+          return page.data.getText(type)
+        },
+      },
+    }))
+    const countedSource = {
+      ...fakeSource,
+      getPages: () => countedPages,
+      getNodePage: (node: PageTree.Item) =>
+        countedPages.find((page) => page.url === node.url),
+    } as unknown as LlmsSourceLike
+
+    const directFullTxt = await renderLlmsFullTxt(countedSource, {
+      siteUrl: "https://ui.shadcn-extended.dev",
+    })
+    expect(directFullTxt).toBe(llmsFullTxt)
+    expect(pageReadCounts.get("/docs")).toBe(1)
+    expect(pageReadCounts.get("/docs/guides/installation")).toBe(1)
+    expect(pageReadCounts.get("/docs/components/alert-drawer")).toBe(1)
   })
 
   it("expands all 5 allowlisted custom tags inside real fumadocs-mdx remarkPostprocess / includeProcessedMarkdown", async () => {

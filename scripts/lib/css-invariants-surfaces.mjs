@@ -1,4 +1,9 @@
-import { extractCssRuleBlocks, stripCssComments } from "./css-syntax.mjs"
+import {
+  collectManifestCssSelectors,
+  flattenManifestCss,
+  indexStylesheetRules,
+  isStylesheetRuleIndex,
+} from "./css-syntax.mjs"
 import { normalizeRegistryDependencyName } from "./registry-scan.mjs"
 
 const NON_MODAL_SHEET_HAS_RULE_RE =
@@ -7,8 +12,7 @@ const NON_MODAL_DIALOG_HAS_RULE_RE =
   /\[data-slot=["']dialog-overlay["']\]:has\(\s*~\s*\[data-slot=["']dialog-content["']\]\[data-non-modal\]\s*\)/
 const FORBIDDEN_ADJACENT_NON_MODAL_HAS_RE =
   /\[data-slot=["'](?:sheet|dialog)-overlay["']\]:has\(\s*\+/
-const CSS_DISPLAY_NONE_DECL_RE =
-  /(?:^|;)\s*display\s*:\s*none(?:\s*!\s*important)?\s*(?:;|$)/i
+const DISPLAY_NONE_VALUE_RE = /^none(?:\s+!important)?$/i
 
 const DRAWER_ENDING_STYLE_RULE_RE =
   /\[data-slot=["']drawer-popup["']\]\[data-ending-style\]/
@@ -28,53 +32,41 @@ const ADAPTIVE_SWAPPED_STARTING_RE =
 const SHARED_OVERLAY_DUPLICATE_SELECTOR_RE =
   /\[data-slot=["'](?:dialog|sheet)-(?:overlay|content|close)["']\]|\[data-adaptive-swapped\]/
 
-function collectCssSelectors(cssObj) {
-  if (!cssObj || typeof cssObj !== "object" || Array.isArray(cssObj)) {
-    return []
-  }
-  const selectors = []
-  for (const [key, value] of Object.entries(cssObj)) {
-    if (!value || typeof value !== "object" || Array.isArray(value)) {
-      continue
-    }
-    const trimmed = key.trim()
-    if (trimmed.startsWith("@")) {
-      selectors.push(...collectCssSelectors(value))
-      continue
-    }
-    selectors.push(trimmed)
-    selectors.push(...collectCssSelectors(value))
-  }
-  return selectors
-}
-
 function validateIndexCssNonModalHasRules(
   indexCssSource,
   indexCssPath,
   errors,
 ) {
-  if (typeof indexCssSource !== "string") {
+  if (
+    typeof indexCssSource !== "string" &&
+    !isStylesheetRuleIndex(indexCssSource)
+  ) {
     errors.push(
       `[non-modal-has-css-sync] Missing required stylesheet ${indexCssPath}.`,
     )
     return
   }
-  const strippedIndexCss = stripCssComments(indexCssSource)
-  if (FORBIDDEN_ADJACENT_NON_MODAL_HAS_RE.test(strippedIndexCss)) {
+  const index = indexStylesheetRules(indexCssSource, { matchMode: "strict" })
+  if (FORBIDDEN_ADJACENT_NON_MODAL_HAS_RE.test(index.strippedCss)) {
     errors.push(
       `[non-modal-has-css-sync] ${indexCssPath} uses adjacent sibling '+' in non-modal :has() selector — MUST use general sibling '~'.`,
     )
   }
   let hasIndexSheetRule = false
   let hasIndexDialogRule = false
-  for (const { prelude, directDecls, atRules } of extractCssRuleBlocks(
-    strippedIndexCss,
-  )) {
-    if (atRules.length > 0 || !CSS_DISPLAY_NONE_DECL_RE.test(directDecls)) {
+  for (const entry of index.entries.values()) {
+    if (
+      entry.atRules.length > 0 ||
+      !DISPLAY_NONE_VALUE_RE.test(entry.declarations.get("display") ?? "")
+    ) {
       continue
     }
-    if (NON_MODAL_SHEET_HAS_RULE_RE.test(prelude)) hasIndexSheetRule = true
-    if (NON_MODAL_DIALOG_HAS_RULE_RE.test(prelude)) hasIndexDialogRule = true
+    if (NON_MODAL_SHEET_HAS_RULE_RE.test(entry.selector)) {
+      hasIndexSheetRule = true
+    }
+    if (NON_MODAL_DIALOG_HAS_RULE_RE.test(entry.selector)) {
+      hasIndexDialogRule = true
+    }
   }
   if (!hasIndexSheetRule || !hasIndexDialogRule) {
     errors.push(
@@ -83,101 +75,56 @@ function validateIndexCssNonModalHasRules(
   }
 }
 
-function hasManifestCoarseCloseTargetRule(cssObj, selectorRe) {
-  if (!cssObj || typeof cssObj !== "object") {
-    return false
-  }
-  for (const [key, value] of Object.entries(cssObj)) {
-    if (
-      !COARSE_MEDIA_QUERY_RE.test(key.trim()) ||
-      !value ||
-      typeof value !== "object"
-    ) {
-      continue
-    }
-    for (const [selector, decls] of Object.entries(value)) {
-      if (
-        selectorRe.test(selector) &&
-        decls &&
-        typeof decls === "object" &&
-        decls["min-width"] === "2.75rem" &&
-        decls["min-height"] === "2.75rem"
-      ) {
-        return true
-      }
-    }
-  }
-  return false
+function hasManifestCoarseCloseTargetRule(rules, selectorRe) {
+  return rules.some(
+    (rule) =>
+      rule.atRules.length === 1 &&
+      COARSE_MEDIA_QUERY_RE.test(rule.atRules[0]) &&
+      selectorRe.test(rule.rawSelector) &&
+      rule.declarations.get("min-width") === "2.75rem" &&
+      rule.declarations.get("min-height") === "2.75rem",
+  )
 }
 
-function hasManifestReducedMotionRule(cssObj, selectorRe) {
-  if (!cssObj || typeof cssObj !== "object") {
-    return false
-  }
-  for (const [key, value] of Object.entries(cssObj)) {
-    if (
-      !REDUCED_MOTION_MEDIA_QUERY_RE.test(key.trim()) ||
-      !value ||
-      typeof value !== "object"
-    ) {
-      continue
-    }
-    for (const [selector, decls] of Object.entries(value)) {
-      if (
-        selectorRe.test(selector) &&
-        decls &&
-        typeof decls === "object" &&
-        decls.animation === "none" &&
-        decls["animation-duration"] === "0s" &&
-        decls.transition === "none" &&
-        decls["transition-duration"] === "0s"
-      ) {
-        return true
-      }
-    }
-  }
-  return false
+function hasManifestReducedMotionRule(rules, selectorRe) {
+  return rules.some(
+    (rule) =>
+      rule.atRules.length === 1 &&
+      REDUCED_MOTION_MEDIA_QUERY_RE.test(rule.atRules[0]) &&
+      selectorRe.test(rule.rawSelector) &&
+      rule.declarations.get("animation") === "none" &&
+      rule.declarations.get("animation-duration") === "0s" &&
+      rule.declarations.get("transition") === "none" &&
+      rule.declarations.get("transition-duration") === "0s",
+  )
 }
 
-function hasManifestDrawerEndingStyleFix(cssObj) {
-  if (!cssObj || typeof cssObj !== "object") {
-    return false
-  }
-  for (const [selector, decls] of Object.entries(cssObj)) {
-    if (
-      DRAWER_ENDING_STYLE_RULE_RE.test(selector) &&
-      decls &&
-      typeof decls === "object" &&
-      typeof decls["transition-property"] === "string" &&
-      decls["transition-property"].replace(/\s+/g, " ").trim() ===
-        "transform, opacity, filter"
-    ) {
-      return true
-    }
-  }
-  return false
+function hasManifestDrawerEndingStyleFix(rules) {
+  return rules.some(
+    (rule) =>
+      rule.atRules.length === 0 &&
+      DRAWER_ENDING_STYLE_RULE_RE.test(rule.rawSelector) &&
+      rule.declarations.get("transition-property") ===
+        "transform, opacity, filter",
+  )
 }
 
-function hasManifestAdaptiveSwappedRule(cssObj) {
-  if (!cssObj || typeof cssObj !== "object") {
-    return false
-  }
+function hasManifestAdaptiveSwappedRule(rules) {
   let hasOpen = false
   let hasStartingStyle = false
-  for (const [selector, decls] of Object.entries(cssObj)) {
+  for (const rule of rules) {
     if (
-      !decls ||
-      typeof decls !== "object" ||
-      decls.animation !== "none" ||
-      decls["animation-duration"] !== "0s" ||
-      decls["transition-duration"] !== "0s"
+      rule.atRules.length !== 0 ||
+      rule.declarations.get("animation") !== "none" ||
+      rule.declarations.get("animation-duration") !== "0s" ||
+      rule.declarations.get("transition-duration") !== "0s"
     ) {
       continue
     }
-    if (ADAPTIVE_SWAPPED_OPEN_RE.test(selector)) {
+    if (ADAPTIVE_SWAPPED_OPEN_RE.test(rule.rawSelector)) {
       hasOpen = true
     }
-    if (ADAPTIVE_SWAPPED_STARTING_RE.test(selector)) {
+    if (ADAPTIVE_SWAPPED_STARTING_RE.test(rule.rawSelector)) {
       hasStartingStyle = true
     }
   }
@@ -213,24 +160,28 @@ function validateAdaptiveOverlayCssManifest(
     )
   }
 
-  const cssEntries =
-    adaptiveOverlayCssManifest.css &&
-    typeof adaptiveOverlayCssManifest.css === "object"
-      ? Object.entries(adaptiveOverlayCssManifest.css)
-      : []
-  let hasDialogHasRule = false
-  let hasSheetHasRule = false
-  for (const [selector, decls] of cssEntries) {
+  for (const selector of collectManifestCssSelectors(
+    adaptiveOverlayCssManifest.css,
+  )) {
     if (FORBIDDEN_ADJACENT_NON_MODAL_HAS_RE.test(selector)) {
       errors.push(
         `[non-modal-has-css-sync] ${adaptiveOverlayCssManifestPath} uses adjacent sibling '+' in "${selector}" — MUST use general sibling '~' to cross Base UI FloatingFocusManager <FocusGuard> spans.`,
       )
     }
-    if (decls && typeof decls === "object" && decls.display === "none") {
-      if (NON_MODAL_DIALOG_HAS_RULE_RE.test(selector)) {
+  }
+
+  const rules = flattenManifestCss(adaptiveOverlayCssManifest.css)
+  let hasDialogHasRule = false
+  let hasSheetHasRule = false
+  for (const rule of rules) {
+    if (
+      rule.atRules.length === 0 &&
+      rule.declarations.get("display") === "none"
+    ) {
+      if (NON_MODAL_DIALOG_HAS_RULE_RE.test(rule.rawSelector)) {
         hasDialogHasRule = true
       }
-      if (NON_MODAL_SHEET_HAS_RULE_RE.test(selector)) {
+      if (NON_MODAL_SHEET_HAS_RULE_RE.test(rule.rawSelector)) {
         hasSheetHasRule = true
       }
     }
@@ -245,37 +196,22 @@ function validateAdaptiveOverlayCssManifest(
       `[non-modal-has-css-sync] ${adaptiveOverlayCssManifestPath} "css" must hide [data-slot="sheet-overlay"] via :has(~ [data-slot="sheet-content"][data-non-modal]) { display: none }.`,
     )
   }
-  if (
-    !hasManifestCoarseCloseTargetRule(
-      adaptiveOverlayCssManifest.css,
-      DIALOG_CLOSE_AFTER_RE,
-    )
-  ) {
+  if (!hasManifestCoarseCloseTargetRule(rules, DIALOG_CLOSE_AFTER_RE)) {
     errors.push(
       `[split-surface-css-governance] ${adaptiveOverlayCssManifestPath} "css" must define @media (any-pointer: coarse) 44x44px (2.75rem) ::after hit target on [data-slot="dialog-content"] > [data-slot="dialog-close"].`,
     )
   }
-  if (
-    !hasManifestCoarseCloseTargetRule(
-      adaptiveOverlayCssManifest.css,
-      SHEET_CLOSE_AFTER_RE,
-    )
-  ) {
+  if (!hasManifestCoarseCloseTargetRule(rules, SHEET_CLOSE_AFTER_RE)) {
     errors.push(
       `[split-surface-css-governance] ${adaptiveOverlayCssManifestPath} "css" must define @media (any-pointer: coarse) 44x44px (2.75rem) ::after hit target on [data-slot="sheet-content"] > [data-slot="sheet-close"].`,
     )
   }
-  if (
-    !hasManifestReducedMotionRule(
-      adaptiveOverlayCssManifest.css,
-      DIALOG_OVERLAY_SLOT_RE,
-    )
-  ) {
+  if (!hasManifestReducedMotionRule(rules, DIALOG_OVERLAY_SLOT_RE)) {
     errors.push(
       `[split-surface-css-governance] ${adaptiveOverlayCssManifestPath} "css" must disable animations/transitions on [data-slot="dialog-overlay"] under @media (prefers-reduced-motion: reduce).`,
     )
   }
-  if (!hasManifestAdaptiveSwappedRule(adaptiveOverlayCssManifest.css)) {
+  if (!hasManifestAdaptiveSwappedRule(rules)) {
     errors.push(
       `[split-surface-css-governance] ${adaptiveOverlayCssManifestPath} "css" must define anti-flash [data-adaptive-swapped][data-open] and [data-adaptive-swapped][data-starting-style] suppression rules.`,
     )
@@ -343,13 +279,14 @@ export function validateSplitSurfaceCssGovernance({
       )
     }
 
-    if (!hasManifestDrawerEndingStyleFix(drawerKeyboardShellManifest.css)) {
+    const drawerRules = flattenManifestCss(drawerKeyboardShellManifest.css)
+    if (!hasManifestDrawerEndingStyleFix(drawerRules)) {
       errors.push(
         `[split-surface-css-governance] ${drawerKeyboardShellManifestPath} "css" must define [data-slot="drawer-popup"][data-ending-style] { transition-property: transform, opacity, filter } (Chromium #12665).`,
       )
     }
 
-    for (const selector of collectCssSelectors(
+    for (const selector of collectManifestCssSelectors(
       drawerKeyboardShellManifest.css,
     )) {
       if (FORBIDDEN_ADJACENT_NON_MODAL_HAS_RE.test(selector)) {
@@ -373,17 +310,15 @@ export function validateSplitSurfaceCssGovernance({
       `[split-surface-css-governance] Missing required surface manifest ${alertDrawerOverlayManifestPath}.`,
     )
   } else {
+    const alertRules = flattenManifestCss(alertDrawerOverlayManifest.css)
     if (
-      !hasManifestReducedMotionRule(
-        alertDrawerOverlayManifest.css,
-        ALERT_DIALOG_OVERLAY_SLOT_RE,
-      )
+      !hasManifestReducedMotionRule(alertRules, ALERT_DIALOG_OVERLAY_SLOT_RE)
     ) {
       errors.push(
         `[split-surface-css-governance] ${alertDrawerOverlayManifestPath} "css" must disable animations/transitions on [data-slot="alert-dialog-overlay"] under @media (prefers-reduced-motion: reduce).`,
       )
     }
-    if (!hasManifestAdaptiveSwappedRule(alertDrawerOverlayManifest.css)) {
+    if (!hasManifestAdaptiveSwappedRule(alertRules)) {
       errors.push(
         `[split-surface-css-governance] ${alertDrawerOverlayManifestPath} "css" must define anti-flash [data-adaptive-swapped][data-open] and [data-adaptive-swapped][data-starting-style] suppression rules.`,
       )

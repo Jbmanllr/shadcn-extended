@@ -1,16 +1,27 @@
 // @vitest-environment jsdom
-import { act, useState, type ReactNode } from "react"
+import {
+  act,
+  useLayoutEffect,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react"
 import { afterEach, assert, describe, expect, it, vi } from "vitest"
 
 import {
   FacetedFilter,
+  FacetedFilterContent,
   FacetedFilterDescription,
   FacetedFilterInline,
   FacetedFilterInput,
   FacetedFilterItem,
   FacetedFilterList,
   FacetedFilterLoadMore,
+  FacetedFilterSelectAll,
   FacetedFilterTrigger,
+  FacetedFilterTriggerBadges,
+  FacetedFilterTriggerClear,
+  FacetedFilterTriggerGroup,
   FacetedFilterViewport,
   createFacetItems,
   useFacetedFilter,
@@ -21,10 +32,11 @@ import {
 } from "@/components/ui/shadcn-extended/faceted-filter"
 import {
   FacetedFilterCore,
-  useFacetedFilterBridge,
+  useFacetedFilterActions,
   type FacetedFilterCoreProps,
+  type FacetedFilterInternalActions,
 } from "@/components/ui/shadcn-extended/faceted-filter-core"
-import type { FacetedFilterInternalBridge } from "@/lib/faceted-filter-helpers"
+import { createFacetedFilterNavigator } from "@/components/ui/shadcn-extended/faceted-filter-navigator"
 
 import { createTestRoot } from "../../../setup/react-client"
 
@@ -160,6 +172,489 @@ describe("FacetedFilter core & trigger hardening (Slice 4A)", () => {
     expect(onValueChange).toHaveBeenCalledWith(["a", "c"])
   })
 
+  it("keeps same-tick clearCommitted() idempotent and allows same-tick toggle() -> clearCommitted() in uncontrolled mode", async () => {
+    // 1. Same-tick double click on FacetedFilterTriggerClear emits only one [] commit
+    const onTriggerClearChange = vi.fn()
+    const triggerRoot = createTestRoot()
+    await triggerRoot.render(
+      <FacetedFilter
+        title="Status"
+        items={ITEMS}
+        defaultValue={["a"]}
+        onValueChange={onTriggerClearChange}
+      >
+        <FacetedFilterTriggerGroup>
+          <FacetedFilterTrigger />
+          <FacetedFilterTriggerClear />
+        </FacetedFilterTriggerGroup>
+      </FacetedFilter>,
+    )
+
+    const clearBtn = triggerRoot.container.querySelector<HTMLButtonElement>(
+      '[data-slot="faceted-filter-trigger-clear"]',
+    )
+    assert(clearBtn)
+    await act(async () => {
+      clearBtn.click()
+      clearBtn.click()
+    })
+    expect(onTriggerClearChange).toHaveBeenCalledTimes(1)
+    expect(onTriggerClearChange).toHaveBeenCalledWith([])
+    expect(
+      triggerRoot.container.querySelector(
+        '[data-slot="faceted-filter-trigger-clear"]',
+      ),
+    ).toBeNull()
+
+    // 2. Same-tick toggle("a") -> clearCommitted() in uncontrolled mode starting empty
+    const onCoreChange = vi.fn()
+    let latestCtx: FacetedFilterContextValue | null = null
+    let latestActions: FacetedFilterInternalActions | null = null
+
+    function CoreProbe() {
+      latestCtx = useFacetedFilter()
+      latestActions = useFacetedFilterActions()
+      return null
+    }
+
+    const coreRoot = createTestRoot()
+    await coreRoot.render(
+      <FacetedFilterCore
+        selectionMode="multiple"
+        items={ITEMS}
+        defaultValue={[]}
+        onValueChange={onCoreChange}
+        open
+      >
+        <CoreProbe />
+      </FacetedFilterCore>,
+    )
+
+    expect(latestCtx!.state.committedValues).toEqual([])
+    await act(async () => {
+      latestCtx!.actions.toggle("a")
+      latestActions!.clearCommitted()
+    })
+    expect(latestCtx!.state.values).toEqual([])
+    expect(latestCtx!.state.committedValues).toEqual([])
+    expect(onCoreChange.mock.calls).toEqual([[["a"]], [[]]])
+  })
+
+  it("prevents torn reads during Render 1 and child useLayoutEffect across async items resolution, controlled open+value, and selectionMode+value switches", async () => {
+    // 1. Async items resolution: collection, resolveItem, resolveLabel, and TriggerBadges agree on Render 1 and child useLayoutEffect
+    interface AsyncObs {
+      readonly phase: "render" | "layout"
+      readonly hasInCollection: boolean
+      readonly resolvedItemLabel: string | undefined
+      readonly resolvedLabel: string
+      readonly badgeText: string | null
+    }
+    const asyncObservations: AsyncObs[] = []
+    const asyncRoot = createTestRoot()
+
+    function AsyncProbe() {
+      const { meta } = useFacetedFilter()
+      const hasInCollection = meta.collection?.has("u-42") ?? false
+      const resolvedItemLabel = meta.resolveItem("u-42")?.label
+      const resolvedLabel = meta.resolveLabel("u-42")
+      asyncObservations.push({
+        phase: "render",
+        hasInCollection,
+        resolvedItemLabel,
+        resolvedLabel,
+        badgeText: null,
+      })
+      useLayoutEffect(() => {
+        const badgesEl = asyncRoot.container.querySelector(
+          '[data-slot="faceted-filter-trigger-badges"]',
+        )
+        asyncObservations.push({
+          phase: "layout",
+          hasInCollection,
+          resolvedItemLabel,
+          resolvedLabel,
+          badgeText: badgesEl?.textContent ?? null,
+        })
+      })
+      return null
+    }
+
+    function AsyncHarness({
+      items,
+    }: {
+      readonly items: readonly FacetOption[]
+    }) {
+      return (
+        <FacetedFilter title="Assignees" items={items} value={["u-42"]} open>
+          <FacetedFilterTrigger />
+          <FacetedFilterContent>
+            <AsyncProbe />
+            <FacetedFilterList>
+              {(item) => (
+                <FacetedFilterItem key={item.value} value={item.value}>
+                  {item.label}
+                </FacetedFilterItem>
+              )}
+            </FacetedFilterList>
+          </FacetedFilterContent>
+        </FacetedFilter>
+      )
+    }
+
+    await asyncRoot.render(<AsyncHarness items={[]} />)
+    asyncObservations.length = 0
+    await asyncRoot.render(
+      <AsyncHarness items={[{ value: "u-42", label: "Ada Lovelace" }]} />,
+    )
+
+    expect(asyncObservations.length).toBeGreaterThanOrEqual(2)
+    for (const obs of asyncObservations) {
+      if (obs.hasInCollection) {
+        expect(obs.resolvedItemLabel).toBe("Ada Lovelace")
+        expect(obs.resolvedLabel).toBe("Ada Lovelace")
+        if (obs.phase === "layout") {
+          expect(obs.badgeText).toBe("Ada Lovelace")
+        }
+      }
+    }
+    await asyncRoot.unmount()
+
+    // 2. Controlled open + value simultaneous update: Render 1 & child useLayoutEffect see new values, SelectAll, Combobox selection, and TriggerBadges synchronously
+    interface OpenValueObs {
+      readonly phase: "render" | "layout"
+      readonly open: boolean
+      readonly values: readonly string[]
+      readonly committedValues: readonly string[]
+      readonly count: number
+      readonly isEmpty: boolean
+      readonly canClear: boolean
+      readonly selectAllIndeterminate: boolean
+      readonly itemASelected: string | null
+      readonly badgeText: string | null
+    }
+    const openValueObservations: OpenValueObs[] = []
+    const openValueRoot = createTestRoot()
+
+    function OpenValueProbe() {
+      const { state } = useFacetedFilter()
+      openValueObservations.push({
+        phase: "render",
+        open: state.open,
+        values: state.values,
+        committedValues: state.committedValues,
+        count: state.count,
+        isEmpty: state.isEmpty,
+        canClear: state.canClear,
+        selectAllIndeterminate: false,
+        itemASelected: null,
+        badgeText: null,
+      })
+      useLayoutEffect(() => {
+        const selectAllEl = document.querySelector(
+          '[data-slot="faceted-filter-select-all"]',
+        )
+        const itemA = document.querySelector(
+          '[role="option"][data-label="Alpha"]',
+        )
+        const badgesEl = openValueRoot.container.querySelector(
+          '[data-slot="faceted-filter-trigger-badges"]',
+        )
+        openValueObservations.push({
+          phase: "layout",
+          open: state.open,
+          values: state.values,
+          committedValues: state.committedValues,
+          count: state.count,
+          isEmpty: state.isEmpty,
+          canClear: state.canClear,
+          selectAllIndeterminate:
+            selectAllEl?.hasAttribute("data-indeterminate") ?? false,
+          itemASelected: itemA?.getAttribute("aria-selected") ?? null,
+          badgeText: badgesEl?.textContent ?? null,
+        })
+      })
+      return null
+    }
+
+    function OpenValueHarness({
+      open,
+      value,
+    }: {
+      readonly open: boolean
+      readonly value: readonly string[]
+    }) {
+      return (
+        <FacetedFilter
+          title="Status"
+          items={ITEMS}
+          open={open}
+          value={value}
+          onValueChange={() => {}}
+        >
+          <FacetedFilterTrigger />
+          <FacetedFilterContent>
+            <OpenValueProbe />
+            <FacetedFilterSelectAll />
+            <FacetedFilterList>
+              {(item) => (
+                <FacetedFilterItem key={item.value} value={item.value}>
+                  {item.label}
+                </FacetedFilterItem>
+              )}
+            </FacetedFilterList>
+          </FacetedFilterContent>
+        </FacetedFilter>
+      )
+    }
+
+    await openValueRoot.render(<OpenValueHarness open={false} value={[]} />)
+    openValueObservations.length = 0
+    await openValueRoot.render(<OpenValueHarness open value={["a", "b"]} />)
+
+    const openObs = openValueObservations.filter((obs) => obs.open)
+    expect(openObs.length).toBeGreaterThanOrEqual(2)
+    for (const obs of openObs) {
+      expect(obs.values).toEqual(["a", "b"])
+      expect(obs.committedValues).toEqual(["a", "b"])
+      expect(obs.count).toBe(2)
+      expect(obs.isEmpty).toBe(false)
+      expect(obs.canClear).toBe(true)
+      if (obs.phase === "layout") {
+        expect(obs.selectAllIndeterminate).toBe(true)
+        expect(obs.itemASelected).toBe("true")
+        expect(obs.badgeText).toBe("AlphaBeta")
+      }
+    }
+    await openValueRoot.unmount()
+
+    // 3. selectionMode + value + minSelection simultaneous switch:
+    //    no torn reads in useFacetedFilter / TriggerBadges / SelectAll, and FacetedFilterItem never mixes new selectionMode with stale store lock
+    interface ModeSwitchObs {
+      readonly phase: "render" | "layout"
+      readonly selectionMode: "single" | "multiple"
+      readonly values: readonly string[]
+      readonly committedValues: readonly string[]
+      readonly badgeText: string | null
+      readonly itemADataDisabled: boolean
+      readonly itemAAriaDisabled: string | null
+      readonly itemALocked: string | null
+    }
+    const modeObservations: ModeSwitchObs[] = []
+    const modeRoot = createTestRoot()
+
+    function ModeSwitchProbe() {
+      const { state } = useFacetedFilter()
+      modeObservations.push({
+        phase: "render",
+        selectionMode: state.selectionMode,
+        values: state.values,
+        committedValues: state.committedValues,
+        badgeText: null,
+        itemADataDisabled: false,
+        itemAAriaDisabled: null,
+        itemALocked: null,
+      })
+      useLayoutEffect(() => {
+        const badgesEl = modeRoot.container.querySelector(
+          '[data-slot="faceted-filter-trigger-badges"]',
+        )
+        const itemA = modeRoot.container.querySelector(
+          '[role="option"][data-label="Alpha"]',
+        )
+        modeObservations.push({
+          phase: "layout",
+          selectionMode: state.selectionMode,
+          values: state.values,
+          committedValues: state.committedValues,
+          badgeText: badgesEl?.textContent ?? null,
+          itemADataDisabled: itemA?.hasAttribute("data-disabled") ?? false,
+          itemAAriaDisabled: itemA?.getAttribute("aria-disabled") ?? null,
+          itemALocked: itemA?.getAttribute("data-selection-locked") ?? null,
+        })
+      })
+      return null
+    }
+
+    type ModeHarnessProps =
+      | {
+          readonly selectionMode: "single"
+          readonly minSelection: 0 | 1
+          readonly value: string | null
+        }
+      | {
+          readonly selectionMode: "multiple"
+          readonly minSelection: number
+          readonly value: readonly string[]
+        }
+
+    function ModeHarness(props: ModeHarnessProps) {
+      const content = (
+        <>
+          <FacetedFilterTriggerBadges />
+          <ModeSwitchProbe />
+          <FacetedFilterSelectAll />
+          <FacetedFilterList>
+            {(item) => (
+              <FacetedFilterItem key={item.value} value={item.value}>
+                {item.label}
+              </FacetedFilterItem>
+            )}
+          </FacetedFilterList>
+        </>
+      )
+      if (props.selectionMode === "single") {
+        return (
+          <FacetedFilterInline
+            title="Mode"
+            items={ITEMS}
+            selectionMode="single"
+            minSelection={props.minSelection}
+            value={props.value}
+            onValueChange={() => {}}
+          >
+            {content}
+          </FacetedFilterInline>
+        )
+      }
+      return (
+        <FacetedFilterInline
+          title="Mode"
+          items={ITEMS}
+          selectionMode="multiple"
+          minSelection={props.minSelection}
+          value={props.value}
+          onValueChange={() => {}}
+        >
+          {content}
+        </FacetedFilterInline>
+      )
+    }
+
+    // Start in single mode min=1 value="a": DOM emits data-selection-locked="min" + aria-disabled="true" without data-disabled
+    await modeRoot.render(
+      <ModeHarness selectionMode="single" minSelection={1} value="a" />,
+    )
+    const settledSingle = modeObservations
+      .filter((obs) => obs.phase === "layout")
+      .at(-1)!
+    expect(settledSingle.itemALocked).toBe("min")
+    expect(settledSingle.itemAAriaDisabled).toBe("true")
+    expect(settledSingle.itemADataDisabled).toBe(false)
+
+    // Switch single (min=1, "a") -> multiple (min=0, ["a", "b"]):
+    // "a" must NEVER flash data-disabled on Render 1, and context + badges must agree on ["a", "b"]
+    modeObservations.length = 0
+    await modeRoot.render(
+      <ModeHarness
+        selectionMode="multiple"
+        minSelection={0}
+        value={["a", "b"]}
+      />,
+    )
+    expect(modeObservations.length).toBeGreaterThanOrEqual(2)
+    for (const obs of modeObservations) {
+      expect(obs.selectionMode).toBe("multiple")
+      expect(obs.values).toEqual(["a", "b"])
+      expect(obs.committedValues).toEqual(["a", "b"])
+      if (obs.phase === "layout") {
+        expect(obs.badgeText).toBe("AlphaBeta")
+        expect(obs.itemADataDisabled).toBe(false)
+      }
+    }
+
+    // Switch multiple (min=1, ["a"]) -> single (min=0, "b"):
+    // "a" must NEVER emit hybrid (aria-disabled="true" without data-disabled) on Render 1,
+    // and context + badges must agree on ["b"] ("Beta")
+    await modeRoot.render(
+      <ModeHarness selectionMode="multiple" minSelection={1} value={["a"]} />,
+    )
+    modeObservations.length = 0
+    await modeRoot.render(
+      <ModeHarness selectionMode="single" minSelection={0} value="b" />,
+    )
+    expect(modeObservations.length).toBeGreaterThanOrEqual(2)
+    for (const obs of modeObservations) {
+      expect(obs.selectionMode).toBe("single")
+      expect(obs.values).toEqual(["b"])
+      expect(obs.committedValues).toEqual(["b"])
+      if (obs.phase === "layout") {
+        expect(obs.badgeText).toBe("Beta")
+        // Either still cleanly disabled from previous multiple snapshot OR completely unlocked — never single-min hybrid!
+        if (obs.itemAAriaDisabled === "true") {
+          expect(obs.itemADataDisabled).toBe(true)
+        }
+      }
+    }
+    // After layout sync settles, "a" is completely unlocked in single min=0 mode.
+    const settledItemA = modeRoot.container.querySelector(
+      '[role="option"][data-label="Alpha"]',
+    )
+    expect(settledItemA?.hasAttribute("data-disabled")).toBe(false)
+    expect(settledItemA?.getAttribute("aria-disabled")).toBeNull()
+    expect(settledItemA?.getAttribute("data-selection-locked")).toBeNull()
+    await modeRoot.unmount()
+  })
+
+  it("preserves Trigger and unaffected Item re-render isolation when toggling selection", async () => {
+    let triggerRenders = 0
+    let itemCRenders = 0
+    let latestActions: FacetedFilterContextValue["actions"] | null = null
+
+    function ActionCapture() {
+      latestActions = useFacetedFilter().actions
+      return null
+    }
+
+    const renderTrigger: ComponentProps<
+      typeof FacetedFilterTrigger
+    >["render"] = (props) => {
+      triggerRenders += 1
+      return <button type="button" {...props} />
+    }
+    const renderItemC: ComponentProps<typeof FacetedFilterItem>["render"] = (
+      props,
+    ) => {
+      itemCRenders += 1
+      return <div {...props} />
+    }
+
+    const root = createTestRoot()
+    await root.render(
+      <FacetedFilter title="Status" items={ITEMS} defaultValue={["a"]} open>
+        <FacetedFilterTrigger render={renderTrigger}>
+          <span>Status</span>
+          <FacetedFilterTriggerBadges />
+        </FacetedFilterTrigger>
+        <FacetedFilterContent>
+          <ActionCapture />
+          <FacetedFilterList>
+            <FacetedFilterItem value="a">Alpha</FacetedFilterItem>
+            <FacetedFilterItem value="b">Beta</FacetedFilterItem>
+            <FacetedFilterItem value="c" render={renderItemC}>
+              Gamma
+            </FacetedFilterItem>
+          </FacetedFilterList>
+        </FacetedFilterContent>
+      </FacetedFilter>,
+    )
+
+    const triggerBefore = triggerRenders
+    const itemCBefore = itemCRenders
+
+    // Toggling "b" keeps hasCommittedSelection=true and item "c" lock=undefined
+    await act(async () => {
+      latestActions!.toggle("b")
+    })
+
+    expect(
+      root.container.querySelector(
+        '[data-slot="faceted-filter-trigger-badges"]',
+      )?.textContent,
+    ).toBe("AlphaBeta")
+    expect(triggerRenders).toBe(triggerBefore)
+    expect(itemCRenders).toBe(itemCBefore)
+  })
+
   it("syncs custom function-form render id on FacetedFilterDescription without sticky feedback loops (astra:F27)", async () => {
     const observedPropsIds: Array<string | undefined> = []
     let setCustomIdMode: ((next: boolean) => void) | null = null
@@ -210,19 +705,34 @@ describe("FacetedFilter keyboard isolation, virtual sync & pagination hardening 
   it("handles Home/End on searchless virtualized list and calls preventBaseUIHandler on virtual keydown for list and input (neon:F5, astra:F7)", async () => {
     const scrollToIndex = vi.fn()
     const keyDown =
-      vi.fn<(event: { readonly baseUIHandlerPrevented?: boolean }) => void>()
-    let capturedBridge: FacetedFilterInternalBridge | null = null
+      vi.fn<
+        (event: {
+          readonly key?: string
+          readonly baseUIHandlerPrevented?: boolean
+        }) => void
+      >()
 
-    function VirtualHarness({ withInput }: { readonly withInput: boolean }) {
+    function VirtualHarness({
+      withInput,
+      mountIndexZero = false,
+    }: {
+      readonly withInput: boolean
+      readonly mountIndexZero?: boolean
+    }) {
       return (
         <FacetedFilterInline title="Status" items={ITEMS} virtualized>
-          <VirtualBody withInput={withInput} />
+          <VirtualBody withInput={withInput} mountIndexZero={mountIndexZero} />
         </FacetedFilterInline>
       )
     }
 
-    function VirtualBody({ withInput }: { readonly withInput: boolean }) {
-      capturedBridge = useFacetedFilterBridge()
+    function VirtualBody({
+      withInput,
+      mountIndexZero,
+    }: {
+      readonly withInput: boolean
+      readonly mountIndexZero: boolean
+    }) {
       useFacetedFilterVirtualSync({
         leafCount: 100,
         scrollToIndex,
@@ -231,6 +741,11 @@ describe("FacetedFilter keyboard isolation, virtual sync & pagination hardening 
         <>
           {withInput ? <FacetedFilterInput onKeyDown={keyDown} /> : null}
           <FacetedFilterList onKeyDown={keyDown}>
+            {mountIndexZero ? (
+              <FacetedFilterItem value="b" index={0}>
+                Beta
+              </FacetedFilterItem>
+            ) : null}
             <FacetedFilterItem value="a" index={50}>
               Alpha
             </FacetedFilterItem>
@@ -245,7 +760,6 @@ describe("FacetedFilter keyboard isolation, virtual sync & pagination hardening 
       '[data-slot="faceted-filter-list"]',
     )
     assert(listEl)
-    const syncSpy = vi.spyOn(capturedBridge!, "syncActiveIndex")
 
     async function navigate(target: Element, key: string) {
       keyDown.mockClear()
@@ -258,18 +772,39 @@ describe("FacetedFilter keyboard isolation, virtual sync & pagination hardening 
         target.dispatchEvent(event)
       })
       expect(event.defaultPrevented).toBe(true)
-      expect(keyDown).toHaveBeenCalledOnce()
-      expect(keyDown.mock.lastCall?.[0].baseUIHandlerPrevented).toBe(true)
+      const matchingKeyCalls = keyDown.mock.calls.filter(
+        ([received]) => received.key === key,
+      )
+      expect(matchingKeyCalls).toHaveLength(1)
+      expect(matchingKeyCalls[0]?.[0].baseUIHandlerPrevented).toBe(true)
     }
 
+    // Target index 0 is not mounted yet: Home scrolls to 0 without falling back to row 50
+    const row50 = listEl.querySelector<HTMLElement>(
+      '[role="option"][data-faceted-filter-index="50"]',
+    )
+    assert(row50)
+    const row50Moves = vi.fn()
+    row50.addEventListener("mousemove", row50Moves)
     await navigate(listEl, "Home")
     expect(scrollToIndex).toHaveBeenCalledWith(0, "start")
-    expect(syncSpy).toHaveBeenCalledWith(
-      0,
-      expect.objectContaining({ exactIndex: true }),
+    expect(row50Moves).not.toHaveBeenCalled()
+
+    // Once row 0 mounts, Home jumps and highlights exact row 0
+    await root.render(<VirtualHarness withInput={false} mountIndexZero />)
+    const row0 = listEl.querySelector<HTMLElement>(
+      '[role="option"][data-faceted-filter-index="0"]',
     )
+    assert(row0)
+    const row0Moves = vi.fn()
+    row0.addEventListener("mousemove", row0Moves)
+    await navigate(listEl, "Home")
+    expect(scrollToIndex).toHaveBeenLastCalledWith(0, "start")
+    expect(row0Moves).toHaveBeenCalledTimes(1)
+    expect(row50Moves).not.toHaveBeenCalled()
+
     await navigate(listEl, "End")
-    expect(scrollToIndex).toHaveBeenCalledWith(99, "end")
+    expect(scrollToIndex).toHaveBeenLastCalledWith(99, "end")
 
     await root.render(<VirtualHarness withInput />)
     const input = root.container.querySelector("input")
@@ -428,5 +963,195 @@ describe("FacetedFilter keyboard isolation, virtual sync & pagination hardening 
 
     expect(document.activeElement).toBe(inputEl)
     expect(document.activeElement).not.toBe(listEl)
+  })
+})
+
+describe("createFacetedFilterNavigator indexed/virtualized sync guard (astra:F13, astra:F7)", () => {
+  function mountOption(
+    list: HTMLDivElement,
+    {
+      index,
+      label,
+      highlighted = false,
+    }: {
+      readonly index?: number
+      readonly label?: string
+      readonly highlighted?: boolean
+    } = {},
+  ) {
+    const option = document.createElement("div")
+    option.setAttribute("role", "option")
+    if (index !== undefined) {
+      option.setAttribute("data-faceted-filter-index", String(index))
+    }
+    if (label !== undefined) {
+      option.setAttribute("data-label", label)
+      option.textContent = label
+    }
+    if (highlighted) {
+      option.setAttribute("data-highlighted", "")
+    }
+    const moves: string[] = []
+    option.addEventListener("mousemove", () => {
+      moves.push("mousemove")
+      option.setAttribute("data-highlighted", "")
+    })
+    const scrollIntoView = vi.fn()
+    option.scrollIntoView = scrollIntoView
+    list.append(option)
+    return { option, moves, scrollIntoView }
+  }
+
+  it("never falls back to positional option 0 when virtualized or indexed options are mounted and target row has not mounted yet", () => {
+    const rafCallbacks: FrameRequestCallback[] = []
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      rafCallbacks.push(cb)
+      return rafCallbacks.length
+    })
+    vi.stubGlobal("cancelAnimationFrame", vi.fn())
+
+    const host = document.createElement("div")
+    const list = document.createElement("div")
+    host.append(list)
+    document.body.append(host)
+
+    try {
+      const navigator = createFacetedFilterNavigator({
+        hasRegisteredInput: () => false,
+      })
+      navigator.attachList(list)
+
+      const opt100 = mountOption(list, { index: 100, highlighted: true })
+      mountOption(list, { index: 101 })
+
+      // Case 1: virtual adapter attached, target index 0 not mounted yet
+      const scrollToIndex = vi.fn()
+      const detachVirtual = navigator.attachVirtualAdapter({
+        getLeafItems: () => [],
+        getLeafCount: () => 200,
+        getInputValue: () => "",
+        getPageSize: () => undefined,
+        getEstimateItemHeight: () => 32,
+        scrollToIndex,
+      })
+      navigator.jumpToLeafIndex(0)
+      expect(scrollToIndex).toHaveBeenCalledWith(0, "auto")
+      expect(opt100.moves).toEqual([])
+      expect(opt100.scrollIntoView).not.toHaveBeenCalled()
+
+      // Case 2: even without virtual adapter, indexed options disable positional fallback
+      detachVirtual()
+      navigator.jumpToLeafIndex(0)
+      expect(opt100.moves).toEqual([])
+      expect(opt100.scrollIntoView).not.toHaveBeenCalled()
+
+      // Case 3: once target row 0 mounts, jumpToLeafIndex highlights row 0 cleanly
+      const opt0 = mountOption(list, { index: 0 })
+      navigator.jumpToLeafIndex(0)
+      expect(opt0.moves).toEqual(["mousemove"])
+      expect(opt100.moves).toEqual([])
+
+      // Case 4: non-indexed non-virtualized custom list retains positional fallback
+      list.replaceChildren()
+      const plainOpt0 = mountOption(list, { label: "Alpha" })
+      const plainOpt1 = mountOption(list, { label: "Beta" })
+      navigator.jumpToLeafIndex(1)
+      expect(plainOpt1.moves).toEqual(["mousemove"])
+      expect(plainOpt1.scrollIntoView).toHaveBeenCalledTimes(1)
+      navigator.jumpToLeafIndex(0)
+      expect(plainOpt0.moves).toEqual(["mousemove"])
+      expect(plainOpt0.scrollIntoView).toHaveBeenCalledTimes(1)
+      navigator.cancelPendingJump()
+    } finally {
+      host.remove()
+    }
+  })
+
+  it("enforces exactIndex matching and activeIndex agreement across rAF retries until Base UI emits matching highlight (astra:F7)", () => {
+    const rafCallbacks: FrameRequestCallback[] = []
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      rafCallbacks.push(cb)
+      return rafCallbacks.length
+    })
+    vi.stubGlobal("cancelAnimationFrame", vi.fn())
+
+    const host = document.createElement("div")
+    const list = document.createElement("div")
+    host.append(list)
+    document.body.append(host)
+
+    try {
+      const navigator = createFacetedFilterNavigator({
+        hasRegisteredInput: () => false,
+      })
+      navigator.attachList(list)
+
+      // Even without a virtual adapter and with non-indexed DOM options,
+      // exactIndex: true must reject positional fallback.
+      const plainOpt0 = mountOption(list, { highlighted: true })
+      navigator.jumpToLeafIndex(0, { exactIndex: true })
+      expect(plainOpt0.moves).toEqual([])
+      expect(rafCallbacks.length).toBe(1)
+
+      // When activeIndex is currently 100 and row 0 mounts with stale data-highlighted
+      // (before Base UI emits highlight for index 0), exactIndex must keep retrying
+      // until emitHighlight updates activeIndex to 0.
+      list.replaceChildren()
+      rafCallbacks.length = 0
+      navigator.emitHighlight("item-100", { reason: "keyboard", index: 100 })
+      const opt0 = mountOption(list, { index: 0, highlighted: true })
+      navigator.jumpToLeafIndex(0, { exactIndex: true })
+      expect(opt0.moves).toEqual(["mousemove"])
+      expect(rafCallbacks.length).toBe(1)
+
+      navigator.emitHighlight("item-0", { reason: "keyboard", index: 0 })
+      rafCallbacks.shift()!(16)
+      expect(opt0.moves).toEqual(["mousemove", "mousemove"])
+      expect(rafCallbacks.length).toBe(0)
+    } finally {
+      host.remove()
+    }
+  })
+
+  it("routes searchless typeahead across both DOM options and attached virtual adapters", () => {
+    const host = document.createElement("div")
+    const list = document.createElement("div")
+    host.append(list)
+    document.body.append(host)
+
+    try {
+      const navigator = createFacetedFilterNavigator({
+        hasRegisteredInput: () => false,
+      })
+      navigator.attachList(list)
+
+      const alpha = mountOption(list, { label: "Alpha", highlighted: true })
+      const beta = mountOption(list, { label: "Beta" })
+      const startsWith = (label: string, query: string) =>
+        label.toLowerCase().startsWith(query.toLowerCase())
+
+      expect(navigator.handleSearchlessTypeahead("be", startsWith)).toBe(true)
+      expect(beta.moves).toEqual(["mousemove"])
+      expect(beta.scrollIntoView).toHaveBeenCalledTimes(1)
+      expect(alpha.moves).toEqual([])
+
+      const scrollToIndex = vi.fn()
+      const detach = navigator.attachVirtualAdapter({
+        getLeafItems: () => [
+          { value: "a", label: "Alpha" },
+          { value: "g", label: "Gamma" },
+        ],
+        getLeafCount: () => 2,
+        getInputValue: () => "",
+        getPageSize: () => undefined,
+        getEstimateItemHeight: () => 32,
+        scrollToIndex,
+      })
+      expect(navigator.handleSearchlessTypeahead("ga", startsWith)).toBe(true)
+      expect(scrollToIndex).toHaveBeenCalledWith(1, "auto")
+      detach()
+    } finally {
+      host.remove()
+    }
   })
 })

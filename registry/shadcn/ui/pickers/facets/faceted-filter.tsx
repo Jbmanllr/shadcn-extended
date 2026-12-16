@@ -25,19 +25,34 @@ import {
   FacetedFilterCore,
   useFacetedFilter,
   useFacetedFilterActions,
-  useFacetedFilterBridge,
   useFacetedFilterHasTitle,
   useFacetedFilterMeta,
+  useFacetedFilterNavigator,
   useFacetedFilterQueryState,
   useFacetedFilterSelection,
-  useFacetedFilterSelectionFlag,
+  useFacetedFilterSelectionSelector,
   useFacetedFilterState,
   useFacetedFilterTitleId,
   type FacetedFilterActions,
   type FacetedFilterCoreActions,
   type FacetedFilterOpenChangeDetails,
+  type FacetedFilterSelectionSnapshot,
   type FacetedFilterSharedProps,
 } from "@/components/ui/shadcn-extended/faceted-filter-core"
+import {
+  extractFacetLeafItems,
+  resolveFacetContentAriaProps,
+  type FacetedFilterContextValue,
+  type FacetedFilterPublicActions,
+  type FacetedFilterPublicMeta,
+  type FacetedFilterPublicState,
+  type FacetedFilterSelectedOrder,
+  type FacetedFilterSelectionLimitEvent,
+  type FacetedFilterSelectionLimitReason,
+  type FacetedFilterSelectionMode,
+  type FacetedFilterSurfaceKind,
+  type FacetedFilterVirtualScrollAlign,
+} from "@/components/ui/shadcn-extended/faceted-filter-model"
 import {
   FacetedFilterClear,
   FacetedFilterCollection,
@@ -87,22 +102,6 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import { Separator } from "@/components/ui/separator"
-import {
-  extractFacetLeafItems,
-  findCyclicTypeaheadMatchIndex,
-  resolveFacetContentAriaProps,
-  scheduleFacetSyncFrames,
-  type FacetedFilterContextValue,
-  type FacetedFilterPublicActions,
-  type FacetedFilterPublicMeta,
-  type FacetedFilterPublicState,
-  type FacetedFilterSelectedOrder,
-  type FacetedFilterSelectionLimitEvent,
-  type FacetedFilterSelectionLimitReason,
-  type FacetedFilterSelectionMode,
-  type FacetedFilterSurfaceKind,
-  type FacetedFilterVirtualScrollAlign,
-} from "@/lib/faceted-filter-helpers"
 import {
   useIsomorphicLayoutEffect,
   useSyncedFallbackRender,
@@ -214,12 +213,11 @@ const PLUS_CIRCLE_ICON = (
   <PlusCircleIcon aria-hidden="true" data-icon="inline-start" />
 )
 const CLEAR_ICON = <XIcon aria-hidden="true" />
-const selectCanClearCommitted = (snapshot: {
-  readonly canClearCommitted: boolean
-}) => snapshot.canClearCommitted
-const selectHasCommittedSelection = (snapshot: {
-  readonly committedValues: readonly string[]
-}) => snapshot.committedValues.length > 0
+const selectCanClearCommitted = (snapshot: FacetedFilterSelectionSnapshot) =>
+  snapshot.canClearCommitted
+const selectHasCommittedSelection = (
+  snapshot: FacetedFilterSelectionSnapshot,
+) => snapshot.committedValues.length > 0
 
 type ButtonClickEvent = Parameters<
   NonNullable<ComponentProps<typeof Button>["onClick"]>
@@ -651,7 +649,7 @@ export function FacetedFilterTriggerClear({
   ...props
 }: FacetedFilterTriggerClearProps) {
   const state = useFacetedFilterState()
-  const canClearCommitted = useFacetedFilterSelectionFlag(
+  const canClearCommitted = useFacetedFilterSelectionSelector(
     selectCanClearCommitted,
   )
   const actions = useFacetedFilterActions()
@@ -829,7 +827,9 @@ export function FacetedFilterTrigger({
   ...props
 }: FacetedFilterTriggerProps) {
   const state = useFacetedFilterState()
-  const isActive = useFacetedFilterSelectionFlag(selectHasCommittedSelection)
+  const isActive = useFacetedFilterSelectionSelector(
+    selectHasCommittedSelection,
+  )
 
   const resolvedDisabled = Boolean(disabledProp) || state.disabled
 
@@ -910,11 +910,11 @@ export function FacetedFilterContent({
 }: FacetedFilterContentProps) {
   const state = useFacetedFilterState()
   const hasTitle = useFacetedFilterHasTitle()
-  const meta = useFacetedFilterMeta()
+  const navigator = useFacetedFilterNavigator()
 
   const defaultInitialFocus = useCallback(
-    () => meta.getInitialFocusTarget() ?? true,
-    [meta],
+    () => navigator.getInitialFocusTarget() ?? true,
+    [navigator],
   )
 
   const contentAriaProps = resolveFacetContentAriaProps({
@@ -1169,7 +1169,6 @@ export function FacetedFilterClose(props: FacetedFilterCloseProps) {
 }
 
 const DEFAULT_VIRTUAL_ITEM_HEIGHT = 32
-const DEFAULT_VIRTUAL_PAGE_SIZE = 10
 
 /**
  * Returns the internally filtered flat or grouped items from the active
@@ -1236,11 +1235,8 @@ export function useFacetedFilterVirtualSync<
   } = options
 
   const queryState = useFacetedFilterQueryState()
-  const { registerHighlightListener } = useFacetedFilterActions()
-  const meta = useFacetedFilterMeta()
-  const bridge = useFacetedFilterBridge()
+  const navigator = useFacetedFilterNavigator()
   const filteredItems = useFacetedFilterFilteredItems<TItem>()
-  const collatorFilter = Combobox.useFilter({ locale: meta.locale })
 
   const leafItems = useMemo(
     () => extractFacetLeafItems(model, filteredItems),
@@ -1256,7 +1252,6 @@ export function useFacetedFilterVirtualSync<
   const inputValueRef = useRef(queryState.inputValue)
   const pageSizeRef = useRef(pageSize)
   const estimateItemHeightRef = useRef(estimateItemHeight)
-  const activeSyncCleanupRef = useRef<(() => void) | null>(null)
 
   useIsomorphicLayoutEffect(() => {
     scrollToIndexRef.current = scrollToIndex
@@ -1276,71 +1271,18 @@ export function useFacetedFilterVirtualSync<
     scrollToOffset,
   ])
 
-  const jumpToLeafIndex = useCallback(
-    (
-      targetIndex: number,
-      align: FacetedFilterVirtualScrollAlign,
-      reason: FacetHighlightReason,
-    ) => {
-      if (targetIndex < 0 || targetIndex >= leafCountRef.current) {
-        return
-      }
-      scrollToIndexRef.current(targetIndex, align)
-      activeSyncCleanupRef.current?.()
-      activeSyncCleanupRef.current = scheduleFacetSyncFrames(() =>
-        bridge.syncActiveIndex(targetIndex, {
-          reason,
-          suppressAutoScroll: true,
-          exactIndex: true,
-        }),
-      )
-    },
-    [bridge],
-  )
-
   useEffect(() => {
-    return () => {
-      activeSyncCleanupRef.current?.()
-      activeSyncCleanupRef.current = null
-    }
-  }, [])
-
-  useEffect(() => {
-    return bridge.registerVirtualScroller((leafIndex, align) => {
-      scrollToIndexRef.current(leafIndex, align)
-    })
-  }, [bridge])
-
-  useEffect(() => {
-    let active = true
-    const unsubscribe = registerHighlightListener(
-      (_value, details, listenerMeta) => {
-        if (
-          details.reason === "pointer" ||
-          details.index < 0 ||
-          listenerMeta?.suppressAutoScroll === true
-        ) {
-          return
-        }
-        const targetIndex = details.index
-        queueMicrotask(() => {
-          if (
-            !active ||
-            targetIndex < 0 ||
-            targetIndex >= leafCountRef.current
-          ) {
-            return
-          }
-          scrollToIndexRef.current(targetIndex, "auto")
-        })
+    return navigator.attachVirtualAdapter({
+      getLeafItems: () => leafItemsRef.current,
+      getLeafCount: () => leafCountRef.current,
+      getInputValue: () => inputValueRef.current,
+      getPageSize: () => pageSizeRef.current,
+      getEstimateItemHeight: () => estimateItemHeightRef.current,
+      scrollToIndex: (leafIndex, align) => {
+        scrollToIndexRef.current(leafIndex, align)
       },
-    )
-
-    return () => {
-      active = false
-      unsubscribe()
-    }
-  }, [registerHighlightListener])
+    })
+  }, [navigator])
 
   const prevInputValueRef = useRef(queryState.inputValue)
   useEffect(() => {
@@ -1349,101 +1291,13 @@ export function useFacetedFilterVirtualSync<
     }
     prevInputValueRef.current = queryState.inputValue
     scrollToOffsetRef.current?.(0)
-    const scrollEl = bridge.getScrollElement()
-    if (scrollEl !== null && scrollEl.scrollTop !== 0) {
-      scrollEl.scrollTop = 0
-    }
-  }, [bridge, queryState.inputValue])
-
-  useEffect(() => {
-    return bridge.registerVirtualKeyDown((event, source) => {
-      if (event.ctrlKey || event.metaKey || event.altKey) {
-        return false
-      }
-      const total = leafCountRef.current
-      if (total <= 0) {
-        return false
-      }
-
-      if (event.key === "PageDown" || event.key === "PageUp") {
-        const configuredPageSize = pageSizeRef.current
-        let step = DEFAULT_VIRTUAL_PAGE_SIZE
-        if (configuredPageSize !== undefined && configuredPageSize > 0) {
-          step = Math.floor(configuredPageSize)
-        } else {
-          const scrollEl = bridge.getScrollElement()
-          const viewportHeight = scrollEl?.clientHeight ?? 0
-          const itemHeight =
-            estimateItemHeightRef.current > 0
-              ? estimateItemHeightRef.current
-              : DEFAULT_VIRTUAL_ITEM_HEIGHT
-          if (viewportHeight > 0) {
-            step = Math.max(1, Math.floor(viewportHeight / itemHeight))
-          }
-        }
-
-        const currentIndex = bridge.getActiveIndex()
-        const targetIndex =
-          event.key === "PageDown"
-            ? currentIndex < 0
-              ? Math.min(step, total - 1)
-              : Math.min(total - 1, currentIndex + step)
-            : currentIndex < 0
-              ? 0
-              : Math.max(0, currentIndex - step)
-
-        jumpToLeafIndex(
-          targetIndex,
-          event.key === "PageDown" ? "end" : "start",
-          "keyboard",
-        )
-        return true
-      }
-
-      if (
-        (source === "list" ||
-          (source === "input" && inputValueRef.current.length === 0)) &&
-        (event.key === "Home" || event.key === "End")
-      ) {
-        const targetIndex = event.key === "Home" ? 0 : total - 1
-        jumpToLeafIndex(
-          targetIndex,
-          event.key === "Home" ? "start" : "end",
-          "keyboard",
-        )
-        return true
-      }
-
-      return false
-    })
-  }, [bridge, jumpToLeafIndex])
-
-  useEffect(() => {
-    return bridge.registerSearchlessTypeahead((query) => {
-      const items = leafItemsRef.current
-      if (items.length === 0) {
-        return true
-      }
-      const currentIndex = bridge.getActiveIndex()
-      const matchIndex = findCyclicTypeaheadMatchIndex(
-        items,
-        currentIndex,
-        query,
-        (candidate) => candidate.label,
-        (label, prefix) => collatorFilter.startsWith(label, prefix),
-      )
-
-      if (matchIndex !== -1) {
-        jumpToLeafIndex(matchIndex, "auto", "keyboard")
-      }
-      return true
-    })
-  }, [bridge, collatorFilter, jumpToLeafIndex])
+    navigator.resetScrollTop()
+  }, [navigator, queryState.inputValue])
 
   useIsomorphicLayoutEffect(() => {
     if (lastRenderedLeafIndex === undefined) {
       return
     }
-    bridge.notifyVirtualWindow(lastRenderedLeafIndex, resolvedLeafCount)
-  }, [bridge, lastRenderedLeafIndex, resolvedLeafCount])
+    navigator.notifyVirtualWindow(lastRenderedLeafIndex, resolvedLeafCount)
+  }, [lastRenderedLeafIndex, navigator, resolvedLeafCount])
 }

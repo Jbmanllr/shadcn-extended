@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
+import { act } from "react"
 import { createPortal } from "react-dom"
+import { Time } from "@internationalized/date"
 import { afterEach, expect, it, onTestFinished, vi } from "vitest"
 
 import {
-  PickerFormField,
-  usePickerFormField,
-} from "@/components/ui/shadcn-extended/picker-form-field"
+  TemporalPicker,
+  useTemporalPicker,
+} from "@/components/ui/shadcn-extended/temporal-picker"
 import { createTestRoot } from "../../../setup/react-client"
 
 // EventTarget matches listener identity and capture. Passive and once do not
@@ -42,33 +44,43 @@ afterEach(() => {
 
 it("follows the native form owner across late mounts, replacements and shadow roots", async () => {
   vi.useFakeTimers()
-  const onFormReset = vi.fn()
+  let lastResetKey = 0
+  let setDraftRef: ((next: [Time, Time]) => void) | null = null
   const root = createTestRoot()
   const host = document.createElement("div")
   const shadow = host.attachShadow({ mode: "open" })
   const documentListeners = observeListeners(document)
   const shadowListeners = observeListeners(shadow)
 
+  function Probe() {
+    const { resetKey, setDraft } = useTemporalPicker<
+      [Time, Time],
+      [Time, Time] | null
+    >()
+    lastResetKey = resetKey
+    setDraftRef = setDraft
+    return null
+  }
+
   function Range({ target }: { target: HTMLElement }) {
-    const controller = usePickerFormField({ onFormReset })
     return createPortal(
-      <>
-        <PickerFormField
-          controller={controller}
-          form="booking"
-          name="start"
-          value="09:00"
-        />
-        <PickerFormField
-          controller={controller}
-          form="booking"
-          name="end"
-          value="18:00"
-        />
-      </>,
+      <TemporalPicker<[Time, Time], [Time, Time] | null>
+        slot="time-range-picker"
+        form="booking"
+        startName="start"
+        endName="end"
+        defaultValue={[new Time(9), new Time(18)]}
+        toDraft={(v) => v}
+        resolve={(v) => ({ value: v })}
+        format={([s, e]) => `${s.toString()}-${e.toString()}`}
+        serialize={(v) => (v ? [v[0].toString(), v[1].toString()] : ["", ""])}
+      >
+        <Probe />
+      </TemporalPicker>,
       target,
     )
   }
+
   const ancestor = document.createElement("form")
   document.body.append(ancestor, host)
   onTestFinished(() => {
@@ -76,24 +88,33 @@ it("follows the native form owner across late mounts, replacements and shadow ro
     host.remove()
   })
   await root.render(<Range target={ancestor} />)
-  const first = ancestor.querySelector("input")!
+  const first = ancestor.querySelector<HTMLInputElement>("input")!
   expect(first.form).toBeNull()
+  expect(first.value).toBe("09:00:00")
+
   const wrong = document.createElement("div")
   wrong.id = "booking"
   root.container.append(wrong)
   expect(first.form).toBeNull()
   ancestor.reset()
   vi.advanceTimersByTime(0)
-  expect(onFormReset).not.toHaveBeenCalled()
+  expect(lastResetKey).toBe(0)
 
   const original = document.createElement("form")
   original.id = "booking"
   wrong.replaceWith(original)
   expect(first.form).toBe(original)
+  act(() => {
+    setDraftRef!([new Time(10), new Time(19)])
+  })
+  expect(first.value).toBe("10:00:00")
   original.reset()
-  expect(onFormReset).not.toHaveBeenCalled()
-  vi.advanceTimersByTime(0)
-  expect(onFormReset).toHaveBeenCalledTimes(1)
+  expect(lastResetKey).toBe(0)
+  act(() => {
+    vi.advanceTimersByTime(0)
+  })
+  expect(lastResetKey).toBe(1)
+  expect(first.value).toBe("09:00:00")
 
   const replacement = document.createElement("form")
   replacement.id = "booking"
@@ -104,31 +125,46 @@ it("follows the native form owner across late mounts, replacements and shadow ro
     once: true,
   })
   replacement.reset()
-  vi.advanceTimersByTime(0)
-  expect(onFormReset).toHaveBeenCalledTimes(1)
+  act(() => {
+    vi.advanceTimersByTime(0)
+  })
+  expect(lastResetKey).toBe(1)
   replacement.reset()
-  vi.advanceTimersByTime(0)
-  expect(onFormReset).toHaveBeenCalledTimes(2)
+  act(() => {
+    vi.advanceTimersByTime(0)
+  })
+  expect(lastResetKey).toBe(2)
 
   const shadowContainer = shadow.appendChild(document.createElement("div"))
   await root.render(<Range target={shadowContainer} />)
-  const shadowProxy = shadow.querySelector("input")!
+  const shadowProxy = shadow.querySelector<HTMLInputElement>("input")!
   expect(shadowProxy.form).toBeNull()
   const shadowForm = document.createElement("form")
   shadowForm.id = "booking"
   shadow.append(shadowForm)
   expect(shadowProxy.form).toBe(shadowForm)
+  act(() => {
+    setDraftRef!([new Time(11), new Time(20)])
+  })
+  expect(shadowProxy.value).toBe("11:00:00")
+  const shadowResetKeyBefore = lastResetKey
   replacement.reset()
-  vi.advanceTimersByTime(0)
-  expect(onFormReset).toHaveBeenCalledTimes(2)
+  act(() => {
+    vi.advanceTimersByTime(0)
+  })
+  expect(lastResetKey).toBe(shadowResetKeyBefore)
+  expect(shadowProxy.value).toBe("11:00:00")
   shadowForm.reset()
-  vi.advanceTimersByTime(0)
-  expect(onFormReset).toHaveBeenCalledTimes(3)
+  act(() => {
+    vi.advanceTimersByTime(0)
+  })
+  expect(lastResetKey).toBe(shadowResetKeyBefore + 1)
+  expect(shadowProxy.value).toBe("09:00:00")
 
   shadowForm.reset()
   root.unmount()
   vi.advanceTimersByTime(0)
-  expect(onFormReset).toHaveBeenCalledTimes(3)
+  expect(lastResetKey).toBe(shadowResetKeyBefore + 1)
   for (const listeners of [documentListeners, shadowListeners]) {
     const registrations = listeners("reset")
     expect(registrations.length).toBeGreaterThan(0)

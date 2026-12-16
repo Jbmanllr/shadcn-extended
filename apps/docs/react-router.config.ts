@@ -4,9 +4,9 @@ import { standalonePreviews } from "./src/lib/catalog/preview-demos"
 import { recipes } from "./src/lib/catalog/recipes"
 import { CATALOG_COMPONENTS } from "./src/.generated/catalog"
 import { getPublicPrerenderRoutes } from "./src/build/docs-routes"
-import { emitLlmsArtifacts } from "./src/build/emit-llms"
-import { emitSeoArtifacts } from "./src/build/emit-seo-artifacts"
 import { finalizeStatic404 } from "./src/build/finalize-static-404"
+import { llmsArtifacts } from "./src/build/llms-artifacts"
+import { seoArtifacts } from "./src/build/seo-artifacts"
 
 const PREVIEW_ROUTES = CATALOG_COMPONENTS.map(
   (component) => `/preview/${component.demoName}`,
@@ -25,9 +25,11 @@ export default {
   ],
   async buildEnd({ reactRouterConfig }) {
     finalizeStatic404({ buildDirectory: reactRouterConfig.buildDirectory })
-    await emitLlmsArtifacts({
+    await llmsArtifacts.emitStatic({
       buildDirectory: reactRouterConfig.buildDirectory,
     })
-    await emitSeoArtifacts({ buildDirectory: reactRouterConfig.buildDirectory })
+    await seoArtifacts.emitStatic({
+      buildDirectory: reactRouterConfig.buildDirectory,
+    })
   },
 } satisfies Config

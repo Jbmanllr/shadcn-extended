@@ -129,7 +129,7 @@
 - `roving-core` (`registry:lib`): Zero-dependency pure RSC-safe roving focus foundation exporting ActiveOptionStore (with microtask-batched sync), 1D resolveLinearRovingIndex (with pageStep and loop), and cached Intl.Collator NFC createTextTypeaheadMatcher.
 - `runtime-primitives` (`registry:lib`): Zero-dependency pure RSC-safe runtime leaf exporting EdgeDirection, DrawerSwipeDirection, bidirectional Drawer edge mapping, SurfaceKind, isEdgeDirection, normalizeSurfaceKind, bundler-foldable isDevEnvironment, bounded warnDevOnce, NOOP, and subscribeNoop.
 
-## Tier 2 Registry Catalog (32 Items)
+## Tier 2 Registry Catalog (28 Items)
 
 ### Public UI Components (`registry:ui`)
 
@@ -166,16 +166,12 @@
 - `date-time-picker-base` (`registry:ui`): Resolve a local date and time against an IANA zone and instant bounds with @internationalized/date.
 - `facet-items` (`registry:lib`): Zero-dependency pure library for O(1) flat and grouped facet option indexing (createFacetItems), type guards (isFacetItemCollection, isGroupedFacetItems), explicit grouping (groupFacetOptions), O(N) page merging (mergeFacetPages), immutable virtual-row flattening (flattenFacetVirtualRows), and shared facet input-change, highlight, and virtual-row type contracts.
 - `keyboard-shortcut-store` (`registry:lib`): Client-only deduplicated global keydown shortcut store (at most 1 window listener across N subscribers, clean teardown at 0, LIFO dispatch, mod+k normalization with non-Latin event.code layout fallback, IME/defaultPrevented guards, and ignoreEditable policy via dom-utils) plus useCommandShortcut hook with zero npm dependencies.
-- `picker-form-field` (`registry:ui`): Shared committed-value HTML form proxy, native form reset controller, and zero-DOM Base UI Field.Root isolation primitive for Tier 2 pickers.
-- `picker-shell` (`registry:ui`): Connects Selection Commit to the shadcn popover or an inline panel, with accessible labels, trigger focus and picker actions.
 - `picker-value-utils` (`registry:lib`): Zero-dependency pure RSC-safe item-shape type guards (hasLabelProp, hasValueProp, isLabeledItemGroup) for CommandPanel.
-- `selection-commit` (`registry:ui`): Shared zero-effect Selection Commit engine (useSelectionCommit, resolveCommitMode, fast Object.is / Set / Date / DateRange comparators), React 19 SelectionCommitContext ({ state, actions, meta }) for standalone and injected slice DI, and composable sticky footer and action primitives (SelectionCommitFooter, Apply, Clear, Reset, Cancel) built on host Button.
-- `selection-commit-core` (`registry:lib`): Zero-npm-dependency pure TypeScript Selection Commit mode and draft resolution, pending input registration, and fast Object.is / Set / Date / DateRange comparators powering selection-commit and staged picker workflows.
-- `temporal-picker` (`registry:ui`): Shared draft, form and locale integration for date and time pickers.
+- `temporal-picker` (`registry:ui`): Shared Selection Commit lifecycle, Popover/inline shell, form proxy, and locale integration for date and time pickers.
 - `temporal-segments` (`registry:ui`): Internal date and time segments within a stock InputGroup.
 - `time-picker-base` (`registry:ui`): Shared segmented time field and selectable list or grid of local times.
 
-## Tier 3 Registry Catalog (9 Items — 97 Registry Items · 28 Public UI Components · 13 Public Hooks · 2 Opt-in Functional Styles · 28 Runnable Demos Total)
+## Tier 3 Registry Catalog (9 Items — 93 Registry Items · 28 Public UI Components · 13 Public Hooks · 2 Opt-in Functional Styles · 28 Runnable Demos Total)
 
 ### Public UI Components (`registry:ui`)
 

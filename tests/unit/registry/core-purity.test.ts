@@ -88,6 +88,22 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
       expect.stringContaining("sample.ts:3"),
       expect.stringContaining("sample.ts:4"),
     ])
+
+    // Dynamic import templates wrapped in as/satisfies/angle-bracket/non-null assertions
+    // must classify as dynamic-import (not Tailwind value strings), while value templates still fail.
+    const wrappedTemplateSource = [
+      "const lazyAs = (id: string) => import(`bg-red-500 ${id}` as const)",
+      "const lazySat = (id: string) => import(`bg-red-500 ${id}` satisfies string)",
+      "const lazyCast = (id: string) => import((<string>`bg-red-500 ${id}`)!)",
+      "const realValue = (id: string) => `bg-red-500 ${id}` as const",
+      "export { lazyAs, lazySat, lazyCast, realValue }",
+    ].join("\n")
+    expect(
+      validateCoreTargetAgnosticPurity(
+        wrappedTemplateSource,
+        "registry/core/lib/wrapped-import-template.ts",
+      ),
+    ).toEqual([expect.stringContaining("wrapped-import-template.ts:4")])
   })
 
   it("enforces Rule C1: bans style helpers, icons, UI aliases, CSS, root barrels, .tsx in lib/hooks, and runtime @base-ui/react/* while allowing type-only Base UI subpaths", () => {
@@ -342,6 +358,29 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
     expect(providerErrors.every((e) => e.includes("[core-purity-c2]"))).toBe(
       true,
     )
+
+    // 2+-level member chains in headless core provider JSX spreads & destructuring
+    const nestedProviderSource = [
+      'const KEYS = { nested: { cls: "className", sty: "style" } } as const',
+      'const CFG = { nested: { props: { [KEYS.nested.cls]: "foo", [KEYS.nested.sty]: { opacity: 1 } } } } as const',
+      "const { props } = CFG.nested",
+      "const HOISTED = <Ctx {...CFG.nested.props} />",
+      "export function Bad() {",
+      "  return <Ctx>{HOISTED}<Ctx {...props} /></Ctx>",
+      "}",
+      "export function Shadowed(CFG: Record<string, any>, props: Record<string, unknown>) {",
+      "  return <Ctx><Ctx {...CFG.nested.props} /><Ctx {...props} /></Ctx>",
+      "}",
+    ].join("\n")
+    const nestedProviderErrors = validateCoreTargetAgnosticPurity(
+      nestedProviderSource,
+      "registry/core/providers/nested-provider.tsx",
+    )
+    // Expect: HOISTED (className + style) + <Ctx {...props} /> (className + style) = 4
+    expect(nestedProviderErrors).toHaveLength(4)
+    expect(
+      nestedProviderErrors.every((e) => e.includes("[core-purity-c2]")),
+    ).toBe(true)
   })
 
   it("enforces Rule C3: bans all nine Google Stitch @theme/:root prefixes and bare var(--spacing) while allowing fallback spacing and domain CSS vars", () => {

@@ -1,6 +1,5 @@
-import { layoutPublicHosts, publicHosts } from "./hosts.ts"
+import { existsSync } from "node:fs"
 import {
-  approvedLayoutCeilings,
   cliCeilings,
   cornerMarkCeilings,
   gridIntersectionCeilings,
@@ -9,6 +8,7 @@ import {
   pageEdgeCeilings,
 } from "./limits.ts"
 
+export const registerPath = "docs/testing.md"
 export const pathsAdr = "docs/adr/0022-shared-path-cost-contracts.md"
 export const pathsAdrs = [
   pathsAdr,
@@ -18,38 +18,128 @@ export const pathsAdrs = [
   "docs/adr/0039-grid-declaration-order.md",
 ] as const
 
-const overflowIds = Object.keys(overflowLimits)
+const HOST_LABELS = {
+  "navigation-menu": "NavigationMenu",
+  breadcrumb: "Breadcrumb",
+  "corner-marks": "CornerMarks",
+  section: "Section",
+  container: "Container",
+  grid: "Grid",
+  "grid-intersections": "GridIntersections",
+} as const
 
-export const ceilings = new Map<string, number>(
-  Object.entries({
-    ...overflowLimits,
-    ...approvedLayoutCeilings,
-    ...cliCeilings,
-  }),
+const NAV_HOST_SLUGS = ["navigation-menu", "breadcrumb"] as const
+const LAYOUT_HOST_SLUGS = [
+  "corner-marks",
+  "section",
+  "container",
+  "grid",
+  "grid-intersections",
+] as const
+
+export type NavHostSlug = (typeof NAV_HOST_SLUGS)[number]
+export type LayoutHostSlug = (typeof LAYOUT_HOST_SLUGS)[number]
+export type HostSlug = keyof typeof HOST_LABELS
+
+export const publicHosts: ReadonlyMap<NavHostSlug, string> = new Map(
+  NAV_HOST_SLUGS.map((slug) => [slug, HOST_LABELS[slug]]),
 )
 
-const zeroBounds = new Map([
-  ["OV1", "0 remaining after teardown"],
-  ["OV2", "0 per unaffected box"],
-  ["OV3", "0 per unaffected source"],
-])
+export function installedHosts(): Map<NavHostSlug, string> {
+  return new Map(
+    NAV_HOST_SLUGS.filter((slug) =>
+      existsSync(
+        `registry/shadcn/ui/navigation/${slug}-overflow-list.manifest.json`,
+      ),
+    ).map((slug) => [slug, HOST_LABELS[slug]]),
+  )
+}
 
+export function installedLayoutHosts(): Map<LayoutHostSlug, string> {
+  return new Map(
+    LAYOUT_HOST_SLUGS.filter(
+      (slug) =>
+        existsSync(`registry/shadcn/ui/layout/${slug}.manifest.json`) ||
+        existsSync(`registry/shadcn/ui/layout/${slug}/${slug}.manifest.json`),
+    ).map((slug) => [slug, HOST_LABELS[slug]]),
+  )
+}
+
+export function installedRegisterHosts(): Map<HostSlug, string> {
+  return new Map<HostSlug, string>([
+    ...installedHosts(),
+    ...installedLayoutHosts(),
+  ])
+}
+
+const OVERFLOW_UNIT_COMMAND = "`pnpm test:unit overflow-measurement`"
+const OVERFLOW_BROWSER_COMMANDS =
+  "`pnpm test:browser overflow-measurement` and `pnpm test:browser:webkit overflow-measurement`"
 const LAYOUT_UNIT_COMMAND = "`pnpm test:unit layout`"
 const LAYOUT_BROWSER_COMMANDS =
   "`pnpm test:browser layout` and `pnpm test:browser:webkit layout`"
+const CLI_UNIT_COMMAND = "`pnpm test:unit verify-cli-install`"
+const TIER_T1 = "T1"
+const TIER_T2 = "Merge gate, T2"
 
-interface LayoutContract {
+const OVERFLOW_ZERO_BOUNDS: Readonly<Record<string, string>> = {
+  OV1: "0 remaining after teardown",
+  OV2: "0 per unaffected box",
+  OV3: "0 per unaffected source",
+}
+
+interface CounterContract {
   readonly ceiling: number
   readonly commands: string
   readonly tier: string
-  readonly requiredHostSlugs: readonly string[]
-  readonly evidenceHosts: readonly string[]
-  readonly allowBelowCeiling: boolean
+  readonly presence: "required" | "required-enforced" | "optional"
+  readonly exactRule?: string
+  readonly matchCounter?: "limits" | "ceiling"
+  readonly zeroBound?: string
+  readonly requiredHostSlugs?: readonly HostSlug[]
+  readonly evidenceHostSlugs?: readonly HostSlug[]
+  readonly allowBelowCeiling?: boolean
 }
 
-const layoutContracts = new Map<string, LayoutContract>([
+const overflowIds = Object.keys(overflowLimits)
+
+const counterContracts: ReadonlyMap<string, CounterContract> = new Map<
+  string,
+  CounterContract
+>([
+  ...Object.entries(overflowLimits).map(
+    ([id, ceiling]): [string, CounterContract] => {
+      const browser =
+        id === "OV1" || id === "OV2" || id === "OV3" || id === "OV4"
+      return [
+        id,
+        {
+          ceiling,
+          commands: browser ? OVERFLOW_BROWSER_COMMANDS : OVERFLOW_UNIT_COMMAND,
+          tier: browser ? TIER_T2 : TIER_T1,
+          presence: "required",
+          matchCounter: "limits",
+          zeroBound: OVERFLOW_ZERO_BOUNDS[id],
+          requiredHostSlugs: NAV_HOST_SLUGS,
+          evidenceHostSlugs: NAV_HOST_SLUGS,
+        },
+      ]
+    },
+  ),
+  ...Object.entries(cliCeilings).map(
+    ([id, ceiling]): [string, CounterContract] => [
+      id,
+      {
+        ceiling,
+        commands: CLI_UNIT_COMMAND,
+        tier: TIER_T1,
+        presence: "required-enforced",
+        exactRule: `ADR ceiling ${ceiling}${id === "CLI4" || id === "CLI5" ? " each" : ""}`,
+      },
+    ],
+  ),
   ...Object.entries(cornerMarkCeilings).map(
-    ([id, ceiling]): [string, LayoutContract] => {
+    ([id, ceiling]): [string, CounterContract] => {
       const browser = id === "CM4" || id === "CM7"
       const assetOnly = id === "CM8" || id === "CM9"
       const byteBudget = id === "CM8" || id === "CM9" || id === "CM10"
@@ -58,65 +148,92 @@ const layoutContracts = new Map<string, LayoutContract>([
         {
           ceiling,
           commands: browser ? LAYOUT_BROWSER_COMMANDS : LAYOUT_UNIT_COMMAND,
-          tier: browser ? "Merge gate, T2" : "T1",
+          tier: browser ? TIER_T2 : TIER_T1,
+          presence: "optional",
           requiredHostSlugs: ["corner-marks", "container", "grid"],
-          evidenceHosts: assetOnly
-            ? ["CornerMarks"]
-            : ["CornerMarks", "Container", "Grid"],
+          evidenceHostSlugs: assetOnly
+            ? ["corner-marks"]
+            : ["corner-marks", "container", "grid"],
           allowBelowCeiling: byteBudget,
         },
       ]
     },
   ),
   ...Object.entries(pageEdgeCeilings).map(
-    ([id, ceiling]): [string, LayoutContract] => {
+    ([id, ceiling]): [string, CounterContract] => {
       const browser = id === "PE3"
       return [
         id,
         {
           ceiling,
           commands: browser ? LAYOUT_BROWSER_COMMANDS : LAYOUT_UNIT_COMMAND,
-          tier: browser ? "Merge gate, T2" : "T1",
+          tier: browser ? TIER_T2 : TIER_T1,
+          presence: "optional",
           requiredHostSlugs: ["section", "container", "grid"],
-          evidenceHosts: ["Section", "Container", "Grid"],
-          allowBelowCeiling: false,
+          evidenceHostSlugs: ["section", "container", "grid"],
         },
       ]
     },
   ),
   ...Object.entries(gridRenderCeilings).map(
-    ([id, ceiling]): [string, LayoutContract] => {
+    ([id, ceiling]): [string, CounterContract] => {
       const browser = id === "GR15"
+      const traversal = id === "GR16" || id === "GR17" || id === "GR18"
       return [
         id,
         {
           ceiling,
           commands: browser ? LAYOUT_BROWSER_COMMANDS : LAYOUT_UNIT_COMMAND,
-          tier: browser ? "Merge gate, T2" : "T1",
+          tier: browser ? TIER_T2 : TIER_T1,
+          presence: traversal ? "required-enforced" : "optional",
+          matchCounter: traversal ? "ceiling" : undefined,
           requiredHostSlugs: ["grid"],
-          evidenceHosts: ["Grid"],
-          allowBelowCeiling: false,
+          evidenceHostSlugs: ["grid"],
         },
       ]
     },
   ),
   ...Object.entries(gridIntersectionCeilings).map(
-    ([id, ceiling]): [string, LayoutContract] => [
+    ([id, ceiling]): [string, CounterContract] => [
       id,
       {
         ceiling,
         commands: LAYOUT_BROWSER_COMMANDS,
-        tier: "Merge gate, T2",
+        tier: TIER_T2,
+        presence: "optional",
         requiredHostSlugs: ["grid-intersections"],
-        evidenceHosts: ["GridIntersections"],
-        allowBelowCeiling: false,
+        evidenceHostSlugs: ["grid-intersections"],
       },
     ],
   ),
 ])
 
-export function table(text: string, heading: string) {
-  const section = text.split(heading + "\n")[1]?.split(/^##+ /m)[0] ?? ""
+const TYPECHECK_TARGETS = [
+  {
+    target: "Root",
+    label: "Root TypeScript diagnostics",
+    command: "`pnpm typecheck`",
+    tier: "Implementer done, T1",
+  },
+  {
+    target: "Docs",
+    label: "Docs TypeScript diagnostics",
+    command: "`pnpm --filter @shadcn-extended/docs typecheck`",
+    tier: "Implementer done, Docs T1 when applicable",
+  },
+] as const
+
+const PROTECTED_POLICY_SECTIONS = [
+  ["### Floor", "floor"],
+  ["### Changing and checking limits", "limit policy"],
+] as const
+
+function extractSection(text: string, heading: string): string | undefined {
+  return text.split(`${heading}\n`)[1]?.split(/^##+ /m)[0]
+}
+
+function table(text: string, heading: string): string[][] {
+  const section = extractSection(text, heading) ?? ""
   return section
     .split("\n")
     .filter((line) => line.startsWith("|"))
@@ -131,7 +248,7 @@ export function table(text: string, heading: string) {
 
 const evidenceSuffix = / \(([^()]+)\)$/
 
-function recordedCounts(rule: string) {
+function recordedCounts(rule: string): Map<string, number> | undefined {
   const match = evidenceSuffix.exec(rule)
   if (!match) return undefined
   const entries = match[1].split(", ")
@@ -144,33 +261,258 @@ function recordedCounts(rule: string) {
   return map.size > 0 ? map : undefined
 }
 
-export function counters(markdown: string) {
+export interface CounterRow {
+  readonly id: string
+  readonly label: string
+  readonly enforced: boolean
+  readonly value: number
+  readonly recorded: Map<string, number> | undefined
+  readonly zeroBound: string | undefined
+  readonly commands: string | undefined
+  readonly tier: string | undefined
+  readonly rule: string
+}
+
+export function counters(markdown: string): CounterRow[] {
   return [
     ...table(markdown, "### Enforced").map((row) => ({ row, enforced: true })),
     ...table(markdown, "### Measured, not yet enforced").map((row) => ({
       row,
       enforced: false,
     })),
-  ].map(({ row: [label, rule, ...rest], enforced }) => ({
+  ].map(({ row: [label = "", rule = "", ...rest], enforced }) => ({
     id: label.split(" ")[0],
     label,
     enforced,
     value: Number(/^(?:ADR ceiling |≤ )?(\d+)(?=,| |$)/.exec(rule)?.[1]),
     recorded: recordedCounts(rule),
-    zeroBound: rule?.split(" (")[0].split(", ")[1],
+    zeroBound: rule.split(" (")[0].split(", ")[1],
     commands: rest[enforced ? 0 : 1],
     tier: rest[enforced ? 1 : 2],
     rule,
   }))
 }
 
-interface Register {
-  register: string
-  adr: string
-  root: Record<string, string>
-  docs: Record<string, string>
-  limits: Record<string, number>
-  hosts: ReadonlyMap<string, string>
+function isValidIsoDate(value: string | undefined): value is string {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const parsed = Date.parse(value)
+  if (!Number.isFinite(parsed)) return false
+  return new Date(parsed).toISOString().slice(0, 10) === value
+}
+
+function isActiveExceptionDate(
+  value: string | undefined,
+  now: number,
+): boolean {
+  return isValidIsoDate(value) && Date.parse(value) > now
+}
+
+function isCompleteExceptionRow(row: readonly string[]): boolean {
+  return row.length === 6 && row.every(Boolean)
+}
+
+export function hasPromotedEnforcedRow(before: string, after: string): boolean {
+  const enforcedContractIds = (markdown: string) =>
+    new Set(
+      counters(markdown)
+        .filter((row) => row.enforced && counterContracts.has(row.id))
+        .map((row) => row.id),
+    )
+  const previousIds = enforcedContractIds(before)
+  for (const id of enforcedContractIds(after)) {
+    if (!previousIds.has(id)) return true
+  }
+  return false
+}
+
+export interface RegisterManifestChange {
+  readonly before: string
+  readonly after: string
+}
+
+function parseManifestTypecheck(
+  raw: string,
+): { name: string | undefined; typecheck: string | undefined } | undefined {
+  const parsed: unknown = JSON.parse(raw)
+  if (typeof parsed !== "object" || parsed === null) return undefined
+  const name =
+    "name" in parsed && typeof parsed.name === "string"
+      ? parsed.name
+      : undefined
+  const scripts =
+    "scripts" in parsed &&
+    typeof parsed.scripts === "object" &&
+    parsed.scripts !== null
+      ? parsed.scripts
+      : undefined
+  const typecheck =
+    scripts && "typecheck" in scripts && typeof scripts.typecheck === "string"
+      ? scripts.typecheck
+      : undefined
+  return { name, typecheck }
+}
+
+function renamedDocsTypecheck(
+  manifest: RegisterManifestChange | undefined,
+  before: string,
+  after: string | undefined,
+): boolean {
+  if (!manifest?.before || !manifest.after || !after) return false
+  const previous = parseManifestTypecheck(manifest.before)
+  const current = parseManifestTypecheck(manifest.after)
+  if (!previous || !current) return false
+  const matches = (name: string | undefined, command: string) =>
+    typeof name === "string" &&
+    /^@[a-z0-9][a-z0-9-]*\/docs$/.test(name) &&
+    command === `\`pnpm --filter ${name} typecheck\``
+  return (
+    matches(previous.name, before) &&
+    matches(current.name, after) &&
+    Boolean(previous.typecheck) &&
+    previous.typecheck === current.typecheck
+  )
+}
+
+export interface RegisterDiffInput {
+  readonly before: string
+  readonly after: string
+  readonly reasons: ReadonlyMap<string, string>
+  readonly docsManifest?: RegisterManifestChange
+  readonly now?: number
+}
+
+export function diffRegister({
+  before,
+  after,
+  reasons,
+  docsManifest,
+  now = Date.now(),
+}: RegisterDiffInput): string[] {
+  const issues: string[] = []
+  const registerReason = reasons.get(registerPath)
+  for (const [heading, label] of PROTECTED_POLICY_SECTIONS) {
+    const priorSection = extractSection(before, heading)?.trim()
+    const nextSection = extractSection(after, heading)?.trim()
+    if (priorSection && !nextSection) {
+      issues.push(`removed ${label}`)
+    } else if (priorSection !== nextSection && !registerReason) {
+      issues.push(`${label} changes need Quality-change`)
+    }
+  }
+
+  const priorExceptions = table(before, "### Exceptions")
+  for (const entry of table(after, "### Exceptions")) {
+    if (!priorExceptions.some((row) => row.join("|") === entry.join("|"))) {
+      issues.push("new or extended exception")
+    }
+    if (!isActiveExceptionDate(entry[5], now)) {
+      issues.push(
+        isValidIsoDate(entry[5])
+          ? "expired exception"
+          : "invalid exception expiry",
+      )
+    } else if (!isCompleteExceptionRow(entry)) {
+      issues.push("invalid exception")
+    }
+  }
+
+  const next = counters(after)
+  for (const row of next) {
+    const ceiling = counterContracts.get(row.id)?.ceiling ?? 0
+    if (!(row.value <= ceiling)) {
+      issues.push(`${row.id} above ADR ceiling`)
+    }
+  }
+  for (const prior of counters(before)) {
+    const row = next.find((candidate) => candidate.id === prior.id)
+    if (
+      !row ||
+      (prior.enforced && !row.enforced) ||
+      (prior.zeroBound && prior.zeroBound !== row.zeroBound) ||
+      (prior.commands &&
+        prior.commands !== row.commands &&
+        !(
+          prior.id === "Docs" &&
+          renamedDocsTypecheck(docsManifest, prior.commands, row.commands)
+        )) ||
+      (prior.tier && prior.tier !== row.tier)
+    ) {
+      issues.push(`${prior.id} removed or weakened check`)
+    } else if (row.value > prior.value && !reasons.has(prior.id)) {
+      issues.push(`${prior.id} increase needs Quality-change`)
+    }
+  }
+  return issues
+}
+
+export interface RegisterInput {
+  readonly register: string
+  readonly adr: string
+  readonly root: Record<string, string>
+  readonly docs: Record<string, string>
+  readonly limits: Record<string, number>
+  readonly hosts: ReadonlyMap<string, string>
+  readonly now?: number
+}
+
+function validateCounterRow(
+  id: string,
+  row: CounterRow,
+  contract: CounterContract,
+  limits: Record<string, number>,
+  hosts: ReadonlyMap<string, string>,
+  errors: string[],
+) {
+  if (contract.exactRule !== undefined) {
+    if (row.rule !== contract.exactRule) {
+      errors.push(
+        `${id} limit must match counter and ADR ceiling ${contract.ceiling}`,
+      )
+    }
+  } else {
+    const limit = row.rule.replace(evidenceSuffix, "")
+    if (
+      !Number.isFinite(row.value) ||
+      !(row.value <= contract.ceiling) ||
+      (contract.matchCounter === "limits" && row.value !== limits[id]) ||
+      (contract.matchCounter === "ceiling" && row.value !== contract.ceiling) ||
+      (contract.zeroBound !== undefined &&
+        row.zeroBound !== contract.zeroBound) ||
+      /\b[1-9]\d*\b/.test(limit.replace(/^\D*\d+/, ""))
+    ) {
+      errors.push(
+        `${id} limit must match counter and ADR ceiling ${contract.ceiling}`,
+      )
+    }
+  }
+  if (row.commands !== contract.commands || row.tier !== contract.tier) {
+    errors.push(`${id} requires focused commands and tier`)
+  }
+  if (
+    row.enforced &&
+    (contract.requiredHostSlugs || contract.evidenceHostSlugs)
+  ) {
+    const missingInstalledHost = (contract.requiredHostSlugs ?? []).some(
+      (slug) => !hosts.has(slug),
+    )
+    const evidenceHostNames = (contract.evidenceHostSlugs ?? []).map(
+      (slug) => HOST_LABELS[slug],
+    )
+    const recorded = row.recorded
+    const missingEvidence =
+      !recorded ||
+      recorded.size !== evidenceHostNames.length ||
+      evidenceHostNames.some((name) => !recorded.has(name))
+    const maxRecorded = recorded ? Math.max(...recorded.values()) : NaN
+    const invalidRecorded = contract.allowBelowCeiling
+      ? !(maxRecorded <= row.value)
+      : maxRecorded !== row.value
+    if (missingInstalledHost || missingEvidence || invalidRecorded) {
+      errors.push(
+        `${id} requires installed host evidence matching the recorded limit`,
+      )
+    }
+  }
 }
 
 export function registerProblems({
@@ -180,7 +522,8 @@ export function registerProblems({
   docs,
   limits,
   hosts,
-}: Register) {
+  now = Date.now(),
+}: RegisterInput): string[] {
   const errors: string[] = []
   const rows = counters(register)
   const paths = table(adr, "## Shared paths")
@@ -199,135 +542,37 @@ export function registerProblems({
     )
   }
 
-  for (const id of overflowIds) {
-    const ceiling = ceilings.get(id)!
-    const matches = rows.filter((row) => row.id === id)
-    if (matches.length !== 1) {
+  const typecheckLabels = new Set<string>(
+    TYPECHECK_TARGETS.map((entry) => entry.label),
+  )
+  const rowsById = new Map<string, CounterRow[]>()
+  for (const row of rows) {
+    if (typecheckLabels.has(row.label)) continue
+    const list = rowsById.get(row.id) ?? []
+    list.push(row)
+    rowsById.set(row.id, list)
+  }
+
+  let matchedContractRows = 0
+  for (const [id, contract] of counterContracts) {
+    const matches = rowsById.get(id) ?? []
+    if (contract.presence === "optional" && matches.length === 0) continue
+    if (contract.presence === "required-enforced") {
+      if (matches.length !== 1 || !matches[0].enforced) {
+        errors.push(`${id} requires one enforced register row`)
+        continue
+      }
+    } else if (matches.length !== 1) {
       errors.push(`${id} requires one register row`)
       continue
     }
-    const [row] = matches
-    const limit = row.rule.replace(evidenceSuffix, "")
-    if (
-      !Number.isFinite(row.value) ||
-      !(row.value <= ceiling) ||
-      row.value !== limits[id] ||
-      (zeroBounds.has(id) && row.zeroBound !== zeroBounds.get(id)) ||
-      /\b[1-9]\d*\b/.test(limit.replace(/^\D*\d+/, ""))
-    ) {
-      errors.push(`${id} limit must match counter and ADR ceiling ${ceiling}`)
-    }
-    const layout = ["OV1", "OV2", "OV3", "OV4"].includes(id)
-    const commands = layout
-      ? "`pnpm test:browser overflow-measurement` and `pnpm test:browser:webkit overflow-measurement`"
-      : "`pnpm test:unit overflow-measurement`"
-    if (
-      row.commands !== commands ||
-      row.tier !== (layout ? "Merge gate, T2" : "T1")
-    )
-      errors.push(`${id} requires focused commands and tier`)
-    const navHostNames = [...publicHosts.values()]
-    if (
-      row.enforced &&
-      (!row.recorded ||
-        row.recorded.size !== navHostNames.length ||
-        navHostNames.some((name) => !row.recorded!.has(name)) ||
-        Math.max(...row.recorded.values()) !== row.value ||
-        [...publicHosts.keys()].some((slug) => !hosts.has(slug)))
-    )
-      errors.push(
-        `${id} requires both public maxima and a limit matching the higher count`,
-      )
+    matchedContractRows += 1
+    validateCounterRow(id, matches[0], contract, limits, hosts, errors)
   }
 
-  for (const [id, ceiling] of Object.entries(cliCeilings)) {
-    const matches = rows.filter((row) => row.id === id)
-    if (matches.length !== 1 || !matches[0].enforced) {
-      errors.push(`${id} requires one enforced register row`)
-      continue
-    }
-    const [row] = matches
-    const each = id === "CLI4" || id === "CLI5" ? " each" : ""
-    if (row.rule !== `ADR ceiling ${ceiling}${each}`) {
-      errors.push(`${id} limit must match counter and ADR ceiling ${ceiling}`)
-    }
-    if (
-      row.commands !== "`pnpm test:unit verify-cli-install`" ||
-      row.tier !== "T1"
-    ) {
-      errors.push(`${id} requires focused commands and tier`)
-    }
-  }
-
-  for (const id of ["GR16", "GR17", "GR18"] as const) {
-    if (
-      !rows.some(
-        (row) =>
-          row.id === id && row.enforced && row.value === gridRenderCeilings[id],
-      )
-    ) {
-      errors.push(
-        `${id} requires an enforced row matching the traversal counter`,
-      )
-    }
-  }
-
-  const seenLayoutIds = new Set<string>()
-  for (const row of rows) {
-    const contract = layoutContracts.get(row.id)
-    if (!contract) continue
-    if (seenLayoutIds.has(row.id)) {
-      errors.push(`${row.id} requires one register row`)
-      continue
-    }
-    seenLayoutIds.add(row.id)
-    const limit = row.rule.replace(evidenceSuffix, "")
-    if (
-      !Number.isFinite(row.value) ||
-      !(row.value <= contract.ceiling) ||
-      /\b[1-9]\d*\b/.test(limit.replace(/^\D*\d+/, ""))
-    ) {
-      errors.push(
-        `${row.id} limit must not exceed ADR ceiling ${contract.ceiling}`,
-      )
-    }
-    if (row.commands !== contract.commands || row.tier !== contract.tier) {
-      errors.push(`${row.id} requires focused commands and tier`)
-    }
-    if (row.enforced) {
-      const missingInstalledHost = contract.requiredHostSlugs.some(
-        (slug) => !hosts.has(slug) || !layoutPublicHosts.has(slug),
-      )
-      const recorded = row.recorded
-      const missingEvidence =
-        !recorded ||
-        recorded.size !== contract.evidenceHosts.length ||
-        contract.evidenceHosts.some((name) => !recorded.has(name))
-      const maxRecorded = recorded ? Math.max(...recorded.values()) : NaN
-      const invalidRecorded = contract.allowBelowCeiling
-        ? !(maxRecorded <= row.value)
-        : maxRecorded !== row.value
-      if (missingInstalledHost || missingEvidence || invalidRecorded) {
-        errors.push(
-          `${row.id} requires installed host evidence matching the recorded limit`,
-        )
-      }
-    }
-  }
-
-  for (const target of ["Root", "Docs"]) {
-    const matching = rows.filter(
-      (row) => row.label === target + " TypeScript diagnostics",
-    )
+  for (const { target, label, command, tier } of TYPECHECK_TARGETS) {
+    const matching = rows.filter((row) => row.label === label)
     const row = matching[0]
-    const command =
-      target === "Root"
-        ? "`pnpm typecheck`"
-        : "`pnpm --filter @shadcn-extended/docs typecheck`"
-    const tier =
-      target === "Root"
-        ? "Implementer done, T1"
-        : "Implementer done, Docs T1 when applicable"
     if (
       matching.length !== 1 ||
       !row.enforced ||
@@ -340,21 +585,17 @@ export function registerProblems({
       )
     }
   }
+
   const hasUnknownRow = rows.some(
-    (row) =>
-      row.label !== "Root TypeScript diagnostics" &&
-      row.label !== "Docs TypeScript diagnostics" &&
-      !ceilings.has(row.id),
+    (row) => !typecheckLabels.has(row.label) && !counterContracts.has(row.id),
   )
   if (
     hasUnknownRow ||
-    rows.length !==
-      overflowIds.length +
-        Object.keys(cliCeilings).length +
-        seenLayoutIds.size +
-        2
-  )
+    rows.length !== matchedContractRows + TYPECHECK_TARGETS.length
+  ) {
     errors.push("Unverified register command")
+  }
+
   if (
     root.typecheck !== "tsc --noEmit" ||
     docs.typecheck !==
@@ -373,17 +614,12 @@ export function registerProblems({
   ) {
     errors.push("Missing or unusable command definition")
   }
-  if (!register.includes("### Exceptions\n"))
+
+  if (!register.includes("### Exceptions\n")) {
     errors.push("Exceptions table missing")
+  }
   for (const row of table(register, "### Exceptions")) {
-    const expires = row[5]
-    if (
-      row.length !== 6 ||
-      row.some((cell) => !cell) ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(expires) ||
-      !(Date.parse(expires) > Date.now()) ||
-      new Date(expires).toISOString().slice(0, 10) !== expires
-    ) {
+    if (!isCompleteExceptionRow(row) || !isActiveExceptionDate(row[5], now)) {
       errors.push("Expired or invalid exception")
     }
   }

@@ -8,8 +8,8 @@ import {
   ROLLDOWN_CODE_SPLITTING_GROUPS,
 } from "../../scripts/lib/vite-aliases.mjs"
 import * as sourceConfig from "./source.config.ts"
-import { devLlmsMiddleware } from "./src/build/dev-llms-middleware.ts"
-import { devSeoMiddleware } from "./src/build/dev-seo-middleware.ts"
+import { devLlmsMiddleware } from "./src/build/llms-artifacts.ts"
+import { devSeoMiddleware } from "./src/build/seo-artifacts.ts"
 import { resolveSiteConfig } from "./src/lib/site-config.ts"
 
 const siteConfig = resolveSiteConfig()

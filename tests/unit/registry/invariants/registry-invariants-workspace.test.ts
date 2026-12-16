@@ -296,7 +296,6 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
     expect(extendedPaths).toEqual([
       "./registry/core/providers/*",
       "./registry/shadcn/ui/controls/*",
-      "./registry/shadcn/ui/foundation/*",
       "./registry/shadcn/ui/layout/*",
       "./registry/shadcn/ui/layout/grid/*",
       "./registry/shadcn/ui/layout/grid-intersections/*",
@@ -379,8 +378,10 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
       "registry-foundation",
     )
     expect(
-      resolveChunk("registry/shadcn/ui/foundation/selection-commit.tsx"),
-    ).toBe("registry-foundation")
+      resolveChunk(
+        "registry/shadcn/ui/pickers/shared/temporal-picker-core.tsx",
+      ),
+    ).toBe("registry-pickers")
     expect(resolveChunk("registry/shadcn/ui/overlays/alert-drawer.tsx")).toBe(
       "registry-overlays-menus",
     )
@@ -725,7 +726,7 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
   })
 
   it("keeps internal UI items available to components but out of demos and authored docs", () => {
-    const internal = "@/components/ui/shadcn-extended/picker-shell"
+    const internal = "@/components/ui/shadcn-extended/temporal-picker"
     const demo = "registry/shadcn/examples/pickers/time/time-picker-demo.tsx"
     expect(
       validateLayerImport(
@@ -736,7 +737,7 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
     expect(
       validateLayerImport(demo, "@/components/ui/shadcn-extended/time-picker"),
     ).toBeNull()
-    expect(validateLayerImport(demo, internal)).toContain("picker-shell")
+    expect(validateLayerImport(demo, internal)).toContain("temporal-picker")
 
     withTempDir("docs-entry-", (root) => {
       const dir = path.join(root, "apps/docs/src")
@@ -747,12 +748,12 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
           'import "@/components/ui/dialog"',
           'import "@/components/ui/shadcn-extended/responsive-provider"',
           'export * from "@/components/ui/shadcn-extended/time-picker"',
-          'export type T = import("@/components/ui/shadcn-extended/picker-shell.tsx").Props',
+          'export type T = import("@/components/ui/shadcn-extended/temporal-picker.tsx").Props',
           'const load = () => import("../../../registry/shadcn/ui/navigation/overflow-list")',
         ].join("\n"),
       )
       expect(validateWorkspaceConsumers(root)).toEqual([
-        expect.stringContaining("picker-shell"),
+        expect.stringContaining("temporal-picker"),
         expect.stringContaining("overflow-list"),
       ])
     })
@@ -785,7 +786,7 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
         fs.writeFileSync(
           path.join(root, dir, "fixture.ts"),
           [
-            'import "@/components/ui/shadcn-extended/picker-shell"',
+            'import "@/components/ui/shadcn-extended/temporal-picker"',
             'import "@internationalized/date"',
             `import("${shortcut}")`,
           ].join("\n"),

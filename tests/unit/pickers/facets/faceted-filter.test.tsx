@@ -44,9 +44,15 @@ import {
 import {
   areFacetStringArraysEqual,
   buildOrderedFacetData,
+  computeFacetSelectAllState,
+  createFacetedFilterSelectionStore,
   isFacetValueValidForBounds,
   normalizeFacetSelectionBounds,
-} from "@/lib/faceted-filter-helpers"
+  reconcileSelectedOptionsCache,
+  resolveFacetSelectionTransition,
+  type FacetedFilterSelectionLiveConfig,
+  type FacetedFilterSelectionSnapshot,
+} from "@/components/ui/shadcn-extended/faceted-filter-model"
 import { FacetedFilterDemo } from "../../../../registry/shadcn/examples/pickers/faceted-filter-demo"
 
 const STATUS_OPTIONS: readonly FacetOption[] = [
@@ -1323,5 +1329,339 @@ describe("FacetedFilter core & trigger hardening (Slice 4A)", () => {
 
     expect(html).toContain('data-custom-trigger=""')
     expect(html).toContain("opacity:0.42")
+  })
+
+  it("resolves single/multiple bounds, exact-count transient transitions, and SelectAll targets in the pure model", () => {
+    const singleBounds = normalizeFacetSelectionBounds("single", 1, undefined)
+    expect(
+      resolveFacetSelectionTransition({
+        disabled: false,
+        selectionMode: "single",
+        bounds: singleBounds,
+        isInline: false,
+        closeOnSelect: true,
+        draftValues: ["a"],
+        draftValueSet: new Set(["a"]),
+        rawNextValues: [],
+      }),
+    ).toEqual({ kind: "blocked", reason: "min-blocked", value: "a" })
+
+    expect(
+      resolveFacetSelectionTransition({
+        disabled: false,
+        selectionMode: "single",
+        bounds: singleBounds,
+        isInline: false,
+        closeOnSelect: true,
+        draftValues: ["a"],
+        draftValueSet: new Set(["a"]),
+        rawNextValues: ["a", "b"],
+      }),
+    ).toEqual({ kind: "commit", values: ["b"], shouldClose: true })
+
+    const exactBounds = normalizeFacetSelectionBounds("multiple", 2, 2)
+    expect(
+      resolveFacetSelectionTransition({
+        disabled: false,
+        selectionMode: "multiple",
+        bounds: exactBounds,
+        isInline: true,
+        closeOnSelect: false,
+        draftValues: ["a", "b"],
+        draftValueSet: new Set(["a", "b"]),
+        rawNextValues: ["a"],
+      }),
+    ).toEqual({ kind: "transient", values: ["a"] })
+
+    expect(
+      resolveFacetSelectionTransition({
+        disabled: false,
+        selectionMode: "multiple",
+        bounds: exactBounds,
+        isInline: true,
+        closeOnSelect: false,
+        draftValues: ["a"],
+        draftValueSet: new Set(["a"]),
+        rawNextValues: ["a", "c"],
+      }),
+    ).toEqual({
+      kind: "commit",
+      values: ["a", "c"],
+      shouldClose: false,
+      limitReached: { reason: "max-reached", count: 2 },
+    })
+
+    const rangeBounds = normalizeFacetSelectionBounds("multiple", 1, 2)
+    expect(
+      resolveFacetSelectionTransition({
+        disabled: false,
+        selectionMode: "multiple",
+        bounds: rangeBounds,
+        isInline: true,
+        closeOnSelect: false,
+        draftValues: ["a", "b"],
+        draftValueSet: new Set(["a", "b"]),
+        rawNextValues: ["a", "b", "c"],
+      }),
+    ).toEqual({ kind: "blocked", reason: "max-blocked", value: "c" })
+
+    expect(
+      resolveFacetSelectionTransition({
+        disabled: false,
+        selectionMode: "multiple",
+        bounds: rangeBounds,
+        isInline: true,
+        closeOnSelect: false,
+        draftValues: ["a", "b"],
+        draftValueSet: new Set(["a", "b"]),
+        rawNextValues: ["a"],
+      }),
+    ).toEqual({
+      kind: "commit",
+      values: ["a"],
+      shouldClose: false,
+      limitReached: { reason: "min-reached", count: 1 },
+    })
+
+    const selectAll = computeFacetSelectAllState({
+      filteredLeafItems: [
+        { value: "a", label: "Alpha" },
+        { value: "b", label: "Beta", disabled: true },
+        { value: "c", label: "Gamma" },
+      ],
+      draftValues: ["out-of-filter", "a"],
+      draftValueSet: new Set(["out-of-filter", "a"]),
+      minSelection: 0,
+      maxSelection: 3,
+      isExactCountMultiple: false,
+      disabled: false,
+    })
+    expect(selectAll).toEqual({
+      allSelected: false,
+      someSelected: true,
+      targetValues: ["out-of-filter", "a", "c"],
+      isDisabled: false,
+    })
+  })
+
+  it("isolates selection store notifications, tracks same-tick live drafts, and reconciles cached selected metadata", () => {
+    const bounds = normalizeFacetSelectionBounds("multiple", 1, 2)
+    const draftValues = ["a", "b"]
+    const draftValueSet = new Set(draftValues)
+    const resolveItem = (value: string) =>
+      value === "a" ? { value: "a", label: "Alpha" } : undefined
+    const resolveLabel = (value: string) => resolveItem(value)?.label ?? value
+
+    const initialSnapshot: FacetedFilterSelectionSnapshot = {
+      selectionMode: "multiple",
+      minSelection: bounds.min,
+      maxSelection: bounds.max,
+      isExactCountMultiple: bounds.isExactCountMultiple,
+      draftValues,
+      draftValueSet,
+      committedValues: draftValues,
+      isEmpty: false,
+      canClear: false,
+      canClearCommitted: false,
+      canReset: false,
+      resolveItem,
+      resolveLabel,
+    }
+    const baseConfig: FacetedFilterSelectionLiveConfig = {
+      baseDraftValues: draftValues,
+      bounds,
+      resolvedResetValues: draftValues,
+      isResetTargetValid: true,
+      isValueControlled: false,
+      disabled: false,
+      isInline: true,
+      closeOnSelect: false,
+      selectionMode: "multiple",
+      onValueChange: undefined,
+      onRequestClose: undefined,
+      onSelectionLimit: undefined,
+      formatSelectionLimit: undefined,
+    }
+
+    const store = createFacetedFilterSelectionStore(initialSnapshot, baseConfig)
+    let notifications = 0
+    const unsubscribe = store.subscribe(() => {
+      notifications += 1
+    })
+
+    expect(store.getItemLock("a")).toBeUndefined()
+    expect(store.getItemLock("c")).toBe("max")
+
+    // Syncing an identical snapshot updates live config without notifying subscribers.
+    store.sync({ ...initialSnapshot }, { ...baseConfig, closeOnSelect: true })
+    expect(notifications).toBe(0)
+    expect(store.getLive().closeOnSelect).toBe(true)
+
+    // Same-tick local draft update advances getLive() immediately without touching snapshot.
+    store.applyPendingLocalDraft(["a"])
+    expect(store.getLive().draftValues).toEqual(["a"])
+    expect(store.getSnapshot().draftValues).toEqual(["a", "b"])
+    expect(notifications).toBe(0)
+
+    // Syncing a changed draft updates snapshot and notifies once.
+    const nextDraft = ["a"]
+    store.sync(
+      {
+        ...initialSnapshot,
+        draftValues: nextDraft,
+        draftValueSet: new Set(nextDraft),
+        committedValues: nextDraft,
+        canReset: true,
+      },
+      { ...baseConfig, baseDraftValues: nextDraft },
+    )
+    expect(notifications).toBe(1)
+    expect(store.getItemLock("a")).toBe("min")
+    expect(store.getItemLock("c")).toBeUndefined()
+
+    // Single mode with minSelection=1 emits distinct "min-single" lock directly from store.
+    const singleMinBounds = normalizeFacetSelectionBounds(
+      "single",
+      1,
+      undefined,
+    )
+    store.sync(
+      {
+        ...initialSnapshot,
+        selectionMode: "single",
+        minSelection: 1,
+        maxSelection: 1,
+        isExactCountMultiple: false,
+        draftValues: nextDraft,
+        draftValueSet: new Set(nextDraft),
+        committedValues: nextDraft,
+      },
+      {
+        ...baseConfig,
+        selectionMode: "single",
+        bounds: singleMinBounds,
+        baseDraftValues: nextDraft,
+      },
+    )
+    expect(store.getItemLock("a")).toBe("min-single")
+    expect(store.getItemLock("b")).toBeUndefined()
+    unsubscribe()
+
+    const initialCollection = createFacetItems([
+      { value: "a", label: "Alpha" },
+      { value: "b", label: "Beta" },
+    ])
+    const cache = reconcileSelectedOptionsCache({
+      prevCache: null,
+      draftValues: ["a"],
+      committedValues: ["a"],
+      resetValues: [],
+      pinnedSnapshot: [],
+      retainPinned: false,
+      collection: initialCollection,
+      selectedOptionsByValue: new Map(),
+    })
+    expect(cache?.get("a")?.label).toBe("Alpha")
+    expect(cache?.has("b")).toBe(false)
+
+    // Unchanged cache returns null (preserving referential stability).
+    expect(
+      reconcileSelectedOptionsCache({
+        prevCache: cache,
+        draftValues: ["a"],
+        committedValues: ["a"],
+        resetValues: [],
+        pinnedSnapshot: [],
+        retainPinned: false,
+        collection: initialCollection,
+        selectedOptionsByValue: new Map(),
+      }),
+    ).toBeNull()
+
+    // Deselecting evicts stale entry; selecting an updated label refreshes metadata.
+    const refreshed = reconcileSelectedOptionsCache({
+      prevCache: cache,
+      draftValues: ["b"],
+      committedValues: ["b"],
+      resetValues: [],
+      pinnedSnapshot: [],
+      retainPinned: false,
+      collection: createFacetItems([{ value: "b", label: "Beta v2" }]),
+      selectedOptionsByValue: new Map(),
+    })
+    expect(refreshed?.has("a")).toBe(false)
+    expect(refreshed?.get("b")?.label).toBe("Beta v2")
+  })
+
+  it("updates live.canClearCommitted in applyPendingLocalDraft only when nextBaseDraftValues is provided", () => {
+    const clearableBounds = normalizeFacetSelectionBounds(
+      "multiple",
+      0,
+      undefined,
+    )
+    const resolveItem = () => undefined
+    const resolveLabel = (value: string) => value
+    const store = createFacetedFilterSelectionStore(
+      {
+        selectionMode: "multiple",
+        minSelection: 0,
+        maxSelection: undefined,
+        isExactCountMultiple: false,
+        draftValues: ["a"],
+        draftValueSet: new Set(["a"]),
+        committedValues: ["a"],
+        isEmpty: false,
+        canClear: true,
+        canClearCommitted: true,
+        canReset: true,
+        resolveItem,
+        resolveLabel,
+      },
+      {
+        baseDraftValues: ["a"],
+        bounds: clearableBounds,
+        resolvedResetValues: [],
+        isResetTargetValid: true,
+        isValueControlled: false,
+        disabled: false,
+        isInline: false,
+        closeOnSelect: false,
+        selectionMode: "multiple",
+        onValueChange: undefined,
+        onRequestClose: undefined,
+        onSelectionLimit: undefined,
+        formatSelectionLimit: undefined,
+      },
+    )
+
+    // Transient draft without nextBaseDraftValues preserves canClearCommitted.
+    store.applyPendingLocalDraft([])
+    expect(store.getLive().canClear).toBe(false)
+    expect(store.getLive().canClearCommitted).toBe(true)
+
+    // Committed clear updates canClearCommitted to false immediately.
+    store.applyPendingLocalDraft([], [])
+    expect(store.getLive().canClearCommitted).toBe(false)
+
+    // Committed selection updates canClearCommitted to true immediately when min === 0.
+    store.applyPendingLocalDraft(["b"], ["b"])
+    expect(store.getLive().canClearCommitted).toBe(true)
+
+    // Respects bounds.min > 0 even when nextBaseDraftValues is non-empty.
+    const minOneBounds = normalizeFacetSelectionBounds("multiple", 1, undefined)
+    store.sync(
+      {
+        ...store.getSnapshot(),
+        minSelection: 1,
+        canClear: false,
+        canClearCommitted: false,
+      },
+      {
+        ...store.getLive(),
+        bounds: minOneBounds,
+      },
+    )
+    store.applyPendingLocalDraft(["b"], ["b"])
+    expect(store.getLive().canClearCommitted).toBe(false)
   })
 })

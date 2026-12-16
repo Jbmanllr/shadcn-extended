@@ -63,8 +63,8 @@ describe("verify-cli-install helpers", () => {
       items: [
         { name: "alert-drawer", type: "registry:ui", meta: { tier: 1 } },
         { name: "action-bar", type: "registry:ui", meta: { tier: 1 } },
-        { name: "picker-shell", type: "registry:ui", meta: { tier: 2 } },
-        { name: "selection-commit", type: "registry:ui", meta: { tier: 2 } },
+        { name: "temporal-picker", type: "registry:ui", meta: { tier: 2 } },
+        { name: "temporal-segments", type: "registry:ui", meta: { tier: 2 } },
         { name: "navbar", type: "registry:ui", meta: { tier: 3 } },
         { name: "use-scroll-state", type: "registry:hook", meta: { tier: 3 } },
         {
@@ -499,11 +499,9 @@ describe("verify-cli-install helpers", () => {
           "bar-axis-engine.ts",
           "navbar-backdrop.ts",
           "bar-hiding.ts",
-          "bar-scroll-padding.ts",
+          "bar-runtime-dom.ts",
           "navbar-handle.ts",
-          "use-bar-focus-guard.ts",
-          "use-bar-keyboard-behavior.ts",
-          "use-navbar-toggleable.ts",
+          "use-bar-runtime.ts",
           "keyboard-shortcut-store.ts",
           "responsive-engine.ts",
           "media-query-store.ts",
@@ -756,10 +754,10 @@ describe("verify-cli-install helpers", () => {
         expect.arrayContaining([
           "time-picker.tsx",
           "time-picker-base.tsx",
-          "picker-shell.tsx",
+          "temporal-picker.tsx",
+          "temporal-picker-core.tsx",
           "temporal-segments.tsx",
           "react-utils.ts",
-          "selection-commit.tsx",
         ]),
       )
       expect(tp?.forbiddenBasenames).toEqual(
@@ -807,11 +805,11 @@ describe("verify-cli-install helpers", () => {
           "date-time-picker.tsx",
           "calendar-adapter.tsx",
           "date-time-picker-base.ts",
-          "picker-shell.tsx",
+          "temporal-picker.tsx",
+          "temporal-picker-core.tsx",
           "time-picker-base.tsx",
           "temporal-segments.tsx",
           "react-utils.ts",
-          "selection-commit.tsx",
         ]),
       )
       expect(dtp?.forbiddenBasenames).toEqual(
@@ -859,7 +857,8 @@ describe("verify-cli-install helpers", () => {
         "date-time-picker.tsx",
         "calendar-adapter.tsx",
         "date-time-picker-base.ts",
-        "picker-shell.tsx",
+        "temporal-picker.tsx",
+        "temporal-picker-core.tsx",
         "time-picker-base.tsx",
       ]),
     )

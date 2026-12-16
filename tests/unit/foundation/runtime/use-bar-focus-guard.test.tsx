@@ -1,366 +1,482 @@
-import { describe, expect, it } from "vitest"
+// @vitest-environment jsdom
+
+import { act, useState } from "react"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
-  focusNavbarOnOpen,
-  restoreFocusToTrigger,
-} from "@/hooks/use-bar-focus-guard"
+  createNavbarHandle,
+  Navbar,
+  NavbarClose,
+  NavbarContent,
+  NavbarProvider,
+  NavbarTrigger,
+  type BarFocusOnOpen,
+} from "@/components/ui/shadcn-extended/navbar"
+import { createTestRoot } from "../../../setup/react-client"
 
-interface FakeDoc {
-  activeElement: FakeEl | null
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+function openViaKeyboardTrigger(trigger: HTMLElement): void {
+  act(() => {
+    trigger.focus()
+    trigger.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+    )
+    trigger.click()
+  })
 }
 
-interface FakeEl {
-  readonly tagName: string
-  readonly tabIndex: number
-  readonly disabled: boolean
-  readonly isConnected: boolean
-  readonly ownerDocument: FakeDoc
-  parentElement: FakeEl | null
-  children: FakeEl[]
-  readonly attrs: Map<string, string>
-  readonly focusCalls: Array<FocusOptions | undefined>
-  readonly acceptFocus: boolean
-  readonly supportsMatches: boolean
-  readonly matchesDisabled: boolean
-  getAttribute(name: string): string | null
-  hasAttribute(name: string): boolean
-  closest(selector: string): FakeEl | null
-  matches?: (selector: string) => boolean
-  getRootNode(): FakeDoc
-  querySelectorAll(): FakeEl[]
-  focus(options?: FocusOptions): void
+function clickElement(element: HTMLElement): void {
+  act(() => {
+    element.click()
+  })
 }
 
-function createFakeEl(
-  doc: FakeDoc,
-  options: {
-    readonly tagName: string
-    readonly tabIndex?: number
-    readonly disabled?: boolean
-    readonly isConnected?: boolean
-    readonly attrs?: Record<string, string>
-    readonly acceptFocus?: boolean
-    readonly supportsMatches?: boolean
-    readonly matchesDisabled?: boolean
-    readonly queryCandidates?: () => FakeEl[]
-  },
-): FakeEl {
-  const attrs = new Map<string, string>(Object.entries(options.attrs ?? {}))
-  const focusCalls: Array<FocusOptions | undefined> = []
-
-  const el: FakeEl = {
-    tagName: options.tagName.toUpperCase(),
-    tabIndex: options.tabIndex ?? 0,
-    disabled: options.disabled ?? false,
-    isConnected: options.isConnected ?? true,
-    ownerDocument: doc,
-    parentElement: null,
-    children: [],
-    attrs,
-    focusCalls,
-    acceptFocus: options.acceptFocus ?? true,
-    supportsMatches: options.supportsMatches ?? true,
-    matchesDisabled: options.matchesDisabled ?? false,
-    getAttribute(name: string) {
-      return attrs.get(name) ?? null
-    },
-    hasAttribute(name: string) {
-      return attrs.has(name)
-    },
-    closest(selector: string) {
-      if (selector.includes("inert") || selector.includes("hidden")) {
-        let cur: FakeEl | null = el
-        while (cur !== null) {
-          if (
-            cur.hasAttribute("inert") ||
-            cur.hasAttribute("hidden") ||
-            cur.getAttribute("aria-hidden") === "true"
-          ) {
-            return cur
-          }
-          cur = cur.parentElement
-        }
-      }
-      return null
-    },
-    ...(options.supportsMatches !== false
-      ? {
-          matches(selector: string) {
-            if (selector === ":disabled") {
-              return el.disabled || el.matchesDisabled
-            }
-            return false
-          },
-        }
-      : {}),
-    getRootNode() {
-      return doc
-    },
-    querySelectorAll() {
-      return options.queryCandidates?.() ?? []
-    },
-    focus(focusOptions?: FocusOptions) {
-      focusCalls.push(focusOptions)
-      if (el.acceptFocus) {
-        doc.activeElement = el
-      }
-    },
-  }
-
-  return el
+function disableMatchesOn(element: HTMLElement): void {
+  Object.defineProperty(element, "matches", {
+    configurable: true,
+    value: undefined,
+  })
 }
 
-function appendChild(parent: FakeEl, child: FakeEl): FakeEl {
-  child.parentElement = parent
-  parent.children.push(child)
-  return child
-}
+describe("useBarRuntime focus guard, fieldset-disabled, and activeElement verification", () => {
+  it("skips controls disabled via ancestor <fieldset disabled> (via :disabled and fallback walk) and focuses the next enabled control with preventScroll", () => {
+    const root = createTestRoot()
+    const handle = createNavbarHandle()
 
-describe("use-bar-focus-guard fieldset-disabled and activeElement verification", () => {
-  it("skips controls disabled via ancestor <fieldset disabled> (via :disabled and fallback walk) and focuses the next enabled control", () => {
-    const doc: FakeDoc = { activeElement: null }
-
-    const disabledFieldset = createFakeEl(doc, {
-      tagName: "fieldset",
-      attrs: { disabled: "" },
-    })
-    const btnViaCssMatches = createFakeEl(doc, {
-      tagName: "button",
-      acceptFocus: false,
-      matchesDisabled: true,
-    })
-    appendChild(disabledFieldset, btnViaCssMatches)
-
-    const btnViaFallbackWalk = createFakeEl(doc, {
-      tagName: "button",
-      acceptFocus: false,
-      supportsMatches: false,
-    })
-    appendChild(disabledFieldset, btnViaFallbackWalk)
-
-    const enabledLink = createFakeEl(doc, {
-      tagName: "a",
-      attrs: { href: "/settings" },
-    })
-
-    const container = createFakeEl(doc, {
-      tagName: "nav",
-      tabIndex: -1,
-      queryCandidates: () => [
-        btnViaCssMatches,
-        btnViaFallbackWalk,
-        enabledLink,
-      ],
-    })
-
-    const focused = focusNavbarOnOpen(
-      container as unknown as HTMLElement,
-      "first",
-      "keyboard",
+    root.render(
+      <NavbarProvider
+        edge="top"
+        behavior="toggleable"
+        focusOnOpen="first"
+        handle={handle}
+      >
+        <NavbarTrigger data-testid="trigger">Open</NavbarTrigger>
+        <Navbar aria-label="Fieldset nav">
+          <NavbarContent>
+            <fieldset disabled>
+              <button type="button" data-testid="btn-css-disabled">
+                Disabled via CSS matches
+              </button>
+              <button type="button" data-testid="btn-fallback-disabled">
+                Disabled via fallback walk
+              </button>
+            </fieldset>
+            <a href="/settings" data-testid="enabled-link">
+              Settings
+            </a>
+          </NavbarContent>
+        </Navbar>
+      </NavbarProvider>,
     )
 
-    expect(focused).toBe(enabledLink)
-    expect(doc.activeElement).toBe(enabledLink)
-    expect(btnViaCssMatches.focusCalls).toHaveLength(0)
-    expect(btnViaFallbackWalk.focusCalls).toHaveLength(0)
-    expect(enabledLink.focusCalls).toEqual([{ preventScroll: true }])
+    const trigger = root.container.querySelector<HTMLButtonElement>(
+      '[data-testid="trigger"]',
+    )!
+    const btnCss = root.container.querySelector<HTMLButtonElement>(
+      '[data-testid="btn-css-disabled"]',
+    )!
+    const btnFallback = root.container.querySelector<HTMLButtonElement>(
+      '[data-testid="btn-fallback-disabled"]',
+    )!
+    const enabledLink = root.container.querySelector<HTMLAnchorElement>(
+      '[data-testid="enabled-link"]',
+    )!
+
+    disableMatchesOn(btnFallback)
+    const cssFocusSpy = vi.spyOn(btnCss, "focus")
+    const fallbackFocusSpy = vi.spyOn(btnFallback, "focus")
+    const linkFocusSpy = vi.spyOn(enabledLink, "focus")
+
+    openViaKeyboardTrigger(trigger)
+
+    expect(document.activeElement).toBe(enabledLink)
+    expect(cssFocusSpy).not.toHaveBeenCalled()
+    expect(fallbackFocusSpy).not.toHaveBeenCalled()
+    expect(linkFocusSpy).toHaveBeenCalledWith({ preventScroll: true })
   })
 
   it("honors HTML first-<legend> exemption and non-form <a> links inside <fieldset disabled>, while rejecting second-<legend> and nested-fieldset controls", () => {
-    const doc: FakeDoc = { activeElement: null }
+    const root = createTestRoot()
 
-    const outerFieldset = createFakeEl(doc, {
-      tagName: "fieldset",
-      attrs: { disabled: "" },
-      supportsMatches: false,
-    })
-    const firstLegend = appendChild(
-      outerFieldset,
-      createFakeEl(doc, { tagName: "legend", supportsMatches: false }),
-    )
-    const firstLegendBtn = appendChild(
-      firstLegend,
-      createFakeEl(doc, { tagName: "button", supportsMatches: false }),
-    )
-    const secondLegend = appendChild(
-      outerFieldset,
-      createFakeEl(doc, { tagName: "legend", supportsMatches: false }),
-    )
-    const secondLegendBtn = appendChild(
-      secondLegend,
-      createFakeEl(doc, {
-        tagName: "button",
-        acceptFocus: false,
-        supportsMatches: false,
-      }),
-    )
-    const innerFieldset = appendChild(
-      outerFieldset,
-      createFakeEl(doc, { tagName: "fieldset", supportsMatches: false }),
-    )
-    const innerLegend = appendChild(
-      innerFieldset,
-      createFakeEl(doc, { tagName: "legend", supportsMatches: false }),
-    )
-    const nestedLegendBtn = appendChild(
-      innerLegend,
-      createFakeEl(doc, {
-        tagName: "button",
-        acceptFocus: false,
-        supportsMatches: false,
-      }),
-    )
-    const linkInsideDisabledFieldset = appendChild(
-      outerFieldset,
-      createFakeEl(doc, {
-        tagName: "a",
-        attrs: { href: "/help" },
-        supportsMatches: false,
-      }),
+    function FirstLegendScene() {
+      return (
+        <NavbarProvider
+          edge="top"
+          behavior="toggleable"
+          focusOnOpen="first"
+          defaultOpen={false}
+        >
+          <NavbarTrigger data-testid="trigger-1">Open 1</NavbarTrigger>
+          <Navbar aria-label="First legend nav">
+            <NavbarContent>
+              <fieldset disabled>
+                <legend>
+                  <button type="button" data-testid="first-legend-btn">
+                    First legend action
+                  </button>
+                </legend>
+              </fieldset>
+            </NavbarContent>
+          </Navbar>
+        </NavbarProvider>
+      )
+    }
+
+    root.render(<FirstLegendScene />)
+    const trigger1 = root.container.querySelector<HTMLButtonElement>(
+      '[data-testid="trigger-1"]',
+    )!
+    const firstLegendBtn = root.container.querySelector<HTMLButtonElement>(
+      '[data-testid="first-legend-btn"]',
+    )!
+    disableMatchesOn(firstLegendBtn)
+
+    openViaKeyboardTrigger(trigger1)
+    expect(document.activeElement).toBe(firstLegendBtn)
+
+    // Second <legend> and nested <fieldset><legend> inside an outer disabled fieldset are skipped; <a> succeeds
+    root.render(
+      <NavbarProvider
+        key="second-scene"
+        edge="top"
+        behavior="toggleable"
+        focusOnOpen="first"
+        defaultOpen={false}
+      >
+        <NavbarTrigger data-testid="trigger-2">Open 2</NavbarTrigger>
+        <Navbar aria-label="Second legend nav">
+          <NavbarContent>
+            <fieldset disabled>
+              <legend>Group heading</legend>
+              <legend>
+                <button type="button" data-testid="second-legend-btn">
+                  Second legend
+                </button>
+              </legend>
+              <fieldset>
+                <legend>
+                  <button type="button" data-testid="nested-legend-btn">
+                    Nested legend
+                  </button>
+                </legend>
+              </fieldset>
+              <a href="/help" data-testid="fieldset-link">
+                Help
+              </a>
+            </fieldset>
+          </NavbarContent>
+        </Navbar>
+      </NavbarProvider>,
     )
 
-    // First legend button is enabled
-    const container1 = createFakeEl(doc, {
-      tagName: "nav",
-      tabIndex: -1,
-      queryCandidates: () => [firstLegendBtn],
-    })
-    expect(
-      focusNavbarOnOpen(
-        container1 as unknown as HTMLElement,
-        "first",
-        "keyboard",
-      ),
-    ).toBe(firstLegendBtn)
+    const trigger2 = root.container.querySelector<HTMLButtonElement>(
+      '[data-testid="trigger-2"]',
+    )!
+    const secondLegendBtn = root.container.querySelector<HTMLButtonElement>(
+      '[data-testid="second-legend-btn"]',
+    )!
+    const nestedLegendBtn = root.container.querySelector<HTMLButtonElement>(
+      '[data-testid="nested-legend-btn"]',
+    )!
+    const fieldsetLink = root.container.querySelector<HTMLAnchorElement>(
+      '[data-testid="fieldset-link"]',
+    )!
+    disableMatchesOn(secondLegendBtn)
+    disableMatchesOn(nestedLegendBtn)
+    disableMatchesOn(fieldsetLink)
 
-    // Second legend button & inner-fieldset legend button inside outer disabled fieldset are skipped; <a> succeeds
-    const container2 = createFakeEl(doc, {
-      tagName: "nav",
-      tabIndex: -1,
-      queryCandidates: () => [
-        secondLegendBtn,
-        nestedLegendBtn,
-        linkInsideDisabledFieldset,
-      ],
-    })
-    expect(
-      focusNavbarOnOpen(
-        container2 as unknown as HTMLElement,
-        "first",
-        "keyboard",
-      ),
-    ).toBe(linkInsideDisabledFieldset)
-    expect(secondLegendBtn.focusCalls).toHaveLength(0)
-    expect(nestedLegendBtn.focusCalls).toHaveLength(0)
+    const secondFocusSpy = vi.spyOn(secondLegendBtn, "focus")
+    const nestedFocusSpy = vi.spyOn(nestedLegendBtn, "focus")
+
+    openViaKeyboardTrigger(trigger2)
+
+    expect(document.activeElement).toBe(fieldsetLink)
+    expect(secondFocusSpy).not.toHaveBeenCalled()
+    expect(nestedFocusSpy).not.toHaveBeenCalled()
   })
 
-  it("verifies activeElement after focus() and advances to the next candidate or container fallback when a candidate rejects focus", () => {
-    const doc: FakeDoc = { activeElement: null }
+  it("verifies activeElement after focus() and advances to the next candidate, container fallback, or leaves focus untouched when container rejects focus", () => {
+    const root = createTestRoot()
 
-    const unfocusableBtn = createFakeEl(doc, {
-      tagName: "button",
-      acceptFocus: false,
-    })
-    const realBtn = createFakeEl(doc, {
-      tagName: "button",
-      acceptFocus: true,
-    })
-    const container = createFakeEl(doc, {
-      tagName: "nav",
-      tabIndex: -1,
-      queryCandidates: () => [unfocusableBtn, realBtn],
-    })
+    function CandidateScene({
+      sceneKey,
+      focusOnOpen = "first",
+      includeSecondButton = true,
+    }: {
+      readonly sceneKey: string
+      readonly focusOnOpen?: BarFocusOnOpen
+      readonly includeSecondButton?: boolean
+    }) {
+      return (
+        <NavbarProvider
+          key={sceneKey}
+          edge="top"
+          behavior="toggleable"
+          focusOnOpen={focusOnOpen}
+          defaultOpen={false}
+        >
+          <NavbarTrigger data-testid="trigger">Open</NavbarTrigger>
+          <Navbar data-testid="nav" aria-label="Fallback nav">
+            <NavbarContent>
+              <button type="button" data-testid="unfocusable-btn">
+                Unfocusable
+              </button>
+              {includeSecondButton ? (
+                <button type="button" data-testid="real-btn">
+                  Focusable
+                </button>
+              ) : null}
+            </NavbarContent>
+          </Navbar>
+        </NavbarProvider>
+      )
+    }
 
-    const focused = focusNavbarOnOpen(
-      container as unknown as HTMLElement,
-      "first",
-      "keyboard",
+    // 1. First candidate rejects focus -> advances to second candidate
+    root.render(<CandidateScene sceneKey="advance" includeSecondButton />)
+    const trigger1 = root.container.querySelector<HTMLButtonElement>(
+      '[data-testid="trigger"]',
+    )!
+    const unfocusable1 = root.container.querySelector<HTMLButtonElement>(
+      '[data-testid="unfocusable-btn"]',
+    )!
+    const realBtn = root.container.querySelector<HTMLButtonElement>(
+      '[data-testid="real-btn"]',
+    )!
+    vi.spyOn(unfocusable1, "focus").mockImplementation(() => {})
+
+    openViaKeyboardTrigger(trigger1)
+    expect(document.activeElement).toBe(realBtn)
+
+    // 2. Every candidate rejects focus -> falls back to container (<nav tabIndex=-1>)
+    root.render(
+      <CandidateScene
+        sceneKey="container-fallback"
+        includeSecondButton={false}
+      />,
     )
-    expect(focused).toBe(realBtn)
-    expect(doc.activeElement).toBe(realBtn)
+    const trigger2 = root.container.querySelector<HTMLButtonElement>(
+      '[data-testid="trigger"]',
+    )!
+    const nav2 = root.container.querySelector<HTMLElement>(
+      '[data-testid="nav"]',
+    )!
+    const unfocusable2 = root.container.querySelector<HTMLButtonElement>(
+      '[data-testid="unfocusable-btn"]',
+    )!
+    vi.spyOn(unfocusable2, "focus").mockImplementation(() => {})
 
-    // When every candidate fails to receive focus, fall back to container
-    doc.activeElement = null
-    const containerFallback = createFakeEl(doc, {
-      tagName: "nav",
-      tabIndex: -1,
-      acceptFocus: true,
-      queryCandidates: () => [unfocusableBtn],
-    })
-    expect(
-      focusNavbarOnOpen(
-        containerFallback as unknown as HTMLElement,
-        "first",
-        "keyboard",
-      ),
-    ).toBe(containerFallback)
-    expect(doc.activeElement).toBe(containerFallback)
+    openViaKeyboardTrigger(trigger2)
+    expect(document.activeElement).toBe(nav2)
 
-    // When container itself cannot receive focus, return null
-    doc.activeElement = null
-    const nonFocusableContainer = createFakeEl(doc, {
-      tagName: "nav",
-      tabIndex: -1,
-      acceptFocus: false,
-      queryCandidates: () => [unfocusableBtn],
-    })
-    expect(
-      focusNavbarOnOpen(
-        nonFocusableContainer as unknown as HTMLElement,
-        "first",
-        "keyboard",
-      ),
-    ).toBeNull()
+    // 3. Container also rejects focus -> leaves focus on trigger without engaging data-locked
+    root.render(
+      <CandidateScene
+        sceneKey="non-focusable-container"
+        includeSecondButton={false}
+      />,
+    )
+    const trigger3 = root.container.querySelector<HTMLButtonElement>(
+      '[data-testid="trigger"]',
+    )!
+    const nav3 = root.container.querySelector<HTMLElement>(
+      '[data-testid="nav"]',
+    )!
+    const unfocusable3 = root.container.querySelector<HTMLButtonElement>(
+      '[data-testid="unfocusable-btn"]',
+    )!
+    vi.spyOn(unfocusable3, "focus").mockImplementation(() => {})
+    vi.spyOn(nav3, "focus").mockImplementation(() => {})
+
+    openViaKeyboardTrigger(trigger3)
+    expect(document.activeElement).toBe(trigger3)
+    expect(nav3.hasAttribute("data-locked")).toBe(false)
   })
 
-  it("rejects triggers disabled via ancestor <fieldset disabled> or unresponsive focus() in restoreFocusToTrigger", () => {
-    const doc: FakeDoc = { activeElement: null }
-    const disabledFieldset = createFakeEl(doc, {
-      tagName: "fieldset",
-      attrs: { disabled: "" },
-    })
-    const fieldsetTrigger = appendChild(
-      disabledFieldset,
-      createFakeEl(doc, {
-        tagName: "button",
-        acceptFocus: false,
-        matchesDisabled: true,
-      }),
+  it("rejects triggers disabled via disabled/<fieldset disabled>/aria-disabled, disconnected, or unresponsive focus() on voluntary close, and restores valid triggers with preventScroll", () => {
+    const root = createTestRoot()
+
+    function RestoreHarness({
+      fieldsetDisabled,
+      triggerDisabled,
+      ariaDisabled,
+      mountTrigger,
+      disableTriggerMatches = false,
+    }: {
+      readonly fieldsetDisabled: boolean
+      readonly triggerDisabled: boolean
+      readonly ariaDisabled: boolean
+      readonly mountTrigger: boolean
+      readonly disableTriggerMatches?: boolean
+    }) {
+      return (
+        <NavbarProvider
+          edge="top"
+          behavior="toggleable"
+          focusOnOpen="first"
+          defaultOpen={false}
+        >
+          <fieldset disabled={fieldsetDisabled}>
+            {mountTrigger ? (
+              <NavbarTrigger
+                data-testid="restore-trigger"
+                disabled={triggerDisabled}
+                aria-disabled={ariaDisabled ? "true" : undefined}
+              >
+                Toggle
+              </NavbarTrigger>
+            ) : null}
+          </fieldset>
+          <Navbar data-testid="restore-nav" aria-label="Restore nav">
+            <NavbarContent>
+              <a href="#home" data-testid="inside-link">
+                Home
+              </a>
+              <NavbarClose data-testid="restore-close">Close</NavbarClose>
+            </NavbarContent>
+          </Navbar>
+          <button type="button" data-testid="outside-btn">
+            Outside
+          </button>
+          <span data-disable-matches={String(disableTriggerMatches)} />
+        </NavbarProvider>
+      )
+    }
+
+    const baseProps = {
+      fieldsetDisabled: false,
+      triggerDisabled: false,
+      ariaDisabled: false,
+      mountTrigger: true,
+    }
+
+    // 1. Valid connected trigger receives focus with { preventScroll: true }
+    root.render(<RestoreHarness {...baseProps} />)
+    const trigger = root.container.querySelector<HTMLButtonElement>(
+      '[data-testid="restore-trigger"]',
+    )!
+    const insideLink = root.container.querySelector<HTMLAnchorElement>(
+      '[data-testid="inside-link"]',
+    )!
+    const closeBtn = root.container.querySelector<HTMLButtonElement>(
+      '[data-testid="restore-close"]',
+    )!
+    const triggerFocusSpy = vi.spyOn(trigger, "focus")
+
+    openViaKeyboardTrigger(trigger)
+    expect(document.activeElement).toBe(insideLink)
+    triggerFocusSpy.mockClear()
+
+    clickElement(closeBtn)
+    expect(document.activeElement).toBe(trigger)
+    expect(triggerFocusSpy).toHaveBeenCalledWith({ preventScroll: true })
+
+    // 2. Trigger disabled via ancestor <fieldset disabled> (:disabled check) is skipped
+    openViaKeyboardTrigger(trigger)
+    expect(document.activeElement).toBe(insideLink)
+    root.render(<RestoreHarness {...baseProps} fieldsetDisabled />)
+    triggerFocusSpy.mockClear()
+    clickElement(closeBtn)
+    expect(triggerFocusSpy).not.toHaveBeenCalled()
+
+    // 3. Trigger disabled via ancestor <fieldset disabled> (fallback walk when matches unavailable) is skipped
+    root.render(<RestoreHarness {...baseProps} />)
+    openViaKeyboardTrigger(trigger)
+    root.render(
+      <RestoreHarness {...baseProps} fieldsetDisabled disableTriggerMatches />,
     )
-    const fallbackFieldsetTrigger = appendChild(
-      disabledFieldset,
-      createFakeEl(doc, {
-        tagName: "button",
-        acceptFocus: false,
-        supportsMatches: false,
-      }),
-    )
-    const unresponsiveTrigger = createFakeEl(doc, {
-      tagName: "button",
-      acceptFocus: false,
+    disableMatchesOn(trigger)
+    triggerFocusSpy.mockClear()
+    clickElement(closeBtn)
+    expect(triggerFocusSpy).not.toHaveBeenCalled()
+
+    // 4. Natively disabled trigger and aria-disabled trigger are skipped
+    root.render(<RestoreHarness {...baseProps} />)
+    openViaKeyboardTrigger(trigger)
+    root.render(<RestoreHarness {...baseProps} triggerDisabled />)
+    triggerFocusSpy.mockClear()
+    clickElement(closeBtn)
+    expect(triggerFocusSpy).not.toHaveBeenCalled()
+
+    root.render(<RestoreHarness {...baseProps} />)
+    openViaKeyboardTrigger(trigger)
+    root.render(<RestoreHarness {...baseProps} ariaDisabled />)
+    triggerFocusSpy.mockClear()
+    clickElement(closeBtn)
+    expect(triggerFocusSpy).not.toHaveBeenCalled()
+
+    // 5. Disconnected trigger is skipped safely without throwing
+    root.render(<RestoreHarness {...baseProps} />)
+    openViaKeyboardTrigger(trigger)
+    root.render(<RestoreHarness {...baseProps} mountTrigger={false} />)
+    triggerFocusSpy.mockClear()
+    clickElement(closeBtn)
+    expect(triggerFocusSpy).not.toHaveBeenCalled()
+
+    // 6. Unresponsive trigger focus() does not throw and leaves activeElement off trigger
+    root.render(<RestoreHarness {...baseProps} />)
+    const remountedTrigger = root.container.querySelector<HTMLButtonElement>(
+      '[data-testid="restore-trigger"]',
+    )!
+    openViaKeyboardTrigger(remountedTrigger)
+    const unresponsiveSpy = vi
+      .spyOn(remountedTrigger, "focus")
+      .mockImplementation(() => {})
+    clickElement(closeBtn)
+    expect(unresponsiveSpy).toHaveBeenCalledWith({ preventScroll: true })
+    expect(document.activeElement).not.toBe(remountedTrigger)
+  })
+
+  it("clears focus-within Retraction Lock automatically when <Navbar> unmounts inside a live <NavbarProvider>", () => {
+    const root = createTestRoot()
+    let setMountedBar!: (next: boolean) => void
+
+    function UnmountBarHarness() {
+      const [mountedBar, setMounted] = useState(true)
+      setMountedBar = setMounted
+      return (
+        <NavbarProvider edge="top" behavior="retractable">
+          {mountedBar ? (
+            <Navbar data-testid="bar" aria-label="Retractable">
+              <NavbarContent>
+                <input
+                  type="text"
+                  aria-label="Bar search"
+                  data-testid="bar-input"
+                />
+              </NavbarContent>
+            </Navbar>
+          ) : null}
+        </NavbarProvider>
+      )
+    }
+
+    root.render(<UnmountBarHarness />)
+    const bar = root.container.querySelector<HTMLElement>(
+      '[data-testid="bar"]',
+    )!
+    const input = root.container.querySelector<HTMLInputElement>(
+      '[data-testid="bar-input"]',
+    )!
+
+    act(() => {
+      input.focus()
     })
-    const validTrigger = createFakeEl(doc, {
-      tagName: "button",
-      acceptFocus: true,
+    expect(bar.hasAttribute("data-locked")).toBe(true)
+
+    act(() => {
+      setMountedBar(false)
+    })
+    act(() => {
+      setMountedBar(true)
     })
 
-    expect(
-      restoreFocusToTrigger(fieldsetTrigger as unknown as HTMLElement),
-    ).toBe(false)
-    expect(fieldsetTrigger.focusCalls).toHaveLength(0)
-
-    expect(
-      restoreFocusToTrigger(fallbackFieldsetTrigger as unknown as HTMLElement),
-    ).toBe(false)
-    expect(fallbackFieldsetTrigger.focusCalls).toHaveLength(0)
-
-    expect(
-      restoreFocusToTrigger(unresponsiveTrigger as unknown as HTMLElement),
-    ).toBe(false)
-
-    expect(restoreFocusToTrigger(validTrigger as unknown as HTMLElement)).toBe(
-      true,
-    )
-    expect(doc.activeElement).toBe(validTrigger)
+    const remountedBar = root.container.querySelector<HTMLElement>(
+      '[data-testid="bar"]',
+    )!
+    expect(remountedBar.hasAttribute("data-locked")).toBe(false)
   })
 })

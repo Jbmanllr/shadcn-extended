@@ -1,3 +1,5 @@
+import type { StylesheetRuleIndex } from "./css-syntax.mjs"
+
 export interface TargetRegistryItems {
   readonly overlays: readonly string[]
   readonly hooks: readonly string[]
@@ -71,7 +73,7 @@ export type SmokeSourceFactory = (
 ) => string
 
 export function validateInstalledConsumerCss(
-  cssSource: string,
+  cssSource: string | StylesheetRuleIndex,
   options?: {
     readonly requiredCssRules?: readonly RequiredCssRuleSpec[] | undefined
     readonly forbiddenCssSelectors?: readonly string[] | undefined

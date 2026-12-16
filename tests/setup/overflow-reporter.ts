@@ -4,11 +4,12 @@ import type { Reporter, TestModule } from "vitest/node"
 
 import type { OverflowSample } from "./overflow-budget"
 import {
+  counters,
   installedHosts,
   installedLayoutHosts,
   publicHosts,
-} from "../../scripts/quality/hosts.ts"
-import { counters } from "../../scripts/quality/register.ts"
+  registerPath,
+} from "../../scripts/quality/register.ts"
 
 interface Case {
   file: string
@@ -457,18 +458,9 @@ function requiredLayoutCases(unit: boolean) {
   const required = new Map<string, string[]>(
     files.map((file) => [file, requiredLayoutMeasurements.get(file) ?? []]),
   )
-  const layoutHosts = installedLayoutHosts()
-  for (const slug of [
-    "container",
-    "corner-marks",
-    "grid",
-    "grid-intersections",
-    "section",
-  ] as const) {
-    if (layoutHosts.has(slug)) {
-      const file = `${dir}/layout/${slug}.test.tsx`
-      required.set(file, requiredLayoutMeasurements.get(file) ?? [])
-    }
+  for (const slug of installedLayoutHosts().keys()) {
+    const file = `${dir}/layout/${slug}.test.tsx`
+    required.set(file, requiredLayoutMeasurements.get(file) ?? [])
   }
   return required
 }
@@ -530,7 +522,7 @@ export function overflowReporter(): Reporter {
             collected,
             modules.flatMap((module) => cases(module, required)),
             operations,
-            { engine, register: readFileSync("docs/testing.md", "utf8") },
+            { engine, register: readFileSync(registerPath, "utf8") },
           ),
         )
       }

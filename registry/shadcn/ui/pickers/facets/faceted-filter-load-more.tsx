@@ -18,19 +18,15 @@ import { Button } from "@/components/ui/button"
 import {
   FacetedFilterViewportContext,
   useFacetedFilterActions,
-  useFacetedFilterBridge,
   useFacetedFilterFilteredCount,
-  useFacetedFilterMeta,
+  useFacetedFilterNavigator,
   useFacetedFilterQueryState,
   useFacetedFilterState,
-} from "@/components/ui/shadcn-extended/faceted-filter-context"
+} from "@/components/ui/shadcn-extended/faceted-filter-core"
+import { extractFacetErrorAnnouncement } from "@/components/ui/shadcn-extended/faceted-filter-model"
 import { Spinner } from "@/components/ui/spinner"
-import {
-  extractFacetErrorAnnouncement,
-  isDevEnvironment,
-  scheduleFacetSyncFrames,
-} from "@/lib/faceted-filter-helpers"
 import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
+import { isDevEnvironment } from "@/lib/runtime-primitives"
 
 const RETRY_ICON = <RotateCcwIcon aria-hidden="true" data-icon="inline-start" />
 const LOADING_MORE_ICON = (
@@ -109,9 +105,8 @@ export function FacetedFilterLoadMore({
   const state = useFacetedFilterState()
   const queryState = useFacetedFilterQueryState()
   const actions = useFacetedFilterActions()
-  const meta = useFacetedFilterMeta()
-  const bridge = useFacetedFilterBridge()
-  const { loadMore, registerHighlightListener } = actions
+  const navigator = useFacetedFilterNavigator()
+  const { loadMore } = actions
   const isInsideViewport = use(FacetedFilterViewportContext)
   const filteredLeafCount = useFacetedFilterFilteredCount()
   const currentLeafCount = filteredLeafCount ?? queryState.displayedLeafCount
@@ -154,7 +149,7 @@ export function FacetedFilterLoadMore({
     readonly count: number
     readonly query: string
   } | null>(null)
-  const activeSyncCleanupRef = useRef<(() => void) | null>(null)
+  const activeJumpCleanupRef = useRef<(() => void) | null>(null)
 
   const liveState = useMemo(
     () => ({
@@ -183,8 +178,8 @@ export function FacetedFilterLoadMore({
 
   useEffect(() => {
     return () => {
-      activeSyncCleanupRef.current?.()
-      activeSyncCleanupRef.current = null
+      activeJumpCleanupRef.current?.()
+      activeJumpCleanupRef.current = null
     }
   }, [])
 
@@ -226,7 +221,7 @@ export function FacetedFilterLoadMore({
       if (retryBtn !== null && retryBtn.isConnected) {
         retryBtn.focus()
       } else {
-        bridge.focusFallbackTarget()
+        navigator.focusFallbackTarget()
       }
       return
     }
@@ -235,54 +230,29 @@ export function FacetedFilterLoadMore({
       const firstNewIndex = pending.prevLeafCount
       pendingKeyboardTransferRef.current = null
 
-      const focusHost = meta.inputSlotStore.getHasRegistered()
-        ? (bridge.getInputElement() ?? bridge.getListElement())
-        : (bridge.getListElement() ?? bridge.getInputElement())
-      if (focusHost !== null && focusHost.isConnected) {
-        focusHost.focus()
-      }
-
-      bridge.scrollToLeafIndex(firstNewIndex, "start")
-      activeSyncCleanupRef.current?.()
-      activeSyncCleanupRef.current = scheduleFacetSyncFrames(() => {
-        const synced = bridge.syncActiveIndex(firstNewIndex, {
-          reason: "keyboard",
-          suppressAutoScroll: true,
-          exactIndex: state.virtualized,
-        })
-        if (!synced) {
-          bridge.scrollToLeafIndex(firstNewIndex, "start")
-        }
-        return synced
-      }, true)
+      navigator.focusFallbackTarget({ respectInputSlot: true })
+      activeJumpCleanupRef.current?.()
+      activeJumpCleanupRef.current = navigator.jumpToLeafIndex(firstNewIndex, {
+        align: "start",
+        reason: "keyboard",
+        suppressAutoScroll: true,
+        exactIndex: state.virtualized,
+        deferToNextFrame: true,
+        retryScroll: true,
+      })
       return
     }
 
     if (pending.sawLoading || !queryState.hasMore) {
       pendingKeyboardTransferRef.current = null
-      const inputEl = bridge.getInputElement()
-      const listEl = bridge.getListElement()
-      const hasConnectedNonEmptyList =
-        listEl !== null &&
-        listEl.isConnected &&
-        !listEl.hasAttribute("data-empty")
-      const fallbackTarget = meta.inputSlotStore.getHasRegistered()
-        ? inputEl !== null && inputEl.isConnected
-          ? inputEl
-          : hasConnectedNonEmptyList
-            ? listEl
-            : null
-        : hasConnectedNonEmptyList
-          ? listEl
-          : inputEl
-      if (fallbackTarget !== null && fallbackTarget.isConnected) {
-        fallbackTarget.focus()
-      }
+      navigator.focusFallbackTarget({
+        respectInputSlot: true,
+        requireNonEmptyList: true,
+      })
     }
   }, [
-    bridge,
     currentLeafCount,
-    meta.inputSlotStore,
+    navigator,
     queryState.hasLoadMoreError,
     queryState.hasMore,
     queryState.inputValue,
@@ -336,7 +306,7 @@ export function FacetedFilterLoadMore({
       observer?.disconnect()
       observer = null
       isSentinelIntersectingRef.current = false
-      const rootElement = bridge.getScrollElement()
+      const rootElement = navigator.getScrollElement()
       const sentinel = sentinelRef.current
       if (rootElement === null || sentinel === null) {
         return
@@ -360,7 +330,7 @@ export function FacetedFilterLoadMore({
     }
 
     setupObserver()
-    const unsubscribe = bridge.subscribeScrollContainer(setupObserver)
+    const unsubscribe = navigator.subscribeScrollContainer(setupObserver)
 
     return () => {
       unsubscribe()
@@ -368,8 +338,8 @@ export function FacetedFilterLoadMore({
       isSentinelIntersectingRef.current = false
     }
   }, [
-    bridge,
     effectiveMode,
+    navigator,
     queryState.hasLoadMoreError,
     queryState.hasMore,
     rootMargin,
@@ -437,7 +407,7 @@ export function FacetedFilterLoadMore({
       }
     }
 
-    const currentSnapshot = bridge.getLastVirtualWindow()
+    const currentSnapshot = navigator.getLastVirtualWindow()
     if (currentSnapshot !== null) {
       evaluateSnapshot(
         currentSnapshot.lastRenderedLeafIndex,
@@ -445,13 +415,13 @@ export function FacetedFilterLoadMore({
       )
     }
 
-    return bridge.registerVirtualWindowListener((snapshot) => {
+    return navigator.subscribeVirtualWindow((snapshot) => {
       evaluateSnapshot(snapshot.lastRenderedLeafIndex, snapshot.leafCount)
     })
   }, [
-    bridge,
     currentLeafCount,
     effectiveMode,
+    navigator,
     queryState.hasLoadMoreError,
     queryState.hasMore,
     queryState.isLoadingMore,
@@ -472,7 +442,7 @@ export function FacetedFilterLoadMore({
       return
     }
 
-    return registerHighlightListener((_value, details) => {
+    return navigator.subscribeHighlight((_value, details) => {
       if (details.reason !== "keyboard" || details.index < 0) {
         return
       }
@@ -487,9 +457,9 @@ export function FacetedFilterLoadMore({
   }, [
     effectiveMode,
     loadOnKeyboardNearEnd,
+    navigator,
     queryState.hasLoadMoreError,
     queryState.hasMore,
-    registerHighlightListener,
     resolvedThreshold,
     state.disabled,
     triggerAutoLoad,

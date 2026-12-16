@@ -83,7 +83,7 @@ describe(
       expect(
         validateImportSpecifier(
           "@base-ui/react",
-          "registry/shadcn/ui/pickers/shared/picker-shell.tsx",
+          "registry/shadcn/ui/pickers/shared/temporal-picker.tsx",
         ),
       ).toContain("@base-ui/react")
       expect(
@@ -878,9 +878,7 @@ describe(
 
       // 4. ADR_0012_BAR_INDICATOR_FILES dynamically includes navbar & use-nav-indicator hooks and bans transition-all on all navigation/* while allowing scale on scroll-progress.tsx
       for (const hookFile of [
-        "registry/core/hooks/navigation/use-bar-focus-guard.ts",
-        "registry/core/hooks/navigation/use-bar-keyboard-behavior.ts",
-        "registry/core/hooks/navigation/use-navbar-toggleable.ts",
+        "registry/core/hooks/navigation/use-bar-runtime.ts",
         "registry/core/hooks/navigation/use-nav-indicator.ts",
         "registry/shadcn/ui/navigation/navbar/navbar-content.tsx",
       ]) {
@@ -901,7 +899,7 @@ describe(
       expect(
         validateBarAndIndicatorCssInvariants(
           'export const BAD = "transition-all"',
-          "registry/core/hooks/navigation/use-bar-keyboard-behavior.ts",
+          "registry/core/hooks/navigation/use-bar-runtime.ts",
         ),
       ).toHaveLength(1)
 
@@ -1420,7 +1418,7 @@ describe(
       `
       const directErrors = validatePickerZoneNoInsetOverride(
         badConstantsAndFooters,
-        "registry/shadcn/ui/pickers/shared/picker-shell.tsx",
+        "registry/shadcn/ui/pickers/shared/temporal-picker.tsx",
       )
       expect(directErrors).toHaveLength(5)
       expect(directErrors[0]).toContain("[picker-zone-no-inset-override]")
@@ -1480,7 +1478,7 @@ describe(
       expect(
         validatePickerZoneNoInsetOverride(
           goodSource,
-          "registry/shadcn/ui/pickers/shared/picker-shell.tsx",
+          "registry/shadcn/ui/pickers/shared/temporal-picker.tsx",
         ),
       ).toEqual([])
 
@@ -1492,8 +1490,8 @@ describe(
         ),
       ).toEqual([])
       for (const realRelPath of [
-        "registry/shadcn/ui/pickers/shared/picker-shell.tsx",
-        "registry/shadcn/ui/foundation/selection-commit.tsx",
+        "registry/shadcn/ui/pickers/shared/temporal-picker.tsx",
+        "registry/shadcn/ui/pickers/shared/temporal-picker-core.tsx",
         "registry/shadcn/ui/pickers/command-panel.tsx",
       ]) {
         const realSource = fs.readFileSync(

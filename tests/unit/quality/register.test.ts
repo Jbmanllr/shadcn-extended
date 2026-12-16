@@ -1,7 +1,17 @@
 import { readFileSync } from "node:fs"
 import { expect, it } from "vitest"
 
-import { registerProblems, pathsAdr } from "../../../scripts/quality/register"
+import { inspectDiff } from "../../../scripts/quality/floor"
+import {
+  diffRegister,
+  hasPromotedEnforcedRow,
+  installedLayoutHosts,
+  installedRegisterHosts,
+  pathsAdr,
+  publicHosts,
+  registerPath,
+  registerProblems,
+} from "../../../scripts/quality/register"
 import { overflowLimits } from "../../../scripts/quality/limits"
 
 const read = (file: string) => readFileSync(file, "utf8")
@@ -225,3 +235,376 @@ it.each(["CLI1", "CLI2", "CLI3", "CLI4", "CLI5", "GR16", "GR17", "GR18"])(
     }
   },
 )
+
+it("exposes unified host inventory and detects enforced contract promotions", () => {
+  expect(registerPath).toBe("docs/testing.md")
+  expect([...publicHosts.keys()]).toEqual(["navigation-menu", "breadcrumb"])
+  expect([...installedLayoutHosts().keys()]).toEqual([
+    "corner-marks",
+    "section",
+    "container",
+    "grid",
+    "grid-intersections",
+  ])
+  expect(installedRegisterHosts()).toEqual(allHosts)
+
+  const before = [
+    "### Enforced",
+    "| Dimension | Rule | Checked by | Runs at |",
+    "| --- | --- | --- | --- |",
+    "| Root TypeScript diagnostics | 0 errors | `pnpm typecheck` | T1 |",
+    "| OV1 · Observers | ADR ceiling 1 | `pnpm test:browser overflow-measurement` and `pnpm test:browser:webkit overflow-measurement` | Merge gate, T2 |",
+    "### Measured, not yet enforced",
+    "| Metric | Today | Direction |",
+    "| --- | --- | --- |",
+    "| CM1 · Corners | ADR ceiling 1 | decrease |",
+  ].join("\n")
+  const withPromotedCm1 = [
+    "### Enforced",
+    "| Dimension | Rule | Checked by | Runs at |",
+    "| --- | --- | --- | --- |",
+    "| Root TypeScript diagnostics | 0 errors | `pnpm typecheck` | T1 |",
+    "| OV1 · Observers | ADR ceiling 1 | `pnpm test:browser overflow-measurement` and `pnpm test:browser:webkit overflow-measurement` | Merge gate, T2 |",
+    "| CM1 · Corners | ADR ceiling 1 (CornerMarks 1, Container 1, Grid 1) | `pnpm test:unit layout` | T1 |",
+  ].join("\n")
+  const withAddedDocsRow = [
+    "### Enforced",
+    "| Dimension | Rule | Checked by | Runs at |",
+    "| --- | --- | --- | --- |",
+    "| Root TypeScript diagnostics | 0 errors | `pnpm typecheck` | T1 |",
+    "| Docs TypeScript diagnostics | 0 errors | `pnpm --filter @shadcn-extended/docs typecheck` | Docs T1 |",
+    "| OV1 · Observers | ADR ceiling 1 | `pnpm test:browser overflow-measurement` and `pnpm test:browser:webkit overflow-measurement` | Merge gate, T2 |",
+  ].join("\n")
+
+  expect(hasPromotedEnforcedRow(before, before)).toBe(false)
+  expect(hasPromotedEnforcedRow(before, withAddedDocsRow)).toBe(false)
+  expect(hasPromotedEnforcedRow(before, withPromotedCm1)).toBe(true)
+})
+
+it("diffs register policies, exception ISO dates, ceilings, tightenings and docs typecheck renames", () => {
+  const fixedNow = Date.parse("2026-06-01T00:00:00Z")
+  const baseDoc = [
+    "### Floor",
+    "Keep every rule active.",
+    "### Enforced",
+    "| Dimension | Rule | Checked by | Runs at |",
+    "| --- | --- | --- | --- |",
+    "| Docs TypeScript diagnostics | 0 errors | `pnpm --filter @before/docs typecheck` | Docs T1 |",
+    "| OV2 · Reads | ADR ceiling 1, 0 per unaffected box (NavigationMenu 1, Breadcrumb 1) | `pnpm test:browser overflow-measurement` and `pnpm test:browser:webkit overflow-measurement` | Merge gate, T2 |",
+    "### Exceptions",
+    "| ID | Rule | Path | Reason | Owner | Expires |",
+    "| --- | --- | --- | --- | --- | --- |",
+    "### Changing and checking limits",
+    "Get owner approval in a separate change.",
+  ].join("\n")
+
+  expect(
+    diffRegister({
+      before: baseDoc,
+      after: baseDoc,
+      reasons: new Map(),
+      now: fixedNow,
+    }),
+  ).toEqual([])
+
+  // Rejects rolled-over or non-ISO exception expiry dates as well as expired valid ISO dates
+  const withRolloverException = baseDoc.replace(
+    "| --- | --- | --- | --- | --- | --- |",
+    "| --- | --- | --- | --- | --- | --- |\n| X1 | OV2 | row | trial | dev | 2099-02-30 |",
+  )
+  const rolloverIssues = diffRegister({
+    before: baseDoc,
+    after: withRolloverException,
+    reasons: new Map(),
+    now: fixedNow,
+  })
+  expect(rolloverIssues).toContain("new or extended exception")
+  expect(rolloverIssues).toContain("invalid exception expiry")
+
+  const withExpiredException = baseDoc.replace(
+    "| --- | --- | --- | --- | --- | --- |",
+    "| --- | --- | --- | --- | --- | --- |\n| X1 | OV2 | row | trial | dev | 2026-05-31 |",
+  )
+  const expiredIssues = diffRegister({
+    before: withExpiredException,
+    after: withExpiredException,
+    reasons: new Map(),
+    now: fixedNow,
+  })
+  expect(expiredIssues).toEqual(["expired exception"])
+
+  // Rejects non-numeric ceiling text (NaN) as above ADR ceiling
+  const withNonNumericValue = baseDoc.replace(
+    "ADR ceiling 1, 0 per unaffected box",
+    "ADR ceiling unlimited, 0 per unaffected box",
+  )
+  expect(
+    diffRegister({
+      before: baseDoc,
+      after: withNonNumericValue,
+      reasons: new Map(),
+      now: fixedNow,
+    }),
+  ).toContain("OV2 above ADR ceiling")
+
+  // Allows tightening and trailer-recorded increases within ceiling, rejects unrecorded increases
+  const tightened = baseDoc.replace(
+    "ADR ceiling 1, 0 per unaffected box",
+    "ADR ceiling 0, 0 per unaffected box",
+  )
+  expect(
+    diffRegister({
+      before: baseDoc,
+      after: tightened,
+      reasons: new Map(),
+      now: fixedNow,
+    }),
+  ).toEqual([])
+  expect(
+    diffRegister({
+      before: tightened,
+      after: baseDoc,
+      reasons: new Map(),
+      now: fixedNow,
+    }),
+  ).toContain("OV2 increase needs Quality-change")
+  expect(
+    diffRegister({
+      before: tightened,
+      after: baseDoc,
+      reasons: new Map([["OV2", "measure initially visible trigger"]]),
+      now: fixedNow,
+    }),
+  ).toEqual([])
+
+  // Protects policy sections from removal and undocumented edits
+  expect(
+    diffRegister({
+      before: baseDoc,
+      after: baseDoc.replace("Keep every rule active.", "Relaxed."),
+      reasons: new Map(),
+      now: fixedNow,
+    }),
+  ).toContain("floor changes need Quality-change")
+  expect(
+    diffRegister({
+      before: baseDoc,
+      after: baseDoc.replace("Keep every rule active.", "Relaxed."),
+      reasons: new Map([[registerPath, "clarify wording"]]),
+      now: fixedNow,
+    }),
+  ).toEqual([])
+  expect(
+    diffRegister({
+      before: baseDoc,
+      after: baseDoc.replace(/### Floor[\s\S]*?### Enforced/, "### Enforced"),
+      reasons: new Map([[registerPath, "reorganize"]]),
+      now: fixedNow,
+    }),
+  ).toContain("removed floor")
+
+  // Accepts renamed docs package typecheck only when package.json confirms identical typecheck script
+  const renamedDoc = baseDoc.replace("@before/docs", "@after/docs")
+  expect(
+    diffRegister({
+      before: baseDoc,
+      after: renamedDoc,
+      reasons: new Map(),
+      now: fixedNow,
+    }),
+  ).toContain("Docs removed or weakened check")
+  expect(
+    diffRegister({
+      before: baseDoc,
+      after: renamedDoc,
+      reasons: new Map(),
+      docsManifest: {
+        before: JSON.stringify({
+          name: "@before/docs",
+          scripts: { typecheck: "tsc --noEmit" },
+        }),
+        after: JSON.stringify({
+          name: "@after/docs",
+          scripts: { typecheck: "tsc --noEmit" },
+        }),
+      },
+      now: fixedNow,
+    }),
+  ).toEqual([])
+})
+
+it("inspects pure floor diffs in-process for suppressions, stubs, secrets, coverage, checks and register policy", () => {
+  const fixedNow = Date.parse("2026-06-01T00:00:00Z")
+  const secretToken = "ghp_" + "A".repeat(36)
+  const tsIgnoreComment = "// " + "@ts-ignore"
+  const tsExpectValid = "// " + "@ts-expect-error number is forbidden for label"
+  const allowedBaseUiComment =
+    "// " +
+    "eslint-disable-next-line shadcn/require-static-classes -- preserve Base UI function-form className parity"
+
+  // Clean allowed comments (negative type test + Base UI function-form className via local const) pass
+  expect(
+    inspectDiff({
+      changes: [
+        {
+          path: "tests/sample.test.tsx",
+          before: "",
+          after: [
+            tsExpectValid,
+            "const label: string = 1",
+            'const fn = () => "active"',
+            allowedBaseUiComment,
+            "const node = <Trigger className={fn} />",
+          ].join("\n"),
+        },
+      ],
+      now: fixedNow,
+    }),
+  ).toEqual([])
+
+  // Detects staged-only suppression alongside working-tree snapshot, static className misuse,
+  // empty catch, unfinished stub, and secrets without leaking the secret value
+  const scanIssues = inspectDiff({
+    changes: [
+      { path: "stage.ts", before: "", after: tsIgnoreComment },
+      { path: "stage.ts", before: "", after: "export const safe = true" },
+      {
+        path: "static.tsx",
+        before: "",
+        after: [
+          'const label = "fixed"',
+          allowedBaseUiComment,
+          "const node = <Trigger className={label} />",
+        ].join("\n"),
+      },
+      {
+        path: "broken.ts",
+        before: "export const ok = true",
+        after: [
+          "try { work() } catch {}",
+          'throw new Error("Not implemented")',
+        ].join("\n"),
+      },
+      { path: ".env.local", before: "", after: `TOKEN=${secretToken}` },
+    ],
+    now: fixedNow,
+  })
+  expect(scanIssues).toContain("stage.ts:1 suppression")
+  expect(scanIssues).toContain("static.tsx:2 suppression")
+  expect(scanIssues).toContain("broken.ts:1 empty catch")
+  expect(scanIssues).toContain("broken.ts:2 unfinished stub")
+  expect(scanIssues).toContain(".env.local:1 secret")
+  expect(scanIssues.join("\n")).not.toContain(secretToken)
+
+  // Enforces trailers on check definitions, package.json scripts, ADR edits, and moved test coverage
+  const oldTest = 'it("contract", () => {\n  expect(value).toBe(3)\n})'
+  const policyIssues = inspectDiff({
+    changes: [
+      {
+        path: "tests/old.test.ts",
+        before: oldTest,
+        after: 'it("contract", () => {})',
+      },
+      {
+        path: "vitest.config.ts",
+        before: "export default {}",
+        after: "export default { test: {} }",
+      },
+      {
+        path: "package.json",
+        before: JSON.stringify({ scripts: { lint: "eslint ." } }),
+        after: JSON.stringify({ scripts: { lint: "eslint --cache ." } }),
+      },
+      {
+        path: "docs/adr/0035-corner-mark-cost-contract.md",
+        before: "# ADR-0035",
+        after: "# ADR-0035 edited",
+      },
+    ],
+    trailers: [
+      "Quality-change: tests/old.test.ts: move",
+      "Quality-change: vitest.config.ts:",
+    ],
+    now: fixedNow,
+  })
+  expect(policyIssues).toContain(
+    "tests/old.test.ts missing replacement coverage",
+  )
+  expect(policyIssues).toContain(
+    "vitest.config.ts check definition needs Quality-change",
+  )
+  expect(policyIssues).toContain(
+    "package.json check definition needs Quality-change",
+  )
+  expect(policyIssues).toContain(
+    "docs/adr/0035-corner-mark-cost-contract.md ADR change requires a separate owner decision",
+  )
+
+  // Later trailer overrides earlier trailer and valid replacement coverage passes
+  expect(
+    inspectDiff({
+      changes: [
+        {
+          path: "tests/old.test.ts",
+          before: oldTest,
+          after: 'it("contract", () => {})',
+        },
+        { path: "tests/new.test.ts", before: "", after: oldTest },
+        {
+          path: "vitest.config.ts",
+          before: "export default {}",
+          after: "export default { test: {} }",
+        },
+      ],
+      trailers: [
+        "Quality-change: tests/old.test.ts: move",
+        "Quality-change: tests/old.test.ts: move, replacement: tests/new.test.ts",
+        "Quality-change: vitest.config.ts: keep coverage",
+      ],
+      now: fixedNow,
+    }),
+  ).toEqual([])
+
+  // Delegates docs/testing.md diffing with deterministic now and apps/docs/package.json rename check
+  const beforeRegister = [
+    "### Enforced",
+    "| Dimension | Rule | Checked by | Runs at |",
+    "| --- | --- | --- | --- |",
+    "| Docs TypeScript diagnostics | 0 errors | `pnpm --filter @before/docs typecheck` | Docs T1 |",
+    "### Exceptions",
+    "| ID | Rule | Path | Reason | Owner | Expires |",
+    "| --- | --- | --- | --- | --- | --- |",
+  ].join("\n")
+  const afterRegister = beforeRegister
+    .replace("@before/docs", "@after/docs")
+    .replace(
+      "| --- | --- | --- | --- | --- | --- |",
+      "| --- | --- | --- | --- | --- | --- |\n| X1 | OV1 | row | trial | dev | 2099-02-30 |",
+    )
+  const registerDiffIssues = inspectDiff({
+    changes: [
+      { path: registerPath, before: beforeRegister, after: afterRegister },
+      {
+        path: "apps/docs/package.json",
+        before: JSON.stringify({
+          name: "@before/docs",
+          scripts: { typecheck: "tsc --noEmit" },
+        }),
+        after: JSON.stringify({
+          name: "@after/docs",
+          scripts: { typecheck: "tsc --noEmit" },
+        }),
+      },
+    ],
+    now: fixedNow,
+  })
+  expect(registerDiffIssues).not.toContain(
+    "docs/testing.md Docs removed or weakened check",
+  )
+  expect(registerDiffIssues).toContain(
+    "docs/testing.md new or extended exception",
+  )
+  expect(registerDiffIssues).toContain(
+    "docs/testing.md invalid exception expiry",
+  )
+})

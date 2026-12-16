@@ -107,7 +107,7 @@ export function splitTopLevelCssSelectors(selectorList) {
   return splitTopLevelCss(selectorList, ",")
 }
 
-export function normalizeCssDeclarationValue(value) {
+function normalizeCssDeclarationValue(value) {
   return normalizeCssFragment(String(value)).replace(
     /\s*!\s*important$/i,
     " !important",
@@ -199,40 +199,422 @@ export function serializeManifestCssTree(css, indent = "") {
   return blocks.join("\n")
 }
 
-export function collectManifestCssSelectors(css) {
-  const selectors = []
-  const visit = (node) => {
-    if (!node || typeof node !== "object" || Array.isArray(node)) {
-      return
-    }
-    for (const [key, value] of Object.entries(node)) {
-      if (!value || typeof value !== "object" || Array.isArray(value)) {
+const FORBIDDEN_THEME_SELECTOR_RE =
+  /((?:(?<=^|[\s,>+~(]):root)|(?:(?<!\\)\.dark))(?![\w-])/g
+
+const FORBIDDEN_THEME_AT_RULE_RE = /^@(?:theme\b|custom-variant\s+dark\b)/i
+
+const FORBIDDEN_THEME_TOKEN_NAMES = new Set([
+  "--background",
+  "--foreground",
+  "--card",
+  "--card-foreground",
+  "--popover",
+  "--popover-foreground",
+  "--primary",
+  "--primary-foreground",
+  "--secondary",
+  "--secondary-foreground",
+  "--muted",
+  "--muted-foreground",
+  "--accent",
+  "--accent-foreground",
+  "--destructive",
+  "--destructive-foreground",
+  "--border",
+  "--input",
+  "--ring",
+  "--radius",
+  "--sidebar",
+  "--spacing",
+])
+
+const FORBIDDEN_THEME_TOKEN_PREFIX_RE =
+  /^--(?:color|radius|font|chart|sidebar|text|leading|tracking|font-weight|spacing|rounded)-/i
+
+const STYLESHEET_INDEX_BRAND = Symbol("StylesheetRuleIndex")
+
+function isPlainObject(value) {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value)
+}
+
+function isForbiddenThemeTokenProp(propName) {
+  const normalized = propName.trim().toLowerCase()
+  return (
+    FORBIDDEN_THEME_TOKEN_NAMES.has(normalized) ||
+    FORBIDDEN_THEME_TOKEN_PREFIX_RE.test(normalized)
+  )
+}
+
+function walkManifestCssEntries(entries, visitor, atRules, parentSelector) {
+  for (const [key, value] of entries) {
+    const trimmed = key.trim()
+    if (isPlainObject(value)) {
+      if (trimmed.startsWith("@")) {
+        const normalizedAtRule = normalizeCssFragment(trimmed)
+        const nextAtRules = [...atRules, normalizedAtRule]
+        visitor.onAtRule?.({
+          rawAtRule: trimmed,
+          normalizedAtRule,
+          atRules,
+          nextAtRules,
+        })
+        walkManifestCssEntries(
+          Object.entries(value),
+          visitor,
+          nextAtRules,
+          trimmed,
+        )
         continue
       }
-      if (key.trim().startsWith("@")) {
-        visit(value)
-      } else {
-        selectors.push(key)
+
+      const declarations = new Map()
+      const nestedEntries = []
+      for (const [prop, propVal] of Object.entries(value)) {
+        if (isPlainObject(propVal)) {
+          nestedEntries.push([prop, propVal])
+        } else if (typeof propVal === "string" || typeof propVal === "number") {
+          const rawProp = prop.trim()
+          if (rawProp.length === 0) continue
+          const lowerProp = rawProp.toLowerCase()
+          const normalizedVal = normalizeCssDeclarationValue(propVal)
+          declarations.set(lowerProp, normalizedVal)
+          visitor.onDeclaration?.({
+            rawProperty: rawProp,
+            property: lowerProp,
+            value: normalizedVal,
+            selector: trimmed || rawProp,
+            atRules,
+          })
+        }
       }
+
+      const split = splitTopLevelCssSelectors(trimmed)
+      const selectors =
+        split.length > 0 ? split : trimmed.length > 0 ? [trimmed] : []
+      visitor.onSelectorBlock?.({
+        rawSelectorKey: trimmed,
+        selectors,
+        atRules,
+        declarations,
+      })
+
+      if (nestedEntries.length > 0) {
+        walkManifestCssEntries(nestedEntries, visitor, atRules, trimmed)
+      }
+      continue
+    }
+
+    if (
+      trimmed.length > 0 &&
+      (typeof value === "string" || typeof value === "number")
+    ) {
+      const lowerProp = trimmed.toLowerCase()
+      visitor.onDeclaration?.({
+        rawProperty: trimmed,
+        property: lowerProp,
+        value: normalizeCssDeclarationValue(value),
+        selector: parentSelector || trimmed,
+        atRules,
+      })
     }
   }
-  visit(css)
+}
+
+function walkManifestCss(cssObj, visitor, atRules = [], parentSelector = "") {
+  if (!isPlainObject(cssObj)) {
+    return
+  }
+  walkManifestCssEntries(
+    Object.entries(cssObj),
+    visitor,
+    atRules,
+    parentSelector,
+  )
+}
+
+export function flattenManifestCss(cssObj, atRules = []) {
+  const rules = []
+  walkManifestCss(
+    cssObj,
+    {
+      onSelectorBlock({ selectors, atRules: currentAtRules, declarations }) {
+        if (declarations.size === 0) {
+          return
+        }
+        for (const rawSelector of selectors) {
+          rules.push({
+            atRules: currentAtRules,
+            rawSelector,
+            normalizedSelector: normalizeCssFragment(rawSelector),
+            declarations,
+          })
+        }
+      },
+    },
+    atRules,
+  )
+  return rules
+}
+
+export function collectManifestCssSelectors(css) {
+  const selectors = []
+  walkManifestCss(css, {
+    onSelectorBlock({ selectors: blockSelectors }) {
+      for (const selector of blockSelectors) {
+        selectors.push(selector)
+      }
+    },
+  })
   return selectors
 }
 
-export function countCssSelectorOccurrences(cssSource, expectedSelectors) {
-  const counts = new Map()
-  for (const selector of expectedSelectors) {
-    counts.set(normalizeCssFragment(selector), 0)
+export function findForbiddenThemeSelectorsInManifestCss(cssObj, atRules = []) {
+  const hits = []
+  walkManifestCss(
+    cssObj,
+    {
+      onSelectorBlock({ rawSelectorKey, atRules: currentAtRules }) {
+        const masked = maskCssLiterals(rawSelectorKey)
+        FORBIDDEN_THEME_SELECTOR_RE.lastIndex = 0
+        let match
+        while ((match = FORBIDDEN_THEME_SELECTOR_RE.exec(masked)) !== null) {
+          hits.push({
+            token: match[1],
+            selector: rawSelectorKey,
+            atRules: currentAtRules,
+          })
+        }
+      },
+    },
+    atRules,
+  )
+  return hits
+}
+
+export function findForbiddenThemeTokensInManifestCss(
+  cssObj,
+  atRules = [],
+  parentSelector = "",
+) {
+  const hits = []
+  walkManifestCss(
+    cssObj,
+    {
+      onAtRule({ rawAtRule, atRules: currentAtRules }) {
+        if (FORBIDDEN_THEME_AT_RULE_RE.test(rawAtRule)) {
+          hits.push({
+            kind: "at-rule",
+            token: rawAtRule,
+            selector: rawAtRule,
+            atRules: currentAtRules,
+          })
+        }
+      },
+      onDeclaration({ property, selector, atRules: currentAtRules }) {
+        if (isForbiddenThemeTokenProp(property)) {
+          hits.push({
+            kind: "token",
+            token: property,
+            selector,
+            atRules: currentAtRules,
+          })
+        }
+      },
+    },
+    atRules,
+    parentSelector,
+  )
+  return hits
+}
+
+export function isStylesheetRuleIndex(value) {
+  return (
+    Boolean(value) &&
+    typeof value === "object" &&
+    value[STYLESHEET_INDEX_BRAND] === true
+  )
+}
+
+function normalizeModeAtRules(atRules, matchMode) {
+  if (matchMode === "consumer") {
+    return atRules
+      .filter((rule) => !/^@layer\b/i.test(rule.trim()))
+      .map((rule) =>
+        normalizeCssFragment(rule).replaceAll("'", '"').toLowerCase(),
+      )
   }
-  const blocks = extractCssRuleBlocks(stripCssComments(cssSource))
-  for (const { prelude } of blocks) {
-    for (const sel of splitTopLevelCssSelectors(prelude)) {
-      const normalized = normalizeCssFragment(sel)
-      if (counts.has(normalized)) {
-        counts.set(normalized, (counts.get(normalized) ?? 0) + 1)
+  return atRules.map((rule) => normalizeCssFragment(rule))
+}
+
+function normalizeModeSelector(selector, matchMode) {
+  const normalized = normalizeCssFragment(selector)
+  return matchMode === "consumer" ? normalized.replaceAll("'", '"') : normalized
+}
+
+function normalizeModeDeclarationValue(value, matchMode) {
+  const normalized = normalizeCssDeclarationValue(value)
+  return matchMode === "consumer"
+    ? normalized.replaceAll("'", '"').toLowerCase()
+    : normalized
+}
+
+function parseStylesheetSource(cssSource) {
+  const strippedCss = stripCssComments(cssSource)
+  const parsedBlocks = []
+  for (const { prelude, directDecls, atRules } of extractCssRuleBlocks(
+    strippedCss,
+  )) {
+    const declarations = parseCssDeclarationMap(directDecls)
+    const selectors = splitTopLevelCssSelectors(prelude).map((sel) =>
+      normalizeCssFragment(sel),
+    )
+    parsedBlocks.push({ atRules, selectors, declarations })
+  }
+  return { strippedCss, parsedBlocks, byMode: new Map() }
+}
+
+function buildStylesheetIndex(parsed, matchMode) {
+  const cached = parsed.byMode.get(matchMode)
+  if (cached) {
+    return cached
+  }
+  const entries = new Map()
+  const selectorCounts = new Map()
+
+  for (const block of parsed.parsedBlocks) {
+    const modeAtRules =
+      matchMode === "consumer"
+        ? normalizeModeAtRules(block.atRules, matchMode)
+        : block.atRules
+    const atKey = modeAtRules.join(" | ")
+
+    for (const strictSel of block.selectors) {
+      const normalizedSel =
+        matchMode === "consumer" ? strictSel.replaceAll("'", '"') : strictSel
+      selectorCounts.set(
+        normalizedSel,
+        (selectorCounts.get(normalizedSel) ?? 0) + 1,
+      )
+      const ruleKey = `${atKey} :: ${normalizedSel}`
+      let entry = entries.get(ruleKey)
+      if (!entry) {
+        entry = {
+          ruleKey,
+          atRules: modeAtRules,
+          atKey,
+          selector: normalizedSel,
+          count: 0,
+          declarations: new Map(),
+        }
+        entries.set(ruleKey, entry)
+      }
+      entry.count += 1
+      for (const [prop, val] of block.declarations) {
+        entry.declarations.set(
+          prop,
+          matchMode === "consumer"
+            ? val.replaceAll("'", '"').toLowerCase()
+            : val,
+        )
       }
     }
+  }
+
+  const index = {
+    [STYLESHEET_INDEX_BRAND]: true,
+    matchMode,
+    strippedCss: parsed.strippedCss,
+    entries,
+    selectorCounts,
+    _parsed: parsed,
+  }
+  parsed.byMode.set(matchMode, index)
+  return index
+}
+
+export function indexStylesheetRules(source, { matchMode = "strict" } = {}) {
+  if (matchMode !== "strict" && matchMode !== "consumer") {
+    throw new RangeError(`Unsupported stylesheet matchMode: "${matchMode}"`)
+  }
+  if (isStylesheetRuleIndex(source)) {
+    return buildStylesheetIndex(source._parsed, matchMode)
+  }
+  return buildStylesheetIndex(parseStylesheetSource(source), matchMode)
+}
+
+export function verifyStylesheetRule(index, rule) {
+  const { matchMode, entries } = index
+  const expectedAtRules = normalizeModeAtRules(rule.atRules ?? [], matchMode)
+  const expectedAtKey = expectedAtRules.join(" | ")
+  const rawSelectorInput = rule.selector ?? rule.rawSelector ?? ""
+  const splitSelectors = splitTopLevelCssSelectors(rawSelectorInput)
+  const expectedSelectors =
+    splitSelectors.length > 0 ? splitSelectors : [rawSelectorInput]
+
+  const declEntries =
+    rule.declarations instanceof Map
+      ? [...rule.declarations.entries()]
+      : Object.entries(rule.declarations ?? {})
+
+  const issues = []
+  for (const expectedSelector of expectedSelectors) {
+    const normalizedSel = normalizeModeSelector(expectedSelector, matchMode)
+    const ruleKey = `${expectedAtKey} :: ${normalizedSel}`
+    const actual = entries.get(ruleKey)
+    if (!actual) {
+      issues.push({
+        kind: "missing",
+        selector: expectedSelector,
+        atRules: expectedAtRules,
+        atKey: expectedAtKey,
+      })
+      continue
+    }
+    if (actual.count > 1) {
+      issues.push({
+        kind: "duplicate",
+        selector: expectedSelector,
+        atRules: expectedAtRules,
+        atKey: expectedAtKey,
+        copyCount: actual.count,
+      })
+    }
+    for (const [rawProp, rawExpectedVal] of declEntries) {
+      const propLower = rawProp.trim().toLowerCase()
+      const expectedVal = normalizeModeDeclarationValue(
+        rawExpectedVal,
+        matchMode,
+      )
+      const actualVal = actual.declarations.get(propLower)
+      if (actualVal !== expectedVal) {
+        issues.push({
+          kind: "declaration",
+          selector: expectedSelector,
+          atRules: expectedAtRules,
+          atKey: expectedAtKey,
+          property: rawProp,
+          expected: expectedVal,
+          actual: actualVal,
+        })
+      }
+    }
+  }
+  return issues
+}
+
+export function hasIndexedCssSelector(index, selector) {
+  return index.selectorCounts.has(
+    normalizeModeSelector(selector, index.matchMode),
+  )
+}
+
+export function countCssSelectorOccurrences(cssSource, expectedSelectors) {
+  const index = indexStylesheetRules(cssSource, { matchMode: "strict" })
+  const counts = new Map()
+  for (const selector of expectedSelectors) {
+    const normalized = normalizeCssFragment(selector)
+    counts.set(normalized, index.selectorCounts.get(normalized) ?? 0)
   }
   return counts
 }

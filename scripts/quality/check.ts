@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process"
 import {
   appendFileSync,
   mkdirSync,
@@ -10,20 +9,18 @@ import {
 import { resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 
+import { inspectFloor, listGitFiles, runGit } from "./floor.ts"
 import { overflowLimits } from "./limits.ts"
-import { inspectFloor } from "./floor.ts"
-import { installedHosts, installedLayoutHosts } from "./hosts.ts"
-import { counters, ceilings, pathsAdr, registerProblems } from "./register.ts"
+import {
+  hasPromotedEnforcedRow,
+  installedRegisterHosts,
+  pathsAdr,
+  registerPath,
+  registerProblems,
+} from "./register.ts"
 
-function git(...args: string[]) {
-  return execFileSync("git", args, {
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "pipe"],
-  })
-}
-
-async function baseProblems(base: string) {
-  const sources = git(
+async function baseProblems(base: string): Promise<string[]> {
+  const sources = listGitFiles(
     "ls-tree",
     "--name-only",
     "-r",
@@ -32,8 +29,6 @@ async function baseProblems(base: string) {
     "--",
     "scripts/quality",
   )
-    .split("\0")
-    .filter(Boolean)
   if (!sources.includes("scripts/quality/floor.ts")) return []
   // The trusted revision predates changes to the candidate's own checks.
   const scratch = resolve(import.meta.dirname, "../../.scratch")
@@ -43,38 +38,68 @@ async function baseProblems(base: string) {
     for (const file of sources) {
       const path = resolve(temp, file)
       mkdirSync(resolve(path, ".."), { recursive: true })
-      writeFileSync(path, git("show", base + ":" + file))
+      writeFileSync(path, runGit("show", `${base}:${file}`))
     }
-    const guard = await import(
+    const guard: unknown = await import(
       pathToFileURL(resolve(temp, "scripts/quality/floor.ts")).href
     )
-    return guard.inspectFloor(base) as string[]
+    if (
+      typeof guard !== "object" ||
+      guard === null ||
+      !("inspectFloor" in guard) ||
+      typeof guard.inspectFloor !== "function"
+    ) {
+      throw new Error("Base guard is missing inspectFloor")
+    }
+    const issues: unknown = guard.inspectFloor(base)
+    if (!Array.isArray(issues)) {
+      throw new Error("Base guard returned an invalid issue list")
+    }
+    return issues.map((issue) => {
+      if (typeof issue !== "string") {
+        throw new Error("Base guard returned an invalid issue list")
+      }
+      return issue
+    })
   } finally {
     rmSync(temp, { recursive: true, force: true })
   }
 }
 
+function readPackageScripts(file: string): Record<string, string> {
+  const parsed: unknown = JSON.parse(readFileSync(file, "utf8"))
+  if (
+    typeof parsed !== "object" ||
+    parsed === null ||
+    !("scripts" in parsed) ||
+    typeof parsed.scripts !== "object" ||
+    parsed.scripts === null
+  ) {
+    return {}
+  }
+  const scripts: Record<string, string> = {}
+  for (const [key, value] of Object.entries(parsed.scripts)) {
+    if (typeof value === "string") scripts[key] = value
+  }
+  return scripts
+}
+
 async function check() {
   const target = process.argv[2] ?? process.env.QUALITY_BASE ?? "origin/main"
-  const commit = git(
+  const commit = runGit(
     "rev-parse",
     "--verify",
     "--end-of-options",
-    target + "^{commit}",
+    `${target}^{commit}`,
   ).trim()
-  const base = git("merge-base", commit, "HEAD").trim()
+  const base = runGit("merge-base", commit, "HEAD").trim()
   const previous = await baseProblems(base)
   if (previous.length) return previous
-  const read = (file: string) => readFileSync(file, "utf8")
-  const register = read("docs/testing.md")
+  const register = readFileSync(registerPath, "utf8")
   if (process.env.GITHUB_OUTPUT) {
-    const enforced = (text: string) =>
-      counters(text)
-        .filter((row) => row.enforced && ceilings.has(row.id))
-        .map((row) => row.id)
-    const previousRows = enforced(git("show", base + ":docs/testing.md"))
-    const promotion = enforced(register).some(
-      (id) => !previousRows.includes(id),
+    const promotion = hasPromotedEnforcedRow(
+      runGit("show", `${base}:${registerPath}`),
+      register,
     )
     appendFileSync(process.env.GITHUB_OUTPUT, `promotion=${promotion}\n`)
   }
@@ -82,11 +107,11 @@ async function check() {
     ...inspectFloor(base),
     ...registerProblems({
       register,
-      adr: read(pathsAdr),
-      root: JSON.parse(read("package.json")).scripts,
-      docs: JSON.parse(read("apps/docs/package.json")).scripts,
+      adr: readFileSync(pathsAdr, "utf8"),
+      root: readPackageScripts("package.json"),
+      docs: readPackageScripts("apps/docs/package.json"),
       limits: overflowLimits,
-      hosts: new Map([...installedHosts(), ...installedLayoutHosts()]),
+      hosts: installedRegisterHosts(),
     }),
   ]
 }

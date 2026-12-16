@@ -18,7 +18,7 @@ import {
 import {
   hasHorizontalPadding,
   hasVerticalPadding,
-} from "../../../../scripts/lib/css-invariants-ast.mjs"
+} from "../../../../scripts/lib/css-invariants.mjs"
 import { extractCssRuleBlocks } from "../../../../scripts/lib/css-syntax.mjs"
 import {
   validateManifestCssMirrorSync,
@@ -812,4 +812,118 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       ).toBe(true)
     },
   )
+
+  it("resolves 2+-level member chains in overlay data-slot overrides and mergeProps guards while respecting shadowing", () => {
+    const slotSource = `
+      const KEYS = { nested: { slot: "data-slot" } } as const
+      const CFG = { nested: { props: { [KEYS.nested.slot]: "bad" } } } as const
+      const { props } = CFG.nested
+      const HOISTED = <DrawerContent {...CFG.nested.props} />
+      export function Bad() {
+        return (
+          <>
+            {HOISTED}
+            <SheetContent {...props} />
+            <DialogContent {...CFG.nested.props} />
+          </>
+        )
+      }
+      export function Shadowed(CFG: Record<string, any>, props: Record<string, unknown>) {
+        return (
+          <>
+            <DrawerContent {...CFG.nested.props} />
+            <SheetContent {...props} />
+          </>
+        )
+      }
+    `
+    expect(
+      validateNoOverlayShellDataSlotOverride(
+        slotSource,
+        "registry/shadcn/ui/overlays/nested-slot.tsx",
+      ),
+    ).toHaveLength(3)
+
+    const mergePropsSource = `
+      import * as MP from "@base-ui/react/merge-props"
+      const KEYS = { nested: { fn: "mergeProps", key: "href", styleKey: "style" } } as const
+      export function Bad(href?: string, style?: React.CSSProperties) {
+        return [
+          MP[KEYS.nested.fn]({}, { [KEYS.nested.key]: href }),
+          MP.mergeProps({}, { [KEYS.nested.styleKey]: style }),
+        ]
+      }
+      export function Shadowed(KEYS: Record<string, any>, href?: string) {
+        return MP.mergeProps({}, { [KEYS.nested.key]: href })
+      }
+    `
+    expect(
+      validateNoMergePropsUndefinedKeys(
+        mergePropsSource,
+        "registry/shadcn/ui/overlays/nested-merge-props.tsx",
+      ),
+    ).toHaveLength(2)
+  })
+
+  it("flags all four conditional <Separator> spread patterns without false positives on unconditional overrides", () => {
+    const file = "registry/shadcn/ui/navigation/conditional-separator.tsx"
+
+    // Pattern 1: vertical orientation followed by conditional horizontal override
+    expect(
+      validateVerticalSeparatorAlignment(
+        `export const P1 = ({ cond }: { cond: boolean }) => (
+          <Separator orientation="vertical" {...(cond && { orientation: "horizontal" })} className="h-4" />
+        )`,
+        file,
+      ),
+    ).toHaveLength(1)
+
+    // Pattern 2: ternary spread with vertical arm followed by horizontal arm
+    expect(
+      validateVerticalSeparatorAlignment(
+        `export const P2 = ({ cond }: { cond: boolean }) => (
+          <Separator {...(cond ? { orientation: "vertical" } : { orientation: "horizontal" })} className="h-4" />
+        )`,
+        file,
+      ),
+    ).toHaveLength(1)
+
+    // Pattern 3: unaligned fixed-height className followed by conditional aligned override
+    expect(
+      validateVerticalSeparatorAlignment(
+        `export const P3 = ({ cond }: { cond: boolean }) => (
+          <Separator orientation="vertical" className="h-4" {...(cond && { className: "h-4 my-auto" })} />
+        )`,
+        file,
+      ),
+    ).toHaveLength(1)
+
+    // Pattern 4: ternary spread with unaligned first arm and aligned second arm (+ || / ?? fallback)
+    expect(
+      validateVerticalSeparatorAlignment(
+        `export const P4 = ({ cond, fallback }: { cond: boolean; fallback?: Record<string, unknown> }) => (
+          <>
+            <Separator orientation="vertical" {...(cond ? { className: "h-4" } : { className: "h-4 my-auto" })} />
+            <Separator orientation="vertical" {...({ className: "h-4" } || fallback)} />
+            <Separator {...({ orientation: "vertical" } ?? fallback)} className="h-4" />
+          </>
+        )`,
+        file,
+      ),
+    ).toHaveLength(3)
+
+    // Safe controls: later unconditional horizontal orientation or aligned className replaces prior conditional candidates
+    const safeSource = `
+      export const Safe = ({ cond }: { cond: boolean }) => (
+        <>
+          <Separator {...(cond && { orientation: "vertical" })} orientation="horizontal" className="h-4" />
+          <Separator orientation="vertical" {...(cond && { className: "h-4" })} className="h-4 my-auto" />
+          <Separator {...(cond ? { orientation: "horizontal" } : { orientation: "horizontal" })} className="h-4" />
+          <Separator orientation="vertical" {...(cond ? { className: "h-4 my-auto" } : { className: "h-5 data-vertical:self-center" })} />
+          <Separator className="h-4" />
+        </>
+      )
+    `
+    expect(validateVerticalSeparatorAlignment(safeSource, file)).toEqual([])
+  })
 })

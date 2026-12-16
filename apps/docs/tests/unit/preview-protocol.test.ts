@@ -1,32 +1,46 @@
 import { describe, expect, it, vi } from "vitest"
 
 import {
-  buildPreviewSyncMessage,
   buildPreviewUrl,
-  computePreviewScale,
+  createMemoryPreviewChannel,
+  createPreviewFrameBridge,
+  createPreviewHostBridge,
   DEFAULT_PREVIEW_OVERRIDES,
-  formatPreviewTelemetry,
-  handlePreviewHostMessageEvent,
   hasActivePopoverOverrides,
-  isAllowedPreviewOrigin,
-  parsePreviewHostMessage,
   parsePreviewQueryParams,
-  parsePreviewSyncMessage,
+  resetPreviewOverrides,
+  resolvePreviewSyncState,
+  type PreviewRuntimeState,
+  type PreviewSyncState,
+  type PreviewViewportObservation,
+} from "../../src/lib/preview/bridge"
+import {
+  computePreviewScale,
+  formatPreviewTelemetry,
   PREVIEW_BREAKPOINT_PRESETS,
   PREVIEW_MAX_WIDTH,
   PREVIEW_MIN_WIDTH,
-  PREVIEW_READY_MESSAGE_TYPE,
-  PREVIEW_STATE_MESSAGE_TYPE,
-  PREVIEW_SYNC_MESSAGE_TYPE,
-  readPreviewHostEvent,
-  readPreviewSyncEvent,
-  resetPreviewOverrides,
   resolveBreakpointFromWidth,
   snapPreviewWidth,
   stepPreviewWidth,
-} from "../../src/lib/preview-protocol"
+} from "../../src/lib/preview/viewport"
 
-describe("preview protocol origin & schema validation", () => {
+const DEFAULT_SYNC: PreviewSyncState = {
+  theme: "light",
+  dir: "ltr",
+  inputCapability: "auto",
+  resetNonce: 0,
+}
+
+const INITIAL_FRAME_STATE: PreviewRuntimeState = {
+  theme: "light",
+  dir: "ltr",
+  inputOverride: "auto",
+  remountKey: 0,
+  syncSeq: 0,
+}
+
+describe("paired preview bridge origin, source & wire schema validation", () => {
   it("labels unfamiliar surfaces including names inherited from Object", () => {
     expect(
       formatPreviewTelemetry({ breakpoint: "md", surface: "slide-panel" }),
@@ -36,152 +50,265 @@ describe("preview protocol origin & schema validation", () => {
     ).toContain("Constructor")
   })
 
-  it("accepts strictly matching window.location.origin and rejects null or cross-origin senders", () => {
-    const expected = "https://docs.shadcn-extended.dev"
-    expect(isAllowedPreviewOrigin(expected, expected)).toBe(true)
-    expect(isAllowedPreviewOrigin("https://evil.example", expected)).toBe(false)
-    expect(
-      isAllowedPreviewOrigin("http://docs.shadcn-extended.dev", expected),
-    ).toBe(false)
-    expect(isAllowedPreviewOrigin("null", expected)).toBe(false)
-    expect(isAllowedPreviewOrigin("", expected)).toBe(false)
-    expect(isAllowedPreviewOrigin(expected, "")).toBe(false)
+  it("rejects cross-origin, null, empty, scheme-mismatched, and rogue-source envelopes on both host and frame", () => {
+    const channel = createMemoryPreviewChannel({
+      hostOrigin: "https://docs.shadcn-extended.dev",
+    })
+    const onTelemetryChange = vi.fn()
+    const host = createPreviewHostBridge(channel.hostEndpoint, {
+      sync: DEFAULT_SYNC,
+      onTelemetryChange,
+    })
+    const frame = createPreviewFrameBridge(channel.frameEndpoint, {
+      resolveInitialState: () => INITIAL_FRAME_STATE,
+    })
+
+    const stopHost = host.start()
+    const stopFrame = frame.start()
+    const baselineSyncSeq = frame.getSnapshot().syncSeq
+    const baselineHostPosts = channel.hostOutbound.length
+
+    try {
+      const rogueSource = { role: "rogue" }
+      const badOrigins = [
+        "https://evil.example",
+        "http://docs.shadcn-extended.dev",
+        "null",
+        "",
+      ]
+
+      for (const badOrigin of badOrigins) {
+        channel.deliverToFrame({
+          origin: badOrigin,
+          data: { type: "shadcn-extended:preview-sync", theme: "dark" },
+        })
+        channel.deliverToFrame({
+          origin: badOrigin,
+          data: {
+            type: "shadcn-extended:preview-custom-payload",
+            payload: { badOrigin },
+          },
+        })
+        channel.deliverToHost({
+          origin: badOrigin,
+          data: {
+            type: "shadcn-extended:preview-state",
+            width: 375,
+            breakpoint: "base",
+            inputCapability: "coarse",
+            surface: "drawer",
+          },
+        })
+      }
+
+      channel.deliverToFrame({
+        source: rogueSource,
+        data: { type: "shadcn-extended:preview-sync", dir: "rtl" },
+      })
+      channel.deliverToFrame({
+        source: rogueSource,
+        data: {
+          type: "shadcn-extended:preview-custom-payload",
+          payload: { rogue: true },
+        },
+      })
+      channel.deliverToHost({
+        source: rogueSource,
+        data: { type: "shadcn-extended:preview-ready" },
+      })
+      channel.deliverToHost({
+        source: rogueSource,
+        data: {
+          type: "shadcn-extended:preview-state",
+          width: 375,
+          breakpoint: "base",
+          inputCapability: "coarse",
+          surface: "drawer",
+        },
+      })
+
+      expect(frame.getSnapshot().syncSeq).toBe(baselineSyncSeq)
+      expect(frame.getSnapshot().theme).toBe("light")
+      expect(frame.getSnapshot().dir).toBe("ltr")
+      expect(frame.getCustomPayload()).toBeUndefined()
+      expect(onTelemetryChange).not.toHaveBeenCalled()
+      expect(host.getSnapshot().telemetry).toBeNull()
+      expect(channel.hostOutbound.length).toBe(baselineHostPosts)
+
+      // Empty expected origin also rejects matching empty origin
+      const emptyOriginChannel = createMemoryPreviewChannel({
+        hostOrigin: "",
+        frameOrigin: "",
+      })
+      const emptyHost = createPreviewHostBridge(
+        emptyOriginChannel.hostEndpoint,
+        { sync: DEFAULT_SYNC },
+      )
+      const stopEmpty = emptyHost.start()
+      try {
+        emptyOriginChannel.deliverToHost({
+          origin: "",
+          data: { type: "shadcn-extended:preview-ready" },
+        })
+        expect(emptyHost.getSnapshot().ready).toBe(false)
+      } finally {
+        stopEmpty()
+      }
+
+      // Detached frame endpoint (peer() === null) rejects envelopes with source: null
+      const nullPeerListeners = new Set<
+        (envelope: { origin: string; source: unknown; data: unknown }) => void
+      >()
+      const nullPeerFrame = createPreviewFrameBridge(
+        {
+          origin: "https://docs.shadcn-extended.dev",
+          peer: () => null,
+          postMessage() {},
+          subscribe(listener) {
+            nullPeerListeners.add(listener)
+            return () => {
+              nullPeerListeners.delete(listener)
+            }
+          },
+        },
+        { resolveInitialState: () => INITIAL_FRAME_STATE },
+      )
+      const stopNullPeer = nullPeerFrame.start()
+      try {
+        expect(nullPeerListeners.size).toBe(1)
+        for (const listener of nullPeerListeners) {
+          listener({
+            origin: "https://docs.shadcn-extended.dev",
+            source: null,
+            data: { type: "shadcn-extended:preview-sync", theme: "dark" },
+          })
+          listener({
+            origin: "https://docs.shadcn-extended.dev",
+            source: null,
+            data: {
+              type: "shadcn-extended:preview-custom-payload",
+              payload: { forged: true },
+            },
+          })
+        }
+        expect(nullPeerFrame.getSnapshot().syncSeq).toBe(0)
+        expect(nullPeerFrame.getSnapshot().theme).toBe("light")
+        expect(nullPeerFrame.getCustomPayload()).toBeUndefined()
+      } finally {
+        stopNullPeer()
+      }
+    } finally {
+      stopFrame()
+      stopHost()
+    }
   })
 
-  it("validates PreviewSyncMessage payloads and rejects malformed fields", () => {
-    expect(
-      parsePreviewSyncMessage({
-        type: "shadcn-extended:preview-sync",
-        style: "lyra",
+  it("validates preview-sync wire payloads and rejects malformed fields on the frame bridge", () => {
+    const channel = createMemoryPreviewChannel()
+    const frame = createPreviewFrameBridge(channel.frameEndpoint, {
+      resolveInitialState: () => INITIAL_FRAME_STATE,
+    })
+    const stopFrame = frame.start()
+
+    try {
+      // Valid sync message ignores unknown fields (e.g. legacy style)
+      channel.deliverToFrame({
+        data: {
+          type: "shadcn-extended:preview-sync",
+          style: "lyra",
+          theme: "dark",
+          dir: "rtl",
+          inputCapability: "coarse",
+          resetNonce: 2,
+        },
+      })
+      expect(frame.getSnapshot()).toEqual({
         theme: "dark",
         dir: "rtl",
-        inputCapability: "coarse",
-        resetNonce: 2,
-      }),
-    ).toEqual({
-      type: "shadcn-extended:preview-sync",
-      theme: "dark",
-      dir: "rtl",
-      inputCapability: "coarse",
-      resetNonce: 2,
-    })
-
-    expect(parsePreviewSyncMessage(null)).toBeNull()
-    expect(parsePreviewSyncMessage({ type: "other:event" })).toBeNull()
-    expect(
-      parsePreviewSyncMessage({
-        type: "shadcn-extended:preview-sync",
-        inputCapability: "invalid-input",
-      }),
-    ).toBeNull()
-    expect(
-      parsePreviewSyncMessage({
-        type: "shadcn-extended:preview-sync",
-        theme: "system",
-      }),
-    ).toBeNull()
-    expect(
-      parsePreviewSyncMessage({
-        type: "shadcn-extended:preview-sync",
-        dir: "ttb",
-      }),
-    ).toBeNull()
-    expect(
-      parsePreviewSyncMessage({
-        type: "shadcn-extended:preview-sync",
-        resetNonce: -1,
-      }),
-    ).toBeNull()
-  })
-
-  it("accepts anchor edges and rejects swipe tokens and prototype keys", () => {
-    const message = {
-      type: PREVIEW_STATE_MESSAGE_TYPE,
-      width: 375,
-      breakpoint: "base",
-      inputCapability: "coarse",
-      surface: "drawer",
-    }
-    for (const edge of ["top", "bottom", "left", "right"]) {
-      expect(parsePreviewHostMessage({ ...message, edge })).toEqual({
-        ...message,
-        edge,
+        inputOverride: "coarse",
+        remountKey: 2,
+        syncSeq: 1,
       })
-    }
-    for (const edge of ["up", "down", "constructor", "__proto__", null]) {
-      expect(parsePreviewHostMessage({ ...message, edge })).toBeNull()
+
+      const invalidPayloads: unknown[] = [
+        null,
+        { type: "other:event" },
+        {
+          type: "shadcn-extended:preview-sync",
+          inputCapability: "invalid-input",
+        },
+        { type: "shadcn-extended:preview-sync", theme: "system" },
+        { type: "shadcn-extended:preview-sync", dir: "ttb" },
+        { type: "shadcn-extended:preview-sync", resetNonce: -1 },
+        { type: "shadcn-extended:preview-sync", resetNonce: 1.5 },
+        { type: "shadcn-extended:preview-sync", ping: "yes" },
+      ]
+
+      for (const data of invalidPayloads) {
+        channel.deliverToFrame({ data })
+      }
+
+      expect(frame.getSnapshot()).toEqual({
+        theme: "dark",
+        dir: "rtl",
+        inputOverride: "coarse",
+        remountKey: 2,
+        syncSeq: 1,
+      })
+    } finally {
+      stopFrame()
     }
   })
 
-  it("validates PreviewHostMessage payloads and filters events by origin", () => {
-    const origin = "https://docs.shadcn-extended.dev"
-
-    expect(
-      parsePreviewHostMessage({ type: "shadcn-extended:preview-ready" }),
-    ).toEqual({
-      type: "shadcn-extended:preview-ready",
+  it("accepts anchor edges and rejects swipe tokens, prototype keys, and malformed preview-state payloads on the host bridge", () => {
+    const channel = createMemoryPreviewChannel()
+    const received: unknown[] = []
+    const host = createPreviewHostBridge(channel.hostEndpoint, {
+      sync: DEFAULT_SYNC,
+      onTelemetryChange: (msg) => received.push(msg),
     })
+    const stopHost = host.start()
 
-    expect(
-      parsePreviewHostMessage({
+    try {
+      const baseState = {
         type: "shadcn-extended:preview-state",
         width: 375,
         breakpoint: "base",
         inputCapability: "coarse",
         surface: "drawer",
-        edge: "bottom",
-      }),
-    ).toEqual({
-      type: "shadcn-extended:preview-state",
-      width: 375,
-      breakpoint: "base",
-      inputCapability: "coarse",
-      surface: "drawer",
-      edge: "bottom",
-    })
+      }
 
-    expect(
-      parsePreviewHostMessage({
-        type: "shadcn-extended:preview-state",
-        width: -10,
-        breakpoint: "base",
-        inputCapability: "fine",
-      }),
-    ).toBeNull()
+      for (const edge of ["top", "bottom", "left", "right"] as const) {
+        channel.deliverToHost({ data: { ...baseState, edge } })
+        expect(host.getSnapshot().telemetry).toEqual({ ...baseState, edge })
+      }
+      expect(received).toHaveLength(4)
 
-    expect(
-      readPreviewSyncEvent(
-        {
-          origin: "https://attacker.example",
-          data: { type: "shadcn-extended:preview-sync", theme: "light" },
-        },
-        origin,
-      ),
-    ).toBeNull()
+      for (const edge of ["up", "down", "constructor", "__proto__", null]) {
+        channel.deliverToHost({ data: { ...baseState, edge } })
+      }
+      for (const badState of [
+        { ...baseState, width: -10 },
+        { ...baseState, width: Number.NaN },
+        { ...baseState, breakpoint: "huge" },
+        { ...baseState, inputCapability: "pen" },
+        { ...baseState, surface: "   " },
+        { ...baseState, openingMode: "manual" },
+        { ...baseState, deferred: "unknown" },
+        { ...baseState, sessionNonce: -1 },
+      ]) {
+        channel.deliverToHost({ data: badState })
+      }
 
-    expect(
-      readPreviewHostEvent(
-        {
-          origin,
-          data: {
-            type: "shadcn-extended:preview-state",
-            width: 768,
-            breakpoint: "md",
-            inputCapability: "fine",
-            surface: "sheet",
-            edge: "right",
-          },
-        },
-        origin,
-      ),
-    ).toEqual({
-      type: "shadcn-extended:preview-state",
-      width: 768,
-      breakpoint: "md",
-      inputCapability: "fine",
-      surface: "sheet",
-      edge: "right",
-    })
+      // None of the invalid payloads mutated telemetry or notified listeners
+      expect(received).toHaveLength(4)
+      expect(host.getSnapshot().telemetry).toEqual({
+        ...baseState,
+        edge: "right",
+      })
+    } finally {
+      stopHost()
+    }
   })
 })
 
@@ -252,6 +379,7 @@ describe("breakpoint resolution, snap detents & proportional scaling math", () =
     expect(snapPreviewWidth(1030)).toBe(1024)
     expect(snapPreviewWidth(1272)).toBe(1280)
     expect(snapPreviewWidth(500)).toBe(500)
+    expect(snapPreviewWidth(370, { snap: false })).toBe(370)
 
     expect(stepPreviewWidth(640, 1, false)).toBe(656)
     expect(stepPreviewWidth(640, -1, true)).toBe(576)
@@ -347,8 +475,7 @@ describe("Reset preview state isolation and override indicators", () => {
       resetNonce: 1,
     } as const
 
-    expect(buildPreviewSyncMessage(modified, globalTheme)).toEqual({
-      type: PREVIEW_SYNC_MESSAGE_TYPE,
+    expect(resolvePreviewSyncState(modified, globalTheme)).toEqual({
       theme: "light",
       dir: "rtl",
       inputCapability: "coarse",
@@ -377,8 +504,7 @@ describe("Reset preview state isolation and override indicators", () => {
       resetNonce: 2,
     })
     expect(hasActivePopoverOverrides(reset, "override")).toBe(false)
-    expect(buildPreviewSyncMessage(reset, globalTheme)).toEqual({
-      type: PREVIEW_SYNC_MESSAGE_TYPE,
+    expect(resolvePreviewSyncState(reset, globalTheme)).toEqual({
       theme: "dark",
       dir: "ltr",
       inputCapability: "auto",
@@ -388,13 +514,18 @@ describe("Reset preview state isolation and override indicators", () => {
   })
 })
 
-describe("iframe postMessage handshake & pending override sync", () => {
-  it("syncs pending local overrides on PREVIEW_READY_MESSAGE_TYPE even when already ready, and rejects untrusted senders", () => {
-    const origin = "https://docs.shadcn-extended.dev"
-    const iframeWindow = { name: "preview-frame" }
-    const otherWindow = { name: "other-frame" }
-
-    let pendingSync = buildPreviewSyncMessage(
+describe("symmetric host ↔ frame handshake, live sync, reload replay & lazy payloads", () => {
+  it("syncs pending overrides and custom payload on frame ready, preserves remountKey on theme/dir changes, and replays after iframe reload", () => {
+    const channel = createMemoryPreviewChannel({ attached: false })
+    let observation: PreviewViewportObservation = {
+      width: 375,
+      breakpoint: "base",
+      inputCapability: "coarse",
+      surface: "drawer",
+      edge: "bottom",
+    }
+    const onTelemetryChange = vi.fn()
+    const initialSync = resolvePreviewSyncState(
       {
         theme: "dark",
         dir: "rtl",
@@ -404,184 +535,395 @@ describe("iframe postMessage handshake & pending override sync", () => {
       "light",
     )
 
-    let ready = false
-    const onReady = vi.fn(() => {
-      ready = true
+    const host = createPreviewHostBridge(channel.hostEndpoint, {
+      sync: initialSync,
+      customPayload: { recipe: "initial", sessionNonce: 1 },
+      onTelemetryChange,
     })
-    const onState = vi.fn()
-    const postSync = vi.fn()
+    const stopHost = host.start()
+    // Lazy iframe not attached yet — host sends nothing until peer attaches
+    expect(channel.hostOutbound).toEqual([])
+    expect(host.getSnapshot().ready).toBe(false)
 
-    // Untrusted origin or source is ignored
-    expect(
-      handlePreviewHostMessageEvent(
-        {
-          origin: "https://evil.example",
-          source: iframeWindow,
-          data: { type: PREVIEW_READY_MESSAGE_TYPE },
-        },
-        {
-          iframeWindow,
-          expectedOrigin: origin,
-          getLatestSyncMessage: () => pendingSync,
-          onReady,
-          onState,
-          postSync,
-        },
-      ),
-    ).toBeNull()
-    expect(
-      handlePreviewHostMessageEvent(
-        {
-          origin,
-          source: otherWindow,
-          data: { type: PREVIEW_READY_MESSAGE_TYPE },
-        },
-        {
-          iframeWindow,
-          expectedOrigin: origin,
-          getLatestSyncMessage: () => pendingSync,
-          onReady,
-          onState,
-          postSync,
-        },
-      ),
-    ).toBeNull()
-    expect(ready).toBe(false)
-    expect(postSync).not.toHaveBeenCalled()
-
-    // First PREVIEW_READY_MESSAGE_TYPE marks ready and syncs pending overrides
-    const readyResult = handlePreviewHostMessageEvent(
-      {
-        origin,
-        source: iframeWindow,
-        data: { type: PREVIEW_READY_MESSAGE_TYPE },
-      },
-      {
-        iframeWindow,
-        expectedOrigin: origin,
-        getLatestSyncMessage: () => pendingSync,
-        onReady,
-        onState,
-        postSync,
-      },
-    )
-    expect(readyResult).toEqual({ type: PREVIEW_READY_MESSAGE_TYPE })
-    expect(ready).toBe(true)
-    expect(postSync).toHaveBeenCalledTimes(1)
-    expect(postSync).toHaveBeenLastCalledWith({
-      type: PREVIEW_SYNC_MESSAGE_TYPE,
-      theme: "dark",
-      dir: "rtl",
-      inputCapability: "coarse",
-      resetNonce: 1,
+    // Iframe attaches and boots
+    channel.setFrameAttached(true)
+    const frame = createPreviewFrameBridge(channel.frameEndpoint, {
+      resolveInitialState: () => INITIAL_FRAME_STATE,
     })
+    frame.setTelemetryReader(() => observation)
+    const stopFrame = frame.start()
 
-    // PREVIEW_STATE_MESSAGE_TYPE updates telemetry without losing ready state
-    handlePreviewHostMessageEvent(
-      {
-        origin,
-        source: iframeWindow,
-        data: {
-          type: PREVIEW_STATE_MESSAGE_TYPE,
-          width: 375,
-          breakpoint: "base",
-          inputCapability: "coarse",
-          surface: "drawer",
-          edge: "bottom",
+    try {
+      expect(host.getSnapshot().ready).toBe(true)
+      expect(frame.getSnapshot()).toEqual({
+        theme: "dark",
+        dir: "rtl",
+        inputOverride: "coarse",
+        remountKey: 1,
+        syncSeq: 1,
+      })
+      // Buffered custom payload is immediately available even before any lazy child subscribes
+      expect(frame.getCustomPayload()).toEqual({
+        recipe: "initial",
+        sessionNonce: 1,
+      })
+      expect(host.getSnapshot().telemetry).toEqual({
+        type: "shadcn-extended:preview-state",
+        width: 375,
+        breakpoint: "base",
+        inputCapability: "coarse",
+        surface: "drawer",
+        edge: "bottom",
+      })
+      expect(onTelemetryChange).toHaveBeenCalledTimes(1)
+
+      // Live theme/dir update syncs without advancing remountKey (ADR-0023 preserves open overlays)
+      const themeChangedSync = resolvePreviewSyncState(
+        {
+          theme: "light",
+          dir: "ltr",
+          inputCapability: "fine",
+          resetNonce: 1,
         },
-      },
-      {
-        iframeWindow,
-        expectedOrigin: origin,
-        getLatestSyncMessage: () => pendingSync,
-        onReady,
-        onState,
-        postSync,
-      },
-    )
-    expect(onState).toHaveBeenCalledWith({
-      type: PREVIEW_STATE_MESSAGE_TYPE,
-      width: 375,
-      breakpoint: "base",
-      inputCapability: "coarse",
-      surface: "drawer",
-      edge: "bottom",
-    })
+        "light",
+      )
+      host.configure({
+        sync: themeChangedSync,
+        customPayload: { recipe: "updated", sessionNonce: 2 },
+        onTelemetryChange,
+      })
+      expect(frame.getSnapshot().theme).toBe("light")
+      expect(frame.getSnapshot().dir).toBe("ltr")
+      expect(frame.getSnapshot().inputOverride).toBe("fine")
+      expect(frame.getSnapshot().remountKey).toBe(1)
+      expect(frame.getCustomPayload()).toEqual({
+        recipe: "updated",
+        sessionNonce: 2,
+      })
 
-    // Subsequent PREVIEW_READY_MESSAGE_TYPE (e.g. after startTransition hydration/reload)
-    // still posts the latest pending overrides even though ready is already true.
-    pendingSync = buildPreviewSyncMessage(
-      {
-        theme: null,
-        dir: "ltr",
+      // Advancing resetNonce bumps remountKey once; repeating it does not remount
+      const resetSync = resolvePreviewSyncState(
+        resetPreviewOverrides({
+          theme: "light",
+          dir: "ltr",
+          inputCapability: "fine",
+          resetNonce: 1,
+        }),
+        "dark",
+      )
+      host.configure({
+        sync: resetSync,
+        customPayload: { recipe: "updated", sessionNonce: 2 },
+        onTelemetryChange,
+      })
+      expect(frame.getSnapshot().remountKey).toBe(2)
+      expect(frame.getSnapshot().theme).toBe("dark")
+
+      // Simulate iframe reload: brand-new frame boots and sends preview-ready while host is already ready
+      stopFrame()
+      const reloadedFrame = createPreviewFrameBridge(channel.frameEndpoint, {
+        resolveInitialState: () => INITIAL_FRAME_STATE,
+      })
+      observation = {
+        width: 1024,
+        breakpoint: "lg",
         inputCapability: "fine",
-        resetNonce: 2,
-      },
-      "light",
-    )
-    handlePreviewHostMessageEvent(
-      {
-        origin,
-        source: iframeWindow,
-        data: { type: PREVIEW_READY_MESSAGE_TYPE },
-      },
-      {
-        iframeWindow,
-        expectedOrigin: origin,
-        getLatestSyncMessage: () => pendingSync,
-        onReady,
-        onState,
-        postSync,
-      },
-    )
-    expect(postSync).toHaveBeenCalledTimes(2)
-    expect(postSync).toHaveBeenLastCalledWith({
-      type: PREVIEW_SYNC_MESSAGE_TYPE,
-      theme: "light",
-      dir: "ltr",
-      inputCapability: "fine",
-      resetNonce: 2,
-    })
+        surface: "dialog",
+      }
+      reloadedFrame.setTelemetryReader(() => observation)
+      const stopReloaded = reloadedFrame.start()
+      try {
+        expect(reloadedFrame.getSnapshot().theme).toBe("dark")
+        expect(reloadedFrame.getSnapshot().dir).toBe("ltr")
+        expect(reloadedFrame.getSnapshot().remountKey).toBe(2)
+        expect(reloadedFrame.getCustomPayload()).toEqual({
+          recipe: "updated",
+          sessionNonce: 2,
+        })
+        expect(host.getSnapshot().telemetry).toEqual({
+          type: "shadcn-extended:preview-state",
+          width: 1024,
+          breakpoint: "lg",
+          inputCapability: "fine",
+          surface: "dialog",
+        })
+      } finally {
+        stopReloaded()
+      }
+    } finally {
+      stopFrame()
+      stopHost()
+    }
   })
-})
 
-it("uses reports from the current Studio recipe and width, including a deferred swap", () => {
-  const origin = "https://docs.shadcn-extended.dev"
-  const source = {}
-  const onState = vi.fn()
-  const send = (sessionNonce: number, width: number) => {
-    const data = {
-      type: PREVIEW_STATE_MESSAGE_TYPE,
-      width,
+  it("filters Studio telemetry by sessionNonce and width, clears stale telemetry on session change, and publishes frame metadata without DOM scraping", async () => {
+    const channel = createMemoryPreviewChannel()
+    let expectedWidth = 800
+    let observedWidth = 800
+    const onTelemetryChange = vi.fn()
+
+    const host = createPreviewHostBridge(channel.hostEndpoint, {
+      sync: DEFAULT_SYNC,
+      expectedSession: 4,
+      getExpectedWidth: () => expectedWidth,
+      onTelemetryChange,
+    })
+    const frame = createPreviewFrameBridge(channel.frameEndpoint, {
+      resolveInitialState: () => INITIAL_FRAME_STATE,
+    })
+    frame.setTelemetryReader(() => ({
+      width: observedWidth,
       breakpoint: "md",
       inputCapability: "fine",
       surface: "drawer",
       edge: "bottom",
-      sessionNonce,
-      deferred: "composition",
+    }))
+
+    const stopHost = host.start()
+    const stopFrame = frame.start()
+    const stageOwner = Symbol("studio-stage-4")
+    const nextStageOwner = Symbol("studio-stage-5")
+
+    try {
+      // Initial report without sessionNonce is rejected by host
+      expect(host.getSnapshot().telemetry).toBeNull()
+      expect(onTelemetryChange).not.toHaveBeenCalled()
+
+      // Stale sessionNonce (3) is rejected
+      frame.setMetadata(stageOwner, {
+        sessionNonce: 3,
+        deferred: "composition",
+      })
+      expect(host.getSnapshot().telemetry).toBeNull()
+      expect(onTelemetryChange).not.toHaveBeenCalled()
+
+      // Matching session (4) with stale width (768 !== 800) is rejected
+      observedWidth = 768
+      frame.setMetadata(stageOwner, {
+        sessionNonce: 4,
+        deferred: "composition",
+        openingMode: "staged",
+      })
+      expect(host.getSnapshot().telemetry).toBeNull()
+      expect(onTelemetryChange).not.toHaveBeenCalled()
+
+      // Matching session (4) and width (800) is accepted with deferred + openingMode
+      observedWidth = 800
+      frame.refreshTelemetry()
+      expect(host.getSnapshot().telemetry).toEqual({
+        type: "shadcn-extended:preview-state",
+        width: 800,
+        breakpoint: "md",
+        inputCapability: "fine",
+        surface: "drawer",
+        edge: "bottom",
+        sessionNonce: 4,
+        deferred: "composition",
+        openingMode: "staged",
+      })
+      expect(onTelemetryChange).toHaveBeenCalledTimes(1)
+
+      // Advancing expectedSession on host immediately clears stale telemetry in one canonical owner
+      host.configure({
+        sync: DEFAULT_SYNC,
+        expectedSession: 5,
+        getExpectedWidth: () => expectedWidth,
+        onTelemetryChange,
+      })
+      expect(host.getSnapshot().telemetry).toBeNull()
+
+      // Remount handoff (clear old owner -> set new owner in same tick) emits session 5 without an undefined gap
+      const outboundBeforeHandoff = channel.frameOutbound.length
+      frame.clearMetadata(stageOwner)
+      frame.setMetadata(nextStageOwner, { sessionNonce: 5 })
+      await Promise.resolve()
+      expect(channel.frameOutbound.slice(outboundBeforeHandoff)).toHaveLength(1)
+      expect(host.getSnapshot().telemetry).toMatchObject({
+        width: 800,
+        sessionNonce: 5,
+      })
+      expect(host.getSnapshot().telemetry?.deferred).toBeUndefined()
+      expect(host.getSnapshot().telemetry?.openingMode).toBeUndefined()
+
+      // Direct Playwright wire message (matching studio-surfaces.ts) is accepted cleanly
+      const directPayload = { content: { id: "form" }, sessionNonce: 6 }
+      channel.deliverToFrame({
+        data: {
+          type: "shadcn-extended:preview-custom-payload",
+          payload: directPayload,
+        },
+      })
+      expect(frame.getCustomPayload()).toEqual(directPayload)
+
+      // Unmounting metadata owner with no replacement clears metadata on microtask
+      expectedWidth = 800
+      host.configure({
+        sync: DEFAULT_SYNC,
+        expectedSession: undefined,
+        getExpectedWidth: () => expectedWidth,
+        onTelemetryChange,
+      })
+      frame.clearMetadata(nextStageOwner)
+      await Promise.resolve()
+      expect(host.getSnapshot().telemetry?.sessionNonce).toBeUndefined()
+    } finally {
+      stopFrame()
+      stopHost()
     }
-    return handlePreviewHostMessageEvent(
-      { origin, source, data },
-      {
-        expectedOrigin: origin,
-        iframeWindow: source,
-        expectedSession: 4,
-        expectedWidth: 800,
-        getLatestSyncMessage: () => ({ type: PREVIEW_SYNC_MESSAGE_TYPE }),
-        onState,
-        onReady: vi.fn(),
-        postSync: vi.fn(),
-      },
-    )
-  }
-  expect(send(3, 800)).toBeNull()
-  expect(send(4, 768)).toBeNull()
-  expect(onState).not.toHaveBeenCalled()
-  expect(send(4, 800)).toMatchObject({
-    width: 800,
-    surface: "drawer",
-    deferred: "composition",
-    sessionNonce: 4,
   })
-  expect(onState).toHaveBeenCalledOnce()
+
+  it("clears host telemetry when clearMetadata is followed same-tick by setMetadata({}) from a new owner", async () => {
+    const channel = createMemoryPreviewChannel()
+    const host = createPreviewHostBridge(channel.hostEndpoint, {
+      sync: DEFAULT_SYNC,
+    })
+    const frame = createPreviewFrameBridge(channel.frameEndpoint, {
+      resolveInitialState: () => INITIAL_FRAME_STATE,
+    })
+    frame.setTelemetryReader(() => ({
+      width: 800,
+      breakpoint: "md",
+      inputCapability: "fine",
+      surface: "drawer",
+      edge: "bottom",
+    }))
+
+    const stopHost = host.start()
+    const stopFrame = frame.start()
+    const ownerA = Symbol("owner-a")
+    const ownerB = Symbol("owner-b")
+
+    try {
+      frame.setMetadata(ownerA, {
+        sessionNonce: 4,
+        deferred: "composition",
+        openingMode: "staged",
+      })
+      expect(host.getSnapshot().telemetry).toMatchObject({
+        sessionNonce: 4,
+        deferred: "composition",
+        openingMode: "staged",
+      })
+
+      const outboundBeforeHandoff = channel.frameOutbound.length
+      frame.clearMetadata(ownerA)
+      frame.setMetadata(ownerB, {})
+      await Promise.resolve()
+
+      expect(channel.frameOutbound.slice(outboundBeforeHandoff)).toHaveLength(1)
+      expect(host.getSnapshot().telemetry?.sessionNonce).toBeUndefined()
+      expect(host.getSnapshot().telemetry?.deferred).toBeUndefined()
+      expect(host.getSnapshot().telemetry?.openingMode).toBeUndefined()
+    } finally {
+      stopFrame()
+      stopHost()
+    }
+  })
+
+  it("marks host ready and delivers current customPayload without exposing stale telemetry when an eager frame reports a stale session or width before ready", () => {
+    // 1. Eager frame already running session 1; host advances to session 2 before ready
+    const channel = createMemoryPreviewChannel({ attached: false })
+    const onTelemetryChange = vi.fn()
+    const payloadV1 = { recipe: "v1", sessionNonce: 1 }
+    const payloadV2 = { recipe: "v2", sessionNonce: 2 }
+
+    const frame = createPreviewFrameBridge(channel.frameEndpoint, {
+      resolveInitialState: () => INITIAL_FRAME_STATE,
+    })
+    const stageOwner = Symbol("eager-stage")
+    frame.setTelemetryReader(() => ({
+      width: 800,
+      breakpoint: "md",
+      inputCapability: "fine",
+      surface: "drawer",
+      edge: "bottom",
+    }))
+    // Frame boots before host subscribes (PREVIEW_READY_TYPE is missed)
+    const stopFrame = frame.start()
+    frame.setMetadata(stageOwner, { sessionNonce: 1 })
+
+    const host = createPreviewHostBridge(channel.hostEndpoint, {
+      sync: DEFAULT_SYNC,
+      expectedSession: 1,
+      customPayload: payloadV1,
+      onTelemetryChange,
+    })
+    const stopHost = host.start()
+    const unsubscribePayload = frame.subscribeCustomPayload(() => {
+      const payload = frame.getCustomPayload()
+      if (
+        typeof payload === "object" &&
+        payload !== null &&
+        "sessionNonce" in payload &&
+        typeof payload.sessionNonce === "number"
+      ) {
+        frame.setMetadata(stageOwner, { sessionNonce: payload.sessionNonce })
+      }
+    })
+
+    try {
+      // Host advances expectedSession to 2 while snapshot.ready is still false
+      host.configure({
+        sync: DEFAULT_SYNC,
+        expectedSession: 2,
+        customPayload: payloadV2,
+        onTelemetryChange,
+      })
+      expect(host.getSnapshot()).toEqual({ ready: false, telemetry: null })
+
+      // Frame attaches and reports stale session 1 telemetry
+      channel.setFrameAttached(true)
+      frame.refreshTelemetry({ force: true })
+
+      // Host must become ready, deliver session 2 payload, never expose session 1 telemetry,
+      // and then accept the frame's session 2 telemetry reply.
+      expect(host.getSnapshot().ready).toBe(true)
+      expect(frame.getCustomPayload()).toEqual(payloadV2)
+      expect(host.getSnapshot().telemetry).toMatchObject({
+        width: 800,
+        sessionNonce: 2,
+      })
+      expect(onTelemetryChange).toHaveBeenCalledTimes(1)
+      expect(onTelemetryChange).toHaveBeenCalledWith(
+        expect.objectContaining({ sessionNonce: 2 }),
+      )
+    } finally {
+      unsubscribePayload()
+      stopFrame()
+      stopHost()
+    }
+
+    // 2. Width mismatch before snapshot.ready === true also marks ready and delivers payload without exposing stale width
+    const widthChannel = createMemoryPreviewChannel({ attached: false })
+    const onWidthTelemetry = vi.fn()
+    const widthPayload = { recipe: "width-800" }
+    const widthHost = createPreviewHostBridge(widthChannel.hostEndpoint, {
+      sync: DEFAULT_SYNC,
+      customPayload: widthPayload,
+      getExpectedWidth: () => 800,
+      onTelemetryChange: onWidthTelemetry,
+    })
+    const stopWidthHost = widthHost.start()
+
+    try {
+      widthChannel.setFrameAttached(true)
+      widthChannel.deliverToHost({
+        data: {
+          type: "shadcn-extended:preview-state",
+          width: 375,
+          breakpoint: "base",
+          inputCapability: "coarse",
+          surface: "drawer",
+        },
+      })
+      expect(widthHost.getSnapshot()).toEqual({ ready: true, telemetry: null })
+      expect(onWidthTelemetry).not.toHaveBeenCalled()
+      expect(widthChannel.hostOutbound).toContainEqual({
+        type: "shadcn-extended:preview-custom-payload",
+        payload: widthPayload,
+      })
+    } finally {
+      stopWidthHost()
+    }
+  })
 })
