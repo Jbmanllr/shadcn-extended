@@ -5,14 +5,13 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react"
-import { cn } from "cn"
 
 import type { GridResponsiveMode } from "@/components/ui/shadcn-extended/grid-breakpoints"
-import type { GridClippingPlan } from "@/components/ui/shadcn-extended/grid-clipping"
 import type {
+  GridClippingPlan,
   GridCutCandidate,
-  GridResponsiveCellDescriptor,
-} from "@/components/ui/shadcn-extended/grid-geometry"
+} from "@/components/ui/shadcn-extended/grid-clipping"
+import type { GridResponsiveCellDescriptor } from "@/components/ui/shadcn-extended/grid-geometry"
 import {
   GridMark,
   collectGridMark,
@@ -20,7 +19,10 @@ import {
   type CollectedMark,
   type PreparedGridMarks,
 } from "@/components/ui/shadcn-extended/grid-marks"
-import { GridCell } from "@/components/ui/shadcn-extended/grid-parts"
+import {
+  bindGridCell,
+  GridCell,
+} from "@/components/ui/shadcn-extended/grid-parts"
 import {
   advanceCascade,
   AUTO_START,
@@ -334,14 +336,22 @@ function releaseInvalidStarts(
   { colStart, rowStart }: GridResponsiveCellDescriptor,
   resolvedColumns: ResolvedResponsive<number>,
   tiers: readonly string[],
-) {
-  if (!colStart.isResponsive && colStart.base === "auto") return
+):
+  | {
+      readonly colStart: ResolvedResponsive<GridStartValue>
+      readonly rowStart?: ResolvedResponsive<GridStartValue> | undefined
+    }
+  | undefined {
+  if (!colStart.isResponsive && colStart.base === "auto") return undefined
 
   let hasOutOfRange = false
-  let allOutOfRange = true
-
-  const effColByTier: Record<string, GridStartValue> = {}
-  const effRowByTier: Record<string, GridStartValue> = {}
+  let colAllAuto = true
+  let rowAllAuto = true
+  let colBase: GridStartValue = "auto"
+  let rowBase: GridStartValue = "auto"
+  const colTiers: Record<string, GridStartValue> = {}
+  const rowTiers: Record<string, GridStartValue> = {}
+  const tierKeys: string[] = []
 
   let colsAtTier = resolvedColumns.base
   let rawCol = colStart.base
@@ -360,40 +370,65 @@ function releaseInvalidStarts(
       rawRow = advanceCascade(rowStart, tier, rawRow)
     }
     const outOfRange = typeof rawCol === "number" && rawCol > colsAtTier
+    let effCol: GridStartValue
+    let effRow: GridStartValue
     if (outOfRange) {
       hasOutOfRange = true
-      effColByTier[tier] = "auto"
-      effRowByTier[tier] = "auto"
+      effCol = "auto"
+      effRow = "auto"
     } else {
-      allOutOfRange = false
-      effColByTier[tier] = rawCol
-      effRowByTier[tier] = rawRow
+      effCol = rawCol
+      effRow = rawRow
+      if (effCol !== "auto") colAllAuto = false
+      if (effRow !== "auto") rowAllAuto = false
+    }
+    if (tier === "base") {
+      colBase = effCol
+      rowBase = effRow
+    } else {
+      colTiers[tier] = effCol
+      rowTiers[tier] = effRow
+      tierKeys.push(tier)
     }
   }
 
-  if (!hasOutOfRange) return
+  if (!hasOutOfRange) return undefined
+
+  const releasedColStart: ResolvedResponsive<GridStartValue> = colAllAuto
+    ? AUTO_START
+    : {
+        base: colBase,
+        tiers: colTiers,
+        tierKeys,
+        isResponsive: tierKeys.length > 0,
+      }
+
   const props = element.props as {
-    readonly colStart?: unknown
     readonly rowStart?: unknown
   }
-  // Emit any dev warnings for invalid entries in colStart/rowStart once before
-  // substituting clean released values on the cloned element.
-  resolveResponsiveStart(props.colStart, "colStart")
-  resolveResponsiveStart(props.rowStart, "rowStart")
+  // An omitted row stays omitted so GridCell distinguishes a missing solid
+  // start from an explicit "auto" opt-out.
+  if (props.rowStart === undefined) return { colStart: releasedColStart }
 
-  const releasedColumn = allOutOfRange ? "auto" : effColByTier
-  // An omitted row is already automatic. Keep it omitted so GridCell can
-  // distinguish a missing solid start from an explicit opt-out.
-  if (props.rowStart === undefined) return { colStart: releasedColumn }
+  const releasedRowStart: ResolvedResponsive<GridStartValue> = rowAllAuto
+    ? AUTO_START
+    : {
+        base: rowBase,
+        tiers: rowTiers,
+        tierKeys,
+        isResponsive: tierKeys.length > 0,
+      }
+
   return {
-    colStart: releasedColumn,
-    rowStart: allOutOfRange ? "auto" : effRowByTier,
+    colStart: releasedColStart,
+    rowStart: releasedRowStart,
   }
 }
 
 interface GridApplication {
   children: ReactNode
   declarations: GridDeclarationSummary
+  mode: GridResponsiveMode
   resolvedColumns: ResolvedResponsive<number>
   protectCells: boolean
   clippingPlan: GridClippingPlan
@@ -403,6 +438,7 @@ interface GridApplication {
 export function applyGridDeclarations({
   children,
   declarations,
+  mode,
   resolvedColumns,
   protectCells,
   clippingPlan,
@@ -436,14 +472,11 @@ export function applyGridDeclarations({
       )
     }
     if (!placement && !assignment && !protectCells) return el
-    const updates: Record<string, unknown> = { ...placement }
-    if (assignment) updates.__gridCut = assignment
-    // Only cells hidden inside an opaque group can supply the fallback
-    // row anchors. Direct declarations keep their own pseudo-elements.
-    if (protectCells) {
-      const { className } = el.props as { className?: string }
-      updates.className = cn(className, "_grid-direct")
-    }
-    return cloneElement(el, updates)
+    return bindGridCell(el, {
+      mode,
+      ...(assignment ? { cut: assignment } : {}),
+      ...(protectCells ? { protectDirect: true } : {}),
+      ...placement,
+    })
   })
 }

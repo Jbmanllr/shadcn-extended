@@ -11,10 +11,6 @@ import {
   type GridGuides,
   type GridSolid,
 } from "@/components/ui/shadcn-extended/grid"
-import {
-  resolveResponsiveColumns,
-  resolveResponsiveRows,
-} from "@/components/ui/shadcn-extended/grid-responsive"
 import * as gridClipping from "@/components/ui/shadcn-extended/grid-clipping"
 import * as gridDeclarations from "@/components/ui/shadcn-extended/grid-declarations"
 import * as gridGeometry from "@/components/ui/shadcn-extended/grid-geometry"
@@ -283,6 +279,21 @@ describe("Grid clipping & segmentedGuides contracts", () => {
                 verticalAnchor: "--_forged",
                 solidAttr: "both",
               },
+              __gridCellBinding: {
+                mode: "viewport",
+                protectDirect: true,
+                colStart: {
+                  base: 2,
+                  tiers: {},
+                  tierKeys: [],
+                  isResponsive: false,
+                },
+                cut: {
+                  solidAttr: "both",
+                  vars: { "--_cut-v": "--_forged-binding" },
+                  classes: ["md:[--_cut-v:var(--_cv-md)]"],
+                },
+              },
             } as object)}
           >
             Forged
@@ -292,6 +303,10 @@ describe("Grid clipping & segmentedGuides contracts", () => {
       expect(forgedHtml).not.toContain("data-solid")
       expect(forgedHtml).not.toContain("--_forged")
       expect(forgedHtml).not.toContain("__gridCut")
+      expect(forgedHtml).not.toContain("__gridCellBinding")
+      expect(forgedHtml).not.toContain("_grid-direct")
+      expect(forgedHtml).not.toContain("--_c-start:2")
+      expect(forgedHtml).not.toContain("md:[--_cut-v")
     } finally {
       warnSpy.mockRestore()
     }
@@ -436,74 +451,89 @@ describe("Grid clipping & segmentedGuides contracts", () => {
   })
 
   it("resolves responsive Resolution Cascade tiers, inherited starts, tall-to-wide flips, and widest-only eligibility in planGridClipping", () => {
-    function plan(
-      columns: { base: number; sm?: number; md: number },
-      children: ReactNode,
-    ) {
-      const resolved = resolveResponsiveColumns(columns, "container")
-      const declarations = gridDeclarations.collectGridDeclarations(
-        children,
-        "container",
-        resolved,
-        resolveResponsiveRows(undefined, "container"),
-      )
-      return gridClipping.planGridClipping({
-        columns: resolved,
-        tiers: declarations.tiers,
-        showVertical: true,
-        showHorizontal: true,
-        candidates: declarations.cutCandidates,
-      })
-    }
-
     // 1. Inherited rowStart + responsive colStart & columns: B at (3, 1) colSpan=2 across base(1) -> sm(2) -> md(4)
-    const widestOnlyPlan = plan(
-      { base: 1, sm: 2, md: 4 },
-      <>
+    const widestOnlyHtml = renderToString(
+      <Grid columns={{ base: 1, sm: 2, md: 4 }}>
         <GridCell />
         <GridCell solid colStart={3} rowStart={{ base: 1 }} colSpan={2} />
-      </>,
+      </Grid>,
     )
-    expect(widestOnlyPlan.hasAnyCut).toBe(true)
-    expect(widestOnlyPlan.hasVerticalCuts).toBe(true)
-    expect(widestOnlyPlan.hasHorizontalCuts).toBe(false)
-    const widestCell = widestOnlyPlan.cellAssignments.get(1)
-    expect(widestCell?.solidAttr).toBe("vertical")
-    expect(widestCell?.verticalAnchor).toBe("--_cv-3-5-1-2")
-    expect(widestCell?.horizontalAnchor).toBeUndefined()
-    expect(widestCell?.verticalInactiveTiers).toEqual(["base", "sm"])
+    expect(inspectClippingMarkup(widestOnlyHtml)).toMatchObject({
+      cutCellAnchors: 1,
+      liveCutBindings: 1,
+    })
+    expect(widestOnlyHtml).toContain('data-solid="vertical"')
+    expect(widestOnlyHtml).toContain("--_cvt-base:none")
+    expect(widestOnlyHtml).not.toContain("--_cvt-sm:")
+    expect(widestOnlyHtml).toContain("--_cv-md:--_cv-3-5-1-2")
+    expect(widestOnlyHtml).toContain("--_cvt-md:initial")
+    expect(widestOnlyHtml).toContain("@md/grid-space:[--_cut-v:var(--_cv-md)]")
+    expect(widestOnlyHtml).toContain(
+      "@md/grid-space:[--_cut-v-tier:var(--_cvt-md)]",
+    )
+    expect(widestOnlyHtml).toContain(
+      "--_g-cut-alive:calc(1 - sign(anchor-size(--_cv-3-5-1-2 width, 0px)))",
+    )
+    expect(widestOnlyHtml).not.toContain("--_cut-h")
+    expect(widestOnlyHtml).not.toContain("--_ch-")
+    expect(widestOnlyHtml).not.toContain("--_cht-")
+    expect(widestOnlyHtml).not.toContain("md:[--_")
 
     // 2. Responsive auto start suspends both cuts at base, inherits numeric rowStart at md
-    const inheritedPlan = plan(
-      { base: 1, md: 3 },
-      <GridCell
-        solid
-        colStart={{ base: "auto", md: 2 }}
-        rowStart={{ base: 1 }}
-        colSpan={{ base: 1, md: 2 }}
-        rowSpan={2}
-      />,
+    const inheritedHtml = renderToString(
+      <Grid columns={{ base: 1, md: 3 }}>
+        <GridCell
+          solid
+          colStart={{ base: "auto", md: 2 }}
+          rowStart={{ base: 1 }}
+          colSpan={{ base: 1, md: 2 }}
+          rowSpan={2}
+        />
+      </Grid>,
     )
-    const inheritedCell = inheritedPlan.cellAssignments.get(0)
-    expect(inheritedCell?.solidAttr).toBe("both")
-    expect(inheritedCell?.verticalInactiveTiers).toEqual(["base"])
-    expect(inheritedCell?.horizontalInactiveTiers).toEqual(["base"])
+    expect(inheritedHtml).toContain('data-solid="both"')
+    expect(inheritedHtml).toContain("--_cvt-base:none")
+    expect(inheritedHtml).toContain("--_cv-md:--_cv-2-4-1-3")
+    expect(inheritedHtml).toContain("--_cvt-md:initial")
+    expect(inheritedHtml).toContain("--_cht-base:none")
+    expect(inheritedHtml).toContain("--_ch-md:--_ch-1-3-2-4")
+    expect(inheritedHtml).toContain("--_cht-md:initial")
+    expect(inheritedHtml).toContain("@md/grid-space:[--_cut-v:var(--_cv-md)]")
+    expect(inheritedHtml).toContain("@md/grid-space:[--_cut-h:var(--_ch-md)]")
+    expect(inheritedHtml).toContain(
+      "--_g-cut-alive:calc(1 - sign(anchor-size(--_cv-2-4-1-3 width, 0px)))",
+    )
+    expect(inheritedHtml).toContain(
+      "--_g-cut-alive:calc(1 - sign(anchor-size(--_ch-1-3-2-4 width, 0px)))",
+    )
 
     // 3. Responsive tall-to-wide flip: horizontal at base, vertical at md
-    const flipPlan = plan(
-      { base: 2, md: 3 },
-      <GridCell
-        solid
-        colStart={1}
-        rowStart={1}
-        colSpan={{ base: 1, md: 2 }}
-        rowSpan={{ base: 2, md: 1 }}
-      />,
+    const flipHtml = renderToString(
+      <Grid columns={{ base: 2, md: 3 }}>
+        <GridCell
+          solid
+          colStart={1}
+          rowStart={1}
+          colSpan={{ base: 1, md: 2 }}
+          rowSpan={{ base: 2, md: 1 }}
+        />
+      </Grid>,
     )
-    const flipCell = flipPlan.cellAssignments.get(0)
-    expect(flipCell?.solidAttr).toBe("both")
-    expect(flipCell?.verticalInactiveTiers).toEqual(["base"])
-    expect(flipCell?.horizontalInactiveTiers).toEqual(["md"])
+    expect(flipHtml).toContain('data-solid="both"')
+    expect(flipHtml).toContain("--_cvt-base:none")
+    expect(flipHtml).toContain("--_cv-md:--_cv-1-3-1-2")
+    expect(flipHtml).toContain("--_cvt-md:initial")
+    expect(flipHtml).toContain("@md/grid-space:[--_cut-v:var(--_cv-md)]")
+    expect(flipHtml).toContain("--_ch-base:--_ch-1-3-1-2")
+    expect(flipHtml).toContain("--_ch-md:none")
+    expect(flipHtml).toContain("--_cht-md:none")
+    expect(flipHtml).toContain("@md/grid-space:[--_cut-h:var(--_ch-md)]")
+    expect(flipHtml).toContain(
+      "--_g-cut-alive:calc(1 - sign(anchor-size(--_cv-1-3-1-2 width, 0px)))",
+    )
+    expect(flipHtml).toContain(
+      "--_g-cut-alive:calc(1 - sign(anchor-size(--_ch-1-3-1-2 width, 0px)))",
+    )
 
     // 4. Rendered responsive solid cell wires --_cvt-base / --_cv-md / cutV / cutH classes
     const responsiveCutHtml = renderToString(

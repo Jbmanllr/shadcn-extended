@@ -37,13 +37,13 @@ type GuideLineStyle = CSSProperties & {
 // A missing absolute grid line falls back to the full height. Probe the
 // line after each candidate row so trailing padding or unused space cannot
 // be mistaken for another track. The first row needs no interior boundary.
-function rowAnchor(row: number) {
+function rowAnchor(row: number): `--_g-row-${number}` {
   return `--_g-row-${row}`
 }
 
 function gridRowProbes(count: number) {
   // Share each line check across both axes and every segment of its row.
-  const variables: Record<string, string> = {}
+  const variables: Record<`--_${string}`, string> = {}
   const nodes = Array.from({ length: count - 1 }, (_, index) => {
     const row = index + 2
     const anchor = rowAnchor(row)
@@ -222,52 +222,43 @@ export function planGridGuides(inputs: GridGuideInputs) {
   const hasGuides =
     flowGuides || verticalLineCount > 0 || horizontalLineCount > 0
   const gutterMode = anchorCells ? "flow" : probes || activeRows ? "rows" : ""
-  return {
-    clippingPlan,
-    protectCells,
-    rowEnds,
-    probes,
-    extraSlots,
-    needsDecorationCount: flowGuides || flowSegments,
-    gutterMode: hasGuides ? gutterMode : undefined,
-    render,
-  }
 
-  // Grid composes the final sibling count after marks and guides are rendered.
-  function render(
-    gridVars: Record<`--_${string}`, string>,
-  ): readonly ReactNode[] | null {
-    if (!hasGuides) return null
+  let variables: Record<`--_${string}`, string> | undefined
+  let nodes: readonly ReactNode[] | null = null
+
+  if (hasGuides) {
+    const guideVars: Record<`--_${string}`, string> = {}
     const probeRows = probes !== undefined
-    if (activeRows) gridVars["--_g-rows"] = activeRows
+    if (activeRows) guideVars["--_g-rows"] = activeRows
     if (trailingCells)
-      gridVars["--_g-before-tail"] =
+      guideVars["--_g-before-tail"] =
         `max(var(--_g-flow-row), round(up, (sibling-count() - var(--_g-decorations) - ${trailingCells}) / var(--_grid-cols)))`
-    if (flowSegments) gridVars["--_g-first-extra"] = String(rowCount + 1)
-    if (anchorCells) gridVars["--_g-flow-row"] = String(rowCount)
+    if (flowSegments) guideVars["--_g-first-extra"] = String(rowCount + 1)
+    if (anchorCells) guideVars["--_g-flow-row"] = String(rowCount)
+    variables = guideVars
 
-    const guides: ReactNode[] = []
+    const guideNodes: ReactNode[] = []
     // One box resolves percentage insets against the full Grid on both axes.
     // Segmented guides resolve their own insets within each track.
     if (
       (!segVertical && verticalIntervalsByLine.size > 0) ||
       (!segHorizontal && horizontalIntervalsByLine.size > 0)
     ) {
-      guides.push(
+      guideNodes.push(
         <span key="inset" aria-hidden="true" data-slot="grid-inset" />,
       )
     }
 
     for (let line = 2; line <= verticalLineCount + 1; line += 1) {
       renderGuideLine(
-        guides,
+        guideNodes,
         "vertical",
         line,
         verticalIntervalsByLine.get(line),
         segVertical ? rowCount : undefined,
         probeRows,
       )
-      if (flowSegments) appendVerticalFlow(guides, line)
+      if (flowSegments) appendVerticalFlow(guideNodes, line)
     }
 
     // An opaque group may emit more rows than its declarations reveal.
@@ -275,7 +266,7 @@ export function planGridGuides(inputs: GridGuideInputs) {
     const lastLine = horizontalLineCount + 1 + (flowGuides ? 2 : 0)
     for (let line = 2; line <= lastLine; line += 1) {
       renderGuideLine(
-        guides,
+        guideNodes,
         "horizontal",
         line,
         horizontalIntervalsByLine.get(line),
@@ -285,8 +276,20 @@ export function planGridGuides(inputs: GridGuideInputs) {
       )
     }
 
-    if (trailingCells) appendTrailingGuides(guides, trailingCells, columns)
-    return guides
+    if (trailingCells) appendTrailingGuides(guideNodes, trailingCells, columns)
+    nodes = guideNodes
+  }
+
+  return {
+    clippingPlan,
+    protectCells,
+    rowEnds,
+    probes,
+    extraSlots,
+    needsDecorationCount: flowGuides || flowSegments,
+    gutterMode: hasGuides ? gutterMode : undefined,
+    variables,
+    nodes,
   }
 }
 

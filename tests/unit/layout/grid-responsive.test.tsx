@@ -18,6 +18,7 @@ import {
   type GridResponsiveValue,
   type GridViewportBreakpoint,
 } from "@/components/ui/shadcn-extended/grid"
+import * as gridResponsive from "@/components/ui/shadcn-extended/grid-responsive"
 import * as gridGeometry from "@/components/ui/shadcn-extended/grid-geometry"
 import { ResponsiveProvider } from "@/components/ui/shadcn-extended/responsive-provider"
 import { useBreakpointValue } from "@/hooks/use-responsive-surface"
@@ -490,6 +491,96 @@ describe("Grid responsive breakpoints, Resolution Cascade, and type contracts", 
     expect(releaseHtml).not.toContain("--_cs-md:")
     expect(releaseHtml).not.toContain("--_rs-md:")
     expect(releaseHtml).toContain("--_c-span:2")
+  })
+
+  it("emits single-mode utilities and omits redundant auto rowStart vars on released non-solid cells while preserving dev warnings", () => {
+    const containerHtml = renderToStaticMarkup(
+      <Grid columns={{ base: 2, md: 4 }} className="grid-square">
+        <GridCell colStart={3} colSpan={{ base: 1, md: 2 }}>
+          Released container
+        </GridCell>
+      </Grid>,
+    )
+    expect(containerHtml).toContain("--_cs-base:auto")
+    expect(containerHtml).toContain("--_cs-md:3")
+    expect(containerHtml).toContain(
+      "@md/grid-space:[--_c-start-cq:var(--_cs-md)]",
+    )
+    expect(containerHtml).toContain(
+      "@md/grid-space:[--_c-span-cq:var(--_cp-md)]",
+    )
+    expect(containerHtml).toContain(
+      "@md/grid-space:[--_sq-a-cq:var(--_sqa-cq-md)]",
+    )
+    expect(containerHtml).not.toContain("md:[--_")
+    expect(containerHtml).not.toContain("--_sqa-vp-md")
+
+    const viewportHtml = renderToStaticMarkup(
+      <Grid responsive="viewport" columns={{ base: 2, md: 4 }}>
+        <GridCell colStart={3} colSpan={{ base: 1, md: 2 }}>
+          Released viewport
+        </GridCell>
+      </Grid>,
+    )
+    expect(viewportHtml).toContain("md:[--_c-start-vp:var(--_cs-md)]")
+    expect(viewportHtml).toContain("md:[--_c-span-vp:var(--_cp-md)]")
+    expect(viewportHtml).not.toContain("@md/grid-space:[--_")
+
+    const explicitAutoRowHtml = renderToStaticMarkup(
+      <Grid columns={{ base: 2, md: 4 }}>
+        <GridCell colStart={3} rowStart="auto">
+          Auto row
+        </GridCell>
+      </Grid>,
+    )
+    expect(explicitAutoRowHtml).toContain("--_cs-base:auto")
+    expect(explicitAutoRowHtml).toContain("--_cs-md:3")
+    expect(explicitAutoRowHtml).not.toContain("--_rs-")
+    expect(explicitAutoRowHtml).not.toContain("--_r-start")
+
+    const startSpy = vi.spyOn(gridResponsive, "resolveResponsiveStart")
+    try {
+      const parsedOnceHtml = renderToStaticMarkup(
+        <Grid columns={{ base: 2, md: 4 }}>
+          <GridCell colStart={3} rowStart={1}>
+            Parsed once
+          </GridCell>
+        </Grid>,
+      )
+      expect(startSpy).toHaveBeenCalledTimes(2)
+      expect(parsedOnceHtml).toContain("--_cs-base:auto")
+      expect(parsedOnceHtml).toContain("--_cs-md:3")
+      expect(parsedOnceHtml).toContain("--_rs-base:auto")
+      expect(parsedOnceHtml).toContain("--_rs-md:1")
+      expect(parsedOnceHtml).not.toContain("md:[--_")
+    } finally {
+      startSpy.mockRestore()
+    }
+
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    try {
+      const invalidReleasedHtml = renderToStaticMarkup(
+        <Grid columns={{ base: 2, sm: 2, md: 4 }}>
+          <GridCell
+            colStart={{ base: 3, sm: -1, md: 2 }}
+            rowStart={{ base: 1, sm: 0, md: 2 }}
+          >
+            Invalid released
+          </GridCell>
+        </Grid>,
+      )
+      expect(warnSpy).toHaveBeenCalledTimes(2)
+      expect(invalidReleasedHtml).toContain("--_cs-base:auto")
+      expect(invalidReleasedHtml).toContain("--_cs-sm:auto")
+      expect(invalidReleasedHtml).toContain("--_cs-md:2")
+      expect(invalidReleasedHtml).toContain("--_rs-base:auto")
+      expect(invalidReleasedHtml).toContain("--_rs-sm:auto")
+      expect(invalidReleasedHtml).toContain("--_rs-md:2")
+      expect(invalidReleasedHtml).not.toContain("sm:[--_")
+      expect(invalidReleasedHtml).not.toContain("md:[--_")
+    } finally {
+      warnSpy.mockRestore()
+    }
   })
 
   it("enforces responsive Grid render budgets (single guide set, unchanged-geometry reuse, 0 corner/square extras, 0 subscriptions, 0 Flight client refs) with +1 negative controls", async () => {

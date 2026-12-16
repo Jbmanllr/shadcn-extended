@@ -1,26 +1,25 @@
 import type { GridResponsiveMode } from "@/components/ui/shadcn-extended/grid-breakpoints"
-import type { GridCutCandidate } from "@/components/ui/shadcn-extended/grid-geometry"
+import type { GridResponsiveCellDescriptor } from "@/components/ui/shadcn-extended/grid-geometry"
 import {
   advanceCascade,
+  getBreakpointEntry,
   type ResolvedResponsive,
 } from "@/components/ui/shadcn-extended/grid-responsive"
 
-const INTERNAL_CUT_BRAND = Symbol("shadcn-extended.grid.internal-cut")
-
-export interface GridCellCutAssignment {
-  readonly [INTERNAL_CUT_BRAND]: true
-  readonly mode: GridResponsiveMode
-  readonly tiers: readonly string[]
-  readonly verticalAnchor: string | undefined
-  readonly horizontalAnchor: string | undefined
-  readonly solidAttr: "both" | "horizontal" | "vertical"
-  readonly verticalInactiveTiers: readonly string[]
-  readonly horizontalInactiveTiers: readonly string[]
-  readonly verticalAnchorByTier: Readonly<Record<string, string>> | undefined
-  readonly horizontalAnchorByTier: Readonly<Record<string, string>> | undefined
+export interface GridCutCandidate {
+  readonly cellIndex: number
+  readonly solid: "both" | "horizontal" | "vertical"
+  readonly missingStart: boolean
+  readonly cell: GridResponsiveCellDescriptor
 }
 
-export interface GuideLineCutSpan {
+export interface GridCellCutAssignment {
+  readonly solidAttr: "both" | "horizontal" | "vertical"
+  readonly vars: Readonly<Record<`--_${string}`, string>>
+  readonly classes: readonly string[]
+}
+
+interface GuideLineCutSpan {
   readonly start: number
   readonly end: number
   readonly anchorName: string
@@ -30,7 +29,6 @@ export interface GuideLineInterval {
   readonly start: number
   /** `null` means extend to the trailing edge of the grid (`auto`). */
   readonly end: number | null
-  readonly cutAnchors: readonly string[]
   readonly cutAliveExpr: string | undefined
 }
 
@@ -46,7 +44,7 @@ export interface GridClippingPlan {
   readonly hasHorizontalCuts: boolean
 }
 
-export interface PlanGridClippingOptions {
+interface PlanGridClippingOptions {
   readonly columns: ResolvedResponsive<number>
   readonly mode?: GridResponsiveMode | undefined
   readonly tiers?: readonly string[] | undefined
@@ -55,6 +53,7 @@ export interface PlanGridClippingOptions {
   readonly candidates: readonly GridCutCandidate[]
 }
 
+const EMPTY_CLASSES: readonly string[] = []
 const EMPTY_CUTS_MAP: ReadonlyMap<number, readonly GuideLineCutSpan[]> =
   new Map()
 export const EMPTY_INTERVAL_MAP: ReadonlyMap<
@@ -71,16 +70,6 @@ export const EMPTY_GRID_CLIPPING_PLAN: GridClippingPlan = {
   hasAnyCut: false,
   hasVerticalCuts: false,
   hasHorizontalCuts: false,
-}
-
-export function isGridCellCutAssignment(
-  value: unknown,
-): value is GridCellCutAssignment {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    (value as Record<symbol, unknown>)[INTERNAL_CUT_BRAND] === true
-  )
 }
 
 /**
@@ -139,7 +128,6 @@ function partitionGuideLineIntervals(
       intervals.push({
         start: track,
         end: track === trackCount ? null : track + 1,
-        cutAnchors: covering,
         cutAliveExpr: buildCutAliveExpression(covering),
       })
     }
@@ -180,7 +168,6 @@ function partitionGuideLineIntervals(
     intervals.push({
       start: segStart,
       end: nextBoundary,
-      cutAnchors: covering,
       cutAliveExpr: buildCutAliveExpression(covering),
     })
   }
@@ -237,6 +224,68 @@ export function partitionAxisGuideIntervals(
   return result
 }
 
+interface AxisCutState {
+  baseAnchor: string | undefined
+  prevAnchor: string | undefined
+  hasAnyActive: boolean
+  hasTransition: boolean
+}
+
+function createAxisCutState(): AxisCutState {
+  return {
+    baseAnchor: undefined,
+    prevAnchor: undefined,
+    hasAnyActive: false,
+    hasTransition: false,
+  }
+}
+
+function stepAxisCut(
+  state: AxisCutState,
+  axis: "v" | "h",
+  mode: GridResponsiveMode,
+  tierIndex: number,
+  tierKey: string,
+  anchor: string | undefined,
+  vars: Record<`--_${string}`, string>,
+  classes: string[],
+): void {
+  if (anchor !== undefined) state.hasAnyActive = true
+  if (tierIndex === 0) {
+    state.baseAnchor = anchor
+    state.prevAnchor = anchor
+    return
+  }
+  if (anchor === state.prevAnchor) return
+  if (!state.hasTransition) {
+    state.hasTransition = true
+    if (state.baseAnchor !== undefined) {
+      vars[`--_c${axis}-base`] = state.baseAnchor
+    } else {
+      vars[`--_c${axis}t-base`] = "none"
+    }
+  }
+  vars[`--_c${axis}-${tierKey}`] = anchor ?? "none"
+  vars[`--_c${axis}t-${tierKey}`] = anchor !== undefined ? "initial" : "none"
+  const entry = getBreakpointEntry(mode, tierKey)
+  if (entry !== undefined) {
+    classes.push(entry[axis === "v" ? "cutV" : "cutH"])
+  }
+  state.prevAnchor = anchor
+}
+
+function finishAxisCut(
+  state: AxisCutState,
+  axis: "v" | "h",
+  vars: Record<`--_${string}`, string>,
+): boolean {
+  if (!state.hasAnyActive) return false
+  if (!state.hasTransition && state.baseAnchor !== undefined) {
+    vars[`--_cut-${axis}`] = state.baseAnchor
+  }
+  return true
+}
+
 /**
  * Evaluates clipping eligibility across all declared layout tiers (both scalar
  * and responsive maps) using the Resolution Cascade.
@@ -285,14 +334,10 @@ export function planGridClipping({
       continue
     }
 
-    const vAnchorsByTier: Record<string, string> = {}
-    const hAnchorsByTier: Record<string, string> = {}
-    const vInactiveTiers: string[] = []
-    const hInactiveTiers: string[] = []
-    let firstVAnchor: string | undefined
-    let firstHAnchor: string | undefined
-    let hasDistinctVAnchors = false
-    let hasDistinctHAnchors = false
+    const vState = wantsVertical ? createAxisCutState() : undefined
+    const hState = wantsHorizontal ? createAxisCutState() : undefined
+    const vars: Record<`--_${string}`, string> = {}
+    const classes: string[] = []
 
     const { cell } = candidate
     let colStart = cell.colStart.base
@@ -301,77 +346,56 @@ export function planGridClipping({
     let rowSpan = cell.rowSpan.base
     for (let t = 0; t < tiers.length; t += 1) {
       const tierKey = tiers[t]
-      const cols = colsByTier[t]
+      const colsAtTier = colsByTier[t]
       colStart = advanceCascade(cell.colStart, tierKey, colStart)
       rowStart = advanceCascade(cell.rowStart, tierKey, rowStart)
       colSpan = advanceCascade(cell.colSpan, tierKey, colSpan)
       rowSpan = advanceCascade(cell.rowSpan, tierKey, rowSpan)
 
-      if (colStart === "auto" || rowStart === "auto" || colStart > cols) {
-        if (wantsVertical) vInactiveTiers.push(tierKey)
-        if (wantsHorizontal) hInactiveTiers.push(tierKey)
-        continue
-      }
+      let vAnchor: string | undefined
+      let hAnchor: string | undefined
+      if (
+        colStart !== "auto" &&
+        rowStart !== "auto" &&
+        colStart <= colsAtTier
+      ) {
+        const effColSpan = Math.min(colSpan, colsAtTier - colStart + 1)
+        const colEnd = colStart + effColSpan
+        const rowEnd = rowStart + rowSpan
 
-      const effColSpan = Math.min(colSpan, cols - colStart + 1)
-      const colEnd = colStart + effColSpan
-      const rowEnd = rowStart + rowSpan
-
-      if (wantsVertical) {
-        if (effColSpan >= 2) {
-          const anchor = makeVerticalAnchorName(
-            colStart,
-            colEnd,
-            rowStart,
-            rowEnd,
-          )
-          vAnchorsByTier[tierKey] = anchor
-          if (firstVAnchor === undefined) {
-            firstVAnchor = anchor
-          } else if (firstVAnchor !== anchor) {
-            hasDistinctVAnchors = true
-          }
+        if (vState !== undefined && effColSpan >= 2) {
+          vAnchor = makeVerticalAnchorName(colStart, colEnd, rowStart, rowEnd)
           for (let line = colStart + 1; line < colEnd; line += 1) {
             addLineCutSpan(verticalCutsByLine, line, {
               start: rowStart,
               end: rowEnd,
-              anchorName: anchor,
+              anchorName: vAnchor,
             })
           }
-        } else {
-          vInactiveTiers.push(tierKey)
         }
-      }
 
-      if (wantsHorizontal) {
-        if (rowSpan >= 2) {
-          const anchor = makeHorizontalAnchorName(
-            rowStart,
-            rowEnd,
-            colStart,
-            colEnd,
-          )
-          hAnchorsByTier[tierKey] = anchor
-          if (firstHAnchor === undefined) {
-            firstHAnchor = anchor
-          } else if (firstHAnchor !== anchor) {
-            hasDistinctHAnchors = true
-          }
+        if (hState !== undefined && rowSpan >= 2) {
+          hAnchor = makeHorizontalAnchorName(rowStart, rowEnd, colStart, colEnd)
           for (let line = rowStart + 1; line < rowEnd; line += 1) {
             addLineCutSpan(horizontalCutsByLine, line, {
               start: colStart,
               end: colEnd,
-              anchorName: anchor,
+              anchorName: hAnchor,
             })
           }
-        } else {
-          hInactiveTiers.push(tierKey)
         }
+      }
+
+      if (vState !== undefined) {
+        stepAxisCut(vState, "v", mode, t, tierKey, vAnchor, vars, classes)
+      }
+      if (hState !== undefined) {
+        stepAxisCut(hState, "h", mode, t, tierKey, hAnchor, vars, classes)
       }
     }
 
-    const hasV = firstVAnchor !== undefined
-    const hasH = firstHAnchor !== undefined
+    const hasV = vState !== undefined && finishAxisCut(vState, "v", vars)
+    const hasH = hState !== undefined && finishAxisCut(hState, "h", vars)
     if (!hasV && !hasH) {
       continue
     }
@@ -379,16 +403,9 @@ export function planGridClipping({
     const solidAttr = hasV && hasH ? "both" : hasV ? "vertical" : "horizontal"
 
     cellAssignments.set(candidate.cellIndex, {
-      [INTERNAL_CUT_BRAND]: true,
-      mode,
-      tiers,
-      verticalAnchor: firstVAnchor,
-      horizontalAnchor: firstHAnchor,
       solidAttr,
-      verticalInactiveTiers: hasV ? vInactiveTiers : [],
-      horizontalInactiveTiers: hasH ? hInactiveTiers : [],
-      verticalAnchorByTier: hasDistinctVAnchors ? vAnchorsByTier : undefined,
-      horizontalAnchorByTier: hasDistinctHAnchors ? hAnchorsByTier : undefined,
+      vars,
+      classes: classes.length > 0 ? classes : EMPTY_CLASSES,
     })
   }
 

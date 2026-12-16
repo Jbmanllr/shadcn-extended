@@ -11,7 +11,6 @@ export interface GridCellDescriptor {
   readonly rowSpan: number
   readonly isDirectCell: boolean
   readonly hidden?: boolean
-  readonly outOfRangeColStart: boolean
 }
 
 export interface GridResponsiveCellDescriptor {
@@ -21,13 +20,6 @@ export interface GridResponsiveCellDescriptor {
   readonly rowSpan: ResolvedResponsive<number>
   readonly isDirectCell: boolean
   readonly hidden?: boolean
-}
-
-export interface GridCutCandidate {
-  readonly cellIndex: number
-  readonly solid: "both" | "horizontal" | "vertical"
-  readonly missingStart: boolean
-  readonly cell: GridResponsiveCellDescriptor
 }
 
 export function resolveCellsAtTier(
@@ -46,7 +38,6 @@ export function resolveCellsAtTier(
         colSpan: 1,
         rowSpan: 1,
         isDirectCell: false,
-        outOfRangeColStart: false,
       }
       continue
     }
@@ -71,7 +62,6 @@ export function resolveCellsAtTier(
       rowSpan,
       isDirectCell: true,
       hidden: cell.hidden,
-      outOfRangeColStart: outOfRange,
     }
   }
   return result

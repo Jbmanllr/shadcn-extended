@@ -174,6 +174,7 @@ export function Grid<
   const renderedChildren = applyGridDeclarations({
     children,
     declarations,
+    mode: resolvedResponsive,
     resolvedColumns,
     protectCells: guidePlan.protectCells,
     clippingPlan: guidePlan.clippingPlan,
@@ -201,7 +202,10 @@ export function Grid<
       ? preparedMarks.markProbeNodes
       : null
 
-  const gridVars: GridCssVars = guidePlan.probes?.variables ?? {}
+  const gridVars: GridCssVars = {
+    ...guidePlan.probes?.variables,
+    ...guidePlan.variables,
+  }
   const responsiveClasses: string[] = []
 
   if (resolvedColumns.isResponsive) {
@@ -236,7 +240,7 @@ export function Grid<
   }
 
   const hasOuterScope = declarations.hasContainerQueries
-  const decorationNodes = guidePlan.render(gridVars)
+  const decorationNodes = guidePlan.nodes
   if (guidePlan.needsDecorationCount || preparedMarks.needsDecorationCount) {
     // Convert the DOM sibling count to occupied slots. Only elements
     // count as siblings, even when text or a span fills extra slots.
