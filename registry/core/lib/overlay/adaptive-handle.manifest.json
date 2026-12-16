@@ -2,7 +2,7 @@
   "name": "adaptive-handle",
   "type": "registry:lib",
   "title": "Adaptive Overlay Handle",
-  "description": "Opt-in detached multi-trigger overlay handle store (createAdaptiveOverlayHandle) with O(1) slice-isolated subscriptions, lazy per-Surface primitive handle caching, and shallow-equivalent payload updates.",
+  "description": "Opt-in detached multi-trigger overlay handle store (createAdaptiveOverlayHandle) with O(1) slice-isolated subscriptions and shallow-equivalent payload updates.",
   "dependencies": [],
   "registryDependencies": ["Jbmanllr/shadcn-extended/runtime-primitives"],
   "files": [

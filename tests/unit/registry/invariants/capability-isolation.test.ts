@@ -17,13 +17,28 @@ describe(
   "capability-isolation transitive dependency rules",
   { timeout: 15_000 },
   () => {
-    it("installs the overlay surface contract without a breakpoint engine or config", () => {
+    it("installs use-adaptive-overlay without retired overlay-surface-contract or opt-in adaptive-handle", () => {
+      const itemsByName = getAssembledRegistryMap()
       const graph = resolveTransitiveRegistryGraph(
-        "overlay-surface-contract",
-        getAssembledRegistryMap(),
+        "use-adaptive-overlay",
+        itemsByName,
         ROOT_DIR,
       )
-      expect([...graph.registryDependencies]).toEqual(["runtime-primitives"])
+      expect(graph.found).toBe(true)
+      expect(itemsByName.has("overlay-surface-contract")).toBe(false)
+      expect(graph.registryDependencies.has("overlay-surface-contract")).toBe(
+        false,
+      )
+      expect(graph.registryDependencies.has("adaptive-handle")).toBe(false)
+      expect([...graph.registryDependencies].sort()).toEqual([
+        "input-capability-context",
+        "media-query-store",
+        "react-utils",
+        "responsive-config",
+        "responsive-engine",
+        "runtime-primitives",
+        "use-responsive-surface",
+      ])
     })
 
     it("enforces zero-dependency capability isolation on bar-retraction-lock-context", () => {

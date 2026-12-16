@@ -1,4 +1,71 @@
-import { isConnectedOverlayHTMLElement } from "@/lib/overlay-surface-contract"
+import type { RefObject } from "react"
+
+export type OverlaySurfaceFinalFocusInteractionType =
+  "mouse" | "touch" | "pen" | "keyboard" | ""
+
+export type OverlaySurfaceFinalFocus =
+  | boolean
+  | RefObject<HTMLElement | null>
+  | ((
+      closeType: OverlaySurfaceFinalFocusInteractionType,
+    ) => boolean | HTMLElement | null | void)
+  | undefined
+
+export function isConnectedOverlayHTMLElement(
+  target: unknown,
+): target is HTMLElement {
+  if (target === null || target === undefined || typeof target !== "object") {
+    return false
+  }
+  if (!("isConnected" in target) || target.isConnected !== true) {
+    return false
+  }
+  const ownerView =
+    "ownerDocument" in target &&
+    target.ownerDocument !== null &&
+    typeof target.ownerDocument === "object"
+      ? (target.ownerDocument as Document).defaultView
+      : null
+  if (
+    ownerView?.HTMLElement !== undefined &&
+    target instanceof ownerView.HTMLElement
+  ) {
+    return true
+  }
+  if (typeof HTMLElement !== "undefined") {
+    return target instanceof HTMLElement
+  }
+  return "focus" in target && typeof target.focus === "function"
+}
+
+export function resolveOverlayFinalFocusTarget(
+  userFinalFocus: OverlaySurfaceFinalFocus,
+  fallbackElement: HTMLElement | null,
+  interactionType: OverlaySurfaceFinalFocusInteractionType,
+): HTMLElement | boolean {
+  const connectedFallback = isConnectedOverlayHTMLElement(fallbackElement)
+    ? fallbackElement
+    : null
+  if (userFinalFocus === false) {
+    return false
+  }
+  if (userFinalFocus === true || userFinalFocus === undefined) {
+    return connectedFallback ?? true
+  }
+  if (typeof userFinalFocus === "function") {
+    const result = userFinalFocus(interactionType)
+    if (result === false || result === undefined) {
+      return false
+    }
+    if (result === true || result === null) {
+      return connectedFallback ?? true
+    }
+    return isConnectedOverlayHTMLElement(result) ? result : false
+  }
+  return isConnectedOverlayHTMLElement(userFinalFocus.current)
+    ? userFinalFocus.current
+    : false
+}
 
 const focusAttributes = ["data-adaptive-focus", "name", "id"]
 const scrollAttribute = "data-adaptive-scroll"
