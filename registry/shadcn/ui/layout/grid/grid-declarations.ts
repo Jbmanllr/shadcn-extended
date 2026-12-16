@@ -74,7 +74,7 @@ const STATIC_UNIT_CELL: GridResponsiveCellDescriptor = {
  * Flight-safe detector for non-flow Grid decorative children (such as
  * `GridIntersections` or `GridMark`) without reverse-importing detector code.
  */
-export function isGridDecorationElement(element: ReactElement): boolean {
+function isGridDecorationElement(element: ReactElement): boolean {
   const { type } = element
   if (
     (typeof type === "function" || typeof type === "object") &&
@@ -318,7 +318,7 @@ export function hasGridSiblings(
  * Tree-preserving recursive mapper that never flattens arrays or keyed
  * `Fragment`s and preserves exact object references for unchanged branches.
  */
-export function mapDirectTree(
+function mapDirectTree(
   node: ReactNode,
   transform: (element: ReactElement) => ReactElement,
 ): ReactNode {

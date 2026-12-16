@@ -1,7 +1,7 @@
 import fs from "node:fs"
 import path from "node:path"
 import { gzipSync } from "node:zlib"
-import { Fragment, Suspense, type ReactNode } from "react"
+import { Fragment, isValidElement, Suspense, type ReactNode } from "react"
 import { renderToStaticMarkup, renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
@@ -12,7 +12,6 @@ import {
   type GridSolid,
 } from "@/components/ui/shadcn-extended/grid"
 import * as gridClipping from "@/components/ui/shadcn-extended/grid-clipping"
-import * as gridDeclarations from "@/components/ui/shadcn-extended/grid-declarations"
 import * as gridGeometry from "@/components/ui/shadcn-extended/grid-geometry"
 
 import { serializeManifestCssTree } from "../../../scripts/lib/css-syntax.mjs"
@@ -649,24 +648,42 @@ describe("Grid clipping & segmentedGuides contracts", () => {
     expect(groupedHtml).toContain("--_cut-v:--_cv-2-4-1-2")
     expect(groupedHtml).toContain("B")
 
-    const fragA = (
-      <Fragment key="a">
-        <GridCell key="item">Keep</GridCell>
-      </Fragment>
+    const keepCell = <GridCell key="item">Keep</GridCell>
+    const clipCell = (
+      <GridCell key="item" colStart={2} rowStart={1} colSpan={2} solid>
+        Clip
+      </GridCell>
     )
-    const fragB = (
-      <Fragment key="b">
-        <GridCell key="item" colStart={2} rowStart={1} colSpan={2} solid>
-          Clip
-        </GridCell>
-      </Fragment>
-    )
-    const mapped = gridDeclarations.mapDirectTree([fragA, fragB], (el) => {
-      const p = el.props as { readonly solid?: unknown }
-      return p.solid ? <GridCell key="item">Mapped</GridCell> : el
-    }) as ReactNode[]
+    const fragA = <Fragment key="a">{keepCell}</Fragment>
+    const fragB = <Fragment key="b">{clipCell}</Fragment>
+    const gridTree = Grid({
+      columns: 3,
+      rows: 2,
+      children: [fragA, fragB],
+    })
+    const gridChildren =
+      isValidElement<{ readonly children?: readonly ReactNode[] }>(gridTree) &&
+      Array.isArray(gridTree.props.children)
+        ? gridTree.props.children
+        : []
+    const content = gridChildren[2]
+    const mapped =
+      isValidElement<{ readonly children?: readonly ReactNode[] }>(content) &&
+      Array.isArray(content.props.children)
+        ? content.props.children
+        : []
     expect(mapped[0]).toBe(fragA)
     expect(mapped[1]).not.toBe(fragB)
+    expect(isValidElement(mapped[1]) ? mapped[1].key : null).toBe("b")
+    const mappedClipCell = isValidElement<{ readonly children?: ReactNode }>(
+      mapped[1],
+    )
+      ? mapped[1].props.children
+      : undefined
+    expect(mappedClipCell).not.toBe(clipCell)
+    expect(isValidElement(mappedClipCell) ? mappedClipCell.key : null).toBe(
+      "item",
+    )
 
     // Custom component returning a GridCell conceals its clipping declaration while still rendering cleanly without dangling cut styles
     const concealedHtml = renderToString(

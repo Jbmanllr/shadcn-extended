@@ -1,6 +1,12 @@
 import fs from "node:fs"
 import path from "node:path"
-import { createRef, Fragment, type ReactNode } from "react"
+import {
+  createRef,
+  Fragment,
+  isValidElement,
+  type ReactElement,
+  type ReactNode,
+} from "react"
 import { renderToStaticMarkup, renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
@@ -14,7 +20,6 @@ import {
   type GridCellElement,
   type GridElement,
 } from "@/components/ui/shadcn-extended/grid"
-import * as gridDeclarations from "@/components/ui/shadcn-extended/grid-declarations"
 import * as gridGeometry from "@/components/ui/shadcn-extended/grid-geometry"
 
 import {
@@ -44,6 +49,20 @@ import { inspectGridMarkup } from "./grid-markup"
 const GRID_DIR = path.join(ROOT_DIR, "registry/shadcn/ui/layout/grid")
 const GRID_MANIFEST_REL = "registry/shadcn/ui/layout/grid/grid.manifest.json"
 const GRID_MANIFEST_PATH = path.join(ROOT_DIR, GRID_MANIFEST_REL)
+
+function getElementChildren(node: unknown): ReactNode {
+  return isValidElement<{ readonly children?: ReactNode }>(node)
+    ? node.props.children
+    : undefined
+}
+
+function getArrayChildren(node: unknown): readonly unknown[] {
+  const children = getElementChildren(node)
+  if (!Array.isArray(children)) {
+    throw new Error("Expected element to have array children")
+  }
+  return children
+}
 
 function countGridMarkup(
   html: string,
@@ -289,29 +308,46 @@ describe("Grid SSR markup, polymorphism, placement, and validation", () => {
 
     const unchangedFrag = (
       <Fragment key="f1">
-        <GridCell key="item">First</GridCell>
+        <Fragment key="nested">
+          {[<GridCell key="item">First</GridCell>]}
+        </Fragment>
       </Fragment>
+    )
+    const nestedWrapper = (
+      <div key="wrap">
+        <GridCell colStart={5}>Wrapped</GridCell>
+      </div>
+    )
+    const untouchedSibling = <GridCell key="keep">Keep</GridCell>
+    const releasedCell = (
+      <GridCell key="item" colStart={5} rowStart={2} colSpan={2}>
+        Released
+      </GridCell>
     )
     const changedFrag = (
       <Fragment key="f2">
-        <GridCell key="item" colStart={5} rowStart={2} colSpan={2}>
-          Released
-        </GridCell>
+        <Fragment key="nested">{[untouchedSibling, releasedCell]}</Fragment>
       </Fragment>
     )
-    const tree: ReactNode = [unchangedFrag, changedFrag]
-    const mapped = gridDeclarations.mapDirectTree(tree, (el) => {
-      const p = el.props as { readonly colStart?: number }
-      return p.colStart === 5 ? (
-        <GridCell key="item" colSpan={2}>
-          Released
-        </GridCell>
-      ) : (
-        el
-      )
-    }) as ReactNode[]
+    const treeGrid = Grid({
+      columns: 2,
+      children: [unchangedFrag, nestedWrapper, changedFrag],
+    })
+    const mapped = getArrayChildren(getArrayChildren(treeGrid)[2])
     expect(mapped[0]).toBe(unchangedFrag)
-    expect(mapped[1]).not.toBe(changedFrag)
+    expect(mapped[1]).toBe(nestedWrapper)
+    expect(mapped[2]).not.toBe(changedFrag)
+    expect(isValidElement(mapped[2]) ? mapped[2].key : null).toBe("f2")
+    const mappedNested = getElementChildren(mapped[2])
+    expect(isValidElement(mappedNested) ? mappedNested.key : null).toBe(
+      "nested",
+    )
+    const mappedInner = getArrayChildren(mappedNested)
+    expect(mappedInner[0]).toBe(untouchedSibling)
+    expect(mappedInner[1]).not.toBe(releasedCell)
+    expect(isValidElement(mappedInner[1]) ? mappedInner[1].key : null).toBe(
+      "item",
+    )
 
     // Out-of-range colStart releases both starts to auto and keeps span
     const releasedHtml = renderToString(
@@ -658,17 +694,73 @@ describe("Grid render, page-edge, and CornerMarks budgets (GR, PE, CM)", () => {
     )
     expect(countGridMarkup(withTwoDetectors, 1, 100).totalGuides).toBe(28)
 
-    const fakeFlightRef = {
-      $$typeof: Symbol.for("react.client.reference"),
-      $$id: "file:///grid-intersections.tsx#GridIntersections",
-    }
-    const flightElement = {
-      $$typeof: Symbol.for("react.transitional.element"),
-      type: fakeFlightRef,
-      key: null,
-      props: {},
-    } as unknown as React.ReactElement
-    expect(gridDeclarations.isGridDecorationElement(flightElement)).toBe(true)
+    const createFlightElement = (id: string, key: string): ReactElement =>
+      ({
+        $$typeof: Symbol.for("react.transitional.element"),
+        type: {
+          $$typeof: Symbol.for("react.client.reference"),
+          $$id: id,
+        },
+        key,
+        props: {},
+      }) as unknown as ReactElement
+
+    const flightDetector = createFlightElement(
+      "file:///grid-intersections.tsx#GridIntersections",
+      "flight-detector",
+    )
+    const flightGrid = Grid({
+      columns: 20,
+      children: [twoColCells, flightDetector],
+    })
+    const flightGridChildren = getArrayChildren(flightGrid)
+    const flightGutter = flightGridChildren[0]
+    const flightContent = getArrayChildren(flightGridChildren[2])
+    const flightDecorations = flightGridChildren[3]
+    expect(
+      isValidElement<{ readonly "data-grid-gutter"?: string }>(flightGutter)
+        ? flightGutter.props["data-grid-gutter"]
+        : undefined,
+    ).toBe("")
+    expect(
+      isValidElement<{ readonly style?: Record<string, unknown> }>(flightGrid)
+        ? flightGrid.props.style
+        : undefined,
+    ).not.toHaveProperty("--_g-decorations")
+    expect(
+      Array.isArray(flightDecorations) ? flightDecorations.length : -1,
+    ).toBe(28)
+    expect(flightContent[0]).toBe(twoColCells)
+    expect(flightContent[1]).toBe(flightDetector)
+
+    const otherFlightChild = createFlightElement(
+      "file:///other-client.tsx#OtherClient",
+      "other-client",
+    )
+    const opaqueFlightGrid = Grid({
+      columns: 20,
+      children: [twoColCells, otherFlightChild],
+    })
+    const opaqueGridChildren = getArrayChildren(opaqueFlightGrid)
+    const opaqueGutter = opaqueGridChildren[0]
+    const opaqueContent = getArrayChildren(opaqueGridChildren[2])
+    const opaqueDecorations = opaqueGridChildren[3]
+    expect(
+      isValidElement<{ readonly "data-grid-gutter"?: string }>(opaqueGutter)
+        ? opaqueGutter.props["data-grid-gutter"]
+        : undefined,
+    ).toBe("flow")
+    expect(
+      isValidElement<{ readonly style?: Record<string, unknown> }>(
+        opaqueFlightGrid,
+      )
+        ? opaqueFlightGrid.props.style
+        : undefined,
+    ).toHaveProperty("--_g-decorations")
+    expect(
+      Array.isArray(opaqueDecorations) ? opaqueDecorations.length : -1,
+    ).toBe(31)
+    expect(opaqueContent[0]).not.toBe(twoColCells)
   })
 
   it("enforces GR1 row evaluation ceiling, GR7 excluded-axis counts on 12x3 (13/11/2/0), GR11/GR13, PE1/PE2, and CM1-CM3 across three Grids with +1 negative controls", () => {
