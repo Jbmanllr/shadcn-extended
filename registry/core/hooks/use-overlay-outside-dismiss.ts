@@ -1,6 +1,12 @@
 "use client"
 
-import { useEffect, useMemo, useRef, type RefObject } from "react"
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  type RefCallback,
+  type RefObject,
+} from "react"
 
 import {
   createCancelableChangeDetails,
@@ -71,8 +77,22 @@ export interface OverlayOutsideDismissTriggerHandle {
   ) => { readonly element: HTMLElement | null } | undefined
 }
 
-export interface OverlayOutsideDismissRegistration {
-  readonly popupRef: RefObject<HTMLElement | null>
+export interface UseOverlayOutsideDismissOptions {
+  readonly open: boolean
+  /**
+   * Optional modal mode pass-through. When provided, outside-press guarding
+   * attaches only while `modal === "trap-focus"`. When omitted, defaults to
+   * active whenever `open` and `enabled` are true.
+   */
+  readonly modal?: boolean | "trap-focus" | undefined
+  /** Explicitly toggle registration (defaults to `true`). */
+  readonly enabled?: boolean | undefined
+  /**
+   * Optional ref to the popup element. Prefer attaching the returned callback
+   * ref for portaled or iframe-mounted popups so late mount and cross-document
+   * migration happen without an extra parent render.
+   */
+  readonly popupRef?: RefObject<HTMLElement | null> | undefined
   readonly disablePointerDismissal?: boolean | undefined
   readonly onDismiss?:
     ((details: OverlayOutsideDismissChangeDetails) => void) | undefined
@@ -83,21 +103,20 @@ export interface OverlayOutsideDismissRegistration {
   readonly handle?: OverlayOutsideDismissTriggerHandle | undefined
 }
 
-export interface OverlayOutsideDismissSubscription {
-  readonly update: (next: OverlayOutsideDismissRegistration) => void
-  readonly unregister: () => void
+type OverlayOutsideDismissRegistration = Pick<
+  UseOverlayOutsideDismissOptions,
+  | "disablePointerDismissal"
+  | "onDismiss"
+  | "onOpenChange"
+  | "getTriggerElement"
+  | "handle"
+> & {
+  readonly popupRef: RefObject<HTMLElement | null>
 }
 
-export interface UseOverlayOutsideDismissOptions extends OverlayOutsideDismissRegistration {
-  readonly open: boolean
-  /**
-   * Optional modal mode pass-through. When provided, outside-press guarding
-   * attaches only while `modal === "trap-focus"`. When omitted, defaults to
-   * active whenever `open` and `enabled` are true.
-   */
-  readonly modal?: boolean | "trap-focus" | undefined
-  /** Explicitly toggle registration (defaults to `true`). */
-  readonly enabled?: boolean | undefined
+interface OverlayOutsideDismissSubscription {
+  readonly update: (next: OverlayOutsideDismissRegistration) => void
+  readonly unregister: () => void
 }
 
 interface OutsideDismissStackEntry {
@@ -443,7 +462,7 @@ function getOrCreateDocumentOutsideDismissStack(
  * `O(1)` nested-dialog attributes, `O(depth)` `target.closest('[data-base-ui-portal]')`,
  * and trailing sibling portal checks (zero `document.querySelectorAll` calls).
  */
-export function registerOverlayOutsideDismiss(
+function registerOverlayOutsideDismiss(
   doc: Document,
   initial: OverlayOutsideDismissRegistration,
 ): OverlayOutsideDismissSubscription {
@@ -507,6 +526,11 @@ export function registerOverlayOutsideDismiss(
  * `:has(~ [data-non-modal])`), guarding mixed `Dialog(trap-focus) →
  * Drawer(trap-focus)` stacks with `O(1)` nested-dialog checks, `O(depth)`
  * `target.closest('[data-base-ui-portal]')`, and zero full-document portal scans.
+ *
+ * Returns a stable callback ref to attach to the popup element so portaled or
+ * iframe-mounted popups migrate listeners to their `ownerDocument` without an
+ * extra parent render. Passing `popupRef` remains supported for callers that
+ * already own a popup ref.
  */
 export function useOverlayOutsideDismiss({
   open,
@@ -518,55 +542,121 @@ export function useOverlayOutsideDismiss({
   onOpenChange,
   getTriggerElement,
   handle,
-}: UseOverlayOutsideDismissOptions): void {
+}: UseOverlayOutsideDismissOptions): RefCallback<HTMLElement> {
   const isActive =
     open && enabled && (modal === undefined || modal === "trap-focus")
+
+  const attachedNodeRef = useRef<HTMLElement | null>(null)
+  const subscribedDocRef = useRef<Document | null>(null)
   const subscriptionRef = useRef<OverlayOutsideDismissSubscription | null>(null)
-  const config = useMemo<OverlayOutsideDismissRegistration>(
-    () => ({
-      popupRef,
-      disablePointerDismissal,
-      onDismiss,
-      onOpenChange,
-      getTriggerElement,
-      handle,
-    }),
-    [
-      popupRef,
-      disablePointerDismissal,
-      onDismiss,
-      onOpenChange,
-      getTriggerElement,
-      handle,
-    ],
+  const isActiveRef = useRef(false)
+  const latestPopupRef = useRef<RefObject<HTMLElement | null> | undefined>(
+    undefined,
   )
-  const latestConfigRef = useRef(config)
+  const resolvedPopupRef = useRef<RefObject<HTMLElement | null> | null>(null)
+  const latestConfigRef = useRef<OverlayOutsideDismissRegistration | null>(null)
+
+  const getResolvedPopupRef = useCallback((): RefObject<HTMLElement | null> => {
+    if (resolvedPopupRef.current === null) {
+      resolvedPopupRef.current = {
+        get current() {
+          return (
+            attachedNodeRef.current ?? latestPopupRef.current?.current ?? null
+          )
+        },
+      }
+    }
+    return resolvedPopupRef.current
+  }, [])
+
+  const resolveTargetDocument = useCallback((): Document | null => {
+    const popup = attachedNodeRef.current ?? latestPopupRef.current?.current
+    if (popup != null) {
+      return popup.ownerDocument
+    }
+    return typeof document !== "undefined" ? document : null
+  }, [])
+
+  const syncSubscriptionDocument = useCallback((targetDoc: Document): void => {
+    if (
+      targetDoc === subscribedDocRef.current &&
+      subscriptionRef.current !== null
+    ) {
+      return
+    }
+    subscriptionRef.current?.unregister()
+    subscriptionRef.current = null
+    subscribedDocRef.current = null
+
+    const config = latestConfigRef.current
+    if (config === null) {
+      return
+    }
+    subscriptionRef.current = registerOverlayOutsideDismiss(targetDoc, config)
+    subscribedDocRef.current = targetDoc
+  }, [])
+
   useIsomorphicLayoutEffect(() => {
-    latestConfigRef.current = config
-    subscriptionRef.current?.update(config)
-  }, [config])
+    latestPopupRef.current = popupRef
+    const nextConfig: OverlayOutsideDismissRegistration = {
+      popupRef: getResolvedPopupRef(),
+      disablePointerDismissal,
+      onDismiss,
+      onOpenChange,
+      getTriggerElement,
+      handle,
+    }
+    latestConfigRef.current = nextConfig
+    subscriptionRef.current?.update(nextConfig)
+  }, [
+    popupRef,
+    disablePointerDismissal,
+    onDismiss,
+    onOpenChange,
+    getTriggerElement,
+    handle,
+    getResolvedPopupRef,
+  ])
 
   useEffect(() => {
     if (!isActive) {
       return
     }
-    const doc =
-      popupRef.current?.ownerDocument ??
-      (typeof document !== "undefined" ? document : null)
-    if (doc === null) {
-      return
+    isActiveRef.current = true
+    const targetDoc = resolveTargetDocument()
+    if (targetDoc !== null) {
+      syncSubscriptionDocument(targetDoc)
     }
 
-    const subscription = registerOverlayOutsideDismiss(
-      doc,
-      latestConfigRef.current,
-    )
-    subscriptionRef.current = subscription
     return () => {
-      subscription.unregister()
-      if (subscriptionRef.current === subscription) {
-        subscriptionRef.current = null
-      }
+      isActiveRef.current = false
+      subscriptionRef.current?.unregister()
+      subscriptionRef.current = null
+      subscribedDocRef.current = null
     }
-  }, [isActive, popupRef])
+  }, [isActive, resolveTargetDocument, syncSubscriptionDocument])
+
+  useEffect(() => {
+    if (!isActive || !isActiveRef.current) {
+      return
+    }
+    const targetDoc = resolveTargetDocument()
+    if (targetDoc !== null && targetDoc !== subscribedDocRef.current) {
+      syncSubscriptionDocument(targetDoc)
+    }
+  })
+
+  return useCallback(
+    (node: HTMLElement | null) => {
+      attachedNodeRef.current = node
+      if (
+        isActiveRef.current &&
+        node !== null &&
+        node.ownerDocument !== subscribedDocRef.current
+      ) {
+        syncSubscriptionDocument(node.ownerDocument)
+      }
+    },
+    [syncSubscriptionDocument],
+  )
 }

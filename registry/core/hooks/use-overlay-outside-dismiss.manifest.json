@@ -12,7 +12,7 @@
     }
   ],
   "categories": ["responsive", "hooks", "overlay"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `useOverlayOutsideDismiss` and `registerOverlayOutsideDismiss` for composing `modal=\"trap-focus\"` overlays over unmodified stock `Dialog`, `Sheet`, and `Drawer` primitives with zero full-document portal scans.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `useOverlayOutsideDismiss` (returning a stable callback ref for portaled and iframe popups) for composing `modal=\"trap-focus\"` overlays over unmodified stock `Dialog`, `Sheet`, and `Drawer` primitives with zero full-document portal scans.",
   "meta": {
     "base": "base",
     "tier": 1
