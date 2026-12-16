@@ -154,6 +154,49 @@ describe("paired preview bridge origin, source & wire schema validation", () => 
       } finally {
         stopEmpty()
       }
+
+      // Detached frame endpoint (peer() === null) rejects envelopes with source: null
+      const nullPeerListeners = new Set<
+        (envelope: { origin: string; source: unknown; data: unknown }) => void
+      >()
+      const nullPeerFrame = createPreviewFrameBridge(
+        {
+          origin: "https://docs.shadcn-extended.dev",
+          peer: () => null,
+          postMessage() {},
+          subscribe(listener) {
+            nullPeerListeners.add(listener)
+            return () => {
+              nullPeerListeners.delete(listener)
+            }
+          },
+        },
+        { resolveInitialState: () => INITIAL_FRAME_STATE },
+      )
+      const stopNullPeer = nullPeerFrame.start()
+      try {
+        expect(nullPeerListeners.size).toBe(1)
+        for (const listener of nullPeerListeners) {
+          listener({
+            origin: "https://docs.shadcn-extended.dev",
+            source: null,
+            data: { type: "shadcn-extended:preview-sync", theme: "dark" },
+          })
+          listener({
+            origin: "https://docs.shadcn-extended.dev",
+            source: null,
+            data: {
+              type: "shadcn-extended:preview-custom-payload",
+              payload: { forged: true },
+            },
+          })
+        }
+        expect(nullPeerFrame.getSnapshot().syncSeq).toBe(0)
+        expect(nullPeerFrame.getSnapshot().theme).toBe("light")
+        expect(nullPeerFrame.getCustomPayload()).toBeUndefined()
+      } finally {
+        stopNullPeer()
+      }
     } finally {
       stopFrame()
       stopHost()
@@ -726,6 +769,161 @@ describe("symmetric host ↔ frame handshake, live sync, reload replay & lazy pa
     } finally {
       stopFrame()
       stopHost()
+    }
+  })
+
+  it("clears host telemetry when clearMetadata is followed same-tick by setMetadata({}) from a new owner", async () => {
+    const channel = createMemoryPreviewChannel()
+    const host = createPreviewHostBridge(channel.hostEndpoint, {
+      sync: DEFAULT_SYNC,
+    })
+    const frame = createPreviewFrameBridge(channel.frameEndpoint, {
+      resolveInitialState: () => INITIAL_FRAME_STATE,
+    })
+    frame.setTelemetryReader(() => ({
+      width: 800,
+      breakpoint: "md",
+      inputCapability: "fine",
+      surface: "drawer",
+      edge: "bottom",
+    }))
+
+    const stopHost = host.start()
+    const stopFrame = frame.start()
+    const ownerA = Symbol("owner-a")
+    const ownerB = Symbol("owner-b")
+
+    try {
+      frame.setMetadata(ownerA, {
+        sessionNonce: 4,
+        deferred: "composition",
+        openingMode: "staged",
+      })
+      expect(host.getSnapshot().telemetry).toMatchObject({
+        sessionNonce: 4,
+        deferred: "composition",
+        openingMode: "staged",
+      })
+
+      const outboundBeforeHandoff = channel.frameOutbound.length
+      frame.clearMetadata(ownerA)
+      frame.setMetadata(ownerB, {})
+      await Promise.resolve()
+
+      expect(channel.frameOutbound.slice(outboundBeforeHandoff)).toHaveLength(1)
+      expect(host.getSnapshot().telemetry?.sessionNonce).toBeUndefined()
+      expect(host.getSnapshot().telemetry?.deferred).toBeUndefined()
+      expect(host.getSnapshot().telemetry?.openingMode).toBeUndefined()
+    } finally {
+      stopFrame()
+      stopHost()
+    }
+  })
+
+  it("marks host ready and delivers current customPayload without exposing stale telemetry when an eager frame reports a stale session or width before ready", () => {
+    // 1. Eager frame already running session 1; host advances to session 2 before ready
+    const channel = createMemoryPreviewChannel({ attached: false })
+    const onTelemetryChange = vi.fn()
+    const payloadV1 = { recipe: "v1", sessionNonce: 1 }
+    const payloadV2 = { recipe: "v2", sessionNonce: 2 }
+
+    const frame = createPreviewFrameBridge(channel.frameEndpoint, {
+      resolveInitialState: () => INITIAL_FRAME_STATE,
+    })
+    const stageOwner = Symbol("eager-stage")
+    frame.setTelemetryReader(() => ({
+      width: 800,
+      breakpoint: "md",
+      inputCapability: "fine",
+      surface: "drawer",
+      edge: "bottom",
+    }))
+    // Frame boots before host subscribes (PREVIEW_READY_TYPE is missed)
+    const stopFrame = frame.start()
+    frame.setMetadata(stageOwner, { sessionNonce: 1 })
+
+    const host = createPreviewHostBridge(channel.hostEndpoint, {
+      sync: DEFAULT_SYNC,
+      expectedSession: 1,
+      customPayload: payloadV1,
+      onTelemetryChange,
+    })
+    const stopHost = host.start()
+    const unsubscribePayload = frame.subscribeCustomPayload(() => {
+      const payload = frame.getCustomPayload()
+      if (
+        typeof payload === "object" &&
+        payload !== null &&
+        "sessionNonce" in payload &&
+        typeof payload.sessionNonce === "number"
+      ) {
+        frame.setMetadata(stageOwner, { sessionNonce: payload.sessionNonce })
+      }
+    })
+
+    try {
+      // Host advances expectedSession to 2 while snapshot.ready is still false
+      host.configure({
+        sync: DEFAULT_SYNC,
+        expectedSession: 2,
+        customPayload: payloadV2,
+        onTelemetryChange,
+      })
+      expect(host.getSnapshot()).toEqual({ ready: false, telemetry: null })
+
+      // Frame attaches and reports stale session 1 telemetry
+      channel.setFrameAttached(true)
+      frame.refreshTelemetry({ force: true })
+
+      // Host must become ready, deliver session 2 payload, never expose session 1 telemetry,
+      // and then accept the frame's session 2 telemetry reply.
+      expect(host.getSnapshot().ready).toBe(true)
+      expect(frame.getCustomPayload()).toEqual(payloadV2)
+      expect(host.getSnapshot().telemetry).toMatchObject({
+        width: 800,
+        sessionNonce: 2,
+      })
+      expect(onTelemetryChange).toHaveBeenCalledTimes(1)
+      expect(onTelemetryChange).toHaveBeenCalledWith(
+        expect.objectContaining({ sessionNonce: 2 }),
+      )
+    } finally {
+      unsubscribePayload()
+      stopFrame()
+      stopHost()
+    }
+
+    // 2. Width mismatch before snapshot.ready === true also marks ready and delivers payload without exposing stale width
+    const widthChannel = createMemoryPreviewChannel({ attached: false })
+    const onWidthTelemetry = vi.fn()
+    const widthPayload = { recipe: "width-800" }
+    const widthHost = createPreviewHostBridge(widthChannel.hostEndpoint, {
+      sync: DEFAULT_SYNC,
+      customPayload: widthPayload,
+      getExpectedWidth: () => 800,
+      onTelemetryChange: onWidthTelemetry,
+    })
+    const stopWidthHost = widthHost.start()
+
+    try {
+      widthChannel.setFrameAttached(true)
+      widthChannel.deliverToHost({
+        data: {
+          type: "shadcn-extended:preview-state",
+          width: 375,
+          breakpoint: "base",
+          inputCapability: "coarse",
+          surface: "drawer",
+        },
+      })
+      expect(widthHost.getSnapshot()).toEqual({ ready: true, telemetry: null })
+      expect(onWidthTelemetry).not.toHaveBeenCalled()
+      expect(widthChannel.hostOutbound).toContainEqual({
+        type: "shadcn-extended:preview-custom-payload",
+        payload: widthPayload,
+      })
+    } finally {
+      stopWidthHost()
     }
   })
 })

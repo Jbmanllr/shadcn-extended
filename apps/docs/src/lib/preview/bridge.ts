@@ -769,14 +769,23 @@ export function createPreviewHostBridge(
       return
     }
 
+    const markReadyWithoutTelemetry = () => {
+      if (!snapshot.ready) {
+        updateSnapshot({ ...snapshot, ready: true })
+        deliverCustomPayload(false)
+      }
+    }
+
     if (
       config.expectedSession !== undefined &&
       msg.sessionNonce !== config.expectedSession
     ) {
+      markReadyWithoutTelemetry()
       return
     }
     const expectedWidth = config.getExpectedWidth?.()
     if (expectedWidth !== undefined && msg.width !== expectedWidth) {
+      markReadyWithoutTelemetry()
       return
     }
 
@@ -863,6 +872,7 @@ export function createPreviewFrameBridge(
   let hasCustomPayload = false
   let metadataOwner: symbol | null = null
   let metadata: PreviewFrameMetadata = EMPTY_METADATA
+  let metadataPendingClear = false
   let telemetryReader: (() => PreviewViewportObservation) | null = null
   let lastSentSignature: string | null = null
   let needsForceEmit = false
@@ -902,6 +912,7 @@ export function createPreviewFrameBridge(
     )
     const shouldForce = force || needsForceEmit
     const signature = `${width}|${observation.breakpoint}|${observation.inputCapability}|${observation.surface}|${observation.edge ?? ""}|${metadata.openingMode ?? ""}|${metadata.deferred ?? ""}|${metadata.sessionNonce ?? ""}`
+    metadataPendingClear = false
     if (!shouldForce && signature === lastSentSignature) {
       return
     }
@@ -928,7 +939,8 @@ export function createPreviewFrameBridge(
   }
 
   const handleEnvelope = (envelope: PreviewMessageEnvelope) => {
-    if (envelope.source !== endpoint.peer()) {
+    const peer = endpoint.peer()
+    if (!peer || envelope.source !== peer) {
       return
     }
     if (!isAllowedPreviewOrigin(envelope.origin, endpoint.origin)) {
@@ -1035,7 +1047,7 @@ export function createPreviewFrameBridge(
     setMetadata(owner, nextRaw) {
       const next = normalizeMetadata(nextRaw)
       metadataOwner = owner
-      if (sameMetadata(metadata, next)) {
+      if (!metadataPendingClear && sameMetadata(metadata, next)) {
         return
       }
       metadata = next
@@ -1050,6 +1062,7 @@ export function createPreviewFrameBridge(
         return
       }
       metadata = EMPTY_METADATA
+      metadataPendingClear = true
       queueMicrotask(() => {
         if (metadataOwner === null && started) {
           emitTelemetry(false)

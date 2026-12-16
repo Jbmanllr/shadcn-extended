@@ -27,7 +27,7 @@ import {
 } from "./build-artifacts.ts"
 import { getPublicPrerenderRoutes } from "./docs-routes.ts"
 
-export interface DiscoveredHtmlRoute {
+interface DiscoveredHtmlRoute {
   readonly pathname: string
   readonly title?: string | undefined
   readonly description?: string | undefined

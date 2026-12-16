@@ -630,8 +630,9 @@ export function reconcileContentEdit(
     surfaces[bp] = createDefaultContainer(id, view)
     changes.push(`${bp} → ${BUILDER_CONTAINER_BY_ID[id].shortLabel}`)
   }
+  const { overflowWidth: _overflowWidth, ...rest } = config
   return {
-    config: { ...config, content: createStudioContent(nextId), surfaces },
+    config: { ...rest, content: createStudioContent(nextId), surfaces },
     notice: changes.length
       ? `Adjusted surfaces for ${studioContentLabel(nextId)}: ${changes.join(", ")}.`
       : null,

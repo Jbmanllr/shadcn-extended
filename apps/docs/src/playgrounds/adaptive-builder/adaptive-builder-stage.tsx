@@ -125,10 +125,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet"
-import {
-  useAdaptiveOverlay,
-  type AdaptiveOverlayRootProps,
-} from "@/hooks/use-adaptive-overlay"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 import { useAdaptiveSelection } from "@/hooks/use-adaptive-selection"
 import { useDrilldown } from "@/hooks/use-drilldown"
 import {
@@ -653,11 +650,7 @@ function renderOverlayShell(
       const side = container.edge
       const align = container.align
       return wrapHost(
-        <HoverCard
-          {...(syncOverlay
-            ? toNoModalRootProps(rootProps as AdaptiveOverlayRootProps)
-            : {})}
-        >
+        <HoverCard {...toNoModalRootProps(rootProps)}>
           <HoverCardTrigger {...triggerProps} render={triggerRender}>
             {makeTriggerLabel(`Hover ${side}/${align}`)}
           </HoverCardTrigger>

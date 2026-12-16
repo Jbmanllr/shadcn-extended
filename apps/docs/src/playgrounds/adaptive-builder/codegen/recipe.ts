@@ -89,49 +89,37 @@ function buildOverlayFooter(
       footer.dynamicStaged && footer.immediateFallback === "close"
         ? ctx.props.visibility(pair, "showFooterClose")
         : false
-    if (isPop) {
-      if (footer.dynamicStaged && !close) {
-        const inner = stagedButtons(b.stagedVar, false, ' size="sm"')
-        return [
-          "{isStaged && (",
-          '  <div className="mt-2 flex justify-end gap-2 border-t pt-2">',
-          ...indent(inner, "    "),
-          "  </div>",
-          ")}",
-        ]
-      }
-      const btns = stagedButtons(
-        b.stagedVar,
-        footer.dynamicStaged,
-        ' size="sm"',
-      )
-      if (close) {
-        btns.push(
-          `{!isStaged && ${close === true ? "" : close + " && "}<Button data-adaptive-focus="close" variant="outline" size="sm" onClick={overlay.close}>Close</Button>}`,
-        )
-      }
-      const el = [
-        '<div className="mt-2 flex justify-end gap-2 border-t pt-2">',
-        ...indent(btns, "  "),
-        "</div>",
+    const size = isPop ? ' size="sm"' : ""
+    const openTag = isPop
+      ? '<div className="mt-2 flex justify-end gap-2 border-t pt-2">'
+      : `<${P}Footer${footerClass}>`
+    const closeTag = isPop ? "</div>" : `</${P}Footer>`
+    if (!isPop) uiP(ctx, pkg, P, "Footer")
+
+    if (footer.dynamicStaged && !close) {
+      const inner = stagedButtons(b.stagedVar, ctx.syncOverlay, size, false)
+      return [
+        "{isStaged && (",
+        `  ${openTag}`,
+        ...indent(inner, "    "),
+        `  ${closeTag}`,
+        ")}",
       ]
-      return typeof close === "string"
-        ? [`{(isStaged || ${close}) && (`, ...indent(el, "  "), ")}"]
-        : el
     }
-    const btns = stagedButtons(b.stagedVar, footer.dynamicStaged, "")
+    const btns = stagedButtons(b.stagedVar, footer.dynamicStaged, size)
     if (close) {
-      uiP(ctx, pkg, P, "Close")
+      if (!isPop) uiP(ctx, pkg, P, "Close")
+      const closeEl = isPop
+        ? '<Button data-adaptive-focus="close" variant="outline" size="sm" onClick={overlay.close}>Close</Button>'
+        : `<${P}Close data-adaptive-focus="close" render={<Button variant="outline" />}>Close</${P}Close>`
       btns.push(
-        `{!isStaged && ${close === true ? "" : close + " && "}<${P}Close data-adaptive-focus="close" render={<Button variant="outline" />}>Close</${P}Close>}`,
+        `{!isStaged && ${close === true ? "" : close + " && "}${closeEl}}`,
       )
     }
-    uiP(ctx, pkg, P, "Footer")
-    return [
-      `<${P}Footer${footerClass}>`,
-      ...indent(btns, "  "),
-      `</${P}Footer>`,
-    ]
+    const el = [openTag, ...indent(btns, "  "), closeTag]
+    return typeof close === "string"
+      ? [`{(isStaged || ${close}) && (`, ...indent(el, "  "), ")}"]
+      : el
   }
 
   const wantsClose =

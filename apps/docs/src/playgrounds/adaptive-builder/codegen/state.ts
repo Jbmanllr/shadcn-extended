@@ -220,13 +220,14 @@ export function stagedButtons(
   sv: string,
   sync: boolean,
   sizeAttr: string,
+  wrapStaged = sync,
 ): string[] {
   const c = sync ? "; overlay.close()" : "; setOpenedAt(null)"
   return [
-    ...(sync ? ["{isStaged && (<>"] : []),
+    ...(wrapStaged ? ["{isStaged && (<>"] : []),
     `<Button variant="outline"${sizeAttr} onClick={() => { ${sv}.discard()${c} }}>Cancel</Button>`,
     `<Button${sizeAttr} onClick={() => { ${sv}.commit()${c} }}>Apply</Button>`,
-    ...(sync ? ["</>)}"] : []),
+    ...(wrapStaged ? ["</>)}"] : []),
   ]
 }
 

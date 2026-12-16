@@ -509,9 +509,9 @@ export interface StageRenderContext {
   readonly sharedRange: boolean
 }
 
-export function toNoModalRootProps(
-  root: AdaptiveOverlayRootProps,
-): Omit<AdaptiveOverlayRootProps, "modal"> {
+export function toNoModalRootProps<T extends Partial<AdaptiveOverlayRootProps>>(
+  root: T,
+): Omit<T, "modal"> {
   const { modal: _, ...rest } = root
   return rest
 }
@@ -922,7 +922,10 @@ export function renderNativePopoverFastPath(
         commitMode: (useNative ? "staged" : "immediate") as
           "staged" | "immediate",
         closeOnSelect: !useExternal,
-        value: useExternal ? ctrl.draft : ctrl.committed,
+        value:
+          useExternal && (syncOverlay || ctx.localPicker.open)
+            ? ctrl.draft
+            : ctrl.committed,
         onValueChange: (next: T) =>
           useExternal ? ctrl.setDraft(next) : ctrl.commit(next),
       })

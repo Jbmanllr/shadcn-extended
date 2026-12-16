@@ -31,6 +31,7 @@ import {
   createDefaultContent,
   getGroupedContainersForContent,
   INITIAL_ADAPTIVE_BUILDER_CONFIG,
+  isAdaptiveBuilderConfig,
   isContentCustomized,
   pairNeedsLocalOpen,
   pairSupportsStaged,
@@ -1937,5 +1938,57 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(pairNeedsLocalOpen(unsyncedForm.cascade.base.effectivePair!)).toBe(
       false,
     )
+  })
+
+  it("guards staged panel footers when showFooterClose is false or breakpoint-varying", () => {
+    const noClose = recipeCode({
+      content: createDefaultContent("calendar"),
+      surfaces: {
+        base: { id: "drawer", staged: true, showFooterClose: false },
+        md: { id: "sheet", staged: false, showFooterClose: false },
+        lg: { id: "dialog", staged: false, showFooterClose: false },
+      },
+      includeOverlaySync: true,
+    })
+    for (const tag of ["DrawerFooter", "SheetFooter", "DialogFooter"]) {
+      expect(noClose).toMatch(new RegExp(`\\{isStaged && \\(\\s*<${tag}\\b`))
+    }
+    expect(noClose).not.toContain("setOpenedAt")
+    expect(noClose).toContain("overlay.close()")
+
+    const varying = recipeCode({
+      content: createDefaultContent("calendar"),
+      surfaces: {
+        base: { id: "drawer", staged: true, showFooterClose: true },
+        sm: { id: "drawer", staged: true, showFooterClose: false },
+        md: { id: "dialog", staged: false, showFooterClose: true },
+        lg: { id: "dialog", staged: false, showFooterClose: false },
+      },
+      includeOverlaySync: true,
+    })
+    for (const tag of ["DrawerFooter", "DialogFooter"]) {
+      expect(varying).toMatch(
+        new RegExp(`\\{\\(isStaged \\|\\| [\\w$]+\\) && \\(\\s*<${tag}\\b`),
+      )
+    }
+    expect(varying).not.toContain("setOpenedAt")
+    expect(
+      recipeCode(getStudioPreset("date-picker-staged").config),
+    ).not.toContain("setOpenedAt")
+  })
+
+  it("strips overflowWidth when reconcileContentEdit leaves an overflow preset", () => {
+    for (const [presetId, nextId] of [
+      ["navigation-menu-overflow", "form"],
+      ["navigation-menu-overflow", "breadcrumb"],
+      ["breadcrumb-overflow", "form"],
+      ["breadcrumb-overflow", "nav-list"],
+    ] as const) {
+      const overflowConfig = getStudioPreset(presetId).config
+      const { config } = reconcileContentEdit(overflowConfig, nextId)
+      expect(config.overflowWidth).toBeUndefined()
+      expect(isAdaptiveBuilderConfig(config)).toBe(true)
+      expect(resolveStudio(config).overflow).toBeNull()
+    }
   })
 })
