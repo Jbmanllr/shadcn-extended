@@ -1,17 +1,22 @@
 "use client"
 
-import { use, useCallback, useMemo, useSyncExternalStore } from "react"
+import {
+  createContext,
+  use,
+  useCallback,
+  useMemo,
+  useSyncExternalStore,
+} from "react"
 
 import {
   getMediaQuerySnapshot,
   subscribeMediaQuery,
 } from "@/lib/media-query-store"
 import {
-  ResponsiveBreakpointConfigContext,
-  ResponsiveDefaultEdgeContext,
-  ResponsiveDefaultResponsiveContext,
-  type ResponsiveBreakpointConfig,
-} from "@/lib/responsive-config-context"
+  responsiveConfig,
+  type DefaultResponsiveInput,
+  type ResponsiveConfig,
+} from "@/lib/responsive-config"
 import {
   buildTransitionQueries,
   compileBreakpointTierTable,
@@ -19,14 +24,76 @@ import {
   type Breakpoint,
   type BreakpointValueMap,
   type CompiledBreakpointTable,
-  type CompiledResponsiveTable,
   type ResolvedSurfaceVariant,
   type ResponsiveInput,
 } from "@/lib/responsive-engine"
 
 export type { Breakpoint, BreakpointValueMap }
 
-const EMPTY_TRANSITIONS: readonly string[] = Object.freeze([])
+export type AnyResponsiveConfig = ResponsiveConfig<
+  Readonly<Record<string, string>>
+>
+
+export interface ResponsiveBreakpointConfig {
+  readonly breakpoints: Readonly<Record<string, string>>
+  readonly ssrBreakpoint: string
+}
+
+export type ResponsiveDefaultEdge = ResponsiveConfig["defaultEdge"]
+
+const EMPTY_TRANSITIONS: readonly string[] = /*#__PURE__*/ Object.freeze([])
+
+const DEFAULT_BREAKPOINT_CONFIG: ResponsiveBreakpointConfig =
+  /*#__PURE__*/ Object.freeze({
+    breakpoints: responsiveConfig.breakpoints,
+    ssrBreakpoint: responsiveConfig.ssrBreakpoint,
+  })
+
+/**
+ * React context holding the active responsive configuration.
+ * Defaults directly to `responsiveConfig` so zero root Provider is required.
+ */
+export const ResponsiveConfigContext =
+  /*#__PURE__*/ createContext<AnyResponsiveConfig>(responsiveConfig)
+
+/**
+ * Narrow internal context carrying only Breakpoint definitions and SSR tier,
+ * isolating Breakpoint consumers from unrelated `defaultResponsive` or
+ * `defaultEdge` updates on `ResponsiveProvider`.
+ */
+export const ResponsiveBreakpointConfigContext =
+  /*#__PURE__*/ createContext<ResponsiveBreakpointConfig>(
+    DEFAULT_BREAKPOINT_CONFIG,
+  )
+
+/**
+ * Narrow internal context carrying only default Edge Directions (`drawer`, `sheet`),
+ * isolating edge-only consumers from `defaultResponsive` and Breakpoint updates.
+ */
+export const ResponsiveDefaultEdgeContext =
+  /*#__PURE__*/ createContext<ResponsiveDefaultEdge>(
+    responsiveConfig.defaultEdge,
+  )
+
+/**
+ * Narrow internal context carrying only `defaultResponsive`, read conditionally
+ * by `useResponsiveSurface` only when the caller omits an explicit `responsive` map.
+ */
+export const ResponsiveDefaultResponsiveContext = /*#__PURE__*/ createContext<
+  DefaultResponsiveInput<string>
+>(responsiveConfig.defaultResponsive)
+
+export function useResponsiveConfig(): AnyResponsiveConfig {
+  return use(ResponsiveConfigContext)
+}
+
+export function useResponsiveBreakpointConfig(): ResponsiveBreakpointConfig {
+  return use(ResponsiveBreakpointConfigContext)
+}
+
+export function useResponsiveDefaultEdge(): ResponsiveDefaultEdge {
+  return use(ResponsiveDefaultEdgeContext)
+}
 
 function noop(): void {}
 
@@ -114,13 +181,6 @@ export function useCompiledBreakpointValue<TValue>(
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
 }
 
-export function useCompiledResponsiveSurface<S extends string>(
-  compiled: CompiledResponsiveTable<S, Readonly<Record<string, string>>>,
-  options?: UseCompiledBreakpointValueOptions<ResolvedSurfaceVariant<S>>,
-): ResolvedSurfaceVariant<S> {
-  return useCompiledBreakpointValue(compiled, options)
-}
-
 /**
  * Resolves the active Surface and Edge Direction for the current viewport via a
  * single `useSyncExternalStore` subscription covering only `compiled.transitions`.
@@ -167,7 +227,7 @@ export function useResponsiveSurface<
     },
   )
 
-  return useCompiledResponsiveSurface(compiled, { breakpointConfig })
+  return useCompiledBreakpointValue(compiled, { breakpointConfig })
 }
 
 /**

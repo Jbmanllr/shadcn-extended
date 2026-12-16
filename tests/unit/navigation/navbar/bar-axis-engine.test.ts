@@ -218,7 +218,10 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
           behavior: "static" as never,
           chrome: "contained" as never,
         },
-        { ...responsiveConfig },
+        {
+          ...responsiveConfig,
+          breakpoints: { ...responsiveConfig.breakpoints },
+        },
       )
       expect(warnSpy).toHaveBeenCalledTimes(3)
 
@@ -885,7 +888,10 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
 
       compileBarTableFresh(
         { edge: "top", railMode: "expanded" as never },
-        { ...responsiveConfig },
+        {
+          ...responsiveConfig,
+          breakpoints: { ...responsiveConfig.breakpoints },
+        },
       )
       expect(warnSpy).toHaveBeenCalledTimes(1)
 
@@ -931,7 +937,10 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
           flow: "inline",
           visibility: "retracted",
         },
-        { ...responsiveConfig },
+        {
+          ...responsiveConfig,
+          breakpoints: { ...responsiveConfig.breakpoints },
+        },
       )
       expect(warnSpy).toHaveBeenCalledTimes(1)
 
@@ -1013,5 +1022,32 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
     } finally {
       vi.resetModules()
     }
+  })
+
+  it("reuses the cached compiled bar table across ResponsiveConfig clones sharing breakpoints with differing defaultEdge or defaultResponsive", () => {
+    const input = {
+      edge: { base: "bottom" as const, md: "top" as const },
+      preset: { base: "glass" as const, md: "solid" as const },
+    }
+    const configA = {
+      ...responsiveConfig,
+      defaultEdge: { drawer: "bottom" as const, sheet: "right" as const },
+      defaultResponsive: "md" as const,
+    }
+    const configB = {
+      ...responsiveConfig,
+      defaultEdge: { drawer: "top" as const, sheet: "left" as const },
+      defaultResponsive: "lg" as const,
+    }
+
+    const first = compileBarTable(input, configA)
+    const second = compileBarTable(input, configB)
+    const narrow = compileBarTable(input, {
+      breakpoints: responsiveConfig.breakpoints,
+      ssrBreakpoint: "md",
+    })
+
+    expect(second).toBe(first)
+    expect(narrow).toBe(first)
   })
 })

@@ -3,6 +3,16 @@
 import { use, useMemo, useState, type ReactNode } from "react"
 
 import {
+  ResponsiveBreakpointConfigContext,
+  ResponsiveConfigContext,
+  ResponsiveDefaultEdgeContext,
+  ResponsiveDefaultResponsiveContext,
+  useResponsiveConfig,
+  type AnyResponsiveConfig,
+  type ResponsiveBreakpointConfig,
+  type ResponsiveDefaultEdge,
+} from "@/hooks/use-responsive-surface"
+import {
   InputCapabilityContext,
   type InputCapability,
   type InputCapabilityContextValue,
@@ -12,16 +22,6 @@ import {
   type DefaultResponsiveInput,
   type ResponsiveConfig,
 } from "@/lib/responsive-config"
-import {
-  ResponsiveBreakpointConfigContext,
-  ResponsiveConfigContext,
-  ResponsiveDefaultEdgeContext,
-  ResponsiveDefaultResponsiveContext,
-  useResponsiveConfig,
-  type AnyResponsiveConfig,
-  type ResponsiveBreakpointConfig,
-  type ResponsiveDefaultEdge,
-} from "@/lib/responsive-config-context"
 import {
   areResponsiveInputsEqual,
   cloneAndFreezeResponsiveInput,

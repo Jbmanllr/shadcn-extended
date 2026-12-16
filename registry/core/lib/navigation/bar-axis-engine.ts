@@ -17,6 +17,7 @@ import {
   warnDevOnce,
   warnUnknownResponsiveConfig,
   type CompiledBreakpointTable,
+  type ResponsiveDiagnosticConfig,
 } from "@/lib/responsive-engine"
 import type { ScrollDirection } from "@/lib/scroll-state-store"
 
@@ -1205,7 +1206,10 @@ function extractNamedAxes(
 
 type AnyCompiledBarTable = CompiledBarTable<Readonly<Record<string, string>>>
 
-const compiledBarTableCache = createBreakpointConfigCache<AnyCompiledBarTable>()
+const compiledBarTableCache = /*#__PURE__*/ createBreakpointConfigCache<
+  AnyCompiledBarTable,
+  Readonly<Record<string, string>>
+>()
 
 function buildCompiledBarTier(params: {
   readonly edgeOverride: EdgeDirection | undefined
@@ -1480,11 +1484,19 @@ export function compileBarTable<
     typeof responsiveBreakpoints,
 >(
   input: UntypedBarAxisConfigInput,
-  config?: ResponsiveConfig<TBreakpoints>,
+  config?: Pick<ResponsiveConfig<TBreakpoints>, "breakpoints"> &
+    Pick<ResponsiveDiagnosticConfig, "defaultResponsive" | "ssrBreakpoint">,
 ): CompiledBarTable<TBreakpoints>
 export function compileBarTable(
   input: UntypedBarAxisConfigInput,
-  config: ResponsiveConfig<Readonly<Record<string, string>>> = responsiveConfig,
+  config: Pick<
+    ResponsiveConfig<Readonly<Record<string, string>>>,
+    "breakpoints"
+  > &
+    Pick<
+      ResponsiveDiagnosticConfig,
+      "defaultResponsive" | "ssrBreakpoint"
+    > = responsiveConfig,
 ): AnyCompiledBarTable {
   const allTiers = ["base", ...Object.keys(config.breakpoints)]
 
@@ -1626,7 +1638,7 @@ export function compileBarTable(
   }
   const cacheKey = cacheParts.join("\x1c")
 
-  const cached = compiledBarTableCache.get(config, cacheKey)
+  const cached = compiledBarTableCache.get(config.breakpoints, cacheKey)
   if (cached !== undefined) {
     return cached
   }
@@ -1666,7 +1678,7 @@ export function compileBarTable(
     getValueKey: serializeCompiledTier,
   })
 
-  compiledBarTableCache.set(config, cacheKey, compiled)
+  compiledBarTableCache.set(config.breakpoints, cacheKey, compiled)
   return compiled
 }
 

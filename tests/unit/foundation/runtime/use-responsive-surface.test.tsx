@@ -12,21 +12,24 @@ import {
   useInputCapability,
 } from "@/hooks/use-input-capability"
 import {
+  ResponsiveDefaultResponsiveContext,
   useCompiledBreakpointValue,
+  useResponsiveBreakpointConfig,
+  useResponsiveDefaultEdge,
   useResponsiveSurface,
 } from "@/hooks/use-responsive-surface"
 import { responsiveConfig } from "@/lib/responsive-config"
-import {
-  ResponsiveDefaultResponsiveContext,
-  useResponsiveBreakpointConfig,
-  useResponsiveDefaultEdge,
-} from "@/lib/responsive-config-context"
 import {
   compileBreakpointCascade,
   type ResolvedSurfaceVariant,
   type ResponsiveInput,
   type ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
+
+import {
+  bundleFixture,
+  getRenderedLength,
+} from "../../../setup/rolldown-bundle-helper"
 
 function DialogSurfaceProbe({
   responsive,
@@ -551,4 +554,51 @@ describe("use-responsive-surface and ResponsiveProvider SSR", () => {
     expect(plainHtml).toContain("fallback-base")
     expect(warnSpy).toHaveBeenCalled()
   })
+
+  it(
+    "bundles literal 0 B of media-query-store.ts in Rolldown when importing ResponsiveProvider without surface hooks",
+    { timeout: 15_000 },
+    async () => {
+      const [providerOnly, withSurfaceHook] = await Promise.all([
+        bundleFixture(`
+import { ResponsiveProvider } from "@/components/ui/shadcn-extended/responsive-provider"
+
+export function App() {
+  return (
+    <ResponsiveProvider defaultResponsive="lg">
+      <div data-testid="provider-only">Ready</div>
+    </ResponsiveProvider>
+  )
+}
+`),
+        bundleFixture(`
+import { useResponsiveSurface } from "@/hooks/use-responsive-surface"
+
+export function App() {
+  const resolved = useResponsiveSurface("md", "dialog")
+  return <div data-surface={resolved.surface} />
+}
+`),
+      ])
+
+      expect(
+        getRenderedLength(
+          providerOnly,
+          "registry/core/providers/responsive-provider.tsx",
+        ),
+      ).toBeGreaterThan(0)
+      expect(
+        getRenderedLength(
+          providerOnly,
+          "registry/core/lib/runtime/media-query-store.ts",
+        ),
+      ).toBe(0)
+      expect(
+        getRenderedLength(
+          withSurfaceHook,
+          "registry/core/lib/runtime/media-query-store.ts",
+        ),
+      ).toBeGreaterThan(0)
+    },
+  )
 })
