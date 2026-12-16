@@ -17,9 +17,11 @@ import {
 } from "@/components/ui/shadcn-extended/grid-geometry"
 import {
   GridMark,
-  collectGridMark,
+  EMPTY_COLLECTED_MARKS,
+  createGridMarkCollector,
   bindGridMark,
-  type CollectedMark,
+  type GridCollectedMarks,
+  type GridMarkCollector,
   type PreparedGridMarks,
 } from "@/components/ui/shadcn-extended/grid-marks"
 import {
@@ -44,7 +46,7 @@ import {
 const CLIENT_REFERENCE_SYMBOL = Symbol.for("react.client.reference")
 
 export interface GridDeclarationSummary {
-  readonly marks: readonly CollectedMark[]
+  readonly marks: GridCollectedMarks
   readonly directCellCount: number
   readonly cells: readonly GridResponsiveCellDescriptor[]
   readonly cutCandidates: readonly GridCutCandidate[]
@@ -56,6 +58,7 @@ export interface GridDeclarationSummary {
   readonly hasOpaqueChildren: boolean
   readonly hasConditionalCells: boolean
   readonly decorationCount: number
+  readonly hasExternalDecorations: boolean
   readonly textCount: number
 }
 
@@ -107,7 +110,7 @@ export function collectGridDeclarations(
   resolvedColumns: ResolvedResponsive<number>,
   resolvedRows: ResolvedResponsive<number | undefined>,
 ): GridDeclarationSummary {
-  const marks: CollectedMark[] = []
+  let markCollector: GridMarkCollector | undefined
   const cells: GridResponsiveCellDescriptor[] = []
   const cutCandidates: GridCutCandidate[] = []
   const modeTierSet = new Set<string>()
@@ -115,6 +118,7 @@ export function collectGridDeclarations(
   let hasOpaqueChildren = false
   let hasConditionalCells = false
   let decorationCount = 0
+  let hasExternalDecorations = false
   let textCount = 0
 
   const addModeKeys = (resolved: ResolvedResponsive<unknown>): void => {
@@ -159,7 +163,12 @@ export function collectGridDeclarations(
     }
     if (isGridDecorationElement(node)) {
       decorationCount += 1
-      if (node.type === GridMark) marks.push(collectGridMark(node, mode))
+      if (node.type === GridMark) {
+        markCollector ??= createGridMarkCollector(mode)
+        markCollector.add(node)
+      } else {
+        hasExternalDecorations = true
+      }
       return
     }
     const { className, hidden, style } = node.props as {
@@ -279,6 +288,8 @@ export function collectGridDeclarations(
 
   const hasContainerQueries = mode === "container" && tiers.length > 1
 
+  const marks = markCollector ? markCollector.finish() : EMPTY_COLLECTED_MARKS
+
   return {
     marks,
     directCellCount: directCellIndex,
@@ -292,6 +303,7 @@ export function collectGridDeclarations(
     hasOpaqueChildren,
     hasConditionalCells,
     decorationCount,
+    hasExternalDecorations,
     textCount,
   }
 }

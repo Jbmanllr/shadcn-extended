@@ -562,12 +562,41 @@ export function GridMark<M extends GridResponsiveMode | undefined = undefined>({
 
 Object.assign(GridMark, { [GRID_DECORATION_MARKER]: true })
 
-export interface CollectedMark {
+interface CollectedMark {
   readonly x: EncodedAxis
   readonly y: EncodedAxis
   readonly isAlwaysInvalid: boolean
   readonly staticCorner: "ss" | "se" | "es" | "ee" | null
 }
+
+const COLLECTED_MARKS_BRAND = Symbol("shadcn-extended.grid.collected-marks")
+
+/**
+ * Opaque summary of direct `GridMark` children collected during declaration
+ * traversal. Encoded axes remain private to this module.
+ */
+export interface GridCollectedMarks {
+  readonly [COLLECTED_MARKS_BRAND]: true
+  readonly count: number
+  readonly followsEndY: boolean
+}
+
+export interface GridMarkCollector {
+  add(node: ReactElement): void
+  finish(): GridCollectedMarks
+}
+
+const COLLECTED_MARKS_STORAGE = new WeakMap<
+  GridCollectedMarks,
+  readonly CollectedMark[]
+>()
+
+export const EMPTY_COLLECTED_MARKS: GridCollectedMarks =
+  Object.freeze<GridCollectedMarks>({
+    [COLLECTED_MARKS_BRAND]: true,
+    count: 0,
+    followsEndY: false,
+  })
 
 function detectStaticCorner(
   x: EncodedAxis,
@@ -580,7 +609,7 @@ function detectStaticCorner(
   return null
 }
 
-export function collectGridMark(
+function encodeCollectedMark(
   node: ReactElement,
   mode: GridResponsiveMode,
 ): CollectedMark {
@@ -596,6 +625,42 @@ export function collectGridMark(
     y,
     isAlwaysInvalid,
     staticCorner: isAlwaysInvalid ? null : detectStaticCorner(x, y),
+  }
+}
+
+export function createGridMarkCollector(
+  mode: GridResponsiveMode,
+): GridMarkCollector {
+  let items: CollectedMark[] | null = []
+  let followsEndY = false
+  let finished: GridCollectedMarks | undefined
+
+  return {
+    add(node) {
+      if (items === null) return
+      const mark = encodeCollectedMark(node, mode)
+      items.push(mark)
+      if (!mark.isAlwaysInvalid && mark.y.hasEnd) {
+        followsEndY = true
+      }
+    },
+    finish() {
+      if (finished !== undefined) return finished
+      const collected = items
+      items = null
+      if (!collected || collected.length === 0) {
+        finished = EMPTY_COLLECTED_MARKS
+        return finished
+      }
+      const handle: GridCollectedMarks = Object.freeze<GridCollectedMarks>({
+        [COLLECTED_MARKS_BRAND]: true,
+        count: collected.length,
+        followsEndY,
+      })
+      COLLECTED_MARKS_STORAGE.set(handle, collected)
+      finished = handle
+      return handle
+    },
   }
 }
 
@@ -616,46 +681,78 @@ export interface PreparedGridMarks {
   readonly needsContainerQueryOnGrid: boolean
 }
 
+export interface PrepareGridMarksOptions {
+  readonly marks: GridCollectedMarks
+  readonly cornerMarks: CornerMarksFinish | undefined
+  readonly responsive: GridResponsiveMode
+  readonly columns: ResolvedResponsive<number>
+  readonly rows: ResolvedResponsive<number | undefined>
+  readonly cellCount: number
+  readonly rowEnds: ReadonlySet<number> | undefined
+  readonly hasOpaqueChildren: boolean
+  readonly rowAnchor?: ((line: number) => string | undefined) | undefined
+}
+
+const EMPTY_BINDINGS: readonly (MarkRuntimeBinding | undefined)[] =
+  Object.freeze([])
+const EMPTY_PROBE_NODES: readonly ReactNode[] = Object.freeze([])
+const EMPTY_PREPARED_GRID_MARKS: PreparedGridMarks = Object.freeze({
+  bindings: EMPTY_BINDINGS,
+  needsDecorationCount: false,
+  markProbeNodes: EMPTY_PROBE_NODES,
+  cornerMarksNode: null,
+  needsGutterForMarks: false,
+  needsContainerQueryOnGrid: false,
+})
+
 /**
  * Resolves script-free mark placement probes, arbitrary JSX-order priority,
  * and 1-span `CornerMarks` precedence for all direct `GridMark` children.
  */
-export function prepareGridMarks(
-  marks: readonly CollectedMark[],
-  cornerMarks: CornerMarksFinish | undefined,
-  responsive: GridResponsiveMode,
-  columns: ResolvedResponsive<number>,
-  rows: ResolvedResponsive<number | undefined>,
-  cellCount: number,
-  rowEnds: ReadonlySet<number> | undefined,
-  hasOpaqueChildren: boolean,
-  rowAnchor?: (line: number) => string | undefined,
-): PreparedGridMarks {
-  if (marks.length === 0) {
+export function prepareGridMarks({
+  marks,
+  cornerMarks,
+  responsive,
+  columns,
+  rows,
+  cellCount,
+  rowEnds,
+  hasOpaqueChildren,
+  rowAnchor,
+}: PrepareGridMarksOptions): PreparedGridMarks {
+  const items = marks.count > 0 ? COLLECTED_MARKS_STORAGE.get(marks) : undefined
+  if (!items || items.length === 0) {
+    if (cornerMarks === undefined) {
+      return EMPTY_PREPARED_GRID_MARKS
+    }
     return {
-      bindings: [],
+      bindings: EMPTY_BINDINGS,
       needsDecorationCount: false,
-      markProbeNodes: [],
-      cornerMarksNode:
-        cornerMarks !== undefined
-          ? createElement(CornerMarks, {
-              key: "grid-corners",
-              finish: cornerMarks,
-            })
-          : null,
+      markProbeNodes: EMPTY_PROBE_NODES,
+      cornerMarksNode: createElement(CornerMarks, {
+        key: "grid-corners",
+        finish: cornerMarks,
+      }),
       needsGutterForMarks: false,
       needsContainerQueryOnGrid: false,
     }
   }
 
+  const lastX = lastGuaranteedLine(columns)
+  const lastY = lastGuaranteedLine(rows)
+
   let needsGutterForMarks = false
   let needsContainerQueryOnGrid = false
   let activeValidCount = 0
   let hasDynamicCornerCandidate = false
+  let hasEndX = false
+  let hasEndY = false
   const staticClaimed = { ss: false, se: false, es: false, ee: false }
+  let endXCandidates: Set<number> | undefined
+  let endYCandidates: Set<number> | undefined
 
-  for (let i = 0; i < marks.length; i += 1) {
-    const m = marks[i]
+  for (let i = 0; i < items.length; i += 1) {
+    const m = items[i]
     if (
       responsive === "container" &&
       (m.x.lines.length > 1 || m.y.lines.length > 1)
@@ -674,6 +771,26 @@ export function prepareGridMarks(
     } else {
       hasDynamicCornerCandidate = true
     }
+    if (m.x.hasEnd) {
+      hasEndX = true
+    }
+    if (m.y.hasEnd) {
+      hasEndY = true
+    }
+    for (let j = 0; j < m.x.lines.length; j += 1) {
+      const line = m.x.lines[j]
+      if (Number.isFinite(line) && line > lastX) {
+        endXCandidates ??= new Set<number>()
+        endXCandidates.add(line)
+      }
+    }
+    for (let j = 0; j < m.y.lines.length; j += 1) {
+      const line = m.y.lines[j]
+      if (Number.isFinite(line) && line > lastY) {
+        endYCandidates ??= new Set<number>()
+        endYCandidates.add(line)
+      }
+    }
   }
 
   const allFourStaticClaimed =
@@ -686,8 +803,6 @@ export function prepareGridMarks(
 
   const markProbeNodes: ReactNode[] = []
   const bindings: (MarkRuntimeBinding | undefined)[] = []
-  const lastX = lastGuaranteedLine(columns)
-  const lastY = lastGuaranteedLine(rows)
   let needsDecorationCount = false
   const lines = new Map<number | string, string>()
   const lineAnchor = (line: number | string) => {
@@ -716,17 +831,14 @@ export function prepareGridMarks(
   // Remaining space decreases through real lines. Only at the last one
   // does it jump back to the full extent, so the difference gives the
   // endpoint even with percentage padding or unfilled implicit tracks.
-  const endpoint = (axis: "x" | "y", last: number) => {
-    const candidates = new Set<number>()
-    let followsEnd = false
-    for (const mark of marks) {
-      if (mark.isAlwaysInvalid) continue
-      if (mark[axis].hasEnd) followsEnd = true
-      for (const line of mark[axis].lines) {
-        if (Number.isFinite(line) && line > last) candidates.add(line)
-      }
-    }
+  const endpoint = (
+    axis: "x" | "y",
+    last: number,
+    followsEnd: boolean,
+    candidates: Set<number> | undefined,
+  ) => {
     if (followsEnd && cellCount > 0) {
+      candidates ??= new Set<number>()
       candidates.add(last + 1)
       if (axis === "x" && cellCount >= last) candidates.add(cellCount + 1)
       if (axis === "y" && rowEnds) {
@@ -735,7 +847,7 @@ export function prepareGridMarks(
         }
       }
     }
-    if (!candidates.size) return "0px"
+    if (!candidates || candidates.size === 0) return "0px"
     const size = axis === "x" ? "inline" : "block"
     const remaining = (line: number | string) => {
       const shared =
@@ -760,8 +872,8 @@ export function prepareGridMarks(
     }
     return `max(0px, ${terms.join(", ")})`
   }
-  const endX = endpoint("x", lastX)
-  const endY = endpoint("y", lastY)
+  const endX = endpoint("x", lastX, hasEndX, endXCandidates)
+  const endY = endpoint("y", lastY, hasEndY, endYCandidates)
   if (endX !== "0px" || endY !== "0px") {
     markProbeNodes.push(
       <span
@@ -775,12 +887,7 @@ export function prepareGridMarks(
 
   // Resolve the trailing space once, after the optional endpoint anchor
   // is available and before any responsive probes or marks consume it.
-  if (
-    needsGutterForMarks ||
-    marks.some(
-      ({ x, y, isAlwaysInvalid }) => !isAlwaysInvalid && (x.hasEnd || y.hasEnd),
-    )
-  ) {
+  if (needsGutterForMarks || hasEndX || hasEndY) {
     markProbeNodes.push(
       <span
         key="grid-mark-padding"
@@ -793,7 +900,7 @@ export function prepareGridMarks(
   }
 
   const priority = needsPriority
-    ? priorityIndex(marks, responsive, lastX, lastY)
+    ? priorityIndex(items, responsive, lastX, lastY)
     : undefined
   // Coordinates that move together share their CSS measurements. An
   // explicit line needs only its trailing span. A potentially missing one
@@ -849,8 +956,8 @@ export function prepareGridMarks(
     return measurement
   }
 
-  for (let i = 0; i < marks.length; i++) {
-    const mark = marks[i]
+  for (let i = 0; i < items.length; i++) {
+    const mark = items[i]
     if (mark.isAlwaysInvalid) continue
     if (
       !needsPriority &&

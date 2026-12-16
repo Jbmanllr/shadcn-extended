@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/shadcn-extended/corner-marks"
 import {
   GRID_BREAKPOINTS,
+  GRID_DECORATION_MARKER,
   Grid,
   GridCell,
   GridMark,
@@ -990,4 +991,71 @@ export function MarkedHost() {
       expect(coveStats.elements.scopes).toBe(0)
     },
   )
+
+  it("ignores invalid y=end marks for row probing, reserves gutters for external decorations independently of GridMarks, and preserves end -> padding -> measure probe order", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    try {
+      // 1. Invalid y="end" mark must not emit gutters or mark probes when guides are off.
+      const invalidEndHtml = renderToStaticMarkup(
+        <Grid columns={2} guides={false}>
+          <GridCell>A</GridCell>
+          <GridCell>B</GridCell>
+          <GridMark x={0} y="end" />
+        </Grid>,
+      )
+      expect(measureMarkupElements(invalidEndHtml)).toMatchObject({
+        gutters: 0,
+        markProbes: 0,
+      })
+
+      // 2. External GRID_DECORATION_MARKER children reserve a gutter even on a single-track guides={false} Grid,
+      // while valid/invalid GridMarks alone do not trigger external-decoration gutter reservation.
+      function ExternalDecoration() {
+        return null
+      }
+      Object.assign(ExternalDecoration, { [GRID_DECORATION_MARKER]: true })
+
+      const marksOnlyHtml = renderToStaticMarkup(
+        <Grid columns={1} guides={false}>
+          <GridCell>Solo</GridCell>
+          <GridMark x={1} y={1} />
+          <GridMark x={0} y={1} />
+        </Grid>,
+      )
+      expect(measureMarkupElements(marksOnlyHtml).gutters).toBe(0)
+
+      const externalOnSingleTrackHtml = renderToStaticMarkup(
+        <Grid columns={1} guides={false}>
+          <GridCell>Solo</GridCell>
+          <ExternalDecoration />
+        </Grid>,
+      )
+      expect(measureMarkupElements(externalOnSingleTrackHtml).gutters).toBe(1)
+
+      // 3. Consolidated metadata scan preserves exact probe DOM order: end -> padding -> measure -> mark.
+      const orderedProbesHtml = renderToStaticMarkup(
+        <Grid columns={2} rows={2} cornerMarks="crop">
+          <GridCell>A</GridCell>
+          <GridMark x={5} y={1} />
+          <GridMark x={{ base: 2, md: "end" }} y={{ base: 1, lg: "end" }} />
+        </Grid>,
+      )
+      const endProbeIdx = orderedProbesHtml.indexOf(
+        'data-grid-mark-probe="end"',
+      )
+      const paddingProbeIdx = orderedProbesHtml.indexOf(
+        'data-grid-mark-probe="padding"',
+      )
+      const measureProbeIdx = orderedProbesHtml.indexOf(
+        'data-grid-mark-probe="p"',
+      )
+      const firstMarkIdx = orderedProbesHtml.indexOf('data-slot="grid-mark"')
+      expect(endProbeIdx).toBeGreaterThan(-1)
+      expect(paddingProbeIdx).toBeGreaterThan(endProbeIdx)
+      expect(measureProbeIdx).toBeGreaterThan(paddingProbeIdx)
+      expect(firstMarkIdx).toBeGreaterThan(measureProbeIdx)
+    } finally {
+      warnSpy.mockRestore()
+    }
+  })
 })

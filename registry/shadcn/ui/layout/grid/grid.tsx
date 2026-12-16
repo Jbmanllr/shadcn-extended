@@ -148,7 +148,6 @@ export function Grid<
     resolvedRows,
   )
 
-  const { marks } = declarations
   const guidePlan = planGridGuides({
     declarations,
     rows: resolvedRows,
@@ -156,19 +155,19 @@ export function Grid<
     guides: resolvedGuides,
     segmentedGuides: resolvedSegmentedGuides,
     guideRows: resolveGridGuideRows(guideRows),
-    followsEnd: marks.some((mark) => !mark.isAlwaysInvalid && mark.y.hasEnd),
+    followsEnd: declarations.marks.followsEndY,
   })
-  const preparedMarks = prepareGridMarks(
-    marks,
-    resolvedCornerMarks,
-    resolvedResponsive,
-    resolvedColumns,
-    resolvedRows,
-    declarations.cells.length,
-    guidePlan.rowEnds,
-    declarations.hasOpaqueChildren,
-    guidePlan.probes?.lineAnchor,
-  )
+  const preparedMarks = prepareGridMarks({
+    marks: declarations.marks,
+    cornerMarks: resolvedCornerMarks,
+    responsive: resolvedResponsive,
+    columns: resolvedColumns,
+    rows: resolvedRows,
+    cellCount: declarations.cells.length,
+    rowEnds: guidePlan.rowEnds,
+    hasOpaqueChildren: declarations.hasOpaqueChildren,
+    rowAnchor: guidePlan.probes?.lineAnchor,
+  })
 
   const renderedChildren = applyGridDeclarations({
     children,
@@ -180,10 +179,10 @@ export function Grid<
     bindings: preparedMarks.bindings,
   })
 
-  // A detector also needs the native lines for frame priority, even on a
-  // single track. All direct marks, including invalid ones, count separately.
+  // External decorations (such as the intersection detector) also need the
+  // native lines for frame priority, even on a single track.
   const needsGutter =
-    declarations.decorationCount > marks.length ||
+    declarations.hasExternalDecorations ||
     guidePlan.gutterMode !== undefined ||
     preparedMarks.needsGutterForMarks
 
