@@ -79,7 +79,6 @@ export type StylesheetRuleIssue =
 export declare function stripCssComments(cssSource: string): string
 export declare function maskCssLiterals(cssSource: string): string
 export declare function normalizeCssFragment(fragment: string): string
-export declare function normalizeCssDeclarationValue(value: unknown): string
 export declare function parseCssDeclarationMap(
   directDecls: string,
 ): Map<string, string>

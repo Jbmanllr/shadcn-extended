@@ -71,10 +71,3 @@ export const cliCeilings = {
   CLI4: 0,
   CLI5: 0,
 } as const
-
-export const approvedLayoutCeilings = {
-  ...cornerMarkCeilings,
-  ...pageEdgeCeilings,
-  ...gridRenderCeilings,
-  ...gridIntersectionCeilings,
-} as const

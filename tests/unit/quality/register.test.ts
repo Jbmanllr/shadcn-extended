@@ -5,8 +5,8 @@ import { inspectDiff } from "../../../scripts/quality/floor"
 import {
   diffRegister,
   hasPromotedEnforcedRow,
+  installedLayoutHosts,
   installedRegisterHosts,
-  layoutPublicHosts,
   pathsAdr,
   publicHosts,
   registerPath,
@@ -239,7 +239,7 @@ it.each(["CLI1", "CLI2", "CLI3", "CLI4", "CLI5", "GR16", "GR17", "GR18"])(
 it("exposes unified host inventory and detects enforced contract promotions", () => {
   expect(registerPath).toBe("docs/testing.md")
   expect([...publicHosts.keys()]).toEqual(["navigation-menu", "breadcrumb"])
-  expect([...layoutPublicHosts.keys()]).toEqual([
+  expect([...installedLayoutHosts().keys()]).toEqual([
     "corner-marks",
     "section",
     "container",

@@ -74,6 +74,7 @@ export interface JsxPropEntry {
   readonly propNode:
     ts.JsxAttribute | ts.PropertyAssignment | ts.ShorthandPropertyAssignment
   readonly isSpread: boolean
+  readonly isConditional: boolean
 }
 
 export interface ClassTextNodeEntry {
@@ -95,11 +96,20 @@ export declare function hasAnyAncestorInSet(
   node: ts.Node | undefined,
   nodeSet: Pick<ReadonlySet<ts.Node>, "has">,
 ): boolean
-export declare function isStringChunkNode(node: ts.Node): boolean
+type StringChunkNode =
+  | ts.StringLiteral
+  | ts.NoSubstitutionTemplateLiteral
+  | ts.TemplateHead
+  | ts.TemplateMiddle
+  | ts.TemplateTail
+
+export declare function isStringChunkNode(
+  node: ts.Node,
+): node is StringChunkNode
 export declare function stringChunkContext(
   node: ts.Node,
 ): "declaration" | "dynamic-import" | "value"
-export declare function collectStringChunks(root: ts.Node): ts.Node[]
+export declare function collectStringChunks(root: ts.Node): StringChunkNode[]
 
 export declare function collectDestructuredPaths(
   bindingName: ts.BindingName,

@@ -515,6 +515,94 @@ describe("Gate 1 — hardened AST validators", () => {
       ),
     ).toEqual([])
   })
+
+  it("catches 2+-level member chains in [no-testid] and [no-direct-match-media] while respecting shadowing", () => {
+    const nestedTestId = `
+      const KEYS = { nested: { attr: "data-testid", dataKey: "testid" } } as const
+      export function Bad(el: HTMLElement) {
+        const obj = { [KEYS.nested.attr]: "1" }
+        el.setAttribute(KEYS.nested.attr, "2")
+        el.dataset[KEYS.nested.dataKey] = "3"
+        return obj
+      }
+      export function Shadowed(KEYS: Record<string, any>, el: HTMLElement) {
+        el.setAttribute(KEYS.nested.attr, "ok")
+        el.dataset[KEYS.nested.dataKey] = "ok"
+        return { [KEYS.nested.attr]: "ok" }
+      }
+    `
+    expect(
+      validateNoTestId(nestedTestId, "registry/shadcn/ui/nested-testid.tsx"),
+    ).toHaveLength(3)
+
+    const nestedMatchMedia = `
+      const KEYS = { nested: { mm: "matchMedia" } } as const
+      export function Bad() {
+        const { [KEYS.nested.mm]: mm } = window
+        window[KEYS.nested.mm]("(min-width: 768px)")
+        mm("(hover: hover)")
+      }
+      export function Shadowed(KEYS: Record<string, any>) {
+        window[KEYS.nested.mm]("(min-width: 768px)")
+      }
+    `
+    expect(
+      validateNoDirectMatchMedia(
+        nestedMatchMedia,
+        "registry/core/hooks/use-nested-mm.ts",
+      ),
+    ).toHaveLength(2)
+  })
+
+  it("prevents static-block and namespace hoisted var leakage in [no-direct-match-media]", () => {
+    const leakySource = `
+      class Probe {
+        static {
+          var window = { matchMedia: () => null }
+          void window
+        }
+      }
+      namespace Foo {
+        var self = { matchMedia: () => null }
+        void self
+      }
+      export function leak() {
+        window.matchMedia("(min-width: 768px)")
+        self.matchMedia("(hover: hover)")
+        return Probe
+      }
+    `
+    expect(
+      validateNoDirectMatchMedia(
+        leakySource,
+        "registry/core/hooks/use-var-boundary.ts",
+      ),
+    ).toHaveLength(2)
+
+    const safeScopedSource = `
+      class Probe {
+        static {
+          if (Math.random() > 0.5) {
+            var window = { matchMedia: () => null }
+          }
+          window.matchMedia("(min-width: 768px)")
+        }
+      }
+      namespace Foo {
+        if (Math.random() > 0.5) {
+          var window = { matchMedia: () => null }
+        }
+        window.matchMedia("(min-width: 768px)")
+      }
+      export { Probe }
+    `
+    expect(
+      validateNoDirectMatchMedia(
+        safeScopedSource,
+        "registry/core/hooks/use-var-boundary-safe.ts",
+      ),
+    ).toEqual([])
+  })
 })
 
 describe("Gate 2 — [rsc-boundary-purity]", () => {
@@ -777,6 +865,176 @@ describe("Gate 2 — [rsc-boundary-purity]", () => {
     ])
     expect(safeErrors).toEqual([])
   })
+
+  it("handles hoisting-boundary var reassignments and sibling redeclarations in [rsc-boundary-purity]", () => {
+    const safeVarEntries = [
+      {
+        relPath: "registry/core/lib/var-reassigned-outside-if.ts",
+        source: `
+          import * as React from "react"
+          export function f(cond: boolean, mock: { useState: (n: number) => number }) {
+            if (cond) {
+              var R: { useState: (n: number) => number } = React
+              return R.useState(0)
+            }
+            R = mock
+            return 0
+          }
+        `,
+      },
+      {
+        relPath: "registry/core/lib/var-redeclared-sibling-if.ts",
+        source: `
+          import * as React from "react"
+          export function f(cond: boolean, mock: { useState: (n: number) => number }) {
+            if (cond) {
+              var R: { useState: (n: number) => number } = React
+              return R.useState(0)
+            }
+            if (!cond) {
+              var R = mock
+              void R
+            }
+            return 0
+          }
+        `,
+      },
+      {
+        relPath: "registry/core/lib/var-try-reassigned.ts",
+        source: `
+          import * as React from "react"
+          export function f(mock: { useState: (n: number) => number }) {
+            try {
+              var R: { useState: (n: number) => number } = React
+              return R.useState(0)
+            } catch {
+              R = mock
+              return 0
+            }
+          }
+        `,
+      },
+    ]
+    expect(validateRscBoundaryPurity(safeVarEntries)).toEqual([])
+
+    // Positive control: single unreassigned block-nested var pointing to React IS caught
+    const badVarErrors = validateRscBoundaryPurity([
+      {
+        relPath: "registry/core/lib/var-single-if.ts",
+        source: `
+          import * as React from "react"
+          export function f(cond: boolean) {
+            if (cond) {
+              var R = React
+              return R.useState(0)
+            }
+            return 0
+          }
+        `,
+      },
+    ])
+    expect(badVarErrors).toHaveLength(1)
+  })
+
+  it("does not false-positive when a namespace ModuleBlock shadows a React import via import-equals", () => {
+    const errors = validateRscBoundaryPurity([
+      {
+        relPath: "registry/core/lib/namespace-shadowed-react.ts",
+        source: `
+          import * as React from "react"
+          namespace Other {
+            export const Fake = { useState: (n: number) => n }
+          }
+          namespace Local {
+            import React = Other.Fake
+            export const x = React.useState(0)
+          }
+          export const Frag = React.Fragment
+          export { Local }
+        `,
+      },
+    ])
+    expect(errors).toEqual([])
+  })
+
+  it("handles for-of/for-in reassignment targets and switch CaseBlock shared lexical shadowing in [rsc-boundary-purity]", () => {
+    const safeErrors = validateRscBoundaryPurity([
+      {
+        relPath: "registry/core/lib/for-of-reassigned.ts",
+        source: `
+          import * as React from "react"
+          export function f(mocks: { useState: (n: number) => number }[]) {
+            let R: { useState: (n: number) => number } = React
+            for (R of mocks) {}
+            return R.useState(0)
+          }
+        `,
+      },
+      {
+        relPath: "registry/core/lib/for-in-reassigned.ts",
+        source: `
+          import * as React from "react"
+          export function f(keys: Record<string, unknown>) {
+            let R: unknown = React
+            for (R in keys) {}
+            return (R as { useState: (n: number) => number }).useState(0)
+          }
+        `,
+      },
+      {
+        relPath: "registry/core/lib/switch-shared-case-block.ts",
+        source: `
+          import * as React from "react"
+          export function f(kind: number, mock: { useState: (n: number) => number }) {
+            switch (kind) {
+              case 1:
+                const React = mock
+                return React.useState(0)
+              case 2:
+                return React.useState(0)
+            }
+            return 0
+          }
+        `,
+      },
+    ])
+    expect(safeErrors).toEqual([])
+
+    // Positive controls: loop-scoped const does not reassign outer R, and block-scoped case 1 does not shadow case 2
+    const badErrors = validateRscBoundaryPurity([
+      {
+        relPath: "registry/core/lib/for-of-shadowed-loop-var.ts",
+        source: `
+          import * as React from "react"
+          export function f(mocks: { useState: (n: number) => number }[]) {
+            let R = React
+            for (const R of mocks) {
+              void R
+            }
+            return R.useState(0)
+          }
+        `,
+      },
+      {
+        relPath: "registry/core/lib/switch-block-isolated.ts",
+        source: `
+          import * as React from "react"
+          export function f(kind: number, mock: { useState: (n: number) => number }) {
+            switch (kind) {
+              case 1: {
+                const React = mock
+                return React.useState(0)
+              }
+              case 2:
+                return React.useState(0)
+            }
+            return 0
+          }
+        `,
+      },
+    ])
+    expect(badErrors).toHaveLength(2)
+  })
 })
 
 describe("Gate 3 — [stock-first-zero-restyle]", () => {
@@ -873,5 +1131,28 @@ describe("Gate 3 — [stock-first-zero-restyle]", () => {
         "apps/docs/src/playgrounds/navbar-playground.tsx",
       ),
     ).toEqual([])
+  })
+
+  it("treats import-equals require specifiers as declaration context in [stock-first-zero-restyle]", () => {
+    const safeImportEquals = [
+      'import spinner = require("animate-spin")',
+      "export { spinner }",
+    ].join("\n")
+    expect(
+      validateStockFirstZeroRestyle(
+        safeImportEquals,
+        "registry/shadcn/ui/controls/import-eq.ts",
+      ),
+    ).toEqual([])
+
+    const badValueAsConst = ['export const cls = "animate-spin" as const'].join(
+      "\n",
+    )
+    expect(
+      validateStockFirstZeroRestyle(
+        badValueAsConst,
+        "registry/shadcn/ui/controls/value-as-const.ts",
+      ),
+    ).toHaveLength(1)
   })
 })

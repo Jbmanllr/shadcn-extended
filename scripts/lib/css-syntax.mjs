@@ -107,7 +107,7 @@ export function splitTopLevelCssSelectors(selectorList) {
   return splitTopLevelCss(selectorList, ",")
 }
 
-export function normalizeCssDeclarationValue(value) {
+function normalizeCssDeclarationValue(value) {
   return normalizeCssFragment(String(value)).replace(
     /\s*!\s*important$/i,
     " !important",

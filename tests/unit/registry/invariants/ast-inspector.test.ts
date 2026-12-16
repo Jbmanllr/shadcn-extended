@@ -5,8 +5,11 @@ import {
   collectDestructuredPaths,
   collectFileImports,
   collectJsxProps,
+  collectStringChunks,
   getMemberKey,
   resolveLexicalReference,
+  resolveStaticKeyExpr,
+  stringChunkContext,
   unwrapEnclosingTypeWrappers,
 } from "../../../../scripts/lib/ast-inspector.mjs"
 import {
@@ -238,6 +241,343 @@ describe("ast-inspector — lexical reference-origin resolver", () => {
       localName: "matchMedia",
     })
   })
+
+  it("isolates hoisted var declarations inside class static blocks and namespaces while checking var reassignments and redeclarations across the enclosing hoisting boundary", () => {
+    // static { var window } does not leak to outer scope
+    const staticLeakSf = parseWithParents(
+      [
+        "class C {",
+        "  static {",
+        "    var window = { matchMedia: () => null }",
+        "    void window",
+        "  }",
+        "}",
+        'window.matchMedia("(min-width: 768px)")',
+      ].join("\n"),
+      "registry/core/lib/static-var.ts",
+    )
+    expect(
+      resolveLexicalReference(
+        findLastCallCallee(staticLeakSf),
+        collectFileImports(staticLeakSf),
+      )?.root,
+    ).toMatchObject({ kind: "global", name: "window" })
+
+    // var hoisted inside a nested if within static {} shadows window inside that static block
+    const staticInnerSf = parseWithParents(
+      [
+        "class C {",
+        "  static {",
+        "    if (Math.random() > 0.5) {",
+        "      var window = { matchMedia: () => null }",
+        "    }",
+        '    window.matchMedia("(min-width: 768px)")',
+        "  }",
+        "}",
+      ].join("\n"),
+      "registry/core/lib/static-inner-var.ts",
+    )
+    expect(
+      resolveLexicalReference(
+        findLastCallCallee(staticInnerSf),
+        collectFileImports(staticInnerSf),
+      )?.root,
+    ).toMatchObject({ kind: "local", name: "window" })
+
+    // namespace Foo { var window } does not leak to outer scope
+    const nsLeakSf = parseWithParents(
+      [
+        "namespace Foo {",
+        "  var window = { matchMedia: () => null }",
+        "  void window",
+        "}",
+        'window.matchMedia("(min-width: 768px)")',
+      ].join("\n"),
+      "registry/core/lib/ns-var.ts",
+    )
+    expect(
+      resolveLexicalReference(
+        findLastCallCallee(nsLeakSf),
+        collectFileImports(nsLeakSf),
+      )?.root,
+    ).toMatchObject({ kind: "global", name: "window" })
+
+    // Block-nested var reassigned outside if block -> local
+    const reassignedOutsideSf = parseWithParents(
+      [
+        'import * as React from "react"',
+        "export function f(cond: boolean, mock: { useState: (n: number) => number }) {",
+        "  if (cond) {",
+        "    var R: { useState: (n: number) => number } = React",
+        "    return R.useState(0)",
+        "  }",
+        "  R = mock",
+        "  return 0",
+        "}",
+      ].join("\n"),
+      "registry/core/lib/var-reassigned-outside.ts",
+    )
+    expect(
+      resolveLexicalReference(
+        findLastCallCallee(reassignedOutsideSf),
+        collectFileImports(reassignedOutsideSf),
+      )?.root,
+    ).toMatchObject({ kind: "local", name: "R" })
+
+    // Block-nested var reassigned inside same if block -> local
+    const reassignedInsideSf = parseWithParents(
+      [
+        'import * as React from "react"',
+        "export function f(cond: boolean, mock: { useState: (n: number) => number }) {",
+        "  if (cond) {",
+        "    var R: { useState: (n: number) => number } = React",
+        "    R = mock",
+        "    return R.useState(0)",
+        "  }",
+        "  return 0",
+        "}",
+      ].join("\n"),
+      "registry/core/lib/var-reassigned-inside.ts",
+    )
+    expect(
+      resolveLexicalReference(
+        findLastCallCallee(reassignedInsideSf),
+        collectFileImports(reassignedInsideSf),
+      )?.root,
+    ).toMatchObject({ kind: "local", name: "R" })
+
+    // Block-nested var redeclared in sibling if block -> local
+    const redeclaredSiblingSf = parseWithParents(
+      [
+        'import * as React from "react"',
+        "export function f(cond: boolean, mock: { useState: (n: number) => number }) {",
+        "  if (cond) {",
+        "    var R: { useState: (n: number) => number } = React",
+        "    return R.useState(0)",
+        "  }",
+        "  if (!cond) {",
+        "    var R = mock",
+        "    void R",
+        "  }",
+        "  return 0",
+        "}",
+      ].join("\n"),
+      "registry/core/lib/var-redeclared-sibling.ts",
+    )
+    expect(
+      resolveLexicalReference(
+        findLastCallCallee(redeclaredSiblingSf),
+        collectFileImports(redeclaredSiblingSf),
+      )?.root,
+    ).toMatchObject({ kind: "local", name: "R" })
+
+    // for (var R = React; ...) reassigned outside loop -> local
+    const forVarReassignedSf = parseWithParents(
+      [
+        'import * as React from "react"',
+        "export function f(cond: boolean, mock: { useState: (n: number) => number }) {",
+        "  for (var R: { useState: (n: number) => number } = React; cond; ) {",
+        "    return R.useState(0)",
+        "  }",
+        "  R = mock",
+        "  return 0",
+        "}",
+      ].join("\n"),
+      "registry/core/lib/for-var-reassigned.ts",
+    )
+    expect(
+      resolveLexicalReference(
+        findLastCallCallee(forVarReassignedSf),
+        collectFileImports(forVarReassignedSf),
+      )?.root,
+    ).toMatchObject({ kind: "local", name: "R" })
+
+    // Single unreassigned block-nested var still resolves to React
+    const singleUnreassignedSf = parseWithParents(
+      [
+        'import * as React from "react"',
+        "export function f(cond: boolean) {",
+        "  if (cond) {",
+        "    var R = React",
+        "    return R.useState(0)",
+        "  }",
+        "  return 0",
+        "}",
+      ].join("\n"),
+      "registry/core/lib/var-single.ts",
+    )
+    expect(
+      resolveLexicalReference(
+        findLastCallCallee(singleUnreassignedSf),
+        collectFileImports(singleUnreassignedSf),
+      )?.root,
+    ).toMatchObject({
+      kind: "import-namespace",
+      module: "react",
+      localName: "React",
+    })
+  })
+
+  it("shadows top-level file imports with local ModuleBlock import declarations and non-external import-equals aliases", () => {
+    const nsImportEqualsSf = parseWithParents(
+      [
+        'import * as React from "react"',
+        "namespace Other {",
+        "  export const Fake = { useState: (n: number) => n }",
+        "}",
+        "namespace Local {",
+        "  import React = Other.Fake",
+        "  export const x = React.useState(0)",
+        "}",
+      ].join("\n"),
+      "registry/core/lib/module-block-import-equals.ts",
+    )
+    expect(
+      resolveLexicalReference(
+        findLastCallCallee(nsImportEqualsSf),
+        collectFileImports(nsImportEqualsSf),
+      )?.root,
+    ).toMatchObject({ kind: "local", name: "React" })
+
+    const ambientModuleSf = parseWithParents(
+      [
+        'import * as React from "react"',
+        'declare module "custom-local" {',
+        '  import * as React from "fake-react"',
+        "  export const x = React.useState(0)",
+        "}",
+      ].join("\n"),
+      "registry/core/lib/module-block-import-decl.ts",
+    )
+    expect(
+      resolveLexicalReference(
+        findLastCallCallee(ambientModuleSf),
+        collectFileImports(ambientModuleSf),
+      )?.root,
+    ).toMatchObject({ kind: "local", name: "React" })
+
+    const topLevelEntityAliasSf = parseWithParents(
+      [
+        "namespace Other {",
+        "  export const Fake = { useState: (n: number) => n }",
+        "}",
+        "import React = Other.Fake",
+        "export const x = React.useState(0)",
+      ].join("\n"),
+      "registry/core/lib/top-level-entity-alias.ts",
+    )
+    expect(
+      resolveLexicalReference(
+        findLastCallCallee(topLevelEntityAliasSf),
+        collectFileImports(topLevelEntityAliasSf),
+      )?.root,
+    ).toMatchObject({ kind: "local", name: "React" })
+  })
+
+  it("detects for-of/for-in target reassignments and shares lexical scope across switch CaseBlock clauses", () => {
+    const forOfSf = parseWithParents(
+      [
+        'import * as React from "react"',
+        "export function f(mocks: { useState: (n: number) => number }[]) {",
+        "  let R: { useState: (n: number) => number } = React",
+        "  for (R of mocks) {}",
+        "  return R.useState(0)",
+        "}",
+      ].join("\n"),
+      "registry/core/lib/for-of-reassign.ts",
+    )
+    expect(
+      resolveLexicalReference(
+        findLastCallCallee(forOfSf),
+        collectFileImports(forOfSf),
+      )?.root,
+    ).toMatchObject({ kind: "local", name: "R" })
+
+    const forOfDestructureSf = parseWithParents(
+      [
+        'import * as React from "react"',
+        "export function f(entries: { r: { useState: (n: number) => number } }[]) {",
+        "  let R: { useState: (n: number) => number } = React",
+        "  for ({ r: R } of entries) {}",
+        "  return R.useState(0)",
+        "}",
+      ].join("\n"),
+      "registry/core/lib/for-of-destructure.ts",
+    )
+    expect(
+      resolveLexicalReference(
+        findLastCallCallee(forOfDestructureSf),
+        collectFileImports(forOfDestructureSf),
+      )?.root,
+    ).toMatchObject({ kind: "local", name: "R" })
+
+    const forInSf = parseWithParents(
+      [
+        'const DEFAULT_KEY = "matchMedia" as const',
+        "export function f(obj: Record<string, unknown>) {",
+        "  let k: string = DEFAULT_KEY",
+        "  for (k in obj) {}",
+        "  return window[k]()",
+        "}",
+      ].join("\n"),
+      "registry/core/lib/for-in-reassign.ts",
+    )
+    const forInCall = findLastCallCallee(forInSf)
+    expect(getMemberKey(forInCall)).toBeNull()
+
+    const switchCaseBlockSf = parseWithParents(
+      [
+        'import * as React from "react"',
+        "export function f(kind: number, mock: { useState: (n: number) => number }) {",
+        "  switch (kind) {",
+        "    case 1:",
+        "      const React = mock",
+        "      break",
+        "    case 2:",
+        "      return React.useState(0)",
+        "  }",
+        "  return 0",
+        "}",
+      ].join("\n"),
+      "registry/core/lib/switch-case-block.ts",
+    )
+    expect(
+      resolveLexicalReference(
+        findLastCallCallee(switchCaseBlockSf),
+        collectFileImports(switchCaseBlockSf),
+      )?.root,
+    ).toMatchObject({ kind: "local", name: "mock" })
+
+    // Block-scoped const inside case 1 does NOT leak to case 2
+    const switchBlockedCaseSf = parseWithParents(
+      [
+        'import * as React from "react"',
+        "export function f(kind: number, mock: { useState: (n: number) => number }) {",
+        "  switch (kind) {",
+        "    case 1: {",
+        "      const React = mock",
+        "      void React",
+        "      break",
+        "    }",
+        "    case 2:",
+        "      return React.useState(0)",
+        "  }",
+        "  return 0",
+        "}",
+      ].join("\n"),
+      "registry/core/lib/switch-blocked-case.ts",
+    )
+    expect(
+      resolveLexicalReference(
+        findLastCallCallee(switchBlockedCaseSf),
+        collectFileImports(switchBlockedCaseSf),
+      )?.root,
+    ).toMatchObject({
+      kind: "import-namespace",
+      module: "react",
+      localName: "React",
+    })
+  })
 })
 
 describe("ast-inspector — JSX prop extractor & structural helpers", () => {
@@ -332,5 +672,133 @@ describe("ast-inspector — JSX prop extractor & structural helpers", () => {
     const inner = unwrapTypeExpressions(init)
     expect(inner && getMemberKey(inner)).toBe("inner")
     expect(inner && unwrapEnclosingTypeWrappers(inner)).toBe(init)
+  })
+
+  it("resolves 2+-level member chains across static keys, JSX spreads, destructuring, and self-referential cycles", () => {
+    const sf = parseWithParents(
+      [
+        'const KEYS = { nested: { attr: "data-testid", deep: { key: "matchMedia" } } } as const',
+        'const CFG = { nested: { props: { "data-slot": "bad", className: "px-2" } } } as const',
+        "const { props } = CFG.nested",
+        "const k2 = KEYS.nested.attr",
+        'const k3 = KEYS["nested"].deep["key"]',
+        "const cycle: Record<string, unknown> = { nested: {} }",
+        "const selfRef = cycle.nested.self",
+        "export function Multi() {",
+        "  return (",
+        "    <>",
+        "      <DrawerContent {...CFG.nested.props} />",
+        "      <SheetContent {...props} />",
+        "    </>",
+        "  )",
+        "}",
+        "void [k2, k3, selfRef]",
+      ].join("\n"),
+      "registry/shadcn/ui/multi-member.tsx",
+    )
+
+    const k2Init = (sf.statements[3] as ts.VariableStatement).declarationList
+      .declarations[0]?.initializer
+    const k3Init = (sf.statements[4] as ts.VariableStatement).declarationList
+      .declarations[0]?.initializer
+    const selfInit = (sf.statements[6] as ts.VariableStatement).declarationList
+      .declarations[0]?.initializer
+    expect(resolveStaticKeyExpr(k2Init)).toBe("data-testid")
+    expect(resolveStaticKeyExpr(k3Init)).toBe("matchMedia")
+    expect(resolveStaticKeyExpr(selfInit)).toBeNull()
+
+    const [drawerEl, sheetEl] = findJsxElements(sf)
+    if (!drawerEl || !sheetEl) {
+      throw new Error("Expected two JSX elements")
+    }
+    expect(collectJsxProps(drawerEl, sf).map((prop) => prop.name)).toEqual([
+      "data-slot",
+      "className",
+    ])
+    expect(collectJsxProps(sheetEl, sf).map((prop) => prop.name)).toEqual([
+      "data-slot",
+      "className",
+    ])
+
+    // Self-referential member chain cycle terminates cleanly
+    const cycleSf = parseWithParents(
+      [
+        "const A: any = { nested: { get next() { return A } } }",
+        "const B: any = { nested: B }",
+        "const x = B.nested.attr",
+        "void [A, x]",
+      ].join("\n"),
+      "registry/shadcn/ui/member-cycle.ts",
+    )
+    const xInit = (cycleSf.statements[2] as ts.VariableStatement)
+      .declarationList.declarations[0]?.initializer
+    expect(resolveStaticKeyExpr(xInit)).toBeNull()
+  })
+
+  it("propagates isConditional metadata across direct attributes, unconditional spreads, ternaries, and logical spreads", () => {
+    const sf = parseWithParents(
+      [
+        'const BASE = { orientation: "vertical" } as const',
+        'const OPT = { className: "h-4" } as const',
+        "export function S(cond: boolean, fallback: Record<string, unknown>) {",
+        "  return (",
+        "    <Separator",
+        '      orientation="vertical"',
+        "      {...BASE}",
+        '      {...(cond && { orientation: "horizontal" })}',
+        '      {...(cond ? OPT : { className: "h-4 my-auto" })}',
+        '      {...(fallback || { className: "h-6" })}',
+        '      {...(fallback ?? { orientation: "vertical" })}',
+        "    />",
+        "  )",
+        "}",
+      ].join("\n"),
+      "registry/shadcn/ui/conditional-spreads.tsx",
+    )
+
+    const [el] = findJsxElements(sf)
+    if (!el) {
+      throw new Error("Expected JSX element")
+    }
+    expect(
+      collectJsxProps(el, sf).map((prop) => ({
+        name: prop.name,
+        isSpread: prop.isSpread,
+        isConditional: prop.isConditional,
+      })),
+    ).toEqual([
+      { name: "orientation", isSpread: false, isConditional: false },
+      { name: "orientation", isSpread: true, isConditional: false },
+      { name: "orientation", isSpread: true, isConditional: true },
+      { name: "className", isSpread: true, isConditional: true },
+      { name: "className", isSpread: true, isConditional: true },
+      { name: "className", isSpread: true, isConditional: true },
+      { name: "orientation", isSpread: true, isConditional: true },
+    ])
+  })
+
+  it("classifies import-equals require specifiers as declaration and unwraps TS type wrappers around dynamic import templates", () => {
+    const sf = parseWithParents(
+      [
+        'import spinner = require("animate-spin")',
+        "const a = (id: string) => import(`bg-red-500 ${id}` as const)",
+        "const b = (id: string) => import(`bg-blue-500 ${id}` satisfies string)",
+        "const c = (id: string) => import((<string>`bg-green-500 ${id}`)!)",
+        "const d = (id: string) => `bg-yellow-500 ${id}` as const",
+        "void [spinner, a, b, c, d]",
+      ].join("\n"),
+      "registry/core/lib/chunk-ctx.ts",
+    )
+
+    const contextsByText = new Map(
+      collectStringChunks(sf)
+        .filter((chunk) => chunk.text.length > 0)
+        .map((chunk) => [chunk.text, stringChunkContext(chunk)]),
+    )
+    expect(contextsByText.get("animate-spin")).toBe("declaration")
+    expect(contextsByText.get("bg-red-500 ")).toBe("dynamic-import")
+    expect(contextsByText.get("bg-blue-500 ")).toBe("dynamic-import")
+    expect(contextsByText.get("bg-green-500 ")).toBe("dynamic-import")
+    expect(contextsByText.get("bg-yellow-500 ")).toBe("value")
   })
 })

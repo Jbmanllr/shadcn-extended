@@ -48,10 +48,17 @@ export function isStringChunkNode(node) {
 }
 
 export function stringChunkContext(node) {
-  for (let current = node.parent; current; current = current.parent) {
+  let prev = node
+  for (
+    let current = node.parent;
+    current;
+    prev = current, current = current.parent
+  ) {
     if (
       ts.isImportDeclaration(current) ||
       ts.isExportDeclaration(current) ||
+      ts.isExternalModuleReference(current) ||
+      ts.isImportEqualsDeclaration(current) ||
       ts.isLiteralTypeNode(current) ||
       ts.isTemplateLiteralTypeNode(current) ||
       ts.isImportTypeNode(current)
@@ -60,7 +67,8 @@ export function stringChunkContext(node) {
     }
     if (
       ts.isCallExpression(current) &&
-      current.expression.kind === ts.SyntaxKind.ImportKeyword
+      current.expression.kind === ts.SyntaxKind.ImportKeyword &&
+      current.arguments[0] === prev
     ) {
       return "dynamic-import"
     }
@@ -68,7 +76,11 @@ export function stringChunkContext(node) {
       ts.isExpression(current) &&
       !ts.isTemplateExpression(current) &&
       !ts.isTemplateSpan(current) &&
-      !ts.isParenthesizedExpression(current)
+      !ts.isParenthesizedExpression(current) &&
+      !ts.isAsExpression(current) &&
+      !ts.isSatisfiesExpression(current) &&
+      !ts.isTypeAssertionExpression(current) &&
+      !ts.isNonNullExpression(current)
     ) {
       break
     }
@@ -93,8 +105,7 @@ function isStatementScope(node) {
     ts.isBlock(node) ||
     ts.isSourceFile(node) ||
     ts.isModuleBlock(node) ||
-    ts.isCaseClause(node) ||
-    ts.isDefaultClause(node)
+    ts.isCaseBlock(node)
   )
 }
 
@@ -165,6 +176,26 @@ function collectBindingIdentifiers(bindingName, out) {
   }
 }
 
+function collectImportDeclarationNames(stmt, out) {
+  const clause = stmt.importClause
+  if (!clause || clause.isTypeOnly) {
+    return
+  }
+  if (clause.name) {
+    out.add(clause.name.text)
+  }
+  const bindings = clause.namedBindings
+  if (bindings && ts.isNamespaceImport(bindings)) {
+    out.add(bindings.name.text)
+  } else if (bindings && ts.isNamedImports(bindings)) {
+    for (const elem of bindings.elements) {
+      if (!elem.isTypeOnly) {
+        out.add(elem.name.text)
+      }
+    }
+  }
+}
+
 function getStatementScopeIndex(scope) {
   let index = STATEMENT_SCOPE_CACHE.get(scope)
   if (index !== undefined) {
@@ -173,9 +204,11 @@ function getStatementScopeIndex(scope) {
   const varDeclsByName = new Map()
   const otherDecls = new Set()
   const importBindings = new Set()
-  const allowImports = ts.isSourceFile(scope) || ts.isModuleBlock(scope)
+  const statements = ts.isCaseBlock(scope)
+    ? scope.clauses.flatMap((clause) => clause.statements)
+    : scope.statements
 
-  for (const stmt of scope.statements) {
+  for (const stmt of statements) {
     if (ts.isVariableStatement(stmt)) {
       const bindingKind = getBindingKind(stmt.declarationList)
       for (const decl of stmt.declarationList.declarations) {
@@ -197,28 +230,29 @@ function getStatementScopeIndex(scope) {
       stmt.name
     ) {
       otherDecls.add(stmt.name.text)
-    } else if (allowImports) {
+    } else if (ts.isSourceFile(scope)) {
       if (ts.isImportEqualsDeclaration(stmt) && !stmt.isTypeOnly) {
-        importBindings.add(stmt.name.text)
-      } else if (
-        ts.isImportDeclaration(stmt) &&
-        stmt.importClause &&
-        !stmt.importClause.isTypeOnly
-      ) {
-        const clause = stmt.importClause
-        if (clause.name) {
-          importBindings.add(clause.name.text)
+        if (
+          ts.isExternalModuleReference(stmt.moduleReference) &&
+          ts.isStringLiteralLike(stmt.moduleReference.expression)
+        ) {
+          importBindings.add(stmt.name.text)
+        } else {
+          otherDecls.add(stmt.name.text)
         }
-        const bindings = clause.namedBindings
-        if (bindings && ts.isNamespaceImport(bindings)) {
-          importBindings.add(bindings.name.text)
-        } else if (bindings && ts.isNamedImports(bindings)) {
-          for (const elem of bindings.elements) {
-            if (!elem.isTypeOnly) {
-              importBindings.add(elem.name.text)
-            }
-          }
-        }
+      } else if (ts.isImportDeclaration(stmt)) {
+        collectImportDeclarationNames(
+          stmt,
+          ts.isStringLiteralLike(stmt.moduleSpecifier)
+            ? importBindings
+            : otherDecls,
+        )
+      }
+    } else if (ts.isModuleBlock(scope)) {
+      if (ts.isImportEqualsDeclaration(stmt) && !stmt.isTypeOnly) {
+        otherDecls.add(stmt.name.text)
+      } else if (ts.isImportDeclaration(stmt)) {
+        collectImportDeclarationNames(stmt, otherDecls)
       }
     }
   }
@@ -228,7 +262,7 @@ function getStatementScopeIndex(scope) {
   return index
 }
 
-function scopeDirectlyShadows(node, identifierName, ignoreImports = false) {
+function scopeDirectlyShadows(node, identifierName) {
   if (ts.isFunctionLike(node)) {
     if (
       node.parameters.some((param) =>
@@ -263,6 +297,7 @@ function scopeDirectlyShadows(node, identifierName, ignoreImports = false) {
       ts.isForOfStatement(node)) &&
     node.initializer &&
     ts.isVariableDeclarationList(node.initializer) &&
+    getBindingKind(node.initializer) !== "var" &&
     node.initializer.declarations.some((decl) =>
       bindingPatternContainsIdentifier(decl.name, identifierName),
     )
@@ -272,12 +307,17 @@ function scopeDirectlyShadows(node, identifierName, ignoreImports = false) {
   if (isStatementScope(node)) {
     const index = getStatementScopeIndex(node)
     if (
-      index.varDeclsByName.has(identifierName) ||
-      index.otherDecls.has(identifierName)
+      index.otherDecls.has(identifierName) ||
+      index.importBindings.has(identifierName)
     ) {
       return true
     }
-    if (!ignoreImports && index.importBindings.has(identifierName)) {
+    const varDecls = index.varDeclsByName.get(identifierName)
+    if (isHoistingBoundary(node)) {
+      if (varDecls !== undefined || hasNestedHoistedVar(node, identifierName)) {
+        return true
+      }
+    } else if (varDecls?.some((entry) => entry.bindingKind !== "var")) {
       return true
     }
   }
@@ -311,6 +351,15 @@ function hasDirectReassignment(scopeNode, identifierName) {
       reassigned = true
       return
     }
+    if (
+      (ts.isForInStatement(node) || ts.isForOfStatement(node)) &&
+      node.initializer &&
+      !ts.isVariableDeclarationList(node.initializer) &&
+      isAssignmentTargetFor(node.initializer, identifierName)
+    ) {
+      reassigned = true
+      return
+    }
     ts.forEachChild(node, visit)
   }
   ts.forEachChild(scopeNode, visit)
@@ -322,37 +371,114 @@ function isHoistingBoundary(scope) {
     ts.isSourceFile(scope) ||
     ts.isModuleBlock(scope) ||
     (ts.isBlock(scope) &&
-      Boolean(scope.parent && ts.isFunctionLike(scope.parent)))
+      Boolean(
+        scope.parent &&
+        (ts.isFunctionLike(scope.parent) ||
+          ts.isClassStaticBlockDeclaration(scope.parent)),
+      ))
   )
 }
 
-function hasNestedHoistedVar(scope, identifierName) {
-  let names = HOISTED_VARS_CACHE.get(scope)
-  if (names === undefined) {
-    names = new Set()
+function findEnclosingHoistingBoundary(startScope) {
+  for (let current = startScope; current; current = current.parent) {
+    if (isHoistingBoundary(current)) {
+      return current
+    }
+  }
+  return startScope
+}
+
+function recordVarDeclarations(declList, totalCounts, nestedNames, isNested) {
+  if ((declList.flags & (ts.NodeFlags.Const | ts.NodeFlags.Let)) !== 0) {
+    return
+  }
+  for (const decl of declList.declarations) {
+    const declNames = new Set()
+    collectBindingIdentifiers(decl.name, declNames)
+    for (const name of declNames) {
+      totalCounts.set(name, (totalCounts.get(name) ?? 0) + 1)
+      if (isNested) {
+        nestedNames.add(name)
+      }
+    }
+  }
+}
+
+function getHoistedVarSummary(scope) {
+  let summary = HOISTED_VARS_CACHE.get(scope)
+  if (summary === undefined) {
+    const totalCounts = new Map()
+    const nestedNames = new Set()
     function visit(node) {
-      if (ts.isFunctionLike(node)) {
+      if (
+        ts.isFunctionLike(node) ||
+        ts.isClassStaticBlockDeclaration(node) ||
+        ts.isModuleDeclaration(node) ||
+        ts.isModuleBlock(node)
+      ) {
         return
       }
-      if (
-        ts.isVariableDeclarationList(node) &&
-        (node.flags & (ts.NodeFlags.Const | ts.NodeFlags.Let)) === 0
-      ) {
-        for (const decl of node.declarations) {
-          collectBindingIdentifiers(decl.name, names)
-        }
+      if (ts.isVariableDeclarationList(node)) {
+        recordVarDeclarations(node, totalCounts, nestedNames, true)
       }
       ts.forEachChild(node, visit)
     }
     for (const stmt of scope.statements) {
       if (ts.isVariableStatement(stmt)) {
+        recordVarDeclarations(
+          stmt.declarationList,
+          totalCounts,
+          nestedNames,
+          false,
+        )
         continue
       }
       visit(stmt)
     }
-    HOISTED_VARS_CACHE.set(scope, names)
+    summary = { totalCounts, nestedNames }
+    HOISTED_VARS_CACHE.set(scope, summary)
   }
-  return names.has(identifierName)
+  return summary
+}
+
+function hasNestedHoistedVar(scope, identifierName) {
+  return getHoistedVarSummary(scope).nestedNames.has(identifierName)
+}
+
+function hasHoistedVarConflict(boundary, identifierName) {
+  if (!isHoistingBoundary(boundary)) {
+    return false
+  }
+  if (
+    (getHoistedVarSummary(boundary).totalCounts.get(identifierName) ?? 0) > 1
+  ) {
+    return true
+  }
+  const boundaryIndex = getStatementScopeIndex(boundary)
+  if (
+    boundaryIndex.otherDecls.has(identifierName) ||
+    boundaryIndex.importBindings.has(identifierName)
+  ) {
+    return true
+  }
+  const boundaryVarDecls = boundaryIndex.varDeclsByName.get(identifierName)
+  if (
+    boundaryVarDecls &&
+    boundaryVarDecls.some((entry) => entry.bindingKind !== "var")
+  ) {
+    return true
+  }
+  if (
+    ts.isBlock(boundary) &&
+    boundary.parent &&
+    ts.isFunctionLike(boundary.parent) &&
+    boundary.parent.parameters.some((param) =>
+      bindingPatternContainsIdentifier(param.name, identifierName),
+    )
+  ) {
+    return true
+  }
+  return false
 }
 
 function getBindingKind(declList) {
@@ -448,7 +574,18 @@ function resolveDeclarationBinding(
   if (!decl.initializer || (constOnly && bindingKind !== "const")) {
     return { kind: "local" }
   }
-  if (bindingKind !== "const" && hasDirectReassignment(scope, identifierName)) {
+  const effectiveScope =
+    bindingKind === "var" ? findEnclosingHoistingBoundary(scope) : scope
+  if (
+    bindingKind === "var" &&
+    hasHoistedVarConflict(effectiveScope, identifierName)
+  ) {
+    return { kind: "local" }
+  }
+  if (
+    bindingKind !== "const" &&
+    hasDirectReassignment(effectiveScope, identifierName)
+  ) {
     return { kind: "local" }
   }
   if (ts.isIdentifier(decl.name)) {
@@ -615,23 +752,37 @@ function stepObjectLiteralProperty(rawExpr, key, visited, constOnly = true) {
     return matched
   }
   if (ts.isIdentifier(expr)) {
-    const bindings = resolveLexicalBindings(expr.text, expr, {
+    const lookup = lookupIdentifierScope(expr.text, expr, {
       constOnly,
       includeDestructured: true,
     })
-    if (bindings.length !== 1) {
+    if (lookup.kind !== "binding") {
       return null
     }
     const nextVisited = new Set(visited)
     nextVisited.add(expr)
-    let current = bindings[0].initializer
-    for (const part of bindings[0].propertyPath) {
+    let current = lookup.binding.initializer
+    for (const part of lookup.binding.propertyPath) {
       current = stepObjectLiteralProperty(current, part, nextVisited, constOnly)
       if (!current) {
         return null
       }
     }
     return stepObjectLiteralProperty(current, key, nextVisited, constOnly)
+  }
+  const memberKey = getMemberKey(expr, visited)
+  if (memberKey !== null) {
+    const nextVisited = new Set(visited)
+    nextVisited.add(expr)
+    const propExpr = stepObjectLiteralProperty(
+      expr.expression,
+      memberKey,
+      nextVisited,
+      constOnly,
+    )
+    return propExpr
+      ? stepObjectLiteralProperty(propExpr, key, nextVisited, constOnly)
+      : null
   }
   return null
 }
@@ -645,17 +796,17 @@ export function resolveStaticKeyExpr(rawExpr, visited = new Set()) {
     return expr.text
   }
   if (ts.isIdentifier(expr)) {
-    const bindings = resolveLexicalBindings(expr.text, expr, {
+    const lookup = lookupIdentifierScope(expr.text, expr, {
       constOnly: true,
       includeDestructured: true,
     })
-    if (bindings.length !== 1) {
+    if (lookup.kind !== "binding") {
       return null
     }
     const nextVisited = new Set(visited)
     nextVisited.add(expr)
-    let current = bindings[0].initializer
-    for (const key of bindings[0].propertyPath) {
+    let current = lookup.binding.initializer
+    for (const key of lookup.binding.propertyPath) {
       current = stepObjectLiteralProperty(current, key, nextVisited)
       if (!current) {
         return null
@@ -869,6 +1020,7 @@ function collectObjectExpressionProps(
   attrNode,
   out,
   visited = new Set(),
+  isConditional = false,
 ) {
   const expr = unwrapTypeExpressions(rawExpr)
   if (!expr || visited.has(expr)) {
@@ -884,6 +1036,7 @@ function collectObjectExpressionProps(
           attrNode,
           out,
           nextVisited,
+          isConditional,
         )
       } else if (ts.isShorthandPropertyAssignment(prop)) {
         out.push({
@@ -892,6 +1045,7 @@ function collectObjectExpressionProps(
           attrNode,
           propNode: prop,
           isSpread: true,
+          isConditional,
         })
       } else if (ts.isPropertyAssignment(prop)) {
         const propName = resolveLexicalPropertyName(prop.name)
@@ -902,6 +1056,7 @@ function collectObjectExpressionProps(
             attrNode,
             propNode: prop,
             isSpread: true,
+            isConditional,
           })
         }
       }
@@ -924,7 +1079,13 @@ function collectObjectExpressionProps(
         }
       }
       if (current) {
-        collectObjectExpressionProps(current, attrNode, out, nextVisited)
+        collectObjectExpressionProps(
+          current,
+          attrNode,
+          out,
+          nextVisited,
+          isConditional,
+        )
       }
     }
     return
@@ -940,27 +1101,33 @@ function collectObjectExpressionProps(
       false,
     )
     if (propExpr) {
-      collectObjectExpressionProps(propExpr, attrNode, out, nextVisited)
+      collectObjectExpressionProps(
+        propExpr,
+        attrNode,
+        out,
+        nextVisited,
+        isConditional,
+      )
     }
     return
   }
   if (ts.isConditionalExpression(expr)) {
-    collectObjectExpressionProps(expr.whenTrue, attrNode, out, visited)
-    collectObjectExpressionProps(expr.whenFalse, attrNode, out, visited)
+    collectObjectExpressionProps(expr.whenTrue, attrNode, out, visited, true)
+    collectObjectExpressionProps(expr.whenFalse, attrNode, out, visited, true)
     return
   }
   if (ts.isBinaryExpression(expr)) {
     const op = expr.operatorToken.kind
     if (op === ts.SyntaxKind.AmpersandAmpersandToken) {
-      collectObjectExpressionProps(expr.right, attrNode, out, visited)
+      collectObjectExpressionProps(expr.right, attrNode, out, visited, true)
       return
     }
     if (
       op === ts.SyntaxKind.BarBarToken ||
       op === ts.SyntaxKind.QuestionQuestionToken
     ) {
-      collectObjectExpressionProps(expr.left, attrNode, out, visited)
-      collectObjectExpressionProps(expr.right, attrNode, out, visited)
+      collectObjectExpressionProps(expr.left, attrNode, out, visited, true)
+      collectObjectExpressionProps(expr.right, attrNode, out, visited, true)
     }
   }
 }
@@ -986,6 +1153,7 @@ export function collectJsxProps(jsxElement, sourceFile) {
         attrNode: attr,
         propNode: attr,
         isSpread: false,
+        isConditional: false,
       })
     } else if (ts.isJsxSpreadAttribute(attr)) {
       collectObjectExpressionProps(attr.expression, attr, props)

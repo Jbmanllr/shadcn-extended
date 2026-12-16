@@ -273,34 +273,41 @@ export function validateVerticalSeparatorAlignment(
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
       const tagName = node.tagName.getText(sourceFile)
       if (VERTICAL_SEPARATOR_TAG_NAMES.has(tagName)) {
-        let hasOrientation = false
-        let orientationExpr = null
-        let classNameExpr = null
+        let orientationCandidates = []
+        let classNameCandidates = []
 
         for (const prop of collectJsxProps(node, sourceFile)) {
           if (prop.name === "orientation") {
-            hasOrientation = true
-            orientationExpr = prop.value
-          } else if (prop.name === "className" && prop.value) {
-            classNameExpr = prop.value
+            orientationCandidates = prop.isConditional
+              ? [...orientationCandidates, prop.value]
+              : [prop.value]
+          } else if (prop.name === "className") {
+            if (prop.isConditional) {
+              if (prop.value) {
+                classNameCandidates.push(prop.value)
+              }
+            } else {
+              classNameCandidates = prop.value ? [prop.value] : []
+            }
           }
         }
 
-        if (
-          hasOrientation &&
-          classNameExpr &&
-          !isStaticallyHorizontalOrientation(orientationExpr)
-        ) {
-          const branches = collectLexicalClassBranches(
-            classNameExpr,
-            undefined,
-            new Set(),
-            branchOptions,
-          )
-          const hasUnalignedFixedHeight = branches.some(
-            (branch) =>
-              FIXED_HEIGHT_CLASS_RE.test(branch.text) &&
-              !VERTICAL_SEPARATOR_CENTER_RE.test(branch.text),
+        const mayBeVertical = orientationCandidates.some(
+          (expr) => !isStaticallyHorizontalOrientation(expr),
+        )
+        if (mayBeVertical && classNameCandidates.length > 0) {
+          const hasUnalignedFixedHeight = classNameCandidates.some(
+            (classNameExpr) =>
+              collectLexicalClassBranches(
+                classNameExpr,
+                undefined,
+                new Set(),
+                branchOptions,
+              ).some(
+                (branch) =>
+                  FIXED_HEIGHT_CLASS_RE.test(branch.text) &&
+                  !VERTICAL_SEPARATOR_CENTER_RE.test(branch.text),
+              ),
           )
 
           if (hasUnalignedFixedHeight) {

@@ -45,10 +45,6 @@ export const publicHosts: ReadonlyMap<NavHostSlug, string> = new Map(
   NAV_HOST_SLUGS.map((slug) => [slug, HOST_LABELS[slug]]),
 )
 
-export const layoutPublicHosts: ReadonlyMap<LayoutHostSlug, string> = new Map(
-  LAYOUT_HOST_SLUGS.map((slug) => [slug, HOST_LABELS[slug]]),
-)
-
 export function installedHosts(): Map<NavHostSlug, string> {
   return new Map(
     NAV_HOST_SLUGS.filter((slug) =>
