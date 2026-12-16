@@ -1,6 +1,6 @@
 "use client"
 
-import { createContext, use, useMemo } from "react"
+import { createContext, use, useCallback, useMemo } from "react"
 import {
   DateFormatter,
   today,
@@ -32,8 +32,9 @@ import {
   isTimeAllowed,
   TimeFieldControl,
   TimeOptions,
-  type TimeOptionsProps,
+  type TimeOptionsViewProps,
   type TimeRules,
+  type TimeViewProps,
 } from "@/components/ui/shadcn-extended/time-picker-base"
 import {
   TemporalPicker,
@@ -195,6 +196,10 @@ export function DateTimePicker({
       }),
     [granularity, hourCycle, resolvedLocale, timeZone],
   )
+  const format = useCallback(
+    (value: ZonedDateTime) => formatter.format(value.toDate()),
+    [formatter],
+  )
   return (
     <RulesContext value={rules}>
       <TemporalPicker<ZonedDateTime, Draft>
@@ -202,7 +207,7 @@ export function DateTimePicker({
         slot="date-time-picker"
         toDraft={(value) => toDraft(value, timeZone)}
         resolve={(draft) => resolveDraft(draft, rules)}
-        format={(value) => formatter.format(value.toDate())}
+        format={format}
         serialize={(value) => value?.toAbsoluteString() ?? ""}
       />
     </RulesContext>
@@ -299,17 +304,8 @@ function useTimeControl(finish: boolean) {
   }
 }
 
-export type DateTimePickerTimeFieldProps = Pick<
-  TimeOptionsProps,
-  | "aria-label"
-  | "aria-labelledby"
-  | "aria-describedby"
-  | "className"
-  | "focusKey"
->
-export interface DateTimePickerTimeOptionsProps extends DateTimePickerTimeFieldProps {
-  items?: readonly Time[]
-}
+export type DateTimePickerTimeFieldProps = TimeViewProps
+export type DateTimePickerTimeOptionsProps = TimeOptionsViewProps
 
 export function DateTimePickerTimeField(props: DateTimePickerTimeFieldProps) {
   const { resetKey, ...control } = useTimeControl(false)
@@ -330,11 +326,18 @@ export function DateTimePickerOccurrence() {
   const { rules, draft, setDraft, disabled, readOnly } = useDateTime()
   const { locale } = useLocale()
   const { occurrences } = resolveDraft(draft, rules)
-  if (!occurrences) return null
-  const formatter = new DateFormatter(locale, {
-    timeZone: rules.instants.timeZone,
-    timeZoneName: "longOffset",
-  })
+  const hasOccurrences = Boolean(occurrences)
+  const formatter = useMemo(
+    () =>
+      hasOccurrences
+        ? new DateFormatter(locale, {
+            timeZone: rules.instants.timeZone,
+            timeZoneName: "longOffset",
+          })
+        : null,
+    [hasOccurrences, locale, rules.instants.timeZone],
+  )
+  if (!occurrences || !formatter) return null
   return (
     <div
       role="group"

@@ -7,6 +7,7 @@ import {
   DEFAULT_NON_TEXT_INPUT_TYPES,
   isEditableEventTarget,
   isEditableKeyboardEvent,
+  isImeComposingEvent,
   isRtlElement,
 } from "@/lib/dom-utils"
 
@@ -366,6 +367,48 @@ describe("dom-utils", () => {
         getComputedStyle: () => ({ direction: "ltr" }),
       })
       expect(isRtlElement(el)).toBe(false)
+    })
+  })
+
+  describe("isImeComposingEvent", () => {
+    it("detects IME composition across native events, WebKit keyCode 229, and React synthetic wrappers without DOM globals", () => {
+      expect(isImeComposingEvent(null)).toBe(false)
+      expect(isImeComposingEvent(undefined)).toBe(false)
+      expect(isImeComposingEvent("keydown")).toBe(false)
+      expect(isImeComposingEvent(229)).toBe(false)
+      expect(isImeComposingEvent({})).toBe(false)
+      expect(isImeComposingEvent(Object.create(null))).toBe(false)
+      expect(isImeComposingEvent({ isComposing: false, keyCode: 13 })).toBe(
+        false,
+      )
+      expect(isImeComposingEvent({ isComposing: "yes", keyCode: "229" })).toBe(
+        false,
+      )
+      expect(isImeComposingEvent({ isComposing: true })).toBe(true)
+      expect(isImeComposingEvent({ keyCode: 229 })).toBe(true)
+      expect(
+        isImeComposingEvent({
+          isComposing: false,
+          keyCode: 13,
+          nativeEvent: { isComposing: true, keyCode: 13 },
+        }),
+      ).toBe(true)
+      expect(
+        isImeComposingEvent({
+          isComposing: false,
+          keyCode: 13,
+          nativeEvent: { isComposing: false, keyCode: 229 },
+        }),
+      ).toBe(true)
+      expect(
+        isImeComposingEvent({
+          isComposing: false,
+          keyCode: 13,
+          nativeEvent: null,
+        }),
+      ).toBe(false)
+      const nullProto = Object.assign(Object.create(null), { keyCode: 229 })
+      expect(isImeComposingEvent(nullProto)).toBe(true)
     })
   })
 

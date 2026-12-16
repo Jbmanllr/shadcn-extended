@@ -27,11 +27,7 @@ import {
   DrawerKeyboardShell,
   type DrawerKeyboardShellProps,
 } from "@/components/ui/shadcn-extended/drawer-keyboard-shell"
-import {
-  useMergedRefs,
-  useSyncedFallbackRender,
-  useSyncedRenderElementId,
-} from "@/lib/react-utils"
+import { useMergedRefs, useSyncedRenderElementId } from "@/lib/react-utils"
 import {
   drawerSwipeDirectionToEdge,
   edgeToDrawerSwipeDirection,
@@ -337,11 +333,10 @@ function useDrawerTextProps<TElement extends HTMLElement>({
   ref?: Ref<TElement> | undefined
 }) {
   const {
-    fallbackId,
     syncedId,
+    effectiveRender,
     ref: mergedRef,
-  } = useSyncedRenderElementId<TElement>({ render, id, ref })
-  const effectiveRender = useSyncedFallbackRender(render, fallbackId, syncedId)
+  } = useSyncedRenderElementId({ render, id, ref })
   const resolvedId = render === undefined ? id : syncedId
   const resolvedClassName =
     typeof className === "function" ? className({}) : className

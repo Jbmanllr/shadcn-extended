@@ -1,13 +1,12 @@
 "use client"
 
-import { use } from "react"
+import { createContext, use, useMemo } from "react"
 import { DateFormatter, type CalendarDate } from "@internationalized/date"
 import { useLocale } from "react-aria-components/I18nProvider"
 import type { RangeValue } from "react-aria-components/RangeCalendar"
 
 import {
   RangeCalendarAdapter,
-  DateRulesContext,
   type CalendarViewProps,
   type DateViewProps,
 } from "@/components/ui/shadcn-extended/calendar-adapter"
@@ -71,6 +70,8 @@ function resolveRange({ start, end }: Draft, rules: DateRules) {
   return { value: { start, end } }
 }
 
+const RulesContext = createContext<DateRules>({})
+
 export function DateRangePicker({
   minValue,
   maxValue,
@@ -78,27 +79,33 @@ export function DateRangePicker({
   ...props
 }: DateRangePickerProps) {
   const { locale } = useLocale()
-  const rules = { minValue, maxValue, isDateUnavailable }
-  const formatter = new DateFormatter(props.locale ?? locale, {
-    dateStyle: "medium",
-    timeZone: "UTC",
-  })
+  const resolvedLocale = props.locale ?? locale
+  const rules = useMemo<DateRules>(
+    () => ({ minValue, maxValue, isDateUnavailable }),
+    [isDateUnavailable, maxValue, minValue],
+  )
+  const format = useMemo(() => {
+    const formatter = new DateFormatter(resolvedLocale, {
+      dateStyle: "medium",
+      timeZone: "UTC",
+    })
+    return ({ start, end }: DateRange) =>
+      formatter.formatRange(start.toDate("UTC"), end.toDate("UTC"))
+  }, [resolvedLocale])
   return (
-    <DateRulesContext value={rules}>
+    <RulesContext value={rules}>
       <TemporalPicker<DateRange, Draft>
         {...props}
         slot="date-range-picker"
         toDraft={(value) => value ?? { start: null, end: null }}
         resolve={(draft) => resolveRange(draft, rules)}
-        format={({ start, end }) =>
-          formatter.formatRange(start.toDate("UTC"), end.toDate("UTC"))
-        }
+        format={format}
         serialize={(range) => [
           range?.start.toString() ?? "",
           range?.end.toString() ?? "",
         ]}
       />
-    </DateRulesContext>
+    </RulesContext>
   )
 }
 
@@ -117,7 +124,7 @@ export function DateRangePickerField({
       key={resetKey}
       aria-label={bound === "start" ? "Start date" : "End date"}
       {...props}
-      {...use(DateRulesContext)}
+      {...use(RulesContext)}
       focusKey={`date-${bound}`}
       value={draft[bound]}
       onChange={(date) => setDraft({ ...draft, [bound]: date })}
@@ -139,7 +146,7 @@ export function DateRangePickerCalendar(props: CalendarViewProps) {
     <RangeCalendarAdapter
       key={resetKey}
       {...props}
-      {...use(DateRulesContext)}
+      {...use(RulesContext)}
       value={start && end && start.compare(end) <= 0 ? { start, end } : null}
       onChange={(dates) => setDraft(dates, true)}
       isDisabled={disabled}

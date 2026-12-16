@@ -10,6 +10,7 @@ import { validateManifestDependencySync } from "../../../../scripts/check-regist
 import {
   INTERNAL_UI_ITEMS,
   ROOT_DIR,
+  readRegistryFileSpecifiers,
 } from "../../../../scripts/lib/registry-scan.mjs"
 
 describe(
@@ -30,7 +31,6 @@ describe(
         "dom-utils",
         "input-group",
         "kbd",
-        "picker-value-utils",
         "react-utils",
         "runtime-primitives",
         "separator",
@@ -41,6 +41,7 @@ describe(
         "command",
         "dialog",
         "drawer",
+        "picker-value-utils",
         "sheet",
         "responsive-engine",
         "temporal-picker",
@@ -535,11 +536,10 @@ describe(
       }
     })
 
-    it("registers the exact 7 kept internal UI items in INTERNAL_UI_ITEMS and unconditionally rejects cross-item non-entry internal UI imports", () => {
+    it("registers the exact 6 kept internal UI items in INTERNAL_UI_ITEMS and unconditionally rejects cross-item non-entry internal UI imports", () => {
       const itemsByName = getAssembledRegistryMap()
       expect(Array.from(INTERNAL_UI_ITEMS).sort()).toEqual([
         "calendar-adapter",
-        "date-time-picker-base",
         "nav-indicator-classes",
         "overflow-list",
         "temporal-picker",
@@ -549,6 +549,7 @@ describe(
       for (const retired of [
         "adaptive-picker-overlay",
         "date-picker-base",
+        "date-time-picker-base",
         "drawer-surface",
         "picker-form-field",
         "picker-shell",
@@ -744,16 +745,30 @@ describe(
     )
 
     it("keeps date-time arithmetic independent of UI and calendar rendering", () => {
-      const graph = resolveTransitiveRegistryGraph(
-        "date-time-picker-base",
-        getAssembledRegistryMap(),
-        ROOT_DIR,
-      )
-      expect(graph.found).toBe(true)
-      expect([...graph.registryDependencies]).toEqual([])
-      expect([...graph.transitiveDependencies]).toEqual([
-        "@internationalized/date",
-      ])
+      const itemsByName = getAssembledRegistryMap()
+      expect(itemsByName.has("date-time-picker-base")).toBe(false)
+      const dateTimePickerItem = itemsByName.get("date-time-picker")
+      const dateTimePickerFiles = Array.isArray(dateTimePickerItem?.files)
+        ? dateTimePickerItem.files
+        : []
+      expect(
+        dateTimePickerFiles.some(
+          (file: unknown) =>
+            typeof file === "object" &&
+            file !== null &&
+            "path" in file &&
+            file.path ===
+              "registry/shadcn/ui/pickers/datetime/date-time-picker-base.ts",
+        ),
+      ).toBe(true)
+      expect(
+        readRegistryFileSpecifiers(
+          {
+            path: "registry/shadcn/ui/pickers/datetime/date-time-picker-base.ts",
+          },
+          { rootDir: ROOT_DIR },
+        ),
+      ).toEqual(["@internationalized/date"])
       const calendar = resolveTransitiveRegistryGraph(
         "calendar-adapter",
         getAssembledRegistryMap(),

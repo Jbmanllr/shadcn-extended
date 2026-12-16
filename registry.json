@@ -57,7 +57,7 @@
       "name": "dom-utils",
       "type": "registry:lib",
       "title": "DOM Editable & Direction Utilities",
-      "description": "Zero-dependency pure RSC-safe DOM utility leaf exporting parameterized isEditableEventTarget, isEditableKeyboardEvent (with Shadow DOM composedPath walk), isNavLinkActivation and SSR-safe isRtlElement.",
+      "description": "Zero-dependency pure RSC-safe DOM utility leaf exporting parameterized isEditableEventTarget, isEditableKeyboardEvent (with Shadow DOM composedPath walk), isImeComposingEvent, isNavLinkActivation and SSR-safe isRtlElement.",
       "dependencies": [],
       "registryDependencies": [],
       "files": [
@@ -226,32 +226,6 @@
       "meta": {
         "base": "base",
         "tier": 1
-      }
-    },
-    {
-      "name": "picker-value-utils",
-      "type": "registry:lib",
-      "title": "Picker Value Utilities",
-      "description": "Zero-dependency pure RSC-safe item-shape type guards (hasLabelProp, hasValueProp, isLabeledItemGroup) for CommandPanel.",
-      "dependencies": [],
-      "registryDependencies": [],
-      "files": [
-        {
-          "path": "registry/core/lib/pickers/picker-value-utils.ts",
-          "type": "registry:lib",
-          "target": "@lib/picker-value-utils.ts"
-        }
-      ],
-      "categories": [
-        "picker",
-        "select",
-        "combobox",
-        "command"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency pure RSC-safe item and value helper leaf used by `command-panel` and custom choice pickers.",
-      "meta": {
-        "base": "base",
-        "tier": 2
       }
     },
     {
@@ -1078,7 +1052,6 @@
         "kbd",
         "separator",
         "Jbmanllr/shadcn-extended/dom-utils",
-        "Jbmanllr/shadcn-extended/picker-value-utils",
         "Jbmanllr/shadcn-extended/react-utils",
         "Jbmanllr/shadcn-extended/runtime-primitives"
       ],
@@ -1342,33 +1315,6 @@
       }
     },
     {
-      "name": "date-time-picker-base",
-      "type": "registry:ui",
-      "title": "Date Time Picker Base",
-      "description": "Resolve a local date and time against an IANA zone and instant bounds with @internationalized/date.",
-      "dependencies": [
-        "@internationalized/date"
-      ],
-      "registryDependencies": [],
-      "files": [
-        {
-          "type": "registry:ui",
-          "path": "registry/shadcn/ui/pickers/datetime/date-time-picker-base.ts",
-          "target": "@ui/shadcn-extended/date-time-picker-base.ts"
-        }
-      ],
-      "categories": [
-        "overlay",
-        "picker",
-        "datetime"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal date and time resolution for DateTimePicker.",
-      "meta": {
-        "base": "base",
-        "tier": 2
-      }
-    },
-    {
       "name": "date-time-picker",
       "type": "registry:ui",
       "title": "Date Time Picker",
@@ -1381,7 +1327,6 @@
         "button",
         "Jbmanllr/shadcn-extended/calendar-adapter",
         "Jbmanllr/shadcn-extended/date-field",
-        "Jbmanllr/shadcn-extended/date-time-picker-base",
         "Jbmanllr/shadcn-extended/temporal-picker",
         "Jbmanllr/shadcn-extended/time-picker-base"
       ],
@@ -1390,6 +1335,11 @@
           "path": "registry/shadcn/ui/pickers/datetime/date-time-picker.tsx",
           "type": "registry:ui",
           "target": "@ui/shadcn-extended/date-time-picker.tsx"
+        },
+        {
+          "path": "registry/shadcn/ui/pickers/datetime/date-time-picker-base.ts",
+          "type": "registry:ui",
+          "target": "@ui/shadcn-extended/date-time-picker-base.ts"
         }
       ],
       "categories": [

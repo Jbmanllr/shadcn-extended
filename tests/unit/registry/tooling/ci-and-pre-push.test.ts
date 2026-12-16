@@ -780,7 +780,6 @@ describe.concurrent(
           "time-picker",
           "temporal-picker",
           "time-range-picker",
-          "date-time-picker-base",
           "date-time-picker",
         ] as const
 

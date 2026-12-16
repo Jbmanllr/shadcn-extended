@@ -15,8 +15,9 @@ import {
   TimeFieldControl,
   timeFormatter,
   TimeOptions,
-  type TimeOptionsProps,
+  type TimeOptionsViewProps,
   type TimeRules,
+  type TimeViewProps,
 } from "@/components/ui/shadcn-extended/time-picker-base"
 
 export {
@@ -52,6 +53,7 @@ export function TimePicker({
   ...props
 }: TimePickerProps) {
   const { locale } = useLocale()
+  const resolvedLocale = props.locale ?? locale
   const rules = useMemo(
     () => ({
       minValue,
@@ -62,6 +64,10 @@ export function TimePicker({
       hourCycle,
     }),
     [granularity, hourCycle, isTimeUnavailable, maxValue, minValue, minuteStep],
+  )
+  const format = useMemo(
+    () => timeFormatter({ granularity, hourCycle }, resolvedLocale),
+    [granularity, hourCycle, resolvedLocale],
   )
   return (
     <RulesContext value={rules}>
@@ -74,7 +80,7 @@ export function TimePicker({
             ? { value }
             : { value: null, error: "Choose an available time." }
         }
-        format={timeFormatter(rules, props.locale ?? locale)}
+        format={format}
         serialize={(value) => value?.toString() ?? ""}
       />
     </RulesContext>
@@ -96,23 +102,14 @@ function useTimeControl() {
   }
 }
 
-export type TimePickerFieldProps = Pick<
-  TimeOptionsProps,
-  | "aria-label"
-  | "aria-labelledby"
-  | "aria-describedby"
-  | "className"
-  | "focusKey"
->
+export type TimePickerFieldProps = TimeViewProps
 
 export function TimePickerField(props: TimePickerFieldProps) {
   const { resetKey, ...control } = useTimeControl()
   return <TimeFieldControl key={resetKey} {...control} {...props} />
 }
 
-export interface TimePickerOptionsProps extends TimePickerFieldProps {
-  items?: readonly Time[]
-}
+export type TimePickerOptionsProps = TimeOptionsViewProps
 
 function Options({
   layout,

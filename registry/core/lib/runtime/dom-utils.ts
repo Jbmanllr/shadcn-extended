@@ -300,3 +300,30 @@ export function isNavLinkActivation(
     event.currentTarget.getAttribute("target") !== "_blank"
   )
 }
+
+function hasImeCompositionSignal(value: unknown): boolean {
+  if (typeof value !== "object" || value === null) {
+    return false
+  }
+  return (
+    ("isComposing" in value && value.isComposing === true) ||
+    ("keyCode" in value && value.keyCode === 229)
+  )
+}
+
+/**
+ * Returns whether a native DOM event or React synthetic event occurred during
+ * active IME composition, including Safari/WebKit's `keyCode === 229` signal.
+ * Safe in pure Node tests without DOM globals.
+ */
+export function isImeComposingEvent(event: unknown): boolean {
+  if (hasImeCompositionSignal(event)) {
+    return true
+  }
+  return (
+    typeof event === "object" &&
+    event !== null &&
+    "nativeEvent" in event &&
+    hasImeCompositionSignal(event.nativeEvent)
+  )
+}

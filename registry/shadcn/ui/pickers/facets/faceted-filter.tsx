@@ -102,9 +102,9 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import { Separator } from "@/components/ui/separator"
+import { isImeComposingEvent } from "@/lib/dom-utils"
 import {
   useIsomorphicLayoutEffect,
-  useSyncedFallbackRender,
   useSyncedRenderElementId,
 } from "@/lib/react-utils"
 import {
@@ -374,16 +374,6 @@ function useFacetedFilterModeValueChange(props: FacetedFilterModeChangeProps) {
   )
 }
 
-function isImeDismissEvent(event: unknown): boolean {
-  if (event === null || typeof event !== "object") {
-    return false
-  }
-  return (
-    ("isComposing" in event && event.isComposing === true) ||
-    ("keyCode" in event && event.keyCode === 229)
-  )
-}
-
 /**
  * Standalone, non-responsive Popover faceted filter built on host `Popover`
  * and `<Combobox.Root multiple inline open>` with zero responsive/Drawer/Sheet/
@@ -434,7 +424,7 @@ export function FacetedFilter<
       if (
         !nextOpen &&
         details.reason === "escape-key" &&
-        isImeDismissEvent(details.event)
+        isImeComposingEvent(details.event)
       ) {
         details.cancel()
         return
@@ -520,7 +510,6 @@ function FacetedFilterInlinePanel({
     ariaLabelledBy: ariaLabelledByProp ?? titleId ?? undefined,
     hasTitle: false,
     title: state.title,
-    name: undefined,
   })
 
   return (
@@ -663,7 +652,7 @@ export function FacetedFilterTriggerClear({
   const facetLabel =
     typeof state.title === "string" && state.title.length > 0
       ? state.title
-      : (state.name ?? "filter")
+      : "filter"
   const resolvedAriaLabel =
     ariaLabelProp ?? (children == null ? `Clear ${facetLabel}` : undefined)
 
@@ -846,7 +835,7 @@ export function FacetedFilterTrigger({
       ) : (
         PLUS_CIRCLE_ICON
       )}
-      <span>{state.title ?? state.name ?? "Filter"}</span>
+      <span>{state.title ?? "Filter"}</span>
       <FacetedFilterTriggerBadges
         maxBadges={maxBadges}
         formatCount={formatCount}
@@ -922,7 +911,6 @@ export function FacetedFilterContent({
     ariaLabelledBy: ariaLabelledByProp,
     hasTitle,
     title: state.title,
-    name: state.name,
   })
 
   return (
@@ -977,170 +965,135 @@ export function FacetedFilterHeader({
 const EMPTY_INLINE_TEXT_STATE: Record<string, never> = Object.freeze({})
 
 export type FacetedFilterTitleProps = PopoverPrimitive.Title.Props
+export type FacetedFilterDescriptionProps = PopoverPrimitive.Description.Props
 
-function resolveEmptyPopoverTextClassName<TState extends object>(
-  className: string | ((state: TState) => string | undefined) | undefined,
+function resolveEmptyPopoverTextClassName(
+  className:
+    string | ((state: Record<string, never>) => string | undefined) | undefined,
 ): string | undefined {
   return typeof className === "function"
-    ? className(EMPTY_INLINE_TEXT_STATE as TState)
+    ? className(EMPTY_INLINE_TEXT_STATE)
     : className
 }
 
-function FacetedFilterInlineTitle({
+type FacetedFilterInlineTextProps =
+  | (FacetedFilterTitleProps & {
+      readonly kind: "title"
+      readonly id: string
+    })
+  | (FacetedFilterDescriptionProps & {
+      readonly kind: "description"
+      readonly id: string
+    })
+
+function FacetedFilterInlineText({
+  kind,
   id,
   className,
   style,
   render,
   ref,
   ...props
-}: FacetedFilterTitleProps & { readonly id: string }) {
+}: FacetedFilterInlineTextProps) {
+  const isTitle = kind === "title"
   const resolvedClassName = resolveEmptyPopoverTextClassName(className)
   const resolvedStyle =
     typeof style === "function" ? style(EMPTY_INLINE_TEXT_STATE) : style
 
+  const baseProps = {
+    id,
+    className: cn(
+      isTitle ? "font-medium" : "text-muted-foreground",
+      resolvedClassName,
+    ),
+    ...(resolvedStyle !== undefined ? { style: resolvedStyle } : {}),
+  }
+
   return useRender({
-    defaultTagName: "h2",
+    defaultTagName: isTitle ? "h2" : "p",
     render,
     ref,
     state: EMPTY_INLINE_TEXT_STATE,
     props: {
-      "data-slot": "faceted-filter-title",
-      "data-faceted-filter-part": "title",
-      ...mergeProps<"h2">(
-        {
-          id,
-          className: cn("font-medium", resolvedClassName),
-          ...(resolvedStyle !== undefined ? { style: resolvedStyle } : {}),
-        },
-        props,
-      ),
+      "data-slot": isTitle
+        ? "faceted-filter-title"
+        : "faceted-filter-description",
+      "data-faceted-filter-part": kind,
+      ...(isTitle
+        ? mergeProps<"h2">(baseProps, props)
+        : mergeProps<"p">(baseProps, props)),
     },
   })
 }
 
-export function FacetedFilterTitle({
+type FacetedFilterTextProps =
+  | (FacetedFilterTitleProps & {
+      readonly kind: "title"
+      readonly registerTitle: (id?: string) => () => void
+    })
+  | (FacetedFilterDescriptionProps & {
+      readonly kind: "description"
+      readonly registerTitle: undefined
+    })
+
+function FacetedFilterText({
+  kind,
+  registerTitle,
   id: idProp,
   className,
   render,
   ref,
   ...props
-}: FacetedFilterTitleProps) {
+}: FacetedFilterTextProps) {
+  const isTitle = kind === "title"
   const meta = useFacetedFilterMeta()
-  const { registerTitle } = useFacetedFilterActions()
   const isInline = meta.surface === "inline"
   const {
     fallbackId,
     syncedId,
+    effectiveRender,
     ref: mergedRef,
-  } = useSyncedRenderElementId<HTMLHeadingElement>({
+  } = useSyncedRenderElementId({
     render,
     id: idProp,
     ref,
+    ready: isTitle || !isInline,
   })
-  const effectiveRender = useSyncedFallbackRender(render, fallbackId, syncedId)
 
   useIsomorphicLayoutEffect(
-    () => registerTitle(syncedId),
+    () => registerTitle?.(syncedId),
     [registerTitle, syncedId],
   )
 
   if (isInline) {
     return (
-      <FacetedFilterInlineTitle
+      <FacetedFilterInlineText
+        {...props}
         ref={mergedRef}
         id={fallbackId}
         className={className}
         render={render}
-        {...props}
+        kind={kind}
       />
     )
   }
 
   const resolvedClassName = resolveEmptyPopoverTextClassName(className)
-  const titleClassProps =
+  const textClassProps =
     resolvedClassName !== undefined ? { className: resolvedClassName } : {}
 
-  return (
-    <PopoverTitle
-      ref={mergedRef}
-      id={syncedId}
-      data-faceted-filter-part="title"
-      render={effectiveRender}
-      {...props}
-      {...titleClassProps}
-    />
-  )
-}
-
-export type FacetedFilterDescriptionProps = PopoverPrimitive.Description.Props
-
-function FacetedFilterInlineDescription({
-  id,
-  className,
-  style,
-  render,
-  ref,
-  ...props
-}: FacetedFilterDescriptionProps & { readonly id: string }) {
-  const resolvedClassName = resolveEmptyPopoverTextClassName(className)
-  const resolvedStyle =
-    typeof style === "function" ? style(EMPTY_INLINE_TEXT_STATE) : style
-
-  return useRender({
-    defaultTagName: "p",
-    render,
-    ref,
-    state: EMPTY_INLINE_TEXT_STATE,
-    props: {
-      "data-slot": "faceted-filter-description",
-      "data-faceted-filter-part": "description",
-      ...mergeProps<"p">(
-        {
-          id,
-          className: cn("text-muted-foreground", resolvedClassName),
-          ...(resolvedStyle !== undefined ? { style: resolvedStyle } : {}),
-        },
-        props,
-      ),
-    },
-  })
-}
-
-export function FacetedFilterDescription({
-  id: idProp,
-  className,
-  render,
-  ref,
-  ...props
-}: FacetedFilterDescriptionProps) {
-  const meta = useFacetedFilterMeta()
-  const isInline = meta.surface === "inline"
-  const {
-    fallbackId,
-    syncedId,
-    ref: mergedRef,
-  } = useSyncedRenderElementId<HTMLParagraphElement>({
-    render,
-    id: idProp,
-    ref,
-    ready: !isInline,
-  })
-  const effectiveRender = useSyncedFallbackRender(render, fallbackId, syncedId)
-
-  if (isInline) {
+  if (isTitle) {
     return (
-      <FacetedFilterInlineDescription
+      <PopoverTitle
         ref={mergedRef}
-        id={fallbackId}
-        className={className}
-        render={render}
+        id={syncedId}
+        data-faceted-filter-part="title"
+        render={effectiveRender}
         {...props}
+        {...textClassProps}
       />
     )
   }
-  const resolvedClassName = resolveEmptyPopoverTextClassName(className)
-  const descriptionClassProps =
-    resolvedClassName !== undefined ? { className: resolvedClassName } : {}
 
   return (
     <PopoverDescription
@@ -1149,7 +1102,24 @@ export function FacetedFilterDescription({
       data-faceted-filter-part="description"
       render={effectiveRender}
       {...props}
-      {...descriptionClassProps}
+      {...textClassProps}
+    />
+  )
+}
+
+export function FacetedFilterTitle(props: FacetedFilterTitleProps) {
+  const { registerTitle } = useFacetedFilterActions()
+  return (
+    <FacetedFilterText {...props} kind="title" registerTitle={registerTitle} />
+  )
+}
+
+export function FacetedFilterDescription(props: FacetedFilterDescriptionProps) {
+  return (
+    <FacetedFilterText
+      {...props}
+      kind="description"
+      registerTitle={undefined}
     />
   )
 }
@@ -1167,8 +1137,6 @@ export function FacetedFilterClose(props: FacetedFilterCloseProps) {
   }
   return <PopoverPrimitive.Close data-faceted-filter-part="close" {...props} />
 }
-
-const DEFAULT_VIRTUAL_ITEM_HEIGHT = 32
 
 /**
  * Returns the internally filtered flat or grouped items from the active
@@ -1231,7 +1199,7 @@ export function useFacetedFilterVirtualSync<
     scrollToOffset,
     lastRenderedLeafIndex,
     pageSize,
-    estimateItemHeight = DEFAULT_VIRTUAL_ITEM_HEIGHT,
+    estimateItemHeight,
   } = options
 
   const queryState = useFacetedFilterQueryState()

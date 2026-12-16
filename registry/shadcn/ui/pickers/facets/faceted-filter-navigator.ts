@@ -1,21 +1,54 @@
 import type { RefObject } from "react"
 
-import {
-  findCyclicTypeaheadMatchIndex,
-  type FacetedFilterHighlightListener,
-  type FacetedFilterHighlightListenerMeta,
-  type FacetedFilterVirtualScrollAlign,
-  type FacetedFilterVirtualWindowSnapshot,
-} from "@/components/ui/shadcn-extended/faceted-filter-model"
-import type {
-  FacetHighlightDetails,
-  FacetHighlightReason,
-  FacetOption,
-} from "@/lib/facet-items"
+import type { FacetedFilterVirtualScrollAlign } from "@/components/ui/shadcn-extended/faceted-filter-model"
+import type { FacetHighlightDetails, FacetOption } from "@/lib/facet-items"
 
 const MAX_ACTIVE_INDEX_SYNC_FRAMES = 4
 const DEFAULT_VIRTUAL_ITEM_HEIGHT = 32
 const DEFAULT_VIRTUAL_PAGE_SIZE = 10
+const TYPEAHEAD_RESET_MS = 500
+
+interface FacetedFilterHighlightListenerMeta {
+  readonly suppressAutoScroll?: boolean | undefined
+}
+
+interface FacetedFilterHighlightListener {
+  (
+    value: string | undefined,
+    details: FacetHighlightDetails,
+    meta?: FacetedFilterHighlightListenerMeta,
+  ): void
+}
+
+interface FacetedFilterVirtualWindowSnapshot {
+  readonly lastRenderedLeafIndex: number
+  readonly leafCount: number
+}
+
+function findCyclicTypeaheadMatchIndex<T>(
+  items: readonly T[],
+  currentIndex: number,
+  query: string,
+  getLabel: (item: T) => string,
+  startsWith: (label: string, query: string) => boolean,
+): number {
+  if (items.length === 0) {
+    return -1
+  }
+  const startIndex =
+    query.length === 1 && currentIndex >= 0
+      ? (currentIndex + 1) % items.length
+      : Math.max(0, currentIndex)
+
+  for (let offset = 0; offset < items.length; offset += 1) {
+    const candidateIndex = (startIndex + offset) % items.length
+    const candidate = items[candidateIndex]
+    if (candidate !== undefined && startsWith(getLabel(candidate), query)) {
+      return candidateIndex
+    }
+  }
+  return -1
+}
 
 function noop(): void {}
 
@@ -173,30 +206,23 @@ function resolveOptionElement(
   return { element, isIndexedOrVirtual }
 }
 
-export interface FacetedFilterVirtualAdapter {
+interface FacetedFilterVirtualAdapter {
   readonly getLeafItems: () => readonly FacetOption<string>[]
   readonly getLeafCount: () => number
   readonly getInputValue: () => string
   readonly getPageSize: () => number | undefined
-  readonly getEstimateItemHeight: () => number
+  readonly getEstimateItemHeight: () => number | undefined
   readonly scrollToIndex: (
     leafIndex: number,
     align?: FacetedFilterVirtualScrollAlign,
   ) => void
 }
 
-export interface FacetedFilterJumpOptions {
+interface FacetedFilterJumpOptions {
   readonly align?: FacetedFilterVirtualScrollAlign | undefined
-  readonly reason?: FacetHighlightReason | undefined
-  readonly suppressAutoScroll?: boolean | undefined
   readonly exactIndex?: boolean | undefined
   readonly deferToNextFrame?: boolean | undefined
   readonly retryScroll?: boolean | undefined
-}
-
-export interface FacetedFilterFocusFallbackOptions {
-  readonly respectInputSlot?: boolean | undefined
-  readonly requireNonEmptyList?: boolean | undefined
 }
 
 export interface FacetedFilterNavigator {
@@ -210,9 +236,7 @@ export interface FacetedFilterNavigator {
   readonly guardInlineItemScroll: (node: HTMLElement) => () => void
   readonly getInitialFocusTarget: () => HTMLElement | null
   readonly focusInput: () => void
-  readonly focusFallbackTarget: (
-    options?: FacetedFilterFocusFallbackOptions,
-  ) => void
+  readonly focusFallbackTarget: () => void
   readonly isProgrammaticHighlightSync: () => boolean
   readonly setOnItemHighlighted: (
     handler:
@@ -234,8 +258,9 @@ export interface FacetedFilterNavigator {
     event: KeyboardEvent,
     source: "input" | "list",
   ) => boolean
-  readonly handleSearchlessTypeahead: (
-    query: string,
+  readonly isTypeaheadActive: () => boolean
+  readonly handleTypeaheadKey: (
+    key: string,
     startsWith: (label: string, prefix: string) => boolean,
   ) => boolean
   readonly attachVirtualAdapter: (
@@ -250,9 +275,10 @@ export interface FacetedFilterNavigator {
   ) => () => void
   readonly getLastVirtualWindow: () => FacetedFilterVirtualWindowSnapshot | null
   readonly cancelPendingJump: () => void
+  readonly dispose: () => void
 }
 
-export interface CreateFacetedFilterNavigatorOptions {
+interface CreateFacetedFilterNavigatorOptions {
   readonly hasRegisteredInput: () => boolean
 }
 
@@ -275,17 +301,32 @@ export function createFacetedFilterNavigator({
 
   let activeIndex = -1
   let programmaticHighlight: {
-    readonly reason: FacetHighlightReason
+    readonly reason: "keyboard"
     readonly suppressAutoScroll: boolean
   } | null = null
   let virtualAdapter: FacetedFilterVirtualAdapter | null = null
   let virtualAdapterGeneration = 0
   let lastVirtualWindow: FacetedFilterVirtualWindowSnapshot | null = null
   let cancelActiveJump: (() => void) | null = null
+  let typeaheadBuffer = ""
+  let typeaheadTimer: ReturnType<typeof setTimeout> | null = null
 
   function cancelPendingJump(): void {
     cancelActiveJump?.()
     cancelActiveJump = null
+  }
+
+  function clearTypeahead(): void {
+    typeaheadBuffer = ""
+    if (typeaheadTimer !== null) {
+      clearTimeout(typeaheadTimer)
+      typeaheadTimer = null
+    }
+  }
+
+  function dispose(): void {
+    cancelPendingJump()
+    clearTypeahead()
   }
 
   function getScrollElement(): HTMLDivElement | null {
@@ -337,7 +378,6 @@ export function createFacetedFilterNavigator({
   function syncActiveIndex(
     targetIndex: number,
     options?: {
-      readonly reason?: FacetHighlightReason | undefined
       readonly suppressAutoScroll?: boolean | undefined
       readonly exactIndex?: boolean | undefined
     },
@@ -355,20 +395,17 @@ export function createFacetedFilterNavigator({
       return false
     }
 
-    const desiredReason = options?.reason ?? "keyboard"
     const suppressAutoScroll = options?.suppressAutoScroll ?? true
-    if (desiredReason === "keyboard") {
-      const keyHost = inputEl ?? listEl
-      keyHost.dispatchEvent(
-        new KeyboardEvent("keydown", {
-          key: "Shift",
-          bubbles: true,
-          cancelable: true,
-        }),
-      )
-    }
+    const keyHost = inputEl ?? listEl
+    keyHost.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Shift",
+        bubbles: true,
+        cancelable: true,
+      }),
+    )
     programmaticHighlight = {
-      reason: desiredReason,
+      reason: "keyboard",
       suppressAutoScroll,
     }
     try {
@@ -419,8 +456,6 @@ export function createFacetedFilterNavigator({
     }
 
     const align = options?.align ?? "auto"
-    const reason = options?.reason ?? "keyboard"
-    const suppressAutoScroll = options?.suppressAutoScroll ?? true
     const exactIndex = options?.exactIndex ?? virtualAdapter !== null
     const deferToNextFrame = options?.deferToNextFrame ?? false
     const retryScroll = options?.retryScroll ?? false
@@ -429,11 +464,7 @@ export function createFacetedFilterNavigator({
     cancelPendingJump()
 
     const cleanup = scheduleFacetSyncFrames(() => {
-      const synced = syncActiveIndex(targetIndex, {
-        reason,
-        suppressAutoScroll,
-        exactIndex,
-      })
+      const synced = syncActiveIndex(targetIndex, { exactIndex })
       if (!synced && retryScroll) {
         scrollToLeafIndex(targetIndex, align)
       }
@@ -456,6 +487,10 @@ export function createFacetedFilterNavigator({
     },
     attachList(element) {
       listEl = element
+      if (element === null) {
+        cancelPendingJump()
+        clearTypeahead()
+      }
     },
     attachScrollContainer(element) {
       if (scrollContainerRef.current === element) {
@@ -490,31 +525,19 @@ export function createFacetedFilterNavigator({
         inputEl.focus()
       }
     },
-    focusFallbackTarget(options) {
-      let target: HTMLElement | null
-      if (options?.respectInputSlot) {
-        const hasInput = hasRegisteredInput()
-        if (options.requireNonEmptyList) {
-          const connectedInput =
-            inputEl !== null && inputEl.isConnected ? inputEl : null
-          const nonEmptyList =
-            listEl !== null &&
-            listEl.isConnected &&
-            !listEl.hasAttribute("data-empty")
-              ? listEl
-              : null
-          target = hasInput
-            ? (connectedInput ?? nonEmptyList)
-            : (nonEmptyList ?? connectedInput)
-        } else {
-          target = hasInput ? (inputEl ?? listEl) : (listEl ?? inputEl)
-        }
-      } else {
-        target = inputEl ?? listEl
-      }
-      if (target !== null && target.isConnected) {
-        target.focus()
-      }
+    focusFallbackTarget() {
+      const connectedInput =
+        inputEl !== null && inputEl.isConnected ? inputEl : null
+      const nonEmptyList =
+        listEl !== null &&
+        listEl.isConnected &&
+        !listEl.hasAttribute("data-empty")
+          ? listEl
+          : null
+      const target = hasRegisteredInput()
+        ? (connectedInput ?? nonEmptyList)
+        : (nonEmptyList ?? connectedInput)
+      target?.focus()
     },
     isProgrammaticHighlightSync() {
       return programmaticHighlight !== null
@@ -590,6 +613,8 @@ export function createFacetedFilterNavigator({
           const viewportHeight = scrollContainerRef.current?.clientHeight ?? 0
           const configuredHeight = adapter.getEstimateItemHeight()
           const itemHeight =
+            configuredHeight !== undefined &&
+            Number.isFinite(configuredHeight) &&
             configuredHeight > 0
               ? configuredHeight
               : DEFAULT_VIRTUAL_ITEM_HEIGHT
@@ -609,7 +634,6 @@ export function createFacetedFilterNavigator({
 
         jumpToLeafIndex(targetIndex, {
           align: event.key === "PageDown" ? "end" : "start",
-          reason: "keyboard",
           exactIndex: true,
         })
         return true
@@ -623,7 +647,6 @@ export function createFacetedFilterNavigator({
         const targetIndex = event.key === "Home" ? 0 : total - 1
         jumpToLeafIndex(targetIndex, {
           align: event.key === "Home" ? "start" : "end",
-          reason: "keyboard",
           exactIndex: true,
         })
         return true
@@ -631,8 +654,33 @@ export function createFacetedFilterNavigator({
 
       return false
     },
-    handleSearchlessTypeahead(query, startsWith) {
+    isTypeaheadActive() {
+      return typeaheadBuffer.length > 0
+    },
+    handleTypeaheadKey(key, startsWith) {
+      if (
+        hasRegisteredInput() ||
+        key.length !== 1 ||
+        (key === " " && typeaheadBuffer.length === 0)
+      ) {
+        return false
+      }
+
       const adapter = virtualAdapter
+      if (adapter === null && listEl === null) {
+        return false
+      }
+
+      const nextBuffer = typeaheadBuffer + key
+      typeaheadBuffer = nextBuffer
+      if (typeaheadTimer !== null) {
+        clearTimeout(typeaheadTimer)
+      }
+      typeaheadTimer = setTimeout(() => {
+        typeaheadBuffer = ""
+        typeaheadTimer = null
+      }, TYPEAHEAD_RESET_MS)
+
       if (adapter !== null) {
         const items = adapter.getLeafItems()
         if (items.length === 0) {
@@ -641,14 +689,13 @@ export function createFacetedFilterNavigator({
         const matchIndex = findCyclicTypeaheadMatchIndex(
           items,
           activeIndex,
-          query,
+          nextBuffer,
           (candidate) => candidate.label,
           startsWith,
         )
         if (matchIndex !== -1) {
           jumpToLeafIndex(matchIndex, {
             align: "auto",
-            reason: "keyboard",
             exactIndex: true,
           })
         }
@@ -656,13 +703,13 @@ export function createFacetedFilterNavigator({
       }
 
       if (listEl === null) {
-        return false
+        return true
       }
       const options = Array.from(
         listEl.querySelectorAll<HTMLElement>('[role="option"]'),
       )
       if (options.length === 0) {
-        return false
+        return true
       }
 
       const currentIndex = options.findIndex((el) =>
@@ -671,7 +718,7 @@ export function createFacetedFilterNavigator({
       const matchIndex = findCyclicTypeaheadMatchIndex(
         options,
         currentIndex,
-        query,
+        nextBuffer,
         (candidate) =>
           candidate.getAttribute("data-label") ??
           candidate.textContent?.trim() ??
@@ -679,7 +726,7 @@ export function createFacetedFilterNavigator({
         startsWith,
       )
       if (matchIndex === -1) {
-        return false
+        return true
       }
 
       const matchedOption = options[matchIndex]
@@ -689,7 +736,6 @@ export function createFacetedFilterNavigator({
           ? Number(indexAttr)
           : matchIndex
       syncActiveIndex(targetIndex, {
-        reason: "keyboard",
         suppressAutoScroll: false,
       })
       if (matchedOption !== undefined) {
@@ -698,11 +744,13 @@ export function createFacetedFilterNavigator({
       return true
     },
     attachVirtualAdapter(adapter) {
+      clearTypeahead()
       virtualAdapterGeneration += 1
       virtualAdapter = adapter
       return () => {
         if (virtualAdapter === adapter) {
           cancelPendingJump()
+          clearTypeahead()
           virtualAdapter = null
           virtualAdapterGeneration += 1
         }
@@ -728,5 +776,6 @@ export function createFacetedFilterNavigator({
       return lastVirtualWindow
     },
     cancelPendingJump,
+    dispose,
   }
 }

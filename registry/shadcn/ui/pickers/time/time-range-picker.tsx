@@ -16,8 +16,9 @@ import {
   TimeFieldControl,
   timeFormatter,
   TimeOptions,
-  type TimeOptionsProps,
+  type TimeOptionsViewProps,
   type TimeRules,
+  type TimeViewProps,
 } from "@/components/ui/shadcn-extended/time-picker-base"
 
 export {
@@ -75,7 +76,7 @@ function durationError({ start, end }: TimeRange, rules: RangeRules) {
     return "Choose a shorter time range."
 }
 
-export function resolveTimeRange({ start, end }: Draft, rules: RangeRules) {
+function resolveTimeRange({ start, end }: Draft, rules: RangeRules) {
   if (!start && !end) return { value: null }
   if (!start || !end)
     return {
@@ -105,6 +106,7 @@ export function TimeRangePicker({
   ...props
 }: TimeRangePickerProps) {
   const { locale } = useLocale()
+  const resolvedLocale = props.locale ?? locale
   const rules = useMemo(
     () => ({
       minValue,
@@ -129,7 +131,11 @@ export function TimeRangePicker({
       minuteStep,
     ],
   )
-  const format = timeFormatter(rules, props.locale ?? locale)
+  const format = useMemo(() => {
+    const formatTime = timeFormatter({ granularity, hourCycle }, resolvedLocale)
+    return ({ start, end }: TimeRange) =>
+      `${formatTime(start)} – ${formatTime(end)}${end.compare(start) < 0 ? " (+1d)" : ""}`
+  }, [granularity, hourCycle, resolvedLocale])
   return (
     <RulesContext value={rules}>
       <TemporalPicker<TimeRange, Draft>
@@ -137,9 +143,7 @@ export function TimeRangePicker({
         slot="time-range-picker"
         toDraft={(range) => range ?? { start: null, end: null }}
         resolve={(draft) => resolveTimeRange(draft, rules)}
-        format={({ start, end }) =>
-          `${format(start)} – ${format(end)}${end.compare(start) < 0 ? " (+1d)" : ""}`
-        }
+        format={format}
         serialize={(range) => [
           range?.start.toString() ?? "",
           range?.end.toString() ?? "",
@@ -149,14 +153,7 @@ export function TimeRangePicker({
   )
 }
 
-export interface TimeRangePickerFieldProps extends Pick<
-  TimeOptionsProps,
-  | "aria-label"
-  | "aria-labelledby"
-  | "aria-describedby"
-  | "className"
-  | "focusKey"
-> {
+export interface TimeRangePickerFieldProps extends TimeViewProps {
   bound: keyof TimeRange
 }
 
@@ -196,8 +193,8 @@ export function TimeRangePickerField({
   return <TimeFieldControl key={resetKey} {...control} {...props} />
 }
 
-export interface TimeRangePickerOptionsProps extends TimeRangePickerFieldProps {
-  items?: readonly Time[]
+export interface TimeRangePickerOptionsProps extends TimeOptionsViewProps {
+  bound: keyof TimeRange
 }
 
 function Options({

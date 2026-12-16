@@ -1,6 +1,6 @@
 "use client"
 
-import type { AriaAttributes } from "react"
+import { useMemo, type AriaAttributes } from "react"
 import {
   CalendarDate,
   DateFormatter,
@@ -20,6 +20,18 @@ import {
 
 export { elapsedTime, isTimeAllowed, type TimeRules }
 
+export interface TimeViewProps extends Pick<
+  AriaAttributes,
+  "aria-label" | "aria-labelledby" | "aria-describedby"
+> {
+  className?: string
+  focusKey?: string
+}
+
+export interface TimeOptionsViewProps extends TimeViewProps {
+  items?: readonly Time[]
+}
+
 interface TimeControlProps extends AriaAttributes, TimeRules {
   value: Time | null
   onChange: (time: Time | null) => void
@@ -31,7 +43,7 @@ interface TimeControlProps extends AriaAttributes, TimeRules {
   isInvalid?: boolean
 }
 
-export interface TimeOptionsProps extends TimeControlProps {
+interface TimeOptionsProps extends TimeControlProps {
   layout?: "grid" | "stack"
   items?: readonly Time[]
 }
@@ -118,7 +130,10 @@ export function TimeOptions({
   ...aria
 }: TimeOptionsProps) {
   const { locale } = useLocale()
-  const format = timeFormatter({ hourCycle, granularity }, locale)
+  const format = useMemo(
+    () => timeFormatter({ hourCycle, granularity }, locale),
+    [granularity, hourCycle, locale],
+  )
   const rules = {
     minValue,
     maxValue,
@@ -126,7 +141,10 @@ export function TimeOptions({
     isTimeUnavailable,
     granularity,
   }
-  const times = items ?? timeOptions(rules)
+  const times = useMemo(
+    () => items ?? timeOptions({ minValue, maxValue, granularity, minuteStep }),
+    [granularity, items, maxValue, minValue, minuteStep],
+  )
   return (
     <ListBox
       {...aria}

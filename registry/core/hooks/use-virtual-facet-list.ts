@@ -117,6 +117,28 @@ function normalizeOverscan(overscan: number | undefined): number {
   return Math.max(0, Math.floor(overscan))
 }
 
+function observeOptionSampleHeight(
+  option: HTMLElement,
+  initialHeight: number,
+  onHeightChange: (nextHeight: number) => void,
+): ResizeObserver | undefined {
+  let measured = initialHeight
+  const measure = () => {
+    const size = option.offsetHeight
+    if (size > 0 && size !== measured) {
+      measured = size
+      onHeightChange(size)
+    }
+  }
+  const observer =
+    typeof ResizeObserver === "undefined"
+      ? undefined
+      : new ResizeObserver(measure)
+  measure()
+  observer?.observe(option)
+  return observer
+}
+
 // Facet options share a height. Measure a single option so touch targets are
 // reflected in the whole list, including rows that have never been mounted.
 function useOptionHeight(
@@ -143,21 +165,8 @@ function useOptionHeight(
     sample.current = null
     const option = viewport.querySelector<HTMLElement>('[role="option"]')
     if (!option) return
-    let measured = height
-    const measure = () => {
-      const size = option.offsetHeight
-      if (size > 0 && size !== measured) {
-        measured = size
-        setHeight(size)
-      }
-    }
-    const observer =
-      typeof ResizeObserver === "undefined"
-        ? undefined
-        : new ResizeObserver(measure)
+    const observer = observeOptionSampleHeight(option, height, setHeight)
     sample.current = { option, observer }
-    measure()
-    observer?.observe(option)
   })
   return normalizePositiveHeight(estimate, height, "estimateItemHeight")
 }

@@ -43,46 +43,48 @@ afterEach(() => {
 })
 
 describe("useVirtualFacetList SSR and imperative scroll contract", () => {
-  function VirtualFacetProbe({
-    options,
-    onResult,
-  }: {
-    readonly options: UseVirtualFacetListOptions<FacetOption<string>>
-    readonly onResult?: (
-      result: UseVirtualFacetListResult<FacetOption<string>>,
-    ) => void
-  }) {
-    const result = useVirtualFacetList(options)
-    expectTypeOf(result.virtualRows).items.toEqualTypeOf<
-      VirtualFacetRowEntry<FacetOption<string>>
-    >()
-    expectTypeOf(result.scrollToIndex)
-      .parameter(1)
-      .toEqualTypeOf<VirtualFacetAlign | undefined>()
-    onResult?.(result)
+  function renderVirtualFacetSsr(
+    options: UseVirtualFacetListOptions<FacetOption<string>>,
+  ): {
+    readonly html: string
+    readonly result: UseVirtualFacetListResult<FacetOption<string>>
+  } {
+    let captured: UseVirtualFacetListResult<FacetOption<string>> | undefined
+    function VirtualFacetProbe() {
+      const result = useVirtualFacetList(options)
+      expectTypeOf(result.virtualRows).items.toEqualTypeOf<
+        VirtualFacetRowEntry<FacetOption<string>>
+      >()
+      expectTypeOf(result.scrollToIndex)
+        .parameter(1)
+        .toEqualTypeOf<VirtualFacetAlign | undefined>()
+      captured = result
 
-    return (
-      <div
-        data-total-size={result.totalSize}
-        data-leaf-count={result.model.leafCount}
-        data-row-count={result.virtualRows.length}
-        data-last-leaf={result.lastRenderedLeafIndex}
-        data-grouped={String(result.model.isGrouped)}
-      >
-        {result.virtualRows.map((entry) => (
-          <div
-            key={entry.key}
-            data-key={entry.key}
-            data-start={entry.start}
-            data-size={entry.size}
-          >
-            {entry.row.kind === "group"
-              ? String(entry.row.label ?? "")
-              : entry.row.item.label}
-          </div>
-        ))}
-      </div>
-    )
+      return (
+        <div
+          data-total-size={result.totalSize}
+          data-leaf-count={result.model.leafCount}
+          data-row-count={result.virtualRows.length}
+          data-last-leaf={result.lastRenderedLeafIndex}
+          data-grouped={String(result.model.isGrouped)}
+        >
+          {result.virtualRows.map((entry) => (
+            <div
+              key={entry.key}
+              data-key={entry.key}
+              data-start={entry.start}
+              data-size={entry.size}
+            >
+              {entry.row.kind === "group"
+                ? String(entry.row.label ?? "")
+                : entry.row.item.label}
+            </div>
+          ))}
+        </div>
+      )
+    }
+    const html = renderToString(<VirtualFacetProbe />)
+    return { html, result: captured! }
   }
 
   it("renders deterministically during SSR without window or ResizeObserver for flat, grouped, and collection inputs", () => {
@@ -90,26 +92,18 @@ describe("useVirtualFacetList SSR and imperative scroll contract", () => {
     expect(typeof ResizeObserver).toBe("undefined")
 
     const flatItems = makeFlatOptions(1_000)
-    const flatHtml1 = renderToString(
-      <VirtualFacetProbe
-        options={{
-          items: flatItems,
-          getScrollElement: () => null,
-          estimateItemHeight: 32,
-          initialViewportHeight: 160,
-        }}
-      />,
-    )
-    const flatHtml2 = renderToString(
-      <VirtualFacetProbe
-        options={{
-          items: flatItems,
-          getScrollElement: () => null,
-          estimateItemHeight: 32,
-          initialViewportHeight: 160,
-        }}
-      />,
-    )
+    const { html: flatHtml1 } = renderVirtualFacetSsr({
+      items: flatItems,
+      getScrollElement: () => null,
+      estimateItemHeight: 32,
+      initialViewportHeight: 160,
+    })
+    const { html: flatHtml2 } = renderVirtualFacetSsr({
+      items: flatItems,
+      getScrollElement: () => null,
+      estimateItemHeight: 32,
+      initialViewportHeight: 160,
+    })
 
     expect(flatHtml1).toBe(flatHtml2)
     expect(flatHtml1).toContain('data-total-size="32000"')
@@ -122,17 +116,13 @@ describe("useVirtualFacetList SSR and imperative scroll contract", () => {
     expect(flatHtml1).not.toContain('data-key="item:opt-13"')
 
     const groupedCollection = createFacetItems(makeGroupedOptions(50, 4))
-    const groupedHtml = renderToString(
-      <VirtualFacetProbe
-        options={{
-          items: groupedCollection,
-          getScrollElement: () => null,
-          estimateItemHeight: 36,
-          overscan: 2,
-          initialViewportHeight: 100,
-        }}
-      />,
-    )
+    const { html: groupedHtml } = renderVirtualFacetSsr({
+      items: groupedCollection,
+      getScrollElement: () => null,
+      estimateItemHeight: 36,
+      overscan: 2,
+      initialViewportHeight: 100,
+    })
     expect(groupedHtml).toContain('data-total-size="8600"')
     expect(groupedHtml).toContain('data-leaf-count="200"')
     expect(groupedHtml).toContain('data-row-count="5"')
@@ -144,19 +134,11 @@ describe("useVirtualFacetList SSR and imperative scroll contract", () => {
   })
 
   it("ignores scroll commands when there is no viewport during SSR", () => {
-    let nullResult: UseVirtualFacetListResult<FacetOption<string>> | undefined
-    renderToString(
-      <VirtualFacetProbe
-        options={{
-          items: makeFlatOptions(100),
-          getScrollElement: () => null,
-          estimateItemHeight: 32,
-        }}
-        onResult={(res) => {
-          nullResult = res
-        }}
-      />,
-    )
+    const { result: nullResult } = renderVirtualFacetSsr({
+      items: makeFlatOptions(100),
+      getScrollElement: () => null,
+      estimateItemHeight: 32,
+    })
 
     expect(nullResult).toBeDefined()
     expect(() => nullResult?.scrollToOffset(500)).not.toThrow()
@@ -166,30 +148,22 @@ describe("useVirtualFacetList SSR and imperative scroll contract", () => {
 
   it("falls back safely to default heights with dev warnings on non-positive or non-finite estimates", () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
-    const html = renderToString(
-      <VirtualFacetProbe
-        options={{
-          items: makeGroupedOptions(1, 2),
-          getScrollElement: () => null,
-          estimateItemHeight: 0,
-          estimateGroupHeight: Number.NaN,
-        }}
-      />,
-    )
+    const { html } = renderVirtualFacetSsr({
+      items: makeGroupedOptions(1, 2),
+      getScrollElement: () => null,
+      estimateItemHeight: 0,
+      estimateGroupHeight: Number.NaN,
+    })
 
     expect(html).toContain('data-total-size="92"')
     expect(warnSpy).toHaveBeenCalledTimes(2)
 
-    renderToString(
-      <VirtualFacetProbe
-        options={{
-          items: makeGroupedOptions(1, 2),
-          getScrollElement: () => null,
-          estimateItemHeight: 0,
-          estimateGroupHeight: Number.NaN,
-        }}
-      />,
-    )
+    renderVirtualFacetSsr({
+      items: makeGroupedOptions(1, 2),
+      getScrollElement: () => null,
+      estimateItemHeight: 0,
+      estimateGroupHeight: Number.NaN,
+    })
     expect(warnSpy).toHaveBeenCalledTimes(2)
   })
 })

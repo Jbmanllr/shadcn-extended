@@ -1,6 +1,5 @@
 "use client"
 
-import { createContext } from "react"
 import { toCalendarDate, type CalendarDate } from "@internationalized/date"
 import { cn } from "cn"
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
@@ -21,8 +20,6 @@ import {
 
 import { buttonVariants } from "@/components/ui/button"
 import type { DateRules } from "@/components/ui/shadcn-extended/date-field"
-
-export const DateRulesContext = createContext<DateRules>({})
 
 export interface DateViewProps {
   "aria-label"?: string

@@ -26,7 +26,6 @@ import {
 import { Kbd } from "@/components/ui/kbd"
 import {
   CommandPanel,
-  CommandPanelBody,
   extractCommandItemKeywords,
   stringifyCommandItem,
   useCommandActions,
@@ -34,12 +33,9 @@ import {
   useCommandInternal,
   useCommandItemsEmptyState,
   useCommandMeta,
-  useCommandSearch,
-  useOptionalCommandInternal,
   useCommandPanel,
-  type CommandSearchSlice,
+  useOptionalCommandInternal,
   type CommandPanelActions,
-  type CommandPanelBodyProps,
   type CommandPanelContextValue,
   type CommandPanelFilter,
   type CommandPanelItemGroup,
@@ -48,11 +44,9 @@ import {
   type CommandPanelProps,
   type CommandPanelStableActions,
   type CommandPanelState,
-  type CommandPanelSurface,
-  type UseCommandSearchOptions,
 } from "@/components/ui/shadcn-extended/command-panel-core"
 import { Separator } from "@/components/ui/separator"
-import { isEditableEventTarget } from "@/lib/dom-utils"
+import { isEditableEventTarget, isImeComposingEvent } from "@/lib/dom-utils"
 import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
 import { subscribeNoop } from "@/lib/runtime-primitives"
 
@@ -154,14 +148,10 @@ export function useCommandFilteredItems<
 
 export {
   CommandPanel,
-  CommandPanelBody,
   useCommandActions,
   useCommandMeta,
-  useCommandSearch,
   useCommandPanel,
-  type CommandSearchSlice,
   type CommandPanelActions,
-  type CommandPanelBodyProps,
   type CommandPanelContextValue,
   type CommandPanelFilter,
   type CommandPanelItemGroup,
@@ -170,17 +160,14 @@ export {
   type CommandPanelProps,
   type CommandPanelStableActions,
   type CommandPanelState,
-  type CommandPanelSurface,
-  type UseCommandSearchOptions,
 }
 
-function useCommandIsListEmpty(meta: CommandPanelMeta): boolean {
+function useCommandIsListEmpty(): boolean {
+  const { visibilityStore } = useCommandInternal()
   const itemsEmptyState = useCommandItemsEmptyState()
   const storeIsEmpty = useSyncExternalStore(
-    itemsEmptyState !== undefined
-      ? subscribeNoop
-      : meta.visibilityStore.subscribe,
-    meta.visibilityStore.getIsListEmpty,
+    itemsEmptyState !== undefined ? subscribeNoop : visibilityStore.subscribe,
+    visibilityStore.getIsListEmpty,
     getFalseServerSnapshot,
   )
   return itemsEmptyState !== undefined ? itemsEmptyState : storeIsEmpty
@@ -215,7 +202,7 @@ export function CommandPanelInput({
 }: CommandPanelInputProps) {
   const meta = useCommandMeta()
 
-  const isEmpty = useCommandIsListEmpty(meta)
+  const isEmpty = useCommandIsListEmpty()
   const mergedRef = useMergedRefs(meta.inputRef, ref)
 
   return (
@@ -223,10 +210,7 @@ export function CommandPanelInput({
       data-slot="command-panel-input-wrapper"
       data-picker-zone="header"
       className={cn(
-        "shrink-0 any-pointer-coarse:[&_input]:text-base any-pointer-coarse:[&_select]:text-base",
-        meta.surface === "drawer" || meta.surface === "sheet"
-          ? "p-2 pb-1"
-          : "p-1 pb-0",
+        "shrink-0 p-1 pb-0 any-pointer-coarse:[&_input]:text-base any-pointer-coarse:[&_select]:text-base",
         wrapperClassName,
       )}
     >
@@ -252,8 +236,7 @@ export function CommandPanelInput({
               ? { "aria-activedescendant": ariaActiveDescendant }
               : {})}
           onKeyDown={(event) => {
-            const isComposing =
-              event.nativeEvent.isComposing || event.keyCode === 229
+            const isComposing = isImeComposingEvent(event)
             if (isComposing) {
               event.preventBaseUIHandler()
             }
@@ -301,11 +284,11 @@ export function CommandPanelList({
 }: CommandPanelListProps) {
   const meta = useCommandMeta()
   const internal = useCommandInternal()
-  const isEmpty = useCommandIsListEmpty(meta)
+  const isEmpty = useCommandIsListEmpty()
 
   const isLoading = useSyncExternalStore(
-    meta.visibilityStore.subscribe,
-    meta.visibilityStore.getIsLoading,
+    internal.visibilityStore.subscribe,
+    internal.visibilityStore.getIsLoading,
     getFalseServerSnapshot,
   )
 
@@ -329,18 +312,14 @@ export function CommandPanelList({
     <Autocomplete.List
       ref={mergedRef}
       data-slot="command-panel-list"
-      data-surface={meta.surface}
       data-picker-zone="body"
-      data-responsive-overlay-body={meta.isDialog ? "" : undefined}
       data-empty={isEmpty ? "" : undefined}
       aria-busy={isLoading ? true : undefined}
       aria-label={ariaLabel ?? (ariaLabelledBy ? undefined : "Commands")}
       aria-labelledby={ariaLabelledBy}
       onKeyDown={(event) => {
-        const isComposing =
-          event.nativeEvent.isComposing || event.keyCode === 229
         if (
-          isComposing ||
+          isImeComposingEvent(event) ||
           isOutsideCommandList(event.currentTarget, event.target) ||
           isEditableEventTarget(event.target)
         ) {
@@ -356,10 +335,7 @@ export function CommandPanelList({
       }}
       className={cn(
         COMMAND_SCROLL_BODY_CLASS,
-        "scroll-py-1 overflow-x-hidden outline-none data-empty:hidden",
-        (meta.surface === "embedded" || meta.surface === "dialog") &&
-          "max-h-72",
-        (meta.surface === "drawer" || meta.surface === "sheet") && "p-1 pb-2",
+        "max-h-72 scroll-py-1 overflow-x-hidden outline-none data-empty:hidden",
         className,
       )}
       {...props}
@@ -388,12 +364,12 @@ export function CommandPanelEmpty({
   children,
   ...props
 }: CommandPanelEmptyProps) {
-  const meta = useCommandMeta()
-  const isEmpty = useCommandIsListEmpty(meta)
+  const { visibilityStore } = useCommandInternal()
+  const isEmpty = useCommandIsListEmpty()
 
   const isLoading = useSyncExternalStore(
-    meta.visibilityStore.subscribe,
-    meta.visibilityStore.getIsLoading,
+    visibilityStore.subscribe,
+    visibilityStore.getIsLoading,
     getFalseServerSnapshot,
   )
 
@@ -469,11 +445,11 @@ export function CommandPanelLoading({
   children,
   ...props
 }: CommandPanelLoadingProps) {
-  const meta = useCommandMeta()
+  const { visibilityStore } = useCommandInternal()
 
   useIsomorphicLayoutEffect(() => {
-    return meta.visibilityStore.registerLoading()
-  }, [meta.visibilityStore])
+    return visibilityStore.registerLoading()
+  }, [visibilityStore])
 
   if (progress !== undefined) {
     return (
@@ -521,14 +497,15 @@ export function CommandPanelGroup({
   ...props
 }: CommandPanelGroupProps) {
   const meta = useCommandMeta()
+  const { visibilityStore } = useCommandInternal()
   const groupId = useId()
 
   const isGroupEmpty = useSyncExternalStore(
-    meta.visibilityStore.subscribe,
+    visibilityStore.subscribe,
     () =>
       !forceMount &&
       !meta.hasItemsProp &&
-      meta.visibilityStore.getIsGroupEmpty(groupId),
+      visibilityStore.getIsGroupEmpty(groupId),
     getFalseServerSnapshot,
   )
 
@@ -562,11 +539,6 @@ export interface CommandPanelItemProps<ItemValue = string> extends Omit<
   readonly index?: number | undefined
   readonly keywords?: readonly string[] | undefined
   readonly onSelect?: ((value: ItemValue) => void) | undefined
-  /**
-   * Whether activating this item closes an enclosing command dialog overlay.
-   * Defaults to `true` when rendered inside a dialog overlay.
-   */
-  readonly closeOnSelect?: boolean | undefined
   readonly forceMount?: boolean | undefined
   readonly className?: string | undefined
 }
@@ -583,7 +555,6 @@ function CommandPanelItemInner<ItemValue = string>({
   index,
   keywords,
   onSelect,
-  closeOnSelect,
   disabled = false,
   forceMount = false,
   onClick,
@@ -594,8 +565,6 @@ function CommandPanelItemInner<ItemValue = string>({
   ...props
 }: CommandPanelItemProps<ItemValue>) {
   const filter = useCommandFilter()
-  const actions = useCommandActions()
-  const meta = useCommandMeta()
   const internal = useCommandInternal()
   const groupId = use(CommandPanelGroupContext)
   const isInsideCollection = use(InsideCommandCollectionContext)
@@ -659,28 +628,31 @@ function CommandPanelItemInner<ItemValue = string>({
     if (!needsDeclarativeFilter) {
       return
     }
-    meta.visibilityStore.setItem(itemId, groupId, isVisible)
-  }, [needsDeclarativeFilter, meta.visibilityStore, itemId, groupId, isVisible])
+    internal.visibilityStore.setItem(itemId, groupId, isVisible)
+  }, [
+    needsDeclarativeFilter,
+    internal.visibilityStore,
+    itemId,
+    groupId,
+    isVisible,
+  ])
 
   useIsomorphicLayoutEffect(() => {
     if (!needsDeclarativeFilter) {
       return
     }
     return () => {
-      meta.visibilityStore.deleteItem(itemId)
+      internal.visibilityStore.deleteItem(itemId)
     }
-  }, [needsDeclarativeFilter, meta.visibilityStore, itemId])
+  }, [needsDeclarativeFilter, internal.visibilityStore, itemId])
 
   if (!isVisible) {
     return null
   }
 
-  const shouldCloseOnSelect = closeOnSelect ?? meta.isDialog
-
   return (
     <Autocomplete.Item
       data-slot="command-panel-item"
-      data-surface={meta.surface}
       value={resolvedValue}
       index={index}
       disabled={disabled}
@@ -705,12 +677,9 @@ function CommandPanelItemInner<ItemValue = string>({
           return
         }
         onSelect?.(resolvedValue)
-        if (shouldCloseOnSelect) {
-          actions.closeDialog?.()
-        }
       }}
       className={cn(
-        "group/command-item relative flex min-h-(--command-target) cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-hidden select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-accent data-highlighted:text-accent-foreground any-pointer-coarse:min-h-11 data-[surface=drawer]:min-h-11 data-[surface=sheet]:min-h-11 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "group/command-item relative flex min-h-(--command-target) cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-hidden select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-accent data-highlighted:text-accent-foreground any-pointer-coarse:min-h-11 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         !filter.virtualized &&
           "[content-visibility:auto] [contain-intrinsic-size:auto_44px]",
         className,
@@ -746,15 +715,16 @@ export function CommandPanelSeparator({
   ...props
 }: CommandPanelSeparatorProps) {
   const meta = useCommandMeta()
+  const { visibilityStore } = useCommandInternal()
   const groupId = use(CommandPanelGroupContext)
-  const isListEmpty = useCommandIsListEmpty(meta)
+  const isListEmpty = useCommandIsListEmpty()
 
   const isGroupEmpty = useSyncExternalStore(
-    meta.visibilityStore.subscribe,
+    visibilityStore.subscribe,
     () =>
       !meta.hasItemsProp &&
       groupId !== null &&
-      meta.visibilityStore.getIsGroupEmpty(groupId),
+      visibilityStore.getIsGroupEmpty(groupId),
     getFalseServerSnapshot,
   )
 
@@ -781,12 +751,6 @@ export function CommandPanelShortcut({
   className,
   ...props
 }: CommandPanelShortcutProps) {
-  const meta = useCommandMeta()
-
-  if (meta.surface === "drawer") {
-    return null
-  }
-
   return (
     <Kbd
       data-slot="command-panel-shortcut"
@@ -806,16 +770,9 @@ export function CommandPanelFooter({
   className,
   ...props
 }: CommandPanelFooterProps) {
-  const meta = useCommandMeta()
-
-  if (meta.surface === "drawer") {
-    return null
-  }
-
   return (
     <div
       data-slot="command-panel-footer"
-      data-surface={meta.surface}
       data-picker-zone="footer"
       className={cn(
         "flex shrink-0 items-center justify-between gap-2 border-t border-border px-3 py-2 text-xs text-muted-foreground [@media(any-hover:none)]:hidden",

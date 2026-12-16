@@ -5,9 +5,7 @@ import {
   memo,
   use,
   useCallback,
-  useEffect,
   useId,
-  useRef,
   type ComponentProps,
   type JSX,
   type ReactNode,
@@ -28,13 +26,12 @@ import {
 import {
   FacetedFilterViewportContext,
   useFacetedFilterActions,
-  useFacetedFilterFilteredCount,
+  useFacetedFilterAriaSetSize,
   useFacetedFilterHasInput,
   useFacetedFilterItemLock,
   useFacetedFilterMeta,
   useFacetedFilterNavigator,
   useFacetedFilterQueryState,
-  useFacetedFilterRuntime,
   useFacetedFilterSelection,
   useFacetedFilterSelectionSelector,
   useFacetedFilterState,
@@ -45,8 +42,6 @@ import {
   type FacetedFilterLoadMoreProps,
 } from "@/components/ui/shadcn-extended/faceted-filter-load-more"
 import {
-  computeFacetAriaSetSize,
-  computeFacetSelectAllState,
   extractFacetLeafItems,
   resolveFacetContentAriaProps,
 } from "@/components/ui/shadcn-extended/faceted-filter-model"
@@ -57,7 +52,7 @@ import {
   InputGroupInput,
 } from "@/components/ui/input-group"
 import { Label } from "@/components/ui/label"
-import { isEditableEventTarget } from "@/lib/dom-utils"
+import { isEditableEventTarget, isImeComposingEvent } from "@/lib/dom-utils"
 import type { FacetGroup, FacetOption } from "@/lib/facet-items"
 import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
 
@@ -73,8 +68,6 @@ const FACETED_FILTER_INPUT_ELEMENT = <InputGroupInput />
 const MULTIPLE_CHECK_ICON = <CheckIcon aria-hidden="true" className="size-3" />
 const SINGLE_CHECK_ICON = <CheckIcon aria-hidden="true" className="size-4" />
 const RETRY_ICON = <RotateCcwIcon aria-hidden="true" data-icon="inline-start" />
-
-const TYPEAHEAD_RESET_MS = 500
 
 type ButtonClickEvent = Parameters<
   NonNullable<ComponentProps<typeof Button>["onClick"]>
@@ -141,11 +134,7 @@ export function FacetedFilterInput({
     if (event.defaultPrevented) {
       return
     }
-    if (
-      event.nativeEvent.isComposing ||
-      event.keyCode === 229 ||
-      event.nativeEvent.keyCode === 229
-    ) {
+    if (isImeComposingEvent(event)) {
       event.preventBaseUIHandler()
       if (event.key === "Escape") {
         event.stopPropagation()
@@ -232,40 +221,22 @@ export function FacetedFilterList({
 }: FacetedFilterListProps) {
   const state = useFacetedFilterState()
   const meta = useFacetedFilterMeta()
-  const { navigator, inputSlotStore } = useFacetedFilterRuntime()
+  const navigator = useFacetedFilterNavigator()
   const hasInput = useFacetedFilterHasInput()
   const isInsideViewport = use(FacetedFilterViewportContext)
   const { attachList, attachScrollContainer } = navigator
   const mergedListRef = useMergedRefs(attachList, ref)
   const collatorFilter = Combobox.useFilter({ locale: meta.locale })
 
-  const typeaheadBufferRef = useRef("")
-  const typeaheadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  useEffect(() => {
-    return () => {
-      if (typeaheadTimerRef.current !== null) {
-        clearTimeout(typeaheadTimerRef.current)
-      }
-    }
-  }, [])
-
   const listAriaProps = resolveFacetContentAriaProps({
     ariaLabel: ariaLabelProp,
     ariaLabelledBy: ariaLabelledByProp,
     hasTitle: false,
     title: state.title,
-    name:
-      state.name !== undefined && state.name.length > 0
-        ? state.name
-        : undefined,
   })
 
   const handleKeyDown = (event: ComboboxListKeyDownEvent) => {
-    const isComposing =
-      event.nativeEvent.isComposing ||
-      event.keyCode === 229 ||
-      event.nativeEvent.keyCode === 229
+    const isComposing = isImeComposingEvent(event)
     const target = event.target
     const isOutsideOrEditable =
       !(target instanceof Node) ||
@@ -293,7 +264,7 @@ export function FacetedFilterList({
       return
     }
 
-    if (event.key === " " && typeaheadBufferRef.current.length === 0) {
+    if (event.key === " " && !navigator.isTypeaheadActive()) {
       const highlighted = event.currentTarget.querySelector<HTMLElement>(
         '[role="option"][data-highlighted]',
       )
@@ -305,28 +276,14 @@ export function FacetedFilterList({
     }
 
     if (
-      !inputSlotStore.getHasRegistered() &&
-      event.key.length === 1 &&
       !event.ctrlKey &&
       !event.metaKey &&
-      !event.altKey
-    ) {
-      const nextBuffer = typeaheadBufferRef.current + event.key
-      typeaheadBufferRef.current = nextBuffer
-
-      if (typeaheadTimerRef.current !== null) {
-        clearTimeout(typeaheadTimerRef.current)
-      }
-      typeaheadTimerRef.current = setTimeout(() => {
-        typeaheadBufferRef.current = ""
-        typeaheadTimerRef.current = null
-      }, TYPEAHEAD_RESET_MS)
-
-      event.preventDefault()
-
-      navigator.handleSearchlessTypeahead(nextBuffer, (label, query) =>
+      !event.altKey &&
+      navigator.handleTypeaheadKey(event.key, (label, query) =>
         collatorFilter.startsWith(label, query),
       )
+    ) {
+      event.preventDefault()
     }
   }
 
@@ -526,24 +483,11 @@ function FacetedFilterItemBase({
 function FacetedFilterIndexedItem(
   props: FacetedFilterItemProps & { readonly index: number },
 ) {
-  const state = useFacetedFilterState()
-  const queryState = useFacetedFilterQueryState()
-  const filteredLeafCount = useFacetedFilterFilteredCount()
-  const shouldEmitSetPosition = state.virtualized || queryState.hasMore
+  const ariaSetSize = useFacetedFilterAriaSetSize()
   const resolvedAriaPosInSet =
     props["aria-posinset"] ??
-    (shouldEmitSetPosition ? props.index + 1 : undefined)
-  const resolvedAriaSetSize =
-    props["aria-setsize"] ??
-    (shouldEmitSetPosition
-      ? computeFacetAriaSetSize({
-          virtualized: state.virtualized,
-          hasMore: queryState.hasMore,
-          leafCount: filteredLeafCount ?? queryState.displayedLeafCount,
-          totalCount: queryState.totalCount,
-          pinnedOutOfWindowCount: queryState.pinnedOutOfWindowCount,
-        })
-      : undefined)
+    (ariaSetSize !== null ? props.index + 1 : undefined)
+  const resolvedAriaSetSize = props["aria-setsize"] ?? ariaSetSize ?? undefined
 
   return (
     <FacetedFilterItemBase
@@ -925,6 +869,79 @@ export function FacetedFilterRetry({
       )}
     </Button>
   )
+}
+
+interface FacetedFilterSelectAllState {
+  readonly allSelected: boolean
+  readonly someSelected: boolean
+  readonly targetValues: readonly string[]
+  readonly isDisabled: boolean
+}
+
+function computeFacetSelectAllState(params: {
+  readonly filteredLeafItems: readonly FacetOption<string>[]
+  readonly draftValues: readonly string[]
+  readonly draftValueSet: ReadonlySet<string>
+  readonly minSelection: number
+  readonly maxSelection: number | undefined
+  readonly isExactCountMultiple: boolean
+  readonly disabled: boolean
+}): FacetedFilterSelectAllState {
+  const {
+    filteredLeafItems,
+    draftValues,
+    draftValueSet,
+    minSelection,
+    maxSelection,
+    isExactCountMultiple,
+    disabled,
+  } = params
+
+  const selectableValues: string[] = []
+  for (const item of filteredLeafItems) {
+    if (!item.disabled) {
+      selectableValues.push(item.value)
+    }
+  }
+
+  const selectableSet = new Set(selectableValues)
+  let selectedInFilterCount = 0
+  for (const val of selectableValues) {
+    if (draftValueSet.has(val)) {
+      selectedInFilterCount += 1
+    }
+  }
+
+  const allSelected =
+    selectableValues.length > 0 &&
+    selectedInFilterCount === selectableValues.length
+  const someSelected = selectedInFilterCount > 0 && !allSelected
+
+  const preservedValues = draftValues.filter((val) => !selectableSet.has(val))
+  const targetValues = allSelected
+    ? preservedValues
+    : [...preservedValues, ...selectableValues]
+
+  const wouldViolateMax =
+    !allSelected &&
+    maxSelection !== undefined &&
+    targetValues.length > maxSelection
+  const wouldViolateMin =
+    allSelected &&
+    !isExactCountMultiple &&
+    minSelection > 0 &&
+    targetValues.length < minSelection
+
+  return {
+    allSelected,
+    someSelected,
+    targetValues,
+    isDisabled:
+      disabled ||
+      selectableValues.length === 0 ||
+      wouldViolateMax ||
+      wouldViolateMin,
+  }
 }
 
 export interface FacetedFilterSelectAllProps extends Omit<

@@ -8,7 +8,6 @@
     "button",
     "Jbmanllr/shadcn-extended/calendar-adapter",
     "Jbmanllr/shadcn-extended/date-field",
-    "Jbmanllr/shadcn-extended/date-time-picker-base",
     "Jbmanllr/shadcn-extended/temporal-picker",
     "Jbmanllr/shadcn-extended/time-picker-base"
   ],
@@ -17,6 +16,11 @@
       "path": "registry/shadcn/ui/pickers/datetime/date-time-picker.tsx",
       "type": "registry:ui",
       "target": "@ui/shadcn-extended/date-time-picker.tsx"
+    },
+    {
+      "path": "registry/shadcn/ui/pickers/datetime/date-time-picker-base.ts",
+      "type": "registry:ui",
+      "target": "@ui/shadcn-extended/date-time-picker-base.ts"
     }
   ],
   "categories": ["overlay", "picker", "datetime"],

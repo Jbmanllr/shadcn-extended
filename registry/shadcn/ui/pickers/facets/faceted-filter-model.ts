@@ -31,7 +31,7 @@ export interface FacetedFilterSelectionLimitEvent {
 
 export type FacetedFilterItemLock = "min" | "min-single" | "max" | undefined
 
-export interface NormalizedFacetSelectionBounds {
+interface NormalizedFacetSelectionBounds {
   readonly min: number
   readonly max: number | undefined
   readonly isExactCountMultiple: boolean
@@ -102,24 +102,7 @@ export interface FacetedFilterContextValue {
   readonly meta: FacetedFilterPublicMeta
 }
 
-export interface FacetedFilterHighlightListenerMeta {
-  readonly suppressAutoScroll?: boolean | undefined
-}
-
-export interface FacetedFilterHighlightListener {
-  (
-    value: string | undefined,
-    details: FacetHighlightDetails,
-    meta?: FacetedFilterHighlightListenerMeta,
-  ): void
-}
-
-export interface FacetedFilterVirtualWindowSnapshot {
-  readonly lastRenderedLeafIndex: number
-  readonly leafCount: number
-}
-
-export type FacetedFilterSelectionTransition =
+type FacetedFilterSelectionTransition =
   | { readonly kind: "noop" }
   | {
       readonly kind: "blocked"
@@ -428,76 +411,35 @@ export function resolveFacetSelectionTransition(params: {
   return { kind: "commit", values: dedupedNext, shouldClose: false }
 }
 
-export interface FacetedFilterSelectAllState {
-  readonly allSelected: boolean
-  readonly someSelected: boolean
-  readonly targetValues: readonly string[]
-  readonly isDisabled: boolean
+interface FacetedFilterSelectionFlags {
+  readonly isEmpty: boolean
+  readonly canClear: boolean
+  readonly canClearCommitted: boolean
+  readonly canReset: boolean
 }
 
-export function computeFacetSelectAllState(params: {
-  readonly filteredLeafItems: readonly FacetOption<string>[]
+export function deriveFacetSelectionFlags(params: {
   readonly draftValues: readonly string[]
-  readonly draftValueSet: ReadonlySet<string>
-  readonly minSelection: number
-  readonly maxSelection: number | undefined
-  readonly isExactCountMultiple: boolean
-  readonly disabled: boolean
-}): FacetedFilterSelectAllState {
+  readonly committedValues: readonly string[]
+  readonly bounds: Pick<NormalizedFacetSelectionBounds, "min">
+  readonly resolvedResetValues: readonly string[]
+  readonly isResetTargetValid: boolean
+}): FacetedFilterSelectionFlags {
   const {
-    filteredLeafItems,
     draftValues,
-    draftValueSet,
-    minSelection,
-    maxSelection,
-    isExactCountMultiple,
-    disabled,
+    committedValues,
+    bounds,
+    resolvedResetValues,
+    isResetTargetValid,
   } = params
-
-  const selectableValues: string[] = []
-  for (const item of filteredLeafItems) {
-    if (!item.disabled) {
-      selectableValues.push(item.value)
-    }
-  }
-
-  const selectableSet = new Set(selectableValues)
-  let selectedInFilterCount = 0
-  for (const val of selectableValues) {
-    if (draftValueSet.has(val)) {
-      selectedInFilterCount += 1
-    }
-  }
-
-  const allSelected =
-    selectableValues.length > 0 &&
-    selectedInFilterCount === selectableValues.length
-  const someSelected = selectedInFilterCount > 0 && !allSelected
-
-  const preservedValues = draftValues.filter((val) => !selectableSet.has(val))
-  const targetValues = allSelected
-    ? preservedValues
-    : [...preservedValues, ...selectableValues]
-
-  const wouldViolateMax =
-    !allSelected &&
-    maxSelection !== undefined &&
-    targetValues.length > maxSelection
-  const wouldViolateMin =
-    allSelected &&
-    !isExactCountMultiple &&
-    minSelection > 0 &&
-    targetValues.length < minSelection
-
+  const isEmpty = draftValues.length === 0
   return {
-    allSelected,
-    someSelected,
-    targetValues,
-    isDisabled:
-      disabled ||
-      selectableValues.length === 0 ||
-      wouldViolateMax ||
-      wouldViolateMin,
+    isEmpty,
+    canClear: !isEmpty && bounds.min === 0,
+    canClearCommitted: committedValues.length > 0 && bounds.min === 0,
+    canReset:
+      !areFacetStringArraysEqual(draftValues, resolvedResetValues) &&
+      isResetTargetValid,
   }
 }
 
@@ -537,7 +479,7 @@ function hasOptionMetadataChanged(
   )
 }
 
-export type OrderedFacetDataResult =
+type OrderedFacetDataResult =
   | {
       readonly data: readonly FacetGroup<FacetOption<string>>[]
       readonly isGrouped: true
@@ -733,11 +675,9 @@ export function countFacetLeafItems(
   if (items.length === 0) {
     return 0
   }
-  if (
-    isGroupedFacetItems(items as readonly FacetGroup<FacetOption<string>>[])
-  ) {
+  if (isGroupedFacetItems(items)) {
     let total = 0
-    for (const group of items as readonly FacetGroup<FacetOption<string>>[]) {
+    for (const group of items) {
       total += group.items.length
     }
     return total
@@ -787,25 +727,6 @@ export function computeFacetAriaSetSize(params: {
   return leafCount
 }
 
-export function extractFacetErrorAnnouncement(
-  error: unknown,
-  errorLabel: ReactNode | ((err: unknown) => ReactNode) | undefined,
-): string {
-  if (typeof errorLabel === "string" && errorLabel.length > 0) {
-    return errorLabel
-  }
-  if (typeof errorLabel === "function") {
-    const rendered = errorLabel(error)
-    if (typeof rendered === "string" && rendered.length > 0) {
-      return rendered
-    }
-  }
-  if (error instanceof Error && error.message.length > 0) {
-    return `Failed to load more options: ${error.message}`
-  }
-  return "Failed to load more options."
-}
-
 export function extractFacetLeafItems<TItem extends FacetOption<string>>(
   model: FacetVirtualModel<TItem> | undefined,
   filtered:
@@ -822,9 +743,9 @@ export function extractFacetLeafItems<TItem extends FacetOption<string>>(
     }
     return leaves
   }
-  if (isGroupedFacetItems(filtered as readonly FacetGroup<TItem>[])) {
+  if (isGroupedFacetItems(filtered)) {
     const leaves: TItem[] = []
-    for (const group of filtered as readonly FacetGroup<TItem>[]) {
+    for (const group of filtered) {
       for (const item of group.items) {
         leaves.push(item)
       }
@@ -832,31 +753,6 @@ export function extractFacetLeafItems<TItem extends FacetOption<string>>(
     return leaves
   }
   return filtered as readonly TItem[]
-}
-
-export function findCyclicTypeaheadMatchIndex<T>(
-  items: readonly T[],
-  currentIndex: number,
-  query: string,
-  getLabel: (item: T) => string,
-  startsWith: (label: string, query: string) => boolean,
-): number {
-  if (items.length === 0) {
-    return -1
-  }
-  const startIndex =
-    query.length === 1 && currentIndex >= 0
-      ? (currentIndex + 1) % items.length
-      : Math.max(0, currentIndex)
-
-  for (let offset = 0; offset < items.length; offset += 1) {
-    const candidateIndex = (startIndex + offset) % items.length
-    const candidate = items[candidateIndex]
-    if (candidate !== undefined && startsWith(getLabel(candidate), query)) {
-      return candidateIndex
-    }
-  }
-  return -1
 }
 
 export interface FacetedFilterSharedProps<
@@ -931,7 +827,7 @@ export interface FacetedFilterSelectionSnapshot {
 }
 
 export interface FacetedFilterSelectionLiveConfig {
-  readonly baseDraftValues: readonly string[]
+  readonly committedValues: readonly string[]
   readonly bounds: NormalizedFacetSelectionBounds
   readonly resolvedResetValues: readonly string[]
   readonly isResetTargetValid: boolean
@@ -948,7 +844,7 @@ export interface FacetedFilterSelectionLiveConfig {
     ((event: FacetedFilterSelectionLimitEvent) => string) | undefined
 }
 
-export interface FacetedFilterSelectionLiveState extends FacetedFilterSelectionLiveConfig {
+interface FacetedFilterSelectionLiveState extends FacetedFilterSelectionLiveConfig {
   readonly draftValues: readonly string[]
   readonly draftValueSet: ReadonlySet<string>
   readonly canClear: boolean
@@ -967,7 +863,7 @@ export interface FacetedFilterSelectionStore {
   ) => void
   readonly applyPendingLocalDraft: (
     nextValues: readonly string[],
-    nextBaseDraftValues?: readonly string[],
+    nextCommittedValues?: readonly string[],
   ) => void
 }
 
@@ -1040,26 +936,29 @@ export function createFacetedFilterSelectionStore(
         listener()
       }
     },
-    applyPendingLocalDraft(nextValues, nextBaseDraftValues) {
+    applyPendingLocalDraft(nextValues, nextCommittedValues) {
+      const committedValues = nextCommittedValues ?? live.committedValues
+      const flags = deriveFacetSelectionFlags({
+        draftValues: nextValues,
+        committedValues,
+        bounds: live.bounds,
+        resolvedResetValues: live.resolvedResetValues,
+        isResetTargetValid: live.isResetTargetValid,
+      })
       live = {
         ...live,
-        baseDraftValues: nextBaseDraftValues ?? live.baseDraftValues,
+        committedValues,
         draftValues: nextValues,
         draftValueSet: new Set(nextValues),
-        canClear: nextValues.length > 0 && live.bounds.min === 0,
-        canClearCommitted:
-          nextBaseDraftValues !== undefined
-            ? nextBaseDraftValues.length > 0 && live.bounds.min === 0
-            : live.canClearCommitted,
-        canReset:
-          !areFacetStringArraysEqual(nextValues, live.resolvedResetValues) &&
-          live.isResetTargetValid,
+        canClear: flags.canClear,
+        canClearCommitted: flags.canClearCommitted,
+        canReset: flags.canReset,
       }
     },
   }
 }
 
-export interface FacetedFilterAnnouncementSnapshot {
+interface FacetedFilterAnnouncementSnapshot {
   readonly seq: number
   readonly text: string
 }
@@ -1288,13 +1187,11 @@ export function resolveFacetContentAriaProps({
   ariaLabelledBy,
   hasTitle,
   title,
-  name,
 }: {
   readonly ariaLabel: string | undefined
   readonly ariaLabelledBy: string | undefined
   readonly hasTitle: boolean
   readonly title: ReactNode | undefined
-  readonly name: string | undefined
 }): {
   readonly "aria-label"?: string
   readonly "aria-labelledby"?: string
@@ -1306,9 +1203,7 @@ export function resolveFacetContentAriaProps({
     !hasTitle
   ) {
     fallbackAriaLabel =
-      typeof title === "string" && title.length > 0
-        ? title
-        : (name ?? "Filter options")
+      typeof title === "string" && title.length > 0 ? title : "Filter options"
   }
   return {
     ...(fallbackAriaLabel !== undefined
