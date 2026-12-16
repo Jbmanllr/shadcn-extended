@@ -15,17 +15,14 @@ import {
   edgeToDrawerSwipeDirection,
   isDevEnvironment,
   isEdgeDirection,
-  normalizeSurfaceKind,
   warnDevOnce,
   type DrawerSwipeDirection,
   type EdgeDirection,
-  type SurfaceKind,
 } from "@/lib/runtime-primitives"
 
 export {
   isDevEnvironment,
   isEdgeDirection,
-  normalizeSurfaceKind,
   warnDevOnce,
   type AdaptedSurface,
   type AdaptedSurfaceSpec,
@@ -38,7 +35,6 @@ export {
   type InputCapability,
   type NamedBreakpoint,
   type ResponsiveConfig,
-  type SurfaceKind,
 }
 
 /**

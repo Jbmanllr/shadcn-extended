@@ -2,7 +2,7 @@
   "name": "runtime-primitives",
   "type": "registry:lib",
   "title": "Runtime Primitives",
-  "description": "Zero-dependency pure RSC-safe runtime leaf exporting EdgeDirection, DrawerSwipeDirection, bidirectional Drawer edge mapping, SurfaceKind, isEdgeDirection, normalizeSurfaceKind, bundler-foldable isDevEnvironment, bounded warnDevOnce, NOOP, and subscribeNoop.",
+  "description": "Zero-dependency pure RSC-safe runtime leaf exporting EdgeDirection, DrawerSwipeDirection, bidirectional Drawer edge mapping, isEdgeDirection, bundler-foldable isDevEnvironment, bounded warnDevOnce, NOOP, and subscribeNoop.",
   "dependencies": [],
   "registryDependencies": [],
   "files": [

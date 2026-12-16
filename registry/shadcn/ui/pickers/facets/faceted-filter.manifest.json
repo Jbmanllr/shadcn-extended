@@ -31,6 +31,11 @@
       "target": "@ui/shadcn-extended/faceted-filter-navigator.ts"
     },
     {
+      "path": "registry/shadcn/ui/pickers/facets/faceted-filter-stores.ts",
+      "type": "registry:ui",
+      "target": "@ui/shadcn-extended/faceted-filter-stores.ts"
+    },
+    {
       "path": "registry/shadcn/ui/pickers/facets/faceted-filter-core.tsx",
       "type": "registry:ui",
       "target": "@ui/shadcn-extended/faceted-filter-core.tsx"

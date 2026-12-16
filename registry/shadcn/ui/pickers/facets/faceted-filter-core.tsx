@@ -51,6 +51,16 @@ import {
   type FacetedFilterNavigator,
 } from "@/components/ui/shadcn-extended/faceted-filter-navigator"
 import {
+  useCachedStoreSelector,
+  useSlotPresence,
+  useSlotRegistrationStore,
+  useTitleRegistrySelector,
+  useTitleRegistryStore,
+  type SlotRegistrationStore,
+  type TitleRegistrySnapshot,
+  type TitleRegistryStore,
+} from "@/components/ui/shadcn-extended/faceted-filter-stores"
+import {
   createFacetItems,
   isFacetItemCollection,
   type FacetGroup,
@@ -59,17 +69,7 @@ import {
   type FacetItemCollection,
   type FacetOption,
 } from "@/lib/facet-items"
-import {
-  useCachedStoreSelector,
-  useIsomorphicLayoutEffect,
-  useSlotPresence,
-  useSlotRegistrationStore,
-  useTitleRegistrySelector,
-  useTitleRegistryStore,
-  type SlotRegistrationStore,
-  type TitleRegistrySnapshot,
-  type TitleRegistryStore,
-} from "@/lib/react-utils"
+import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
 import { isDevEnvironment } from "@/lib/runtime-primitives"
 
 export type FacetedFilterActions = PopoverPrimitive.Root.Actions

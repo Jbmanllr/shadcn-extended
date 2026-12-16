@@ -9,8 +9,6 @@ export type EdgeDirection = keyof typeof DRAWER_SWIPE_DIRECTIONS
 export type DrawerSwipeDirection =
   (typeof DRAWER_SWIPE_DIRECTIONS)[EdgeDirection]
 
-export type SurfaceKind = "native" | "drawer" | "sheet"
-
 const DEFAULT_MAX_DEV_WARNINGS = 256
 
 declare const process: { readonly env: { readonly NODE_ENV?: string } }
@@ -37,16 +35,6 @@ export function drawerSwipeDirectionToEdge(
     }
   }
   return "bottom"
-}
-
-export function normalizeSurfaceKind(surface: string): SurfaceKind {
-  if (surface === "drawer") {
-    return "drawer"
-  }
-  if (surface === "sheet") {
-    return "sheet"
-  }
-  return "native"
 }
 
 // Must read `process.env.NODE_ENV` directly (not behind `typeof process`) so
