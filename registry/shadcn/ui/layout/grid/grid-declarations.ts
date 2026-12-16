@@ -62,6 +62,78 @@ export interface GridDeclarationSummary {
 
 const BASE_TIERS = ["base"] as const
 
+const WHITESPACE_RE = /\s+/
+const FLOW_REMOVAL_UTILITY_RE = /^(?:hidden|contents|sr-only|absolute|fixed)$/
+const FLOW_REMOVAL_ARBITRARY_RE = /^\[(?:display|position):/
+
+function extractTailwindUtility(token: string): string {
+  let bracketDepth = 0
+  let lastVariantColon = -1
+  for (let i = 0; i < token.length; i += 1) {
+    const ch = token[i]
+    if (ch === "[") {
+      bracketDepth += 1
+    } else if (ch === "]") {
+      if (bracketDepth > 0) bracketDepth -= 1
+    } else if (ch === ":" && bracketDepth === 0) {
+      lastVariantColon = i
+    }
+  }
+  let base = lastVariantColon >= 0 ? token.slice(lastVariantColon + 1) : token
+  if (base.startsWith("!")) base = base.slice(1)
+  if (base.endsWith("!")) base = base.slice(0, -1)
+  return base
+}
+
+function hasFlowRemovalClass(className: string): boolean {
+  const tokens = className.split(WHITESPACE_RE)
+  for (let i = 0; i < tokens.length; i += 1) {
+    const token = tokens[i]!
+    if (token.length === 0) continue
+    const base = extractTailwindUtility(token)
+    if (
+      FLOW_REMOVAL_UTILITY_RE.test(base) ||
+      FLOW_REMOVAL_ARBITRARY_RE.test(base)
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
+function isFlowRemovalStyleValue(
+  value: unknown,
+  first: string,
+  second: string,
+): boolean {
+  if (typeof value !== "string") return false
+  const normalized = value.trim().toLowerCase()
+  return (
+    normalized === first || normalized === second || normalized.includes("var(")
+  )
+}
+
+function hasConditionalCellProps(
+  hidden: unknown,
+  className: unknown,
+  style: unknown,
+): boolean {
+  if (hidden) return true
+  if (typeof style === "object" && style !== null) {
+    const { display, position } = style as {
+      readonly display?: unknown
+      readonly position?: unknown
+    }
+    if (
+      isFlowRemovalStyleValue(display, "none", "contents") ||
+      isFlowRemovalStyleValue(position, "absolute", "fixed")
+    ) {
+      return true
+    }
+  }
+  return typeof className === "string" && hasFlowRemovalClass(className)
+}
+
 const STATIC_UNIT_CELL: GridResponsiveCellDescriptor = {
   colStart: AUTO_START,
   rowStart: AUTO_START,
@@ -170,11 +242,16 @@ export function collectGridDeclarations(
       return
     }
     const { className, hidden, style } = node.props as {
-      className?: string
-      hidden?: boolean
-      style?: { display?: string }
+      readonly className?: unknown
+      readonly hidden?: unknown
+      readonly style?: {
+        readonly display?: unknown
+        readonly position?: unknown
+      }
     }
-    hasConditionalCells ||= !!(hidden || className || style?.display)
+    if (!hasConditionalCells) {
+      hasConditionalCells = hasConditionalCellProps(hidden, className, style)
+    }
     if (node.type === GridCell) {
       const cellIndex = directCellIndex
       directCellIndex += 1
@@ -219,7 +296,11 @@ export function collectGridDeclarations(
         colSpan,
         rowSpan,
         isDirectCell: true,
-        hidden: !!hidden || style?.display === "none",
+        hidden:
+          Boolean(hidden) ||
+          (typeof style === "object" &&
+            style !== null &&
+            style.display === "none"),
       }
       cells.push(cell)
       const resolvedSolid = resolveGridCellSolid(props.solid)

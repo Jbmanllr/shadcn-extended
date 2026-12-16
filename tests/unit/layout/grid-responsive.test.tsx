@@ -786,6 +786,120 @@ export function createTrees(clientControl, controlUrl) {
     expect(bundle.code).not.toContain("ResizeObserver")
   })
 
+  it("skips row probes when explicit responsive rows cover every tier, and retains probes for implicit rows or opaque children", () => {
+    const coveredHtml = renderToStaticMarkup(
+      <Grid columns={{ base: 2, md: 3 }} rows={{ base: 3, md: 2 }}>
+        <GridCell>1</GridCell>
+        <GridCell>2</GridCell>
+        <GridCell>3</GridCell>
+        <GridCell>4</GridCell>
+        <GridCell>5</GridCell>
+        <GridCell hidden>6</GridCell>
+      </Grid>,
+    )
+    expect(inspectGridMarkup(coveredHtml)).toMatchObject({
+      rowProbes: 0,
+      markProbes: 0,
+      horizontalGuides: 2,
+      verticalGuides: 2,
+    })
+    expect(coveredHtml).toContain("--_g-rows:var(--_grid-rows)")
+    expect(coveredHtml).not.toContain("--_g-row-2:")
+
+    const coveredSegmentedHtml = renderToStaticMarkup(
+      <Grid columns={2} rows={{ base: 3, md: 2 }} segmentedGuides>
+        <GridCell>1</GridCell>
+        <GridCell>2</GridCell>
+        <GridCell style={{ display: "none" }}>3</GridCell>
+        <GridCell>4</GridCell>
+      </Grid>,
+    )
+    expect(inspectGridMarkup(coveredSegmentedHtml)).toMatchObject({
+      rowProbes: 0,
+      markProbes: 0,
+    })
+    expect(coveredSegmentedHtml).toContain("--_g-rows:var(--_grid-rows)")
+    expect(coveredSegmentedHtml).toContain('data-grid-gutter="rows"')
+
+    // Implicit row 3 at base (6 cells in 2 cols > explicit 2 rows) must keep probes.
+    const implicitOverflowHtml = renderToStaticMarkup(
+      <Grid columns={{ base: 2, md: 3 }} rows={{ base: 2, md: 2 }}>
+        <GridCell>1</GridCell>
+        <GridCell>2</GridCell>
+        <GridCell>3</GridCell>
+        <GridCell>4</GridCell>
+        <GridCell>5</GridCell>
+        <GridCell hidden>6</GridCell>
+      </Grid>,
+    )
+    expect(inspectGridMarkup(implicitOverflowHtml).rowProbes).toBe(2)
+    expect(implicitOverflowHtml).toContain("--_g-row-2:")
+    expect(implicitOverflowHtml).not.toContain("--_g-rows:var(--_grid-rows)")
+
+    // Opaque children cannot prove every tier fits inside explicit rows.
+    function OpaqueCards() {
+      return (
+        <>
+          <GridCell>1</GridCell>
+          <GridCell>2</GridCell>
+        </>
+      )
+    }
+    const opaqueHtml = renderToStaticMarkup(
+      <Grid
+        columns={{ base: 2, md: 3 }}
+        rows={{ base: 3, md: 2 }}
+        guideRows={3}
+      >
+        <OpaqueCards />
+      </Grid>,
+    )
+    expect(inspectGridMarkup(opaqueHtml).rowProbes).toBe(2)
+    expect(opaqueHtml).not.toContain("--_g-rows:var(--_grid-rows)")
+
+    // When a responsive rows tier falls back to undefined, explicit rows do not cover it.
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    try {
+      const uncoveredTierHtml = renderToStaticMarkup(
+        <Grid columns={{ base: 2, md: 3 }} rows={{ base: 3, md: 0 }}>
+          <GridCell>1</GridCell>
+          <GridCell>2</GridCell>
+          <GridCell>3</GridCell>
+          <GridCell>4</GridCell>
+          <GridCell>5</GridCell>
+          <GridCell hidden>6</GridCell>
+        </Grid>,
+      )
+      expect(inspectGridMarkup(uncoveredTierHtml).rowProbes).toBe(2)
+      expect(uncoveredTierHtml).not.toContain("--_g-rows:var(--_grid-rows)")
+    } finally {
+      warnSpy.mockRestore()
+    }
+
+    // Responsive auto-placed grid with non-hiding classes/styles emits zero row probes.
+    const styledResponsiveHtml = renderToStaticMarkup(
+      <Grid columns={{ base: 1, sm: 2, md: 3 }} segmentedGuides>
+        {[1, 2, 3, 4, 5, 6].map((n) => (
+          <GridCell
+            key={n}
+            className="p-4 overflow-hidden backface-hidden md:p-6"
+            style={{ display: "flex" }}
+          >
+            Card {n}
+          </GridCell>
+        ))}
+      </Grid>,
+    )
+    expect(inspectGridMarkup(styledResponsiveHtml)).toMatchObject({
+      rowProbes: 0,
+      markProbes: 0,
+    })
+    expect(styledResponsiveHtml).toContain(
+      "--_g-rows:max(var(--_grid-rows, 0), round(up, 6 / var(--_grid-cols)))",
+    )
+    expect(styledResponsiveHtml).not.toContain("--_g-row-2:")
+  })
+
   it("compiles Tailwind v4 default, overridden (29rem/51rem), removed-variant, and custom container keys (card 22rem / wide 40rem) and verifies @theme static publication against useBreakpointValue", async () => {
     const hasContainerQuery = (css: string, rem: string) =>
       new RegExp(

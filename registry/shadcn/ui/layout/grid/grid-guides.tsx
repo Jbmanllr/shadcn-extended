@@ -75,9 +75,6 @@ type RowLayout = ReturnType<typeof estimateGridRowCeiling> & {
 // A count is safe only when the active CSS tracks identify it uniquely.
 // Otherwise let the native lines decide, even with unused block space.
 function activeRowCount(layouts: RowLayout[], cellCount: number) {
-  if (layouts.every((layout) => layout.rows === layout.ceiling)) {
-    return "var(--_grid-rows)"
-  }
   if (layouts.every((layout) => layout.autoSingles)) {
     return `max(var(--_grid-rows, 0), round(up, ${cellCount} / var(--_grid-cols)))`
   }
@@ -137,9 +134,19 @@ function planGridRows(
         probe ||= !!estimate.uncertain && estimate.ceiling > (explicit ?? 0)
       }
     }
-    if (layouts && needsGuides && !probe && rowCount > 1) {
-      activeRows = activeRowCount(layouts, declarations.cells.length)
-      probe = activeRows === undefined
+    if (layouts && needsGuides && rowCount > 1) {
+      // Explicit grid-template-rows covering every tier's ceiling cannot
+      // collapse when conditional cells are hidden.
+      if (
+        !declarations.hasOpaqueChildren &&
+        layouts.every((layout) => layout.rows === layout.ceiling)
+      ) {
+        activeRows = "var(--_grid-rows)"
+        probe = false
+      } else if (!probe) {
+        activeRows = activeRowCount(layouts, declarations.cells.length)
+        probe = activeRows === undefined
+      }
     }
   }
 

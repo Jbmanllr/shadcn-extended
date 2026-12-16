@@ -1174,6 +1174,71 @@ export function MarkedHost() {
     },
   )
 
+  it("keeps styled cells free of row probes and extra end-mark probes while retaining probes for flow-removal cells", () => {
+    const plainWithGuides = renderToStaticMarkup(
+      <Grid columns={2}>
+        {Array.from({ length: 20 }, (_, i) => (
+          <GridCell key={i}>{i}</GridCell>
+        ))}
+        <GridMark x={1} y="end" />
+      </Grid>,
+    )
+    const styledWithGuides = renderToStaticMarkup(
+      <Grid columns={2}>
+        {Array.from({ length: 20 }, (_, i) => (
+          <GridCell
+            key={i}
+            className="p-4 overflow-hidden backface-hidden md:p-6"
+            style={{ display: "flex" }}
+          >
+            {i}
+          </GridCell>
+        ))}
+        <GridMark x={1} y="end" />
+      </Grid>,
+    )
+    expect(inspectGridMarkup(styledWithGuides).rowProbes).toBe(0)
+    expect(measureMarkupElements(styledWithGuides).markProbes).toBe(
+      measureMarkupElements(plainWithGuides).markProbes,
+    )
+
+    const plainNoGuides = renderToStaticMarkup(
+      <Grid columns={2} guides={false}>
+        {Array.from({ length: 20 }, (_, i) => (
+          <GridCell key={i}>{i}</GridCell>
+        ))}
+        <GridMark x={1} y="end" />
+      </Grid>,
+    )
+    const styledNoGuides = renderToStaticMarkup(
+      <Grid columns={2} guides={false}>
+        {Array.from({ length: 20 }, (_, i) => (
+          <GridCell key={i} className="p-4 md:p-6" style={{ display: "flex" }}>
+            {i}
+          </GridCell>
+        ))}
+        <GridMark x={1} y="end" />
+      </Grid>,
+    )
+    const hiddenNoGuides = renderToStaticMarkup(
+      <Grid columns={2} guides={false}>
+        {Array.from({ length: 19 }, (_, i) => (
+          <GridCell key={i} className="p-4">
+            {i}
+          </GridCell>
+        ))}
+        <GridCell className="md:hidden">19</GridCell>
+        <GridMark x={1} y="end" />
+      </Grid>,
+    )
+    expect(measureMarkupElements(styledNoGuides).markProbes).toBe(
+      measureMarkupElements(plainNoGuides).markProbes,
+    )
+    expect(measureMarkupElements(hiddenNoGuides).markProbes).toBeGreaterThan(
+      measureMarkupElements(plainNoGuides).markProbes,
+    )
+  })
+
   it("ignores invalid y=end marks for row probing, reserves gutters for external decorations independently of GridMarks, and preserves end -> padding -> measure probe order", () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
     try {
