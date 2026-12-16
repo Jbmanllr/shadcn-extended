@@ -1518,6 +1518,33 @@ describe("FacetedFilter core & trigger hardening (Slice 4A)", () => {
     expect(notifications).toBe(1)
     expect(store.getItemLock("a")).toBe("min")
     expect(store.getItemLock("c")).toBeUndefined()
+
+    // Single mode with minSelection=1 emits distinct "min-single" lock directly from store.
+    const singleMinBounds = normalizeFacetSelectionBounds(
+      "single",
+      1,
+      undefined,
+    )
+    store.sync(
+      {
+        ...initialSnapshot,
+        selectionMode: "single",
+        minSelection: 1,
+        maxSelection: 1,
+        isExactCountMultiple: false,
+        draftValues: nextDraft,
+        draftValueSet: new Set(nextDraft),
+        committedValues: nextDraft,
+      },
+      {
+        ...baseConfig,
+        selectionMode: "single",
+        bounds: singleMinBounds,
+        baseDraftValues: nextDraft,
+      },
+    )
+    expect(store.getItemLock("a")).toBe("min-single")
+    expect(store.getItemLock("b")).toBeUndefined()
     unsubscribe()
 
     const initialCollection = createFacetItems([
@@ -1564,5 +1591,77 @@ describe("FacetedFilter core & trigger hardening (Slice 4A)", () => {
     })
     expect(refreshed?.has("a")).toBe(false)
     expect(refreshed?.get("b")?.label).toBe("Beta v2")
+  })
+
+  it("updates live.canClearCommitted in applyPendingLocalDraft only when nextBaseDraftValues is provided", () => {
+    const clearableBounds = normalizeFacetSelectionBounds(
+      "multiple",
+      0,
+      undefined,
+    )
+    const resolveItem = () => undefined
+    const resolveLabel = (value: string) => value
+    const store = createFacetedFilterSelectionStore(
+      {
+        selectionMode: "multiple",
+        minSelection: 0,
+        maxSelection: undefined,
+        isExactCountMultiple: false,
+        draftValues: ["a"],
+        draftValueSet: new Set(["a"]),
+        committedValues: ["a"],
+        isEmpty: false,
+        canClear: true,
+        canClearCommitted: true,
+        canReset: true,
+        resolveItem,
+        resolveLabel,
+      },
+      {
+        baseDraftValues: ["a"],
+        bounds: clearableBounds,
+        resolvedResetValues: [],
+        isResetTargetValid: true,
+        isValueControlled: false,
+        disabled: false,
+        isInline: false,
+        closeOnSelect: false,
+        selectionMode: "multiple",
+        onValueChange: undefined,
+        onRequestClose: undefined,
+        onSelectionLimit: undefined,
+        formatSelectionLimit: undefined,
+      },
+    )
+
+    // Transient draft without nextBaseDraftValues preserves canClearCommitted.
+    store.applyPendingLocalDraft([])
+    expect(store.getLive().canClear).toBe(false)
+    expect(store.getLive().canClearCommitted).toBe(true)
+
+    // Committed clear updates canClearCommitted to false immediately.
+    store.applyPendingLocalDraft([], [])
+    expect(store.getLive().canClearCommitted).toBe(false)
+
+    // Committed selection updates canClearCommitted to true immediately when min === 0.
+    store.applyPendingLocalDraft(["b"], ["b"])
+    expect(store.getLive().canClearCommitted).toBe(true)
+
+    // Respects bounds.min > 0 even when nextBaseDraftValues is non-empty.
+    const minOneBounds = normalizeFacetSelectionBounds("multiple", 1, undefined)
+    store.sync(
+      {
+        ...store.getSnapshot(),
+        minSelection: 1,
+        canClear: false,
+        canClearCommitted: false,
+      },
+      {
+        ...store.getLive(),
+        bounds: minOneBounds,
+      },
+    )
+    store.applyPendingLocalDraft(["b"], ["b"])
+    expect(store.getLive().canClearCommitted).toBe(false)
   })
 })

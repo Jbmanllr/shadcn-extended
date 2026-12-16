@@ -227,6 +227,19 @@ interface TemporalPickerConfig<T, D> extends TemporalPickerProps<T> {
   readonly serialize: (value: T | null) => string | readonly [string, string]
 }
 
+function getCalendarIdentifier(value: object): unknown {
+  if (!("calendar" in value)) return undefined
+  const { calendar } = value
+  if (
+    calendar !== null &&
+    typeof calendar === "object" &&
+    "identifier" in calendar
+  ) {
+    return calendar.identifier
+  }
+  return calendar
+}
+
 function sameDraftFieldValue(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true
   if (
@@ -237,8 +250,27 @@ function sameDraftFieldValue(a: unknown, b: unknown): boolean {
   ) {
     return false
   }
-  if ("compare" in a && typeof a.compare === "function" && "compare" in b) {
-    return String(a) === String(b)
+  if (Object.getPrototypeOf(a) !== Object.getPrototypeOf(b)) return false
+  if (a instanceof Date) {
+    return b instanceof Date && Object.is(a.getTime(), b.getTime())
+  }
+  if (
+    "compare" in a &&
+    typeof a.compare === "function" &&
+    "compare" in b &&
+    typeof b.compare === "function"
+  ) {
+    return (
+      Object.is(getCalendarIdentifier(a), getCalendarIdentifier(b)) &&
+      String(a) === String(b)
+    )
+  }
+  if (Array.isArray(a)) {
+    if (!Array.isArray(b) || a.length !== b.length) return false
+    for (let i = 0; i < a.length; i += 1) {
+      if (!sameDraftFieldValue(a[i], b[i])) return false
+    }
+    return true
   }
   const aKeys = Object.keys(a)
   const bKeys = Object.keys(b)

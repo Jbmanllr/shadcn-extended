@@ -29,7 +29,7 @@ export interface FacetedFilterSelectionLimitEvent {
   readonly value?: string | undefined
 }
 
-export type FacetedFilterItemLock = "min" | "max" | undefined
+export type FacetedFilterItemLock = "min" | "min-single" | "max" | undefined
 
 export interface NormalizedFacetSelectionBounds {
   readonly min: number
@@ -287,7 +287,7 @@ export function defaultFormatSelectionLimit(
   }
 }
 
-export function resolveFacetItemLock(params: {
+function resolveFacetItemLock(params: {
   readonly selectionMode: FacetedFilterSelectionMode
   readonly minSelection: number
   readonly maxSelection: number | undefined
@@ -304,7 +304,7 @@ export function resolveFacetItemLock(params: {
     isSelected,
   } = params
   if (selectionMode === "single") {
-    return minSelection === 1 && isSelected ? "min" : undefined
+    return minSelection === 1 && isSelected ? "min-single" : undefined
   }
   if (
     !isSelected &&
@@ -522,7 +522,7 @@ export function mapBaseHighlightReason(reason: string): FacetHighlightReason {
   return "none"
 }
 
-export function hasOptionMetadataChanged(
+function hasOptionMetadataChanged(
   prev: FacetOption<string> | undefined,
   next: FacetOption<string>,
 ): boolean {
@@ -1047,6 +1047,10 @@ export function createFacetedFilterSelectionStore(
         draftValues: nextValues,
         draftValueSet: new Set(nextValues),
         canClear: nextValues.length > 0 && live.bounds.min === 0,
+        canClearCommitted:
+          nextBaseDraftValues !== undefined
+            ? nextBaseDraftValues.length > 0 && live.bounds.min === 0
+            : live.canClearCommitted,
         canReset:
           !areFacetStringArraysEqual(nextValues, live.resolvedResetValues) &&
           live.isResetTargetValid,

@@ -177,6 +177,8 @@ const FacetedFilterRuntimeContext =
   /*#__PURE__*/ createContext<FacetedFilterRuntime | null>(null)
 const FacetedFilterStateContext =
   /*#__PURE__*/ createContext<FacetedFilterInternalState | null>(null)
+const FacetedFilterSelectionContext =
+  /*#__PURE__*/ createContext<FacetedFilterSelectionSnapshot | null>(null)
 const FacetedFilterQueryStateContext =
   /*#__PURE__*/ createContext<FacetedFilterQueryState | null>(null)
 const FacetedFilterMetaContext =
@@ -205,11 +207,6 @@ function selectHasMountedTitle(snapshot: TitleRegistrySnapshot): boolean {
 function selectTitleId(snapshot: TitleRegistrySnapshot): string | null {
   return snapshot.titleId
 }
-
-const selectDraftValues = (snapshot: FacetedFilterSelectionSnapshot) =>
-  snapshot.draftValues
-const selectResolveLabel = (snapshot: FacetedFilterSelectionSnapshot) =>
-  snapshot.resolveLabel
 
 export function useFacetedFilterRuntime(): FacetedFilterRuntime {
   const ctx = use(FacetedFilterRuntimeContext)
@@ -252,12 +249,11 @@ export function useFacetedFilterMeta(): FacetedFilterInternalMeta {
 }
 
 export function useFacetedFilterSelection(): FacetedFilterSelectionSnapshot {
-  const { selectionStore } = useFacetedFilterRuntime()
-  return useSyncExternalStore(
-    selectionStore.subscribe,
-    selectionStore.getSnapshot,
-    selectionStore.getSnapshot,
-  )
+  const ctx = use(FacetedFilterSelectionContext)
+  if (ctx === null) {
+    throw new Error(FACETED_FILTER_CONTEXT_ERROR)
+  }
+  return ctx
 }
 
 export function useFacetedFilterSelectionSelector<TSelected>(
@@ -456,8 +452,7 @@ export function FacetedFilterComboboxEngine({
   const queryState = useFacetedFilterQueryState()
   const meta = useFacetedFilterMeta()
   const { actions, navigator } = useFacetedFilterRuntime()
-  const draftValues = useFacetedFilterSelectionSelector(selectDraftValues)
-  const resolveLabel = useFacetedFilterSelectionSelector(selectResolveLabel)
+  const { draftValues, resolveLabel } = useFacetedFilterSelection()
   const collatorFilter = Combobox.useFilter({ locale: meta.locale })
 
   const resolveLabelRef = useRef(resolveLabel)
@@ -1481,11 +1476,13 @@ export function FacetedFilterCore<
   return (
     <FacetedFilterRuntimeContext value={runtimeValue}>
       <FacetedFilterStateContext value={stateValue}>
-        <FacetedFilterQueryStateContext value={queryStateValue}>
-          <FacetedFilterMetaContext value={metaValue}>
-            {children}
-          </FacetedFilterMetaContext>
-        </FacetedFilterQueryStateContext>
+        <FacetedFilterSelectionContext value={selectionSnapshot}>
+          <FacetedFilterQueryStateContext value={queryStateValue}>
+            <FacetedFilterMetaContext value={metaValue}>
+              {children}
+            </FacetedFilterMetaContext>
+          </FacetedFilterQueryStateContext>
+        </FacetedFilterSelectionContext>
       </FacetedFilterStateContext>
     </FacetedFilterRuntimeContext>
   )

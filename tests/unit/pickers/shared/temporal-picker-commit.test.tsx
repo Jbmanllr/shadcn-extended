@@ -2,7 +2,16 @@
 import { act, useState, type RefObject } from "react"
 import { flushSync } from "react-dom"
 import { renderToString } from "react-dom/server"
-import { Time } from "@internationalized/date"
+import {
+  BuddhistCalendar,
+  CalendarDate,
+  GregorianCalendar,
+  JapaneseCalendar,
+  parseZonedDateTime,
+  Time,
+  toCalendar,
+  type ZonedDateTime,
+} from "@internationalized/date"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
@@ -751,6 +760,209 @@ describe("useTemporalSession lifecycle contracts", () => {
     expect(onCommit).toHaveBeenCalledExactlyOnceWith("14:30")
     expect(onCancel).not.toHaveBeenCalled()
   })
+
+  it("handles controlled-open explicit commit() and cancel() without double onCancel/settleDismissal and returns false on veto or incomplete", () => {
+    const onCancel = vi.fn()
+    const onCommit = vi.fn()
+    const onDiscardInputs = vi.fn()
+    const onOpenChange = vi.fn()
+    let captured: UseTemporalSessionResult<string | null> | null = null
+    let setHarnessOpen: ((next: boolean) => void) | null = null
+    let setHarnessIncomplete: ((next: boolean) => void) | null = null
+    let setHarnessDismissPolicy:
+      ((next: "discard" | "commit" | "prevent") => void) | null = null
+    let commitVeto = false
+    // Unmounted PopoverContent (external surface) exercises explicit close via
+    // onOverlayOpenChange -> schedulePendingControlledClose(details, true).
+    const contentStore = createOverlayContentStore()
+    contentStore.markMounted()
+
+    function ControlledExplicitHarness() {
+      const [open, setOpen] = useState(true)
+      const [incomplete, setIncomplete] = useState(false)
+      const [dismissPolicy, setDismissPolicy] = useState<
+        "discard" | "commit" | "prevent"
+      >("commit")
+      setHarnessOpen = setOpen
+      setHarnessIncomplete = setIncomplete
+      setHarnessDismissPolicy = setDismissPolicy
+      captured = useTemporalSession<string | null>({
+        open,
+        onOpenChange: (next, details) => {
+          onOpenChange(next, details)
+          flushSync(() => setOpen(next))
+        },
+        preventOpen: false,
+        closeOnSelect: true,
+        commitMode: "staged",
+        dismissPolicy,
+        onCancel,
+        committedValue: "09:00",
+        getCommittedValue: () => "09:00",
+        emptyValue: null,
+        resetValue: "09:00",
+        isEqual: Object.is,
+        isDraftValid: (v) => v !== "invalid",
+        isIncomplete: () => incomplete,
+        onCommitValue: (next) => {
+          onCommit(next)
+          return commitVeto ? false : undefined
+        },
+        onDiscardInputs,
+        contentStore,
+        popoverActionsRef: { current: null },
+      })
+      return <div data-open={String(open)} />
+    }
+
+    const root = createTestRoot()
+    root.render(<ControlledExplicitHarness />)
+
+    // 1. Explicit cancel() while dirty with dismissPolicy="commit":
+    //    must fire onCancel once, onDiscardInputs once, never commit, and not double-settle on open: true -> false.
+    act(() => {
+      captured!.actions.select("13:00")
+    })
+    act(() => {
+      captured!.actions.cancel()
+    })
+    expect(captured!.open).toBe(false)
+    expect(onCancel).toHaveBeenCalledTimes(1)
+    expect(onDiscardInputs).toHaveBeenCalledTimes(1)
+    expect(onCommit).not.toHaveBeenCalled()
+    expect(onOpenChange).toHaveBeenCalledTimes(1)
+
+    // 2. Re-open with dismissPolicy="discard"; test commit() incomplete & veto returning false.
+    onCancel.mockClear()
+    onCommit.mockClear()
+    onDiscardInputs.mockClear()
+    onOpenChange.mockClear()
+    act(() => {
+      setHarnessDismissPolicy!("discard")
+      setHarnessOpen!(true)
+    })
+    act(() => {
+      captured!.actions.select("15:00")
+    })
+
+    // Incomplete input makes commit() return false without closing or committing.
+    act(() => {
+      setHarnessIncomplete!(true)
+    })
+    let commitResult = true
+    act(() => {
+      commitResult = captured!.actions.commit()
+    })
+    expect(commitResult).toBe(false)
+    expect(onCommit).not.toHaveBeenCalled()
+    expect(onOpenChange).not.toHaveBeenCalled()
+    expect(captured!.open).toBe(true)
+    expect(captured!.snapshot.value).toBe("15:00")
+
+    // Vetoed onCommitValue returning false makes commit() return false and preserves dirty draft.
+    act(() => {
+      setHarnessIncomplete!(false)
+    })
+    commitVeto = true
+    act(() => {
+      commitResult = captured!.actions.commit()
+    })
+    expect(commitResult).toBe(false)
+    expect(onCommit).toHaveBeenCalledExactlyOnceWith("15:00")
+    expect(onOpenChange).not.toHaveBeenCalled()
+    expect(captured!.open).toBe(true)
+    expect(captured!.snapshot.isDirty).toBe(true)
+
+    // 3. Allowed explicit commit() with dismissPolicy="discard":
+    //    commits once, closes, and pending.explicit === true prevents settleDismissal/onCancel/onDiscardInputs.
+    onCommit.mockClear()
+    commitVeto = false
+    act(() => {
+      commitResult = captured!.actions.commit()
+    })
+    expect(commitResult).toBe(true)
+    expect(captured!.open).toBe(false)
+    expect(onCommit).toHaveBeenCalledExactlyOnceWith("15:00")
+    expect(onCancel).not.toHaveBeenCalled()
+    expect(onDiscardInputs).not.toHaveBeenCalled()
+    expect(onOpenChange).toHaveBeenCalledTimes(1)
+  })
+
+  it("preserves re-entrant onCommitValue draft updates via transitionSeqRef across immediate select, staged commit, and dismissPolicy='commit'", () => {
+    // 1. Immediate mode select(): re-entrant select("invalid") inside onCommitValue
+    //    must not be clobbered by INACTIVE_DRAFT or closeExplicitly().
+    let sImmediateRef: ReturnType<typeof setupSession> | null = null
+    const sImmediate = setupSession(
+      {
+        onCommitValue: (next) => {
+          if (next === "12:00") {
+            sImmediateRef!.hook.current.actions.select("invalid", {
+              close: false,
+            })
+          }
+        },
+      },
+      { commitMode: "immediate", dismissPolicy: "discard" },
+    )
+    sImmediateRef = sImmediate
+    act(() => {
+      sImmediate.hook.current.actions.select("12:00", { close: true })
+    })
+    expect(sImmediate.hook.current.open).toBe(true)
+    expect(sImmediate.hook.current.snapshot.value).toBe("invalid")
+
+    // 2. Staged mode commit(): re-entrant select("18:00") inside onCommitValue
+    //    must return true while preserving the new staged draft and staying open.
+    let sStagedRef: ReturnType<typeof setupSession> | null = null
+    const sStaged = setupSession(
+      {
+        onCommitValue: (next) => {
+          if (next === "14:00") {
+            sStagedRef!.hook.current.actions.select("18:00")
+          }
+        },
+      },
+      { commitMode: "staged", dismissPolicy: "discard" },
+    )
+    sStagedRef = sStaged
+    act(() => {
+      sStaged.hook.current.actions.select("14:00")
+    })
+    let commitOutcome = false
+    act(() => {
+      commitOutcome = sStaged.hook.current.actions.commit()
+    })
+    expect(commitOutcome).toBe(true)
+    expect(sStaged.hook.current.open).toBe(true)
+    expect(sStaged.hook.current.snapshot.value).toBe("18:00")
+    expect(sStaged.hook.current.snapshot.isDirty).toBe(true)
+
+    // 3. dismissPolicy="commit" settleDismissal(): re-entrant select("19:00") inside
+    //    onCommitValue must not be cleared back to INACTIVE_DRAFT.
+    let sDismissRef: ReturnType<typeof setupSession> | null = null
+    const sDismiss = setupSession(
+      {
+        onCommitValue: (next) => {
+          if (next === "16:00") {
+            sDismissRef!.hook.current.actions.select("19:00")
+          }
+        },
+      },
+      { commitMode: "staged", dismissPolicy: "commit" },
+    )
+    sDismissRef = sDismiss
+    act(() => {
+      sDismiss.hook.current.actions.select("16:00")
+    })
+    act(() => {
+      sDismiss.hook.current.onOverlayOpenChange(
+        false,
+        makeOutsidePressDetails(),
+      )
+    })
+    expect(sDismiss.hook.current.snapshot.value).toBe("19:00")
+    expect(sDismiss.hook.current.snapshot.isDirty).toBe(true)
+  })
 })
 
 describe("TemporalPicker integration: discard mousedown guard, incomplete resume, and split-context stability", () => {
@@ -920,5 +1132,236 @@ describe("TemporalPicker integration: discard mousedown guard, incomplete resume
       toggleIncomplete!(false)
     })
     expect(onValueChange).toHaveBeenCalledExactlyOnceWith(new Time(12))
+  })
+
+  it("stabilizes committedDraft across internal re-renders while distinguishing calendars, Date timestamps, arrays vs objects, and non-comparable objects", () => {
+    const observedDrafts: unknown[] = []
+    let toggleIncomplete: ((flag: boolean) => void) | null = null
+
+    function DraftObserver<T, D>() {
+      const [isIncomplete, setIsIncomplete] = useState(false)
+      toggleIncomplete = setIsIncomplete
+      const { draft } = useTemporalPicker<T, D>()
+      observedDrafts.push(draft)
+      return (
+        <IncompleteFieldContext.Consumer>
+          {(register) => (
+            <div ref={isIncomplete && register ? register : null} />
+          )}
+        </IncompleteFieldContext.Consumer>
+      )
+    }
+
+    // 1. Composite { start, end } + Time(9,0) vs Time(9,0,0,0) + internal re-render stability
+    type TimeRangeDraft = {
+      readonly start: Time | null
+      readonly end: Time | null
+    }
+    const rangeRoot = createTestRoot()
+    const renderRange = (value: TimeRangeDraft | null) =>
+      rangeRoot.render(
+        <TemporalPicker<TimeRangeDraft, TimeRangeDraft>
+          slot="time-range-picker"
+          value={value}
+          toDraft={(v) =>
+            v ? { start: v.start, end: v.end } : { start: null, end: null }
+          }
+          resolve={(d) => ({ value: d })}
+          format={() => ""}
+          serialize={() => ["", ""]}
+        >
+          <DraftObserver<TimeRangeDraft, TimeRangeDraft> />
+        </TemporalPicker>,
+      )
+
+    renderRange({ start: new Time(9, 0), end: new Time(10, 0) })
+    const initialRangeDraft = observedDrafts.at(-1)
+
+    // Internal re-render from incomplete field registration must keep draft identity stable
+    act(() => {
+      toggleIncomplete!(true)
+    })
+    expect(observedDrafts.at(-1)).toBe(initialRangeDraft)
+    act(() => {
+      toggleIncomplete!(false)
+    })
+    expect(observedDrafts.at(-1)).toBe(initialRangeDraft)
+
+    // Equivalent Time(9,0,0,0) inside a fresh { start, end } wrapper keeps draft identity stable
+    renderRange({ start: new Time(9, 0, 0, 0), end: new Time(10, 0, 0, 0) })
+    expect(observedDrafts.at(-1)).toBe(initialRangeDraft)
+
+    // Distinct millisecond updates draft identity
+    renderRange({ start: new Time(9, 0, 0, 500), end: new Time(10, 0) })
+    expect(observedDrafts.at(-1)).not.toBe(initialRangeDraft)
+
+    // 2. Composite { date, time, offset } draft stability
+    type DateTimeDraft = {
+      readonly date: CalendarDate | null
+      readonly time: Time | null
+      readonly offset?: number | undefined
+    }
+    observedDrafts.length = 0
+    const dtRoot = createTestRoot()
+    const renderDateTime = (value: DateTimeDraft | null) =>
+      dtRoot.render(
+        <TemporalPicker<DateTimeDraft, DateTimeDraft>
+          slot="date-time-picker"
+          value={value}
+          toDraft={(v) =>
+            v
+              ? { date: v.date, time: v.time, offset: v.offset }
+              : { date: null, time: null }
+          }
+          resolve={(d) => ({ value: d })}
+          format={() => ""}
+          serialize={() => ""}
+        >
+          <DraftObserver<DateTimeDraft, DateTimeDraft> />
+        </TemporalPicker>,
+      )
+
+    renderDateTime({
+      date: new CalendarDate(2025, 1, 15),
+      time: new Time(9, 0),
+      offset: 3_600_000,
+    })
+    const initialDtDraft = observedDrafts.at(-1)
+
+    renderDateTime({
+      date: new CalendarDate(2025, 1, 15),
+      time: new Time(9, 0, 0, 0),
+      offset: 3_600_000,
+    })
+    expect(observedDrafts.at(-1)).toBe(initialDtDraft)
+
+    renderDateTime({
+      date: new CalendarDate(2025, 1, 15),
+      time: new Time(9, 0),
+      offset: 7_200_000,
+    })
+    expect(observedDrafts.at(-1)).not.toBe(initialDtDraft)
+
+    // 3. CalendarDate & ZonedDateTime across calendars (Gregorian vs Buddhist vs Japanese)
+    observedDrafts.length = 0
+    const calRoot = createTestRoot()
+    const renderCalendar = (value: CalendarDate | ZonedDateTime | null) =>
+      calRoot.render(
+        <TemporalPicker<
+          CalendarDate | ZonedDateTime,
+          CalendarDate | ZonedDateTime | null
+        >
+          slot="date-picker"
+          value={value}
+          toDraft={(v) => v}
+          resolve={(d) => ({ value: d })}
+          format={(v) => v.toString()}
+          serialize={(v) => v?.toString() ?? ""}
+        >
+          <DraftObserver<
+            CalendarDate | ZonedDateTime,
+            CalendarDate | ZonedDateTime | null
+          > />
+        </TemporalPicker>,
+      )
+
+    const gregorianDate = new CalendarDate(new GregorianCalendar(), 2025, 1, 15)
+    const buddhistDate = toCalendar(gregorianDate, new BuddhistCalendar())
+    const japaneseDate = toCalendar(gregorianDate, new JapaneseCalendar())
+    expect(String(buddhistDate)).toBe(String(gregorianDate))
+
+    renderCalendar(gregorianDate)
+    const gregorianDraft = observedDrafts.at(-1)
+
+    renderCalendar(buddhistDate)
+    const buddhistDraft = observedDrafts.at(-1) as CalendarDate
+    expect(buddhistDraft).not.toBe(gregorianDraft)
+    expect(buddhistDraft.calendar.identifier).toBe("buddhist")
+
+    // Equal Buddhist calendar date preserves identity
+    renderCalendar(toCalendar(gregorianDate, new BuddhistCalendar()))
+    expect(observedDrafts.at(-1)).toBe(buddhistDraft)
+
+    renderCalendar(japaneseDate)
+    const japaneseDraft = observedDrafts.at(-1) as CalendarDate
+    expect(japaneseDraft).not.toBe(buddhistDraft)
+    expect(japaneseDraft.calendar.identifier).toBe("japanese")
+
+    const gregorianZdt = parseZonedDateTime("2025-01-15T09:00:00[Europe/Paris]")
+    const buddhistZdt = toCalendar(gregorianZdt, new BuddhistCalendar())
+    renderCalendar(gregorianZdt)
+    const gregorianZdtDraft = observedDrafts.at(-1) as ZonedDateTime
+    expect(gregorianZdtDraft.calendar.identifier).toBe("gregory")
+
+    renderCalendar(buddhistZdt)
+    const buddhistZdtDraft = observedDrafts.at(-1) as ZonedDateTime
+    expect(buddhistZdtDraft).not.toBe(gregorianZdtDraft)
+    expect(buddhistZdtDraft.calendar.identifier).toBe("buddhist")
+
+    // 4. Date timestamps, arrays vs plain objects, prototype mismatches, and non-function compare
+    class CustomBox {
+      readonly a: number
+      constructor(a: number) {
+        this.a = a
+      }
+    }
+
+    observedDrafts.length = 0
+    const miscRoot = createTestRoot()
+    const renderMisc = (value: unknown) =>
+      miscRoot.render(
+        <TemporalPicker<unknown, unknown>
+          slot="misc-picker"
+          value={value}
+          toDraft={(v) => v}
+          resolve={(d) => ({ value: d })}
+          format={() => ""}
+          serialize={() => ""}
+        >
+          <DraftObserver<unknown, unknown> />
+        </TemporalPicker>,
+      )
+
+    renderMisc(new Date(1_736_931_600_000))
+    const dateDraft1 = observedDrafts.at(-1)
+    renderMisc(new Date(1_736_931_600_000))
+    expect(observedDrafts.at(-1)).toBe(dateDraft1)
+
+    renderMisc(new Date(1_736_931_600_001))
+    const dateDraft2 = observedDrafts.at(-1) as Date
+    expect(dateDraft2).not.toBe(dateDraft1)
+    expect(dateDraft2.getTime()).toBe(1_736_931_600_001)
+
+    renderMisc(new Date(Number.NaN))
+    const nanDateDraft = observedDrafts.at(-1)
+    renderMisc(new Date(Number.NaN))
+    expect(observedDrafts.at(-1)).toBe(nanDateDraft)
+
+    // Arrays vs equal arrays vs different arrays vs array-shaped plain objects
+    renderMisc(["a", "b"])
+    const arrDraft1 = observedDrafts.at(-1)
+    renderMisc(["a", "b"])
+    expect(observedDrafts.at(-1)).toBe(arrDraft1)
+
+    renderMisc(["a"])
+    const arrSingleDraft = observedDrafts.at(-1)
+    expect(arrSingleDraft).not.toBe(arrDraft1)
+
+    renderMisc({ 0: "a" })
+    const objIndexedDraft = observedDrafts.at(-1)
+    expect(objIndexedDraft).not.toBe(arrSingleDraft)
+    expect(Array.isArray(objIndexedDraft)).toBe(false)
+
+    // Prototype equality guard: class instance vs plain object with same own keys
+    renderMisc(new CustomBox(1))
+    const boxDraft = observedDrafts.at(-1)
+    renderMisc({ a: 1 })
+    expect(observedDrafts.at(-1)).not.toBe(boxDraft)
+
+    // compare branch requires typeof b.compare === "function"
+    renderMisc({ compare: () => 0 })
+    const comparableDraft = observedDrafts.at(-1)
+    renderMisc({ compare: 42 })
+    expect(observedDrafts.at(-1)).not.toBe(comparableDraft)
   })
 })

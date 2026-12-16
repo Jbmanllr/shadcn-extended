@@ -29,6 +29,7 @@ import {
   useFacetedFilterMeta,
   useFacetedFilterNavigator,
   useFacetedFilterQueryState,
+  useFacetedFilterSelection,
   useFacetedFilterSelectionSelector,
   useFacetedFilterState,
   useFacetedFilterTitleId,
@@ -217,19 +218,6 @@ const selectCanClearCommitted = (snapshot: FacetedFilterSelectionSnapshot) =>
 const selectHasCommittedSelection = (
   snapshot: FacetedFilterSelectionSnapshot,
 ) => snapshot.committedValues.length > 0
-const selectCommittedBadges = (snapshot: FacetedFilterSelectionSnapshot) => ({
-  committedValues: snapshot.committedValues,
-  resolveLabel: snapshot.resolveLabel,
-})
-
-function areCommittedBadgesEqual(
-  a: ReturnType<typeof selectCommittedBadges>,
-  b: ReturnType<typeof selectCommittedBadges>,
-): boolean {
-  return (
-    a.committedValues === b.committedValues && a.resolveLabel === b.resolveLabel
-  )
-}
 
 type ButtonClickEvent = Parameters<
   NonNullable<ComponentProps<typeof Button>["onClick"]>
@@ -741,10 +729,7 @@ export function FacetedFilterTriggerBadges({
   className,
 }: FacetedFilterTriggerBadgesProps) {
   const state = useFacetedFilterState()
-  const selection = useFacetedFilterSelectionSelector(
-    selectCommittedBadges,
-    areCommittedBadgesEqual,
-  )
+  const selection = useFacetedFilterSelection()
   const committed = selection.committedValues
   const count = committed.length
 

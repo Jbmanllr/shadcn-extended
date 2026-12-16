@@ -35,9 +35,9 @@ import {
   useFacetedFilterNavigator,
   useFacetedFilterQueryState,
   useFacetedFilterRuntime,
+  useFacetedFilterSelection,
   useFacetedFilterSelectionSelector,
   useFacetedFilterState,
-  type FacetedFilterSelectionSnapshot,
 } from "@/components/ui/shadcn-extended/faceted-filter-core"
 import {
   FacetedFilterLoadMore,
@@ -414,9 +414,9 @@ function FacetedFilterItemBase({
   )
 
   const selectionLock = useFacetedFilterItemLock(value)
-  const isSingleMinLock =
-    selectionLock === "min" && state.selectionMode === "single"
+  const isSingleMinLock = selectionLock === "min-single"
   const isBoundDisabled = selectionLock !== undefined && !isSingleMinLock
+  const dataSelectionLocked = isSingleMinLock ? "min" : selectionLock
   const resolvedDisabled = Boolean(disabledProp) || isBoundDisabled
   const resolvedAriaPosInSet = ariaPosInSetProp
   const resolvedAriaSetSize = ariaSetSizeProp
@@ -471,7 +471,7 @@ function FacetedFilterItemBase({
       aria-posinset={resolvedAriaPosInSet}
       data-slot="faceted-filter-item"
       data-surface={state.surface}
-      data-selection-locked={selectionLock}
+      data-selection-locked={dataSelectionLocked}
       data-faceted-filter-index={index}
       data-label={typeof children === "string" ? children : undefined}
       onClickCapture={handleClickCapture}
@@ -952,18 +952,6 @@ export interface FacetedFilterSelectAllProps extends Omit<
  * bounds would be violated, returns `null` in `single` mode or incomplete
  * paginated lists, and never intercepts `Cmd/Ctrl+A`.
  */
-const selectDraftSelection = (snapshot: FacetedFilterSelectionSnapshot) => ({
-  draftValues: snapshot.draftValues,
-  draftValueSet: snapshot.draftValueSet,
-})
-
-function areDraftSelectionsEqual(
-  a: ReturnType<typeof selectDraftSelection>,
-  b: ReturnType<typeof selectDraftSelection>,
-): boolean {
-  return a.draftValues === b.draftValues && a.draftValueSet === b.draftValueSet
-}
-
 export function FacetedFilterSelectAll({
   selectAllLabel = "Select all",
   deselectAllLabel = "Deselect all",
@@ -973,10 +961,7 @@ export function FacetedFilterSelectAll({
   ...props
 }: FacetedFilterSelectAllProps) {
   const state = useFacetedFilterState()
-  const selection = useFacetedFilterSelectionSelector(
-    selectDraftSelection,
-    areDraftSelectionsEqual,
-  )
+  const selection = useFacetedFilterSelection()
   const queryState = useFacetedFilterQueryState()
   const actions = useFacetedFilterActions()
   const labelId = useId()
