@@ -133,8 +133,9 @@ export function getRenderElementId(render: unknown): string | undefined {
 
 export interface UseSyncedRenderElementIdOptions<
   TElement extends HTMLElement = HTMLElement,
+  TRender = unknown,
 > {
-  readonly render?: unknown
+  readonly render?: TRender
   readonly id?: string | undefined
   readonly fallbackId?: string | undefined
   readonly ref?: Ref<TElement> | undefined
@@ -147,6 +148,7 @@ export interface UseSyncedRenderElementIdOptions<
 
 export interface SyncedRenderElementIdResult<
   TElement extends HTMLElement = HTMLElement,
+  TRender = unknown,
 > {
   /**
    * Static fallback ID to pass into the rendered element's `id` prop. Never
@@ -161,6 +163,13 @@ export interface SyncedRenderElementIdResult<
    * is removed).
    */
   readonly syncedId: string
+  /**
+   * Base UI `render` prop wrapped so element-form and function-form custom
+   * renderers keep receiving `fallbackId` whenever a mounted DOM `id` override
+   * diverges (`syncedId !== fallbackId`), preventing sticky `id` feedback loops
+   * (`Coding Standards` §4).
+   */
+  readonly effectiveRender: TRender
   /** Merged ref combining internal DOM measurement with the caller's `ref`. */
   readonly ref: (node: TElement | null) => () => void
 }
@@ -218,13 +227,17 @@ export function observeElementIdAttribute(
  */
 export function useSyncedRenderElementId<
   TElement extends HTMLElement = HTMLElement,
+  TRender = unknown,
 >({
   render,
   id: idProp,
   fallbackId: fallbackIdProp,
   ref,
   ready = true,
-}: UseSyncedRenderElementIdOptions<TElement> = {}): SyncedRenderElementIdResult<TElement> {
+}: UseSyncedRenderElementIdOptions<
+  TElement,
+  TRender
+> = {}): SyncedRenderElementIdResult<TElement, TRender> {
   const generatedId = useId()
   const fallbackId =
     getRenderElementId(render) ?? idProp ?? fallbackIdProp ?? generatedId
@@ -372,27 +385,11 @@ export function useSyncedRenderElementId<
     syncObserverAndId,
   ])
 
-  return {
-    fallbackId,
-    syncedId: activeMountedId ?? fallbackId,
-    ref: mergedRef,
-  }
-}
+  const syncedId = activeMountedId ?? fallbackId
 
-/**
- * Wraps a Base UI element-form or function-form `render` prop so it keeps
- * receiving `fallbackId` whenever a mounted DOM `id` override diverges
- * (`syncedId !== fallbackId`), preventing sticky `id` feedback loops across
- * custom renderers (`Coding Standards` §4).
- */
-export function useSyncedFallbackRender<TRender>(
-  render: TRender,
-  fallbackId: string,
-  syncedId: string,
-): TRender {
-  return useMemo<TRender>(() => {
+  const effectiveRender = useMemo<TRender>(() => {
     if (syncedId === fallbackId) {
-      return render
+      return render as TRender
     }
     if (typeof render === "function") {
       return ((renderProps: Record<string, unknown>, state: unknown) =>
@@ -407,8 +404,15 @@ export function useSyncedFallbackRender<TRender>(
         { id: fallbackId },
       ) as TRender
     }
-    return render
+    return render as TRender
   }, [fallbackId, render, syncedId])
+
+  return {
+    fallbackId,
+    syncedId,
+    effectiveRender,
+    ref: mergedRef,
+  }
 }
 
 export interface TitleRegistrySnapshot {

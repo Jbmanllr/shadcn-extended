@@ -104,7 +104,6 @@ import {
 import { Separator } from "@/components/ui/separator"
 import {
   useIsomorphicLayoutEffect,
-  useSyncedFallbackRender,
   useSyncedRenderElementId,
 } from "@/lib/react-utils"
 import {
@@ -1031,13 +1030,13 @@ export function FacetedFilterTitle({
   const {
     fallbackId,
     syncedId,
+    effectiveRender,
     ref: mergedRef,
-  } = useSyncedRenderElementId<HTMLHeadingElement>({
+  } = useSyncedRenderElementId({
     render,
     id: idProp,
     ref,
   })
-  const effectiveRender = useSyncedFallbackRender(render, fallbackId, syncedId)
 
   useIsomorphicLayoutEffect(
     () => registerTitle(syncedId),
@@ -1118,14 +1117,14 @@ export function FacetedFilterDescription({
   const {
     fallbackId,
     syncedId,
+    effectiveRender,
     ref: mergedRef,
-  } = useSyncedRenderElementId<HTMLParagraphElement>({
+  } = useSyncedRenderElementId({
     render,
     id: idProp,
     ref,
     ready: !isInline,
   })
-  const effectiveRender = useSyncedFallbackRender(render, fallbackId, syncedId)
 
   if (isInline) {
     return (

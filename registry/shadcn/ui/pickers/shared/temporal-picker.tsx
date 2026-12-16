@@ -74,7 +74,6 @@ import {
 import {
   useIsomorphicLayoutEffect,
   useMergedRefs,
-  useSyncedFallbackRender,
   useSyncedRenderElementId,
 } from "@/lib/react-utils"
 import { NOOP } from "@/lib/runtime-primitives"
@@ -1060,46 +1059,6 @@ export function TemporalPickerHeader({
   )
 }
 
-function useSyncedBaseUiElementProps<TElement extends HTMLElement, TRender>({
-  render,
-  id,
-  ref,
-}: {
-  readonly render?: TRender
-  readonly id?: string | undefined
-  readonly ref?: Ref<TElement> | undefined
-}): {
-  readonly fallbackId: string
-  readonly syncedId: string
-  readonly resolvedId: string | undefined
-  readonly render: TRender
-  readonly ref: (node: TElement | null) => () => void
-} {
-  const {
-    fallbackId,
-    syncedId,
-    ref: mergedRef,
-  } = useSyncedRenderElementId<TElement>({
-    render,
-    id,
-    ref,
-  })
-
-  const effectiveRender = useSyncedFallbackRender(
-    render as TRender,
-    fallbackId,
-    syncedId,
-  )
-
-  return {
-    fallbackId,
-    syncedId,
-    resolvedId: render === undefined ? id : syncedId,
-    render: effectiveRender,
-    ref: mergedRef,
-  }
-}
-
 export interface TemporalPickerTitleProps extends Omit<
   PopoverPrimitive.Title.Props,
   "className"
@@ -1182,14 +1141,14 @@ function TemporalPickerText({
   const {
     fallbackId,
     syncedId,
-    resolvedId,
-    render: effectiveRender,
+    effectiveRender,
     ref: mergedRef,
-  } = useSyncedBaseUiElementProps<HTMLElement, unknown>({
+  } = useSyncedRenderElementId({
     render,
     id: idProp,
     ref,
   })
+  const resolvedId = render === undefined ? idProp : syncedId
   useIsomorphicLayoutEffect(() => register?.(syncedId), [register, syncedId])
   const isTitle = kind === "title"
   const resolvedDataSlot = dataSlot ?? `${slot}-${kind}`

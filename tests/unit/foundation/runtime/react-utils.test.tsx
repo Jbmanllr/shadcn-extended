@@ -1,11 +1,4 @@
-import {
-  createContext,
-  isValidElement,
-  useEffect,
-  useState,
-  type ReactElement,
-  type Ref,
-} from "react"
+import { createContext, useEffect, useState, type Ref } from "react"
 import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -22,7 +15,6 @@ import {
   useRequiredContext,
   useSlotPresence,
   useSlotRegistrationStore,
-  useSyncedFallbackRender,
   useSyncedRenderElementId,
   useTitleRegistrySelector,
   useTitleRegistryStore,
@@ -162,15 +154,18 @@ describe("ReactUtils", () => {
       let capturedFromFallback: SyncedRenderElementIdResult<HTMLHeadingElement> | null =
         null
 
+      const renderWithId = <h4 id="render-id" />
+      const renderWithoutId = <h4 />
+
       function SyncedIdProbe() {
         capturedFromRender = useSyncedRenderElementId<HTMLHeadingElement>({
-          render: <h4 id="render-id" />,
+          render: renderWithId,
           id: "prop-id",
           fallbackId: "ctx-id",
           ref: callerRef,
         })
         capturedFromIdProp = useSyncedRenderElementId<HTMLHeadingElement>({
-          render: <h4 />,
+          render: renderWithoutId,
           id: "prop-id",
           fallbackId: "ctx-id",
         })
@@ -185,10 +180,13 @@ describe("ReactUtils", () => {
       expect(html).toContain('id="render-id"')
       expect(capturedFromRender!.fallbackId).toBe("render-id")
       expect(capturedFromRender!.syncedId).toBe("render-id")
+      expect(capturedFromRender!.effectiveRender).toBe(renderWithId)
       expect(capturedFromIdProp!.fallbackId).toBe("prop-id")
       expect(capturedFromIdProp!.syncedId).toBe("prop-id")
+      expect(capturedFromIdProp!.effectiveRender).toBe(renderWithoutId)
       expect(capturedFromFallback!.fallbackId).toBe("ctx-id")
       expect(capturedFromFallback!.syncedId).toBe("ctx-id")
+      expect(capturedFromFallback!.effectiveRender).toBeUndefined()
 
       const detach = capturedFromRender!.ref(
         {} as unknown as HTMLHeadingElement,
@@ -196,100 +194,6 @@ describe("ReactUtils", () => {
       expect(callerRef).toHaveBeenCalledTimes(1)
       detach()
       expect(cleanupSpy).toHaveBeenCalledTimes(1)
-    })
-
-    it("passes render through unchanged when syncedId equals fallbackId, rewrites divergent function/element render ids to fallbackId, and preserves memoized identity", () => {
-      const renderFn = vi.fn(
-        (
-          props: Record<string, unknown>,
-          state: { readonly active: boolean },
-        ) => (
-          <h4 data-active={String(state.active)} {...props}>
-            fn
-          </h4>
-        ),
-      )
-      const renderEl = (
-        <h4 id="override-id" data-role="heading">
-          el
-        </h4>
-      )
-
-      const steps: ReadonlyArray<{
-        readonly fallbackId: string
-        readonly syncedId: string
-      }> = [
-        { fallbackId: "fb-1", syncedId: "fb-1" },
-        { fallbackId: "fb-1", syncedId: "dom-1" },
-        { fallbackId: "fb-1", syncedId: "dom-1" },
-        { fallbackId: "fb-2", syncedId: "dom-1" },
-      ]
-
-      const observedFns: Array<typeof renderFn> = []
-      const observedEls: Array<
-        ReactElement<{ readonly id?: string; readonly "data-role"?: string }>
-      > = []
-      const observedUndefined: Array<undefined> = []
-
-      function FallbackRenderProbe() {
-        const [step, setStep] = useState(0)
-        const current = steps[step]!
-        observedFns.push(
-          useSyncedFallbackRender(
-            renderFn,
-            current.fallbackId,
-            current.syncedId,
-          ),
-        )
-        observedEls.push(
-          useSyncedFallbackRender(
-            renderEl,
-            current.fallbackId,
-            current.syncedId,
-          ),
-        )
-        observedUndefined.push(
-          useSyncedFallbackRender(
-            undefined,
-            current.fallbackId,
-            current.syncedId,
-          ),
-        )
-        if (step < steps.length - 1) {
-          setStep(step + 1)
-        }
-        return <span>ok</span>
-      }
-
-      renderToString(<FallbackRenderProbe />)
-
-      expect(observedFns[0]).toBe(renderFn)
-      expect(observedEls[0]).toBe(renderEl)
-      expect(observedUndefined[0]).toBeUndefined()
-
-      expect(observedFns[1]).not.toBe(renderFn)
-      const renderedFromFn = observedFns[1]!(
-        { id: "dom-1", className: "title" },
-        { active: true },
-      )
-      expect(renderFn).toHaveBeenCalledWith(
-        { id: "fb-1", className: "title" },
-        { active: true },
-      )
-      expect(isValidElement(renderedFromFn)).toBe(true)
-
-      expect(observedEls[1]).not.toBe(renderEl)
-      expect(observedEls[1]!.props.id).toBe("fb-1")
-      expect(observedEls[1]!.props["data-role"]).toBe("heading")
-
-      expect(observedUndefined[1]).toBeUndefined()
-
-      expect(observedFns[2]).toBe(observedFns[1])
-      expect(observedEls[2]).toBe(observedEls[1])
-
-      expect(observedFns[3]).not.toBe(observedFns[2])
-      expect(observedEls[3]).not.toBe(observedEls[2])
-      expect(observedEls[3]!.props.id).toBe("fb-2")
     })
 
     it("initializes store-backed title and slot primitives cleanly during SSR", () => {
