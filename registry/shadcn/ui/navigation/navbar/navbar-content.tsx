@@ -291,6 +291,126 @@ export type NavbarContentProps = useRender.ComponentProps<
   NavbarContentState
 >
 
+type NavbarContentLayout = ReturnType<typeof useNavbarLayout>
+type NavbarContentScroll = ReturnType<typeof useNavbarScroll>
+
+function getNavbarContentRadiusClass(scroll: NavbarContentScroll): string {
+  if (scroll.chrome === "pill" || scroll.minimized) {
+    return "rounded-(--navbar-pill-radius)"
+  }
+  if (scroll.chrome === "contained" && scroll.edgeOffset !== "none") {
+    return "rounded-xl"
+  }
+  return "rounded-none"
+}
+
+function getNavbarContentHorizontalGeometryClass(
+  layout: NavbarContentLayout,
+  scroll: NavbarContentScroll,
+): string {
+  const effectiveChrome: BarChrome = scroll.minimized ? "pill" : scroll.chrome
+  const safeHeightClass =
+    layout.edge === "top" && layout.safeArea.top && effectiveChrome !== "pill"
+      ? "h-[calc(var(--navbar-bar-height)+var(--navbar-safe-area-top,0px))] pt-(--navbar-safe-area-top)"
+      : layout.edge === "bottom" &&
+          layout.safeArea.bottom &&
+          effectiveChrome !== "pill"
+        ? "h-[calc(var(--navbar-bar-height)+var(--navbar-safe-area-bottom,0px))] pb-(--navbar-safe-area-bottom)"
+        : "h-(--navbar-bar-height)"
+
+  const horizontalSafePadding = scroll.minimized
+    ? "px-2"
+    : effectiveChrome === "full" &&
+        (layout.safeArea.left || layout.safeArea.right)
+      ? "pl-[max(var(--navbar-px,calc(var(--spacing)*4)),var(--navbar-safe-area-left,0px))] pr-[max(var(--navbar-px,calc(var(--spacing)*4)),var(--navbar-safe-area-right,0px))]"
+      : "px-(--navbar-px,calc(var(--spacing)*4))"
+
+  return cn(
+    "row-start-2 col-start-2 mx-auto flex shrink-0 items-center justify-between gap-(--navbar-gap,calc(var(--spacing)*2)) not-supports-[interpolate-size:allow-keywords]:data-[minimized]:gap-0",
+    scroll.minimized
+      ? "w-fit max-w-(--navbar-pill-max-width)"
+      : cn("w-full", HORIZONTAL_CHROME_WIDTH_CLASS[effectiveChrome]),
+    safeHeightClass,
+    horizontalSafePadding,
+  )
+}
+
+function getNavbarContentVerticalGeometryClass(
+  layout: NavbarContentLayout,
+  scroll: NavbarContentScroll,
+): string {
+  const railAlignClass =
+    layout.railMode === "expanded" ? "items-stretch" : "items-center"
+  const overlayFullWidthClass =
+    layout.edge === "left" && layout.safeArea.left
+      ? "w-[calc(var(--navbar-track-width)+var(--navbar-safe-area-left,0px))]"
+      : layout.edge === "right" && layout.safeArea.right
+        ? "w-[calc(var(--navbar-track-width)+var(--navbar-safe-area-right,0px))]"
+        : "w-(--navbar-track-width)"
+  const fullWidthClass =
+    layout.flow === "overlay" ? overlayFullWidthClass : "w-full"
+  const verticalHeightFill =
+    layout.flow === "overlay" ? "h-full" : "min-h-0 flex-1"
+  const gridSlotPrefix =
+    layout.flow === "overlay" ? "row-start-2 col-start-2 " : ""
+  const verticalSizingClass =
+    scroll.chrome === "pill"
+      ? "row-start-2 col-start-2 w-(--navbar-track-width) max-h-[calc(100%-2*var(--navbar-pill-gutter))] py-3 px-2"
+      : layout.edge === "left" && layout.safeArea.left
+        ? `${gridSlotPrefix}${verticalHeightFill} ${fullWidthClass} pl-[calc(var(--spacing)*2+var(--navbar-safe-area-left,0px))] pr-2 py-3`
+        : layout.edge === "right" && layout.safeArea.right
+          ? `${gridSlotPrefix}${verticalHeightFill} ${fullWidthClass} pr-[calc(var(--spacing)*2+var(--navbar-safe-area-right,0px))] pl-2 py-3`
+          : `${gridSlotPrefix}${verticalHeightFill} ${fullWidthClass} py-3 px-2`
+
+  return cn(
+    "flex shrink-0 flex-col gap-(--navbar-gap,calc(var(--spacing)*2))",
+    railAlignClass,
+    verticalSizingClass,
+  )
+}
+
+function getNavbarContentSurfacePresentation(
+  layout: NavbarContentLayout,
+  scroll: NavbarContentScroll,
+  isOffscreen: boolean,
+): {
+  readonly radiusClass: string
+  readonly effectiveBackdropChrome: BarChrome
+  readonly surfaceClassName: string
+} {
+  const radiusClass = getNavbarContentRadiusClass(scroll)
+  const isHorizontal = layout.orientation === "horizontal"
+  const geometryClass = isHorizontal
+    ? getNavbarContentHorizontalGeometryClass(layout, scroll)
+    : getNavbarContentVerticalGeometryClass(layout, scroll)
+  const transitionClass = isHorizontal
+    ? HORIZONTAL_CONTENT_TRANSITION_CLASS
+    : VERTICAL_SURFACE_TRANSITION_CLASS
+  const effectiveBackdropChrome: BarChrome = scroll.minimized
+    ? "pill"
+    : scroll.chrome
+  const transformClass = getNavbarSurfaceTransformClass(
+    layout.edge,
+    layout.flow,
+    effectiveBackdropChrome,
+    layout.safeArea,
+    isOffscreen,
+  )
+
+  return {
+    radiusClass,
+    effectiveBackdropChrome,
+    surfaceClassName: cn(
+      "relative isolate",
+      scroll.hidden ? "pointer-events-none" : "pointer-events-auto",
+      geometryClass,
+      radiusClass,
+      transformClass,
+      transitionClass,
+    ),
+  }
+}
+
 /**
  * Inner morphing navigation bar shell (`isolation: isolate`,
  * `pointer-events-auto` when visible) with double-layer `aria-hidden`
@@ -372,92 +492,12 @@ export function NavbarContent({
   })
 
   const state = getNavbarContentState(layout, scroll)
-
   const mergedStyle: NavbarTokenStyle = {
     "--navbar-edge-offset": getBarEdgeOffsetValue(scroll.edgeOffset),
     ...style,
   }
-
-  let radiusClass = "rounded-none"
-  if (scroll.chrome === "pill" || scroll.minimized) {
-    radiusClass = "rounded-(--navbar-pill-radius)"
-  } else if (scroll.chrome === "contained" && scroll.edgeOffset !== "none") {
-    radiusClass = "rounded-xl"
-  }
-
-  const isHorizontal = layout.orientation === "horizontal"
-
-  let geometryClass: string
-  if (isHorizontal) {
-    const effectiveChrome: BarChrome = scroll.minimized ? "pill" : scroll.chrome
-    const safeHeightClass =
-      layout.edge === "top" && layout.safeArea.top && effectiveChrome !== "pill"
-        ? "h-[calc(var(--navbar-bar-height)+var(--navbar-safe-area-top,0px))] pt-(--navbar-safe-area-top)"
-        : layout.edge === "bottom" &&
-            layout.safeArea.bottom &&
-            effectiveChrome !== "pill"
-          ? "h-[calc(var(--navbar-bar-height)+var(--navbar-safe-area-bottom,0px))] pb-(--navbar-safe-area-bottom)"
-          : "h-(--navbar-bar-height)"
-
-    const horizontalSafePadding = scroll.minimized
-      ? "px-2"
-      : effectiveChrome === "full" &&
-          (layout.safeArea.left || layout.safeArea.right)
-        ? "pl-[max(var(--navbar-px,calc(var(--spacing)*4)),var(--navbar-safe-area-left,0px))] pr-[max(var(--navbar-px,calc(var(--spacing)*4)),var(--navbar-safe-area-right,0px))]"
-        : "px-(--navbar-px,calc(var(--spacing)*4))"
-
-    geometryClass = cn(
-      "row-start-2 col-start-2 mx-auto flex shrink-0 items-center justify-between gap-(--navbar-gap,calc(var(--spacing)*2)) not-supports-[interpolate-size:allow-keywords]:data-[minimized]:gap-0",
-      scroll.minimized
-        ? "w-fit max-w-(--navbar-pill-max-width)"
-        : cn("w-full", HORIZONTAL_CHROME_WIDTH_CLASS[effectiveChrome]),
-      safeHeightClass,
-      horizontalSafePadding,
-    )
-  } else {
-    const railAlignClass =
-      layout.railMode === "expanded" ? "items-stretch" : "items-center"
-    const overlayFullWidthClass =
-      layout.edge === "left" && layout.safeArea.left
-        ? "w-[calc(var(--navbar-track-width)+var(--navbar-safe-area-left,0px))]"
-        : layout.edge === "right" && layout.safeArea.right
-          ? "w-[calc(var(--navbar-track-width)+var(--navbar-safe-area-right,0px))]"
-          : "w-(--navbar-track-width)"
-    const fullWidthClass =
-      layout.flow === "overlay" ? overlayFullWidthClass : "w-full"
-    const verticalHeightFill =
-      layout.flow === "overlay" ? "h-full" : "min-h-0 flex-1"
-    const verticalSizingClass =
-      scroll.chrome === "pill"
-        ? "row-start-2 col-start-2 w-(--navbar-track-width) max-h-[calc(100%-2*var(--navbar-pill-gutter))] py-3 px-2"
-        : layout.edge === "left" && layout.safeArea.left
-          ? `${layout.flow === "overlay" ? "row-start-2 col-start-2 " : ""}${verticalHeightFill} ${fullWidthClass} pl-[calc(var(--spacing)*2+var(--navbar-safe-area-left,0px))] pr-2 py-3`
-          : layout.edge === "right" && layout.safeArea.right
-            ? `${layout.flow === "overlay" ? "row-start-2 col-start-2 " : ""}${verticalHeightFill} ${fullWidthClass} pr-[calc(var(--spacing)*2+var(--navbar-safe-area-right,0px))] pl-2 py-3`
-            : `${layout.flow === "overlay" ? "row-start-2 col-start-2 " : ""}${verticalHeightFill} ${fullWidthClass} py-3 px-2`
-
-    geometryClass = cn(
-      "flex shrink-0 flex-col gap-(--navbar-gap,calc(var(--spacing)*2))",
-      railAlignClass,
-      verticalSizingClass,
-    )
-  }
-
-  const transitionClass = isHorizontal
-    ? HORIZONTAL_CONTENT_TRANSITION_CLASS
-    : VERTICAL_SURFACE_TRANSITION_CLASS
-
-  const effectiveBackdropChrome: BarChrome = scroll.minimized
-    ? "pill"
-    : scroll.chrome
-
-  const transformClass = getNavbarSurfaceTransformClass(
-    layout.edge,
-    layout.flow,
-    effectiveBackdropChrome,
-    layout.safeArea,
-    hiding.isOffscreen,
-  )
+  const { radiusClass, effectiveBackdropChrome, surfaceClassName } =
+    getNavbarContentSurfacePresentation(layout, scroll, hiding.isOffscreen)
 
   const refs = ref !== undefined ? [setContentElement, ref] : setContentElement
 
@@ -470,15 +510,7 @@ export function NavbarContent({
     props: {
       "data-slot": "navbar-content",
       ...hiding.hidingProps,
-      className: cn(
-        "relative isolate",
-        scroll.hidden ? "pointer-events-none" : "pointer-events-auto",
-        geometryClass,
-        radiusClass,
-        transformClass,
-        transitionClass,
-        className,
-      ),
+      className: cn(surfaceClassName, className),
       style: mergedStyle,
       ...props,
       onPointerDownCapture: handlePointerDownCapture,
@@ -670,6 +702,107 @@ function NavbarInContentAccessory({
   )
 }
 
+function getSiblingAccessorySurfacePresentation(params: {
+  readonly layout: NavbarContentLayout
+  readonly scroll: NavbarContentScroll
+  readonly placement: NavbarAccessoryPlacement
+  readonly minimizeBehavior: NavbarMinimizeBehavior
+  readonly isOffscreen: boolean
+  readonly className: NavbarAccessoryProps["className"]
+}): {
+  readonly effectiveChrome: BarChrome
+  readonly radiusClass: string
+  readonly accessoryClassName: string
+} {
+  const {
+    layout,
+    scroll,
+    placement,
+    minimizeBehavior,
+    isOffscreen,
+    className,
+  } = params
+  const isInlineVerticalRail =
+    layout.orientation === "vertical" && layout.flow === "inline"
+  const isFullHorizontalBand =
+    layout.orientation === "horizontal" &&
+    scroll.chrome === "full" &&
+    !scroll.minimized &&
+    (placement === "above" || placement === "below")
+
+  const effectiveChrome: BarChrome =
+    (isInlineVerticalRail && scroll.chrome === "full") || isFullHorizontalBand
+      ? "full"
+      : "pill"
+
+  const radiusClass =
+    effectiveChrome === "pill"
+      ? "rounded-(--navbar-pill-radius)"
+      : "rounded-none"
+
+  const stackedCompanion =
+    (layout.edge === "bottom" && placement === "above") ||
+    (layout.edge === "top" && placement === "below")
+
+  const transformClass = getNavbarSurfaceTransformClass(
+    layout.edge,
+    layout.flow,
+    effectiveChrome,
+    layout.safeArea,
+    isOffscreen,
+    stackedCompanion,
+  )
+
+  const transitionClass =
+    layout.orientation === "horizontal"
+      ? HORIZONTAL_ACCESSORY_TRANSITION_CLASS
+      : VERTICAL_SURFACE_TRANSITION_CLASS
+
+  const horizontalPillBandMaxWidth =
+    layout.orientation === "horizontal" &&
+    effectiveChrome === "pill" &&
+    !scroll.minimized &&
+    (placement === "above" || placement === "below")
+      ? "mx-auto max-w-[min(calc(100%-2*var(--navbar-pill-content-gutter,var(--navbar-pill-gutter))),var(--navbar-pill-max-width))]"
+      : ""
+
+  const sizingClass = isInlineVerticalRail
+    ? layout.edge === "left" && layout.safeArea.left
+      ? "pl-[calc(var(--spacing)*2+var(--navbar-safe-area-left,0px))] pr-2"
+      : layout.edge === "right" && layout.safeArea.right
+        ? "pr-[calc(var(--spacing)*2+var(--navbar-safe-area-right,0px))] pl-2"
+        : ""
+    : isFullHorizontalBand
+      ? "w-full min-w-0 min-h-11 px-(--navbar-px,calc(var(--spacing)*4))"
+      : placement === "above" && layout.edge === "bottom" && !scroll.minimized
+        ? `w-full min-w-0 min-h-12 px-3 ${horizontalPillBandMaxWidth}`.trim()
+        : `${horizontalPillBandMaxWidth} min-h-(--navbar-bar-height) min-w-(--navbar-bar-height) px-2.5`.trim()
+
+  const accessoryClassName = cn(
+    "relative isolate flex shrink-0 items-center justify-center gap-(--navbar-gap,calc(var(--spacing)*2)) [&_input]:text-base [&_select]:text-base [&_textarea]:text-base",
+    "data-[orientation=vertical]:min-w-0",
+    scroll.hidden ? "pointer-events-none" : "pointer-events-auto",
+    getSiblingAccessoryPlacementClass(
+      layout.edge,
+      layout.orientation,
+      layout.flow,
+      placement,
+      minimizeBehavior,
+    ),
+    sizingClass,
+    radiusClass,
+    transformClass,
+    transitionClass,
+    minimizeBehavior === "hide" &&
+      (placement === "above" || placement === "below") &&
+      "[--navbar-slot-max-width:100vw]",
+    minimizeBehavior === "hide" && MINIMIZED_SLOT_HIDE_CLASSES,
+    className,
+  )
+
+  return { effectiveChrome, radiusClass, accessoryClassName }
+}
+
 function NavbarSiblingAccessory({
   placement = "trailing",
   minimizeBehavior = "auto",
@@ -728,83 +861,15 @@ function NavbarSiblingAccessory({
     ...style,
   }
 
-  const isInlineVerticalRail =
-    layout.orientation === "vertical" && layout.flow === "inline"
-  const isFullHorizontalBand =
-    layout.orientation === "horizontal" &&
-    scroll.chrome === "full" &&
-    !scroll.minimized &&
-    (placement === "above" || placement === "below")
-
-  const effectiveChrome: BarChrome =
-    (isInlineVerticalRail && scroll.chrome === "full") || isFullHorizontalBand
-      ? "full"
-      : "pill"
-
-  const radiusClass =
-    effectiveChrome === "pill"
-      ? "rounded-(--navbar-pill-radius)"
-      : "rounded-none"
-
-  const stackedCompanion =
-    (layout.edge === "bottom" && placement === "above") ||
-    (layout.edge === "top" && placement === "below")
-
-  const transformClass = getNavbarSurfaceTransformClass(
-    layout.edge,
-    layout.flow,
-    effectiveChrome,
-    layout.safeArea,
-    hiding.isOffscreen,
-    stackedCompanion,
-  )
-
-  const transitionClass =
-    layout.orientation === "horizontal"
-      ? HORIZONTAL_ACCESSORY_TRANSITION_CLASS
-      : VERTICAL_SURFACE_TRANSITION_CLASS
-
-  const horizontalPillBandMaxWidth =
-    layout.orientation === "horizontal" &&
-    effectiveChrome === "pill" &&
-    !scroll.minimized &&
-    (placement === "above" || placement === "below")
-      ? "mx-auto max-w-[min(calc(100%-2*var(--navbar-pill-content-gutter,var(--navbar-pill-gutter))),var(--navbar-pill-max-width))]"
-      : ""
-
-  const sizingClass = isInlineVerticalRail
-    ? layout.edge === "left" && layout.safeArea.left
-      ? "pl-[calc(var(--spacing)*2+var(--navbar-safe-area-left,0px))] pr-2"
-      : layout.edge === "right" && layout.safeArea.right
-        ? "pr-[calc(var(--spacing)*2+var(--navbar-safe-area-right,0px))] pl-2"
-        : ""
-    : isFullHorizontalBand
-      ? "w-full min-w-0 min-h-11 px-(--navbar-px,calc(var(--spacing)*4))"
-      : placement === "above" && layout.edge === "bottom" && !scroll.minimized
-        ? `w-full min-w-0 min-h-12 px-3 ${horizontalPillBandMaxWidth}`.trim()
-        : `${horizontalPillBandMaxWidth} min-h-(--navbar-bar-height) min-w-(--navbar-bar-height) px-2.5`.trim()
-
-  const accessoryClassName = cn(
-    "relative isolate flex shrink-0 items-center justify-center gap-(--navbar-gap,calc(var(--spacing)*2)) [&_input]:text-base [&_select]:text-base [&_textarea]:text-base",
-    "data-[orientation=vertical]:min-w-0",
-    siblingHidden ? "pointer-events-none" : "pointer-events-auto",
-    getSiblingAccessoryPlacementClass(
-      layout.edge,
-      layout.orientation,
-      layout.flow,
+  const { effectiveChrome, radiusClass, accessoryClassName } =
+    getSiblingAccessorySurfacePresentation({
+      layout,
+      scroll,
       placement,
       minimizeBehavior,
-    ),
-    sizingClass,
-    radiusClass,
-    transformClass,
-    transitionClass,
-    minimizeBehavior === "hide" &&
-      (placement === "above" || placement === "below") &&
-      "[--navbar-slot-max-width:100vw]",
-    minimizeBehavior === "hide" && MINIMIZED_SLOT_HIDE_CLASSES,
-    className,
-  )
+      isOffscreen: hiding.isOffscreen,
+      className,
+    })
 
   const renderedChildren: ReactNode = (
     <>

@@ -298,6 +298,35 @@ function watchTransformTransition(
   }
 }
 
+function deriveNextHidingState(
+  prev: InternalHidingState,
+  hidden: boolean,
+  reducedMotion: boolean,
+): InternalHidingState {
+  const entering = !hidden && !reducedMotion
+  const endingStyle = hidden && !reducedMotion && !prev.startingStyle
+  return {
+    prevHidden: hidden,
+    domHidden: hidden && !endingStyle,
+    startingStyle: entering && prev.domHidden,
+    endingStyle,
+    entering,
+  }
+}
+
+function resolveHidingProps(state: InternalHidingState): BarHidingDomProps {
+  if (state.domHidden) {
+    return HIDDEN_PROPS
+  }
+  if (state.startingStyle) {
+    return STARTING_STYLE_PROPS
+  }
+  if (state.endingStyle) {
+    return ENDING_STYLE_PROPS
+  }
+  return EMPTY_HIDING_PROPS
+}
+
 /**
  * Complete reusable Safari 26 Liquid Glass hiding lifecycle hook shared by
  * `NavbarContent` and sibling `NavbarAccessory` surfaces (never applied to the
@@ -329,15 +358,7 @@ export function useBarHidingLifecycle({
 
   let effectiveState = state
   if (hidden !== state.prevHidden) {
-    const entering = !hidden && !reducedMotion
-    const endingStyle = hidden && !reducedMotion && !state.startingStyle
-    effectiveState = {
-      prevHidden: hidden,
-      domHidden: hidden && !endingStyle,
-      startingStyle: entering && state.domHidden,
-      endingStyle,
-      entering,
-    }
+    effectiveState = deriveNextHidingState(state, hidden, reducedMotion)
     setState(effectiveState)
   }
 
@@ -345,35 +366,49 @@ export function useBarHidingLifecycle({
     onTransitionComplete?.(nextHidden)
   })
   const lastSettledHiddenRef = useRef<boolean | null>(hidden)
+  const latestStateRef = useRef(effectiveState)
+  useIsomorphicLayoutEffect(() => {
+    latestStateRef.current = effectiveState
+  }, [effectiveState])
 
+  const isSettled =
+    !effectiveState.startingStyle &&
+    !effectiveState.endingStyle &&
+    !effectiveState.entering &&
+    effectiveState.domHidden === hidden
+
+  // Immediate settlement (e.g., `prefers-reduced-motion: reduce` or closing while
+  // still in the 1-frame `startingStyle` mount phase) notifies completion on a
+  // cancellable microtask; animated exits and entries notify directly from their
+  // transition watchers below.
   useEffect(() => {
-    const isSettled =
-      !effectiveState.startingStyle &&
-      !effectiveState.endingStyle &&
-      !effectiveState.entering &&
-      effectiveState.domHidden === effectiveState.prevHidden
-    if (!isSettled) {
-      lastSettledHiddenRef.current = null
+    if (!isSettled || lastSettledHiddenRef.current === hidden) {
       return
     }
-    if (lastSettledHiddenRef.current !== effectiveState.prevHidden) {
-      lastSettledHiddenRef.current = effectiveState.prevHidden
-      notifyComplete(effectiveState.prevHidden)
+    let cancelled = false
+    queueMicrotask(() => {
+      if (cancelled || lastSettledHiddenRef.current === hidden) {
+        return
+      }
+      lastSettledHiddenRef.current = hidden
+      notifyComplete(hidden)
+    })
+    return () => {
+      cancelled = true
     }
-  }, [
-    effectiveState.domHidden,
-    effectiveState.endingStyle,
-    effectiveState.entering,
-    effectiveState.prevHidden,
-    effectiveState.startingStyle,
-  ])
+  }, [hidden, isSettled])
 
   // Mirrors Base UI's `useAnimationsFinished` (`flushSync` prevents a 1-frame post-animation flicker).
   useEffect(() => {
     if (!effectiveState.endingStyle) {
       return
     }
+    lastSettledHiddenRef.current = null
     return watchTransformTransition(elementRef.current, () => {
+      const current = latestStateRef.current
+      if (!current.prevHidden || !current.endingStyle) {
+        return
+      }
       flushSync(() => {
         setState((prev) =>
           prev.prevHidden && prev.endingStyle
@@ -387,6 +422,10 @@ export function useBarHidingLifecycle({
             : prev,
         )
       })
+      if (lastSettledHiddenRef.current !== true) {
+        lastSettledHiddenRef.current = true
+        notifyComplete(true)
+      }
     })
   }, [effectiveState.endingStyle, elementRef])
 
@@ -394,6 +433,7 @@ export function useBarHidingLifecycle({
     if (!effectiveState.startingStyle) {
       return
     }
+    lastSettledHiddenRef.current = null
     const el = elementRef.current
     if (el !== null) {
       void el.offsetWidth
@@ -436,32 +476,35 @@ export function useBarHidingLifecycle({
     if (effectiveState.startingStyle || !effectiveState.entering) {
       return
     }
+    lastSettledHiddenRef.current = null
     return watchTransformTransition(elementRef.current, () => {
-      setState((prev) =>
-        !prev.prevHidden && prev.entering
-          ? {
-              prevHidden: false,
-              domHidden: false,
-              startingStyle: false,
-              endingStyle: false,
-              entering: false,
-            }
-          : prev,
-      )
+      const current = latestStateRef.current
+      if (current.prevHidden || !current.entering) {
+        return
+      }
+      flushSync(() => {
+        setState((prev) =>
+          !prev.prevHidden && prev.entering
+            ? {
+                prevHidden: false,
+                domHidden: false,
+                startingStyle: false,
+                endingStyle: false,
+                entering: false,
+              }
+            : prev,
+        )
+      })
+      if (lastSettledHiddenRef.current !== false) {
+        lastSettledHiddenRef.current = false
+        notifyComplete(false)
+      }
     })
   }, [effectiveState.entering, effectiveState.startingStyle, elementRef])
-
-  const hidingProps = effectiveState.domHidden
-    ? HIDDEN_PROPS
-    : effectiveState.startingStyle
-      ? STARTING_STYLE_PROPS
-      : effectiveState.endingStyle
-        ? ENDING_STYLE_PROPS
-        : EMPTY_HIDING_PROPS
 
   return {
     isOffscreen:
       hidden || effectiveState.startingStyle || effectiveState.endingStyle,
-    hidingProps,
+    hidingProps: resolveHidingProps(effectiveState),
   }
 }

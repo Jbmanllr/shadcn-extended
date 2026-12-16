@@ -525,17 +525,17 @@ function warnMissingNavigationLandmarkName(): void {
   )
 }
 
-const NAVBAR_BASE_TOKEN_CLASSES =
+const NAVBAR_BASE_CSS_VAR_CLASSES =
   "[--navbar-bar-height:calc(var(--spacing)*14)] [--navbar-contained-max-width:80rem] [--navbar-pill-max-width:64rem] [--navbar-pill-gutter:1rem] [--navbar-pill-radius:1.5rem]"
 
-const NAVBAR_RAIL_TOKEN_CLASSES = [
+const NAVBAR_RAIL_CSS_VAR_CLASSES = [
   "[--navbar-track-width:var(--navbar-rail-collapsed-width,calc(var(--spacing)*20))]",
   "data-[rail-mode=icon]:[--navbar-track-width:var(--navbar-rail-icon-width,calc(var(--spacing)*16))]",
   "data-[rail-mode=collapsed]:[--navbar-track-width:var(--navbar-rail-collapsed-width,calc(var(--spacing)*20))]",
   "data-[rail-mode=expanded]:[--navbar-track-width:var(--navbar-rail-expanded-width,calc(var(--spacing)*60))]",
 ].join(" ")
 
-const NAVBAR_DENSITY_TOKEN_CLASSES = [
+const NAVBAR_DENSITY_CSS_VAR_CLASSES = [
   "data-[density=xs]:[--navbar-bar-height:calc(var(--spacing)*11)] data-[density=xs]:[--navbar-px:calc(var(--spacing)*2.5)] data-[density=xs]:[--navbar-gap:calc(var(--spacing)*1)] data-[density=xs]:[--navbar-text:var(--text-xs)] data-[density=xs]:[--navbar-control-h:calc(var(--spacing)*7)] data-[density=xs]:[--navbar-control-px:calc(var(--spacing)*2)] data-[density=xs]:[--navbar-icon-size:calc(var(--spacing)*3.5)] data-[density=xs]:[--navbar-brand-height:calc(var(--spacing)*5)]",
   "data-[density=sm]:[--navbar-bar-height:calc(var(--spacing)*12)] data-[density=sm]:[--navbar-px:calc(var(--spacing)*3)] data-[density=sm]:[--navbar-gap:calc(var(--spacing)*1.5)] data-[density=sm]:[--navbar-text:0.8125rem] data-[density=sm]:[--navbar-control-h:calc(var(--spacing)*8)] data-[density=sm]:[--navbar-control-px:calc(var(--spacing)*2.5)] data-[density=sm]:[--navbar-icon-size:calc(var(--spacing)*3.5)] data-[density=sm]:[--navbar-brand-height:calc(var(--spacing)*6)]",
   "data-[density=md]:[--navbar-bar-height:calc(var(--spacing)*14)] data-[density=md]:[--navbar-px:calc(var(--spacing)*4)] data-[density=md]:[--navbar-gap:calc(var(--spacing)*2)] data-[density=md]:[--navbar-text:var(--text-sm)] data-[density=md]:[--navbar-control-h:calc(var(--spacing)*9)] data-[density=md]:[--navbar-control-px:calc(var(--spacing)*3)] data-[density=md]:[--navbar-icon-size:calc(var(--spacing)*4)] data-[density=md]:[--navbar-brand-height:calc(var(--spacing)*7)]",
@@ -919,10 +919,10 @@ function NavbarLandmarkShell({
           scroll.minimized,
           inNavbarLayout,
         ),
-        NAVBAR_BASE_TOKEN_CLASSES,
+        NAVBAR_BASE_CSS_VAR_CLASSES,
         getNavbarSafeAreaTokenClasses(layout.safeArea),
-        NAVBAR_RAIL_TOKEN_CLASSES,
-        NAVBAR_DENSITY_TOKEN_CLASSES,
+        NAVBAR_RAIL_CSS_VAR_CLASSES,
+        NAVBAR_DENSITY_CSS_VAR_CLASSES,
         NAVBAR_ITEM_DISPLAY_CLASSES,
         className,
       ),
