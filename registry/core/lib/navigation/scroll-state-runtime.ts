@@ -1,5 +1,3 @@
-export type ScrollDirection = "idle" | "up" | "down"
-
 export type ScrollLandmarkPhase = "upcoming" | "visible" | "passed"
 
 export interface ScrollElementRef<T extends Element = HTMLElement> {
@@ -16,49 +14,7 @@ export interface ScrollElementRef<T extends Element = HTMLElement> {
 export type ScrollContainerInput =
   Window | HTMLElement | ScrollElementRef<HTMLElement> | null | undefined
 
-export interface ScrollThresholdHysteresis {
-  /** Scroll offset (px) at or above which the threshold enters `true`. */
-  readonly enter: number
-  /** Scroll offset (px) at or below which the threshold exits `false`. */
-  readonly exit: number
-}
-
-export type ScrollThresholdConfig = number | ScrollThresholdHysteresis
-
-export type ScrollPrimaryThresholdOption = ScrollThresholdConfig | false
-
-export interface ScrollRetractConfig {
-  /** Minimum scroll offset (px) before retraction may activate. Defaults to `80`. */
-  readonly threshold?: number | undefined
-  /** Scroll offset (px) at or below which retraction always reveals. Defaults to `threshold`. */
-  readonly revealAtTop?: number | undefined
-  /** Cumulative downward scroll delta (px) required to retract. Defaults to `12`. */
-  readonly hideDelta?: number | undefined
-  /** Cumulative upward scroll delta (px) required to reveal when `showOnScrollUp` is true. Defaults to `8`. */
-  readonly showDelta?: number | undefined
-  /** Minimum scroll speed (`px / ms`, monotonic `DOMHighResTimeStamp`) required to retract. Defaults to `0`. */
-  readonly minVelocity?: number | undefined
-  /** Whether upward scroll reveals a retracted state. Defaults to `true`. */
-  readonly showOnScrollUp?: boolean | undefined
-}
-
-export type ScrollRetractOption = boolean | ScrollRetractConfig
-
-export type ScrollLandmarkElementInput =
-  Element | ScrollElementRef<Element> | null
-
-export interface ScrollLandmarkConfig {
-  readonly element: ScrollLandmarkElementInput
-  /** Explicit `IntersectionObserver` `rootMargin`. Takes precedence over `offset`. */
-  readonly rootMargin?: string | undefined
-  /** Convenience top offset in pixels applied as `-${offset}px 0px 0px 0px` when `rootMargin` is omitted. */
-  readonly offset?: number | undefined
-  /** `IntersectionObserver` threshold (`number | readonly number[]`). Defaults to `0`. */
-  readonly threshold?: number | readonly number[] | undefined
-}
-
-export type ScrollLandmarkInput =
-  ScrollLandmarkElementInput | ScrollLandmarkConfig
+export type ResolvedScrollContainer = Window | HTMLElement
 
 export interface ScrollRange {
   /** Scroll offset in pixels where `progress` equals `0`. Defaults to `0`. */
@@ -67,63 +23,22 @@ export interface ScrollRange {
   readonly end?: number | undefined
 }
 
-export interface ScrollCssVarsConfig {
-  /** DOM element or ref receiving `--<prefix>-y` and `--<prefix>-progress`. */
-  readonly element: HTMLElement | ScrollElementRef<HTMLElement> | null
-  /** CSS custom property prefix without leading `--`. Defaults to `"scroll"`. */
-  readonly prefix?: string | undefined
-  /** Whether to write `--<prefix>-y` (in `px`). Defaults to `true`. */
-  readonly writeY?: boolean | undefined
-  /** Whether to write `--<prefix>-progress` (unitless `0..1`). Defaults to `true`. */
-  readonly writeProgress?: boolean | undefined
+export interface ScrollMetrics {
+  /** Clamped vertical scroll offset (`0 <= y <= maxScroll`). */
+  readonly y: number
+  /** Clamped continuous progress in `[0, 1]` over the configured `range`. */
+  readonly progress: number
+  /** Maximum scrollable vertical distance in pixels (`>= 0`). */
+  readonly maxScroll: number
+  /** Signed vertical scroll velocity in `px / ms` using monotonic timestamps (`+` down, `-` up). */
+  readonly velocity: number
 }
 
-export interface ScrollStateSnapshot<
-  TThresholds extends string = string,
-  TLandmarks extends string = string,
-> {
-  readonly scrolled: boolean
-  readonly retracted: boolean
-  readonly direction: ScrollDirection
-  readonly thresholds: Readonly<Record<TThresholds, boolean>>
-  readonly landmarks: Readonly<Record<TLandmarks, ScrollLandmarkPhase>>
-  readonly passedLandmarks: readonly TLandmarks[]
-  readonly activeLandmark: TLandmarks | null
-  /** Imperatively reveals a retracted state (`retracted: false`) and clears accumulated retraction delta. */
-  readonly reveal: () => void
-  /** Imperatively retracts (`retracted: true`) when enabled, attached, unlocked, and retraction is configured. */
-  readonly retract: () => void
-}
-
-export type ResolvedScrollContainer = Window | HTMLElement
-
-export interface NormalizedThreshold {
-  readonly enter: number
-  readonly exit: number
-}
-
-export interface NormalizedRetract {
-  readonly threshold: number
-  readonly revealAtTop: number
-  readonly hideDelta: number
-  readonly showDelta: number
-  readonly minVelocity: number
-  readonly showOnScrollUp: boolean
-}
-
-interface NormalizedLandmark {
-  readonly element: Element | null
-  readonly rootMargin: string
-  readonly thresholdKey: string
-  readonly thresholdInit: number | number[]
-}
-
-interface NormalizedCssVars {
-  readonly element: HTMLElement
-  readonly yProp: string
-  readonly progressProp: string
-  readonly writeY: boolean
-  readonly writeProgress: boolean
+export interface ScrollProgressSubscriptionOptions {
+  readonly container?: ScrollContainerInput
+  readonly range?: ScrollRange | undefined
+  /** When `true`, invokes `onProgress` immediately with current metrics on subscribe. Defaults to `false`. */
+  readonly immediate?: boolean | undefined
 }
 
 export interface ContainerFrameReading {
@@ -175,16 +90,22 @@ interface PooledLandmarkObserver {
   readonly elements: Map<Element, ObservedLandmarkElement>
 }
 
-export const DEFAULT_PRIMARY_THRESHOLD: NormalizedThreshold = Object.freeze({
-  enter: 8,
-  exit: 0,
-})
+interface ObserverHostWindow extends Window {
+  readonly IntersectionObserver?: typeof IntersectionObserver | undefined
+  readonly ResizeObserver?: typeof ResizeObserver | undefined
+  readonly MutationObserver?: typeof MutationObserver | undefined
+}
 
-const DEFAULT_CSS_VARS_PREFIX = "scroll"
-const DEFAULT_ROOT_MARGIN = "0px 0px 0px 0px"
 const PASSED_ZONE_TOP_MARGIN_PX = 1_000_000
 const SCROLL_IDLE_GAP_MS = 100
 const SCROLL_BURST_FRAME_MS = 16
+
+const ZERO_METRICS: ScrollMetrics = Object.freeze({
+  y: 0,
+  progress: 0,
+  maxScroll: 0,
+  velocity: 0,
+})
 
 let containerStores: WeakMap<EventTarget, ContainerScrollStore> | null = null
 let viewportLandmarkPools: Map<string, PooledLandmarkObserver> | null = null
@@ -265,7 +186,7 @@ export function isWindowScrollContainer(input: ScrollContainerInput): boolean {
  * - cross-realm iframe `Window` -> `container.document` (iframe viewport root)
  * - `HTMLElement` -> `container`
  */
-export function resolveLandmarkObserverRoot(
+function resolveLandmarkObserverRoot(
   container: ResolvedScrollContainer,
 ): Element | Document | null {
   if (!isWindowScrollContainer(container)) {
@@ -309,7 +230,7 @@ export function resolveScrollContainer(
   return input
 }
 
-function resolveElementInput<T extends Element>(
+export function resolveElementInput<T extends Element>(
   input: T | ScrollElementRef<T> | null | undefined,
 ): T | null {
   if (input === null || input === undefined) {
@@ -318,18 +239,7 @@ function resolveElementInput<T extends Element>(
   return isScrollElementRef<T>(input) ? (input.current ?? null) : input
 }
 
-function isLandmarkConfig(
-  input: ScrollLandmarkInput,
-): input is ScrollLandmarkConfig {
-  return (
-    typeof input === "object" &&
-    input !== null &&
-    "element" in input &&
-    !("nodeType" in input)
-  )
-}
-
-function clamp(value: number, min: number, max: number): number {
+export function clamp(value: number, min: number, max: number): number {
   if (!Number.isFinite(value)) {
     return min
   }
@@ -343,135 +253,6 @@ export function nonNegative(
   return value !== undefined && Number.isFinite(value)
     ? Math.max(0, value)
     : fallback
-}
-
-export function normalizeThresholdConfig(
-  config: ScrollThresholdConfig,
-): NormalizedThreshold {
-  if (typeof config === "number") {
-    const bound = nonNegative(config, 0)
-    return { enter: bound, exit: bound }
-  }
-  const enter = nonNegative(config.enter, 0)
-  return { enter, exit: Math.min(enter, nonNegative(config.exit, 0)) }
-}
-
-export function normalizePrimaryThreshold(
-  option: ScrollPrimaryThresholdOption | undefined,
-): NormalizedThreshold | null {
-  if (option === false) {
-    return null
-  }
-  return option === undefined
-    ? DEFAULT_PRIMARY_THRESHOLD
-    : normalizeThresholdConfig(option)
-}
-
-export function normalizeRetractOption(
-  option: ScrollRetractOption | undefined,
-): NormalizedRetract | null {
-  if (option === false || option === undefined) {
-    return null
-  }
-  const cfg = option === true ? undefined : option
-  const threshold = nonNegative(cfg?.threshold, 80)
-  return {
-    threshold,
-    revealAtTop: nonNegative(cfg?.revealAtTop, threshold),
-    hideDelta: nonNegative(cfg?.hideDelta, 12),
-    showDelta: nonNegative(cfg?.showDelta, 8),
-    minVelocity: nonNegative(cfg?.minVelocity, 0),
-    showOnScrollUp: cfg?.showOnScrollUp ?? true,
-  }
-}
-
-export function normalizeLandmarkInput(
-  input: ScrollLandmarkInput | undefined,
-): NormalizedLandmark {
-  if (input === undefined || !isLandmarkConfig(input)) {
-    return {
-      element: resolveElementInput<Element>(input),
-      rootMargin: DEFAULT_ROOT_MARGIN,
-      thresholdKey: "0",
-      thresholdInit: 0,
-    }
-  }
-
-  const element = resolveElementInput<Element>(input.element)
-  let rootMargin = DEFAULT_ROOT_MARGIN
-  if (input.rootMargin !== undefined) {
-    rootMargin = input.rootMargin
-  } else if (
-    input.offset !== undefined &&
-    Number.isFinite(input.offset) &&
-    input.offset !== 0
-  ) {
-    rootMargin = `${-input.offset}px 0px 0px 0px`
-  }
-
-  const rawThreshold = input.threshold ?? 0
-  if (Array.isArray(rawThreshold)) {
-    const normalized = rawThreshold.map((value) => clamp(value, 0, 1))
-    return {
-      element,
-      rootMargin,
-      thresholdKey: normalized.join(","),
-      thresholdInit: normalized,
-    }
-  }
-
-  const single = clamp(
-    typeof rawThreshold === "number" ? rawThreshold : 0,
-    0,
-    1,
-  )
-  return {
-    element,
-    rootMargin,
-    thresholdKey: String(single),
-    thresholdInit: single,
-  }
-}
-
-export function normalizeCssVarsConfig(
-  config: ScrollCssVarsConfig | undefined,
-): NormalizedCssVars | null {
-  if (config === undefined) {
-    return null
-  }
-  const writeY = config.writeY ?? true
-  const writeProgress = config.writeProgress ?? true
-  if (!writeY && !writeProgress) {
-    return null
-  }
-  const element = resolveElementInput<HTMLElement>(config.element)
-  if (element === null) {
-    return null
-  }
-  const rawPrefix = config.prefix?.trim()
-  const prefix =
-    rawPrefix !== undefined && rawPrefix.length > 0
-      ? rawPrefix.replace(/^--+/, "")
-      : DEFAULT_CSS_VARS_PREFIX
-
-  return {
-    element,
-    yProp: `--${prefix}-y`,
-    progressProp: `--${prefix}-progress`,
-    writeY,
-    writeProgress,
-  }
-}
-
-export function evaluateHysteresis(
-  current: boolean,
-  y: number,
-  bounds: NormalizedThreshold,
-): boolean {
-  if (bounds.enter === bounds.exit) {
-    return bounds.enter === 0 ? y > 0 : y >= bounds.enter
-  }
-  return current ? y > bounds.exit : y >= bounds.enter
 }
 
 function classifyIntersectionEntry(
@@ -569,9 +350,7 @@ function getContainerStores(): WeakMap<EventTarget, ContainerScrollStore> {
   return containerStores
 }
 
-export function getContainerVelocity(
-  container: ResolvedScrollContainer,
-): number {
+function getContainerVelocity(container: ResolvedScrollContainer): number {
   const existingStore = containerStores?.get(container)
   return existingStore !== undefined ? existingStore.velocity : 0
 }
@@ -726,12 +505,6 @@ function resolveCompanionEffectiveRootTop(
   return baseTop - parseMarginToPx(topMarginToken, refHeight)
 }
 
-interface ObserverHostWindow extends Window {
-  readonly IntersectionObserver?: typeof IntersectionObserver | undefined
-  readonly ResizeObserver?: typeof ResizeObserver | undefined
-  readonly MutationObserver?: typeof MutationObserver | undefined
-}
-
 function getWindowIntersectionObserver(
   win: Window | null,
 ): typeof IntersectionObserver | null {
@@ -765,21 +538,15 @@ function getWindowMutationObserver(
 }
 
 export function subscribePooledLandmark(
-  root: Element | Document | null,
+  container: ResolvedScrollContainer,
   rootMargin: string,
   thresholdKey: string,
   thresholdInit: number | number[],
   element: Element,
   registration: LandmarkListenerRegistration,
-  observerWindow?: Window | null,
 ): () => void {
-  const rootWindow =
-    observerWindow ??
-    (root !== null && "defaultView" in root
-      ? root.defaultView
-      : root !== null && "ownerDocument" in root
-        ? (root.ownerDocument?.defaultView ?? null)
-        : null)
+  const root = resolveLandmarkObserverRoot(container)
+  const rootWindow = resolveContainerWindow(container)
   const ObserverCtor = getWindowIntersectionObserver(rootWindow)
   if (ObserverCtor === null) {
     return noop
@@ -1188,258 +955,62 @@ export function subscribeContainerProgress(
   }
 }
 
-function shallowEqualRecords<V>(
-  a: Readonly<Record<string, V>>,
-  b: Readonly<Record<string, V>>,
-  keys: readonly string[],
-): boolean {
-  const prevKeys = Object.keys(a)
-  if (prevKeys.length !== keys.length) {
-    return false
+/**
+ * Reads current clamped scroll metrics (`y`, `progress`, `maxScroll`, `velocity`)
+ * for `container` (defaults to `window`; `null` or unmounted ref returns zeroed metrics).
+ * Safe during SSR with zero server-side mutable state.
+ */
+export function readScrollMetrics(
+  container?: ScrollContainerInput,
+  range?: ScrollRange,
+): ScrollMetrics {
+  const resolved = resolveScrollContainer(container)
+  if (resolved === null) {
+    return ZERO_METRICS
   }
-  for (let i = 0; i < keys.length; i += 1) {
-    const key = keys[i]
-    if (key === undefined || prevKeys[i] !== key || a[key] !== b[key]) {
-      return false
-    }
-  }
-  return true
+
+  const { y, maxScroll } = readClampedPosition(resolved)
+  const velocity = getContainerVelocity(resolved)
+  const progress = computeScrollProgress(y, maxScroll, range)
+
+  return Object.freeze({ y, progress, maxScroll, velocity })
 }
 
-function shallowEqualArrays<T>(a: readonly T[], b: readonly T[]): boolean {
-  if (a.length !== b.length) {
-    return false
-  }
-  for (let i = 0; i < a.length; i += 1) {
-    if (a[i] !== b[i]) {
-      return false
-    }
-  }
-  return true
-}
-
-function advanceDirectionalDelta(accum: number, deltaY: number): number {
-  return (deltaY > 0 && accum < 0) || (deltaY < 0 && accum > 0)
-    ? deltaY
-    : accum + deltaY
-}
-
-export function advanceDirectionState(
-  current: ScrollDirection,
-  accum: number,
-  y: number,
-  deltaY: number,
-  deadband: number,
-): { readonly direction: ScrollDirection; readonly accum: number } {
-  if (y <= 0) {
-    return { direction: "idle", accum: 0 }
-  }
-  if (deltaY === 0) {
-    return { direction: current, accum }
-  }
-  const nextAccum = advanceDirectionalDelta(accum, deltaY)
-  if (deadband === 0 ? nextAccum > 0 : nextAccum >= deadband) {
-    return { direction: "down", accum: 0 }
-  }
-  if (deadband === 0 ? nextAccum < 0 : -nextAccum >= deadband) {
-    return { direction: "up", accum: 0 }
-  }
-  return { direction: current, accum: nextAccum }
-}
-
-export function advanceRetractionState(
-  current: boolean,
-  accum: number,
-  reading: ContainerFrameReading,
-  config: NormalizedRetract,
-): { readonly retracted: boolean; readonly accum: number } {
-  const { y, deltaY, dt } = reading
-  if (y <= config.revealAtTop) {
-    return { retracted: false, accum: 0 }
-  }
-  if (deltaY === 0) {
-    return { retracted: current, accum }
+/**
+ * Imperatively subscribes to continuous scroll metrics inside the shared
+ * passive-scroll + single-rAF container store pipeline (zero React re-renders).
+ */
+export function subscribeScrollProgress(
+  onProgress: (metrics: ScrollMetrics) => void,
+  options?: ScrollProgressSubscriptionOptions,
+): () => void {
+  const resolved = resolveScrollContainer(options?.container)
+  if (resolved === null) {
+    return noop
   }
 
-  const nextAccum = advanceDirectionalDelta(accum, deltaY)
-  if (!current && deltaY > 0) {
-    const crossedHide =
-      config.hideDelta === 0 ? nextAccum > 0 : nextAccum >= config.hideDelta
-    if (y >= config.threshold && crossedHide) {
-      const speed = dt > 0 ? Math.abs(deltaY) / dt : 0
-      if (config.minVelocity === 0 || speed >= config.minVelocity) {
-        return { retracted: true, accum: 0 }
-      }
-    }
-  } else if (current && deltaY < 0 && config.showOnScrollUp) {
-    const crossedShow =
-      config.showDelta === 0 ? nextAccum < 0 : -nextAccum >= config.showDelta
-    if (crossedShow) {
-      return { retracted: false, accum: 0 }
-    }
+  const range = options?.range
+  const entry: ProgressSubscriberEntry = {
+    onFrame: (reading) => {
+      const progress = computeScrollProgress(
+        reading.y,
+        reading.maxScroll,
+        range,
+      )
+      onProgress(
+        Object.freeze({
+          y: reading.y,
+          progress,
+          maxScroll: reading.maxScroll,
+          velocity: reading.velocity,
+        }),
+      )
+    },
   }
 
-  return { retracted: current, accum: nextAccum }
-}
-
-export function buildNextSnapshot<
-  TThresholds extends string,
-  TLandmarks extends string,
->(
-  prev: ScrollStateSnapshot<TThresholds, TLandmarks>,
-  scrolled: boolean,
-  retracted: boolean,
-  direction: ScrollDirection,
-  thresholdKeys: readonly TThresholds[],
-  thresholdState: Readonly<Record<string, boolean>>,
-  landmarkKeys: readonly TLandmarks[],
-  landmarkState: Readonly<Record<string, ScrollLandmarkPhase>>,
-): ScrollStateSnapshot<TThresholds, TLandmarks> | null {
-  const nextThresholds = shallowEqualRecords(
-    prev.thresholds,
-    thresholdState,
-    thresholdKeys,
+  return subscribeContainerProgress(
+    resolved,
+    entry,
+    options?.immediate === true,
   )
-    ? prev.thresholds
-    : (Object.freeze({ ...thresholdState }) as Readonly<
-        Record<TThresholds, boolean>
-      >)
-
-  const nextLandmarks = shallowEqualRecords(
-    prev.landmarks,
-    landmarkState,
-    landmarkKeys,
-  )
-    ? prev.landmarks
-    : (Object.freeze({ ...landmarkState }) as Readonly<
-        Record<TLandmarks, ScrollLandmarkPhase>
-      >)
-
-  const passed: TLandmarks[] = []
-  let firstVisible: TLandmarks | null = null
-  let lastPassed: TLandmarks | null = null
-  for (const key of landmarkKeys) {
-    const phase = landmarkState[key] ?? "upcoming"
-    if (phase === "visible" && firstVisible === null) {
-      firstVisible = key
-    } else if (phase === "passed") {
-      passed.push(key)
-      lastPassed = key
-    }
-  }
-
-  const nextPassed = shallowEqualArrays(prev.passedLandmarks, passed)
-    ? prev.passedLandmarks
-    : Object.freeze(passed)
-  const nextActive = firstVisible ?? lastPassed
-
-  if (
-    prev.scrolled === scrolled &&
-    prev.retracted === retracted &&
-    prev.direction === direction &&
-    prev.thresholds === nextThresholds &&
-    prev.landmarks === nextLandmarks &&
-    prev.passedLandmarks === nextPassed &&
-    prev.activeLandmark === nextActive
-  ) {
-    return null
-  }
-
-  return Object.freeze({
-    scrolled,
-    retracted,
-    direction,
-    thresholds: nextThresholds,
-    landmarks: nextLandmarks,
-    passedLandmarks: nextPassed,
-    activeLandmark: nextActive,
-    reveal: prev.reveal,
-    retract: prev.retract,
-  })
-}
-
-class CssVarSlot {
-  private host: HTMLElement | null = null
-  private prop: string | null = null
-  private lastValue: string | null = null
-
-  reconcile(nextHost: HTMLElement | null, nextProp: string | null): boolean {
-    if (
-      this.host !== null &&
-      (nextHost !== this.host || nextProp !== this.prop)
-    ) {
-      this.clear()
-      return true
-    }
-    return false
-  }
-
-  write(host: HTMLElement, prop: string, value: string): void {
-    if (this.host !== host || this.prop !== prop || this.lastValue !== value) {
-      host.style.setProperty(prop, value)
-      this.host = host
-      this.prop = prop
-      this.lastValue = value
-    }
-  }
-
-  clear(): void {
-    if (this.host !== null && this.prop !== null) {
-      this.host.style.removeProperty(this.prop)
-    }
-    this.host = null
-    this.prop = null
-    this.lastValue = null
-  }
-}
-
-export class CssVarsWriter {
-  private config: NormalizedCssVars | null = null
-  private readonly ySlot = new CssVarSlot()
-  private readonly progressSlot = new CssVarSlot()
-
-  get isActive(): boolean {
-    return this.config !== null
-  }
-
-  reconcile(next: NormalizedCssVars | null): boolean {
-    const yCleared = this.ySlot.reconcile(
-      next !== null && next.writeY ? next.element : null,
-      next !== null && next.writeY ? next.yProp : null,
-    )
-    const progressCleared = this.progressSlot.reconcile(
-      next !== null && next.writeProgress ? next.element : null,
-      next !== null && next.writeProgress ? next.progressProp : null,
-    )
-
-    const prev = this.config
-    const configChanged =
-      prev?.element !== next?.element ||
-      prev?.yProp !== next?.yProp ||
-      prev?.progressProp !== next?.progressProp ||
-      prev?.writeY !== next?.writeY ||
-      prev?.writeProgress !== next?.writeProgress
-
-    this.config = next
-    return yCleared || progressCleared || configChanged
-  }
-
-  write(y: number, progress: number): void {
-    const cfg = this.config
-    if (cfg === null) {
-      return
-    }
-    if (cfg.writeY) {
-      this.ySlot.write(cfg.element, cfg.yProp, `${y}px`)
-    }
-    if (cfg.writeProgress) {
-      this.progressSlot.write(cfg.element, cfg.progressProp, String(progress))
-    }
-  }
-
-  clear(): void {
-    this.ySlot.clear()
-    this.progressSlot.clear()
-    this.config = null
-  }
 }
