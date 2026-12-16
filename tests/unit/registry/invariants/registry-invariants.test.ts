@@ -664,7 +664,7 @@ describe(
         "registry/shadcn/ui/navigation/navbar/navbar.tsx",
         "registry/shadcn/ui/navigation/navbar/navbar-core.tsx",
         "registry/shadcn/ui/navigation/navbar/navbar-parts.tsx",
-        "registry/shadcn/ui/navigation/navbar/navbar-backdrop.ts",
+        "registry/shadcn/ui/navigation/navbar/navbar-content.tsx",
         "registry/shadcn/ui/navigation/nav-indicator-classes.ts",
         "registry/core/lib/navigation/bar-axis-engine.ts",
         "registry/core/lib/navigation/nav-indicator-engine.ts",
@@ -707,7 +707,7 @@ describe(
       expect(
         validateBarAndIndicatorCssInvariants(
           'export const BAD = "scaleX(1.1)"',
-          "registry/shadcn/ui/navigation/navbar/navbar-backdrop.ts",
+          "registry/shadcn/ui/navigation/navbar/navbar-content.tsx",
         ),
       ).toHaveLength(1)
       expect(

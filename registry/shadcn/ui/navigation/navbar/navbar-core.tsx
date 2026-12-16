@@ -14,29 +14,24 @@ import {
 import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
 
-import {
-  getNavbarSafeAreaTokenClasses,
-  getNavbarTrackLayoutClasses,
-} from "@/components/ui/shadcn-extended/navbar-backdrop"
-import {
-  getBarTrackSize,
-  type BarAxisConfigInput,
-  type BarBehavior,
-  type BarBorder,
-  type BarBreakpointValue,
-  type BarChrome,
-  type BarDensity,
-  type BarEdgeOffset,
-  type BarFill,
-  type BarFlow,
-  type BarItemDisplay,
-  type BarKeyboardBehavior,
-  type BarOrientation,
-  type BarPreset,
-  type BarRailMode,
-  type BarShadow,
-  type BarVisibility,
-  type UntypedBarAxisConfigInput,
+import type {
+  BarAxisConfigInput,
+  BarBehavior,
+  BarBorder,
+  BarBreakpointValue,
+  BarChrome,
+  BarDensity,
+  BarEdgeOffset,
+  BarFill,
+  BarFlow,
+  BarItemDisplay,
+  BarKeyboardBehavior,
+  BarOrientation,
+  BarPreset,
+  BarRailMode,
+  BarShadow,
+  BarVisibility,
+  UntypedBarAxisConfigInput,
 } from "@/lib/bar-axis-engine"
 import { BarRetractionLockContext } from "@/lib/bar-retraction-lock-context"
 import {
@@ -50,6 +45,7 @@ import { isDevEnvironment, warnDevOnce } from "@/lib/responsive-engine"
 import {
   useBarRuntime,
   type BarActions,
+  type BarDisclosureRuntime,
   type BarDisclosureSnapshot,
   type BarLayoutSnapshot,
   type BarNavStateSnapshot,
@@ -58,11 +54,6 @@ import {
   type BarScrollCssVarsOption,
   type BarScrollSnapshot,
 } from "@/hooks/use-bar-runtime"
-import {
-  isWindowScrollContainer,
-  resolveScrollContainer,
-  type ScrollContainerInput,
-} from "@/hooks/use-scroll-state"
 
 export type NavbarScrollCssVarsOption = BarScrollCssVarsOption
 
@@ -114,6 +105,8 @@ const NavbarNavStateContext = createContext<NavbarNavStateContextValue | null>(
 const NavbarRuntimeContext = createContext<NavbarRuntimeContextValue | null>(
   null,
 )
+const NavbarDisclosureRuntimeContext =
+  createContext<BarDisclosureRuntime | null>(null)
 
 export const NavbarLayoutScopeContext = createContext<boolean>(false)
 export const NavbarInsetScopeContext = createContext<boolean>(false)
@@ -205,12 +198,12 @@ export function useNavbarRuntime(): NavbarRuntimeContextValue {
   return runtime
 }
 
-export function useOptionalNavbarLayout(): NavbarLayoutContextValue | null {
-  return use(NavbarLayoutContext)
-}
-
 export function useOptionalNavbarDisclosure(): NavbarDisclosureContextValue | null {
   return use(NavbarDisclosureContext)
+}
+
+export function useOptionalNavbarDisclosureRuntime(): BarDisclosureRuntime | null {
+  return use(NavbarDisclosureRuntimeContext)
 }
 
 export type NavbarMinimizeBehavior = "auto" | "keep" | "hide"
@@ -222,10 +215,6 @@ export type NavbarMinimizeBehavior = "auto" | "keep" | "hide"
 // rails are never clamped by the fallback `max-w` token.
 export const MINIMIZED_SLOT_HIDE_CLASSES =
   "data-[minimized]:hidden group-data-[edge=bottom]/navbar:not-supports-[interpolate-size:allow-keywords]:max-w-(--navbar-slot-max-width,24rem) group-data-[edge=bottom]/navbar:not-supports-[interpolate-size:allow-keywords]:transition-[max-width,opacity,visibility,padding,margin] group-data-[edge=bottom]/navbar:not-supports-[interpolate-size:allow-keywords]:duration-300 group-data-[edge=bottom]/navbar:not-supports-[interpolate-size:allow-keywords]:ease-out group-data-[edge=bottom]/navbar:not-supports-[interpolate-size:allow-keywords]:motion-reduce:transition-none not-supports-[interpolate-size:allow-keywords]:data-[minimized]:flex not-supports-[interpolate-size:allow-keywords]:data-[minimized]:max-w-0 not-supports-[interpolate-size:allow-keywords]:data-[minimized]:opacity-0 not-supports-[interpolate-size:allow-keywords]:data-[minimized]:invisible not-supports-[interpolate-size:allow-keywords]:data-[minimized]:overflow-hidden not-supports-[interpolate-size:allow-keywords]:data-[minimized]:pointer-events-none not-supports-[interpolate-size:allow-keywords]:data-[minimized]:m-0 not-supports-[interpolate-size:allow-keywords]:data-[minimized]:p-0"
-
-export function useOptionalNavbarRuntime(): NavbarRuntimeContextValue | null {
-  return use(NavbarRuntimeContext)
-}
 
 type NavbarTokenStyle = CSSProperties & {
   [key: `--navbar-${string}`]: string
@@ -245,48 +234,149 @@ export function getNavbarOffsetTokenStyle(
   return style
 }
 
-function resolveCustomScrollContainerElement(
-  container: ScrollContainerInput,
-): HTMLElement | null {
-  const resolved = resolveScrollContainer(container)
-  if (resolved === null || isWindowScrollContainer(resolved)) {
-    return null
+function getNavbarSafeAreaTokenClasses(
+  safeArea: Readonly<Record<EdgeDirection, boolean>>,
+): string {
+  return [
+    safeArea.top
+      ? "[--navbar-safe-area-top:env(safe-area-inset-top,0px)]"
+      : "[--navbar-safe-area-top:0px]",
+    safeArea.bottom
+      ? "[--navbar-safe-area-bottom:env(safe-area-inset-bottom,0px)] data-[keyboard-open]:[--navbar-safe-area-bottom:0px]"
+      : "[--navbar-safe-area-bottom:0px]",
+    safeArea.left
+      ? "[--navbar-safe-area-left:env(safe-area-inset-left,0px)]"
+      : "[--navbar-safe-area-left:0px]",
+    safeArea.right
+      ? "[--navbar-safe-area-right:env(safe-area-inset-right,0px)]"
+      : "[--navbar-safe-area-right:0px]",
+  ].join(" ")
+}
+
+const HORIZONTAL_PILL_BASE_GRID_CLASS =
+  "[:where(&)]:grid-cols-[auto_minmax(0,1fr)_0px_auto]"
+
+const HORIZONTAL_PILL_ACCESSORY_GRID_CLASSES = [
+  "[:where(&:has(>[data-slot=navbar-accessory]:is([data-placement=leading],[data-placement=trailing])))]:px-(--navbar-pill-gutter)",
+  "[:where(&:has(>[data-slot=navbar-accessory]:is([data-placement=leading],[data-placement=trailing])))]:justify-center",
+  "[:where(&:has(>[data-slot=navbar-accessory]:is([data-placement=leading],[data-placement=trailing])))]:grid-cols-[auto_minmax(0,var(--navbar-pill-max-width))_0px_auto]",
+  "[:where(&:has(>[data-slot=navbar-accessory]:is([data-placement=leading],[data-placement=trailing])))]:[--navbar-pill-content-gutter:0px]",
+].join(" ")
+
+const BOTTOM_MINIMIZED_ACCESSORY_GRID_CLASSES = [
+  "has-[>[data-slot=navbar-accessory]]:px-(--navbar-pill-gutter)",
+  "has-[>[data-slot=navbar-accessory]]:justify-center",
+  "has-[>[data-slot=navbar-accessory]]:grid-cols-[auto_auto_auto_auto]",
+  "has-[>[data-slot=navbar-accessory]]:[--navbar-pill-content-gutter:0px]",
+].join(" ")
+
+function getNavbarTrackLayoutClasses(
+  layout: NavbarLayoutContextValue,
+  parentTopOffset: string | undefined,
+  chrome: BarChrome,
+  minimized: boolean,
+  inNavbarLayout: boolean,
+): string {
+  const { edge, behavior, flow, isCustomScrollContainer, safeArea } = layout
+  const useCustomSticky = isCustomScrollContainer && inNavbarLayout
+
+  if (edge === "top") {
+    const pos =
+      behavior === "static" ? "relative w-full" : "sticky top-0 w-full"
+    const gridCols =
+      chrome === "pill"
+        ? `${HORIZONTAL_PILL_BASE_GRID_CLASS} ${HORIZONTAL_PILL_ACCESSORY_GRID_CLASSES}`
+        : "grid-cols-[auto_minmax(0,1fr)_0px_auto]"
+    if (flow === "overlay") {
+      return inNavbarLayout
+        ? `${pos} col-start-1 row-start-1 self-start h-0 overflow-visible grid gap-0 content-start ${gridCols}`
+        : `${pos} h-0 overflow-visible grid gap-0 content-start ${gridCols}`
+    }
+    const heightClass = safeArea.top
+      ? "h-[calc(var(--navbar-track-height)+var(--navbar-safe-area-top))]"
+      : "h-(--navbar-track-height)"
+    return `${pos} ${heightClass} overflow-visible grid gap-0 content-start ${gridCols}`
   }
-  return resolved
+
+  if (edge === "bottom") {
+    const pos = useCustomSticky
+      ? "sticky bottom-0 self-end col-start-1 row-start-1 w-full h-0 overflow-visible"
+      : "fixed inset-x-0 bottom-0 h-0 overflow-visible"
+    const gridCols = minimized
+      ? `grid-cols-[auto_minmax(0,1fr)_0px_auto] ${BOTTOM_MINIMIZED_ACCESSORY_GRID_CLASSES}`
+      : chrome === "pill"
+        ? `${HORIZONTAL_PILL_BASE_GRID_CLASS} ${HORIZONTAL_PILL_ACCESSORY_GRID_CLASSES}`
+        : "grid-cols-[auto_minmax(0,1fr)_0px_auto]"
+    return `${pos} grid gap-0 content-end ${gridCols}`
+  }
+
+  if (flow === "overlay") {
+    const verticalRows =
+      chrome === "full"
+        ? "grid-rows-[auto_minmax(0,1fr)_auto] content-stretch"
+        : "content-center"
+    if (edge === "left") {
+      return useCustomSticky
+        ? `sticky top-0 self-start col-start-1 row-start-1 justify-self-start rtl:justify-self-end w-0 h-(--navbar-scrollport-height,100%) overflow-visible grid gap-0 ${verticalRows} justify-start rtl:justify-end`
+        : `fixed inset-y-0 left-0 w-0 overflow-visible grid gap-0 ${verticalRows} justify-start rtl:justify-end`
+    }
+    return useCustomSticky
+      ? `sticky top-0 self-start col-start-1 row-start-1 justify-self-end rtl:justify-self-start w-0 h-(--navbar-scrollport-height,100%) overflow-visible grid gap-0 ${verticalRows} justify-end rtl:justify-start`
+      : `fixed inset-y-0 right-0 w-0 overflow-visible grid gap-0 ${verticalRows} justify-end rtl:justify-start`
+  }
+
+  const heightClass = isCustomScrollContainer
+    ? "h-(--navbar-scrollport-height,100%)"
+    : parentTopOffset !== undefined
+      ? "h-[calc(100dvh-var(--navbar-offset-top,0px))]"
+      : "h-dvh"
+  const pos =
+    behavior === "static"
+      ? "relative self-stretch"
+      : `sticky top-0 self-start ${heightClass}`
+  const placement =
+    edge === "right"
+      ? "col-start-2 row-start-1 rtl:col-start-1"
+      : "col-start-1 row-start-1 rtl:col-start-2"
+  const widthClass =
+    edge === "left" && safeArea.left
+      ? "w-[calc(var(--navbar-track-width)+var(--navbar-safe-area-left))]"
+      : edge === "right" && safeArea.right
+        ? "w-[calc(var(--navbar-track-width)+var(--navbar-safe-area-right))]"
+        : "w-(--navbar-track-width)"
+
+  return `${placement} ${pos} ${widthClass} flex flex-col`.trim()
 }
 
 function getNavbarTrackTokenStyle(
   layout: NavbarLayoutContextValue,
+  runtime: NavbarRuntimeContextValue,
   inNavbarLayout: boolean,
 ): NavbarTokenStyle {
   const style: NavbarTokenStyle = {
     ...getNavbarOffsetTokenStyle(layout),
-    "--navbar-track-height": getBarTrackSize(
-      "top",
-      layout.trackDensity,
-      undefined,
-    ),
+    "--navbar-track-height": runtime.trackHeight,
   }
 
-  if (layout.parentSameEdgeOffset !== undefined) {
-    style["--navbar-parent-offset"] = layout.parentSameEdgeOffset
+  if (runtime.parentSameEdgeOffset !== undefined) {
+    style["--navbar-parent-offset"] = runtime.parentSameEdgeOffset
     if (layout.behavior !== "static") {
       if (layout.edge === "top") {
-        style.top = layout.parentSameEdgeOffset
+        style.top = runtime.parentSameEdgeOffset
       } else if (layout.edge === "bottom") {
-        style.bottom = layout.parentSameEdgeOffset
+        style.bottom = runtime.parentSameEdgeOffset
       } else if (layout.flow === "overlay") {
         const useCustomSticky = layout.isCustomScrollContainer && inNavbarLayout
         if (useCustomSticky) {
           if (layout.edge === "left") {
-            style.marginLeft = layout.parentSameEdgeOffset
+            style.marginLeft = runtime.parentSameEdgeOffset
           } else {
-            style.marginRight = layout.parentSameEdgeOffset
+            style.marginRight = runtime.parentSameEdgeOffset
           }
         } else if (layout.edge === "left") {
-          style.left = layout.parentSameEdgeOffset
+          style.left = runtime.parentSameEdgeOffset
         } else {
-          style.right = layout.parentSameEdgeOffset
+          style.right = runtime.parentSameEdgeOffset
         }
       }
     }
@@ -295,9 +385,9 @@ function getNavbarTrackTokenStyle(
     layout.flow === "inline" &&
     layout.behavior !== "static" &&
     !layout.isCustomScrollContainer &&
-    layout.parentTopOffset !== undefined
+    runtime.parentTopOffset !== undefined
   ) {
-    style.top = layout.parentTopOffset
+    style.top = runtime.parentTopOffset
   }
 
   return style
@@ -435,17 +525,17 @@ function warnMissingNavigationLandmarkName(): void {
   )
 }
 
-const NAVBAR_BASE_TOKEN_CLASSES =
+const NAVBAR_BASE_CSS_VAR_CLASSES =
   "[--navbar-bar-height:calc(var(--spacing)*14)] [--navbar-contained-max-width:80rem] [--navbar-pill-max-width:64rem] [--navbar-pill-gutter:1rem] [--navbar-pill-radius:1.5rem]"
 
-const NAVBAR_RAIL_TOKEN_CLASSES = [
+const NAVBAR_RAIL_CSS_VAR_CLASSES = [
   "[--navbar-track-width:var(--navbar-rail-collapsed-width,calc(var(--spacing)*20))]",
   "data-[rail-mode=icon]:[--navbar-track-width:var(--navbar-rail-icon-width,calc(var(--spacing)*16))]",
   "data-[rail-mode=collapsed]:[--navbar-track-width:var(--navbar-rail-collapsed-width,calc(var(--spacing)*20))]",
   "data-[rail-mode=expanded]:[--navbar-track-width:var(--navbar-rail-expanded-width,calc(var(--spacing)*60))]",
 ].join(" ")
 
-const NAVBAR_DENSITY_TOKEN_CLASSES = [
+const NAVBAR_DENSITY_CSS_VAR_CLASSES = [
   "data-[density=xs]:[--navbar-bar-height:calc(var(--spacing)*11)] data-[density=xs]:[--navbar-px:calc(var(--spacing)*2.5)] data-[density=xs]:[--navbar-gap:calc(var(--spacing)*1)] data-[density=xs]:[--navbar-text:var(--text-xs)] data-[density=xs]:[--navbar-control-h:calc(var(--spacing)*7)] data-[density=xs]:[--navbar-control-px:calc(var(--spacing)*2)] data-[density=xs]:[--navbar-icon-size:calc(var(--spacing)*3.5)] data-[density=xs]:[--navbar-brand-height:calc(var(--spacing)*5)]",
   "data-[density=sm]:[--navbar-bar-height:calc(var(--spacing)*12)] data-[density=sm]:[--navbar-px:calc(var(--spacing)*3)] data-[density=sm]:[--navbar-gap:calc(var(--spacing)*1.5)] data-[density=sm]:[--navbar-text:0.8125rem] data-[density=sm]:[--navbar-control-h:calc(var(--spacing)*8)] data-[density=sm]:[--navbar-control-px:calc(var(--spacing)*2.5)] data-[density=sm]:[--navbar-icon-size:calc(var(--spacing)*3.5)] data-[density=sm]:[--navbar-brand-height:calc(var(--spacing)*6)]",
   "data-[density=md]:[--navbar-bar-height:calc(var(--spacing)*14)] data-[density=md]:[--navbar-px:calc(var(--spacing)*4)] data-[density=md]:[--navbar-gap:calc(var(--spacing)*2)] data-[density=md]:[--navbar-text:var(--text-sm)] data-[density=md]:[--navbar-control-h:calc(var(--spacing)*9)] data-[density=md]:[--navbar-control-px:calc(var(--spacing)*3)] data-[density=md]:[--navbar-icon-size:calc(var(--spacing)*4)] data-[density=md]:[--navbar-brand-height:calc(var(--spacing)*7)]",
@@ -493,27 +583,36 @@ type NavbarProviderCoreProps = NavbarProviderConfigProps & {
 
 function NavbarProviderCore({ children, ...options }: NavbarProviderCoreProps) {
   const parentLayout = use(NavbarLayoutContext)
-  const { layout, disclosure, actions, scroll, navState, runtime } =
-    useBarRuntime({
-      ...options,
-      parentOffsets: parentLayout?.offsets,
-    })
+  const {
+    layout,
+    disclosure,
+    disclosureRuntime,
+    actions,
+    scroll,
+    navState,
+    runtime,
+  } = useBarRuntime({
+    ...options,
+    parentOffsets: parentLayout?.offsets,
+  })
 
   return (
     <NavbarRuntimeContext value={runtime}>
-      <NavbarLayoutContext value={layout}>
-        <NavbarDisclosureContext value={disclosure}>
-          <NavbarActionsContext value={actions}>
-            <NavbarScrollContext value={scroll}>
-              <NavbarNavStateContext value={navState}>
-                <NavbarMinimizedContext value={scroll.minimized}>
-                  {children}
-                </NavbarMinimizedContext>
-              </NavbarNavStateContext>
-            </NavbarScrollContext>
-          </NavbarActionsContext>
-        </NavbarDisclosureContext>
-      </NavbarLayoutContext>
+      <NavbarDisclosureRuntimeContext value={disclosureRuntime}>
+        <NavbarLayoutContext value={layout}>
+          <NavbarDisclosureContext value={disclosure}>
+            <NavbarActionsContext value={actions}>
+              <NavbarScrollContext value={scroll}>
+                <NavbarNavStateContext value={navState}>
+                  <NavbarMinimizedContext value={scroll.minimized}>
+                    {children}
+                  </NavbarMinimizedContext>
+                </NavbarNavStateContext>
+              </NavbarScrollContext>
+            </NavbarActionsContext>
+          </NavbarDisclosureContext>
+        </NavbarLayoutContext>
+      </NavbarDisclosureRuntimeContext>
     </NavbarRuntimeContext>
   )
 }
@@ -690,13 +789,9 @@ function NavbarLandmarkShell({
   const scroll = useNavbarScroll()
   const runtime = useNavbarRuntime()
   const inNavbarLayout = use(NavbarLayoutScopeContext)
-  const {
-    focusGuard,
-    registerBarId,
-    registerLandmarkMount,
-    defaultBarId,
-    navbarElementRef,
-  } = runtime
+  const { focusGuard, registerBarId, registerLandmarkMount, defaultBarId } =
+    runtime
+  const navElementRef = useRef<HTMLElement | null>(null)
   const explicitId = id !== undefined && id.length > 0 ? id : undefined
 
   const {
@@ -710,6 +805,7 @@ function NavbarLandmarkShell({
     ref,
   })
   const mergedBarRef = useMergedRefs<HTMLElement>(
+    navElementRef,
     runtime.setNavbarElement,
     syncedBarRef,
   )
@@ -727,7 +823,7 @@ function NavbarLandmarkShell({
     if (!isDevEnvironment() || layout.landmark !== "navigation") {
       return
     }
-    const el = navbarElementRef.current
+    const el = navElementRef.current
     const effectiveAriaLabel =
       ariaLabel ?? el?.getAttribute("aria-label") ?? undefined
     const effectiveAriaLabelledBy =
@@ -742,7 +838,7 @@ function NavbarLandmarkShell({
     } else if (effectiveAriaLabel !== undefined) {
       warnRedundantNavigationLabel("Navbar", effectiveAriaLabel)
     }
-  }, [ariaLabel, ariaLabelledBy, layout.landmark, navbarElementRef, render])
+  }, [ariaLabel, ariaLabelledBy, layout.landmark, render])
 
   const handlePointerDownCapture = (event: PointerEvent<HTMLElement>) => {
     focusGuard.onPointerDownCapture()
@@ -777,64 +873,8 @@ function NavbarLandmarkShell({
     locked: scroll.locked,
   }
 
-  const scrollportSyncRef = useRef<{
-    navEl: HTMLElement | null
-    containerEl: HTMLElement | null
-    cleanup: (() => void) | null
-  }>({ navEl: null, containerEl: null, cleanup: null })
-
-  // Sync `--navbar-scrollport-height` on custom scroll containers (supports late ref attachment).
-  useEffect(() => {
-    const navEl = navbarElementRef.current
-    const containerEl =
-      layout.isCustomScrollContainer && navEl !== null
-        ? resolveCustomScrollContainerElement(layout.container)
-        : null
-    const current = scrollportSyncRef.current
-    if (current.navEl === navEl && current.containerEl === containerEl) {
-      return
-    }
-    if (current.cleanup !== null) {
-      current.cleanup()
-      current.cleanup = null
-    }
-    current.navEl = navEl
-    current.containerEl = containerEl
-    if (navEl === null || containerEl === null) {
-      return
-    }
-    const syncHeight = () => {
-      navEl.style.setProperty(
-        "--navbar-scrollport-height",
-        `${containerEl.clientHeight}px`,
-      )
-    }
-    syncHeight()
-    const observer =
-      typeof ResizeObserver !== "undefined"
-        ? new ResizeObserver(syncHeight)
-        : null
-    observer?.observe(containerEl)
-    current.cleanup = () => {
-      observer?.disconnect()
-      navEl.style.removeProperty("--navbar-scrollport-height")
-    }
-  })
-
-  useEffect(() => {
-    const sync = scrollportSyncRef.current
-    return () => {
-      if (sync.cleanup !== null) {
-        sync.cleanup()
-        sync.cleanup = null
-        sync.navEl = null
-        sync.containerEl = null
-      }
-    }
-  }, [])
-
   const mergedStyle: CSSProperties = {
-    ...getNavbarTrackTokenStyle(layout, inNavbarLayout),
+    ...getNavbarTrackTokenStyle(layout, runtime, inNavbarLayout),
     ...style,
   }
 
@@ -874,18 +914,15 @@ function NavbarLandmarkShell({
         "group/navbar pointer-events-none z-40 outline-none",
         getNavbarTrackLayoutClasses(
           layout,
+          runtime.parentTopOffset,
           scroll.chrome,
           scroll.minimized,
           inNavbarLayout,
         ),
-        layout.orientation === "vertical" &&
-          layout.flow === "overlay" &&
-          scroll.chrome === "full" &&
-          "grid-rows-[auto_minmax(0,1fr)_auto] content-stretch",
-        NAVBAR_BASE_TOKEN_CLASSES,
+        NAVBAR_BASE_CSS_VAR_CLASSES,
         getNavbarSafeAreaTokenClasses(layout.safeArea),
-        NAVBAR_RAIL_TOKEN_CLASSES,
-        NAVBAR_DENSITY_TOKEN_CLASSES,
+        NAVBAR_RAIL_CSS_VAR_CLASSES,
+        NAVBAR_DENSITY_CSS_VAR_CLASSES,
         NAVBAR_ITEM_DISPLAY_CLASSES,
         className,
       ),

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, Profiler, useRef, useState } from "react"
+import { act, memo, Profiler, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -19,10 +19,14 @@ import {
   useNavbarDisclosure,
   useNavbarLayout,
   useNavbarScroll,
+  type BarDensity,
   type BarKeyboardBehavior,
+  type BarRailMode,
   type NavbarActionsContextValue,
   type NavbarDisclosureContextValue,
+  type NavbarHandleSnapshot,
   type NavbarLayoutContextValue,
+  type NavbarOpenChangeReason,
 } from "@/components/ui/shadcn-extended/navbar"
 import { createTestRoot } from "../../../setup/react-client"
 
@@ -1047,5 +1051,523 @@ describe("Navbar unified headless runtime (useBarRuntime via <NavbarProvider>)",
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it("routes NavbarHandle imperative actions through mounted providers with cancelable onOpenChange, focus restoration, minimize/expand/reveal at y=0, LIFO precedence with deduplicated warning, non-top isolation, detach rollback, and subscribe/unsubscribe", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const root = createTestRoot()
+    const handle = createNavbarHandle()
+    const notifications: NavbarHandleSnapshot[] = []
+    const unsubscribe = handle.subscribe(() => {
+      notifications.push(handle.getSnapshot())
+    })
+
+    let vetoNextA = false
+    const openChangesA: Array<{
+      readonly nextOpen: boolean
+      readonly reason: NavbarOpenChangeReason
+      readonly trigger: HTMLElement | null | undefined
+    }> = []
+    let actionsA: NavbarActionsContextValue | null = null
+
+    function ActionsCaptureA() {
+      actionsA = useNavbarActions()
+      return null
+    }
+
+    function MountedHandleHarness({
+      mountA,
+      mountB,
+    }: {
+      readonly mountA: boolean
+      readonly mountB: boolean
+    }) {
+      return (
+        <div>
+          <button type="button" data-testid="ext-trigger">
+            External trigger
+          </button>
+          {mountA ? (
+            <NavbarProvider
+              id="navbar-a"
+              edge="bottom"
+              behavior="toggleable"
+              scrollBehavior="minimizable"
+              defaultOpen={false}
+              handle={handle}
+              onOpenChange={(nextOpen, details) => {
+                if (vetoNextA) {
+                  details.cancel()
+                }
+                openChangesA.push({
+                  nextOpen,
+                  reason: details.reason,
+                  trigger: details.trigger,
+                })
+              }}
+            >
+              <ActionsCaptureA />
+              <Navbar data-testid="nav-a" aria-label="Primary bottom bar">
+                <NavbarContent>
+                  <button type="button" data-testid="nav-a-inner-btn">
+                    Inner action
+                  </button>
+                </NavbarContent>
+              </Navbar>
+            </NavbarProvider>
+          ) : null}
+          {mountB ? (
+            <NavbarProvider
+              id="navbar-b"
+              edge="bottom"
+              behavior="minimizable"
+              handle={handle}
+            >
+              <Navbar data-testid="nav-b" aria-label="Secondary bottom bar">
+                <NavbarContent>Secondary</NavbarContent>
+              </Navbar>
+            </NavbarProvider>
+          ) : null}
+        </div>
+      )
+    }
+
+    root.render(<MountedHandleHarness mountA mountB={false} />)
+    const extTrigger = root.container.querySelector<HTMLButtonElement>(
+      '[data-testid="ext-trigger"]',
+    )!
+    const navA = root.container.querySelector<HTMLElement>(
+      '[data-testid="nav-a"]',
+    )!
+    const innerBtnA = root.container.querySelector<HTMLButtonElement>(
+      '[data-testid="nav-a-inner-btn"]',
+    )!
+
+    expect(warnSpy).not.toHaveBeenCalled()
+    expect(handle.getSnapshot()).toEqual({
+      open: false,
+      toggleable: true,
+      barId: "navbar-a",
+      attached: true,
+    })
+
+    // 1. Cancelable onOpenChange veto blocks imperative open and preserves trigger + reason
+    vetoNextA = true
+    act(() => {
+      handle.open(extTrigger)
+    })
+    expect(handle.isOpen).toBe(false)
+    expect(openChangesA).toEqual([
+      {
+        nextOpen: true,
+        reason: "imperative-action",
+        trigger: extTrigger,
+      },
+    ])
+
+    // 2. Non-vetoed open -> focus inside -> close({ restoreFocus: true }) restores focus to trigger
+    vetoNextA = false
+    act(() => {
+      handle.open(extTrigger)
+    })
+    expect(handle.isOpen).toBe(true)
+    expect(navA.hasAttribute("data-open")).toBe(true)
+
+    act(() => {
+      innerBtnA.focus()
+    })
+    expect(document.activeElement).toBe(innerBtnA)
+
+    act(() => {
+      handle.close({ restoreFocus: true })
+    })
+    expect(handle.isOpen).toBe(false)
+    expect(document.activeElement).toBe(extTrigger)
+    expect(openChangesA[2]).toEqual({
+      nextOpen: false,
+      reason: "imperative-action",
+      trigger: undefined,
+    })
+
+    // 3. handle.toggle(trigger) passes trigger on both open and close
+    act(() => {
+      handle.toggle(extTrigger)
+    })
+    expect(handle.isOpen).toBe(true)
+    expect(openChangesA[3]).toEqual({
+      nextOpen: true,
+      reason: "imperative-action",
+      trigger: extTrigger,
+    })
+
+    // 4. handle.minimize() / expand() / reveal() operate cleanly at y = 0
+    act(() => {
+      handle.minimize()
+    })
+    expect(navA.hasAttribute("data-minimized")).toBe(true)
+    act(() => {
+      handle.expand()
+    })
+    expect(navA.hasAttribute("data-minimized")).toBe(false)
+    act(() => {
+      handle.minimize()
+    })
+    expect(navA.hasAttribute("data-minimized")).toBe(true)
+    act(() => {
+      handle.reveal()
+    })
+    expect(navA.hasAttribute("data-minimized")).toBe(false)
+
+    act(() => {
+      handle.toggle(extTrigger)
+    })
+    expect(handle.isOpen).toBe(false)
+    expect(openChangesA[4]).toEqual({
+      nextOpen: false,
+      reason: "imperative-action",
+      trigger: extTrigger,
+    })
+
+    // 5. Second mounted provider emits deduplicated warning & takes LIFO precedence
+    root.render(<MountedHandleHarness mountA mountB />)
+    const navB = root.container.querySelector<HTMLElement>(
+      '[data-testid="nav-b"]',
+    )!
+    expect(warnSpy).toHaveBeenCalledTimes(1)
+    expect(handle.getSnapshot()).toEqual({
+      open: true,
+      toggleable: false,
+      barId: "navbar-b",
+      attached: true,
+    })
+
+    // Non-top provider A state change must NOT overwrite top provider B snapshot
+    act(() => {
+      actionsA?.open(extTrigger)
+    })
+    expect(navA.hasAttribute("data-open")).toBe(true)
+    expect(handle.getSnapshot()).toEqual({
+      open: true,
+      toggleable: false,
+      barId: "navbar-b",
+      attached: true,
+    })
+
+    // Imperative calls route exclusively to top provider B
+    act(() => {
+      handle.minimize()
+    })
+    expect(navB.hasAttribute("data-minimized")).toBe(true)
+    expect(navA.hasAttribute("data-minimized")).toBe(false)
+    act(() => {
+      handle.reveal()
+    })
+    expect(navB.hasAttribute("data-minimized")).toBe(false)
+
+    // Detaching top provider B rolls snapshot back to provider A's live state
+    root.render(<MountedHandleHarness mountA mountB={false} />)
+    expect(handle.getSnapshot()).toEqual({
+      open: true,
+      toggleable: true,
+      barId: "navbar-a",
+      attached: true,
+    })
+
+    // Re-mounting provider B does not emit a duplicate warning
+    root.render(<MountedHandleHarness mountA mountB />)
+    expect(warnSpy).toHaveBeenCalledTimes(1)
+
+    // Full detach restores unattached snapshot
+    root.render(<MountedHandleHarness mountA={false} mountB={false} />)
+    expect(handle.getSnapshot()).toEqual({
+      open: false,
+      toggleable: false,
+      barId: null,
+      attached: false,
+    })
+
+    const countBeforeUnsubscribe = notifications.length
+    expect(countBeforeUnsubscribe).toBeGreaterThan(0)
+    unsubscribe()
+    root.render(<MountedHandleHarness mountA mountB={false} />)
+    expect(notifications.length).toBe(countBeforeUnsubscribe)
+  })
+
+  it("synchronizes --navbar-scrollport-height across conditional <Navbar> mount/unmount, render tag swaps, and inline ref churn without tearing down ResizeObserver", async () => {
+    let observeCalls = 0
+    let disconnectCalls = 0
+    const activeCallbacks = new Set<ResizeObserverCallback>()
+
+    class FakeResizeObserver {
+      readonly #cb: ResizeObserverCallback
+      constructor(cb: ResizeObserverCallback) {
+        this.#cb = cb
+      }
+      observe(): void {
+        observeCalls += 1
+        activeCallbacks.add(this.#cb)
+      }
+      unobserve(): void {}
+      disconnect(): void {
+        disconnectCalls += 1
+        activeCallbacks.delete(this.#cb)
+      }
+    }
+
+    vi.stubGlobal("ResizeObserver", FakeResizeObserver)
+
+    const root = createTestRoot()
+    let scrollerClientHeight = 480
+    const observedRefs: Array<HTMLElement | null> = []
+
+    let setShowNav!: (next: boolean) => void
+    let setTick!: (next: number) => void
+    let setUseSection!: (next: boolean) => void
+
+    function ConditionalNavChild() {
+      const [showNav, setShowNavState] = useState(false)
+      const [tick, setTickState] = useState(0)
+      const [useSection, setUseSectionState] = useState(false)
+      setShowNav = setShowNavState
+      setTick = setTickState
+      setUseSection = setUseSectionState
+
+      if (!showNav) {
+        return null
+      }
+      return (
+        <Navbar
+          data-testid="sp-nav"
+          data-tick={tick}
+          aria-label="Scrollport rail"
+          render={useSection ? <section /> : undefined}
+          ref={(node) => {
+            observedRefs.push(node)
+          }}
+        >
+          <NavbarContent>Rail</NavbarContent>
+        </Navbar>
+      )
+    }
+
+    function ScrollportHarness() {
+      const containerRef = useRef<HTMLDivElement | null>(null)
+      return (
+        <div
+          ref={(el) => {
+            containerRef.current = el
+            if (el !== null) {
+              Object.defineProperty(el, "clientHeight", {
+                configurable: true,
+                get: () => scrollerClientHeight,
+              })
+            }
+          }}
+          data-testid="sp-scroller"
+        >
+          <NavbarProvider
+            edge="left"
+            flow="overlay"
+            chrome="pill"
+            container={containerRef}
+            safeArea={false}
+          >
+            <NavbarLayout>
+              <ConditionalNavChild />
+              <NavbarInset>Main</NavbarInset>
+            </NavbarLayout>
+          </NavbarProvider>
+        </div>
+      )
+    }
+
+    root.render(<ScrollportHarness />)
+    expect(observeCalls).toBe(0)
+    expect(disconnectCalls).toBe(0)
+
+    // 1. Conditional <Navbar> mount inside long-lived <NavbarProvider> syncs immediately
+    act(() => {
+      setShowNav(true)
+    })
+    await flushMicrotasks()
+    const navEl = root.container.querySelector<HTMLElement>(
+      '[data-testid="sp-nav"]',
+    )!
+    expect(navEl.tagName).toBe("NAV")
+    expect(navEl.style.getPropertyValue("--navbar-scrollport-height")).toBe(
+      "480px",
+    )
+    expect(observeCalls).toBe(1)
+    expect(disconnectCalls).toBe(0)
+
+    // 2. ResizeObserver updates --navbar-scrollport-height
+    scrollerClientHeight = 640
+    for (const cb of activeCallbacks) {
+      cb([], {} as ResizeObserver)
+    }
+    expect(navEl.style.getPropertyValue("--navbar-scrollport-height")).toBe(
+      "640px",
+    )
+
+    // 3. Inline ref churn (null -> sameEl) must NOT tear down or recreate ResizeObserver
+    observedRefs.length = 0
+    act(() => {
+      setTick(1)
+    })
+    await flushMicrotasks()
+    expect(observedRefs).toEqual([null, navEl])
+    expect(observeCalls).toBe(1)
+    expect(disconnectCalls).toBe(0)
+    expect(navEl.style.getPropertyValue("--navbar-scrollport-height")).toBe(
+      "640px",
+    )
+
+    // 4. render tag swap (<nav> -> <section>) cleanly moves observer & CSS var to the new element
+    act(() => {
+      setUseSection(true)
+    })
+    await flushMicrotasks()
+    const sectionEl = root.container.querySelector<HTMLElement>(
+      '[data-testid="sp-nav"]',
+    )!
+    expect(sectionEl.tagName).toBe("SECTION")
+    expect(sectionEl).not.toBe(navEl)
+    expect(navEl.style.getPropertyValue("--navbar-scrollport-height")).toBe("")
+    expect(sectionEl.style.getPropertyValue("--navbar-scrollport-height")).toBe(
+      "640px",
+    )
+    expect(disconnectCalls).toBe(1)
+    expect(observeCalls).toBe(2)
+
+    // 5. Conditional <Navbar> unmount tears down ResizeObserver & removes CSS var while provider stays mounted
+    act(() => {
+      setShowNav(false)
+    })
+    await flushMicrotasks()
+    expect(disconnectCalls).toBe(2)
+    expect(sectionEl.style.getPropertyValue("--navbar-scrollport-height")).toBe(
+      "",
+    )
+    expect(activeCallbacks.size).toBe(0)
+  })
+
+  it("isolates ambient <NavbarTrigger> and <NavbarClose> from layout, parent-offset, density, railMode, and scroll updates", () => {
+    const root = createTestRoot()
+    const handle = createNavbarHandle()
+    let triggerRenders = 0
+    let closeRenders = 0
+
+    const IsolatedControls = memo(function IsolatedControls() {
+      return (
+        <>
+          <Profiler
+            id="ambient-trigger"
+            onRender={() => {
+              triggerRenders += 1
+            }}
+          >
+            <NavbarTrigger data-testid="iso-trigger">Toggle</NavbarTrigger>
+          </Profiler>
+          <Profiler
+            id="ambient-close"
+            onRender={() => {
+              closeRenders += 1
+            }}
+          >
+            <NavbarClose data-testid="iso-close">Close</NavbarClose>
+          </Profiler>
+        </>
+      )
+    })
+
+    function IsolationHarness({
+      outerDensity,
+      edge,
+      density,
+      railMode,
+      retractionLocked,
+      barId,
+    }: {
+      readonly outerDensity: BarDensity
+      readonly edge: "left" | "right"
+      readonly density: BarDensity
+      readonly railMode: BarRailMode
+      readonly retractionLocked: boolean
+      readonly barId?: string | undefined
+    }) {
+      return (
+        <NavbarProvider edge="top" density={outerDensity} safeArea={false}>
+          <NavbarProvider
+            edge={edge}
+            behavior="toggleable"
+            defaultOpen
+            density={density}
+            railMode={railMode}
+            retractionLocked={retractionLocked}
+            handle={handle}
+            safeArea={false}
+          >
+            <IsolatedControls />
+            <Navbar id={barId} aria-label="Isolated toggleable rail">
+              <NavbarContent>Body</NavbarContent>
+            </Navbar>
+          </NavbarProvider>
+        </NavbarProvider>
+      )
+    }
+
+    root.render(
+      <IsolationHarness
+        outerDensity="md"
+        edge="left"
+        density="md"
+        railMode="collapsed"
+        retractionLocked={false}
+      />,
+    )
+    expect(triggerRenders).toBe(1)
+    expect(closeRenders).toBe(1)
+
+    // Layout, parent-offset, density, railMode, and retractionLocked updates must cause ZERO re-renders
+    root.render(
+      <IsolationHarness
+        outerDensity="lg"
+        edge="right"
+        density="sm"
+        railMode="expanded"
+        retractionLocked
+      />,
+    )
+    expect(triggerRenders).toBe(1)
+    expect(closeRenders).toBe(1)
+
+    // Disclosure open transition DOES re-render ambient controls
+    act(() => {
+      handle.close()
+    })
+    expect(triggerRenders).toBe(2)
+    expect(closeRenders).toBe(2)
+    const trigger = root.container.querySelector<HTMLButtonElement>(
+      '[data-testid="iso-trigger"]',
+    )!
+    const close = root.container.querySelector<HTMLButtonElement>(
+      '[data-testid="iso-close"]',
+    )!
+    expect(trigger.getAttribute("aria-expanded")).toBe("false")
+    expect(trigger.hasAttribute("data-closed")).toBe(true)
+
+    // Explicit Navbar id change propagates barId to aria-controls on both controls
+    root.render(
+      <IsolationHarness
+        outerDensity="lg"
+        edge="right"
+        density="sm"
+        railMode="expanded"
+        retractionLocked
+        barId="custom-iso-bar"
+      />,
+    )
+    expect(trigger.getAttribute("aria-controls")).toBe("custom-iso-bar")
+    expect(close.getAttribute("aria-controls")).toBe("custom-iso-bar")
   })
 })

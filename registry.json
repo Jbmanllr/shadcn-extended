@@ -2675,11 +2675,6 @@
           "target": "@lib/bar-axis-engine.ts"
         },
         {
-          "path": "registry/core/lib/navigation/bar-hiding.ts",
-          "type": "registry:lib",
-          "target": "@lib/bar-hiding.ts"
-        },
-        {
           "path": "registry/core/lib/navigation/bar-runtime-dom.ts",
           "type": "registry:lib",
           "target": "@lib/bar-runtime-dom.ts"
@@ -2690,14 +2685,14 @@
           "target": "@lib/navbar-handle.ts"
         },
         {
+          "path": "registry/core/hooks/navigation/use-bar-hiding.ts",
+          "type": "registry:hook",
+          "target": "@hooks/use-bar-hiding.ts"
+        },
+        {
           "path": "registry/core/hooks/navigation/use-bar-runtime.ts",
           "type": "registry:hook",
           "target": "@hooks/use-bar-runtime.ts"
-        },
-        {
-          "path": "registry/shadcn/ui/navigation/navbar/navbar-backdrop.ts",
-          "type": "registry:ui",
-          "target": "@ui/shadcn-extended/navbar-backdrop.ts"
         },
         {
           "path": "registry/shadcn/ui/navigation/navbar/navbar-core.tsx",

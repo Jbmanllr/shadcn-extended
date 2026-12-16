@@ -42,26 +42,17 @@ interface NavbarHandleBridgeState {
 
 export interface NavbarHandleRootBridge {
   readonly getState: () => NavbarHandleBridgeState
-  readonly open: (
-    trigger?: HTMLElement | null,
-    reason?: NavbarOpenChangeReason,
-    event?: Event,
-    modality?: BarOpenInteractionModality,
-  ) => void
-  readonly close: (
-    options?: NavbarCloseOptions,
-    reason?: NavbarOpenChangeReason,
-    event?: Event,
-  ) => void
-  readonly toggle: (
-    trigger?: HTMLElement | null,
-    reason?: NavbarOpenChangeReason,
-    event?: Event,
-    modality?: BarOpenInteractionModality,
-  ) => void
+  readonly open: (trigger?: HTMLElement | null) => void
+  readonly close: (options?: NavbarCloseOptions) => void
+  readonly toggle: (trigger?: HTMLElement | null) => void
   readonly reveal: () => void
-  readonly expand: () => void
   readonly minimize: () => void
+  readonly dispatchTriggerPress: (
+    trigger: HTMLElement | null,
+    event: Event,
+    modality: BarOpenInteractionModality,
+  ) => void
+  readonly dispatchClosePress: (event: Event) => void
 }
 
 export interface NavbarHandle {
@@ -199,15 +190,15 @@ export function createNavbarHandle(): NavbarHandle {
 
   const handle: NavbarHandle = {
     open(trigger?: HTMLElement | null): void {
-      getActiveBridge()?.open(trigger, "imperative-action")
+      getActiveBridge()?.open(trigger)
     },
 
     close(options?: NavbarCloseOptions): void {
-      getActiveBridge()?.close(options, "imperative-action")
+      getActiveBridge()?.close(options)
     },
 
     toggle(trigger?: HTMLElement | null): void {
-      getActiveBridge()?.toggle(trigger, "imperative-action")
+      getActiveBridge()?.toggle(trigger)
     },
 
     reveal(): void {
@@ -215,7 +206,7 @@ export function createNavbarHandle(): NavbarHandle {
     },
 
     expand(): void {
-      getActiveBridge()?.expand()
+      getActiveBridge()?.reveal()
     },
 
     minimize(): void {
@@ -293,7 +284,7 @@ export function createNavbarHandle(): NavbarHandle {
       if (active === undefined || !snapshot.toggleable) {
         return
       }
-      active.toggle(trigger, "trigger-press", event, modality)
+      active.dispatchTriggerPress(trigger, event, modality)
     },
 
     dispatchClosePress(event: Event): void {
@@ -301,7 +292,7 @@ export function createNavbarHandle(): NavbarHandle {
       if (active === undefined || !snapshot.toggleable) {
         return
       }
-      active.close(undefined, "close-press", event)
+      active.dispatchClosePress(event)
     },
   })
 

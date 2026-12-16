@@ -1,14 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
-  BAR_PRESET_DEFINITIONS,
   compileBarTable,
   getBarEdgeOffsetToken,
   getBarEdgeOffsetValue,
-  getBarOrientation,
-  getBarPopupSide,
-  getBarTrackSize,
-  getDefaultBarItemDisplay,
   resolveBarSafeArea,
   resolveBarVisualAxes,
   type BarAxisConfigInput,
@@ -34,9 +29,11 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
       "minimal",
       "rail",
     ]
-    expect(Object.keys(BAR_PRESET_DEFINITIONS).sort()).toEqual(
-      [...expectedPresets].sort(),
-    )
+    expect(
+      expectedPresets.map(
+        (preset) => compileBarTable({ preset }).table.base.preset,
+      ),
+    ).toEqual(expectedPresets)
 
     const defaultTable = compileBarTable({})
     expect(defaultTable.transitions).toEqual([])
@@ -86,36 +83,87 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
   })
 
   it("derives orientation, inward popupSide, itemDisplay defaults, track size, and safeArea across all 4 edges", () => {
-    expect(getBarOrientation("top")).toBe("horizontal")
-    expect(getBarOrientation("bottom")).toBe("horizontal")
-    expect(getBarOrientation("left")).toBe("vertical")
-    expect(getBarOrientation("right")).toBe("vertical")
+    expect(compileBarTable({ edge: "top" }).table.base.orientation).toBe(
+      "horizontal",
+    )
+    expect(compileBarTable({ edge: "bottom" }).table.base.orientation).toBe(
+      "horizontal",
+    )
+    expect(compileBarTable({ edge: "left" }).table.base.orientation).toBe(
+      "vertical",
+    )
+    expect(compileBarTable({ edge: "right" }).table.base.orientation).toBe(
+      "vertical",
+    )
 
-    expect(getBarPopupSide("top")).toBe("bottom")
-    expect(getBarPopupSide("bottom")).toBe("top")
-    expect(getBarPopupSide("left")).toBe("right")
-    expect(getBarPopupSide("right")).toBe("left")
+    expect(compileBarTable({ edge: "top" }).table.base.popupSide).toBe("bottom")
+    expect(compileBarTable({ edge: "bottom" }).table.base.popupSide).toBe("top")
+    expect(compileBarTable({ edge: "left" }).table.base.popupSide).toBe("right")
+    expect(compileBarTable({ edge: "right" }).table.base.popupSide).toBe("left")
 
-    expect(getDefaultBarItemDisplay("top", undefined)).toBe("icon-label")
-    expect(getDefaultBarItemDisplay("bottom", undefined)).toBe("stacked")
-    expect(getDefaultBarItemDisplay("left", "icon")).toBe("icon")
-    expect(getDefaultBarItemDisplay("left", "collapsed")).toBe("stacked")
-    expect(getDefaultBarItemDisplay("right", "expanded")).toBe("icon-label")
+    expect(compileBarTable({ edge: "top" }).table.base.atTop.itemDisplay).toBe(
+      "icon-label",
+    )
+    expect(
+      compileBarTable({ edge: "bottom" }).table.base.atTop.itemDisplay,
+    ).toBe("stacked")
+    expect(
+      compileBarTable({ edge: "left", railMode: "icon" }).table.base.atTop
+        .itemDisplay,
+    ).toBe("icon")
+    expect(
+      compileBarTable({ edge: "left", railMode: "collapsed" }).table.base.atTop
+        .itemDisplay,
+    ).toBe("stacked")
+    expect(
+      compileBarTable({ edge: "right", railMode: "expanded" }).table.base.atTop
+        .itemDisplay,
+    ).toBe("icon-label")
 
-    expect(getBarTrackSize("top", undefined, undefined)).toBe(
+    expect(compileBarTable({ edge: "top" }).table.base.trackHeight).toBe(
       "calc(var(--spacing, 0.25rem) * 14)",
     )
-    expect(getBarTrackSize("bottom", "sm", undefined)).toBe(
-      "calc(var(--spacing, 0.25rem) * 12)",
+    expect(
+      compileBarTable({ edge: "bottom", density: "sm" }).table.base.trackHeight,
+    ).toBe("calc(var(--spacing, 0.25rem) * 12)")
+    expect(
+      getBarEdgeOffsetToken({
+        edge: "left",
+        behavior: "pinned",
+        open: true,
+        trackDensity: undefined,
+        railMode: "icon",
+        maxScrollEdgeOffset: "none",
+        safeArea: false,
+      }),
+    ).toBe(
+      "calc(var(--navbar-rail-icon-width, calc(var(--spacing, 0.25rem) * 16)))",
     )
-    expect(getBarTrackSize("left", undefined, "icon")).toBe(
-      "calc(var(--spacing, 0.25rem) * 16)",
+    expect(
+      getBarEdgeOffsetToken({
+        edge: "left",
+        behavior: "pinned",
+        open: true,
+        trackDensity: undefined,
+        railMode: "collapsed",
+        maxScrollEdgeOffset: "none",
+        safeArea: false,
+      }),
+    ).toBe(
+      "calc(var(--navbar-rail-collapsed-width, calc(var(--spacing, 0.25rem) * 20)))",
     )
-    expect(getBarTrackSize("left", undefined, "collapsed")).toBe(
-      "calc(var(--spacing, 0.25rem) * 20)",
-    )
-    expect(getBarTrackSize("right", undefined, "expanded")).toBe(
-      "calc(var(--spacing, 0.25rem) * 60)",
+    expect(
+      getBarEdgeOffsetToken({
+        edge: "right",
+        behavior: "pinned",
+        open: true,
+        trackDensity: undefined,
+        railMode: "expanded",
+        maxScrollEdgeOffset: "none",
+        safeArea: false,
+      }),
+    ).toBe(
+      "calc(var(--navbar-rail-expanded-width, calc(var(--spacing, 0.25rem) * 60)))",
     )
 
     expect(getBarEdgeOffsetValue("none")).toBe("0px")

@@ -8,7 +8,10 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type Dispatch,
   type FocusEvent,
+  type RefObject,
+  type SetStateAction,
 } from "react"
 
 import {
@@ -16,7 +19,9 @@ import {
   getBarEdgeOffsetToken,
   resolveBarSafeArea,
   resolveBarVisualAxes,
+  type BarBehavior,
   type BarKeyboardBehavior,
+  type BarToggleableScrollBehavior,
   type UntypedBarAxisConfigInput,
 } from "@/lib/bar-axis-engine"
 import {
@@ -30,12 +35,14 @@ import {
   getScrollSignature,
   isElementInsideBar,
   isFocusInsideBar,
+  resolveActiveBarScrollMode,
   resolveBarEffectiveRetract,
   resolveBarVisibilityState,
   resolveMinimizeScrollConfig,
   restoreFocusToTrigger,
   shouldLockFocusTarget,
   syncElementScrollPadding,
+  syncElementScrollportHeight,
   type BarActions,
   type BarDisclosureSnapshot,
   type BarEditableFocusScope,
@@ -106,27 +113,34 @@ export interface UseBarRuntimeOptions
 
 export interface BarRuntimeInternals {
   readonly tierUsesGlass: boolean
+  readonly trackHeight: string
+  readonly parentSameEdgeOffset: string | undefined
+  readonly parentTopOffset: string | undefined
   readonly defaultBarId: string
   readonly barLockController: BarRetractionLockController
   readonly focusGuard: BarRuntimeHandlers
-  readonly navbarElementRef: { readonly current: HTMLElement | null }
   readonly setNavbarElement: (element: HTMLElement | null) => void
   readonly registerAccessoryElement: (element: HTMLElement) => () => void
-  readonly dispatchTriggerPress: (
-    trigger: HTMLElement | null,
-    event: Event,
-    modality: BarOpenInteractionModality,
-  ) => void
-  readonly dispatchClosePress: (event: Event) => void
   readonly registerLandmarkMount: () => () => void
   readonly registerContentMount: () => () => void
   readonly notifyContentHidingSettled: (settledHidden: boolean) => void
   readonly registerBarId: (id: string) => () => void
 }
 
+export interface BarDisclosureRuntime {
+  readonly barId: string
+  readonly dispatchTriggerPress: (
+    trigger: HTMLElement | null,
+    event: Event,
+    modality: BarOpenInteractionModality,
+  ) => void
+  readonly dispatchClosePress: (event: Event) => void
+}
+
 export interface UseBarRuntimeReturn {
   readonly layout: BarLayoutSnapshot
   readonly disclosure: BarDisclosureSnapshot
+  readonly disclosureRuntime: BarDisclosureRuntime
   readonly actions: BarActions
   readonly scroll: BarScrollSnapshot<string, string>
   readonly navState: BarNavStateSnapshot
@@ -141,8 +155,23 @@ interface RequestOpenChangeParams {
   readonly restoreFocusOverride?: boolean | undefined
 }
 
+interface BarRevealState {
+  readonly prevOpen: boolean
+  readonly active: boolean
+  readonly signature: string
+}
+
 const MAX_WARNED_TOGGLEABLE_ENTRIES = 64
 const warnedDualOpenProps = new Set<string>()
+
+function resolveDefaultBarId(
+  idProp: string | undefined,
+  reactId: string,
+): string {
+  return idProp !== undefined && idProp.length > 0
+    ? idProp
+    : `navbar-${reactId}`
+}
 
 function resolveCustomScrollContainerElement(
   container: ScrollContainerInput,
@@ -167,142 +196,224 @@ function resolveEditableFocusScope(
     : "external"
 }
 
-/**
- * Unified headless navigation bar runtime consolidating breakpoint axis
- * compilation, 4-edge safe-area & offset merging, keyboard-aware focus guard,
- * bottom-edge virtual-keyboard tracking (sharing a single capture `focusin`
- * listener), toggleable disclosure (`onOpenChange` veto ordering,
- * `onOpenChangeComplete`, `createNavbarHandle()` LIFO bridge, shortcuts, LIFO
- * `Escape`, `focusOnOpen`, voluntary trigger restoration), scroll tracking,
- * transient manual-reveal state, and ref-counted active-edge `scrollPadding`.
- */
-export function useBarRuntime({
-  edge,
-  preset,
-  behavior,
-  flow,
-  chrome,
-  fill,
-  border,
-  shadow,
-  edgeOffset,
-  density,
-  itemDisplay,
-  visibility,
-  railMode,
-  scrollBehavior,
-  keyboardBehavior,
-  landmark = "navigation",
-  container,
-  scrollThreshold,
-  thresholds,
-  landmarks,
-  trackDirection,
-  directionDeadband,
-  retract,
-  minimize,
-  retractionLocked = false,
-  range,
-  scrollCssVars,
-  onScrollProgress,
-  safeArea: safeAreaProp,
-  syncDocumentScrollPadding = true,
-  handle,
-  open: openProp,
-  defaultOpen,
-  onOpenChange,
-  onOpenChangeComplete,
-  shortcut,
-  closeOnEscape = true,
-  focusOnOpen = "auto",
-  id: idProp,
-  parentOffsets,
-}: UseBarRuntimeOptions): UseBarRuntimeReturn {
-  const responsiveConfig = useResponsiveConfig()
-  const reactId = useId()
-  const [registeredBarId, setRegisteredBarId] = useState<string | null>(null)
-  const explicitProviderId =
-    idProp !== undefined && idProp.length > 0 ? idProp : undefined
-  const defaultBarId = explicitProviderId ?? `navbar-${reactId}`
-  const barId = registeredBarId ?? defaultBarId
-  const registerBarId = useCallback((explicitId: string) => {
-    setRegisteredBarId(explicitId)
+function resolveEffectiveTrackDirection(params: {
+  readonly trackDirection: boolean | undefined
+  readonly tierUsesDirection: boolean
+  readonly behavior: BarBehavior
+  readonly scrollBehavior: BarToggleableScrollBehavior
+  readonly effectiveOpen: boolean
+  readonly revealActive: boolean
+  readonly reopenedInRender: boolean
+}): boolean {
+  const hasDynamicRetractionOrMinimize =
+    resolveActiveBarScrollMode(
+      params.behavior,
+      params.scrollBehavior,
+      params.effectiveOpen,
+    ) !== "none" || params.tierUsesDirection
+  return (
+    Boolean(params.trackDirection) ||
+    params.tierUsesDirection ||
+    ((params.revealActive || params.reopenedInRender) &&
+      hasDynamicRetractionOrMinimize)
+  )
+}
+
+function reconcileBarRevealState(
+  prev: BarRevealState,
+  effectiveOpen: boolean,
+  scrollSignature: string,
+): {
+  readonly nextState: BarRevealState
+  readonly changed: boolean
+} {
+  const reopenedInRender = !prev.prevOpen && effectiveOpen
+  const openChangedInRender = prev.prevOpen !== effectiveOpen
+  const manualRevealActive = reopenedInRender
+    ? true
+    : prev.active && prev.signature !== scrollSignature
+      ? false
+      : prev.active
+  const nextRevealSignature =
+    reopenedInRender || (prev.active && prev.signature !== scrollSignature)
+      ? scrollSignature
+      : prev.signature
+  const changed =
+    openChangedInRender ||
+    manualRevealActive !== prev.active ||
+    nextRevealSignature !== prev.signature
+
+  return {
+    changed,
+    nextState: changed
+      ? {
+          prevOpen: effectiveOpen,
+          active: manualRevealActive,
+          signature: nextRevealSignature,
+        }
+      : prev,
+  }
+}
+
+function resolveBarScrollPaddingTarget(
+  ownEdgeOffset: string,
+  isWindowContainer: boolean,
+  syncDocumentScrollPadding: boolean,
+  container: ScrollContainerInput,
+): HTMLElement | null {
+  if (ownEdgeOffset === "0px") {
+    return null
+  }
+  if (isWindowContainer) {
+    return syncDocumentScrollPadding && typeof document !== "undefined"
+      ? document.documentElement
+      : null
+  }
+  const el = resolveCustomScrollContainerElement(container)
+  return el !== null && el.getAttribute("data-slot") !== "navbar-inset"
+    ? el
+    : null
+}
+
+function computeMergedBarOffsets(
+  parentOffsets: Readonly<Record<EdgeDirection, string>> | undefined,
+  edge: EdgeDirection,
+  ownEdgeOffset: string,
+): {
+  readonly offsets: Readonly<Record<EdgeDirection, string>>
+  readonly parentSameEdgeOffset: string | undefined
+  readonly parentTopOffset: string | undefined
+} {
+  const base: Record<EdgeDirection, string> = {
+    top: parentOffsets?.top ?? "0px",
+    bottom: parentOffsets?.bottom ?? "0px",
+    left: parentOffsets?.left ?? "0px",
+    right: parentOffsets?.right ?? "0px",
+  }
+  base[edge] = addCssOffsetValues(base[edge], ownEdgeOffset)
+  return {
+    offsets: Object.freeze(base),
+    parentSameEdgeOffset:
+      parentOffsets !== undefined && parentOffsets[edge] !== "0px"
+        ? parentOffsets[edge]
+        : undefined,
+    parentTopOffset:
+      parentOffsets !== undefined && parentOffsets.top !== "0px"
+        ? parentOffsets.top
+        : undefined,
+  }
+}
+
+function useBarScrollportSync(
+  navbarElementRef: RefObject<HTMLElement | null>,
+  isCustomScrollContainer: boolean,
+  container: ScrollContainerInput,
+): {
+  readonly reconcileScrollportSync: () => void
+  readonly setNavbarElement: (element: HTMLElement | null) => void
+} {
+  const scrollportConfigRef = useRef({
+    isCustomScrollContainer,
+    container,
+  })
+  useIsomorphicLayoutEffect(() => {
+    scrollportConfigRef.current = {
+      isCustomScrollContainer,
+      container,
+    }
+  }, [container, isCustomScrollContainer])
+
+  const scrollportSyncRef = useRef<{
+    navEl: HTMLElement | null
+    containerEl: HTMLElement | null
+    cleanup: (() => void) | null
+    microtaskScheduled: boolean
+    unmounted: boolean
+  }>({
+    navEl: null,
+    containerEl: null,
+    cleanup: null,
+    microtaskScheduled: false,
+    unmounted: false,
+  })
+
+  const reconcileScrollportSync = useCallback(() => {
+    const navEl = navbarElementRef.current
+    const { isCustomScrollContainer: isCustom, container: containerInput } =
+      scrollportConfigRef.current
+    const containerEl =
+      isCustom && navEl !== null
+        ? resolveCustomScrollContainerElement(containerInput)
+        : null
+    const current = scrollportSyncRef.current
+    if (current.navEl === navEl && current.containerEl === containerEl) {
+      return
+    }
+    if (current.cleanup !== null) {
+      current.cleanup()
+      current.cleanup = null
+    }
+    current.navEl = navEl
+    current.containerEl = containerEl
+    if (navEl === null || containerEl === null) {
+      return
+    }
+    current.cleanup = syncElementScrollportHeight(navEl, containerEl)
+  }, [navbarElementRef])
+
+  // Sync `--navbar-scrollport-height` on custom scroll containers (supports late ref attachment).
+  useEffect(() => {
+    reconcileScrollportSync()
+  })
+
+  useEffect(() => {
+    const sync = scrollportSyncRef.current
+    sync.unmounted = false
     return () => {
-      setRegisteredBarId((prev) => (prev === explicitId ? null : prev))
+      sync.unmounted = true
+      if (sync.cleanup !== null) {
+        sync.cleanup()
+        sync.cleanup = null
+        sync.navEl = null
+        sync.containerEl = null
+      }
     }
   }, [])
 
-  const compiledTable = useMemo(
-    () =>
-      compileBarTable(
-        {
-          edge,
-          preset,
-          behavior,
-          flow,
-          chrome,
-          fill,
-          border,
-          shadow,
-          edgeOffset,
-          density,
-          itemDisplay,
-          visibility,
-          railMode,
-          scrollBehavior,
-          keyboardBehavior,
-        },
-        responsiveConfig,
-      ),
-    [
-      behavior,
-      border,
-      chrome,
-      density,
-      edge,
-      edgeOffset,
-      fill,
-      flow,
-      itemDisplay,
-      keyboardBehavior,
-      preset,
-      railMode,
-      responsiveConfig,
-      scrollBehavior,
-      shadow,
-      visibility,
-    ],
-  )
-
-  const tier = useCompiledBreakpointValue(compiledTable)
-  const isWindowContainer = isWindowScrollContainer(container)
-  const isCustomScrollContainer = !isWindowContainer
-  const safeArea = useMemo(
-    () => resolveBarSafeArea(safeAreaProp, isWindowContainer, parentOffsets),
-    [isWindowContainer, parentOffsets, safeAreaProp],
-  )
-
-  const [baseLockController] = useState(() =>
-    createBarRetractionLockController(),
-  )
-  const contextLocked = useSyncExternalStore(
-    baseLockController.subscribe,
-    baseLockController.getSnapshot,
-    baseLockController.getServerSnapshot,
-  )
-
-  const navbarElementRef = useRef<HTMLElement | null>(null)
-  const [accessoryElements] = useState(() => new Set<HTMLElement>())
-  const accessoryElementsRef = useRef<Set<HTMLElement>>(accessoryElements)
-  const registerAccessoryElement = useCallback(
-    (element: HTMLElement) => {
-      accessoryElements.add(element)
-      return () => {
-        accessoryElements.delete(element)
+  const setNavbarElement = useCallback(
+    (element: HTMLElement | null) => {
+      navbarElementRef.current = element
+      const sync = scrollportSyncRef.current
+      if (element !== sync.navEl && !sync.microtaskScheduled) {
+        sync.microtaskScheduled = true
+        queueMicrotask(() => {
+          sync.microtaskScheduled = false
+          if (!sync.unmounted && navbarElementRef.current !== sync.navEl) {
+            reconcileScrollportSync()
+          }
+        })
       }
     },
-    [accessoryElements],
+    [navbarElementRef, reconcileScrollportSync],
   )
+
+  return { reconcileScrollportSync, setNavbarElement }
+}
+
+function useBarFocusAndKeyboard(params: {
+  readonly navbarElementRef: RefObject<HTMLElement | null>
+  readonly accessoryElementsRef: RefObject<Set<HTMLElement>>
+  readonly edge: EdgeDirection
+  readonly keyboardBehavior: BarKeyboardBehavior
+}): {
+  readonly hasFocusWithin: boolean
+  readonly clearFocusWithin: () => void
+  readonly markKeyboardFocusWithin: () => void
+  readonly focusGuardHandlers: BarRuntimeHandlers
+  readonly keyboardHidden: boolean
+} {
+  const { navbarElementRef, accessoryElementsRef, edge, keyboardBehavior } =
+    params
 
   // Focus guard state & pointer-origin tracking (internal mutators stay private).
   const [hasFocusWithin, setHasFocusWithinState] = useState(false)
@@ -332,10 +443,6 @@ export function useBarRuntime({
     disarmPointerOrigin()
     setHasFocusWithin(true)
   }, [disarmPointerOrigin, setHasFocusWithin])
-
-  const setNavbarElement = useCallback((element: HTMLElement | null) => {
-    navbarElementRef.current = element
-  }, [])
 
   const focusGuardHandlers = useMemo<BarRuntimeHandlers>(
     () => ({
@@ -389,7 +496,7 @@ export function useBarRuntime({
 
   // Bottom-edge virtual-keyboard tracking & editable-focus scope.
   const effectiveKeyboardBehavior: BarKeyboardBehavior =
-    tier.edge === "bottom" ? tier.keyboardBehavior : "none"
+    edge === "bottom" ? keyboardBehavior : "none"
   const [editableFocusScope, setEditableFocusScopeState] =
     useState<BarEditableFocusScope>("none")
   const setEditableFocusScope = useCallback((next: BarEditableFocusScope) => {
@@ -520,39 +627,33 @@ export function useBarRuntime({
       observer?.disconnect()
     }
   }, [
+    accessoryElementsRef,
     hasFocusWithin,
+    navbarElementRef,
     setEditableFocusScope,
     setHasFocusWithin,
     trackEditableFocus,
   ])
 
-  const positionMethod: BarPositionMethod =
-    tier.behavior === "static" ? "absolute" : "fixed"
-  const insideNavigationLandmark = landmark === "navigation"
+  return {
+    hasFocusWithin,
+    clearFocusWithin,
+    markKeyboardFocusWithin,
+    focusGuardHandlers,
+    keyboardHidden,
+  }
+}
 
-  const barLockController = useMemo<BarRetractionLockController>(
-    () =>
-      Object.freeze({
-        ...baseLockController,
-        positionMethod,
-        popupSide: tier.popupSide,
-        orientation: tier.orientation,
-        insideNavigationLandmark,
-      }),
-    [
-      baseLockController,
-      insideNavigationLandmark,
-      positionMethod,
-      tier.orientation,
-      tier.popupSide,
-    ],
-  )
-
-  const effectiveLocked =
-    Boolean(retractionLocked) || contextLocked || hasFocusWithin
-
-  // Disclosure state computed before `useScrollState` so `effectiveRetract`
-  // activates strictly while open.
+function useBarDisclosureState(
+  openProp: boolean | undefined,
+  defaultOpen: boolean | undefined,
+  toggleable: boolean,
+): {
+  readonly isControlled: boolean
+  readonly rawOpen: boolean
+  readonly effectiveOpen: boolean
+  readonly setUncontrolledOpen: Dispatch<SetStateAction<boolean>>
+} {
   const hasDualOpenProps = openProp !== undefined && defaultOpen !== undefined
   useEffect(() => {
     if (!isDevEnvironment() || !hasDualOpenProps) {
@@ -566,7 +667,6 @@ export function useBarRuntime({
     )
   }, [hasDualOpenProps])
 
-  const toggleable = tier.behavior === "toggleable"
   const isControlled = openProp !== undefined
   const [uncontrolledOpen, setUncontrolledOpen] = useState<boolean>(
     () => defaultOpen ?? false,
@@ -574,108 +674,68 @@ export function useBarRuntime({
   const rawOpen = isControlled ? openProp : uncontrolledOpen
   const effectiveOpen = toggleable ? rawOpen : true
 
-  const [revealState, setRevealState] = useState<{
-    readonly prevOpen: boolean
-    readonly active: boolean
-    readonly signature: string
-  }>(() => ({
-    prevOpen: effectiveOpen,
-    active: false,
-    signature: "",
-  }))
-  const reopenedInRender = !revealState.prevOpen && effectiveOpen
+  return { isControlled, rawOpen, effectiveOpen, setUncontrolledOpen }
+}
 
-  const effectiveCssVars = useMemo<ScrollCssVarsConfig | undefined>(() => {
-    if (!scrollCssVars) {
-      return undefined
-    }
-    if (scrollCssVars === true) {
-      return {
-        element: navbarElementRef,
-        prefix: "navbar-scroll",
-      }
-    }
-    return {
-      element: scrollCssVars.element ?? navbarElementRef,
-      prefix: scrollCssVars.prefix ?? "navbar-scroll",
-      writeY: scrollCssVars.writeY,
-      writeProgress: scrollCssVars.writeProgress,
-    }
-  }, [scrollCssVars])
+interface UseBarDisclosureControllerParams {
+  readonly barId: string
+  readonly toggleable: boolean
+  readonly isControlled: boolean
+  readonly rawOpen: boolean
+  readonly effectiveOpen: boolean
+  readonly effectivelyHidden: boolean
+  readonly setUncontrolledOpen: Dispatch<SetStateAction<boolean>>
+  readonly setRevealState: Dispatch<SetStateAction<BarRevealState>>
+  readonly handle: BarRuntimeConfigOptions["handle"]
+  readonly onOpenChange: BarRuntimeConfigOptions["onOpenChange"]
+  readonly onOpenChangeComplete: BarRuntimeConfigOptions["onOpenChangeComplete"]
+  readonly shortcut: BarRuntimeConfigOptions["shortcut"]
+  readonly closeOnEscape: boolean
+  readonly focusOnOpen: BarFocusOnOpen
+  readonly retractionLocked: boolean
+  readonly baseLockController: BarRetractionLockController
+  readonly navbarElementRef: RefObject<HTMLElement | null>
+  readonly accessoryElementsRef: RefObject<Set<HTMLElement>>
+  readonly hasFocusWithin: boolean
+  readonly clearFocusWithin: () => void
+  readonly markKeyboardFocusWithin: () => void
+  readonly scrollReveal: () => void
+  readonly scrollRetract: () => void
+  readonly scrollSignature: string
+}
 
-  const effectiveMinimizeConfig = useMemo<ScrollRetractConfig>(
-    () => resolveMinimizeScrollConfig(minimize),
-    [minimize],
-  )
-
-  const effectiveRetract = resolveBarEffectiveRetract({
-    behavior: tier.behavior,
-    scrollBehavior: tier.scrollBehavior,
-    toggleable,
-    effectiveOpen,
-    retract,
-    minimizeConfig: effectiveMinimizeConfig,
-  })
-  const hasDynamicRetractionOrMinimize =
-    tier.behavior === "retractable" ||
-    tier.behavior === "minimizable" ||
-    (toggleable &&
-      (tier.scrollBehavior === "retractable" ||
-        tier.scrollBehavior === "minimizable")) ||
-    tier.tierUsesDirection
-  const effectiveTrackDirection =
-    Boolean(trackDirection) ||
-    tier.tierUsesDirection ||
-    ((revealState.active || reopenedInRender) && hasDynamicRetractionOrMinimize)
-
-  const scrollSnapshot = useScrollState<string, string>({
-    container,
-    threshold: scrollThreshold,
-    thresholds,
-    landmarks,
-    trackDirection: effectiveTrackDirection,
-    directionDeadband,
-    retract: effectiveRetract,
-    locked: effectiveLocked,
-    range,
-    cssVars: effectiveCssVars,
-    onProgress: onScrollProgress,
-  })
-
-  const scrollSignature = getScrollSignature(
-    scrollSnapshot.scrolled,
-    scrollSnapshot.direction,
-    scrollSnapshot.activeLandmark,
-    scrollSnapshot.passedLandmarks,
-    scrollSnapshot.thresholds,
-  )
-
-  // Transient manual reveal override clears automatically on the next discrete
-  // scroll, direction, threshold, or landmark transition and activates during
-  // render on `open: false -> true` (avoiding synchronous nested-update commits).
-  const openChangedInRender = revealState.prevOpen !== effectiveOpen
-  const manualRevealActive = reopenedInRender
-    ? true
-    : revealState.active && revealState.signature !== scrollSignature
-      ? false
-      : revealState.active
-  const nextRevealSignature =
-    reopenedInRender ||
-    (revealState.active && revealState.signature !== scrollSignature)
-      ? scrollSignature
-      : revealState.signature
-  if (
-    openChangedInRender ||
-    manualRevealActive !== revealState.active ||
-    nextRevealSignature !== revealState.signature
-  ) {
-    setRevealState({
-      prevOpen: effectiveOpen,
-      active: manualRevealActive,
-      signature: nextRevealSignature,
-    })
-  }
-
+function useBarDisclosureController({
+  barId,
+  toggleable,
+  isControlled,
+  rawOpen,
+  effectiveOpen,
+  effectivelyHidden,
+  setUncontrolledOpen,
+  setRevealState,
+  handle,
+  onOpenChange,
+  onOpenChangeComplete,
+  shortcut,
+  closeOnEscape,
+  focusOnOpen,
+  retractionLocked,
+  baseLockController,
+  navbarElementRef,
+  accessoryElementsRef,
+  hasFocusWithin,
+  clearFocusWithin,
+  markKeyboardFocusWithin,
+  scrollReveal,
+  scrollRetract,
+  scrollSignature,
+}: UseBarDisclosureControllerParams): {
+  readonly actions: BarActions
+  readonly dispatchTriggerPress: BarDisclosureRuntime["dispatchTriggerPress"]
+  readonly dispatchClosePress: BarDisclosureRuntime["dispatchClosePress"]
+  readonly registerContentMount: () => () => void
+  readonly notifyContentHidingSettled: (settledHidden: boolean) => void
+} {
   // Single unified live-state ref synchronized once after `useScrollState`
   // (eliminates circular `latestScrollRef` back-fills and keeps actions stable).
   const liveRef = useRef({
@@ -688,8 +748,8 @@ export function useBarRuntime({
     hasFocusWithin,
     onOpenChange,
     onOpenChangeComplete,
-    scrollReveal: scrollSnapshot.reveal,
-    scrollRetract: scrollSnapshot.retract,
+    scrollReveal,
+    scrollRetract,
     scrollSignature,
   })
   useIsomorphicLayoutEffect(() => {
@@ -703,8 +763,8 @@ export function useBarRuntime({
       hasFocusWithin,
       onOpenChange,
       onOpenChangeComplete,
-      scrollReveal: scrollSnapshot.reveal,
-      scrollRetract: scrollSnapshot.retract,
+      scrollReveal,
+      scrollRetract,
       scrollSignature,
     }
   }, [
@@ -716,9 +776,9 @@ export function useBarRuntime({
     onOpenChange,
     onOpenChangeComplete,
     rawOpen,
+    scrollRetract,
+    scrollReveal,
     scrollSignature,
-    scrollSnapshot.retract,
-    scrollSnapshot.reveal,
     toggleable,
   ])
 
@@ -731,7 +791,6 @@ export function useBarRuntime({
   const pendingIntentVersionRef = useRef(0)
   const cancelPendingIntentCleanupRef = useRef<(() => void) | null>(null)
   const pendingOpenCompleteRef = useRef<boolean | null>(null)
-  const landmarkMountCountRef = useRef(0)
   const contentMountCountRef = useRef(0)
 
   const clearPendingIntentCleanup = useCallback(() => {
@@ -747,7 +806,7 @@ export function useBarRuntime({
         ? prev
         : { ...prev, active: true, signature: current.scrollSignature },
     )
-  }, [])
+  }, [setRevealState])
 
   const retractAction = useCallback(() => {
     const current = liveRef.current
@@ -757,7 +816,7 @@ export function useBarRuntime({
         : { ...prev, active: false, signature: current.scrollSignature },
     )
     current.scrollRetract()
-  }, [])
+  }, [setRevealState])
 
   const requestOpenChange = useCallback(
     (nextOpen: boolean, params: RequestOpenChangeParams): boolean => {
@@ -866,7 +925,12 @@ export function useBarRuntime({
       }
       return true
     },
-    [clearPendingIntentCleanup],
+    [
+      accessoryElementsRef,
+      clearPendingIntentCleanup,
+      navbarElementRef,
+      setUncontrolledOpen,
+    ],
   )
 
   const dispatchTriggerPress = useCallback(
@@ -896,6 +960,45 @@ export function useBarRuntime({
     [requestOpenChange],
   )
 
+  const actions = useMemo<BarActions>(
+    () => ({
+      open: (trigger?: HTMLElement | null) => {
+        requestOpenChange(true, {
+          reason: "imperative-action",
+          trigger,
+          modality: "mouse",
+        })
+      },
+      close: (options?: NavbarCloseOptions) => {
+        requestOpenChange(false, {
+          reason: "imperative-action",
+          restoreFocusOverride: options?.restoreFocus ?? false,
+        })
+      },
+      toggle: (trigger?: HTMLElement | null) => {
+        const next = !liveRef.current.rawOpen
+        requestOpenChange(next, {
+          reason: "imperative-action",
+          trigger,
+          modality: "mouse",
+          restoreFocusOverride: next ? undefined : false,
+        })
+      },
+      setOpen: (next: boolean) => {
+        requestOpenChange(next, {
+          reason: "imperative-action",
+          modality: "mouse",
+          restoreFocusOverride: next ? undefined : false,
+        })
+      },
+      reveal: revealAction,
+      retract: retractAction,
+      expand: revealAction,
+      minimize: retractAction,
+    }),
+    [requestOpenChange, retractAction, revealAction],
+  )
+
   const bridge = useMemo<NavbarHandleRootBridge>(
     () => ({
       getState: () => ({
@@ -903,45 +1006,21 @@ export function useBarRuntime({
         toggleable: liveRef.current.toggleable,
         barId: liveRef.current.barId,
       }),
-      open: (
-        trigger,
-        reason = "imperative-action",
-        event,
-        modality = "mouse",
-      ) => {
-        requestOpenChange(true, { reason, event, trigger, modality })
-      },
-      close: (options, reason = "imperative-action", event) => {
-        requestOpenChange(false, {
-          reason,
-          event,
-          restoreFocusOverride:
-            reason === "imperative-action"
-              ? (options?.restoreFocus ?? false)
-              : options?.restoreFocus,
-        })
-      },
-      toggle: (
-        trigger,
-        reason = "imperative-action",
-        event,
-        modality = "mouse",
-      ) => {
-        const next = !liveRef.current.rawOpen
-        requestOpenChange(next, {
-          reason,
-          event,
-          trigger,
-          modality,
-          restoreFocusOverride:
-            !next && reason === "imperative-action" ? false : undefined,
-        })
-      },
+      open: actions.open,
+      close: actions.close,
+      toggle: actions.toggle,
       reveal: revealAction,
-      expand: revealAction,
       minimize: retractAction,
+      dispatchTriggerPress,
+      dispatchClosePress,
     }),
-    [requestOpenChange, retractAction, revealAction],
+    [
+      actions,
+      dispatchClosePress,
+      dispatchTriggerPress,
+      retractAction,
+      revealAction,
+    ],
   )
 
   useIsomorphicLayoutEffect(() => {
@@ -982,7 +1061,7 @@ export function useBarRuntime({
       if (event.defaultPrevented) {
         return
       }
-      if (Boolean(retractionLocked) || baseLockController.isLocked()) {
+      if (retractionLocked || baseLockController.isLocked()) {
         return
       }
       if (isShortcutEditableEventTarget(event.target, "all")) {
@@ -1079,6 +1158,7 @@ export function useBarRuntime({
     clearPendingIntentCleanup,
     effectiveOpen,
     markKeyboardFocusWithin,
+    navbarElementRef,
     toggleable,
   ])
 
@@ -1089,24 +1169,6 @@ export function useBarRuntime({
       liveRef.current.onOpenChangeComplete?.(expectedOpen)
     }
   }, [])
-
-  const registerLandmarkMount = useCallback(() => {
-    landmarkMountCountRef.current += 1
-    let released = false
-    return () => {
-      if (released) {
-        return
-      }
-      released = true
-      landmarkMountCountRef.current = Math.max(
-        0,
-        landmarkMountCountRef.current - 1,
-      )
-      if (landmarkMountCountRef.current === 0) {
-        clearFocusWithin()
-      }
-    }
-  }, [clearFocusWithin])
 
   const registerContentMount = useCallback(() => {
     contentMountCountRef.current += 1
@@ -1122,6 +1184,364 @@ export function useBarRuntime({
       )
     }
   }, [])
+
+  // Flush `onOpenChangeComplete` when no `<NavbarContent>` is mounted or when
+  // `effectivelyHidden` did not transition (e.g., hidden by OSK or retraction).
+  const prevEffectivelyHiddenRef = useRef(effectivelyHidden)
+  useEffect(() => {
+    const hiddenDidNotTransition =
+      prevEffectivelyHiddenRef.current === effectivelyHidden
+    prevEffectivelyHiddenRef.current = effectivelyHidden
+    if (
+      pendingOpenCompleteRef.current === effectiveOpen &&
+      (contentMountCountRef.current === 0 || hiddenDidNotTransition)
+    ) {
+      pendingOpenCompleteRef.current = null
+      liveRef.current.onOpenChangeComplete?.(effectiveOpen)
+    }
+  }, [effectiveOpen, effectivelyHidden])
+
+  return {
+    actions,
+    dispatchTriggerPress,
+    dispatchClosePress,
+    registerContentMount,
+    notifyContentHidingSettled,
+  }
+}
+
+function useBarScrollPaddingSync(params: {
+  readonly ownEdgeOffset: string
+  readonly edge: EdgeDirection
+  readonly isWindowContainer: boolean
+  readonly syncDocumentScrollPadding: boolean
+  readonly container: ScrollContainerInput
+}): void {
+  const {
+    ownEdgeOffset,
+    edge,
+    isWindowContainer,
+    syncDocumentScrollPadding,
+    container,
+  } = params
+  const scrollPaddingSyncRef = useRef<{
+    element: HTMLElement | null
+    edge: EdgeDirection
+    offset: string
+    cleanup: (() => void) | null
+  }>({
+    element: null,
+    edge,
+    offset: "0px",
+    cleanup: null,
+  })
+
+  // Sync active-edge scroll-padding (handles late `container={ref}` attachment cleanly).
+  useEffect(() => {
+    const targetEl = resolveBarScrollPaddingTarget(
+      ownEdgeOffset,
+      isWindowContainer,
+      syncDocumentScrollPadding,
+      container,
+    )
+
+    const current = scrollPaddingSyncRef.current
+    if (
+      current.element === targetEl &&
+      current.edge === edge &&
+      current.offset === ownEdgeOffset
+    ) {
+      return
+    }
+    if (current.cleanup !== null) {
+      current.cleanup()
+      current.cleanup = null
+    }
+    current.element = targetEl
+    current.edge = edge
+    current.offset = ownEdgeOffset
+    if (targetEl !== null) {
+      current.cleanup = syncElementScrollPadding(targetEl, edge, ownEdgeOffset)
+    }
+  })
+
+  useEffect(() => {
+    const sync = scrollPaddingSyncRef.current
+    return () => {
+      if (sync.cleanup !== null) {
+        sync.cleanup()
+        sync.cleanup = null
+        sync.element = null
+      }
+    }
+  }, [])
+}
+
+/**
+ * Unified headless navigation bar runtime consolidating breakpoint axis
+ * compilation, 4-edge safe-area & offset merging, keyboard-aware focus guard,
+ * bottom-edge virtual-keyboard tracking (sharing a single capture `focusin`
+ * listener), toggleable disclosure (`onOpenChange` veto ordering,
+ * `onOpenChangeComplete`, `createNavbarHandle()` LIFO bridge, shortcuts, LIFO
+ * `Escape`, `focusOnOpen`, voluntary trigger restoration), scroll tracking,
+ * transient manual-reveal state, and ref-counted active-edge `scrollPadding`.
+ */
+export function useBarRuntime({
+  edge,
+  preset,
+  behavior,
+  flow,
+  chrome,
+  fill,
+  border,
+  shadow,
+  edgeOffset,
+  density,
+  itemDisplay,
+  visibility,
+  railMode,
+  scrollBehavior,
+  keyboardBehavior,
+  landmark = "navigation",
+  container,
+  scrollThreshold,
+  thresholds,
+  landmarks,
+  trackDirection,
+  directionDeadband,
+  retract,
+  minimize,
+  retractionLocked = false,
+  range,
+  scrollCssVars,
+  onScrollProgress,
+  safeArea: safeAreaProp,
+  syncDocumentScrollPadding = true,
+  handle,
+  open: openProp,
+  defaultOpen,
+  onOpenChange,
+  onOpenChangeComplete,
+  shortcut,
+  closeOnEscape = true,
+  focusOnOpen = "auto",
+  id: idProp,
+  parentOffsets,
+}: UseBarRuntimeOptions): UseBarRuntimeReturn {
+  const responsiveConfig = useResponsiveConfig()
+  const reactId = useId()
+  const [registeredBarId, setRegisteredBarId] = useState<string | null>(null)
+  const defaultBarId = resolveDefaultBarId(idProp, reactId)
+  const barId = registeredBarId ?? defaultBarId
+  const registerBarId = useCallback((explicitId: string) => {
+    setRegisteredBarId(explicitId)
+    return () => {
+      setRegisteredBarId((prev) => (prev === explicitId ? null : prev))
+    }
+  }, [])
+
+  const compiledTable = useMemo(
+    () =>
+      compileBarTable(
+        {
+          edge,
+          preset,
+          behavior,
+          flow,
+          chrome,
+          fill,
+          border,
+          shadow,
+          edgeOffset,
+          density,
+          itemDisplay,
+          visibility,
+          railMode,
+          scrollBehavior,
+          keyboardBehavior,
+        },
+        responsiveConfig,
+      ),
+    [
+      behavior,
+      border,
+      chrome,
+      density,
+      edge,
+      edgeOffset,
+      fill,
+      flow,
+      itemDisplay,
+      keyboardBehavior,
+      preset,
+      railMode,
+      responsiveConfig,
+      scrollBehavior,
+      shadow,
+      visibility,
+    ],
+  )
+
+  const tier = useCompiledBreakpointValue(compiledTable)
+  const isWindowContainer = isWindowScrollContainer(container)
+  const isCustomScrollContainer = !isWindowContainer
+  const safeArea = useMemo(
+    () => resolveBarSafeArea(safeAreaProp, isWindowContainer, parentOffsets),
+    [isWindowContainer, parentOffsets, safeAreaProp],
+  )
+
+  const [baseLockController] = useState(() =>
+    createBarRetractionLockController(),
+  )
+  const contextLocked = useSyncExternalStore(
+    baseLockController.subscribe,
+    baseLockController.getSnapshot,
+    baseLockController.getServerSnapshot,
+  )
+
+  const navbarElementRef = useRef<HTMLElement | null>(null)
+  const [accessoryElements] = useState(() => new Set<HTMLElement>())
+  const accessoryElementsRef = useRef<Set<HTMLElement>>(accessoryElements)
+  const registerAccessoryElement = useCallback(
+    (element: HTMLElement) => {
+      accessoryElements.add(element)
+      return () => {
+        accessoryElements.delete(element)
+      }
+    },
+    [accessoryElements],
+  )
+
+  const { reconcileScrollportSync, setNavbarElement } = useBarScrollportSync(
+    navbarElementRef,
+    isCustomScrollContainer,
+    container,
+  )
+
+  const {
+    hasFocusWithin,
+    clearFocusWithin,
+    markKeyboardFocusWithin,
+    focusGuardHandlers,
+    keyboardHidden,
+  } = useBarFocusAndKeyboard({
+    navbarElementRef,
+    accessoryElementsRef,
+    edge: tier.edge,
+    keyboardBehavior: tier.keyboardBehavior,
+  })
+
+  const positionMethod: BarPositionMethod =
+    tier.behavior === "static" ? "absolute" : "fixed"
+  const insideNavigationLandmark = landmark === "navigation"
+
+  const barLockController = useMemo<BarRetractionLockController>(
+    () =>
+      Object.freeze({
+        ...baseLockController,
+        positionMethod,
+        popupSide: tier.popupSide,
+        orientation: tier.orientation,
+        insideNavigationLandmark,
+      }),
+    [
+      baseLockController,
+      insideNavigationLandmark,
+      positionMethod,
+      tier.orientation,
+      tier.popupSide,
+    ],
+  )
+
+  const effectiveLocked =
+    Boolean(retractionLocked) || contextLocked || hasFocusWithin
+
+  // Disclosure state computed before `useScrollState` so `effectiveRetract`
+  // activates strictly while open.
+  const toggleable = tier.behavior === "toggleable"
+  const { isControlled, rawOpen, effectiveOpen, setUncontrolledOpen } =
+    useBarDisclosureState(openProp, defaultOpen, toggleable)
+
+  const [revealState, setRevealState] = useState<BarRevealState>(() => ({
+    prevOpen: effectiveOpen,
+    active: false,
+    signature: "",
+  }))
+  const reopenedInRender = !revealState.prevOpen && effectiveOpen
+
+  const effectiveCssVars = useMemo<ScrollCssVarsConfig | undefined>(() => {
+    if (!scrollCssVars) {
+      return undefined
+    }
+    if (scrollCssVars === true) {
+      return {
+        element: navbarElementRef,
+        prefix: "navbar-scroll",
+      }
+    }
+    return {
+      element: scrollCssVars.element ?? navbarElementRef,
+      prefix: scrollCssVars.prefix ?? "navbar-scroll",
+      writeY: scrollCssVars.writeY,
+      writeProgress: scrollCssVars.writeProgress,
+    }
+  }, [scrollCssVars])
+
+  const effectiveMinimizeConfig = useMemo<ScrollRetractConfig>(
+    () => resolveMinimizeScrollConfig(minimize),
+    [minimize],
+  )
+
+  const effectiveRetract = resolveBarEffectiveRetract({
+    behavior: tier.behavior,
+    scrollBehavior: tier.scrollBehavior,
+    effectiveOpen,
+    retract,
+    minimizeConfig: effectiveMinimizeConfig,
+  })
+  const effectiveTrackDirection = resolveEffectiveTrackDirection({
+    trackDirection,
+    tierUsesDirection: tier.tierUsesDirection,
+    behavior: tier.behavior,
+    scrollBehavior: tier.scrollBehavior,
+    effectiveOpen,
+    revealActive: revealState.active,
+    reopenedInRender,
+  })
+
+  const scrollSnapshot = useScrollState<string, string>({
+    container,
+    threshold: scrollThreshold,
+    thresholds,
+    landmarks,
+    trackDirection: effectiveTrackDirection,
+    directionDeadband,
+    retract: effectiveRetract,
+    locked: effectiveLocked,
+    range,
+    cssVars: effectiveCssVars,
+    onProgress: onScrollProgress,
+  })
+
+  const scrollSignature = getScrollSignature(
+    scrollSnapshot.scrolled,
+    scrollSnapshot.direction,
+    scrollSnapshot.activeLandmark,
+    scrollSnapshot.passedLandmarks,
+    scrollSnapshot.thresholds,
+  )
+
+  // Transient manual reveal override clears automatically on the next discrete
+  // scroll, direction, threshold, or landmark transition and activates during
+  // render on `open: false -> true` (avoiding synchronous nested-update commits).
+  const revealReconciliation = reconcileBarRevealState(
+    revealState,
+    effectiveOpen,
+    scrollSignature,
+  )
+  if (revealReconciliation.changed) {
+    setRevealState(revealReconciliation.nextState)
+  }
 
   const visualAxes = useMemo(
     () =>
@@ -1148,30 +1568,67 @@ export function useBarRuntime({
     edge: tier.edge,
     behavior: tier.behavior,
     scrollBehavior: tier.scrollBehavior,
-    toggleable,
     effectiveOpen,
     visibility: visualAxes.visibility,
     scrollRetracted: scrollSnapshot.retracted,
-    manualRevealActive,
+    manualRevealActive: revealReconciliation.nextState.active,
     effectiveLocked,
     keyboardHidden,
   })
 
-  // Flush `onOpenChangeComplete` when no `<NavbarContent>` is mounted or when
-  // `effectivelyHidden` did not transition (e.g., hidden by OSK or retraction).
-  const prevEffectivelyHiddenRef = useRef(effectivelyHidden)
-  useEffect(() => {
-    const hiddenDidNotTransition =
-      prevEffectivelyHiddenRef.current === effectivelyHidden
-    prevEffectivelyHiddenRef.current = effectivelyHidden
-    if (
-      pendingOpenCompleteRef.current === effectiveOpen &&
-      (contentMountCountRef.current === 0 || hiddenDidNotTransition)
-    ) {
-      pendingOpenCompleteRef.current = null
-      liveRef.current.onOpenChangeComplete?.(effectiveOpen)
+  const {
+    actions,
+    dispatchTriggerPress,
+    dispatchClosePress,
+    registerContentMount,
+    notifyContentHidingSettled,
+  } = useBarDisclosureController({
+    barId,
+    toggleable,
+    isControlled,
+    rawOpen,
+    effectiveOpen,
+    effectivelyHidden,
+    setUncontrolledOpen,
+    setRevealState,
+    handle,
+    onOpenChange,
+    onOpenChangeComplete,
+    shortcut,
+    closeOnEscape,
+    focusOnOpen,
+    retractionLocked: Boolean(retractionLocked),
+    baseLockController,
+    navbarElementRef,
+    accessoryElementsRef,
+    hasFocusWithin,
+    clearFocusWithin,
+    markKeyboardFocusWithin,
+    scrollReveal: scrollSnapshot.reveal,
+    scrollRetract: scrollSnapshot.retract,
+    scrollSignature,
+  })
+
+  const landmarkMountCountRef = useRef(0)
+  const registerLandmarkMount = useCallback(() => {
+    landmarkMountCountRef.current += 1
+    reconcileScrollportSync()
+    let released = false
+    return () => {
+      if (released) {
+        return
+      }
+      released = true
+      landmarkMountCountRef.current = Math.max(
+        0,
+        landmarkMountCountRef.current - 1,
+      )
+      if (landmarkMountCountRef.current === 0) {
+        clearFocusWithin()
+      }
+      reconcileScrollportSync()
     }
-  }, [effectiveOpen, effectivelyHidden])
+  }, [clearFocusWithin, reconcileScrollportSync])
 
   const ownEdgeOffset = getBarEdgeOffsetToken({
     edge: tier.edge,
@@ -1183,90 +1640,22 @@ export function useBarRuntime({
     safeArea: safeArea[tier.edge],
   })
 
-  const scrollPaddingSyncRef = useRef<{
-    element: HTMLElement | null
-    edge: EdgeDirection
-    offset: string
-    cleanup: (() => void) | null
-  }>({
-    element: null,
+  useBarScrollPaddingSync({
+    ownEdgeOffset,
     edge: tier.edge,
-    offset: "0px",
-    cleanup: null,
+    isWindowContainer,
+    syncDocumentScrollPadding,
+    container,
   })
 
-  // Sync active-edge scroll-padding (handles late `container={ref}` attachment cleanly).
-  useEffect(() => {
-    const targetEl =
-      ownEdgeOffset === "0px"
-        ? null
-        : isWindowContainer
-          ? syncDocumentScrollPadding && typeof document !== "undefined"
-            ? document.documentElement
-            : null
-          : (() => {
-              const el = resolveCustomScrollContainerElement(container)
-              return el !== null &&
-                el.getAttribute("data-slot") !== "navbar-inset"
-                ? el
-                : null
-            })()
-
-    const current = scrollPaddingSyncRef.current
-    if (
-      current.element === targetEl &&
-      current.edge === tier.edge &&
-      current.offset === ownEdgeOffset
-    ) {
-      return
-    }
-    if (current.cleanup !== null) {
-      current.cleanup()
-      current.cleanup = null
-    }
-    current.element = targetEl
-    current.edge = tier.edge
-    current.offset = ownEdgeOffset
-    if (targetEl !== null) {
-      current.cleanup = syncElementScrollPadding(
-        targetEl,
-        tier.edge,
-        ownEdgeOffset,
-      )
-    }
-  })
-
-  useEffect(() => {
-    const sync = scrollPaddingSyncRef.current
-    return () => {
-      if (sync.cleanup !== null) {
-        sync.cleanup()
-        sync.cleanup = null
-        sync.element = null
-      }
-    }
-  }, [])
-
-  const mergedOffsets = useMemo<Readonly<Record<EdgeDirection, string>>>(() => {
-    const base: Record<EdgeDirection, string> = {
-      top: parentOffsets?.top ?? "0px",
-      bottom: parentOffsets?.bottom ?? "0px",
-      left: parentOffsets?.left ?? "0px",
-      right: parentOffsets?.right ?? "0px",
-    }
-    base[tier.edge] = addCssOffsetValues(base[tier.edge], ownEdgeOffset)
-    return Object.freeze(base)
-  }, [parentOffsets, tier.edge, ownEdgeOffset])
-
-  const parentSameEdgeOffset =
-    parentOffsets !== undefined && parentOffsets[tier.edge] !== "0px"
-      ? parentOffsets[tier.edge]
-      : undefined
-
-  const parentTopOffset =
-    parentOffsets !== undefined && parentOffsets.top !== "0px"
-      ? parentOffsets.top
-      : undefined
+  const {
+    offsets: mergedOffsets,
+    parentSameEdgeOffset,
+    parentTopOffset,
+  } = useMemo(
+    () => computeMergedBarOffsets(parentOffsets, tier.edge, ownEdgeOffset),
+    [parentOffsets, tier.edge, ownEdgeOffset],
+  )
 
   const layout = useMemo<BarLayoutSnapshot>(
     () =>
@@ -1279,34 +1668,24 @@ export function useBarRuntime({
         keyboardBehavior: tier.keyboardBehavior,
         landmark,
         railMode: tier.railMode,
-        container,
         isCustomScrollContainer,
-        trackDensity: tier.trackDensity,
-        maxScrollEdgeOffset: tier.maxScrollEdgeOffset,
         safeArea,
         barId,
         offsets: mergedOffsets,
-        parentSameEdgeOffset,
-        parentTopOffset,
       }),
     [
       barId,
-      container,
       isCustomScrollContainer,
       landmark,
       mergedOffsets,
-      parentSameEdgeOffset,
-      parentTopOffset,
       safeArea,
       tier.behavior,
       tier.edge,
       tier.flow,
       tier.keyboardBehavior,
-      tier.maxScrollEdgeOffset,
       tier.orientation,
       tier.popupSide,
       tier.railMode,
-      tier.trackDensity,
     ],
   )
 
@@ -1315,48 +1694,13 @@ export function useBarRuntime({
     [effectiveOpen, toggleable],
   )
 
-  const actions = useMemo<BarActions>(
+  const disclosureRuntime = useMemo<BarDisclosureRuntime>(
     () => ({
-      open: (trigger?: HTMLElement | null) => {
-        requestOpenChange(true, {
-          reason: "imperative-action",
-          trigger,
-          modality: "mouse",
-        })
-      },
-      close: (options?: NavbarCloseOptions) => {
-        requestOpenChange(false, {
-          reason: "imperative-action",
-          restoreFocusOverride: options?.restoreFocus ?? false,
-        })
-      },
-      toggle: (trigger?: HTMLElement | null) => {
-        if (liveRef.current.rawOpen) {
-          requestOpenChange(false, {
-            reason: "imperative-action",
-            restoreFocusOverride: false,
-          })
-        } else {
-          requestOpenChange(true, {
-            reason: "imperative-action",
-            trigger,
-            modality: "mouse",
-          })
-        }
-      },
-      setOpen: (next: boolean) => {
-        requestOpenChange(next, {
-          reason: "imperative-action",
-          modality: "mouse",
-          restoreFocusOverride: next ? undefined : false,
-        })
-      },
-      reveal: revealAction,
-      retract: retractAction,
-      expand: revealAction,
-      minimize: retractAction,
+      barId,
+      dispatchTriggerPress,
+      dispatchClosePress,
     }),
-    [requestOpenChange, retractAction, revealAction],
+    [barId, dispatchClosePress, dispatchTriggerPress],
   )
 
   const scroll = useMemo<BarScrollSnapshot<string, string>>(
@@ -1405,14 +1749,14 @@ export function useBarRuntime({
   const runtime = useMemo<BarRuntimeInternals>(
     () => ({
       tierUsesGlass: tier.tierUsesGlass,
+      trackHeight: tier.trackHeight,
+      parentSameEdgeOffset,
+      parentTopOffset,
       defaultBarId,
       barLockController,
       focusGuard: focusGuardHandlers,
-      navbarElementRef,
       setNavbarElement,
       registerAccessoryElement,
-      dispatchTriggerPress,
-      dispatchClosePress,
       registerLandmarkMount,
       registerContentMount,
       notifyContentHidingSettled,
@@ -1421,22 +1765,24 @@ export function useBarRuntime({
     [
       barLockController,
       defaultBarId,
-      dispatchClosePress,
-      dispatchTriggerPress,
       focusGuardHandlers,
       notifyContentHidingSettled,
+      parentSameEdgeOffset,
+      parentTopOffset,
       registerAccessoryElement,
       registerBarId,
       registerContentMount,
       registerLandmarkMount,
       setNavbarElement,
       tier.tierUsesGlass,
+      tier.trackHeight,
     ],
   )
 
   return {
     layout,
     disclosure,
+    disclosureRuntime,
     actions,
     scroll,
     navState,

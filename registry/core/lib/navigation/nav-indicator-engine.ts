@@ -46,14 +46,14 @@ export interface NavIndicatorController extends NavIndicatorStore {
   readonly dispose: () => void
 }
 
-export interface MeasurableRect {
+interface MeasurableRect {
   readonly left: number
   readonly top: number
   readonly width: number
   readonly height: number
 }
 
-export interface MeasurableContainer {
+interface MeasurableContainer {
   readonly getBoundingClientRect: () => MeasurableRect
   readonly clientLeft: number
   readonly clientTop: number
@@ -63,11 +63,11 @@ export interface MeasurableContainer {
   readonly offsetHeight?: number | undefined
 }
 
-export interface MeasurableItem {
+interface MeasurableItem {
   readonly getBoundingClientRect: () => MeasurableRect
 }
 
-export interface NavIndicatorCandidates<TItem = HTMLElement> {
+interface NavIndicatorCandidates<TItem = HTMLElement> {
   readonly pointerItem: TItem | null
   readonly focusItem: TItem | null
   readonly popupItem: TItem | null
@@ -75,7 +75,7 @@ export interface NavIndicatorCandidates<TItem = HTMLElement> {
   readonly activePolicy: NavIndicatorActivePolicy
 }
 
-export interface NavIndicatorTarget<TItem = HTMLElement> {
+interface NavIndicatorTarget<TItem = HTMLElement> {
   readonly item: TItem | null
   readonly reason: NavIndicatorReason
 }
@@ -242,7 +242,7 @@ function axisScale(size: number, offset: number | undefined) {
  * when an ancestor CSS transform scales the container. Returns `null` when
  * the item has zero width or height.
  */
-export function measureNavIndicatorRect(
+function measureNavIndicatorRect(
   item: MeasurableItem,
   container: MeasurableContainer,
 ): NavIndicatorRect | null {
@@ -275,7 +275,7 @@ export function measureNavIndicatorRect(
  * Resolves the active Nav Indicator target according to strict priority:
  * `"pointer"` -> `"focus"` -> `"popup"` -> `"active"` (when `activePolicy === "rest"`) -> `"idle"`.
  */
-export function resolveNavIndicatorTarget<TItem>(
+function resolveNavIndicatorTarget<TItem>(
   candidates: NavIndicatorCandidates<TItem>,
 ): NavIndicatorTarget<TItem> {
   if (candidates.pointerItem !== null) {

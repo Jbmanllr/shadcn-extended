@@ -396,7 +396,7 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
       "registry-navigation",
     )
     expect(
-      resolveChunk("registry/shadcn/ui/navigation/navbar/navbar-backdrop.ts"),
+      resolveChunk("registry/shadcn/ui/navigation/navbar/navbar-content.tsx"),
     ).toBe("registry-navigation")
     expect(
       resolveChunk("registry/shadcn/examples/layout/adaptive-demo.tsx"),

@@ -41,8 +41,7 @@ import {
   useNavbarLayout,
   useNavbarNavState,
   useOptionalNavbarDisclosure,
-  useOptionalNavbarLayout,
-  useOptionalNavbarRuntime,
+  useOptionalNavbarDisclosureRuntime,
   warnRedundantNavigationLabel,
   type NavbarMinimizeBehavior,
 } from "@/components/ui/shadcn-extended/navbar-core"
@@ -50,6 +49,7 @@ import { Separator } from "@/components/ui/separator"
 import type {
   BarBehavior,
   BarFlow,
+  BarItemDisplay,
   BarOrientation,
   BarRailMode,
 } from "@/lib/bar-axis-engine"
@@ -342,6 +342,140 @@ export interface NavbarNavProps extends Omit<
   readonly onIndicatorChange?: ((state: NavIndicatorState) => void) | undefined
 }
 
+function resolveNavbarNavLandmark(params: {
+  readonly landmark: string
+  readonly render: NavbarNavProps["render"]
+  readonly role: NavbarNavProps["role"]
+  readonly ariaLabel: string | undefined
+  readonly ariaLabelledBy: string | undefined
+}): {
+  readonly defaultTagName: "div" | "nav"
+  readonly isNavLandmarkHost: boolean
+  readonly landmarkAriaProps: {
+    readonly role?: NavbarNavProps["role"]
+    readonly "aria-label"?: string
+    readonly "aria-labelledby"?: string
+  }
+} {
+  const { landmark, render, role, ariaLabel, ariaLabelledBy } = params
+  const isExplicitGenericDivRender =
+    isValidElement<{ readonly role?: unknown }>(render) &&
+    render.type === "div" &&
+    render.props.role === undefined
+  const deduplicateLandmark = landmark === "navigation" && render === undefined
+  const isNavLandmarkHost =
+    !deduplicateLandmark &&
+    (render === undefined || (isValidElement(render) && render.type === "nav"))
+  const hasExplicitLabel =
+    (ariaLabel !== undefined && ariaLabel.trim().length > 0) ||
+    (ariaLabelledBy !== undefined && ariaLabelledBy.trim().length > 0)
+  const applyImplicitGroupRole =
+    landmark === "navigation" &&
+    hasExplicitLabel &&
+    (render === undefined || isExplicitGenericDivRender)
+  const resolvedRole = role ?? (applyImplicitGroupRole ? "group" : undefined)
+
+  return {
+    defaultTagName: deduplicateLandmark ? "div" : "nav",
+    isNavLandmarkHost,
+    landmarkAriaProps: {
+      ...(resolvedRole !== undefined ? { role: resolvedRole } : {}),
+      ...(ariaLabel !== undefined ? { "aria-label": ariaLabel } : {}),
+      ...(ariaLabelledBy !== undefined
+        ? { "aria-labelledby": ariaLabelledBy }
+        : {}),
+    },
+  }
+}
+
+function getNavbarNavClassName(
+  orientation: BarOrientation,
+  edge: EdgeDirection,
+  hasCustomIndicator: boolean,
+  className: NavbarNavProps["className"],
+): string {
+  return cn(
+    "relative isolate flex",
+    orientation === "vertical"
+      ? "min-h-0 w-full flex-1 flex-col items-stretch"
+      : "min-w-0 items-center overflow-hidden",
+    orientation === "vertical" && hasCustomIndicator && "overflow-hidden",
+    edge === "bottom" &&
+      "flex-1 justify-center group-data-[minimized]/navbar:flex-none group-data-[minimized]/navbar:w-auto",
+    className,
+  )
+}
+
+function useNavbarNavStructuralSync(params: {
+  readonly indicator: boolean
+  readonly syncIndicator: (options?: { readonly instant?: boolean }) => void
+  readonly edge: EdgeDirection
+  readonly orientation: BarOrientation
+  readonly railMode: BarRailMode | undefined
+  readonly itemDisplay: BarItemDisplay
+  readonly minimized: boolean
+}): void {
+  const {
+    indicator,
+    syncIndicator,
+    edge,
+    orientation,
+    railMode,
+    itemDisplay,
+    minimized,
+  } = params
+  const hasMountedStructuralRef = useRef(false)
+  const prevStructuralRef = useRef({
+    edge,
+    orientation,
+    railMode,
+    itemDisplay,
+    minimized,
+  })
+
+  useIsomorphicLayoutEffect(() => {
+    const prev = prevStructuralRef.current
+    if (!hasMountedStructuralRef.current) {
+      hasMountedStructuralRef.current = true
+      prevStructuralRef.current = {
+        edge,
+        orientation,
+        railMode,
+        itemDisplay,
+        minimized,
+      }
+      return
+    }
+    const changed =
+      prev.edge !== edge ||
+      prev.orientation !== orientation ||
+      prev.railMode !== railMode ||
+      prev.itemDisplay !== itemDisplay ||
+      prev.minimized !== minimized
+    if (!changed) {
+      return
+    }
+    prevStructuralRef.current = {
+      edge,
+      orientation,
+      railMode,
+      itemDisplay,
+      minimized,
+    }
+    if (indicator) {
+      syncIndicator({ instant: true })
+    }
+  }, [
+    edge,
+    indicator,
+    itemDisplay,
+    minimized,
+    orientation,
+    railMode,
+    syncIndicator,
+  ])
+}
+
 /**
  * Navigation container inside `<NavbarContent>`. Automatically deduplicates
  * `<nav>` to `<div>` when `<Navbar>` already uses `landmark="navigation"`
@@ -370,15 +504,14 @@ export function NavbarNav({
   const resolvedActivePolicy: NavIndicatorActivePolicy =
     indicatorActivePolicy ?? (layout.edge === "top" ? "separate" : "rest")
 
-  const isExplicitGenericDivRender =
-    isValidElement<{ readonly role?: unknown }>(render) &&
-    render.type === "div" &&
-    render.props.role === undefined
-  const deduplicateLandmark =
-    layout.landmark === "navigation" && render === undefined
-  const isNavLandmarkHost =
-    !deduplicateLandmark &&
-    (render === undefined || (isValidElement(render) && render.type === "nav"))
+  const { defaultTagName, isNavLandmarkHost, landmarkAriaProps } =
+    resolveNavbarNavLandmark({
+      landmark: layout.landmark,
+      render,
+      role,
+      ariaLabel,
+      ariaLabelledBy,
+    })
 
   useEffect(() => {
     if (
@@ -462,56 +595,15 @@ export function NavbarNav({
   })
 
   // Structural layout transitions snap instantaneously without diagonal sliding.
-  const hasMountedStructuralRef = useRef(false)
-  const prevStructuralRef = useRef({
+  useNavbarNavStructuralSync({
+    indicator,
+    syncIndicator: indicatorHandle.sync,
     edge: layout.edge,
     orientation: layout.orientation,
     railMode: layout.railMode,
     itemDisplay: navState.itemDisplay,
     minimized: navState.minimized,
   })
-
-  useIsomorphicLayoutEffect(() => {
-    const prev = prevStructuralRef.current
-    if (!hasMountedStructuralRef.current) {
-      hasMountedStructuralRef.current = true
-      prevStructuralRef.current = {
-        edge: layout.edge,
-        orientation: layout.orientation,
-        railMode: layout.railMode,
-        itemDisplay: navState.itemDisplay,
-        minimized: navState.minimized,
-      }
-      return
-    }
-    const changed =
-      prev.edge !== layout.edge ||
-      prev.orientation !== layout.orientation ||
-      prev.railMode !== layout.railMode ||
-      prev.itemDisplay !== navState.itemDisplay ||
-      prev.minimized !== navState.minimized
-    if (!changed) {
-      return
-    }
-    prevStructuralRef.current = {
-      edge: layout.edge,
-      orientation: layout.orientation,
-      railMode: layout.railMode,
-      itemDisplay: navState.itemDisplay,
-      minimized: navState.minimized,
-    }
-    if (indicator) {
-      indicatorHandle.sync({ instant: true })
-    }
-  }, [
-    indicator,
-    indicatorHandle,
-    layout.edge,
-    layout.orientation,
-    layout.railMode,
-    navState.itemDisplay,
-    navState.minimized,
-  ])
 
   const navContextValue = useMemo<NavbarNavContextValue>(
     () => ({
@@ -538,40 +630,21 @@ export function NavbarNav({
     orientation: layout.orientation,
   }
 
-  const hasExplicitLabel =
-    (ariaLabel !== undefined && ariaLabel.trim().length > 0) ||
-    (ariaLabelledBy !== undefined && ariaLabelledBy.trim().length > 0)
-  const applyImplicitGroupRole =
-    layout.landmark === "navigation" &&
-    hasExplicitLabel &&
-    (render === undefined || isExplicitGenericDivRender)
-  const resolvedRole = role ?? (applyImplicitGroupRole ? "group" : undefined)
-
   const refs = ref !== undefined ? [setNavElement, ref] : setNavElement
 
   const element = useRender<NavbarNavState, HTMLElement>({
-    defaultTagName: deduplicateLandmark ? "div" : "nav",
+    defaultTagName,
     render,
     ref: refs,
     state,
     stateAttributesMapping: NAVBAR_NAV_STATE_MAPPING,
     props: {
       "data-slot": "navbar-nav",
-      ...(resolvedRole !== undefined ? { role: resolvedRole } : {}),
-      ...(ariaLabel !== undefined ? { "aria-label": ariaLabel } : {}),
-      ...(ariaLabelledBy !== undefined
-        ? { "aria-labelledby": ariaLabelledBy }
-        : {}),
-      className: cn(
-        "relative isolate flex",
-        layout.orientation === "vertical"
-          ? "min-h-0 w-full flex-1 flex-col items-stretch"
-          : "min-w-0 items-center overflow-hidden",
-        layout.orientation === "vertical" &&
-          hasCustomIndicator &&
-          "overflow-hidden",
-        layout.edge === "bottom" &&
-          "flex-1 justify-center group-data-[minimized]/navbar:flex-none group-data-[minimized]/navbar:w-auto",
+      ...landmarkAriaProps,
+      className: getNavbarNavClassName(
+        layout.orientation,
+        layout.edge,
+        hasCustomIndicator,
         className,
       ),
       ...props,
@@ -1088,6 +1161,64 @@ function NavbarDotBadge({
   })
 }
 
+function resolveNavbarBadgePresentation(params: {
+  readonly dot: boolean
+  readonly count: number | undefined
+  readonly max: number
+  readonly srLabel: string | undefined
+  readonly ariaHidden: NavbarBadgeProps["aria-hidden"]
+  readonly ariaLabel: string | undefined
+  readonly ariaLabelledBy: string | undefined
+  readonly children: ReactNode
+}): {
+  readonly visualContent: ReactNode
+  readonly hasSrLabel: boolean
+  readonly resolvedAriaHidden: NavbarBadgeProps["aria-hidden"]
+  readonly ariaProps: {
+    readonly "aria-hidden"?: NavbarBadgeProps["aria-hidden"]
+    readonly "aria-label"?: string
+    readonly "aria-labelledby"?: string
+  }
+} {
+  const {
+    dot,
+    count,
+    max,
+    srLabel,
+    ariaHidden,
+    ariaLabel,
+    ariaLabelledBy,
+    children,
+  } = params
+  const formattedCount =
+    count !== undefined ? (count > max ? `${max}+` : String(count)) : null
+  const visualContent = dot ? null : (children ?? formattedCount)
+  const hasSrLabel = srLabel !== undefined && srLabel.trim().length > 0
+  const hasExplicitAriaName =
+    (ariaLabel !== undefined && ariaLabel.trim().length > 0) ||
+    (ariaLabelledBy !== undefined && ariaLabelledBy.trim().length > 0)
+  const resolvedAriaHidden =
+    ariaHidden ??
+    (dot && !hasSrLabel && children === undefined && !hasExplicitAriaName
+      ? true
+      : undefined)
+
+  return {
+    visualContent,
+    hasSrLabel,
+    resolvedAriaHidden,
+    ariaProps: {
+      ...(resolvedAriaHidden !== undefined
+        ? { "aria-hidden": resolvedAriaHidden }
+        : {}),
+      ...(ariaLabel !== undefined ? { "aria-label": ariaLabel } : {}),
+      ...(ariaLabelledBy !== undefined
+        ? { "aria-labelledby": ariaLabelledBy }
+        : {}),
+    },
+  }
+}
+
 /**
  * Status counter or indicator dot (`<span>`, `data-slot="navbar-badge"`)
  * wrapping unmodified stock `<Badge>` for counter/text badges (inheriting host
@@ -1111,23 +1242,21 @@ export function NavbarBadge({
   children,
   ...props
 }: NavbarBadgeProps) {
-  const formattedCount =
-    count !== undefined ? (count > max ? `${max}+` : String(count)) : null
-  const visualContent = dot ? null : (children ?? formattedCount)
-  const hasSrLabel = srLabel !== undefined && srLabel.trim().length > 0
-  const hasExplicitAriaName =
-    (ariaLabel !== undefined && ariaLabel.trim().length > 0) ||
-    (ariaLabelledBy !== undefined && ariaLabelledBy.trim().length > 0)
-
-  const resolvedAriaHidden =
-    ariaHiddenProp ??
-    (dot && !hasSrLabel && children === undefined && !hasExplicitAriaName
-      ? true
-      : undefined)
+  const { visualContent, hasSrLabel, resolvedAriaHidden, ariaProps } =
+    resolveNavbarBadgePresentation({
+      dot,
+      count,
+      max,
+      srLabel,
+      ariaHidden: ariaHiddenProp,
+      ariaLabel,
+      ariaLabelledBy,
+      children,
+    })
 
   const renderedChildren = hasSrLabel ? (
     <>
-      {visualContent !== null && visualContent !== undefined ? (
+      {visualContent != null ? (
         <span aria-hidden="true">{visualContent}</span>
       ) : null}
       <span className="sr-only">{srLabel}</span>
@@ -1166,13 +1295,7 @@ export function NavbarBadge({
       ref={ref}
       render={resolvedRender}
       data-slot="navbar-badge"
-      {...(resolvedAriaHidden !== undefined
-        ? { "aria-hidden": resolvedAriaHidden }
-        : {})}
-      {...(ariaLabel !== undefined ? { "aria-label": ariaLabel } : {})}
-      {...(ariaLabelledBy !== undefined
-        ? { "aria-labelledby": ariaLabelledBy }
-        : {})}
+      {...ariaProps}
       className={cn(
         "pointer-events-none ms-auto leading-none tabular-nums select-none forced-colors:border forced-colors:border-current",
         NAVBAR_BADGE_COMPACT_POSITION_CLASSES,
@@ -1317,6 +1440,79 @@ interface NavbarDisclosureControlProps extends NavbarDisclosureInternalProps {
   ) => void
 }
 
+function resolveDisclosureModality(
+  kind: "trigger" | "close",
+  wasKeyboard: boolean,
+  pointerType: "mouse" | "touch" | null,
+  event: MouseEvent<HTMLButtonElement>,
+): BarOpenInteractionModality {
+  if (kind !== "trigger") {
+    return "mouse"
+  }
+  if (
+    wasKeyboard ||
+    (pointerType === null && event.nativeEvent.isTrusted && event.detail === 0)
+  ) {
+    return "keyboard"
+  }
+  return pointerType === "touch" ? "touch" : "mouse"
+}
+
+function buildDisclosureControlAttributes(params: {
+  readonly kind: "trigger" | "close"
+  readonly isOpen: boolean
+  readonly isToggleable: boolean
+  readonly resolvedBarId: string | null
+  readonly nativeButton: boolean | undefined
+  readonly render: NavbarTriggerProps["render"]
+  readonly type: NavbarTriggerProps["type"]
+  readonly ariaExpandedProp: NavbarTriggerProps["aria-expanded"]
+  readonly ariaControlsProp: NavbarTriggerProps["aria-controls"]
+  readonly style: NavbarTriggerProps["style"]
+  readonly state: NavbarTriggerState
+}) {
+  const {
+    kind,
+    isOpen,
+    isToggleable,
+    resolvedBarId,
+    nativeButton,
+    render,
+    type,
+    ariaExpandedProp,
+    ariaControlsProp,
+    style,
+    state,
+  } = params
+  const slotName = kind === "trigger" ? "navbar-trigger" : "navbar-close"
+  const resolvedNativeButton =
+    nativeButton ??
+    !(
+      isValidElement(render) &&
+      typeof render.type === "string" &&
+      render.type !== "button"
+    )
+  const ariaExpanded =
+    kind === "trigger" ? (ariaExpandedProp ?? isOpen) : ariaExpandedProp
+  const ariaControls =
+    ariaControlsProp !== undefined
+      ? ariaControlsProp
+      : (resolvedBarId ?? undefined)
+  const resolvedStyle = resolveDisclosureStyle(style, state)
+
+  return {
+    "data-slot": slotName,
+    "data-open": isOpen ? "" : undefined,
+    "data-closed": !isOpen ? "" : undefined,
+    "data-toggleable": isToggleable ? "" : undefined,
+    nativeButton: resolvedNativeButton,
+    ...(resolvedStyle !== undefined ? { style: resolvedStyle } : {}),
+    ...(type !== undefined ? { type } : {}),
+    ...(ariaExpanded !== undefined ? { "aria-expanded": ariaExpanded } : {}),
+    ...(ariaControls !== undefined ? { "aria-controls": ariaControls } : {}),
+  }
+}
+
 function NavbarDisclosureControl({
   kind,
   isDetached,
@@ -1378,17 +1574,12 @@ function NavbarDisclosureControl({
     if (event.defaultPrevented || disabled) {
       return
     }
-    const modality: BarOpenInteractionModality =
-      kind === "trigger"
-        ? wasKeyboard ||
-          (pointerType === null &&
-            event.nativeEvent.isTrusted &&
-            event.detail === 0)
-          ? "keyboard"
-          : pointerType === "touch"
-            ? "touch"
-            : "mouse"
-        : "mouse"
+    const modality = resolveDisclosureModality(
+      kind,
+      wasKeyboard,
+      pointerType,
+      event,
+    )
     onActivate(event.currentTarget, event.nativeEvent, modality)
   }
 
@@ -1396,33 +1587,22 @@ function NavbarDisclosureControl({
     return null
   }
 
-  const slotName = kind === "trigger" ? "navbar-trigger" : "navbar-close"
-  const resolvedNativeButton =
-    nativeButton ??
-    !(
-      isValidElement(render) &&
-      typeof render.type === "string" &&
-      render.type !== "button"
-    )
-  const ariaExpanded =
-    kind === "trigger" ? (ariaExpandedProp ?? isOpen) : ariaExpandedProp
-  const ariaControls =
-    ariaControlsProp !== undefined
-      ? ariaControlsProp
-      : (resolvedBarId ?? undefined)
-  const resolvedStyle = resolveDisclosureStyle(style, state)
   const controlProps = {
-    "data-slot": slotName,
-    "data-open": isOpen ? "" : undefined,
-    "data-closed": !isOpen ? "" : undefined,
-    "data-toggleable": isToggleable ? "" : undefined,
+    ...buildDisclosureControlAttributes({
+      kind,
+      isOpen,
+      isToggleable,
+      resolvedBarId,
+      nativeButton,
+      render,
+      type,
+      ariaExpandedProp,
+      ariaControlsProp,
+      style,
+      state,
+    }),
     ref,
     disabled,
-    nativeButton: resolvedNativeButton,
-    ...(resolvedStyle !== undefined ? { style: resolvedStyle } : {}),
-    ...(type !== undefined ? { type } : {}),
-    ...(ariaExpanded !== undefined ? { "aria-expanded": ariaExpanded } : {}),
-    ...(ariaControls !== undefined ? { "aria-controls": ariaControls } : {}),
     ...props,
     onPointerDown: handlePointerDown,
     onKeyDown: handleKeyDown,
@@ -1453,21 +1633,29 @@ function NavbarDisclosureControl({
   )
 }
 
-function NavbarDetachedTrigger({
+function NavbarDetachedDisclosure({
+  kind,
   handle,
   ...props
-}: NavbarDisclosureInternalProps & { readonly handle: NavbarHandle }) {
+}: NavbarDisclosureInternalProps & {
+  readonly kind: "trigger" | "close"
+  readonly handle: NavbarHandle
+}) {
   const handleSnapshot = useNavbarHandleSnapshot(handle)
   const activate = (
-    triggerEl: HTMLElement | null,
+    controlEl: HTMLElement | null,
     nativeEvent: Event,
     modality: BarOpenInteractionModality,
   ) => {
-    dispatchNavbarHandleTriggerPress(handle, triggerEl, nativeEvent, modality)
+    if (kind === "trigger") {
+      dispatchNavbarHandleTriggerPress(handle, controlEl, nativeEvent, modality)
+    } else {
+      dispatchNavbarHandleClosePress(handle, nativeEvent)
+    }
   }
   return (
     <NavbarDisclosureControl
-      kind="trigger"
+      kind={kind}
       isDetached
       isOpen={handleSnapshot.open}
       isToggleable={handleSnapshot.toggleable}
@@ -1478,29 +1666,42 @@ function NavbarDetachedTrigger({
   )
 }
 
-function NavbarAmbientTrigger(props: NavbarDisclosureInternalProps) {
-  const ambientLayout = useOptionalNavbarLayout()
+function NavbarAmbientDisclosure({
+  kind,
+  ...props
+}: NavbarDisclosureInternalProps & { readonly kind: "trigger" | "close" }) {
   const ambientDisclosure = useOptionalNavbarDisclosure()
-  const ambientRuntime = useOptionalNavbarRuntime()
+  const ambientDisclosureRuntime = useOptionalNavbarDisclosureRuntime()
 
-  if (
-    ambientLayout === null ||
-    ambientDisclosure === null ||
-    ambientRuntime === null
-  ) {
+  if (ambientDisclosure === null || ambientDisclosureRuntime === null) {
+    const partName = kind === "trigger" ? "NavbarTrigger" : "NavbarClose"
     throw new Error(
-      "<NavbarTrigger> must be used within <NavbarProvider> or <Navbar>, or receive an explicit `handle` prop.",
+      `<${partName}> must be used within <NavbarProvider> or <Navbar>, or receive an explicit \`handle\` prop.`,
     )
+  }
+
+  const { barId, dispatchTriggerPress, dispatchClosePress } =
+    ambientDisclosureRuntime
+  const activate = (
+    controlEl: HTMLElement | null,
+    nativeEvent: Event,
+    modality: BarOpenInteractionModality,
+  ) => {
+    if (kind === "trigger") {
+      dispatchTriggerPress(controlEl, nativeEvent, modality)
+    } else {
+      dispatchClosePress(nativeEvent)
+    }
   }
 
   return (
     <NavbarDisclosureControl
-      kind="trigger"
+      kind={kind}
       isDetached={false}
       isOpen={ambientDisclosure.open}
       isToggleable={ambientDisclosure.toggleable}
-      resolvedBarId={ambientLayout.barId}
-      onActivate={ambientRuntime.dispatchTriggerPress}
+      resolvedBarId={barId}
+      onActivate={activate}
       {...props}
     />
   )
@@ -1520,63 +1721,11 @@ function NavbarAmbientTrigger(props: NavbarDisclosureInternalProps) {
  */
 export function NavbarTrigger({ handle, ...props }: NavbarTriggerProps) {
   if (handle !== undefined) {
-    return <NavbarDetachedTrigger handle={handle} {...props} />
-  }
-  return <NavbarAmbientTrigger {...props} />
-}
-
-function NavbarDetachedClose({
-  handle,
-  ...props
-}: NavbarDisclosureInternalProps & { readonly handle: NavbarHandle }) {
-  const handleSnapshot = useNavbarHandleSnapshot(handle)
-  const activate = (_el: HTMLElement | null, nativeEvent: Event) => {
-    dispatchNavbarHandleClosePress(handle, nativeEvent)
-  }
-  return (
-    <NavbarDisclosureControl
-      kind="close"
-      isDetached
-      isOpen={handleSnapshot.open}
-      isToggleable={handleSnapshot.toggleable}
-      resolvedBarId={handleSnapshot.barId}
-      onActivate={activate}
-      {...props}
-    />
-  )
-}
-
-function NavbarAmbientClose(props: NavbarDisclosureInternalProps) {
-  const ambientLayout = useOptionalNavbarLayout()
-  const ambientDisclosure = useOptionalNavbarDisclosure()
-  const ambientRuntime = useOptionalNavbarRuntime()
-
-  if (
-    ambientLayout === null ||
-    ambientDisclosure === null ||
-    ambientRuntime === null
-  ) {
-    throw new Error(
-      "<NavbarClose> must be used within <NavbarProvider> or <Navbar>, or receive an explicit `handle` prop.",
+    return (
+      <NavbarDetachedDisclosure kind="trigger" handle={handle} {...props} />
     )
   }
-
-  const { dispatchClosePress } = ambientRuntime
-  const activate = (_el: HTMLElement | null, nativeEvent: Event) => {
-    dispatchClosePress(nativeEvent)
-  }
-
-  return (
-    <NavbarDisclosureControl
-      kind="close"
-      isDetached={false}
-      isOpen={ambientDisclosure.open}
-      isToggleable={ambientDisclosure.toggleable}
-      resolvedBarId={ambientLayout.barId}
-      onActivate={activate}
-      {...props}
-    />
-  )
+  return <NavbarAmbientDisclosure kind="trigger" {...props} />
 }
 
 /**
@@ -1586,7 +1735,7 @@ function NavbarAmbientClose(props: NavbarDisclosureInternalProps) {
  */
 export function NavbarClose({ handle, ...props }: NavbarCloseProps) {
   if (handle !== undefined) {
-    return <NavbarDetachedClose handle={handle} {...props} />
+    return <NavbarDetachedDisclosure kind="close" handle={handle} {...props} />
   }
-  return <NavbarAmbientClose {...props} />
+  return <NavbarAmbientDisclosure kind="close" {...props} />
 }

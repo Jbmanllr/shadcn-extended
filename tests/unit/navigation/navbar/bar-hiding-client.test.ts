@@ -2,11 +2,19 @@
 import { act } from "react"
 import { describe, expect, it, onTestFinished, vi } from "vitest"
 
-import { useBarHidingLifecycle } from "@/lib/bar-hiding"
+import { useBarHidingLifecycle } from "@/hooks/use-bar-hiding"
 import { installMediaQueries } from "../../../setup/media-queries"
 import { renderHook } from "../../../setup/react-client"
 
-function mountBar(property: "transform" | "translate") {
+interface MountBarTransitionOptions {
+  readonly transitionProperty?: string
+  readonly transitionDuration?: string
+  readonly transitionDelay?: string
+}
+
+function mountBar(
+  propertyOrOptions: "transform" | "translate" | MountBarTransitionOptions,
+) {
   vi.useFakeTimers()
   onTestFinished(() => {
     vi.useRealTimers()
@@ -14,9 +22,22 @@ function mountBar(property: "transform" | "translate") {
   installMediaQueries()
   const bar = document.body.appendChild(document.createElement("nav"))
   onTestFinished(() => bar.remove())
-  bar.style.transitionProperty = property
-  bar.style.transitionDuration = "2s"
-  bar.style.transitionDelay = "0s"
+  const transition =
+    typeof propertyOrOptions === "string"
+      ? {
+          transitionProperty: propertyOrOptions,
+          transitionDuration: "2s",
+          transitionDelay: "0s",
+        }
+      : {
+          transitionProperty:
+            propertyOrOptions.transitionProperty ?? "transform",
+          transitionDuration: propertyOrOptions.transitionDuration ?? "2s",
+          transitionDelay: propertyOrOptions.transitionDelay ?? "0s",
+        }
+  bar.style.transitionProperty = transition.transitionProperty
+  bar.style.transitionDuration = transition.transitionDuration
+  bar.style.transitionDelay = transition.transitionDelay
   const completions: boolean[] = []
   const options = {
     elementRef: { current: bar },
@@ -31,6 +52,9 @@ function mountBar(property: "transform" | "translate") {
     completions,
     hide() {
       state.rerender({ ...options, hidden: true })
+    },
+    show() {
+      state.rerender({ ...options, hidden: false })
     },
   }
 }
@@ -58,15 +82,13 @@ describe("bar-hiding exit transition watcher (F31)", () => {
     Object.defineProperty(bar, "getAnimations", { value: getAnimations })
 
     expect(state.current).toEqual({
-      domHidden: false,
-      startingStyle: false,
-      endingStyle: false,
+      isOffscreen: false,
+      hidingProps: {},
     })
     hide()
     const exiting = {
-      domHidden: false,
-      startingStyle: false,
-      endingStyle: true,
+      isOffscreen: true,
+      hidingProps: { "data-ending-style": "" },
     }
     expect(state.current).toEqual(exiting)
 
@@ -85,16 +107,15 @@ describe("bar-hiding exit transition watcher (F31)", () => {
     act(() => {
       vi.advanceTimersByTime(900)
     })
-    expect(state.current.domHidden).toBe(false)
+    expect(state.current.hidingProps.hidden).toBeUndefined()
     expect(completions).toEqual([])
 
     await act(async () => {
       finish()
     })
     expect(state.current).toEqual({
-      domHidden: true,
-      startingStyle: false,
-      endingStyle: false,
+      isOffscreen: true,
+      hidingProps: { hidden: true },
     })
     expect(completions).toEqual([true])
   })
@@ -105,7 +126,7 @@ describe("bar-hiding exit transition watcher (F31)", () => {
     act(() => {
       vi.advanceTimersByTime(1300)
     })
-    expect(state.current.domHidden).toBe(false)
+    expect(state.current.hidingProps.hidden).toBeUndefined()
     expect(completions).toEqual([])
 
     act(() => {
@@ -114,9 +135,8 @@ describe("bar-hiding exit transition watcher (F31)", () => {
       )
     })
     expect(state.current).toEqual({
-      domHidden: true,
-      startingStyle: false,
-      endingStyle: false,
+      isOffscreen: true,
+      hidingProps: { hidden: true },
     })
     expect(completions).toEqual([true])
   })
@@ -127,11 +147,119 @@ describe("bar-hiding exit transition watcher (F31)", () => {
     act(() => {
       vi.advanceTimersByTime(2000)
     })
-    expect(state.current.domHidden).toBe(false)
+    expect(state.current.hidingProps.hidden).toBeUndefined()
     act(() => {
       vi.advanceTimersByTime(80)
     })
-    expect(state.current.domHidden).toBe(true)
+    expect(state.current.hidingProps.hidden).toBe(true)
     expect(completions).toEqual([true])
+  })
+
+  it("bounds fallback settlement from multi-property duration+delay, cycled duration, none, opacity-only, and 0s computed styles", () => {
+    // 1. Multi-property list with delay on transform: 0.25s + 50ms = 300ms (+80ms fallback padding = 380ms)
+    const multiProp = mountBar({
+      transitionProperty: "max-width, border-radius, height, transform",
+      transitionDuration: "0.3s, 0.3s, 0.3s, 0.25s",
+      transitionDelay: "0s, 0s, 0s, 50ms",
+    })
+    multiProp.hide()
+    act(() => {
+      vi.advanceTimersByTime(379)
+    })
+    expect(multiProp.state.current).toEqual({
+      isOffscreen: true,
+      hidingProps: { "data-ending-style": "" },
+    })
+    expect(multiProp.completions).toEqual([])
+    act(() => {
+      vi.advanceTimersByTime(1)
+    })
+    expect(multiProp.state.current).toEqual({
+      isOffscreen: true,
+      hidingProps: { hidden: true },
+    })
+    expect(multiProp.completions).toEqual([true])
+
+    // Re-entry exposes frozen data-starting-style props while offscreen, then clears on next rAF
+    multiProp.show()
+    expect(multiProp.state.current).toEqual({
+      isOffscreen: true,
+      hidingProps: { "data-starting-style": "" },
+    })
+    act(() => {
+      vi.advanceTimersToNextFrame()
+    })
+    expect(multiProp.state.current).toEqual({
+      isOffscreen: false,
+      hidingProps: {},
+    })
+
+    // 2. Single duration cycling across multi-property list: 300ms (+80ms padding = 380ms)
+    const cycled = mountBar({
+      transitionProperty: "width, max-height, border-radius, transform",
+      transitionDuration: "300ms",
+      transitionDelay: "0s",
+    })
+    cycled.hide()
+    act(() => {
+      vi.advanceTimersByTime(379)
+    })
+    expect(cycled.state.current.hidingProps.hidden).toBeUndefined()
+    act(() => {
+      vi.advanceTimersByTime(1)
+    })
+    expect(cycled.state.current).toEqual({
+      isOffscreen: true,
+      hidingProps: { hidden: true },
+    })
+    expect(cycled.completions).toEqual([true])
+
+    // 3. transitionProperty: "none" settles immediately on 0ms timer
+    const noneProp = mountBar({
+      transitionProperty: "none",
+      transitionDuration: "0.3s",
+      transitionDelay: "0s",
+    })
+    noneProp.hide()
+    act(() => {
+      vi.advanceTimersByTime(0)
+    })
+    expect(noneProp.state.current).toEqual({
+      isOffscreen: true,
+      hidingProps: { hidden: true },
+    })
+    expect(noneProp.completions).toEqual([true])
+
+    // 4. Non-transform property ("opacity") settles immediately on 0ms timer
+    const opacityOnly = mountBar({
+      transitionProperty: "opacity",
+      transitionDuration: "0.2s",
+      transitionDelay: "0s",
+    })
+    opacityOnly.hide()
+    act(() => {
+      vi.advanceTimersByTime(0)
+    })
+    expect(opacityOnly.state.current).toEqual({
+      isOffscreen: true,
+      hidingProps: { hidden: true },
+    })
+    expect(opacityOnly.completions).toEqual([true])
+
+    // 5. Transform with 0s duration settles immediately on 0ms timer
+    const zeroDuration = mountBar({
+      transitionProperty: "transform",
+      transitionDuration: "0s",
+      transitionDelay: "0s",
+    })
+    zeroDuration.hide()
+    act(() => {
+      vi.advanceTimersByTime(0)
+    })
+    expect(zeroDuration.state.current).toEqual({
+      isOffscreen: true,
+      hidingProps: { hidden: true },
+    })
+    expect(zeroDuration.completions).toEqual([true])
   })
 })

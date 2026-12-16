@@ -120,15 +120,10 @@ export interface BarLayoutSnapshot {
   readonly keyboardBehavior: BarKeyboardBehavior
   readonly landmark: BarLandmark
   readonly railMode: BarRailMode | undefined
-  readonly container: ScrollContainerInput
   readonly isCustomScrollContainer: boolean
-  readonly trackDensity: BarDensity | undefined
-  readonly maxScrollEdgeOffset: BarEdgeOffset
   readonly safeArea: Readonly<Record<EdgeDirection, boolean>>
   readonly barId: string
   readonly offsets: Readonly<Record<EdgeDirection, string>>
-  readonly parentSameEdgeOffset: string | undefined
-  readonly parentTopOffset: string | undefined
 }
 
 export interface BarDisclosureSnapshot {
@@ -245,27 +240,43 @@ const FIELDSET_DISABLEABLE_TAGS: ReadonlySet<string> = new Set([
   "TEXTAREA",
 ])
 
+export type ActiveBarScrollMode = "retractable" | "minimizable" | "none"
+
+export function resolveActiveBarScrollMode(
+  behavior: BarBehavior,
+  scrollBehavior: BarToggleableScrollBehavior,
+  effectiveOpen: boolean,
+): ActiveBarScrollMode {
+  if (behavior === "retractable" || behavior === "minimizable") {
+    return behavior
+  }
+  if (
+    behavior === "toggleable" &&
+    effectiveOpen &&
+    (scrollBehavior === "retractable" || scrollBehavior === "minimizable")
+  ) {
+    return scrollBehavior
+  }
+  return "none"
+}
+
 export function resolveBarEffectiveRetract(params: {
   readonly behavior: BarBehavior
   readonly scrollBehavior: BarToggleableScrollBehavior
-  readonly toggleable: boolean
   readonly effectiveOpen: boolean
   readonly retract: ScrollRetractConfig | undefined
   readonly minimizeConfig: ScrollRetractConfig
 }): boolean | ScrollRetractConfig {
-  if (params.behavior === "retractable") {
+  const scrollMode = resolveActiveBarScrollMode(
+    params.behavior,
+    params.scrollBehavior,
+    params.effectiveOpen,
+  )
+  if (scrollMode === "retractable") {
     return params.retract ?? true
   }
-  if (params.behavior === "minimizable") {
+  if (scrollMode === "minimizable") {
     return params.minimizeConfig
-  }
-  if (params.toggleable && params.effectiveOpen) {
-    if (params.scrollBehavior === "retractable") {
-      return params.retract ?? true
-    }
-    if (params.scrollBehavior === "minimizable") {
-      return params.minimizeConfig
-    }
   }
   return false
 }
@@ -274,7 +285,6 @@ export function resolveBarVisibilityState(params: {
   readonly edge: EdgeDirection
   readonly behavior: BarBehavior
   readonly scrollBehavior: BarToggleableScrollBehavior
-  readonly toggleable: boolean
   readonly effectiveOpen: boolean
   readonly visibility: BarVisibility
   readonly scrollRetracted: boolean
@@ -286,23 +296,18 @@ export function resolveBarVisibilityState(params: {
   readonly hidden: boolean
   readonly minimized: boolean
 } {
-  const isRetractableActive =
-    params.behavior === "retractable" ||
-    (params.toggleable &&
-      params.effectiveOpen &&
-      params.scrollBehavior === "retractable")
-  const isMinimizableActive =
-    params.behavior === "minimizable" ||
-    (params.toggleable &&
-      params.effectiveOpen &&
-      params.scrollBehavior === "minimizable")
+  const scrollMode = resolveActiveBarScrollMode(
+    params.behavior,
+    params.scrollBehavior,
+    params.effectiveOpen,
+  )
 
   let rawRetracted = false
   if (params.effectiveOpen) {
     if (params.visibility === "retracted") {
       rawRetracted = !params.manualRevealActive
     } else if (params.visibility === "auto") {
-      rawRetracted = isRetractableActive && params.scrollRetracted
+      rawRetracted = scrollMode === "retractable" && params.scrollRetracted
     }
   }
 
@@ -311,7 +316,7 @@ export function resolveBarVisibilityState(params: {
     if (params.visibility === "minimized") {
       rawMinimized = !params.manualRevealActive
     } else if (params.visibility === "auto") {
-      rawMinimized = isMinimizableActive && params.scrollRetracted
+      rawMinimized = scrollMode === "minimizable" && params.scrollRetracted
     }
   }
 
@@ -439,6 +444,32 @@ export function syncElementScrollPadding(
         currentBucket.entries.values(),
       )
     }
+  }
+}
+
+/**
+ * Synchronizes `--navbar-scrollport-height` on `navEl` to `containerEl.clientHeight`
+ * via a `ResizeObserver` and removes the property cleanly on teardown.
+ */
+export function syncElementScrollportHeight(
+  navEl: HTMLElement,
+  containerEl: HTMLElement,
+): () => void {
+  const syncHeight = () => {
+    navEl.style.setProperty(
+      "--navbar-scrollport-height",
+      `${containerEl.clientHeight}px`,
+    )
+  }
+  syncHeight()
+  const observer =
+    typeof ResizeObserver !== "undefined"
+      ? new ResizeObserver(syncHeight)
+      : null
+  observer?.observe(containerEl)
+  return () => {
+    observer?.disconnect()
+    navEl.style.removeProperty("--navbar-scrollport-height")
   }
 }
 

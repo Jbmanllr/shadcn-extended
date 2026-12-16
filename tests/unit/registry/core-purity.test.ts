@@ -151,7 +151,7 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
     expect(
       validateCoreTargetAgnosticPurity(
         'import { cn } from "cn"\nexport const X = "hover:bg-accent"\n',
-        "registry/shadcn/ui/navigation/navbar/navbar-backdrop.ts",
+        "registry/shadcn/ui/navigation/navbar/navbar-content.tsx",
       ),
     ).toEqual([])
 

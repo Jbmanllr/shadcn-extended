@@ -28,19 +28,35 @@ interface UseBarHidingLifecycleOptions {
   readonly onTransitionComplete?: ((hidden: boolean) => void) | undefined
 }
 
-interface BarHidingLifecycleState {
-  /** Whether the element should carry the native HTML `hidden` attribute (`display: none`). */
-  readonly domHidden: boolean
-  /** Presence flag for `data-starting-style` on the first frame after removing `hidden`. */
-  readonly startingStyle: boolean
-  /** Presence flag for `data-ending-style` while sliding out before `hidden` is applied. */
-  readonly endingStyle: boolean
+export interface BarHidingDomProps {
+  readonly hidden?: true
+  readonly "data-starting-style"?: ""
+  readonly "data-ending-style"?: ""
 }
 
-interface InternalHidingState extends BarHidingLifecycleState {
+export interface BarHidingLifecycleState {
+  /** Whether the surface should apply its offscreen transform (hidden, starting entry, or ending exit). */
+  readonly isOffscreen: boolean
+  /** Frozen DOM attributes (`hidden`, `data-starting-style`, or `data-ending-style`) ready to spread onto `useRender`. */
+  readonly hidingProps: BarHidingDomProps
+}
+
+interface InternalHidingState {
   readonly prevHidden: boolean
+  readonly domHidden: boolean
+  readonly startingStyle: boolean
+  readonly endingStyle: boolean
   readonly entering: boolean
 }
+
+const EMPTY_HIDING_PROPS: BarHidingDomProps = Object.freeze({})
+const HIDDEN_PROPS: BarHidingDomProps = Object.freeze({ hidden: true })
+const STARTING_STYLE_PROPS: BarHidingDomProps = Object.freeze({
+  "data-starting-style": "",
+})
+const ENDING_STYLE_PROPS: BarHidingDomProps = Object.freeze({
+  "data-ending-style": "",
+})
 
 const FALLBACK_PADDING_MS = 80
 // Maximum signed 32-bit timer delay in JS runtimes (avoids setTimeout overflow
@@ -70,7 +86,7 @@ function parseCssTimeToMs(raw: string): number {
  * the `transform` property from a computed style declaration. Returns `0` when
  * `transform` is not transitioned or has zero duration.
  */
-export function parseTransformTransitionMs(
+function parseTransformTransitionMs(
   style: Pick<
     CSSStyleDeclaration,
     "transitionProperty" | "transitionDuration" | "transitionDelay"
@@ -282,21 +298,49 @@ function watchTransformTransition(
   }
 }
 
+function deriveNextHidingState(
+  prev: InternalHidingState,
+  hidden: boolean,
+  reducedMotion: boolean,
+): InternalHidingState {
+  const entering = !hidden && !reducedMotion
+  const endingStyle = hidden && !reducedMotion && !prev.startingStyle
+  return {
+    prevHidden: hidden,
+    domHidden: hidden && !endingStyle,
+    startingStyle: entering && prev.domHidden,
+    endingStyle,
+    entering,
+  }
+}
+
+function resolveHidingProps(state: InternalHidingState): BarHidingDomProps {
+  if (state.domHidden) {
+    return HIDDEN_PROPS
+  }
+  if (state.startingStyle) {
+    return STARTING_STYLE_PROPS
+  }
+  if (state.endingStyle) {
+    return ENDING_STYLE_PROPS
+  }
+  return EMPTY_HIDING_PROPS
+}
+
 /**
  * Complete reusable Safari 26 Liquid Glass hiding lifecycle hook shared by
  * `NavbarContent` and sibling `NavbarAccessory` surfaces (never applied to the
  * outer inline track).
  *
- * - Initial hidden mounts start directly with `domHidden: true` (zero flash,
+ * - Initial hidden mounts start directly with `hidden: true` (zero flash,
  *   zero Safari 26 compositor ghost tint).
- * - Exit sets `endingStyle: true` (`data-ending-style`) immediately, then
- *   commits `domHidden: true` (`hidden`) once active `transform` animations
- *   settle via `el.getAnimations()` / `animation.finished` (or a
- *   computed-style-bounded fallback timeout).
+ * - Exit sets `data-ending-style` immediately, then commits `hidden: true`
+ *   once active `transform` animations settle via `el.getAnimations()` /
+ *   `animation.finished` (or a computed-style-bounded fallback timeout).
  * - Re-entry aborts in-flight exit watchers, removes `hidden` with
- *   `startingStyle: true` (`data-starting-style`), flushes starting geometry
- *   in a layout effect, and clears `startingStyle` on the next animation frame
- *   (immediate under `prefers-reduced-motion`).
+ *   `data-starting-style`, flushes starting geometry in a layout effect, and
+ *   clears `data-starting-style` on the next animation frame (immediate under
+ *   `prefers-reduced-motion`).
  */
 export function useBarHidingLifecycle({
   hidden,
@@ -314,15 +358,7 @@ export function useBarHidingLifecycle({
 
   let effectiveState = state
   if (hidden !== state.prevHidden) {
-    const entering = !hidden && !reducedMotion
-    const endingStyle = hidden && !reducedMotion && !state.startingStyle
-    effectiveState = {
-      prevHidden: hidden,
-      domHidden: hidden && !endingStyle,
-      startingStyle: entering && state.domHidden,
-      endingStyle,
-      entering,
-    }
+    effectiveState = deriveNextHidingState(state, hidden, reducedMotion)
     setState(effectiveState)
   }
 
@@ -330,35 +366,49 @@ export function useBarHidingLifecycle({
     onTransitionComplete?.(nextHidden)
   })
   const lastSettledHiddenRef = useRef<boolean | null>(hidden)
+  const latestStateRef = useRef(effectiveState)
+  useIsomorphicLayoutEffect(() => {
+    latestStateRef.current = effectiveState
+  }, [effectiveState])
 
+  const isSettled =
+    !effectiveState.startingStyle &&
+    !effectiveState.endingStyle &&
+    !effectiveState.entering &&
+    effectiveState.domHidden === hidden
+
+  // Immediate settlement (e.g., `prefers-reduced-motion: reduce` or closing while
+  // still in the 1-frame `startingStyle` mount phase) notifies completion on a
+  // cancellable microtask; animated exits and entries notify directly from their
+  // transition watchers below.
   useEffect(() => {
-    const isSettled =
-      !effectiveState.startingStyle &&
-      !effectiveState.endingStyle &&
-      !effectiveState.entering &&
-      effectiveState.domHidden === effectiveState.prevHidden
-    if (!isSettled) {
-      lastSettledHiddenRef.current = null
+    if (!isSettled || lastSettledHiddenRef.current === hidden) {
       return
     }
-    if (lastSettledHiddenRef.current !== effectiveState.prevHidden) {
-      lastSettledHiddenRef.current = effectiveState.prevHidden
-      notifyComplete(effectiveState.prevHidden)
+    let cancelled = false
+    queueMicrotask(() => {
+      if (cancelled || lastSettledHiddenRef.current === hidden) {
+        return
+      }
+      lastSettledHiddenRef.current = hidden
+      notifyComplete(hidden)
+    })
+    return () => {
+      cancelled = true
     }
-  }, [
-    effectiveState.domHidden,
-    effectiveState.endingStyle,
-    effectiveState.entering,
-    effectiveState.prevHidden,
-    effectiveState.startingStyle,
-  ])
+  }, [hidden, isSettled])
 
   // Mirrors Base UI's `useAnimationsFinished` (`flushSync` prevents a 1-frame post-animation flicker).
   useEffect(() => {
     if (!effectiveState.endingStyle) {
       return
     }
+    lastSettledHiddenRef.current = null
     return watchTransformTransition(elementRef.current, () => {
+      const current = latestStateRef.current
+      if (!current.prevHidden || !current.endingStyle) {
+        return
+      }
       flushSync(() => {
         setState((prev) =>
           prev.prevHidden && prev.endingStyle
@@ -372,6 +422,10 @@ export function useBarHidingLifecycle({
             : prev,
         )
       })
+      if (lastSettledHiddenRef.current !== true) {
+        lastSettledHiddenRef.current = true
+        notifyComplete(true)
+      }
     })
   }, [effectiveState.endingStyle, elementRef])
 
@@ -379,6 +433,7 @@ export function useBarHidingLifecycle({
     if (!effectiveState.startingStyle) {
       return
     }
+    lastSettledHiddenRef.current = null
     const el = elementRef.current
     if (el !== null) {
       void el.offsetWidth
@@ -421,24 +476,35 @@ export function useBarHidingLifecycle({
     if (effectiveState.startingStyle || !effectiveState.entering) {
       return
     }
+    lastSettledHiddenRef.current = null
     return watchTransformTransition(elementRef.current, () => {
-      setState((prev) =>
-        !prev.prevHidden && prev.entering
-          ? {
-              prevHidden: false,
-              domHidden: false,
-              startingStyle: false,
-              endingStyle: false,
-              entering: false,
-            }
-          : prev,
-      )
+      const current = latestStateRef.current
+      if (current.prevHidden || !current.entering) {
+        return
+      }
+      flushSync(() => {
+        setState((prev) =>
+          !prev.prevHidden && prev.entering
+            ? {
+                prevHidden: false,
+                domHidden: false,
+                startingStyle: false,
+                endingStyle: false,
+                entering: false,
+              }
+            : prev,
+        )
+      })
+      if (lastSettledHiddenRef.current !== false) {
+        lastSettledHiddenRef.current = false
+        notifyComplete(false)
+      }
     })
   }, [effectiveState.entering, effectiveState.startingStyle, elementRef])
 
   return {
-    domHidden: effectiveState.domHidden,
-    startingStyle: effectiveState.startingStyle,
-    endingStyle: effectiveState.endingStyle,
+    isOffscreen:
+      hidden || effectiveState.startingStyle || effectiveState.endingStyle,
+    hidingProps: resolveHidingProps(effectiveState),
   }
 }
