@@ -11,7 +11,10 @@ import type {
   GridClippingPlan,
   GridCutCandidate,
 } from "@/components/ui/shadcn-extended/grid-clipping"
-import type { GridResponsiveCellDescriptor } from "@/components/ui/shadcn-extended/grid-geometry"
+import {
+  isColStartOutOfRange,
+  type GridResponsiveCellDescriptor,
+} from "@/components/ui/shadcn-extended/grid-geometry"
 import {
   GridMark,
   collectGridMark,
@@ -27,7 +30,6 @@ import {
   advanceCascade,
   AUTO_START,
   getModeBreakpointKeys,
-  resolveCascadeAtTier,
   resolveResponsiveSpan,
   resolveResponsiveStart,
   UNIT_SPAN,
@@ -46,8 +48,8 @@ export interface GridDeclarationSummary {
   readonly directCellCount: number
   readonly cells: readonly GridResponsiveCellDescriptor[]
   readonly cutCandidates: readonly GridCutCandidate[]
-  readonly orderedModeKeys: readonly string[]
   readonly tiers: readonly string[]
+  readonly colsByTier: readonly number[]
   readonly maxCols: number
   readonly hasContainerQueries: boolean
   readonly hasOutOfRangeStart: boolean
@@ -239,30 +241,40 @@ export function collectGridDeclarations(
   const tiers = modeTierSet.size
     ? ["base", ...orderedModeKeys.filter((key) => modeTierSet.has(key))]
     : BASE_TIERS
-  let maxCols = resolvedColumns.base
-  let hasOutOfRangeStart = false
 
-  for (let t = 0; t < tiers.length; t += 1) {
-    const tier = tiers[t]!
-    const colsAtTier = resolveCascadeAtTier(
-      resolvedColumns,
-      tier,
-      orderedModeKeys,
-    )
+  const colsByTier = new Array<number>(tiers.length)
+  let colsAtTier = resolvedColumns.base
+  let maxCols = colsAtTier
+  colsByTier[0] = colsAtTier
+  for (let t = 1; t < tiers.length; t += 1) {
+    colsAtTier = advanceCascade(resolvedColumns, tiers[t]!, colsAtTier)
+    colsByTier[t] = colsAtTier
     if (colsAtTier > maxCols) {
       maxCols = colsAtTier
     }
-    if (!hasOutOfRangeStart) {
-      for (let i = 0; i < cells.length; i += 1) {
-        const cell = cells[i]!
-        if (!cell.isDirectCell) continue
-        const cs = resolveCascadeAtTier(cell.colStart, tier, orderedModeKeys)
-        if (typeof cs === "number" && cs > colsAtTier) {
-          hasOutOfRangeStart = true
-          break
-        }
+  }
+
+  let hasOutOfRangeStart = false
+  for (let i = 0; i < cells.length; i += 1) {
+    const cell = cells[i]!
+    if (!cell.isDirectCell) continue
+    const { colStart } = cell
+    if (!colStart.isResponsive && colStart.base === "auto") continue
+    let cs = colStart.base
+    if (isColStartOutOfRange(cs, colsByTier[0]!)) {
+      hasOutOfRangeStart = true
+      break
+    }
+    for (let t = 1; t < tiers.length; t += 1) {
+      if (colStart.isResponsive) {
+        cs = advanceCascade(colStart, tiers[t]!, cs)
+      }
+      if (isColStartOutOfRange(cs, colsByTier[t]!)) {
+        hasOutOfRangeStart = true
+        break
       }
     }
+    if (hasOutOfRangeStart) break
   }
 
   const hasContainerQueries = mode === "container" && tiers.length > 1
@@ -272,8 +284,8 @@ export function collectGridDeclarations(
     directCellCount: directCellIndex,
     cells,
     cutCandidates,
-    orderedModeKeys,
     tiers,
+    colsByTier,
     maxCols,
     hasContainerQueries,
     hasOutOfRangeStart,
@@ -336,6 +348,7 @@ function releaseInvalidStarts(
   { colStart, rowStart }: GridResponsiveCellDescriptor,
   resolvedColumns: ResolvedResponsive<number>,
   tiers: readonly string[],
+  colsByTier: readonly number[],
 ):
   | {
       readonly colStart: ResolvedResponsive<GridStartValue>
@@ -353,26 +366,24 @@ function releaseInvalidStarts(
   const rowTiers: Record<string, GridStartValue> = {}
   const tierKeys: string[] = []
 
-  let colsAtTier = resolvedColumns.base
   let rawCol = colStart.base
   let rawRow = rowStart.base
-  for (const tier of tiers) {
+  for (let t = 0; t < tiers.length; t += 1) {
+    const tier = tiers[t]!
     // A sibling's placement must not introduce a breakpoint on this cell.
-    if (tier !== "base") {
+    if (t > 0) {
       if (
         !Object.hasOwn(resolvedColumns.tiers, tier) &&
         !Object.hasOwn(colStart.tiers, tier) &&
         !Object.hasOwn(rowStart.tiers, tier)
       )
         continue
-      colsAtTier = advanceCascade(resolvedColumns, tier, colsAtTier)
       rawCol = advanceCascade(colStart, tier, rawCol)
       rawRow = advanceCascade(rowStart, tier, rawRow)
     }
-    const outOfRange = typeof rawCol === "number" && rawCol > colsAtTier
     let effCol: GridStartValue
     let effRow: GridStartValue
-    if (outOfRange) {
+    if (isColStartOutOfRange(rawCol, colsByTier[t]!)) {
       hasOutOfRange = true
       effCol = "auto"
       effRow = "auto"
@@ -469,6 +480,7 @@ export function applyGridDeclarations({
         declarations.cells[descriptorIndex++],
         resolvedColumns,
         declarations.tiers,
+        declarations.colsByTier,
       )
     }
     if (!placement && !assignment && !protectCells) return el

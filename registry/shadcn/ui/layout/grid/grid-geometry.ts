@@ -1,5 +1,5 @@
 import {
-  resolveCascadeAtTier,
+  advanceCascade,
   type ResolvedResponsive,
 } from "@/components/ui/shadcn-extended/grid-responsive"
 import type { GridStartValue } from "@/components/ui/shadcn-extended/grid-types"
@@ -7,6 +7,7 @@ import type { GridStartValue } from "@/components/ui/shadcn-extended/grid-types"
 export interface GridCellDescriptor {
   readonly colStart: GridStartValue
   readonly rowStart: GridStartValue
+  /** Effective column span clamped to the active column count. */
   readonly colSpan: number
   readonly rowSpan: number
   readonly isDirectCell: boolean
@@ -22,49 +23,115 @@ export interface GridResponsiveCellDescriptor {
   readonly hidden?: boolean
 }
 
-export function resolveCellsAtTier(
+const STATIC_RESOLVED_UNIT_CELL: GridCellDescriptor = Object.freeze({
+  colStart: "auto",
+  rowStart: "auto",
+  colSpan: 1,
+  rowSpan: 1,
+  isDirectCell: false,
+})
+
+interface MutableCellSlot {
+  readonly source: GridResponsiveCellDescriptor
+  rawColStart: GridStartValue
+  rawRowStart: GridStartValue
+  rawColSpan: number
+  colStart: GridStartValue
+  rowStart: GridStartValue
+  colSpan: number
+  rowSpan: number
+  readonly isDirectCell: true
+  readonly hidden?: boolean
+}
+
+/**
+ * Returns whether an explicit 1-based `colStart` exceeds `columns` and must
+ * release both `colStart` and `rowStart` to `"auto"` at the active tier.
+ */
+export function isColStartOutOfRange(
+  colStart: GridStartValue,
+  columns: number,
+): boolean {
+  return typeof colStart === "number" && colStart > columns
+}
+
+/**
+ * Clamps a requested positive column span to the tracks available from an
+ * effective (already-released) `colStart` within `columns`.
+ */
+export function clampColSpan(
+  colSpan: number,
+  colStart: GridStartValue,
+  columns: number,
+): number {
+  if (typeof colStart === "number") {
+    return Math.max(1, Math.min(colSpan, columns - colStart + 1))
+  }
+  return Math.max(1, Math.min(colSpan, columns))
+}
+
+/**
+ * Builds an `O(N)` reusable cursor over `cells` that advances raw cascaded
+ * placement across ascending layout tiers without feeding released `"auto"`
+ * starts or clamped spans back into the cascade.
+ */
+export function createTierCellCursor(
   cells: readonly GridResponsiveCellDescriptor[],
-  columnsAtTier: number,
-  tier: "base" | string,
-  orderedModeKeys: readonly string[],
-): readonly GridCellDescriptor[] {
-  const result = new Array<GridCellDescriptor>(cells.length)
+): (tier: string, columnsAtTier: number) => readonly GridCellDescriptor[] {
+  const descriptors = new Array<GridCellDescriptor>(cells.length)
+  const directSlots: MutableCellSlot[] = []
   for (let i = 0; i < cells.length; i += 1) {
     const cell = cells[i]!
     if (!cell.isDirectCell) {
-      result[i] = {
-        colStart: "auto",
-        rowStart: "auto",
-        colSpan: 1,
-        rowSpan: 1,
-        isDirectCell: false,
-      }
+      descriptors[i] = STATIC_RESOLVED_UNIT_CELL
       continue
     }
-    const rawColStart = resolveCascadeAtTier(
-      cell.colStart,
-      tier,
-      orderedModeKeys,
-    )
-    const rawRowStart = resolveCascadeAtTier(
-      cell.rowStart,
-      tier,
-      orderedModeKeys,
-    )
-    const colSpan = resolveCascadeAtTier(cell.colSpan, tier, orderedModeKeys)
-    const rowSpan = resolveCascadeAtTier(cell.rowSpan, tier, orderedModeKeys)
-    const outOfRange =
-      typeof rawColStart === "number" && rawColStart > columnsAtTier
-    result[i] = {
-      colStart: outOfRange ? "auto" : rawColStart,
-      rowStart: outOfRange ? "auto" : rawRowStart,
-      colSpan,
-      rowSpan,
+    const slot: MutableCellSlot = {
+      source: cell,
+      rawColStart: cell.colStart.base,
+      rawRowStart: cell.rowStart.base,
+      rawColSpan: cell.colSpan.base,
+      colStart: "auto",
+      rowStart: "auto",
+      colSpan: 1,
+      rowSpan: cell.rowSpan.base,
       isDirectCell: true,
       hidden: cell.hidden,
     }
+    descriptors[i] = slot
+    directSlots.push(slot)
   }
-  return result
+
+  return (tier, columnsAtTier) => {
+    const advance = tier !== "base"
+    for (let i = 0; i < directSlots.length; i += 1) {
+      const slot = directSlots[i]!
+      const { source } = slot
+      if (advance) {
+        slot.rawColStart = advanceCascade(
+          source.colStart,
+          tier,
+          slot.rawColStart,
+        )
+        slot.rawRowStart = advanceCascade(
+          source.rowStart,
+          tier,
+          slot.rawRowStart,
+        )
+        slot.rawColSpan = advanceCascade(source.colSpan, tier, slot.rawColSpan)
+        slot.rowSpan = advanceCascade(source.rowSpan, tier, slot.rowSpan)
+      }
+      if (isColStartOutOfRange(slot.rawColStart, columnsAtTier)) {
+        slot.colStart = "auto"
+        slot.rowStart = "auto"
+      } else {
+        slot.colStart = slot.rawColStart
+        slot.rowStart = slot.rawRowStart
+      }
+      slot.colSpan = clampColSpan(slot.rawColSpan, slot.colStart, columnsAtTier)
+    }
+    return descriptors
+  }
 }
 
 export function buildTierGeometrySignature(
@@ -76,8 +143,7 @@ export function buildTierGeometrySignature(
   parts[0] = `${columns}:${explicitRows ?? ""}`
   for (let i = 0; i < cells.length; i += 1) {
     const c = cells[i]!
-    const effColSpan = clampColSpan(c.colSpan, c.colStart, columns)
-    parts[i + 1] = `${c.colStart},${c.rowStart},${effColSpan},${c.rowSpan}`
+    parts[i + 1] = `${c.colStart},${c.rowStart},${c.colSpan},${c.rowSpan}`
   }
   return parts.join("|")
 }
@@ -87,17 +153,6 @@ interface PositionedRect {
   readonly colEnd: number
   readonly rowStart: number
   readonly rowEnd: number
-}
-
-function clampColSpan(
-  colSpan: number,
-  colStart: GridStartValue,
-  columns: number,
-): number {
-  if (typeof colStart === "number") {
-    return Math.max(1, Math.min(colSpan, columns - colStart + 1))
-  }
-  return Math.max(1, Math.min(colSpan, columns))
 }
 
 // For single-column spans only, the next cell starts on the shortest
@@ -249,14 +304,14 @@ export function estimateGridRowCeiling(
 
   for (let i = 0; i < cells.length; i += 1) {
     const cell = cells[i]
-    const effColSpan = clampColSpan(cell.colSpan, cell.colStart, columns)
+    const effColSpan = cell.colSpan
     const effRowSpan = cell.rowSpan
-    const hasCol = typeof cell.colStart === "number"
-    const hasRow = typeof cell.rowStart === "number"
+    const colStart = cell.colStart
+    const rowStart = cell.rowStart
+    const hasCol = typeof colStart === "number"
+    const hasRow = typeof rowStart === "number"
 
     if (hasCol && hasRow) {
-      const colStart = cell.colStart as number
-      const rowStart = cell.rowStart as number
       const rowEnd = rowStart + effRowSpan
       if (rowEnd - 1 > maxExplicitRowEnd) {
         maxExplicitRowEnd = rowEnd - 1
@@ -269,7 +324,7 @@ export function estimateGridRowCeiling(
       })
     } else if (hasRow) {
       rowOnlyArea += effColSpan * effRowSpan
-      const rowEnd = (cell.rowStart as number) + effRowSpan - 1
+      const rowEnd = rowStart + effRowSpan - 1
       if (rowEnd > maxExplicitRowEnd) {
         maxExplicitRowEnd = rowEnd
       }
@@ -356,7 +411,7 @@ export function estimateGridRowCeiling(
   let extraSlots = 0
   for (const cell of cells) {
     if (cell.rowStart !== "auto") continue
-    const span = clampColSpan(cell.colSpan, cell.colStart, columns)
+    const span = cell.colSpan
     fullWidth &&= span === columns
     stack &&= span === 1
     extraSlots += cell.hidden ? -1 : cell.rowSpan - 1

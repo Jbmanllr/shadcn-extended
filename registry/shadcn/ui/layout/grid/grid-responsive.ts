@@ -248,30 +248,3 @@ export function advanceCascade<T>(
 ): T {
   return Object.hasOwn(resolved.tiers, tier) ? resolved.tiers[tier] : previous
 }
-
-/**
- * Applies the mobile-first Resolution Cascade for a resolved responsive value
- * at a given tier (`"base"` or a registered key in `orderedModeKeys`),
- * inheriting the nearest lower configured value for omitted tiers.
- */
-export function resolveCascadeAtTier<T>(
-  resolved: ResolvedResponsive<T>,
-  tier: "base" | string,
-  orderedModeKeys: readonly string[],
-): T {
-  let current = resolved.base
-  if (tier === "base" || !resolved.isResponsive) {
-    return current
-  }
-  for (let i = 0; i < orderedModeKeys.length; i += 1) {
-    const key = orderedModeKeys[i]
-    if (key === undefined) {
-      continue
-    }
-    current = advanceCascade(resolved, key, current)
-    if (key === tier) {
-      return current
-    }
-  }
-  return current
-}

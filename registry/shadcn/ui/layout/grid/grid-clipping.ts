@@ -1,9 +1,12 @@
 import type { GridResponsiveMode } from "@/components/ui/shadcn-extended/grid-breakpoints"
-import type { GridResponsiveCellDescriptor } from "@/components/ui/shadcn-extended/grid-geometry"
+import {
+  clampColSpan,
+  isColStartOutOfRange,
+  type GridResponsiveCellDescriptor,
+} from "@/components/ui/shadcn-extended/grid-geometry"
 import {
   advanceCascade,
   getBreakpointEntry,
-  type ResolvedResponsive,
 } from "@/components/ui/shadcn-extended/grid-responsive"
 
 export interface GridCutCandidate {
@@ -45,7 +48,7 @@ export interface GridClippingPlan {
 }
 
 interface PlanGridClippingOptions {
-  readonly columns: ResolvedResponsive<number>
+  readonly colsByTier: readonly number[]
   readonly mode?: GridResponsiveMode | undefined
   readonly tiers?: readonly string[] | undefined
   readonly showVertical: boolean
@@ -295,7 +298,7 @@ function finishAxisCut(
  * spans, and guide axes excluded by `guides`.
  */
 export function planGridClipping({
-  columns,
+  colsByTier,
   mode = "container",
   tiers = ["base"],
   showVertical,
@@ -304,13 +307,6 @@ export function planGridClipping({
 }: PlanGridClippingOptions): GridClippingPlan {
   if (candidates.length === 0 || (!showVertical && !showHorizontal)) {
     return EMPTY_GRID_CLIPPING_PLAN
-  }
-
-  const colsByTier = new Array<number>(tiers.length)
-  let cols = columns.base
-  for (let t = 0; t < tiers.length; t += 1) {
-    cols = advanceCascade(columns, tiers[t], cols)
-    colsByTier[t] = cols
   }
 
   const verticalCutsByLine = new Map<number, GuideLineCutSpan[]>()
@@ -345,21 +341,23 @@ export function planGridClipping({
     let colSpan = cell.colSpan.base
     let rowSpan = cell.rowSpan.base
     for (let t = 0; t < tiers.length; t += 1) {
-      const tierKey = tiers[t]
-      const colsAtTier = colsByTier[t]
-      colStart = advanceCascade(cell.colStart, tierKey, colStart)
-      rowStart = advanceCascade(cell.rowStart, tierKey, rowStart)
-      colSpan = advanceCascade(cell.colSpan, tierKey, colSpan)
-      rowSpan = advanceCascade(cell.rowSpan, tierKey, rowSpan)
+      const tierKey = tiers[t]!
+      const colsAtTier = colsByTier[t]!
+      if (tierKey !== "base") {
+        colStart = advanceCascade(cell.colStart, tierKey, colStart)
+        rowStart = advanceCascade(cell.rowStart, tierKey, rowStart)
+        colSpan = advanceCascade(cell.colSpan, tierKey, colSpan)
+        rowSpan = advanceCascade(cell.rowSpan, tierKey, rowSpan)
+      }
 
       let vAnchor: string | undefined
       let hAnchor: string | undefined
       if (
         colStart !== "auto" &&
         rowStart !== "auto" &&
-        colStart <= colsAtTier
+        !isColStartOutOfRange(colStart, colsAtTier)
       ) {
-        const effColSpan = Math.min(colSpan, colsAtTier - colStart + 1)
+        const effColSpan = clampColSpan(colSpan, colStart, colsAtTier)
         const colEnd = colStart + effColSpan
         const rowEnd = rowStart + rowSpan
 

@@ -102,6 +102,98 @@ describe("Grid Declaration Order", () => {
     },
   )
 
+  it("clamps effective span and suspends vertical cut at 3 columns, releases starts at 2 columns, and recovers cleanly at 4 columns (4->3->2->4)", async () => {
+    const view = await render(
+      <div style={{ width: 520 }}>
+        <Grid
+          columns={{ base: 2, sm: 3, md: 4 }}
+          style={{ gridAutoRows: "40px" }}
+        >
+          {field}
+          <GridCell>B</GridCell>
+          <GridCell solid colStart={3} rowStart={1} colSpan={2}>
+            Span
+          </GridCell>
+          <GridCell>C</GridCell>
+          <GridCell>D</GridCell>
+        </Grid>
+      </div>,
+    )
+    const grid = view.container.querySelector('[data-slot="grid"]')!
+    const host = view.container.firstElementChild
+    if (!(host instanceof HTMLElement)) throw Error("Missing host")
+    const checkDraft = editGridDraft(grid)
+    const solid = view.getByText("Span").element()
+
+    const cases = [
+      {
+        width: 520,
+        starts: ["3", "1"],
+        expectedWidth: 520 / 2,
+        cutActive: true,
+        gridHeight: 80,
+      },
+      {
+        width: 420,
+        starts: ["3", "1"],
+        expectedWidth: 420 / 3,
+        cutActive: false,
+        gridHeight: 80,
+      },
+      {
+        width: 360,
+        starts: ["auto", "auto"],
+        expectedWidth: 360,
+        cutActive: false,
+        gridHeight: 120,
+      },
+      {
+        width: 520,
+        starts: ["3", "1"],
+        expectedWidth: 520 / 2,
+        cutActive: true,
+        gridHeight: 80,
+      },
+    ] as const
+
+    for (const step of cases) {
+      host.style.width = step.width + "px"
+      await nextFrames(4)
+      checkDraft()
+      const style = getComputedStyle(solid)
+      expect([style.gridColumnStart, style.gridRowStart]).toEqual(step.starts)
+      expect(solid.getBoundingClientRect().width).toBeCloseTo(
+        step.expectedWidth,
+        1,
+      )
+      expect(grid.getBoundingClientRect().height).toBe(step.gridHeight)
+      const beforeContent = getComputedStyle(solid, "::before").content
+      if (step.cutActive) {
+        expect(beforeContent).not.toBe("none")
+        const crossing = grid.querySelector(
+          '[data-axis="vertical"][data-line="4"][data-seg-start="edge"]',
+        )!
+        expect(crossing.getBoundingClientRect().height).toBe(0)
+        const below = grid.querySelector(
+          '[data-axis="vertical"][data-line="4"][data-seg-start="gutter"]',
+        )!
+        expect(below.getBoundingClientRect().height).toBeGreaterThan(0)
+      } else {
+        expect(beforeContent).toBe("none")
+        if (step.width === 420) {
+          const line3 = grid.querySelector(
+            '[data-axis="vertical"][data-line="3"]',
+          )!
+          expect(line3.getBoundingClientRect().height).toBeGreaterThan(0)
+        }
+      }
+      const line2 = grid.querySelector('[data-axis="vertical"][data-line="2"]')!
+      expect(line2.getBoundingClientRect().height).toBeGreaterThan(0)
+    }
+
+    await view.unmount()
+  })
+
   it.each(["mixed", "mark-only"] as const)(
     "reuses intersections and keeps the draft after removing the winner (%s)",
     async (layout) => {

@@ -151,7 +151,6 @@ export function Grid<
   const { marks } = declarations
   const guidePlan = planGridGuides({
     declarations,
-    columns: resolvedColumns,
     rows: resolvedRows,
     mode: resolvedResponsive,
     guides: resolvedGuides,

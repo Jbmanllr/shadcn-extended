@@ -583,6 +583,65 @@ describe("Grid responsive breakpoints, Resolution Cascade, and type contracts", 
     }
   })
 
+  it("keeps starts pinned while suspending clamped cuts at 3 columns, releases both starts at 2 columns, and preserves raw placement across ascending tiers (4->3->2->4)", () => {
+    const html = renderToStaticMarkup(
+      <Grid columns={{ base: 2, sm: 3, md: 4 }} className="grid-square">
+        <GridCell>A</GridCell>
+        <GridCell>B</GridCell>
+        <GridCell solid colStart={3} rowStart={1} colSpan={2}>
+          C
+        </GridCell>
+      </Grid>,
+    )
+
+    // base (2 cols): colStart=3 > 2 releases both starts to auto and suspends vertical cut
+    expect(html).toContain("--_cs-base:auto")
+    expect(html).toContain("--_rs-base:auto")
+    expect(html).toContain("--_cvt-base:none")
+    // sm (3 cols): colStart=3 <= 3 keeps starts (3, 1); colSpan=2 clamps 2->1 in CSS so cut stays suspended
+    expect(html).toContain("--_cs-sm:3")
+    expect(html).toContain("--_rs-sm:1")
+    expect(html).not.toContain("--_cvt-sm:")
+    expect(html).not.toContain("@sm/grid-space:[--_cut-v:")
+    // md (4 cols): starts (3, 1), effective span 2, vertical cut activates
+    expect(html).toContain("--_cs-md:3")
+    expect(html).toContain("--_rs-md:1")
+    expect(html).toContain("--_c-span:2")
+    expect(html).toContain('data-solid="vertical"')
+    expect(html).toContain("--_cv-md:--_cv-3-5-1-2")
+    expect(html).toContain("--_cvt-md:initial")
+    expect(html).toContain("@md/grid-space:[--_cut-v:var(--_cv-md)]")
+    // .grid-square uses requested colSpan (2), never the sm-clamped effective span (1)
+    expect(html).toContain("--_sq-a:auto")
+    expect(html).not.toContain("--_sqa-cq-sm")
+
+    // Releasing out-of-range starts at base (2 cols) must not poison raw rowStart/colStart at sm/md (3/4 cols)
+    const recoveredStartHtml = renderToStaticMarkup(
+      <Grid columns={{ base: 2, sm: 3, md: 4 }}>
+        <GridCell solid colStart={3} rowStart={2} colSpan={2}>
+          Pinned row 2
+        </GridCell>
+      </Grid>,
+    )
+    expect(
+      countResponsiveMarkup(recoveredStartHtml, 1, 1).horizontalGuides,
+    ).toBe(1)
+
+    // Clamping colSpan (3->1) at base (3 cols) must not poison raw colSpan (3) when md widens to 4 cols
+    const recoveredSpanHtml = renderToStaticMarkup(
+      <Grid columns={{ base: 3, md: 4 }}>
+        <GridCell colStart={{ base: 3, md: 2 }} rowStart={1} colSpan={3}>
+          Wide
+        </GridCell>
+        <GridCell>B</GridCell>
+        <GridCell>C</GridCell>
+      </Grid>,
+    )
+    expect(
+      countResponsiveMarkup(recoveredSpanHtml, 1, 3).horizontalGuides,
+    ).toBe(1)
+  })
+
   it("enforces responsive Grid render budgets (single guide set, unchanged-geometry reuse, 0 corner/square extras, 0 subscriptions, 0 Flight client refs) with +1 negative controls", async () => {
     const rowEvalSpy = vi.spyOn(gridGeometry, "estimateGridRowCeiling")
     try {
