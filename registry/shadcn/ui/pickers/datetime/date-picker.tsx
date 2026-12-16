@@ -1,12 +1,11 @@
 "use client"
 
-import { use } from "react"
+import { createContext, use, useMemo } from "react"
 import { DateFormatter, type CalendarDate } from "@internationalized/date"
 import { useLocale } from "react-aria-components/I18nProvider"
 
 import {
   CalendarAdapter,
-  DateRulesContext,
   type CalendarViewProps,
   type DateViewProps,
 } from "@/components/ui/shadcn-extended/calendar-adapter"
@@ -44,6 +43,8 @@ export interface DatePickerProps
     Omit<TemporalPickerProps<CalendarDate>, "startName" | "endName">,
     DateRules {}
 
+const RulesContext = createContext<DateRules>({})
+
 export function DatePicker({
   minValue,
   maxValue,
@@ -51,13 +52,20 @@ export function DatePicker({
   ...props
 }: DatePickerProps) {
   const { locale } = useLocale()
-  const rules = { minValue, maxValue, isDateUnavailable }
-  const formatter = new DateFormatter(props.locale ?? locale, {
-    dateStyle: "medium",
-    timeZone: "UTC",
-  })
+  const resolvedLocale = props.locale ?? locale
+  const rules = useMemo<DateRules>(
+    () => ({ minValue, maxValue, isDateUnavailable }),
+    [isDateUnavailable, maxValue, minValue],
+  )
+  const format = useMemo(() => {
+    const formatter = new DateFormatter(resolvedLocale, {
+      dateStyle: "medium",
+      timeZone: "UTC",
+    })
+    return (date: CalendarDate) => formatter.format(date.toDate("UTC"))
+  }, [resolvedLocale])
   return (
-    <DateRulesContext value={rules}>
+    <RulesContext value={rules}>
       <TemporalPicker<CalendarDate, CalendarDate | null>
         {...props}
         slot="date-picker"
@@ -67,10 +75,10 @@ export function DatePicker({
             ? { value: null, error: "Choose an available date." }
             : { value }
         }
-        format={(date) => formatter.format(date.toDate("UTC"))}
+        format={format}
         serialize={(date) => date?.toString() ?? ""}
       />
-    </DateRulesContext>
+    </RulesContext>
   )
 }
 
@@ -81,7 +89,7 @@ export function DatePickerField(props: DateViewProps) {
     <DateField
       key={resetKey}
       {...props}
-      {...use(DateRulesContext)}
+      {...use(RulesContext)}
       value={draft}
       onChange={(date) => setDraft(date)}
       validationBehavior="aria"
@@ -101,7 +109,7 @@ export function DatePickerCalendar(props: CalendarViewProps) {
     <CalendarAdapter
       key={resetKey}
       {...props}
-      {...use(DateRulesContext)}
+      {...use(RulesContext)}
       value={draft}
       onChange={(date) => setDraft(date, true)}
       isDisabled={disabled}

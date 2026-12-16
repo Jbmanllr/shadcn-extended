@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, useState, type RefObject } from "react"
+import { act, useLayoutEffect, useState, type ReactNode } from "react"
 import { flushSync } from "react-dom"
 import { renderToString } from "react-dom/server"
 import {
@@ -15,6 +15,10 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
+  DatePicker,
+  DatePickerValue,
+} from "@/components/ui/shadcn-extended/date-picker"
+import {
   TemporalPicker,
   TemporalPickerApply,
   TemporalPickerCancel,
@@ -27,123 +31,119 @@ import {
   TemporalPickerTrigger,
   TemporalPickerValue,
   useTemporalPicker,
+  type TemporalPickerProps,
 } from "@/components/ui/shadcn-extended/temporal-picker"
-import {
-  createOverlayContentStore,
-  deriveTemporalCommitSnapshot,
-  INACTIVE_DRAFT,
-  useTemporalSession,
-  type TemporalOverlayOpenDetails,
-  type UseTemporalSessionResult,
-} from "@/components/ui/shadcn-extended/temporal-picker-core"
 import { IncompleteFieldContext } from "@/components/ui/shadcn-extended/temporal-segments"
-import { createCancelableChangeDetails } from "@/lib/react-utils"
-import { NOOP } from "@/lib/runtime-primitives"
-import { createTestRoot, renderHook } from "../../../setup/react-client"
+import {
+  TimePicker,
+  TimePickerValue,
+} from "@/components/ui/shadcn-extended/time-picker"
+import { createTestRoot } from "../../../setup/react-client"
 
-function makeEscapeDetails(): TemporalOverlayOpenDetails {
-  return createCancelableChangeDetails({
-    reason: "escape-key" as const,
-    event: new KeyboardEvent("keydown", { key: "Escape" }),
-    trigger: undefined,
-    preventUnmountOnClose: NOOP,
+interface StringPickerHandle {
+  draft: string | null
+  value: string | null
+  open: boolean
+  resetKey: number
+  error: string | undefined
+  setDraft: (next: string | null, finish?: boolean) => void
+  setIncomplete: (incomplete: boolean) => void
+}
+
+function StringPickerProbe({
+  onHandle,
+  initialIncomplete = false,
+}: {
+  readonly onHandle: (handle: StringPickerHandle) => void
+  readonly initialIncomplete?: boolean
+}) {
+  const [incomplete, setIncomplete] = useState(initialIncomplete)
+  const picker = useTemporalPicker<string, string | null>()
+  onHandle({
+    draft: picker.draft,
+    value: picker.value,
+    open: picker.open,
+    resetKey: picker.resetKey,
+    error: picker.error,
+    setDraft: picker.setDraft,
+    setIncomplete,
+  })
+  return (
+    <IncompleteFieldContext.Consumer>
+      {(register) => (
+        <div
+          data-testid="incomplete-probe"
+          ref={incomplete && register ? register : null}
+        />
+      )}
+    </IncompleteFieldContext.Consumer>
+  )
+}
+
+function StringTemporalPicker({
+  children,
+  ...props
+}: TemporalPickerProps<string> & { readonly children?: ReactNode }) {
+  return (
+    <TemporalPicker<string, string | null>
+      slot="time-picker"
+      defaultValue="09:00"
+      toDraft={(v) => v}
+      resolve={(v) =>
+        v === "invalid"
+          ? { value: null, error: "Invalid value." }
+          : { value: v }
+      }
+      format={(v) => v}
+      serialize={(v) => v ?? ""}
+      {...props}
+    >
+      {children}
+    </TemporalPicker>
+  )
+}
+
+function pressEscape(target: EventTarget = document.body) {
+  act(() => {
+    target.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Escape",
+        bubbles: true,
+        cancelable: true,
+      }),
+    )
   })
 }
 
-function makeOutsidePressDetails(): TemporalOverlayOpenDetails {
-  return createCancelableChangeDetails({
-    reason: "outside-press" as const,
-    event: new MouseEvent("mousedown"),
-    trigger: undefined,
-    preventUnmountOnClose: NOOP,
-  })
-}
-
-function makeTriggerPressDetails(): TemporalOverlayOpenDetails {
-  return createCancelableChangeDetails({
-    reason: "trigger-press" as const,
-    event: new MouseEvent("click"),
-    trigger: undefined,
-    preventUnmountOnClose: NOOP,
-  })
-}
-
-function makeNoneDetails(
-  event: Event = new Event("none"),
-): TemporalOverlayOpenDetails {
-  return createCancelableChangeDetails({
-    reason: "none" as const,
-    event,
-    trigger: undefined,
-    preventUnmountOnClose: NOOP,
+function pressOutside(outside: HTMLElement) {
+  act(() => {
+    outside.dispatchEvent(
+      new MouseEvent("pointerdown", {
+        bubbles: true,
+        cancelable: true,
+        button: 0,
+      }),
+    )
+    outside.dispatchEvent(
+      new MouseEvent("mousedown", {
+        bubbles: true,
+        cancelable: true,
+        button: 0,
+      }),
+    )
+    outside.dispatchEvent(
+      new MouseEvent("click", {
+        bubbles: true,
+        cancelable: true,
+        button: 0,
+      }),
+    )
   })
 }
 
 afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
-})
-
-describe("deriveTemporalCommitSnapshot", () => {
-  const basePolicy = {
-    emptyValue: null as string | null,
-    resetValue: "09:00" as string | null,
-    resolvedMode: "immediate" as const,
-    isEqual: (a: string | null, b: string | null) => Object.is(a, b),
-    isDraftValid: (value: string | null) => value !== "invalid",
-  }
-
-  it("derives value, dirty, empty, canCommit, canClear, canReset, and staged latch accurately", () => {
-    const clean = deriveTemporalCommitSnapshot(
-      basePolicy,
-      "09:00",
-      INACTIVE_DRAFT,
-    )
-    expect(clean).toEqual({
-      value: "09:00",
-      isDirty: false,
-      isEmpty: false,
-      canCommit: true,
-      canClear: true,
-      isClearAllowed: true,
-      canReset: false,
-      mode: "immediate",
-    })
-
-    // Dirty staged draft latches staged mode even if resolvedMode flipped to immediate.
-    const dirtyStaged = deriveTemporalCommitSnapshot(basePolicy, "09:00", {
-      active: true,
-      value: "11:00",
-      staged: true,
-    })
-    expect(dirtyStaged.isDirty).toBe(true)
-    expect(dirtyStaged.mode).toBe("staged")
-    expect(dirtyStaged.canReset).toBe(true)
-
-    // Transient invalid immediate draft (e.g. half-range) never latches staged mode.
-    const transientImmediate = deriveTemporalCommitSnapshot(
-      basePolicy,
-      "09:00",
-      {
-        active: true,
-        value: "invalid",
-        staged: false,
-      },
-    )
-    expect(transientImmediate.isDirty).toBe(true)
-    expect(transientImmediate.canCommit).toBe(false)
-    expect(transientImmediate.mode).toBe("immediate")
-
-    // Required policy forbids emptyValue, disabling clear even when non-empty.
-    const requiredSnap = deriveTemporalCommitSnapshot(
-      { ...basePolicy, isDraftValid: (v) => v !== null && v !== "invalid" },
-      "09:00",
-      INACTIVE_DRAFT,
-    )
-    expect(requiredSnap.isClearAllowed).toBe(false)
-    expect(requiredSnap.canClear).toBe(false)
-    expect(requiredSnap.canCommit).toBe(true)
-  })
 })
 
 describe("TemporalPicker SSR, footer/action styling, and CSS custom-property gating", () => {
@@ -254,12 +254,6 @@ describe("TemporalPicker SSR, footer/action styling, and CSS custom-property gat
       "any-pointer-coarse:[--selection-commit-action-min:2.75rem]",
     )
     expect(applyTag).toContain(
-      "data-[surface=drawer]:[--selection-commit-action-min:2.75rem]",
-    )
-    expect(applyTag).toContain(
-      "data-[surface=sheet]:[--selection-commit-action-min:2.75rem]",
-    )
-    expect(applyTag).toContain(
       "[:where(&amp;)]:min-h-(--selection-commit-action-min)",
     )
     expect(applyTag).toContain(
@@ -298,311 +292,421 @@ describe("TemporalPicker SSR, footer/action styling, and CSS custom-property gat
   })
 })
 
-describe("useTemporalSession lifecycle contracts", () => {
-  interface HarnessProps {
-    open?: boolean
-    commitMode?: "immediate" | "staged"
-    dismissPolicy?: "discard" | "commit" | "prevent"
-    incomplete?: boolean
-    preventOpen?: boolean
-    isDraftValid?: (v: string | null) => boolean
-  }
+describe("TemporalPicker lifecycle contracts", () => {
+  it("latches staged mode for dirty staged drafts across commitMode flips and never shows Apply for transient invalid immediate drafts", () => {
+    let handle!: StringPickerHandle
+    const root = createTestRoot()
+    const renderMode = (commitMode: "immediate" | "staged") =>
+      root.render(
+        <StringTemporalPicker commitMode={commitMode}>
+          <TemporalPickerPanel>
+            <StringPickerProbe
+              onHandle={(next) => {
+                handle = next
+              }}
+            />
+            <TemporalPickerFooter visibility="always">
+              <TemporalPickerClear />
+              <TemporalPickerReset />
+              <TemporalPickerApply />
+            </TemporalPickerFooter>
+          </TemporalPickerPanel>
+        </StringTemporalPicker>,
+      )
 
-  function setupSession(
-    overrides: Partial<
-      Parameters<typeof useTemporalSession<string | null>>[0]
-    > = {},
-    initialProps: HarnessProps = {},
-  ) {
-    let committed: string | null = "09:00"
-    const contentStore = createOverlayContentStore()
-    contentStore.register()
-    const popoverActionsRef: RefObject<null> = { current: null }
-    const onCommitValue = vi.fn((next: string | null) => {
-      committed = next
+    renderMode("staged")
+    const getBtn = (slot: string) =>
+      root.container.querySelector<HTMLButtonElement>(`[data-slot="${slot}"]`)
+    expect(getBtn("selection-commit-clear")?.disabled).toBe(false)
+    expect(getBtn("selection-commit-reset")?.disabled).toBe(true)
+    expect(getBtn("selection-commit-apply")?.disabled).toBe(false)
+
+    // Dirty staged draft latches staged mode even when commitMode flips to immediate.
+    act(() => {
+      handle.setDraft("11:00")
     })
-    const onDiscardInputs = vi.fn()
-    const onCancel = vi.fn()
-    const onDirtyDismissAttempt = vi.fn()
-    const onOpenChange = vi.fn()
+    renderMode("immediate")
+    expect(
+      root.container
+        .querySelector('[data-slot="selection-commit-footer"]')
+        ?.getAttribute("data-mode"),
+    ).toBe("staged")
+    expect(getBtn("selection-commit-apply")).not.toBeNull()
+    expect(getBtn("selection-commit-reset")?.disabled).toBe(false)
 
-    const hook = renderHook(
-      (props: HarnessProps) =>
-        useTemporalSession<string | null>({
-          open: props.open,
-          defaultOpen: true,
-          onOpenChange,
-          preventOpen: props.preventOpen ?? false,
-          closeOnSelect: true,
-          commitMode: props.commitMode ?? "staged",
-          dismissPolicy: props.dismissPolicy ?? "discard",
-          onDirtyDismissAttempt,
-          onCancel,
-          committedValue: committed,
-          getCommittedValue: () => committed,
-          emptyValue: null,
-          resetValue: "09:00",
-          isEqual: (a, b) => Object.is(a, b),
-          isDraftValid: props.isDraftValid ?? ((v) => v !== "invalid"),
-          isIncomplete: () => props.incomplete ?? false,
-          onCommitValue,
-          onDiscardInputs,
-          contentStore,
-          popoverActionsRef,
-          ...overrides,
-        }),
-      {
-        open: undefined,
-        commitMode: "staged",
-        dismissPolicy: "discard",
-        incomplete: false,
-        preventOpen: false,
-        ...initialProps,
-      },
+    // Committing drops the dirty staged latch back to immediate mode.
+    act(() => {
+      getBtn("selection-commit-apply")!.click()
+    })
+    expect(handle.value).toBe("11:00")
+    expect(getBtn("selection-commit-apply")).toBeNull()
+    expect(
+      root.container
+        .querySelector('[data-slot="selection-commit-footer"]')
+        ?.getAttribute("data-mode"),
+    ).toBe("immediate")
+
+    // Transient invalid immediate draft never flashes Apply or switches footer mode to staged.
+    act(() => {
+      handle.setDraft("invalid")
+    })
+    expect(handle.draft).toBe("invalid")
+    expect(handle.error).toBe("Invalid value.")
+    expect(getBtn("selection-commit-apply")).toBeNull()
+    expect(
+      root.container
+        .querySelector('[data-slot="selection-commit-footer"]')
+        ?.getAttribute("data-mode"),
+    ).toBe("immediate")
+  })
+
+  it("blocks opening before onOpenChange without TemporalPickerContent and enforces dismissPolicy='prevent' and cancelable onOpenChange", () => {
+    // 1. preventOpen cancels open before notifying onOpenChange when TemporalPickerContent is absent.
+    const onOpenWithoutContent = vi.fn()
+    let noContentHandle!: StringPickerHandle
+    const noContentRoot = createTestRoot()
+    noContentRoot.render(
+      <StringTemporalPicker onOpenChange={onOpenWithoutContent}>
+        <TemporalPickerTrigger>Open</TemporalPickerTrigger>
+        <StringPickerProbe
+          onHandle={(next) => {
+            noContentHandle = next
+          }}
+        />
+      </StringTemporalPicker>,
     )
-
-    return {
-      hook,
-      getCommitted: () => committed,
-      setCommittedExternal: (next: string | null) => {
-        committed = next
-      },
-      onCommitValue,
-      onDiscardInputs,
-      onCancel,
-      onDirtyDismissAttempt,
-      onOpenChange,
-    }
-  }
-
-  it("enforces cancelable onOpenChange veto ordering, preventOpen, and dismissPolicy='prevent' while dirty or incomplete", () => {
-    const s = setupSession()
-    s.hook.rerender({
-      open: undefined,
-      commitMode: "staged",
-      dismissPolicy: "prevent",
-      incomplete: false,
-      preventOpen: true,
-    })
-
-    // 1. preventOpen cancels nextOpen=true before notifying onOpenChange
-    const openDetails = makeTriggerPressDetails()
     act(() => {
-      s.hook.current.onOverlayOpenChange(true, openDetails)
+      noContentRoot.container.querySelector("button")!.click()
     })
-    expect(openDetails.isCanceled).toBe(true)
-    expect(s.onOpenChange).not.toHaveBeenCalled()
+    expect(onOpenWithoutContent).not.toHaveBeenCalled()
+    expect(noContentHandle.open).toBe(false)
 
-    // 2. dismissPolicy='prevent' blocks Escape & Alt+ArrowUp keydown while dirty staged
-    s.hook.rerender({
-      open: undefined,
-      commitMode: "staged",
-      dismissPolicy: "prevent",
-      incomplete: false,
-      preventOpen: false,
-    })
-    act(() => {
-      s.hook.current.actions.select("11:00")
-    })
-    expect(s.hook.current.snapshot.isDirty).toBe(true)
+    // 2. dismissPolicy='prevent' blocks Escape and outside-press while dirty staged or incomplete.
+    const onOpenChange = vi.fn()
+    const onDirtyDismissAttempt = vi.fn()
+    const onCancel = vi.fn()
+    let handle!: StringPickerHandle
+    const root = createTestRoot()
 
-    for (const details of [
-      makeEscapeDetails(),
-      makeOutsidePressDetails(),
-      makeNoneDetails(
-        new KeyboardEvent("keydown", { key: "ArrowUp", altKey: true }),
-      ),
-    ]) {
-      act(() => {
-        s.hook.current.onOverlayOpenChange(false, details)
-      })
-      expect(details.isCanceled).toBe(true)
-    }
-    expect(s.onDirtyDismissAttempt).toHaveBeenCalledTimes(3)
-    expect(s.onOpenChange).not.toHaveBeenCalled()
-    expect(s.hook.current.open).toBe(true)
+    const renderOverlay = (dismissPolicy: "prevent" | "discard") =>
+      root.render(
+        <div>
+          <button type="button" data-testid="outside">
+            Outside
+          </button>
+          <StringTemporalPicker
+            defaultOpen
+            commitMode="staged"
+            dismissPolicy={dismissPolicy}
+            onOpenChange={onOpenChange}
+            onDirtyDismissAttempt={onDirtyDismissAttempt}
+            onCancel={onCancel}
+          >
+            <TemporalPickerTrigger>Open</TemporalPickerTrigger>
+            <TemporalPickerContent>
+              <StringPickerProbe
+                onHandle={(next) => {
+                  handle = next
+                }}
+              />
+            </TemporalPickerContent>
+          </StringTemporalPicker>
+        </div>,
+      )
 
-    // 3. dismissPolicy='prevent' also blocks when clean draft has an incomplete segment
-    act(() => {
-      s.hook.current.actions.select("09:00")
-    })
-    s.hook.rerender({
-      open: undefined,
-      commitMode: "staged",
-      dismissPolicy: "prevent",
-      incomplete: true,
-      preventOpen: false,
-    })
-    const incompleteDismiss = makeOutsidePressDetails()
-    act(() => {
-      s.hook.current.onOverlayOpenChange(false, incompleteDismiss)
-    })
-    expect(incompleteDismiss.isCanceled).toBe(true)
-    expect(s.onDirtyDismissAttempt).toHaveBeenCalledTimes(4)
+    renderOverlay("prevent")
+    const outside = root.container.querySelector<HTMLButtonElement>(
+      '[data-testid="outside"]',
+    )!
+    expect(handle.open).toBe(true)
 
-    // 4. Consumer onOpenChange details.cancel() aborts uncontrolled close & draft settlement
-    s.hook.rerender({
-      open: undefined,
-      commitMode: "staged",
-      dismissPolicy: "discard",
-      incomplete: false,
-      preventOpen: false,
-    })
     act(() => {
-      s.hook.current.actions.select("14:00")
+      handle.setDraft("11:00")
     })
-    s.onOpenChange.mockImplementationOnce((_open, details) => {
+    pressEscape()
+    pressOutside(outside)
+    expect(onDirtyDismissAttempt).toHaveBeenCalledTimes(2)
+    expect(onDirtyDismissAttempt.mock.calls[0]?.[0]?.reason).toBe("escape-key")
+    expect(onDirtyDismissAttempt.mock.calls[1]?.[0]?.reason).toBe(
+      "outside-press",
+    )
+    expect(onOpenChange).not.toHaveBeenCalled()
+    expect(handle.open).toBe(true)
+
+    // 3. dismissPolicy='prevent' also blocks when clean draft has a mounted incomplete field.
+    act(() => {
+      handle.setDraft("09:00")
+      handle.setIncomplete(true)
+    })
+    pressOutside(outside)
+    pressEscape()
+    expect(onDirtyDismissAttempt).toHaveBeenCalledTimes(4)
+    expect(onOpenChange).not.toHaveBeenCalled()
+    expect(handle.open).toBe(true)
+
+    // 4. Uncontrolled onOpenChange details.cancel() preserves open state and draft with zero onCancel.
+    act(() => {
+      handle.setIncomplete(false)
+    })
+    renderOverlay("discard")
+    act(() => {
+      handle.setDraft("14:00")
+    })
+    const resetBeforeVeto = handle.resetKey
+    onOpenChange.mockImplementationOnce((_nextOpen, details) => {
       details.cancel()
     })
-    const vetoed = makeOutsidePressDetails()
-    act(() => {
-      s.hook.current.onOverlayOpenChange(false, vetoed)
-    })
-    expect(vetoed.isCanceled).toBe(true)
-    expect(s.hook.current.open).toBe(true)
-    expect(s.hook.current.snapshot.value).toBe("14:00")
-    expect(s.onCancel).not.toHaveBeenCalled()
+    pressOutside(outside)
+    expect(onOpenChange).toHaveBeenCalledTimes(1)
+    expect(handle.open).toBe(true)
+    expect(handle.draft).toBe("14:00")
+    expect(handle.resetKey).toBe(resetBeforeVeto)
+    expect(onCancel).not.toHaveBeenCalled()
 
-    // 5. Allowed dismissal settles and closes
-    const allowed = makeOutsidePressDetails()
-    act(() => {
-      s.hook.current.onOverlayOpenChange(false, allowed)
-    })
-    expect(allowed.isCanceled).toBe(false)
-    expect(s.hook.current.open).toBe(false)
-    expect(s.onCancel).toHaveBeenCalledTimes(1)
-    expect(s.onDiscardInputs).toHaveBeenCalledTimes(1)
+    // 5. Allowed close settles once and closes.
+    pressOutside(outside)
+    expect(handle.open).toBe(false)
+    expect(onCancel).toHaveBeenCalledTimes(1)
+    expect(handle.resetKey).toBe(resetBeforeVeto + 1)
+    expect(handle.draft).toBe("09:00")
   })
 
-  it("handles dismissPolicy='commit' ordering, veto rollback, and incomplete rejection", () => {
-    const s = setupSession()
-    s.hook.rerender({
-      open: undefined,
-      commitMode: "staged",
-      dismissPolicy: "commit",
-      incomplete: false,
-    })
-    act(() => {
-      s.hook.current.actions.select("15:00")
-    })
-
-    // Vetoed close in onOpenChange must not commit
-    s.onOpenChange.mockImplementationOnce((_open, details) => details.cancel())
-    act(() => {
-      s.hook.current.onOverlayOpenChange(false, makeOutsidePressDetails())
-    })
-    expect(s.onCommitValue).not.toHaveBeenCalled()
-    expect(s.hook.current.snapshot.value).toBe("15:00")
-
-    // Incomplete input prevents commit on dismiss and discards inputs + fires onCancel
-    s.hook.rerender({
-      open: undefined,
-      commitMode: "staged",
-      dismissPolicy: "commit",
-      incomplete: true,
-    })
-    act(() => {
-      s.hook.current.onOverlayOpenChange(false, makeOutsidePressDetails())
-    })
-    expect(s.onCommitValue).not.toHaveBeenCalled()
-    expect(s.onCancel).toHaveBeenCalledTimes(1)
-    expect(s.onDiscardInputs).toHaveBeenCalledTimes(1)
-
-    // Vetoed onCommitValue returning false discards inputs without calling onCancel
-    const vetoCommit = vi.fn(() => false as const)
-    const s2 = setupSession({ onCommitValue: vetoCommit })
-    s2.hook.rerender({
-      open: undefined,
-      commitMode: "staged",
-      dismissPolicy: "commit",
-      incomplete: false,
-    })
-    act(() => {
-      s2.hook.current.actions.select("16:00")
-    })
-    act(() => {
-      s2.hook.current.onOverlayOpenChange(false, makeOutsidePressDetails())
-    })
-    expect(vetoCommit).toHaveBeenCalledWith("16:00")
-    expect(s2.onDiscardInputs).toHaveBeenCalledTimes(1)
-    expect(s2.onCancel).not.toHaveBeenCalled()
-
-    // Valid dismissal commits cleanly
-    const s3 = setupSession()
-    s3.hook.rerender({
-      open: undefined,
-      commitMode: "staged",
-      dismissPolicy: "commit",
-      incomplete: false,
-    })
-    act(() => {
-      s3.hook.current.actions.select("17:00")
-    })
-    act(() => {
-      s3.hook.current.onOverlayOpenChange(false, makeOutsidePressDetails())
-    })
-    expect(s3.onCommitValue).toHaveBeenCalledWith("17:00")
-    expect(s3.getCommitted()).toBe("17:00")
-    expect(s3.onCancel).not.toHaveBeenCalled()
-  })
-
-  it("treats clear() as a strict no-op when clearing is forbidden and discards incomplete inputs when already empty", () => {
-    const sRequired = setupSession()
-    sRequired.hook.rerender({
-      open: undefined,
-      commitMode: "immediate",
-      dismissPolicy: "discard",
-      incomplete: true,
-      isDraftValid: (v) => v !== null,
-    })
-    act(() => {
-      sRequired.hook.current.actions.clear()
-    })
-    expect(sRequired.onDiscardInputs).not.toHaveBeenCalled()
-    expect(sRequired.onCommitValue).not.toHaveBeenCalled()
-
-    const sEmpty = setupSession()
-    sEmpty.setCommittedExternal(null)
-    sEmpty.hook.rerender({
-      open: undefined,
-      commitMode: "immediate",
-      dismissPolicy: "discard",
-      incomplete: true,
-    })
-    act(() => {
-      sEmpty.hook.current.actions.clear()
-    })
-    expect(sEmpty.onDiscardInputs).toHaveBeenCalledTimes(1)
-    expect(sEmpty.onCommitValue).not.toHaveBeenCalled()
-  })
-
-  it("enforces onCommitValue veto ordering before clearing draft and closing in immediate mode", () => {
-    let veto = true
-    const onCommit = vi.fn((_next: string | null) => (veto ? false : undefined))
-    const s = setupSession(
-      { onCommitValue: onCommit },
-      { commitMode: "immediate", dismissPolicy: "discard", incomplete: false },
+  it("handles dismissPolicy='commit' veto ordering, incomplete rejection, readOnly veto, and valid commit on Escape", () => {
+    // 1. Vetoed by onOpenChange preserves draft and skips commit; incomplete field blocks commit and cancels.
+    const onOpenChange = vi.fn()
+    const onValueChange = vi.fn()
+    const onCancel = vi.fn()
+    let handle!: StringPickerHandle
+    const root1 = createTestRoot()
+    root1.render(
+      <StringTemporalPicker
+        defaultOpen
+        commitMode="staged"
+        dismissPolicy="commit"
+        onOpenChange={onOpenChange}
+        onValueChange={onValueChange}
+        onCancel={onCancel}
+      >
+        <TemporalPickerTrigger>Open</TemporalPickerTrigger>
+        <TemporalPickerContent>
+          <StringPickerProbe
+            onHandle={(next) => {
+              handle = next
+            }}
+          />
+        </TemporalPickerContent>
+      </StringTemporalPicker>,
     )
 
     act(() => {
-      s.hook.current.actions.select("12:00")
+      handle.setDraft("15:00")
     })
-    expect(onCommit).toHaveBeenCalledWith("12:00")
-    expect(s.hook.current.open).toBe(true)
+    onOpenChange.mockImplementationOnce((_nextOpen, details) => {
+      details.cancel()
+    })
+    pressEscape()
+    expect(onValueChange).not.toHaveBeenCalled()
+    expect(handle.open).toBe(true)
+    expect(handle.draft).toBe("15:00")
 
-    veto = false
+    const resetBeforeIncomplete = handle.resetKey
     act(() => {
-      s.hook.current.actions.select("12:00", { close: false })
+      handle.setIncomplete(true)
     })
-    expect(s.hook.current.open).toBe(true)
+    pressEscape()
+    expect(onValueChange).not.toHaveBeenCalled()
+    expect(onCancel).toHaveBeenCalledTimes(1)
+    expect(handle.resetKey).toBe(resetBeforeIncomplete + 1)
+    expect(handle.open).toBe(false)
 
+    // 2. readOnly returning false from onCommitValue discards inputs without calling onValueChange or onCancel.
+    const onReadOnlyValueChange = vi.fn()
+    const onReadOnlyCancel = vi.fn()
+    let roHandle!: StringPickerHandle
+    const root2 = createTestRoot()
+    const renderReadOnly = (readOnly: boolean) =>
+      root2.render(
+        <StringTemporalPicker
+          defaultOpen
+          commitMode="staged"
+          dismissPolicy="commit"
+          readOnly={readOnly}
+          onValueChange={onReadOnlyValueChange}
+          onCancel={onReadOnlyCancel}
+        >
+          <TemporalPickerTrigger>Open</TemporalPickerTrigger>
+          <TemporalPickerContent>
+            <StringPickerProbe
+              onHandle={(next) => {
+                roHandle = next
+              }}
+            />
+          </TemporalPickerContent>
+        </StringTemporalPicker>,
+      )
+
+    renderReadOnly(false)
     act(() => {
-      s.hook.current.actions.select("13:00", { close: true })
+      roHandle.setDraft("16:00")
     })
-    expect(s.hook.current.open).toBe(false)
+    renderReadOnly(true)
+    const resetBeforeReadOnly = roHandle.resetKey
+    pressEscape()
+    expect(onReadOnlyValueChange).not.toHaveBeenCalled()
+    expect(onReadOnlyCancel).not.toHaveBeenCalled()
+    expect(roHandle.resetKey).toBe(resetBeforeReadOnly + 1)
+    expect(roHandle.open).toBe(false)
+
+    // 3. Valid dirty draft commits cleanly on Escape.
+    const onValidValueChange = vi.fn()
+    const onValidCancel = vi.fn()
+    let validHandle!: StringPickerHandle
+    const root3 = createTestRoot()
+    root3.render(
+      <StringTemporalPicker
+        defaultOpen
+        commitMode="staged"
+        dismissPolicy="commit"
+        onValueChange={onValidValueChange}
+        onCancel={onValidCancel}
+      >
+        <TemporalPickerTrigger>Open</TemporalPickerTrigger>
+        <TemporalPickerContent>
+          <StringPickerProbe
+            onHandle={(next) => {
+              validHandle = next
+            }}
+          />
+        </TemporalPickerContent>
+      </StringTemporalPicker>,
+    )
+    act(() => {
+      validHandle.setDraft("17:00")
+    })
+    pressEscape()
+    expect(onValidValueChange).toHaveBeenCalledExactlyOnceWith("17:00")
+    expect(validHandle.value).toBe("17:00")
+    expect(onValidCancel).not.toHaveBeenCalled()
+    expect(validHandle.open).toBe(false)
   })
 
-  it("arms controlled close before notifying (supporting flushSync), rolls back on cancel/throw, and expires via RAF or queueMicrotask without setTimeout", () => {
+  it("treats TemporalPickerClear as a strict no-op when required and discards incomplete inputs when already empty", () => {
+    // 1. Required picker: Clear is disabled by default and strictly a no-op even if enabled.
+    const onRequiredValueChange = vi.fn()
+    let requiredHandle!: StringPickerHandle
+    const requiredRoot = createTestRoot()
+    requiredRoot.render(
+      <StringTemporalPicker
+        required
+        commitMode="immediate"
+        onValueChange={onRequiredValueChange}
+      >
+        <TemporalPickerPanel>
+          <StringPickerProbe
+            initialIncomplete
+            onHandle={(next) => {
+              requiredHandle = next
+            }}
+          />
+          <TemporalPickerFooter visibility="always">
+            <TemporalPickerClear data-testid="default-clear" />
+            <TemporalPickerClear disabled={false} data-testid="force-clear" />
+          </TemporalPickerFooter>
+        </TemporalPickerPanel>
+      </StringTemporalPicker>,
+    )
+    expect(
+      requiredRoot.container.querySelector<HTMLButtonElement>(
+        '[data-testid="default-clear"]',
+      )?.disabled,
+    ).toBe(true)
+    const requiredResetBefore = requiredHandle.resetKey
+    act(() => {
+      requiredRoot.container
+        .querySelector<HTMLButtonElement>('[data-testid="force-clear"]')!
+        .click()
+    })
+    expect(requiredHandle.resetKey).toBe(requiredResetBefore)
+    expect(onRequiredValueChange).not.toHaveBeenCalled()
+    expect(requiredHandle.value).toBe("09:00")
+
+    // 2. Optional empty picker with incomplete input: Clear discards incomplete input without calling onValueChange.
+    const onEmptyValueChange = vi.fn()
+    let emptyHandle!: StringPickerHandle
+    const emptyRoot = createTestRoot()
+    emptyRoot.render(
+      <StringTemporalPicker
+        defaultValue={null}
+        commitMode="immediate"
+        onValueChange={onEmptyValueChange}
+      >
+        <TemporalPickerPanel>
+          <StringPickerProbe
+            initialIncomplete
+            onHandle={(next) => {
+              emptyHandle = next
+            }}
+          />
+          <TemporalPickerFooter visibility="always">
+            <TemporalPickerClear data-testid="default-clear" />
+            <TemporalPickerClear disabled={false} data-testid="force-clear" />
+          </TemporalPickerFooter>
+        </TemporalPickerPanel>
+      </StringTemporalPicker>,
+    )
+    expect(
+      emptyRoot.container.querySelector<HTMLButtonElement>(
+        '[data-testid="default-clear"]',
+      )?.disabled,
+    ).toBe(true)
+    const emptyResetBefore = emptyHandle.resetKey
+    act(() => {
+      emptyRoot.container
+        .querySelector<HTMLButtonElement>('[data-testid="force-clear"]')!
+        .click()
+    })
+    expect(emptyHandle.resetKey).toBe(emptyResetBefore + 1)
+    expect(onEmptyValueChange).not.toHaveBeenCalled()
+  })
+
+  it("keeps immediate setDraft(next, false) open and closes on setDraft(next, true)", () => {
+    const onValueChange = vi.fn()
+    let handle!: StringPickerHandle
+    const root = createTestRoot()
+    root.render(
+      <StringTemporalPicker
+        defaultOpen
+        commitMode="immediate"
+        onValueChange={onValueChange}
+      >
+        <TemporalPickerTrigger>Open</TemporalPickerTrigger>
+        <TemporalPickerContent>
+          <StringPickerProbe
+            onHandle={(next) => {
+              handle = next
+            }}
+          />
+        </TemporalPickerContent>
+      </StringTemporalPicker>,
+    )
+
+    expect(handle.open).toBe(true)
+    act(() => {
+      handle.setDraft("12:00", false)
+    })
+    expect(onValueChange).toHaveBeenCalledExactlyOnceWith("12:00")
+    expect(handle.value).toBe("12:00")
+    expect(handle.open).toBe(true)
+
+    act(() => {
+      handle.setDraft("13:00", true)
+    })
+    expect(onValueChange).toHaveBeenLastCalledWith("13:00")
+    expect(handle.value).toBe("13:00")
+    expect(handle.open).toBe(false)
+  })
+
+  it("arms controlled close before notifying, rolls back on cancel or throw, survives re-entrant close, and expires via RAF or queueMicrotask without setTimeout", () => {
     const queuedFrames = new Map<number, FrameRequestCallback>()
     let nextFrameId = 1
     const rafSpy = vi.fn((cb: FrameRequestCallback) => {
@@ -617,30 +721,53 @@ describe("useTemporalSession lifecycle contracts", () => {
     vi.stubGlobal("requestAnimationFrame", rafSpy)
     vi.stubGlobal("cancelAnimationFrame", cafSpy)
 
-    const s = setupSession()
-    s.hook.rerender({
-      open: true,
-      commitMode: "staged",
-      dismissPolicy: "discard",
-    })
+    const onOpenChange = vi.fn()
+    const onCancel = vi.fn()
+    let handle!: StringPickerHandle
+    const root = createTestRoot()
+    const renderControlled = (open: boolean) =>
+      root.render(
+        <div>
+          <button type="button" data-testid="outside">
+            Outside
+          </button>
+          <StringTemporalPicker
+            open={open}
+            commitMode="staged"
+            dismissPolicy="discard"
+            onOpenChange={onOpenChange}
+            onCancel={onCancel}
+          >
+            <TemporalPickerTrigger>Open</TemporalPickerTrigger>
+            <TemporalPickerContent>
+              <StringPickerProbe
+                onHandle={(next) => {
+                  handle = next
+                }}
+              />
+            </TemporalPickerContent>
+          </StringTemporalPicker>
+        </div>,
+      )
+
+    renderControlled(true)
     act(() => {
-      s.hook.current.actions.select("15:00")
+      handle.setDraft("15:00")
     })
+    queuedFrames.clear()
     setTimeoutSpy.mockClear()
     rafSpy.mockClear()
     cafSpy.mockClear()
 
-    // 1. Pending close is armed BEFORE onOpenChange runs and expires after 2 frames
+    // 1. Pending close is armed BEFORE onOpenChange runs and expires after 2 frames without setTimeout.
     let armedDuringNotify = false
-    s.onOpenChange.mockImplementationOnce(() => {
+    onOpenChange.mockImplementationOnce(() => {
       armedDuringNotify = queuedFrames.size === 1
     })
-    act(() => {
-      s.hook.current.onOverlayOpenChange(false, makeEscapeDetails())
-    })
+    pressEscape()
     expect(armedDuringNotify).toBe(true)
     expect(setTimeoutSpy).not.toHaveBeenCalled()
-    expect(s.onCancel).not.toHaveBeenCalled()
+    expect(onCancel).not.toHaveBeenCalled()
 
     const [f1Id, f1Cb] = [...queuedFrames.entries()][0]!
     queuedFrames.delete(f1Id)
@@ -648,320 +775,363 @@ describe("useTemporalSession lifecycle contracts", () => {
     expect(rafSpy).toHaveBeenCalledTimes(2)
     const secondId = [...queuedFrames.keys()][0]!
 
-    // New action cancels queued frame immediately
+    // 2. New setDraft cancels the queued expiry frame immediately.
     act(() => {
-      s.hook.current.actions.select("16:00")
+      handle.setDraft("16:00")
     })
     expect(cafSpy).toHaveBeenCalledWith(secondId)
     expect(queuedFrames.size).toBe(0)
 
-    // 2. Consumer veto rolls back armed close immediately
-    s.onOpenChange.mockImplementationOnce((_open, details) => {
+    // 3. Consumer veto (details.cancel) rolls back armed close immediately.
+    onOpenChange.mockImplementationOnce((_nextOpen, details) => {
       expect(queuedFrames.size).toBe(1)
       details.cancel()
     })
-    act(() => {
-      s.hook.current.onOverlayOpenChange(false, makeOutsidePressDetails())
-    })
+    pressEscape()
     expect(queuedFrames.size).toBe(0)
 
-    // 3. Consumer throw rolls back armed close immediately
-    s.onOpenChange.mockImplementationOnce(() => {
+    // 4. Consumer throw rolls back armed close immediately.
+    const caughtErrors: unknown[] = []
+    const onWindowError = (event: ErrorEvent) => {
+      caughtErrors.push(event.error)
+      event.preventDefault()
+    }
+    window.addEventListener("error", onWindowError)
+    onOpenChange.mockImplementationOnce(() => {
       expect(queuedFrames.size).toBe(1)
       throw new Error("consumer boom")
     })
-    expect(() =>
-      s.hook.current.onOverlayOpenChange(false, makeOutsidePressDetails()),
-    ).toThrow("consumer boom")
+    try {
+      pressEscape()
+    } finally {
+      window.removeEventListener("error", onWindowError)
+    }
+    expect(caughtErrors).toHaveLength(1)
+    expect((caughtErrors[0] as Error).message).toBe("consumer boom")
     expect(queuedFrames.size).toBe(0)
 
-    // 4. Re-entrant close isn't clobbered by outer veto
-    s.onOpenChange.mockImplementationOnce((_open, details) => {
-      s.hook.current.onOverlayOpenChange(false, makeOutsidePressDetails())
+    // 5. Re-entrant close isn't clobbered by outer details.cancel().
+    const outside = root.container.querySelector<HTMLButtonElement>(
+      '[data-testid="outside"]',
+    )!
+    const callsBeforeReentrant = onOpenChange.mock.calls.length
+    onOpenChange.mockImplementationOnce((_nextOpen, details) => {
+      outside.dispatchEvent(
+        new MouseEvent("pointerdown", {
+          bubbles: true,
+          cancelable: true,
+          button: 0,
+        }),
+      )
+      outside.dispatchEvent(
+        new MouseEvent("mousedown", {
+          bubbles: true,
+          cancelable: true,
+          button: 0,
+        }),
+      )
+      outside.dispatchEvent(
+        new MouseEvent("click", {
+          bubbles: true,
+          cancelable: true,
+          button: 0,
+        }),
+      )
       details.cancel()
     })
-    act(() => {
-      s.hook.current.onOverlayOpenChange(false, makeEscapeDetails())
-    })
+    pressEscape()
+    expect(onOpenChange).toHaveBeenCalledTimes(callsBeforeReentrant + 2)
     expect(queuedFrames.size).toBe(1)
 
-    // 5. Fallback to queueMicrotask when requestAnimationFrame is unavailable
+    // 6. Fallback to queueMicrotask when requestAnimationFrame is unavailable.
+    const nativeQueueMicrotask = globalThis.queueMicrotask.bind(globalThis)
     const queuedMicrotasks: Array<() => void> = []
     const microtaskSpy = vi.fn((cb: () => void) => {
       queuedMicrotasks.push(cb)
     })
-    vi.stubGlobal("requestAnimationFrame", undefined)
-    vi.stubGlobal("queueMicrotask", microtaskSpy)
     setTimeoutSpy.mockClear()
 
     act(() => {
-      s.hook.current.actions.select("17:00")
+      handle.setDraft("17:00")
     })
-    act(() => {
-      s.hook.current.onOverlayOpenChange(false, makeEscapeDetails())
-    })
+    vi.stubGlobal("requestAnimationFrame", undefined)
+    vi.stubGlobal("queueMicrotask", microtaskSpy)
+    try {
+      pressEscape()
+    } finally {
+      vi.stubGlobal("requestAnimationFrame", rafSpy)
+      vi.stubGlobal("queueMicrotask", nativeQueueMicrotask)
+    }
     expect(setTimeoutSpy).not.toHaveBeenCalled()
-    expect(microtaskSpy).toHaveBeenCalledTimes(1)
-    queuedMicrotasks.shift()!()
+    expect(microtaskSpy).toHaveBeenCalled()
+    while (queuedMicrotasks.length > 0) {
+      queuedMicrotasks.shift()!()
+    }
 
-    // External open: true -> false after expiration discards silently (no onCancel)
-    s.hook.rerender({
-      open: false,
-      commitMode: "staged",
-      dismissPolicy: "discard",
-    })
-    expect(s.onCancel).not.toHaveBeenCalled()
-    expect(s.onDiscardInputs).toHaveBeenCalledTimes(1)
-    expect(s.hook.current.snapshot.isDirty).toBe(false)
+    // 7. External open: true -> false after expiration discards silently without calling onCancel.
+    const resetBeforeClose = handle.resetKey
+    renderControlled(false)
+    expect(onCancel).not.toHaveBeenCalled()
+    expect(handle.resetKey).toBe(resetBeforeClose + 1)
+    expect(handle.draft).toBe("09:00")
   })
 
-  it("settles controlled dismissal synchronously when onOpenChange calls flushSync(() => setOpen(false))", () => {
+  it("settles controlled dismissal synchronously on Escape when onOpenChange calls flushSync(() => setOpen(next))", () => {
     const onCancel = vi.fn()
-    const onCommit = vi.fn()
-    let captured: UseTemporalSessionResult<string | null> | null = null
-    const contentStore = createOverlayContentStore()
-    contentStore.register()
+    const onValueChange = vi.fn()
+    let handle!: StringPickerHandle
 
     function FlushSyncHarness() {
       const [open, setOpen] = useState(true)
-      captured = useTemporalSession<string | null>({
-        open,
-        onOpenChange: (next) => {
-          flushSync(() => setOpen(next))
-        },
-        preventOpen: false,
-        closeOnSelect: true,
-        commitMode: "staged",
-        dismissPolicy: "commit",
-        onCancel,
-        committedValue: "09:00",
-        getCommittedValue: () => "09:00",
-        emptyValue: null,
-        resetValue: "09:00",
-        isEqual: Object.is,
-        isDraftValid: () => true,
-        isIncomplete: () => false,
-        onCommitValue: onCommit,
-        onDiscardInputs: NOOP,
-        contentStore,
-        popoverActionsRef: { current: null },
-      })
-      return <div data-open={String(open)} />
+      return (
+        <StringTemporalPicker
+          open={open}
+          onOpenChange={(next) => {
+            flushSync(() => setOpen(next))
+          }}
+          commitMode="staged"
+          dismissPolicy="commit"
+          onValueChange={onValueChange}
+          onCancel={onCancel}
+        >
+          <TemporalPickerTrigger>Open</TemporalPickerTrigger>
+          <TemporalPickerContent>
+            <StringPickerProbe
+              onHandle={(next) => {
+                handle = next
+              }}
+            />
+          </TemporalPickerContent>
+        </StringTemporalPicker>
+      )
     }
 
     const root = createTestRoot()
     root.render(<FlushSyncHarness />)
     act(() => {
-      captured!.actions.select("14:30")
+      handle.setDraft("14:30")
     })
-    act(() => {
-      captured!.onOverlayOpenChange(false, makeOutsidePressDetails())
-    })
-    expect(onCommit).toHaveBeenCalledExactlyOnceWith("14:30")
+    pressEscape()
+    expect(onValueChange).toHaveBeenCalledExactlyOnceWith("14:30")
     expect(onCancel).not.toHaveBeenCalled()
+    expect(handle.open).toBe(false)
   })
 
-  it("handles controlled-open explicit commit() and cancel() without double onCancel/settleDismissal and returns false on veto or incomplete", () => {
+  it("handles external TemporalPickerPanel without TemporalPickerContent explicit Cancel under dismissPolicy='commit' and explicit Apply under dismissPolicy='discard'", () => {
     const onCancel = vi.fn()
-    const onCommit = vi.fn()
-    const onDiscardInputs = vi.fn()
+    const onValueChange = vi.fn()
     const onOpenChange = vi.fn()
-    let captured: UseTemporalSessionResult<string | null> | null = null
-    let setHarnessOpen: ((next: boolean) => void) | null = null
-    let setHarnessIncomplete: ((next: boolean) => void) | null = null
-    let setHarnessDismissPolicy:
-      ((next: "discard" | "commit" | "prevent") => void) | null = null
-    let commitVeto = false
-    // Unmounted PopoverContent (external surface) exercises explicit close via
-    // onOverlayOpenChange -> schedulePendingControlledClose(details, true).
-    const contentStore = createOverlayContentStore()
-    contentStore.markMounted()
+    let handle!: StringPickerHandle
+    let setHarnessOpen!: (next: boolean) => void
+    let setHarnessDismissPolicy!: (
+      next: "discard" | "commit" | "prevent",
+    ) => void
+    let setHarnessReadOnly!: (next: boolean) => void
 
-    function ControlledExplicitHarness() {
+    function ExternalPanelHarness() {
       const [open, setOpen] = useState(true)
-      const [incomplete, setIncomplete] = useState(false)
       const [dismissPolicy, setDismissPolicy] = useState<
         "discard" | "commit" | "prevent"
       >("commit")
-      setHarnessOpen = setOpen
-      setHarnessIncomplete = setIncomplete
-      setHarnessDismissPolicy = setDismissPolicy
-      captured = useTemporalSession<string | null>({
-        open,
-        onOpenChange: (next, details) => {
-          onOpenChange(next, details)
-          flushSync(() => setOpen(next))
-        },
-        preventOpen: false,
-        closeOnSelect: true,
-        commitMode: "staged",
-        dismissPolicy,
-        onCancel,
-        committedValue: "09:00",
-        getCommittedValue: () => "09:00",
-        emptyValue: null,
-        resetValue: "09:00",
-        isEqual: Object.is,
-        isDraftValid: (v) => v !== "invalid",
-        isIncomplete: () => incomplete,
-        onCommitValue: (next) => {
-          onCommit(next)
-          return commitVeto ? false : undefined
-        },
-        onDiscardInputs,
-        contentStore,
-        popoverActionsRef: { current: null },
-      })
-      return <div data-open={String(open)} />
+      const [readOnly, setReadOnly] = useState(false)
+      useLayoutEffect(() => {
+        setHarnessOpen = setOpen
+        setHarnessDismissPolicy = setDismissPolicy
+        setHarnessReadOnly = setReadOnly
+      }, [])
+      return (
+        <StringTemporalPicker
+          open={open}
+          onOpenChange={(next, details) => {
+            onOpenChange(next, details)
+            flushSync(() => setOpen(next))
+          }}
+          commitMode="staged"
+          dismissPolicy={dismissPolicy}
+          readOnly={readOnly}
+          onValueChange={onValueChange}
+          onCancel={onCancel}
+        >
+          <TemporalPickerPanel>
+            <StringPickerProbe
+              onHandle={(next) => {
+                handle = next
+              }}
+            />
+            <TemporalPickerFooter>
+              <TemporalPickerCancel />
+              <TemporalPickerApply />
+            </TemporalPickerFooter>
+          </TemporalPickerPanel>
+        </StringTemporalPicker>
+      )
     }
 
     const root = createTestRoot()
-    root.render(<ControlledExplicitHarness />)
+    root.render(<ExternalPanelHarness />)
+    const getCancelBtn = () =>
+      root.container.querySelector<HTMLButtonElement>(
+        '[data-slot="selection-commit-cancel"]',
+      )!
+    const getApplyBtn = () =>
+      root.container.querySelector<HTMLButtonElement>(
+        '[data-slot="selection-commit-apply"]',
+      )!
 
-    // 1. Explicit cancel() while dirty with dismissPolicy="commit":
-    //    must fire onCancel once, onDiscardInputs once, never commit, and not double-settle on open: true -> false.
+    // 1. Explicit Cancel while dirty with dismissPolicy="commit":
+    //    fires onCancel once, discards inputs once, never commits, and does not double-settle.
+    const resetBeforeCancel = handle.resetKey
     act(() => {
-      captured!.actions.select("13:00")
+      handle.setDraft("13:00")
     })
     act(() => {
-      captured!.actions.cancel()
+      getCancelBtn().click()
     })
-    expect(captured!.open).toBe(false)
+    expect(handle.open).toBe(false)
     expect(onCancel).toHaveBeenCalledTimes(1)
-    expect(onDiscardInputs).toHaveBeenCalledTimes(1)
-    expect(onCommit).not.toHaveBeenCalled()
+    expect(handle.resetKey).toBe(resetBeforeCancel + 1)
+    expect(onValueChange).not.toHaveBeenCalled()
     expect(onOpenChange).toHaveBeenCalledTimes(1)
 
-    // 2. Re-open with dismissPolicy="discard"; test commit() incomplete & veto returning false.
+    // 2. Re-open with dismissPolicy="discard"; incomplete and readOnly block Apply cleanly.
     onCancel.mockClear()
-    onCommit.mockClear()
-    onDiscardInputs.mockClear()
+    onValueChange.mockClear()
     onOpenChange.mockClear()
     act(() => {
-      setHarnessDismissPolicy!("discard")
-      setHarnessOpen!(true)
+      setHarnessDismissPolicy("discard")
+      setHarnessOpen(true)
     })
     act(() => {
-      captured!.actions.select("15:00")
+      handle.setDraft("15:00")
+      handle.setIncomplete(true)
     })
+    expect(getApplyBtn().disabled).toBe(true)
+    expect(handle.open).toBe(true)
 
-    // Incomplete input makes commit() return false without closing or committing.
     act(() => {
-      setHarnessIncomplete!(true)
+      handle.setIncomplete(false)
+      setHarnessReadOnly(true)
     })
-    let commitResult = true
-    act(() => {
-      commitResult = captured!.actions.commit()
-    })
-    expect(commitResult).toBe(false)
-    expect(onCommit).not.toHaveBeenCalled()
-    expect(onOpenChange).not.toHaveBeenCalled()
-    expect(captured!.open).toBe(true)
-    expect(captured!.snapshot.value).toBe("15:00")
+    expect(getApplyBtn().disabled).toBe(true)
+    expect(handle.open).toBe(true)
 
-    // Vetoed onCommitValue returning false makes commit() return false and preserves dirty draft.
+    // 3. Allowed explicit Apply with dismissPolicy="discard":
+    //    commits once, closes, and explicit close suppresses settleDismissal/onCancel/resetKey bump.
     act(() => {
-      setHarnessIncomplete!(false)
+      setHarnessReadOnly(false)
     })
-    commitVeto = true
+    const resetBeforeApply = handle.resetKey
     act(() => {
-      commitResult = captured!.actions.commit()
+      getApplyBtn().click()
     })
-    expect(commitResult).toBe(false)
-    expect(onCommit).toHaveBeenCalledExactlyOnceWith("15:00")
-    expect(onOpenChange).not.toHaveBeenCalled()
-    expect(captured!.open).toBe(true)
-    expect(captured!.snapshot.isDirty).toBe(true)
-
-    // 3. Allowed explicit commit() with dismissPolicy="discard":
-    //    commits once, closes, and pending.explicit === true prevents settleDismissal/onCancel/onDiscardInputs.
-    onCommit.mockClear()
-    commitVeto = false
-    act(() => {
-      commitResult = captured!.actions.commit()
-    })
-    expect(commitResult).toBe(true)
-    expect(captured!.open).toBe(false)
-    expect(onCommit).toHaveBeenCalledExactlyOnceWith("15:00")
+    expect(handle.open).toBe(false)
+    expect(onValueChange).toHaveBeenCalledExactlyOnceWith("15:00")
     expect(onCancel).not.toHaveBeenCalled()
-    expect(onDiscardInputs).not.toHaveBeenCalled()
+    expect(handle.resetKey).toBe(resetBeforeApply)
     expect(onOpenChange).toHaveBeenCalledTimes(1)
   })
 
-  it("preserves re-entrant onCommitValue draft updates via transitionSeqRef across immediate select, staged commit, and dismissPolicy='commit'", () => {
-    // 1. Immediate mode select(): re-entrant select("invalid") inside onCommitValue
-    //    must not be clobbered by INACTIVE_DRAFT or closeExplicitly().
-    let sImmediateRef: ReturnType<typeof setupSession> | null = null
-    const sImmediate = setupSession(
-      {
-        onCommitValue: (next) => {
+  it("preserves re-entrant setDraft updates inside onValueChange across immediate selection, staged Apply, and dismissPolicy='commit'", () => {
+    // 1. Immediate mode: re-entrant setDraft("invalid", false) inside onValueChange
+    //    must not be clobbered by INACTIVE_DRAFT or auto-close.
+    let immediateHandle!: StringPickerHandle
+    const root1 = createTestRoot()
+    root1.render(
+      <StringTemporalPicker
+        defaultOpen
+        commitMode="immediate"
+        onValueChange={(next) => {
           if (next === "12:00") {
-            sImmediateRef!.hook.current.actions.select("invalid", {
-              close: false,
-            })
+            immediateHandle.setDraft("invalid", false)
           }
-        },
-      },
-      { commitMode: "immediate", dismissPolicy: "discard" },
+        }}
+      >
+        <TemporalPickerTrigger>Open</TemporalPickerTrigger>
+        <TemporalPickerContent>
+          <StringPickerProbe
+            onHandle={(next) => {
+              immediateHandle = next
+            }}
+          />
+        </TemporalPickerContent>
+      </StringTemporalPicker>,
     )
-    sImmediateRef = sImmediate
     act(() => {
-      sImmediate.hook.current.actions.select("12:00", { close: true })
+      immediateHandle.setDraft("12:00", true)
     })
-    expect(sImmediate.hook.current.open).toBe(true)
-    expect(sImmediate.hook.current.snapshot.value).toBe("invalid")
+    expect(immediateHandle.open).toBe(true)
+    expect(immediateHandle.draft).toBe("invalid")
 
-    // 2. Staged mode commit(): re-entrant select("18:00") inside onCommitValue
-    //    must return true while preserving the new staged draft and staying open.
-    let sStagedRef: ReturnType<typeof setupSession> | null = null
-    const sStaged = setupSession(
-      {
-        onCommitValue: (next) => {
+    // 2. Staged Apply: re-entrant setDraft("18:00") inside onValueChange
+    //    preserves the new staged draft and stays open.
+    let stagedHandle!: StringPickerHandle
+    const root2 = createTestRoot()
+    root2.render(
+      <StringTemporalPicker
+        defaultOpen
+        commitMode="staged"
+        onValueChange={(next) => {
           if (next === "14:00") {
-            sStagedRef!.hook.current.actions.select("18:00")
+            stagedHandle.setDraft("18:00")
           }
-        },
-      },
-      { commitMode: "staged", dismissPolicy: "discard" },
+        }}
+      >
+        <TemporalPickerTrigger>Open</TemporalPickerTrigger>
+        <TemporalPickerContent>
+          <StringPickerProbe
+            onHandle={(next) => {
+              stagedHandle = next
+            }}
+          />
+          <TemporalPickerFooter>
+            <TemporalPickerApply />
+          </TemporalPickerFooter>
+        </TemporalPickerContent>
+      </StringTemporalPicker>,
     )
-    sStagedRef = sStaged
     act(() => {
-      sStaged.hook.current.actions.select("14:00")
+      stagedHandle.setDraft("14:00")
     })
-    let commitOutcome = false
     act(() => {
-      commitOutcome = sStaged.hook.current.actions.commit()
+      document
+        .querySelector<HTMLButtonElement>(
+          '[data-slot="selection-commit-apply"]',
+        )!
+        .click()
     })
-    expect(commitOutcome).toBe(true)
-    expect(sStaged.hook.current.open).toBe(true)
-    expect(sStaged.hook.current.snapshot.value).toBe("18:00")
-    expect(sStaged.hook.current.snapshot.isDirty).toBe(true)
+    expect(stagedHandle.open).toBe(true)
+    expect(stagedHandle.draft).toBe("18:00")
 
-    // 3. dismissPolicy="commit" settleDismissal(): re-entrant select("19:00") inside
-    //    onCommitValue must not be cleared back to INACTIVE_DRAFT.
-    let sDismissRef: ReturnType<typeof setupSession> | null = null
-    const sDismiss = setupSession(
-      {
-        onCommitValue: (next) => {
+    // 3. dismissPolicy="commit" Escape: re-entrant setDraft("19:00") inside onValueChange
+    //    must not be cleared back to the committed value.
+    let dismissHandle!: StringPickerHandle
+    const root3 = createTestRoot()
+    root3.render(
+      <StringTemporalPicker
+        defaultOpen
+        commitMode="staged"
+        dismissPolicy="commit"
+        onValueChange={(next) => {
           if (next === "16:00") {
-            sDismissRef!.hook.current.actions.select("19:00")
+            dismissHandle.setDraft("19:00")
           }
-        },
-      },
-      { commitMode: "staged", dismissPolicy: "commit" },
+        }}
+      >
+        <TemporalPickerTrigger>Open</TemporalPickerTrigger>
+        <TemporalPickerContent>
+          <StringPickerProbe
+            onHandle={(next) => {
+              dismissHandle = next
+            }}
+          />
+        </TemporalPickerContent>
+      </StringTemporalPicker>,
     )
-    sDismissRef = sDismiss
     act(() => {
-      sDismiss.hook.current.actions.select("16:00")
+      dismissHandle.setDraft("16:00")
     })
-    act(() => {
-      sDismiss.hook.current.onOverlayOpenChange(
-        false,
-        makeOutsidePressDetails(),
-      )
-    })
-    expect(sDismiss.hook.current.snapshot.value).toBe("19:00")
-    expect(sDismiss.hook.current.snapshot.isDirty).toBe(true)
+    pressEscape()
+    expect(dismissHandle.draft).toBe("19:00")
   })
 })
 
@@ -973,7 +1143,9 @@ describe("TemporalPicker integration: discard mousedown guard, incomplete resume
 
     function Controls() {
       const { setDraft, draft } = useTemporalPicker<Time, Time | null>()
-      setDraftRef = setDraft
+      useLayoutEffect(() => {
+        setDraftRef = setDraft
+      }, [setDraft])
       return <output data-testid="draft">{draft?.toString() ?? "empty"}</output>
     }
 
@@ -1075,9 +1247,11 @@ describe("TemporalPicker integration: discard mousedown guard, incomplete resume
 
     function FieldSim() {
       const [isIncomplete, setIsIncomplete] = useState(false)
-      toggleIncomplete = setIsIncomplete
       const { setDraft, error } = useTemporalPicker<Time, Time | null>()
-      setDraftRef = setDraft
+      useLayoutEffect(() => {
+        toggleIncomplete = setIsIncomplete
+        setDraftRef = setDraft
+      }, [setDraft])
       return (
         <IncompleteFieldContext.Consumer>
           {(register) => (
@@ -1134,14 +1308,110 @@ describe("TemporalPicker integration: discard mousedown guard, incomplete resume
     expect(onValueChange).toHaveBeenCalledExactlyOnceWith(new Time(12))
   })
 
+  it("keeps useTemporalPicker() context reference stable across parent re-renders in DatePicker and TimePicker while updating TemporalPickerValue immediately on locale or hourCycle changes", () => {
+    const dateValue = new CalendarDate(2025, 6, 15)
+    const timeValue = new Time(15, 30)
+    const dateContexts: unknown[] = []
+    const timeContexts: unknown[] = []
+    let bumpParent!: () => void
+    let setDateLocale!: (locale: string) => void
+    let setTimeLocale!: (locale: string) => void
+    let setTimeHourCycle!: (hourCycle: 12 | 24) => void
+
+    function DateObserver() {
+      dateContexts.push(useTemporalPicker<CalendarDate, CalendarDate | null>())
+      return null
+    }
+
+    function TimeObserver() {
+      timeContexts.push(useTemporalPicker<Time, Time | null>())
+      return null
+    }
+
+    function Parent() {
+      const [tick, setTick] = useState(0)
+      const [dateLocale, updateDateLocale] = useState("en-US")
+      const [timeLocale, updateTimeLocale] = useState("en-US")
+      const [hourCycle, updateHourCycle] = useState<12 | 24>(12)
+      useLayoutEffect(() => {
+        bumpParent = () => setTick((n) => n + 1)
+        setDateLocale = updateDateLocale
+        setTimeLocale = updateTimeLocale
+        setTimeHourCycle = updateHourCycle
+      }, [])
+      return (
+        <div data-tick={tick}>
+          <DatePicker value={dateValue} locale={dateLocale}>
+            <DatePickerValue data-testid="date-value" />
+            <DateObserver />
+          </DatePicker>
+          <TimePicker
+            value={timeValue}
+            locale={timeLocale}
+            hourCycle={hourCycle}
+          >
+            <TimePickerValue data-testid="time-value" />
+            <TimeObserver />
+          </TimePicker>
+        </div>
+      )
+    }
+
+    const root = createTestRoot()
+    root.render(<Parent />)
+
+    const initialDateCtx = dateContexts.at(-1)
+    const initialTimeCtx = timeContexts.at(-1)
+    const getDateText = () =>
+      root.container.querySelector('[data-testid="date-value"]')?.textContent
+    const getTimeText = () =>
+      root.container.querySelector('[data-testid="time-value"]')?.textContent
+
+    expect(getDateText()).toBe("Jun 15, 2025")
+    expect(getTimeText()).toBe("3:30 PM")
+
+    // Unrelated parent re-render with stable props preserves context identity on both pickers.
+    act(() => {
+      bumpParent()
+    })
+    expect(dateContexts.at(-1)).toBe(initialDateCtx)
+    expect(timeContexts.at(-1)).toBe(initialTimeCtx)
+
+    // Changing locale immediately refreshes DatePickerValue and context reference.
+    act(() => {
+      setDateLocale("fr-FR")
+    })
+    expect(dateContexts.at(-1)).not.toBe(initialDateCtx)
+    expect(getDateText()).toBe("15 juin 2025")
+    // Unchanged sibling TimePicker keeps its context identity.
+    expect(timeContexts.at(-1)).toBe(initialTimeCtx)
+
+    // Changing hourCycle and locale immediately refreshes TimePickerValue.
+    act(() => {
+      setTimeHourCycle(24)
+    })
+    const twentyFourHourCtx = timeContexts.at(-1)
+    expect(twentyFourHourCtx).not.toBe(initialTimeCtx)
+    expect(getTimeText()).toBe("15:30")
+
+    act(() => {
+      setTimeLocale("fr-FR")
+      setTimeHourCycle(12)
+    })
+    expect(timeContexts.at(-1)).not.toBe(twentyFourHourCtx)
+    expect(getTimeText()).not.toBe("15:30")
+  })
+
   it("stabilizes committedDraft across internal re-renders while distinguishing calendars, Date timestamps, arrays vs objects, and non-comparable objects", () => {
     const observedDrafts: unknown[] = []
     let toggleIncomplete: ((flag: boolean) => void) | null = null
 
     function DraftObserver<T, D>() {
       const [isIncomplete, setIsIncomplete] = useState(false)
-      toggleIncomplete = setIsIncomplete
       const { draft } = useTemporalPicker<T, D>()
+      useLayoutEffect(() => {
+        toggleIncomplete = setIsIncomplete
+      }, [])
       observedDrafts.push(draft)
       return (
         <IncompleteFieldContext.Consumer>

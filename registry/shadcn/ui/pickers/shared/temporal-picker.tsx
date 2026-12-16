@@ -2,35 +2,25 @@
 
 import {
   cloneElement,
-  createContext,
   isValidElement,
   use,
   useCallback,
-  useEffect,
-  useId,
-  useMemo,
   useRef,
-  useState,
-  useSyncExternalStore,
   type AriaAttributes,
   type ComponentProps,
   type ComponentType,
-  type FocusEvent,
   type ReactElement,
   type ReactNode,
   type Ref,
-  type RefObject,
 } from "react"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover"
 import type { ComponentRenderFn, HTMLProps } from "@base-ui/react/types"
 import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
-import { I18nProvider } from "react-aria-components/I18nProvider"
 
 import { Button } from "@/components/ui/button"
 import {
-  Popover,
   PopoverContent,
   PopoverDescription,
   PopoverHeader,
@@ -38,18 +28,9 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import {
-  createOverlayContentStore,
-  createTriggerIds,
   InlinePanelContext,
   InlinePanelProvider,
-  PickerFormField,
-  TemporalChromeContext,
-  TemporalCommitActionsContext,
-  TemporalCommitFlagsContext,
-  TemporalCommitModeContext,
-  TemporalHostContext,
-  TemporalSlotContext,
-  usePickerFormField,
+  TemporalPicker,
   usePickerTriggerId,
   useRegisterPickerOverlayContent,
   useTemporalChrome,
@@ -57,20 +38,11 @@ import {
   useTemporalCommitFlags,
   useTemporalCommitMode,
   useTemporalHost,
-  useTemporalSession,
+  useTemporalPicker,
   useTemporalSlot,
-  type TemporalChromeState,
-  type TemporalCommitFlags,
-  type TemporalCommitMode,
-  type TemporalDismissPolicy,
-  type TemporalHostState,
-  type TemporalOpenChangeDetails,
-  type TemporalOverlayOpenDetails,
+  type TemporalPickerProps,
 } from "@/components/ui/shadcn-extended/temporal-picker-core"
-import {
-  IncompleteFieldContext,
-  normalizeTemporalSpaces,
-} from "@/components/ui/shadcn-extended/temporal-segments"
+import { normalizeTemporalSpaces } from "@/components/ui/shadcn-extended/temporal-segments"
 import {
   useIsomorphicLayoutEffect,
   useMergedRefs,
@@ -78,7 +50,8 @@ import {
 } from "@/lib/react-utils"
 import { NOOP } from "@/lib/runtime-primitives"
 
-const RETURN_TRUE = () => true
+export { TemporalPicker, useTemporalPicker, type TemporalPickerProps }
+
 const EMPTY_INLINE_RENDER_STATE: Record<string, never> = Object.freeze({})
 
 const DEFAULT_TRIGGER_BUTTON_RENDER = <Button variant="outline" />
@@ -101,7 +74,7 @@ const PICKER_PANEL_BASE_CLASS = cn(
   "[:where(:is([data-slot=drawer-content],[data-slot=sheet-content])_&)]:w-full",
 )
 const SELECTION_COMMIT_ACTION_BUTTON_CLASS =
-  "[--selection-commit-action-min:auto] any-pointer-coarse:[--selection-commit-action-min:2.75rem] data-[surface=drawer]:[--selection-commit-action-min:2.75rem] data-[surface=sheet]:[--selection-commit-action-min:2.75rem] [:where(&)]:min-h-(--selection-commit-action-min) [:where(&)]:min-w-(--selection-commit-action-min) min-h-(--picker-target,var(--selection-commit-action-min))"
+  "[--selection-commit-action-min:auto] any-pointer-coarse:[--selection-commit-action-min:2.75rem] [:where(&)]:min-h-(--selection-commit-action-min) [:where(&)]:min-w-(--selection-commit-action-min) min-h-(--picker-target,var(--selection-commit-action-min))"
 
 const ARIA_REQUIRED_ALLOWED_ROLES = new Set<string>([
   "checkbox",
@@ -187,500 +160,6 @@ function wrapPopupRenderWithStateClassName<TState>(
     }
     return <div {...nextProps} />
   }
-}
-
-export interface TemporalPickerProps<T> {
-  readonly children?: ReactNode
-  readonly id?: string
-  readonly locale?: string
-  readonly value?: T | null
-  readonly defaultValue?: T | null
-  readonly onValueChange?: (value: T | null) => void
-  readonly name?: string
-  readonly startName?: string
-  readonly endName?: string
-  readonly form?: string
-  /** Trigger of an external Drawer or Popover when the picker panel is unmounted. */
-  readonly validationFocusRef?: RefObject<HTMLElement | null>
-  readonly required?: boolean
-  readonly disabled?: boolean
-  readonly readOnly?: boolean
-  readonly open?: boolean
-  readonly defaultOpen?: boolean
-  readonly onOpenChange?: (
-    open: boolean,
-    details: TemporalOverlayOpenDetails,
-  ) => void
-  readonly commitMode?: TemporalCommitMode
-  readonly dismissPolicy?: TemporalDismissPolicy
-  readonly onDirtyDismissAttempt?: (details: TemporalOpenChangeDetails) => void
-  readonly closeOnSelect?: boolean
-  readonly onCancel?: () => void
-}
-
-interface TemporalPickerConfig<T, D> extends TemporalPickerProps<T> {
-  readonly slot: string
-  readonly toDraft: (value: T | null) => D
-  readonly resolve: (draft: D) => { value: T | null; error?: string }
-  readonly format: (value: T) => string
-  readonly serialize: (value: T | null) => string | readonly [string, string]
-}
-
-function getCalendarIdentifier(value: object): unknown {
-  if (!("calendar" in value)) return undefined
-  const { calendar } = value
-  if (
-    calendar !== null &&
-    typeof calendar === "object" &&
-    "identifier" in calendar
-  ) {
-    return calendar.identifier
-  }
-  return calendar
-}
-
-function sameDraftFieldValue(a: unknown, b: unknown): boolean {
-  if (Object.is(a, b)) return true
-  if (
-    a === null ||
-    b === null ||
-    typeof a !== "object" ||
-    typeof b !== "object"
-  ) {
-    return false
-  }
-  if (Object.getPrototypeOf(a) !== Object.getPrototypeOf(b)) return false
-  if (a instanceof Date) {
-    return b instanceof Date && Object.is(a.getTime(), b.getTime())
-  }
-  if (
-    "compare" in a &&
-    typeof a.compare === "function" &&
-    "compare" in b &&
-    typeof b.compare === "function"
-  ) {
-    return (
-      Object.is(getCalendarIdentifier(a), getCalendarIdentifier(b)) &&
-      String(a) === String(b)
-    )
-  }
-  if (Array.isArray(a)) {
-    if (!Array.isArray(b) || a.length !== b.length) return false
-    for (let i = 0; i < a.length; i += 1) {
-      if (!sameDraftFieldValue(a[i], b[i])) return false
-    }
-    return true
-  }
-  const aKeys = Object.keys(a)
-  const bKeys = Object.keys(b)
-  if (aKeys.length !== bKeys.length) return false
-  return aKeys.every(
-    (key) =>
-      Object.hasOwn(b, key) &&
-      sameDraftFieldValue(
-        (a as Record<string, unknown>)[key],
-        (b as Record<string, unknown>)[key],
-      ),
-  )
-}
-
-interface TemporalEdit<D> {
-  readonly fields: D
-  readonly pending?: readonly HTMLDivElement[]
-  readonly finish?: boolean
-}
-
-interface TemporalPickerState<T, D> {
-  readonly draft: D
-  readonly value: T | null
-  readonly setDraft: (next: D, finish?: boolean) => void
-  readonly error: string | undefined
-  readonly reportId: string | undefined
-  readonly locale: string | undefined
-  readonly disabled: boolean
-  readonly readOnly: boolean
-  readonly required: boolean
-  readonly open: boolean
-  readonly resetKey: number
-  readonly format: (value: T) => string
-  readonly slot: string
-}
-
-const TemporalContext = createContext<TemporalPickerState<
-  unknown,
-  unknown
-> | null>(null)
-
-export function useTemporalPicker<T, D>(): TemporalPickerState<T, D> {
-  const state = use(TemporalContext)
-  if (!state) throw new Error("Picker parts require their picker root.")
-  return state as TemporalPickerState<T, D>
-}
-
-// Keep the public value in its original type so changing the display zone
-// never reinterprets an instant, while staging incomplete and uncommitted edits.
-export function TemporalPicker<T, D>({
-  id,
-  slot,
-  locale,
-  value,
-  defaultValue = null,
-  onValueChange,
-  name,
-  startName,
-  endName,
-  form,
-  validationFocusRef,
-  required = false,
-  disabled = false,
-  readOnly = false,
-  open: openProp,
-  defaultOpen = false,
-  onOpenChange,
-  commitMode,
-  dismissPolicy = "discard",
-  onDirtyDismissAttempt,
-  closeOnSelect = true,
-  onCancel,
-  toDraft,
-  resolve,
-  format,
-  serialize,
-  children,
-}: TemporalPickerConfig<T, D>) {
-  const [initial] = useState(defaultValue)
-  const [local, setLocal] = useState(initial)
-  const localRef = useRef(initial)
-  const committed = value === undefined ? local : value
-
-  useIsomorphicLayoutEffect(() => {
-    localRef.current = local
-  }, [local])
-
-  const [resetKey, setResetKey] = useState(0)
-  const [pending, setPending] = useState<HTMLDivElement[]>([])
-  const [reported, setReported] = useState(false)
-  const messageId = useId()
-  const messageRef = useRef<HTMLParagraphElement>(null)
-  const triggerRef = useRef<HTMLElement | null>(null)
-  const panelRef = useRef<HTMLElement | null>(null)
-  const popoverActionsRef = useRef<PopoverPrimitive.Root.Actions | null>(null)
-  const [contentStore] = useState(createOverlayContentStore)
-  const [triggerIds] = useState(createTriggerIds)
-
-  const hasOverlay = useSyncExternalStore(
-    contentStore.subscribe,
-    contentStore.getSnapshot,
-    RETURN_TRUE,
-  )
-  useIsomorphicLayoutEffect(contentStore.markMounted, [contentStore])
-
-  const registerIncomplete = useCallback((field: HTMLDivElement) => {
-    setPending((fields) => [...fields, field])
-    return () => setPending((fields) => fields.filter((item) => item !== field))
-  }, [])
-
-  const registerFocusTarget = useCallback(
-    (role: "trigger" | "panel", node: HTMLElement | null) => {
-      const ref = role === "trigger" ? triggerRef : panelRef
-      ref.current = node
-      return () => {
-        if (ref.current === node) ref.current = null
-      }
-    },
-    [],
-  )
-
-  const discardInputs = useCallback(() => {
-    setResetKey((key) => key + 1)
-  }, [])
-
-  function equalEdits(leftEdit: TemporalEdit<D>, rightEdit: TemporalEdit<D>) {
-    if (leftEdit.pending || rightEdit.pending) return false
-    const a = leftEdit.fields
-    const b = rightEdit.fields
-    if (Object.is(a, b)) return true
-    const left = resolve(a)
-    const right = resolve(b)
-    if (left.error || right.error) return false
-    if (left.value === null || right.value === null)
-      return left.value === right.value
-    return String(serialize(left.value)) === String(serialize(right.value))
-  }
-
-  function isEditValid({
-    fields: candidate,
-    pending: candidatePending,
-  }: TemporalEdit<D>) {
-    if (candidatePending) return false
-    const result = resolve(candidate)
-    return !result.error && (!required || result.value !== null)
-  }
-
-  // Preserve stable draft object identity across internal re-renders (such as
-  // incomplete segment registration) so React Aria's field state never sees a
-  // synthetic `value` identity change and resets placeholder segments.
-  const rawCommittedDraft = toDraft(committed)
-  const [stableCommittedDraft, setStableCommittedDraft] =
-    useState(rawCommittedDraft)
-  const committedDraft = sameDraftFieldValue(
-    stableCommittedDraft,
-    rawCommittedDraft,
-  )
-    ? stableCommittedDraft
-    : rawCommittedDraft
-  if (committedDraft !== stableCommittedDraft) {
-    setStableCommittedDraft(committedDraft)
-  }
-
-  const committedEdit: TemporalEdit<D> = { fields: committedDraft }
-  const emptyEdit: TemporalEdit<D> = { fields: toDraft(null) }
-  const resetEdit: TemporalEdit<D> = { fields: toDraft(initial) }
-
-  const session = useTemporalSession<TemporalEdit<D>>({
-    open: openProp,
-    defaultOpen,
-    onOpenChange,
-    preventOpen: disabled || !hasOverlay,
-    closeOnSelect,
-    commitMode,
-    dismissPolicy,
-    onDirtyDismissAttempt,
-    onCancel,
-    committedValue: committedEdit,
-    getCommittedValue: () => ({
-      fields: toDraft(value === undefined ? localRef.current : value),
-    }),
-    emptyValue: emptyEdit,
-    resetValue: resetEdit,
-    isEqual: equalEdits,
-    isDraftValid: isEditValid,
-    isIncomplete: (currentEdit) =>
-      pending.length > 0 || Boolean(currentEdit.pending),
-    onCommitValue: ({ fields: nextDraft }) => {
-      if (disabled || readOnly) return false
-      const result = resolve(nextDraft)
-      if (result.error) return false
-      if (value === undefined) {
-        localRef.current = result.value
-        setLocal(result.value)
-      }
-      onValueChange?.(result.value)
-    },
-    onDiscardInputs: discardInputs,
-    contentStore,
-    popoverActionsRef,
-  })
-
-  const edit = session.snapshot.value
-  const draft = edit.fields
-  const incomplete = pending.length > 0 || Boolean(edit.pending)
-
-  // React Aria keeps the previous value for incomplete segments, and completing
-  // them with that same value does not emit another change. Resume the draft
-  // only when the original fields are complete and still mounted.
-  const { select } = session.actions
-  useEffect(() => {
-    if (!edit.pending || pending.length || disabled || readOnly) return
-    if (edit.pending.every((field) => field.isConnected)) {
-      select({ fields: draft }, { close: edit.finish ? undefined : false })
-    }
-  }, [edit, pending, disabled, readOnly, select, draft])
-
-  const error = incomplete ? "Complete all segments." : resolve(draft).error
-  const invalid =
-    session.snapshot.mode === "immediate"
-      ? error
-      : resolve(committedEdit.fields).error
-  const report =
-    reported && !disabled && !readOnly
-      ? (invalid ??
-        (required && committed === null ? "Choose a value." : undefined))
-      : undefined
-  const reportId = report ? messageId : undefined
-
-  const controller = usePickerFormField({
-    triggerRef: validationFocusRef ?? triggerRef,
-    panelRef,
-    onFormReset: () => {
-      if (value === undefined) {
-        localRef.current = initial
-        setLocal(initial)
-      }
-      setReported(false)
-      session.resetForForm()
-    },
-  })
-
-  function reportValidity(event: FocusEvent<HTMLInputElement>) {
-    setReported(true)
-    const panel = panelRef.current
-    const target =
-      panel?.querySelector<HTMLElement>(
-        '[role="spinbutton"]:not([aria-disabled="true"]), [tabindex="0"]:not([aria-disabled="true"]):not(:disabled), button:not(:disabled):not([tabindex="-1"])',
-      ) ??
-      panel ??
-      triggerRef.current ??
-      validationFocusRef?.current
-    target?.focus()
-    const proxy = event.currentTarget
-    // A responsive host can be absent while the form remains mounted. Wait for
-    // the alert to render and only move focus if it is still on the proxy.
-    if (proxy.matches(":focus")) {
-      requestAnimationFrame(() => {
-        if (proxy.matches(":focus")) messageRef.current?.focus()
-      })
-    }
-  }
-
-  const host = useMemo<TemporalHostState>(
-    () => ({
-      id,
-      slot,
-      triggerIds,
-      registerContent: contentStore.register,
-      registerFocusTarget,
-    }),
-    [contentStore, id, registerFocusTarget, slot, triggerIds],
-  )
-
-  const ariaInvalid = Boolean(error || report)
-  const chrome = useMemo<TemporalChromeState>(
-    () => ({
-      disabled,
-      readOnly,
-      required,
-      ariaInvalid,
-      reportId,
-    }),
-    [ariaInvalid, disabled, readOnly, reportId, required],
-  )
-
-  const { mode, canCommit, canClear, canReset } = session.snapshot
-  const locked = disabled || readOnly
-  const flags = useMemo<TemporalCommitFlags>(
-    () => ({
-      mode,
-      canCommit,
-      canClear,
-      canReset,
-      locked,
-      applyDisabled: incomplete,
-    }),
-    [canClear, canCommit, canReset, incomplete, locked, mode],
-  )
-
-  const contextError = error ?? report
-  const setDraft = useCallback(
-    (next: D, finish = false) => {
-      if (disabled || readOnly) return
-      setReported(false)
-      select(
-        pending.length ? { fields: next, pending, finish } : { fields: next },
-        { close: finish ? undefined : false },
-      )
-    },
-    [disabled, pending, readOnly, select],
-  )
-  const context = useMemo<TemporalPickerState<T, D>>(
-    () => ({
-      draft,
-      value: committed,
-      error: contextError,
-      reportId,
-      disabled,
-      required,
-      readOnly,
-      locale,
-      slot,
-      format,
-      open: session.open,
-      resetKey,
-      setDraft,
-    }),
-    [
-      committed,
-      contextError,
-      disabled,
-      draft,
-      format,
-      locale,
-      readOnly,
-      reportId,
-      required,
-      resetKey,
-      session.open,
-      setDraft,
-      slot,
-    ],
-  )
-
-  const serialized = serialize(committed)
-  const isRange = typeof serialized !== "string"
-  const commonFormProps = {
-    controller,
-    form,
-    disabled,
-    readOnly,
-    required,
-    onFocus: reportValidity,
-  }
-
-  const picker = (
-    <TemporalSlotContext value={slot}>
-      <TemporalHostContext value={host}>
-        <TemporalChromeContext value={chrome}>
-          <TemporalCommitModeContext value={mode}>
-            <TemporalCommitFlagsContext value={flags}>
-              <TemporalCommitActionsContext value={session.actions}>
-                <TemporalContext
-                  value={context as TemporalPickerState<unknown, unknown>}
-                >
-                  <Popover
-                    open={session.open && hasOverlay}
-                    onOpenChange={session.onOverlayOpenChange}
-                    actionsRef={popoverActionsRef}
-                  >
-                    <IncompleteFieldContext value={registerIncomplete}>
-                      {children}
-                    </IncompleteFieldContext>
-                    {report && !session.open && (
-                      <p
-                        ref={messageRef}
-                        tabIndex={-1}
-                        role="alert"
-                        id={messageId}
-                        className="text-sm text-destructive"
-                      >
-                        {report}
-                      </p>
-                    )}
-                    <PickerFormField
-                      {...commonFormProps}
-                      error={invalid}
-                      inheritFieldName={!isRange}
-                      name={isRange ? startName : name}
-                      value={isRange ? serialized[0] : serialized}
-                    />
-                    {isRange && (
-                      <PickerFormField
-                        {...commonFormProps}
-                        name={endName}
-                        value={serialized[1]}
-                        inheritFieldName={false}
-                      />
-                    )}
-                  </Popover>
-                </TemporalContext>
-              </TemporalCommitActionsContext>
-            </TemporalCommitFlagsContext>
-          </TemporalCommitModeContext>
-        </TemporalChromeContext>
-      </TemporalHostContext>
-    </TemporalSlotContext>
-  )
-
-  return locale ? <I18nProvider locale={locale}>{picker}</I18nProvider> : picker
 }
 
 export interface TemporalPickerTriggerProps
@@ -912,8 +391,7 @@ export function TemporalPickerPanel({
   ref,
   ...props
 }: TemporalPickerPanelProps) {
-  const { registerFocusTarget } = useTemporalHost()
-  const slot = useTemporalSlot()
+  const { registerFocusTarget, slot } = useTemporalHost()
   const chrome = useTemporalChrome()
   const panelRef = useRef<HTMLDivElement | null>(null)
   const registeredTitleIdRef = useRef<string | undefined>(undefined)
