@@ -7,14 +7,13 @@ import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest"
 import type { EdgeDirection as ConfigEdgeDirection } from "@/lib/responsive-config"
 import {
   drawerSwipeDirectionToEdge,
+  edgeToDrawerSwipeDirection,
   isDevEnvironment,
   isEdgeDirection,
   NOOP,
-  normalizeSurfaceKind,
   subscribeNoop,
   warnDevOnce,
   type EdgeDirection,
-  type SurfaceKind,
 } from "@/lib/runtime-primitives"
 
 afterEach(() => {
@@ -23,7 +22,7 @@ afterEach(() => {
 })
 
 describe("runtime-primitives", () => {
-  describe("isEdgeDirection and normalizeSurfaceKind", () => {
+  describe("isEdgeDirection and Drawer edge mapping", () => {
     it("narrows valid EdgeDirection literals and rejects non-edge values", () => {
       expectTypeOf<EdgeDirection>().toEqualTypeOf<ConfigEdgeDirection>()
       const valid: readonly EdgeDirection[] = ["bottom", "top", "left", "right"]
@@ -56,20 +55,18 @@ describe("runtime-primitives", () => {
       expect(drawerSwipeDirectionToEdge(undefined)).toBe("bottom")
     })
 
-    it("normalizes drawer and sheet surfaces verbatim and folds all other surfaces to native", () => {
-      const cases: ReadonlyArray<readonly [string, SurfaceKind]> = [
-        ["drawer", "drawer"],
-        ["sheet", "sheet"],
-        ["native", "native"],
-        ["dialog", "native"],
-        ["popover", "native"],
-        ["dropdown", "native"],
-        ["panel", "native"],
-        ["", "native"],
-      ]
-      for (const [input, expected] of cases) {
-        expect(normalizeSurfaceKind(input)).toBe(expected)
-      }
+    it("maps EdgeDirection values to Drawer swipe directions with a down fallback", () => {
+      expect(edgeToDrawerSwipeDirection("bottom")).toBe("down")
+      expect(edgeToDrawerSwipeDirection("top")).toBe("up")
+      expect(edgeToDrawerSwipeDirection("left")).toBe("left")
+      expect(edgeToDrawerSwipeDirection("right")).toBe("right")
+      expect(edgeToDrawerSwipeDirection(undefined)).toBe("down")
+      expect(
+        edgeToDrawerSwipeDirection("center" as unknown as EdgeDirection),
+      ).toBe("down")
+      expect(
+        edgeToDrawerSwipeDirection("__proto__" as unknown as EdgeDirection),
+      ).toBe("down")
     })
   })
 

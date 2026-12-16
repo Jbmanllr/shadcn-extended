@@ -7,7 +7,7 @@
       "name": "adaptive-handle",
       "type": "registry:lib",
       "title": "Adaptive Overlay Handle",
-      "description": "Opt-in detached multi-trigger overlay handle store (createAdaptiveOverlayHandle) with O(1) slice-isolated subscriptions, lazy per-Surface primitive handle caching, and shallow-equivalent payload updates.",
+      "description": "Opt-in detached multi-trigger overlay handle store (createAdaptiveOverlayHandle) with O(1) slice-isolated subscriptions and shallow-equivalent payload updates.",
       "dependencies": [],
       "registryDependencies": [
         "Jbmanllr/shadcn-extended/runtime-primitives"
@@ -203,36 +203,10 @@
       }
     },
     {
-      "name": "overlay-surface-contract",
-      "type": "registry:lib",
-      "title": "Overlay Surface Contract",
-      "description": "Style-agnostic shared overlay contract: synthetic Base UI ChangeEventDetails factory, structural handle interfaces (0 B adaptive-handle when omitted), Drawer swipe-direction mapping, and finalFocus target resolution.",
-      "dependencies": [],
-      "registryDependencies": [
-        "Jbmanllr/shadcn-extended/runtime-primitives"
-      ],
-      "files": [
-        {
-          "path": "registry/core/lib/overlay/overlay-surface-contract.ts",
-          "type": "registry:lib",
-          "target": "@lib/overlay-surface-contract.ts"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "overlay"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Pure RSC-safe TypeScript contract defining `createOverlayChangeEventDetails`, structural `AdaptiveOverlayHandleLike` interfaces (`0 B` `adaptive-handle` when omitted), `edgeToDrawerSwipeDirection`, and `resolveOverlayFinalFocusTarget`.",
-      "meta": {
-        "base": "base",
-        "tier": 1
-      }
-    },
-    {
       "name": "react-utils",
       "type": "registry:lib",
       "title": "React Ref & Layout Effect Utilities",
-      "description": "Zero-dependency React 19 ref, layout-effect, custom-render DOM ID sync, title-registry store, slot-registration store, and required-context utility module (mergeRefs, useMergedRefs, useIsomorphicLayoutEffect, getRenderElementId, useSyncedRenderElementId, useTitleRegistryStore, useTitleRegistrySelector, useSlotRegistrationStore, useSlotPresence, useRequiredContext).",
+      "description": "Zero-dependency React 19 ref, layout-effect, custom-render DOM ID sync, and required-context utility module (mergeRefs, useMergedRefs, useIsomorphicLayoutEffect, getRenderElementId, useSyncedRenderElementId, useRequiredContext).",
       "dependencies": [],
       "registryDependencies": [],
       "files": [
@@ -330,7 +304,7 @@
       "name": "runtime-primitives",
       "type": "registry:lib",
       "title": "Runtime Primitives",
-      "description": "Zero-dependency pure RSC-safe runtime leaf exporting EdgeDirection, DrawerSwipeDirection, bidirectional Drawer edge mapping, SurfaceKind, isEdgeDirection, normalizeSurfaceKind, bundler-foldable isDevEnvironment, bounded warnDevOnce, NOOP, and subscribeNoop.",
+      "description": "Zero-dependency pure RSC-safe runtime leaf exporting EdgeDirection, DrawerSwipeDirection, bidirectional Drawer edge mapping, isEdgeDirection, bundler-foldable isDevEnvironment, bounded warnDevOnce, NOOP, and subscribeNoop.",
       "dependencies": [],
       "registryDependencies": [],
       "files": [
@@ -357,7 +331,6 @@
       "description": "Hardened two-phase S1 Surface Swap controller hook with composable getRootProps/getTriggerProps/getContentProps, generation-guarded onOpenChangeComplete deduplication/synthesis, departing focus-manager suppression, synchronous details.isCanceled vetoes, swap-stable actionsRef proxy, and zero-prop 0 B opt-in createAdaptiveOverlayHandle consumption.",
       "dependencies": [],
       "registryDependencies": [
-        "Jbmanllr/shadcn-extended/overlay-surface-contract",
         "Jbmanllr/shadcn-extended/react-utils",
         "Jbmanllr/shadcn-extended/runtime-primitives",
         "Jbmanllr/shadcn-extended/responsive-engine",
@@ -578,7 +551,7 @@
         "hooks",
         "overlay"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `useOverlayOutsideDismiss` and `registerOverlayOutsideDismiss` for composing `modal=\"trap-focus\"` overlays over unmodified stock `Dialog`, `Sheet`, and `Drawer` primitives with zero full-document portal scans.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `useOverlayOutsideDismiss` (returning a stable callback ref for portaled and iframe popups) for composing `modal=\"trap-focus\"` overlays over unmodified stock `Dialog`, `Sheet`, and `Drawer` primitives with zero full-document portal scans.",
       "meta": {
         "base": "base",
         "tier": 1
@@ -597,11 +570,6 @@
         "Jbmanllr/shadcn-extended/input-capability-context"
       ],
       "files": [
-        {
-          "path": "registry/core/lib/runtime/responsive-config-context.ts",
-          "type": "registry:lib",
-          "target": "@lib/responsive-config-context.ts"
-        },
         {
           "path": "registry/core/hooks/use-responsive-surface.ts",
           "type": "registry:hook"
@@ -1485,6 +1453,11 @@
           "path": "registry/shadcn/ui/pickers/facets/faceted-filter-navigator.ts",
           "type": "registry:ui",
           "target": "@ui/shadcn-extended/faceted-filter-navigator.ts"
+        },
+        {
+          "path": "registry/shadcn/ui/pickers/facets/faceted-filter-stores.ts",
+          "type": "registry:ui",
+          "target": "@ui/shadcn-extended/faceted-filter-stores.ts"
         },
         {
           "path": "registry/shadcn/ui/pickers/facets/faceted-filter-core.tsx",

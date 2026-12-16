@@ -71,9 +71,11 @@ import {
   useIsomorphicLayoutEffect,
 } from "@/lib/react-utils"
 import type { EdgeDirection } from "@/lib/responsive-config"
-import { useResponsiveConfig } from "@/lib/responsive-config-context"
 import { isDevEnvironment, warnDevOnce } from "@/lib/responsive-engine"
-import { useCompiledBreakpointValue } from "@/hooks/use-responsive-surface"
+import {
+  useCompiledBreakpointValue,
+  useResponsiveBreakpointConfig,
+} from "@/hooks/use-responsive-surface"
 import {
   isWindowScrollContainer,
   resolveScrollContainer,
@@ -1328,7 +1330,7 @@ export function useBarRuntime({
   id: idProp,
   parentOffsets,
 }: UseBarRuntimeOptions): UseBarRuntimeReturn {
-  const responsiveConfig = useResponsiveConfig()
+  const breakpointConfig = useResponsiveBreakpointConfig()
   const reactId = useId()
   const [registeredBarId, setRegisteredBarId] = useState<string | null>(null)
   const defaultBarId = resolveDefaultBarId(idProp, reactId)
@@ -1360,11 +1362,12 @@ export function useBarRuntime({
           scrollBehavior,
           keyboardBehavior,
         },
-        responsiveConfig,
+        breakpointConfig,
       ),
     [
       behavior,
       border,
+      breakpointConfig,
       chrome,
       density,
       edge,
@@ -1375,14 +1378,13 @@ export function useBarRuntime({
       keyboardBehavior,
       preset,
       railMode,
-      responsiveConfig,
       scrollBehavior,
       shadow,
       visibility,
     ],
   )
 
-  const tier = useCompiledBreakpointValue(compiledTable)
+  const tier = useCompiledBreakpointValue(compiledTable, { breakpointConfig })
   const isWindowContainer = isWindowScrollContainer(container)
   const isCustomScrollContainer = !isWindowContainer
   const safeArea = useMemo(

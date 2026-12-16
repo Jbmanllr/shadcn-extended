@@ -170,14 +170,17 @@ describe("Brick 1 SSR semantics (<Adaptive>, <ByInput>, useBreakpointValue)", ()
     const validAdaptive = <Adaptive base={<span>A</span>} md={null} />
     const validAdaptiveWithOverlay = (
       <Adaptive
-        overlay={{ swapPhase: "idle" }}
+        overlay={{
+          renderBranch: (tier, branches) =>
+            tier !== null ? (branches[tier] ?? null) : null,
+        }}
         base={<span>A</span>}
         md={<span>B</span>}
       />
     )
     const validSurface = (
       <Adaptive.Surface
-        overlay={{ swapPhase: "idle", surface: "dropdown" }}
+        overlay={{ surface: "dropdown" }}
         drawer={<span>Drawer</span>}
         fallback={<span>Menu</span>}
       />
@@ -185,7 +188,7 @@ describe("Brick 1 SSR semantics (<Adaptive>, <ByInput>, useBreakpointValue)", ()
     void (
       <Adaptive.Surface
         // @ts-expect-error Surface requires the controller's committed Surface
-        overlay={{ swapPhase: "idle" }}
+        overlay={{}}
         drawer={<span />}
         fallback={<span />}
       />
@@ -193,18 +196,15 @@ describe("Brick 1 SSR semantics (<Adaptive>, <ByInput>, useBreakpointValue)", ()
     void (
       (
         // @ts-expect-error Surface requires a live fallback when the Drawer is inactive
-        <Adaptive.Surface
-          overlay={{ swapPhase: "idle", surface: "drawer" }}
-          drawer={<span />}
-        />
+        <Adaptive.Surface overlay={{ surface: "drawer" }} drawer={<span />} />
       )
     )
     const validByInput = <ByInput fine={<span>F</span>} coarse={null} />
 
     void (
       <Adaptive
-        // @ts-expect-error Adaptive rejects invalid overlay.swapPhase literal
-        overlay={{ swapPhase: "bogus" }}
+        // @ts-expect-error Adaptive requires overlay.renderBranch
+        overlay={{}}
         base={<span>A</span>}
         md={<span>B</span>}
       />

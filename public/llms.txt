@@ -56,7 +56,7 @@
 - [Navbar](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/navbar.mdx): Unified 4-edge responsive navigation bar (top, bottom, left, right) with 6 presets, effective-edge TypeScript narrowing, Breakpoint x Scroll x Threshold x Direction x Scroll Landmark axis resolution, iOS 26 minimizable bottom pills, toggleable disclosure with detached cross-bar createNavbarHandle(), 4-edge dual-scope NavbarAccessory, virtual-keyboard handling (use-virtual-keyboard), double-layer opacity-only backdrop, Bar Item Display, static landmark deduplication, 2D Nav Indicator, Safari 26 post-transition hiding, and Retraction Lock coordination. (`navbar`)
 - [Scroll Progress](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/scroll-progress.mdx): Composable zero-re-render scroll progress primitives built on use-scroll-state with 4-edge linear bars (top, bottom, left, right), clockwise SVG rings, multi-segment stepped tracks, and live tabular percentage readouts. (`scroll-progress`)
 
-## Tier 1 Registry Catalog (56 Items)
+## Tier 1 Registry Catalog (55 Items)
 
 ### Public UI Components (`registry:ui`)
 
@@ -116,18 +116,17 @@
 
 ### Internal Tier 1 Foundation
 
-- `adaptive-handle` (`registry:lib`): Opt-in detached multi-trigger overlay handle store (createAdaptiveOverlayHandle) with O(1) slice-isolated subscriptions, lazy per-Surface primitive handle caching, and shallow-equivalent payload updates.
+- `adaptive-handle` (`registry:lib`): Opt-in detached multi-trigger overlay handle store (createAdaptiveOverlayHandle) with O(1) slice-isolated subscriptions and shallow-equivalent payload updates.
 - `dom-utils` (`registry:lib`): Zero-dependency pure RSC-safe DOM utility leaf exporting parameterized isEditableEventTarget, isEditableKeyboardEvent (with Shadow DOM composedPath walk), isImeComposingEvent, isNavLinkActivation and SSR-safe isRtlElement.
 - `input-capability-context` (`registry:lib`): Zero-dependency leaf React context exporting InputCapabilityContext and default ssrInputCapability ('fine') to decouple ResponsiveProvider from use-input-capability.
 - `media-query-store` (`registry:lib`): Client-only singleton matchMedia listener deduplication store with reference-counted subscribe/teardown and zero server-side mutable state.
 - `overflow-list` (`registry:ui`): Internal shared width observation, dropdown links and focus handoff for navigation and breadcrumb lists.
 - `overflow-measurement` (`registry:lib`): Shared width measurement and contiguous range fitting for navigation and breadcrumb rows.
-- `overlay-surface-contract` (`registry:lib`): Style-agnostic shared overlay contract: synthetic Base UI ChangeEventDetails factory, structural handle interfaces (0 B adaptive-handle when omitted), Drawer swipe-direction mapping, and finalFocus target resolution.
-- `react-utils` (`registry:lib`): Zero-dependency React 19 ref, layout-effect, custom-render DOM ID sync, title-registry store, slot-registration store, and required-context utility module (mergeRefs, useMergedRefs, useIsomorphicLayoutEffect, getRenderElementId, useSyncedRenderElementId, useTitleRegistryStore, useTitleRegistrySelector, useSlotRegistrationStore, useSlotPresence, useRequiredContext).
+- `react-utils` (`registry:lib`): Zero-dependency React 19 ref, layout-effect, custom-render DOM ID sync, and required-context utility module (mergeRefs, useMergedRefs, useIsomorphicLayoutEffect, getRenderElementId, useSyncedRenderElementId, useRequiredContext).
 - `responsive-config` (`registry:lib`): Zero-dependency, RSC-safe editable configuration file for Tailwind CSS v4 breakpoints, default responsive threshold, default Drawer/Sheet Edge Directions, and SSR Breakpoint / Input Capability defaults.
 - `responsive-engine` (`registry:lib`): Zero-npm-dependency pure TypeScript Breakpoint Resolution Cascade engine, bijective Edge Direction mapper, and editable responsive configuration for shadcn-extended Base UI components.
 - `roving-core` (`registry:lib`): Zero-dependency pure RSC-safe roving focus foundation exporting ActiveOptionStore (with microtask-batched sync), 1D resolveLinearRovingIndex (with pageStep and loop), and cached Intl.Collator NFC createTextTypeaheadMatcher.
-- `runtime-primitives` (`registry:lib`): Zero-dependency pure RSC-safe runtime leaf exporting EdgeDirection, DrawerSwipeDirection, bidirectional Drawer edge mapping, SurfaceKind, isEdgeDirection, normalizeSurfaceKind, bundler-foldable isDevEnvironment, bounded warnDevOnce, NOOP, and subscribeNoop.
+- `runtime-primitives` (`registry:lib`): Zero-dependency pure RSC-safe runtime leaf exporting EdgeDirection, DrawerSwipeDirection, bidirectional Drawer edge mapping, isEdgeDirection, bundler-foldable isDevEnvironment, bounded warnDevOnce, NOOP, and subscribeNoop.
 
 ## Tier 2 Registry Catalog (26 Items)
 
@@ -169,7 +168,7 @@
 - `temporal-segments` (`registry:ui`): Internal date and time segments within a stock InputGroup.
 - `time-picker-base` (`registry:ui`): Shared segmented time field and selectable list or grid of local times.
 
-## Tier 3 Registry Catalog (9 Items — 91 Registry Items · 28 Public UI Components · 13 Public Hooks · 2 Opt-in Functional Styles · 28 Runnable Demos Total)
+## Tier 3 Registry Catalog (9 Items — 90 Registry Items · 28 Public UI Components · 13 Public Hooks · 2 Opt-in Functional Styles · 28 Runnable Demos Total)
 
 ### Public UI Components (`registry:ui`)
 

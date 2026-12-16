@@ -62,8 +62,6 @@ export interface AdaptiveOverlayHandle<Payload = unknown> {
   subscribeTriggerMeta(listener: () => void): () => void
   getTriggerMetaSnapshot(): AdaptiveOverlayHandleTriggerMetaSnapshot<Payload>
   getServerTriggerMetaSnapshot(): AdaptiveOverlayHandleTriggerMetaSnapshot<Payload>
-  /** Lazily caches a per-Surface primitive handle so this module stays free of static Base UI imports. */
-  getPrimitiveHandle<THandle>(key: string, factory: () => THandle): THandle
   setActiveSurface(surface: string | null, edge?: EdgeDirection | null): void
   syncState(
     next: Partial<
@@ -207,7 +205,6 @@ export function createAdaptiveOverlayHandle<
   const surfaceListeners = new Set<() => void>()
   const stateListeners = new Set<() => void>()
   const triggerMetaListeners = new Set<() => void>()
-  const primitiveHandles = new Map<string, unknown>()
   const triggers = new Map<string, AdaptiveOverlayTriggerEntry<Payload>>()
   const attachedRoots: AdaptiveOverlayHandleRootBridge<Payload>[] = []
   let pendingOpenIntent: AdaptiveOverlayPendingOpenIntent<Payload> | undefined
@@ -434,17 +431,6 @@ export function createAdaptiveOverlayHandle<
 
     getServerTriggerMetaSnapshot(): AdaptiveOverlayHandleTriggerMetaSnapshot<Payload> {
       return serverTriggerMetaSnapshot
-    },
-
-    getPrimitiveHandle<THandle>(key: string, factory: () => THandle): THandle {
-      if (primitiveHandles.has(key)) {
-        return primitiveHandles.get(key) as THandle
-      }
-      const created = factory()
-      if (created !== undefined) {
-        primitiveHandles.set(key, created)
-      }
-      return created
     },
 
     setActiveSurface(

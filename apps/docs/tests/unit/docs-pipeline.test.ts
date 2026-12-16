@@ -695,7 +695,7 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
   })
 
   it("throws build-time errors on missing preview demos, missing component sources, invalid install targets, and invalid related slugs while allowing standalone hooks", async () => {
-    expect(CATALOG_ITEMS).toHaveLength(91)
+    expect(CATALOG_ITEMS).toHaveLength(90)
     expect(Object.keys(CATALOG_COMPONENTS_BY_NAME)).toHaveLength(28)
 
     const plugin = remarkExpandMdx({

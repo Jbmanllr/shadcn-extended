@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, createElement } from "react"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
 import {
@@ -21,7 +21,6 @@ describe("<Adaptive overlay={overlay} /> auto-triggered 2-phase S1 withdrawal", 
     interface BranchSnapshot {
       readonly branch: "base" | "sm" | "lg"
       readonly swapPhase: "idle" | "withdrawing"
-      readonly hostGeneration: number
       readonly finalFocusIsFalse: boolean
       readonly swappedAttr: "" | undefined
     }
@@ -38,7 +37,6 @@ describe("<Adaptive overlay={overlay} /> auto-triggered 2-phase S1 withdrawal", 
       snapshots.push({
         branch,
         swapPhase: overlay.swapPhase,
-        hostGeneration: overlay.hostGeneration,
         finalFocusIsFalse: overlay.content.finalFocus === false,
         swappedAttr: overlay.content["data-adaptive-swapped"],
       })
@@ -65,39 +63,40 @@ describe("<Adaptive overlay={overlay} /> auto-triggered 2-phase S1 withdrawal", 
     root.render(createElement(Harness))
 
     expect(root.container.textContent).toBe("base")
-    expect(latestOverlay.hostGeneration).toBe(0)
     expect(latestOverlay.swapPhase).toBe("idle")
+    expect(latestOverlay.content["data-adaptive-swapped"]).toBeUndefined()
+    const initialRoot = latestOverlay.root
 
-    // Idle-closed resize (base -> sm -> base): swaps immediately without withdrawal or hostGeneration bump
+    // Idle-closed resize (base -> sm -> base): swaps immediately without withdrawal or host invalidation
     act(() => {
       media.setWidth(700)
     })
     expect(root.container.textContent).toBe("sm")
-    expect(latestOverlay.hostGeneration).toBe(0)
+    expect(latestOverlay.content["data-adaptive-swapped"]).toBeUndefined()
     expect(snapshots.every((s) => !s.finalFocusIsFalse)).toBe(true)
 
     act(() => {
       media.setWidth(400)
     })
     expect(root.container.textContent).toBe("base")
-    expect(latestOverlay.hostGeneration).toBe(0)
 
     act(() => {
       latestOverlay.setOpen(true)
     })
+    // Pre-idle-resize root still belongs to the same host and completes open
     act(() => {
-      latestOverlay.root.onOpenChangeComplete(true)
+      initialRoot.onOpenChangeComplete(true)
     })
     expect(completions).toEqual([true])
+    const baseOpenRoot = latestOverlay.root
 
     // 1. Live open swap base (400px) -> sm (700px):
-    // must withdraw departing `base` with finalFocus=false BEFORE mounting `sm` with hostGeneration=1 & data-adaptive-swapped
+    // must withdraw departing `base` with finalFocus=false BEFORE mounting `sm` with data-adaptive-swapped
     snapshots.length = 0
     act(() => {
       media.setWidth(700)
     })
     expect(root.container.textContent).toBe("sm")
-    expect(latestOverlay.hostGeneration).toBe(1)
     expect(latestOverlay.swapPhase).toBe("idle")
     expect(latestOverlay.content["data-adaptive-swapped"]).toBe("")
     expect(latestOverlay.content.finalFocus).not.toBe(false)
@@ -106,15 +105,13 @@ describe("<Adaptive overlay={overlay} /> auto-triggered 2-phase S1 withdrawal", 
       (s) =>
         s.branch === "base" &&
         s.swapPhase === "withdrawing" &&
-        s.finalFocusIsFalse &&
-        s.hostGeneration === 0,
+        s.finalFocusIsFalse,
     )
     const smArrivalIdx = snapshots.findIndex(
       (s) =>
         s.branch === "sm" &&
         s.swapPhase === "idle" &&
         !s.finalFocusIsFalse &&
-        s.hostGeneration === 1 &&
         s.swappedAttr === "",
     )
     expect(baseWithdrawalIdx).toBeGreaterThanOrEqual(0)
@@ -132,17 +129,16 @@ describe("<Adaptive overlay={overlay} /> auto-triggered 2-phase S1 withdrawal", 
       media.setWidth(800)
     })
     expect(root.container.textContent).toBe("sm")
-    expect(latestOverlay.hostGeneration).toBe(1)
     expect(latestOverlay.swapPhase).toBe("idle")
     expect(snapshots).toEqual([])
+    const smOpenRoot = latestOverlay.root
 
-    // 3. Live open swap sm (800px) -> lg (1100px): full 2-phase S1 withdrawal -> hostGeneration=2
+    // 3. Live open swap sm (800px) -> lg (1100px): full 2-phase S1 withdrawal
     snapshots.length = 0
     act(() => {
       media.setWidth(1100)
     })
     expect(root.container.textContent).toBe("lg")
-    expect(latestOverlay.hostGeneration).toBe(2)
     expect(latestOverlay.swapPhase).toBe("idle")
     expect(latestOverlay.content["data-adaptive-swapped"]).toBe("")
 
@@ -150,33 +146,35 @@ describe("<Adaptive overlay={overlay} /> auto-triggered 2-phase S1 withdrawal", 
       (s) =>
         s.branch === "sm" &&
         s.swapPhase === "withdrawing" &&
-        s.finalFocusIsFalse &&
-        s.hostGeneration === 1,
+        s.finalFocusIsFalse,
     )
     const lgArrivalIdx = snapshots.findIndex(
       (s) =>
         s.branch === "lg" &&
         s.swapPhase === "idle" &&
         !s.finalFocusIsFalse &&
-        s.hostGeneration === 2 &&
         s.swappedAttr === "",
     )
     expect(smWithdrawalIdx).toBeGreaterThanOrEqual(0)
     expect(lgArrivalIdx).toBeGreaterThan(smWithdrawalIdx)
 
-    // 4. Mid-exit swap: start closing on lg (no onOpenChangeComplete(false) yet), then resize to base
+    // 4. Mid-exit swap: start closing on lg (no onOpenChangeComplete(false) yet), verify stale departing roots are ignored, then resize to base
     act(() => {
       latestOverlay.setOpen(false)
     })
     expect(latestOverlay.open).toBe(false)
+    act(() => {
+      baseOpenRoot.onOpenChangeComplete(false)
+      smOpenRoot.onOpenChangeComplete(false)
+    })
     expect(completions).toEqual([true])
 
+    const departingLgRoot = latestOverlay.root
     snapshots.length = 0
     act(() => {
       media.setWidth(400)
     })
     expect(root.container.textContent).toBe("base")
-    expect(latestOverlay.hostGeneration).toBe(3)
     expect(latestOverlay.swapPhase).toBe("idle")
     expect(latestOverlay.content["data-adaptive-swapped"]).toBeUndefined()
     expect(
@@ -184,10 +182,85 @@ describe("<Adaptive overlay={overlay} /> auto-triggered 2-phase S1 withdrawal", 
         (s) =>
           s.branch === "lg" &&
           s.swapPhase === "withdrawing" &&
-          s.finalFocusIsFalse &&
-          s.hostGeneration === 2,
+          s.finalFocusIsFalse,
       ),
     ).toBe(true)
     expect(completions).toEqual([true, false])
+
+    // Reopening ignores stale pre-swap departing lg root completions
+    act(() => {
+      latestOverlay.setOpen(true)
+    })
+    act(() => {
+      departingLgRoot.onOpenChangeComplete(true)
+    })
+    expect(completions).toEqual([true, false])
+    act(() => {
+      latestOverlay.root.onOpenChangeComplete(true)
+    })
+    expect(completions).toEqual([true, false, true])
+  })
+
+  it("mounts in a single render without double-render churn for explicit responsive, needsSurfaceIdentity, and multi-<Adaptive> siblings", () => {
+    const media = installMediaQueries()
+    media.setWidth(400)
+    const root = createTestRoot()
+    let explicitRenders = 0
+
+    function ExplicitResponsiveHarness() {
+      explicitRenders += 1
+      const overlay = useAdaptiveOverlay({
+        nativeSurface: "dialog",
+        responsive: { base: "drawer", md: "dialog" },
+      })
+      return (
+        <>
+          <Adaptive
+            overlay={overlay}
+            base={<span>drawer-branch</span>}
+            md={<span>dialog-branch</span>}
+          />
+          <Adaptive
+            overlay={overlay}
+            base={<span>drawer-footer</span>}
+            md={<span>dialog-footer</span>}
+          />
+        </>
+      )
+    }
+
+    root.render(createElement(ExplicitResponsiveHarness))
+    expect(root.container.textContent).toBe("drawer-branchdrawer-footer")
+    expect(explicitRenders).toBe(1)
+
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    let surfaceIdentityRenders = 0
+    function SurfaceIdentityHarness() {
+      surfaceIdentityRenders += 1
+      const overlay = useAdaptiveOverlay({
+        nativeSurface: "identity-probe",
+        modal: { drawer: true, "identity-probe": "trap-focus" },
+      })
+      return (
+        <Adaptive
+          overlay={overlay}
+          base={<span>probe-base</span>}
+          md={<span>probe-md</span>}
+        />
+      )
+    }
+
+    const identityRoot = createTestRoot()
+    try {
+      identityRoot.render(createElement(SurfaceIdentityHarness))
+      expect(identityRoot.container.textContent).toBe("probe-base")
+      expect(surfaceIdentityRenders).toBe(1)
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining("Pass responsive to useAdaptiveOverlay"),
+      )
+    } finally {
+      warnSpy.mockRestore()
+    }
   })
 })

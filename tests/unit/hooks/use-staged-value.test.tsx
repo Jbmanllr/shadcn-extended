@@ -9,7 +9,7 @@ import {
   type UseStagedValueOptions,
   type UseStagedValueResult,
 } from "@/hooks/use-staged-value"
-import { createOverlayChangeEventDetails } from "@/lib/overlay-surface-contract"
+import { createCancelableChangeDetails } from "@/lib/react-utils"
 import { createTestRoot, renderHook } from "../../setup/react-client"
 
 function mountStagedValue<T>(
@@ -480,7 +480,10 @@ describe("useStagedValue — bindOverlay() & SSR", () => {
     act(() =>
       hook.current.root.onOpenChange(
         true,
-        createOverlayChangeEventDetails({ reason: "trigger-press" }),
+        createCancelableChangeDetails({
+          reason: "trigger-press",
+          event: new Event("change"),
+        }),
       ),
     )
     expect(hook.current.open).toBe(true)

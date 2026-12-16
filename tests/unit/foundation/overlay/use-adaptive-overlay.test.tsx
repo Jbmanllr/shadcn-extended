@@ -30,9 +30,15 @@ import {
   type AdaptiveOverlayChangeEventDetails,
   type AdaptiveOverlayPrimitiveActions,
   type UseAdaptiveOverlayOptions,
+  type UseAdaptiveOverlayResult,
 } from "@/hooks/use-adaptive-overlay"
+import { useOverlayOutsideDismiss } from "@/hooks/use-overlay-outside-dismiss"
 import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
-import { createOverlayChangeEventDetails } from "@/lib/overlay-surface-contract"
+import {
+  isConnectedOverlayHTMLElement,
+  resolveOverlayFinalFocusTarget,
+} from "@/lib/overlay-focus"
+import { createCancelableChangeDetails } from "@/lib/react-utils"
 import * as responsiveEngine from "@/lib/responsive-engine"
 import { installMediaQueries } from "../../../setup/media-queries"
 import { createTestRoot, renderHook } from "../../../setup/react-client"
@@ -159,7 +165,7 @@ describe("useAdaptiveOverlay", () => {
     expect(controlledOnChange).toHaveBeenCalledTimes(1)
   })
 
-  it("deduplicates open-swap completions, synthesizes exact 1 close completion on mid-exit swap, and preserves hostGeneration on same-surface edge morphs", () => {
+  it("deduplicates open-swap completions, synthesizes exact 1 close completion on mid-exit swap, ignores stale pre-swap roots, and keeps same-surface edge morph roots active", () => {
     const completions: boolean[] = []
     const hook = mountOverlayHook({
       nativeSurface: "dialog",
@@ -175,28 +181,29 @@ describe("useAdaptiveOverlay", () => {
 
     expect(hook.current.surface).toBe("drawer")
     expect(hook.current.edge).toBe("bottom")
-    expect(hook.current.hostGeneration).toBe(0)
+    expect(hook.current.content["data-adaptive-swapped"]).toBeUndefined()
 
     act(() => {
       hook.current.setOpen(true)
     })
-    act(() => {
-      hook.current.getRootProps().onOpenChangeComplete(true)
-    })
-    expect(completions).toEqual([true])
+    const preMorphRoot = hook.current.getRootProps()
 
-    // Same-surface edge morph (drawer-bottom -> drawer-right): hostGeneration stays 0, no swappedEntry
+    // Same-surface edge morph (drawer-bottom -> drawer-right): stays same host (no swapped entry, pre-morph root still accepted)
     act(() => media.setWidth(700)) // sm (>= 40rem = 640px)
     expect(hook.current.surface).toBe("drawer")
     expect(hook.current.edge).toBe("right")
-    expect(hook.current.hostGeneration).toBe(0)
-    expect(hook.current.isSwappedEntry).toBe(false)
+    expect(hook.current.content["data-adaptive-swapped"]).toBeUndefined()
+    act(() => {
+      preMorphRoot.onOpenChangeComplete(true)
+    })
+    expect(completions).toEqual([true])
 
-    // Live Surface Swap (drawer -> dialog): hostGeneration increments, swappedEntry stamped, duplicate complete(true) dropped
+    const preSwapDrawerRoot = hook.current.getRootProps()
+
+    // Live Surface Swap (drawer -> dialog): stamps data-adaptive-swapped and drops duplicate complete(true)
     act(() => media.setWidth(900)) // md (>= 48rem = 768px)
     expect(hook.current.surface).toBe("dialog")
-    expect(hook.current.hostGeneration).toBe(1)
-    expect(hook.current.isSwappedEntry).toBe(true)
+    expect(hook.current.content["data-adaptive-swapped"]).toBe("")
     expect(hook.current.getContentProps()["data-adaptive-swapped"]).toBe("")
 
     act(() => {
@@ -204,18 +211,36 @@ describe("useAdaptiveOverlay", () => {
     })
     expect(completions).toEqual([true]) // deduplicated!
 
-    // Start closing on dialog (mid-exit), then swap back to drawer BEFORE onOpenChangeComplete(false) fires
+    // Start closing on dialog (mid-exit), then verify stale pre-swap drawer root is ignored before swapping back
     act(() => {
       hook.current.setOpen(false)
     })
     expect(hook.current.open).toBe(false)
-    expect(hook.current.isSwappedEntry).toBe(false)
+    expect(hook.current.content["data-adaptive-swapped"]).toBeUndefined()
     expect(completions).toEqual([true]) // exit still in flight
 
+    act(() => {
+      preSwapDrawerRoot.onOpenChangeComplete(false)
+    })
+    expect(completions).toEqual([true]) // stale pre-swap root ignored
+
+    const departingDialogRoot = hook.current.getRootProps()
     act(() => media.setWidth(400)) // mid-exit swap dialog -> drawer
     expect(hook.current.surface).toBe("drawer")
-    expect(hook.current.hostGeneration).toBe(2)
     expect(completions).toEqual([true, false])
+
+    // Reopen on drawer: stale departing dialog root completion is ignored while current root completion is accepted
+    act(() => {
+      hook.current.setOpen(true)
+    })
+    act(() => {
+      departingDialogRoot.onOpenChangeComplete(true)
+    })
+    expect(completions).toEqual([true, false])
+    act(() => {
+      hook.current.getRootProps().onOpenChangeComplete(true)
+    })
+    expect(completions).toEqual([true, false, true])
   })
 
   it("supports optional createAdaptiveOverlayHandle with O(1) payload propagation", () => {
@@ -481,13 +506,14 @@ describe("useAdaptiveOverlay", () => {
       false,
     )
 
-    const defaultModalHook = mountOverlayHook({
+    const trapFocusModalHook = mountOverlayHook({
       nativeSurface: "dialog",
-      defaultModal: "trap-focus",
+      modal: "trap-focus",
     })
-    expect("modal" in defaultModalHook.current.root).toBe(true)
-    expect(defaultModalHook.current.root.modal).toBe("trap-focus")
-    expect(defaultModalHook.current.modal).toBe("trap-focus")
+    expect("modal" in trapFocusModalHook.current.root).toBe(true)
+    expect(trapFocusModalHook.current.root.modal).toBe("trap-focus")
+    expect(trapFocusModalHook.current.modal).toBe("trap-focus")
+    expect(trapFocusModalHook.current.content["data-non-modal"]).toBe("")
 
     expect(primitiveActionsRef.current).not.toBeNull()
     act(() => {
@@ -610,70 +636,219 @@ describe("useAdaptiveOverlay", () => {
     expect(controlledCalls).toEqual([])
   })
 
-  it("exposes hasVerticalDrawer (without duplicate compileResponsiveTable), stable getDismissTriggerElement, and stable onOutsideDismissOpenChange", () => {
+  it("compiles responsive tables once and integrates directly with useOverlayOutsideDismiss via overlay.root.onOpenChange, triggerRef, and handle", () => {
     const compileSpy = vi.spyOn(responsiveEngine, "compileResponsiveTable")
     const handle = createAdaptiveOverlayHandle<{ readonly id: string }>()
     const onOpenChange = vi.fn()
-
-    const verticalHook = mountOverlayHook({
-      nativeSurface: "dialog",
-      responsive: { base: "drawer-bottom", md: "dialog" },
-      handle,
-      onOpenChange,
-    })
-
-    expect(verticalHook.current.hasVerticalDrawer).toBe(true)
-    expect(compileSpy).toHaveBeenCalledTimes(1)
-
-    const initialGetDismiss = verticalHook.current.getDismissTriggerElement
-    const initialOutsideChange = verticalHook.current.onOutsideDismissOpenChange
-
-    const horizontalHook = mountOverlayHook({
-      nativeSurface: "dialog",
-      responsive: { base: "drawer-right", md: "dialog" },
-    })
-    expect(horizontalHook.current.hasVerticalDrawer).toBe(false)
-
+    const popupEl = document.body.appendChild(document.createElement("div"))
+    const outsideEl = document.body.appendChild(document.createElement("div"))
     const handleEl = makeConnectedEl()
     const inlineEl = makeConnectedEl()
+    onTestFinished(() => {
+      popupEl.remove()
+      outsideEl.remove()
+    })
+
+    let latestOverlay!: UseAdaptiveOverlayResult<
+      "dialog",
+      { readonly id: string }
+    >
+
+    function OutsideDismissHarness() {
+      const overlay = useAdaptiveOverlay({
+        nativeSurface: "dialog",
+        responsive: { base: "drawer-bottom", md: "dialog" },
+        modal: "trap-focus",
+        handle,
+        onOpenChange,
+      })
+      latestOverlay = overlay
+      useOverlayOutsideDismiss({
+        open: overlay.open,
+        modal: overlay.modal,
+        popupRef: overlay.contentRef,
+        onOpenChange: overlay.root.onOpenChange,
+        getTriggerElement: () => overlay.triggerRef.current,
+        handle,
+      })
+      return null
+    }
+
+    const root = createTestRoot()
     const cleanupHandleTrigger = handle.registerTrigger("trig-1", {
       element: handleEl,
       payload: { id: "1" },
     })
-    const cleanupInlineRef = verticalHook.current.trigger.ref(inlineEl)
+
+    let cleanupInlineRef: (() => void) | undefined
+    let cleanupContentRef: (() => void) | undefined
+
+    const dispatchMouseDown = (target: HTMLElement) => {
+      const event = new MouseEvent("pointerdown", {
+        bubbles: true,
+        button: 0,
+      })
+      Object.defineProperty(event, "pointerType", { value: "mouse" })
+      target.dispatchEvent(event)
+    }
 
     try {
-      // Before opening via handle trigger, falls back to inline triggerRef
-      expect(verticalHook.current.getDismissTriggerElement()).toBe(inlineEl)
+      root.render(<OutsideDismissHarness />)
+      expect(compileSpy).toHaveBeenCalledTimes(1)
+      expect(latestOverlay.drawerSwipeDirection).toBe("down")
+
+      cleanupInlineRef = latestOverlay.trigger.ref(inlineEl)
+      cleanupContentRef = latestOverlay.content.ref(popupEl)
 
       act(() => {
         handle.open("trig-1")
       })
-      expect(verticalHook.current.open).toBe(true)
-      expect(verticalHook.current.getDismissTriggerElement()).toBe(handleEl)
+      expect(latestOverlay.open).toBe(true)
 
-      expect(verticalHook.current.getDismissTriggerElement).toBe(
-        initialGetDismiss,
-      )
-      expect(verticalHook.current.onOutsideDismissOpenChange).toBe(
-        initialOutsideChange,
-      )
-
+      // Pressing either the inline triggerRef or handle-registered trigger does not dismiss
       act(() => {
-        verticalHook.current.onOutsideDismissOpenChange(
-          false,
-          createOverlayChangeEventDetails({ reason: "outside-press" }),
-        )
+        dispatchMouseDown(inlineEl)
+        dispatchMouseDown(handleEl)
       })
-      expect(verticalHook.current.open).toBe(false)
+      expect(latestOverlay.open).toBe(true)
+
+      // Pressing outside dismisses via overlay.root.onOpenChange with outside-press details
+      act(() => {
+        dispatchMouseDown(outsideEl)
+      })
+      expect(latestOverlay.open).toBe(false)
       expect(onOpenChange).toHaveBeenLastCalledWith(
         false,
         expect.objectContaining({ reason: "outside-press" }),
       )
+
+      // Calling overlay.root.onOpenChange directly with createCancelableChangeDetails works symmetrically
+      act(() => {
+        latestOverlay.root.onOpenChange(
+          true,
+          createCancelableChangeDetails({
+            reason: "trigger-press",
+            event: new Event("change"),
+          }),
+        )
+      })
+      expect(latestOverlay.open).toBe(true)
+      expect(onOpenChange).toHaveBeenLastCalledWith(
+        true,
+        expect.objectContaining({ reason: "trigger-press" }),
+      )
     } finally {
-      cleanupInlineRef()
+      cleanupContentRef?.()
+      cleanupInlineRef?.()
       cleanupHandleTrigger()
       compileSpy.mockRestore()
     }
+  })
+
+  it("resolves overlay finalFocus across booleans, Refs, callbacks, disconnected nodes, and cross-realm elements", () => {
+    const connected = makeConnectedEl()
+    const disconnected = document.createElement("button")
+    const customTarget = makeConnectedEl()
+
+    expect(isConnectedOverlayHTMLElement(null)).toBe(false)
+    expect(isConnectedOverlayHTMLElement(undefined)).toBe(false)
+    expect(isConnectedOverlayHTMLElement(disconnected)).toBe(false)
+    expect(isConnectedOverlayHTMLElement(connected)).toBe(true)
+
+    class CrossRealmHTMLElement {
+      readonly isConnected = true
+      readonly ownerDocument: {
+        readonly defaultView: {
+          readonly HTMLElement: typeof CrossRealmHTMLElement
+        }
+      }
+      constructor() {
+        this.ownerDocument = {
+          defaultView: { HTMLElement: CrossRealmHTMLElement },
+        }
+      }
+      focus() {}
+    }
+    const crossRealmEl = new CrossRealmHTMLElement() as unknown as HTMLElement
+    expect(isConnectedOverlayHTMLElement(crossRealmEl)).toBe(true)
+
+    expect(resolveOverlayFinalFocusTarget(false, connected, "keyboard")).toBe(
+      false,
+    )
+    expect(resolveOverlayFinalFocusTarget(true, connected, "keyboard")).toBe(
+      connected,
+    )
+    expect(
+      resolveOverlayFinalFocusTarget(undefined, disconnected, "keyboard"),
+    ).toBe(true)
+    expect(
+      resolveOverlayFinalFocusTarget(
+        { current: customTarget },
+        connected,
+        "mouse",
+      ),
+    ).toBe(customTarget)
+    expect(
+      resolveOverlayFinalFocusTarget(
+        { current: disconnected },
+        connected,
+        "mouse",
+      ),
+    ).toBe(false)
+    expect(
+      resolveOverlayFinalFocusTarget(
+        { current: crossRealmEl },
+        connected,
+        "mouse",
+      ),
+    ).toBe(crossRealmEl)
+
+    const cb = vi.fn((interactionType: string) =>
+      interactionType === "keyboard" ? customTarget : null,
+    )
+    expect(resolveOverlayFinalFocusTarget(cb, connected, "keyboard")).toBe(
+      customTarget,
+    )
+    expect(resolveOverlayFinalFocusTarget(cb, connected, "mouse")).toBe(
+      connected,
+    )
+    expect(
+      resolveOverlayFinalFocusTarget(() => false, connected, "keyboard"),
+    ).toBe(false)
+    expect(
+      resolveOverlayFinalFocusTarget(() => undefined, connected, "keyboard"),
+    ).toBe(false)
+    expect(
+      resolveOverlayFinalFocusTarget(() => true, connected, "keyboard"),
+    ).toBe(connected)
+    expect(
+      resolveOverlayFinalFocusTarget(() => disconnected, connected, "keyboard"),
+    ).toBe(false)
+  })
+
+  it("synthesizes live cancelable and propagation-tracking details when onOpenChange receives undefined details", () => {
+    let observedDetails: AdaptiveOverlayChangeEventDetails | undefined
+    const hook = mountOverlayHook({
+      nativeSurface: "dialog",
+      onOpenChange: (_nextOpen, details) => {
+        observedDetails = details
+        expect(details.isCanceled).toBe(false)
+        expect(details.isPropagationAllowed).toBe(false)
+        details.allowPropagation()
+        details.cancel()
+        details.preventUnmountOnClose?.()
+      },
+    })
+
+    act(() => {
+      hook.current.root.onOpenChange(true, undefined)
+    })
+
+    expect(hook.current.open).toBe(false)
+    expect(observedDetails?.reason).toBe("none")
+    expect(observedDetails?.event).toBeInstanceOf(Event)
+    expect(observedDetails?.trigger).toBeUndefined()
+    expect(observedDetails?.isCanceled).toBe(true)
+    expect(observedDetails?.isPropagationAllowed).toBe(true)
   })
 })

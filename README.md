@@ -1,6 +1,6 @@
 # shadcn-extended
 
-shadcn-extended adapts [Base UI](https://base-ui.com) components to viewport width and input capability. The [shadcn/ui](https://ui.shadcn.com) Style Target, `shadcn-extended`, ships 91 registry items. These include 28 public UI components, 13 public hooks, 28 runnable demos and 2 opt-in styles (`adaptive-overlay-css`, `patterns`). The remaining dependencies are 6 internal UI items and 14 libraries.
+shadcn-extended adapts [Base UI](https://base-ui.com) components to viewport width and input capability. The [shadcn/ui](https://ui.shadcn.com) Style Target, `shadcn-extended`, ships 90 registry items. These include 28 public UI components, 13 public hooks, 28 runnable demos and 2 opt-in styles (`adaptive-overlay-css`, `patterns`). The remaining dependencies are 6 internal UI items and 13 libraries.
 
 > **Status:** Pre-release. Requires a `shadcn/ui` Base UI (`base-*`) project targeting `@base-ui/react`. Zero `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.
 
@@ -25,7 +25,7 @@ Open [Adaptive Composer Studio](http://localhost:5173/playgrounds/adaptive) on t
 
 shadcn-extended installs UI files in the `shadcn-extended/` subdirectory of your configured UI directory. With the default alias, import the extended Checkbox from `@/components/ui/shadcn-extended/checkbox`. The stock Checkbox stays at `@/components/ui/checkbox`.
 
-## Components (28 Public UI Components · 91 Registry Items)
+## Components (28 Public UI Components · 90 Registry Items)
 
 ### Tier 1 — Controls, Core Layout, Overlays, Menus, Navigation & Shared Responsive Engine
 

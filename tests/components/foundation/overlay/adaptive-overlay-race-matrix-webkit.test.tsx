@@ -77,7 +77,6 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
     const completions: boolean[] = []
     let freshEnterAnims = 0
     let swappedEnterAnims = 0
-    let latestHostGen = 0
 
     function SwapHarness() {
       const overlay = useAdaptiveOverlay({
@@ -87,7 +86,6 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
           completions.push(open)
         },
       })
-      latestHostGen = overlay.hostGeneration
 
       const rootProps = overlay.getRootProps()
       const triggerProps = overlay.getTriggerProps({
@@ -175,7 +173,10 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
     await expect.element(page.getByText("Live Swap Drawer")).toBeVisible()
     await expect.poll(() => completions.length, { timeout: 2000 }).toBe(1)
     expect(completions).toEqual([true])
-    const startHostGen = latestHostGen
+    const firstDrawerPopup = document.querySelector(
+      '[data-slot="drawer-popup"]',
+    )
+    expect(firstDrawerPopup).not.toBeNull()
 
     await page.viewport(820, 760)
     await expect.element(page.getByText("Live Swap Sheet")).toBeVisible()
@@ -201,14 +202,15 @@ describe("Brick 2 stock-composition race matrix (Chromium + WebKit, StrictMode)"
 
     await page.viewport(400, 760)
     await expect.element(page.getByText("Live Swap Drawer")).toBeVisible()
-    expect(
-      document
-        .querySelector('[data-slot="drawer-popup"]')
-        ?.hasAttribute("data-adaptive-swapped"),
-    ).toBe(true)
+    const returnedDrawerPopup = document.querySelector(
+      '[data-slot="drawer-popup"]',
+    )
+    expect(returnedDrawerPopup?.hasAttribute("data-adaptive-swapped")).toBe(
+      true,
+    )
     await waitMs(250)
     expect(completions).toEqual([true])
-    expect(latestHostGen).toBe(startHostGen + 3)
+    expect(returnedDrawerPopup).not.toBe(firstDrawerPopup)
 
     await userEvent.keyboard("{Escape}")
     await expect.poll(() => completions.length, { timeout: 2500 }).toBe(2)

@@ -1,5 +1,7 @@
+// @vitest-environment jsdom
+import { memo, useEffect } from "react"
 import { renderToString } from "react-dom/server"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { ResponsiveProvider } from "@/components/ui/shadcn-extended/responsive-provider"
 import {
@@ -8,6 +10,10 @@ import {
   useBreadcrumbCollapse,
   type ResponsiveBreadcrumbCollapseInput,
 } from "@/hooks/use-breadcrumb-collapse"
+import { responsiveConfig } from "@/lib/responsive-config"
+
+import { installMediaQueries } from "../../setup/media-queries"
+import { createTestRoot } from "../../setup/react-client"
 
 const TRAIL = [
   { label: "Home", href: "/" },
@@ -155,5 +161,102 @@ describe("useBreadcrumbCollapse", () => {
     )
     expect(html).toContain('data-collapsed="false"')
     expect(html).toContain('data-head="Home,Workspace"')
+  })
+
+  it("reuses the cached compiled table across ResponsiveConfig objects sharing breakpoints with differing defaultEdge or defaultResponsive", () => {
+    const input: ResponsiveBreadcrumbCollapseInput = {
+      base: 2,
+      md: 4,
+      lg: Infinity,
+    }
+    const configA = {
+      ...responsiveConfig,
+      defaultEdge: { drawer: "bottom" as const, sheet: "right" as const },
+      defaultResponsive: "md" as const,
+    }
+    const configB = {
+      ...responsiveConfig,
+      defaultEdge: { drawer: "top" as const, sheet: "left" as const },
+      defaultResponsive: "lg" as const,
+    }
+
+    const first = compileBreadcrumbCollapseTable(input, configA)
+    const second = compileBreadcrumbCollapseTable(input, configB)
+    const narrow = compileBreadcrumbCollapseTable(input, {
+      breakpoints: responsiveConfig.breakpoints,
+    })
+
+    expect(second).toBe(first)
+    expect(narrow).toBe(first)
+  })
+
+  it("does not re-render when ResponsiveProvider updates defaultEdge or defaultResponsive", () => {
+    const media = installMediaQueries()
+    media.setWidth(400)
+    const root = createTestRoot()
+    const collapse: ResponsiveBreadcrumbCollapseInput = {
+      base: 2,
+      md: 4,
+      lg: Infinity,
+    }
+    const renderSpy = vi.fn()
+
+    const MemoBreadcrumbProbe = memo(function MemoBreadcrumbProbe() {
+      const result = useBreadcrumbCollapse(TRAIL, collapse)
+      useEffect(() => {
+        renderSpy()
+      })
+      return (
+        <output
+          data-collapsed={String(result.isCollapsed)}
+          data-tail={result.tail.map((item) => item.label).join(",")}
+        />
+      )
+    })
+
+    root.render(
+      <ResponsiveProvider
+        defaultEdge={{ drawer: "bottom", sheet: "right" }}
+        defaultResponsive="md"
+      >
+        <MemoBreadcrumbProbe />
+      </ResponsiveProvider>,
+    )
+    expect(renderSpy).toHaveBeenCalledTimes(1)
+    expect(
+      root.container.querySelector("output")?.getAttribute("data-collapsed"),
+    ).toBe("true")
+
+    root.render(
+      <ResponsiveProvider
+        defaultEdge={{ drawer: "top", sheet: "left" }}
+        defaultResponsive="md"
+      >
+        <MemoBreadcrumbProbe />
+      </ResponsiveProvider>,
+    )
+    expect(renderSpy).toHaveBeenCalledTimes(1)
+
+    root.render(
+      <ResponsiveProvider
+        defaultEdge={{ drawer: "top", sheet: "left" }}
+        defaultResponsive="lg"
+      >
+        <MemoBreadcrumbProbe />
+      </ResponsiveProvider>,
+    )
+    expect(renderSpy).toHaveBeenCalledTimes(1)
+
+    // Positive control: changing breakpoints does re-render the consumer.
+    root.render(
+      <ResponsiveProvider
+        breakpoints={{ sm: "32rem", md: "40rem", lg: "60rem" }}
+        defaultEdge={{ drawer: "top", sheet: "left" }}
+        defaultResponsive="lg"
+      >
+        <MemoBreadcrumbProbe />
+      </ResponsiveProvider>,
+    )
+    expect(renderSpy).toHaveBeenCalledTimes(2)
   })
 })

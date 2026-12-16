@@ -109,39 +109,53 @@ describe("createAdaptiveOverlayHandle", () => {
     expect(handle.getSnapshot().triggerCount).toBe(0)
   })
 
-  it("allocates private per-Surface primitive handles lazily and caches them by Surface key", () => {
+  it("resolves registered trigger IDs via element reference and element.id fallback in findTriggerIdByElement", () => {
     const handle = createAdaptiveOverlayHandle<string>()
-    const dialogFactory = vi.fn(() => ({ kind: "dialog-handle" }))
-    const drawerFactory = vi.fn(() => ({ kind: "drawer-handle" }))
+    const elA = { id: "dom-a" } as unknown as HTMLElement
+    const elBById = { id: "row-b" } as unknown as HTMLElement
+    const unknownEl = { id: "unregistered" } as unknown as HTMLElement
+    const noIdEl = { id: "" } as unknown as HTMLElement
 
-    const dialogFirst = handle.getPrimitiveHandle("dialog", dialogFactory)
-    const dialogSecond = handle.getPrimitiveHandle("dialog", dialogFactory)
-    const drawerFirst = handle.getPrimitiveHandle("drawer", drawerFactory)
+    const cleanupA = handle.registerTrigger("row-a", {
+      element: elA,
+      payload: "A",
+    })
+    const cleanupB = handle.registerTrigger("row-b", {
+      payload: "B",
+    })
 
-    expect(dialogFactory).toHaveBeenCalledTimes(1)
-    expect(drawerFactory).toHaveBeenCalledTimes(1)
-    expect(dialogFirst).toBe(dialogSecond)
-    expect(dialogFirst).not.toBe(drawerFirst)
+    expect(handle.findTriggerIdByElement(elA)).toBe("row-a")
+    expect(handle.findTriggerIdByElement(elBById)).toBe("row-b")
+    expect(handle.findTriggerIdByElement(unknownEl)).toBeNull()
+    expect(handle.findTriggerIdByElement(noIdEl)).toBeNull()
+    expect(handle.findTriggerIdByElement(null)).toBeNull()
+    expect(handle.findTriggerIdByElement(undefined)).toBeNull()
+
+    cleanupA()
+    cleanupB()
+    expect(handle.findTriggerIdByElement(elA)).toBeNull()
+    expect(handle.findTriggerIdByElement(elBById)).toBeNull()
   })
 
-  it("does not poison getPrimitiveHandle cache when an earlier factory returns undefined", () => {
+  it("tracks registered trigger IDs in insertion order and ignores stale cleanups in getTriggerIds", () => {
     const handle = createAdaptiveOverlayHandle<string>()
-    const emptyPeek = vi.fn(
-      () => undefined as { readonly kind: string } | undefined,
-    )
-    const realAdapter = { kind: "sheet-adapter" }
-    const adapterFactory = vi.fn(() => realAdapter)
+    expect(handle.getTriggerIds()).toEqual([])
 
-    expect(
-      handle.getPrimitiveHandle("sheet-adapter", emptyPeek),
-    ).toBeUndefined()
-    expect(handle.getPrimitiveHandle("sheet-adapter", adapterFactory)).toBe(
-      realAdapter,
-    )
-    expect(handle.getPrimitiveHandle("sheet-adapter", emptyPeek)).toBe(
-      realAdapter,
-    )
-    expect(adapterFactory).toHaveBeenCalledTimes(1)
+    const cleanupA = handle.registerTrigger("alpha", { payload: "A" })
+    const cleanupBOld = handle.registerTrigger("beta", { payload: "B1" })
+    const cleanupC = handle.registerTrigger("gamma", { payload: "C" })
+    expect(handle.getTriggerIds()).toEqual(["alpha", "beta", "gamma"])
+
+    const cleanupBNew = handle.registerTrigger("beta", { payload: "B2" })
+    cleanupBOld()
+    expect(handle.getTriggerIds()).toEqual(["alpha", "beta", "gamma"])
+
+    cleanupA()
+    expect(handle.getTriggerIds()).toEqual(["beta", "gamma"])
+
+    cleanupBNew()
+    cleanupC()
+    expect(handle.getTriggerIds()).toEqual([])
   })
 
   it("tracks activeSurface updates and avoids stale cleanup during trigger remounts", () => {

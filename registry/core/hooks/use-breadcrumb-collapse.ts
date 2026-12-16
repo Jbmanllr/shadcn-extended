@@ -1,15 +1,17 @@
 "use client"
 
-import { use, useMemo } from "react"
+import { useMemo } from "react"
 
-import { useCompiledBreakpointValue } from "@/hooks/use-responsive-surface"
+import {
+  useCompiledBreakpointValue,
+  useResponsiveBreakpointConfig,
+} from "@/hooks/use-responsive-surface"
 import {
   responsiveBreakpoints,
   responsiveConfig,
   type Breakpoint,
   type ResponsiveConfig,
 } from "@/lib/responsive-config"
-import { ResponsiveConfigContext } from "@/lib/responsive-config-context"
 import {
   compileBreakpointCascade,
   createBreakpointConfigCache,
@@ -65,8 +67,10 @@ const UNCOLLAPSED_RULE: ResolvedBreadcrumbCollapseRule =
 
 const EMPTY_ITEMS: readonly never[] = /*#__PURE__*/ Object.freeze([])
 
-const compiledCollapseCache =
-  /*#__PURE__*/ createBreakpointConfigCache<AnyCompiledCollapseTable>()
+const compiledCollapseCache = /*#__PURE__*/ createBreakpointConfigCache<
+  AnyCompiledCollapseTable,
+  Readonly<Record<string, string>>
+>()
 
 function isBareCollapseRule(input: unknown): input is BreadcrumbCollapseRule {
   if (typeof input === "number") {
@@ -128,11 +132,14 @@ export function compileBreadcrumbCollapseTable<
         "base" | Extract<keyof TBreakpoints, string>
       >
     | undefined,
-  config?: ResponsiveConfig<TBreakpoints>,
+  config?: Pick<ResponsiveConfig<TBreakpoints>, "breakpoints">,
 ): CompiledBreadcrumbCollapseTable<TBreakpoints>
 export function compileBreadcrumbCollapseTable(
   input: ResponsiveBreadcrumbCollapseInput<string> | undefined,
-  config: ResponsiveConfig<Readonly<Record<string, string>>> = responsiveConfig,
+  config: Pick<
+    ResponsiveConfig<Readonly<Record<string, string>>>,
+    "breakpoints"
+  > = responsiveConfig,
 ): AnyCompiledCollapseTable {
   const allTiers = ["base", ...Object.keys(config.breakpoints)]
   const normalizedByTier = new Map<string, ResolvedBreadcrumbCollapseRule>()
@@ -157,7 +164,7 @@ export function compileBreadcrumbCollapseTable(
     }
   }
 
-  const cached = compiledCollapseCache.get(config, cacheKey)
+  const cached = compiledCollapseCache.get(config.breakpoints, cacheKey)
   if (cached !== undefined) {
     return cached
   }
@@ -185,7 +192,7 @@ export function compileBreadcrumbCollapseTable(
     minMaxItems,
   })
 
-  compiledCollapseCache.set(config, cacheKey, compiled)
+  compiledCollapseCache.set(config.breakpoints, cacheKey, compiled)
   return compiled
 }
 
@@ -237,12 +244,13 @@ export function useBreadcrumbCollapse<
   items: readonly T[],
   collapse: ResponsiveBreadcrumbCollapseInput<TBreakpoint> | undefined,
 ): CollapsedBreadcrumbResult<T> {
-  const config = use(ResponsiveConfigContext)
+  const breakpointConfig = useResponsiveBreakpointConfig()
   const compiled = compileBreadcrumbCollapseTable<
     Readonly<Record<string, string>>
-  >(collapse, config)
+  >(collapse, breakpointConfig)
 
   const activeRule = useCompiledBreakpointValue(compiled, {
+    breakpointConfig,
     disabled: items.length <= compiled.minMaxItems,
     disabledValue: UNCOLLAPSED_RULE,
   })

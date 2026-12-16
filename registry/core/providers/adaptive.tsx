@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, type ReactElement, type ReactNode } from "react"
+import type { ReactElement, ReactNode } from "react"
 
 import {
   useBreakpointValue,
@@ -8,8 +8,7 @@ import {
 } from "@/hooks/use-responsive-surface"
 
 export interface AdaptiveOverlaySwapState {
-  readonly swapPhase: "idle" | "withdrawing"
-  readonly renderBranch?: (
+  readonly renderBranch: (
     tier: string | null,
     branches: Readonly<Record<string, ReactNode>>,
   ) => ReactNode
@@ -21,10 +20,10 @@ export type AdaptiveProps<TBreakpoint extends string = Breakpoint> = Readonly<
   /**
    * Optional overlay swap controller state (such as the object returned by
    * `useAdaptiveOverlay()`). When the active Breakpoint branch changes while
-   * the overlay is open or exiting, `<Adaptive>` holds the departing branch
-   * and triggers a 1-frame pre-paint S1 withdrawal (`finalFocus: false` ->
-   * `hostGeneration + 1`, `data-adaptive-swapped`) before swapping to the new
-   * branch.
+   * the overlay is open or exiting, `<Adaptive>` delegates to
+   * `overlay.renderBranch` to hold the departing branch and complete a 1-frame
+   * pre-paint S1 withdrawal (`finalFocus: false` -> `data-adaptive-swapped`)
+   * before swapping to the new branch.
    */
   readonly overlay?: AdaptiveOverlaySwapState | undefined
   /** Disallowed: pass flat Breakpoint props (`base`, `sm`, `md`, `lg`, `xl`, `2xl`) instead of `children`. */
@@ -40,10 +39,9 @@ export type AdaptiveProps<TBreakpoint extends string = Breakpoint> = Readonly<
  * configured Breakpoint; explicit `null` renders empty from that tier upward;
  * tiers below the lowest configured Breakpoint render `null`.
  *
- * When `overlay` is provided, coordinates 1-frame pre-paint S1 withdrawal with
- * `useAdaptiveOverlay()` (or holds the departing branch during legacy
- * `overlay.swapPhase === "withdrawing"`) so live open Surface Swaps finish
- * focus withdrawal cleanly before unmount.
+ * When `overlay` is provided, delegates to `overlay.renderBranch` to
+ * coordinate 1-frame pre-paint S1 withdrawal with `useAdaptiveOverlay()` so
+ * live open Surface Swaps finish focus withdrawal cleanly before unmount.
  */
 export function Adaptive<TBreakpoint extends string = Breakpoint>(
   props: AdaptiveProps<NoInfer<TBreakpoint>>,
@@ -63,17 +61,8 @@ export function Adaptive<TBreakpoint extends string = Breakpoint>(
       tierKeyMap as Partial<Record<NoInfer<TBreakpoint>, string>>,
     ) ?? null
 
-  if (overlay?.renderBranch) {
-    return overlay.renderBranch(resolvedTier, branchRecord)
-  }
   if (overlay) {
-    return (
-      <HeldBranch
-        withdrawing={overlay.swapPhase === "withdrawing"}
-        tier={resolvedTier}
-        branches={branchRecord}
-      />
-    )
+    return overlay.renderBranch(resolvedTier, branchRecord)
   }
   return resolvedTier !== null ? (branchRecord[resolvedTier] ?? null) : null
 }
@@ -88,25 +77,9 @@ Adaptive.Surface = function Surface({
   drawer,
   fallback,
 }: {
-  readonly overlay: AdaptiveOverlaySwapState & { readonly surface: string }
+  readonly overlay: { readonly surface: string }
   readonly drawer: ReactElement
   readonly fallback: ReactElement
 }) {
   return overlay.surface === "drawer" ? drawer : fallback
-}
-
-function HeldBranch({
-  withdrawing,
-  tier,
-  branches,
-}: {
-  withdrawing: boolean
-  tier: string | null
-  branches: Readonly<Record<string, ReactNode>>
-}) {
-  const [held, setHeld] = useState(tier)
-  if (!withdrawing && held !== tier) setHeld(tier)
-  return held !== null && Object.hasOwn(branches, held)
-    ? (branches[held] ?? null)
-    : null
 }

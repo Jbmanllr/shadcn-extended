@@ -47,7 +47,7 @@ export function CustomPanel() {
 }
 ```
 
-Also exports `useCompiledResponsiveSurface` and `useCompiledBreakpointValue` for pre-compiled lookup tables.
+Also exports `useCompiledBreakpointValue` for pre-compiled lookup tables.
 
 <auto-type-table
   path="registry/core/hooks/use-responsive-surface.ts"
@@ -717,14 +717,12 @@ export function AdaptiveDatePickerExample() {
 
 ## `use-overlay-outside-dismiss`
 
-Exports `useOverlayOutsideDismiss` (and imperative `registerOverlayOutsideDismiss`) for opt-in capture-phase outside-press dismissal (`0 B` when unused) on `modal="trap-focus"` overlays. Guards mixed `Dialog(trap-focus) → Drawer(trap-focus)` stacks with `O(1)` nested-dialog checks and `O(depth)` `target.closest('[data-base-ui-portal]')` short-circuiting with zero `document.querySelectorAll` scans on `pointerdown`.
+Exports `useOverlayOutsideDismiss` for opt-in capture-phase outside-press dismissal (`0 B` when unused) on `modal="trap-focus"` overlays. Guards mixed `Dialog(trap-focus) → Drawer(trap-focus)` stacks with `O(1)` nested-dialog checks and `O(depth)` `target.closest('[data-base-ui-portal]')` short-circuiting with zero `document.querySelectorAll` scans on `pointerdown`.
 
 <InstallTabs name="use-overlay-outside-dismiss" />
 
 ```tsx
 "use client"
-
-import { useRef } from "react"
 
 import { useOverlayOutsideDismiss } from "@/hooks/use-overlay-outside-dismiss"
 
@@ -735,12 +733,9 @@ export function TrapFocusOutsideDismissGuard({
   open: boolean
   onClose: () => void
 }) {
-  const popupRef = useRef<HTMLDivElement>(null)
-
-  useOverlayOutsideDismiss({
+  const popupRef = useOverlayOutsideDismiss({
     open,
     modal: "trap-focus",
-    popupRef,
     onDismiss: (details) => {
       if (!details.isCanceled) onClose()
     },
@@ -750,7 +745,7 @@ export function TrapFocusOutsideDismissGuard({
 }
 ```
 
-Also exports `registerOverlayOutsideDismiss(doc, registration)` for non-React or imperative stack registration.
+Attach the returned callback ref to the popup element so late-mounted portals and iframe popups automatically migrate capture listeners to their `ownerDocument` without an extra parent render. If you already own a `RefObject`, you can pass `popupRef` in the options object instead (or combine both with `useMergedRefs`).
 
 <auto-type-table
   path="registry/core/hooks/use-overlay-outside-dismiss.ts"

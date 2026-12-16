@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, createElement, useState } from "react"
+import { act, createElement, useState, type ReactNode } from "react"
 import { describe, expect, it, vi } from "vitest"
 
 import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
@@ -152,7 +152,7 @@ describe("Brick 1 zero-churn client subscriptions & live viewport/pointer transi
     expect(media.removeEventListenerSpy).toHaveBeenCalledTimes(1)
   })
 
-  it("holds the departing branch during overlay.swapPhase='withdrawing' without unknown-breakpoint warnings or re-subscribe churn, then swaps on 'idle'", async () => {
+  it("delegates to overlay.renderBranch without unknown-breakpoint warnings or re-subscribe churn across withdrawals and swaps", async () => {
     const media = installMediaQueries({ "(min-width: 48rem)": false })
     const subscribeSpy = vi.spyOn(mediaQueryStore, "subscribeMediaQuery")
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
@@ -160,12 +160,41 @@ describe("Brick 1 zero-churn client subscriptions & live viewport/pointer transi
     let setPhase: ((phase: "idle" | "withdrawing") => void) | null = null
     let setTick: ((fn: (n: number) => number) => void) | null = null
 
+    function ControlledBranch({
+      withdrawing,
+      tier,
+      branches,
+    }: {
+      readonly withdrawing: boolean
+      readonly tier: string | null
+      readonly branches: Readonly<Record<string, ReactNode>>
+    }) {
+      const [held, setHeld] = useState(tier)
+      if (!withdrawing && held !== tier) setHeld(tier)
+      return held !== null && Object.hasOwn(branches, held)
+        ? (branches[held] ?? null)
+        : null
+    }
+
     function OverlaySwapHarness() {
       const [swapPhase, setSwapPhase] = useState<"idle" | "withdrawing">("idle")
       const [tick, setTickState] = useState(0)
       setPhase = setSwapPhase
       setTick = setTickState
-      const overlay = { swapPhase } as const
+      const overlay = {
+        renderBranch(
+          tier: string | null,
+          branches: Readonly<Record<string, ReactNode>>,
+        ) {
+          return (
+            <ControlledBranch
+              withdrawing={swapPhase === "withdrawing"}
+              tier={tier}
+              branches={branches}
+            />
+          )
+        },
+      }
 
       return (
         <Adaptive

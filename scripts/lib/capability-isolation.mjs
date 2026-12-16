@@ -227,14 +227,8 @@ export const TIER1_CAPABILITY_ISOLATION_RULES = {
     forbidAllNonReactPackages: true,
     forbiddenTransitivePackages: [...ALLOWED_REACT_PACKAGES],
   },
-  "overlay-surface-contract": {
-    allowedTransitiveRegistryDeps: ["runtime-primitives"],
-    forbiddenTransitiveRegistryTypes: ["registry:ui", "registry:hook"],
-    forbidAllNonReactPackages: true,
-  },
   "use-adaptive-overlay": {
     allowedTransitiveRegistryDeps: [
-      "overlay-surface-contract",
       "react-utils",
       "runtime-primitives",
       "responsive-config",
@@ -285,7 +279,6 @@ export const TIER1_CAPABILITY_ISOLATION_RULES = {
     allowedTransitiveRegistryDeps: ["react-utils"],
     forbiddenTransitiveRegistryDeps: [
       "adaptive-handle",
-      "overlay-surface-contract",
       "responsive-engine",
       "use-responsive-surface",
       "use-adaptive-overlay",
@@ -312,7 +305,6 @@ export const TIER1_CAPABILITY_ISOLATION_RULES = {
       "adaptive",
       "adaptive-handle",
       "by-input",
-      "overlay-surface-contract",
       "use-adaptive-overlay",
       "use-input-capability",
       "breadcrumb",
