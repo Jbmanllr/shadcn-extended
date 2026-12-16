@@ -786,19 +786,91 @@ function VirtualizationShowcase() {
   )
 }
 
-function SelectionBoundsShowcase() {
-  const [surfaceMode, setSurfaceMode] = useState<BoundsSurfaceMode>("immediate")
-  const [preset, setPreset] = useState<BoundsPreset>("exact-2")
-  const [regions, setRegions] = useState<string[]>([...BOUNDS_DEFAULT_VALUES])
-  const [lastLimitNote, setLastLimitNote] = useState<string | null>(null)
+const BOUNDS_PRESET_LIMITS: Record<
+  BoundsPreset,
+  { readonly min: number; readonly max: number | undefined }
+> = {
+  "exact-2": { min: 2, max: 2 },
+  "range-1-3": { min: 1, max: 3 },
+  unbounded: { min: 0, max: undefined },
+}
 
-  const minSelection = preset === "exact-2" ? 2 : preset === "range-1-3" ? 1 : 0
-  const maxSelection =
-    preset === "exact-2" ? 2 : preset === "range-1-3" ? 3 : undefined
+function formatBoundsRange(min: number, max: number | undefined): string {
+  return max !== undefined ? `min=${min}, max=${max}` : `min=${min}`
+}
 
+function ImmediateBoundsFilter({
+  regions,
+  onRegionsChange,
+  minSelection,
+  maxSelection,
+  onSelectionLimit,
+}: {
+  readonly regions: string[]
+  readonly onRegionsChange: (next: string[]) => void
+  readonly minSelection: number
+  readonly maxSelection: number | undefined
+  readonly onSelectionLimit: (event: FacetedFilterSelectionLimitEvent) => void
+}) {
+  return (
+    <FacetedFilter
+      title="Regions"
+      icon={<SparklesIcon aria-hidden="true" data-icon="inline-start" />}
+      items={BOUNDS_ITEMS}
+      value={regions}
+      onValueChange={onRegionsChange}
+      resetValue={BOUNDS_DEFAULT_VALUES}
+      minSelection={minSelection}
+      maxSelection={maxSelection}
+      onSelectionLimit={onSelectionLimit}
+    >
+      <FacetedFilterTriggerGroup>
+        <FacetedFilterTrigger maxBadges={2} />
+        <FacetedFilterTriggerClear aria-label="Clear Regions" />
+      </FacetedFilterTriggerGroup>
+      <FacetedFilterContent className="w-72">
+        <FacetedFilterHeader>
+          <FacetedFilterTitle>Select Regions</FacetedFilterTitle>
+          <FacetedFilterDescription>
+            Immediate mode with {formatBoundsRange(minSelection, maxSelection)}.
+          </FacetedFilterDescription>
+        </FacetedFilterHeader>
+        <FacetedFilterList>
+          {(item) => (
+            <FacetedFilterItem
+              key={item.value}
+              value={item.value}
+              count={item.count}
+            >
+              {item.label}
+            </FacetedFilterItem>
+          )}
+        </FacetedFilterList>
+        <FacetedFilterFooter>
+          <FacetedFilterClear />
+          <FacetedFilterReset>Reset</FacetedFilterReset>
+        </FacetedFilterFooter>
+      </FacetedFilterContent>
+    </FacetedFilter>
+  )
+}
+
+function StagedBoundsAdaptiveFilter({
+  regions,
+  onRegionsChange,
+  minSelection,
+  maxSelection,
+  onSelectionLimit,
+}: {
+  readonly regions: string[]
+  readonly onRegionsChange: (next: string[]) => void
+  readonly minSelection: number
+  readonly maxSelection: number | undefined
+  readonly onSelectionLimit: (event: FacetedFilterSelectionLimitEvent) => void
+}) {
   const staged = useStagedValue<string[]>({
     value: regions,
-    onValueChange: setRegions,
+    onValueChange: onRegionsChange,
   })
   const overlay = staged.bindOverlay(
     useAdaptiveOverlay({
@@ -809,19 +881,7 @@ function SelectionBoundsShowcase() {
   const isDraftValid =
     staged.draft.length >= minSelection &&
     (maxSelection === undefined || staged.draft.length <= maxSelection)
-
-  const handleLimit = useCallback((event: FacetedFilterSelectionLimitEvent) => {
-    switch (event.reason) {
-      case "max-reached":
-      case "max-blocked":
-        setLastLimitNote(`Max limit (${event.limit}) reached`)
-        break
-      case "min-reached":
-      case "min-blocked":
-        setLastLimitNote(`Min limit (${event.limit}) enforced`)
-        break
-    }
-  }, [])
+  const boundsLabel = formatBoundsRange(minSelection, maxSelection)
 
   const stagedTrigger = (
     <Button type="button" variant="outline" size="sm">
@@ -844,7 +904,7 @@ function SelectionBoundsShowcase() {
       resetValue={BOUNDS_DEFAULT_VALUES}
       minSelection={minSelection}
       maxSelection={maxSelection}
-      onSelectionLimit={handleLimit}
+      onSelectionLimit={onSelectionLimit}
     >
       <FacetedFilterList>
         {(item) => (
@@ -908,6 +968,78 @@ function SelectionBoundsShowcase() {
   )
 
   return (
+    <Adaptive
+      overlay={overlay}
+      base={
+        <Drawer
+          {...overlay.root}
+          swipeDirection={overlay.drawerSwipeDirection}
+          showSwipeHandle
+        >
+          <DrawerTrigger {...overlay.trigger} render={stagedTrigger} />
+          <DrawerContent {...overlay.content}>
+            <DrawerHeader>
+              <DrawerTitle>Select Regions (Staged)</DrawerTitle>
+              <DrawerDescription>
+                Staged Draft gates Apply until {boundsLabel}.
+              </DrawerDescription>
+            </DrawerHeader>
+            <div className="px-4">{stagedBody}</div>
+            <DrawerFooter>{stagedBoundsFooter}</DrawerFooter>
+          </DrawerContent>
+        </Drawer>
+      }
+      sm={
+        <Sheet {...overlay.root}>
+          <SheetTrigger {...overlay.trigger} render={stagedTrigger} />
+          <SheetContent {...overlay.content} side="right">
+            <SheetHeader>
+              <SheetTitle>Select Regions (Staged)</SheetTitle>
+              <SheetDescription>
+                Staged Draft gates Apply until {boundsLabel}.
+              </SheetDescription>
+            </SheetHeader>
+            <div className="px-4">{stagedBody}</div>
+            <SheetFooter>{stagedBoundsFooter}</SheetFooter>
+          </SheetContent>
+        </Sheet>
+      }
+      lg={
+        <Popover {...overlay.root}>
+          <PopoverTrigger {...overlay.trigger} render={stagedTrigger} />
+          <PopoverContent {...overlay.content} className="w-72">
+            {stagedBody}
+            <div className="border-t border-border pt-2">
+              {stagedBoundsFooter}
+            </div>
+          </PopoverContent>
+        </Popover>
+      }
+    />
+  )
+}
+
+function SelectionBoundsShowcase() {
+  const [surfaceMode, setSurfaceMode] = useState<BoundsSurfaceMode>("immediate")
+  const [preset, setPreset] = useState<BoundsPreset>("exact-2")
+  const [regions, setRegions] = useState<string[]>([...BOUNDS_DEFAULT_VALUES])
+  const [lastLimitNote, setLastLimitNote] = useState<string | null>(null)
+  const { min: minSelection, max: maxSelection } = BOUNDS_PRESET_LIMITS[preset]
+
+  const handleLimit = useCallback((event: FacetedFilterSelectionLimitEvent) => {
+    switch (event.reason) {
+      case "max-reached":
+      case "max-blocked":
+        setLastLimitNote(`Max limit (${event.limit}) reached`)
+        break
+      case "min-reached":
+      case "min-blocked":
+        setLastLimitNote(`Min limit (${event.limit}) enforced`)
+        break
+    }
+  }, [])
+
+  return (
     <div className="flex flex-col gap-3 rounded-lg border border-border p-4">
       <div className="flex flex-col gap-1">
         <div className="flex flex-wrap items-center gap-2">
@@ -953,102 +1085,20 @@ function SelectionBoundsShowcase() {
 
       <div className="flex flex-wrap items-center gap-2">
         {surfaceMode === "immediate" ? (
-          <FacetedFilter
-            title="Regions"
-            icon={<SparklesIcon aria-hidden="true" data-icon="inline-start" />}
-            items={BOUNDS_ITEMS}
-            value={regions}
-            onValueChange={setRegions}
-            resetValue={BOUNDS_DEFAULT_VALUES}
+          <ImmediateBoundsFilter
+            regions={regions}
+            onRegionsChange={setRegions}
             minSelection={minSelection}
             maxSelection={maxSelection}
             onSelectionLimit={handleLimit}
-          >
-            <FacetedFilterTriggerGroup>
-              <FacetedFilterTrigger maxBadges={2} />
-              <FacetedFilterTriggerClear aria-label="Clear Regions" />
-            </FacetedFilterTriggerGroup>
-            <FacetedFilterContent className="w-72">
-              <FacetedFilterHeader>
-                <FacetedFilterTitle>Select Regions</FacetedFilterTitle>
-                <FacetedFilterDescription>
-                  Immediate mode with min={minSelection}
-                  {maxSelection !== undefined ? `, max=${maxSelection}` : ""}.
-                </FacetedFilterDescription>
-              </FacetedFilterHeader>
-              <FacetedFilterList>
-                {(item) => (
-                  <FacetedFilterItem
-                    key={item.value}
-                    value={item.value}
-                    count={item.count}
-                  >
-                    {item.label}
-                  </FacetedFilterItem>
-                )}
-              </FacetedFilterList>
-              <FacetedFilterFooter>
-                <FacetedFilterClear />
-                <FacetedFilterReset>Reset</FacetedFilterReset>
-              </FacetedFilterFooter>
-            </FacetedFilterContent>
-          </FacetedFilter>
+          />
         ) : (
-          <Adaptive
-            overlay={overlay}
-            base={
-              <Drawer
-                {...overlay.root}
-                swipeDirection={overlay.drawerSwipeDirection}
-                showSwipeHandle
-              >
-                <DrawerTrigger {...overlay.trigger} render={stagedTrigger} />
-                <DrawerContent {...overlay.content}>
-                  <DrawerHeader>
-                    <DrawerTitle>Select Regions (Staged)</DrawerTitle>
-                    <DrawerDescription>
-                      Staged Draft gates Apply until min={minSelection}
-                      {maxSelection !== undefined
-                        ? `, max=${maxSelection}`
-                        : ""}
-                      .
-                    </DrawerDescription>
-                  </DrawerHeader>
-                  <div className="px-4">{stagedBody}</div>
-                  <DrawerFooter>{stagedBoundsFooter}</DrawerFooter>
-                </DrawerContent>
-              </Drawer>
-            }
-            sm={
-              <Sheet {...overlay.root}>
-                <SheetTrigger {...overlay.trigger} render={stagedTrigger} />
-                <SheetContent {...overlay.content} side="right">
-                  <SheetHeader>
-                    <SheetTitle>Select Regions (Staged)</SheetTitle>
-                    <SheetDescription>
-                      Staged Draft gates Apply until min={minSelection}
-                      {maxSelection !== undefined
-                        ? `, max=${maxSelection}`
-                        : ""}
-                      .
-                    </SheetDescription>
-                  </SheetHeader>
-                  <div className="px-4">{stagedBody}</div>
-                  <SheetFooter>{stagedBoundsFooter}</SheetFooter>
-                </SheetContent>
-              </Sheet>
-            }
-            lg={
-              <Popover {...overlay.root}>
-                <PopoverTrigger {...overlay.trigger} render={stagedTrigger} />
-                <PopoverContent {...overlay.content} className="w-72">
-                  {stagedBody}
-                  <div className="border-t border-border pt-2">
-                    {stagedBoundsFooter}
-                  </div>
-                </PopoverContent>
-              </Popover>
-            }
+          <StagedBoundsAdaptiveFilter
+            regions={regions}
+            onRegionsChange={setRegions}
+            minSelection={minSelection}
+            maxSelection={maxSelection}
+            onSelectionLimit={handleLimit}
           />
         )}
       </div>

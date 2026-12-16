@@ -718,11 +718,8 @@ describe("CommandPanel embedded core SSR, isolation, and virtualization", () => 
         <CommandPanelInput placeholder="Search…" />
         <CommandPanelList>
           <CommandPanelCollection>
-            {(
-              item: { readonly items?: unknown; readonly label?: string },
-              index: number,
-            ) => (
-              <CommandPanelItem key={index} value={item}>
+            {(item: { readonly items?: unknown; readonly label?: string }) => (
+              <CommandPanelItem key={item.label ?? "plain-object"} value={item}>
                 {item.label ?? "Plain object"}
               </CommandPanelItem>
             )}

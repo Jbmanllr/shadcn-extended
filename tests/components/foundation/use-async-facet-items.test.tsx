@@ -1,4 +1,4 @@
-import { act, StrictMode, useState } from "react"
+import { act, StrictMode, useImperativeHandle, useState, type Ref } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 
@@ -37,20 +37,18 @@ function makeOption(
 }
 
 interface HarnessProps {
+  readonly ref?: Ref<UseAsyncFacetItemsResult<FacetOption<string>, string>>
   readonly options: UseAsyncFacetItemsOptions<FacetOption<string>, string>
-  readonly onSnapshot?: (
-    result: UseAsyncFacetItemsResult<FacetOption<string>, string>,
-  ) => void
   readonly testId?: string
 }
 
 function AsyncFacetHarness({
+  ref,
   options,
-  onSnapshot,
   testId = "async-facet",
 }: HarnessProps) {
   const result = useAsyncFacetItems(options)
-  onSnapshot?.(result)
+  useImperativeHandle(ref, () => result, [result])
 
   const itemValues = result.items.values.join(",")
   const errorText =
@@ -361,12 +359,14 @@ describe("useAsyncFacetItems (<StrictMode> Chromium lifecycle)", () => {
             Tick {tick}
           </button>
           <AsyncFacetHarness
+            ref={(res) => {
+              if (res) {
+                capturedFilterProps.push(res.filterProps)
+              }
+            }}
             options={{
               fetcher: ({ query }) => fetchSpy(query),
               debounceMs: 0,
-            }}
-            onSnapshot={(res) => {
-              capturedFilterProps.push(res.filterProps)
             }}
           />
         </div>
@@ -1350,7 +1350,11 @@ describe("useAsyncFacetItems (<StrictMode> Chromium lifecycle)", () => {
             </button>
             <AsyncFacetHarness
               testId="stable-callbacks"
-              onSnapshot={(res) => snapshots.push(res)}
+              ref={(res) => {
+                if (res) {
+                  snapshots.push(res)
+                }
+              }}
               options={{
                 enabled,
                 debounceMs: 0,

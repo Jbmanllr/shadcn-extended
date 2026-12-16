@@ -132,11 +132,11 @@ describe("ReactUtils", () => {
     })
 
     it("extracts non-empty static ids from element-form render props in getRenderElementId", () => {
-      expect(getRenderElementId(<h4 id="custom-heading" />)).toBe(
+      expect(getRenderElementId(<h4 id="custom-heading">Heading</h4>)).toBe(
         "custom-heading",
       )
-      expect(getRenderElementId(<h4 id="" />)).toBeUndefined()
-      expect(getRenderElementId(<h4 />)).toBeUndefined()
+      expect(getRenderElementId(<h4 id="">Heading</h4>)).toBeUndefined()
+      expect(getRenderElementId(<h4>Heading</h4>)).toBeUndefined()
       expect(
         getRenderElementId((props: object) => <h4 {...props} />),
       ).toBeUndefined()
@@ -154,8 +154,8 @@ describe("ReactUtils", () => {
       let capturedFromFallback: SyncedRenderElementIdResult<HTMLHeadingElement> | null =
         null
 
-      const renderWithId = <h4 id="render-id" />
-      const renderWithoutId = <h4 />
+      const renderWithId = <h4 id="render-id">Heading</h4>
+      const renderWithoutId = <h4>Heading</h4>
 
       function SyncedIdProbe() {
         capturedFromRender = useSyncedRenderElementId<HTMLHeadingElement>({

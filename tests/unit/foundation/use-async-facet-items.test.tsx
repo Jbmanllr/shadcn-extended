@@ -41,36 +41,39 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function AsyncFacetSsrProbe({
-  options,
-  onResult,
-}: {
-  readonly options: UseAsyncFacetItemsOptions<FacetOption<string>, string>
-  readonly onResult?: (
-    result: UseAsyncFacetItemsResult<FacetOption<string>, string>,
-  ) => void
-}) {
-  const result = useAsyncFacetItems(options)
-  expectTypeOf(result.status).toEqualTypeOf<AsyncFacetStatus>()
-  expectTypeOf(result.filterProps).toEqualTypeOf<
-    AsyncFacetFilterProps<FacetOption<string>>
-  >()
-  expectTypeOf(options.fetcher)
-    .parameter(0)
-    .toEqualTypeOf<AsyncFacetFetchParams<string>>()
-  onResult?.(result)
+function renderAsyncFacetSsr(
+  options: UseAsyncFacetItemsOptions<FacetOption<string>, string>,
+): {
+  readonly html: string
+  readonly result: UseAsyncFacetItemsResult<FacetOption<string>, string>
+} {
+  let captured:
+    UseAsyncFacetItemsResult<FacetOption<string>, string> | undefined
+  function AsyncFacetSsrProbe() {
+    const result = useAsyncFacetItems(options)
+    expectTypeOf(result.status).toEqualTypeOf<AsyncFacetStatus>()
+    expectTypeOf(result.filterProps).toEqualTypeOf<
+      AsyncFacetFilterProps<FacetOption<string>>
+    >()
+    expectTypeOf(options.fetcher)
+      .parameter(0)
+      .toEqualTypeOf<AsyncFacetFetchParams<string>>()
+    captured = result
 
-  return (
-    <div
-      data-status={result.status}
-      data-size={result.items.size}
-      data-query={result.query}
-      data-input={result.inputValue}
-      data-loading={String(result.isLoading)}
-      data-has-more={String(result.hasMore)}
-      data-filter-null={String(result.filterProps.filter === null)}
-    />
-  )
+    return (
+      <div
+        data-status={result.status}
+        data-size={result.items.size}
+        data-query={result.query}
+        data-input={result.inputValue}
+        data-loading={String(result.isLoading)}
+        data-has-more={String(result.hasMore)}
+        data-filter-null={String(result.filterProps.filter === null)}
+      />
+    )
+  }
+  const html = renderToString(<AsyncFacetSsrProbe />)
+  return { html, result: captured! }
 }
 
 describe("useAsyncFacetItems SSR safety (zero server fetches & zero shared state)", () => {
@@ -79,37 +82,19 @@ describe("useAsyncFacetItems SSR safety (zero server fetches & zero shared state
       async () => makeGroupedPage("g1", ["a", "b"], "c2"),
     )
 
-    let firstResult:
-      UseAsyncFacetItemsResult<FacetOption<string>, string> | undefined
-    const html1 = renderToString(
-      <AsyncFacetSsrProbe
-        options={{
-          fetcher,
-          enabled: true,
-          initialQuery: "  hello  ",
-          trimQuery: true,
-        }}
-        onResult={(res) => {
-          firstResult = res
-        }}
-      />,
-    )
+    const { html: html1, result: firstResult } = renderAsyncFacetSsr({
+      fetcher,
+      enabled: true,
+      initialQuery: "  hello  ",
+      trimQuery: true,
+    })
 
-    let secondResult:
-      UseAsyncFacetItemsResult<FacetOption<string>, string> | undefined
-    const html2 = renderToString(
-      <AsyncFacetSsrProbe
-        options={{
-          fetcher,
-          enabled: true,
-          initialQuery: "  hello  ",
-          trimQuery: true,
-        }}
-        onResult={(res) => {
-          secondResult = res
-        }}
-      />,
-    )
+    const { html: html2, result: secondResult } = renderAsyncFacetSsr({
+      fetcher,
+      enabled: true,
+      initialQuery: "  hello  ",
+      trimQuery: true,
+    })
 
     expect(fetcher).not.toHaveBeenCalled()
     expect(html1).toBe(html2)
@@ -136,33 +121,25 @@ describe("useAsyncFacetItems SSR safety (zero server fetches & zero shared state
       async () => [],
     )
 
-    const html = renderToString(
-      <AsyncFacetSsrProbe
-        options={{
-          fetcher,
-          debounceMs: -50,
-          minQueryLength: Number.NaN,
-          maxCacheEntries: -3,
-          cacheTtlMs: -100,
-        }}
-      />,
-    )
+    const { html } = renderAsyncFacetSsr({
+      fetcher,
+      debounceMs: -50,
+      minQueryLength: Number.NaN,
+      maxCacheEntries: -3,
+      cacheTtlMs: -100,
+    })
 
     expect(html).toContain('data-status="idle"')
     expect(fetcher).not.toHaveBeenCalled()
     expect(warnSpy).toHaveBeenCalledTimes(4)
 
-    renderToString(
-      <AsyncFacetSsrProbe
-        options={{
-          fetcher,
-          debounceMs: -50,
-          minQueryLength: Number.NaN,
-          maxCacheEntries: -3,
-          cacheTtlMs: -100,
-        }}
-      />,
-    )
+    renderAsyncFacetSsr({
+      fetcher,
+      debounceMs: -50,
+      minQueryLength: Number.NaN,
+      maxCacheEntries: -3,
+      cacheTtlMs: -100,
+    })
     expect(warnSpy).toHaveBeenCalledTimes(4)
   })
 

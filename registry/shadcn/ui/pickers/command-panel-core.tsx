@@ -526,6 +526,220 @@ function CommandPanelResults({
   )
 }
 
+function createFilteredItemsConsumerStore() {
+  let count = 0
+  const listeners = new Set<() => void>()
+  const notify = () => {
+    for (const listener of [...listeners]) {
+      if (listeners.has(listener)) {
+        listener()
+      }
+    }
+  }
+  return {
+    register() {
+      const prevHasConsumer = count > 0
+      count += 1
+      if (!prevHasConsumer) {
+        notify()
+      }
+      return () => {
+        count = Math.max(0, count - 1)
+        if (count === 0) {
+          notify()
+        }
+      }
+    },
+    subscribe(listener: () => void) {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    hasConsumer: () => count > 0,
+  }
+}
+
+function useCommandPanelFilter<ItemValue>({
+  search,
+  shouldFilter,
+  customFilter,
+  locale,
+  itemToStringValue,
+}: {
+  readonly search: string
+  readonly shouldFilter: boolean
+  readonly customFilter: CommandPanelFilter | undefined
+  readonly locale: Intl.LocalesArgument | undefined
+  readonly itemToStringValue: ((item: ItemValue) => string) | undefined
+}) {
+  const collatorFilter = Autocomplete.useFilter({
+    locale,
+    sensitivity: "base",
+    ignorePunctuation: true,
+  })
+
+  const trimmedSearch = search.trim()
+  const strippedSearch =
+    trimmedSearch.length > 0 ? trimmedSearch.replace(PUNCTUATION_RE, "") : ""
+
+  const matchesItem = useMemo<
+    (itemValue: string, keywords?: readonly string[]) => boolean
+  >(() => {
+    if (!shouldFilter || trimmedSearch.length === 0) {
+      return ALWAYS_MATCH_ITEM
+    }
+    if (customFilter !== undefined) {
+      return (itemValue: string, keywords?: readonly string[]) => {
+        const result = customFilter(itemValue, trimmedSearch, keywords)
+        return typeof result === "number" ? result > 0 : Boolean(result)
+      }
+    }
+
+    const matchesCandidate = (candidate: string): boolean => {
+      if (candidate.length === 0) {
+        return false
+      }
+      if (collatorFilter.contains(candidate, trimmedSearch)) {
+        return true
+      }
+      if (strippedSearch.length > 0) {
+        const strippedCandidate = candidate.replace(PUNCTUATION_RE, "")
+        if (
+          strippedCandidate.length > 0 &&
+          (strippedCandidate !== candidate ||
+            strippedSearch !== trimmedSearch) &&
+          collatorFilter.contains(strippedCandidate, strippedSearch)
+        ) {
+          return true
+        }
+      }
+      return false
+    }
+
+    return (itemValue: string, keywords?: readonly string[]) => {
+      if (matchesCandidate(itemValue)) {
+        return true
+      }
+      if (keywords !== undefined) {
+        for (const keyword of keywords) {
+          if (matchesCandidate(keyword)) {
+            return true
+          }
+        }
+      }
+      return false
+    }
+  }, [
+    collatorFilter,
+    customFilter,
+    shouldFilter,
+    strippedSearch,
+    trimmedSearch,
+  ])
+
+  const filterCollection = useCallback(
+    (item: ItemValue) =>
+      matchesItem(
+        stringifyCommandItem(item, itemToStringValue),
+        extractCommandItemKeywords(item),
+      ),
+    [itemToStringValue, matchesItem],
+  )
+
+  return { matchesItem, filterCollection }
+}
+
+function useCommandPanelHighlightSync<ItemValue>({
+  listRef,
+  onItemHighlighted,
+}: {
+  readonly listRef: RefObject<HTMLDivElement | null>
+  readonly onItemHighlighted:
+    AutocompleteRootProps<ItemValue>["onItemHighlighted"] | undefined
+}) {
+  const lastHighlightedIndexRef = useRef<number>(-1)
+  const isProgrammaticHighlightSyncRef = useRef<boolean>(false)
+
+  // Keep the visual highlight, active descendant and Base UI keyboard
+  // navigation on the same option.
+  const syncHighlight = useCallback((option: HTMLElement) => {
+    isProgrammaticHighlightSyncRef.current = true
+    try {
+      option.dispatchEvent(
+        new MouseEvent("mousemove", {
+          bubbles: true,
+          cancelable: true,
+          movementX: 1,
+          movementY: 0,
+        }),
+      )
+    } finally {
+      isProgrammaticHighlightSyncRef.current = false
+    }
+  }, [])
+
+  const ensureHighlight = useCallback(
+    (visibleCount: number) => {
+      if (visibleCount === 0 || lastHighlightedIndexRef.current < visibleCount)
+        return
+      const firstOption = listRef.current?.querySelector<HTMLElement>(
+        '[role="option"]:not([aria-disabled="true"]):not([data-disabled])',
+      )
+      if (firstOption?.isConnected) syncHighlight(firstOption)
+    },
+    [listRef, syncHighlight],
+  )
+
+  const onListUnmount = useCallback(
+    (list: HTMLElement) => {
+      // When just the host changes, Base UI unregisters every option before
+      // registering the replacement list. Restore only a matching command,
+      // never a new result at the same index or a later reopening.
+      const active = list.querySelector('[role="option"][data-highlighted]')
+      if (!active?.id) return
+      const { id, textContent } = active
+      queueMicrotask(() => {
+        const next = listRef.current
+        if (next === list || !next?.closest("[data-adaptive-swapped]")) return
+        const option = next.ownerDocument.getElementById(id)
+        if (
+          option &&
+          next.contains(option) &&
+          option.textContent === textContent &&
+          !option.matches('[aria-disabled="true"], [data-disabled]')
+        ) {
+          syncHighlight(option)
+        }
+      })
+    },
+    [listRef, syncHighlight],
+  )
+
+  const handleItemHighlighted = useCallback(
+    (
+      highlightedValue: ItemValue | undefined,
+      eventDetails: AutocompleteRootHighlightEventDetails,
+    ) => {
+      lastHighlightedIndexRef.current = eventDetails.index
+      onItemHighlighted?.(highlightedValue, eventDetails)
+    },
+    [onItemHighlighted],
+  )
+
+  const isProgrammaticHighlightSync = useCallback(
+    () => isProgrammaticHighlightSyncRef.current,
+    [],
+  )
+
+  return {
+    ensureHighlight,
+    onListUnmount,
+    handleItemHighlighted,
+    isProgrammaticHighlightSync,
+  }
+}
+
 /**
  * Embedded `CommandPanel` core built directly on
  * `@base-ui/react/autocomplete` (`<Autocomplete.Root inline open autoHighlight>`)
@@ -560,19 +774,12 @@ export function CommandPanel<ItemValue = string>({
   const listRef = useRef<HTMLDivElement | null>(null)
   const searchRef = useRef<string>(search)
   const onValueChangeRef = useRef(onValueChange)
+  const highlightItemOnHoverRef = useRef<boolean>(highlightItemOnHover)
 
   const [visibilityStore] = useState(createCommandVisibilityStore)
-  const lastHighlightedIndexRef = useRef<number>(-1)
-  const highlightItemOnHoverRef = useRef<boolean>(highlightItemOnHover)
-  const isProgrammaticHighlightSyncRef = useRef<boolean>(false)
-  const filteredItemsConsumerCountRef = useRef<number>(0)
-  const filteredItemsConsumerListenersRef = useRef<Set<() => void>>(new Set())
-
-  const collatorFilter = Autocomplete.useFilter({
-    locale,
-    sensitivity: "base",
-    ignorePunctuation: true,
-  })
+  const [filteredItemsConsumerStore] = useState(
+    createFilteredItemsConsumerStore,
+  )
 
   const hasItemsProp = items !== undefined || filteredItems !== undefined
   const hasExternalFilteredItems = filteredItems !== undefined
@@ -644,139 +851,23 @@ export function CommandPanel<ItemValue = string>({
     [isSearchControlled],
   )
 
-  // Keep the visual highlight, active descendant and Base UI keyboard
-  // navigation on the same option.
-  const syncHighlight = useCallback((option: HTMLElement) => {
-    isProgrammaticHighlightSyncRef.current = true
-    try {
-      option.dispatchEvent(
-        new MouseEvent("mousemove", {
-          bubbles: true,
-          cancelable: true,
-          movementX: 1,
-          movementY: 0,
-        }),
-      )
-    } finally {
-      isProgrammaticHighlightSyncRef.current = false
-    }
-  }, [])
+  const {
+    ensureHighlight,
+    onListUnmount,
+    handleItemHighlighted,
+    isProgrammaticHighlightSync,
+  } = useCommandPanelHighlightSync({
+    listRef,
+    onItemHighlighted,
+  })
 
-  const ensureHighlight = useCallback(
-    (visibleCount: number) => {
-      if (visibleCount === 0 || lastHighlightedIndexRef.current < visibleCount)
-        return
-      const firstOption = listRef.current?.querySelector<HTMLElement>(
-        '[role="option"]:not([aria-disabled="true"]):not([data-disabled])',
-      )
-      if (firstOption?.isConnected) syncHighlight(firstOption)
-    },
-    [syncHighlight],
-  )
-
-  const onListUnmount = useCallback(
-    (list: HTMLElement) => {
-      // When just the host changes, Base UI unregisters every option before
-      // registering the replacement list. Restore only a matching command,
-      // never a new result at the same index or a later reopening.
-      const active = list.querySelector('[role="option"][data-highlighted]')
-      if (!active?.id) return
-      const { id, textContent } = active
-      queueMicrotask(() => {
-        const next = listRef.current
-        if (next === list || !next?.closest("[data-adaptive-swapped]")) return
-        const option = next.ownerDocument.getElementById(id)
-        if (
-          option &&
-          next.contains(option) &&
-          option.textContent === textContent &&
-          !option.matches('[aria-disabled="true"], [data-disabled]')
-        ) {
-          syncHighlight(option)
-        }
-      })
-    },
-    [syncHighlight],
-  )
-
-  const trimmedSearch = search.trim()
-  const strippedSearch =
-    trimmedSearch.length > 0 ? trimmedSearch.replace(PUNCTUATION_RE, "") : ""
-
-  const matchesItem = useMemo<
-    (itemValue: string, keywords?: readonly string[]) => boolean
-  >(() => {
-    if (!shouldFilter || trimmedSearch.length === 0) {
-      return ALWAYS_MATCH_ITEM
-    }
-    if (customFilter !== undefined) {
-      return (itemValue: string, keywords?: readonly string[]) => {
-        const result = customFilter(itemValue, trimmedSearch, keywords)
-        return typeof result === "number" ? result > 0 : Boolean(result)
-      }
-    }
-
-    const matchesCandidate = (candidate: string): boolean => {
-      if (candidate.length === 0) {
-        return false
-      }
-      if (collatorFilter.contains(candidate, trimmedSearch)) {
-        return true
-      }
-      if (strippedSearch.length > 0) {
-        const strippedCandidate = candidate.replace(PUNCTUATION_RE, "")
-        if (
-          strippedCandidate.length > 0 &&
-          (strippedCandidate !== candidate ||
-            strippedSearch !== trimmedSearch) &&
-          collatorFilter.contains(strippedCandidate, strippedSearch)
-        ) {
-          return true
-        }
-      }
-      return false
-    }
-
-    return (itemValue: string, keywords?: readonly string[]) => {
-      if (matchesCandidate(itemValue)) {
-        return true
-      }
-      if (keywords !== undefined) {
-        for (const keyword of keywords) {
-          if (matchesCandidate(keyword)) {
-            return true
-          }
-        }
-      }
-      return false
-    }
-  }, [
-    collatorFilter,
-    customFilter,
+  const { matchesItem, filterCollection } = useCommandPanelFilter({
+    search,
     shouldFilter,
-    strippedSearch,
-    trimmedSearch,
-  ])
-
-  const filterCollection = useCallback(
-    (item: ItemValue) =>
-      matchesItem(
-        stringifyCommandItem(item, itemToStringValue),
-        extractCommandItemKeywords(item),
-      ),
-    [itemToStringValue, matchesItem],
-  )
-
-  const handleItemHighlighted = useCallback(
-    (
-      highlightedValue: ItemValue | undefined,
-      eventDetails: AutocompleteRootHighlightEventDetails,
-    ) => {
-      lastHighlightedIndexRef.current = eventDetails.index
-      onItemHighlighted?.(highlightedValue, eventDetails)
-    },
-    [onItemHighlighted],
-  )
+    customFilter,
+    locale,
+    itemToStringValue,
+  })
 
   const meta = useMemo<CommandPanelMeta>(
     () => ({
@@ -820,45 +911,18 @@ export function CommandPanel<ItemValue = string>({
       visibilityStore,
       onListUnmount,
       shouldHighlightItemOnHover: () => highlightItemOnHoverRef.current,
-      isProgrammaticHighlightSync: () => isProgrammaticHighlightSyncRef.current,
-      registerFilteredItemsConsumer: () => {
-        const prevHasConsumer = filteredItemsConsumerCountRef.current > 0
-        filteredItemsConsumerCountRef.current += 1
-        if (!prevHasConsumer) {
-          for (const listener of [
-            ...filteredItemsConsumerListenersRef.current,
-          ]) {
-            if (filteredItemsConsumerListenersRef.current.has(listener)) {
-              listener()
-            }
-          }
-        }
-        return () => {
-          filteredItemsConsumerCountRef.current = Math.max(
-            0,
-            filteredItemsConsumerCountRef.current - 1,
-          )
-          if (filteredItemsConsumerCountRef.current === 0) {
-            for (const listener of [
-              ...filteredItemsConsumerListenersRef.current,
-            ]) {
-              if (filteredItemsConsumerListenersRef.current.has(listener)) {
-                listener()
-              }
-            }
-          }
-        }
-      },
-      subscribeFilteredItemsConsumer: (listener: () => void) => {
-        filteredItemsConsumerListenersRef.current.add(listener)
-        return () => {
-          filteredItemsConsumerListenersRef.current.delete(listener)
-        }
-      },
-      hasFilteredItemsConsumer: () => filteredItemsConsumerCountRef.current > 0,
+      isProgrammaticHighlightSync,
+      registerFilteredItemsConsumer: filteredItemsConsumerStore.register,
+      subscribeFilteredItemsConsumer: filteredItemsConsumerStore.subscribe,
+      hasFilteredItemsConsumer: filteredItemsConsumerStore.hasConsumer,
       warnItemsWithStaticChildren,
     }),
-    [onListUnmount, visibilityStore],
+    [
+      filteredItemsConsumerStore,
+      isProgrammaticHighlightSync,
+      onListUnmount,
+      visibilityStore,
+    ],
   )
 
   const contextValue = useMemo<CommandPanelContextValue>(

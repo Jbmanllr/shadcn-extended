@@ -1,5 +1,12 @@
 // @vitest-environment jsdom
-import { act, useLayoutEffect, useState, type ReactNode } from "react"
+import {
+  act,
+  useImperativeHandle,
+  useLayoutEffect,
+  useState,
+  type ReactNode,
+  type Ref,
+} from "react"
 import { flushSync } from "react-dom"
 import { renderToString } from "react-dom/server"
 import {
@@ -51,23 +58,34 @@ interface StringPickerHandle {
 }
 
 function StringPickerProbe({
-  onHandle,
+  ref,
   initialIncomplete = false,
 }: {
-  readonly onHandle: (handle: StringPickerHandle) => void
+  readonly ref?: Ref<StringPickerHandle>
   readonly initialIncomplete?: boolean
 }) {
   const [incomplete, setIncomplete] = useState(initialIncomplete)
   const picker = useTemporalPicker<string, string | null>()
-  onHandle({
-    draft: picker.draft,
-    value: picker.value,
-    open: picker.open,
-    resetKey: picker.resetKey,
-    error: picker.error,
-    setDraft: picker.setDraft,
-    setIncomplete,
-  })
+  useImperativeHandle(
+    ref,
+    () => ({
+      draft: picker.draft,
+      value: picker.value,
+      open: picker.open,
+      resetKey: picker.resetKey,
+      error: picker.error,
+      setDraft: picker.setDraft,
+      setIncomplete,
+    }),
+    [
+      picker.draft,
+      picker.value,
+      picker.open,
+      picker.resetKey,
+      picker.error,
+      picker.setDraft,
+    ],
+  )
   return (
     <IncompleteFieldContext.Consumer>
       {(register) => (
@@ -301,8 +319,8 @@ describe("TemporalPicker lifecycle contracts", () => {
         <StringTemporalPicker commitMode={commitMode}>
           <TemporalPickerPanel>
             <StringPickerProbe
-              onHandle={(next) => {
-                handle = next
+              ref={(next) => {
+                if (next) handle = next
               }}
             />
             <TemporalPickerFooter visibility="always">
@@ -369,8 +387,8 @@ describe("TemporalPicker lifecycle contracts", () => {
       <StringTemporalPicker onOpenChange={onOpenWithoutContent}>
         <TemporalPickerTrigger>Open</TemporalPickerTrigger>
         <StringPickerProbe
-          onHandle={(next) => {
-            noContentHandle = next
+          ref={(next) => {
+            if (next) noContentHandle = next
           }}
         />
       </StringTemporalPicker>,
@@ -405,8 +423,8 @@ describe("TemporalPicker lifecycle contracts", () => {
             <TemporalPickerTrigger>Open</TemporalPickerTrigger>
             <TemporalPickerContent>
               <StringPickerProbe
-                onHandle={(next) => {
-                  handle = next
+                ref={(next) => {
+                  if (next) handle = next
                 }}
               />
             </TemporalPickerContent>
@@ -490,8 +508,8 @@ describe("TemporalPicker lifecycle contracts", () => {
         <TemporalPickerTrigger>Open</TemporalPickerTrigger>
         <TemporalPickerContent>
           <StringPickerProbe
-            onHandle={(next) => {
-              handle = next
+            ref={(next) => {
+              if (next) handle = next
             }}
           />
         </TemporalPickerContent>
@@ -537,8 +555,8 @@ describe("TemporalPicker lifecycle contracts", () => {
           <TemporalPickerTrigger>Open</TemporalPickerTrigger>
           <TemporalPickerContent>
             <StringPickerProbe
-              onHandle={(next) => {
-                roHandle = next
+              ref={(next) => {
+                if (next) roHandle = next
               }}
             />
           </TemporalPickerContent>
@@ -573,8 +591,8 @@ describe("TemporalPicker lifecycle contracts", () => {
         <TemporalPickerTrigger>Open</TemporalPickerTrigger>
         <TemporalPickerContent>
           <StringPickerProbe
-            onHandle={(next) => {
-              validHandle = next
+            ref={(next) => {
+              if (next) validHandle = next
             }}
           />
         </TemporalPickerContent>
@@ -604,8 +622,8 @@ describe("TemporalPicker lifecycle contracts", () => {
         <TemporalPickerPanel>
           <StringPickerProbe
             initialIncomplete
-            onHandle={(next) => {
-              requiredHandle = next
+            ref={(next) => {
+              if (next) requiredHandle = next
             }}
           />
           <TemporalPickerFooter visibility="always">
@@ -643,8 +661,8 @@ describe("TemporalPicker lifecycle contracts", () => {
         <TemporalPickerPanel>
           <StringPickerProbe
             initialIncomplete
-            onHandle={(next) => {
-              emptyHandle = next
+            ref={(next) => {
+              if (next) emptyHandle = next
             }}
           />
           <TemporalPickerFooter visibility="always">
@@ -682,8 +700,8 @@ describe("TemporalPicker lifecycle contracts", () => {
         <TemporalPickerTrigger>Open</TemporalPickerTrigger>
         <TemporalPickerContent>
           <StringPickerProbe
-            onHandle={(next) => {
-              handle = next
+            ref={(next) => {
+              if (next) handle = next
             }}
           />
         </TemporalPickerContent>
@@ -741,8 +759,8 @@ describe("TemporalPicker lifecycle contracts", () => {
             <TemporalPickerTrigger>Open</TemporalPickerTrigger>
             <TemporalPickerContent>
               <StringPickerProbe
-                onHandle={(next) => {
-                  handle = next
+                ref={(next) => {
+                  if (next) handle = next
                 }}
               />
             </TemporalPickerContent>
@@ -897,8 +915,8 @@ describe("TemporalPicker lifecycle contracts", () => {
           <TemporalPickerTrigger>Open</TemporalPickerTrigger>
           <TemporalPickerContent>
             <StringPickerProbe
-              onHandle={(next) => {
-                handle = next
+              ref={(next) => {
+                if (next) handle = next
               }}
             />
           </TemporalPickerContent>
@@ -954,8 +972,8 @@ describe("TemporalPicker lifecycle contracts", () => {
         >
           <TemporalPickerPanel>
             <StringPickerProbe
-              onHandle={(next) => {
-                handle = next
+              ref={(next) => {
+                if (next) handle = next
               }}
             />
             <TemporalPickerFooter>
@@ -1049,8 +1067,8 @@ describe("TemporalPicker lifecycle contracts", () => {
         <TemporalPickerTrigger>Open</TemporalPickerTrigger>
         <TemporalPickerContent>
           <StringPickerProbe
-            onHandle={(next) => {
-              immediateHandle = next
+            ref={(next) => {
+              if (next) immediateHandle = next
             }}
           />
         </TemporalPickerContent>
@@ -1079,8 +1097,8 @@ describe("TemporalPicker lifecycle contracts", () => {
         <TemporalPickerTrigger>Open</TemporalPickerTrigger>
         <TemporalPickerContent>
           <StringPickerProbe
-            onHandle={(next) => {
-              stagedHandle = next
+            ref={(next) => {
+              if (next) stagedHandle = next
             }}
           />
           <TemporalPickerFooter>
@@ -1120,8 +1138,8 @@ describe("TemporalPicker lifecycle contracts", () => {
         <TemporalPickerTrigger>Open</TemporalPickerTrigger>
         <TemporalPickerContent>
           <StringPickerProbe
-            onHandle={(next) => {
-              dismissHandle = next
+            ref={(next) => {
+              if (next) dismissHandle = next
             }}
           />
         </TemporalPickerContent>
