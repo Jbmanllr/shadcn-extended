@@ -147,15 +147,26 @@ function fixed<T>(base: T): ResolvedResponsive<T> {
 export const AUTO_START = fixed<GridStartValue>("auto")
 export const UNIT_SPAN = fixed(1)
 
-function resolveResponsiveProp<T, K extends string>(
-  input: unknown,
-  propName: K,
-  mode: GridResponsiveMode | undefined,
-  normalizeEntry: (raw: unknown, silent: boolean, propName: K) => T,
-  silent: boolean,
-): ResolvedResponsive<T> {
-  if (!isPlainResponsiveMap(input))
-    return fixed(normalizeEntry(input, silent, propName))
+export interface ResolveResponsivePropOptions<T> {
+  readonly input: unknown
+  readonly propName: string
+  readonly mode?: GridResponsiveMode | undefined
+  readonly missingBaseFallback: T
+  readonly normalize: (raw: unknown, tier?: string) => T
+  readonly silent?: boolean | undefined
+}
+
+export function resolveResponsiveProp<T>({
+  input,
+  propName,
+  mode,
+  missingBaseFallback,
+  normalize,
+  silent = false,
+}: ResolveResponsivePropOptions<T>): ResolvedResponsive<T> {
+  if (!isPlainResponsiveMap(input)) {
+    return fixed(normalize(input))
+  }
 
   const hasBase = Object.hasOwn(input, "base") && input.base !== undefined
   if (!hasBase && !silent) {
@@ -163,11 +174,7 @@ function resolveResponsiveProp<T, K extends string>(
       `Missing \`base\` in responsive \`${propName}\`; using fallback at base width.`,
     )
   }
-  const base = normalizeEntry(
-    hasBase ? input.base : undefined,
-    silent,
-    propName,
-  )
+  const base = hasBase ? normalize(input.base, "base") : missingBaseFallback
 
   const keys = mode ? MODE_KEYS[mode] : CELL_KEYS
 
@@ -191,7 +198,7 @@ function resolveResponsiveProp<T, K extends string>(
   const tierKeys: string[] = []
   for (const key of keys) {
     if (Object.hasOwn(input, key) && input[key] !== undefined) {
-      tiers[key] = normalizeEntry(input[key], silent, propName)
+      tiers[key] = normalize(input[key], key)
       tierKeys.push(key)
     }
   }
@@ -209,7 +216,14 @@ export function resolveResponsiveColumns(
   mode: GridResponsiveMode,
   silent = false,
 ): ResolvedResponsive<number> {
-  return resolveResponsiveProp(value, "columns", mode, normalizeCount, silent)
+  return resolveResponsiveProp({
+    input: value,
+    propName: "columns",
+    mode,
+    missingBaseFallback: 1,
+    normalize: (raw) => normalizeCount(raw, silent, "columns"),
+    silent,
+  })
 }
 
 export function resolveResponsiveRows(
@@ -217,7 +231,14 @@ export function resolveResponsiveRows(
   mode: GridResponsiveMode,
   silent = false,
 ): ResolvedResponsive<number | undefined> {
-  return resolveResponsiveProp(value, "rows", mode, normalizeRows, silent)
+  return resolveResponsiveProp({
+    input: value,
+    propName: "rows",
+    mode,
+    missingBaseFallback: undefined,
+    normalize: (raw) => normalizeRows(raw, silent),
+    silent,
+  })
 }
 
 export function resolveResponsiveSpan(
@@ -227,7 +248,14 @@ export function resolveResponsiveSpan(
   silent = false,
 ): ResolvedResponsive<number> {
   if (value === undefined || value === 1) return UNIT_SPAN
-  return resolveResponsiveProp(value, propName, mode, normalizeCount, silent)
+  return resolveResponsiveProp({
+    input: value,
+    propName,
+    mode,
+    missingBaseFallback: 1,
+    normalize: (raw) => normalizeCount(raw, silent, propName),
+    silent,
+  })
 }
 
 export function resolveResponsiveStart(
@@ -237,7 +265,14 @@ export function resolveResponsiveStart(
   silent = false,
 ): ResolvedResponsive<GridStartValue> {
   if (value === undefined || value === "auto") return AUTO_START
-  return resolveResponsiveProp(value, propName, mode, normalizeStart, silent)
+  return resolveResponsiveProp({
+    input: value,
+    propName,
+    mode,
+    missingBaseFallback: "auto",
+    normalize: (raw) => normalizeStart(raw, silent, propName),
+    silent,
+  })
 }
 
 /** Advance one ordered tier, retaining the previous value for omitted keys. */

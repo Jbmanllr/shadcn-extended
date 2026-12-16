@@ -40,7 +40,6 @@ import {
   type GridMarkFinish,
   type GridMarkProps,
   type GridMarkResponsiveCoord,
-  type GridRegisteredBreakpoint,
 } from "@/components/ui/shadcn-extended/grid-marks"
 import {
   GRID_CELL_ELEMENTS,
@@ -139,7 +138,6 @@ export {
   type GridMarkProps,
   type GridMarkResponsiveCoord,
   type GridModeBreakpoint,
-  type GridRegisteredBreakpoint,
   type GridResponsiveMode,
   type GridResponsiveObject,
   type GridResponsiveValue,

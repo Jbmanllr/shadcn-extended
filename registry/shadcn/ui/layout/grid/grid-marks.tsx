@@ -13,14 +13,15 @@ import {
   type CornerMarksFinish,
 } from "@/components/ui/shadcn-extended/corner-marks"
 import type {
-  GridContainerBreakpoint,
+  GridModeBreakpoint,
   GridResponsiveMode,
-  GridViewportBreakpoint,
+  GridResponsiveValue,
 } from "@/components/ui/shadcn-extended/grid-breakpoints"
 import {
   getBreakpointEntry,
   getModeBreakpointKeys,
   isFinitePositiveInt,
+  resolveResponsiveProp,
   warnGridDev,
   type ResolvedResponsive,
 } from "@/components/ui/shadcn-extended/grid-responsive"
@@ -36,27 +37,13 @@ export const GRID_DECORATION_MARKER: unique symbol = Symbol.for(
   "shadcn-extended.grid.decoration",
 ) as typeof GRID_DECORATION_MARKER
 
-export type GridRegisteredBreakpoint =
-  GridContainerBreakpoint | GridViewportBreakpoint
-
 export type GridMarkCoord = number | "start" | "end"
 
-type ModeBreakpointKey<M extends GridResponsiveMode | undefined> =
-  M extends "viewport"
-    ? GridViewportBreakpoint
-    : M extends "container"
-      ? GridContainerBreakpoint
-      : GridRegisteredBreakpoint
-
 export type GridMarkResponsiveCoord<
-  M extends GridResponsiveMode | undefined = undefined,
-> =
-  | GridMarkCoord
-  | ({ readonly base: GridMarkCoord } & Partial<
-      Record<ModeBreakpointKey<M>, GridMarkCoord>
-    >)
+  M extends GridResponsiveMode = GridResponsiveMode,
+> = GridResponsiveValue<GridMarkCoord, GridModeBreakpoint<NoInfer<M>>>
 
-type GridMarkOwnProps<M extends GridResponsiveMode | undefined = undefined> = {
+type GridMarkOwnProps<M extends GridResponsiveMode = GridResponsiveMode> = {
   /** 1-based column line number, `"start"`, `"end"`, or responsive coordinate map requiring `base`. */
   readonly x: GridMarkResponsiveCoord<M>
   /** 1-based row line number, `"start"`, `"end"`, or responsive coordinate map requiring `base`. */
@@ -82,10 +69,8 @@ type GridMarkOwnProps<M extends GridResponsiveMode | undefined = undefined> = {
   readonly inert?: never
 }
 
-export type GridMarkProps<
-  M extends GridResponsiveMode | undefined = undefined,
-> = Omit<ComponentProps<"span">, keyof GridMarkOwnProps<M>> &
-  GridMarkOwnProps<M>
+export type GridMarkProps<M extends GridResponsiveMode = GridResponsiveMode> =
+  Omit<ComponentProps<"span">, keyof GridMarkOwnProps<M>> & GridMarkOwnProps<M>
 
 type MarkCoordKind = 0 | 1 | 2 | 3
 
@@ -94,8 +79,16 @@ interface EncodedScalarCoord {
   readonly kind: MarkCoordKind
 }
 
+const INVALID_MARK_COORD: EncodedScalarCoord = { col: "auto", kind: 0 }
+
 // Zero denotes an invalid tier. The end line follows all existing numeric lines.
 const END = Infinity
+
+interface EncodedMarkElementAxis {
+  readonly vars: Record<string, string>
+  readonly classes: readonly string[]
+  readonly hasAnyValid: boolean
+}
 
 interface EncodedAxis {
   readonly vars: Record<string, string>
@@ -139,79 +132,97 @@ function encodeScalarCoord(
       `Invalid \`${label}\` value (${String(value)}); expected a finite positive integer, "start", or "end". Hiding mark until valid.`,
     )
   }
-  return { col: "auto", kind: 0 }
+  return INVALID_MARK_COORD
 }
 
-function encodeAxis(
+function resolveMarkAxis(
   value: unknown,
   axis: "x" | "y",
-  mode?: GridResponsiveMode,
-): EncodedAxis {
-  const vars: Record<string, string> = {}
-  const classes: string[] = []
-  const keys: string[] = []
-  const lines: number[] = []
-  const slot = axis === "x" ? "markX" : "markY"
-  const forProbe = mode !== undefined
+  mode: GridResponsiveMode | undefined,
+  silent: boolean,
+): ResolvedResponsive<EncodedScalarCoord> {
+  return resolveResponsiveProp({
+    input: value,
+    propName: `GridMark.${axis}`,
+    mode,
+    missingBaseFallback: INVALID_MARK_COORD,
+    normalize: (raw, tier) => encodeScalarCoord(raw, axis, tier, silent),
+    silent,
+  })
+}
 
-  const add = (coord: EncodedScalarCoord, tier?: string) => {
-    keys.push(tier ?? "base")
-    lines.push(coord.kind === 2 ? END : Number(coord.col) || 0)
-    const write = (suffix: string) => {
-      // Probe arithmetic needs a number even on invalid and end tiers.
-      // Their kind suppresses the numeric measurement in both cases.
-      vars[`--_m${axis}c-${suffix}`] =
-        forProbe && coord.col === "auto" ? "1" : coord.col
-      vars[`--_m${axis}k-${suffix}`] = String(coord.kind)
+function coordToLine(coord: EncodedScalarCoord): number {
+  if (coord.kind === 2) return END
+  return coord.kind === 0 ? 0 : Number(coord.col)
+}
+
+function encodeMarkElementAxis(
+  value: unknown,
+  axis: "x" | "y",
+): EncodedMarkElementAxis {
+  const resolved = resolveMarkAxis(value, axis, undefined, false)
+  const slot = axis === "x" ? "markX" : "markY"
+  const vars: Record<string, string> = {
+    [`--_m${axis}c-base`]: resolved.base.col,
+    [`--_m${axis}k-base`]: String(resolved.base.kind),
+  }
+  const classes: string[] = []
+  let hasAnyValid = resolved.base.kind !== 0
+
+  for (let i = 0; i < resolved.tierKeys.length; i += 1) {
+    const tier = resolved.tierKeys[i]!
+    const coord = resolved.tiers[tier]!
+    if (coord.kind !== 0) {
+      hasAnyValid = true
     }
-    if (!tier) {
-      write("base")
-      return
+    const containerEntry = getBreakpointEntry("container", tier)
+    if (containerEntry) {
+      vars[`--_m${axis}c-c-${tier}`] = coord.col
+      vars[`--_m${axis}k-c-${tier}`] = String(coord.kind)
+      classes.push(containerEntry[slot])
     }
-    if (mode !== "viewport") {
-      const entry = getBreakpointEntry("container", tier)
-      if (entry) {
-        write(`c-${tier}`)
-        classes.push(entry[slot])
-      }
-    }
-    if (mode !== "container") {
-      const entry = getBreakpointEntry("viewport", tier)
-      if (entry) {
-        write(`v-${tier}`)
-        classes.push(entry[slot])
-      }
+    const viewportEntry = getBreakpointEntry("viewport", tier)
+    if (viewportEntry) {
+      vars[`--_m${axis}c-v-${tier}`] = coord.col
+      vars[`--_m${axis}k-v-${tier}`] = String(coord.kind)
+      classes.push(viewportEntry[slot])
     }
   }
 
-  if (typeof value === "object" && value !== null && !Array.isArray(value)) {
-    const record = value as Record<string, unknown>
-    if (Object.hasOwn(record, "base")) {
-      add(encodeScalarCoord(record.base, axis, "base", forProbe))
-    } else {
-      if (!forProbe) {
-        warnGridDev(
-          `Responsive \`GridMark.${axis}\` object is missing required \`base\` entry. Hiding mark below first valid breakpoint.`,
-        )
-      }
-      add({ col: "auto", kind: 0 })
-    }
-    for (const key of Object.keys(record).sort()) {
-      if (key === "base" || record[key] === undefined) continue
-      if (mode && !getBreakpointEntry(mode, key)) continue
-      if (
-        !getBreakpointEntry("container", key) &&
-        !getBreakpointEntry("viewport", key)
-      ) {
-        warnGridDev(
-          `Unknown breakpoint key "${key}" on \`GridMark.${axis}\`; ignoring unregistered key.`,
-        )
-        continue
-      }
-      add(encodeScalarCoord(record[key], axis, key, forProbe), key)
-    }
-  } else {
-    add(encodeScalarCoord(value, axis, undefined, forProbe))
+  return { vars, classes, hasAnyValid }
+}
+
+function encodeMarkProbeAxis(
+  value: unknown,
+  axis: "x" | "y",
+  mode: GridResponsiveMode,
+): EncodedAxis {
+  const resolved = resolveMarkAxis(value, axis, mode, true)
+  const slot = axis === "x" ? "markX" : "markY"
+  const modePrefix = mode === "container" ? "c" : "v"
+  const vars: Record<string, string> = {}
+  const classes: string[] = []
+  const keys: string[] = ["base"]
+  const lines: number[] = [coordToLine(resolved.base)]
+
+  const writeProbeVars = (suffix: string, coord: EncodedScalarCoord) => {
+    // Probe arithmetic needs a number even on invalid and end tiers.
+    // Their kind suppresses the numeric measurement in both cases.
+    vars[`--_m${axis}c-${suffix}`] = coord.col === "auto" ? "1" : coord.col
+    vars[`--_m${axis}k-${suffix}`] = String(coord.kind)
+  }
+
+  writeProbeVars("base", resolved.base)
+
+  for (let i = 0; i < resolved.tierKeys.length; i += 1) {
+    const tier = resolved.tierKeys[i]!
+    const entry = getBreakpointEntry(mode, tier)
+    if (!entry) continue
+    const coord = resolved.tiers[tier]!
+    writeProbeVars(`${modePrefix}-${tier}`, coord)
+    classes.push(entry[slot])
+    keys.push(tier)
+    lines.push(coordToLine(coord))
   }
 
   return {
@@ -494,7 +505,7 @@ function priorityIndex(
  * tab order and the accessibility tree, with pointer events transparent so links
  * and controls underneath remain operable.
  */
-export function GridMark<M extends GridResponsiveMode | undefined = undefined>({
+export function GridMark<M extends GridResponsiveMode = GridResponsiveMode>({
   x,
   y,
   finish,
@@ -528,8 +539,8 @@ export function GridMark<M extends GridResponsiveMode | undefined = undefined>({
     cleanProps = restRecord
   }
 
-  const encodedX = encodeAxis(x, "x")
-  const encodedY = encodeAxis(y, "y")
+  const encodedX = encodeMarkElementAxis(x, "x")
+  const encodedY = encodeMarkElementAxis(y, "y")
   const resolvedFinish = resolveGridMarkFinish(finish, children)
 
   const markStyle: MarkCssStyle = {
@@ -624,8 +635,8 @@ function encodeCollectedMark(
     readonly x?: unknown
     readonly y?: unknown
   }
-  const x = encodeAxis(props.x, "x", mode)
-  const y = encodeAxis(props.y, "y", mode)
+  const x = encodeMarkProbeAxis(props.x, "x", mode)
+  const y = encodeMarkProbeAxis(props.y, "y", mode)
   const isAlwaysInvalid = !x.hasAnyValid || !y.hasAnyValid
   return {
     x,
@@ -760,14 +771,14 @@ export function prepareGridMarks({
 
   for (let i = 0; i < items.length; i += 1) {
     const m = items[i]
+    if (m.isAlwaysInvalid) {
+      continue
+    }
     if (
       responsive === "container" &&
       (m.x.lines.length > 1 || m.y.lines.length > 1)
     ) {
       needsContainerQueryOnGrid = true
-    }
-    if (m.isAlwaysInvalid) {
-      continue
     }
     activeValidCount += 1
     if (m.x.hasNumericGe2 || m.y.hasNumericGe2) {
