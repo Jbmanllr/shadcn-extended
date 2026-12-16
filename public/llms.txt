@@ -117,7 +117,7 @@
 ### Internal Tier 1 Foundation
 
 - `adaptive-handle` (`registry:lib`): Opt-in detached multi-trigger overlay handle store (createAdaptiveOverlayHandle) with O(1) slice-isolated subscriptions, lazy per-Surface primitive handle caching, and shallow-equivalent payload updates.
-- `dom-utils` (`registry:lib`): Zero-dependency pure RSC-safe DOM utility leaf exporting parameterized isEditableEventTarget, isEditableKeyboardEvent (with Shadow DOM composedPath walk), isNavLinkActivation and SSR-safe isRtlElement.
+- `dom-utils` (`registry:lib`): Zero-dependency pure RSC-safe DOM utility leaf exporting parameterized isEditableEventTarget, isEditableKeyboardEvent (with Shadow DOM composedPath walk), isImeComposingEvent, isNavLinkActivation and SSR-safe isRtlElement.
 - `input-capability-context` (`registry:lib`): Zero-dependency leaf React context exporting InputCapabilityContext and default ssrInputCapability ('fine') to decouple ResponsiveProvider from use-input-capability.
 - `media-query-store` (`registry:lib`): Client-only singleton matchMedia listener deduplication store with reference-counted subscribe/teardown and zero server-side mutable state.
 - `overflow-list` (`registry:ui`): Internal shared width observation, dropdown links and focus handoff for navigation and breadcrumb lists.
@@ -129,7 +129,7 @@
 - `roving-core` (`registry:lib`): Zero-dependency pure RSC-safe roving focus foundation exporting ActiveOptionStore (with microtask-batched sync), 1D resolveLinearRovingIndex (with pageStep and loop), and cached Intl.Collator NFC createTextTypeaheadMatcher.
 - `runtime-primitives` (`registry:lib`): Zero-dependency pure RSC-safe runtime leaf exporting EdgeDirection, DrawerSwipeDirection, bidirectional Drawer edge mapping, SurfaceKind, isEdgeDirection, normalizeSurfaceKind, bundler-foldable isDevEnvironment, bounded warnDevOnce, NOOP, and subscribeNoop.
 
-## Tier 2 Registry Catalog (28 Items)
+## Tier 2 Registry Catalog (26 Items)
 
 ### Public UI Components (`registry:ui`)
 
@@ -163,15 +163,13 @@
 ### Internal Tier 2 Foundation
 
 - `calendar-adapter` (`registry:ui`): Shared React Aria calendar grids for individual dates and contiguous ranges.
-- `date-time-picker-base` (`registry:ui`): Resolve a local date and time against an IANA zone and instant bounds with @internationalized/date.
 - `facet-items` (`registry:lib`): Zero-dependency pure library for O(1) flat and grouped facet option indexing (createFacetItems), type guards (isFacetItemCollection, isGroupedFacetItems), explicit grouping (groupFacetOptions), O(N) page merging (mergeFacetPages), immutable virtual-row flattening (flattenFacetVirtualRows), and shared facet input-change, highlight, and virtual-row type contracts.
 - `keyboard-shortcut-store` (`registry:lib`): Client-only deduplicated global keydown shortcut store (at most 1 window listener across N subscribers, clean teardown at 0, LIFO dispatch, mod+k normalization with non-Latin event.code layout fallback, IME/defaultPrevented guards, and ignoreEditable policy via dom-utils) plus useCommandShortcut hook with zero npm dependencies.
-- `picker-value-utils` (`registry:lib`): Zero-dependency pure RSC-safe item-shape type guards (hasLabelProp, hasValueProp, isLabeledItemGroup) for CommandPanel.
 - `temporal-picker` (`registry:ui`): Shared Selection Commit lifecycle, Popover/inline shell, form proxy, and locale integration for date and time pickers.
 - `temporal-segments` (`registry:ui`): Internal date and time segments within a stock InputGroup.
 - `time-picker-base` (`registry:ui`): Shared segmented time field and selectable list or grid of local times.
 
-## Tier 3 Registry Catalog (9 Items — 93 Registry Items · 28 Public UI Components · 13 Public Hooks · 2 Opt-in Functional Styles · 28 Runnable Demos Total)
+## Tier 3 Registry Catalog (9 Items — 91 Registry Items · 28 Public UI Components · 13 Public Hooks · 2 Opt-in Functional Styles · 28 Runnable Demos Total)
 
 ### Public UI Components (`registry:ui`)
 

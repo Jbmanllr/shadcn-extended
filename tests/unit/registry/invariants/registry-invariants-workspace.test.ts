@@ -334,7 +334,6 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
       "./registry/core/lib/*",
       "./registry/core/lib/navigation/*",
       "./registry/core/lib/overlay/*",
-      "./registry/core/lib/pickers/*",
       "./registry/core/lib/runtime/*",
     ])
 
@@ -344,7 +343,6 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
       path.resolve(ROOT_DIR, "registry/core/lib"),
       path.resolve(ROOT_DIR, "registry/core/lib/navigation"),
       path.resolve(ROOT_DIR, "registry/core/lib/overlay"),
-      path.resolve(ROOT_DIR, "registry/core/lib/pickers"),
       path.resolve(ROOT_DIR, "registry/core/lib/runtime"),
     ])
 
@@ -360,7 +358,7 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
         ?.name
 
     expect(
-      resolveChunk("registry/core/lib/pickers/picker-value-utils.ts"),
+      resolveChunk("registry/shadcn/ui/pickers/command-panel-core.tsx"),
     ).toBe("registry-pickers")
     expect(
       resolveChunk("registry/shadcn/ui/pickers/time/time-picker.tsx"),

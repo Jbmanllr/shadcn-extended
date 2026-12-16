@@ -765,8 +765,6 @@ describe(
         "calendar-adapter",
         "facet-items",
         "keyboard-shortcut-store",
-        "picker-value-utils",
-        "date-time-picker-base",
         "temporal-segments",
         "time-field",
         "time-picker-base",
@@ -779,6 +777,12 @@ describe(
       ]) {
         expect(ALL_CAPABILITY_ISOLATION_RULES).toHaveProperty(tier2Key)
       }
+      expect(ALL_CAPABILITY_ISOLATION_RULES).not.toHaveProperty(
+        "picker-value-utils",
+      )
+      expect(ALL_CAPABILITY_ISOLATION_RULES).not.toHaveProperty(
+        "date-time-picker-base",
+      )
 
       expect(
         ALL_CAPABILITY_ISOLATION_RULES["scroll-progress"]
@@ -922,16 +926,6 @@ describe(
           files: [],
         },
         {
-          name: "date-time-picker-base",
-          type: "registry:lib",
-          dependencies: ["cn", "@base-ui/react"],
-          registryDependencies: [
-            "button",
-            "Jbmanllr/shadcn-extended/responsive-engine",
-          ],
-          files: [],
-        },
-        {
           name: "runtime-primitives",
           type: "registry:lib",
           dependencies: ["react", "cn"],
@@ -1009,10 +1003,6 @@ describe(
         ["react-utils", "@base-ui/react"],
         ["react-utils", "button"],
         ["react-utils", "responsive-engine"],
-        ["date-time-picker-base", "cn"],
-        ["date-time-picker-base", "@base-ui/react"],
-        ["date-time-picker-base", "button"],
-        ["date-time-picker-base", "responsive-engine"],
         ["responsive-engine", "media-query-store"],
         ["use-input-capability", "responsive-engine"],
         ["use-input-capability", "cn"],

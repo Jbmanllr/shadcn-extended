@@ -680,18 +680,6 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
     { calendar: true },
   ),
   "time-picker-base": temporalRule(["time-field", ...SEGMENTED_FIELD_DEPS]),
-  "date-time-picker-base": {
-    forbidAllRegistryDeps: true,
-    forbiddenTransitivePackages: [
-      ...ALLOWED_REACT_PACKAGES,
-      "cn",
-      "@base-ui/react",
-      "react-aria-components",
-      ...TEMPORAL_FORBIDDEN_PACKAGES,
-      ...ICON_LIBRARY_PACKAGES,
-      ...FORBIDDEN_PACKAGES,
-    ],
-  },
   "date-picker": temporalRule([...TEMPORAL_PICKER_DEPS, ...DATE_VIEW_DEPS], {
     calendar: true,
   }),
@@ -705,12 +693,7 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
     ...TIME_VIEW_DEPS,
   ]),
   "date-time-picker": temporalRule(
-    [
-      ...TEMPORAL_PICKER_DEPS,
-      ...TIME_VIEW_DEPS,
-      ...DATE_VIEW_DEPS,
-      "date-time-picker-base",
-    ],
+    [...TEMPORAL_PICKER_DEPS, ...TIME_VIEW_DEPS, ...DATE_VIEW_DEPS],
     { calendar: true },
   ),
   "facet-items": {
@@ -719,10 +702,6 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
   },
   "keyboard-shortcut-store": {
     allowedTransitiveRegistryDeps: ["dom-utils", "runtime-primitives"],
-    forbidAllNonReactPackages: true,
-  },
-  "picker-value-utils": {
-    forbidAllRegistryDeps: true,
     forbidAllNonReactPackages: true,
   },
   "faceted-filter": {
@@ -745,7 +724,6 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "dom-utils",
       "input-group",
       "kbd",
-      "picker-value-utils",
       "react-utils",
       "runtime-primitives",
       "separator",
