@@ -199,7 +199,6 @@ describe("Grid SSR markup, polymorphism, placement, and validation", () => {
       "data-slot": "fake-cell",
       "data-pattern": "hatched",
       "data-solid": "both",
-      "data-unit-cell": "",
       render: "nope",
       asChild: true,
       "data-testid": "real-cell",
@@ -229,7 +228,7 @@ describe("Grid SSR markup, polymorphism, placement, and validation", () => {
     expect(html).not.toContain("fake-cell")
     expect(html).not.toContain("data-pattern")
     expect(html).not.toContain("data-solid")
-    expect(html).not.toContain("data-unit-cell")
+    expect(html).not.toContain("render")
     expect(html).not.toContain("asChild")
     expect(html).toContain('data-testid="real-cell"')
     expect(html).toContain('data-category="metric"')

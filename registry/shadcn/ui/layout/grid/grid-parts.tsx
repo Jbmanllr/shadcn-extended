@@ -80,8 +80,6 @@ type GridCellBaseOwnProps<
   readonly "data-pattern"?: never
   /** Reserved clipping attribute managed by `GridCell`. */
   readonly "data-solid"?: never
-  /** Reserved square unit-cell reference attribute managed by `GridCell`. */
-  readonly "data-unit-cell"?: never
 }
 
 type GridCellPlacementProps<M extends GridResponsiveMode = GridResponsiveMode> =
@@ -260,7 +258,6 @@ export function GridCell<
   "data-slot": _ignoredSlot,
   "data-pattern": _ignoredPattern,
   "data-solid": _ignoredSolid,
-  "data-unit-cell": _ignoredUnitCell,
   ...props
 }: GridCellProps<T, M>) {
   const {
