@@ -1835,6 +1835,118 @@ describe("createNavIndicatorController", () => {
     unsubscribe()
     controller.dispose()
   })
+
+  it("resets stale container-relative held rect to IDLE_NAV_INDICATOR_STATE when measureContainer and syncKey change together while idle", () => {
+    installFakeDomEnvironment()
+    const containerA = new FakeElement("div", {
+      left: 20,
+      top: 10,
+      width: 400,
+      height: 48,
+    })
+    const containerB = new FakeElement("div", {
+      left: 100,
+      top: 20,
+      width: 400,
+      height: 48,
+    })
+    const list = new FakeElement("ul", {
+      left: 100,
+      top: 20,
+      width: 300,
+      height: 40,
+    })
+    const itemA = list.appendChild(
+      new FakeElement(
+        "a",
+        { left: 120, top: 24, width: 80, height: 32 },
+        { href: "#a" },
+      ),
+    )
+
+    const changes: NavIndicatorState[] = []
+    const storeListener = vi.fn()
+    const controller = createNavIndicatorController({
+      listElement: list as unknown as HTMLElement,
+      measureContainer: containerA as unknown as HTMLElement,
+      syncKey: "route-1",
+      onIndicatorChange: (s) => changes.push(s),
+    })
+    const unsubscribe = controller.subscribe(storeListener)
+
+    list.dispatch("pointerover", { pointerType: "mouse", target: itemA })
+    list.dispatch("pointerleave", { pointerType: "mouse" })
+    expect(controller.getSnapshot()).toEqual({
+      visible: false,
+      instant: false,
+      rect: { x: 100, y: 14, width: 80, height: 32 },
+      reason: "idle",
+    })
+
+    changes.length = 0
+    storeListener.mockClear()
+
+    controller.sync({
+      listElement: list as unknown as HTMLElement,
+      measureContainer: containerB as unknown as HTMLElement,
+      syncKey: "route-2",
+      onIndicatorChange: (s) => changes.push(s),
+    })
+
+    expect(controller.getSnapshot()).toBe(IDLE_NAV_INDICATOR_STATE)
+    expect(containerA.style.getPropertyValue("--nav-indicator-x")).toBe("")
+    expect(containerB.style.getPropertyValue("--nav-indicator-x")).toBe("")
+    expect(storeListener).toHaveBeenCalledTimes(1)
+    expect(changes).toEqual([])
+
+    unsubscribe()
+    controller.dispose()
+  })
+
+  it("re-seeds active :focus-visible target when itemSelector updates in place from [data-nav-row] to button", () => {
+    installFakeDomEnvironment()
+    const list = new FakeElement("ul", {
+      left: 0,
+      top: 0,
+      width: 400,
+      height: 48,
+    })
+    const row = list.appendChild(
+      new FakeElement(
+        "div",
+        { left: 10, top: 4, width: 120, height: 40 },
+        { "data-nav-row": "" },
+      ),
+    )
+    const btn = row.appendChild(
+      new FakeElement("button", { left: 20, top: 8, width: 90, height: 32 }),
+    )
+    row.focusVisible = true
+    btn.focusVisible = true
+    ;(document as unknown as { activeElement: unknown }).activeElement = btn
+
+    const controller = createNavIndicatorController({
+      listElement: list as unknown as HTMLElement,
+      itemSelector: "[data-nav-row]",
+    })
+    expect(controller.getSnapshot()).toMatchObject({
+      visible: true,
+      reason: "focus",
+      rect: { x: 10, y: 4, width: 120, height: 40 },
+    })
+
+    controller.sync({
+      listElement: list as unknown as HTMLElement,
+      itemSelector: "button",
+    })
+    expect(controller.getSnapshot()).toMatchObject({
+      visible: true,
+      reason: "focus",
+      rect: { x: 20, y: 8, width: 90, height: 32 },
+    })
+
+    controller.dispose()
+  })
 })
 
 describe("useNavIndicator SSR", () => {

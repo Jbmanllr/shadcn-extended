@@ -690,7 +690,13 @@ function NavbarLandmarkShell({
   const scroll = useNavbarScroll()
   const runtime = useNavbarRuntime()
   const inNavbarLayout = use(NavbarLayoutScopeContext)
-  const { focusGuard, registerBarId, defaultBarId, navbarElementRef } = runtime
+  const {
+    focusGuard,
+    registerBarId,
+    registerLandmarkMount,
+    defaultBarId,
+    navbarElementRef,
+  } = runtime
   const explicitId = id !== undefined && id.length > 0 ? id : undefined
 
   const {
@@ -707,6 +713,8 @@ function NavbarLandmarkShell({
     runtime.setNavbarElement,
     syncedBarRef,
   )
+
+  useEffect(() => registerLandmarkMount(), [registerLandmarkMount])
 
   useIsomorphicLayoutEffect(() => {
     if (syncedId === defaultBarId) {

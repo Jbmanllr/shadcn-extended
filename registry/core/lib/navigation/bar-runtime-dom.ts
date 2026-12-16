@@ -195,15 +195,14 @@ interface EdgeScrollPaddingBucket {
   readonly entries: Map<symbol, string>
 }
 
-export const DEFAULT_MINIMIZE_SCROLL_CONFIG: ScrollRetractConfig =
-  Object.freeze({
-    threshold: 64,
-    revealAtTop: 32,
-    hideDelta: 16,
-    showDelta: 10,
-    minVelocity: 0,
-    showOnScrollUp: true,
-  })
+const DEFAULT_MINIMIZE_SCROLL_CONFIG: ScrollRetractConfig = Object.freeze({
+  threshold: 64,
+  revealAtTop: 32,
+  hideDelta: 16,
+  showDelta: 10,
+  minVelocity: 0,
+  showOnScrollUp: true,
+})
 
 const EDGE_SCROLL_PADDING_PROP: Readonly<
   Record<EdgeDirection, ScrollPaddingPropertyName>

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { act, Profiler, useRef, useState } from "react"
+import { flushSync } from "react-dom"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
@@ -722,5 +723,329 @@ describe("Navbar unified headless runtime (useBarRuntime via <NavbarProvider>)",
     })
     expect(completions).toEqual([true, false])
     expect(seenActions.at(-1)).toBe(initialActions)
+  })
+
+  it("preserves hasFocusWithin Retraction Lock across inline ref identity changes and clears it only on landmark unmount", () => {
+    const root = createTestRoot()
+    const observedRefs: Array<HTMLElement | null> = []
+    let latestLocked = false
+
+    function LockProbe() {
+      latestLocked = useNavbarScroll().locked
+      return null
+    }
+
+    function InlineRefHarness({
+      tick,
+      mountLandmark,
+    }: {
+      readonly tick: number
+      readonly mountLandmark: boolean
+    }) {
+      return (
+        <NavbarProvider edge="top" behavior="retractable">
+          <LockProbe />
+          {mountLandmark ? (
+            <Navbar
+              data-testid="inline-ref-nav"
+              data-tick={tick}
+              aria-label="Inline ref nav"
+              ref={(node) => {
+                observedRefs.push(node)
+              }}
+            >
+              <NavbarContent>
+                <input
+                  type="text"
+                  aria-label="Search navigation"
+                  data-testid="inline-ref-input"
+                />
+              </NavbarContent>
+            </Navbar>
+          ) : null}
+        </NavbarProvider>
+      )
+    }
+
+    root.render(<InlineRefHarness tick={0} mountLandmark />)
+    const nav = root.container.querySelector<HTMLElement>(
+      '[data-testid="inline-ref-nav"]',
+    )!
+    const input = root.container.querySelector<HTMLInputElement>(
+      '[data-testid="inline-ref-input"]',
+    )!
+
+    act(() => {
+      input.focus()
+    })
+    expect(document.activeElement).toBe(input)
+    expect(nav.hasAttribute("data-locked")).toBe(true)
+    expect(latestLocked).toBe(true)
+
+    observedRefs.length = 0
+    root.render(<InlineRefHarness tick={1} mountLandmark />)
+
+    // React detached and re-attached the inline callback ref on the same DOM node.
+    expect(observedRefs).toEqual([null, nav])
+    expect(document.activeElement).toBe(input)
+    expect(nav.hasAttribute("data-locked")).toBe(true)
+    expect(latestLocked).toBe(true)
+
+    // Unmounting the landmark shell while the provider stays mounted clears the lock.
+    root.render(<InlineRefHarness tick={2} mountLandmark={false} />)
+    expect(latestLocked).toBe(false)
+  })
+
+  it("preserves focusOnOpen, lastTriggerRef across 2 rAFs, and close focus restoration when controlled onOpenChange calls flushSync(() => setOpen(next))", () => {
+    const queuedFrames = new Map<number, FrameRequestCallback>()
+    let nextFrameId = 1
+    const rafSpy = vi.fn((cb: FrameRequestCallback) => {
+      const id = nextFrameId++
+      queuedFrames.set(id, cb)
+      return id
+    })
+    const cafSpy = vi.fn((id: number) => {
+      queuedFrames.delete(id)
+    })
+
+    vi.stubGlobal("requestAnimationFrame", rafSpy)
+    vi.stubGlobal("cancelAnimationFrame", cafSpy)
+
+    const drainQueuedFrames = () => {
+      let guard = 0
+      while (queuedFrames.size > 0 && guard < 8) {
+        guard += 1
+        const entries = [...queuedFrames.entries()]
+        queuedFrames.clear()
+        for (const [, cb] of entries) {
+          cb(guard * 16)
+        }
+      }
+    }
+
+    const root = createTestRoot()
+    let cancelNext = false
+
+    function FlushSyncControlledHarness() {
+      const [open, setOpen] = useState(false)
+      return (
+        <NavbarProvider
+          edge="top"
+          behavior="toggleable"
+          open={open}
+          focusOnOpen="auto"
+          onOpenChange={(next, details) => {
+            if (cancelNext) {
+              details.cancel()
+              return
+            }
+            flushSync(() => {
+              setOpen(next)
+            })
+          }}
+        >
+          <NavbarTrigger data-testid="fs-trigger">Toggle</NavbarTrigger>
+          <Navbar data-testid="fs-nav" aria-label="FlushSync controlled nav">
+            <NavbarContent>
+              <a href="#item" data-testid="fs-link">
+                Item
+              </a>
+              <NavbarClose data-testid="fs-close">Close</NavbarClose>
+            </NavbarContent>
+          </Navbar>
+        </NavbarProvider>
+      )
+    }
+
+    root.render(<FlushSyncControlledHarness />)
+    const trigger = root.container.querySelector<HTMLButtonElement>(
+      '[data-testid="fs-trigger"]',
+    )!
+    const nav = root.container.querySelector<HTMLElement>(
+      '[data-testid="fs-nav"]',
+    )!
+    const link = root.container.querySelector<HTMLAnchorElement>(
+      '[data-testid="fs-link"]',
+    )!
+    const closeBtn = root.container.querySelector<HTMLButtonElement>(
+      '[data-testid="fs-close"]',
+    )!
+
+    // 1. Keyboard open via flushSync moves focus inside immediately.
+    act(() => {
+      trigger.focus()
+      trigger.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+      )
+      trigger.click()
+    })
+    expect(nav.hasAttribute("data-open")).toBe(true)
+    expect(document.activeElement).toBe(link)
+    expect(nav.hasAttribute("data-locked")).toBe(true)
+
+    // 2. Draining 2+ animation frames must NOT clobber lastTriggerRef.
+    act(() => {
+      drainQueuedFrames()
+    })
+
+    // 3. A canceled close leaves open state, focus, and lastTriggerRef untouched.
+    cancelNext = true
+    act(() => {
+      closeBtn.click()
+    })
+    cancelNext = false
+    expect(nav.hasAttribute("data-open")).toBe(true)
+    expect(document.activeElement).toBe(link)
+
+    // 4. Voluntary close via flushSync restores focus to trigger.
+    act(() => {
+      closeBtn.click()
+    })
+    expect(nav.hasAttribute("data-closed")).toBe(true)
+    expect(document.activeElement).toBe(trigger)
+  })
+
+  it("does not fire onOpenChangeComplete(false) when transitioning from pinned to toggleable while open is false, while still clearing focus-within and firing on later genuine closes", () => {
+    vi.useFakeTimers()
+    try {
+      const root = createTestRoot()
+      const completions: boolean[] = []
+
+      function BehaviorTransitionHarness({
+        behavior,
+        open,
+        withContent = true,
+      }: {
+        readonly behavior: "pinned" | "toggleable"
+        readonly open: boolean
+        readonly withContent?: boolean
+      }) {
+        return (
+          <NavbarProvider
+            edge="top"
+            behavior={behavior}
+            open={open}
+            onOpenChangeComplete={(settled) => {
+              completions.push(settled)
+            }}
+          >
+            <Navbar data-testid="bt-nav" aria-label="Behavior transition nav">
+              {withContent ? (
+                <NavbarContent>
+                  <input
+                    type="text"
+                    aria-label="Filter items"
+                    data-testid="bt-input"
+                  />
+                </NavbarContent>
+              ) : (
+                <input
+                  type="text"
+                  aria-label="Filter items"
+                  data-testid="bt-input"
+                />
+              )}
+            </Navbar>
+          </NavbarProvider>
+        )
+      }
+
+      // 1. Start pinned with open={false} and focus inside the bar.
+      root.render(<BehaviorTransitionHarness behavior="pinned" open={false} />)
+      const nav = root.container.querySelector<HTMLElement>(
+        '[data-testid="bt-nav"]',
+      )!
+      const input = root.container.querySelector<HTMLInputElement>(
+        '[data-testid="bt-input"]',
+      )!
+      act(() => {
+        input.focus()
+      })
+      expect(nav.hasAttribute("data-locked")).toBe(true)
+      expect(completions).toEqual([])
+
+      const flushHidingTimers = () => {
+        act(() => {
+          vi.runAllTimers()
+        })
+        act(() => {
+          vi.runAllTimers()
+        })
+      }
+
+      // 2. Transition pinned -> toggleable with open={false}: must NOT fire onOpenChangeComplete(false),
+      //    and MUST release the focus-within Retraction Lock.
+      root.render(
+        <BehaviorTransitionHarness behavior="toggleable" open={false} />,
+      )
+      flushHidingTimers()
+      expect(nav.hasAttribute("data-closed")).toBe(true)
+      expect(nav.hasAttribute("data-locked")).toBe(false)
+      expect(completions).toEqual([])
+
+      // 3. Genuine open/close while toggleable still fires onOpenChangeComplete.
+      root.render(
+        <BehaviorTransitionHarness behavior="toggleable" open={true} />,
+      )
+      flushHidingTimers()
+      expect(completions).toEqual([true])
+
+      root.render(
+        <BehaviorTransitionHarness behavior="toggleable" open={false} />,
+      )
+      flushHidingTimers()
+      expect(completions).toEqual([true, false])
+
+      // 4. Contentless fallback path: pinned -> toggleable (open=false) stays silent,
+      //    and pinned (open=true) -> toggleable (open=true) -> toggleable (open=false)
+      //    fires onOpenChangeComplete(false) only on the genuine close.
+      completions.length = 0
+      root.render(
+        <BehaviorTransitionHarness
+          key="contentless-pinned-closed"
+          behavior="pinned"
+          open={false}
+          withContent={false}
+        />,
+      )
+      root.render(
+        <BehaviorTransitionHarness
+          key="contentless-pinned-closed"
+          behavior="toggleable"
+          open={false}
+          withContent={false}
+        />,
+      )
+      expect(completions).toEqual([])
+
+      root.render(
+        <BehaviorTransitionHarness
+          key="contentless-pinned-open"
+          behavior="pinned"
+          open={true}
+          withContent={false}
+        />,
+      )
+      root.render(
+        <BehaviorTransitionHarness
+          key="contentless-pinned-open"
+          behavior="toggleable"
+          open={true}
+          withContent={false}
+        />,
+      )
+      expect(completions).toEqual([])
+      root.render(
+        <BehaviorTransitionHarness
+          key="contentless-pinned-open"
+          behavior="toggleable"
+          open={false}
+          withContent={false}
+        />,
+      )
+      expect(completions).toEqual([false])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

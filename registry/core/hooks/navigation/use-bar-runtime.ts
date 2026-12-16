@@ -118,6 +118,7 @@ export interface BarRuntimeInternals {
     modality: BarOpenInteractionModality,
   ) => void
   readonly dispatchClosePress: (event: Event) => void
+  readonly registerLandmarkMount: () => () => void
   readonly registerContentMount: () => () => void
   readonly notifyContentHidingSettled: (settledHidden: boolean) => void
   readonly registerBarId: (id: string) => () => void
@@ -332,15 +333,9 @@ export function useBarRuntime({
     setHasFocusWithin(true)
   }, [disarmPointerOrigin, setHasFocusWithin])
 
-  const setNavbarElement = useCallback(
-    (element: HTMLElement | null) => {
-      navbarElementRef.current = element
-      if (element === null) {
-        clearFocusWithin()
-      }
-    },
-    [clearFocusWithin],
-  )
+  const setNavbarElement = useCallback((element: HTMLElement | null) => {
+    navbarElementRef.current = element
+  }, [])
 
   const focusGuardHandlers = useMemo<BarRuntimeHandlers>(
     () => ({
@@ -736,6 +731,7 @@ export function useBarRuntime({
   const pendingIntentVersionRef = useRef(0)
   const cancelPendingIntentCleanupRef = useRef<(() => void) | null>(null)
   const pendingOpenCompleteRef = useRef<boolean | null>(null)
+  const landmarkMountCountRef = useRef(0)
   const contentMountCountRef = useRef(0)
 
   const clearPendingIntentCleanup = useCallback(() => {
@@ -778,25 +774,19 @@ export function useBarRuntime({
           )
         : false
 
-      const details = createNavbarOpenChangeEventDetails(
-        params.reason,
-        params.event,
-        params.trigger,
-      )
-      current.onOpenChange?.(nextOpen, details)
-      if (details.isCanceled) {
-        return false
-      }
+      const priorIntentVersion = pendingIntentVersionRef.current
+      const priorLastTrigger = lastTriggerRef.current
+      const priorPendingOpenFocus = pendingOpenFocusRef.current
+      const priorPendingCloseRestore = pendingCloseRestoreRef.current
 
-      pendingIntentVersionRef.current += 1
-      const intentVersion = pendingIntentVersionRef.current
-      clearPendingIntentCleanup()
+      const intentVersion = priorIntentVersion + 1
+      pendingIntentVersionRef.current = intentVersion
 
       if (nextOpen) {
         const previousTrigger =
-          pendingOpenFocusRef.current !== null
-            ? pendingOpenFocusRef.current.previousTrigger
-            : lastTriggerRef.current
+          priorPendingOpenFocus !== null
+            ? priorPendingOpenFocus.previousTrigger
+            : priorLastTrigger
         if (params.reason === "trigger-press" || params.trigger !== undefined) {
           lastTriggerRef.current = params.trigger ?? null
         } else if (params.reason === "imperative-action") {
@@ -827,23 +817,51 @@ export function useBarRuntime({
         pendingOpenFocusRef.current = null
       }
 
+      const details = createNavbarOpenChangeEventDetails(
+        params.reason,
+        params.event,
+        params.trigger,
+      )
+      let callbackCompleted = false
+      try {
+        current.onOpenChange?.(nextOpen, details)
+        callbackCompleted = true
+      } finally {
+        if (
+          (!callbackCompleted || details.isCanceled) &&
+          pendingIntentVersionRef.current === intentVersion
+        ) {
+          pendingIntentVersionRef.current = priorIntentVersion
+          lastTriggerRef.current = priorLastTrigger
+          pendingOpenFocusRef.current = priorPendingOpenFocus
+          pendingCloseRestoreRef.current = priorPendingCloseRestore
+        }
+      }
+      if (details.isCanceled) {
+        return false
+      }
+
       if (current.isControlled) {
-        cancelPendingIntentCleanupRef.current = scheduleDoubleAnimationFrame(
-          () => {
-            cancelPendingIntentCleanupRef.current = null
-            if (pendingIntentVersionRef.current !== intentVersion) {
-              return
-            }
-            if (pendingOpenFocusRef.current !== null) {
-              lastTriggerRef.current =
-                pendingOpenFocusRef.current.previousTrigger
-            }
-            pendingOpenFocusRef.current = null
-            pendingCloseRestoreRef.current = false
-          },
-        )
+        if (pendingIntentVersionRef.current === intentVersion) {
+          clearPendingIntentCleanup()
+          cancelPendingIntentCleanupRef.current = scheduleDoubleAnimationFrame(
+            () => {
+              cancelPendingIntentCleanupRef.current = null
+              if (pendingIntentVersionRef.current !== intentVersion) {
+                return
+              }
+              if (pendingOpenFocusRef.current !== null) {
+                lastTriggerRef.current =
+                  pendingOpenFocusRef.current.previousTrigger
+              }
+              pendingOpenFocusRef.current = null
+              pendingCloseRestoreRef.current = false
+            },
+          )
+        }
       } else {
-        liveRef.current = { ...current, rawOpen: nextOpen }
+        clearPendingIntentCleanup()
+        liveRef.current = { ...liveRef.current, rawOpen: nextOpen }
         setUncontrolledOpen(nextOpen)
       }
       return true
@@ -994,13 +1012,17 @@ export function useBarRuntime({
 
   const hasMountedOpenEffectRef = useRef(false)
   const prevCommittedOpenRef = useRef(effectiveOpen)
+  const prevCommittedToggleableRef = useRef(toggleable)
 
   useIsomorphicLayoutEffect(() => {
     if (!hasMountedOpenEffectRef.current) {
       hasMountedOpenEffectRef.current = true
       prevCommittedOpenRef.current = effectiveOpen
+      prevCommittedToggleableRef.current = toggleable
       return
     }
+    const wasToggleable = prevCommittedToggleableRef.current
+    prevCommittedToggleableRef.current = toggleable
     if (prevCommittedOpenRef.current === effectiveOpen) {
       return
     }
@@ -1009,10 +1031,13 @@ export function useBarRuntime({
     pendingIntentVersionRef.current += 1
     clearPendingIntentCleanup()
 
-    if (!toggleable) {
+    if (!toggleable || !wasToggleable) {
       pendingOpenFocusRef.current = null
       pendingCloseRestoreRef.current = false
       pendingOpenCompleteRef.current = null
+      if (wasOpen && !effectiveOpen) {
+        clearFocusWithin()
+      }
       return
     }
 
@@ -1064,6 +1089,24 @@ export function useBarRuntime({
       liveRef.current.onOpenChangeComplete?.(expectedOpen)
     }
   }, [])
+
+  const registerLandmarkMount = useCallback(() => {
+    landmarkMountCountRef.current += 1
+    let released = false
+    return () => {
+      if (released) {
+        return
+      }
+      released = true
+      landmarkMountCountRef.current = Math.max(
+        0,
+        landmarkMountCountRef.current - 1,
+      )
+      if (landmarkMountCountRef.current === 0) {
+        clearFocusWithin()
+      }
+    }
+  }, [clearFocusWithin])
 
   const registerContentMount = useCallback(() => {
     contentMountCountRef.current += 1
@@ -1370,6 +1413,7 @@ export function useBarRuntime({
       registerAccessoryElement,
       dispatchTriggerPress,
       dispatchClosePress,
+      registerLandmarkMount,
       registerContentMount,
       notifyContentHidingSettled,
       registerBarId,
@@ -1384,6 +1428,7 @@ export function useBarRuntime({
       registerAccessoryElement,
       registerBarId,
       registerContentMount,
+      registerLandmarkMount,
       setNavbarElement,
       tier.tierUsesGlass,
     ],

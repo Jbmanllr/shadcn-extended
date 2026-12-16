@@ -1109,7 +1109,11 @@ export function createNavIndicatorController(
       if (!stringArraysEqual(mutationAttributeFilter, nextFilter)) {
         attachMutationObserver(nextListElement, nextFilter)
       }
-      if (itemSelectorChanged && focusItem === null) {
+      if (
+        itemSelectorChanged &&
+        (focusItem === null || !focusItem.matches(itemSelector))
+      ) {
+        focusItem = null
         seedFocusFromDocument(nextListElement)
       }
     }
@@ -1125,7 +1129,7 @@ export function createNavIndicatorController(
     }
 
     if (syncKeyChanged) {
-      evaluate(mustWriteDom)
+      evaluate(mustWriteDom, false, measureElementChanged)
       return
     }
 
