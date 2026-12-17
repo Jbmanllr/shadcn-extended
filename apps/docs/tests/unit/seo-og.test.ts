@@ -787,8 +787,8 @@ describe("sitemap.xml and robots.txt generation", () => {
   })
 
   it.each([
-    "adaptive-builder-search.ts",
-    "menus-nav/reading.ts",
+    "codegen/declarations.ts",
+    "codegen/content.ts",
     "menus-nav/reading-chapters.tsx",
     "menus-nav/reading-navbar.tsx",
   ])(

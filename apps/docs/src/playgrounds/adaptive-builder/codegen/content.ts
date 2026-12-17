@@ -1,40 +1,209 @@
+import type { EdgeDirection } from "@/lib/responsive-engine"
 import { surfaceClasses } from "../../../recipes/surface-classes"
 import {
   BUILDER_CONTENT_BY_ID,
   INITIAL_PROJECT,
   isPanel,
   type BuilderContentId,
-  type EffectiveBuilderPair,
+  type StudioPairPlan,
 } from "../adaptive-builder-model"
-import {
-  FACET_INNER,
-  facetSearch,
-  frameworkSearch,
-} from "../adaptive-builder-search"
 import {
   TEMPORAL_SPECS,
   temporalAttributes,
   type TemporalContentId,
 } from "../adaptive-builder-temporal"
-import { readingLines } from "../menus-nav/reading"
-import { indent, splitBlock } from "./format"
-import { projectLayout, sectionLayout } from "./layouts"
 import {
+  FACET_INNER,
   addCalendar,
+  facetSearch,
+  frameworkSearch,
+  indent,
   popupStagedFooter,
   resolveBinding,
+  splitBlock,
   stagedButtons,
   ui,
   uiP,
   type CodegenContext,
+  type CodegenImportSink,
   type ValueBinding,
-} from "./state"
+} from "./declarations"
 
 const isTemporal = (id: BuilderContentId): id is TemporalContentId =>
   Object.hasOwn(TEMPORAL_SPECS, id)
 
 const dateRangeLabel = (r: string) =>
   `{${r}?.from ? (${r}.to ? \`\${MONTH_DAY_FORMATTER.format(${r}.from)} – \${MONTH_DAY_FORMATTER.format(${r}.to)}\` : MONTH_DAY_FORMATTER.format(${r}.from)) : "Pick date range"}`
+
+function sectionLayout(
+  mode: "accordion" | "tabs",
+  vertical: boolean,
+  panel: boolean,
+) {
+  const target = panel ? ' className="min-h-11"' : ""
+  const list = vertical
+    ? surfaceClasses.tabsVertical
+    : surfaceClasses.tabsHorizontal
+  const body =
+    mode === "accordion"
+      ? `<Accordion {...section.accordion}>
+    {sections.map(([value, label, body]) => (
+      <AccordionItem key={value} value={value}>
+        <AccordionTrigger${target}>{label}</AccordionTrigger>
+        <AccordionContent>{body}</AccordionContent>
+      </AccordionItem>
+    ))}
+  </Accordion>`
+      : `<TabsPrimitive.Root {...section.tabs} data-slot="tabs" orientation="${vertical ? "vertical" : "horizontal"}" className="${surfaceClasses.tabsRoot}">
+    <TabsList${panel ? ` className="${list}"` : ""}>
+      {sections.map(([value, label]) => <TabsTrigger key={value} value={value}${panel ? ` className="${surfaceClasses.tab}"` : ""}>{label}</TabsTrigger>)}
+    </TabsList>
+    {sections.map(([value, , body]) => <TabsContent key={value} value={value}>{body}</TabsContent>)}
+  </TabsPrimitive.Root>`
+  return `<div className="flex flex-col gap-3">
+  ${body}
+  <Button size="xs" variant="outline"${target} onClick={advance}>Next ${mode === "accordion" ? "section" : "tab"}</Button>
+</div>`
+}
+
+function projectLayout(
+  kind: "card-list" | "data-table" | "split-workbench",
+  inline: boolean,
+) {
+  const target = inline ? "" : ' className="min-h-11"'
+  if (kind === "data-table") {
+    const cell = inline ? "" : ' className="@max-[26rem]:whitespace-normal"'
+    const action = inline
+      ? ""
+      : ' className="min-h-11 @max-[26rem]:h-auto @max-[26rem]:whitespace-normal"'
+    return `<div className="${inline ? "rounded-xl border bg-card" : "@container w-full"}">
+  <Table>
+    <TableHeader>
+      <TableRow>{["Project","Owner","Status","Updated"].map(label => <TableHead${cell} key={label}>{label}</TableHead>)}</TableRow>
+    </TableHeader>
+    <TableBody>
+      {projects.map(project => (
+        <TableRow key={project.id} data-state={selectedProject === project.id ? "selected" : undefined}>
+          <TableCell${cell}>
+            <Button size="xs"${action} variant={selectedProject === project.id ? "secondary" : "ghost"} aria-pressed={selectedProject === project.id} onClick={() => selectProject(project.id)}>
+              {project.name}
+            </Button>
+          </TableCell>
+          <TableCell${cell}>{project.owner}</TableCell>
+          <TableCell${cell}><Badge variant="secondary">{project.status}</Badge></TableCell>
+          <TableCell${cell}>{project.updated}</TableCell>
+        </TableRow>
+      ))}
+    </TableBody>
+  </Table>
+</div>`
+  }
+  if (kind === "card-list") {
+    return `<div className="grid gap-3">
+  {projects.map(project => {
+    const selected = project.id === selectedProject
+    const action = selected ? "Selected" : "Select"
+    return (
+      <Card size="sm" key={project.id}>
+        <CardHeader>
+          <CardTitle>{project.name}</CardTitle>
+          <Badge variant={selected ? "default" : "secondary"}>{project.status}</Badge>
+          <CardDescription>{project.owner}</CardDescription>
+        </CardHeader>
+        <CardFooter className="justify-between">
+          Updated {project.updated}
+          <Button size="xs"${target} variant={selected ? "secondary" : "ghost"} aria-label={action + " " + project.name}
+            aria-pressed={selected} onClick={() => selectProject(project.id)}>{action}</Button>
+        </CardFooter>
+      </Card>
+    )
+  })}
+</div>`
+  }
+  return `<div className="@container w-full">
+  <div className="grid grid-cols-1 gap-3 @min-[32rem]:grid-cols-12">
+    <div className="flex min-w-0 flex-col gap-1 @min-[32rem]:col-span-5 @min-[32rem]:rounded-xl @min-[32rem]:border @min-[32rem]:p-2">
+      {projects.map(project => (
+        <Button key={project.id} className="w-full justify-between${inline ? "" : " min-h-11"}" aria-pressed={selectedProject === project.id}
+          variant={selectedProject === project.id ? "secondary" : "ghost"} onClick={() => selectProject(project.id)}>
+          <span className="truncate">{project.name}</span> <Badge>{project.status}</Badge>
+        </Button>
+      ))}
+    </div>
+    <Card size="sm" className="min-w-0 @min-[32rem]:col-span-7">
+      <CardHeader>
+        <CardTitle>{activeProject.name}</CardTitle>
+        <CardDescription>Owned by {activeProject.owner} · Updated {activeProject.updated}</CardDescription>
+        <Badge variant="outline">{activeProject.status}</Badge>
+      </CardHeader>
+      <CardFooter>
+        <Button size="xs"${target} variant="outline" onClick={() => setProjectSaves(n => n + 1)}>
+          {projectSaves ? "Saved (" + projectSaves + ")" : "Save changes"}
+        </Button>
+      </CardFooter>
+    </Card>
+  </div>
+</div>`
+}
+
+function readingLines(
+  imports: CodegenImportSink,
+  id: "navbar" | "scroll-progress",
+  edge: EdgeDirection = "top",
+) {
+  imports.add("react", "useRef")
+  imports.add("cn", "cn")
+  if (id === "navbar") {
+    imports.add("react", "useState")
+    imports.add("lucide-react", "LayersIcon")
+    imports.add("@/components/ui/button", "Button")
+    imports.add(
+      "@/components/ui/shadcn-extended/navbar",
+      "Navbar",
+      "NavbarBrand",
+      "NavbarContent",
+      "NavbarInset",
+      "NavbarItem",
+      "NavbarLabel",
+      "NavbarLayout",
+      "NavbarLink",
+      "NavbarList",
+      "NavbarNav",
+      "NavbarProvider",
+    )
+    return ["<NavbarMiniPreview />"]
+  }
+
+  imports.add(
+    "@/components/ui/shadcn-extended/scroll-progress",
+    "ScrollProgress",
+    "ScrollProgressBar",
+    "ScrollProgressRing",
+    "ScrollProgressValue",
+    "ScrollProgressSegments",
+  )
+  const vertical = edge === "left" || edge === "right"
+  const position = vertical
+    ? `position="static" className="absolute inset-y-0 z-10 ${edge === "left" ? "start-0" : "end-0"}"`
+    : 'position="sticky"'
+  const bar = `<ScrollProgressBar edge="${edge}" ${position} size="sm" aria-label="Reading progress" />`
+  return [
+    "<ScrollProgress container={scrollContainerRef}>",
+    '  <div className="flex w-full max-w-xl flex-col gap-2.5">',
+    '    <ScrollProgressRing size="sm" aria-label="Reading ring"><ScrollProgressValue /></ScrollProgressRing>',
+    '    <ScrollProgressSegments segments={PREVIEW_CHAPTERS.length} position="static" size="sm" aria-label="Chapter progress" />',
+    '    <div className="relative overflow-hidden rounded-xl border">',
+    ...(vertical ? ["      " + bar] : []),
+    '      <div ref={scrollContainerRef} role="region" tabIndex={0} aria-label="Scrollable studio reading preview" className="relative h-48 overflow-y-auto">',
+    ...(edge === "top" ? ["        " + bar] : []),
+    "        <PreviewChapterCards muted />",
+    ...(edge === "bottom" ? ["        " + bar] : []),
+    "      </div>",
+    "    </div>",
+    "  </div>",
+    "</ScrollProgress>",
+  ]
+}
 
 function facetedInlineLines(b: ValueBinding, ctx: CodegenContext): string[] {
   ctx.helpers.add("facet-items")
@@ -150,12 +319,12 @@ function temporalPanelLines(
 }
 
 function menuOrNavLine(
-  pair: EffectiveBuilderPair,
-  isMenu: boolean,
+  plan: StudioPairPlan,
   inOverlay: boolean,
   ctx: CodegenContext,
 ): string {
-  if (isMenu) {
+  const { pair, sessionChannel } = plan
+  if (sessionChannel === "menu") {
     ctx.helpers.add("menu-items")
     ui(ctx, "menu-list", "MenuList")
     if (inOverlay && ctx.syncOverlay) return "<MenuList {...menu.list} />"
@@ -170,11 +339,12 @@ function menuOrNavLine(
 }
 
 export function renderInlineContentLines(
-  pair: EffectiveBuilderPair,
+  plan: StudioPairPlan,
   ctx: CodegenContext,
 ): string[] {
+  const { pair } = plan
   const { content } = pair
-  const b = resolveBinding(pair, ctx)
+  const b = resolveBinding(plan, ctx)
 
   switch (content.id) {
     case "form":
@@ -254,10 +424,8 @@ export function renderInlineContentLines(
       return temporalPanelLines(content.id, b, ctx, true)
 
     case "menu-list":
-      return [menuOrNavLine(pair, true, false, ctx)]
-
     case "nav-list":
-      return [menuOrNavLine(pair, false, false, ctx)]
+      return [menuOrNavLine(plan, false, ctx)]
 
     case "breadcrumb":
       ctx.helpers.add("breadcrumb-trail")
@@ -332,13 +500,18 @@ export function renderInlineContentLines(
 }
 
 export function renderNativePopupLines(
-  pair: EffectiveBuilderPair,
+  plan: StudioPairPlan,
   ctx: CodegenContext,
 ): string[] | null {
+  const { pair, needsLocalOpen } = plan
   const { content } = pair
   const placement = ctx.props.popup(pair)
-  const b = resolveBinding(pair, ctx)
-  const rootS = ctx.syncOverlay ? " {...overlay.root}" : " {...localPicker}"
+  const b = resolveBinding(plan, ctx)
+  const rootS = ctx.syncOverlay
+    ? " {...overlay.root}"
+    : needsLocalOpen
+      ? " {...localPicker}"
+      : ""
   const choiceRoot =
     ctx.syncOverlay && b.useHookStaging
       ? rootS +
@@ -460,12 +633,13 @@ export interface OverlayDesc {
 }
 
 export function describeOverlay(
-  pair: EffectiveBuilderPair,
+  plan: StudioPairPlan,
   ctx: CodegenContext,
 ): OverlayDesc {
+  const { pair } = plan
   const { content } = pair
   const copy = BUILDER_CONTENT_BY_ID[content.id].overlay
-  const b = resolveBinding(pair, ctx)
+  const b = resolveBinding(plan, ctx)
   const closeImm = ctx.syncOverlay || !pair.staged
   const outline = 'render={<Button variant="outline" />}'
   if (content.id !== "breadcrumb") ui(ctx, "button", "Button")
@@ -585,10 +759,8 @@ export function describeOverlay(
     }
 
     case "menu-list":
-      return mk([menuOrNavLine(pair, true, true, ctx)])
-
     case "nav-list":
-      return mk([menuOrNavLine(pair, false, true, ctx)])
+      return mk([menuOrNavLine(plan, true, ctx)])
 
     case "breadcrumb":
       ctx.helpers.add("breadcrumb-trail")
@@ -614,6 +786,6 @@ export function describeOverlay(
       })
 
     default:
-      return mk(renderInlineContentLines(pair, ctx))
+      return mk(renderInlineContentLines(plan, ctx))
   }
 }
