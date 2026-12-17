@@ -1,13 +1,16 @@
 "use client"
 
 import {
+  createContext,
   Fragment,
+  use,
   useCallback,
   useEffect,
   useEffectEvent,
   useMemo,
   useRef,
   type AriaAttributes,
+  type ReactNode,
 } from "react"
 import {
   CalendarDate,
@@ -20,13 +23,37 @@ import { useLocale } from "react-aria-components/I18nProvider"
 import { ListBox, ListBoxItem } from "react-aria-components/ListBox"
 
 import {
+  DAY_MS,
   elapsedTime,
+  getWindowIntervals,
+  intersectTimeIntervals,
   isTimeAllowed,
+  isTimeInIntervals,
+  MAX_TIME_MS,
+  msToTime,
+  normalizeTimeIntervals,
   TimeField,
+  timeToMs,
+  type TimeConstraint,
+  type TimeInterval,
   type TimeRules,
 } from "@/components/ui/shadcn-extended/time-field"
 
-export { elapsedTime, isTimeAllowed, type TimeRules }
+export {
+  DAY_MS,
+  elapsedTime,
+  getWindowIntervals,
+  intersectTimeIntervals,
+  isTimeAllowed,
+  isTimeInIntervals,
+  MAX_TIME_MS,
+  msToTime,
+  normalizeTimeIntervals,
+  timeToMs,
+  type TimeConstraint,
+  type TimeInterval,
+  type TimeRules,
+}
 
 export interface TimeViewProps extends Pick<
   AriaAttributes,
@@ -42,7 +69,7 @@ export interface TimeOptionsViewProps extends TimeViewProps {
 
 export type TimeWheelViewProps = TimeViewProps
 
-interface TimeControlProps extends AriaAttributes, TimeRules {
+interface TimeControlProps extends AriaAttributes, TimeConstraint {
   value: Time | null
   onChange: (time: Time | null) => void
   focusKey?: string
@@ -64,10 +91,17 @@ export function TimeFieldControl({
   maxValue,
   isTimeUnavailable,
   minuteStep,
+  allowedIntervals,
   isInvalid,
   ...props
 }: TimeControlProps) {
-  const rules = { minValue, maxValue, isTimeUnavailable, minuteStep }
+  const rules: TimeConstraint = {
+    minValue,
+    maxValue,
+    isTimeUnavailable,
+    minuteStep,
+    allowedIntervals,
+  }
   return (
     <TimeField
       {...props}
@@ -134,6 +168,7 @@ export function TimeOptions({
   minValue,
   maxValue,
   minuteStep,
+  allowedIntervals,
   isTimeUnavailable,
   hourCycle,
   granularity,
@@ -144,10 +179,11 @@ export function TimeOptions({
     () => timeFormatter({ hourCycle, granularity }, locale),
     [granularity, hourCycle, locale],
   )
-  const rules = {
+  const rules: TimeConstraint = {
     minValue,
     maxValue,
     minuteStep,
+    allowedIntervals,
     isTimeUnavailable,
     granularity,
   }
@@ -200,13 +236,21 @@ export function TimeOptions({
   )
 }
 
-type WheelColumnKind = "hour" | "minute" | "second" | "period"
+export type WheelColumnKind = "hour" | "minute" | "second" | "period"
 type WheelPeriod = "am" | "pm"
 
-interface WheelOption {
+export interface WheelOption {
   readonly key: string
   readonly label: string
   readonly disabled: boolean
+}
+
+export interface WheelColumnSpec {
+  readonly column: WheelColumnKind
+  readonly label: string
+  readonly options: readonly WheelOption[]
+  readonly selectedKey: string | undefined
+  readonly separatorBefore: boolean
 }
 
 type WheelPick =
@@ -216,6 +260,9 @@ type WheelPick =
   | { readonly column: "period"; readonly value: WheelPeriod }
 
 const WHEEL_SCROLL_SETTLE_MS = 120
+const HOUR_MS = 3_600_000
+const MINUTE_MS = 60_000
+const SECOND_MS = 1_000
 const WHEEL_NAV_KEYS = new Set([
   "ArrowUp",
   "ArrowDown",
@@ -224,6 +271,31 @@ const WHEEL_NAV_KEYS = new Set([
   "PageUp",
   "PageDown",
 ])
+
+interface CompiledTimeConstraint {
+  readonly rules: TimeConstraint
+  readonly effectiveIntervals: readonly TimeInterval[]
+  readonly stepAnchor: Time
+  readonly stepAnchorMs: number
+  readonly stepMs: number | null
+  readonly granularity: "hour" | "minute" | "second"
+  readonly minutes: readonly number[]
+  readonly seconds: readonly number[]
+  readonly isTimeUnavailable: ((time: Time) => boolean) | undefined
+  readonly empty: boolean
+}
+
+interface ProgressionSlice {
+  readonly startMs: number
+  readonly endMs: number
+  readonly origin: number
+  readonly stride: number
+}
+
+interface NearestMatch {
+  readonly time: Time | null
+  readonly distance: number
+}
 
 function gcd(a: number, b: number): number {
   let x = Math.abs(a)
@@ -260,191 +332,302 @@ function getWheelSeconds(rules: TimeRules): readonly number[] {
   return [0]
 }
 
-function hasAllowedTimeInHourMinute(
-  hour: number,
-  minute: number,
-  seconds: readonly number[],
-  rules: TimeRules,
-): boolean {
-  if (seconds.length > 1 && !rules.isTimeUnavailable) {
-    // Without per-time unavailability, bounds are monotonic over [0..59] seconds,
-    // so checking the interval endpoints and any matching bound second is exact.
-    const candidates = [seconds[0]!, seconds[seconds.length - 1]!]
-    if (rules.minValue?.hour === hour && rules.minValue.minute === minute) {
-      candidates.push(rules.minValue.second)
-    }
-    if (rules.maxValue?.hour === hour && rules.maxValue.minute === minute) {
-      candidates.push(rules.maxValue.second)
-    }
-    return candidates.some((second) =>
-      isTimeAllowed(new Time(hour, minute, second), rules),
-    )
-  }
-  for (const second of seconds) {
-    if (isTimeAllowed(new Time(hour, minute, second), rules)) {
-      return true
-    }
-  }
-  return false
-}
+function compileTimeConstraint(rules: TimeConstraint): CompiledTimeConstraint {
+  const granularity = rules.granularity ?? "minute"
+  const stepAnchor = rules.minValue ?? new Time()
+  const stepAnchorMs = timeToMs(stepAnchor)
+  const baseIntervals = getWindowIntervals(rules.minValue, rules.maxValue)
+  const effectiveIntervals = rules.allowedIntervals
+    ? intersectTimeIntervals(baseIntervals, rules.allowedIntervals)
+    : baseIntervals
 
-function hasAllowedTimeInHour(
-  hour: number,
-  minutes: readonly number[],
-  seconds: readonly number[],
-  rules: TimeRules,
-): boolean {
-  for (const minute of minutes) {
-    if (hasAllowedTimeInHourMinute(hour, minute, seconds, rules)) {
-      return true
-    }
-  }
-  return false
-}
+  const { minuteStep } = rules
+  const invalidStep =
+    minuteStep != null && (!Number.isInteger(minuteStep) || minuteStep < 1)
+  const stepMs =
+    minuteStep != null && !invalidStep ? minuteStep * MINUTE_MS : null
 
-function findNearestAllowedInHour(
-  hour: number,
-  targetMinute: number,
-  targetSecond: number,
-  minutes: readonly number[],
-  seconds: readonly number[],
-  rules: TimeRules,
-): Time | null {
-  const exact = new Time(hour, targetMinute, targetSecond)
-  if (isTimeAllowed(exact, rules)) return exact
+  const impossibleStepAlignment =
+    stepMs !== null &&
+    (stepAnchor.millisecond !== 0 ||
+      (granularity === "minute" && stepAnchor.second !== 0))
 
-  const targetTotal = targetMinute * 60 + targetSecond
-  let best: Time | null = null
-  let bestDistance = Number.POSITIVE_INFINITY
-  for (const minute of minutes) {
-    for (const second of seconds) {
-      const candidate = new Time(hour, minute, second)
-      if (!isTimeAllowed(candidate, rules)) continue
-      const distance = Math.abs(minute * 60 + second - targetTotal)
-      if (distance < bestDistance) {
-        bestDistance = distance
-        best = candidate
-      }
-    }
-  }
-  return best
-}
-
-function findNearestAllowedInPeriod(
-  period: WheelPeriod,
-  targetHour: number,
-  targetMinute: number,
-  targetSecond: number,
-  minutes: readonly number[],
-  seconds: readonly number[],
-  rules: TimeRules,
-): Time | null {
-  const direct = findNearestAllowedInHour(
-    targetHour,
-    targetMinute,
-    targetSecond,
-    minutes,
-    seconds,
+  return {
     rules,
-  )
-  if (direct) return direct
-
-  const startHour = period === "pm" ? 12 : 0
-  const targetTotal = targetHour * 3600 + targetMinute * 60 + targetSecond
-  let best: Time | null = null
-  let bestDistance = Number.POSITIVE_INFINITY
-  for (let offset = 0; offset < 12; offset += 1) {
-    const hour = startHour + offset
-    if (hour === targetHour) continue
-    for (const minute of minutes) {
-      for (const second of seconds) {
-        const candidate = new Time(hour, minute, second)
-        if (!isTimeAllowed(candidate, rules)) continue
-        const distance = Math.abs(
-          hour * 3600 + minute * 60 + second - targetTotal,
-        )
-        if (distance < bestDistance) {
-          bestDistance = distance
-          best = candidate
-        }
-      }
-    }
+    effectiveIntervals,
+    stepAnchor,
+    stepAnchorMs,
+    stepMs,
+    granularity,
+    minutes: getWheelMinutes(rules),
+    seconds: getWheelSeconds(rules),
+    isTimeUnavailable: rules.isTimeUnavailable,
+    empty:
+      effectiveIntervals.length === 0 || invalidStep || impossibleStepAlignment,
   }
-  return best
 }
 
-function findFirstAllowedTime(
-  minutes: readonly number[],
-  seconds: readonly number[],
-  rules: TimeRules,
+function getProgressionSlices(
+  interval: TimeInterval,
+  compiled: CompiledTimeConstraint,
+): readonly ProgressionSlice[] {
+  if (compiled.stepMs === null) {
+    const stride =
+      compiled.granularity === "hour"
+        ? HOUR_MS
+        : compiled.granularity === "second"
+          ? SECOND_MS
+          : MINUTE_MS
+    return [
+      {
+        startMs: interval.startMs,
+        endMs: interval.endMs,
+        origin: 0,
+        stride,
+      },
+    ]
+  }
+  const slices: ProgressionSlice[] = []
+  if (interval.startMs < compiled.stepAnchorMs) {
+    slices.push({
+      startMs: interval.startMs,
+      endMs: Math.min(interval.endMs, compiled.stepAnchorMs - 1),
+      origin: compiled.stepAnchorMs - DAY_MS,
+      stride: compiled.stepMs,
+    })
+  }
+  if (interval.endMs >= compiled.stepAnchorMs) {
+    slices.push({
+      startMs: Math.max(interval.startMs, compiled.stepAnchorMs),
+      endMs: interval.endMs,
+      origin: compiled.stepAnchorMs,
+      stride: compiled.stepMs,
+    })
+  }
+  return slices
+}
+
+function findFirstInHourStepInterval(
+  interval: TimeInterval,
+  compiled: CompiledTimeConstraint,
 ): Time | null {
-  const anchorHour = rules.minValue?.hour ?? 0
-  for (let offset = 0; offset < 24; offset += 1) {
-    const hour = (anchorHour + offset) % 24
-    for (const minute of minutes) {
-      for (const second of seconds) {
-        const candidate = new Time(hour, minute, second)
-        if (isTimeAllowed(candidate, rules)) return candidate
+  const firstHour = Math.ceil(interval.startMs / HOUR_MS)
+  const lastHour = Math.floor(interval.endMs / HOUR_MS)
+  for (let hour = firstHour; hour <= lastHour; hour += 1) {
+    const candidate = new Time(hour, 0, 0)
+    if (isTimeAllowed(candidate, compiled.rules)) return candidate
+  }
+  return null
+}
+
+function findFirstAllowedInRange(
+  loMs: number,
+  hiMs: number,
+  compiled: CompiledTimeConstraint,
+): Time | null {
+  if (compiled.empty || loMs > hiMs) return null
+  const intervals = intersectTimeIntervals(
+    [{ startMs: loMs, endMs: hiMs }],
+    compiled.effectiveIntervals,
+  )
+  for (const interval of intervals) {
+    if (compiled.granularity === "hour" && compiled.stepMs !== null) {
+      const hit = findFirstInHourStepInterval(interval, compiled)
+      if (hit) return hit
+      continue
+    }
+    for (const slice of getProgressionSlices(interval, compiled)) {
+      const kStart = Math.ceil((slice.startMs - slice.origin) / slice.stride)
+      const kEnd = Math.floor((slice.endMs - slice.origin) / slice.stride)
+      if (kStart > kEnd) continue
+      if (!compiled.isTimeUnavailable) {
+        return msToTime(slice.origin + kStart * slice.stride)
+      }
+      for (let k = kStart; k <= kEnd; k += 1) {
+        const candidate = msToTime(slice.origin + k * slice.stride)
+        if (!compiled.isTimeUnavailable(candidate)) return candidate
       }
     }
   }
   return null
 }
 
-function resolveWheelPick(
-  pick: WheelPick,
-  current: Time | null,
-  rules: TimeRules,
-  minutes: readonly number[],
-  seconds: readonly number[],
-): Time | null {
-  const base =
-    current ??
-    findFirstAllowedTime(minutes, seconds, rules) ??
-    new Time(0, minutes[0] ?? 0, seconds[0] ?? 0)
-  const baseSecond = rules.granularity === "second" ? base.second : 0
+function hasAllowedTimeInRange(
+  loMs: number,
+  hiMs: number,
+  compiled: CompiledTimeConstraint,
+): boolean {
+  return findFirstAllowedInRange(loMs, hiMs, compiled) !== null
+}
 
-  switch (pick.column) {
-    case "hour":
-      return findNearestAllowedInHour(
-        pick.value,
-        base.minute,
-        baseSecond,
-        minutes,
-        seconds,
-        rules,
-      )
-    case "minute": {
-      const exact = new Time(base.hour, pick.value, baseSecond)
-      if (isTimeAllowed(exact, rules)) return exact
-      let best: Time | null = null
-      let bestDistance = Number.POSITIVE_INFINITY
-      for (const second of seconds) {
-        const candidate = new Time(base.hour, pick.value, second)
-        if (!isTimeAllowed(candidate, rules)) continue
-        const distance = Math.abs(second - baseSecond)
-        if (distance < bestDistance) {
-          bestDistance = distance
-          best = candidate
+function findNearestInSlice(
+  slice: ProgressionSlice,
+  targetMs: number,
+  isTimeUnavailable: ((time: Time) => boolean) | undefined,
+  initialBest: NearestMatch,
+): NearestMatch {
+  const kMin = Math.ceil((slice.startMs - slice.origin) / slice.stride)
+  const kMax = Math.floor((slice.endMs - slice.origin) / slice.stride)
+  if (kMin > kMax) return initialBest
+
+  const clamped = Math.min(Math.max(targetMs, slice.startMs), slice.endMs)
+  const kFloor = Math.max(
+    kMin,
+    Math.min(kMax, Math.floor((clamped - slice.origin) / slice.stride)),
+  )
+  const kCeil = Math.max(
+    kMin,
+    Math.min(kMax, Math.ceil((clamped - slice.origin) / slice.stride)),
+  )
+
+  let best = initialBest
+  if (!isTimeUnavailable) {
+    const candidates = kFloor === kCeil ? [kFloor] : [kFloor, kCeil]
+    for (const k of candidates) {
+      const ms = slice.origin + k * slice.stride
+      const distance = Math.abs(ms - targetMs)
+      if (distance < best.distance) {
+        best = { time: msToTime(ms), distance }
+      }
+    }
+    return best
+  }
+
+  // Expand outward from the clamped target; earlier (left) wins exact ties.
+  let left = kFloor
+  let right = kFloor === kCeil ? kCeil + 1 : kCeil
+  while (left >= kMin || right <= kMax) {
+    const leftDist =
+      left >= kMin
+        ? Math.abs(slice.origin + left * slice.stride - targetMs)
+        : Number.POSITIVE_INFINITY
+    const rightDist =
+      right <= kMax
+        ? Math.abs(slice.origin + right * slice.stride - targetMs)
+        : Number.POSITIVE_INFINITY
+    if (Math.min(leftDist, rightDist) >= best.distance) break
+    if (leftDist <= rightDist) {
+      const candidate = msToTime(slice.origin + left * slice.stride)
+      if (!isTimeUnavailable(candidate)) {
+        best = { time: candidate, distance: leftDist }
+      }
+      left -= 1
+    } else {
+      const candidate = msToTime(slice.origin + right * slice.stride)
+      if (!isTimeUnavailable(candidate)) {
+        best = { time: candidate, distance: rightDist }
+      }
+      right += 1
+    }
+  }
+  return best
+}
+
+function findNearestAllowedInRange(
+  loMs: number,
+  hiMs: number,
+  targetMs: number,
+  compiled: CompiledTimeConstraint,
+): Time | null {
+  if (compiled.empty || loMs > hiMs) return null
+  const intervals = intersectTimeIntervals(
+    [{ startMs: loMs, endMs: hiMs }],
+    compiled.effectiveIntervals,
+  )
+  let best: NearestMatch = { time: null, distance: Number.POSITIVE_INFINITY }
+  for (const interval of intervals) {
+    if (compiled.granularity === "hour" && compiled.stepMs !== null) {
+      const firstHour = Math.ceil(interval.startMs / HOUR_MS)
+      const lastHour = Math.floor(interval.endMs / HOUR_MS)
+      for (let hour = firstHour; hour <= lastHour; hour += 1) {
+        const candidate = new Time(hour, 0, 0)
+        if (!isTimeAllowed(candidate, compiled.rules)) continue
+        const distance = Math.abs(hour * HOUR_MS - targetMs)
+        if (distance < best.distance) {
+          best = { time: candidate, distance }
         }
       }
-      return best
+      continue
+    }
+    for (const slice of getProgressionSlices(interval, compiled)) {
+      best = findNearestInSlice(
+        slice,
+        targetMs,
+        compiled.isTimeUnavailable,
+        best,
+      )
+    }
+  }
+  return best.time
+}
+
+function findFirstAllowedTime(compiled: CompiledTimeConstraint): Time | null {
+  const anchorStartMs = compiled.stepAnchor.hour * HOUR_MS
+  const afterAnchor = findFirstAllowedInRange(
+    anchorStartMs,
+    MAX_TIME_MS,
+    compiled,
+  )
+  if (afterAnchor) return afterAnchor
+  if (anchorStartMs === 0) return null
+  return findFirstAllowedInRange(0, anchorStartMs - 1, compiled)
+}
+
+function resolveWheelPick(
+  pick: WheelPick,
+  fallbackTime: Time | null,
+  compiled: CompiledTimeConstraint,
+): Time | null {
+  const base =
+    fallbackTime ??
+    new Time(0, compiled.minutes[0] ?? 0, compiled.seconds[0] ?? 0)
+  const baseSecond = compiled.granularity === "second" ? base.second : 0
+
+  switch (pick.column) {
+    case "hour": {
+      const hourStart = pick.value * HOUR_MS
+      const targetMs =
+        hourStart + base.minute * MINUTE_MS + baseSecond * SECOND_MS
+      return findNearestAllowedInRange(
+        hourStart,
+        hourStart + HOUR_MS - SECOND_MS,
+        targetMs,
+        compiled,
+      )
+    }
+    case "minute": {
+      const minuteStart = base.hour * HOUR_MS + pick.value * MINUTE_MS
+      const targetMs = minuteStart + baseSecond * SECOND_MS
+      return findNearestAllowedInRange(
+        minuteStart,
+        minuteStart + MINUTE_MS - SECOND_MS,
+        targetMs,
+        compiled,
+      )
     }
     case "second": {
       const candidate = new Time(base.hour, base.minute, pick.value)
-      return isTimeAllowed(candidate, rules) ? candidate : null
+      return isTimeAllowed(candidate, compiled.rules) ? candidate : null
     }
     case "period": {
       const mirroredHour =
         pick.value === "pm" ? (base.hour % 12) + 12 : base.hour % 12
-      return findNearestAllowedInPeriod(
-        pick.value,
-        mirroredHour,
-        base.minute,
-        baseSecond,
-        minutes,
-        seconds,
-        rules,
+      const mirroredStart = mirroredHour * HOUR_MS
+      const targetMs =
+        mirroredStart + base.minute * MINUTE_MS + baseSecond * SECOND_MS
+      const direct = findNearestAllowedInRange(
+        mirroredStart,
+        mirroredStart + HOUR_MS - SECOND_MS,
+        targetMs,
+        compiled,
+      )
+      if (direct) return direct
+      const periodStart = pick.value === "pm" ? 12 * HOUR_MS : 0
+      return findNearestAllowedInRange(
+        periodStart,
+        periodStart + 12 * HOUR_MS - SECOND_MS,
+        targetMs,
+        compiled,
       )
     }
   }
@@ -815,30 +998,42 @@ function WheelSeparator() {
   )
 }
 
-function buildWheelColumnOptions({
+export interface TimeWheelModel {
+  readonly columns: readonly WheelColumnSpec[]
+  readonly fallbackTime: Time | null
+  readonly resolvePick: (column: WheelColumnKind, key: string) => Time | null
+}
+
+function parseWheelPick(
+  column: WheelColumnKind,
+  key: string,
+): WheelPick | null {
+  if (column === "period") {
+    return key === "am" || key === "pm" ? { column, value: key } : null
+  }
+  const parsed = Number(key)
+  return Number.isInteger(parsed) ? { column, value: parsed } : null
+}
+
+function buildTimeWheelModelFromCompiled({
   value,
-  rules,
-  minutes,
-  seconds,
+  compiled,
   formatters,
   locked,
-  showMinutes,
-  showSeconds,
-  showPeriod,
 }: {
   readonly value: Time | null
-  readonly rules: TimeRules
-  readonly minutes: readonly number[]
-  readonly seconds: readonly number[]
+  readonly compiled: CompiledTimeConstraint
   readonly formatters: ReturnType<typeof createWheelFormatters>
   readonly locked: boolean
-  readonly showMinutes: boolean
-  readonly showSeconds: boolean
-  readonly showPeriod: boolean
-}) {
-  const fallbackTime = value ?? findFirstAllowedTime(minutes, seconds, rules)
+}): TimeWheelModel {
+  const fallbackTime = value ?? findFirstAllowedTime(compiled)
   const activeHour = fallbackTime?.hour ?? 0
+  const activeMinute = fallbackTime?.minute ?? compiled.minutes[0] ?? 0
   const activePeriod: WheelPeriod = activeHour >= 12 ? "pm" : "am"
+
+  const showMinutes = compiled.granularity !== "hour"
+  const showSeconds = compiled.granularity === "second"
+  const showPeriod = formatters.resolvedHourCycle === 12
 
   const hourValues =
     formatters.resolvedHourCycle === 24
@@ -851,41 +1046,54 @@ function buildWheelColumnOptions({
   const hourOptions: WheelOption[] = hourValues.map((hour) => ({
     key: String(hour),
     label: formatters.formatHour(hour),
-    disabled: locked || !hasAllowedTimeInHour(hour, minutes, seconds, rules),
+    disabled:
+      locked ||
+      !hasAllowedTimeInRange(
+        hour * HOUR_MS,
+        hour * HOUR_MS + HOUR_MS - SECOND_MS,
+        compiled,
+      ),
   }))
 
   const minuteOptions: WheelOption[] = showMinutes
-    ? minutes.map((minute) => ({
+    ? compiled.minutes.map((minute) => ({
         key: String(minute),
         label: formatters.formatTwoDigit(minute),
         disabled:
           locked ||
-          !hasAllowedTimeInHourMinute(activeHour, minute, seconds, rules),
+          !hasAllowedTimeInRange(
+            activeHour * HOUR_MS + minute * MINUTE_MS,
+            activeHour * HOUR_MS + minute * MINUTE_MS + MINUTE_MS - SECOND_MS,
+            compiled,
+          ),
       }))
     : []
 
-  const activeMinute = fallbackTime?.minute ?? minutes[0] ?? 0
   const secondOptions: WheelOption[] = showSeconds
-    ? seconds.map((second) => ({
+    ? compiled.seconds.map((second) => ({
         key: String(second),
         label: formatters.formatTwoDigit(second),
         disabled:
           locked ||
-          !isTimeAllowed(new Time(activeHour, activeMinute, second), rules),
+          compiled.empty ||
+          !isTimeAllowed(
+            new Time(activeHour, activeMinute, second),
+            compiled.rules,
+          ),
       }))
     : []
 
   let periodOptions: WheelOption[] = []
   if (showPeriod) {
     const activePeriodEnabled = hourOptions.some((option) => !option.disabled)
-    const otherStart = activePeriod === "am" ? 12 : 0
-    let otherPeriodEnabled = false
-    for (let offset = 0; offset < 12; offset += 1) {
-      if (hasAllowedTimeInHour(otherStart + offset, minutes, seconds, rules)) {
-        otherPeriodEnabled = true
-        break
-      }
-    }
+    const otherPeriodStart = activePeriod === "am" ? 12 * HOUR_MS : 0
+    const otherPeriodEnabled =
+      !locked &&
+      hasAllowedTimeInRange(
+        otherPeriodStart,
+        otherPeriodStart + 12 * HOUR_MS - SECOND_MS,
+        compiled,
+      )
     const amEnabled =
       activePeriod === "am" ? activePeriodEnabled : otherPeriodEnabled
     const pmEnabled =
@@ -896,55 +1104,6 @@ function buildWheelColumnOptions({
     ]
   }
 
-  return {
-    hourOptions,
-    minuteOptions,
-    secondOptions,
-    periodOptions,
-  }
-}
-
-interface WheelColumnSpec {
-  readonly column: WheelColumnKind
-  readonly label: string
-  readonly options: readonly WheelOption[]
-  readonly selectedKey: string | undefined
-  readonly separatorBefore: boolean
-}
-
-function buildWheelColumnSpecs({
-  value,
-  rules,
-  minutes,
-  seconds,
-  formatters,
-  locked,
-  granularity,
-}: {
-  readonly value: Time | null
-  readonly rules: TimeRules
-  readonly minutes: readonly number[]
-  readonly seconds: readonly number[]
-  readonly formatters: ReturnType<typeof createWheelFormatters>
-  readonly locked: boolean
-  readonly granularity: TimeRules["granularity"]
-}): readonly WheelColumnSpec[] {
-  const showMinutes = granularity !== "hour"
-  const showSeconds = granularity === "second"
-  const showPeriod = formatters.resolvedHourCycle === 12
-  const { hourOptions, minuteOptions, secondOptions, periodOptions } =
-    buildWheelColumnOptions({
-      value,
-      rules,
-      minutes,
-      seconds,
-      formatters,
-      locked,
-      showMinutes,
-      showSeconds,
-      showPeriod,
-    })
-
   const periodSpec: WheelColumnSpec = {
     column: "period",
     label: "AM/PM",
@@ -952,9 +1111,9 @@ function buildWheelColumnSpecs({
     selectedKey: value ? (value.hour >= 12 ? "pm" : "am") : undefined,
     separatorBefore: false,
   }
-  const specs: WheelColumnSpec[] = []
-  if (showPeriod && formatters.periodBeforeHour) specs.push(periodSpec)
-  specs.push({
+  const columns: WheelColumnSpec[] = []
+  if (showPeriod && formatters.periodBeforeHour) columns.push(periodSpec)
+  columns.push({
     column: "hour",
     label: "Hour",
     options: hourOptions,
@@ -962,7 +1121,7 @@ function buildWheelColumnSpecs({
     separatorBefore: false,
   })
   if (showMinutes) {
-    specs.push({
+    columns.push({
       column: "minute",
       label: "Minute",
       options: minuteOptions,
@@ -971,7 +1130,7 @@ function buildWheelColumnSpecs({
     })
   }
   if (showSeconds) {
-    specs.push({
+    columns.push({
       column: "second",
       label: "Second",
       options: secondOptions,
@@ -979,18 +1138,41 @@ function buildWheelColumnSpecs({
       separatorBefore: true,
     })
   }
-  if (showPeriod && !formatters.periodBeforeHour) specs.push(periodSpec)
-  return specs
+  if (showPeriod && !formatters.periodBeforeHour) columns.push(periodSpec)
+
+  const resolvePick = (column: WheelColumnKind, key: string): Time | null => {
+    if (locked) return null
+    const pick = parseWheelPick(column, key)
+    if (!pick) return null
+    return resolveWheelPick(pick, fallbackTime, compiled)
+  }
+
+  return { columns, fallbackTime, resolvePick }
 }
 
-function parseWheelPick(
-  column: WheelColumnKind,
-  key: string,
-): WheelPick | null {
-  if (column === "period") {
-    return key === "am" || key === "pm" ? { column, value: key } : null
-  }
-  return { column, value: Number(key) }
+/** Pure in-process model for TimeWheel columns and pick resolution (no DOM required). */
+export function createTimeWheelModel({
+  value,
+  rules,
+  locale,
+  locked = false,
+}: {
+  readonly value: Time | null
+  readonly rules: TimeConstraint
+  readonly locale: string
+  readonly locked?: boolean
+}): TimeWheelModel {
+  const formatters = createWheelFormatters(rules.hourCycle, locale)
+  const compiled = compileTimeConstraint({
+    ...rules,
+    hourCycle: formatters.resolvedHourCycle,
+  })
+  return buildTimeWheelModelFromCompiled({
+    value,
+    compiled,
+    formatters,
+    locked,
+  })
 }
 
 export function TimeWheel({
@@ -1006,6 +1188,7 @@ export function TimeWheel({
   minValue,
   maxValue,
   minuteStep,
+  allowedIntervals,
   isTimeUnavailable,
   hourCycle,
   granularity,
@@ -1016,16 +1199,19 @@ export function TimeWheel({
     () => createWheelFormatters(hourCycle, locale),
     [hourCycle, locale],
   )
-  const rules = useMemo<TimeRules>(
-    () => ({
-      minValue,
-      maxValue,
-      minuteStep,
-      isTimeUnavailable,
-      granularity,
-      hourCycle: formatters.resolvedHourCycle,
-    }),
+  const compiled = useMemo(
+    () =>
+      compileTimeConstraint({
+        minValue,
+        maxValue,
+        minuteStep,
+        allowedIntervals,
+        isTimeUnavailable,
+        granularity,
+        hourCycle: formatters.resolvedHourCycle,
+      }),
     [
+      allowedIntervals,
       formatters.resolvedHourCycle,
       granularity,
       isTimeUnavailable,
@@ -1034,38 +1220,26 @@ export function TimeWheel({
       minuteStep,
     ],
   )
-  const minutes = useMemo(
-    () => getWheelMinutes({ granularity, minValue, minuteStep }),
-    [granularity, minValue, minuteStep],
-  )
-  const seconds = useMemo(() => getWheelSeconds({ granularity }), [granularity])
   const locked = Boolean(isDisabled || isReadOnly)
-
-  const columnSpecs = useMemo(
+  const model = useMemo(
     () =>
-      buildWheelColumnSpecs({
+      buildTimeWheelModelFromCompiled({
         value,
-        rules,
-        minutes,
-        seconds,
+        compiled,
         formatters,
         locked,
-        granularity,
       }),
-    [formatters, granularity, locked, minutes, rules, seconds, value],
+    [compiled, formatters, locked, value],
   )
 
   const handlePick = useCallback(
     (column: WheelColumnKind, key: string) => {
-      if (locked) return
-      const pick = parseWheelPick(column, key)
-      if (!pick) return
-      const next = resolveWheelPick(pick, value, rules, minutes, seconds)
+      const next = model.resolvePick(column, key)
       if (next && (!value || next.compare(value) !== 0)) {
         onChange(next)
       }
     },
-    [locked, minutes, onChange, rules, seconds, value],
+    [model, onChange, value],
   )
 
   return (
@@ -1090,7 +1264,7 @@ export function TimeWheel({
         className="pointer-events-none absolute inset-x-1.5 top-1/2 h-11 -translate-y-1/2 rounded-md bg-accent/70 ring-1 ring-border/60"
       />
       <div className="flex w-full items-center justify-center gap-0.5 [mask-image:linear-gradient(to_bottom,transparent_0%,black_28%,black_72%,transparent_100%)]">
-        {columnSpecs.map((spec) => (
+        {model.columns.map((spec) => (
           <Fragment key={spec.column}>
             {spec.separatorBefore && <WheelSeparator />}
             <TimeWheelColumn
@@ -1108,5 +1282,214 @@ export function TimeWheel({
         ))}
       </div>
     </div>
+  )
+}
+
+export type TimeViewBound = "start" | "end"
+
+export interface TimeViewBinding extends TimeConstraint {
+  readonly value: Time | null
+  readonly onChange: (time: Time | null, finish?: boolean) => void
+  readonly resetKey: number
+  readonly isDisabled?: boolean
+  readonly isReadOnly?: boolean
+  readonly isRequired?: boolean
+  readonly isInvalid?: boolean
+  readonly focusKey?: string
+  readonly "aria-label"?: string
+  readonly finishOnOptionSelect?: boolean
+}
+
+export type TimeViewBindings =
+  | { readonly kind: "single"; readonly binding: TimeViewBinding }
+  | {
+      readonly kind: "range"
+      readonly start: TimeViewBinding
+      readonly end: TimeViewBinding
+    }
+
+const TimeViewContext = createContext<TimeViewBindings | null>(null)
+
+export function TimeViewProvider({
+  bindings,
+  children,
+}: {
+  readonly bindings: TimeViewBindings
+  readonly children: ReactNode
+}) {
+  return <TimeViewContext value={bindings}>{children}</TimeViewContext>
+}
+
+export function useTimeViewBinding({
+  rules,
+  allowedIntervals,
+  isTimeUnavailable,
+  value,
+  onChange,
+  resetKey,
+  isDisabled,
+  isReadOnly,
+  isRequired,
+  isInvalid,
+  focusKey,
+  "aria-label": ariaLabel,
+  finishOnOptionSelect = true,
+}: {
+  readonly rules: TimeRules
+  readonly allowedIntervals?: readonly TimeInterval[]
+  readonly isTimeUnavailable?: (time: Time) => boolean
+  readonly value: Time | null
+  readonly onChange: (time: Time | null, finish: boolean) => void
+  readonly resetKey: number
+  readonly isDisabled?: boolean
+  readonly isReadOnly?: boolean
+  readonly isRequired?: boolean
+  readonly isInvalid?: boolean
+  readonly focusKey?: string
+  readonly "aria-label"?: string
+  readonly finishOnOptionSelect?: boolean
+}): TimeViewBinding {
+  const { minValue, maxValue, minuteStep, granularity, hourCycle } = rules
+  const effectiveUnavailable =
+    isTimeUnavailable !== undefined
+      ? isTimeUnavailable
+      : rules.isTimeUnavailable
+  const handleChange = useCallback(
+    (time: Time | null, finish = false) => {
+      if (time && value && time.compare(value) === 0) return
+      onChange(time, finish)
+    },
+    [onChange, value],
+  )
+  return useMemo<TimeViewBinding>(
+    () => ({
+      minValue,
+      maxValue,
+      minuteStep,
+      granularity,
+      hourCycle,
+      allowedIntervals,
+      isTimeUnavailable: effectiveUnavailable,
+      value,
+      onChange: handleChange,
+      resetKey,
+      isDisabled,
+      isReadOnly,
+      isRequired,
+      isInvalid,
+      focusKey,
+      "aria-label": ariaLabel,
+      finishOnOptionSelect,
+    }),
+    [
+      allowedIntervals,
+      ariaLabel,
+      effectiveUnavailable,
+      finishOnOptionSelect,
+      focusKey,
+      granularity,
+      handleChange,
+      hourCycle,
+      isDisabled,
+      isInvalid,
+      isReadOnly,
+      isRequired,
+      maxValue,
+      minValue,
+      minuteStep,
+      resetKey,
+      value,
+    ],
+  )
+}
+
+function useBoundTimeView(bound?: TimeViewBound): TimeViewBinding {
+  const bindings = use(TimeViewContext)
+  if (!bindings) {
+    throw new Error("Time view parts require an owning time picker.")
+  }
+  if (bindings.kind === "single") {
+    return bindings.binding
+  }
+  return bound === "end" ? bindings.end : bindings.start
+}
+
+export function TimeViewField({
+  bound,
+  ...props
+}: TimeViewProps & { readonly bound?: TimeViewBound }) {
+  const {
+    resetKey,
+    finishOnOptionSelect: _finish,
+    onChange,
+    ...control
+  } = useBoundTimeView(bound)
+  const handleChange = useCallback(
+    (time: Time | null) => onChange(time, false),
+    [onChange],
+  )
+  return (
+    <TimeFieldControl
+      key={resetKey}
+      {...control}
+      {...props}
+      onChange={handleChange}
+    />
+  )
+}
+
+function TimeViewOptions({
+  bound,
+  layout,
+  ...props
+}: TimeOptionsViewProps & {
+  readonly bound?: TimeViewBound
+  readonly layout: "grid" | "stack"
+}) {
+  const { resetKey, finishOnOptionSelect, onChange, ...control } =
+    useBoundTimeView(bound)
+  const handleChange = useCallback(
+    (time: Time | null) => onChange(time, Boolean(finishOnOptionSelect)),
+    [finishOnOptionSelect, onChange],
+  )
+  return (
+    <TimeOptions
+      key={resetKey}
+      {...control}
+      {...props}
+      layout={layout}
+      onChange={handleChange}
+    />
+  )
+}
+
+export function TimeViewSlots(
+  props: TimeOptionsViewProps & { readonly bound?: TimeViewBound },
+) {
+  return <TimeViewOptions {...props} layout="grid" />
+}
+
+export function TimeViewList(
+  props: TimeOptionsViewProps & { readonly bound?: TimeViewBound },
+) {
+  return <TimeViewOptions {...props} layout="stack" />
+}
+
+export function TimeViewWheel({
+  bound,
+  ...props
+}: TimeWheelViewProps & { readonly bound?: TimeViewBound }) {
+  const {
+    resetKey,
+    finishOnOptionSelect: _finish,
+    onChange,
+    ...control
+  } = useBoundTimeView(bound)
+  const handleChange = useCallback(
+    (time: Time | null) => onChange(time, false),
+    [onChange],
+  )
+  return (
+    <TimeWheel key={resetKey} {...control} {...props} onChange={handleChange} />
   )
 }

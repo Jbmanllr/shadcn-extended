@@ -1,6 +1,6 @@
 "use client"
 
-import { createContext, use, useMemo } from "react"
+import { useCallback, useMemo, type ReactNode } from "react"
 import type { Time } from "@internationalized/date"
 import { useLocale } from "react-aria-components/I18nProvider"
 
@@ -11,14 +11,23 @@ import {
   type TemporalPickerProps,
 } from "@/components/ui/shadcn-extended/temporal-picker"
 import {
+  DAY_MS,
   elapsedTime,
   isTimeAllowed,
-  TimeFieldControl,
+  MAX_TIME_MS,
+  normalizeTimeIntervals,
   timeFormatter,
-  TimeOptions,
-  TimeWheel,
+  timeToMs,
+  TimeViewField,
+  TimeViewList,
+  TimeViewProvider,
+  TimeViewSlots,
+  TimeViewWheel,
+  useTimeViewBinding,
+  type TimeInterval,
   type TimeOptionsViewProps,
   type TimeRules,
+  type TimeViewBindings,
   type TimeViewProps,
   type TimeWheelViewProps,
 } from "@/components/ui/shadcn-extended/time-picker-base"
@@ -59,6 +68,66 @@ export interface TimeRangePickerProps
 
 export const TimeRangePickerValue = TemporalPickerValue<TimeRange>
 
+function normalizeWrappedSpan(
+  rawStart: number,
+  rawEnd: number,
+): readonly TimeInterval[] {
+  if (rawEnd < DAY_MS) {
+    return [{ startMs: rawStart, endMs: rawEnd }]
+  }
+  if (rawStart >= DAY_MS) {
+    return [{ startMs: rawStart - DAY_MS, endMs: rawEnd - DAY_MS }]
+  }
+  return normalizeTimeIntervals([
+    { startMs: 0, endMs: rawEnd - DAY_MS },
+    { startMs: rawStart, endMs: MAX_TIME_MS },
+  ])
+}
+
+/** Narrow monotonic end-bound clock intervals for a chosen start time and duration policy. */
+function getEndBoundAllowedIntervals(
+  start: Time,
+  rules: RangeRules,
+): readonly TimeInterval[] {
+  const {
+    minValue,
+    maxValue,
+    allowOvernight,
+    minDurationSeconds = 1,
+    maxDurationSeconds,
+  } = rules
+  if (minDurationSeconds >= 86_400) return []
+  if (maxDurationSeconds != null && maxDurationSeconds < 0) return []
+
+  const minDurMs = Number.isNaN(minDurationSeconds)
+    ? 0
+    : Math.max(0, Math.ceil(minDurationSeconds * 1000))
+  const maxDurMs =
+    maxDurationSeconds == null || Number.isNaN(maxDurationSeconds)
+      ? MAX_TIME_MS
+      : Math.min(MAX_TIME_MS, Math.floor(maxDurationSeconds * 1000))
+  if (minDurMs > maxDurMs) return []
+
+  const wraps = Boolean(minValue && maxValue && maxValue.compare(minValue) < 0)
+  if (wraps && minValue && maxValue) {
+    const minMs = timeToMs(minValue)
+    const windowSpan = elapsedTime(minValue, maxValue)
+    const startOffset = elapsedTime(minValue, start)
+    const lo = startOffset + minDurMs
+    const hi = Math.min(windowSpan, startOffset + maxDurMs)
+    if (lo > hi) return []
+    return normalizeWrappedSpan(minMs + lo, minMs + hi)
+  }
+
+  const startMs = timeToMs(start)
+  if (!allowOvernight) {
+    const lo = startMs + minDurMs
+    const hi = Math.min(MAX_TIME_MS, startMs + maxDurMs)
+    return lo <= hi ? [{ startMs: lo, endMs: hi }] : []
+  }
+  return normalizeWrappedSpan(startMs + minDurMs, startMs + maxDurMs)
+}
+
 function durationError({ start, end }: TimeRange, rules: RangeRules) {
   const {
     minValue,
@@ -92,7 +161,66 @@ function resolveTimeRange({ start, end }: Draft, rules: RangeRules) {
   return error ? { value: null, error } : { value: { start, end } }
 }
 
-const RulesContext = createContext<RangeRules>({})
+function TimeRangeViewBridge({
+  rules,
+  children,
+}: {
+  readonly rules: RangeRules
+  readonly children: ReactNode
+}) {
+  const picker = useTemporalPicker<TimeRange, Draft>()
+  const { start, end } = picker.draft
+  const { setDraft } = picker
+
+  const endAllowedIntervals = useMemo(
+    () => (start ? getEndBoundAllowedIntervals(start, rules) : undefined),
+    [rules, start],
+  )
+  const handleStartChange = useCallback(
+    (time: Time | null, finish: boolean) =>
+      setDraft({ start: time, end }, finish),
+    [end, setDraft],
+  )
+  const handleEndChange = useCallback(
+    (time: Time | null, finish: boolean) =>
+      setDraft({ start, end: time }, finish),
+    [setDraft, start],
+  )
+
+  const invalid = Boolean(picker.error)
+  const startBinding = useTimeViewBinding({
+    rules,
+    value: start,
+    onChange: handleStartChange,
+    resetKey: picker.resetKey,
+    isDisabled: picker.disabled,
+    isReadOnly: picker.readOnly,
+    isRequired: picker.required,
+    isInvalid: invalid,
+    focusKey: "time-start",
+    "aria-label": "Start time",
+    finishOnOptionSelect: false,
+  })
+  const endBinding = useTimeViewBinding({
+    rules,
+    allowedIntervals: endAllowedIntervals,
+    value: end,
+    onChange: handleEndChange,
+    resetKey: picker.resetKey,
+    isDisabled: picker.disabled,
+    isReadOnly: picker.readOnly,
+    isRequired: picker.required,
+    isInvalid: invalid,
+    focusKey: "time-end",
+    "aria-label": "End time",
+    finishOnOptionSelect: true,
+  })
+  const bindings = useMemo<TimeViewBindings>(
+    () => ({ kind: "range", start: startBinding, end: endBinding }),
+    [endBinding, startBinding],
+  )
+  return <TimeViewProvider bindings={bindings}>{children}</TimeViewProvider>
+}
 
 /** A pair of local times, committed together once both endpoints are valid. */
 export function TimeRangePicker({
@@ -105,6 +233,7 @@ export function TimeRangePicker({
   minDurationSeconds,
   maxDurationSeconds,
   allowOvernight,
+  children,
   ...props
 }: TimeRangePickerProps) {
   const { locale } = useLocale()
@@ -139,19 +268,19 @@ export function TimeRangePicker({
       `${formatTime(start)} – ${formatTime(end)}${end.compare(start) < 0 ? " (+1d)" : ""}`
   }, [granularity, hourCycle, resolvedLocale])
   return (
-    <RulesContext value={rules}>
-      <TemporalPicker<TimeRange, Draft>
-        {...props}
-        slot="time-range-picker"
-        toDraft={(range) => range ?? { start: null, end: null }}
-        resolve={(draft) => resolveTimeRange(draft, rules)}
-        format={format}
-        serialize={(range) => [
-          range?.start.toString() ?? "",
-          range?.end.toString() ?? "",
-        ]}
-      />
-    </RulesContext>
+    <TemporalPicker<TimeRange, Draft>
+      {...props}
+      slot="time-range-picker"
+      toDraft={(range) => range ?? { start: null, end: null }}
+      resolve={(draft) => resolveTimeRange(draft, rules)}
+      format={format}
+      serialize={(range) => [
+        range?.start.toString() ?? "",
+        range?.end.toString() ?? "",
+      ]}
+    >
+      <TimeRangeViewBridge rules={rules}>{children}</TimeRangeViewBridge>
+    </TemporalPicker>
   )
 }
 
@@ -159,80 +288,26 @@ export interface TimeRangePickerFieldProps extends TimeViewProps {
   bound: keyof TimeRange
 }
 
-function useBoundControl(bound: keyof TimeRange) {
-  const rules = use(RulesContext)
-  const picker = useTemporalPicker<TimeRange, Draft>()
-  const { minValue, maxValue, minuteStep, hourCycle, granularity } = rules
-  const { start } = picker.draft
-  return {
-    minValue,
-    maxValue,
-    minuteStep,
-    hourCycle,
-    granularity,
-    focusKey: `time-${bound}`,
-    "aria-label": bound === "start" ? "Start time" : "End time",
-    isDisabled: picker.disabled,
-    isReadOnly: picker.readOnly,
-    isInvalid: Boolean(picker.error),
-    isRequired: picker.required,
-    resetKey: picker.resetKey,
-    value: picker.draft[bound],
-    isTimeUnavailable: (time: Time) =>
-      rules.isTimeUnavailable?.(time) ||
-      Boolean(
-        bound === "end" && start && durationError({ start, end: time }, rules),
-      ),
-    onChange: (time: Time | null, finish = false) =>
-      picker.setDraft({ ...picker.draft, [bound]: time }, finish),
-  }
-}
-
-export function TimeRangePickerField({
-  bound,
-  ...props
-}: TimeRangePickerFieldProps) {
-  const { resetKey, ...control } = useBoundControl(bound)
-  return <TimeFieldControl key={resetKey} {...control} {...props} />
+export function TimeRangePickerField(props: TimeRangePickerFieldProps) {
+  return <TimeViewField {...props} />
 }
 
 export interface TimeRangePickerOptionsProps extends TimeOptionsViewProps {
   bound: keyof TimeRange
 }
 
-function Options({
-  layout,
-  bound,
-  ...props
-}: TimeRangePickerOptionsProps & { layout: "grid" | "stack" }) {
-  const { resetKey, onChange, ...control } = useBoundControl(bound)
-  return (
-    <TimeOptions
-      key={resetKey}
-      {...control}
-      {...props}
-      layout={layout}
-      onChange={(time) => onChange(time, bound === "end")}
-    />
-  )
-}
-
 export function TimeRangePickerSlots(props: TimeRangePickerOptionsProps) {
-  return <Options {...props} layout="grid" />
+  return <TimeViewSlots {...props} />
 }
 
 export function TimeRangePickerList(props: TimeRangePickerOptionsProps) {
-  return <Options {...props} layout="stack" />
+  return <TimeViewList {...props} />
 }
 
 export interface TimeRangePickerWheelProps extends TimeWheelViewProps {
   bound: keyof TimeRange
 }
 
-export function TimeRangePickerWheel({
-  bound,
-  ...props
-}: TimeRangePickerWheelProps) {
-  const { resetKey, ...control } = useBoundControl(bound)
-  return <TimeWheel key={resetKey} {...control} {...props} />
+export function TimeRangePickerWheel(props: TimeRangePickerWheelProps) {
+  return <TimeViewWheel {...props} />
 }
