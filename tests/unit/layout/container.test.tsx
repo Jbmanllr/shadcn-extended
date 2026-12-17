@@ -26,7 +26,7 @@ import {
   splitTopLevelCssSelectors,
   stripCssComments,
 } from "../../../scripts/lib/css-syntax.mjs"
-import { validateManifestCssMirrorSync } from "../../../scripts/lib/governance-invariants.mjs"
+import { validateManifestCssMirrorSync } from "../../../scripts/lib/invariants/manifest-css-governance.mjs"
 import {
   resolveTransitiveRegistryGraph,
   ROOT_DIR,

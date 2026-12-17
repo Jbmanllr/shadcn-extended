@@ -11,6 +11,7 @@ export interface ManifestEntry {
 }
 
 export interface AssembleRegistryOptions {
+  readonly rootDir?: string | undefined
   readonly homepage?: string | undefined
   readonly manifestEntries?: readonly ManifestEntry[] | undefined
 }
@@ -39,7 +40,7 @@ export interface BuiltRegistryItem {
   readonly css?: Record<string, unknown> | undefined
 }
 
-export function discoverManifestPaths(): ManifestEntry[]
+export function discoverManifestPaths(rootDir?: string): ManifestEntry[]
 export function assembleRegistryObject(options?: AssembleRegistryOptions): {
   readonly $schema: string
   readonly name: string

@@ -31,10 +31,8 @@ import {
   collectManifestCssSelectors,
   countCssSelectorOccurrences,
 } from "../../../scripts/lib/css-syntax.mjs"
-import {
-  validateManifestCssMirrorSync,
-  validateNoStaticJsxInspection,
-} from "../../../scripts/lib/governance-invariants.mjs"
+import { validateManifestCssMirrorSync } from "../../../scripts/lib/invariants/manifest-css-governance.mjs"
+import { inspectRegistrySourceFile } from "../../../scripts/lib/invariants/source-inspection.mjs"
 import { cornerMarkCeilings } from "../../../scripts/quality/limits"
 import {
   resolveTransitiveRegistryGraph,
@@ -1091,7 +1089,7 @@ describe("Grid render, page-edge, and CornerMarks budgets (GR, PE, CM)", () => {
           /^\s*["']use client["']/m,
         )
         expect(
-          validateNoStaticJsxInspection(src, relPath),
+          inspectRegistrySourceFile(src, relPath).errors,
           `${file} must obey ADR-0013 static JSX ban`,
         ).toEqual([])
       }

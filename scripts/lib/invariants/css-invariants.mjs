@@ -1,8 +1,12 @@
 import ts from "typescript"
 
 import {
-  collectLexicalClassBranches,
-  collectLexicalClassTextNodes,
+  isRegistryPath,
+  isRegistryUiPath,
+  toPosixPath,
+  unwrapTypeExpressions,
+} from "../registry-scan.mjs"
+import {
   getLineNumber,
   hasAnyAncestorInSet,
   resolveLexicalBindings,
@@ -11,16 +15,9 @@ import {
   unwrapEnclosingTypeWrappers,
 } from "./ast-inspector.mjs"
 import {
-  getContextRelPosix,
-  isSourceInspectionContext,
-  resolveSourceInspectionContext,
-} from "./governance-invariants.mjs"
-import {
-  isRegistryPath,
-  isRegistryUiPath,
-  toPosixPath,
-  unwrapTypeExpressions,
-} from "./registry-scan.mjs"
+  collectLexicalClassBranches,
+  collectLexicalClassTextNodes,
+} from "./class-expr-inspector.mjs"
 
 const OVERLAY_SHELL_TAG_EXCLUSIONS = new Set(["NavbarContent"])
 
@@ -68,7 +65,7 @@ const INSET_PADDING_BOTTOM_TOKEN_RE = /(?:^|:)pb-(?:\[([^\]]+)\]|\(([^)]+)\))$/
 const PICKER_INSET_VALUE_RE =
   /(?:safe-area-inset-bottom|--drawer-keyboard-inset|--picker-bottom-inset)/
 
-export const ADR_0012_BAR_INDICATOR_MANIFESTS = Object.freeze([
+const ADR_0012_BAR_INDICATOR_MANIFESTS = Object.freeze([
   "registry/shadcn/ui/navigation/navbar/navbar.manifest.json",
   "registry/core/hooks/navigation/use-nav-indicator.manifest.json",
 ])
@@ -90,7 +87,7 @@ export function collectAdr0012BarIndicatorFiles(manifestByRelPath) {
   return files
 }
 
-export function isOverlayShellTagName(tagName) {
+function isOverlayShellTagName(tagName) {
   if (OVERLAY_SHELL_TAG_EXCLUSIONS.has(tagName)) {
     return false
   }
@@ -100,12 +97,8 @@ export function isOverlayShellTagName(tagName) {
   )
 }
 
-export function validateNoBaseUiDataSelectedVariant(
-  sourceOrContext,
-  relPath,
-  parsedSourceFile,
-) {
-  const relPosix = getContextRelPosix(sourceOrContext, relPath)
+export function checkNoBaseUiDataSelectedVariant(ctx) {
+  const { relPosix, sourceFile } = ctx
   if (
     !isRegistryPath(relPosix) &&
     !relPosix.startsWith("apps/docs/src/playgrounds/")
@@ -113,12 +106,6 @@ export function validateNoBaseUiDataSelectedVariant(
     return []
   }
 
-  const ctx = resolveSourceInspectionContext(
-    sourceOrContext,
-    relPosix,
-    parsedSourceFile,
-  )
-  const { sourceFile } = ctx
   const errors = []
   const reportedSiteVariants = new Set()
   const reportedChunks = new Set()
@@ -175,12 +162,8 @@ export function validateNoBaseUiDataSelectedVariant(
   return errors
 }
 
-export function validateNoOverlayShellDataSlotOverride(
-  sourceOrContext,
-  relPath,
-  parsedSourceFile,
-) {
-  const relPosix = getContextRelPosix(sourceOrContext, relPath)
+export function checkNoOverlayShellDataSlotOverride(ctx) {
+  const { relPosix, sourceFile } = ctx
   if (
     !isRegistryPath(relPosix) &&
     !relPosix.startsWith("apps/docs/src/playgrounds/")
@@ -188,12 +171,6 @@ export function validateNoOverlayShellDataSlotOverride(
     return []
   }
 
-  const ctx = resolveSourceInspectionContext(
-    sourceOrContext,
-    relPosix,
-    parsedSourceFile,
-  )
-  const { sourceFile } = ctx
   const errors = []
 
   for (const node of ctx.jsxElements) {
@@ -234,12 +211,8 @@ function isStaticallyHorizontalOrientation(rawExpr) {
   )
 }
 
-export function validateVerticalSeparatorAlignment(
-  sourceOrContext,
-  relPath,
-  parsedSourceFile,
-) {
-  const relPosix = getContextRelPosix(sourceOrContext, relPath)
+export function checkVerticalSeparatorAlignment(ctx) {
+  const { relPosix, sourceFile } = ctx
   if (
     !isRegistryPath(relPosix) &&
     !relPosix.startsWith("apps/docs/src/playgrounds/")
@@ -247,12 +220,6 @@ export function validateVerticalSeparatorAlignment(
     return []
   }
 
-  const ctx = resolveSourceInspectionContext(
-    sourceOrContext,
-    relPosix,
-    parsedSourceFile,
-  )
-  const { sourceFile } = ctx
   const errors = []
   const branchOptions = {
     getSignature(branch) {
@@ -400,7 +367,7 @@ function getPaddingAxisSignature(classText) {
   return `${h}${l}${r}${s}${e}:${v}${t}${b}`
 }
 
-export function hasHorizontalPadding(classText) {
+function hasHorizontalPadding(classText) {
   const [horiz] = getPaddingAxisSignature(classText).split(":")
   return (
     horiz[0] === "1" ||
@@ -409,7 +376,7 @@ export function hasHorizontalPadding(classText) {
   )
 }
 
-export function hasVerticalPadding(classText) {
+function hasVerticalPadding(classText) {
   const [, vert] = getPaddingAxisSignature(classText).split(":")
   return vert[0] === "1" || (vert[1] === "1" && vert[2] === "1")
 }
@@ -534,22 +501,12 @@ function horizontalOverflowError(text, matchedClass, location) {
   return `[overflow-x-auto-clearance] "${matchedClass}" without ${missingDesc} in ${location} clips descendant focus rings (overflow-x: auto forces overflow-y: auto) — add both vertical and horizontal clearance (e.g. "-mx-1 -my-1 px-1 py-1" or "p-1") or document caller/child padding ownership with a "// overflow-x-auto: <reason>" comment.`
 }
 
-export function validateOverflowClearance(
-  sourceOrContext,
-  relPath,
-  parsedSourceFile,
-) {
-  const relPosix = getContextRelPosix(sourceOrContext, relPath)
+export function checkOverflowClearance(ctx) {
+  const { relPosix, sourceFile, lines, stringChunks: chunks } = ctx
   if (!isRegistryUiPath(relPosix)) {
     return []
   }
 
-  const ctx = resolveSourceInspectionContext(
-    sourceOrContext,
-    relPosix,
-    parsedSourceFile,
-  )
-  const { sourceFile, lines, stringChunks: chunks } = ctx
   const classSites = new Map()
 
   for (const node of ctx.propertyNodes) {
@@ -642,22 +599,14 @@ export function validateOverflowClearance(
   ]
 }
 
-export function validateBarAndIndicatorCssInvariants(
-  sourceOrContext,
-  relPathOrOptions,
-  maybeOptions,
-) {
-  const isCtx = isSourceInspectionContext(sourceOrContext)
-  const options = isCtx ? relPathOrOptions : maybeOptions
-  if (typeof options?.barIndicatorFiles?.has !== "function") {
+export function checkBarAndIndicatorCssInvariants(ctx, barIndicatorFiles) {
+  if (typeof barIndicatorFiles?.has !== "function") {
     throw new TypeError(
-      "validateBarAndIndicatorCssInvariants requires options.barIndicatorFiles (a ReadonlySet<string> from collectAdr0012BarIndicatorFiles). Pass { barIndicatorFiles: new Set() } explicitly if no bar/indicator files apply.",
+      "checkBarAndIndicatorCssInvariants requires barIndicatorFiles (a ReadonlySet<string> from collectAdr0012BarIndicatorFiles).",
     )
   }
-  const relPosix = isCtx
-    ? sourceOrContext.relPosix
-    : toPosixPath(relPathOrOptions)
-  const isBarOrIndicatorFile = options.barIndicatorFiles.has(relPosix)
+  const { relPosix, sourceFile } = ctx
+  const isBarOrIndicatorFile = barIndicatorFiles.has(relPosix)
   const isNavigationFile = NAVIGATION_SOURCE_RE.test(relPosix)
   if (!isBarOrIndicatorFile && !isNavigationFile) {
     return []
@@ -667,12 +616,6 @@ export function validateBarAndIndicatorCssInvariants(
     ? ADR_0012_FORBIDDEN_CSS_RE
     : NAVIGATION_FORBIDDEN_TRANSITION_RE
 
-  const ctx = resolveSourceInspectionContext(
-    sourceOrContext,
-    relPosix,
-    options.parsedSourceFile,
-  )
-  const { sourceFile } = ctx
   const errors = []
 
   for (const chunk of ctx.stringChunks) {
@@ -758,6 +701,14 @@ const ALWAYS_DEFINED_BINARY_OPERATORS = new Set([
   ts.SyntaxKind.PercentToken,
 ])
 
+const ALWAYS_DEFINED_STRING_METHODS = new Set([
+  "join",
+  "trim",
+  "toString",
+  "toLowerCase",
+  "toUpperCase",
+])
+
 function isDefinitelyDefinedScalarExpr(rawExpr, seenIdentifiers = new Set()) {
   const expr = unwrapTypeExpressions(rawExpr)
   if (!expr) {
@@ -840,14 +791,6 @@ function isDefinitelyDefinedScalarExpr(rawExpr, seenIdentifiers = new Set()) {
   }
   return false
 }
-
-const ALWAYS_DEFINED_STRING_METHODS = new Set([
-  "join",
-  "trim",
-  "toString",
-  "toLowerCase",
-  "toUpperCase",
-])
 
 function isUndefinedOrNullLiteral(rawExpr) {
   const expr = unwrapTypeExpressions(rawExpr)
@@ -988,22 +931,12 @@ function classifyMergePropsCallee(rawCallee, imports) {
   return null
 }
 
-export function validateNoMergePropsUndefinedKeys(
-  sourceOrContext,
-  relPath,
-  parsedSourceFile,
-) {
-  const relPosix = getContextRelPosix(sourceOrContext, relPath)
+export function checkNoMergePropsUndefinedKeys(ctx) {
+  const { relPosix, sourceFile, imports } = ctx
   if (!isRegistryPath(relPosix)) {
     return []
   }
 
-  const ctx = resolveSourceInspectionContext(
-    sourceOrContext,
-    relPosix,
-    parsedSourceFile,
-  )
-  const { sourceFile, imports } = ctx
   const reportedProps = new Set()
   const errors = []
 
@@ -1162,22 +1095,12 @@ function isInsetPaddingBottomToken(token) {
   return PICKER_INSET_VALUE_RE.test(value)
 }
 
-export function validatePickerZoneNoInsetOverride(
-  sourceOrContext,
-  relPath,
-  parsedSourceFile,
-) {
-  const relPosix = getContextRelPosix(sourceOrContext, relPath)
+export function checkPickerZoneNoInsetOverride(ctx) {
+  const { relPosix, sourceFile } = ctx
   if (!isRegistryUiPath(relPosix)) {
     return []
   }
 
-  const ctx = resolveSourceInspectionContext(
-    sourceOrContext,
-    relPosix,
-    parsedSourceFile,
-  )
-  const { sourceFile } = ctx
   const orderedErrors = []
   const reportedSiteTokens = new Set()
 

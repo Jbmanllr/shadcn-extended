@@ -7,7 +7,6 @@ import {
   validateLayerImport,
   validateManifestDependencySync,
   validateManifestFilesCoverage,
-  validateManifestRegistryDependency,
 } from "../../../../scripts/check-registry-invariants.mjs"
 import { validateCapabilityIsolation } from "../../../../scripts/lib/capability-isolation.mjs"
 import {
@@ -246,26 +245,16 @@ describe("ImportTypeNode extraction, flat target validation, and URL registryDep
   })
 
   it("rejects arbitrary HTTP(S) registryDependencies in checked-in source manifests while allowing matching built URL prefixes", () => {
-    expect(
-      validateManifestRegistryDependency(
-        "https://evil.example/r/responsive-engine.json",
-        "registry/core/hooks/sample.manifest.json",
-      ),
-    ).toMatch(/http|url/i)
-
-    expect(
-      validateManifestRegistryDependency(
-        "http://127.0.0.1:4123/r/dialog.json",
-        "registry/shadcn/ui/overlays/sample.manifest.json",
-      ),
-    ).toMatch(/http|url/i)
-
     const syncErrors = validateManifestDependencySync([
       {
         name: "sample",
         type: "registry:ui",
         dependencies: [],
-        registryDependencies: ["https://evil.example/r/dialog.json"],
+        registryDependencies: [
+          "https://evil.example/r/dialog.json",
+          "http://127.0.0.1:4123/r/dialog.json",
+          "https://evil.example/r/responsive-engine.json",
+        ],
         files: [
           {
             path: "registry/shadcn/ui/overlays/sample.tsx",
@@ -276,6 +265,14 @@ describe("ImportTypeNode extraction, flat target validation, and URL registryDep
     ])
     expect(
       syncErrors.some((e) => e.includes("https://evil.example/r/dialog.json")),
+    ).toBe(true)
+    expect(
+      syncErrors.some((e) => e.includes("http://127.0.0.1:4123/r/dialog.json")),
+    ).toBe(true)
+    expect(
+      syncErrors.some((e) =>
+        e.includes("https://evil.example/r/responsive-engine.json"),
+      ),
     ).toBe(true)
 
     const items = [

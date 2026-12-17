@@ -1,3 +1,4 @@
+import { ICON_LIBRARY_PACKAGES } from "./invariants/core-purity-policy.mjs"
 import {
   ALLOWED_REACT_PACKAGES,
   FORBIDDEN_PACKAGES,
@@ -6,18 +7,7 @@ import {
   toRegistryItemsMap,
 } from "./registry-scan.mjs"
 
-export const ICON_LIBRARY_PACKAGES = Object.freeze([
-  "lucide-react",
-  "@tabler/icons-react",
-  "hugeicons-react",
-  "@hugeicons/react",
-  "@hugeicons/core-free-icons",
-  "@phosphor-icons/react",
-  "react-icons",
-  "remixicon",
-  "@remixicon/react",
-  "@heroicons/react",
-])
+export { ICON_LIBRARY_PACKAGES }
 
 const LAYOUT_FORBIDDEN_REGISTRY_DEPS = Object.freeze([
   "adaptive",

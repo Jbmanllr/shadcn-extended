@@ -5,16 +5,20 @@ import path from "node:path"
 import ts from "typescript"
 import { describe, expect, it, vi } from "vitest"
 
-import { withTempDir } from "../../../setup/registry-test-helpers"
+import {
+  createMinimalCheckout,
+  withTempDir,
+} from "../../../setup/registry-test-helpers"
 import {
   assembleRegistryObject,
+  discoverManifestPaths,
   parseBuildRegistryArgs,
   rewriteBuiltOutput,
   createDependencyRewriter,
   runRegistryBuild,
   serializeRegistry,
 } from "../../../../scripts/build-registry.mjs"
-import { resolveLexicalBindings } from "../../../../scripts/lib/ast-inspector.mjs"
+import { resolveLexicalBindings } from "../../../../scripts/lib/invariants/ast-inspector.mjs"
 import {
   INTERNAL_UI_ITEMS,
   parseWithParents,
@@ -621,6 +625,32 @@ describe("build-registry rewriteBuiltOutput and homepage assembly", () => {
     })
     expect(hostedRegistry.homepage).toBe("https://docs.shadcn-extended.dev")
     expect(hostedRegistry.items).toEqual(defaultRegistry.items)
+  })
+
+  it("discovers and assembles manifests from a parameterized rootDir without reading live ROOT_DIR", () => {
+    withTempDir("shadcn-build-root-", (tmp) => {
+      createMinimalCheckout(tmp)
+      const discovered = discoverManifestPaths(tmp)
+      expect(discovered.map((entry) => entry.category)).toEqual([
+        "styles",
+        "ui",
+        "ui",
+      ])
+      expect(discovered.every((entry) => entry.fullPath.startsWith(tmp))).toBe(
+        true,
+      )
+
+      const assembled = assembleRegistryObject({
+        rootDir: tmp,
+        homepage: "https://fixture.example.test",
+      })
+      expect(assembled.homepage).toBe("https://fixture.example.test")
+      expect(assembled.items.map((item) => item.name)).toEqual([
+        "adaptive-overlay-css",
+        "alert-drawer",
+        "drawer-keyboard-shell",
+      ])
+    })
   })
 
   it(

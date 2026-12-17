@@ -1,6 +1,6 @@
 import fs from "node:fs"
 import path from "node:path"
-import { validateManifestCssMirrorSync } from "../../../scripts/lib/governance-invariants.mjs"
+import { validateManifestCssMirrorSync } from "../../../scripts/lib/invariants/manifest-css-governance.mjs"
 import { ROOT_DIR } from "../../../scripts/lib/registry-scan.mjs"
 
 export function checkCssMirrors(

@@ -16,7 +16,7 @@ import {
 import {
   validateManifestCssMirrorSync,
   validateSplitSurfaceCssGovernance,
-} from "../../../../scripts/lib/governance-invariants.mjs"
+} from "../../../../scripts/lib/invariants/manifest-css-governance.mjs"
 import { ROOT_DIR } from "../../../../scripts/lib/registry-scan.mjs"
 import { validateInstalledConsumerCss } from "../../../../scripts/lib/verify-cli-fixtures.mjs"
 
@@ -33,10 +33,37 @@ describe("css-syntax — ADR-0030 boundary", () => {
     )
 
     const astInspectorSource = fs.readFileSync(
-      path.join(ROOT_DIR, "scripts/lib/ast-inspector.mjs"),
+      path.join(ROOT_DIR, "scripts/lib/invariants/ast-inspector.mjs"),
       "utf8",
     )
-    expect(astInspectorSource).not.toMatch(/from\s+["']\.\/css-syntax\.mjs["']/)
+    expect(astInspectorSource).not.toMatch(
+      /from\s+["']\.\.\/css-syntax\.mjs["']/,
+    )
+
+    const manifestCssGovSource = fs.readFileSync(
+      path.join(ROOT_DIR, "scripts/lib/invariants/manifest-css-governance.mjs"),
+      "utf8",
+    )
+    expect(manifestCssGovSource).not.toMatch(/from\s+["']typescript["']/)
+    expect(manifestCssGovSource).not.toMatch(/from\s+["']node:/)
+    expect(manifestCssGovSource).not.toMatch(
+      /from\s+["'](?:\.\/ast-inspector|\.\.\/registry-scan)\.mjs["']/,
+    )
+
+    const corePurityPolicySource = fs.readFileSync(
+      path.join(ROOT_DIR, "scripts/lib/invariants/core-purity-policy.mjs"),
+      "utf8",
+    )
+    expect(corePurityPolicySource).not.toMatch(/\bimport\b/)
+
+    const eslintConfigSource = fs.readFileSync(
+      path.join(ROOT_DIR, "eslint.config.js"),
+      "utf8",
+    )
+    expect(eslintConfigSource).toMatch(
+      /from\s+["']\.\/scripts\/lib\/invariants\/core-purity-policy\.mjs["']/,
+    )
+    expect(eslintConfigSource).not.toMatch(/core-purity-invariants/)
 
     const runnerSource = fs.readFileSync(
       path.join(ROOT_DIR, "scripts/check-registry-invariants.mjs"),

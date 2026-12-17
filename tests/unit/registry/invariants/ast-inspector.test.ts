@@ -5,13 +5,13 @@ import {
   collectDestructuredPaths,
   collectFileImports,
   collectJsxProps,
-  collectStringChunks,
   getMemberKey,
+  isStringChunkNode,
   resolveLexicalReference,
   resolveStaticKeyExpr,
   stringChunkContext,
   unwrapEnclosingTypeWrappers,
-} from "../../../../scripts/lib/ast-inspector.mjs"
+} from "../../../../scripts/lib/invariants/ast-inspector.mjs"
 import {
   parseWithParents,
   unwrapTypeExpressions,
@@ -790,8 +790,22 @@ describe("ast-inspector — JSX prop extractor & structural helpers", () => {
       "registry/core/lib/chunk-ctx.ts",
     )
 
+    const chunks: (
+      | ts.StringLiteral
+      | ts.NoSubstitutionTemplateLiteral
+      | ts.TemplateHead
+      | ts.TemplateMiddle
+      | ts.TemplateTail
+    )[] = []
+    const walkChunks = (node: ts.Node) => {
+      if (isStringChunkNode(node)) {
+        chunks.push(node)
+      }
+      ts.forEachChild(node, walkChunks)
+    }
+    walkChunks(sf)
     const contextsByText = new Map(
-      collectStringChunks(sf)
+      chunks
         .filter((chunk) => chunk.text.length > 0)
         .map((chunk) => [chunk.text, stringChunkContext(chunk)]),
     )
