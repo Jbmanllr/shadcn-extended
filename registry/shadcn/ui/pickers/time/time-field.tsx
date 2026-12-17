@@ -128,7 +128,7 @@ export function getWindowIntervals(
   ]
 }
 
-export function isTimeInIntervals(
+function isTimeInIntervals(
   time: Time,
   intervals: readonly TimeInterval[],
 ): boolean {

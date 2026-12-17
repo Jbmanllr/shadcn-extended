@@ -28,7 +28,6 @@ import {
   getWindowIntervals,
   intersectTimeIntervals,
   isTimeAllowed,
-  isTimeInIntervals,
   MAX_TIME_MS,
   msToTime,
   normalizeTimeIntervals,
@@ -42,10 +41,7 @@ import {
 export {
   DAY_MS,
   elapsedTime,
-  getWindowIntervals,
-  intersectTimeIntervals,
   isTimeAllowed,
-  isTimeInIntervals,
   MAX_TIME_MS,
   msToTime,
   normalizeTimeIntervals,
@@ -86,7 +82,7 @@ interface TimeOptionsProps extends TimeControlProps {
 }
 
 /** Let the owning picker resolve every edit, including incomplete or invalid drafts. */
-export function TimeFieldControl({
+function TimeFieldControl({
   minValue,
   maxValue,
   isTimeUnavailable,
@@ -153,7 +149,7 @@ export function timeFormatter(
     formatter.format(toCalendarDateTime(referenceDate, time).toDate("UTC"))
 }
 
-export function TimeOptions({
+function TimeOptions({
   value,
   onChange,
   layout = "grid",
@@ -1175,7 +1171,7 @@ export function createTimeWheelModel({
   })
 }
 
-export function TimeWheel({
+function TimeWheel({
   value,
   onChange,
   className,

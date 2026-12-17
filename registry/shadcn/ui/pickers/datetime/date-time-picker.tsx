@@ -427,7 +427,7 @@ function DateTimeViewBridge({
     isDisabled: picker.disabled,
     isReadOnly: picker.readOnly,
     isRequired: picker.required,
-    isInvalid: Boolean(picker.error && Boolean(date) === Boolean(time)),
+    isInvalid: Boolean(date && time && picker.error),
     finishOnOptionSelect: true,
   })
   const bindings = useMemo<TimeViewBindings>(

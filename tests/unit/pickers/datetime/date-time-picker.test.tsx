@@ -1,3 +1,5 @@
+// @vitest-environment jsdom
+import { act } from "react"
 import { parseZonedDateTime, Time } from "@internationalized/date"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
@@ -5,10 +7,13 @@ import { describe, expect, it, vi } from "vitest"
 import * as dateTimeBase from "@/components/ui/shadcn-extended/date-time-picker-base"
 import {
   DateTimePicker,
+  DateTimePickerDateField,
   DateTimePickerOccurrence,
   DateTimePickerPanel,
+  DateTimePickerTimeField,
   DateTimePickerTimeWheel,
 } from "@/components/ui/shadcn-extended/date-time-picker"
+import { createTestRoot } from "../../../setup/react-client"
 
 describe("repeated appointment times", () => {
   const holiday = parseZonedDateTime("2026-10-25T02:30+01:00[Europe/Paris]")
@@ -148,5 +153,126 @@ describe("repeated appointment times", () => {
     } finally {
       resolveSpy.mockRestore()
     }
+  })
+
+  it("keeps untouched time controls non-invalid while typing an incomplete date or submitting empty required, while marking invalid complete date+time invalid", () => {
+    const root = createTestRoot()
+    root.render(
+      <DateTimePicker
+        locale="en-US"
+        timeZone="Europe/Paris"
+        hourCycle={24}
+        required
+      >
+        <DateTimePickerPanel>
+          <DateTimePickerDateField aria-label="Appointment date" />
+          <DateTimePickerTimeField aria-label="Appointment time" />
+          <DateTimePickerTimeWheel aria-label="Appointment wheel" />
+        </DateTimePickerPanel>
+      </DateTimePicker>,
+    )
+
+    const timeField = root.container.querySelector<HTMLElement>(
+      '[data-slot="time-field"]',
+    )
+    const timeWheel = root.container.querySelector<HTMLElement>(
+      '[data-slot="time-wheel"]',
+    )
+    const monthSpinbutton = root.container.querySelector<HTMLElement>(
+      '[data-slot="date-field"] [role="spinbutton"][data-type="month"]',
+    )
+    expect(timeField).not.toBeNull()
+    expect(timeWheel).not.toBeNull()
+    expect(monthSpinbutton).not.toBeNull()
+
+    // Initial empty state: time controls are not invalid.
+    expect(timeField!.hasAttribute("data-invalid")).toBe(false)
+    expect(timeField!.querySelector('[aria-invalid="true"]')).toBeNull()
+    expect(timeWheel!.hasAttribute("data-invalid")).toBe(false)
+
+    // Typing an incomplete date (only month filled via ArrowUp) raises picker.error
+    // ("Complete all segments.") while both draft.date and draft.time are still null.
+    act(() => {
+      monthSpinbutton!.focus()
+      monthSpinbutton!.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "ArrowUp",
+          bubbles: true,
+          cancelable: true,
+        }),
+      )
+    })
+
+    const alert = root.container.querySelector('[role="alert"]')
+    expect(alert?.textContent).toBe("Complete all segments.")
+    expect(timeField!.hasAttribute("data-invalid")).toBe(false)
+    expect(timeField!.querySelector('[aria-invalid="true"]')).toBeNull()
+    expect(timeWheel!.hasAttribute("data-invalid")).toBe(false)
+
+    // Empty required submission (proxy focus triggers reportValidity) keeps untouched time controls non-invalid.
+    const requiredRoot = createTestRoot()
+    requiredRoot.render(
+      <form>
+        <DateTimePicker
+          locale="en-US"
+          timeZone="Europe/Paris"
+          hourCycle={24}
+          required
+        >
+          <DateTimePickerPanel>
+            <DateTimePickerDateField aria-label="Required date" />
+            <DateTimePickerTimeField aria-label="Required time" />
+            <DateTimePickerTimeWheel aria-label="Required wheel" />
+          </DateTimePickerPanel>
+        </DateTimePicker>
+      </form>,
+    )
+    const proxy = requiredRoot.container.querySelector<HTMLInputElement>(
+      '[data-slot="picker-form-field"]',
+    )
+    expect(proxy).not.toBeNull()
+    act(() => {
+      proxy!.focus()
+    })
+    const requiredAlert = requiredRoot.container.querySelector('[role="alert"]')
+    expect(requiredAlert?.textContent).toBe("Choose a value.")
+    const requiredTimeField = requiredRoot.container.querySelector<HTMLElement>(
+      '[data-slot="time-field"]',
+    )!
+    const requiredTimeWheel = requiredRoot.container.querySelector<HTMLElement>(
+      '[data-slot="time-wheel"]',
+    )!
+    expect(requiredTimeField.hasAttribute("data-invalid")).toBe(false)
+    expect(requiredTimeField.querySelector('[aria-invalid="true"]')).toBeNull()
+    expect(requiredTimeWheel.hasAttribute("data-invalid")).toBe(false)
+
+    // A complete date + time that violates instant bounds still marks both time controls invalid.
+    const invalidRoot = createTestRoot()
+    invalidRoot.render(
+      <DateTimePicker
+        locale="en-US"
+        timeZone="Europe/Paris"
+        hourCycle={24}
+        value={parseZonedDateTime("2026-06-15T12:00+02:00[Europe/Paris]")}
+        minValue={parseZonedDateTime("2026-06-15T14:00+02:00[Europe/Paris]")}
+      >
+        <DateTimePickerPanel>
+          <DateTimePickerDateField aria-label="Bounded date" />
+          <DateTimePickerTimeField aria-label="Bounded time" />
+          <DateTimePickerTimeWheel aria-label="Bounded wheel" />
+        </DateTimePickerPanel>
+      </DateTimePicker>,
+    )
+    const invalidTimeField = invalidRoot.container.querySelector<HTMLElement>(
+      '[data-slot="time-field"]',
+    )!
+    const invalidTimeWheel = invalidRoot.container.querySelector<HTMLElement>(
+      '[data-slot="time-wheel"]',
+    )!
+    expect(invalidTimeField.hasAttribute("data-invalid")).toBe(true)
+    expect(
+      invalidTimeField.querySelector('[aria-invalid="true"]'),
+    ).not.toBeNull()
+    expect(invalidTimeWheel.hasAttribute("data-invalid")).toBe(true)
   })
 })
