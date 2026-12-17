@@ -1,7 +1,10 @@
 import {
   DEFAULT_NAMESPACE_PREFIX,
+  sameRegistryDependencyName,
   validateRegistryPrefix,
 } from "../../../../scripts/lib/registry-addressing.mjs"
+
+export { sameRegistryDependencyName }
 
 const VALID_SITE_ENVS = new Set(["production", "preview", "development"])
 const VALID_CLI_ADDRESSINGS = new Set(["url", "namespace"])
@@ -124,28 +127,4 @@ export function resolveSiteConfigFromEnv(env = {}) {
     registryCliAddressing,
     registryDepPrefix,
   }
-}
-
-export function sameRegistryDependencyName(dependency, config) {
-  const { registryDepPrefix, registryOrigin } = config
-  if (
-    registryDepPrefix.startsWith("@") &&
-    dependency.startsWith(`${registryDepPrefix}/`)
-  ) {
-    const name = dependency.slice(registryDepPrefix.length + 1)
-    if (!name || name.includes("/"))
-      throw new Error(
-        `Invalid registry dependency "${dependency}": expected ${registryDepPrefix}/<name>`,
-      )
-    return name
-  }
-
-  // Either URL prefix can contain the other. Only a direct child names a flat item.
-  const separator = dependency.lastIndexOf("/")
-  if (separator < 0) return null
-  const prefix = dependency.slice(0, separator)
-  if (prefix !== registryDepPrefix && prefix !== `${registryOrigin}/r`)
-    return null
-  const item = dependency.slice(separator + 1)
-  return item.endsWith(".json") ? item.slice(0, -".json".length) : null
 }

@@ -1,6 +1,13 @@
+import type { StylesheetRuleIndex } from "./lib/css-syntax.mjs"
+import type {
+  LoadedBuiltRegistryDirectory,
+  RegistryItemLike,
+  RegistryItemsInput,
+} from "./lib/registry-scan.mjs"
 import type {
   FixtureConfig,
   IsolatedCapabilityFixtureSpec,
+  RequiredCssRuleSpec,
   TargetRegistryItems,
 } from "./lib/verify-cli-fixtures.mjs"
 
@@ -72,13 +79,28 @@ export interface CommandRunResult {
   readonly stderr: string
 }
 
+export function assertNoUnrewrittenBuiltGithubDeps(
+  built: Pick<LoadedBuiltRegistryDirectory, "files">,
+): void
+
 export function verifyBuiltCapabilityIsolation(
-  builtDir: string,
+  builtDirOrItems: string | RegistryItemsInput,
   options?: {
     readonly strictRuleKeys?: boolean | undefined
     readonly allowedRegistryDepUrlPrefix?: string | null | undefined
   },
 ): number
+
+export function verifyBuiltManualCssParity(options: {
+  readonly itemNames: readonly string[]
+  readonly itemLabel: string
+  readonly consumerCss: string
+  readonly consumerCssIndex: StylesheetRuleIndex
+  readonly initialCss?: string | undefined
+  readonly builtItemsByName: ReadonlyMap<string, RegistryItemLike>
+  readonly requiredCssRules?: readonly RequiredCssRuleSpec[] | undefined
+  readonly forbiddenCssSelectors?: readonly string[] | undefined
+}): string[]
 
 export interface ForbiddenInstalledPackageHit {
   readonly installedDep: string

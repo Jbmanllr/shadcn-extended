@@ -12,7 +12,6 @@ import {
 
 import {
   ALL_CAPABILITY_ISOLATION_RULES,
-  resolveTransitiveRegistryGraph,
   validateCapabilityIsolation,
 } from "../../../scripts/lib/capability-isolation.mjs"
 import {
@@ -25,7 +24,10 @@ import {
   stripCssComments,
 } from "../../../scripts/lib/css-syntax.mjs"
 import { validateManifestCssMirrorSync } from "../../../scripts/lib/governance-invariants.mjs"
-import { ROOT_DIR } from "../../../scripts/lib/registry-scan.mjs"
+import {
+  resolveTransitiveRegistryGraph,
+  ROOT_DIR,
+} from "../../../scripts/lib/registry-scan.mjs"
 import { validateInstalledConsumerCss } from "../../../scripts/lib/verify-cli-fixtures.mjs"
 import {
   bundleFixture,

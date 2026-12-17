@@ -8,15 +8,13 @@ import {
   validateCoreTargetAgnosticPurity,
   validateCrossTargetIsolation,
 } from "../../../scripts/lib/core-purity-invariants.mjs"
-import {
-  resolveTransitiveRegistryGraph,
-  validateCapabilityIsolation,
-} from "../../../scripts/lib/capability-isolation.mjs"
+import { validateCapabilityIsolation } from "../../../scripts/lib/capability-isolation.mjs"
 import { assembleRegistryObject } from "../../../scripts/build-registry.mjs"
 import {
   extractImportSpecifiers,
   REGISTRY_CORE_DIR,
   registryPathToConsumerAlias,
+  resolveTransitiveRegistryGraph,
   ROOT_DIR,
   SOURCE_EXTENSIONS_RE,
   toPosixPath,

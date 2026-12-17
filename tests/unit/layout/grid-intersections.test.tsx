@@ -21,7 +21,6 @@ import {
 
 import {
   ALL_CAPABILITY_ISOLATION_RULES,
-  resolveTransitiveRegistryGraph,
   validateCapabilityIsolation,
 } from "../../../scripts/lib/capability-isolation.mjs"
 import {
@@ -29,7 +28,10 @@ import {
   countCssSelectorOccurrences,
 } from "../../../scripts/lib/css-syntax.mjs"
 import { validateNoStaticJsxInspection } from "../../../scripts/lib/governance-invariants.mjs"
-import { ROOT_DIR } from "../../../scripts/lib/registry-scan.mjs"
+import {
+  resolveTransitiveRegistryGraph,
+  ROOT_DIR,
+} from "../../../scripts/lib/registry-scan.mjs"
 import { measureFlight, gzip9Bytes } from "../../setup/layout/production"
 import {
   checkGridIntersections,

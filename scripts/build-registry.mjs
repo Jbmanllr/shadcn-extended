@@ -7,12 +7,15 @@ import { fileURLToPath } from "node:url"
 import { validateRegistryPrefix } from "./lib/registry-addressing.mjs"
 import { syncRootLlmsTxt } from "./lib/llms-catalog.mjs"
 import {
-  INTERNAL_GITHUB_PREFIX,
+  classifyRegistryDependency,
+  isShadcnRegistrySchema,
+  loadBuiltRegistryDirectory,
   REGISTRY_CORE_DIR,
   REGISTRY_DIR,
   REGISTRY_SHADCN_DIR,
   ROOT_DIR,
   ROOT_REGISTRY_PATH,
+  SHADCN_REGISTRY_SCHEMA,
   walkFiles,
 } from "./lib/registry-scan.mjs"
 
@@ -103,7 +106,7 @@ export function assembleRegistryObject(options = {}) {
   }
 
   return {
-    $schema: "https://ui.shadcn.com/schema/registry.json",
+    $schema: SHADCN_REGISTRY_SCHEMA,
     name: "shadcn-extended",
     homepage,
     items,
@@ -143,9 +146,9 @@ export function createDependencyRewriter(prefix) {
   const base = prefix.replace(/\/+$/, "")
   const suffix = kind === "namespace" ? "" : ".json"
   return (dep) => {
-    if (!dep.startsWith(INTERNAL_GITHUB_PREFIX)) return dep
-    const name = dep.slice(INTERNAL_GITHUB_PREFIX.length)
-    return `${base}/${name}${suffix}`
+    const classified = classifyRegistryDependency(dep)
+    if (classified.kind !== "github") return dep
+    return `${base}/${classified.rawName}${suffix}`
   }
 }
 
@@ -166,26 +169,12 @@ export function rewriteBuiltOutput(outputDir, prefix) {
 }
 
 function rewriteRegistryFiles(outputDir, rewrite) {
-  const itemsByName = new Map()
-  if (!fs.existsSync(outputDir)) {
-    return itemsByName
-  }
+  const { itemsByName, files } = loadBuiltRegistryDirectory(outputDir, {
+    ignoreInvalidJson: true,
+    requireSchema: true,
+  })
 
-  const files = fs
-    .readdirSync(outputDir, { withFileTypes: true })
-    .filter((entry) => entry.isFile() && entry.name.endsWith(".json"))
-
-  for (const entry of files) {
-    const filePath = path.join(outputDir, entry.name)
-    let json
-    try {
-      json = JSON.parse(fs.readFileSync(filePath, "utf8"))
-    } catch {
-      continue
-    }
-    if (!isShadcnRegistryObject(json)) {
-      continue
-    }
+  for (const { filePath, parsed: json } of files) {
     let changed = rewriteItemRegistryDependencies(json, rewrite)
 
     if (Array.isArray(json.items)) {
@@ -199,16 +188,6 @@ function rewriteRegistryFiles(outputDir, rewrite) {
     if (changed) {
       fs.writeFileSync(filePath, `${JSON.stringify(json, null, 2)}\n`, "utf8")
     }
-
-    if (
-      entry.name !== "registry.json" &&
-      json.$schema !== "https://ui.shadcn.com/schema/registry.json" &&
-      !Array.isArray(json.items) &&
-      typeof json.name === "string" &&
-      json.name.length > 0
-    ) {
-      itemsByName.set(json.name, json)
-    }
   }
 
   return itemsByName
@@ -219,11 +198,6 @@ const UNSAFE_OUTPUT_MARKER_FILES = new Set([
   "components.json",
   "tsconfig.json",
   ".git",
-])
-
-const SHADCN_REGISTRY_SCHEMAS = new Set([
-  "https://ui.shadcn.com/schema/registry-item.json",
-  "https://ui.shadcn.com/schema/registry.json",
 ])
 
 function isSameOrSubPath(candidate, parent) {
@@ -263,18 +237,9 @@ function assertSafeOutputDir(outputDir) {
   return resolvedOut
 }
 
-function isShadcnRegistryObject(parsed) {
-  return (
-    typeof parsed === "object" &&
-    parsed !== null &&
-    typeof parsed.$schema === "string" &&
-    SHADCN_REGISTRY_SCHEMAS.has(parsed.$schema)
-  )
-}
-
 function isShadcnRegistryJsonFile(filePath) {
   try {
-    return isShadcnRegistryObject(JSON.parse(fs.readFileSync(filePath, "utf8")))
+    return isShadcnRegistrySchema(JSON.parse(fs.readFileSync(filePath, "utf8")))
   } catch {
     return false
   }
