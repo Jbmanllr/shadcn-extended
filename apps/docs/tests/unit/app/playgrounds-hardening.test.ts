@@ -1,60 +1,437 @@
-import { createElement } from "react"
-import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
-import { NavbarPlayground } from "../../../src/playgrounds/navbar-playground"
-import { scenarioHasInternalAccessoryInput } from "../../../src/playgrounds/navbar-playground-scenarios"
+import {
+  INITIAL_WORKBENCH_CONFIG,
+  SCENARIO_CATALOG,
+  SCENARIO_IDS,
+  compileWorkbench,
+  createInitialPlaygroundState,
+  derivePlaygroundSession,
+  getOskAccessoryAvailability,
+  getScenarioById,
+  hasSiblingAccessoryInput,
+  reducePlaygroundState,
+  scenarioHasInternalAccessoryInput,
+  stepScenarioId,
+  type WorkbenchConfig,
+} from "../../../src/playgrounds/navbar/workbench-model"
 
-describe("astra:F30 — NavbarPlayground disables 'Accessory Input + OSK' in scenarios lacking an accessory input", () => {
-  it("reports internal accessory availability strictly for scenarios mounting internalInputRef and disables the button otherwise", () => {
-    expect(scenarioHasInternalAccessoryInput("5")).toBe(true)
-    expect(scenarioHasInternalAccessoryInput("1")).toBe(false)
-    expect(scenarioHasInternalAccessoryInput("2")).toBe(false)
-    expect(scenarioHasInternalAccessoryInput("11")).toBe(false)
+function withWorkbench(patch: Partial<WorkbenchConfig>): WorkbenchConfig {
+  return {
+    ...INITIAL_WORKBENCH_CONFIG,
+    ...patch,
+    overrides: {
+      ...INITIAL_WORKBENCH_CONFIG.overrides,
+      ...patch.overrides,
+    },
+  }
+}
 
-    const hasDisabledAttr = (tag: string | undefined) =>
-      typeof tag === "string" && /\sdisabled(?:=""|\s|>)/.test(tag)
+describe("Navbar Playground unified 14-scenario registry & OSK accessory eligibility", () => {
+  it("declares metadata, execution kind, and internal accessory capability for every scenario", () => {
+    expect(SCENARIO_CATALOG).toHaveLength(14)
+    expect(SCENARIO_CATALOG.map((entry) => entry.id)).toEqual([...SCENARIO_IDS])
 
-    const scenario1Html = renderToStaticMarkup(
-      createElement(NavbarPlayground, {
-        initialMode: "scenarios",
-        initialScenarioId: "1",
-        onBackToShowcase: () => {},
+    const declarativeIds = SCENARIO_CATALOG.filter(
+      (entry) => entry.kind === "declarative",
+    ).map((entry) => entry.id)
+    const sceneKeys = SCENARIO_CATALOG.flatMap((entry) =>
+      entry.kind === "scene" ? [entry.sceneKey] : [],
+    )
+
+    expect(declarativeIds).toEqual(["1", "3", "4", "5", "7", "9", "10"])
+    expect(sceneKeys).toHaveLength(7)
+    expect(new Set(sceneKeys).size).toBe(7)
+
+    for (const entry of SCENARIO_CATALOG) {
+      expect(getScenarioById(entry.id)).toBe(entry)
+      expect(entry.title.length).toBeGreaterThan(0)
+      expect(entry.badge.length).toBeGreaterThan(0)
+      expect(entry.shortLabel.length).toBeGreaterThan(0)
+      expect(entry.summary.length).toBeGreaterThan(0)
+      expect(scenarioHasInternalAccessoryInput(entry.id)).toBe(
+        entry.hasInternalAccessoryInput,
+      )
+      if (entry.kind === "declarative") {
+        expect(entry.hasInternalAccessoryInput).toBe(
+          entry.spec.accessory === "media-search",
+        )
+      }
+    }
+
+    const accessoryEligibleIds = SCENARIO_CATALOG.filter(
+      (entry) => entry.hasInternalAccessoryInput,
+    ).map((entry) => entry.id)
+    expect(accessoryEligibleIds).toEqual(["5"])
+  })
+
+  it("derives OSK accessory availability and unavailable messaging from SCENARIO_CATALOG without hardcoded dock literals", () => {
+    for (const id of SCENARIO_IDS) {
+      expect(getOskAccessoryAvailability("workbench", id)).toEqual({
+        available: true,
+        unavailableTooltip: null,
+        unavailableNotice: null,
+      })
+
+      const scenarioAvailability = getOskAccessoryAvailability("scenarios", id)
+      if (id === "5") {
+        expect(scenarioAvailability).toEqual({
+          available: true,
+          unavailableTooltip: null,
+          unavailableNotice: null,
+        })
+      } else {
+        expect(scenarioAvailability.available).toBe(false)
+        expect(scenarioAvailability.unavailableTooltip).toContain(
+          "Scenario 5 (Media)",
+        )
+        expect(scenarioAvailability.unavailableNotice).toContain("Scenario 5")
+      }
+    }
+  })
+
+  it("wraps scenario stepping cleanly across the full 14-scenario ring", () => {
+    expect(stepScenarioId("1", -1)).toBe("14")
+    expect(stepScenarioId("14", 1)).toBe("1")
+    expect(stepScenarioId("5", 1)).toBe("6")
+    expect(stepScenarioId("5", -1)).toBe("4")
+  })
+})
+
+describe("Navbar Playground single-source workbench compiler & control availability", () => {
+  it("pairs top morph-pill defaults with exact railMode, keyboardBehavior, and minimizable restrictions", () => {
+    const { providerProps, controls } = compileWorkbench(
+      INITIAL_WORKBENCH_CONFIG,
+    )
+
+    expect(providerProps.edge).toBe("top")
+    expect(providerProps.preset).toBe("morph-pill")
+    expect(providerProps.railMode).toBeUndefined()
+    expect(providerProps.keyboardBehavior).toBeUndefined()
+
+    expect(controls.edge.disabled).toBe(false)
+    expect(controls.pricingLandmarkShift.disabled).toBe(false)
+    expect(controls.behavior.disabled).toBe(false)
+    expect(controls.behavior.disabledOptions.minimizable).toBeTruthy()
+    expect(controls.behavior.disabledOptions.static).toBeUndefined()
+    expect(controls.flow.disabled).toBe(false)
+    expect(controls.chrome.disabled).toBe(false)
+    expect(controls.chrome.disabledOptions.contained).toBeUndefined()
+    expect(controls.edgeOffset.disabled).toBe(false)
+    expect(controls.railMode.disabled).toBe(true)
+    expect(controls.railMode.reason).toContain("Navigation Rail")
+    expect(controls.keyboardBehavior.disabled).toBe(true)
+    expect(controls.keyboardBehavior.reason).toContain("bottom")
+    expect(controls.visibilityRule.disabled).toBe(false)
+    expect(controls.containerSize.disabled).toBe(false)
+  })
+
+  it("suppresses invalid bottom-edge overrides and locks Bar Flow while enabling keyboardBehavior", () => {
+    const { providerProps, controls } = compileWorkbench(
+      withWorkbench({
+        edge: "bottom",
+        preset: "floating-pill",
+        keyboardBehavior: "lift",
+        railMode: "expanded",
+        overrides: {
+          ...INITIAL_WORKBENCH_CONFIG.overrides,
+          behavior: "static",
+          flow: "inline",
+          chrome: "contained",
+        },
       }),
     )
-    const scenario1Btn = scenario1Html.match(
-      /<button[^>]*>Accessory Input \+ OSK<\/button>/,
-    )
-    expect(scenario1Btn).not.toBeNull()
-    expect(hasDisabledAttr(scenario1Btn?.[0])).toBe(true)
-    expect(scenario1Html).toContain('data-testid="osk-accessory-unavailable"')
 
-    const scenario5Html = renderToStaticMarkup(
-      createElement(NavbarPlayground, {
-        initialMode: "scenarios",
-        initialScenarioId: "5",
-        onBackToShowcase: () => {},
+    expect(providerProps.behavior).toBeUndefined()
+    expect(providerProps.flow).toBeUndefined()
+    expect(providerProps.chrome).toBeUndefined()
+    expect(providerProps.railMode).toBeUndefined()
+    expect(providerProps.keyboardBehavior).toBe("lift")
+
+    expect(controls.behavior.disabledOptions.static).toBeTruthy()
+    expect(controls.behavior.disabledOptions.minimizable).toBeUndefined()
+    expect(controls.behavior.suppressedSelectionReason).toBe(
+      controls.behavior.disabledOptions.static,
+    )
+    expect(controls.flow.disabled).toBe(true)
+    expect(controls.flow.disabledOptions.inline).toBeTruthy()
+    expect(controls.flow.suppressedSelectionReason).toBe(controls.flow.reason)
+    expect(controls.chrome.disabledOptions.contained).toBeTruthy()
+    expect(controls.chrome.suppressedSelectionReason).toBe(
+      controls.chrome.disabledOptions.contained,
+    )
+    expect(controls.keyboardBehavior.disabled).toBe(false)
+    expect(controls.railMode.disabled).toBe(true)
+  })
+
+  it("locks lateral Bar Flow to overlay for retractable or visibility-driven rails and gates edgeOffset on inset chrome", () => {
+    const solidFullRail = compileWorkbench(
+      withWorkbench({
+        edge: "left",
+        preset: "solid",
+        railMode: "expanded",
+        visibilityRule: "directional",
+        overrides: {
+          ...INITIAL_WORKBENCH_CONFIG.overrides,
+          flow: "inline",
+          edgeOffset: "md",
+        },
       }),
     )
-    const scenario5Btn = scenario5Html.match(
-      /<button[^>]*>Accessory Input \+ OSK<\/button>/,
-    )
-    expect(scenario5Btn).not.toBeNull()
-    expect(hasDisabledAttr(scenario5Btn?.[0])).toBe(false)
-    expect(scenario5Html).not.toContain(
-      'data-testid="osk-accessory-unavailable"',
-    )
 
-    const workbenchHtml = renderToStaticMarkup(
-      createElement(NavbarPlayground, {
-        initialMode: "workbench",
-        onBackToShowcase: () => {},
+    expect(solidFullRail.providerProps.flow).toBe("overlay")
+    expect(solidFullRail.providerProps.visibility).toEqual({
+      scrollingDown: "retracted",
+      scrollingUp: "visible",
+    })
+    expect(solidFullRail.providerProps.railMode).toBe("expanded")
+    expect(solidFullRail.providerProps.edgeOffset).toBeUndefined()
+
+    expect(solidFullRail.controls.flow.disabled).toBe(true)
+    expect(solidFullRail.controls.flow.suppressedSelectionReason).toBeTruthy()
+    expect(solidFullRail.controls.edgeOffset.disabled).toBe(true)
+    expect(
+      solidFullRail.controls.edgeOffset.suppressedSelectionReason,
+    ).toBeTruthy()
+    expect(solidFullRail.controls.railMode.disabled).toBe(false)
+    expect(solidFullRail.controls.keyboardBehavior.disabled).toBe(true)
+    expect(solidFullRail.controls.containerSize.disabled).toBe(true)
+
+    const pillRail = compileWorkbench(
+      withWorkbench({
+        edge: "left",
+        preset: "solid",
+        overrides: {
+          ...INITIAL_WORKBENCH_CONFIG.overrides,
+          chrome: "pill",
+          edgeOffset: "md",
+        },
       }),
     )
-    const workbenchBtn = workbenchHtml.match(
-      /<button[^>]*>Accessory Input \+ OSK<\/button>/,
+
+    expect(pillRail.controls.edgeOffset.disabled).toBe(false)
+    expect(pillRail.providerProps.edgeOffset).toBe("md")
+  })
+
+  it("disables declarative retraction on static inline top bars and re-enables it with overlay flow", () => {
+    const staticInline = compileWorkbench(
+      withWorkbench({
+        edge: "top",
+        preset: "solid",
+        visibilityRule: "retract-pricing",
+        overrides: {
+          ...INITIAL_WORKBENCH_CONFIG.overrides,
+          behavior: "static",
+        },
+      }),
     )
-    expect(workbenchBtn).not.toBeNull()
-    expect(hasDisabledAttr(workbenchBtn?.[0])).toBe(false)
+
+    expect(staticInline.controls.visibilityRule.disabled).toBe(true)
+    expect(staticInline.providerProps.visibility).toBeUndefined()
+
+    const staticOverlay = compileWorkbench(
+      withWorkbench({
+        edge: "top",
+        preset: "solid",
+        visibilityRule: "retract-pricing",
+        overrides: {
+          ...INITIAL_WORKBENCH_CONFIG.overrides,
+          behavior: "static",
+          flow: "overlay",
+        },
+      }),
+    )
+
+    expect(staticOverlay.controls.visibilityRule.disabled).toBe(false)
+    expect(staticOverlay.providerProps.visibility).toEqual({
+      landmarks: { hero: "visible", pricing: "retracted" },
+    })
+
+    const toggleableTop = compileWorkbench(
+      withWorkbench({
+        edge: "top",
+        preset: "solid",
+        overrides: {
+          ...INITIAL_WORKBENCH_CONFIG.overrides,
+          behavior: "toggleable",
+          flow: "inline",
+        },
+      }),
+    )
+
+    expect(toggleableTop.controls.flow.disabled).toBe(true)
+    expect(toggleableTop.controls.flow.suppressedSelectionReason).toBeTruthy()
+    expect(toggleableTop.providerProps.flow).toBeUndefined()
+  })
+
+  it("disables static-only controls during responsive single-tree transitions while keeping railMode active only for bottom <-> left", () => {
+    const baseOverrides = {
+      ...INITIAL_WORKBENCH_CONFIG.overrides,
+      behavior: "retractable" as const,
+      flow: "overlay" as const,
+      chrome: "contained" as const,
+      edgeOffset: "md" as const,
+    }
+
+    const bottomLeft = compileWorkbench(
+      withWorkbench({
+        responsiveEdge: "bottom-left",
+        railMode: "expanded",
+        visibilityRule: "directional",
+        keyboardBehavior: "lift",
+        overrides: baseOverrides,
+      }),
+    )
+
+    expect(bottomLeft.providerProps.edge).toEqual({
+      base: "bottom",
+      md: "left",
+    })
+    expect(bottomLeft.providerProps.behavior).toBeUndefined()
+    expect(bottomLeft.providerProps.flow).toEqual({
+      base: "overlay",
+      md: "inline",
+    })
+    expect(bottomLeft.providerProps.chrome).toEqual({
+      base: "pill",
+      md: "full",
+    })
+    expect(bottomLeft.providerProps.edgeOffset).toBeUndefined()
+    expect(bottomLeft.providerProps.visibility).toBeUndefined()
+    expect(bottomLeft.providerProps.keyboardBehavior).toBeUndefined()
+    expect(bottomLeft.providerProps.railMode).toBe("expanded")
+
+    expect(bottomLeft.controls.edge.disabled).toBe(true)
+    expect(bottomLeft.controls.pricingLandmarkShift.disabled).toBe(true)
+    expect(bottomLeft.controls.behavior.disabled).toBe(true)
+    expect(bottomLeft.controls.behavior.suppressedSelectionReason).toBeTruthy()
+    expect(bottomLeft.controls.flow.disabled).toBe(true)
+    expect(bottomLeft.controls.chrome.disabled).toBe(true)
+    expect(bottomLeft.controls.edgeOffset.disabled).toBe(true)
+    expect(bottomLeft.controls.visibilityRule.disabled).toBe(true)
+    expect(bottomLeft.controls.keyboardBehavior.disabled).toBe(true)
+    expect(bottomLeft.controls.railMode.disabled).toBe(false)
+
+    const bottomTop = compileWorkbench(
+      withWorkbench({
+        responsiveEdge: "bottom-top",
+        railMode: "expanded",
+      }),
+    )
+
+    expect(bottomTop.providerProps.railMode).toBeUndefined()
+    expect(bottomTop.controls.railMode.disabled).toBe(true)
+  })
+
+  it("derives density and 2D Nav Indicator control availability from scrollMorphDensity and navigationKind", () => {
+    const morphDensity = compileWorkbench(
+      withWorkbench({
+        scrollMorphDensity: true,
+        navigationKind: "responsive-menu",
+      }),
+    )
+
+    expect(morphDensity.controls.densityChoice.disabled).toBe(true)
+    expect(morphDensity.providerProps.density).toEqual({
+      atTop: "lg",
+      scrolled: "sm",
+    })
+    expect(morphDensity.controls.indicatorEnabled.disabled).toBe(true)
+    expect(morphDensity.controls.customIndicator.disabled).toBe(true)
+    expect(morphDensity.controls.activePolicy.disabled).toBe(true)
+
+    const indicatorOff = compileWorkbench(
+      withWorkbench({
+        navigationKind: "links",
+        indicatorEnabled: false,
+      }),
+    )
+
+    expect(indicatorOff.controls.indicatorEnabled.disabled).toBe(false)
+    expect(indicatorOff.controls.customIndicator.disabled).toBe(true)
+    expect(indicatorOff.controls.activePolicy.disabled).toBe(true)
+  })
+})
+
+describe("Navbar Playground pure reducer transitions & session derivation", () => {
+  it("transitions cleanly into Navigation Rail from top or responsive modes while preserving static right edge", () => {
+    let state = createInitialPlaygroundState()
+
+    state = reducePlaygroundState(state, {
+      type: "select-preset",
+      preset: "rail",
+    })
+    expect(state.config.preset).toBe("rail")
+    expect(state.config.edge).toBe("left")
+    expect(state.config.responsiveEdge).toBe("static")
+
+    state = reducePlaygroundState(state, {
+      type: "update-config",
+      patch: { edge: "right" },
+    })
+    state = reducePlaygroundState(state, {
+      type: "select-preset",
+      preset: "solid",
+    })
+    state = reducePlaygroundState(state, {
+      type: "select-preset",
+      preset: "rail",
+    })
+    expect(state.config.edge).toBe("right")
+    expect(state.config.responsiveEdge).toBe("static")
+
+    state = reducePlaygroundState(state, {
+      type: "update-config",
+      patch: { responsiveEdge: "bottom-left" },
+    })
+    state = reducePlaygroundState(state, {
+      type: "select-preset",
+      preset: "rail",
+    })
+    expect(state.config.edge).toBe("left")
+    expect(state.config.responsiveEdge).toBe("static")
+  })
+
+  it("resets overrides while preserving scrollContainer and ensures sibling accessory for OSK testing", () => {
+    let state = createInitialPlaygroundState()
+
+    state = reducePlaygroundState(state, {
+      type: "set-scroll-container",
+      scrollContainer: "custom",
+    })
+    state = reducePlaygroundState(state, {
+      type: "update-override",
+      key: "behavior",
+      value: "toggleable",
+    })
+    state = reducePlaygroundState(state, {
+      type: "update-config",
+      patch: { accessoryChoice: "rail-fab" },
+    })
+    expect(hasSiblingAccessoryInput(state.config.accessoryChoice)).toBe(false)
+
+    state = reducePlaygroundState(state, { type: "ensure-internal-accessory" })
+    expect(state.config.accessoryChoice).toBe("trailing")
+    expect(hasSiblingAccessoryInput(state.config.accessoryChoice)).toBe(true)
+
+    const unchanged = reducePlaygroundState(state, {
+      type: "ensure-internal-accessory",
+    })
+    expect(unchanged).toBe(state)
+
+    state = reducePlaygroundState(state, { type: "reset-workbench" })
+    expect(state.config).toEqual({
+      ...INITIAL_WORKBENCH_CONFIG,
+      scrollContainer: "custom",
+    })
+
+    const scenarioState = reducePlaygroundState(state, {
+      type: "set-mode",
+      mode: "scenarios",
+    })
+    const session = derivePlaygroundSession(scenarioState)
+    expect(session.activeScrollContainer).toBe("window")
+    expect(session.activeScenario.id).toBe("1")
+    expect(session.oskAccessory.available).toBe(false)
   })
 })

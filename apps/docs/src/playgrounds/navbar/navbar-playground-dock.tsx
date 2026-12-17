@@ -4,6 +4,7 @@ import {
   useCallback,
   useId,
   useMemo,
+  useState,
   useSyncExternalStore,
   type CSSProperties,
   type ReactNode,
@@ -52,28 +53,29 @@ import { Separator } from "@/components/ui/separator"
 import { Toggle } from "@/components/ui/toggle"
 import type { EdgeDirection } from "@/lib/responsive-config"
 
+import { OptionGroup, type OptionGroupItem } from "../option-group"
 import {
+  SCENARIO_CATALOG,
   getPlaygroundDockCorner,
   type AccessoryChoice,
   type AutoOr,
-  type AxisOverrides,
   type ContainerSizeChoice,
+  type ControlAvailability,
   type DensityChoice,
   type DomRenderCounter,
   type NavigationChoice,
+  type PlaygroundAction,
   type PlaygroundLandmark,
   type PlaygroundMode,
+  type PlaygroundSessionSnapshot,
   type PresetOr,
   type ResponsiveEdgeChoice,
-  type ScenarioCatalogEntry,
-  type ScenarioId,
   type ScrollContainerChoice,
   type ScrollPhaseScope,
+  type SelectControlAvailability,
   type VisibilityRuleChoice,
-  type WorkbenchConfig,
   type WorkbenchThreshold,
-} from "./navbar-playground-sections"
-import { OptionGroup, type OptionGroupItem } from "./option-group"
+} from "./workbench-model"
 
 function literalOptions<const TValue extends string>(
   values: readonly TValue[],
@@ -192,44 +194,81 @@ const SCROLL_CONTAINER_OPTIONS: readonly OptionGroupItem<ScrollContainerChoice>[
     { value: "custom", label: "Custom Container" },
   ]
 
+const SCENARIO_OPTIONS = SCENARIO_CATALOG.map((item) => ({
+  value: item.id,
+  label: item.title,
+}))
+
 function PlaygroundAxisSelect<TValue extends string>({
   label,
   value,
   options,
+  availability,
   onChange,
 }: {
   readonly label: string
   readonly value: TValue
   readonly options: readonly OptionGroupItem<TValue>[]
+  readonly availability?:
+    ControlAvailability | SelectControlAvailability<TValue>
   readonly onChange: (next: TValue) => void
 }) {
   const items = useMemo(
     () => Object.fromEntries(options.map((opt) => [opt.value, opt.label])),
     [options],
   )
+  const disabled = availability?.disabled ?? false
+  const disabledOptions =
+    availability !== undefined && "disabledOptions" in availability
+      ? availability.disabledOptions
+      : undefined
+  const triggerTitle =
+    availability?.reason ??
+    (availability !== undefined && "suppressedSelectionReason" in availability
+      ? availability.suppressedSelectionReason
+      : null) ??
+    undefined
+
   return (
     <div className="flex flex-col gap-1">
       <span className="text-xs font-medium text-muted-foreground">{label}</span>
       <Select
         value={value}
         items={items}
+        disabled={disabled}
         onValueChange={(next) => {
           const matched = options.find((opt) => opt.value === next)
-          if (matched !== undefined) {
+          if (
+            matched !== undefined &&
+            disabledOptions?.[matched.value] === undefined
+          ) {
             onChange(matched.value)
           }
         }}
       >
-        <SelectTrigger size="sm" aria-label={label} className="w-full">
+        <SelectTrigger
+          size="sm"
+          aria-label={label}
+          title={triggerTitle}
+          className="w-full"
+        >
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
           <SelectGroup>
-            {options.map((opt) => (
-              <SelectItem key={opt.value} value={opt.value}>
-                {opt.label}
-              </SelectItem>
-            ))}
+            {options.map((opt) => {
+              const optionReason = disabledOptions?.[opt.value]
+              return (
+                <SelectItem
+                  key={opt.value}
+                  value={opt.value}
+                  disabled={optionReason !== undefined}
+                  title={optionReason}
+                >
+                  {opt.label}
+                </SelectItem>
+              )
+            })}
           </SelectGroup>
         </SelectContent>
       </Select>
@@ -275,25 +314,27 @@ function InspectorDefinitionGrid({
   )
 }
 
+export interface PlaygroundRenderCounters {
+  readonly navbar: DomRenderCounter
+  readonly inset: DomRenderCounter
+  readonly reset: () => void
+}
+
 function NavbarLiveInspector({
-  navbarCounter,
-  insetCounter,
-  onResetCounters,
+  counters,
 }: {
-  readonly navbarCounter: DomRenderCounter
-  readonly insetCounter: DomRenderCounter
-  readonly onResetCounters: () => void
+  readonly counters: PlaygroundRenderCounters
 }) {
   const layout = useNavbarLayout()
   const disclosure = useNavbarDisclosure()
   const scroll = useNavbarScroll<WorkbenchThreshold, PlaygroundLandmark>()
   const bindNavbar = useCallback(
-    (n: HTMLSpanElement | null) => navbarCounter.bind(n),
-    [navbarCounter],
+    (node: HTMLSpanElement | null) => counters.navbar.bind(node),
+    [counters.navbar],
   )
   const bindInset = useCallback(
-    (n: HTMLSpanElement | null) => insetCounter.bind(n),
-    [insetCounter],
+    (node: HTMLSpanElement | null) => counters.inset.bind(node),
+    [counters.inset],
   )
 
   const offsetRows = (["top", "bottom", "left", "right"] as const).map(
@@ -334,7 +375,7 @@ function NavbarLiveInspector({
           type="button"
           variant="ghost"
           size="xs"
-          onClick={onResetCounters}
+          onClick={counters.reset}
         >
           <RotateCcwIcon aria-hidden="true" data-icon="inline-start" />
           Reset Counts
@@ -390,31 +431,19 @@ function DockSection({
   )
 }
 
+export interface PlaygroundOskAdapter {
+  readonly open: boolean
+  readonly simulate: (scope: "external" | "internal" | "closed") => void
+}
+
 export interface PlaygroundControlDockProps {
-  readonly mode: PlaygroundMode
-  readonly onModeChange: (mode: PlaygroundMode) => void
-  readonly scenarioCatalog: readonly ScenarioCatalogEntry[]
-  readonly scenarioId: ScenarioId
-  readonly onScenarioChange: (scenarioId: ScenarioId) => void
-  readonly config: WorkbenchConfig
-  readonly dockOpen: boolean
-  readonly onToggleDock: () => void
-  readonly onUpdateConfig: (patch: Partial<WorkbenchConfig>) => void
-  readonly onUpdateOverride: <TKey extends keyof AxisOverrides>(
-    key: TKey,
-    value: AxisOverrides[TKey],
-  ) => void
-  readonly onResetOverrides: () => void
-  readonly onScrollContainerChange: (next: ScrollContainerChoice) => void
-  readonly simulatedOskOpen: boolean
-  readonly hasInternalAccessoryInput: boolean
-  readonly onSimulateOsk: (scope: "external" | "internal" | "closed") => void
+  readonly session: PlaygroundSessionSnapshot
+  readonly dispatch: (action: PlaygroundAction) => void
+  readonly osk: PlaygroundOskAdapter
+  readonly counters: PlaygroundRenderCounters
   readonly onBackToShowcase: () => void
   readonly backLabel?: string
   readonly dockToolbarSlot?: ReactNode
-  readonly navbarCounter: DomRenderCounter
-  readonly insetCounter: DomRenderCounter
-  readonly onResetCounters: () => void
 }
 
 function getDocumentDirectionSnapshot(): "ltr" | "rtl" {
@@ -466,28 +495,15 @@ function subscribeDocumentDirection(onStoreChange: () => void): () => void {
 }
 
 export function PlaygroundControlDock({
-  mode,
-  onModeChange,
-  scenarioCatalog,
-  scenarioId,
-  onScenarioChange,
-  config,
-  dockOpen,
-  onToggleDock,
-  onUpdateConfig,
-  onUpdateOverride,
-  onResetOverrides,
-  onScrollContainerChange,
-  simulatedOskOpen,
-  hasInternalAccessoryInput,
-  onSimulateOsk,
+  session,
+  dispatch,
+  osk,
+  counters,
   onBackToShowcase,
   backLabel = "Back to Showcase",
   dockToolbarSlot,
-  navbarCounter,
-  insetCounter,
-  onResetCounters,
 }: PlaygroundControlDockProps) {
+  const [dockOpen, setDockOpen] = useState(true)
   const dockPanelId = useId()
   const layout = useNavbarLayout()
   const dir = useSyncExternalStore(
@@ -500,36 +516,10 @@ export function PlaygroundControlDock({
     flow: layout.flow,
     isCustomScrollContainer: layout.isCustomScrollContainer,
   })
-  const scenarioOptions = useMemo(
-    () =>
-      scenarioCatalog.map((item) => ({ value: item.id, label: item.title })),
-    [scenarioCatalog],
-  )
-  const scenarioIndex = scenarioCatalog.findIndex((s) => s.id === scenarioId)
-  const activeScenario = scenarioCatalog[scenarioIndex] ?? scenarioCatalog[0]
 
-  const stepScenario = (delta: -1 | 1) => {
-    const nextIdx =
-      (scenarioIndex + delta + scenarioCatalog.length) % scenarioCatalog.length
-    const nextScenario = scenarioCatalog[nextIdx]
-    if (nextScenario !== undefined) {
-      onScenarioChange(nextScenario.id)
-    }
-  }
-
-  const renderOverrideSelect = <TKey extends keyof AxisOverrides>(
-    key: TKey,
-    label: string,
-    options: readonly OptionGroupItem<AxisOverrides[TKey]>[],
-  ) => (
-    <PlaygroundAxisSelect
-      key={key}
-      label={label}
-      value={config.overrides[key]}
-      options={options}
-      onChange={(next) => onUpdateOverride(key, next)}
-    />
-  )
+  const { mode, scenarioId, activeScenario, config, compiled, oskAccessory } =
+    session
+  const { controls } = compiled
 
   return (
     <aside
@@ -577,7 +567,7 @@ export function PlaygroundControlDock({
                 type="button"
                 variant="ghost"
                 size="xs"
-                onClick={onResetOverrides}
+                onClick={() => dispatch({ type: "reset-workbench" })}
               >
                 Reset
               </Button>
@@ -589,26 +579,24 @@ export function PlaygroundControlDock({
               ariaLabel="Playground mode"
               value={mode}
               options={MODE_OPTIONS}
-              onValueChange={onModeChange}
+              onValueChange={(nextMode) =>
+                dispatch({ type: "set-mode", mode: nextMode })
+              }
             />
-            <NavbarLiveInspector
-              navbarCounter={navbarCounter}
-              insetCounter={insetCounter}
-              onResetCounters={onResetCounters}
-            />
+            <NavbarLiveInspector counters={counters} />
             <Separator />
 
             <DockSection title="Virtual Keyboard Simulator (280px)">
               <div className="flex flex-wrap items-center gap-1.5">
-                <Badge variant={simulatedOskOpen ? "default" : "outline"}>
+                <Badge variant={osk.open ? "default" : "outline"}>
                   <KeyboardIcon aria-hidden="true" data-icon="inline-start" />
-                  OSK: {simulatedOskOpen ? "280px open" : "closed"}
+                  OSK: {osk.open ? "280px open" : "closed"}
                 </Badge>
                 <Button
                   type="button"
                   variant="outline"
                   size="xs"
-                  onClick={() => onSimulateOsk("external")}
+                  onClick={() => osk.simulate("external")}
                 >
                   External Input + OSK
                 </Button>
@@ -616,34 +604,29 @@ export function PlaygroundControlDock({
                   type="button"
                   variant="outline"
                   size="xs"
-                  disabled={!hasInternalAccessoryInput}
-                  title={
-                    hasInternalAccessoryInput
-                      ? undefined
-                      : "This scenario has no navbar accessory input. Switch to Workbench or Scenario 5 (Media)."
-                  }
-                  onClick={() => onSimulateOsk("internal")}
+                  disabled={!oskAccessory.available}
+                  title={oskAccessory.unavailableTooltip ?? undefined}
+                  onClick={() => osk.simulate("internal")}
                 >
                   Accessory Input + OSK
                 </Button>
-                {simulatedOskOpen ? (
+                {osk.open ? (
                   <Button
                     type="button"
                     variant="secondary"
                     size="xs"
-                    onClick={() => onSimulateOsk("closed")}
+                    onClick={() => osk.simulate("closed")}
                   >
                     Close OSK
                   </Button>
                 ) : null}
               </div>
-              {!hasInternalAccessoryInput ? (
+              {oskAccessory.unavailableNotice !== null ? (
                 <p
-                  data-testid="osk-accessory-unavailable"
+                  data-testid="keyboard-accessory-unavailable"
                   className="text-xs text-muted-foreground"
                 >
-                  No accessory input in this fixed scenario (available in
-                  Workbench and Scenario 5).
+                  {oskAccessory.unavailableNotice}
                 </p>
               ) : null}
             </DockSection>
@@ -654,19 +637,26 @@ export function PlaygroundControlDock({
                 <PlaygroundAxisSelect
                   label="Real-World Scenario"
                   value={scenarioId}
-                  options={scenarioOptions}
-                  onChange={onScenarioChange}
+                  options={SCENARIO_OPTIONS}
+                  onChange={(nextScenarioId) =>
+                    dispatch({
+                      type: "select-scenario",
+                      scenarioId: nextScenarioId,
+                    })
+                  }
                 />
                 <div className="flex flex-col gap-2 rounded-lg border border-border bg-card p-3">
                   <div className="flex items-center justify-between gap-2">
-                    <Badge variant="secondary">{activeScenario?.badge}</Badge>
+                    <Badge variant="secondary">{activeScenario.badge}</Badge>
                     <div className="flex items-center gap-1">
                       <Button
                         type="button"
                         variant="outline"
                         size="icon-xs"
                         aria-label="Previous scenario"
-                        onClick={() => stepScenario(-1)}
+                        onClick={() =>
+                          dispatch({ type: "step-scenario", delta: -1 })
+                        }
                       >
                         <ChevronLeftIcon aria-hidden="true" />
                       </Button>
@@ -675,17 +665,19 @@ export function PlaygroundControlDock({
                         variant="outline"
                         size="icon-xs"
                         aria-label="Next scenario"
-                        onClick={() => stepScenario(1)}
+                        onClick={() =>
+                          dispatch({ type: "step-scenario", delta: 1 })
+                        }
                       >
                         <ChevronRightIcon aria-hidden="true" />
                       </Button>
                     </div>
                   </div>
                   <div className="text-xs font-medium text-foreground">
-                    {activeScenario?.title}
+                    {activeScenario.title}
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    {activeScenario?.summary}
+                    {activeScenario.summary}
                   </p>
                 </div>
               </DockSection>
@@ -696,8 +688,10 @@ export function PlaygroundControlDock({
                     ariaLabel="Edge Direction"
                     value={config.edge}
                     options={EDGE_OPTIONS}
-                    disabled={config.responsiveEdge !== "static"}
-                    onValueChange={(edge) => onUpdateConfig({ edge })}
+                    disabled={controls.edge.disabled}
+                    onValueChange={(edge) =>
+                      dispatch({ type: "update-config", patch: { edge } })
+                    }
                   />
                   <OptionGroup
                     ariaLabel="Responsive edge transition"
@@ -705,7 +699,10 @@ export function PlaygroundControlDock({
                     options={RESPONSIVE_EDGE_OPTIONS}
                     wrap
                     onValueChange={(responsiveEdge) =>
-                      onUpdateConfig({ responsiveEdge })
+                      dispatch({
+                        type: "update-config",
+                        patch: { responsiveEdge },
+                      })
                     }
                   />
                 </DockSection>
@@ -718,13 +715,7 @@ export function PlaygroundControlDock({
                     options={PRESET_OPTIONS}
                     wrap
                     onValueChange={(preset) =>
-                      onUpdateConfig(
-                        preset === "rail" &&
-                          config.edge !== "left" &&
-                          config.edge !== "right"
-                          ? { preset, edge: "left", responsiveEdge: "static" }
-                          : { preset },
-                      )
+                      dispatch({ type: "select-preset", preset })
                     }
                   />
                   <div className="flex flex-wrap gap-2">
@@ -733,7 +724,10 @@ export function PlaygroundControlDock({
                       size="sm"
                       pressed={config.breakpointCascade}
                       onPressedChange={(breakpointCascade) =>
-                        onUpdateConfig({ breakpointCascade })
+                        dispatch({
+                          type: "update-config",
+                          patch: { breakpointCascade },
+                        })
                       }
                     >
                       Cascade (solid &lt; md)
@@ -742,8 +736,13 @@ export function PlaygroundControlDock({
                       variant="outline"
                       size="sm"
                       pressed={config.pricingLandmarkShift}
+                      disabled={controls.pricingLandmarkShift.disabled}
+                      title={controls.pricingLandmarkShift.reason ?? undefined}
                       onPressedChange={(pricingLandmarkShift) =>
-                        onUpdateConfig({ pricingLandmarkShift })
+                        dispatch({
+                          type: "update-config",
+                          patch: { pricingLandmarkShift },
+                        })
                       }
                     >
                       Pricing Landmark shift
@@ -758,63 +757,157 @@ export function PlaygroundControlDock({
                     value={config.scrollPhaseScope}
                     options={SCROLL_PHASE_OPTIONS}
                     onValueChange={(scrollPhaseScope) =>
-                      onUpdateConfig({ scrollPhaseScope })
+                      dispatch({
+                        type: "update-config",
+                        patch: { scrollPhaseScope },
+                      })
                     }
                   />
                   <div className="grid grid-cols-2 gap-2">
-                    {renderOverrideSelect(
-                      "behavior",
-                      "Bar Behavior",
-                      BEHAVIOR_OPTIONS,
-                    )}
-                    {renderOverrideSelect("flow", "Bar Flow", FLOW_OPTIONS)}
-                    {renderOverrideSelect(
-                      "chrome",
-                      "Bar Chrome",
-                      CHROME_OPTIONS,
-                    )}
-                    {renderOverrideSelect("fill", "Bar Fill", FILL_OPTIONS)}
-                    {renderOverrideSelect("border", "Border", BORDER_OPTIONS)}
-                    {renderOverrideSelect("shadow", "Shadow", SHADOW_OPTIONS)}
-                    {renderOverrideSelect(
-                      "edgeOffset",
-                      "Edge Offset",
-                      EDGE_OFFSET_OPTIONS,
-                    )}
+                    <PlaygroundAxisSelect
+                      label="Bar Behavior"
+                      value={config.overrides.behavior}
+                      options={BEHAVIOR_OPTIONS}
+                      availability={controls.behavior}
+                      onChange={(value) =>
+                        dispatch({
+                          type: "update-override",
+                          key: "behavior",
+                          value,
+                        })
+                      }
+                    />
+                    <PlaygroundAxisSelect
+                      label="Bar Flow"
+                      value={config.overrides.flow}
+                      options={FLOW_OPTIONS}
+                      availability={controls.flow}
+                      onChange={(value) =>
+                        dispatch({
+                          type: "update-override",
+                          key: "flow",
+                          value,
+                        })
+                      }
+                    />
+                    <PlaygroundAxisSelect
+                      label="Bar Chrome"
+                      value={config.overrides.chrome}
+                      options={CHROME_OPTIONS}
+                      availability={controls.chrome}
+                      onChange={(value) =>
+                        dispatch({
+                          type: "update-override",
+                          key: "chrome",
+                          value,
+                        })
+                      }
+                    />
+                    <PlaygroundAxisSelect
+                      label="Bar Fill"
+                      value={config.overrides.fill}
+                      options={FILL_OPTIONS}
+                      onChange={(value) =>
+                        dispatch({
+                          type: "update-override",
+                          key: "fill",
+                          value,
+                        })
+                      }
+                    />
+                    <PlaygroundAxisSelect
+                      label="Border"
+                      value={config.overrides.border}
+                      options={BORDER_OPTIONS}
+                      onChange={(value) =>
+                        dispatch({
+                          type: "update-override",
+                          key: "border",
+                          value,
+                        })
+                      }
+                    />
+                    <PlaygroundAxisSelect
+                      label="Shadow"
+                      value={config.overrides.shadow}
+                      options={SHADOW_OPTIONS}
+                      onChange={(value) =>
+                        dispatch({
+                          type: "update-override",
+                          key: "shadow",
+                          value,
+                        })
+                      }
+                    />
+                    <PlaygroundAxisSelect
+                      label="Edge Offset"
+                      value={config.overrides.edgeOffset}
+                      options={EDGE_OFFSET_OPTIONS}
+                      availability={controls.edgeOffset}
+                      onChange={(value) =>
+                        dispatch({
+                          type: "update-override",
+                          key: "edgeOffset",
+                          value,
+                        })
+                      }
+                    />
                     <PlaygroundAxisSelect
                       label="Bar Item Display"
                       value={config.itemDisplay}
                       options={ITEM_DISPLAY_OPTIONS}
                       onChange={(itemDisplay) =>
-                        onUpdateConfig({ itemDisplay })
+                        dispatch({
+                          type: "update-config",
+                          patch: { itemDisplay },
+                        })
                       }
                     />
                     <PlaygroundAxisSelect
                       label="Navigation Rail railMode"
                       value={config.railMode}
                       options={RAIL_MODE_OPTIONS}
-                      onChange={(railMode) => onUpdateConfig({ railMode })}
+                      availability={controls.railMode}
+                      onChange={(railMode) =>
+                        dispatch({
+                          type: "update-config",
+                          patch: { railMode },
+                        })
+                      }
                     />
                     <PlaygroundAxisSelect
                       label="Static landmark"
                       value={config.landmark}
                       options={LANDMARK_OPTIONS}
-                      onChange={(landmark) => onUpdateConfig({ landmark })}
+                      onChange={(landmark) =>
+                        dispatch({
+                          type: "update-config",
+                          patch: { landmark },
+                        })
+                      }
                     />
                     <PlaygroundAxisSelect
                       label="Visibility rule"
                       value={config.visibilityRule}
                       options={VISIBILITY_OPTIONS}
+                      availability={controls.visibilityRule}
                       onChange={(visibilityRule) =>
-                        onUpdateConfig({ visibilityRule })
+                        dispatch({
+                          type: "update-config",
+                          patch: { visibilityRule },
+                        })
                       }
                     />
                     <PlaygroundAxisSelect
                       label="Bottom keyboardBehavior"
                       value={config.keyboardBehavior}
                       options={KEYBOARD_OPTIONS}
+                      availability={controls.keyboardBehavior}
                       onChange={(keyboardBehavior) =>
-                        onUpdateConfig({ keyboardBehavior })
+                        dispatch({
+                          type: "update-config",
+                          patch: { keyboardBehavior },
+                        })
                       }
                     />
                   </div>
@@ -826,9 +919,12 @@ export function PlaygroundControlDock({
                     ariaLabel="Bar Density"
                     value={config.densityChoice}
                     options={DENSITY_OPTIONS}
-                    disabled={config.scrollMorphDensity}
+                    disabled={controls.densityChoice.disabled}
                     onValueChange={(densityChoice) =>
-                      onUpdateConfig({ densityChoice })
+                      dispatch({
+                        type: "update-config",
+                        patch: { densityChoice },
+                      })
                     }
                   />
                   <div className="flex flex-wrap gap-2">
@@ -837,7 +933,10 @@ export function PlaygroundControlDock({
                       size="sm"
                       pressed={config.scrollMorphDensity}
                       onPressedChange={(scrollMorphDensity) =>
-                        onUpdateConfig({ scrollMorphDensity })
+                        dispatch({
+                          type: "update-config",
+                          patch: { scrollMorphDensity },
+                        })
                       }
                     >
                       Scroll-morph density
@@ -846,8 +945,12 @@ export function PlaygroundControlDock({
                       ariaLabel="Container dimensions"
                       value={config.containerSize}
                       options={CONTAINER_SIZE_OPTIONS}
+                      disabled={controls.containerSize.disabled}
                       onValueChange={(containerSize) =>
-                        onUpdateConfig({ containerSize })
+                        dispatch({
+                          type: "update-config",
+                          patch: { containerSize },
+                        })
                       }
                     />
                   </div>
@@ -857,7 +960,10 @@ export function PlaygroundControlDock({
                       value={config.accessoryChoice}
                       options={ACCESSORY_OPTIONS}
                       onChange={(accessoryChoice) =>
-                        onUpdateConfig({ accessoryChoice })
+                        dispatch({
+                          type: "update-config",
+                          patch: { accessoryChoice },
+                        })
                       }
                     />
                     <PlaygroundAxisSelect
@@ -865,7 +971,10 @@ export function PlaygroundControlDock({
                       value={config.navigationKind}
                       options={NAVIGATION_OPTIONS}
                       onChange={(navigationKind) =>
-                        onUpdateConfig({ navigationKind })
+                        dispatch({
+                          type: "update-config",
+                          patch: { navigationKind },
+                        })
                       }
                     />
                   </div>
@@ -874,8 +983,13 @@ export function PlaygroundControlDock({
                       variant="outline"
                       size="sm"
                       pressed={config.indicatorEnabled}
+                      disabled={controls.indicatorEnabled.disabled}
+                      title={controls.indicatorEnabled.reason ?? undefined}
                       onPressedChange={(indicatorEnabled) =>
-                        onUpdateConfig({ indicatorEnabled })
+                        dispatch({
+                          type: "update-config",
+                          patch: { indicatorEnabled },
+                        })
                       }
                     >
                       2D Nav Indicator
@@ -884,9 +998,13 @@ export function PlaygroundControlDock({
                       variant="outline"
                       size="sm"
                       pressed={config.customIndicator}
-                      disabled={!config.indicatorEnabled}
+                      disabled={controls.customIndicator.disabled}
+                      title={controls.customIndicator.reason ?? undefined}
                       onPressedChange={(customIndicator) =>
-                        onUpdateConfig({ customIndicator })
+                        dispatch({
+                          type: "update-config",
+                          patch: { customIndicator },
+                        })
                       }
                     >
                       Custom Indicator
@@ -895,9 +1013,12 @@ export function PlaygroundControlDock({
                       ariaLabel="Nav Indicator activePolicy"
                       value={config.activePolicy}
                       options={ACTIVE_POLICY_OPTIONS}
-                      disabled={!config.indicatorEnabled}
+                      disabled={controls.activePolicy.disabled}
                       onValueChange={(activePolicy) =>
-                        onUpdateConfig({ activePolicy })
+                        dispatch({
+                          type: "update-config",
+                          patch: { activePolicy },
+                        })
                       }
                     />
                   </div>
@@ -909,7 +1030,12 @@ export function PlaygroundControlDock({
                     ariaLabel="Scroll container"
                     value={config.scrollContainer}
                     options={SCROLL_CONTAINER_OPTIONS}
-                    onValueChange={onScrollContainerChange}
+                    onValueChange={(scrollContainer) =>
+                      dispatch({
+                        type: "set-scroll-container",
+                        scrollContainer,
+                      })
+                    }
                   />
                 </DockSection>
               </>
@@ -935,7 +1061,7 @@ export function PlaygroundControlDock({
           size="sm"
           aria-expanded={dockOpen}
           aria-controls={dockOpen ? dockPanelId : undefined}
-          onClick={onToggleDock}
+          onClick={() => setDockOpen((open) => !open)}
         >
           {dockOpen ? (
             <>

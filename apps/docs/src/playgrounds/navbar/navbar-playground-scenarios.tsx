@@ -35,13 +35,8 @@ import {
   NavbarProvider,
   NavbarTrigger,
   createNavbarHandle,
-  type BarBehavior,
-  type BarBreakpointValue,
-  type BarFlow,
-  type BarPreset,
   type BarRailMode,
   type NavbarHandle,
-  type NavbarProviderProps,
 } from "@/components/ui/shadcn-extended/navbar"
 import { NavLink, NavSection } from "@/components/ui/shadcn-extended/nav-list"
 import {
@@ -59,128 +54,32 @@ import {
   SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar"
-import type { Breakpoint, EdgeDirection } from "@/lib/responsive-config"
+import type { EdgeDirection } from "@/lib/responsive-config"
 import type { ScrollLandmarkInput } from "@/hooks/use-scroll-state"
 
+import { OptionGroup, type OptionGroupItem } from "../option-group"
 import {
   PlaygroundNavList,
   PlaygroundResponsiveNavMenu,
   PlaygroundTooltipNav,
+  SectionLinkIcon,
 } from "./navbar-playground-nav"
 import {
   InsetCommitProbe,
   NavbarCommitProbe,
   PlaygroundPageSections,
+} from "./navbar-playground-sections"
+import {
   SECTION_LINKS,
+  getScenarioById,
+  type DeclarativeScenarioAccessory,
   type DomRenderCounter,
   type PlaygroundLandmark,
-  type ScenarioCatalogEntry,
   type ScenarioId,
+  type ScenarioProviderConfig,
   type ScrollContainerChoice,
   type SectionId,
-} from "./navbar-playground-sections"
-import { OptionGroup, type OptionGroupItem } from "./option-group"
-
-export const SCENARIO_CATALOG: readonly ScenarioCatalogEntry[] = [
-  {
-    id: "1",
-    badge: "top · morph-pill",
-    title: "1 · Hero marketing morph-pill",
-    summary:
-      "Full-width transparent top bar morphing into a glass pill on scroll with Scroll Landmarks and Bar Density.",
-  },
-  {
-    id: "2",
-    badge: "top · retractable",
-    title: "2 · SaaS / Docs top bar + NavList",
-    summary:
-      "Retractable top banner composing NavList, stock NavigationMenu, and Adaptive with Retraction Lock.",
-  },
-  {
-    id: "3",
-    badge: "bottom · floating-pill",
-    title: "3 · iOS 26 Liquid Glass mobile floating pill",
-    summary:
-      "5 icon-only accessible bottom links with resting 2D Nav Indicator, NavbarBadge counters/dots, and 44px targets.",
-  },
-  {
-    id: "4",
-    badge: "bottom · retractable",
-    title: "4 · Retractable mobile reading bottom bar",
-    summary:
-      "Slides off-screen on downward scroll with Safari 26 inert + post-transition hidden and keyboardBehavior='hide'.",
-  },
-  {
-    id: "5",
-    badge: "bottom · minimizable",
-    title: "5 · Minimizable iOS 26 bottom pill + NavbarAccessory",
-    summary:
-      "Compacts to the active-item pill (never inert) while collapsing an above mini-player inline beside a trailing search button.",
-  },
-  {
-    id: "6",
-    badge: "bottom · toggleable",
-    title: "6 · On-demand toggleable bar",
-    summary:
-      "Toggleable overlay bar with NavbarTrigger, NavbarClose, opt-in shortcut, LIFO Escape, and triggerRef restoration.",
-  },
-  {
-    id: "7",
-    badge: "right · overlay pill",
-    title: "7 · Floating lateral rail retracted by landmarks",
-    summary:
-      "Right-edge floating pill rail retracting along the lateral edge via Scroll Landmarks and directional visibility.",
-  },
-  {
-    id: "8",
-    badge: "left · rail",
-    title: "8 · Anchored vertical Navigation Rail",
-    summary:
-      "Inline left Navigation Rail (icon / collapsed / expanded) with inner FAB NavbarAccessory, scrollable list, and stock Tooltips.",
-  },
-  {
-    id: "9",
-    badge: "base:bottom -> md:left",
-    title: "9 · Material 3 single-tree bottom <-> left",
-    summary:
-      "Single-tree Breakpoint transition from mobile bottom floating pill to desktop left Navigation Rail with zero unmount.",
-  },
-  {
-    id: "10",
-    badge: "base:bottom -> md:top",
-    title: "10 · Single-tree adaptive bottom <-> top",
-    summary:
-      "Single-tree Breakpoint transition from mobile bottom pill to desktop top bar with static landmark='navigation'.",
-  },
-  {
-    id: "11",
-    badge: "dual · createNavbarHandle",
-    title: "11 · Dual Navbar + cross-bar createNavbarHandle()",
-    summary:
-      "Nested top masthead and toggleable bottom bar merging --navbar-offset-* tokens with cross-bar createNavbarHandle() trigger.",
-  },
-  {
-    id: "12",
-    badge: "Sidebar + bottom Navbar",
-    title: "12 · Stock Sidebar desktop + mobile bottom Navbar",
-    summary:
-      "Host stock Sidebar at md+ paired with a 4-item mobile bottom Navbar (md:hidden) and single <main> SidebarInset.",
-  },
-  {
-    id: "13",
-    badge: "Sidebar + More Sheet",
-    title: "13 · Stock Sidebar + bottom 'More' Sheet trigger",
-    summary:
-      "5th mobile NavbarLink opens stock Sidebar Sheet (z-50 > z-40) via useSidebar().setOpenMobile(true) with retractionLocked.",
-  },
-  {
-    id: "14",
-    badge: "SidebarTrigger + NavbarTrigger",
-    title: "14 · Stock Sidebar + mobile NavbarTrigger toggleable",
-    summary:
-      "Desktop SidebarTrigger (Cmd/Ctrl+B preserved) paired with mobile handle-wired NavbarTrigger controlling a toggleable bottom bar.",
-  },
-]
+} from "./workbench-model"
 
 const TOGGLE_EDGE_OPTIONS: readonly OptionGroupItem<EdgeDirection>[] = [
   { value: "top", label: "top" },
@@ -208,121 +107,60 @@ const RAIL_EXTRA_ITEMS = [
   { id: "settings", label: "Settings", Icon: SettingsIcon },
 ] as const
 
-type ScenarioProviderConfig = Omit<
-  NavbarProviderProps<
-    Breakpoint,
-    string,
-    PlaygroundLandmark,
-    BarBreakpointValue<EdgeDirection, Breakpoint> | undefined,
-    BarBreakpointValue<BarPreset, Breakpoint> | undefined,
-    BarBreakpointValue<BarFlow, Breakpoint> | undefined,
-    BarBreakpointValue<BarBehavior, Breakpoint> | undefined
-  >,
-  "children" | "landmarks"
->
-
-interface SimpleScenarioSpec {
-  readonly providerProps: ScenarioProviderConfig
-  readonly ariaLabel?: string
-  readonly brandLabel?: string
-  readonly actionLabel?: string
-  readonly includeFifthItem?: boolean
-  readonly includeSeparator?: boolean
-  readonly composeFab?: boolean
-  readonly mediaAccessories?: boolean
-}
-
-const SIMPLE_SCENARIO_CONFIGS: Readonly<
-  Partial<Record<ScenarioId, SimpleScenarioSpec>>
-> = {
-  "1": {
-    providerProps: {
-      preset: "morph-pill",
-      flow: "overlay",
-      landmark: "banner",
-      density: "md",
-      itemDisplay: { base: "icon", sm: "icon-label" },
-    },
-    brandLabel: "shadcn-extended",
-    actionLabel: "Get Started",
-  },
-  "3": {
-    providerProps: {
-      edge: "bottom",
-      preset: "floating-pill",
-      itemDisplay: "icon",
-      landmark: "navigation",
-    },
-    ariaLabel: "Primary",
-    includeFifthItem: true,
-  },
-  "4": {
-    providerProps: {
-      edge: "bottom",
-      preset: "glass",
-      behavior: "retractable",
-      keyboardBehavior: "hide",
-      landmark: "navigation",
-    },
-    ariaLabel: "Reading",
-  },
-  "5": {
-    providerProps: {
-      edge: "bottom",
-      preset: "floating-pill",
-      behavior: "minimizable",
-      itemDisplay: { base: "icon", sm: "stacked" },
-      landmark: "navigation",
-    },
-    ariaLabel: "Media",
-    includeSeparator: true,
-    mediaAccessories: true,
-  },
-  "7": {
-    providerProps: {
-      edge: "right",
-      preset: "floating-pill",
-      flow: "overlay",
-      chrome: "pill",
-      behavior: "retractable",
-      visibility: {
-        landmarks: { pricing: "retracted" },
-        scrollingDown: "retracted",
-        scrollingUp: "visible",
-      },
-      landmark: "navigation",
-    },
-    ariaLabel: "Lateral shortcuts",
-  },
-  "9": {
-    providerProps: {
-      edge: { base: "bottom", md: "left" },
-      chrome: { base: "pill", md: "full" },
-      flow: { base: "overlay", md: "inline" },
-      itemDisplay: { base: "icon", sm: "stacked" },
-      landmark: "navigation",
-    },
-    ariaLabel: "Adaptive workspace",
-    brandLabel: "M3 Adaptive",
-    composeFab: true,
-  },
-  "10": {
-    providerProps: {
-      edge: { base: "bottom", md: "top" },
-      chrome: { base: "pill", md: "full" },
-      flow: { base: "overlay", md: "inline" },
-      landmark: "navigation",
-    },
-    ariaLabel: "Adaptive site",
-    brandLabel: "shadcn-extended",
-    actionLabel: "Dashboard",
-  },
-}
-
-export function scenarioHasInternalAccessoryInput(
-  scenarioId: ScenarioId,
-): boolean {
-  return Boolean(SIMPLE_SCENARIO_CONFIGS[scenarioId]?.mediaAccessories)
+function renderDeclarativeAccessory(
+  accessory: DeclarativeScenarioAccessory | undefined,
+  internalInputRef: RefObject<HTMLInputElement | null>,
+  onJumpToSection: (sectionId: SectionId) => void,
+): ReactNode {
+  if (accessory === undefined) {
+    return undefined
+  }
+  switch (accessory) {
+    case "compose-fab":
+      return (
+        <NavbarAccessory placement="trailing">
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => onJumpToSection("pricing")}
+          >
+            <PlusIcon aria-hidden="true" data-icon="inline-start" />
+            <NavbarLabel>Compose</NavbarLabel>
+          </Button>
+        </NavbarAccessory>
+      )
+    case "media-search":
+      return (
+        <>
+          <NavbarAccessory placement="above">
+            <div className="flex items-center gap-2">
+              <MusicIcon
+                aria-hidden="true"
+                className="size-4 shrink-0 text-primary"
+              />
+              <span className="truncate text-xs font-medium">
+                Now Playing · Liquid Glass
+              </span>
+            </div>
+          </NavbarAccessory>
+          <NavbarAccessory placement="trailing">
+            <div className="flex items-center gap-1">
+              <Input
+                ref={internalInputRef}
+                aria-label="Media search"
+                placeholder="Search…"
+                className="w-20 sm:w-24"
+              />
+              <SearchIcon aria-hidden="true" className="size-4" />
+            </div>
+          </NavbarAccessory>
+        </>
+      )
+    default: {
+      const _exhaustive: never = accessory
+      return _exhaustive
+    }
+  }
 }
 
 function AppStockSidebar({
@@ -353,7 +191,7 @@ function AppStockSidebar({
                       isActive={activeSection === item.value}
                       onClick={() => onJumpToSection(item.value)}
                     >
-                      <item.Icon aria-hidden="true" />
+                      <SectionLinkIcon icon={item.icon} />
                       <span>{item.label}</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
@@ -373,7 +211,7 @@ function StockSidebarCompositionBody({
   scene,
   renderInset,
 }: {
-  readonly variant: "12" | "13" | "14"
+  readonly variant: "bottom" | "more-sheet" | "toggleable"
   readonly mobileHandle: NavbarHandle
   readonly scene: ScenarioCommonProps
   readonly renderInset: (extra?: {
@@ -384,8 +222,8 @@ function StockSidebarCompositionBody({
   const { activeSection, landmarks, navbarCounter, dockSlot, onJumpToSection } =
     scene
   const { openMobile, setOpenMobile } = useSidebar()
-  const isToggleable = variant === "14"
-  const isMoreSheet = variant === "13"
+  const isToggleable = variant === "toggleable"
+  const isMoreSheet = variant === "more-sheet"
   const testId = isToggleable
     ? "scenario-sidebar-toggleable-navbar"
     : isMoreSheet
@@ -643,9 +481,7 @@ export function PlaygroundScenarioScene(props: ScenarioCommonProps) {
   const [dualBottomHandle] = useState(createNavbarHandle)
   const [sidebarMobileHandle] = useState(createNavbarHandle)
 
-  const entry =
-    SCENARIO_CATALOG.find((item) => item.id === scenarioId) ??
-    SCENARIO_CATALOG[0]
+  const scenario = getScenarioById(scenarioId)
 
   const renderInset = (extra?: {
     readonly asMain?: boolean
@@ -656,8 +492,8 @@ export function PlaygroundScenarioScene(props: ScenarioCommonProps) {
       <InsetCommitProbe counter={insetCounter} />
       <PlaygroundPageSections
         asMain={extra?.asMain ?? true}
-        title={entry?.title}
-        subtitle={entry?.summary}
+        title={scenario.title}
+        subtitle={scenario.summary}
         headerSlot={extra?.headerSlot}
         showAmbientTrigger={extra?.showAmbientTrigger ?? false}
         heroRef={props.heroRef}
@@ -686,30 +522,30 @@ export function PlaygroundScenarioScene(props: ScenarioCommonProps) {
     </NavbarProvider>
   )
 
-  const simple = SIMPLE_SCENARIO_CONFIGS[scenarioId]
-  if (simple !== undefined) {
+  if (scenario.kind === "declarative") {
+    const { spec } = scenario
     const navAria =
-      simple.providerProps.landmark === "banner" ? "Primary" : undefined
+      spec.providerProps.landmark === "banner" ? "Primary" : undefined
     return renderShell({
-      providerProps: simple.providerProps,
-      ariaLabel: simple.ariaLabel,
+      providerProps: spec.providerProps,
+      ariaLabel: spec.ariaLabel,
       content: (
         <>
-          {simple.brandLabel !== undefined ? (
+          {spec.brandLabel !== undefined ? (
             <NavbarBrand>
               <CompassIcon aria-hidden="true" />
-              <NavbarLabel>{simple.brandLabel}</NavbarLabel>
+              <NavbarLabel>{spec.brandLabel}</NavbarLabel>
             </NavbarBrand>
           ) : null}
           <NavbarNav aria-label={navAria}>
             <PlaygroundNavList
               activeSection={activeSection}
-              includeFifthItem={simple.includeFifthItem}
-              includeSeparator={simple.includeSeparator}
+              includeFifthItem={spec.includeFifthItem}
+              includeSeparator={spec.includeSeparator}
               onJumpToSection={onJumpToSection}
             />
           </NavbarNav>
-          {simple.actionLabel !== undefined ? (
+          {spec.actionLabel !== undefined ? (
             <NavbarActions>
               <Button
                 type="button"
@@ -717,190 +553,169 @@ export function PlaygroundScenarioScene(props: ScenarioCommonProps) {
                 onClick={() => onJumpToSection("pricing")}
               >
                 <SparklesIcon aria-hidden="true" data-icon="inline-start" />
-                <NavbarLabel>{simple.actionLabel}</NavbarLabel>
+                <NavbarLabel>{spec.actionLabel}</NavbarLabel>
               </Button>
             </NavbarActions>
           ) : null}
         </>
       ),
-      accessories: simple.composeFab ? (
-        <NavbarAccessory placement="trailing">
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => onJumpToSection("pricing")}
-          >
-            <PlusIcon aria-hidden="true" data-icon="inline-start" />
-            <NavbarLabel>Compose</NavbarLabel>
-          </Button>
-        </NavbarAccessory>
-      ) : simple.mediaAccessories ? (
-        <>
-          <NavbarAccessory placement="above">
-            <div className="flex items-center gap-2">
-              <MusicIcon
-                aria-hidden="true"
-                className="size-4 shrink-0 text-primary"
-              />
-              <span className="truncate text-xs font-medium">
-                Now Playing · Liquid Glass
-              </span>
-            </div>
-          </NavbarAccessory>
-          <NavbarAccessory placement="trailing">
-            <div className="flex items-center gap-1">
-              <Input
-                ref={internalInputRef}
-                aria-label="Media search"
-                placeholder="Search…"
-                className="w-20 sm:w-24"
-              />
-              <SearchIcon aria-hidden="true" className="size-4" />
-            </div>
-          </NavbarAccessory>
-        </>
-      ) : undefined,
-    })
-  }
-
-  if (scenarioId === "2") {
-    return renderShell({
-      providerProps: {
-        edge: "top",
-        preset: "solid",
-        behavior: "retractable",
-        landmark: "banner",
-      },
-      content: (
-        <>
-          <NavbarBrand>
-            <CompassIcon aria-hidden="true" />
-            <NavbarLabel>Docs</NavbarLabel>
-          </NavbarBrand>
-          <PlaygroundResponsiveNavMenu ariaLabel="Primary" title="Docs">
-            <NavSection
-              value="guides"
-              title="Guides"
-              description="Quickstart and 4-edge architecture."
-            >
-              <NavLink href="#hero">Quickstart</NavLink>
-              <NavLink href="#features">4-Edge Architecture</NavLink>
-            </NavSection>
-            <NavLink href="#pricing">
-              <NavbarLabel>Pricing</NavbarLabel>
-            </NavLink>
-          </PlaygroundResponsiveNavMenu>
-        </>
+      accessories: renderDeclarativeAccessory(
+        spec.accessory,
+        internalInputRef,
+        onJumpToSection,
       ),
     })
   }
 
-  if (scenarioId === "6") {
-    return (
-      <Scenario6Scene
-        activeSection={activeSection}
-        onJumpToSection={onJumpToSection}
-        renderShell={renderShell}
-      />
-    )
-  }
-
-  if (scenarioId === "8") {
-    return (
-      <Scenario8Scene
-        activeSection={activeSection}
-        onJumpToSection={onJumpToSection}
-        renderShell={renderShell}
-      />
-    )
-  }
-
-  if (scenarioId === "11") {
-    return (
-      <NavbarProvider
-        edge="top"
-        preset="solid"
-        itemDisplay={{ base: "icon", md: "icon-label" }}
-        landmark="banner"
-        landmarks={landmarks}
-      >
-        <Navbar data-testid="scenario-dual-top-navbar">
-          <NavbarContent>
+  switch (scenario.sceneKey) {
+    case "docs-responsive-nav":
+      return renderShell({
+        providerProps: {
+          edge: "top",
+          preset: "solid",
+          behavior: "retractable",
+          landmark: "banner",
+        },
+        content: (
+          <>
             <NavbarBrand>
               <CompassIcon aria-hidden="true" />
-              <NavbarLabel>shadcn-extended</NavbarLabel>
+              <NavbarLabel>Docs</NavbarLabel>
             </NavbarBrand>
-            <NavbarTrigger
-              handle={dualBottomHandle}
-              data-testid="scenario-dual-cross-trigger"
-              render={<Button type="button" variant="outline" size="sm" />}
-            >
-              <MenuIcon aria-hidden="true" data-icon="inline-start" />
-              Quick Dock
-            </NavbarTrigger>
-            <NavbarNav aria-label="Primary">
-              <PlaygroundNavList
-                activeSection={activeSection}
-                onJumpToSection={onJumpToSection}
-              />
-            </NavbarNav>
-          </NavbarContent>
-        </Navbar>
+            <PlaygroundResponsiveNavMenu ariaLabel="Primary" title="Docs">
+              <NavSection
+                value="guides"
+                title="Guides"
+                description="Quickstart and 4-edge architecture."
+              >
+                <NavLink href="#hero">Quickstart</NavLink>
+                <NavLink href="#features">4-Edge Architecture</NavLink>
+              </NavSection>
+              <NavLink href="#pricing">
+                <NavbarLabel>Pricing</NavbarLabel>
+              </NavLink>
+            </PlaygroundResponsiveNavMenu>
+          </>
+        ),
+      })
 
+    case "toggleable-edge-switcher":
+      return (
+        <Scenario6Scene
+          activeSection={activeSection}
+          onJumpToSection={onJumpToSection}
+          renderShell={renderShell}
+        />
+      )
+
+    case "anchored-rail-modes":
+      return (
+        <Scenario8Scene
+          activeSection={activeSection}
+          onJumpToSection={onJumpToSection}
+          renderShell={renderShell}
+        />
+      )
+
+    case "dual-cross-bar-handle":
+      return (
         <NavbarProvider
-          edge="bottom"
-          preset="floating-pill"
-          behavior="toggleable"
-          itemDisplay={{ base: "icon", sm: "stacked" }}
-          defaultOpen
-          handle={dualBottomHandle}
-          landmark="navigation"
+          edge="top"
+          preset="solid"
+          itemDisplay={{ base: "icon", md: "icon-label" }}
+          landmark="banner"
           landmarks={landmarks}
         >
-          <NavbarLayout>
-            <Navbar
-              aria-label="Quick dock"
-              data-testid="scenario-dual-bottom-navbar"
-            >
-              <NavbarCommitProbe counter={navbarCounter} />
-              <NavbarContent>
-                <NavbarNav>
-                  <PlaygroundNavList
-                    activeSection={activeSection}
-                    onJumpToSection={onJumpToSection}
-                  />
-                </NavbarNav>
-                <NavbarActions>
-                  <NavbarClose aria-label="Close quick dock">
-                    <XIcon aria-hidden="true" />
-                  </NavbarClose>
-                </NavbarActions>
-              </NavbarContent>
-            </Navbar>
-            {renderInset({
-              headerSlot: SCENARIO_11_HEADER_SLOT,
-            })}
-          </NavbarLayout>
-          {dockSlot}
-        </NavbarProvider>
-      </NavbarProvider>
-    )
-  }
+          <Navbar data-testid="scenario-dual-top-navbar">
+            <NavbarContent>
+              <NavbarBrand>
+                <CompassIcon aria-hidden="true" />
+                <NavbarLabel>shadcn-extended</NavbarLabel>
+              </NavbarBrand>
+              <NavbarTrigger
+                handle={dualBottomHandle}
+                data-testid="scenario-dual-cross-trigger"
+                render={<Button type="button" variant="outline" size="sm" />}
+              >
+                <MenuIcon aria-hidden="true" data-icon="inline-start" />
+                Quick Dock
+              </NavbarTrigger>
+              <NavbarNav aria-label="Primary">
+                <PlaygroundNavList
+                  activeSection={activeSection}
+                  onJumpToSection={onJumpToSection}
+                />
+              </NavbarNav>
+            </NavbarContent>
+          </Navbar>
 
-  const sidebarVariant =
-    scenarioId === "13" || scenarioId === "14" ? scenarioId : "12"
-  return (
-    <SidebarProvider>
-      <AppStockSidebar
-        activeSection={activeSection}
-        onJumpToSection={onJumpToSection}
-      />
-      <StockSidebarCompositionBody
-        variant={sidebarVariant}
-        mobileHandle={sidebarMobileHandle}
-        scene={props}
-        renderInset={renderInset}
-      />
-    </SidebarProvider>
-  )
+          <NavbarProvider
+            edge="bottom"
+            preset="floating-pill"
+            behavior="toggleable"
+            itemDisplay={{ base: "icon", sm: "stacked" }}
+            defaultOpen
+            handle={dualBottomHandle}
+            landmark="navigation"
+            landmarks={landmarks}
+          >
+            <NavbarLayout>
+              <Navbar
+                aria-label="Quick dock"
+                data-testid="scenario-dual-bottom-navbar"
+              >
+                <NavbarCommitProbe counter={navbarCounter} />
+                <NavbarContent>
+                  <NavbarNav>
+                    <PlaygroundNavList
+                      activeSection={activeSection}
+                      onJumpToSection={onJumpToSection}
+                    />
+                  </NavbarNav>
+                  <NavbarActions>
+                    <NavbarClose aria-label="Close quick dock">
+                      <XIcon aria-hidden="true" />
+                    </NavbarClose>
+                  </NavbarActions>
+                </NavbarContent>
+              </Navbar>
+              {renderInset({
+                headerSlot: SCENARIO_11_HEADER_SLOT,
+              })}
+            </NavbarLayout>
+            {dockSlot}
+          </NavbarProvider>
+        </NavbarProvider>
+      )
+
+    case "stock-sidebar-bottom":
+    case "stock-sidebar-more-sheet":
+    case "stock-sidebar-toggleable": {
+      const variant =
+        scenario.sceneKey === "stock-sidebar-more-sheet"
+          ? "more-sheet"
+          : scenario.sceneKey === "stock-sidebar-toggleable"
+            ? "toggleable"
+            : "bottom"
+      return (
+        <SidebarProvider>
+          <AppStockSidebar
+            activeSection={activeSection}
+            onJumpToSection={onJumpToSection}
+          />
+          <StockSidebarCompositionBody
+            variant={variant}
+            mobileHandle={sidebarMobileHandle}
+            scene={props}
+            renderInset={renderInset}
+          />
+        </SidebarProvider>
+      )
+    }
+
+    default: {
+      const _exhaustive: never = scenario.sceneKey
+      return _exhaustive
+    }
+  }
 }
