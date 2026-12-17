@@ -3,7 +3,6 @@ import path from "node:path"
 import { describe, expect, it } from "vitest"
 
 import { loadOverlayManifests } from "../../../setup/registry-test-helpers"
-import { validateSplitSurfaceCssGovernance } from "../../../../scripts/lib/css-invariants-surfaces.mjs"
 import {
   collectManifestCssSelectors,
   countCssSelectorOccurrences,
@@ -14,7 +13,10 @@ import {
   indexStylesheetRules,
   verifyStylesheetRule,
 } from "../../../../scripts/lib/css-syntax.mjs"
-import { validateManifestCssMirrorSync } from "../../../../scripts/lib/governance-invariants.mjs"
+import {
+  validateManifestCssMirrorSync,
+  validateSplitSurfaceCssGovernance,
+} from "../../../../scripts/lib/governance-invariants.mjs"
 import { ROOT_DIR } from "../../../../scripts/lib/registry-scan.mjs"
 import { validateInstalledConsumerCss } from "../../../../scripts/lib/verify-cli-fixtures.mjs"
 
@@ -35,6 +37,12 @@ describe("css-syntax — ADR-0030 boundary", () => {
       "utf8",
     )
     expect(astInspectorSource).not.toMatch(/from\s+["']\.\/css-syntax\.mjs["']/)
+
+    const runnerSource = fs.readFileSync(
+      path.join(ROOT_DIR, "scripts/check-registry-invariants.mjs"),
+      "utf8",
+    )
+    expect(runnerSource).not.toMatch(/^\s*export\s*\{/m)
   })
 })
 

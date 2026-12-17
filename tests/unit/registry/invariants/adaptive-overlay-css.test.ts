@@ -9,10 +9,8 @@ import {
   discoverManifestPaths,
 } from "../../../../scripts/build-registry.mjs"
 import {
-  validateCoreManifestPurity,
   validateManifestDependencySync,
   validateManifestItemMetadata,
-  validateSplitSurfaceCssGovernance,
 } from "../../../../scripts/check-registry-invariants.mjs"
 import {
   ALL_CAPABILITY_ISOLATION_RULES,
@@ -20,7 +18,11 @@ import {
   TIER1_CAPABILITY_ISOLATION_RULES,
   validateCapabilityIsolation,
 } from "../../../../scripts/lib/capability-isolation.mjs"
-import { validateManifestCssMirrorSync } from "../../../../scripts/lib/governance-invariants.mjs"
+import { validateCoreManifestPurity } from "../../../../scripts/lib/core-purity-invariants.mjs"
+import {
+  validateManifestCssMirrorSync,
+  validateSplitSurfaceCssGovernance,
+} from "../../../../scripts/lib/governance-invariants.mjs"
 import { renderRootLlmsTxt } from "../../../../scripts/lib/llms-catalog.mjs"
 import { ROOT_DIR } from "../../../../scripts/lib/registry-scan.mjs"
 

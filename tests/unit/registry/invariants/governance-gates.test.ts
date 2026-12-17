@@ -4,17 +4,24 @@ import { describe, expect, it } from "vitest"
 import { resolveLexicalBindings } from "../../../../scripts/lib/ast-inspector.mjs"
 import { validateCoreTargetAgnosticPurity } from "../../../../scripts/lib/core-purity-invariants.mjs"
 import {
+  validateBarAndIndicatorCssInvariants,
   validateNoBaseUiDataSelectedVariant,
+  validateNoMergePropsUndefinedKeys,
+  validateNoOverlayShellDataSlotOverride,
   validateOverflowClearance,
+  validatePickerZoneNoInsetOverride,
+  validateVerticalSeparatorAlignment,
 } from "../../../../scripts/lib/css-invariants.mjs"
 import {
+  createSourceInspectionContext,
+  validateDateTimePurity,
   validateNoAsNever,
   validateNoDirectMatchMedia,
   validateNoStaticJsxInspection,
   validateNoTestId,
   validateRscBoundaryPurity,
   validateStockFirstZeroRestyle,
-  validateDateTimePurity,
+  validateTemporalImports,
 } from "../../../../scripts/lib/governance-invariants.mjs"
 import {
   parseWithParents,
@@ -1154,5 +1161,237 @@ describe("Gate 3 — [stock-first-zero-restyle]", () => {
         "registry/shadcn/ui/controls/value-as-const.ts",
       ),
     ).toHaveLength(1)
+  })
+})
+
+describe("Unified lexical API usage tracking", () => {
+  it("tracks destructured-vs-invoked bindings per property path across RSC, static JSX, and matchMedia without suppressing uninvoked siblings", () => {
+    // 1. Static JSX: calling one destructured sibling must NOT suppress an uninvoked sibling in the same declaration,
+    // computed-key helper calls are caught, and chained destructuring through as/satisfies emits call errors without duplicates.
+    const jsxSiblingAndComputed = `
+      import * as R from "react"
+      const HELPER_KEY = "containsElementOfType" as const
+      export function BadSiblings(props: { children: unknown; helpers: Record<string, (c: unknown) => unknown> }) {
+        const { map, forEach } = React.Children
+        const { Children: C } = R as typeof R
+        const { toArray: ta } = C satisfies typeof R.Children
+        void forEach
+        return [
+          map(props.children, (x: unknown) => x),
+          ta(props.children),
+          ta(props.children),
+          props.helpers[HELPER_KEY](props.children),
+        ]
+      }
+      export function SafeShadowed(
+        HELPER_KEY: string,
+        React: { Children: { map: (c: unknown, fn: (x: unknown) => unknown) => unknown; forEach: (c: unknown, fn: (x: unknown) => unknown) => unknown } },
+        helpers: Record<string, (c: unknown) => unknown>,
+      ) {
+        const { map, forEach } = React.Children
+        void forEach
+        return [map(null, (x) => x), helpers[HELPER_KEY](null)]
+      }
+    `
+    const jsxErrors = validateNoStaticJsxInspection(
+      jsxSiblingAndComputed,
+      "registry/shadcn/ui/overlays/sibling-children.tsx",
+    )
+    // Expect 5 errors: map() call, uninvoked forEach destructuring, 2× ta() calls (no duplicate C/ta destructuring errors), helpers[HELPER_KEY]() call
+    expect(jsxErrors).toHaveLength(5)
+    expect(
+      jsxErrors.filter((e) => e.includes('destructured "Children.forEach"')),
+    ).toHaveLength(1)
+    expect(
+      jsxErrors.filter((e) => e.includes('call "Children.toArray()"')),
+    ).toHaveLength(2)
+    expect(
+      jsxErrors.filter((e) => e.includes('call "containsElementOfType()"')),
+    ).toHaveLength(1)
+
+    // 2. Direct matchMedia: calling one destructured matchMedia must NOT suppress a nested uninvoked sibling in the same declaration.
+    const mmSibling = `
+      export function BadMm() {
+        const { matchMedia: mm1, self: { matchMedia: mm2 } } = window as typeof window
+        void mm2
+        mm1("(min-width: 768px)")
+        mm1("(hover: hover)")
+      }
+      export function SafeMm(window: { matchMedia: (q: string) => unknown; self: { matchMedia: (q: string) => unknown } }) {
+        const { matchMedia: mm1, self: { matchMedia: mm2 } } = window
+        void mm2
+        mm1("(min-width: 768px)")
+      }
+    `
+    const mmErrors = validateNoDirectMatchMedia(
+      mmSibling,
+      "registry/core/hooks/use-sibling-mm.ts",
+    )
+    // Expect 3 errors: 2× mm1() calls + 1 uninvoked mm2 destructuring
+    expect(mmErrors).toHaveLength(3)
+    expect(mmErrors.filter((e) => e.includes("Destructuring"))).toHaveLength(1)
+    expect(mmErrors.filter((e) => e.includes('Direct "mm1()"'))).toHaveLength(2)
+
+    // 3. RSC boundary purity: same per-path behavior for destructured client hooks.
+    const rscSibling = `
+      import * as React from "react"
+      export function useBad() {
+        const { useState, useEffect } = React as typeof React
+        void useEffect
+        return [useState(0), useState(1)]
+      }
+      export function safeShadow(React: { useState: (n: number) => number; useEffect: () => void }) {
+        const { useState, useEffect } = React
+        void useEffect
+        return useState(0)
+      }
+    `
+    const rscErrors = validateRscBoundaryPurity([
+      {
+        relPath: "registry/core/lib/sibling-rsc.ts",
+        source: rscSibling,
+      },
+    ])
+    // Expect 3 errors: 2× useState() calls + 1 uninvoked React.useEffect destructuring
+    expect(rscErrors).toHaveLength(3)
+    expect(
+      rscErrors.filter((e) =>
+        e.includes('destructures client React API "React.useEffect"'),
+      ),
+    ).toHaveLength(1)
+    expect(
+      rscErrors.filter((e) =>
+        e.includes('calls client React API "useState()"'),
+      ),
+    ).toHaveLength(2)
+  })
+})
+
+describe("Shared per-file SourceInspectionContext pipeline", () => {
+  it("runs all per-file validators with a single full-AST walk, cached imports, and identical diagnostics to standalone calls", () => {
+    const relPath = "registry/shadcn/ui/navigation/navbar/sample-bar.tsx"
+    const source = `
+      import * as React from "react"
+      import { mergeProps } from "@base-ui/react/merge-props"
+      export function Sample({ style }: { style?: React.CSSProperties }) {
+        const [count] = React.useState(0)
+        const mm = window.matchMedia("(min-width: 768px)")
+        const kids = React.Children.toArray(null)
+        const merged = mergeProps({ style })
+        const badCast = count as never
+        return (
+          <div className="overflow-y-auto data-selected:bg-primary transition-all scaleX(1.2)" data-testid="bad">
+            <button type="button">{String(badCast)}{String(mm)}{String(kids)}{String(merged)}</button>
+            <DialogContent data-slot="custom" />
+            <Separator orientation="vertical" className="h-4" />
+            <PickerFooter className="pb-[env(safe-area-inset-bottom)]" />
+          </div>
+        )
+      }
+    `
+    const barIndicatorFiles = new Set([relPath])
+
+    function countRootAstWalks(sourceFile: ts.SourceFile) {
+      const originalEof = sourceFile.endOfFileToken
+      let count = 0
+      Object.defineProperty(sourceFile, "endOfFileToken", {
+        configurable: true,
+        get() {
+          count += 1
+          return originalEof
+        },
+      })
+      return () => count
+    }
+
+    const ctx = createSourceInspectionContext(source, relPath)
+    const getRootWalkCount = countRootAstWalks(ctx.sourceFile)
+    const ctxResults = {
+      dateTime: validateDateTimePurity(ctx),
+      temporal: validateTemporalImports(ctx),
+      corePurity: validateCoreTargetAgnosticPurity(ctx),
+      stockFirst: validateStockFirstZeroRestyle(ctx),
+      dataSelected: validateNoBaseUiDataSelectedVariant(ctx),
+      overlaySlot: validateNoOverlayShellDataSlotOverride(ctx),
+      separator: validateVerticalSeparatorAlignment(ctx),
+      overflow: validateOverflowClearance(ctx),
+      barCss: validateBarAndIndicatorCssInvariants(ctx, {
+        barIndicatorFiles,
+      }),
+      staticJsx: validateNoStaticJsxInspection(ctx),
+      pickerInset: validatePickerZoneNoInsetOverride(ctx),
+      matchMedia: validateNoDirectMatchMedia(ctx),
+      asNever: validateNoAsNever(ctx),
+      testId: validateNoTestId(ctx),
+      mergeProps: validateNoMergePropsUndefinedKeys(ctx),
+      rsc: validateRscBoundaryPurity([ctx]),
+    }
+
+    // All 16 per-file validators share exactly 1 full-AST traversal of ctx.sourceFile
+    expect(getRootWalkCount()).toBe(1)
+    // Negative control: one extra ts.forEachChild(sourceFile) increments the counter by 1
+    ts.forEachChild(ctx.sourceFile, () => undefined)
+    expect(getRootWalkCount()).toBe(2)
+
+    expect(ctx.imports).toBe(ctx.imports)
+    expect(ctx.sites.map((s) => s.specifier)).toEqual([
+      "react",
+      "@base-ui/react/merge-props",
+    ])
+
+    expect(ctxResults).toEqual({
+      dateTime: validateDateTimePurity(source, relPath),
+      temporal: validateTemporalImports(source, relPath),
+      corePurity: validateCoreTargetAgnosticPurity(source, relPath),
+      stockFirst: validateStockFirstZeroRestyle(source, relPath),
+      dataSelected: validateNoBaseUiDataSelectedVariant(source, relPath),
+      overlaySlot: validateNoOverlayShellDataSlotOverride(source, relPath),
+      separator: validateVerticalSeparatorAlignment(source, relPath),
+      overflow: validateOverflowClearance(source, relPath),
+      barCss: validateBarAndIndicatorCssInvariants(source, relPath, {
+        barIndicatorFiles,
+      }),
+      staticJsx: validateNoStaticJsxInspection(source, relPath),
+      pickerInset: validatePickerZoneNoInsetOverride(source, relPath),
+      matchMedia: validateNoDirectMatchMedia(source, relPath),
+      asNever: validateNoAsNever(source, relPath),
+      testId: validateNoTestId(source, relPath),
+      mergeProps: validateNoMergePropsUndefinedKeys(source, relPath),
+      rsc: validateRscBoundaryPurity([{ relPath, source }]),
+    })
+
+    // Ensure the fixture actually exercised violations across rules (non-vacuous)
+    expect(ctxResults.stockFirst.length).toBeGreaterThan(0)
+    expect(ctxResults.dataSelected.length).toBeGreaterThan(0)
+    expect(ctxResults.overlaySlot.length).toBeGreaterThan(0)
+    expect(ctxResults.separator.length).toBeGreaterThan(0)
+    expect(ctxResults.overflow.length).toBeGreaterThan(0)
+    expect(ctxResults.barCss).toHaveLength(2)
+    expect(ctxResults.staticJsx.length).toBeGreaterThan(0)
+    expect(ctxResults.pickerInset.length).toBeGreaterThan(0)
+    expect(ctxResults.matchMedia.length).toBeGreaterThan(0)
+    expect(ctxResults.asNever.length).toBeGreaterThan(0)
+    expect(ctxResults.testId.length).toBeGreaterThan(0)
+    expect(ctxResults.mergeProps.length).toBeGreaterThan(0)
+    expect(ctxResults.rsc.length).toBeGreaterThan(0)
+
+    // Core file also runs through SourceInspectionContext with 1 root AST walk and parity with standalone call
+    const coreRel = "registry/core/lib/sample-core.ts"
+    const coreSource = `
+      import { Button } from "@/components/ui/button"
+      export const BAD = "bg-primary text-sm"
+      export function run(el: HTMLElement) {
+        el.style.setProperty("--color-brand", "red")
+        return Button
+      }
+    `
+    const coreCtx = createSourceInspectionContext(coreSource, coreRel)
+    const getCoreWalkCount = countRootAstWalks(coreCtx.sourceFile)
+    const coreErrors = validateCoreTargetAgnosticPurity(coreCtx)
+    expect(getCoreWalkCount()).toBe(1)
+    expect(coreErrors).toEqual(
+      validateCoreTargetAgnosticPurity(coreSource, coreRel),
+    )
+    expect(coreErrors).toHaveLength(3)
   })
 })

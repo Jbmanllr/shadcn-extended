@@ -3,12 +3,12 @@ import fs from "node:fs"
 import path from "node:path"
 import { describe, expect, it } from "vitest"
 
+import { validateRegistryJsonFreshness } from "../../../../scripts/build-registry.mjs"
 import {
   discoverWorkspacePackageJsonPaths,
   validateWorkspaceConsumers,
   validateLayerImport,
   validateLockfileForbiddenPackages,
-  validateRegistryJsonFreshness,
   validateWorkspaceManifests,
 } from "../../../../scripts/check-registry-invariants.mjs"
 import {
