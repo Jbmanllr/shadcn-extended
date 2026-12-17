@@ -48,8 +48,10 @@ const ITEMS = createFacetItems([
 ])
 
 afterEach(() => {
-  vi.useRealTimers()
+  // Unstub globals before restoring real timers so stubs created after
+  // vi.useFakeTimers() do not restore a dead fake requestAnimationFrame.
   vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
 
 describe("FacetedFilter core & trigger hardening (Slice 4A)", () => {

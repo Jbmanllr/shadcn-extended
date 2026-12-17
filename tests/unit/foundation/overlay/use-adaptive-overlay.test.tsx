@@ -825,13 +825,34 @@ describe("useAdaptiveOverlay", () => {
   })
 
   it("defers live Surface Swaps for composition, gesture, embed, and popup until interaction settles through content props", async () => {
+    let nextFrameId = 1
+    const pendingFrames = new Map<number, FrameRequestCallback>()
+    const rafSpy = vi
+      .spyOn(window, "requestAnimationFrame")
+      .mockImplementation((callback) => {
+        const id = nextFrameId++
+        pendingFrames.set(id, callback)
+        return id
+      })
+    const cafSpy = vi
+      .spyOn(window, "cancelAnimationFrame")
+      .mockImplementation((id) => {
+        pendingFrames.delete(id)
+      })
+    onTestFinished(() => {
+      rafSpy.mockRestore()
+      cafSpy.mockRestore()
+    })
     const flushFrame = () =>
-      act(
-        () =>
-          new Promise<void>((resolve) => {
-            window.requestAnimationFrame(() => resolve())
-          }),
-      )
+      act(async () => {
+        // Let jsdom MutationObserver microtasks queue the retry rAF first.
+        await Promise.resolve()
+        const callbacks = [...pendingFrames.values()]
+        pendingFrames.clear()
+        for (const callback of callbacks) {
+          callback(16)
+        }
+      })
 
     const contentEl = document.body.appendChild(document.createElement("div"))
     onTestFinished(() => contentEl.remove())
