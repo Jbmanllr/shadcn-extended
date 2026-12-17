@@ -388,8 +388,13 @@ function resolveAbsoluteUrl(value: string, siteUrl: string): string {
   return `${normalizeOrigin(siteUrl)}${normalized}`
 }
 
-function isDocsPath(normalizedPath: string): boolean {
-  return normalizedPath === "/docs" || normalizedPath.startsWith("/docs/")
+function hasCompanionMarkdownPath(normalizedPath: string): boolean {
+  return (
+    normalizedPath === "/docs" ||
+    normalizedPath.startsWith("/docs/") ||
+    normalizedPath === "/recipes" ||
+    normalizedPath.startsWith("/recipes/")
+  )
 }
 
 function isPreviewPath(normalizedPath: string): boolean {
@@ -434,10 +439,11 @@ export function buildPageMeta(input: BuildPageMetaInput): MetaDescriptor[] {
   if (!suppressCanonical) {
     descriptors.push({ tagName: "link", rel: "canonical", href: canonical })
 
-    if (isDocsPath(normalizedPath) || input.markdownAlternatePath) {
-      const mdPath =
-        input.markdownAlternatePath ??
-        (normalizedPath === "/docs" ? "/docs.md" : `${normalizedPath}.md`)
+    if (
+      hasCompanionMarkdownPath(normalizedPath) ||
+      input.markdownAlternatePath
+    ) {
+      const mdPath = input.markdownAlternatePath ?? `${normalizedPath}.md`
       descriptors.push({
         tagName: "link",
         rel: "alternate",

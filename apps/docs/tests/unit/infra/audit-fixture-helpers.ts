@@ -336,6 +336,11 @@ export function createValidStaticClientFixture(
     "docs/components/adaptive-dialog.md",
     "# Adaptive Dialog\n\nUsage docs. See [repository](https://github.com/Jbmanllr/shadcn-extended/blob/main/README.md).\n",
   )
+  write("recipes.md", "# Recipes\n\nRunnable adaptive component recipes.\n")
+  write(
+    "recipes/edit-profile.md",
+    "# Edit a profile\n\nCopyable Dialog/Sheet/Drawer recipe.\n",
+  )
 
   const png = buildRealValidPng()
   write("og/index.png", png)
@@ -344,6 +349,8 @@ export function createValidStaticClientFixture(
   write("og/docs/components/adaptive-dialog.png", png)
   write("og/playgrounds.png", png)
   write("og/playgrounds/navbar.png", png)
+  write("og/recipes.png", png)
+  write("og/recipes/edit-profile.png", png)
 
   write(
     "index.html",
@@ -408,6 +415,28 @@ export function createValidStaticClientFixture(
     }),
   )
   write(
+    "recipes/index.html",
+    buildHtmlDocument({
+      title: "Recipes",
+      robots: robotsContent,
+      canonical: `${siteUrl}/recipes`,
+      markdownAlternate: `${siteUrl}/recipes.md`,
+      ogImage: `${siteUrl}/og/recipes.png`,
+      jsonLdTypes: ["CollectionPage", "BreadcrumbList"],
+    }),
+  )
+  write(
+    "recipes/edit-profile/index.html",
+    buildHtmlDocument({
+      title: "Edit a profile",
+      robots: robotsContent,
+      canonical: `${siteUrl}/recipes/edit-profile`,
+      markdownAlternate: `${siteUrl}/recipes/edit-profile.md`,
+      ogImage: `${siteUrl}/og/recipes/edit-profile.png`,
+      jsonLdTypes: ["TechArticle", "BreadcrumbList"],
+    }),
+  )
+  write(
     "preview/adaptive-dialog-demo/index.html",
     buildHtmlDocument({
       title: "Adaptive Dialog Preview",
@@ -430,6 +459,8 @@ export function createValidStaticClientFixture(
     `${siteUrl}/docs/components/adaptive-dialog`,
     `${siteUrl}/playgrounds`,
     `${siteUrl}/playgrounds/navbar`,
+    `${siteUrl}/recipes`,
+    `${siteUrl}/recipes/edit-profile`,
   ]
   write(
     "sitemap.xml",

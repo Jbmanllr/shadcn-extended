@@ -1,6 +1,6 @@
 import fs from "node:fs"
 import path from "node:path"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { auditStaticBuild } from "../../scripts/audit-static-build.mjs"
 import { recipeHref, recipes } from "../../src/lib/catalog/recipes"
@@ -24,8 +24,8 @@ describe("audit-static-build", () => {
 
     expect(result.errors).toEqual([])
     expect(result.ok).toBe(true)
-    expect(result.stats.ogCount).toBe(6)
-    expect(result.stats.sitemapUrls).toBe(6)
+    expect(result.stats.ogCount).toBe(8)
+    expect(result.stats.sitemapUrls).toBe(8)
   })
 
   it("requires nonempty loader data paired with the HTML of each recipe detail", () => {
@@ -38,12 +38,13 @@ describe("audit-static-build", () => {
         expectedRoutes,
         env: { SITE_ENV: "production", SITE_URL: siteUrl },
       })
-    fs.mkdirSync(path.join(clientDir, "og/recipes"))
+    fs.mkdirSync(path.join(clientDir, "og/recipes"), { recursive: true })
     const png = buildRealValidPng()
     for (const route of expectedRoutes) {
       const file = path.join(clientDir, route)
       fs.mkdirSync(file, { recursive: true })
       fs.writeFileSync(file + ".data", "loader data")
+      fs.writeFileSync(file + ".md", `# ${route}\n`)
       fs.writeFileSync(path.join(clientDir, "og", route + ".png"), png)
       fs.writeFileSync(
         path.join(file, "index.html"),
@@ -51,18 +52,23 @@ describe("audit-static-build", () => {
           title: route,
           robots: "index, follow",
           canonical: siteUrl + route,
+          markdownAlternate: siteUrl + route + ".md",
           ogImage: siteUrl + "/og" + route + ".png",
           jsonLdTypes: ["TechArticle", "BreadcrumbList"],
         }),
       )
     }
     const sitemap = path.join(clientDir, "sitemap.xml")
+    const existingSitemap = fs.readFileSync(sitemap, "utf8")
     const urls = expectedRoutes
+      .filter(
+        (route) => !existingSitemap.includes(`<loc>${siteUrl}${route}</loc>`),
+      )
       .map((route) => `<url><loc>${siteUrl}${route}</loc></url>`)
       .join("")
     fs.writeFileSync(
       sitemap,
-      fs.readFileSync(sitemap, "utf8").replace("</urlset>", urls + "</urlset>"),
+      existingSitemap.replace("</urlset>", urls + "</urlset>"),
     )
     expect(audit().errors).toEqual([])
 
@@ -936,5 +942,265 @@ describe("audit-static-build", () => {
     expect(
       failResult.errors.some((e) => e.includes('non-empty "css" object')),
     ).toBe(true)
+  })
+
+  it("enforces /recipes and /recipes/* companion markdown, alternate links, and required JSON-LD", () => {
+    const siteUrl = "https://shadcn-extended.dev"
+    const env = { SITE_ENV: "production", SITE_URL: siteUrl } as const
+
+    // 1. Missing /recipes.md and /recipes/edit-profile.md
+    const missingMdDir = createValidStaticClientFixture(siteUrl)
+    fs.rmSync(path.join(missingMdDir, "recipes.md"))
+    fs.rmSync(path.join(missingMdDir, "recipes", "edit-profile.md"))
+    const missingMdRes = auditStaticBuild({ clientDir: missingMdDir, env })
+    expect(missingMdRes.ok).toBe(false)
+    expect(missingMdRes.errors).toContain(
+      "Recipes index route /recipes missing companion /recipes.md",
+    )
+    expect(missingMdRes.errors).toContain(
+      "Recipe route /recipes/edit-profile missing companion /recipes/edit-profile.md",
+    )
+
+    // 2. Missing rel="alternate" type="text/markdown" on /recipes and /recipes/edit-profile
+    const missingAltDir = createValidStaticClientFixture(siteUrl)
+    fs.writeFileSync(
+      path.join(missingAltDir, "recipes", "index.html"),
+      buildHtmlDocument({
+        title: "Recipes",
+        robots: "index, follow",
+        canonical: `${siteUrl}/recipes`,
+        ogImage: `${siteUrl}/og/recipes.png`,
+        jsonLdTypes: ["CollectionPage", "BreadcrumbList"],
+      }),
+    )
+    fs.writeFileSync(
+      path.join(missingAltDir, "recipes", "edit-profile", "index.html"),
+      buildHtmlDocument({
+        title: "Edit a profile",
+        robots: "index, follow",
+        canonical: `${siteUrl}/recipes/edit-profile`,
+        ogImage: `${siteUrl}/og/recipes/edit-profile.png`,
+        jsonLdTypes: ["TechArticle", "BreadcrumbList"],
+      }),
+    )
+    const missingAltRes = auditStaticBuild({ clientDir: missingAltDir, env })
+    expect(missingAltRes.ok).toBe(false)
+    expect(
+      missingAltRes.errors.some(
+        (e) =>
+          e.includes("Recipes index route /recipes") &&
+          e.includes("alternate markdown link mismatch"),
+      ),
+    ).toBe(true)
+    expect(
+      missingAltRes.errors.some(
+        (e) =>
+          e.includes("Recipe route /recipes/edit-profile") &&
+          e.includes("alternate markdown link mismatch"),
+      ),
+    ).toBe(true)
+
+    // 3. Missing required JSON-LD on /recipes and /recipes/edit-profile
+    const missingJsonLdDir = createValidStaticClientFixture(siteUrl)
+    fs.writeFileSync(
+      path.join(missingJsonLdDir, "recipes", "index.html"),
+      buildHtmlDocument({
+        title: "Recipes",
+        robots: "index, follow",
+        canonical: `${siteUrl}/recipes`,
+        markdownAlternate: `${siteUrl}/recipes.md`,
+        ogImage: `${siteUrl}/og/recipes.png`,
+        jsonLdTypes: ["WebSite"],
+      }),
+    )
+    fs.writeFileSync(
+      path.join(missingJsonLdDir, "recipes", "edit-profile", "index.html"),
+      buildHtmlDocument({
+        title: "Edit a profile",
+        robots: "index, follow",
+        canonical: `${siteUrl}/recipes/edit-profile`,
+        markdownAlternate: `${siteUrl}/recipes/edit-profile.md`,
+        ogImage: `${siteUrl}/og/recipes/edit-profile.png`,
+        jsonLdTypes: ["WebSite"],
+      }),
+    )
+    const missingJsonLdRes = auditStaticBuild({
+      clientDir: missingJsonLdDir,
+      env,
+    })
+    expect(missingJsonLdRes.ok).toBe(false)
+    expect(missingJsonLdRes.errors).toContain(
+      "Recipes index route /recipes missing CollectionPage/BreadcrumbList JSON-LD",
+    )
+    expect(missingJsonLdRes.errors).toContain(
+      "Recipe route /recipes/edit-profile missing TechArticle/BreadcrumbList JSON-LD",
+    )
+  })
+
+  it("fails loudly when an emitted public route matches no declared route-family publication contract", () => {
+    const siteUrl = "https://shadcn-extended.dev"
+    const clientDir = createValidStaticClientFixture(siteUrl)
+    const png = buildRealValidPng()
+
+    for (const route of ["/mystery", "/components/unexpected"]) {
+      const htmlDir = path.join(clientDir, route.slice(1))
+      const ogFile = path.join(clientDir, "og", `${route.slice(1)}.png`)
+      fs.mkdirSync(htmlDir, { recursive: true })
+      fs.mkdirSync(path.dirname(ogFile), { recursive: true })
+      fs.writeFileSync(ogFile, png)
+      fs.writeFileSync(
+        path.join(htmlDir, "index.html"),
+        buildHtmlDocument({
+          title: route,
+          robots: "index, follow",
+          canonical: `${siteUrl}${route}`,
+          ogImage: `${siteUrl}/og${route}.png`,
+          jsonLdTypes: ["WebSite"],
+        }),
+      )
+    }
+    const sitemapPath = path.join(clientDir, "sitemap.xml")
+    const extraLocs = ["/mystery", "/components/unexpected"]
+      .map((route) => `  <url><loc>${siteUrl}${route}</loc></url>`)
+      .join("\n")
+    fs.writeFileSync(
+      sitemapPath,
+      fs
+        .readFileSync(sitemapPath, "utf8")
+        .replace("</urlset>", `${extraLocs}\n</urlset>`),
+    )
+
+    const result = auditStaticBuild({
+      clientDir,
+      env: { SITE_ENV: "production", SITE_URL: siteUrl },
+    })
+    expect(result.ok).toBe(false)
+    expect(result.errors).toContain(
+      "Route /mystery does not match any declared public route-family publication contract",
+    )
+    expect(result.errors).toContain(
+      "Route /components/unexpected does not match any declared public route-family publication contract",
+    )
+  })
+
+  it("reads each built file from disk at most once across all audit passes via the indexed build snapshot", () => {
+    const siteUrl = "https://shadcn-extended.dev"
+    const clientDir = createValidStaticClientFixture(siteUrl)
+    const assetsDir = path.join(clientDir, "assets")
+    fs.mkdirSync(assetsDir, { recursive: true })
+    fs.writeFileSync(
+      path.join(assetsDir, "app-shared.css"),
+      ":root { --color-brand: #111; }\n.hero { color: var(--color-brand); }\n",
+    )
+    fs.writeFileSync(
+      path.join(assetsDir, "entry-shared.js"),
+      'import { helper } from "./util-shared.js"; helper();',
+    )
+    fs.writeFileSync(
+      path.join(assetsDir, "util-shared.js"),
+      'export function helper() { return "ok"; }',
+    )
+    for (const [rel, canonical, og, title, jsonLd] of [
+      [
+        "index.html",
+        `${siteUrl}/`,
+        `${siteUrl}/og/index.png`,
+        "shadcn-extended",
+        ["WebSite", "SoftwareSourceCode"],
+      ],
+      [
+        "components/index.html",
+        `${siteUrl}/components`,
+        `${siteUrl}/og/components.png`,
+        "Components",
+        ["CollectionPage", "BreadcrumbList"],
+      ],
+      [
+        "playgrounds/index.html",
+        `${siteUrl}/playgrounds`,
+        `${siteUrl}/og/playgrounds.png`,
+        "Playgrounds",
+        ["WebApplication", "BreadcrumbList"],
+      ],
+    ] as const) {
+      fs.writeFileSync(
+        path.join(clientDir, rel),
+        buildHtmlDocument({
+          title,
+          robots: "index, follow",
+          canonical,
+          ogImage: og,
+          jsonLdTypes: jsonLd,
+          stylesheets: ["/assets/app-shared.css"],
+          modulePreloads: ["/assets/util-shared.js"],
+          scripts: ["/assets/entry-shared.js"],
+        }),
+      )
+    }
+
+    const normalizedClientDir = path.resolve(clientDir)
+    const realReadFileSync = fs.readFileSync
+    const realExistsSync = fs.existsSync
+    const readCounts = new Map<string, number>()
+    const innerExistsChecks: string[] = []
+
+    const readSpy = vi
+      .spyOn(fs, "readFileSync")
+      .mockImplementation((filePath, ...rest) => {
+        const resolved = path.resolve(String(filePath))
+        if (resolved.startsWith(`${normalizedClientDir}${path.sep}`)) {
+          const relPosix = path
+            .relative(normalizedClientDir, resolved)
+            .split(path.sep)
+            .join("/")
+          readCounts.set(relPosix, (readCounts.get(relPosix) ?? 0) + 1)
+        }
+        return (
+          realReadFileSync as (
+            ...args: unknown[]
+          ) => ReturnType<typeof fs.readFileSync>
+        )(filePath, ...rest)
+      })
+    const existsSpy = vi
+      .spyOn(fs, "existsSync")
+      .mockImplementation((filePath) => {
+        const resolved = path.resolve(String(filePath))
+        if (resolved.startsWith(`${normalizedClientDir}${path.sep}`)) {
+          innerExistsChecks.push(resolved)
+        }
+        return realExistsSync(filePath)
+      })
+
+    try {
+      const result = auditStaticBuild({
+        clientDir,
+        env: { SITE_ENV: "production", SITE_URL: siteUrl },
+      })
+      expect(result.errors).toEqual([])
+      expect(result.ok).toBe(true)
+    } finally {
+      readSpy.mockRestore()
+      existsSpy.mockRestore()
+    }
+
+    expect(innerExistsChecks).toEqual([])
+    for (const relPosix of [
+      "index.html",
+      "components/index.html",
+      "playgrounds/index.html",
+      "recipes/index.html",
+      "recipes/edit-profile/index.html",
+      "registry.json",
+      "r/registry.json",
+      "assets/app-shared.css",
+      "assets/entry-shared.js",
+      "assets/util-shared.js",
+    ]) {
+      expect(readCounts.get(relPosix), `read count for ${relPosix}`).toBe(1)
+    }
+    const multiReads = [...readCounts.entries()].filter(
+      ([, count]) => count > 1,
+    )
+    expect(multiReads).toEqual([])
   })
 })
