@@ -9,6 +9,7 @@
     "input",
     "popover",
     "Jbmanllr/shadcn-extended/react-utils",
+    "Jbmanllr/shadcn-extended/render-element-id",
     "Jbmanllr/shadcn-extended/runtime-primitives",
     "Jbmanllr/shadcn-extended/temporal-segments"
   ],

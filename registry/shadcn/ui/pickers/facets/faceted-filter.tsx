@@ -103,10 +103,8 @@ import {
 } from "@/components/ui/popover"
 import { Separator } from "@/components/ui/separator"
 import { isImeComposingEvent } from "@/lib/dom-utils"
-import {
-  useIsomorphicLayoutEffect,
-  useSyncedRenderElementId,
-} from "@/lib/react-utils"
+import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
+import { useSyncedRenderElementId } from "@/lib/render-element-id"
 import {
   createFacetItems,
   flattenFacetVirtualRows,

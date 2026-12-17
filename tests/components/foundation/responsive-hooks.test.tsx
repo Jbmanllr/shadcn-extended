@@ -17,7 +17,7 @@ import {
   ResponsiveProvider,
   useResponsiveConfig,
 } from "@/components/ui/shadcn-extended/responsive-provider"
-import { useSyncedRenderElementId } from "@/lib/react-utils"
+import { useSyncedRenderElementId } from "@/lib/render-element-id"
 import {
   useHasAnyHover,
   useHasCoarsePointer,

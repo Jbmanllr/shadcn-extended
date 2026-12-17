@@ -206,7 +206,7 @@
       "name": "react-utils",
       "type": "registry:lib",
       "title": "React Ref & Layout Effect Utilities",
-      "description": "Zero-dependency React 19 ref, layout-effect, custom-render DOM ID sync, cancelable event, retained-session, and required-context utility module (mergeRefs, useMergedRefs, useIsomorphicLayoutEffect, getRenderElementId, useSyncedRenderElementId, useRequiredContext, createCancelableChangeDetails, scheduleDoubleAnimationFrame, useValueWhileOpen, RetainedBranch, useSessionProps, useRetainedSession).",
+      "description": "Zero-dependency React 19 ref, layout-effect, cancelable event, retained-session, and required-context utility module (mergeRefs, useMergedRefs, useIsomorphicLayoutEffect, useRequiredContext, createCancelableChangeDetails, scheduleDoubleAnimationFrame, useValueWhileOpen, RetainedBranch, useSessionProps, useRetainedSession).",
       "dependencies": [],
       "registryDependencies": [],
       "files": [
@@ -221,6 +221,32 @@
         "foundation"
       ],
       "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency foundational React utility library shared across overlays and pickers.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
+      "name": "render-element-id",
+      "type": "registry:lib",
+      "title": "Render Element ID Synchronization",
+      "description": "Custom Base UI render prop DOM ID synchronization utilities (getRenderElementId, useSyncedRenderElementId) that track mounted DOM id overrides without creating sticky feedback loops.",
+      "dependencies": [],
+      "registryDependencies": [
+        "Jbmanllr/shadcn-extended/react-utils"
+      ],
+      "files": [
+        {
+          "path": "registry/core/lib/runtime/render-element-id.ts",
+          "type": "registry:lib",
+          "target": "@lib/render-element-id.ts"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "foundation"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal runtime utility library shared by components supporting custom Base UI `render` DOM ID synchronization.",
       "meta": {
         "base": "base",
         "tier": 1
@@ -903,6 +929,7 @@
         "drawer",
         "Jbmanllr/shadcn-extended/drawer-keyboard-shell",
         "Jbmanllr/shadcn-extended/react-utils",
+        "Jbmanllr/shadcn-extended/render-element-id",
         "Jbmanllr/shadcn-extended/runtime-primitives"
       ],
       "css": {
@@ -1437,6 +1464,7 @@
         "Jbmanllr/shadcn-extended/extended-checkbox",
         "Jbmanllr/shadcn-extended/facet-items",
         "Jbmanllr/shadcn-extended/react-utils",
+        "Jbmanllr/shadcn-extended/render-element-id",
         "Jbmanllr/shadcn-extended/runtime-primitives"
       ],
       "files": [
@@ -2608,6 +2636,7 @@
         "badge",
         "Jbmanllr/shadcn-extended/dom-utils",
         "Jbmanllr/shadcn-extended/react-utils",
+        "Jbmanllr/shadcn-extended/render-element-id",
         "Jbmanllr/shadcn-extended/responsive-config",
         "Jbmanllr/shadcn-extended/responsive-engine",
         "Jbmanllr/shadcn-extended/runtime-primitives",
@@ -2864,6 +2893,7 @@
         "input",
         "popover",
         "Jbmanllr/shadcn-extended/react-utils",
+        "Jbmanllr/shadcn-extended/render-element-id",
         "Jbmanllr/shadcn-extended/runtime-primitives",
         "Jbmanllr/shadcn-extended/temporal-segments"
       ],
