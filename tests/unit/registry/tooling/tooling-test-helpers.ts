@@ -60,14 +60,12 @@ export function initTempGitRepo(repoDir: string): void {
 
 interface LockTestSandbox {
   readonly makeTempDir: (prefix: string) => string
-  readonly trackLockFile: (lockFile: string) => string
 }
 
 export async function withLockTestSandbox<T>(
   run: (sandbox: LockTestSandbox) => Promise<T> | T,
 ): Promise<T> {
   const tempDirs: string[] = []
-  const lockFiles: string[] = []
   try {
     return await run({
       makeTempDir(prefix) {
@@ -75,16 +73,8 @@ export async function withLockTestSandbox<T>(
         tempDirs.push(dir)
         return dir
       },
-      trackLockFile(lockFile) {
-        lockFiles.push(lockFile)
-        return lockFile
-      },
     })
   } finally {
-    for (const lockFile of lockFiles) {
-      fs.rmSync(lockFile, { force: true })
-      fs.rmSync(`${lockFile}.reclaim`, { force: true })
-    }
     for (const dir of tempDirs) {
       fs.rmSync(dir, { recursive: true, force: true })
     }
