@@ -1127,6 +1127,77 @@ describe("useAdaptiveOverlay", () => {
     expect(latestStaged.draft).toBe("committed")
   })
 
+  it("preserves useDrilldown and useStagedValue return/bindOverlay identity and keeps observeClose active when a memoized child calls parent bindOverlay", () => {
+    let latestOverlay!: UseAdaptiveOverlayResult
+    const seenDrilldown: UseDrilldownResult<string>[] = []
+    const seenStaged: UseStagedValueResult<string>[] = []
+    let memoChildRenders = 0
+
+    const MemoBinder = memo(
+      function MemoBinder({
+        bindStaged,
+        bindDrilldown,
+        getOverlay,
+      }: {
+        readonly bindStaged: UseStagedValueResult<string>["bindOverlay"]
+        readonly bindDrilldown: UseDrilldownResult<string>["bindOverlay"]
+        readonly getOverlay: () => UseAdaptiveOverlayResult
+      }) {
+        memoChildRenders += 1
+        const stagedOverlay = bindStaged(getOverlay())
+        bindDrilldown(stagedOverlay.root)
+        return <span>memo-binder</span>
+      },
+      () => true,
+    )
+
+    function ParentHarness({ tick }: { readonly tick: number }) {
+      const overlay = useAdaptiveOverlay({
+        nativeSurface: "dialog",
+        responsive: { base: "drawer", md: "dialog" },
+      })
+      const drilldown = useDrilldown<string>()
+      const staged = useStagedValue({ defaultValue: "committed" })
+      latestOverlay = overlay
+      seenDrilldown.push(drilldown)
+      seenStaged.push(staged)
+      return (
+        <div data-tick={tick}>
+          <MemoBinder
+            bindStaged={staged.bindOverlay}
+            bindDrilldown={drilldown.bindOverlay}
+            getOverlay={() => latestOverlay}
+          />
+        </div>
+      )
+    }
+
+    const root = createTestRoot()
+    root.render(<ParentHarness tick={0} />)
+    root.render(<ParentHarness tick={1} />)
+
+    // Unrelated parent re-renders preserve referential identity of both hooks and bindOverlay
+    expect(seenDrilldown[1]).toBe(seenDrilldown[0])
+    expect(seenStaged[1]).toBe(seenStaged[0])
+    expect(memoChildRenders).toBe(1)
+
+    act(() => {
+      latestOverlay.setOpen(true)
+      seenDrilldown[0]!.push("step-2")
+      seenStaged[0]!.setDraft("dirty")
+    })
+    // Parent re-rendered multiple times while MemoBinder bailed out; close must still reset both
+    expect(memoChildRenders).toBe(1)
+    act(() => {
+      latestOverlay.setOpen(false)
+    })
+    act(() => {
+      latestOverlay.root.onOpenChangeComplete(false)
+    })
+    expect(seenDrilldown.at(-1)?.stack).toEqual(["root"])
+    expect(seenStaged.at(-1)?.draft).toBe("committed")
+  })
+
   it("preserves single-mounted-root getRootProps({ onOpenChangeComplete }) isolation across Drawer and Dialog branches", () => {
     const drawerComplete = vi.fn()
     const dialogComplete = vi.fn()

@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type Dispatch,
@@ -29,42 +30,6 @@ type StagedValueOverlayOpenChangeHandler = {
 type CloseObserverRegistrar = (callback: () => void) => (() => void) | void
 
 function noop(): void {}
-
-function createCloseRegistrarCollector() {
-  const registrars = new Set<CloseObserverRegistrar>()
-  return {
-    record(registrar: CloseObserverRegistrar): void {
-      registrars.add(registrar)
-    },
-    sync(
-      active: Map<CloseObserverRegistrar, () => void>,
-      callback: () => void,
-    ): void {
-      if (registrars.size === active.size) {
-        let unchanged = true
-        for (const registrar of registrars) {
-          if (!active.has(registrar)) {
-            unchanged = false
-            break
-          }
-        }
-        if (unchanged) return
-      }
-      for (const [registrar, unsubscribe] of active) {
-        if (!registrars.has(registrar)) {
-          unsubscribe()
-          active.delete(registrar)
-        }
-      }
-      for (const registrar of registrars) {
-        if (!active.has(registrar)) {
-          const cleanup = registrar(callback)
-          active.set(registrar, typeof cleanup === "function" ? cleanup : noop)
-        }
-      }
-    },
-  }
-}
 
 /**
  * Structural root prop shape shared by `useAdaptiveOverlay().root` and
@@ -250,80 +215,97 @@ export function useStagedValue<T>(
     [applyCommittedValue],
   )
 
-  // Render-local collector reconciled into persistent subscriptions in layout
-  // effect (zero parent mutation during render; survives bailed-out subtrees).
-  const closeRegistrars = createCloseRegistrarCollector()
-  const closeSubscriptionsRef = useRef<Map<CloseObserverRegistrar, () => void>>(
-    new Map(),
-  )
+  const [closeBinding] = useState(() => {
+    const registrars = new Set<CloseObserverRegistrar>()
+    const active = new Map<CloseObserverRegistrar, () => void>()
+    let onClose: () => void = noop
+    const notify = () => onClose()
+    return {
+      bind(registrar: CloseObserverRegistrar): void {
+        registrars.add(registrar)
+      },
+      sync(callback: () => void): void {
+        onClose = callback
+        if (registrars.size === active.size) return
+        for (const registrar of registrars) {
+          if (!active.has(registrar)) {
+            const cleanup = registrar(notify)
+            active.set(
+              registrar,
+              typeof cleanup === "function" ? cleanup : noop,
+            )
+          }
+        }
+      },
+      clear(): void {
+        for (const unsubscribe of active.values()) unsubscribe()
+        active.clear()
+      },
+    }
+  })
 
-  function bindOverlay<TOverlay extends StagedValueOverlayLike>(
-    overlay: TOverlay,
-  ): TOverlay {
-    const nextOpen = overlay.root.open
-    if (typeof nextOpen === "boolean" && nextOpen !== boundOpen) {
-      setBoundOpen(nextOpen)
-      if (nextOpen && !isEqual(draft, committed)) {
-        setEdit(null)
+  const bindOverlay = useCallback(
+    <TOverlay extends StagedValueOverlayLike>(overlay: TOverlay): TOverlay => {
+      const nextOpen = overlay.root.open
+      if (typeof nextOpen === "boolean" && nextOpen !== boundOpen) {
+        setBoundOpen(nextOpen)
+        if (nextOpen && !isEqual(draft, committed)) {
+          setEdit(null)
+        }
       }
-    }
 
-    const origOnOpenChange = overlay.root.onOpenChange
-    const origOnOpenChangeComplete = overlay.root.onOpenChangeComplete
+      const origOnOpenChange = overlay.root.onOpenChange
+      const origOnOpenChangeComplete = overlay.root.onOpenChangeComplete
 
-    if (origOnOpenChangeComplete?.observeClose) {
-      closeRegistrars.record(origOnOpenChangeComplete.observeClose)
-    }
-    const boundRoot: StagedValueOverlayRootLike = {
-      ...overlay.root,
-      ...(origOnOpenChange !== undefined
-        ? {
-            onOpenChange(open: boolean, details?: unknown) {
-              origOnOpenChange(open, details)
-              if (open && nextOpen !== true && !isCanceledDetails(details)) {
+      if (origOnOpenChangeComplete?.observeClose) {
+        closeBinding.bind(origOnOpenChangeComplete.observeClose)
+      }
+      const boundRoot: StagedValueOverlayRootLike = {
+        ...overlay.root,
+        ...(origOnOpenChange !== undefined
+          ? {
+              onOpenChange(open: boolean, details?: unknown) {
+                origOnOpenChange(open, details)
+                if (open && nextOpen !== true && !isCanceledDetails(details)) {
+                  discard()
+                }
+              },
+            }
+          : {}),
+        onOpenChangeComplete: origOnOpenChangeComplete?.observeClose
+          ? origOnOpenChangeComplete
+          : (completedOpen: boolean) => {
+              origOnOpenChangeComplete?.(completedOpen)
+              if (!completedOpen) {
                 discard()
               }
             },
-          }
-        : {}),
-      onOpenChangeComplete: origOnOpenChangeComplete?.observeClose
-        ? origOnOpenChangeComplete
-        : (completedOpen: boolean) => {
-            origOnOpenChangeComplete?.(completedOpen)
-            if (!completedOpen) {
-              discard()
-            }
-          },
-    }
-
-    return {
-      ...overlay,
-      root: boundRoot,
-    }
-  }
-
-  useIsomorphicLayoutEffect(() => {
-    closeRegistrars.sync(closeSubscriptionsRef.current, discard)
-  })
-
-  useIsomorphicLayoutEffect(() => {
-    const active = closeSubscriptionsRef.current
-    return () => {
-      for (const unsubscribe of active.values()) {
-        unsubscribe()
       }
-      active.clear()
-    }
-  }, [])
 
-  return {
-    committed,
-    draft,
-    setDraft,
-    isDirty,
-    commit,
-    discard,
-    reset,
-    bindOverlay,
-  }
+      return {
+        ...overlay,
+        root: boundRoot,
+      }
+    },
+    [boundOpen, closeBinding, committed, discard, draft, isEqual],
+  )
+
+  useIsomorphicLayoutEffect(() => {
+    closeBinding.sync(discard)
+  })
+  useIsomorphicLayoutEffect(() => () => closeBinding.clear(), [closeBinding])
+
+  return useMemo<UseStagedValueResult<T>>(
+    () => ({
+      committed,
+      draft,
+      setDraft,
+      isDirty,
+      commit,
+      discard,
+      reset,
+      bindOverlay,
+    }),
+    [bindOverlay, commit, committed, discard, draft, isDirty, reset, setDraft],
+  )
 }

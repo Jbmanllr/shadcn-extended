@@ -17,6 +17,7 @@ import {
 
 import {
   ResponsiveDefaultResponsiveContext,
+  useCompiledBreakpointValue,
   useResponsiveBreakpointConfig,
   useResponsiveDefaultEdge,
 } from "@/hooks/use-responsive-surface"
@@ -535,12 +536,16 @@ export function useAdaptiveOverlay<
   })
   const {
     renderBranch: renderHostedBranch,
-    targetResolved,
+    surfaceGate,
     missingDestination,
     hasPendingSwap: pendingBranchSwap,
     hasExternalBranches,
     canCommitSwap,
-  } = useOverlayBranchHost(trackImplicit, compiled, breakpointConfig)
+  } = useOverlayBranchHost(trackImplicit)
+  const targetResolved = useCompiledBreakpointValue(compiled, {
+    breakpointConfig,
+    gate: surfaceGate,
+  })
   const implicitSuspended = trackImplicit && hasExternalBranches()
 
   const isControlled = openProp !== undefined
