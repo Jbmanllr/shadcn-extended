@@ -1,21 +1,49 @@
-export interface ParsedHeavyLockArgs {
-  readonly checkChromium: boolean
-  readonly checkWebkit: boolean
-  readonly command: string
-  readonly args: readonly string[]
+export type HeavyLockBrowserKey = "chromium" | "webkit"
+
+export interface HeavyLockChildHandle {
+  readonly pid?: number
+  kill(signal?: NodeJS.Signals | number): boolean
 }
 
-export function parseHeavyLockArgs(argv: readonly string[]): ParsedHeavyLockArgs
+export interface HeavyLockChildInvocation {
+  readonly command: string
+  readonly args: readonly string[]
+  readonly env: NodeJS.ProcessEnv
+  readonly cwd: string
+  readonly onChildSpawn: (child: HeavyLockChildHandle) => void
+}
 
-export function buildChildEnv(
-  env?: NodeJS.ProcessEnv,
-  cwd?: string,
-): NodeJS.ProcessEnv
+export interface HeavyLockProcessEvents {
+  on(event: "SIGINT" | "SIGTERM" | "exit", listener: () => void): unknown
+  off(event: "SIGINT" | "SIGTERM" | "exit", listener: () => void): unknown
+}
 
-export function resolveLockFilePath(cwd?: string, tmpDir?: string): string
+export interface HeavyLockAdapters {
+  readonly cwd?: string
+  readonly env?: NodeJS.ProcessEnv
+  readonly tmpDir?: string
+  readonly pollIntervalMs?: number
+  readonly loadavg?: () => readonly number[]
+  readonly cpus?: () => readonly unknown[]
+  readonly resolveBrowserExecutablePath?: (
+    browserKey: HeavyLockBrowserKey,
+  ) => Promise<string | undefined> | string | undefined
+  readonly isProcessAlive?: (pid: number) => boolean
+  readonly getProcessStartTime?: (pid: number) => string | null
+  readonly writeLockFile?: (
+    fd: number,
+    payload: string,
+    lockFile: string,
+  ) => number
+  readonly removeLockFile?: (lockFile: string) => void
+  readonly runChild?: (
+    invocation: HeavyLockChildInvocation,
+  ) => Promise<number> | number
+  readonly stderr?: (message: string) => void
+  readonly processEvents?: HeavyLockProcessEvents
+}
 
-export function getProcessStartTime(pid: number): string | null
-
-export function isLockStale(lockFile: string): boolean
-
-export function tryReclaimStaleLock(lockFile: string): boolean
+export function runWithHeavyLock(
+  argv: readonly string[],
+  adapters?: HeavyLockAdapters,
+): Promise<number>
