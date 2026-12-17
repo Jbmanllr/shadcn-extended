@@ -70,7 +70,6 @@ const PICKER_INSET_VALUE_RE =
 
 export const ADR_0012_BAR_INDICATOR_MANIFESTS = Object.freeze([
   "registry/shadcn/ui/navigation/navbar/navbar.manifest.json",
-  "registry/shadcn/ui/navigation/nav-indicator-classes.manifest.json",
   "registry/core/hooks/navigation/use-nav-indicator.manifest.json",
 ])
 

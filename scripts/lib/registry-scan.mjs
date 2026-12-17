@@ -38,7 +38,6 @@ export const ALLOWED_REACT_PACKAGES = Object.freeze(["react", "react-dom"])
 
 export const INTERNAL_UI_ITEMS = new Set([
   "calendar-adapter",
-  "nav-indicator-classes",
   "overflow-list",
   "temporal-picker",
   "temporal-segments",

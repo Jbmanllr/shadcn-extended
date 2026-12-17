@@ -7,7 +7,7 @@ import {
   NAV_INDICATOR_PSEUDO_CLASS,
   NAV_INDICATOR_REST_ACTIVE_RESET_CLASS,
   NAV_INDICATOR_TRIGGER_RESET_CLASS,
-} from "@/components/ui/shadcn-extended/nav-indicator-classes"
+} from "@/components/ui/shadcn-extended/navbar-parts"
 import * as useNavIndicatorModule from "@/hooks/use-nav-indicator"
 import { useNavIndicator } from "@/hooks/use-nav-indicator"
 import * as navIndicatorEngineModule from "@/lib/nav-indicator-engine"

@@ -536,11 +536,10 @@ describe(
       }
     })
 
-    it("registers the exact 6 kept internal UI items in INTERNAL_UI_ITEMS and unconditionally rejects cross-item non-entry internal UI imports", () => {
+    it("registers the exact 5 kept internal UI items in INTERNAL_UI_ITEMS and unconditionally rejects cross-item non-entry internal UI imports", () => {
       const itemsByName = getAssembledRegistryMap()
       expect(Array.from(INTERNAL_UI_ITEMS).sort()).toEqual([
         "calendar-adapter",
-        "nav-indicator-classes",
         "overflow-list",
         "temporal-picker",
         "temporal-segments",
@@ -551,6 +550,7 @@ describe(
         "date-picker-base",
         "date-time-picker-base",
         "drawer-surface",
+        "nav-indicator-classes",
         "picker-form-field",
         "picker-shell",
         "responsive-drilldown",

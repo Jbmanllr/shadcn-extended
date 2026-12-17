@@ -169,7 +169,7 @@
 - `temporal-segments` (`registry:ui`): Internal date and time segments within a stock InputGroup.
 - `time-picker-base` (`registry:ui`): Shared segmented time field, selectable list or grid, and scroll-wheel columns for local times.
 
-## Tier 3 Registry Catalog (9 Items — 91 Registry Items · 28 Public UI Components · 13 Public Hooks · 2 Opt-in Functional Styles · 28 Runnable Demos Total)
+## Tier 3 Registry Catalog (8 Items — 90 Registry Items · 28 Public UI Components · 13 Public Hooks · 2 Opt-in Functional Styles · 28 Runnable Demos Total)
 
 ### Public UI Components (`registry:ui`)
 
@@ -190,7 +190,6 @@
 ### Internal Tier 3 Foundation
 
 - `bar-retraction-lock-context` (`registry:lib`): Zero-dependency leaf React context exporting BarRetractionLockContext, createBarRetractionLockController, useBarRetractionLock, and useBarRetractionLockContext to coordinate re-entrant Retraction Lock holds and 4-edge layout metadata (positionMethod, popupSide, orientation, insideNavigationLandmark) without coupling navigation bars to menus or overlays.
-- `nav-indicator-classes` (`registry:ui`): Internal zero-dependency Tailwind v4 class constants for native ::before and custom-element 2D Nav Indicator styling used by Navbar.
 
 ## Domain Glossary & Architecture Decisions
 
