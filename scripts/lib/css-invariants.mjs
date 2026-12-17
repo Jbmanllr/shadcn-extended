@@ -649,11 +649,16 @@ export function validateBarAndIndicatorCssInvariants(
   maybeOptions,
 ) {
   const isCtx = isSourceInspectionContext(sourceOrContext)
-  const options = (isCtx ? relPathOrOptions : maybeOptions) ?? {}
+  const options = isCtx ? relPathOrOptions : maybeOptions
+  if (typeof options?.barIndicatorFiles?.has !== "function") {
+    throw new TypeError(
+      "validateBarAndIndicatorCssInvariants requires options.barIndicatorFiles (a ReadonlySet<string> from collectAdr0012BarIndicatorFiles). Pass { barIndicatorFiles: new Set() } explicitly if no bar/indicator files apply.",
+    )
+  }
   const relPosix = isCtx
     ? sourceOrContext.relPosix
     : toPosixPath(relPathOrOptions)
-  const isBarOrIndicatorFile = Boolean(options.barIndicatorFiles?.has(relPosix))
+  const isBarOrIndicatorFile = options.barIndicatorFiles.has(relPosix)
   const isNavigationFile = NAVIGATION_SOURCE_RE.test(relPosix)
   if (!isBarOrIndicatorFile && !isNavigationFile) {
     return []

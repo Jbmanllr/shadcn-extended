@@ -153,6 +153,22 @@ function requiredCssRulesFromItem(item) {
   )
 }
 
+function requireCssRulesFromItem(itemsByName, itemName) {
+  const item = itemsByName.get(itemName)
+  if (!item) {
+    throw new Error(
+      `buildIsolatedCapabilityFixtures requires registry item "${itemName}" to derive CSS expectations`,
+    )
+  }
+  const rules = requiredCssRulesFromItem(item)
+  if (rules.length === 0) {
+    throw new Error(
+      `buildIsolatedCapabilityFixtures expected registry item "${itemName}" to declare at least one CSS rule`,
+    )
+  }
+  return rules
+}
+
 const MULTI_STYLE_ISOLATED_OVERLAY_TARGETS = [
   "grid",
   "navbar",
@@ -428,9 +444,9 @@ function gridFixtures(itemsByName, mode) {
     ...shared,
     forbidIconImportsInBasenames: ["grid.tsx", "grid-parts.tsx"],
     requiredCssRules: [
-      ...requiredCssRulesFromItem(itemsByName.get("patterns")),
-      ...requiredCssRulesFromItem(itemsByName.get("corner-marks")),
-      ...requiredCssRulesFromItem(itemsByName.get("grid")),
+      ...requireCssRulesFromItem(itemsByName, "patterns"),
+      ...requireCssRulesFromItem(itemsByName, "corner-marks"),
+      ...requireCssRulesFromItem(itemsByName, "grid"),
       ...HOST_SEED_REQUIRED_RULES,
     ],
     smokeSourceFactory: buildGridSmokeSource,
@@ -463,10 +479,10 @@ function gridFixtures(itemsByName, mode) {
   if (itemsByName.has("corner-marks") && itemsByName.has("container")) {
     const names = ["corner-marks", "container", "grid"]
     const requiredCssRules = [
-      ...requiredCssRulesFromItem(itemsByName.get("corner-marks")),
-      ...requiredCssRulesFromItem(itemsByName.get("container")),
-      ...requiredCssRulesFromItem(itemsByName.get("patterns")),
-      ...requiredCssRulesFromItem(itemsByName.get("grid")),
+      ...requireCssRulesFromItem(itemsByName, "corner-marks"),
+      ...requireCssRulesFromItem(itemsByName, "container"),
+      ...requireCssRulesFromItem(itemsByName, "patterns"),
+      ...requireCssRulesFromItem(itemsByName, "grid"),
       ...HOST_SEED_REQUIRED_RULES,
     ]
     for (const [prefix, order] of [
@@ -573,12 +589,18 @@ export function buildIsolatedCapabilityFixtures({
   }
 
   if (mode === "t2") {
-    const adaptiveOverlayCssRules = requiredCssRulesFromItem(
-      itemsByName.get("adaptive-overlay-css"),
-    )
-    const drawerShellCssRules = requiredCssRulesFromItem(
-      itemsByName.get("drawer-keyboard-shell"),
-    )
+    let adaptiveOverlayCssRules
+    let drawerShellCssRules
+    const getAdaptiveOverlayCssRules = () =>
+      (adaptiveOverlayCssRules ??= requireCssRulesFromItem(
+        itemsByName,
+        "adaptive-overlay-css",
+      ))
+    const getDrawerShellCssRules = () =>
+      (drawerShellCssRules ??= requireCssRulesFromItem(
+        itemsByName,
+        "drawer-keyboard-shell",
+      ))
 
     if (hasTargetStyle("patterns")) {
       fixtures.push({
@@ -595,7 +617,7 @@ export function buildIsolatedCapabilityFixtures({
         expectManualCssParity: true,
         forbidPackageJsonDeps: ZERO_DEP_HOOK_FORBIDDEN_PACKAGES,
         requiredCssRules: [
-          ...requiredCssRulesFromItem(itemsByName.get("patterns")),
+          ...requireCssRulesFromItem(itemsByName, "patterns"),
           ...HOST_SEED_REQUIRED_RULES,
         ],
         forbiddenCssSelectors: [
@@ -615,6 +637,10 @@ export function buildIsolatedCapabilityFixtures({
         "use-adaptive-overlay",
         "adaptive-overlay-css",
       ]
+      const requiredAdaptiveRules = getAdaptiveOverlayCssRules()
+      const forbiddenDrawerSelectors = getDrawerShellCssRules().map(
+        (rule) => rule.selector,
+      )
       for (const aliasMode of ["standard", "tilde"]) {
         fixtures.push({
           name: `adaptive-dialog-sheet-css-${aliasMode}`,
@@ -626,10 +652,8 @@ export function buildIsolatedCapabilityFixtures({
           includeBaseShadcnDeps: false,
           forbidPackageJsonDeps: ZERO_DEP_HOOK_FORBIDDEN_PACKAGES,
           forbidIconImportsInBasenames: "required",
-          requiredCssRules: adaptiveOverlayCssRules,
-          forbiddenCssSelectors: drawerShellCssRules.map(
-            (rule) => rule.selector,
-          ),
+          requiredCssRules: requiredAdaptiveRules,
+          forbiddenCssSelectors: forbiddenDrawerSelectors,
           smokeSourceFactory: buildAdaptiveDialogSheetCssSmokeSource,
         })
       }
@@ -643,8 +667,8 @@ export function buildIsolatedCapabilityFixtures({
         expectManualCssParity: true,
         forbidPackageJsonDeps: ZERO_DEP_HOOK_FORBIDDEN_PACKAGES,
         requiredCssRules: [
-          ...requiredCssRulesFromItem(itemsByName.get("corner-marks")),
-          ...requiredCssRulesFromItem(itemsByName.get("container")),
+          ...requireCssRulesFromItem(itemsByName, "corner-marks"),
+          ...requireCssRulesFromItem(itemsByName, "container"),
           ...HOST_SEED_REQUIRED_RULES,
         ],
         smokeSourceFactory: buildContainerSmokeSource,
@@ -682,7 +706,7 @@ export function buildIsolatedCapabilityFixtures({
         forbidPackageJsonDeps: LAYOUT_FORBIDDEN_PACKAGES,
         forbidIconImportsInBasenames: ["section.tsx"],
         requiredCssRules: [
-          ...requiredCssRulesFromItem(itemsByName.get("section")),
+          ...requireCssRulesFromItem(itemsByName, "section"),
           ...HOST_SEED_REQUIRED_RULES,
         ],
         smokeSourceFactory: buildSectionSmokeSource,
@@ -700,10 +724,10 @@ export function buildIsolatedCapabilityFixtures({
         forbidPackageJsonDeps: LAYOUT_FORBIDDEN_PACKAGES,
         forbidIconImportsInBasenames: ["grid.tsx", "grid-intersections.tsx"],
         requiredCssRules: [
-          ...requiredCssRulesFromItem(itemsByName.get("patterns")),
-          ...requiredCssRulesFromItem(itemsByName.get("corner-marks")),
-          ...requiredCssRulesFromItem(itemsByName.get("grid")),
-          ...requiredCssRulesFromItem(itemsByName.get("grid-intersections")),
+          ...requireCssRulesFromItem(itemsByName, "patterns"),
+          ...requireCssRulesFromItem(itemsByName, "corner-marks"),
+          ...requireCssRulesFromItem(itemsByName, "grid"),
+          ...requireCssRulesFromItem(itemsByName, "grid-intersections"),
           ...HOST_SEED_REQUIRED_RULES,
         ],
         smokeSourceFactory: buildGridIntersectionsSmokeSource,
@@ -726,7 +750,10 @@ export function buildIsolatedCapabilityFixtures({
       pushUiAliasPair("drawer-keyboard-shell", {
         forbidPackageJsonDeps: NO_ICON_UI_FORBIDDEN_PACKAGES,
         forbidIconImportsInBasenames: ["drawer-keyboard-shell.tsx"],
-        requiredCssRules: [...adaptiveOverlayCssRules, ...drawerShellCssRules],
+        requiredCssRules: [
+          ...getAdaptiveOverlayCssRules(),
+          ...getDrawerShellCssRules(),
+        ],
         smokeSourceFactory: buildDrawerKeyboardShellSmokeSource,
       })
     }
@@ -823,7 +850,7 @@ export function buildIsolatedCapabilityFixtures({
         expectManualCssParity: true,
         forbidPackageJsonDeps: ZERO_DEP_HOOK_FORBIDDEN_PACKAGES,
         requiredCssRules: [
-          ...requiredCssRulesFromItem(itemsByName.get("corner-marks")),
+          ...requireCssRulesFromItem(itemsByName, "corner-marks"),
           ...HOST_SEED_REQUIRED_RULES,
         ],
         smokeSourceFactory: buildCornerMarksSmokeSource,

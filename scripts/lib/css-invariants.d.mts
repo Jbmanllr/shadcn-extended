@@ -54,20 +54,20 @@ export declare function validateOverflowClearance(
 ): string[]
 
 export interface BarAndIndicatorCssOptions {
-  readonly barIndicatorFiles?: ReadonlySet<string> | undefined
+  readonly barIndicatorFiles: ReadonlySet<string>
   readonly parsedSourceFile?: ts.SourceFile | undefined
 }
 
 export declare function validateBarAndIndicatorCssInvariants(
   context: SourceInspectionContext,
-  options?: {
-    readonly barIndicatorFiles?: ReadonlySet<string> | undefined
+  options: {
+    readonly barIndicatorFiles: ReadonlySet<string>
   },
 ): string[]
 export declare function validateBarAndIndicatorCssInvariants(
   source: string,
   relPath: string,
-  options?: BarAndIndicatorCssOptions,
+  options: BarAndIndicatorCssOptions,
 ): string[]
 
 export declare function validatePickerZoneNoInsetOverride(

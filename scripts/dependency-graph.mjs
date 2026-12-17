@@ -214,10 +214,7 @@ export function buildInstallationGraph(items, stockUiNames) {
         continue
       }
       const classified = classifyRegistryDependency(regDep)
-      if (
-        classified.kind === "github" &&
-        regDep.startsWith(INTERNAL_GITHUB_PREFIX)
-      ) {
+      if (classified.kind === "github" && regDep === classified.raw) {
         const targetName = classified.rawName
         if (!itemByName.has(targetName)) {
           errors.push(
