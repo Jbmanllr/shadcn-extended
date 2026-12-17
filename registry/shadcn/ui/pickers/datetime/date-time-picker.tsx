@@ -3,14 +3,12 @@
 import { createContext, use, useCallback, useMemo, type ReactNode } from "react"
 import {
   DateFormatter,
-  Time,
   toCalendarDate,
-  toCalendarDateTime,
   today,
   toTime,
   toTimeZone,
-  toZoned,
   type CalendarDate,
+  type Time,
   type ZonedDateTime,
 } from "@internationalized/date"
 import { useLocale } from "react-aria-components/I18nProvider"
@@ -27,6 +25,7 @@ import {
   type DateRules,
 } from "@/components/ui/shadcn-extended/date-field"
 import {
+  projectDateTimeWallTime,
   resolveDateTime,
   type DateTimeBounds,
 } from "@/components/ui/shadcn-extended/date-time-picker-base"
@@ -37,12 +36,7 @@ import {
   type TemporalPickerProps,
 } from "@/components/ui/shadcn-extended/temporal-picker"
 import {
-  DAY_MS,
   isTimeAllowed,
-  MAX_TIME_MS,
-  msToTime,
-  normalizeTimeIntervals,
-  timeToMs,
   TimeViewField,
   TimeViewList,
   TimeViewProvider,
@@ -102,54 +96,6 @@ interface DateTimeWallConstraints {
   readonly isTimeUnavailable?: (time: Time) => boolean
 }
 
-function intersectConstantOffsetSegment(
-  segStartMs: number,
-  segEndMs: number,
-  segStartEpoch: number,
-  minEpoch: number,
-  maxEpoch: number,
-): readonly TimeInterval[] {
-  const lo =
-    minEpoch === Number.NEGATIVE_INFINITY
-      ? segStartMs
-      : Math.max(segStartMs, segStartMs + (minEpoch - segStartEpoch))
-  const hi =
-    maxEpoch === Number.POSITIVE_INFINITY
-      ? segEndMs
-      : Math.min(segEndMs, segStartMs + (maxEpoch - segStartEpoch))
-  return lo <= hi ? [{ startMs: lo, endMs: hi }] : []
-}
-
-function findOffsetTransitionSecond(
-  date: CalendarDate,
-  timeZone: string,
-  disambiguation: "earlier" | "later",
-  initialOffset: number,
-): number {
-  let lo = 0
-  let hi = 86_399
-  while (lo < hi) {
-    const mid = (lo + hi) >>> 1
-    const sample = toZoned(
-      toCalendarDateTime(date, msToTime(mid * 1000)),
-      timeZone,
-      disambiguation,
-    )
-    if (sample.offset === initialOffset) {
-      lo = mid + 1
-    } else {
-      hi = mid
-    }
-  }
-  return lo
-}
-
-/**
- * Resolve same-day instant bounds and DST transitions on `date` into exact
- * monotonic wall-time intervals (O(1) on normal days, O(log 86,400) on single-
- * transition DST days), falling back to a per-time `resolveDateTime` predicate
- * only for multi-transition edge cases.
- */
 function resolveDateTimeWallConstraints(
   date: CalendarDate | null,
   rules: Rules,
@@ -162,185 +108,24 @@ function resolveDateTimeWallConstraints(
     return { allowedIntervals: [] }
   }
 
-  const { timeZone, minValue, maxValue } = rules.instants
-  const localStart = toCalendarDateTime(date, new Time(0, 0, 0, 0))
-  const localEnd = toCalendarDateTime(date, new Time(23, 59, 59, 999))
-  const dayStart = toZoned(localStart, timeZone, "earlier")
-  const dayEnd = toZoned(localEnd, timeZone, "later")
-
-  const startOnDate = toCalendarDate(dayStart).compare(date) === 0
-  const endOnDate = toCalendarDate(dayEnd).compare(date) === 0
-  if (!startOnDate && !endOnDate) {
-    return { allowedIntervals: [] }
-  }
-
-  const minEpoch = minValue
-    ? minValue.toDate().getTime()
-    : Number.NEGATIVE_INFINITY
-  const maxEpoch = maxValue
-    ? maxValue.toDate().getTime()
-    : Number.POSITIVE_INFINITY
-  const dayStartEpoch = dayStart.toDate().getTime()
-  const dayEndEpoch = dayEnd.toDate().getTime()
-  const startUnshifted = toCalendarDateTime(dayStart).compare(localStart) === 0
-  const endUnshifted = toCalendarDateTime(dayEnd).compare(localEnd) === 0
-
-  // Normal non-DST day: wall time maps bijectively and monotonically to UTC epoch.
-  if (
-    startUnshifted &&
-    endUnshifted &&
-    dayStart.offset === dayEnd.offset &&
-    dayEndEpoch - dayStartEpoch === MAX_TIME_MS
-  ) {
-    return {
-      allowedIntervals: intersectConstantOffsetSegment(
-        0,
-        MAX_TIME_MS,
-        dayStartEpoch,
-        minEpoch,
-        maxEpoch,
-      ),
-      isTimeUnavailable: userUnavailable,
-    }
-  }
-
-  // Midnight spring-forward gap (e.g. 00:00..00:59 skipped; "later" shifts forward onto the same date).
-  if (!startUnshifted && endUnshifted) {
-    const dayStartLater = toZoned(localStart, timeZone, "later")
-    if (
-      toCalendarDate(dayStartLater).compare(date) === 0 &&
-      dayStartLater.offset === dayEnd.offset
-    ) {
-      const gapEndMs = timeToMs(toTime(dayStartLater))
-      const startEpoch = dayStartLater.toDate().getTime()
-      if (dayEndEpoch - startEpoch === MAX_TIME_MS - gapEndMs) {
-        return {
-          allowedIntervals: intersectConstantOffsetSegment(
-            gapEndMs,
-            MAX_TIME_MS,
-            startEpoch,
-            minEpoch,
-            maxEpoch,
-          ),
-          isTimeUnavailable: userUnavailable,
-        }
-      }
-    }
-  }
-
-  // Interior spring-forward gap (single positive offset jump; "later" shifts gap times forward to dayEnd.offset).
-  if (
-    startUnshifted &&
-    endUnshifted &&
-    dayEnd.offset > dayStart.offset &&
-    dayEndEpoch - dayStartEpoch ===
-      MAX_TIME_MS - (dayEnd.offset - dayStart.offset)
-  ) {
-    const gapStartMs =
-      findOffsetTransitionSecond(date, timeZone, "later", dayStart.offset) *
-      1000
-    const gapLocal = toCalendarDateTime(date, msToTime(gapStartMs))
-    const shifted = toZoned(gapLocal, timeZone, "later")
-    const gapEndMs =
-      toCalendarDate(shifted).compare(date) === 0
-        ? timeToMs(toTime(shifted))
-        : DAY_MS
-    const beforeGapLocal =
-      gapStartMs > 0 ? toCalendarDateTime(date, msToTime(gapStartMs - 1)) : null
-    const beforeGapUnshifted =
-      beforeGapLocal !== null &&
-      toCalendarDateTime(toZoned(beforeGapLocal, timeZone, "later")).compare(
-        beforeGapLocal,
-      ) === 0
-    if (
-      beforeGapUnshifted &&
-      toCalendarDateTime(shifted).compare(gapLocal) !== 0 &&
-      gapEndMs - gapStartMs === dayEnd.offset - dayStart.offset
-    ) {
-      const before = intersectConstantOffsetSegment(
-        0,
-        gapStartMs - 1,
-        dayStartEpoch,
-        minEpoch,
-        maxEpoch,
-      )
-      const after =
-        gapEndMs <= MAX_TIME_MS
-          ? intersectConstantOffsetSegment(
-              gapEndMs,
-              MAX_TIME_MS,
-              dayEndEpoch - (MAX_TIME_MS - gapEndMs),
-              minEpoch,
-              maxEpoch,
-            )
-          : []
-      return {
-        allowedIntervals: normalizeTimeIntervals([...before, ...after]),
-        isTimeUnavailable: userUnavailable,
-      }
-    }
-  }
-
-  // Fall-back day (single negative offset jump; every wall time exists, some twice).
-  if (
-    startUnshifted &&
-    endUnshifted &&
-    dayStart.offset > dayEnd.offset &&
-    dayEndEpoch - dayStartEpoch ===
-      MAX_TIME_MS + (dayStart.offset - dayEnd.offset)
-  ) {
-    if (minEpoch <= dayStartEpoch && maxEpoch >= dayEndEpoch) {
+  const projection = projectDateTimeWallTime(date, rules.instants)
+  switch (projection.kind) {
+    case "unconstrained":
       return { isTimeUnavailable: userUnavailable }
-    }
-    if (minEpoch > dayEndEpoch || maxEpoch < dayStartEpoch) {
-      return { allowedIntervals: [] }
-    }
-    const repeatStartMs =
-      findOffsetTransitionSecond(date, timeZone, "later", dayStart.offset) *
-      1000
-    const shift = dayStart.offset - dayEnd.offset
-    const repeatEndMs = repeatStartMs + shift
-    const repeatStartLocal = toCalendarDateTime(date, msToTime(repeatStartMs))
-    const startMatches =
-      toZoned(repeatStartLocal, timeZone, "earlier").offset ===
-        dayStart.offset &&
-      toZoned(repeatStartLocal, timeZone, "later").offset === dayEnd.offset
-    const endMatches =
-      repeatEndMs > MAX_TIME_MS ||
-      toZoned(
-        toCalendarDateTime(date, msToTime(repeatEndMs)),
-        timeZone,
-        "earlier",
-      ).offset === dayEnd.offset
-    if (startMatches && endMatches) {
-      const pass1 = intersectConstantOffsetSegment(
-        0,
-        Math.min(MAX_TIME_MS, repeatEndMs - 1),
-        dayStartEpoch,
-        minEpoch,
-        maxEpoch,
-      )
-      const pass2 = intersectConstantOffsetSegment(
-        repeatStartMs,
-        MAX_TIME_MS,
-        dayEndEpoch - (MAX_TIME_MS - repeatStartMs),
-        minEpoch,
-        maxEpoch,
-      )
+    case "intervals":
       return {
-        allowedIntervals: normalizeTimeIntervals([...pass1, ...pass2]),
+        allowedIntervals: projection.intervals,
         isTimeUnavailable: userUnavailable,
       }
+    case "predicate":
+      return {
+        isTimeUnavailable: (time: Time) =>
+          Boolean(userUnavailable?.(time)) || projection.isUnavailable(time),
+      }
+    default: {
+      const _exhaustive: never = projection
+      return _exhaustive
     }
-  }
-
-  // Fallback for multi-transition or end-of-day-gap edge cases.
-  return {
-    isTimeUnavailable: (time: Time) => {
-      if (userUnavailable?.(time)) return true
-      const result = resolveDateTime(date, time, rules.instants)
-      return result.kind === "gap" || result.kind === "unavailable"
-    },
   }
 }
 

@@ -38,12 +38,13 @@ describe("repeated appointment times", () => {
     expect(appointment(30, true)).not.toContain("aria-pressed")
   })
 
-  it("keeps DateTimePickerTimeWheel bounded under granularity=second on normal and DST days", () => {
+  it("wires projected Wall Time intervals into DateTimePickerTimeWheel under granularity=second without per-second resolveDateTime scans", () => {
     const resolveSpy = vi.spyOn(dateTimeBase, "resolveDateTime")
     const userUnavailable = vi.fn((_time: Time) => false)
     try {
-      // Same-day instant bounds on a non-DST day: must narrow to intervals instead of scanning 86,400 seconds.
-      const htmlNormal = renderToString(
+      // Same-day instant bounds on a normal day narrow to projected intervals instead of scanning 86,400 seconds.
+      const normalRoot = createTestRoot()
+      normalRoot.render(
         <DateTimePicker
           locale="en-GB"
           timeZone="Europe/Paris"
@@ -59,15 +60,29 @@ describe("repeated appointment times", () => {
           </DateTimePickerPanel>
         </DateTimePicker>,
       )
-      expect(htmlNormal).toContain('data-slot="time-wheel"')
-      // resolveDateTime is only called for draft resolution, never per-second during wheel build.
-      expect(resolveSpy.mock.calls.length).toBeLessThanOrEqual(4)
+      const normalHour = (hour: number) =>
+        normalRoot.container.querySelector<HTMLElement>(
+          `[data-adaptive-focus="time-wheel-hour-${hour}"]`,
+        )
+      expect(normalHour(13)?.getAttribute("aria-disabled")).toBe("true")
+      expect(normalHour(14)?.getAttribute("aria-disabled")).toBeNull()
+      expect(normalHour(15)?.getAttribute("aria-disabled")).toBeNull()
+      expect(normalHour(16)?.getAttribute("aria-disabled")).toBeNull()
+      expect(normalHour(17)?.getAttribute("aria-disabled")).toBe("true")
+      // resolveDateTime is only called for the active draft time, never per-second during wheel build.
+      expect(resolveSpy.mock.calls.length).toBeLessThan(20)
+      expect(
+        resolveSpy.mock.calls.every(
+          ([, time]) => time.compare(new Time(15, 0)) === 0,
+        ),
+      ).toBe(true)
       expect(userUnavailable.mock.calls.length).toBeLessThan(300)
 
       resolveSpy.mockClear()
 
-      // DST spring-forward gap day (2026-03-29 02:00..02:59 skipped in Europe/Paris).
-      const htmlSpringGap = renderToString(
+      // Interior spring-forward gap under granularity=second still disables the skipped hour via projected intervals.
+      const springRoot = createTestRoot()
+      springRoot.render(
         <DateTimePicker
           locale="en-GB"
           timeZone="Europe/Paris"
@@ -80,79 +95,73 @@ describe("repeated appointment times", () => {
           </DateTimePickerPanel>
         </DateTimePicker>,
       )
-      expect(htmlSpringGap).toContain('data-adaptive-focus="time-wheel-hour-2"')
-      expect(resolveSpy.mock.calls.length).toBeLessThanOrEqual(4)
-
-      resolveSpy.mockClear()
-
-      // 30-min spring-forward gap (Australia/Lord_Howe 2026-10-04: 02:00..02:29 skipped, 02:30+ valid).
-      const htmlLordHowe = renderToString(
-        <DateTimePicker
-          locale="en-GB"
-          timeZone="Australia/Lord_Howe"
-          hourCycle={24}
-          granularity="second"
-          value={parseZonedDateTime(
-            "2026-10-04T02:30+11:00[Australia/Lord_Howe]",
-          )}
-        >
-          <DateTimePickerPanel>
-            <DateTimePickerTimeWheel aria-label="Lord Howe wheel" />
-          </DateTimePickerPanel>
-        </DateTimePicker>,
-      )
-      expect(htmlLordHowe).toContain(
-        'data-adaptive-focus="time-wheel-minute-15"',
-      )
-      expect(resolveSpy.mock.calls.length).toBeLessThanOrEqual(4)
-
-      resolveSpy.mockClear()
-
-      // Midnight spring-forward gap (America/Sao_Paulo 2018-11-04: 00:00..00:59 skipped).
-      const htmlSaoPaulo = renderToString(
-        <DateTimePicker
-          locale="en-GB"
-          timeZone="America/Sao_Paulo"
-          hourCycle={24}
-          granularity="second"
-          value={parseZonedDateTime(
-            "2018-11-04T01:00-02:00[America/Sao_Paulo]",
-          )}
-        >
-          <DateTimePickerPanel>
-            <DateTimePickerTimeWheel aria-label="Sao Paulo wheel" />
-          </DateTimePickerPanel>
-        </DateTimePicker>,
-      )
-      expect(htmlSaoPaulo).toContain('data-adaptive-focus="time-wheel-hour-0"')
-      expect(resolveSpy.mock.calls.length).toBeLessThanOrEqual(4)
-
-      resolveSpy.mockClear()
-
-      // Fall-back day with interior instant bounds spanning both occurrences of 02:xx:
-      // 02:30+02:00 (00:30Z) .. 02:15+01:00 (01:15Z) -> valid wall times [02:00..02:15] U [02:30..02:59].
-      const htmlFallBack = renderToString(
-        <DateTimePicker
-          locale="en-GB"
-          timeZone="Europe/Paris"
-          hourCycle={24}
-          granularity="second"
-          value={parseZonedDateTime("2026-10-25T02:30+02:00[Europe/Paris]")}
-          minValue={parseZonedDateTime("2026-10-25T02:30+02:00[Europe/Paris]")}
-          maxValue={parseZonedDateTime("2026-10-25T02:15+01:00[Europe/Paris]")}
-        >
-          <DateTimePickerPanel>
-            <DateTimePickerTimeWheel aria-label="Fall-back wheel" />
-          </DateTimePickerPanel>
-        </DateTimePicker>,
-      )
-      expect(htmlFallBack).toContain(
-        'data-adaptive-focus="time-wheel-minute-20"',
-      )
-      expect(resolveSpy.mock.calls.length).toBeLessThanOrEqual(4)
+      const springHour = (hour: number) =>
+        springRoot.container.querySelector<HTMLElement>(
+          `[data-adaptive-focus="time-wheel-hour-${hour}"]`,
+        )
+      expect(springHour(1)?.getAttribute("aria-disabled")).toBeNull()
+      expect(springHour(2)?.getAttribute("aria-disabled")).toBe("true")
+      expect(springHour(3)?.getAttribute("aria-disabled")).toBeNull()
+      expect(resolveSpy.mock.calls.length).toBeLessThan(20)
+      expect(
+        resolveSpy.mock.calls.every(
+          ([, time]) => time.compare(new Time(1, 30)) === 0,
+        ),
+      ).toBe(true)
     } finally {
       resolveSpy.mockRestore()
     }
+  })
+
+  it("composes fallback DST predicates and disallowed dates with consumer isTimeUnavailable in DateTimePickerTimeWheel", () => {
+    // America/Scoresbysund 2026-03-28 skips 23:00..23:59 (end-of-day gap -> predicate projection).
+    const fallbackRoot = createTestRoot()
+    fallbackRoot.render(
+      <DateTimePicker
+        locale="en-GB"
+        timeZone="America/Scoresbysund"
+        hourCycle={24}
+        minuteStep={30}
+        value={parseZonedDateTime(
+          "2026-03-28T22:00-02:00[America/Scoresbysund]",
+        )}
+        isTimeUnavailable={(time) => time.hour === 12}
+      >
+        <DateTimePickerPanel>
+          <DateTimePickerTimeWheel aria-label="Scoresbysund wheel" />
+        </DateTimePickerPanel>
+      </DateTimePicker>,
+    )
+    const fallbackHour = (hour: number) =>
+      fallbackRoot.container.querySelector<HTMLElement>(
+        `[data-adaptive-focus="time-wheel-hour-${hour}"]`,
+      )
+    expect(fallbackHour(12)?.getAttribute("aria-disabled")).toBe("true")
+    expect(fallbackHour(22)?.getAttribute("aria-disabled")).toBeNull()
+    expect(fallbackHour(23)?.getAttribute("aria-disabled")).toBe("true")
+
+    // Disallowed dates disable all time options without delegating to DST projection.
+    const closedRoot = createTestRoot()
+    closedRoot.render(
+      <DateTimePicker
+        locale="en-GB"
+        timeZone="Europe/Paris"
+        hourCycle={24}
+        minuteStep={30}
+        value={parseZonedDateTime("2026-06-15T10:00+02:00[Europe/Paris]")}
+        isDateUnavailable={() => true}
+      >
+        <DateTimePickerPanel>
+          <DateTimePickerTimeWheel aria-label="Closed date wheel" />
+        </DateTimePickerPanel>
+      </DateTimePicker>,
+    )
+    const closedHour = (hour: number) =>
+      closedRoot.container.querySelector<HTMLElement>(
+        `[data-adaptive-focus="time-wheel-hour-${hour}"]`,
+      )
+    expect(closedHour(10)?.getAttribute("aria-disabled")).toBe("true")
+    expect(closedHour(14)?.getAttribute("aria-disabled")).toBe("true")
   })
 
   it("keeps untouched time controls non-invalid while typing an incomplete date or submitting empty required, while marking invalid complete date+time invalid", () => {

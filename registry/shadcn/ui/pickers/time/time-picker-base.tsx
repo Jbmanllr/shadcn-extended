@@ -43,7 +43,6 @@ export {
   elapsedTime,
   isTimeAllowed,
   MAX_TIME_MS,
-  msToTime,
   normalizeTimeIntervals,
   timeToMs,
   type TimeConstraint,
