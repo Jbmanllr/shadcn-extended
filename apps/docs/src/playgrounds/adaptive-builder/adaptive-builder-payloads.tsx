@@ -113,9 +113,8 @@ import { surfaceClasses } from "../../recipes/surface-classes"
 import {
   FRAMEWORK_OPTIONS,
   isPanel,
-  pairUsesStagedValueHook,
   WORKSPACE_SECTIONS,
-  type EffectiveBuilderPair,
+  type StudioPairPlan,
 } from "./adaptive-builder-model"
 
 import {
@@ -416,27 +415,34 @@ function InlineMeta({
 
 function bindStaged<T>(
   ctrl: UseStagedValueResult<T>,
-  staged: boolean,
+  hookStaged: boolean,
+  showDraft: boolean,
 ): readonly [T, (next: T) => void] {
-  return staged
-    ? [ctrl.draft, (next) => ctrl.setDraft(next)]
-    : [ctrl.committed, (next) => ctrl.commit(next)]
+  return [
+    hookStaged && showDraft ? ctrl.draft : ctrl.committed,
+    hookStaged ? (next) => ctrl.setDraft(next) : (next) => ctrl.commit(next),
+  ]
 }
 
 export function renderPayloadContentBody({
   contentId,
-  pair,
+  plan,
+  stagedActive,
   ctx,
   presentation,
 }: {
   readonly contentId: PayloadContentId
-  readonly pair: EffectiveBuilderPair
+  readonly plan: StudioPairPlan
+  readonly stagedActive: boolean
   readonly ctx: StudioContentContext
   readonly presentation: "overlay" | "inline"
 }): ReactNode {
+  const { pair } = plan
   const isInline = presentation === "inline"
   const inPanel = isPanel(pair.container)
-  const stagedSummary = pairUsesStagedValueHook(pair)
+  const hookStaged = plan.stagedBinding === "hook" && stagedActive
+  const showDraft = ctx.syncOverlay || ctx.overlayOpen
+  const stagedSummary = hookStaged
     ? getStagedSummaryForContent(contentId, ctx.staged)
     : null
   const stagedBanner =
@@ -636,7 +642,8 @@ export function renderPayloadContentBody({
     case "faceted-filter": {
       const [value, onChange] = bindStaged(
         ctx.staged["faceted-filter"],
-        pair.staged,
+        hookStaged,
+        showDraft,
       )
       return frame(
         "w-full max-w-sm",
@@ -676,7 +683,11 @@ export function renderPayloadContentBody({
     }
 
     case "combobox": {
-      const [value, onChange] = bindStaged(ctx.staged.framework, pair.staged)
+      const [value, onChange] = bindStaged(
+        ctx.staged.framework,
+        hookStaged,
+        showDraft,
+      )
       return frame(
         "w-full max-w-xs",
         "Selected",
@@ -700,7 +711,7 @@ export function renderPayloadContentBody({
             value={value}
             onValueChange={(next) => {
               onChange(typeof next === "string" ? next : null)
-              if (!pair.staged && !isInline) ctx.onCloseOverlay()
+              if (!hookStaged && !isInline) ctx.onCloseOverlay()
             }}
           >
             <ComboboxInput
@@ -739,7 +750,8 @@ export function renderPayloadContentBody({
     case "select": {
       const [activeValue, onChange] = bindStaged(
         ctx.staged.framework,
-        pair.staged,
+        hookStaged,
+        showDraft,
       )
       return frame(
         "w-full max-w-xs",
@@ -758,7 +770,7 @@ export function renderPayloadContentBody({
             onValueChange={(next) => {
               if (typeof next !== "string") return
               onChange(next)
-              if (!pair.staged && !isInline) ctx.onCloseOverlay()
+              if (!hookStaged && !isInline) ctx.onCloseOverlay()
             }}
           >
             {FRAMEWORK_OPTIONS.map((option) => (
@@ -782,11 +794,13 @@ export function renderPayloadContentBody({
       const isRange = contentId === "calendar-range"
       const [singleDate, setSingleDate] = bindStaged(
         ctx.staged.calendar,
-        pair.staged,
+        hookStaged,
+        showDraft,
       )
       const [rangeDate, setRangeDate] = bindStaged(
         ctx.staged["calendar-range"],
-        pair.staged,
+        hookStaged,
+        showDraft,
       )
       return frame(
         "items-center",
@@ -819,7 +833,7 @@ export function renderPayloadContentBody({
               selected={singleDate}
               onSelect={(next) => {
                 setSingleDate(next)
-                if (!pair.staged && !isInline) ctx.onCloseOverlay()
+                if (!hookStaged && !isInline) ctx.onCloseOverlay()
               }}
             />
           )}
@@ -831,7 +845,8 @@ export function renderPayloadContentBody({
     case "date-picker": {
       const [value, onChange] = bindStaged(
         ctx.staged["date-picker"],
-        pair.staged,
+        hookStaged,
+        showDraft,
       )
       return frame(
         "w-full max-w-sm items-center",
@@ -854,7 +869,8 @@ export function renderPayloadContentBody({
     case "date-range-picker": {
       const [value, onChange] = bindStaged(
         ctx.staged["date-range-picker"],
-        pair.staged,
+        hookStaged,
+        showDraft,
       )
       return frame(
         "w-full max-w-sm items-center",
@@ -875,7 +891,8 @@ export function renderPayloadContentBody({
     case "time-picker": {
       const [value, onChange] = bindStaged(
         ctx.staged["time-picker"],
-        pair.staged,
+        hookStaged,
+        showDraft,
       )
       return frame(
         "w-full max-w-sm items-center",
@@ -935,7 +952,8 @@ export function renderPayloadContentBody({
     case "date-time-picker": {
       const [value, onChange] = bindStaged(
         ctx.staged["date-time-picker"],
-        pair.staged,
+        hookStaged,
+        showDraft,
       )
       return frame(
         "w-full max-w-lg items-center",

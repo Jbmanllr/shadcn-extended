@@ -2,15 +2,23 @@ import navigationSource from "../../../../recipes/navigation/browse-overflow.tsx
 import breadcrumbSource from "../../../../recipes/navigation/browse-ancestors.tsx?raw"
 import { recipes } from "../../../../lib/catalog/recipes"
 import type { ResolvedStudioOverflow } from "../../adaptive-builder-model"
-import { ImportCollector } from "../../adaptive-builder-imports"
+
+interface OverflowImportCollector {
+  add(spec: string, ...syms: readonly string[]): void
+  format(): string[]
+  installation(
+    formatRegistryTarget: (name: string) => string,
+    visibleTiers: number,
+  ): { readonly installCommand: string }
+}
 
 export function generateOverflowRecipe(
   overflow: ResolvedStudioOverflow,
+  imports: OverflowImportCollector,
   formatTarget: (name: string) => string,
 ) {
   const { width: maxWidth, navigation, adaptive, responsive } = overflow
   const source = navigation ? navigationSource : breadcrumbSource
-  const imports = new ImportCollector()
   if (adaptive) {
     const slug = navigation ? "browse-overflow" : "browse-ancestors"
     const recipe = recipes.find((entry) => entry.slug === slug)!
