@@ -1,4 +1,4 @@
-import { Profiler } from "react"
+import { Profiler, memo } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
@@ -714,6 +714,191 @@ describe("FacetedFilter & FacetedFilterInline hardening (#238)", () => {
         document.querySelector('[data-faceted-filter-part="content"]'),
       )
       .toBeNull()
+
+    await view.unmount()
+  })
+
+  it("preserves aria-labelledby across two-owner FacetedFilterTitle handovers, avoids root mount cascades, and suppresses list re-renders across 1 <-> 2 input handovers", async () => {
+    let siblingRenders = 0
+    let listPresenceRenders = 0
+
+    const MemoStateSibling = memo(function MemoStateSibling() {
+      useFacetedFilterState()
+      useFacetedFilterActions()
+      return (
+        <Profiler
+          id="browser-faceted-state-sibling"
+          onRender={() => {
+            siblingRenders += 1
+          }}
+        >
+          <span />
+        </Profiler>
+      )
+    })
+
+    const MemoListPresenceObserver = memo(function MemoListPresenceObserver() {
+      const hasInput = useFacetedFilterHasInput()
+      return (
+        <Profiler
+          id="browser-faceted-list-presence"
+          onRender={() => {
+            listPresenceRenders += 1
+          }}
+        >
+          <output data-testid="browser-list-tab-index">
+            {hasInput ? -1 : 0}
+          </output>
+        </Profiler>
+      )
+    })
+
+    function HandoverAndIsolationHarness({
+      showTitleA,
+      showTitleB,
+      showSecondaryTitle,
+      showInputA,
+      showInputB,
+    }: {
+      readonly showTitleA: boolean
+      readonly showTitleB: boolean
+      readonly showSecondaryTitle: boolean
+      readonly showInputA: boolean
+      readonly showInputB: boolean
+    }) {
+      return (
+        <main className="p-6">
+          <FacetedFilterInline title="Fallback Status" items={MULTI_ITEMS}>
+            <MemoStateSibling />
+            <MemoListPresenceObserver />
+            <FacetedFilterHeader>
+              {showTitleA ? (
+                <FacetedFilterTitle key="title-a" id="browser-shared-title">
+                  Shared Status Title A
+                </FacetedFilterTitle>
+              ) : null}
+              {showTitleB ? (
+                <FacetedFilterTitle key="title-b" id="browser-shared-title">
+                  Shared Status Title B
+                </FacetedFilterTitle>
+              ) : null}
+              {showSecondaryTitle ? (
+                <FacetedFilterTitle key="title-c" id="browser-secondary-title">
+                  Secondary Status Title
+                </FacetedFilterTitle>
+              ) : null}
+            </FacetedFilterHeader>
+            {showInputA ? (
+              <FacetedFilterInput key="input-a" aria-label="Search A" />
+            ) : null}
+            {showInputB ? (
+              <FacetedFilterInput key="input-b" aria-label="Search B" />
+            ) : null}
+            <FacetedFilterList>
+              {(item: FacetOption<string>) => (
+                <FacetedFilterItem key={item.value} value={item.value}>
+                  {item.label}
+                </FacetedFilterItem>
+              )}
+            </FacetedFilterList>
+          </FacetedFilterInline>
+        </main>
+      )
+    }
+
+    const view = await render(
+      <HandoverAndIsolationHarness
+        showTitleA={true}
+        showTitleB={false}
+        showSecondaryTitle={false}
+        showInputA={true}
+        showInputB={false}
+      />,
+    )
+    await nextFrames(2)
+
+    const region = page.getByRole("region")
+    const listEl = document.querySelector<HTMLElement>(
+      '[data-slot="faceted-filter-list"]',
+    )!
+    await expect
+      .element(region)
+      .toHaveAttribute("aria-labelledby", "browser-shared-title")
+    expect(listEl.getAttribute("tabindex")).toBe("-1")
+    expect(siblingRenders).toBe(1)
+
+    const presenceRendersAtOne = listPresenceRenders
+
+    // Same-ID second title + second input mount: aria-labelledby stays wired, zero extra presence/sibling renders.
+    await view.rerender(
+      <HandoverAndIsolationHarness
+        showTitleA={true}
+        showTitleB={true}
+        showSecondaryTitle={false}
+        showInputA={true}
+        showInputB={true}
+      />,
+    )
+    await nextFrames(2)
+    await expect
+      .element(region)
+      .toHaveAttribute("aria-labelledby", "browser-shared-title")
+    expect(listEl.getAttribute("tabindex")).toBe("-1")
+    expect(listPresenceRenders).toBe(presenceRendersAtOne)
+    expect(siblingRenders).toBe(1)
+
+    // Handover: Title A & Input A unmount while Title B & Input B stay mounted.
+    await view.rerender(
+      <HandoverAndIsolationHarness
+        showTitleA={false}
+        showTitleB={true}
+        showSecondaryTitle={true}
+        showInputA={false}
+        showInputB={true}
+      />,
+    )
+    await nextFrames(2)
+    await expect
+      .element(region)
+      .toHaveAttribute("aria-labelledby", "browser-shared-title")
+    expect(listEl.getAttribute("tabindex")).toBe("-1")
+    expect(listPresenceRenders).toBe(presenceRendersAtOne)
+    expect(siblingRenders).toBe(1)
+
+    // Title B unmounts -> secondary title becomes primary; Input B unmounts -> list tabIndex flips to 0 once.
+    await view.rerender(
+      <HandoverAndIsolationHarness
+        showTitleA={false}
+        showTitleB={false}
+        showSecondaryTitle={true}
+        showInputA={false}
+        showInputB={false}
+      />,
+    )
+    await nextFrames(2)
+    await expect
+      .element(region)
+      .toHaveAttribute("aria-labelledby", "browser-secondary-title")
+    expect(listEl.getAttribute("tabindex")).toBe("0")
+    expect(listPresenceRenders).toBe(presenceRendersAtOne + 1)
+    expect(siblingRenders).toBe(1)
+
+    // Unmounting remaining secondary title falls back to aria-label cleanly.
+    await view.rerender(
+      <HandoverAndIsolationHarness
+        showTitleA={false}
+        showTitleB={false}
+        showSecondaryTitle={false}
+        showInputA={false}
+        showInputB={false}
+      />,
+    )
+    await nextFrames(2)
+    await expect
+      .element(region)
+      .toHaveAttribute("aria-label", "Fallback Status")
+    expect(region.element().getAttribute("aria-labelledby")).toBeNull()
+    expect(siblingRenders).toBe(1)
 
     await view.unmount()
   })

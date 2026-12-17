@@ -1,23 +1,28 @@
 // @vitest-environment jsdom
 import {
+  Profiler,
   act,
+  memo,
   useLayoutEffect,
   useState,
   type ComponentProps,
   type ReactNode,
 } from "react"
+import { renderToString } from "react-dom/server"
 import { afterEach, assert, describe, expect, it, vi } from "vitest"
 
 import {
   FacetedFilter,
   FacetedFilterContent,
   FacetedFilterDescription,
+  FacetedFilterHeader,
   FacetedFilterInline,
   FacetedFilterInput,
   FacetedFilterItem,
   FacetedFilterList,
   FacetedFilterLoadMore,
   FacetedFilterSelectAll,
+  FacetedFilterTitle,
   FacetedFilterTrigger,
   FacetedFilterTriggerBadges,
   FacetedFilterTriggerClear,
@@ -33,6 +38,8 @@ import {
 import {
   FacetedFilterCore,
   useFacetedFilterActions,
+  useFacetedFilterHasInput,
+  useFacetedFilterState,
   type FacetedFilterCoreProps,
   type FacetedFilterInternalActions,
 } from "@/components/ui/shadcn-extended/faceted-filter-core"
@@ -1490,5 +1497,237 @@ describe("createFacetedFilterNavigator indexed/virtualized sync guard (astra:F13
     expect(spaceAfterReset.defaultPrevented).toBe(true)
     expect(onValueChange).toHaveBeenCalledTimes(1)
     expect(onValueChange).toHaveBeenCalledWith(["in-progress"])
+  })
+
+  it("preserves aria-labelledby across same-ID two-owner FacetedFilterTitle handovers, falls back cleanly on full unmount, and SSR-renders without title/input crashes", async () => {
+    const ssrHtml = renderToString(
+      <FacetedFilterInline title="Status" items={ITEMS}>
+        <FacetedFilterHeader>
+          <FacetedFilterTitle id="ssr-title">Filter status</FacetedFilterTitle>
+        </FacetedFilterHeader>
+        <FacetedFilterInput />
+        <FacetedFilterList>
+          {(item) => (
+            <FacetedFilterItem key={item.value} value={item.value}>
+              {item.label}
+            </FacetedFilterItem>
+          )}
+        </FacetedFilterList>
+      </FacetedFilterInline>,
+    )
+    expect(ssrHtml).toContain('id="ssr-title"')
+    expect(ssrHtml).toContain('data-slot="faceted-filter-inline"')
+    expect(ssrHtml).toContain('data-slot="faceted-filter-list"')
+
+    function TitleHandoverHarness({
+      showA,
+      showB,
+      showSecondary,
+    }: {
+      readonly showA: boolean
+      readonly showB: boolean
+      readonly showSecondary: boolean
+    }) {
+      return (
+        <FacetedFilterInline title="Fallback Status" items={ITEMS}>
+          <FacetedFilterHeader>
+            {showA ? (
+              <FacetedFilterTitle key="owner-a" id="shared-facet-title">
+                Primary Title A
+              </FacetedFilterTitle>
+            ) : null}
+            {showB ? (
+              <FacetedFilterTitle key="owner-b" id="shared-facet-title">
+                Primary Title B
+              </FacetedFilterTitle>
+            ) : null}
+            {showSecondary ? (
+              <FacetedFilterTitle key="owner-c" id="secondary-facet-title">
+                Secondary Title
+              </FacetedFilterTitle>
+            ) : null}
+          </FacetedFilterHeader>
+          <FacetedFilterList>
+            {(item) => (
+              <FacetedFilterItem key={item.value} value={item.value}>
+                {item.label}
+              </FacetedFilterItem>
+            )}
+          </FacetedFilterList>
+        </FacetedFilterInline>
+      )
+    }
+
+    const root = createTestRoot()
+    await root.render(
+      <TitleHandoverHarness showA={true} showB={false} showSecondary={false} />,
+    )
+    const region = root.container.querySelector<HTMLElement>(
+      '[data-slot="faceted-filter-inline"]',
+    )
+    assert(region)
+    expect(region.getAttribute("aria-labelledby")).toBe("shared-facet-title")
+    expect(region.getAttribute("aria-label")).toBeNull()
+
+    // Owner B mounts with same ID alongside Owner A -> aria-labelledby stays wired.
+    await root.render(
+      <TitleHandoverHarness showA={true} showB={true} showSecondary={false} />,
+    )
+    expect(region.getAttribute("aria-labelledby")).toBe("shared-facet-title")
+
+    // Owner A unmounts while Owner B remains -> ownership-scoped cleanup preserves aria-labelledby.
+    await root.render(
+      <TitleHandoverHarness showA={false} showB={true} showSecondary={false} />,
+    )
+    expect(region.getAttribute("aria-labelledby")).toBe("shared-facet-title")
+    expect(region.getAttribute("aria-label")).toBeNull()
+
+    // Secondary title mounts while Owner B stays primary, then takes over when Owner B unmounts.
+    await root.render(
+      <TitleHandoverHarness showA={false} showB={true} showSecondary={true} />,
+    )
+    expect(region.getAttribute("aria-labelledby")).toBe("shared-facet-title")
+
+    await root.render(
+      <TitleHandoverHarness showA={false} showB={false} showSecondary={true} />,
+    )
+    expect(region.getAttribute("aria-labelledby")).toBe("secondary-facet-title")
+
+    // Full unmount clears aria-labelledby and restores fallback aria-label.
+    await root.render(
+      <TitleHandoverHarness
+        showA={false}
+        showB={false}
+        showSecondary={false}
+      />,
+    )
+    expect(region.getAttribute("aria-labelledby")).toBeNull()
+    expect(region.getAttribute("aria-label")).toBe("Fallback Status")
+  })
+
+  it("avoids root mount cascades on title/input mount and suppresses spurious list tabIndex re-renders across 1 <-> 2 input handovers", async () => {
+    let siblingRenders = 0
+    let listPresenceRenders = 0
+
+    const MemoStateSibling = memo(function MemoStateSibling() {
+      useFacetedFilterState()
+      useFacetedFilterActions()
+      return (
+        <Profiler
+          id="faceted-state-sibling"
+          onRender={() => {
+            siblingRenders += 1
+          }}
+        >
+          <span />
+        </Profiler>
+      )
+    })
+
+    const MemoListPresenceObserver = memo(function MemoListPresenceObserver() {
+      const hasInput = useFacetedFilterHasInput()
+      return (
+        <Profiler
+          id="faceted-list-presence"
+          onRender={() => {
+            listPresenceRenders += 1
+          }}
+        >
+          <output data-testid="list-tab-index">{hasInput ? -1 : 0}</output>
+        </Profiler>
+      )
+    })
+
+    function SlotIsolationHarness({
+      showTitle,
+      showInputA,
+      showInputB,
+    }: {
+      readonly showTitle: boolean
+      readonly showInputA: boolean
+      readonly showInputB: boolean
+    }) {
+      return (
+        <FacetedFilterInline title="Status" items={ITEMS}>
+          <MemoStateSibling />
+          <MemoListPresenceObserver />
+          {showTitle ? (
+            <FacetedFilterHeader>
+              <FacetedFilterTitle id="isolated-title">
+                Status Heading
+              </FacetedFilterTitle>
+            </FacetedFilterHeader>
+          ) : null}
+          {showInputA ? (
+            <FacetedFilterInput key="input-a" aria-label="Search A" />
+          ) : null}
+          {showInputB ? (
+            <FacetedFilterInput key="input-b" aria-label="Search B" />
+          ) : null}
+          <FacetedFilterList>
+            {(item) => (
+              <FacetedFilterItem key={item.value} value={item.value}>
+                {item.label}
+              </FacetedFilterItem>
+            )}
+          </FacetedFilterList>
+        </FacetedFilterInline>
+      )
+    }
+
+    const root = createTestRoot()
+    await root.render(
+      <SlotIsolationHarness
+        showTitle={true}
+        showInputA={true}
+        showInputB={false}
+      />,
+    )
+
+    const listEl = root.container.querySelector<HTMLElement>(
+      '[data-slot="faceted-filter-list"]',
+    )
+    assert(listEl)
+    expect(listEl.getAttribute("tabindex")).toBe("-1")
+    // Title and input registration must never cascade a root state-context re-render on mount.
+    expect(siblingRenders).toBe(1)
+
+    const presenceRendersAtOne = listPresenceRenders
+    // 1 -> 2 inputs: list stays tabIndex=-1 with ZERO spurious input-presence notifications.
+    await root.render(
+      <SlotIsolationHarness
+        showTitle={true}
+        showInputA={true}
+        showInputB={true}
+      />,
+    )
+    expect(listEl.getAttribute("tabindex")).toBe("-1")
+    expect(listPresenceRenders).toBe(presenceRendersAtOne)
+    expect(siblingRenders).toBe(1)
+
+    // Handover 2 -> 1 (Input A unmounts while Input B stays): ZERO spurious input-presence notifications.
+    await root.render(
+      <SlotIsolationHarness
+        showTitle={true}
+        showInputA={false}
+        showInputB={true}
+      />,
+    )
+    expect(listEl.getAttribute("tabindex")).toBe("-1")
+    expect(listPresenceRenders).toBe(presenceRendersAtOne)
+    expect(siblingRenders).toBe(1)
+
+    // Dropping last input (1 -> 0) flips list tabIndex back to 0 in a single leaf update,
+    // and unmounting title leaves the sibling state observer untouched.
+    await root.render(
+      <SlotIsolationHarness
+        showTitle={false}
+        showInputA={false}
+        showInputB={false}
+      />,
+    )
+    expect(listEl.getAttribute("tabindex")).toBe("0")
+    expect(listPresenceRenders).toBe(presenceRendersAtOne + 1)
+    expect(siblingRenders).toBe(1)
   })
 })

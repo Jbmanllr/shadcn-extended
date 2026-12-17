@@ -254,7 +254,7 @@ export function isFacetValueValidForBounds(
   return true
 }
 
-export function defaultFormatSelectionLimit(
+function defaultFormatSelectionLimit(
   event: FacetedFilterSelectionLimitEvent,
 ): string {
   const unit = event.limit === 1 ? "option" : "options"
@@ -307,7 +307,7 @@ function resolveFacetItemLock(params: {
   return undefined
 }
 
-export function resolveFacetSelectionTransition(params: {
+function resolveFacetSelectionTransition(params: {
   readonly disabled: boolean
   readonly selectionMode: FacetedFilterSelectionMode
   readonly bounds: Pick<
@@ -852,24 +852,45 @@ interface FacetedFilterSelectionLiveState extends FacetedFilterSelectionLiveConf
   readonly canReset: boolean
 }
 
+export interface FacetedFilterTransientSelection {
+  readonly values: readonly string[]
+  readonly baseline: readonly string[]
+  readonly min: number
+  readonly max: number | undefined
+}
+
+export interface FacetedFilterSelectionEffects {
+  readonly setTransientSelection: (
+    next: FacetedFilterTransientSelection | null,
+  ) => void
+  readonly setUncontrolledValues: (next: readonly string[]) => void
+  readonly announce: (text: string) => void
+}
+
 export interface FacetedFilterSelectionStore {
   readonly subscribe: (listener: () => void) => () => void
   readonly getSnapshot: () => FacetedFilterSelectionSnapshot
   readonly getItemLock: (value: string) => FacetedFilterItemLock
-  readonly getLive: () => FacetedFilterSelectionLiveState
   readonly sync: (
     nextSnapshot: FacetedFilterSelectionSnapshot,
     nextConfig: FacetedFilterSelectionLiveConfig,
   ) => void
-  readonly applyPendingLocalDraft: (
-    nextValues: readonly string[],
-    nextCommittedValues?: readonly string[],
+  readonly select: (nextValues: readonly string[]) => void
+  readonly toggle: (value: string) => void
+  readonly clear: () => void
+  readonly clearCommitted: () => void
+  readonly reset: () => void
+  readonly notifySelectionLimit: (
+    reason: FacetedFilterSelectionLimitReason,
+    value?: string,
+    count?: number,
   ) => void
 }
 
 export function createFacetedFilterSelectionStore(
   initialSnapshot: FacetedFilterSelectionSnapshot,
   initialConfig: FacetedFilterSelectionLiveConfig,
+  effects: FacetedFilterSelectionEffects,
 ): FacetedFilterSelectionStore {
   let snapshot = initialSnapshot
   let live: FacetedFilterSelectionLiveState = {
@@ -881,6 +902,145 @@ export function createFacetedFilterSelectionStore(
     canReset: initialSnapshot.canReset,
   }
   const listeners = new Set<() => void>()
+
+  function applyPendingLocalDraft(
+    nextValues: readonly string[],
+    nextCommittedValues?: readonly string[],
+  ): void {
+    const committedValues = nextCommittedValues ?? live.committedValues
+    const flags = deriveFacetSelectionFlags({
+      draftValues: nextValues,
+      committedValues,
+      bounds: live.bounds,
+      resolvedResetValues: live.resolvedResetValues,
+      isResetTargetValid: live.isResetTargetValid,
+    })
+    live = {
+      ...live,
+      committedValues,
+      draftValues: nextValues,
+      draftValueSet: new Set(nextValues),
+      canClear: flags.canClear,
+      canClearCommitted: flags.canClearCommitted,
+      canReset: flags.canReset,
+    }
+  }
+
+  function notifySelectionLimit(
+    reason: FacetedFilterSelectionLimitReason,
+    value?: string,
+    count?: number,
+  ): void {
+    const resolvedCount = count ?? live.draftValues.length
+    const limit =
+      reason === "min-blocked" || reason === "min-reached"
+        ? live.bounds.min
+        : (live.bounds.max ?? 1)
+    const event: FacetedFilterSelectionLimitEvent = {
+      reason,
+      limit,
+      count: resolvedCount,
+      value,
+    }
+    live.onSelectionLimit?.(event)
+    const formatted = live.formatSelectionLimit
+      ? live.formatSelectionLimit(event)
+      : defaultFormatSelectionLimit(event)
+    effects.announce(formatted)
+  }
+
+  function applyTransientValues(nextValues: readonly string[]): void {
+    effects.setTransientSelection({
+      values: nextValues,
+      baseline: live.committedValues,
+      min: live.bounds.min,
+      max: live.bounds.max,
+    })
+    applyPendingLocalDraft(nextValues)
+  }
+
+  function commitValues(nextValues: string[]): void {
+    const { isValueControlled, committedValues, onValueChange } = live
+    effects.setTransientSelection(null)
+    if (!isValueControlled) {
+      effects.setUncontrolledValues(nextValues)
+      applyPendingLocalDraft(nextValues, nextValues)
+    } else {
+      // Transient cleared while controlled prop has not yet re-rendered:
+      // restore live draft to authoritative committedValues until render commit.
+      applyPendingLocalDraft(committedValues)
+    }
+    onValueChange?.(nextValues)
+  }
+
+  function select(rawNextValues: readonly string[]): void {
+    const transition = resolveFacetSelectionTransition({
+      disabled: live.disabled,
+      selectionMode: live.selectionMode,
+      bounds: live.bounds,
+      isInline: live.isInline,
+      closeOnSelect: live.closeOnSelect,
+      draftValues: live.draftValues,
+      draftValueSet: live.draftValueSet,
+      rawNextValues,
+    })
+    switch (transition.kind) {
+      case "noop":
+        return
+      case "blocked":
+        notifySelectionLimit(transition.reason, transition.value)
+        return
+      case "transient":
+        applyTransientValues(transition.values)
+        return
+      case "commit":
+        commitValues(transition.values)
+        if (transition.limitReached !== undefined) {
+          notifySelectionLimit(
+            transition.limitReached.reason,
+            undefined,
+            transition.limitReached.count,
+          )
+        }
+        if (transition.shouldClose) {
+          live.onRequestClose?.()
+        }
+        return
+      default: {
+        const _exhaustive: never = transition
+        void _exhaustive
+      }
+    }
+  }
+
+  function toggle(value: string): void {
+    if (live.draftValueSet.has(value)) {
+      select(live.draftValues.filter((entry) => entry !== value))
+    } else {
+      select([...live.draftValues, value])
+    }
+  }
+
+  function clear(): void {
+    if (live.disabled || !live.canClear) {
+      return
+    }
+    commitValues([])
+  }
+
+  function clearCommitted(): void {
+    if (live.disabled || !live.canClearCommitted) {
+      return
+    }
+    commitValues([])
+  }
+
+  function reset(): void {
+    if (live.disabled || !live.canReset) {
+      return
+    }
+    commitValues([...live.resolvedResetValues])
+  }
 
   return {
     subscribe(listener) {
@@ -901,9 +1061,6 @@ export function createFacetedFilterSelectionStore(
         selectedCount: snapshot.draftValues.length,
         isSelected: snapshot.draftValueSet.has(value),
       })
-    },
-    getLive() {
-      return live
     },
     sync(nextSnapshot, nextConfig) {
       live = {
@@ -936,25 +1093,141 @@ export function createFacetedFilterSelectionStore(
         listener()
       }
     },
-    applyPendingLocalDraft(nextValues, nextCommittedValues) {
-      const committedValues = nextCommittedValues ?? live.committedValues
-      const flags = deriveFacetSelectionFlags({
-        draftValues: nextValues,
-        committedValues,
-        bounds: live.bounds,
-        resolvedResetValues: live.resolvedResetValues,
-        isResetTargetValid: live.isResetTargetValid,
-      })
-      live = {
-        ...live,
-        committedValues,
-        draftValues: nextValues,
-        draftValueSet: new Set(nextValues),
-        canClear: flags.canClear,
-        canClearCommitted: flags.canClearCommitted,
-        canReset: flags.canReset,
+    select,
+    toggle,
+    clear,
+    clearCommitted,
+    reset,
+    notifySelectionLimit,
+  }
+}
+
+export interface FacetedFilterTitleRegistryStore {
+  readonly registerTitle: (id?: string) => () => void
+  readonly subscribe: (listener: () => void) => () => void
+  readonly getHasTitle: () => boolean
+  readonly getTitleId: () => string | null
+  readonly getServerHasTitle: () => boolean
+  readonly getServerTitleId: () => string | null
+}
+
+function getServerFalse(): boolean {
+  return false
+}
+
+function getServerNull(): null {
+  return null
+}
+
+export function createFacetedFilterTitleRegistryStore(): FacetedFilterTitleRegistryStore {
+  const entries: { readonly id: string | undefined }[] = []
+  const listeners = new Set<() => void>()
+  let hasTitle = false
+  let titleId: string | null = null
+
+  function recomputeAndNotify(): void {
+    const nextHasTitle = entries.length > 0
+    let nextTitleId: string | null = null
+    for (const entry of entries) {
+      if (entry.id !== undefined) {
+        nextTitleId = entry.id
+        break
+      }
+    }
+    if (nextHasTitle === hasTitle && nextTitleId === titleId) {
+      return
+    }
+    hasTitle = nextHasTitle
+    titleId = nextTitleId
+    for (const listener of listeners) {
+      listener()
+    }
+  }
+
+  return {
+    registerTitle(id) {
+      const entry = { id }
+      entries.push(entry)
+      recomputeAndNotify()
+
+      let unregistered = false
+      return () => {
+        if (unregistered) {
+          return
+        }
+        unregistered = true
+        const index = entries.indexOf(entry)
+        if (index === -1) {
+          return
+        }
+        entries.splice(index, 1)
+        recomputeAndNotify()
       }
     },
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    getHasTitle() {
+      return hasTitle
+    },
+    getTitleId() {
+      return titleId
+    },
+    getServerHasTitle: getServerFalse,
+    getServerTitleId: getServerNull,
+  }
+}
+
+export interface FacetedFilterSlotPresenceStore {
+  readonly register: () => () => void
+  readonly subscribe: (listener: () => void) => () => void
+  readonly getHasRegistered: () => boolean
+  readonly getServerHasRegistered: () => boolean
+}
+
+export function createFacetedFilterSlotPresenceStore(): FacetedFilterSlotPresenceStore {
+  let count = 0
+  const listeners = new Set<() => void>()
+
+  function notify(): void {
+    for (const listener of listeners) {
+      listener()
+    }
+  }
+
+  return {
+    register() {
+      const wasEmpty = count === 0
+      count += 1
+      if (wasEmpty) {
+        notify()
+      }
+
+      let released = false
+      return () => {
+        if (released) {
+          return
+        }
+        released = true
+        count = Math.max(0, count - 1)
+        if (count === 0) {
+          notify()
+        }
+      }
+    },
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    getHasRegistered() {
+      return count > 0
+    },
+    getServerHasRegistered: getServerFalse,
   }
 }
 
