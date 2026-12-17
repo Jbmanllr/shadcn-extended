@@ -1,15 +1,25 @@
+import type { Breakpoint } from "@/lib/responsive-config"
 import { edgeToDrawerSwipeDirection } from "@/lib/runtime-primitives"
-import { ImportCollector } from "../adaptive-builder-imports"
+import {
+  CATALOG_COMPONENTS,
+  CATALOG_COMPONENTS_BY_NAME,
+} from "../../../.generated/catalog"
+import { planInstallation } from "../../../lib/catalog/installation"
+import { BREAKPOINTS } from "../../../shared/breakpoints"
+import { formatPropertyKey } from "../../format-property-key"
 import {
   BUILDER_CONTENT_BY_ID,
   SECONDARY_MENUS,
   isLayoutContainer,
   isPanel,
-  pairNeedsLocalOpen,
-  resolveOverlayFooter,
   type EffectiveBuilderPair,
+  type EffectiveSurfaceSettings,
+  type PersistentTriggerHostKind,
+  type ResolvedBuilderTier,
   type ResolvedStudio,
+  type ResolvedStudioBranch,
   type StagedStateKey,
+  type StudioPairPlan,
 } from "../adaptive-builder-model"
 import { temporalAttributes } from "../adaptive-builder-temporal"
 import { generateOverflowRecipe } from "../menus-nav/overflow/codegen"
@@ -19,28 +29,216 @@ import {
   renderNativePopupLines,
   type OverlayDesc,
 } from "./content"
-import { buildDeclarations, buildModuleDeclarations } from "./declarations"
 import {
-  formatBranchProp,
-  formatCollapseRule,
+  buildDeclarations,
+  buildModuleDeclarations,
   indent,
-  splitBlock,
-} from "./format"
-import {
-  persistentHostDeclarations,
-  renderPersistentHostReturnLines,
-} from "./persistent"
-import {
   popupStagedFooter,
   resolveBinding,
+  splitBlock,
   stagedButtons,
   ui,
   uiP,
   type CodegenContext,
   type GenericOverlayId,
   type HelperId,
-} from "./state"
-import { surfaceProps, whenVisible } from "./surface-props"
+} from "./declarations"
+
+const uiItemsByImport = new Map(
+  CATALOG_COMPONENTS.map(({ importPath, name }) => [importPath, name]),
+)
+
+export class ImportCollector {
+  private readonly mods = new Map<string, Set<string>>()
+
+  addUi(name: string, ...syms: readonly string[]): void {
+    const spec =
+      CATALOG_COMPONENTS_BY_NAME[name]?.importPath ?? `@/components/ui/${name}`
+    this.add(spec, ...syms)
+  }
+
+  add(spec: string, ...syms: readonly string[]): void {
+    let set = this.mods.get(spec)
+    if (!set) {
+      set = new Set<string>()
+      this.mods.set(spec, set)
+    }
+    for (const s of syms) if (s.length > 0) set.add(s)
+  }
+
+  installation(
+    formatRegistryTarget: (name: string) => string,
+    visibleTiers: number,
+  ) {
+    const names = new Set<string>()
+    for (const specifier of this.mods.keys()) {
+      if (specifier.startsWith("@/"))
+        names.add(
+          uiItemsByImport.get(specifier) ??
+            specifier.slice(specifier.lastIndexOf("/") + 1),
+        )
+    }
+    if (visibleTiers > 1 && (names.has("dialog") || names.has("sheet")))
+      names.add("adaptive-overlay-css")
+    const { installCommand } = planInstallation(names, formatRegistryTarget)
+    return { installCommand }
+  }
+
+  format(): string[] {
+    const ext: string[] = []
+    const int: string[] = []
+    for (const s of this.mods.keys()) (s.startsWith("@/") ? int : ext).push(s)
+    ext.sort((a, b) =>
+      a === "react" ? -1 : b === "react" ? 1 : a.localeCompare(b),
+    )
+    int.sort((a, b) => a.localeCompare(b))
+    const out = ext.map((s) => this.fmt(s))
+    if (ext.length > 0 && int.length > 0) out.push("")
+    for (const s of int) out.push(this.fmt(s))
+    return out
+  }
+
+  private fmt(spec: string): string {
+    const syms = [...(this.mods.get(spec) ?? [])].sort((a, b) => {
+      const aT = a.startsWith("type ")
+      const bT = b.startsWith("type ")
+      return aT !== bT ? (aT ? 1 : -1) : a.localeCompare(b)
+    })
+    return syms.length === 1 || spec === "react"
+      ? `import { ${syms.join(", ")} } from "${spec}"`
+      : `import {\n  ${syms.join(",\n  ")},\n} from "${spec}"`
+  }
+}
+
+type ReadSetting = (
+  container: EffectiveSurfaceSettings,
+) => string | boolean | undefined
+
+// Only emit hooks for props the selected control actually uses. The first
+// value covers base even when Adaptive mounts this surface at a later tier.
+function surfaceProps(
+  groups: readonly [ResolvedBuilderTier, ...ResolvedBuilderTier[]][],
+  imports: ImportCollector,
+) {
+  const declarations = new Map<string, string>()
+
+  function value(pair: EffectiveBuilderPair, name: string, read: ReadSetting) {
+    const [first, ...changes] = groups.find(
+      ([tier]) => tier.effectivePair === pair,
+    )!
+    let previous = read(pair.container)
+    const values = new Set([previous])
+    const entries = [`base: ${JSON.stringify(previous)}`]
+    for (const tier of changes) {
+      const current = read(tier.effectivePair!.container)
+      if (current === previous) continue
+      const key = formatPropertyKey(tier.breakpoint)
+      values.add(current)
+      entries.push(`${key}: ${JSON.stringify(current)}`)
+      previous = current
+    }
+    if (entries.length === 1) return undefined
+
+    imports.add("@/hooks/use-responsive-surface", "useBreakpointValue")
+    const variable = declarations.has(name)
+      ? name + "_" + first.breakpoint
+      : name
+    // The hook otherwise widens string literals to string. Boolean props
+    // need no type argument.
+    const type =
+      typeof previous === "string"
+        ? `<${Array.from(values, (v) => JSON.stringify(v)).join(" | ")}>`
+        : ""
+    declarations.set(
+      variable,
+      `  const ${variable} = useBreakpointValue${type}({ ${entries.join(", ")} })`,
+    )
+    return variable
+  }
+
+  function attribute(
+    pair: EffectiveBuilderPair,
+    name: string,
+    read: ReadSetting,
+    stockDefault?: boolean,
+  ) {
+    const variable = value(pair, name, read)
+    if (variable) return ` ${name}={${variable}}`
+    const literal = read(pair.container)
+    if (literal === stockDefault) return ""
+    if (typeof literal === "boolean")
+      return literal ? " " + name : ` ${name}={false}`
+    return ` ${name}="${literal}"`
+  }
+
+  function popup(pair: EffectiveBuilderPair) {
+    return (
+      attribute(pair, "side", (c) => c.edge) +
+      attribute(pair, "align", (c) => c.align)
+    )
+  }
+
+  function visibility(
+    pair: EffectiveBuilderPair,
+    name: "showCloseButton" | "showFooterClose",
+  ) {
+    return value(pair, name, (c) => c[name]) ?? pair.container[name]
+  }
+
+  return { declarations, attribute, popup, visibility }
+}
+
+function whenVisible(condition: boolean | string, jsx: string) {
+  if (!condition) return ""
+  return typeof condition === "string" ? `{${condition} && ${jsx}}` : jsx
+}
+
+function formatCollapseRule(map: Partial<Record<Breakpoint, number>>): string {
+  const entries = BREAKPOINTS.flatMap((bp) => {
+    const v = map[bp]
+    if (v === undefined) return []
+    const key = formatPropertyKey(bp)
+    return [`${key}: ${Number.isFinite(v) ? String(v) : "Infinity"}`]
+  })
+  return entries.length === 0 ? "{ base: 2 }" : `{ ${entries.join(", ")} }`
+}
+
+function formatBranchProp(
+  bp: Breakpoint,
+  lines: readonly string[],
+  propIndent: string,
+): string {
+  const key = formatPropertyKey(bp)
+  if (lines.length === 1 && lines[0] === "null") {
+    return key !== bp
+      ? `${propIndent}{...{ ${key}: null }}`
+      : `${propIndent}${bp}={null}`
+  }
+  if (key !== bp) {
+    return `${propIndent}{...{\n${propIndent}  ${key}: (\n${indent(lines, `${propIndent}    `).join("\n")}\n${propIndent}  ),\n${propIndent}}}`
+  }
+  return `${propIndent}${bp}={\n${indent(lines, `${propIndent}  `).join("\n")}\n${propIndent}}`
+}
+
+function formatAdaptiveBlock(
+  branches: readonly {
+    readonly breakpoint: Breakpoint
+    readonly lines: readonly string[]
+  }[],
+  baseIndent: string,
+  includeOverlayProp: boolean,
+): string[] {
+  const propIndent = `${baseIndent}  `
+  const propLines = branches.map(({ breakpoint, lines }) =>
+    formatBranchProp(breakpoint, lines, propIndent),
+  )
+  if (includeOverlayProp) propLines.unshift(`${propIndent}overlay={overlay}`)
+  return [
+    `${baseIndent}<Adaptive`,
+    ...propLines.flatMap(splitBlock),
+    `${baseIndent}/>`,
+  ]
+}
 
 const SHELL_PKG: Readonly<
   Record<Exclude<GenericOverlayId, "hover-card">, readonly [string, string]>
@@ -53,16 +251,12 @@ const SHELL_PKG: Readonly<
 })
 
 function buildOverlayFooter(
-  pair: EffectiveBuilderPair,
+  plan: StudioPairPlan,
   cid: Exclude<GenericOverlayId, "hover-card">,
   desc: OverlayDesc,
   ctx: CodegenContext,
 ): string[] {
-  const footer = resolveOverlayFooter(pair, {
-    syncOverlay: ctx.syncOverlay,
-    sharedRange: ctx.sharedRange,
-    stagedStateKey: ctx.stagedKey,
-  })
+  const { pair, footer } = plan
   if (footer.kind === "none") return []
   const { binding: b } = desc
   const [pkg, P] = SHELL_PKG[cid]
@@ -76,8 +270,10 @@ function buildOverlayFooter(
         : ""
 
   if (footer.kind === "native-range") {
-    if (isPop)
+    if (isPop) {
+      ui(ctx, "time-range-picker", "TimeRangePickerFooter")
       return ["<TimeRangePickerFooter>{rangeActions}</TimeRangePickerFooter>"]
+    }
     uiP(ctx, pkg, P, "Footer")
     const el = `<${P}Footer${footerClass}>{rangeActions}</${P}Footer>`
     return [footer.dynamicStaged ? `{isStaged && ${el}}` : el]
@@ -162,7 +358,7 @@ function buildOverlayFooter(
 }
 
 function renderOverlayShellLines(
-  pair: EffectiveBuilderPair,
+  plan: StudioPairPlan,
   cid: GenericOverlayId,
   ctx: CodegenContext,
   options?: {
@@ -171,11 +367,12 @@ function renderOverlayShellLines(
     readonly bodyLinesOverride?: readonly string[] | undefined
   },
 ): string[] {
+  const { pair, sessionChannel, bindDrilldown, needsLocalOpen } = plan
   const { content } = pair
   const calendarPopup =
     cid === "popover" &&
     (content.id === "calendar" || content.id === "calendar-range")
-  const baseDesc = describeOverlay(pair, ctx)
+  const baseDesc = describeOverlay(plan, ctx)
   const desc: OverlayDesc =
     options?.titleOverride !== undefined ||
     options?.bodyLinesOverride !== undefined
@@ -189,22 +386,17 @@ function renderOverlayShellLines(
             : {}),
         }
       : baseDesc
-  const session =
-    content.id === "nav-list"
-      ? "nav"
-      : content.id === "menu-list"
-        ? "menu"
-        : "overlay"
-  const bindDrill = content.id === "drilldown" && cid !== "hover-card"
-  if (bindDrill) ctx.helpers.add("drilldown-hook")
+  if (bindDrilldown) ctx.helpers.add("drilldown-hook")
 
-  const rootS = bindDrill
+  const rootS = bindDrilldown
     ? ctx.syncOverlay
       ? " {...drilldown.bindOverlay(overlay.root)}"
-      : " {...drilldown.bindOverlay({})}"
+      : needsLocalOpen
+        ? " {...drilldown.bindOverlay(localPicker)}"
+        : " {...drilldown.bindOverlay({})}"
     : ctx.syncOverlay
-      ? ` {...${session}.root}`
-      : pairNeedsLocalOpen(pair)
+      ? ` {...${sessionChannel}.root}`
+      : needsLocalOpen
         ? " {...localPicker}"
         : ""
   const trigS = ctx.syncOverlay ? " {...overlay.trigger}" : ""
@@ -214,7 +406,7 @@ function renderOverlayShellLines(
         ? " {...(selectedCount ? overlay.content : overlay.getContentProps({ finalFocus: selectAllRef }))}"
         : " finalFocus={selectedCount ? undefined : selectAllRef}"
       : ctx.syncOverlay
-        ? ` {...${session}.content}`
+        ? ` {...${sessionChannel}.content}`
         : ""
 
   let shell: string[]
@@ -231,7 +423,7 @@ function renderOverlayShellLines(
       "</HoverCard>",
     ]
   } else {
-    const footer = buildOverlayFooter(pair, cid, desc, ctx)
+    const footer = buildOverlayFooter(plan, cid, desc, ctx)
     const [pkg, P] = SHELL_PKG[cid]
     const isDrawer = pkg === "drawer"
     const isKb = cid === "drawer-keyboard-shell"
@@ -383,15 +575,21 @@ function renderOverlayShellLines(
 }
 
 function renderAlertLines(
-  pair: EffectiveBuilderPair,
+  plan: StudioPairPlan,
   isDrawer: boolean,
   ctx: CodegenContext,
 ): string[] {
   const { triggerLabel, title, description } =
     BUILDER_CONTENT_BY_ID["alert-confirm"].overlay
   const P = isDrawer ? "AlertDrawer" : "AlertDialog"
-  const edge = isDrawer ? ctx.props.attribute(pair, "edge", (c) => c.edge) : ""
-  const rootS = ctx.syncOverlay ? " {...overlay.root}" : " {...localPicker}"
+  const edge = isDrawer
+    ? ctx.props.attribute(plan.pair, "edge", (c) => c.edge)
+    : ""
+  const rootS = ctx.syncOverlay
+    ? " {...overlay.root}"
+    : plan.needsLocalOpen
+      ? " {...localPicker}"
+      : ""
   const trigS = ctx.syncOverlay ? " {...overlay.trigger}" : ""
   const contS = ctx.syncOverlay ? " {...overlay.content}" : ""
   ui(ctx, "button", "Button")
@@ -416,10 +614,8 @@ function renderAlertLines(
 </${P}>`)
 }
 
-function renderPairLines(
-  pair: EffectiveBuilderPair,
-  ctx: CodegenContext,
-): string[] {
+function renderPairLines(plan: StudioPairPlan, ctx: CodegenContext): string[] {
+  const { pair } = plan
   const { container, content } = pair
   if (content.id === "alert-confirm") {
     ctx.helpers.add("confirm-delete")
@@ -427,9 +623,9 @@ function renderPairLines(
   if (container.id === "inline")
     return ctx.sharedRange
       ? ["rangePanel"]
-      : renderInlineContentLines(pair, ctx)
+      : renderInlineContentLines(plan, ctx)
   if (pair.usesNativePopup && !ctx.sharedRange) {
-    const popup = renderNativePopupLines(pair, ctx)
+    const popup = renderNativePopupLines(plan, ctx)
     if (popup !== null) return popup
   }
 
@@ -444,11 +640,11 @@ function renderPairLines(
     case "dialog":
     case "popover":
     case "hover-card":
-      return renderOverlayShellLines(pair, container.id, ctx)
+      return renderOverlayShellLines(plan, container.id, ctx)
 
     case "alert-drawer":
     case "alert-dialog":
-      return renderAlertLines(pair, container.id === "alert-drawer", ctx)
+      return renderAlertLines(plan, container.id === "alert-drawer", ctx)
 
     case "dropdown-menu": {
       const modal = ctx.syncOverlay ? " modal={overlay.modal === true}" : ""
@@ -550,6 +746,200 @@ ${SECONDARY_MENUS.map(({ id, label }) => `  <MenubarMenu><MenubarTrigger>${label
   }
 }
 
+function persistentHostDeclarations(
+  hostKind: PersistentTriggerHostKind,
+  branches: readonly ResolvedStudioBranch[],
+): string[] {
+  const entries = branches.map(({ breakpoint, plan }) => {
+    const key = formatPropertyKey(breakpoint)
+    const pair = plan?.pair ?? null
+    const native =
+      hostKind === "select"
+        ? pair?.usesNativePopup === true
+        : pair?.container.id === hostKind
+    return `${key}: { visible: ${pair !== null}, native: ${native} }`
+  })
+  return [
+    `  const host = useBreakpointValue({ ${entries.join(", ")} })`,
+    '  const active = host.native && overlay.swapPhase !== "withdrawing"',
+  ]
+}
+
+function renderPersistentHostReturnLines(
+  hostKind: PersistentTriggerHostKind,
+  branches: readonly ResolvedStudioBranch[],
+  ctx: CodegenContext,
+): string[] {
+  const buildBranchBlock = (
+    renderBranch: (branch: ResolvedStudioBranch) => readonly string[],
+    baseIndent: string,
+  ): string[] =>
+    formatAdaptiveBlock(
+      branches.map((branch) => ({
+        breakpoint: branch.breakpoint,
+        lines: renderBranch(branch),
+      })),
+      baseIndent,
+      true,
+    )
+
+  const renderAdaptedShell = (
+    plan: StudioPairPlan,
+    overrides: Parameters<typeof renderOverlayShellLines>[3],
+  ) =>
+    renderOverlayShellLines(
+      plan,
+      plan.pair.container.id as GenericOverlayId,
+      ctx,
+      overrides,
+    )
+
+  if (hostKind === "menubar") {
+    ctx.helpers.add("secondary-menus")
+    ctx.helpers.add("menu-items")
+    uiP(ctx, "menubar", "Menubar", ". Content Menu Trigger")
+    ui(ctx, "menu-list", "MenuItem MenuList")
+    const fileContentAdaptive = buildBranchBlock(
+      (branch) =>
+        branch.plan?.pair.container.id === "menubar"
+          ? [
+              '<MenubarContent {...menu.nativeContent} className="w-56">{menu.nativeItems}</MenubarContent>',
+            ]
+          : ["null"],
+      "          ",
+    )
+    const secondaryMenus = SECONDARY_MENUS.flatMap(({ id, label }) => [
+      `        <MenubarMenu {...overlay.getNativeRootProps({ slotId: "${id}", active })}>`,
+      `          <MenubarTrigger>${label}</MenubarTrigger>`,
+      ...buildBranchBlock(
+        (branch) =>
+          branch.plan?.pair.container.id === "menubar"
+            ? [
+                `<MenubarContent {...overlay.content}>{${id}Items}</MenubarContent>`,
+              ]
+            : ["null"],
+        "          ",
+      ),
+      "        </MenubarMenu>",
+    ])
+    const active = SECONDARY_MENUS.map(
+      ({ id }) => `overlay.activeTriggerId === "${id}"`,
+    )
+    const title = SECONDARY_MENUS.map(
+      ({ label }, i) => `${active[i]} ? "${label}" : `,
+    ).join("")
+    const items = SECONDARY_MENUS.map(({ id }, i) =>
+      i === SECONDARY_MENUS.length - 1
+        ? `${id}Items`
+        : `${active[i]} ? ${id}Items : `,
+    ).join("")
+    const adaptedOverlay = buildBranchBlock(({ plan }) => {
+      if (plan === null || plan.pair.container.id === "menubar") return ["null"]
+      return renderAdaptedShell(plan, {
+        omitTrigger: true,
+        titleOverride: `{${title}"File"}`,
+        bodyLinesOverride: [
+          `{${active.join(" || ")} ? (`,
+          "  <MenuList onClose={overlay.close}>",
+          `    {${items}}`,
+          "  </MenuList>",
+          ") : <MenuList {...menu.list} />}",
+        ],
+      })
+    }, "      ")
+
+    return [
+      "    <>",
+      "      {host.visible && <Menubar>",
+      '        <MenubarMenu {...overlay.getNativeRootProps({ slotId: "file", active })}>',
+      "          <MenubarTrigger>File</MenubarTrigger>",
+      ...fileContentAdaptive,
+      "        </MenubarMenu>",
+      ...secondaryMenus,
+      "      </Menubar>}",
+      ...adaptedOverlay,
+      "      {host.visible && menuStatus}",
+      "    </>",
+    ]
+  }
+
+  if (hostKind === "context-menu") {
+    ctx.helpers.add("menu-items")
+    uiP(ctx, "context-menu", "ContextMenu", ". Content Trigger")
+    const nativeAdaptive = buildBranchBlock(
+      (branch) =>
+        branch.plan?.pair.container.id === "context-menu"
+          ? [
+              '<ContextMenuContent {...menu.nativeContent} className="w-56">{menu.nativeItems}</ContextMenuContent>',
+            ]
+          : ["null"],
+      "        ",
+    )
+    const adaptedOverlay = buildBranchBlock(({ plan }) => {
+      if (plan === null || plan.pair.container.id === "context-menu")
+        return ["null"]
+      return renderAdaptedShell(plan, { omitTrigger: true })
+    }, "      ")
+
+    return [
+      "    <>",
+      "      {host.visible && <ContextMenu {...overlay.getNativeRootProps({ active })}>",
+      "        <ContextMenuTrigger>",
+      '          <div className="flex h-28 w-64 items-center justify-center rounded-lg border border-dashed text-sm text-muted-foreground">Right-click or long-press here</div>',
+      "        </ContextMenuTrigger>",
+      ...nativeAdaptive,
+      "      </ContextMenu>}",
+      ...adaptedOverlay,
+      "      {host.visible && menuStatus}",
+      "    </>",
+    ]
+  }
+
+  ctx.helpers.add("frameworks")
+  uiP(ctx, "select", "Select", ". Content Group Item Trigger Value")
+  const selectPlan = branches.find(
+    (branch) => branch.plan?.pair.usesNativePopup,
+  )?.plan
+  if (!selectPlan) throw new Error("Missing native Select tier")
+  const binding = resolveBinding(selectPlan, ctx)
+  const staged = binding.stagedVar
+  const rootOptions = staged
+    ? '{ active, onOpenChange(open, details) { if (isStaged && !open && details.reason === "item-press") details.cancel() } }'
+    : "{ active }"
+  const value = staged
+    ? `(isStaged ? ${staged}.draft : ${staged}.committed)`
+    : binding.valueExpr
+  const change = staged
+    ? `(isStaged ? ${staged}.setDraft : ${staged}.commit)`
+    : binding.onChangeExpr
+  const nativeAdaptive = buildBranchBlock(({ plan }) => {
+    if (plan === null || !plan.pair.usesNativePopup) return ["null"]
+    const tierBinding = resolveBinding(plan, ctx)
+    return [
+      `<SelectContent alignItemWithTrigger={false} {...overlay.content}${ctx.props.popup(plan.pair)}>`,
+      "  <SelectGroup>",
+      "    {FRAMEWORK_OPTIONS.map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}",
+      "  </SelectGroup>",
+      ...indent(popupStagedFooter(tierBinding, ctx), "  "),
+      "</SelectContent>",
+    ]
+  }, "        ")
+  const adaptedOverlay = buildBranchBlock(({ plan }) => {
+    if (plan === null || plan.pair.usesNativePopup) return ["null"]
+    return renderAdaptedShell(plan, { omitTrigger: true })
+  }, "      ")
+
+  return [
+    "    <>",
+    `      {host.visible && <Select {...overlay.getNativeRootProps(${rootOptions})} items={Object.fromEntries(FRAMEWORK_OPTIONS.map((o) => [o, o]))} value={${value} ?? FRAMEWORK_OPTIONS[0]} onValueChange={(next) => { if (typeof next === "string") ${change}(next) }}>`,
+    '        <SelectTrigger aria-label="Target framework" className="w-56"><SelectValue placeholder="Choose framework" /></SelectTrigger>',
+    ...nativeAdaptive,
+    "      </Select>}",
+    ...adaptedOverlay,
+    "    </>",
+  ]
+}
+
 export function generateStudioRecipe(
   studio: ResolvedStudio,
   formatRegistryTarget: (name: string) => string,
@@ -557,16 +947,16 @@ export function generateStudioRecipe(
   const {
     overflow,
     groups,
-    transitionTiers,
+    transitionBranches,
     syncOverlay,
     persistentHost,
     sharedRange,
   } = studio
-  if (overflow !== null)
-    return generateOverflowRecipe(overflow, formatRegistryTarget)
-
   const imports = new ImportCollector()
-  if (transitionTiers.length > 1)
+  if (overflow !== null)
+    return generateOverflowRecipe(overflow, imports, formatRegistryTarget)
+
+  if (transitionBranches.length > 1)
     imports.add("@/components/ui/shadcn-extended/adaptive", "Adaptive")
 
   const helpers = new Set<HelperId>()
@@ -575,23 +965,23 @@ export function generateStudioRecipe(
   const ctx: CodegenContext = {
     props: surfaceProps(groups, imports),
     sharedRange,
-    tiers: transitionTiers,
+    branches: transitionBranches,
     localTiers: JSON.stringify(
       Object.fromEntries(
-        transitionTiers.map((tier) => [
-          tier.breakpoint,
+        transitionBranches.map((branch) => [
+          branch.breakpoint,
           {
-            tier: tier.breakpoint,
-            staged: tier.effectivePair?.staged ?? false,
+            tier: branch.breakpoint,
+            staged: branch.plan?.pair.staged ?? false,
           },
         ]),
       ),
     ),
     commitDefaults: JSON.stringify(
       Object.fromEntries(
-        transitionTiers.map((tier) => [
-          tier.breakpoint,
-          tier.effectivePair?.staged ? "staged" : "immediate",
+        transitionBranches.map((branch) => [
+          branch.breakpoint,
+          branch.plan?.pair.staged ? "staged" : "immediate",
         ]),
       ),
     ),
@@ -609,41 +999,17 @@ export function generateStudioRecipe(
   if (persistentHost !== null) {
     bodyLines = renderPersistentHostReturnLines(
       persistentHost,
-      transitionTiers,
-      {
-        addHelper: (helper) => ctx.helpers.add(helper),
-        addUiImport: (file, spec) => ui(ctx, file, spec),
-        addUiPrefixedImport: (file, prefix, suffixes) =>
-          uiP(ctx, file, prefix, suffixes),
-        popupProps: ctx.props.popup,
-        renderOverlayShell: (pair, overrides) =>
-          renderOverlayShellLines(
-            pair,
-            pair.container.id as GenericOverlayId,
-            ctx,
-            overrides,
-          ),
-        resolveSelectBinding: (pair) => {
-          const binding = resolveBinding(pair, ctx)
-          return {
-            stagedVar: binding.stagedVar,
-            valueExpr: binding.valueExpr,
-            onChangeExpr: binding.onChangeExpr,
-            popupFooterLines: popupStagedFooter(binding, ctx),
-          }
-        },
-      },
+      transitionBranches,
+      ctx,
     )
   } else {
-    const branches = transitionTiers.map((tier) => {
-      const lines =
-        tier.effectivePair === null
-          ? ["null"]
-          : renderPairLines(tier.effectivePair, ctx)
+    const branches = transitionBranches.map(({ breakpoint, plan }) => {
+      const lines = plan === null ? ["null"] : renderPairLines(plan, ctx)
+      const pair = plan?.pair ?? null
       const status =
-        tier.effectivePair?.content.id === "alert-confirm"
+        pair?.content.id === "alert-confirm"
           ? "{confirmedCount > 0 && <output>Confirmed ({confirmedCount})</output>}"
-          : tier.effectivePair?.content.id === "menu-list"
+          : pair?.content.id === "menu-list"
             ? "{menuStatus}"
             : null
       const branch = status
@@ -654,23 +1020,18 @@ export function generateStudioRecipe(
             "</div>",
           ]
         : lines
-      const layout =
-        syncOverlay &&
-        tier.effectivePair &&
-        isLayoutContainer(tier.effectivePair.container.id)
-      return layout
-        ? ["overlay.isSwapActive ? null : (", ...indent(branch, "  "), ")"]
-        : branch
+      const layout = syncOverlay && pair && isLayoutContainer(pair.container.id)
+      return {
+        breakpoint,
+        lines: layout
+          ? ["overlay.isSwapActive ? null : (", ...indent(branch, "  "), ")"]
+          : branch,
+      }
     })
-    if (branches.length === 1) {
-      bodyLines = indent(branches[0]!, "    ")
-    } else {
-      const propLines = transitionTiers.map((tier, i) =>
-        formatBranchProp(tier.breakpoint, branches[i]!),
-      )
-      if (syncOverlay) propLines.unshift("      overlay={overlay}")
-      bodyLines = [`    <Adaptive\n${propLines.join("\n")}\n    />`]
-    }
+    bodyLines =
+      branches.length === 1
+        ? indent(branches[0]!.lines, "    ")
+        : formatAdaptiveBlock(branches, "    ", syncOverlay)
   }
 
   const decls = [...buildDeclarations(ctx), ...ctx.props.declarations.values()]
@@ -686,7 +1047,9 @@ export function generateStudioRecipe(
   }
   if (persistentHost !== null) {
     imports.add("@/hooks/use-responsive-surface", "useBreakpointValue")
-    decls.push(...persistentHostDeclarations(persistentHost, transitionTiers))
+    decls.push(
+      ...persistentHostDeclarations(persistentHost, transitionBranches),
+    )
   }
   const moduleDecls = buildModuleDeclarations(ctx)
 
@@ -703,8 +1066,8 @@ export function generateStudioRecipe(
     "  )",
     "}",
   ].join("\n")
-  const visibleTiers = transitionTiers.filter(
-    (tier) => tier.effectivePair !== null,
+  const visibleTiers = transitionBranches.filter(
+    (branch) => branch.plan !== null,
   )
   return {
     code,

@@ -53,10 +53,9 @@ import {
   getRegistryItemJsonUrl,
 } from "../../src/lib/ai-handoff"
 import {
-  readStoredPackageManager,
-  setPackageManagerPreference,
-  subscribePackageManager,
-} from "../../src/lib/package-manager-store"
+  createPackageManagerStore,
+  type StorageLike,
+} from "../../src/lib/preferences"
 import {
   CORE_HTML_PROP_ALLOWLIST,
   createFilteredTypeTableCache,
@@ -72,7 +71,6 @@ import {
   docsFrontmatterSchema,
   source,
 } from "../../src/lib/source"
-import type { StorageLike } from "../../src/lib/preferences"
 import { runServerE2e, stopProcess } from "../../scripts/e2e-runner.mjs"
 import {
   parseDocsPathnameSlugs,
@@ -1417,12 +1415,14 @@ describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs
 
   it("synchronizes package manager preference via shadcn-extended:pm and enforces InstallTabs name XOR package", () => {
     const storage = createMemoryStorage()
+    const store = createPackageManagerStore({ getStorage: () => storage })
     const listener = vi.fn()
-    const unsubscribe = subscribePackageManager(listener)
+    const unsubscribe = store.subscribe(listener)
 
-    expect(readStoredPackageManager(storage)).toBe("pnpm")
-    setPackageManagerPreference("bun", storage)
+    expect(store.getSnapshot()).toBe("pnpm")
+    store.set("bun")
     expect(storage.dump()["shadcn-extended:pm"]).toBe("bun")
+    expect(store.getSnapshot()).toBe("bun")
     expect(listener).toHaveBeenCalledTimes(1)
     unsubscribe()
 

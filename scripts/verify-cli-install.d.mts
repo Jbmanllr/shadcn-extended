@@ -1,6 +1,13 @@
+import type { StylesheetRuleIndex } from "./lib/css-syntax.mjs"
+import type {
+  LoadedBuiltRegistryDirectory,
+  RegistryItemLike,
+  RegistryItemsInput,
+} from "./lib/registry-scan.mjs"
 import type {
   FixtureConfig,
   IsolatedCapabilityFixtureSpec,
+  RequiredCssRuleSpec,
   TargetRegistryItems,
 } from "./lib/verify-cli-fixtures.mjs"
 
@@ -39,6 +46,22 @@ export function createFixtureConfig(options: {
   readonly aliasMode: "standard" | "tilde"
 }): FixtureConfig
 
+export interface ConsumerPackageManifest {
+  readonly dependencies?: Readonly<Record<string, string>> | undefined
+  readonly devDependencies?: Readonly<Record<string, string>> | undefined
+}
+
+export function verifyIsolatedInstallOutcome(options: {
+  readonly fixture: IsolatedCapabilityFixtureSpec
+  readonly fixtureDir: string
+  readonly componentsJson: {
+    readonly aliases: Pick<FixtureConfig["componentsJson"]["aliases"], "ui">
+  }
+  readonly beforeSrcFiles?: readonly string[] | undefined
+  readonly beforePkg?: ConsumerPackageManifest | undefined
+  readonly builtItemsByName?: ReadonlyMap<string, RegistryItemLike> | undefined
+}): void
+
 export function verifyConsumerSources(
   options:
     | { readonly srcDir: string; readonly aliasMode: "standard" | "tilde" }
@@ -72,13 +95,28 @@ export interface CommandRunResult {
   readonly stderr: string
 }
 
+export function assertNoUnrewrittenBuiltGithubDeps(
+  built: Pick<LoadedBuiltRegistryDirectory, "files">,
+): void
+
 export function verifyBuiltCapabilityIsolation(
-  builtDir: string,
+  builtDirOrItems: string | RegistryItemsInput,
   options?: {
     readonly strictRuleKeys?: boolean | undefined
     readonly allowedRegistryDepUrlPrefix?: string | null | undefined
   },
 ): number
+
+export function verifyBuiltManualCssParity(options: {
+  readonly itemNames: readonly string[]
+  readonly itemLabel: string
+  readonly consumerCss: string
+  readonly consumerCssIndex: StylesheetRuleIndex
+  readonly initialCss?: string | undefined
+  readonly builtItemsByName: ReadonlyMap<string, RegistryItemLike>
+  readonly requiredCssRules?: readonly RequiredCssRuleSpec[] | undefined
+  readonly forbiddenCssSelectors?: readonly string[] | undefined
+}): string[]
 
 export interface ForbiddenInstalledPackageHit {
   readonly installedDep: string

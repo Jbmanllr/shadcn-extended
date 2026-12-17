@@ -1,14 +1,16 @@
 "use client"
 
-import { createContext, use, useCallback, useMemo } from "react"
+import { createContext, use, useCallback, useMemo, type ReactNode } from "react"
 import {
   DateFormatter,
-  today,
+  Time,
   toCalendarDate,
+  toCalendarDateTime,
+  today,
   toTime,
   toTimeZone,
+  toZoned,
   type CalendarDate,
-  type Time,
   type ZonedDateTime,
 } from "@internationalized/date"
 import { useLocale } from "react-aria-components/I18nProvider"
@@ -29,21 +31,31 @@ import {
   type DateTimeBounds,
 } from "@/components/ui/shadcn-extended/date-time-picker-base"
 import {
-  isTimeAllowed,
-  TimeFieldControl,
-  TimeOptions,
-  TimeWheel,
-  type TimeOptionsViewProps,
-  type TimeRules,
-  type TimeViewProps,
-  type TimeWheelViewProps,
-} from "@/components/ui/shadcn-extended/time-picker-base"
-import {
   TemporalPicker,
   TemporalPickerValue,
   useTemporalPicker,
   type TemporalPickerProps,
 } from "@/components/ui/shadcn-extended/temporal-picker"
+import {
+  DAY_MS,
+  isTimeAllowed,
+  MAX_TIME_MS,
+  msToTime,
+  normalizeTimeIntervals,
+  timeToMs,
+  TimeViewField,
+  TimeViewList,
+  TimeViewProvider,
+  TimeViewSlots,
+  TimeViewWheel,
+  useTimeViewBinding,
+  type TimeInterval,
+  type TimeOptionsViewProps,
+  type TimeRules,
+  type TimeViewBindings,
+  type TimeViewProps,
+  type TimeWheelViewProps,
+} from "@/components/ui/shadcn-extended/time-picker-base"
 
 export {
   TemporalPickerTrigger as DateTimePickerTrigger,
@@ -83,6 +95,253 @@ interface Draft {
   date: CalendarDate | null
   time: Time | null
   offset?: number
+}
+
+interface DateTimeWallConstraints {
+  readonly allowedIntervals?: readonly TimeInterval[]
+  readonly isTimeUnavailable?: (time: Time) => boolean
+}
+
+function intersectConstantOffsetSegment(
+  segStartMs: number,
+  segEndMs: number,
+  segStartEpoch: number,
+  minEpoch: number,
+  maxEpoch: number,
+): readonly TimeInterval[] {
+  const lo =
+    minEpoch === Number.NEGATIVE_INFINITY
+      ? segStartMs
+      : Math.max(segStartMs, segStartMs + (minEpoch - segStartEpoch))
+  const hi =
+    maxEpoch === Number.POSITIVE_INFINITY
+      ? segEndMs
+      : Math.min(segEndMs, segStartMs + (maxEpoch - segStartEpoch))
+  return lo <= hi ? [{ startMs: lo, endMs: hi }] : []
+}
+
+function findOffsetTransitionSecond(
+  date: CalendarDate,
+  timeZone: string,
+  disambiguation: "earlier" | "later",
+  initialOffset: number,
+): number {
+  let lo = 0
+  let hi = 86_399
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1
+    const sample = toZoned(
+      toCalendarDateTime(date, msToTime(mid * 1000)),
+      timeZone,
+      disambiguation,
+    )
+    if (sample.offset === initialOffset) {
+      lo = mid + 1
+    } else {
+      hi = mid
+    }
+  }
+  return lo
+}
+
+/**
+ * Resolve same-day instant bounds and DST transitions on `date` into exact
+ * monotonic wall-time intervals (O(1) on normal days, O(log 86,400) on single-
+ * transition DST days), falling back to a per-time `resolveDateTime` predicate
+ * only for multi-transition edge cases.
+ */
+function resolveDateTimeWallConstraints(
+  date: CalendarDate | null,
+  rules: Rules,
+): DateTimeWallConstraints {
+  const userUnavailable = rules.times.isTimeUnavailable
+  if (!date) {
+    return { isTimeUnavailable: userUnavailable }
+  }
+  if (!isDateAllowed(date, rules.dates)) {
+    return { allowedIntervals: [] }
+  }
+
+  const { timeZone, minValue, maxValue } = rules.instants
+  const localStart = toCalendarDateTime(date, new Time(0, 0, 0, 0))
+  const localEnd = toCalendarDateTime(date, new Time(23, 59, 59, 999))
+  const dayStart = toZoned(localStart, timeZone, "earlier")
+  const dayEnd = toZoned(localEnd, timeZone, "later")
+
+  const startOnDate = toCalendarDate(dayStart).compare(date) === 0
+  const endOnDate = toCalendarDate(dayEnd).compare(date) === 0
+  if (!startOnDate && !endOnDate) {
+    return { allowedIntervals: [] }
+  }
+
+  const minEpoch = minValue
+    ? minValue.toDate().getTime()
+    : Number.NEGATIVE_INFINITY
+  const maxEpoch = maxValue
+    ? maxValue.toDate().getTime()
+    : Number.POSITIVE_INFINITY
+  const dayStartEpoch = dayStart.toDate().getTime()
+  const dayEndEpoch = dayEnd.toDate().getTime()
+  const startUnshifted = toCalendarDateTime(dayStart).compare(localStart) === 0
+  const endUnshifted = toCalendarDateTime(dayEnd).compare(localEnd) === 0
+
+  // Normal non-DST day: wall time maps bijectively and monotonically to UTC epoch.
+  if (
+    startUnshifted &&
+    endUnshifted &&
+    dayStart.offset === dayEnd.offset &&
+    dayEndEpoch - dayStartEpoch === MAX_TIME_MS
+  ) {
+    return {
+      allowedIntervals: intersectConstantOffsetSegment(
+        0,
+        MAX_TIME_MS,
+        dayStartEpoch,
+        minEpoch,
+        maxEpoch,
+      ),
+      isTimeUnavailable: userUnavailable,
+    }
+  }
+
+  // Midnight spring-forward gap (e.g. 00:00..00:59 skipped; "later" shifts forward onto the same date).
+  if (!startUnshifted && endUnshifted) {
+    const dayStartLater = toZoned(localStart, timeZone, "later")
+    if (
+      toCalendarDate(dayStartLater).compare(date) === 0 &&
+      dayStartLater.offset === dayEnd.offset
+    ) {
+      const gapEndMs = timeToMs(toTime(dayStartLater))
+      const startEpoch = dayStartLater.toDate().getTime()
+      if (dayEndEpoch - startEpoch === MAX_TIME_MS - gapEndMs) {
+        return {
+          allowedIntervals: intersectConstantOffsetSegment(
+            gapEndMs,
+            MAX_TIME_MS,
+            startEpoch,
+            minEpoch,
+            maxEpoch,
+          ),
+          isTimeUnavailable: userUnavailable,
+        }
+      }
+    }
+  }
+
+  // Interior spring-forward gap (single positive offset jump; "later" shifts gap times forward to dayEnd.offset).
+  if (
+    startUnshifted &&
+    endUnshifted &&
+    dayEnd.offset > dayStart.offset &&
+    dayEndEpoch - dayStartEpoch ===
+      MAX_TIME_MS - (dayEnd.offset - dayStart.offset)
+  ) {
+    const gapStartMs =
+      findOffsetTransitionSecond(date, timeZone, "later", dayStart.offset) *
+      1000
+    const gapLocal = toCalendarDateTime(date, msToTime(gapStartMs))
+    const shifted = toZoned(gapLocal, timeZone, "later")
+    const gapEndMs =
+      toCalendarDate(shifted).compare(date) === 0
+        ? timeToMs(toTime(shifted))
+        : DAY_MS
+    const beforeGapLocal =
+      gapStartMs > 0 ? toCalendarDateTime(date, msToTime(gapStartMs - 1)) : null
+    const beforeGapUnshifted =
+      beforeGapLocal !== null &&
+      toCalendarDateTime(toZoned(beforeGapLocal, timeZone, "later")).compare(
+        beforeGapLocal,
+      ) === 0
+    if (
+      beforeGapUnshifted &&
+      toCalendarDateTime(shifted).compare(gapLocal) !== 0 &&
+      gapEndMs - gapStartMs === dayEnd.offset - dayStart.offset
+    ) {
+      const before = intersectConstantOffsetSegment(
+        0,
+        gapStartMs - 1,
+        dayStartEpoch,
+        minEpoch,
+        maxEpoch,
+      )
+      const after =
+        gapEndMs <= MAX_TIME_MS
+          ? intersectConstantOffsetSegment(
+              gapEndMs,
+              MAX_TIME_MS,
+              dayEndEpoch - (MAX_TIME_MS - gapEndMs),
+              minEpoch,
+              maxEpoch,
+            )
+          : []
+      return {
+        allowedIntervals: normalizeTimeIntervals([...before, ...after]),
+        isTimeUnavailable: userUnavailable,
+      }
+    }
+  }
+
+  // Fall-back day (single negative offset jump; every wall time exists, some twice).
+  if (
+    startUnshifted &&
+    endUnshifted &&
+    dayStart.offset > dayEnd.offset &&
+    dayEndEpoch - dayStartEpoch ===
+      MAX_TIME_MS + (dayStart.offset - dayEnd.offset)
+  ) {
+    if (minEpoch <= dayStartEpoch && maxEpoch >= dayEndEpoch) {
+      return { isTimeUnavailable: userUnavailable }
+    }
+    if (minEpoch > dayEndEpoch || maxEpoch < dayStartEpoch) {
+      return { allowedIntervals: [] }
+    }
+    const repeatStartMs =
+      findOffsetTransitionSecond(date, timeZone, "later", dayStart.offset) *
+      1000
+    const shift = dayStart.offset - dayEnd.offset
+    const repeatEndMs = repeatStartMs + shift
+    const repeatStartLocal = toCalendarDateTime(date, msToTime(repeatStartMs))
+    const startMatches =
+      toZoned(repeatStartLocal, timeZone, "earlier").offset ===
+        dayStart.offset &&
+      toZoned(repeatStartLocal, timeZone, "later").offset === dayEnd.offset
+    const endMatches =
+      repeatEndMs > MAX_TIME_MS ||
+      toZoned(
+        toCalendarDateTime(date, msToTime(repeatEndMs)),
+        timeZone,
+        "earlier",
+      ).offset === dayEnd.offset
+    if (startMatches && endMatches) {
+      const pass1 = intersectConstantOffsetSegment(
+        0,
+        Math.min(MAX_TIME_MS, repeatEndMs - 1),
+        dayStartEpoch,
+        minEpoch,
+        maxEpoch,
+      )
+      const pass2 = intersectConstantOffsetSegment(
+        repeatStartMs,
+        MAX_TIME_MS,
+        dayEndEpoch - (MAX_TIME_MS - repeatStartMs),
+        minEpoch,
+        maxEpoch,
+      )
+      return {
+        allowedIntervals: normalizeTimeIntervals([...pass1, ...pass2]),
+        isTimeUnavailable: userUnavailable,
+      }
+    }
+  }
+
+  // Fallback for multi-transition or end-of-day-gap edge cases.
+  return {
+    isTimeUnavailable: (time: Time) => {
+      if (userUnavailable?.(time)) return true
+      const result = resolveDateTime(date, time, rules.instants)
+      return result.kind === "gap" || result.kind === "unavailable"
+    },
+  }
 }
 
 function toDraft(value: ZonedDateTime | null, timeZone: string): Draft {
@@ -137,6 +396,47 @@ function resolveDraft(
   return { value: result.value }
 }
 
+function DateTimeViewBridge({
+  rules,
+  children,
+}: {
+  readonly rules: Rules
+  readonly children: ReactNode
+}) {
+  const picker = useTemporalPicker<ZonedDateTime, Draft>()
+  const { date, time } = picker.draft
+  const { setDraft } = picker
+
+  const wallConstraints = useMemo(
+    () => resolveDateTimeWallConstraints(date, rules),
+    [date, rules],
+  )
+  const handleTimeChange = useCallback(
+    (nextTime: Time | null, finish: boolean) =>
+      setDraft({ date, time: nextTime }, finish),
+    [date, setDraft],
+  )
+
+  const binding = useTimeViewBinding({
+    rules: rules.times,
+    allowedIntervals: wallConstraints.allowedIntervals,
+    isTimeUnavailable: wallConstraints.isTimeUnavailable,
+    value: time,
+    onChange: handleTimeChange,
+    resetKey: picker.resetKey,
+    isDisabled: picker.disabled,
+    isReadOnly: picker.readOnly,
+    isRequired: picker.required,
+    isInvalid: Boolean(date && time && picker.error),
+    finishOnOptionSelect: true,
+  })
+  const bindings = useMemo<TimeViewBindings>(
+    () => ({ kind: "single", binding }),
+    [binding],
+  )
+  return <TimeViewProvider bindings={bindings}>{children}</TimeViewProvider>
+}
+
 export function DateTimePicker({
   timeZone,
   minValue,
@@ -148,6 +448,7 @@ export function DateTimePicker({
   granularity,
   hourCycle,
   minuteStep,
+  children,
   ...props
 }: DateTimePickerProps) {
   const { locale } = useLocale()
@@ -211,7 +512,9 @@ export function DateTimePicker({
         resolve={(draft) => resolveDraft(draft, rules)}
         format={format}
         serialize={(value) => value?.toAbsoluteString() ?? ""}
-      />
+      >
+        <DateTimeViewBridge rules={rules}>{children}</DateTimeViewBridge>
+      </TemporalPicker>
     </RulesContext>
   )
 }
@@ -272,66 +575,24 @@ export function DateTimePickerDateField(props: DateViewProps) {
   )
 }
 
-function useTimeControl(finish: boolean) {
-  const {
-    rules,
-    draft,
-    setDraft,
-    error,
-    disabled,
-    readOnly,
-    required,
-    resetKey,
-  } = useDateTime()
-  const { date } = draft
-  const isTimeUnavailable = useCallback(
-    (time: Time) => {
-      if (rules.times.isTimeUnavailable?.(time)) return true
-      if (!date) return false
-      if (!isDateAllowed(date, rules.dates)) return true
-      const result = resolveDateTime(date, time, rules.instants)
-      return result.kind === "gap" || result.kind === "unavailable"
-    },
-    [date, rules],
-  )
-  return {
-    ...rules.times,
-    isTimeUnavailable,
-    value: draft.time,
-    onChange(time: Time | null) {
-      if (time && draft.time && time.compare(draft.time) === 0) return
-      setDraft({ date, time }, finish)
-    },
-    isDisabled: disabled,
-    isReadOnly: readOnly,
-    isInvalid: Boolean(date && draft.time && error),
-    isRequired: required,
-    resetKey,
-  }
-}
-
 export type DateTimePickerTimeFieldProps = TimeViewProps
 export type DateTimePickerTimeOptionsProps = TimeOptionsViewProps
 export type DateTimePickerTimeWheelProps = TimeWheelViewProps
 
 export function DateTimePickerTimeField(props: DateTimePickerTimeFieldProps) {
-  const { resetKey, ...control } = useTimeControl(false)
-  return <TimeFieldControl key={resetKey} {...control} {...props} />
+  return <TimeViewField {...props} />
 }
 
 export function DateTimePickerTimeSlots(props: DateTimePickerTimeOptionsProps) {
-  const { resetKey, ...control } = useTimeControl(true)
-  return <TimeOptions key={resetKey} {...control} {...props} layout="grid" />
+  return <TimeViewSlots {...props} />
 }
 
 export function DateTimePickerTimeList(props: DateTimePickerTimeOptionsProps) {
-  const { resetKey, ...control } = useTimeControl(true)
-  return <TimeOptions key={resetKey} {...control} {...props} layout="stack" />
+  return <TimeViewList {...props} />
 }
 
 export function DateTimePickerTimeWheel(props: DateTimePickerTimeWheelProps) {
-  const { resetKey, ...control } = useTimeControl(false)
-  return <TimeWheel key={resetKey} {...control} {...props} />
+  return <TimeViewWheel {...props} />
 }
 
 export function DateTimePickerOccurrence() {

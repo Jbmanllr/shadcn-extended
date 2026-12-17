@@ -20,6 +20,7 @@ export const buildActionBarSmokeSource: SmokeSourceFactory
 export const buildContainerSmokeSource: SmokeSourceFactory
 export const buildCornerMarksSmokeSource: SmokeSourceFactory
 export const buildDateTimePickerSmokeSource: SmokeSourceFactory
+export const buildFacetedFilterSmokeSource: SmokeSourceFactory
 export const FIELD_AND_DATE_FIXTURES: Readonly<
   Record<
     "time-field" | "date-field" | "date-picker" | "date-range-picker",

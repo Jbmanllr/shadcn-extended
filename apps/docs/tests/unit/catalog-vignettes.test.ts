@@ -31,22 +31,12 @@ import { OVERLAY_VIGNETTE_SLUGS } from "../../src/components/vignettes/extended/
 import { PICKER_VIGNETTE_SLUGS } from "../../src/components/vignettes/extended/pickers"
 import { copyTextToClipboard } from "../../src/shared/clipboard"
 import {
-  applyBookmarksStorageEvent,
-  clearBookmarks,
-  getBookmarksSnapshot,
-  getServerBookmarksSnapshot,
-  parseBookmarksJson,
-  readBookmarks,
-  resetBookmarksStoreForTest,
-  subscribeBookmarks,
-  toggleBookmark,
-  toggleBookmarkInList,
-  writeBookmarks,
-} from "../../src/lib/bookmarks"
-import { readStoredPackageManager } from "../../src/lib/package-manager-store"
-import {
   BOOKMARKS_STORAGE_KEY,
+  createBookmarksStore,
   PM_STORAGE_KEY,
+  readStoredPackageManager,
+  type StorageEventLike,
+  type StorageEventTargetLike,
   type StorageLike,
 } from "../../src/lib/preferences"
 import {
@@ -501,7 +491,6 @@ function createMemoryStorage(
 }
 
 afterEach(() => {
-  resetBookmarksStoreForTest()
   resetVignettePreloadForTest()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
@@ -753,63 +742,75 @@ describe("catalog filters", () => {
 describe("localStorage bookmarks store and PM-aware CLI copy", () => {
   it("persists, deduplicates, toggles, clears, and recovers from corrupt storage", () => {
     const storage = createMemoryStorage()
+    const storageListeners = new Set<(event: StorageEventLike) => void>()
+    const eventTarget: StorageEventTargetLike = {
+      addEventListener(_type, fn) {
+        storageListeners.add(fn)
+      },
+      removeEventListener(_type, fn) {
+        storageListeners.delete(fn)
+      },
+    }
+    const emitStorage = (event: StorageEventLike) => {
+      for (const handle of storageListeners) {
+        handle(event)
+      }
+    }
 
-    expect(getServerBookmarksSnapshot()).toEqual([])
-    expect(readBookmarks(storage)).toEqual([])
-    expect(parseBookmarksJson("not-json")).toEqual([])
-    expect(parseBookmarksJson('{"bad":true}')).toEqual([])
-    expect(
-      parseBookmarksJson('["alert-drawer", 42, "", "alert-drawer"]'),
-    ).toEqual(["alert-drawer"])
+    const emptyStore = createBookmarksStore({ getStorage: () => storage })
+    expect(emptyStore.getServerSnapshot()).toEqual([])
+    expect(emptyStore.getSnapshot()).toEqual([])
 
-    const added = toggleBookmarkInList([], "alert-drawer")
-    expect(added).toEqual({
-      bookmarks: ["alert-drawer"],
-      bookmarked: true,
+    for (const corrupt of ["not-json", '{"bad":true}']) {
+      const corruptStore = createBookmarksStore({
+        getStorage: () =>
+          createMemoryStorage({ [BOOKMARKS_STORAGE_KEY]: corrupt }),
+      })
+      expect(corruptStore.getSnapshot()).toEqual([])
+    }
+
+    const dedupeStorage = createMemoryStorage({
+      [BOOKMARKS_STORAGE_KEY]:
+        '["alert-drawer", 42, "", "alert-drawer", " navbar "]',
     })
-
-    writeBookmarks(["alert-drawer", "navbar"], storage)
-    expect(storage.map.get(BOOKMARKS_STORAGE_KEY)).toBe(
-      '["alert-drawer","navbar"]',
-    )
-    expect(readBookmarks(storage)).toEqual(["alert-drawer", "navbar"])
+    const store = createBookmarksStore({
+      getStorage: () => dedupeStorage,
+      getEventTarget: () => eventTarget,
+    })
+    expect(store.getSnapshot()).toEqual(["alert-drawer", "navbar"])
 
     const listener = vi.fn()
-    const unsubscribe = subscribeBookmarks(listener)
+    const unsubscribe = store.subscribe(listener)
 
-    expect(toggleBookmark("drilldown", storage)).toBe(true)
-    expect(getBookmarksSnapshot()).toEqual([
-      "alert-drawer",
-      "navbar",
-      "drilldown",
-    ])
+    expect(store.toggle("   ")).toBe(false)
+    expect(listener).not.toHaveBeenCalled()
+
+    expect(store.toggle("drilldown")).toBe(true)
+    expect(store.getSnapshot()).toEqual(["alert-drawer", "navbar", "drilldown"])
+    expect(dedupeStorage.map.get(BOOKMARKS_STORAGE_KEY)).toBe(
+      '["alert-drawer","navbar","drilldown"]',
+    )
     expect(listener).toHaveBeenCalledTimes(1)
 
-    expect(toggleBookmark("navbar", storage)).toBe(false)
-    expect(getBookmarksSnapshot()).toEqual(["alert-drawer", "drilldown"])
+    expect(store.toggle("navbar")).toBe(false)
+    expect(store.getSnapshot()).toEqual(["alert-drawer", "drilldown"])
     expect(listener).toHaveBeenCalledTimes(2)
 
-    expect(
-      applyBookmarksStorageEvent({
-        key: "unrelated-key",
-        newValue: '["ignored"]',
-      }),
-    ).toBe(false)
+    emitStorage({ key: "unrelated-key", newValue: '["ignored"]' })
+    expect(store.getSnapshot()).toEqual(["alert-drawer", "drilldown"])
     expect(listener).toHaveBeenCalledTimes(2)
 
-    expect(
-      applyBookmarksStorageEvent({
-        key: BOOKMARKS_STORAGE_KEY,
-        newValue: '["by-input"]',
-      }),
-    ).toBe(true)
-    expect(getBookmarksSnapshot()).toEqual(["by-input"])
+    emitStorage({ key: BOOKMARKS_STORAGE_KEY, newValue: '["by-input"]' })
+    expect(store.getSnapshot()).toEqual(["by-input"])
     expect(listener).toHaveBeenCalledTimes(3)
 
-    clearBookmarks(storage)
-    expect(getBookmarksSnapshot()).toEqual([])
-    expect(storage.map.get(BOOKMARKS_STORAGE_KEY)).toBe("[]")
+    store.clear()
+    expect(store.getSnapshot()).toEqual([])
+    expect(dedupeStorage.map.get(BOOKMARKS_STORAGE_KEY)).toBe("[]")
+    expect(listener).toHaveBeenCalledTimes(4)
+
     unsubscribe()
+    expect(storageListeners.size).toBe(0)
   })
 
   it("formats Copy CLI commands using persisted shadcn-extended:pm preference", () => {

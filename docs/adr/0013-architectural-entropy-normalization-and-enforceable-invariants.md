@@ -4,7 +4,7 @@
 - **Date:** 2026-12-04
 - **Related:** [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0004](0004-registry-architecture-and-verification.md), [ADR-0005](0005-tier2-selection-commit-and-picker-keyboard-hygiene.md), [ADR-0006](0006-action-sheet-primitives-and-nested-submenu-navigation.md), [ADR-0008](0008-responsive-select-adapted-listbox-and-value-resolution.md), [ADR-0009](0009-architectural-governance-and-layer-enforcement.md), [ADR-0011](0011-facet-filter-and-header-architectural-normalization.md), [ADR-0012](0012-unified-4-edge-navbar-and-shared-bar-primitives.md), [ADR-0017](0017-modular-architecture-and-rebrand.md), [ADR-0018](0018-adaptive-three-brick-architecture-and-surface-split-foundations.md), [ADR-0019](0019-composable-adaptive-unification-and-wrapper-retirement.md)
 
-Split contexts, cancelable callbacks and `render` parity still apply. The `SINGLE_INSET_SHELL_OWNERS` check below is historical. [`DrawerKeyboardShell`](../components/drawer-keyboard-shell.mdx) handles keyboard and safe-area clearance. The [CSS checks](../../scripts/lib/css-invariants-surfaces.mjs) cover `adaptive-overlay-css`, `drawer-keyboard-shell`, `alert-drawer` and the root stylesheet.
+Split contexts, cancelable callbacks and `render` parity still apply. The `SINGLE_INSET_SHELL_OWNERS` check below is historical. [`DrawerKeyboardShell`](../components/drawer-keyboard-shell.mdx) handles keyboard and safe-area clearance. The [CSS checks](../../scripts/lib/governance-invariants.mjs) cover `adaptive-overlay-css`, `drawer-keyboard-shell`, `alert-drawer` and the root stylesheet.
 
 ## Context
 

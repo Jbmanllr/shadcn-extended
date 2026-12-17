@@ -21,8 +21,10 @@ import {
   NavbarSeparator,
 } from "@/components/ui/shadcn-extended/navbar"
 import { getAssembledRegistryMap } from "../../../setup/registry-test-helpers"
-import { resolveTransitiveRegistryGraph } from "../../../../scripts/lib/capability-isolation.mjs"
-import { ROOT_DIR } from "../../../../scripts/lib/registry-scan.mjs"
+import {
+  resolveTransitiveRegistryGraph,
+  ROOT_DIR,
+} from "../../../../scripts/lib/registry-scan.mjs"
 
 afterEach(() => {
   vi.restoreAllMocks()

@@ -6,23 +6,27 @@ import { afterEach, expect, it, vi } from "vitest"
 import { withTempDir } from "../../../setup/registry-test-helpers"
 
 import { assembleRegistryObject } from "../../../../scripts/build-registry.mjs"
-import * as isolation from "../../../../scripts/lib/capability-isolation.mjs"
+import { serializeManifestCssTree } from "../../../../scripts/lib/css-syntax.mjs"
+import * as registryScan from "../../../../scripts/lib/registry-scan.mjs"
 import {
   buildIsolatedCapabilityFixtures,
   planIsolatedFixtures,
   type IsolatedCapabilityFixtureSpec,
+  validateInstalledConsumerCss,
   verifyInstalledFiles,
 } from "../../../../scripts/lib/verify-cli-fixtures.mjs"
+import { buildFacetedFilterSmokeSource } from "../../../../scripts/lib/verify-cli-smoke-sources.mjs"
 import {
   collectTargetRegistryItems,
+  createFixtureConfig,
   findForbiddenInstalledPackages,
   parseVerifyCliArgs,
   runCommandOrThrow,
   verifyConsumerSources,
+  verifyIsolatedInstallOutcome,
 } from "../../../../scripts/verify-cli-install.mjs"
 
 import { cliCeilings } from "../../../../scripts/quality/limits"
-import { walkFiles } from "../../../../scripts/lib/registry-scan.mjs"
 
 const registryObj = assembleRegistryObject()
 const variants = [
@@ -77,6 +81,14 @@ it("rejects calendar dependencies in every standalone temporal install", () => {
   expect(checked).toEqual(controls)
 })
 
+function resolvedRoots(
+  calls: readonly (readonly [string | Iterable<string>, ...unknown[]])[],
+) {
+  return calls.flatMap(([root]) =>
+    typeof root === "string" ? [root] : [...root],
+  )
+}
+
 function checkPlanning(roots: string[], selected: Set<string>) {
   for (const root of selected) {
     expect(roots.filter((name) => name === root).length, "CLI1 " + root).toBe(
@@ -110,18 +122,15 @@ it("reports a missing Grid Intersections target instead of skipping its installs
 it.each([{ args: [] }, { args: ["--multi-style"] }])(
   "resolves each distinct root once in the unfiltered catalog $args",
   ({ args }) => {
-    const resolve = vi.spyOn(isolation, "resolveTransitiveRegistryGraph")
+    const resolve = vi.spyOn(registryScan, "resolveTransitiveRegistryGraph")
     const fixtures = plan(...args)
     const roots = new Set(fixtures.flatMap((f) => f.installSteps.flat()))
-    checkPlanning(
-      resolve.mock.calls.map(([root]) => root),
-      roots,
-    )
+    checkPlanning(resolvedRoots(resolve.mock.calls), roots)
   },
 )
 
 it("validates the entire selection against the mode and tier before resolving any roots", () => {
-  const resolve = vi.spyOn(isolation, "resolveTransitiveRegistryGraph")
+  const resolve = vi.spyOn(registryScan, "resolveTransitiveRegistryGraph")
   expect(() =>
     plan(
       "--multi-style",
@@ -137,7 +146,7 @@ it("validates the entire selection against the mode and tier before resolving an
 })
 
 it("resolves only the selected roots once for aliases, styles and cross-tier steps (CLI1, CLI2)", () => {
-  const resolve = vi.spyOn(isolation, "resolveTransitiveRegistryGraph")
+  const resolve = vi.spyOn(registryScan, "resolveTransitiveRegistryGraph")
   for (const names of [variants, [variants[1]]]) {
     const fixtures = plan(
       ...[...names].reverse().map((name) => "--fixture=" + name),
@@ -146,7 +155,7 @@ it("resolves only the selected roots once for aliases, styles and cross-tier ste
     )
     expect(fixtures.map((f) => f.name)).toEqual(names)
     checkPlanning(
-      resolve.mock.calls.map(([root]) => root),
+      resolvedRoots(resolve.mock.calls),
       new Set(["faceted-filter"]),
     )
     resolve.mockClear()
@@ -198,7 +207,7 @@ it("reads forbidden peer files once across variants with the same basename rules
 })
 
 it("pairs stock dependencies with direct extended targets across all steps in either order, once per root and only within one fixture", () => {
-  const resolve = vi.spyOn(isolation, "resolveTransitiveRegistryGraph")
+  const resolve = vi.spyOn(registryScan, "resolveTransitiveRegistryGraph")
   const available = [
     { name: "stock-first", installSteps: [["host"], ["extension"], ["host"]] },
     { name: "extension-first", installSteps: [["extension"], ["host"]] },
@@ -382,10 +391,10 @@ it("keeps ordinary Grid-only checks for both Patterns install orders", () => {
 })
 
 it("detects one extra resolution of a selected or unrelated root (CLI1, CLI2)", () => {
-  const resolve = vi.spyOn(isolation, "resolveTransitiveRegistryGraph")
+  const resolve = vi.spyOn(registryScan, "resolveTransitiveRegistryGraph")
   const check = () =>
     checkPlanning(
-      resolve.mock.calls.map(([root]) => root),
+      resolvedRoots(resolve.mock.calls),
       new Set(["faceted-filter"]),
     )
   for (const [extra, id] of [
@@ -395,7 +404,7 @@ it("detects one extra resolution of a selected or unrelated root (CLI1, CLI2)", 
     resolve.mockClear()
     plan("--fixture", variants[0])
     check()
-    isolation.resolveTransitiveRegistryGraph(extra, new Map())
+    registryScan.resolveTransitiveRegistryGraph(extra, new Map())
     expect(check).toThrow(id)
   }
 })
@@ -456,7 +465,7 @@ it("compares the pre-install inventory for styles without parsing unrelated sour
 
 it("uses the supplied inventory for each destination check, including failures (CLI3–CLI5)", async () => {
   const fixtures = plan(...variants.map((name) => "--fixture=" + name))
-  const resolve = vi.spyOn(isolation, "resolveTransitiveRegistryGraph")
+  const resolve = vi.spyOn(registryScan, "resolveTransitiveRegistryGraph")
   const walk = vi.spyOn(fs, "readdirSync")
   const read = vi.spyOn(fs, "readFileSync")
   const spawn = vi.spyOn(childProcess, "spawn")
@@ -478,10 +487,10 @@ it("uses the supplied inventory for each destination check, including failures (
     )
     check()
   }
-  isolation.resolveTransitiveRegistryGraph("faceted-filter", new Map())
+  registryScan.resolveTransitiveRegistryGraph("faceted-filter", new Map())
   expect(check).toThrow("CLI3")
   resolve.mockClear()
-  walkFiles("scripts/quality")
+  registryScan.walkFiles("scripts/quality")
   expect(check).toThrow("CLI4 walk")
   walk.mockClear()
   fs.readFileSync("registry.json")
@@ -489,4 +498,453 @@ it("uses the supplied inventory for each destination check, including failures (
   read.mockClear()
   await runCommandOrThrow(process.execPath, ["--version"])
   expect(check).toThrow("CLI5")
+})
+
+it("derives adaptive overlay and drawer shell CSS rules directly from manifests without drift", () => {
+  const [zeroDrawer, drawerShell] = plan(
+    "--fixture=adaptive-dialog-sheet-css-standard",
+    "--fixture=drawer-keyboard-shell-standard",
+  )
+
+  const deferredRule = zeroDrawer.requiredCssRules?.find(
+    (rule) => rule.selector === "[data-adaptive-deferred]",
+  )
+  expect(deferredRule?.declarations).toEqual({
+    "max-width": "100dvw",
+    "max-height": "100dvh",
+    overflow: "auto",
+  })
+
+  const coarseDialogCloseRule = zeroDrawer.requiredCssRules?.find(
+    (rule) =>
+      rule.selector ===
+      ':where([data-slot="dialog-content"] > [data-slot="dialog-close"])::after',
+  )
+  expect(coarseDialogCloseRule?.declarations).toEqual(
+    expect.objectContaining({
+      top: "50%",
+      left: "50%",
+      width: "100%",
+      height: "100%",
+      "min-width": "2.75rem",
+      "min-height": "2.75rem",
+      transform: "translate(-50%, -50%)",
+    }),
+  )
+
+  expect(zeroDrawer.forbiddenCssSelectors).toEqual([
+    '[data-slot="drawer-popup"][data-ending-style]',
+  ])
+  expect(drawerShell.requiredCssRules).toEqual([
+    ...(zeroDrawer.requiredCssRules ?? []),
+    {
+      selector: '[data-slot="drawer-popup"][data-ending-style]',
+      declarations: { "transition-property": "transform, opacity, filter" },
+    },
+  ])
+
+  const driftedOverlayCss = [
+    '[data-slot="dialog-overlay"]:has(~ [data-slot="dialog-content"][data-non-modal]) { display: none; }',
+    '[data-slot="sheet-overlay"]:has(~ [data-slot="sheet-content"][data-non-modal]) { display: none; }',
+    "@media (any-pointer: coarse) {",
+    '  :where([data-slot="dialog-content"] > [data-slot="dialog-close"])::after { content: ""; position: absolute; min-width: 2.75rem; min-height: 2.75rem; }',
+    '  :where([data-slot="sheet-content"] > [data-slot="sheet-close"])::after { content: ""; position: absolute; min-width: 2.75rem; min-height: 2.75rem; }',
+    "}",
+    "@media (prefers-reduced-motion: reduce) {",
+    '  [data-slot="dialog-overlay"] { animation: none; animation-duration: 0s; transition: none; transition-duration: 0s; }',
+    "}",
+    "[data-adaptive-swapped][data-open], [data-adaptive-swapped][data-starting-style] { animation: none; animation-duration: 0s; transition-duration: 0s; }",
+  ].join("\n")
+
+  const errors = validateInstalledConsumerCss(driftedOverlayCss, {
+    requiredCssRules: zeroDrawer.requiredCssRules,
+    forbiddenCssSelectors: zeroDrawer.forbiddenCssSelectors,
+  })
+  expect(errors).toEqual(
+    expect.arrayContaining([
+      expect.stringMatching(/\[data-adaptive-deferred\]/),
+      expect.stringMatching(/declaration "transform"/),
+    ]),
+  )
+})
+
+it("keeps forbidIconImportsInBasenames aligned with requiredBasenames and exports buildFacetedFilterSmokeSource from verify-cli-smoke-sources", () => {
+  const fixtures = plan()
+  for (const fixture of fixtures) {
+    if (fixture.expectZeroNewFiles) continue
+    const required = new Set(fixture.requiredBasenames)
+    for (const baseName of fixture.forbidIconImportsInBasenames ?? []) {
+      expect(
+        required.has(baseName),
+        `${fixture.name}: stale forbidIconImportsInBasenames entry "${baseName}"`,
+      ).toBe(true)
+    }
+  }
+
+  for (const name of [
+    "grid-intersections-standard",
+    "grid-intersections-tilde",
+    "grid-then-grid-intersections",
+  ]) {
+    const fixture = fixtures.find((item) => item.name === name)
+    expect(fixture?.forbidIconImportsInBasenames).toEqual([
+      "grid.tsx",
+      "grid-intersections.tsx",
+    ])
+  }
+
+  const tildeConfig = createFixtureConfig({
+    style: "base-nova",
+    aliasMode: "tilde",
+  }).componentsJson
+  const smoke = buildFacetedFilterSmokeSource(tildeConfig)
+  expect(smoke).toContain(
+    `from "${tildeConfig.aliases.ui}/shadcn-extended/faceted-filter"`,
+  )
+  expect(smoke).not.toContain("@/")
+})
+
+it("verifies isolated package, source, and CSS parity outcomes via verifyIsolatedInstallOutcome without extra disk scans", () => {
+  const builtItemsByName = registryScan.toRegistryItemsMap(registryObj)
+  const [patterns] = plan("--fixture=patterns-standard")
+  const { componentsJson } = createFixtureConfig({
+    style: "base-nova",
+    aliasMode: "standard",
+  })
+  const basePkg = {
+    dependencies: { react: "19.3.1", "react-dom": "19.3.1" },
+    devDependencies: { tailwindcss: "4.3.5" },
+  }
+  const patternsCss = `${patterns.initialCss ?? ""}\n${serializeManifestCssTree(builtItemsByName.get("patterns")?.css)}\n`
+
+  withTempDir("isolated-outcome-patterns-", (fixtureDir) => {
+    const srcDir = path.join(fixtureDir, "src")
+    fs.mkdirSync(srcDir, { recursive: true })
+    const pkgPath = path.join(fixtureDir, "package.json")
+    const cssPath = path.join(srcDir, "index.css")
+    fs.writeFileSync(pkgPath, JSON.stringify(basePkg), "utf8")
+    fs.writeFileSync(cssPath, patternsCss, "utf8")
+
+    const readSpy = vi.spyOn(fs, "readFileSync")
+    verifyIsolatedInstallOutcome({
+      fixture: patterns,
+      fixtureDir,
+      componentsJson,
+      beforeSrcFiles: ["index.css"],
+      beforePkg: basePkg,
+      builtItemsByName,
+    })
+    expect(readSpy.mock.calls.map(([target]) => target)).toEqual([
+      pkgPath,
+      cssPath,
+    ])
+
+    // (a) package.json modification is rejected when expectUnchangedPackages is set
+    fs.writeFileSync(
+      pkgPath,
+      JSON.stringify({
+        ...basePkg,
+        dependencies: { ...basePkg.dependencies, clsx: "2.1.1" },
+      }),
+      "utf8",
+    )
+    expect(() =>
+      verifyIsolatedInstallOutcome({
+        fixture: patterns,
+        fixtureDir,
+        componentsJson,
+        beforeSrcFiles: ["index.css"],
+        beforePkg: basePkg,
+        builtItemsByName,
+      }),
+    ).toThrow(/modified package\.json dependencies/)
+    fs.writeFileSync(pkgPath, JSON.stringify(basePkg), "utf8")
+
+    // (b) unexpected new file is caught through verifyConsumerSources
+    const extraFile = path.join(srcDir, "extra.ts")
+    fs.writeFileSync(extraFile, "export const leaked = true\n", "utf8")
+    expect(() =>
+      verifyIsolatedInstallOutcome({
+        fixture: patterns,
+        fixtureDir,
+        componentsJson,
+        beforeSrcFiles: ["index.css"],
+        beforePkg: basePkg,
+        builtItemsByName,
+      }),
+    ).toThrow(/added unexpected files:.*extra\.ts/)
+    fs.rmSync(extraFile)
+
+    // (c) consumer CSS & manual built-artifact parity failures are caught
+    fs.writeFileSync(cssPath, `${patternsCss}\n@theme { --x: 1px; }\n`, "utf8")
+    expect(() =>
+      verifyIsolatedInstallOutcome({
+        fixture: patterns,
+        fixtureDir,
+        componentsJson,
+        beforeSrcFiles: ["index.css"],
+        beforePkg: basePkg,
+        builtItemsByName,
+      }),
+    ).toThrow(/unexpectedly contains an @theme block/)
+
+    fs.writeFileSync(cssPath, patternsCss, "utf8")
+    const poisonedBuilt = new Map(builtItemsByName)
+    const patternsItem = builtItemsByName.get("patterns")!
+    poisonedBuilt.set("patterns", {
+      ...patternsItem,
+      cssVars: { light: { background: "white" } },
+    })
+    expect(() =>
+      verifyIsolatedInstallOutcome({
+        fixture: patterns,
+        fixtureDir,
+        componentsJson,
+        beforeSrcFiles: ["index.css"],
+        beforePkg: basePkg,
+        builtItemsByName: poisonedBuilt,
+      }),
+    ).toThrow(/Built artifact "patterns" unexpectedly declares cssVars/)
+  })
+})
+
+it("checks required and forbidden package.json deps and tilde UI alias resolution in verifyIsolatedInstallOutcome", () => {
+  const [virtualHook] = plan("--fixture=use-virtual-facet-list-tilde")
+  const { componentsJson } = createFixtureConfig({
+    style: "base-nova",
+    aliasMode: "tilde",
+  })
+
+  withTempDir("isolated-outcome-packages-", (fixtureDir) => {
+    const hooksDir = path.join(fixtureDir, "src", "composables")
+    const libDir = path.join(fixtureDir, "src", "shared")
+    fs.mkdirSync(hooksDir, { recursive: true })
+    fs.mkdirSync(libDir, { recursive: true })
+    const hookFile = path.join(hooksDir, "use-virtual-facet-list.ts")
+    fs.writeFileSync(hookFile, "export const ok = true\n", "utf8")
+    for (const base of virtualHook.requiredBasenames) {
+      if (base !== "use-virtual-facet-list.ts") {
+        fs.writeFileSync(path.join(libDir, base), "export {}\n", "utf8")
+      }
+    }
+    const pkgPath = path.join(fixtureDir, "package.json")
+
+    // Missing required runtime dep fails
+    fs.writeFileSync(
+      pkgPath,
+      JSON.stringify({ dependencies: { react: "19.3.1" } }),
+      "utf8",
+    )
+    expect(() =>
+      verifyIsolatedInstallOutcome({
+        fixture: virtualHook,
+        fixtureDir,
+        componentsJson,
+      }),
+    ).toThrow(/Missing runtime dependency "@tanstack\/react-virtual"/)
+
+    // Forbidden npm dep fails even when required dep is present
+    fs.writeFileSync(
+      pkgPath,
+      JSON.stringify({
+        dependencies: {
+          react: "19.3.1",
+          "@tanstack/react-virtual": "3.14.34",
+          "lucide-react": "1.0.0",
+        },
+      }),
+      "utf8",
+    )
+    expect(() =>
+      verifyIsolatedInstallOutcome({
+        fixture: virtualHook,
+        fixtureDir,
+        componentsJson,
+      }),
+    ).toThrow(/forbidden npm package "lucide-react"/)
+
+    // Valid deps + clean tilde source passes
+    fs.writeFileSync(
+      pkgPath,
+      JSON.stringify({
+        dependencies: {
+          react: "19.3.1",
+          "@tanstack/react-virtual": "3.14.34",
+        },
+      }),
+      "utf8",
+    )
+    verifyIsolatedInstallOutcome({
+      fixture: virtualHook,
+      fixtureDir,
+      componentsJson,
+    })
+
+    // Unrewritten @/ import inside tilde fixture fails via verifyConsumerSources
+    fs.writeFileSync(
+      hookFile,
+      'import { helper } from "@/lib/helper"\nexport const ok = helper\n',
+      "utf8",
+    )
+    expect(() =>
+      verifyIsolatedInstallOutcome({
+        fixture: virtualHook,
+        fixtureDir,
+        componentsJson,
+      }),
+    ).toThrow(/unrewritten "@\/" imports/)
+  })
+
+  // Paired Checkbox destinations resolve through componentsJson.aliases.ui (~/ui-kit/primitives)
+  const [facetsTilde] = plan("--fixture=faceted-filter-base-nova-tilde")
+  withTempDir("isolated-outcome-tilde-ui-", (fixtureDir) => {
+    const uiDir = path.join(fixtureDir, "src", "ui-kit", "primitives")
+    const extendedDir = path.join(uiDir, "shadcn-extended")
+    fs.mkdirSync(extendedDir, { recursive: true })
+    fs.writeFileSync(
+      path.join(fixtureDir, "package.json"),
+      JSON.stringify({ dependencies: { react: "19.3.1" } }),
+      "utf8",
+    )
+    for (const base of facetsTilde.requiredBasenames) {
+      if (base !== "checkbox.tsx") {
+        fs.writeFileSync(path.join(uiDir, base), "export {}\n", "utf8")
+      }
+    }
+    fs.writeFileSync(path.join(uiDir, "checkbox.tsx"), "export {}\n", "utf8")
+    expect(() =>
+      verifyIsolatedInstallOutcome({
+        fixture: facetsTilde,
+        fixtureDir,
+        componentsJson,
+      }),
+    ).toThrow(/missing UI destinations: shadcn-extended\/checkbox\.tsx/)
+    fs.writeFileSync(
+      path.join(extendedDir, "checkbox.tsx"),
+      "export {}\n",
+      "utf8",
+    )
+    verifyIsolatedInstallOutcome({
+      fixture: facetsTilde,
+      fixtureDir,
+      componentsJson,
+    })
+  })
+})
+
+it("fails closed when overlay or drawer-shell CSS items are missing or declare empty css in buildIsolatedCapabilityFixtures", () => {
+  const allTargets = collectTargetRegistryItems(registryObj)
+
+  // Missing adaptive-overlay-css item throws when planning drawer-keyboard-shell
+  const withoutAdaptiveCssItem = {
+    items: registryObj.items.filter(
+      (item) => item.name !== "adaptive-overlay-css",
+    ),
+  }
+  expect(() =>
+    buildIsolatedCapabilityFixtures({
+      registryObj: withoutAdaptiveCssItem,
+      targets: {
+        overlays: ["drawer-keyboard-shell"],
+        hooks: [],
+        demos: [],
+        styles: [],
+        allTargetNames: ["drawer-keyboard-shell"],
+      },
+      mode: "t2",
+      tier: 1,
+    }),
+  ).toThrow(/adaptive-overlay-css/)
+
+  // Missing drawer-keyboard-shell item throws when planning adaptive-dialog-sheet-css
+  const withoutDrawerShellItem = {
+    items: registryObj.items.filter(
+      (item) => item.name !== "drawer-keyboard-shell",
+    ),
+  }
+  expect(() =>
+    buildIsolatedCapabilityFixtures({
+      registryObj: withoutDrawerShellItem,
+      targets: {
+        overlays: ["adaptive"],
+        hooks: ["use-adaptive-overlay"],
+        demos: [],
+        styles: ["adaptive-overlay-css"],
+        allTargetNames: [
+          "adaptive",
+          "use-adaptive-overlay",
+          "adaptive-overlay-css",
+        ],
+      },
+      mode: "t2",
+      tier: 1,
+    }),
+  ).toThrow(/drawer-keyboard-shell/)
+
+  // Empty css on adaptive-overlay-css throws instead of silently emitting requiredCssRules: []
+  const emptyAdaptiveCss = {
+    items: registryObj.items.map((item) =>
+      item.name === "adaptive-overlay-css" ? { ...item, css: {} } : item,
+    ),
+  }
+  expect(() =>
+    buildIsolatedCapabilityFixtures({
+      registryObj: emptyAdaptiveCss,
+      targets: allTargets,
+      mode: "t2",
+      fixtures: ["adaptive-dialog-sheet-css-standard"],
+    }),
+  ).toThrow(/adaptive-overlay-css.*CSS rule/i)
+
+  // Empty css on drawer-keyboard-shell throws instead of silently emitting forbiddenCssSelectors: []
+  const emptyDrawerShellCss = {
+    items: registryObj.items.map((item) =>
+      item.name === "drawer-keyboard-shell" ? { ...item, css: {} } : item,
+    ),
+  }
+  expect(() =>
+    buildIsolatedCapabilityFixtures({
+      registryObj: emptyDrawerShellCss,
+      targets: allTargets,
+      mode: "t2",
+      fixtures: ["adaptive-dialog-sheet-css-standard"],
+    }),
+  ).toThrow(/drawer-keyboard-shell.*CSS rule/i)
+})
+
+it("fails closed in verifyIsolatedInstallOutcome when expectManualCssParity is enabled without builtItemsByName", () => {
+  const builtItemsByName = registryScan.toRegistryItemsMap(registryObj)
+  const [patterns] = plan("--fixture=patterns-standard")
+  const { componentsJson } = createFixtureConfig({
+    style: "base-nova",
+    aliasMode: "standard",
+  })
+  const basePkg = {
+    dependencies: { react: "19.3.1", "react-dom": "19.3.1" },
+    devDependencies: { tailwindcss: "4.3.5" },
+  }
+  const patternsCss = `${patterns.initialCss ?? ""}\n${serializeManifestCssTree(builtItemsByName.get("patterns")?.css)}\n`
+
+  withTempDir("isolated-outcome-missing-built-items-", (fixtureDir) => {
+    const srcDir = path.join(fixtureDir, "src")
+    fs.mkdirSync(srcDir, { recursive: true })
+    fs.writeFileSync(
+      path.join(fixtureDir, "package.json"),
+      JSON.stringify(basePkg),
+      "utf8",
+    )
+    fs.writeFileSync(path.join(srcDir, "index.css"), patternsCss, "utf8")
+
+    expect(() =>
+      verifyIsolatedInstallOutcome({
+        fixture: patterns,
+        fixtureDir,
+        componentsJson,
+        beforeSrcFiles: ["index.css"],
+        beforePkg: basePkg,
+      }),
+    ).toThrow(
+      `verifyIsolatedInstallOutcome("${patterns.name}") requires builtItemsByName when expectManualCssParity is enabled`,
+    )
+  })
 })

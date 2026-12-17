@@ -1,7 +1,11 @@
 import fs from "node:fs"
 import path from "node:path"
 
-import { INTERNAL_UI_ITEMS, ROOT_DIR } from "./registry-scan.mjs"
+import {
+  classifyRegistryDependency,
+  INTERNAL_UI_ITEMS,
+  ROOT_DIR,
+} from "./registry-scan.mjs"
 
 const DEFAULT_REPO_BLOB_BASE_URL =
   "https://github.com/Jbmanllr/shadcn-extended/blob/main"
@@ -17,13 +21,9 @@ function collectHostPrimitiveNames(items) {
       continue
     }
     for (const dep of item.registryDependencies) {
-      if (
-        typeof dep === "string" &&
-        dep.length > 0 &&
-        !dep.includes("/") &&
-        !dep.startsWith("@")
-      ) {
-        names.add(dep)
+      const classified = classifyRegistryDependency(dep)
+      if (classified.kind === "bare") {
+        names.add(classified.raw)
       }
     }
   }

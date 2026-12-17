@@ -6,25 +6,30 @@ import { describe, expect, it } from "vitest"
 import { loadOverlayManifests } from "../../../setup/registry-test-helpers"
 
 import {
+  ADR_0012_BAR_INDICATOR_MANIFESTS,
+  collectAdr0012BarIndicatorFiles,
+  hasHorizontalPadding,
+  hasVerticalPadding,
   isOverlayShellTagName,
+  validateBarAndIndicatorCssInvariants,
   validateNoBaseUiDataSelectedVariant,
   validateNoMergePropsUndefinedKeys,
   validateNoOverlayShellDataSlotOverride,
   validateOverflowClearance,
   validatePickerZoneNoInsetOverride,
-  validateSplitSurfaceCssGovernance,
   validateVerticalSeparatorAlignment,
-} from "../../../../scripts/check-registry-invariants.mjs"
-import {
-  hasHorizontalPadding,
-  hasVerticalPadding,
 } from "../../../../scripts/lib/css-invariants.mjs"
 import { extractCssRuleBlocks } from "../../../../scripts/lib/css-syntax.mjs"
 import {
+  createSourceInspectionContext,
   validateManifestCssMirrorSync,
   validateRscBoundaryPurity,
+  validateSplitSurfaceCssGovernance,
 } from "../../../../scripts/lib/governance-invariants.mjs"
-import { ROOT_DIR } from "../../../../scripts/lib/registry-scan.mjs"
+import {
+  parseSourceFile,
+  ROOT_DIR,
+} from "../../../../scripts/lib/registry-scan.mjs"
 
 describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block parser, and RSC boundaries", () => {
   it("reports both axes while keeping clearance requirements and documented reasons independent", () => {
@@ -925,5 +930,96 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       )
     `
     expect(validateVerticalSeparatorAlignment(safeSource, file)).toEqual([])
+  })
+
+  it("keeps scripts/lib/css-invariants.mjs free of disk I/O and accepts synthetic barIndicatorFiles explicitly", () => {
+    const cssInvariantsSource = fs.readFileSync(
+      path.join(ROOT_DIR, "scripts/lib/css-invariants.mjs"),
+      "utf8",
+    )
+    expect(cssInvariantsSource).not.toMatch(/from\s+["']node:(?:fs|path)["']/)
+    expect(cssInvariantsSource).not.toMatch(/\breadFileSync\b/)
+
+    const syntheticManifests = new Map<string, Record<string, unknown>>([
+      [
+        ADR_0012_BAR_INDICATOR_MANIFESTS[0]!,
+        {
+          files: [
+            { path: "registry/shadcn/ui/custom/synthetic-bar.tsx" },
+            { path: "registry/core/lib/navigation/synthetic-engine.ts" },
+          ],
+        },
+      ],
+      [
+        ADR_0012_BAR_INDICATOR_MANIFESTS[1]!,
+        {
+          files: [{ path: "registry/shadcn/ui/custom/synthetic-indicator.ts" }],
+        },
+      ],
+    ])
+
+    const barIndicatorFiles =
+      collectAdr0012BarIndicatorFiles(syntheticManifests)
+    expect(barIndicatorFiles).toEqual(
+      new Set([
+        "registry/shadcn/ui/custom/synthetic-bar.tsx",
+        "registry/core/lib/navigation/synthetic-engine.ts",
+        "registry/shadcn/ui/custom/synthetic-indicator.ts",
+      ]),
+    )
+
+    // Synthetic non-navigation path in barIndicatorFiles enforces transition-all and scaleX/scaleY
+    expect(
+      validateBarAndIndicatorCssInvariants(
+        'export const BAD = "transition-all scaleX(1.2) scaleY(0.8)"',
+        "registry/shadcn/ui/custom/synthetic-bar.tsx",
+        { barIndicatorFiles },
+      ),
+    ).toHaveLength(3)
+
+    // Explicit empty barIndicatorFiles ignores non-navigation paths (zero hidden disk fallback)
+    expect(
+      validateBarAndIndicatorCssInvariants(
+        'export const OK = "transition-all scaleX(1.2)"',
+        "registry/shadcn/ui/custom/synthetic-bar.tsx",
+        { barIndicatorFiles: new Set() },
+      ),
+    ).toEqual([])
+
+    // Omitted options, missing barIndicatorFiles, or accidental legacy 3rd-arg SourceFile fail closed with TypeError
+    const legacySource = 'export const BAD = "transition-all scaleX(1.2)"'
+    const legacyPath = "registry/shadcn/ui/custom/synthetic-bar.tsx"
+    const legacyParsed = parseSourceFile(legacySource, legacyPath)
+    const legacyCtx = createSourceInspectionContext(legacySource, legacyPath)
+
+    expect(() =>
+      // @ts-expect-error barIndicatorFiles option is required on string overload
+      validateBarAndIndicatorCssInvariants(legacySource, legacyPath),
+    ).toThrow(TypeError)
+    expect(() =>
+      validateBarAndIndicatorCssInvariants(
+        legacySource,
+        legacyPath,
+        // @ts-expect-error legacy ts.SourceFile as 3rd argument is rejected
+        legacyParsed,
+      ),
+    ).toThrow(TypeError)
+    expect(() =>
+      // @ts-expect-error barIndicatorFiles option is required on context overload
+      validateBarAndIndicatorCssInvariants(legacyCtx),
+    ).toThrow(TypeError)
+    expect(() =>
+      // @ts-expect-error barIndicatorFiles must expose a Set-like has() predicate
+      validateBarAndIndicatorCssInvariants(legacyCtx, {}),
+    ).toThrow(TypeError)
+
+    // Navigation file outside barIndicatorFiles still bans transition-all while allowing scaleX/scaleY
+    expect(
+      validateBarAndIndicatorCssInvariants(
+        'export const PARTIAL = "transition-all scaleX(0.5)"',
+        "registry/shadcn/ui/navigation/scroll-progress.tsx",
+        { barIndicatorFiles },
+      ),
+    ).toHaveLength(1)
   })
 })

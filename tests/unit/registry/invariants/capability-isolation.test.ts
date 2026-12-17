@@ -4,12 +4,12 @@ import { getAssembledRegistryMap } from "../../../setup/registry-test-helpers"
 import { assembleRegistryObject } from "../../../../scripts/build-registry.mjs"
 import {
   ALL_CAPABILITY_ISOLATION_RULES,
-  resolveTransitiveRegistryGraph,
   TIER1_CAPABILITY_ISOLATION_RULES,
   validateCapabilityIsolation,
 } from "../../../../scripts/lib/capability-isolation.mjs"
 import {
   INTERNAL_UI_ITEMS,
+  resolveTransitiveRegistryGraph,
   ROOT_DIR,
 } from "../../../../scripts/lib/registry-scan.mjs"
 

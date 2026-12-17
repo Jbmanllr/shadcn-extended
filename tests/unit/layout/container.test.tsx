@@ -13,7 +13,6 @@ import { CORNER_MARKS_FINISHES } from "@/components/ui/shadcn-extended/corner-ma
 
 import {
   ALL_CAPABILITY_ISOLATION_RULES,
-  resolveTransitiveRegistryGraph,
   validateCapabilityIsolation,
 } from "../../../scripts/lib/capability-isolation.mjs"
 import { cornerMarkCeilings } from "../../../scripts/quality/limits"
@@ -28,7 +27,10 @@ import {
   stripCssComments,
 } from "../../../scripts/lib/css-syntax.mjs"
 import { validateManifestCssMirrorSync } from "../../../scripts/lib/governance-invariants.mjs"
-import { ROOT_DIR } from "../../../scripts/lib/registry-scan.mjs"
+import {
+  resolveTransitiveRegistryGraph,
+  ROOT_DIR,
+} from "../../../scripts/lib/registry-scan.mjs"
 import {
   measureFlight,
   countCornerMarkElements,

@@ -15,7 +15,6 @@ import {
   collectFoundationUiNames,
   discoverWorkspacePackageJsonPaths,
   runRegistryInvariants,
-  validateCrossTargetIsolation,
   validateLayerImport,
   validateManifestDependencySync,
   validateManifestFilesCoverage,
@@ -24,18 +23,17 @@ import {
   runDeslopPlease,
   stageWorkspaceFreeRootTree,
 } from "../../../../scripts/deslop-please.mjs"
-import {
-  resolveTransitiveRegistryGraph,
-  validateCapabilityIsolation,
-} from "../../../../scripts/lib/capability-isolation.mjs"
-import { validateSplitSurfaceCssGovernance } from "../../../../scripts/lib/css-invariants-surfaces.mjs"
+import { validateCapabilityIsolation } from "../../../../scripts/lib/capability-isolation.mjs"
+import { validateCrossTargetIsolation } from "../../../../scripts/lib/core-purity-invariants.mjs"
 import {
   validateManifestCssMirrorSync,
   validateManifestDepSpecifierConsistency,
+  validateSplitSurfaceCssGovernance,
   validateTemporalImports,
 } from "../../../../scripts/lib/governance-invariants.mjs"
 import {
   parseWithParents,
+  resolveTransitiveRegistryGraph,
   ROOT_DIR,
   SOURCE_EXTENSIONS_RE,
   toPosixPath,

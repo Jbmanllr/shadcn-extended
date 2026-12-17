@@ -25,7 +25,6 @@ import * as gridGeometry from "@/components/ui/shadcn-extended/grid-geometry"
 
 import {
   ALL_CAPABILITY_ISOLATION_RULES,
-  resolveTransitiveRegistryGraph,
   validateCapabilityIsolation,
 } from "../../../scripts/lib/capability-isolation.mjs"
 import {
@@ -37,7 +36,10 @@ import {
   validateNoStaticJsxInspection,
 } from "../../../scripts/lib/governance-invariants.mjs"
 import { cornerMarkCeilings } from "../../../scripts/quality/limits"
-import { ROOT_DIR } from "../../../scripts/lib/registry-scan.mjs"
+import {
+  resolveTransitiveRegistryGraph,
+  ROOT_DIR,
+} from "../../../scripts/lib/registry-scan.mjs"
 import { measureFlight } from "../../setup/layout/production"
 import { getAssembledRegistryMap } from "../../setup/registry-test-helpers"
 import {

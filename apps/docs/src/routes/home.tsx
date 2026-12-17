@@ -15,13 +15,15 @@ import { ComponentPreview } from "../components/component-preview"
 import { ShowcaseShell } from "../components/showcase-shell"
 import { standalonePreviews } from "../lib/catalog/preview-demos"
 import { useCopyFeedback } from "../shared/clipboard"
-import { useBookmarks } from "../lib/bookmarks"
 import { formatRegistryAddCommand } from "../lib/cli-command"
 import { PACKAGE_MANAGERS } from "../shared/package-manager"
-import { usePackageManager } from "../lib/package-manager-store"
 import { buildPageMeta } from "../lib/seo/seo"
 import { profileRecipe, recipeHref } from "../lib/catalog/recipes"
-import { normalizePackageManager } from "../lib/preferences"
+import {
+  normalizePackageManager,
+  useBookmarks,
+  usePackageManager,
+} from "../lib/preferences"
 
 export const CURATED_LANDING_SLUGS: readonly string[] = [
   "adaptive",

@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest"
 import { getAssembledRegistryMap } from "../../../setup/registry-test-helpers"
 import {
   ALL_CAPABILITY_ISOLATION_RULES,
-  resolveTransitiveRegistryGraph,
   validateCapabilityIsolation,
 } from "../../../../scripts/lib/capability-isolation.mjs"
 import { validateManifestDependencySync } from "../../../../scripts/check-registry-invariants.mjs"
@@ -11,6 +10,7 @@ import {
   INTERNAL_UI_ITEMS,
   ROOT_DIR,
   readRegistryFileSpecifiers,
+  resolveTransitiveRegistryGraph,
 } from "../../../../scripts/lib/registry-scan.mjs"
 
 describe(

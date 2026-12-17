@@ -19,14 +19,12 @@ import * as DateTimeHelpersPublicExports from "@internationalized/date"
 
 import { withTempDir } from "../../../setup/registry-test-helpers"
 import { assembleRegistryObject } from "../../../../scripts/build-registry.mjs"
-import {
-  loadBuiltRegistryItemsMap,
-  validateCapabilityIsolation,
-} from "../../../../scripts/lib/capability-isolation.mjs"
+import { validateCapabilityIsolation } from "../../../../scripts/lib/capability-isolation.mjs"
 import { serializeManifestCssTree } from "../../../../scripts/lib/css-syntax.mjs"
 import {
   ROOT_DIR,
   extractImportSpecifiers,
+  loadBuiltRegistryItemsMap,
 } from "../../../../scripts/lib/registry-scan.mjs"
 import {
   buildActionBarSmokeSource,
@@ -1546,12 +1544,13 @@ describe("verify-cli-install helpers", () => {
       '[data-slot="dialog-overlay"]:has(~ [data-slot="dialog-content"][data-non-modal]) { display: none; }',
       "[data-slot='sheet-overlay']:has(~ [data-slot='sheet-content'][data-non-modal]) { display: none; }",
       "@media (any-pointer: coarse) {",
-      '  :where([data-slot="dialog-content"] > [data-slot="dialog-close"])::after { content: ""; position: absolute; min-width: 2.75rem; min-height: 2.75rem; }',
-      '  :where([data-slot="sheet-content"] > [data-slot="sheet-close"])::after { content: ""; position: absolute; min-width: 2.75rem; min-height: 2.75rem; }',
+      '  :where([data-slot="dialog-content"] > [data-slot="dialog-close"])::after { content: ""; position: absolute; top: 50%; left: 50%; width: 100%; height: 100%; min-width: 2.75rem; min-height: 2.75rem; transform: translate(-50%, -50%); }',
+      '  :where([data-slot="sheet-content"] > [data-slot="sheet-close"])::after { content: ""; position: absolute; top: 50%; left: 50%; width: 100%; height: 100%; min-width: 2.75rem; min-height: 2.75rem; transform: translate(-50%, -50%); }',
       "}",
       "@media (prefers-reduced-motion: reduce) {",
       '  [data-slot="dialog-overlay"] { animation: none; animation-duration: 0s; transition: none; transition-duration: 0s; }',
       "}",
+      "[data-adaptive-deferred] { max-width: 100dvw; max-height: 100dvh; overflow: auto; }",
       "[data-adaptive-swapped][data-open], [data-adaptive-swapped][data-starting-style] { animation: none; animation-duration: 0s; transition-duration: 0s; }",
     ].join("\n")
 

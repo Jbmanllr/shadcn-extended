@@ -217,4 +217,73 @@ describe("TimeRangePicker range resolution and duration boundaries", () => {
       "Choose a shorter time range.",
     )
   })
+
+  it("intersects allowOvernight duration windows with non-wrapping bounds and preserves minValue step anchor", () => {
+    // Non-wrapping [01:00, 23:00] with allowOvernight, start=22:00, duration 30m..6h
+    // yields two disjoint allowed end intervals: [22:30, 23:00] and [01:00, 04:00].
+    const items = [
+      new Time(0, 30),
+      new Time(1, 0),
+      new Time(4, 0),
+      new Time(4, 30),
+      new Time(22, 0),
+      new Time(22, 30),
+      new Time(23, 0),
+    ]
+    const split = renderRangePicker(items, {
+      minValue: new Time(1, 0),
+      maxValue: new Time(23, 0),
+      allowOvernight: true,
+      minDurationSeconds: 1800,
+      maxDurationSeconds: 21_600,
+    })
+    clickSlot(split.root.container, "start", new Time(22, 0))
+
+    const isEndDisabled = (time: Time) =>
+      split.root.container
+        .querySelector<HTMLElement>(
+          `[data-adaptive-focus="time-end-slot-${time.toString()}"]`,
+        )
+        ?.getAttribute("aria-disabled") === "true"
+
+    expect(isEndDisabled(new Time(22, 0))).toBe(true)
+    expect(isEndDisabled(new Time(22, 30))).toBe(false)
+    expect(isEndDisabled(new Time(23, 0))).toBe(false)
+    expect(isEndDisabled(new Time(0, 30))).toBe(true)
+    expect(isEndDisabled(new Time(1, 0))).toBe(false)
+    expect(isEndDisabled(new Time(4, 0))).toBe(false)
+    expect(isEndDisabled(new Time(4, 30))).toBe(true)
+
+    clickSlot(split.root.container, "end", new Time(4, 0))
+    expect(split.onValueChange).toHaveBeenCalledExactlyOnceWith({
+      start: new Time(22, 0),
+      end: new Time(4, 0),
+    })
+
+    // Narrowing bound="end" via start + minDurationSeconds must preserve minValue's step anchor (:15/:45).
+    const stepItems = [
+      new Time(9, 45),
+      new Time(10, 0),
+      new Time(10, 15),
+      new Time(10, 30),
+      new Time(10, 45),
+    ]
+    const anchored = renderRangePicker(stepItems, {
+      minValue: new Time(9, 15),
+      maxValue: new Time(17, 0),
+      minuteStep: 30,
+      minDurationSeconds: 900,
+    })
+    clickSlot(anchored.root.container, "start", new Time(9, 45))
+    const isAnchoredEndDisabled = (time: Time) =>
+      anchored.root.container
+        .querySelector<HTMLElement>(
+          `[data-adaptive-focus="time-end-slot-${time.toString()}"]`,
+        )
+        ?.getAttribute("aria-disabled") === "true"
+    expect(isAnchoredEndDisabled(new Time(10, 0))).toBe(true)
+    expect(isAnchoredEndDisabled(new Time(10, 15))).toBe(false)
+    expect(isAnchoredEndDisabled(new Time(10, 30))).toBe(true)
+    expect(isAnchoredEndDisabled(new Time(10, 45))).toBe(false)
+  })
 })

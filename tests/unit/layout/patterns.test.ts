@@ -7,20 +7,20 @@ import {
   discoverManifestPaths,
 } from "../../../scripts/build-registry.mjs"
 import {
-  validateCoreManifestPurity,
   validateManifestDependencySync,
   validateManifestItemMetadata,
 } from "../../../scripts/check-registry-invariants.mjs"
 import {
   ALL_CAPABILITY_ISOLATION_RULES,
-  resolveTransitiveRegistryGraph,
   TIER1_CAPABILITY_ISOLATION_RULES,
   validateCapabilityIsolation,
 } from "../../../scripts/lib/capability-isolation.mjs"
+import { validateCoreManifestPurity } from "../../../scripts/lib/core-purity-invariants.mjs"
 import { validateManifestCssMirrorSync } from "../../../scripts/lib/governance-invariants.mjs"
 import { renderRootLlmsTxt } from "../../../scripts/lib/llms-catalog.mjs"
 import {
   INTERNAL_UI_ITEMS,
+  resolveTransitiveRegistryGraph,
   ROOT_DIR,
 } from "../../../scripts/lib/registry-scan.mjs"
 import {

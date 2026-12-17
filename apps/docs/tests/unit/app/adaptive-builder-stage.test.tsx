@@ -150,4 +150,191 @@ describe("AdaptiveBuilderStage unsynced Preview regressions", () => {
       document.querySelector('[data-slot="hover-card-content"]'),
     ).toBeNull()
   })
+
+  it("resets an unsynced Drilldown dialog stack back to root after closing and reopening", async ({
+    onTestFinished,
+  }) => {
+    const restoreResizeObserver = stubResizeObserver()
+    const root = createTestRoot()
+    onTestFinished(() => {
+      root.unmount()
+      restoreResizeObserver()
+    })
+
+    const config: AdaptiveBuilderConfig = {
+      content: createDefaultContent("drilldown"),
+      surfaces: { base: { id: "dialog" } },
+      includeOverlaySync: false,
+    }
+
+    await root.render(
+      <AdaptiveBuilderStage
+        studio={resolveStudio(config)}
+        simulatedBreakpoint="base"
+      />,
+    )
+
+    const trigger = root.container.querySelector<HTMLButtonElement>(
+      '[data-slot="dialog-trigger"]',
+    )
+    assert.isNotNull(trigger)
+
+    await act(async () => {
+      trigger.click()
+    })
+
+    const notificationsTrigger = Array.from(
+      document.querySelectorAll<HTMLButtonElement>("button"),
+    ).find((button) => button.textContent?.includes("Notifications"))
+    assert.isDefined(notificationsTrigger)
+
+    await act(async () => {
+      notificationsTrigger.click()
+    })
+    expect(document.body.textContent).toContain("Push alerts")
+
+    const closeButton = Array.from(
+      document.querySelectorAll<HTMLButtonElement>("button"),
+    ).find((button) => button.textContent?.trim() === "Close")
+    assert.isDefined(closeButton)
+
+    await act(async () => {
+      closeButton.click()
+    })
+
+    await act(async () => {
+      trigger.click()
+    })
+
+    expect(document.body.textContent).toContain("Notifications")
+    expect(document.body.textContent).not.toContain("Push alerts")
+  })
+
+  it("reads committed value instead of uncommitted draft in payload bodies while an unsynced staged overlay is closed", async ({
+    onTestFinished,
+  }) => {
+    const restoreResizeObserver = stubResizeObserver()
+    const root = createTestRoot()
+    onTestFinished(() => {
+      root.unmount()
+      restoreResizeObserver()
+    })
+
+    const config: AdaptiveBuilderConfig = {
+      content: createDefaultContent("select"),
+      surfaces: { base: { id: "dialog", staged: true } },
+      includeOverlaySync: false,
+    }
+
+    await root.render(
+      <AdaptiveBuilderStage
+        studio={resolveStudio(config)}
+        simulatedBreakpoint="base"
+      />,
+    )
+
+    const trigger = root.container.querySelector<HTMLButtonElement>(
+      '[data-slot="dialog-trigger"]',
+    )
+    assert.isNotNull(trigger)
+
+    // Open, pick a different draft, then dismiss without Apply (closing via Close/Escape)
+    await act(async () => {
+      trigger.click()
+    })
+    const astroRadio = document.querySelector<HTMLElement>(
+      '[role="radio"][aria-label="Astro"]',
+    )
+    assert.isNotNull(astroRadio)
+    await act(async () => {
+      astroRadio.click()
+    })
+    expect(astroRadio.getAttribute("aria-checked")).toBe("true")
+    expect(document.body.textContent).toContain("Draft (unsaved)")
+
+    // Stub a running animation on the dialog popup so Base UI keeps the payload body mounted
+    // during exit while localPicker.open transitions to false.
+    const popup = document.querySelector<HTMLElement>(
+      '[data-slot="dialog-content"]',
+    )
+    assert.isNotNull(popup)
+    const pendingAnimation = {
+      finished: new Promise<void>(() => {}),
+    } as unknown as Animation
+    popup.getAnimations = () => [pendingAnimation]
+
+    const closeButton = document.querySelector<HTMLButtonElement>(
+      '[data-slot="dialog-close"]',
+    )
+    assert.isNotNull(closeButton)
+    await act(async () => {
+      closeButton.click()
+    })
+
+    // While closing (localPicker.open === false), the mounted RadioGroup must show committed
+    // ("React Router") rather than the uncommitted draft ("Astro") — matching Stage popups & Codegen.
+    const reactRouterRadio = document.querySelector<HTMLElement>(
+      '[role="radio"][aria-label="React Router"]',
+    )
+    assert.isNotNull(reactRouterRadio)
+    expect(reactRouterRadio.getAttribute("aria-checked")).toBe("true")
+    expect(
+      document
+        .querySelector<HTMLElement>('[role="radio"][aria-label="Astro"]')
+        ?.getAttribute("aria-checked"),
+    ).toBe("false")
+  })
+
+  it("closes an unsynced breadcrumb Drawer when a collapsed crumb item is clicked", async ({
+    onTestFinished,
+  }) => {
+    const restoreResizeObserver = stubResizeObserver()
+    const root = createTestRoot()
+    onTestFinished(() => {
+      root.unmount()
+      restoreResizeObserver()
+    })
+
+    const config: AdaptiveBuilderConfig = {
+      content: createDefaultContent("breadcrumb"),
+      surfaces: {
+        base: { id: "drawer" },
+        md: { id: "dropdown-menu" },
+      },
+      includeOverlaySync: false,
+    }
+
+    await root.render(
+      <AdaptiveBuilderStage
+        studio={resolveStudio(config)}
+        simulatedBreakpoint="base"
+      />,
+    )
+
+    const trigger = root.container.querySelector<HTMLButtonElement>(
+      '[data-slot="drawer-trigger"]',
+    )
+    assert.isNotNull(trigger)
+
+    await act(async () => {
+      trigger.click()
+    })
+
+    const drawerContent = document.querySelector('[data-slot="drawer-content"]')
+    assert.isNotNull(drawerContent)
+
+    const collapsedItem = Array.from(
+      drawerContent.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+    ).find((item) => item.textContent?.includes("Workspace"))
+    assert.isDefined(collapsedItem)
+
+    await act(async () => {
+      collapsedItem.click()
+    })
+
+    expect(document.querySelector('[data-slot="drawer-content"]')).toBeNull()
+    expect(root.container.textContent).toContain(
+      "Active: Workspace (/workspace)",
+    )
+  })
 })

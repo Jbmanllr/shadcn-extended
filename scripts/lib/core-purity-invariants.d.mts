@@ -1,5 +1,6 @@
 import type ts from "typescript"
 
+import type { SourceInspectionContext } from "./governance-invariants.mjs"
 import type { RegistrySources } from "./registry-scan.mjs"
 
 export declare const CORE_FORBIDDEN_STYLE_ALIASES: readonly string[]
@@ -25,6 +26,9 @@ export interface CoreIsolationManifestEntry {
   }
 }
 
+export declare function validateCoreTargetAgnosticPurity(
+  context: SourceInspectionContext,
+): string[]
 export declare function validateCoreTargetAgnosticPurity(
   source: string,
   relPath: string,

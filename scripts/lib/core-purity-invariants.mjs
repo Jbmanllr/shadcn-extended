@@ -1,21 +1,21 @@
 import ts from "typescript"
 
 import {
-  collectJsxProps,
   getLineNumber,
-  isStringChunkNode,
   resolveLexicalBindings,
   resolveLexicalReference,
   stringChunkContext,
 } from "./ast-inspector.mjs"
 import { ICON_LIBRARY_PACKAGES } from "./capability-isolation.mjs"
 import {
+  getContextRelPosix,
+  resolveSourceInspectionContext,
+} from "./governance-invariants.mjs"
+import {
   FORBIDDEN_PACKAGES,
   getRegistryLayerRoot,
   INTERNAL_GITHUB_PREFIX,
   isPackageMatch,
-  moduleReference,
-  parseWithParents,
   readRegistryFileSpecifiers,
   registryPathToConsumerAlias,
   ROOT_DIR,
@@ -259,11 +259,11 @@ function isStitchTokenName(name) {
 }
 
 export function validateCoreTargetAgnosticPurity(
-  source,
+  sourceOrContext,
   relPath,
   parsedSourceFile,
 ) {
-  const relPosix = toPosixPath(relPath)
+  const relPosix = getContextRelPosix(sourceOrContext, relPath)
   const coreKind = getCoreModuleKind(relPosix)
   if (coreKind === null) {
     return []
@@ -287,76 +287,81 @@ export function validateCoreTargetAgnosticPurity(
     )
   }
 
-  const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
+  const ctx = resolveSourceInspectionContext(
+    sourceOrContext,
+    relPosix,
+    parsedSourceFile,
+  )
+  const { sourceFile, moduleLiterals } = ctx
   const reportedStitchChunks = new Set()
-  const moduleLiterals = new Set()
-  const stringChunks = []
+  const orderedErrors = []
 
-  function visit(node) {
-    const site = moduleReference(node)
-    if (site) {
-      moduleLiterals.add(site.node)
-      const err = validateCoreSpecifier(
-        site.specifier,
-        site.isTypeOnly,
-        site.node,
-        sourceFile,
-        relPosix,
-      )
-      if (err !== null) errors.push(err)
+  for (const site of ctx.sites) {
+    const err = validateCoreSpecifier(
+      site.specifier,
+      site.isTypeOnly,
+      site.node,
+      sourceFile,
+      relPosix,
+    )
+    if (err !== null) {
+      orderedErrors.push({ pos: site.node.pos, message: err })
     }
-    if (
-      ts.isCallExpression(node) &&
-      node.arguments.length >= 2 &&
-      isSetPropertyCallee(node.expression)
-    ) {
-      for (const { text, chunkNode } of resolveStaticStringNodes(
-        node.arguments[0],
-      )) {
-        const trimmed = text.trim()
-        if (isStitchTokenName(trimmed)) {
-          reportedStitchChunks.add(chunkNode)
-          const line = getLineNumber(sourceFile, node)
-          errors.push(
-            `[core-purity-c3] Forbidden Google Stitch @theme token declaration "${trimmed}" via setProperty() in core module ${relPosix}:${line}.`,
-          )
-        }
-      }
-    }
-
-    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
-      const isIntrinsicTag =
-        (ts.isIdentifier(node.tagName) && /^[a-z]/.test(node.tagName.text)) ||
-        ts.isJsxNamespacedName(node.tagName)
-      if (isIntrinsicTag) {
-        const tagName = node.tagName.getText(sourceFile)
-        const line = getLineNumber(sourceFile, node)
-        errors.push(
-          `[core-purity-c2] Forbidden intrinsic DOM/SVG JSX element <${tagName}> in headless core module ${relPosix}:${line}.`,
-        )
-      }
-      for (const prop of collectJsxProps(node, sourceFile)) {
-        if (prop.name === "className" || prop.name === "style") {
-          const line = getLineNumber(sourceFile, prop.attrNode)
-          const kind = prop.isSpread ? "spread JSX" : "JSX"
-          errors.push(
-            `[core-purity-c2] Forbidden ${kind} "${prop.name}" attribute in headless core module ${relPosix}:${line}.`,
-          )
-        }
-      }
-    }
-
-    if (isStringChunkNode(node) && !moduleLiterals.has(node)) {
-      stringChunks.push(node)
-    }
-
-    ts.forEachChild(node, visit)
   }
 
-  visit(sourceFile)
+  for (const node of ctx.calls) {
+    if (node.arguments.length < 2 || !isSetPropertyCallee(node.expression)) {
+      continue
+    }
+    for (const { text, chunkNode } of resolveStaticStringNodes(
+      node.arguments[0],
+    )) {
+      const trimmed = text.trim()
+      if (isStitchTokenName(trimmed)) {
+        reportedStitchChunks.add(chunkNode)
+        const line = getLineNumber(sourceFile, node)
+        orderedErrors.push({
+          pos: node.pos,
+          message: `[core-purity-c3] Forbidden Google Stitch @theme token declaration "${trimmed}" via setProperty() in core module ${relPosix}:${line}.`,
+        })
+      }
+    }
+  }
 
-  for (const chunk of stringChunks) {
+  for (const node of ctx.jsxElements) {
+    const isIntrinsicTag =
+      (ts.isIdentifier(node.tagName) && /^[a-z]/.test(node.tagName.text)) ||
+      ts.isJsxNamespacedName(node.tagName)
+    if (isIntrinsicTag) {
+      const tagName = node.tagName.getText(sourceFile)
+      const line = getLineNumber(sourceFile, node)
+      orderedErrors.push({
+        pos: node.pos,
+        message: `[core-purity-c2] Forbidden intrinsic DOM/SVG JSX element <${tagName}> in headless core module ${relPosix}:${line}.`,
+      })
+    }
+    for (const prop of ctx.getJsxProps(node)) {
+      if (prop.name === "className" || prop.name === "style") {
+        const line = getLineNumber(sourceFile, prop.attrNode)
+        const kind = prop.isSpread ? "spread JSX" : "JSX"
+        orderedErrors.push({
+          pos: prop.attrNode.pos,
+          message: `[core-purity-c2] Forbidden ${kind} "${prop.name}" attribute in headless core module ${relPosix}:${line}.`,
+        })
+      }
+    }
+  }
+
+  if (orderedErrors.length > 1) {
+    orderedErrors.sort((a, b) => a.pos - b.pos)
+  }
+  for (const entry of orderedErrors) {
+    errors.push(entry.message)
+  }
+
+  for (const chunk of ctx.stringChunks) {
     if (
+      moduleLiterals.has(chunk) ||
       stringChunkContext(chunk) !== "value" ||
       isInsideDiagnosticMessage(chunk)
     ) {

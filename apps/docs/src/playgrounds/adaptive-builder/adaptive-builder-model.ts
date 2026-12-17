@@ -61,6 +61,9 @@ function getOverflowMinWidth(contentId: StudioContentId): number {
 export type OverlayFooterKind =
   "none" | "native-range" | "staged" | "confirm" | "save" | "close"
 
+export type OverlaySessionChannel = "nav" | "menu" | "overlay"
+export type StagedDraftBinding = "none" | "hook" | "native"
+
 export interface OverlayFooterPolicy {
   readonly kind: OverlayFooterKind
   readonly allowsClose: boolean
@@ -73,6 +76,25 @@ export interface OverlayFooterContext {
   readonly syncOverlay: boolean
   readonly sharedRange: boolean
   readonly stagedStateKey: StagedStateKey | undefined
+}
+
+export interface StudioPairPlan {
+  readonly pair: EffectiveBuilderPair
+  readonly sessionChannel: OverlaySessionChannel
+  readonly bindDrilldown: boolean
+  readonly stagedBinding: StagedDraftBinding
+  readonly needsLocalOpen: boolean
+  readonly footer: OverlayFooterPolicy
+}
+
+export interface ResolvedStudioBranch {
+  readonly breakpoint: Breakpoint
+  readonly plan: StudioPairPlan | null
+}
+
+export interface ActiveStudioBranch {
+  readonly openingBreakpoint: Breakpoint
+  readonly plan: StudioPairPlan | null
 }
 
 function capitalizeWord(value: string): string {
@@ -94,7 +116,7 @@ function isNativeMenuContainer(containerId: BuilderContainerId): boolean {
   )
 }
 
-export function pairUsesNativeStaging(pair: EffectiveBuilderPair): boolean {
+function pairUsesNativeStaging(pair: EffectiveBuilderPair): boolean {
   // A single range bound only exists in the picker. Its own Apply must validate it.
   const id = pair.content.id
   return (
@@ -655,7 +677,7 @@ function pairUsesDrilldown(pair: EffectiveBuilderPair): boolean {
   return false
 }
 
-export function pairUsesStagedValueHook(pair: EffectiveBuilderPair): boolean {
+function pairUsesStagedValueHook(pair: EffectiveBuilderPair): boolean {
   return pair.staged && !pairUsesNativeStaging(pair)
 }
 
@@ -664,6 +686,7 @@ const LOCAL_OPEN_CONTENTS = new Set<BuilderContentId>([
   "menu-list",
   "bulk-actions",
   "alert-confirm",
+  "breadcrumb",
 ])
 
 /** True when an unsynced overlay needs controlled local open state so internal actions can dismiss it. */
@@ -676,6 +699,29 @@ export function pairNeedsLocalOpen(pair: EffectiveBuilderPair): boolean {
     CONTENT_STATE_KEY[pair.content.id] !== undefined ||
     LOCAL_OPEN_CONTENTS.has(pair.content.id)
   )
+}
+
+function resolvePairStagedBinding(
+  pair: EffectiveBuilderPair,
+  ctx: OverlayFooterContext,
+): StagedDraftBinding {
+  if (pair.container.id === "inline") return "none"
+  const contentId = pair.content.id
+  if (
+    contentId === "time-range-picker" &&
+    (ctx.sharedRange || pairUsesNativeStaging(pair))
+  ) {
+    return "native"
+  }
+  const stateKey = CONTENT_STATE_KEY[contentId]
+  if (
+    stateKey !== undefined &&
+    ctx.stagedStateKey === stateKey &&
+    (ctx.syncOverlay || pair.staged)
+  ) {
+    return "hook"
+  }
+  return pairUsesNativeStaging(pair) ? "native" : "none"
 }
 
 export function resolveOverlayFooter(
@@ -693,10 +739,8 @@ export function resolveOverlayFooter(
       immediateFallback: "none",
     }
   }
-  if (
-    contentId === "time-range-picker" &&
-    (ctx.sharedRange || pairUsesNativeStaging(pair))
-  ) {
+  const stagedBinding = resolvePairStagedBinding(pair, ctx)
+  if (contentId === "time-range-picker" && stagedBinding === "native") {
     return {
       kind: "native-range",
       allowsClose: false,
@@ -711,10 +755,7 @@ export function resolveOverlayFooter(
   const allowsClose =
     !isCalendarPopover && (containerId !== "popover" || ctx.syncOverlay)
   const showClose = allowsClose && Boolean(pair.container.showFooterClose)
-  const stateKey = CONTENT_STATE_KEY[contentId]
-  const hasHookStaging =
-    stateKey !== undefined && ctx.stagedStateKey === stateKey
-  if (hasHookStaging && (ctx.syncOverlay || pair.staged)) {
+  if (stagedBinding === "hook") {
     return {
       kind: "staged",
       allowsClose,
@@ -848,12 +889,84 @@ export function resolveStudio(config: AdaptiveBuilderConfig) {
       : resolveDraftOwnership(pairs, syncOverlay)
   const usesBreadcrumbCollapse =
     overflow === null && pairs.some((pair) => pair.content.id === "breadcrumb")
+  const runtimeCtx: OverlayFooterContext = {
+    syncOverlay,
+    sharedRange,
+    stagedStateKey,
+  }
+  const planCache = new Map<EffectiveBuilderPair, StudioPairPlan>()
+  const getPairPlan = (
+    pair: EffectiveBuilderPair | null,
+  ): StudioPairPlan | null => {
+    if (pair === null) return null
+    const cached = planCache.get(pair)
+    if (cached) return cached
+    const plan: StudioPairPlan = Object.freeze({
+      pair,
+      sessionChannel:
+        pair.content.id === "nav-list"
+          ? "nav"
+          : pair.content.id === "menu-list"
+            ? "menu"
+            : "overlay",
+      bindDrilldown:
+        pair.content.id === "drilldown" &&
+        BUILDER_CONTAINER_BY_ID[pair.container.id].usesOverlayHook &&
+        pair.container.id !== "hover-card",
+      stagedBinding: resolvePairStagedBinding(pair, runtimeCtx),
+      needsLocalOpen: !syncOverlay && pairNeedsLocalOpen(pair),
+      footer: resolveOverlayFooter(pair, runtimeCtx),
+    })
+    planCache.set(pair, plan)
+    return plan
+  }
+  const plansByBreakpoint = mapBreakpoints((bp) =>
+    getPairPlan(cascade[bp].effectivePair),
+  )
+  const transitionBranches: readonly ResolvedStudioBranch[] = groups.map(
+    ([first]) => ({
+      breakpoint: first.breakpoint,
+      plan: getPairPlan(first.effectivePair),
+    }),
+  )
+  const branchesByBreakpoint = mapBreakpoints((liveBp) => {
+    const liveIndex = BREAKPOINTS.indexOf(liveBp)
+    return groups.map(([first, ...changes]): ResolvedStudioBranch => {
+      let current = first
+      for (const tier of changes) {
+        if (BREAKPOINTS.indexOf(tier.breakpoint) > liveIndex) break
+        current = tier
+      }
+      return {
+        breakpoint: first.breakpoint,
+        plan: getPairPlan(current.effectivePair),
+      }
+    })
+  })
+  const activeBranchByBreakpoint = mapBreakpoints(
+    (liveBp): ActiveStudioBranch => {
+      const liveIndex = BREAKPOINTS.indexOf(liveBp)
+      const liveBranches = branchesByBreakpoint[liveBp]
+      let active = liveBranches[0]!
+      for (const branch of liveBranches) {
+        if (BREAKPOINTS.indexOf(branch.breakpoint) > liveIndex) break
+        active = branch
+      }
+      return {
+        openingBreakpoint: active.breakpoint,
+        plan: active.plan,
+      }
+    },
+  )
   return {
     config,
     cascade,
     overflow,
     groups,
-    transitionTiers,
+    plansByBreakpoint,
+    transitionBranches,
+    branchesByBreakpoint,
+    activeBranchByBreakpoint,
     hasOverlay,
     syncOverlay,
     hasSelection:
@@ -866,7 +979,8 @@ export function resolveStudio(config: AdaptiveBuilderConfig) {
     stagedContentId,
     stagedStateKey,
     usesLocalPicker:
-      overflow === null && !syncOverlay && pairs.some(pairNeedsLocalOpen),
+      overflow === null &&
+      transitionBranches.some((branch) => branch.plan?.needsLocalOpen === true),
     usesBreadcrumbCollapse,
     breadcrumbCollapseMap: usesBreadcrumbCollapse
       ? getEffectiveBreadcrumbCollapseMap(cascade)

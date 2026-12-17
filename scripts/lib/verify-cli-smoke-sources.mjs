@@ -511,6 +511,16 @@ export const inline = <DateTimePicker timeZone="Europe/Paris" defaultValue={pars
 export const popup = <DateTimePicker timeZone="UTC"><DateTimePickerContent><DateTimePickerCalendar /></DateTimePickerContent></DateTimePicker>`
 }
 
+export function buildFacetedFilterSmokeSource({ aliases }) {
+  return `import { Checkbox as HostCheckbox } from "${aliases.ui}/checkbox"
+import { Checkbox } from "${aliases.ui}/shadcn-extended/checkbox"
+import { FacetedFilterSelectAll } from "${aliases.ui}/shadcn-extended/faceted-filter"
+
+export const host = <HostCheckbox />
+export const mixed = <Checkbox indeterminate />
+export const selectAll = <FacetedFilterSelectAll />`
+}
+
 export const FIELD_AND_DATE_FIXTURES = {
   "time-field": ({
     aliases,

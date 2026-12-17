@@ -1,26 +1,23 @@
-import fs from "node:fs"
-import path from "node:path"
 import ts from "typescript"
 
 import {
-  collectFileImports,
-  collectJsxProps,
   collectLexicalClassBranches,
   collectLexicalClassTextNodes,
-  collectStringChunks,
   getLineNumber,
   hasAnyAncestorInSet,
-  isStringChunkNode,
   resolveLexicalBindings,
   resolveLexicalPropertyName,
   resolveLexicalReference,
   unwrapEnclosingTypeWrappers,
 } from "./ast-inspector.mjs"
 import {
+  getContextRelPosix,
+  isSourceInspectionContext,
+  resolveSourceInspectionContext,
+} from "./governance-invariants.mjs"
+import {
   isRegistryPath,
   isRegistryUiPath,
-  parseWithParents,
-  ROOT_DIR,
   toPosixPath,
   unwrapTypeExpressions,
 } from "./registry-scan.mjs"
@@ -71,21 +68,21 @@ const INSET_PADDING_BOTTOM_TOKEN_RE = /(?:^|:)pb-(?:\[([^\]]+)\]|\(([^)]+)\))$/
 const PICKER_INSET_VALUE_RE =
   /(?:safe-area-inset-bottom|--drawer-keyboard-inset|--picker-bottom-inset)/
 
-const ADR_0012_BAR_INDICATOR_MANIFESTS = [
+export const ADR_0012_BAR_INDICATOR_MANIFESTS = Object.freeze([
   "registry/shadcn/ui/navigation/navbar/navbar.manifest.json",
   "registry/shadcn/ui/navigation/nav-indicator-classes.manifest.json",
   "registry/core/hooks/navigation/use-nav-indicator.manifest.json",
-]
+])
 
-function loadAdr0012BarIndicatorFiles() {
+export function collectAdr0012BarIndicatorFiles(manifestByRelPath) {
   const files = new Set()
+  const getManifest =
+    typeof manifestByRelPath === "function"
+      ? manifestByRelPath
+      : (relPath) => manifestByRelPath?.get(relPath)
   for (const relManifest of ADR_0012_BAR_INDICATOR_MANIFESTS) {
-    const absPath = path.join(ROOT_DIR, relManifest)
-    if (!fs.existsSync(absPath)) {
-      continue
-    }
-    const manifest = JSON.parse(fs.readFileSync(absPath, "utf8"))
-    for (const entry of manifest.files ?? []) {
+    const manifest = getManifest(relManifest)
+    for (const entry of manifest?.files ?? []) {
       if (typeof entry?.path === "string") {
         files.add(toPosixPath(entry.path))
       }
@@ -93,8 +90,6 @@ function loadAdr0012BarIndicatorFiles() {
   }
   return files
 }
-
-export const ADR_0012_BAR_INDICATOR_FILES = loadAdr0012BarIndicatorFiles()
 
 export function isOverlayShellTagName(tagName) {
   if (OVERLAY_SHELL_TAG_EXCLUSIONS.has(tagName)) {
@@ -107,11 +102,11 @@ export function isOverlayShellTagName(tagName) {
 }
 
 export function validateNoBaseUiDataSelectedVariant(
-  source,
+  sourceOrContext,
   relPath,
   parsedSourceFile,
 ) {
-  const relPosix = toPosixPath(relPath)
+  const relPosix = getContextRelPosix(sourceOrContext, relPath)
   if (
     !isRegistryPath(relPosix) &&
     !relPosix.startsWith("apps/docs/src/playgrounds/")
@@ -119,11 +114,15 @@ export function validateNoBaseUiDataSelectedVariant(
     return []
   }
 
-  const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
+  const ctx = resolveSourceInspectionContext(
+    sourceOrContext,
+    relPosix,
+    parsedSourceFile,
+  )
+  const { sourceFile } = ctx
   const errors = []
   const reportedSiteVariants = new Set()
   const reportedChunks = new Set()
-  const allStringChunks = []
 
   function markChunkReported(chunkNode) {
     reportedChunks.add(chunkNode)
@@ -159,25 +158,15 @@ export function validateNoBaseUiDataSelectedVariant(
     }
   }
 
-  function visit(node) {
-    if (isStringChunkNode(node)) {
-      allStringChunks.push(node)
-    } else if (
-      ts.isJsxOpeningElement(node) ||
-      ts.isJsxSelfClosingElement(node)
-    ) {
-      for (const prop of collectJsxProps(node, sourceFile)) {
-        if (prop.name === "className" && prop.value) {
-          inspectClassExpr(prop.value, prop.attrNode)
-        }
+  for (const node of ctx.jsxElements) {
+    for (const prop of ctx.getJsxProps(node)) {
+      if (prop.name === "className" && prop.value) {
+        inspectClassExpr(prop.value, prop.attrNode)
       }
     }
-    ts.forEachChild(node, visit)
   }
 
-  visit(sourceFile)
-
-  for (const chunk of allStringChunks) {
+  for (const chunk of ctx.stringChunks) {
     if (reportedChunks.has(chunk)) {
       continue
     }
@@ -188,11 +177,11 @@ export function validateNoBaseUiDataSelectedVariant(
 }
 
 export function validateNoOverlayShellDataSlotOverride(
-  source,
+  sourceOrContext,
   relPath,
   parsedSourceFile,
 ) {
-  const relPosix = toPosixPath(relPath)
+  const relPosix = getContextRelPosix(sourceOrContext, relPath)
   if (
     !isRegistryPath(relPosix) &&
     !relPosix.startsWith("apps/docs/src/playgrounds/")
@@ -200,36 +189,38 @@ export function validateNoOverlayShellDataSlotOverride(
     return []
   }
 
-  const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
+  const ctx = resolveSourceInspectionContext(
+    sourceOrContext,
+    relPosix,
+    parsedSourceFile,
+  )
+  const { sourceFile } = ctx
   const errors = []
 
-  function visit(node) {
-    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
-      const tagName = node.tagName.getText(sourceFile)
-      if (isOverlayShellTagName(tagName)) {
-        const reportedSpreads = new Set()
-        for (const prop of collectJsxProps(node, sourceFile)) {
-          if (prop.name !== "data-slot") {
-            continue
-          }
-          if (prop.isSpread) {
-            if (reportedSpreads.has(prop.attrNode)) {
-              continue
-            }
-            reportedSpreads.add(prop.attrNode)
-          }
-          const line = getLineNumber(sourceFile, prop.attrNode)
-          const via = prop.isSpread ? "via spread" : "directly"
-          errors.push(
-            `[no-overlay-shell-data-slot-override] Passing data-slot ${via} on <${tagName}> is forbidden in ${relPosix}:${line} — it overwrites host data-slot="drawer-popup" and breaks [data-ending-style] close animations (shadcn-ui/ui#12665). Use data-<feature>-part="..." instead.`,
-          )
-        }
-      }
+  for (const node of ctx.jsxElements) {
+    const tagName = node.tagName.getText(sourceFile)
+    if (!isOverlayShellTagName(tagName)) {
+      continue
     }
-    ts.forEachChild(node, visit)
+    const reportedSpreads = new Set()
+    for (const prop of ctx.getJsxProps(node)) {
+      if (prop.name !== "data-slot") {
+        continue
+      }
+      if (prop.isSpread) {
+        if (reportedSpreads.has(prop.attrNode)) {
+          continue
+        }
+        reportedSpreads.add(prop.attrNode)
+      }
+      const line = getLineNumber(sourceFile, prop.attrNode)
+      const via = prop.isSpread ? "via spread" : "directly"
+      errors.push(
+        `[no-overlay-shell-data-slot-override] Passing data-slot ${via} on <${tagName}> is forbidden in ${relPosix}:${line} — it overwrites host data-slot="drawer-popup" and breaks [data-ending-style] close animations (shadcn-ui/ui#12665). Use data-<feature>-part="..." instead.`,
+      )
+    }
   }
 
-  visit(sourceFile)
   return errors
 }
 
@@ -245,11 +236,11 @@ function isStaticallyHorizontalOrientation(rawExpr) {
 }
 
 export function validateVerticalSeparatorAlignment(
-  source,
+  sourceOrContext,
   relPath,
   parsedSourceFile,
 ) {
-  const relPosix = toPosixPath(relPath)
+  const relPosix = getContextRelPosix(sourceOrContext, relPath)
   if (
     !isRegistryPath(relPosix) &&
     !relPosix.startsWith("apps/docs/src/playgrounds/")
@@ -257,7 +248,12 @@ export function validateVerticalSeparatorAlignment(
     return []
   }
 
-  const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
+  const ctx = resolveSourceInspectionContext(
+    sourceOrContext,
+    relPosix,
+    parsedSourceFile,
+  )
+  const { sourceFile } = ctx
   const errors = []
   const branchOptions = {
     getSignature(branch) {
@@ -269,60 +265,57 @@ export function validateVerticalSeparatorAlignment(
     },
   }
 
-  function visit(node) {
-    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
-      const tagName = node.tagName.getText(sourceFile)
-      if (VERTICAL_SEPARATOR_TAG_NAMES.has(tagName)) {
-        let orientationCandidates = []
-        let classNameCandidates = []
+  for (const node of ctx.jsxElements) {
+    const tagName = node.tagName.getText(sourceFile)
+    if (!VERTICAL_SEPARATOR_TAG_NAMES.has(tagName)) {
+      continue
+    }
+    let orientationCandidates = []
+    let classNameCandidates = []
 
-        for (const prop of collectJsxProps(node, sourceFile)) {
-          if (prop.name === "orientation") {
-            orientationCandidates = prop.isConditional
-              ? [...orientationCandidates, prop.value]
-              : [prop.value]
-          } else if (prop.name === "className") {
-            if (prop.isConditional) {
-              if (prop.value) {
-                classNameCandidates.push(prop.value)
-              }
-            } else {
-              classNameCandidates = prop.value ? [prop.value] : []
-            }
+    for (const prop of ctx.getJsxProps(node)) {
+      if (prop.name === "orientation") {
+        orientationCandidates = prop.isConditional
+          ? [...orientationCandidates, prop.value]
+          : [prop.value]
+      } else if (prop.name === "className") {
+        if (prop.isConditional) {
+          if (prop.value) {
+            classNameCandidates.push(prop.value)
           }
-        }
-
-        const mayBeVertical = orientationCandidates.some(
-          (expr) => !isStaticallyHorizontalOrientation(expr),
-        )
-        if (mayBeVertical && classNameCandidates.length > 0) {
-          const hasUnalignedFixedHeight = classNameCandidates.some(
-            (classNameExpr) =>
-              collectLexicalClassBranches(
-                classNameExpr,
-                undefined,
-                new Set(),
-                branchOptions,
-              ).some(
-                (branch) =>
-                  FIXED_HEIGHT_CLASS_RE.test(branch.text) &&
-                  !VERTICAL_SEPARATOR_CENTER_RE.test(branch.text),
-              ),
-          )
-
-          if (hasUnalignedFixedHeight) {
-            const line = getLineNumber(sourceFile, node)
-            errors.push(
-              `[vertical-separator-alignment] Vertical <${tagName}> with fixed height in ${relPosix}:${line} must include "data-vertical:self-center" or "my-auto" to prevent stock "data-vertical:self-stretch" from pinning it to the top edge.`,
-            )
-          }
+        } else {
+          classNameCandidates = prop.value ? [prop.value] : []
         }
       }
     }
-    ts.forEachChild(node, visit)
+
+    const mayBeVertical = orientationCandidates.some(
+      (expr) => !isStaticallyHorizontalOrientation(expr),
+    )
+    if (mayBeVertical && classNameCandidates.length > 0) {
+      const hasUnalignedFixedHeight = classNameCandidates.some(
+        (classNameExpr) =>
+          collectLexicalClassBranches(
+            classNameExpr,
+            undefined,
+            new Set(),
+            branchOptions,
+          ).some(
+            (branch) =>
+              FIXED_HEIGHT_CLASS_RE.test(branch.text) &&
+              !VERTICAL_SEPARATOR_CENTER_RE.test(branch.text),
+          ),
+      )
+
+      if (hasUnalignedFixedHeight) {
+        const line = getLineNumber(sourceFile, node)
+        errors.push(
+          `[vertical-separator-alignment] Vertical <${tagName}> with fixed height in ${relPosix}:${line} must include "data-vertical:self-center" or "my-auto" to prevent stock "data-vertical:self-stretch" from pinning it to the top edge.`,
+        )
+      }
+    }
   }
 
-  visit(sourceFile)
   return errors
 }
 
@@ -542,18 +535,25 @@ function horizontalOverflowError(text, matchedClass, location) {
   return `[overflow-x-auto-clearance] "${matchedClass}" without ${missingDesc} in ${location} clips descendant focus rings (overflow-x: auto forces overflow-y: auto) — add both vertical and horizontal clearance (e.g. "-mx-1 -my-1 px-1 py-1" or "p-1") or document caller/child padding ownership with a "// overflow-x-auto: <reason>" comment.`
 }
 
-export function validateOverflowClearance(source, relPath, parsedSourceFile) {
-  const relPosix = toPosixPath(relPath)
+export function validateOverflowClearance(
+  sourceOrContext,
+  relPath,
+  parsedSourceFile,
+) {
+  const relPosix = getContextRelPosix(sourceOrContext, relPath)
   if (!isRegistryUiPath(relPosix)) {
     return []
   }
 
-  const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
-  const lines = source.split(/\r?\n/)
+  const ctx = resolveSourceInspectionContext(
+    sourceOrContext,
+    relPosix,
+    parsedSourceFile,
+  )
+  const { sourceFile, lines, stringChunks: chunks } = ctx
   const classSites = new Map()
-  const chunks = []
 
-  function visit(node) {
+  for (const node of ctx.propertyNodes) {
     if (
       ts.isJsxAttribute(node) &&
       node.name.getText(sourceFile) === "className" &&
@@ -571,12 +571,8 @@ export function validateOverflowClearance(source, relPath, parsedSourceFile) {
       node.name.text === "className"
     ) {
       classSites.set(node, node.name)
-    } else if (isStringChunkNode(node)) {
-      chunks.push(node)
     }
-    ts.forEachChild(node, visit)
   }
-  visit(sourceFile)
 
   // A conditional on one axis must not turn an unconditional class on the
   // other axis into a conditional one. Project lexical branches separately.
@@ -648,12 +644,21 @@ export function validateOverflowClearance(source, relPath, parsedSourceFile) {
 }
 
 export function validateBarAndIndicatorCssInvariants(
-  source,
-  relPath,
-  parsedSourceFile,
+  sourceOrContext,
+  relPathOrOptions,
+  maybeOptions,
 ) {
-  const relPosix = toPosixPath(relPath)
-  const isBarOrIndicatorFile = ADR_0012_BAR_INDICATOR_FILES.has(relPosix)
+  const isCtx = isSourceInspectionContext(sourceOrContext)
+  const options = isCtx ? relPathOrOptions : maybeOptions
+  if (typeof options?.barIndicatorFiles?.has !== "function") {
+    throw new TypeError(
+      "validateBarAndIndicatorCssInvariants requires options.barIndicatorFiles (a ReadonlySet<string> from collectAdr0012BarIndicatorFiles). Pass { barIndicatorFiles: new Set() } explicitly if no bar/indicator files apply.",
+    )
+  }
+  const relPosix = isCtx
+    ? sourceOrContext.relPosix
+    : toPosixPath(relPathOrOptions)
+  const isBarOrIndicatorFile = options.barIndicatorFiles.has(relPosix)
   const isNavigationFile = NAVIGATION_SOURCE_RE.test(relPosix)
   if (!isBarOrIndicatorFile && !isNavigationFile) {
     return []
@@ -663,10 +668,15 @@ export function validateBarAndIndicatorCssInvariants(
     ? ADR_0012_FORBIDDEN_CSS_RE
     : NAVIGATION_FORBIDDEN_TRANSITION_RE
 
-  const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
+  const ctx = resolveSourceInspectionContext(
+    sourceOrContext,
+    relPosix,
+    options.parsedSourceFile,
+  )
+  const { sourceFile } = ctx
   const errors = []
 
-  for (const chunk of collectStringChunks(sourceFile)) {
+  for (const chunk of ctx.stringChunks) {
     pattern.lastIndex = 0
     let match
     while ((match = pattern.exec(chunk.text)) !== null) {
@@ -980,17 +990,21 @@ function classifyMergePropsCallee(rawCallee, imports) {
 }
 
 export function validateNoMergePropsUndefinedKeys(
-  source,
+  sourceOrContext,
   relPath,
   parsedSourceFile,
 ) {
-  const relPosix = toPosixPath(relPath)
+  const relPosix = getContextRelPosix(sourceOrContext, relPath)
   if (!isRegistryPath(relPosix)) {
     return []
   }
 
-  const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
-  const imports = collectFileImports(sourceFile)
+  const ctx = resolveSourceInspectionContext(
+    sourceOrContext,
+    relPosix,
+    parsedSourceFile,
+  )
+  const { sourceFile, imports } = ctx
   const reportedProps = new Set()
   const errors = []
 
@@ -1109,38 +1123,34 @@ export function validateNoMergePropsUndefinedKeys(
     }
   }
 
-  function visit(node) {
-    if (ts.isCallExpression(node)) {
-      const kind = classifyMergePropsCallee(node.expression, imports)
-      if (kind === "mergeProps") {
-        for (const arg of node.arguments) {
-          inspectMergePropsExpr(arg)
+  for (const node of ctx.calls) {
+    const kind = classifyMergePropsCallee(node.expression, imports)
+    if (kind === "mergeProps") {
+      for (const arg of node.arguments) {
+        inspectMergePropsExpr(arg)
+      }
+    } else if (kind === "mergePropsN" && node.arguments.length > 0) {
+      const firstArg = unwrapTypeExpressions(node.arguments[0])
+      if (ts.isArrayLiteralExpression(firstArg)) {
+        for (const elem of firstArg.elements) {
+          inspectMergePropsExpr(elem)
         }
-      } else if (kind === "mergePropsN" && node.arguments.length > 0) {
-        const firstArg = unwrapTypeExpressions(node.arguments[0])
-        if (ts.isArrayLiteralExpression(firstArg)) {
-          for (const elem of firstArg.elements) {
-            inspectMergePropsExpr(elem)
-          }
-        } else if (ts.isIdentifier(firstArg)) {
-          for (const { initializer } of resolveLexicalBindings(
-            firstArg.text,
-            firstArg,
-          )) {
-            const unwrappedInit = unwrapTypeExpressions(initializer)
-            if (ts.isArrayLiteralExpression(unwrappedInit)) {
-              for (const elem of unwrappedInit.elements) {
-                inspectMergePropsExpr(elem)
-              }
+      } else if (ts.isIdentifier(firstArg)) {
+        for (const { initializer } of resolveLexicalBindings(
+          firstArg.text,
+          firstArg,
+        )) {
+          const unwrappedInit = unwrapTypeExpressions(initializer)
+          if (ts.isArrayLiteralExpression(unwrappedInit)) {
+            for (const elem of unwrappedInit.elements) {
+              inspectMergePropsExpr(elem)
             }
           }
         }
       }
     }
-    ts.forEachChild(node, visit)
   }
 
-  visit(sourceFile)
   return errors
 }
 
@@ -1154,17 +1164,22 @@ function isInsetPaddingBottomToken(token) {
 }
 
 export function validatePickerZoneNoInsetOverride(
-  source,
+  sourceOrContext,
   relPath,
   parsedSourceFile,
 ) {
-  const relPosix = toPosixPath(relPath)
+  const relPosix = getContextRelPosix(sourceOrContext, relPath)
   if (!isRegistryUiPath(relPosix)) {
     return []
   }
 
-  const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
-  const errors = []
+  const ctx = resolveSourceInspectionContext(
+    sourceOrContext,
+    relPosix,
+    parsedSourceFile,
+  )
+  const { sourceFile } = ctx
+  const orderedErrors = []
   const reportedSiteTokens = new Set()
 
   function inspectClassExpr(expr, reportNode, contextLabel) {
@@ -1179,50 +1194,45 @@ export function validatePickerZoneNoInsetOverride(
         }
         reportedSiteTokens.add(siteKey)
         const line = getLineNumber(sourceFile, reportNode)
-        errors.push(
-          `[picker-zone-no-inset-override] Forbidden bottom inset override "${token}" on ${contextLabel} in ${relPosix}:${line} — overlay shells own bottom safe-area and --drawer-keyboard-inset padding so inner picker zones retain design padding and cn() cascade precedence.`,
-        )
+        orderedErrors.push({
+          pos: reportNode.pos,
+          message: `[picker-zone-no-inset-override] Forbidden bottom inset override "${token}" on ${contextLabel} in ${relPosix}:${line} — overlay shells own bottom safe-area and --drawer-keyboard-inset padding so inner picker zones retain design padding and cn() cascade precedence.`,
+        })
       }
     }
   }
 
-  function visit(node) {
-    if (
-      ts.isVariableDeclaration(node) &&
-      ts.isIdentifier(node.name) &&
-      PICKER_ZONE_CLASS_CONST_RE.test(node.name.text) &&
-      node.initializer
-    ) {
+  for (const node of ctx.identifierVarDecls) {
+    if (PICKER_ZONE_CLASS_CONST_RE.test(node.name.text)) {
       inspectClassExpr(node.initializer, node, `constant ${node.name.text}`)
-    } else if (
-      ts.isJsxOpeningElement(node) ||
-      ts.isJsxSelfClosingElement(node)
-    ) {
-      const tagName = node.tagName.getText(sourceFile)
-      let isPickerZone =
-        PICKER_ZONE_TAG_NAMES.has(tagName) ||
-        PICKER_FOOTER_OR_LIST_TAG_RE.test(tagName)
-      const classSources = []
-
-      for (const prop of collectJsxProps(node, sourceFile)) {
-        if (prop.name === "data-picker-zone") {
-          isPickerZone = true
-        } else if (prop.name === "className" && prop.value) {
-          classSources.push({ expr: prop.value, reportNode: prop.attrNode })
-        }
-      }
-
-      if (isPickerZone) {
-        const label = `picker zone <${tagName}>`
-        for (const { expr, reportNode } of classSources) {
-          inspectClassExpr(expr, reportNode, label)
-        }
-      }
     }
-    ts.forEachChild(node, visit)
   }
 
-  visit(sourceFile)
+  for (const node of ctx.jsxElements) {
+    const tagName = node.tagName.getText(sourceFile)
+    let isPickerZone =
+      PICKER_ZONE_TAG_NAMES.has(tagName) ||
+      PICKER_FOOTER_OR_LIST_TAG_RE.test(tagName)
+    const classSources = []
 
-  return errors
+    for (const prop of ctx.getJsxProps(node)) {
+      if (prop.name === "data-picker-zone") {
+        isPickerZone = true
+      } else if (prop.name === "className" && prop.value) {
+        classSources.push({ expr: prop.value, reportNode: prop.attrNode })
+      }
+    }
+
+    if (isPickerZone) {
+      const label = `picker zone <${tagName}>`
+      for (const { expr, reportNode } of classSources) {
+        inspectClassExpr(expr, reportNode, label)
+      }
+    }
+  }
+
+  if (orderedErrors.length > 1) {
+    orderedErrors.sort((a, b) => a.pos - b.pos)
+  }
+  return orderedErrors.map((entry) => entry.message)
 }

@@ -3,12 +3,12 @@ import fs from "node:fs"
 import path from "node:path"
 import { describe, expect, it } from "vitest"
 
+import { validateRegistryJsonFreshness } from "../../../../scripts/build-registry.mjs"
 import {
   discoverWorkspacePackageJsonPaths,
   validateWorkspaceConsumers,
   validateLayerImport,
   validateLockfileForbiddenPackages,
-  validateRegistryJsonFreshness,
   validateWorkspaceManifests,
 } from "../../../../scripts/check-registry-invariants.mjs"
 import {
@@ -48,11 +48,10 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
     expect(
       imports["registry/shadcn/ui/pickers/datetime/date-time-picker-base.ts"],
     ).toContain("@internationalized/date")
-    // Build-time commands and preference parsing must not pull in React
-    // subscriptions, even indirectly through another helper.
+    // Build-time commands and shared package-manager helpers must not pull in
+    // React subscriptions, even indirectly through another helper.
     const pureModules = [
       "apps/docs/src/lib/cli-command.ts",
-      "apps/docs/src/lib/preferences.ts",
       "apps/docs/src/shared/package-manager.ts",
     ]
     const reachable = new Set(pureModules)
@@ -64,9 +63,7 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
       expect(imports[name]).not.toContain("apps/docs/src/.generated/catalog.ts")
     }
     expect(reachable).not.toContain("react")
-    expect(reachable).not.toContain(
-      "apps/docs/src/lib/package-manager-store.ts",
-    )
+    expect(reachable).not.toContain("apps/docs/src/lib/preferences.ts")
   })
 
   it("reports cycles through configured aliases, re-exports, lazy recipes and generated demos", () => {

@@ -1,9 +1,11 @@
 "use client"
 
-import { STUDIO_TIMES } from "./adaptive-builder-temporal"
-
-import { useState, type ReactNode } from "react"
-import { TEMPORAL_SPECS } from "./adaptive-builder-temporal"
+import type { ComponentType, ReactNode } from "react"
+import {
+  STUDIO_TIMES,
+  TEMPORAL_SPECS,
+  type TemporalContentId,
+} from "./adaptive-builder-temporal"
 import { cn } from "cn"
 import {
   CalendarClockIcon,
@@ -161,11 +163,10 @@ import type { EdgeDirection } from "@/lib/responsive-engine"
 import {
   SAMPLE_PROJECTS,
   type BuilderContentId,
+  type BuilderPopoverAlign,
   CONTENT_STATE_KEY,
-  pairNeedsLocalOpen,
-  type StagedStateKey,
   FRAMEWORK_OPTIONS,
-  type EffectiveBuilderPair,
+  type StudioPairPlan,
 } from "./adaptive-builder-model"
 import {
   FACET_ITEMS,
@@ -471,12 +472,13 @@ function StudioProjectView({
 }
 
 export function renderContentBody(
-  pair: EffectiveBuilderPair,
+  plan: StudioPairPlan,
+  stagedActive: boolean,
   ctx: StudioContentContext,
   presentation: "overlay" | "inline",
 ): ReactNode {
   const isInline = presentation === "inline"
-  const contentId = pair.content.id
+  const contentId = plan.pair.content.id
   if (
     contentId === "card-list" ||
     contentId === "data-table" ||
@@ -486,7 +488,8 @@ export function renderContentBody(
   }
   return renderPayloadContentBody({
     contentId,
-    pair,
+    plan,
+    stagedActive,
     ctx,
     presentation,
   })
@@ -505,7 +508,6 @@ export interface StageRenderContext {
   readonly contentCtx: StudioContentContext
   readonly activeOverlay: ReturnType<typeof useAdaptiveOverlay>
   readonly syncOverlay: boolean
-  readonly stagedStateKey: StagedStateKey | undefined
   readonly sharedRange: boolean
 }
 
@@ -560,66 +562,30 @@ export function stagedHandlers(
   }
 }
 
-type DrilldownRootPropsContext = Pick<
-  StageRenderContext,
-  "syncOverlay" | "localPicker"
-> & {
-  readonly nav: Pick<StageRenderContext["nav"], "root">
-  readonly menu: Pick<StageRenderContext["menu"], "root">
-  readonly activeOverlay: Pick<StageRenderContext["activeOverlay"], "root">
-  readonly contentCtx: {
-    readonly drilldown: Pick<StudioContentContext["drilldown"], "bindOverlay">
-  }
-}
-
-export function resolveDrilldownRootProps(
-  pair: EffectiveBuilderPair,
-  ctx: DrilldownRootPropsContext,
-): Partial<AdaptiveOverlayRootProps> {
-  const id = pair.content.id
-  const bindDrill = id === "drilldown" && pair.container.id !== "hover-card"
-  if (!ctx.syncOverlay) {
-    const base = pairNeedsLocalOpen(pair) ? ctx.localPicker : {}
-    return bindDrill ? ctx.contentCtx.drilldown.bindOverlay(base) : base
-  }
-  if (id === "nav-list") return ctx.nav.root
-  if (id === "menu-list") return ctx.menu.root
-  const root = ctx.activeOverlay.root
-  return bindDrill ? ctx.contentCtx.drilldown.bindOverlay(root) : root
-}
-
 export function StudioAlertSurface({
-  kind,
-  edge,
+  plan,
   ctx,
 }: {
-  readonly kind: "alert-dialog" | "alert-drawer"
-  readonly edge: EdgeDirection | undefined
+  readonly plan: StudioPairPlan
   readonly ctx: StageRenderContext
 }) {
-  const [localOpen, setLocalOpen] = useState(false)
   const { syncOverlay, activeOverlay, contentCtx } = ctx
   const { projectName, confirmedCount } = contentCtx.state
-  const open = syncOverlay ? activeOverlay.root.open : localOpen
-  const onOpenChange: AdaptiveOverlayRootProps["onOpenChange"] = (
-    nextOpen,
-    details,
-  ) => {
-    if (syncOverlay) activeOverlay.root.onOpenChange(nextOpen, details)
-    else setLocalOpen(nextOpen)
-  }
-  const syncExtra = syncOverlay
-    ? {
-        actionsRef: activeOverlay.root.actionsRef,
-        onOpenChangeComplete: activeOverlay.root.onOpenChangeComplete,
-      }
-    : {}
+  const kind =
+    plan.pair.container.id === "alert-dialog" ? "alert-dialog" : "alert-drawer"
+  const edge = plan.pair.container.edge
+  const rootProps = toNoModalRootProps(
+    syncOverlay
+      ? activeOverlay.root
+      : plan.needsLocalOpen
+        ? ctx.localPicker
+        : {},
+  )
   const triggerProps = syncOverlay ? activeOverlay.trigger : {}
   const contentProps = syncOverlay ? activeOverlay.content : {}
   const handleConfirm = () => {
     contentCtx.patch((p) => ({ confirmedCount: p.confirmedCount + 1 }))
-    if (syncOverlay) activeOverlay.close()
-    else setLocalOpen(false)
+    contentCtx.onCloseOverlay()
   }
 
   const titleText = `Delete “${projectName}”?`
@@ -634,7 +600,7 @@ export function StudioAlertSurface({
   return (
     <div className="flex flex-col items-center gap-2">
       {kind === "alert-dialog" ? (
-        <AlertDialog open={open} onOpenChange={onOpenChange} {...syncExtra}>
+        <AlertDialog {...rootProps}>
           <AlertDialogTrigger {...triggerProps} render={triggerRender}>
             {triggerBody("Delete project (AlertDialog)")}
           </AlertDialogTrigger>
@@ -660,12 +626,7 @@ export function StudioAlertSurface({
           </AlertDialogContent>
         </AlertDialog>
       ) : (
-        <AlertDrawer
-          open={open}
-          onOpenChange={onOpenChange}
-          {...syncExtra}
-          edge={edge}
-        >
+        <AlertDrawer {...rootProps} edge={edge}>
           <AlertDrawerTrigger {...triggerProps} render={triggerRender}>
             {triggerBody(`Delete project (${edge} AlertDrawer)`)}
           </AlertDrawerTrigger>
@@ -703,17 +664,48 @@ export function StudioAlertSurface({
   )
 }
 
+interface TemporalPopupParts {
+  readonly Trigger: ComponentType<{
+    readonly className?: string
+    readonly children?: ReactNode
+  }>
+  readonly Value: ComponentType<{ readonly placeholder?: string }>
+  readonly Content: ComponentType<{
+    readonly side?: EdgeDirection
+    readonly align?: BuilderPopoverAlign
+    readonly children?: ReactNode
+  }>
+  readonly Header: ComponentType<{ readonly children?: ReactNode }>
+  readonly Title: ComponentType<{ readonly children?: ReactNode }>
+  readonly Footer: ComponentType<{
+    readonly visibility?: "always" | "staged"
+    readonly children?: ReactNode
+  }>
+  readonly Clear: ComponentType<{ readonly className?: string }>
+  readonly Cancel: ComponentType
+  readonly Apply: ComponentType
+}
+
 export function renderNativePopoverFastPath(
-  pair: EffectiveBuilderPair,
+  plan: StudioPairPlan,
+  stagedActive: boolean,
   ctx: StageRenderContext,
 ): ReactNode {
-  const { contentCtx, activeOverlay, syncOverlay, stagedStateKey } = ctx
+  const { pair } = plan
+  const { contentCtx, activeOverlay, syncOverlay } = ctx
   const side = pair.container.edge
   const align = pair.container.align
-  const rootProps = syncOverlay ? activeOverlay.root : ctx.localPicker
+  const hookStaged = plan.stagedBinding === "hook" && stagedActive
+  const nativeStaged = plan.stagedBinding === "native" && stagedActive
+  const showDraft = syncOverlay || ctx.localPicker.open
+  const rootProps = syncOverlay
+    ? activeOverlay.root
+    : plan.needsLocalOpen
+      ? ctx.localPicker
+      : {}
   const triggerProps = syncOverlay ? activeOverlay.trigger : {}
   const contentProps = syncOverlay ? activeOverlay.content : {}
-  const stagedSummary = pair.staged
+  const stagedSummary = hookStaged
     ? getStagedSummaryForContent(pair.content.id, contentCtx.staged)
     : null
   const stagedBanner =
@@ -724,7 +716,7 @@ export function renderNativePopoverFastPath(
     pair.content.id,
     contentCtx,
   )
-  const popupStagedFooter = pair.staged ? (
+  const popupStagedFooter = hookStaged ? (
     <div className="flex items-center justify-end gap-1.5 border-t border-border p-1.5">
       <StagedActionButtons onCancel={cancelStaged} onApply={applyStaged} />
     </div>
@@ -746,13 +738,9 @@ export function renderNativePopoverFastPath(
             {...rootProps}
             title="Status"
             items={FACET_ITEMS}
-            value={
-              pair.staged && (syncOverlay || ctx.localPicker.open)
-                ? ctrl.draft
-                : ctrl.committed
-            }
+            value={hookStaged && showDraft ? ctrl.draft : ctrl.committed}
             onValueChange={(next) =>
-              pair.staged ? ctrl.setDraft(next) : ctrl.commit(next)
+              hookStaged ? ctrl.setDraft(next) : ctrl.commit(next)
             }
           >
             <FacetedFilterTrigger {...triggerProps} />
@@ -762,7 +750,7 @@ export function renderNativePopoverFastPath(
               align={align}
               className="w-64"
             >
-              {pair.staged && (
+              {hookStaged && (
                 <p
                   data-testid="adaptive-builder-staged-banner"
                   className="shrink-0 rounded-lg border bg-muted/40 px-2.5 py-1.5 text-xs text-muted-foreground tabular-nums"
@@ -790,7 +778,7 @@ export function renderNativePopoverFastPath(
               <FacetedFilterEmpty>No matching status.</FacetedFilterEmpty>
               <FacetedFilterFooter>
                 <FacetedFilterClear />
-                {pair.staged ? (
+                {hookStaged ? (
                   <div className="ms-auto flex items-center gap-1.5">
                     <StagedActionButtons
                       onCancel={cancelStaged}
@@ -824,17 +812,13 @@ export function renderNativePopoverFastPath(
                 contentCtx.setFrameworkQuery(next)
             }}
             {...(syncOverlay
-              ? toBooleanModalRootProps(activeOverlay.root, false, pair.staged)
-              : { ...ctx.localPicker, modal: false as const })}
+              ? toBooleanModalRootProps(activeOverlay.root, false, hookStaged)
+              : { ...rootProps, modal: false as const })}
             items={FRAMEWORK_OPTIONS}
-            value={
-              pair.staged && (syncOverlay || ctx.localPicker.open)
-                ? ctrl.draft
-                : ctrl.committed
-            }
+            value={hookStaged && showDraft ? ctrl.draft : ctrl.committed}
             onValueChange={(next) => {
               const resolved = typeof next === "string" ? next : null
-              if (pair.staged) ctrl.setDraft(resolved)
+              if (hookStaged) ctrl.setDraft(resolved)
               else ctrl.commit(resolved)
             }}
           >
@@ -877,17 +861,16 @@ export function renderNativePopoverFastPath(
               ? toBooleanModalRootProps(
                   activeOverlay.root,
                   activeOverlay.modal === true,
-                  pair.staged,
+                  hookStaged,
                 )
-              : ctx.localPicker)}
+              : rootProps)}
             items={FRAMEWORK_SELECT_ITEMS}
             value={
-              (pair.staged && (syncOverlay || ctx.localPicker.open)
-                ? ctrl.draft
-                : ctrl.committed) ?? FRAMEWORK_OPTIONS[0]!
+              (hookStaged && showDraft ? ctrl.draft : ctrl.committed) ??
+              FRAMEWORK_OPTIONS[0]!
             }
             onValueChange={(next) =>
-              pair.staged ? ctrl.setDraft(next) : ctrl.commit(next)
+              hookStaged ? ctrl.setDraft(next) : ctrl.commit(next)
             }
           >
             <SelectTrigger
@@ -925,9 +908,6 @@ export function renderNativePopoverFastPath(
     case "time-picker":
     case "time-range-picker":
     case "date-time-picker": {
-      const useExternal =
-        pair.staged && stagedStateKey === CONTENT_STATE_KEY[pair.content.id]
-      const useNative = pair.staged && !useExternal
       const temporalProps = <T,>(ctrl: {
         readonly draft: T
         readonly committed: T
@@ -935,232 +915,259 @@ export function renderNativePopoverFastPath(
         readonly commit: (next: T) => void
       }) => ({
         ...rootProps,
-        commitMode: (useNative ? "staged" : "immediate") as
+        commitMode: (nativeStaged ? "staged" : "immediate") as
           "staged" | "immediate",
-        closeOnSelect: !useExternal,
-        value:
-          useExternal && (syncOverlay || ctx.localPicker.open)
-            ? ctrl.draft
-            : ctrl.committed,
+        closeOnSelect: !hookStaged,
+        value: hookStaged && showDraft ? ctrl.draft : ctrl.committed,
         onValueChange: (next: T) =>
-          useExternal ? ctrl.setDraft(next) : ctrl.commit(next),
+          hookStaged ? ctrl.setDraft(next) : ctrl.commit(next),
       })
-      const footerActions = (nativeButtons: ReactNode) =>
-        useNative ? (
-          nativeButtons
-        ) : useExternal ? (
-          <StagedActionButtons onCancel={cancelStaged} onApply={applyStaged} />
-        ) : null
-      const externalBanner = useExternal ? stagedBanner : null
+      const renderTemporalPopup = <T,>({
+        id,
+        committedLabel,
+        ctrl,
+        parts,
+        triggerIcon,
+        body,
+        wrapRoot,
+      }: {
+        readonly id: TemporalContentId
+        readonly committedLabel: string
+        readonly ctrl: {
+          readonly draft: T
+          readonly committed: T
+          readonly setDraft: (next: T) => void
+          readonly commit: (next: T) => void
+        }
+        readonly parts: TemporalPopupParts
+        readonly triggerIcon?: ReactNode
+        readonly body: ReactNode
+        readonly wrapRoot: (
+          props: ReturnType<typeof temporalProps<T>>,
+          children: ReactNode,
+        ) => ReactNode
+      }) => {
+        const spec = TEMPORAL_SPECS[id]
+        const {
+          Trigger,
+          Value,
+          Content,
+          Header,
+          Title,
+          Footer,
+          Clear,
+          Cancel,
+          Apply,
+        } = parts
+        return (
+          <PickerReadoutFrame mono label="Committed" value={committedLabel}>
+            {wrapRoot(
+              temporalProps(ctrl),
+              <>
+                <Trigger {...triggerProps} className={spec.triggerW}>
+                  {triggerIcon}
+                  <Value placeholder={spec.placeholder} />
+                </Trigger>
+                <Content {...contentProps} side={side} align={align}>
+                  <Header>
+                    <Title>{spec.title}</Title>
+                  </Header>
+                  {hookStaged ? stagedBanner : null}
+                  {body}
+                  <Footer visibility="always">
+                    <Clear className="me-auto" />
+                    {nativeStaged ? (
+                      <>
+                        <Cancel />
+                        <Apply />
+                      </>
+                    ) : hookStaged ? (
+                      <StagedActionButtons
+                        onCancel={cancelStaged}
+                        onApply={applyStaged}
+                      />
+                    ) : null}
+                  </Footer>
+                </Content>
+              </>,
+            )}
+          </PickerReadoutFrame>
+        )
+      }
 
       if (pair.content.id === "date-picker") {
         const ctrl = contentCtx.staged["date-picker"]
-        const spec = TEMPORAL_SPECS["date-picker"]
-        return (
-          <PickerReadoutFrame
-            mono
-            label="Committed"
-            value={ctrl.committed?.toString() ?? "None"}
-          >
-            <DatePicker {...temporalProps(ctrl)}>
-              <DatePickerTrigger {...triggerProps} className="w-48">
-                <DatePickerValue placeholder={spec.placeholder} />
-              </DatePickerTrigger>
-              <DatePickerContent {...contentProps} side={side} align={align}>
-                <DatePickerHeader>
-                  <DatePickerTitle>{spec.title}</DatePickerTitle>
-                </DatePickerHeader>
-                {externalBanner}
-                <DatePickerField aria-label="Date" />
-                <DatePickerCalendar />
-                <DatePickerFooter visibility="always">
-                  <DatePickerClear className="me-auto" />
-                  {footerActions(
-                    <>
-                      <DatePickerCancel />
-                      <DatePickerApply />
-                    </>,
-                  )}
-                </DatePickerFooter>
-              </DatePickerContent>
-            </DatePicker>
-          </PickerReadoutFrame>
-        )
+        return renderTemporalPopup({
+          id: "date-picker",
+          committedLabel: ctrl.committed?.toString() ?? "None",
+          ctrl,
+          parts: {
+            Trigger: DatePickerTrigger,
+            Value: DatePickerValue,
+            Content: DatePickerContent,
+            Header: DatePickerHeader,
+            Title: DatePickerTitle,
+            Footer: DatePickerFooter,
+            Clear: DatePickerClear,
+            Cancel: DatePickerCancel,
+            Apply: DatePickerApply,
+          },
+          body: (
+            <>
+              <DatePickerField aria-label="Date" />
+              <DatePickerCalendar />
+            </>
+          ),
+          wrapRoot: (props, children) => (
+            <DatePicker {...props}>{children}</DatePicker>
+          ),
+        })
       }
 
       if (pair.content.id === "date-range-picker") {
         const ctrl = contentCtx.staged["date-range-picker"]
-        const spec = TEMPORAL_SPECS["date-range-picker"]
-        return (
-          <PickerReadoutFrame
-            mono
-            label="Committed"
-            value={formatPickerDates(ctrl.committed)}
-          >
-            <DateRangePicker {...temporalProps(ctrl)}>
-              <DateRangePickerTrigger {...triggerProps} className="w-64">
-                <DateRangePickerValue placeholder={spec.placeholder} />
-              </DateRangePickerTrigger>
-              <DateRangePickerContent
-                {...contentProps}
-                side={side}
-                align={align}
-              >
-                <DateRangePickerHeader>
-                  <DateRangePickerTitle>{spec.title}</DateRangePickerTitle>
-                </DateRangePickerHeader>
-                {externalBanner}
-                <DateRangePickerField bound="start" aria-label="Check-in" />
-                <DateRangePickerField bound="end" aria-label="Check-out" />
-                <DateRangePickerCalendar />
-                <DateRangePickerFooter visibility="always">
-                  <DateRangePickerClear className="me-auto" />
-                  {footerActions(
-                    <>
-                      <DateRangePickerCancel />
-                      <DateRangePickerApply />
-                    </>,
-                  )}
-                </DateRangePickerFooter>
-              </DateRangePickerContent>
-            </DateRangePicker>
-          </PickerReadoutFrame>
-        )
+        return renderTemporalPopup({
+          id: "date-range-picker",
+          committedLabel: formatPickerDates(ctrl.committed),
+          ctrl,
+          parts: {
+            Trigger: DateRangePickerTrigger,
+            Value: DateRangePickerValue,
+            Content: DateRangePickerContent,
+            Header: DateRangePickerHeader,
+            Title: DateRangePickerTitle,
+            Footer: DateRangePickerFooter,
+            Clear: DateRangePickerClear,
+            Cancel: DateRangePickerCancel,
+            Apply: DateRangePickerApply,
+          },
+          body: (
+            <>
+              <DateRangePickerField bound="start" aria-label="Check-in" />
+              <DateRangePickerField bound="end" aria-label="Check-out" />
+              <DateRangePickerCalendar />
+            </>
+          ),
+          wrapRoot: (props, children) => (
+            <DateRangePicker {...props}>{children}</DateRangePicker>
+          ),
+        })
       }
 
       if (pair.content.id === "time-picker") {
         const ctrl = contentCtx.staged["time-picker"]
-        const spec = TEMPORAL_SPECS["time-picker"]
-        return (
-          <PickerReadoutFrame
-            mono
-            label="Committed"
-            value={formatTimeShort(ctrl.committed)}
-          >
-            <TimePicker
-              {...temporalProps(ctrl)}
-              {...STUDIO_TIMES["time-picker"]}
-            >
-              <TimePickerTrigger {...triggerProps} className="w-44">
-                <ClockIcon data-icon="inline-start" aria-hidden="true" />
-                <TimePickerValue placeholder={spec.placeholder} />
-              </TimePickerTrigger>
-              <TimePickerContent {...contentProps} side={side} align={align}>
-                <TimePickerHeader>
-                  <TimePickerTitle>{spec.title}</TimePickerTitle>
-                </TimePickerHeader>
-                {externalBanner}
-                <TimePickerField aria-label="Meeting time" />
-                <TimePickerSlots
-                  aria-label="Available times"
-                  className="grid-cols-3"
-                />
-                <TimePickerFooter visibility="always">
-                  <TimePickerClear className="me-auto" />
-                  {footerActions(
-                    <>
-                      <TimePickerCancel />
-                      <TimePickerApply />
-                    </>,
-                  )}
-                </TimePickerFooter>
-              </TimePickerContent>
+        return renderTemporalPopup({
+          id: "time-picker",
+          committedLabel: formatTimeShort(ctrl.committed),
+          ctrl,
+          triggerIcon: (
+            <ClockIcon data-icon="inline-start" aria-hidden="true" />
+          ),
+          parts: {
+            Trigger: TimePickerTrigger,
+            Value: TimePickerValue,
+            Content: TimePickerContent,
+            Header: TimePickerHeader,
+            Title: TimePickerTitle,
+            Footer: TimePickerFooter,
+            Clear: TimePickerClear,
+            Cancel: TimePickerCancel,
+            Apply: TimePickerApply,
+          },
+          body: (
+            <>
+              <TimePickerField aria-label="Meeting time" />
+              <TimePickerSlots
+                aria-label="Available times"
+                className="grid-cols-3"
+              />
+            </>
+          ),
+          wrapRoot: (props, children) => (
+            <TimePicker {...props} {...STUDIO_TIMES["time-picker"]}>
+              {children}
             </TimePicker>
-          </PickerReadoutFrame>
-        )
+          ),
+        })
       }
 
       if (pair.content.id === "time-range-picker") {
         const ctrl = contentCtx.staged["time-range-picker"]
-        const spec = TEMPORAL_SPECS["time-range-picker"]
-        return (
-          <PickerReadoutFrame
-            mono
-            label="Committed"
-            value={formatTimeRangeShort(ctrl.committed)}
-          >
-            <TimeRangePicker
-              {...temporalProps(ctrl)}
-              {...STUDIO_TIMES["time-range-picker"]}
-            >
-              <TimeRangePickerTrigger {...triggerProps} className="w-56">
-                <ClockIcon data-icon="inline-start" aria-hidden="true" />
-                <TimeRangePickerValue placeholder={spec.placeholder} />
-              </TimeRangePickerTrigger>
-              <TimeRangePickerContent
-                {...contentProps}
-                side={side}
-                align={align}
-              >
-                <TimeRangePickerHeader>
-                  <TimeRangePickerTitle>{spec.title}</TimeRangePickerTitle>
-                </TimeRangePickerHeader>
-                {externalBanner}
-                <TimeRangePickerField bound="start" aria-label="Start time" />
-                <TimeRangePickerSlots
-                  bound="start"
-                  aria-label="Start options"
-                  className="max-h-36 grid-cols-3"
-                />
-                <TimeRangePickerField bound="end" aria-label="End time" />
-                <TimeRangePickerSlots
-                  bound="end"
-                  aria-label="End options"
-                  className="max-h-36 grid-cols-3"
-                />
-                <TimeRangePickerFooter visibility="always">
-                  <TimeRangePickerClear className="me-auto" />
-                  {footerActions(
-                    <>
-                      <TimeRangePickerCancel />
-                      <TimeRangePickerApply />
-                    </>,
-                  )}
-                </TimeRangePickerFooter>
-              </TimeRangePickerContent>
+        return renderTemporalPopup({
+          id: "time-range-picker",
+          committedLabel: formatTimeRangeShort(ctrl.committed),
+          ctrl,
+          triggerIcon: (
+            <ClockIcon data-icon="inline-start" aria-hidden="true" />
+          ),
+          parts: {
+            Trigger: TimeRangePickerTrigger,
+            Value: TimeRangePickerValue,
+            Content: TimeRangePickerContent,
+            Header: TimeRangePickerHeader,
+            Title: TimeRangePickerTitle,
+            Footer: TimeRangePickerFooter,
+            Clear: TimeRangePickerClear,
+            Cancel: TimeRangePickerCancel,
+            Apply: TimeRangePickerApply,
+          },
+          body: (
+            <>
+              <TimeRangePickerField bound="start" aria-label="Start time" />
+              <TimeRangePickerSlots
+                bound="start"
+                aria-label="Start options"
+                className="max-h-36 grid-cols-3"
+              />
+              <TimeRangePickerField bound="end" aria-label="End time" />
+              <TimeRangePickerSlots
+                bound="end"
+                aria-label="End options"
+                className="max-h-36 grid-cols-3"
+              />
+            </>
+          ),
+          wrapRoot: (props, children) => (
+            <TimeRangePicker {...props} {...STUDIO_TIMES["time-range-picker"]}>
+              {children}
             </TimeRangePicker>
-          </PickerReadoutFrame>
-        )
+          ),
+        })
       }
 
       const ctrl = contentCtx.staged["date-time-picker"]
-      const spec = TEMPORAL_SPECS["date-time-picker"]
-      return (
-        <PickerReadoutFrame
-          mono
-          label="Committed"
-          value={formatDateTimeShort(ctrl.committed)}
-        >
-          <DateTimePicker
-            {...temporalProps(ctrl)}
-            {...STUDIO_TIMES["date-time-picker"]}
-          >
-            <DateTimePickerTrigger {...triggerProps} className="w-60">
-              <CalendarClockIcon data-icon="inline-start" aria-hidden="true" />
-              <DateTimePickerValue placeholder={spec.placeholder} />
-            </DateTimePickerTrigger>
-            <DateTimePickerContent {...contentProps} side={side} align={align}>
-              <DateTimePickerHeader>
-                <DateTimePickerTitle>{spec.title}</DateTimePickerTitle>
-              </DateTimePickerHeader>
-              {externalBanner}
-              <DateTimePickerCalendar />
-              <DateTimePickerTimeField aria-label="Meeting time" />
-              <DateTimePickerOccurrence />
-              <DateTimePickerTimeSlots aria-label="Available times" />
-              <DateTimePickerFooter visibility="always">
-                <DateTimePickerClear className="me-auto" />
-                {footerActions(
-                  <>
-                    <DateTimePickerCancel />
-                    <DateTimePickerApply />
-                  </>,
-                )}
-              </DateTimePickerFooter>
-            </DateTimePickerContent>
+      return renderTemporalPopup({
+        id: "date-time-picker",
+        committedLabel: formatDateTimeShort(ctrl.committed),
+        ctrl,
+        triggerIcon: (
+          <CalendarClockIcon data-icon="inline-start" aria-hidden="true" />
+        ),
+        parts: {
+          Trigger: DateTimePickerTrigger,
+          Value: DateTimePickerValue,
+          Content: DateTimePickerContent,
+          Header: DateTimePickerHeader,
+          Title: DateTimePickerTitle,
+          Footer: DateTimePickerFooter,
+          Clear: DateTimePickerClear,
+          Cancel: DateTimePickerCancel,
+          Apply: DateTimePickerApply,
+        },
+        body: (
+          <>
+            <DateTimePickerCalendar />
+            <DateTimePickerTimeField aria-label="Meeting time" />
+            <DateTimePickerOccurrence />
+            <DateTimePickerTimeSlots aria-label="Available times" />
+          </>
+        ),
+        wrapRoot: (props, children) => (
+          <DateTimePicker {...props} {...STUDIO_TIMES["date-time-picker"]}>
+            {children}
           </DateTimePicker>
-        </PickerReadoutFrame>
-      )
+        ),
+      })
     }
 
     default:
