@@ -2,25 +2,18 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import {
-  getBookmarksSnapshot,
-  initBookmarksSync,
-  resetBookmarksStoreForTest,
-  subscribeBookmarks,
-  toggleBookmark,
-} from "../../../src/lib/bookmarks"
-import {
-  readStoredPackageManager,
-  setPackageManagerPreference,
-  subscribePackageManager,
-  usePackageManager,
-} from "../../../src/lib/package-manager-store"
 import { resolveSiteConfigFromEnv } from "../../../src/lib/site-config-core.mjs"
 import {
   BOOKMARKS_STORAGE_KEY,
   PM_STORAGE_KEY,
+  createBookmarksStore,
+  createPackageManagerStore,
   initPreferences,
+  readStoredPackageManager,
   resolveThemeQueryPreference,
+  type StorageEventLike,
+  type StorageEventTargetLike,
+  usePackageManager,
 } from "../../../src/lib/preferences"
 
 function installFakeWindow(options: {
@@ -86,26 +79,47 @@ function createMapStorage(initial: Record<string, string> = {}) {
   return { storage, map }
 }
 
+function createStorageEventTarget() {
+  const listeners = new Set<(event: StorageEventLike) => void>()
+  const target: StorageEventTargetLike = {
+    addEventListener(_type, fn) {
+      listeners.add(fn)
+    },
+    removeEventListener(_type, fn) {
+      listeners.delete(fn)
+    },
+  }
+  const emit = (event: StorageEventLike) => {
+    for (const listener of listeners) {
+      listener(event)
+    }
+  }
+  return { target, listeners, emit }
+}
+
 afterEach(() => {
-  resetBookmarksStoreForTest()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
 
 describe("astra:F1 — bookmarks cross-tab sync across detach/reattach and toggle", () => {
-  it("re-reads localStorage when initBookmarksSync reattaches from 0 -> 1 and preserves cross-tab writes on toggle", () => {
+  it("re-reads localStorage when subscribers reattach from 0 -> 1 and preserves cross-tab writes on toggle", () => {
     const { storage, map } = createMapStorage({
       [BOOKMARKS_STORAGE_KEY]: JSON.stringify(["adaptive-dialog"]),
     })
-    installFakeWindow({ storage })
+    const { target, listeners } = createStorageEventTarget()
+    const store = createBookmarksStore({
+      getStorage: () => storage,
+      getEventTarget: () => target,
+    })
 
-    const listener = vi.fn()
-    const unsub = subscribeBookmarks(listener)
+    const listener1 = vi.fn()
+    const unsub1 = store.subscribe(listener1)
+    expect(listeners.size).toBe(1)
+    expect(store.getSnapshot()).toEqual(["adaptive-dialog"])
 
-    const detach1 = initBookmarksSync()
-    expect(getBookmarksSnapshot()).toEqual(["adaptive-dialog"])
-
-    detach1()
+    unsub1()
+    expect(listeners.size).toBe(0)
 
     // Another tab updates localStorage while this tab was detached
     map.set(
@@ -113,21 +127,23 @@ describe("astra:F1 — bookmarks cross-tab sync across detach/reattach and toggl
       JSON.stringify(["adaptive-dialog", "navbar", "action-bar"]),
     )
 
-    const detach2 = initBookmarksSync()
-    expect(getBookmarksSnapshot()).toEqual([
+    const listener2 = vi.fn()
+    const unsub2 = store.subscribe(listener2)
+    expect(listeners.size).toBe(1)
+    expect(store.getSnapshot()).toEqual([
       "adaptive-dialog",
       "navbar",
       "action-bar",
     ])
-    expect(listener).toHaveBeenCalled()
+    expect(listener2).toHaveBeenCalledTimes(1)
 
-    // Even if another tab writes before toggleBookmark runs, toggleBookmark merges against latest persisted list
+    // Even if another tab writes before toggle runs, toggle merges against latest persisted list
     map.set(
       BOOKMARKS_STORAGE_KEY,
       JSON.stringify(["adaptive-dialog", "navbar", "action-bar", "sheet"]),
     )
-    expect(toggleBookmark("adaptive-sheet")).toBe(true)
-    expect(getBookmarksSnapshot()).toEqual([
+    expect(store.toggle("adaptive-sheet")).toBe(true)
+    expect(store.getSnapshot()).toEqual([
       "adaptive-dialog",
       "navbar",
       "action-bar",
@@ -142,11 +158,11 @@ describe("astra:F1 — bookmarks cross-tab sync across detach/reattach and toggl
       "adaptive-sheet",
     ])
 
-    detach2()
-    unsub()
+    unsub2()
+    expect(listeners.size).toBe(0)
   })
 
-  it("falls back to in-memory bookmarks when storage is null or unreadable", () => {
+  it("falls back to in-memory bookmarks when storage is unreadable or rejects writes", () => {
     const throwingStorage = {
       getItem: () => {
         throw new Error("read denied")
@@ -155,12 +171,24 @@ describe("astra:F1 — bookmarks cross-tab sync across detach/reattach and toggl
         throw new Error("write denied")
       },
     }
-    expect(toggleBookmark("navbar", throwingStorage)).toBe(true)
-    expect(getBookmarksSnapshot()).toEqual(["navbar"])
-    expect(toggleBookmark("adaptive-dialog", throwingStorage)).toBe(true)
-    expect(getBookmarksSnapshot()).toEqual(["navbar", "adaptive-dialog"])
-    expect(toggleBookmark("navbar", throwingStorage)).toBe(false)
-    expect(getBookmarksSnapshot()).toEqual(["adaptive-dialog"])
+    const store = createBookmarksStore({ getStorage: () => throwingStorage })
+    expect(store.toggle("navbar")).toBe(true)
+    expect(store.getSnapshot()).toEqual(["navbar"])
+    expect(store.toggle("adaptive-dialog")).toBe(true)
+    expect(store.getSnapshot()).toEqual(["navbar", "adaptive-dialog"])
+    expect(store.toggle("navbar")).toBe(false)
+    expect(store.getSnapshot()).toEqual(["adaptive-dialog"])
+
+    const quotaStorage = {
+      getItem: () => null,
+      setItem: () => {
+        throw new DOMException("Quota exceeded", "QuotaExceededError")
+      },
+    }
+    const quotaStore = createBookmarksStore({ getStorage: () => quotaStorage })
+    expect(quotaStore.toggle("navbar")).toBe(true)
+    expect(quotaStore.toggle("adaptive-dialog")).toBe(true)
+    expect(quotaStore.getSnapshot()).toEqual(["navbar", "adaptive-dialog"])
   })
 })
 
@@ -176,38 +204,65 @@ describe("package manager preference", () => {
     expect(readStoredPackageManager()).toBe("yarn")
   })
 
-  it("falls back on denied reads and notifies the current tab even if a write fails", () => {
-    const storage = {
+  it("retains in-memory package manager selection when storage reads or writes are blocked", () => {
+    const blockedStorage = {
       getItem() {
-        throw new Error("blocked read")
+        throw new DOMException("blocked read", "SecurityError")
       },
       setItem() {
-        throw new Error("blocked write")
+        throw new DOMException("blocked write", "SecurityError")
       },
     }
+    const store = createPackageManagerStore({
+      getStorage: () => blockedStorage,
+    })
     const listener = vi.fn()
-    const unsubscribe = subscribePackageManager(listener)
+    const unsubscribe = store.subscribe(listener)
     try {
-      setPackageManagerPreference("bun", storage)
+      expect(store.getSnapshot()).toBe("pnpm")
+      store.set("bun")
       expect(listener).toHaveBeenCalledTimes(1)
-      expect(readStoredPackageManager(storage)).toBe("pnpm")
+      expect(store.getSnapshot()).toBe("bun")
+      store.set("bun")
+      expect(listener).toHaveBeenCalledTimes(1)
     } finally {
       unsubscribe()
     }
+    // Detaching and re-reading retains the in-memory selection instead of snapping back
+    expect(store.getSnapshot()).toBe("bun")
+
+    const quotaStorage = {
+      getItem: () => "pnpm",
+      setItem: () => {
+        throw new DOMException("Quota exceeded", "QuotaExceededError")
+      },
+    }
+    const quotaStore = createPackageManagerStore({
+      getStorage: () => quotaStorage,
+    })
+    expect(quotaStore.getSnapshot()).toBe("pnpm")
+    quotaStore.set("yarn")
+    expect(quotaStore.getSnapshot()).toBe("yarn")
   })
 
   it("observes only package manager changes and clear events until unsubscribe", () => {
     const { listeners } = installFakeWindow({})
+    const store = createPackageManagerStore()
     const listener = vi.fn()
-    const unsubscribe = subscribePackageManager(listener)
-    const emit = (key: string | null) => {
-      for (const handle of listeners.get("storage") ?? []) handle({ key })
+    const unsubscribe = store.subscribe(listener)
+    const emit = (event: StorageEventLike) => {
+      for (const handle of listeners.get("storage") ?? []) handle(event)
     }
     try {
-      emit(BOOKMARKS_STORAGE_KEY)
+      emit({ key: BOOKMARKS_STORAGE_KEY, newValue: '["navbar"]' })
       expect(listener).not.toHaveBeenCalled()
-      emit(PM_STORAGE_KEY)
-      emit(null)
+      emit({ key: PM_STORAGE_KEY, newValue: "bun" })
+      expect(store.getSnapshot()).toBe("bun")
+      expect(listener).toHaveBeenCalledTimes(1)
+      emit({ key: PM_STORAGE_KEY, newValue: "bun" })
+      expect(listener).toHaveBeenCalledTimes(1)
+      emit({ key: null, newValue: null })
+      expect(store.getSnapshot()).toBe("pnpm")
       expect(listener).toHaveBeenCalledTimes(2)
     } finally {
       unsubscribe()
@@ -226,11 +281,16 @@ describe("astra:F2 — guarded window.localStorage getter on SecurityError", () 
       },
     })
 
+    const pmStore = createPackageManagerStore()
+    const bookmarksStore = createBookmarksStore()
+
     expect(() => initPreferences()).not.toThrow()
-    expect(readStoredPackageManager()).toBe("pnpm")
-    expect(() => setPackageManagerPreference("npm")).not.toThrow()
-    expect(getBookmarksSnapshot()).toEqual([])
-    expect(() => toggleBookmark("navbar")).not.toThrow()
+    expect(pmStore.getSnapshot()).toBe("pnpm")
+    expect(() => pmStore.set("npm")).not.toThrow()
+    expect(pmStore.getSnapshot()).toBe("npm")
+    expect(bookmarksStore.getSnapshot()).toEqual([])
+    expect(() => bookmarksStore.toggle("navbar")).not.toThrow()
+    expect(bookmarksStore.getSnapshot()).toEqual(["navbar"])
   })
 })
 

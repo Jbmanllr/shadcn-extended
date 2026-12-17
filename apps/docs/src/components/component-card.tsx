@@ -12,10 +12,12 @@ import type {
 } from "../.generated/catalog"
 import { useCopyFeedback } from "../shared/clipboard"
 import { componentHref } from "../shared/catalog-search"
-import { useBookmarks } from "../lib/bookmarks"
 import { formatRegistryAddCommand } from "../lib/cli-command"
-import { readStoredPackageManager } from "../lib/package-manager-store"
-import type { StorageLike } from "../lib/preferences"
+import {
+  readStoredPackageManager,
+  type StorageLike,
+  useBookmarks,
+} from "../lib/preferences"
 import { LiveVignette } from "./vignettes"
 
 const ADAPTATION_LABELS: Readonly<Record<AdaptationKind, string>> = {
