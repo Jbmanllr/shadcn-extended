@@ -153,8 +153,12 @@ A floating contextual toolbar anchored to a viewport **Edge Direction** that sur
 _Avoid_: Selection bar, bulk toolbar, floating footer
 
 **Breadcrumb Collapse**:
-The count-based rule that folds intermediate items in a breadcrumb trail. `useBreadcrumbCollapse` takes a fixed rule or a rule per **Breakpoint**. For a trail that fits the available width, [BreadcrumbOverflowList](docs/components/breadcrumb-overflow-list.mdx) measures the row and keeps the current page visible.
-_Avoid_: Breadcrumb overflow, responsive ellipsis, trail truncation
+The count-based rule that folds intermediate items in a breadcrumb trail, using either a fixed rule or one rule per **Breakpoint**, distinct from width-measured **Breadcrumb Overflow**.
+_Avoid_: **Breadcrumb Overflow** (for count-based collapse), responsive ellipsis, trail truncation
+
+**Breadcrumb Overflow**:
+The intermediate ancestors that no longer fit in a breadcrumb trail and remain accessible in path order through a single trigger while the current page stays visible. The available width determines which ancestors move, while the **Breakpoint** can determine which **Surface** opens.
+_Avoid_: **Breadcrumb Collapse** (for width-measured folding), responsive ellipsis, trail truncation
 
 **Bar Behavior**:
 The lifecycle and scroll-tracking policy of a navigation bar along its **Edge Direction**—whether it stays stationary in document flow, pins to a viewport edge, retracts outward off-screen on scroll, minimizes into a compact pill on scroll, or toggles visibility on demand.

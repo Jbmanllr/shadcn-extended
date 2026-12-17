@@ -476,25 +476,20 @@ export interface NavListProps<TView extends string = string> extends Omit<
 function NavDrilldownRoot({ children }: { readonly children?: ReactNode }) {
   const controller = useDrilldownContext()
   const rootViewId = controller.stack[0] ?? "root"
+  const isActive = controller.currentView === rootViewId
   const rootScope = useMemo<NavDrilldownScope>(
     () => ({ viewId: rootViewId, backLabel: undefined }),
     [rootViewId],
   )
 
-  if (controller.currentView === rootViewId) {
-    return (
-      <DrilldownView id={rootViewId}>
-        <NavDrilldownScopeContext value={rootScope}>
-          <div className="flex flex-col gap-0.5">{children}</div>
-        </NavDrilldownScopeContext>
-      </DrilldownView>
-    )
-  }
-
   return (
-    <NavDrilldownScopeContext value={rootScope}>
-      {children}
-    </NavDrilldownScopeContext>
+    <DrilldownView id={rootViewId} nested>
+      <NavDrilldownScopeContext value={rootScope}>
+        <div className={isActive ? "flex flex-col gap-0.5" : "contents"}>
+          {children}
+        </div>
+      </NavDrilldownScopeContext>
+    </DrilldownView>
   )
 }
 
@@ -535,17 +530,6 @@ export function NavList<TView extends string = string>({
   const onValueChange = retained?.onValueChange ?? initialOnValueChange
   const ref = retained?.ref ?? initialRef
   const rootId = useId()
-  const listRef = useRef<HTMLDivElement>(null)
-  const mergedRef = useMergedRefs(listRef, ref)
-  useIsomorphicLayoutEffect(() => {
-    if (
-      mode === "drilldown" &&
-      drilldown?.canGoBack &&
-      listRef.current &&
-      !listRef.current.querySelector('[data-slot="drilldown-view"]')
-    )
-      drilldown.pop()
-  })
   const contextValue = useMemo<NavListContextValue>(
     () => ({ mode, onNavigate, multiple }),
     [mode, multiple, onNavigate],
@@ -587,7 +571,7 @@ export function NavList<TView extends string = string>({
   return (
     <NavListContext value={contextValue}>
       <div
-        ref={mergedRef}
+        ref={ref}
         data-slot="nav-list"
         data-mode={mode}
         className={cn("flex w-full flex-col", className)}
@@ -625,31 +609,27 @@ function DrilldownNavSection({
     )
   }
 
-  if (controller.currentView === value) {
-    return (
-      <DrilldownView
-        id={value}
-        title={title}
-        description={description}
-        backLabel={parentScope?.backLabel ?? "Back"}
-        className={contentClassName}
-      >
-        <NavDrilldownScopeContext value={nextScope}>
-          <div className="flex flex-col gap-0.5">{children}</div>
-        </NavDrilldownScopeContext>
-      </DrilldownView>
-    )
+  const isActive = controller.currentView === value
+  if (!isActive && !controller.stack.includes(value)) {
+    return null
   }
 
-  if (controller.stack.includes(value)) {
-    return (
+  return (
+    <DrilldownView
+      id={value}
+      nested
+      title={title}
+      description={description}
+      backLabel={parentScope?.backLabel ?? "Back"}
+      className={contentClassName}
+    >
       <NavDrilldownScopeContext value={nextScope}>
-        {children}
+        <div className={isActive ? "flex flex-col gap-0.5" : "contents"}>
+          {children}
+        </div>
       </NavDrilldownScopeContext>
-    )
-  }
-
-  return null
+    </DrilldownView>
+  )
 }
 
 function NestedDrawerNavSection({

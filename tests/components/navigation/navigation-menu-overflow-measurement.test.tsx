@@ -46,7 +46,11 @@ import {
   tapOverflowTrigger,
 } from "../../setup/browser-helpers"
 import { checkOverflow } from "../../setup/overflow-budget"
-import { trackOverflowReads, unmeasured } from "../../setup/overflow-reads"
+import {
+  overflowProbes,
+  trackOverflowReads,
+  unmeasured,
+} from "../../setup/overflow-reads"
 
 const names = ["Home", "Products", "Docs", "Plans"]
 const host = "NavigationMenu"
@@ -268,7 +272,7 @@ it("NavigationMenu overflow measurement refreshes visible, hidden and font sizin
   const { rerender } = await render(<Labels />)
   await nextFrames()
   const list = row()
-  const [, , home, docs] = list.querySelector("[inert]")!.children
+  const [home, docs] = overflowProbes(list).entries
   expect(visible()).toEqual(["Home", "+"])
   link("Home").element().focus()
   for (const [phase, labels, affected, expected] of [
@@ -916,7 +920,7 @@ it("NavigationMenu overflow measurement refreshes one visible or hidden section 
   const { rerender } = await render(<Labels title="Products" />)
   await nextFrames()
   const list = row()
-  const section = list.querySelector("[inert]")!.children[3]
+  const section = overflowProbes(list).entries[1]
   await expect.element(products()).toBeVisible()
   for (const [phase, title, shown] of [
     ["visible", "Developer products", false],
@@ -1203,7 +1207,7 @@ describe("NavigationMenu overflow measurement with Adaptive", () => {
       expect(shown()).toEqual(expected)
       expect(document.activeElement).toBe(link("Home").element())
     }
-    const boxes = Array.from(list.querySelector("[inert]")!.children).slice(2)
+    const boxes = overflowProbes(list).entries
     async function changed(
       phase: "visible" | "hidden" | "global",
       changed: Element[],
@@ -1737,3 +1741,74 @@ it.each([false, true])(
     }
   },
 )
+
+it("keeps the overflow menu open on closeOnClick={false} NavLink activation and closes on normal router activation", async () => {
+  const select = vi.fn()
+  function Location() {
+    return <output>{useLocation().pathname}</output>
+  }
+  await render(
+    <MemoryRouter>
+      <Header width={40}>
+        <NavLink href="/home" style={{ width: 60 }}>
+          Home
+        </NavLink>
+        <NavLink
+          render={<Link to="/api" />}
+          closeOnClick={false}
+          style={{ width: 60 }}
+        >
+          API
+        </NavLink>
+        <NavLink
+          render={<Link to="/sdk" />}
+          onClick={select}
+          style={{ width: 60 }}
+        >
+          SDK
+        </NavLink>
+      </Header>
+      <Location />
+    </MemoryRouter>,
+  )
+  await nextFrames()
+  trigger().element().focus()
+  await userEvent.keyboard("{Enter}")
+  await expect.element(item("Home")).toHaveFocus()
+  await item("API").click()
+  await expect.element(page.getByRole("status")).toHaveTextContent("/api")
+  await expect.element(trigger()).toHaveAttribute("aria-expanded", "true")
+  await userEvent.keyboard("{ArrowDown}")
+  await expect.element(item("SDK")).toHaveFocus()
+  await userEvent.keyboard("{Enter}")
+  await expect.element(page.getByRole("status")).toHaveTextContent("/sdk")
+  expect(select).toHaveBeenCalledOnce()
+  await expect.element(item("SDK")).not.toBeInTheDocument()
+})
+
+it("disambiguates colliding NavLink and NavSection data-adaptive-focus keys in the overflow menu", async () => {
+  const errors = vi.spyOn(console, "error")
+  await render(
+    <Header width={40}>
+      <NavLink
+        href="/custom"
+        data-adaptive-focus="section:products"
+        style={{ width: 80 }}
+      >
+        Custom
+      </NavLink>
+      <NavSection value="products" title="Products">
+        <NavLink href="/sdk">SDK</NavLink>
+      </NavSection>
+    </Header>,
+  )
+  await nextFrames()
+  await trigger().click()
+  await expect.element(item("Custom")).toBeVisible()
+  const focusKeys = Array.from(
+    document.querySelectorAll("[role=menuitem]"),
+    (node) => node.getAttribute("data-adaptive-focus"),
+  )
+  expect(focusKeys).toEqual(["section:products", "section:products#2"])
+  expect(errors).not.toHaveBeenCalled()
+})

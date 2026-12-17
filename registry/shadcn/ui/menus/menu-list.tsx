@@ -32,6 +32,8 @@ import {
   DrilldownHeader,
   DrilldownTitle,
   DrilldownTrigger,
+  DrilldownView,
+  useDrilldownContext,
 } from "@/components/ui/shadcn-extended/drilldown"
 import {
   DropdownMenuCheckboxItem,
@@ -50,10 +52,9 @@ import { Separator } from "@/components/ui/separator"
 import {
   useDrilldown,
   type DrilldownOverlayBindableProps,
-  type DrilldownOverlayChangeEventDetails,
   type UseDrilldownResult,
 } from "@/hooks/use-drilldown"
-import { isEditableEventTarget } from "@/lib/dom-utils"
+import { isEditableEventTarget, isRtlElement } from "@/lib/dom-utils"
 import {
   createCancelableChangeDetails,
   mergeRefs,
@@ -69,6 +70,8 @@ export type MenuListSubMode = "drilldown" | "nested-drawer"
 
 interface MenuOverlay {
   readonly open: boolean
+  readonly isSwapActive: boolean
+  readonly transitionGeneration: number
   readonly swapPhase: "idle" | "withdrawing"
   readonly close: () => void
   readonly root: DrilldownOverlayBindableProps
@@ -77,30 +80,14 @@ interface MenuOverlay {
   readonly contentRef: { readonly current: HTMLElement | null }
 }
 
-type AcceptBack = (details: DrilldownOverlayChangeEventDetails) => boolean
 interface MenuSession {
   readonly nativeRoot: { readonly current: HTMLDivElement | null }
-  readonly registerBack: (handler: AcceptBack) => () => void
   readonly overlay: MenuOverlay
   readonly drilldown: UseDrilldownResult<string>
+  readonly freshSession: boolean
 }
 
 const MenuSessionContext = /*#__PURE__*/ createContext<MenuSession | null>(null)
-
-function createBackGuard() {
-  let active: AcceptBack | null = null
-  return {
-    registerBack(handler: AcceptBack) {
-      active = handler
-      return () => {
-        if (active === handler) active = null
-      }
-    },
-    acceptBack(details: DrilldownOverlayChangeEventDetails) {
-      return active?.(details) ?? true
-    },
-  }
-}
 
 /** Carry an accepted submenu path between native menus and adapted lists. */
 export function useMenuListSession<TOverlay extends MenuOverlay>(
@@ -108,28 +95,50 @@ export function useMenuListSession<TOverlay extends MenuOverlay>(
   items: ReactNode,
   subMode: MenuListSubMode = "drilldown",
 ) {
-  const drilldown = useDrilldown<string>({ defaultView: useId() })
-  const [{ registerBack, acceptBack }] = useState(createBackGuard)
-  const bound = drilldown.bindOverlay<TOverlay["root"]>(
-    overlay.root,
-    acceptBack,
-  )
+  const drilldown = useDrilldown<string>({
+    defaultView: useId(),
+    resetOnClose: false,
+  })
+  const resetDrilldown = drilldown.reset
+  const [openGen, setOpenGen] = useState(overlay.transitionGeneration)
+  const freshSession = overlay.open && openGen !== overlay.transitionGeneration
+
+  useIsomorphicLayoutEffect(() => {
+    if (!overlay.isSwapActive) {
+      resetDrilldown()
+      return
+    }
+    if (freshSession) {
+      setOpenGen(overlay.transitionGeneration)
+      resetDrilldown()
+    }
+  }, [
+    freshSession,
+    overlay.isSwapActive,
+    overlay.transitionGeneration,
+    resetDrilldown,
+  ])
+
   const nativeRoot = useRef<HTMLDivElement>(null)
-  const sessionValue = useMemo(
-    () => ({ overlay, drilldown, registerBack, nativeRoot }),
-    [drilldown, overlay, registerBack],
+  const sessionValue = useMemo<MenuSession>(
+    () => ({ overlay, drilldown, nativeRoot, freshSession }),
+    [drilldown, freshSession, overlay],
   )
   const tree = (
     <MenuSessionContext value={sessionValue}>{items}</MenuSessionContext>
   )
+  const hasActiveSubmenu = !freshSession && drilldown.canGoBack
   const parent = { ...overlay.content, ref: undefined }
   return {
-    root: subMode === "drilldown" ? bound : overlay.root,
+    root:
+      subMode === "drilldown"
+        ? drilldown.bindOverlay<TOverlay["root"]>(overlay.root)
+        : overlay.root,
     content:
-      subMode === "nested-drawer" && drilldown.canGoBack
+      subMode === "nested-drawer" && hasActiveSubmenu
         ? { ...parent, initialFocus: false as const }
         : { ...overlay.content, initialFocus: true as const },
-    nativeContent: drilldown.canGoBack
+    nativeContent: hasActiveSubmenu
       ? { ...overlay.content, ref: nativeRoot }
       : overlay.content,
     nativeItems: tree,
@@ -176,10 +185,7 @@ interface MenuViewContextValue {
 
 interface MenuSubContextValue {
   readonly disabled: boolean
-  readonly requestChange: (
-    open: boolean,
-    event: MouseEvent<HTMLElement>,
-  ) => void
+  readonly requestOpen: (event: MouseEvent<HTMLElement>) => void
   readonly subId: string
   readonly title: ReactNode
   readonly titleText: string
@@ -349,6 +355,7 @@ interface MenuLevelContainerProps extends Omit<
   ComponentProps<"div">,
   "children"
 > {
+  readonly viewId?: string | undefined
   readonly isActive: boolean
   readonly header?:
     { readonly title: ReactNode; readonly backLabel: string } | undefined
@@ -356,6 +363,7 @@ interface MenuLevelContainerProps extends Omit<
 }
 
 function MenuLevelContainer({
+  viewId,
   isActive,
   header,
   className,
@@ -412,19 +420,11 @@ function MenuLevelContainer({
     }
   }
 
-  return (
-    <div
-      data-drilldown-panel={isActive ? "" : undefined}
-      className={
-        isActive ? cn("flex min-h-0 flex-col gap-1", className) : "contents"
-      }
-      {...(isActive ? props : undefined)}
-    >
+  const content = (
+    <>
       {isActive && header !== undefined ? (
         <DrilldownHeader>
-          <DrilldownBack onClick={(event) => sub?.requestChange(false, event)}>
-            {header.backLabel}
-          </DrilldownBack>
+          <DrilldownBack>{header.backLabel}</DrilldownBack>
           <span aria-hidden="true" className="h-4 w-px shrink-0 bg-border/70" />
           <DrilldownTitle className="min-w-0 flex-1">
             {header.title}
@@ -448,6 +448,26 @@ function MenuLevelContainer({
       >
         {children}
       </div>
+    </>
+  )
+
+  if (viewId !== undefined) {
+    return (
+      <DrilldownView
+        id={viewId}
+        nested
+        showHeader={false}
+        className={cn("gap-1", className)}
+        {...props}
+      >
+        {content}
+      </DrilldownView>
+    )
+  }
+
+  return (
+    <div className={cn("flex min-h-0 flex-col gap-1", className)} {...props}>
+      {content}
     </div>
   )
 }
@@ -527,6 +547,54 @@ export interface MenuListProps extends Omit<ComponentProps<"div">, "children"> {
   readonly children: ReactNode
 }
 
+interface MenuDrilldownBodyProps {
+  readonly onClose: (() => void) | undefined
+  readonly activeMenu: { current: HTMLDivElement | null }
+  readonly label: string | undefined
+  readonly labelledBy: string | undefined
+  readonly children: ReactNode
+}
+
+function MenuDrilldownBody({
+  onClose,
+  activeMenu,
+  label,
+  labelledBy,
+  children,
+}: MenuDrilldownBodyProps) {
+  const drilldown = useDrilldownContext()
+  const rootViewId = drilldown.stack[0] ?? "root"
+  const contextValue = useMemo<MenuListState>(
+    () => ({
+      subMode: "drilldown",
+      onClose,
+      drilldown,
+      rootViewId,
+      activeMenu,
+    }),
+    [activeMenu, drilldown, onClose, rootViewId],
+  )
+  const rootViewContext = useMemo<MenuViewContextValue>(
+    () => ({ viewId: rootViewId, parentLabel: "Back" }),
+    [rootViewId],
+  )
+
+  return (
+    <MenuListContext value={contextValue}>
+      <MenuViewContext value={rootViewContext}>
+        <MenuLevelContainer
+          viewId={rootViewId}
+          isActive={drilldown.currentView === rootViewId}
+          aria-label={label}
+          aria-labelledby={labelledBy}
+        >
+          {children}
+        </MenuLevelContainer>
+      </MenuViewContext>
+    </MenuListContext>
+  )
+}
+
 /**
  * Overlay-agnostic touch-friendly menu list container. Pairs with polymorphic
  * `<Menu*>` parts so one shared `items` subtree works natively in stock
@@ -548,60 +616,80 @@ export function MenuList({
   const retained = useRetainedSession(sessionSource)
   const drilldownProp = retained?.drilldown ?? initialDrilldown
   const children = retained?.children ?? initialChildren
-  const internalDrilldown = useDrilldown<string>({ defaultView: useId() })
-  const activeDrilldown =
-    subMode === "drilldown" ? (drilldownProp ?? internalDrilldown) : null
-  const rootViewId = activeDrilldown?.stack[0] ?? "root"
-
+  const rootId = useId()
   const activeMenu = useRef<HTMLDivElement>(null)
-  const contextValue = useMemo<MenuListState>(
+
+  const resolveFocus = useCallback(
+    () =>
+      activeMenu.current ? getEnabledMenuItems(activeMenu.current)[0] : null,
+    [],
+  )
+
+  const nestedDrawerContext = useMemo<MenuListState>(
     () => ({
-      subMode,
+      subMode: "nested-drawer",
       onClose,
-      drilldown: activeDrilldown,
-      rootViewId,
+      drilldown: null,
+      rootViewId: rootId,
       activeMenu,
     }),
-    [activeDrilldown, onClose, rootViewId, subMode],
+    [onClose, rootId],
   )
-  const rootViewContext = useMemo<MenuViewContextValue>(
-    () => ({ viewId: rootViewId, parentLabel: "Back" }),
-    [rootViewId],
+  const nestedRootViewContext = useMemo<MenuViewContextValue>(
+    () => ({ viewId: rootId, parentLabel: "Back" }),
+    [rootId],
   )
-  const isRootActive =
-    subMode === "nested-drawer" || activeDrilldown?.currentView === rootViewId
 
-  useIsomorphicLayoutEffect(() => {
-    // Removed destinations and mount-local IDs have no active menu after a
-    // swap. Retreat one level at a time until a mounted ancestor takes over.
-    if (!isRootActive && !activeMenu.current) activeDrilldown?.pop()
-  })
+  if (subMode === "drilldown") {
+    const body = (
+      <MenuDrilldownBody
+        onClose={onClose}
+        activeMenu={activeMenu}
+        label={label}
+        labelledBy={labelledBy}
+      >
+        {children}
+      </MenuDrilldownBody>
+    )
+    return drilldownProp !== undefined ? (
+      <Drilldown
+        ref={ref}
+        controller={drilldownProp}
+        resolveFocus={resolveFocus}
+        className={className}
+        {...props}
+      >
+        {body}
+      </Drilldown>
+    ) : (
+      <Drilldown
+        ref={ref}
+        defaultView={rootId}
+        resolveFocus={resolveFocus}
+        className={className}
+        {...props}
+      >
+        {body}
+      </Drilldown>
+    )
+  }
 
-  const body = (
-    <MenuListContext value={contextValue}>
-      <MenuViewContext value={rootViewContext}>
+  return (
+    <MenuListContext value={nestedDrawerContext}>
+      <MenuViewContext value={nestedRootViewContext}>
         <MenuLevelContainer
           ref={ref}
-          isActive={isRootActive}
+          isActive
           aria-label={label}
           aria-labelledby={labelledBy}
-          className={subMode === "nested-drawer" ? className : undefined}
-          {...(subMode === "nested-drawer" ? props : undefined)}
+          className={className}
+          {...props}
         >
           {children}
         </MenuLevelContainer>
       </MenuViewContext>
     </MenuListContext>
   )
-
-  if (subMode === "drilldown" && activeDrilldown !== null) {
-    return (
-      <Drilldown controller={activeDrilldown} className={className} {...props}>
-        {body}
-      </Drilldown>
-    )
-  }
-  return body
 }
 
 export type MenuGroupProps = StaticStyleProps<
@@ -1036,7 +1124,8 @@ export function MenuSub({
   const subId = idProp ?? generatedId
   const session = use(MenuSessionContext)
   const path = idProp ? session?.drilldown : undefined
-  const expanded = path?.stack.includes(subId) ?? false
+  const expanded =
+    !session?.freshSession && (path?.stack.includes(subId) ?? false)
   const open =
     openProp ?? (path ? session?.overlay.open && expanded : undefined)
   const change: MenuSubProps["onOpenChange"] = (next, details) => {
@@ -1079,32 +1168,62 @@ export function MenuSub({
   const resolvedBackLabel = backLabel ?? (viewCtx?.parentLabel || "Back")
 
   const disabled = props.disabled ?? false
-  const requestChange = useCallback(
-    (open: boolean, event: MouseEvent<HTMLElement>) => {
+  const requestOpen = useCallback(
+    (event: MouseEvent<HTMLElement>) => {
       if (event.defaultPrevented) return
-      const details = createMenuChangeDetails(
-        event,
-        open ? "trigger-press" : "close-press",
-      )
-      onOpenChange?.(open, details)
+      const details = createMenuChangeDetails(event, "trigger-press")
+      onOpenChange?.(true, details)
       if (details.isCanceled || openProp !== undefined) event.preventDefault()
     },
     [onOpenChange, openProp],
   )
 
+  const backGuardRef = useRef({ onOpenChange, openProp })
+  useIsomorphicLayoutEffect(() => {
+    backGuardRef.current = { onOpenChange, openProp }
+  })
+
   const drilldown = menuList?.drilldown ?? path
   const parent = use(MenuSubContext)
   const parentId = parent?.subId ?? viewCtx?.viewId ?? drilldown?.stack[0]
+  const activeDrilldown =
+    menuList?.subMode === "drilldown" ? menuList.drilldown : null
+  const isActiveDrilldownSub =
+    activeDrilldown !== null && activeDrilldown.currentView === subId
+  const registerBackGuard = activeDrilldown?.registerBackGuard
+
   useIsomorphicLayoutEffect(() => {
-    if (!session || menuList?.drilldown?.currentView !== subId) return
-    return session.registerBack((details) => {
-      const request = details as Parameters<NonNullable<typeof onOpenChange>>[1]
-      onOpenChange?.(false, request)
-      return !request.isCanceled && openProp === undefined
+    if (!isActiveDrilldownSub || !registerBackGuard) return
+    return registerBackGuard((details) => {
+      const { onOpenChange: latestOnOpenChange, openProp: latestOpenProp } =
+        backGuardRef.current
+      const menuDetails = createCancelableChangeDetails({
+        reason: details.reason as Parameters<
+          NonNullable<MenuSubProps["onOpenChange"]>
+        >[1]["reason"],
+        event: details.event,
+        trigger: details.trigger,
+        preventUnmountOnClose() {},
+      })
+      latestOnOpenChange?.(
+        false,
+        menuDetails as unknown as Parameters<
+          NonNullable<MenuSubProps["onOpenChange"]>
+        >[1],
+      )
+      if (menuDetails.isPropagationAllowed) {
+        details.allowPropagation()
+      }
+      if (menuDetails.isCanceled) {
+        details.cancel()
+        return false
+      }
+      return latestOpenProp === undefined
     })
-  }, [menuList, onOpenChange, openProp, session, subId])
+  }, [isActiveDrilldownSub, registerBackGuard])
+  const freshSession = session?.freshSession ?? false
   useIsomorphicLayoutEffect(() => {
-    if (!drilldown || openProp === undefined) return
+    if (!drilldown || openProp === undefined || freshSession) return
     const index = drilldown.stack.indexOf(subId)
     if (
       openProp &&
@@ -1116,12 +1235,12 @@ export function MenuSub({
     } else if ((!openProp || disabled) && index > 0) {
       drilldown.popTo(index - 1)
     }
-  }, [disabled, drilldown, openProp, parentId, subId])
+  }, [disabled, drilldown, freshSession, openProp, parentId, subId])
 
   const subContextValue = useMemo<MenuSubContextValue>(
     () => ({
       disabled,
-      requestChange,
+      requestOpen,
       subId,
       title,
       titleText,
@@ -1133,7 +1252,7 @@ export function MenuSub({
       captureTriggerLabel,
       closeAll,
       disabled,
-      requestChange,
+      requestOpen,
       resolvedBackLabel,
       subId,
       title,
@@ -1217,19 +1336,12 @@ export function MenuSubTrigger({ className, ...props }: MenuSubTriggerProps) {
     if (disabled || !shouldHandleMenuKey(event, menuList.activeMenu.current)) {
       return
     }
-    const isRtl =
-      typeof window !== "undefined" &&
-      window.getComputedStyle(event.currentTarget).direction === "rtl"
-    if (event.key === (isRtl ? "ArrowLeft" : "ArrowRight")) {
+    if (
+      event.key ===
+      (isRtlElement(event.currentTarget) ? "ArrowLeft" : "ArrowRight")
+    ) {
       event.preventDefault()
-      const previous = menuList.activeMenu.current
       event.currentTarget.click()
-      if (menuList.drilldown) {
-        queueMicrotask(() => {
-          const menu = menuList.activeMenu.current
-          if (menu && menu !== previous) getEnabledMenuItems(menu)[0]?.focus()
-        })
-      }
     }
   }
 
@@ -1296,7 +1408,7 @@ export function MenuSubTrigger({ className, ...props }: MenuSubTriggerProps) {
         onClick?.(
           event as unknown as Parameters<NonNullable<typeof onClick>>[0],
         )
-        subCtx.requestChange(true, event)
+        subCtx.requestOpen(event)
       }}
       {...(triggerProps as Omit<
         ComponentProps<typeof DrilldownTrigger>,
@@ -1326,7 +1438,10 @@ export function MenuSubContent({
   const menuList = use(MenuListContext)
   const subCtx = use(MenuSubContext)
   const session = use(MenuSessionContext)
-  const active = session && session.drilldown.currentView === subCtx?.subId
+  const active =
+    session &&
+    !session.freshSession &&
+    session.drilldown.currentView === subCtx?.subId
   const content = active ? session.overlay.hoverCardContent : undefined
   const popupRef = content?.ref
   const nativeRef = useCallback(
@@ -1439,6 +1554,7 @@ export function MenuSubContent({
   return (
     <MenuViewContext value={subViewContext}>
       <MenuLevelContainer
+        viewId={subCtx.subId}
         isActive={drilldown?.currentView === subCtx.subId}
         aria-label={props["aria-label"]}
         aria-labelledby={props["aria-labelledby"]}

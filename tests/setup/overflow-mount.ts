@@ -5,6 +5,7 @@ import { onTestFinished, vi } from "vitest"
 import * as media from "@/lib/media-query-store"
 import * as engine from "@/lib/responsive-engine"
 import { checkOverflow } from "./overflow-budget"
+import { overflowProbes } from "./overflow-reads"
 
 // jsdom provides the real client mount and effects. Only deliver the dimensions
 // that the browser projects obtain from layout, independently per notification.
@@ -76,9 +77,7 @@ export async function mountOverflow(list: string, initial: ReactElement) {
       subscribe.mockClear()
       add.mockClear()
       await act(async () => root.render(next))
-      const [gap, trigger, ...boxes] = Array.from(
-        row.querySelector("[inert]")!.children,
-      )
+      const { gap, trigger, entries: boxes } = overflowProbes(row)
       const boundary = Array.from(
         row.querySelectorAll('[data-slot="breadcrumb-separator"]'),
       ).at(-1)

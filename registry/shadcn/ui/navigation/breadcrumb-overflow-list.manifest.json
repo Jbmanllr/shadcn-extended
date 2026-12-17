@@ -6,7 +6,6 @@
   "dependencies": ["cn"],
   "registryDependencies": [
     "breadcrumb",
-    "Jbmanllr/shadcn-extended/dom-utils",
     "Jbmanllr/shadcn-extended/overflow-list",
     "Jbmanllr/shadcn-extended/react-utils"
   ],

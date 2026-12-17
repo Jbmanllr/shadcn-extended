@@ -26,7 +26,7 @@ interface OverflowSizes {
   readonly policy: OverflowPolicy
 }
 
-export function fitOverflow({
+function fitOverflow({
   inlineSize,
   entries,
   trigger,
@@ -57,18 +57,12 @@ export function fitOverflow({
   return SCROLLABLE_OVERFLOW
 }
 
-export interface OverflowSizingSource {
-  readonly source: Element | null | undefined
-  readonly label: HTMLElement | null
-}
-
 /**
  * Use stable inert probes in source order. Observe bare max-content wrappers
  * so changes in child padding, borders and margins resize their content boxes.
  */
 export interface OverflowBoxes {
   readonly entries: readonly Element[]
-  readonly sources?: readonly OverflowSizingSource[]
   readonly trigger: Element
   /** A live separator can change padding without changing its content size. */
   readonly separator?:
@@ -92,7 +86,6 @@ export function createOverflowMeasurement(
   let order: readonly Element[] = []
   let inlineSize = 0
   let gap = NaN
-  const styled = new WeakSet<HTMLElement>()
   const widths = new Map<Element, number | undefined>()
 
   function publish(next: OverflowLayout) {
@@ -114,18 +107,23 @@ export function createOverflowMeasurement(
     // A newly inserted probe has no width until its first observer delivery.
     // Do not request dismissal for that transient state. A delivered zero
     // still requires the scrollable fallback.
-    if (inputs.entries.some((entry) => widths.get(entry) === undefined)) return
-    const entries = inputs.entries.map((entry) => widths.get(entry) ?? 0)
-    const trigger = widths.get(inputs.trigger) ?? 0
+    const trigger = widths.get(inputs.trigger)
     const separator = inputs.separator
       ? widths.get(inputs.separator.element)
       : undefined
+    if (
+      inputs.entries.some((entry) => widths.get(entry) === undefined) ||
+      trigger === undefined ||
+      (inputs.separator !== undefined && separator === undefined)
+    )
+      return
+    const entries = inputs.entries.map((entry) => widths.get(entry) ?? 0)
     if (
       !(inlineSize > 0) ||
       !Number.isFinite(gap) ||
       !(trigger > 0) ||
       entries.some((width) => !(width > 0)) ||
-      (inputs.separator && !separator)
+      (separator !== undefined && !(separator > 0))
     ) {
       publish(SCROLLABLE_OVERFLOW)
       return
@@ -170,16 +168,6 @@ export function createOverflowMeasurement(
   observer?.observe(row)
 
   function update(next: OverflowBoxes) {
-    // A renderer can supply classes and inline styles only when mounted in
-    // the real row. Keep that snapshot through moves, until the host replaces
-    // the inert label. Never run a router for measurement.
-    for (const { source, label } of next.sources ?? []) {
-      if (!(source instanceof HTMLElement) || !label || styled.has(label))
-        continue
-      label.className = source.className
-      label.style.cssText = source.style.cssText
-      styled.add(label)
-    }
     const boxes = new Set(next.entries)
     boxes.add(next.trigger)
     if (next.separator) boxes.add(next.separator.element)
@@ -194,7 +182,9 @@ export function createOverflowMeasurement(
       widths.set(box, undefined)
       observer?.observe(
         box,
-        box === next.separator?.element ? next.separator : undefined,
+        box === next.separator?.element
+          ? { box: next.separator.box }
+          : undefined,
       )
     }
     if (inputs?.gapProbe !== next.gapProbe) {

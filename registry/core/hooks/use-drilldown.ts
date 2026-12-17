@@ -2,13 +2,35 @@
 
 import { useCallback, useMemo, useRef, useState } from "react"
 
-import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
+import {
+  createCancelableChangeDetails,
+  useIsomorphicLayoutEffect,
+  type ChangeEventControls,
+} from "@/lib/react-utils"
 
 export type DrilldownDirection = "forward" | "back" | "idle"
 
 export interface DrilldownOverlayChangeEventDetails {
   readonly reason?: string | undefined
+  readonly event?: Event | undefined
+  readonly trigger?: Element | undefined
   readonly cancel?: (() => void) | undefined
+}
+
+export interface DrilldownBackEventDetails extends ChangeEventControls {
+  readonly reason: string
+  readonly event: Event
+  readonly trigger?: Element | undefined
+}
+
+export type DrilldownBackGuard = (
+  details: DrilldownBackEventDetails,
+) => boolean | void
+
+export interface DrilldownBackRequest {
+  readonly reason?: string | undefined
+  readonly event?: Event | undefined
+  readonly trigger?: Element | undefined
 }
 
 type DrilldownOverlayOpenChangeHandler = {
@@ -57,29 +79,53 @@ export interface UseDrilldownResult<TView extends string = string> {
   readonly canGoBack: boolean
   /** Direction of the most recent navigation transition. */
   readonly direction: DrilldownDirection
-  /** Pushes `view` onto the stack (no-op if already `currentView`) and records its trigger element for return focus. */
-  readonly push: (view: TView, triggerElement?: HTMLElement | null) => void
-  /** Pops one level off the stack. Returns `false` when already at root. */
+  /** First view removed by the most recent `"back"` transition, or `null` otherwise. */
+  readonly lastPoppedView: TView | null
+  /** Pushes `view` onto the stack (no-op if already present in `stack`). */
+  readonly push: (view: TView) => void
+  /** Unconditionally pops one level off the stack. Returns `false` when already at root. */
   readonly pop: () => boolean
-  /** Pops back to a specific zero-based stack index (no-op if already at or below `index`). */
+  /** Unconditionally pops back to a specific zero-based stack index (no-op if already at or below `index`). */
   readonly popTo: (index: number) => void
-  /** Resets the stack back to the root view with `"idle"` direction. */
+  /**
+   * Requests a user-initiated back navigation through registered back guards,
+   * popping one level when no guard vetoes. Returns `false` at root or when vetoed.
+   */
+  readonly requestBack: (request?: DrilldownBackRequest) => boolean
+  /**
+   * Registers a cancelable guard invoked on user-initiated back requests
+   * (`requestBack`, `<DrilldownBack>`, and `bindOverlay` Escape/CloseWatcher).
+   * Returns a cleanup function.
+   */
+  readonly registerBackGuard: (guard: DrilldownBackGuard) => () => void
+  /** Resets the stack back to its root entry with `"idle"` direction. */
   readonly reset: () => void
-  /** Returns and clears the saved trigger element for the most recently popped level. */
-  readonly consumeReturnFocusElement: () => HTMLElement | null
   /**
    * Composes drilldown Escape/CloseWatcher interception and post-exit reset
    * onto `useAdaptiveOverlay().root` or raw `Dialog`, `Sheet`, or `Drawer` root props.
-   * Return false from acceptBack to leave the current level in place.
    */
   readonly bindOverlay: <TProps extends DrilldownOverlayBindableProps>(
     rootProps: TProps,
-    acceptBack?: (details: DrilldownOverlayChangeEventDetails) => boolean,
   ) => TProps
 }
 
 function isDrilldownBackDismissReason(reason: string | undefined): boolean {
   return reason === "escape-key" || reason === "close-watcher"
+}
+
+function areStacksEqual<TView extends string>(
+  prev: readonly TView[],
+  next: readonly TView[],
+): boolean {
+  if (prev.length !== next.length) {
+    return false
+  }
+  for (let i = 0; i < prev.length; i += 1) {
+    if (prev[i] !== next[i]) {
+      return false
+    }
+  }
+  return true
 }
 
 /**
@@ -108,6 +154,8 @@ export function useDrilldown<TView extends string = string>(
   )
   const [uncontrolledDirection, setUncontrolledDirection] =
     useState<DrilldownDirection>("idle")
+  const [uncontrolledLastPoppedView, setUncontrolledLastPoppedView] =
+    useState<TView | null>(null)
 
   const isControlled = stackProp !== undefined
   const activeStack: readonly TView[] = isControlled
@@ -121,32 +169,36 @@ export function useDrilldown<TView extends string = string>(
   const canGoBack = depth > 0
 
   const [controlledTracking, setControlledTracking] = useState<{
-    readonly prevLen: number
-    readonly prevTop: TView
+    readonly prevStack: readonly TView[]
     readonly direction: DrilldownDirection
+    readonly lastPoppedView: TView | null
   }>(() => ({
-    prevLen: activeStack.length,
-    prevTop: currentView,
+    prevStack: activeStack,
     direction: "idle",
+    lastPoppedView: null,
   }))
   const [pendingControlledReset, setPendingControlledReset] = useState(false)
 
   let direction: DrilldownDirection = uncontrolledDirection
+  let lastPoppedView: TView | null = uncontrolledLastPoppedView
   if (isControlled) {
-    if (
-      activeStack.length !== controlledTracking.prevLen ||
-      currentView !== controlledTracking.prevTop
-    ) {
+    if (!areStacksEqual(controlledTracking.prevStack, activeStack)) {
+      const prevStack = controlledTracking.prevStack
       let nextDir: DrilldownDirection
-      if (activeStack.length > controlledTracking.prevLen) {
+      let nextLastPopped: TView | null = null
+      if (activeStack.length > prevStack.length) {
         nextDir = "forward"
-      } else if (activeStack.length < controlledTracking.prevLen) {
-        nextDir =
+      } else if (activeStack.length < prevStack.length) {
+        const isResetToRoot =
           pendingControlledReset &&
           activeStack.length === 1 &&
-          currentView === rootView
-            ? "idle"
-            : "back"
+          activeStack[0] === prevStack[0]
+        if (isResetToRoot) {
+          nextDir = "idle"
+        } else {
+          nextDir = "back"
+          nextLastPopped = prevStack[activeStack.length] ?? null
+        }
       } else {
         nextDir = "forward"
       }
@@ -154,18 +206,27 @@ export function useDrilldown<TView extends string = string>(
         setPendingControlledReset(false)
       }
       setControlledTracking({
-        prevLen: activeStack.length,
-        prevTop: currentView,
+        prevStack: activeStack,
         direction: nextDir,
+        lastPoppedView: nextLastPopped,
       })
       direction = nextDir
+      lastPoppedView = nextLastPopped
     } else {
       direction = controlledTracking.direction
+      lastPoppedView = controlledTracking.lastPoppedView
     }
   }
 
-  const triggerElementsRef = useRef<Map<TView, HTMLElement>>(new Map())
-  const pendingReturnFocusRef = useRef<HTMLElement | null>(null)
+  useIsomorphicLayoutEffect(() => {
+    if (pendingControlledReset) {
+      setPendingControlledReset(false)
+    }
+  }, [pendingControlledReset])
+
+  const guardsRef = useRef<Set<{ readonly guard: DrilldownBackGuard }>>(
+    new Set(),
+  )
   const snapshot = {
     stack: activeStack,
     depth,
@@ -182,13 +243,18 @@ export function useDrilldown<TView extends string = string>(
   })
 
   const commitStack = useCallback(
-    (nextStack: readonly TView[], nextDirection: DrilldownDirection) => {
+    (
+      nextStack: readonly TView[],
+      nextDirection: DrilldownDirection,
+      nextLastPoppedView: TView | null,
+    ) => {
       const latest = latestRef.current
       if (!latest.isControlled) {
         latest.stack = nextStack
         latest.depth = nextStack.length - 1
         setUncontrolledStack(nextStack)
         setUncontrolledDirection(nextDirection)
+        setUncontrolledLastPoppedView(nextLastPoppedView)
       } else {
         setPendingControlledReset(nextDirection === "idle")
       }
@@ -196,23 +262,18 @@ export function useDrilldown<TView extends string = string>(
     },
     [],
   )
+
   const push = useCallback(
-    (view: TView, triggerElement?: HTMLElement | null) => {
+    (view: TView) => {
       const latest = latestRef.current
-      const top = latest.stack[latest.stack.length - 1]
-      if (top === view) {
+      if (latest.stack.includes(view)) {
         return
       }
-      pendingReturnFocusRef.current = null
-      if (triggerElement != null) {
-        triggerElementsRef.current.set(view, triggerElement)
-      } else {
-        triggerElementsRef.current.delete(view)
-      }
-      commitStack(Object.freeze([...latest.stack, view]), "forward")
+      commitStack(Object.freeze([...latest.stack, view]), "forward", null)
     },
     [commitStack],
   )
+
   const goBack = useCallback(
     (index: number): boolean => {
       if (!Number.isFinite(index)) return false
@@ -221,22 +282,17 @@ export function useDrilldown<TView extends string = string>(
       if (targetIndex >= latest.stack.length - 1) {
         return false
       }
-      const firstPoppedView = latest.stack[targetIndex + 1]
-      pendingReturnFocusRef.current =
-        firstPoppedView !== undefined
-          ? (triggerElementsRef.current.get(firstPoppedView) ?? null)
-          : null
-      for (let i = targetIndex + 1; i < latest.stack.length; i += 1) {
-        const removedView = latest.stack[i]
-        if (removedView !== undefined) {
-          triggerElementsRef.current.delete(removedView)
-        }
-      }
-      commitStack(Object.freeze(latest.stack.slice(0, targetIndex + 1)), "back")
+      const firstPoppedView = latest.stack[targetIndex + 1] ?? null
+      commitStack(
+        Object.freeze(latest.stack.slice(0, targetIndex + 1)),
+        "back",
+        firstPoppedView,
+      )
       return true
     },
     [commitStack],
   )
+
   const pop = useCallback(() => goBack(latestRef.current.depth - 1), [goBack])
   const popTo = useCallback(
     (index: number) => {
@@ -245,37 +301,83 @@ export function useDrilldown<TView extends string = string>(
     [goBack],
   )
 
+  const registerBackGuard = useCallback((guard: DrilldownBackGuard) => {
+    const entry = { guard }
+    guardsRef.current.add(entry)
+    return () => {
+      guardsRef.current.delete(entry)
+    }
+  }, [])
+
+  const requestBack = useCallback(
+    (request?: DrilldownBackRequest): boolean => {
+      if (latestRef.current.depth <= 0) {
+        return false
+      }
+      if (guardsRef.current.size === 0) {
+        return pop()
+      }
+      const details: DrilldownBackEventDetails = createCancelableChangeDetails({
+        reason: request?.reason ?? "close-press",
+        event: request?.event ?? new Event("drilldown-back"),
+        trigger: request?.trigger,
+      })
+      for (const entry of [...guardsRef.current]) {
+        if (!guardsRef.current.has(entry)) {
+          continue
+        }
+        const result = entry.guard(details)
+        if (result === false || details.isCanceled) {
+          return false
+        }
+      }
+      return pop()
+    },
+    [pop],
+  )
+
   const reset = useCallback(() => {
     const latest = latestRef.current
-    pendingReturnFocusRef.current = null
-    triggerElementsRef.current.clear()
-    const alreadyAtRoot =
-      latest.stack.length === 1 && latest.stack[0] === latest.rootView
+    const alreadyAtRoot = latest.stack.length === 1
     if (alreadyAtRoot) {
       if (!latest.isControlled) {
         setUncontrolledDirection("idle")
+        setUncontrolledLastPoppedView(null)
+      } else {
+        setControlledTracking((prev) =>
+          prev.direction === "idle" && prev.lastPoppedView === null
+            ? prev
+            : {
+                prevStack: prev.prevStack,
+                direction: "idle",
+                lastPoppedView: null,
+              },
+        )
       }
       return
     }
-    commitStack(latest.fallbackRootStack, "idle")
+    const rootEntry = latest.stack[0]
+    const targetRoot =
+      rootEntry === undefined || rootEntry === latest.rootView
+        ? latest.fallbackRootStack
+        : Object.freeze([rootEntry])
+    commitStack(targetRoot, "idle", null)
   }, [commitStack])
 
-  const consumeReturnFocusElement = useCallback((): HTMLElement | null => {
-    const element = pendingReturnFocusRef.current
-    pendingReturnFocusRef.current = null
-    return element
-  }, [])
+  const resetOnOverlayClose = useCallback(() => {
+    if (latestRef.current.resetOnClose) {
+      reset()
+    }
+  }, [reset])
 
   const bindOverlay = useCallback(
     <TProps extends DrilldownOverlayBindableProps>(
       rootProps: TProps,
-      acceptBack?: (details: DrilldownOverlayChangeEventDetails) => boolean,
     ): TProps => {
       const complete = rootProps.onOpenChangeComplete
-      const onClose = () => {
-        if (latestRef.current.resetOnClose) reset()
+      if (resetOnClose) {
+        complete?.observeClose?.(resetOnOverlayClose)
       }
-      complete?.observeClose?.(onClose)
       const bound: DrilldownOverlayBindableProps = {
         ...rootProps,
         onOpenChange(nextOpen, details) {
@@ -285,9 +387,12 @@ export function useDrilldown<TView extends string = string>(
             details &&
             isDrilldownBackDismissReason(details.reason)
           ) {
-            const accepted = acceptBack?.(details) ?? true
             details.cancel?.()
-            if (accepted) pop()
+            requestBack({
+              reason: details.reason,
+              event: details.event,
+              trigger: details.trigger,
+            })
             return
           }
           rootProps.onOpenChange?.(nextOpen, details)
@@ -296,12 +401,14 @@ export function useDrilldown<TView extends string = string>(
           ? complete
           : (open) => {
               complete?.(open)
-              if (!open) onClose()
+              if (!open) {
+                resetOnOverlayClose()
+              }
             },
       }
       return bound as TProps
     },
-    [pop, reset],
+    [requestBack, resetOnClose, resetOnOverlayClose],
   )
 
   return useMemo<UseDrilldownResult<TView>>(
@@ -311,24 +418,28 @@ export function useDrilldown<TView extends string = string>(
       depth,
       canGoBack,
       direction,
+      lastPoppedView,
       push,
       pop,
       popTo,
+      requestBack,
+      registerBackGuard,
       reset,
-      consumeReturnFocusElement,
       bindOverlay,
     }),
     [
       activeStack,
       bindOverlay,
       canGoBack,
-      consumeReturnFocusElement,
       currentView,
       depth,
       direction,
+      lastPoppedView,
       pop,
       popTo,
       push,
+      registerBackGuard,
+      requestBack,
       reset,
     ],
   )

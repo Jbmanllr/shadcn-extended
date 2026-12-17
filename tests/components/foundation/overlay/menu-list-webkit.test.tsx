@@ -1,4 +1,4 @@
-import { StrictMode, useState } from "react"
+import { StrictMode, createRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
@@ -773,4 +773,459 @@ it("returns to the parent after the controlled owner ignores removal of the acti
   await userEvent.keyboard("{Escape}")
   await expect.element(item("Share"), { timeout: 1000 }).toHaveFocus()
   expect(close).toHaveBeenCalledOnce()
+})
+
+it("honors MenuSub Escape and Back vetoes and controlled open={true} without pop-then-repush in standalone Dialog + MenuList", async () => {
+  const vetoCalls = vi.fn()
+  const lockedRequests = vi.fn()
+  const stackChanges = vi.fn()
+
+  function StandaloneDialogMenu() {
+    const [open, setOpen] = useState(true)
+    const [lockedOpen, setLockedOpen] = useState(false)
+    const [allowLockedClose, setAllowLockedClose] = useState(false)
+    const drilldown = useDrilldown<string>({
+      defaultView: "root",
+      onStackChange: stackChanges,
+    })
+
+    return (
+      <>
+        <Dialog {...drilldown.bindOverlay({ open, onOpenChange: setOpen })}>
+          <DialogContent>
+            <DialogTitle>Standalone Actions</DialogTitle>
+            <DialogDescription>Standalone drilldown menu</DialogDescription>
+            <MenuList drilldown={drilldown} aria-label="Standalone">
+              <MenuItem>Rename</MenuItem>
+              <MenuSub
+                id="veto"
+                label="Veto"
+                onOpenChange={(next, details) => {
+                  if (!next) {
+                    vetoCalls()
+                    details.cancel()
+                  }
+                }}
+              >
+                <MenuSubTrigger>Veto</MenuSubTrigger>
+                <MenuSubContent>
+                  <MenuItem>Stay Put</MenuItem>
+                </MenuSubContent>
+              </MenuSub>
+              <MenuSub
+                id="locked"
+                label="Locked"
+                open={lockedOpen}
+                onOpenChange={(next) => {
+                  lockedRequests(next)
+                  if (next || allowLockedClose) {
+                    setLockedOpen(next)
+                  }
+                }}
+              >
+                <MenuSubTrigger>Locked</MenuSubTrigger>
+                <MenuSubContent>
+                  <MenuItem>Protected</MenuItem>
+                </MenuSubContent>
+              </MenuSub>
+            </MenuList>
+            <button type="button" onClick={() => setAllowLockedClose(true)}>
+              Allow close
+            </button>
+          </DialogContent>
+        </Dialog>
+      </>
+    )
+  }
+
+  const view = await render(
+    <StrictMode>
+      <StandaloneDialogMenu />
+    </StrictMode>,
+  )
+  const item = (name: string) =>
+    page.getByRole("menuitem", { name, exact: true })
+
+  // 1. Uncontrolled MenuSub veto works on both Escape and Back click without useMenuListSession
+  await item("Veto").click()
+  await expect.element(item("Stay Put")).toBeVisible()
+  await userEvent.keyboard("{Escape}")
+  expect(vetoCalls).toHaveBeenCalledTimes(1)
+  await expect.element(item("Stay Put")).toBeVisible()
+
+  await page.getByRole("button", { name: "Back" }).click()
+  expect(vetoCalls).toHaveBeenCalledTimes(2)
+  await expect.element(item("Stay Put")).toBeVisible()
+  await view.unmount()
+
+  // 2. Controlled MenuSub open={true} emits 0 stack mutations on refused Escape or Back click
+  vetoCalls.mockClear()
+  lockedRequests.mockClear()
+  stackChanges.mockClear()
+  const controlledView = await render(
+    <StrictMode>
+      <StandaloneDialogMenu />
+    </StrictMode>,
+  )
+  await item("Locked").click()
+  await expect.element(item("Protected")).toBeVisible()
+
+  const stackCallsBeforeVeto = stackChanges.mock.calls.length
+  await userEvent.keyboard("{Escape}")
+  expect(lockedRequests).toHaveBeenLastCalledWith(false)
+  expect(stackChanges).toHaveBeenCalledTimes(stackCallsBeforeVeto)
+  await expect.element(item("Protected")).toBeVisible()
+
+  await page.getByRole("button", { name: "Back" }).click()
+  expect(lockedRequests).toHaveBeenCalledTimes(3)
+  expect(stackChanges).toHaveBeenCalledTimes(stackCallsBeforeVeto)
+  await expect.element(item("Protected")).toBeVisible()
+
+  // Allowing controlled close lets Escape invoke onOpenChange(false) and pop cleanly back to root once
+  await page.getByRole("button", { name: "Allow close" }).click()
+  await userEvent.keyboard("{Escape}")
+  await expect.element(item("Rename")).toBeVisible()
+  expect(item("Protected").query()).toBeNull()
+  expect(lockedRequests).toHaveBeenLastCalledWith(false)
+  expect(stackChanges).toHaveBeenCalledTimes(stackCallsBeforeVeto + 1)
+  await controlledView.unmount()
+})
+
+it.each(["drilldown", "nested-drawer"] as const)(
+  "opens useMenuListSession directly onto a controlled MenuSub open={true} from closed in %s mode",
+  async (subMode) => {
+    await page.viewport(390, 844)
+
+    function ControlledSessionSubHost() {
+      const overlay = useAdaptiveOverlay({
+        nativeSurface: "dropdown",
+        responsive: { base: "drawer", md: "dropdown" },
+      })
+      const menu = useMenuListSession(
+        overlay,
+        <>
+          <MenuItem>Rename</MenuItem>
+          <MenuSub id="share" label="Share" open>
+            <MenuSubTrigger>Share</MenuSubTrigger>
+            <MenuSubContent>
+              <MenuItem>Copy link</MenuItem>
+            </MenuSubContent>
+          </MenuSub>
+        </>,
+        subMode,
+      )
+      return (
+        <Adaptive
+          overlay={overlay}
+          base={
+            <Drawer {...menu.root}>
+              <button type="button" onClick={() => overlay.setOpen(true)}>
+                Open Session
+              </button>
+              <DrawerContent {...menu.content}>
+                <DrawerTitle>Session Actions</DrawerTitle>
+                <DrawerDescription>Menu</DrawerDescription>
+                <MenuList {...menu.list} />
+              </DrawerContent>
+            </Drawer>
+          }
+          md={
+            <DropdownMenu {...overlay.root} modal={overlay.modal === true}>
+              <DropdownMenuTrigger {...overlay.trigger}>
+                Open Session
+              </DropdownMenuTrigger>
+              <DropdownMenuContent {...menu.nativeContent}>
+                {menu.nativeItems}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          }
+        />
+      )
+    }
+
+    const view = await render(
+      <StrictMode>
+        <ControlledSessionSubHost />
+      </StrictMode>,
+    )
+    const item = (name: string) =>
+      page.getByRole("menuitem", { name, exact: true })
+
+    await page.getByRole("button", { name: "Open Session" }).click()
+    await expect.element(item("Copy link")).toBeVisible()
+    await view.unmount()
+  },
+)
+
+it.each(["drilldown", "nested-drawer"] as const)(
+  "resets useMenuListSession to root on mid-exit reopen in %s mode",
+  async (subMode) => {
+    await page.viewport(390, 844)
+    let latestOverlay!: ReturnType<typeof useAdaptiveOverlay<"dropdown">>
+
+    function MidExitReopenHost() {
+      const overlay = useAdaptiveOverlay({
+        nativeSurface: "dropdown",
+        responsive: { base: "drawer", md: "dropdown" },
+      })
+      latestOverlay = overlay
+      const menu = useMenuListSession(
+        overlay,
+        <>
+          <MenuItem>Rename</MenuItem>
+          <MenuSub id="share" label="Share">
+            <MenuSubTrigger>Share</MenuSubTrigger>
+            <MenuSubContent>
+              <MenuItem>Copy link</MenuItem>
+            </MenuSubContent>
+          </MenuSub>
+        </>,
+        subMode,
+      )
+      return (
+        <Adaptive
+          overlay={overlay}
+          base={
+            <Drawer {...menu.root}>
+              <button type="button" onClick={() => overlay.setOpen(true)}>
+                Open Reopen
+              </button>
+              <DrawerContent {...menu.content}>
+                <DrawerTitle>Reopen Actions</DrawerTitle>
+                <DrawerDescription>Menu</DrawerDescription>
+                <MenuList {...menu.list} />
+              </DrawerContent>
+            </Drawer>
+          }
+          md={
+            <DropdownMenu {...overlay.root} modal={overlay.modal === true}>
+              <DropdownMenuTrigger {...overlay.trigger}>
+                Open Reopen
+              </DropdownMenuTrigger>
+              <DropdownMenuContent {...menu.nativeContent}>
+                {menu.nativeItems}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          }
+        />
+      )
+    }
+
+    const view = await render(
+      <StrictMode>
+        <MidExitReopenHost />
+      </StrictMode>,
+    )
+    const item = (name: string) =>
+      page.getByRole("menuitem", { name, exact: true })
+
+    await page.getByRole("button", { name: "Open Reopen" }).click()
+    await item("Share").click()
+    await expect.element(item("Copy link")).toBeVisible()
+
+    // Start closing the overlay, then reopen before exit finishes (isSwapActive stays true, transitionGeneration bumps)
+    latestOverlay.setOpen(false)
+    await expect
+      .poll(() =>
+        document.querySelector('[data-slot="drawer-popup"][data-ending-style]'),
+      )
+      .not.toBeNull()
+    latestOverlay.setOpen(true)
+
+    await expect.element(item("Rename")).toBeVisible()
+    await expect.element(item("Copy link")).not.toBeInTheDocument()
+    await view.unmount()
+  },
+)
+
+it("focuses the first enabled submenu item on Enter, ArrowRight, and click in MenuList drilldown, and falls back to Back when all items are disabled", async () => {
+  await render(
+    <StrictMode>
+      <MenuList subMode="drilldown" aria-label="Actions">
+        <MenuSub id="share" label="Share">
+          <MenuSubTrigger>Share</MenuSubTrigger>
+          <MenuSubContent>
+            <MenuItem disabled>Disabled First</MenuItem>
+            <MenuItem>Copy link</MenuItem>
+            <MenuSub id="export" label="Export">
+              <MenuSubTrigger>Export</MenuSubTrigger>
+              <MenuSubContent>
+                <MenuItem>Export PDF</MenuItem>
+                <MenuItem>Export CSV</MenuItem>
+              </MenuSubContent>
+            </MenuSub>
+          </MenuSubContent>
+        </MenuSub>
+        <MenuSub id="empty" label="Unavailable">
+          <MenuSubTrigger>Unavailable</MenuSubTrigger>
+          <MenuSubContent>
+            <MenuItem disabled>Only Disabled</MenuItem>
+          </MenuSubContent>
+        </MenuSub>
+      </MenuList>
+    </StrictMode>,
+  )
+
+  const item = (name: string) =>
+    page.getByRole("menuitem", { name, exact: true })
+
+  // Enter focuses first enabled submenu item (skipping disabled) so ArrowDown works immediately
+  item("Share").element().focus()
+  await userEvent.keyboard("{Enter}")
+  await expect.element(item("Copy link")).toHaveFocus()
+  expect(
+    item("Copy link").element().hasAttribute("data-drilldown-pointer-focus"),
+  ).toBe(false)
+  await userEvent.keyboard("{ArrowDown}")
+  await expect.element(item("Export")).toHaveFocus()
+
+  // ArrowRight focuses first enabled nested item without pointer suppression
+  await userEvent.keyboard("{ArrowRight}")
+  await expect.element(item("Export PDF")).toHaveFocus()
+  expect(
+    item("Export PDF").element().hasAttribute("data-drilldown-pointer-focus"),
+  ).toBe(false)
+
+  // Return to root, then pointer-click Share -> first enabled item focused WITH pointer focus suppression
+  await page.getByRole("button", { name: "Share" }).click()
+  await page.getByRole("button", { name: "Back" }).click()
+  await item("Share").click()
+  await expect.element(item("Copy link")).toHaveFocus()
+  expect(
+    item("Copy link").element().hasAttribute("data-drilldown-pointer-focus"),
+  ).toBe(true)
+
+  // All-disabled submenu falls back cleanly to <DrilldownBack>
+  await page.getByRole("button", { name: "Back" }).click()
+  item("Unavailable").element().focus()
+  await userEvent.keyboard("{Enter}")
+  await expect.element(page.getByRole("button", { name: "Back" })).toHaveFocus()
+})
+
+it("preserves focus on DrilldownBack inside MenuList across a Drawer -> Dialog Surface Swap", async () => {
+  await page.viewport(390, 844)
+
+  function SwapBackFocusHarness() {
+    const overlay = useAdaptiveOverlay({
+      defaultOpen: true,
+      nativeSurface: "dialog",
+      responsive: { base: "drawer", md: "dialog" },
+    })
+    const drilldown = useDrilldown<string>({ defaultView: "root" })
+    const rootProps = drilldown.bindOverlay(overlay.root)
+    const menu = (
+      <MenuList drilldown={drilldown} aria-label="Swap actions">
+        <MenuSub id="share" label="Share">
+          <MenuSubTrigger>Share</MenuSubTrigger>
+          <MenuSubContent>
+            <MenuItem>Copy link</MenuItem>
+          </MenuSubContent>
+        </MenuSub>
+      </MenuList>
+    )
+    return (
+      <Adaptive
+        overlay={overlay}
+        base={
+          <Drawer {...rootProps}>
+            <DrawerContent {...overlay.content}>
+              <DrawerTitle>Mobile Menu</DrawerTitle>
+              <DrawerDescription>Actions</DrawerDescription>
+              {menu}
+            </DrawerContent>
+          </Drawer>
+        }
+        md={
+          <Dialog {...rootProps}>
+            <DialogContent {...overlay.content}>
+              <DialogTitle>Desktop Menu</DialogTitle>
+              <DialogDescription>Actions</DialogDescription>
+              {menu}
+            </DialogContent>
+          </Dialog>
+        }
+      />
+    )
+  }
+
+  await render(
+    <StrictMode>
+      <SwapBackFocusHarness />
+    </StrictMode>,
+  )
+
+  await page.getByRole("menuitem", { name: "Share" }).click()
+  const backBtn = page.getByRole("button", { name: "Back" })
+  backBtn.element().focus()
+  await expect.element(backBtn).toHaveFocus()
+
+  await page.viewport(1280, 900)
+  await expect
+    .element(page.getByRole("dialog", { name: "Desktop Menu" }))
+    .toBeVisible()
+  await expect.element(backBtn).toHaveFocus()
+})
+
+it("stops depth-2 orphan retreat at surviving depth-1 under StrictMode and keeps MenuList ref stable across depth transitions", async () => {
+  const listRef = createRef<HTMLDivElement>()
+
+  function DepthTwoHost({
+    includeExport,
+  }: {
+    readonly includeExport: boolean
+  }) {
+    return (
+      <MenuList ref={listRef} subMode="drilldown" aria-label="Document">
+        <MenuItem>Rename</MenuItem>
+        <MenuSub id="share" label="Share">
+          <MenuSubTrigger>Share</MenuSubTrigger>
+          <MenuSubContent>
+            <MenuItem>Copy link</MenuItem>
+            {includeExport ? (
+              <MenuSub id="export" label="Export">
+                <MenuSubTrigger>Export</MenuSubTrigger>
+                <MenuSubContent>
+                  <MenuItem>Export PDF</MenuItem>
+                </MenuSubContent>
+              </MenuSub>
+            ) : null}
+          </MenuSubContent>
+        </MenuSub>
+      </MenuList>
+    )
+  }
+
+  const view = await render(
+    <StrictMode>
+      <DepthTwoHost includeExport />
+    </StrictMode>,
+  )
+  const item = (name: string) =>
+    page.getByRole("menuitem", { name, exact: true })
+
+  const initialEl = listRef.current
+  expect(initialEl).not.toBeNull()
+  expect(initialEl?.getAttribute("data-slot")).toBe("drilldown")
+
+  await item("Share").click()
+  await expect.element(item("Copy link")).toBeVisible()
+  expect(listRef.current).toBe(initialEl)
+
+  await item("Export").click()
+  await expect.element(item("Export PDF")).toBeVisible()
+  expect(listRef.current).toBe(initialEl)
+
+  // Removing depth-2 Export under StrictMode must retreat ONCE to Share (depth 1), not to root
+  await view.rerender(
+    <StrictMode>
+      <DepthTwoHost includeExport={false} />
+    </StrictMode>,
+  )
+  await expect.element(item("Copy link")).toBeVisible()
+  expect(item("Rename").query()).toBeNull()
+  expect(listRef.current).toBe(initialEl)
+
+  await page.getByRole("button", { name: "Back" }).click()
+  await expect.element(item("Rename")).toBeVisible()
+  expect(listRef.current).toBe(initialEl)
 })

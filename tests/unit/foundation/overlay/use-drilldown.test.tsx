@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, createElement } from "react"
+import { act, createElement, useState } from "react"
 import { describe, expect, it, vi } from "vitest"
 
 import { Dialog } from "@/components/ui/dialog"
@@ -89,51 +89,72 @@ describe("useDrilldown core hook", () => {
     expect(hook.current.direction).toBe("idle")
   })
 
-  it("supports custom defaultView and tracks/consumes trigger elements per pushed level", () => {
+  it("supports custom defaultView, tracks pure derived lastPoppedView across pop/popTo/reset, and guards cyclic pushes", () => {
+    const onStackChange = vi.fn()
     const hook = renderHook(useDrilldown<"home" | "level-1" | "level-2">, {
       defaultView: "home",
+      onStackChange,
     })
     expect(hook.current.stack).toEqual(["home"])
     expect(hook.current.currentView).toBe("home")
-
-    const triggerA = { id: "trigger-a" } as unknown as HTMLElement
-    const triggerB = { id: "trigger-b" } as unknown as HTMLElement
+    expect(hook.current.lastPoppedView).toBeNull()
 
     act(() => {
-      hook.current.push("level-1", triggerA)
+      hook.current.push("level-1")
     })
+    expect(hook.current.lastPoppedView).toBeNull()
     act(() => {
-      hook.current.push("level-2", triggerB)
+      hook.current.push("level-2")
     })
+    expect(hook.current.lastPoppedView).toBeNull()
+
+    // Cyclic pushes to any existing ancestor in the stack are ignored
+    const callsBeforeCyclic = onStackChange.mock.calls.length
+    act(() => {
+      hook.current.push("home")
+      hook.current.push("level-1")
+    })
+    expect(hook.current.stack).toEqual(["home", "level-1", "level-2"])
+    expect(onStackChange).toHaveBeenCalledTimes(callsBeforeCyclic)
 
     act(() => {
       hook.current.pop()
     })
-    expect(hook.current.consumeReturnFocusElement()).toBe(triggerB)
-    expect(hook.current.consumeReturnFocusElement()).toBeNull()
+    expect(hook.current.lastPoppedView).toBe("level-2")
+    // Derived state is idempotent on repeated reads
+    expect(hook.current.lastPoppedView).toBe("level-2")
 
     act(() => {
       hook.current.pop()
     })
-    expect(hook.current.consumeReturnFocusElement()).toBe(triggerA)
-    expect(hook.current.consumeReturnFocusElement()).toBeNull()
+    expect(hook.current.lastPoppedView).toBe("level-1")
+    expect(hook.current.direction).toBe("back")
 
-    // popTo(0) from depth 2 restores level-1's trigger (triggerA)
+    // Calling reset() while already at root resets direction and lastPoppedView
     act(() => {
-      hook.current.push("level-1", triggerA)
-      hook.current.push("level-2", triggerB)
+      hook.current.reset()
     })
+    expect(hook.current.direction).toBe("idle")
+    expect(hook.current.lastPoppedView).toBeNull()
+
+    // popTo(0) from depth 2 reports level-1 as lastPoppedView
+    act(() => {
+      hook.current.push("level-1")
+      hook.current.push("level-2")
+    })
+    expect(hook.current.lastPoppedView).toBeNull()
     act(() => {
       hook.current.popTo(0)
     })
-    expect(hook.current.consumeReturnFocusElement()).toBe(triggerA)
-    expect(hook.current.consumeReturnFocusElement()).toBeNull()
+    expect(hook.current.lastPoppedView).toBe("level-1")
+    expect(hook.current.direction).toBe("back")
 
     act(() => {
-      hook.current.push("level-1", triggerA)
+      hook.current.push("level-1")
       hook.current.reset()
     })
-    expect(hook.current.consumeReturnFocusElement()).toBeNull()
+    expect(hook.current.lastPoppedView).toBeNull()
+    expect(hook.current.direction).toBe("idle")
     expect(hook.current.stack).toEqual(["home"])
   })
 
@@ -328,5 +349,279 @@ describe("useDrilldown core hook", () => {
     expect(sheet.props.open).toBe(false)
     expect(drawer.props.open).toBe(false)
     expect(rawDialog.props.open).toBe(true)
+  })
+
+  it("supports registerBackGuard and requestBack vetoes while keeping pop() and popTo() unconditional", () => {
+    const hook = renderHook(useDrilldown<"root" | "a" | "b">, undefined)
+    const order: string[] = []
+    const trigger = document.createElement("button")
+    const nativeEvent = new KeyboardEvent("keydown", { key: "Escape" })
+
+    // At depth 0, requestBack returns false without invoking registered guards
+    const rootGuard = vi.fn(() => {
+      order.push("rootGuard")
+    })
+    const unregisterRootGuard = hook.current.registerBackGuard(rootGuard)
+    let result = true
+    act(() => {
+      result = hook.current.requestBack()
+    })
+    expect(result).toBe(false)
+    expect(rootGuard).not.toHaveBeenCalled()
+    unregisterRootGuard()
+
+    act(() => {
+      hook.current.push("a")
+      hook.current.push("b")
+    })
+    expect(hook.current.stack).toEqual(["root", "a", "b"])
+
+    // Multiple guards run FIFO; details.cancel() vetoes and short-circuits later guards
+    let seenDetails: {
+      reason: string
+      event: Event
+      trigger?: Element
+      isPropagationAllowed: boolean
+    } | null = null
+    const unregisterFirst = hook.current.registerBackGuard((details) => {
+      order.push("first")
+      details.allowPropagation()
+      seenDetails = {
+        reason: details.reason,
+        event: details.event,
+        trigger: details.trigger,
+        isPropagationAllowed: details.isPropagationAllowed,
+      }
+      details.cancel()
+    })
+    const secondGuard = vi.fn(() => {
+      order.push("second")
+    })
+    const unregisterSecond = hook.current.registerBackGuard(secondGuard)
+
+    act(() => {
+      result = hook.current.requestBack({
+        reason: "escape-key",
+        event: nativeEvent,
+        trigger,
+      })
+    })
+    expect(result).toBe(false)
+    expect(order).toEqual(["first"])
+    expect(secondGuard).not.toHaveBeenCalled()
+    expect(seenDetails).toEqual({
+      reason: "escape-key",
+      event: nativeEvent,
+      trigger,
+      isPropagationAllowed: true,
+    })
+    expect(hook.current.stack).toEqual(["root", "a", "b"])
+
+    // Returning false also vetoes; duplicate registrations of the same function use distinct tokens
+    unregisterFirst()
+    unregisterSecond()
+    const sharedCalls: number[] = []
+    const sharedVeto = () => {
+      sharedCalls.push(1)
+      return false
+    }
+    const unregisterA = hook.current.registerBackGuard(sharedVeto)
+    const unregisterB = hook.current.registerBackGuard(sharedVeto)
+    unregisterA()
+
+    act(() => {
+      result = hook.current.requestBack()
+    })
+    expect(result).toBe(false)
+    expect(sharedCalls).toHaveLength(1)
+    expect(hook.current.stack).toEqual(["root", "a", "b"])
+
+    // bindOverlay cancels host close FIRST and honors registered back guards
+    const hostCancel = vi.fn()
+    const hostOnOpenChange = vi.fn()
+    const bound = hook.current.bindOverlay({ onOpenChange: hostOnOpenChange })
+    act(() => {
+      bound.onOpenChange?.(false, {
+        reason: "escape-key",
+        event: nativeEvent,
+        trigger,
+        cancel: hostCancel,
+      })
+    })
+    expect(hostCancel).toHaveBeenCalledTimes(1)
+    expect(hostOnOpenChange).not.toHaveBeenCalled()
+    expect(hook.current.stack).toEqual(["root", "a", "b"])
+
+    // Programmatic pop() and popTo() bypass user back guards unconditionally
+    act(() => {
+      result = hook.current.pop()
+    })
+    expect(result).toBe(true)
+    expect(hook.current.stack).toEqual(["root", "a"])
+
+    act(() => {
+      hook.current.push("b")
+    })
+    act(() => {
+      hook.current.popTo(0)
+    })
+    expect(hook.current.stack).toEqual(["root"])
+
+    // Removing last veto allows requestBack() to pop cleanly
+    unregisterB()
+    act(() => {
+      hook.current.push("a")
+    })
+    act(() => {
+      result = hook.current.requestBack()
+    })
+    expect(result).toBe(true)
+    expect(hook.current.stack).toEqual(["root"])
+    expect(hook.current.lastPoppedView).toBe("a")
+
+    // If an earlier guard unregisters a later guard during requestBack, the later guard is skipped
+    act(() => {
+      hook.current.push("a")
+    })
+    const skippedGuard = vi.fn(() => false)
+    let unregisterLater: () => void = () => {}
+    const unregisterEarly = hook.current.registerBackGuard(() => {
+      unregisterLater()
+    })
+    unregisterLater = hook.current.registerBackGuard(skippedGuard)
+    act(() => {
+      result = hook.current.requestBack()
+    })
+    expect(result).toBe(true)
+    expect(skippedGuard).not.toHaveBeenCalled()
+    expect(hook.current.stack).toEqual(["root"])
+    unregisterEarly()
+  })
+
+  it("deduplicates observeClose across multi-branch bindOverlay calls and registers 0 observers when resetOnClose is false", () => {
+    const observers = new Set<() => void>()
+    const observeClose = vi.fn((cb: () => void) => {
+      observers.add(cb)
+    })
+    const complete = Object.assign(vi.fn(), { observeClose })
+
+    const onStackChange = vi.fn()
+    const controlled = renderHook(useDrilldown<string>, {
+      stack: ["root", "notifications"],
+      onStackChange,
+      resetOnClose: true,
+    })
+
+    // Simulate 3 <Adaptive> surface branches calling bindOverlay(overlay.root) in one render
+    controlled.current.bindOverlay({ onOpenChangeComplete: complete })
+    controlled.current.bindOverlay({ onOpenChangeComplete: complete })
+    controlled.current.bindOverlay({ onOpenChangeComplete: complete })
+
+    expect(observers.size).toBe(1)
+    act(() => {
+      for (const cb of observers) cb()
+    })
+    expect(onStackChange).toHaveBeenCalledTimes(1)
+    expect(onStackChange).toHaveBeenLastCalledWith(["root"])
+
+    // resetOnClose: false registers 0 close observers
+    const disabledObservers = new Set<() => void>()
+    const disabledObserveClose = vi.fn((cb: () => void) => {
+      disabledObservers.add(cb)
+    })
+    const disabledComplete = Object.assign(vi.fn(), {
+      observeClose: disabledObserveClose,
+    })
+    const noReset = renderHook(useDrilldown<string>, {
+      defaultView: "root",
+      resetOnClose: false,
+    })
+    noReset.current.bindOverlay({ onOpenChangeComplete: disabledComplete })
+    expect(disabledObserveClose).not.toHaveBeenCalled()
+    expect(disabledObservers.size).toBe(0)
+  })
+
+  it("handles controlled reset, ignored reset cleanup, custom stack[0], at-root reset, and controlled lastPoppedView", () => {
+    type View = "root" | "products" | "tools" | "sdk"
+    const stackChanges = vi.fn<(next: readonly View[]) => void>()
+
+    function useControlledHarness(options: {
+      readonly initialStack: readonly View[]
+      readonly acceptChanges: boolean
+    }) {
+      const [stack, setStack] = useState<readonly View[]>(options.initialStack)
+      const drilldown = useDrilldown<View>({
+        defaultView: "root",
+        stack,
+        onStackChange(next) {
+          stackChanges(next)
+          if (options.acceptChanges) {
+            setStack(next)
+          }
+        },
+      })
+      return { drilldown, setStack }
+    }
+
+    // 1. Custom stack[0] ("products") is preserved on reset() and reports direction: "idle"
+    const accepted = renderHook(useControlledHarness, {
+      initialStack: ["products", "tools", "sdk"],
+      acceptChanges: true,
+    })
+    act(() => {
+      accepted.current.drilldown.reset()
+    })
+    expect(stackChanges).toHaveBeenLastCalledWith(["products"])
+    expect(accepted.current.drilldown.stack).toEqual(["products"])
+    expect(accepted.current.drilldown.direction).toBe("idle")
+    expect(accepted.current.drilldown.lastPoppedView).toBeNull()
+
+    // 2. Pop sets direction: "back" and lastPoppedView, then reset() at root clears both
+    act(() => {
+      accepted.current.drilldown.push("tools")
+    })
+    expect(accepted.current.drilldown.stack).toEqual(["products", "tools"])
+    expect(accepted.current.drilldown.direction).toBe("forward")
+    expect(accepted.current.drilldown.lastPoppedView).toBeNull()
+
+    // Cyclic push is ignored in controlled mode too
+    const callsBeforeCyclic = stackChanges.mock.calls.length
+    act(() => {
+      accepted.current.drilldown.push("products")
+    })
+    expect(stackChanges).toHaveBeenCalledTimes(callsBeforeCyclic)
+
+    act(() => {
+      accepted.current.drilldown.pop()
+    })
+    expect(accepted.current.drilldown.stack).toEqual(["products"])
+    expect(accepted.current.drilldown.direction).toBe("back")
+    expect(accepted.current.drilldown.lastPoppedView).toBe("tools")
+
+    const callsBeforeAtRootReset = stackChanges.mock.calls.length
+    act(() => {
+      accepted.current.drilldown.reset()
+    })
+    expect(stackChanges).toHaveBeenCalledTimes(callsBeforeAtRootReset)
+    expect(accepted.current.drilldown.direction).toBe("idle")
+    expect(accepted.current.drilldown.lastPoppedView).toBeNull()
+
+    // 3. Ignored controlled reset() clears pendingControlledReset after commit so a later pop is "back"
+    const ignored = renderHook(useControlledHarness, {
+      initialStack: ["root", "products"],
+      acceptChanges: false,
+    })
+    act(() => {
+      ignored.current.drilldown.reset()
+    })
+    expect(ignored.current.drilldown.stack).toEqual(["root", "products"])
+
+    // Later external pop to ["root"] MUST classify as "back" with lastPoppedView: "products", not "idle"
+    act(() => {
+      ignored.current.setStack(["root"])
+    })
+    expect(ignored.current.drilldown.stack).toEqual(["root"])
+    expect(ignored.current.drilldown.direction).toBe("back")
+    expect(ignored.current.drilldown.lastPoppedView).toBe("products")
   })
 })

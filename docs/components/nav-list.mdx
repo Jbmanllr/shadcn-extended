@@ -192,13 +192,13 @@ Reads the enclosing `<NavList>` context (`NavListContextValue`), or returns `nul
 
 ## Accessibility & Keyboard Interactions
 
-| Key / Interaction        | Behavior                                                                                                                                          |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Desktop `NavigationMenu` | Outside `<NavList>`, `<NavSection>` and `<NavLink>` delegate directly to stock Base UI `NavigationMenuItem`/`Trigger`/`Content`/`Link` semantics. |
-| `mode="accordion"`       | Uses stock Base UI `Accordion` triggers and panels (`Space`/`Enter` toggles sections; supports controlled/uncontrolled `value` and `multiple`).   |
-| `mode="drilldown"`       | Pushes nested `<NavSection>` views onto `<Drilldown>` with sticky Back headers, focus restoration, and level-by-level `Escape` via `bindOverlay`. |
-| `mode="nested-drawer"`   | Opens nested `<NavSection>` panels as stacked Base UI `Drawer` layers with native `--nested-drawers` depth animations.                            |
-| Active Route & Touch     | `active` sets `aria-current="page"` and `data-active`; links and section triggers enforce `min-h-11` coarse-pointer targets and RTL chevrons.     |
+| Key / Interaction        | Behavior                                                                                                                                                   |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Desktop `NavigationMenu` | Outside `<NavList>`, `<NavSection>` and `<NavLink>` delegate directly to stock Base UI `NavigationMenuItem`/`Trigger`/`Content`/`Link` semantics.          |
+| `mode="accordion"`       | Uses stock Base UI `Accordion` triggers and panels (`Space`/`Enter` toggles sections; supports controlled/uncontrolled `value` and `multiple`).            |
+| `mode="drilldown"`       | Pushes nested `<NavSection>` views onto `<Drilldown>` with surface-neutral Back headers, focus restoration, and level-by-level `Escape` via `bindOverlay`. |
+| `mode="nested-drawer"`   | Opens nested `<NavSection>` panels as stacked Base UI `Drawer` layers with native `--nested-drawers` depth animations.                                     |
+| Active Route & Touch     | `active` sets `aria-current="page"` and `data-active`; links and section triggers enforce `min-h-11` coarse-pointer targets and RTL chevrons.              |
 
 ## Source
 

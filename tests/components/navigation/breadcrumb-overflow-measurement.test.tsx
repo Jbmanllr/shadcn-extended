@@ -1,6 +1,13 @@
 import { BrowseAncestors } from "../../../apps/docs/src/recipes/navigation/browse-ancestors"
 import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
-import { createRef, type ComponentProps, type ReactNode } from "react"
+import {
+  cloneElement,
+  createRef,
+  isValidElement,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react"
 import { Link, MemoryRouter, useLocation } from "react-router"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { page, userEvent } from "vitest/browser"
@@ -8,6 +15,7 @@ import { render } from "vitest-browser-react"
 
 import {
   Breadcrumb,
+  BreadcrumbEllipsis,
   BreadcrumbItem,
   BreadcrumbLink,
   BreadcrumbPage,
@@ -26,13 +34,21 @@ import {
 import { NavList } from "@/components/ui/shadcn-extended/nav-list"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 import {
+  BarRetractionLockContext,
+  createBarRetractionLockController,
+} from "@/lib/bar-retraction-lock-context"
+import {
   nextFrames,
   tapOverflowTrigger,
   pressTab,
   withHydratedRoot,
 } from "../../setup/browser-helpers"
 import { checkOverflow } from "../../setup/overflow-budget"
-import { trackOverflowReads, unmeasured } from "../../setup/overflow-reads"
+import {
+  overflowProbes,
+  trackOverflowReads,
+  unmeasured,
+} from "../../setup/overflow-reads"
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -57,7 +73,9 @@ function Trail({
   width?: number
   root?: number | string
   names?: string[]
-  links?: ComponentProps<typeof BreadcrumbLink>[]
+  links?: (ComponentProps<typeof BreadcrumbLink> & {
+    "data-adaptive-focus"?: string
+  })[]
   extra?: ReactNode
 }) {
   return (
@@ -239,7 +257,7 @@ describe("Breadcrumb overflow measurement", () => {
     const { rerender } = await render(<Local />)
     await nextFrames()
     const list = row()
-    const probes = Array.from(list.querySelector("[inert]")!.children).slice(2)
+    const probes = overflowProbes(list).entries
     expect(visible()).toEqual(["Home", "…", "API", "Settings"])
     expect(
       page.getByRole("button", { name: "Autres dossiers" }).element()
@@ -712,7 +730,7 @@ describe("Breadcrumb overflow measurement with Adaptive", () => {
     const { rerender } = await render(<BrowseAncestors />)
     await nextFrames()
     const list = row()
-    const boxes = Array.from(list.querySelector("[inert]")!.children).slice(2)
+    const boxes = overflowProbes(list).entries
     async function invalidation(
       phase: "visible" | "hidden" | "global",
       changed: Element[],
@@ -1092,7 +1110,7 @@ it.each(["element", "function"])(
       await nextFrames()
       checkOverflow("Breadcrumb", kind + " hidden renderer", {
         ...reads.counts(row()),
-        affectedBoxes: new Set([row().querySelector("[inert]")!.children[2]]),
+        affectedBoxes: new Set([overflowProbes(row()).entries[0]]),
         affectedStyles: new Set(),
       })
       expect(visible()).toEqual(["Projects", "Settings"])
@@ -1227,4 +1245,547 @@ it("keeps a hidden router single through a sibling edit and vetoed restoration",
     .element(page.getByRole("link", { name: "Projects" }))
     .toHaveFocus()
   expect(document.querySelectorAll("#projects")).toHaveLength(1)
+})
+
+it("keeps consumer BreadcrumbItem ref stable on router links across sibling edits", async () => {
+  const attached = vi.fn()
+  const renderTrail = (sibling: string) => (
+    <MemoryRouter>
+      <Breadcrumb>
+        <BreadcrumbOverflowList
+          style={{ width: 500, columnGap: 0 }}
+          separator={<Divider />}
+        >
+          <BreadcrumbItem ref={attached}>
+            <BreadcrumbLink
+              render={<Link to="/" style={{ paddingInline: 5 }} />}
+            >
+              Root
+            </BreadcrumbLink>
+          </BreadcrumbItem>
+          <BreadcrumbItem style={{ width: 160 }}>
+            <BreadcrumbLink href="/projects">{sibling}</BreadcrumbLink>
+          </BreadcrumbItem>
+          <BreadcrumbItem style={{ width: 80 }}>
+            <BreadcrumbPage>Settings</BreadcrumbPage>
+          </BreadcrumbItem>
+        </BreadcrumbOverflowList>
+      </Breadcrumb>
+    </MemoryRouter>
+  )
+  const { rerender } = await render(renderTrail("Projects"))
+  await nextFrames()
+  expect(visible()).toEqual(["Root", "Projects", "Settings"])
+  attached.mockClear()
+  await rerender(renderTrail("Projects 2"))
+  await nextFrames()
+  expect(visible()).toEqual(["Root", "Projects 2", "Settings"])
+  expect(attached).not.toHaveBeenCalled()
+})
+
+it("measures max-content triggers for text labels and default BreadcrumbEllipsis, while scrolling for opaque custom triggers", async () => {
+  const { rerender } = await render(
+    <Trail width={280} triggerWidth="max-content" triggerIcon="Folders" />,
+  )
+  await nextFrames()
+  expect(getComputedStyle(row()).overflowX).not.toBe("auto")
+  expect(button().element().textContent).toBe("Folders")
+  expect(row().scrollWidth).toBeLessThanOrEqual(row().clientWidth)
+  expect(button().element().closest("li")?.getAttribute("data-slot")).toBe(
+    "breadcrumb-item",
+  )
+
+  await rerender(<Trail width={236} triggerWidth="max-content" />)
+  await nextFrames()
+  expect(getComputedStyle(row()).overflowX).not.toBe("auto")
+  expect(visible()).toEqual(["Home", "…", "Settings"])
+  expect(
+    row().querySelector("button [data-slot=breadcrumb-ellipsis]"),
+  ).not.toBeNull()
+  expect(row().scrollWidth).toBeLessThanOrEqual(row().clientWidth)
+
+  await rerender(
+    <Trail
+      width={236}
+      triggerWidth="max-content"
+      triggerIcon={<BreadcrumbEllipsis className="w-auto px-2" />}
+    />,
+  )
+  await nextFrames()
+  expect(getComputedStyle(row()).overflowX).not.toBe("auto")
+  expect(row().scrollWidth).toBeLessThanOrEqual(row().clientWidth)
+
+  function CustomTriggerIcon() {
+    return <span>More</span>
+  }
+  await rerender(
+    <Trail
+      width={236}
+      triggerWidth="max-content"
+      triggerIcon={<CustomTriggerIcon />}
+    />,
+  )
+  await nextFrames()
+  expect(getComputedStyle(row()).overflowX).toBe("auto")
+  expect(visible()).toEqual([...path, "Settings"])
+
+  await rerender(
+    <Trail width={236} triggerWidth={56} triggerIcon={<CustomTriggerIcon />} />,
+  )
+  await nextFrames()
+  expect(getComputedStyle(row()).overflowX).not.toBe("auto")
+  expect(visible()).toEqual(["…", "Settings"])
+})
+
+it("measures BreadcrumbLink labels with intrinsic svg icons cleanly and rejects custom component icons", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined)
+  const { rerender } = await render(
+    <MemoryRouter>
+      <Breadcrumb>
+        <BreadcrumbOverflowList
+          style={{ width: 220, columnGap: 5 }}
+          separator={<Divider />}
+        >
+          <BreadcrumbItem>
+            <BreadcrumbLink
+              href="#home"
+              className="inline-flex items-center gap-1"
+            >
+              <svg width={14} height={14} aria-hidden="true" />
+              Home
+            </BreadcrumbLink>
+          </BreadcrumbItem>
+          <BreadcrumbItem>
+            <BreadcrumbLink
+              className="inline-flex items-center gap-1"
+              render={<Link to="/projects" />}
+            >
+              <svg id="proj-icon" width={14} height={14} aria-hidden="true" />
+              Projects
+            </BreadcrumbLink>
+          </BreadcrumbItem>
+          <BreadcrumbItem>
+            <BreadcrumbLink href="#atlas">Atlas</BreadcrumbLink>
+          </BreadcrumbItem>
+          <BreadcrumbItem>
+            <BreadcrumbPage>Settings</BreadcrumbPage>
+          </BreadcrumbItem>
+        </BreadcrumbOverflowList>
+      </Breadcrumb>
+    </MemoryRouter>,
+  )
+  await nextFrames()
+  expect(getComputedStyle(row()).overflowX).not.toBe("auto")
+  expect(warn).not.toHaveBeenCalled()
+  expect(row().scrollWidth).toBeLessThanOrEqual(row().clientWidth)
+  expect(document.querySelectorAll("#proj-icon").length).toBeLessThanOrEqual(1)
+
+  function CustomIcon() {
+    return <svg width={14} height={14} aria-hidden="true" />
+  }
+  await rerender(
+    <MemoryRouter>
+      <Breadcrumb>
+        <BreadcrumbOverflowList
+          style={{ width: 220, columnGap: 5 }}
+          separator={<Divider />}
+        >
+          <BreadcrumbItem>
+            <BreadcrumbLink href="#home">
+              <CustomIcon aria-hidden />
+              Home
+            </BreadcrumbLink>
+          </BreadcrumbItem>
+          <BreadcrumbItem>
+            <BreadcrumbPage>Settings</BreadcrumbPage>
+          </BreadcrumbItem>
+        </BreadcrumbOverflowList>
+      </Breadcrumb>
+    </MemoryRouter>,
+  )
+  await nextFrames()
+  expect(getComputedStyle(row()).overflowX).toBe("auto")
+  expect(warn).toHaveBeenCalledOnce()
+})
+
+it("applies touch-safe NavList styles and closes on activation for controlled overflow panels without overlay", async () => {
+  const closed = vi.fn()
+  const navigate = vi.fn()
+  function ControlledCustomPanel({ keepMounted = false }) {
+    const [open, setOpen] = useState(false)
+    return (
+      <MemoryRouter>
+        <Trail
+          width={336}
+          open={open}
+          onOpenChange={(next) => {
+            if (!next) closed()
+            setOpen(next)
+          }}
+          links={[
+            {},
+            { onClick: (event) => event.preventDefault() },
+            {
+              href: undefined,
+              render: <Link to="/atlas" />,
+              onClick: navigate,
+            },
+          ]}
+          overflow={({ items, trigger }) => (
+            <>
+              {isValidElement<ComponentProps<"button">>(trigger)
+                ? cloneElement(trigger, {
+                    onClick: () => setOpen((value) => !value),
+                  })
+                : trigger}
+              {open || keepMounted ? (
+                <div role="dialog" aria-label="Custom ancestors">
+                  <NavList aria-label="Custom ancestors">{items}</NavList>
+                </div>
+              ) : null}
+            </>
+          )}
+        />
+      </MemoryRouter>
+    )
+  }
+  const { rerender } = await render(<ControlledCustomPanel />)
+  await nextFrames()
+  await button().click()
+  const panel = page.getByRole("dialog", { name: "Custom ancestors" })
+  await expect.element(panel).toBeVisible()
+  const atlas = panel.getByRole("link", { name: "Atlas" })
+  expect(atlas.element().getBoundingClientRect().height).toBeGreaterThanOrEqual(
+    44,
+  )
+  await panel.getByRole("link", { name: "Projects" }).click()
+  expect(closed).not.toHaveBeenCalled()
+  await expect.element(panel).toBeVisible()
+  await atlas.click()
+  expect(navigate).toHaveBeenCalledOnce()
+  expect(closed).toHaveBeenCalledOnce()
+  await expect.element(panel).not.toBeInTheDocument()
+
+  // Clicking an item while already closed (e.g. during a custom exit animation)
+  // must not fire a spurious onOpenChange(false).
+  await rerender(<ControlledCustomPanel keepMounted />)
+  await expect.element(panel).toBeVisible()
+  await panel.getByRole("link", { name: "Atlas" }).click()
+  expect(closed).toHaveBeenCalledOnce()
+})
+
+it("preserves disambiguated and explicit-undefined data-adaptive-focus in DropdownMenu items", async () => {
+  await render(
+    <Trail
+      width={136}
+      links={[
+        { href: "#0", "data-adaptive-focus": "dup" },
+        { href: "#1", "data-adaptive-focus": "dup" },
+        { href: "#2", "data-adaptive-focus": undefined },
+        { href: "#3" },
+      ]}
+    />,
+  )
+  await nextFrames()
+  await button().click()
+  await expect.element(item("Home")).toBeVisible()
+  expect(
+    Array.from(document.querySelectorAll("[role=menuitem]"), (node) =>
+      node.getAttribute("data-adaptive-focus"),
+    ),
+  ).toEqual(["dup", "dup#2", '["#2"]', '["#3"]'])
+  item("Projects").element().focus()
+  await resize(480)
+  await expect
+    .element(page.getByRole("link", { name: "Projects" }))
+    .toHaveFocus()
+})
+
+it("disambiguates duplicate href and function-form router links across menu rendering and mutations without key errors", async () => {
+  const errors = vi.spyOn(console, "error")
+  const build = (flipped = false) => (
+    <MemoryRouter>
+      <Breadcrumb>
+        <BreadcrumbOverflowList
+          style={{ width: 136, columnGap: 5 }}
+          separator={<Divider />}
+        >
+          <BreadcrumbItem style={{ width: 80 }}>
+            <BreadcrumbLink href="#">
+              {flipped ? "Start" : "Root"}
+            </BreadcrumbLink>
+          </BreadcrumbItem>
+          <BreadcrumbItem style={{ width: 80 }}>
+            <BreadcrumbLink href="#">Team</BreadcrumbLink>
+          </BreadcrumbItem>
+          <BreadcrumbItem style={{ width: 80 }}>
+            <BreadcrumbLink
+              render={(props) => <Link {...props} to="/projects" />}
+            >
+              Projects
+            </BreadcrumbLink>
+          </BreadcrumbItem>
+          <BreadcrumbItem style={{ width: 80 }}>
+            <BreadcrumbLink render={(props) => <Link {...props} to="/api" />}>
+              API
+            </BreadcrumbLink>
+          </BreadcrumbItem>
+          <BreadcrumbItem style={{ width: 80 }}>
+            <BreadcrumbPage>Settings</BreadcrumbPage>
+          </BreadcrumbItem>
+        </BreadcrumbOverflowList>
+      </Breadcrumb>
+    </MemoryRouter>
+  )
+  const { rerender } = await render(build())
+  await nextFrames()
+  await button().click()
+  await expect.element(item("Root")).toBeVisible()
+  expect(
+    Array.from(
+      document.querySelectorAll("[role=menuitem]"),
+      (node) => node.textContent,
+    ),
+  ).toEqual(["Root", "Team", "Projects", "API"])
+  await userEvent.keyboard("{Escape}")
+  await expect.element(item("Root")).not.toBeInTheDocument()
+  await rerender(build(true))
+  await resize(500)
+  expect(visible()).toEqual(["Start", "Team", "Projects", "API", "Settings"])
+  expect(errors).not.toHaveBeenCalled()
+})
+
+it("hands displaced focus to a closed trigger and restores only an uninterrupted visit", async () => {
+  await render(
+    <>
+      <Trail
+        links={[
+          {},
+          {},
+          { href: "#shared", "data-adaptive-focus": "first" },
+          { href: "#shared", "data-adaptive-focus": "second" },
+        ]}
+      />
+      <input aria-label="Search" />
+    </>,
+  )
+  await nextFrames()
+  const api = page.getByRole("link", { name: "API", exact: true })
+  api.element().focus()
+  await resize(236)
+  expect(document.activeElement).toBe(button().element())
+  await expect.element(button()).toHaveAttribute("aria-expanded", "false")
+  await resize(136)
+  await resize(336)
+  expect(document.activeElement).toBe(api.element())
+  await resize(236)
+  expect(document.activeElement).toBe(button().element())
+  page.getByRole("textbox").element().focus()
+  button().element().focus()
+  await resize(336)
+  expect(document.activeElement).toBe(button().element())
+  page.getByRole("textbox").element().focus()
+  await resize(480)
+  await expect.element(page.getByRole("textbox")).toHaveFocus()
+})
+
+it("retains a surviving focus on widen and waits for a vetoed close with a single Retraction Lock", async () => {
+  const lock = createBarRetractionLockController()
+  const transition = vi.fn()
+  lock.subscribe(() => transition(lock.isLocked()))
+  let veto = true
+  const close = vi.fn()
+  const complete = vi.fn()
+  const ref = createRef<HTMLAnchorElement>()
+  const { unmount } = await render(
+    <BarRetractionLockContext value={lock}>
+      <Trail
+        width={136}
+        links={[{}, {}, { id: "atlas", ref }]}
+        onOpenChange={(open, details) => {
+          if (!open) {
+            close()
+            if (veto) details.cancel()
+          }
+        }}
+        onOpenChangeComplete={complete}
+      />
+    </BarRetractionLockContext>,
+  )
+  await nextFrames()
+  button().element().focus()
+  await userEvent.keyboard("{ArrowDown}")
+  await expect.element(item("Home")).toHaveFocus()
+  await userEvent.keyboard("{ArrowDown}")
+  await expect.element(item("Projects")).toHaveFocus()
+  await userEvent.keyboard("{ArrowDown}")
+  await expect.element(item("Atlas")).toHaveFocus()
+  expect(lock.isLocked()).toBe(true)
+  const focused = ref.current
+  await resize(336)
+  expect(document.activeElement).toBe(focused)
+  expect(visible()).toEqual(["Home", "…", "API", "Settings"])
+  expect(close).not.toHaveBeenCalled()
+  await resize(436)
+  expect(close).toHaveBeenCalledOnce()
+  expect(document.activeElement).toBe(focused)
+  expect(visible()).toEqual(["Home", "…", "API", "Settings"])
+  expect(lock.isLocked()).toBe(true)
+  expect(document.querySelectorAll("#atlas")).toHaveLength(1)
+  veto = false
+  await userEvent.keyboard("{Escape}")
+  await expect.element(page.getByRole("link", { name: "Atlas" })).toHaveFocus()
+  expect(ref.current).toBe(document.activeElement)
+  expect(document.querySelectorAll("#atlas")).toHaveLength(1)
+  expect(complete.mock.calls.filter(([open]) => !open)).toHaveLength(1)
+  await unmount()
+  expect(transition.mock.calls).toEqual([[true], [false]])
+})
+
+it("falls back to the first hidden entry when a pointer-opened controlled close removes the last trigger", async () => {
+  const requests = vi.fn()
+  const { rerender } = await render(
+    <Trail width={336} open={false} onOpenChange={requests} />,
+  )
+  await nextFrames()
+  await button().click()
+  await expect.poll(() => requests.mock.calls[0]?.[0]).toBe(true)
+  await rerender(<Trail width={336} open onOpenChange={requests} />)
+  await expect.element(item("Projects")).toBeVisible()
+  await resize(480)
+  expect(requests.mock.calls.map(([open]) => open)).toEqual([true, false])
+  expect(visible()).toEqual(["Home", "…", "API", "Settings"])
+  await expect.element(item("Atlas")).toBeVisible()
+  await rerender(<Trail width={480} open={false} onOpenChange={requests} />)
+  await expect
+    .element(page.getByRole("link", { name: "Projects" }))
+    .toHaveFocus()
+  expect(visible()).toEqual([...path, "Settings"])
+})
+
+it("binds a supplied session to a touch-opened dropdown and completes it once on redistribution", async () => {
+  const complete = vi.fn()
+  function Bound() {
+    const overlay = useAdaptiveOverlay({
+      nativeSurface: "dropdown",
+      onOpenChangeComplete: complete,
+    })
+    return (
+      <Trail
+        width={336}
+        overlay={overlay}
+        overflow={({ dropdown }) => dropdown}
+      />
+    )
+  }
+  await render(<Bound />)
+  await nextFrames()
+  await tapOverflowTrigger(button().element())
+  await expect.element(item("Atlas")).toBeVisible()
+  item("Atlas").element().focus()
+  await resize(436)
+  await expect.element(page.getByRole("link", { name: "Atlas" })).toHaveFocus()
+  expect(complete.mock.calls.filter(([open]) => !open)).toHaveLength(1)
+})
+
+it("exposes a decorated trigger preserving aria-label inside a BreadcrumbItem slot", async () => {
+  await render(
+    <Trail
+      width={336}
+      triggerLabel="Parents"
+      triggerIcon="+"
+      overflow={({ trigger }) =>
+        isValidElement<ComponentProps<"button">>(trigger)
+          ? cloneElement(trigger, { title: "Host trigger" })
+          : trigger
+      }
+    />,
+  )
+  await nextFrames()
+  const triggerEl = row().querySelector("button")
+  expect(triggerEl?.ariaLabel).toBe("Parents")
+  expect(row().querySelector("[title='Host trigger']")?.textContent).toBe("+")
+  expect(triggerEl?.closest("li")?.getAttribute("data-slot")).toBe(
+    "breadcrumb-item",
+  )
+})
+
+it("keeps the original focus destination through further growth during a controlled exit", async () => {
+  const requests = vi.fn()
+  const { rerender } = await render(
+    <Trail width={136} open={false} onOpenChange={requests} />,
+  )
+  await nextFrames()
+  button().element().focus()
+  await userEvent.keyboard("{Enter}")
+  await rerender(<Trail width={136} open onOpenChange={requests} />)
+  await expect.element(item("Home")).toHaveFocus()
+  await userEvent.keyboard("{ArrowDown}")
+  await expect.element(item("Projects")).toHaveFocus()
+  await userEvent.keyboard("{ArrowDown}")
+  await expect.element(item("Atlas")).toHaveFocus()
+  await resize(436)
+  expect(requests.mock.calls.map(([open]) => open)).toEqual([true, false])
+  await rerender(<Trail width={436} open={false} onOpenChange={requests} />)
+  await resize(480)
+  await expect.element(page.getByRole("link", { name: "Atlas" })).toBeVisible()
+  expect(document.activeElement).toBe(
+    page.getByRole("link", { name: "Atlas" }).element(),
+  )
+})
+
+it("refreshes the inherited gap and the custom button width independently", async () => {
+  const reads = trackOverflowReads()
+  const renderList = (triggerWidth: number | string) => (
+    <Trail
+      triggerWidth={triggerWidth}
+      className="gap-[5px]"
+      style={{ width: 236 }}
+    />
+  )
+  const { rerender } = await render(renderList(36))
+  await nextFrames()
+  const list = row()
+  expect(visible()).toEqual(["Home", "…", "Settings"])
+  expect(button().element().getBoundingClientRect().width).toBe(36)
+  reads.reset()
+  list.style.columnGap = "6px"
+  await nextFrames()
+  const spacing = reads.counts(list)
+  checkOverflow("Breadcrumb", "gap", {
+    ...spacing,
+    spacingChanged: true,
+    affectedBoxes: new Set(),
+    affectedStyles: new Set([list]),
+  })
+  expect(spacing.spacing).toBe(1)
+  expect(spacing.styles.get(list)).toBe(1)
+  expect(spacing.boxes.size).toBe(0)
+  expect(visible()).toEqual(["…", "Settings"])
+  reads.reset()
+  await rerender(renderList("32px"))
+  await nextFrames()
+  const sizing = reads.counts(list)
+  checkOverflow("Breadcrumb", "trigger width", {
+    ...sizing,
+    affectedBoxes: new Set([overflowProbes(list).trigger]),
+    affectedStyles: new Set(),
+  })
+  expect(sizing.boxes.size).toBe(1)
+  expect(visible()).toEqual(["Home", "…", "Settings"])
+  expect(button().element().getBoundingClientRect().width).toBe(32)
+})
+
+it("does not acquire a Retraction Lock without a live panel", async () => {
+  const lock = createBarRetractionLockController()
+  const transition = vi.fn()
+  lock.subscribe(transition)
+  await render(
+    <BarRetractionLockContext value={lock}>
+      <Trail width={480} open />
+    </BarRetractionLockContext>,
+  )
+  await nextFrames()
+  expect(visible()).toEqual([...path, "Settings"])
+  expect(transition).not.toHaveBeenCalled()
 })

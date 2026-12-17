@@ -5,7 +5,8 @@ import * as engine from "@/lib/responsive-engine"
 import { checkOverflow } from "../../setup/overflow-budget"
 import {
   createOverflowMeasurement,
-  fitOverflow,
+  SCROLLABLE_OVERFLOW,
+  type OverflowLayout,
 } from "@/lib/overflow-measurement"
 
 function* suffix(count: number) {
@@ -14,41 +15,204 @@ function* suffix(count: number) {
   }
 }
 
+function createMeasurementHarness(columnGap = "2px") {
+  const observed = new Map<Element, ResizeObserverOptions | undefined>()
+  let resize: ((entries: ResizeObserverEntry[]) => void) | undefined
+  class Observer {
+    constructor(callback: ResizeObserverCallback) {
+      resize = (entries) => callback(entries, this)
+    }
+    observe(target: Element, options?: ResizeObserverOptions) {
+      observed.set(target, options)
+    }
+    unobserve(target: Element) {
+      observed.delete(target)
+    }
+    disconnect() {
+      observed.clear()
+    }
+  }
+  let gapStyle = columnGap
+  vi.stubGlobal("ResizeObserver", Observer)
+  vi.stubGlobal("getComputedStyle", () => ({ columnGap: gapStyle }))
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const deliver = (
+    target: Element,
+    inlineSize: number,
+  ): ResizeObserverEntry => ({
+    target,
+    get contentBoxSize() {
+      return [{ inlineSize, blockSize: 1 }]
+    },
+    borderBoxSize: [{ inlineSize, blockSize: 1 }],
+    devicePixelContentBoxSize: [],
+    get contentRect(): DOMRectReadOnly {
+      throw new Error("Use the reported inline size")
+    },
+  })
+  return {
+    observed,
+    deliver,
+    resize: (entries: ResizeObserverEntry[]) => resize!(entries),
+    setColumnGap: (value: string) => {
+      gapStyle = value
+    },
+  }
+}
+
 describe("Core overflow measurement", () => {
   it("tries the entire row before reserving a trigger, including fractional gaps", () => {
-    const fit = (inlineSize: number) =>
-      fitOverflow({
-        inlineSize,
-        entries: [50.25, 40, 30],
-        gap: 2.5,
-        trigger: 20,
-        policy: suffix,
-      })
+    const harness = createMeasurementHarness("2.5px")
+    const row = {} as Element
+    const gapProbe = {} as Element
+    const trigger = {} as Element
+    const entryWidths = [50.25, 40, 30]
+    const entries = entryWidths.map(() => ({}) as Element)
+    let latest: OverflowLayout = SCROLLABLE_OVERFLOW
+    const list = createOverflowMeasurement(row, (layout) => {
+      latest = layout
+    })
+    list.update({ entries, trigger, gapProbe, policy: suffix })
+    harness.resize([
+      harness.deliver(gapProbe, 2.5),
+      harness.deliver(trigger, 20),
+      ...entries.map((entry, index) =>
+        harness.deliver(entry, entryWidths[index]),
+      ),
+    ])
+    const fit = (inlineSize: number) => {
+      harness.resize([harness.deliver(row, inlineSize)])
+      return latest
+    }
     expect(fit(125.25)).toEqual({ start: 0, end: 0, scrollable: false })
     expect(fit(125)).toEqual({ start: 2, end: 3, scrollable: false })
     expect(fit(115)).toEqual({ start: 1, end: 3, scrollable: false })
     expect(fit(20)).toEqual({ start: 0, end: 3, scrollable: false })
     expect(fit(19.75)).toEqual({ start: 0, end: 0, scrollable: true })
+    list.disconnect()
   })
   it("counts a separator and two gaps at each retained boundary", () => {
-    const fit = (inlineSize: number) =>
-      fitOverflow({
-        inlineSize,
-        entries: [30, 40, 50, 60],
-        gap: 2.5,
-        separator: 5,
-        trigger: 20,
-        policy: () => [
-          { start: 1, end: 2 },
-          { start: 1, end: 3 },
-          { start: 0, end: 3 },
-        ],
-      })
+    const harness = createMeasurementHarness("2.5px")
+    const row = {} as Element
+    const gapProbe = {} as Element
+    const trigger = {} as Element
+    const separator = {} as Element
+    const entryWidths = [30, 40, 50, 60]
+    const entries = entryWidths.map(() => ({}) as Element)
+    let latest: OverflowLayout = SCROLLABLE_OVERFLOW
+    const list = createOverflowMeasurement(row, (layout) => {
+      latest = layout
+    })
+    list.update({
+      entries,
+      trigger,
+      separator: { element: separator, box: "border-box" },
+      gapProbe,
+      policy: () => [
+        { start: 1, end: 2 },
+        { start: 1, end: 3 },
+        { start: 0, end: 3 },
+      ],
+    })
+    harness.resize([
+      harness.deliver(gapProbe, 2.5),
+      harness.deliver(trigger, 20),
+      harness.deliver(separator, 5),
+      ...entries.map((entry, index) =>
+        harness.deliver(entry, entryWidths[index]),
+      ),
+    ])
+    const fit = (inlineSize: number) => {
+      harness.resize([harness.deliver(row, inlineSize)])
+      return latest
+    }
     expect(fit(210)).toEqual({ start: 0, end: 0, scrollable: false })
     expect(fit(209.75)).toEqual({ start: 1, end: 2, scrollable: false })
     expect(fit(189.75)).toEqual({ start: 1, end: 3, scrollable: false })
     expect(fit(129.75)).toEqual({ start: 0, end: 3, scrollable: false })
     expect(fit(89.75)).toEqual({ start: 0, end: 0, scrollable: true })
+    list.disconnect()
+  })
+  it("observes separator with its requested box option and defers remounted trigger or separator until delivery", () => {
+    const harness = createMeasurementHarness("2px")
+    const row = {} as Element
+    const gapProbe = {} as Element
+    const trigger = {} as Element
+    const separator = {} as Element
+    const entries = [{} as Element, {} as Element]
+    const change = vi.fn()
+    const list = createOverflowMeasurement(row, change)
+    list.update({
+      entries,
+      trigger,
+      separator: { element: separator, box: "border-box" },
+      gapProbe,
+      policy: suffix,
+    })
+    expect(harness.observed.get(separator)).toEqual({ box: "border-box" })
+    expect(harness.observed.get(trigger)).toBeUndefined()
+
+    harness.resize([
+      harness.deliver(row, 120),
+      harness.deliver(gapProbe, 2),
+      harness.deliver(trigger, 20),
+      harness.deliver(separator, 6),
+      harness.deliver(entries[0], 40),
+      harness.deliver(entries[1], 40),
+    ])
+    expect(change).toHaveBeenCalledTimes(1)
+    expect(change).toHaveBeenLastCalledWith({
+      start: 0,
+      end: 0,
+      scrollable: false,
+    })
+
+    // Remount trigger while entries remain cached: no spurious SCROLLABLE_OVERFLOW before delivery.
+    const nextTrigger = {} as Element
+    list.update({
+      entries,
+      trigger: nextTrigger,
+      separator: { element: separator, box: "border-box" },
+      gapProbe,
+      policy: suffix,
+    })
+    expect(change).toHaveBeenCalledTimes(1)
+    harness.resize([harness.deliver(nextTrigger, 20)])
+    expect(change).toHaveBeenCalledTimes(1)
+
+    // Remount separator while entries remain cached: also waits for observer delivery.
+    const nextSeparator = {} as Element
+    list.update({
+      entries,
+      trigger: nextTrigger,
+      separator: { element: nextSeparator, box: "border-box" },
+      gapProbe,
+      policy: suffix,
+    })
+    expect(harness.observed.get(nextSeparator)).toEqual({ box: "border-box" })
+    expect(change).toHaveBeenCalledTimes(1)
+    harness.resize([harness.deliver(nextSeparator, 6)])
+    expect(change).toHaveBeenCalledTimes(1)
+
+    // A delivered 0 width on the trigger still falls back to SCROLLABLE_OVERFLOW.
+    harness.resize([harness.deliver(nextTrigger, 0)])
+    expect(change).toHaveBeenCalledTimes(2)
+    expect(change).toHaveBeenLastCalledWith(SCROLLABLE_OVERFLOW)
+
+    // Recover with positive trigger width, then switch columnGap to a percentage (gap = NaN).
+    harness.resize([harness.deliver(nextTrigger, 20)])
+    expect(change).toHaveBeenLastCalledWith({
+      start: 0,
+      end: 0,
+      scrollable: false,
+    })
+    harness.setColumnGap("5%")
+    harness.resize([harness.deliver(gapProbe, 10)])
+    expect(change).toHaveBeenLastCalledWith(SCROLLABLE_OVERFLOW)
+
+    list.disconnect()
   })
   it("uses the reported allocation without rebuilding configuration or subscribing per entry", () => {
     const row = {} as Element

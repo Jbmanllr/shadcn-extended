@@ -3,6 +3,7 @@
 import {
   createContext,
   useCallback,
+  useEffect,
   useMemo,
   useRef,
   type ComponentProps,
@@ -23,6 +24,8 @@ import {
 } from "@/lib/react-utils"
 
 interface DrilldownInternalContextValue {
+  readonly push: (view: string) => void
+  readonly registerView: () => void
   readonly registerBackButton: (node: HTMLButtonElement | null) => () => void
   readonly registerViewElement: (node: HTMLDivElement | null) => () => void
 }
@@ -35,6 +38,8 @@ const DRILLDOWN_FORWARD_OFFSET_PX = 24
 const DRILLDOWN_BACK_OFFSET_PX = 14
 const DRILLDOWN_BACK_SCALE = 0.98
 const DRILLDOWN_POINTER_FOCUS_ATTR = "data-drilldown-pointer-focus"
+const DRILLDOWN_INACTIVE_ANCESTOR_SELECTOR =
+  '[hidden], [inert], [aria-hidden="true"], [data-closed], [data-ending-style]'
 
 const DrilldownContext =
   /*#__PURE__*/ createContext<UseDrilldownResult<string> | null>(null)
@@ -67,14 +72,32 @@ function escapeAttributeValue(value: string): string {
 function prefersReducedMotion(element: HTMLElement): boolean {
   return (
     typeof window !== "undefined" &&
-    window.getComputedStyle(element).transitionProperty === "none"
+    typeof window.getComputedStyle === "function" &&
+    window
+      .getComputedStyle(element)
+      .getPropertyValue("--drilldown-reduced-motion")
+      .trim() === "1"
   )
 }
 
 function isRtlElement(element: HTMLElement): boolean {
   return (
     typeof window !== "undefined" &&
+    typeof window.getComputedStyle === "function" &&
     window.getComputedStyle(element).direction === "rtl"
+  )
+}
+
+function isLiveVisibleContainer(element: HTMLElement): boolean {
+  if (
+    !element.isConnected ||
+    element.closest(DRILLDOWN_INACTIVE_ANCESTOR_SELECTOR) !== null
+  ) {
+    return false
+  }
+  return (
+    typeof element.checkVisibility !== "function" ||
+    element.checkVisibility({ visibilityProperty: true }) !== false
   )
 }
 
@@ -138,27 +161,69 @@ export function useDrilldownContext(): UseDrilldownResult<string> {
   )
 }
 
-export interface DrilldownProps<TView extends string = string>
-  extends Omit<ComponentProps<"div">, "children">, UseDrilldownOptions<TView> {
+export type DrilldownFocusResolver = (
+  reason: "forward" | "reset",
+) => HTMLElement | null | undefined
+
+interface DrilldownBaseProps extends Omit<ComponentProps<"div">, "children"> {
   /**
-   * Optional external controller returned by `useDrilldown()`. When omitted,
-   * `<Drilldown>` creates and manages an internal controller for standalone or
-   * inline usage.
+   * Optional custom focus resolver invoked after forward transitions or
+   * programmatic `reset()` inside a live container. Return `null` or
+   * `undefined` to fall back to `<DrilldownBack>` or the active `<DrilldownView>`.
    */
-  readonly controller?: UseDrilldownResult<TView> | undefined
+  readonly resolveFocus?: DrilldownFocusResolver | undefined
   readonly children?: ReactNode | undefined
 }
 
-/**
- * Overlay-agnostic multi-level drilldown container. Composes cleanly inside
- * stock `<DialogContent>`, `<SheetContent>`, `<DrawerContent>`, `<Adaptive>`,
- * or inline inside a `<Card>` with zero overlay primitive dependencies.
- */
+type DrilldownControllerVariantProps<TView extends string = string> =
+  | ({
+      /**
+       * Optional external controller returned by `useDrilldown()`. When omitted,
+       * `<Drilldown>` creates and manages an internal controller for standalone or
+       * inline usage.
+       */
+      readonly controller?: undefined
+    } & UseDrilldownOptions<TView>)
+  | {
+      /**
+       * Optional external controller returned by `useDrilldown()`. When omitted,
+       * `<Drilldown>` creates and manages an internal controller for standalone or
+       * inline usage.
+       */
+      readonly controller: UseDrilldownResult<TView>
+      readonly defaultView?: never
+      readonly stack?: never
+      readonly onStackChange?: never
+      readonly resetOnClose?: never
+    }
+
+export type DrilldownProps<TView extends string = string> = DrilldownBaseProps &
+  DrilldownControllerVariantProps<TView>
+
 interface DrilldownMotionRefs {
   readonly measuredHeight: { current: number }
   readonly isHeightAnimating: { current: boolean }
   readonly heightAnim: { current: Animation | null }
   readonly viewAnim: { current: Animation | null }
+}
+
+function cancelDrilldownAnimations(
+  rootEl: HTMLDivElement | null,
+  refs: DrilldownMotionRefs,
+): void {
+  if (refs.heightAnim.current !== null) {
+    refs.heightAnim.current.cancel()
+    refs.heightAnim.current = null
+  }
+  refs.isHeightAnimating.current = false
+  if (refs.viewAnim.current !== null) {
+    refs.viewAnim.current.cancel()
+    refs.viewAnim.current = null
+  }
+  if (rootEl !== null) {
+    rootEl.style.overflow = ""
+    refs.measuredHeight.current = rootEl.offsetHeight
+  }
 }
 
 function animateDrilldownTransition(
@@ -180,14 +245,14 @@ function animateDrilldownTransition(
 
   let prevHeight = refs.measuredHeight.current
   if (refs.heightAnim.current !== null) {
-    prevHeight = rootEl.getBoundingClientRect().height
+    prevHeight = rootEl.offsetHeight
     refs.heightAnim.current.cancel()
     refs.heightAnim.current = null
     refs.isHeightAnimating.current = false
     rootEl.style.overflow = ""
   }
 
-  const nextHeight = rootEl.getBoundingClientRect().height
+  const nextHeight = rootEl.offsetHeight
   refs.measuredHeight.current = nextHeight
 
   if (
@@ -211,7 +276,7 @@ function animateDrilldownTransition(
       refs.heightAnim.current = null
       refs.isHeightAnimating.current = false
       rootEl.style.overflow = ""
-      refs.measuredHeight.current = rootEl.getBoundingClientRect().height
+      refs.measuredHeight.current = rootEl.offsetHeight
     }
     heightAnim.addEventListener("finish", finishHeight, { once: true })
     heightAnim.addEventListener("cancel", finishHeight, { once: true })
@@ -222,9 +287,7 @@ function animateDrilldownTransition(
     refs.viewAnim.current = null
   }
 
-  const animTarget =
-    viewEl ?? rootEl.querySelector<HTMLElement>("[data-drilldown-panel]")
-  if (animTarget === null || typeof animTarget.animate !== "function") {
+  if (viewEl === null || typeof viewEl.animate !== "function") {
     return
   }
 
@@ -247,7 +310,7 @@ function animateDrilldownTransition(
           { opacity: 1, transform: "translate3d(0, 0, 0) scale(1)" },
         ]
 
-  const viewAnim = animTarget.animate(keyframes, {
+  const viewAnim = viewEl.animate(keyframes, {
     duration,
     easing: DRILLDOWN_EASING,
   })
@@ -261,31 +324,31 @@ function animateDrilldownTransition(
   viewAnim.addEventListener("cancel", clearViewAnim, { once: true })
 }
 
-export function Drilldown<TView extends string = string>({
-  controller,
-  defaultView,
-  stack,
-  onStackChange,
-  resetOnClose,
+interface DrilldownRootProps<
+  TView extends string = string,
+> extends DrilldownBaseProps {
+  readonly controller: UseDrilldownResult<TView>
+}
+
+function DrilldownRoot<TView extends string = string>({
+  controller: rawController,
+  resolveFocus,
   className,
   children,
   onPointerDownCapture,
+  onClickCapture,
   onKeyDownCapture,
+  onFocusCapture,
+  onBlurCapture,
   ref,
   ...props
-}: DrilldownProps<TView>) {
-  const internalController = useDrilldown<TView>({
-    defaultView,
-    stack,
-    onStackChange,
-    resetOnClose,
-  })
-  const rawController = controller ?? internalController
+}: DrilldownRootProps<TView>) {
+  const rawPush = rawController.push
   const pushView = useCallback(
-    (view: string, triggerElement?: HTMLElement | null) => {
-      rawController.push(view as TView, triggerElement)
+    (view: string) => {
+      rawPush(view as TView)
     },
-    [rawController],
+    [rawPush],
   )
   const activeController = useMemo<UseDrilldownResult<string>>(
     () => ({
@@ -298,14 +361,23 @@ export function Drilldown<TView extends string = string>({
   const rootRef = useRef<HTMLDivElement | null>(null)
   const backButtonRef = useRef<HTMLButtonElement | null>(null)
   const viewElementRef = useRef<HTMLDivElement | null>(null)
+  const hasManagedViewRef = useRef(false)
+  const lastRetreatedStackRef = useRef<readonly string[] | null>(null)
   const prevStackRef = useRef<readonly string[] | null>(null)
   const lastNavModalityRef = useRef<"pointer" | "keyboard">("keyboard")
+  const pointerNavTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const hadFocusWithinRef = useRef(false)
   const pointerFocusedElRef = useRef<HTMLElement | null>(null)
   const measuredHeightRef = useRef<number>(0)
   const isHeightAnimatingRef = useRef<boolean>(false)
   const heightAnimRef = useRef<Animation | null>(null)
   const viewAnimRef = useRef<Animation | null>(null)
+  const resolveFocusRef = useRef(resolveFocus)
   const mergedRootRef = useMergedRefs<HTMLDivElement>(rootRef, ref)
+
+  useIsomorphicLayoutEffect(() => {
+    resolveFocusRef.current = resolveFocus
+  })
 
   const clearPointerFocusMarker = useCallback(() => {
     const prev = pointerFocusedElRef.current
@@ -315,9 +387,29 @@ export function Drilldown<TView extends string = string>({
     }
   }, [])
 
+  const cancelPointerNavTimer = useCallback(() => {
+    if (pointerNavTimerRef.current !== null) {
+      clearTimeout(pointerNavTimerRef.current)
+      pointerNavTimerRef.current = null
+    }
+  }, [])
+
+  const markPointerNav = useCallback(() => {
+    lastNavModalityRef.current = "pointer"
+    cancelPointerNavTimer()
+    // Reset in a macrotask so React 19's click flush (microtask or
+    // MessageChannel) reads "pointer" first, while non-navigating clicks and
+    // drag-outs revert to "keyboard" before any subsequent Escape/CloseWatcher.
+    pointerNavTimerRef.current = setTimeout(() => {
+      pointerNavTimerRef.current = null
+      lastNavModalityRef.current = "keyboard"
+    }, 0)
+  }, [cancelPointerNavTimer])
+
   const focusWithModality = useCallback(
     (target: HTMLElement) => {
       clearPointerFocusMarker()
+      cancelPointerNavTimer()
       const viaPointer = lastNavModalityRef.current === "pointer"
       lastNavModalityRef.current = "keyboard"
       if (viaPointer) {
@@ -336,8 +428,12 @@ export function Drilldown<TView extends string = string>({
       }
       focusElementSafely(target)
     },
-    [clearPointerFocusMarker],
+    [cancelPointerNavTimer, clearPointerFocusMarker],
   )
+
+  const registerView = useCallback(() => {
+    hasManagedViewRef.current = true
+  }, [])
 
   const registerBackButton = useCallback((node: HTMLButtonElement | null) => {
     backButtonRef.current = node
@@ -359,38 +455,39 @@ export function Drilldown<TView extends string = string>({
 
   const internalContextValue = useMemo<DrilldownInternalContextValue>(
     () => ({
+      push: pushView,
+      registerView,
       registerBackButton,
       registerViewElement,
     }),
-    [registerBackButton, registerViewElement],
+    [pushView, registerBackButton, registerView, registerViewElement],
   )
 
   const activeStack = activeController.stack
   const activeDirection = activeController.direction
-  const consumeReturnFocusElement = activeController.consumeReturnFocusElement
+  const activeLastPoppedView = activeController.lastPoppedView
 
   useIsomorphicLayoutEffect(() => {
     const rootEl = rootRef.current
-    if (rootEl === null) {
-      return
-    }
-    measuredHeightRef.current = rootEl.getBoundingClientRect().height
-    if (typeof ResizeObserver !== "function") {
-      return
-    }
-    const observer = new ResizeObserver(() => {
-      if (!isHeightAnimatingRef.current && rootRef.current !== null) {
-        measuredHeightRef.current =
-          rootRef.current.getBoundingClientRect().height
+    let observer: ResizeObserver | null = null
+    if (rootEl !== null) {
+      measuredHeightRef.current = rootEl.offsetHeight
+      if (typeof ResizeObserver === "function") {
+        observer = new ResizeObserver(() => {
+          if (!isHeightAnimatingRef.current && rootRef.current !== null) {
+            measuredHeightRef.current = rootRef.current.offsetHeight
+          }
+        })
+        observer.observe(rootEl)
       }
-    })
-    observer.observe(rootEl)
+    }
     return () => {
-      observer.disconnect()
+      observer?.disconnect()
+      cancelPointerNavTimer()
       heightAnimRef.current?.cancel()
       viewAnimRef.current?.cancel()
     }
-  }, [])
+  }, [cancelPointerNavTimer])
 
   useIsomorphicLayoutEffect(() => {
     const prevStack = prevStackRef.current
@@ -399,21 +496,58 @@ export function Drilldown<TView extends string = string>({
       return
     }
 
-    if (activeDirection === "forward" || activeDirection === "back") {
-      animateDrilldownTransition(
-        rootRef.current,
-        viewElementRef.current,
-        activeDirection,
-        {
-          measuredHeight: measuredHeightRef,
-          isHeightAnimating: isHeightAnimatingRef,
-          heightAnim: heightAnimRef,
-          viewAnim: viewAnimRef,
-        },
-      )
+    const motionRefs: DrilldownMotionRefs = {
+      measuredHeight: measuredHeightRef,
+      isHeightAnimating: isHeightAnimatingRef,
+      heightAnim: heightAnimRef,
+      viewAnim: viewAnimRef,
     }
 
+    if (activeDirection === "idle") {
+      const rootEl = rootRef.current
+      cancelDrilldownAnimations(rootEl, motionRefs)
+      if (rootEl !== null) {
+        const doc = rootEl.ownerDocument
+        const activeEl = doc.activeElement
+        const focusDropped =
+          activeEl === null ||
+          activeEl === doc.body ||
+          activeEl === doc.documentElement
+        if (
+          hadFocusWithinRef.current &&
+          focusDropped &&
+          isLiveVisibleContainer(rootEl)
+        ) {
+          const customTarget = resolveFocusRef.current?.("reset")
+          const target =
+            customTarget != null && customTarget.isConnected
+              ? customTarget
+              : viewElementRef.current
+          if (target !== null && target.isConnected) {
+            focusWithModality(target)
+            return
+          }
+        }
+        if (!rootEl.contains(activeEl)) {
+          hadFocusWithinRef.current = false
+        }
+      }
+      return
+    }
+
+    animateDrilldownTransition(
+      rootRef.current,
+      viewElementRef.current,
+      activeDirection,
+      motionRefs,
+    )
+
     if (activeDirection === "forward") {
+      const customTarget = resolveFocusRef.current?.("forward")
+      if (customTarget != null && customTarget.isConnected) {
+        focusWithModality(customTarget)
+        return
+      }
       const backBtn = backButtonRef.current
       if (backBtn !== null && backBtn.isConnected) {
         focusWithModality(backBtn)
@@ -426,34 +560,41 @@ export function Drilldown<TView extends string = string>({
       return
     }
 
-    if (activeDirection === "back") {
-      const poppedView = prevStack[activeStack.length]
-      const savedTrigger = consumeReturnFocusElement()
-      if (savedTrigger !== null && savedTrigger.isConnected) {
-        focusWithModality(savedTrigger)
+    const poppedView = activeLastPoppedView ?? prevStack[activeStack.length]
+    if (poppedView !== undefined && rootRef.current !== null) {
+      const escaped = escapeAttributeValue(poppedView)
+      const fallbackTrigger = rootRef.current.querySelector<HTMLElement>(
+        `[data-drilldown-trigger-to="${escaped}"]`,
+      )
+      if (fallbackTrigger !== null && fallbackTrigger.isConnected) {
+        focusWithModality(fallbackTrigger)
         return
       }
-      if (poppedView !== undefined && rootRef.current !== null) {
-        const escaped = escapeAttributeValue(poppedView)
-        const fallbackTrigger = rootRef.current.querySelector<HTMLElement>(
-          `[data-drilldown-trigger-to="${escaped}"]`,
-        )
-        if (fallbackTrigger !== null && fallbackTrigger.isConnected) {
-          focusWithModality(fallbackTrigger)
-          return
-        }
-      }
-      const viewEl = viewElementRef.current
-      if (viewEl !== null && viewEl.isConnected) {
-        focusWithModality(viewEl)
-      }
     }
-  }, [
-    activeDirection,
-    activeStack,
-    consumeReturnFocusElement,
-    focusWithModality,
-  ])
+    const viewEl = viewElementRef.current
+    if (viewEl !== null && viewEl.isConnected) {
+      focusWithModality(viewEl)
+    }
+  }, [activeDirection, activeLastPoppedView, activeStack, focusWithModality])
+
+  useEffect(() => {
+    if (
+      viewElementRef.current !== null ||
+      !activeController.canGoBack ||
+      !hasManagedViewRef.current
+    ) {
+      lastRetreatedStackRef.current = null
+      return
+    }
+    if (
+      lastRetreatedStackRef.current !== null &&
+      areStacksEqual(lastRetreatedStackRef.current, activeStack)
+    ) {
+      return
+    }
+    lastRetreatedStackRef.current = activeStack
+    activeController.pop()
+  })
 
   return (
     <DrilldownContext value={activeController}>
@@ -465,17 +606,44 @@ export function Drilldown<TView extends string = string>({
           data-depth={activeController.depth}
           data-direction={activeController.direction}
           className={cn(
-            "relative -m-1 flex min-h-0 flex-col overflow-x-clip p-1 transition-opacity motion-reduce:transition-none",
+            "relative -m-1 flex min-h-0 flex-col overflow-x-clip p-1 motion-reduce:[--drilldown-reduced-motion:1]",
             className,
           )}
           onPointerDownCapture={(event) => {
-            lastNavModalityRef.current = "pointer"
+            markPointerNav()
             onPointerDownCapture?.(event)
           }}
+          onClickCapture={(event) => {
+            const nativeEvent = event.nativeEvent
+            const isPointerClick =
+              event.detail > 0 ||
+              ("pointerType" in nativeEvent &&
+                typeof nativeEvent.pointerType === "string" &&
+                nativeEvent.pointerType.length > 0)
+            if (isPointerClick) {
+              markPointerNav()
+            }
+            onClickCapture?.(event)
+          }}
           onKeyDownCapture={(event) => {
+            cancelPointerNavTimer()
             lastNavModalityRef.current = "keyboard"
             clearPointerFocusMarker()
             onKeyDownCapture?.(event)
+          }}
+          onFocusCapture={(event) => {
+            hadFocusWithinRef.current = true
+            onFocusCapture?.(event)
+          }}
+          onBlurCapture={(event) => {
+            const nextTarget = event.relatedTarget
+            if (
+              !(nextTarget instanceof Node) ||
+              !event.currentTarget.contains(nextTarget)
+            ) {
+              hadFocusWithinRef.current = false
+            }
+            onBlurCapture?.(event)
           }}
           {...props}
         >
@@ -483,6 +651,63 @@ export function Drilldown<TView extends string = string>({
         </div>
       </DrilldownInternalContext>
     </DrilldownContext>
+  )
+}
+
+interface DrilldownUncontrolledProps<TView extends string = string>
+  extends DrilldownBaseProps, UseDrilldownOptions<TView> {}
+
+function DrilldownUncontrolled<TView extends string = string>({
+  defaultView,
+  stack,
+  onStackChange,
+  resetOnClose,
+  ...rootProps
+}: DrilldownUncontrolledProps<TView>) {
+  const controller = useDrilldown<TView>({
+    defaultView,
+    stack,
+    onStackChange,
+    resetOnClose,
+  })
+  return <DrilldownRoot controller={controller} {...rootProps} />
+}
+
+/**
+ * Overlay-agnostic multi-level drilldown container. Composes cleanly inside
+ * stock `<DialogContent>`, `<SheetContent>`, `<DrawerContent>`, `<Adaptive>`,
+ * or inline inside a `<Card>` with zero overlay primitive dependencies.
+ */
+export function Drilldown<TView extends string = string>(
+  props: DrilldownProps<TView>,
+) {
+  if (props.controller !== undefined) {
+    const {
+      controller,
+      defaultView: _defaultView,
+      stack: _stack,
+      onStackChange: _onStackChange,
+      resetOnClose: _resetOnClose,
+      ...rootProps
+    } = props
+    return <DrilldownRoot controller={controller} {...rootProps} />
+  }
+  const {
+    controller: _controller,
+    defaultView,
+    stack,
+    onStackChange,
+    resetOnClose,
+    ...rootProps
+  } = props
+  return (
+    <DrilldownUncontrolled
+      defaultView={defaultView}
+      stack={stack}
+      onStackChange={onStackChange}
+      resetOnClose={resetOnClose}
+      {...rootProps}
+    />
   )
 }
 
@@ -500,6 +725,12 @@ export interface DrilldownViewProps extends Omit<
   readonly backLabel?: string | undefined
   /** Controls whether the built-in header renders when `title` is provided. Defaults to `true`. */
   readonly showHeader?: boolean | undefined
+  /**
+   * Keeps inactive ancestor views mounted via `display: contents` while their
+   * `id` remains in `controller.stack` so nested-tree callers preserve child
+   * state without remounting. Defaults to `false`.
+   */
+  readonly nested?: boolean | undefined
 }
 
 export function DrilldownView({
@@ -508,6 +739,7 @@ export function DrilldownView({
   description,
   backLabel = "Back",
   showHeader = true,
+  nested = false,
   className,
   children,
   ref,
@@ -521,18 +753,29 @@ export function DrilldownView({
   )
   const isActive = controller.currentView === id
 
-  const attachViewRef = useCallback(
-    (node: HTMLDivElement | null) => {
-      if (!isActive) {
-        return
-      }
-      return internal.registerViewElement(node)
-    },
-    [internal, isActive],
-  )
-  const mergedRef = useMergedRefs<HTMLDivElement>(attachViewRef, ref)
+  const viewNodeRef = useRef<HTMLDivElement | null>(null)
+  const mergedRef = useMergedRefs<HTMLDivElement>(viewNodeRef, ref)
+
+  useIsomorphicLayoutEffect(() => {
+    internal.registerView()
+  }, [internal])
+
+  useIsomorphicLayoutEffect(() => {
+    if (!isActive) {
+      return
+    }
+    return internal.registerViewElement(viewNodeRef.current)
+  }, [internal, isActive])
 
   if (!isActive) {
+    if (nested && controller.stack.includes(id)) {
+      return (
+        <div ref={mergedRef} className="contents">
+          {null}
+          {children}
+        </div>
+      )
+    }
     return null
   }
 
@@ -553,9 +796,7 @@ export function DrilldownView({
         <DrilldownHeader>
           {controller.depth > 0 ? (
             <>
-              <DrilldownBack data-adaptive-focus={`drilldown-back:${id}`}>
-                {backLabel}
-              </DrilldownBack>
+              <DrilldownBack>{backLabel}</DrilldownBack>
               <span
                 aria-hidden="true"
                 className="h-4 w-px shrink-0 bg-border/70"
@@ -628,6 +869,11 @@ export function DrilldownBack({
       size={size}
       disabled={disabled ?? !controller.canGoBack}
       data-slot="drilldown-back"
+      data-adaptive-focus={
+        props.id || props.name
+          ? undefined
+          : `drilldown-back:${controller.currentView}`
+      }
       className={cn(
         "group/drilldown-back h-auto min-h-11 min-w-11 shrink-0 gap-1 rounded-md px-2 text-xs font-medium text-muted-foreground active:scale-97 focus-visible:border-ring/80 focus-visible:ring-2 focus-visible:ring-ring/50 data-[drilldown-pointer-focus]:border-transparent data-[drilldown-pointer-focus]:ring-0",
         className,
@@ -637,7 +883,11 @@ export function DrilldownBack({
         if (event.defaultPrevented) {
           return
         }
-        controller.pop()
+        controller.requestBack({
+          reason: "close-press",
+          event: event.nativeEvent,
+          trigger: event.currentTarget,
+        })
       }}
       {...props}
     >
@@ -698,7 +948,11 @@ export function DrilldownTrigger({
   onClick,
   ...props
 }: DrilldownTriggerProps) {
-  const controller = useDrilldownContext()
+  const internal = useRequiredContext(
+    DrilldownInternalContext,
+    "DrilldownTrigger",
+    "<Drilldown>",
+  )
 
   return (
     <Button
@@ -719,7 +973,7 @@ export function DrilldownTrigger({
         if (event.defaultPrevented) {
           return
         }
-        controller.push(to, event.currentTarget)
+        internal.push(to)
       }}
       {...props}
     >

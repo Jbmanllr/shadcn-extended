@@ -1,6 +1,6 @@
 ---
 title: Drilldown
-description: Overlay-agnostic multi-level drilldown navigation component with sticky Back headers, focus restoration, and level-by-level Escape/Back popping.
+description: Overlay-agnostic multi-level drilldown navigation with surface-neutral Back headers, focus restoration, and level-by-level Escape/Back popping.
 component: drilldown
 related:
   - adaptive
@@ -291,12 +291,12 @@ export function InlineSettingsCard() {
 
 Use these slots to build custom view headers (for example when setting `showHeader={false}` on `<DrilldownView>`) or to drive navigation from nested components:
 
-| Export                 | Kind            | Role                                                                                                                                              |
-| ---------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DrilldownHeader`      | Structural slot | Sticky top header container (`data-slot="drilldown-header"`, `ComponentProps<"div">`) pairing `<DrilldownBack>` with title and description.       |
-| `DrilldownTitle`       | Structural slot | Truncated view heading (`data-slot="drilldown-title"`, `ComponentProps<"div">`) rendered inside `<DrilldownHeader>`.                              |
-| `DrilldownDescription` | Structural slot | Supporting subtitle text (`data-slot="drilldown-description"`, `ComponentProps<"p">`) rendered beneath `<DrilldownTitle>`.                        |
-| `useDrilldownContext`  | Context Hook    | Reads the active `UseDrilldownResult<string>` controller (`currentView`, `stack`, `depth`, `push`, `pop`, `popTo`, `reset`) inside `<Drilldown>`. |
+| Export                 | Kind            | Role                                                                                                                                                                                                    |
+| ---------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DrilldownHeader`      | Structural slot | Surface-neutral header container (`data-slot="drilldown-header"`, `ComponentProps<"div">`) pairing `<DrilldownBack>` with title and description.                                                        |
+| `DrilldownTitle`       | Structural slot | Truncated view heading (`data-slot="drilldown-title"`, `ComponentProps<"div">`) rendered inside `<DrilldownHeader>`.                                                                                    |
+| `DrilldownDescription` | Structural slot | Supporting subtitle text (`data-slot="drilldown-description"`, `ComponentProps<"p">`) rendered beneath `<DrilldownTitle>`.                                                                              |
+| `useDrilldownContext`  | Context Hook    | Reads the active `UseDrilldownResult<string>` controller (`currentView`, `stack`, `depth`, `lastPoppedView`, `push`, `pop`, `popTo`, `requestBack`, `registerBackGuard`, `reset`) inside `<Drilldown>`. |
 
 ### `useDrilldown`
 
@@ -312,12 +312,12 @@ Use these slots to build custom view headers (for example when setting `showHead
 
 ## Accessibility & Keyboard Interactions
 
-| Key / Interaction           | Behavior                                                                                                                       |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `Escape` / Android Back     | When bound via `bindOverlay()`, cancels overlay dismissal and pops 1 level while `depth > 0`; closes overlay at `depth === 0`. |
-| Forward navigation (`push`) | Moves focus to the active `<DrilldownBack>` button (or the active `<DrilldownView>` when no back button is rendered).          |
-| Back navigation (`pop`)     | Restores focus to the originating `<DrilldownTrigger>` (or matching `[data-drilldown-trigger-to]` fallback).                   |
-| Touch & RTL                 | `<DrilldownTrigger>` and `<DrilldownBack>` enforce `min-h-11` coarse-pointer targets and mirror chevrons in RTL layouts.       |
+| Key / Interaction                       | Behavior                                                                                                                                                                                                                                                                            |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Escape` / Android Back                 | When bound via `bindOverlay()`, cancels overlay dismissal and calls `requestBack()` while `depth > 0` (honoring registered `registerBackGuard()` vetoes before popping one level); closes overlay at `depth === 0`.                                                                 |
+| Forward navigation (`push`)             | Moves focus to `resolveFocus?.("forward")`, falling back to `<DrilldownBack>` (or the active `<DrilldownView>` when no back button is rendered). Pointer transitions tag the target with `data-drilldown-pointer-focus` to suppress the keyboard focus ring.                        |
+| Back navigation (`requestBack` / `pop`) | Uses `lastPoppedView` to restore focus to the matching `[data-drilldown-trigger-to]` trigger (or the active `<DrilldownView>` fallback). `<DrilldownBack>` calls `requestBack()` so clicks and `Escape` share back guards; programmatic `pop()` and `popTo()` remain unconditional. |
+| Touch & RTL                             | `<DrilldownTrigger>` and `<DrilldownBack>` enforce `min-h-11` coarse-pointer targets and mirror chevrons in RTL layouts.                                                                                                                                                            |
 
 ## Source
 

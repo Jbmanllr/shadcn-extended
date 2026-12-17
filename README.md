@@ -94,7 +94,7 @@ The docs, previews and playgrounds use the same Nova (`base-nova`) primitives as
 - Domain vocabulary: [GLOSSARY.md](./GLOSSARY.md)
 - Guides: [docs/guides/getting-started.mdx](./docs/guides/getting-started.mdx), [docs/guides/choosing-a-surface.mdx](./docs/guides/choosing-a-surface.mdx), [docs/guides/installation.mdx](./docs/guides/installation.mdx), [docs/guides/resolution-cascade.mdx](./docs/guides/resolution-cascade.mdx), [docs/guides/selection-commit.mdx](./docs/guides/selection-commit.mdx), [docs/guides/styling.mdx](./docs/guides/styling.mdx), [docs/guides/hooks.mdx](./docs/guides/hooks.mdx), [docs/guides/cli-and-mcp.mdx](./docs/guides/cli-and-mcp.mdx), and [Date and time](./docs/guides/date-and-time.mdx)
 - [Architecture and ownership map](./docs/architecture.md)
-- [Architecture decisions](./docs/adr/) from `ADR-0001` through [ADR-0040](./docs/adr/0040-grid-internal-seams.md)
+- [Architecture decisions](./docs/adr/) from `ADR-0001` through [ADR-0041](./docs/adr/0041-drilldown-seams-and-back-guards.md)
 - Repository: [Jbmanllr/shadcn-extended](https://github.com/Jbmanllr/shadcn-extended)
 
 ## Verification

@@ -64,9 +64,9 @@ export function ProjectPath() {
 }
 ```
 
-Declare each text label once. Arrays, mapped entries and fragments work. Use one `BreadcrumbLink` per ancestor and end with one `BreadcrumbPage`, each inside its own `BreadcrumbItem`. For a router, pass `render={<Link to="/projects" />}` or `render={(props) => <Link {...props} to="/projects" />}`. Forward the props and ref to the anchor. Give links with ambiguous destinations distinct `data-adaptive-focus` values.
+Declare each label once using text or inline `<svg>` icons. Arrays, mapped entries and fragments work. Use one `BreadcrumbLink` per ancestor and end with one `BreadcrumbPage`, each inside its own `BreadcrumbItem`. For a router, pass `render={<Link to="/projects" />}` or `render={(props) => <Link {...props} to="/projects" />}`. Forward the props and ref to the anchor. Give links with ambiguous destinations distinct `data-adaptive-focus` values when you need stable focus identity across mutations.
 
-The current page stays in the row. The list keeps the root when it fits with the button and page, then adds consecutive parents nearest the page. If the root no longer fits, it becomes the first menu entry. Before hydration, when the button and page cannot fit, or when the list encounters unsupported content such as wrapper components or component labels, the full trail scrolls horizontally. Unsupported content warns once in development. Fitting resumes as soon as the trail is supported and has room.
+The current page stays in the row. The list keeps the root when it fits with the button and page, then adds consecutive parents nearest the page. If the root no longer fits, it becomes the first menu entry. Before hydration, when the button and page cannot fit, or when the list encounters unsupported content such as wrapper components or custom component labels, the full trail scrolls horizontally. Unsupported content warns once in development. Fitting resumes as soon as the trail is supported and has room.
 
 ## API Reference
 
@@ -77,7 +77,7 @@ The current page stays in the row. The list keeps the root when it fits with the
   name="BreadcrumbOverflowListProps"
 />
 
-Pass decorative content through `separator` to replace the stock chevron. Customize the button's accessible name with `triggerLabel`, its contents with `triggerIcon`, and its width with `triggerWidth` (pixels or a CSS length, default `2.25rem`). For a text button, set `triggerLabel="Folders"`, `triggerIcon="Folders"` and `triggerWidth={80}` on the list.
+Pass decorative content through `separator` to replace the stock chevron. Customize the button's accessible name with `triggerLabel`, its contents with `triggerIcon`, and its width with `triggerWidth` (pixels, a CSS length, or `"max-content"`, default `2.25rem`). For a text button or the default `BreadcrumbEllipsis`, `triggerWidth="max-content"` measures the trigger intrinsically (for example `triggerLabel="Folders"`, `triggerIcon="Folders"` and `triggerWidth="max-content"`). Pass an explicit pixel or CSS length when `triggerIcon` is a custom component.
 
 For controlled use, pair `open` with `onOpenChange`. Until you accept a close request, the menu and button remain available. For an adaptive panel, supply the controller as `overlay`. The `overflow` callback receives the bound `dropdown`, the `trigger` and only the hidden `items`, ready to render in a named flat [Nav List](/docs/components/nav-list).
 

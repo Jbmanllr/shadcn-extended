@@ -2,7 +2,7 @@
   "name": "drilldown",
   "type": "registry:ui",
   "title": "Drilldown",
-  "description": "Overlay-agnostic multi-level drilldown navigation component with sticky Back headers, coarse-pointer-safe trigger rows, RTL-aware chevrons, automatic focus restoration, and zero overlay primitive dependencies.",
+  "description": "Overlay-agnostic multi-level drilldown navigation component with surface-neutral Back headers, coarse-pointer-safe trigger rows, RTL-aware chevrons, automatic focus restoration, and zero overlay primitive dependencies.",
   "dependencies": ["cn"],
   "registryDependencies": [
     "button",

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { BrowseAncestors } from "../../../apps/docs/src/recipes/navigation/browse-ancestors"
+import { Link, MemoryRouter } from "react-router"
 import { expect, it, vi } from "vitest"
 import {
   Breadcrumb,
@@ -9,6 +10,7 @@ import {
 } from "@/components/ui/breadcrumb"
 import { BreadcrumbOverflowList } from "@/components/ui/shadcn-extended/breadcrumb-overflow-list"
 import { mountOverflow } from "../../setup/overflow-mount"
+import { createTestRoot } from "../../setup/react-client"
 
 function Trail({ count }: { count: number }) {
   return (
@@ -87,4 +89,68 @@ it("Breadcrumb overflow measurement reuses the adaptive Surface policy as ancest
       trail.row.querySelector("button")?.getAttribute("aria-haspopup"),
     ).toBe(width === 420 ? undefined : "dialog")
   }
+})
+
+it("renders an empty BreadcrumbOverflowList cleanly with zero warnings or errors", () => {
+  const errors = vi.spyOn(console, "error")
+  const warnings = vi.spyOn(console, "warn")
+  const root = createTestRoot()
+  root.render(
+    <Breadcrumb>
+      <BreadcrumbOverflowList />
+    </Breadcrumb>,
+  )
+  const list = root.container.querySelector("ol")
+  expect(list).not.toBeNull()
+  expect(list?.querySelectorAll("a, button")).toHaveLength(0)
+  expect(errors).not.toHaveBeenCalled()
+  expect(warnings).not.toHaveBeenCalled()
+})
+
+it("disambiguates duplicate href and function-form router links without React key errors", async () => {
+  const errors = vi.spyOn(console, "error")
+  const tree = (
+    <MemoryRouter>
+      <Breadcrumb>
+        <BreadcrumbOverflowList>
+          <BreadcrumbItem>
+            <BreadcrumbLink href="#">Root</BreadcrumbLink>
+          </BreadcrumbItem>
+          <BreadcrumbItem>
+            <BreadcrumbLink href="#">Team</BreadcrumbLink>
+          </BreadcrumbItem>
+          <BreadcrumbItem>
+            <BreadcrumbLink
+              render={(props) => <Link {...props} to="/projects" />}
+            >
+              Projects
+            </BreadcrumbLink>
+          </BreadcrumbItem>
+          <BreadcrumbItem>
+            <BreadcrumbLink render={(props) => <Link {...props} to="/api" />}>
+              API
+            </BreadcrumbLink>
+          </BreadcrumbItem>
+          <BreadcrumbItem>
+            <BreadcrumbPage>Settings</BreadcrumbPage>
+          </BreadcrumbItem>
+        </BreadcrumbOverflowList>
+      </Breadcrumb>
+    </MemoryRouter>
+  )
+  const trail = await mountOverflow("Breadcrumb", tree)
+  await trail.add(tree)
+  await trail.allocate(540)
+  expect(
+    [...trail.row.querySelectorAll("a")].map((link) => link.textContent),
+  ).toEqual(["Root", "Team", "Projects", "API"])
+  await trail.allocate(390)
+  expect(
+    [...trail.row.querySelectorAll("a")].map((link) => link.textContent),
+  ).toEqual(["Root", "API"])
+  await trail.allocate(540)
+  expect(
+    [...trail.row.querySelectorAll("a")].map((link) => link.textContent),
+  ).toEqual(["Root", "Team", "Projects", "API"])
+  expect(errors).not.toHaveBeenCalled()
 })

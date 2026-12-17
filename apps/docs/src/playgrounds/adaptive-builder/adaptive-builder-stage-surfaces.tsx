@@ -560,16 +560,32 @@ export function stagedHandlers(
   }
 }
 
+type DrilldownRootPropsContext = Pick<
+  StageRenderContext,
+  "syncOverlay" | "localPicker"
+> & {
+  readonly nav: Pick<StageRenderContext["nav"], "root">
+  readonly menu: Pick<StageRenderContext["menu"], "root">
+  readonly activeOverlay: Pick<StageRenderContext["activeOverlay"], "root">
+  readonly contentCtx: {
+    readonly drilldown: Pick<StudioContentContext["drilldown"], "bindOverlay">
+  }
+}
+
 export function resolveDrilldownRootProps(
   pair: EffectiveBuilderPair,
-  ctx: StageRenderContext,
+  ctx: DrilldownRootPropsContext,
 ): Partial<AdaptiveOverlayRootProps> {
   const id = pair.content.id
-  if (!ctx.syncOverlay) return pairNeedsLocalOpen(pair) ? ctx.localPicker : {}
+  const bindDrill = id === "drilldown" && pair.container.id !== "hover-card"
+  if (!ctx.syncOverlay) {
+    const base = pairNeedsLocalOpen(pair) ? ctx.localPicker : {}
+    return bindDrill ? ctx.contentCtx.drilldown.bindOverlay(base) : base
+  }
   if (id === "nav-list") return ctx.nav.root
   if (id === "menu-list") return ctx.menu.root
   const root = ctx.activeOverlay.root
-  return id === "drilldown" ? ctx.contentCtx.drilldown.bindOverlay(root) : root
+  return bindDrill ? ctx.contentCtx.drilldown.bindOverlay(root) : root
 }
 
 export function StudioAlertSurface({

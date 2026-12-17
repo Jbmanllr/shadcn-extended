@@ -7,6 +7,13 @@ export const unmeasured = {
   spacing: 0,
 }
 
+export function overflowProbes(row: Element) {
+  const container = row.querySelector(":scope > [inert]")
+  if (!container) throw new Error("Missing inert overflow probes")
+  const [gap, trigger, ...entries] = Array.from(container.children)
+  return { gap, trigger, entries }
+}
+
 // A link can leave the row between the read and the end of the update.
 function readLog() {
   const sources = new Map<Element, Map<Element, number>>()

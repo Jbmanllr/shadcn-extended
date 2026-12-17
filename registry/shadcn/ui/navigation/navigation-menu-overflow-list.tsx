@@ -38,12 +38,13 @@ import {
   NavigationMenuList,
 } from "@/components/ui/navigation-menu"
 import {
+  inertLabelProbe,
   overflowChildren,
   overflowLink,
-  sizingProps,
+  uniqueOverflowKey,
   useOverflowList,
+  type OverflowDestinationEntry,
   type OverflowHandoff,
-  type OverflowEntry,
   type OverflowListProps,
 } from "@/components/ui/shadcn-extended/overflow-list"
 import { useMergedRefs } from "@/lib/react-utils"
@@ -52,70 +53,8 @@ function* suffix(count: number) {
   for (let start = count - 1; start >= 0; start--) yield { start, end: count }
 }
 
-function iconProbe(
-  { className, style, width, height }: ComponentProps<"svg">,
-  key: number,
-) {
-  return (
-    <svg
-      key={key}
-      className={className}
-      style={style}
-      width={width}
-      height={height}
-    />
-  )
-}
-
-// Never run a router or mount a second icon component for sizing. Use
-// the stock link's classes with only label text and empty icon boxes.
-function labelProbe(children: ReactNode, trigger = false): ReactNode[] | null {
-  const parts: ReactNode[] = []
-  for (const part of overflowChildren(children)) {
-    if (
-      typeof part === "string" ||
-      typeof part === "number" ||
-      typeof part === "bigint"
-    ) {
-      parts.push(part)
-    } else if (
-      trigger &&
-      isValidElement<ComponentProps<"span">>(part) &&
-      part.type === "span" &&
-      !part.props.dangerouslySetInnerHTML
-    ) {
-      const label = labelProbe(part.props.children, true)
-      if (!label) return null
-      parts.push(
-        <span
-          key={parts.length}
-          className={part.props.className}
-          {...sizingProps(part.props)}
-        >
-          {label}
-        </span>,
-      )
-    } else if (
-      isValidElement<ComponentProps<"svg">>(part) &&
-      (part.type === "svg" ||
-        (!trigger &&
-          typeof part.type !== "string" &&
-          (part.props["aria-hidden"] === true ||
-            part.props["aria-hidden"] === "true")))
-    ) {
-      parts.push(iconProbe(part.props, parts.length))
-    } else {
-      return null
-    }
-  }
-  return parts
-}
-
-function linkProbe(
-  { children, className, style, active }: NavLinkProps,
-  trigger = false,
-) {
-  const parts = labelProbe(children, trigger)
+function linkProbe({ children, className, style, active }: NavLinkProps) {
+  const parts = inertLabelProbe(children, { kind: "nav-entry" })
   if (!parts) return null
   return (
     <NavigationMenuLink
@@ -133,8 +72,21 @@ function linkProbe(
   )
 }
 
-function triggerProbe(props: NavLinkProps) {
-  return linkProbe(props, true)
+function triggerProbe({
+  className,
+  children,
+}: {
+  className: string
+  children: ReactNode
+}) {
+  return (
+    <NavigationMenuLink
+      className={className}
+      render={({ className }) => (
+        <span className={cn(className, "transition-none")}>{children}</span>
+      )}
+    />
+  )
 }
 
 function sectionEntry(
@@ -148,16 +100,17 @@ function sectionEntry(
   }: NavSectionProps,
   child: ReactElement<NavSectionProps>,
   path: readonly string[],
+  seen: Map<string, number>,
   session?: SectionSession,
-): OverflowEntry | null {
-  const label = labelProbe(title)
+): OverflowDestinationEntry | null {
+  const label = inertLabelProbe(title, { kind: "nav-entry" })
+  const key = uniqueOverflowKey(sectionKey(value), seen)
   const branch = [...path, value]
   const entries = overflowChildren(children).map((node) =>
-    navigationEntry(node, branch, session),
+    navigationEntry(node, branch, seen, session),
   )
   const nested = entries.filter((entry) => entry !== null)
   if (!label || !nested.length || entries.length !== nested.length) return null
-  const key = sectionKey(value)
   const item = cloneElement(
     child,
     { key },
@@ -175,6 +128,7 @@ function sectionEntry(
     </>
   )
   return {
+    kind: "destination",
     key,
     empty: (
       <NativeNavSessionContext value="hidden">{item}</NativeNavSessionContext>
@@ -305,21 +259,29 @@ function triggerItem(panel: ((className?: string) => ReactNode) | null) {
 function navigationEntry(
   child: ReactNode,
   path: readonly string[],
+  seen: Map<string, number>,
   session?: SectionSession,
-): OverflowEntry | null {
+): OverflowDestinationEntry | null {
   if (!isValidElement(child)) return null
   const type = child.type
   const native =
     typeof type === "function" && "native" in type ? type.native : type
   if (native === NavSection) {
     const section = child as ReactElement<NavSectionProps>
-    return sectionEntry(section.props, section, path, session)
+    return sectionEntry(section.props, section, path, seen, session)
   }
   if (native !== NavLink) return null
   const link = child.props as NavLinkProps
   const probe = path.length ? null : linkProbe(link)
   if (!path.length && !probe) return null
-  const entry = overflowLink({ row: child, item: child, link, probe, path })
+  const entry = overflowLink({
+    row: child,
+    item: child,
+    link,
+    probe,
+    path,
+    seen,
+  })
   return path.length
     ? entry
     : { ...entry, row: <LinkItem link={link} />, empty: <LinkItem /> }
@@ -555,20 +517,22 @@ export function NavigationMenuOverflowList({
   session,
   ...props
 }: NavigationMenuOverflowListProps) {
-  const entries = useMemo(
-    () =>
-      overflowChildren(children).map((child) =>
-        navigationEntry(child, [], session),
-      ),
-    [children, session],
-  )
+  const entries = useMemo(() => {
+    const seen = new Map<string, number>()
+    return overflowChildren(children).map((child) =>
+      navigationEntry(child, [], seen, session),
+    )
+  }, [children, session])
   const list = useOverflowList<HTMLUListElement>({
     entries,
     handoff: session?.handoff,
     fallback: children,
     className,
     policy: suffix,
-    triggerItem,
+    placement: {
+      kind: "trailing",
+      renderTriggerItem: triggerItem,
+    },
     renderTriggerProbe: triggerProbe,
     triggerLabel,
     triggerIcon,

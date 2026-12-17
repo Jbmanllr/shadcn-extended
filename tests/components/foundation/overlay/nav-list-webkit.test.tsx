@@ -1,4 +1,4 @@
-import { StrictMode, createRef, type Ref } from "react"
+import { StrictMode, createRef, useEffect, type Ref } from "react"
 import { Link, MemoryRouter, useLocation } from "react-router"
 import { afterEach, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
@@ -792,4 +792,114 @@ it("keeps a focused direct link through a refused close and follows the next foc
     .toBeVisible()
   await expect.element(link("Analytics")).toHaveFocus()
   expect(location.hash).toBe("")
+})
+
+it("retreats orphaned views in uncontrolled NavList drilldown under StrictMode stopping at depth 1 and preserves nested section fiber identity", async () => {
+  let productsChildMounts = 0
+
+  function MountProbe() {
+    useEffect(() => {
+      productsChildMounts += 1
+    }, [])
+    return null
+  }
+
+  function UncontrolledDrilldownNav({
+    hideProducts = false,
+    hideTools = false,
+  }: {
+    readonly hideProducts?: boolean
+    readonly hideTools?: boolean
+  }) {
+    return (
+      <NavList mode="drilldown">
+        {!hideProducts ? (
+          <NavSection value="products" title="Products">
+            <MountProbe />
+            <NavLink href="#analytics">Analytics</NavLink>
+            {!hideTools ? (
+              <NavSection value="tools" title="Tools">
+                <NavLink href="#sdk">SDK</NavLink>
+              </NavSection>
+            ) : null}
+          </NavSection>
+        ) : null}
+        <NavLink href="#pricing">Pricing</NavLink>
+      </NavList>
+    )
+  }
+
+  const view = await render(
+    <StrictMode>
+      <UncontrolledDrilldownNav />
+    </StrictMode>,
+  )
+
+  await button("Products").click()
+  await expect.element(link("Analytics")).toBeVisible()
+  const mountsAtDepth1 = productsChildMounts
+
+  await button("Tools").click()
+  await expect.element(link("SDK")).toBeVisible()
+  // Ancestor DrilldownView nested passthrough must preserve child fiber identity across depth 1 -> 2
+  expect(productsChildMounts).toBe(mountsAtDepth1)
+
+  // Removing depth-2 Tools in uncontrolled NavList under StrictMode must retreat ONCE to Products (depth 1)
+  await view.rerender(
+    <StrictMode>
+      <UncontrolledDrilldownNav hideTools />
+    </StrictMode>,
+  )
+  await expect.element(link("Analytics")).toBeVisible()
+  expect(link("Pricing").query()).toBeNull()
+  expect(productsChildMounts).toBe(mountsAtDepth1)
+
+  // Removing depth-1 Products retreats cleanly to root
+  await view.rerender(
+    <StrictMode>
+      <UncontrolledDrilldownNav hideProducts hideTools />
+    </StrictMode>,
+  )
+  await expect.element(link("Pricing")).toBeVisible()
+  await view.unmount()
+})
+
+it("stops controlled NavList drilldown depth-2 orphan retreat at surviving depth 1 and retreats all the way to root on 2-level ancestor removal under StrictMode", async () => {
+  const view = await render(
+    <StrictMode>
+      <Header pointer="coarse" menu mode="drilldown" />
+    </StrictMode>,
+  )
+  await button("Menu").click()
+  await button("Products").click()
+  await button("Tools").click()
+  await expect.element(link("SDK")).toBeVisible()
+
+  // Removing only depth-2 Tools retreats once to surviving Products (depth 1)
+  await view.rerender(
+    <StrictMode>
+      <Header pointer="coarse" menu mode="drilldown" hideTools />
+    </StrictMode>,
+  )
+  await expect.element(link("Analytics"), { timeout: 1200 }).toBeVisible()
+  expect(button("Products").query()).toBeNull()
+  expect(button("Tools").query()).toBeNull()
+
+  // Re-enter Tools, then remove ancestor Products (both Products and Tools unmount) -> retreats all the way to root
+  await view.rerender(
+    <StrictMode>
+      <Header pointer="coarse" menu mode="drilldown" />
+    </StrictMode>,
+  )
+  await button("Tools").click()
+  await expect.element(link("SDK")).toBeVisible()
+
+  await view.rerender(
+    <StrictMode>
+      <Header pointer="coarse" menu mode="drilldown" hideProducts />
+    </StrictMode>,
+  )
+  await expect.element(button("Company"), { timeout: 1200 }).toBeVisible()
+  await expect.element(link("Pricing")).toBeVisible()
+  await view.unmount()
 })

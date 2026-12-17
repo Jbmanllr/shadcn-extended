@@ -2,7 +2,7 @@
   "name": "use-drilldown",
   "type": "registry:hook",
   "title": "useDrilldown Hook",
-  "description": "Overlay-agnostic navigation stack controller hook with controlled and uncontrolled view stacks, trigger focus restoration, and structural bindOverlay() Escape/CloseWatcher interception for stock Dialog, Sheet, and Drawer overlays.",
+  "description": "Overlay-agnostic navigation stack controller hook with controlled and uncontrolled view stacks, derived lastPoppedView tracking, cancelable registerBackGuard()/requestBack() back-navigation guards, and structural bindOverlay() Escape/CloseWatcher interception for stock Dialog, Sheet, and Drawer overlays.",
   "dependencies": [],
   "registryDependencies": ["Jbmanllr/shadcn-extended/react-utils"],
   "files": [
@@ -12,7 +12,7 @@
     }
   ],
   "categories": ["overlay", "navigation", "hooks"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `useDrilldown<TView>()` with `stack`, `currentView`, `depth`, `canGoBack`, `direction`, `push`, `pop`, `popTo`, `reset`, `consumeReturnFocusElement`, and `bindOverlay()` for composing with `useAdaptiveOverlay().root` or raw stock `Dialog`, `Sheet`, and `Drawer` props.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `useDrilldown<TView>()` with `stack`, `currentView`, `depth`, `canGoBack`, `direction`, `lastPoppedView`, `push`, `pop`, `popTo`, `requestBack`, `registerBackGuard`, `reset`, and `bindOverlay()` for composing with `useAdaptiveOverlay().root` or raw stock `Dialog`, `Sheet`, and `Drawer` props.",
   "meta": {
     "base": "base",
     "tier": 1

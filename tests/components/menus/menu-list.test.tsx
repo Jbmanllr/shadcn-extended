@@ -420,7 +420,7 @@ describe("MenuList browser contracts", () => {
       "rgba(0, 0, 0, 0)",
     )
     const activePanel = document.querySelector<HTMLElement>(
-      "[data-drilldown-panel]",
+      '[data-slot="drilldown-view"]',
     )
     expect(activePanel).not.toBeNull()
     expect(activePanel?.getAnimations().length ?? 0).toBeGreaterThan(0)
