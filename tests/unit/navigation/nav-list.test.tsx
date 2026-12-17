@@ -1,21 +1,26 @@
+// @vitest-environment jsdom
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
+import { act, useMemo, useState, type ReactElement } from "react"
 import { renderToString } from "react-dom/server"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { NavListDemo } from "../../../registry/shadcn/examples/navigation/nav-list-demo"
+import { createTestRoot } from "../../setup/react-client"
 
 import {
   NavLink,
   NavList,
   NavSection,
   useNavListContext,
+  useNavListOverflow,
 } from "@/components/ui/shadcn-extended/nav-list"
 import {
   NavigationMenu,
   NavigationMenuList,
 } from "@/components/ui/navigation-menu"
 import { useDrilldown } from "@/hooks/use-drilldown"
+import { RetainedBranch } from "@/lib/react-utils"
 
 interface RegistryManifest {
   readonly name: string
@@ -287,5 +292,204 @@ describe("NavList unit contracts", () => {
     expect(demoHtml).toContain("Accordion")
     expect(demoHtml).toContain("Drilldown")
     expect(demoHtml).toContain("Nested Drawer")
+  })
+
+  it("merges style, className, refs, attributes, and non-focus event handlers for element-form NavLink render props", () => {
+    const root = createTestRoot()
+    const navLinkRef: { current: HTMLAnchorElement | null } = { current: null }
+    const elementRef: { current: HTMLAnchorElement | null } = { current: null }
+    const callOrder: string[] = []
+    const onNavigate = vi.fn(() => {
+      callOrder.push("navigate")
+    })
+
+    root.render(
+      <NavList mode="accordion" onNavigate={onNavigate}>
+        <NavLink
+          ref={navLinkRef}
+          href="#docs"
+          active
+          className="tracking-wide"
+          style={{ color: "rgb(255, 0, 0)", paddingLeft: "12px" }}
+          data-nav-origin="link"
+          aria-describedby="nav-hint"
+          onClick={(event) => {
+            event.preventDefault()
+            callOrder.push("nav-click")
+          }}
+          onKeyDown={() => {
+            callOrder.push("nav-keydown")
+          }}
+          onKeyUp={() => {
+            callOrder.push("nav-keyup")
+          }}
+          render={
+            <a
+              ref={elementRef}
+              data-custom="element"
+              className="italic"
+              style={{ color: "rgb(0, 0, 255)", fontWeight: 700 }}
+              onClick={() => {
+                callOrder.push("element-click")
+              }}
+              onKeyDown={() => {
+                callOrder.push("element-keydown")
+              }}
+              onKeyUp={() => {
+                callOrder.push("element-keyup")
+              }}
+            />
+          }
+        >
+          Docs
+        </NavLink>
+        <NavLink
+          href="#pricing"
+          render={<a data-bare="true" onClick={() => callOrder.push("bare")} />}
+        >
+          Pricing
+        </NavLink>
+      </NavList>,
+    )
+
+    const anchor = root.container.querySelector<HTMLAnchorElement>(
+      'a[data-custom="element"]',
+    )
+    expect(anchor).not.toBeNull()
+    expect(navLinkRef.current).toBe(anchor)
+    expect(elementRef.current).toBe(anchor)
+    expect(anchor!.getAttribute("data-slot")).toBe("nav-link")
+    expect(anchor!.hasAttribute("data-active")).toBe(true)
+    expect(anchor!.getAttribute("aria-current")).toBe("page")
+    expect(anchor!.getAttribute("data-nav-origin")).toBe("link")
+    expect(anchor!.getAttribute("aria-describedby")).toBe("nav-hint")
+    expect(anchor!.getAttribute("href")).toBe("#docs")
+    expect(anchor!.className).toContain("tracking-wide")
+    expect(anchor!.className).toContain("italic")
+    expect(anchor!.style.paddingLeft).toBe("12px")
+    expect(anchor!.style.color).toBe("rgb(0, 0, 255)")
+    expect(anchor!.style.fontWeight).toBe("700")
+
+    act(() => {
+      anchor!.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+      )
+      anchor!.dispatchEvent(
+        new KeyboardEvent("keyup", { key: "Enter", bubbles: true }),
+      )
+      anchor!.dispatchEvent(
+        new MouseEvent("click", { bubbles: true, cancelable: true }),
+      )
+    })
+
+    expect(callOrder).toEqual([
+      "element-keydown",
+      "nav-keydown",
+      "element-keyup",
+      "nav-keyup",
+      "element-click",
+      "nav-click",
+    ])
+    expect(onNavigate).not.toHaveBeenCalled()
+
+    const bareAnchor = root.container.querySelector<HTMLAnchorElement>(
+      'a[data-bare="true"]',
+    )
+    expect(bareAnchor).not.toBeNull()
+    act(() => {
+      bareAnchor!.dispatchEvent(
+        new MouseEvent("click", { bubbles: true, cancelable: true }),
+      )
+    })
+    expect(onNavigate).toHaveBeenCalledTimes(1)
+    expect(callOrder.slice(-2)).toEqual(["bare", "navigate"])
+  })
+
+  it("delivers live session updates to a retained overflow NavList across RetainedBranch", () => {
+    const root = createTestRoot()
+    const visit = vi.fn()
+    const focus = vi.fn()
+    const region = vi.fn()
+    const close = vi.fn()
+
+    function RetainedOverflowHarness({
+      path,
+      retained,
+    }: {
+      readonly path: readonly string[]
+      readonly retained: boolean
+    }) {
+      const overlay = useMemo(
+        () => ({
+          open: true,
+          swapPhase: "idle" as const,
+          close,
+          content: { ref: () => {} },
+          hoverCardContent: { ref: () => {} },
+          root: { onOpenChangeComplete: () => {} },
+        }),
+        [],
+      )
+      const overflow = useMemo(() => ({ path, visit, focus, region }), [path])
+      const drawer = useNavListOverflow(overlay, overflow, "accordion")
+      const liveElement = (
+        <NavList {...drawer.list}>
+          <NavSection value="products" title="Products">
+            <NavLink href="#overview">Overview</NavLink>
+            <NavSection value="tools" title="Tools">
+              <NavLink href="#sdk" render={<a data-sdk-link="true" />}>
+                SDK
+              </NavLink>
+            </NavSection>
+          </NavSection>
+        </NavList>
+      )
+      const [held, setHeld] = useState<{
+        readonly path: readonly string[]
+        readonly element: ReactElement
+      }>(() => ({ path, element: liveElement }))
+      if (!retained && held.path !== path) {
+        setHeld({ path, element: liveElement })
+      }
+      return (
+        <RetainedBranch value={retained}>
+          {retained ? held.element : liveElement}
+        </RetainedBranch>
+      )
+    }
+
+    root.render(
+      <RetainedOverflowHarness path={["products"]} retained={false} />,
+    )
+
+    const getButton = (name: string) =>
+      Array.from(
+        root.container.querySelectorAll<HTMLButtonElement>("button"),
+      ).find((button) => button.textContent?.trim() === name)
+
+    expect(getButton("Products")?.getAttribute("aria-expanded")).toBe("true")
+    expect(getButton("Tools")?.getAttribute("aria-expanded")).toBe("false")
+
+    // Freeze the NavList element under RetainedBranch and advance the overflow path
+    root.render(
+      <RetainedOverflowHarness path={["products", "tools"]} retained />,
+    )
+
+    expect(getButton("Products")?.getAttribute("aria-expanded")).toBe("true")
+    expect(getButton("Tools")?.getAttribute("aria-expanded")).toBe("true")
+    const sdkLink = root.container.querySelector<HTMLAnchorElement>(
+      'a[data-sdk-link="true"]',
+    )
+    expect(sdkLink).not.toBeNull()
+    act(() => {
+      sdkLink!.focus()
+    })
+    expect(focus).toHaveBeenCalledWith(sdkLink, ["products", "tools"])
+
+    // Collapse the nested Tools section while still retained to prove live callback wiring
+    act(() => {
+      getButton("Tools")?.click()
+    })
+    expect(visit).toHaveBeenCalledWith(["products"])
   })
 })

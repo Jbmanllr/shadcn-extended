@@ -1,7 +1,11 @@
+// @vitest-environment jsdom
 import fs from "node:fs"
 import path from "node:path"
+import { act } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
+
+import { createTestRoot } from "../../setup/react-client"
 
 import {
   DropdownMenu,
@@ -81,9 +85,11 @@ describe("menu-list unit contracts", () => {
         "Jbmanllr/shadcn-extended/dom-utils",
         "Jbmanllr/shadcn-extended/drilldown",
         "Jbmanllr/shadcn-extended/react-utils",
-        "Jbmanllr/shadcn-extended/roving-core",
         "Jbmanllr/shadcn-extended/use-drilldown",
       ]),
+    )
+    expect(manifest.registryDependencies).not.toContain(
+      "Jbmanllr/shadcn-extended/roving-core",
     )
 
     const source = fs.readFileSync(SOURCE_PATH, "utf8")
@@ -193,5 +199,126 @@ describe("menu-list unit contracts", () => {
     expect(html).toContain("Drilldown")
     expect(html).toContain("Nested drawer")
     expect(html).toContain("Open in dialog")
+  })
+
+  it("supports ArrowDown/ArrowUp wrap-around, Home/End, disabled skipping, and container-focused entry in MenuList", () => {
+    const root = createTestRoot()
+    root.render(
+      <MenuList aria-label="Document actions">
+        <MenuItem>Rename</MenuItem>
+        <MenuItem disabled>Archived</MenuItem>
+        <MenuCheckboxItem defaultChecked>Pinned</MenuCheckboxItem>
+        <MenuRadioGroup defaultValue="compact">
+          <MenuRadioItem value="compact">Compact</MenuRadioItem>
+        </MenuRadioGroup>
+        <MenuItem variant="destructive">Delete</MenuItem>
+      </MenuList>,
+    )
+
+    const menu = root.container.querySelector<HTMLElement>('[role="menu"]')
+    expect(menu).not.toBeNull()
+    const [rename, pinned, compact, del] = Array.from(
+      root.container.querySelectorAll<HTMLElement>(
+        '[role="menuitem"]:not([disabled]), [role="menuitemcheckbox"]:not([disabled]), [role="menuitemradio"]:not([disabled])',
+      ),
+    )
+    expect([rename, pinned, compact, del].map((el) => el?.textContent)).toEqual(
+      ["Rename", "Pinned", "Compact", "Delete"],
+    )
+
+    const press = (
+      target: HTMLElement,
+      key: string,
+      init?: KeyboardEventInit,
+    ) => {
+      const event = new KeyboardEvent("keydown", {
+        key,
+        bubbles: true,
+        cancelable: true,
+        ...init,
+      })
+      act(() => {
+        target.dispatchEvent(event)
+      })
+      return event
+    }
+
+    // Starting from the menu container itself: ArrowDown enters first, ArrowUp enters last
+    menu!.focus()
+    expect(press(menu!, "ArrowDown").defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(rename)
+
+    menu!.focus()
+    expect(press(menu!, "ArrowUp").defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(del)
+
+    // ArrowDown wraps from last item back to first enabled item
+    expect(press(del!, "ArrowDown").defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(rename)
+
+    // ArrowDown skips the disabled item between Rename and Pinned
+    expect(press(rename!, "ArrowDown").defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(pinned)
+
+    // ArrowUp skips back over the disabled item, then wraps from first to last
+    expect(press(pinned!, "ArrowUp").defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(rename)
+    expect(press(rename!, "ArrowUp").defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(del)
+
+    // Home jumps to first enabled item; End jumps to last enabled item
+    expect(press(del!, "Home").defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(rename)
+    expect(press(rename!, "End").defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(del)
+
+    // Unhandled keys leave focus unchanged and do not call preventDefault
+    expect(press(del!, "ArrowLeft").defaultPrevented).toBe(false)
+    expect(press(del!, "ArrowRight").defaultPrevented).toBe(false)
+    expect(press(del!, "Enter").defaultPrevented).toBe(false)
+    expect(document.activeElement).toBe(del)
+  })
+
+  it("ignores roving navigation keys during IME composition or from editable targets", () => {
+    const root = createTestRoot()
+    root.render(
+      <MenuList aria-label="Searchable menu">
+        <input aria-label="Filter items" />
+        <MenuItem>First</MenuItem>
+        <MenuItem>Second</MenuItem>
+      </MenuList>,
+    )
+
+    const input = root.container.querySelector<HTMLInputElement>("input")
+    const [first] = Array.from(
+      root.container.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+    )
+    expect(input).not.toBeNull()
+    expect(first).not.toBeUndefined()
+
+    input!.focus()
+    const inputEvent = new KeyboardEvent("keydown", {
+      key: "ArrowDown",
+      bubbles: true,
+      cancelable: true,
+    })
+    act(() => {
+      input!.dispatchEvent(inputEvent)
+    })
+    expect(inputEvent.defaultPrevented).toBe(false)
+    expect(document.activeElement).toBe(input)
+
+    first!.focus()
+    const imeEvent = new KeyboardEvent("keydown", {
+      key: "ArrowDown",
+      isComposing: true,
+      bubbles: true,
+      cancelable: true,
+    })
+    act(() => {
+      first!.dispatchEvent(imeEvent)
+    })
+    expect(imeEvent.defaultPrevented).toBe(false)
+    expect(document.activeElement).toBe(first)
   })
 })

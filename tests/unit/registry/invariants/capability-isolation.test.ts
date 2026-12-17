@@ -746,7 +746,6 @@ describe(
       for (const tier1Key of [
         "runtime-primitives",
         "dom-utils",
-        "roving-core",
         "input-capability-context",
         "media-query-store",
         "react-utils",
@@ -799,6 +798,7 @@ describe(
       expect(ALL_CAPABILITY_ISOLATION_RULES).not.toHaveProperty(
         "date-time-picker-base",
       )
+      expect(ALL_CAPABILITY_ISOLATION_RULES).not.toHaveProperty("roving-core")
 
       expect(
         ALL_CAPABILITY_ISOLATION_RULES["scroll-progress"]
@@ -829,12 +829,12 @@ describe(
         "drilldown",
         "dropdown-menu",
         "react-utils",
-        "roving-core",
         "separator",
         "use-drilldown",
       ]) {
         expect(menuListGraph.registryDependencies.has(required)).toBe(true)
       }
+      expect(menuListGraph.registryDependencies.has("roving-core")).toBe(false)
       for (const forbidden of [
         "sheet",
         "sheet-surface",
@@ -965,20 +965,9 @@ describe(
           registryDependencies: ["Jbmanllr/shadcn-extended/runtime-primitives"],
           files: [],
         },
-        {
-          name: "roving-core",
-          type: "registry:lib",
-          dependencies: ["react", "cn"],
-          registryDependencies: ["Jbmanllr/shadcn-extended/runtime-primitives"],
-          files: [],
-        },
       ]
 
-      for (const leafName of [
-        "runtime-primitives",
-        "dom-utils",
-        "roving-core",
-      ] as const) {
+      for (const leafName of ["runtime-primitives", "dom-utils"] as const) {
         const leafGraph = resolveTransitiveRegistryGraph(
           leafName,
           itemsByName,
@@ -1078,8 +1067,6 @@ describe(
         ["runtime-primitives", "responsive-config"],
         ["dom-utils", "react-dom"],
         ["dom-utils", "runtime-primitives"],
-        ["roving-core", "react"],
-        ["roving-core", "runtime-primitives"],
       ] as const) {
         expect(
           errors.some((e) => e.includes(itemName) && e.includes(forbidden)),
