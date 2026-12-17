@@ -2554,30 +2554,6 @@
       }
     },
     {
-      "name": "nav-indicator-classes",
-      "type": "registry:ui",
-      "title": "Nav Indicator Classes",
-      "description": "Internal zero-dependency Tailwind v4 class constants for native ::before and custom-element 2D Nav Indicator styling used by Navbar.",
-      "dependencies": [],
-      "registryDependencies": [],
-      "files": [
-        {
-          "path": "registry/shadcn/ui/navigation/nav-indicator-classes.ts",
-          "type": "registry:ui",
-          "target": "@ui/shadcn-extended/nav-indicator-classes.ts"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "navigation"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal zero-dependency Tailwind v4 class constants (`NAV_INDICATOR_PSEUDO_CLASS`, `NAV_INDICATOR_ELEMENT_CLASS`, `NAV_INDICATOR_TRIGGER_RESET_CLASS`, `NAV_INDICATOR_REST_ACTIVE_RESET_CLASS`) used by `Navbar`.",
-      "meta": {
-        "base": "base",
-        "tier": 3
-      }
-    },
-    {
       "name": "nav-list",
       "type": "registry:ui",
       "title": "Nav List",
@@ -2637,7 +2613,6 @@
         "Jbmanllr/shadcn-extended/use-responsive-surface",
         "Jbmanllr/shadcn-extended/use-scroll-state",
         "Jbmanllr/shadcn-extended/bar-retraction-lock-context",
-        "Jbmanllr/shadcn-extended/nav-indicator-classes",
         "Jbmanllr/shadcn-extended/use-nav-indicator",
         "Jbmanllr/shadcn-extended/use-virtual-keyboard",
         "Jbmanllr/shadcn-extended/keyboard-shortcut-store"
@@ -2667,14 +2642,14 @@
           "target": "@lib/bar-axis-engine.ts"
         },
         {
-          "path": "registry/core/lib/navigation/bar-runtime-dom.ts",
-          "type": "registry:lib",
-          "target": "@lib/bar-runtime-dom.ts"
-        },
-        {
           "path": "registry/core/lib/navigation/navbar-handle.ts",
           "type": "registry:lib",
           "target": "@lib/navbar-handle.ts"
+        },
+        {
+          "path": "registry/core/hooks/navigation/use-bar-disclosure.ts",
+          "type": "registry:hook",
+          "target": "@hooks/use-bar-disclosure.ts"
         },
         {
           "path": "registry/core/hooks/navigation/use-bar-hiding.ts",

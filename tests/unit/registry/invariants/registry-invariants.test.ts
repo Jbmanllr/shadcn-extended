@@ -677,12 +677,17 @@ describe(
         "registry/shadcn/ui/navigation/navbar/navbar-core.tsx",
         "registry/shadcn/ui/navigation/navbar/navbar-parts.tsx",
         "registry/shadcn/ui/navigation/navbar/navbar-content.tsx",
-        "registry/shadcn/ui/navigation/nav-indicator-classes.ts",
+        "registry/core/hooks/navigation/use-bar-disclosure.ts",
         "registry/core/lib/navigation/bar-axis-engine.ts",
         "registry/core/lib/navigation/nav-indicator-engine.ts",
       ]) {
         expect(barIndicatorFiles.has(requiredModule)).toBe(true)
       }
+      expect(
+        barIndicatorFiles.has(
+          "registry/shadcn/ui/navigation/nav-indicator-classes.ts",
+        ),
+      ).toBe(false)
 
       const navIndicatorErrors = validateBarAndIndicatorCssInvariants(
         'export const BAD = "transition-all scaleX(1.2)"',
@@ -731,7 +736,7 @@ describe(
       expect(
         validateBarAndIndicatorCssInvariants(
           'export const BAD = "transition-all scaleX(1.1)"',
-          "registry/shadcn/ui/navigation/nav-indicator-classes.ts",
+          "registry/core/hooks/navigation/use-bar-disclosure.ts",
           { barIndicatorFiles },
         ),
       ).toHaveLength(2)
@@ -906,6 +911,7 @@ describe(
           : undefined
       })
       for (const hookFile of [
+        "registry/core/hooks/navigation/use-bar-disclosure.ts",
         "registry/core/hooks/navigation/use-bar-runtime.ts",
         "registry/core/hooks/navigation/use-nav-indicator.ts",
         "registry/shadcn/ui/navigation/navbar/navbar-content.tsx",

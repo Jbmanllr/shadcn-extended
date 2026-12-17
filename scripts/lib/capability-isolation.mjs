@@ -463,7 +463,6 @@ export const TIER1_CAPABILITY_ISOLATION_RULES = {
       "use-scroll-state",
       "bar-retraction-lock-context",
       "use-nav-indicator",
-      "nav-indicator-classes",
     ],
     forbiddenTransitivePackages: [
       "class-variance-authority",
@@ -784,11 +783,6 @@ const TIER3_CAPABILITY_ISOLATION_RULES = {
   "use-nav-indicator": {
     forbidAllRegistryDeps: true,
     forbidAllNonReactPackages: true,
-  },
-  "nav-indicator-classes": {
-    forbidAllRegistryDeps: true,
-    forbidAllNonReactPackages: true,
-    forbiddenTransitivePackages: [...ALLOWED_REACT_PACKAGES],
   },
   "use-virtual-keyboard": {
     allowedTransitiveRegistryDeps: ["dom-utils"],

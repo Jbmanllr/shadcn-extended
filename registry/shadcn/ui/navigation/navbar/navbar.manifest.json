@@ -18,7 +18,6 @@
     "Jbmanllr/shadcn-extended/use-responsive-surface",
     "Jbmanllr/shadcn-extended/use-scroll-state",
     "Jbmanllr/shadcn-extended/bar-retraction-lock-context",
-    "Jbmanllr/shadcn-extended/nav-indicator-classes",
     "Jbmanllr/shadcn-extended/use-nav-indicator",
     "Jbmanllr/shadcn-extended/use-virtual-keyboard",
     "Jbmanllr/shadcn-extended/keyboard-shortcut-store"
@@ -48,14 +47,14 @@
       "target": "@lib/bar-axis-engine.ts"
     },
     {
-      "path": "registry/core/lib/navigation/bar-runtime-dom.ts",
-      "type": "registry:lib",
-      "target": "@lib/bar-runtime-dom.ts"
-    },
-    {
       "path": "registry/core/lib/navigation/navbar-handle.ts",
       "type": "registry:lib",
       "target": "@lib/navbar-handle.ts"
+    },
+    {
+      "path": "registry/core/hooks/navigation/use-bar-disclosure.ts",
+      "type": "registry:hook",
+      "target": "@hooks/use-bar-disclosure.ts"
     },
     {
       "path": "registry/core/hooks/navigation/use-bar-hiding.ts",
