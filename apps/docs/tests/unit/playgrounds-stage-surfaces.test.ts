@@ -297,4 +297,240 @@ describe("Studio canonical pair runtime plan & Stage/Codegen parity", () => {
     )
     expect(studio.branchesByBreakpoint.md[0]?.breakpoint).toBe("base")
   })
+
+  it("imports TimeRangePickerFooter only when a popover tier emits it", () => {
+    const noPopoverSynced: AdaptiveBuilderConfig = {
+      content: createDefaultContent("time-range-picker"),
+      surfaces: {
+        base: { id: "drawer", staged: true },
+        md: { id: "dialog", staged: false },
+      },
+      includeOverlaySync: true,
+    }
+    const noPopoverSyncedCode = generateStudioRecipe(
+      resolveStudio(noPopoverSynced),
+      formatRegistryTarget,
+    ).code
+    expect(noPopoverSyncedCode).not.toContain("TimeRangePickerFooter")
+    expect(transpileRecipe(noPopoverSynced)).toContain("<DrawerFooter")
+
+    const noPopoverUnsynced: AdaptiveBuilderConfig = {
+      content: createDefaultContent("time-range-picker"),
+      surfaces: {
+        base: { id: "drawer", staged: true },
+        md: createDefaultContainer("inline"),
+      },
+      includeOverlaySync: false,
+    }
+    const noPopoverUnsyncedCode = generateStudioRecipe(
+      resolveStudio(noPopoverUnsynced),
+      formatRegistryTarget,
+    ).code
+    expect(noPopoverUnsyncedCode).not.toContain("TimeRangePickerFooter")
+
+    const withPopoverCode = generateStudioRecipe(
+      resolveStudio(getStudioPreset("time-range-picker").config),
+      formatRegistryTarget,
+    ).code
+    expect(withPopoverCode).toContain("TimeRangePickerFooter")
+    expect(withPopoverCode).toContain(
+      "<TimeRangePickerFooter>{rangeActions}</TimeRangePickerFooter>",
+    )
+  })
+
+  it("gates the popupStagedFooter wrapper with isStaged and indents it cleanly in Combobox and persistent Select", () => {
+    const syncedCombobox: AdaptiveBuilderConfig = {
+      content: createDefaultContent("combobox"),
+      surfaces: {
+        base: { id: "drawer", staged: true },
+        md: { id: "popover", staged: false },
+      },
+      includeOverlaySync: true,
+    }
+    const comboboxCode = generateStudioRecipe(
+      resolveStudio(syncedCombobox),
+      formatRegistryTarget,
+    ).code
+    expect(transpileRecipe(syncedCombobox)).toContain("<ComboboxContent")
+    expect(comboboxCode).not.toContain(
+      '<div className="flex justify-end gap-2 border-t p-2">\n              {isStaged && (<>',
+    )
+    expect(comboboxCode).toContain(
+      [
+        "            {isStaged && (",
+        '              <div className="flex justify-end gap-2 border-t p-2">',
+        '                <Button variant="outline" size="sm" onClick={() => { staged.discard(); overlay.close() }}>Cancel</Button>',
+        '                <Button size="sm" onClick={() => { staged.commit(); overlay.close() }}>Apply</Button>',
+        "              </div>",
+        "            )}",
+      ].join("\n"),
+    )
+
+    const persistentSelect: AdaptiveBuilderConfig = {
+      content: createDefaultContent("select"),
+      surfaces: {
+        base: { id: "drawer", staged: true },
+        md: { id: "popover", staged: false },
+      },
+      includeOverlaySync: true,
+    }
+    const persistentStudio = resolveStudio(persistentSelect)
+    expect(persistentStudio.persistentHost).toBe("select")
+    const selectCode = generateStudioRecipe(
+      persistentStudio,
+      formatRegistryTarget,
+    ).code
+    expect(transpileRecipe(persistentSelect)).toContain("<SelectContent")
+    const selectLines = selectCode.split("\n")
+    const closeGroupLine = selectLines.find((line) =>
+      line.trimStart().startsWith("</SelectGroup>"),
+    )
+    const stagedFooterLine = selectLines.find((line) =>
+      line.trimStart().startsWith("{isStaged && ("),
+    )
+    assert.isDefined(closeGroupLine)
+    assert.isDefined(stagedFooterLine)
+    const leadingSpaces = (line: string) =>
+      line.length - line.trimStart().length
+    expect(leadingSpaces(stagedFooterLine)).toBe(leadingSpaces(closeGroupLine))
+    expect(selectCode).toContain(
+      [
+        "              {isStaged && (",
+        '                <div className="flex justify-end gap-2 border-t p-2">',
+        '                  <Button variant="outline" size="sm" onClick={() => { staged.discard(); overlay.close() }}>Cancel</Button>',
+        '                  <Button size="sm" onClick={() => { staged.commit(); overlay.close() }}>Apply</Button>',
+        "                </div>",
+        "              )}",
+      ].join("\n"),
+    )
+
+    const unsyncedCombobox: AdaptiveBuilderConfig = {
+      content: createDefaultContent("combobox"),
+      surfaces: {
+        base: { id: "popover", staged: true },
+      },
+      includeOverlaySync: false,
+    }
+    const unsyncedCode = generateStudioRecipe(
+      resolveStudio(unsyncedCombobox),
+      formatRegistryTarget,
+    ).code
+    expect(unsyncedCode).not.toContain("isStaged")
+    expect(unsyncedCode).toContain(
+      [
+        '        <div className="flex justify-end gap-2 border-t p-2">',
+        '          <Button variant="outline" size="sm" onClick={() => { staged.discard(); setOpenedAt(null) }}>Cancel</Button>',
+        '          <Button size="sm" onClick={() => { staged.commit(); setOpenedAt(null) }}>Apply</Button>',
+        "        </div>",
+      ].join("\n"),
+    )
+  })
+
+  it("wires localPicker dismissal onto unsynced breadcrumb overlays without leaking setOpenedAt to dropdown-only configs", () => {
+    const unsyncedDrawerConfig: AdaptiveBuilderConfig = {
+      content: createDefaultContent("breadcrumb"),
+      surfaces: {
+        base: createDefaultContainer("drawer"),
+        md: createDefaultContainer("dropdown-menu"),
+      },
+      includeOverlaySync: false,
+    }
+    const unsyncedStudio = resolveStudio(unsyncedDrawerConfig)
+    expect(unsyncedStudio.plansByBreakpoint.base?.needsLocalOpen).toBe(true)
+    expect(unsyncedStudio.plansByBreakpoint.md?.needsLocalOpen).toBe(false)
+    expect(unsyncedStudio.usesLocalPicker).toBe(true)
+
+    const unsyncedCode = transpileRecipe(unsyncedDrawerConfig)
+    expect(unsyncedCode).toContain("<Drawer {...localPicker}")
+    expect(unsyncedCode).toContain(
+      "<MenuList onClose={() => setOpenedAt(null)}>{collapsedItems}</MenuList>",
+    )
+    expect(unsyncedCode).toContain("setActiveCrumb(item.id); setOpenedAt(null)")
+
+    const dropdownOnlyConfig: AdaptiveBuilderConfig = {
+      content: createDefaultContent("breadcrumb"),
+      surfaces: {
+        base: createDefaultContainer("dropdown-menu"),
+      },
+      includeOverlaySync: false,
+    }
+    const dropdownOnlyStudio = resolveStudio(dropdownOnlyConfig)
+    expect(dropdownOnlyStudio.usesLocalPicker).toBe(false)
+    expect(transpileRecipe(dropdownOnlyConfig)).not.toContain("setOpenedAt")
+
+    const syncedCode = transpileRecipe({
+      ...unsyncedDrawerConfig,
+      includeOverlaySync: true,
+    })
+    expect(syncedCode).toContain(
+      "<MenuList onClose={overlay.close}>{collapsedItems}</MenuList>",
+    )
+    expect(syncedCode).toContain("setActiveCrumb(item.id); overlay.close()")
+  })
+
+  it("indents every line inside Combobox and Select native popup branches consistently with no under-indented onOpenChange lines", () => {
+    const syncedCombobox: AdaptiveBuilderConfig = {
+      content: createDefaultContent("combobox"),
+      surfaces: {
+        base: { id: "drawer", staged: true },
+        md: { id: "popover", staged: false },
+      },
+      includeOverlaySync: true,
+    }
+    const code = generateStudioRecipe(
+      resolveStudio(syncedCombobox),
+      formatRegistryTarget,
+    ).code
+    expect(transpileRecipe(syncedCombobox)).toContain("details.cancel()")
+    const lines = code.split("\n")
+    const mdOpenIdx = lines.findIndex((line) => line.trim() === "md={")
+    assert.isAtLeast(mdOpenIdx, 0)
+    const mdIndent =
+      lines[mdOpenIdx]!.length - lines[mdOpenIdx]!.trimStart().length
+    const mdCloseIdx = lines.findIndex(
+      (line, idx) => idx > mdOpenIdx && line === `${" ".repeat(mdIndent)}}`,
+    )
+    assert.isAbove(mdCloseIdx, mdOpenIdx)
+    const mdBodyLines = lines.slice(mdOpenIdx + 1, mdCloseIdx)
+    for (const bodyLine of mdBodyLines) {
+      if (bodyLine.trim().length === 0) continue
+      const bodyIndent = bodyLine.length - bodyLine.trimStart().length
+      expect(
+        bodyIndent,
+        `under-indented line: ${bodyLine}`,
+      ).toBeGreaterThanOrEqual(mdIndent + 2)
+    }
+  })
+
+  it("ignores hidden (none) branches in listMode instead of coercing them to drilldown and emitting spurious useBreakpointValue", () => {
+    const hiddenBaseNav: AdaptiveBuilderConfig = {
+      content: { id: "nav-list", navMode: "accordion" },
+      surfaces: {
+        base: createDefaultContainer("none"),
+        md: createDefaultContainer("drawer"),
+        lg: createDefaultContainer("navigation-menu"),
+      },
+      includeOverlaySync: true,
+    }
+    const navCode = transpileRecipe(hiddenBaseNav)
+    expect(navCode).not.toContain("useBreakpointValue")
+    expect(navCode).toContain(
+      'useNavListSession(overlay, navItems, { entry: "menu", mode: "accordion" })',
+    )
+
+    const hiddenBaseMenu: AdaptiveBuilderConfig = {
+      content: { id: "menu-list", menuSubMode: "nested-drawer" },
+      surfaces: {
+        base: createDefaultContainer("none"),
+        md: createDefaultContainer("drawer"),
+        lg: createDefaultContainer("dropdown-menu"),
+      },
+      includeOverlaySync: true,
+    }
+    const menuCode = transpileRecipe(hiddenBaseMenu)
+    expect(menuCode).not.toContain("useBreakpointValue")
+    expect(menuCode).toContain(
+      'useMenuListSession(overlay, menuItems, "nested-drawer")',
+    )
+  })
 })

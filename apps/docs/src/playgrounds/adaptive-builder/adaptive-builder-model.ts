@@ -686,6 +686,7 @@ const LOCAL_OPEN_CONTENTS = new Set<BuilderContentId>([
   "menu-list",
   "bulk-actions",
   "alert-confirm",
+  "breadcrumb",
 ])
 
 /** True when an unsynced overlay needs controlled local open state so internal actions can dismiss it. */

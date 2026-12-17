@@ -41,6 +41,9 @@ export function resolveRovingRadioIndex(
 function handleRovingRadioKeyDown<T>(
   event: {
     readonly key: string
+    readonly altKey?: boolean
+    readonly ctrlKey?: boolean
+    readonly metaKey?: boolean
     readonly currentTarget: HTMLElement
     preventDefault(): void
   },
@@ -48,6 +51,9 @@ function handleRovingRadioKeyDown<T>(
   currentIndex: number,
   onSelect: (value: T) => void,
 ): void {
+  if (event.altKey || event.ctrlKey || event.metaKey) {
+    return
+  }
   const target = event.currentTarget
   const isRtl =
     typeof getComputedStyle === "function"

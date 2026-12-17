@@ -514,11 +514,7 @@ export function renderNativePopupLines(
       : ""
   const choiceRoot =
     ctx.syncOverlay && b.useHookStaging
-      ? rootS +
-        ` onOpenChange={(open, details) => {
-    if (!open && isStaged && details.reason === "item-press") details.cancel()
-    else overlay.root.onOpenChange(open, details)
-  }}`
+      ? `${rootS} onOpenChange={(open, details) => { if (!open && isStaged && details.reason === "item-press") details.cancel(); else overlay.root.onOpenChange(open, details) }}`
       : rootS
   const trigS = ctx.syncOverlay ? " {...overlay.trigger}" : ""
   const contS = ctx.syncOverlay ? " {...overlay.content}" : ""
@@ -566,7 +562,7 @@ export function renderNativePopupLines(
       `  <ComboboxContent${contS}${placement}>`,
       "    <ComboboxEmpty>No framework found.</ComboboxEmpty>",
       "    <ComboboxList>{(item) => <ComboboxItem key={item} value={item}>{item}</ComboboxItem>}</ComboboxList>",
-      ...popupStagedFooter(b, ctx),
+      ...indent(popupStagedFooter(b, ctx), "    "),
       "  </ComboboxContent>",
       "</Combobox>",
     ]
@@ -581,7 +577,7 @@ export function renderNativePopupLines(
       `  <SelectTrigger${trigS} aria-label="Target framework" className="w-56"><SelectValue placeholder="Choose framework" /></SelectTrigger>`,
       `  <SelectContent alignItemWithTrigger={false}${contS}${placement}>`,
       "    {FRAMEWORK_OPTIONS.map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}",
-      ...popupStagedFooter(b, ctx),
+      ...indent(popupStagedFooter(b, ctx), "    "),
       "  </SelectContent>",
       "</Select>",
     ]
@@ -737,7 +733,7 @@ export function describeOverlay(
           ctx,
           "time-range-picker",
           "TimeRangePicker",
-          ". Apply Cancel Field Footer Panel Slots Value",
+          ". Apply Cancel Field Panel Slots Value",
         )
         return mk(["{rangePanel}"], {
           triggerLabel: '<TimeRangePickerValue placeholder="Pick range" />',
@@ -762,19 +758,20 @@ export function describeOverlay(
     case "nav-list":
       return mk([menuOrNavLine(plan, true, ctx)])
 
-    case "breadcrumb":
+    case "breadcrumb": {
       ctx.helpers.add("breadcrumb-trail")
       ctx.helpers.add("breadcrumb-overlay")
       ui(ctx, "menu-list", "MenuList")
-      return mk(
-        [
-          `<MenuList${ctx.syncOverlay ? " onClose={overlay.close}" : ""}>{collapsedItems}</MenuList>`,
-        ],
-        {
-          triggerLabel: "<BreadcrumbEllipsis />",
-          triggerRender: `render={<button type="button" aria-label=${JSON.stringify(copy.triggerLabel)} />}`,
-        },
-      )
+      const onClose = ctx.syncOverlay
+        ? " onClose={overlay.close}"
+        : ctx.helpers.has("local-picker")
+          ? " onClose={() => setOpenedAt(null)}"
+          : ""
+      return mk([`<MenuList${onClose}>{collapsedItems}</MenuList>`], {
+        triggerLabel: "<BreadcrumbEllipsis />",
+        triggerRender: `render={<button type="button" aria-label=${JSON.stringify(copy.triggerLabel)} />}`,
+      })
+    }
 
     case "bulk-actions":
       ctx.helpers.add("bulk-rows")
