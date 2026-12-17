@@ -5,6 +5,7 @@
   "description": "Hardened two-phase S1 Surface Swap controller hook with composable getRootProps/getTriggerProps/getContentProps, generation-guarded onOpenChangeComplete deduplication/synthesis, departing focus-manager suppression, synchronous details.isCanceled vetoes, swap-stable actionsRef proxy, and zero-prop 0 B opt-in createAdaptiveOverlayHandle consumption.",
   "dependencies": [],
   "registryDependencies": [
+    "Jbmanllr/shadcn-extended/media-query-store",
     "Jbmanllr/shadcn-extended/react-utils",
     "Jbmanllr/shadcn-extended/runtime-primitives",
     "Jbmanllr/shadcn-extended/responsive-engine",
@@ -12,14 +13,9 @@
   ],
   "files": [
     {
-      "path": "registry/core/lib/overlay/overlay-safety.ts",
+      "path": "registry/core/lib/overlay/overlay-transfer.ts",
       "type": "registry:lib",
-      "target": "@lib/overlay-safety.ts"
-    },
-    {
-      "path": "registry/core/lib/overlay/overlay-focus.ts",
-      "type": "registry:lib",
-      "target": "@lib/overlay-focus.ts"
+      "target": "@lib/overlay-transfer.ts"
     },
     {
       "path": "registry/core/lib/overlay/overlay-branch.ts",

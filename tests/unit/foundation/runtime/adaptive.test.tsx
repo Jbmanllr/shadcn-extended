@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
-import { act, createElement } from "react"
-import { describe, expect, it, vi } from "vitest"
+import { act, createElement, Profiler, StrictMode } from "react"
+import { hydrateRoot } from "react-dom/client"
+import { renderToString } from "react-dom/server"
+import { describe, expect, it, onTestFinished, vi } from "vitest"
 
 import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
 import {
@@ -262,5 +264,224 @@ describe("<Adaptive overlay={overlay} /> auto-triggered 2-phase S1 withdrawal", 
     } finally {
       warnSpy.mockRestore()
     }
+  })
+
+  it("mounts default Case 2 useAdaptiveOverlay() + <Adaptive base sm lg /> in 1 render with 0 md listener churn (bare and under StrictMode)", () => {
+    const media = installMediaQueries()
+    media.setWidth(400)
+
+    const countMdAdds = () =>
+      media.addEventListenerSpy.mock.calls.filter(
+        ([query]) => query === "(min-width: 48rem)",
+      ).length
+
+    let bareRenders = 0
+    function DefaultCase2Harness() {
+      bareRenders += 1
+      const overlay = useAdaptiveOverlay()
+      return (
+        <Adaptive
+          overlay={overlay}
+          base={<span>base-branch</span>}
+          sm={<span>sm-branch</span>}
+          lg={<span>lg-branch</span>}
+        />
+      )
+    }
+
+    const activeListeners = (query: string) =>
+      media
+        .getInstances(query)
+        .reduce((sum, mql) => sum + mql.activeListenerCount, 0)
+
+    const bareRoot = createTestRoot()
+    bareRoot.render(createElement(DefaultCase2Harness))
+    expect(bareRoot.container.textContent).toBe("base-branch")
+    expect(bareRenders).toBe(1)
+    expect(countMdAdds()).toBe(0)
+    expect(activeListeners("(min-width: 40rem)")).toBe(1)
+    expect(activeListeners("(min-width: 64rem)")).toBe(1)
+    bareRoot.unmount()
+
+    media.addEventListenerSpy.mockClear()
+
+    let strictCommits = 0
+    let strictRenderCalls = 0
+    function StrictCase2Harness() {
+      strictRenderCalls += 1
+      const overlay = useAdaptiveOverlay()
+      return (
+        <Adaptive
+          overlay={overlay}
+          base={<span>strict-base</span>}
+          sm={<span>strict-sm</span>}
+          lg={<span>strict-lg</span>}
+        />
+      )
+    }
+
+    const strictRoot = createTestRoot()
+    strictRoot.render(
+      <StrictMode>
+        <Profiler
+          id="strict-default-case-2"
+          onRender={() => {
+            strictCommits += 1
+          }}
+        >
+          <StrictCase2Harness />
+        </Profiler>
+      </StrictMode>,
+    )
+    expect(strictRoot.container.textContent).toBe("strict-base")
+    expect(strictCommits).toBe(1)
+    expect(strictRenderCalls).toBe(2)
+    expect(countMdAdds()).toBe(0)
+    strictRoot.unmount()
+
+    // SSR hydrateRoot: getServerSnapshot seeds lastSnapshot so post-commit checkIfSnapshotChanged
+    // matches Object.is with 0 extra hydration renders and 0 md listeners even when viewport >= md.
+    media.addEventListenerSpy.mockClear()
+    media.setWidth(900)
+    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+    const prevActEnv = env.IS_REACT_ACT_ENVIRONMENT
+    env.IS_REACT_ACT_ENVIRONMENT = true
+    let hydrateRenders = 0
+    function HydrateHarness() {
+      hydrateRenders += 1
+      const overlay = useAdaptiveOverlay()
+      return (
+        <Adaptive
+          overlay={overlay}
+          base={<span>hydrated-base</span>}
+          xl={<span>hydrated-xl</span>}
+        />
+      )
+    }
+    const html = renderToString(createElement(HydrateHarness))
+    hydrateRenders = 0
+    const container = document.body.appendChild(document.createElement("div"))
+    container.innerHTML = html
+    let hydrated: ReturnType<typeof hydrateRoot> | undefined
+    onTestFinished(() => {
+      try {
+        if (hydrated) {
+          act(() => hydrated?.unmount())
+        }
+      } finally {
+        container.remove()
+        if (prevActEnv === undefined) delete env.IS_REACT_ACT_ENVIRONMENT
+        else env.IS_REACT_ACT_ENVIRONMENT = prevActEnv
+      }
+    })
+    act(() => {
+      hydrated = hydrateRoot(container, createElement(HydrateHarness))
+    })
+    expect(container.textContent).toBe("hydrated-base")
+    expect(hydrateRenders).toBe(1)
+    expect(countMdAdds()).toBe(0)
+  })
+
+  it("keeps standalone useAdaptiveOverlay({ nativeSurface }) reactive and handles dynamic <Adaptive> mount, unmount, and responsive transitions", async () => {
+    const media = installMediaQueries()
+    media.setWidth(400)
+
+    let latestOverlay!: UseAdaptiveOverlayResult<"dialog">
+    let renders = 0
+    function DynamicHarness({
+      showAdaptive,
+      responsive,
+    }: {
+      readonly showAdaptive: boolean
+      readonly responsive?: { base: "drawer"; md: "dialog" } | undefined
+    }) {
+      renders += 1
+      const overlay = useAdaptiveOverlay({
+        nativeSurface: "dialog",
+        responsive,
+      })
+      latestOverlay = overlay
+      return showAdaptive ? (
+        <Adaptive
+          overlay={overlay}
+          base={<span>dyn-base</span>}
+          lg={<span>dyn-lg</span>}
+        />
+      ) : (
+        <span data-surface={overlay.surface}>{overlay.surface}</span>
+      )
+    }
+
+    const activeListeners = (query: string) =>
+      media
+        .getInstances(query)
+        .reduce((sum, mql) => sum + mql.activeListenerCount, 0)
+
+    const root = createTestRoot()
+    root.render(createElement(DynamicHarness, { showAdaptive: false }))
+    expect(latestOverlay.surface).toBe("drawer")
+    expect(renders).toBe(1)
+    expect(activeListeners("(min-width: 48rem)")).toBe(1)
+
+    // Standalone reacts live to media.setWidth
+    act(() => {
+      media.setWidth(900)
+    })
+    expect(latestOverlay.surface).toBe("dialog")
+
+    act(() => {
+      media.setWidth(400)
+    })
+    expect(latestOverlay.surface).toBe("drawer")
+
+    // Mounting <Adaptive> detaches the implicit md listener synchronously with 0 extra renders
+    const rendersBeforeMount = renders
+    root.render(createElement(DynamicHarness, { showAdaptive: true }))
+    expect(root.container.textContent).toBe("dyn-base")
+    expect(renders).toBe(rendersBeforeMount + 1)
+    expect(activeListeners("(min-width: 48rem)")).toBe(0)
+
+    // Crossing md while <Adaptive> is mounted causes 0 renders on the owner
+    const rendersWhileMounted = renders
+    act(() => {
+      media.setWidth(900)
+    })
+    expect(renders).toBe(rendersWhileMounted)
+    expect(latestOverlay.surface).toBe("drawer")
+
+    // Adding explicit responsive while <Adaptive> is mounted immediately reads live width during render
+    root.render(
+      createElement(DynamicHarness, {
+        showAdaptive: true,
+        responsive: { base: "drawer", md: "dialog" },
+      }),
+    )
+    expect(latestOverlay.surface).toBe("dialog")
+    expect(activeListeners("(min-width: 48rem)")).toBe(1)
+
+    // Removing explicit responsive returns to implicit suspension while <Adaptive> stays mounted
+    act(() => {
+      media.setWidth(400)
+    })
+    expect(latestOverlay.surface).toBe("drawer")
+    root.render(createElement(DynamicHarness, { showAdaptive: true }))
+    expect(activeListeners("(min-width: 48rem)")).toBe(0)
+
+    // Resize to md while suspended, then unmount <Adaptive> -> microtask re-attaches listener and syncs surface
+    act(() => {
+      media.setWidth(900)
+    })
+    expect(latestOverlay.surface).toBe("drawer")
+
+    await act(async () => {
+      root.render(createElement(DynamicHarness, { showAdaptive: false }))
+    })
+    expect(latestOverlay.surface).toBe("dialog")
+    expect(activeListeners("(min-width: 48rem)")).toBe(1)
+
+    act(() => {
+      media.setWidth(400)
+    })
+    expect(latestOverlay.surface).toBe("drawer")
   })
 })

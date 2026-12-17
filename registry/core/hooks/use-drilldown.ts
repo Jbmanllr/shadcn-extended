@@ -18,6 +18,46 @@ type DrilldownOverlayOpenChangeHandler = {
   ): void
 }["bivarianceHack"]
 
+type CloseObserverRegistrar = (callback: () => void) => (() => void) | void
+
+function noop(): void {}
+
+function createCloseRegistrarCollector() {
+  const registrars = new Set<CloseObserverRegistrar>()
+  return {
+    record(registrar: CloseObserverRegistrar): void {
+      registrars.add(registrar)
+    },
+    sync(
+      active: Map<CloseObserverRegistrar, () => void>,
+      callback: () => void,
+    ): void {
+      if (registrars.size === active.size) {
+        let unchanged = true
+        for (const registrar of registrars) {
+          if (!active.has(registrar)) {
+            unchanged = false
+            break
+          }
+        }
+        if (unchanged) return
+      }
+      for (const [registrar, unsubscribe] of active) {
+        if (!registrars.has(registrar)) {
+          unsubscribe()
+          active.delete(registrar)
+        }
+      }
+      for (const registrar of registrars) {
+        if (!active.has(registrar)) {
+          const cleanup = registrar(callback)
+          active.set(registrar, typeof cleanup === "function" ? cleanup : noop)
+        }
+      }
+    },
+  }
+}
+
 /**
  * Structural prop shape shared by `useAdaptiveOverlay().root` and stock
  * `Dialog`, `Sheet`, and `Drawer` roots without importing any overlay module.
@@ -26,7 +66,7 @@ export interface DrilldownOverlayBindableProps {
   readonly onOpenChange?: DrilldownOverlayOpenChangeHandler | undefined
   readonly onOpenChangeComplete?:
     | (((open: boolean) => void) & {
-        readonly observeClose?: (callback: () => void) => void
+        readonly observeClose?: CloseObserverRegistrar | undefined
       })
     | undefined
 }
@@ -266,70 +306,76 @@ export function useDrilldown<TView extends string = string>(
     return element
   }, [])
 
-  const bindOverlay = useCallback(
-    <TProps extends DrilldownOverlayBindableProps>(
-      rootProps: TProps,
-      acceptBack?: (details: DrilldownOverlayChangeEventDetails) => boolean,
-    ): TProps => {
-      const complete = rootProps.onOpenChangeComplete
-      const onClose = () => {
-        if (latestRef.current.resetOnClose) reset()
-      }
-      complete?.observeClose?.(onClose)
-      const bound: DrilldownOverlayBindableProps = {
-        ...rootProps,
-        onOpenChange(nextOpen, details) {
-          if (
-            !nextOpen &&
-            latestRef.current.depth > 0 &&
-            details &&
-            isDrilldownBackDismissReason(details.reason)
-          ) {
-            const accepted = acceptBack?.(details) ?? true
-            details.cancel?.()
-            if (accepted) pop()
-            return
-          }
-          rootProps.onOpenChange?.(nextOpen, details)
-        },
-        onOpenChangeComplete: complete?.observeClose
-          ? complete
-          : (open) => {
-              complete?.(open)
-              if (!open) onClose()
-            },
-      }
-      return bound as TProps
-    },
-    [pop, reset],
+  const onOverlayClose = useCallback(() => {
+    if (latestRef.current.resetOnClose) reset()
+  }, [reset])
+
+  // Render-local collector reconciled into persistent subscriptions in layout
+  // effect (zero parent mutation during render; survives bailed-out subtrees).
+  const closeRegistrars = createCloseRegistrarCollector()
+  const closeSubscriptionsRef = useRef<Map<CloseObserverRegistrar, () => void>>(
+    new Map(),
   )
 
-  return useMemo<UseDrilldownResult<TView>>(
-    () => ({
-      stack: activeStack,
-      currentView,
-      depth,
-      canGoBack,
-      direction,
-      push,
-      pop,
-      popTo,
-      reset,
-      consumeReturnFocusElement,
-      bindOverlay,
-    }),
-    [
-      activeStack,
-      bindOverlay,
-      canGoBack,
-      consumeReturnFocusElement,
-      currentView,
-      depth,
-      direction,
-      pop,
-      popTo,
-      push,
-      reset,
-    ],
-  )
+  function bindOverlay<TProps extends DrilldownOverlayBindableProps>(
+    rootProps: TProps,
+    acceptBack?: (details: DrilldownOverlayChangeEventDetails) => boolean,
+  ): TProps {
+    const complete = rootProps.onOpenChangeComplete
+    if (complete?.observeClose) {
+      closeRegistrars.record(complete.observeClose)
+    }
+    const bound: DrilldownOverlayBindableProps = {
+      ...rootProps,
+      onOpenChange(nextOpen, details) {
+        if (
+          !nextOpen &&
+          latestRef.current.depth > 0 &&
+          details &&
+          isDrilldownBackDismissReason(details.reason)
+        ) {
+          const accepted = acceptBack?.(details) ?? true
+          details.cancel?.()
+          if (accepted) pop()
+          return
+        }
+        rootProps.onOpenChange?.(nextOpen, details)
+      },
+      onOpenChangeComplete: complete?.observeClose
+        ? complete
+        : (open) => {
+            complete?.(open)
+            if (!open) onOverlayClose()
+          },
+    }
+    return bound as TProps
+  }
+
+  useIsomorphicLayoutEffect(() => {
+    closeRegistrars.sync(closeSubscriptionsRef.current, onOverlayClose)
+  })
+
+  useIsomorphicLayoutEffect(() => {
+    const active = closeSubscriptionsRef.current
+    return () => {
+      for (const unsubscribe of active.values()) {
+        unsubscribe()
+      }
+      active.clear()
+    }
+  }, [])
+
+  return {
+    stack: activeStack,
+    currentView,
+    depth,
+    canGoBack,
+    direction,
+    push,
+    pop,
+    popTo,
+    reset,
+    consumeReturnFocusElement,
+    bindOverlay,
+  }
 }

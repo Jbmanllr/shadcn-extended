@@ -789,7 +789,7 @@ describe.concurrent(
           "src/index.css",
           "registry/core/lib/runtime/react-utils.ts",
           "registry/core/lib/responsive-engine.ts",
-          "registry/core/lib/overlay/overlay-focus.ts",
+          "registry/core/lib/overlay/overlay-transfer.ts",
           "registry/core/lib/overlay/adaptive-handle.ts",
           "registry/core/hooks/use-adaptive-overlay.ts",
           "registry/core/hooks/use-overlay-outside-dismiss.ts",

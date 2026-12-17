@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from "react"
+import { act, memo, StrictMode, useLayoutEffect, type ReactNode } from "react"
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
 
 import {
@@ -7,6 +7,7 @@ import {
   AlertDialogContent,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
+import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
 import {
   AlertDrawer,
   AlertDrawerContent,
@@ -28,16 +29,18 @@ import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
 import {
   useAdaptiveOverlay,
   type AdaptiveOverlayChangeEventDetails,
+  type AdaptiveOverlayFinalFocus,
   type AdaptiveOverlayPrimitiveActions,
   type UseAdaptiveOverlayOptions,
   type UseAdaptiveOverlayResult,
 } from "@/hooks/use-adaptive-overlay"
+import { useDrilldown, type UseDrilldownResult } from "@/hooks/use-drilldown"
 import { useOverlayOutsideDismiss } from "@/hooks/use-overlay-outside-dismiss"
-import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 import {
-  isConnectedOverlayHTMLElement,
-  resolveOverlayFinalFocusTarget,
-} from "@/lib/overlay-focus"
+  useStagedValue,
+  type UseStagedValueResult,
+} from "@/hooks/use-staged-value"
+import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 import { createCancelableChangeDetails } from "@/lib/react-utils"
 import * as responsiveEngine from "@/lib/responsive-engine"
 import { installMediaQueries } from "../../../setup/media-queries"
@@ -745,15 +748,10 @@ describe("useAdaptiveOverlay", () => {
     }
   })
 
-  it("resolves overlay finalFocus across booleans, Refs, callbacks, disconnected nodes, and cross-realm elements", () => {
+  it("resolves overlay finalFocus through getContentProps across booleans, Refs, callbacks, disconnected nodes, and cross-realm elements", () => {
     const connected = makeConnectedEl()
     const disconnected = document.createElement("button")
     const customTarget = makeConnectedEl()
-
-    expect(isConnectedOverlayHTMLElement(null)).toBe(false)
-    expect(isConnectedOverlayHTMLElement(undefined)).toBe(false)
-    expect(isConnectedOverlayHTMLElement(disconnected)).toBe(false)
-    expect(isConnectedOverlayHTMLElement(connected)).toBe(true)
 
     class CrossRealmHTMLElement {
       readonly isConnected = true
@@ -770,60 +768,161 @@ describe("useAdaptiveOverlay", () => {
       focus() {}
     }
     const crossRealmEl = new CrossRealmHTMLElement() as unknown as HTMLElement
-    expect(isConnectedOverlayHTMLElement(crossRealmEl)).toBe(true)
 
-    expect(resolveOverlayFinalFocusTarget(false, connected, "keyboard")).toBe(
-      false,
-    )
-    expect(resolveOverlayFinalFocusTarget(true, connected, "keyboard")).toBe(
-      connected,
-    )
-    expect(
-      resolveOverlayFinalFocusTarget(undefined, disconnected, "keyboard"),
-    ).toBe(true)
-    expect(
-      resolveOverlayFinalFocusTarget(
-        { current: customTarget },
-        connected,
-        "mouse",
-      ),
-    ).toBe(customTarget)
-    expect(
-      resolveOverlayFinalFocusTarget(
-        { current: disconnected },
-        connected,
-        "mouse",
-      ),
-    ).toBe(false)
-    expect(
-      resolveOverlayFinalFocusTarget(
-        { current: crossRealmEl },
-        connected,
-        "mouse",
-      ),
-    ).toBe(crossRealmEl)
+    const hook = mountOverlayHook({
+      nativeSurface: "dialog",
+      responsive: { base: "drawer", md: "dialog" },
+    })
 
-    const cb = vi.fn((interactionType: string) =>
-      interactionType === "keyboard" ? customTarget : null,
-    )
-    expect(resolveOverlayFinalFocusTarget(cb, connected, "keyboard")).toBe(
-      customTarget,
-    )
-    expect(resolveOverlayFinalFocusTarget(cb, connected, "mouse")).toBe(
-      connected,
-    )
-    expect(
-      resolveOverlayFinalFocusTarget(() => false, connected, "keyboard"),
-    ).toBe(false)
-    expect(
-      resolveOverlayFinalFocusTarget(() => undefined, connected, "keyboard"),
-    ).toBe(false)
-    expect(
-      resolveOverlayFinalFocusTarget(() => true, connected, "keyboard"),
-    ).toBe(connected)
-    expect(
-      resolveOverlayFinalFocusTarget(() => disconnected, connected, "keyboard"),
-    ).toBe(false)
+    const resolveWith = (
+      finalFocus: AdaptiveOverlayFinalFocus,
+      interactionType: "keyboard" | "mouse" = "keyboard",
+    ) => {
+      const prop = hook.current.getContentProps({ finalFocus }).finalFocus
+      return typeof prop === "function" ? prop(interactionType) : prop
+    }
+
+    // Without a connected trigger fallback (null / disconnected), defaults fall back to `true`
+    expect(resolveWith(undefined, "keyboard")).toBe(true)
+    expect(resolveWith(true, "keyboard")).toBe(true)
+    const cleanupDisconnectedTrigger = hook.current.trigger.ref(disconnected)
+    expect(resolveWith(undefined, "keyboard")).toBe(true)
+    expect(resolveWith(true, "keyboard")).toBe(true)
+    cleanupDisconnectedTrigger()
+
+    // With a connected trigger fallback via trigger.ref
+    const cleanupConnectedTrigger = hook.current.trigger.ref(connected)
+    try {
+      expect(resolveWith(false, "keyboard")).toBe(false)
+      expect(resolveWith(true, "keyboard")).toBe(connected)
+      expect(resolveWith(undefined, "keyboard")).toBe(connected)
+      expect(resolveWith({ current: customTarget }, "mouse")).toBe(customTarget)
+      expect(resolveWith({ current: disconnected }, "mouse")).toBe(false)
+      expect(resolveWith({ current: null }, "mouse")).toBe(false)
+      expect(resolveWith({ current: crossRealmEl }, "mouse")).toBe(crossRealmEl)
+
+      const cb = vi.fn((interactionType: string) =>
+        interactionType === "keyboard" ? customTarget : null,
+      )
+      expect(resolveWith(cb, "keyboard")).toBe(customTarget)
+      expect(resolveWith(cb, "mouse")).toBe(connected)
+      expect(resolveWith(() => false, "keyboard")).toBe(false)
+      expect(resolveWith(() => undefined, "keyboard")).toBe(false)
+      expect(resolveWith(() => true, "keyboard")).toBe(connected)
+      expect(resolveWith(() => disconnected, "keyboard")).toBe(false)
+      expect(resolveWith(() => crossRealmEl, "keyboard")).toBe(crossRealmEl)
+    } finally {
+      cleanupConnectedTrigger()
+    }
+
+    // Cross-realm connected element is also accepted as a trigger.ref fallback
+    const cleanupCrossRealmTrigger = hook.current.trigger.ref(crossRealmEl)
+    try {
+      expect(resolveWith(undefined, "keyboard")).toBe(crossRealmEl)
+    } finally {
+      cleanupCrossRealmTrigger()
+    }
+  })
+
+  it("defers live Surface Swaps for composition, gesture, embed, and popup until interaction settles through content props", async () => {
+    const flushFrame = () =>
+      act(
+        () =>
+          new Promise<void>((resolve) => {
+            window.requestAnimationFrame(() => resolve())
+          }),
+      )
+
+    const contentEl = document.body.appendChild(document.createElement("div"))
+    onTestFinished(() => contentEl.remove())
+
+    const hook = mountOverlayHook({
+      nativeSurface: "dialog",
+      responsive: { base: "drawer", md: "dialog" },
+    })
+
+    const detachContent = hook.current.content.ref(contentEl)
+    try {
+      act(() => {
+        hook.current.setOpen(true)
+      })
+      expect(hook.current.surface).toBe("drawer")
+
+      // 1. IME composition defers swap until compositionend
+      const input = contentEl.appendChild(document.createElement("input"))
+      act(() => {
+        input.dispatchEvent(new Event("compositionstart", { bubbles: true }))
+        media.setWidth(900)
+      })
+      expect(hook.current.surface).toBe("drawer")
+      expect(hook.current.content["data-adaptive-deferred"]).toBe("composition")
+      expect(hook.current.hoverCardContent["data-adaptive-deferred"]).toBe(
+        "composition",
+      )
+
+      act(() => {
+        input.dispatchEvent(new Event("compositionend", { bubbles: true }))
+      })
+      await flushFrame()
+      expect(hook.current.surface).toBe("dialog")
+      expect(hook.current.content["data-adaptive-deferred"]).toBeUndefined()
+
+      // 2. Active pointer gesture defers swap until pointerup
+      const pointerDown = new Event("pointerdown", { bubbles: true })
+      Object.defineProperty(pointerDown, "pointerId", { value: 7 })
+      act(() => {
+        contentEl.dispatchEvent(pointerDown)
+        media.setWidth(400)
+      })
+      expect(hook.current.surface).toBe("dialog")
+      expect(hook.current.content["data-adaptive-deferred"]).toBe("gesture")
+
+      const pointerUp = new Event("pointerup", { bubbles: true })
+      Object.defineProperty(pointerUp, "pointerId", { value: 7 })
+      act(() => {
+        document.dispatchEvent(pointerUp)
+      })
+      await flushFrame()
+      expect(hook.current.surface).toBe("drawer")
+      expect(hook.current.content["data-adaptive-deferred"]).toBeUndefined()
+
+      // 3. Embedded / data-adaptive-defer node defers swap until removed
+      const embedEl = contentEl.appendChild(document.createElement("div"))
+      embedEl.setAttribute("data-adaptive-defer", "")
+      act(() => {
+        media.setWidth(900)
+      })
+      expect(hook.current.surface).toBe("drawer")
+      expect(hook.current.content["data-adaptive-deferred"]).toBe("embed")
+
+      act(() => {
+        embedEl.remove()
+      })
+      await flushFrame()
+      expect(hook.current.surface).toBe("dialog")
+      expect(hook.current.content["data-adaptive-deferred"]).toBeUndefined()
+
+      // 4. Expanded nested popup trigger defers swap until aria-expanded closes
+      const popupTrigger = contentEl.appendChild(
+        document.createElement("button"),
+      )
+      popupTrigger.setAttribute("aria-haspopup", "listbox")
+      popupTrigger.setAttribute("aria-expanded", "true")
+      act(() => {
+        media.setWidth(400)
+      })
+      expect(hook.current.surface).toBe("dialog")
+      expect(hook.current.content["data-adaptive-deferred"]).toBe("popup")
+
+      act(() => {
+        popupTrigger.setAttribute("aria-expanded", "false")
+      })
+      await flushFrame()
+      expect(hook.current.surface).toBe("drawer")
+      expect(hook.current.content["data-adaptive-deferred"]).toBeUndefined()
+    } finally {
+      detachContent()
+    }
   })
 
   it("synthesizes live cancelable and propagation-tracking details when onOpenChange receives undefined details", () => {
@@ -850,5 +949,258 @@ describe("useAdaptiveOverlay", () => {
     expect(observedDetails?.trigger).toBeUndefined()
     expect(observedDetails?.isCanceled).toBe(true)
     expect(observedDetails?.isPropagationAllowed).toBe(true)
+  })
+
+  it("resets useDrilldown owned by a RetainedBranch-held child on destination-missing close even when RetainedBranch bails out the child render", () => {
+    const onStackChange = vi.fn()
+    let latestOverlay!: UseAdaptiveOverlayResult
+    let latestDrilldown!: UseDrilldownResult<string>
+    let childRenders = 0
+
+    function BranchChild({
+      overlay,
+    }: {
+      readonly overlay: UseAdaptiveOverlayResult
+    }) {
+      childRenders += 1
+      const drilldown = useDrilldown<string>({ onStackChange })
+      latestDrilldown = drilldown
+      drilldown.bindOverlay(overlay.root)
+      return <span>retained-child</span>
+    }
+
+    function Harness({ available }: { readonly available: boolean }) {
+      const overlay = useAdaptiveOverlay()
+      latestOverlay = overlay
+      return (
+        <Adaptive
+          overlay={overlay}
+          base={available ? <BranchChild overlay={overlay} /> : null}
+        />
+      )
+    }
+
+    const root = createTestRoot()
+    root.render(<Harness available={true} />)
+
+    act(() => {
+      latestOverlay.setOpen(true)
+    })
+    act(() => {
+      latestDrilldown.push("details")
+    })
+    expect(latestDrilldown.depth).toBe(1)
+    expect(onStackChange).toHaveBeenLastCalledWith(["root", "details"])
+    onStackChange.mockClear()
+
+    const rendersBeforeMissing = childRenders
+    // Removing the branch while open makes RetainedBranch return the held element
+    // reference so BranchChild bails out of rendering during destination-missing close.
+    // Persistent effect-subscribed observeClose must still run drilldown.reset().
+    root.render(<Harness available={false} />)
+    expect(latestOverlay.open).toBe(false)
+    expect(childRenders).toBe(rendersBeforeMissing)
+    expect(onStackChange).toHaveBeenCalledTimes(1)
+    expect(onStackChange).toHaveBeenLastCalledWith(["root"])
+  })
+
+  it("keeps persistent observeClose active for bailed-out memoized/children subtrees across normal close, mid-exit swap, and clean unmount", () => {
+    let latestOverlay!: UseAdaptiveOverlayResult
+    let latestDrilldown!: UseDrilldownResult<string>
+    let latestStaged!: UseStagedValueResult<string>
+    let memoRenders = 0
+    const onStackChange = vi.fn()
+
+    const MemoObserver = memo(
+      function MemoObserver({
+        getOverlay,
+      }: {
+        readonly getOverlay: () => UseAdaptiveOverlayResult
+      }) {
+        memoRenders += 1
+        const overlay = getOverlay()
+        const drilldown = useDrilldown<string>({ onStackChange })
+        const staged = useStagedValue({ defaultValue: "committed" })
+        latestDrilldown = drilldown
+        latestStaged = staged
+        const stagedOverlay = staged.bindOverlay(overlay)
+        drilldown.bindOverlay(stagedOverlay.root)
+        return <span>memo-child</span>
+      },
+      () => true,
+    )
+
+    function HostShell({
+      children,
+    }: {
+      readonly children?: ReactNode | undefined
+    }) {
+      const overlay = useAdaptiveOverlay({
+        nativeSurface: "dialog",
+        responsive: { base: "drawer", md: "dialog" },
+      })
+      latestOverlay = overlay
+      return <>{children}</>
+    }
+
+    const getOverlay = () => latestOverlay
+    const stableChild = <MemoObserver getOverlay={getOverlay} />
+
+    const root = createTestRoot()
+    root.render(<HostShell>{stableChild}</HostShell>)
+    expect(memoRenders).toBe(1)
+
+    // 1. Normal close while memoized child bails out of HostShell's open/close renders
+    act(() => {
+      latestOverlay.setOpen(true)
+    })
+    expect(memoRenders).toBe(1)
+    act(() => {
+      latestDrilldown.push("sub")
+      latestStaged.setDraft("draft-1")
+    })
+    const rendersBeforeClose = memoRenders
+
+    act(() => {
+      latestOverlay.setOpen(false)
+    })
+    expect(memoRenders).toBe(rendersBeforeClose)
+    act(() => {
+      latestOverlay.root.onOpenChangeComplete(false)
+    })
+    expect(latestDrilldown.stack).toEqual(["root"])
+    expect(latestStaged.draft).toBe("committed")
+
+    // 2. Mid-exit Surface Swap synthesizes close while memoized child bails out
+    act(() => {
+      latestOverlay.setOpen(true)
+    })
+    act(() => {
+      latestDrilldown.push("sub-2")
+      latestStaged.setDraft("draft-2")
+    })
+    act(() => {
+      latestOverlay.setOpen(false)
+    })
+    act(() => {
+      media.setWidth(900)
+    })
+    expect(latestOverlay.surface).toBe("dialog")
+    expect(latestDrilldown.stack).toEqual(["root"])
+    expect(latestStaged.draft).toBe("committed")
+
+    // 3. Unmounting the observer child unsubscribes it cleanly
+    onStackChange.mockClear()
+    root.render(<HostShell />)
+    act(() => {
+      latestOverlay.setOpen(true)
+    })
+    act(() => {
+      latestOverlay.setOpen(false)
+    })
+    act(() => {
+      latestOverlay.root.onOpenChangeComplete(false)
+    })
+    expect(onStackChange).not.toHaveBeenCalled()
+
+    // 4. StrictMode double-effect mount -> cleanup -> remount preserves persistent observeClose
+    const strictRoot = createTestRoot()
+    strictRoot.render(
+      <StrictMode>
+        <HostShell>{stableChild}</HostShell>
+      </StrictMode>,
+    )
+    act(() => {
+      latestOverlay.setOpen(true)
+    })
+    act(() => {
+      latestDrilldown.push("strict-sub")
+      latestStaged.setDraft("strict-draft")
+    })
+    act(() => {
+      latestOverlay.setOpen(false)
+    })
+    act(() => {
+      latestOverlay.root.onOpenChangeComplete(false)
+    })
+    expect(latestDrilldown.stack).toEqual(["root"])
+    expect(latestStaged.draft).toBe("committed")
+  })
+
+  it("preserves single-mounted-root getRootProps({ onOpenChangeComplete }) isolation across Drawer and Dialog branches", () => {
+    const drawerComplete = vi.fn()
+    const dialogComplete = vi.fn()
+    const sessionComplete = vi.fn()
+    let latestOverlay!: UseAdaptiveOverlayResult
+
+    function MockRoot({
+      actionsRef,
+      children,
+    }: {
+      readonly actionsRef: UseAdaptiveOverlayResult["root"]["actionsRef"]
+      readonly children?: ReactNode | undefined
+    }) {
+      useLayoutEffect(() => {
+        actionsRef.current = {
+          close: () => {},
+          unmount: () => {},
+        }
+        return () => {
+          actionsRef.current = null
+        }
+      }, [actionsRef])
+      return <>{children}</>
+    }
+
+    function Harness() {
+      const overlay = useAdaptiveOverlay({
+        onOpenChangeComplete: sessionComplete,
+      })
+      latestOverlay = overlay
+      return (
+        <Adaptive
+          overlay={overlay}
+          base={
+            <MockRoot
+              {...overlay.getRootProps({
+                onOpenChangeComplete: drawerComplete,
+              })}
+            >
+              drawer
+            </MockRoot>
+          }
+          md={
+            <MockRoot
+              {...overlay.getRootProps({
+                onOpenChangeComplete: dialogComplete,
+              })}
+            >
+              dialog
+            </MockRoot>
+          }
+        />
+      )
+    }
+
+    const root = createTestRoot()
+    root.render(<Harness />)
+    expect(root.container.textContent).toBe("drawer")
+
+    // Mid-exit swap on base synthesizes close ONLY for the mounted Drawer root, never Dialog
+    act(() => {
+      latestOverlay.setOpen(true)
+    })
+    act(() => {
+      latestOverlay.setOpen(false)
+    })
+    act(() => {
+      media.setWidth(900)
+    })
+    expect(root.container.textContent).toBe("dialog")
+    expect(drawerComplete).toHaveBeenCalledTimes(1)
+    expect(drawerComplete).toHaveBeenCalledWith(false)
+    expect(dialogComplete).not.toHaveBeenCalled()
+    expect(sessionComplete).toHaveBeenCalledTimes(1)
+    expect(sessionComplete).toHaveBeenCalledWith(false)
   })
 })

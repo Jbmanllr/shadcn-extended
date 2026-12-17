@@ -1,25 +1,8 @@
 import type { EdgeDirection } from "@/lib/runtime-primitives"
 
-export interface AdaptiveOverlayHandleSnapshot<Payload = unknown> {
-  readonly open: boolean
-  readonly payload: Payload | undefined
-  readonly activeTriggerId: string | null
-  readonly openedWithoutTrigger: boolean
-  readonly activeSurface: string | null
-  readonly activeEdge: EdgeDirection | null
-  readonly triggerCount: number
-}
-
 export interface AdaptiveOverlayHandleSurfaceSnapshot {
   readonly activeSurface: string | null
   readonly activeEdge: EdgeDirection | null
-}
-
-export interface AdaptiveOverlayHandleStateSnapshot<Payload = unknown> {
-  readonly open: boolean
-  readonly payload: Payload | undefined
-  readonly activeTriggerId: string | null
-  readonly openedWithoutTrigger: boolean
 }
 
 export interface AdaptiveOverlayHandleTriggerMetaSnapshot<Payload = unknown> {
@@ -28,21 +11,28 @@ export interface AdaptiveOverlayHandleTriggerMetaSnapshot<Payload = unknown> {
   readonly openedWithoutTrigger: boolean
 }
 
+export interface AdaptiveOverlayHandleStateSnapshot<
+  Payload = unknown,
+> extends AdaptiveOverlayHandleTriggerMetaSnapshot<Payload> {
+  readonly open: boolean
+}
+
+export interface AdaptiveOverlayHandleSnapshot<Payload = unknown>
+  extends
+    AdaptiveOverlayHandleStateSnapshot<Payload>,
+    AdaptiveOverlayHandleSurfaceSnapshot {
+  readonly triggerCount: number
+}
+
 export interface AdaptiveOverlayTriggerEntry<Payload = unknown> {
   readonly payload: Payload | undefined
   readonly element: HTMLElement | null
 }
 
-export interface AdaptiveOverlayPendingOpenIntent<Payload = unknown> {
-  readonly activeTriggerId: string | null
-  readonly openedWithoutTrigger: boolean
-  readonly payload: Payload | undefined
-}
-
 export interface AdaptiveOverlayHandleRootBridge<Payload = unknown> {
-  readonly open: (triggerId: string | null) => boolean
-  readonly openWithPayload: (payload: Payload) => boolean
-  readonly close: () => boolean
+  readonly open: (triggerId: string | null) => void
+  readonly openWithPayload: (payload: Payload) => void
+  readonly close: () => void
 }
 
 export interface AdaptiveOverlayHandle<Payload = unknown> {
@@ -82,7 +72,6 @@ export interface AdaptiveOverlayHandle<Payload = unknown> {
   findTriggerIdByElement(element: Element | null | undefined): string | null
   /** Routes imperative `open`/`openWithPayload`/`close` through the mounted root's `onOpenChange` lifecycle. */
   attachRoot(bridge: AdaptiveOverlayHandleRootBridge<Payload>): () => void
-  getPendingOpenIntent(): AdaptiveOverlayPendingOpenIntent<Payload> | undefined
 }
 
 const EMPTY_HANDLE_SNAPSHOT: AdaptiveOverlayHandleSnapshot<never> =
@@ -116,6 +105,40 @@ const EMPTY_TRIGGER_META_SNAPSHOT: AdaptiveOverlayHandleTriggerMetaSnapshot<neve
     activeTriggerId: null,
     openedWithoutTrigger: false,
   })
+
+interface SnapshotSlice<T> {
+  readonly get: () => T
+  readonly getServer: () => T
+  readonly subscribe: (listener: () => void) => () => void
+  readonly set: (next: T) => void
+  readonly notify: () => void
+}
+
+function createSnapshotSlice<T>(initial: T): SnapshotSlice<T> {
+  let current = initial
+  const listeners = new Set<() => void>()
+
+  return {
+    get: () => current,
+    getServer: () => initial,
+    subscribe(listener: () => void): () => void {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    set(next: T): void {
+      current = next
+    },
+    notify(): void {
+      for (const listener of [...listeners]) {
+        if (listeners.has(listener)) {
+          listener()
+        }
+      }
+    },
+  }
+}
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   if (typeof value !== "object" || value === null) {
@@ -185,112 +208,104 @@ function snapshotsEqual<Payload>(
 export function createAdaptiveOverlayHandle<
   Payload = unknown,
 >(): AdaptiveOverlayHandle<Payload> {
-  const serverSnapshot: AdaptiveOverlayHandleSnapshot<Payload> =
-    EMPTY_HANDLE_SNAPSHOT
-  const serverSurfaceSnapshot: AdaptiveOverlayHandleSurfaceSnapshot =
-    EMPTY_SURFACE_SNAPSHOT
-  const serverStateSnapshot: AdaptiveOverlayHandleStateSnapshot<Payload> =
-    EMPTY_STATE_SNAPSHOT
-  const serverTriggerMetaSnapshot: AdaptiveOverlayHandleTriggerMetaSnapshot<Payload> =
-    EMPTY_TRIGGER_META_SNAPSHOT
+  const fullSlice = createSnapshotSlice<AdaptiveOverlayHandleSnapshot<Payload>>(
+    EMPTY_HANDLE_SNAPSHOT,
+  )
+  const surfaceSlice =
+    createSnapshotSlice<AdaptiveOverlayHandleSurfaceSnapshot>(
+      EMPTY_SURFACE_SNAPSHOT,
+    )
+  const stateSlice =
+    createSnapshotSlice<AdaptiveOverlayHandleStateSnapshot<Payload>>(
+      EMPTY_STATE_SNAPSHOT,
+    )
+  const triggerMetaSlice = createSnapshotSlice<
+    AdaptiveOverlayHandleTriggerMetaSnapshot<Payload>
+  >(EMPTY_TRIGGER_META_SNAPSHOT)
 
-  let snapshot: AdaptiveOverlayHandleSnapshot<Payload> = serverSnapshot
-  let surfaceSnapshot: AdaptiveOverlayHandleSurfaceSnapshot =
-    serverSurfaceSnapshot
-  let stateSnapshot: AdaptiveOverlayHandleStateSnapshot<Payload> =
-    serverStateSnapshot
-  let triggerMetaSnapshot: AdaptiveOverlayHandleTriggerMetaSnapshot<Payload> =
-    serverTriggerMetaSnapshot
-  const listeners = new Set<() => void>()
-  const surfaceListeners = new Set<() => void>()
-  const stateListeners = new Set<() => void>()
-  const triggerMetaListeners = new Set<() => void>()
   const triggers = new Map<string, AdaptiveOverlayTriggerEntry<Payload>>()
   const attachedRoots: AdaptiveOverlayHandleRootBridge<Payload>[] = []
-  let pendingOpenIntent: AdaptiveOverlayPendingOpenIntent<Payload> | undefined
-
-  function notifyListeners(targetListeners: Set<() => void>): void {
-    for (const listener of [...targetListeners]) {
-      if (targetListeners.has(listener)) {
-        listener()
-      }
-    }
-  }
 
   function commit(
     patch: Partial<AdaptiveOverlayHandleSnapshot<Payload>>,
   ): void {
+    const prev = fullSlice.get()
     const next: AdaptiveOverlayHandleSnapshot<Payload> = Object.freeze({
-      open: patch.open !== undefined ? patch.open : snapshot.open,
-      payload: "payload" in patch ? patch.payload : snapshot.payload,
+      open: patch.open !== undefined ? patch.open : prev.open,
+      payload: "payload" in patch ? patch.payload : prev.payload,
       activeTriggerId:
         patch.activeTriggerId !== undefined
           ? patch.activeTriggerId
-          : snapshot.activeTriggerId,
+          : prev.activeTriggerId,
       openedWithoutTrigger:
         patch.openedWithoutTrigger !== undefined
           ? patch.openedWithoutTrigger
-          : snapshot.openedWithoutTrigger,
+          : prev.openedWithoutTrigger,
       activeSurface:
         patch.activeSurface !== undefined
           ? patch.activeSurface
-          : snapshot.activeSurface,
+          : prev.activeSurface,
       activeEdge:
-        patch.activeEdge !== undefined ? patch.activeEdge : snapshot.activeEdge,
+        patch.activeEdge !== undefined ? patch.activeEdge : prev.activeEdge,
       triggerCount:
         patch.triggerCount !== undefined
           ? patch.triggerCount
-          : snapshot.triggerCount,
+          : prev.triggerCount,
     })
 
-    if (snapshotsEqual(snapshot, next)) {
+    if (snapshotsEqual(prev, next)) {
       return
     }
 
     const surfaceChanged =
-      next.activeSurface !== snapshot.activeSurface ||
-      next.activeEdge !== snapshot.activeEdge
+      next.activeSurface !== prev.activeSurface ||
+      next.activeEdge !== prev.activeEdge
     const triggerMetaChanged =
-      !Object.is(next.payload, snapshot.payload) ||
-      next.activeTriggerId !== snapshot.activeTriggerId ||
-      next.openedWithoutTrigger !== snapshot.openedWithoutTrigger
-    const stateChanged = next.open !== snapshot.open || triggerMetaChanged
+      !Object.is(next.payload, prev.payload) ||
+      next.activeTriggerId !== prev.activeTriggerId ||
+      next.openedWithoutTrigger !== prev.openedWithoutTrigger
+    const stateChanged = next.open !== prev.open || triggerMetaChanged
 
-    snapshot = next
-
+    // Update all changed slices before notifying any slice so every listener
+    // reads mutually consistent snapshots across all four selectors.
+    fullSlice.set(next)
     if (surfaceChanged) {
-      surfaceSnapshot = Object.freeze({
-        activeSurface: next.activeSurface,
-        activeEdge: next.activeEdge,
-      })
-    }
-
-    if (stateChanged) {
-      stateSnapshot = Object.freeze({
-        open: next.open,
-        payload: next.payload,
-        activeTriggerId: next.activeTriggerId,
-        openedWithoutTrigger: next.openedWithoutTrigger,
-      })
-    }
-
-    if (triggerMetaChanged) {
-      triggerMetaSnapshot = Object.freeze({
-        payload: next.payload,
-        activeTriggerId: next.activeTriggerId,
-        openedWithoutTrigger: next.openedWithoutTrigger,
-      })
-    }
-
-    notifyListeners(listeners)
-    if (surfaceChanged) {
-      notifyListeners(surfaceListeners)
+      surfaceSlice.set(
+        Object.freeze({
+          activeSurface: next.activeSurface,
+          activeEdge: next.activeEdge,
+        }),
+      )
     }
     if (stateChanged) {
-      notifyListeners(stateListeners)
+      stateSlice.set(
+        Object.freeze({
+          open: next.open,
+          payload: next.payload,
+          activeTriggerId: next.activeTriggerId,
+          openedWithoutTrigger: next.openedWithoutTrigger,
+        }),
+      )
     }
     if (triggerMetaChanged) {
-      notifyListeners(triggerMetaListeners)
+      triggerMetaSlice.set(
+        Object.freeze({
+          payload: next.payload,
+          activeTriggerId: next.activeTriggerId,
+          openedWithoutTrigger: next.openedWithoutTrigger,
+        }),
+      )
+    }
+
+    fullSlice.notify()
+    if (surfaceChanged) {
+      surfaceSlice.notify()
+    }
+    if (stateChanged) {
+      stateSlice.notify()
+    }
+    if (triggerMetaChanged) {
+      triggerMetaSlice.notify()
     }
   }
 
@@ -301,53 +316,27 @@ export function createAdaptiveOverlayHandle<
 
   const handle: AdaptiveOverlayHandle<Payload> = {
     open(triggerId: string | null): void {
+      const bridge = getActiveRootBridge()
+      if (bridge !== undefined) {
+        bridge.open(triggerId)
+        return
+      }
       const registered =
         triggerId !== null ? triggers.get(triggerId) : undefined
-      const intent: AdaptiveOverlayPendingOpenIntent<Payload> = {
+      commit({
+        open: true,
         activeTriggerId: triggerId,
         openedWithoutTrigger: triggerId === null,
         payload: triggerId !== null ? registered?.payload : undefined,
-      }
-
-      const bridge = getActiveRootBridge()
-      if (bridge !== undefined) {
-        pendingOpenIntent = intent
-        try {
-          if (bridge.open(triggerId)) {
-            return
-          }
-        } finally {
-          pendingOpenIntent = undefined
-        }
-      }
-
-      commit({
-        open: true,
-        activeTriggerId: intent.activeTriggerId,
-        openedWithoutTrigger: intent.openedWithoutTrigger,
-        payload: intent.payload,
       })
     },
 
     openWithPayload(payload: Payload): void {
-      const intent: AdaptiveOverlayPendingOpenIntent<Payload> = {
-        activeTriggerId: null,
-        openedWithoutTrigger: true,
-        payload,
-      }
-
       const bridge = getActiveRootBridge()
       if (bridge !== undefined) {
-        pendingOpenIntent = intent
-        try {
-          if (bridge.openWithPayload(payload)) {
-            return
-          }
-        } finally {
-          pendingOpenIntent = undefined
-        }
+        bridge.openWithPayload(payload)
+        return
       }
-
       commit({
         open: true,
         activeTriggerId: null,
@@ -359,79 +348,33 @@ export function createAdaptiveOverlayHandle<
     close(): void {
       const bridge = getActiveRootBridge()
       if (bridge !== undefined) {
-        if (bridge.close()) {
-          return
-        }
+        bridge.close()
+        return
       }
-
       commit({
         open: false,
       })
     },
 
     get isOpen(): boolean {
-      return snapshot.open
+      return fullSlice.get().open
     },
 
-    subscribe(listener: () => void): () => void {
-      listeners.add(listener)
-      return () => {
-        listeners.delete(listener)
-      }
-    },
+    subscribe: fullSlice.subscribe,
+    getSnapshot: fullSlice.get,
+    getServerSnapshot: fullSlice.getServer,
 
-    getSnapshot(): AdaptiveOverlayHandleSnapshot<Payload> {
-      return snapshot
-    },
+    subscribeSurface: surfaceSlice.subscribe,
+    getSurfaceSnapshot: surfaceSlice.get,
+    getServerSurfaceSnapshot: surfaceSlice.getServer,
 
-    getServerSnapshot(): AdaptiveOverlayHandleSnapshot<Payload> {
-      return serverSnapshot
-    },
+    subscribeState: stateSlice.subscribe,
+    getStateSnapshot: stateSlice.get,
+    getServerStateSnapshot: stateSlice.getServer,
 
-    subscribeSurface(listener: () => void): () => void {
-      surfaceListeners.add(listener)
-      return () => {
-        surfaceListeners.delete(listener)
-      }
-    },
-
-    getSurfaceSnapshot(): AdaptiveOverlayHandleSurfaceSnapshot {
-      return surfaceSnapshot
-    },
-
-    getServerSurfaceSnapshot(): AdaptiveOverlayHandleSurfaceSnapshot {
-      return serverSurfaceSnapshot
-    },
-
-    subscribeState(listener: () => void): () => void {
-      stateListeners.add(listener)
-      return () => {
-        stateListeners.delete(listener)
-      }
-    },
-
-    getStateSnapshot(): AdaptiveOverlayHandleStateSnapshot<Payload> {
-      return stateSnapshot
-    },
-
-    getServerStateSnapshot(): AdaptiveOverlayHandleStateSnapshot<Payload> {
-      return serverStateSnapshot
-    },
-
-    subscribeTriggerMeta(listener: () => void): () => void {
-      triggerMetaListeners.add(listener)
-      return () => {
-        triggerMetaListeners.delete(listener)
-      }
-    },
-
-    getTriggerMetaSnapshot(): AdaptiveOverlayHandleTriggerMetaSnapshot<Payload> {
-      return triggerMetaSnapshot
-    },
-
-    getServerTriggerMetaSnapshot(): AdaptiveOverlayHandleTriggerMetaSnapshot<Payload> {
-      return serverTriggerMetaSnapshot
-    },
+    subscribeTriggerMeta: triggerMetaSlice.subscribe,
+    getTriggerMetaSnapshot: triggerMetaSlice.get,
+    getServerTriggerMetaSnapshot: triggerMetaSlice.getServer,
 
     setActiveSurface(
       surface: string | null,
@@ -467,11 +410,12 @@ export function createAdaptiveOverlayHandle<
             : (previous?.element ?? null),
       }
       triggers.set(triggerId, record)
-      const countChanged = triggers.size !== snapshot.triggerCount
+      const current = fullSlice.get()
+      const countChanged = triggers.size !== current.triggerCount
       const shouldSyncActivePayload =
-        snapshot.activeTriggerId === triggerId &&
-        !snapshot.openedWithoutTrigger &&
-        !arePayloadsEquivalent(snapshot.payload, record.payload)
+        current.activeTriggerId === triggerId &&
+        !current.openedWithoutTrigger &&
+        !arePayloadsEquivalent(current.payload, record.payload)
       if (countChanged || shouldSyncActivePayload) {
         commit({
           ...(countChanged ? { triggerCount: triggers.size } : {}),
@@ -482,7 +426,7 @@ export function createAdaptiveOverlayHandle<
       return () => {
         if (triggers.get(triggerId) === record) {
           triggers.delete(triggerId)
-          if (triggers.size !== snapshot.triggerCount) {
+          if (triggers.size !== fullSlice.get().triggerCount) {
             commit({ triggerCount: triggers.size })
           }
         }
@@ -522,11 +466,6 @@ export function createAdaptiveOverlayHandle<
           attachedRoots.splice(index, 1)
         }
       }
-    },
-
-    getPendingOpenIntent():
-      AdaptiveOverlayPendingOpenIntent<Payload> | undefined {
-      return pendingOpenIntent
     },
   }
 
