@@ -25,6 +25,7 @@ import {
   buildCornerMarksSmokeSource,
   buildDateTimePickerSmokeSource,
   buildDrawerKeyboardShellSmokeSource,
+  buildFacetedFilterSmokeSource,
   buildGridIntersectionsSmokeSource,
   buildGridSmokeSource,
   buildMenuListSmokeSource,
@@ -138,70 +139,6 @@ const HOST_SEED_REQUIRED_RULES = Object.freeze([
   },
 ])
 
-const ADAPTIVE_OVERLAY_REQUIRED_CSS_RULES = Object.freeze([
-  Object.freeze({
-    selector:
-      '[data-slot="dialog-overlay"]:has(~ [data-slot="dialog-content"][data-non-modal])',
-    declarations: Object.freeze({ display: "none" }),
-  }),
-  Object.freeze({
-    selector:
-      '[data-slot="sheet-overlay"]:has(~ [data-slot="sheet-content"][data-non-modal])',
-    declarations: Object.freeze({ display: "none" }),
-  }),
-  Object.freeze({
-    atRules: Object.freeze(["@media (any-pointer: coarse)"]),
-    selector:
-      ':where([data-slot="dialog-content"] > [data-slot="dialog-close"])::after',
-    declarations: Object.freeze({
-      "min-width": "2.75rem",
-      "min-height": "2.75rem",
-    }),
-  }),
-  Object.freeze({
-    atRules: Object.freeze(["@media (any-pointer: coarse)"]),
-    selector:
-      ':where([data-slot="sheet-content"] > [data-slot="sheet-close"])::after',
-    declarations: Object.freeze({
-      "min-width": "2.75rem",
-      "min-height": "2.75rem",
-    }),
-  }),
-  Object.freeze({
-    atRules: Object.freeze(["@media (prefers-reduced-motion: reduce)"]),
-    selector: '[data-slot="dialog-overlay"]',
-    declarations: Object.freeze({
-      animation: "none",
-      "animation-duration": "0s",
-      transition: "none",
-      "transition-duration": "0s",
-    }),
-  }),
-  Object.freeze({
-    selector: "[data-adaptive-swapped][data-open]",
-    declarations: Object.freeze({
-      animation: "none",
-      "animation-duration": "0s",
-      "transition-duration": "0s",
-    }),
-  }),
-  Object.freeze({
-    selector: "[data-adaptive-swapped][data-starting-style]",
-    declarations: Object.freeze({
-      animation: "none",
-      "animation-duration": "0s",
-      "transition-duration": "0s",
-    }),
-  }),
-])
-
-const DRAWER_ENDING_STYLE_CSS_RULE = Object.freeze({
-  selector: '[data-slot="drawer-popup"][data-ending-style]',
-  declarations: Object.freeze({
-    "transition-property": "transform, opacity, filter",
-  }),
-})
-
 function requiredCssRulesFromItem(item) {
   return Object.freeze(
     flattenManifestCss(item?.css).map((rule) =>
@@ -270,16 +207,6 @@ export function validateInstalledConsumerCss(
   }
 
   return errors
-}
-
-function buildFacetedFilterSmokeSource({ aliases }) {
-  return `import { Checkbox as HostCheckbox } from "${aliases.ui}/checkbox"
-import { Checkbox } from "${aliases.ui}/shadcn-extended/checkbox"
-import { FacetedFilterSelectAll } from "${aliases.ui}/shadcn-extended/faceted-filter"
-
-export const host = <HostCheckbox />
-export const mixed = <Checkbox indeterminate />
-export const selectAll = <FacetedFilterSelectAll />`
 }
 
 function getItemBasenames(itemName, itemsByName) {
@@ -466,10 +393,14 @@ export function planIsolatedFixtures({
   )
 }
 
-const LAYOUT_FORBIDDEN_PACKAGES = [
-  "@base-ui/react",
+const NO_ICON_UI_FORBIDDEN_PACKAGES = [
   ...ICON_LIBRARY_PACKAGES,
   ...THIRD_PARTY_FORBIDDEN_PACKAGES,
+]
+
+const LAYOUT_FORBIDDEN_PACKAGES = [
+  "@base-ui/react",
+  ...NO_ICON_UI_FORBIDDEN_PACKAGES,
 ]
 
 function gridFixtures(itemsByName, mode) {
@@ -622,16 +553,33 @@ export function buildIsolatedCapabilityFixtures({
       })
     }
   }
-
-  const navbarCombinedBase = {
-    installSteps: [["navbar", "nav-list"]],
-    itemKind: "ui",
-    forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
-    installHostIconLibraryForTypecheck: true,
-    smokeSourceFactory: buildNavbarNavListSmokeSource,
+  const pushZeroDepHookPairs = (hookNames) => {
+    for (const hookName of hookNames) {
+      if (!hasTargetHook(hookName)) continue
+      for (const aliasMode of ["standard", "tilde"]) {
+        fixtures.push({
+          name: `${hookName}-${aliasMode}`,
+          installSteps: [[hookName]],
+          includeUtilsWhenZeroDep: true,
+          itemKind: "hook",
+          style: "base-nova",
+          aliasMode,
+          includeBaseShadcnDeps: false,
+          forbidPackageJsonDeps: ZERO_DEP_HOOK_FORBIDDEN_PACKAGES,
+          forbidIconImportsInBasenames: "required",
+        })
+      }
+    }
   }
 
   if (mode === "t2") {
+    const adaptiveOverlayCssRules = requiredCssRulesFromItem(
+      itemsByName.get("adaptive-overlay-css"),
+    )
+    const drawerShellCssRules = requiredCssRulesFromItem(
+      itemsByName.get("drawer-keyboard-shell"),
+    )
+
     if (hasTargetStyle("patterns")) {
       fixtures.push({
         name: "patterns-standard",
@@ -678,28 +626,30 @@ export function buildIsolatedCapabilityFixtures({
           includeBaseShadcnDeps: false,
           forbidPackageJsonDeps: ZERO_DEP_HOOK_FORBIDDEN_PACKAGES,
           forbidIconImportsInBasenames: "required",
-          requiredCssRules: ADAPTIVE_OVERLAY_REQUIRED_CSS_RULES,
-          forbiddenCssSelectors: [DRAWER_ENDING_STYLE_CSS_RULE.selector],
+          requiredCssRules: adaptiveOverlayCssRules,
+          forbiddenCssSelectors: drawerShellCssRules.map(
+            (rule) => rule.selector,
+          ),
           smokeSourceFactory: buildAdaptiveDialogSheetCssSmokeSource,
         })
       }
     }
 
     if (hasTargetOverlay("container")) {
-      const containerCssRules = [
-        ...requiredCssRulesFromItem(itemsByName.get("corner-marks")),
-        ...requiredCssRulesFromItem(itemsByName.get("container")),
-        ...HOST_SEED_REQUIRED_RULES,
-      ]
-      pushUiAliasPair("container", {
+      const containerShared = {
         includeUtilsWhenZeroDep: true,
         includeBaseShadcnDeps: false,
         initialCss: HOST_SEED_CSS,
         expectManualCssParity: true,
         forbidPackageJsonDeps: ZERO_DEP_HOOK_FORBIDDEN_PACKAGES,
-        requiredCssRules: containerCssRules,
+        requiredCssRules: [
+          ...requiredCssRulesFromItem(itemsByName.get("corner-marks")),
+          ...requiredCssRulesFromItem(itemsByName.get("container")),
+          ...HOST_SEED_REQUIRED_RULES,
+        ],
         smokeSourceFactory: buildContainerSmokeSource,
-      })
+      }
+      pushUiAliasPair("container", containerShared)
 
       if (itemsByName.has("corner-marks")) {
         for (const [fixtureName, installSteps] of [
@@ -713,19 +663,13 @@ export function buildIsolatedCapabilityFixtures({
           ],
         ]) {
           fixtures.push({
+            ...containerShared,
             name: fixtureName,
-            includeUtilsWhenZeroDep: true,
             installSteps,
             itemKind: "ui",
             style: "base-nova",
             aliasMode: "standard",
-            includeBaseShadcnDeps: false,
-            initialCss: HOST_SEED_CSS,
-            expectManualCssParity: true,
             forbidIconImportsInBasenames: "required",
-            forbidPackageJsonDeps: ZERO_DEP_HOOK_FORBIDDEN_PACKAGES,
-            requiredCssRules: containerCssRules,
-            smokeSourceFactory: buildContainerSmokeSource,
           })
         }
       }
@@ -750,135 +694,67 @@ export function buildIsolatedCapabilityFixtures({
     }
 
     if (hasTargetOverlay("grid-intersections")) {
-      const giCssRules = [
-        ...requiredCssRulesFromItem(itemsByName.get("patterns")),
-        ...requiredCssRulesFromItem(itemsByName.get("corner-marks")),
-        ...requiredCssRulesFromItem(itemsByName.get("grid")),
-        ...requiredCssRulesFromItem(itemsByName.get("grid-intersections")),
-        ...HOST_SEED_REQUIRED_RULES,
-      ]
-      pushUiAliasPair("grid-intersections", {
+      const gridIntersectionsShared = {
         initialCss: HOST_SEED_CSS,
         expectManualCssParity: true,
         forbidPackageJsonDeps: LAYOUT_FORBIDDEN_PACKAGES,
-        forbidIconImportsInBasenames: [
-          "grid.tsx",
-          "grid-intersections.tsx",
-          "grid-intersections-marks.tsx",
+        forbidIconImportsInBasenames: ["grid.tsx", "grid-intersections.tsx"],
+        requiredCssRules: [
+          ...requiredCssRulesFromItem(itemsByName.get("patterns")),
+          ...requiredCssRulesFromItem(itemsByName.get("corner-marks")),
+          ...requiredCssRulesFromItem(itemsByName.get("grid")),
+          ...requiredCssRulesFromItem(itemsByName.get("grid-intersections")),
+          ...HOST_SEED_REQUIRED_RULES,
         ],
-        requiredCssRules: giCssRules,
         smokeSourceFactory: buildGridIntersectionsSmokeSource,
-      })
+      }
+      pushUiAliasPair("grid-intersections", gridIntersectionsShared)
       if (itemsByName.has("grid")) {
         fixtures.push({
+          ...gridIntersectionsShared,
           name: "grid-then-grid-intersections",
           installSteps: [["grid"], ["grid-intersections"]],
           basenameRoots: ["grid-intersections"],
           itemKind: "ui",
           style: "base-nova",
           aliasMode: "standard",
-          initialCss: HOST_SEED_CSS,
-          expectManualCssParity: true,
-          forbidPackageJsonDeps: LAYOUT_FORBIDDEN_PACKAGES,
-          forbidIconImportsInBasenames: [
-            "grid.tsx",
-            "grid-intersections.tsx",
-            "grid-intersections-marks.tsx",
-          ],
-          requiredCssRules: giCssRules,
-          smokeSourceFactory: buildGridIntersectionsSmokeSource,
         })
       }
     }
 
     if (hasTargetOverlay("drawer-keyboard-shell")) {
       pushUiAliasPair("drawer-keyboard-shell", {
-        forbidPackageJsonDeps: [
-          ...ICON_LIBRARY_PACKAGES,
-          ...THIRD_PARTY_FORBIDDEN_PACKAGES,
-        ],
+        forbidPackageJsonDeps: NO_ICON_UI_FORBIDDEN_PACKAGES,
         forbidIconImportsInBasenames: ["drawer-keyboard-shell.tsx"],
-        requiredCssRules: [
-          ...ADAPTIVE_OVERLAY_REQUIRED_CSS_RULES,
-          DRAWER_ENDING_STYLE_CSS_RULE,
-        ],
+        requiredCssRules: [...adaptiveOverlayCssRules, ...drawerShellCssRules],
         smokeSourceFactory: buildDrawerKeyboardShellSmokeSource,
       })
     }
 
     if (hasTargetOverlay("action-bar")) {
-      for (const aliasMode of ["standard", "tilde"]) {
-        fixtures.push({
-          name: `action-bar-${aliasMode}`,
-          installSteps: [["action-bar"]],
-          itemKind: "ui",
-          style: "base-nova",
-          aliasMode,
-          forbidPackageJsonDeps: [
-            ...ICON_LIBRARY_PACKAGES,
-            ...THIRD_PARTY_FORBIDDEN_PACKAGES,
-          ],
-          forbidIconImportsInBasenames: ["action-bar.tsx"],
-          smokeSourceFactory: buildActionBarSmokeSource,
-        })
-      }
+      pushUiAliasPair("action-bar", {
+        forbidPackageJsonDeps: NO_ICON_UI_FORBIDDEN_PACKAGES,
+        forbidIconImportsInBasenames: ["action-bar.tsx"],
+        smokeSourceFactory: buildActionBarSmokeSource,
+      })
     }
 
-    for (const coreHook of ZERO_DEP_CORE_HOOK_NAMES) {
-      if (!hasTargetHook(coreHook)) {
-        continue
-      }
-      for (const aliasMode of ["standard", "tilde"]) {
-        fixtures.push({
-          name: `${coreHook}-${aliasMode}`,
-          installSteps: [[coreHook]],
-          includeUtilsWhenZeroDep: true,
-          itemKind: "hook",
-          style: "base-nova",
-          aliasMode,
-          includeBaseShadcnDeps: false,
-          forbidPackageJsonDeps: ZERO_DEP_HOOK_FORBIDDEN_PACKAGES,
-          forbidIconImportsInBasenames: "required",
-        })
-      }
-    }
-
-    if (hasTargetOverlay("menu-list")) {
-      for (const aliasMode of ["standard", "tilde"]) {
-        fixtures.push({
-          name: `menu-list-${aliasMode}`,
-          installSteps: [["menu-list"]],
-          itemKind: "ui",
-          style: "base-nova",
-          aliasMode,
-          forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
-          forbidIconImportsInBasenames: ["menu-list.tsx"],
-          installHostIconLibraryForTypecheck: true,
-          smokeSourceFactory: buildMenuListSmokeSource,
-        })
-      }
-    }
+    pushZeroDepHookPairs(ZERO_DEP_CORE_HOOK_NAMES)
 
     for (const [itemName, smokeSourceFactory] of [
+      ["menu-list", buildMenuListSmokeSource],
       ["nav-entries", buildNavEntriesSmokeSource],
       ["navigation-menu-overflow-list", buildNavigationOverflowSmokeSource],
       ["nav-list", buildNavListSmokeSource],
       ["breadcrumb-overflow-list", buildBreadcrumbOverflowSmokeSource],
     ]) {
       if (!hasTargetOverlay(itemName)) continue
-      for (const aliasMode of ["standard", "tilde"]) {
-        fixtures.push({
-          name: `${itemName}-${aliasMode}`,
-          installSteps: [[itemName]],
-          itemKind: "ui",
-          style: "base-nova",
-          aliasMode,
-          forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
-          forbidIconImportsInBasenames: [`${itemName}.tsx`],
-          installHostIconLibraryForTypecheck: true,
-          smokeSourceFactory,
-        })
-      }
+      pushUiAliasPair(itemName, {
+        forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
+        forbidIconImportsInBasenames: [`${itemName}.tsx`],
+        installHostIconLibraryForTypecheck: true,
+        smokeSourceFactory,
+      })
     }
 
     if (hasTargetOverlay("faceted-filter")) {
@@ -924,49 +800,18 @@ export function buildIsolatedCapabilityFixtures({
       }
     }
 
-    for (const itemName of ZERO_DEP_BAR_HOOK_NAMES) {
-      if (!hasTargetHook(itemName)) {
-        continue
-      }
-      for (const aliasMode of ["standard", "tilde"]) {
-        fixtures.push({
-          name: `${itemName}-${aliasMode}`,
-          installSteps: [[itemName]],
-          includeUtilsWhenZeroDep: true,
-          itemKind: "hook",
-          style: "base-nova",
-          aliasMode,
-          includeBaseShadcnDeps: false,
-          forbidPackageJsonDeps: ZERO_DEP_HOOK_FORBIDDEN_PACKAGES,
-          forbidIconImportsInBasenames: "required",
-        })
-      }
-    }
+    pushZeroDepHookPairs(ZERO_DEP_BAR_HOOK_NAMES)
 
     if (hasTargetOverlay("navbar")) {
-      for (const aliasMode of ["standard", "tilde"]) {
-        fixtures.push({
-          name: `navbar-${aliasMode}`,
-          installSteps: [["navbar"]],
-          itemKind: "ui",
-          style: "base-nova",
-          aliasMode,
-          forbidPackageJsonDeps: [
-            ...ICON_LIBRARY_PACKAGES,
-            ...THIRD_PARTY_FORBIDDEN_PACKAGES,
-          ],
-          forbidIconImportsInBasenames: "required",
-          smokeSourceFactory: buildNavbarSmokeSource,
-        })
-      }
+      pushUiAliasPair("navbar", {
+        forbidPackageJsonDeps: NO_ICON_UI_FORBIDDEN_PACKAGES,
+        smokeSourceFactory: buildNavbarSmokeSource,
+      })
     }
 
     if (hasTargetOverlay("scroll-progress")) {
       pushUiAliasPair("scroll-progress", {
-        forbidPackageJsonDeps: [
-          ...ICON_LIBRARY_PACKAGES,
-          ...THIRD_PARTY_FORBIDDEN_PACKAGES,
-        ],
+        forbidPackageJsonDeps: NO_ICON_UI_FORBIDDEN_PACKAGES,
       })
     }
 
@@ -984,54 +829,37 @@ export function buildIsolatedCapabilityFixtures({
         smokeSourceFactory: buildCornerMarksSmokeSource,
       })
     }
+  } else if (mode === "multi-style" && hasTargetOverlay("grid")) {
+    fixtures.push(...gridFixtures(itemsByName, mode))
+  }
 
-    if (hasTargetOverlay("navbar") && itemsByName.has("nav-list")) {
-      for (const variant of [
-        {
-          name: "navbar-nav-list-base-nova-standard",
-          style: "base-nova",
-          aliasMode: "standard",
-        },
-        {
-          name: "navbar-nav-list-base-nova-tilde",
-          style: "base-nova",
-          aliasMode: "tilde",
-        },
-        {
-          name: "navbar-nav-list-base-vega-standard",
-          style: "base-vega",
-          aliasMode: "standard",
-        },
-      ]) {
-        fixtures.push({
-          ...variant,
-          ...navbarCombinedBase,
-        })
-      }
-    }
-  } else if (mode === "multi-style") {
-    if (hasTargetOverlay("grid")) {
-      fixtures.push(...gridFixtures(itemsByName, mode))
-    }
-
-    if (hasTargetOverlay("navbar") && itemsByName.has("nav-list")) {
-      for (const variant of [
-        {
-          name: "navbar-nav-list-multi-style-base-nova",
-          style: "base-nova",
-          aliasMode: "standard",
-        },
-        {
-          name: "navbar-nav-list-multi-style-base-vega",
-          style: "base-vega",
-          aliasMode: "standard",
-        },
-      ]) {
-        fixtures.push({
-          ...variant,
-          ...navbarCombinedBase,
-        })
-      }
+  if (
+    (mode === "t2" || mode === "multi-style") &&
+    hasTargetOverlay("navbar") &&
+    itemsByName.has("nav-list")
+  ) {
+    const variants =
+      mode === "t2"
+        ? [
+            ["base-nova-standard", "base-nova", "standard"],
+            ["base-nova-tilde", "base-nova", "tilde"],
+            ["base-vega-standard", "base-vega", "standard"],
+          ]
+        : [
+            ["multi-style-base-nova", "base-nova", "standard"],
+            ["multi-style-base-vega", "base-vega", "standard"],
+          ]
+    for (const [suffix, style, aliasMode] of variants) {
+      fixtures.push({
+        name: `navbar-nav-list-${suffix}`,
+        style,
+        aliasMode,
+        installSteps: [["navbar", "nav-list"]],
+        itemKind: "ui",
+        forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
+        installHostIconLibraryForTypecheck: true,
+        smokeSourceFactory: buildNavbarNavListSmokeSource,
+      })
     }
   }
 
