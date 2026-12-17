@@ -962,9 +962,17 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
         },
       ],
       [
+        "registry/core/hooks/navigation/use-nav-indicator.manifest.json",
+        {
+          files: [
+            { path: "registry/core/hooks/custom/synthetic-indicator.ts" },
+          ],
+        },
+      ],
+      [
         "registry/shadcn/ui/navigation/nav-indicator-classes.manifest.json",
         {
-          files: [{ path: "registry/shadcn/ui/custom/synthetic-indicator.ts" }],
+          files: [{ path: "registry/shadcn/ui/custom/retired-indicator.ts" }],
         },
       ],
     ])
@@ -975,9 +983,12 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       new Set([
         "registry/shadcn/ui/custom/synthetic-bar.tsx",
         "registry/core/lib/navigation/synthetic-engine.ts",
-        "registry/shadcn/ui/custom/synthetic-indicator.ts",
+        "registry/core/hooks/custom/synthetic-indicator.ts",
       ]),
     )
+    expect(
+      barIndicatorFiles.has("registry/shadcn/ui/custom/retired-indicator.ts"),
+    ).toBe(false)
 
     // Synthetic non-navigation path in barIndicatorFiles enforces transition-all and scaleX/scaleY
     expect(

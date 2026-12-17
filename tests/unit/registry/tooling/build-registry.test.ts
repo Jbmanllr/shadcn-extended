@@ -1081,8 +1081,8 @@ describe("shadcn-extended rebrand governance: zero stale Responsive* exports/slo
 
     expect(assembled.name).toBe("shadcn-extended")
     expect(checkedIn.name).toBe("shadcn-extended")
-    expect(assembled.items).toHaveLength(90)
-    expect(checkedIn.items).toHaveLength(90)
+    expect(assembled.items).toHaveLength(89)
+    expect(checkedIn.items).toHaveLength(89)
 
     const countsByType = new Map<string, number>()
     for (const item of assembled.items) {
@@ -1093,7 +1093,7 @@ describe("shadcn-extended rebrand governance: zero stale Responsive* exports/slo
     expect(countsByType.get("registry:lib")).toBe(13)
     expect(countsByType.get("registry:hook")).toBe(13)
     expect(countsByType.get("registry:style")).toBe(2)
-    expect(countsByType.get("registry:ui")).toBe(34)
+    expect(countsByType.get("registry:ui")).toBe(33)
     expect(countsByType.get("registry:component")).toBe(28)
 
     const publicUiCount = assembled.items.filter(
@@ -1103,7 +1103,7 @@ describe("shadcn-extended rebrand governance: zero stale Responsive* exports/slo
         !INTERNAL_UI_ITEMS.has(item.name),
     ).length
     expect(publicUiCount).toBe(28)
-    expect(INTERNAL_UI_ITEMS.size).toBe(6)
+    expect(INTERNAL_UI_ITEMS.size).toBe(5)
 
     const prunedSlugs = new Set<string>([
       ...RETIRED_COMPONENT_SLUGS,
@@ -1133,6 +1133,7 @@ describe("shadcn-extended rebrand governance: zero stale Responsive* exports/slo
       "picker-form-field",
       "picker-shell",
       "roving-core",
+      "nav-indicator-classes",
     ])
     const retiredHits = assembled.items
       .map((item) => String(item.name))
