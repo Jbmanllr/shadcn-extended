@@ -33,9 +33,9 @@ import {
   TimePicker,
   TimePickerContent,
   TimePickerField,
-  TimePickerSlots,
   TimePickerTrigger,
   TimePickerValue,
+  TimePickerWheel,
 } from "@/components/ui/shadcn-extended/time-picker"
 
 export function AppointmentTime() {
@@ -46,7 +46,7 @@ export function AppointmentTime() {
       minValue={new Time(9)}
       maxValue={new Time(17)}
       isTimeUnavailable={(time) => time.hour === 12}
-      minuteStep={30}
+      minuteStep={15}
       hourCycle={24}
     >
       <TimePickerTrigger>
@@ -54,7 +54,7 @@ export function AppointmentTime() {
       </TimePickerTrigger>
       <TimePickerContent aria-label="Appointment time">
         <TimePickerField aria-label="Appointment time" />
-        <TimePickerSlots aria-label="Appointments" />
+        <TimePickerWheel aria-label="Appointment wheel" />
       </TimePickerContent>
     </TimePicker>
   )
