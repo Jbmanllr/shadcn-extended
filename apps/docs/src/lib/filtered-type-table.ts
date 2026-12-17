@@ -28,15 +28,15 @@ type RemarkTransformer = ReturnType<typeof remarkAutoTypeTable>
 
 const LIB_DIR = path.dirname(fileURLToPath(import.meta.url))
 export const DOCS_APP_DIR = path.resolve(LIB_DIR, "../..")
-export const REPO_ROOT_DIR = path.resolve(DOCS_APP_DIR, "../..")
-export const DEFAULT_TSCONFIG_PATH = path.join(REPO_ROOT_DIR, "tsconfig.json")
-export const DEFAULT_TYPE_TABLE_CACHE_DIR = path.join(
+const REPO_ROOT_DIR = path.resolve(DOCS_APP_DIR, "../..")
+const DEFAULT_TSCONFIG_PATH = path.join(REPO_ROOT_DIR, "tsconfig.json")
+const DEFAULT_TYPE_TABLE_CACHE_DIR = path.join(
   DOCS_APP_DIR,
   ".cache",
   "fumadocs-typescript",
 )
 
-export const FILTER_CACHE_VERSION = "dom-filter-v1"
+const FILTER_CACHE_VERSION = "dom-filter-v1"
 
 const FINGERPRINT_TS_EXTENSIONS = [".ts", ".tsx", ".mts", ".cts"] as const
 

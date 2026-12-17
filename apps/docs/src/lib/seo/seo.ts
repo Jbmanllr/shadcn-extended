@@ -114,7 +114,7 @@ export function parseOgImagePath(pathname: string): string | null {
   }
 }
 
-export function ogImageUrl(
+function ogImageUrl(
   pathname: string,
   siteUrl: string = SITE_CONFIG.siteUrl,
 ): string {

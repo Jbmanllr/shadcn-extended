@@ -29,7 +29,7 @@ export const OG_WIDTH = 1200
 export const OG_HEIGHT = 630
 export const OG_MAX_BYTES_PER_IMAGE = 100 * 1024
 export const OG_MAX_TOTAL_BYTES = 3 * 1024 * 1024
-export const OG_DEFAULT_CONCURRENCY = 4
+const OG_DEFAULT_CONCURRENCY = 4
 export const OG_TEMPLATE_VERSION = 4
 
 export interface OgCardSpec {
@@ -195,7 +195,7 @@ function clampText(value: string, maxLength: number): string {
   return `${normalized.slice(0, maxLength - 1).trimEnd()}…`
 }
 
-export function buildComponentCapabilityPills(
+function buildComponentCapabilityPills(
   component: CatalogComponentEntry,
 ): readonly string[] {
   const pills: string[] = []
@@ -364,7 +364,7 @@ export function resolveOgSpecForPathname(
   }
 }
 
-export function buildOgNode(spec: OgCardSpec): Node {
+function buildOgNode(spec: OgCardSpec): Node {
   const normalizedPath = normalizePathname(spec.pathname)
   const titleText = clampText(spec.title, 64)
   const descriptionText = clampText(stripMarkdown(spec.description), 165)

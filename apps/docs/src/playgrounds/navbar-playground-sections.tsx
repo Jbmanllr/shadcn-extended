@@ -184,7 +184,7 @@ const WORKBENCH_BOTTOM_AUTO_ITEM_DISPLAY = {
   sm: "stacked",
 } as const
 
-export const DEFAULT_OVERRIDES: AxisOverrides = {
+const DEFAULT_OVERRIDES: AxisOverrides = {
   behavior: "preset",
   flow: "preset",
   chrome: "preset",

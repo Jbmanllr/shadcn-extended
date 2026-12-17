@@ -2,7 +2,7 @@ import { canonicalUrl, normalizePathname } from "./seo/seo.ts"
 import { SITE_CONFIG, type SiteConfig } from "./site-config.ts"
 import { normalizeOrigin } from "./site-config-core.mjs"
 
-export const REPOSITORY_BASE_URL = "https://github.com/Jbmanllr/shadcn-extended"
+const REPOSITORY_BASE_URL = "https://github.com/Jbmanllr/shadcn-extended"
 
 export interface AiHandoffInput {
   readonly title: string
@@ -53,7 +53,7 @@ export function getGitHubDocEditUrl(relativeRepoFilePath: string): string {
   return `${REPOSITORY_BASE_URL}/edit/main/${cleanPath}`
 }
 
-export function buildAiHandoffPrompt(input: {
+function buildAiHandoffPrompt(input: {
   readonly title: string
   readonly markdownUrl: string
   readonly registryJsonUrl?: string | undefined

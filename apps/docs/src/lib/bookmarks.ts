@@ -7,7 +7,7 @@ import {
   type StorageLike,
 } from "./preferences"
 
-export const EMPTY_BOOKMARKS: readonly string[] = []
+const EMPTY_BOOKMARKS: readonly string[] = []
 
 type BookmarkListener = () => void
 
@@ -35,9 +35,7 @@ function readReadableBookmarks(
   }
 }
 
-export function normalizeBookmarkSlugs(
-  input: readonly unknown[],
-): readonly string[] {
+function normalizeBookmarkSlugs(input: readonly unknown[]): readonly string[] {
   const seen = new Set<string>()
   const result: string[] = []
   for (const item of input) {

@@ -86,9 +86,7 @@ export function isLayoutContainer(containerId: BuilderContainerId): boolean {
   return containerId === "inline" || containerId === "action-bar"
 }
 
-export function isNativeMenuContainer(
-  containerId: BuilderContainerId,
-): boolean {
+function isNativeMenuContainer(containerId: BuilderContainerId): boolean {
   return (
     containerId === "dropdown-menu" ||
     containerId === "context-menu" ||
@@ -140,7 +138,7 @@ export function pairSupportsStaged(
   )
 }
 
-export function getDefaultBreadcrumbMaxItems(
+function getDefaultBreadcrumbMaxItems(
   bp: Breakpoint,
   containerId?: BuilderContainerId,
 ): number {
@@ -176,7 +174,7 @@ export function createDefaultContent(
   }
 }
 
-export function isStudioLayout(id: string): id is StudioLayoutId {
+function isStudioLayout(id: string): id is StudioLayoutId {
   return Object.hasOwn(STUDIO_LAYOUTS, id)
 }
 
@@ -287,7 +285,7 @@ function baseView(id: StudioContentId): BuilderContentId {
   return isStudioLayout(id) ? STUDIO_LAYOUTS[id].base : id
 }
 
-export function isPairCompatible(
+function isPairCompatible(
   containerId: BuilderContainerId,
   contentId: StudioContentId,
 ): boolean {
@@ -639,7 +637,7 @@ export function reconcileContentEdit(
   }
 }
 
-export function pairUsesDrilldown(pair: EffectiveBuilderPair): boolean {
+function pairUsesDrilldown(pair: EffectiveBuilderPair): boolean {
   const { container, content } = pair
   if (content.id === "drilldown") return true
   if (content.id === "menu-list") {
