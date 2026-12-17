@@ -71,11 +71,6 @@ export const TIER1_CAPABILITY_ISOLATION_RULES = {
     forbidAllNonReactPackages: true,
     forbiddenTransitivePackages: [...ALLOWED_REACT_PACKAGES],
   },
-  "roving-core": {
-    forbidAllRegistryDeps: true,
-    forbidAllNonReactPackages: true,
-    forbiddenTransitivePackages: [...ALLOWED_REACT_PACKAGES],
-  },
   "responsive-config": {
     forbidAllRegistryDeps: true,
     forbidAllNonReactPackages: true,
@@ -478,7 +473,6 @@ export const TIER1_CAPABILITY_ISOLATION_RULES = {
       "drilldown",
       "dropdown-menu",
       "react-utils",
-      "roving-core",
       "separator",
       "use-drilldown",
     ],

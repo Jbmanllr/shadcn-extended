@@ -64,7 +64,6 @@ import {
   useIsomorphicLayoutEffect,
   useMergedRefs,
 } from "@/lib/react-utils"
-import { resolveLinearRovingIndex } from "@/lib/roving-core"
 
 export type MenuListSubMode = "drilldown" | "nested-drawer"
 
@@ -408,16 +407,18 @@ function MenuLevelContainer({
     const active = container.ownerDocument.activeElement
     const currentIndex =
       active instanceof HTMLElement ? items.indexOf(active) : -1
-    const nextIndex = resolveLinearRovingIndex(
-      event.key,
-      currentIndex,
-      items.length,
-      { loop: true },
-    )
-    if (nextIndex !== null) {
-      event.preventDefault()
-      items[nextIndex]?.focus()
-    }
+    const nextIndex =
+      event.key === "ArrowDown"
+        ? (currentIndex + 1) % items.length
+        : event.key === "ArrowUp"
+          ? currentIndex <= 0
+            ? items.length - 1
+            : currentIndex - 1
+          : event.key === "Home"
+            ? 0
+            : items.length - 1
+    event.preventDefault()
+    items[nextIndex]?.focus()
   }
 
   const content = (

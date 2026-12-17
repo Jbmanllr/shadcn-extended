@@ -303,30 +303,6 @@
       }
     },
     {
-      "name": "roving-core",
-      "type": "registry:lib",
-      "title": "Roving Focus Core",
-      "description": "Zero-dependency pure RSC-safe roving focus foundation exporting ActiveOptionStore (with microtask-batched sync), 1D resolveLinearRovingIndex (with pageStep and loop), and cached Intl.Collator NFC createTextTypeaheadMatcher.",
-      "dependencies": [],
-      "registryDependencies": [],
-      "files": [
-        {
-          "path": "registry/core/lib/runtime/roving-core.ts",
-          "type": "registry:lib",
-          "target": "@lib/roving-core.ts"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "foundation"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency RSC-safe roving focus and text typeahead foundation used for MenuList keyboard navigation.",
-      "meta": {
-        "base": "base",
-        "tier": 1
-      }
-    },
-    {
       "name": "runtime-primitives",
       "type": "registry:lib",
       "title": "Runtime Primitives",
@@ -2498,7 +2474,6 @@
         "Jbmanllr/shadcn-extended/dom-utils",
         "Jbmanllr/shadcn-extended/drilldown",
         "Jbmanllr/shadcn-extended/react-utils",
-        "Jbmanllr/shadcn-extended/roving-core",
         "Jbmanllr/shadcn-extended/use-drilldown"
       ],
       "files": [

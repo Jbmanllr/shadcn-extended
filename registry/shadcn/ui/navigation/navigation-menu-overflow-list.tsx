@@ -27,6 +27,7 @@ import {
   NativeNavLink,
   NavLink,
   NavSection,
+  type NativeNavSession,
   type NavSectionProps,
   type NavLinkProps,
 } from "@/components/ui/shadcn-extended/nav-entries"
@@ -324,7 +325,7 @@ export function useNavigationMenuOverflow({
   const submenu = path.length ? sectionKey(path[0]) : null
   const [preview, setPreview] = useState(false)
   const confirmIntent = () => setPreview(false)
-  type Destination = { key: string; parents: string[] }
+  type Destination = { key: string; path: readonly string[] }
   const openedAt = useRef(0)
   const moving = useRef(false)
   const focused = useRef<Destination | null>(null)
@@ -346,9 +347,9 @@ export function useNavigationMenuOverflow({
         target.focus()
         return
       }
-      for (const section of destination.parents) {
+      for (let i = destination.path.length - 1; i >= 0; i -= 1) {
         const parent = node.querySelector<HTMLElement>(
-          '[data-section="' + CSS.escape(section) + '"] a[href]',
+          '[data-section="' + CSS.escape(destination.path[i]) + '"] a[href]',
         )
         if (parent) {
           parent.focus()
@@ -386,25 +387,27 @@ export function useNavigationMenuOverflow({
     onFocusCapture(event: React.FocusEvent<HTMLElement>) {
       const key = event.target.dataset.adaptiveFocus
       if (key && event.target.matches("a")) {
-        const parents: string[] = []
+        const focusedPath: string[] = []
         for (
           let ancestor = event.target.parentElement;
           ancestor;
           ancestor = ancestor.parentElement
         ) {
-          if (ancestor.dataset.section) parents.push(ancestor.dataset.section)
+          if (ancestor.dataset.section)
+            focusedPath.push(ancestor.dataset.section)
         }
-        focused.current = { key, parents }
+        focusedPath.reverse()
+        focused.current = { key, path: focusedPath }
         if (
           overlay?.open &&
-          parents.length &&
+          focusedPath.length &&
           event.target.closest('[role="menu"]')
         )
           visit((previous) =>
-            previous.length === parents.length &&
-            previous.every((part, i) => part === parents.at(-1 - i))
+            previous.length === focusedPath.length &&
+            previous.every((part, i) => part === focusedPath[i])
               ? previous
-              : [...parents].reverse(),
+              : focusedPath,
           )
         confirmIntent()
       }
@@ -420,34 +423,29 @@ export function useNavigationMenuOverflow({
       if (destination === "panel" && !moving.current) return
       arriving.current = focused.current
       if (destination === "panel") {
-        const parents = focused.current?.parents
+        const targetPath = focused.current?.path
         visit(
-          parents?.length
-            ? [...parents].reverse()
-            : [key.slice(sectionPrefix.length)],
+          targetPath?.length ? targetPath : [key.slice(sectionPrefix.length)],
         )
       } else visit([])
       node.click()
     },
   }
+  const native: NativeNavSession = {
+    open: value !== null,
+    section: value,
+    region,
+    contentProps: {
+      onPointerDownCapture: confirmIntent,
+      onKeyDownCapture: confirmIntent,
+      onClickCapture: confirmIntent,
+    },
+    isHoverPreview: preview,
+    confirmIntent,
+  }
   const session = {
     handoff,
-    native: {
-      section: value,
-      region,
-      overlay: {
-        open: value !== null,
-        trigger: { ref: null },
-        hoverCardContent: {
-          ref: null,
-          onPointerDownCapture: confirmIntent,
-          onKeyDownCapture: confirmIntent,
-          onClickCapture: confirmIntent,
-        },
-        isHoverPreview: preview,
-        confirmIntent,
-      },
-    },
+    native,
     sub(value: string) {
       return {
         open: path[0] === value,
@@ -487,7 +485,7 @@ export function useNavigationMenuOverflow({
       // Drilldown and nested Drawers display one level at a time. Their
       // complete ancestry is available from NavList even across portals.
       const key = node.dataset.adaptiveFocus
-      if (key) focused.current = { key, parents: [...path].reverse() }
+      if (key) focused.current = { key, path }
     },
   }
   return { root, list: { session, overlay }, drawer }
