@@ -2,7 +2,7 @@
   "name": "date-time-picker",
   "type": "registry:ui",
   "title": "Date Time Picker",
-  "description": "Choose a zoned appointment with segmented fields, a calendar, appointment slots and explicit handling of DST changes.",
+  "description": "Choose a zoned appointment with a calendar, scroll wheel, segmented fields, appointment slots, and explicit handling of DST changes.",
   "dependencies": ["@internationalized/date", "react-aria-components"],
   "registryDependencies": [
     "button",
@@ -24,7 +24,7 @@
     }
   ],
   "categories": ["overlay", "picker", "datetime"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). A zoned date and time with a calendar, segmented fields, appointment slots and an explicit choice for repeated times.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). A zoned date and time with a calendar, scroll wheel, segmented fields, appointment slots, and an explicit choice for repeated times.",
   "meta": {
     "base": "base",
     "tier": 2

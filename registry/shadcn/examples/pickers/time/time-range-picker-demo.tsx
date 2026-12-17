@@ -7,18 +7,50 @@ import { Button } from "@/components/ui/button"
 import { Field, FieldTitle } from "@/components/ui/field"
 import {
   TimeRangePicker,
+  TimeRangePickerDescription,
   TimeRangePickerField,
   TimeRangePickerHeader,
   TimeRangePickerPanel,
   TimeRangePickerSlots,
   TimeRangePickerTitle,
   TimeRangePickerValue,
+  TimeRangePickerWheel,
 } from "@/components/ui/shadcn-extended/time-range-picker"
 
 export function TimeRangePickerDemo() {
   const [submitted, setSubmitted] = useState("")
   return (
-    <div className="grid w-full max-w-2xl min-w-0 grid-cols-1 items-start gap-6 sm:grid-cols-2">
+    <div className="grid w-full max-w-3xl min-w-0 grid-cols-1 items-start gap-6 sm:grid-cols-2">
+      <div className="min-w-0 sm:col-span-2">
+        <TimeRangePicker
+          defaultValue={{ start: new Time(9, 0), end: new Time(10, 30) }}
+          minuteStep={15}
+          hourCycle={24}
+          minDurationSeconds={1800}
+        >
+          <TimeRangePickerPanel className="w-full min-w-0">
+            <TimeRangePickerHeader>
+              <TimeRangePickerTitle render={<h4 />}>
+                Scroll wheel
+              </TimeRangePickerTitle>
+              <TimeRangePickerDescription>
+                Dial start and end times with coordinated wheel columns.
+              </TimeRangePickerDescription>
+            </TimeRangePickerHeader>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Field>
+                <FieldTitle>Start</FieldTitle>
+                <TimeRangePickerWheel bound="start" aria-label="Start wheel" />
+              </Field>
+              <Field>
+                <FieldTitle>End</FieldTitle>
+                <TimeRangePickerWheel bound="end" aria-label="End wheel" />
+              </Field>
+            </div>
+            <TimeRangePickerValue />
+          </TimeRangePickerPanel>
+        </TimeRangePicker>
+      </div>
       <form
         className="flex min-w-0 flex-col gap-3"
         onSubmit={(event) => {

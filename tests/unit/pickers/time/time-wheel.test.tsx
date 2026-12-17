@@ -1,0 +1,440 @@
+// @vitest-environment jsdom
+import { act } from "react"
+import { renderToString } from "react-dom/server"
+import {
+  parseZonedDateTime,
+  Time,
+  type ZonedDateTime,
+} from "@internationalized/date"
+import { describe, expect, it, vi } from "vitest"
+
+import {
+  DateTimePicker,
+  DateTimePickerApply,
+  DateTimePickerOccurrence,
+  DateTimePickerPanel,
+  DateTimePickerTimeWheel,
+} from "@/components/ui/shadcn-extended/date-time-picker"
+import {
+  TimePicker,
+  TimePickerApply,
+  TimePickerCancel,
+  TimePickerContent,
+  TimePickerFooter,
+  TimePickerPanel,
+  TimePickerTrigger,
+  TimePickerValue,
+  TimePickerWheel,
+} from "@/components/ui/shadcn-extended/time-picker"
+import {
+  TimeRangePicker,
+  TimeRangePickerPanel,
+  TimeRangePickerWheel,
+  type TimeRange,
+} from "@/components/ui/shadcn-extended/time-range-picker"
+import { createTestRoot } from "../../../setup/react-client"
+
+function getWheelColumn(
+  container: HTMLElement,
+  column: "hour" | "minute" | "second" | "period",
+  focusKey = "time",
+): HTMLElement {
+  const el = container.querySelector<HTMLElement>(
+    `[data-slot="time-wheel-column"][data-column="${column}"][data-focus-key="${focusKey}"]`,
+  )
+  expect(el, `Missing wheel column "${column}" (${focusKey})`).not.toBeNull()
+  return el!
+}
+
+function getWheelOption(
+  container: HTMLElement,
+  column: "hour" | "minute" | "second" | "period",
+  key: string,
+  focusKey = "time",
+): HTMLElement {
+  const el = container.querySelector<HTMLElement>(
+    `[data-adaptive-focus="${focusKey}-wheel-${column}-${key}"]`,
+  )
+  expect(
+    el,
+    `Missing wheel option ${column}:${key} (${focusKey})`,
+  ).not.toBeNull()
+  return el!
+}
+
+function clickWheelOption(
+  container: HTMLElement,
+  column: "hour" | "minute" | "second" | "period",
+  key: string,
+  focusKey = "time",
+) {
+  const option = getWheelOption(container, column, key, focusKey)
+  act(() => {
+    option.dispatchEvent(
+      new MouseEvent("mousedown", { bubbles: true, cancelable: true }),
+    )
+    option.dispatchEvent(
+      new MouseEvent("mouseup", { bubbles: true, cancelable: true }),
+    )
+    option.click()
+  })
+  return option
+}
+
+describe("TimeWheel public picker contracts (SSR, constraints, cross-column snapping, range, DST)", () => {
+  it("renders SSR-safe wheel columns matching locale hourCycle, granularity, and anchored minuteStep", () => {
+    const html24 = renderToString(
+      <TimePicker locale="fr-FR" defaultValue={new Time(14, 30)}>
+        <TimePickerPanel>
+          <TimePickerWheel aria-label="Heure" />
+        </TimePickerPanel>
+      </TimePicker>,
+    )
+    expect(html24).toContain('data-slot="time-wheel"')
+    expect(html24).toContain('data-base-ui-swipe-ignore="y"')
+    expect(html24).toContain('data-column="hour"')
+    expect(html24).toContain('data-column="minute"')
+    expect(html24).not.toContain('data-column="second"')
+    expect(html24).not.toContain('data-column="period"')
+
+    const html12 = renderToString(
+      <TimePicker locale="en-US" hourCycle={12} defaultValue={new Time(14, 30)}>
+        <TimePickerPanel>
+          <TimePickerWheel aria-label="Time" />
+        </TimePickerPanel>
+      </TimePicker>,
+    )
+    expect(html12).toContain('data-column="hour"')
+    expect(html12).toContain('data-column="minute"')
+    expect(html12).toContain('data-column="period"')
+
+    const htmlHourOnly = renderToString(
+      <TimePicker
+        locale="en-GB"
+        hourCycle={24}
+        granularity="hour"
+        defaultValue={new Time(9)}
+      >
+        <TimePickerPanel>
+          <TimePickerWheel aria-label="Hour" />
+        </TimePickerPanel>
+      </TimePicker>,
+    )
+    expect(htmlHourOnly).toContain('data-column="hour"')
+    expect(htmlHourOnly).not.toContain('data-column="minute"')
+
+    const htmlSecondsAnchored = renderToString(
+      <TimePicker
+        locale="en-GB"
+        hourCycle={24}
+        granularity="second"
+        minValue={new Time(9, 15)}
+        minuteStep={30}
+        defaultValue={new Time(9, 15, 30)}
+      >
+        <TimePickerPanel>
+          <TimePickerWheel aria-label="Precise time" />
+        </TimePickerPanel>
+      </TimePicker>,
+    )
+    expect(htmlSecondsAnchored).toContain('data-column="second"')
+    expect(htmlSecondsAnchored).toContain(
+      'data-adaptive-focus="time-wheel-minute-15"',
+    )
+    expect(htmlSecondsAnchored).toContain(
+      'data-adaptive-focus="time-wheel-minute-45"',
+    )
+    expect(htmlSecondsAnchored).not.toContain(
+      'data-adaptive-focus="time-wheel-minute-0"',
+    )
+    expect(htmlSecondsAnchored).not.toContain(
+      'data-adaptive-focus="time-wheel-minute-30"',
+    )
+  })
+
+  it("updates TimePicker across hour/minute/period picks, keeps popovers open while adjusting columns, and snaps to nearest allowed value", () => {
+    const onValueChange = vi.fn<(value: Time | null) => void>()
+    const onOpenChange = vi.fn<(open: boolean) => void>()
+    const root = createTestRoot()
+    root.render(
+      <TimePicker
+        locale="en-GB"
+        hourCycle={24}
+        defaultOpen
+        defaultValue={new Time(10, 0)}
+        minValue={new Time(9, 30)}
+        maxValue={new Time(17, 0)}
+        minuteStep={15}
+        isTimeUnavailable={(time) => time.hour === 12}
+        onValueChange={onValueChange}
+        onOpenChange={onOpenChange}
+      >
+        <TimePickerTrigger>
+          <TimePickerValue placeholder="Choose time" />
+        </TimePickerTrigger>
+        <TimePickerContent>
+          <TimePickerWheel aria-label="Meeting time" />
+        </TimePickerContent>
+      </TimePicker>,
+    )
+
+    // Popover renders in a portal inside document.body.
+    const scope = document.body
+
+    // Hour 12 is unavailable; hour 08 is before minValue.
+    expect(
+      getWheelOption(scope, "hour", "12").getAttribute("aria-disabled"),
+    ).toBe("true")
+    expect(
+      getWheelOption(scope, "hour", "8").getAttribute("aria-disabled"),
+    ).toBe("true")
+
+    // Picking hour 9 while minute is 00 snaps to nearest allowed minute (09:30) and keeps popover open.
+    clickWheelOption(scope, "hour", "9")
+    expect(onValueChange).toHaveBeenLastCalledWith(new Time(9, 30))
+    expect(onOpenChange).not.toHaveBeenCalled()
+
+    // At 09:xx, minutes 00 and 15 are disabled; 30 and 45 are enabled.
+    expect(
+      getWheelOption(scope, "minute", "0").getAttribute("aria-disabled"),
+    ).toBe("true")
+    expect(
+      getWheelOption(scope, "minute", "15").getAttribute("aria-disabled"),
+    ).toBe("true")
+    expect(
+      getWheelOption(scope, "minute", "45").getAttribute("aria-disabled"),
+    ).toBeNull()
+
+    clickWheelOption(scope, "minute", "45")
+    expect(onValueChange).toHaveBeenLastCalledWith(new Time(9, 45))
+    expect(onOpenChange).not.toHaveBeenCalled()
+  })
+
+  it("handles 12-hour AM/PM switching with nearest-allowed PM fallback and overnight windows", () => {
+    const onValueChange = vi.fn<(value: Time | null) => void>()
+    const root = createTestRoot()
+    root.render(
+      <TimePicker
+        locale="en-US"
+        hourCycle={12}
+        defaultValue={new Time(9, 0)}
+        minValue={new Time(9, 0)}
+        maxValue={new Time(17, 0)}
+        minuteStep={30}
+        onValueChange={onValueChange}
+      >
+        <TimePickerPanel>
+          <TimePickerWheel aria-label="Business hours" />
+        </TimePickerPanel>
+      </TimePicker>,
+    )
+
+    // 9:00 AM -> switching to PM (21:00 is out of 09:00-17:00) snaps to nearest allowed PM time (17:00 / 5:00 PM).
+    clickWheelOption(root.container, "period", "pm")
+    expect(onValueChange).toHaveBeenLastCalledWith(new Time(17, 0))
+
+    // Overnight window: 22:00 to 03:00 enables 22, 23, 0, 1, 2, 3 and disables 4..21.
+    const overnightRoot = createTestRoot()
+    const onOvernight = vi.fn<(value: Time | null) => void>()
+    overnightRoot.render(
+      <TimePicker
+        locale="en-GB"
+        hourCycle={24}
+        defaultValue={new Time(23, 0)}
+        minValue={new Time(22, 0)}
+        maxValue={new Time(3, 0)}
+        minuteStep={30}
+        onValueChange={onOvernight}
+      >
+        <TimePickerPanel>
+          <TimePickerWheel aria-label="Night watch" />
+        </TimePickerPanel>
+      </TimePicker>,
+    )
+    expect(
+      getWheelOption(overnightRoot.container, "hour", "22").getAttribute(
+        "aria-disabled",
+      ),
+    ).toBeNull()
+    expect(
+      getWheelOption(overnightRoot.container, "hour", "1").getAttribute(
+        "aria-disabled",
+      ),
+    ).toBeNull()
+    expect(
+      getWheelOption(overnightRoot.container, "hour", "12").getAttribute(
+        "aria-disabled",
+      ),
+    ).toBe("true")
+    clickWheelOption(overnightRoot.container, "hour", "1")
+    expect(onOvernight).toHaveBeenLastCalledWith(new Time(1, 0))
+  })
+
+  it("honors staged commitMode, disabled, and readOnly on TimePickerWheel", () => {
+    const onValueChange = vi.fn<(value: Time | null) => void>()
+    const root = createTestRoot()
+    root.render(
+      <TimePicker
+        locale="en-GB"
+        hourCycle={24}
+        commitMode="staged"
+        defaultValue={new Time(10, 0)}
+        minuteStep={15}
+        onValueChange={onValueChange}
+      >
+        <TimePickerPanel>
+          <TimePickerWheel aria-label="Staged wheel" />
+          <TimePickerFooter visibility="always">
+            <TimePickerCancel>Cancel</TimePickerCancel>
+            <TimePickerApply>Apply</TimePickerApply>
+          </TimePickerFooter>
+        </TimePickerPanel>
+      </TimePicker>,
+    )
+
+    clickWheelOption(root.container, "hour", "14")
+    clickWheelOption(root.container, "minute", "30")
+    expect(onValueChange).not.toHaveBeenCalled()
+
+    const applyBtn = root.container.querySelector<HTMLButtonElement>(
+      '[data-slot="selection-commit-apply"]',
+    )
+    expect(applyBtn).not.toBeNull()
+    act(() => {
+      applyBtn!.click()
+    })
+    expect(onValueChange).toHaveBeenCalledTimes(1)
+    expect(onValueChange).toHaveBeenLastCalledWith(new Time(14, 30))
+
+    // Read-only blocks edits cleanly.
+    const roChange = vi.fn<(value: Time | null) => void>()
+    const roRoot = createTestRoot()
+    roRoot.render(
+      <TimePicker
+        locale="en-GB"
+        hourCycle={24}
+        readOnly
+        defaultValue={new Time(10, 0)}
+        minuteStep={15}
+        onValueChange={roChange}
+      >
+        <TimePickerPanel>
+          <TimePickerWheel aria-label="Read only wheel" />
+        </TimePickerPanel>
+      </TimePicker>,
+    )
+    expect(
+      getWheelColumn(roRoot.container, "hour").getAttribute("data-readonly"),
+    ).toBe("")
+    expect(
+      getWheelOption(roRoot.container, "hour", "11").getAttribute(
+        "aria-disabled",
+      ),
+    ).toBe("true")
+    clickWheelOption(roRoot.container, "hour", "11")
+    expect(roChange).not.toHaveBeenCalled()
+  })
+
+  it("coordinates start and end bounds in TimeRangePickerWheel and respects DST gaps/occurrences in DateTimePickerTimeWheel", () => {
+    const onRangeChange = vi.fn<(value: TimeRange | null) => void>()
+    const rangeRoot = createTestRoot()
+    rangeRoot.render(
+      <TimeRangePicker
+        locale="en-GB"
+        hourCycle={24}
+        minValue={new Time(9, 0)}
+        maxValue={new Time(14, 0)}
+        minuteStep={60}
+        minDurationSeconds={3600}
+        maxDurationSeconds={7200}
+        onValueChange={onRangeChange}
+      >
+        <TimeRangePickerPanel>
+          <TimeRangePickerWheel bound="start" aria-label="Start wheel" />
+          <TimeRangePickerWheel bound="end" aria-label="End wheel" />
+        </TimeRangePickerPanel>
+      </TimeRangePicker>,
+    )
+
+    clickWheelOption(rangeRoot.container, "hour", "10", "time-start")
+    expect(onRangeChange).not.toHaveBeenCalled()
+    // With start=10:00 and duration 1h..2h, end=10 and end=13 are disabled; end=11 and end=12 are enabled.
+    expect(
+      getWheelOption(
+        rangeRoot.container,
+        "hour",
+        "10",
+        "time-end",
+      ).getAttribute("aria-disabled"),
+    ).toBe("true")
+    expect(
+      getWheelOption(
+        rangeRoot.container,
+        "hour",
+        "13",
+        "time-end",
+      ).getAttribute("aria-disabled"),
+    ).toBe("true")
+    clickWheelOption(rangeRoot.container, "hour", "12", "time-end")
+    expect(onRangeChange).toHaveBeenLastCalledWith({
+      start: new Time(10, 0),
+      end: new Time(12, 0),
+    })
+
+    // DST fall-back day in Europe/Paris: 2026-10-25 02:30 occurs twice.
+    const onDateTimeChange = vi.fn<(value: ZonedDateTime | null) => void>()
+    const dtRoot = createTestRoot()
+    dtRoot.render(
+      <DateTimePicker
+        locale="en-GB"
+        timeZone="Europe/Paris"
+        hourCycle={24}
+        commitMode="staged"
+        minTime={new Time(1, 0)}
+        maxTime={new Time(4, 0)}
+        minuteStep={30}
+        defaultValue={parseZonedDateTime(
+          "2026-10-25T01:30+02:00[Europe/Paris]",
+        )}
+        onValueChange={onDateTimeChange}
+      >
+        <DateTimePickerPanel>
+          <DateTimePickerTimeWheel aria-label="Paris wheel" />
+          <DateTimePickerOccurrence />
+          <DateTimePickerApply>Apply</DateTimePickerApply>
+        </DateTimePickerPanel>
+      </DateTimePicker>,
+    )
+
+    clickWheelOption(dtRoot.container, "hour", "2")
+    const occurrenceBtns = dtRoot.container.querySelectorAll<HTMLButtonElement>(
+      '[data-adaptive-focus^="occurrence-"]',
+    )
+    expect(occurrenceBtns).toHaveLength(2)
+
+    // DST spring-forward gap day in Europe/Paris: 2026-03-29 02:00..02:59 does not exist.
+    const gapRoot = createTestRoot()
+    gapRoot.render(
+      <DateTimePicker
+        locale="en-GB"
+        timeZone="Europe/Paris"
+        hourCycle={24}
+        minTime={new Time(1, 0)}
+        maxTime={new Time(4, 0)}
+        minuteStep={30}
+        defaultValue={parseZonedDateTime(
+          "2026-03-29T01:30+01:00[Europe/Paris]",
+        )}
+      >
+        <DateTimePickerPanel>
+          <DateTimePickerTimeWheel aria-label="Spring gap wheel" />
+        </DateTimePickerPanel>
+      </DateTimePicker>,
+    )
+    expect(
+      getWheelOption(gapRoot.container, "hour", "2").getAttribute(
+        "aria-disabled",
+      ),
+    ).toBe("true")
+  })
+})

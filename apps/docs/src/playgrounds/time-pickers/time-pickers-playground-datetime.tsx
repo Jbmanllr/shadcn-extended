@@ -25,6 +25,7 @@ import {
   DateTimePickerOccurrence,
   DateTimePickerTimeField,
   DateTimePickerTimeSlots,
+  DateTimePickerTimeWheel,
   DateTimePickerTitle,
   DateTimePickerTrigger,
   DateTimePickerValue,
@@ -56,7 +57,10 @@ const examples = {
 function ZonedExample({
   initial,
   description,
-}: (typeof examples)[keyof typeof examples]) {
+  timeControl,
+}: (typeof examples)[keyof typeof examples] & {
+  readonly timeControl: "slots" | "wheel"
+}) {
   const [value, setValue] = useState<ZonedDateTime | null>(initial)
   return (
     <form
@@ -87,7 +91,11 @@ function ZonedExample({
           <DateTimePickerCalendar />
           <DateTimePickerTimeField aria-label="Local meeting time" />
           <DateTimePickerOccurrence />
-          <DateTimePickerTimeSlots aria-label="Local times" />
+          {timeControl === "wheel" ? (
+            <DateTimePickerTimeWheel aria-label="Local time wheel" />
+          ) : (
+            <DateTimePickerTimeSlots aria-label="Local times" />
+          )}
           <DateTimePickerFooter>
             <DateTimePickerCancel />
             <DateTimePickerApply />
@@ -117,6 +125,7 @@ function ZonedExample({
 
 export function DateTimeWorkbenchSection() {
   const [example, setExample] = useState<keyof typeof examples>("repeat")
+  const [timeControl, setTimeControl] = useState<"slots" | "wheel">("slots")
   return (
     <Card data-testid="datetime-playground-stage">
       <CardHeader>
@@ -130,18 +139,33 @@ export function DateTimeWorkbenchSection() {
       </CardHeader>
       <CardContent>
         <div className="flex flex-col gap-4">
-          <OptionGroup
-            ariaLabel="Daylight saving transition"
-            value={example}
-            wrap
-            options={[
-              { value: "repeat", label: "Repeated hour" },
-              { value: "gap", label: "Missing hour" },
-              { value: "half", label: "30-minute change" },
-            ]}
-            onValueChange={setExample}
+          <div className="flex flex-wrap gap-3">
+            <OptionGroup
+              ariaLabel="Daylight saving transition"
+              value={example}
+              wrap
+              options={[
+                { value: "repeat", label: "Repeated hour" },
+                { value: "gap", label: "Missing hour" },
+                { value: "half", label: "30-minute change" },
+              ]}
+              onValueChange={setExample}
+            />
+            <OptionGroup
+              ariaLabel="DateTime time view"
+              value={timeControl}
+              options={[
+                { value: "slots", label: "Slots" },
+                { value: "wheel", label: "Wheel" },
+              ]}
+              onValueChange={setTimeControl}
+            />
+          </div>
+          <ZonedExample
+            key={example}
+            {...examples[example]}
+            timeControl={timeControl}
           />
-          <ZonedExample key={example} {...examples[example]} />
         </div>
       </CardContent>
     </Card>

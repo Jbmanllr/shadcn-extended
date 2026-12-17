@@ -50,6 +50,7 @@ import {
   TimePickerTitle,
   TimePickerTrigger,
   TimePickerValue,
+  TimePickerWheel,
 } from "@/components/ui/shadcn-extended/time-picker"
 import {
   TimeRangePicker,
@@ -65,6 +66,7 @@ import {
   TimeRangePickerTitle,
   TimeRangePickerTrigger,
   TimeRangePickerValue,
+  TimeRangePickerWheel,
 } from "@/components/ui/shadcn-extended/time-range-picker"
 
 import { OptionGroup } from "../option-group"
@@ -188,8 +190,51 @@ function DateSection() {
   )
 }
 
+type TimePlaygroundView = "slots" | "list" | "wheel" | "field"
+
+function TimePickerViewControl({
+  view,
+}: {
+  readonly view: TimePlaygroundView
+}) {
+  if (view === "field") return null
+  if (view === "wheel") {
+    return <TimePickerWheel aria-label="Meeting time wheel" />
+  }
+  const Control = view === "list" ? TimePickerList : TimePickerSlots
+  return <Control aria-label="Available appointments" items={appointments} />
+}
+
+function TimeRangePickerViewControl({
+  view,
+  bound,
+  items,
+}: {
+  readonly view: TimePlaygroundView
+  readonly bound: "start" | "end"
+  readonly items: readonly Time[]
+}) {
+  if (view === "field") return null
+  if (view === "wheel") {
+    return (
+      <TimeRangePickerWheel
+        bound={bound}
+        aria-label={bound === "start" ? "Start time wheel" : "End time wheel"}
+      />
+    )
+  }
+  const Control = view === "list" ? TimeRangePickerList : TimeRangePickerSlots
+  return (
+    <Control
+      bound={bound}
+      aria-label={bound === "start" ? "Start options" : "End options"}
+      items={items}
+    />
+  )
+}
+
 export function TimeWorkbenchSection() {
-  const [view, setView] = useState<"slots" | "list" | "field">("slots")
+  const [view, setView] = useState<TimePlaygroundView>("slots")
   const [hourCycle, setHourCycle] = useState<"12" | "24">("24")
   const [granularity, setGranularity] = useState<"minute" | "second">("minute")
   const [commitMode, setCommitMode] = useState<"staged" | "immediate">("staged")
@@ -204,9 +249,6 @@ export function TimeWorkbenchSection() {
     dismissPolicy,
     locale: "en-US",
   } as const
-  const Times = view === "list" ? TimePickerList : TimePickerSlots
-  const RangeTimes =
-    view === "list" ? TimeRangePickerList : TimeRangePickerSlots
   const isNight = overnight === "overnight"
   return (
     <>
@@ -231,6 +273,7 @@ export function TimeWorkbenchSection() {
                 options={[
                   { value: "slots", label: "Slots" },
                   { value: "list", label: "List" },
+                  { value: "wheel", label: "Wheel" },
                   { value: "field", label: "Field only" },
                 ]}
                 wrap
@@ -306,12 +349,7 @@ export function TimeWorkbenchSection() {
                       <TimePickerTitle>Meeting time</TimePickerTitle>
                     </TimePickerHeader>
                     <TimePickerField aria-label="Meeting time" />
-                    {view !== "field" && (
-                      <Times
-                        aria-label="Available appointments"
-                        items={appointments}
-                      />
-                    )}
+                    <TimePickerViewControl view={view} />
                     <TimePickerFooter>
                       <TimePickerClear className="me-auto" />
                       <TimePickerCancel />
@@ -347,22 +385,18 @@ export function TimeWorkbenchSection() {
                       bound="start"
                       aria-label="Start time"
                     />
-                    {view !== "field" && (
-                      <RangeTimes
-                        bound="start"
-                        aria-label="Start options"
-                        items={isNight ? evening : appointments}
-                      />
-                    )}
+                    <TimeRangePickerViewControl
+                      view={view}
+                      bound="start"
+                      items={isNight ? evening : appointments}
+                    />
                     <span className="text-sm font-medium">End time</span>
                     <TimeRangePickerField bound="end" aria-label="End time" />
-                    {view !== "field" && (
-                      <RangeTimes
-                        bound="end"
-                        aria-label="End options"
-                        items={isNight ? night : appointments}
-                      />
-                    )}
+                    <TimeRangePickerViewControl
+                      view={view}
+                      bound="end"
+                      items={isNight ? night : appointments}
+                    />
                     <TimeRangePickerFooter>
                       <TimeRangePickerClear className="me-auto" />
                       <TimeRangePickerCancel />

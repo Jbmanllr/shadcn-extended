@@ -2,7 +2,7 @@
   "name": "time-picker-base",
   "type": "registry:ui",
   "title": "Time Picker Base",
-  "description": "Shared segmented time field and selectable list or grid of local times.",
+  "description": "Shared segmented time field, selectable list or grid, and scroll-wheel columns for local times.",
   "dependencies": ["@internationalized/date", "cn", "react-aria-components"],
   "registryDependencies": ["Jbmanllr/shadcn-extended/time-field"],
   "files": [

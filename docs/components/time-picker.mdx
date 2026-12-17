@@ -1,6 +1,6 @@
 ---
 title: Time Picker
-description: Choose a local time using editable segments, a grid of available slots or a list of irregular departures.
+description: Choose a local time using editable segments, a scroll wheel, a grid of available slots or a list of irregular departures.
 component: time-picker
 playground: /playgrounds/time-pickers
 related:
@@ -33,9 +33,9 @@ import {
   TimePicker,
   TimePickerContent,
   TimePickerField,
-  TimePickerSlots,
   TimePickerTrigger,
   TimePickerValue,
+  TimePickerWheel,
 } from "@/components/ui/shadcn-extended/time-picker"
 
 export function AppointmentTime() {
@@ -46,7 +46,7 @@ export function AppointmentTime() {
       minValue={new Time(9)}
       maxValue={new Time(17)}
       isTimeUnavailable={(time) => time.hour === 12}
-      minuteStep={30}
+      minuteStep={15}
       hourCycle={24}
     >
       <TimePickerTrigger>
@@ -54,7 +54,7 @@ export function AppointmentTime() {
       </TimePickerTrigger>
       <TimePickerContent aria-label="Appointment time">
         <TimePickerField aria-label="Appointment time" />
-        <TimePickerSlots aria-label="Appointments" />
+        <TimePickerWheel aria-label="Appointment wheel" />
       </TimePickerContent>
     </TimePicker>
   )
@@ -64,6 +64,7 @@ export function AppointmentTime() {
 ## Composition
 
 - `TimePickerField` edits the current time by segment. It can sit inside the popover or next to its trigger.
+- `TimePickerWheel` renders iOS-style centered scroll-wheel columns (hour, minute, optional second, and locale-driven AM/PM) built on React Aria `ListBox`. Columns auto-select when user scrolling settles, support direct click/tap (WCAG 2.2 SC 2.5.7), respect `minValue`, `maxValue`, `minuteStep`, `isTimeUnavailable`, `granularity`, `hourCycle`, and `prefers-reduced-motion`, keep popovers open while adjusting multiple columns, and stamp `data-base-ui-swipe-ignore="y"` so vertical wheel scrolling does not drag an enclosing mobile `Drawer`.
 - `TimePickerSlots` presents a grid. `TimePickerList` presents one column. Both accept `items` for explicit choices, such as `[new Time(8, 12), new Time(9, 43)]`.
 - `TimePickerPanel` keeps the controls visible inline. Use it in place of the trigger and content, or inside your own [Adaptive](/docs/components/adaptive) hosts.
 - `TimePickerValue` displays the committed time. Use `format` to customize that readout.
@@ -81,7 +82,7 @@ A standalone time has no zone. Use [Date Time Picker](/docs/components/date-time
 
 ## Keyboard and accessibility
 
-Name the field, list and popover with a visible title or an accessible label. In the field, use left and right to move between segments and up and down to edit. In a grid or list, move focus with the arrow keys and press Space to select the focused option.
+Name the field, wheel, list and popover with a visible title or an accessible label. In the field, use left and right to move between segments and up and down to edit. In a wheel column, grid or list, move focus with the arrow keys and press Space or Enter to select the focused option. Tab moves between wheel columns without committing intermediate focus scrolls.
 
 ## API Reference
 

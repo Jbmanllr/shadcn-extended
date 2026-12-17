@@ -17,3 +17,7 @@ The [shared picker](../../registry/shadcn/ui/pickers/shared/temporal-picker.tsx)
 ## Scope
 
 The [usage guide](../guides/date-and-time.mdx) covers value types and serialization. A plain clock time has no zone. The stock shadcn recipe keeps its own JavaScript Date contract. Facet loading remains independent because it owns query caching, deferred loading and pagination behavior outside the temporal controls.
+
+## Amendment (2026-12-17): Scroll-wheel columns on React Aria
+
+Re-introduces scroll-wheel time selection via a single shared `TimeWheel` primitive in `time-picker-base.tsx`, exposed through `TimePickerWheel`, `TimeRangePickerWheel`, and `DateTimePickerTimeWheel`. Each column (hour, minute, optional second, and locale-driven AM/PM) is rendered with React Aria `ListBox` / `ListBoxItem` and `@internationalized/date` `Time` rules (`minValue`, `maxValue`, overnight windows, `minuteStep`, `isTimeUnavailable`, `granularity`, `hourCycle`, and `DateTimePicker` DST gap/occurrence checks) rather than reviving the retired `@shadcn-extended/time` package or `picker-roving-navigation` engine. Columns use CSS scroll-snap with a fixed center selection band, user-initiated scroll-settle selection, direct click/tap (WCAG 2.2 SC 2.5.7), `prefers-reduced-motion` instant scroll, and `data-base-ui-swipe-ignore="y"` for drawer swipe isolation.

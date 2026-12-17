@@ -15,9 +15,11 @@ import {
   TimeFieldControl,
   timeFormatter,
   TimeOptions,
+  TimeWheel,
   type TimeOptionsViewProps,
   type TimeRules,
   type TimeViewProps,
+  type TimeWheelViewProps,
 } from "@/components/ui/shadcn-extended/time-picker-base"
 
 export {
@@ -42,7 +44,7 @@ export const TimePickerValue = TemporalPickerValue<Time>
 
 const RulesContext = createContext<TimeRules>({})
 
-/** Choose a local time with segments and an optional grid or list of appointments. */
+/** Choose a local time with segments and an optional grid, list, or scroll wheel. */
 export function TimePicker({
   minValue,
   maxValue,
@@ -133,4 +135,11 @@ export function TimePickerSlots(props: TimePickerOptionsProps) {
 
 export function TimePickerList(props: TimePickerOptionsProps) {
   return <Options {...props} layout="stack" />
+}
+
+export type TimePickerWheelProps = TimeWheelViewProps
+
+export function TimePickerWheel(props: TimePickerWheelProps) {
+  const { resetKey, ...control } = useTimeControl()
+  return <TimeWheel key={resetKey} {...control} {...props} />
 }

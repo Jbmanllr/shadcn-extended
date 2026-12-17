@@ -37,6 +37,7 @@ import {
   DateTimePickerContent,
   DateTimePickerOccurrence,
   DateTimePickerTimeField,
+  DateTimePickerTimeWheel,
   DateTimePickerTrigger,
   DateTimePickerValue,
 } from "@/components/ui/shadcn-extended/date-time-picker"
@@ -48,6 +49,7 @@ export function Appointment() {
       defaultValue={parseZonedDateTime("2026-10-25T01:30+02:00[Europe/Paris]")}
       minTime={new Time(1)}
       maxTime={new Time(17)}
+      minuteStep={15}
       name="appointment"
       commitMode="staged"
     >
@@ -57,6 +59,7 @@ export function Appointment() {
       <DateTimePickerContent aria-label="Appointment in Paris" className="w-72">
         <DateTimePickerCalendar />
         <DateTimePickerTimeField aria-label="Paris time" />
+        <DateTimePickerTimeWheel aria-label="Paris time wheel" />
         <DateTimePickerOccurrence />
         <div className="flex justify-end gap-2">
           <DateTimePickerCancel>Cancel</DateTimePickerCancel>
@@ -91,7 +94,7 @@ A named picker submits its committed instant as ISO UTC, for example `2026-10-25
 
 ## Composition and keyboard
 
-Render `DateTimePickerPanel` for an inline editor. Choose `DateTimePickerDateField`, `DateTimePickerCalendar`, or both. Add a `DateTimePickerTimeField`, a grid of `DateTimePickerTimeSlots` or a vertical `DateTimePickerTimeList`. Both option views accept `items` as an array of `Time` values.
+Render `DateTimePickerPanel` for an inline editor. Choose `DateTimePickerDateField`, `DateTimePickerCalendar`, or both. Add a `DateTimePickerTimeField`, a centered scroll wheel with `DateTimePickerTimeWheel`, a grid of `DateTimePickerTimeSlots` or a vertical `DateTimePickerTimeList`. Slot and list views accept `items` as an array of `Time` values. `DateTimePickerTimeWheel` disables skipped DST hours and works alongside `DateTimePickerOccurrence` for repeated fall-back hours.
 
 Label each field and the popover. Use arrow keys to edit a segment or navigate days and time options. Enter selects a focused option. Escape dismisses the popover.
 

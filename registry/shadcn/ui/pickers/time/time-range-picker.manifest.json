@@ -2,7 +2,7 @@
   "name": "time-range-picker",
   "type": "registry:ui",
   "title": "Time Range Picker",
-  "description": "Select start and end times together with segmented fields and optional lists or grids of available times.",
+  "description": "Select start and end times together with scroll-wheel columns, segmented fields, and optional lists or grids of available times.",
   "dependencies": ["@internationalized/date", "react-aria-components"],
   "registryDependencies": [
     "Jbmanllr/shadcn-extended/temporal-picker",

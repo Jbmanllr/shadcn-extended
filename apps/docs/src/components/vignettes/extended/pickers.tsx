@@ -157,30 +157,31 @@ const PICKER_VIGNETTES: Readonly<Record<PickerVignetteSlug, () => ReactNode>> =
     ),
 
     "time-picker": () => (
-      <div className="vignette-card w-[82%] p-2 shadow-sm">
+      <div className="vignette-card w-[78%] p-2 shadow-sm">
         <div className="mb-1.5 flex items-center justify-between text-[8.5px]">
-          <span className="font-medium text-foreground">Time Slots</span>
+          <span className="font-medium text-foreground">Scroll wheel</span>
           <span className="font-mono text-muted-foreground">09:30</span>
         </div>
-        <div className="grid grid-cols-3 gap-1 font-mono text-[8.5px]">
-          <span className="rounded-sm border border-border bg-background py-1 text-center text-muted-foreground">
-            09:00
-          </span>
-          <span className="rounded-sm bg-primary py-1 text-center font-semibold text-primary-foreground">
-            09:30
-          </span>
-          <span className="rounded-sm border border-border bg-background py-1 text-center text-muted-foreground">
-            10:00
-          </span>
-          <span className="rounded-sm border border-border bg-background py-1 text-center text-muted-foreground">
-            10:30
-          </span>
-          <span className="rounded-sm border border-border bg-background py-1 text-center text-muted-foreground">
-            11:00
-          </span>
-          <span className="rounded-sm border border-border bg-background py-1 text-center text-muted-foreground">
-            11:30
-          </span>
+        <div className="relative flex flex-col items-center rounded-md border border-border bg-background py-1 font-mono text-[9px] tabular-nums">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-1.5 top-1/2 h-4.5 -translate-y-1/2 rounded-sm bg-accent/80 ring-1 ring-border/60"
+          />
+          <div className="relative z-10 flex items-center gap-3 text-muted-foreground/50">
+            <span>08</span>
+            <span className="opacity-0">:</span>
+            <span>15</span>
+          </div>
+          <div className="relative z-10 flex items-center gap-3 py-0.5 font-semibold text-foreground">
+            <span>09</span>
+            <span>:</span>
+            <span>30</span>
+          </div>
+          <div className="relative z-10 flex items-center gap-3 text-muted-foreground/50">
+            <span>10</span>
+            <span className="opacity-0">:</span>
+            <span>45</span>
+          </div>
         </div>
       </div>
     ),

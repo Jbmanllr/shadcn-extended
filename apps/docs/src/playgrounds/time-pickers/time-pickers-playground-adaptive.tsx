@@ -23,6 +23,7 @@ import {
   DateTimePickerPanel,
   DateTimePickerReset,
   DateTimePickerTimeField,
+  DateTimePickerTimeWheel,
   DateTimePickerValue,
 } from "@/components/ui/shadcn-extended/date-time-picker"
 import {
@@ -56,6 +57,7 @@ import {
   TimePickerReset,
   TimePickerSlots,
   TimePickerValue,
+  TimePickerWheel,
 } from "@/components/ui/shadcn-extended/time-picker"
 import {
   TimeRangePicker,
@@ -67,6 +69,7 @@ import {
   TimeRangePickerReset,
   TimeRangePickerSlots,
   TimeRangePickerValue,
+  TimeRangePickerWheel,
   type TimeRange,
 } from "@/components/ui/shadcn-extended/time-range-picker"
 import {
@@ -86,6 +89,7 @@ export type VirtualKeyboardInsetChoice = "0" | "280" | "320"
 type AdaptiveSurfaceMode = "drawer" | "auto" | "popover"
 type AdaptiveDrawerEdgeChoice = Extract<EdgeDirection, "bottom" | "right">
 type AdaptivePreviewTier = "base" | "desktop"
+type AdaptiveTimeControl = "slots" | "wheel"
 
 const FORCE_DRAWER_BREAKPOINTS = Object.freeze({
   desktop: "99999px",
@@ -120,6 +124,12 @@ const COMPACT_OSK_OPTIONS: readonly OptionGroupItem<VirtualKeyboardInsetChoice>[
     { value: "0", label: "0px" },
     { value: "280", label: "280px" },
     { value: "320", label: "320px" },
+  ]
+
+const ADAPTIVE_TIME_CONTROL_OPTIONS: readonly OptionGroupItem<AdaptiveTimeControl>[] =
+  [
+    { value: "slots", label: "Slots" },
+    { value: "wheel", label: "Wheel" },
   ]
 
 interface OverlayToolbarProps {
@@ -185,6 +195,7 @@ export interface AdaptiveDrawerCompositionSectionProps {
 
 interface SurfaceProps extends AdaptiveDrawerCompositionSectionProps {
   readonly drawerEdge: AdaptiveDrawerEdgeChoice
+  readonly timeControl: AdaptiveTimeControl
   readonly onSurfaceModeChange: (mode: AdaptiveSurfaceMode) => void
 }
 
@@ -348,10 +359,14 @@ function AdaptiveTime(props: SurfaceProps) {
       >
         <TimePickerPanel>
           <TimePickerField aria-label="Appointment" />
-          <TimePickerSlots
-            items={options}
-            aria-label="Available appointments"
-          />
+          {props.timeControl === "wheel" ? (
+            <TimePickerWheel aria-label="Appointment wheel" />
+          ) : (
+            <TimePickerSlots
+              items={options}
+              aria-label="Available appointments"
+            />
+          )}
         </TimePickerPanel>
       </AdaptiveEditor>
     </TimePicker>
@@ -390,17 +405,25 @@ function AdaptiveRange(props: SurfaceProps) {
       >
         <TimeRangePickerPanel>
           <TimeRangePickerField bound="start" aria-label="Start" />
-          <TimeRangePickerSlots
-            bound="start"
-            items={options}
-            aria-label="Start time"
-          />
+          {props.timeControl === "wheel" ? (
+            <TimeRangePickerWheel bound="start" aria-label="Start wheel" />
+          ) : (
+            <TimeRangePickerSlots
+              bound="start"
+              items={options}
+              aria-label="Start time"
+            />
+          )}
           <TimeRangePickerField bound="end" aria-label="End" />
-          <TimeRangePickerSlots
-            bound="end"
-            items={options}
-            aria-label="End time"
-          />
+          {props.timeControl === "wheel" ? (
+            <TimeRangePickerWheel bound="end" aria-label="End wheel" />
+          ) : (
+            <TimeRangePickerSlots
+              bound="end"
+              items={options}
+              aria-label="End time"
+            />
+          )}
         </TimeRangePickerPanel>
       </AdaptiveEditor>
     </TimeRangePicker>
@@ -435,6 +458,9 @@ function AdaptiveMeeting(props: SurfaceProps) {
         <DateTimePickerPanel>
           <DateTimePickerCalendar />
           <DateTimePickerTimeField aria-label="Paris time" />
+          {props.timeControl === "wheel" && (
+            <DateTimePickerTimeWheel aria-label="Paris time wheel" />
+          )}
           <DateTimePickerOccurrence />
         </DateTimePickerPanel>
       </AdaptiveEditor>
@@ -448,6 +474,7 @@ export function AdaptiveDrawerCompositionSection(
   const [surfaceMode, setSurfaceMode] = useState<AdaptiveSurfaceMode>("drawer")
   const [drawerEdge, setDrawerEdge] =
     useState<AdaptiveDrawerEdgeChoice>("bottom")
+  const [timeControl, setTimeControl] = useState<AdaptiveTimeControl>("slots")
   const breakpoints =
     surfaceMode === "drawer"
       ? FORCE_DRAWER_BREAKPOINTS
@@ -457,6 +484,7 @@ export function AdaptiveDrawerCompositionSection(
   const sharedProps = {
     ...props,
     drawerEdge,
+    timeControl,
     onSurfaceModeChange: setSurfaceMode,
   }
   return (
@@ -485,6 +513,12 @@ export function AdaptiveDrawerCompositionSection(
               value={drawerEdge}
               options={DRAWER_EDGE_OPTIONS}
               onValueChange={setDrawerEdge}
+            />
+            <OptionGroup
+              ariaLabel="Adaptive time control"
+              value={timeControl}
+              options={ADAPTIVE_TIME_CONTROL_OPTIONS}
+              onValueChange={setTimeControl}
             />
           </div>
           <ResponsiveProvider
