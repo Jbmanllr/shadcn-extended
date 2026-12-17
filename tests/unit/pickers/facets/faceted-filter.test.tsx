@@ -1,6 +1,6 @@
 import { Field } from "@base-ui/react/field"
 import { renderToString } from "react-dom/server"
-import { describe, expect, expectTypeOf, it } from "vitest"
+import { describe, expect, expectTypeOf, it, vi } from "vitest"
 
 import { Checkbox as StockCheckbox } from "@/components/ui/checkbox"
 import {
@@ -49,9 +49,11 @@ import {
   isFacetValueValidForBounds,
   normalizeFacetSelectionBounds,
   reconcileSelectedOptionsCache,
-  resolveFacetSelectionTransition,
+  type FacetedFilterSelectionEffects,
+  type FacetedFilterSelectionLimitEvent,
   type FacetedFilterSelectionLiveConfig,
   type FacetedFilterSelectionSnapshot,
+  type FacetedFilterTransientSelection,
 } from "@/components/ui/shadcn-extended/faceted-filter-model"
 import { FacetedFilterDemo } from "../../../../registry/shadcn/examples/pickers/faceted-filter-demo"
 
@@ -1331,98 +1333,214 @@ describe("FacetedFilter core & trigger hardening (Slice 4A)", () => {
     expect(html).toContain("opacity:0.42")
   })
 
-  it("resolves single/multiple bounds, exact-count transient transitions, and derived selection flags in the pure model", () => {
-    const singleBounds = normalizeFacetSelectionBounds("single", 1, undefined)
-    expect(
-      resolveFacetSelectionTransition({
-        disabled: false,
-        selectionMode: "single",
-        bounds: singleBounds,
-        isInline: false,
-        closeOnSelect: true,
-        draftValues: ["a"],
-        draftValueSet: new Set(["a"]),
-        rawNextValues: [],
-      }),
-    ).toEqual({ kind: "blocked", reason: "min-blocked", value: "a" })
+  const createSelectionStoreHarness = (overrides?: {
+    readonly selectionMode?: "single" | "multiple"
+    readonly minSelection?: number
+    readonly maxSelection?: number
+    readonly draftValues?: readonly string[]
+    readonly committedValues?: readonly string[]
+    readonly resolvedResetValues?: readonly string[]
+    readonly isValueControlled?: boolean
+    readonly disabled?: boolean
+    readonly isInline?: boolean
+    readonly closeOnSelect?: boolean
+    readonly onValueChange?: (nextValues: string[]) => void
+    readonly onRequestClose?: () => void
+    readonly onSelectionLimit?: (
+      event: FacetedFilterSelectionLimitEvent,
+    ) => void
+    readonly formatSelectionLimit?: (
+      event: FacetedFilterSelectionLimitEvent,
+    ) => string
+  }) => {
+    const selectionMode = overrides?.selectionMode ?? "multiple"
+    const bounds = normalizeFacetSelectionBounds(
+      selectionMode,
+      overrides?.minSelection,
+      overrides?.maxSelection,
+    )
+    const draftValues = overrides?.draftValues ?? []
+    const committedValues = overrides?.committedValues ?? draftValues
+    const resolvedResetValues = overrides?.resolvedResetValues ?? []
+    const isResetTargetValid = isFacetValueValidForBounds(
+      resolvedResetValues,
+      bounds,
+    )
+    const flags = deriveFacetSelectionFlags({
+      draftValues,
+      committedValues,
+      bounds,
+      resolvedResetValues,
+      isResetTargetValid,
+    })
+    const setTransientSelection =
+      vi.fn<(next: FacetedFilterTransientSelection | null) => void>()
+    const setUncontrolledValues = vi.fn<(next: readonly string[]) => void>()
+    const announce = vi.fn<(text: string) => void>()
+    const effects: FacetedFilterSelectionEffects = {
+      setTransientSelection,
+      setUncontrolledValues,
+      announce,
+    }
+    const snapshot: FacetedFilterSelectionSnapshot = {
+      selectionMode,
+      minSelection: bounds.min,
+      maxSelection: bounds.max,
+      isExactCountMultiple: bounds.isExactCountMultiple,
+      draftValues,
+      draftValueSet: new Set(draftValues),
+      committedValues,
+      isEmpty: flags.isEmpty,
+      canClear: flags.canClear,
+      canClearCommitted: flags.canClearCommitted,
+      canReset: flags.canReset,
+      resolveItem: (value) =>
+        value === "a" ? { value: "a", label: "Alpha" } : undefined,
+      resolveLabel: (value) => (value === "a" ? "Alpha" : value),
+    }
+    const config: FacetedFilterSelectionLiveConfig = {
+      committedValues,
+      bounds,
+      resolvedResetValues,
+      isResetTargetValid,
+      isValueControlled: overrides?.isValueControlled ?? false,
+      disabled: overrides?.disabled ?? false,
+      isInline: overrides?.isInline ?? false,
+      closeOnSelect: overrides?.closeOnSelect ?? true,
+      selectionMode,
+      onValueChange: overrides?.onValueChange,
+      onRequestClose: overrides?.onRequestClose,
+      onSelectionLimit: overrides?.onSelectionLimit,
+      formatSelectionLimit: overrides?.formatSelectionLimit,
+    }
+    const store = createFacetedFilterSelectionStore(snapshot, config, effects)
+    return {
+      store,
+      snapshot,
+      config,
+      effects: { setTransientSelection, setUncontrolledValues, announce },
+    }
+  }
 
-    expect(
-      resolveFacetSelectionTransition({
-        disabled: false,
-        selectionMode: "single",
-        bounds: singleBounds,
-        isInline: false,
-        closeOnSelect: true,
-        draftValues: ["a"],
-        draftValueSet: new Set(["a"]),
-        rawNextValues: ["a", "b"],
-      }),
-    ).toEqual({ kind: "commit", values: ["b"], shouldClose: true })
-
-    const exactBounds = normalizeFacetSelectionBounds("multiple", 2, 2)
-    expect(
-      resolveFacetSelectionTransition({
-        disabled: false,
-        selectionMode: "multiple",
-        bounds: exactBounds,
-        isInline: true,
-        closeOnSelect: false,
-        draftValues: ["a", "b"],
-        draftValueSet: new Set(["a", "b"]),
-        rawNextValues: ["a"],
-      }),
-    ).toEqual({ kind: "transient", values: ["a"] })
-
-    expect(
-      resolveFacetSelectionTransition({
-        disabled: false,
-        selectionMode: "multiple",
-        bounds: exactBounds,
-        isInline: true,
-        closeOnSelect: false,
-        draftValues: ["a"],
-        draftValueSet: new Set(["a"]),
-        rawNextValues: ["a", "c"],
-      }),
-    ).toEqual({
-      kind: "commit",
-      values: ["a", "c"],
-      shouldClose: false,
-      limitReached: { reason: "max-reached", count: 2 },
+  it("enforces single/multiple selection transitions, exact-count transient drafts, and post-transition limit/announcement ordering on the selection store", () => {
+    // 1. Single mode with minSelection=1 blocks clearing and emits limit + default announcement,
+    //    while switching commits the newly selected value and requests close.
+    const singleOrder: string[] = []
+    const singleOnChange = vi.fn((vals: string[]) => {
+      singleOrder.push(`change:${vals.join(",")}`)
+    })
+    const singleOnClose = vi.fn(() => {
+      singleOrder.push("close")
+    })
+    const singleOnLimit = vi.fn((ev: FacetedFilterSelectionLimitEvent) => {
+      singleOrder.push(`limit:${ev.reason}:${ev.limit}:${ev.count}`)
+    })
+    const single = createSelectionStoreHarness({
+      selectionMode: "single",
+      minSelection: 1,
+      draftValues: ["a"],
+      isInline: false,
+      closeOnSelect: true,
+      onValueChange: singleOnChange,
+      onRequestClose: singleOnClose,
+      onSelectionLimit: singleOnLimit,
     })
 
-    const rangeBounds = normalizeFacetSelectionBounds("multiple", 1, 2)
-    expect(
-      resolveFacetSelectionTransition({
-        disabled: false,
-        selectionMode: "multiple",
-        bounds: rangeBounds,
-        isInline: true,
-        closeOnSelect: false,
-        draftValues: ["a", "b"],
-        draftValueSet: new Set(["a", "b"]),
-        rawNextValues: ["a", "b", "c"],
-      }),
-    ).toEqual({ kind: "blocked", reason: "max-blocked", value: "c" })
+    single.store.select([])
+    expect(singleOnChange).not.toHaveBeenCalled()
+    expect(singleOnClose).not.toHaveBeenCalled()
+    expect(singleOnLimit).toHaveBeenCalledWith({
+      reason: "min-blocked",
+      limit: 1,
+      count: 1,
+      value: "a",
+    })
+    expect(single.effects.announce).toHaveBeenCalledWith(
+      "Select at least 1 option.",
+    )
 
-    expect(
-      resolveFacetSelectionTransition({
-        disabled: false,
-        selectionMode: "multiple",
-        bounds: rangeBounds,
-        isInline: true,
-        closeOnSelect: false,
-        draftValues: ["a", "b"],
-        draftValueSet: new Set(["a", "b"]),
-        rawNextValues: ["a"],
-      }),
-    ).toEqual({
-      kind: "commit",
+    single.store.select(["a", "b"])
+    expect(single.effects.setTransientSelection).toHaveBeenCalledWith(null)
+    expect(single.effects.setUncontrolledValues).toHaveBeenCalledWith(["b"])
+    expect(singleOrder).toEqual(["limit:min-blocked:1:1", "change:b", "close"])
+
+    // 2. Exact-count multiple (2/2): deselecting stages transient draft without commit;
+    //    same-tick follow-up pick commits and fires post-transition limit + announcement in order.
+    const exactOrder: string[] = []
+    const exactOnChange = vi.fn((vals: string[]) => {
+      exactOrder.push(`change:${vals.join(",")}`)
+    })
+    const exactOnLimit = vi.fn((ev: FacetedFilterSelectionLimitEvent) => {
+      exactOrder.push(`limit:${ev.reason}:${ev.count}`)
+    })
+    const exact = createSelectionStoreHarness({
+      selectionMode: "multiple",
+      minSelection: 2,
+      maxSelection: 2,
+      draftValues: ["a", "b"],
+      isInline: true,
+      closeOnSelect: false,
+      onValueChange: exactOnChange,
+      onSelectionLimit: exactOnLimit,
+    })
+    exact.effects.announce.mockImplementation((text) => {
+      exactOrder.push(`announce:${text}`)
+    })
+
+    exact.store.toggle("b")
+    expect(exactOnChange).not.toHaveBeenCalled()
+    expect(exact.effects.setUncontrolledValues).not.toHaveBeenCalled()
+    expect(exact.effects.setTransientSelection).toHaveBeenCalledWith({
       values: ["a"],
-      shouldClose: false,
-      limitReached: { reason: "min-reached", count: 1 },
+      baseline: ["a", "b"],
+      min: 2,
+      max: 2,
     })
 
+    exact.store.toggle("c")
+    expect(exact.effects.setTransientSelection).toHaveBeenLastCalledWith(null)
+    expect(exact.effects.setUncontrolledValues).toHaveBeenCalledWith(["a", "c"])
+    expect(exactOrder).toEqual([
+      "change:a,c",
+      "limit:max-reached:2",
+      "announce:Maximum of 2 options selected.",
+    ])
+
+    // 3. Range bounds (min=1, max=2): exceeding max blocks with custom formatter;
+    //    dropping 2 -> 1 commits before firing min-reached limit + announcement.
+    const rangeOrder: string[] = []
+    const range = createSelectionStoreHarness({
+      selectionMode: "multiple",
+      minSelection: 1,
+      maxSelection: 2,
+      draftValues: ["a", "b"],
+      isInline: true,
+      closeOnSelect: false,
+      onValueChange: (vals) => rangeOrder.push(`change:${vals.join(",")}`),
+      onSelectionLimit: (ev) =>
+        rangeOrder.push(`limit:${ev.reason}:${ev.count}:${ev.value ?? ""}`),
+      formatSelectionLimit: (ev) => `custom:${ev.reason}:${ev.limit}`,
+    })
+    range.effects.announce.mockImplementation((text) => {
+      rangeOrder.push(`announce:${text}`)
+    })
+
+    range.store.toggle("c")
+    expect(rangeOrder).toEqual([
+      "limit:max-blocked:2:c",
+      "announce:custom:max-blocked:2",
+    ])
+
+    rangeOrder.length = 0
+    range.store.toggle("b")
+    expect(rangeOrder).toEqual([
+      "change:a",
+      "limit:min-reached:1:",
+      "announce:custom:min-reached:1",
+    ])
+
+    // 4. Derived selection flags retain exact clear / clearCommitted / reset semantics.
+    const rangeBounds = normalizeFacetSelectionBounds("multiple", 1, 2)
     expect(
       deriveFacetSelectionFlags({
         draftValues: [],
@@ -1437,7 +1555,6 @@ describe("FacetedFilter core & trigger hardening (Slice 4A)", () => {
       canClearCommitted: true,
       canReset: true,
     })
-
     expect(
       deriveFacetSelectionFlags({
         draftValues: ["a"],
@@ -1452,7 +1569,6 @@ describe("FacetedFilter core & trigger hardening (Slice 4A)", () => {
       canClearCommitted: false,
       canReset: false,
     })
-
     expect(
       deriveFacetSelectionFlags({
         draftValues: ["a"],
@@ -1469,46 +1585,167 @@ describe("FacetedFilter core & trigger hardening (Slice 4A)", () => {
     })
   })
 
-  it("isolates selection store notifications, tracks same-tick live drafts, and reconciles cached selected metadata", () => {
-    const bounds = normalizeFacetSelectionBounds("multiple", 1, 2)
-    const draftValues = ["a", "b"]
-    const draftValueSet = new Set(draftValues)
-    const resolveItem = (value: string) =>
-      value === "a" ? { value: "a", label: "Alpha" } : undefined
-    const resolveLabel = (value: string) => resolveItem(value)?.label ?? value
-
-    const initialSnapshot: FacetedFilterSelectionSnapshot = {
-      selectionMode: "multiple",
-      minSelection: bounds.min,
-      maxSelection: bounds.max,
-      isExactCountMultiple: bounds.isExactCountMultiple,
-      draftValues,
-      draftValueSet,
-      committedValues: draftValues,
-      isEmpty: false,
-      canClear: false,
-      canClearCommitted: false,
-      canReset: false,
-      resolveItem,
-      resolveLabel,
-    }
-    const baseConfig: FacetedFilterSelectionLiveConfig = {
-      committedValues: draftValues,
-      bounds,
-      resolvedResetValues: draftValues,
-      isResetTargetValid: true,
+  it("composes same-tick uncontrolled mutations and keeps controlled commits anchored to authoritative committedValues", () => {
+    // Uncontrolled: consecutive same-tick toggles accumulate without waiting for sync(),
+    // and same-tick clear / reset are idempotent once target state is reached.
+    const uncontrolledChanges: string[][] = []
+    const uncontrolled = createSelectionStoreHarness({
+      resolvedResetValues: ["default"],
       isValueControlled: false,
-      disabled: false,
+      closeOnSelect: false,
+      onValueChange: (vals) => uncontrolledChanges.push(vals),
+    })
+
+    uncontrolled.store.toggle("a")
+    uncontrolled.store.toggle("b")
+    expect(uncontrolledChanges).toEqual([["a"], ["a", "b"]])
+    expect(uncontrolled.effects.setUncontrolledValues).toHaveBeenLastCalledWith(
+      ["a", "b"],
+    )
+
+    uncontrolled.store.clear()
+    uncontrolled.store.clear()
+    expect(uncontrolledChanges).toEqual([["a"], ["a", "b"], []])
+
+    uncontrolled.store.reset()
+    uncontrolled.store.reset()
+    expect(uncontrolledChanges).toEqual([["a"], ["a", "b"], [], ["default"]])
+
+    // Controlled: committing clears transient draft, never touches uncontrolled state,
+    // emits post-transition limit count, and keeps live draft anchored to committedValues
+    // until sync() delivers the parent's updated controlled snapshot.
+    const controlledChanges: string[][] = []
+    const controlledLimits: FacetedFilterSelectionLimitEvent[] = []
+    const controlled = createSelectionStoreHarness({
+      minSelection: 2,
+      maxSelection: 2,
+      draftValues: ["a", "b"],
+      resolvedResetValues: ["a", "b"],
+      isValueControlled: true,
       isInline: true,
       closeOnSelect: false,
-      selectionMode: "multiple",
-      onValueChange: undefined,
-      onRequestClose: undefined,
-      onSelectionLimit: undefined,
-      formatSelectionLimit: undefined,
-    }
+      onValueChange: (vals) => controlledChanges.push(vals),
+      onSelectionLimit: (ev) => controlledLimits.push(ev),
+    })
 
-    const store = createFacetedFilterSelectionStore(initialSnapshot, baseConfig)
+    controlled.store.toggle("b")
+    controlled.store.toggle("c")
+    expect(controlled.effects.setUncontrolledValues).not.toHaveBeenCalled()
+    expect(controlled.effects.setTransientSelection).toHaveBeenLastCalledWith(
+      null,
+    )
+    expect(controlledChanges).toEqual([["a", "c"]])
+    expect(controlledLimits).toEqual([
+      { reason: "max-reached", limit: 2, count: 2, value: undefined },
+    ])
+
+    // Without a parent sync(), live draft returned to committedValues ["a", "b"],
+    // so toggling "d" exceeds max=2 against ["a", "b"] and blocks rather than assuming ["a", "c"].
+    controlled.store.toggle("d")
+    expect(controlledChanges).toEqual([["a", "c"]])
+    expect(controlledLimits[1]).toEqual({
+      reason: "max-blocked",
+      limit: 2,
+      count: 2,
+      value: "d",
+    })
+  })
+
+  it("enforces clear, clearCommitted, reset, and disabled guards through the selection store interface", () => {
+    const onValueChange = vi.fn()
+    const onSelectionLimit = vi.fn()
+    const harness = createSelectionStoreHarness({
+      draftValues: [],
+      committedValues: ["a"],
+      resolvedResetValues: ["a"],
+      closeOnSelect: false,
+      onValueChange,
+      onSelectionLimit,
+    })
+
+    // Empty draft with non-empty committed: clear() is a no-op, clearCommitted() commits [] once.
+    harness.store.clear()
+    expect(onValueChange).not.toHaveBeenCalled()
+
+    harness.store.clearCommitted()
+    harness.store.clearCommitted()
+    expect(onValueChange).toHaveBeenCalledTimes(1)
+    expect(onValueChange).toHaveBeenCalledWith([])
+
+    // Selecting re-enables clearCommitted() immediately in uncontrolled mode;
+    // tightening bounds.min > 0 disables clearCommitted() even when committed is non-empty.
+    harness.store.toggle("b")
+    expect(onValueChange).toHaveBeenCalledTimes(2)
+    harness.store.clearCommitted()
+    expect(onValueChange).toHaveBeenCalledTimes(3)
+    expect(onValueChange).toHaveBeenLastCalledWith([])
+
+    const minOneBounds = normalizeFacetSelectionBounds("multiple", 1, undefined)
+    harness.store.sync(
+      {
+        ...harness.snapshot,
+        minSelection: 1,
+        draftValues: ["b"],
+        draftValueSet: new Set(["b"]),
+        committedValues: ["b"],
+        isEmpty: false,
+        canClear: false,
+        canClearCommitted: false,
+        canReset: true,
+      },
+      {
+        ...harness.config,
+        committedValues: ["b"],
+        bounds: minOneBounds,
+      },
+    )
+    harness.store.clearCommitted()
+    expect(onValueChange).toHaveBeenCalledTimes(3)
+
+    // Disabled config suppresses all mutation methods.
+    harness.store.sync(
+      {
+        ...harness.snapshot,
+        draftValues: ["b"],
+        draftValueSet: new Set(["b"]),
+        committedValues: ["b"],
+        isEmpty: false,
+        canClear: true,
+        canClearCommitted: true,
+        canReset: true,
+      },
+      {
+        ...harness.config,
+        committedValues: ["b"],
+        disabled: true,
+      },
+    )
+    harness.store.select(["a"])
+    harness.store.toggle("c")
+    harness.store.clear()
+    harness.store.clearCommitted()
+    harness.store.reset()
+    expect(onValueChange).toHaveBeenCalledTimes(3)
+    expect(onSelectionLimit).not.toHaveBeenCalled()
+    expect(harness.effects.announce).not.toHaveBeenCalled()
+  })
+
+  it("isolates selection store subscriber notifications, computes item locks, and reconciles cached selected metadata", () => {
+    const onRequestClose = vi.fn()
+    const {
+      store,
+      snapshot: initialSnapshot,
+      config: baseConfig,
+    } = createSelectionStoreHarness({
+      minSelection: 1,
+      maxSelection: 2,
+      draftValues: ["a", "b"],
+      resolvedResetValues: ["a", "b"],
+      isInline: true,
+      closeOnSelect: false,
+      onRequestClose,
+    })
+
     let notifications = 0
     const unsubscribe = store.subscribe(() => {
       notifications += 1
@@ -1520,11 +1757,9 @@ describe("FacetedFilter core & trigger hardening (Slice 4A)", () => {
     // Syncing an identical snapshot updates live config without notifying subscribers.
     store.sync({ ...initialSnapshot }, { ...baseConfig, closeOnSelect: true })
     expect(notifications).toBe(0)
-    expect(store.getLive().closeOnSelect).toBe(true)
 
-    // Same-tick local draft update advances getLive() immediately without touching snapshot.
-    store.applyPendingLocalDraft(["a"])
-    expect(store.getLive().draftValues).toEqual(["a"])
+    // Same-tick mutation advances live state without mutating the committed snapshot or notifying subscribers.
+    store.toggle("b")
     expect(store.getSnapshot().draftValues).toEqual(["a", "b"])
     expect(notifications).toBe(0)
 
@@ -1544,7 +1779,7 @@ describe("FacetedFilter core & trigger hardening (Slice 4A)", () => {
     expect(store.getItemLock("a")).toBe("min")
     expect(store.getItemLock("c")).toBeUndefined()
 
-    // Single mode with minSelection=1 emits distinct "min-single" lock directly from store.
+    // Single mode with minSelection=1 emits distinct "min-single" lock and honors synced closeOnSelect.
     const singleMinBounds = normalizeFacetSelectionBounds(
       "single",
       1,
@@ -1564,12 +1799,16 @@ describe("FacetedFilter core & trigger hardening (Slice 4A)", () => {
       {
         ...baseConfig,
         selectionMode: "single",
+        isInline: false,
+        closeOnSelect: true,
         bounds: singleMinBounds,
         committedValues: nextDraft,
       },
     )
     expect(store.getItemLock("a")).toBe("min-single")
     expect(store.getItemLock("b")).toBeUndefined()
+    store.select(["a", "b"])
+    expect(onRequestClose).toHaveBeenCalledTimes(1)
     unsubscribe()
 
     const initialCollection = createFacetItems([
@@ -1616,77 +1855,5 @@ describe("FacetedFilter core & trigger hardening (Slice 4A)", () => {
     })
     expect(refreshed?.has("a")).toBe(false)
     expect(refreshed?.get("b")?.label).toBe("Beta v2")
-  })
-
-  it("updates live.canClearCommitted in applyPendingLocalDraft only when nextCommittedValues is provided", () => {
-    const clearableBounds = normalizeFacetSelectionBounds(
-      "multiple",
-      0,
-      undefined,
-    )
-    const resolveItem = () => undefined
-    const resolveLabel = (value: string) => value
-    const store = createFacetedFilterSelectionStore(
-      {
-        selectionMode: "multiple",
-        minSelection: 0,
-        maxSelection: undefined,
-        isExactCountMultiple: false,
-        draftValues: ["a"],
-        draftValueSet: new Set(["a"]),
-        committedValues: ["a"],
-        isEmpty: false,
-        canClear: true,
-        canClearCommitted: true,
-        canReset: true,
-        resolveItem,
-        resolveLabel,
-      },
-      {
-        committedValues: ["a"],
-        bounds: clearableBounds,
-        resolvedResetValues: [],
-        isResetTargetValid: true,
-        isValueControlled: false,
-        disabled: false,
-        isInline: false,
-        closeOnSelect: false,
-        selectionMode: "multiple",
-        onValueChange: undefined,
-        onRequestClose: undefined,
-        onSelectionLimit: undefined,
-        formatSelectionLimit: undefined,
-      },
-    )
-
-    // Transient draft without nextCommittedValues preserves canClearCommitted.
-    store.applyPendingLocalDraft([])
-    expect(store.getLive().canClear).toBe(false)
-    expect(store.getLive().canClearCommitted).toBe(true)
-
-    // Committed clear updates canClearCommitted to false immediately.
-    store.applyPendingLocalDraft([], [])
-    expect(store.getLive().canClearCommitted).toBe(false)
-
-    // Committed selection updates canClearCommitted to true immediately when min === 0.
-    store.applyPendingLocalDraft(["b"], ["b"])
-    expect(store.getLive().canClearCommitted).toBe(true)
-
-    // Respects bounds.min > 0 even when nextCommittedValues is non-empty.
-    const minOneBounds = normalizeFacetSelectionBounds("multiple", 1, undefined)
-    store.sync(
-      {
-        ...store.getSnapshot(),
-        minSelection: 1,
-        canClear: false,
-        canClearCommitted: false,
-      },
-      {
-        ...store.getLive(),
-        bounds: minOneBounds,
-      },
-    )
-    store.applyPendingLocalDraft(["b"], ["b"])
-    expect(store.getLive().canClearCommitted).toBe(false)
   })
 })

@@ -24,7 +24,8 @@ import {
   countFacetLeafItems,
   createFacetedFilterAnnouncementStore,
   createFacetedFilterSelectionStore,
-  defaultFormatSelectionLimit,
+  createFacetedFilterSlotPresenceStore,
+  createFacetedFilterTitleRegistryStore,
   deriveFacetSelectionFlags,
   indexFacetOptionsByValue,
   isFacetValueValidForBounds,
@@ -33,34 +34,25 @@ import {
   matchDefaultFacetOption,
   normalizeFacetSelectionBounds,
   reconcileSelectedOptionsCache,
-  resolveFacetSelectionTransition,
   toFacetValuesArray,
   type FacetedFilterAnnouncementStore,
   type FacetedFilterContextValue,
   type FacetedFilterItemLock,
-  type FacetedFilterSelectionLimitEvent,
   type FacetedFilterSelectionLimitReason,
   type FacetedFilterSelectionLiveConfig,
   type FacetedFilterSelectionMode,
   type FacetedFilterSelectionSnapshot,
   type FacetedFilterSelectionStore,
   type FacetedFilterSharedProps,
+  type FacetedFilterSlotPresenceStore,
   type FacetedFilterSurfaceKind,
+  type FacetedFilterTitleRegistryStore,
+  type FacetedFilterTransientSelection,
 } from "@/components/ui/shadcn-extended/faceted-filter-model"
 import {
   createFacetedFilterNavigator,
   type FacetedFilterNavigator,
 } from "@/components/ui/shadcn-extended/faceted-filter-navigator"
-import {
-  useCachedStoreSelector,
-  useSlotPresence,
-  useSlotRegistrationStore,
-  useTitleRegistrySelector,
-  useTitleRegistryStore,
-  type SlotRegistrationStore,
-  type TitleRegistrySnapshot,
-  type TitleRegistryStore,
-} from "@/components/ui/shadcn-extended/faceted-filter-stores"
 import {
   createFacetItems,
   isFacetItemCollection,
@@ -164,8 +156,8 @@ interface FacetedFilterInternalMeta {
 interface FacetedFilterRuntime {
   readonly selectionStore: FacetedFilterSelectionStore
   readonly announcementStore: FacetedFilterAnnouncementStore
-  readonly titleRegistryStore: TitleRegistryStore
-  readonly inputSlotStore: SlotRegistrationStore
+  readonly titleRegistryStore: FacetedFilterTitleRegistryStore
+  readonly inputSlotStore: FacetedFilterSlotPresenceStore
   readonly navigator: FacetedFilterNavigator
   readonly actions: FacetedFilterInternalActions
 }
@@ -209,14 +201,6 @@ const FacetedFilterFilteredCountContext = /*#__PURE__*/ createContext<
 const FacetedFilterAriaSetSizeContext = /*#__PURE__*/ createContext<
   number | null
 >(null)
-
-function selectHasMountedTitle(snapshot: TitleRegistrySnapshot): boolean {
-  return snapshot.hasMountedTitle
-}
-
-function selectTitleId(snapshot: TitleRegistrySnapshot): string | null {
-  return snapshot.titleId
-}
 
 function useFacetedFilterRuntime(): FacetedFilterRuntime {
   const ctx = use(FacetedFilterRuntimeContext)
@@ -266,17 +250,20 @@ export function useFacetedFilterSelection(): FacetedFilterSelectionSnapshot {
   return ctx
 }
 
-export function useFacetedFilterSelectionSelector<TSelected>(
+export function useFacetedFilterSelectionSelector<
+  TSelected extends string | number | boolean | null | undefined,
+>(
   selector: (snapshot: FacetedFilterSelectionSnapshot) => TSelected,
-  isEqual?: (a: TSelected, b: TSelected) => boolean,
 ): TSelected {
   const { selectionStore } = useFacetedFilterRuntime()
-  return useCachedStoreSelector(
+  const getSelectedSnapshot = useCallback(
+    () => selector(selectionStore.getSnapshot()),
+    [selectionStore, selector],
+  )
+  return useSyncExternalStore(
     selectionStore.subscribe,
-    selectionStore.getSnapshot,
-    selectionStore.getSnapshot,
-    selector,
-    isEqual,
+    getSelectedSnapshot,
+    getSelectedSnapshot,
   )
 }
 
@@ -295,17 +282,29 @@ export function useFacetedFilterItemLock(value: string): FacetedFilterItemLock {
 
 export function useFacetedFilterHasTitle(): boolean {
   const { titleRegistryStore } = useFacetedFilterRuntime()
-  return useTitleRegistrySelector(titleRegistryStore, selectHasMountedTitle)
+  return useSyncExternalStore(
+    titleRegistryStore.subscribe,
+    titleRegistryStore.getHasTitle,
+    titleRegistryStore.getServerHasTitle,
+  )
 }
 
 export function useFacetedFilterTitleId(): string | null {
   const { titleRegistryStore } = useFacetedFilterRuntime()
-  return useTitleRegistrySelector(titleRegistryStore, selectTitleId)
+  return useSyncExternalStore(
+    titleRegistryStore.subscribe,
+    titleRegistryStore.getTitleId,
+    titleRegistryStore.getServerTitleId,
+  )
 }
 
 export function useFacetedFilterHasInput(): boolean {
   const { inputSlotStore } = useFacetedFilterRuntime()
-  return useSlotPresence(inputSlotStore)
+  return useSyncExternalStore(
+    inputSlotStore.subscribe,
+    inputSlotStore.getHasRegistered,
+    inputSlotStore.getServerHasRegistered,
+  )
 }
 
 export function useFacetedFilterFilteredCount(): number | null {
@@ -590,13 +589,6 @@ export interface FacetedFilterCoreProps<
     RefObject<FacetedFilterCoreActions | null> | undefined
 }
 
-interface FacetedFilterTransientSelection {
-  readonly values: readonly string[]
-  readonly baseline: readonly string[]
-  readonly min: number
-  readonly max: number | undefined
-}
-
 const COMBOBOX_ITEM_ACCESSORS = {
   getValue: (item: FacetOption<string>) => item.value,
   getLabel: (item: FacetOption<string>) => item.label,
@@ -643,37 +635,31 @@ function resolveOrderedFacetParams({
 
 function useFacetedFilterSelectionState<
   TItem extends FacetOption<string> = FacetOption<string>,
->({
-  selectionMode,
-  valueProp,
-  defaultValueProp,
-  resetValueProp,
-  minSelectionProp,
-  maxSelectionProp,
-  closeOnSelect,
-  disabled,
-  isInline,
-  isOpen,
-  onValueChange,
-  onRequestClose,
-  onSelectionLimit,
-  formatSelectionLimit,
-}: {
-  readonly selectionMode: FacetedFilterSelectionMode
-  readonly valueProp: FacetedFilterCoreProps<TItem>["value"]
-  readonly defaultValueProp: FacetedFilterCoreProps<TItem>["defaultValue"]
-  readonly resetValueProp: FacetedFilterCoreProps<TItem>["resetValue"]
-  readonly minSelectionProp: FacetedFilterCoreProps<TItem>["minSelection"]
-  readonly maxSelectionProp: FacetedFilterCoreProps<TItem>["maxSelection"]
-  readonly closeOnSelect: boolean
-  readonly disabled: boolean
-  readonly isInline: boolean
-  readonly isOpen: boolean
-  readonly onValueChange: FacetedFilterCoreProps<TItem>["onValueChange"]
-  readonly onRequestClose: FacetedFilterCoreProps<TItem>["onRequestClose"]
-  readonly onSelectionLimit: FacetedFilterCoreProps<TItem>["onSelectionLimit"]
-  readonly formatSelectionLimit: FacetedFilterCoreProps<TItem>["formatSelectionLimit"]
-}) {
+>(
+  props: FacetedFilterCoreProps<TItem>,
+  surface: FacetedFilterSurfaceKind,
+  isInline: boolean,
+  isOpen: boolean,
+) {
+  const {
+    title,
+    icon,
+    selectionMode,
+    value: valueProp,
+    defaultValue: defaultValueProp,
+    resetValue: resetValueProp,
+    minSelection: minSelectionProp,
+    maxSelection: maxSelectionProp,
+    closeOnSelect = true,
+    disabled = false,
+    virtualized = false,
+    highlightItemOnHover = true,
+    onValueChange,
+    onRequestClose,
+    onSelectionLimit,
+    formatSelectionLimit,
+  } = props
+
   const bounds = useMemo(
     () =>
       normalizeFacetSelectionBounds(
@@ -759,6 +745,41 @@ function useFacetedFilterSelectionState<
     isResetTargetValid,
   })
 
+  const stateValue = useMemo<FacetedFilterInternalState>(
+    () => ({
+      title,
+      icon,
+      selectionMode,
+      surface,
+      isInline,
+      highlightItemOnHover,
+      open: isOpen,
+      disabled,
+      virtualized,
+      resetValues: resolvedResetValues,
+      isResetTargetValid,
+      minSelection: bounds.min,
+      maxSelection: bounds.max,
+      isExactCountMultiple: bounds.isExactCountMultiple,
+    }),
+    [
+      bounds.isExactCountMultiple,
+      bounds.max,
+      bounds.min,
+      disabled,
+      highlightItemOnHover,
+      icon,
+      isInline,
+      isOpen,
+      isResetTargetValid,
+      resolvedResetValues,
+      selectionMode,
+      surface,
+      title,
+      virtualized,
+    ],
+  )
+
   const selectionLiveConfig = useMemo<FacetedFilterSelectionLiveConfig>(
     () => ({
       committedValues,
@@ -800,49 +821,29 @@ function useFacetedFilterSelectionState<
     draftValues,
     draftValueSet,
     resolvedResetValues,
-    isResetTargetValid,
     flags,
+    stateValue,
     selectionLiveConfig,
   }
 }
 
-function useFacetedFilterQueryData<
+function useFacetedFilterInputState<
   TItem extends FacetOption<string> = FacetOption<string>,
->({
-  items,
-  filterProp,
-  inputValueProp,
-  defaultInputValue,
-  onInputValueChange,
-  resetInputOnClose,
-  isOpen,
-  selectedOrder,
-  selectedGroupLabel,
-  selectedOptions,
-  resolveOption,
-  formatSelectedLabel,
-  draftValues,
-  committedValues,
-  resolvedResetValues,
-  coreActionsRef,
-}: {
-  readonly items: FacetedFilterCoreProps<TItem>["items"]
-  readonly filterProp: FacetedFilterCoreProps<TItem>["filter"]
-  readonly inputValueProp: FacetedFilterCoreProps<TItem>["inputValue"]
-  readonly defaultInputValue: string
-  readonly onInputValueChange: FacetedFilterCoreProps<TItem>["onInputValueChange"]
-  readonly resetInputOnClose: boolean
-  readonly isOpen: boolean
-  readonly selectedOrder: NonNullable<FacetedFilterSharedProps["selectedOrder"]>
-  readonly selectedGroupLabel: ReactNode
-  readonly selectedOptions: FacetedFilterCoreProps<TItem>["selectedOptions"]
-  readonly resolveOption: FacetedFilterCoreProps<TItem>["resolveOption"]
-  readonly formatSelectedLabel: FacetedFilterCoreProps<TItem>["formatSelectedLabel"]
-  readonly draftValues: readonly string[]
-  readonly committedValues: readonly string[]
-  readonly resolvedResetValues: readonly string[]
-  readonly coreActionsRef: FacetedFilterCoreProps<TItem>["coreActionsRef"]
-}) {
+>(
+  props: FacetedFilterCoreProps<TItem>,
+  draftValues: readonly string[],
+  committedValues: readonly string[],
+  isOpen: boolean,
+) {
+  const {
+    inputValue: inputValueProp,
+    defaultInputValue = "",
+    onInputValueChange,
+    resetInputOnClose = true,
+    selectedOrder = "natural",
+    coreActionsRef,
+  } = props
+
   const isInputControlled = inputValueProp !== undefined
   const [uncontrolledInputValue, setUncontrolledInputValue] =
     useState(defaultInputValue)
@@ -920,6 +921,59 @@ function useFacetedFilterQueryData<
       coreActionsRef.current = null
     }
   }, [coreActionsRef, resetInputOnClose, setInputValueWithReason])
+
+  return {
+    inputValue,
+    setInputValueWithReason,
+    pinnedSnapshot,
+  }
+}
+
+function useFacetedFilterQueryData<
+  TItem extends FacetOption<string> = FacetOption<string>,
+>(
+  props: FacetedFilterCoreProps<TItem>,
+  {
+    surface,
+    isOpen,
+    inputValue,
+    pinnedSnapshot,
+    draftValues,
+    committedValues,
+    resolvedResetValues,
+  }: {
+    readonly surface: FacetedFilterSurfaceKind
+    readonly isOpen: boolean
+    readonly inputValue: string
+    readonly pinnedSnapshot: readonly string[]
+    readonly draftValues: readonly string[]
+    readonly committedValues: readonly string[]
+    readonly resolvedResetValues: readonly string[]
+  },
+) {
+  const {
+    items,
+    filter: filterProp,
+    locale,
+    virtualized = false,
+    isLoading: isLoadingProp,
+    error,
+    totalCount,
+    hasMore = false,
+    isLoadingMore = false,
+    loadMoreError,
+    selectedOrder = "natural",
+    selectedGroupLabel = "Selected",
+    selectedOptions,
+    resolveOption,
+    formatSelectedLabel,
+  } = props
+
+  const isLoadingControlled = isLoadingProp !== undefined
+  const isLoading = isLoadingProp ?? false
+  const hasError = isErrorPresent(error)
+  const isIncomplete = hasMore === true
+  const hasLoadMoreError = isErrorPresent(loadMoreError)
 
   const typedCollection = useMemo<FacetItemCollection<
     TItem,
@@ -1112,414 +1166,6 @@ function useFacetedFilterQueryData<
     }
   }, [filterProp, typedCollection])
 
-  return {
-    inputValue,
-    setInputValueWithReason,
-    collection,
-    resolveItem,
-    resolveLabel,
-    orderedData,
-    comboboxItems,
-    comboboxFilteredItems,
-    normalizedFilter,
-  }
-}
-
-function useFacetedFilterActionHandlers<
-  TItem extends FacetOption<string> = FacetOption<string>,
->({
-  selectionStore,
-  announcementStore,
-  titleRegistryStore,
-  inputSlotStore,
-  navigator,
-  setTransientSelection,
-  setUncontrolledValues,
-  setInputValueWithReason,
-  disabled,
-  hasMore,
-  isLoadingMore,
-  onRetry,
-  onLoadMore,
-  onRetryLoadMore,
-  onItemHighlighted,
-}: {
-  readonly selectionStore: FacetedFilterSelectionStore
-  readonly announcementStore: FacetedFilterAnnouncementStore
-  readonly titleRegistryStore: ReturnType<typeof useTitleRegistryStore>
-  readonly inputSlotStore: ReturnType<typeof useSlotRegistrationStore>
-  readonly navigator: FacetedFilterNavigator
-  readonly setTransientSelection: (
-    next: FacetedFilterTransientSelection | null,
-  ) => void
-  readonly setUncontrolledValues: (next: readonly string[]) => void
-  readonly setInputValueWithReason: (
-    nextQuery: string,
-    details: FacetInputChangeDetails,
-  ) => void
-  readonly disabled: boolean
-  readonly hasMore: boolean
-  readonly isLoadingMore: boolean
-  readonly onRetry: FacetedFilterCoreProps<TItem>["onRetry"]
-  readonly onLoadMore: FacetedFilterCoreProps<TItem>["onLoadMore"]
-  readonly onRetryLoadMore: FacetedFilterCoreProps<TItem>["onRetryLoadMore"]
-  readonly onItemHighlighted: FacetedFilterCoreProps<TItem>["onItemHighlighted"]
-}): FacetedFilterInternalActions {
-  const latestAsyncRef = useRef({
-    disabled,
-    hasMore,
-    isLoadingMore,
-    onRetry,
-    onLoadMore,
-    onRetryLoadMore,
-  })
-  useIsomorphicLayoutEffect(() => {
-    const live = latestAsyncRef.current
-    live.disabled = disabled
-    live.hasMore = hasMore
-    live.isLoadingMore = isLoadingMore
-    live.onRetry = onRetry
-    live.onLoadMore = onLoadMore
-    live.onRetryLoadMore = onRetryLoadMore
-    navigator.setOnItemHighlighted(onItemHighlighted)
-  }, [
-    disabled,
-    hasMore,
-    isLoadingMore,
-    navigator,
-    onItemHighlighted,
-    onLoadMore,
-    onRetry,
-    onRetryLoadMore,
-  ])
-
-  const notifySelectionLimit = useCallback(
-    (
-      reason: FacetedFilterSelectionLimitReason,
-      value?: string,
-      count?: number,
-    ) => {
-      const live = selectionStore.getLive()
-      const resolvedCount = count ?? live.draftValues.length
-      const limit =
-        reason === "min-blocked" || reason === "min-reached"
-          ? live.bounds.min
-          : (live.bounds.max ?? 1)
-      const event: FacetedFilterSelectionLimitEvent = {
-        reason,
-        limit,
-        count: resolvedCount,
-        value,
-      }
-      live.onSelectionLimit?.(event)
-      const formatted = live.formatSelectionLimit
-        ? live.formatSelectionLimit(event)
-        : defaultFormatSelectionLimit(event)
-      announcementStore.announce(formatted)
-    },
-    [announcementStore, selectionStore],
-  )
-
-  const applyTransientValues = useCallback(
-    (nextValues: readonly string[]) => {
-      const live = selectionStore.getLive()
-      setTransientSelection({
-        values: nextValues,
-        baseline: live.committedValues,
-        min: live.bounds.min,
-        max: live.bounds.max,
-      })
-      selectionStore.applyPendingLocalDraft(nextValues)
-    },
-    [selectionStore, setTransientSelection],
-  )
-
-  const commitValues = useCallback(
-    (nextValues: string[]) => {
-      const live = selectionStore.getLive()
-      setTransientSelection(null)
-      if (!live.isValueControlled) {
-        setUncontrolledValues(nextValues)
-        selectionStore.applyPendingLocalDraft(nextValues, nextValues)
-      } else {
-        // Transient cleared while controlled prop has not yet re-rendered:
-        // restore live draft to authoritative committedValues until render commit.
-        selectionStore.applyPendingLocalDraft(live.committedValues)
-      }
-      live.onValueChange?.(nextValues)
-    },
-    [selectionStore, setTransientSelection, setUncontrolledValues],
-  )
-
-  const requestClose = useCallback(() => {
-    selectionStore.getLive().onRequestClose?.()
-  }, [selectionStore])
-
-  const handleComboboxValueChange = useCallback(
-    (rawNextValues: string[]) => {
-      const live = selectionStore.getLive()
-      const transition = resolveFacetSelectionTransition({
-        disabled: live.disabled,
-        selectionMode: live.selectionMode,
-        bounds: live.bounds,
-        isInline: live.isInline,
-        closeOnSelect: live.closeOnSelect,
-        draftValues: live.draftValues,
-        draftValueSet: live.draftValueSet,
-        rawNextValues,
-      })
-      switch (transition.kind) {
-        case "noop":
-          return
-        case "blocked":
-          notifySelectionLimit(transition.reason, transition.value)
-          return
-        case "transient":
-          applyTransientValues(transition.values)
-          return
-        case "commit":
-          commitValues(transition.values)
-          if (transition.limitReached !== undefined) {
-            notifySelectionLimit(
-              transition.limitReached.reason,
-              undefined,
-              transition.limitReached.count,
-            )
-          }
-          if (transition.shouldClose) {
-            requestClose()
-          }
-          return
-        default: {
-          const _exhaustive: never = transition
-          void _exhaustive
-        }
-      }
-    },
-    [
-      applyTransientValues,
-      commitValues,
-      notifySelectionLimit,
-      requestClose,
-      selectionStore,
-    ],
-  )
-
-  const selectValues = useCallback(
-    (nextValues: readonly string[]) => {
-      handleComboboxValueChange([...nextValues])
-    },
-    [handleComboboxValueChange],
-  )
-
-  const toggleValue = useCallback(
-    (value: string) => {
-      const live = selectionStore.getLive()
-      if (live.draftValueSet.has(value)) {
-        handleComboboxValueChange(
-          live.draftValues.filter((entry) => entry !== value),
-        )
-      } else {
-        handleComboboxValueChange([...live.draftValues, value])
-      }
-    },
-    [handleComboboxValueChange, selectionStore],
-  )
-
-  const clear = useCallback(() => {
-    const live = selectionStore.getLive()
-    if (live.disabled || !live.canClear) {
-      return
-    }
-    commitValues([])
-  }, [commitValues, selectionStore])
-
-  const clearCommitted = useCallback(() => {
-    const live = selectionStore.getLive()
-    if (live.disabled || !live.canClearCommitted) {
-      return
-    }
-    commitValues([])
-  }, [commitValues, selectionStore])
-
-  const reset = useCallback(() => {
-    const live = selectionStore.getLive()
-    if (live.disabled || !live.canReset) {
-      return
-    }
-    commitValues([...live.resolvedResetValues])
-  }, [commitValues, selectionStore])
-
-  const retry = useCallback(() => {
-    if (latestAsyncRef.current.disabled) {
-      return
-    }
-    latestAsyncRef.current.onRetry?.()
-  }, [])
-
-  const loadMore = useCallback(() => {
-    const live = latestAsyncRef.current
-    if (live.disabled || !live.hasMore || live.isLoadingMore) {
-      return
-    }
-    live.onLoadMore?.()
-  }, [])
-
-  const retryLoadMore = useCallback(() => {
-    const live = latestAsyncRef.current
-    if (live.disabled || live.isLoadingMore) {
-      return
-    }
-    ;(live.onRetryLoadMore ?? live.onLoadMore)?.()
-  }, [])
-
-  const announce = useCallback(
-    (text: string) => {
-      announcementStore.announce(text)
-    },
-    [announcementStore],
-  )
-
-  const clearQuery = useCallback(
-    (reason: FacetInputChangeReason = "clear-button", event?: Event) => {
-      setInputValueWithReason("", { reason, event })
-      navigator.focusInput()
-    },
-    [navigator, setInputValueWithReason],
-  )
-
-  return useMemo<FacetedFilterInternalActions>(
-    () => ({
-      handleComboboxValueChange,
-      handleInputValueChange: setInputValueWithReason,
-      clearQuery,
-      selectValues,
-      toggleValue,
-      clear,
-      clearCommitted,
-      reset,
-      retry,
-      loadMore,
-      retryLoadMore,
-      requestClose,
-      announce,
-      notifySelectionLimit,
-      registerTitle: titleRegistryStore.registerTitle,
-      registerInput: inputSlotStore.register,
-    }),
-    [
-      announce,
-      clear,
-      clearCommitted,
-      clearQuery,
-      handleComboboxValueChange,
-      inputSlotStore.register,
-      loadMore,
-      notifySelectionLimit,
-      requestClose,
-      reset,
-      retry,
-      retryLoadMore,
-      selectValues,
-      setInputValueWithReason,
-      titleRegistryStore.registerTitle,
-      toggleValue,
-    ],
-  )
-}
-
-function useFacetedFilterContextValues({
-  title,
-  icon,
-  selectionMode,
-  surface,
-  isInline,
-  highlightItemOnHover,
-  isOpen,
-  disabled,
-  virtualized,
-  resolvedResetValues,
-  isResetTargetValid,
-  bounds,
-  inputValue,
-  isLoading,
-  isLoadingControlled,
-  hasError,
-  error,
-  hasMore,
-  isIncomplete,
-  isLoadingMore,
-  loadMoreError,
-  hasLoadMoreError,
-  totalCount,
-  orderedData,
-  comboboxItems,
-  comboboxFilteredItems,
-  collection,
-  normalizedFilter,
-  locale,
-  selectionStore,
-  announcementStore,
-  titleRegistryStore,
-  inputSlotStore,
-  navigator,
-  actionsValue,
-}: {
-  readonly title: ReactNode
-  readonly icon: ReactNode
-  readonly selectionMode: FacetedFilterSelectionMode
-  readonly surface: FacetedFilterSurfaceKind
-  readonly isInline: boolean
-  readonly highlightItemOnHover: boolean
-  readonly isOpen: boolean
-  readonly disabled: boolean
-  readonly virtualized: boolean
-  readonly resolvedResetValues: readonly string[]
-  readonly isResetTargetValid: boolean
-  readonly bounds: ReturnType<typeof normalizeFacetSelectionBounds>
-  readonly inputValue: string
-  readonly isLoading: boolean
-  readonly isLoadingControlled: boolean
-  readonly hasError: boolean
-  readonly error: unknown
-  readonly hasMore: boolean
-  readonly isIncomplete: boolean
-  readonly isLoadingMore: boolean
-  readonly loadMoreError: unknown
-  readonly hasLoadMoreError: boolean
-  readonly totalCount: number | undefined
-  readonly orderedData: ReturnType<typeof buildOrderedFacetData>
-  readonly comboboxItems: FacetedFilterQueryState["comboboxItems"]
-  readonly comboboxFilteredItems: FacetedFilterQueryState["comboboxFilteredItems"]
-  readonly collection: FacetedFilterInternalMeta["collection"]
-  readonly normalizedFilter: FacetedFilterInternalMeta["filter"]
-  readonly locale: Intl.LocalesArgument | undefined
-  readonly selectionStore: FacetedFilterSelectionStore
-  readonly announcementStore: FacetedFilterAnnouncementStore
-  readonly titleRegistryStore: ReturnType<typeof useTitleRegistryStore>
-  readonly inputSlotStore: ReturnType<typeof useSlotRegistrationStore>
-  readonly navigator: FacetedFilterNavigator
-  readonly actionsValue: FacetedFilterInternalActions
-}) {
-  const runtimeValue = useMemo<FacetedFilterRuntime>(
-    () => ({
-      selectionStore,
-      announcementStore,
-      titleRegistryStore,
-      inputSlotStore,
-      navigator,
-      actions: actionsValue,
-    }),
-    [
-      actionsValue,
-      announcementStore,
-      inputSlotStore,
-      navigator,
-      selectionStore,
-      titleRegistryStore,
-    ],
-  )
-
   const hasVisibleResults = orderedData.leafCount > 0
   const isInitialLoading = isLoading && !hasVisibleResults
   const isRefetching = isLoading && hasVisibleResults
@@ -1530,41 +1176,6 @@ function useFacetedFilterContextValues({
     totalCount,
     pinnedOutOfWindowCount: orderedData.pinnedOutOfWindowCount,
   })
-
-  const stateValue = useMemo<FacetedFilterInternalState>(
-    () => ({
-      title,
-      icon,
-      selectionMode,
-      surface,
-      isInline,
-      highlightItemOnHover,
-      open: isOpen,
-      disabled,
-      virtualized,
-      resetValues: resolvedResetValues,
-      isResetTargetValid,
-      minSelection: bounds.min,
-      maxSelection: bounds.max,
-      isExactCountMultiple: bounds.isExactCountMultiple,
-    }),
-    [
-      bounds.isExactCountMultiple,
-      bounds.max,
-      bounds.min,
-      disabled,
-      highlightItemOnHover,
-      icon,
-      isInline,
-      isOpen,
-      isResetTargetValid,
-      resolvedResetValues,
-      selectionMode,
-      surface,
-      title,
-      virtualized,
-    ],
-  )
 
   const queryStateValue = useMemo<FacetedFilterQueryState>(
     () => ({
@@ -1619,125 +1230,186 @@ function useFacetedFilterContextValues({
     [collection, locale, normalizedFilter, surface],
   )
 
-  return { runtimeValue, stateValue, queryStateValue, metaValue }
+  return {
+    queryStateValue,
+    metaValue,
+    resolveItem,
+    resolveLabel,
+  }
+}
+
+function useFacetedFilterActionHandlers<
+  TItem extends FacetOption<string> = FacetOption<string>,
+>(
+  props: FacetedFilterCoreProps<TItem>,
+  {
+    selectionStore,
+    announcementStore,
+    titleRegistryStore,
+    inputSlotStore,
+    navigator,
+    setInputValueWithReason,
+  }: {
+    readonly selectionStore: FacetedFilterSelectionStore
+    readonly announcementStore: FacetedFilterAnnouncementStore
+    readonly titleRegistryStore: FacetedFilterTitleRegistryStore
+    readonly inputSlotStore: FacetedFilterSlotPresenceStore
+    readonly navigator: FacetedFilterNavigator
+    readonly setInputValueWithReason: (
+      nextQuery: string,
+      details: FacetInputChangeDetails,
+    ) => void
+  },
+): FacetedFilterInternalActions {
+  const {
+    disabled = false,
+    hasMore = false,
+    isLoadingMore = false,
+    onRetry,
+    onLoadMore,
+    onRetryLoadMore,
+    onRequestClose,
+    onItemHighlighted,
+  } = props
+
+  const latestAsyncRef = useRef({
+    disabled,
+    hasMore,
+    isLoadingMore,
+    onRetry,
+    onLoadMore,
+    onRetryLoadMore,
+    onRequestClose,
+  })
+  useIsomorphicLayoutEffect(() => {
+    const live = latestAsyncRef.current
+    live.disabled = disabled
+    live.hasMore = hasMore
+    live.isLoadingMore = isLoadingMore
+    live.onRetry = onRetry
+    live.onLoadMore = onLoadMore
+    live.onRetryLoadMore = onRetryLoadMore
+    live.onRequestClose = onRequestClose
+    navigator.setOnItemHighlighted(onItemHighlighted)
+  }, [
+    disabled,
+    hasMore,
+    isLoadingMore,
+    navigator,
+    onItemHighlighted,
+    onLoadMore,
+    onRequestClose,
+    onRetry,
+    onRetryLoadMore,
+  ])
+
+  const retry = useCallback(() => {
+    if (latestAsyncRef.current.disabled) {
+      return
+    }
+    latestAsyncRef.current.onRetry?.()
+  }, [])
+
+  const loadMore = useCallback(() => {
+    const live = latestAsyncRef.current
+    if (live.disabled || !live.hasMore || live.isLoadingMore) {
+      return
+    }
+    live.onLoadMore?.()
+  }, [])
+
+  const retryLoadMore = useCallback(() => {
+    const live = latestAsyncRef.current
+    if (live.disabled || live.isLoadingMore) {
+      return
+    }
+    ;(live.onRetryLoadMore ?? live.onLoadMore)?.()
+  }, [])
+
+  const requestClose = useCallback(() => {
+    latestAsyncRef.current.onRequestClose?.()
+  }, [])
+
+  const clearQuery = useCallback(
+    (reason: FacetInputChangeReason = "clear-button", event?: Event) => {
+      setInputValueWithReason("", { reason, event })
+      navigator.focusInput()
+    },
+    [navigator, setInputValueWithReason],
+  )
+
+  return useMemo<FacetedFilterInternalActions>(
+    () => ({
+      handleComboboxValueChange: selectionStore.select,
+      handleInputValueChange: setInputValueWithReason,
+      clearQuery,
+      selectValues: selectionStore.select,
+      toggleValue: selectionStore.toggle,
+      clear: selectionStore.clear,
+      clearCommitted: selectionStore.clearCommitted,
+      reset: selectionStore.reset,
+      retry,
+      loadMore,
+      retryLoadMore,
+      requestClose,
+      announce: announcementStore.announce,
+      notifySelectionLimit: selectionStore.notifySelectionLimit,
+      registerTitle: titleRegistryStore.registerTitle,
+      registerInput: inputSlotStore.register,
+    }),
+    [
+      announcementStore,
+      clearQuery,
+      inputSlotStore,
+      loadMore,
+      requestClose,
+      retry,
+      retryLoadMore,
+      selectionStore,
+      setInputValueWithReason,
+      titleRegistryStore,
+    ],
+  )
 }
 
 export function FacetedFilterCore<
   TItem extends FacetOption<string> = FacetOption<string>,
->({
-  title,
-  icon,
-  selectionMode,
-  items,
-  value: valueProp,
-  defaultValue: defaultValueProp,
-  resetValue: resetValueProp,
-  onValueChange,
-  minSelection: minSelectionProp,
-  maxSelection: maxSelectionProp,
-  closeOnSelect = true,
-  onSelectionLimit,
-  formatSelectionLimit,
-  filter: filterProp,
-  inputValue: inputValueProp,
-  defaultInputValue = "",
-  onInputValueChange,
-  resetInputOnClose = true,
-  locale,
-  disabled = false,
-  isLoading: isLoadingProp,
-  error,
-  onRetry,
-  selectedOptions,
-  resolveOption,
-  formatSelectedLabel,
-  selectedOrder = "natural",
-  selectedGroupLabel = "Selected",
-  virtualized = false,
-  highlightItemOnHover = true,
-  onItemHighlighted,
-  totalCount,
-  hasMore = false,
-  isLoadingMore = false,
-  loadMoreError,
-  onLoadMore,
-  onRetryLoadMore,
-  open: openProp,
-  onRequestClose,
-  surface = "popover",
-  coreActionsRef,
-  children,
-}: FacetedFilterCoreProps<TItem>) {
+>(props: FacetedFilterCoreProps<TItem>) {
+  const { selectionMode, surface = "popover", open: openProp, children } = props
   const isInline = surface === "inline"
   const isOpen = isInline ? true : (openProp ?? false)
-  const isLoadingControlled = isLoadingProp !== undefined
-  const isLoading = isLoadingProp ?? false
-  const hasError = isErrorPresent(error)
-  const isIncomplete = hasMore === true
-  const hasLoadMoreError = isErrorPresent(loadMoreError)
 
-  const {
-    bounds,
-    committedValues,
-    setTransientSelection,
-    setUncontrolledValues,
-    draftValues,
-    draftValueSet,
-    resolvedResetValues,
-    isResetTargetValid,
-    flags,
-    selectionLiveConfig,
-  } = useFacetedFilterSelectionState({
-    selectionMode,
-    valueProp,
-    defaultValueProp,
-    resetValueProp,
-    minSelectionProp,
-    maxSelectionProp,
-    closeOnSelect,
-    disabled,
+  const selection = useFacetedFilterSelectionState(
+    props,
+    surface,
     isInline,
     isOpen,
-    onValueChange,
-    onRequestClose,
-    onSelectionLimit,
-    formatSelectionLimit,
-  })
-
-  const {
-    inputValue,
-    setInputValueWithReason,
-    collection,
-    resolveItem,
-    resolveLabel,
-    orderedData,
-    comboboxItems,
-    comboboxFilteredItems,
-    normalizedFilter,
-  } = useFacetedFilterQueryData({
-    items,
-    filterProp,
-    inputValueProp,
-    defaultInputValue,
-    onInputValueChange,
-    resetInputOnClose,
+  )
+  const input = useFacetedFilterInputState(
+    props,
+    selection.draftValues,
+    selection.committedValues,
     isOpen,
-    selectedOrder,
-    selectedGroupLabel,
-    selectedOptions,
-    resolveOption,
-    formatSelectedLabel,
-    draftValues,
-    committedValues,
-    resolvedResetValues,
-    coreActionsRef,
+  )
+  const query = useFacetedFilterQueryData(props, {
+    surface,
+    isOpen,
+    inputValue: input.inputValue,
+    pinnedSnapshot: input.pinnedSnapshot,
+    draftValues: selection.draftValues,
+    committedValues: selection.committedValues,
+    resolvedResetValues: selection.resolvedResetValues,
   })
 
   const [announcementStore] = useState<FacetedFilterAnnouncementStore>(
     createFacetedFilterAnnouncementStore,
   )
-  const titleRegistryStore = useTitleRegistryStore()
-  const inputSlotStore = useSlotRegistrationStore()
+  const [titleRegistryStore] = useState<FacetedFilterTitleRegistryStore>(
+    createFacetedFilterTitleRegistryStore,
+  )
+  const [inputSlotStore] = useState<FacetedFilterSlotPresenceStore>(
+    createFacetedFilterSlotPresenceStore,
+  )
   const [navigator] = useState<FacetedFilterNavigator>(() =>
     createFacetedFilterNavigator({
       hasRegisteredInput: inputSlotStore.getHasRegistered,
@@ -1753,106 +1425,85 @@ export function FacetedFilterCore<
   const selectionSnapshot = useMemo<FacetedFilterSelectionSnapshot>(
     () => ({
       selectionMode,
-      minSelection: bounds.min,
-      maxSelection: bounds.max,
-      isExactCountMultiple: bounds.isExactCountMultiple,
-      draftValues,
-      draftValueSet,
-      committedValues,
-      isEmpty: flags.isEmpty,
-      canClear: flags.canClear,
-      canClearCommitted: flags.canClearCommitted,
-      canReset: flags.canReset,
-      resolveItem,
-      resolveLabel,
+      minSelection: selection.bounds.min,
+      maxSelection: selection.bounds.max,
+      isExactCountMultiple: selection.bounds.isExactCountMultiple,
+      draftValues: selection.draftValues,
+      draftValueSet: selection.draftValueSet,
+      committedValues: selection.committedValues,
+      isEmpty: selection.flags.isEmpty,
+      canClear: selection.flags.canClear,
+      canClearCommitted: selection.flags.canClearCommitted,
+      canReset: selection.flags.canReset,
+      resolveItem: query.resolveItem,
+      resolveLabel: query.resolveLabel,
     }),
     [
-      bounds.isExactCountMultiple,
-      bounds.max,
-      bounds.min,
-      committedValues,
-      draftValueSet,
-      draftValues,
-      flags.canClear,
-      flags.canClearCommitted,
-      flags.canReset,
-      flags.isEmpty,
-      resolveItem,
-      resolveLabel,
+      query.resolveItem,
+      query.resolveLabel,
+      selection.bounds.isExactCountMultiple,
+      selection.bounds.max,
+      selection.bounds.min,
+      selection.committedValues,
+      selection.draftValueSet,
+      selection.draftValues,
+      selection.flags.canClear,
+      selection.flags.canClearCommitted,
+      selection.flags.canReset,
+      selection.flags.isEmpty,
       selectionMode,
     ],
   )
 
   const [selectionStore] = useState<FacetedFilterSelectionStore>(() =>
-    createFacetedFilterSelectionStore(selectionSnapshot, selectionLiveConfig),
+    createFacetedFilterSelectionStore(
+      selectionSnapshot,
+      selection.selectionLiveConfig,
+      {
+        setTransientSelection: selection.setTransientSelection,
+        setUncontrolledValues: selection.setUncontrolledValues,
+        announce: announcementStore.announce,
+      },
+    ),
   )
   useIsomorphicLayoutEffect(() => {
-    selectionStore.sync(selectionSnapshot, selectionLiveConfig)
-  }, [selectionStore, selectionSnapshot, selectionLiveConfig])
+    selectionStore.sync(selectionSnapshot, selection.selectionLiveConfig)
+  }, [selection.selectionLiveConfig, selectionSnapshot, selectionStore])
 
-  const actionsValue = useFacetedFilterActionHandlers({
+  const actionsValue = useFacetedFilterActionHandlers(props, {
     selectionStore,
     announcementStore,
     titleRegistryStore,
     inputSlotStore,
     navigator,
-    setTransientSelection,
-    setUncontrolledValues,
-    setInputValueWithReason,
-    disabled,
-    hasMore,
-    isLoadingMore,
-    onRetry,
-    onLoadMore,
-    onRetryLoadMore,
-    onItemHighlighted,
+    setInputValueWithReason: input.setInputValueWithReason,
   })
 
-  const { runtimeValue, stateValue, queryStateValue, metaValue } =
-    useFacetedFilterContextValues({
-      title,
-      icon,
-      selectionMode,
-      surface,
-      isInline,
-      highlightItemOnHover,
-      isOpen,
-      disabled,
-      virtualized,
-      resolvedResetValues,
-      isResetTargetValid,
-      bounds,
-      inputValue,
-      isLoading,
-      isLoadingControlled,
-      hasError,
-      error,
-      hasMore,
-      isIncomplete,
-      isLoadingMore,
-      loadMoreError,
-      hasLoadMoreError,
-      totalCount,
-      orderedData,
-      comboboxItems,
-      comboboxFilteredItems,
-      collection,
-      normalizedFilter,
-      locale,
+  const runtimeValue = useMemo<FacetedFilterRuntime>(
+    () => ({
       selectionStore,
       announcementStore,
       titleRegistryStore,
       inputSlotStore,
       navigator,
+      actions: actionsValue,
+    }),
+    [
       actionsValue,
-    })
+      announcementStore,
+      inputSlotStore,
+      navigator,
+      selectionStore,
+      titleRegistryStore,
+    ],
+  )
 
   return (
     <FacetedFilterRuntimeContext value={runtimeValue}>
-      <FacetedFilterStateContext value={stateValue}>
+      <FacetedFilterStateContext value={selection.stateValue}>
         <FacetedFilterSelectionContext value={selectionSnapshot}>
-          <FacetedFilterQueryStateContext value={queryStateValue}>
-            <FacetedFilterMetaContext value={metaValue}>
+          <FacetedFilterQueryStateContext value={query.queryStateValue}>
+            <FacetedFilterMetaContext value={query.metaValue}>
               {children}
             </FacetedFilterMetaContext>
           </FacetedFilterQueryStateContext>
