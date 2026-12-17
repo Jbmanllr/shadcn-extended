@@ -46,6 +46,22 @@ export function createFixtureConfig(options: {
   readonly aliasMode: "standard" | "tilde"
 }): FixtureConfig
 
+export interface ConsumerPackageManifest {
+  readonly dependencies?: Readonly<Record<string, string>> | undefined
+  readonly devDependencies?: Readonly<Record<string, string>> | undefined
+}
+
+export function verifyIsolatedInstallOutcome(options: {
+  readonly fixture: IsolatedCapabilityFixtureSpec
+  readonly fixtureDir: string
+  readonly componentsJson: {
+    readonly aliases: Pick<FixtureConfig["componentsJson"]["aliases"], "ui">
+  }
+  readonly beforeSrcFiles?: readonly string[] | undefined
+  readonly beforePkg?: ConsumerPackageManifest | undefined
+  readonly builtItemsByName?: ReadonlyMap<string, RegistryItemLike> | undefined
+}): void
+
 export function verifyConsumerSources(
   options:
     | { readonly srcDir: string; readonly aliasMode: "standard" | "tilde" }

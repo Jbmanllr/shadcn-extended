@@ -903,6 +903,120 @@ export function verifyConsumerSources(options) {
   }
 }
 
+export function verifyIsolatedInstallOutcome({
+  fixture,
+  fixtureDir,
+  componentsJson,
+  beforeSrcFiles = [],
+  beforePkg,
+  builtItemsByName,
+}) {
+  const {
+    installSteps,
+    forbidPackageJsonDeps = [],
+    requiredPackageJsonDeps = [],
+    requiredCssRules = [],
+    forbiddenCssSelectors = [],
+    initialCss,
+    expectUnchangedPackages = false,
+    expectManualCssParity = false,
+  } = fixture
+  const itemNames = installSteps.flat()
+  const itemLabel = itemNames.join(" + ")
+
+  if (
+    expectUnchangedPackages ||
+    forbidPackageJsonDeps.length > 0 ||
+    requiredPackageJsonDeps.length > 0
+  ) {
+    const installedPkg = JSON.parse(
+      fs.readFileSync(path.join(fixtureDir, "package.json"), "utf8"),
+    )
+    if (expectUnchangedPackages) {
+      if (!beforePkg) {
+        throw new Error(
+          `verifyIsolatedInstallOutcome("${fixture.name}") requires beforePkg when expectUnchangedPackages is enabled`,
+        )
+      }
+      if (
+        JSON.stringify(installedPkg.dependencies ?? {}) !==
+          JSON.stringify(beforePkg.dependencies ?? {}) ||
+        JSON.stringify(installedPkg.devDependencies ?? {}) !==
+          JSON.stringify(beforePkg.devDependencies ?? {})
+      ) {
+        throw new Error(
+          `Isolated install "${itemLabel}" modified package.json dependencies`,
+        )
+      }
+    }
+    for (const dep of requiredPackageJsonDeps) {
+      if (!Object.hasOwn(installedPkg.dependencies ?? {}, dep)) {
+        throw new Error(
+          `Missing runtime dependency "${dep}" for installed "${itemLabel}"`,
+        )
+      }
+    }
+    const installedDeps = new Set([
+      ...Object.keys(installedPkg.dependencies ?? {}),
+      ...Object.keys(installedPkg.devDependencies ?? {}),
+    ])
+    const forbiddenHits = findForbiddenInstalledPackages(
+      installedDeps,
+      forbidPackageJsonDeps,
+    )
+    if (forbiddenHits.length > 0) {
+      const { installedDep, forbiddenPkg } = forbiddenHits[0]
+      throw new Error(
+        `Capability isolation violation on installed "${itemLabel}": forbidden npm package "${installedDep}" (matched "${forbiddenPkg}") was added to package.json`,
+      )
+    }
+  }
+
+  verifyConsumerSources({
+    srcDir: path.join(fixtureDir, "src"),
+    fixture,
+    uiDir: resolveAliasToSrcPath(componentsJson.aliases.ui, fixtureDir),
+    beforeSrcFiles,
+  })
+
+  if (
+    requiredCssRules.length > 0 ||
+    forbiddenCssSelectors.length > 0 ||
+    expectManualCssParity
+  ) {
+    const consumerCss = fs.readFileSync(
+      path.join(fixtureDir, "src", "index.css"),
+      "utf8",
+    )
+    const consumerCssIndex = indexStylesheetRules(consumerCss, {
+      matchMode: "consumer",
+    })
+    const cssErrors = validateInstalledConsumerCss(consumerCssIndex, {
+      requiredCssRules,
+      forbiddenCssSelectors,
+    })
+    if (expectManualCssParity && builtItemsByName) {
+      cssErrors.push(
+        ...verifyBuiltManualCssParity({
+          itemNames,
+          itemLabel,
+          consumerCss,
+          consumerCssIndex,
+          initialCss,
+          builtItemsByName,
+          requiredCssRules,
+          forbiddenCssSelectors,
+        }),
+      )
+    }
+    if (cssErrors.length > 0) {
+      throw new Error(
+        `Installed consumer CSS verification failed for "${itemLabel}":\n${cssErrors.map((err) => `  - ${err}`).join("\n")}`,
+      )
+    }
+  }
+}
+
 async function verifyIsolatedCapabilityInstall({
   fixture,
   urlPrefix,
@@ -916,15 +1030,10 @@ async function verifyIsolatedCapabilityInstall({
     itemKind = "ui",
     style = "base-nova",
     aliasMode = "standard",
-    forbidPackageJsonDeps = [],
-    requiredPackageJsonDeps = [],
-    requiredCssRules = [],
-    forbiddenCssSelectors = [],
     includeBaseShadcnDeps = true,
     initialCss,
     expectZeroNewFiles = false,
     expectUnchangedPackages = false,
-    expectManualCssParity = false,
     installHostIconLibraryForTypecheck = false,
     smokeSourceFactory,
   } = fixture
@@ -970,91 +1079,14 @@ async function verifyIsolatedCapabilityInstall({
       installSteps,
     })
 
-    if (
-      expectUnchangedPackages ||
-      forbidPackageJsonDeps.length > 0 ||
-      requiredPackageJsonDeps.length > 0
-    ) {
-      const installedPkg = JSON.parse(
-        fs.readFileSync(path.join(fixtureDir, "package.json"), "utf8"),
-      )
-      if (
-        expectUnchangedPackages &&
-        (JSON.stringify(installedPkg.dependencies ?? {}) !==
-          JSON.stringify(beforePkg.dependencies ?? {}) ||
-          JSON.stringify(installedPkg.devDependencies ?? {}) !==
-            JSON.stringify(beforePkg.devDependencies ?? {}))
-      ) {
-        throw new Error(
-          `Isolated install "${itemLabel}" modified package.json dependencies`,
-        )
-      }
-      for (const dep of requiredPackageJsonDeps) {
-        if (!Object.hasOwn(installedPkg.dependencies ?? {}, dep)) {
-          throw new Error(
-            `Missing runtime dependency "${dep}" for installed "${itemLabel}"`,
-          )
-        }
-      }
-      const installedDeps = new Set([
-        ...Object.keys(installedPkg.dependencies ?? {}),
-        ...Object.keys(installedPkg.devDependencies ?? {}),
-      ])
-      const forbiddenHits = findForbiddenInstalledPackages(
-        installedDeps,
-        forbidPackageJsonDeps,
-      )
-      if (forbiddenHits.length > 0) {
-        const { installedDep, forbiddenPkg } = forbiddenHits[0]
-        throw new Error(
-          `Capability isolation violation on installed "${itemLabel}": forbidden npm package "${installedDep}" (matched "${forbiddenPkg}") was added to package.json`,
-        )
-      }
-    }
-
-    verifyConsumerSources({
-      srcDir,
+    verifyIsolatedInstallOutcome({
       fixture,
-      uiDir: resolveAliasToSrcPath(componentsJson.aliases.ui, fixtureDir),
+      fixtureDir,
+      componentsJson,
       beforeSrcFiles,
+      beforePkg,
+      builtItemsByName,
     })
-
-    if (
-      requiredCssRules.length > 0 ||
-      forbiddenCssSelectors.length > 0 ||
-      expectManualCssParity
-    ) {
-      const consumerCss = fs.readFileSync(
-        path.join(fixtureDir, "src", "index.css"),
-        "utf8",
-      )
-      const consumerCssIndex = indexStylesheetRules(consumerCss, {
-        matchMode: "consumer",
-      })
-      const cssErrors = validateInstalledConsumerCss(consumerCssIndex, {
-        requiredCssRules,
-        forbiddenCssSelectors,
-      })
-      if (expectManualCssParity && builtItemsByName) {
-        cssErrors.push(
-          ...verifyBuiltManualCssParity({
-            itemNames,
-            itemLabel,
-            consumerCss,
-            consumerCssIndex,
-            initialCss,
-            builtItemsByName,
-            requiredCssRules,
-            forbiddenCssSelectors,
-          }),
-        )
-      }
-      if (cssErrors.length > 0) {
-        throw new Error(
-          `Installed consumer CSS verification failed for "${itemLabel}":\n${cssErrors.map((err) => `  - ${err}`).join("\n")}`,
-        )
-      }
-    }
 
     if (installHostIconLibraryForTypecheck) {
       // Stock shadcn/ui host `sheet.tsx` uses the project's configured iconLibrary (`lucide-react`).
