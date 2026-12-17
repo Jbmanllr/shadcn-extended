@@ -4,13 +4,13 @@ import { describe, expect, it, vi } from "vitest"
 import { ResponsiveProvider } from "@/components/ui/shadcn-extended/responsive-provider"
 
 import { NavbarPlayground } from "../../../../apps/docs/src/playgrounds/navbar-playground"
-import { SCENARIO_CATALOG } from "../../../../apps/docs/src/playgrounds/navbar-playground-scenarios"
 import {
   INITIAL_WORKBENCH_CONFIG,
+  SCENARIO_CATALOG,
   buildWorkbenchProviderProps,
   createDomRenderCounter,
   getPlaygroundDockCorner,
-} from "../../../../apps/docs/src/playgrounds/navbar-playground-sections"
+} from "../../../../apps/docs/src/playgrounds/navbar/workbench-model"
 
 describe("navbar playground sections, scenarios & SSR", () => {
   it("anchors the floating control dock in a free corner opposite the active Edge Direction in LTR and RTL", () => {
@@ -158,6 +158,9 @@ describe("navbar playground sections, scenarios & SSR", () => {
         expect(workbenchHtml).toContain("inspector-offset-top")
         expect(workbenchHtml).not.toMatch(/placeholder="[^"]*\.\.\./)
         expect(workbenchHtml).toContain("…")
+        expect(workbenchHtml).not.toContain(
+          'data-testid="keyboard-accessory-unavailable"',
+        )
 
         for (const scenario of SCENARIO_CATALOG) {
           const scenarioHtml = renderToString(
@@ -171,6 +174,15 @@ describe("navbar playground sections, scenarios & SSR", () => {
           )
           expect(scenarioHtml).toContain('data-slot="navbar"')
           expect(scenarioHtml).not.toMatch(/placeholder="[^"]*\.\.\./)
+          if (scenario.hasInternalAccessoryInput) {
+            expect(scenarioHtml).not.toContain(
+              'data-testid="keyboard-accessory-unavailable"',
+            )
+          } else {
+            expect(scenarioHtml).toContain(
+              'data-testid="keyboard-accessory-unavailable"',
+            )
+          }
         }
 
         expect(warnSpy).not.toHaveBeenCalled()

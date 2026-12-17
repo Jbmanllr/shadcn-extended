@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
   type ReactNode,
@@ -53,39 +54,41 @@ import {
 } from "@/components/ui/navigation-menu"
 import { NavLink, NavSection } from "@/components/ui/shadcn-extended/nav-list"
 
-import { PlaygroundControlDock } from "./navbar-playground-dock"
+import {
+  PlaygroundControlDock,
+  type PlaygroundOskAdapter,
+  type PlaygroundRenderCounters,
+} from "./navbar/navbar-playground-dock"
 import {
   createSectionLinkHandler,
   PlaygroundNavList,
   PlaygroundResponsiveNavMenu,
   PlaygroundTooltipNav,
-} from "./navbar-playground-nav"
+} from "./navbar/navbar-playground-nav"
+import { PlaygroundScenarioScene } from "./navbar/navbar-playground-scenarios"
 import {
-  PlaygroundScenarioScene,
-  SCENARIO_CATALOG,
-  scenarioHasInternalAccessoryInput,
-} from "./navbar-playground-scenarios"
-import {
-  INITIAL_WORKBENCH_CONFIG,
   InsetCommitProbe,
   NavbarCommitProbe,
   PlaygroundPageSections,
+} from "./navbar/navbar-playground-sections"
+import {
   WORKBENCH_THRESHOLDS,
-  buildWorkbenchProviderProps,
   createDomRenderCounter,
+  createInitialPlaygroundState,
+  derivePlaygroundSession,
+  hasSiblingAccessoryInput,
+  reducePlaygroundState,
   type AccessoryChoice,
   type AutoOr,
-  type AxisOverrides,
   type ContainerSizeChoice,
   type NavigationChoice,
+  type PlaygroundAction,
   type PlaygroundLandmark,
   type PlaygroundMode,
   type ScenarioId,
-  type ScrollContainerChoice,
   type SectionId,
-  type WorkbenchConfig,
   type WorkbenchThreshold,
-} from "./navbar-playground-sections"
+} from "./navbar/workbench-model"
 
 export interface NavbarPlaygroundProps {
   readonly onBackToShowcase: () => void
@@ -121,14 +124,7 @@ function WorkbenchBarSurface({
   const layout = useNavbarLayout()
   const resolvedPolicy = activePolicy === "auto" ? undefined : activePolicy
   const navAriaLabel = landmark === "navigation" ? undefined : "Primary"
-
   const handleLinkClick = createSectionLinkHandler(onJumpToSection)
-
-  const showSiblingAccessory =
-    accessoryChoice === "trailing" ||
-    accessoryChoice === "leading" ||
-    accessoryChoice === "above" ||
-    accessoryChoice === "below"
 
   return (
     <>
@@ -332,7 +328,7 @@ function WorkbenchBarSurface({
         </NavbarActions>
       </NavbarContent>
 
-      {showSiblingAccessory ? (
+      {hasSiblingAccessoryInput(accessoryChoice) ? (
         <NavbarAccessory
           placement={accessoryChoice}
           data-testid="playground-sibling-accessory"
@@ -406,8 +402,8 @@ function useVirtualKeyboardSimulator(
   internalInputRef: RefObject<HTMLInputElement | null>,
   ensureInternalAccessory: () => void,
   hasInternalAccessoryInput: boolean,
-) {
-  const [simulatedOskOpen, setSimulatedOskOpen] = useState(false)
+): PlaygroundOskAdapter {
+  const [open, setOpen] = useState(false)
 
   useEffect(() => {
     if (typeof window === "undefined") {
@@ -417,7 +413,7 @@ function useVirtualKeyboardSimulator(
       window.navigator,
       "virtualKeyboard",
     )
-    if (!simulatedOskOpen) {
+    if (!open) {
       return
     }
     Object.defineProperty(window.navigator, "virtualKeyboard", {
@@ -438,24 +434,24 @@ function useVirtualKeyboardSimulator(
       }
       window.dispatchEvent(new Event("resize"))
     }
-  }, [simulatedOskOpen])
+  }, [open])
 
-  const triggerSimulateOsk = useCallback(
+  const simulate = useCallback(
     (scope: "external" | "internal" | "closed") => {
       if (scope === "closed") {
-        setSimulatedOskOpen(false)
+        setOpen(false)
         return
       }
       if (scope === "external") {
         externalInputRef.current?.focus({ preventScroll: true })
-        setSimulatedOskOpen(true)
+        setOpen(true)
         return
       }
       if (!hasInternalAccessoryInput) {
         return
       }
       ensureInternalAccessory()
-      setSimulatedOskOpen(true)
+      setOpen(true)
       queueMicrotask(() => {
         internalInputRef.current?.focus({ preventScroll: true })
       })
@@ -468,7 +464,7 @@ function useVirtualKeyboardSimulator(
     ],
   )
 
-  return { simulatedOskOpen, triggerSimulateOsk }
+  return useMemo(() => ({ open, simulate }), [open, simulate])
 }
 
 export function NavbarPlayground({
@@ -478,13 +474,11 @@ export function NavbarPlayground({
   initialMode = "workbench",
   initialScenarioId = "1",
 }: NavbarPlaygroundProps) {
-  const [mode, setMode] = useState<PlaygroundMode>(initialMode)
-  const [scenarioId, setScenarioId] = useState<ScenarioId>(initialScenarioId)
-  const [dockOpen, setDockOpen] = useState(true)
-  const [config, setConfig] = useState<WorkbenchConfig>(
-    INITIAL_WORKBENCH_CONFIG,
+  const [state, rawDispatch] = useReducer(
+    reducePlaygroundState,
+    { initialMode, initialScenarioId },
+    createInitialPlaygroundState,
   )
-  const [activeSection, setActiveSection] = useState<SectionId>("hero")
 
   const customContainerRef = useRef<HTMLDivElement | null>(null)
   const heroRef = useRef<HTMLElement | null>(null)
@@ -497,78 +491,52 @@ export function NavbarPlayground({
   const [navbarCounter] = useState(createDomRenderCounter)
   const [insetCounter] = useState(createDomRenderCounter)
 
-  const handleResetCounters = useCallback(() => {
-    navbarCounter.reset()
-    insetCounter.reset()
-  }, [insetCounter, navbarCounter])
-
-  const handleUpdateConfig = useCallback((patch: Partial<WorkbenchConfig>) => {
-    setConfig((prev) => ({ ...prev, ...patch }))
-  }, [])
-
-  const handleUpdateOverride = useCallback(
-    <TKey extends keyof AxisOverrides>(
-      key: TKey,
-      value: AxisOverrides[TKey],
-    ) => {
-      setConfig((prev) => ({
-        ...prev,
-        overrides: { ...prev.overrides, [key]: value },
-      }))
-    },
-    [],
+  const counters = useMemo<PlaygroundRenderCounters>(
+    () => ({
+      navbar: navbarCounter,
+      inset: insetCounter,
+      reset: () => {
+        navbarCounter.reset()
+        insetCounter.reset()
+      },
+    }),
+    [insetCounter, navbarCounter],
   )
 
-  const handleResetOverrides = useCallback(() => {
-    setConfig((prev) => ({
-      ...INITIAL_WORKBENCH_CONFIG,
-      scrollContainer: prev.scrollContainer,
-    }))
-  }, [])
-
-  const handleScrollContainerChange = useCallback(
-    (scrollContainer: ScrollContainerChoice) => {
-      setConfig((prev) => ({ ...prev, scrollContainer }))
+  const dispatch = useCallback((action: PlaygroundAction) => {
+    rawDispatch(action)
+    if (action.type === "set-scroll-container") {
       if (typeof window !== "undefined") {
         window.scrollTo({ top: 0 })
       }
       if (customContainerRef.current !== null) {
         customContainerRef.current.scrollTop = 0
       }
-    },
-    [],
-  )
-
-  const ensureInternalAccessory = useCallback(() => {
-    setConfig((prev) =>
-      prev.accessoryChoice === "none" || prev.accessoryChoice === "rail-fab"
-        ? { ...prev, accessoryChoice: "trailing" }
-        : prev,
-    )
+    }
   }, [])
 
-  const hasInternalAccessoryInput =
-    mode === "workbench" || scenarioHasInternalAccessoryInput(scenarioId)
+  const session = useMemo(() => derivePlaygroundSession(state), [state])
 
-  const { simulatedOskOpen, triggerSimulateOsk } = useVirtualKeyboardSimulator(
+  const ensureInternalAccessory = useCallback(() => {
+    rawDispatch({ type: "ensure-internal-accessory" })
+  }, [])
+
+  const osk = useVirtualKeyboardSimulator(
     externalInputRef,
     internalInputRef,
     ensureInternalAccessory,
-    hasInternalAccessoryInput,
+    session.oskAccessory.available,
   )
-
-  const activeScrollContainer: ScrollContainerChoice =
-    mode === "workbench" ? config.scrollContainer : "window"
 
   const handleJumpToSection = useCallback(
     (sectionId: SectionId) => {
-      setActiveSection(sectionId)
+      rawDispatch({ type: "set-active-section", sectionId })
       const element = document.getElementById(sectionId)
       if (element === null) {
         return
       }
       if (
-        activeScrollContainer === "custom" &&
+        session.activeScrollContainer === "custom" &&
         customContainerRef.current !== null
       ) {
         const containerEl = customContainerRef.current
@@ -584,53 +552,37 @@ export function NavbarPlayground({
       }
       element.scrollIntoView({ behavior: "smooth", block: "start" })
     },
-    [activeScrollContainer],
+    [session.activeScrollContainer],
   )
 
   const landmarks = useMemo(() => ({ hero: heroRef, pricing: pricingRef }), [])
-  const resolvedProps = useMemo(
-    () => buildWorkbenchProviderProps(config),
-    [config],
-  )
+  const { config, compiled } = session
+  const resolvedProps = compiled.providerProps
 
   const dockElement = (
     <PlaygroundControlDock
-      mode={mode}
-      onModeChange={setMode}
-      scenarioCatalog={SCENARIO_CATALOG}
-      scenarioId={scenarioId}
-      onScenarioChange={setScenarioId}
-      config={config}
-      dockOpen={dockOpen}
-      onToggleDock={() => setDockOpen((open) => !open)}
-      onUpdateConfig={handleUpdateConfig}
-      onUpdateOverride={handleUpdateOverride}
-      onResetOverrides={handleResetOverrides}
-      onScrollContainerChange={handleScrollContainerChange}
-      simulatedOskOpen={simulatedOskOpen}
-      hasInternalAccessoryInput={hasInternalAccessoryInput}
-      onSimulateOsk={triggerSimulateOsk}
+      session={session}
+      dispatch={dispatch}
+      osk={osk}
+      counters={counters}
       onBackToShowcase={onBackToShowcase}
       backLabel={backLabel}
       dockToolbarSlot={dockToolbarSlot}
-      navbarCounter={navbarCounter}
-      insetCounter={insetCounter}
-      onResetCounters={handleResetCounters}
     />
   )
 
-  if (mode === "scenarios") {
+  if (session.mode === "scenarios") {
     return (
       <div
         data-testid="playground-root"
         data-playground-mode="scenarios"
-        data-scenario-id={scenarioId}
+        data-scenario-id={session.scenarioId}
         className="min-h-dvh w-full bg-background text-foreground"
       >
         <PlaygroundScenarioScene
-          key={scenarioId}
-          scenarioId={scenarioId}
-          activeSection={activeSection}
+          key={session.scenarioId}
+          scenarioId={session.scenarioId}
+          activeSection={session.activeSection}
           scrollContainer="window"
           landmarks={landmarks}
           heroRef={heroRef}
@@ -698,7 +650,7 @@ export function NavbarPlayground({
               customIndicator={config.customIndicator}
               containerSize={config.containerSize}
               landmark={resolvedProps.landmark}
-              activeSection={activeSection}
+              activeSection={session.activeSection}
               internalInputRef={internalInputRef}
               onJumpToSection={handleJumpToSection}
             />

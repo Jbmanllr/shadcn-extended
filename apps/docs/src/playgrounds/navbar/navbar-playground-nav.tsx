@@ -2,7 +2,14 @@
 
 import { Fragment, type MouseEvent, type ReactNode } from "react"
 import { NavigationMenu as NavigationMenuPrimitive } from "@base-ui/react/navigation-menu"
-import { BookmarkIcon, MenuIcon } from "lucide-react"
+import {
+  BellIcon,
+  BookmarkIcon,
+  CreditCardIcon,
+  HomeIcon,
+  LayersIcon,
+  MenuIcon,
+} from "lucide-react"
 
 import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
 import { Button } from "@/components/ui/button"
@@ -33,8 +40,8 @@ import {
   type NavIndicatorActivePolicy,
 } from "@/components/ui/shadcn-extended/navbar"
 import {
-  NavigationMenuPositioner,
   NavigationMenuList,
+  NavigationMenuPositioner,
 } from "@/components/ui/navigation-menu"
 import {
   Sheet,
@@ -58,13 +65,38 @@ import {
 } from "@/lib/bar-retraction-lock-context"
 import type { EdgeDirection } from "@/lib/responsive-config"
 
-import { SECTION_LINKS, type SectionId } from "./navbar-playground-sections"
+import {
+  SECTION_LINKS,
+  type SectionId,
+  type SectionLinkIconId,
+} from "./workbench-model"
 
 const NAV_MENU_RESPONSIVE = {
   base: "drawer",
   sm: "sheet",
   md: "navigation-menu",
 } as const
+
+export function SectionLinkIcon({
+  icon,
+}: {
+  readonly icon: SectionLinkIconId
+}) {
+  switch (icon) {
+    case "home":
+      return <HomeIcon aria-hidden="true" />
+    case "layers":
+      return <LayersIcon aria-hidden="true" />
+    case "credit-card":
+      return <CreditCardIcon aria-hidden="true" />
+    case "bell":
+      return <BellIcon aria-hidden="true" />
+    default: {
+      const _exhaustive: never = icon
+      return _exhaustive
+    }
+  }
+}
 
 export interface PlaygroundNavListProps {
   readonly activeSection: SectionId
@@ -103,7 +135,7 @@ export function PlaygroundNavList({
               active={activeSection === item.value}
               onClick={onLink(item.value)}
             >
-              <item.Icon aria-hidden="true" />
+              <SectionLinkIcon icon={item.icon} />
               <NavbarLabel>{item.label}</NavbarLabel>
               {item.badgeCount !== undefined ? (
                 <NavbarBadge
@@ -183,7 +215,7 @@ export function PlaygroundTooltipNav({
                     />
                   }
                 >
-                  <item.Icon aria-hidden="true" />
+                  <SectionLinkIcon icon={item.icon} />
                   <NavbarLabel>{item.label}</NavbarLabel>
                 </TooltipTrigger>
                 <TooltipContent side={tooltipSide}>{item.label}</TooltipContent>

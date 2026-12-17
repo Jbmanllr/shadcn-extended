@@ -83,10 +83,11 @@ const entries = [
     sourcePaths: [
       optionGroupSource,
       "apps/docs/src/playgrounds/navbar-playground.tsx",
-      "apps/docs/src/playgrounds/navbar-playground-dock.tsx",
-      "apps/docs/src/playgrounds/navbar-playground-nav.tsx",
-      "apps/docs/src/playgrounds/navbar-playground-scenarios.tsx",
-      "apps/docs/src/playgrounds/navbar-playground-sections.tsx",
+      "apps/docs/src/playgrounds/navbar/workbench-model.ts",
+      "apps/docs/src/playgrounds/navbar/navbar-playground-dock.tsx",
+      "apps/docs/src/playgrounds/navbar/navbar-playground-nav.tsx",
+      "apps/docs/src/playgrounds/navbar/navbar-playground-scenarios.tsx",
+      "apps/docs/src/playgrounds/navbar/navbar-playground-sections.tsx",
     ],
   },
   {
