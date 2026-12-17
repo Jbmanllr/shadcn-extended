@@ -1,5 +1,3 @@
-import fs from "node:fs"
-
 import {
   maskCssLiterals,
   splitCssBlock,
@@ -138,31 +136,8 @@ function parseScopedCssFile(cleanedCss) {
   return { globalVars, usageScopes }
 }
 
-export function extractLinkedAssetStylesheets(html) {
-  const linked = new Set()
-  for (const match of html.matchAll(/<link\b([^>]*)>/gi)) {
-    const attrs = {}
-    const attrRe =
-      /([a-zA-Z_:.-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g
-    let m
-    while ((m = attrRe.exec(match[1] ?? "")) !== null) {
-      attrs[m[1].toLowerCase()] = m[2] ?? m[3] ?? m[4] ?? ""
-    }
-    const rel = (attrs.rel ?? "").toLowerCase()
-    const href = attrs.href ?? ""
-    if (
-      rel === "stylesheet" &&
-      href.startsWith("/assets/") &&
-      href.endsWith(".css")
-    ) {
-      linked.add(href.slice(1)) // e.g. "assets/app-abc.css"
-    }
-  }
-  return linked
-}
-
-export function auditBuiltCssThemeTokens(allFiles, linkedCssRelPaths, errors) {
-  const cssFiles = allFiles.filter(
+export function auditBuiltCssThemeTokens(snapshot, linkedCssRelPaths, errors) {
+  const cssFiles = snapshot.files.filter(
     (entry) =>
       entry.relPosix.startsWith("assets/") && entry.relPosix.endsWith(".css"),
   )
@@ -172,7 +147,9 @@ export function auditBuiltCssThemeTokens(allFiles, linkedCssRelPaths, errors) {
 
   const parsedByRel = new Map()
   for (const entry of cssFiles) {
-    const cleaned = maskCssLiterals(fs.readFileSync(entry.fullPath, "utf8"))
+    const cssText = snapshot.readUtf8(entry.relPosix)
+    if (cssText === null) continue
+    const cleaned = maskCssLiterals(cssText)
     parsedByRel.set(entry.relPosix, parseScopedCssFile(cleaned))
   }
 

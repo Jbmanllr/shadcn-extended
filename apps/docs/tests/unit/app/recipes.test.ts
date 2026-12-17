@@ -28,6 +28,68 @@ describe("public recipe exports", () => {
       loader({ params: { slug: "missing" } } as never),
     ).rejects.toMatchObject({ init: { status: 404 } })
   })
+
+  it("emits text/markdown alternate links and structured JSON-LD from recipe route meta()", async () => {
+    const { meta: recipesIndexMeta } =
+      await import("../../../src/routes/recipes.index")
+    const { meta: recipeDetailMeta } =
+      await import("../../../src/routes/recipes.$slug")
+    const { profileRecipe } = await import("../../../src/lib/catalog/recipes")
+    const { SITE_CONFIG } = await import("../../../src/lib/site-config")
+
+    const extractTypes = (
+      descriptors: readonly Record<string, unknown>[],
+    ): string[] =>
+      descriptors.flatMap((entry) => {
+        if (!("script:ld+json" in entry)) return []
+        const schema = entry["script:ld+json"]
+        return typeof schema === "object" &&
+          schema !== null &&
+          "@type" in schema &&
+          typeof schema["@type"] === "string"
+          ? [schema["@type"]]
+          : []
+      })
+
+    const indexDescriptors = recipesIndexMeta()
+    expect(indexDescriptors).toContainEqual({
+      tagName: "link",
+      rel: "alternate",
+      type: "text/markdown",
+      href: `${SITE_CONFIG.siteUrl}/recipes.md`,
+    })
+    expect(extractTypes(indexDescriptors)).toEqual([
+      "CollectionPage",
+      "BreadcrumbList",
+    ])
+
+    const detailDescriptors = recipeDetailMeta({
+      loaderData: {
+        recipe: profileRecipe,
+        source: "",
+        highlightedHtml: "",
+      },
+    } as never)
+    expect(detailDescriptors).toContainEqual({
+      tagName: "link",
+      rel: "alternate",
+      type: "text/markdown",
+      href: `${SITE_CONFIG.siteUrl}/recipes/edit-profile.md`,
+    })
+    expect(extractTypes(detailDescriptors)).toEqual([
+      "TechArticle",
+      "BreadcrumbList",
+    ])
+
+    const notFoundDescriptors = recipeDetailMeta({
+      loaderData: undefined,
+    } as never)
+    expect(
+      notFoundDescriptors.some(
+        (entry) => "rel" in entry && entry.rel === "alternate",
+      ),
+    ).toBe(false)
+  })
 })
 
 it("publishes copyable profile TSX and only installable dependencies in both addressing modes", async () => {

@@ -469,6 +469,73 @@ describe("seo helpers", () => {
       content: "noindex, nofollow",
     })
   })
+
+  it("emits text/markdown alternate links for /recipes and /recipes/<slug> without leaking them onto non-markdown routes", () => {
+    const prodConfig = {
+      siteEnv: "production" as const,
+      siteUrl: "https://shadcn-extended.dev",
+    }
+
+    const recipesIndexMeta = buildPageMeta({
+      title: "Recipes — shadcn-extended",
+      description: "Runnable adaptive component recipes.",
+      pathname: "/recipes/",
+      pageType: "components",
+      numberOfItems: 18,
+      siteConfig: prodConfig,
+    })
+    expect(recipesIndexMeta).toContainEqual({
+      tagName: "link",
+      rel: "alternate",
+      type: "text/markdown",
+      href: "https://shadcn-extended.dev/recipes.md",
+    })
+    expect(
+      extractJsonLd(recipesIndexMeta).map(
+        (schema) => (schema as { "@type": string })["@type"],
+      ),
+    ).toEqual(["CollectionPage", "BreadcrumbList"])
+
+    const recipeDetailMeta = buildPageMeta({
+      title: "Edit a profile — Dialog recipe — shadcn-extended",
+      description: "Start editing in a responsive Dialog.",
+      pathname: "/recipes/edit-profile/",
+      pageType: "docs",
+      articleSection: "Recipes",
+      siteConfig: prodConfig,
+    })
+    expect(recipeDetailMeta).toContainEqual({
+      tagName: "link",
+      rel: "alternate",
+      type: "text/markdown",
+      href: "https://shadcn-extended.dev/recipes/edit-profile.md",
+    })
+    expect(
+      extractJsonLd(recipeDetailMeta).map(
+        (schema) => (schema as { "@type": string })["@type"],
+      ),
+    ).toEqual(["TechArticle", "BreadcrumbList"])
+
+    for (const pathname of ["/", "/components", "/playgrounds/navbar"]) {
+      const meta = buildPageMeta({
+        title: "Non-markdown page",
+        description: "No companion markdown file.",
+        pathname,
+        pageType: "website",
+        siteConfig: prodConfig,
+      })
+      expect(
+        meta.some(
+          (entry) =>
+            "rel" in entry &&
+            entry.rel === "alternate" &&
+            "type" in entry &&
+            entry.type === "text/markdown",
+        ),
+        `Unexpected markdown alternate link on ${pathname}`,
+      ).toBe(false)
+    }
+  })
 })
 
 describe("takumi-js static OG image pipeline (system-qualities)", () => {
