@@ -8,7 +8,7 @@ The registry mirror, CLI fixtures and docs asset audit need to recognize the sam
 
 A mirror compares actual declaration values and retains quoted strings. The [theme audit](../../apps/docs/scripts/lib/css-token-audit.mjs) masks literal content so documentation examples cannot define variables or hide references. The shared block parser skips escaped punctuation when counting braces and preserves property names. The audit keeps compound selectors adjacent and walks nested scopes to track where variables are visible. Flattening the nested scopes into a single declaration map would let private definitions satisfy unrelated rules.
 
-[Surface governance](../../scripts/lib/css-invariants-surfaces.mjs) selects the style and two shell manifests. The runner reads the already loaded manifests. Each mutation fixture reads fresh objects from the same paths. Fixture assertions still name the expected style, selectors, dependencies and independent stylesheet locations.
+[Surface governance](../../scripts/lib/governance-invariants.mjs) selects the style and two shell manifests. The runner reads the already loaded manifests. Each mutation fixture reads fresh objects from the same paths. Fixture assertions still name the expected style, selectors, dependencies and independent stylesheet locations.
 
 ## ESLint
 
