@@ -1,8 +1,6 @@
 "use client"
 
 import {
-  createContext,
-  use,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -11,27 +9,19 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type ComponentProps,
   type FocusEvent,
   type ReactNode,
-  type Ref,
   type RefObject,
 } from "react"
-import { Field } from "@base-ui/react/field"
 import type { Popover as PopoverPrimitive } from "@base-ui/react/popover"
-import { I18nProvider } from "react-aria-components/I18nProvider"
 
-import { Input } from "@/components/ui/input"
-import { Popover } from "@/components/ui/popover"
-import { IncompleteFieldContext } from "@/components/ui/shadcn-extended/temporal-segments"
 import {
   createCancelableChangeDetails,
   scheduleDoubleAnimationFrame,
   useIsomorphicLayoutEffect,
-  useMergedRefs,
   useValueWhileOpen,
 } from "@/lib/react-utils"
-import { NOOP, subscribeNoop } from "@/lib/runtime-primitives"
+import { NOOP } from "@/lib/runtime-primitives"
 
 const RETURN_TRUE = () => true
 
@@ -212,127 +202,12 @@ export interface TemporalHostState {
   ) => () => void
 }
 
-const TemporalHostContext = createContext<TemporalHostState | null>(null)
-
-export function useTemporalHost(): TemporalHostState {
-  const host = use(TemporalHostContext)
-  if (!host) throw new Error("Picker parts require their picker root.")
-  return host
-}
-
-export function useTemporalSlot(): string {
-  return use(TemporalHostContext)?.slot ?? "picker"
-}
-
 export interface TemporalChromeState {
   readonly disabled: boolean
   readonly readOnly: boolean
   readonly required: boolean
   readonly ariaInvalid: boolean
   readonly reportId: string | undefined
-}
-
-const TemporalChromeContext = createContext<TemporalChromeState | null>(null)
-
-export function useTemporalChrome(): TemporalChromeState | null {
-  return use(TemporalChromeContext)
-}
-
-const TemporalCommitModeContext = createContext<TemporalCommitMode | null>(null)
-
-const TemporalCommitFlagsContext = createContext<TemporalCommitFlags | null>(
-  null,
-)
-
-const TemporalCommitActionsContext =
-  createContext<TemporalFooterActions | null>(null)
-
-export function useTemporalCommitMode(): TemporalCommitMode {
-  const mode = use(TemporalCommitModeContext)
-  if (mode === null) {
-    throw new Error("Picker parts require their picker root.")
-  }
-  return mode
-}
-
-export function useTemporalCommitFlags(): TemporalCommitFlags {
-  const flags = use(TemporalCommitFlagsContext)
-  if (flags === null) {
-    throw new Error("Picker parts require their picker root.")
-  }
-  return flags
-}
-
-export function useTemporalCommitActions(): TemporalFooterActions {
-  const actions = use(TemporalCommitActionsContext)
-  if (actions === null) {
-    throw new Error("Picker parts require their picker root.")
-  }
-  return actions
-}
-
-const RETURN_FALSE = () => false
-
-export function usePickerTriggerId(explicitId?: string) {
-  const { id, triggerIds } = useTemporalHost()
-  const [token] = useState(() => Symbol("picker-trigger"))
-  const claim = explicitId === undefined && id !== undefined
-  useIsomorphicLayoutEffect(() => {
-    if (claim) return triggerIds.register(token)
-  }, [claim, token, triggerIds])
-  const owns = useSyncExternalStore(
-    claim ? triggerIds.subscribe : subscribeNoop,
-    () => claim && triggerIds.owns(token),
-    RETURN_FALSE,
-  )
-  return owns ? id : explicitId
-}
-
-export function useRegisterPickerOverlayContent() {
-  const { registerContent } = useTemporalHost()
-  useIsomorphicLayoutEffect(registerContent, [registerContent])
-}
-
-interface InlineLabels {
-  readonly registerTitle: (id: string) => () => void
-  readonly registerDescription: (id: string) => () => void
-}
-
-export const InlinePanelContext = createContext<InlineLabels | null>(null)
-
-function useIdStackRegistrar(onChange: (id: string | undefined) => void) {
-  const idsRef = useRef<string[]>([])
-  return useCallback(
-    (id: string) => {
-      const ids = idsRef.current
-      ids.push(id)
-      onChange(id)
-      return () => {
-        const idx = ids.lastIndexOf(id)
-        if (idx !== -1) ids.splice(idx, 1)
-        onChange(ids.at(-1))
-      }
-    },
-    [onChange],
-  )
-}
-
-export function InlinePanelProvider({
-  onTitleIdChange,
-  onDescriptionIdChange,
-  children,
-}: {
-  readonly onTitleIdChange: (id: string | undefined) => void
-  readonly onDescriptionIdChange: (id: string | undefined) => void
-  readonly children: ReactNode
-}) {
-  const registerTitle = useIdStackRegistrar(onTitleIdChange)
-  const registerDescription = useIdStackRegistrar(onDescriptionIdChange)
-  const labels = useMemo(
-    () => ({ registerTitle, registerDescription }),
-    [registerTitle, registerDescription],
-  )
-  return <InlinePanelContext value={labels}>{children}</InlinePanelContext>
 }
 
 interface PendingControlledClose {
@@ -854,17 +729,6 @@ function useTemporalSession<T>({
   }
 }
 
-/** Keep an explicit name or a range bound independent of any outer Field. */
-function PickerFieldIsolation({ children }: { readonly children: ReactNode }) {
-  return (
-    <Field.Root
-      name={undefined}
-      disabled={false}
-      render={() => <>{children}</>}
-    />
-  )
-}
-
 interface ResetOptions {
   readonly triggerRef?: RefObject<HTMLElement | null>
   readonly panelRef?: RefObject<HTMLElement | null>
@@ -906,11 +770,15 @@ function subscribeFormReset({
   }
 }
 
+export type PickerFormFieldController = (
+  node: HTMLInputElement | null,
+) => (() => void) | undefined
+
 function usePickerFormField({
   triggerRef,
   panelRef,
   onFormReset,
-}: ResetOptions) {
+}: ResetOptions): PickerFormFieldController {
   const proxies = useRef(new Set<HTMLInputElement>())
   const [tree, setTree] = useState<Node | null>(null)
   const register = useCallback((node: HTMLInputElement | null) => {
@@ -939,119 +807,6 @@ function usePickerFormField({
   }, [tree, triggerRef, panelRef])
 
   return register
-}
-
-interface PickerFormFieldProps {
-  readonly controller?: ReturnType<typeof usePickerFormField>
-  readonly name?: string | undefined
-  readonly form?: string | undefined
-  readonly value: string
-  readonly disabled?: boolean
-  readonly readOnly?: boolean
-  readonly required?: boolean
-  readonly inheritFieldName?: boolean | undefined
-  readonly error?: string | undefined
-  readonly onFocus?: ComponentProps<"input">["onFocus"]
-}
-
-function ProxyInput({
-  controlRef,
-  controller,
-  error,
-  ...props
-}: ComponentProps<"input"> & {
-  readonly controlRef?: Ref<HTMLInputElement> | undefined
-  readonly controller: PickerFormFieldProps["controller"]
-  readonly error: string | undefined
-}) {
-  const validate = useCallback(
-    (node: HTMLInputElement | null) => {
-      node?.setCustomValidity(error ?? "")
-    },
-    [error],
-  )
-  const ref = useMergedRefs<HTMLInputElement>(controller, controlRef, validate)
-  return (
-    <Input
-      {...props}
-      ref={ref}
-      type="text"
-      data-slot="picker-form-field"
-      onChange={NOOP}
-      tabIndex={-1}
-      aria-hidden="true"
-      autoComplete="off"
-      className="pointer-events-none sr-only m-0 top-0 left-0 size-px border-0 p-0"
-    />
-  )
-}
-
-function PickerFormField({
-  controller,
-  error,
-  inheritFieldName = true,
-  ...props
-}: PickerFormFieldProps) {
-  const input = { ...props, controller, error }
-  if (props.name !== undefined || !inheritFieldName) {
-    if (
-      props.name === undefined &&
-      props.form === undefined &&
-      !props.required &&
-      !error
-    ) {
-      return null
-    }
-    return (
-      <PickerFieldIsolation>
-        <ProxyInput {...input} />
-      </PickerFieldIsolation>
-    )
-  }
-  if (props.form !== undefined || props.required || error) {
-    return <ProxyInput {...input} />
-  }
-
-  // With no explicit owner, probe Field.Control before mounting an input.
-  // An unnamed standalone picker still resets via its trigger or inline panel.
-  return (
-    <Field.Control
-      value={props.value}
-      render={(controlProps, state) => {
-        const control = controlProps as ComponentProps<"input">
-        const invalid =
-          state.valid === false ||
-          control["aria-invalid"] === true ||
-          control["aria-invalid"] === "true"
-        if (
-          control.name === undefined &&
-          !control.disabled &&
-          !invalid &&
-          control["aria-labelledby"] === undefined
-        )
-          return <></>
-        return (
-          <PickerFieldIsolation>
-            <ProxyInput
-              {...input}
-              controlRef={control.ref}
-              id={control.id}
-              name={control.name}
-              disabled={Boolean(control.disabled || props.disabled)}
-              aria-labelledby={control["aria-labelledby"]}
-              aria-describedby={control["aria-describedby"]}
-              aria-invalid={
-                invalid
-                  ? (control["aria-invalid"] ?? !control.disabled)
-                  : undefined
-              }
-              data-invalid={invalid ? "" : undefined}
-            />
-          </PickerFieldIsolation>
-        )
-      }}
-    />
-  )
 }
 
 export interface TemporalPickerProps<T> {
@@ -1083,7 +838,7 @@ export interface TemporalPickerProps<T> {
   readonly onCancel?: () => void
 }
 
-interface TemporalPickerConfig<T, D> extends TemporalPickerProps<T> {
+export interface TemporalPickerConfig<T, D> extends TemporalPickerProps<T> {
   readonly slot: string
   readonly toDraft: (value: T | null) => D
   readonly resolve: (draft: D) => { value: T | null; error?: string }
@@ -1155,7 +910,7 @@ interface TemporalEdit<D> {
   readonly finish?: boolean
 }
 
-interface TemporalPickerState<T, D> {
+export interface TemporalPickerState<T, D> {
   readonly draft: D
   readonly value: T | null
   readonly setDraft: (next: D, finish?: boolean) => void
@@ -1169,17 +924,6 @@ interface TemporalPickerState<T, D> {
   readonly resetKey: number
   readonly format: (value: T) => string
   readonly slot: string
-}
-
-const TemporalContext = createContext<TemporalPickerState<
-  unknown,
-  unknown
-> | null>(null)
-
-export function useTemporalPicker<T, D>(): TemporalPickerState<T, D> {
-  const state = use(TemporalContext)
-  if (!state) throw new Error("Picker parts require their picker root.")
-  return state as TemporalPickerState<T, D>
 }
 
 const VALIDATION_FOCUS_SELECTOR =
@@ -1330,7 +1074,6 @@ function useTemporalPickerValidation({
 
   return {
     setReported,
-    messageId,
     messageRef,
     report,
     reportId,
@@ -1339,94 +1082,46 @@ function useTemporalPickerValidation({
   }
 }
 
-function TemporalPickerFormFields({
-  report,
-  open,
-  messageRef,
-  messageId,
-  invalid,
-  serialized,
-  name,
-  startName,
-  endName,
-  controller,
-  form,
-  disabled,
-  readOnly,
-  required,
-  onFocus,
-}: {
-  readonly report: string | undefined
-  readonly open: boolean
-  readonly messageRef: RefObject<HTMLParagraphElement | null>
-  readonly messageId: string
-  readonly invalid: string | undefined
-  readonly serialized: string | readonly [string, string]
-  readonly name?: string
-  readonly startName?: string
-  readonly endName?: string
-  readonly controller: ReturnType<typeof usePickerFormField>
-  readonly form?: string
-  readonly disabled: boolean
-  readonly readOnly: boolean
-  readonly required: boolean
-  readonly onFocus: (event: FocusEvent<HTMLInputElement>) => void
-}) {
-  const isRange = typeof serialized !== "string"
-  const commonFormProps = {
-    controller,
-    form,
-    disabled,
-    readOnly,
-    required,
-    onFocus,
+export interface TemporalPickerControllerResult<T, D> {
+  readonly host: TemporalHostState
+  readonly chrome: TemporalChromeState
+  readonly mode: TemporalCommitMode
+  readonly flags: TemporalCommitFlags
+  readonly actions: TemporalFooterActions
+  readonly context: TemporalPickerState<T, D>
+  readonly popover: {
+    readonly open: boolean
+    readonly onOpenChange: (
+      nextOpen: boolean,
+      details: TemporalOverlayOpenDetails,
+    ) => void
+    readonly actionsRef: RefObject<PopoverPrimitive.Root.Actions | null>
   }
-
-  return (
-    <>
-      {report && !open && (
-        <p
-          ref={messageRef}
-          tabIndex={-1}
-          role="alert"
-          id={messageId}
-          className="text-sm text-destructive"
-        >
-          {report}
-        </p>
-      )}
-      <PickerFormField
-        {...commonFormProps}
-        error={invalid}
-        inheritFieldName={!isRange}
-        name={isRange ? startName : name}
-        value={isRange ? serialized[0] : serialized}
-      />
-      {isRange && (
-        <PickerFormField
-          {...commonFormProps}
-          name={endName}
-          value={serialized[1]}
-          inheritFieldName={false}
-        />
-      )}
-    </>
-  )
+  readonly registerIncomplete: (field: HTMLDivElement) => () => void
+  readonly formFields: {
+    readonly report: string | undefined
+    readonly messageRef: RefObject<HTMLParagraphElement | null>
+    readonly invalid: string | undefined
+    readonly serialized: string | readonly [string, string]
+    readonly controller: PickerFormFieldController
+    readonly onFocus: (event: FocusEvent<HTMLInputElement>) => void
+  }
 }
 
-// Keep the public value in its original type so changing the display zone
-// never reinterprets an instant, while staging incomplete and uncommitted edits.
-export function TemporalPicker<T, D>({
+/**
+ * Headless Temporal Picker state, Overlay Session, Selection Commit,
+ * Partial Selection, and form-validation controller.
+ *
+ * Keeps the public value in its original type so changing the display zone
+ * never reinterprets an instant, while staging incomplete and uncommitted edits.
+ */
+export function useTemporalPickerController<T, D>({
   id,
   slot,
   locale,
   value,
   defaultValue = null,
   onValueChange,
-  name,
-  startName,
-  endName,
-  form,
   validationFocusRef,
   required = false,
   disabled = false,
@@ -1443,8 +1138,10 @@ export function TemporalPicker<T, D>({
   resolve,
   format,
   serialize,
-  children,
-}: TemporalPickerConfig<T, D>) {
+}: Omit<
+  TemporalPickerConfig<T, D>,
+  "children" | "name" | "startName" | "endName" | "form"
+>): TemporalPickerControllerResult<T, D> {
   const [initial] = useState(defaultValue)
   const [local, setLocal] = useState(initial)
   const localRef = useRef(initial)
@@ -1557,7 +1254,6 @@ export function TemporalPicker<T, D>({
 
   const {
     setReported,
-    messageId,
     messageRef,
     report,
     reportId,
@@ -1629,6 +1325,7 @@ export function TemporalPicker<T, D>({
     },
     [locked, pending, session.actions, setReported],
   )
+
   const context = useMemo<TemporalPickerState<T, D>>(
     () => ({
       draft,
@@ -1662,48 +1359,26 @@ export function TemporalPicker<T, D>({
     ],
   )
 
-  const picker = (
-    <TemporalHostContext value={host}>
-      <TemporalChromeContext value={chrome}>
-        <TemporalCommitModeContext value={mode}>
-          <TemporalCommitFlagsContext value={flags}>
-            <TemporalCommitActionsContext value={session.actions}>
-              <TemporalContext
-                value={context as TemporalPickerState<unknown, unknown>}
-              >
-                <Popover
-                  open={session.open && hasOverlay}
-                  onOpenChange={session.onOverlayOpenChange}
-                  actionsRef={popoverActionsRef}
-                >
-                  <IncompleteFieldContext value={registerIncomplete}>
-                    {children}
-                  </IncompleteFieldContext>
-                  <TemporalPickerFormFields
-                    report={report}
-                    open={session.open}
-                    messageRef={messageRef}
-                    messageId={messageId}
-                    invalid={invalid}
-                    serialized={serialize(committed)}
-                    name={name}
-                    startName={startName}
-                    endName={endName}
-                    controller={controller}
-                    form={form}
-                    disabled={disabled}
-                    readOnly={readOnly}
-                    required={required}
-                    onFocus={reportValidity}
-                  />
-                </Popover>
-              </TemporalContext>
-            </TemporalCommitActionsContext>
-          </TemporalCommitFlagsContext>
-        </TemporalCommitModeContext>
-      </TemporalChromeContext>
-    </TemporalHostContext>
-  )
-
-  return locale ? <I18nProvider locale={locale}>{picker}</I18nProvider> : picker
+  return {
+    host,
+    chrome,
+    mode,
+    flags,
+    actions: session.actions,
+    context,
+    popover: {
+      open: session.open && hasOverlay,
+      onOpenChange: session.onOverlayOpenChange,
+      actionsRef: popoverActionsRef,
+    },
+    registerIncomplete,
+    formFields: {
+      report,
+      messageRef,
+      invalid,
+      serialized: serialize(committed),
+      controller,
+      onFocus: reportValidity,
+    },
+  }
 }
