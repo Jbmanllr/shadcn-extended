@@ -122,7 +122,7 @@
 - `media-query-store` (`registry:lib`): Client-only singleton matchMedia listener deduplication store with reference-counted subscribe/teardown and zero server-side mutable state.
 - `overflow-list` (`registry:ui`): Internal shared width observation, dropdown links and focus handoff for navigation and breadcrumb lists.
 - `overflow-measurement` (`registry:lib`): Shared width measurement and contiguous range fitting for navigation and breadcrumb rows.
-- `react-utils` (`registry:lib`): Zero-dependency React 19 ref, layout-effect, custom-render DOM ID sync, and required-context utility module (mergeRefs, useMergedRefs, useIsomorphicLayoutEffect, getRenderElementId, useSyncedRenderElementId, useRequiredContext).
+- `react-utils` (`registry:lib`): Zero-dependency React 19 ref, layout-effect, custom-render DOM ID sync, cancelable event, retained-session, and required-context utility module (mergeRefs, useMergedRefs, useIsomorphicLayoutEffect, getRenderElementId, useSyncedRenderElementId, useRequiredContext, createCancelableChangeDetails, scheduleDoubleAnimationFrame, useValueWhileOpen, RetainedBranch, useSessionProps, useRetainedSession).
 - `responsive-config` (`registry:lib`): Zero-dependency, RSC-safe editable configuration file for Tailwind CSS v4 breakpoints, default responsive threshold, default Drawer/Sheet Edge Directions, and SSR Breakpoint / Input Capability defaults.
 - `responsive-engine` (`registry:lib`): Zero-npm-dependency pure TypeScript Breakpoint Resolution Cascade engine, bijective Edge Direction mapper, and editable responsive configuration for shadcn-extended Base UI components.
 - `roving-core` (`registry:lib`): Zero-dependency pure RSC-safe roving focus foundation exporting ActiveOptionStore (with microtask-batched sync), 1D resolveLinearRovingIndex (with pageStep and loop), and cached Intl.Collator NFC createTextTypeaheadMatcher.
@@ -153,11 +153,11 @@
 - `date-field-demo`: Edit a birthday with the keyboard and inspect its submitted ISO date.
 - `date-picker-demo`: Edit a delivery day with a segmented field or the calendar popover.
 - `date-range-picker-demo`: Choose travel dates in a grid or a pair of fields and apply the range together.
-- `date-time-picker-demo`: Book a Paris appointment during the autumn clock change and inspect the saved UTC instant.
+- `date-time-picker-demo`: Pick a zoned appointment with a scroll wheel and inspect the Paris autumn clock change and saved UTC instant.
 - `faceted-filter-demo`: Runnable standalone static FacetedFilter and FacetedFilterInline demo showcasing grouped multi-select with split-button quick clear, SelectAll, selection bounds, Clear vs Reset, pinned-on-open ordering, custom render trigger composition, searchless single-select, and an embedded inline panel.
 - `time-field-demo`: Edit a delivery window and a dispatch time with second precision, then submit or reset the form.
-- `time-picker-demo`: Compare a staged appointment picker and a list of train departures.
-- `time-range-picker-demo`: Submit an overnight shift and choose office hours within a duration limit.
+- `time-picker-demo`: Compare a centered scroll wheel, a staged appointment popover with slots, and a list of train departures.
+- `time-range-picker-demo`: Dial coordinated start and end scroll wheels, submit an overnight shift, and choose office hours within a duration limit.
 
 ### Internal Tier 2 Foundation
 

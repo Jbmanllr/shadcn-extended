@@ -174,6 +174,7 @@ function useBoundControl(bound: keyof TimeRange) {
     "aria-label": bound === "start" ? "Start time" : "End time",
     isDisabled: picker.disabled,
     isReadOnly: picker.readOnly,
+    isInvalid: Boolean(picker.error),
     isRequired: picker.required,
     resetKey: picker.resetKey,
     value: picker.draft[bound],
@@ -232,13 +233,6 @@ export function TimeRangePickerWheel({
   bound,
   ...props
 }: TimeRangePickerWheelProps) {
-  const { resetKey, onChange, ...control } = useBoundControl(bound)
-  return (
-    <TimeWheel
-      key={resetKey}
-      {...control}
-      {...props}
-      onChange={(time) => onChange(time, false)}
-    />
-  )
+  const { resetKey, ...control } = useBoundControl(bound)
+  return <TimeWheel key={resetKey} {...control} {...props} />
 }

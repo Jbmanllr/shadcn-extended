@@ -8,7 +8,7 @@ Each picker root knows when the overlay opens. Its mounted controls know which p
 
 Time and Date Time controls share the order of operations. Flush input on open and reset column navigation on both transitions. Range controls register separately because they restore partial selections, match trigger IDs to bounds and clear Sticky Duration. A common callback with flags for these policies would leak range state into every picker.
 
-[Selection Commit](../../registry/shadcn/ui/foundation/selection-commit.tsx) owns the controlled close request. Schedule before notifying a consumer that might close synchronously. A veto or exception clears only the matching request. Explicit actions already settled their draft. Only ordinary dismissals run dirty-input guards and settlement. Neither policy changes the public picker API.
+Selection Commit (retired into [temporal-picker](../../registry/shadcn/ui/pickers/shared/temporal-picker-core.tsx) by [ADR-0033](0033-adobe-date-and-time.md)) owned the controlled close request. Schedule before notifying a consumer that might close synchronously. A veto or exception clears only the matching request. Explicit actions already settled their draft. Only ordinary dismissals run dirty-input guards and settlement. Neither policy changes the public picker API.
 
 ## Cancelable notifications
 

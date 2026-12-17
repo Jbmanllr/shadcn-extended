@@ -2,7 +2,7 @@
   "name": "time-range-picker-demo",
   "type": "registry:component",
   "title": "Time Range Picker Demo",
-  "description": "Submit an overnight shift and choose office hours within a duration limit.",
+  "description": "Dial coordinated start and end scroll wheels, submit an overnight shift, and choose office hours within a duration limit.",
   "dependencies": ["@internationalized/date"],
   "registryDependencies": [
     "button",
@@ -17,7 +17,7 @@
     }
   ],
   "categories": ["demo", "picker", "time"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Submit an overnight shift and choose office hours within a duration limit.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Dial coordinated start and end scroll wheels, submit an overnight shift, and choose office hours within a duration limit.",
   "meta": {
     "base": "base",
     "tier": 2

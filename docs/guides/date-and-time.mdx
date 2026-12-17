@@ -11,11 +11,11 @@ A birthday needs a calendar date. A shop opening time needs a clock. A booking i
 | Type opening hours             | [TimeField](/docs/components/time-field)              | `Time`                                       |
 | Type or choose a day           | [DatePicker](/docs/components/date-picker)            | `CalendarDate`                               |
 | Select a stay                  | [DateRangePicker](/docs/components/date-range-picker) | `{ start: CalendarDate, end: CalendarDate }` |
-| Choose an available slot       | [TimePicker](/docs/components/time-picker)            | `Time`                                       |
+| Choose a time or slot          | [TimePicker](/docs/components/time-picker)            | `Time`                                       |
 | Schedule a shift               | [TimeRangePicker](/docs/components/time-range-picker) | `{ start: Time, end: Time }`                 |
 | Book a meeting in a known zone | [DateTimePicker](/docs/components/date-time-picker)   | `ZonedDateTime`                              |
 
-All seven controls use [React Aria](https://react-aria.adobe.com/DateField) for keyboard interaction and [@internationalized/date](https://react-aria.adobe.com/internationalized/date/) for values. A cleared selection is `null`. Standalone fields use `onChange`. The composable pickers use `onValueChange` and support [staged edits](/docs/guides/selection-commit).
+All seven controls use [React Aria](https://react-aria.adobe.com/DateField) for keyboard interaction (including segmented fields, lists, grids, and centered scroll wheels) and [@internationalized/date](https://react-aria.adobe.com/internationalized/date/) for values. A cleared selection is `null`. Standalone fields use `onChange`. The composable pickers use `onValueChange` and support [staged edits](/docs/guides/selection-commit).
 
 ## Keep the stock calendar or add segments
 

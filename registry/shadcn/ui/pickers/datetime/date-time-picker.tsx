@@ -284,15 +284,19 @@ function useTimeControl(finish: boolean) {
     resetKey,
   } = useDateTime()
   const { date } = draft
-  return {
-    ...rules.times,
-    isTimeUnavailable(time: Time) {
+  const isTimeUnavailable = useCallback(
+    (time: Time) => {
       if (rules.times.isTimeUnavailable?.(time)) return true
       if (!date) return false
       if (!isDateAllowed(date, rules.dates)) return true
       const result = resolveDateTime(date, time, rules.instants)
       return result.kind === "gap" || result.kind === "unavailable"
     },
+    [date, rules],
+  )
+  return {
+    ...rules.times,
+    isTimeUnavailable,
     value: draft.time,
     onChange(time: Time | null) {
       if (time && draft.time && time.compare(draft.time) === 0) return

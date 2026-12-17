@@ -1,6 +1,7 @@
 "use client"
 
 import {
+  Fragment,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -215,7 +216,6 @@ type WheelPick =
   | { readonly column: "period"; readonly value: WheelPeriod }
 
 const WHEEL_SCROLL_SETTLE_MS = 120
-const WHEEL_PROGRAMMATIC_GUARD_MS = 400
 const WHEEL_NAV_KEYS = new Set([
   "ArrowUp",
   "ArrowDown",
@@ -238,7 +238,7 @@ function gcd(a: number, b: number): number {
 
 function getWheelMinutes(rules: TimeRules): readonly number[] {
   if (rules.granularity === "hour") {
-    return [rules.minValue?.minute ?? 0]
+    return [0]
   }
   const { minuteStep } = rules
   if (minuteStep == null || !Number.isInteger(minuteStep) || minuteStep < 1) {
@@ -260,6 +260,34 @@ function getWheelSeconds(rules: TimeRules): readonly number[] {
   return [0]
 }
 
+function hasAllowedTimeInHourMinute(
+  hour: number,
+  minute: number,
+  seconds: readonly number[],
+  rules: TimeRules,
+): boolean {
+  if (seconds.length > 1 && !rules.isTimeUnavailable) {
+    // Without per-time unavailability, bounds are monotonic over [0..59] seconds,
+    // so checking the interval endpoints and any matching bound second is exact.
+    const candidates = [seconds[0]!, seconds[seconds.length - 1]!]
+    if (rules.minValue?.hour === hour && rules.minValue.minute === minute) {
+      candidates.push(rules.minValue.second)
+    }
+    if (rules.maxValue?.hour === hour && rules.maxValue.minute === minute) {
+      candidates.push(rules.maxValue.second)
+    }
+    return candidates.some((second) =>
+      isTimeAllowed(new Time(hour, minute, second), rules),
+    )
+  }
+  for (const second of seconds) {
+    if (isTimeAllowed(new Time(hour, minute, second), rules)) {
+      return true
+    }
+  }
+  return false
+}
+
 function hasAllowedTimeInHour(
   hour: number,
   minutes: readonly number[],
@@ -267,23 +295,7 @@ function hasAllowedTimeInHour(
   rules: TimeRules,
 ): boolean {
   for (const minute of minutes) {
-    for (const second of seconds) {
-      if (isTimeAllowed(new Time(hour, minute, second), rules)) {
-        return true
-      }
-    }
-  }
-  return false
-}
-
-function hasAllowedTimeInHourMinute(
-  hour: number,
-  minute: number,
-  seconds: readonly number[],
-  rules: TimeRules,
-): boolean {
-  for (const second of seconds) {
-    if (isTimeAllowed(new Time(hour, minute, second), rules)) {
+    if (hasAllowedTimeInHourMinute(hour, minute, seconds, rules)) {
       return true
     }
   }
@@ -343,6 +355,7 @@ function findNearestAllowedInPeriod(
   let bestDistance = Number.POSITIVE_INFINITY
   for (let offset = 0; offset < 12; offset += 1) {
     const hour = startHour + offset
+    if (hour === targetHour) continue
     for (const minute of minutes) {
       for (const second of seconds) {
         const candidate = new Time(hour, minute, second)
@@ -404,11 +417,18 @@ function resolveWheelPick(
     case "minute": {
       const exact = new Time(base.hour, pick.value, baseSecond)
       if (isTimeAllowed(exact, rules)) return exact
+      let best: Time | null = null
+      let bestDistance = Number.POSITIVE_INFINITY
       for (const second of seconds) {
         const candidate = new Time(base.hour, pick.value, second)
-        if (isTimeAllowed(candidate, rules)) return candidate
+        if (!isTimeAllowed(candidate, rules)) continue
+        const distance = Math.abs(second - baseSecond)
+        if (distance < bestDistance) {
+          bestDistance = distance
+          best = candidate
+        }
       }
-      return null
+      return best
     }
     case "second": {
       const candidate = new Time(base.hour, base.minute, pick.value)
@@ -471,9 +491,19 @@ function createWheelFormatters(hourCycle: 12 | 24 | undefined, locale: string) {
       period.toUpperCase()
     )
   }
+  const samplePeriodParts = periodFormatter.formatToParts(
+    toCalendarDateTime(referenceDate, new Time(6)).toDate("UTC"),
+  )
+  const dayPeriodIndex = samplePeriodParts.findIndex(
+    (part) => part.type === "dayPeriod",
+  )
+  const hourIndex = samplePeriodParts.findIndex((part) => part.type === "hour")
+  const periodBeforeHour =
+    dayPeriodIndex >= 0 && hourIndex >= 0 && dayPeriodIndex < hourIndex
 
   return {
     resolvedHourCycle,
+    periodBeforeHour,
     formatHour,
     formatTwoDigit: (n: number) => twoDigitFormatter.format(n),
     amLabel: formatPeriod("am"),
@@ -512,13 +542,7 @@ function findNearestEnabledWheelOption(
 
 function subscribeWheelScrollSettle(
   list: HTMLElement,
-  {
-    onSettle,
-    onUserInteract,
-  }: {
-    readonly onSettle: () => void
-    readonly onUserInteract: () => void
-  },
+  onSettle: () => void,
 ): {
   readonly clearUserScroll: () => void
   readonly unsubscribe: () => void
@@ -541,7 +565,6 @@ function subscribeWheelScrollSettle(
   const handleUserInteract = () => {
     userScrolling = true
     scrolledSinceInteract = false
-    onUserInteract()
   }
   const handlePointerRelease = () => {
     if (!scrolledSinceInteract) {
@@ -602,7 +625,6 @@ function TimeWheelColumn({
   selectedKey,
   isDisabled,
   isReadOnly,
-  isRequired,
   isInvalid,
   onPick,
 }: {
@@ -613,12 +635,10 @@ function TimeWheelColumn({
   readonly selectedKey: string | undefined
   readonly isDisabled?: boolean
   readonly isReadOnly?: boolean
-  readonly isRequired?: boolean
   readonly isInvalid?: boolean
   readonly onPick: (key: string) => void
 }) {
   const listRef = useRef<HTMLDivElement | null>(null)
-  const programmaticRef = useRef<{ top: number; until: number } | null>(null)
   const clearUserScrollRef = useRef<() => void>(() => {})
   const hasPositionedRef = useRef(false)
   const prevOptionsLengthRef = useRef(options.length)
@@ -630,10 +650,6 @@ function TimeWheelColumn({
       clearUserScrollRef.current()
       const targetTop = getWheelCenteredTop(list, option)
       if (Math.abs(list.scrollTop - targetTop) <= 1) return true
-      programmaticRef.current = {
-        top: targetTop,
-        until: Date.now() + WHEEL_PROGRAMMATIC_GUARD_MS,
-      }
       if (typeof list.scrollTo === "function") {
         list.scrollTo({ top: targetTop, behavior })
       } else {
@@ -687,18 +703,6 @@ function TimeWheelColumn({
     const list = listRef.current
     if (!list || isDisabled || isReadOnly) return
     if (selectedKey && !hasPositionedRef.current) return
-    const guard = programmaticRef.current
-    if (guard) {
-      if (
-        Date.now() < guard.until &&
-        Math.abs(list.scrollTop - guard.top) <= 2
-      ) {
-        programmaticRef.current = null
-        return
-      }
-      if (Date.now() < guard.until) return
-      programmaticRef.current = null
-    }
     const nearest = findNearestEnabledWheelOption(list)
     if (!nearest) return
     if (nearest.key !== selectedKey) {
@@ -711,12 +715,10 @@ function TimeWheelColumn({
   useEffect(() => {
     const list = listRef.current
     if (!list) return
-    const { clearUserScroll, unsubscribe } = subscribeWheelScrollSettle(list, {
-      onSettle: handleSettle,
-      onUserInteract: () => {
-        programmaticRef.current = null
-      },
-    })
+    const { clearUserScroll, unsubscribe } = subscribeWheelScrollSettle(
+      list,
+      handleSettle,
+    )
     clearUserScrollRef.current = clearUserScroll
 
     // React Aria ListBox populates option DOM nodes asynchronously via
@@ -762,12 +764,11 @@ function TimeWheelColumn({
     <ListBox
       ref={listRef}
       aria-label={label}
-      aria-invalid={isInvalid}
-      aria-required={isRequired}
       data-slot="time-wheel-column"
       data-column={column}
       data-focus-key={focusKey}
       data-readonly={isReadOnly ? "" : undefined}
+      data-invalid={isInvalid ? "" : undefined}
       data-base-ui-swipe-ignore="y"
       selectionMode="single"
       disallowEmptySelection
@@ -803,6 +804,17 @@ function TimeWheelColumn({
   )
 }
 
+function WheelSeparator() {
+  return (
+    <span
+      aria-hidden="true"
+      className="relative z-10 text-base font-medium text-muted-foreground select-none"
+    >
+      :
+    </span>
+  )
+}
+
 function buildWheelColumnOptions({
   value,
   rules,
@@ -810,6 +822,9 @@ function buildWheelColumnOptions({
   seconds,
   formatters,
   locked,
+  showMinutes,
+  showSeconds,
+  showPeriod,
 }: {
   readonly value: Time | null
   readonly rules: TimeRules
@@ -817,6 +832,9 @@ function buildWheelColumnOptions({
   readonly seconds: readonly number[]
   readonly formatters: ReturnType<typeof createWheelFormatters>
   readonly locked: boolean
+  readonly showMinutes: boolean
+  readonly showSeconds: boolean
+  readonly showPeriod: boolean
 }) {
   const fallbackTime = value ?? findFirstAllowedTime(minutes, seconds, rules)
   const activeHour = fallbackTime?.hour ?? 0
@@ -836,40 +854,143 @@ function buildWheelColumnOptions({
     disabled: locked || !hasAllowedTimeInHour(hour, minutes, seconds, rules),
   }))
 
-  const minuteOptions: WheelOption[] = minutes.map((minute) => ({
-    key: String(minute),
-    label: formatters.formatTwoDigit(minute),
-    disabled:
-      locked || !hasAllowedTimeInHourMinute(activeHour, minute, seconds, rules),
-  }))
+  const minuteOptions: WheelOption[] = showMinutes
+    ? minutes.map((minute) => ({
+        key: String(minute),
+        label: formatters.formatTwoDigit(minute),
+        disabled:
+          locked ||
+          !hasAllowedTimeInHourMinute(activeHour, minute, seconds, rules),
+      }))
+    : []
 
   const activeMinute = fallbackTime?.minute ?? minutes[0] ?? 0
-  const secondOptions: WheelOption[] = seconds.map((second) => ({
-    key: String(second),
-    label: formatters.formatTwoDigit(second),
-    disabled:
-      locked ||
-      !isTimeAllowed(new Time(activeHour, activeMinute, second), rules),
-  }))
+  const secondOptions: WheelOption[] = showSeconds
+    ? seconds.map((second) => ({
+        key: String(second),
+        label: formatters.formatTwoDigit(second),
+        disabled:
+          locked ||
+          !isTimeAllowed(new Time(activeHour, activeMinute, second), rules),
+      }))
+    : []
 
-  const amEnabled = Array.from({ length: 12 }, (_, h) => h).some((h) =>
-    hasAllowedTimeInHour(h, minutes, seconds, rules),
-  )
-  const pmEnabled = Array.from({ length: 12 }, (_, i) => i + 12).some((h) =>
-    hasAllowedTimeInHour(h, minutes, seconds, rules),
-  )
-  const periodOptions: WheelOption[] = [
-    { key: "am", label: formatters.amLabel, disabled: locked || !amEnabled },
-    { key: "pm", label: formatters.pmLabel, disabled: locked || !pmEnabled },
-  ]
+  let periodOptions: WheelOption[] = []
+  if (showPeriod) {
+    const activePeriodEnabled = hourOptions.some((option) => !option.disabled)
+    const otherStart = activePeriod === "am" ? 12 : 0
+    let otherPeriodEnabled = false
+    for (let offset = 0; offset < 12; offset += 1) {
+      if (hasAllowedTimeInHour(otherStart + offset, minutes, seconds, rules)) {
+        otherPeriodEnabled = true
+        break
+      }
+    }
+    const amEnabled =
+      activePeriod === "am" ? activePeriodEnabled : otherPeriodEnabled
+    const pmEnabled =
+      activePeriod === "pm" ? activePeriodEnabled : otherPeriodEnabled
+    periodOptions = [
+      { key: "am", label: formatters.amLabel, disabled: locked || !amEnabled },
+      { key: "pm", label: formatters.pmLabel, disabled: locked || !pmEnabled },
+    ]
+  }
 
   return {
-    activePeriod,
     hourOptions,
     minuteOptions,
     secondOptions,
     periodOptions,
   }
+}
+
+interface WheelColumnSpec {
+  readonly column: WheelColumnKind
+  readonly label: string
+  readonly options: readonly WheelOption[]
+  readonly selectedKey: string | undefined
+  readonly separatorBefore: boolean
+}
+
+function buildWheelColumnSpecs({
+  value,
+  rules,
+  minutes,
+  seconds,
+  formatters,
+  locked,
+  granularity,
+}: {
+  readonly value: Time | null
+  readonly rules: TimeRules
+  readonly minutes: readonly number[]
+  readonly seconds: readonly number[]
+  readonly formatters: ReturnType<typeof createWheelFormatters>
+  readonly locked: boolean
+  readonly granularity: TimeRules["granularity"]
+}): readonly WheelColumnSpec[] {
+  const showMinutes = granularity !== "hour"
+  const showSeconds = granularity === "second"
+  const showPeriod = formatters.resolvedHourCycle === 12
+  const { hourOptions, minuteOptions, secondOptions, periodOptions } =
+    buildWheelColumnOptions({
+      value,
+      rules,
+      minutes,
+      seconds,
+      formatters,
+      locked,
+      showMinutes,
+      showSeconds,
+      showPeriod,
+    })
+
+  const periodSpec: WheelColumnSpec = {
+    column: "period",
+    label: "AM/PM",
+    options: periodOptions,
+    selectedKey: value ? (value.hour >= 12 ? "pm" : "am") : undefined,
+    separatorBefore: false,
+  }
+  const specs: WheelColumnSpec[] = []
+  if (showPeriod && formatters.periodBeforeHour) specs.push(periodSpec)
+  specs.push({
+    column: "hour",
+    label: "Hour",
+    options: hourOptions,
+    selectedKey: value ? String(value.hour) : undefined,
+    separatorBefore: false,
+  })
+  if (showMinutes) {
+    specs.push({
+      column: "minute",
+      label: "Minute",
+      options: minuteOptions,
+      selectedKey: value ? String(value.minute) : undefined,
+      separatorBefore: true,
+    })
+  }
+  if (showSeconds) {
+    specs.push({
+      column: "second",
+      label: "Second",
+      options: secondOptions,
+      selectedKey: value ? String(value.second) : undefined,
+      separatorBefore: true,
+    })
+  }
+  if (showPeriod && !formatters.periodBeforeHour) specs.push(periodSpec)
+  return specs
+}
+
+function parseWheelPick(
+  column: WheelColumnKind,
+  key: string,
+): WheelPick | null {
+  if (column === "period") {
+    return key === "am" || key === "pm" ? { column, value: key } : null
+  }
+  return { column, value: Number(key) }
 }
 
 export function TimeWheel({
@@ -920,23 +1041,25 @@ export function TimeWheel({
   const seconds = useMemo(() => getWheelSeconds({ granularity }), [granularity])
   const locked = Boolean(isDisabled || isReadOnly)
 
-  const { hourOptions, minuteOptions, secondOptions, periodOptions } =
-    buildWheelColumnOptions({
-      value,
-      rules,
-      minutes,
-      seconds,
-      formatters,
-      locked,
-    })
-
-  const showMinutes = granularity !== "hour"
-  const showSeconds = granularity === "second"
-  const showPeriod = formatters.resolvedHourCycle === 12
+  const columnSpecs = useMemo(
+    () =>
+      buildWheelColumnSpecs({
+        value,
+        rules,
+        minutes,
+        seconds,
+        formatters,
+        locked,
+        granularity,
+      }),
+    [formatters, granularity, locked, minutes, rules, seconds, value],
+  )
 
   const handlePick = useCallback(
-    (pick: WheelPick) => {
+    (column: WheelColumnKind, key: string) => {
       if (locked) return
+      const pick = parseWheelPick(column, key)
+      if (!pick) return
       const next = resolveWheelPick(pick, value, rules, minutes, seconds)
       if (next && (!value || next.compare(value) !== 0)) {
         onChange(next)
@@ -953,9 +1076,11 @@ export function TimeWheel({
       data-slot="time-wheel"
       data-disabled={isDisabled ? "" : undefined}
       data-readonly={isReadOnly ? "" : undefined}
+      data-invalid={isInvalid ? "" : undefined}
+      data-required={isRequired ? "" : undefined}
       data-base-ui-swipe-ignore="y"
       className={cn(
-        "relative inline-flex w-full items-center justify-center rounded-lg border border-input bg-background px-2 select-none",
+        "relative inline-flex w-full items-center justify-center rounded-lg border border-input bg-background px-2 select-none data-invalid:border-destructive",
         className,
       )}
     >
@@ -965,84 +1090,22 @@ export function TimeWheel({
         className="pointer-events-none absolute inset-x-1.5 top-1/2 h-11 -translate-y-1/2 rounded-md bg-accent/70 ring-1 ring-border/60"
       />
       <div className="flex w-full items-center justify-center gap-0.5 [mask-image:linear-gradient(to_bottom,transparent_0%,black_28%,black_72%,transparent_100%)]">
-        <TimeWheelColumn
-          column="hour"
-          label="Hour"
-          focusKey={focusKey}
-          options={hourOptions}
-          selectedKey={value ? String(value.hour) : undefined}
-          isDisabled={isDisabled}
-          isReadOnly={isReadOnly}
-          isRequired={isRequired}
-          isInvalid={isInvalid}
-          onPick={(key) => handlePick({ column: "hour", value: Number(key) })}
-        />
-        {showMinutes && (
-          <>
-            <span
-              aria-hidden="true"
-              className="relative z-10 text-base font-medium text-muted-foreground select-none"
-            >
-              :
-            </span>
+        {columnSpecs.map((spec) => (
+          <Fragment key={spec.column}>
+            {spec.separatorBefore && <WheelSeparator />}
             <TimeWheelColumn
-              column="minute"
-              label="Minute"
+              column={spec.column}
+              label={spec.label}
               focusKey={focusKey}
-              options={minuteOptions}
-              selectedKey={value ? String(value.minute) : undefined}
+              options={spec.options}
+              selectedKey={spec.selectedKey}
               isDisabled={isDisabled}
               isReadOnly={isReadOnly}
-              isRequired={isRequired}
               isInvalid={isInvalid}
-              onPick={(key) =>
-                handlePick({ column: "minute", value: Number(key) })
-              }
+              onPick={(key) => handlePick(spec.column, key)}
             />
-          </>
-        )}
-        {showSeconds && (
-          <>
-            <span
-              aria-hidden="true"
-              className="relative z-10 text-base font-medium text-muted-foreground select-none"
-            >
-              :
-            </span>
-            <TimeWheelColumn
-              column="second"
-              label="Second"
-              focusKey={focusKey}
-              options={secondOptions}
-              selectedKey={value ? String(value.second) : undefined}
-              isDisabled={isDisabled}
-              isReadOnly={isReadOnly}
-              isRequired={isRequired}
-              isInvalid={isInvalid}
-              onPick={(key) =>
-                handlePick({ column: "second", value: Number(key) })
-              }
-            />
-          </>
-        )}
-        {showPeriod && (
-          <TimeWheelColumn
-            column="period"
-            label="AM/PM"
-            focusKey={focusKey}
-            options={periodOptions}
-            selectedKey={value ? (value.hour >= 12 ? "pm" : "am") : undefined}
-            isDisabled={isDisabled}
-            isReadOnly={isReadOnly}
-            isRequired={isRequired}
-            isInvalid={isInvalid}
-            onPick={(key) => {
-              if (key === "am" || key === "pm") {
-                handlePick({ column: "period", value: key })
-              }
-            }}
-          />
-        )}
+          </Fragment>
+        ))}
       </div>
     </div>
   )

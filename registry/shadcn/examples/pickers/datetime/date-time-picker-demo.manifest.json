@@ -2,7 +2,7 @@
   "name": "date-time-picker-demo",
   "type": "registry:component",
   "title": "Date Time Picker Demo",
-  "description": "Book a Paris appointment during the autumn clock change and inspect the saved UTC instant.",
+  "description": "Pick a zoned appointment with a scroll wheel and inspect the Paris autumn clock change and saved UTC instant.",
   "dependencies": ["@internationalized/date"],
   "registryDependencies": ["Jbmanllr/shadcn-extended/date-time-picker"],
   "files": [
@@ -13,7 +13,7 @@
     }
   ],
   "categories": ["demo", "overlay", "picker", "datetime"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Book a Paris appointment during the autumn clock change and inspect the saved UTC instant.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Pick a zoned appointment with a scroll wheel and inspect the Paris autumn clock change and saved UTC instant.",
   "meta": {
     "base": "base",
     "tier": 2

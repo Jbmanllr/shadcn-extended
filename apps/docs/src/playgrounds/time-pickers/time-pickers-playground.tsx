@@ -140,9 +140,9 @@ export function TimePickersPlayground({
           Date &amp; Time Playground
         </h1>
         <p className="text-sm text-muted-foreground">
-          Edit a date or time by segment, select from a calendar or a list of
-          times, and see what the form submits. Try a clock change or switch
-          between a Drawer and a Popover while editing.
+          Edit a date or time by segment, dial a scroll wheel, or select from a
+          calendar, grid, or list of times and see what the form submits. Try a
+          clock change or switch between a Drawer and a Popover while editing.
         </p>
       </div>
     </>

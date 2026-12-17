@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/shadcn-extended/time-picker"
 import {
   TimeRangePicker,
+  TimeRangePickerField,
   TimeRangePickerPanel,
   TimeRangePickerWheel,
   type TimeRange,
@@ -436,5 +437,80 @@ describe("TimeWheel public picker contracts (SSR, constraints, cross-column snap
         "aria-disabled",
       ),
     ).toBe("true")
+  })
+
+  it("orders meridiem by locale, snaps seconds to nearest allowed bound, and propagates TimeRangePicker aria-invalid", () => {
+    const htmlKo = renderToString(
+      <TimePicker locale="ko-KR" hourCycle={12} defaultValue={new Time(9, 30)}>
+        <TimePickerPanel>
+          <TimePickerWheel aria-label="시간" />
+        </TimePickerPanel>
+      </TimePicker>,
+    )
+    expect(htmlKo.indexOf('data-column="period"')).toBeLessThan(
+      htmlKo.indexOf('data-column="hour"'),
+    )
+
+    const htmlUs = renderToString(
+      <TimePicker locale="en-US" hourCycle={12} defaultValue={new Time(9, 30)}>
+        <TimePickerPanel>
+          <TimePickerWheel aria-label="Time" />
+        </TimePickerPanel>
+      </TimePicker>,
+    )
+    expect(htmlUs.indexOf('data-column="minute"')).toBeLessThan(
+      htmlUs.indexOf('data-column="period"'),
+    )
+
+    // Under granularity="second", picking minute 12 from 09:11:50 with maxValue 09:12:20
+    // snaps to the nearest allowed second (20), not the first second (00).
+    const onSecondChange = vi.fn<(value: Time | null) => void>()
+    const secRoot = createTestRoot()
+    secRoot.render(
+      <TimePicker
+        hourCycle={24}
+        granularity="second"
+        minValue={new Time(9, 10, 0)}
+        maxValue={new Time(9, 12, 20)}
+        defaultValue={new Time(9, 11, 50)}
+        onValueChange={onSecondChange}
+      >
+        <TimePickerPanel>
+          <TimePickerWheel aria-label="Seconds wheel" />
+        </TimePickerPanel>
+      </TimePicker>,
+    )
+    clickWheelOption(secRoot.container, "minute", "12")
+    expect(onSecondChange).toHaveBeenLastCalledWith(new Time(9, 12, 20))
+
+    // TimeRangePicker propagates invalid state to fields and wheel columns while range is invalid.
+    const invalidRangeRoot = createTestRoot()
+    invalidRangeRoot.render(
+      <TimeRangePicker
+        defaultValue={{ start: new Time(9, 0), end: new Time(10, 0) }}
+        hourCycle={24}
+        minuteStep={30}
+      >
+        <TimeRangePickerPanel>
+          <TimeRangePickerField bound="start" aria-label="Start field" />
+          <TimeRangePickerWheel bound="start" aria-label="Start" />
+          <TimeRangePickerWheel bound="end" aria-label="End" />
+        </TimeRangePickerPanel>
+      </TimeRangePicker>,
+    )
+    const startWheel = invalidRangeRoot.container.querySelector<HTMLElement>(
+      '[data-slot="time-wheel"][aria-label="Start"]',
+    )!
+    const startField = invalidRangeRoot.container.querySelector<HTMLElement>(
+      '[role="group"][aria-label="Start field"]',
+    )!
+    expect(startWheel.hasAttribute("data-invalid")).toBe(false)
+    expect(startField.hasAttribute("data-invalid")).toBe(false)
+    clickWheelOption(invalidRangeRoot.container, "hour", "11", "time-start")
+    expect(startWheel.hasAttribute("data-invalid")).toBe(true)
+    expect(startField.hasAttribute("data-invalid")).toBe(true)
+    clickWheelOption(invalidRangeRoot.container, "hour", "12", "time-end")
+    expect(startWheel.hasAttribute("data-invalid")).toBe(false)
+    expect(startField.hasAttribute("data-invalid")).toBe(false)
   })
 })

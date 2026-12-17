@@ -206,7 +206,7 @@
       "name": "react-utils",
       "type": "registry:lib",
       "title": "React Ref & Layout Effect Utilities",
-      "description": "Zero-dependency React 19 ref, layout-effect, custom-render DOM ID sync, and required-context utility module (mergeRefs, useMergedRefs, useIsomorphicLayoutEffect, getRenderElementId, useSyncedRenderElementId, useRequiredContext).",
+      "description": "Zero-dependency React 19 ref, layout-effect, custom-render DOM ID sync, cancelable event, retained-session, and required-context utility module (mergeRefs, useMergedRefs, useIsomorphicLayoutEffect, getRenderElementId, useSyncedRenderElementId, useRequiredContext, createCancelableChangeDetails, scheduleDoubleAnimationFrame, useValueWhileOpen, RetainedBranch, useSessionProps, useRetainedSession).",
       "dependencies": [],
       "registryDependencies": [],
       "files": [
@@ -3385,7 +3385,7 @@
       "name": "date-time-picker-demo",
       "type": "registry:component",
       "title": "Date Time Picker Demo",
-      "description": "Book a Paris appointment during the autumn clock change and inspect the saved UTC instant.",
+      "description": "Pick a zoned appointment with a scroll wheel and inspect the Paris autumn clock change and saved UTC instant.",
       "dependencies": [
         "@internationalized/date"
       ],
@@ -3405,7 +3405,7 @@
         "picker",
         "datetime"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Book a Paris appointment during the autumn clock change and inspect the saved UTC instant.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Pick a zoned appointment with a scroll wheel and inspect the Paris autumn clock change and saved UTC instant.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -3844,7 +3844,7 @@
       "name": "time-picker-demo",
       "type": "registry:component",
       "title": "Time Picker Demo",
-      "description": "Compare a staged appointment picker and a list of train departures.",
+      "description": "Compare a centered scroll wheel, a staged appointment popover with slots, and a list of train departures.",
       "dependencies": [
         "@internationalized/date",
         "lucide-react"
@@ -3864,7 +3864,7 @@
         "picker",
         "time"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Compare a staged appointment picker and a list of train departures.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Compare a centered scroll wheel, a staged appointment popover with slots, and a list of train departures.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -3874,7 +3874,7 @@
       "name": "time-range-picker-demo",
       "type": "registry:component",
       "title": "Time Range Picker Demo",
-      "description": "Submit an overnight shift and choose office hours within a duration limit.",
+      "description": "Dial coordinated start and end scroll wheels, submit an overnight shift, and choose office hours within a duration limit.",
       "dependencies": [
         "@internationalized/date"
       ],
@@ -3895,7 +3895,7 @@
         "picker",
         "time"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Submit an overnight shift and choose office hours within a duration limit.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Dial coordinated start and end scroll wheels, submit an overnight shift, and choose office hours within a duration limit.",
       "meta": {
         "base": "base",
         "tier": 2

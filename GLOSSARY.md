@@ -201,7 +201,7 @@ A 24-hour clock time (or empty value) independent of calendar date, timezone, or
 _Avoid_: Local time, timestamp, Date object (for pure clock time)
 
 **Time View**:
-A segmented field, grid of slots or scrollable list inside a time picker.
+A segmented field, scroll wheel, grid of slots or scrollable list inside a time picker.
 _Avoid_: Time mode, picker variant, time layout
 
 **Time Granularity**:
