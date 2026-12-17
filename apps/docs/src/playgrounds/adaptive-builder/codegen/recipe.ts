@@ -270,8 +270,10 @@ function buildOverlayFooter(
         : ""
 
   if (footer.kind === "native-range") {
-    if (isPop)
+    if (isPop) {
+      ui(ctx, "time-range-picker", "TimeRangePickerFooter")
       return ["<TimeRangePickerFooter>{rangeActions}</TimeRangePickerFooter>"]
+    }
     uiP(ctx, pkg, P, "Footer")
     const el = `<${P}Footer${footerClass}>{rangeActions}</${P}Footer>`
     return [footer.dynamicStaged ? `{isStaged && ${el}}` : el]
@@ -918,7 +920,7 @@ function renderPersistentHostReturnLines(
       "  <SelectGroup>",
       "    {FRAMEWORK_OPTIONS.map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}",
       "  </SelectGroup>",
-      ...popupStagedFooter(tierBinding, ctx),
+      ...indent(popupStagedFooter(tierBinding, ctx), "  "),
       "</SelectContent>",
     ]
   }, "        ")

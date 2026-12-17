@@ -23,10 +23,10 @@ import { PREVIEW_CHAPTERS } from "../menus-nav/reading-chapters"
 import chaptersSource from "../menus-nav/reading-chapters.tsx?raw"
 import navbarSource from "../menus-nav/reading-navbar.tsx?raw"
 
-export const indent = (lines: readonly string[], pad: string) =>
-  lines.map((l) => (l.length === 0 ? "" : `${pad}${l}`))
-
 export const splitBlock = (raw: string) => raw.split("\n")
+
+export const indent = (lines: readonly string[], pad: string) =>
+  lines.flatMap(splitBlock).map((l) => (l.length === 0 ? "" : `${pad}${l}`))
 
 interface StateSpec {
   readonly stateVar: string
@@ -276,14 +276,15 @@ export function popupStagedFooter(
 ): string[] {
   if (!b.useHookStaging || b.stagedVar === null) return []
   ui(ctx, "button", "Button")
-  return [
-    '    <div className="flex justify-end gap-2 border-t p-2">',
+  const div = [
+    '<div className="flex justify-end gap-2 border-t p-2">',
     ...indent(
-      stagedButtons(b.stagedVar, ctx.syncOverlay, ' size="sm"'),
-      "      ",
+      stagedButtons(b.stagedVar, ctx.syncOverlay, ' size="sm"', false),
+      "  ",
     ),
-    "    </div>",
+    "</div>",
   ]
+  return ctx.syncOverlay ? ["{isStaged && (", ...indent(div, "  "), ")}"] : div
 }
 
 export const FACET_INNER = [
@@ -424,17 +425,19 @@ const drilldownStack = `  const [settings, setSettings] = useState({ push: true,
   )`
 
 function listMode(ctx: CodegenContext, key: "navMode" | "menuSubMode") {
-  const values = ctx.branches.map(
-    (branch) =>
-      [
-        branch.breakpoint,
-        branch.plan?.pair.content[key] ?? "drilldown",
-      ] as const,
+  const values = ctx.branches.flatMap((branch) =>
+    branch.plan === null
+      ? []
+      : ([
+          [branch.breakpoint, branch.plan.pair.content[key] ?? "drilldown"],
+        ] as const),
   )
-  const first = values[0]?.[1]
+  const first = values[0]?.[1] ?? "drilldown"
   if (values.every(([, value]) => value === first)) return JSON.stringify(first)
   ctx.imports.add("@/hooks/use-responsive-surface", "useBreakpointValue")
-  return `useBreakpointValue(${JSON.stringify(Object.fromEntries(values))} as const)`
+  const entries =
+    values[0]?.[0] === "base" ? values : ([["base", first], ...values] as const)
+  return `useBreakpointValue(${JSON.stringify(Object.fromEntries(entries))} as const)`
 }
 
 export function buildDeclarations(ctx: CodegenContext): string[] {
@@ -679,8 +682,13 @@ ${SECONDARY_MENUS.map(({ id, items }) => `  const ${id}Items = commands([${items
     if (withOverlay) {
       ctx.imports.add("react", "type ReactNode")
       ui(ctx, "menu-list", "MenuItem")
+      const close = ctx.syncOverlay
+        ? "; overlay.close()"
+        : has("local-picker")
+          ? "; setOpenedAt(null)"
+          : ""
       out.push(`  const collapsedItems = collapsed.map((item) => (
-    <MenuItem key={item.id} onClick={() => { setActiveCrumb(item.id)${ctx.syncOverlay ? "; overlay.close()" : ""} }}>{item.label}</MenuItem>
+    <MenuItem key={item.id} onClick={() => { setActiveCrumb(item.id)${close} }}>{item.label}</MenuItem>
   ))`)
     }
     const crumbItem =

@@ -1,6 +1,9 @@
-import { createElement } from "react"
+// @vitest-environment jsdom
+import { act, createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, assert, describe, expect, it, vi } from "vitest"
+
+import { createTestRoot } from "../../../../../tests/setup/react-client"
 
 import {
   resolveRovingRadioIndex,
@@ -38,6 +41,57 @@ describe("astra:F10 — the theme switcher uses roving tabIndex and arrow-key na
     expect(radios).toHaveLength(3)
     expect(radios.filter(([tag]) => /tabindex="0"/i.test(tag))).toHaveLength(1)
     expect(radios.filter(([tag]) => /tabindex="-1"/i.test(tag))).toHaveLength(2)
+  })
+
+  it("ignores modifier-chorded arrow keys (Cmd/Alt/Ctrl) so browser shortcuts are not hijacked", async ({
+    onTestFinished,
+  }) => {
+    const root = createTestRoot()
+    onTestFinished(() => {
+      root.unmount()
+    })
+
+    await root.render(createElement(ThemeToggle))
+
+    const lightRadio = root.container.querySelector<HTMLButtonElement>(
+      '[data-theme-option="light"]',
+    )
+    const darkRadio = root.container.querySelector<HTMLButtonElement>(
+      '[data-theme-option="dark"]',
+    )
+    assert.isNotNull(lightRadio)
+    assert.isNotNull(darkRadio)
+
+    darkRadio.focus()
+    expect(document.activeElement).toBe(darkRadio)
+
+    for (const init of [
+      { key: "ArrowLeft", metaKey: true },
+      { key: "ArrowLeft", altKey: true },
+      { key: "ArrowRight", ctrlKey: true },
+    ] as const) {
+      const event = new KeyboardEvent("keydown", {
+        ...init,
+        bubbles: true,
+        cancelable: true,
+      })
+      await act(async () => {
+        darkRadio.dispatchEvent(event)
+      })
+      expect(event.defaultPrevented).toBe(false)
+      expect(document.activeElement).toBe(darkRadio)
+    }
+
+    const plainArrowLeft = new KeyboardEvent("keydown", {
+      key: "ArrowLeft",
+      bubbles: true,
+      cancelable: true,
+    })
+    await act(async () => {
+      darkRadio.dispatchEvent(plainArrowLeft)
+    })
+    expect(plainArrowLeft.defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(lightRadio)
   })
 })
 

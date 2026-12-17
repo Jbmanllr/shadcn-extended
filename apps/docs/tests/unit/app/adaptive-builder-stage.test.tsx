@@ -284,4 +284,57 @@ describe("AdaptiveBuilderStage unsynced Preview regressions", () => {
         ?.getAttribute("aria-checked"),
     ).toBe("false")
   })
+
+  it("closes an unsynced breadcrumb Drawer when a collapsed crumb item is clicked", async ({
+    onTestFinished,
+  }) => {
+    const restoreResizeObserver = stubResizeObserver()
+    const root = createTestRoot()
+    onTestFinished(() => {
+      root.unmount()
+      restoreResizeObserver()
+    })
+
+    const config: AdaptiveBuilderConfig = {
+      content: createDefaultContent("breadcrumb"),
+      surfaces: {
+        base: { id: "drawer" },
+        md: { id: "dropdown-menu" },
+      },
+      includeOverlaySync: false,
+    }
+
+    await root.render(
+      <AdaptiveBuilderStage
+        studio={resolveStudio(config)}
+        simulatedBreakpoint="base"
+      />,
+    )
+
+    const trigger = root.container.querySelector<HTMLButtonElement>(
+      '[data-slot="drawer-trigger"]',
+    )
+    assert.isNotNull(trigger)
+
+    await act(async () => {
+      trigger.click()
+    })
+
+    const drawerContent = document.querySelector('[data-slot="drawer-content"]')
+    assert.isNotNull(drawerContent)
+
+    const collapsedItem = Array.from(
+      drawerContent.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+    ).find((item) => item.textContent?.includes("Workspace"))
+    assert.isDefined(collapsedItem)
+
+    await act(async () => {
+      collapsedItem.click()
+    })
+
+    expect(document.querySelector('[data-slot="drawer-content"]')).toBeNull()
+    expect(root.container.textContent).toContain(
+      "Active: Workspace (/workspace)",
+    )
+  })
 })
