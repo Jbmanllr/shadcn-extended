@@ -34,10 +34,17 @@ function clickElement(element: HTMLElement): void {
   })
 }
 
+const nativeMatches = Element.prototype.matches
+
 function disableMatchesOn(element: HTMLElement): void {
   Object.defineProperty(element, "matches", {
     configurable: true,
-    value: undefined,
+    value(selector: string) {
+      if (selector === ":disabled") {
+        throw new Error("Simulated unsupported :disabled selector")
+      }
+      return nativeMatches.call(this, selector)
+    },
   })
 }
 
@@ -85,7 +92,10 @@ describe("useBarRuntime focus guard, fieldset-disabled, and activeElement verifi
       '[data-testid="enabled-link"]',
     )!
 
-    disableMatchesOn(btnFallback)
+    Object.defineProperty(btnFallback, "matches", {
+      configurable: true,
+      value: undefined,
+    })
     const cssFocusSpy = vi.spyOn(btnCss, "focus")
     const fallbackFocusSpy = vi.spyOn(btnFallback, "focus")
     const linkFocusSpy = vi.spyOn(enabledLink, "focus")
