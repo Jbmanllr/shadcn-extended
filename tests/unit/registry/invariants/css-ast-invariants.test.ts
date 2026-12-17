@@ -6,23 +6,24 @@ import { describe, expect, it } from "vitest"
 import { loadOverlayManifests } from "../../../setup/registry-test-helpers"
 
 import {
+  ADR_0012_BAR_INDICATOR_MANIFESTS,
+  collectAdr0012BarIndicatorFiles,
+  hasHorizontalPadding,
+  hasVerticalPadding,
   isOverlayShellTagName,
+  validateBarAndIndicatorCssInvariants,
   validateNoBaseUiDataSelectedVariant,
   validateNoMergePropsUndefinedKeys,
   validateNoOverlayShellDataSlotOverride,
   validateOverflowClearance,
   validatePickerZoneNoInsetOverride,
-  validateSplitSurfaceCssGovernance,
   validateVerticalSeparatorAlignment,
-} from "../../../../scripts/check-registry-invariants.mjs"
-import {
-  hasHorizontalPadding,
-  hasVerticalPadding,
 } from "../../../../scripts/lib/css-invariants.mjs"
 import { extractCssRuleBlocks } from "../../../../scripts/lib/css-syntax.mjs"
 import {
   validateManifestCssMirrorSync,
   validateRscBoundaryPurity,
+  validateSplitSurfaceCssGovernance,
 } from "../../../../scripts/lib/governance-invariants.mjs"
 import { ROOT_DIR } from "../../../../scripts/lib/registry-scan.mjs"
 
@@ -925,5 +926,68 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       )
     `
     expect(validateVerticalSeparatorAlignment(safeSource, file)).toEqual([])
+  })
+
+  it("keeps scripts/lib/css-invariants.mjs free of disk I/O and accepts synthetic barIndicatorFiles explicitly", () => {
+    const cssInvariantsSource = fs.readFileSync(
+      path.join(ROOT_DIR, "scripts/lib/css-invariants.mjs"),
+      "utf8",
+    )
+    expect(cssInvariantsSource).not.toMatch(/from\s+["']node:(?:fs|path)["']/)
+    expect(cssInvariantsSource).not.toMatch(/\breadFileSync\b/)
+
+    const syntheticManifests = new Map<string, Record<string, unknown>>([
+      [
+        ADR_0012_BAR_INDICATOR_MANIFESTS[0]!,
+        {
+          files: [
+            { path: "registry/shadcn/ui/custom/synthetic-bar.tsx" },
+            { path: "registry/core/lib/navigation/synthetic-engine.ts" },
+          ],
+        },
+      ],
+      [
+        ADR_0012_BAR_INDICATOR_MANIFESTS[1]!,
+        {
+          files: [{ path: "registry/shadcn/ui/custom/synthetic-indicator.ts" }],
+        },
+      ],
+    ])
+
+    const barIndicatorFiles =
+      collectAdr0012BarIndicatorFiles(syntheticManifests)
+    expect(barIndicatorFiles).toEqual(
+      new Set([
+        "registry/shadcn/ui/custom/synthetic-bar.tsx",
+        "registry/core/lib/navigation/synthetic-engine.ts",
+        "registry/shadcn/ui/custom/synthetic-indicator.ts",
+      ]),
+    )
+
+    // Synthetic non-navigation path in barIndicatorFiles enforces transition-all and scaleX/scaleY
+    expect(
+      validateBarAndIndicatorCssInvariants(
+        'export const BAD = "transition-all scaleX(1.2) scaleY(0.8)"',
+        "registry/shadcn/ui/custom/synthetic-bar.tsx",
+        { barIndicatorFiles },
+      ),
+    ).toHaveLength(3)
+
+    // Same non-navigation path without barIndicatorFiles is ignored (zero hidden disk fallback)
+    expect(
+      validateBarAndIndicatorCssInvariants(
+        'export const OK = "transition-all scaleX(1.2)"',
+        "registry/shadcn/ui/custom/synthetic-bar.tsx",
+      ),
+    ).toEqual([])
+
+    // Navigation file outside barIndicatorFiles still bans transition-all while allowing scaleX/scaleY
+    expect(
+      validateBarAndIndicatorCssInvariants(
+        'export const PARTIAL = "transition-all scaleX(0.5)"',
+        "registry/shadcn/ui/navigation/scroll-progress.tsx",
+        { barIndicatorFiles },
+      ),
+    ).toHaveLength(1)
   })
 })

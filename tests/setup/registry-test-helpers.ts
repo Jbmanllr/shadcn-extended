@@ -3,7 +3,7 @@ import os from "node:os"
 import path from "node:path"
 
 import { assembleRegistryObject } from "../../scripts/build-registry.mjs"
-import { readOverlayManifests } from "../../scripts/lib/css-invariants-surfaces.mjs"
+import { readOverlayManifests } from "../../scripts/lib/governance-invariants.mjs"
 import { ROOT_DIR } from "../../scripts/lib/registry-scan.mjs"
 
 let cachedRegistryMap: ReadonlyMap<string, Record<string, unknown>> | null =

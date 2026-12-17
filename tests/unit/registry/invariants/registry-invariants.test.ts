@@ -7,27 +7,31 @@ import {
   withTempDir,
 } from "../../../setup/registry-test-helpers"
 import {
-  ADR_0012_BAR_INDICATOR_FILES,
-  validateBarAndIndicatorCssInvariants,
   validateImportSpecifier,
   validateLayerImport,
   validateManifestDependencySync,
   validateManifestFilesCoverage,
   validateManifestItemMetadata,
   validateManifestRegistryDependency,
-  validateNoAsNever,
-  validateNoBaseUiDataSelectedVariant,
-  validateNoDirectMatchMedia,
-  validateNoMergePropsUndefinedKeys,
-  validateNoOverlayShellDataSlotOverride,
-  validateNoStaticJsxInspection,
-  validateNoTestId,
-  validateOverflowClearance,
-  validatePickerZoneNoInsetOverride,
-  validateSplitSurfaceCssGovernance,
-  validateVerticalSeparatorAlignment,
 } from "../../../../scripts/check-registry-invariants.mjs"
 import { validateCapabilityIsolation } from "../../../../scripts/lib/capability-isolation.mjs"
+import {
+  collectAdr0012BarIndicatorFiles,
+  validateBarAndIndicatorCssInvariants,
+  validateNoBaseUiDataSelectedVariant,
+  validateNoMergePropsUndefinedKeys,
+  validateNoOverlayShellDataSlotOverride,
+  validateOverflowClearance,
+  validatePickerZoneNoInsetOverride,
+  validateVerticalSeparatorAlignment,
+} from "../../../../scripts/lib/css-invariants.mjs"
+import {
+  validateNoAsNever,
+  validateNoDirectMatchMedia,
+  validateNoStaticJsxInspection,
+  validateNoTestId,
+  validateSplitSurfaceCssGovernance,
+} from "../../../../scripts/lib/governance-invariants.mjs"
 import {
   extractImportSpecifiers,
   ROOT_DIR,
@@ -660,6 +664,14 @@ describe(
       ).toHaveLength(1)
 
       // 5. ADR-0012 static CSS guard bans transition-all and scaleX/scaleY across bar & nav-indicator modules
+      const barIndicatorFiles = collectAdr0012BarIndicatorFiles((relPath) => {
+        const absPath = path.join(ROOT_DIR, relPath)
+        return fs.existsSync(absPath)
+          ? (JSON.parse(fs.readFileSync(absPath, "utf8")) as {
+              readonly files?: readonly { readonly path?: string }[]
+            })
+          : undefined
+      })
       for (const requiredModule of [
         "registry/shadcn/ui/navigation/navbar/navbar.tsx",
         "registry/shadcn/ui/navigation/navbar/navbar-core.tsx",
@@ -669,12 +681,13 @@ describe(
         "registry/core/lib/navigation/bar-axis-engine.ts",
         "registry/core/lib/navigation/nav-indicator-engine.ts",
       ]) {
-        expect(ADR_0012_BAR_INDICATOR_FILES.has(requiredModule)).toBe(true)
+        expect(barIndicatorFiles.has(requiredModule)).toBe(true)
       }
 
       const navIndicatorErrors = validateBarAndIndicatorCssInvariants(
         'export const BAD = "transition-all scaleX(1.2)"',
         "registry/core/lib/navigation/nav-indicator-engine.ts",
+        { barIndicatorFiles },
       )
       expect(navIndicatorErrors).toHaveLength(2)
       expect(navIndicatorErrors[0]).toContain("[adr-0012-bar-css]")
@@ -684,42 +697,49 @@ describe(
         validateBarAndIndicatorCssInvariants(
           'export const BAD = "transition-all scaleY(0.8)"',
           "registry/shadcn/ui/navigation/navbar/navbar-core.tsx",
+          { barIndicatorFiles },
         ),
       ).toHaveLength(2)
       expect(
         validateBarAndIndicatorCssInvariants(
           'export const BAD = "transition-all"',
           "registry/shadcn/ui/navigation/navbar/navbar-parts.tsx",
+          { barIndicatorFiles },
         ),
       ).toHaveLength(1)
       expect(
         validateBarAndIndicatorCssInvariants(
           'export const BAD = "transition-all"',
           "registry/shadcn/ui/navigation/navbar/navbar.tsx",
+          { barIndicatorFiles },
         ),
       ).toHaveLength(1)
       expect(
         validateBarAndIndicatorCssInvariants(
           'export const BAD = "scaleX(1.1)"',
           "registry/core/lib/navigation/bar-axis-engine.ts",
+          { barIndicatorFiles },
         ),
       ).toHaveLength(1)
       expect(
         validateBarAndIndicatorCssInvariants(
           'export const BAD = "scaleX(1.1)"',
           "registry/shadcn/ui/navigation/navbar/navbar-content.tsx",
+          { barIndicatorFiles },
         ),
       ).toHaveLength(1)
       expect(
         validateBarAndIndicatorCssInvariants(
           'export const BAD = "transition-all scaleX(1.1)"',
           "registry/shadcn/ui/navigation/nav-indicator-classes.ts",
+          { barIndicatorFiles },
         ),
       ).toHaveLength(2)
       expect(
         validateBarAndIndicatorCssInvariants(
           'export const OK = "transition-all scaleX(1)"',
           "registry/shadcn/ui/overlays/alert-drawer.tsx",
+          { barIndicatorFiles },
         ),
       ).toEqual([])
 
@@ -876,30 +896,41 @@ describe(
       expect(scrollErrors[0]).toContain("overflow-y-scroll")
       expect(scrollErrors[1]).toContain("overflow-auto")
 
-      // 4. ADR_0012_BAR_INDICATOR_FILES dynamically includes navbar & use-nav-indicator hooks and bans transition-all on all navigation/* while allowing scale on scroll-progress.tsx
+      // 4. collectAdr0012BarIndicatorFiles dynamically includes navbar & use-nav-indicator hooks and bans transition-all on all navigation/* while allowing scale on scroll-progress.tsx
+      const barIndicatorFiles = collectAdr0012BarIndicatorFiles((relPath) => {
+        const absPath = path.join(ROOT_DIR, relPath)
+        return fs.existsSync(absPath)
+          ? (JSON.parse(fs.readFileSync(absPath, "utf8")) as {
+              readonly files?: readonly { readonly path?: string }[]
+            })
+          : undefined
+      })
       for (const hookFile of [
         "registry/core/hooks/navigation/use-bar-runtime.ts",
         "registry/core/hooks/navigation/use-nav-indicator.ts",
         "registry/shadcn/ui/navigation/navbar/navbar-content.tsx",
       ]) {
-        expect(ADR_0012_BAR_INDICATOR_FILES.has(hookFile), hookFile).toBe(true)
+        expect(barIndicatorFiles.has(hookFile), hookFile).toBe(true)
       }
       expect(
         validateBarAndIndicatorCssInvariants(
           'export const BAD = "transition-all"',
           "registry/shadcn/ui/navigation/scroll-progress.tsx",
+          { barIndicatorFiles },
         ),
       ).toHaveLength(1)
       expect(
         validateBarAndIndicatorCssInvariants(
           'export const OK = "scale-x-0 scaleX(0.5) scaleY(0.5)"',
           "registry/shadcn/ui/navigation/scroll-progress.tsx",
+          { barIndicatorFiles },
         ),
       ).toEqual([])
       expect(
         validateBarAndIndicatorCssInvariants(
           'export const BAD = "transition-all"',
           "registry/core/hooks/navigation/use-bar-runtime.ts",
+          { barIndicatorFiles },
         ),
       ).toHaveLength(1)
 

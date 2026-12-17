@@ -2,30 +2,6 @@ import type { ManifestEntry } from "./build-registry.mjs"
 import type { RegistryItemLike } from "./lib/capability-isolation.mjs"
 import type { RegistrySources } from "./lib/registry-scan.mjs"
 
-export {
-  validateCoreManifestPurity,
-  validateCoreTargetAgnosticPurity,
-  validateCrossTargetIsolation,
-} from "./lib/core-purity-invariants.mjs"
-export {
-  ADR_0012_BAR_INDICATOR_FILES,
-  isOverlayShellTagName,
-  validateBarAndIndicatorCssInvariants,
-  validateNoBaseUiDataSelectedVariant,
-  validateNoMergePropsUndefinedKeys,
-  validateNoOverlayShellDataSlotOverride,
-  validateOverflowClearance,
-  validatePickerZoneNoInsetOverride,
-  validateVerticalSeparatorAlignment,
-} from "./lib/css-invariants.mjs"
-export { validateSplitSurfaceCssGovernance } from "./lib/css-invariants-surfaces.mjs"
-export {
-  validateNoAsNever,
-  validateNoDirectMatchMedia,
-  validateNoStaticJsxInspection,
-  validateNoTestId,
-} from "./lib/governance-invariants.mjs"
-
 export declare function validateManifestItemMetadata(
   item: Record<string, unknown>,
   relManifest: string,
@@ -71,14 +47,6 @@ export declare function validateManifestDependencySync(
 export declare function validateWorkspaceConsumers(
   scanRootDir?: string,
   items?: readonly RegistryItemLike[],
-): string[]
-
-export declare function validateRegistryJsonFreshness(
-  scanRootDir?: string,
-  options?: {
-    readonly assembledRegistry?: unknown
-    readonly registryPath?: string | undefined
-  },
 ): string[]
 
 export declare function runRegistryInvariants(): {

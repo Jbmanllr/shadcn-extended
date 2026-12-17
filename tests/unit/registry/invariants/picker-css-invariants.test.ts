@@ -4,7 +4,7 @@ import {
   validateNoBaseUiDataSelectedVariant,
   validateNoOverlayShellDataSlotOverride,
   validatePickerZoneNoInsetOverride,
-} from "../../../../scripts/check-registry-invariants.mjs"
+} from "../../../../scripts/lib/css-invariants.mjs"
 import { parseSourceFile } from "../../../../scripts/lib/registry-scan.mjs"
 
 describe("picker governance closures", () => {
