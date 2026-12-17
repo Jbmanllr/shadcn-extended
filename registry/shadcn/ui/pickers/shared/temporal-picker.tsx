@@ -2,25 +2,35 @@
 
 import {
   cloneElement,
+  createContext,
   isValidElement,
   use,
   useCallback,
+  useMemo,
   useRef,
+  useState,
+  useSyncExternalStore,
   type AriaAttributes,
   type ComponentProps,
   type ComponentType,
+  type FocusEvent,
   type ReactElement,
   type ReactNode,
   type Ref,
+  type RefObject,
 } from "react"
+import { Field } from "@base-ui/react/field"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover"
 import type { ComponentRenderFn, HTMLProps } from "@base-ui/react/types"
 import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
+import { I18nProvider } from "react-aria-components/I18nProvider"
 
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import {
+  Popover,
   PopoverContent,
   PopoverDescription,
   PopoverHeader,
@@ -28,26 +38,408 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import {
-  InlinePanelContext,
-  InlinePanelProvider,
-  TemporalPicker,
-  usePickerTriggerId,
-  useRegisterPickerOverlayContent,
-  useTemporalChrome,
-  useTemporalCommitActions,
-  useTemporalCommitFlags,
-  useTemporalCommitMode,
-  useTemporalHost,
-  useTemporalPicker,
-  useTemporalSlot,
+  useTemporalPickerController,
+  type PickerFormFieldController,
+  type TemporalChromeState,
+  type TemporalCommitFlags,
+  type TemporalCommitMode,
+  type TemporalFooterActions,
+  type TemporalHostState,
+  type TemporalPickerConfig,
   type TemporalPickerProps,
+  type TemporalPickerState,
 } from "@/components/ui/shadcn-extended/temporal-picker-core"
-import { normalizeTemporalSpaces } from "@/components/ui/shadcn-extended/temporal-segments"
+import {
+  IncompleteFieldContext,
+  normalizeTemporalSpaces,
+} from "@/components/ui/shadcn-extended/temporal-segments"
 import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
 import { useSyncedRenderElementId } from "@/lib/render-element-id"
-import { NOOP } from "@/lib/runtime-primitives"
+import { NOOP, subscribeNoop } from "@/lib/runtime-primitives"
 
-export { TemporalPicker, useTemporalPicker, type TemporalPickerProps }
+export type { TemporalPickerProps }
+
+const RETURN_FALSE = () => false
+
+const TemporalHostContext = createContext<TemporalHostState | null>(null)
+const TemporalChromeContext = createContext<TemporalChromeState | null>(null)
+const TemporalCommitModeContext = createContext<TemporalCommitMode | null>(null)
+const TemporalCommitFlagsContext = createContext<TemporalCommitFlags | null>(
+  null,
+)
+const TemporalCommitActionsContext =
+  createContext<TemporalFooterActions | null>(null)
+const TemporalContext = createContext<TemporalPickerState<
+  unknown,
+  unknown
+> | null>(null)
+
+function useTemporalHost(): TemporalHostState {
+  const host = use(TemporalHostContext)
+  if (!host) throw new Error("Picker parts require their picker root.")
+  return host
+}
+
+function useTemporalSlot(): string {
+  return use(TemporalHostContext)?.slot ?? "picker"
+}
+
+function useTemporalChrome(): TemporalChromeState | null {
+  return use(TemporalChromeContext)
+}
+
+function useTemporalCommitMode(): TemporalCommitMode {
+  const mode = use(TemporalCommitModeContext)
+  if (mode === null) {
+    throw new Error("Picker parts require their picker root.")
+  }
+  return mode
+}
+
+function useTemporalCommitFlags(): TemporalCommitFlags {
+  const flags = use(TemporalCommitFlagsContext)
+  if (flags === null) {
+    throw new Error("Picker parts require their picker root.")
+  }
+  return flags
+}
+
+function useTemporalCommitActions(): TemporalFooterActions {
+  const actions = use(TemporalCommitActionsContext)
+  if (actions === null) {
+    throw new Error("Picker parts require their picker root.")
+  }
+  return actions
+}
+
+export function useTemporalPicker<T, D>(): TemporalPickerState<T, D> {
+  const state = use(TemporalContext)
+  if (!state) throw new Error("Picker parts require their picker root.")
+  return state as TemporalPickerState<T, D>
+}
+
+function usePickerTriggerId(explicitId?: string) {
+  const { id, triggerIds } = useTemporalHost()
+  const [token] = useState(() => Symbol("picker-trigger"))
+  const claim = explicitId === undefined && id !== undefined
+  useIsomorphicLayoutEffect(() => {
+    if (claim) return triggerIds.register(token)
+  }, [claim, token, triggerIds])
+  const owns = useSyncExternalStore(
+    claim ? triggerIds.subscribe : subscribeNoop,
+    () => claim && triggerIds.owns(token),
+    RETURN_FALSE,
+  )
+  return owns ? id : explicitId
+}
+
+function useRegisterPickerOverlayContent() {
+  const { registerContent } = useTemporalHost()
+  useIsomorphicLayoutEffect(registerContent, [registerContent])
+}
+
+/**
+ * Single validation-alert owner preserving the `reportId` uniqueness invariant
+ * between the closed-state form alert and open-state Content/Panel alerts.
+ */
+function TemporalValidationAlert({
+  placement,
+  report,
+  messageRef,
+}:
+  | {
+      readonly placement: "closed"
+      readonly report: string | undefined
+      readonly messageRef: RefObject<HTMLParagraphElement | null>
+    }
+  | {
+      readonly placement: "open"
+      readonly report?: undefined
+      readonly messageRef?: undefined
+    }) {
+  const { error, reportId, open } = useTemporalPicker()
+
+  if (placement === "closed") {
+    if (!report || open) return null
+    return (
+      <p
+        ref={messageRef}
+        tabIndex={-1}
+        role="alert"
+        id={reportId}
+        className="text-sm text-destructive"
+      >
+        {report}
+      </p>
+    )
+  }
+
+  if (!error || (reportId && !open)) return null
+  return (
+    <p role="alert" id={reportId} className="text-sm text-destructive">
+      {error}
+    </p>
+  )
+}
+
+/** Keep an explicit name or a range bound independent of any outer Field. */
+function PickerFieldIsolation({ children }: { readonly children: ReactNode }) {
+  return (
+    <Field.Root
+      name={undefined}
+      disabled={false}
+      render={() => <>{children}</>}
+    />
+  )
+}
+
+interface PickerFormFieldProps {
+  readonly controller?: PickerFormFieldController
+  readonly name?: string | undefined
+  readonly form?: string | undefined
+  readonly value: string
+  readonly disabled?: boolean
+  readonly readOnly?: boolean
+  readonly required?: boolean
+  readonly inheritFieldName?: boolean | undefined
+  readonly error?: string | undefined
+  readonly onFocus?: ComponentProps<"input">["onFocus"]
+}
+
+function ProxyInput({
+  controlRef,
+  controller,
+  error,
+  ...props
+}: ComponentProps<"input"> & {
+  readonly controlRef?: Ref<HTMLInputElement> | undefined
+  readonly controller: PickerFormFieldProps["controller"]
+  readonly error: string | undefined
+}) {
+  const validate = useCallback(
+    (node: HTMLInputElement | null) => {
+      node?.setCustomValidity(error ?? "")
+    },
+    [error],
+  )
+  const ref = useMergedRefs<HTMLInputElement>(controller, controlRef, validate)
+  return (
+    <Input
+      {...props}
+      ref={ref}
+      type="text"
+      data-slot="picker-form-field"
+      onChange={NOOP}
+      tabIndex={-1}
+      aria-hidden="true"
+      autoComplete="off"
+      className="pointer-events-none sr-only m-0 top-0 left-0 size-px border-0 p-0"
+    />
+  )
+}
+
+function PickerFormField({
+  controller,
+  error,
+  inheritFieldName = true,
+  ...props
+}: PickerFormFieldProps) {
+  const input = { ...props, controller, error }
+  if (props.name !== undefined || !inheritFieldName) {
+    if (
+      props.name === undefined &&
+      props.form === undefined &&
+      !props.required &&
+      !error
+    ) {
+      return null
+    }
+    return (
+      <PickerFieldIsolation>
+        <ProxyInput {...input} />
+      </PickerFieldIsolation>
+    )
+  }
+  if (props.form !== undefined || props.required || error) {
+    return <ProxyInput {...input} />
+  }
+
+  // With no explicit owner, probe Field.Control before mounting an input.
+  // An unnamed standalone picker still resets via its trigger or inline panel.
+  return (
+    <Field.Control
+      value={props.value}
+      render={(controlProps, state) => {
+        const control = controlProps as ComponentProps<"input">
+        const invalid =
+          state.valid === false ||
+          control["aria-invalid"] === true ||
+          control["aria-invalid"] === "true"
+        if (
+          control.name === undefined &&
+          !control.disabled &&
+          !invalid &&
+          control["aria-labelledby"] === undefined
+        )
+          return <></>
+        return (
+          <PickerFieldIsolation>
+            <ProxyInput
+              {...input}
+              controlRef={control.ref}
+              id={control.id}
+              name={control.name}
+              disabled={Boolean(control.disabled || props.disabled)}
+              aria-labelledby={control["aria-labelledby"]}
+              aria-describedby={control["aria-describedby"]}
+              aria-invalid={
+                invalid
+                  ? (control["aria-invalid"] ?? !control.disabled)
+                  : undefined
+              }
+              data-invalid={invalid ? "" : undefined}
+            />
+          </PickerFieldIsolation>
+        )
+      }}
+    />
+  )
+}
+
+function TemporalPickerFormFields({
+  report,
+  messageRef,
+  invalid,
+  serialized,
+  name,
+  startName,
+  endName,
+  controller,
+  form,
+  disabled,
+  readOnly,
+  required,
+  onFocus,
+}: {
+  readonly report: string | undefined
+  readonly messageRef: RefObject<HTMLParagraphElement | null>
+  readonly invalid: string | undefined
+  readonly serialized: string | readonly [string, string]
+  readonly name?: string
+  readonly startName?: string
+  readonly endName?: string
+  readonly controller: PickerFormFieldController
+  readonly form?: string
+  readonly disabled: boolean
+  readonly readOnly: boolean
+  readonly required: boolean
+  readonly onFocus: (event: FocusEvent<HTMLInputElement>) => void
+}) {
+  const isRange = typeof serialized !== "string"
+  const commonFormProps = {
+    controller,
+    form,
+    disabled,
+    readOnly,
+    required,
+    onFocus,
+  }
+
+  return (
+    <>
+      <TemporalValidationAlert
+        placement="closed"
+        report={report}
+        messageRef={messageRef}
+      />
+      <PickerFormField
+        {...commonFormProps}
+        error={invalid}
+        inheritFieldName={!isRange}
+        name={isRange ? startName : name}
+        value={isRange ? serialized[0] : serialized}
+      />
+      {isRange && (
+        <PickerFormField
+          {...commonFormProps}
+          name={endName}
+          value={serialized[1]}
+          inheritFieldName={false}
+        />
+      )}
+    </>
+  )
+}
+
+export function TemporalPicker<T, D>({
+  children,
+  name,
+  startName,
+  endName,
+  form,
+  ...config
+}: TemporalPickerConfig<T, D>) {
+  const {
+    locale,
+    disabled = false,
+    readOnly = false,
+    required = false,
+  } = config
+  const {
+    host,
+    chrome,
+    mode,
+    flags,
+    actions,
+    context,
+    popover,
+    registerIncomplete,
+    formFields,
+  } = useTemporalPickerController(config)
+
+  const picker = (
+    <TemporalHostContext value={host}>
+      <TemporalChromeContext value={chrome}>
+        <TemporalCommitModeContext value={mode}>
+          <TemporalCommitFlagsContext value={flags}>
+            <TemporalCommitActionsContext value={actions}>
+              <TemporalContext
+                value={context as TemporalPickerState<unknown, unknown>}
+              >
+                <Popover
+                  open={popover.open}
+                  onOpenChange={popover.onOpenChange}
+                  actionsRef={popover.actionsRef}
+                >
+                  <IncompleteFieldContext value={registerIncomplete}>
+                    {children}
+                  </IncompleteFieldContext>
+                  <TemporalPickerFormFields
+                    report={formFields.report}
+                    messageRef={formFields.messageRef}
+                    invalid={formFields.invalid}
+                    serialized={formFields.serialized}
+                    name={name}
+                    startName={startName}
+                    endName={endName}
+                    controller={formFields.controller}
+                    form={form}
+                    disabled={disabled}
+                    readOnly={readOnly}
+                    required={required}
+                    onFocus={formFields.onFocus}
+                  />
+                </Popover>
+              </TemporalContext>
+            </TemporalCommitActionsContext>
+          </TemporalCommitFlagsContext>
+        </TemporalCommitModeContext>
+      </TemporalChromeContext>
+    </TemporalHostContext>
+  )
+
+  return locale ? <I18nProvider locale={locale}>{picker}</I18nProvider> : picker
+}
 
 const EMPTY_INLINE_RENDER_STATE: Record<string, never> = Object.freeze({})
 
@@ -298,13 +690,99 @@ export function TemporalPickerValue<T>({
   )
 }
 
-function TemporalError() {
-  const { error, reportId, open } = useTemporalPicker()
-  return error && (!reportId || open) ? (
-    <p role="alert" id={reportId} className="text-sm text-destructive">
-      {error}
-    </p>
-  ) : null
+interface InlineLabels {
+  readonly registerTitle: (id: string) => () => void
+  readonly registerDescription: (id: string) => () => void
+}
+
+const InlinePanelContext = createContext<InlineLabels | null>(null)
+
+type PanelAriaAttribute = "aria-labelledby" | "aria-describedby"
+
+function syncPanelAriaAttribute(
+  element: HTMLElement | null,
+  attribute: PanelAriaAttribute,
+  explicitValue: string | undefined,
+  registeredValue: string | undefined,
+): void {
+  if (element === null) return
+  const effective = explicitValue ?? registeredValue
+  if (effective !== undefined) {
+    if (element.getAttribute(attribute) !== effective) {
+      element.setAttribute(attribute, effective)
+    }
+    return
+  }
+  if (element.hasAttribute(attribute)) {
+    element.removeAttribute(attribute)
+  }
+}
+
+function useInlinePanelAria(
+  explicitLabelledBy: string | undefined,
+  explicitDescribedBy: string | undefined,
+) {
+  const panelRef = useRef<HTMLDivElement | null>(null)
+  const slotsRef = useRef({
+    "aria-labelledby": {
+      explicit: explicitLabelledBy,
+      ids: [] as string[],
+    },
+    "aria-describedby": {
+      explicit: explicitDescribedBy,
+      ids: [] as string[],
+    },
+  })
+
+  const syncSlot = useCallback(
+    (node: HTMLElement | null, attribute: PanelAriaAttribute) => {
+      const slot = slotsRef.current[attribute]
+      syncPanelAriaAttribute(node, attribute, slot.explicit, slot.ids.at(-1))
+    },
+    [],
+  )
+
+  const makeRegistrar = useCallback(
+    (attribute: PanelAriaAttribute) => (id: string) => {
+      const { ids } = slotsRef.current[attribute]
+      ids.push(id)
+      syncSlot(panelRef.current, attribute)
+      return () => {
+        const idx = ids.lastIndexOf(id)
+        if (idx !== -1) ids.splice(idx, 1)
+        syncSlot(panelRef.current, attribute)
+      }
+    },
+    [syncSlot],
+  )
+
+  const inlineLabels = useMemo<InlineLabels>(
+    () => ({
+      registerTitle: makeRegistrar("aria-labelledby"),
+      registerDescription: makeRegistrar("aria-describedby"),
+    }),
+    [makeRegistrar],
+  )
+
+  useIsomorphicLayoutEffect(() => {
+    slotsRef.current["aria-labelledby"].explicit = explicitLabelledBy
+    slotsRef.current["aria-describedby"].explicit = explicitDescribedBy
+    syncSlot(panelRef.current, "aria-labelledby")
+    syncSlot(panelRef.current, "aria-describedby")
+  }, [explicitDescribedBy, explicitLabelledBy, syncSlot])
+
+  const attachPanelRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      panelRef.current = node
+      if (node !== null) {
+        syncSlot(node, "aria-labelledby")
+        syncSlot(node, "aria-describedby")
+      }
+    },
+    [syncSlot],
+  )
+
+  return { inlineLabels, attachPanelRef }
 }
 
 export type TemporalPickerContentProps = ComponentProps<typeof PopoverContent>
@@ -346,29 +824,10 @@ export function TemporalPickerContent({
     >
       <InlinePanelContext value={null}>
         {children}
-        <TemporalError />
+        <TemporalValidationAlert placement="open" />
       </InlinePanelContext>
     </PopoverContent>
   )
-}
-
-function syncPanelAriaAttribute(
-  element: HTMLElement | null,
-  attribute: "aria-labelledby" | "aria-describedby",
-  explicitValue: string | undefined,
-  registeredValue: string | undefined,
-): void {
-  if (element === null) return
-  const effective = explicitValue ?? registeredValue
-  if (effective !== undefined) {
-    if (element.getAttribute(attribute) !== effective) {
-      element.setAttribute(attribute, effective)
-    }
-    return
-  }
-  if (element.hasAttribute(attribute)) {
-    element.removeAttribute(attribute)
-  }
 }
 
 export interface TemporalPickerPanelProps extends ComponentProps<"div"> {
@@ -390,69 +849,10 @@ export function TemporalPickerPanel({
 }: TemporalPickerPanelProps) {
   const { registerFocusTarget, slot } = useTemporalHost()
   const chrome = useTemporalChrome()
-  const panelRef = useRef<HTMLDivElement | null>(null)
-  const registeredTitleIdRef = useRef<string | undefined>(undefined)
-  const registeredDescriptionIdRef = useRef<string | undefined>(undefined)
-  const explicitLabelledByRef = useRef(ariaLabelledByProp)
-  const explicitDescribedByRef = useRef(ariaDescribedByProp)
-
-  const handleTitleIdChange = useCallback((nextId: string | undefined) => {
-    registeredTitleIdRef.current = nextId
-    syncPanelAriaAttribute(
-      panelRef.current,
-      "aria-labelledby",
-      explicitLabelledByRef.current,
-      nextId,
-    )
-  }, [])
-
-  const handleDescriptionIdChange = useCallback(
-    (nextId: string | undefined) => {
-      registeredDescriptionIdRef.current = nextId
-      syncPanelAriaAttribute(
-        panelRef.current,
-        "aria-describedby",
-        explicitDescribedByRef.current,
-        nextId,
-      )
-    },
-    [],
+  const { inlineLabels, attachPanelRef } = useInlinePanelAria(
+    ariaLabelledByProp,
+    ariaDescribedByProp,
   )
-
-  useIsomorphicLayoutEffect(() => {
-    explicitLabelledByRef.current = ariaLabelledByProp
-    explicitDescribedByRef.current = ariaDescribedByProp
-    syncPanelAriaAttribute(
-      panelRef.current,
-      "aria-labelledby",
-      ariaLabelledByProp,
-      registeredTitleIdRef.current,
-    )
-    syncPanelAriaAttribute(
-      panelRef.current,
-      "aria-describedby",
-      ariaDescribedByProp,
-      registeredDescriptionIdRef.current,
-    )
-  }, [ariaDescribedByProp, ariaLabelledByProp])
-
-  const attachPanelRef = useCallback((node: HTMLDivElement | null) => {
-    panelRef.current = node
-    if (node !== null) {
-      syncPanelAriaAttribute(
-        node,
-        "aria-labelledby",
-        explicitLabelledByRef.current,
-        registeredTitleIdRef.current,
-      )
-      syncPanelAriaAttribute(
-        node,
-        "aria-describedby",
-        explicitDescribedByRef.current,
-        registeredDescriptionIdRef.current,
-      )
-    }
-  }, [])
 
   const registerPanelRef = useCallback(
     (node: HTMLDivElement | null) => registerFocusTarget("panel", node),
@@ -466,10 +866,7 @@ export function TemporalPickerPanel({
   const reportId = chrome?.reportId
 
   return (
-    <InlinePanelProvider
-      onTitleIdChange={handleTitleIdChange}
-      onDescriptionIdChange={handleDescriptionIdChange}
-    >
+    <InlinePanelContext value={inlineLabels}>
       <div
         ref={mergedRef}
         tabIndex={tabIndex}
@@ -491,9 +888,9 @@ export function TemporalPickerPanel({
         {...props}
       >
         {children}
-        <TemporalError />
+        <TemporalValidationAlert placement="open" />
       </div>
-    </InlinePanelProvider>
+    </InlinePanelContext>
   )
 }
 
