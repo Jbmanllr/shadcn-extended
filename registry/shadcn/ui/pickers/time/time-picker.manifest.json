@@ -2,7 +2,7 @@
   "name": "time-picker",
   "type": "registry:ui",
   "title": "Time Picker",
-  "description": "Select a local time in a popover or inline panel with segmented editing and a grid or list of available times.",
+  "description": "Select a local time with an iOS-style scroll wheel, segmented editing, or a grid or list of available times.",
   "dependencies": ["@internationalized/date", "react-aria-components"],
   "registryDependencies": [
     "Jbmanllr/shadcn-extended/temporal-picker",
@@ -16,7 +16,7 @@
     }
   ],
   "categories": ["overlay", "picker", "time"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Use TimePickerField for keyboard entry or add TimePickerSlots or TimePickerList to browse available times.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Use TimePickerWheel for iOS-style scroll columns, TimePickerField for keyboard entry, or TimePickerSlots / TimePickerList to browse available times.",
   "meta": {
     "base": "base",
     "tier": 2

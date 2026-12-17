@@ -45,11 +45,11 @@
 - [Date Field](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/date-field.mdx): A segmented calendar date with locale-aware keyboard editing and native form validation. (`date-field`)
 - [Date Picker](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/date-picker.mdx): A calendar and segmented date input for an inline panel or a popover. (`date-picker`)
 - [Date Range Picker](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/date-range-picker.mdx): A contiguous date range with two segmented fields, a calendar and optional confirmation. (`date-range-picker`)
-- [Date Time Picker](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/date-time-picker.mdx): Choose a zoned appointment with segmented fields, a calendar, appointment slots and explicit handling of DST changes. (`date-time-picker`)
+- [Date Time Picker](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/date-time-picker.mdx): Choose a zoned appointment with a calendar, scroll wheel, segmented fields, appointment slots, and explicit handling of DST changes. (`date-time-picker`)
 - [Faceted Filter](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/faceted-filter.mdx): Standalone, state-agnostic static faceted filter (FacetedFilter Popover and FacetedFilterInline embedded panel) built on @base-ui/react/combobox with O(1) trigger badges, split-button quick clear, grouped collections, discriminated multiple/single modes, tri-state SelectAll, declarative minSelection/maxSelection bounds, Clear vs Reset with focus return, 2-step Escape, searchless typeahead, and controlled async search. (`faceted-filter`)
 - [Time Field](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/time-field.mdx): A segmented time field for local times, keyboard entry and native forms. (`time-field`)
-- [Time Picker](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/time-picker.mdx): Select a local time in a popover or inline panel with segmented editing and a grid or list of available times. (`time-picker`)
-- [Time Range Picker](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/time-range-picker.mdx): Select start and end times together with segmented fields and optional lists or grids of available times. (`time-range-picker`)
+- [Time Picker](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/time-picker.mdx): Select a local time with an iOS-style scroll wheel, segmented editing, or a grid or list of available times. (`time-picker`)
+- [Time Range Picker](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/time-range-picker.mdx): Select start and end times together with scroll-wheel columns, segmented fields, and optional lists or grids of available times. (`time-range-picker`)
 
 ## Tier 3 Component Documentation
 
@@ -136,11 +136,11 @@
 - `date-field`: A segmented calendar date with locale-aware keyboard editing and native form validation.
 - `date-picker`: A calendar and segmented date input for an inline panel or a popover.
 - `date-range-picker`: A contiguous date range with two segmented fields, a calendar and optional confirmation.
-- `date-time-picker`: Choose a zoned appointment with segmented fields, a calendar, appointment slots and explicit handling of DST changes.
+- `date-time-picker`: Choose a zoned appointment with a calendar, scroll wheel, segmented fields, appointment slots, and explicit handling of DST changes.
 - `faceted-filter`: Standalone, state-agnostic static faceted filter (FacetedFilter Popover and FacetedFilterInline embedded panel) built on @base-ui/react/combobox with O(1) trigger badges, split-button quick clear, grouped collections, discriminated multiple/single modes, tri-state SelectAll, declarative minSelection/maxSelection bounds, Clear vs Reset with focus return, 2-step Escape, searchless typeahead, and controlled async search.
 - `time-field`: A segmented time field for local times, keyboard entry and native forms.
-- `time-picker`: Select a local time in a popover or inline panel with segmented editing and a grid or list of available times.
-- `time-range-picker`: Select start and end times together with segmented fields and optional lists or grids of available times.
+- `time-picker`: Select a local time with an iOS-style scroll wheel, segmented editing, or a grid or list of available times.
+- `time-range-picker`: Select start and end times together with scroll-wheel columns, segmented fields, and optional lists or grids of available times.
 
 ### Public Hooks (`registry:hook`)
 
