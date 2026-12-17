@@ -32,9 +32,11 @@ import {
   isTimeAllowed,
   TimeFieldControl,
   TimeOptions,
+  TimeWheel,
   type TimeOptionsViewProps,
   type TimeRules,
   type TimeViewProps,
+  type TimeWheelViewProps,
 } from "@/components/ui/shadcn-extended/time-picker-base"
 import {
   TemporalPicker,
@@ -306,6 +308,7 @@ function useTimeControl(finish: boolean) {
 
 export type DateTimePickerTimeFieldProps = TimeViewProps
 export type DateTimePickerTimeOptionsProps = TimeOptionsViewProps
+export type DateTimePickerTimeWheelProps = TimeWheelViewProps
 
 export function DateTimePickerTimeField(props: DateTimePickerTimeFieldProps) {
   const { resetKey, ...control } = useTimeControl(false)
@@ -320,6 +323,11 @@ export function DateTimePickerTimeSlots(props: DateTimePickerTimeOptionsProps) {
 export function DateTimePickerTimeList(props: DateTimePickerTimeOptionsProps) {
   const { resetKey, ...control } = useTimeControl(true)
   return <TimeOptions key={resetKey} {...control} {...props} layout="stack" />
+}
+
+export function DateTimePickerTimeWheel(props: DateTimePickerTimeWheelProps) {
+  const { resetKey, ...control } = useTimeControl(false)
+  return <TimeWheel key={resetKey} {...control} {...props} />
 }
 
 export function DateTimePickerOccurrence() {

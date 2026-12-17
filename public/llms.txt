@@ -166,7 +166,7 @@
 - `keyboard-shortcut-store` (`registry:lib`): Client-only deduplicated global keydown shortcut store (at most 1 window listener across N subscribers, clean teardown at 0, LIFO dispatch, mod+k normalization with non-Latin event.code layout fallback, IME/defaultPrevented guards, and ignoreEditable policy via dom-utils) plus useCommandShortcut hook with zero npm dependencies.
 - `temporal-picker` (`registry:ui`): Shared Selection Commit lifecycle, Popover/inline shell, form proxy, and locale integration for date and time pickers.
 - `temporal-segments` (`registry:ui`): Internal date and time segments within a stock InputGroup.
-- `time-picker-base` (`registry:ui`): Shared segmented time field and selectable list or grid of local times.
+- `time-picker-base` (`registry:ui`): Shared segmented time field, selectable list or grid, and scroll-wheel columns for local times.
 
 ## Tier 3 Registry Catalog (9 Items — 90 Registry Items · 28 Public UI Components · 13 Public Hooks · 2 Opt-in Functional Styles · 28 Runnable Demos Total)
 

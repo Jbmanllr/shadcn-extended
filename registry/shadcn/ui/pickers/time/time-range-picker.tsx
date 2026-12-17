@@ -16,9 +16,11 @@ import {
   TimeFieldControl,
   timeFormatter,
   TimeOptions,
+  TimeWheel,
   type TimeOptionsViewProps,
   type TimeRules,
   type TimeViewProps,
+  type TimeWheelViewProps,
 } from "@/components/ui/shadcn-extended/time-picker-base"
 
 export {
@@ -220,4 +222,23 @@ export function TimeRangePickerSlots(props: TimeRangePickerOptionsProps) {
 
 export function TimeRangePickerList(props: TimeRangePickerOptionsProps) {
   return <Options {...props} layout="stack" />
+}
+
+export interface TimeRangePickerWheelProps extends TimeWheelViewProps {
+  bound: keyof TimeRange
+}
+
+export function TimeRangePickerWheel({
+  bound,
+  ...props
+}: TimeRangePickerWheelProps) {
+  const { resetKey, onChange, ...control } = useBoundControl(bound)
+  return (
+    <TimeWheel
+      key={resetKey}
+      {...control}
+      {...props}
+      onChange={(time) => onChange(time, false)}
+    />
+  )
 }

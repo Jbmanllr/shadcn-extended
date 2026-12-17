@@ -18,6 +18,7 @@ import {
   TimePickerTitle,
   TimePickerTrigger,
   TimePickerValue,
+  TimePickerWheel,
 } from "@/components/ui/shadcn-extended/time-picker"
 
 const departures = [
@@ -29,7 +30,7 @@ const departures = [
 
 export function TimePickerDemo() {
   return (
-    <div className="grid w-full max-w-2xl min-w-0 grid-cols-1 items-start gap-6 sm:grid-cols-2">
+    <div className="grid w-full max-w-3xl min-w-0 grid-cols-1 items-start gap-6 sm:grid-cols-2 lg:grid-cols-3">
       <div className="flex min-w-0 flex-col items-start gap-2">
         <h4 className="text-sm font-medium">Appointment time</h4>
         <p className="text-sm text-muted-foreground">
@@ -67,6 +68,18 @@ export function TimePickerDemo() {
           </TimePickerContent>
         </TimePicker>
       </div>
+      <TimePicker defaultValue={new Time(8, 30)} minuteStep={5} hourCycle={24}>
+        <TimePickerPanel className="w-full min-w-0">
+          <TimePickerHeader>
+            <TimePickerTitle render={<h4 />}>Scroll wheel</TimePickerTitle>
+            <TimePickerDescription>
+              Scroll, tap, or use arrow keys to dial a time.
+            </TimePickerDescription>
+          </TimePickerHeader>
+          <TimePickerWheel aria-label="Reminder time" />
+          <TimePickerValue />
+        </TimePickerPanel>
+      </TimePicker>
       <TimePicker defaultValue={departures[1]} hourCycle={24}>
         <TimePickerPanel className="w-full min-w-0">
           <TimePickerHeader>

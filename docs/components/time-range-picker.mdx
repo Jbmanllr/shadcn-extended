@@ -10,7 +10,7 @@ related:
   - date-time-picker
 ---
 
-Use `TimeRangePicker` for office hours, opening times or shifts. Each endpoint can use the same segmented field, grid or list as [Time Picker](/docs/components/time-picker). A partial selection stays in the picker until both endpoints are valid.
+Use `TimeRangePicker` for office hours, opening times or shifts. Each endpoint can use the same segmented field, scroll wheel, grid or list as [Time Picker](/docs/components/time-picker). A partial selection stays in the picker until both endpoints are valid.
 
 <ComponentPreview name="time-range-picker-demo" />
 
@@ -60,7 +60,7 @@ export function NightShift() {
 
 ## Composition
 
-Choose `bound="start"` or `bound="end"` on each `TimeRangePickerField`, `TimeRangePickerSlots` or `TimeRangePickerList`. Both option views accept `items` for irregular schedules. The end options reflect the current start and duration limits. Changing the start keeps the other endpoint available for correction.
+Choose `bound="start"` or `bound="end"` on each `TimeRangePickerField`, `TimeRangePickerWheel`, `TimeRangePickerSlots` or `TimeRangePickerList`. Slot and list views accept `items` for irregular schedules. The end options and wheel columns reflect the current start and duration limits. Changing the start keeps the other endpoint available for correction.
 
 For a popover, combine `TimeRangePickerTrigger`, `TimeRangePickerValue` and `TimeRangePickerContent`. Add `commitMode="staged"` on the root and render `TimeRangePickerApply` and `TimeRangePickerCancel` inside `TimeRangePickerFooter` for an explicit confirmation step.
 
@@ -78,7 +78,7 @@ The controlled value and `onValueChange` use `{ start: Time, end: Time } | null`
 
 ## Keyboard and accessibility
 
-Give each endpoint a distinct label. The left and right arrows move between segments. The up and down arrows adjust a segment. Move around a grid with arrow keys and press Space to select.
+Give each endpoint a distinct label. The left and right arrows move between segments. The up and down arrows adjust a segment. Move around a wheel column, grid or list with arrow keys and press Space or Enter to select.
 
 ## API Reference
 

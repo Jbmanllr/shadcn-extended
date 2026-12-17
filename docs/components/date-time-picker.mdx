@@ -91,7 +91,7 @@ A named picker submits its committed instant as ISO UTC, for example `2026-10-25
 
 ## Composition and keyboard
 
-Render `DateTimePickerPanel` for an inline editor. Choose `DateTimePickerDateField`, `DateTimePickerCalendar`, or both. Add a `DateTimePickerTimeField`, a grid of `DateTimePickerTimeSlots` or a vertical `DateTimePickerTimeList`. Both option views accept `items` as an array of `Time` values.
+Render `DateTimePickerPanel` for an inline editor. Choose `DateTimePickerDateField`, `DateTimePickerCalendar`, or both. Add a `DateTimePickerTimeField`, a centered scroll wheel with `DateTimePickerTimeWheel`, a grid of `DateTimePickerTimeSlots` or a vertical `DateTimePickerTimeList`. Slot and list views accept `items` as an array of `Time` values. `DateTimePickerTimeWheel` disables skipped DST hours and works alongside `DateTimePickerOccurrence` for repeated fall-back hours.
 
 Label each field and the popover. Use arrow keys to edit a segment or navigate days and time options. Enter selects a focused option. Escape dismisses the popover.
 
