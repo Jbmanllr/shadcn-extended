@@ -1,12 +1,9 @@
-import fs from "node:fs"
-import path from "node:path"
-
 import {
   ALLOWED_REACT_PACKAGES,
-  readRegistryFileSpecifiers,
   FORBIDDEN_PACKAGES,
   isPackageMatch,
-  normalizeRegistryDependencyName,
+  resolveTransitiveRegistryGraph,
+  toRegistryItemsMap,
 } from "./registry-scan.mjs"
 
 export const ICON_LIBRARY_PACKAGES = Object.freeze([
@@ -834,136 +831,6 @@ export const ALL_CAPABILITY_ISOLATION_RULES = {
   ...TIER3_CAPABILITY_ISOLATION_RULES,
 }
 
-function collectItemSourceSpecifiers(item, sources, specifierCache) {
-  const cached = specifierCache?.get(item)
-  if (cached !== undefined) return cached
-  const specifiers = new Set()
-  for (const file of item.files ?? []) {
-    for (const spec of readRegistryFileSpecifiers(file, sources)) {
-      specifiers.add(spec)
-    }
-  }
-  specifierCache?.set(item, specifiers)
-  return specifiers
-}
-
-function resolveTransitiveRegistryGraphInternal(
-  itemName,
-  itemsByName,
-  sources,
-  specifierCache,
-  allowedRegistryDepUrlPrefix = null,
-) {
-  const rootItem = itemsByName.get(itemName)
-  const visitedInternal = new Set()
-  const registryDependencies = new Set()
-  const directDependencies = new Set()
-  const transitiveDependencies = new Set()
-  const disallowedUrlRegistryDeps = []
-
-  if (!rootItem) {
-    return {
-      found: false,
-      visitedInternal,
-      registryDependencies,
-      directDependencies,
-      transitiveDependencies,
-      disallowedUrlRegistryDeps,
-    }
-  }
-
-  const normalizedUrlPrefix =
-    typeof allowedRegistryDepUrlPrefix === "string" &&
-    allowedRegistryDepUrlPrefix.trim().length > 0
-      ? allowedRegistryDepUrlPrefix.trim().replace(/\/+$/, "")
-      : null
-
-  const queue = [itemName]
-  visitedInternal.add(itemName)
-
-  while (queue.length > 0) {
-    const currentName = queue.shift()
-    const currentItem = itemsByName.get(currentName)
-    if (!currentItem) {
-      continue
-    }
-
-    const isRoot = currentName === itemName
-    for (const depField of ["dependencies", "devDependencies"]) {
-      for (const dep of currentItem[depField] ?? []) {
-        if (isRoot) {
-          directDependencies.add(dep)
-        }
-        transitiveDependencies.add(dep)
-      }
-    }
-    for (const spec of collectItemSourceSpecifiers(
-      currentItem,
-      sources,
-      specifierCache,
-    )) {
-      if (isRoot) {
-        directDependencies.add(spec)
-      }
-      transitiveDependencies.add(spec)
-    }
-
-    for (const rawRegDep of currentItem.registryDependencies ?? []) {
-      if (
-        typeof rawRegDep === "string" &&
-        (rawRegDep.startsWith("http://") || rawRegDep.startsWith("https://"))
-      ) {
-        if (
-          normalizedUrlPrefix === null ||
-          !rawRegDep.startsWith(`${normalizedUrlPrefix}/`)
-        ) {
-          disallowedUrlRegistryDeps.push({
-            owner: currentName,
-            dep: rawRegDep,
-          })
-        }
-      }
-      const normalized = normalizeRegistryDependencyName(rawRegDep)
-      if (!normalized) {
-        continue
-      }
-      registryDependencies.add(normalized)
-      if (itemsByName.has(normalized) && !visitedInternal.has(normalized)) {
-        visitedInternal.add(normalized)
-        queue.push(normalized)
-      }
-    }
-  }
-
-  return {
-    found: true,
-    visitedInternal,
-    registryDependencies,
-    directDependencies,
-    transitiveDependencies,
-    disallowedUrlRegistryDeps,
-  }
-}
-
-export function resolveTransitiveRegistryGraph(itemName, itemsByName, rootDir) {
-  return resolveTransitiveRegistryGraphInternal(itemName, itemsByName, {
-    rootDir,
-  })
-}
-
-function toItemsMap(itemsOrMap) {
-  if (itemsOrMap instanceof Map) {
-    return itemsOrMap
-  }
-  const map = new Map()
-  for (const item of itemsOrMap ?? []) {
-    if (typeof item?.name === "string" && item.name.length > 0) {
-      map.set(item.name, item)
-    }
-  }
-  return map
-}
-
 export function validateCapabilityIsolation(
   itemsOrMap,
   {
@@ -973,7 +840,7 @@ export function validateCapabilityIsolation(
     ...sources
   } = {},
 ) {
-  const itemsByName = toItemsMap(itemsOrMap)
+  const itemsByName = toRegistryItemsMap(itemsOrMap)
   const specifierCache = new Map()
   const errors = []
 
@@ -987,13 +854,11 @@ export function validateCapabilityIsolation(
       continue
     }
 
-    const graph = resolveTransitiveRegistryGraphInternal(
-      itemName,
-      itemsByName,
-      sources,
+    const graph = resolveTransitiveRegistryGraph(itemName, itemsByName, {
+      ...sources,
       specifierCache,
       allowedRegistryDepUrlPrefix,
-    )
+    })
 
     for (const { owner, dep } of graph.disallowedUrlRegistryDeps) {
       errors.push(
@@ -1075,51 +940,4 @@ export function validateCapabilityIsolation(
   }
 
   return errors
-}
-
-export function loadBuiltRegistryItemsMap(builtDir) {
-  const itemsByName = new Map()
-  if (!fs.existsSync(builtDir)) {
-    return itemsByName
-  }
-
-  for (const entry of fs.readdirSync(builtDir, { withFileTypes: true })) {
-    if (
-      !entry.isFile() ||
-      !entry.name.endsWith(".json") ||
-      entry.name === "registry.json"
-    ) {
-      continue
-    }
-    const raw = fs.readFileSync(path.join(builtDir, entry.name), "utf8")
-    const parsed = JSON.parse(raw)
-    if (
-      !parsed ||
-      typeof parsed !== "object" ||
-      Array.isArray(parsed) ||
-      parsed.$schema === "https://ui.shadcn.com/schema/registry.json" ||
-      Array.isArray(parsed.items)
-    ) {
-      continue
-    }
-    const isRegistryItemShape =
-      parsed.$schema === "https://ui.shadcn.com/schema/registry-item.json" ||
-      typeof parsed.type === "string" ||
-      Array.isArray(parsed.files)
-    if (
-      !isRegistryItemShape ||
-      typeof parsed.name !== "string" ||
-      parsed.name.length === 0
-    ) {
-      continue
-    }
-    if (itemsByName.has(parsed.name)) {
-      throw new Error(
-        `Duplicate built registry item name "${parsed.name}" found in "${entry.name}"`,
-      )
-    }
-    itemsByName.set(parsed.name, parsed)
-  }
-
-  return itemsByName
 }

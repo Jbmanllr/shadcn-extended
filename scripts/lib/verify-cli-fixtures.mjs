@@ -3,7 +3,6 @@ import path from "node:path"
 import {
   ALL_CAPABILITY_ISOLATION_RULES,
   ICON_LIBRARY_PACKAGES,
-  resolveTransitiveRegistryGraph,
   TEMPORAL_FORBIDDEN_PACKAGES,
 } from "./capability-isolation.mjs"
 import {
@@ -12,7 +11,11 @@ import {
   indexStylesheetRules,
   verifyStylesheetRule,
 } from "./css-syntax.mjs"
-import { FORBIDDEN_PACKAGES } from "./registry-scan.mjs"
+import {
+  FORBIDDEN_PACKAGES,
+  resolveTransitiveRegistryGraph,
+  toRegistryItemsMap,
+} from "./registry-scan.mjs"
 import {
   buildActionBarSmokeSource,
   buildAdaptiveDialogSheetCssSmokeSource,
@@ -279,16 +282,6 @@ export const mixed = <Checkbox indeterminate />
 export const selectAll = <FacetedFilterSelectAll />`
 }
 
-function buildRegistryItemsMap(registryObj) {
-  const map = new Map()
-  for (const item of registryObj.items ?? []) {
-    if (typeof item?.name === "string") {
-      map.set(item.name, item)
-    }
-  }
-  return map
-}
-
 function getItemBasenames(itemName, itemsByName) {
   const item = itemsByName.get(itemName)
   if (item) {
@@ -300,7 +293,9 @@ function getItemBasenames(itemName, itemsByName) {
 }
 
 function resolveRootFiles(itemName, itemsByName) {
-  const graph = resolveTransitiveRegistryGraph(itemName, itemsByName)
+  const graph = resolveTransitiveRegistryGraph(itemName, itemsByName, {
+    includeSourceSpecifiers: false,
+  })
   const basenames = new Set()
   const stock = new Set()
   const extended = new Set()
@@ -316,12 +311,10 @@ function resolveRootFiles(itemName, itemsByName) {
       }
     }
   }
-  for (const depName of graph.registryDependencies) {
-    if (!itemsByName.has(depName)) {
-      const base = `${depName}.tsx`
-      stock.add(base)
-      basenames.add(base)
-    }
+  for (const depName of graph.hostDependencies) {
+    const base = `${depName}.tsx`
+    stock.add(base)
+    basenames.add(base)
   }
   return { basenames, stock, extended }
 }
@@ -577,7 +570,7 @@ export function buildIsolatedCapabilityFixtures({
       "buildIsolatedCapabilityFixtures requires a registryObj argument",
     )
   }
-  const itemsByName = buildRegistryItemsMap(registryObj)
+  const itemsByName = toRegistryItemsMap(registryObj)
   const targetOverlaySet = new Set(targets.overlays)
   const targetHookSet = new Set(targets.hooks)
   const targetStyleSet = new Set(targets.styles ?? [])

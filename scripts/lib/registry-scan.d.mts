@@ -1,11 +1,24 @@
 import type ts from "typescript"
 
+export type {
+  ClassifiedRegistryDependency,
+  RegistrySiteAddressing,
+} from "./registry-addressing.mjs"
+export {
+  classifyRegistryDependency,
+  INTERNAL_GITHUB_PREFIX,
+  normalizeRegistryDependencyName,
+  resolvePublishedRegistryDependencyName,
+  sameRegistryDependencyName,
+} from "./registry-addressing.mjs"
+
 export declare const ROOT_DIR: string
 export declare const REGISTRY_DIR: string
 export declare const REGISTRY_CORE_DIR: string
 export declare const REGISTRY_SHADCN_DIR: string
 export declare const ROOT_REGISTRY_PATH: string
-export declare const INTERNAL_GITHUB_PREFIX: string
+export declare const SHADCN_REGISTRY_SCHEMA: string
+export declare const SHADCN_REGISTRY_ITEM_SCHEMA: string
 export declare const ALLOWED_REACT_PACKAGES: readonly string[]
 export declare const INTERNAL_UI_ITEMS: ReadonlySet<string>
 export declare const VALID_SHADCN_TARGET_ALIASES: ReadonlySet<string>
@@ -20,7 +33,32 @@ export declare function isPackageMatch(
 
 export declare function getNpmPackageName(specifier: string): string
 
-export declare function normalizeRegistryDependencyName(dep: unknown): string
+export interface RegistryItemLike {
+  readonly name?: unknown
+  readonly type?: unknown
+  readonly dependencies?: readonly string[] | undefined
+  readonly devDependencies?: readonly string[] | undefined
+  readonly registryDependencies?: readonly string[] | undefined
+  readonly files?:
+    | readonly {
+        readonly path?: string | undefined
+        readonly type?: string | undefined
+        readonly target?: string | undefined
+        readonly content?: string | undefined
+      }[]
+    | undefined
+  readonly css?: Readonly<Record<string, unknown>> | undefined
+  readonly cssVars?: Readonly<Record<string, unknown>> | undefined
+}
+
+export type RegistryItemsInput<T extends RegistryItemLike = RegistryItemLike> =
+  | ReadonlyMap<string, T>
+  | readonly T[]
+  | { readonly items?: readonly T[] | undefined }
+
+export declare function toRegistryItemsMap<
+  T extends RegistryItemLike = RegistryItemLike,
+>(itemsOrMap: RegistryItemsInput<T> | null | undefined): ReadonlyMap<string, T>
 
 export declare function toPosixPath(filePath: string): string
 
@@ -92,3 +130,71 @@ export declare function parseWithParents(
   source: string,
   relPosix: string,
 ): ts.SourceFile
+
+export interface DisallowedUrlRegistryDependency {
+  readonly owner: string
+  readonly dep: string
+}
+
+export interface ResolveTransitiveRegistryGraphOptions extends RegistrySources {
+  readonly specifierCache?:
+    Map<RegistryItemLike, ReadonlySet<string>> | undefined
+  readonly includeSourceSpecifiers?: boolean | undefined
+  readonly allowedRegistryDepUrlPrefix?: string | null | undefined
+  readonly excludeNames?: ReadonlySet<string> | undefined
+  readonly publishedSite?: RegistrySiteAddressing | undefined
+}
+
+export interface TransitiveRegistryGraph {
+  readonly found: boolean
+  readonly visitedInternal: ReadonlySet<string>
+  readonly orderedInternal: readonly string[]
+  readonly internalDependencies: readonly string[]
+  readonly hostDependencies: readonly string[]
+  readonly npmDependencies: readonly string[]
+  readonly registryDependencies: ReadonlySet<string>
+  readonly directDependencies: ReadonlySet<string>
+  readonly transitiveDependencies: ReadonlySet<string>
+  readonly disallowedUrlRegistryDeps: readonly DisallowedUrlRegistryDependency[]
+}
+
+export declare function resolveTransitiveRegistryGraph(
+  roots: string | Iterable<string>,
+  itemsOrMap: RegistryItemsInput,
+  rootDirOrOptions?: string | ResolveTransitiveRegistryGraphOptions,
+): TransitiveRegistryGraph
+
+export interface LoadedBuiltRegistryFile {
+  readonly fileName: string
+  readonly filePath: string
+  readonly parsed: Record<string, unknown>
+}
+
+export interface LoadedBuiltRegistryDirectory<
+  T extends RegistryItemLike = RegistryItemLike,
+> {
+  readonly itemsByName: Map<string, T>
+  readonly registryIndex: Record<string, unknown> | null
+  readonly files: readonly LoadedBuiltRegistryFile[]
+}
+
+export declare function isShadcnRegistrySchema(parsed: unknown): boolean
+
+export declare function isBuiltRegistryItemObject(
+  parsed: unknown,
+  options?: { readonly requireSchema?: boolean | undefined },
+): boolean
+
+export declare function loadBuiltRegistryDirectory<
+  T extends RegistryItemLike = RegistryItemLike,
+>(
+  builtDir: string,
+  options?: {
+    readonly ignoreInvalidJson?: boolean | undefined
+    readonly requireSchema?: boolean | undefined
+  },
+): LoadedBuiltRegistryDirectory<T>
+
+export declare function loadBuiltRegistryItemsMap<
+  T extends RegistryItemLike = RegistryItemLike,
+>(builtDir: string): Map<string, T>

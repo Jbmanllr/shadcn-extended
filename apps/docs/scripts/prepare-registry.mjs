@@ -16,10 +16,10 @@ import {
   parseSourceFile,
   registryPathToConsumerAlias,
   registryUiEntryName,
+  resolveTransitiveRegistryGraph,
   ROOT_DIR,
   toPosixPath,
 } from "../../../scripts/lib/registry-scan.mjs"
-import { collectTransitiveDependencies } from "../src/build/registry-dependencies.ts"
 import {
   COMPONENT_DOC_STATUSES,
   readComponentFrontmatter,
@@ -587,7 +587,10 @@ export function prepareRegistry(options = {}) {
         : 1
     const isInternal =
       item.type === "registry:ui" && INTERNAL_UI_ITEMS.has(item.name)
-    const fullDeps = collectTransitiveDependencies(item.name, itemsByName)
+    const { internalDependencies, hostDependencies, npmDependencies } =
+      resolveTransitiveRegistryGraph(item.name, itemsByName, {
+        includeSourceSpecifiers: false,
+      })
     const itemCss = extractItemCss(item)
 
     const metadata = {
@@ -596,7 +599,9 @@ export function prepareRegistry(options = {}) {
       description: item.description ?? "",
       tier,
       categories: Array.isArray(item.categories) ? item.categories : [],
-      ...fullDeps,
+      internalDependencies,
+      hostDependencies,
+      npmDependencies,
     }
     catalogItems.push({
       ...metadata,
@@ -643,13 +648,16 @@ export function prepareRegistry(options = {}) {
       deriveEntryFileAndCategory(item)
     categoryCounts[primaryCategory] += 1
 
-    const nonSurfaceDeps = collectTransitiveDependencies(
+    const nonSurfaceDeps = resolveTransitiveRegistryGraph(
       item.name,
       itemsByName,
-      { excludeNames: new Set(["use-responsive-surface"]) },
+      {
+        excludeNames: new Set(["use-responsive-surface"]),
+        includeSourceSpecifiers: false,
+      },
     )
 
-    const fullDepSet = new Set(fullDeps.internalDependencies)
+    const fullDepSet = new Set(internalDependencies)
     const nonSurfaceDepSet = new Set(nonSurfaceDeps.internalDependencies)
 
     const hasBreakpoint =

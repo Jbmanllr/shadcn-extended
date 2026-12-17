@@ -18,7 +18,7 @@ import {
   manualCssBlocks,
   type HighlightedSourceFilePayload,
 } from "../lib/catalog/installation.ts"
-import { collectTransitiveDependencies } from "./registry-dependencies.ts"
+import { resolveTransitiveRegistryGraph } from "../../../../scripts/lib/registry-scan.mjs"
 import {
   formatPackageInstallCommand,
   PACKAGE_MANAGERS,
@@ -278,8 +278,9 @@ export function remarkExpandMdx(
       ...Object.entries(sources),
       ...Object.entries(itemsByName),
     ])
-    return collectTransitiveDependencies(itemName, sourceGraph, {
+    return resolveTransitiveRegistryGraph(itemName, sourceGraph, {
       publishedSite: siteConfig,
+      includeSourceSpecifiers: false,
     })
   }
 

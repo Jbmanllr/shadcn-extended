@@ -3,6 +3,22 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import ts from "typescript"
 
+import {
+  classifyRegistryDependency,
+  INTERNAL_GITHUB_PREFIX,
+  normalizeRegistryDependencyName,
+  resolvePublishedRegistryDependencyName,
+  sameRegistryDependencyName,
+} from "./registry-addressing.mjs"
+
+export {
+  classifyRegistryDependency,
+  INTERNAL_GITHUB_PREFIX,
+  normalizeRegistryDependencyName,
+  resolvePublishedRegistryDependencyName,
+  sameRegistryDependencyName,
+}
+
 export const ROOT_DIR = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "..",
@@ -13,8 +29,10 @@ export const REGISTRY_DIR = path.join(ROOT_DIR, "registry")
 export const REGISTRY_CORE_DIR = path.join(REGISTRY_DIR, "core")
 export const REGISTRY_SHADCN_DIR = path.join(REGISTRY_DIR, "shadcn")
 export const ROOT_REGISTRY_PATH = path.join(ROOT_DIR, "registry.json")
-
-export const INTERNAL_GITHUB_PREFIX = "Jbmanllr/shadcn-extended/"
+export const SHADCN_REGISTRY_SCHEMA =
+  "https://ui.shadcn.com/schema/registry.json"
+export const SHADCN_REGISTRY_ITEM_SCHEMA =
+  "https://ui.shadcn.com/schema/registry-item.json"
 
 export const ALLOWED_REACT_PACKAGES = Object.freeze(["react", "react-dom"])
 
@@ -172,27 +190,18 @@ function getScriptKind(fileName) {
   return ts.ScriptKind.TS
 }
 
-export function normalizeRegistryDependencyName(dep) {
-  if (typeof dep !== "string") {
-    return ""
+export function toRegistryItemsMap(itemsOrMap) {
+  if (itemsOrMap instanceof Map) {
+    return itemsOrMap
   }
-  let normalized = dep.trim()
-  if (normalized.startsWith(INTERNAL_GITHUB_PREFIX)) {
-    normalized = normalized.slice(INTERNAL_GITHUB_PREFIX.length)
-  } else if (
-    normalized.startsWith("http://") ||
-    normalized.startsWith("https://")
-  ) {
-    const parsed = URL.parse(normalized)
-    if (parsed) normalized = path.posix.basename(parsed.pathname)
-  } else if (normalized.includes("/")) {
-    normalized = path.posix.basename(normalized)
+  const items = Array.isArray(itemsOrMap) ? itemsOrMap : itemsOrMap?.items
+  const map = new Map()
+  for (const item of items ?? []) {
+    if (typeof item?.name === "string" && item.name.length > 0) {
+      map.set(item.name, item)
+    }
   }
-
-  if (normalized.endsWith(".json")) {
-    normalized = normalized.slice(0, -".json".length)
-  }
-  return normalized
+  return map
 }
 
 export function parseSourceFile(
@@ -413,4 +422,254 @@ export function detectDependencyCycles(graph, label) {
 
 export function parseWithParents(source, relPosix) {
   return parseSourceFile(source, relPosix, true)
+}
+
+function collectItemSourceSpecifiers(item, sources, specifierCache) {
+  const cached = specifierCache?.get(item)
+  if (cached !== undefined) return cached
+  const specifiers = new Set()
+  for (const file of item.files ?? []) {
+    for (const spec of readRegistryFileSpecifiers(file, sources)) {
+      specifiers.add(spec)
+    }
+  }
+  specifierCache?.set(item, specifiers)
+  return specifiers
+}
+
+function compareNamesEn(a, b) {
+  return a.localeCompare(b, "en")
+}
+
+export function resolveTransitiveRegistryGraph(
+  roots,
+  itemsOrMap,
+  rootDirOrOptions,
+) {
+  const itemsByName = toRegistryItemsMap(itemsOrMap)
+  const rootNames = typeof roots === "string" ? [roots] : [...roots]
+  const rootSet = new Set(rootNames)
+  const options =
+    typeof rootDirOrOptions === "string"
+      ? { rootDir: rootDirOrOptions }
+      : (rootDirOrOptions ?? {})
+  const {
+    rootDir,
+    parsedSourceByRelPath,
+    specifiersByRelPath,
+    specifierCache,
+    includeSourceSpecifiers = true,
+    allowedRegistryDepUrlPrefix = null,
+    excludeNames,
+    publishedSite,
+  } = options
+  const sources = { rootDir, parsedSourceByRelPath, specifiersByRelPath }
+
+  const visitedInternal = new Set()
+  const orderedInternal = []
+  const internalDependencies = []
+  const registryDependencies = new Set()
+  const hostDepSet = new Set()
+  const npmDepSet = new Set()
+  const directDependencies = new Set()
+  const transitiveDependencies = new Set()
+  const disallowedUrlRegistryDeps = []
+
+  const normalizedUrlPrefix =
+    typeof allowedRegistryDepUrlPrefix === "string" &&
+    allowedRegistryDepUrlPrefix.trim().length > 0
+      ? allowedRegistryDepUrlPrefix.trim().replace(/\/+$/, "")
+      : null
+
+  function visit(currentName) {
+    if (excludeNames?.has(currentName) || visitedInternal.has(currentName)) {
+      return
+    }
+    const currentItem = itemsByName.get(currentName)
+    if (!currentItem) {
+      return
+    }
+    visitedInternal.add(currentName)
+
+    const isRoot = rootSet.has(currentName)
+    for (const dep of currentItem.dependencies ?? []) {
+      if (typeof dep === "string" && dep.length > 0) {
+        npmDepSet.add(dep)
+      }
+      if (isRoot) {
+        directDependencies.add(dep)
+      }
+      transitiveDependencies.add(dep)
+    }
+    for (const dep of currentItem.devDependencies ?? []) {
+      if (isRoot) {
+        directDependencies.add(dep)
+      }
+      transitiveDependencies.add(dep)
+    }
+    if (includeSourceSpecifiers) {
+      for (const spec of collectItemSourceSpecifiers(
+        currentItem,
+        sources,
+        specifierCache,
+      )) {
+        if (isRoot) {
+          directDependencies.add(spec)
+        }
+        transitiveDependencies.add(spec)
+      }
+    }
+
+    const nextTargets = []
+    for (const rawRegDep of currentItem.registryDependencies ?? []) {
+      const classified = classifyRegistryDependency(rawRegDep)
+      if (classified.kind === "invalid") {
+        continue
+      }
+      if (classified.kind === "url") {
+        if (
+          normalizedUrlPrefix === null ||
+          !classified.raw.startsWith(`${normalizedUrlPrefix}/`)
+        ) {
+          disallowedUrlRegistryDeps.push({
+            owner: currentName,
+            dep: rawRegDep,
+          })
+        }
+      }
+      if (classified.name) {
+        registryDependencies.add(classified.name)
+      }
+
+      if (publishedSite) {
+        const slug = resolvePublishedRegistryDependencyName(
+          rawRegDep,
+          publishedSite,
+        )
+        if (slug && itemsByName.has(slug)) {
+          nextTargets.push(slug)
+        } else if (itemsByName.has(classified.raw)) {
+          nextTargets.push(classified.raw)
+        } else if (classified.kind === "bare") {
+          hostDepSet.add(classified.raw)
+        }
+      } else if (classified.name && itemsByName.has(classified.name)) {
+        nextTargets.push(classified.name)
+      } else if (classified.kind === "bare") {
+        hostDepSet.add(classified.raw)
+      }
+    }
+
+    for (const target of nextTargets) {
+      visit(target)
+    }
+
+    orderedInternal.push(currentName)
+    if (!isRoot) {
+      internalDependencies.push(currentName)
+    }
+  }
+
+  for (const rootName of rootNames) {
+    visit(rootName)
+  }
+
+  return {
+    found: visitedInternal.size > 0,
+    visitedInternal,
+    orderedInternal,
+    internalDependencies,
+    hostDependencies: [...hostDepSet].sort(compareNamesEn),
+    npmDependencies: [...npmDepSet].sort(compareNamesEn),
+    registryDependencies,
+    directDependencies,
+    transitiveDependencies,
+    disallowedUrlRegistryDeps,
+  }
+}
+
+export function isShadcnRegistrySchema(parsed) {
+  return (
+    typeof parsed === "object" &&
+    parsed !== null &&
+    !Array.isArray(parsed) &&
+    (parsed.$schema === SHADCN_REGISTRY_SCHEMA ||
+      parsed.$schema === SHADCN_REGISTRY_ITEM_SCHEMA)
+  )
+}
+
+export function isBuiltRegistryItemObject(
+  parsed,
+  { requireSchema = false } = {},
+) {
+  if (
+    !parsed ||
+    typeof parsed !== "object" ||
+    Array.isArray(parsed) ||
+    parsed.$schema === SHADCN_REGISTRY_SCHEMA ||
+    Array.isArray(parsed.items)
+  ) {
+    return false
+  }
+  const hasShape = requireSchema
+    ? parsed.$schema === SHADCN_REGISTRY_ITEM_SCHEMA
+    : parsed.$schema === SHADCN_REGISTRY_ITEM_SCHEMA ||
+      typeof parsed.type === "string" ||
+      Array.isArray(parsed.files)
+  return hasShape && typeof parsed.name === "string" && parsed.name.length > 0
+}
+
+export function loadBuiltRegistryDirectory(
+  builtDir,
+  { ignoreInvalidJson = false, requireSchema = false } = {},
+) {
+  const itemsByName = new Map()
+  const files = []
+  let registryIndex = null
+  if (!fs.existsSync(builtDir)) {
+    return { itemsByName, registryIndex, files }
+  }
+
+  for (const entry of fs.readdirSync(builtDir, { withFileTypes: true })) {
+    if (!entry.isFile() || !entry.name.endsWith(".json")) {
+      continue
+    }
+    const filePath = path.join(builtDir, entry.name)
+    let parsed
+    try {
+      parsed = JSON.parse(fs.readFileSync(filePath, "utf8"))
+    } catch (error) {
+      if (ignoreInvalidJson) continue
+      throw error
+    }
+    if (requireSchema && !isShadcnRegistrySchema(parsed)) {
+      continue
+    }
+    files.push({ fileName: entry.name, filePath, parsed })
+    if (
+      entry.name === "registry.json" ||
+      parsed?.$schema === SHADCN_REGISTRY_SCHEMA ||
+      Array.isArray(parsed?.items)
+    ) {
+      if (entry.name === "registry.json") {
+        registryIndex = parsed
+      }
+      continue
+    }
+    if (!isBuiltRegistryItemObject(parsed, { requireSchema })) {
+      continue
+    }
+    if (itemsByName.has(parsed.name)) {
+      throw new Error(
+        `Duplicate built registry item name "${parsed.name}" found in "${entry.name}"`,
+      )
+    }
+    itemsByName.set(parsed.name, parsed)
+  }
+
+  return { itemsByName, registryIndex, files }
+}
+
+export function loadBuiltRegistryItemsMap(builtDir) {
+  return loadBuiltRegistryDirectory(builtDir).itemsByName
 }

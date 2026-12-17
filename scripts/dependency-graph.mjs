@@ -7,6 +7,7 @@ import ts from "typescript"
 import {
   INTERNAL_GITHUB_PREFIX,
   SOURCE_EXTENSIONS_RE,
+  classifyRegistryDependency,
   collectModuleSpecifierSites,
   detectDependencyCycles,
   getNpmPackageName,
@@ -212,8 +213,12 @@ export function buildInstallationGraph(items, stockUiNames) {
         )
         continue
       }
-      if (regDep.startsWith(INTERNAL_GITHUB_PREFIX)) {
-        const targetName = regDep.slice(INTERNAL_GITHUB_PREFIX.length)
+      const classified = classifyRegistryDependency(regDep)
+      if (
+        classified.kind === "github" &&
+        regDep.startsWith(INTERNAL_GITHUB_PREFIX)
+      ) {
+        const targetName = classified.rawName
         if (!itemByName.has(targetName)) {
           errors.push(
             `Manifest "${item.name}" references unknown internal registryDependency "${regDep}"`,
@@ -225,10 +230,7 @@ export function buildInstallationGraph(items, stockUiNames) {
         errors.push(
           `Manifest "${item.name}" lists internal item "${regDep}" without "${INTERNAL_GITHUB_PREFIX}" prefix`,
         )
-      } else if (
-        regDep.startsWith("http://") ||
-        regDep.startsWith("https://")
-      ) {
+      } else if (classified.kind === "url") {
         errors.push(
           `Manifest "${item.name}" declares external URL registryDependency "${regDep}" (checked-in source manifests must use bare host names or "${INTERNAL_GITHUB_PREFIX}<item>")`,
         )

@@ -11,7 +11,6 @@ import {
 } from "./build-registry.mjs"
 import {
   ICON_LIBRARY_PACKAGES,
-  loadBuiltRegistryItemsMap,
   validateCapabilityIsolation,
 } from "./lib/capability-isolation.mjs"
 import {
@@ -22,14 +21,17 @@ import { validateManifestCssMirrorSync } from "./lib/governance-invariants.mjs"
 import { signalProcessGroup } from "./lib/process-group.mjs"
 import {
   BARREL_FILENAMES,
+  classifyRegistryDependency,
   extractImportSpecifiers,
-  INTERNAL_GITHUB_PREFIX,
   INTERNAL_UI_ITEMS,
   isPackageMatch,
-  normalizeRegistryDependencyName,
+  loadBuiltRegistryDirectory,
+  loadBuiltRegistryItemsMap,
   registryUiEntryName,
+  resolveTransitiveRegistryGraph,
   ROOT_DIR,
   SOURCE_EXTENSIONS_RE,
+  toRegistryItemsMap,
   walkFiles,
 } from "./lib/registry-scan.mjs"
 import {
@@ -74,61 +76,18 @@ export function collectPrecustomizedHostPrimitives(
   registryObj = getDefaultRegistryObj(),
   targets = undefined,
 ) {
-  const itemsByName = new Map()
-  for (const item of registryObj.items ?? []) {
-    if (typeof item?.name === "string" && item.name.length > 0) {
-      itemsByName.set(item.name, item)
-    }
-  }
-
-  const queue =
-    targets !== undefined
-      ? [...(targets.allTargetNames ?? [])]
-      : [...itemsByName.keys()]
-  const visited = new Set(queue)
-  const primitives = new Set(Object.keys(PRECUSTOMIZED_SYNTHETIC_HOST_FILES))
-
-  while (queue.length > 0) {
-    const currentName = queue.shift()
-    const item = itemsByName.get(currentName)
-    if (!item) {
-      continue
-    }
-    for (const dep of item.registryDependencies ?? []) {
-      if (typeof dep !== "string" || dep.length === 0) {
-        continue
-      }
-      if (dep.startsWith(INTERNAL_GITHUB_PREFIX)) {
-        const internalName = dep.slice(INTERNAL_GITHUB_PREFIX.length)
-        if (itemsByName.has(internalName) && !visited.has(internalName)) {
-          visited.add(internalName)
-          queue.push(internalName)
-        }
-        continue
-      }
-      if (
-        dep.startsWith("http://") ||
-        dep.startsWith("https://") ||
-        dep.includes("/") ||
-        dep.startsWith("@")
-      ) {
-        const normalized = normalizeRegistryDependencyName(dep)
-        if (itemsByName.has(normalized) && !visited.has(normalized)) {
-          visited.add(normalized)
-          queue.push(normalized)
-        }
-        continue
-      }
-      if (itemsByName.has(dep)) {
-        if (!visited.has(dep)) {
-          visited.add(dep)
-          queue.push(dep)
-        }
-        continue
-      }
-      primitives.add(dep)
-    }
-  }
+  const itemsByName = toRegistryItemsMap(registryObj)
+  const roots =
+    targets !== undefined ? (targets.allTargetNames ?? []) : itemsByName.keys()
+  const { hostDependencies } = resolveTransitiveRegistryGraph(
+    roots,
+    itemsByName,
+    { includeSourceSpecifiers: false },
+  )
+  const primitives = new Set([
+    ...Object.keys(PRECUSTOMIZED_SYNTHETIC_HOST_FILES),
+    ...hostDependencies,
+  ])
 
   return Object.freeze([...primitives].sort((a, b) => a.localeCompare(b, "en")))
 }
@@ -496,11 +455,35 @@ export function scaffoldPrecustomizedHostPrimitives(
   return sentinels
 }
 
+export function assertNoUnrewrittenBuiltGithubDeps(built) {
+  for (const { fileName, parsed } of built.files ?? []) {
+    const builtTargets = [
+      parsed,
+      ...(Array.isArray(parsed?.items) ? parsed.items : []),
+    ]
+    for (const target of builtTargets) {
+      if (!Array.isArray(target?.registryDependencies)) {
+        continue
+      }
+      for (const dep of target.registryDependencies) {
+        if (classifyRegistryDependency(dep).kind === "github") {
+          throw new Error(
+            `Unrewritten GitHub registryDependency "${dep}" found in built artifact ${fileName}`,
+          )
+        }
+      }
+    }
+  }
+}
+
 export function verifyBuiltCapabilityIsolation(
-  builtDir,
+  builtDirOrItems,
   { strictRuleKeys = true, allowedRegistryDepUrlPrefix = null } = {},
 ) {
-  const builtItemsMap = loadBuiltRegistryItemsMap(builtDir)
+  const builtItemsMap =
+    typeof builtDirOrItems === "string"
+      ? loadBuiltRegistryItemsMap(builtDirOrItems)
+      : toRegistryItemsMap(builtDirOrItems)
   const errors = validateCapabilityIsolation(builtItemsMap, {
     strictRuleKeys,
     allowedRegistryDepUrlPrefix,
@@ -511,6 +494,62 @@ export function verifyBuiltCapabilityIsolation(
     )
   }
   return builtItemsMap.size
+}
+
+export function verifyBuiltManualCssParity({
+  itemNames,
+  itemLabel,
+  consumerCss,
+  consumerCssIndex,
+  initialCss,
+  builtItemsByName,
+  requiredCssRules = [],
+  forbiddenCssSelectors = [],
+}) {
+  const cssErrors = []
+  if (/@theme\b/i.test(consumerCss)) {
+    cssErrors.push(
+      `Consumer CSS unexpectedly contains an @theme block after installing "${itemLabel}".`,
+    )
+  }
+  const { orderedInternal } = resolveTransitiveRegistryGraph(
+    itemNames,
+    builtItemsByName,
+    { includeSourceSpecifiers: false },
+  )
+  const manualParts = [initialCss ?? ""]
+  const builtCssEntries = []
+  for (const entryName of orderedInternal) {
+    const builtItem = builtItemsByName.get(entryName)
+    if (!builtItem) continue
+    if (builtItem.cssVars && Object.keys(builtItem.cssVars).length > 0) {
+      cssErrors.push(
+        `Built artifact "${entryName}" unexpectedly declares cssVars.`,
+      )
+    }
+    if (builtItem.css && Object.keys(builtItem.css).length > 0) {
+      manualParts.push(serializeManifestCssTree(builtItem.css))
+      builtCssEntries.push({
+        relPath: `${entryName}.json`,
+        item: builtItem,
+      })
+    }
+  }
+  if (builtCssEntries.length > 0) {
+    cssErrors.push(
+      ...validateManifestCssMirrorSync(builtCssEntries, consumerCssIndex, {
+        indexCssPath: "src/index.css",
+      }),
+    )
+  }
+  const manualCombined = `${manualParts.join("\n")}\n`
+  cssErrors.push(
+    ...validateInstalledConsumerCss(manualCombined, {
+      requiredCssRules,
+      forbiddenCssSelectors,
+    }),
+  )
+  return cssErrors
 }
 
 export function findForbiddenInstalledPackages(
@@ -867,7 +906,7 @@ export function verifyConsumerSources(options) {
 async function verifyIsolatedCapabilityInstall({
   fixture,
   urlPrefix,
-  builtDir,
+  builtItemsByName,
   shadcnBin,
   tscBin,
 }) {
@@ -996,58 +1035,15 @@ async function verifyIsolatedCapabilityInstall({
         requiredCssRules,
         forbiddenCssSelectors,
       })
-      if (expectManualCssParity && builtDir) {
-        if (/@theme\b/i.test(consumerCss)) {
-          cssErrors.push(
-            `Consumer CSS unexpectedly contains an @theme block after installing "${itemLabel}".`,
-          )
-        }
-        const visitedBuilt = new Set()
-        const queue = [...itemNames]
-        const builtItems = []
-        while (queue.length > 0) {
-          const entryName = queue.shift()
-          if (visitedBuilt.has(entryName)) continue
-          const builtPath = path.join(builtDir, `${entryName}.json`)
-          if (!fs.existsSync(builtPath)) continue
-          visitedBuilt.add(entryName)
-          const builtItem = JSON.parse(fs.readFileSync(builtPath, "utf8"))
-          builtItems.push({ entryName, builtItem })
-          for (const dep of builtItem.registryDependencies ?? []) {
-            const depName = normalizeRegistryDependencyName(dep)
-            if (depName && !visitedBuilt.has(depName)) {
-              queue.push(depName)
-            }
-          }
-        }
-        const manualParts = [initialCss ?? ""]
-        const builtCssEntries = []
-        for (const { entryName, builtItem } of builtItems) {
-          if (builtItem.cssVars && Object.keys(builtItem.cssVars).length > 0) {
-            cssErrors.push(
-              `Built artifact "${entryName}" unexpectedly declares cssVars.`,
-            )
-          }
-          if (builtItem.css && Object.keys(builtItem.css).length > 0) {
-            manualParts.push(serializeManifestCssTree(builtItem.css))
-            builtCssEntries.push({
-              relPath: `${entryName}.json`,
-              item: builtItem,
-            })
-          }
-        }
-        if (builtCssEntries.length > 0) {
-          cssErrors.push(
-            ...validateManifestCssMirrorSync(
-              builtCssEntries,
-              consumerCssIndex,
-              { indexCssPath: "src/index.css" },
-            ),
-          )
-        }
-        const manualCombined = `${manualParts.join("\n")}\n`
+      if (expectManualCssParity && builtItemsByName) {
         cssErrors.push(
-          ...validateInstalledConsumerCss(manualCombined, {
+          ...verifyBuiltManualCssParity({
+            itemNames,
+            itemLabel,
+            consumerCss,
+            consumerCssIndex,
+            initialCss,
+            builtItemsByName,
             requiredCssRules,
             forbiddenCssSelectors,
           }),
@@ -1164,37 +1160,15 @@ async function runCliVerification({ mode, tier, fixtures = [] }) {
       },
     )
 
-    for (const fileName of fs.readdirSync(builtDir)) {
-      if (!fileName.endsWith(".json")) {
-        continue
-      }
-      const parsed = JSON.parse(
-        fs.readFileSync(path.join(builtDir, fileName), "utf8"),
-      )
-      const builtTargets = [
-        parsed,
-        ...(Array.isArray(parsed.items) ? parsed.items : []),
-      ]
-      for (const target of builtTargets) {
-        if (!Array.isArray(target?.registryDependencies)) {
-          continue
-        }
-        for (const dep of target.registryDependencies) {
-          if (
-            typeof dep === "string" &&
-            dep.startsWith(INTERNAL_GITHUB_PREFIX)
-          ) {
-            throw new Error(
-              `Unrewritten GitHub registryDependency "${dep}" found in built artifact ${fileName}`,
-            )
-          }
-        }
-      }
-    }
+    const built = loadBuiltRegistryDirectory(builtDir)
+    assertNoUnrewrittenBuiltGithubDeps(built)
 
-    const verifiedBuiltCount = verifyBuiltCapabilityIsolation(builtDir, {
-      allowedRegistryDepUrlPrefix: server.urlPrefix,
-    })
+    const verifiedBuiltCount = verifyBuiltCapabilityIsolation(
+      built.itemsByName,
+      {
+        allowedRegistryDepUrlPrefix: server.urlPrefix,
+      },
+    )
     console.log(
       `[verify-cli] Built artifact capability isolation passed (${verifiedBuiltCount} built items verified).`,
     )
@@ -1256,7 +1230,7 @@ async function runCliVerification({ mode, tier, fixtures = [] }) {
       await verifyIsolatedCapabilityInstall({
         fixture,
         urlPrefix: server.urlPrefix,
-        builtDir,
+        builtItemsByName: built.itemsByName,
         shadcnBin,
         tscBin,
       })

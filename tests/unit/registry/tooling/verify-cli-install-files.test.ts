@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from "vitest"
 import { withTempDir } from "../../../setup/registry-test-helpers"
 
 import { assembleRegistryObject } from "../../../../scripts/build-registry.mjs"
-import * as isolation from "../../../../scripts/lib/capability-isolation.mjs"
+import * as registryScan from "../../../../scripts/lib/registry-scan.mjs"
 import {
   buildIsolatedCapabilityFixtures,
   planIsolatedFixtures,
@@ -22,7 +22,6 @@ import {
 } from "../../../../scripts/verify-cli-install.mjs"
 
 import { cliCeilings } from "../../../../scripts/quality/limits"
-import { walkFiles } from "../../../../scripts/lib/registry-scan.mjs"
 
 const registryObj = assembleRegistryObject()
 const variants = [
@@ -77,6 +76,14 @@ it("rejects calendar dependencies in every standalone temporal install", () => {
   expect(checked).toEqual(controls)
 })
 
+function resolvedRoots(
+  calls: readonly (readonly [string | Iterable<string>, ...unknown[]])[],
+) {
+  return calls.flatMap(([root]) =>
+    typeof root === "string" ? [root] : [...root],
+  )
+}
+
 function checkPlanning(roots: string[], selected: Set<string>) {
   for (const root of selected) {
     expect(roots.filter((name) => name === root).length, "CLI1 " + root).toBe(
@@ -110,18 +117,15 @@ it("reports a missing Grid Intersections target instead of skipping its installs
 it.each([{ args: [] }, { args: ["--multi-style"] }])(
   "resolves each distinct root once in the unfiltered catalog $args",
   ({ args }) => {
-    const resolve = vi.spyOn(isolation, "resolveTransitiveRegistryGraph")
+    const resolve = vi.spyOn(registryScan, "resolveTransitiveRegistryGraph")
     const fixtures = plan(...args)
     const roots = new Set(fixtures.flatMap((f) => f.installSteps.flat()))
-    checkPlanning(
-      resolve.mock.calls.map(([root]) => root),
-      roots,
-    )
+    checkPlanning(resolvedRoots(resolve.mock.calls), roots)
   },
 )
 
 it("validates the entire selection against the mode and tier before resolving any roots", () => {
-  const resolve = vi.spyOn(isolation, "resolveTransitiveRegistryGraph")
+  const resolve = vi.spyOn(registryScan, "resolveTransitiveRegistryGraph")
   expect(() =>
     plan(
       "--multi-style",
@@ -137,7 +141,7 @@ it("validates the entire selection against the mode and tier before resolving an
 })
 
 it("resolves only the selected roots once for aliases, styles and cross-tier steps (CLI1, CLI2)", () => {
-  const resolve = vi.spyOn(isolation, "resolveTransitiveRegistryGraph")
+  const resolve = vi.spyOn(registryScan, "resolveTransitiveRegistryGraph")
   for (const names of [variants, [variants[1]]]) {
     const fixtures = plan(
       ...[...names].reverse().map((name) => "--fixture=" + name),
@@ -146,7 +150,7 @@ it("resolves only the selected roots once for aliases, styles and cross-tier ste
     )
     expect(fixtures.map((f) => f.name)).toEqual(names)
     checkPlanning(
-      resolve.mock.calls.map(([root]) => root),
+      resolvedRoots(resolve.mock.calls),
       new Set(["faceted-filter"]),
     )
     resolve.mockClear()
@@ -198,7 +202,7 @@ it("reads forbidden peer files once across variants with the same basename rules
 })
 
 it("pairs stock dependencies with direct extended targets across all steps in either order, once per root and only within one fixture", () => {
-  const resolve = vi.spyOn(isolation, "resolveTransitiveRegistryGraph")
+  const resolve = vi.spyOn(registryScan, "resolveTransitiveRegistryGraph")
   const available = [
     { name: "stock-first", installSteps: [["host"], ["extension"], ["host"]] },
     { name: "extension-first", installSteps: [["extension"], ["host"]] },
@@ -382,10 +386,10 @@ it("keeps ordinary Grid-only checks for both Patterns install orders", () => {
 })
 
 it("detects one extra resolution of a selected or unrelated root (CLI1, CLI2)", () => {
-  const resolve = vi.spyOn(isolation, "resolveTransitiveRegistryGraph")
+  const resolve = vi.spyOn(registryScan, "resolveTransitiveRegistryGraph")
   const check = () =>
     checkPlanning(
-      resolve.mock.calls.map(([root]) => root),
+      resolvedRoots(resolve.mock.calls),
       new Set(["faceted-filter"]),
     )
   for (const [extra, id] of [
@@ -395,7 +399,7 @@ it("detects one extra resolution of a selected or unrelated root (CLI1, CLI2)", 
     resolve.mockClear()
     plan("--fixture", variants[0])
     check()
-    isolation.resolveTransitiveRegistryGraph(extra, new Map())
+    registryScan.resolveTransitiveRegistryGraph(extra, new Map())
     expect(check).toThrow(id)
   }
 })
@@ -456,7 +460,7 @@ it("compares the pre-install inventory for styles without parsing unrelated sour
 
 it("uses the supplied inventory for each destination check, including failures (CLI3–CLI5)", async () => {
   const fixtures = plan(...variants.map((name) => "--fixture=" + name))
-  const resolve = vi.spyOn(isolation, "resolveTransitiveRegistryGraph")
+  const resolve = vi.spyOn(registryScan, "resolveTransitiveRegistryGraph")
   const walk = vi.spyOn(fs, "readdirSync")
   const read = vi.spyOn(fs, "readFileSync")
   const spawn = vi.spyOn(childProcess, "spawn")
@@ -478,10 +482,10 @@ it("uses the supplied inventory for each destination check, including failures (
     )
     check()
   }
-  isolation.resolveTransitiveRegistryGraph("faceted-filter", new Map())
+  registryScan.resolveTransitiveRegistryGraph("faceted-filter", new Map())
   expect(check).toThrow("CLI3")
   resolve.mockClear()
-  walkFiles("scripts/quality")
+  registryScan.walkFiles("scripts/quality")
   expect(check).toThrow("CLI4 walk")
   walk.mockClear()
   fs.readFileSync("registry.json")

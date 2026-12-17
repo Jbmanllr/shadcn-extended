@@ -16,13 +16,15 @@ import {
 } from "../../../../scripts/check-registry-invariants.mjs"
 import {
   ALL_CAPABILITY_ISOLATION_RULES,
-  resolveTransitiveRegistryGraph,
   TIER1_CAPABILITY_ISOLATION_RULES,
   validateCapabilityIsolation,
 } from "../../../../scripts/lib/capability-isolation.mjs"
 import { validateManifestCssMirrorSync } from "../../../../scripts/lib/governance-invariants.mjs"
 import { renderRootLlmsTxt } from "../../../../scripts/lib/llms-catalog.mjs"
-import { ROOT_DIR } from "../../../../scripts/lib/registry-scan.mjs"
+import {
+  resolveTransitiveRegistryGraph,
+  ROOT_DIR,
+} from "../../../../scripts/lib/registry-scan.mjs"
 
 const ADAPTIVE_OVERLAY_CSS_REL =
   "registry/shadcn/styles/adaptive-overlay-css.manifest.json"

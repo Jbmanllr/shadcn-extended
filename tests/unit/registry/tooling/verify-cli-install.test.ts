@@ -19,14 +19,12 @@ import * as DateTimeHelpersPublicExports from "@internationalized/date"
 
 import { withTempDir } from "../../../setup/registry-test-helpers"
 import { assembleRegistryObject } from "../../../../scripts/build-registry.mjs"
-import {
-  loadBuiltRegistryItemsMap,
-  validateCapabilityIsolation,
-} from "../../../../scripts/lib/capability-isolation.mjs"
+import { validateCapabilityIsolation } from "../../../../scripts/lib/capability-isolation.mjs"
 import { serializeManifestCssTree } from "../../../../scripts/lib/css-syntax.mjs"
 import {
   ROOT_DIR,
   extractImportSpecifiers,
+  loadBuiltRegistryItemsMap,
 } from "../../../../scripts/lib/registry-scan.mjs"
 import {
   buildActionBarSmokeSource,
