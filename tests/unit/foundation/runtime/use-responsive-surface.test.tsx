@@ -13,6 +13,8 @@ import {
 } from "@/hooks/use-input-capability"
 import {
   ResponsiveDefaultResponsiveContext,
+  useBreakpoint,
+  useBreakpointTier,
   useCompiledBreakpointValue,
   useResponsiveBreakpointConfig,
   useResponsiveDefaultEdge,
@@ -552,6 +554,95 @@ describe("use-responsive-surface and ResponsiveProvider SSR", () => {
     )
     expect(observed.value).toBe("fallback-base")
     expect(plainHtml).toContain("fallback-base")
+    expect(warnSpy).toHaveBeenCalled()
+  })
+
+  it("resolves useBreakpoint and useBreakpointTier deterministically in SSR across default, custom, and prototype ssrBreakpoint configs", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+    function DefaultTierProbe() {
+      const bp = useBreakpoint()
+      const inherited = useBreakpointTier({ base: 1, lg: 2 })
+      const belowLowest = useBreakpointTier({ lg: 2 })
+      const explicitFalse = useBreakpointTier({ base: 1, md: false })
+      const explicitNull = useBreakpointTier({ base: 1, md: null })
+      const explicitUndefined = useBreakpointTier({ base: 1, md: undefined })
+      return (
+        <output
+          data-bp={bp}
+          data-inherited={String(inherited)}
+          data-below={String(belowLowest)}
+          data-false={String(explicitFalse)}
+          data-null={String(explicitNull)}
+          data-undef={String(explicitUndefined)}
+        />
+      )
+    }
+
+    const defaultHtml = renderToString(<DefaultTierProbe />)
+    expect(defaultHtml).toContain('data-bp="md"')
+    expect(defaultHtml).toContain('data-inherited="base"')
+    expect(defaultHtml).toContain('data-below="null"')
+    expect(defaultHtml).toContain('data-false="md"')
+    expect(defaultHtml).toContain('data-null="md"')
+    expect(defaultHtml).toContain('data-undef="base"')
+
+    // Custom Breakpoints on ResponsiveProvider
+    const customBreakpoints = { xs: "30rem", wide: "80rem" } as const
+    type CustomTier = "base" | keyof typeof customBreakpoints
+
+    function CustomTierProbe() {
+      const bp = useBreakpoint<CustomTier>()
+      const active = useBreakpointTier<CustomTier>({
+        base: "compact",
+        wide: "expanded",
+      })
+      const desktopOnly = useBreakpointTier<CustomTier>({ wide: true })
+      return (
+        <output
+          data-bp={bp}
+          data-active={String(active)}
+          data-desktop={String(desktopOnly)}
+        />
+      )
+    }
+
+    const customXsHtml = renderToString(
+      <ResponsiveProvider
+        breakpoints={customBreakpoints}
+        defaultResponsive="wide"
+        ssrBreakpoint="xs"
+      >
+        <CustomTierProbe />
+      </ResponsiveProvider>,
+    )
+    expect(customXsHtml).toContain('data-bp="xs"')
+    expect(customXsHtml).toContain('data-active="base"')
+    expect(customXsHtml).toContain('data-desktop="null"')
+
+    const customWideHtml = renderToString(
+      <ResponsiveProvider
+        breakpoints={customBreakpoints}
+        defaultResponsive="wide"
+        ssrBreakpoint="wide"
+      >
+        <CustomTierProbe />
+      </ResponsiveProvider>,
+    )
+    expect(customWideHtml).toContain('data-bp="wide"')
+    expect(customWideHtml).toContain('data-active="wide"')
+    expect(customWideHtml).toContain('data-desktop="wide"')
+
+    // Prototype ssrBreakpoint="constructor" falls back cleanly to "base" / null
+    const protoHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint={"constructor" as unknown as "md"}>
+        <DefaultTierProbe />
+      </ResponsiveProvider>,
+    )
+    expect(protoHtml).toContain('data-bp="base"')
+    expect(protoHtml).toContain('data-inherited="base"')
+    expect(protoHtml).toContain('data-below="null"')
+    expect(protoHtml).toContain('data-false="base"')
     expect(warnSpy).toHaveBeenCalled()
   })
 

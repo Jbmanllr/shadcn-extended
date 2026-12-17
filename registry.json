@@ -557,7 +557,7 @@
       "name": "use-responsive-surface",
       "type": "registry:hook",
       "title": "useResponsiveSurface & ResponsiveProvider",
-      "description": "SSR-safe Breakpoint resolution hooks (useResponsiveSurface, useBreakpointValue) subscribing strictly to minimal transition media queries, paired with the optional ResponsiveProvider subtree override component.",
+      "description": "SSR-safe Breakpoint resolution hooks (useResponsiveSurface, useBreakpoint, useBreakpointTier, useBreakpointValue) subscribing strictly to minimal transition media queries, paired with the optional ResponsiveProvider subtree override component.",
       "dependencies": [],
       "registryDependencies": [
         "Jbmanllr/shadcn-extended/responsive-config",
@@ -580,7 +580,7 @@
         "responsive",
         "hooks"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `useResponsiveSurface(input, nativeSurface)`, `useBreakpointValue(map)`, and optional `ResponsiveProvider` (read via React 19 `use()`, zero root Provider required by default).",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `useResponsiveSurface(input, nativeSurface)`, `useBreakpoint()`, `useBreakpointTier(map)`, `useBreakpointValue(map)`, `useCompiledBreakpointValue(compiled, options)`, and optional `ResponsiveProvider` (read via React 19 `use()`, zero root Provider required by default).",
       "meta": {
         "base": "base",
         "tier": 1
@@ -2610,6 +2610,7 @@
         "Jbmanllr/shadcn-extended/react-utils",
         "Jbmanllr/shadcn-extended/responsive-config",
         "Jbmanllr/shadcn-extended/responsive-engine",
+        "Jbmanllr/shadcn-extended/runtime-primitives",
         "Jbmanllr/shadcn-extended/media-query-store",
         "Jbmanllr/shadcn-extended/use-responsive-surface",
         "Jbmanllr/shadcn-extended/use-scroll-state",

@@ -1,4 +1,3 @@
-import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
 import {
   Drawer,
   DrawerTrigger,
@@ -1297,29 +1296,27 @@ describe("NavigationMenu overflow measurement with Adaptive", () => {
               triggerLabel="More links"
               triggerIcon="More"
               triggerWidth={64}
-              overflow={({ trigger, dropdown, items }) => (
-                <Adaptive.Surface
-                  overlay={overlay}
-                  fallback={dropdown}
-                  drawer={
-                    <Drawer {...drawer.root}>
-                      <DrawerTrigger render={trigger} />
-                      <DrawerContent {...drawer.content}>
-                        <DrawerHeader>
-                          <DrawerTitle>All links</DrawerTitle>
-                        </DrawerHeader>
-                        <NavList
-                          role="navigation"
-                          aria-label="More destinations"
-                          {...drawer.list}
-                        >
-                          {items}
-                        </NavList>
-                      </DrawerContent>
-                    </Drawer>
-                  }
-                />
-              )}
+              overflow={({ trigger, dropdown, items }) =>
+                overlay.surface === "drawer" ? (
+                  <Drawer {...drawer.root}>
+                    <DrawerTrigger render={trigger} />
+                    <DrawerContent {...drawer.content}>
+                      <DrawerHeader>
+                        <DrawerTitle>All links</DrawerTitle>
+                      </DrawerHeader>
+                      <NavList
+                        role="navigation"
+                        aria-label="More destinations"
+                        {...drawer.list}
+                      >
+                        {items}
+                      </NavList>
+                    </DrawerContent>
+                  </Drawer>
+                ) : (
+                  dropdown
+                )
+              }
             >
               <AdaptableLink href="#home">Home</AdaptableLink>
               <AdaptableSection value="products" title="Products">

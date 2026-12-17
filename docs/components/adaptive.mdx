@@ -193,32 +193,6 @@ export function ProfileEditor({ available }: { available: boolean }) {
 }
 ```
 
-### Use the controller’s Surface for an overflow panel
-
-When `useAdaptiveOverlay` already chooses between a Drawer and a dropdown, use `Adaptive.Surface` in the list’s `overflow` callback. Set the policy once on the controller, for example `useAdaptiveOverlay({ nativeSurface: "dropdown", responsive: "md" })`. Pass the same controller as `overlay` to both the list and `Adaptive.Surface`.
-
-```tsx
-"use client"
-
-import type { ReactElement } from "react"
-import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
-import type { UseAdaptiveOverlayResult } from "@/hooks/use-adaptive-overlay"
-
-export function overflowPanel(
-  overlay: UseAdaptiveOverlayResult<"dropdown">,
-  drawer: ReactElement,
-  dropdown: ReactElement,
-) {
-  return (
-    <Adaptive.Surface overlay={overlay} drawer={drawer} fallback={dropdown} />
-  )
-}
-```
-
-Both panels must be React elements. `Adaptive.Surface` renders `drawer` when `overlay.surface` is `"drawer"` and `fallback` otherwise. The controller handles focus transfer before the old panel leaves. Moving links in or out of overflow adds no Breakpoint subscriptions. See the [complete Breadcrumb example](/recipes/browse-ancestors) for the trigger, panel and link bindings.
-
-In Studio, try [Browse overflow links](/playgrounds/adaptive?preset=navigation-menu-overflow) or [Reveal parent folders](/playgrounds/adaptive?preset=breadcrumb-overflow). Change **List width** to decide how much room the row gets. Change the preview viewport to select the overflow Surface by Breakpoint. To switch the entire navigation tree together, use [Browse a product site](/recipes/browse-site).
-
 ### Stock Selection (`useAdaptiveSelection`)
 
 Pair `<Adaptive>` with `useAdaptiveSelection()` to keep stock `Accordion` and `Tabs` in sync across **Breakpoints**:

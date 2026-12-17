@@ -1,9 +1,9 @@
 "use client"
 
-import type { ReactElement, ReactNode } from "react"
+import type { ReactNode } from "react"
 
 import {
-  useBreakpointValue,
+  useBreakpointTier,
   type Breakpoint,
 } from "@/hooks/use-responsive-surface"
 
@@ -48,38 +48,12 @@ export function Adaptive<TBreakpoint extends string = Breakpoint>(
 ): ReactNode {
   const { overlay, ...branchProps } = props
   const branchRecord = branchProps as Readonly<Record<string, ReactNode>>
-
-  const tierKeyMap: Record<string, string> = {}
-  for (const key of Object.keys(branchRecord)) {
-    if (branchRecord[key] !== undefined) {
-      tierKeyMap[key] = key
-    }
-  }
-
-  const resolvedTier =
-    useBreakpointValue<string, TBreakpoint>(
-      tierKeyMap as Partial<Record<NoInfer<TBreakpoint>, string>>,
-    ) ?? null
+  const resolvedTier = useBreakpointTier<TBreakpoint>(branchRecord)
 
   if (overlay) {
     return overlay.renderBranch(resolvedTier, branchRecord)
   }
-  return resolvedTier !== null ? (branchRecord[resolvedTier] ?? null) : null
-}
-
-/**
- * Choose a live panel from the Surface the controller already committed.
- * The controller handles withdrawal before changing surface. No new
- * Breakpoint resolution or branch registration is needed as items move.
- */
-Adaptive.Surface = function Surface({
-  overlay,
-  drawer,
-  fallback,
-}: {
-  readonly overlay: { readonly surface: string }
-  readonly drawer: ReactElement
-  readonly fallback: ReactElement
-}) {
-  return overlay.surface === "drawer" ? drawer : fallback
+  return resolvedTier !== null && Object.hasOwn(branchRecord, resolvedTier)
+    ? (branchRecord[resolvedTier] ?? null)
+    : null
 }

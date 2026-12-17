@@ -3,7 +3,6 @@ import {
   type Breakpoint,
   type NamedBreakpoint,
 } from "@/lib/responsive-config"
-import type { CompiledBreakpointTable } from "@/lib/responsive-engine"
 
 const named = Object.keys(responsiveBreakpoints).filter(
   (tier): tier is NamedBreakpoint => Object.hasOwn(responsiveBreakpoints, tier),
@@ -19,11 +18,6 @@ export function mapBreakpoints<T>(
       BREAKPOINTS.map((tier, index) => [tier, value(tier, index)]),
     ),
   ) as Readonly<Record<Breakpoint, T>>
-}
-
-export const BREAKPOINT_TABLE: CompiledBreakpointTable<Breakpoint> = {
-  table: mapBreakpoints((tier) => tier),
-  transitions: named,
 }
 
 // Labels and host estimates assume a 16px rem. Live previews use media queries.

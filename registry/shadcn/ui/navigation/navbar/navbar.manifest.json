@@ -12,6 +12,7 @@
     "Jbmanllr/shadcn-extended/react-utils",
     "Jbmanllr/shadcn-extended/responsive-config",
     "Jbmanllr/shadcn-extended/responsive-engine",
+    "Jbmanllr/shadcn-extended/runtime-primitives",
     "Jbmanllr/shadcn-extended/media-query-store",
     "Jbmanllr/shadcn-extended/use-responsive-surface",
     "Jbmanllr/shadcn-extended/use-scroll-state",

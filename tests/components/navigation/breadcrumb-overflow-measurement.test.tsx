@@ -1,5 +1,4 @@
 import { BrowseAncestors } from "../../../apps/docs/src/recipes/navigation/browse-ancestors"
-import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
 import { createRef, type ComponentProps, type ReactNode } from "react"
 import { Link, MemoryRouter, useLocation } from "react-router"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -547,25 +546,23 @@ function AdaptiveTrail({
     <Trail
       {...props}
       overlay={overlay}
-      overflow={({ items, trigger, dropdown }) => (
-        <Adaptive.Surface
-          overlay={overlay}
-          fallback={dropdown}
-          drawer={
-            <Drawer {...overlay.root}>
-              <DrawerTrigger render={trigger} />
-              <DrawerContent {...overlay.content}>
-                <DrawerHeader>
-                  <DrawerTitle>Folders</DrawerTitle>
-                </DrawerHeader>
-                <NavList role="navigation" aria-label="Ancestors">
-                  {items}
-                </NavList>
-              </DrawerContent>
-            </Drawer>
-          }
-        />
-      )}
+      overflow={({ items, trigger, dropdown }) =>
+        overlay.surface === "drawer" ? (
+          <Drawer {...overlay.root}>
+            <DrawerTrigger render={trigger} />
+            <DrawerContent {...overlay.content}>
+              <DrawerHeader>
+                <DrawerTitle>Folders</DrawerTitle>
+              </DrawerHeader>
+              <NavList role="navigation" aria-label="Ancestors">
+                {items}
+              </NavList>
+            </DrawerContent>
+          </Drawer>
+        ) : (
+          dropdown
+        )
+      }
     />
   )
 }

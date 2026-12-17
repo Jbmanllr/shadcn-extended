@@ -41,7 +41,7 @@ import {
   useSyncedRenderElementId,
 } from "@/lib/react-utils"
 import type { Breakpoint, EdgeDirection } from "@/lib/responsive-config"
-import { isDevEnvironment, warnDevOnce } from "@/lib/responsive-engine"
+import { isDevEnvironment, warnDevOnce } from "@/lib/runtime-primitives"
 import {
   useBarRuntime,
   type BarActions,

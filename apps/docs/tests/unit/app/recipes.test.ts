@@ -259,7 +259,7 @@ it.each([
         .command.split(" ")
         .slice(4)
       expect(targets.sort()).toEqual(
-        ["adaptive", host, "nav-list", "use-adaptive-overlay"]
+        [host, "nav-list", "use-adaptive-overlay"]
           .sort()
           .map((name) =>
             mode === "url"

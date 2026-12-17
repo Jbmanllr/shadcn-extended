@@ -231,6 +231,44 @@ export function useResponsiveSurface<
 }
 
 /**
+ * Resolves the active Breakpoint for the current viewport via a single
+ * `useSyncExternalStore` subscription across all configured Breakpoints in
+ * `ResponsiveBreakpointConfigContext`, returning `"base"` below the lowest
+ * named Breakpoint and deterministic `ssrBreakpoint` snapshots on the server.
+ */
+export function useBreakpoint<
+  TBreakpoint extends string = Breakpoint,
+>(): TBreakpoint {
+  const breakpointConfig = use(ResponsiveBreakpointConfigContext)
+  const compiled = compileBreakpointTierTable(
+    undefined,
+    breakpointConfig.breakpoints,
+  )
+  return useCompiledBreakpointValue(compiled, {
+    breakpointConfig,
+  }) as TBreakpoint
+}
+
+/**
+ * Resolves a sparse Breakpoint-keyed map to the active winning configured
+ * Breakpoint tier (or `null` below the lowest configured Breakpoint),
+ * subscribing strictly to transition Breakpoints where the winning tier changes.
+ *
+ * Omitted or `undefined` entries inherit from the nearest lower configured
+ * Breakpoint; explicit `null` or `false` entries count as configured tiers so
+ * callers can intentionally stop Resolution Cascade inheritance.
+ */
+export function useBreakpointTier<TBreakpoint extends string = Breakpoint>(
+  map: Readonly<Partial<Record<NoInfer<TBreakpoint>, unknown>>>,
+): TBreakpoint | null {
+  const breakpointConfig = use(ResponsiveBreakpointConfigContext)
+  const compiled = compileBreakpointTierTable(map, breakpointConfig.breakpoints)
+  return useCompiledBreakpointValue(compiled, {
+    breakpointConfig,
+  }) as TBreakpoint | null
+}
+
+/**
  * Resolves a Breakpoint-keyed value map using the shared cached tier-name
  * Resolution Cascade table.
  *
@@ -254,9 +292,7 @@ export function useBreakpointValue<
   TValue,
   TBreakpoint extends string = Breakpoint,
 >(map: BreakpointValueMap<TValue, NoInfer<TBreakpoint>>): TValue | undefined {
-  const breakpointConfig = use(ResponsiveBreakpointConfigContext)
-  const compiled = compileBreakpointTierTable(map, breakpointConfig.breakpoints)
-  const activeTier = useCompiledBreakpointValue(compiled, { breakpointConfig })
+  const activeTier = useBreakpointTier<TBreakpoint>(map)
   if (activeTier === null) {
     return undefined
   }

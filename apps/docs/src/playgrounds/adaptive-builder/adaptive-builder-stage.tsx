@@ -129,13 +129,13 @@ import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 import { useAdaptiveSelection } from "@/hooks/use-adaptive-selection"
 import { useDrilldown } from "@/hooks/use-drilldown"
 import {
-  useBreakpointValue,
-  useCompiledBreakpointValue,
+  useBreakpoint,
+  useBreakpointTier,
 } from "@/hooks/use-responsive-surface"
 import { useStagedValue } from "@/hooks/use-staged-value"
 import { type Breakpoint } from "@/lib/responsive-config"
 import { edgeToDrawerSwipeDirection } from "@/lib/runtime-primitives"
-import { BREAKPOINTS, BREAKPOINT_TABLE } from "../../shared/breakpoints"
+import { BREAKPOINTS } from "../../shared/breakpoints"
 import type { CalendarDate, Time, ZonedDateTime } from "@internationalized/date"
 import {
   BUILDER_CONTENT_BY_ID,
@@ -1291,7 +1291,7 @@ function AdaptiveBuilderInnerStage({ studio }: AdaptiveBuilderInnerStageProps) {
 }
 
 function CompositionStage({ studio }: AdaptiveBuilderInnerStageProps) {
-  const liveBreakpoint = useCompiledBreakpointValue(BREAKPOINT_TABLE)
+  const liveBreakpoint = useBreakpoint()
   const {
     cascade: resolved,
     groups,
@@ -1351,10 +1351,8 @@ function CompositionStage({ studio }: AdaptiveBuilderInnerStageProps) {
   const activeOverlay = controller ? controller.bindOverlay(overlay) : overlay
 
   const openingTier =
-    useBreakpointValue<Breakpoint>(
-      Object.fromEntries(
-        branches.map(({ breakpoint }) => [breakpoint, breakpoint]),
-      ),
+    useBreakpointTier<Breakpoint>(
+      Object.fromEntries(branches.map(({ breakpoint }) => [breakpoint, true])),
     ) ?? "base"
   const [openedAt, setOpenedAt] = useState<Breakpoint | null>(null)
   if (openedAt !== null && (openedAt !== openingTier || syncOverlay))

@@ -35,13 +35,9 @@ import {
 import { Separator } from "@/components/ui/separator"
 import { useInputCapability } from "@/hooks/use-input-capability"
 import {
-  useCompiledBreakpointValue,
+  useBreakpoint,
   useResponsiveSurface,
 } from "@/hooks/use-responsive-surface"
-import type {
-  Breakpoint,
-  CompiledBreakpointTable,
-} from "@/lib/responsive-engine"
 
 import { ExtendedCheckboxDemo } from "../../../registry/shadcn/examples/controls/extended-checkbox-demo"
 import { AdaptiveDemo } from "../../../registry/shadcn/examples/layout/adaptive-demo"
@@ -415,20 +411,8 @@ const ALL_DEMO_REGIONS = SHOWCASE_TIERS.flatMap((tier) =>
   tier.demos.map((demo) => demo.title),
 )
 
-const BREAKPOINT_TABLE: CompiledBreakpointTable<Breakpoint> = {
-  table: {
-    base: "base",
-    sm: "sm",
-    md: "md",
-    lg: "lg",
-    xl: "xl",
-    "2xl": "2xl",
-  },
-  transitions: ["sm", "md", "lg", "xl", "2xl"],
-}
-
 function ShowcaseStatusBar() {
-  const breakpoint = useCompiledBreakpointValue(BREAKPOINT_TABLE)
+  const breakpoint = useBreakpoint()
   const sheetResolved = useResponsiveSurface(undefined, "sheet")
   const inputCapability = useInputCapability()
 

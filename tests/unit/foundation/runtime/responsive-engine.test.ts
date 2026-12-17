@@ -1406,6 +1406,60 @@ describe("areResponsiveInputsEqual, cloneAndFreezeResponsiveInput, and getResolv
     expect(warnSpy).not.toHaveBeenCalled()
   })
 
+  it("compiles and caches an identity all-tiers table when compileBreakpointTierTable omits map", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const first = compileBreakpointTierTable()
+    const second = compileBreakpointTierTable(undefined)
+
+    expect(second).toBe(first)
+    expect(Object.isFrozen(first)).toBe(true)
+    expect(Object.isFrozen(first.table)).toBe(true)
+    expect(Object.isFrozen(first.transitions)).toBe(true)
+    expect(Object.getPrototypeOf(first.table)).toBeNull()
+    expect(first.transitions).toEqual(["sm", "md", "lg", "xl", "2xl"])
+    expect(first.table).toEqual({
+      base: "base",
+      sm: "sm",
+      md: "md",
+      lg: "lg",
+      xl: "xl",
+      "2xl": "2xl",
+    })
+
+    // Never collides with empty-map cache entry ("")
+    const empty = compileBreakpointTierTable({})
+    expect(empty).not.toBe(first)
+    expect(empty.table.base).toBeNull()
+
+    // Explicit false counts as a present tier (does not inherit lower tier)
+    const falseStop = compileBreakpointTierTable({ base: "a", md: false })
+    expect(falseStop.transitions).toEqual(["md"])
+    expect(falseStop.table.base).toBe("base")
+    expect(falseStop.table.sm).toBe("base")
+    expect(falseStop.table.md).toBe("md")
+    expect(falseStop.table.lg).toBe("md")
+
+    // Custom Breakpoints cache independently and support empty Breakpoints
+    const customBreakpoints = Object.freeze({ xs: "30rem", wide: "80rem" })
+    const customFirst = compileBreakpointTierTable(undefined, customBreakpoints)
+    const customSecond = compileBreakpointTierTable(
+      undefined,
+      customBreakpoints,
+    )
+    expect(customSecond).toBe(customFirst)
+    expect(customFirst.transitions).toEqual(["xs", "wide"])
+    expect(customFirst.table).toEqual({
+      base: "base",
+      xs: "xs",
+      wide: "wide",
+    })
+
+    const baseOnly = compileBreakpointTierTable(undefined, Object.freeze({}))
+    expect(baseOnly.transitions).toEqual([])
+    expect(baseOnly.table).toEqual({ base: "base" })
+    expect(warnSpy).not.toHaveBeenCalled()
+  })
+
   it("keeps responsive-config.ts 100% pure RSC-safe with zero client-module imports", () => {
     const configSource = fs.readFileSync(
       path.resolve("registry/core/lib/runtime/responsive-config.ts"),

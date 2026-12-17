@@ -87,7 +87,7 @@ Try the [parent folders recipe](/recipes/browse-ancestors). It limits the trail 
 
 [Resize the trail in Studio](/playgrounds/adaptive?preset=breadcrumb-overflow). Increase **List width** until API returns to the row. The preview toolbar changes the viewport independently. Choose Dropdown Menu at `base` and inherit it at wider Breakpoints for a standalone install. Choose Drawer at any Breakpoint to include the adaptive panel.
 
-The recipe adds `adaptive`, `use-adaptive-overlay` and `nav-list` to the standalone install. `nav-list` brings in the stock Drawer. Keep the controller above the list and pass the supplied `items` directly to a named flat `NavList`. Each link keeps its renderer, destination and focus key. A normal activation closes the panel. Modified and cancelled clicks leave it open.
+The recipe adds `use-adaptive-overlay` and `nav-list` to the standalone install. `nav-list` brings in the stock Drawer. Keep the controller above the list, render the Drawer when `overlay.surface === "drawer"` inside `overflow` (returning the bound `dropdown` otherwise), and pass the supplied `items` directly to a named flat `NavList`. Each link keeps its renderer, destination and focus key. A normal activation closes the panel. Modified and cancelled clicks leave it open.
 
 ## Accessibility & Keyboard Interactions
 

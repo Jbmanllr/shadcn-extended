@@ -1,7 +1,6 @@
 "use client"
 
 import { useSyncExternalStore, type ReactNode } from "react"
-import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
 import {
   Drawer,
   DrawerContent,
@@ -49,33 +48,31 @@ export function BrowseOverflow({
       navigation={navigation}
       maxWidth={maxWidth}
       data-surface={overlay.surface}
-      overflow={({ dropdown, trigger, items }) => (
-        <Adaptive.Surface
-          overlay={overlay}
-          fallback={dropdown}
-          drawer={
-            <Drawer
-              {...drawer.root}
-              swipeDirection={overlay.drawerSwipeDirection}
-            >
-              <DrawerTrigger render={trigger} />
-              <DrawerContent {...drawer.content}>
-                <DrawerHeader>
-                  <DrawerTitle>More destinations</DrawerTitle>
-                </DrawerHeader>
-                <NavList
-                  role="navigation"
-                  aria-label="Other links"
-                  className="min-h-0 overflow-auto p-3"
-                  {...drawer.list}
-                >
-                  {items}
-                </NavList>
-              </DrawerContent>
-            </Drawer>
-          }
-        />
-      )}
+      overflow={({ dropdown, trigger, items }) =>
+        overlay.surface === "drawer" ? (
+          <Drawer
+            {...drawer.root}
+            swipeDirection={overlay.drawerSwipeDirection}
+          >
+            <DrawerTrigger render={trigger} />
+            <DrawerContent {...drawer.content}>
+              <DrawerHeader>
+                <DrawerTitle>More destinations</DrawerTitle>
+              </DrawerHeader>
+              <NavList
+                role="navigation"
+                aria-label="Other links"
+                className="min-h-0 overflow-auto p-3"
+                {...drawer.list}
+              >
+                {items}
+              </NavList>
+            </DrawerContent>
+          </Drawer>
+        ) : (
+          dropdown
+        )
+      }
     >
       {children}
     </SiteMenu>

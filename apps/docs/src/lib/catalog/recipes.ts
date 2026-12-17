@@ -287,10 +287,9 @@ export const recipes: readonly Recipe[] = [
       "Keep Settings visible and open the hidden folders in a dropdown or Drawer.",
     instructions:
       "Open Show project ancestors and focus Atlas. Narrow the preview below md to keep Atlas focused in a Drawer. Escape returns to the ellipsis. Set maxWidth to 100% to let the trail grow with its container. In Studio, change List width to reveal folders without changing the viewport.",
-    related: ["breadcrumb-overflow-list", "breadcrumb", "nav-list", "adaptive"],
+    related: ["breadcrumb-overflow-list", "breadcrumb", "nav-list"],
     keywords: "breadcrumb overflow hidden ancestors width dropdown Drawer",
     dependencies: [
-      "adaptive",
       "breadcrumb",
       "breadcrumb-overflow-list",
       "drawer",
@@ -309,15 +308,9 @@ export const recipes: readonly Recipe[] = [
       "Keep Home in the bar and open the remaining links in a dropdown or Drawer.",
     instructions:
       "Open More links, then Products, and focus SDK. Narrow the preview below md to continue in a Drawer. Set maxWidth to 100% to let the row grow with your header. Use List width in Studio to move Products back into the bar.",
-    related: [
-      "navigation-menu-overflow-list",
-      "navigation-menu",
-      "nav-list",
-      "adaptive",
-    ],
+    related: ["navigation-menu-overflow-list", "navigation-menu", "nav-list"],
     keywords: "navigation overflow links sections width dropdown Drawer",
     dependencies: [
-      "adaptive",
       "navigation-menu",
       "navigation-menu-overflow-list",
       "drawer",

@@ -1,10 +1,14 @@
 import { renderToString } from "react-dom/server"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
 import { ByInput } from "@/components/ui/shadcn-extended/by-input"
 import { ResponsiveProvider } from "@/components/ui/shadcn-extended/responsive-provider"
-import { useBreakpointValue } from "@/hooks/use-responsive-surface"
+import {
+  useBreakpoint,
+  useBreakpointTier,
+  useBreakpointValue,
+} from "@/hooks/use-responsive-surface"
 
 describe("Brick 1 SSR semantics (<Adaptive>, <ByInput>, useBreakpointValue)", () => {
   it("renders deterministic SSR snapshots with zero wrapper DOM elements, undefined inheritance, explicit null hiding, and below-lowest empty render", () => {
@@ -38,6 +42,28 @@ describe("Brick 1 SSR semantics (<Adaptive>, <ByInput>, useBreakpointValue)", ()
         </ResponsiveProvider>,
       ),
     ).toBe("<span>Mobile Banner</span>")
+
+    // Explicit false counts as a configured tier (renders empty without inheriting lower tier)
+    expect(
+      renderToString(
+        <ResponsiveProvider ssrBreakpoint="base">
+          <Adaptive base={false} md={<span>hi</span>} />
+        </ResponsiveProvider>,
+      ),
+    ).toBe("")
+    expect(renderToString(<Adaptive base={false} md={<span>hi</span>} />)).toBe(
+      "<span>hi</span>",
+    )
+    expect(renderToString(<Adaptive base={<span>A</span>} md={false} />)).toBe(
+      "",
+    )
+    expect(
+      renderToString(
+        <ResponsiveProvider ssrBreakpoint="base">
+          <Adaptive base={<span>A</span>} md={false} />
+        </ResponsiveProvider>,
+      ),
+    ).toBe("<span>A</span>")
 
     // Below lowest configured tier renders empty (never falls back to Drawer)
     expect(
@@ -119,6 +145,73 @@ describe("Brick 1 SSR semantics (<Adaptive>, <ByInput>, useBreakpointValue)", ()
     expect(wideHtml).toContain('data-hint="desktop-hint"')
   })
 
+  it("resolves useBreakpoint and useBreakpointTier across default, custom, and prototype ssrBreakpoint values", () => {
+    const customBreakpoints = { xs: "30rem", wide: "80rem" } as const
+    type CustomTier = "base" | keyof typeof customBreakpoints
+
+    function TierProbe() {
+      const bp = useBreakpoint()
+      const tier = useBreakpointTier({ base: true, lg: true })
+      const highTier = useBreakpointTier({ lg: true })
+      return (
+        <output
+          data-bp={bp}
+          data-tier={String(tier)}
+          data-high={String(highTier)}
+        />
+      )
+    }
+
+    const defaultHtml = renderToString(<TierProbe />)
+    expect(defaultHtml).toContain('data-bp="md"')
+    expect(defaultHtml).toContain('data-tier="base"')
+    expect(defaultHtml).toContain('data-high="null"')
+
+    function CustomProbe() {
+      const bp = useBreakpoint<CustomTier>()
+      const tier = useBreakpointTier<CustomTier>({ xs: true, wide: true })
+      return <output data-bp={bp} data-tier={String(tier)} />
+    }
+
+    const customHtml = renderToString(
+      <ResponsiveProvider
+        breakpoints={customBreakpoints}
+        defaultResponsive="wide"
+        ssrBreakpoint="xs"
+      >
+        <CustomProbe />
+      </ResponsiveProvider>,
+    )
+    expect(customHtml).toContain('data-bp="xs"')
+    expect(customHtml).toContain('data-tier="xs"')
+
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    try {
+      const protoHtml = renderToString(
+        <ResponsiveProvider ssrBreakpoint={"valueOf" as unknown as "md"}>
+          <TierProbe />
+        </ResponsiveProvider>,
+      )
+      expect(protoHtml).toContain('data-bp="base"')
+      expect(protoHtml).toContain('data-tier="base"')
+      expect(protoHtml).toContain('data-high="null"')
+
+      const customProtoHtml = renderToString(
+        <ResponsiveProvider
+          breakpoints={customBreakpoints}
+          defaultResponsive="wide"
+          ssrBreakpoint={"toString" as unknown as CustomTier}
+        >
+          <CustomProbe />
+        </ResponsiveProvider>,
+      )
+      expect(customProtoHtml).toContain('data-bp="base"')
+      expect(customProtoHtml).toContain('data-tier="null"')
+    } finally {
+      warnSpy.mockRestore()
+    }
+  })
+
   it("composes <Adaptive> and <ByInput> orthogonally across Breakpoint and Input Capability axes in SSR", () => {
     function TwoAxisLayout() {
       return (
@@ -178,27 +271,6 @@ describe("Brick 1 SSR semantics (<Adaptive>, <ByInput>, useBreakpointValue)", ()
         md={<span>B</span>}
       />
     )
-    const validSurface = (
-      <Adaptive.Surface
-        overlay={{ surface: "dropdown" }}
-        drawer={<span>Drawer</span>}
-        fallback={<span>Menu</span>}
-      />
-    )
-    void (
-      <Adaptive.Surface
-        // @ts-expect-error Surface requires the controller's committed Surface
-        overlay={{}}
-        drawer={<span />}
-        fallback={<span />}
-      />
-    )
-    void (
-      (
-        // @ts-expect-error Surface requires a live fallback when the Drawer is inactive
-        <Adaptive.Surface overlay={{ surface: "drawer" }} drawer={<span />} />
-      )
-    )
     const validByInput = <ByInput fine={<span>F</span>} coarse={null} />
 
     void (
@@ -226,12 +298,9 @@ describe("Brick 1 SSR semantics (<Adaptive>, <ByInput>, useBreakpointValue)", ()
       <ResponsiveProvider ssrBreakpoint="base" inputCapability="fine">
         {validAdaptive}
         {validAdaptiveWithOverlay}
-        {validSurface}
         {validByInput}
       </ResponsiveProvider>,
     )
-    expect(markup).toBe(
-      "<span>A</span><span>A</span><span>Menu</span><span>F</span>",
-    )
+    expect(markup).toBe("<span>A</span><span>A</span><span>F</span>")
   })
 })

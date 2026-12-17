@@ -789,7 +789,6 @@ it("retains both panels in the opt-in breadcrumb recipe without Base UI Navigati
   expect(retainedPaths(bundle, BASE_UI_DRAWER_RE).length).toBeGreaterThan(0)
   for (const name of [
     "breadcrumb-overflow-list",
-    "adaptive",
     "use-adaptive-overlay",
     "nav-list",
   ]) {
@@ -804,7 +803,7 @@ it("retains both panels in the opt-in breadcrumb recipe without Base UI Navigati
   expect(
     retainedPaths(
       bundle,
-      /\/(?:use-breadcrumb-collapse|sheet|adaptive-handle)(?:\/|\.tsx?$)/,
+      /\/(?:adaptive|use-breadcrumb-collapse|sheet|adaptive-handle)(?:\/|\.tsx?$)/,
     ),
   ).toEqual([])
 })
@@ -823,7 +822,6 @@ it("retains the opt-in Navigation Overflow recipe without Breadcrumb, Sheet or t
   for (const name of [
     "navigation-menu-overflow-list",
     "nav-list",
-    "adaptive",
     "use-adaptive-overlay",
     "drilldown",
   ])
@@ -833,7 +831,7 @@ it("retains the opt-in Navigation Overflow recipe without Breadcrumb, Sheet or t
   expect(
     retainedPaths(
       bundle,
-      /\/(?:breadcrumb|breadcrumb-overflow-list|use-breadcrumb-collapse|sheet|adaptive-handle)(?:\/|\.tsx?$)/,
+      /\/(?:adaptive|breadcrumb|breadcrumb-overflow-list|use-breadcrumb-collapse|sheet|adaptive-handle)(?:\/|\.tsx?$)/,
     ),
   ).toEqual([])
 })
