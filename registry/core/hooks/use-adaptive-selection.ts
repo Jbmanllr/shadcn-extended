@@ -186,6 +186,24 @@ function pickPrimaryFromAccordionChange<T extends AdaptiveSelectionValue>(
   return nextValues[nextValues.length - 1] ?? null
 }
 
+function reconcileAccordionValues<T extends AdaptiveSelectionValue>(
+  current: readonly T[],
+  nextSingle: T | null,
+  multiPolicy: AdaptiveSelectionMultiPolicy,
+  clearOnNull: boolean,
+): T[] | null {
+  if (nextSingle === null) {
+    return clearOnNull && current.length > 0 ? [] : null
+  }
+  if (multiPolicy === "preserve-on-return") {
+    return current.includes(nextSingle) ? null : [...current, nextSingle]
+  }
+  if (current.length !== 1 || !Object.is(current[0], nextSingle)) {
+    return [nextSingle]
+  }
+  return null
+}
+
 function resolveInitialSingleValue<T extends AdaptiveSelectionValue>(options: {
   readonly value?: T | null | undefined
   readonly defaultValue?: T | null | undefined
@@ -289,19 +307,14 @@ export function useAdaptiveSelection<
   >(isControlled ? rawControlled : undefined)
   if (isControlled && !Object.is(prevControlledValue, rawControlled)) {
     setPrevControlledValue(rawControlled)
-    if (rawControlled === null) {
-      if (emptyPolicy === "allow-null" && accordionValuesState.length > 0) {
-        setAccordionValuesState([])
-      }
-    } else if (multiPolicy === "preserve-on-return") {
-      if (!accordionValuesState.includes(rawControlled)) {
-        setAccordionValuesState([...accordionValuesState, rawControlled])
-      }
-    } else if (
-      accordionValuesState.length !== 1 ||
-      !Object.is(accordionValuesState[0], rawControlled)
-    ) {
-      setAccordionValuesState([rawControlled])
+    const nextAccordion = reconcileAccordionValues(
+      accordionValuesState,
+      rawControlled,
+      multiPolicy,
+      emptyPolicy === "allow-null",
+    )
+    if (nextAccordion !== null) {
+      setAccordionValuesState(nextAccordion)
     }
   }
 
@@ -354,19 +367,14 @@ export function useAdaptiveSelection<
           setAccordionValuesState(normalized)
         }
       } else if (!latest.isControlled) {
-        if (reconciled === null) {
-          if (latest.accordionValues.length > 0) {
-            setAccordionValuesState([])
-          }
-        } else if (latest.multiPolicy === "preserve-on-return") {
-          if (!latest.accordionValues.includes(reconciled)) {
-            setAccordionValuesState([...latest.accordionValues, reconciled])
-          }
-        } else if (
-          latest.accordionValues.length !== 1 ||
-          !Object.is(latest.accordionValues[0], reconciled)
-        ) {
-          setAccordionValuesState([reconciled])
+        const nextAccordion = reconcileAccordionValues(
+          latest.accordionValues,
+          reconciled,
+          latest.multiPolicy,
+          true,
+        )
+        if (nextAccordion !== null) {
+          setAccordionValuesState(nextAccordion)
         }
       }
 

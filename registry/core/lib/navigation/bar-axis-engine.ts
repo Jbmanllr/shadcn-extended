@@ -12,13 +12,15 @@ import {
 import {
   compileBreakpointCascade,
   createBreakpointConfigCache,
-  isDevEnvironment,
-  isEdgeDirection,
-  warnDevOnce,
   warnUnknownResponsiveConfig,
   type CompiledBreakpointTable,
   type ResponsiveDiagnosticConfig,
 } from "@/lib/responsive-engine"
+import {
+  isDevEnvironment,
+  isEdgeDirection,
+  warnDevOnce,
+} from "@/lib/runtime-primitives"
 import type { ScrollDirection } from "@/lib/scroll-state-store"
 
 export type { BarOrientation, BarPopupSide }

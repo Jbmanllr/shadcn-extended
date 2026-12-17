@@ -18,7 +18,7 @@ Each interactive entry has one location at a time. Mounting a hidden second tree
 
 The default `DropdownMenu` has a submenu for each top-level section and labelled groups for deeper sections. The standalone installation and [bundle](../../tests/unit/registry/menu-treeshaking.test.ts) exclude Drawer, Drilldown and Adaptive, even with sections. Import `NavLink` and `NavSection` from [`nav-entries`](../components/nav-entries.mdx) for this composition.
 
-Following [ADR-0019](./0019-composable-adaptive-unification-and-wrapper-retirement.md), customize the trigger independently or compose the overflow panel with `Adaptive.Surface`. The optional `overflow` callback receives `{ dropdown, trigger, items }`. For a Drawer, import the entries from `nav-list` so they also render inside `NavList`. Both presentations share one Overlay Session.
+Following [ADR-0019](./0019-composable-adaptive-unification-and-wrapper-retirement.md), customize the trigger independently or branch on `overlay.surface` inside the `overflow` callback. The optional `overflow` callback receives `{ dropdown, trigger, items }`. For a Drawer, import the entries from `nav-list` so they also render inside `NavList`. Both presentations share one Overlay Session.
 
 ## Coordinating the root and the list
 

@@ -15,8 +15,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
 import { useInputCapability } from "@/hooks/use-input-capability"
-import { useCompiledBreakpointValue } from "@/hooks/use-responsive-surface"
-import { BREAKPOINT_TABLE } from "../../shared/breakpoints"
+import { useBreakpoint } from "@/hooks/use-responsive-surface"
 
 import { OptionGroup, type OptionGroupItem } from "../option-group"
 import {
@@ -54,7 +53,7 @@ export function TimePickersPlayground({
   backLabel = "Back to Showcase",
   asMain = true,
 }: TimePickersPlaygroundProps) {
-  const breakpoint = useCompiledBreakpointValue(BREAKPOINT_TABLE)
+  const breakpoint = useBreakpoint()
   const inputCapability = useInputCapability()
   const [oskChoice, setOskChoice] = useState<VirtualKeyboardInsetChoice>("0")
   const oskInsetPx = parseInsetPx(oskChoice)

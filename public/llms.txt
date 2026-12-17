@@ -56,7 +56,7 @@
 - [Navbar](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/navbar.mdx): Unified 4-edge responsive navigation bar (top, bottom, left, right) with 6 presets, effective-edge TypeScript narrowing, Breakpoint x Scroll x Threshold x Direction x Scroll Landmark axis resolution, iOS 26 minimizable bottom pills, toggleable disclosure with detached cross-bar createNavbarHandle(), 4-edge dual-scope NavbarAccessory, virtual-keyboard handling (use-virtual-keyboard), double-layer opacity-only backdrop, Bar Item Display, static landmark deduplication, 2D Nav Indicator, Safari 26 post-transition hiding, and Retraction Lock coordination. (`navbar`)
 - [Scroll Progress](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/scroll-progress.mdx): Composable zero-re-render scroll progress primitives built on use-scroll-state with 4-edge linear bars (top, bottom, left, right), clockwise SVG rings, multi-segment stepped tracks, and live tabular percentage readouts. (`scroll-progress`)
 
-## Tier 1 Registry Catalog (55 Items)
+## Tier 1 Registry Catalog (56 Items)
 
 ### Public UI Components (`registry:ui`)
 
@@ -86,7 +86,7 @@
 - `use-drilldown`: Overlay-agnostic navigation stack controller hook with controlled and uncontrolled view stacks, derived lastPoppedView tracking, cancelable registerBackGuard()/requestBack() back-navigation guards, and structural bindOverlay() Escape/CloseWatcher interception for stock Dialog, Sheet, and Drawer overlays.
 - `use-input-capability`: Three SSR-safe atomic primitive hooks (useInputCapability, useHasCoarsePointer, useHasAnyHover) backed by media-query-store and input-capability-context, orthogonal to Breakpoints.
 - `use-overlay-outside-dismiss`: Opt-in capture-phase outside-press dismissal hook for modal="trap-focus" overlays guarding mixed Dialog(trap-focus) to Drawer(trap-focus) stacks via O(1) nested-dialog checks and O(depth) closest('[data-base-ui-portal]') with zero document.querySelectorAll scans.
-- `use-responsive-surface`: SSR-safe Breakpoint resolution hooks (useResponsiveSurface, useBreakpointValue) subscribing strictly to minimal transition media queries, paired with the optional ResponsiveProvider subtree override component.
+- `use-responsive-surface`: SSR-safe Breakpoint resolution hooks (useResponsiveSurface, useBreakpoint, useBreakpointTier, useBreakpointValue) subscribing strictly to minimal transition media queries, paired with the optional ResponsiveProvider subtree override component.
 - `use-staged-value`: Overlay-agnostic Staged Draft hook for staging draft values inside Dialog, Sheet, and Drawer overlays with commit, discard, reset, custom equality, and structural bindOverlay() lifecycle integration.
 
 ### Opt-in Functional Styles (`registry:style`)
@@ -122,7 +122,8 @@
 - `media-query-store` (`registry:lib`): Client-only singleton matchMedia listener deduplication store with reference-counted subscribe/teardown and zero server-side mutable state.
 - `overflow-list` (`registry:ui`): Internal shared width observation, dropdown links and focus handoff for navigation and breadcrumb lists.
 - `overflow-measurement` (`registry:lib`): Shared width measurement and contiguous range fitting for navigation and breadcrumb rows.
-- `react-utils` (`registry:lib`): Zero-dependency React 19 ref, layout-effect, custom-render DOM ID sync, cancelable event, retained-session, and required-context utility module (mergeRefs, useMergedRefs, useIsomorphicLayoutEffect, getRenderElementId, useSyncedRenderElementId, useRequiredContext, createCancelableChangeDetails, scheduleDoubleAnimationFrame, useValueWhileOpen, RetainedBranch, useSessionProps, useRetainedSession).
+- `react-utils` (`registry:lib`): Zero-dependency React 19 ref, layout-effect, cancelable event, retained-session, and required-context utility module (mergeRefs, useMergedRefs, useIsomorphicLayoutEffect, useRequiredContext, createCancelableChangeDetails, scheduleDoubleAnimationFrame, useValueWhileOpen, RetainedBranch, useSessionProps, useRetainedSession).
+- `render-element-id` (`registry:lib`): Custom Base UI render prop DOM ID synchronization utilities (getRenderElementId, useSyncedRenderElementId) that track mounted DOM id overrides without creating sticky feedback loops.
 - `responsive-config` (`registry:lib`): Zero-dependency, RSC-safe editable configuration file for Tailwind CSS v4 breakpoints, default responsive threshold, default Drawer/Sheet Edge Directions, and SSR Breakpoint / Input Capability defaults.
 - `responsive-engine` (`registry:lib`): Zero-npm-dependency pure TypeScript Breakpoint Resolution Cascade engine, bijective Edge Direction mapper, and editable responsive configuration for shadcn-extended Base UI components.
 - `roving-core` (`registry:lib`): Zero-dependency pure RSC-safe roving focus foundation exporting ActiveOptionStore (with microtask-batched sync), 1D resolveLinearRovingIndex (with pageStep and loop), and cached Intl.Collator NFC createTextTypeaheadMatcher.
@@ -168,7 +169,7 @@
 - `temporal-segments` (`registry:ui`): Internal date and time segments within a stock InputGroup.
 - `time-picker-base` (`registry:ui`): Shared segmented time field, selectable list or grid, and scroll-wheel columns for local times.
 
-## Tier 3 Registry Catalog (9 Items — 90 Registry Items · 28 Public UI Components · 13 Public Hooks · 2 Opt-in Functional Styles · 28 Runnable Demos Total)
+## Tier 3 Registry Catalog (9 Items — 91 Registry Items · 28 Public UI Components · 13 Public Hooks · 2 Opt-in Functional Styles · 28 Runnable Demos Total)
 
 ### Public UI Components (`registry:ui`)
 

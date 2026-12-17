@@ -1,17 +1,21 @@
 // @vitest-environment jsdom
 import {
+  act,
   cloneElement,
   isValidElement,
   type ComponentProps,
   type ReactElement,
   type ReactNode,
 } from "react"
+import { createPortal } from "react-dom"
+import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
+  getRenderElementId,
   useSyncedRenderElementId,
   type SyncedRenderElementIdResult,
-} from "@/lib/react-utils"
+} from "@/lib/render-element-id"
 import { createTestRoot } from "../../../setup/react-client"
 
 afterEach(() => {
@@ -194,5 +198,303 @@ describe("useSyncedRenderElementId", () => {
     expect(captured!.fallbackId).toBe("static-id")
     expect(captured!.syncedId).toBe("static-id")
     expect(captured!.effectiveRender).toBe(staticEl)
+  })
+
+  it("extracts non-empty static ids from element-form render props in getRenderElementId", () => {
+    expect(getRenderElementId(<h4 id="custom-heading">Heading</h4>)).toBe(
+      "custom-heading",
+    )
+    expect(getRenderElementId(<h4 id="">Heading</h4>)).toBeUndefined()
+    expect(getRenderElementId(<h4>Heading</h4>)).toBeUndefined()
+    expect(
+      getRenderElementId((props: object) => <h4 {...props} />),
+    ).toBeUndefined()
+    expect(getRenderElementId(undefined)).toBeUndefined()
+    expect(getRenderElementId("not-an-element")).toBeUndefined()
+  })
+
+  it("resolves fallbackId precedence and composes caller refs cleanly in useSyncedRenderElementId during SSR", () => {
+    const cleanupSpy = vi.fn()
+    const callerRef = vi.fn(() => cleanupSpy)
+    let capturedFromRender: SyncedRenderElementIdResult<HTMLHeadingElement> | null =
+      null
+    let capturedFromIdProp: SyncedRenderElementIdResult<HTMLHeadingElement> | null =
+      null
+    let capturedFromFallback: SyncedRenderElementIdResult<HTMLHeadingElement> | null =
+      null
+
+    const renderWithId = <h4 id="render-id">Heading</h4>
+    const renderWithoutId = <h4>Heading</h4>
+
+    function SyncedIdProbe() {
+      capturedFromRender = useSyncedRenderElementId<HTMLHeadingElement>({
+        render: renderWithId,
+        id: "prop-id",
+        fallbackId: "ctx-id",
+        ref: callerRef,
+      })
+      capturedFromIdProp = useSyncedRenderElementId<HTMLHeadingElement>({
+        render: renderWithoutId,
+        id: "prop-id",
+        fallbackId: "ctx-id",
+      })
+      capturedFromFallback = useSyncedRenderElementId<HTMLHeadingElement>({
+        fallbackId: "ctx-id",
+        ready: false,
+      })
+      return <h4 id={capturedFromRender.fallbackId}>title</h4>
+    }
+
+    const html = renderToString(<SyncedIdProbe />)
+    expect(html).toContain('id="render-id"')
+    expect(capturedFromRender!.fallbackId).toBe("render-id")
+    expect(capturedFromRender!.syncedId).toBe("render-id")
+    expect(capturedFromRender!.effectiveRender).toBe(renderWithId)
+    expect(capturedFromIdProp!.fallbackId).toBe("prop-id")
+    expect(capturedFromIdProp!.syncedId).toBe("prop-id")
+    expect(capturedFromIdProp!.effectiveRender).toBe(renderWithoutId)
+    expect(capturedFromFallback!.fallbackId).toBe("ctx-id")
+    expect(capturedFromFallback!.syncedId).toBe("ctx-id")
+    expect(capturedFromFallback!.effectiveRender).toBeUndefined()
+
+    const detach = capturedFromRender!.ref(document.createElement("h4"))
+    expect(callerRef).toHaveBeenCalledTimes(1)
+    detach()
+    expect(cleanupSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it("tracks live post-mount DOM id attribute mutations, recovers on empty id, and disconnects on unmount", async () => {
+    interface ObserverRecord {
+      readonly target: Node
+      readonly options: MutationObserverInit | undefined
+      readonly trigger: () => void
+      disconnected: boolean
+    }
+    const records: ObserverRecord[] = []
+
+    class FakeMutationObserver {
+      private readonly cb: MutationCallback
+      private record: ObserverRecord | null = null
+
+      constructor(cb: MutationCallback) {
+        this.cb = cb
+      }
+
+      observe(target: Node, options?: MutationObserverInit) {
+        this.record = {
+          target,
+          options,
+          trigger: () => {
+            if (this.record !== null && !this.record.disconnected) {
+              this.cb([], this as unknown as MutationObserver)
+            }
+          },
+          disconnected: false,
+        }
+        records.push(this.record)
+      }
+
+      disconnect() {
+        if (this.record !== null) {
+          this.record.disconnected = true
+        }
+      }
+
+      takeRecords(): MutationRecord[] {
+        return []
+      }
+    }
+
+    const originalWindowObserver = window.MutationObserver
+    vi.stubGlobal("MutationObserver", FakeMutationObserver)
+    Object.defineProperty(window, "MutationObserver", {
+      value: FakeMutationObserver,
+      configurable: true,
+      writable: true,
+    })
+
+    try {
+      const renderFn: HeadingRenderFn = (props) => <h4 {...props}>title</h4>
+      const snapshots: Array<
+        SyncedRenderElementIdResult<HTMLHeadingElement, HeadingRenderFn>
+      > = []
+
+      function MutationProbe() {
+        const result = useSyncedRenderElementId<
+          HTMLHeadingElement,
+          HeadingRenderFn
+        >({
+          id: "fallback-title",
+          render: renderFn,
+        })
+        snapshots.push(result)
+        return result.effectiveRender(
+          { id: result.fallbackId, ref: result.ref },
+          { active: true },
+        )
+      }
+
+      const root = createTestRoot()
+      await root.render(<MutationProbe />)
+
+      const heading = root.container.querySelector("h4")!
+      expect(records).toHaveLength(1)
+      expect(records[0]!.target).toBe(heading)
+      expect(records[0]!.options).toEqual({
+        attributes: true,
+        attributeFilter: ["id"],
+      })
+      expect(snapshots.at(-1)!.syncedId).toBe("fallback-title")
+
+      heading.id = "state-updated-title"
+      act(() => {
+        records[0]!.trigger()
+      })
+      expect(snapshots.at(-1)!.syncedId).toBe("state-updated-title")
+
+      heading.id = ""
+      act(() => {
+        records[0]!.trigger()
+      })
+      expect(snapshots.at(-1)!.syncedId).toBe("fallback-title")
+
+      const snapshotsBeforeUnmount = snapshots.length
+      root.unmount()
+      expect(records[0]!.disconnected).toBe(true)
+
+      heading.id = "after-disconnect"
+      act(() => {
+        records[0]!.trigger()
+      })
+      expect(snapshots).toHaveLength(snapshotsBeforeUnmount)
+    } finally {
+      Object.defineProperty(window, "MutationObserver", {
+        value: originalWindowObserver,
+        configurable: true,
+        writable: true,
+      })
+    }
+  })
+
+  it("prefers the mounted element's ownerDocument.defaultView.MutationObserver in same-origin iframes and disconnects on unmount", async () => {
+    interface ObserverRecord {
+      readonly target: Node
+      readonly options: MutationObserverInit | undefined
+      readonly trigger: () => void
+      disconnected: boolean
+    }
+    const parentRecords: ObserverRecord[] = []
+    const iframeRecords: ObserverRecord[] = []
+
+    function createObserverClass(sink: ObserverRecord[]) {
+      return class RealmMutationObserver {
+        private readonly cb: MutationCallback
+        private record: ObserverRecord | null = null
+
+        constructor(cb: MutationCallback) {
+          this.cb = cb
+        }
+
+        observe(target: Node, options?: MutationObserverInit) {
+          this.record = {
+            target,
+            options,
+            trigger: () => {
+              if (this.record !== null && !this.record.disconnected) {
+                this.cb([], this as unknown as MutationObserver)
+              }
+            },
+            disconnected: false,
+          }
+          sink.push(this.record)
+        }
+
+        disconnect() {
+          if (this.record !== null) {
+            this.record.disconnected = true
+          }
+        }
+
+        takeRecords(): MutationRecord[] {
+          return []
+        }
+      }
+    }
+
+    const ParentMutationObserver = createObserverClass(parentRecords)
+    const IframeMutationObserver = createObserverClass(iframeRecords)
+    const originalWindowObserver = window.MutationObserver
+
+    vi.stubGlobal("MutationObserver", ParentMutationObserver)
+    Object.defineProperty(window, "MutationObserver", {
+      value: ParentMutationObserver,
+      configurable: true,
+      writable: true,
+    })
+
+    const iframe = document.createElement("iframe")
+    document.body.appendChild(iframe)
+
+    try {
+      const iframeDoc = iframe.contentDocument!
+      const iframeWin = iframe.contentWindow!
+      Object.defineProperty(iframeWin, "MutationObserver", {
+        value: IframeMutationObserver,
+        configurable: true,
+        writable: true,
+      })
+
+      const renderFn: HeadingRenderFn = (props) => (
+        <h4 {...props} id="iframe-title-1">
+          iframe heading
+        </h4>
+      )
+      const snapshots: Array<
+        SyncedRenderElementIdResult<HTMLHeadingElement, HeadingRenderFn>
+      > = []
+
+      function IframePortalProbe() {
+        const result = useSyncedRenderElementId<
+          HTMLHeadingElement,
+          HeadingRenderFn
+        >({
+          id: "fallback-iframe",
+          render: renderFn,
+        })
+        snapshots.push(result)
+        return createPortal(
+          result.effectiveRender(
+            { id: result.fallbackId, ref: result.ref },
+            { active: true },
+          ),
+          iframeDoc.body,
+        )
+      }
+
+      const root = createTestRoot()
+      await root.render(<IframePortalProbe />)
+
+      const iframeHeading = iframeDoc.body.querySelector("h4")!
+      expect(parentRecords).toHaveLength(0)
+      expect(iframeRecords).toHaveLength(1)
+      expect(iframeRecords[0]!.target).toBe(iframeHeading)
+      expect(snapshots.at(-1)!.syncedId).toBe("iframe-title-1")
+
+      iframeHeading.id = "iframe-title-2"
+      act(() => {
+        iframeRecords[0]!.trigger()
+      })
+      expect(snapshots.at(-1)!.syncedId).toBe("iframe-title-2")
+
+      root.unmount()
+      expect(iframeRecords[0]!.disconnected).toBe(true)
+    } finally {
+      iframe.remove()
+      Object.defineProperty(window, "MutationObserver", {
+        value: originalWindowObserver,
+        configurable: true,
+        writable: true,
+      })
+    }
   })
 })

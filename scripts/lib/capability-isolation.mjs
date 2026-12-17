@@ -96,6 +96,10 @@ export const TIER1_CAPABILITY_ISOLATION_RULES = {
     forbidAllRegistryDeps: true,
     forbidAllNonReactPackages: true,
   },
+  "render-element-id": {
+    allowedTransitiveRegistryDeps: ["react-utils"],
+    forbidAllNonReactPackages: true,
+  },
   "responsive-engine": {
     allowedTransitiveRegistryDeps: ["responsive-config", "runtime-primitives"],
     forbidAllNonReactPackages: true,
@@ -406,6 +410,7 @@ export const TIER1_CAPABILITY_ISOLATION_RULES = {
       "drawer",
       "drawer-keyboard-shell",
       "react-utils",
+      "render-element-id",
       "runtime-primitives",
     ],
     forbiddenTransitiveRegistryDeps: [
@@ -620,6 +625,7 @@ const TEMPORAL_SHELL_DEPS = [
   "input",
   "popover",
   "react-utils",
+  "render-element-id",
   "runtime-primitives",
 ]
 const TEMPORAL_PICKER_DEPS = [

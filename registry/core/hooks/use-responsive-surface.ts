@@ -97,12 +97,21 @@ export function useResponsiveDefaultEdge(): ResponsiveDefaultEdge {
 
 function noop(): void {}
 
+export interface BreakpointSubscriptionGate {
+  readonly isSuspended: () => boolean
+  readonly subscribe: (onChange: () => void) => () => void
+  readonly read: <T>(live: () => T) => T
+  readonly seed: <T>(value: T) => T
+}
+
 export interface UseCompiledBreakpointValueOptions<TValue> {
   /** When true, skips all media-query subscriptions and returns `disabledValue` on both client and server. */
   readonly disabled?: boolean | undefined
   readonly disabledValue?: TValue | undefined
   /** Optional pre-read Breakpoint/SSR config so callers already holding it avoid a duplicate context read. */
   readonly breakpointConfig?: ResponsiveBreakpointConfig | undefined
+  /** Optional external subscription gate that lazily suspends/resumes listeners without re-rendering on mount. */
+  readonly gate?: BreakpointSubscriptionGate | undefined
 }
 
 export function useCompiledBreakpointValue<TValue>(
@@ -111,6 +120,7 @@ export function useCompiledBreakpointValue<TValue>(
 ): TValue {
   const breakpointConfig =
     options?.breakpointConfig ?? use(ResponsiveBreakpointConfigContext)
+  const gate = options?.gate
   const isDisabled =
     options !== undefined &&
     options.disabled === true &&
@@ -133,21 +143,52 @@ export function useCompiledBreakpointValue<TValue>(
       if (transitionQueries.length === 0) {
         return noop
       }
-
-      const unsubscribes = transitionQueries.map(({ query }) =>
-        subscribeMediaQuery(query, onStoreChange),
-      )
-
-      return () => {
-        for (const unsubscribe of unsubscribes) {
-          unsubscribe()
+      if (gate === undefined) {
+        const unsubscribes = transitionQueries.map(({ query }) =>
+          subscribeMediaQuery(query, onStoreChange),
+        )
+        return () => {
+          for (const unsubscribe of unsubscribes) {
+            unsubscribe()
+          }
         }
       }
+
+      let mediaUnsubs: Array<() => void> = []
+      let suspended = false
+      const detach = () => {
+        for (const unsubscribe of mediaUnsubs) {
+          unsubscribe()
+        }
+        mediaUnsubs = []
+      }
+      const sync = () => {
+        if (gate.isSuspended()) {
+          suspended = true
+          detach()
+          return
+        }
+        if (mediaUnsubs.length === 0) {
+          mediaUnsubs = transitionQueries.map(({ query }) =>
+            subscribeMediaQuery(query, onStoreChange),
+          )
+          if (suspended) {
+            suspended = false
+            onStoreChange()
+          }
+        }
+      }
+      sync()
+      const unsubGate = gate.subscribe(sync)
+      return () => {
+        unsubGate()
+        detach()
+      }
     },
-    [transitionQueries],
+    [gate, transitionQueries],
   )
 
-  const getSnapshot = useCallback((): TValue => {
+  const readLive = useCallback((): TValue => {
     if (isDisabled) {
       return disabledValue as TValue
     }
@@ -165,6 +206,11 @@ export function useCompiledBreakpointValue<TValue>(
     return compiled.table.base
   }, [compiled, disabledValue, isDisabled, transitionQueries])
 
+  const getSnapshot = useCallback(
+    (): TValue => (gate !== undefined ? gate.read(readLive) : readLive()),
+    [gate, readLive],
+  )
+
   const getServerSnapshot = useCallback((): TValue => {
     if (isDisabled) {
       return disabledValue as TValue
@@ -175,8 +221,15 @@ export function useCompiledBreakpointValue<TValue>(
     )
       ? compiled.table[breakpointConfig.ssrBreakpoint]
       : undefined
-    return matched !== undefined ? matched : compiled.table.base
-  }, [breakpointConfig.ssrBreakpoint, compiled, disabledValue, isDisabled])
+    const value = matched !== undefined ? matched : compiled.table.base
+    return gate !== undefined ? gate.seed(value) : value
+  }, [
+    breakpointConfig.ssrBreakpoint,
+    compiled,
+    disabledValue,
+    gate,
+    isDisabled,
+  ])
 
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
 }
@@ -231,6 +284,44 @@ export function useResponsiveSurface<
 }
 
 /**
+ * Resolves the active Breakpoint for the current viewport via a single
+ * `useSyncExternalStore` subscription across all configured Breakpoints in
+ * `ResponsiveBreakpointConfigContext`, returning `"base"` below the lowest
+ * named Breakpoint and deterministic `ssrBreakpoint` snapshots on the server.
+ */
+export function useBreakpoint<
+  TBreakpoint extends string = Breakpoint,
+>(): TBreakpoint {
+  const breakpointConfig = use(ResponsiveBreakpointConfigContext)
+  const compiled = compileBreakpointTierTable(
+    undefined,
+    breakpointConfig.breakpoints,
+  )
+  return useCompiledBreakpointValue(compiled, {
+    breakpointConfig,
+  }) as TBreakpoint
+}
+
+/**
+ * Resolves a sparse Breakpoint-keyed map to the active winning configured
+ * Breakpoint tier (or `null` below the lowest configured Breakpoint),
+ * subscribing strictly to transition Breakpoints where the winning tier changes.
+ *
+ * Omitted or `undefined` entries inherit from the nearest lower configured
+ * Breakpoint; explicit `null` or `false` entries count as configured tiers so
+ * callers can intentionally stop Resolution Cascade inheritance.
+ */
+export function useBreakpointTier<TBreakpoint extends string = Breakpoint>(
+  map: Readonly<Partial<Record<NoInfer<TBreakpoint>, unknown>>>,
+): TBreakpoint | null {
+  const breakpointConfig = use(ResponsiveBreakpointConfigContext)
+  const compiled = compileBreakpointTierTable(map, breakpointConfig.breakpoints)
+  return useCompiledBreakpointValue(compiled, {
+    breakpointConfig,
+  }) as TBreakpoint | null
+}
+
+/**
  * Resolves a Breakpoint-keyed value map using the shared cached tier-name
  * Resolution Cascade table.
  *
@@ -254,9 +345,7 @@ export function useBreakpointValue<
   TValue,
   TBreakpoint extends string = Breakpoint,
 >(map: BreakpointValueMap<TValue, NoInfer<TBreakpoint>>): TValue | undefined {
-  const breakpointConfig = use(ResponsiveBreakpointConfigContext)
-  const compiled = compileBreakpointTierTable(map, breakpointConfig.breakpoints)
-  const activeTier = useCompiledBreakpointValue(compiled, { breakpointConfig })
+  const activeTier = useBreakpointTier<TBreakpoint>(map)
   if (activeTier === null) {
     return undefined
   }

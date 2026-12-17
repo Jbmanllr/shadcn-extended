@@ -2,7 +2,7 @@
   "name": "react-utils",
   "type": "registry:lib",
   "title": "React Ref & Layout Effect Utilities",
-  "description": "Zero-dependency React 19 ref, layout-effect, custom-render DOM ID sync, cancelable event, retained-session, and required-context utility module (mergeRefs, useMergedRefs, useIsomorphicLayoutEffect, getRenderElementId, useSyncedRenderElementId, useRequiredContext, createCancelableChangeDetails, scheduleDoubleAnimationFrame, useValueWhileOpen, RetainedBranch, useSessionProps, useRetainedSession).",
+  "description": "Zero-dependency React 19 ref, layout-effect, cancelable event, retained-session, and required-context utility module (mergeRefs, useMergedRefs, useIsomorphicLayoutEffect, useRequiredContext, createCancelableChangeDetails, scheduleDoubleAnimationFrame, useValueWhileOpen, RetainedBranch, useSessionProps, useRetainedSession).",
   "dependencies": [],
   "registryDependencies": [],
   "files": [

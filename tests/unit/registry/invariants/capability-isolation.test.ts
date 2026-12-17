@@ -750,6 +750,7 @@ describe(
         "input-capability-context",
         "media-query-store",
         "react-utils",
+        "render-element-id",
         "responsive-engine",
         "use-responsive-surface",
         "use-input-capability",
@@ -941,6 +942,16 @@ describe(
           files: [],
         },
         {
+          name: "render-element-id",
+          type: "registry:lib",
+          dependencies: ["cn", "@base-ui/react"],
+          registryDependencies: [
+            "button",
+            "Jbmanllr/shadcn-extended/responsive-engine",
+          ],
+          files: [],
+        },
+        {
           name: "runtime-primitives",
           type: "registry:lib",
           dependencies: ["react", "cn"],
@@ -992,6 +1003,7 @@ describe(
         "input-group",
         "popover",
         "react-utils",
+        "render-element-id",
         "runtime-primitives",
         "temporal-segments",
       ])
@@ -1010,6 +1022,21 @@ describe(
         ["react"],
       )
 
+      const renderElementIdGraph = resolveTransitiveRegistryGraph(
+        "render-element-id",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(renderElementIdGraph.found).toBe(true)
+      expect(Array.from(renderElementIdGraph.registryDependencies)).toEqual([
+        "react-utils",
+      ])
+      expect(
+        Array.from(renderElementIdGraph.transitiveDependencies)
+          .filter((dep) => !dep.startsWith("@/"))
+          .sort(),
+      ).toEqual(["react"])
+
       const errors = validateCapabilityIsolation(poisoned)
       for (const [itemName, forbidden] of [
         ["input-capability-context", "cn"],
@@ -1018,6 +1045,10 @@ describe(
         ["react-utils", "@base-ui/react"],
         ["react-utils", "button"],
         ["react-utils", "responsive-engine"],
+        ["render-element-id", "cn"],
+        ["render-element-id", "@base-ui/react"],
+        ["render-element-id", "button"],
+        ["render-element-id", "responsive-engine"],
         ["responsive-engine", "media-query-store"],
         ["use-input-capability", "responsive-engine"],
         ["use-input-capability", "cn"],

@@ -502,21 +502,27 @@ describe("useDrilldown core hook", () => {
     const observers = new Set<() => void>()
     const observeClose = vi.fn((cb: () => void) => {
       observers.add(cb)
+      return () => {
+        observers.delete(cb)
+      }
     })
     const complete = Object.assign(vi.fn(), { observeClose })
 
     const onStackChange = vi.fn()
-    const controlled = renderHook(useDrilldown<string>, {
-      stack: ["root", "notifications"],
-      onStackChange,
-      resetOnClose: true,
-    })
+    renderHook(() => {
+      const drilldown = useDrilldown<string>({
+        stack: ["root", "notifications"],
+        onStackChange,
+        resetOnClose: true,
+      })
+      // Simulate 3 <Adaptive> surface branches calling bindOverlay(overlay.root) in one render
+      drilldown.bindOverlay({ onOpenChangeComplete: complete })
+      drilldown.bindOverlay({ onOpenChangeComplete: complete })
+      drilldown.bindOverlay({ onOpenChangeComplete: complete })
+      return drilldown
+    }, undefined)
 
-    // Simulate 3 <Adaptive> surface branches calling bindOverlay(overlay.root) in one render
-    controlled.current.bindOverlay({ onOpenChangeComplete: complete })
-    controlled.current.bindOverlay({ onOpenChangeComplete: complete })
-    controlled.current.bindOverlay({ onOpenChangeComplete: complete })
-
+    expect(observeClose).toHaveBeenCalledTimes(1)
     expect(observers.size).toBe(1)
     act(() => {
       for (const cb of observers) cb()
@@ -532,11 +538,14 @@ describe("useDrilldown core hook", () => {
     const disabledComplete = Object.assign(vi.fn(), {
       observeClose: disabledObserveClose,
     })
-    const noReset = renderHook(useDrilldown<string>, {
-      defaultView: "root",
-      resetOnClose: false,
-    })
-    noReset.current.bindOverlay({ onOpenChangeComplete: disabledComplete })
+    renderHook(() => {
+      const drilldown = useDrilldown<string>({
+        defaultView: "root",
+        resetOnClose: false,
+      })
+      drilldown.bindOverlay({ onOpenChangeComplete: disabledComplete })
+      return drilldown
+    }, undefined)
     expect(disabledObserveClose).not.toHaveBeenCalled()
     expect(disabledObservers.size).toBe(0)
   })

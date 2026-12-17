@@ -40,6 +40,10 @@ type DrilldownOverlayOpenChangeHandler = {
   ): void
 }["bivarianceHack"]
 
+type CloseObserverRegistrar = (callback: () => void) => (() => void) | void
+
+function noop(): void {}
+
 /**
  * Structural prop shape shared by `useAdaptiveOverlay().root` and stock
  * `Dialog`, `Sheet`, and `Drawer` roots without importing any overlay module.
@@ -48,7 +52,7 @@ export interface DrilldownOverlayBindableProps {
   readonly onOpenChange?: DrilldownOverlayOpenChangeHandler | undefined
   readonly onOpenChangeComplete?:
     | (((open: boolean) => void) & {
-        readonly observeClose?: (callback: () => void) => void
+        readonly observeClose?: CloseObserverRegistrar | undefined
       })
     | undefined
 }
@@ -370,13 +374,47 @@ export function useDrilldown<TView extends string = string>(
     }
   }, [reset])
 
+  const [closeBinding] = useState(() => {
+    const registrars = new Set<CloseObserverRegistrar>()
+    const active = new Map<CloseObserverRegistrar, () => void>()
+    let onClose: () => void = noop
+    const notify = () => onClose()
+    return {
+      bind(registrar: CloseObserverRegistrar): void {
+        registrars.add(registrar)
+      },
+      sync(callback: () => void, enabled: boolean): void {
+        onClose = callback
+        if (!enabled) {
+          for (const unsubscribe of active.values()) unsubscribe()
+          active.clear()
+          return
+        }
+        if (registrars.size === active.size) return
+        for (const registrar of registrars) {
+          if (!active.has(registrar)) {
+            const cleanup = registrar(notify)
+            active.set(
+              registrar,
+              typeof cleanup === "function" ? cleanup : noop,
+            )
+          }
+        }
+      },
+      clear(): void {
+        for (const unsubscribe of active.values()) unsubscribe()
+        active.clear()
+      },
+    }
+  })
+
   const bindOverlay = useCallback(
     <TProps extends DrilldownOverlayBindableProps>(
       rootProps: TProps,
     ): TProps => {
       const complete = rootProps.onOpenChangeComplete
-      if (resetOnClose) {
-        complete?.observeClose?.(resetOnOverlayClose)
+      if (resetOnClose && complete?.observeClose) {
+        closeBinding.bind(complete.observeClose)
       }
       const bound: DrilldownOverlayBindableProps = {
         ...rootProps,
@@ -408,8 +446,13 @@ export function useDrilldown<TView extends string = string>(
       }
       return bound as TProps
     },
-    [requestBack, resetOnClose, resetOnOverlayClose],
+    [closeBinding, requestBack, resetOnClose, resetOnOverlayClose],
   )
+
+  useIsomorphicLayoutEffect(() => {
+    closeBinding.sync(resetOnOverlayClose, resetOnClose)
+  })
+  useIsomorphicLayoutEffect(() => () => closeBinding.clear(), [closeBinding])
 
   return useMemo<UseDrilldownResult<TView>>(
     () => ({

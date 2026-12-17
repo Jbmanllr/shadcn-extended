@@ -80,7 +80,7 @@ import {
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 import { useInputCapability } from "@/hooks/use-input-capability"
 import {
-  useCompiledBreakpointValue,
+  useBreakpoint,
   useResponsiveSurface,
 } from "@/hooks/use-responsive-surface"
 import {
@@ -98,7 +98,6 @@ import {
 
 import {
   BREAKPOINTS,
-  BREAKPOINT_TABLE,
   BREAKPOINT_MIN_WIDTH_PX,
   mapBreakpoints,
 } from "../shared/breakpoints"
@@ -747,7 +746,7 @@ export function ResolutionCascadePlayground({
   const [config, setConfig] = useState<CascadeWorkbenchConfig>(
     INITIAL_CASCADE_CONFIG,
   )
-  const activeBreakpoint = useCompiledBreakpointValue(BREAKPOINT_TABLE)
+  const activeBreakpoint = useBreakpoint()
   const liveInputCapability = useInputCapability()
 
   const activePreset = useMemo(

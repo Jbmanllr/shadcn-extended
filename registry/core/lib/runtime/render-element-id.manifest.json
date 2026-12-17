@@ -1,0 +1,21 @@
+{
+  "name": "render-element-id",
+  "type": "registry:lib",
+  "title": "Render Element ID Synchronization",
+  "description": "Custom Base UI render prop DOM ID synchronization utilities (getRenderElementId, useSyncedRenderElementId) that track mounted DOM id overrides without creating sticky feedback loops.",
+  "dependencies": [],
+  "registryDependencies": ["Jbmanllr/shadcn-extended/react-utils"],
+  "files": [
+    {
+      "path": "registry/core/lib/runtime/render-element-id.ts",
+      "type": "registry:lib",
+      "target": "@lib/render-element-id.ts"
+    }
+  ],
+  "categories": ["responsive", "foundation"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal runtime utility library shared by components supporting custom Base UI `render` DOM ID synchronization.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}

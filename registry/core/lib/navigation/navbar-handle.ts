@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react"
 
-import { warnDevOnce } from "@/lib/responsive-engine"
+import { warnDevOnce } from "@/lib/runtime-primitives"
 
 export type NavbarOpenChangeReason =
   | "trigger-press"

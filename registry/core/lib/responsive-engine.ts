@@ -21,9 +21,6 @@ import {
 } from "@/lib/runtime-primitives"
 
 export {
-  isDevEnvironment,
-  isEdgeDirection,
-  warnDevOnce,
   type AdaptedSurface,
   type AdaptedSurfaceSpec,
   type AdaptedSurfaceWithEdge,
@@ -436,15 +433,30 @@ const compiledTierTableCache = /* @__PURE__ */ createBreakpointConfigCache<
   Readonly<Record<string, string>>
 >()
 
+const ALL_TIERS_CACHE_KEY = "\0all"
+
 /**
  * Compiles and caches a frozen Breakpoint tier-name Resolution Cascade table
  * keyed by `(breakpoints, presentTiersKey)`.
  *
- * Omitted or `undefined` tiers inherit from the nearest lower present tier;
- * explicit `null` values count as present tiers so callers can intentionally
- * render empty from that Breakpoint upward; tiers below the lowest present
- * tier resolve to `null`.
+ * When `map` is omitted or `undefined`, returns a cached identity table mapping
+ * every configured Breakpoint (`"base"` and all keys of `breakpoints`) to itself.
+ *
+ * Otherwise, omitted or `undefined` tiers inherit from the nearest lower present
+ * tier; explicit `null` or `false` values count as present tiers so callers can
+ * intentionally stop inheritance from that Breakpoint upward; tiers below the
+ * lowest present tier resolve to `null`.
  */
+export function compileBreakpointTierTable<
+  TBreakpoints extends Readonly<Record<string, string>> =
+    typeof responsiveBreakpoints,
+>(
+  map?: undefined,
+  breakpoints?: TBreakpoints,
+): CompiledBreakpointTable<
+  "base" | Extract<keyof TBreakpoints, string>,
+  TBreakpoints
+>
 export function compileBreakpointTierTable<
   TBreakpoints extends Readonly<Record<string, string>> =
     typeof responsiveBreakpoints,
@@ -453,9 +465,27 @@ export function compileBreakpointTierTable<
   breakpoints?: TBreakpoints,
 ): CompiledTierTable<TBreakpoints>
 export function compileBreakpointTierTable(
-  map: Readonly<Partial<Record<string, unknown>>>,
+  map?: Readonly<Partial<Record<string, unknown>>>,
   breakpoints: Readonly<Record<string, string>> = responsiveBreakpoints,
 ): AnyCompiledTierTable {
+  if (map === undefined) {
+    const cached = compiledTierTableCache.get(breakpoints, ALL_TIERS_CACHE_KEY)
+    if (cached !== undefined) {
+      return cached
+    }
+
+    const allTiers = ["base", ...Object.keys(breakpoints)]
+    const compiled = compileBreakpointCascade<string>({
+      allTiers,
+      fallbackValue: "base",
+      getExplicitValue: (tier) => tier,
+      getValueKey: (value) => value,
+    })
+
+    compiledTierTableCache.set(breakpoints, ALL_TIERS_CACHE_KEY, compiled)
+    return compiled
+  }
+
   const allTiers = ["base", ...Object.keys(breakpoints)]
 
   if (isDevEnvironment()) {
@@ -467,11 +497,9 @@ export function compileBreakpointTierTable(
   }
 
   let presentTiersKey = ""
-  const presentSet = new Set<string>()
   for (const tier of allTiers) {
     if (Object.hasOwn(map, tier) && map[tier] !== undefined) {
       presentTiersKey += `|${tier}`
-      presentSet.add(tier)
     }
   }
 
@@ -483,7 +511,8 @@ export function compileBreakpointTierTable(
   const compiled = compileBreakpointCascade<string | null>({
     allTiers,
     fallbackValue: null,
-    getExplicitValue: (tier) => (presentSet.has(tier) ? tier : undefined),
+    getExplicitValue: (tier) =>
+      Object.hasOwn(map, tier) && map[tier] !== undefined ? tier : undefined,
     getValueKey: (value) => value ?? "\0null",
   })
 

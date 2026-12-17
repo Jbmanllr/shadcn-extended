@@ -3,15 +3,15 @@ import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
-  getRenderElementId,
   mergeRefs,
-  observeElementIdAttribute,
+  RetainedBranch,
   scheduleDoubleAnimationFrame,
   useIsomorphicLayoutEffect,
   useMergedRefs,
   useRequiredContext,
-  useSyncedRenderElementId,
-  type SyncedRenderElementIdResult,
+  useRetainedSession,
+  useSessionProps,
+  useValueWhileOpen,
 } from "@/lib/react-utils"
 
 afterEach(() => {
@@ -124,69 +124,50 @@ describe("ReactUtils", () => {
       expect(objectRef.current).toBeNull()
     })
 
-    it("extracts non-empty static ids from element-form render props in getRenderElementId", () => {
-      expect(getRenderElementId(<h4 id="custom-heading">Heading</h4>)).toBe(
-        "custom-heading",
-      )
-      expect(getRenderElementId(<h4 id="">Heading</h4>)).toBeUndefined()
-      expect(getRenderElementId(<h4>Heading</h4>)).toBeUndefined()
-      expect(
-        getRenderElementId((props: object) => <h4 {...props} />),
-      ).toBeUndefined()
-      expect(getRenderElementId(undefined)).toBeUndefined()
-      expect(getRenderElementId("not-an-element")).toBeUndefined()
-    })
+    it("returns the initial value from useValueWhileOpen and null from useRetainedSession during Node SSR", () => {
+      const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+      const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+      let openValue: string | undefined
+      let closedValue: string | undefined
+      let outsideRetained: { readonly label: string } | null | undefined
+      let insideRetained: { readonly label: string } | null | undefined
 
-    it("resolves fallbackId precedence and composes caller refs cleanly in useSyncedRenderElementId during SSR", () => {
-      const cleanupSpy = vi.fn()
-      const callerRef = vi.fn(() => cleanupSpy)
-      let capturedFromRender: SyncedRenderElementIdResult<HTMLHeadingElement> | null =
-        null
-      let capturedFromIdProp: SyncedRenderElementIdResult<HTMLHeadingElement> | null =
-        null
-      let capturedFromFallback: SyncedRenderElementIdResult<HTMLHeadingElement> | null =
-        null
-
-      const renderWithId = <h4 id="render-id">Heading</h4>
-      const renderWithoutId = <h4>Heading</h4>
-
-      function SyncedIdProbe() {
-        capturedFromRender = useSyncedRenderElementId<HTMLHeadingElement>({
-          render: renderWithId,
-          id: "prop-id",
-          fallbackId: "ctx-id",
-          ref: callerRef,
-        })
-        capturedFromIdProp = useSyncedRenderElementId<HTMLHeadingElement>({
-          render: renderWithoutId,
-          id: "prop-id",
-          fallbackId: "ctx-id",
-        })
-        capturedFromFallback = useSyncedRenderElementId<HTMLHeadingElement>({
-          fallbackId: "ctx-id",
-          ready: false,
-        })
-        return <h4 id={capturedFromRender.fallbackId}>title</h4>
+      function SessionSsrProbe() {
+        openValue = useValueWhileOpen(true, "staged", false)
+        closedValue = useValueWhileOpen(false, "immediate")
+        const { sessionSource } = useSessionProps({ label: "live" })
+        outsideRetained = useRetainedSession(sessionSource)
+        return (
+          <RetainedBranch value={true}>
+            <RetainedSsrChild source={sessionSource} />
+          </RetainedBranch>
+        )
       }
 
-      const html = renderToString(<SyncedIdProbe />)
-      expect(html).toContain('id="render-id"')
-      expect(capturedFromRender!.fallbackId).toBe("render-id")
-      expect(capturedFromRender!.syncedId).toBe("render-id")
-      expect(capturedFromRender!.effectiveRender).toBe(renderWithId)
-      expect(capturedFromIdProp!.fallbackId).toBe("prop-id")
-      expect(capturedFromIdProp!.syncedId).toBe("prop-id")
-      expect(capturedFromIdProp!.effectiveRender).toBe(renderWithoutId)
-      expect(capturedFromFallback!.fallbackId).toBe("ctx-id")
-      expect(capturedFromFallback!.syncedId).toBe("ctx-id")
-      expect(capturedFromFallback!.effectiveRender).toBeUndefined()
+      function RetainedSsrChild({
+        source,
+      }: {
+        readonly source: ReturnType<
+          typeof useSessionProps<{ readonly label: string }>
+        >["sessionSource"]
+      }) {
+        insideRetained = useRetainedSession(source)
+        return <span>{insideRetained?.label ?? "ssr-null"}</span>
+      }
 
-      const detach = capturedFromRender!.ref(
-        {} as unknown as HTMLHeadingElement,
-      )
-      expect(callerRef).toHaveBeenCalledTimes(1)
-      detach()
-      expect(cleanupSpy).toHaveBeenCalledTimes(1)
+      try {
+        const html = renderToString(<SessionSsrProbe />)
+        expect(html).toContain("ssr-null")
+        expect(openValue).toBe("staged")
+        expect(closedValue).toBe("immediate")
+        expect(outsideRetained).toBeNull()
+        expect(insideRetained).toBeNull()
+        expect(warnSpy).not.toHaveBeenCalled()
+        expect(errorSpy).not.toHaveBeenCalled()
+      } finally {
+        warnSpy.mockRestore()
+        errorSpy.mockRestore()
+      }
     })
   })
 
@@ -227,110 +208,6 @@ describe("ReactUtils", () => {
       expect(() => renderToString(<UnnamedConsumer />)).toThrow(
         "OrphanPart must be used within its required provider.",
       )
-    })
-  })
-
-  describe("observeElementIdAttribute", () => {
-    it("observes id attribute mutations on an element (including same-origin iframe realms) and disconnects cleanly", () => {
-      interface ObserverRecord {
-        readonly target: Node
-        readonly options: MutationObserverInit | undefined
-        readonly trigger: () => void
-        disconnected: boolean
-      }
-      const records: ObserverRecord[] = []
-
-      class FakeMutationObserver {
-        private readonly cb: MutationCallback
-        private record: ObserverRecord | null = null
-
-        constructor(cb: MutationCallback) {
-          this.cb = cb
-        }
-
-        observe(target: Node, options?: MutationObserverInit) {
-          this.record = {
-            target,
-            options,
-            trigger: () => {
-              if (this.record !== null && !this.record.disconnected) {
-                this.cb([], this as unknown as MutationObserver)
-              }
-            },
-            disconnected: false,
-          }
-          records.push(this.record)
-        }
-
-        disconnect() {
-          if (this.record !== null) {
-            this.record.disconnected = true
-          }
-        }
-
-        takeRecords(): MutationRecord[] {
-          return []
-        }
-      }
-
-      vi.stubGlobal("MutationObserver", FakeMutationObserver)
-
-      const noopCleanup = observeElementIdAttribute(null, () => {})
-      expect(records).toHaveLength(0)
-      noopCleanup()
-
-      const element = { id: "initial-title" } as unknown as HTMLElement
-      const seenIds: string[] = []
-      const stop = observeElementIdAttribute(element, (nextId) => {
-        seenIds.push(nextId)
-      })
-
-      expect(records).toHaveLength(1)
-      expect(records[0]!.target).toBe(element)
-      expect(records[0]!.options).toEqual({
-        attributes: true,
-        attributeFilter: ["id"],
-      })
-
-      ;(element as { id: string }).id = "state-updated-title"
-      records[0]!.trigger()
-      expect(seenIds).toEqual(["state-updated-title"])
-
-      ;(element as { id: string }).id = ""
-      records[0]!.trigger()
-      expect(seenIds).toEqual(["state-updated-title", ""])
-
-      stop()
-      stop()
-      expect(records[0]!.disconnected).toBe(true)
-      ;(element as { id: string }).id = "after-disconnect"
-      records[0]!.trigger()
-      expect(seenIds).toEqual(["state-updated-title", ""])
-
-      // Same-origin iframe realm MutationObserver preference
-      const iframeRecords: ObserverRecord[] = []
-      class IframeMutationObserver extends FakeMutationObserver {
-        override observe(target: Node, options?: MutationObserverInit) {
-          super.observe(target, options)
-          iframeRecords.push(records[records.length - 1]!)
-        }
-      }
-      const iframeEl = {
-        id: "iframe-title-1",
-        ownerDocument: {
-          defaultView: { MutationObserver: IframeMutationObserver },
-        },
-      } as unknown as HTMLElement
-      const iframeSeen: string[] = []
-      const stopIframe = observeElementIdAttribute(iframeEl, (nextId) => {
-        iframeSeen.push(nextId)
-      })
-      expect(iframeRecords).toHaveLength(1)
-      ;(iframeEl as { id: string }).id = "iframe-title-2"
-      iframeRecords[0]!.trigger()
-      expect(iframeSeen).toEqual(["iframe-title-2"])
-      stopIframe()
-      expect(iframeRecords[0]!.disconnected).toBe(true)
     })
   })
 

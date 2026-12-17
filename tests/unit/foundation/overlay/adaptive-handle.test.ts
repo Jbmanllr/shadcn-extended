@@ -180,28 +180,46 @@ describe("createAdaptiveOverlayHandle", () => {
     expect(handle.getTrigger("t1")).toBeUndefined()
   })
 
-  it("delegates imperative calls to an attached root bridge and falls back when unhandled", () => {
+  it("delegates imperative calls unconditionally to void root bridges in LIFO order and commits directly once all roots detach", () => {
     const handle = createAdaptiveOverlayHandle<string>()
 
-    // Bridge handles openWithPayload (simulating onOpenChange veto -> store stays closed)
-    const vetoBridge = {
-      open: vi.fn(() => true),
-      openWithPayload: vi.fn(() => true),
-      close: vi.fn(() => true),
+    // Void bridge handles open/openWithPayload/close unconditionally (veto keeps store closed)
+    const firstBridge = {
+      open: vi.fn<(_triggerId: string | null) => void>(),
+      openWithPayload: vi.fn<(_payload: string) => void>(),
+      close: vi.fn<() => void>(),
     }
-    const detachVeto = handle.attachRoot(vetoBridge)
-    handle.openWithPayload("blocked")
-    expect(vetoBridge.openWithPayload).toHaveBeenCalledWith("blocked")
-    expect(handle.isOpen).toBe(false)
-    detachVeto()
+    const secondBridge = {
+      open: vi.fn<(_triggerId: string | null) => void>(),
+      openWithPayload: vi.fn<(_payload: string) => void>(),
+      close: vi.fn<() => void>(),
+    }
 
-    // Bridge returns false (simulating unattached primitive handle) -> store commits directly
-    const fallbackBridge = {
-      open: vi.fn(() => false),
-      openWithPayload: vi.fn(() => false),
-      close: vi.fn(() => false),
-    }
-    const detachFallback = handle.attachRoot(fallbackBridge)
+    const detachFirst = handle.attachRoot(firstBridge)
+    handle.open("row-1")
+    handle.openWithPayload("blocked")
+    handle.close()
+    expect(firstBridge.open).toHaveBeenCalledWith("row-1")
+    expect(firstBridge.openWithPayload).toHaveBeenCalledWith("blocked")
+    expect(firstBridge.close).toHaveBeenCalledTimes(1)
+    expect(handle.isOpen).toBe(false)
+
+    // LIFO stack: attaching a second root routes imperative calls to the latest root
+    const detachSecond = handle.attachRoot(secondBridge)
+    handle.openWithPayload("second-only")
+    expect(secondBridge.openWithPayload).toHaveBeenCalledWith("second-only")
+    expect(firstBridge.openWithPayload).toHaveBeenCalledTimes(1)
+    expect(handle.isOpen).toBe(false)
+
+    // Detaching the second root hands delegation back to the first root
+    detachSecond()
+    handle.open("after-handoff")
+    expect(firstBridge.open).toHaveBeenLastCalledWith("after-handoff")
+    expect(secondBridge.open).not.toHaveBeenCalled()
+    expect(handle.isOpen).toBe(false)
+
+    // Once all roots detach, imperative calls commit directly to the store
+    detachFirst()
     handle.openWithPayload("accepted")
     expect(handle.isOpen).toBe(true)
     expect(handle.getSnapshot().payload).toBe("accepted")
@@ -209,7 +227,44 @@ describe("createAdaptiveOverlayHandle", () => {
 
     handle.close()
     expect(handle.isOpen).toBe(false)
-    detachFallback()
+  })
+
+  it("updates all changed slices before notifying any listener so readers observe mutually consistent snapshots", () => {
+    const handle = createAdaptiveOverlayHandle<string>()
+    const observed: Array<{
+      readonly fullOpen: boolean
+      readonly stateOpen: boolean
+      readonly metaPayload: string | undefined
+      readonly surface: string | null
+    }> = []
+
+    const unsubFull = handle.subscribe(() => {
+      observed.push({
+        fullOpen: handle.getSnapshot().open,
+        stateOpen: handle.getStateSnapshot().open,
+        metaPayload: handle.getTriggerMetaSnapshot().payload,
+        surface: handle.getSurfaceSnapshot().activeSurface,
+      })
+    })
+
+    handle.openWithPayload("invoice-7")
+    handle.setActiveSurface("sheet", "right")
+    expect(observed).toEqual([
+      {
+        fullOpen: true,
+        stateOpen: true,
+        metaPayload: "invoice-7",
+        surface: null,
+      },
+      {
+        fullOpen: true,
+        stateOpen: true,
+        metaPayload: "invoice-7",
+        surface: "sheet",
+      },
+    ])
+
+    unsubFull()
   })
 
   it("tracks activeEdge alongside activeSurface and snapshots listeners safely during notification", () => {

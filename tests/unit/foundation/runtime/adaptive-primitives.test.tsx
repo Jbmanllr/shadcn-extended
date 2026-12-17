@@ -4,7 +4,12 @@ import { describe, expect, it, vi } from "vitest"
 
 import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
 import { ByInput } from "@/components/ui/shadcn-extended/by-input"
-import { useBreakpointValue } from "@/hooks/use-responsive-surface"
+import { ResponsiveProvider } from "@/components/ui/shadcn-extended/responsive-provider"
+import {
+  useBreakpoint,
+  useBreakpointTier,
+  useBreakpointValue,
+} from "@/hooks/use-responsive-surface"
 import * as mediaQueryStore from "@/lib/media-query-store"
 import * as responsiveEngine from "@/lib/responsive-engine"
 
@@ -261,5 +266,133 @@ describe("Brick 1 zero-churn client subscriptions & live viewport/pointer transi
 
     root.unmount()
     expect(media.removeEventListenerSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it("updates useBreakpoint and useBreakpointTier across live viewport transitions with 0 post-mount subscription churn", async () => {
+    const media = installMediaQueries({
+      "(min-width: 40rem)": false,
+      "(min-width: 48rem)": false,
+      "(min-width: 64rem)": false,
+      "(min-width: 80rem)": false,
+      "(min-width: 96rem)": false,
+    })
+    const subscribeSpy = vi.spyOn(mediaQueryStore, "subscribeMediaQuery")
+    const compileSpy = vi.spyOn(responsiveEngine, "compileBreakpointCascade")
+    const buildQueriesSpy = vi.spyOn(responsiveEngine, "buildTransitionQueries")
+
+    let triggerRerender: (() => void) | null = null
+
+    function TierHarness() {
+      const [tick, setTick] = useState(0)
+      triggerRerender = () => setTick((n) => n + 1)
+      const activeBp = useBreakpoint()
+      const sparseTier = useBreakpointTier({ base: true, lg: true })
+      const desktopTier = useBreakpointTier({ md: true, xl: true })
+      return (
+        <output>{`${activeBp}|${String(sparseTier)}|${String(desktopTier)}|t${tick}`}</output>
+      )
+    }
+
+    const root = createTestRoot()
+    root.render(createElement(TierHarness))
+
+    expect(root.container.textContent).toBe("base|base|null|t0")
+    // 5 distinct named Breakpoint queries shared across all 3 hooks (5 + 1 + 2 = 8 store subscriptions)
+    expect(media.addEventListenerSpy).toHaveBeenCalledTimes(5)
+    expect(media.removeEventListenerSpy).toHaveBeenCalledTimes(0)
+    expect(subscribeSpy).toHaveBeenCalledTimes(8)
+
+    const mountMatchMediaCalls = media.matchMedia.mock.calls.length
+    const mountCompileCalls = compileSpy.mock.calls.length
+    const mountBuildQueriesCalls = buildQueriesSpy.mock.calls.length
+
+    for (let i = 0; i < 10; i += 1) {
+      await act(async () => {
+        triggerRerender?.()
+      })
+    }
+
+    expect(root.container.textContent).toBe("base|base|null|t10")
+    expect(media.matchMedia).toHaveBeenCalledTimes(mountMatchMediaCalls)
+    expect(media.addEventListenerSpy).toHaveBeenCalledTimes(5)
+    expect(media.removeEventListenerSpy).toHaveBeenCalledTimes(0)
+    expect(subscribeSpy).toHaveBeenCalledTimes(8)
+    expect(compileSpy).toHaveBeenCalledTimes(mountCompileCalls)
+    expect(buildQueriesSpy).toHaveBeenCalledTimes(mountBuildQueriesCalls)
+
+    await act(async () => {
+      media.setMatches("(min-width: 40rem)", true)
+    })
+    expect(root.container.textContent).toBe("sm|base|null|t10")
+
+    await act(async () => {
+      media.setMatches("(min-width: 48rem)", true)
+    })
+    expect(root.container.textContent).toBe("md|base|md|t10")
+
+    await act(async () => {
+      media.setMatches("(min-width: 64rem)", true)
+    })
+    expect(root.container.textContent).toBe("lg|lg|md|t10")
+
+    await act(async () => {
+      media.setMatches("(min-width: 80rem)", true)
+    })
+    expect(root.container.textContent).toBe("xl|lg|xl|t10")
+
+    await act(async () => {
+      media.setMatches("(min-width: 96rem)", true)
+    })
+    expect(root.container.textContent).toBe("2xl|lg|xl|t10")
+
+    expect(media.matchMedia).toHaveBeenCalledTimes(mountMatchMediaCalls)
+    expect(media.addEventListenerSpy).toHaveBeenCalledTimes(5)
+    expect(media.removeEventListenerSpy).toHaveBeenCalledTimes(0)
+    expect(subscribeSpy).toHaveBeenCalledTimes(8)
+
+    root.unmount()
+    expect(media.removeEventListenerSpy).toHaveBeenCalledTimes(5)
+  })
+
+  it("honors custom <ResponsiveProvider> Breakpoints in useBreakpoint and useBreakpointTier on the client", async () => {
+    const customBreakpoints = { xs: "30rem", wide: "80rem" } as const
+    type CustomTier = "base" | keyof typeof customBreakpoints
+    const media = installMediaQueries({
+      "(min-width: 30rem)": false,
+      "(min-width: 80rem)": false,
+    })
+
+    function CustomProbe() {
+      const bp = useBreakpoint<CustomTier>()
+      const tier = useBreakpointTier<CustomTier>({ wide: true })
+      return <output>{`${bp}|${String(tier)}`}</output>
+    }
+
+    const root = createTestRoot()
+    root.render(
+      <ResponsiveProvider
+        breakpoints={customBreakpoints}
+        defaultResponsive="wide"
+        ssrBreakpoint="base"
+      >
+        <CustomProbe />
+      </ResponsiveProvider>,
+    )
+
+    expect(root.container.textContent).toBe("base|null")
+    expect(media.addEventListenerSpy).toHaveBeenCalledTimes(2)
+
+    await act(async () => {
+      media.setMatches("(min-width: 30rem)", true)
+    })
+    expect(root.container.textContent).toBe("xs|null")
+
+    await act(async () => {
+      media.setMatches("(min-width: 80rem)", true)
+    })
+    expect(root.container.textContent).toBe("wide|wide")
+
+    root.unmount()
+    expect(media.removeEventListenerSpy).toHaveBeenCalledTimes(2)
   })
 })

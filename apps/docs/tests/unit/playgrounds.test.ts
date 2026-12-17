@@ -1002,7 +1002,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       const targets = (value: AdaptiveBuilderConfig) =>
         namespaceCommand(value).split(" ").slice(4).sort()
       expect(targets(config)).toEqual(
-        ["adaptive", host, "nav-list", "use-adaptive-overlay"]
+        [host, "nav-list", "use-adaptive-overlay"]
           .map((item) => "@shadcn-extended/" + item)
           .sort(),
       )

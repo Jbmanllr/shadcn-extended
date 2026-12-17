@@ -1051,8 +1051,8 @@ describe("shadcn-extended rebrand governance: zero stale Responsive* exports/slo
 
     expect(assembled.name).toBe("shadcn-extended")
     expect(checkedIn.name).toBe("shadcn-extended")
-    expect(assembled.items).toHaveLength(90)
-    expect(checkedIn.items).toHaveLength(90)
+    expect(assembled.items).toHaveLength(91)
+    expect(checkedIn.items).toHaveLength(91)
 
     const countsByType = new Map<string, number>()
     for (const item of assembled.items) {
@@ -1060,7 +1060,7 @@ describe("shadcn-extended rebrand governance: zero stale Responsive* exports/slo
         countsByType.set(item.type, (countsByType.get(item.type) ?? 0) + 1)
       }
     }
-    expect(countsByType.get("registry:lib")).toBe(13)
+    expect(countsByType.get("registry:lib")).toBe(14)
     expect(countsByType.get("registry:hook")).toBe(13)
     expect(countsByType.get("registry:style")).toBe(2)
     expect(countsByType.get("registry:ui")).toBe(34)

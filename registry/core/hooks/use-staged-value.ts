@@ -27,6 +27,10 @@ type StagedValueOverlayOpenChangeHandler = {
   bivarianceHack(open: boolean, details?: unknown): void
 }["bivarianceHack"]
 
+type CloseObserverRegistrar = (callback: () => void) => (() => void) | void
+
+function noop(): void {}
+
 /**
  * Structural root prop shape shared by `useAdaptiveOverlay().root` and
  * standalone `Dialog`, `Sheet`, and `Drawer` root objects without importing
@@ -37,7 +41,7 @@ export interface StagedValueOverlayRootLike {
   readonly onOpenChange?: StagedValueOverlayOpenChangeHandler | undefined
   readonly onOpenChangeComplete?:
     | (((open: boolean) => void) & {
-        readonly observeClose?: (callback: () => void) => void
+        readonly observeClose?: CloseObserverRegistrar | undefined
       })
     | undefined
 }
@@ -211,6 +215,35 @@ export function useStagedValue<T>(
     [applyCommittedValue],
   )
 
+  const [closeBinding] = useState(() => {
+    const registrars = new Set<CloseObserverRegistrar>()
+    const active = new Map<CloseObserverRegistrar, () => void>()
+    let onClose: () => void = noop
+    const notify = () => onClose()
+    return {
+      bind(registrar: CloseObserverRegistrar): void {
+        registrars.add(registrar)
+      },
+      sync(callback: () => void): void {
+        onClose = callback
+        if (registrars.size === active.size) return
+        for (const registrar of registrars) {
+          if (!active.has(registrar)) {
+            const cleanup = registrar(notify)
+            active.set(
+              registrar,
+              typeof cleanup === "function" ? cleanup : noop,
+            )
+          }
+        }
+      },
+      clear(): void {
+        for (const unsubscribe of active.values()) unsubscribe()
+        active.clear()
+      },
+    }
+  })
+
   const bindOverlay = useCallback(
     <TOverlay extends StagedValueOverlayLike>(overlay: TOverlay): TOverlay => {
       const nextOpen = overlay.root.open
@@ -224,7 +257,9 @@ export function useStagedValue<T>(
       const origOnOpenChange = overlay.root.onOpenChange
       const origOnOpenChangeComplete = overlay.root.onOpenChangeComplete
 
-      origOnOpenChangeComplete?.observeClose?.(discard)
+      if (origOnOpenChangeComplete?.observeClose) {
+        closeBinding.bind(origOnOpenChangeComplete.observeClose)
+      }
       const boundRoot: StagedValueOverlayRootLike = {
         ...overlay.root,
         ...(origOnOpenChange !== undefined
@@ -252,8 +287,13 @@ export function useStagedValue<T>(
         root: boundRoot,
       }
     },
-    [boundOpen, committed, discard, draft, isEqual],
+    [boundOpen, closeBinding, committed, discard, draft, isEqual],
   )
+
+  useIsomorphicLayoutEffect(() => {
+    closeBinding.sync(discard)
+  })
+  useIsomorphicLayoutEffect(() => () => closeBinding.clear(), [closeBinding])
 
   return useMemo<UseStagedValueResult<T>>(
     () => ({

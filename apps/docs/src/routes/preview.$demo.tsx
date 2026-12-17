@@ -18,16 +18,15 @@ import { useParams } from "react-router"
 import { ResponsiveProvider } from "@/components/ui/shadcn-extended/responsive-provider"
 import { useInputCapability } from "@/hooks/use-input-capability"
 import {
-  useCompiledBreakpointValue,
+  useBreakpoint,
   useResponsiveSurface,
 } from "@/hooks/use-responsive-surface"
 import {
   getResolvedSurfaceEdge,
-  isEdgeDirection,
   type EdgeDirection,
 } from "@/lib/responsive-engine"
+import { isEdgeDirection } from "@/lib/runtime-primitives"
 
-import { BREAKPOINT_TABLE } from "../shared/breakpoints"
 import { standalonePreviews } from "../lib/catalog/preview-demos"
 import { recipes, recipeSourcePath } from "../lib/catalog/recipes"
 import type { Route } from "./+types/preview.$demo"
@@ -209,7 +208,7 @@ function PreviewTelemetryProbe({
   syncSeq,
 }: PreviewTelemetryProbeProps) {
   const inputCapability = useInputCapability()
-  const breakpoint = useCompiledBreakpointValue(BREAKPOINT_TABLE)
+  const breakpoint = useBreakpoint()
   const fallbackVariant = useResponsiveSurface(undefined, "native")
 
   const readObservation = useCallback((): PreviewViewportObservation => {

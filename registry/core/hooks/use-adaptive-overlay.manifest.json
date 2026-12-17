@@ -12,14 +12,9 @@
   ],
   "files": [
     {
-      "path": "registry/core/lib/overlay/overlay-safety.ts",
+      "path": "registry/core/lib/overlay/overlay-transfer.ts",
       "type": "registry:lib",
-      "target": "@lib/overlay-safety.ts"
-    },
-    {
-      "path": "registry/core/lib/overlay/overlay-focus.ts",
-      "type": "registry:lib",
-      "target": "@lib/overlay-focus.ts"
+      "target": "@lib/overlay-transfer.ts"
     },
     {
       "path": "registry/core/lib/overlay/overlay-branch.ts",

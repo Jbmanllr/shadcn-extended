@@ -34,14 +34,13 @@ import type {
   UntypedBarAxisConfigInput,
 } from "@/lib/bar-axis-engine"
 import { BarRetractionLockContext } from "@/lib/bar-retraction-lock-context"
+import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
 import {
   getRenderElementId,
-  useIsomorphicLayoutEffect,
-  useMergedRefs,
   useSyncedRenderElementId,
-} from "@/lib/react-utils"
+} from "@/lib/render-element-id"
 import type { Breakpoint, EdgeDirection } from "@/lib/responsive-config"
-import { isDevEnvironment, warnDevOnce } from "@/lib/responsive-engine"
+import { isDevEnvironment, warnDevOnce } from "@/lib/runtime-primitives"
 import {
   useBarRuntime,
   type BarActions,

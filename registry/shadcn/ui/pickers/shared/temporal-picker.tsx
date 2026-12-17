@@ -43,11 +43,8 @@ import {
   type TemporalPickerProps,
 } from "@/components/ui/shadcn-extended/temporal-picker-core"
 import { normalizeTemporalSpaces } from "@/components/ui/shadcn-extended/temporal-segments"
-import {
-  useIsomorphicLayoutEffect,
-  useMergedRefs,
-  useSyncedRenderElementId,
-} from "@/lib/react-utils"
+import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
+import { useSyncedRenderElementId } from "@/lib/render-element-id"
 import { NOOP } from "@/lib/runtime-primitives"
 
 export { TemporalPicker, useTemporalPicker, type TemporalPickerProps }

@@ -9,6 +9,7 @@
     "drawer",
     "Jbmanllr/shadcn-extended/drawer-keyboard-shell",
     "Jbmanllr/shadcn-extended/react-utils",
+    "Jbmanllr/shadcn-extended/render-element-id",
     "Jbmanllr/shadcn-extended/runtime-primitives"
   ],
   "css": {

@@ -5,27 +5,27 @@ description: Reference for all 13 standalone hook items covering responsive surf
 
 `shadcn-extended` exports **13 standalone hook items** (`registry:hook`) that you can install individually via the `shadcn` CLI without pulling unrelated UI components.
 
-| Hook                          | Tier   | Responsibility                                                                                        |
-| ----------------------------- | ------ | ----------------------------------------------------------------------------------------------------- |
-| `use-responsive-surface`      | Tier 1 | Resolves **Surface**/**Edge Direction** and `useBreakpointValue` with minimal media-query listeners   |
-| `use-input-capability`        | Tier 1 | Observes `(hover: hover) and (pointer: fine)`, `(any-pointer: coarse)`, and `(any-hover: hover)`      |
-| `use-adaptive-overlay`        | Tier 1 | Preserves open state and focus across live **Surface Swaps** on unmodified stock `shadcn/ui` overlays |
-| `use-adaptive-selection`      | Tier 1 | Keeps unmodified stock `Accordion` and `Tabs` selection in sync across **Breakpoints**                |
-| `use-breadcrumb-collapse`     | Tier 1 | SSR-safe **Breakpoint**-aware breadcrumb slicing into `{ head, collapsed, tail, isCollapsed }`        |
-| `use-drilldown`               | Tier 1 | Overlay-agnostic navigation stack controller with `bindOverlay()` Escape/Back interception            |
-| `use-staged-value`            | Tier 1 | Overlay-agnostic **Staged Draft** buffer with `commit`, `discard`, `reset`, and `bindOverlay()`       |
-| `use-overlay-outside-dismiss` | Tier 1 | Opt-in outside-press dismissal hook for `modal="trap-focus"` overlay stacks                           |
-| `use-async-facet-items`       | Tier 2 | Debounced async search, LRU+TTL cache, pagination, and abort/stale-response protection                |
-| `use-virtual-facet-list`      | Tier 2 | TanStack Virtual adapter for flat and grouped facets                                                  |
-| `use-scroll-state`            | Tier 3 | Discrete scroll thresholds, retraction state machine, **Scroll Landmarks**, and progress vars         |
-| `use-nav-indicator`           | Tier 3 | Zero-re-render 2D sliding **Nav Indicator** driving `--nav-indicator-*` CSS custom properties         |
-| `use-virtual-keyboard`        | Tier 3 | `visualViewport` & `resizes-content` inset tracking with pinch-zoom and orientation guards            |
+| Hook                          | Tier   | Responsibility                                                                                                                             |
+| ----------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `use-responsive-surface`      | Tier 1 | Resolves **Surface**/**Edge Direction**, `useBreakpoint`, `useBreakpointTier`, and `useBreakpointValue` with minimal media-query listeners |
+| `use-input-capability`        | Tier 1 | Observes `(hover: hover) and (pointer: fine)`, `(any-pointer: coarse)`, and `(any-hover: hover)`                                           |
+| `use-adaptive-overlay`        | Tier 1 | Preserves open state and focus across live **Surface Swaps** on unmodified stock `shadcn/ui` overlays                                      |
+| `use-adaptive-selection`      | Tier 1 | Keeps unmodified stock `Accordion` and `Tabs` selection in sync across **Breakpoints**                                                     |
+| `use-breadcrumb-collapse`     | Tier 1 | SSR-safe **Breakpoint**-aware breadcrumb slicing into `{ head, collapsed, tail, isCollapsed }`                                             |
+| `use-drilldown`               | Tier 1 | Overlay-agnostic navigation stack controller with `bindOverlay()` Escape/Back interception                                                 |
+| `use-staged-value`            | Tier 1 | Overlay-agnostic **Staged Draft** buffer with `commit`, `discard`, `reset`, and `bindOverlay()`                                            |
+| `use-overlay-outside-dismiss` | Tier 1 | Opt-in outside-press dismissal hook for `modal="trap-focus"` overlay stacks                                                                |
+| `use-async-facet-items`       | Tier 2 | Debounced async search, LRU+TTL cache, pagination, and abort/stale-response protection                                                     |
+| `use-virtual-facet-list`      | Tier 2 | TanStack Virtual adapter for flat and grouped facets                                                                                       |
+| `use-scroll-state`            | Tier 3 | Discrete scroll thresholds, retraction state machine, **Scroll Landmarks**, and progress vars                                              |
+| `use-nav-indicator`           | Tier 3 | Zero-re-render 2D sliding **Nav Indicator** driving `--nav-indicator-*` CSS custom properties                                              |
+| `use-virtual-keyboard`        | Tier 3 | `visualViewport` & `resizes-content` inset tracking with pinch-zoom and orientation guards                                                 |
 
 ---
 
 ## `use-responsive-surface`
 
-Resolves the active **Surface** and **Edge Direction** for the current viewport via a single `useSyncExternalStore` subscription covering only breakpoints where the resolved value actually changes. Also exports `useBreakpointValue(map)` for arbitrary typed non-JSX responsive values backed by the shared `createBreakpointConfigCache`.
+Resolves the active **Surface** and **Edge Direction** for the current viewport via a single `useSyncExternalStore` subscription covering only breakpoints where the resolved value actually changes. Also exports `useBreakpoint()` for the active **Breakpoint**, `useBreakpointTier(map)` for the winning configured **Breakpoint** of a sparse map, and `useBreakpointValue(map)` for arbitrary typed non-JSX responsive values backed by the shared `createBreakpointConfigCache`.
 
 <InstallTabs name="use-responsive-surface" />
 
@@ -33,17 +33,28 @@ Resolves the active **Surface** and **Edge Direction** for the current viewport 
 "use client"
 
 import {
+  useBreakpoint,
+  useBreakpointTier,
   useBreakpointValue,
   useResponsiveSurface,
 } from "@/hooks/use-responsive-surface"
 
 export function CustomPanel() {
+  const breakpoint = useBreakpoint()
+  const layoutTier = useBreakpointTier({ base: true, lg: true })
   const resolved = useResponsiveSurface(
     { base: "drawer", sm: "sheet-left", lg: "dialog" },
     "dialog",
   )
   const columns = useBreakpointValue({ base: 1, sm: 2, lg: 4 })
-  return <div data-surface={resolved.surface} data-columns={columns} />
+  return (
+    <div
+      data-breakpoint={breakpoint}
+      data-tier={layoutTier ?? undefined}
+      data-surface={resolved.surface}
+      data-columns={columns}
+    />
+  )
 }
 ```
 

@@ -27,7 +27,8 @@ import {
   DrawerKeyboardShell,
   type DrawerKeyboardShellProps,
 } from "@/components/ui/shadcn-extended/drawer-keyboard-shell"
-import { useMergedRefs, useSyncedRenderElementId } from "@/lib/react-utils"
+import { useMergedRefs } from "@/lib/react-utils"
+import { useSyncedRenderElementId } from "@/lib/render-element-id"
 import {
   drawerSwipeDirectionToEdge,
   edgeToDrawerSwipeDirection,

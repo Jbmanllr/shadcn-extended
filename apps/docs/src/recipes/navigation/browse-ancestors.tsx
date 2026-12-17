@@ -1,6 +1,5 @@
 "use client"
 
-import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -43,32 +42,30 @@ export function BrowseAncestors({
       ancestors={ancestors}
       overlay={overlay}
       data-surface={overlay.surface}
-      overflow={({ dropdown, trigger, items }) => (
-        <Adaptive.Surface
-          overlay={overlay}
-          fallback={dropdown}
-          drawer={
-            <Drawer
-              {...overlay.root}
-              swipeDirection={overlay.drawerSwipeDirection}
-            >
-              <DrawerTrigger render={trigger} />
-              <DrawerContent {...overlay.content}>
-                <DrawerHeader>
-                  <DrawerTitle>Project folders</DrawerTitle>
-                </DrawerHeader>
-                <NavList
-                  role="navigation"
-                  aria-label="Project ancestors"
-                  className="min-h-0 overflow-auto p-3"
-                >
-                  {items}
-                </NavList>
-              </DrawerContent>
-            </Drawer>
-          }
-        />
-      )}
+      overflow={({ dropdown, trigger, items }) =>
+        overlay.surface === "drawer" ? (
+          <Drawer
+            {...overlay.root}
+            swipeDirection={overlay.drawerSwipeDirection}
+          >
+            <DrawerTrigger render={trigger} />
+            <DrawerContent {...overlay.content}>
+              <DrawerHeader>
+                <DrawerTitle>Project folders</DrawerTitle>
+              </DrawerHeader>
+              <NavList
+                role="navigation"
+                aria-label="Project ancestors"
+                className="min-h-0 overflow-auto p-3"
+              >
+                {items}
+              </NavList>
+            </DrawerContent>
+          </Drawer>
+        ) : (
+          dropdown
+        )
+      }
     />
   )
 }

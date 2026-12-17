@@ -26,37 +26,45 @@ interface BranchProps extends OverlayBranchRenderOptions {
 }
 
 interface BranchHostState {
-  readonly implicit: boolean
   readonly missing: boolean
   readonly pending: boolean
 }
 
 const INITIAL_BRANCH_HOST_STATE: BranchHostState = {
-  implicit: false,
   missing: false,
   pending: false,
 }
 
-function createBranchHost(
-  setState: Dispatch<SetStateAction<BranchHostState>>,
-  initialTrackImplicit: boolean,
-) {
+function createBranchHost(setState: Dispatch<SetStateAction<BranchHostState>>) {
   let total = 0
   let destinations = 0
   let pending = 0
-  let trackImplicit = initialTrackImplicit
+  let mounted = false
+  let listener: (() => void) | null = null
+  let resumeScheduled = false
+  let hasSnapshot = false
+  let frozenSnapshot: unknown = undefined
 
-  function sync(): void {
-    const nextImplicit = trackImplicit && total > 0
+  function notify(): void {
+    if (mounted) listener?.()
+  }
+
+  function scheduleNotify(): void {
+    if (resumeScheduled) return
+    resumeScheduled = true
+    queueMicrotask(() => {
+      resumeScheduled = false
+      notify()
+    })
+  }
+
+  function syncState(): void {
     const nextMissing = total > 0 && destinations === 0
     const nextPending = pending > 0
     setState((prev) =>
-      prev.implicit === nextImplicit &&
-      prev.missing === nextMissing &&
-      prev.pending === nextPending
+      prev.missing === nextMissing && prev.pending === nextPending
         ? prev
         : {
-            implicit: nextImplicit,
             missing: nextMissing,
             pending: nextPending,
           },
@@ -65,9 +73,17 @@ function createBranchHost(
 
   function register(hasDestination: boolean): () => void {
     const update = (delta: number) => {
+      const prevTotal = total
       total += delta
       if (hasDestination) destinations += delta
-      sync()
+      syncState()
+      if (prevTotal === 0 && total > 0) {
+        notify()
+      } else if (prevTotal > 0 && total === 0) {
+        // Defer resume across React 19 StrictMode synchronous layout
+        // cleanup/remount so Case 2 performs zero listener churn.
+        scheduleNotify()
+      }
     }
     update(1)
     return () => update(-1)
@@ -77,17 +93,56 @@ function createBranchHost(
     // The branch requests a swap in its layout effect before the parent's
     // effect has observed a simultaneous controlled opening.
     pending += 1
-    sync()
+    syncState()
     return () => {
       pending -= 1
-      sync()
+      syncState()
     }
   }
 
-  function setTrackImplicit(next: boolean): void {
-    if (trackImplicit === next) return
-    trackImplicit = next
-    sync()
+  const surfaceGate = {
+    isSuspended: () => total > 0,
+    subscribe(onChange: () => void): () => void {
+      listener = onChange
+      return () => {
+        if (listener === onChange) {
+          listener = null
+        }
+      }
+    },
+    read<T>(live: () => T): T {
+      if (total > 0 && hasSnapshot) {
+        return frozenSnapshot as T
+      }
+      const value = live()
+      hasSnapshot = true
+      frozenSnapshot = value
+      return value
+    },
+    seed<T>(value: T): T {
+      if (!hasSnapshot) {
+        hasSnapshot = true
+        frozenSnapshot = value
+      }
+      return value
+    },
+  }
+
+  function setMounted(next: boolean): void {
+    mounted = next
+  }
+
+  function resetSnapshot(): void {
+    hasSnapshot = false
+  }
+
+  function canCommitSwap(
+    surfaceDiffers: boolean,
+    effectiveOpen: boolean,
+  ): boolean {
+    if (!surfaceDiffers && pending === 0) return false
+    if (effectiveOpen && total > 0 && destinations === 0) return false
+    return true
   }
 
   function renderBranch(options: OverlayBranchRenderOptions): ReactNode {
@@ -100,29 +155,36 @@ function createBranchHost(
 
   return {
     renderBranch,
-    setTrackImplicit,
+    surfaceGate,
+    setMounted,
+    resetSnapshot,
+    canCommitSwap,
     hasExternalBranches: () => total > 0,
-    hasMountedDestinations: () => destinations > 0,
-    hasLivePendingSwap: () => pending > 0,
   }
 }
 
 export function useOverlayBranchHost(trackImplicit: boolean) {
   const [state, setState] = useState<BranchHostState>(INITIAL_BRANCH_HOST_STATE)
-  const [host] = useState(() => createBranchHost(setState, trackImplicit))
+  const [host] = useState(() => createBranchHost(setState))
 
   useIsomorphicLayoutEffect(() => {
-    host.setTrackImplicit(trackImplicit)
+    host.setMounted(true)
+    return () => host.setMounted(false)
+  }, [host])
+
+  useIsomorphicLayoutEffect(() => {
+    if (!trackImplicit) {
+      host.resetSnapshot()
+    }
   }, [host, trackImplicit])
 
   return {
     renderBranch: host.renderBranch,
-    hasImplicitBranches: trackImplicit && state.implicit,
+    surfaceGate: trackImplicit ? host.surfaceGate : undefined,
     missingDestination: state.missing,
     hasPendingSwap: state.pending,
     hasExternalBranches: host.hasExternalBranches,
-    hasMountedDestinations: host.hasMountedDestinations,
-    hasLivePendingSwap: host.hasLivePendingSwap,
+    canCommitSwap: host.canCommitSwap,
   }
 }
 
@@ -136,7 +198,8 @@ function isInputBranch(node: ReactNode): node is ReactElement<InputBranches> {
   return (
     isValidElement(node) &&
     typeof node.type === "function" &&
-    "isInputBranch" in node.type
+    "isInputBranch" in node.type &&
+    node.type.isInputBranch === true
   )
 }
 
