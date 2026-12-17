@@ -27,7 +27,7 @@ import {
   collectManifestCssSelectors,
   countCssSelectorOccurrences,
 } from "../../../scripts/lib/css-syntax.mjs"
-import { validateNoStaticJsxInspection } from "../../../scripts/lib/governance-invariants.mjs"
+import { inspectRegistrySourceFile } from "../../../scripts/lib/invariants/source-inspection.mjs"
 import {
   resolveTransitiveRegistryGraph,
   ROOT_DIR,
@@ -714,7 +714,7 @@ describe("GridIntersections capability isolation, CSS mirrors, Flight control, a
     for (const file of giFiles) {
       const relPath = `registry/shadcn/ui/layout/grid-intersections/${file}`
       const src = fs.readFileSync(path.join(GI_DIR, file), "utf8")
-      expect(validateNoStaticJsxInspection(src, relPath)).toEqual([])
+      expect(inspectRegistrySourceFile(src, relPath).errors).toEqual([])
     }
 
     const { indexCss: rootCss, errors } = checkCssMirrors([

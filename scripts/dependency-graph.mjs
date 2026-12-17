@@ -185,6 +185,8 @@ export function stockUiInventory(rootDir) {
   return { basenames, stockUiNames, sources }
 }
 
+const FORBIDDEN_HOST_REGISTRY_DEPENDENCIES = new Set(["command"])
+
 // Checked-in dependencies require the repository prefix. Published builds
 // support other addressing schemes in the capability isolation check.
 export function buildInstallationGraph(items, stockUiNames) {
@@ -230,6 +232,14 @@ export function buildInstallationGraph(items, stockUiNames) {
       } else if (classified.kind === "url") {
         errors.push(
           `Manifest "${item.name}" declares external URL registryDependency "${regDep}" (checked-in source manifests must use bare host names or "${INTERNAL_GITHUB_PREFIX}<item>")`,
+        )
+      } else if (classified.kind === "path") {
+        errors.push(
+          `Manifest "${item.name}" declares relative registryDependency "${regDep}" (checked-in source manifests must use bare host names or "${INTERNAL_GITHUB_PREFIX}<item>")`,
+        )
+      } else if (FORBIDDEN_HOST_REGISTRY_DEPENDENCIES.has(regDep)) {
+        errors.push(
+          `Manifest "${item.name}" declares forbidden host registryDependency "${regDep}" (pulls cmdk / @radix-ui/*)`,
         )
       } else {
         host.add(regDep)

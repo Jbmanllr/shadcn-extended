@@ -11,7 +11,7 @@ import {
   CORE_FORBIDDEN_ROOT_BARRELS,
   CORE_FORBIDDEN_STYLE_ALIASES,
   CORE_STYLESHEET_IMPORT_RE,
-} from "./scripts/lib/core-purity-invariants.mjs"
+} from "./scripts/lib/invariants/core-purity-policy.mjs"
 
 const CORE_RESTRICTED_PATHS = [
   ...[...CORE_FORBIDDEN_ROOT_BARRELS].map((name) => ({

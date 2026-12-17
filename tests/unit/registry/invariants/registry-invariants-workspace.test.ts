@@ -5,11 +5,9 @@ import { describe, expect, it } from "vitest"
 
 import { validateRegistryJsonFreshness } from "../../../../scripts/build-registry.mjs"
 import {
-  discoverWorkspacePackageJsonPaths,
-  validateWorkspaceConsumers,
+  runRegistryInvariants,
   validateLayerImport,
-  validateLockfileForbiddenPackages,
-  validateWorkspaceManifests,
+  validateWorkspaceConsumers,
 } from "../../../../scripts/check-registry-invariants.mjs"
 import {
   REGISTRY_DIR,
@@ -23,7 +21,12 @@ import {
   ROLLDOWN_CODE_SPLITTING_GROUPS,
   registryAliasPlugin,
 } from "../../../../scripts/lib/vite-aliases.mjs"
-import { withTempDir } from "../../../setup/registry-test-helpers"
+import {
+  createMinimalCheckout,
+  syncTempCheckoutRegistry,
+  withTempDir,
+  writeFixtureFile,
+} from "../../../setup/registry-test-helpers"
 
 import {
   createCleanGitEnv,
@@ -485,37 +488,32 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
   })
 
   it("rejects forbidden packages across workspace manifests and pnpm-lock.yaml", () => {
-    expect(validateWorkspaceManifests(ROOT_DIR)).toEqual([])
-    expect(
-      validateLockfileForbiddenPackages(path.join(ROOT_DIR, "pnpm-lock.yaml")),
-    ).toEqual([])
+    expect(runRegistryInvariants({ rootDir: ROOT_DIR }).errors).toEqual([])
 
     withTempDir("shadcn-ws-lock-", (tmp) => {
-      const write = (rel: string, data: string) => {
-        fs.mkdirSync(path.dirname(path.join(tmp, rel)), { recursive: true })
-        fs.writeFileSync(path.join(tmp, rel), data)
-      }
-      write(
+      createMinimalCheckout(tmp)
+      writeFixtureFile(
+        tmp,
         "pnpm-workspace.yaml",
         'packages:\n  - "packages/*"\n  - "apps/*"\n',
       )
-      write("package.json", '{"dependencies":{"@base-ui/react":"1.9.0"}}')
-      write(
+      writeFixtureFile(
+        tmp,
+        "package.json",
+        '{"dependencies":{"@base-ui/react":"1.9.0"}}',
+      )
+      writeFixtureFile(
+        tmp,
         "packages/time/package.json",
         '{"devDependencies":{"framer-motion":"11.0.0"}}',
       )
-      write(
+      writeFixtureFile(
+        tmp,
         "apps/docs/package.json",
         '{"dependencies":{"@radix-ui/react-dialog":"1.0.0","a":"npm:vaul@^1.0.0"}}',
       )
-
-      const wsErrs = validateWorkspaceManifests(tmp)
-      expect(wsErrs).toHaveLength(3)
-      expect(wsErrs.join("\n")).toContain("packages/time/package.json")
-      expect(wsErrs.join("\n")).toContain("apps/docs/package.json")
-
-      const lock = path.join(tmp, "pnpm-lock.yaml")
-      write(
+      writeFixtureFile(
+        tmp,
         "pnpm-lock.yaml",
         [
           "lockfileVersion: '9.0'",
@@ -531,7 +529,16 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
         ].join("\n"),
       )
 
-      const lockErrs = validateLockfileForbiddenPackages(lock)
+      const { errors } = runRegistryInvariants({
+        rootDir: tmp,
+        strictRuleKeys: false,
+      })
+      const wsErrs = errors.filter((e) => e.includes("package.json"))
+      expect(wsErrs).toHaveLength(3)
+      expect(wsErrs.join("\n")).toContain("packages/time/package.json")
+      expect(wsErrs.join("\n")).toContain("apps/docs/package.json")
+
+      const lockErrs = errors.filter((e) => e.includes("pnpm-lock.yaml"))
       expect(lockErrs).toHaveLength(6)
       expect(lockErrs.join("\n")).not.toContain("motion-dom")
     })
@@ -539,9 +546,10 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
 
   it("checks resolved keys once across flow and indented lockfile mappings in file order", () => {
     withTempDir("lockfile-yaml-", (root) => {
-      const file = path.join(root, "pnpm-lock.yaml")
-      fs.writeFileSync(
-        file,
+      createMinimalCheckout(root)
+      writeFixtureFile(
+        root,
+        "pnpm-lock.yaml",
         [
           "importers: {'.': {dependencies: {cmdk: 1}}}",
           "'snapshots': { 'vaul@1': {}, 'safe@1': { dependencies: { 'motion@1': 1 } } }",
@@ -551,7 +559,9 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
           '    "/\\u0063mdk@1": {}',
         ].join("\n"),
       )
-      expect(validateLockfileForbiddenPackages(file)).toEqual([
+      expect(
+        runRegistryInvariants({ rootDir: root, strictRuleKeys: false }).errors,
+      ).toEqual([
         'Forbidden resolved package "vaul@1" in pnpm-lock.yaml (snapshots)',
         'Forbidden resolved package "alias@npm:@radix-ui/react-slot@1" in pnpm-lock.yaml (packages)',
         'Forbidden resolved package "/cmdk@1" in pnpm-lock.yaml (packages)',
@@ -561,35 +571,42 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
 
   it("reports invalid lockfile syntax and section types instead of silently passing", () => {
     withTempDir("lockfile-invalid-", (root) => {
+      createMinimalCheckout(root)
       const file = path.join(root, "pnpm-lock.yaml")
-      expect(validateLockfileForbiddenPackages(file)).toEqual([
-        `Missing pnpm-lock.yaml at ${file}`,
-      ])
+      fs.unlinkSync(file)
+      expect(
+        runRegistryInvariants({ rootDir: root, strictRuleKeys: false }).errors,
+      ).toEqual([`Missing pnpm-lock.yaml at ${file}`])
       for (const invalid of ["packages: {", "snapshots: [vaul@1]", "[]"]) {
         fs.writeFileSync(file, invalid)
-        expect(validateLockfileForbiddenPackages(file)).toEqual([
-          expect.stringContaining(file),
-        ])
+        expect(
+          runRegistryInvariants({ rootDir: root, strictRuleKeys: false })
+            .errors,
+        ).toEqual([expect.stringContaining(file)])
       }
     })
   })
 
   it("honors quoted workspace keys, YAML aliases and exclusions when scanning manifests", () => {
     withTempDir("workspace-yaml-", (root) => {
+      createMinimalCheckout(root)
       for (const dir of ["visible", "excluded"]) {
-        fs.mkdirSync(path.join(root, dir))
-        fs.writeFileSync(
-          path.join(root, dir, "package.json"),
+        writeFixtureFile(
+          root,
+          `${dir}/package.json`,
           '{"dependencies":{"alias":"npm:vaul@1"}}',
         )
       }
-      fs.writeFileSync(
-        path.join(root, "pnpm-workspace.yaml"),
+      writeFixtureFile(
+        root,
+        "pnpm-workspace.yaml",
         ["patterns: &members ['*', '!excluded']", '"packages": *members'].join(
           "\n",
         ),
       )
-      expect(validateWorkspaceManifests(root)).toEqual([
+      expect(
+        runRegistryInvariants({ rootDir: root, strictRuleKeys: false }).errors,
+      ).toEqual([
         'Forbidden aliased dependency "alias" -> "npm:vaul@1" in visible/package.json (dependencies)',
       ])
     })
@@ -597,11 +614,13 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
 
   it("rejects malformed workspace patterns even alongside a valid member", () => {
     withTempDir("workspace-invalid-", (root) => {
-      fs.writeFileSync(path.join(root, "package.json"), "{}")
+      createMinimalCheckout(root)
       const file = path.join(root, "pnpm-workspace.yaml")
       for (const entry of ["[unfinished", "{unexpected: mapping}"]) {
         fs.writeFileSync(file, `packages:\n  - "."\n  - ${entry}\n`)
-        expect(() => discoverWorkspacePackageJsonPaths(root)).toThrow(file)
+        expect(() =>
+          runRegistryInvariants({ rootDir: root, strictRuleKeys: false }),
+        ).toThrow(file)
       }
     })
   })
@@ -609,39 +628,39 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
   it("parses pnpm-workspace.yaml inline flow sequences, quoted trailing comments, and multi-segment globs, and fails loudly on zero discovered workspace packages", () => {
     // 1. Inline flow sequence + multi-segment globs
     withTempDir("shadcn-ws-flow-", (tmp) => {
-      const write = (rel: string, data: string) => {
-        fs.mkdirSync(path.dirname(path.join(tmp, rel)), { recursive: true })
-        fs.writeFileSync(path.join(tmp, rel), data)
-      }
-      write(
+      createMinimalCheckout(tmp)
+      writeFixtureFile(
+        tmp,
         "pnpm-workspace.yaml",
         'packages: ["packages/*/sub/*", "apps/docs-*"] # inline flow\n',
       )
-      write("package.json", "{}")
-      write(
+      writeFixtureFile(
+        tmp,
         "packages/core/sub/alpha/package.json",
         '{"dependencies":{"vaul":"1.0.0"}}',
       )
-      write("apps/docs-site/package.json", '{"dependencies":{"cmdk":"1.0.0"}}')
-
-      const discovered = discoverWorkspacePackageJsonPaths(tmp).map((p) =>
-        path.relative(tmp, p).split(path.sep).join("/"),
-      )
-      expect(discovered).toEqual([
+      writeFixtureFile(
+        tmp,
         "apps/docs-site/package.json",
-        "package.json",
+        '{"dependencies":{"cmdk":"1.0.0"}}',
+      )
+
+      const { errors } = runRegistryInvariants({
+        rootDir: tmp,
+        strictRuleKeys: false,
+      })
+      expect(errors).toHaveLength(2)
+      expect(errors.join("\n")).toContain("apps/docs-site/package.json")
+      expect(errors.join("\n")).toContain(
         "packages/core/sub/alpha/package.json",
-      ])
-      expect(validateWorkspaceManifests(tmp)).toHaveLength(2)
+      )
     })
 
     // 2. Trailing comments on quoted list items
     withTempDir("shadcn-ws-comments-", (tmp) => {
-      const write = (rel: string, data: string) => {
-        fs.mkdirSync(path.dirname(path.join(tmp, rel)), { recursive: true })
-        fs.writeFileSync(path.join(tmp, rel), data)
-      }
-      write(
+      createMinimalCheckout(tmp)
+      writeFixtureFile(
+        tmp,
         "pnpm-workspace.yaml",
         [
           "packages:",
@@ -650,59 +669,88 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
           "",
         ].join("\n"),
       )
-      write("package.json", "{}")
-      write("packages/time/package.json", "{}")
-      write("apps/docs/package.json", "{}")
+      writeFixtureFile(tmp, "packages/time/package.json", "{}")
+      writeFixtureFile(tmp, "apps/docs/package.json", "{}")
+      expect(
+        runRegistryInvariants({ rootDir: tmp, strictRuleKeys: false }).errors,
+      ).toEqual([])
 
-      const discovered = discoverWorkspacePackageJsonPaths(tmp).map((p) =>
-        path.relative(tmp, p).split(path.sep).join("/"),
-      )
-      expect(discovered).toEqual([
-        "apps/docs/package.json",
-        "package.json",
+      writeFixtureFile(
+        tmp,
         "packages/time/package.json",
-      ])
+        '{"dependencies":{"vaul":"1.0.0"}}',
+      )
+      writeFixtureFile(
+        tmp,
+        "apps/docs/package.json",
+        '{"dependencies":{"cmdk":"1.0.0"}}',
+      )
+      const { errors } = runRegistryInvariants({
+        rootDir: tmp,
+        strictRuleKeys: false,
+      })
+      expect(errors).toHaveLength(2)
+      expect(errors.join("\n")).toContain("packages/time/package.json")
+      expect(errors.join("\n")).toContain("apps/docs/package.json")
     })
 
     // 3. Fail loudly when pnpm-workspace.yaml yields zero workspace packages
     withTempDir("shadcn-ws-empty-", (tmp) => {
-      fs.writeFileSync(path.join(tmp, "package.json"), "{}")
-      fs.writeFileSync(
-        path.join(tmp, "pnpm-workspace.yaml"),
+      createMinimalCheckout(tmp)
+      writeFixtureFile(
+        tmp,
+        "pnpm-workspace.yaml",
         'packages:\n  - "missing/*"\n',
       )
-      expect(() => discoverWorkspacePackageJsonPaths(tmp)).toThrow(
-        /zero workspace packages/i,
-      )
+      expect(() =>
+        runRegistryInvariants({ rootDir: tmp, strictRuleKeys: false }),
+      ).toThrow(/zero workspace packages/i)
     })
   })
 
-  it("validates root registry.json freshness via validateRegistryJsonFreshness and --freshness-only CLI mode", () => {
+  it("validates root and temp-checkout registry.json freshness end-to-end without stubs and supports --freshness-only CLI mode", () => {
     expect(validateRegistryJsonFreshness(ROOT_DIR)).toEqual([])
 
     withTempDir("shadcn-freshness-", (tmp) => {
-      const syntheticRegistry = {
-        $schema: "https://ui.shadcn.com/schema/registry.json",
-        name: "shadcn-extended",
-        homepage: "https://github.com/Jbmanllr/shadcn-extended",
-        items: [],
-      }
-      expect(
-        validateRegistryJsonFreshness(tmp, {
-          assembledRegistry: syntheticRegistry,
-        }),
-      ).toHaveLength(1)
+      createMinimalCheckout(tmp)
+      // End-to-end assembly directly from scanRootDir (not live ROOT_DIR) matches synced temp registry.json
+      expect(validateRegistryJsonFreshness(tmp)).toEqual([])
 
+      // Missing registry.json fails closed
+      fs.unlinkSync(path.join(tmp, "registry.json"))
+      const missingErrors = validateRegistryJsonFreshness(tmp)
+      expect(missingErrors).toHaveLength(1)
+      expect(missingErrors[0]).toMatch(/missing root registry\.json/i)
+
+      // Stale registry.json fails closed
       fs.writeFileSync(
         path.join(tmp, "registry.json"),
         '{"stale":true}\n',
         "utf8",
       )
-      const staleErrors = validateRegistryJsonFreshness(tmp, {
-        assembledRegistry: syntheticRegistry,
-      })
+      const staleErrors = validateRegistryJsonFreshness(tmp)
       expect(staleErrors).toHaveLength(1)
       expect(staleErrors[0]).toMatch(/out of sync/i)
+
+      // Resync passes, then mutating a temp manifest makes validateRegistryJsonFreshness(tmp) detect drift
+      syncTempCheckoutRegistry(tmp)
+      expect(validateRegistryJsonFreshness(tmp)).toEqual([])
+      const alertManifestPath = path.join(
+        tmp,
+        "registry/shadcn/ui/overlays/alert-drawer.manifest.json",
+      )
+      const parsed = JSON.parse(fs.readFileSync(alertManifestPath, "utf8")) as {
+        description: string
+      }
+      parsed.description = "Changed description without re-sync."
+      fs.writeFileSync(
+        alertManifestPath,
+        `${JSON.stringify(parsed, null, 2)}\n`,
+        "utf8",
+      )
+      const driftErrors = validateRegistryJsonFreshness(tmp)
+      expect(driftErrors).toHaveLength(1)
+      expect(driftErrors[0]).toMatch(/out of sync/i)
     })
 
     const cliOk = spawnSync(
@@ -718,6 +766,395 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
       { cwd: ROOT_DIR, encoding: "utf8" },
     )
     expect(cliBadFlag.status).not.toBe(0)
+  })
+
+  it("enforces runner-only invariants on temp checkouts: strictRuleKeys, retired registry/base/, barrels, stock hook/reserved collisions, stockClientAliases RSC, missing files, forbidden TS types, single registry:example error, and missing src/index.css", () => {
+    // 1. Clean baseline + default strictRuleKeys fails closed when capability-isolation targets are absent
+    withTempDir("shadcn-runner-baseline-", (tmp) => {
+      createMinimalCheckout(tmp)
+      const relaxed = runRegistryInvariants({
+        rootDir: tmp,
+        strictRuleKeys: false,
+      })
+      expect(relaxed).toEqual({ errors: [], manifestCount: 3 })
+
+      const strict = runRegistryInvariants({ rootDir: tmp })
+      expect(strict.errors.length).toBeGreaterThan(0)
+      expect(
+        strict.errors.some((e) =>
+          e.includes("Capability isolation configuration error"),
+        ),
+      ).toBe(true)
+    })
+
+    // 2. Retired registry/base/ directory and barrel files (on disk & in manifest item.files)
+    withTempDir("shadcn-runner-base-barrels-", (tmp) => {
+      createMinimalCheckout(tmp)
+      writeFixtureFile(tmp, "registry/base/legacy.ts", "export const a = 1\n")
+      writeFixtureFile(
+        tmp,
+        "registry/core/lib/index.ts",
+        "export const b = 2\n",
+      )
+      writeFixtureFile(
+        tmp,
+        "registry/core/lib/barrel-lib.manifest.json",
+        `${JSON.stringify(
+          {
+            name: "barrel-lib",
+            type: "registry:lib",
+            title: "Barrel Lib",
+            description: "Tests barrel rejection.",
+            files: [
+              { path: "registry/core/lib/index.ts", type: "registry:lib" },
+            ],
+            categories: ["core"],
+            docs: "Requires a shadcn/ui Base UI project (`base-*` style).",
+            meta: { base: "base", tier: 1 },
+          },
+          null,
+          2,
+        )}\n`,
+      )
+      syncTempCheckoutRegistry(tmp)
+
+      const { errors } = runRegistryInvariants({
+        rootDir: tmp,
+        strictRuleKeys: false,
+      })
+      expect(
+        errors.some(
+          (e) =>
+            e.includes('Legacy "registry/base/" directory is retired') &&
+            e.includes("registry/base/legacy.ts"),
+        ),
+      ).toBe(true)
+      expect(
+        errors.some((e) =>
+          e.includes(
+            "Barrel file forbidden under registry/: registry/core/lib/index.ts",
+          ),
+        ),
+      ).toBe(true)
+      expect(
+        errors.some((e) =>
+          e.includes("emits forbidden barrel file: registry/core/lib/index.ts"),
+        ),
+      ).toBe(true)
+    })
+
+    // 3. src/hooks/ & RESERVED_STOCK_FILENAMES collisions vs allowed @ui/shadcn-extended/ UI carve-out
+    withTempDir("shadcn-runner-collisions-", (tmp) => {
+      createMinimalCheckout(tmp)
+      writeFixtureFile(
+        tmp,
+        "src/hooks/use-mobile.ts",
+        "export function useMobile() {\n  return false\n}\n",
+      )
+      writeFixtureFile(
+        tmp,
+        "registry/core/hooks/use-mobile.ts",
+        "export function useMobile() {\n  return true\n}\n",
+      )
+      writeFixtureFile(
+        tmp,
+        "registry/core/hooks/use-mobile.manifest.json",
+        `${JSON.stringify(
+          {
+            name: "use-mobile",
+            type: "registry:hook",
+            title: "Use Mobile",
+            description: "Collides with stock hook.",
+            files: [
+              {
+                path: "registry/core/hooks/use-mobile.ts",
+                type: "registry:hook",
+              },
+            ],
+            categories: ["hooks"],
+            docs: "Requires a shadcn/ui Base UI project (`base-*` style).",
+            meta: { base: "base", tier: 1 },
+          },
+          null,
+          2,
+        )}\n`,
+      )
+      writeFixtureFile(
+        tmp,
+        "registry/core/lib/utils.ts",
+        "export const helper = 1\n",
+      )
+      writeFixtureFile(
+        tmp,
+        "registry/core/lib/utils.manifest.json",
+        `${JSON.stringify(
+          {
+            name: "utils",
+            type: "registry:lib",
+            title: "Utils",
+            description: "Collides with reserved stock filename.",
+            files: [
+              { path: "registry/core/lib/utils.ts", type: "registry:lib" },
+            ],
+            categories: ["core"],
+            docs: "Requires a shadcn/ui Base UI project (`base-*` style).",
+            meta: { base: "base", tier: 1 },
+          },
+          null,
+          2,
+        )}\n`,
+      )
+      // Allowed UI carve-out: registry/shadcn/ui/... targeting @ui/shadcn-extended/drawer.tsx collides with stock src/components/ui/drawer.tsx cleanly
+      writeFixtureFile(
+        tmp,
+        "registry/shadcn/ui/overlays/drawer.tsx",
+        "export function CustomDrawer() {\n  return null\n}\n",
+      )
+      writeFixtureFile(
+        tmp,
+        "registry/shadcn/ui/overlays/drawer.manifest.json",
+        `${JSON.stringify(
+          {
+            name: "drawer",
+            type: "registry:ui",
+            title: "Drawer",
+            description: "Allowed under @ui/shadcn-extended/.",
+            files: [
+              {
+                path: "registry/shadcn/ui/overlays/drawer.tsx",
+                type: "registry:ui",
+                target: "@ui/shadcn-extended/drawer.tsx",
+              },
+            ],
+            categories: ["overlays"],
+            docs: "Requires a shadcn/ui Base UI project (`base-*` style).",
+            meta: { base: "base", tier: 1 },
+          },
+          null,
+          2,
+        )}\n`,
+      )
+      syncTempCheckoutRegistry(tmp)
+
+      const { errors } = runRegistryInvariants({
+        rootDir: tmp,
+        strictRuleKeys: false,
+      })
+      expect(
+        errors.some(
+          (e) =>
+            e.includes(
+              'collides with stock shadcn/ui filename "use-mobile.ts"',
+            ) && e.includes("registry/core/hooks/use-mobile.ts"),
+        ),
+      ).toBe(true)
+      expect(
+        errors.some((e) =>
+          e.includes('collides with stock primitive filename "use-mobile.ts"'),
+        ),
+      ).toBe(true)
+      expect(
+        errors.some(
+          (e) =>
+            e.includes('collides with stock shadcn/ui filename "utils.ts"') &&
+            e.includes("registry/core/lib/utils.ts"),
+        ),
+      ).toBe(true)
+      expect(
+        errors.some((e) =>
+          e.includes('collides with stock primitive filename "utils.ts"'),
+        ),
+      ).toBe(true)
+      expect(errors.some((e) => e.includes('"drawer.tsx"'))).toBe(false)
+    })
+
+    // 4. stockClientAliases "use client" RSC enforcement
+    withTempDir("shadcn-runner-stock-rsc-", (tmp) => {
+      createMinimalCheckout(tmp)
+      writeFixtureFile(
+        tmp,
+        "src/components/ui/client-host.tsx",
+        '"use client"\nexport interface ClientHostProps { open?: boolean }\nexport function ClientHost(_props: ClientHostProps) {\n  return null\n}\n',
+      )
+      writeFixtureFile(
+        tmp,
+        "registry/shadcn/ui/overlays/rsc-probe.manifest.json",
+        `${JSON.stringify(
+          {
+            name: "rsc-probe",
+            type: "registry:ui",
+            title: "RSC Probe",
+            description: "Tests stockClientAliases RSC enforcement.",
+            registryDependencies: ["client-host"],
+            files: [
+              {
+                path: "registry/shadcn/ui/overlays/rsc-probe.tsx",
+                type: "registry:ui",
+                target: "@ui/shadcn-extended/rsc-probe.tsx",
+              },
+            ],
+            categories: ["overlays"],
+            docs: "Requires a shadcn/ui Base UI project (`base-*` style).",
+            meta: { base: "base", tier: 1 },
+          },
+          null,
+          2,
+        )}\n`,
+      )
+
+      // Value import from "use client" stock primitive without "use client" fails [rsc-boundary-purity]
+      writeFixtureFile(
+        tmp,
+        "registry/shadcn/ui/overlays/rsc-probe.tsx",
+        'import { ClientHost } from "@/components/ui/client-host"\nexport function RscProbe() {\n  return ClientHost({})\n}\n',
+      )
+      syncTempCheckoutRegistry(tmp)
+      const badRsc = runRegistryInvariants({
+        rootDir: tmp,
+        strictRuleKeys: false,
+      })
+      expect(badRsc.errors).toHaveLength(1)
+      expect(badRsc.errors[0]).toContain("[rsc-boundary-purity]")
+      expect(badRsc.errors[0]).toContain("@/components/ui/client-host")
+
+      // Adding "use client" directive passes cleanly
+      writeFixtureFile(
+        tmp,
+        "registry/shadcn/ui/overlays/rsc-probe.tsx",
+        '"use client"\nimport { ClientHost } from "@/components/ui/client-host"\nexport function RscProbe() {\n  return ClientHost({})\n}\n',
+      )
+      syncTempCheckoutRegistry(tmp)
+      expect(
+        runRegistryInvariants({ rootDir: tmp, strictRuleKeys: false }).errors,
+      ).toEqual([])
+
+      // Type-only import without "use client" also passes cleanly
+      writeFixtureFile(
+        tmp,
+        "registry/shadcn/ui/overlays/rsc-probe.tsx",
+        'import type { ClientHostProps } from "@/components/ui/client-host"\nexport function RscProbe(_props: ClientHostProps) {\n  return null\n}\n',
+      )
+      syncTempCheckoutRegistry(tmp)
+      expect(
+        runRegistryInvariants({ rootDir: tmp, strictRuleKeys: false }).errors,
+      ).toEqual([])
+    })
+
+    // 5. Missing manifest files, forbidden registry:file/registry:item on TS/TSX, single registry:example error, and missing src/index.css
+    withTempDir("shadcn-runner-manifest-and-css-", (tmp) => {
+      createMinimalCheckout(tmp)
+      writeFixtureFile(
+        tmp,
+        "registry/shadcn/ui/overlays/bad-types.tsx",
+        "export const BadTypes = () => null\n",
+      )
+      writeFixtureFile(
+        tmp,
+        "registry/shadcn/ui/overlays/bad-types-b.ts",
+        "export const badB = 1\n",
+      )
+      writeFixtureFile(
+        tmp,
+        "registry/shadcn/ui/overlays/bad-types.manifest.json",
+        `${JSON.stringify(
+          {
+            name: "bad-types",
+            type: "registry:ui",
+            title: "Bad Types",
+            description: "Tests forbidden file types and missing file.",
+            files: [
+              {
+                path: "registry/shadcn/ui/overlays/bad-types.tsx",
+                type: "registry:file",
+                target: "@ui/shadcn-extended/bad-types.tsx",
+              },
+              {
+                path: "registry/shadcn/ui/overlays/bad-types-b.ts",
+                type: "registry:item",
+                target: "@ui/shadcn-extended/bad-types-b.ts",
+              },
+              {
+                path: "registry/shadcn/ui/overlays/does-not-exist.tsx",
+                type: "registry:ui",
+                target: "@ui/shadcn-extended/does-not-exist.tsx",
+              },
+            ],
+            categories: ["overlays"],
+            docs: "Requires a shadcn/ui Base UI project (`base-*` style).",
+            meta: { base: "base", tier: 1 },
+          },
+          null,
+          2,
+        )}\n`,
+      )
+      writeFixtureFile(
+        tmp,
+        "registry/shadcn/examples/bad-demo.tsx",
+        "export function BadDemo() {\n  return null\n}\n",
+      )
+      writeFixtureFile(
+        tmp,
+        "registry/shadcn/examples/bad-demo.manifest.json",
+        `${JSON.stringify(
+          {
+            name: "bad-demo",
+            type: "registry:example",
+            title: "Bad Demo",
+            description: "Tests single error on registry:example.",
+            files: [
+              {
+                path: "registry/shadcn/examples/bad-demo.tsx",
+                type: "registry:component",
+                target: "@components/bad-demo.tsx",
+              },
+            ],
+            categories: ["demo"],
+            docs: "Requires a shadcn/ui Base UI project (`base-*` style).",
+            meta: { base: "base", tier: 1 },
+          },
+          null,
+          2,
+        )}\n`,
+      )
+      fs.unlinkSync(path.join(tmp, "src/index.css"))
+      syncTempCheckoutRegistry(tmp)
+
+      const { errors } = runRegistryInvariants({
+        rootDir: tmp,
+        strictRuleKeys: false,
+      })
+      expect(
+        errors.some((e) =>
+          e.includes(
+            "references missing file: registry/shadcn/ui/overlays/does-not-exist.tsx",
+          ),
+        ),
+      ).toBe(true)
+      expect(
+        errors.some((e) =>
+          e.includes(
+            'Forbidden type "registry:file" on TypeScript/React file "registry/shadcn/ui/overlays/bad-types.tsx"',
+          ),
+        ),
+      ).toBe(true)
+      expect(
+        errors.some((e) =>
+          e.includes(
+            'Forbidden type "registry:item" on TypeScript/React file "registry/shadcn/ui/overlays/bad-types-b.ts"',
+          ),
+        ),
+      ).toBe(true)
+      expect(errors.filter((e) => e.includes("registry:example"))).toHaveLength(
+        1,
+      )
+      expect(
+        errors.some((e) =>
+          e.includes(
+            "[non-modal-has-css-sync] Missing required stylesheet src/index.css",
+          ),
+        ),
+      ).toBe(true)
+    })
   })
 
   it("keeps internal UI items available to components but out of demos and authored docs", () => {

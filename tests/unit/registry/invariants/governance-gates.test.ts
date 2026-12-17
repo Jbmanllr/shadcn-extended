@@ -1,28 +1,12 @@
 import ts from "typescript"
 import { describe, expect, it } from "vitest"
 
-import { resolveLexicalBindings } from "../../../../scripts/lib/ast-inspector.mjs"
-import { validateCoreTargetAgnosticPurity } from "../../../../scripts/lib/core-purity-invariants.mjs"
+import { resolveLexicalBindings } from "../../../../scripts/lib/invariants/ast-inspector.mjs"
+import { validateRscBoundaryPurity } from "../../../../scripts/lib/invariants/governance-invariants.mjs"
 import {
-  validateBarAndIndicatorCssInvariants,
-  validateNoBaseUiDataSelectedVariant,
-  validateNoMergePropsUndefinedKeys,
-  validateNoOverlayShellDataSlotOverride,
-  validateOverflowClearance,
-  validatePickerZoneNoInsetOverride,
-  validateVerticalSeparatorAlignment,
-} from "../../../../scripts/lib/css-invariants.mjs"
-import {
-  createSourceInspectionContext,
-  validateDateTimePurity,
-  validateNoAsNever,
-  validateNoDirectMatchMedia,
-  validateNoStaticJsxInspection,
-  validateNoTestId,
-  validateRscBoundaryPurity,
-  validateStockFirstZeroRestyle,
-  validateTemporalImports,
-} from "../../../../scripts/lib/governance-invariants.mjs"
+  inspectPlaygroundSourceFile,
+  inspectRegistrySourceFile,
+} from "../../../../scripts/lib/invariants/source-inspection.mjs"
 import {
   parseWithParents,
   unwrapTypeExpressions,
@@ -255,10 +239,10 @@ describe("Gate 1 — hardened AST validators", () => {
         matchMedia("(min-width: 768px)")
       }
     `
-    const errors = validateNoDirectMatchMedia(
+    const errors = inspectRegistrySourceFile(
       badSource,
       "registry/core/hooks/use-probe.ts",
-    )
+    ).errors
     expect(errors).toHaveLength(11)
     expect(errors.every((e) => e.includes("[no-direct-match-media]"))).toBe(
       true,
@@ -289,7 +273,8 @@ describe("Gate 1 — hardened AST validators", () => {
       }
     `
     expect(
-      validateNoDirectMatchMedia(safeSource, "registry/core/hooks/use-safe.ts"),
+      inspectRegistrySourceFile(safeSource, "registry/core/hooks/use-safe.ts")
+        .errors,
     ).toEqual([])
   })
 
@@ -312,7 +297,10 @@ describe("Gate 1 — hardened AST validators", () => {
         return [a, b, c]
       }
     `
-    const errors = validateNoTestId(badSource, "registry/shadcn/ui/bad.tsx")
+    const errors = inspectRegistrySourceFile(
+      badSource,
+      "registry/shadcn/ui/bad.tsx",
+    ).errors
     expect(errors).toHaveLength(10)
     expect(errors.every((e) => e.includes("[no-testid]"))).toBe(true)
 
@@ -335,9 +323,10 @@ describe("Gate 1 — hardened AST validators", () => {
         return [a, b, el.dataset.testid]
       }
     `
-    expect(validateNoTestId(safeSource, "registry/shadcn/ui/safe.tsx")).toEqual(
-      [],
-    )
+    expect(
+      inspectRegistrySourceFile(safeSource, "registry/shadcn/ui/safe.tsx")
+        .errors,
+    ).toEqual([])
   })
 
   it("hardens [no-static-jsx-inspection] for destructured React.Children, destructured methods, and bracket access while respecting shadowing", () => {
@@ -360,10 +349,10 @@ describe("Gate 1 — hardened AST validators", () => {
         return [a, b, c, d, e, f]
       }
     `
-    const errors = validateNoStaticJsxInspection(
+    const errors = inspectRegistrySourceFile(
       badSource,
       "registry/shadcn/ui/overlays/bad-children.tsx",
-    )
+    ).errors
     expect(errors).toHaveLength(7)
     expect(errors.every((e) => e.includes("[no-static-jsx-inspection]"))).toBe(
       true,
@@ -381,10 +370,10 @@ describe("Gate 1 — hardened AST validators", () => {
       }
     `
     expect(
-      validateNoStaticJsxInspection(
+      inspectRegistrySourceFile(
         safeSource,
         "registry/shadcn/ui/overlays/safe-children.tsx",
-      ),
+      ).errors,
     ).toEqual([])
 
     const letAliasBad = `
@@ -394,10 +383,10 @@ describe("Gate 1 — hardened AST validators", () => {
         return R.Children.toArray(props.children)
       }
     `
-    const letAliasErrors = validateNoStaticJsxInspection(
+    const letAliasErrors = inspectRegistrySourceFile(
       letAliasBad,
       "registry/shadcn/ui/overlays/bad-let-children.tsx",
-    )
+    ).errors
     expect(letAliasErrors).toHaveLength(1)
     expect(letAliasErrors[0]).toContain("[no-static-jsx-inspection]")
 
@@ -413,40 +402,42 @@ describe("Gate 1 — hardened AST validators", () => {
       }
     `
     expect(
-      validateNoStaticJsxInspection(
+      inspectRegistrySourceFile(
         reassignedLetSafe,
         "registry/shadcn/ui/overlays/safe-reassigned-let.tsx",
-      ),
+      ).errors,
     ).toEqual([])
   })
 
   it("scans registry/shadcn/examples/ and registry/core/hooks/ in [no-base-ui-data-selected-variant]", () => {
     const bad = `export const CLS = "data-selected:bg-primary"`
     expect(
-      validateNoBaseUiDataSelectedVariant(
+      inspectRegistrySourceFile(
         bad,
         "registry/shadcn/examples/pickers/demo.tsx",
-      ),
+      ).errors,
     ).toHaveLength(1)
     expect(
-      validateNoBaseUiDataSelectedVariant(
-        bad,
-        "registry/core/hooks/use-demo.ts",
-      ),
+      inspectRegistrySourceFile(bad, "registry/core/hooks/use-demo.ts").errors,
     ).toHaveLength(1)
     expect(
-      validateNoBaseUiDataSelectedVariant(bad, "src/components/ui/item.tsx"),
+      inspectRegistrySourceFile(bad, "src/components/ui/item.tsx").errors,
     ).toEqual([])
   })
 
   it("rejects angle-bracket <never> assertions in .ts files while ignoring generic <never> type arguments", () => {
     const badTs = `export const a = <never>value\nexport const b = value as never`
-    const errors = validateNoAsNever(badTs, "registry/core/lib/bad.ts")
+    const errors = inspectRegistrySourceFile(
+      badTs,
+      "registry/core/lib/bad.ts",
+    ).errors
     expect(errors).toHaveLength(2)
     expect(errors.every((e) => e.includes("[no-as-never]"))).toBe(true)
 
     const safeTs = `export const empty = new Set<never>()\nexport type None = Promise<never>`
-    expect(validateNoAsNever(safeTs, "registry/core/lib/safe.ts")).toEqual([])
+    expect(
+      inspectRegistrySourceFile(safeTs, "registry/core/lib/safe.ts").errors,
+    ).toEqual([])
   })
 
   it("evaluates conditional branches and lexical bindings in [overflow-y-auto-horizontal-clearance]", () => {
@@ -482,10 +473,10 @@ describe("Gate 1 — hardened AST validators", () => {
         return <div className={cn(BARE_SCROLL, SHARED_PAD)} />
       }
     `
-    const errors = validateOverflowClearance(
+    const errors = inspectRegistrySourceFile(
       badSource,
       "registry/shadcn/ui/overlays/bad-overflow-y.tsx",
-    )
+    ).errors
     expect(errors).toHaveLength(8)
     expect(
       errors.every((e) => e.includes("[overflow-y-auto-horizontal-clearance]")),
@@ -516,10 +507,10 @@ describe("Gate 1 — hardened AST validators", () => {
       }
     `
     expect(
-      validateOverflowClearance(
+      inspectRegistrySourceFile(
         goodSource,
         "registry/shadcn/ui/overlays/good-overflow-y.tsx",
-      ),
+      ).errors,
     ).toEqual([])
   })
 
@@ -539,7 +530,10 @@ describe("Gate 1 — hardened AST validators", () => {
       }
     `
     expect(
-      validateNoTestId(nestedTestId, "registry/shadcn/ui/nested-testid.tsx"),
+      inspectRegistrySourceFile(
+        nestedTestId,
+        "registry/shadcn/ui/nested-testid.tsx",
+      ).errors,
     ).toHaveLength(3)
 
     const nestedMatchMedia = `
@@ -554,10 +548,10 @@ describe("Gate 1 — hardened AST validators", () => {
       }
     `
     expect(
-      validateNoDirectMatchMedia(
+      inspectRegistrySourceFile(
         nestedMatchMedia,
         "registry/core/hooks/use-nested-mm.ts",
-      ),
+      ).errors,
     ).toHaveLength(2)
   })
 
@@ -580,10 +574,10 @@ describe("Gate 1 — hardened AST validators", () => {
       }
     `
     expect(
-      validateNoDirectMatchMedia(
+      inspectRegistrySourceFile(
         leakySource,
         "registry/core/hooks/use-var-boundary.ts",
-      ),
+      ).errors,
     ).toHaveLength(2)
 
     const safeScopedSource = `
@@ -604,10 +598,10 @@ describe("Gate 1 — hardened AST validators", () => {
       export { Probe }
     `
     expect(
-      validateNoDirectMatchMedia(
+      inspectRegistrySourceFile(
         safeScopedSource,
         "registry/core/hooks/use-var-boundary-safe.ts",
-      ),
+      ).errors,
     ).toEqual([])
   })
 })
@@ -746,18 +740,19 @@ describe("Gate 2 — [rsc-boundary-purity]", () => {
       export type X = ReactNode
       export const refs = [createPortal, Dialog, addDays]
     `
-    const errors = validateDateTimePurity(
+    const allErrors = inspectRegistrySourceFile(
       bad,
       "registry/shadcn/ui/pickers/datetime/date-time-picker-base.ts",
-    )
+    ).errors
+    const errors = allErrors.filter((e) => e.includes("[rsc-boundary-purity]"))
     expect(errors).toHaveLength(5)
     expect(errors.every((e) => e.includes("[rsc-boundary-purity]"))).toBe(true)
 
     expect(
-      validateDateTimePurity(
+      inspectRegistrySourceFile(
         `// "use client" in comment\nimport { toZoned } from "@internationalized/date"\nexport { toZoned }`,
         "registry/shadcn/ui/pickers/datetime/date-time-picker-base.ts",
-      ),
+      ).errors,
     ).toEqual([])
   })
 
@@ -1052,13 +1047,13 @@ describe("Gate 3 — [stock-first-zero-restyle]", () => {
       "const value = `prefix${name} text-sm animate-spin`",
     ].join("\n")
     expect(
-      validateCoreTargetAgnosticPurity(source, "registry/core/lib/sample.ts"),
+      inspectRegistrySourceFile(source, "registry/core/lib/sample.ts").errors,
     ).toEqual([expect.stringContaining("sample.ts:3")])
     expect(
-      validateStockFirstZeroRestyle(
+      inspectRegistrySourceFile(
         source,
         "registry/shadcn/ui/controls/sample.tsx",
-      ),
+      ).errors,
     ).toEqual([
       expect.stringContaining("sample.tsx:2"),
       expect.stringContaining("sample.tsx:3"),
@@ -1083,10 +1078,10 @@ describe("Gate 3 — [stock-first-zero-restyle]", () => {
         )
       }
     `
-    const uiErrors = validateStockFirstZeroRestyle(
+    const uiErrors = inspectRegistrySourceFile(
       badUi,
       "registry/shadcn/ui/pickers/bad.tsx",
-    )
+    ).errors
     // 4 raw JSX tags (button, label, hr, hr) + animate-spin + bg-input/30 + border-input/30 + rounded-[min(...)] + **:data-[slot=button]:px-2 + 3 dark: color tokens = 12
     expect(uiErrors).toHaveLength(12)
     expect(
@@ -1095,10 +1090,10 @@ describe("Gate 3 — [stock-first-zero-restyle]", () => {
 
     const badExample = `export function Demo() { return <label>Time</label> }`
     expect(
-      validateStockFirstZeroRestyle(
+      inspectRegistrySourceFile(
         badExample,
         "registry/shadcn/examples/pickers/time/demo.tsx",
-      ),
+      ).errors,
     ).toHaveLength(1)
   })
 
@@ -1121,22 +1116,22 @@ describe("Gate 3 — [stock-first-zero-restyle]", () => {
       }
     `
     expect(
-      validateStockFirstZeroRestyle(
+      inspectRegistrySourceFile(
         safeSource,
         "registry/shadcn/ui/overlays/safe.tsx",
-      ),
+      ).errors,
     ).toEqual([])
     expect(
-      validateStockFirstZeroRestyle(
+      inspectRegistrySourceFile(
         `export function H() { return <button /> }`,
         "registry/core/lib/helper.tsx",
-      ),
+      ).errors.filter((e) => e.includes("[stock-first-zero-restyle]")),
     ).toEqual([])
     expect(
-      validateStockFirstZeroRestyle(
+      inspectPlaygroundSourceFile(
         `export function D() { return <button /> }`,
         "apps/docs/src/playgrounds/navbar-playground.tsx",
-      ),
+      ).errors,
     ).toEqual([])
   })
 
@@ -1146,20 +1141,20 @@ describe("Gate 3 — [stock-first-zero-restyle]", () => {
       "export { spinner }",
     ].join("\n")
     expect(
-      validateStockFirstZeroRestyle(
+      inspectRegistrySourceFile(
         safeImportEquals,
         "registry/shadcn/ui/controls/import-eq.ts",
-      ),
+      ).errors,
     ).toEqual([])
 
     const badValueAsConst = ['export const cls = "animate-spin" as const'].join(
       "\n",
     )
     expect(
-      validateStockFirstZeroRestyle(
+      inspectRegistrySourceFile(
         badValueAsConst,
         "registry/shadcn/ui/controls/value-as-const.ts",
-      ),
+      ).errors,
     ).toHaveLength(1)
   })
 })
@@ -1193,10 +1188,10 @@ describe("Unified lexical API usage tracking", () => {
         return [map(null, (x) => x), helpers[HELPER_KEY](null)]
       }
     `
-    const jsxErrors = validateNoStaticJsxInspection(
+    const jsxErrors = inspectRegistrySourceFile(
       jsxSiblingAndComputed,
       "registry/shadcn/ui/overlays/sibling-children.tsx",
-    )
+    ).errors
     // Expect 5 errors: map() call, uninvoked forEach destructuring, 2× ta() calls (no duplicate C/ta destructuring errors), helpers[HELPER_KEY]() call
     expect(jsxErrors).toHaveLength(5)
     expect(
@@ -1223,10 +1218,10 @@ describe("Unified lexical API usage tracking", () => {
         mm1("(min-width: 768px)")
       }
     `
-    const mmErrors = validateNoDirectMatchMedia(
+    const mmErrors = inspectRegistrySourceFile(
       mmSibling,
       "registry/core/hooks/use-sibling-mm.ts",
-    )
+    ).errors
     // Expect 3 errors: 2× mm1() calls + 1 uninvoked mm2 destructuring
     expect(mmErrors).toHaveLength(3)
     expect(mmErrors.filter((e) => e.includes("Destructuring"))).toHaveLength(1)
@@ -1267,7 +1262,7 @@ describe("Unified lexical API usage tracking", () => {
   })
 })
 
-describe("Shared per-file SourceInspectionContext pipeline", () => {
+describe("Shared per-file inspectRegistrySourceFile pipeline", () => {
   it("runs all per-file validators with a single full-AST walk, cached imports, and identical diagnostics to standalone calls", () => {
     const relPath = "registry/shadcn/ui/navigation/navbar/sample-bar.tsx"
     const source = `
@@ -1304,78 +1299,54 @@ describe("Shared per-file SourceInspectionContext pipeline", () => {
       return () => count
     }
 
-    const ctx = createSourceInspectionContext(source, relPath)
-    const getRootWalkCount = countRootAstWalks(ctx.sourceFile)
-    const ctxResults = {
-      dateTime: validateDateTimePurity(ctx),
-      temporal: validateTemporalImports(ctx),
-      corePurity: validateCoreTargetAgnosticPurity(ctx),
-      stockFirst: validateStockFirstZeroRestyle(ctx),
-      dataSelected: validateNoBaseUiDataSelectedVariant(ctx),
-      overlaySlot: validateNoOverlayShellDataSlotOverride(ctx),
-      separator: validateVerticalSeparatorAlignment(ctx),
-      overflow: validateOverflowClearance(ctx),
-      barCss: validateBarAndIndicatorCssInvariants(ctx, {
-        barIndicatorFiles,
-      }),
-      staticJsx: validateNoStaticJsxInspection(ctx),
-      pickerInset: validatePickerZoneNoInsetOverride(ctx),
-      matchMedia: validateNoDirectMatchMedia(ctx),
-      asNever: validateNoAsNever(ctx),
-      testId: validateNoTestId(ctx),
-      mergeProps: validateNoMergePropsUndefinedKeys(ctx),
-      rsc: validateRscBoundaryPurity([ctx]),
-    }
+    const parsedSourceFile = parseWithParents(source, relPath)
+    const getRootWalkCount = countRootAstWalks(parsedSourceFile)
+    const inspected = inspectRegistrySourceFile(source, relPath, {
+      barIndicatorFiles,
+      parsedSourceFile,
+    })
+    const rscErrors = validateRscBoundaryPurity([inspected])
 
-    // All 16 per-file validators share exactly 1 full-AST traversal of ctx.sourceFile
+    // All 16 per-file validators (15 in inspectRegistrySourceFile + validateRscBoundaryPurity) share exactly 1 full-AST traversal
     expect(getRootWalkCount()).toBe(1)
     // Negative control: one extra ts.forEachChild(sourceFile) increments the counter by 1
-    ts.forEachChild(ctx.sourceFile, () => undefined)
+    ts.forEachChild(parsedSourceFile, () => undefined)
     expect(getRootWalkCount()).toBe(2)
 
-    expect(ctx.imports).toBe(ctx.imports)
-    expect(ctx.sites.map((s) => s.specifier)).toEqual([
+    expect(inspected.specifiers).toEqual([
       "react",
       "@base-ui/react/merge-props",
     ])
+    expect(inspected.errors).toEqual(
+      inspectRegistrySourceFile(source, relPath, { barIndicatorFiles }).errors,
+    )
+    expect(rscErrors).toEqual(validateRscBoundaryPurity([{ relPath, source }]))
 
-    expect(ctxResults).toEqual({
-      dateTime: validateDateTimePurity(source, relPath),
-      temporal: validateTemporalImports(source, relPath),
-      corePurity: validateCoreTargetAgnosticPurity(source, relPath),
-      stockFirst: validateStockFirstZeroRestyle(source, relPath),
-      dataSelected: validateNoBaseUiDataSelectedVariant(source, relPath),
-      overlaySlot: validateNoOverlayShellDataSlotOverride(source, relPath),
-      separator: validateVerticalSeparatorAlignment(source, relPath),
-      overflow: validateOverflowClearance(source, relPath),
-      barCss: validateBarAndIndicatorCssInvariants(source, relPath, {
-        barIndicatorFiles,
-      }),
-      staticJsx: validateNoStaticJsxInspection(source, relPath),
-      pickerInset: validatePickerZoneNoInsetOverride(source, relPath),
-      matchMedia: validateNoDirectMatchMedia(source, relPath),
-      asNever: validateNoAsNever(source, relPath),
-      testId: validateNoTestId(source, relPath),
-      mergeProps: validateNoMergePropsUndefinedKeys(source, relPath),
-      rsc: validateRscBoundaryPurity([{ relPath, source }]),
-    })
+    const byTag = (tag: string) =>
+      inspected.errors.filter((error) => error.includes(tag))
 
     // Ensure the fixture actually exercised violations across rules (non-vacuous)
-    expect(ctxResults.stockFirst.length).toBeGreaterThan(0)
-    expect(ctxResults.dataSelected.length).toBeGreaterThan(0)
-    expect(ctxResults.overlaySlot.length).toBeGreaterThan(0)
-    expect(ctxResults.separator.length).toBeGreaterThan(0)
-    expect(ctxResults.overflow.length).toBeGreaterThan(0)
-    expect(ctxResults.barCss).toHaveLength(2)
-    expect(ctxResults.staticJsx.length).toBeGreaterThan(0)
-    expect(ctxResults.pickerInset.length).toBeGreaterThan(0)
-    expect(ctxResults.matchMedia.length).toBeGreaterThan(0)
-    expect(ctxResults.asNever.length).toBeGreaterThan(0)
-    expect(ctxResults.testId.length).toBeGreaterThan(0)
-    expect(ctxResults.mergeProps.length).toBeGreaterThan(0)
-    expect(ctxResults.rsc.length).toBeGreaterThan(0)
+    expect(byTag("[stock-first-zero-restyle]").length).toBeGreaterThan(0)
+    expect(byTag("[no-base-ui-data-selected-variant]").length).toBeGreaterThan(
+      0,
+    )
+    expect(
+      byTag("[no-overlay-shell-data-slot-override]").length,
+    ).toBeGreaterThan(0)
+    expect(byTag("[vertical-separator-alignment]").length).toBeGreaterThan(0)
+    expect(
+      byTag("[overflow-y-auto-horizontal-clearance]").length,
+    ).toBeGreaterThan(0)
+    expect(byTag("[adr-0012-bar-css]")).toHaveLength(2)
+    expect(byTag("[no-static-jsx-inspection]").length).toBeGreaterThan(0)
+    expect(byTag("[picker-zone-no-inset-override]").length).toBeGreaterThan(0)
+    expect(byTag("[no-direct-match-media]").length).toBeGreaterThan(0)
+    expect(byTag("[no-as-never]").length).toBeGreaterThan(0)
+    expect(byTag("[no-testid]").length).toBeGreaterThan(0)
+    expect(byTag("[no-merge-props-undefined-keys]").length).toBeGreaterThan(0)
+    expect(rscErrors.length).toBeGreaterThan(0)
 
-    // Core file also runs through SourceInspectionContext with 1 root AST walk and parity with standalone call
+    // Core file also runs through inspectRegistrySourceFile with 1 root AST walk and parity with standalone call
     const coreRel = "registry/core/lib/sample-core.ts"
     const coreSource = `
       import { Button } from "@/components/ui/button"
@@ -1385,13 +1356,15 @@ describe("Shared per-file SourceInspectionContext pipeline", () => {
         return Button
       }
     `
-    const coreCtx = createSourceInspectionContext(coreSource, coreRel)
-    const getCoreWalkCount = countRootAstWalks(coreCtx.sourceFile)
-    const coreErrors = validateCoreTargetAgnosticPurity(coreCtx)
+    const coreParsed = parseWithParents(coreSource, coreRel)
+    const getCoreWalkCount = countRootAstWalks(coreParsed)
+    const coreInspected = inspectRegistrySourceFile(coreSource, coreRel, {
+      parsedSourceFile: coreParsed,
+    })
     expect(getCoreWalkCount()).toBe(1)
-    expect(coreErrors).toEqual(
-      validateCoreTargetAgnosticPurity(coreSource, coreRel),
+    expect(coreInspected.errors).toEqual(
+      inspectRegistrySourceFile(coreSource, coreRel).errors,
     )
-    expect(coreErrors).toHaveLength(3)
+    expect(coreInspected.errors).toHaveLength(3)
   })
 })

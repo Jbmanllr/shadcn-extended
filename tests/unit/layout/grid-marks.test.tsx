@@ -25,7 +25,7 @@ import cornerMarksManifest from "../../../registry/shadcn/ui/layout/corner-marks
 import gridManifest from "../../../registry/shadcn/ui/layout/grid/grid.manifest.json"
 import { serializeManifestCssTree } from "../../../scripts/lib/css-syntax.mjs"
 import { cornerMarkCeilings } from "../../../scripts/quality/limits"
-import { validateNoStaticJsxInspection } from "../../../scripts/lib/governance-invariants.mjs"
+import { inspectRegistrySourceFile } from "../../../scripts/lib/invariants/source-inspection.mjs"
 import { ROOT_DIR } from "../../../scripts/lib/registry-scan.mjs"
 import {
   measureFlight,
@@ -1043,7 +1043,7 @@ export const extra = ${JSON.stringify(Array.from({ length: 60 }, (_, i) => `extr
           /^\s*["']use client["']/m,
         )
         expect(
-          validateNoStaticJsxInspection(src, relPath),
+          inspectRegistrySourceFile(src, relPath).errors,
           `${file} must obey ADR-0013 static JSX ban`,
         ).toEqual([])
       }

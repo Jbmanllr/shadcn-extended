@@ -77,16 +77,6 @@ export interface JsxPropEntry {
   readonly isConditional: boolean
 }
 
-export interface ClassTextNodeEntry {
-  readonly text: string
-  readonly chunkNode: ts.Node
-}
-
-export interface ClassBranchEntry {
-  readonly text: string
-  readonly sources: readonly ts.Node[]
-}
-
 export declare function getLineNumber(
   sourceFile: ts.SourceFile,
   node: ts.Node,
@@ -109,7 +99,6 @@ export declare function isStringChunkNode(
 export declare function stringChunkContext(
   node: ts.Node,
 ): "declaration" | "dynamic-import" | "value"
-export declare function collectStringChunks(root: ts.Node): StringChunkNode[]
 
 export declare function collectDestructuredPaths(
   bindingName: ts.BindingName,
@@ -147,16 +136,3 @@ export declare function collectJsxProps(
   jsxElement: ts.JsxOpeningElement | ts.JsxSelfClosingElement,
   sourceFile: ts.SourceFile,
 ): JsxPropEntry[]
-
-export declare function collectLexicalClassTextNodes(
-  rawExpr: ts.Expression | undefined,
-  visited?: ReadonlySet<ts.Node>,
-): ClassTextNodeEntry[]
-export declare function collectLexicalClassBranches(
-  rawExpr: ts.Expression | undefined,
-  consumedConstDecls?: Set<ts.Node>,
-  visited?: ReadonlySet<ts.Node>,
-  options?: {
-    readonly getSignature?: ((branch: ClassBranchEntry) => string) | undefined
-  },
-): ClassBranchEntry[]

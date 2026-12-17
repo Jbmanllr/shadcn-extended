@@ -17,11 +17,11 @@ import {
   TIER1_CAPABILITY_ISOLATION_RULES,
   validateCapabilityIsolation,
 } from "../../../../scripts/lib/capability-isolation.mjs"
-import { validateCoreManifestPurity } from "../../../../scripts/lib/core-purity-invariants.mjs"
+import { validateCoreManifestPurity } from "../../../../scripts/lib/invariants/core-purity-invariants.mjs"
 import {
   validateManifestCssMirrorSync,
   validateSplitSurfaceCssGovernance,
-} from "../../../../scripts/lib/governance-invariants.mjs"
+} from "../../../../scripts/lib/invariants/manifest-css-governance.mjs"
 import { renderRootLlmsTxt } from "../../../../scripts/lib/llms-catalog.mjs"
 import {
   resolveTransitiveRegistryGraph,

@@ -22,15 +22,6 @@ export declare function validateLayerImport(
   },
 ): string | null
 
-export declare function validateManifestRegistryDependency(
-  regDep: string,
-  relManifest: string,
-): string | null
-
-export declare function collectFoundationUiNames(
-  foundationUiDir?: string,
-): Set<string>
-
 export declare function validateManifestFilesCoverage(
   manifestEntries: readonly ManifestEntry[],
   registryFiles: readonly string[],
@@ -49,19 +40,14 @@ export declare function validateWorkspaceConsumers(
   items?: readonly RegistryItemLike[],
 ): string[]
 
-export declare function runRegistryInvariants(): {
+export interface RunRegistryInvariantsOptions {
+  readonly rootDir?: string | undefined
+  readonly strictRuleKeys?: boolean | undefined
+}
+
+export declare function runRegistryInvariants(
+  options?: RunRegistryInvariantsOptions,
+): {
   readonly errors: string[]
   readonly manifestCount: number
 }
-
-export declare function discoverWorkspacePackageJsonPaths(
-  scanRootDir?: string,
-): string[]
-
-export declare function validateWorkspaceManifests(
-  scanRootDir?: string,
-): string[]
-
-export declare function validateLockfileForbiddenPackages(
-  targetLockfilePath?: string,
-): string[]

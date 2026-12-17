@@ -3,6 +3,7 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import ts from "typescript"
 
+import { FORBIDDEN_PACKAGES } from "./invariants/core-purity-policy.mjs"
 import {
   classifyRegistryDependency,
   INTERNAL_GITHUB_PREFIX,
@@ -13,6 +14,7 @@ import {
 
 export {
   classifyRegistryDependency,
+  FORBIDDEN_PACKAGES,
   INTERNAL_GITHUB_PREFIX,
   normalizeRegistryDependencyName,
   resolvePublishedRegistryDependencyName,
@@ -62,15 +64,6 @@ export const BARREL_FILENAMES = new Set([
 ])
 
 export const SOURCE_EXTENSIONS_RE = /\.(ts|tsx|js|jsx|mts|mjs|cts|cjs)$/
-
-export const FORBIDDEN_PACKAGES = Object.freeze([
-  "@radix-ui/",
-  "vaul",
-  "motion/react",
-  "motion",
-  "framer-motion",
-  "cmdk",
-])
 
 function stripNpmVersion(dep) {
   if (dep.startsWith("@")) {

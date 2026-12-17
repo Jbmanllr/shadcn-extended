@@ -5,27 +5,14 @@ import { describe, expect, it } from "vitest"
 
 import { loadOverlayManifests } from "../../../setup/registry-test-helpers"
 
-import {
-  ADR_0012_BAR_INDICATOR_MANIFESTS,
-  collectAdr0012BarIndicatorFiles,
-  hasHorizontalPadding,
-  hasVerticalPadding,
-  isOverlayShellTagName,
-  validateBarAndIndicatorCssInvariants,
-  validateNoBaseUiDataSelectedVariant,
-  validateNoMergePropsUndefinedKeys,
-  validateNoOverlayShellDataSlotOverride,
-  validateOverflowClearance,
-  validatePickerZoneNoInsetOverride,
-  validateVerticalSeparatorAlignment,
-} from "../../../../scripts/lib/css-invariants.mjs"
+import { collectAdr0012BarIndicatorFiles } from "../../../../scripts/lib/invariants/css-invariants.mjs"
 import { extractCssRuleBlocks } from "../../../../scripts/lib/css-syntax.mjs"
+import { validateRscBoundaryPurity } from "../../../../scripts/lib/invariants/governance-invariants.mjs"
 import {
-  createSourceInspectionContext,
   validateManifestCssMirrorSync,
-  validateRscBoundaryPurity,
   validateSplitSurfaceCssGovernance,
-} from "../../../../scripts/lib/governance-invariants.mjs"
+} from "../../../../scripts/lib/invariants/manifest-css-governance.mjs"
+import { inspectRegistrySourceFile } from "../../../../scripts/lib/invariants/source-inspection.mjs"
 import {
   parseSourceFile,
   ROOT_DIR,
@@ -35,31 +22,31 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
   it("reports both axes while keeping clearance requirements and documented reasons independent", () => {
     const file = "registry/shadcn/ui/navigation/sample.tsx"
     const panel = '<section className="overflow-x-auto overflow-y-scroll" />'
-    expect(validateOverflowClearance(panel, file)).toEqual([
+    expect(inspectRegistrySourceFile(panel, file).errors).toEqual([
       expect.stringContaining(
         '[overflow-y-auto-horizontal-clearance] "overflow-y-scroll"',
       ),
       expect.stringContaining('[overflow-x-auto-clearance] "overflow-x-auto"'),
     ])
     expect(
-      validateOverflowClearance(
+      inspectRegistrySourceFile(
         `// overflow-y-auto: parent padding\n${panel}`,
         file,
-      ),
+      ).errors,
     ).toEqual([expect.stringContaining("[overflow-x-auto-clearance]")])
     expect(
-      validateOverflowClearance(
+      inspectRegistrySourceFile(
         `// overflow-x-auto: parent padding\n${panel}`,
         file,
-      ),
+      ).errors,
     ).toEqual([
       expect.stringContaining("[overflow-y-auto-horizontal-clearance]"),
     ])
     expect(
-      validateOverflowClearance(
+      inspectRegistrySourceFile(
         '<div className="overflow-y-scroll overflow-x-auto px-2" />',
         file,
-      ),
+      ).errors,
     ).toEqual([
       expect.stringContaining('"overflow-x-auto" without vertical padding'),
     ])
@@ -72,7 +59,7 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       "overflow-y-scroll",
       "py-2",
     )`
-    expect(validateOverflowClearance(classes, file)).toEqual([
+    expect(inspectRegistrySourceFile(classes, file).errors).toEqual([
       expect.stringContaining(
         `"overflow-y-scroll" without horizontal padding (px-* / p-*) in ${file}:3`,
       ),
@@ -81,7 +68,7 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       ),
     ])
     expect(
-      validateOverflowClearance(
+      inspectRegistrySourceFile(
         `export const strip = cn(
       // overflow-x-auto: parent padding
       "overflow-x-auto",
@@ -89,7 +76,7 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       "overflow-y-scroll",
     )`,
         file,
-      ),
+      ).errors,
     ).toEqual([])
   })
 
@@ -99,10 +86,10 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       a ? "overflow-x-auto overflow-y-auto" : "overflow-x-auto",
     )} />`
     expect(
-      validateOverflowClearance(
+      inspectRegistrySourceFile(
         classes,
         "registry/shadcn/ui/navigation/sample.tsx",
-      ),
+      ).errors,
     ).toEqual([
       expect.stringContaining(
         '[overflow-y-auto-horizontal-clearance] "overflow-y-auto"',
@@ -114,59 +101,59 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
   it("evaluates canonical class branches across overflow-x, overflow-y, and vertical-separator without empty-arm drops, Cartesian misses, or 256-branch truncation", () => {
     // 1. overflow-x: empty ternary arm drops padding -> must be caught
     expect(
-      validateOverflowClearance(
+      inspectRegistrySourceFile(
         `export const A = ({ b }: { b: boolean }) => <div className={cn("overflow-x-auto", b ? "p-2" : undefined)} />`,
         "registry/shadcn/ui/navigation/sample.tsx",
-      ),
+      ).errors,
     ).toHaveLength(1)
 
     // 2. overflow-x: Cartesian product across two conditional groups where every combination has padding -> must pass
     expect(
-      validateOverflowClearance(
+      inspectRegistrySourceFile(
         `export const A = ({ a, b }: { a: boolean; b: boolean }) => <div className={cn(a ? "overflow-x-auto" : "overflow-hidden", b ? "p-1" : "p-2")} />`,
         "registry/shadcn/ui/navigation/sample.tsx",
-      ),
+      ).errors,
     ).toEqual([])
 
     // 3. overflow-x: computed lexical property key for className in spread/object -> must be caught
     expect(
-      validateOverflowClearance(
+      inspectRegistrySourceFile(
         `
           const CLS_KEY = "className" as const
           const props = { [CLS_KEY]: "overflow-x-auto" }
           export const A = () => <div {...props} />
         `,
         "registry/shadcn/ui/navigation/sample.tsx",
-      ),
+      ).errors,
     ).toHaveLength(1)
 
     // 4. vertical-separator: falsy && branch lacks my-auto -> must be caught
     expect(
-      validateVerticalSeparatorAlignment(
+      inspectRegistrySourceFile(
         `export const A = ({ ok }: { ok: boolean }) => <Separator orientation="vertical" className={cn("h-4", ok && "my-auto")} />`,
         "registry/shadcn/ui/navigation/sample.tsx",
-      ),
+      ).errors,
     ).toHaveLength(1)
 
     // 5. vertical-separator: empty ternary arm lacks my-auto -> must be caught
     expect(
-      validateVerticalSeparatorAlignment(
+      inspectRegistrySourceFile(
         `export const A = ({ ok }: { ok: boolean }) => <Separator orientation="vertical" className={cn("h-4", ok ? "my-auto" : undefined)} />`,
         "registry/shadcn/ui/navigation/sample.tsx",
-      ),
+      ).errors,
     ).toHaveLength(1)
 
     // 6. vertical-separator: Cartesian product where every arm is centered -> must pass
     expect(
-      validateVerticalSeparatorAlignment(
+      inspectRegistrySourceFile(
         `export const A = ({ a, b }: { a: boolean; b: boolean }) => <Separator orientation="vertical" className={cn(a ? "h-4" : "h-5", b ? "my-auto" : "data-vertical:self-center")} />`,
         "registry/shadcn/ui/navigation/sample.tsx",
-      ),
+      ).errors,
     ).toEqual([])
 
     // 7. vertical-separator: lexical const orientation and JSX spread props
     expect(
-      validateVerticalSeparatorAlignment(
+      inspectRegistrySourceFile(
         `
           const ORI_H = "horizontal" as const
           const ORI_V = "vertical" as const
@@ -180,7 +167,7 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
           }
         `,
         "registry/shadcn/ui/navigation/sample.tsx",
-      ),
+      ).errors,
     ).toHaveLength(1)
 
     // 8. >256 conditional branches (2^10 = 1024): deduplication by relevant signature prevents truncation from missing the bad late branch
@@ -194,32 +181,44 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       )
     `
     expect(
-      validateOverflowClearance(
+      inspectRegistrySourceFile(
         largeBranchSource,
         "registry/shadcn/ui/navigation/sample.tsx",
-      ),
+      ).errors,
     ).toHaveLength(1)
   })
 
   it("evaluates padding tokens accurately for zero arbitrary values and 1px Tailwind px keywords", () => {
-    expect(hasHorizontalPadding("p-[0px]")).toBe(false)
-    expect(hasVerticalPadding("p-[0px]")).toBe(false)
-    expect(hasHorizontalPadding("px-[0]")).toBe(false)
-    expect(hasVerticalPadding("py-[0rem]")).toBe(false)
-    expect(hasHorizontalPadding("p-[0.0em]")).toBe(false)
-    expect(hasVerticalPadding("p-[0%]")).toBe(false)
-    expect(hasHorizontalPadding("p-[length:0px]")).toBe(false)
+    const file = "registry/shadcn/ui/navigation/sample.tsx"
+    const hasHoriz = (token: string) =>
+      inspectRegistrySourceFile(
+        `<div className="overflow-y-auto ${token}" />`,
+        file,
+      ).errors.length === 0
+    const hasVert = (token: string) =>
+      inspectRegistrySourceFile(
+        `<div className="overflow-x-auto px-2 ${token}" />`,
+        file,
+      ).errors.length === 0
 
-    expect(hasHorizontalPadding("p-px")).toBe(true)
-    expect(hasVerticalPadding("p-px")).toBe(true)
-    expect(hasHorizontalPadding("px-px")).toBe(true)
-    expect(hasVerticalPadding("py-px")).toBe(true)
-    expect(hasHorizontalPadding("pl-px pr-px")).toBe(true)
-    expect(hasVerticalPadding("pt-px pb-px")).toBe(true)
-    expect(hasHorizontalPadding("p-[2px]")).toBe(true)
-    expect(hasVerticalPadding("py-[0.25rem]")).toBe(true)
-    expect(hasHorizontalPadding("px-[var(--pad-x)]")).toBe(true)
-    expect(hasVerticalPadding("py-[calc(1rem+2px)]")).toBe(true)
+    expect(hasHoriz("p-[0px]")).toBe(false)
+    expect(hasVert("p-[0px]")).toBe(false)
+    expect(hasHoriz("px-[0]")).toBe(false)
+    expect(hasVert("py-[0rem]")).toBe(false)
+    expect(hasHoriz("p-[0.0em]")).toBe(false)
+    expect(hasVert("p-[0%]")).toBe(false)
+    expect(hasHoriz("p-[length:0px]")).toBe(false)
+
+    expect(hasHoriz("p-px")).toBe(true)
+    expect(hasVert("p-px")).toBe(true)
+    expect(hasHoriz("px-px")).toBe(true)
+    expect(hasVert("py-px")).toBe(true)
+    expect(hasHoriz("pl-px pr-px")).toBe(true)
+    expect(hasVert("pt-px pb-px")).toBe(true)
+    expect(hasHoriz("p-[2px]")).toBe(true)
+    expect(hasVert("py-[0.25rem]")).toBe(true)
+    expect(hasHoriz("px-[var(--pad-x)]")).toBe(true)
+    expect(hasVert("py-[calc(1rem+2px)]")).toBe(true)
   })
 
   it("resolves lexical computed property keys in spread objects across data-slot, data-selected, and picker-zone validators with shadowing and cross-function isolation", () => {
@@ -239,10 +238,10 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       }
     `
     expect(
-      validateNoOverlayShellDataSlotOverride(
+      inspectRegistrySourceFile(
         slotSource,
         "registry/shadcn/ui/overlays/sample.tsx",
-      ),
+      ).errors,
     ).toHaveLength(2)
 
     const pickerSource = `
@@ -261,10 +260,10 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       }
     `
     expect(
-      validatePickerZoneNoInsetOverride(
+      inspectRegistrySourceFile(
         pickerSource,
         "registry/shadcn/ui/pickers/shared/sample.tsx",
-      ),
+      ).errors,
     ).toHaveLength(1)
 
     const dataSelectedSource = `
@@ -273,10 +272,10 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       export const Bad = () => <div {...p} />
     `
     expect(
-      validateNoBaseUiDataSelectedVariant(
+      inspectRegistrySourceFile(
         dataSelectedSource,
         "registry/shadcn/ui/pickers/shared/sample.tsx",
-      ),
+      ).errors,
     ).toHaveLength(1)
   })
 
@@ -288,10 +287,10 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       }
     `
     expect(
-      validateNoMergePropsUndefinedKeys(
+      inspectRegistrySourceFile(
         badAlias,
         "registry/shadcn/ui/overlays/sample.tsx",
-      ),
+      ).errors,
     ).toHaveLength(2)
 
     const badSpreadAndBranches = `
@@ -313,10 +312,10 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       }
     `
     expect(
-      validateNoMergePropsUndefinedKeys(
+      inspectRegistrySourceFile(
         badSpreadAndBranches,
         "registry/shadcn/ui/overlays/sample.tsx",
-      ),
+      ).errors,
     ).toHaveLength(5)
 
     const safeGuarded = `
@@ -332,10 +331,10 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       }
     `
     expect(
-      validateNoMergePropsUndefinedKeys(
+      inspectRegistrySourceFile(
         safeGuarded,
         "registry/shadcn/ui/overlays/sample.tsx",
-      ),
+      ).errors,
     ).toEqual([])
   })
 
@@ -645,6 +644,7 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
   })
 
   it("recognizes kept overlay & picker shell tags while excluding NavbarContent and retired Adaptive*/Responsive*/Systheme* tags", () => {
+    const file = "registry/shadcn/ui/overlays/sample.tsx"
     for (const tag of [
       "DrawerKeyboardShell",
       "AlertDrawerContent",
@@ -655,7 +655,15 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       "PickerShell",
       "PickerShellContent",
     ]) {
-      expect(isOverlayShellTagName(tag), `Expected ${tag} to match`).toBe(true)
+      expect(
+        inspectRegistrySourceFile(
+          `export const S = <${tag} data-slot="custom" />`,
+          file,
+        ).errors,
+        `Expected ${tag} to match`,
+      ).toEqual([
+        expect.stringContaining("[no-overlay-shell-data-slot-override]"),
+      ])
     }
     for (const excluded of [
       "NavbarContent",
@@ -667,9 +675,12 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       "SysthemeComboboxContent",
     ]) {
       expect(
-        isOverlayShellTagName(excluded),
+        inspectRegistrySourceFile(
+          `export const S = <${excluded} data-slot="custom" />`,
+          file,
+        ).errors,
         `Expected ${excluded} to be excluded`,
-      ).toBe(false)
+      ).toEqual([])
     }
   })
 
@@ -708,10 +719,10 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
         return <PickerShellContent {...localProps} />
       }
     `
-    const slotErrors = validateNoOverlayShellDataSlotOverride(
+    const slotErrors = inspectRegistrySourceFile(
       dataSlotSource,
       "registry/shadcn/ui/overlays/sample.tsx",
-    )
+    ).errors
     expect(slotErrors).toHaveLength(8)
     expect(
       slotErrors.every((e) =>
@@ -760,10 +771,10 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
         )
       }
     `
-    const pickerZoneErrors = validatePickerZoneNoInsetOverride(
+    const pickerZoneErrors = inspectRegistrySourceFile(
       pickerZoneSource,
       "registry/shadcn/ui/pickers/sample.tsx",
-    )
+    ).errors
     expect(pickerZoneErrors).toHaveLength(9)
     expect(
       pickerZoneErrors.every((e) =>
@@ -843,10 +854,10 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       }
     `
     expect(
-      validateNoOverlayShellDataSlotOverride(
+      inspectRegistrySourceFile(
         slotSource,
         "registry/shadcn/ui/overlays/nested-slot.tsx",
-      ),
+      ).errors,
     ).toHaveLength(3)
 
     const mergePropsSource = `
@@ -863,10 +874,10 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       }
     `
     expect(
-      validateNoMergePropsUndefinedKeys(
+      inspectRegistrySourceFile(
         mergePropsSource,
         "registry/shadcn/ui/overlays/nested-merge-props.tsx",
-      ),
+      ).errors,
     ).toHaveLength(2)
   })
 
@@ -875,37 +886,37 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
 
     // Pattern 1: vertical orientation followed by conditional horizontal override
     expect(
-      validateVerticalSeparatorAlignment(
+      inspectRegistrySourceFile(
         `export const P1 = ({ cond }: { cond: boolean }) => (
           <Separator orientation="vertical" {...(cond && { orientation: "horizontal" })} className="h-4" />
         )`,
         file,
-      ),
+      ).errors,
     ).toHaveLength(1)
 
     // Pattern 2: ternary spread with vertical arm followed by horizontal arm
     expect(
-      validateVerticalSeparatorAlignment(
+      inspectRegistrySourceFile(
         `export const P2 = ({ cond }: { cond: boolean }) => (
           <Separator {...(cond ? { orientation: "vertical" } : { orientation: "horizontal" })} className="h-4" />
         )`,
         file,
-      ),
+      ).errors,
     ).toHaveLength(1)
 
     // Pattern 3: unaligned fixed-height className followed by conditional aligned override
     expect(
-      validateVerticalSeparatorAlignment(
+      inspectRegistrySourceFile(
         `export const P3 = ({ cond }: { cond: boolean }) => (
           <Separator orientation="vertical" className="h-4" {...(cond && { className: "h-4 my-auto" })} />
         )`,
         file,
-      ),
+      ).errors,
     ).toHaveLength(1)
 
     // Pattern 4: ternary spread with unaligned first arm and aligned second arm (+ || / ?? fallback)
     expect(
-      validateVerticalSeparatorAlignment(
+      inspectRegistrySourceFile(
         `export const P4 = ({ cond, fallback }: { cond: boolean; fallback?: Record<string, unknown> }) => (
           <>
             <Separator orientation="vertical" {...(cond ? { className: "h-4" } : { className: "h-4 my-auto" })} />
@@ -914,7 +925,7 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
           </>
         )`,
         file,
-      ),
+      ).errors,
     ).toHaveLength(3)
 
     // Safe controls: later unconditional horizontal orientation or aligned className replaces prior conditional candidates
@@ -929,12 +940,12 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
         </>
       )
     `
-    expect(validateVerticalSeparatorAlignment(safeSource, file)).toEqual([])
+    expect(inspectRegistrySourceFile(safeSource, file).errors).toEqual([])
   })
 
-  it("keeps scripts/lib/css-invariants.mjs free of disk I/O and accepts synthetic barIndicatorFiles explicitly", () => {
+  it("keeps scripts/lib/invariants/css-invariants.mjs free of disk I/O and accepts synthetic barIndicatorFiles explicitly", () => {
     const cssInvariantsSource = fs.readFileSync(
-      path.join(ROOT_DIR, "scripts/lib/css-invariants.mjs"),
+      path.join(ROOT_DIR, "scripts/lib/invariants/css-invariants.mjs"),
       "utf8",
     )
     expect(cssInvariantsSource).not.toMatch(/from\s+["']node:(?:fs|path)["']/)
@@ -942,7 +953,7 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
 
     const syntheticManifests = new Map<string, Record<string, unknown>>([
       [
-        ADR_0012_BAR_INDICATOR_MANIFESTS[0]!,
+        "registry/shadcn/ui/navigation/navbar/navbar.manifest.json",
         {
           files: [
             { path: "registry/shadcn/ui/custom/synthetic-bar.tsx" },
@@ -951,7 +962,7 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
         },
       ],
       [
-        ADR_0012_BAR_INDICATOR_MANIFESTS[1]!,
+        "registry/shadcn/ui/navigation/nav-indicator-classes.manifest.json",
         {
           files: [{ path: "registry/shadcn/ui/custom/synthetic-indicator.ts" }],
         },
@@ -970,34 +981,35 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
 
     // Synthetic non-navigation path in barIndicatorFiles enforces transition-all and scaleX/scaleY
     expect(
-      validateBarAndIndicatorCssInvariants(
+      inspectRegistrySourceFile(
         'export const BAD = "transition-all scaleX(1.2) scaleY(0.8)"',
         "registry/shadcn/ui/custom/synthetic-bar.tsx",
         { barIndicatorFiles },
-      ),
+      ).errors,
     ).toHaveLength(3)
 
-    // Explicit empty barIndicatorFiles ignores non-navigation paths (zero hidden disk fallback)
+    // Explicit empty or omitted barIndicatorFiles ignores non-navigation paths (zero hidden disk fallback)
     expect(
-      validateBarAndIndicatorCssInvariants(
+      inspectRegistrySourceFile(
         'export const OK = "transition-all scaleX(1.2)"',
         "registry/shadcn/ui/custom/synthetic-bar.tsx",
         { barIndicatorFiles: new Set() },
-      ),
+      ).errors,
+    ).toEqual([])
+    expect(
+      inspectRegistrySourceFile(
+        'export const OK = "transition-all scaleX(1.2)"',
+        "registry/shadcn/ui/custom/synthetic-bar.tsx",
+      ).errors,
     ).toEqual([])
 
-    // Omitted options, missing barIndicatorFiles, or accidental legacy 3rd-arg SourceFile fail closed with TypeError
+    // Invalid options or accidental legacy 3rd-arg SourceFile fail closed with TypeError
     const legacySource = 'export const BAD = "transition-all scaleX(1.2)"'
     const legacyPath = "registry/shadcn/ui/custom/synthetic-bar.tsx"
     const legacyParsed = parseSourceFile(legacySource, legacyPath)
-    const legacyCtx = createSourceInspectionContext(legacySource, legacyPath)
 
     expect(() =>
-      // @ts-expect-error barIndicatorFiles option is required on string overload
-      validateBarAndIndicatorCssInvariants(legacySource, legacyPath),
-    ).toThrow(TypeError)
-    expect(() =>
-      validateBarAndIndicatorCssInvariants(
+      inspectRegistrySourceFile(
         legacySource,
         legacyPath,
         // @ts-expect-error legacy ts.SourceFile as 3rd argument is rejected
@@ -1005,21 +1017,35 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       ),
     ).toThrow(TypeError)
     expect(() =>
-      // @ts-expect-error barIndicatorFiles option is required on context overload
-      validateBarAndIndicatorCssInvariants(legacyCtx),
+      inspectRegistrySourceFile(
+        legacySource,
+        legacyPath,
+        // @ts-expect-error null options object is rejected
+        null,
+      ),
     ).toThrow(TypeError)
     expect(() =>
-      // @ts-expect-error barIndicatorFiles must expose a Set-like has() predicate
-      validateBarAndIndicatorCssInvariants(legacyCtx, {}),
+      inspectRegistrySourceFile(
+        legacySource,
+        legacyPath,
+        // @ts-expect-error array options object is rejected
+        [],
+      ),
+    ).toThrow(TypeError)
+    expect(() =>
+      inspectRegistrySourceFile(legacySource, legacyPath, {
+        // @ts-expect-error barIndicatorFiles must expose a Set-like has() predicate
+        barIndicatorFiles: {},
+      }),
     ).toThrow(TypeError)
 
     // Navigation file outside barIndicatorFiles still bans transition-all while allowing scaleX/scaleY
     expect(
-      validateBarAndIndicatorCssInvariants(
+      inspectRegistrySourceFile(
         'export const PARTIAL = "transition-all scaleX(0.5)"',
         "registry/shadcn/ui/navigation/scroll-progress.tsx",
         { barIndicatorFiles },
-      ),
+      ).errors,
     ).toHaveLength(1)
   })
 })
