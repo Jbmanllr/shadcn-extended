@@ -20,11 +20,6 @@
       "path": "registry/shadcn/ui/layout/grid-intersections/grid-intersections-geometry.ts",
       "type": "registry:ui",
       "target": "@ui/shadcn-extended/grid-intersections-geometry.ts"
-    },
-    {
-      "path": "registry/shadcn/ui/layout/grid-intersections/grid-intersections-marks.tsx",
-      "type": "registry:ui",
-      "target": "@ui/shadcn-extended/grid-intersections-marks.tsx"
     }
   ],
   "css": {

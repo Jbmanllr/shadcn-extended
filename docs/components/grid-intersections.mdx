@@ -31,7 +31,7 @@ status: experimental
 
 - Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`).
 - **Direct layout dependency:** `grid` only. Installing `grid-intersections` brings in the exact four-item family (`grid-intersections`, `grid`, `patterns`, and `corner-marks`) once per file and CSS rule, without pulling in `section`, `container`, overlays, or icon packages.
-- **Manual setup:** Copy `grid-intersections.tsx`, `grid-intersections-engine.ts`, `grid-intersections-geometry.ts`, and `grid-intersections-marks.tsx` into `@/components/ui/shadcn-extended/` alongside `grid`, `patterns`, and `corner-marks`, and add the `@layer components` CSS rules from `grid-intersections.manifest.json` to your stylesheet.
+- **Manual setup:** Copy `grid-intersections.tsx`, `grid-intersections-engine.ts`, and `grid-intersections-geometry.ts` into `@/components/ui/shadcn-extended/` alongside `grid`, `patterns`, and `corner-marks`, and add the `@layer components` CSS rules from `grid-intersections.manifest.json` to your stylesheet.
 
 Runnable demo:
 

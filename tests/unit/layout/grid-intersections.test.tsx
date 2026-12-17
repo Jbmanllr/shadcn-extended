@@ -9,6 +9,7 @@ import {
   GridCell,
 } from "@/components/ui/shadcn-extended/grid"
 import {
+  filterMarksForFinish,
   GRID_INTERSECTIONS_FINISHES,
   GridIntersections,
 } from "@/components/ui/shadcn-extended/grid-intersections"
@@ -16,8 +17,7 @@ import {
   computeGridIntersections,
   resolveReservedIntersections,
   type GridGeometryInput,
-} from "@/components/ui/shadcn-extended/grid-intersections-engine"
-import { filterMarksForFinish } from "@/components/ui/shadcn-extended/grid-intersections-marks"
+} from "@/components/ui/shadcn-extended/grid-intersections-geometry"
 
 import {
   ALL_CAPABILITY_ISOLATION_RULES,
@@ -88,44 +88,6 @@ function make3x2Geometry(
     cuts: [],
     ...overrides,
   }
-}
-
-function makeFakeGridElement(options: {
-  readonly cornerMarks?: string | null
-  readonly responsive?: "container" | "viewport"
-  readonly marks?: readonly {
-    readonly styleVars?: Readonly<Record<string, string>>
-  }[]
-}): HTMLElement {
-  const attrs = new Map<string, string>()
-  if (options.cornerMarks) {
-    attrs.set("data-corner-marks", options.cornerMarks)
-  }
-  if (options.responsive) {
-    attrs.set("data-responsive", options.responsive)
-  }
-  const children = (options.marks ?? []).map((m) => {
-    const childAttrs = new Map<string, string>([["data-slot", "grid-mark"]])
-    const styleMap = m.styleVars ?? {}
-    return {
-      className: "",
-      getAttribute(name: string) {
-        return childAttrs.get(name) ?? null
-      },
-      style: {
-        cssText: "",
-        getPropertyValue(prop: string) {
-          return styleMap[prop] ?? ""
-        },
-      },
-    }
-  })
-  return {
-    getAttribute(name: string) {
-      return attrs.get(name) ?? null
-    },
-    children,
-  } as unknown as HTMLElement
 }
 
 describe("GridIntersections SSR markup, decoration seam, and 28-guide stability", () => {
@@ -569,127 +531,100 @@ describe("GridIntersections geometry engine, insets, clipping, finishes, and pri
     expect(implicitCol.points.find((p) => p.key === "1:2")?.y).toBe(65)
   })
 
-  it("resolves GridMark > cornerMarks > automatic priority with CSS-hidden winners, suppressed corners, invalid coords, and CSS-resolved responsive vars", () => {
+  it("resolves GridMark > cornerMarks > automatic priority with pure mark records, invalid coords, detached edges, and purified module seams", () => {
     const snap = computeGridIntersections(make3x2Geometry())
 
     // 4 crop corners + dot at (2, 2) -> 7 automatic crosses
-    const gridA = makeFakeGridElement({
-      cornerMarks: "crop",
-      marks: [
-        {
-          styleVars: {
-            "--_mxc-base": "2",
-            "--_mxk-base": "3",
-            "--_myc-base": "2",
-            "--_myk-base": "3",
-          },
-        },
-      ],
+    const reservedA = resolveReservedIntersections({
+      colCount: 3,
+      rowCount: 2,
+      hasCornerMarks: true,
+      marks: [{ x: 2, y: 2 }],
     })
-    const reservedA = resolveReservedIntersections(gridA, 3, 2)
     expect(
       filterMarksForFinish(snap.points, reservedA, "crosshair"),
     ).toHaveLength(7)
 
     // Move dot to (1, 1) -> 8 automatic crosses (3 other corners + (1,1) reserved = 4 reserved)
-    const gridB = makeFakeGridElement({
-      cornerMarks: "crop",
-      marks: [
-        {
-          styleVars: {
-            "--_mxc-base": "1",
-            "--_mxk-base": "1",
-            "--_myc-base": "1",
-            "--_myk-base": "1",
-          },
-        },
-      ],
+    const reservedB = resolveReservedIntersections({
+      colCount: 3,
+      rowCount: 2,
+      hasCornerMarks: true,
+      marks: [{ x: "start", y: "start" }],
     })
-    const reservedB = resolveReservedIntersections(gridB, 3, 2)
     expect(
       filterMarksForFinish(snap.points, reservedB, "crosshair"),
     ).toHaveLength(8)
 
-    const gridInvalid = makeFakeGridElement({
-      cornerMarks: null,
+    const reservedInvalid = resolveReservedIntersections({
+      colCount: 3,
+      rowCount: 2,
+      hasCornerMarks: false,
       marks: [
-        {
-          styleVars: {
-            "--_mxc-base": "5",
-            "--_mxk-base": "3",
-            "--_myc-base": "1",
-            "--_myk-base": "1",
-          },
-        },
-        {
-          styleVars: {
-            "--_mxc-base": "auto",
-            "--_mxk-base": "0",
-            "--_myc-base": "2",
-            "--_myk-base": "3",
-          },
-        },
-        {
-          styleVars: {
-            "--_mxc-base": "0",
-            "--_mxk-base": "3",
-            "--_myc-base": "1",
-            "--_myk-base": "1",
-          },
-        },
+        { x: 5, y: "start" },
+        { x: null, y: 2 },
+        { x: 0, y: "start" },
       ],
     })
-    expect(resolveReservedIntersections(gridInvalid, 3, 2).size).toBe(0)
+    expect(reservedInvalid.size).toBe(0)
 
-    // Responsive coordinate resolution reads CSS-resolved --_mxc-cq/--_mxk-cq and --_mxc-vp/--_mxk-vp directly (no hardcoded px table)
-    const gridCqBase = makeFakeGridElement({
-      responsive: "container",
-      marks: [
-        {
-          styleVars: {
-            "--_mxc-cq": "2",
-            "--_mxk-cq": "3",
-            "--_myc-cq": "1",
-            "--_myk-cq": "1",
-          },
-        },
-      ],
-    })
-    expect([...resolveReservedIntersections(gridCqBase, 3, 2)]).toEqual(["2:1"])
+    // Pure coordinate resolution handles numeric, "start", and "end" without DOM elements.
+    expect([
+      ...resolveReservedIntersections({
+        colCount: 3,
+        rowCount: 2,
+        marks: [{ x: 2, y: "start" }],
+      }),
+    ]).toEqual(["2:1"])
 
-    const gridCqMd = makeFakeGridElement({
-      responsive: "container",
-      marks: [
-        {
-          styleVars: {
-            "--_mxc-cq": "auto",
-            "--_mxk-cq": "2",
-            "--_myc-cq": "2",
-            "--_myk-cq": "3",
-          },
-        },
-      ],
-    })
-    expect([...resolveReservedIntersections(gridCqMd, 3, 2)]).toEqual(["4:2"])
+    expect([
+      ...resolveReservedIntersections({
+        colCount: 3,
+        rowCount: 2,
+        marks: [{ x: "end", y: 2 }],
+      }),
+    ]).toEqual(["4:2"])
 
-    const gridVpMd = makeFakeGridElement({
-      cornerMarks: "crop",
-      responsive: "viewport",
-      marks: [
-        {
-          styleVars: {
-            "--_mxc-vp": "1",
-            "--_mxk-vp": "1",
-            "--_myc-vp": "1",
-            "--_myk-vp": "1",
-          },
-        },
-      ],
-    })
+    // Empty row box (rowCount=0): y="end" resolves to bottom frame line 2 while numeric y=2 is out of range.
+    expect([
+      ...resolveReservedIntersections({
+        colCount: 3,
+        rowCount: 0,
+        marks: [
+          { x: "start", y: "end" },
+          { x: 2, y: 2 },
+        ],
+      }),
+    ]).toEqual(["1:2"])
+
+    // Detached frame edges prevent a mark on a padded outer track from claiming the box frame corner.
+    const paddedSnap = computeGridIntersections(
+      make3x2Geometry({
+        paddingLeft: 16,
+        boxWidth: 316,
+      }),
+    )
+    expect([
+      ...resolveReservedIntersections({
+        colCount: paddedSnap.colCount,
+        rowCount: paddedSnap.rowCount,
+        detachedEdges: paddedSnap.detachedEdges,
+        marks: [
+          { x: "start", y: 2 },
+          { x: 2, y: 2 },
+        ],
+      }),
+    ]).toEqual(["2:2"])
+
     expect(
       filterMarksForFinish(
         snap.points,
-        resolveReservedIntersections(gridVpMd, 3, 2),
+        resolveReservedIntersections({
+          colCount: 3,
+          rowCount: 2,
+          hasCornerMarks: true,
+          marks: [{ x: "start", y: "start" }],
+        }),
         "crosshair",
       ),
     ).toHaveLength(8)
@@ -700,10 +635,22 @@ describe("GridIntersections geometry engine, insets, clipping, finishes, and pri
     )
     expect(engineSrc).not.toContain("CONTAINER_BREAKPOINT_PX")
     expect(engineSrc).not.toContain("VIEWPORT_BREAKPOINT_PX")
-    const manifestCss = JSON.stringify(
-      JSON.parse(fs.readFileSync(GI_MANIFEST_PATH, "utf8")),
+    expect(engineSrc).not.toContain("export {")
+
+    const geometrySrc = fs.readFileSync(
+      path.join(GI_DIR, "grid-intersections-geometry.ts"),
+      "utf8",
     )
-    expect(manifestCss).toContain("grid-intersections-geometry.ts")
+    expect(geometrySrc).not.toMatch(/\bHTMLElement\b|\bElement\b/)
+
+    const manifest = JSON.parse(fs.readFileSync(GI_MANIFEST_PATH, "utf8")) as {
+      readonly files: readonly { readonly path: string }[]
+    }
+    expect(manifest.files.map((file) => path.basename(file.path))).toEqual([
+      "grid-intersections.tsx",
+      "grid-intersections-engine.ts",
+      "grid-intersections-geometry.ts",
+    ])
   })
 })
 

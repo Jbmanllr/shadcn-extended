@@ -4,42 +4,157 @@ import {
 } from "@/components/ui/shadcn-extended/grid"
 import {
   computeGridIntersections,
-  decodeVisibilityMask,
-  DEFAULT_VISIBILITY,
-  insetEquals,
-  parseFrameAttribute,
-  parseGuidesAttribute,
-  parseInsetFallback,
-  parsePx,
-  parseTrackSizes,
   resolveReservedIntersections,
-  serializeReservedKeys,
-  visibilityEquals,
-  ZERO_INSET,
-  type DetectedIntersection,
   type GridFrameAttribute,
-  type GridGeometryInput,
+  type GridGuideCut,
   type GridGuidesAttribute,
   type GridInsetSpec,
-  type GridIntersectionArms,
-  type GridIntersectionExposed,
   type GridIntersectionSnapshot,
-  type GridGuideCut,
+  type GridMarkCoordInput,
+  type GridMarkReservation,
   type GridVisibilityFlags,
 } from "@/components/ui/shadcn-extended/grid-intersections-geometry"
 
-export {
-  computeGridIntersections,
-  resolveReservedIntersections,
-  type DetectedIntersection,
-  type GridFrameAttribute,
-  type GridGeometryInput,
-  type GridGuidesAttribute,
-  type GridInsetSpec,
-  type GridIntersectionArms,
-  type GridIntersectionExposed,
-  type GridIntersectionSnapshot,
-  type GridVisibilityFlags,
+const ZERO_INSET: GridInsetSpec = { px: 0, ratio: 0 }
+
+const DEFAULT_VISIBILITY: GridVisibilityFlags = {
+  frameBlockStartHidden: false,
+  frameBlockEndHidden: false,
+  frameInlineStartHidden: false,
+  frameInlineEndHidden: false,
+  guideHorizontalHidden: false,
+  guideVerticalHidden: false,
+}
+
+function parsePx(raw: string | null | undefined): number {
+  if (!raw || raw === "normal" || raw === "none" || raw === "auto") {
+    return 0
+  }
+  const value = Number.parseFloat(raw)
+  return Number.isFinite(value) ? value : 0
+}
+
+function parseTrackSizes(raw: string): number[] {
+  if (!raw || raw === "none") {
+    return []
+  }
+  const parts = raw.trim().split(/\s+/)
+  const out: number[] = []
+  for (let i = 0; i < parts.length; i += 1) {
+    const val = Number.parseFloat(parts[i])
+    if (Number.isFinite(val)) {
+      out.push(val)
+    }
+  }
+  return out
+}
+
+function parseInsetFallback(raw: string): GridInsetSpec {
+  const trimmed = raw.trim()
+  if (!trimmed || trimmed === "0" || trimmed === "0px") {
+    return ZERO_INSET
+  }
+  if (trimmed.endsWith("%")) {
+    const pct = Number.parseFloat(trimmed)
+    return Number.isFinite(pct) && pct > 0
+      ? { px: 0, ratio: pct / 100 }
+      : ZERO_INSET
+  }
+  const px = Number.parseFloat(trimmed)
+  return Number.isFinite(px) && px > 0 ? { px, ratio: 0 } : ZERO_INSET
+}
+
+function parseFrameAttribute(value: string | null): GridFrameAttribute {
+  if (value === "all" || value === "horizontal" || value === "vertical") {
+    return value
+  }
+  return "none"
+}
+
+function parseGuidesAttribute(value: string | null): GridGuidesAttribute {
+  if (value === "both" || value === "horizontal" || value === "vertical") {
+    return value
+  }
+  return "none"
+}
+
+function decodeVisibilityMask(mask: number): GridVisibilityFlags {
+  const safe = mask < 0 ? 0 : mask
+  return {
+    frameBlockStartHidden: (safe & 1) !== 0,
+    frameBlockEndHidden: (safe & 2) !== 0,
+    frameInlineStartHidden: (safe & 4) !== 0,
+    frameInlineEndHidden: (safe & 8) !== 0,
+    guideHorizontalHidden: (safe & 16) !== 0,
+    guideVerticalHidden: (safe & 32) !== 0,
+  }
+}
+
+function visibilityEquals(
+  a: GridVisibilityFlags,
+  b: GridVisibilityFlags,
+): boolean {
+  return (
+    a.frameBlockStartHidden === b.frameBlockStartHidden &&
+    a.frameBlockEndHidden === b.frameBlockEndHidden &&
+    a.frameInlineStartHidden === b.frameInlineStartHidden &&
+    a.frameInlineEndHidden === b.frameInlineEndHidden &&
+    a.guideHorizontalHidden === b.guideHorizontalHidden &&
+    a.guideVerticalHidden === b.guideVerticalHidden
+  )
+}
+
+function insetEquals(a: GridInsetSpec, b: GridInsetSpec): boolean {
+  return Math.abs(a.px - b.px) <= 0.01 && Math.abs(a.ratio - b.ratio) <= 0.0001
+}
+
+function serializeReservedKeys(keys: ReadonlySet<string>): string {
+  if (keys.size === 0) return ""
+  return Array.from(keys).sort().join(",")
+}
+
+function parseMarkCoordFromCss(kind: string, col: string): GridMarkCoordInput {
+  if (kind === "1") return "start"
+  if (kind === "2") return "end"
+  if (kind !== "3") return null
+  const value = col.trim()
+  if (!value || value === "invalid") return null
+  if (value === "start" || value === "end") return value
+  if (!/^\d+$/.test(value)) return null
+  return Number.parseInt(value, 10)
+}
+
+type SelectMarkTier = (
+  mode: "container" | "viewport",
+  keys: readonly string[],
+) => string
+
+function readMarkAxisFromElement(
+  el: HTMLElement,
+  axis: "x" | "y",
+  mode: "container" | "viewport",
+  selectTier: SelectMarkTier,
+): GridMarkCoordInput {
+  const style = el.style
+  const col = `--_m${axis}c-`
+  const kind = `--_m${axis}k-`
+  const suffix = mode === "viewport" ? "vp" : "cq"
+  const direct = style.getPropertyValue(kind + suffix)
+  if (direct) {
+    return parseMarkCoordFromCss(
+      direct.trim(),
+      style.getPropertyValue(col + suffix),
+    )
+  }
+  const prefix = kind + (mode === "viewport" ? "v-" : "c-")
+  const keys = Array.from(style)
+    .filter((name) => name.startsWith(prefix))
+    .map((name) => name.slice(prefix.length))
+  const tier = keys.length ? selectTier(mode, keys.sort()) : "base"
+  return parseMarkCoordFromCss(
+    style.getPropertyValue(kind + tier).trim(),
+    style.getPropertyValue(col + tier),
+  )
 }
 
 export interface GridIntersectionsState {
@@ -801,23 +916,25 @@ class GridDetectorCoordinator {
     snapshot: GridIntersectionSnapshot,
   ): ReadonlySet<string> {
     const live = new Set<string>()
-    const reserved = resolveReservedIntersections(
-      this.gridEl,
-      snapshot.colCount,
-      snapshot.rowCount,
-      (mode, keys) => {
+    const marks: GridMarkReservation[] = []
+    if (snapshot.colCount > 0) {
+      const mode: "container" | "viewport" =
+        this.gridEl.getAttribute("data-responsive") === "viewport"
+          ? "viewport"
+          : "container"
+      const selectTier: SelectMarkTier = (tierMode, keys) => {
         if (!this.probeHost || !this.ro) return "base"
         // Let the same host-compiled utilities select the winning tier, including
         // omitted and reordered variants. All axes with the same keys share one
         // probe. Its size encodes a tier index, independent of mark coordinates.
-        const id = [mode, ...keys].join(":")
+        const id = [tierMode, ...keys].join(":")
         live.add(id)
         const cached = this.tierProbes.get(id)
         if (cached) return cached.active
-        const tag = mode === "viewport" ? "v" : "c"
-        const suffix = mode === "viewport" ? "vp" : "cq"
+        const tag = tierMode === "viewport" ? "v" : "c"
+        const suffix = tierMode === "viewport" ? "vp" : "cq"
         const entries: Readonly<Record<string, GridBreakpointClasses>> =
-          GRID_BREAKPOINTS[mode]
+          GRID_BREAKPOINTS[tierMode]
         const element = document.createElement("span")
         element.dataset.gridMarkTiers = id
         element.style.position = "absolute"
@@ -833,9 +950,29 @@ class GridDetectorCoordinator {
         this.probeHost.appendChild(element)
         this.ro.observe(element)
         return "base"
-      },
-      snapshot.detachedEdges,
-    )
+      }
+      // Direct GridMark children only; CSS-hidden valid marks still reserve.
+      for (let i = 0; i < this.gridEl.children.length; i += 1) {
+        const child = this.gridEl.children[i]
+        if (
+          !(child instanceof HTMLElement) ||
+          child.getAttribute("data-slot") !== "grid-mark"
+        ) {
+          continue
+        }
+        const x = readMarkAxisFromElement(child, "x", mode, selectTier)
+        const y = readMarkAxisFromElement(child, "y", mode, selectTier)
+        marks.push({ x, y })
+      }
+    }
+    const cornerMarks = this.gridEl.getAttribute("data-corner-marks")
+    const reserved = resolveReservedIntersections({
+      colCount: snapshot.colCount,
+      rowCount: snapshot.rowCount,
+      detachedEdges: snapshot.detachedEdges,
+      hasCornerMarks: Boolean(cornerMarks && cornerMarks !== "none"),
+      marks,
+    })
     for (const [id, probe] of this.tierProbes) {
       if (live.has(id)) continue
       this.ro?.unobserve(probe.element)

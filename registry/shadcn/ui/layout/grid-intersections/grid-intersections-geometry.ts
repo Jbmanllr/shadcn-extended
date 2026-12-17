@@ -103,17 +103,6 @@ export interface GridIntersectionSnapshot {
 
 const EPS = 0.25
 
-export const ZERO_INSET: GridInsetSpec = { px: 0, ratio: 0 }
-
-export const DEFAULT_VISIBILITY: GridVisibilityFlags = {
-  frameBlockStartHidden: false,
-  frameBlockEndHidden: false,
-  frameInlineStartHidden: false,
-  frameInlineEndHidden: false,
-  guideHorizontalHidden: false,
-  guideVerticalHidden: false,
-}
-
 export function encodeArms(arms: GridIntersectionArms): string {
   return (
     (arms.top ? "t" : "") +
@@ -174,93 +163,9 @@ function roundCoord(value: number): number {
   return Math.round(value * 100) / 100
 }
 
-export function parsePx(raw: string | null | undefined): number {
-  if (!raw || raw === "normal" || raw === "none" || raw === "auto") {
-    return 0
-  }
-  const value = Number.parseFloat(raw)
-  return Number.isFinite(value) ? value : 0
-}
-
-export function parseTrackSizes(raw: string): number[] {
-  if (!raw || raw === "none") {
-    return []
-  }
-  const parts = raw.trim().split(/\s+/)
-  const out: number[] = []
-  for (let i = 0; i < parts.length; i += 1) {
-    const val = Number.parseFloat(parts[i])
-    if (Number.isFinite(val)) {
-      out.push(val)
-    }
-  }
-  return out
-}
-
-export function parseInsetFallback(raw: string): GridInsetSpec {
-  const trimmed = raw.trim()
-  if (!trimmed || trimmed === "0" || trimmed === "0px") {
-    return ZERO_INSET
-  }
-  if (trimmed.endsWith("%")) {
-    const pct = Number.parseFloat(trimmed)
-    return Number.isFinite(pct) && pct > 0
-      ? { px: 0, ratio: pct / 100 }
-      : ZERO_INSET
-  }
-  const px = Number.parseFloat(trimmed)
-  return Number.isFinite(px) && px > 0 ? { px, ratio: 0 } : ZERO_INSET
-}
-
 function resolveInsetLength(spec: GridInsetSpec, length: number): number {
   const value = spec.px + spec.ratio * length
   return value > 0 ? value : 0
-}
-
-export function parseFrameAttribute(value: string | null): GridFrameAttribute {
-  if (value === "all" || value === "horizontal" || value === "vertical") {
-    return value
-  }
-  return "none"
-}
-
-export function parseGuidesAttribute(
-  value: string | null,
-): GridGuidesAttribute {
-  if (value === "both" || value === "horizontal" || value === "vertical") {
-    return value
-  }
-  return "none"
-}
-
-export function decodeVisibilityMask(mask: number): GridVisibilityFlags {
-  const safe = mask < 0 ? 0 : mask
-  return {
-    frameBlockStartHidden: (safe & 1) !== 0,
-    frameBlockEndHidden: (safe & 2) !== 0,
-    frameInlineStartHidden: (safe & 4) !== 0,
-    frameInlineEndHidden: (safe & 8) !== 0,
-    guideHorizontalHidden: (safe & 16) !== 0,
-    guideVerticalHidden: (safe & 32) !== 0,
-  }
-}
-
-export function visibilityEquals(
-  a: GridVisibilityFlags,
-  b: GridVisibilityFlags,
-): boolean {
-  return (
-    a.frameBlockStartHidden === b.frameBlockStartHidden &&
-    a.frameBlockEndHidden === b.frameBlockEndHidden &&
-    a.frameInlineStartHidden === b.frameInlineStartHidden &&
-    a.frameInlineEndHidden === b.frameInlineEndHidden &&
-    a.guideHorizontalHidden === b.guideHorizontalHidden &&
-    a.guideVerticalHidden === b.guideVerticalHidden
-  )
-}
-
-export function insetEquals(a: GridInsetSpec, b: GridInsetSpec): boolean {
-  return Math.abs(a.px - b.px) <= 0.01 && Math.abs(a.ratio - b.ratio) <= 0.0001
 }
 
 /**
@@ -566,96 +471,56 @@ export function computeGridIntersections(
   }
 }
 
-function parseSingleMarkCoord(raw: string, maxLine: number): number | null {
-  const value = raw.trim()
-  if (!value || value === "invalid") {
+export type GridMarkCoordInput = "start" | "end" | number | null
+
+export interface GridMarkReservation {
+  readonly x: GridMarkCoordInput
+  readonly y: GridMarkCoordInput
+}
+
+export interface GridReservationInput {
+  readonly colCount: number
+  readonly rowCount: number
+  readonly detachedEdges?: number
+  readonly hasCornerMarks?: boolean
+  readonly marks: readonly GridMarkReservation[]
+}
+
+function resolveMarkCoord(
+  coord: GridMarkCoordInput,
+  maxNumericLine: number,
+  endLine: number,
+): number | null {
+  if (coord === null) return null
+  if (coord === "start") return maxNumericLine >= 1 ? 1 : null
+  if (coord === "end") return endLine
+  if (!Number.isInteger(coord) || coord < 1 || coord > maxNumericLine) {
     return null
   }
-  if (value === "start") {
-    return maxLine >= 1 ? 1 : null
-  }
-  if (value === "end") {
-    return maxLine >= 1 ? maxLine : null
-  }
-  if (!/^\d+$/.test(value)) {
-    return null
-  }
-  const num = Number.parseInt(value, 10)
-  return num >= 1 && num <= maxLine ? num : null
+  return coord
 }
 
-function decodeEncodedMarkCoord(
-  kind: string,
-  col: string,
-  maxLine: number,
-): number | null {
-  if (kind === "1") return maxLine >= 1 ? 1 : null
-  if (kind === "2") return Math.max(2, maxLine)
-  return kind === "3" ? parseSingleMarkCoord(col, maxLine) : null
-}
-
-type SelectMarkTier = (
-  mode: "container" | "viewport",
-  keys: readonly string[],
-) => string
-
-function resolveMarkAxis(
-  el: Element,
-  axis: "x" | "y",
-  maxLine: number,
-  mode: "container" | "viewport",
-  selectTier?: SelectMarkTier,
-): number | null {
-  const style = (el as HTMLElement).style
-  const col = `--_m${axis}c-`
-  const kind = `--_m${axis}k-`
-  const suffix = mode === "viewport" ? "vp" : "cq"
-  const direct = style.getPropertyValue(kind + suffix)
-  if (direct) {
-    return decodeEncodedMarkCoord(
-      direct.trim(),
-      style.getPropertyValue(col + suffix),
-      maxLine,
-    )
-  }
-  let tier = "base"
-  if (selectTier) {
-    const prefix = kind + (mode === "viewport" ? "v-" : "c-")
-    const keys = Array.from(style)
-      .filter((name) => name.startsWith(prefix))
-      .map((name) => name.slice(prefix.length))
-    if (keys.length) tier = selectTier(mode, keys.sort())
-  }
-  return decodeEncodedMarkCoord(
-    style.getPropertyValue(kind + tier).trim(),
-    style.getPropertyValue(col + tier),
-    maxLine,
-  )
-}
-
-/** Resolve priority from declarations and the Grid's cached CSS tiers. */
-export function resolveReservedIntersections(
-  gridEl: HTMLElement,
-  colCount: number,
-  rowCount: number,
-  selectTier?: SelectMarkTier,
+/**
+ * Pure priority reservation resolver over parsed explicit `GridMark`
+ * coordinates and `CornerMarks` presence, independent of DOM elements.
+ */
+export function resolveReservedIntersections({
+  colCount,
+  rowCount,
   detachedEdges = 0,
-): ReadonlySet<string> {
+  hasCornerMarks = false,
+  marks,
+}: GridReservationInput): ReadonlySet<string> {
   const reserved = new Set<string>()
   if (colCount === 0) return reserved
   const maxColLine = colCount + 1
   const maxRowLine = Math.max(2, rowCount + 1)
-  const mode: "container" | "viewport" =
-    gridEl.getAttribute("data-responsive") === "viewport"
-      ? "viewport"
-      : "container"
 
-  // 1. Explicit GridMarks (direct children of this Grid only; CSS-hidden valid marks still reserve).
-  for (let i = 0; i < gridEl.children.length; i += 1) {
-    const child = gridEl.children[i]
-    if (child.getAttribute("data-slot") !== "grid-mark") continue
-    const x = resolveMarkAxis(child, "x", maxColLine, mode, selectTier)
-    const y = resolveMarkAxis(child, "y", rowCount + 1, mode, selectTier)
+  // 1. Explicit GridMarks (CSS-hidden valid marks still reserve).
+  for (let i = 0; i < marks.length; i += 1) {
+    const mark = marks[i]
+    const x = resolveMarkCoord(mark.x, maxColLine, maxColLine)
+    const y = resolveMarkCoord(mark.y, rowCount + 1, maxRowLine)
     if (x === null || y === null) continue
     if (
       (x === 1 && detachedEdges & INLINE_START) ||
@@ -669,8 +534,7 @@ export function resolveReservedIntersections(
 
   // 2. CornerMarks (all 4 corners reserved whenever cornerMarks is enabled,
   // including CSS-suppressed corners per ADR-0032).
-  const cornerMarks = gridEl.getAttribute("data-corner-marks")
-  if (cornerMarks && cornerMarks !== "none") {
+  if (hasCornerMarks) {
     reserved.add("1:1")
     reserved.add(`${maxColLine}:1`)
     reserved.add(`1:${maxRowLine}`)
@@ -678,9 +542,4 @@ export function resolveReservedIntersections(
   }
 
   return reserved
-}
-
-export function serializeReservedKeys(keys: ReadonlySet<string>): string {
-  if (keys.size === 0) return ""
-  return Array.from(keys).sort().join(",")
 }
