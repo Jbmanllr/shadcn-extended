@@ -3,6 +3,7 @@ import path from "node:path"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { withTempDir } from "../../../setup/registry-test-helpers"
+import { buildInstallationGraph } from "../../../../scripts/dependency-graph.mjs"
 import { indexStylesheetRules } from "../../../../scripts/lib/css-syntax.mjs"
 import {
   classifyRegistryDependency,
@@ -578,5 +579,53 @@ describe("built-artifact directory loading and single-scan CLI verification", ()
         "patterns",
       ])
     })
+  })
+})
+
+describe("buildInstallationGraph strict internal dependency addressing", () => {
+  it("rejects trailing or leading whitespace on INTERNAL_GITHUB_PREFIX registryDependencies while accepting exact matches", () => {
+    const items = [
+      {
+        name: "b",
+        type: "registry:lib",
+        dependencies: [],
+        registryDependencies: [],
+      },
+      {
+        name: "exact-ok",
+        type: "registry:ui",
+        dependencies: [],
+        registryDependencies: [`${INTERNAL_GITHUB_PREFIX}b`],
+      },
+      {
+        name: "trailing-space",
+        type: "registry:ui",
+        dependencies: [],
+        registryDependencies: [`${INTERNAL_GITHUB_PREFIX}b   `],
+      },
+      {
+        name: "leading-space",
+        type: "registry:ui",
+        dependencies: [],
+        registryDependencies: [`  ${INTERNAL_GITHUB_PREFIX}b`],
+      },
+    ]
+
+    const result = buildInstallationGraph(items, new Set<string>())
+    expect([...(result.edges.get("exact-ok")?.internal ?? [])]).toEqual(["b"])
+    expect([...(result.edges.get("trailing-space")?.internal ?? [])]).toEqual(
+      [],
+    )
+    expect([...(result.edges.get("leading-space")?.internal ?? [])]).toEqual([])
+    expect(result.errors).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining(
+          `Manifest "trailing-space" declares unknown host registryDependency "${INTERNAL_GITHUB_PREFIX}b   "`,
+        ),
+        expect.stringContaining(
+          `Manifest "leading-space" declares unknown host registryDependency "  ${INTERNAL_GITHUB_PREFIX}b"`,
+        ),
+      ]),
+    )
   })
 })

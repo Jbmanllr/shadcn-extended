@@ -984,6 +984,11 @@ export function verifyIsolatedInstallOutcome({
     forbiddenCssSelectors.length > 0 ||
     expectManualCssParity
   ) {
+    if (expectManualCssParity && !builtItemsByName) {
+      throw new Error(
+        `verifyIsolatedInstallOutcome("${fixture.name}") requires builtItemsByName when expectManualCssParity is enabled`,
+      )
+    }
     const consumerCss = fs.readFileSync(
       path.join(fixtureDir, "src", "index.css"),
       "utf8",
@@ -995,7 +1000,7 @@ export function verifyIsolatedInstallOutcome({
       requiredCssRules,
       forbiddenCssSelectors,
     })
-    if (expectManualCssParity && builtItemsByName) {
+    if (expectManualCssParity) {
       cssErrors.push(
         ...verifyBuiltManualCssParity({
           itemNames,

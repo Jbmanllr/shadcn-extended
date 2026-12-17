@@ -21,11 +21,15 @@ import {
 } from "../../../../scripts/lib/css-invariants.mjs"
 import { extractCssRuleBlocks } from "../../../../scripts/lib/css-syntax.mjs"
 import {
+  createSourceInspectionContext,
   validateManifestCssMirrorSync,
   validateRscBoundaryPurity,
   validateSplitSurfaceCssGovernance,
 } from "../../../../scripts/lib/governance-invariants.mjs"
-import { ROOT_DIR } from "../../../../scripts/lib/registry-scan.mjs"
+import {
+  parseSourceFile,
+  ROOT_DIR,
+} from "../../../../scripts/lib/registry-scan.mjs"
 
 describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block parser, and RSC boundaries", () => {
   it("reports both axes while keeping clearance requirements and documented reasons independent", () => {
@@ -973,13 +977,41 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       ),
     ).toHaveLength(3)
 
-    // Same non-navigation path without barIndicatorFiles is ignored (zero hidden disk fallback)
+    // Explicit empty barIndicatorFiles ignores non-navigation paths (zero hidden disk fallback)
     expect(
       validateBarAndIndicatorCssInvariants(
         'export const OK = "transition-all scaleX(1.2)"',
         "registry/shadcn/ui/custom/synthetic-bar.tsx",
+        { barIndicatorFiles: new Set() },
       ),
     ).toEqual([])
+
+    // Omitted options, missing barIndicatorFiles, or accidental legacy 3rd-arg SourceFile fail closed with TypeError
+    const legacySource = 'export const BAD = "transition-all scaleX(1.2)"'
+    const legacyPath = "registry/shadcn/ui/custom/synthetic-bar.tsx"
+    const legacyParsed = parseSourceFile(legacySource, legacyPath)
+    const legacyCtx = createSourceInspectionContext(legacySource, legacyPath)
+
+    expect(() =>
+      // @ts-expect-error barIndicatorFiles option is required on string overload
+      validateBarAndIndicatorCssInvariants(legacySource, legacyPath),
+    ).toThrow(TypeError)
+    expect(() =>
+      validateBarAndIndicatorCssInvariants(
+        legacySource,
+        legacyPath,
+        // @ts-expect-error legacy ts.SourceFile as 3rd argument is rejected
+        legacyParsed,
+      ),
+    ).toThrow(TypeError)
+    expect(() =>
+      // @ts-expect-error barIndicatorFiles option is required on context overload
+      validateBarAndIndicatorCssInvariants(legacyCtx),
+    ).toThrow(TypeError)
+    expect(() =>
+      // @ts-expect-error barIndicatorFiles must expose a Set-like has() predicate
+      validateBarAndIndicatorCssInvariants(legacyCtx, {}),
+    ).toThrow(TypeError)
 
     // Navigation file outside barIndicatorFiles still bans transition-all while allowing scaleX/scaleY
     expect(

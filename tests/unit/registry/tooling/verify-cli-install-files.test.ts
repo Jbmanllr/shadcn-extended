@@ -831,3 +831,120 @@ it("checks required and forbidden package.json deps and tilde UI alias resolutio
     })
   })
 })
+
+it("fails closed when overlay or drawer-shell CSS items are missing or declare empty css in buildIsolatedCapabilityFixtures", () => {
+  const allTargets = collectTargetRegistryItems(registryObj)
+
+  // Missing adaptive-overlay-css item throws when planning drawer-keyboard-shell
+  const withoutAdaptiveCssItem = {
+    items: registryObj.items.filter(
+      (item) => item.name !== "adaptive-overlay-css",
+    ),
+  }
+  expect(() =>
+    buildIsolatedCapabilityFixtures({
+      registryObj: withoutAdaptiveCssItem,
+      targets: {
+        overlays: ["drawer-keyboard-shell"],
+        hooks: [],
+        demos: [],
+        styles: [],
+        allTargetNames: ["drawer-keyboard-shell"],
+      },
+      mode: "t2",
+      tier: 1,
+    }),
+  ).toThrow(/adaptive-overlay-css/)
+
+  // Missing drawer-keyboard-shell item throws when planning adaptive-dialog-sheet-css
+  const withoutDrawerShellItem = {
+    items: registryObj.items.filter(
+      (item) => item.name !== "drawer-keyboard-shell",
+    ),
+  }
+  expect(() =>
+    buildIsolatedCapabilityFixtures({
+      registryObj: withoutDrawerShellItem,
+      targets: {
+        overlays: ["adaptive"],
+        hooks: ["use-adaptive-overlay"],
+        demos: [],
+        styles: ["adaptive-overlay-css"],
+        allTargetNames: [
+          "adaptive",
+          "use-adaptive-overlay",
+          "adaptive-overlay-css",
+        ],
+      },
+      mode: "t2",
+      tier: 1,
+    }),
+  ).toThrow(/drawer-keyboard-shell/)
+
+  // Empty css on adaptive-overlay-css throws instead of silently emitting requiredCssRules: []
+  const emptyAdaptiveCss = {
+    items: registryObj.items.map((item) =>
+      item.name === "adaptive-overlay-css" ? { ...item, css: {} } : item,
+    ),
+  }
+  expect(() =>
+    buildIsolatedCapabilityFixtures({
+      registryObj: emptyAdaptiveCss,
+      targets: allTargets,
+      mode: "t2",
+      fixtures: ["adaptive-dialog-sheet-css-standard"],
+    }),
+  ).toThrow(/adaptive-overlay-css.*CSS rule/i)
+
+  // Empty css on drawer-keyboard-shell throws instead of silently emitting forbiddenCssSelectors: []
+  const emptyDrawerShellCss = {
+    items: registryObj.items.map((item) =>
+      item.name === "drawer-keyboard-shell" ? { ...item, css: {} } : item,
+    ),
+  }
+  expect(() =>
+    buildIsolatedCapabilityFixtures({
+      registryObj: emptyDrawerShellCss,
+      targets: allTargets,
+      mode: "t2",
+      fixtures: ["adaptive-dialog-sheet-css-standard"],
+    }),
+  ).toThrow(/drawer-keyboard-shell.*CSS rule/i)
+})
+
+it("fails closed in verifyIsolatedInstallOutcome when expectManualCssParity is enabled without builtItemsByName", () => {
+  const builtItemsByName = registryScan.toRegistryItemsMap(registryObj)
+  const [patterns] = plan("--fixture=patterns-standard")
+  const { componentsJson } = createFixtureConfig({
+    style: "base-nova",
+    aliasMode: "standard",
+  })
+  const basePkg = {
+    dependencies: { react: "19.3.1", "react-dom": "19.3.1" },
+    devDependencies: { tailwindcss: "4.3.5" },
+  }
+  const patternsCss = `${patterns.initialCss ?? ""}\n${serializeManifestCssTree(builtItemsByName.get("patterns")?.css)}\n`
+
+  withTempDir("isolated-outcome-missing-built-items-", (fixtureDir) => {
+    const srcDir = path.join(fixtureDir, "src")
+    fs.mkdirSync(srcDir, { recursive: true })
+    fs.writeFileSync(
+      path.join(fixtureDir, "package.json"),
+      JSON.stringify(basePkg),
+      "utf8",
+    )
+    fs.writeFileSync(path.join(srcDir, "index.css"), patternsCss, "utf8")
+
+    expect(() =>
+      verifyIsolatedInstallOutcome({
+        fixture: patterns,
+        fixtureDir,
+        componentsJson,
+        beforeSrcFiles: ["index.css"],
+        beforePkg: basePkg,
+      }),
+    ).toThrow(
+      `verifyIsolatedInstallOutcome("${patterns.name}") requires builtItemsByName when expectManualCssParity is enabled`,
+    )
+  })
+})
