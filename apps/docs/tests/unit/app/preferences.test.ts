@@ -3,8 +3,8 @@ import { createElement, isValidElement, type ReactElement } from "react"
 import { Links } from "react-router"
 import { describe, expect, it, vi } from "vitest"
 
-import { buildAntiFoucBootScript } from "../../../src/lib/boot-script"
 import {
+  buildAntiFoucBootScript,
   normalizeThemePreference,
   resolveInitialPreferences,
   syncActiveQueryParams,

@@ -46,7 +46,7 @@ import {
   tokenizeSearchQuery,
 } from "../shared/catalog-search"
 import { CATEGORY_ORDER, CATEGORY_LABELS } from "../shared/catalog"
-import { useBookmarks } from "../lib/bookmarks"
+import { useBookmarks } from "../lib/preferences"
 import { buildPageMeta } from "../lib/seo/seo"
 
 export type CatalogCategoryFilter = "all" | PrimaryCategory

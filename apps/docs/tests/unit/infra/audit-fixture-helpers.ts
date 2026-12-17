@@ -2,7 +2,7 @@ import fs from "node:fs"
 import path from "node:path"
 import zlib from "node:zlib"
 
-import { buildAntiFoucBootScript } from "../../../src/lib/boot-script"
+import { buildAntiFoucBootScript } from "../../../src/lib/preferences"
 import { makeTempDir } from "./temp-directory"
 
 function makePngChunk(type: string, data: Uint8Array): Uint8Array {

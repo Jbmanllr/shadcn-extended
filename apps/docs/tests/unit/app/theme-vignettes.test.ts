@@ -2,13 +2,15 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { ThemeToggle } from "../../../src/components/theme-toggle"
+import {
+  resolveRovingRadioIndex,
+  ThemeToggle,
+} from "../../../src/components/theme-toggle"
 import {
   LiveVignette,
   observeVignettePreload,
   resetVignettePreloadForTest,
 } from "../../../src/components/vignettes"
-import { resolveRovingRadioIndex } from "../../../src/lib/preferences"
 
 afterEach(() => {
   resetVignettePreloadForTest()

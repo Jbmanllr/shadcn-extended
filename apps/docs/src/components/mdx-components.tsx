@@ -46,7 +46,7 @@ import {
   formatShadcnAddCommand,
   PACKAGE_MANAGERS,
 } from "../shared/package-manager"
-import { usePackageManager } from "../lib/package-manager-store"
+import { usePackageManager } from "../lib/preferences"
 import { ComponentCard } from "./component-card"
 import { ComponentPreview } from "./component-preview"
 import { CopyButtonContent, SourceCode, SourceCodeActions } from "./source-code"

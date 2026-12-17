@@ -16,8 +16,8 @@ import {
 import type { Route } from "./+types/root"
 import "./app.css"
 import { SiteSearchDialog } from "./components/site-search"
-import { buildAntiFoucBootScript } from "./lib/boot-script"
 import {
+  buildAntiFoucBootScript,
   initPreferences,
   isPreviewRoute,
   resolveThemeQueryPreference,

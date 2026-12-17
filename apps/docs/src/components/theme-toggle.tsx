@@ -5,11 +5,73 @@ import { useSyncExternalStore } from "react"
 
 import {
   DEFAULT_THEME,
-  handleRovingRadioKeyDown,
   normalizeThemePreference,
   syncActiveQueryParams,
   type ThemePreference,
 } from "../lib/preferences"
+
+export function resolveRovingRadioIndex(
+  currentIndex: number,
+  count: number,
+  key: string,
+  isRtl = false,
+): number | null {
+  if (count <= 0) {
+    return null
+  }
+  const safeIndex = currentIndex >= 0 && currentIndex < count ? currentIndex : 0
+  switch (key) {
+    case "ArrowRight":
+      return (safeIndex + (isRtl ? -1 : 1) + count) % count
+    case "ArrowLeft":
+      return (safeIndex + (isRtl ? 1 : -1) + count) % count
+    case "ArrowDown":
+      return (safeIndex + 1) % count
+    case "ArrowUp":
+      return (safeIndex - 1 + count) % count
+    case "Home":
+      return 0
+    case "End":
+      return count - 1
+    default:
+      return null
+  }
+}
+
+function handleRovingRadioKeyDown<T>(
+  event: {
+    readonly key: string
+    readonly currentTarget: HTMLElement
+    preventDefault(): void
+  },
+  options: readonly T[],
+  currentIndex: number,
+  onSelect: (value: T) => void,
+): void {
+  const target = event.currentTarget
+  const isRtl =
+    typeof getComputedStyle === "function"
+      ? getComputedStyle(target).direction === "rtl"
+      : target.closest("[dir]")?.getAttribute("dir") === "rtl"
+  const nextIndex = resolveRovingRadioIndex(
+    currentIndex,
+    options.length,
+    event.key,
+    isRtl,
+  )
+  if (nextIndex === null) {
+    return
+  }
+  event.preventDefault()
+  const nextValue = options[nextIndex]
+  if (nextValue === undefined) {
+    return
+  }
+  onSelect(nextValue)
+  const group = target.closest('[role="radiogroup"]')
+  const radios = group?.querySelectorAll<HTMLElement>('[role="radio"]')
+  radios?.[nextIndex]?.focus()
+}
 
 const THEME_OPTIONS: ReadonlyArray<{
   readonly value: ThemePreference
