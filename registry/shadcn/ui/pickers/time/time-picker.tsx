@@ -1,6 +1,6 @@
 "use client"
 
-import { createContext, use, useMemo } from "react"
+import { useMemo, type ReactNode } from "react"
 import type { Time } from "@internationalized/date"
 import { useLocale } from "react-aria-components/I18nProvider"
 
@@ -12,12 +12,16 @@ import {
 } from "@/components/ui/shadcn-extended/temporal-picker"
 import {
   isTimeAllowed,
-  TimeFieldControl,
   timeFormatter,
-  TimeOptions,
-  TimeWheel,
+  TimeViewField,
+  TimeViewList,
+  TimeViewProvider,
+  TimeViewSlots,
+  TimeViewWheel,
+  useTimeViewBinding,
   type TimeOptionsViewProps,
   type TimeRules,
+  type TimeViewBindings,
   type TimeViewProps,
   type TimeWheelViewProps,
 } from "@/components/ui/shadcn-extended/time-picker-base"
@@ -42,7 +46,31 @@ export interface TimePickerProps
 
 export const TimePickerValue = TemporalPickerValue<Time>
 
-const RulesContext = createContext<TimeRules>({})
+function TimePickerViewBridge({
+  rules,
+  children,
+}: {
+  readonly rules: TimeRules
+  readonly children: ReactNode
+}) {
+  const picker = useTemporalPicker<Time, Time | null>()
+  const binding = useTimeViewBinding({
+    rules,
+    value: picker.draft,
+    onChange: picker.setDraft,
+    resetKey: picker.resetKey,
+    isDisabled: picker.disabled,
+    isReadOnly: picker.readOnly,
+    isRequired: picker.required,
+    isInvalid: Boolean(picker.error),
+    finishOnOptionSelect: true,
+  })
+  const bindings = useMemo<TimeViewBindings>(
+    () => ({ kind: "single", binding }),
+    [binding],
+  )
+  return <TimeViewProvider bindings={bindings}>{children}</TimeViewProvider>
+}
 
 /** Choose a local time with segments and an optional grid, list, or scroll wheel. */
 export function TimePicker({
@@ -52,6 +80,7 @@ export function TimePicker({
   isTimeUnavailable,
   granularity,
   hourCycle,
+  children,
   ...props
 }: TimePickerProps) {
   const { locale } = useLocale()
@@ -72,74 +101,41 @@ export function TimePicker({
     [granularity, hourCycle, resolvedLocale],
   )
   return (
-    <RulesContext value={rules}>
-      <TemporalPicker<Time, Time | null>
-        {...props}
-        slot="time-picker"
-        toDraft={(value) => value}
-        resolve={(value) =>
-          value === null || isTimeAllowed(value, rules)
-            ? { value }
-            : { value: null, error: "Choose an available time." }
-        }
-        format={format}
-        serialize={(value) => value?.toString() ?? ""}
-      />
-    </RulesContext>
+    <TemporalPicker<Time, Time | null>
+      {...props}
+      slot="time-picker"
+      toDraft={(value) => value}
+      resolve={(value) =>
+        value === null || isTimeAllowed(value, rules)
+          ? { value }
+          : { value: null, error: "Choose an available time." }
+      }
+      format={format}
+      serialize={(value) => value?.toString() ?? ""}
+    >
+      <TimePickerViewBridge rules={rules}>{children}</TimePickerViewBridge>
+    </TemporalPicker>
   )
-}
-
-function useTimeControl() {
-  const rules = use(RulesContext)
-  const picker = useTemporalPicker<Time, Time | null>()
-  return {
-    ...rules,
-    value: picker.draft,
-    onChange: picker.setDraft,
-    isInvalid: Boolean(picker.error),
-    isDisabled: picker.disabled,
-    isReadOnly: picker.readOnly,
-    isRequired: picker.required,
-    resetKey: picker.resetKey,
-  }
 }
 
 export type TimePickerFieldProps = TimeViewProps
 
 export function TimePickerField(props: TimePickerFieldProps) {
-  const { resetKey, ...control } = useTimeControl()
-  return <TimeFieldControl key={resetKey} {...control} {...props} />
+  return <TimeViewField {...props} />
 }
 
 export type TimePickerOptionsProps = TimeOptionsViewProps
 
-function Options({
-  layout,
-  ...props
-}: TimePickerOptionsProps & { layout: "grid" | "stack" }) {
-  const { resetKey, onChange, ...control } = useTimeControl()
-  return (
-    <TimeOptions
-      key={resetKey}
-      {...control}
-      {...props}
-      layout={layout}
-      onChange={(time) => onChange(time, true)}
-    />
-  )
-}
-
 export function TimePickerSlots(props: TimePickerOptionsProps) {
-  return <Options {...props} layout="grid" />
+  return <TimeViewSlots {...props} />
 }
 
 export function TimePickerList(props: TimePickerOptionsProps) {
-  return <Options {...props} layout="stack" />
+  return <TimeViewList {...props} />
 }
 
 export type TimePickerWheelProps = TimeWheelViewProps
 
 export function TimePickerWheel(props: TimePickerWheelProps) {
-  const { resetKey, ...control } = useTimeControl()
-  return <TimeWheel key={resetKey} {...control} {...props} />
+  return <TimeViewWheel {...props} />
 }
