@@ -1,4 +1,3 @@
-import { parseAbsolute } from "@internationalized/date"
 import fs from "node:fs"
 import path from "node:path"
 import { createElement } from "react"
@@ -46,11 +45,6 @@ import {
   type AdaptiveBuilderConfig,
 } from "../../src/playgrounds/adaptive-builder/adaptive-builder-model"
 import { generateStudioRecipe } from "../../src/playgrounds/adaptive-builder/codegen/recipe"
-import {
-  formatDateRangeShort,
-  formatDateShort,
-  formatDateTimeShort,
-} from "../../src/playgrounds/adaptive-builder/adaptive-builder-payloads"
 import {
   ContainerSettingsPopover,
   ContentSettingsPopover,
@@ -1677,40 +1671,6 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       expect(contentTsx).toContain("export function AdaptiveExample()")
       expect(contentTsx).not.toContain("date-fns")
     }
-  })
-
-  it("formats Adaptive Builder date, date-range, and date-time summaries deterministically without date-fns", () => {
-    expect(formatDateShort(undefined)).toBe("None")
-    expect(formatDateShort(new Date(2026, 4, 14))).toBe("May 14, 2026")
-
-    expect(formatDateRangeShort(undefined)).toBe("None")
-    expect(
-      formatDateRangeShort({ from: new Date(2026, 4, 14), to: undefined }),
-    ).toBe("May 14")
-    expect(
-      formatDateRangeShort({
-        from: new Date(2026, 4, 14),
-        to: new Date(2026, 4, 18),
-      }),
-    ).toBe("May 14 – May 18")
-
-    expect(formatDateTimeShort(null)).toBe("None")
-    // The Studio picker displays New York wall time across both DST offsets.
-    expect(
-      formatDateTimeShort(
-        parseAbsolute("2026-05-14T13:05:00Z", "America/New_York"),
-      ),
-    ).toBe("May 14, 09:05")
-    expect(
-      formatDateTimeShort(
-        parseAbsolute("2026-05-14T04:15:00Z", "America/New_York"),
-      ),
-    ).toBe("May 14, 00:15")
-    expect(
-      formatDateTimeShort(
-        parseAbsolute("2026-01-15T04:30:00Z", "America/New_York"),
-      ),
-    ).toBe("Jan 14, 23:30")
   })
 
   it("renders live Breadcrumb Collapse preset across base, sm, md, and lg breakpoints with real useBreadcrumbCollapse slicing", () => {

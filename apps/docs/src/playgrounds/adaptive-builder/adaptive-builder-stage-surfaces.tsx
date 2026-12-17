@@ -1,18 +1,8 @@
 "use client"
 
 import type { ComponentType, ReactNode } from "react"
-import {
-  STUDIO_TIMES,
-  TEMPORAL_SPECS,
-  type TemporalContentId,
-} from "./adaptive-builder-temporal"
-import { cn } from "cn"
-import {
-  CalendarClockIcon,
-  CheckIcon,
-  ClockIcon,
-  ShieldAlertIcon,
-} from "lucide-react"
+import { CalendarClockIcon, ClockIcon, ShieldAlertIcon } from "lucide-react"
+
 import {
   AlertDialog,
   AlertDialogAction,
@@ -24,6 +14,24 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import {
+  Combobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+} from "@/components/ui/combobox"
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import {
   AlertDrawer,
   AlertDrawerAction,
@@ -35,24 +43,6 @@ import {
   AlertDrawerTitle,
   AlertDrawerTrigger,
 } from "@/components/ui/shadcn-extended/alert-drawer"
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
-import {
-  Combobox,
-  ComboboxContent,
-  ComboboxEmpty,
-  ComboboxInput,
-  ComboboxItem,
-  ComboboxList,
-} from "@/components/ui/combobox"
 import {
   DatePicker,
   DatePickerApply,
@@ -86,14 +76,14 @@ import {
   DateTimePickerApply,
   DateTimePickerCalendar,
   DateTimePickerCancel,
+  DateTimePickerClear,
   DateTimePickerContent,
   DateTimePickerFooter,
   DateTimePickerHeader,
-  DateTimePickerTitle,
-  DateTimePickerClear,
   DateTimePickerOccurrence,
   DateTimePickerTimeField,
   DateTimePickerTimeSlots,
+  DateTimePickerTitle,
   DateTimePickerTrigger,
   DateTimePickerValue,
 } from "@/components/ui/shadcn-extended/date-time-picker"
@@ -110,31 +100,15 @@ import {
   FacetedFilterTrigger,
 } from "@/components/ui/shadcn-extended/faceted-filter"
 import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
-import {
   TimePicker,
   TimePickerApply,
   TimePickerCancel,
-  TimePickerField,
-  TimePickerSlots,
+  TimePickerClear,
   TimePickerContent,
+  TimePickerField,
   TimePickerFooter,
   TimePickerHeader,
-  TimePickerClear,
+  TimePickerSlots,
   TimePickerTitle,
   TimePickerTrigger,
   TimePickerValue,
@@ -143,449 +117,61 @@ import {
   TimeRangePicker,
   TimeRangePickerApply,
   TimeRangePickerCancel,
-  TimeRangePickerContent,
   TimeRangePickerClear,
+  TimeRangePickerContent,
   TimeRangePickerFooter,
   TimeRangePickerHeader,
-  TimeRangePickerField,
-  TimeRangePickerSlots,
   TimeRangePickerTitle,
   TimeRangePickerTrigger,
   TimeRangePickerValue,
 } from "@/components/ui/shadcn-extended/time-range-picker"
-import {
-  useAdaptiveOverlay,
-  type AdaptiveOverlayRootProps,
-} from "@/hooks/use-adaptive-overlay"
-import type { useMenuListSession } from "@/components/ui/shadcn-extended/menu-list"
-import type { useNavListSession } from "@/components/ui/shadcn-extended/nav-list"
+import type { AdaptiveOverlayRootProps } from "@/hooks/use-adaptive-overlay"
 import type { EdgeDirection } from "@/lib/responsive-engine"
+
 import {
-  SAMPLE_PROJECTS,
-  type BuilderContentId,
-  type BuilderPopoverAlign,
-  CONTENT_STATE_KEY,
   FRAMEWORK_OPTIONS,
+  type BuilderPopoverAlign,
   type StudioPairPlan,
 } from "./adaptive-builder-model"
 import {
-  FACET_ITEMS,
   formatDateTimeShort,
   formatPickerDates,
-  formatTimeShort,
   formatTimeRangeShort,
+  formatTimeShort,
   FRAMEWORK_SELECT_ITEMS,
-  getStagedSummaryForContent,
-  renderPayloadContentBody,
+  type StudioSession,
+  type StudioStagedBinding,
+} from "./adaptive-builder-session"
+import {
+  FACET_ITEMS,
+  StagedActionButtons,
   StagedDraftBanner,
-  type StudioContentContext,
-  type StudioStagedControllers,
-} from "./adaptive-builder-payloads"
-
-export function StageBadgeFrame({
-  badge,
-  children,
-}: {
-  readonly badge: string
-  readonly children: ReactNode
-}) {
-  return (
-    <div className="flex flex-col items-center gap-2.5">
-      {children}
-      <Badge variant="outline" role="status">
-        {badge}
-      </Badge>
-    </div>
-  )
-}
-
-export function menuStatusLabel(ctx: StudioContentContext): string {
-  return `Last: ${ctx.state.lastMenuAction} · ${ctx.state.density}${ctx.state.showGrid ? " · grid" : ""}`
-}
-
-export function StagedActionButtons({
-  size = "xs",
-  onCancel,
-  onApply,
-}: {
-  readonly size?: "xs" | "sm" | "default"
-  readonly onCancel: () => void
-  readonly onApply: () => void
-}) {
-  return (
-    <>
-      <Button type="button" size={size} variant="outline" onClick={onCancel}>
-        Cancel
-      </Button>
-      <Button type="button" size={size} onClick={onApply}>
-        Apply
-      </Button>
-    </>
-  )
-}
-
-function PickerReadoutFrame({
-  label,
-  value,
-  mono = false,
-  maxWidth = false,
-  children,
-}: {
-  readonly label: string
-  readonly value: string
-  readonly mono?: boolean
-  readonly maxWidth?: boolean
-  readonly children: ReactNode
-}) {
-  return (
-    <div
-      className={cn(
-        "flex flex-col gap-2",
-        maxWidth ? "w-full max-w-xs" : "items-center",
-      )}
-    >
-      {children}
-      <p
-        className={cn("text-xs text-muted-foreground", mono ? "font-mono" : "")}
-      >
-        {label}: <span className="font-medium text-foreground">{value}</span>
-      </p>
-    </div>
-  )
-}
-
-function ProjectSummaryCard({
-  project,
-  badgeVariant,
-  description,
-  body,
-  action,
-}: {
-  readonly project: (typeof SAMPLE_PROJECTS)[number]
-  readonly badgeVariant: "default" | "secondary" | "outline"
-  readonly description: string
-  readonly body?: string | undefined
-  readonly action: ReactNode
-}) {
-  return (
-    <Card size="sm">
-      <CardHeader>
-        <div className="flex items-center justify-between gap-2">
-          <CardTitle>{project.name}</CardTitle>
-          <Badge variant={badgeVariant}>{project.status}</Badge>
-        </div>
-        <CardDescription>{description}</CardDescription>
-      </CardHeader>
-      {body !== undefined ? (
-        <CardContent>
-          <p className="text-xs text-muted-foreground">{body}</p>
-        </CardContent>
-      ) : null}
-      <CardFooter>
-        <div className="flex w-full items-center justify-between gap-2 text-xs text-muted-foreground">
-          <span>Updated {project.updated}</span>
-          {action}
-        </div>
-      </CardFooter>
-    </Card>
-  )
-}
-
-function StudioProjectView({
-  kind,
-  ctx,
-  isInline,
-}: {
-  readonly kind: "card-list" | "data-table" | "split-workbench"
-  readonly ctx: StudioContentContext
-  readonly isInline: boolean
-}) {
-  const selectProject = (id: string) => ctx.patch({ selectedProject: id })
-  const save = () => ctx.patch((p) => ({ savedCount: p.savedCount + 1 }))
-
-  if (kind === "card-list") {
-    return (
-      <div
-        className={cn("grid w-full gap-2.5", isInline ? "max-w-md" : "py-1")}
-      >
-        {SAMPLE_PROJECTS.map((project) => {
-          const selected = project.id === ctx.state.selectedProject
-          return (
-            <ProjectSummaryCard
-              key={project.id}
-              project={project}
-              badgeVariant={selected ? "default" : "secondary"}
-              description={project.owner}
-              action={
-                <Button
-                  size="xs"
-                  className={isInline ? undefined : "min-h-11"}
-                  variant={selected ? "secondary" : "ghost"}
-                  aria-label={
-                    (selected ? "Selected " : "Select ") + project.name
-                  }
-                  aria-pressed={selected}
-                  onClick={() => selectProject(project.id)}
-                >
-                  {selected ? "Selected" : "Select"}
-                </Button>
-              }
-            />
-          )
-        })}
-      </div>
-    )
-  }
-
-  if (kind === "data-table") {
-    const cellClassName = isInline
-      ? undefined
-      : "@max-[26rem]:whitespace-normal"
-    return (
-      <div className="flex w-full flex-col gap-2.5">
-        <div
-          className={
-            isInline
-              ? "w-full rounded-xl border border-border bg-card"
-              : "@container w-full"
-          }
-        >
-          <Table>
-            <TableHeader>
-              <TableRow>
-                {["Project", "Owner", "Status", "Updated"].map((heading) => (
-                  <TableHead className={cellClassName} key={heading}>
-                    {heading}
-                  </TableHead>
-                ))}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {SAMPLE_PROJECTS.map((project) => {
-                const selected = project.id === ctx.state.selectedProject
-                return (
-                  <TableRow
-                    key={project.id}
-                    data-state={selected ? "selected" : undefined}
-                  >
-                    <TableCell className={cellClassName}>
-                      <Button
-                        type="button"
-                        size="xs"
-                        className={
-                          isInline
-                            ? undefined
-                            : "min-h-11 @max-[26rem]:h-auto @max-[26rem]:whitespace-normal"
-                        }
-                        variant={selected ? "secondary" : "ghost"}
-                        aria-pressed={selected}
-                        onClick={() => selectProject(project.id)}
-                      >
-                        {selected ? (
-                          <CheckIcon
-                            aria-hidden="true"
-                            data-icon="inline-start"
-                          />
-                        ) : null}
-                        {project.name}
-                      </Button>
-                    </TableCell>
-                    <TableCell className={cellClassName}>
-                      {project.owner}
-                    </TableCell>
-                    <TableCell className={cellClassName}>
-                      <Badge variant="secondary">{project.status}</Badge>
-                    </TableCell>
-                    <TableCell className={cellClassName}>
-                      {project.updated}
-                    </TableCell>
-                  </TableRow>
-                )
-              })}
-            </TableBody>
-          </Table>
-        </div>
-      </div>
-    )
-  }
-
-  const active =
-    SAMPLE_PROJECTS.find((item) => item.id === ctx.state.selectedProject) ??
-    SAMPLE_PROJECTS[0]!
-  return (
-    <div className="@container flex w-full flex-col gap-2.5">
-      <div className="grid w-full grid-cols-1 gap-3 @min-[32rem]:grid-cols-12">
-        <div
-          className={cn(
-            "flex min-w-0 flex-col gap-1 @min-[32rem]:col-span-5",
-            isInline
-              ? "rounded-xl border border-border bg-card p-2"
-              : "@min-[32rem]:rounded-xl @min-[32rem]:border @min-[32rem]:border-border @min-[32rem]:bg-card @min-[32rem]:p-2",
-          )}
-        >
-          {SAMPLE_PROJECTS.map((project) => {
-            const selected = project.id === active.id
-            return (
-              <Button
-                key={project.id}
-                type="button"
-                size="sm"
-                variant={selected ? "secondary" : "ghost"}
-                aria-pressed={selected}
-                onClick={() => selectProject(project.id)}
-                className={cn(
-                  "w-full justify-between",
-                  !isInline && "min-h-11",
-                )}
-              >
-                <span className="truncate">{project.name}</span>
-                <Badge variant={selected ? "default" : "outline"}>
-                  {project.status}
-                </Badge>
-              </Button>
-            )
-          })}
-        </div>
-        <div className="@min-[32rem]:col-span-7">
-          <ProjectSummaryCard
-            project={active}
-            badgeVariant="outline"
-            description={`Owned by ${active.owner} · Updated ${active.updated}`}
-            body="Two-pane workbench sharing selected project across Card List and Data Table."
-            action={
-              <Button
-                size="xs"
-                variant="outline"
-                className={isInline ? undefined : "min-h-11"}
-                onClick={save}
-              >
-                {ctx.state.savedCount
-                  ? `Saved (${ctx.state.savedCount})`
-                  : "Save changes"}
-              </Button>
-            }
-          />
-        </div>
-      </div>
-    </div>
-  )
-}
-
-export function renderContentBody(
-  plan: StudioPairPlan,
-  stagedActive: boolean,
-  ctx: StudioContentContext,
-  presentation: "overlay" | "inline",
-): ReactNode {
-  const isInline = presentation === "inline"
-  const contentId = plan.pair.content.id
-  if (
-    contentId === "card-list" ||
-    contentId === "data-table" ||
-    contentId === "split-workbench"
-  ) {
-    return <StudioProjectView kind={contentId} ctx={ctx} isInline={isInline} />
-  }
-  return renderPayloadContentBody({
-    contentId,
-    plan,
-    stagedActive,
-    ctx,
-    presentation,
-  })
-}
-
-export interface StageRenderContext {
-  readonly setSelectAllButton: (button: HTMLButtonElement | null) => void
-  readonly getSelectAllButton: () => HTMLButtonElement | null
-  readonly menu: ReturnType<
-    typeof useMenuListSession<ReturnType<typeof useAdaptiveOverlay>>
-  >
-  readonly nav: ReturnType<
-    typeof useNavListSession<ReturnType<typeof useAdaptiveOverlay>>
-  >
-  readonly localPicker: Pick<AdaptiveOverlayRootProps, "open" | "onOpenChange">
-  readonly contentCtx: StudioContentContext
-  readonly activeOverlay: ReturnType<typeof useAdaptiveOverlay>
-  readonly syncOverlay: boolean
-  readonly sharedRange: boolean
-}
-
-export function toNoModalRootProps<T extends Partial<AdaptiveOverlayRootProps>>(
-  root: T,
-): Omit<T, "modal"> {
-  const { modal: _, ...rest } = root
-  return rest
-}
-
-export function toBooleanModalRootProps(
-  root: AdaptiveOverlayRootProps,
-  modal: boolean,
-  vetoItemPress = false,
-): Omit<AdaptiveOverlayRootProps, "modal"> & { readonly modal: boolean } {
-  const base = { ...toNoModalRootProps(root), modal }
-  if (!vetoItemPress) return base
-  return {
-    ...base,
-    onOpenChange: (nextOpen, details) => {
-      if (!nextOpen && details?.reason === "item-press") {
-        details.cancel()
-        return
-      }
-      root.onOpenChange(nextOpen, details)
-    },
-  }
-}
-
-export function getStagedActions(
-  contentId: BuilderContentId,
-  staged: StudioStagedControllers,
-) {
-  const key = CONTENT_STATE_KEY[contentId]
-  return key ? staged[key] : null
-}
-
-export function stagedHandlers(
-  id: BuilderContentId,
-  ctx: StudioContentContext,
-) {
-  const actions = getStagedActions(id, ctx.staged)
-  return {
-    applyStaged() {
-      actions?.commit()
-      ctx.onCloseOverlay()
-    },
-    cancelStaged() {
-      actions?.discard()
-      ctx.onCloseOverlay()
-    },
-  }
-}
+  StudioReadoutFrame,
+  StudioTimeRangeFields,
+} from "./adaptive-builder-session-ui"
+import {
+  STUDIO_TIMES,
+  TEMPORAL_SPECS,
+  type TemporalContentId,
+} from "./adaptive-builder-temporal"
 
 export function StudioAlertSurface({
   plan,
-  ctx,
+  session,
 }: {
   readonly plan: StudioPairPlan
-  readonly ctx: StageRenderContext
+  readonly session: StudioSession
 }) {
-  const { syncOverlay, activeOverlay, contentCtx } = ctx
-  const { projectName, confirmedCount } = contentCtx.state
+  const { projectName, confirmedCount } = session.state
   const kind =
     plan.pair.container.id === "alert-dialog" ? "alert-dialog" : "alert-drawer"
   const edge = plan.pair.container.edge
-  const rootProps = toNoModalRootProps(
-    syncOverlay
-      ? activeOverlay.root
-      : plan.needsLocalOpen
-        ? ctx.localPicker
-        : {},
-  )
-  const triggerProps = syncOverlay ? activeOverlay.trigger : {}
-  const contentProps = syncOverlay ? activeOverlay.content : {}
+  const rootProps = session.getNoModalOverlayRootProps(plan)
+  const triggerProps = session.getTriggerProps()
+  const contentProps = session.getSessionContentProps(plan)
   const handleConfirm = () => {
-    contentCtx.patch((p) => ({ confirmedCount: p.confirmedCount + 1 }))
-    contentCtx.onCloseOverlay()
+    session.patch((p) => ({ confirmedCount: p.confirmedCount + 1 }))
+    session.closeOverlay()
   }
 
   const titleText = `Delete “${projectName}”?`
@@ -686,35 +272,35 @@ interface TemporalPopupParts {
   readonly Apply: ComponentType
 }
 
+interface TemporalPopupRootProps<T> extends Partial<AdaptiveOverlayRootProps> {
+  readonly commitMode: "staged" | "immediate"
+  readonly closeOnSelect: boolean
+  readonly value: T
+  readonly onValueChange: (next: T) => void
+}
+
 export function renderNativePopoverFastPath(
   plan: StudioPairPlan,
   stagedActive: boolean,
-  ctx: StageRenderContext,
+  session: StudioSession,
 ): ReactNode {
   const { pair } = plan
-  const { contentCtx, activeOverlay, syncOverlay } = ctx
   const side = pair.container.edge
   const align = pair.container.align
   const hookStaged = plan.stagedBinding === "hook" && stagedActive
   const nativeStaged = plan.stagedBinding === "native" && stagedActive
-  const showDraft = syncOverlay || ctx.localPicker.open
-  const rootProps = syncOverlay
-    ? activeOverlay.root
-    : plan.needsLocalOpen
-      ? ctx.localPicker
-      : {}
-  const triggerProps = syncOverlay ? activeOverlay.trigger : {}
-  const contentProps = syncOverlay ? activeOverlay.content : {}
+  const rootProps = session.getOverlayRootProps(plan)
+  const triggerProps = session.getTriggerProps()
+  const contentProps = session.getSessionContentProps(plan)
   const stagedSummary = hookStaged
-    ? getStagedSummaryForContent(pair.content.id, contentCtx.staged)
+    ? session.getStagedSummary(pair.content.id)
     : null
   const stagedBanner =
     stagedSummary !== null ? (
       <StagedDraftBanner summary={stagedSummary} />
     ) : null
-  const { applyStaged, cancelStaged } = stagedHandlers(
+  const { applyStaged, cancelStaged } = session.getStagedHandlers(
     pair.content.id,
-    contentCtx,
   )
   const popupStagedFooter = hookStaged ? (
     <div className="flex items-center justify-end gap-1.5 border-t border-border p-1.5">
@@ -724,24 +310,20 @@ export function renderNativePopoverFastPath(
 
   switch (pair.content.id) {
     case "faceted-filter": {
-      const ctrl = contentCtx.staged["faceted-filter"]
+      const binding = session.bindStaged("faceted-filter", hookStaged)
       return (
-        <PickerReadoutFrame
+        <StudioReadoutFrame
+          className="items-center"
           label="Active"
-          value={ctrl.committed.join(", ") || "None"}
+          value={binding.committed.join(", ") || "None"}
         >
           <FacetedFilter
-            inputValue={syncOverlay ? contentCtx.facetQuery : undefined}
-            onInputValueChange={
-              syncOverlay ? contentCtx.setFacetQuery : undefined
-            }
+            {...session.queries.facetProps}
             {...rootProps}
             title="Status"
             items={FACET_ITEMS}
-            value={hookStaged && showDraft ? ctrl.draft : ctrl.committed}
-            onValueChange={(next) =>
-              hookStaged ? ctrl.setDraft(next) : ctrl.commit(next)
-            }
+            value={binding.value}
+            onValueChange={binding.onChange}
           >
             <FacetedFilterTrigger {...triggerProps} />
             <FacetedFilterContent
@@ -755,8 +337,9 @@ export function renderNativePopoverFastPath(
                   data-testid="adaptive-builder-staged-banner"
                   className="shrink-0 rounded-lg border bg-muted/40 px-2.5 py-1.5 text-xs text-muted-foreground tabular-nums"
                 >
-                  {ctrl.isDirty ? "Unsaved" : "Synced"} · {ctrl.draft.length}{" "}
-                  selected · {ctrl.committed.length} saved
+                  {binding.isDirty ? "Unsaved" : "Synced"} ·{" "}
+                  {binding.draft.length} selected · {binding.committed.length}{" "}
+                  saved
                 </p>
               )}
               <FacetedFilterInput
@@ -789,38 +372,30 @@ export function renderNativePopoverFastPath(
               </FacetedFilterFooter>
             </FacetedFilterContent>
           </FacetedFilter>
-        </PickerReadoutFrame>
+        </StudioReadoutFrame>
       )
     }
 
     case "combobox": {
-      const ctrl = contentCtx.staged.framework
+      const binding = session.bindStaged("framework", hookStaged)
       return (
-        <PickerReadoutFrame
-          maxWidth
+        <StudioReadoutFrame
+          className="w-full max-w-xs"
           label="Selected"
-          value={ctrl.committed ?? "None"}
+          value={binding.committed ?? "None"}
         >
           <Combobox
-            inputValue={
-              syncOverlay
-                ? (contentCtx.frameworkQuery ?? ctrl.committed ?? "")
-                : undefined
-            }
-            onInputValueChange={(next, details) => {
-              if (syncOverlay && details.reason !== "none")
-                contentCtx.setFrameworkQuery(next)
-            }}
-            {...(syncOverlay
-              ? toBooleanModalRootProps(activeOverlay.root, false, hookStaged)
-              : { ...rootProps, modal: false as const })}
+            {...session.queries.popupFrameworkProps}
+            {...session.getBooleanModalRootProps(plan, {
+              modal: false,
+              vetoItemPress: hookStaged,
+              forceModalWhenUnsynced: false,
+            })}
             items={FRAMEWORK_OPTIONS}
-            value={hookStaged && showDraft ? ctrl.draft : ctrl.committed}
-            onValueChange={(next) => {
-              const resolved = typeof next === "string" ? next : null
-              if (hookStaged) ctrl.setDraft(resolved)
-              else ctrl.commit(resolved)
-            }}
+            value={binding.value}
+            onValueChange={(next) =>
+              binding.onChange(typeof next === "string" ? next : null)
+            }
           >
             <ComboboxInput
               {...triggerProps}
@@ -844,34 +419,26 @@ export function renderNativePopoverFastPath(
               {popupStagedFooter}
             </ComboboxContent>
           </Combobox>
-        </PickerReadoutFrame>
+        </StudioReadoutFrame>
       )
     }
 
     case "select": {
-      const ctrl = contentCtx.staged.framework
+      const binding = session.bindStaged("framework", hookStaged)
       return (
-        <PickerReadoutFrame
-          maxWidth
+        <StudioReadoutFrame
+          className="w-full max-w-xs"
           label="Selected"
-          value={ctrl.committed ?? "None"}
+          value={binding.committed ?? "None"}
         >
           <Select
-            {...(syncOverlay
-              ? toBooleanModalRootProps(
-                  activeOverlay.root,
-                  activeOverlay.modal === true,
-                  hookStaged,
-                )
-              : rootProps)}
+            {...session.getBooleanModalRootProps(plan, {
+              modal: session.overlay.modal === true,
+              vetoItemPress: hookStaged,
+            })}
             items={FRAMEWORK_SELECT_ITEMS}
-            value={
-              (hookStaged && showDraft ? ctrl.draft : ctrl.committed) ??
-              FRAMEWORK_OPTIONS[0]!
-            }
-            onValueChange={(next) =>
-              hookStaged ? ctrl.setDraft(next) : ctrl.commit(next)
-            }
+            value={binding.value ?? FRAMEWORK_OPTIONS[0]!}
+            onValueChange={binding.onChange}
           >
             <SelectTrigger
               {...triggerProps}
@@ -899,7 +466,7 @@ export function renderNativePopoverFastPath(
               {popupStagedFooter}
             </SelectContent>
           </Select>
-        </PickerReadoutFrame>
+        </StudioReadoutFrame>
       )
     }
 
@@ -908,24 +475,20 @@ export function renderNativePopoverFastPath(
     case "time-picker":
     case "time-range-picker":
     case "date-time-picker": {
-      const temporalProps = <T,>(ctrl: {
-        readonly draft: T
-        readonly committed: T
-        readonly setDraft: (next: T) => void
-        readonly commit: (next: T) => void
-      }) => ({
+      const temporalProps = <T,>(
+        binding: StudioStagedBinding<T>,
+      ): TemporalPopupRootProps<T> => ({
         ...rootProps,
-        commitMode: (nativeStaged ? "staged" : "immediate") as
-          "staged" | "immediate",
+        commitMode: nativeStaged ? "staged" : "immediate",
         closeOnSelect: !hookStaged,
-        value: hookStaged && showDraft ? ctrl.draft : ctrl.committed,
-        onValueChange: (next: T) =>
-          hookStaged ? ctrl.setDraft(next) : ctrl.commit(next),
+        value: binding.value,
+        onValueChange: binding.onChange,
       })
+
       const renderTemporalPopup = <T,>({
         id,
         committedLabel,
-        ctrl,
+        binding,
         parts,
         triggerIcon,
         body,
@@ -933,17 +496,12 @@ export function renderNativePopoverFastPath(
       }: {
         readonly id: TemporalContentId
         readonly committedLabel: string
-        readonly ctrl: {
-          readonly draft: T
-          readonly committed: T
-          readonly setDraft: (next: T) => void
-          readonly commit: (next: T) => void
-        }
+        readonly binding: StudioStagedBinding<T>
         readonly parts: TemporalPopupParts
         readonly triggerIcon?: ReactNode
         readonly body: ReactNode
         readonly wrapRoot: (
-          props: ReturnType<typeof temporalProps<T>>,
+          props: TemporalPopupRootProps<T>,
           children: ReactNode,
         ) => ReactNode
       }) => {
@@ -960,9 +518,14 @@ export function renderNativePopoverFastPath(
           Apply,
         } = parts
         return (
-          <PickerReadoutFrame mono label="Committed" value={committedLabel}>
+          <StudioReadoutFrame
+            mono
+            className="items-center"
+            label="Committed"
+            value={committedLabel}
+          >
             {wrapRoot(
-              temporalProps(ctrl),
+              temporalProps(binding),
               <>
                 <Trigger {...triggerProps} className={spec.triggerW}>
                   {triggerIcon}
@@ -991,16 +554,16 @@ export function renderNativePopoverFastPath(
                 </Content>
               </>,
             )}
-          </PickerReadoutFrame>
+          </StudioReadoutFrame>
         )
       }
 
       if (pair.content.id === "date-picker") {
-        const ctrl = contentCtx.staged["date-picker"]
+        const binding = session.bindStaged("date-picker", hookStaged)
         return renderTemporalPopup({
           id: "date-picker",
-          committedLabel: ctrl.committed?.toString() ?? "None",
-          ctrl,
+          committedLabel: binding.committed?.toString() ?? "None",
+          binding,
           parts: {
             Trigger: DatePickerTrigger,
             Value: DatePickerValue,
@@ -1025,11 +588,11 @@ export function renderNativePopoverFastPath(
       }
 
       if (pair.content.id === "date-range-picker") {
-        const ctrl = contentCtx.staged["date-range-picker"]
+        const binding = session.bindStaged("date-range-picker", hookStaged)
         return renderTemporalPopup({
           id: "date-range-picker",
-          committedLabel: formatPickerDates(ctrl.committed),
-          ctrl,
+          committedLabel: formatPickerDates(binding.committed),
+          binding,
           parts: {
             Trigger: DateRangePickerTrigger,
             Value: DateRangePickerValue,
@@ -1055,11 +618,11 @@ export function renderNativePopoverFastPath(
       }
 
       if (pair.content.id === "time-picker") {
-        const ctrl = contentCtx.staged["time-picker"]
+        const binding = session.bindStaged("time-picker", hookStaged)
         return renderTemporalPopup({
           id: "time-picker",
-          committedLabel: formatTimeShort(ctrl.committed),
-          ctrl,
+          committedLabel: formatTimeShort(binding.committed),
+          binding,
           triggerIcon: (
             <ClockIcon data-icon="inline-start" aria-hidden="true" />
           ),
@@ -1092,11 +655,11 @@ export function renderNativePopoverFastPath(
       }
 
       if (pair.content.id === "time-range-picker") {
-        const ctrl = contentCtx.staged["time-range-picker"]
+        const binding = session.bindStaged("time-range-picker", hookStaged)
         return renderTemporalPopup({
           id: "time-range-picker",
-          committedLabel: formatTimeRangeShort(ctrl.committed),
-          ctrl,
+          committedLabel: formatTimeRangeShort(binding.committed),
+          binding,
           triggerIcon: (
             <ClockIcon data-icon="inline-start" aria-hidden="true" />
           ),
@@ -1111,22 +674,7 @@ export function renderNativePopoverFastPath(
             Cancel: TimeRangePickerCancel,
             Apply: TimeRangePickerApply,
           },
-          body: (
-            <>
-              <TimeRangePickerField bound="start" aria-label="Start time" />
-              <TimeRangePickerSlots
-                bound="start"
-                aria-label="Start options"
-                className="max-h-36 grid-cols-3"
-              />
-              <TimeRangePickerField bound="end" aria-label="End time" />
-              <TimeRangePickerSlots
-                bound="end"
-                aria-label="End options"
-                className="max-h-36 grid-cols-3"
-              />
-            </>
-          ),
+          body: <StudioTimeRangeFields />,
           wrapRoot: (props, children) => (
             <TimeRangePicker {...props} {...STUDIO_TIMES["time-range-picker"]}>
               {children}
@@ -1135,11 +683,11 @@ export function renderNativePopoverFastPath(
         })
       }
 
-      const ctrl = contentCtx.staged["date-time-picker"]
+      const binding = session.bindStaged("date-time-picker", hookStaged)
       return renderTemporalPopup({
         id: "date-time-picker",
-        committedLabel: formatDateTimeShort(ctrl.committed),
-        ctrl,
+        committedLabel: formatDateTimeShort(binding.committed),
+        binding,
         triggerIcon: (
           <CalendarClockIcon data-icon="inline-start" aria-hidden="true" />
         ),
