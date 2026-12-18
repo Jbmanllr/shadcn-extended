@@ -10,9 +10,7 @@ import {
   classifyRegistryDependency,
   isShadcnRegistrySchema,
   loadBuiltRegistryDirectory,
-  REGISTRY_CORE_DIR,
   REGISTRY_DIR,
-  REGISTRY_SHADCN_DIR,
   ROOT_DIR,
   ROOT_REGISTRY_PATH,
   SHADCN_REGISTRY_SCHEMA,
@@ -21,37 +19,38 @@ import {
 
 export { syncRootLlmsTxt }
 
-const MANIFEST_CATEGORY_DIRS = Object.freeze([
+const MANIFEST_CATEGORY_SUBDIRS = Object.freeze([
   Object.freeze({
     category: "lib",
-    dir: path.join(REGISTRY_CORE_DIR, "lib"),
+    relDir: path.join("registry", "core", "lib"),
   }),
   Object.freeze({
     category: "hooks",
-    dir: path.join(REGISTRY_CORE_DIR, "hooks"),
+    relDir: path.join("registry", "core", "hooks"),
   }),
   Object.freeze({
     category: "providers",
-    dir: path.join(REGISTRY_CORE_DIR, "providers"),
+    relDir: path.join("registry", "core", "providers"),
   }),
   Object.freeze({
     category: "styles",
-    dir: path.join(REGISTRY_SHADCN_DIR, "styles"),
+    relDir: path.join("registry", "shadcn", "styles"),
   }),
   Object.freeze({
     category: "ui",
-    dir: path.join(REGISTRY_SHADCN_DIR, "ui"),
+    relDir: path.join("registry", "shadcn", "ui"),
   }),
   Object.freeze({
     category: "examples",
-    dir: path.join(REGISTRY_SHADCN_DIR, "examples"),
+    relDir: path.join("registry", "shadcn", "examples"),
   }),
 ])
 const DEFAULT_REGISTRY_HOMEPAGE = "https://github.com/Jbmanllr/shadcn-extended"
 
-export function discoverManifestPaths() {
+export function discoverManifestPaths(rootDir = ROOT_DIR) {
   const manifestPaths = []
-  for (const { category, dir } of MANIFEST_CATEGORY_DIRS) {
+  for (const { category, relDir } of MANIFEST_CATEGORY_SUBDIRS) {
+    const dir = path.join(rootDir, relDir)
     if (!fs.existsSync(dir)) {
       continue
     }
@@ -82,8 +81,10 @@ export function assembleRegistryObject(options = {}) {
   }
   const homepage =
     rawHomepage !== undefined ? rawHomepage.trim() : DEFAULT_REGISTRY_HOMEPAGE
+  const rootDir = options?.rootDir ?? ROOT_DIR
 
-  const manifestPaths = options?.manifestEntries ?? discoverManifestPaths()
+  const manifestPaths =
+    options?.manifestEntries ?? discoverManifestPaths(rootDir)
   const items = []
   const seenNames = new Map()
 
@@ -127,7 +128,7 @@ export function validateRegistryJsonFreshness(
       ? ROOT_REGISTRY_PATH
       : path.join(scanRootDir, "registry.json"))
   const expected = serializeRegistry(
-    assembledRegistry ?? assembleRegistryObject(),
+    assembledRegistry ?? assembleRegistryObject({ rootDir: scanRootDir }),
   )
   if (!fs.existsSync(targetRegistryPath)) {
     return ["Missing root registry.json (run `pnpm registry:sync` to generate)"]

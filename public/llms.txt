@@ -56,7 +56,7 @@
 - [Navbar](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/navbar.mdx): Unified 4-edge responsive navigation bar (top, bottom, left, right) with 6 presets, effective-edge TypeScript narrowing, Breakpoint x Scroll x Threshold x Direction x Scroll Landmark axis resolution, iOS 26 minimizable bottom pills, toggleable disclosure with detached cross-bar createNavbarHandle(), 4-edge dual-scope NavbarAccessory, virtual-keyboard handling (use-virtual-keyboard), double-layer opacity-only backdrop, Bar Item Display, static landmark deduplication, 2D Nav Indicator, Safari 26 post-transition hiding, and Retraction Lock coordination. (`navbar`)
 - [Scroll Progress](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/scroll-progress.mdx): Composable zero-re-render scroll progress primitives built on use-scroll-state with 4-edge linear bars (top, bottom, left, right), clockwise SVG rings, multi-segment stepped tracks, and live tabular percentage readouts. (`scroll-progress`)
 
-## Tier 1 Registry Catalog (56 Items)
+## Tier 1 Registry Catalog (55 Items)
 
 ### Public UI Components (`registry:ui`)
 
@@ -126,7 +126,6 @@
 - `render-element-id` (`registry:lib`): Custom Base UI render prop DOM ID synchronization utilities (getRenderElementId, useSyncedRenderElementId) that track mounted DOM id overrides without creating sticky feedback loops.
 - `responsive-config` (`registry:lib`): Zero-dependency, RSC-safe editable configuration file for Tailwind CSS v4 breakpoints, default responsive threshold, default Drawer/Sheet Edge Directions, and SSR Breakpoint / Input Capability defaults.
 - `responsive-engine` (`registry:lib`): Zero-npm-dependency pure TypeScript Breakpoint Resolution Cascade engine, bijective Edge Direction mapper, and editable responsive configuration for shadcn-extended Base UI components.
-- `roving-core` (`registry:lib`): Zero-dependency pure RSC-safe roving focus foundation exporting ActiveOptionStore (with microtask-batched sync), 1D resolveLinearRovingIndex (with pageStep and loop), and cached Intl.Collator NFC createTextTypeaheadMatcher.
 - `runtime-primitives` (`registry:lib`): Zero-dependency pure RSC-safe runtime leaf exporting EdgeDirection, DrawerSwipeDirection, bidirectional Drawer edge mapping, isEdgeDirection, bundler-foldable isDevEnvironment, bounded warnDevOnce, NOOP, and subscribeNoop.
 
 ## Tier 2 Registry Catalog (26 Items)
@@ -169,7 +168,7 @@
 - `temporal-segments` (`registry:ui`): Internal date and time segments within a stock InputGroup.
 - `time-picker-base` (`registry:ui`): Shared segmented time field, selectable list or grid, and scroll-wheel columns for local times.
 
-## Tier 3 Registry Catalog (9 Items — 91 Registry Items · 28 Public UI Components · 13 Public Hooks · 2 Opt-in Functional Styles · 28 Runnable Demos Total)
+## Tier 3 Registry Catalog (8 Items — 89 Registry Items · 28 Public UI Components · 13 Public Hooks · 2 Opt-in Functional Styles · 28 Runnable Demos Total)
 
 ### Public UI Components (`registry:ui`)
 
@@ -190,7 +189,6 @@
 ### Internal Tier 3 Foundation
 
 - `bar-retraction-lock-context` (`registry:lib`): Zero-dependency leaf React context exporting BarRetractionLockContext, createBarRetractionLockController, useBarRetractionLock, and useBarRetractionLockContext to coordinate re-entrant Retraction Lock holds and 4-edge layout metadata (positionMethod, popupSide, orientation, insideNavigationLandmark) without coupling navigation bars to menus or overlays.
-- `nav-indicator-classes` (`registry:ui`): Internal zero-dependency Tailwind v4 class constants for native ::before and custom-element 2D Nav Indicator styling used by Navbar.
 
 ## Domain Glossary & Architecture Decisions
 

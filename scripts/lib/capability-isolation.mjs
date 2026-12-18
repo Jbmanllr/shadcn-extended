@@ -1,3 +1,4 @@
+import { ICON_LIBRARY_PACKAGES } from "./invariants/core-purity-policy.mjs"
 import {
   ALLOWED_REACT_PACKAGES,
   FORBIDDEN_PACKAGES,
@@ -6,18 +7,7 @@ import {
   toRegistryItemsMap,
 } from "./registry-scan.mjs"
 
-export const ICON_LIBRARY_PACKAGES = Object.freeze([
-  "lucide-react",
-  "@tabler/icons-react",
-  "hugeicons-react",
-  "@hugeicons/react",
-  "@hugeicons/core-free-icons",
-  "@phosphor-icons/react",
-  "react-icons",
-  "remixicon",
-  "@remixicon/react",
-  "@heroicons/react",
-])
+export { ICON_LIBRARY_PACKAGES }
 
 const LAYOUT_FORBIDDEN_REGISTRY_DEPS = Object.freeze([
   "adaptive",
@@ -67,11 +57,6 @@ export const TIER1_CAPABILITY_ISOLATION_RULES = {
     forbiddenTransitivePackages: [...ALLOWED_REACT_PACKAGES],
   },
   "dom-utils": {
-    forbidAllRegistryDeps: true,
-    forbidAllNonReactPackages: true,
-    forbiddenTransitivePackages: [...ALLOWED_REACT_PACKAGES],
-  },
-  "roving-core": {
     forbidAllRegistryDeps: true,
     forbidAllNonReactPackages: true,
     forbiddenTransitivePackages: [...ALLOWED_REACT_PACKAGES],
@@ -463,7 +448,6 @@ export const TIER1_CAPABILITY_ISOLATION_RULES = {
       "use-scroll-state",
       "bar-retraction-lock-context",
       "use-nav-indicator",
-      "nav-indicator-classes",
     ],
     forbiddenTransitivePackages: [
       "class-variance-authority",
@@ -479,7 +463,6 @@ export const TIER1_CAPABILITY_ISOLATION_RULES = {
       "drilldown",
       "dropdown-menu",
       "react-utils",
-      "roving-core",
       "separator",
       "use-drilldown",
     ],
@@ -784,11 +767,6 @@ const TIER3_CAPABILITY_ISOLATION_RULES = {
   "use-nav-indicator": {
     forbidAllRegistryDeps: true,
     forbidAllNonReactPackages: true,
-  },
-  "nav-indicator-classes": {
-    forbidAllRegistryDeps: true,
-    forbidAllNonReactPackages: true,
-    forbiddenTransitivePackages: [...ALLOWED_REACT_PACKAGES],
   },
   "use-virtual-keyboard": {
     allowedTransitiveRegistryDeps: ["dom-utils"],

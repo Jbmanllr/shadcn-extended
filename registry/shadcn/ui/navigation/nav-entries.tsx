@@ -22,17 +22,23 @@ import { isNavLinkActivation } from "@/lib/dom-utils"
 
 export const NavPathContext = /*#__PURE__*/ createContext<readonly string[]>([])
 
+export interface NativeNavContentProps extends Pick<
+  ComponentProps<"div">,
+  "ref" | "onPointerDownCapture" | "onKeyDownCapture" | "onClickCapture"
+> {
+  readonly "data-adaptive-deferred"?: string | undefined
+  readonly "data-adaptive-swapped"?: "" | undefined
+}
+
 /** Bind only the native trigger and content to an optional navigation session. */
-interface NativeNavSession {
+export interface NativeNavSession {
+  readonly open: boolean
   readonly section: string | null
   readonly region: Ref<HTMLDivElement>
-  readonly overlay: {
-    readonly open: boolean
-    readonly trigger: { readonly ref: Ref<HTMLButtonElement> }
-    readonly hoverCardContent: { readonly ref: Ref<HTMLDivElement> }
-    readonly isHoverPreview: boolean
-    readonly confirmIntent: () => void
-  }
+  readonly triggerRef?: Ref<HTMLButtonElement> | undefined
+  readonly contentProps?: NativeNavContentProps | undefined
+  readonly isHoverPreview: boolean
+  readonly confirmIntent: () => void
 }
 export const NativeNavSessionContext = /*#__PURE__*/ createContext<
   NativeNavSession | "hidden" | null
@@ -72,7 +78,6 @@ export function NavSection({
       </NavigationMenuItem>
     )
   }
-  const overlay = session?.overlay
   const selected = session?.section === value
   const content = <NavPathContext value={path}>{children}</NavPathContext>
   if (insideSection) {
@@ -101,35 +106,35 @@ export function NavSection({
   return (
     <NavigationMenuItem value={value} className={className}>
       <NavigationMenuTrigger
-        ref={selected ? overlay?.trigger.ref : undefined}
+        ref={selected ? session?.triggerRef : undefined}
         onMouseEnter={() => {
           // Moving from one open section to a sibling previews its panel
           // without turning the whole session back into a hover opening.
-          if (!selected) previewedSibling.current = Boolean(overlay?.open)
+          if (!selected) previewedSibling.current = Boolean(session?.open)
         }}
         onClick={(event) => {
           if (
             selected &&
-            overlay &&
-            (overlay.isHoverPreview || previewedSibling.current)
+            session &&
+            (session.isHoverPreview || previewedSibling.current)
           ) {
             previewedSibling.current = false
             // Base UI may ignore a quick click or close after a longer hover.
             event.preventBaseUIHandler()
-            overlay.confirmIntent()
+            session.confirmIntent()
           }
         }}
         onKeyDown={(event) => {
           if (selected && event.key === "ArrowDown") {
             previewedSibling.current = false
-            overlay?.confirmIntent()
+            session?.confirmIntent()
           }
         }}
       >
         {title}
       </NavigationMenuTrigger>
       <NavigationMenuContent
-        {...(selected ? overlay?.hoverCardContent : undefined)}
+        {...(selected ? session?.contentProps : undefined)}
         className={contentClassName}
       >
         <div

@@ -5,9 +5,9 @@ import { describe, expect, it } from "vitest"
 
 import {
   validateCoreManifestPurity,
-  validateCoreTargetAgnosticPurity,
   validateCrossTargetIsolation,
-} from "../../../scripts/lib/core-purity-invariants.mjs"
+} from "../../../scripts/lib/invariants/core-purity-invariants.mjs"
+import { inspectRegistrySourceFile } from "../../../scripts/lib/invariants/source-inspection.mjs"
 import { validateCapabilityIsolation } from "../../../scripts/lib/capability-isolation.mjs"
 import { assembleRegistryObject } from "../../../scripts/build-registry.mjs"
 import {
@@ -78,10 +78,10 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
       "@base-ui/react/drawer",
       "@base-ui/react/drawer",
     ])
-    const errors = validateCoreTargetAgnosticPurity(
+    const errors = inspectRegistrySourceFile(
       source,
       "registry/core/lib/sample.ts",
-    )
+    ).errors
     expect(errors).toEqual([
       expect.stringContaining("sample.ts:3"),
       expect.stringContaining("sample.ts:4"),
@@ -97,33 +97,33 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
       "export { lazyAs, lazySat, lazyCast, realValue }",
     ].join("\n")
     expect(
-      validateCoreTargetAgnosticPurity(
+      inspectRegistrySourceFile(
         wrappedTemplateSource,
         "registry/core/lib/wrapped-import-template.ts",
-      ),
+      ).errors,
     ).toEqual([expect.stringContaining("wrapped-import-template.ts:4")])
   })
 
   it("enforces Rule C1: bans style helpers, icons, UI aliases, CSS, root barrels, .tsx in lib/hooks, and runtime @base-ui/react/* while allowing type-only Base UI subpaths", () => {
     expect(
-      validateCoreTargetAgnosticPurity(
+      inspectRegistrySourceFile(
         "export const x = 1\n",
         "registry/core/lib/bad.tsx",
-      ).some((e) => e.includes("[core-purity-c1]") && e.includes(".ts")),
+      ).errors.some((e) => e.includes("[core-purity-c1]") && e.includes(".ts")),
     ).toBe(true)
 
     expect(
-      validateCoreTargetAgnosticPurity(
+      inspectRegistrySourceFile(
         "export const x = 1\n",
         "registry/core/hooks/bad.tsx",
-      ).some((e) => e.includes("[core-purity-c1]") && e.includes(".ts")),
+      ).errors.some((e) => e.includes("[core-purity-c1]") && e.includes(".ts")),
     ).toBe(true)
 
     expect(
-      validateCoreTargetAgnosticPurity(
+      inspectRegistrySourceFile(
         "export const x = 1\n",
         "registry/core/providers/bad.jsx",
-      ).some((e) => e.includes("[core-purity-c1]")),
+      ).errors.some((e) => e.includes("[core-purity-c1]")),
     ).toBe(true)
 
     const badImports = [
@@ -131,26 +131,27 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
       'const lazy = () => import("@base-ui/react/drawer")',
       "export { cn, hostCn, nestedHostCn, clsx, twMerge, cva, Star, SearchIcon, RiSearchLine, BeakerIcon, CheckIcon, Button, Dialog, format, x, lazy }",
     ].join("\n")
-    const importErrors = validateCoreTargetAgnosticPurity(
+    const allImportErrors = inspectRegistrySourceFile(
       badImports,
       "registry/core/hooks/bad-hook.ts",
+    ).errors
+    const importErrors = allImportErrors.filter((e) =>
+      e.includes("[core-purity-c1]"),
     )
     expect(importErrors).toHaveLength(forbiddenImports.length + 1)
     expect(importErrors.every((e) => e.includes("[core-purity-c1]"))).toBe(true)
 
     expect(
-      validateCoreTargetAgnosticPurity(
-        cleanCore,
-        "registry/core/lib/clean-helper.ts",
-      ),
+      inspectRegistrySourceFile(cleanCore, "registry/core/lib/clean-helper.ts")
+        .errors,
     ).toEqual([])
 
     // Non-core Style Target files are ignored by core purity checks
     expect(
-      validateCoreTargetAgnosticPurity(
+      inspectRegistrySourceFile(
         'import { cn } from "cn"\nexport const X = "hover:bg-accent"\n',
         "registry/shadcn/ui/navigation/navbar/navbar-content.tsx",
-      ),
+      ).errors,
     ).toEqual([])
 
     // Capability isolation also rejects the 3 canonical icon libraries on icon-free items
@@ -281,10 +282,10 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
       'export const K = "overflow-hidden"',
       'export const L = "items-center"',
     ].join("\n")
-    const stringErrors = validateCoreTargetAgnosticPurity(
+    const stringErrors = inspectRegistrySourceFile(
       badStrings,
       "registry/core/lib/navigation/bad-style.ts",
-    )
+    ).errors
     expect(stringErrors).toHaveLength(12)
     expect(stringErrors.every((e) => e.includes("[core-purity-c2]"))).toBe(true)
 
@@ -299,10 +300,10 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
       "export { Q1, Q2, SEL, CSS_KW, DOMAIN }",
     ].join("\n")
     expect(
-      validateCoreTargetAgnosticPurity(
+      inspectRegistrySourceFile(
         safeStrings,
         "registry/core/hooks/use-input-capability.ts",
-      ),
+      ).errors,
     ).toEqual([])
 
     // Member-expression lowercase providers (<ctx.Provider>) are component references, not intrinsic DOM tags
@@ -314,17 +315,17 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
       "}",
     ].join("\n")
     expect(
-      validateCoreTargetAgnosticPurity(
+      inspectRegistrySourceFile(
         memberProviderSource,
         "registry/core/providers/member-provider.tsx",
-      ),
+      ).errors,
     ).toEqual([])
 
     // Namespaced intrinsic SVG/XML tags (<svg:path />) are still rejected
-    const namespacedErrors = validateCoreTargetAgnosticPurity(
+    const namespacedErrors = inspectRegistrySourceFile(
       "export function BadSvg() { return <svg:path /> }\n",
       "registry/core/providers/bad-svg.tsx",
-    )
+    ).errors
     expect(namespacedErrors).toHaveLength(1)
     expect(namespacedErrors[0]).toContain("[core-purity-c2]")
 
@@ -347,10 +348,10 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
       "}",
       "export { badProvider, shadowedSafe, isolatedFn }",
     ].join("\n")
-    const providerErrors = validateCoreTargetAgnosticPurity(
+    const providerErrors = inspectRegistrySourceFile(
       providerSource,
       "registry/core/providers/responsive-provider.tsx",
-    )
+    ).errors
     // Expect: HOISTED <div />, direct className="x", spread className, spread style (shadowedSafe + isolatedFn clean)
     expect(providerErrors).toHaveLength(4)
     expect(providerErrors.every((e) => e.includes("[core-purity-c2]"))).toBe(
@@ -370,10 +371,10 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
       "  return <Ctx><Ctx {...CFG.nested.props} /><Ctx {...props} /></Ctx>",
       "}",
     ].join("\n")
-    const nestedProviderErrors = validateCoreTargetAgnosticPurity(
+    const nestedProviderErrors = inspectRegistrySourceFile(
       nestedProviderSource,
       "registry/core/providers/nested-provider.tsx",
-    )
+    ).errors
     // Expect: HOISTED (className + style) + <Ctx {...props} /> (className + style) = 4
     expect(nestedProviderErrors).toHaveLength(4)
     expect(
@@ -396,10 +397,10 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
     const nineSource = allNinePrefixes
       .map((prefix, idx) => `export const P${idx} = "${prefix}"`)
       .join("\n")
-    const nineErrors = validateCoreTargetAgnosticPurity(
+    const nineErrors = inspectRegistrySourceFile(
       nineSource,
       "registry/core/lib/bad-stitch-nine.ts",
-    )
+    ).errors
     expect(nineErrors).toHaveLength(9)
     expect(nineErrors.every((e) => e.includes("[core-purity-c3]"))).toBe(true)
 
@@ -423,10 +424,10 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
       'export const S2 = "calc(var(--spacing) * 2)"',
       "export { writeBad, writeShadowed, otherFn }",
     ].join("\n")
-    const c3Errors = validateCoreTargetAgnosticPurity(
+    const c3Errors = inspectRegistrySourceFile(
       badVars,
       "registry/core/lib/navigation/bad-tokens.ts",
-    )
+    ).errors
     // 3 setProperty Stitch violations + 1 raw :root --spacing decl + 2 bare var(--spacing) violations
     expect(c3Errors).toHaveLength(6)
     expect(c3Errors.every((e) => e.includes("[core-purity-c3]"))).toBe(true)
@@ -440,10 +441,10 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
       "export { X, O, W, BP }",
     ].join("\n")
     expect(
-      validateCoreTargetAgnosticPurity(
+      inspectRegistrySourceFile(
         cleanVars,
         "registry/core/lib/navigation/clean-tokens.ts",
-      ),
+      ).errors,
     ).toEqual([])
   })
 
@@ -835,7 +836,7 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
     for (const fullPath of corePaths) {
       const rel = toPosixPath(path.relative(ROOT_DIR, fullPath))
       const src = fs.readFileSync(fullPath, "utf8")
-      allErrors.push(...validateCoreTargetAgnosticPurity(src, rel))
+      allErrors.push(...inspectRegistrySourceFile(src, rel).errors)
     }
     expect(allErrors).toEqual([])
   })

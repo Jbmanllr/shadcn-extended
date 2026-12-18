@@ -5,16 +5,20 @@ import path from "node:path"
 import ts from "typescript"
 import { describe, expect, it, vi } from "vitest"
 
-import { withTempDir } from "../../../setup/registry-test-helpers"
+import {
+  createMinimalCheckout,
+  withTempDir,
+} from "../../../setup/registry-test-helpers"
 import {
   assembleRegistryObject,
+  discoverManifestPaths,
   parseBuildRegistryArgs,
   rewriteBuiltOutput,
   createDependencyRewriter,
   runRegistryBuild,
   serializeRegistry,
 } from "../../../../scripts/build-registry.mjs"
-import { resolveLexicalBindings } from "../../../../scripts/lib/ast-inspector.mjs"
+import { resolveLexicalBindings } from "../../../../scripts/lib/invariants/ast-inspector.mjs"
 import {
   INTERNAL_UI_ITEMS,
   parseWithParents,
@@ -623,6 +627,32 @@ describe("build-registry rewriteBuiltOutput and homepage assembly", () => {
     expect(hostedRegistry.items).toEqual(defaultRegistry.items)
   })
 
+  it("discovers and assembles manifests from a parameterized rootDir without reading live ROOT_DIR", () => {
+    withTempDir("shadcn-build-root-", (tmp) => {
+      createMinimalCheckout(tmp)
+      const discovered = discoverManifestPaths(tmp)
+      expect(discovered.map((entry) => entry.category)).toEqual([
+        "styles",
+        "ui",
+        "ui",
+      ])
+      expect(discovered.every((entry) => entry.fullPath.startsWith(tmp))).toBe(
+        true,
+      )
+
+      const assembled = assembleRegistryObject({
+        rootDir: tmp,
+        homepage: "https://fixture.example.test",
+      })
+      expect(assembled.homepage).toBe("https://fixture.example.test")
+      expect(assembled.items.map((item) => item.name)).toEqual([
+        "adaptive-overlay-css",
+        "alert-drawer",
+        "drawer-keyboard-shell",
+      ])
+    })
+  })
+
   it(
     "supports --homepage with --no-sync without modifying root registry.json and rejects --homepage without --no-sync",
     { timeout: 30_000 },
@@ -1051,8 +1081,8 @@ describe("shadcn-extended rebrand governance: zero stale Responsive* exports/slo
 
     expect(assembled.name).toBe("shadcn-extended")
     expect(checkedIn.name).toBe("shadcn-extended")
-    expect(assembled.items).toHaveLength(91)
-    expect(checkedIn.items).toHaveLength(91)
+    expect(assembled.items).toHaveLength(89)
+    expect(checkedIn.items).toHaveLength(89)
 
     const countsByType = new Map<string, number>()
     for (const item of assembled.items) {
@@ -1060,10 +1090,10 @@ describe("shadcn-extended rebrand governance: zero stale Responsive* exports/slo
         countsByType.set(item.type, (countsByType.get(item.type) ?? 0) + 1)
       }
     }
-    expect(countsByType.get("registry:lib")).toBe(14)
+    expect(countsByType.get("registry:lib")).toBe(13)
     expect(countsByType.get("registry:hook")).toBe(13)
     expect(countsByType.get("registry:style")).toBe(2)
-    expect(countsByType.get("registry:ui")).toBe(34)
+    expect(countsByType.get("registry:ui")).toBe(33)
     expect(countsByType.get("registry:component")).toBe(28)
 
     const publicUiCount = assembled.items.filter(
@@ -1073,7 +1103,7 @@ describe("shadcn-extended rebrand governance: zero stale Responsive* exports/slo
         !INTERNAL_UI_ITEMS.has(item.name),
     ).length
     expect(publicUiCount).toBe(28)
-    expect(INTERNAL_UI_ITEMS.size).toBe(6)
+    expect(INTERNAL_UI_ITEMS.size).toBe(5)
 
     const prunedSlugs = new Set<string>([
       ...RETIRED_COMPONENT_SLUGS,
@@ -1102,6 +1132,8 @@ describe("shadcn-extended rebrand governance: zero stale Responsive* exports/slo
       "selection-commit-core",
       "picker-form-field",
       "picker-shell",
+      "roving-core",
+      "nav-indicator-classes",
     ])
     const retiredHits = assembled.items
       .map((item) => String(item.name))

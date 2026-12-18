@@ -17,7 +17,7 @@ import {
   indexStylesheetRules,
   serializeManifestCssTree,
 } from "./lib/css-syntax.mjs"
-import { validateManifestCssMirrorSync } from "./lib/governance-invariants.mjs"
+import { validateManifestCssMirrorSync } from "./lib/invariants/manifest-css-governance.mjs"
 import { signalProcessGroup } from "./lib/process-group.mjs"
 import {
   BARREL_FILENAMES,

@@ -495,8 +495,8 @@ describe("verify-cli-install helpers", () => {
           "navbar-content.tsx",
           "navbar-parts.tsx",
           "bar-axis-engine.ts",
+          "use-bar-disclosure.ts",
           "use-bar-hiding.ts",
-          "bar-runtime-dom.ts",
           "navbar-handle.ts",
           "use-bar-runtime.ts",
           "keyboard-shortcut-store.ts",
@@ -509,7 +509,6 @@ describe("verify-cli-install helpers", () => {
           "bar-retraction-lock-context.ts",
           "use-nav-indicator.ts",
           "nav-indicator-engine.ts",
-          "nav-indicator-classes.ts",
           "use-virtual-keyboard.ts",
           "virtual-keyboard.ts",
         ]),
@@ -1015,7 +1014,11 @@ describe("verify-cli-install helpers", () => {
     const navbarFixture = fixtures.find((f) => f.name === "navbar-standard")
     expect(navbarFixture).toBeDefined()
     expect(navbarFixture?.requiredBasenames).toEqual(
-      expect.arrayContaining(["navbar.tsx", "nav-indicator-classes.ts"]),
+      expect.arrayContaining([
+        "navbar.tsx",
+        "navbar-parts.tsx",
+        "use-bar-disclosure.ts",
+      ]),
     )
     expect(navbarFixture?.forbiddenBasenames).toEqual(
       expect.arrayContaining([

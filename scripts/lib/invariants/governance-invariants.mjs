@@ -2,12 +2,22 @@ import path from "node:path"
 import ts from "typescript"
 
 import {
+  getNpmPackageName,
+  isPackageMatch,
+  isRegistryExamplePath,
+  isRegistryPath,
+  isRegistryUiPath,
+  moduleReference,
+  registryPathToConsumerAlias,
+  SOURCE_EXTENSIONS_RE,
+  stripSourceExtension,
+  toPosixPath,
+  unwrapTypeExpressions,
+} from "../registry-scan.mjs"
+import {
   collectDestructuredPaths,
-  collectFileImports,
-  collectJsxProps,
   getLineNumber,
   getMemberKey,
-  isStringChunkNode,
   resolveLexicalPropertyName,
   resolveLexicalReference,
   resolveStaticKeyExpr,
@@ -15,29 +25,9 @@ import {
   unwrapEnclosingTypeWrappers,
 } from "./ast-inspector.mjs"
 import {
-  collectManifestCssSelectors,
-  findForbiddenThemeSelectorsInManifestCss,
-  findForbiddenThemeTokensInManifestCss,
-  flattenManifestCss,
-  indexStylesheetRules,
-  isStylesheetRuleIndex,
-  verifyStylesheetRule,
-} from "./css-syntax.mjs"
-import {
-  getNpmPackageName,
-  isPackageMatch,
-  isRegistryExamplePath,
-  isRegistryPath,
-  isRegistryUiPath,
-  moduleReference,
-  normalizeRegistryDependencyName,
-  parseWithParents,
-  registryPathToConsumerAlias,
-  SOURCE_EXTENSIONS_RE,
-  stripSourceExtension,
-  toPosixPath,
-  unwrapTypeExpressions,
-} from "./registry-scan.mjs"
+  createSourceInspectionContext,
+  getAttachedSourceContext,
+} from "./source-context.mjs"
 
 const REACT_CLIENT_HOOKS_AND_CONTEXT = new Set([
   "useState",
@@ -85,186 +75,6 @@ const DARK_COLOR_UTILITY_RE =
 const HARDCODED_BASE_NOVA_TOKEN_RE =
   /(?:^|:)(bg-input\/30|border-input\/30|rounded-\[min\(var\(--radius-md\),10px\)\])$/
 const DESTRUCTIVE_SLOT_REACH_RE = /(?:^|:)\*\*:data-\[slot=button\](?:$|:)/
-
-export function hasUseClientDirective(sourceFile) {
-  for (const stmt of sourceFile.statements) {
-    if (ts.isExpressionStatement(stmt) && ts.isStringLiteral(stmt.expression)) {
-      if (stmt.expression.text === "use client") {
-        return true
-      }
-      continue
-    }
-    break
-  }
-  return false
-}
-
-const SOURCE_CONTEXT_TAG = Symbol("SourceInspectionContext")
-
-export function isSourceInspectionContext(value) {
-  return Boolean(
-    value && typeof value === "object" && value[SOURCE_CONTEXT_TAG] === true,
-  )
-}
-
-export function getContextRelPosix(sourceOrContext, relPath) {
-  return isSourceInspectionContext(sourceOrContext)
-    ? sourceOrContext.relPosix
-    : toPosixPath(relPath)
-}
-
-function buildAstIndex(sourceFile) {
-  const sites = []
-  const moduleLiterals = new Set()
-  const jsxElements = []
-  const stringChunks = []
-  const calls = []
-  const objectDestructuringDecls = []
-  const identifierVarDecls = []
-  const memberAccesses = []
-  const typeAssertions = []
-  const propertyNodes = []
-  const assignments = []
-
-  function visit(node) {
-    const site = moduleReference(node)
-    if (site) {
-      sites.push(site)
-      moduleLiterals.add(site.node)
-    }
-    if (isStringChunkNode(node)) {
-      stringChunks.push(node)
-    } else if (
-      ts.isJsxOpeningElement(node) ||
-      ts.isJsxSelfClosingElement(node)
-    ) {
-      jsxElements.push(node)
-    } else if (ts.isCallExpression(node)) {
-      calls.push(node)
-    } else if (ts.isVariableDeclaration(node) && node.initializer) {
-      if (ts.isObjectBindingPattern(node.name)) {
-        objectDestructuringDecls.push(node)
-      } else if (ts.isIdentifier(node.name)) {
-        identifierVarDecls.push(node)
-      }
-    } else if (
-      ts.isPropertyAccessExpression(node) ||
-      ts.isElementAccessExpression(node)
-    ) {
-      memberAccesses.push(node)
-    } else if (ts.isAsExpression(node) || ts.isTypeAssertionExpression(node)) {
-      typeAssertions.push(node)
-    } else if (
-      ts.isJsxAttribute(node) ||
-      ts.isPropertyAssignment(node) ||
-      ts.isShorthandPropertyAssignment(node)
-    ) {
-      propertyNodes.push(node)
-    } else if (
-      ts.isBinaryExpression(node) &&
-      node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
-      node.operatorToken.kind <= ts.SyntaxKind.LastAssignment
-    ) {
-      assignments.push(node)
-    }
-    ts.forEachChild(node, visit)
-  }
-
-  visit(sourceFile)
-  return {
-    sites,
-    moduleLiterals,
-    jsxElements,
-    stringChunks,
-    calls,
-    objectDestructuringDecls,
-    identifierVarDecls,
-    memberAccesses,
-    typeAssertions,
-    propertyNodes,
-    assignments,
-  }
-}
-
-export function createSourceInspectionContext(
-  source,
-  relPath,
-  parsedSourceFile,
-) {
-  const relPosix = toPosixPath(relPath)
-  const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
-  const jsxPropsCache = new Map()
-  let astIndex = null
-  let importsCache = null
-  let linesCache = null
-  const getAstIndex = () => (astIndex ??= buildAstIndex(sourceFile))
-
-  return {
-    [SOURCE_CONTEXT_TAG]: true,
-    source,
-    relPath,
-    relPosix,
-    sourceFile,
-    hasUseClient: hasUseClientDirective(sourceFile),
-    get imports() {
-      return (importsCache ??= collectFileImports(sourceFile))
-    },
-    get lines() {
-      return (linesCache ??= source.split(/\r?\n/))
-    },
-    get sites() {
-      return getAstIndex().sites
-    },
-    get moduleLiterals() {
-      return getAstIndex().moduleLiterals
-    },
-    get jsxElements() {
-      return getAstIndex().jsxElements
-    },
-    get stringChunks() {
-      return getAstIndex().stringChunks
-    },
-    get calls() {
-      return getAstIndex().calls
-    },
-    get objectDestructuringDecls() {
-      return getAstIndex().objectDestructuringDecls
-    },
-    get identifierVarDecls() {
-      return getAstIndex().identifierVarDecls
-    },
-    get memberAccesses() {
-      return getAstIndex().memberAccesses
-    },
-    get typeAssertions() {
-      return getAstIndex().typeAssertions
-    },
-    get propertyNodes() {
-      return getAstIndex().propertyNodes
-    },
-    get assignments() {
-      return getAstIndex().assignments
-    },
-    getJsxProps(jsxElement) {
-      let props = jsxPropsCache.get(jsxElement)
-      if (props === undefined) {
-        props = collectJsxProps(jsxElement, sourceFile)
-        jsxPropsCache.set(jsxElement, props)
-      }
-      return props
-    },
-  }
-}
-
-export function resolveSourceInspectionContext(
-  sourceOrContext,
-  relPath,
-  parsedSourceFile,
-) {
-  return isSourceInspectionContext(sourceOrContext)
-    ? sourceOrContext
-    : createSourceInspectionContext(sourceOrContext, relPath, parsedSourceFile)
-}
 
 function finalizeOrderedErrors(entries) {
   if (entries.length <= 1) {
@@ -478,19 +288,20 @@ export function validateRscBoundaryPurity(
   const normalizedEntries = []
 
   for (const entry of entries) {
-    const relPosix = isSourceInspectionContext(entry)
-      ? entry.relPosix
+    const attachedCtx = getAttachedSourceContext(entry)
+    const relPosix = attachedCtx
+      ? attachedCtx.relPosix
       : toPosixPath(entry.relPath)
     if (!isRegistryPath(relPosix) || !REGISTRY_TS_FILE_RE.test(relPosix)) {
       continue
     }
-    const ctx = isSourceInspectionContext(entry)
-      ? entry
-      : createSourceInspectionContext(
-          entry.source,
-          relPosix,
-          entry.parsedSourceFile,
-        )
+    const ctx =
+      attachedCtx ??
+      createSourceInspectionContext(
+        entry.source,
+        relPosix,
+        entry.parsedSourceFile,
+      )
     const isClient = ctx.hasUseClient
     if (isClient) {
       const alias = registryPathToConsumerAlias(relPosix)
@@ -658,22 +469,13 @@ export function validateRscBoundaryPurity(
   return errors
 }
 
-export function validateDateTimePurity(
-  sourceOrContext,
-  relPath,
-  parsedSourceFile,
-) {
-  const relPosix = getContextRelPosix(sourceOrContext, relPath)
+export function checkDateTimePurity(ctx) {
+  const { relPosix, sourceFile } = ctx
   if (
     relPosix !== "registry/shadcn/ui/pickers/datetime/date-time-picker-base.ts"
-  )
+  ) {
     return []
-  const ctx = resolveSourceInspectionContext(
-    sourceOrContext,
-    relPosix,
-    parsedSourceFile,
-  )
-  const { sourceFile } = ctx
+  }
   const errors = []
 
   for (const stmt of sourceFile.statements) {
@@ -718,12 +520,8 @@ function getFinalTailwindUtility(token) {
   return lastColon >= 0 ? token.slice(lastColon + 1) : token
 }
 
-export function validateStockFirstZeroRestyle(
-  sourceOrContext,
-  relPath,
-  parsedSourceFile,
-) {
-  const relPosix = getContextRelPosix(sourceOrContext, relPath)
+export function checkStockFirstZeroRestyle(ctx) {
+  const { relPosix, sourceFile } = ctx
   if (
     (!isRegistryUiPath(relPosix) && !isRegistryExamplePath(relPosix)) ||
     !REGISTRY_TS_FILE_RE.test(relPosix)
@@ -731,12 +529,6 @@ export function validateStockFirstZeroRestyle(
     return []
   }
 
-  const ctx = resolveSourceInspectionContext(
-    sourceOrContext,
-    relPosix,
-    parsedSourceFile,
-  )
-  const { sourceFile } = ctx
   const orderedErrors = []
 
   for (const node of ctx.jsxElements) {
@@ -796,390 +588,8 @@ export function validateStockFirstZeroRestyle(
   return finalizeOrderedErrors(orderedErrors)
 }
 
-export function validateManifestCssMirrorSync(
-  manifestEntries,
-  indexCssSource,
-  { indexCssPath = "src/index.css" } = {},
-) {
-  const errors = []
-  const stylesheetIndex = indexStylesheetRules(indexCssSource, {
-    matchMode: "strict",
-  })
-
-  for (const { relPath, item } of manifestEntries) {
-    const relPosix = toPosixPath(relPath)
-    const cssObj = item?.css
-    if (!cssObj || typeof cssObj !== "object" || Array.isArray(cssObj)) {
-      continue
-    }
-
-    for (const hit of findForbiddenThemeSelectorsInManifestCss(cssObj)) {
-      errors.push(
-        `[non-modal-has-css-sync] ${relPosix} "css" must not define theme selector "${hit.token}" ("${hit.selector}") — keep manifest CSS strictly functional (ADR-0015).`,
-      )
-    }
-
-    for (const hit of findForbiddenThemeTokensInManifestCss(cssObj)) {
-      errors.push(
-        `[non-modal-has-css-sync] ${relPosix} "css" must not define non-functional theme ${hit.kind} "${hit.token}" ("${hit.selector}") — keep manifest CSS strictly functional (ADR-0015).`,
-      )
-    }
-
-    for (const rule of flattenManifestCss(cssObj)) {
-      for (const issue of verifyStylesheetRule(stylesheetIndex, rule)) {
-        const contextLabel =
-          issue.atRules.length > 0 ? ` inside ${issue.atRules.join(" > ")}` : ""
-        if (issue.kind === "missing") {
-          errors.push(
-            `[non-modal-has-css-sync] ${indexCssPath} is missing manifest CSS selector "${issue.selector}"${contextLabel} from ${relPosix} (outside comments).`,
-          )
-        } else if (issue.kind === "duplicate") {
-          errors.push(
-            `[non-modal-has-css-sync] ${indexCssPath} contains duplicate rule (${issue.copyCount} copies) for manifest CSS selector "${issue.selector}"${contextLabel} from ${relPosix}.`,
-          )
-        } else {
-          errors.push(
-            `[non-modal-has-css-sync] ${indexCssPath} declaration "${issue.property}" on "${issue.selector}"${contextLabel} drifted from ${relPosix} (expected "${issue.expected}", got ${issue.actual === undefined ? "missing" : `"${issue.actual}"`}).`,
-          )
-        }
-      }
-    }
-  }
-
-  return errors
-}
-
-const NON_MODAL_SHEET_HAS_RULE_RE =
-  /\[data-slot=["']sheet-overlay["']\]:has\(\s*~\s*\[data-slot=["']sheet-content["']\]\[data-non-modal\]\s*\)/
-const NON_MODAL_DIALOG_HAS_RULE_RE =
-  /\[data-slot=["']dialog-overlay["']\]:has\(\s*~\s*\[data-slot=["']dialog-content["']\]\[data-non-modal\]\s*\)/
-const FORBIDDEN_ADJACENT_NON_MODAL_HAS_RE =
-  /\[data-slot=["'](?:sheet|dialog)-overlay["']\]:has\(\s*\+/
-const DISPLAY_NONE_VALUE_RE = /^none(?:\s+!important)?$/i
-
-const DRAWER_ENDING_STYLE_RULE_RE =
-  /\[data-slot=["']drawer-popup["']\]\[data-ending-style\]/
-const COARSE_MEDIA_QUERY_RE = /^@media\s*\(\s*any-pointer\s*:\s*coarse\s*\)$/i
-const REDUCED_MOTION_MEDIA_QUERY_RE =
-  /^@media\s*\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)$/i
-const SHEET_CLOSE_AFTER_RE =
-  /:where\(\s*\[data-slot=["']sheet-content["']\]\s*>\s*\[data-slot=["']sheet-close["']\]\s*\)::after/
-const DIALOG_CLOSE_AFTER_RE =
-  /:where\(\s*\[data-slot=["']dialog-content["']\]\s*>\s*\[data-slot=["']dialog-close["']\]\s*\)::after/
-const DIALOG_OVERLAY_SLOT_RE = /\[data-slot=["']dialog-overlay["']\]/
-const ALERT_DIALOG_OVERLAY_SLOT_RE =
-  /\[data-slot=["']alert-dialog-overlay["']\]/
-const ADAPTIVE_SWAPPED_OPEN_RE = /\[data-adaptive-swapped\]\[data-open\]/
-const ADAPTIVE_SWAPPED_STARTING_RE =
-  /\[data-adaptive-swapped\]\[data-starting-style\]/
-const SHARED_OVERLAY_DUPLICATE_SELECTOR_RE =
-  /\[data-slot=["'](?:dialog|sheet)-(?:overlay|content|close)["']\]|\[data-adaptive-swapped\]/
-
-const ADAPTIVE_OVERLAY_CSS_PATH =
-  "registry/shadcn/styles/adaptive-overlay-css.manifest.json"
-const DRAWER_KEYBOARD_SHELL_PATH =
-  "registry/shadcn/ui/overlays/drawer-keyboard-shell.manifest.json"
-const ALERT_DRAWER_PATH =
-  "registry/shadcn/ui/overlays/alert-drawer.manifest.json"
-
-function validateIndexCssNonModalHasRules(
-  indexCssSource,
-  indexCssPath,
-  errors,
-) {
-  if (
-    typeof indexCssSource !== "string" &&
-    !isStylesheetRuleIndex(indexCssSource)
-  ) {
-    errors.push(
-      `[non-modal-has-css-sync] Missing required stylesheet ${indexCssPath}.`,
-    )
-    return
-  }
-  const index = indexStylesheetRules(indexCssSource, { matchMode: "strict" })
-  if (FORBIDDEN_ADJACENT_NON_MODAL_HAS_RE.test(index.strippedCss)) {
-    errors.push(
-      `[non-modal-has-css-sync] ${indexCssPath} uses adjacent sibling '+' in non-modal :has() selector — MUST use general sibling '~'.`,
-    )
-  }
-  let hasIndexSheetRule = false
-  let hasIndexDialogRule = false
-  for (const entry of index.entries.values()) {
-    if (
-      entry.atRules.length > 0 ||
-      !DISPLAY_NONE_VALUE_RE.test(entry.declarations.get("display") ?? "")
-    ) {
-      continue
-    }
-    if (NON_MODAL_SHEET_HAS_RULE_RE.test(entry.selector)) {
-      hasIndexSheetRule = true
-    }
-    if (NON_MODAL_DIALOG_HAS_RULE_RE.test(entry.selector)) {
-      hasIndexDialogRule = true
-    }
-  }
-  if (!hasIndexSheetRule || !hasIndexDialogRule) {
-    errors.push(
-      `[non-modal-has-css-sync] ${indexCssPath} must mirror both non-modal Sheet and Dialog :has(~ ...[data-non-modal]) { display: none } backdrop rules outside comments.`,
-    )
-  }
-}
-
-function hasManifestCoarseCloseTargetRule(rules, selectorRe) {
-  return rules.some(
-    (rule) =>
-      rule.atRules.length === 1 &&
-      COARSE_MEDIA_QUERY_RE.test(rule.atRules[0]) &&
-      selectorRe.test(rule.rawSelector) &&
-      rule.declarations.get("min-width") === "2.75rem" &&
-      rule.declarations.get("min-height") === "2.75rem",
-  )
-}
-
-function hasManifestReducedMotionRule(rules, selectorRe) {
-  return rules.some(
-    (rule) =>
-      rule.atRules.length === 1 &&
-      REDUCED_MOTION_MEDIA_QUERY_RE.test(rule.atRules[0]) &&
-      selectorRe.test(rule.rawSelector) &&
-      rule.declarations.get("animation") === "none" &&
-      rule.declarations.get("animation-duration") === "0s" &&
-      rule.declarations.get("transition") === "none" &&
-      rule.declarations.get("transition-duration") === "0s",
-  )
-}
-
-function hasManifestDrawerEndingStyleFix(rules) {
-  return rules.some(
-    (rule) =>
-      rule.atRules.length === 0 &&
-      DRAWER_ENDING_STYLE_RULE_RE.test(rule.rawSelector) &&
-      rule.declarations.get("transition-property") ===
-        "transform, opacity, filter",
-  )
-}
-
-function hasManifestAdaptiveSwappedRule(rules) {
-  let hasOpen = false
-  let hasStartingStyle = false
-  for (const rule of rules) {
-    if (
-      rule.atRules.length !== 0 ||
-      rule.declarations.get("animation") !== "none" ||
-      rule.declarations.get("animation-duration") !== "0s" ||
-      rule.declarations.get("transition-duration") !== "0s"
-    ) {
-      continue
-    }
-    if (ADAPTIVE_SWAPPED_OPEN_RE.test(rule.rawSelector)) {
-      hasOpen = true
-    }
-    if (ADAPTIVE_SWAPPED_STARTING_RE.test(rule.rawSelector)) {
-      hasStartingStyle = true
-    }
-  }
-  return hasOpen && hasStartingStyle
-}
-
-function validateAdaptiveOverlayCssManifest(
-  adaptiveOverlayCssManifest,
-  adaptiveOverlayCssManifestPath,
-  errors,
-) {
-  if (
-    !adaptiveOverlayCssManifest ||
-    typeof adaptiveOverlayCssManifest !== "object"
-  ) {
-    errors.push(
-      `[split-surface-css-governance] Missing required surface style manifest ${adaptiveOverlayCssManifestPath}.`,
-    )
-    return
-  }
-
-  if (adaptiveOverlayCssManifest.type !== "registry:style") {
-    errors.push(
-      `[split-surface-css-governance] ${adaptiveOverlayCssManifestPath} must declare type "registry:style".`,
-    )
-  }
-  if (
-    Array.isArray(adaptiveOverlayCssManifest.files) &&
-    adaptiveOverlayCssManifest.files.length > 0
-  ) {
-    errors.push(
-      `[split-surface-css-governance] ${adaptiveOverlayCssManifestPath} must remain zero-file (CSS-only).`,
-    )
-  }
-
-  for (const selector of collectManifestCssSelectors(
-    adaptiveOverlayCssManifest.css,
-  )) {
-    if (FORBIDDEN_ADJACENT_NON_MODAL_HAS_RE.test(selector)) {
-      errors.push(
-        `[non-modal-has-css-sync] ${adaptiveOverlayCssManifestPath} uses adjacent sibling '+' in "${selector}" — MUST use general sibling '~' to cross Base UI FloatingFocusManager <FocusGuard> spans.`,
-      )
-    }
-  }
-
-  const rules = flattenManifestCss(adaptiveOverlayCssManifest.css)
-  let hasDialogHasRule = false
-  let hasSheetHasRule = false
-  for (const rule of rules) {
-    if (
-      rule.atRules.length === 0 &&
-      rule.declarations.get("display") === "none"
-    ) {
-      if (NON_MODAL_DIALOG_HAS_RULE_RE.test(rule.rawSelector)) {
-        hasDialogHasRule = true
-      }
-      if (NON_MODAL_SHEET_HAS_RULE_RE.test(rule.rawSelector)) {
-        hasSheetHasRule = true
-      }
-    }
-  }
-  if (!hasDialogHasRule) {
-    errors.push(
-      `[non-modal-has-css-sync] ${adaptiveOverlayCssManifestPath} "css" must hide [data-slot="dialog-overlay"] via :has(~ [data-slot="dialog-content"][data-non-modal]) { display: none }.`,
-    )
-  }
-  if (!hasSheetHasRule) {
-    errors.push(
-      `[non-modal-has-css-sync] ${adaptiveOverlayCssManifestPath} "css" must hide [data-slot="sheet-overlay"] via :has(~ [data-slot="sheet-content"][data-non-modal]) { display: none }.`,
-    )
-  }
-  if (!hasManifestCoarseCloseTargetRule(rules, DIALOG_CLOSE_AFTER_RE)) {
-    errors.push(
-      `[split-surface-css-governance] ${adaptiveOverlayCssManifestPath} "css" must define @media (any-pointer: coarse) 44x44px (2.75rem) ::after hit target on [data-slot="dialog-content"] > [data-slot="dialog-close"].`,
-    )
-  }
-  if (!hasManifestCoarseCloseTargetRule(rules, SHEET_CLOSE_AFTER_RE)) {
-    errors.push(
-      `[split-surface-css-governance] ${adaptiveOverlayCssManifestPath} "css" must define @media (any-pointer: coarse) 44x44px (2.75rem) ::after hit target on [data-slot="sheet-content"] > [data-slot="sheet-close"].`,
-    )
-  }
-  if (!hasManifestReducedMotionRule(rules, DIALOG_OVERLAY_SLOT_RE)) {
-    errors.push(
-      `[split-surface-css-governance] ${adaptiveOverlayCssManifestPath} "css" must disable animations/transitions on [data-slot="dialog-overlay"] under @media (prefers-reduced-motion: reduce).`,
-    )
-  }
-  if (!hasManifestAdaptiveSwappedRule(rules)) {
-    errors.push(
-      `[split-surface-css-governance] ${adaptiveOverlayCssManifestPath} "css" must define anti-flash [data-adaptive-swapped][data-open] and [data-adaptive-swapped][data-starting-style] suppression rules.`,
-    )
-  }
-}
-
-export function readOverlayManifests(read) {
-  return {
-    adaptiveOverlayCssManifest: read(ADAPTIVE_OVERLAY_CSS_PATH),
-    drawerKeyboardShellManifest: read(DRAWER_KEYBOARD_SHELL_PATH),
-    alertDrawerOverlayManifest: read(ALERT_DRAWER_PATH),
-  }
-}
-
-/**
- * Fail-fast distributed manifest CSS governance validator for the opt-in
- * shared overlay style manifest (`adaptive-overlay-css`), isolated overlay
- * shells (`drawer-keyboard-shell`, `alert-drawer`), and root stylesheet
- * (ADR-0018, Spec #368).
- */
-export function validateSplitSurfaceCssGovernance({
-  adaptiveOverlayCssManifest,
-  drawerKeyboardShellManifest,
-  alertDrawerOverlayManifest,
-  indexCssSource,
-  adaptiveOverlayCssManifestPath = ADAPTIVE_OVERLAY_CSS_PATH,
-  drawerKeyboardShellManifestPath = DRAWER_KEYBOARD_SHELL_PATH,
-  alertDrawerOverlayManifestPath = ALERT_DRAWER_PATH,
-  indexCssPath = "src/index.css",
-} = {}) {
-  const errors = []
-
-  validateAdaptiveOverlayCssManifest(
-    adaptiveOverlayCssManifest,
-    adaptiveOverlayCssManifestPath,
-    errors,
-  )
-
-  if (
-    !drawerKeyboardShellManifest ||
-    typeof drawerKeyboardShellManifest !== "object"
-  ) {
-    errors.push(
-      `[split-surface-css-governance] Missing required surface manifest ${drawerKeyboardShellManifestPath}.`,
-    )
-  } else {
-    const regDeps = Array.isArray(
-      drawerKeyboardShellManifest.registryDependencies,
-    )
-      ? drawerKeyboardShellManifest.registryDependencies
-      : []
-    const dependsOnAdaptiveOverlayCss = regDeps.some(
-      (dep) => normalizeRegistryDependencyName(dep) === "adaptive-overlay-css",
-    )
-    if (!dependsOnAdaptiveOverlayCss) {
-      errors.push(
-        `[split-surface-css-governance] ${drawerKeyboardShellManifestPath} must declare "Jbmanllr/shadcn-extended/adaptive-overlay-css" in registryDependencies so shared Dialog/Sheet/[data-adaptive-swapped] CSS has a single source of truth.`,
-      )
-    }
-
-    const drawerRules = flattenManifestCss(drawerKeyboardShellManifest.css)
-    if (!hasManifestDrawerEndingStyleFix(drawerRules)) {
-      errors.push(
-        `[split-surface-css-governance] ${drawerKeyboardShellManifestPath} "css" must define [data-slot="drawer-popup"][data-ending-style] { transition-property: transform, opacity, filter } (Chromium #12665).`,
-      )
-    }
-
-    for (const selector of collectManifestCssSelectors(
-      drawerKeyboardShellManifest.css,
-    )) {
-      if (FORBIDDEN_ADJACENT_NON_MODAL_HAS_RE.test(selector)) {
-        errors.push(
-          `[non-modal-has-css-sync] ${drawerKeyboardShellManifestPath} uses adjacent sibling '+' in "${selector}" — MUST use general sibling '~' to cross Base UI FloatingFocusManager <FocusGuard> spans.`,
-        )
-      }
-      if (SHARED_OVERLAY_DUPLICATE_SELECTOR_RE.test(selector)) {
-        errors.push(
-          `[split-surface-css-governance] ${drawerKeyboardShellManifestPath} "css" must not duplicate shared Dialog/Sheet/[data-adaptive-swapped] rule "${selector}" (owned by adaptive-overlay-css).`,
-        )
-      }
-    }
-  }
-
-  if (
-    !alertDrawerOverlayManifest ||
-    typeof alertDrawerOverlayManifest !== "object"
-  ) {
-    errors.push(
-      `[split-surface-css-governance] Missing required surface manifest ${alertDrawerOverlayManifestPath}.`,
-    )
-  } else {
-    const alertRules = flattenManifestCss(alertDrawerOverlayManifest.css)
-    if (
-      !hasManifestReducedMotionRule(alertRules, ALERT_DIALOG_OVERLAY_SLOT_RE)
-    ) {
-      errors.push(
-        `[split-surface-css-governance] ${alertDrawerOverlayManifestPath} "css" must disable animations/transitions on [data-slot="alert-dialog-overlay"] under @media (prefers-reduced-motion: reduce).`,
-      )
-    }
-    if (!hasManifestAdaptiveSwappedRule(alertRules)) {
-      errors.push(
-        `[split-surface-css-governance] ${alertDrawerOverlayManifestPath} "css" must define anti-flash [data-adaptive-swapped][data-open] and [data-adaptive-swapped][data-starting-style] suppression rules.`,
-      )
-    }
-  }
-
-  validateIndexCssNonModalHasRules(indexCssSource, indexCssPath, errors)
-
-  return errors
-}
-
-export function validateTemporalImports(
-  sourceOrContext,
-  relPath,
-  parsedSourceFile,
-  sites,
-) {
-  const relPosix = getContextRelPosix(sourceOrContext, relPath)
+export function checkTemporalImports(ctx) {
+  const { relPosix, sourceFile } = ctx
   const test =
     relPosix.startsWith("tests/") || relPosix.startsWith("apps/docs/tests/")
   if (
@@ -1191,14 +601,8 @@ export function validateTemporalImports(
     return []
   }
 
-  const ctx = resolveSourceInspectionContext(
-    sourceOrContext,
-    relPosix,
-    parsedSourceFile,
-  )
-  const { sourceFile } = ctx
   const errors = []
-  for (const { specifier, node } of sites ?? ctx.sites) {
+  for (const { specifier, node } of ctx.sites) {
     const retired =
       isPackageMatch(specifier, "@shadcn-extended/time") ||
       (specifier.startsWith(".") &&
@@ -1336,22 +740,12 @@ function resolveForbiddenChildrenMethod(ref) {
     : null
 }
 
-export function validateNoStaticJsxInspection(
-  sourceOrContext,
-  relPath,
-  parsedSourceFile,
-) {
-  const relPosix = getContextRelPosix(sourceOrContext, relPath)
+export function checkNoStaticJsxInspection(ctx) {
+  const { relPosix, sourceFile, imports } = ctx
   if (!isRegistryUiPath(relPosix)) {
     return []
   }
 
-  const ctx = resolveSourceInspectionContext(
-    sourceOrContext,
-    relPosix,
-    parsedSourceFile,
-  )
-  const { sourceFile, imports } = ctx
   const errors = []
 
   for (const binding of imports.values()) {
@@ -1457,25 +851,14 @@ function isGlobalMatchMediaRef(ref) {
   )
 }
 
-export function validateNoDirectMatchMedia(
-  sourceOrContext,
-  relPath,
-  parsedSourceFile,
-) {
-  const relPosix = getContextRelPosix(sourceOrContext, relPath)
+export function checkNoDirectMatchMedia(ctx) {
+  const { relPosix, sourceFile } = ctx
   if (
     !isRegistryPath(relPosix) ||
     path.posix.basename(relPosix) === "media-query-store.ts"
   ) {
     return []
   }
-
-  const ctx = resolveSourceInspectionContext(
-    sourceOrContext,
-    relPosix,
-    parsedSourceFile,
-  )
-  const { sourceFile } = ctx
 
   return inspectLexicalApiUsage(ctx, {
     matchDestructured(initRef, propPath, elemNode) {
@@ -1496,20 +879,13 @@ export function validateNoDirectMatchMedia(
   })
 }
 
-export function validateNoAsNever(sourceOrContext, relPath, parsedSourceFile) {
-  const relPosix = getContextRelPosix(sourceOrContext, relPath)
+export function checkNoAsNever(ctx) {
+  const { relPosix, sourceFile } = ctx
   if (!isRegistryPath(relPosix)) {
     return []
   }
 
-  const ctx = resolveSourceInspectionContext(
-    sourceOrContext,
-    relPosix,
-    parsedSourceFile,
-  )
-  const { sourceFile } = ctx
   const errors = []
-
   for (const node of ctx.typeAssertions) {
     if (node.type.kind === ts.SyntaxKind.NeverKeyword) {
       const form = ts.isAsExpression(node) ? "as never" : "<never>"
@@ -1523,18 +899,12 @@ export function validateNoAsNever(sourceOrContext, relPath, parsedSourceFile) {
   return errors
 }
 
-export function validateNoTestId(sourceOrContext, relPath, parsedSourceFile) {
-  const relPosix = getContextRelPosix(sourceOrContext, relPath)
+export function checkNoTestId(ctx) {
+  const { relPosix, sourceFile } = ctx
   if (!isRegistryPath(relPosix)) {
     return []
   }
 
-  const ctx = resolveSourceInspectionContext(
-    sourceOrContext,
-    relPosix,
-    parsedSourceFile,
-  )
-  const { sourceFile } = ctx
   const orderedErrors = []
 
   function pushTestIdError(node) {

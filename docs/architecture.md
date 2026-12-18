@@ -36,7 +36,7 @@ flowchart TD
   routes --> hooks
 ```
 
-- **Core** owns presentation-independent behavior. [Libraries](../registry/core/lib/) own pure decisions, store mechanics and context definitions. [Hooks](../registry/core/hooks/) bind them to React. [Providers](../registry/core/providers/) configure or select branches without styling them. The [purity checks](../scripts/lib/core-purity-invariants.mjs) enforce this boundary.
+- **Core** owns presentation-independent behavior. [Libraries](../registry/core/lib/) own pure decisions, store mechanics and context definitions. [Hooks](../registry/core/hooks/) bind them to React. [Providers](../registry/core/providers/) configure or select branches without styling them. The [purity checks](../scripts/lib/invariants/core-purity-invariants.mjs) enforce this boundary.
 - **Style Target** code composes [unmodified stock components](../src/components/ui/) with Core and its own internal UI. Use the public component entry in examples, recipes and site code. Keep implementation parts local to their owner. A shared, installable foundation can still be private. The [scanner](../scripts/lib/registry-scan.mjs) identifies those items.
 - **Consumer** code chooses a composition. For example, an Action Bar can host an overflow trigger without making a menu part of every Action Bar installation. Keep copied examples complete. [ADR-0019](adr/0019-composable-adaptive-unification-and-wrapper-retirement.md) explains the removal of adaptive wrappers.
 

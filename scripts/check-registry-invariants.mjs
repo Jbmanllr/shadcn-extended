@@ -14,41 +14,29 @@ import {
 } from "./dependency-graph.mjs"
 import { validateCapabilityIsolation } from "./lib/capability-isolation.mjs"
 import {
-  validateCoreManifestPurity,
-  validateCoreTargetAgnosticPurity,
-  validateCrossTargetIsolation,
-} from "./lib/core-purity-invariants.mjs"
-import {
   findForbiddenThemeSelectorsInManifestCss,
   findForbiddenThemeTokensInManifestCss,
   indexStylesheetRules,
 } from "./lib/css-syntax.mjs"
 import {
-  collectAdr0012BarIndicatorFiles,
-  validateBarAndIndicatorCssInvariants,
-  validateNoBaseUiDataSelectedVariant,
-  validateNoMergePropsUndefinedKeys,
-  validateNoOverlayShellDataSlotOverride,
-  validateOverflowClearance,
-  validatePickerZoneNoInsetOverride,
-  validateVerticalSeparatorAlignment,
-} from "./lib/css-invariants.mjs"
+  validateCoreManifestPurity,
+  validateCrossTargetIsolation,
+} from "./lib/invariants/core-purity-invariants.mjs"
+import { collectAdr0012BarIndicatorFiles } from "./lib/invariants/css-invariants.mjs"
 import {
-  createSourceInspectionContext,
-  hasUseClientDirective,
+  validateManifestDepSpecifierConsistency,
+  validateRscBoundaryPurity,
+} from "./lib/invariants/governance-invariants.mjs"
+import {
   readOverlayManifests,
   validateManifestCssMirrorSync,
-  validateManifestDepSpecifierConsistency,
-  validateNoAsNever,
-  validateNoDirectMatchMedia,
-  validateNoStaticJsxInspection,
-  validateNoTestId,
-  validateRscBoundaryPurity,
   validateSplitSurfaceCssGovernance,
-  validateStockFirstZeroRestyle,
-  validateDateTimePurity,
-  validateTemporalImports,
-} from "./lib/governance-invariants.mjs"
+} from "./lib/invariants/manifest-css-governance.mjs"
+import {
+  hasUseClientDirective,
+  inspectPlaygroundSourceFile,
+  inspectRegistrySourceFile,
+} from "./lib/invariants/source-inspection.mjs"
 import {
   ALLOWED_REACT_PACKAGES,
   BARREL_FILENAMES,
@@ -62,9 +50,6 @@ import {
   isRegistryUiPath,
   parseSourceFile,
   readRegistryFileSpecifiers,
-  REGISTRY_CORE_DIR,
-  REGISTRY_DIR,
-  REGISTRY_SHADCN_DIR,
   registryPathToConsumerAlias,
   registryUiEntryName,
   ROOT_DIR,
@@ -75,17 +60,8 @@ import {
   walkFiles,
 } from "./lib/registry-scan.mjs"
 
-const rootDir = ROOT_DIR
-const registryDir = REGISTRY_DIR
-const registryCoreDir = REGISTRY_CORE_DIR
-const registryShadcnDir = REGISTRY_SHADCN_DIR
-const stockHooksDir = path.join(rootDir, "src", "hooks")
-const lockfilePath = path.join(rootDir, "pnpm-lock.yaml")
-
 const EXTENDED_UI_PREFIX = "@/components/ui/shadcn-extended/"
 const RESERVED_STOCK_FILENAMES = new Set(["utils.ts", "utils.tsx"])
-
-const FORBIDDEN_REGISTRY_DEPENDENCIES = new Set(["command"])
 
 const IMPLICIT_PEER_PACKAGES = new Set(ALLOWED_REACT_PACKAGES)
 
@@ -153,7 +129,7 @@ function expandWorkspacePattern(scanRootDir, pattern) {
   return results
 }
 
-export function discoverWorkspacePackageJsonPaths(scanRootDir = rootDir) {
+function discoverWorkspacePackageJsonPaths(scanRootDir = ROOT_DIR) {
   const found = new Set()
   const workspaceMembers = new Set()
   const rootPkg = path.join(scanRootDir, "package.json")
@@ -205,7 +181,7 @@ export function discoverWorkspacePackageJsonPaths(scanRootDir = rootDir) {
     .sort((a, b) => a.localeCompare(b, "en"))
 }
 
-export function validateWorkspaceManifests(scanRootDir = rootDir) {
+function validateWorkspaceManifests(scanRootDir = ROOT_DIR) {
   const errors = []
   const pkgPaths = discoverWorkspacePackageJsonPaths(scanRootDir)
   for (const pkgPath of pkgPaths) {
@@ -251,9 +227,7 @@ function isForbiddenResolution(rawKey) {
   )
 }
 
-export function validateLockfileForbiddenPackages(
-  targetLockfilePath = lockfilePath,
-) {
+function validateLockfileForbiddenPackages(targetLockfilePath) {
   if (!fs.existsSync(targetLockfilePath)) {
     return [`Missing pnpm-lock.yaml at ${targetLockfilePath}`]
   }
@@ -453,19 +427,6 @@ export function validateLayerImport(
   return null
 }
 
-export function validateManifestRegistryDependency(regDep, relManifest) {
-  if (regDep.startsWith("./") || regDep.startsWith("../")) {
-    return `Relative registryDependency "${regDep}" is forbidden in ${relManifest}`
-  }
-  if (regDep.startsWith("http://") || regDep.startsWith("https://")) {
-    return `External URL registryDependency "${regDep}" is forbidden in checked-in source manifest ${relManifest} (use bare host names or "${INTERNAL_GITHUB_PREFIX}<item>")`
-  }
-  if (FORBIDDEN_REGISTRY_DEPENDENCIES.has(regDep)) {
-    return `Forbidden host registryDependency "${regDep}" (pulls cmdk / @radix-ui/*) in ${relManifest}`
-  }
-  return null
-}
-
 const FORBIDDEN_CSS_VARS_KEYS = new Set(["light", "dark", ":root", ".dark"])
 
 export function validateManifestItemMetadata(item, relManifest) {
@@ -481,7 +442,11 @@ export function validateManifestItemMetadata(item, relManifest) {
     }
   }
 
-  if (
+  if (item.type === "registry:example") {
+    errors.push(
+      `Manifest "${item.name}" uses forbidden type "registry:example" (use "registry:component"): ${relManifest}`,
+    )
+  } else if (
     typeof item.type !== "string" ||
     !VALID_MANIFEST_ITEM_TYPES.has(item.type)
   ) {
@@ -603,24 +568,9 @@ export function validateManifestItemMetadata(item, relManifest) {
   return errors
 }
 
-export function collectFoundationUiNames(
-  foundationUiDir = path.join(registryShadcnDir, "ui", "foundation"),
-) {
+function collectSourceBasenames(dir) {
   const names = new Set()
-  for (const filePath of walkFiles(foundationUiDir)) {
-    const baseName = path.basename(filePath)
-    if (SOURCE_EXTENSIONS_RE.test(baseName)) {
-      names.add(stripSourceExtension(baseName))
-    }
-  }
-  return names
-}
-
-function collectCoreProviderNames(
-  coreProvidersDir = path.join(registryCoreDir, "providers"),
-) {
-  const names = new Set()
-  for (const filePath of walkFiles(coreProvidersDir)) {
+  for (const filePath of walkFiles(dir)) {
     const baseName = path.basename(filePath)
     if (SOURCE_EXTENSIONS_RE.test(baseName)) {
       names.add(stripSourceExtension(baseName))
@@ -632,7 +582,7 @@ function collectCoreProviderNames(
 export function validateManifestFilesCoverage(
   manifestEntries,
   registryFiles,
-  scanRootDir = rootDir,
+  scanRootDir = ROOT_DIR,
 ) {
   const errors = []
   const discoveredManifestSet = new Set(
@@ -800,7 +750,7 @@ function collectNonEntryUiAliases(items) {
 }
 
 export function validateWorkspaceConsumers(
-  scanRootDir = rootDir,
+  scanRootDir = ROOT_DIR,
   items = assembleRegistryObject().items,
 ) {
   const aliases = collectNonEntryUiAliases(items)
@@ -815,8 +765,11 @@ export function validateWorkspaceConsumers(
     if (docs && relPath.split("/").includes(".generated")) continue
 
     const content = fs.readFileSync(filePath, "utf8")
-    const ctx = createSourceInspectionContext(content, relPath)
-    for (const { specifier: spec } of ctx.sites) {
+    const { specifiers, errors: sourceErrors } = inspectPlaygroundSourceFile(
+      content,
+      relPath,
+    )
+    for (const spec of specifiers) {
       // Tests exercise internal UI directly but share the alias and time boundaries.
       const error = docs
         ? (validateImportSpecifier(spec, relPath) ??
@@ -824,13 +777,7 @@ export function validateWorkspaceConsumers(
         : validateConsumerAlias(spec, relPath)
       if (error) errors.push(error)
     }
-    errors.push(...validateTemporalImports(ctx))
-    if (!relPath.startsWith("apps/docs/src/playgrounds/")) continue
-    errors.push(
-      ...validateVerticalSeparatorAlignment(ctx),
-      ...validateNoOverlayShellDataSlotOverride(ctx),
-      ...validateNoBaseUiDataSelectedVariant(ctx),
-    )
+    errors.push(...sourceErrors)
   }
 
   return errors
@@ -838,7 +785,7 @@ export function validateWorkspaceConsumers(
 
 export function validateManifestDependencySync(
   items,
-  { rootDir: scanRootDir = rootDir, stockUiNames = new Set(), ...cache } = {},
+  { rootDir: scanRootDir = ROOT_DIR, stockUiNames = new Set(), ...cache } = {},
 ) {
   const sources = { rootDir: scanRootDir || ".", ...cache }
   const { itemByName, edges, errors } = buildInstallationGraph(
@@ -1015,17 +962,25 @@ export function validateManifestDependencySync(
   return errors
 }
 
-export function runRegistryInvariants() {
+export function runRegistryInvariants({
+  rootDir: scanRootDir = ROOT_DIR,
+  strictRuleKeys = true,
+} = {}) {
+  const registryDir = path.join(scanRootDir, "registry")
+  const registryCoreDir = path.join(registryDir, "core")
+  const registryShadcnDir = path.join(registryDir, "shadcn")
+  const stockHooksDir = path.join(scanRootDir, "src", "hooks")
+  const lockfilePath = path.join(scanRootDir, "pnpm-lock.yaml")
   const errors = []
 
-  errors.push(...validateWorkspaceManifests(rootDir))
+  errors.push(...validateWorkspaceManifests(scanRootDir))
   errors.push(...validateLockfileForbiddenPackages(lockfilePath))
 
   const {
     basenames,
     stockUiNames,
     sources: stockSources,
-  } = stockUiInventory(rootDir)
+  } = stockUiInventory(scanRootDir)
   const stockBasenames = new Set([...RESERVED_STOCK_FILENAMES, ...basenames])
   const stockClientAliases = new Set()
   for (const { fullPath, uiName } of stockSources) {
@@ -1033,7 +988,10 @@ export function runRegistryInvariants() {
     if (
       source.includes("use client") &&
       hasUseClientDirective(
-        parseSourceFile(source, toPosixPath(path.relative(rootDir, fullPath))),
+        parseSourceFile(
+          source,
+          toPosixPath(path.relative(scanRootDir, fullPath)),
+        ),
       )
     ) {
       stockClientAliases.add(`@/components/ui/${uiName}`)
@@ -1049,14 +1007,14 @@ export function runRegistryInvariants() {
     }
   }
 
-  const foundationUiNames = collectFoundationUiNames(
+  const foundationUiNames = collectSourceBasenames(
     path.join(registryShadcnDir, "ui", "foundation"),
   )
-  const coreProviderNames = collectCoreProviderNames(
+  const coreProviderNames = collectSourceBasenames(
     path.join(registryCoreDir, "providers"),
   )
 
-  const manifestEntries = discoverManifestPaths()
+  const manifestEntries = discoverManifestPaths(scanRootDir)
   if (manifestEntries.length === 0) {
     errors.push("No per-item *.manifest.json files found under registry/")
   }
@@ -1064,7 +1022,7 @@ export function runRegistryInvariants() {
   const loadedManifestEntries = []
   const loadedManifestByRelPath = new Map()
   for (const { category, fullPath } of manifestEntries) {
-    const relManifest = toPosixPath(path.relative(rootDir, fullPath))
+    const relManifest = toPosixPath(path.relative(scanRootDir, fullPath))
     const item = JSON.parse(fs.readFileSync(fullPath, "utf8"))
     loadedManifestEntries.push({
       category,
@@ -1080,10 +1038,10 @@ export function runRegistryInvariants() {
   )
 
   const registryFiles = walkFiles(registryDir)
-  const rscSourceEntries = []
+  const inspectedRegistryFiles = []
   const specifiersByRelPath = new Map()
   for (const filePath of registryFiles) {
-    const relPath = toPosixPath(path.relative(rootDir, filePath))
+    const relPath = toPosixPath(path.relative(scanRootDir, filePath))
     const baseName = path.basename(filePath)
 
     if (relPath.startsWith("registry/base/")) {
@@ -1104,11 +1062,12 @@ export function runRegistryInvariants() {
       }
 
       const content = fs.readFileSync(filePath, "utf8")
-      const ctx = createSourceInspectionContext(content, relPath)
-      rscSourceEntries.push(ctx)
-      const specifiers = ctx.sites.map((site) => site.specifier)
-      specifiersByRelPath.set(relPath, specifiers)
-      for (const spec of specifiers) {
+      const inspected = inspectRegistrySourceFile(content, relPath, {
+        barIndicatorFiles,
+      })
+      inspectedRegistryFiles.push(inspected)
+      specifiersByRelPath.set(relPath, inspected.specifiers)
+      for (const spec of inspected.specifiers) {
         const importError = validateImportSpecifier(spec, relPath)
         if (importError !== null) {
           errors.push(importError)
@@ -1123,42 +1082,22 @@ export function runRegistryInvariants() {
         }
       }
 
-      errors.push(
-        ...validateDateTimePurity(ctx),
-        ...validateTemporalImports(ctx),
-        ...validateCoreTargetAgnosticPurity(ctx),
-        ...validateStockFirstZeroRestyle(ctx),
-        ...validateNoBaseUiDataSelectedVariant(ctx),
-        ...validateNoOverlayShellDataSlotOverride(ctx),
-        ...validateVerticalSeparatorAlignment(ctx),
-        ...validateOverflowClearance(ctx),
-        ...validateBarAndIndicatorCssInvariants(ctx, { barIndicatorFiles }),
-        ...validateNoStaticJsxInspection(ctx),
-        ...validatePickerZoneNoInsetOverride(ctx),
-        ...validateNoDirectMatchMedia(ctx),
-        ...validateNoAsNever(ctx),
-        ...validateNoTestId(ctx),
-        ...validateNoMergePropsUndefinedKeys(ctx),
-      )
+      errors.push(...inspected.errors)
     }
   }
 
   errors.push(
-    ...validateRscBoundaryPurity(rscSourceEntries, { stockClientAliases }),
+    ...validateRscBoundaryPurity(inspectedRegistryFiles, {
+      stockClientAliases,
+    }),
   )
 
-  const indexCssPath = path.join(rootDir, "src", "index.css")
+  const indexCssPath = path.join(scanRootDir, "src", "index.css")
   const indexCssSource = fs.existsSync(indexCssPath)
     ? fs.readFileSync(indexCssPath, "utf8")
     : undefined
 
   for (const { relPath: relManifest, item } of loadedManifestEntries) {
-    if (item.type === "registry:example") {
-      errors.push(
-        `Manifest "${item.name}" uses forbidden type "registry:example" (use "registry:component"): ${relManifest}`,
-      )
-    }
-
     errors.push(...validateManifestItemMetadata(item, relManifest))
     errors.push(...validateCoreManifestPurity(item, relManifest))
 
@@ -1172,18 +1111,8 @@ export function runRegistryInvariants() {
       }
     }
 
-    for (const regDep of item.registryDependencies ?? []) {
-      const regDepError = validateManifestRegistryDependency(
-        regDep,
-        relManifest,
-      )
-      if (regDepError !== null) {
-        errors.push(regDepError)
-      }
-    }
-
     for (const file of item.files ?? []) {
-      const targetFullPath = path.join(rootDir, file.path)
+      const targetFullPath = path.join(scanRootDir, file.path)
       if (!fs.existsSync(targetFullPath)) {
         errors.push(
           `Manifest ${relManifest} references missing file: ${file.path}`,
@@ -1232,14 +1161,14 @@ export function runRegistryInvariants() {
     }),
   )
 
-  const sources = { rootDir, specifiersByRelPath }
+  const sources = { rootDir: scanRootDir, specifiersByRelPath }
   errors.push(...validateCrossTargetIsolation(loadedManifestEntries, sources))
 
   errors.push(
     ...validateManifestFilesCoverage(
       loadedManifestEntries,
       registryFiles,
-      rootDir,
+      scanRootDir,
     ),
   )
   errors.push(...validateManifestDepSpecifierConsistency(loadedManifestEntries))
@@ -1254,12 +1183,15 @@ export function runRegistryInvariants() {
   }
 
   const assembledRegistry = assembleRegistryObject({
+    rootDir: scanRootDir,
     manifestEntries: loadedManifestEntries,
   })
   const itemByName = new Map(
     assembledRegistry.items.map((item) => [item.name, item]),
   )
-  errors.push(...validateWorkspaceConsumers(rootDir, assembledRegistry.items))
+  errors.push(
+    ...validateWorkspaceConsumers(scanRootDir, assembledRegistry.items),
+  )
 
   errors.push(
     ...validateManifestDependencySync(assembledRegistry.items, {
@@ -1270,11 +1202,13 @@ export function runRegistryInvariants() {
   errors.push(
     ...validateCapabilityIsolation(itemByName, {
       ...sources,
-      strictRuleKeys: true,
+      strictRuleKeys,
     }),
   )
 
-  errors.push(...validateRegistryJsonFreshness(rootDir, { assembledRegistry }))
+  errors.push(
+    ...validateRegistryJsonFreshness(scanRootDir, { assembledRegistry }),
+  )
 
   return {
     errors,

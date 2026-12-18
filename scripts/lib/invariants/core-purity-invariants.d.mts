@@ -1,12 +1,5 @@
-import type ts from "typescript"
-
-import type { SourceInspectionContext } from "./governance-invariants.mjs"
-import type { RegistrySources } from "./registry-scan.mjs"
-
-export declare const CORE_FORBIDDEN_STYLE_ALIASES: readonly string[]
-export declare const CORE_ALWAYS_FORBIDDEN_PACKAGES: readonly string[]
-export declare const CORE_FORBIDDEN_ROOT_BARRELS: ReadonlySet<string>
-export declare const CORE_STYLESHEET_IMPORT_RE: RegExp
+import type { RegistrySources } from "../registry-scan.mjs"
+import type { SourceInspectionContext } from "./source-context.mjs"
 
 export interface CoreIsolationManifestEntry {
   readonly relPath: string
@@ -26,13 +19,8 @@ export interface CoreIsolationManifestEntry {
   }
 }
 
-export declare function validateCoreTargetAgnosticPurity(
-  context: SourceInspectionContext,
-): string[]
-export declare function validateCoreTargetAgnosticPurity(
-  source: string,
-  relPath: string,
-  parsedSourceFile?: ts.SourceFile,
+export declare function checkCoreTargetAgnosticPurity(
+  ctx: SourceInspectionContext,
 ): string[]
 
 export declare function validateCoreManifestPurity(

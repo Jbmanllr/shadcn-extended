@@ -4,18 +4,18 @@ import path from "node:path"
 import { describe, expect, it, vi } from "vitest"
 
 import {
+  createMinimalCheckout,
   loadOverlayManifests,
+  syncTempCheckoutRegistry,
   withTempDir,
+  writeFixtureFile,
 } from "../../../setup/registry-test-helpers"
 import {
   assembleRegistryObject,
   discoverManifestPaths,
 } from "../../../../scripts/build-registry.mjs"
 import {
-  collectFoundationUiNames,
-  discoverWorkspacePackageJsonPaths,
   runRegistryInvariants,
-  validateLayerImport,
   validateManifestDependencySync,
   validateManifestFilesCoverage,
 } from "../../../../scripts/check-registry-invariants.mjs"
@@ -24,13 +24,16 @@ import {
   stageWorkspaceFreeRootTree,
 } from "../../../../scripts/deslop-please.mjs"
 import { validateCapabilityIsolation } from "../../../../scripts/lib/capability-isolation.mjs"
-import { validateCrossTargetIsolation } from "../../../../scripts/lib/core-purity-invariants.mjs"
+import { validateCrossTargetIsolation } from "../../../../scripts/lib/invariants/core-purity-invariants.mjs"
+import { validateManifestDepSpecifierConsistency } from "../../../../scripts/lib/invariants/governance-invariants.mjs"
 import {
   validateManifestCssMirrorSync,
-  validateManifestDepSpecifierConsistency,
   validateSplitSurfaceCssGovernance,
-  validateTemporalImports,
-} from "../../../../scripts/lib/governance-invariants.mjs"
+} from "../../../../scripts/lib/invariants/manifest-css-governance.mjs"
+import {
+  inspectPlaygroundSourceFile,
+  inspectRegistrySourceFile,
+} from "../../../../scripts/lib/invariants/source-inspection.mjs"
 import {
   parseWithParents,
   resolveTransitiveRegistryGraph,
@@ -309,19 +312,22 @@ describe("Gate 5 — [temporal-imports] & [manifest-dep-specifier-consistency]",
   it("restricts the Adobe UI exception to temporal pickers and rejects retired imports", () => {
     const source = 'import { TimeField } from "react-aria-components/TimeField"'
     expect(
-      validateTemporalImports(
+      inspectRegistrySourceFile(
         source,
         "registry/shadcn/ui/pickers/time/time-field.tsx",
-      ),
+      ).errors,
     ).toEqual([])
     expect(
-      validateTemporalImports(
+      inspectRegistrySourceFile(
         source,
         "registry/shadcn/ui/controls/checkbox.tsx",
-      ),
+      ).errors,
     ).toHaveLength(1)
     expect(
-      validateTemporalImports(source, "registry/core/lib/runtime/test.ts"),
+      inspectRegistrySourceFile(
+        source,
+        "registry/core/lib/runtime/test.ts",
+      ).errors.filter((e) => e.includes("[temporal-imports]")),
     ).toHaveLength(1)
     for (const specifier of [
       "@shadcn-extended/time",
@@ -329,10 +335,10 @@ describe("Gate 5 — [temporal-imports] & [manifest-dep-specifier-consistency]",
       "../../../packages/time/src/dst",
     ]) {
       expect(
-        validateTemporalImports(
+        inspectPlaygroundSourceFile(
           `export * from "${specifier}"`,
           "tests/unit/registry/test.ts",
-        ),
+        ).errors,
       ).toHaveLength(1)
     }
   })
@@ -564,39 +570,79 @@ describe("scripts/deslop-please.mjs — workspace-free staging and cleanup", () 
 
 describe("Gate 9 — Recursive foundation discovery & single-pass invariant scan caches", () => {
   it("discovers nested foundation UI sub-family files recursively for layer validation", () => {
-    const tmpRoot = fs.mkdtempSync(
-      path.join(os.tmpdir(), "shadcn-foundation-walk-"),
-    )
-    try {
-      const foundationDir = path.join(tmpRoot, "ui", "foundation")
-      const nestedDir = path.join(foundationDir, "overlay")
-      fs.mkdirSync(nestedDir, { recursive: true })
-      fs.writeFileSync(
-        path.join(foundationDir, "responsive-overlay.tsx"),
-        "export const A = 1\n",
+    withTempDir("shadcn-foundation-walk-", (tmpRoot) => {
+      createMinimalCheckout(tmpRoot)
+      writeFixtureFile(
+        tmpRoot,
+        "registry/shadcn/ui/foundation/responsive-overlay.tsx",
+        'import { B } from "@/components/ui/shadcn-extended/overlay-shell"\nexport const A = B\n',
       )
-      fs.writeFileSync(
-        path.join(foundationDir, "responsive-overlay.manifest.json"),
-        "{}\n",
-      )
-      fs.writeFileSync(
-        path.join(nestedDir, "overlay-shell.tsx"),
+      writeFixtureFile(
+        tmpRoot,
+        "registry/shadcn/ui/foundation/overlay/overlay-shell.tsx",
         "export const B = 2\n",
       )
-      fs.writeFileSync(path.join(nestedDir, "README.md"), "# docs\n")
+      writeFixtureFile(
+        tmpRoot,
+        "registry/shadcn/ui/foundation/overlay/README.md",
+        "# docs\n",
+      )
+      writeFixtureFile(
+        tmpRoot,
+        "registry/shadcn/ui/foundation/responsive-overlay.manifest.json",
+        `${JSON.stringify(
+          {
+            name: "responsive-overlay",
+            type: "registry:ui",
+            title: "Responsive Overlay",
+            description: "Foundation overlay helper.",
+            files: [
+              {
+                path: "registry/shadcn/ui/foundation/responsive-overlay.tsx",
+                type: "registry:ui",
+                target: "@ui/shadcn-extended/responsive-overlay.tsx",
+              },
+              {
+                path: "registry/shadcn/ui/foundation/overlay/overlay-shell.tsx",
+                type: "registry:ui",
+                target: "@ui/shadcn-extended/overlay-shell.tsx",
+              },
+            ],
+            categories: ["overlays"],
+            docs: "Requires a shadcn/ui Base UI project (`base-*` style).",
+            meta: { base: "base", tier: 1 },
+          },
+          null,
+          2,
+        )}\n`,
+      )
+      syncTempCheckoutRegistry(tmpRoot)
 
-      const names = collectFoundationUiNames(foundationDir)
-      expect([...names].sort()).toEqual(["overlay-shell", "responsive-overlay"])
+      const okResult = runRegistryInvariants({
+        rootDir: tmpRoot,
+        strictRuleKeys: false,
+      })
+      expect(okResult.errors).toEqual([])
+      expect(okResult.manifestCount).toBe(4)
+
+      // Importing a non-foundation UI item from foundation must fail layer validation
+      writeFixtureFile(
+        tmpRoot,
+        "registry/shadcn/ui/foundation/responsive-overlay.tsx",
+        'import { AlertDrawer } from "@/components/ui/shadcn-extended/alert-drawer"\nexport { AlertDrawer }\n',
+      )
+      const badResult = runRegistryInvariants({
+        rootDir: tmpRoot,
+        strictRuleKeys: false,
+      })
       expect(
-        validateLayerImport(
-          "registry/shadcn/ui/foundation/responsive-overlay.tsx",
-          "@/components/ui/shadcn-extended/overlay-shell",
-          { foundationUiNames: names },
+        badResult.errors.some(
+          (e) =>
+            e.includes("Layer violation: foundation UI") &&
+            e.includes("alert-drawer"),
         ),
-      ).toBeNull()
-    } finally {
-      fs.rmSync(tmpRoot, { recursive: true, force: true })
-    }
+      ).toBe(true)
+    })
   })
 
   it(
@@ -604,7 +650,6 @@ describe("Gate 9 — Recursive foundation discovery & single-pass invariant scan
     { timeout: 30_000 },
     () => {
       const manifestEntries = discoverManifestPaths()
-      const workspacePkgPaths = discoverWorkspacePackageJsonPaths(ROOT_DIR)
       const registrySourcePaths = walkFiles(
         path.join(ROOT_DIR, "registry"),
       ).filter((p) => SOURCE_EXTENSIONS_RE.test(path.basename(p)))
@@ -618,8 +663,13 @@ describe("Gate 9 — Recursive foundation discovery & single-pass invariant scan
 
         const manifestReadCounts = new Map<string, number>()
         const sourceReadCounts = new Map<string, number>()
+        const pkgReadCounts = new Map<string, number>()
         for (const [rawPath] of readSpy.mock.calls) {
           const rel = toPosixPath(path.relative(ROOT_DIR, String(rawPath)))
+          if (path.basename(rel) === "package.json") {
+            pkgReadCounts.set(rel, (pkgReadCounts.get(rel) ?? 0) + 1)
+            continue
+          }
           if (!rel.startsWith("registry/")) {
             continue
           }
@@ -629,6 +679,11 @@ describe("Gate 9 — Recursive foundation discovery & single-pass invariant scan
             sourceReadCounts.set(rel, (sourceReadCounts.get(rel) ?? 0) + 1)
           }
         }
+
+        expect(pkgReadCounts.size).toBeGreaterThanOrEqual(2)
+        expect(
+          [...pkgReadCounts.entries()].filter(([, count]) => count !== 1),
+        ).toEqual([])
 
         expect(manifestReadCounts.size).toBe(manifestEntries.length)
         expect(
@@ -642,7 +697,7 @@ describe("Gate 9 — Recursive foundation discovery & single-pass invariant scan
 
         // Single JSON.parse per workspace package.json + single JSON.parse per manifest
         expect(jsonParseSpy).toHaveBeenCalledTimes(
-          workspacePkgPaths.length + manifestEntries.length,
+          pkgReadCounts.size + manifestEntries.length,
         )
       } finally {
         readSpy.mockRestore()

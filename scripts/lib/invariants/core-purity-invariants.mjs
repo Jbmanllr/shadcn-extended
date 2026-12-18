@@ -1,20 +1,8 @@
 import ts from "typescript"
 
 import {
-  getLineNumber,
-  resolveLexicalBindings,
-  resolveLexicalReference,
-  stringChunkContext,
-} from "./ast-inspector.mjs"
-import { ICON_LIBRARY_PACKAGES } from "./capability-isolation.mjs"
-import {
-  getContextRelPosix,
-  resolveSourceInspectionContext,
-} from "./governance-invariants.mjs"
-import {
-  FORBIDDEN_PACKAGES,
+  classifyRegistryDependency,
   getRegistryLayerRoot,
-  INTERNAL_GITHUB_PREFIX,
   isPackageMatch,
   readRegistryFileSpecifiers,
   registryPathToConsumerAlias,
@@ -23,32 +11,19 @@ import {
   stripSourceExtension,
   toPosixPath,
   unwrapTypeExpressions,
-} from "./registry-scan.mjs"
-
-const CORE_STYLE_HELPER_PACKAGES = Object.freeze([
-  "cn",
-  "clsx",
-  "tailwind-merge",
-  "class-variance-authority",
-  "tailwindcss",
-  "tw-animate-css",
-])
-
-export const CORE_FORBIDDEN_STYLE_ALIASES = Object.freeze(["@/lib/utils"])
-
-export const CORE_ALWAYS_FORBIDDEN_PACKAGES = Object.freeze([
-  "react-aria-components",
-  ...CORE_STYLE_HELPER_PACKAGES,
-  ...ICON_LIBRARY_PACKAGES,
-  ...FORBIDDEN_PACKAGES,
-])
-
-export const CORE_FORBIDDEN_ROOT_BARRELS = Object.freeze(
-  new Set(["@base-ui/react", "date-fns"]),
-)
-
-export const CORE_STYLESHEET_IMPORT_RE =
-  /\.(?:css|scss|sass|less|styl)(?:\?.*)?$/i
+} from "../registry-scan.mjs"
+import {
+  getLineNumber,
+  resolveLexicalBindings,
+  resolveLexicalReference,
+  stringChunkContext,
+} from "./ast-inspector.mjs"
+import {
+  CORE_ALWAYS_FORBIDDEN_PACKAGES,
+  CORE_FORBIDDEN_ROOT_BARRELS,
+  CORE_FORBIDDEN_STYLE_ALIASES,
+  CORE_STYLESHEET_IMPORT_RE,
+} from "./core-purity-policy.mjs"
 
 // Variant-colon matcher requires a utility token immediately after `:` so CSS
 // media queries like `(hover: hover)` and `(any-hover: hover)` never trigger.
@@ -258,12 +233,8 @@ function isStitchTokenName(name) {
   return name === "--spacing" || STITCH_FORBIDDEN_PREFIX_RE.test(name)
 }
 
-export function validateCoreTargetAgnosticPurity(
-  sourceOrContext,
-  relPath,
-  parsedSourceFile,
-) {
-  const relPosix = getContextRelPosix(sourceOrContext, relPath)
+export function checkCoreTargetAgnosticPurity(ctx) {
+  const { relPosix } = ctx
   const coreKind = getCoreModuleKind(relPosix)
   if (coreKind === null) {
     return []
@@ -287,11 +258,6 @@ export function validateCoreTargetAgnosticPurity(
     )
   }
 
-  const ctx = resolveSourceInspectionContext(
-    sourceOrContext,
-    relPosix,
-    parsedSourceFile,
-  )
   const { sourceFile, moduleLiterals } = ctx
   const reportedStitchChunks = new Set()
   const orderedErrors = []
@@ -508,12 +474,12 @@ export function validateCrossTargetIsolation(
     }
 
     for (const regDep of item.registryDependencies ?? []) {
-      if (typeof regDep !== "string") {
+      const classified = classifyRegistryDependency(regDep)
+      if (classified.kind === "invalid") {
         continue
       }
-      if (regDep.startsWith(INTERNAL_GITHUB_PREFIX)) {
-        const depName = regDep.slice(INTERNAL_GITHUB_PREFIX.length)
-        const depLayer = ownerLayerByItemName.get(depName)
+      if (classified.kind === "github" && regDep === classified.raw) {
+        const depLayer = ownerLayerByItemName.get(classified.rawName)
         if (depLayer === undefined) {
           continue
         }
@@ -530,10 +496,7 @@ export function validateCrossTargetIsolation(
             `[core-purity-c3] Cross-target isolation violation: "${manifestLayer}" manifest "${item.name}" (${relPosix}) must not depend on "${depLayer}" target item "${regDep}".`,
           )
         }
-      } else if (
-        regDep.startsWith("http://") ||
-        regDep.startsWith("https://")
-      ) {
+      } else if (classified.kind === "url") {
         errors.push(
           `[core-purity-c3] Manifest "${item.name}" (${relPosix}) must not declare external URL registryDependency "${regDep}".`,
         )

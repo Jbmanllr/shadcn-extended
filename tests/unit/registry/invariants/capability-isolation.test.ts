@@ -294,18 +294,8 @@ describe(
         ),
       ).toEqual(["react"])
 
-      expect(INTERNAL_UI_ITEMS.has("nav-indicator-classes")).toBe(true)
-
-      const indicatorClassesGraph = resolveTransitiveRegistryGraph(
-        "nav-indicator-classes",
-        itemsByName,
-        ROOT_DIR,
-      )
-      expect(indicatorClassesGraph.found).toBe(true)
-      expect(Array.from(indicatorClassesGraph.registryDependencies)).toEqual([])
-      expect(Array.from(indicatorClassesGraph.transitiveDependencies)).toEqual(
-        [],
-      )
+      expect(INTERNAL_UI_ITEMS.has("nav-indicator-classes")).toBe(false)
+      expect(itemsByName.has("nav-indicator-classes")).toBe(false)
 
       const navListGraph = resolveTransitiveRegistryGraph(
         "nav-list",
@@ -461,16 +451,6 @@ describe(
           files: [],
         },
         {
-          name: "nav-indicator-classes",
-          type: "registry:ui",
-          dependencies: ["react", "cn", "@base-ui/react"],
-          registryDependencies: [
-            "Jbmanllr/shadcn-extended/use-nav-indicator",
-            "Jbmanllr/shadcn-extended/navbar",
-          ],
-          files: [],
-        },
-        {
           name: "sample-ui",
           type: "registry:ui",
           dependencies: [],
@@ -499,11 +479,6 @@ describe(
         ["use-nav-indicator", "@base-ui/react"],
         ["use-nav-indicator", "cn"],
         ["use-nav-indicator", "motion"],
-        ["nav-indicator-classes", "use-nav-indicator"],
-        ["nav-indicator-classes", "navbar"],
-        ["nav-indicator-classes", "react"],
-        ["nav-indicator-classes", "cn"],
-        ["nav-indicator-classes", "@base-ui/react"],
         ["nav-list", "lucide-react"],
         ["nav-list", "sheet"],
         ["nav-list", "sheet-surface"],
@@ -580,7 +555,6 @@ describe(
         "use-scroll-state",
         "bar-retraction-lock-context",
         "use-nav-indicator",
-        "nav-indicator-classes",
       ]) {
         expect(actionBarGraph.registryDependencies.has(forbidden)).toBe(false)
       }
@@ -631,7 +605,6 @@ describe(
             "Jbmanllr/shadcn-extended/use-scroll-state",
             "Jbmanllr/shadcn-extended/bar-retraction-lock-context",
             "Jbmanllr/shadcn-extended/use-nav-indicator",
-            "Jbmanllr/shadcn-extended/nav-indicator-classes",
           ],
           files: [],
         },
@@ -662,7 +635,6 @@ describe(
         ["action-bar", "use-scroll-state"],
         ["action-bar", "bar-retraction-lock-context"],
         ["action-bar", "use-nav-indicator"],
-        ["action-bar", "nav-indicator-classes"],
         ["action-bar", "lucide-react"],
         ["action-bar", "class-variance-authority"],
       ] as const) {
@@ -683,7 +655,27 @@ describe(
       expect(navbarGraph.found).toBe(true)
       expect(
         navbarGraph.registryDependencies.has("nav-indicator-classes"),
-      ).toBe(true)
+      ).toBe(false)
+      const navbarFiles = itemsByName.get("navbar")?.files
+      const navbarFilePaths = Array.isArray(navbarFiles)
+        ? navbarFiles.flatMap((file) =>
+            typeof file === "object" &&
+            file !== null &&
+            "path" in file &&
+            typeof file.path === "string"
+              ? [file.path]
+              : [],
+          )
+        : []
+      expect(navbarFilePaths).toContain(
+        "registry/core/hooks/navigation/use-bar-disclosure.ts",
+      )
+      expect(navbarFilePaths).not.toContain(
+        "registry/core/lib/navigation/bar-runtime-dom.ts",
+      )
+      expect(navbarFilePaths).toContain(
+        "registry/shadcn/ui/navigation/navbar/navbar-parts.tsx",
+      )
       for (const forbidden of [
         "drawer",
         "sheet",
@@ -746,7 +738,6 @@ describe(
       for (const tier1Key of [
         "runtime-primitives",
         "dom-utils",
-        "roving-core",
         "input-capability-context",
         "media-query-store",
         "react-utils",
@@ -799,6 +790,7 @@ describe(
       expect(ALL_CAPABILITY_ISOLATION_RULES).not.toHaveProperty(
         "date-time-picker-base",
       )
+      expect(ALL_CAPABILITY_ISOLATION_RULES).not.toHaveProperty("roving-core")
 
       expect(
         ALL_CAPABILITY_ISOLATION_RULES["scroll-progress"]
@@ -829,12 +821,12 @@ describe(
         "drilldown",
         "dropdown-menu",
         "react-utils",
-        "roving-core",
         "separator",
         "use-drilldown",
       ]) {
         expect(menuListGraph.registryDependencies.has(required)).toBe(true)
       }
+      expect(menuListGraph.registryDependencies.has("roving-core")).toBe(false)
       for (const forbidden of [
         "sheet",
         "sheet-surface",
@@ -965,20 +957,9 @@ describe(
           registryDependencies: ["Jbmanllr/shadcn-extended/runtime-primitives"],
           files: [],
         },
-        {
-          name: "roving-core",
-          type: "registry:lib",
-          dependencies: ["react", "cn"],
-          registryDependencies: ["Jbmanllr/shadcn-extended/runtime-primitives"],
-          files: [],
-        },
       ]
 
-      for (const leafName of [
-        "runtime-primitives",
-        "dom-utils",
-        "roving-core",
-      ] as const) {
+      for (const leafName of ["runtime-primitives", "dom-utils"] as const) {
         const leafGraph = resolveTransitiveRegistryGraph(
           leafName,
           itemsByName,
@@ -1078,8 +1059,6 @@ describe(
         ["runtime-primitives", "responsive-config"],
         ["dom-utils", "react-dom"],
         ["dom-utils", "runtime-primitives"],
-        ["roving-core", "react"],
-        ["roving-core", "runtime-primitives"],
       ] as const) {
         expect(
           errors.some((e) => e.includes(itemName) && e.includes(forbidden)),

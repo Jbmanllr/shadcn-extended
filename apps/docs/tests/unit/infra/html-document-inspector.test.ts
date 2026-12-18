@@ -1,0 +1,163 @@
+import { describe, expect, it } from "vitest"
+
+import { inspectHtmlDocument } from "../../../scripts/lib/html-document-inspector.mjs"
+import { DEFAULT_ANTI_FOUC_SCRIPT } from "./audit-fixture-helpers"
+
+describe("inspectHtmlDocument (single-pass HTML inspector)", () => {
+  it("extracts head metadata, links, JSON-LD types, linked CSS, eager JS chunks, html attrs, and anti-FOUC ordering in one pass", () => {
+    const html = [
+      "<!doctype html>",
+      '<html lang="en" data-static-404="true">',
+      "<head>",
+      "  <title>  Edit a profile — shadcn-extended  </title>",
+      `  ${DEFAULT_ANTI_FOUC_SCRIPT}`,
+      '  <meta name="description" content="Adapts Dialog > Sheet > Drawer cleanly.">',
+      '  <meta name="robots" content="index, follow">',
+      '  <meta property="og:title" content="Edit a profile">',
+      '  <meta property="og:description" content="Responsive profile dialog">',
+      '  <meta property="og:image" content="https://shadcn-extended.dev/og/recipes/edit-profile.png">',
+      '  <meta property="og:image:width" content="1200">',
+      '  <link rel="canonical" href="https://shadcn-extended.dev/recipes/edit-profile">',
+      '  <link rel="alternate" type="application/rss+xml" href="https://shadcn-extended.dev/rss.xml">',
+      '  <link rel="alternate" type="text/markdown" href="https://shadcn-extended.dev/recipes/edit-profile.md">',
+      '  <link rel="stylesheet" href="/assets/app-abc.css">',
+      '  <link rel="modulepreload" href="/assets/shared-123.js">',
+      '  <link rel="modulepreload" href="/assets/shared-123.js">',
+      '  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle"}</script>',
+      '  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList"}</script>',
+      "</head>",
+      "<body>",
+      "  <main><svg><title>Body SVG Title</title></svg></main>",
+      '  <script type="module" src="/assets/entry-456.js"></script>',
+      '  <script type="module" src="https://cdn.example/external.js"></script>',
+      "</body>",
+      "</html>",
+    ].join("\n")
+
+    const result = inspectHtmlDocument(html)
+
+    expect(result.htmlAttrs).toEqual({
+      lang: "en",
+      "data-static-404": "true",
+    })
+    expect(result.head.title).toBe("Edit a profile — shadcn-extended")
+    expect(result.head.description).toBe(
+      "Adapts Dialog > Sheet > Drawer cleanly.",
+    )
+    expect(result.head.robots).toBe("index, follow")
+    expect(result.head.canonical).toBe(
+      "https://shadcn-extended.dev/recipes/edit-profile",
+    )
+    expect(result.head.markdownAlternate).toBe(
+      "https://shadcn-extended.dev/recipes/edit-profile.md",
+    )
+    expect(result.head.og).toEqual({
+      "og:title": "Edit a profile",
+      "og:description": "Responsive profile dialog",
+      "og:image": "https://shadcn-extended.dev/og/recipes/edit-profile.png",
+      "og:image:width": "1200",
+    })
+    expect([...result.jsonLdTypes]).toEqual(["TechArticle", "BreadcrumbList"])
+    expect([...result.linkedAssetStylesheets]).toEqual(["assets/app-abc.css"])
+    expect(result.eagerAssetScripts).toEqual(["shared-123.js", "entry-456.js"])
+    expect(result.antiFouc).toEqual({
+      present: true,
+      beforeStylesheets: true,
+    })
+  })
+
+  it("handles unquoted attributes, uppercase tags, comments, and style blocks without false positives", () => {
+    const html = [
+      "<!doctype html>",
+      "<html>",
+      "<HEAD>",
+      '  <!-- <link rel="stylesheet" href="/assets/commented.css"><meta name="robots" content="noindex"> -->',
+      '  <style>.x::before { content: "<link rel=stylesheet href=/assets/in-style.css>"; }</style>',
+      `  ${DEFAULT_ANTI_FOUC_SCRIPT}`,
+      "  <META NAME=ROBOTS CONTENT='index, follow'>",
+      "  <LINK REL=stylesheet HREF=/assets/app-unquoted.css crossorigin>",
+      "  <link rel=preload href=/assets/preloaded.css as=style>",
+      "  <link rel=stylesheet href=https://fonts.example/external.css>",
+      "</HEAD>",
+      "<body>",
+      '  <meta name="description" content="Body leak">',
+      '  <link rel="canonical" href="https://shadcn-extended.dev/body-leak">',
+      '  <script type="application/ld+json">{"@type":"BodySchema"}</script>',
+      '  <link rel="stylesheet" href="/assets/body-sheet.css">',
+      "</body>",
+      "</html>",
+    ].join("\n")
+
+    const result = inspectHtmlDocument(html)
+
+    expect(result.head.robots).toBe("index, follow")
+    expect(result.head.description).toBeNull()
+    expect(result.head.canonical).toBeNull()
+    expect([...result.jsonLdTypes]).toEqual([])
+    expect([...result.linkedAssetStylesheets]).toEqual([
+      "assets/app-unquoted.css",
+      "assets/body-sheet.css",
+    ])
+    expect(result.antiFouc).toEqual({
+      present: true,
+      beforeStylesheets: true,
+    })
+  })
+
+  it("detects anti-FOUC placement after stylesheets and rejects non-blocking or body-only boot scripts", () => {
+    const afterStylesheet = inspectHtmlDocument(
+      `<html><head><link rel="stylesheet" href="/assets/app.css">${DEFAULT_ANTI_FOUC_SCRIPT}</head><body></body></html>`,
+    )
+    expect(afterStylesheet.antiFouc).toEqual({
+      present: true,
+      beforeStylesheets: false,
+    })
+
+    const noStylesheets = inspectHtmlDocument(
+      `<html><head>${DEFAULT_ANTI_FOUC_SCRIPT}</head><body></body></html>`,
+    )
+    expect(noStylesheets.antiFouc).toEqual({
+      present: true,
+      beforeStylesheets: true,
+    })
+
+    for (const invalidScript of [
+      DEFAULT_ANTI_FOUC_SCRIPT.replace("<script>", "<script defer>"),
+      DEFAULT_ANTI_FOUC_SCRIPT.replace("<script>", "<script async>"),
+      DEFAULT_ANTI_FOUC_SCRIPT.replace("<script>", '<script type="module">'),
+      DEFAULT_ANTI_FOUC_SCRIPT.replace(
+        "<script>",
+        '<script src="/assets/boot.js">',
+      ),
+    ]) {
+      const inspected = inspectHtmlDocument(
+        `<html><head>${invalidScript}</head><body></body></html>`,
+      )
+      expect(inspected.antiFouc).toEqual({
+        present: false,
+        beforeStylesheets: false,
+      })
+    }
+
+    const bodyOnly = inspectHtmlDocument(
+      `<html><head></head><body>${DEFAULT_ANTI_FOUC_SCRIPT}</body></html>`,
+    )
+    expect(bodyOnly.antiFouc).toEqual({
+      present: false,
+      beforeStylesheets: false,
+    })
+  })
+
+  it("ignores malformed JSON-LD while preserving valid sibling JSON-LD blocks", () => {
+    const html = [
+      "<html><head>",
+      '<script type="application/ld+json">{broken json</script>',
+      '<script type="application/ld+json">{"@type": 123}</script>',
+      '<script type="application/ld+json">{"@context":"https://schema.org","@type":"CollectionPage"}</script>',
+      "</head><body></body></html>",
+    ].join("")
+
+    const result = inspectHtmlDocument(html)
+    expect([...result.jsonLdTypes]).toEqual(["CollectionPage"])
+  })
+})

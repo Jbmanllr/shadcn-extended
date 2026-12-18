@@ -15,7 +15,7 @@ import * as gridClipping from "@/components/ui/shadcn-extended/grid-clipping"
 import * as gridGeometry from "@/components/ui/shadcn-extended/grid-geometry"
 
 import { serializeManifestCssTree } from "../../../scripts/lib/css-syntax.mjs"
-import { validateNoStaticJsxInspection } from "../../../scripts/lib/governance-invariants.mjs"
+import { inspectRegistrySourceFile } from "../../../scripts/lib/invariants/source-inspection.mjs"
 import { ROOT_DIR } from "../../../scripts/lib/registry-scan.mjs"
 import { checkCssMirrors } from "./css-mirrors"
 import { inspectGridMarkup } from "./grid-markup"
@@ -750,7 +750,7 @@ describe("Grid clipping & segmentedGuides contracts", () => {
     for (const file of files) {
       const rel = `registry/shadcn/ui/layout/grid/${file}`
       const source = fs.readFileSync(path.join(GRID_DIR, file), "utf8")
-      expect(validateNoStaticJsxInspection(source, rel)).toEqual([])
+      expect(inspectRegistrySourceFile(source, rel).errors).toEqual([])
     }
 
     const manifest = JSON.parse(fs.readFileSync(GRID_MANIFEST_PATH, "utf8"))

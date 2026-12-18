@@ -3,6 +3,7 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import ts from "typescript"
 
+import { FORBIDDEN_PACKAGES } from "./invariants/core-purity-policy.mjs"
 import {
   classifyRegistryDependency,
   INTERNAL_GITHUB_PREFIX,
@@ -13,6 +14,7 @@ import {
 
 export {
   classifyRegistryDependency,
+  FORBIDDEN_PACKAGES,
   INTERNAL_GITHUB_PREFIX,
   normalizeRegistryDependencyName,
   resolvePublishedRegistryDependencyName,
@@ -31,14 +33,13 @@ export const REGISTRY_SHADCN_DIR = path.join(REGISTRY_DIR, "shadcn")
 export const ROOT_REGISTRY_PATH = path.join(ROOT_DIR, "registry.json")
 export const SHADCN_REGISTRY_SCHEMA =
   "https://ui.shadcn.com/schema/registry.json"
-export const SHADCN_REGISTRY_ITEM_SCHEMA =
+const SHADCN_REGISTRY_ITEM_SCHEMA =
   "https://ui.shadcn.com/schema/registry-item.json"
 
 export const ALLOWED_REACT_PACKAGES = Object.freeze(["react", "react-dom"])
 
 export const INTERNAL_UI_ITEMS = new Set([
   "calendar-adapter",
-  "nav-indicator-classes",
   "overflow-list",
   "temporal-picker",
   "temporal-segments",
@@ -62,15 +63,6 @@ export const BARREL_FILENAMES = new Set([
 ])
 
 export const SOURCE_EXTENSIONS_RE = /\.(ts|tsx|js|jsx|mts|mjs|cts|cjs)$/
-
-export const FORBIDDEN_PACKAGES = Object.freeze([
-  "@radix-ui/",
-  "vaul",
-  "motion/react",
-  "motion",
-  "framer-motion",
-  "cmdk",
-])
 
 function stripNpmVersion(dep) {
   if (dep.startsWith("@")) {
@@ -598,10 +590,7 @@ export function isShadcnRegistrySchema(parsed) {
   )
 }
 
-export function isBuiltRegistryItemObject(
-  parsed,
-  { requireSchema = false } = {},
-) {
+function isBuiltRegistryItemObject(parsed, { requireSchema = false } = {}) {
   if (
     !parsed ||
     typeof parsed !== "object" ||

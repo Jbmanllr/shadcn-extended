@@ -1,17 +1,11 @@
 "use client"
 
-import {
-  COMMAND_ITEMS,
-  type CommandActionItem,
-} from "./adaptive-builder-catalog"
-import { STUDIO_TIMES } from "./adaptive-builder-temporal"
-
-import type { ReactNode } from "react"
+import { useRef, type ReactNode } from "react"
 import { Tabs as TabsPrimitive } from "@base-ui/react/tabs"
-import { NavbarMiniPreview } from "./menus-nav/reading-navbar"
 import { cn } from "cn"
 import {
   ArchiveIcon,
+  CheckIcon,
   DownloadIcon,
   MousePointerIcon,
   ShieldAlertIcon,
@@ -19,6 +13,7 @@ import {
   SparklesIcon,
   Trash2Icon,
 } from "lucide-react"
+
 import {
   Accordion,
   AccordionContent,
@@ -27,7 +22,6 @@ import {
 } from "@/components/ui/accordion"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { ByInput } from "@/components/ui/shadcn-extended/by-input"
 import { Calendar } from "@/components/ui/calendar"
 import {
   Card,
@@ -45,6 +39,15 @@ import {
   ComboboxList,
 } from "@/components/ui/combobox"
 import {
+  Field,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
+import { ByInput } from "@/components/ui/shadcn-extended/by-input"
+import {
   CommandPanel,
   CommandPanelCollection,
   CommandPanelEmpty,
@@ -53,7 +56,6 @@ import {
   CommandPanelList,
 } from "@/components/ui/shadcn-extended/command-panel"
 import { DateField } from "@/components/ui/shadcn-extended/date-field"
-import { TimeField } from "@/components/ui/shadcn-extended/time-field"
 import {
   DatePicker,
   DatePickerCalendar,
@@ -70,8 +72,8 @@ import {
   DateTimePicker,
   DateTimePickerCalendar,
   DateTimePickerOccurrence,
-  DateTimePickerTimeField,
   DateTimePickerPanel,
+  DateTimePickerTimeField,
   DateTimePickerTimeSlots,
 } from "@/components/ui/shadcn-extended/date-time-picker"
 import {
@@ -89,72 +91,415 @@ import {
   FacetedFilterList,
   FacetedFilterSelectAll,
 } from "@/components/ui/shadcn-extended/faceted-filter"
-import { Field, FieldLabel } from "@/components/ui/field"
 import { MenuList } from "@/components/ui/shadcn-extended/menu-list"
 import { NavList } from "@/components/ui/shadcn-extended/nav-list"
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
-import { Switch } from "@/components/ui/switch"
-import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import {
+  ScrollProgress,
+  ScrollProgressBar,
+  ScrollProgressRing,
+  ScrollProgressSegments,
+  ScrollProgressValue,
+} from "@/components/ui/shadcn-extended/scroll-progress"
+import { TimeField } from "@/components/ui/shadcn-extended/time-field"
 import {
   TimePicker,
   TimePickerField,
   TimePickerPanel,
   TimePickerSlots,
 } from "@/components/ui/shadcn-extended/time-picker"
+import { TimeRangePicker } from "@/components/ui/shadcn-extended/time-range-picker"
+import { Switch } from "@/components/ui/switch"
 import {
-  TimeRangePicker,
-  TimeRangePickerField,
-  TimeRangePickerSlots,
-  TimeRangePickerPanel,
-} from "@/components/ui/shadcn-extended/time-range-picker"
-import type { UseStagedValueResult } from "@/hooks/use-staged-value"
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import type { EdgeDirection } from "@/lib/responsive-engine"
+
 import { calendarProps } from "../../recipes/examples/choose-date"
 import { surfaceClasses } from "../../recipes/surface-classes"
 import {
+  COMMAND_ITEMS,
+  type CommandActionItem,
+} from "./adaptive-builder-catalog"
+import {
   FRAMEWORK_OPTIONS,
   isPanel,
+  SAMPLE_PROJECTS,
   WORKSPACE_SECTIONS,
   type StudioPairPlan,
 } from "./adaptive-builder-model"
-
+import {
+  formatDateRangeShort,
+  formatDateShort,
+  formatDateTimeShort,
+  formatPickerDates,
+  formatTimeRangeShort,
+  formatTimeShort,
+  menuStatusLabel,
+  STUDIO_BREADCRUMB_ITEMS,
+  type StudioPayloadSession,
+} from "./adaptive-builder-session"
 import {
   FACET_ITEMS,
-  STUDIO_BREADCRUMB_ITEMS,
-  formatDateShort,
-  formatDateRangeShort,
-  formatPickerDates,
-  formatTimeShort,
-  formatTimeRangeShort,
-  formatDateTimeShort,
-  getStagedSummaryForContent,
-  ScrollProgressMiniPreview,
   SharedMenuItems,
   SharedNavItems,
-  StudioSelectableRows,
   StagedDraftBanner,
-  StudioFormBody,
-  StudioCollapsedBreadcrumbMenuList,
   StudioBreadcrumbTrailHost,
-  type PayloadContentId,
-  type StudioContentContext,
-} from "./adaptive-builder-payload-shared"
+  StudioCollapsedBreadcrumbMenuList,
+  StudioReadoutFrame,
+  StudioReadoutText,
+  StudioSelectableRows,
+  StudioTimeRangePanel,
+} from "./adaptive-builder-session-ui"
+import { STUDIO_TIMES } from "./adaptive-builder-temporal"
+import {
+  PREVIEW_CHAPTERS,
+  PreviewChapterCards,
+} from "./menus-nav/reading-chapters"
+import { NavbarMiniPreview } from "./menus-nav/reading-navbar"
 
-export * from "./adaptive-builder-payload-shared"
+function StudioFormBody({
+  session,
+}: {
+  readonly session: StudioPayloadSession
+}) {
+  return (
+    <form
+      data-adaptive-scroll="project"
+      className={surfaceClasses.projectForm}
+      id={session.projectFormId}
+      onSubmit={(event) => {
+        event.preventDefault()
+        session.patch((prev) => ({ savedCount: prev.savedCount + 1 }))
+      }}
+    >
+      <FieldGroup>
+        {(
+          [
+            [session.projectFormId + "-name", "Project name", "projectName"],
+            [session.projectFormId + "-role", "Owner role", "projectRole"],
+          ] as const
+        ).map(([id, label, key]) => (
+          <Field key={id}>
+            <FieldLabel htmlFor={id}>{label}</FieldLabel>
+            <Input
+              id={id}
+              name={key}
+              value={session.state[key]}
+              onChange={(event) => session.patch({ [key]: event.target.value })}
+            />
+          </Field>
+        ))}
+        <FieldDescription role="status">
+          {session.state.savedCount > 0
+            ? `Saved (${session.state.savedCount})`
+            : "Press Enter to save changes."}
+        </FieldDescription>
+      </FieldGroup>
+    </form>
+  )
+}
+
+function ScrollProgressMiniPreview({ edge }: { readonly edge: EdgeDirection }) {
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const isVertical = edge === "left" || edge === "right"
+  return (
+    <ScrollProgress container={scrollRef}>
+      <div className="flex w-full max-w-xl flex-col gap-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-medium text-muted-foreground">
+            Scroll container ({edge} edge)
+          </span>
+          <ScrollProgressRing size="sm" aria-label="Studio scroll ring">
+            <ScrollProgressValue />
+          </ScrollProgressRing>
+        </div>
+        <ScrollProgressSegments
+          segments={PREVIEW_CHAPTERS.length}
+          position="static"
+          size="sm"
+          aria-label="Studio chapter progress"
+        />
+        <div className="relative overflow-hidden rounded-xl border border-border bg-card">
+          {isVertical ? (
+            <ScrollProgressBar
+              edge={edge}
+              position="static"
+              size="sm"
+              aria-label="Studio vertical scroll progress"
+              className={cn(
+                "absolute inset-y-0 z-10",
+                edge === "left" ? "start-0" : "end-0",
+              )}
+            />
+          ) : null}
+          <div
+            ref={scrollRef}
+            role="region"
+            tabIndex={0}
+            aria-label="Scrollable studio reading preview"
+            className="relative h-48 overflow-y-auto"
+          >
+            {edge === "top" ? (
+              <ScrollProgressBar
+                edge="top"
+                position="sticky"
+                size="sm"
+                aria-label="Studio top scroll progress"
+              />
+            ) : null}
+            <PreviewChapterCards muted />
+            {edge === "bottom" ? (
+              <ScrollProgressBar
+                edge="bottom"
+                position="sticky"
+                size="sm"
+                aria-label="Studio bottom scroll progress"
+              />
+            ) : null}
+          </div>
+        </div>
+      </div>
+    </ScrollProgress>
+  )
+}
+
+function ProjectSummaryCard({
+  project,
+  badgeVariant,
+  description,
+  body,
+  action,
+}: {
+  readonly project: (typeof SAMPLE_PROJECTS)[number]
+  readonly badgeVariant: "default" | "secondary" | "outline"
+  readonly description: string
+  readonly body?: string | undefined
+  readonly action: ReactNode
+}) {
+  return (
+    <Card size="sm">
+      <CardHeader>
+        <div className="flex items-center justify-between gap-2">
+          <CardTitle>{project.name}</CardTitle>
+          <Badge variant={badgeVariant}>{project.status}</Badge>
+        </div>
+        <CardDescription>{description}</CardDescription>
+      </CardHeader>
+      {body !== undefined ? (
+        <CardContent>
+          <p className="text-xs text-muted-foreground">{body}</p>
+        </CardContent>
+      ) : null}
+      <CardFooter>
+        <div className="flex w-full items-center justify-between gap-2 text-xs text-muted-foreground">
+          <span>Updated {project.updated}</span>
+          {action}
+        </div>
+      </CardFooter>
+    </Card>
+  )
+}
+
+function StudioProjectView({
+  kind,
+  session,
+  isInline,
+}: {
+  readonly kind: "card-list" | "data-table" | "split-workbench"
+  readonly session: StudioPayloadSession
+  readonly isInline: boolean
+}) {
+  const selectProject = (id: string) => session.patch({ selectedProject: id })
+  const save = () => session.patch((p) => ({ savedCount: p.savedCount + 1 }))
+
+  if (kind === "card-list") {
+    return (
+      <div
+        className={cn("grid w-full gap-2.5", isInline ? "max-w-md" : "py-1")}
+      >
+        {SAMPLE_PROJECTS.map((project) => {
+          const selected = project.id === session.state.selectedProject
+          return (
+            <ProjectSummaryCard
+              key={project.id}
+              project={project}
+              badgeVariant={selected ? "default" : "secondary"}
+              description={project.owner}
+              action={
+                <Button
+                  size="xs"
+                  className={isInline ? undefined : "min-h-11"}
+                  variant={selected ? "secondary" : "ghost"}
+                  aria-label={
+                    (selected ? "Selected " : "Select ") + project.name
+                  }
+                  aria-pressed={selected}
+                  onClick={() => selectProject(project.id)}
+                >
+                  {selected ? "Selected" : "Select"}
+                </Button>
+              }
+            />
+          )
+        })}
+      </div>
+    )
+  }
+
+  if (kind === "data-table") {
+    const cellClassName = isInline
+      ? undefined
+      : "@max-[26rem]:whitespace-normal"
+    return (
+      <div className="flex w-full flex-col gap-2.5">
+        <div
+          className={
+            isInline
+              ? "w-full rounded-xl border border-border bg-card"
+              : "@container w-full"
+          }
+        >
+          <Table>
+            <TableHeader>
+              <TableRow>
+                {["Project", "Owner", "Status", "Updated"].map((heading) => (
+                  <TableHead className={cellClassName} key={heading}>
+                    {heading}
+                  </TableHead>
+                ))}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {SAMPLE_PROJECTS.map((project) => {
+                const selected = project.id === session.state.selectedProject
+                return (
+                  <TableRow
+                    key={project.id}
+                    data-state={selected ? "selected" : undefined}
+                  >
+                    <TableCell className={cellClassName}>
+                      <Button
+                        type="button"
+                        size="xs"
+                        className={
+                          isInline
+                            ? undefined
+                            : "min-h-11 @max-[26rem]:h-auto @max-[26rem]:whitespace-normal"
+                        }
+                        variant={selected ? "secondary" : "ghost"}
+                        aria-pressed={selected}
+                        onClick={() => selectProject(project.id)}
+                      >
+                        {selected ? (
+                          <CheckIcon
+                            aria-hidden="true"
+                            data-icon="inline-start"
+                          />
+                        ) : null}
+                        {project.name}
+                      </Button>
+                    </TableCell>
+                    <TableCell className={cellClassName}>
+                      {project.owner}
+                    </TableCell>
+                    <TableCell className={cellClassName}>
+                      <Badge variant="secondary">{project.status}</Badge>
+                    </TableCell>
+                    <TableCell className={cellClassName}>
+                      {project.updated}
+                    </TableCell>
+                  </TableRow>
+                )
+              })}
+            </TableBody>
+          </Table>
+        </div>
+      </div>
+    )
+  }
+
+  const active =
+    SAMPLE_PROJECTS.find((item) => item.id === session.state.selectedProject) ??
+    SAMPLE_PROJECTS[0]!
+  return (
+    <div className="@container flex w-full flex-col gap-2.5">
+      <div className="grid w-full grid-cols-1 gap-3 @min-[32rem]:grid-cols-12">
+        <div
+          className={cn(
+            "flex min-w-0 flex-col gap-1 @min-[32rem]:col-span-5",
+            isInline
+              ? "rounded-xl border border-border bg-card p-2"
+              : "@min-[32rem]:rounded-xl @min-[32rem]:border @min-[32rem]:border-border @min-[32rem]:bg-card @min-[32rem]:p-2",
+          )}
+        >
+          {SAMPLE_PROJECTS.map((project) => {
+            const selected = project.id === active.id
+            return (
+              <Button
+                key={project.id}
+                type="button"
+                size="sm"
+                variant={selected ? "secondary" : "ghost"}
+                aria-pressed={selected}
+                onClick={() => selectProject(project.id)}
+                className={cn(
+                  "w-full justify-between",
+                  !isInline && "min-h-11",
+                )}
+              >
+                <span className="truncate">{project.name}</span>
+                <Badge variant={selected ? "default" : "outline"}>
+                  {project.status}
+                </Badge>
+              </Button>
+            )
+          })}
+        </div>
+        <div className="@min-[32rem]:col-span-7">
+          <ProjectSummaryCard
+            project={active}
+            badgeVariant="outline"
+            description={`Owned by ${active.owner} · Updated ${active.updated}`}
+            body="Two-pane workbench sharing selected project across Card List and Data Table."
+            action={
+              <Button
+                size="xs"
+                variant="outline"
+                className={isInline ? undefined : "min-h-11"}
+                onClick={save}
+              >
+                {session.state.savedCount
+                  ? `Saved (${session.state.savedCount})`
+                  : "Save changes"}
+              </Button>
+            }
+          />
+        </div>
+      </div>
+    </div>
+  )
+}
 
 function StudioSectionsView({
   mode,
   orientation,
-  ctx,
+  session,
   isInline,
   inPanel,
 }: {
   readonly mode: "accordion" | "tabs"
   readonly orientation: "horizontal" | "vertical"
-  readonly ctx: StudioContentContext
+  readonly session: StudioPayloadSession
   readonly isInline: boolean
   readonly inPanel: boolean
 }) {
-  const { section } = ctx
+  const { section } = session
   const items = WORKSPACE_SECTIONS
   const advance = () =>
     section.setValue(
@@ -252,7 +597,11 @@ function StudioSectionsView({
   )
 }
 
-function StudioDrilldownStack({ ctx }: { readonly ctx: StudioContentContext }) {
+function StudioDrilldownStack({
+  session,
+}: {
+  readonly session: StudioPayloadSession
+}) {
   const toggleRow = (
     id: string,
     label: string,
@@ -262,15 +611,15 @@ function StudioDrilldownStack({ ctx }: { readonly ctx: StudioContentContext }) {
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
       <Switch
         id={id}
-        checked={ctx.state[key]}
-        onCheckedChange={(checked) => ctx.patch({ [key]: checked })}
+        checked={session.state[key]}
+        onCheckedChange={(checked) => session.patch({ [key]: checked })}
       />
     </Field>
   )
   return (
-    <Drilldown controller={ctx.drilldown}>
+    <Drilldown controller={session.drilldown}>
       <DrilldownView id="root">
-        <StudioFormBody ctx={ctx} />
+        <StudioFormBody session={session} />
         <div className="flex flex-col gap-1 border-t border-border pt-2">
           <DrilldownTrigger to="notifications">Notifications</DrilldownTrigger>
           <DrilldownTrigger to="security">Security</DrilldownTrigger>
@@ -342,21 +691,21 @@ function StudioDrilldownStack({ ctx }: { readonly ctx: StudioContentContext }) {
 }
 
 function StudioBulkActionButtons({
-  ctx,
+  session,
   closeAfterAction,
 }: {
-  readonly ctx: StudioContentContext
+  readonly session: StudioPayloadSession
   readonly closeAfterAction: boolean
 }) {
-  const disabled = ctx.state.selectedDocIds.length === 0
+  const disabled = session.state.selectedDocIds.length === 0
   const run = (label?: string) => {
-    ctx.patch((prev) => ({
+    session.patch((prev) => ({
       lastBulkAction: label
         ? `${label} (${prev.selectedDocIds.length})`
         : prev.lastBulkAction,
       selectedDocIds: [],
     }))
-    if (closeAfterAction) ctx.onCloseOverlay()
+    if (closeAfterAction) session.closeOverlay()
   }
   const actions = [
     ["Archive", "Archived", "outline", ArchiveIcon],
@@ -397,58 +746,23 @@ function StudioBulkActionButtons({
   )
 }
 
-function InlineMeta({
-  label,
-  value,
-  mono = false,
-}: {
-  readonly label: string
-  readonly value: string
-  readonly mono?: boolean
-}) {
-  return (
-    <p className={cn("text-xs text-muted-foreground", mono ? "font-mono" : "")}>
-      {label}: <span className="font-medium text-foreground">{value}</span>
-    </p>
-  )
-}
-
-function bindStaged<T>(
-  ctrl: UseStagedValueResult<T>,
-  hookStaged: boolean,
-  showDraft: boolean,
-): readonly [T, (next: T) => void] {
-  return [
-    hookStaged && showDraft ? ctrl.draft : ctrl.committed,
-    hookStaged ? (next) => ctrl.setDraft(next) : (next) => ctrl.commit(next),
-  ]
-}
-
-export function renderPayloadContentBody({
-  contentId,
-  plan,
-  stagedActive,
-  ctx,
-  presentation,
-}: {
-  readonly contentId: PayloadContentId
-  readonly plan: StudioPairPlan
-  readonly stagedActive: boolean
-  readonly ctx: StudioContentContext
-  readonly presentation: "overlay" | "inline"
-}): ReactNode {
+export function renderContentBody(
+  plan: StudioPairPlan,
+  stagedActive: boolean,
+  session: StudioPayloadSession,
+  presentation: "overlay" | "inline",
+): ReactNode {
   const { pair } = plan
+  const contentId = pair.content.id
   const isInline = presentation === "inline"
   const inPanel = isPanel(pair.container)
   const hookStaged = plan.stagedBinding === "hook" && stagedActive
-  const showDraft = ctx.syncOverlay || ctx.overlayOpen
-  const stagedSummary = hookStaged
-    ? getStagedSummaryForContent(contentId, ctx.staged)
-    : null
+  const stagedSummary = hookStaged ? session.getStagedSummary(contentId) : null
   const stagedBanner =
     stagedSummary !== null ? (
       <StagedDraftBanner summary={stagedSummary} />
     ) : null
+
   const frame = (
     inlineClassName: string,
     label: string,
@@ -456,19 +770,20 @@ export function renderPayloadContentBody({
     node: ReactNode,
     mono = false,
   ) => (
-    <div
+    <StudioReadoutFrame
+      label={label}
+      value={metaValue}
+      mono={mono}
+      showReadout={isInline}
+      banner={stagedBanner}
       className={cn(
-        "flex flex-col gap-2.5",
+        "gap-2.5",
         contentId === "faceted-filter" && "min-h-0",
         isInline ? inlineClassName : "py-1",
       )}
     >
-      {stagedBanner}
       {node}
-      {isInline ? (
-        <InlineMeta label={label} value={metaValue} mono={mono} />
-      ) : null}
-    </div>
+    </StudioReadoutFrame>
   )
 
   switch (contentId) {
@@ -487,7 +802,7 @@ export function renderPayloadContentBody({
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <StudioFormBody ctx={ctx} />
+            <StudioFormBody session={session} />
           </CardContent>
           <CardFooter>
             <div className="flex w-full items-center justify-end gap-2">
@@ -495,19 +810,19 @@ export function renderPayloadContentBody({
                 size="sm"
                 variant="outline"
                 onClick={() =>
-                  ctx.patch({ projectName: "shadcn-extended Studio" })
+                  session.patch({ projectName: "shadcn-extended Studio" })
                 }
               >
                 Reset
               </Button>
-              <Button size="sm" type="submit" form={ctx.projectFormId}>
+              <Button size="sm" type="submit" form={session.projectFormId}>
                 Save changes
               </Button>
             </div>
           </CardFooter>
         </Card>
       ) : (
-        <StudioFormBody ctx={ctx} />
+        <StudioFormBody session={session} />
       )
 
     case "drilldown":
@@ -520,11 +835,11 @@ export function renderPayloadContentBody({
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <StudioDrilldownStack ctx={ctx} />
+            <StudioDrilldownStack session={session} />
           </CardContent>
         </Card>
       ) : (
-        <StudioDrilldownStack ctx={ctx} />
+        <StudioDrilldownStack session={session} />
       )
 
     case "command-panel":
@@ -543,8 +858,7 @@ export function renderPayloadContentBody({
             }
           >
             <CommandPanel
-              value={ctx.syncOverlay ? ctx.commandQuery : undefined}
-              onValueChange={ctx.syncOverlay ? ctx.setCommandQuery : undefined}
+              {...session.queries.commandProps}
               items={COMMAND_ITEMS}
               itemToStringValue={(i) => i.label}
             >
@@ -560,7 +874,7 @@ export function renderPayloadContentBody({
                       key={item.value}
                       className="[content-visibility:visible]"
                       value={item}
-                      onClick={() => ctx.patch({ lastCommand: item.label })}
+                      onClick={() => session.patch({ lastCommand: item.label })}
                     >
                       <span>{item.label}</span>
                       <span className="ms-auto text-xs text-muted-foreground">
@@ -579,8 +893,11 @@ export function renderPayloadContentBody({
               </div>
             ) : null}
           </div>
-          {ctx.state.lastCommand !== null ? (
-            <InlineMeta label="Last command" value={ctx.state.lastCommand} />
+          {session.state.lastCommand !== null ? (
+            <StudioReadoutText
+              label="Last command"
+              value={session.state.lastCommand}
+            />
           ) : null}
         </div>
       )
@@ -595,7 +912,7 @@ export function renderPayloadContentBody({
                   aria-hidden="true"
                   className="size-4 text-destructive"
                 />
-                Delete &ldquo;{ctx.state.projectName}&rdquo;?
+                Delete &ldquo;{session.state.projectName}&rdquo;?
               </span>
             </CardTitle>
             <CardDescription>
@@ -605,15 +922,17 @@ export function renderPayloadContentBody({
           <CardFooter>
             <div className="flex w-full items-center justify-between gap-2">
               <span className="text-xs text-muted-foreground">
-                {ctx.state.confirmedCount > 0
-                  ? `Confirmed (${ctx.state.confirmedCount})`
+                {session.state.confirmedCount > 0
+                  ? `Confirmed (${session.state.confirmedCount})`
                   : "Inline destructive confirmation"}
               </span>
               <Button
                 size="sm"
                 variant="destructive"
                 onClick={() =>
-                  ctx.patch((p) => ({ confirmedCount: p.confirmedCount + 1 }))
+                  session.patch((p) => ({
+                    confirmedCount: p.confirmedCount + 1,
+                  }))
                 }
               >
                 Delete
@@ -626,37 +945,32 @@ export function renderPayloadContentBody({
           <p className="text-sm text-muted-foreground">
             This permanently removes{" "}
             <strong className="font-medium text-foreground">
-              {ctx.state.projectName}
+              {session.state.projectName}
             </strong>{" "}
             and all associated deployments.
           </p>
-          {ctx.state.confirmedCount > 0 ? (
+          {session.state.confirmedCount > 0 ? (
             <Badge variant="outline">
-              Confirmed {ctx.state.confirmedCount} time
-              {ctx.state.confirmedCount === 1 ? "" : "s"}
+              Confirmed {session.state.confirmedCount} time
+              {session.state.confirmedCount === 1 ? "" : "s"}
             </Badge>
           ) : null}
         </div>
       )
 
     case "faceted-filter": {
-      const [value, onChange] = bindStaged(
-        ctx.staged["faceted-filter"],
-        hookStaged,
-        showDraft,
-      )
+      const binding = session.bindStaged("faceted-filter", hookStaged)
       return frame(
         "w-full max-w-sm",
         "Active",
-        ctx.staged["faceted-filter"].committed.join(", ") || "None",
+        binding.committed.join(", ") || "None",
         <FacetedFilterInline
-          inputValue={ctx.syncOverlay ? ctx.facetQuery : undefined}
-          onInputValueChange={ctx.syncOverlay ? ctx.setFacetQuery : undefined}
+          {...session.queries.facetProps}
           title="Status"
           className={inPanel ? "min-h-60" : undefined}
           items={FACET_ITEMS}
-          value={value}
-          onValueChange={onChange}
+          value={binding.value}
+          onValueChange={binding.onChange}
         >
           <FacetedFilterInput
             data-adaptive-focus="status-search"
@@ -683,15 +997,11 @@ export function renderPayloadContentBody({
     }
 
     case "combobox": {
-      const [value, onChange] = bindStaged(
-        ctx.staged.framework,
-        hookStaged,
-        showDraft,
-      )
+      const binding = session.bindStaged("framework", hookStaged)
       return frame(
         "w-full max-w-xs",
         "Selected",
-        ctx.staged.framework.committed ?? "None",
+        binding.committed ?? "None",
         <div
           className={cn(
             "flex min-h-0 flex-col gap-2",
@@ -699,19 +1009,14 @@ export function renderPayloadContentBody({
           )}
         >
           <Combobox
-            inputValue={
-              ctx.syncOverlay ? (ctx.frameworkQuery ?? "") : undefined
-            }
-            onInputValueChange={
-              ctx.syncOverlay ? ctx.setFrameworkQuery : undefined
-            }
+            {...session.queries.inlineFrameworkProps}
             inline
             open
             items={FRAMEWORK_OPTIONS}
-            value={value}
+            value={binding.value}
             onValueChange={(next) => {
-              onChange(typeof next === "string" ? next : null)
-              if (!hookStaged && !isInline) ctx.onCloseOverlay()
+              binding.onChange(typeof next === "string" ? next : null)
+              if (!hookStaged && !isInline) session.closeOverlay()
             }}
           >
             <ComboboxInput
@@ -748,15 +1053,11 @@ export function renderPayloadContentBody({
     }
 
     case "select": {
-      const [activeValue, onChange] = bindStaged(
-        ctx.staged.framework,
-        hookStaged,
-        showDraft,
-      )
+      const binding = session.bindStaged("framework", hookStaged)
       return frame(
         "w-full max-w-xs",
         "Selected",
-        ctx.staged.framework.committed ?? "None",
+        binding.committed ?? "None",
         <div
           className={
             isInline
@@ -766,11 +1067,11 @@ export function renderPayloadContentBody({
         >
           <RadioGroup
             aria-label="Target framework"
-            value={activeValue ?? FRAMEWORK_OPTIONS[0]!}
+            value={binding.value ?? FRAMEWORK_OPTIONS[0]!}
             onValueChange={(next) => {
               if (typeof next !== "string") return
-              onChange(next)
-              if (!hookStaged && !isInline) ctx.onCloseOverlay()
+              binding.onChange(next)
+              if (!hookStaged && !isInline) session.closeOverlay()
             }}
           >
             {FRAMEWORK_OPTIONS.map((option) => (
@@ -792,22 +1093,14 @@ export function renderPayloadContentBody({
     case "calendar":
     case "calendar-range": {
       const isRange = contentId === "calendar-range"
-      const [singleDate, setSingleDate] = bindStaged(
-        ctx.staged.calendar,
-        hookStaged,
-        showDraft,
-      )
-      const [rangeDate, setRangeDate] = bindStaged(
-        ctx.staged["calendar-range"],
-        hookStaged,
-        showDraft,
-      )
+      const single = session.bindStaged("calendar", hookStaged)
+      const range = session.bindStaged("calendar-range", hookStaged)
       return frame(
         "items-center",
         "Selected",
         isRange
-          ? formatDateRangeShort(ctx.staged["calendar-range"].committed)
-          : formatDateShort(ctx.staged.calendar.committed),
+          ? formatDateRangeShort(range.committed)
+          : formatDateShort(single.committed),
         <div
           data-slot="card-content"
           className={cn(
@@ -818,22 +1111,26 @@ export function renderPayloadContentBody({
           {isRange ? (
             <Calendar
               {...calendarProps(inPanel)}
-              month={ctx.state.calendarMonth}
-              onMonthChange={(calendarMonth) => ctx.patch({ calendarMonth })}
+              month={session.state.calendarMonth}
+              onMonthChange={(calendarMonth) =>
+                session.patch({ calendarMonth })
+              }
               mode="range"
-              selected={rangeDate}
-              onSelect={setRangeDate}
+              selected={range.value}
+              onSelect={range.onChange}
             />
           ) : (
             <Calendar
               {...calendarProps(inPanel)}
-              month={ctx.state.calendarMonth}
-              onMonthChange={(calendarMonth) => ctx.patch({ calendarMonth })}
+              month={session.state.calendarMonth}
+              onMonthChange={(calendarMonth) =>
+                session.patch({ calendarMonth })
+              }
               mode="single"
-              selected={singleDate}
+              selected={single.value}
               onSelect={(next) => {
-                setSingleDate(next)
-                if (!hookStaged && !isInline) ctx.onCloseOverlay()
+                single.onChange(next)
+                if (!hookStaged && !isInline) session.closeOverlay()
               }}
             />
           )}
@@ -843,19 +1140,19 @@ export function renderPayloadContentBody({
 
     case "date-field":
     case "date-picker": {
-      const [value, onChange] = bindStaged(
-        ctx.staged["date-picker"],
-        hookStaged,
-        showDraft,
-      )
+      const binding = session.bindStaged("date-picker", hookStaged)
       return frame(
         "w-full max-w-sm items-center",
         "Committed",
-        ctx.staged["date-picker"].committed?.toString() ?? "None",
+        binding.committed?.toString() ?? "None",
         contentId === "date-field" ? (
-          <DateField aria-label="Date" value={value} onChange={onChange} />
+          <DateField
+            aria-label="Date"
+            value={binding.value}
+            onChange={binding.onChange}
+          />
         ) : (
-          <DatePicker value={value} onValueChange={onChange}>
+          <DatePicker value={binding.value} onValueChange={binding.onChange}>
             <DatePickerPanel>
               <DatePickerField aria-label="Date" />
               <DatePickerCalendar />
@@ -867,16 +1164,12 @@ export function renderPayloadContentBody({
     }
 
     case "date-range-picker": {
-      const [value, onChange] = bindStaged(
-        ctx.staged["date-range-picker"],
-        hookStaged,
-        showDraft,
-      )
+      const binding = session.bindStaged("date-range-picker", hookStaged)
       return frame(
         "w-full max-w-sm items-center",
         "Committed",
-        formatPickerDates(ctx.staged["date-range-picker"].committed),
-        <DateRangePicker value={value} onValueChange={onChange}>
+        formatPickerDates(binding.committed),
+        <DateRangePicker value={binding.value} onValueChange={binding.onChange}>
           <DateRangePickerPanel>
             <DateRangePickerField bound="start" aria-label="Check-in" />
             <DateRangePickerField bound="end" aria-label="Check-out" />
@@ -889,21 +1182,21 @@ export function renderPayloadContentBody({
 
     case "time-field":
     case "time-picker": {
-      const [value, onChange] = bindStaged(
-        ctx.staged["time-picker"],
-        hookStaged,
-        showDraft,
-      )
+      const binding = session.bindStaged("time-picker", hookStaged)
       return frame(
         "w-full max-w-sm items-center",
         "Committed",
-        formatTimeShort(ctx.staged["time-picker"].committed),
+        formatTimeShort(binding.committed),
         contentId === "time-field" ? (
-          <TimeField aria-label="Time" value={value} onChange={onChange} />
+          <TimeField
+            aria-label="Time"
+            value={binding.value}
+            onChange={binding.onChange}
+          />
         ) : (
           <TimePicker
-            value={value}
-            onValueChange={onChange}
+            value={binding.value}
+            onValueChange={binding.onChange}
             {...STUDIO_TIMES["time-picker"]}
           >
             <TimePickerPanel className={isInline ? "w-full" : undefined}>
@@ -920,48 +1213,31 @@ export function renderPayloadContentBody({
     }
 
     case "time-range-picker": {
-      const range = ctx.staged["time-range-picker"]
+      const range = session.bindStaged("time-range-picker", false)
       return frame(
         "w-full max-w-sm items-center",
         "Committed",
         formatTimeRangeShort(range.committed),
         <TimeRangePicker
           value={range.committed}
-          onValueChange={(next) => range.commit(next)}
+          onValueChange={range.onChange}
           {...STUDIO_TIMES["time-range-picker"]}
         >
-          <TimeRangePickerPanel className={isInline ? "w-full" : undefined}>
-            <TimeRangePickerField bound="start" aria-label="Start time" />
-            <TimeRangePickerSlots
-              bound="start"
-              aria-label="Start options"
-              className="max-h-36 grid-cols-3"
-            />
-            <TimeRangePickerField bound="end" aria-label="End time" />
-            <TimeRangePickerSlots
-              bound="end"
-              aria-label="End options"
-              className="max-h-36 grid-cols-3"
-            />
-          </TimeRangePickerPanel>
+          <StudioTimeRangePanel className={isInline ? "w-full" : undefined} />
         </TimeRangePicker>,
         true,
       )
     }
 
     case "date-time-picker": {
-      const [value, onChange] = bindStaged(
-        ctx.staged["date-time-picker"],
-        hookStaged,
-        showDraft,
-      )
+      const binding = session.bindStaged("date-time-picker", hookStaged)
       return frame(
         "w-full max-w-lg items-center",
         "Committed",
-        formatDateTimeShort(ctx.staged["date-time-picker"].committed),
+        formatDateTimeShort(binding.committed),
         <DateTimePicker
-          value={value}
-          onValueChange={onChange}
+          value={binding.value}
+          onValueChange={binding.onChange}
           {...STUDIO_TIMES["date-time-picker"]}
         >
           <DateTimePickerPanel className={isInline ? "w-full" : undefined}>
@@ -981,16 +1257,16 @@ export function renderPayloadContentBody({
       const list = isMenu ? (
         <MenuList
           subMode={pair.content.menuSubMode ?? "drilldown"}
-          onClose={isInline ? undefined : ctx.onCloseOverlay}
+          onClose={isInline ? undefined : session.closeOverlay}
         >
-          <SharedMenuItems ctx={ctx} />
+          <SharedMenuItems state={session.state} patch={session.patch} />
         </MenuList>
       ) : (
         <NavList
           mode={pair.content.navMode ?? "drilldown"}
-          onNavigate={isInline ? undefined : ctx.onCloseOverlay}
+          onNavigate={isInline ? undefined : session.closeOverlay}
         >
-          <SharedNavItems ctx={ctx} />
+          <SharedNavItems state={session.state} patch={session.patch} />
         </NavList>
       )
       return isInline ? (
@@ -1000,8 +1276,8 @@ export function renderPayloadContentBody({
           </div>
           <Badge variant="outline">
             {isMenu
-              ? `Last: ${ctx.state.lastMenuAction} · ${ctx.state.density}${ctx.state.showGrid ? " · grid" : ""}`
-              : `Active route: ${ctx.state.activeRoute}`}
+              ? menuStatusLabel(session.state)
+              : `Active route: ${session.state.activeRoute}`}
           </Badge>
         </div>
       ) : (
@@ -1011,33 +1287,36 @@ export function renderPayloadContentBody({
 
     case "breadcrumb":
       return isInline ? (
-        <StudioBreadcrumbTrailHost ctx={ctx} />
+        <StudioBreadcrumbTrailHost session={session} />
       ) : (
         <StudioCollapsedBreadcrumbMenuList
           collapsed={STUDIO_BREADCRUMB_ITEMS}
-          ctx={ctx}
+          session={session}
         />
       )
 
     case "bulk-actions":
       return isInline ? (
         <div className="flex w-full flex-col items-center gap-3">
-          <StudioSelectableRows ctx={ctx} />
+          <StudioSelectableRows state={session.state} patch={session.patch} />
           <div className="flex w-full max-w-md flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2">
             <span className="text-xs font-medium text-muted-foreground">
-              {ctx.state.selectedDocIds.length} selected
+              {session.state.selectedDocIds.length} selected
             </span>
-            <StudioBulkActionButtons ctx={ctx} closeAfterAction={false} />
+            <StudioBulkActionButtons
+              session={session}
+              closeAfterAction={false}
+            />
           </div>
         </div>
       ) : (
         <div className="@container flex flex-col gap-3 py-1">
           <p className="text-xs text-muted-foreground">
-            {ctx.state.selectedDocIds.length} document
-            {ctx.state.selectedDocIds.length === 1 ? "" : "s"} selected. Actions
-            sync with desktop ActionBar.
+            {session.state.selectedDocIds.length} document
+            {session.state.selectedDocIds.length === 1 ? "" : "s"} selected.
+            Actions sync with desktop ActionBar.
           </p>
-          <StudioBulkActionButtons ctx={ctx} closeAfterAction />
+          <StudioBulkActionButtons session={session} closeAfterAction />
         </div>
       )
 
@@ -1051,9 +1330,20 @@ export function renderPayloadContentBody({
               ? (pair.content.orientation ?? "horizontal")
               : "horizontal"
           }
-          ctx={ctx}
+          session={session}
           isInline={isInline}
           inPanel={inPanel}
+        />
+      )
+
+    case "card-list":
+    case "data-table":
+    case "split-workbench":
+      return (
+        <StudioProjectView
+          kind={contentId}
+          session={session}
+          isInline={isInline}
         />
       )
 
@@ -1108,7 +1398,9 @@ export function renderPayloadContentBody({
                   size="sm"
                   variant="outline"
                   onClick={() =>
-                    ctx.patch((p) => ({ byInputCount: p.byInputCount + 1 }))
+                    session.patch((p) => ({
+                      byInputCount: p.byInputCount + 1,
+                    }))
                   }
                 >
                   Save draft
@@ -1122,7 +1414,9 @@ export function renderPayloadContentBody({
                   type="button"
                   className="min-h-11 w-full"
                   onClick={() =>
-                    ctx.patch((p) => ({ byInputCount: p.byInputCount + 1 }))
+                    session.patch((p) => ({
+                      byInputCount: p.byInputCount + 1,
+                    }))
                   }
                 >
                   Tap to save draft
@@ -1131,8 +1425,8 @@ export function renderPayloadContentBody({
             }
           />
           <p role="status" className="text-xs text-muted-foreground">
-            {ctx.state.byInputCount > 0
-              ? `Saved ${ctx.state.byInputCount} time${ctx.state.byInputCount === 1 ? "" : "s"}.`
+            {session.state.byInputCount > 0
+              ? `Saved ${session.state.byInputCount} time${session.state.byInputCount === 1 ? "" : "s"}.`
               : "Toggle Input Capability in the preview toolbar to switch live."}
           </p>
         </div>

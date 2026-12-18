@@ -9,20 +9,18 @@ import {
   resolveSiteConfigFromEnv,
   sameRegistryDependencyName,
 } from "../src/lib/site-config-core.mjs"
-import {
-  auditBuiltCssThemeTokens,
-  extractLinkedAssetStylesheets,
-} from "./lib/css-token-audit.mjs"
+import { auditBuiltCssThemeTokens } from "./lib/css-token-audit.mjs"
 import {
   CORE_PUBLIC_ROUTES,
   deriveDefaultExpectedInventory,
   RECIPE_DETAIL_ROUTES,
 } from "./lib/expected-routes.mjs"
+import { inspectHtmlDocument } from "./lib/html-document-inspector.mjs"
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url))
-export const DOCS_DIR = path.resolve(SCRIPT_DIR, "..")
-export const ROOT_DIR = path.resolve(DOCS_DIR, "..", "..")
-export const DEFAULT_CLIENT_DIR = path.join(DOCS_DIR, "build", "client")
+const DOCS_DIR = path.resolve(SCRIPT_DIR, "..")
+const ROOT_DIR = path.resolve(DOCS_DIR, "..", "..")
+const DEFAULT_CLIENT_DIR = path.join(DOCS_DIR, "build", "client")
 
 const LEGACY_GITHUB_PREFIX = "Jbmanllr/systheme/"
 const NEW_GITHUB_PREFIX = "Jbmanllr/shadcn-extended/"
@@ -48,6 +46,56 @@ const EXCLUDED_PUBLIC_HTML_TOP_DIRS = new Set([
 ])
 
 const EAGER_ISOLATION_ROUTE_PATHS = ["/", "/components", "/playgrounds"]
+
+const PUBLIC_ROUTE_FAMILY_CONTRACTS = Object.freeze([
+  Object.freeze({
+    id: "home",
+    label: "Home route",
+    matches: (routePath) => routePath === "/",
+    requiredJsonLdTypes: Object.freeze(["WebSite", "SoftwareSourceCode"]),
+    companionMarkdownRelPath: null,
+  }),
+  Object.freeze({
+    id: "components",
+    label: "Components route",
+    matches: (routePath) => routePath === "/components",
+    requiredJsonLdTypes: Object.freeze(["CollectionPage", "BreadcrumbList"]),
+    companionMarkdownRelPath: null,
+  }),
+  Object.freeze({
+    id: "docs",
+    label: "Docs route",
+    matches: (routePath) =>
+      routePath === "/docs" || routePath.startsWith("/docs/"),
+    requiredJsonLdTypes: Object.freeze(["TechArticle", "BreadcrumbList"]),
+    companionMarkdownRelPath: (routePath) =>
+      routePath === "/docs" ? "docs.md" : `${routePath.slice(1)}.md`,
+  }),
+  Object.freeze({
+    id: "playgrounds",
+    label: "Playground route",
+    matches: (routePath) =>
+      routePath === "/playgrounds" || routePath.startsWith("/playgrounds/"),
+    requiredJsonLdTypes: Object.freeze(["WebApplication", "BreadcrumbList"]),
+    companionMarkdownRelPath: null,
+  }),
+  Object.freeze({
+    id: "recipes-index",
+    label: "Recipes index route",
+    matches: (routePath) => routePath === "/recipes",
+    requiredJsonLdTypes: Object.freeze(["CollectionPage", "BreadcrumbList"]),
+    companionMarkdownRelPath: () => "recipes.md",
+  }),
+  Object.freeze({
+    id: "recipe-detail",
+    label: "Recipe route",
+    matches: (routePath) =>
+      routePath.startsWith("/recipes/") &&
+      routePath.length > "/recipes/".length,
+    requiredJsonLdTypes: Object.freeze(["TechArticle", "BreadcrumbList"]),
+    companionMarkdownRelPath: (routePath) => `${routePath.slice(1)}.md`,
+  }),
+])
 
 const HEAVY_LAZY_LIBRARIES = [
   {
@@ -111,22 +159,70 @@ function toPosix(relPath) {
   return relPath.split(path.sep).join("/")
 }
 
-function walkAllFiles(rootDir, currentDir = rootDir, results = []) {
-  const entries = fs.readdirSync(currentDir, { withFileTypes: true })
-  for (const entry of entries) {
-    const fullPath = path.join(currentDir, entry.name)
-    if (entry.isDirectory()) {
-      walkAllFiles(rootDir, fullPath, results)
-    } else if (entry.isFile()) {
-      const stat = fs.statSync(fullPath)
-      results.push({
-        fullPath,
-        relPosix: toPosix(path.relative(rootDir, fullPath)),
-        size: stat.size,
-      })
+function createStaticBuildSnapshot(clientDir) {
+  const files = []
+  const filesByRelPosix = new Map()
+  const dirs = new Set()
+  const bufferCache = new Map()
+  const utf8Cache = new Map()
+
+  function walk(currentDir) {
+    const entries = fs.readdirSync(currentDir, { withFileTypes: true })
+    for (const entry of entries) {
+      const fullPath = path.join(currentDir, entry.name)
+      const relPosix = toPosix(path.relative(clientDir, fullPath))
+      if (entry.isDirectory()) {
+        dirs.add(relPosix)
+        walk(fullPath)
+      } else if (entry.isFile()) {
+        const stat = fs.statSync(fullPath)
+        const record = { fullPath, relPosix, size: stat.size }
+        files.push(record)
+        filesByRelPosix.set(relPosix, record)
+      }
     }
   }
-  return results
+
+  walk(clientDir)
+
+  return {
+    files,
+    hasFile(relPosix) {
+      return filesByRelPosix.has(relPosix)
+    },
+    hasPath(relPosix) {
+      return filesByRelPosix.has(relPosix) || dirs.has(relPosix)
+    },
+    readBuffer(relPosix) {
+      if (bufferCache.has(relPosix)) {
+        return bufferCache.get(relPosix)
+      }
+      const entry = filesByRelPosix.get(relPosix)
+      if (!entry) {
+        return null
+      }
+      const buf = fs.readFileSync(entry.fullPath)
+      bufferCache.set(relPosix, buf)
+      return buf
+    },
+    readUtf8(relPosix) {
+      if (utf8Cache.has(relPosix)) {
+        return utf8Cache.get(relPosix)
+      }
+      if (bufferCache.has(relPosix)) {
+        const text = bufferCache.get(relPosix).toString("utf8")
+        utf8Cache.set(relPosix, text)
+        return text
+      }
+      const entry = filesByRelPosix.get(relPosix)
+      if (!entry) {
+        return null
+      }
+      const text = fs.readFileSync(entry.fullPath, "utf8")
+      utf8Cache.set(relPosix, text)
+      return text
+    },
+  }
 }
 
 function isAllowedRouterDataSidecar(relPosix) {
@@ -139,96 +235,14 @@ function isAllowedRouterDataSidecar(relPosix) {
   return false
 }
 
-function parseTagAttributes(tagContent) {
-  const attrs = {}
-  const attrRe =
-    /([a-zA-Z_:.-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g
-  let match
-  while ((match = attrRe.exec(tagContent)) !== null) {
-    const key = match[1].toLowerCase()
-    attrs[key] = match[2] ?? match[3] ?? match[4] ?? ""
-  }
-  return attrs
-}
-
-function extractHeadMetadata(html) {
-  const headMatch = /<head\b[^>]*>([\s\S]*?)<\/head>/i.exec(html)
-  const head = headMatch?.[1] ?? html
-
-  const metaTags = []
-  for (const match of head.matchAll(/<meta\b([^>]*)>/gi)) {
-    metaTags.push(parseTagAttributes(match[1] ?? ""))
-  }
-
-  const linkTags = []
-  for (const match of head.matchAll(/<link\b([^>]*)>/gi)) {
-    linkTags.push(parseTagAttributes(match[1] ?? ""))
-  }
-
-  const jsonLdTypes = new Set()
-  for (const match of head.matchAll(
-    /<script\b([^>]*)>([\s\S]*?)<\/script>/gi,
-  )) {
-    const attrs = parseTagAttributes(match[1] ?? "")
-    if (attrs.type === "application/ld+json") {
-      try {
-        const parsed = JSON.parse(match[2] ?? "")
-        if (parsed && typeof parsed["@type"] === "string") {
-          jsonLdTypes.add(parsed["@type"])
-        }
-      } catch {
-        // Invalid JSON-LD handled as missing expected type.
-      }
-    }
-  }
-
-  return { head, metaTags, linkTags, jsonLdTypes }
-}
-
-function auditAntiFoucHeadScript(headHtml, routePath, errors) {
-  let bootScriptIndex = -1
-  for (const match of headHtml.matchAll(
-    /<script\b([^>]*)>([\s\S]*?)<\/script>/gi,
-  )) {
-    const attrs = parseTagAttributes(match[1] ?? "")
-    const body = match[2] ?? ""
-    const hasSrc = Object.hasOwn(attrs, "src")
-    const hasAsync = Object.hasOwn(attrs, "async")
-    const hasDefer = Object.hasOwn(attrs, "defer")
-    const type = attrs.type?.toLowerCase()
-    const isClassicInline =
-      !type || type === "text/javascript" || type === "application/javascript"
-
-    if (
-      !hasSrc &&
-      !hasAsync &&
-      !hasDefer &&
-      isClassicInline &&
-      body.includes("classList.add") &&
-      body.includes("colorScheme")
-    ) {
-      bootScriptIndex = match.index ?? -1
-      break
-    }
-  }
-
-  if (bootScriptIndex < 0) {
+function auditAntiFoucStatus(antiFouc, routePath, errors) {
+  if (!antiFouc.present) {
     errors.push(
       `Route ${routePath} missing blocking inline <script> anti-FOUC boot snippet in <head>`,
     )
     return
   }
-
-  let firstStylesheetIndex = -1
-  for (const match of headHtml.matchAll(/<link\b([^>]*)>/gi)) {
-    const attrs = parseTagAttributes(match[1] ?? "")
-    if ((attrs.rel ?? "").toLowerCase() === "stylesheet") {
-      firstStylesheetIndex = match.index ?? -1
-      break
-    }
-  }
-
-  if (firstStylesheetIndex >= 0 && bootScriptIndex > firstStylesheetIndex) {
+  if (!antiFouc.beforeStylesheets) {
     errors.push(
       `Route ${routePath} anti-FOUC inline <script> must appear before <link rel="stylesheet"> in <head>`,
     )
@@ -358,13 +372,12 @@ function validateSearchIndexPayload(parsed, errors) {
   }
 }
 
-function auditHeadersFile(clientDir, errors) {
-  const headersPath = path.join(clientDir, "_headers")
-  if (!fs.existsSync(headersPath)) {
+function auditHeadersFile(snapshot, errors) {
+  const content = snapshot.readUtf8("_headers")
+  if (content === null) {
     errors.push("Missing build/client/_headers")
     return
   }
-  const content = fs.readFileSync(headersPath, "utf8")
   const rules = parseHeadersRules(content)
 
   if (rules.size > CLOUDFLARE_MAX_HEADER_RULES) {
@@ -461,48 +474,55 @@ function auditHeadersFile(clientDir, errors) {
   }
 }
 
-function extractEagerAssetScripts(html) {
-  const scripts = new Set()
-  for (const match of html.matchAll(/<script\b([^>]*)>/gi)) {
-    const attrs = parseTagAttributes(match[1] ?? "")
-    const src = attrs.src ?? ""
-    if (src.startsWith("/assets/") && src.endsWith(".js")) {
-      scripts.add(src.slice("/assets/".length))
-    }
-  }
-  for (const match of html.matchAll(/<link\b([^>]*)>/gi)) {
-    const attrs = parseTagAttributes(match[1] ?? "")
-    const rel = attrs.rel ?? ""
-    const href = attrs.href ?? ""
-    if (
-      rel === "modulepreload" &&
-      href.startsWith("/assets/") &&
-      href.endsWith(".js")
-    ) {
-      scripts.add(href.slice("/assets/".length))
-    }
-  }
-  return [...scripts]
-}
-
 function resolveAssetChunkSpecifier(fromChunk, specifier) {
   if (specifier.startsWith("/assets/")) {
-    const normalized = path.posix.normalize(specifier.slice("/assets/".length))
-    return normalized.startsWith("../") || normalized === ".."
+    const normalized = path.posix
+      .normalize(specifier.slice("/assets/".length))
+      .replace(/^\/+/, "")
+    return normalized.length === 0 ||
+      normalized.startsWith("../") ||
+      normalized === ".."
       ? null
       : normalized
   }
   const fromDir = path.posix.dirname(fromChunk)
-  const resolved = path.posix.normalize(
-    fromDir === "." ? specifier : path.posix.join(fromDir, specifier),
-  )
-  return resolved.startsWith("../") ? null : resolved
+  const resolved = path.posix
+    .normalize(
+      fromDir === "." ? specifier : path.posix.join(fromDir, specifier),
+    )
+    .replace(/^\/+/, "")
+  return resolved.length === 0 ||
+    resolved.startsWith("../") ||
+    resolved === ".."
+    ? null
+    : resolved
+}
+
+function extractStaticJsImports(chunkName, code) {
+  const imports = []
+  for (const match of code.matchAll(STATIC_IMPORT_FROM_RE)) {
+    const nextChunk = match[1]
+      ? resolveAssetChunkSpecifier(chunkName, match[1])
+      : null
+    if (nextChunk) {
+      imports.push(nextChunk)
+    }
+  }
+  for (const match of code.matchAll(STATIC_SIDE_EFFECT_IMPORT_RE)) {
+    const nextChunk = match[1]
+      ? resolveAssetChunkSpecifier(chunkName, match[1])
+      : null
+    if (nextChunk) {
+      imports.push(nextChunk)
+    }
+  }
+  return imports
 }
 
 function collectTransitiveStaticJsChunks(
-  assetsDir,
+  snapshot,
   entryChunks,
-  chunkCache,
+  chunkImportsCache,
   missingChunks,
 ) {
   const visited = new Set()
@@ -515,61 +535,41 @@ function collectTransitiveStaticJsChunks(
     }
     visited.add(chunkName)
 
-    let code = chunkCache.get(chunkName)
-    if (code === undefined) {
-      const chunkPath = path.join(assetsDir, chunkName)
-      if (!fs.existsSync(chunkPath)) {
-        chunkCache.set(chunkName, null)
-        missingChunks.add(chunkName)
-        continue
-      }
-      code = fs.readFileSync(chunkPath, "utf8")
-      chunkCache.set(chunkName, code)
-    } else if (code === null) {
+    const code = snapshot.readUtf8(`assets/${chunkName}`)
+    if (code === null) {
       missingChunks.add(chunkName)
       continue
     }
 
-    for (const match of code.matchAll(STATIC_IMPORT_FROM_RE)) {
-      const nextChunk = match[1]
-        ? resolveAssetChunkSpecifier(chunkName, match[1])
-        : null
-      if (nextChunk) {
-        queue.push(nextChunk)
-      }
+    let imports = chunkImportsCache.get(chunkName)
+    if (imports === undefined) {
+      imports = extractStaticJsImports(chunkName, code)
+      chunkImportsCache.set(chunkName, imports)
     }
-    for (const match of code.matchAll(STATIC_SIDE_EFFECT_IMPORT_RE)) {
-      const nextChunk = match[1]
-        ? resolveAssetChunkSpecifier(chunkName, match[1])
-        : null
-      if (nextChunk) {
-        queue.push(nextChunk)
-      }
+    for (const nextChunk of imports) {
+      queue.push(nextChunk)
     }
   }
 
   return visited
 }
 
-function auditLazyChunkIsolation(clientDir, emittedRouteHtmlPaths, errors) {
-  const assetsDir = path.join(clientDir, "assets")
-  const chunkCache = new Map()
+function auditLazyChunkIsolation(snapshot, inspectedPublicRoutes, errors) {
+  const chunkImportsCache = new Map()
 
   for (const routePath of EAGER_ISOLATION_ROUTE_PATHS) {
-    const htmlPath = emittedRouteHtmlPaths.get(routePath)
-    if (!htmlPath || !fs.existsSync(htmlPath)) {
+    const inspection = inspectedPublicRoutes.get(routePath)
+    if (!inspection) {
       errors.push(
         `Missing required eager-isolation HTML route ${routePath} (cannot verify recharts/shiki isolation)`,
       )
       continue
     }
-    const html = fs.readFileSync(htmlPath, "utf8")
-    const entryChunks = extractEagerAssetScripts(html)
     const missingChunks = new Set()
     const reachableChunks = collectTransitiveStaticJsChunks(
-      assetsDir,
-      entryChunks,
-      chunkCache,
+      snapshot,
+      inspection.eagerAssetScripts,
+      chunkImportsCache,
       missingChunks,
     )
 
@@ -580,8 +580,8 @@ function auditLazyChunkIsolation(clientDir, emittedRouteHtmlPaths, errors) {
     }
 
     for (const chunkName of [...reachableChunks].sort()) {
-      const code = chunkCache.get(chunkName)
-      if (typeof code !== "string") {
+      const code = snapshot.readUtf8(`assets/${chunkName}`)
+      if (code === null) {
         continue
       }
       for (const lib of HEAVY_LAZY_LIBRARIES) {
@@ -672,44 +672,41 @@ function auditOutputFiles(allFiles, expectedRoutes, stats, errors) {
   }
 }
 
-function auditStatic404(clientDir, errors) {
-  if (fs.existsSync(path.join(clientDir, "404"))) {
+function auditStatic404(snapshot, errors) {
+  if (snapshot.hasPath("404")) {
     errors.push("Leftover build/client/404/ directory must be deleted")
   }
-  if (fs.existsSync(path.join(clientDir, "__spa-fallback.html"))) {
+  if (snapshot.hasFile("__spa-fallback.html")) {
     errors.push("Leftover build/client/__spa-fallback.html must be deleted")
   }
-  const static404Path = path.join(clientDir, "404.html")
-  if (!fs.existsSync(static404Path)) {
+  const html404 = snapshot.readUtf8("404.html")
+  if (html404 === null) {
     errors.push("Missing build/client/404.html")
   } else {
-    const html404 = fs.readFileSync(static404Path, "utf8")
-    if (!html404.includes('data-static-404="true"')) {
+    const inspection = inspectHtmlDocument(html404)
+    if (inspection.htmlAttrs["data-static-404"] !== "true") {
       errors.push('404.html missing data-static-404="true" attribute')
     }
-    const { metaTags, linkTags } = extractHeadMetadata(html404)
-    const robots = metaTags.find((m) => m.name === "robots")?.content
-    if (robots !== "noindex, nofollow") {
+    if (inspection.head.robots !== "noindex, nofollow") {
       errors.push(
-        `404.html must emit noindex, nofollow (got ${JSON.stringify(robots)})`,
+        `404.html must emit noindex, nofollow (got ${JSON.stringify(inspection.head.robots)})`,
       )
     }
-    if (linkTags.some((l) => l.rel === "canonical")) {
+    if (inspection.head.canonical !== null) {
       errors.push('404.html must omit <link rel="canonical">')
     }
   }
 }
 
 function auditRegistry({
-  clientDir,
-  allFiles,
+  snapshot,
   expectedRegistryItems,
   siteConfig,
   stats,
   errors,
 }) {
   const emittedRegistryItemNames = new Set()
-  const rItemFiles = allFiles.filter(
+  const rItemFiles = snapshot.files.filter(
     (file) =>
       file.relPosix.startsWith("r/") &&
       file.relPosix.endsWith(".json") &&
@@ -721,18 +718,16 @@ function auditRegistry({
     )
   }
 
-  const rootRegistryPath = path.join(clientDir, "registry.json")
-  const rRegistryPath = path.join(clientDir, "r", "registry.json")
+  const rootBuf = snapshot.readBuffer("registry.json")
+  const rBuf = snapshot.readBuffer("r/registry.json")
   const indexItemNames = new Set()
-  if (!fs.existsSync(rootRegistryPath) || !fs.existsSync(rRegistryPath)) {
+  if (rootBuf === null || rBuf === null) {
     errors.push("Missing /registry.json or /r/registry.json")
   } else {
-    const rootBuf = fs.readFileSync(rootRegistryPath)
-    const rBuf = fs.readFileSync(rRegistryPath)
     if (Buffer.compare(rootBuf, rBuf) !== 0) {
       errors.push("/registry.json must be byte-identical to /r/registry.json")
     }
-    const rootText = rootBuf.toString("utf8")
+    const rootText = snapshot.readUtf8("registry.json") ?? ""
     auditJsonGithubPrefixes(rootText, "registry.json", errors)
     const parsed = parseArtifact(rootText, "registry.json", errors)
     if (parsed !== undefined) {
@@ -750,8 +745,7 @@ function auditRegistry({
             continue
           }
           indexItemNames.add(item.name)
-          const itemPath = path.join(clientDir, "r", `${item.name}.json`)
-          if (!fs.existsSync(itemPath)) {
+          if (!snapshot.hasFile(`r/${item.name}.json`)) {
             errors.push(
               `Missing hosted registry item JSON: /r/${item.name}.json`,
             )
@@ -777,9 +771,10 @@ function auditRegistry({
     }
   }
 
-  for (const file of allFiles) {
+  for (const file of snapshot.files) {
     if (file.relPosix.startsWith("r/") && file.relPosix.endsWith(".json")) {
-      const content = fs.readFileSync(file.fullPath, "utf8")
+      const content = snapshot.readUtf8(file.relPosix)
+      if (content === null) continue
       auditJsonGithubPrefixes(content, file.relPosix, errors)
       if (file.relPosix === "r/registry.json") {
         continue
@@ -800,12 +795,11 @@ function auditRegistry({
   }
 }
 
-function auditTextArtifacts(clientDir, allFiles, stats, errors) {
-  const searchJsonPath = path.join(clientDir, "api", "search.json")
-  if (!fs.existsSync(searchJsonPath)) {
+function auditTextArtifacts(snapshot, stats, errors) {
+  const searchJsonContent = snapshot.readUtf8("api/search.json")
+  if (searchJsonContent === null) {
     errors.push("Missing /api/search.json")
   } else {
-    const searchJsonContent = fs.readFileSync(searchJsonPath, "utf8")
     auditMarkdownGithubPrefixes(searchJsonContent, "api/search.json", errors)
     const parsedSearch = parseArtifact(
       searchJsonContent,
@@ -818,13 +812,12 @@ function auditTextArtifacts(clientDir, allFiles, stats, errors) {
 
   const auditedTextArtifacts = new Set()
   for (const textArtifact of ["llms.txt", "llms-full.txt", "docs.md"]) {
-    const fullPath = path.join(clientDir, textArtifact)
-    if (!fs.existsSync(fullPath)) {
+    const content = snapshot.readUtf8(textArtifact)
+    if (content === null) {
       errors.push(`Missing /${textArtifact}`)
       continue
     }
     auditedTextArtifacts.add(textArtifact)
-    const content = fs.readFileSync(fullPath, "utf8")
     if (content.trim().length === 0) {
       errors.push(`Empty /${textArtifact}`)
     }
@@ -837,13 +830,14 @@ function auditTextArtifacts(clientDir, allFiles, stats, errors) {
     }
   }
 
-  const markdownFiles = allFiles.filter((f) => f.relPosix.endsWith(".md"))
+  const markdownFiles = snapshot.files.filter((f) => f.relPosix.endsWith(".md"))
   stats.markdownFiles = markdownFiles.length
   for (const mdFile of markdownFiles) {
     if (auditedTextArtifacts.has(mdFile.relPosix)) {
       continue
     }
-    const content = fs.readFileSync(mdFile.fullPath, "utf8")
+    const content = snapshot.readUtf8(mdFile.relPosix)
+    if (content === null) continue
     if (content.trim().length === 0) {
       errors.push(`Empty /${mdFile.relPosix}`)
     }
@@ -857,8 +851,8 @@ function auditTextArtifacts(clientDir, allFiles, stats, errors) {
   }
 }
 
-function auditOgImages(allFiles, stats, errors) {
-  const ogFiles = allFiles.filter(
+function auditOgImages(snapshot, stats, errors) {
+  const ogFiles = snapshot.files.filter(
     (f) => f.relPosix.startsWith("og/") && f.relPosix.endsWith(".png"),
   )
   stats.ogCount = ogFiles.length
@@ -870,7 +864,9 @@ function auditOgImages(allFiles, stats, errors) {
         `OG PNG /${ogFile.relPosix} (${ogFile.size} bytes) must be < 100 KiB (${OG_MAX_BYTES_PER_IMAGE} bytes)`,
       )
     }
-    const pngInfo = validatePngBuffer(fs.readFileSync(ogFile.fullPath))
+    const pngBuffer = snapshot.readBuffer(ogFile.relPosix)
+    if (pngBuffer === null) continue
+    const pngInfo = validatePngBuffer(pngBuffer)
     if (
       !pngInfo.valid ||
       pngInfo.width !== OG_WIDTH ||
@@ -890,8 +886,8 @@ function auditOgImages(allFiles, stats, errors) {
   }
 }
 
-function auditPreviews(allFiles, expectedPreviewRoutes, errors) {
-  const previewHtmlFiles = allFiles.filter(
+function auditPreviews(snapshot, expectedPreviewRoutes, errors) {
+  const previewHtmlFiles = snapshot.files.filter(
     (f) => f.relPosix.startsWith("preview/") && f.relPosix.endsWith(".html"),
   )
   const emittedPreviewRoutes = new Set()
@@ -903,16 +899,16 @@ function auditPreviews(allFiles, expectedPreviewRoutes, errors) {
     if (previewRoute) {
       emittedPreviewRoutes.add(previewRoute)
     }
-    const html = fs.readFileSync(previewFile.fullPath, "utf8")
+    const html = snapshot.readUtf8(previewFile.relPosix)
+    if (html === null) continue
     auditRetiredComponentSlugs(html, previewFile.relPosix, errors)
-    const { metaTags, linkTags } = extractHeadMetadata(html)
-    const robots = metaTags.find((m) => m.name === "robots")?.content
-    if (robots !== "noindex, nofollow") {
+    const inspection = inspectHtmlDocument(html)
+    if (inspection.head.robots !== "noindex, nofollow") {
       errors.push(
-        `Preview route /${previewFile.relPosix} must emit noindex, nofollow (got ${JSON.stringify(robots)})`,
+        `Preview route /${previewFile.relPosix} must emit noindex, nofollow (got ${JSON.stringify(inspection.head.robots)})`,
       )
     }
-    if (linkTags.some((l) => l.rel === "canonical")) {
+    if (inspection.head.canonical !== null) {
       errors.push(
         `Preview route /${previewFile.relPosix} must omit <link rel="canonical">`,
       )
@@ -927,16 +923,57 @@ function auditPreviews(allFiles, expectedPreviewRoutes, errors) {
   }
 }
 
+function auditPublicRouteFamilyContract({
+  routePath,
+  inspection,
+  snapshot,
+  siteConfig,
+  errors,
+}) {
+  const contract = PUBLIC_ROUTE_FAMILY_CONTRACTS.find((entry) =>
+    entry.matches(routePath),
+  )
+  if (!contract) {
+    errors.push(
+      `Route ${routePath} does not match any declared public route-family publication contract`,
+    )
+    return
+  }
+
+  if (contract.companionMarkdownRelPath) {
+    const mdRelPath = contract.companionMarkdownRelPath(routePath)
+    if (!snapshot.hasFile(mdRelPath)) {
+      errors.push(
+        `${contract.label} ${routePath} missing companion /${mdRelPath}`,
+      )
+    }
+    const expectedAltMd = `${siteConfig.siteUrl}/${mdRelPath}`
+    if (inspection.head.markdownAlternate !== expectedAltMd) {
+      errors.push(
+        `${contract.label} ${routePath} alternate markdown link mismatch: expected "${expectedAltMd}", got ${JSON.stringify(inspection.head.markdownAlternate)}`,
+      )
+    }
+  }
+
+  const missingJsonLd = contract.requiredJsonLdTypes.some(
+    (type) => !inspection.jsonLdTypes.has(type),
+  )
+  if (missingJsonLd) {
+    errors.push(
+      `${contract.label} ${routePath} missing ${contract.requiredJsonLdTypes.join("/")} JSON-LD`,
+    )
+  }
+}
+
 function auditPublicRoutes({
-  clientDir,
-  allFiles,
+  snapshot,
   expectedRoutes,
   siteConfig,
   indexable,
   stats,
   errors,
 }) {
-  const publicHtmlFiles = allFiles.filter((f) => {
+  const publicHtmlFiles = snapshot.files.filter((f) => {
     if (!f.relPosix.endsWith(".html")) return false
     if (f.relPosix === "404.html" || f.relPosix === "__spa-fallback.html")
       return false
@@ -946,7 +983,7 @@ function auditPublicRoutes({
 
   const expectedSitemapLocs = new Set()
   const emittedRoutes = new Set()
-  const emittedRouteHtmlPaths = new Map()
+  const inspectedPublicRoutes = new Map()
   const linkedCssRelPaths = new Set()
   const expectedRobotsMeta = indexable ? "index, follow" : "noindex, nofollow"
 
@@ -955,40 +992,38 @@ function auditPublicRoutes({
     if (!routePath) continue
     stats.publicHtmlRoutes += 1
     emittedRoutes.add(routePath)
-    emittedRouteHtmlPaths.set(routePath, htmlFile.fullPath)
 
     const expectedCanonical = `${siteConfig.siteUrl}${routePath}`
     expectedSitemapLocs.add(expectedCanonical)
 
-    const html = fs.readFileSync(htmlFile.fullPath, "utf8")
+    const html = snapshot.readUtf8(htmlFile.relPosix)
+    if (html === null) continue
     auditRetiredComponentSlugs(html, htmlFile.relPosix, errors)
-    for (const cssRel of extractLinkedAssetStylesheets(html)) {
+
+    const inspection = inspectHtmlDocument(html)
+    inspectedPublicRoutes.set(routePath, inspection)
+    for (const cssRel of inspection.linkedAssetStylesheets) {
       linkedCssRelPaths.add(cssRel)
     }
-    const { head, metaTags, linkTags, jsonLdTypes } = extractHeadMetadata(html)
-    auditAntiFoucHeadScript(head, routePath, errors)
+    auditAntiFoucStatus(inspection.antiFouc, routePath, errors)
 
-    const robots = metaTags.find((m) => m.name === "robots")?.content
-    if (robots !== expectedRobotsMeta) {
+    if (inspection.head.robots !== expectedRobotsMeta) {
       errors.push(
-        `Route ${routePath} robots meta mismatch: expected "${expectedRobotsMeta}", got ${JSON.stringify(robots)}`,
+        `Route ${routePath} robots meta mismatch: expected "${expectedRobotsMeta}", got ${JSON.stringify(inspection.head.robots)}`,
       )
     }
 
-    const canonicalHref = linkTags.find((l) => l.rel === "canonical")?.href
-    if (canonicalHref !== expectedCanonical) {
+    if (inspection.head.canonical !== expectedCanonical) {
       errors.push(
-        `Route ${routePath} canonical mismatch: expected "${expectedCanonical}", got ${JSON.stringify(canonicalHref)}`,
+        `Route ${routePath} canonical mismatch: expected "${expectedCanonical}", got ${JSON.stringify(inspection.head.canonical)}`,
       )
     }
 
     const ogRelPath = routePathToOgRelPath(routePath)
-    if (!fs.existsSync(path.join(clientDir, ogRelPath))) {
+    if (!snapshot.hasFile(ogRelPath)) {
       errors.push(`Route ${routePath} missing OG image file /${ogRelPath}`)
     }
-    const ogImgContent = metaTags.find(
-      (m) => m.property === "og:image",
-    )?.content
+    const ogImgContent = inspection.head.og["og:image"]
     const expectedOgUrl = `${siteConfig.siteUrl}/${ogRelPath}`
     if (ogImgContent !== expectedOgUrl) {
       errors.push(
@@ -996,56 +1031,13 @@ function auditPublicRoutes({
       )
     }
 
-    if (routePath === "/docs" || routePath.startsWith("/docs/")) {
-      const mdRelPath =
-        routePath === "/docs" ? "docs.md" : `${routePath.slice(1)}.md`
-      if (!fs.existsSync(path.join(clientDir, mdRelPath))) {
-        errors.push(`Docs route ${routePath} missing companion /${mdRelPath}`)
-      }
-      const altMd = linkTags.find(
-        (l) => l.rel === "alternate" && l.type === "text/markdown",
-      )?.href
-      const expectedAltMd = `${siteConfig.siteUrl}/${mdRelPath}`
-      if (altMd !== expectedAltMd) {
-        errors.push(
-          `Docs route ${routePath} alternate markdown link mismatch: expected "${expectedAltMd}", got ${JSON.stringify(altMd)}`,
-        )
-      }
-      if (
-        !jsonLdTypes.has("TechArticle") ||
-        !jsonLdTypes.has("BreadcrumbList")
-      ) {
-        errors.push(
-          `Docs route ${routePath} missing TechArticle/BreadcrumbList JSON-LD`,
-        )
-      }
-    } else if (routePath === "/") {
-      if (
-        !jsonLdTypes.has("WebSite") ||
-        !jsonLdTypes.has("SoftwareSourceCode")
-      ) {
-        errors.push("Home route / missing WebSite/SoftwareSourceCode JSON-LD")
-      }
-    } else if (routePath === "/components") {
-      if (
-        !jsonLdTypes.has("CollectionPage") ||
-        !jsonLdTypes.has("BreadcrumbList")
-      ) {
-        errors.push("/components missing CollectionPage/BreadcrumbList JSON-LD")
-      }
-    } else if (
-      routePath === "/playgrounds" ||
-      routePath.startsWith("/playgrounds/")
-    ) {
-      if (
-        !jsonLdTypes.has("WebApplication") ||
-        !jsonLdTypes.has("BreadcrumbList")
-      ) {
-        errors.push(
-          `Playground route ${routePath} missing WebApplication/BreadcrumbList JSON-LD`,
-        )
-      }
-    }
+    auditPublicRouteFamilyContract({
+      routePath,
+      inspection,
+      snapshot,
+      siteConfig,
+      errors,
+    })
   }
 
   for (const requiredRoute of expectedRoutes) {
@@ -1054,11 +1046,10 @@ function auditPublicRoutes({
     }
   }
 
-  const sitemapPath = path.join(clientDir, "sitemap.xml")
-  if (!fs.existsSync(sitemapPath)) {
+  const sitemapXml = snapshot.readUtf8("sitemap.xml")
+  if (sitemapXml === null) {
     errors.push("Missing /sitemap.xml")
   } else {
-    const sitemapXml = fs.readFileSync(sitemapPath, "utf8")
     auditRetiredComponentSlugs(sitemapXml, "sitemap.xml", errors)
     const actualLocs = new Set()
     for (const match of sitemapXml.matchAll(/<loc>([^<]+)<\/loc>/g)) {
@@ -1080,15 +1071,14 @@ function auditPublicRoutes({
     }
   }
 
-  return { linkedCssRelPaths, emittedRouteHtmlPaths }
+  return { linkedCssRelPaths, inspectedPublicRoutes }
 }
 
-function auditRobots(clientDir, siteConfig, indexable, errors) {
-  const robotsPath = path.join(clientDir, "robots.txt")
-  if (!fs.existsSync(robotsPath)) {
+function auditRobots(snapshot, siteConfig, indexable, errors) {
+  const actualRobots = snapshot.readUtf8("robots.txt")
+  if (actualRobots === null) {
     errors.push("Missing /robots.txt")
   } else {
-    const actualRobots = fs.readFileSync(robotsPath, "utf8")
     const expectedRobotsTxt = indexable
       ? `User-agent: *\nAllow: /\n\nSitemap: ${siteConfig.siteUrl}/sitemap.xml\n`
       : "User-agent: *\nDisallow: /\n"
@@ -1149,37 +1139,35 @@ export function auditStaticBuild(options = {}) {
     }
   }
 
-  const allFiles = walkAllFiles(clientDir)
-  stats.totalFiles = allFiles.length
+  const snapshot = createStaticBuildSnapshot(clientDir)
+  stats.totalFiles = snapshot.files.length
 
-  auditOutputFiles(allFiles, expectedRoutes, stats, errors)
-  auditStatic404(clientDir, errors)
+  auditOutputFiles(snapshot.files, expectedRoutes, stats, errors)
+  auditStatic404(snapshot, errors)
   auditRegistry({
-    clientDir,
-    allFiles,
+    snapshot,
     expectedRegistryItems,
     siteConfig,
     stats,
     errors,
   })
-  auditTextArtifacts(clientDir, allFiles, stats, errors)
-  auditOgImages(allFiles, stats, errors)
-  auditPreviews(allFiles, expectedPreviewRoutes, errors)
-  const { linkedCssRelPaths, emittedRouteHtmlPaths } = auditPublicRoutes({
-    clientDir,
-    allFiles,
+  auditTextArtifacts(snapshot, stats, errors)
+  auditOgImages(snapshot, stats, errors)
+  auditPreviews(snapshot, expectedPreviewRoutes, errors)
+  const { linkedCssRelPaths, inspectedPublicRoutes } = auditPublicRoutes({
+    snapshot,
     expectedRoutes,
     siteConfig,
     indexable,
     stats,
     errors,
   })
-  auditRobots(clientDir, siteConfig, indexable, errors)
-  auditHeadersFile(clientDir, errors)
+  auditRobots(snapshot, siteConfig, indexable, errors)
+  auditHeadersFile(snapshot, errors)
 
-  auditBuiltCssThemeTokens(allFiles, linkedCssRelPaths, errors)
+  auditBuiltCssThemeTokens(snapshot, linkedCssRelPaths, errors)
 
-  auditLazyChunkIsolation(clientDir, emittedRouteHtmlPaths, errors)
+  auditLazyChunkIsolation(snapshot, inspectedPublicRoutes, errors)
 
   return {
     ok: errors.length === 0,

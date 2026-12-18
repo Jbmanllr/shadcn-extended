@@ -1,6 +1,6 @@
 # Coding Standards
 
-Judgement-based review criteria for `code-review`. Mechanical checks belong in ESLint, `deslop-please`, and `scripts/check-registry-invariants.mjs` rather than here. When adding AST validators under `scripts/lib/css-invariants.mjs` (or `tests/unit/registry/`), resolve bindings lexically with parameter-shadowing checks, unwrap TypeScript type expressions (`as`/`satisfies`), handle computed keys, and include negative tests covering same-file `const` bindings, hoisted JSX variables, cross-function non-interference, and same-file duplicate violations.
+Judgement-based review criteria for `code-review`. Mechanical checks belong in ESLint, `deslop-please`, and `scripts/check-registry-invariants.mjs` rather than here. When adding AST validators under `scripts/lib/invariants/css-invariants.mjs` (or `tests/unit/registry/`), resolve bindings lexically with parameter-shadowing checks, unwrap TypeScript type expressions (`as`/`satisfies`), handle computed keys, and include negative tests covering same-file `const` bindings, hoisted JSX variables, cross-function non-interference, and same-file duplicate violations.
 
 ## 1. Cancelable veto ordering, `<form>` reset symmetry & stable reset effects
 

@@ -303,30 +303,6 @@
       }
     },
     {
-      "name": "roving-core",
-      "type": "registry:lib",
-      "title": "Roving Focus Core",
-      "description": "Zero-dependency pure RSC-safe roving focus foundation exporting ActiveOptionStore (with microtask-batched sync), 1D resolveLinearRovingIndex (with pageStep and loop), and cached Intl.Collator NFC createTextTypeaheadMatcher.",
-      "dependencies": [],
-      "registryDependencies": [],
-      "files": [
-        {
-          "path": "registry/core/lib/runtime/roving-core.ts",
-          "type": "registry:lib",
-          "target": "@lib/roving-core.ts"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "foundation"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency RSC-safe roving focus and text typeahead foundation used for MenuList keyboard navigation.",
-      "meta": {
-        "base": "base",
-        "tier": 1
-      }
-    },
-    {
       "name": "runtime-primitives",
       "type": "registry:lib",
       "title": "Runtime Primitives",
@@ -1477,11 +1453,6 @@
           "target": "@ui/shadcn-extended/faceted-filter-navigator.ts"
         },
         {
-          "path": "registry/shadcn/ui/pickers/facets/faceted-filter-stores.ts",
-          "type": "registry:ui",
-          "target": "@ui/shadcn-extended/faceted-filter-stores.ts"
-        },
-        {
           "path": "registry/shadcn/ui/pickers/facets/faceted-filter-core.tsx",
           "type": "registry:ui",
           "target": "@ui/shadcn-extended/faceted-filter-core.tsx"
@@ -2503,7 +2474,6 @@
         "Jbmanllr/shadcn-extended/dom-utils",
         "Jbmanllr/shadcn-extended/drilldown",
         "Jbmanllr/shadcn-extended/react-utils",
-        "Jbmanllr/shadcn-extended/roving-core",
         "Jbmanllr/shadcn-extended/use-drilldown"
       ],
       "files": [
@@ -2551,30 +2521,6 @@
       "meta": {
         "base": "base",
         "tier": 1
-      }
-    },
-    {
-      "name": "nav-indicator-classes",
-      "type": "registry:ui",
-      "title": "Nav Indicator Classes",
-      "description": "Internal zero-dependency Tailwind v4 class constants for native ::before and custom-element 2D Nav Indicator styling used by Navbar.",
-      "dependencies": [],
-      "registryDependencies": [],
-      "files": [
-        {
-          "path": "registry/shadcn/ui/navigation/nav-indicator-classes.ts",
-          "type": "registry:ui",
-          "target": "@ui/shadcn-extended/nav-indicator-classes.ts"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "navigation"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal zero-dependency Tailwind v4 class constants (`NAV_INDICATOR_PSEUDO_CLASS`, `NAV_INDICATOR_ELEMENT_CLASS`, `NAV_INDICATOR_TRIGGER_RESET_CLASS`, `NAV_INDICATOR_REST_ACTIVE_RESET_CLASS`) used by `Navbar`.",
-      "meta": {
-        "base": "base",
-        "tier": 3
       }
     },
     {
@@ -2637,7 +2583,6 @@
         "Jbmanllr/shadcn-extended/use-responsive-surface",
         "Jbmanllr/shadcn-extended/use-scroll-state",
         "Jbmanllr/shadcn-extended/bar-retraction-lock-context",
-        "Jbmanllr/shadcn-extended/nav-indicator-classes",
         "Jbmanllr/shadcn-extended/use-nav-indicator",
         "Jbmanllr/shadcn-extended/use-virtual-keyboard",
         "Jbmanllr/shadcn-extended/keyboard-shortcut-store"
@@ -2667,14 +2612,14 @@
           "target": "@lib/bar-axis-engine.ts"
         },
         {
-          "path": "registry/core/lib/navigation/bar-runtime-dom.ts",
-          "type": "registry:lib",
-          "target": "@lib/bar-runtime-dom.ts"
-        },
-        {
           "path": "registry/core/lib/navigation/navbar-handle.ts",
           "type": "registry:lib",
           "target": "@lib/navbar-handle.ts"
+        },
+        {
+          "path": "registry/core/hooks/navigation/use-bar-disclosure.ts",
+          "type": "registry:hook",
+          "target": "@hooks/use-bar-disclosure.ts"
         },
         {
           "path": "registry/core/hooks/navigation/use-bar-hiding.ts",
