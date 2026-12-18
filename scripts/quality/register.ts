@@ -226,7 +226,7 @@ interface CounterContract {
   readonly ceiling: number
   readonly commands: string
   readonly tier: string
-  readonly presence: "required" | "required-enforced" | "optional"
+  readonly presence: "required" | "required-enforced"
   readonly exactRuleSuffix?: string
   readonly zeroBound?: string
   readonly requiredHostSlugs?: readonly HostSlug[]
@@ -273,7 +273,7 @@ const counterContracts: ReadonlyMap<string, CounterContract> = new Map<
         ceiling: adrCeilings[id],
         commands: browser ? LAYOUT_BROWSER_COMMANDS : LAYOUT_UNIT_COMMAND,
         tier: browser ? TIER_T2 : TIER_T1,
-        presence: "optional",
+        presence: "required-enforced",
         requiredHostSlugs: ["corner-marks", "container", "grid"],
         evidenceHostSlugs: assetOnly
           ? ["corner-marks"]
@@ -290,7 +290,7 @@ const counterContracts: ReadonlyMap<string, CounterContract> = new Map<
         ceiling: adrCeilings[id],
         commands: browser ? LAYOUT_BROWSER_COMMANDS : LAYOUT_UNIT_COMMAND,
         tier: browser ? TIER_T2 : TIER_T1,
-        presence: "optional",
+        presence: "required-enforced",
         requiredHostSlugs: ["section", "container", "grid"],
         evidenceHostSlugs: ["section", "container", "grid"],
       },
@@ -298,14 +298,13 @@ const counterContracts: ReadonlyMap<string, CounterContract> = new Map<
   }),
   ...GRID_RENDER_IDS.map((id): [CounterId, CounterContract] => {
     const browser = id === "GR15"
-    const traversal = id === "GR16" || id === "GR17" || id === "GR18"
     return [
       id,
       {
         ceiling: adrCeilings[id],
         commands: browser ? LAYOUT_BROWSER_COMMANDS : LAYOUT_UNIT_COMMAND,
         tier: browser ? TIER_T2 : TIER_T1,
-        presence: traversal ? "required-enforced" : "optional",
+        presence: "required-enforced",
         requiredHostSlugs: ["grid"],
         evidenceHostSlugs: ["grid"],
       },
@@ -317,7 +316,7 @@ const counterContracts: ReadonlyMap<string, CounterContract> = new Map<
       ceiling: adrCeilings[id],
       commands: LAYOUT_BROWSER_COMMANDS,
       tier: TIER_T2,
-      presence: "optional",
+      presence: "required-enforced",
       requiredHostSlugs: ["grid-intersections"],
       evidenceHostSlugs: ["grid-intersections"],
     },
@@ -700,7 +699,6 @@ export function registerProblems({
     }
 
     const matches = rowsById.get(id) ?? []
-    if (contract.presence === "optional" && matches.length === 0) continue
     if (contract.presence === "required-enforced") {
       if (matches.length !== 1 || !matches[0].enforced) {
         errors.push(`${id} requires one enforced register row`)

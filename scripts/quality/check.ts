@@ -9,7 +9,12 @@ import {
 import { resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 
-import { inspectFloor, listGitFiles, runGit } from "./floor.ts"
+import {
+  formatInspectionError,
+  inspectFloor,
+  listGitFiles,
+  runGit,
+} from "./floor.ts"
 import { enforcedLimits } from "./limits.ts"
 import {
   hasPromotedEnforcedRow,
@@ -126,9 +131,10 @@ try {
     if (process.env.GITHUB_OUTPUT)
       appendFileSync(process.env.GITHUB_OUTPUT, "quality=passed\n")
   }
-} catch {
+} catch (error) {
   console.error(
     "Quality inspection failed. Verify the base revision, repository and register inputs.",
   )
+  console.error(formatInspectionError(error))
   process.exitCode = 2
 }

@@ -2,7 +2,11 @@ import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
-import { INTERNAL_GITHUB_PREFIX } from "../../../scripts/lib/registry-addressing.mjs"
+import {
+  INTERNAL_GITHUB_PREFIX,
+  LEGACY_GITHUB_PREFIX,
+} from "../../../scripts/lib/registry-addressing.mjs"
+import { toPosixPath } from "../../../scripts/lib/registry-scan.mjs"
 import { findUnexpandedCustomTags } from "../src/build/custom-mdx-tags.mjs"
 import {
   EXCLUDED_PUBLIC_HTML_TOP_DIRS,
@@ -33,7 +37,6 @@ const DOCS_DIR = path.resolve(SCRIPT_DIR, "..")
 const ROOT_DIR = path.resolve(DOCS_DIR, "..", "..")
 const DEFAULT_CLIENT_DIR = path.join(DOCS_DIR, "build", "client")
 
-const LEGACY_GITHUB_PREFIX = "Jbmanllr/systheme/"
 const INTERNAL_GITHUB_CLI_LEAK_RE = new RegExp(
   `(?<!github\\.com/)${INTERNAL_GITHUB_PREFIX.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`,
 )
@@ -163,10 +166,6 @@ function auditMarkdownGithubPrefixes(content, relPath, errors) {
   auditRetiredComponentSlugs(content, relPath, errors)
 }
 
-function toPosix(relPath) {
-  return relPath.split(path.sep).join("/")
-}
-
 function createStaticBuildSnapshot(clientDir) {
   const files = []
   const filesByRelPosix = new Map()
@@ -178,7 +177,7 @@ function createStaticBuildSnapshot(clientDir) {
     const entries = fs.readdirSync(currentDir, { withFileTypes: true })
     for (const entry of entries) {
       const fullPath = path.join(currentDir, entry.name)
-      const relPosix = toPosix(path.relative(clientDir, fullPath))
+      const relPosix = toPosixPath(path.relative(clientDir, fullPath))
       if (entry.isDirectory()) {
         dirs.add(relPosix)
         walk(fullPath)

@@ -1178,9 +1178,21 @@ describe.concurrent(
           webkit_parity: "true",
         })
 
-        // Root tsconfig/prettier & non-site MDX trigger docs_affected=true and keep registry_tests_needed=true
-        for (const caseId of [
+        // Root tsconfig triggers docs_affected=true, registry_tests_needed=true, and webkit_parity=true (vite-aliases reads tsconfig.json)
+        expect(
+          resultsByCase.get("root-tsconfig-pr"),
           "root-tsconfig-pr",
+        ).toMatchObject({
+          docs_only: "false",
+          docs_affected: "true",
+          registry_or_scripts: "false",
+          registry_tests_needed: "true",
+          shared_playgrounds: "false",
+          webkit_parity: "true",
+        })
+
+        // Root prettier & non-site MDX trigger docs_affected=true and keep registry_tests_needed=true
+        for (const caseId of [
           "root-prettier-pr",
           "root-prettierignore-pr",
           "non-site-mdx-pr",

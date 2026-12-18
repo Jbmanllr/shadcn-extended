@@ -56,12 +56,11 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
     'import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"',
     'export type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"',
     'import { startOfMonth } from "date-fns/startOfMonth"',
-    'import { toZoned } from "@internationalized/date"',
     'import { mergeRefs } from "@/lib/react-utils"',
     'import { helper } from "@/lib/utils-extra"',
     'import { useEffect } from "react"',
     "export type D = DialogPrimitive.Root.Props",
-    "export { startOfMonth, toZoned, mergeRefs, helper, useEffect }",
+    "export { startOfMonth, mergeRefs, helper, useEffect }",
   ].join("\n")
 
   it("sees the same dependencies through wrapped lazy imports and type aliases", () => {
@@ -960,6 +959,44 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
           (e) => e.includes('"use-staged-value"') && e.includes(token),
         ),
         `Expected use-staged-value isolation violation for ${token}`,
+      ).toBe(true)
+    }
+  })
+
+  it("bans react-dom imports in registry/core/** except the explicit use-bar-hiding.ts allowlist", () => {
+    const flushSyncSource =
+      'import { flushSync } from "react-dom"\nexport const run = flushSync\n'
+    const clientSource =
+      'import { createRoot } from "react-dom/client"\nexport const root = createRoot\n'
+
+    expect(
+      inspectRegistrySourceFile(
+        flushSyncSource,
+        "registry/core/hooks/navigation/use-bar-hiding.ts",
+      ).errors.filter((e) => e.includes("[core-purity-c1]")),
+    ).toEqual([])
+
+    for (const disallowedPath of [
+      "registry/core/lib/overlay/overlay-session.ts",
+      "registry/core/hooks/use-adaptive-overlay.ts",
+      "registry/core/providers/adaptive.tsx",
+    ]) {
+      const flushErrors = inspectRegistrySourceFile(
+        flushSyncSource,
+        disallowedPath,
+      ).errors.filter((e) => e.includes("[core-purity-c1]"))
+      expect(
+        flushErrors.some((e) => e.includes("react-dom")),
+        `Expected react-dom core-purity error in ${disallowedPath}`,
+      ).toBe(true)
+
+      const clientErrors = inspectRegistrySourceFile(
+        clientSource,
+        disallowedPath,
+      ).errors.filter((e) => e.includes("[core-purity-c1]"))
+      expect(
+        clientErrors.some((e) => e.includes("react-dom/client")),
+        `Expected react-dom/client core-purity error in ${disallowedPath}`,
       ).toBe(true)
     }
   })

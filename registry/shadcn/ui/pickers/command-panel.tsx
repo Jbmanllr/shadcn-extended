@@ -45,7 +45,11 @@ import {
   type CommandPanelState,
 } from "@/components/ui/shadcn-extended/command-panel-core"
 import { Separator } from "@/components/ui/separator"
-import { isEditableEventTarget, isImeComposingEvent } from "@/lib/dom-utils"
+import {
+  isEditableEventTarget,
+  isImeComposingEvent,
+  isNodeInside,
+} from "@/lib/dom-utils"
 import { useMergedRefs } from "@/lib/react-utils"
 
 const COMMAND_INPUT_ELEMENT = <InputGroupInput />
@@ -61,24 +65,6 @@ const COMMAND_SCROLL_BODY_CLASS =
   "min-h-0 flex-1 touch-auto overflow-y-auto overscroll-contain"
 
 const EMPTY_COMMAND_LOADING_STATE = Object.freeze({})
-
-function isOutsideCommandList(
-  currentTarget: EventTarget | null,
-  target: EventTarget | null,
-): boolean {
-  if (
-    currentTarget === null ||
-    typeof currentTarget !== "object" ||
-    typeof (currentTarget as { readonly contains?: unknown }).contains !==
-      "function"
-  ) {
-    return false
-  }
-  if (typeof Node !== "undefined" && !(target instanceof Node)) {
-    return true
-  }
-  return !(currentTarget as Node).contains(target as Node | null)
-}
 
 const plainTextCache = new WeakMap<object, string>()
 
@@ -284,7 +270,7 @@ export function CommandPanelList({
       onKeyDown={(event) => {
         if (
           isImeComposingEvent(event) ||
-          isOutsideCommandList(event.currentTarget, event.target) ||
+          !isNodeInside(event.currentTarget, event.target) ||
           isEditableEventTarget(event.target)
         ) {
           event.preventBaseUIHandler()

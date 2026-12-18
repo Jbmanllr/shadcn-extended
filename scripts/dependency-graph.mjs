@@ -3,6 +3,7 @@ import fs from "node:fs"
 import path from "node:path"
 import ts from "typescript"
 
+import { stripGitRepoEnv } from "./lib/process-group.mjs"
 import {
   INTERNAL_GITHUB_PREFIX,
   ROOT_DIR,
@@ -18,30 +19,12 @@ import {
   walkFiles,
 } from "./lib/registry-scan.mjs"
 
-const GIT_ENV_OVERRIDES = [
-  "GIT_DIR",
-  "GIT_WORK_TREE",
-  "GIT_COMMON_DIR",
-  "GIT_INDEX_FILE",
-  "GIT_OBJECT_DIRECTORY",
-  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-  "GIT_PREFIX",
-]
-
-function cleanGitEnv() {
-  const env = { ...process.env }
-  for (const key of GIT_ENV_OVERRIDES) {
-    delete env[key]
-  }
-  return env
-}
-
 function workspaceFiles(rootDir) {
   const resolvedRoot = path.resolve(rootDir)
   const names = execFileSync(
     "git",
     ["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-    { cwd: resolvedRoot, env: cleanGitEnv(), encoding: "utf8" },
+    { cwd: resolvedRoot, env: stripGitRepoEnv(), encoding: "utf8" },
   ).split("\0")
   const generatedDir = path.join(
     resolvedRoot,

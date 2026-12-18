@@ -54,3 +54,7 @@ export declare function checkNoDirectMatchMedia(
 export declare function checkNoAsNever(ctx: SourceInspectionContext): string[]
 
 export declare function checkNoTestId(ctx: SourceInspectionContext): string[]
+
+export declare function checkNoRawUseLayoutEffect(
+  ctx: SourceInspectionContext,
+): string[]

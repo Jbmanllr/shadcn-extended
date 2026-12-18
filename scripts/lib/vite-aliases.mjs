@@ -36,7 +36,7 @@ export const ROLLDOWN_CODE_SPLITTING_GROUPS = Object.freeze([
   Object.freeze({ name: "vendor-base-ui", test: /node_modules\/@base-ui\// }),
   Object.freeze({
     name: "vendor-date",
-    test: /node_modules\/(date-fns|react-day-picker)\//,
+    test: /node_modules\/(react-aria-components|@internationalized\/date|react-day-picker)\//,
   }),
   Object.freeze({ name: "vendor-icons", test: /node_modules\/lucide-react\// }),
   Object.freeze({
@@ -45,7 +45,7 @@ export const ROLLDOWN_CODE_SPLITTING_GROUPS = Object.freeze([
   }),
   Object.freeze({
     name: "registry-foundation",
-    test: /registry\/(?:core\/(?:providers|hooks\/(?!navigation\/)|lib\/(?!navigation\/))|shadcn\/(?:ui\/foundation|(?:ui|examples)\/(?:layout|controls))\/)/,
+    test: /registry\/(?:core\/(?:providers|hooks\/(?!navigation\/)|lib\/(?!navigation\/))|shadcn\/(?:ui|examples)\/(?:layout|controls)\/)/,
   }),
   Object.freeze({
     name: "registry-overlays-menus",

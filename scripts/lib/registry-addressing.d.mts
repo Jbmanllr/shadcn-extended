@@ -1,5 +1,8 @@
 export declare const DEFAULT_NAMESPACE_PREFIX: string
 export declare const INTERNAL_GITHUB_PREFIX: string
+export declare const LEGACY_GITHUB_PREFIX: string
+
+export declare function toPosixPath(filePath: string): string
 
 export interface RegistrySiteAddressing {
   readonly registryOrigin: string

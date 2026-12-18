@@ -12,7 +12,10 @@ import {
   validateManifestCssMirrorSync,
   validateSplitSurfaceCssGovernance,
 } from "../../../../scripts/lib/invariants/manifest-css-governance.mjs"
-import { inspectRegistrySourceFile } from "../../../../scripts/lib/invariants/source-inspection.mjs"
+import {
+  inspectPlaygroundSourceFile,
+  inspectRegistrySourceFile,
+} from "../../../../scripts/lib/invariants/source-inspection.mjs"
 import {
   parseSourceFile,
   ROOT_DIR,
@@ -452,6 +455,16 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
         { filePath: "scripts/example.mjs" },
       )
       expect(script.messages).toContainEqual(
+        expect.objectContaining({
+          severity: 2,
+          ruleId: "no-restricted-syntax",
+        }),
+      )
+      const [tsScript] = await eslint.lintText(
+        "export function run(cleanup: () => void) { try { process.exit(1) } finally { cleanup() } }",
+        { filePath: "scripts/quality/sample.ts" },
+      )
+      expect(tsScript.messages).toContainEqual(
         expect.objectContaining({
           severity: 2,
           ruleId: "no-restricted-syntax",
@@ -1058,5 +1071,46 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
         { barIndicatorFiles },
       ).errors,
     ).toHaveLength(1)
+  })
+
+  it("enforces playground CSS and overlay slot invariants inside apps/docs/src/recipes/", () => {
+    const recipePath = "apps/docs/src/recipes/sample.tsx"
+    const cleanRecipe = [
+      "export function CleanRecipe() {",
+      "  return (",
+      "    <div>",
+      '      <Separator orientation="vertical" className="h-4 data-vertical:self-center" />',
+      '      <DialogContent className="data-[selected]:bg-accent" />',
+      "    </div>",
+      "  )",
+      "}",
+    ].join("\n")
+    expect(inspectPlaygroundSourceFile(cleanRecipe, recipePath).errors).toEqual(
+      [],
+    )
+
+    const violatingRecipe = [
+      "export function BadRecipe() {",
+      "  return (",
+      "    <div>",
+      '      <Separator orientation="vertical" className="h-4" />',
+      '      <DialogContent data-slot="custom-dialog" className="data-selected:bg-accent" />',
+      "    </div>",
+      "  )",
+      "}",
+    ].join("\n")
+    const errors = inspectPlaygroundSourceFile(
+      violatingRecipe,
+      recipePath,
+    ).errors
+    expect(
+      errors.some((e) => e.includes("[vertical-separator-alignment]")),
+    ).toBe(true)
+    expect(
+      errors.some((e) => e.includes("[no-overlay-shell-data-slot-override]")),
+    ).toBe(true)
+    expect(
+      errors.some((e) => e.includes("[no-base-ui-data-selected-variant]")),
+    ).toBe(true)
   })
 })

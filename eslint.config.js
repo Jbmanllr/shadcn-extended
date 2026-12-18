@@ -44,7 +44,6 @@ export default defineConfig(
   {
     ignores: [
       "dist/**",
-      "packages/*/dist/**",
       "apps/docs/**",
       "public/r/**",
       "coverage/**",

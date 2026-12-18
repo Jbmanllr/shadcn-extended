@@ -30,7 +30,6 @@ const BROWSER_OPTIMIZE_DEPS = [
   "@base-ui/react/preview-card",
   "@base-ui/react/select",
   "@base-ui/react/separator",
-  "@base-ui/react/slider",
   "@base-ui/react/switch",
   "@base-ui/react/tabs",
   "@base-ui/react/toggle",
@@ -52,7 +51,6 @@ const BROWSER_OPTIMIZE_DEPS = [
   "react-aria-components/I18nProvider",
   "react-aria-components/ListBox",
   "react-day-picker",
-  "react-day-picker/locale",
   "react-router",
 ]
 

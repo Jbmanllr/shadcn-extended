@@ -12,6 +12,7 @@ import {
 import {
   buildRegistryCatalog,
   INTERNAL_GITHUB_PREFIX,
+  LEGACY_GITHUB_PREFIX,
   parseSourceFile,
   resolveTransitiveRegistryGraph,
   ROOT_DIR,
@@ -26,8 +27,6 @@ import { resolveSiteConfigFromEnv } from "../src/lib/site-config-core.mjs"
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url))
 export const DOCS_DIR = path.resolve(SCRIPT_DIR, "..")
-
-const LEGACY_GITHUB_PREFIX = "Jbmanllr/systheme/"
 
 function extractItemCss(item) {
   if (

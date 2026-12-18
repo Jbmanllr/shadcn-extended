@@ -76,6 +76,9 @@ const BARE_SPACING_VAR_RE = /var\(\s*--spacing\s*\)/g
 const DIAGNOSTIC_CALL_NAMES = new Set(["warnDevOnce"])
 const DIAGNOSTIC_CONSOLE_METHODS = new Set(["warn", "error"])
 const DIAGNOSTIC_ERROR_CTORS = new Set(["Error", "TypeError", "RangeError"])
+const CORE_REACT_DOM_ALLOWLIST = new Set([
+  "registry/core/hooks/navigation/use-bar-hiding.ts",
+])
 
 function getCoreModuleKind(relPosix) {
   if (!SOURCE_EXTENSIONS_RE.test(relPosix)) {
@@ -185,6 +188,12 @@ function validateCoreSpecifier(spec, isTypeOnly, node, sourceFile, relPosix) {
   }
   if (CORE_FORBIDDEN_ROOT_BARRELS.has(spec)) {
     return `[core-purity-c1] Forbidden root barrel import "${spec}" in core module ${relPosix}:${line}.`
+  }
+  if (
+    isPackageMatch(spec, "react-dom") &&
+    !CORE_REACT_DOM_ALLOWLIST.has(relPosix)
+  ) {
+    return `[core-purity-c1] Forbidden "react-dom" import "${spec}" in core module ${relPosix}:${line} — keep registry/core/ free of react-dom outside the explicit flushSync allowlist.`
   }
   if (spec.startsWith("@base-ui/react/") && !isTypeOnly) {
     return `[core-purity-c1] Forbidden runtime "@base-ui/react/*" import "${spec}" in core module ${relPosix}:${line} — use "import type" only.`
