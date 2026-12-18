@@ -118,8 +118,6 @@ function parseMarkCoordFromCss(kind: string, col: string): GridMarkCoordInput {
   if (kind === "2") return "end"
   if (kind !== "3") return null
   const value = col.trim()
-  if (!value || value === "invalid") return null
-  if (value === "start" || value === "end") return value
   if (!/^\d+$/.test(value)) return null
   return Number.parseInt(value, 10)
 }
@@ -138,14 +136,6 @@ function readMarkAxisFromElement(
   const style = el.style
   const col = `--_m${axis}c-`
   const kind = `--_m${axis}k-`
-  const suffix = mode === "viewport" ? "vp" : "cq"
-  const direct = style.getPropertyValue(kind + suffix)
-  if (direct) {
-    return parseMarkCoordFromCss(
-      direct.trim(),
-      style.getPropertyValue(col + suffix),
-    )
-  }
   const prefix = kind + (mode === "viewport" ? "v-" : "c-")
   const keys = Array.from(style)
     .filter((name) => name.startsWith(prefix))
@@ -794,7 +784,6 @@ class GridDetectorCoordinator {
           if (
             slot === "grid-mark" ||
             slot === "corner-marks" ||
-            slot === "grid-corner-gate" ||
             node.hasAttribute("data-grid-corner-gate") ||
             node.hasAttribute("data-grid-mark-probe")
           ) {

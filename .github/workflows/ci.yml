@@ -121,7 +121,7 @@ jobs:
               docs_affected="true"
             fi
 
-            if [[ "$file" =~ ^apps/docs/src/playgrounds/ ]]; then
+            if [[ "$file" =~ ^apps/docs/src/(playgrounds|recipes)/ ]]; then
               shared_playgrounds="true"
               webkit_parity="true"
             fi
@@ -136,7 +136,7 @@ jobs:
               registry_tests_needed="true"
             fi
 
-            if [[ "$file" =~ ^(registry/core/lib/navigation/|registry/core/lib/overlay/|registry/core/lib/runtime/|registry/core/lib/responsive-engine|registry/core/hooks/navigation/|registry/core/hooks/use-(adaptive-overlay|overlay-outside-dismiss|responsive-surface)|registry/core/providers/|registry/shadcn/(ui|examples)/navigation/|registry/shadcn/(ui|examples)/layout/|registry/shadcn/styles/patterns\.manifest\.json$|registry/shadcn/ui/overlays/(drawer-keyboard-shell|alert-drawer)|registry/shadcn/ui/pickers/(shared|time|datetime)/|registry/shadcn/examples/pickers/(time|datetime)/|src/index\.css$|tests/components/(foundation|overlays)/.*-webkit\.test\.|tests/components/navigation/|tests/(components|unit)/layout/|tests/unit/.*overflow-measurement|scripts/quality/|tests/components/pickers/(time|datetime|shared)/|tests/setup/|vitest\.config\.ts$|scripts/with-heavy-lock|scripts/lib/process-group\.mjs$|package\.json$|pnpm-lock\.yaml$|\.github/workflows/) ]]; then
+            if [[ "$file" =~ ^(registry/core/lib/navigation/|registry/core/lib/overlay/|registry/core/lib/runtime/|registry/core/lib/responsive-engine|registry/core/hooks/navigation/|registry/core/hooks/use-(adaptive-overlay|drilldown|overlay-outside-dismiss|responsive-surface)|registry/core/providers/|registry/shadcn/(ui|examples)/navigation/|registry/shadcn/(ui|examples)/layout/|registry/shadcn/styles/patterns\.manifest\.json$|registry/shadcn/ui/overlays/|registry/shadcn/ui/menus/|registry/shadcn/ui/pickers/command-panel|registry/shadcn/ui/pickers/(shared|time|datetime)/|registry/shadcn/examples/pickers/(time|datetime)/|src/index\.css$|tests/components/(foundation|overlays|pickers)/.*-webkit\.test\.|tests/components/navigation/|tests/(components|unit)/layout/|tests/unit/.*overflow-measurement|scripts/quality/|tests/components/pickers/(time|datetime|shared)/|tests/setup/|vitest\.config\.ts$|scripts/with-heavy-lock|scripts/lib/(process-group|webkit-test-includes)\.mjs$|package\.json$|pnpm-lock\.yaml$|\.github/workflows/) ]]; then
               webkit_parity="true"
             fi
           done
@@ -148,7 +148,7 @@ jobs:
           elif [ "$registry_or_scripts" = "true" ]; then
             write_outputs "false" "$docs_affected" "true" "true" "$shared_playgrounds" "$webkit_parity" "PR touches registry, scripts, stock UI, or workspace config: running full registry + docs gates"
           elif [ "$shared_playgrounds" = "true" ]; then
-            write_outputs "false" "true" "false" "$registry_tests_needed" "true" "true" "PR touches shared playgrounds: running docs gates + root Chromium/WebKit suites"
+            write_outputs "false" "true" "false" "$registry_tests_needed" "true" "true" "PR touches shared playgrounds or recipes: running docs gates + root Chromium/WebKit suites"
           elif [ "$docs_affected" = "true" ] && [ "$registry_tests_needed" = "false" ]; then
             write_outputs "false" "true" "false" "false" "false" "false" "PR touches site MDX/docs app only: running root T1 + docs T1/T2 + PR preview"
           elif [ "$webkit_parity" = "true" ]; then
