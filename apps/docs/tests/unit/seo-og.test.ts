@@ -1,8 +1,11 @@
+import { execFileSync } from "node:child_process"
 import fs from "node:fs"
 import fsPromises from "node:fs/promises"
 import path from "node:path"
 import type { MetaDescriptor } from "react-router"
 import { afterEach, describe, expect, it, vi } from "vitest"
+
+import { stripGitRepoEnv } from "../../../../scripts/lib/process-group.mjs"
 
 import { makeTempDir } from "./infra/temp-directory"
 
@@ -856,18 +859,60 @@ describe("sitemap.xml and robots.txt generation", () => {
   })
 
   it("strips inherited GIT_* environment variables when executing git in resolveGitLastmodMap", () => {
-    const repoRoot = path.resolve(import.meta.dirname, "../../../..")
+    const tempRepo = makeTempDir("sitemap-git-env-")
+    const trackedPath = "apps/docs/src/lib/seo/sitemap-robots.ts"
+    const fullTrackedPath = path.join(tempRepo, trackedPath)
+    fs.mkdirSync(path.dirname(fullTrackedPath), { recursive: true })
+    fs.writeFileSync(fullTrackedPath, "export {}\n", "utf8")
+
+    const fixtureEnv = stripGitRepoEnv(process.env)
+    const runFixtureGit = (args: readonly string[]): void => {
+      execFileSync("git", [...args], {
+        cwd: tempRepo,
+        env: {
+          ...fixtureEnv,
+          GIT_AUTHOR_DATE: "2026-12-10T12:00:00Z",
+          GIT_COMMITTER_DATE: "2026-12-10T12:00:00Z",
+        },
+        stdio: "ignore",
+      })
+    }
+    runFixtureGit(["init", "-q"])
+    runFixtureGit(["add", trackedPath])
+    runFixtureGit([
+      "-c",
+      "user.name=Test",
+      "-c",
+      "user.email=test@example.com",
+      "-c",
+      "commit.gpgsign=false",
+      "commit",
+      "-q",
+      "-m",
+      "init",
+    ])
+
     const previousGitDir = process.env.GIT_DIR
+    const previousWorkTree = process.env.GIT_WORK_TREE
     process.env.GIT_DIR = "/nonexistent"
+    process.env.GIT_WORK_TREE = "/nonexistent"
     try {
-      const dates = resolveGitLastmodMap({ cwd: repoRoot })
+      const dates = resolveGitLastmodMap({ cwd: tempRepo })
       expect(dates.size).toBeGreaterThan(0)
       expect(dates.has("apps/docs/src/lib/seo/sitemap-robots.ts")).toBe(true)
+      expect(Date.parse(dates.get(trackedPath) ?? "")).toBe(
+        Date.parse("2026-12-10T12:00:00Z"),
+      )
     } finally {
       if (previousGitDir === undefined) {
         delete process.env.GIT_DIR
       } else {
         process.env.GIT_DIR = previousGitDir
+      }
+      if (previousWorkTree === undefined) {
+        delete process.env.GIT_WORK_TREE
+      } else {
+        process.env.GIT_WORK_TREE = previousWorkTree
       }
     }
   })
