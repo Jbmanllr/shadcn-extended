@@ -14,7 +14,6 @@ const EXCLUDED_DIR_NAMES = new Set([
   "dist",
   "build",
   "apps",
-  "packages",
   ".vitest",
   ".scratch",
   ".agents",

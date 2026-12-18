@@ -47,7 +47,11 @@ import {
   InputGroupInput,
 } from "@/components/ui/input-group"
 import { Label } from "@/components/ui/label"
-import { isEditableEventTarget, isImeComposingEvent } from "@/lib/dom-utils"
+import {
+  isEditableEventTarget,
+  isImeComposingEvent,
+  isNodeInside,
+} from "@/lib/dom-utils"
 import type { FacetGroup, FacetOption } from "@/lib/facet-items"
 import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
 
@@ -228,8 +232,7 @@ export function FacetedFilterList({
     const isComposing = isImeComposingEvent(event)
     const target = event.target
     const isOutsideOrEditable =
-      !(target instanceof Node) ||
-      !event.currentTarget.contains(target) ||
+      !isNodeInside(event.currentTarget, target) ||
       (target !== event.currentTarget && isEditableEventTarget(target))
     if (isComposing || isOutsideOrEditable) {
       event.preventBaseUIHandler()

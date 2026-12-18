@@ -3,7 +3,13 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 
+import {
+  GIT_REPO_ENV_VARS,
+  stripGitRepoEnv,
+} from "../../../../scripts/lib/process-group.mjs"
 import { ROOT_DIR } from "../../../../scripts/lib/registry-scan.mjs"
+
+export { GIT_REPO_ENV_VARS }
 
 export const REPO_ROOT = ROOT_DIR
 export const SCRIPT_PATH = path.join(
@@ -13,24 +19,10 @@ export const SCRIPT_PATH = path.join(
 )
 export const PRE_PUSH_HOOK_PATH = path.join(REPO_ROOT, ".githooks", "pre-push")
 
-export const GIT_REPO_ENV_VARS = [
-  "GIT_DIR",
-  "GIT_WORK_TREE",
-  "GIT_COMMON_DIR",
-  "GIT_INDEX_FILE",
-  "GIT_OBJECT_DIRECTORY",
-  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-  "GIT_PREFIX",
-] as const
-
 export function createCleanGitEnv(
   overrides: NodeJS.ProcessEnv = {},
 ): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...process.env }
-  for (const key of GIT_REPO_ENV_VARS) {
-    delete env[key]
-  }
-  return { ...env, ...overrides }
+  return { ...stripGitRepoEnv(), ...overrides }
 }
 
 export function runGit(args: readonly string[], cwd: string): void {

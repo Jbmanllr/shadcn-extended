@@ -7,9 +7,11 @@ export type {
 export {
   classifyRegistryDependency,
   INTERNAL_GITHUB_PREFIX,
+  LEGACY_GITHUB_PREFIX,
   normalizeRegistryDependencyName,
   resolvePublishedRegistryDependencyName,
   sameRegistryDependencyName,
+  toPosixPath,
 } from "./registry-addressing.mjs"
 
 export declare const ROOT_DIR: string
@@ -64,14 +66,13 @@ export declare function toRegistryItemsMap<
   T extends RegistryItemLike = RegistryItemLike,
 >(itemsOrMap: RegistryItemsInput<T> | null | undefined): ReadonlyMap<string, T>
 
-export declare function toPosixPath(filePath: string): string
-
 export declare function stripSourceExtension(specifier: string): string
 
 export declare function getRegistryLayerRoot(filePath: string): string | null
 export declare function isRegistryPath(filePath: string): boolean
 export declare function isRegistryUiPath(filePath: string): boolean
 export declare function isRegistryExamplePath(filePath: string): boolean
+export declare function isDocsPlaygroundOrRecipePath(filePath: string): boolean
 
 export declare function registryUiEntryName(itemName: string): string
 export declare function registryPathToConsumerAlias(
@@ -107,6 +108,13 @@ export interface NonEntryUiAliasOwner {
   readonly sourcePath: string
 }
 
+export interface NonEntryCoreAliasOwner {
+  readonly owner: string
+  readonly baseName: string
+  readonly sourcePath: string
+  readonly entryAlias: string | null
+}
+
 export interface RegistryCatalogEntry<
   T extends RegistryItemLike = RegistryItemLike,
 > {
@@ -138,6 +146,7 @@ export interface RegistryCatalog<
   readonly ownerLayersByAlias: ReadonlyMap<string, ReadonlySet<string>>
   readonly ownerLayerByItemName: ReadonlyMap<string, string>
   readonly nonEntryUiAliases: ReadonlyMap<string, NonEntryUiAliasOwner>
+  readonly nonEntryCoreAliases: ReadonlyMap<string, NonEntryCoreAliasOwner>
   readonly ownershipErrors: readonly string[]
   readonly validationErrors: readonly string[]
 }

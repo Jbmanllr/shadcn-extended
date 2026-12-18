@@ -1,6 +1,7 @@
 import ts from "typescript"
 
 import {
+  isDocsPlaygroundOrRecipePath,
   isRegistryPath,
   isRegistryUiPath,
   toPosixPath,
@@ -25,7 +26,7 @@ const STOCK_OVERLAY_SHELL_TAG_RE =
   /(?:Drawer|Sheet|Dialog|AlertDialog|Popover|HoverCard|DropdownMenu|ContextMenu|Menubar|NavigationMenu|Tooltip|Select)(?:Sub)?Content$/
 
 const AUTHORED_OVERLAY_SHELL_TAG_RE =
-  /^(?:(?:FacetedFilter|TimePicker|TimeRangePicker|DateTimePicker|PickerShell|AlertDrawer|DrawerKeyboard)\w*(?:Content|Shell)|PickerShell)$/
+  /^(?:(?:FacetedFilter|TimePicker|TimeRangePicker|DateTimePicker|DatePicker|DateRangePicker|TemporalPicker|PickerShell|AlertDrawer|DrawerKeyboard)\w*(?:Content|Shell)|PickerShell)$/
 
 const VERTICAL_SEPARATOR_TAG_NAMES = new Set([
   "Separator",
@@ -60,7 +61,7 @@ const OVERFLOW_Y_AUTO_COMMENT_RE = /\/\/\s*overflow-y-auto:\s*\S+/
 const PICKER_ZONE_CLASS_CONST_RE = /^PICKER_\w*CLASS$/
 const PICKER_ZONE_TAG_NAMES = new Set(["SelectionCommitFooter", "PickerFooter"])
 const PICKER_FOOTER_OR_LIST_TAG_RE =
-  /^(?:(?:CommandPanel|FacetedFilter)\w*Footer|\w*(?:DateTime|Time)\w*Footer|\w*List)$/
+  /^(?:(?:CommandPanel|FacetedFilter|TemporalPicker|DatePicker|DateRangePicker)\w*Footer|\w*(?:DateTime|Time)\w*Footer|\w*List)$/
 const INSET_PADDING_BOTTOM_TOKEN_RE = /(?:^|:)pb-(?:\[([^\]]+)\]|\(([^)]+)\))$/
 const PICKER_INSET_VALUE_RE =
   /(?:safe-area-inset-bottom|--drawer-keyboard-inset|--picker-bottom-inset)/
@@ -99,10 +100,7 @@ function isOverlayShellTagName(tagName) {
 
 export function checkNoBaseUiDataSelectedVariant(ctx) {
   const { relPosix, sourceFile } = ctx
-  if (
-    !isRegistryPath(relPosix) &&
-    !relPosix.startsWith("apps/docs/src/playgrounds/")
-  ) {
+  if (!isRegistryPath(relPosix) && !isDocsPlaygroundOrRecipePath(relPosix)) {
     return []
   }
 
@@ -164,10 +162,7 @@ export function checkNoBaseUiDataSelectedVariant(ctx) {
 
 export function checkNoOverlayShellDataSlotOverride(ctx) {
   const { relPosix, sourceFile } = ctx
-  if (
-    !isRegistryPath(relPosix) &&
-    !relPosix.startsWith("apps/docs/src/playgrounds/")
-  ) {
+  if (!isRegistryPath(relPosix) && !isDocsPlaygroundOrRecipePath(relPosix)) {
     return []
   }
 
@@ -213,10 +208,7 @@ function isStaticallyHorizontalOrientation(rawExpr) {
 
 export function checkVerticalSeparatorAlignment(ctx) {
   const { relPosix, sourceFile } = ctx
-  if (
-    !isRegistryPath(relPosix) &&
-    !relPosix.startsWith("apps/docs/src/playgrounds/")
-  ) {
+  if (!isRegistryPath(relPosix) && !isDocsPlaygroundOrRecipePath(relPosix)) {
     return []
   }
 

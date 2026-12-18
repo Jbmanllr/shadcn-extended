@@ -696,7 +696,13 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "use-async-facet-items",
       "use-virtual-facet-list",
     ],
-    forbiddenTransitivePackages: ["@tanstack/", "swr", ...FORBIDDEN_PACKAGES],
+    forbiddenTransitivePackages: [
+      "@tanstack/",
+      "swr",
+      "react-aria-components",
+      "@internationalized/date",
+      ...FORBIDDEN_PACKAGES,
+    ],
   },
   "command-panel": {
     allowedTransitiveRegistryDeps: [
@@ -723,7 +729,13 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "use-input-capability",
       "use-responsive-surface",
     ],
-    forbiddenTransitivePackages: ["cmdk", "@radix-ui/"],
+    forbiddenTransitivePackages: [
+      "cmdk",
+      "@radix-ui/",
+      "react-aria-components",
+      "@internationalized/date",
+      ...FORBIDDEN_PACKAGES,
+    ],
   },
   "use-async-facet-items": {
     forbidAllNonReactPackages: true,

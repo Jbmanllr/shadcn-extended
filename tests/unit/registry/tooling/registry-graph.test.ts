@@ -4,8 +4,12 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { withTempDir } from "../../../setup/registry-test-helpers"
 import { runRegistryBuild } from "../../../../scripts/build-registry.mjs"
-import { buildInstallationGraph } from "../../../../scripts/dependency-graph.mjs"
+import {
+  analyzeWorkspaceGraph,
+  buildInstallationGraph,
+} from "../../../../scripts/dependency-graph.mjs"
 import { validateCapabilityIsolation } from "../../../../scripts/lib/capability-isolation.mjs"
+import { WEBKIT_TEST_INCLUDES } from "../../../../scripts/lib/webkit-test-includes.mjs"
 import {
   classifyRegistryDependency,
   INTERNAL_GITHUB_PREFIX,
@@ -809,4 +813,95 @@ describe("unified buildRegistryCatalog classification, tier validation, and owne
     expect(colliding.ownershipErrors[0]).toContain("layout/panel.tsx")
     expect(colliding.ownershipErrors[1]).toContain("@lib/shared.ts")
   })
+
+  it("keeps ci.yml webkit_parity filters aligned with every non-exempt transitive local dependency of WEBKIT_TEST_INCLUDES", () => {
+    const ciYml = fs.readFileSync(
+      path.join(ROOT_DIR, ".github/workflows/ci.yml"),
+      "utf8",
+    )
+    expect(ciYml).not.toContain("docs/(components|guides|packages)/")
+
+    const webkitRegexes: RegExp[] = []
+    const lines = ciYml.split("\n")
+    for (let i = 0; i < lines.length; i += 1) {
+      const match = /if \[\[ "\$file" =~ (\S+) \]\]; then/.exec(lines[i] ?? "")
+      if (!match) continue
+      let setsWebkitParity = false
+      for (let j = i + 1; j < lines.length; j += 1) {
+        const bodyLine = (lines[j] ?? "").trim()
+        if (bodyLine === "fi") break
+        if (bodyLine === 'webkit_parity="true"') {
+          setsWebkitParity = true
+          break
+        }
+      }
+      if (setsWebkitParity) {
+        webkitRegexes.push(new RegExp(match[1]))
+      }
+    }
+    expect(webkitRegexes.length).toBeGreaterThanOrEqual(2)
+
+    const matchesWebkitParity = (relPath: string) =>
+      webkitRegexes.some((re) => re.test(relPath))
+
+    // PD-02 explicit exemptions stay out of webkit_parity
+    expect(matchesWebkitParity("src/components/ui/dialog.tsx")).toBe(false)
+    expect(
+      matchesWebkitParity(
+        "registry/shadcn/ui/pickers/facets/faceted-filter.tsx",
+      ),
+    ).toBe(false)
+
+    const {
+      report: { imports },
+    } = analyzeWorkspaceGraph({ rootDir: ROOT_DIR })
+    const roots = [
+      ...new Set(
+        WEBKIT_TEST_INCLUDES.flatMap((glob) =>
+          fs
+            .globSync(glob, { cwd: ROOT_DIR })
+            .map((entry) => entry.replaceAll("\\", "/"))
+            .filter((entry) => Object.hasOwn(imports, entry)),
+        ),
+      ),
+    ].sort()
+    expect(roots.length).toBeGreaterThan(0)
+
+    const isPd02Exempt = (relPath: string) =>
+      relPath.startsWith("src/components/ui/") ||
+      relPath.startsWith("src/hooks/") ||
+      relPath.startsWith("registry/shadcn/ui/pickers/facets/")
+
+    const reachable = new Set<string>(roots)
+    const queue = [...roots]
+    while (queue.length > 0) {
+      const current = queue.shift()!
+      for (const dep of imports[current] ?? []) {
+        if (
+          Object.hasOwn(imports, dep) &&
+          !isPd02Exempt(dep) &&
+          !reachable.has(dep)
+        ) {
+          reachable.add(dep)
+          queue.push(dep)
+        }
+      }
+    }
+
+    // Also include direct local dependencies of vitest.config.ts and root tsconfig.json
+    for (const dep of imports["vitest.config.ts"] ?? []) {
+      if (Object.hasOwn(imports, dep)) {
+        reachable.add(dep)
+      }
+    }
+    reachable.add("tsconfig.json")
+
+    const uncovered = [...reachable]
+      .filter((relPath) => !matchesWebkitParity(relPath))
+      .sort()
+    expect(
+      uncovered,
+      `Uncovered WEBKIT_TEST_INCLUDES dependencies missing from .github/workflows/ci.yml webkit_parity: ${uncovered.join(", ")}`,
+    ).toEqual([])
+  }, 15_000)
 })

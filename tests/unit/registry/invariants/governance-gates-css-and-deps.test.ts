@@ -329,6 +329,26 @@ describe("Gate 5 — [temporal-imports] & [manifest-dep-specifier-consistency]",
         "registry/core/lib/runtime/test.ts",
       ).errors.filter((e) => e.includes("[temporal-imports]")),
     ).toHaveLength(1)
+    const intlDateSource =
+      'import { CalendarDate } from "@internationalized/date"'
+    expect(
+      inspectRegistrySourceFile(
+        intlDateSource,
+        "registry/shadcn/ui/pickers/datetime/date-picker.tsx",
+      ).errors,
+    ).toEqual([])
+    expect(
+      inspectRegistrySourceFile(
+        intlDateSource,
+        "registry/shadcn/ui/pickers/command-panel.tsx",
+      ).errors.filter((e) => e.includes("[temporal-imports]")),
+    ).toHaveLength(1)
+    expect(
+      inspectRegistrySourceFile(
+        intlDateSource,
+        "registry/core/lib/runtime/test.ts",
+      ).errors.filter((e) => e.includes("[temporal-imports]")),
+    ).toHaveLength(1)
     for (const specifier of [
       "@shadcn-extended/time",
       "@shadcn-extended/time/grid",

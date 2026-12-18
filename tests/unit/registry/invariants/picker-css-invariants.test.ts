@@ -315,4 +315,32 @@ describe("picker governance closures", () => {
     expect(scopingErrors.some((e) => e.includes(":9 "))).toBe(false)
     expect(scopingErrors.some((e) => e.includes(":19 "))).toBe(false)
   })
+
+  it("enforces overlay shell data-slot and picker-zone inset invariants on DatePicker, DateRangePicker, and TemporalPicker tags", () => {
+    const file = "registry/shadcn/ui/pickers/datetime/sample-date-picker.tsx"
+    const source = [
+      "export function Sample() {",
+      "  return (",
+      "    <>",
+      '      <DatePickerContent data-slot="custom-date" />',
+      '      <DateRangePickerContent data-slot="custom-range" />',
+      '      <TemporalPickerContent data-slot="custom-temporal" />',
+      '      <DatePickerFooter className="pb-[env(safe-area-inset-bottom)]" />',
+      '      <DateRangePickerFooter className="pb-[calc(1rem+var(--picker-bottom-inset))]" />',
+      '      <TemporalPickerFooter className="pb-[var(--drawer-keyboard-inset)]" />',
+      "    </>",
+      "  )",
+      "}",
+    ].join("\n")
+
+    const errors = inspectRegistrySourceFile(source, file).errors
+    const dataSlotErrors = errors.filter((e) =>
+      e.includes("[no-overlay-shell-data-slot-override]"),
+    )
+    const insetErrors = errors.filter((e) =>
+      e.includes("[picker-zone-no-inset-override]"),
+    )
+    expect(dataSlotErrors).toHaveLength(3)
+    expect(insetErrors).toHaveLength(3)
+  })
 })

@@ -644,25 +644,7 @@ describe(
         ),
       ).toBe(true)
 
-      // 2. Examples layer must not import internal split modules (*-core, *-parts, *-root) or non-registry aliases
-      expect(
-        validateLayerImport(
-          "registry/shadcn/examples/pickers/faceted-filter-demo.tsx",
-          "@/components/ui/shadcn-extended/faceted-filter-core",
-        ),
-      ).toContain("internal split module")
-      expect(
-        validateLayerImport(
-          "registry/shadcn/examples/navigation/navbar-demo.tsx",
-          "@/components/ui/shadcn-extended/navbar-core",
-        ),
-      ).toContain("internal split module")
-      expect(
-        validateLayerImport(
-          "registry/shadcn/examples/navigation/navbar-demo.tsx",
-          "@/components/ui/shadcn-extended/navbar-parts",
-        ),
-      ).toContain("internal split module")
+      // 2. Examples layer must reject non-registry aliases and allow public entry points
       expect(
         validateLayerImport(
           "registry/shadcn/examples/navigation/navbar-demo.tsx",
@@ -1362,19 +1344,108 @@ describe(
         ),
       ).toBe(true)
 
-      // 4. INTERNAL_SPLIT_UI_MODULE_RE covers -content and -controls in validateLayerImport
+      // 4. Authoritative catalog.nonEntryUiAliases rejects split modules with or without legacy suffixes
+      // (including non-suffix split files like grid-geometry as well as navbar-content / navbar-controls)
+      const nonSuffixErrors = validateManifestDependencySync(
+        [
+          {
+            name: "grid",
+            type: "registry:ui",
+            files: [
+              {
+                path: "registry/shadcn/ui/layout/grid/grid.tsx",
+                content: "export const Grid = 1",
+              },
+              {
+                path: "registry/shadcn/ui/layout/grid/grid-geometry.ts",
+                content: "export const geom = 2",
+              },
+            ],
+          },
+          {
+            name: "navbar",
+            type: "registry:ui",
+            files: [
+              {
+                path: "registry/shadcn/ui/navigation/navbar/navbar.tsx",
+                content: "export const Navbar = 1",
+              },
+              {
+                path: "registry/shadcn/ui/navigation/navbar/navbar-content.tsx",
+                content: "export const NavbarContent = 2",
+              },
+              {
+                path: "registry/shadcn/ui/navigation/navbar/navbar-controls.tsx",
+                content: "export const NavbarControls = 3",
+              },
+            ],
+          },
+          {
+            name: "grid-demo",
+            type: "registry:component",
+            registryDependencies: ["Jbmanllr/shadcn-extended/grid"],
+            files: [
+              {
+                path: "registry/shadcn/examples/layout/grid-demo.tsx",
+                content:
+                  'import { geom } from "@/components/ui/shadcn-extended/grid-geometry"\nexport { geom }',
+              },
+            ],
+          },
+          {
+            name: "navbar-demo",
+            type: "registry:component",
+            registryDependencies: ["Jbmanllr/shadcn-extended/navbar"],
+            files: [
+              {
+                path: "registry/shadcn/examples/navigation/navbar-demo.tsx",
+                content: [
+                  'import { NavbarContent } from "@/components/ui/shadcn-extended/navbar-content"',
+                  'import { NavbarControls } from "@/components/ui/shadcn-extended/navbar-controls"',
+                  "export { NavbarContent, NavbarControls }",
+                ].join("\n"),
+              },
+            ],
+          },
+        ],
+        { stockUiNames: new Set() },
+      )
+      expect(
+        nonSuffixErrors.some(
+          (e) =>
+            e.includes("grid-demo") &&
+            e.includes("grid-geometry") &&
+            e.includes("non-entry internal UI module"),
+        ),
+      ).toBe(true)
+      expect(
+        nonSuffixErrors.some(
+          (e) =>
+            e.includes("navbar-demo") &&
+            e.includes("navbar-content") &&
+            e.includes("non-entry internal UI module"),
+        ),
+      ).toBe(true)
+      expect(
+        nonSuffixErrors.some(
+          (e) =>
+            e.includes("navbar-demo") &&
+            e.includes("navbar-controls") &&
+            e.includes("non-entry internal UI module"),
+        ),
+      ).toBe(true)
       expect(
         validateLayerImport(
           "registry/shadcn/examples/navigation/navbar-demo.tsx",
           "@/components/ui/shadcn-extended/navbar-content",
         ),
-      ).toContain("internal split module")
+      ).toBeNull()
       expect(
         validateLayerImport(
           "registry/shadcn/examples/navigation/navbar-demo.tsx",
           "@/components/ui/shadcn-extended/navbar-controls",
         ),
-      ).toContain("internal split module")
+      ).toBeNull()
     })
 
     it("rejects unconditional potentially-undefined style, aria-*, and href keys in mergeProps/mergePropsN while allowing guarded spreads and statically defined values", () => {

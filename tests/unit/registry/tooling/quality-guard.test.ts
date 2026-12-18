@@ -66,7 +66,9 @@ it("inspects staged, unstaged and untracked work without revealing a secret", as
     commit()
     write("ignored.ts", ["// @ts-ignore"])
     inspect(0)
-    expect(inspect(2, "missing")).toContain("inspection")
+    const missingBaseReport = inspect(2, "missing")
+    expect(missingBaseReport).toContain("inspection")
+    expect(missingBaseReport).toMatch(/missing|merge-base/i)
     write("tests/name.test.tsx", [
       "// @ts-expect-error number is forbidden for label",
       "const label: string = 1",
@@ -474,5 +476,78 @@ it("protects ADR-0035 and ADR-0036 cost contracts from unauthorized edits", asyn
     expect(report).toContain(
       "docs/adr/0036-grid-intersection-cost-contract.md ADR change requires a separate owner decision",
     )
+  })
+})
+
+it("requires Quality-change trailers for suffixed vitest/playwright/eslint configs and prettier files", async () => {
+  await history(({ write, commit, inspect }) => {
+    write("apps/docs/vitest.e2e.config.ts", ["export default {}"])
+    write(".prettierrc", ['{ "semi": false }'])
+    write(".prettierignore", ["dist/"])
+    commit()
+    write("apps/docs/vitest.e2e.config.ts", ["export default { test: {} }"])
+    write(".prettierrc", ['{ "semi": true }'])
+    write(".prettierignore", ["dist/", "build/"])
+    const report = inspect(1)
+    expect(report).toContain(
+      "apps/docs/vitest.e2e.config.ts check definition needs Quality-change",
+    )
+    expect(report).toContain(
+      ".prettierrc check definition needs Quality-change",
+    )
+    expect(report).toContain(
+      ".prettierignore check definition needs Quality-change",
+    )
+    commit(
+      "Quality-change: apps/docs/vitest.e2e.config.ts: adjust e2e config",
+      "Quality-change: .prettierrc: format policy update",
+      "Quality-change: .prettierignore: ignore build artifacts",
+    )
+    inspect(0, "HEAD~1")
+  })
+})
+
+it("strips inherited GIT_* repo env vars in floor.ts and reports failure cause on check.ts exit 2", async () => {
+  await withLockTestSandbox(({ makeTempDir }) => {
+    const cwd = makeTempDir("quality-env-")
+    initTempGitRepo(cwd)
+    writeFileSync(join(cwd, "index.ts"), "export const ok = true\n")
+    runGit(["add", "."], cwd)
+    runGit(
+      [
+        "-c",
+        "user.email=test@example.com",
+        "-c",
+        "user.name=Test User",
+        "commit",
+        "-m",
+        "initial",
+      ],
+      cwd,
+    )
+    const cleanEnv = createCleanGitEnv()
+    const pollutedResult = spawnSync(
+      process.execPath,
+      [join(REPO_ROOT, "scripts/quality/floor.ts"), "HEAD"],
+      {
+        cwd,
+        env: {
+          ...cleanEnv,
+          GIT_DIR: "/nonexistent",
+          GIT_WORK_TREE: "/nonexistent",
+        },
+        encoding: "utf8",
+      },
+    )
+    expect(pollutedResult.status, pollutedResult.stderr).toBe(0)
+
+    const checkExit2 = spawnSync(
+      process.execPath,
+      [join(REPO_ROOT, "scripts/quality/check.ts"), "nonexistent-ref"],
+      { cwd, env: cleanEnv, encoding: "utf8" },
+    )
+    expect(checkExit2.status, checkExit2.stderr).toBe(2)
+    expect(checkExit2.stderr).toContain("Quality inspection failed.")
+    expect(checkExit2.stderr).toMatch(/nonexistent-ref|rev-parse/i)
   })
 })

@@ -1367,4 +1367,48 @@ describe("Shared per-file inspectRegistrySourceFile pipeline", () => {
     )
     expect(coreInspected.errors).toHaveLength(3)
   })
+
+  it("bans direct useLayoutEffect calls across registry/** while allowing SSR-safe shims and parameter shadowing", () => {
+    const relPath = "registry/shadcn/ui/navigation/sample.tsx"
+    const violations = [
+      'import * as React from "react"',
+      'import { useLayoutEffect, useLayoutEffect as useLE } from "react"',
+      "const le = useLayoutEffect",
+      'const key = "useLayoutEffect" as const',
+      "export function Bad() {",
+      "  const { useLayoutEffect: destructured } = React",
+      "  useLayoutEffect(() => {}, [])",
+      "  useLE(() => {}, [])",
+      "  React.useLayoutEffect(() => {}, [])",
+      "  React[key](() => {}, [])",
+      "  destructured(() => {}, [])",
+      "  le(() => {}, [])",
+      "  ;(useLayoutEffect as typeof React.useEffect)(() => {}, [])",
+      "  return null",
+      "}",
+    ].join("\n")
+
+    const errors = inspectRegistrySourceFile(violations, relPath).errors.filter(
+      (e) => e.includes("[no-raw-use-layout-effect]"),
+    )
+    expect(errors).toHaveLength(7)
+
+    const allowed = [
+      'import { useEffect, useLayoutEffect } from "react"',
+      'import { useIsomorphicLayoutEffect } from "@/lib/react-utils"',
+      'const useSafeLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect',
+      "export function Good(useLayoutEffect: (cb: () => void) => void) {",
+      "  useLayoutEffect(() => {})",
+      "  useSafeLayoutEffect(() => {}, [])",
+      "  useIsomorphicLayoutEffect(() => {}, [])",
+      "  return null",
+      "}",
+    ].join("\n")
+
+    expect(
+      inspectRegistrySourceFile(allowed, relPath).errors.filter((e) =>
+        e.includes("[no-raw-use-layout-effect]"),
+      ),
+    ).toEqual([])
+  })
 })

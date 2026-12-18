@@ -4,11 +4,30 @@ import { pathToFileURL } from "node:url"
 import ts from "typescript"
 import { diffRegister, pathsAdrs, registerPath } from "./register.ts"
 
+const GIT_REPO_ENV_VARS = [
+  "GIT_DIR",
+  "GIT_WORK_TREE",
+  "GIT_COMMON_DIR",
+  "GIT_INDEX_FILE",
+  "GIT_OBJECT_DIRECTORY",
+  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+  "GIT_PREFIX",
+] as const
+
+function cleanGitEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env }
+  for (const key of GIT_REPO_ENV_VARS) {
+    delete env[key]
+  }
+  return env
+}
+
 export function runGit(...args: string[]): string {
   return execFileSync("git", args, {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
     maxBuffer: 64 * 1024 * 1024,
+    env: cleanGitEnv(),
   })
 }
 
@@ -282,7 +301,7 @@ function serializedPackageScripts(contents: string): string | undefined {
 }
 
 const checks =
-  /^(?:(?:apps\/docs\/)?(?:scripts\/|tests\/setup\/|(?:eslint|vitest|playwright)\.config\.|tsconfig\.json|\.deslop-please)|\.github\/workflows\/|\.githooks\/)/
+  /^(?:(?:apps\/docs\/)?(?:scripts\/|tests\/setup\/|(?:eslint|vitest|playwright)(?:\.[^/]+)?\.config\.|tsconfig\.json|\.deslop-please|\.prettier(?:rc|ignore)$)|\.github\/workflows\/|\.githooks\/)/
 const protectedAdrs: ReadonlySet<string> = new Set(pathsAdrs)
 
 export function inspectDiff({
@@ -369,6 +388,13 @@ export function inspectFloor(base: string): string[] {
   })
 }
 
+export function formatInspectionError(error: unknown): string {
+  const raw = error instanceof Error ? error.message : String(error)
+  const trimmed = raw.replace(/\r/g, "").trim()
+  if (!trimmed) return "Unknown error"
+  return trimmed.replace(new RegExp(secret.source, "gi"), "[redacted]")
+}
+
 if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(process.argv[1]).href
@@ -380,10 +406,11 @@ if (
       console.error(issues.join("\n"))
       process.exitCode = 1
     }
-  } catch {
+  } catch (error) {
     console.error(
       "Quality inspection failed. Verify the base revision and repository.",
     )
+    console.error(formatInspectionError(error))
     process.exitCode = 2
   }
 }
