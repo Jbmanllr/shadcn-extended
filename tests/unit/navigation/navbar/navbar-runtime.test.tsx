@@ -1572,6 +1572,7 @@ describe("Navbar unified headless runtime (useBarRuntime via <NavbarProvider>)",
   })
 
   it("flushes onOpenChangeComplete when a toggleable bar closes while already hidden by OSK and avoids premature flush on unrelated re-renders", async () => {
+    vi.useFakeTimers()
     const { emitVisualViewportResize, restore } = installVisualViewport()
 
     try {
@@ -1624,6 +1625,9 @@ describe("Navbar unified headless runtime (useBarRuntime via <NavbarProvider>)",
         externalInput.focus()
       })
       await flushMicrotasks()
+      act(() => {
+        vi.runAllTimers()
+      })
       expect(nav.hasAttribute("data-hidden")).toBe(true)
       expect(completions).toEqual([])
 
@@ -1639,29 +1643,28 @@ describe("Navbar unified headless runtime (useBarRuntime via <NavbarProvider>)",
       })
       expect(completions).toEqual([false, true])
 
-      // 4. Close OSK so bar becomes visible, then initiate animated close and trigger unrelated re-render
-      //    before transition timers settle -> must NOT fire onOpenChangeComplete twice or prematurely.
-      vi.useFakeTimers()
-      try {
-        emitVisualViewportResize(0)
-        await flushMicrotasks()
-        expect(nav.hasAttribute("data-hidden")).toBe(false)
+      // 4. Close OSK so bar becomes visible and settles, then initiate animated close and trigger unrelated
+      //    re-render before transition timers settle -> must NOT fire onOpenChangeComplete twice or prematurely.
+      emitVisualViewportResize(0)
+      await flushMicrotasks()
+      act(() => {
+        vi.runAllTimers()
+      })
+      expect(nav.hasAttribute("data-hidden")).toBe(false)
 
-        completions.length = 0
-        act(() => {
-          handle.close()
-        })
-        root.render(<OskCompletionHarness retractionLocked />)
-        expect(completions).toEqual([])
+      completions.length = 0
+      act(() => {
+        handle.close()
+      })
+      root.render(<OskCompletionHarness retractionLocked />)
+      expect(completions).toEqual([])
 
-        act(() => {
-          vi.runAllTimers()
-        })
-        expect(completions).toEqual([false])
-      } finally {
-        vi.useRealTimers()
-      }
+      act(() => {
+        vi.runAllTimers()
+      })
+      expect(completions).toEqual([false])
     } finally {
+      vi.useRealTimers()
       restore()
     }
   })
