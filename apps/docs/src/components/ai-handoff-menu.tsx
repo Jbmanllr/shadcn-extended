@@ -40,8 +40,13 @@ export function AIHandoffMenu({
   const [popoverOpen, setPopoverOpen] = useState(false)
   const [mcpDialogOpen, setMcpDialogOpen] = useState(false)
   const [isCopying, setIsCopying] = useState(false)
-  const [copyError, setCopyError] = useState<string | null>(null)
-  const { copied: copiedPage, copy: copyPage } = useCopyFeedback()
+  const [loadErrorPath, setLoadErrorPath] = useState<string | null>(null)
+  const {
+    copiedValue: copiedPagePath,
+    failedValue: failedPagePath,
+    attempt: pageCopyAttempt,
+    copy: copyPage,
+  } = useCopyFeedback()
   const { copied: copiedRegistrySnippet, copy: copyRegistrySnippet } =
     useCopyFeedback()
   const { copied: copiedMcpSnippet, copy: copyMcpSnippet } = useCopyFeedback()
@@ -59,9 +64,13 @@ export function AIHandoffMenu({
   const registrySnippet = useMemo(() => buildRegistryConfigSnippet(), [])
   const mcpSnippet = useMemo(() => buildMcpConfigSnippet(), [])
 
+  const loadFailed = loadErrorPath === links.markdownPath
+  const copiedPage = !loadFailed && copiedPagePath === links.markdownPath
+  const copyPageFailed = !loadFailed && failedPagePath === links.markdownPath
+
   const handleCopyPage = async () => {
     setIsCopying(true)
-    setCopyError(null)
+    setLoadErrorPath(null)
     try {
       let markdown = markdownCache.get(links.markdownPath)
       if (!markdown) {
@@ -72,12 +81,9 @@ export function AIHandoffMenu({
         markdown = await res.text()
         markdownCache.set(links.markdownPath, markdown)
       }
-      const copied = await copyPage(markdown)
-      if (!copied) {
-        setCopyError("Could not copy Markdown")
-      }
+      await copyPage(markdown, links.markdownPath)
     } catch {
-      setCopyError("Could not load Markdown")
+      setLoadErrorPath(links.markdownPath)
     } finally {
       setIsCopying(false)
     }
@@ -396,9 +402,15 @@ export function AIHandoffMenu({
       </Dialog.Root>
 
       <span role="status" aria-live="polite" className="sr-only">
-        {copiedPage
-          ? `Copied ${title} Markdown to clipboard`
-          : (copyError ?? "")}
+        {loadFailed ? (
+          "Could not load Markdown"
+        ) : copyPageFailed ? (
+          <span key={pageCopyAttempt}>Could not copy Markdown</span>
+        ) : copiedPage ? (
+          <span key={pageCopyAttempt}>
+            Copied {title} Markdown to clipboard
+          </span>
+        ) : null}
       </span>
     </div>
   )

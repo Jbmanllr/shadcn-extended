@@ -1,5 +1,4 @@
 import { CopyIcon } from "lucide-react"
-import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { useCopyFeedback } from "../shared/clipboard"
 import { usePackageManager } from "../lib/preferences"
@@ -67,8 +66,9 @@ function CopyAction({
   value: string
   primary?: boolean
 }) {
-  const { copy, copied } = useCopyFeedback()
-  const [failed, setFailed] = useState(false)
+  const { copy, copiedValue, failedValue, attempt } = useCopyFeedback()
+  const copied = copiedValue === value
+  const failed = failedValue === value
   const manualCopy = primary
     ? "Open Code and copy the recipe."
     : "Select and copy the text below."
@@ -77,13 +77,19 @@ function CopyAction({
       <Button
         className="min-h-11"
         variant={primary ? "default" : "outline"}
-        onClick={async () => setFailed(!(await copy(value)))}
+        onClick={() => {
+          void copy(value)
+        }}
       >
         <CopyIcon aria-hidden="true" data-icon="inline-start" />
         {label}
       </Button>
       <span role="status" className="text-sm">
-        {failed ? manualCopy : copied ? "Copied" : null}
+        {failed ? (
+          <span key={attempt}>{manualCopy}</span>
+        ) : copied ? (
+          <span key={attempt}>Copied</span>
+        ) : null}
       </span>
     </div>
   )

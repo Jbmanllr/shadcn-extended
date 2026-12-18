@@ -1,7 +1,7 @@
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import ts from "typescript"
-import { assert, describe, expect, it } from "vitest"
+import { assert, describe, expect, it, vi } from "vitest"
 
 import { formatRegistryTarget } from "../../src/lib/cli-command"
 import {
@@ -1429,7 +1429,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     })
     const stagedCalendarCode = recipeCode(stagedCalendar.config)
     expect(stagedCalendarCode).toMatch(
-      /\{isStaged && \(\s*<div className="mt-2 flex justify-end gap-2 border-t pt-2">/,
+      /\{isStaged && \(\s*<div className="mt-2 flex items-center justify-end gap-2 border-t border-border pt-3">/,
     )
 
     // 5. Local-open predicate covers alert-confirm in generic shells when syncOverlay is off.
@@ -1507,5 +1507,182 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       expect(isAdaptiveBuilderConfig(config)).toBe(true)
       expect(resolveStudio(config).overflow).toBeNull()
     }
+  })
+
+  it("fails closed when an overflow recipe source is missing or duplicates its editable defaults region", async ({
+    onTestFinished,
+  }) => {
+    const navOverflow = resolveStudio(
+      reconcileOverflowWidth(
+        resolveStudio(getStudioPreset("navigation-menu-overflow").config),
+        280,
+      ),
+    ).overflow!
+    const breadcrumbOverflow = resolveStudio(
+      reconcileOverflowWidth(
+        resolveStudio(getStudioPreset("breadcrumb-overflow").config),
+        320,
+      ),
+    ).overflow!
+
+    const navRaw = (
+      await import("../../src/recipes/navigation/browse-overflow.tsx?raw")
+    ).default
+    const breadcrumbRaw = (
+      await import("../../src/recipes/navigation/browse-ancestors.tsx?raw")
+    ).default
+    const { ImportCollector } =
+      await import("../../src/playgrounds/adaptive-builder/codegen/recipe")
+
+    onTestFinished(() => {
+      vi.doUnmock("../../src/recipes/navigation/browse-overflow.tsx?raw")
+      vi.doUnmock("../../src/recipes/navigation/browse-ancestors.tsx?raw")
+      vi.resetModules()
+    })
+
+    // 1. Renamed / missing defaults region must throw instead of silently dropping width & Breakpoint.
+    vi.resetModules()
+    vi.doMock("../../src/recipes/navigation/browse-overflow.tsx?raw", () => ({
+      default: navRaw.replace("const defaults =", "const initialSettings ="),
+    }))
+    vi.doMock("../../src/recipes/navigation/browse-ancestors.tsx?raw", () => ({
+      default: breadcrumbRaw.replace(
+        "const defaults =",
+        "const initialSettings =",
+      ),
+    }))
+    const missingMod =
+      await import("../../src/playgrounds/adaptive-builder/menus-nav/overflow/codegen")
+    expect(() =>
+      missingMod.generateOverflowRecipe(
+        navOverflow,
+        new ImportCollector(),
+        formatRegistryTarget,
+      ),
+    ).toThrow(/defaults/i)
+    expect(() =>
+      missingMod.generateOverflowRecipe(
+        breadcrumbOverflow,
+        new ImportCollector(),
+        formatRegistryTarget,
+      ),
+    ).toThrow(/defaults/i)
+
+    // 2. Ambiguous duplicate defaults regions must also throw.
+    vi.resetModules()
+    vi.doMock("../../src/recipes/navigation/browse-overflow.tsx?raw", () => ({
+      default: `${navRaw}\nconst defaults = { maxWidth: 999 } as const\n`,
+    }))
+    vi.doMock("../../src/recipes/navigation/browse-ancestors.tsx?raw", () => ({
+      default: `${breadcrumbRaw}\nconst defaults = { maxWidth: 999 } as const\n`,
+    }))
+    const duplicateMod =
+      await import("../../src/playgrounds/adaptive-builder/menus-nav/overflow/codegen")
+    expect(() =>
+      duplicateMod.generateOverflowRecipe(
+        navOverflow,
+        new ImportCollector(),
+        formatRegistryTarget,
+      ),
+    ).toThrow(/defaults/i)
+    expect(() =>
+      duplicateMod.generateOverflowRecipe(
+        breadcrumbOverflow,
+        new ImportCollector(),
+        formatRegistryTarget,
+      ),
+    ).toThrow(/defaults/i)
+
+    // 3. Valid adaptive overflow export computes installation directly without synthetic fake imports
+    //    and embeds the user's chosen maxWidth & responsive Breakpoint map.
+    vi.doUnmock("../../src/recipes/navigation/browse-overflow.tsx?raw")
+    vi.doUnmock("../../src/recipes/navigation/browse-ancestors.tsx?raw")
+    vi.resetModules()
+    const validMod =
+      await import("../../src/playgrounds/adaptive-builder/menus-nav/overflow/codegen")
+    const collector = new ImportCollector()
+    const result = validMod.generateOverflowRecipe(
+      navOverflow,
+      collector,
+      (name) => `@shadcn-extended/${name}`,
+    )
+    expect(result.code).toContain('"maxWidth": 280')
+    expect(result.code).toContain('"md": "dropdown"')
+    expect(collector.format()).toEqual([])
+    expect(result.installCommand.split(" ").slice(4).sort()).toEqual([
+      "@shadcn-extended/nav-list",
+      "@shadcn-extended/navigation-menu-overflow-list",
+      "@shadcn-extended/use-adaptive-overlay",
+    ])
+  })
+
+  it("aligns live Studio stage and emitted recipes on Drawer corner close, Popover footer, Combobox empty copy, and FacetedFilter placeholder", () => {
+    // Drift 1: Drawer corner close uses logical end-3 positioning in emitted TSX (matching live stage).
+    const drawerCloseCode = recipeCode({
+      content: createDefaultContent("form"),
+      surfaces: {
+        base: { id: "drawer", showCloseButton: true },
+      },
+      includeOverlaySync: false,
+    })
+    expect(drawerCloseCode).toContain('className="absolute top-3 end-3"')
+    expect(drawerCloseCode).not.toContain("right-3")
+
+    // Drift 2: Popover footer wrapper classes match live stage across both regular and staged footers.
+    const regularPopoverCode = recipeCode({
+      content: createDefaultContent("form"),
+      surfaces: {
+        base: createDefaultContainer("popover"),
+      },
+      includeOverlaySync: false,
+    })
+    const expectedPopoverFooter =
+      'className="mt-2 flex items-center justify-end gap-2 border-t border-border pt-3"'
+    expect(regularPopoverCode).toContain(expectedPopoverFooter)
+    expect(regularPopoverCode).not.toContain("border-t pt-2")
+
+    const stagedPopoverCode = recipeCode(
+      getStudioPreset("date-picker-staged").config,
+    )
+    expect(stagedPopoverCode).toContain(expectedPopoverFooter)
+    expect(stagedPopoverCode).not.toContain("border-t pt-2")
+
+    // Drift 3: Combobox empty copy matches live stage across both inline and native popup branches.
+    const comboboxCode = recipeCode(
+      getStudioPreset("combobox-inline-popup").config,
+    )
+    expect(comboboxCode).toContain(
+      "<ComboboxEmpty>No frameworks found.</ComboboxEmpty>",
+    )
+    expect(comboboxCode).not.toContain("No framework found.")
+    const inlineComboboxHtml = renderToStaticMarkup(
+      createElement(AdaptiveBuilderStage, {
+        studio: resolveStudio({
+          content: createDefaultContent("combobox"),
+          surfaces: { base: createDefaultContainer("inline") },
+          includeOverlaySync: false,
+        }),
+        simulatedBreakpoint: "base",
+      }),
+    )
+    expect(inlineComboboxHtml).toContain("Search frameworks…")
+
+    // Drift 4: FacetedFilter search placeholder uses typographic ellipsis in both live stage and codegen.
+    const facetedCode = recipeCode(
+      getStudioPreset("faceted-filter-staged").config,
+    )
+    expect(facetedCode).toContain('placeholder="Filter status…"')
+    expect(facetedCode).not.toContain("Filter status...")
+    const inlineFacetedHtml = renderToStaticMarkup(
+      createElement(AdaptiveBuilderStage, {
+        studio: resolveStudio({
+          content: createDefaultContent("faceted-filter"),
+          surfaces: { base: createDefaultContainer("inline") },
+          includeOverlaySync: false,
+        }),
+        simulatedBreakpoint: "base",
+      }),
+    )
+    expect(inlineFacetedHtml).toContain('placeholder="Filter status…"')
   })
 })
