@@ -27,13 +27,16 @@ import {
   SHARED_SHIKI_THEMES,
 } from "../../../src/lib/shiki-highlight"
 import {
-  OG_MAX_BYTES_PER_IMAGE,
   computeOgContentHash,
   createOgGenerator,
   pruneStaleCacheEntries,
   resolveOgSpecForPathname,
   type OgCardSpec,
 } from "../../../src/lib/seo/og-image"
+import {
+  OG_MAX_BYTES_PER_IMAGE,
+  OG_MAX_TOTAL_BYTES,
+} from "../../../src/lib/seo/png-validator"
 import { routeToCandidateSourcePaths } from "../../../src/lib/seo/sitemap-robots"
 import { PLAYGROUND_CATALOG } from "../../../src/lib/catalog/playgrounds"
 
@@ -517,7 +520,7 @@ describe("astra:F28 — OG cache pruning preserves active concurrent .tmp- files
     expect(fs.existsSync(stalePng)).toBe(false)
   })
 
-  it("reuses a valid 1200x630 PNG at the cache limit and rejects wrong dimensions or one extra byte", async () => {
+  it("reuses a valid 1200x630 PNG strictly below the 100 KiB cap and rejects exact-cap, oversized, or wrong-dimension buffers", async () => {
     const cacheDir = makeTempDir("og-cache-policy-")
     const spec = { pathname: "/", title: "Home", description: "Registry" }
     const generator = createOgGenerator({ cacheDir })
@@ -528,15 +531,166 @@ describe("astra:F28 — OG cache pruning preserves active concurrent .tmp- files
     }
 
     // The padding chunk adds 12 bytes for its length, type and CRC.
-    const padding = 100 * 1024 - buildRealValidPng().byteLength - 12
-    const atLimit = buildRealValidPng(1200, 630, padding)
-    expect(atLimit.byteLength).toBe(100 * 1024)
-    expect(await cacheHit(atLimit)).toBe(true)
-    expect(await cacheHit(buildRealValidPng(1200, 630, padding + 1))).toBe(
-      false,
-    )
+    const exactCapPadding =
+      OG_MAX_BYTES_PER_IMAGE - buildRealValidPng().byteLength - 12
+    const underLimit = buildRealValidPng(1200, 630, exactCapPadding - 1)
+    const atLimit = buildRealValidPng(1200, 630, exactCapPadding)
+    expect(underLimit.byteLength).toBe(OG_MAX_BYTES_PER_IMAGE - 1)
+    expect(atLimit.byteLength).toBe(OG_MAX_BYTES_PER_IMAGE)
+    expect(await cacheHit(underLimit)).toBe(true)
+    expect(await cacheHit(atLimit)).toBe(false)
+    expect(
+      await cacheHit(buildRealValidPng(1200, 630, exactCapPadding + 1)),
+    ).toBe(false)
     expect(await cacheHit(buildRealValidPng(1199, 630))).toBe(false)
     expect(await cacheHit(buildRealValidPng(1200, 629))).toBe(false)
+  })
+
+  it("enforces strict < 100 KiB per-image and < 3 MiB total OG caps at exact boundaries", async () => {
+    const singleCacheDir = makeTempDir("og-single-boundary-")
+    const dummyRenderer = {} as never
+    const baseAdapters = {
+      readFontFile: async () => new Uint8Array([1]),
+      createRenderer: async () => dummyRenderer,
+    }
+
+    const exactImageGen = createOgGenerator({
+      cacheDir: singleCacheDir,
+      ...baseAdapters,
+      renderNode: async () => new Uint8Array(OG_MAX_BYTES_PER_IMAGE),
+    })
+    await expect(
+      exactImageGen.renderCard({
+        pathname: "/exact-cap",
+        title: "Exact Cap",
+        description: "Rejects exact 100 KiB buffer.",
+      }),
+    ).rejects.toThrow(/100 KiB/)
+
+    const underImageGen = createOgGenerator({
+      cacheDir: singleCacheDir,
+      ...baseAdapters,
+      renderNode: async () => new Uint8Array(OG_MAX_BYTES_PER_IMAGE - 1),
+    })
+    const underSingle = await underImageGen.renderCard({
+      pathname: "/under-cap",
+      title: "Under Cap",
+      description: "Accepts 100 KiB minus 1 byte.",
+    })
+    expect(underSingle.buffer.byteLength).toBe(OG_MAX_BYTES_PER_IMAGE - 1)
+
+    // 32 images * 96 KiB = exact 3 MiB (OG_MAX_TOTAL_BYTES); each image is < 100 KiB.
+    const chunkBytes = 96 * 1024
+    const count = OG_MAX_TOTAL_BYTES / chunkBytes
+    expect(Number.isInteger(count)).toBe(true)
+    expect(chunkBytes).toBeLessThan(OG_MAX_BYTES_PER_IMAGE)
+
+    const batchSpecs: OgCardSpec[] = Array.from({ length: count }, (_, i) => ({
+      pathname: `/batch-item-${i}`,
+      title: `Batch Item ${i}`,
+      description: "Exact total boundary check.",
+    }))
+
+    const exactTotalGen = createOgGenerator({
+      cacheDir: makeTempDir("og-total-exact-"),
+      ...baseAdapters,
+      renderNode: async () => new Uint8Array(chunkBytes),
+    })
+    await expect(exactTotalGen.generateBatch(batchSpecs)).rejects.toThrow(
+      /3 MiB/,
+    )
+
+    let renderedIndex = 0
+    const underTotalGen = createOgGenerator({
+      cacheDir: makeTempDir("og-total-under-"),
+      concurrency: 1,
+      ...baseAdapters,
+      renderNode: async () => {
+        renderedIndex += 1
+        return new Uint8Array(
+          renderedIndex === count ? chunkBytes - 1 : chunkBytes,
+        )
+      },
+    })
+    const underBatch = await underTotalGen.generateBatch(batchSpecs)
+    expect(underBatch.totalBytes).toBe(OG_MAX_TOTAL_BYTES - 1)
+  })
+
+  it("extracts fallback title and description via inspectHtmlDocument across multiline and reordered meta attributes", async () => {
+    const buildDir = makeTempDir("seo-multiline-meta-")
+    const clientDir = path.join(buildDir, "client")
+    fs.mkdirSync(path.join(clientDir, "custom-page"), { recursive: true })
+    fs.writeFileSync(
+      path.join(clientDir, "custom-page", "index.html"),
+      [
+        "<!doctype html>",
+        '<html lang="en">',
+        "<head>",
+        '  <!-- <meta name="description" content="Commented description"> -->',
+        "  <title>  Custom &amp; Page  </title>",
+        "  <meta",
+        '    content="Adapts &amp; preserves &#39;multiline&#39; order"',
+        '    name="description"',
+        "  />",
+        "</head>",
+        "<body>",
+        "  <main><svg><title>Body SVG Title</title></svg></main>",
+        '  <meta name="description" content="Body description leak">',
+        "</body>",
+        "</html>",
+      ].join("\n"),
+      "utf8",
+    )
+
+    const capturedSpecs: OgCardSpec[] = []
+    const stubPng = buildRealValidPng()
+    const ogGenerator = {
+      cacheDir: buildDir,
+      internals: {
+        readFontFile: async () => new Uint8Array(),
+        createRenderer: async () => ({}) as never,
+        renderNode: async () => stubPng,
+      },
+      renderCard: async (spec: OgCardSpec) => ({
+        spec,
+        ogPath: `/og${spec.pathname}.png`,
+        hash: "stub",
+        cacheHit: false,
+        buffer: stubPng,
+      }),
+      generateBatch: async (specs: readonly OgCardSpec[]) => {
+        capturedSpecs.push(...specs)
+        return {
+          items: specs.map((spec) => ({
+            spec,
+            ogPath: `/og${spec.pathname}.png`,
+            hash: "stub",
+            cacheHit: false,
+            buffer: stubPng,
+          })),
+          totalBytes: stubPng.byteLength * specs.length,
+          cacheHits: 0,
+          renderedCount: specs.length,
+          prunedCount: 0,
+        }
+      },
+    }
+
+    await seoArtifacts.emitStatic({
+      buildDirectory: buildDir,
+      ogGenerator,
+      siteConfig: {
+        siteEnv: "production",
+        siteUrl: "https://shadcn-extended.dev",
+      },
+    })
+
+    expect(capturedSpecs).toHaveLength(1)
+    expect(capturedSpecs[0]).toMatchObject({
+      pathname: "/custom-page",
+      title: "Custom & Page",
+      description: "Adapts & preserves 'multiline' order",
+    })
   })
 
   it("re-renders when a cached OG PNG is truncated, has a bad CRC32, or exceeds OG_MAX_BYTES_PER_IMAGE", async () => {

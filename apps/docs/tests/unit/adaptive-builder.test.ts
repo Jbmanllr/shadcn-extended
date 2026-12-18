@@ -1552,7 +1552,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       ),
     }))
     const missingMod =
-      await import("../../src/playgrounds/adaptive-builder/menus-nav/overflow/codegen")
+      await import("../../src/playgrounds/adaptive-builder/codegen/overflow")
     expect(() =>
       missingMod.generateOverflowRecipe(
         navOverflow,
@@ -1577,7 +1577,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
       default: `${breadcrumbRaw}\nconst defaults = { maxWidth: 999 } as const\n`,
     }))
     const duplicateMod =
-      await import("../../src/playgrounds/adaptive-builder/menus-nav/overflow/codegen")
+      await import("../../src/playgrounds/adaptive-builder/codegen/overflow")
     expect(() =>
       duplicateMod.generateOverflowRecipe(
         navOverflow,
@@ -1599,7 +1599,7 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     vi.doUnmock("../../src/recipes/navigation/browse-ancestors.tsx?raw")
     vi.resetModules()
     const validMod =
-      await import("../../src/playgrounds/adaptive-builder/menus-nav/overflow/codegen")
+      await import("../../src/playgrounds/adaptive-builder/codegen/overflow")
     const collector = new ImportCollector()
     const result = validMod.generateOverflowRecipe(
       navOverflow,

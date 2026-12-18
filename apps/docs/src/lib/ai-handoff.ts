@@ -1,8 +1,6 @@
 import { canonicalUrl, normalizePathname } from "./seo/seo.ts"
-import { SITE_CONFIG, type SiteConfig } from "./site-config.ts"
+import { REPOSITORY_URL, SITE_CONFIG, type SiteConfig } from "./site-config.ts"
 import { normalizeOrigin } from "./site-config-core.mjs"
-
-const REPOSITORY_BASE_URL = "https://github.com/Jbmanllr/shadcn-extended"
 
 export interface AiHandoffInput {
   readonly title: string
@@ -50,7 +48,7 @@ function normalizeRepoFilePath(rawPath: string): string {
 
 export function getGitHubDocEditUrl(relativeRepoFilePath: string): string {
   const cleanPath = normalizeRepoFilePath(relativeRepoFilePath)
-  return `${REPOSITORY_BASE_URL}/edit/main/${cleanPath}`
+  return `${REPOSITORY_URL}/edit/main/${cleanPath}`
 }
 
 function buildAiHandoffPrompt(input: {

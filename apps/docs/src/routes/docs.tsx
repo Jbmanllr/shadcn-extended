@@ -1,4 +1,4 @@
-import { RelatedRecipes } from "../recipes/related"
+import { RelatedRecipes } from "../components/related-recipes"
 import type { TOCItemType } from "fumadocs-core/toc"
 import { useFumadocsLoader } from "fumadocs-core/source/client"
 import { DocsLayout } from "fumadocs-ui/layouts/docs"
@@ -17,13 +17,7 @@ import {
   FlaskConicalIcon,
   PanelLeftIcon,
 } from "lucide-react"
-import {
-  type CSSProperties,
-  Fragment,
-  isValidElement,
-  type ReactNode,
-  useMemo,
-} from "react"
+import { type CSSProperties, Fragment, useMemo } from "react"
 import { data, Link } from "react-router"
 
 import { Badge } from "@/components/ui/badge"
@@ -38,7 +32,6 @@ import {
 
 import type { Route } from "./+types/docs"
 import {
-  type AdaptationKind,
   CATALOG_COMPONENTS,
   CATALOG_COMPONENTS_BY_NAME,
   CATALOG_STATS,
@@ -46,18 +39,22 @@ import {
   type ComponentDocStatus,
 } from "../.generated/catalog"
 import { AIHandoffMenu } from "../components/ai-handoff-menu"
-import { getMdxComponents, MdxPageContext } from "../components/mdx-components"
-import { SiteHeader, SHOWCASE_GITHUB_URL } from "../components/showcase-shell"
+import {
+  extractPlainText,
+  getMdxComponents,
+  MdxPageContext,
+} from "../components/mdx-components"
+import { SiteHeader } from "../components/showcase-shell"
 import { SiteSearchTrigger } from "../components/site-search"
-import { CATEGORY_LABELS, CATEGORY_ORDER } from "../shared/catalog"
+import {
+  ADAPTATION_LABELS,
+  CATEGORY_LABELS,
+  CATEGORY_ORDER,
+} from "../shared/catalog"
 import { getGitHubDocEditUrl, getMarkdownPath } from "../lib/ai-handoff"
 import { type BreadcrumbItem, buildPageMeta } from "../lib/seo/seo"
+import { REPOSITORY_URL } from "../lib/site-config"
 import { type DocsPageRecord, source } from "../lib/source"
-const ADAPTATION_LABELS: Readonly<Record<AdaptationKind, string>> = {
-  breakpoint: "Breakpoint-Adaptive",
-  hybrid: "Hybrid Component",
-  standalone: "Standalone",
-}
 
 type DocsPageKind = "mdx" | "overview"
 
@@ -84,19 +81,6 @@ interface DocsLoaderData {
   readonly tree: Awaited<ReturnType<typeof source.serializePageTree>>
 }
 
-function extractTocText(node: ReactNode): string {
-  if (typeof node === "string" || typeof node === "number") {
-    return String(node)
-  }
-  if (Array.isArray(node)) {
-    return node.map(extractTocText).join("")
-  }
-  if (isValidElement<{ readonly children?: ReactNode }>(node)) {
-    return extractTocText(node.props.children)
-  }
-  return ""
-}
-
 export function serializeToc(
   toc: readonly TOCItemType[] | undefined,
 ): SerializableTocItem[] {
@@ -104,7 +88,7 @@ export function serializeToc(
     return []
   }
   return toc.map((item) => ({
-    title: extractTocText(item.title),
+    title: extractPlainText(item.title),
     url: item.url,
     depth: item.depth,
   }))
@@ -498,7 +482,7 @@ export default function DocsRoute({ loaderData }: Route.ComponentProps) {
   const markdownPath = getMarkdownPath(loaderData.pathname)
   const editOnGitHubUrl = loaderData.filePath
     ? getGitHubDocEditUrl(loaderData.filePath)
-    : SHOWCASE_GITHUB_URL
+    : REPOSITORY_URL
 
   const tocFooter = (
     <div className="mt-4 flex flex-col gap-2 border-t border-border pt-3 text-xs">

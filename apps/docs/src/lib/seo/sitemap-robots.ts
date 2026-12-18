@@ -38,9 +38,28 @@ const EXCLUDED_EXTENSIONS = new Set([
   ".woff2",
 ])
 
+const GIT_ENV_OVERRIDES = [
+  "GIT_DIR",
+  "GIT_WORK_TREE",
+  "GIT_COMMON_DIR",
+  "GIT_INDEX_FILE",
+  "GIT_OBJECT_DIRECTORY",
+  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+  "GIT_PREFIX",
+] as const
+
+function cleanGitEnv(): NodeJS.ProcessEnv {
+  const env = { ...process.env }
+  for (const key of GIT_ENV_OVERRIDES) {
+    delete env[key]
+  }
+  return env
+}
+
 function defaultExecGit(args: readonly string[], cwd: string): string {
   return execFileSync("git", [...args], {
     cwd,
+    env: cleanGitEnv(),
     encoding: "utf8",
     stdio: ["ignore", "pipe", "ignore"],
     maxBuffer: 16 * 1024 * 1024,

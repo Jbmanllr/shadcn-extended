@@ -36,7 +36,7 @@ import {
   directComposition,
   recipeInstallation,
   recipeParts,
-} from "../recipes/dependencies.ts"
+} from "../lib/catalog/recipe-dependencies.ts"
 import {
   createDevArtifactPlugin,
   removeDataSidecars,

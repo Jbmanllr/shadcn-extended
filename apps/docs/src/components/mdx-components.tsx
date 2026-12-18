@@ -700,7 +700,7 @@ const KEYBOARD_HEADER_RE = /^(?:key|keys|shortcut|shortcuts)$/i
 const KeyboardTableContext = createContext<ReadonlySet<number>>(new Set())
 const KeyboardCellContext = createContext<boolean>(false)
 
-function extractPlainText(node: ReactNode): string {
+export function extractPlainText(node: ReactNode): string {
   if (typeof node === "string" || typeof node === "number") {
     return String(node)
   }

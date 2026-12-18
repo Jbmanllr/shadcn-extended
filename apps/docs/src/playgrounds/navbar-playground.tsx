@@ -89,6 +89,7 @@ import {
   type SectionId,
   type WorkbenchThreshold,
 } from "./navbar/workbench-model"
+import { useSimulatedVirtualKeyboard } from "./use-simulated-virtual-keyboard"
 
 export interface NavbarPlaygroundProps {
   readonly onBackToShowcase: () => void
@@ -404,37 +405,7 @@ function useVirtualKeyboardSimulator(
   hasInternalAccessoryInput: boolean,
 ): PlaygroundOskAdapter {
   const [open, setOpen] = useState(false)
-
-  useEffect(() => {
-    if (typeof window === "undefined") {
-      return
-    }
-    const previousDescriptor = Object.getOwnPropertyDescriptor(
-      window.navigator,
-      "virtualKeyboard",
-    )
-    if (!open) {
-      return
-    }
-    Object.defineProperty(window.navigator, "virtualKeyboard", {
-      configurable: true,
-      value: { boundingRect: { height: 280 } },
-    })
-    window.dispatchEvent(new Event("resize"))
-
-    return () => {
-      if (previousDescriptor !== undefined) {
-        Object.defineProperty(
-          window.navigator,
-          "virtualKeyboard",
-          previousDescriptor,
-        )
-      } else {
-        Reflect.deleteProperty(window.navigator, "virtualKeyboard")
-      }
-      window.dispatchEvent(new Event("resize"))
-    }
-  }, [open])
+  useSimulatedVirtualKeyboard(open ? 280 : 0)
 
   const simulate = useCallback(
     (scope: "external" | "internal" | "closed") => {

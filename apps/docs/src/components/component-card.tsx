@@ -6,10 +6,8 @@ import { Link } from "react-router"
 import { Button } from "@/components/ui/button"
 import { Toggle } from "@/components/ui/toggle"
 
-import type {
-  AdaptationKind,
-  CatalogComponentEntry,
-} from "../.generated/catalog"
+import type { CatalogComponentEntry } from "../.generated/catalog"
+import { ADAPTATION_LABELS } from "../shared/catalog"
 import { useCopyFeedback } from "../shared/clipboard"
 import { componentHref } from "../shared/catalog-search"
 import { formatRegistryAddCommand } from "../lib/cli-command"
@@ -19,16 +17,6 @@ import {
   useBookmarks,
 } from "../lib/preferences"
 import { LiveVignette } from "./vignettes"
-
-const ADAPTATION_LABELS: Readonly<Record<AdaptationKind, string>> = {
-  breakpoint: "Breakpoint-Adaptive",
-  hybrid: "Hybrid Component",
-  standalone: "Standalone",
-}
-
-function formatAdaptationLabel(adaptation: AdaptationKind): string {
-  return ADAPTATION_LABELS[adaptation]
-}
 
 export function getComponentCliCommand(
   name: string,
@@ -79,7 +67,7 @@ function ComponentCardView({
 
   const HeadingTag = headingLevel
   const links = relatedRecipes(item.name)
-  const subtitle = `${formatAdaptationLabel(item.adaptation)} · Tier ${item.tier}`
+  const subtitle = `${ADAPTATION_LABELS[item.adaptation]} · Tier ${item.tier}`
 
   return (
     <article
