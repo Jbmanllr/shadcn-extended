@@ -1,45 +1,74 @@
 import { execFileSync } from "node:child_process"
 import fs from "node:fs"
 import path from "node:path"
-import picomatch from "picomatch"
 import ts from "typescript"
 
 import {
   INTERNAL_GITHUB_PREFIX,
+  ROOT_DIR,
   SOURCE_EXTENSIONS_RE,
   classifyRegistryDependency,
   collectModuleSpecifierSites,
   detectDependencyCycles,
+  expandExecutableGlobImports,
   getNpmPackageName,
-  getStaticPropertyName,
   parseSourceFile,
   stripSourceExtension,
   toPosixPath,
-  unwrapTypeExpressions,
   walkFiles,
 } from "./lib/registry-scan.mjs"
 
-function workspaceFiles() {
+const GIT_ENV_OVERRIDES = [
+  "GIT_DIR",
+  "GIT_WORK_TREE",
+  "GIT_COMMON_DIR",
+  "GIT_INDEX_FILE",
+  "GIT_OBJECT_DIRECTORY",
+  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+  "GIT_PREFIX",
+]
+
+function cleanGitEnv() {
+  const env = { ...process.env }
+  for (const key of GIT_ENV_OVERRIDES) {
+    delete env[key]
+  }
+  return env
+}
+
+function workspaceFiles(rootDir) {
+  const resolvedRoot = path.resolve(rootDir)
   const names = execFileSync(
     "git",
     ["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-    { encoding: "utf8" },
+    { cwd: resolvedRoot, env: cleanGitEnv(), encoding: "utf8" },
   ).split("\0")
-  const generated = walkFiles("apps/docs/src/.generated").map(toPosixPath)
+  const generatedDir = path.join(
+    resolvedRoot,
+    "apps",
+    "docs",
+    "src",
+    ".generated",
+  )
+  const generated = walkFiles(generatedDir).map((filePath) =>
+    toPosixPath(path.relative(resolvedRoot, filePath)),
+  )
   return [...new Set([...names, ...generated])]
     .filter(
       (name) =>
         !name.startsWith(".") &&
         SOURCE_EXTENSIONS_RE.test(name) &&
-        fs.lstatSync(name, { throwIfNoEntry: false })?.isFile(),
+        fs
+          .lstatSync(path.join(resolvedRoot, name), { throwIfNoEntry: false })
+          ?.isFile(),
     )
     .sort()
 }
 
-function moduleResolver(configFile) {
-  const root = process.cwd()
+function moduleResolver(configFile, rootDir) {
+  const root = path.resolve(rootDir)
   const config = ts.getParsedCommandLineOfConfigFile(
-    path.resolve(configFile),
+    path.resolve(root, configFile),
     {},
     {
       ...ts.sys,
@@ -80,83 +109,19 @@ function moduleResolver(configFile) {
   }
 }
 
-function option(object, key) {
-  if (!object || !ts.isObjectLiteralExpression(object)) return
-  const property = object.properties.findLast(
-    (entry) =>
-      ts.isPropertyAssignment(entry) &&
-      getStaticPropertyName(entry.name) === key,
-  )
-  return unwrapTypeExpressions(property?.initializer)
-}
-
-// Raw source and URL views read assets. An eager glob or an "import" option
-// still executes the module and can close a cycle.
-function readsAsset(options) {
-  const query = option(options, "query") ?? option(options, "as")
-  if (!query) return false
-  if (ts.isStringLiteralLike(query)) {
-    return /(?:^|[?&])(?:raw|url)(?:&|$)/.test(query.text)
-  }
-  // Vite encodes empty strings as bare flags, other values as key=value.
-  return option(query, "raw")?.text === "" || option(query, "url")?.text === ""
-}
-
-function globImports(files, importer, args) {
-  const [pattern, options] = args.map(unwrapTypeExpressions)
-  if (!pattern || readsAsset(options)) return []
-  const root = importer.startsWith("apps/docs/") ? "apps/docs" : "."
-  const resolve = (dir, spec) =>
-    spec.startsWith("/")
-      ? path.posix.join(root, spec)
-      : path.posix.join(dir, spec)
-  const base = option(options, "base")
-  const dir = resolve(path.posix.dirname(importer), base?.text ?? ".")
-  const patterns = ts.isArrayLiteralExpression(pattern)
-    ? pattern.elements
-    : [pattern]
-  const include = []
-  const exclude = []
-  for (const element of patterns) {
-    const literal = unwrapTypeExpressions(element)
-    if (!ts.isStringLiteralLike(literal)) continue
-    const negative = literal.text.startsWith("!")
-    const relative = negative ? literal.text.slice(1) : literal.text
-    const target = resolve(dir, relative)
-    if (negative) exclude.push(target)
-    else include.push(target)
-  }
-  // Match Vite's glob options against the workspace inventory, without crawling the disk.
-  const exhaustive =
-    option(options, "exhaustive")?.kind === ts.SyntaxKind.TrueKeyword
-  if (!exhaustive) exclude.push("**/node_modules/**")
-  const matchOptions = {
-    dot: exhaustive,
-    nocase:
-      option(options, "caseSensitive")?.kind === ts.SyntaxKind.FalseKeyword,
-    noextglob: true,
-    posix: true,
-    windows: false,
-  }
-  const matches = picomatch(include, matchOptions)
-  const ignores = picomatch(exclude, matchOptions)
-  return files.filter(
-    (file) => file !== importer && matches(file) && !ignores(file),
-  )
-}
-
-function workspaceGraph() {
-  const files = workspaceFiles()
-  const resolveRoot = moduleResolver("tsconfig.json")
-  const resolveDocs = moduleResolver("apps/docs/tsconfig.json")
+export function analyzeWorkspaceGraph({ rootDir = ROOT_DIR } = {}) {
+  const resolvedRoot = path.resolve(rootDir)
+  const files = workspaceFiles(resolvedRoot)
+  const resolveRoot = moduleResolver("tsconfig.json", resolvedRoot)
+  const resolveDocs = moduleResolver("apps/docs/tsconfig.json", resolvedRoot)
   const imports = new Map()
   for (const name of files) {
-    const source = parseSourceFile(fs.readFileSync(name, "utf8"), name)
+    const file = path.resolve(resolvedRoot, name)
+    const source = parseSourceFile(fs.readFileSync(file, "utf8"), name)
     const resolve = name.startsWith("apps/docs/") ? resolveDocs : resolveRoot
-    const file = path.resolve(name)
     const globs = []
     const sites = collectModuleSpecifierSites(source, (args) => {
-      globs.push(...globImports(files, name, args))
+      globs.push(...expandExecutableGlobImports(files, name, args))
     })
     const direct = sites.map(({ specifier }) => resolve(file, specifier))
     imports.set(name, [...new Set([...direct, ...globs])])
@@ -268,11 +233,24 @@ export function buildInstallationGraph(items, stockUiNames) {
   return { itemByName, edges, errors }
 }
 
-function installationReport() {
-  const { items } = JSON.parse(fs.readFileSync("registry.json", "utf8"))
-  const { stockUiNames } = stockUiInventory(process.cwd())
+export function analyzeInstallationGraph({ rootDir = ROOT_DIR } = {}) {
+  const resolvedRoot = path.resolve(rootDir)
+  const { items } = JSON.parse(
+    fs.readFileSync(path.join(resolvedRoot, "registry.json"), "utf8"),
+  )
+  const { stockUiNames } = stockUiInventory(resolvedRoot)
   const { edges, errors } = buildInstallationGraph(items, stockUiNames)
-  return { report: { items: Object.fromEntries(edges) }, errors }
+  const serializedItems = Object.fromEntries(
+    [...edges.entries()].map(([name, edge]) => [
+      name,
+      {
+        internal: [...edge.internal],
+        host: [...edge.host],
+        packages: [...edge.packages],
+      },
+    ]),
+  )
+  return { report: { items: serializedItems }, edges, errors }
 }
 
 function main(args) {
@@ -281,15 +259,11 @@ function main(args) {
     process.exitCode = 1
     return
   }
+  const rootDir = process.cwd()
   const { report, errors } = args.length
-    ? installationReport()
-    : workspaceGraph()
-  const json = JSON.stringify(
-    report,
-    (_, value) => (value instanceof Set ? [...value] : value),
-    2,
-  )
-  process.stdout.write(json + "\n")
+    ? analyzeInstallationGraph({ rootDir })
+    : analyzeWorkspaceGraph({ rootDir })
+  process.stdout.write(`${JSON.stringify(report, null, 2)}\n`)
   if (errors.length > 0) {
     console.error(errors.join("\n"))
     process.exitCode = 1

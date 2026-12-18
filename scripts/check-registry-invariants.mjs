@@ -40,6 +40,9 @@ import {
 import {
   ALLOWED_REACT_PACKAGES,
   BARREL_FILENAMES,
+  buildRegistryCatalog,
+  classifyRegistryItemKind,
+  EXTENDED_UI_ALIAS_PREFIX,
   FORBIDDEN_PACKAGES,
   getNpmPackageName,
   getRegistryLayerRoot,
@@ -47,6 +50,7 @@ import {
   INTERNAL_UI_ITEMS,
   isPackageMatch,
   isRegistryExamplePath,
+  isRegistryPath,
   isRegistryUiPath,
   parseSourceFile,
   readRegistryFileSpecifiers,
@@ -56,24 +60,18 @@ import {
   SOURCE_EXTENSIONS_RE,
   stripSourceExtension,
   toPosixPath,
+  VALID_MANIFEST_ITEM_TYPES,
+  VALID_REGISTRY_TIERS,
   VALID_SHADCN_TARGET_ALIASES,
   walkFiles,
 } from "./lib/registry-scan.mjs"
 
-const EXTENDED_UI_PREFIX = "@/components/ui/shadcn-extended/"
+const EXTENDED_UI_PREFIX = EXTENDED_UI_ALIAS_PREFIX
 const RESERVED_STOCK_FILENAMES = new Set(["utils.ts", "utils.tsx"])
 
 const IMPLICIT_PEER_PACKAGES = new Set(ALLOWED_REACT_PACKAGES)
 
-const VALID_MANIFEST_ITEM_TYPES = new Set([
-  "registry:lib",
-  "registry:hook",
-  "registry:ui",
-  "registry:component",
-  "registry:style",
-])
-
-const VALID_MANIFEST_TIERS = new Set([1, 2, 3])
+const VALID_MANIFEST_TIERS = VALID_REGISTRY_TIERS
 
 const INTERNAL_SPLIT_UI_MODULE_RE =
   /-(?:core|parts|content|controls|root|items)$/
@@ -300,7 +298,9 @@ function validatePublicUiImport(relPath, specifier, nonEntryUiAliases) {
     ? registryPathToConsumerAlias(
         path.posix.join(path.posix.dirname(relPath), target),
       )
-    : target
+    : isRegistryPath(target)
+      ? registryPathToConsumerAlias(target)
+      : target
   if (!alias?.startsWith(EXTENDED_UI_PREFIX)) return null
 
   const name = stripSourceExtension(path.posix.basename(alias))
@@ -320,15 +320,7 @@ function validatePublicUiImport(relPath, specifier, nonEntryUiAliases) {
   return null
 }
 
-export function validateLayerImport(
-  importerRelPath,
-  specifier,
-  {
-    foundationUiNames = new Set(),
-    coreProviderNames = new Set(),
-    stockUiNames = new Set(),
-  } = {},
-) {
+export function validateLayerImport(importerRelPath, specifier) {
   const relPosix = toPosixPath(importerRelPath)
   const layerRoot = getRegistryLayerRoot(relPosix)
   if (layerRoot === null || layerRoot === "base") {
@@ -373,31 +365,6 @@ export function validateLayerImport(
       return null
     }
 
-    return null
-  }
-
-  if (subPath.startsWith("ui/foundation/")) {
-    if (specifier.startsWith("@/components/ui/")) {
-      const extended = specifier.startsWith(EXTENDED_UI_PREFIX)
-      const targetName = stripSourceExtension(
-        specifier.slice(
-          extended ? EXTENDED_UI_PREFIX.length : "@/components/ui/".length,
-        ),
-      )
-      if (
-        extended
-          ? !foundationUiNames.has(targetName) &&
-            !coreProviderNames.has(targetName)
-          : !stockUiNames.has(targetName)
-      ) {
-        return `Layer violation: foundation UI ${relPosix} must not depend on higher-layer UI "${specifier}"`
-      }
-    } else if (
-      !specifier.startsWith("@/lib/") &&
-      !specifier.startsWith("@/hooks/")
-    ) {
-      return `Layer violation: foundation UI ${relPosix} must not import "${specifier}"`
-    }
     return null
   }
 
@@ -453,6 +420,11 @@ export function validateManifestItemMetadata(item, relManifest) {
     errors.push(
       `Manifest "${item.name}" has invalid "type" (${JSON.stringify(item.type)}; expected one of ${[...VALID_MANIFEST_ITEM_TYPES].join(", ")}): ${relManifest}`,
     )
+  } else {
+    const { error: kindError } = classifyRegistryItemKind(item)
+    if (kindError !== null) {
+      errors.push(`${kindError}: ${relManifest}`)
+    }
   }
 
   if (typeof item.title !== "string" || item.title.trim().length === 0) {
@@ -555,28 +527,9 @@ export function validateManifestItemMetadata(item, relManifest) {
         )
       }
     }
-    if (
-      (Array.isArray(item.dependencies) && item.dependencies.length > 0) ||
-      (Array.isArray(item.devDependencies) && item.devDependencies.length > 0)
-    ) {
-      errors.push(
-        `Manifest "${item.name}" of type "registry:style" must not declare npm dependencies: ${relManifest}`,
-      )
-    }
   }
 
   return errors
-}
-
-function collectSourceBasenames(dir) {
-  const names = new Set()
-  for (const filePath of walkFiles(dir)) {
-    const baseName = path.basename(filePath)
-    if (SOURCE_EXTENSIONS_RE.test(baseName)) {
-      names.add(stripSourceExtension(baseName))
-    }
-  }
-  return names
 }
 
 export function validateManifestFilesCoverage(
@@ -717,43 +670,37 @@ export function validateManifestFilesCoverage(
   return errors
 }
 
-function collectNonEntryUiAliases(items) {
-  const nonEntryUiAliases = new Map()
-  for (const item of items) {
-    if (typeof item?.name !== "string") {
-      continue
-    }
-    for (const file of item.files ?? []) {
-      if (typeof file?.path !== "string") {
-        continue
-      }
-      const filePosix = toPosixPath(file.path)
-      if (
-        isRegistryUiPath(filePosix) ||
-        filePosix.startsWith("registry/core/providers/") ||
-        file.type === "registry:ui"
-      ) {
-        const baseName = stripSourceExtension(path.posix.basename(filePosix))
-        if (
-          baseName !== registryUiEntryName(item.name) &&
-          baseName !== "responsive-provider"
-        ) {
-          nonEntryUiAliases.set(EXTENDED_UI_PREFIX + baseName, {
-            owner: item.name,
-            baseName,
-          })
-        }
+function collectConsumerGlobInventory(scanRootDir, catalog) {
+  const files = new Set()
+  for (const dir of [
+    "registry",
+    "src",
+    "apps/docs/src",
+    "tests",
+    "apps/docs/tests",
+    "packages",
+  ]) {
+    for (const filePath of walkFiles(path.join(scanRootDir, dir))) {
+      if (SOURCE_EXTENSIONS_RE.test(filePath)) {
+        files.add(toPosixPath(path.relative(scanRootDir, filePath)))
       }
     }
   }
-  return nonEntryUiAliases
+  for (const entry of catalog.entries) {
+    for (const file of entry.files) {
+      files.add(file.sourcePath)
+    }
+  }
+  return [...files].sort()
 }
 
 export function validateWorkspaceConsumers(
   scanRootDir = ROOT_DIR,
-  items = assembleRegistryObject().items,
+  items = assembleRegistryObject({ rootDir: scanRootDir }).items,
 ) {
-  const aliases = collectNonEntryUiAliases(items)
+  const catalog = buildRegistryCatalog(items)
+  const aliases = catalog.nonEntryUiAliases
+  const workspaceFiles = collectConsumerGlobInventory(scanRootDir, catalog)
   const errors = []
   const roots = ["apps/docs/src", "tests", "apps/docs/tests"]
   for (const filePath of roots.flatMap((dir) =>
@@ -768,6 +715,7 @@ export function validateWorkspaceConsumers(
     const { specifiers, errors: sourceErrors } = inspectPlaygroundSourceFile(
       content,
       relPath,
+      { workspaceFiles },
     )
     for (const spec of specifiers) {
       // Tests exercise internal UI directly but share the alias and time boundaries.
@@ -792,26 +740,9 @@ export function validateManifestDependencySync(
     items,
     stockUiNames,
   )
-  const aliasToOwner = new Map()
-  const nonEntryUiAliases = collectNonEntryUiAliases(items)
-  for (const item of itemByName.values()) {
-    for (const file of item.files ?? []) {
-      if (typeof file?.path !== "string") {
-        continue
-      }
-      const alias = registryPathToConsumerAlias(file.path)
-      if (alias) {
-        const existingOwner = aliasToOwner.get(alias)
-        if (existingOwner !== undefined && existingOwner !== item.name) {
-          errors.push(
-            `Consumer alias "${alias}" is claimed by multiple manifests: "${existingOwner}" and "${item.name}"`,
-          )
-        } else {
-          aliasToOwner.set(alias, item.name)
-        }
-      }
-    }
-  }
+  const { aliasToOwner, nonEntryUiAliases, ownershipErrors } =
+    buildRegistryCatalog([...itemByName.values()])
+  errors.push(...ownershipErrors)
 
   for (const item of itemByName.values()) {
     const {
@@ -861,6 +792,7 @@ export function validateManifestDependencySync(
           )
         }
       }
+      continue
     }
 
     const importedInternalDeps = new Set()
@@ -874,7 +806,7 @@ export function validateManifestDependencySync(
       for (const spec of readRegistryFileSpecifiers(file, sources)) {
         if (spec.startsWith("@/")) {
           const normalized = stripSourceExtension(spec)
-          const owner = aliasToOwner.get(normalized)
+          const owner = aliasToOwner.get(normalized)?.owner
           if (owner) {
             if (owner !== item.name) {
               importedInternalDeps.add(owner)
@@ -967,8 +899,6 @@ export function runRegistryInvariants({
   strictRuleKeys = true,
 } = {}) {
   const registryDir = path.join(scanRootDir, "registry")
-  const registryCoreDir = path.join(registryDir, "core")
-  const registryShadcnDir = path.join(registryDir, "shadcn")
   const stockHooksDir = path.join(scanRootDir, "src", "hooks")
   const lockfilePath = path.join(scanRootDir, "pnpm-lock.yaml")
   const errors = []
@@ -1006,13 +936,6 @@ export function runRegistryInvariants({
       }
     }
   }
-
-  const foundationUiNames = collectSourceBasenames(
-    path.join(registryShadcnDir, "ui", "foundation"),
-  )
-  const coreProviderNames = collectSourceBasenames(
-    path.join(registryCoreDir, "providers"),
-  )
 
   const manifestEntries = discoverManifestPaths(scanRootDir)
   if (manifestEntries.length === 0) {
@@ -1072,11 +995,7 @@ export function runRegistryInvariants({
         if (importError !== null) {
           errors.push(importError)
         }
-        const layerError = validateLayerImport(relPath, spec, {
-          foundationUiNames,
-          coreProviderNames,
-          stockUiNames,
-        })
+        const layerError = validateLayerImport(relPath, spec)
         if (layerError !== null) {
           errors.push(layerError)
         }

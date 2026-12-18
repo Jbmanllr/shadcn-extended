@@ -736,7 +736,7 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
       registryPathToConsumerAlias("registry/base/lib/responsive-engine.ts"),
     ).toBeNull()
 
-    // Layer rules for core/providers and shadcn/ui/foundation importing core providers
+    // Layer rules for core/providers and shadcn/ui importing core providers
     expect(
       validateLayerImport(
         "registry/core/providers/responsive-provider.tsx",
@@ -757,13 +757,8 @@ describe("Gate 10 — [core-purity] Rules C1-C3 target-agnostic core invariants"
     ).toContain("Layer violation")
     expect(
       validateLayerImport(
-        "registry/shadcn/ui/foundation/responsive-overlay.tsx",
+        "registry/shadcn/ui/overlays/alert-drawer.tsx",
         "@/components/ui/shadcn-extended/responsive-provider",
-        {
-          foundationUiNames: new Set(["responsive-overlay"]),
-          coreProviderNames: new Set(["responsive-provider"]),
-          stockUiNames: new Set(["dialog"]),
-        },
       ),
     ).toBeNull()
 

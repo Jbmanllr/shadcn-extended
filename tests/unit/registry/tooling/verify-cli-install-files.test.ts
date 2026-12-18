@@ -11,6 +11,7 @@ import * as registryScan from "../../../../scripts/lib/registry-scan.mjs"
 import {
   buildIsolatedCapabilityFixtures,
   planIsolatedFixtures,
+  type FixtureConfig,
   type IsolatedCapabilityFixtureSpec,
   validateInstalledConsumerCss,
   verifyInstalledFiles,
@@ -18,8 +19,6 @@ import {
 import { buildFacetedFilterSmokeSource } from "../../../../scripts/lib/verify-cli-smoke-sources.mjs"
 import {
   collectTargetRegistryItems,
-  createFixtureConfig,
-  findForbiddenInstalledPackages,
   parseVerifyCliArgs,
   runCommandOrThrow,
   verifyConsumerSources,
@@ -49,6 +48,46 @@ afterEach(() => {
   syncBuiltinESMExports()
 })
 
+function makeComponentsJson(
+  style: string,
+  aliasMode: "standard" | "tilde",
+): FixtureConfig["componentsJson"] {
+  return {
+    $schema: "https://ui.shadcn.com/schema.json",
+    style,
+    rsc: false,
+    tsx: true,
+    tailwind: {
+      config: "",
+      css: "src/index.css",
+      baseColor: "neutral",
+      cssVariables: true,
+      prefix: "",
+    },
+    iconLibrary: "lucide",
+    rtl: false,
+    aliases:
+      aliasMode === "tilde"
+        ? {
+            components: "~/ui-kit",
+            utils: "~/shared/utils",
+            ui: "~/ui-kit/primitives",
+            lib: "~/shared",
+            hooks: "~/composables",
+          }
+        : {
+            components: "@/components",
+            utils: "@/lib/utils",
+            ui: "@/components/ui",
+            lib: "@/lib",
+            hooks: "@/hooks",
+          },
+    menuColor: "default",
+    menuAccent: "subtle",
+    registries: {},
+  }
+}
+
 it("rejects calendar dependencies in every standalone temporal install", () => {
   const controls = new Set([
     "date-picker",
@@ -60,24 +99,48 @@ it("rejects calendar dependencies in every standalone temporal install", () => {
     "time-range-picker",
   ])
   const checked = new Set<string>()
-  for (const fixture of [...plan(), ...plan("--multi-style")]) {
-    const [item] = fixture.installSteps[0]
-    if (!controls.has(item)) continue
-    checked.add(item)
-    const hits = findForbiddenInstalledPackages(
-      [
+  const standardComponentsJson = makeComponentsJson("base-nova", "standard")
+  withTempDir("temporal-forbid-calendar-", (fixtureDir) => {
+    const srcDir = path.join(fixtureDir, "src")
+    const pkgPath = path.join(fixtureDir, "package.json")
+    fs.mkdirSync(srcDir, { recursive: true })
+    for (const fixture of [...plan(), ...plan("--multi-style")]) {
+      const [item] = fixture.installSteps[0]
+      if (!controls.has(item)) continue
+      checked.add(item)
+      expect(fixture.forbidPackageJsonDeps, fixture.name).toEqual(
+        expect.arrayContaining(["date-fns", "react-day-picker"]),
+      )
+      expect(fixture.forbidPackageJsonDeps, fixture.name).not.toContain(
         "@internationalized/date",
+      )
+      expect(fixture.forbidPackageJsonDeps, fixture.name).not.toContain(
         "react-aria-components",
-        "date-fns",
-        "react-day-picker",
-      ],
-      fixture.forbidPackageJsonDeps ?? [],
-    )
-    expect(
-      hits.map((hit) => hit.installedDep),
-      fixture.name,
-    ).toEqual(["date-fns", "react-day-picker"])
-  }
+      )
+      for (const forbidden of ["date-fns", "react-day-picker"]) {
+        fs.writeFileSync(
+          pkgPath,
+          JSON.stringify({
+            dependencies: {
+              "@internationalized/date": "3.0.0",
+              "react-aria-components": "1.0.0",
+              [forbidden]: "1.0.0",
+            },
+          }),
+          "utf8",
+        )
+        expect(
+          () =>
+            verifyIsolatedInstallOutcome({
+              fixture,
+              fixtureDir,
+              componentsJson: standardComponentsJson,
+            }),
+          `${fixture.name} (${forbidden})`,
+        ).toThrow(new RegExp(`forbidden npm package "${forbidden}"`))
+      }
+    }
+  })
   expect(checked).toEqual(controls)
 })
 
@@ -593,10 +656,7 @@ it("keeps forbidIconImportsInBasenames aligned with requiredBasenames and export
     ])
   }
 
-  const tildeConfig = createFixtureConfig({
-    style: "base-nova",
-    aliasMode: "tilde",
-  }).componentsJson
+  const tildeConfig = makeComponentsJson("base-nova", "tilde")
   const smoke = buildFacetedFilterSmokeSource(tildeConfig)
   expect(smoke).toContain(
     `from "${tildeConfig.aliases.ui}/shadcn-extended/faceted-filter"`,
@@ -607,10 +667,7 @@ it("keeps forbidIconImportsInBasenames aligned with requiredBasenames and export
 it("verifies isolated package, source, and CSS parity outcomes via verifyIsolatedInstallOutcome without extra disk scans", () => {
   const builtItemsByName = registryScan.toRegistryItemsMap(registryObj)
   const [patterns] = plan("--fixture=patterns-standard")
-  const { componentsJson } = createFixtureConfig({
-    style: "base-nova",
-    aliasMode: "standard",
-  })
+  const componentsJson = makeComponentsJson("base-nova", "standard")
   const basePkg = {
     dependencies: { react: "19.3.1", "react-dom": "19.3.1" },
     devDependencies: { tailwindcss: "4.3.5" },
@@ -710,10 +767,7 @@ it("verifies isolated package, source, and CSS parity outcomes via verifyIsolate
 
 it("checks required and forbidden package.json deps and tilde UI alias resolution in verifyIsolatedInstallOutcome", () => {
   const [virtualHook] = plan("--fixture=use-virtual-facet-list-tilde")
-  const { componentsJson } = createFixtureConfig({
-    style: "base-nova",
-    aliasMode: "tilde",
-  })
+  const componentsJson = makeComponentsJson("base-nova", "tilde")
 
   withTempDir("isolated-outcome-packages-", (fixtureDir) => {
     const hooksDir = path.join(fixtureDir, "src", "composables")
@@ -915,10 +969,7 @@ it("fails closed when overlay or drawer-shell CSS items are missing or declare e
 it("fails closed in verifyIsolatedInstallOutcome when expectManualCssParity is enabled without builtItemsByName", () => {
   const builtItemsByName = registryScan.toRegistryItemsMap(registryObj)
   const [patterns] = plan("--fixture=patterns-standard")
-  const { componentsJson } = createFixtureConfig({
-    style: "base-nova",
-    aliasMode: "standard",
-  })
+  const componentsJson = makeComponentsJson("base-nova", "standard")
   const basePkg = {
     dependencies: { react: "19.3.1", "react-dom": "19.3.1" },
     devDependencies: { tailwindcss: "4.3.5" },

@@ -2,16 +2,14 @@ import fs from "node:fs"
 import path from "node:path"
 import { vi, describe, expect, it } from "vitest"
 
-import {
-  assembleRegistryObject,
-  syncRootLlmsTxt,
-} from "../../../scripts/build-registry.mjs"
+import { assembleRegistryObject } from "../../../scripts/build-registry.mjs"
 import { validateManifestItemMetadata } from "../../../scripts/check-registry-invariants.mjs"
 import {
   collectLlmsCatalogInputs,
   discoverComponentDocExtensions,
   renderLlmsCatalogAppendix,
   renderRootLlmsTxt,
+  syncRootLlmsTxt,
 } from "../../../scripts/lib/llms-catalog.mjs"
 import {
   INTERNAL_UI_ITEMS,

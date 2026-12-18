@@ -15,11 +15,6 @@ export declare function validateImportSpecifier(
 export declare function validateLayerImport(
   importerRelPath: string,
   specifier: string,
-  options?: {
-    readonly foundationUiNames?: ReadonlySet<string> | undefined
-    readonly coreProviderNames?: ReadonlySet<string> | undefined
-    readonly stockUiNames?: ReadonlySet<string> | undefined
-  },
 ): string | null
 
 export declare function validateManifestFilesCoverage(
