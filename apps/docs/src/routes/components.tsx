@@ -45,7 +45,11 @@ import {
   matchesSearchTokens,
   tokenizeSearchQuery,
 } from "../shared/catalog-search"
-import { CATEGORY_ORDER, CATEGORY_LABELS } from "../shared/catalog"
+import {
+  ADAPTATION_LABELS,
+  CATEGORY_LABELS,
+  CATEGORY_ORDER,
+} from "../shared/catalog"
 import { useBookmarks } from "../lib/preferences"
 import { buildPageMeta } from "../lib/seo/seo"
 
@@ -428,13 +432,13 @@ function Catalog({ entryKey }: { readonly entryKey: string }) {
                 All Adaptations
               </NativeSelectOption>
               <NativeSelectOption value="breakpoint">
-                Breakpoint-Adaptive
+                {ADAPTATION_LABELS.breakpoint}
               </NativeSelectOption>
               <NativeSelectOption value="hybrid">
-                Hybrid Component
+                {ADAPTATION_LABELS.hybrid}
               </NativeSelectOption>
               <NativeSelectOption value="standalone">
-                Standalone
+                {ADAPTATION_LABELS.standalone}
               </NativeSelectOption>
             </NativeSelect>
 

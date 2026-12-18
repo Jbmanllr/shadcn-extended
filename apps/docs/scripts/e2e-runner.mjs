@@ -4,7 +4,10 @@ import { createRequire } from "node:module"
 import net from "node:net"
 import path from "node:path"
 
-import { signalProcessGroup } from "../../../scripts/lib/process-group.mjs"
+import {
+  signalProcessGroup,
+  sleepAbortable,
+} from "../../../scripts/lib/process-group.mjs"
 
 const MAX_STDERR_BYTES = 64 * 1024
 
@@ -278,23 +281,6 @@ export function stopProcess(child) {
       resolve()
     })
     sendSignal("SIGTERM")
-  })
-}
-
-function sleepAbortable(ms, abortSignal) {
-  if (ms <= 0 || abortSignal?.aborted) {
-    return Promise.resolve()
-  }
-  return new Promise((resolve) => {
-    const onAbort = () => {
-      clearTimeout(timer)
-      resolve()
-    }
-    const timer = setTimeout(() => {
-      abortSignal?.removeEventListener("abort", onAbort)
-      resolve()
-    }, ms)
-    abortSignal?.addEventListener("abort", onAbort, { once: true })
   })
 }
 

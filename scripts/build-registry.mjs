@@ -546,7 +546,8 @@ function main() {
     depPrefix,
   })
   if (status !== 0) {
-    process.exit(status)
+    process.exitCode = status
+    return
   }
 }
 

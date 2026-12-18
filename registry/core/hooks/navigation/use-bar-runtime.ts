@@ -48,7 +48,7 @@ import {
   resolveEffectiveTrackDirection,
   type BarRevealState,
 } from "@/lib/bar-visibility"
-import { isEditableEventTarget } from "@/lib/dom-utils"
+import { isEditableEventTarget, isNodeInside } from "@/lib/dom-utils"
 import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
 import type { EdgeDirection } from "@/lib/responsive-config"
 import {
@@ -701,12 +701,7 @@ function useBarFocusAndKeyboard(params: {
         setHasFocusWithin(shouldLockFocusTarget(event.target, wasPointer))
       },
       onBlur: (event: FocusEvent<HTMLElement>) => {
-        const nextTarget = event.relatedTarget
-        if (
-          typeof Node === "undefined" ||
-          !(nextTarget instanceof Node) ||
-          !event.currentTarget.contains(nextTarget)
-        ) {
+        if (!isNodeInside(event.currentTarget, event.relatedTarget)) {
           setFocusWithin(false)
         }
       },
@@ -1036,9 +1031,25 @@ export function useBarRuntime({
   const tier = useCompiledBreakpointValue(compiledTable, { breakpointConfig })
   const isWindowContainer = isWindowScrollContainer(container)
   const isCustomScrollContainer = !isWindowContainer
+  const resolvedSafeArea = resolveBarSafeArea(
+    safeAreaProp,
+    isWindowContainer,
+    parentOffsets,
+  )
   const safeArea = useMemo(
-    () => resolveBarSafeArea(safeAreaProp, isWindowContainer, parentOffsets),
-    [isWindowContainer, parentOffsets, safeAreaProp],
+    () =>
+      Object.freeze({
+        top: resolvedSafeArea.top,
+        bottom: resolvedSafeArea.bottom,
+        left: resolvedSafeArea.left,
+        right: resolvedSafeArea.right,
+      }),
+    [
+      resolvedSafeArea.top,
+      resolvedSafeArea.bottom,
+      resolvedSafeArea.left,
+      resolvedSafeArea.right,
+    ],
   )
 
   const [baseLockController] = useState(() =>

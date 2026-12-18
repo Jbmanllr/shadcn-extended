@@ -56,7 +56,7 @@ export const DOCS_POSTPROCESS_OPTIONS = {
 } as const
 
 // Filter strictly to `.mdx` so ADR/agent markdown files under `docs/adr/` and `docs/agents/` are excluded cleanly.
-export const siteDocs = defineDocs({
+const siteDocs = defineDocs({
   dir: "../../docs",
   docs: {
     files: ["index.mdx"],
@@ -65,7 +65,7 @@ export const siteDocs = defineDocs({
   },
 })
 
-export const guidesDocs = defineDocs({
+const guidesDocs = defineDocs({
   dir: "../../docs/guides",
   docs: {
     files: ["**/*.mdx"],
@@ -74,7 +74,7 @@ export const guidesDocs = defineDocs({
   },
 })
 
-export const componentsDocs = defineDocs({
+const componentsDocs = defineDocs({
   dir: "../../docs/components",
   docs: {
     files: ["**/*.mdx"],

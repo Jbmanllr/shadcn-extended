@@ -8,8 +8,8 @@ import {
   type OverflowPolicy,
 } from "@/lib/overflow-measurement"
 import { useBreadcrumbCollapse } from "@/hooks/use-breadcrumb-collapse"
-import { checkOverflow } from "../../setup/overflow-budget"
-import { trackOverflowReads, unmeasured } from "../../setup/overflow-reads"
+import { checkOverflow } from "../../setup/overflow/budget"
+import { trackOverflowReads, unmeasured } from "../../setup/overflow/reads"
 import { nextFrames, withHydratedRoot } from "../../setup/browser-helpers"
 
 const suffix: OverflowPolicy = function* (count) {

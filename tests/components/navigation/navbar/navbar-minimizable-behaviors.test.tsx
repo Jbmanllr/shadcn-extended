@@ -34,53 +34,8 @@ import {
   pressTab,
   scrollWindowTo,
 } from "../../../setup/browser-helpers"
+import { installVisualViewport } from "../../../setup/visual-viewport"
 import { resetNavbarEnvironment } from "./navbar-environment"
-
-function installVisualViewport() {
-  const listeners = new Map<string, Set<EventListener>>()
-  const fakeVisualViewport = {
-    width: window.innerWidth,
-    height: window.innerHeight,
-    offsetTop: 0,
-    scale: 1,
-    addEventListener(type: string, listener: EventListener) {
-      let set = listeners.get(type)
-      if (!set) {
-        set = new Set()
-        listeners.set(type, set)
-      }
-      set.add(listener)
-    },
-    removeEventListener(type: string, listener: EventListener) {
-      listeners.get(type)?.delete(listener)
-    },
-  }
-
-  const emitVisualViewportResize = (insetPx: number) => {
-    fakeVisualViewport.width = window.innerWidth
-    fakeVisualViewport.height = window.innerHeight - insetPx
-    for (const listener of listeners.get("resize") ?? []) {
-      listener(new Event("resize"))
-    }
-  }
-
-  const originalVV = Object.getOwnPropertyDescriptor(window, "visualViewport")
-  Object.defineProperty(window, "visualViewport", {
-    configurable: true,
-    get: () => fakeVisualViewport,
-  })
-  return {
-    listeners,
-    emitVisualViewportResize,
-    restore() {
-      if (originalVV) {
-        Object.defineProperty(window, "visualViewport", originalVV)
-      } else {
-        Reflect.deleteProperty(window, "visualViewport")
-      }
-    },
-  }
-}
 
 function ExpandTrigger() {
   const actions = useNavbarActions()

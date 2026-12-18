@@ -2,6 +2,7 @@
 import { act, memo, useEffect, useState, type ReactElement } from "react"
 import { assert, describe, expect, it, vi } from "vitest"
 
+import { Dialog, DialogContent } from "@/components/ui/dialog"
 import {
   CommandPanel,
   CommandPanelEmpty,
@@ -509,5 +510,59 @@ describe("CommandPanel client visibility, loading, and declarative filtering", (
       </CommandPanel>,
     )
     expect(counts).toEqual(before)
+  })
+
+  it("stops WebKit IME keyCode=229 Escape in CommandPanelInput from dismissing a host Dialog", async () => {
+    const onOpenChange = vi.fn()
+    const root = createTestRoot()
+    await renderAndFlush(
+      root,
+      <Dialog defaultOpen onOpenChange={onOpenChange}>
+        <DialogContent>
+          <CommandPanel>
+            <CommandPanelInput placeholder="Search commands..." />
+            <CommandPanelList>
+              <CommandPanelItem value="calendar">Calendar</CommandPanelItem>
+            </CommandPanelList>
+          </CommandPanel>
+        </DialogContent>
+      </Dialog>,
+    )
+
+    const input = document.querySelector<HTMLInputElement>(
+      '[data-slot="dialog-content"] input',
+    )
+    assert(input)
+    input.focus()
+
+    await act(async () => {
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Escape",
+          keyCode: 229,
+          bubbles: true,
+          cancelable: true,
+        }),
+      )
+      await Promise.resolve()
+    })
+
+    expect(onOpenChange).not.toHaveBeenCalled()
+    expect(
+      document.querySelector('[data-slot="dialog-content"]'),
+    ).not.toBeNull()
+
+    await act(async () => {
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Escape",
+          bubbles: true,
+          cancelable: true,
+        }),
+      )
+      await Promise.resolve()
+    })
+
+    expect(onOpenChange).toHaveBeenCalledWith(false, expect.anything())
   })
 })

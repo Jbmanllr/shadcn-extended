@@ -12,7 +12,6 @@ import {
   useSyncExternalStore,
   type AriaAttributes,
   type ComponentProps,
-  type ComponentType,
   type FocusEvent,
   type ReactElement,
   type ReactNode,
@@ -551,8 +550,7 @@ function wrapPopupRenderWithStateClassName<TState>(
   }
 }
 
-export interface TemporalPickerTriggerProps
-  extends PopoverPrimitive.Trigger.Props {
+interface TemporalPickerTriggerProps extends PopoverPrimitive.Trigger.Props {
   readonly skipFocusRegistration?: boolean | undefined
   readonly required?: boolean | undefined
 }
@@ -620,7 +618,7 @@ export function TemporalPickerTrigger({
   )
 }
 
-export interface TemporalPickerValueProps<
+interface TemporalPickerValueProps<
   TValue,
   TFormatted = NonNullable<TValue>,
 > extends Omit<ComponentProps<"span">, "children"> {
@@ -785,7 +783,7 @@ function useInlinePanelAria(
   return { inlineLabels, attachPanelRef }
 }
 
-export type TemporalPickerContentProps = ComponentProps<typeof PopoverContent>
+type TemporalPickerContentProps = ComponentProps<typeof PopoverContent>
 
 export function TemporalPickerContent({
   align = "start",
@@ -830,7 +828,7 @@ export function TemporalPickerContent({
   )
 }
 
-export interface TemporalPickerPanelProps extends ComponentProps<"div"> {
+interface TemporalPickerPanelProps extends ComponentProps<"div"> {
   readonly dataSlot?: string | undefined
 }
 
@@ -894,7 +892,7 @@ export function TemporalPickerPanel({
   )
 }
 
-export interface TemporalPickerHeaderProps extends ComponentProps<"div"> {
+interface TemporalPickerHeaderProps extends ComponentProps<"div"> {
   readonly dataSlot?: string | undefined
 }
 
@@ -931,85 +929,92 @@ export function TemporalPickerHeader({
   )
 }
 
-export interface TemporalPickerTitleProps extends Omit<
-  PopoverPrimitive.Title.Props,
-  "className"
-> {
-  readonly className?: string | undefined
+interface TemporalPickerTitleProps extends PopoverPrimitive.Title.Props {
   readonly dataSlot?: string | undefined
 }
 
-export interface TemporalPickerDescriptionProps extends Omit<
-  PopoverPrimitive.Description.Props,
-  "className"
-> {
-  readonly className?: string | undefined
+interface TemporalPickerDescriptionProps
+  extends PopoverPrimitive.Description.Props {
   readonly dataSlot?: string | undefined
 }
+
+function resolveEmptyPopoverTextClassName(
+  className:
+    string | ((state: Record<string, never>) => string | undefined) | undefined,
+): string | undefined {
+  return typeof className === "function"
+    ? className(EMPTY_INLINE_RENDER_STATE)
+    : className
+}
+
+type TemporalInlineTextProps =
+  | (TemporalPickerTitleProps & {
+      readonly kind: "title"
+      readonly id: string
+      readonly resolvedDataSlot: string
+    })
+  | (TemporalPickerDescriptionProps & {
+      readonly kind: "description"
+      readonly id: string
+      readonly resolvedDataSlot: string
+    })
 
 function TemporalInlineText({
-  tag,
-  baseClassName,
+  kind,
   id,
-  dataSlot,
+  resolvedDataSlot,
+  dataSlot: _dataSlot,
   className,
   style,
   render,
   ref,
   ...props
-}: Record<string, unknown> & {
-  readonly tag: "h2" | "p"
-  readonly baseClassName: string
-  readonly id: string
-  readonly dataSlot: string
-  readonly className?: string | undefined
-  readonly ref?: Ref<HTMLElement> | undefined
-}) {
+}: TemporalInlineTextProps) {
+  const isTitle = kind === "title"
+  const resolvedClassName = resolveEmptyPopoverTextClassName(className)
   const resolvedStyle =
     typeof style === "function" ? style(EMPTY_INLINE_RENDER_STATE) : style
+
+  const baseProps = {
+    id,
+    className: cn(
+      isTitle ? "font-medium" : "text-muted-foreground",
+      resolvedClassName,
+    ),
+    ...(resolvedStyle !== undefined ? { style: resolvedStyle } : {}),
+  }
+
   return useRender({
-    defaultTagName: tag,
-    render: render as useRender.RenderProp<Record<string, never>> | undefined,
+    defaultTagName: isTitle ? "h2" : "p",
+    render,
     ref,
     state: EMPTY_INLINE_RENDER_STATE,
     props: {
-      "data-slot": dataSlot,
-      ...mergeProps(
-        {
-          id,
-          className: cn(baseClassName, className),
-          ...(resolvedStyle !== undefined
-            ? { style: resolvedStyle as ComponentProps<"div">["style"] }
-            : {}),
-        },
-        props as ComponentProps<"div">,
-      ),
+      "data-slot": resolvedDataSlot,
+      ...(isTitle
+        ? mergeProps<"h2">(baseProps, props)
+        : mergeProps<"p">(baseProps, props)),
     },
   })
 }
+
+type TemporalPickerTextProps =
+  | (TemporalPickerTitleProps & { readonly kind: "title" })
+  | (TemporalPickerDescriptionProps & { readonly kind: "description" })
 
 function TemporalPickerText({
   kind,
   id: idProp,
   dataSlot,
   className,
-  style,
   render,
   ref,
   ...props
-}: {
-  readonly kind: "title" | "description"
-  readonly id?: string | undefined
-  readonly dataSlot?: string | undefined
-  readonly className?: string | undefined
-  readonly style?: unknown
-  readonly render?: unknown
-  readonly ref?: Ref<HTMLElement> | undefined
-} & Record<string, unknown>) {
+}: TemporalPickerTextProps) {
   const slot = useTemporalSlot()
   const panel = use(InlinePanelContext)
-  const register =
-    kind === "title" ? panel?.registerTitle : panel?.registerDescription
+  const isTitle = kind === "title"
+  const register = isTitle ? panel?.registerTitle : panel?.registerDescription
   const {
     fallbackId,
     syncedId,
@@ -1022,58 +1027,60 @@ function TemporalPickerText({
   })
   const resolvedId = render === undefined ? idProp : syncedId
   useIsomorphicLayoutEffect(() => register?.(syncedId), [register, syncedId])
-  const isTitle = kind === "title"
   const resolvedDataSlot = dataSlot ?? `${slot}-${kind}`
 
   if (panel) {
     return (
       <TemporalInlineText
-        tag={isTitle ? "h2" : "p"}
-        baseClassName={isTitle ? "font-medium" : "text-muted-foreground"}
+        {...props}
+        kind={kind}
         ref={mergedRef}
         id={fallbackId}
-        dataSlot={resolvedDataSlot}
+        resolvedDataSlot={resolvedDataSlot}
         className={className}
-        style={style}
         render={render}
-        {...props}
       />
     )
   }
 
-  const OverlayText = (
-    isTitle ? PopoverTitle : PopoverDescription
-  ) as ComponentType<Record<string, unknown>>
+  const resolvedClassName = resolveEmptyPopoverTextClassName(className)
+  const textClassProps =
+    resolvedClassName !== undefined ? { className: resolvedClassName } : {}
+
+  if (isTitle) {
+    return (
+      <PopoverTitle
+        ref={mergedRef}
+        {...(resolvedId !== undefined ? { id: resolvedId } : {})}
+        render={effectiveRender}
+        {...props}
+        {...textClassProps}
+      />
+    )
+  }
+
   return (
-    <OverlayText
+    <PopoverDescription
       ref={mergedRef}
       {...(resolvedId !== undefined ? { id: resolvedId } : {})}
-      className={className}
-      style={style}
       render={effectiveRender}
       {...props}
+      {...textClassProps}
     />
   )
 }
 
 export function TemporalPickerTitle(props: TemporalPickerTitleProps) {
-  return (
-    <TemporalPickerText kind="title" {...(props as Record<string, unknown>)} />
-  )
+  return <TemporalPickerText {...props} kind="title" />
 }
 
 export function TemporalPickerDescription(
   props: TemporalPickerDescriptionProps,
 ) {
-  return (
-    <TemporalPickerText
-      kind="description"
-      {...(props as Record<string, unknown>)}
-    />
-  )
+  return <TemporalPickerText {...props} kind="description" />
 }
 
-export type TemporalPickerCloseProps = PopoverPrimitive.Close.Props
+type TemporalPickerCloseProps = PopoverPrimitive.Close.Props
 
 export function TemporalPickerClose(props: TemporalPickerCloseProps) {
   const panel = use(InlinePanelContext)
@@ -1091,7 +1098,7 @@ type ActionButtonMouseDownEvent = Parameters<
   NonNullable<ComponentProps<typeof Button>["onMouseDown"]>
 >[0]
 
-export interface TemporalPickerActionButtonProps extends Omit<
+interface TemporalPickerActionButtonProps extends Omit<
   ComponentProps<typeof Button>,
   "className"
 > {
@@ -1250,7 +1257,7 @@ const DEFAULT_TEMPORAL_FOOTER_ACTIONS = (
   </>
 )
 
-export interface TemporalPickerFooterProps extends ComponentProps<"div"> {
+interface TemporalPickerFooterProps extends ComponentProps<"div"> {
   readonly visibility?: "staged" | "always" | undefined
 }
 

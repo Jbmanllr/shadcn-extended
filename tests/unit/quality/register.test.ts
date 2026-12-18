@@ -129,12 +129,14 @@ it("requires a recorded result for each public host within a promoted limit", ()
 
 it("recognizes approved ADR-0032, ADR-0035 and ADR-0036 ceilings and rejects unknown, inflated, or unverified layout rows", () => {
   const allLayoutHosts = allHosts
-  const baseWithoutOptionalLayout = register.replace(
-    /^\| (?!GR1[678] )(?:PE|CM|GR|GI)\d+ .*\n/gm,
-    "",
-  )
-  const appendEnforced = (row: string) =>
-    baseWithoutOptionalLayout.replace(/^(\| OV6 .+)$/m, "$1\n" + row)
+  const withEnforcedRow = (row: string) => {
+    const id = row.split("|")[1]?.trim().split(" ")[0]
+    const existingRow = id ? new RegExp(`^\\| ${id} ·.*$`, "m") : undefined
+    if (existingRow && existingRow.test(register)) {
+      return register.replace(existingRow, row)
+    }
+    return register.replace(/^(\| OV6 .+)$/m, "$1\n" + row)
+  }
 
   // Valid promoted rows at or below approved ADR ceilings pass when all required hosts are installed
   const validRows = [
@@ -155,7 +157,7 @@ it("recognizes approved ADR-0032, ADR-0035 and ADR-0036 ceilings and rejects unk
       registerProblems({
         ...source,
         hosts: allLayoutHosts,
-        register: appendEnforced(row),
+        register: withEnforcedRow(row),
       }),
       row,
     ).toEqual([])
@@ -170,9 +172,26 @@ it("recognizes approved ADR-0032, ADR-0035 and ADR-0036 ceilings and rejects unk
         ["grid", "Grid"],
         ["corner-marks", "CornerMarks"],
       ]),
-      register: appendEnforced(validRows[0]),
+      register: withEnforcedRow(validRows[0]),
     }),
   ).not.toEqual([])
+
+  // Omitting already-enforced layout contract rows from docs/testing.md fails registerProblems
+  for (const requiredId of ["CM1", "PE1", "GR1", "GI1"]) {
+    const withoutRow = register.replace(
+      new RegExp(`^\\| ${requiredId} ·.*\\n`, "m"),
+      "",
+    )
+    expect(withoutRow, `${requiredId} omission fixture must match`).not.toBe(
+      register,
+    )
+    expect(
+      registerProblems({ ...source, register: withoutRow }).some((problem) =>
+        problem.startsWith(`${requiredId} `),
+      ),
+      `omitting ${requiredId} must fail registerProblems`,
+    ).toBe(true)
+  }
 
   // Unknown IDs, inflated ceilings, missing evidence, and wrong commands/tiers fail
   const invalidRows = [
@@ -198,7 +217,7 @@ it("recognizes approved ADR-0032, ADR-0035 and ADR-0036 ceilings and rejects unk
       registerProblems({
         ...source,
         hosts: allLayoutHosts,
-        register: appendEnforced(row),
+        register: withEnforcedRow(row),
       }),
       row,
     ).not.toEqual([])

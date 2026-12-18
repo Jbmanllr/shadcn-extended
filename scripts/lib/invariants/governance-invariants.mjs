@@ -610,14 +610,15 @@ export function checkTemporalImports(ctx) {
           .join(path.posix.dirname(relPosix), specifier.replaceAll("\\", "/"))
           .startsWith("packages/time/"))
     const outsidePicker =
-      isPackageMatch(specifier, "react-aria-components") &&
+      (isPackageMatch(specifier, "react-aria-components") ||
+        isPackageMatch(specifier, "@internationalized/date")) &&
       isRegistryPath(relPosix) &&
       !/^registry\/shadcn\/(ui|examples)\/pickers\/(shared|time|datetime)\//.test(
         relPosix,
       )
     if (retired || outsidePicker) {
       errors.push(
-        `[temporal-imports] Disallowed "${specifier}" in ${relPosix}:${getLineNumber(sourceFile, node)}. ${retired ? "The time workspace has been removed." : "React Aria is reserved for date and time controls."}`,
+        `[temporal-imports] Disallowed "${specifier}" in ${relPosix}:${getLineNumber(sourceFile, node)}. ${retired ? "The time workspace has been removed." : "React Aria and @internationalized/date are reserved for date and time controls."}`,
       )
     }
   }
@@ -948,6 +949,48 @@ export function checkNoTestId(ctx) {
     ) {
       pushTestIdError(node)
     }
+  }
+
+  return finalizeOrderedErrors(orderedErrors)
+}
+
+function isUseLayoutEffectRef(ref) {
+  if (!ref) {
+    return false
+  }
+  const { root, path: propPath } = ref
+  if (propPath.length === 0) {
+    return (
+      root.kind === "import-named" &&
+      root.module === "react" &&
+      root.importedName === "useLayoutEffect"
+    )
+  }
+  return (
+    propPath.length === 1 &&
+    propPath[0] === "useLayoutEffect" &&
+    getReactNamespaceKindForRoot(root) === "react"
+  )
+}
+
+export function checkNoRawUseLayoutEffect(ctx) {
+  const { relPosix, sourceFile, imports } = ctx
+  if (!isRegistryPath(relPosix) || !REGISTRY_TS_FILE_RE.test(relPosix)) {
+    return []
+  }
+
+  const orderedErrors = []
+  for (const node of ctx.calls) {
+    const ref = resolveLexicalReference(node.expression, imports)
+    if (!isUseLayoutEffectRef(ref)) {
+      continue
+    }
+    const line = getLineNumber(sourceFile, node)
+    const calleeText = node.expression.getText(sourceFile)
+    orderedErrors.push({
+      pos: node.pos,
+      message: `[no-raw-use-layout-effect] Direct "${calleeText}()" call is forbidden in ${relPosix}:${line} — use useIsomorphicLayoutEffect from "@/lib/react-utils" (or the SSR-safe typeof window !== "undefined" ? useLayoutEffect : useEffect shim in zero-dep leaves).`,
+    })
   }
 
   return finalizeOrderedErrors(orderedErrors)

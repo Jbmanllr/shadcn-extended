@@ -13,10 +13,13 @@ import { responsiveBreakpoints } from "@/lib/responsive-config"
 import cornerMarksManifest from "../../../registry/shadcn/ui/layout/corner-marks.manifest.json"
 import gridManifest from "../../../registry/shadcn/ui/layout/grid/grid.manifest.json"
 import patternsManifest from "../../../registry/shadcn/styles/patterns.manifest.json"
-import { serializeManifestCssTree } from "../../../scripts/lib/css-syntax.mjs"
+import {
+  buildScriptsDisabledSrcDoc,
+  withScriptsDisabledIframe,
+} from "../../setup/layout/scripts-disabled"
 import { gridRenderLimits } from "../../../scripts/quality/limits"
 import { nextFrames, resetEmulation } from "../../setup/browser-helpers"
-import { createLayoutRuntimeCounter } from "../../setup/layout-runtime-counter"
+import { createLayoutRuntimeCounter } from "../../setup/layout/runtime-counter"
 
 afterEach(async () => {
   document.documentElement.classList.remove("dark")
@@ -80,38 +83,25 @@ function buildResponsiveScriptsDisabledSrcDoc(): string {
     </div>,
   )
 
-  const css = [
-    serializeManifestCssTree(patternsManifest.css as Record<string, unknown>),
-    serializeManifestCssTree(
-      cornerMarksManifest.css as Record<string, unknown>,
-    ),
-    serializeManifestCssTree(gridManifest.css as Record<string, unknown>),
-    `.\\@container\\/grid-space { container-type: inline-size; container-name: grid-space; }`,
-    `@container grid-space (width >= 24rem) { .\\@sm\\/grid-space\\:\\[--_grid-cols\\:var\\(--_gc-sm\\)\\] { --_grid-cols: var(--_gc-sm); } }`,
-    `@container grid-space (width >= 28rem) { .\\@md\\/grid-space\\:\\[--_grid-cols\\:var\\(--_gc-md\\)\\] { --_grid-cols: var(--_gc-md); } }`,
-    `.\\[--grid-gap\\:16px\\] { --grid-gap: 16px; }`,
-  ].join("\n")
-
-  return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8" />
-<style>
+  return buildScriptsDisabledSrcDoc({
+    manifests: [patternsManifest, cornerMarksManifest, gridManifest],
+    scriptSentinel: "__GRID_RESP_SCRIPT_RAN",
+    baseCss: `
   :root {
     --background: rgb(255, 255, 255);
     --foreground: rgb(20, 20, 20);
     --border: rgb(225, 225, 225);
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--background); color: var(--foreground); font: 12px/1.2 sans-serif; }
-  ${css}
-</style>
-</head>
-<body>
-  <script>window.__GRID_RESP_SCRIPT_RAN = true;</script>
-  ${markup}
-</body>
-</html>`
+  body { margin: 0; background: var(--background); color: var(--foreground); font: 12px/1.2 sans-serif; }`,
+    extraCss: [
+      `.\\@container\\/grid-space { container-type: inline-size; container-name: grid-space; }`,
+      `@container grid-space (width >= 24rem) { .\\@sm\\/grid-space\\:\\[--_grid-cols\\:var\\(--_gc-sm\\)\\] { --_grid-cols: var(--_gc-sm); } }`,
+      `@container grid-space (width >= 28rem) { .\\@md\\/grid-space\\:\\[--_grid-cols\\:var\\(--_gc-md\\)\\] { --_grid-cols: var(--_gc-md); } }`,
+      `.\\[--grid-gap\\:16px\\] { --grid-gap: 16px; }`,
+    ].join("\n"),
+    markup,
+  })
 }
 
 describe("Grid responsive runtime and square tracks", () => {
@@ -859,68 +849,59 @@ describe("Grid responsive runtime and square tracks", () => {
 
   it("matches scripts-disabled paint, preserves input focus and 448px frame invariance, and counts zero reads", async () => {
     // 1. Scripts-disabled first paint in sandboxed iframe at 448px -> 3x2 square layout
-    const iframe = document.createElement("iframe")
-    iframe.setAttribute("sandbox", "allow-same-origin")
-    iframe.style.width = "500px"
-    iframe.style.height = "360px"
-    iframe.srcdoc = buildResponsiveScriptsDisabledSrcDoc()
-    document.body.appendChild(iframe)
-    try {
-      await new Promise<void>((resolve) => {
-        iframe.addEventListener("load", () => resolve(), { once: true })
-      })
-      const doc = iframe.contentDocument!
-      const win = iframe.contentWindow as unknown as {
-        __GRID_RESP_SCRIPT_RAN?: boolean
-      }
-      expect(win.__GRID_RESP_SCRIPT_RAN).toBeUndefined()
-      const ssrGrid = doc.getElementById("ssr-responsive-grid")!
-      expect(countColumnTracks(ssrGrid)).toBe(3)
-      expect(ssrGrid.parentElement?.getAttribute("data-slot")).toBe(
-        "grid-scope",
-      )
-      expect(
-        ssrGrid.querySelectorAll('[data-slot="corner-marks"]'),
-      ).toHaveLength(1)
+    await withScriptsDisabledIframe(
+      {
+        srcDoc: buildResponsiveScriptsDisabledSrcDoc(),
+        width: 500,
+        height: 360,
+      },
+      ({ doc, win }) => {
+        expect(win.__GRID_RESP_SCRIPT_RAN).toBeUndefined()
+        const ssrGrid = doc.getElementById("ssr-responsive-grid")!
+        expect(countColumnTracks(ssrGrid)).toBe(3)
+        expect(ssrGrid.parentElement?.getAttribute("data-slot")).toBe(
+          "grid-scope",
+        )
+        expect(
+          ssrGrid.querySelectorAll('[data-slot="corner-marks"]'),
+        ).toHaveLength(1)
 
-      const padded = doc.getElementById("ssr-padded-grid")!
-      const segments = (axis: "horizontal" | "vertical") =>
-        Array.from(
-          padded.querySelectorAll(
-            `[data-slot="grid-guide"][data-axis="${axis}"]`,
-          ),
-          (guide) => guide.getBoundingClientRect(),
-        ).filter(({ width, height }) => width > 0 && height > 0)
-      for (const [width, columns, rows] of [
-        [448, 3, 2],
-        [360, 1, 6],
-        [400, 2, 3],
-      ] as const) {
-        doc.getElementById("host")!.style.width = `${width}px`
-        expect(segments("horizontal")).toHaveLength((rows - 1) * columns)
-        const vertical = segments("vertical")
-        expect(vertical).toHaveLength(rows * (columns - 1))
-        if (columns > 1) {
-          expect(Math.max(...vertical.map((rect) => rect.bottom))).toBeCloseTo(
-            padded.getBoundingClientRect().bottom,
-            0,
-          )
+        const padded = doc.getElementById("ssr-padded-grid")!
+        const segments = (axis: "horizontal" | "vertical") =>
+          Array.from(
+            padded.querySelectorAll(
+              `[data-slot="grid-guide"][data-axis="${axis}"]`,
+            ),
+            (guide) => guide.getBoundingClientRect(),
+          ).filter(({ width, height }) => width > 0 && height > 0)
+        for (const [width, columns, rows] of [
+          [448, 3, 2],
+          [360, 1, 6],
+          [400, 2, 3],
+        ] as const) {
+          doc.getElementById("host")!.style.width = `${width}px`
+          expect(segments("horizontal")).toHaveLength((rows - 1) * columns)
+          const vertical = segments("vertical")
+          expect(vertical).toHaveLength(rows * (columns - 1))
+          if (columns > 1) {
+            expect(
+              Math.max(...vertical.map((rect) => rect.bottom)),
+            ).toBeCloseTo(padded.getBoundingClientRect().bottom, 0)
+          }
         }
-      }
 
-      // CSS can remove tracks without changing the declared cell count.
-      padded.style.paddingBottom = "0"
-      const cards = padded.querySelectorAll<HTMLElement>(
-        '[data-slot="grid-cell"]',
-      )
-      for (const card of Array.from(cards).slice(2)) {
-        card.style.display = "none"
-      }
-      expect(segments("vertical")).toHaveLength(1)
-      expect(segments("horizontal")).toHaveLength(0)
-    } finally {
-      iframe.remove()
-    }
+        // CSS can remove tracks without changing the declared cell count.
+        padded.style.paddingBottom = "0"
+        const cards = padded.querySelectorAll<HTMLElement>(
+          '[data-slot="grid-cell"]',
+        )
+        for (const card of Array.from(cards).slice(2)) {
+          card.style.display = "none"
+        }
+        expect(segments("vertical")).toHaveLength(1)
+        expect(segments("horizontal")).toHaveLength(0)
+      },
+    )
 
     // 2. ResponsiveProvider isolation vs Grid compiled viewport threshold (md=768px vs provider md=880px)
     const providerBreakpoints = { ...responsiveBreakpoints, md: "880px" }

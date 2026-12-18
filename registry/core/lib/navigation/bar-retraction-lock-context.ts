@@ -155,6 +155,12 @@ export function useBarRetractionLockContext(): BarRetractionLockContextValue | n
   return use(BarRetractionLockContext)
 }
 
+function readLiveElementRef(ref?: {
+  readonly current: HTMLElement | null
+}): HTMLElement | null {
+  return ref?.current ?? null
+}
+
 /**
  * Acquires a re-entrant **Retraction Lock** on the enclosing navigation bar
  * while `active` is `true`, releasing it automatically when `active` becomes
@@ -187,9 +193,9 @@ export function useBarRetractionLock(
     }
     const release = acquire()
     const trigger = triggerRef?.current
-    const target = fallback?.current
     return () => {
       release()
+      const target = readLiveElementRef(fallback)
       if (trigger && !trigger.isConnected && target) {
         queueMicrotask(() => {
           if (

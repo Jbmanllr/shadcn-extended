@@ -7,11 +7,10 @@ import {
   isStylesheetRuleIndex,
   verifyStylesheetRule,
 } from "../css-syntax.mjs"
-import { normalizeRegistryDependencyName } from "../registry-addressing.mjs"
-
-function toPosix(filePath) {
-  return filePath.replaceAll("\\", "/")
-}
+import {
+  normalizeRegistryDependencyName,
+  toPosixPath,
+} from "../registry-addressing.mjs"
 
 export function validateManifestCssMirrorSync(
   manifestEntries,
@@ -24,7 +23,7 @@ export function validateManifestCssMirrorSync(
   })
 
   for (const { relPath, item } of manifestEntries) {
-    const relPosix = toPosix(relPath)
+    const relPosix = toPosixPath(relPath)
     const cssObj = item?.css
     if (!cssObj || typeof cssObj !== "object" || Array.isArray(cssObj)) {
       continue

@@ -1,6 +1,7 @@
 import fs from "node:fs"
 import path from "node:path"
 import { renderToStaticMarkup, renderToString } from "react-dom/server"
+import ts from "typescript"
 import { describe, expect, it } from "vitest"
 
 import {
@@ -9,12 +10,12 @@ import {
   GridCell,
 } from "@/components/ui/shadcn-extended/grid"
 import {
-  filterMarksForFinish,
   GRID_INTERSECTIONS_FINISHES,
   GridIntersections,
 } from "@/components/ui/shadcn-extended/grid-intersections"
 import {
   computeGridIntersections,
+  filterMarksForFinish,
   resolveReservedIntersections,
   type GridGeometryInput,
 } from "@/components/ui/shadcn-extended/grid-intersections-geometry"
@@ -111,6 +112,7 @@ describe("GridIntersections SSR markup, decoration seam, and 28-guide stability"
       "extend",
       "crop",
     ])
+    expect(Object.isFrozen(GRID_INTERSECTIONS_FINISHES)).toBe(true)
 
     const cells = Array.from({ length: 100 }, (_, i) => (
       <GridCell key={i} colSpan={2}>
@@ -641,7 +643,39 @@ describe("GridIntersections geometry engine, insets, clipping, finishes, and pri
     )
     expect(engineSrc).not.toContain("CONTAINER_BREAKPOINT_PX")
     expect(engineSrc).not.toContain("VIEWPORT_BREAKPOINT_PX")
-    expect(engineSrc).not.toContain("export {")
+    const findValueExportDeclarations = (sourceText: string): string[] => {
+      const sourceFile = ts.createSourceFile(
+        "grid-intersections-engine.ts",
+        sourceText,
+        ts.ScriptTarget.Latest,
+        true,
+      )
+      const valueExports: string[] = []
+      for (const stmt of sourceFile.statements) {
+        if (!ts.isExportDeclaration(stmt) || stmt.isTypeOnly) continue
+        const clause = stmt.exportClause
+        if (
+          clause &&
+          ts.isNamedExports(clause) &&
+          clause.elements.every((el) => el.isTypeOnly)
+        ) {
+          continue
+        }
+        valueExports.push(stmt.getText(sourceFile))
+      }
+      return valueExports
+    }
+    expect(findValueExportDeclarations(engineSrc)).toEqual([])
+    expect(
+      findValueExportDeclarations(
+        'export type { Foo } from "./a"\nexport { type Bar } from "./b"',
+      ),
+    ).toEqual([])
+    expect(
+      findValueExportDeclarations(
+        'export { foo } from "./a"\nexport { type Bar, baz }\nexport * from "./c"',
+      ),
+    ).toHaveLength(3)
 
     const geometrySrc = fs.readFileSync(
       path.join(GI_DIR, "grid-intersections-geometry.ts"),

@@ -1,5 +1,10 @@
 export const DEFAULT_NAMESPACE_PREFIX = "@shadcn-extended"
 export const INTERNAL_GITHUB_PREFIX = "Jbmanllr/shadcn-extended/"
+export const LEGACY_GITHUB_PREFIX = "Jbmanllr/systheme/"
+
+export function toPosixPath(filePath) {
+  return filePath.replaceAll("\\", "/")
+}
 
 // The CLI build also supports local paths. Hosted dependencies must match the
 // site's addressing choice. Keep this leaf usable in both Node and the client.

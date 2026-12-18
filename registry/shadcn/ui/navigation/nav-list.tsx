@@ -1,7 +1,6 @@
 "use client"
 
 import {
-  cloneElement,
   createContext,
   isValidElement,
   use,
@@ -12,13 +11,12 @@ import {
   useState,
   useRef,
   type ComponentProps,
-  type CSSProperties,
   type MouseEvent,
-  type ReactElement,
   type ReactNode,
   type Ref,
   type RefObject,
 } from "react"
+import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
 
 import {
@@ -260,10 +258,13 @@ function useAdaptedNavListSession<TOverlay extends NavListOverlay>({
     },
   })
 
-  const focus: AdaptedNavSessionBase["focus"] = (node, nextPath) => {
-    focusedRef.current = { node, path: nextPath }
-    onFocus?.(node, nextPath)
-  }
+  const focus = useCallback<AdaptedNavSessionBase["focus"]>(
+    (node, nextPath) => {
+      focusedRef.current = { node, path: nextPath }
+      onFocus?.(node, nextPath)
+    },
+    [focusedRef, onFocus],
+  )
 
   useIsomorphicLayoutEffect(() => {
     const target = focusedRef.current
@@ -278,54 +279,70 @@ function useAdaptedNavListSession<TOverlay extends NavListOverlay>({
     visit(target.path)
   }, [focusedRef, overlay.open, overlay.session.phase, visit])
 
-  const accordion: AdaptedNavSessionBase["accordion"] = (accordionPath) => {
-    const parent = accordionPath.at(-1) ?? null
-    const value = expanded.get(parent) ?? []
-    return {
-      value,
-      onValueChange(next: string[]) {
-        const expandedSet = new Set(value)
-        const current =
-          next.find((item) => !expandedSet.has(item)) ?? next.at(-1)
-        const nextPath =
-          current === undefined ? accordionPath : [...accordionPath, current]
-        onAccordionChange(parent, next, nextPath)
-      },
-    }
-  }
+  const accordion = useCallback<AdaptedNavSessionBase["accordion"]>(
+    (accordionPath) => {
+      const parent = accordionPath.at(-1) ?? null
+      const value = expanded.get(parent) ?? []
+      return {
+        value,
+        onValueChange(next: string[]) {
+          const expandedSet = new Set(value)
+          const current =
+            next.find((item) => !expandedSet.has(item)) ?? next.at(-1)
+          const nextPath =
+            current === undefined ? accordionPath : [...accordionPath, current]
+          onAccordionChange(parent, next, nextPath)
+        },
+      }
+    },
+    [expanded, onAccordionChange],
+  )
 
   const nested = mode === "nested-drawer" && drilldown.canGoBack
-  function layer(depth: number): Ref<HTMLDivElement> {
-    const child = path[depth]
-    if (!child) return region
-    return (node) => {
-      if (!node || node.querySelector(`[data-section="${CSS.escape(child)}"]`))
-        return
-      // The requested child may no longer be present after a permissions change.
-      visit(path.slice(0, depth))
-      queueMicrotask(() => {
-        if (node.isConnected)
-          node.querySelector<HTMLElement>("a[href],button")?.focus()
-      })
-    }
-  }
+  const layer = useCallback(
+    (depth: number): Ref<HTMLDivElement> => {
+      const child = path[depth]
+      if (!child) return region
+      return (node) => {
+        if (
+          !node ||
+          node.querySelector(`[data-section="${CSS.escape(child)}"]`)
+        )
+          return
+        // The requested child may no longer be present after a permissions change.
+        visit(path.slice(0, depth))
+        queueMicrotask(() => {
+          if (node.isConnected)
+            node.querySelector<HTMLElement>("a[href],button")?.focus()
+        })
+      }
+    },
+    [path, region, visit],
+  )
 
-  const adaptedSession: AdaptedNavSession = {
-    ...sessionPart,
-    overlay,
-    path,
-    visit,
-    layer,
-    focus,
-    accordion,
-  }
+  const adaptedSession = useMemo<AdaptedNavSession>(
+    () => ({
+      ...sessionPart,
+      overlay,
+      path,
+      visit,
+      layer,
+      focus,
+      accordion,
+    }),
+    [accordion, focus, layer, overlay, path, sessionPart, visit],
+  )
+  const sessionHandle = useMemo<NavListSessionHandle>(
+    () => ({ [NAV_SESSION]: adaptedSession }),
+    [adaptedSession],
+  )
 
   const list = useSessionProps({
     mode,
     drilldown,
     ref: nested ? layer(direct ? 1 : 0) : region,
     ...(ownedChildren ? { children: ownedChildren.value } : {}),
-    session: { [NAV_SESSION]: adaptedSession } satisfies NavListSessionHandle,
+    session: sessionHandle,
     onNavigate: overlay.close,
     multiple,
     ...accordion(rootAccordionPath),
@@ -352,6 +369,9 @@ interface OverflowVisit {
   readonly region: (node: HTMLDivElement | null) => void
 }
 
+const MENU_SESSION_PART = { part: "menu" } as const
+const EMPTY_ROOT_ACCORDION_PATH: readonly string[] = []
+
 /** Bind only the destinations supplied by the overflow callback to the Drawer. */
 export function useNavListOverflow<TOverlay extends NavListOverlay>(
   overlay: TOverlay,
@@ -359,26 +379,31 @@ export function useNavListOverflow<TOverlay extends NavListOverlay>(
   mode: NavListMode = "accordion",
 ) {
   const focusedRef = useRef<FocusedNavTarget | null>(null)
+  const { visit: overflowVisit } = overflow
   // An overflow visit has one path shared with the stock submenu. Project
   // that path onto accordion values without keeping a second open history.
   const expanded = useMemo(
     () => expandPath(overflow.path, new Map(), false),
     [overflow.path],
   )
+  const handleAccordionChange = useCallback(
+    (_parent: string | null, _next: string[], nextPath: readonly string[]) => {
+      overflowVisit(nextPath)
+    },
+    [overflowVisit],
+  )
   const { root, content, list } = useAdaptedNavListSession({
     overlay,
     mode,
     path: overflow.path,
     expanded,
-    visit: overflow.visit,
-    onAccordionChange(_parent, _next, nextPath) {
-      overflow.visit(nextPath)
-    },
+    visit: overflowVisit,
+    onAccordionChange: handleAccordionChange,
     region: overflow.region,
     focusedRef,
     onFocus: overflow.focus,
-    rootAccordionPath: [],
-    sessionPart: { part: "menu" },
+    rootAccordionPath: EMPTY_ROOT_ACCORDION_PATH,
+    sessionPart: MENU_SESSION_PART,
   })
   return { root, content, list }
 }
@@ -441,10 +466,13 @@ export function useNavListSession<TOverlay extends NavOverlay>(
     },
     [multiple],
   )
-  function directFocus(key: string | null) {
-    directKey.current = key
-    setLeavingSection(key !== null && section !== null)
-  }
+  const directFocus = useCallback(
+    (key: string | null) => {
+      directKey.current = key
+      setLeavingSection(key !== null && section !== null)
+    },
+    [section],
+  )
   useIsomorphicLayoutEffect(() => {
     if (!sessionActive) {
       directKey.current = null
@@ -471,6 +499,26 @@ export function useNavListSession<TOverlay extends NavOverlay>(
       }
     }
   }, [])
+  const handleAccordionChange = useCallback(
+    (parent: string | null, next: string[], nextPath: readonly string[]) => {
+      setHistory((previous) => ({
+        ...previous,
+        path: nextPath,
+        expanded: new Map(previous.expanded).set(parent, next),
+      }))
+    },
+    [],
+  )
+  const sessionPart = useMemo<AdaptedNavListOptions<TOverlay>["sessionPart"]>(
+    () =>
+      direct
+        ? { part: "section", section }
+        : {
+            part: "menu",
+            directFocus: entry === "menu" ? directFocus : undefined,
+          },
+    [direct, directFocus, entry, section],
+  )
 
   const { focus, root, content, list } = useAdaptedNavListSession({
     overlay,
@@ -478,25 +526,14 @@ export function useNavListSession<TOverlay extends NavOverlay>(
     path: local.path,
     expanded: local.expanded,
     visit,
-    onAccordionChange(parent, next, nextPath) {
-      setHistory((previous) => ({
-        ...previous,
-        path: nextPath,
-        expanded: new Map(previous.expanded).set(parent, next),
-      }))
-    },
+    onAccordionChange: handleAccordionChange,
     region: restoreParent,
     focusedRef,
     direct,
     multiple,
-    rootAccordionPath: direct ? [section] : [],
+    rootAccordionPath: direct ? [section] : EMPTY_ROOT_ACCORDION_PATH,
     ownedChildren: { value: items },
-    sessionPart: direct
-      ? { part: "section", section }
-      : {
-          part: "menu",
-          directFocus: entry === "menu" ? directFocus : undefined,
-        },
+    sessionPart,
   })
 
   const native = {
@@ -521,15 +558,41 @@ export function useNavListSession<TOverlay extends NavOverlay>(
     onOpenChangeComplete: overlay.root.onOpenChangeComplete,
   }
 
-  const nativeSession: NativeNavSession = {
-    open: overlay.open,
-    section,
-    region: restoreParent,
-    triggerRef: overlay.trigger.ref,
-    contentProps: overlay.hoverCardContent,
-    isHoverPreview: overlay.isHoverPreview,
-    confirmIntent: overlay.confirmIntent,
-  }
+  const nativeSession = useMemo<NativeNavSession>(
+    () => ({
+      open: overlay.open,
+      section,
+      region: restoreParent,
+      triggerRef: overlay.trigger.ref,
+      contentProps: overlay.hoverCardContent,
+      isHoverPreview: overlay.isHoverPreview,
+      confirmIntent: overlay.confirmIntent,
+    }),
+    [
+      overlay.confirmIntent,
+      overlay.hoverCardContent,
+      overlay.isHoverPreview,
+      overlay.open,
+      overlay.trigger.ref,
+      restoreParent,
+      section,
+    ],
+  )
+  const nativeNavSession = useMemo<NavSession>(
+    () => ({
+      part: "native",
+      overlay,
+      section,
+      visit,
+      focus,
+      restoreDirect: entry === "menu" ? restoreDirect : undefined,
+    }),
+    [entry, focus, overlay, restoreDirect, section, visit],
+  )
+  const triggersNavSession = useMemo<NavSession>(
+    () => ({ part: "triggers", overlay, section, visit }),
+    [overlay, section, visit],
+  )
 
   return {
     root,
@@ -538,16 +601,7 @@ export function useNavListSession<TOverlay extends NavOverlay>(
       overlay.open && (section === null || leavingSection) ? null : native,
     nativeItems: (
       <NativeNavSessionContext value={nativeSession}>
-        <NavSessionContext
-          value={{
-            part: "native",
-            overlay,
-            section,
-            visit,
-            focus,
-            restoreDirect: entry === "menu" ? restoreDirect : undefined,
-          }}
-        >
+        <NavSessionContext value={nativeNavSession}>
           {items}
           <NavEntryGuard />
         </NavSessionContext>
@@ -555,9 +609,7 @@ export function useNavListSession<TOverlay extends NavOverlay>(
     ),
     triggers:
       entry === "sections" ? (
-        <NavSessionContext
-          value={{ part: "triggers", overlay, section, visit }}
-        >
+        <NavSessionContext value={triggersNavSession}>
           {items}
           <NavEntryGuard />
         </NavSessionContext>
@@ -1017,84 +1069,6 @@ export const NavSection = /*#__PURE__*/ Object.assign(PolymorphicNavSection, {
   native: NativeNavSection,
 })
 
-interface CustomRenderElementProps {
-  readonly className?: string | undefined
-  readonly style?: CSSProperties | undefined
-  readonly ref?: Ref<HTMLElement> | undefined
-  readonly children?: ReactNode | undefined
-  readonly [key: string]: unknown
-}
-
-function isEventHandlerProp(key: string): boolean {
-  if (key.length <= 2 || !key.startsWith("on")) {
-    return false
-  }
-  const code = key.charCodeAt(2)
-  return code >= 65 && code <= 90
-}
-
-function isCallable(
-  value: unknown,
-): value is (...args: readonly unknown[]) => unknown {
-  return typeof value === "function"
-}
-
-function isStyleObject(value: unknown): value is CSSProperties {
-  return typeof value === "object" && value !== null
-}
-
-function mergeRenderElementProps(
-  baseProps: Record<string, unknown>,
-  elementProps: CustomRenderElementProps,
-  mergedRef: Ref<HTMLElement> | undefined,
-): CustomRenderElementProps {
-  const merged: Record<string, unknown> = { ...baseProps }
-  for (const [key, elementValue] of Object.entries(elementProps)) {
-    if (key === "ref") {
-      continue
-    }
-    if (key === "children") {
-      merged.children = elementValue ?? merged.children
-      continue
-    }
-    if (elementValue === undefined) {
-      continue
-    }
-    if (key === "className") {
-      merged.className = cn(
-        typeof merged.className === "string" ? merged.className : undefined,
-        typeof elementValue === "string" ? elementValue : undefined,
-      )
-      continue
-    }
-    if (key === "style") {
-      merged.style =
-        isStyleObject(merged.style) && isStyleObject(elementValue)
-          ? { ...merged.style, ...elementValue }
-          : elementValue
-      continue
-    }
-    if (
-      isEventHandlerProp(key) &&
-      isCallable(elementValue) &&
-      isCallable(merged[key])
-    ) {
-      const baseHandler = merged[key]
-      const elementHandler = elementValue
-      merged[key] = (...args: readonly unknown[]) => {
-        elementHandler(...args)
-        baseHandler(...args)
-      }
-      continue
-    }
-    merged[key] = elementValue
-  }
-  if (mergedRef !== undefined) {
-    merged.ref = mergedRef
-  }
-  return merged
-}
-
 function AdaptedNavLink({
   href,
   active = false,
@@ -1128,69 +1102,28 @@ function AdaptedNavLink({
     onNavigate?.()
   }
 
-  const renderProps: Record<string, unknown> = {
-    ...props,
-    ...(href !== undefined ? { href } : {}),
-    "data-slot": "nav-link",
-    ...(active ? { "data-active": "" } : {}),
-    ...(resolvedAriaCurrent !== undefined
-      ? { "aria-current": resolvedAriaCurrent }
-      : {}),
-    className: resolvedClassName,
-    onClick: handleClick,
-    children,
-  }
-  const fnRendered =
-    typeof render === "function" ? render(renderProps, { active }) : null
+  const shouldUseRender = render !== undefined || href !== undefined
+  const renderedLink = useRender({
+    defaultTagName: "a",
+    enabled: shouldUseRender,
+    render,
+    ref,
+    state: { active },
+    props: {
+      ...props,
+      ...(href !== undefined ? { href } : {}),
+      "data-slot": "nav-link",
+      ...(resolvedAriaCurrent !== undefined
+        ? { "aria-current": resolvedAriaCurrent }
+        : {}),
+      className: resolvedClassName,
+      onClick: handleClick,
+      children,
+    },
+  })
 
-  const extraRef = isValidElement<CustomRenderElementProps>(render)
-    ? render.props.ref
-    : isValidElement<CustomRenderElementProps>(fnRendered)
-      ? fnRendered.props.ref
-      : undefined
-  const mergedRenderRef = useMergedRefs<HTMLElement>(
-    ref as Ref<HTMLElement> | undefined,
-    extraRef,
-  )
-
-  if (typeof render === "function") {
-    if (
-      ref !== undefined &&
-      isValidElement<CustomRenderElementProps>(fnRendered)
-    ) {
-      return cloneElement(fnRendered, { ref: mergedRenderRef })
-    }
-    return fnRendered
-  }
-
-  if (isValidElement<CustomRenderElementProps>(render)) {
-    return cloneElement(
-      render as ReactElement<CustomRenderElementProps>,
-      mergeRenderElementProps(
-        renderProps,
-        render.props,
-        ref !== undefined || extraRef !== undefined
-          ? mergedRenderRef
-          : undefined,
-      ),
-    )
-  }
-
-  if (href !== undefined) {
-    return (
-      <a
-        ref={ref}
-        href={href}
-        data-slot="nav-link"
-        data-active={active ? "" : undefined}
-        aria-current={resolvedAriaCurrent}
-        className={resolvedClassName}
-        onClick={handleClick}
-        {...props}
-      >
-        {children}
-      </a>
-    )
+  if (shouldUseRender) {
+    return renderedLink
   }
 
   return (
@@ -1254,6 +1187,10 @@ function PolymorphicNavLink({ className, ...props }: NavLinkProps) {
   const directRef = useMergedRefs(props.ref, restore)
   const trackFocus =
     session && session.part !== "triggers" ? session.focus : undefined
+  const renderer = isValidElement<{ to?: unknown; href?: string }>(props.render)
+    ? props.render.props
+    : undefined
+  const destination = props.href ?? renderer?.href ?? renderer?.to ?? props.id
   const linkProps = directFocus
     ? {
         ...props,
@@ -1271,7 +1208,9 @@ function PolymorphicNavLink({ className, ...props }: NavLinkProps) {
           ...props,
           "data-adaptive-focus":
             props["data-adaptive-focus"] ??
-            (props.href && JSON.stringify([...path, props.href])),
+            (destination !== undefined
+              ? JSON.stringify([...path, destination])
+              : undefined),
           onFocus(event: React.FocusEvent<HTMLAnchorElement>) {
             trackFocus(event.currentTarget, path)
             props.onFocus?.(event)

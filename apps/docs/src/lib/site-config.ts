@@ -7,6 +7,8 @@ import {
 
 export type { RegistryCliAddressing, SiteConfig, SiteConfigEnvInput }
 
+export const REPOSITORY_URL = "https://github.com/Jbmanllr/shadcn-extended"
+
 function readRuntimeEnv(): SiteConfigEnvInput {
   const processEnv =
     typeof process !== "undefined" &&

@@ -10,30 +10,8 @@ import {
   resetEmulation,
   supportsLayoutShiftObserver,
   waitForNoEndingOverlays,
+  waitForPopupSettled,
 } from "../../../setup/browser-helpers"
-
-async function waitForPopupSettled(
-  selector = '[data-slot="drawer-popup"], [data-slot="sheet-content"], [data-slot="popover-content"]',
-): Promise<HTMLElement> {
-  await expect
-    .poll(() => document.querySelector<HTMLElement>(selector))
-    .not.toBeNull()
-  const popup = document.querySelector<HTMLElement>(selector)!
-  await expect
-    .poll(() => {
-      if (
-        !popup.isConnected ||
-        popup.hasAttribute("data-starting-style") ||
-        popup.hasAttribute("data-ending-style")
-      ) {
-        return false
-      }
-      const style = getComputedStyle(popup)
-      return style.opacity === "1" && popup.getBoundingClientRect().height > 0
-    })
-    .toBe(true)
-  return popup
-}
 
 function getDocumentTop(element: Element): number {
   return element.getBoundingClientRect().top + window.scrollY
@@ -258,7 +236,11 @@ describe("Date & Time Playground", () => {
     const committed = page.getByTestId("adaptive-time-picker-committed")
     await expect.element(committed).toHaveTextContent("09:30:00")
     await page.getByTestId("adaptive-time-picker-swap-surface").click()
-    await waitForPopupSettled('[data-slot="popover-content"]')
+    const swappedPopover = await waitForPopupSettled(
+      '[data-slot="popover-content"]',
+    )
+    expect(swappedPopover.getAttribute("data-slot")).toBe("popover-content")
+    expect(document.querySelector('[data-slot="drawer-popup"]')).toBeNull()
     await expect
       .element(page.getByRole("option", { name: "17:45" }))
       .toHaveAttribute("aria-selected", "true")

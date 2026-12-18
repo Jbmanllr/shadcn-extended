@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { act, createElement } from "react"
-import { describe, expect, it, vi } from "vitest"
+import { act, createElement, useState } from "react"
+import { describe, expect, it, onTestFinished, vi } from "vitest"
 
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 import {
@@ -487,5 +487,157 @@ describe("useStagedValue — bindOverlay() & SSR", () => {
       ),
     )
     expect(hook.current.open).toBe(true)
+  })
+
+  it("avoids cross-component render setState, keeps bindOverlay stable across draft edits, and prunes stale overlay registrars", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    onTestFinished(() => errorSpy.mockRestore())
+
+    let latestStaged!: UseStagedValueResult<string>
+    let setChildOpen!: (next: boolean) => void
+    const seenBindOverlay: Array<UseStagedValueResult<string>["bindOverlay"]> =
+      []
+
+    function ChildBinder({
+      bindOverlay,
+      openProp,
+      initialOpen,
+    }: {
+      readonly bindOverlay: UseStagedValueResult<string>["bindOverlay"]
+      readonly openProp?: boolean | undefined
+      readonly initialOpen: boolean
+    }) {
+      const [localOpen, setLocalOpen] = useState(initialOpen)
+      setChildOpen = setLocalOpen
+      bindOverlay({ root: { open: openProp ?? localOpen } })
+      return null
+    }
+
+    function ParentHost({
+      openProp,
+      initialOpen,
+    }: {
+      readonly openProp?: boolean | undefined
+      readonly initialOpen: boolean
+    }) {
+      const staged = useStagedValue({ defaultValue: "committed" })
+      latestStaged = staged
+      seenBindOverlay.push(staged.bindOverlay)
+      return createElement(ChildBinder, {
+        bindOverlay: staged.bindOverlay,
+        openProp,
+        initialOpen,
+      })
+    }
+
+    // 1. Child calling parent's bindOverlay when open starts true: 0 console.error warnings
+    const openRoot = createTestRoot()
+    openRoot.render(createElement(ParentHost, { initialOpen: true }))
+    expect(errorSpy).not.toHaveBeenCalled()
+
+    // 2. Stable bindOverlay identity across setDraft edits
+    const initialBind = seenBindOverlay[0]
+    act(() => {
+      latestStaged.setDraft("draft-1")
+    })
+    act(() => {
+      latestStaged.setDraft("draft-2")
+    })
+    expect(latestStaged.draft).toBe("draft-2")
+    expect(seenBindOverlay.every((fn) => fn === initialBind)).toBe(true)
+    openRoot.unmount()
+
+    // 3a. Parent flipping open false -> true passed to child reconciles synchronously with 0 console.error warnings
+    const parentFlipRoot = createTestRoot()
+    parentFlipRoot.render(
+      createElement(ParentHost, { openProp: false, initialOpen: false }),
+    )
+    act(() => {
+      latestStaged.setDraft("stale-parent-open")
+    })
+    parentFlipRoot.render(
+      createElement(ParentHost, { openProp: true, initialOpen: false }),
+    )
+    expect(latestStaged.draft).toBe("committed")
+    expect(latestStaged.isDirty).toBe(false)
+    expect(errorSpy).not.toHaveBeenCalled()
+    parentFlipRoot.unmount()
+
+    // 3b. Child-owned open flipping false -> true (without parent re-render) reconciles via microtask with 0 warnings
+    const flipRoot = createTestRoot()
+    flipRoot.render(createElement(ParentHost, { initialOpen: false }))
+    act(() => {
+      latestStaged.setDraft("stale-while-closed")
+    })
+    expect(latestStaged.draft).toBe("stale-while-closed")
+    await act(async () => {
+      setChildOpen(true)
+      await Promise.resolve()
+    })
+    expect(latestStaged.draft).toBe("committed")
+    expect(latestStaged.isDirty).toBe(false)
+    expect(errorSpy).not.toHaveBeenCalled()
+    flipRoot.unmount()
+
+    // 4. Switching bound overlay A -> B prunes A's observeClose registrar
+    const observersA = new Set<() => void>()
+    const observersB = new Set<() => void>()
+    const overlayA: StagedValueOverlayLike = {
+      root: {
+        onOpenChangeComplete: Object.assign(vi.fn(), {
+          observeClose: (cb: () => void) => {
+            observersA.add(cb)
+            return () => {
+              observersA.delete(cb)
+            }
+          },
+        }),
+      },
+    }
+    const overlayB: StagedValueOverlayLike = {
+      root: {
+        onOpenChangeComplete: Object.assign(vi.fn(), {
+          observeClose: (cb: () => void) => {
+            observersB.add(cb)
+            return () => {
+              observersB.delete(cb)
+            }
+          },
+        }),
+      },
+    }
+
+    function SwitchHost({
+      active,
+    }: {
+      readonly active: StagedValueOverlayLike
+    }) {
+      const staged = useStagedValue({ defaultValue: "committed" })
+      latestStaged = staged
+      staged.bindOverlay(active)
+      return null
+    }
+
+    const switchRoot = createTestRoot()
+    switchRoot.render(createElement(SwitchHost, { active: overlayA }))
+    expect(observersA.size).toBe(1)
+    expect(observersB.size).toBe(0)
+
+    switchRoot.render(createElement(SwitchHost, { active: overlayB }))
+    expect(observersA.size).toBe(0)
+    expect(observersB.size).toBe(1)
+
+    act(() => {
+      latestStaged.setDraft("editing-b")
+    })
+    act(() => {
+      for (const cb of observersA) cb()
+    })
+    expect(latestStaged.draft).toBe("editing-b")
+
+    act(() => {
+      for (const cb of observersB) cb()
+    })
+    expect(latestStaged.draft).toBe("committed")
   })
 })

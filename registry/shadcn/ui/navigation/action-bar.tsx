@@ -18,7 +18,7 @@ import { Badge } from "@/components/ui/badge"
 import { type Button, buttonVariants } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { useVirtualKeyboard } from "@/hooks/use-virtual-keyboard"
-import { isEditableKeyboardEvent } from "@/lib/dom-utils"
+import { isEditableKeyboardEvent, isNodeInside } from "@/lib/dom-utils"
 import { useCommandShortcut } from "@/lib/keyboard-shortcut-store"
 import {
   createCancelableChangeDetails,
@@ -371,8 +371,7 @@ export function ActionBarContent({
     (event) => {
       const el = barRef.current
       const doc = el?.ownerDocument ?? document
-      const inside =
-        event.target instanceof Node && !!el?.contains(event.target)
+      const inside = isNodeInside(el, event.target)
       if (
         doc.querySelector(OPEN_POPUP_SELECTOR) !== null ||
         (!inside && isEditableKeyboardEvent(event))

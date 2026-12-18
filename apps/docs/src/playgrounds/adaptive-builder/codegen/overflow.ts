@@ -1,17 +1,9 @@
-import navigationSource from "../../../../recipes/navigation/browse-overflow.tsx?raw"
-import breadcrumbSource from "../../../../recipes/navigation/browse-ancestors.tsx?raw"
-import { planInstallation } from "../../../../lib/catalog/installation"
-import { recipes } from "../../../../lib/catalog/recipes"
-import type { ResolvedStudioOverflow } from "../../adaptive-builder-model"
-
-interface OverflowImportCollector {
-  add(spec: string, ...syms: readonly string[]): void
-  format(): string[]
-  installation(
-    formatRegistryTarget: (name: string) => string,
-    visibleTiers: number,
-  ): { readonly installCommand: string }
-}
+import navigationSource from "../../../recipes/navigation/browse-overflow.tsx?raw"
+import breadcrumbSource from "../../../recipes/navigation/browse-ancestors.tsx?raw"
+import { planInstallation } from "../../../lib/catalog/installation"
+import { recipes } from "../../../lib/catalog/recipes"
+import type { ResolvedStudioOverflow } from "../adaptive-builder-model"
+import type { ImportCollector } from "./import-collector"
 
 const OVERFLOW_DEFAULTS_RE = /^const defaults = [\s\S]*? as const$/gm
 
@@ -40,7 +32,7 @@ function replaceOverflowDefaults(
 
 export function generateOverflowRecipe(
   overflow: ResolvedStudioOverflow,
-  imports: OverflowImportCollector,
+  imports: ImportCollector,
   formatTarget: (name: string) => string,
 ) {
   const { width: maxWidth, navigation, adaptive, responsive } = overflow

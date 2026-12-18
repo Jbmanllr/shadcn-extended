@@ -15,6 +15,7 @@ import {
   type ReactNode,
   type Ref,
 } from "react"
+import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
 
 import { Button } from "@/components/ui/button"
@@ -54,7 +55,11 @@ import {
   type DrilldownOverlayBindableProps,
   type UseDrilldownResult,
 } from "@/hooks/use-drilldown"
-import { isEditableEventTarget, isRtlElement } from "@/lib/dom-utils"
+import {
+  isEditableEventTarget,
+  isImeComposingEvent,
+  isRtlElement,
+} from "@/lib/dom-utils"
 import {
   createCancelableChangeDetails,
   mergeRefs,
@@ -341,8 +346,7 @@ function shouldHandleMenuKey(
   const { target } = event
   return (
     !event.defaultPrevented &&
-    !event.nativeEvent.isComposing &&
-    event.keyCode !== 229 &&
+    !isImeComposingEvent(event) &&
     menu !== null &&
     target instanceof Element &&
     event.currentTarget.contains(target) &&
@@ -518,7 +522,6 @@ function MenuRowButton({
 }: MenuRowButtonProps) {
   return (
     <Button
-      type="button"
       variant="ghost"
       role={role}
       disabled={disabled}
@@ -721,6 +724,32 @@ export function MenuGroup({ className, ...props }: MenuGroupProps) {
   const menuList = use(MenuListContext)
   const { isCurrentView, inStack } = useMenuViewVisibility()
   const [labelId, setLabelId] = useState<string | undefined>(undefined)
+  const {
+    children,
+    "aria-labelledby": ariaLabelledBy,
+    render,
+    ref,
+    ...divProps
+  } = props
+  const groupElement = useRender({
+    defaultTagName: "div",
+    enabled: menuList !== null && inStack,
+    render,
+    ref,
+    props: isCurrentView
+      ? {
+          role: "group",
+          "data-slot": "menu-group",
+          "aria-labelledby": ariaLabelledBy ?? labelId,
+          className: cn("flex w-full flex-col gap-0.5", className),
+          ...divProps,
+          children,
+        }
+      : {
+          className: "contents",
+          children,
+        },
+  })
 
   if (menuList === null) {
     return <DropdownMenuGroup className={className} {...props} />
@@ -728,29 +757,9 @@ export function MenuGroup({ className, ...props }: MenuGroupProps) {
   if (!inStack) {
     return null
   }
-  const {
-    children,
-    "aria-labelledby": ariaLabelledBy,
-    render: _render,
-    ...divProps
-  } = props
   return (
     <MenuGroupLabelContext value={setLabelId}>
-      <div
-        role={isCurrentView ? "group" : undefined}
-        data-slot={isCurrentView ? "menu-group" : undefined}
-        aria-labelledby={
-          isCurrentView ? (ariaLabelledBy ?? labelId) : undefined
-        }
-        className={
-          isCurrentView
-            ? cn("flex w-full flex-col gap-0.5", className)
-            : "contents"
-        }
-        {...(isCurrentView ? divProps : undefined)}
-      >
-        {children}
-      </div>
+      {groupElement}
     </MenuGroupLabelContext>
   )
 }
@@ -765,18 +774,51 @@ export function MenuLabel({ className, ...props }: MenuLabelProps) {
   const setGroupLabelId = use(MenuGroupLabelContext)
   const generatedId = useId()
   const resolvedId = props.id ?? generatedId
+  const labelRef = useRef<HTMLDivElement>(null)
+  const registeredLabelIdRef = useRef<string | undefined>(undefined)
+  const { inset, id: _id, render, ref, ...divProps } = props
+  const labelElement = useRender({
+    defaultTagName: "div",
+    enabled: menuList !== null && isCurrentView,
+    render,
+    ref: ref !== undefined ? [labelRef, ref] : labelRef,
+    props: {
+      id: resolvedId,
+      role: setGroupLabelId === null ? "presentation" : undefined,
+      "aria-hidden": setGroupLabelId !== null ? "true" : undefined,
+      "data-slot": "menu-label",
+      "data-inset": inset ? "" : undefined,
+      className: cn(
+        "px-3 py-1.5 text-xs font-medium text-muted-foreground data-inset:ps-9",
+        className,
+      ),
+      ...divProps,
+    },
+  })
 
   useIsomorphicLayoutEffect(() => {
     if (menuList === null || !isCurrentView || setGroupLabelId === null) {
       return
     }
-    setGroupLabelId(resolvedId)
-    return () => {
-      setGroupLabelId((current) =>
-        current === resolvedId ? undefined : current,
-      )
+    const mountedId = labelRef.current?.id || resolvedId
+    registeredLabelIdRef.current = mountedId
+    setGroupLabelId((current) => (current === mountedId ? current : mountedId))
+  })
+
+  useIsomorphicLayoutEffect(() => {
+    if (menuList === null || !isCurrentView || setGroupLabelId === null) {
+      return
     }
-  }, [isCurrentView, menuList, resolvedId, setGroupLabelId])
+    return () => {
+      const mountedId = registeredLabelIdRef.current
+      registeredLabelIdRef.current = undefined
+      if (mountedId !== undefined) {
+        setGroupLabelId((current) =>
+          current === mountedId ? undefined : current,
+        )
+      }
+    }
+  }, [isCurrentView, menuList, setGroupLabelId])
 
   if (menuList === null) {
     return <DropdownMenuLabel className={className} {...props} />
@@ -784,21 +826,7 @@ export function MenuLabel({ className, ...props }: MenuLabelProps) {
   if (!isCurrentView) {
     return null
   }
-  const { inset, id: _id, render: _render, ...divProps } = props
-  return (
-    <div
-      id={resolvedId}
-      role={setGroupLabelId === null ? "presentation" : undefined}
-      aria-hidden={setGroupLabelId !== null ? "true" : undefined}
-      data-slot="menu-label"
-      data-inset={inset ? "" : undefined}
-      className={cn(
-        "px-3 py-1.5 text-xs font-medium text-muted-foreground data-inset:ps-9",
-        className,
-      )}
-      {...divProps}
-    />
-  )
+  return labelElement
 }
 
 export type MenuItemProps = StaticStyleProps<
@@ -981,6 +1009,30 @@ export function MenuRadioGroup({ className, ...props }: MenuRadioGroupProps) {
     () => ({ value: activeValue, disabled: isDisabled, selectValue }),
     [activeValue, isDisabled, selectValue],
   )
+  const {
+    children,
+    value: _value,
+    defaultValue: _defaultValue,
+    onValueChange: _onValueChange,
+    disabled: _disabled,
+    render,
+    ref,
+    ...divProps
+  } = props
+  const radioGroupElement = useRender({
+    defaultTagName: "div",
+    enabled: menuList !== null && isCurrentView,
+    render,
+    ref,
+    state: { disabled: isDisabled },
+    props: {
+      role: "group",
+      "data-slot": "menu-radio-group",
+      className: cn("flex w-full flex-col gap-0.5", className),
+      ...divProps,
+      children,
+    },
+  })
 
   if (menuList === null) {
     return <DropdownMenuRadioGroup className={className} {...props} />
@@ -988,25 +1040,9 @@ export function MenuRadioGroup({ className, ...props }: MenuRadioGroupProps) {
   if (!isCurrentView) {
     return null
   }
-  const {
-    children,
-    value: _value,
-    defaultValue: _defaultValue,
-    onValueChange: _onValueChange,
-    disabled: _disabled,
-    render: _render,
-    ...divProps
-  } = props
   return (
     <MenuRadioGroupContext value={radioContextValue}>
-      <div
-        role="group"
-        data-slot="menu-radio-group"
-        className={cn("flex w-full flex-col gap-0.5", className)}
-        {...divProps}
-      >
-        {children}
-      </div>
+      {radioGroupElement}
     </MenuRadioGroupContext>
   )
 }
@@ -1086,12 +1122,11 @@ export function MenuSeparator({ className, ...props }: MenuSeparatorProps) {
   if (!isCurrentView) {
     return null
   }
-  const { render: _render, ...separatorProps } = props
   return (
     <Separator
       data-slot="menu-separator"
       className={cn("my-1", className)}
-      {...separatorProps}
+      {...props}
     />
   )
 }
@@ -1369,9 +1404,9 @@ export function MenuSubTrigger({ className, ...props }: MenuSubTriggerProps) {
     return (
       <DrawerTrigger
         disabled={disabled}
+        nativeButton={Boolean(nativeButton)}
         render={
           <Button
-            type="button"
             variant="ghost"
             render={render as ComponentProps<typeof Button>["render"]}
             nativeButton={Boolean(nativeButton)}

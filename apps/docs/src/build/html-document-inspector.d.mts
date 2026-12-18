@@ -1,3 +1,7 @@
+export declare const EXCLUDED_PUBLIC_HTML_TOP_DIRS: ReadonlySet<string>
+
+export function htmlRelPathToRoutePath(relPosix: string): string | null
+
 export interface HtmlDocumentHeadMetadata {
   readonly title: string | null
   readonly description: string | null

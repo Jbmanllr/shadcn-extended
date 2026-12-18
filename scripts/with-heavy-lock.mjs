@@ -5,29 +5,16 @@ import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
-import { signalProcessGroup } from "./lib/process-group.mjs"
+import {
+  signalProcessGroup,
+  sleepAbortable,
+  stripGitRepoEnv,
+} from "./lib/process-group.mjs"
 
 const DEFAULT_POLL_INTERVAL_MS = 200
 const STALE_CORRUPT_GRACE_MS = 5_000
 const RECLAIM_STALE_MS = 2_000
 const KILL_ESCALATION_MS = 5_000
-const GIT_REPO_ENV_VARS = [
-  "GIT_DIR",
-  "GIT_WORK_TREE",
-  "GIT_COMMON_DIR",
-  "GIT_INDEX_FILE",
-  "GIT_OBJECT_DIRECTORY",
-  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-  "GIT_PREFIX",
-]
-
-function stripGitRepoEnv(env = process.env) {
-  const sanitized = { ...process.env, ...env }
-  for (const key of GIT_REPO_ENV_VARS) {
-    delete sanitized[key]
-  }
-  return sanitized
-}
 
 function safeRealpath(targetPath) {
   const resolved = path.resolve(targetPath)
@@ -390,24 +377,6 @@ function tryReclaimStaleLock(lockFile, runtime) {
   }
 }
 
-function sleep(ms, signal) {
-  return new Promise((resolve) => {
-    if (signal?.aborted) {
-      resolve()
-      return
-    }
-    const onAbort = () => {
-      clearTimeout(timer)
-      resolve()
-    }
-    const timer = setTimeout(() => {
-      signal?.removeEventListener("abort", onAbort)
-      resolve()
-    }, ms)
-    signal?.addEventListener("abort", onAbort, { once: true })
-  })
-}
-
 async function acquireHeavyLock(
   lockFile,
   runtime,
@@ -430,7 +399,7 @@ async function acquireHeavyLock(
       onWait?.(readLockOwner(lockFile))
     }
 
-    await sleep(runtime.pollIntervalMs, signal)
+    await sleepAbortable(runtime.pollIntervalMs, signal)
   }
 
   return null

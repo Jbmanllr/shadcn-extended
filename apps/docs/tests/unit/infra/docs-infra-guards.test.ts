@@ -1,8 +1,10 @@
 import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
+import { ESLint } from "eslint"
 import { describe, expect, it } from "vitest"
 
+import { analyzeWorkspaceGraph } from "../../../../../scripts/dependency-graph.mjs"
 import { findDuplicateIds } from "./html-helpers"
 
 const DOCS_APP_DIR = path.resolve(
@@ -89,4 +91,81 @@ describe("published MDX relative link hygiene (neon:F4)", () => {
       "Published docs/**/*.mdx must not contain relative ../ *.md links (use canonical site routes or GitHub URLs)",
     ).toEqual([])
   })
+})
+
+describe("apps/docs ESLint DAG enforcement", () => {
+  it("rejects upward and sideways cross-layer imports across src/{shared,lib,recipes,components,build,playgrounds}/", async () => {
+    const eslint = new ESLint({ cwd: DOCS_APP_DIR })
+
+    const forbiddenCases: ReadonlyArray<readonly [string, string]> = [
+      ["src/shared/probe.ts", 'import "../lib/site-config"\n'],
+      ["src/shared/probe.ts", 'import "../playgrounds/option-group"\n'],
+      ["src/shared/probe.ts", 'import "../recipes/examples/choose-date"\n'],
+      ["src/lib/probe.ts", 'import "../components/theme-toggle"\n'],
+      ["src/lib/probe.ts", 'import "../build/markdown"\n'],
+      ["src/lib/probe.ts", 'import "../routes/home"\n'],
+      ["src/lib/probe.ts", 'import "../playgrounds/option-group"\n'],
+      ["src/lib/probe.ts", 'import "../recipes/examples/choose-date"\n'],
+      ["src/lib/probe.mjs", 'import "../components/theme-toggle"\n'],
+      ["src/recipes/examples/probe.tsx", 'import "../../shared/catalog"\n'],
+      ["src/recipes/examples/probe.tsx", 'import "../../lib/site-config"\n'],
+      [
+        "src/recipes/examples/probe.tsx",
+        'import "../../components/theme-toggle"\n',
+      ],
+      ["src/recipes/examples/probe.tsx", 'import "../../.generated/catalog"\n'],
+      [
+        "src/recipes/examples/probe.tsx",
+        'import { Link } from "react-router"\n',
+      ],
+      [
+        "src/recipes/examples/probe.tsx",
+        'import { llms } from "fumadocs-core/source"\n',
+      ],
+      ["src/components/probe.tsx", 'import "../build/markdown"\n'],
+      ["src/components/probe.tsx", 'import "../routes/docs"\n'],
+      ["src/build/probe.ts", 'import "../components/theme-toggle"\n'],
+      ["src/build/probe.ts", 'import "../routes/docs"\n'],
+      ["src/build/probe.ts", 'import "../playgrounds/option-group"\n'],
+      ["src/playgrounds/probe.tsx", 'import "../build/markdown"\n'],
+      ["src/playgrounds/probe.tsx", 'import "../routes/docs"\n'],
+      ["src/playgrounds/probe.tsx", 'import "../components/theme-toggle"\n'],
+    ]
+
+    for (const [relPath, source] of forbiddenCases) {
+      const results = await eslint.lintText(source, {
+        filePath: path.join(DOCS_APP_DIR, relPath),
+      })
+      const ruleIds = results.flatMap((result) =>
+        result.messages.map((message) => message.ruleId),
+      )
+      expect(ruleIds, `${relPath} should reject: ${source.trim()}`).toContain(
+        "no-restricted-imports",
+      )
+    }
+
+    const allowedResults = await eslint.lintText(
+      'import { Button } from "@/components/ui/button"\nimport { BREAKPOINTS } from "../shared/breakpoints"\nexport const ok = [Button, BREAKPOINTS]\n',
+      { filePath: path.join(DOCS_APP_DIR, "src/playgrounds/probe.tsx") },
+    )
+    const allowedImportErrors = allowedResults.flatMap((result) =>
+      result.messages.filter((m) => m.ruleId === "no-restricted-imports"),
+    )
+    expect(allowedImportErrors).toEqual([])
+  }, 15_000)
+
+  it("forbids apps/docs/src/** from importing apps/docs/scripts/** at any nesting depth", () => {
+    const { report, errors } = analyzeWorkspaceGraph({ rootDir: REPO_ROOT })
+    expect(errors).toEqual([])
+    const violations: string[] = []
+    for (const [source, targets] of Object.entries(report.imports)) {
+      if (!source.startsWith("apps/docs/src/")) continue
+      for (const target of targets) {
+        if (target.startsWith("apps/docs/scripts/")) {
+          violations.push(`${source} -> ${target}`)
+        }
+      }
+    }
+    expect(violations).toEqual([])
+  }, 15_000)
 })

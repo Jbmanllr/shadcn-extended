@@ -1,6 +1,5 @@
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import ts from "typescript"
 import { assert, describe, expect, it } from "vitest"
 
 import { formatRegistryTarget } from "../../src/lib/cli-command"
@@ -13,48 +12,7 @@ import {
 } from "../../src/playgrounds/adaptive-builder/adaptive-builder-model"
 import { AdaptiveBuilderStage } from "../../src/playgrounds/adaptive-builder/adaptive-builder-stage"
 import { generateStudioRecipe } from "../../src/playgrounds/adaptive-builder/codegen/recipe"
-
-function transpileRecipe(config: AdaptiveBuilderConfig): string {
-  const { code } = generateStudioRecipe(
-    resolveStudio(config),
-    formatRegistryTarget,
-  )
-  const { diagnostics, outputText } = ts.transpileModule(code, {
-    fileName: "AdaptiveExample.tsx",
-    compilerOptions: {
-      jsx: ts.JsxEmit.Preserve,
-      target: ts.ScriptTarget.ESNext,
-      removeComments: true,
-    },
-    reportDiagnostics: true,
-  })
-  expect(diagnostics).toEqual([])
-  return outputText
-}
-
-function recipeBinding(code: string, factory: string): string {
-  const source = ts.createSourceFile(
-    "AdaptiveExample.tsx",
-    code,
-    ts.ScriptTarget.Latest,
-  )
-  function find(node: ts.Node): string | undefined {
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name)) {
-      const init = node.initializer
-      if (
-        init &&
-        (ts.isCallExpression(init) || ts.isNewExpression(init)) &&
-        init.expression.getText(source) === factory
-      ) {
-        return node.name.text
-      }
-    }
-    return ts.forEachChild(node, find)
-  }
-  const name = find(source)
-  assert.isDefined(name, `Missing result of ${factory}`)
-  return name
-}
+import { recipeBinding, recipeCode } from "./infra/studio-recipe-helpers"
 
 describe("Studio canonical pair runtime plan & Stage/Codegen parity", () => {
   it("computes bindDrilldown and sessionChannel once in resolveStudio and keeps Stage and Codegen in lockstep", () => {
@@ -87,7 +45,7 @@ describe("Studio canonical pair runtime plan & Stage/Codegen parity", () => {
       needsLocalOpen: false,
     })
 
-    const unsyncedCode = transpileRecipe(unsyncedDrilldown)
+    const unsyncedCode = recipeCode(unsyncedDrilldown)
     const drilldownVar = recipeBinding(unsyncedCode, "useDrilldown")
     expect(unsyncedCode).toContain(
       `<Dialog {...${drilldownVar}.bindOverlay({})}`,
@@ -104,7 +62,7 @@ describe("Studio canonical pair runtime plan & Stage/Codegen parity", () => {
     const syncedStudio = resolveStudio(syncedDrilldown)
     expect(syncedStudio.plansByBreakpoint.base?.bindDrilldown).toBe(true)
     expect(syncedStudio.plansByBreakpoint.md?.bindDrilldown).toBe(false)
-    const syncedCode = transpileRecipe(syncedDrilldown)
+    const syncedCode = recipeCode(syncedDrilldown)
     const syncedDrill = recipeBinding(syncedCode, "useDrilldown")
     const syncedOverlay = recipeBinding(syncedCode, "useAdaptiveOverlay")
     expect(syncedCode).toContain(
@@ -142,7 +100,7 @@ describe("Studio canonical pair runtime plan & Stage/Codegen parity", () => {
       bindDrilldown: false,
       needsLocalOpen: false,
     })
-    const navCode = transpileRecipe(navSynced.config)
+    const navCode = recipeCode(navSynced.config)
     expect(navCode).toContain("{...nav.root}")
     expect(navCode).toContain("{...nav.content}")
 
@@ -164,7 +122,7 @@ describe("Studio canonical pair runtime plan & Stage/Codegen parity", () => {
       needsLocalOpen: false,
     })
     expect(menuUnsynced.usesLocalPicker).toBe(true)
-    const menuUnsyncedCode = transpileRecipe(menuUnsyncedConfig)
+    const menuUnsyncedCode = recipeCode(menuUnsyncedConfig)
     expect(menuUnsyncedCode).toContain("<Drawer {...localPicker}")
     expect(menuUnsyncedCode).toContain("<DropdownMenu>")
   })
@@ -176,7 +134,7 @@ describe("Studio canonical pair runtime plan & Stage/Codegen parity", () => {
     )
     expect(syncedDatePicker.plansByBreakpoint.base?.stagedBinding).toBe("hook")
     expect(syncedDatePicker.plansByBreakpoint.md?.stagedBinding).toBe("hook")
-    const syncedDateCode = transpileRecipe(syncedDatePicker.config)
+    const syncedDateCode = recipeCode(syncedDatePicker.config)
     expect(syncedDateCode).toContain("useStagedValue(")
     expect(syncedDateCode).toContain("closeOnSelect={!isStaged}")
 
@@ -192,7 +150,7 @@ describe("Studio canonical pair runtime plan & Stage/Codegen parity", () => {
     const nativeOnly = resolveStudio(nativeOnlyConfig)
     expect(nativeOnly.plansByBreakpoint.base?.stagedBinding).toBe("native")
     expect(nativeOnly.plansByBreakpoint.md?.stagedBinding).toBe("none")
-    const nativeOnlyCode = transpileRecipe(nativeOnlyConfig)
+    const nativeOnlyCode = recipeCode(nativeOnlyConfig)
     expect(nativeOnlyCode).not.toContain("useStagedValue(")
     expect(nativeOnlyCode).toContain('commitMode="staged"')
     expect(nativeOnlyCode).toContain("<DatePickerApply />")
@@ -215,7 +173,7 @@ describe("Studio canonical pair runtime plan & Stage/Codegen parity", () => {
       stagedBinding: "hook",
       needsLocalOpen: true,
     })
-    const unsyncedMixedCode = transpileRecipe(unsyncedMixedConfig)
+    const unsyncedMixedCode = recipeCode(unsyncedMixedConfig)
     expect(unsyncedMixedCode).toContain(
       "localPicker.open ? staged.draft : staged.committed",
     )
@@ -312,7 +270,7 @@ describe("Studio canonical pair runtime plan & Stage/Codegen parity", () => {
       formatRegistryTarget,
     ).code
     expect(noPopoverSyncedCode).not.toContain("TimeRangePickerFooter")
-    expect(transpileRecipe(noPopoverSynced)).toContain("<DrawerFooter")
+    expect(recipeCode(noPopoverSynced)).toContain("<DrawerFooter")
 
     const noPopoverUnsynced: AdaptiveBuilderConfig = {
       content: createDefaultContent("time-range-picker"),
@@ -351,7 +309,7 @@ describe("Studio canonical pair runtime plan & Stage/Codegen parity", () => {
       resolveStudio(syncedCombobox),
       formatRegistryTarget,
     ).code
-    expect(transpileRecipe(syncedCombobox)).toContain("<ComboboxContent")
+    expect(recipeCode(syncedCombobox)).toContain("<ComboboxContent")
     expect(comboboxCode).not.toContain(
       '<div className="flex items-center justify-end gap-1.5 border-t border-border p-1.5">\n              {isStaged && (<>',
     )
@@ -380,7 +338,7 @@ describe("Studio canonical pair runtime plan & Stage/Codegen parity", () => {
       persistentStudio,
       formatRegistryTarget,
     ).code
-    expect(transpileRecipe(persistentSelect)).toContain("<SelectContent")
+    expect(recipeCode(persistentSelect)).toContain("<SelectContent")
     const selectLines = selectCode.split("\n")
     const closeGroupLine = selectLines.find((line) =>
       line.trimStart().startsWith("</SelectGroup>"),
@@ -440,7 +398,7 @@ describe("Studio canonical pair runtime plan & Stage/Codegen parity", () => {
     expect(unsyncedStudio.plansByBreakpoint.md?.needsLocalOpen).toBe(false)
     expect(unsyncedStudio.usesLocalPicker).toBe(true)
 
-    const unsyncedCode = transpileRecipe(unsyncedDrawerConfig)
+    const unsyncedCode = recipeCode(unsyncedDrawerConfig)
     expect(unsyncedCode).toContain("<Drawer {...localPicker}")
     expect(unsyncedCode).toContain(
       "<MenuList onClose={() => setOpenedAt(null)}>{collapsedItems}</MenuList>",
@@ -456,9 +414,9 @@ describe("Studio canonical pair runtime plan & Stage/Codegen parity", () => {
     }
     const dropdownOnlyStudio = resolveStudio(dropdownOnlyConfig)
     expect(dropdownOnlyStudio.usesLocalPicker).toBe(false)
-    expect(transpileRecipe(dropdownOnlyConfig)).not.toContain("setOpenedAt")
+    expect(recipeCode(dropdownOnlyConfig)).not.toContain("setOpenedAt")
 
-    const syncedCode = transpileRecipe({
+    const syncedCode = recipeCode({
       ...unsyncedDrawerConfig,
       includeOverlaySync: true,
     })
@@ -481,7 +439,7 @@ describe("Studio canonical pair runtime plan & Stage/Codegen parity", () => {
       resolveStudio(syncedCombobox),
       formatRegistryTarget,
     ).code
-    expect(transpileRecipe(syncedCombobox)).toContain("details.cancel()")
+    expect(recipeCode(syncedCombobox)).toContain("details.cancel()")
     const lines = code.split("\n")
     const mdOpenIdx = lines.findIndex((line) => line.trim() === "md={")
     assert.isAtLeast(mdOpenIdx, 0)
@@ -512,7 +470,7 @@ describe("Studio canonical pair runtime plan & Stage/Codegen parity", () => {
       },
       includeOverlaySync: true,
     }
-    const navCode = transpileRecipe(hiddenBaseNav)
+    const navCode = recipeCode(hiddenBaseNav)
     expect(navCode).not.toContain("useBreakpointValue")
     expect(navCode).toContain(
       'useNavListSession(overlay, navItems, { entry: "menu", mode: "accordion" })',
@@ -527,7 +485,7 @@ describe("Studio canonical pair runtime plan & Stage/Codegen parity", () => {
       },
       includeOverlaySync: true,
     }
-    const menuCode = transpileRecipe(hiddenBaseMenu)
+    const menuCode = recipeCode(hiddenBaseMenu)
     expect(menuCode).not.toContain("useBreakpointValue")
     expect(menuCode).toContain(
       'useMenuListSession(overlay, menuItems, "nested-drawer")',

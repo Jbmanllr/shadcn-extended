@@ -19,7 +19,7 @@ import { Section } from "@/components/ui/shadcn-extended/section"
 import { ContainerDemo } from "../../../registry/shadcn/examples/layout/container-demo"
 import containerManifest from "../../../registry/shadcn/ui/layout/container.manifest.json"
 import cornerMarksManifest from "../../../registry/shadcn/ui/layout/corner-marks.manifest.json"
-import { serializeManifestCssTree } from "../../../scripts/lib/css-syntax.mjs"
+import { buildScriptsDisabledSrcDoc } from "../../setup/layout/scripts-disabled"
 import {
   cornerMarkLimits,
   pageEdgeLimits,
@@ -40,22 +40,15 @@ import {
   captureCornerPaint,
   readCdpLayoutCount,
 } from "../../setup/layout/paint"
-import { createLayoutRuntimeCounter } from "../../setup/layout-runtime-counter"
+import { createLayoutRuntimeCounter } from "../../setup/layout/runtime-counter"
 
 const { createScratchContainer, hydrate } = setupPageEdgeTests()
 
 function buildContainerScriptsDisabledSrcDoc(): string {
-  const cornerCss = serializeManifestCssTree(
-    cornerMarksManifest.css as Record<string, unknown>,
-  )
-  const containerCss = serializeManifestCssTree(
-    containerManifest.css as Record<string, unknown>,
-  )
-  return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8" />
-<style>
+  return buildScriptsDisabledSrcDoc({
+    manifests: [cornerMarksManifest, containerManifest],
+    scriptSentinel: "__CONTAINER_SCRIPT_RAN",
+    baseCss: `
   * { box-sizing: border-box; }
   body {
     margin: 0;
@@ -95,14 +88,8 @@ function buildContainerScriptsDisabledSrcDoc(): string {
     width: 72px;
     height: 44px;
     background: rgb(230, 240, 255);
-  }
-  ${cornerCss}
-  ${containerCss}
-</style>
-</head>
-<body>
-  <script>window.__CONTAINER_SCRIPT_RAN = true;</script>
-  <div class="row">
+  }`,
+    markup: `  <div class="row">
     <div id="plain-container" data-slot="container" class="container-host"></div>
     <div id="standalone-crosshair" class="standalone-box"><span aria-hidden="true" data-slot="corner-marks" data-finish="crosshair"></span></div>
     <div id="container-crosshair" data-slot="container" data-rails="start end" class="container-host"><span aria-hidden="true" data-slot="corner-marks" data-finish="crosshair"></span></div>
@@ -119,9 +106,8 @@ function buildContainerScriptsDisabledSrcDoc(): string {
     </div>
     <div id="ltr-suppressed" dir="ltr" data-slot="container" data-rails="start end" class="container-host" style="--corner-start-end: transparent;"><span aria-hidden="true" data-slot="corner-marks" data-finish="crosshair"></span></div>
     <div id="rtl-suppressed" dir="rtl" data-slot="container" data-rails="start end" class="container-host" style="--corner-start-end: transparent;"><span aria-hidden="true" data-slot="corner-marks" data-finish="crosshair"></span></div>
-  </div>
-</body>
-</html>`
+  </div>`,
+  })
 }
 
 describe("Container browser runtime", () => {

@@ -3,7 +3,7 @@ import { expect, it } from "vitest"
 import {
   verifyLayoutCases,
   verifyOverflowCases,
-} from "../../setup/overflow-reporter"
+} from "../../setup/overflow/reporter"
 
 const required = new Map([
   ["controlled.test.ts", "controlled overflow measurement"],

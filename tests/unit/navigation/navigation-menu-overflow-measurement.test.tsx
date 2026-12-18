@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
+import { act } from "react"
 import { BrowseOverflow } from "../../../apps/docs/src/recipes/navigation/browse-overflow"
 import { expect, it, vi } from "vitest"
+import { createCancelableChangeDetails } from "@/lib/react-utils"
 import {
   NavLink,
   NavSection,
@@ -10,7 +12,8 @@ import {
   NavigationMenuOverflowList,
   useNavigationMenuOverflow,
 } from "@/components/ui/shadcn-extended/navigation-menu-overflow-list"
-import { mountOverflow } from "../../setup/overflow-mount"
+import { mountOverflow } from "../../setup/overflow/mount"
+import { renderHook } from "../../setup/react-client"
 
 const names = ["Home", "Projects", "Docs", "Pricing"]
 
@@ -123,4 +126,130 @@ it("NavigationMenu overflow measurement keeps adaptive configuration and subscri
         ?.getAttribute("aria-haspopup"),
     ).toBe(width === 240 ? undefined : "dialog")
   }
+})
+
+it("renders cleanly via renderToString when window is undefined with zero SSR warnings", async () => {
+  const errors = vi.spyOn(console, "error").mockImplementation(() => {})
+  const warnings = vi.spyOn(console, "warn").mockImplementation(() => {})
+  vi.stubGlobal("window", undefined)
+  vi.stubGlobal("document", undefined)
+  vi.resetModules()
+  try {
+    const [
+      { createElement },
+      { renderToString },
+      { NavigationMenu },
+      { NavLink, NavSection },
+      {
+        NavigationMenuOverflowList: SsrNavigationMenuOverflowList,
+        useNavigationMenuOverflow: useSsrNavigationMenuOverflow,
+      },
+    ] = await Promise.all([
+      import("react"),
+      import("react-dom/server"),
+      import("@/components/ui/navigation-menu"),
+      import("@/components/ui/shadcn-extended/nav-entries"),
+      import("@/components/ui/shadcn-extended/navigation-menu-overflow-list"),
+    ])
+    function SsrHeader() {
+      const navigation = useSsrNavigationMenuOverflow()
+      return createElement(
+        NavigationMenu,
+        navigation.root,
+        createElement(
+          SsrNavigationMenuOverflowList,
+          navigation.list,
+          createElement(NavLink, { href: "/" }, "Home"),
+          createElement(
+            NavSection,
+            { value: "docs", title: "Docs" },
+            createElement(NavLink, { href: "/docs" }, "Overview"),
+          ),
+        ),
+      )
+    }
+    const html = renderToString(createElement(SsrHeader))
+    expect(html).toContain("Home")
+    expect(html).toContain("Docs")
+    expect(errors).not.toHaveBeenCalled()
+    expect(warnings).not.toHaveBeenCalled()
+  } finally {
+    vi.unstubAllGlobals()
+    vi.resetModules()
+    errors.mockRestore()
+    warnings.mockRestore()
+  }
+})
+
+it("keeps useNavigationMenuOverflow session, handoff, native, and drawer referentially stable across unrelated parent re-renders", () => {
+  const hook = renderHook(
+    ({ tick }: { tick: number }) => {
+      void tick
+      return useNavigationMenuOverflow()
+    },
+    { tick: 0 },
+  )
+  const first = hook.current
+  hook.rerender({ tick: 1 })
+  const second = hook.current
+  expect(second.list.session).toBe(first.list.session)
+  expect(second.list.session.handoff).toBe(first.list.session.handoff)
+  expect(second.list.session.native).toBe(first.list.session.native)
+  expect(second.list.session.sub).toBe(first.list.session.sub)
+  expect(second.drawer).toBe(first.drawer)
+  expect(second.drawer.focus).toBe(first.drawer.focus)
+})
+
+it("cancels a delayed trigger-hover close captured during withdrawal even after the incoming host is live", () => {
+  type Phase = "live" | "withdrawing" | "ended"
+  const makeOverlay = (phase: Phase) =>
+    ({
+      open: true,
+      close: vi.fn(),
+      session: { id: 1, phase },
+      root: {
+        open: true,
+        onOpenChange: vi.fn(),
+        onOpenChangeComplete: vi.fn(),
+      },
+      trigger: { ref: vi.fn(), onClick: vi.fn() },
+      triggerRef: { current: null },
+      contentRef: { current: null },
+      modal: false,
+    }) as unknown as Parameters<typeof useNavigationMenuOverflow>[0] extends {
+      readonly overlay?: infer O
+    }
+      ? NonNullable<O>
+      : never
+
+  const hook = renderHook(
+    ({ phase }: { phase: Phase }) =>
+      useNavigationMenuOverflow({ overlay: makeOverlay(phase) }),
+    { phase: "live" as Phase },
+  )
+
+  act(() => {
+    hook.current.drawer.visit(["products", "tools"])
+  })
+  expect(hook.current.drawer.path).toEqual(["products", "tools"])
+
+  hook.rerender({ phase: "withdrawing" })
+  const withdrawingSub = hook.current.list.session.sub("products")
+
+  hook.rerender({ phase: "live" })
+  const details = createCancelableChangeDetails({
+    reason: "trigger-hover" as const,
+    event: new Event("mouseleave"),
+    trigger: undefined,
+    preventUnmountOnClose() {},
+  })
+  act(() => {
+    withdrawingSub.onOpenChange(
+      false,
+      details as Parameters<typeof withdrawingSub.onOpenChange>[1],
+    )
+  })
+
+  expect(details.isCanceled).toBe(true)
+  expect(hook.current.drawer.path).toEqual(["products", "tools"])
 })

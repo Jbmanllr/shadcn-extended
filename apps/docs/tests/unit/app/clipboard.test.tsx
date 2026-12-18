@@ -14,6 +14,7 @@ import { usePackageManager } from "../../../src/lib/preferences"
 import { AdaptiveBuilderPlayground } from "../../../src/playgrounds/adaptive-builder-playground"
 import RecipePage from "../../../src/routes/recipes.$slug"
 import { useCopyFeedback } from "../../../src/shared/clipboard"
+import { stubResizeObserver } from "../infra/dom-stubs"
 
 function stubClipboard(writeText: (text: string) => Promise<void>) {
   const originalClipboard = Object.getOwnPropertyDescriptor(
@@ -309,22 +310,6 @@ describe("useCopyFeedback outcome ownership", () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 })
-
-function stubResizeObserver(): () => void {
-  const original = globalThis.ResizeObserver
-  if (typeof original === "undefined") {
-    globalThis.ResizeObserver = class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    }
-  }
-  return () => {
-    if (typeof original === "undefined") {
-      Reflect.deleteProperty(globalThis, "ResizeObserver")
-    }
-  }
-}
 
 describe("migrated clipboard feedback consumers", () => {
   it("drives StudioCopyButton status, alert, and repeat re-announcements solely from useCopyFeedback", async ({

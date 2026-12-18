@@ -8,6 +8,7 @@ import {
   isEditableEventTarget,
   isEditableKeyboardEvent,
   isImeComposingEvent,
+  isNodeInside,
   isRtlElement,
 } from "@/lib/dom-utils"
 
@@ -409,6 +410,40 @@ describe("dom-utils", () => {
       ).toBe(false)
       const nullProto = Object.assign(Object.create(null), { keyCode: 229 })
       expect(isImeComposingEvent(nullProto)).toBe(true)
+    })
+  })
+
+  describe("isNodeInside", () => {
+    it("checks cross-realm and synthetic DOM node containment without instanceof Node and rejects nullish or non-node targets", () => {
+      const child = { nodeType: 1 } as unknown as EventTarget
+      const crossRealmText = Object.assign(Object.create(null), {
+        nodeType: 3,
+      }) as unknown as EventTarget
+      const outsider = { nodeType: 1 } as unknown as EventTarget
+      const contains = vi.fn(
+        (candidate: Node | null) =>
+          candidate === (child as unknown as Node) ||
+          candidate === (crossRealmText as unknown as Node),
+      )
+      const container = { contains } as unknown as Node
+
+      expect(isNodeInside(null, child)).toBe(false)
+      expect(isNodeInside(undefined, child)).toBe(false)
+      expect(isNodeInside(container, null)).toBe(false)
+      expect(isNodeInside(container, undefined)).toBe(false)
+      expect(isNodeInside(container, {} as unknown as EventTarget)).toBe(false)
+      expect(
+        isNodeInside(container, Object.create(null) as unknown as EventTarget),
+      ).toBe(false)
+      expect(
+        isNodeInside(container, { nodeType: "1" } as unknown as EventTarget),
+      ).toBe(false)
+      expect(contains).not.toHaveBeenCalled()
+
+      expect(isNodeInside(container, child)).toBe(true)
+      expect(isNodeInside(container, crossRealmText)).toBe(true)
+      expect(isNodeInside(container, outsider)).toBe(false)
+      expect(contains).toHaveBeenCalledTimes(3)
     })
   })
 

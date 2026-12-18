@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest"
 
-import { inspectHtmlDocument } from "../../../scripts/lib/html-document-inspector.mjs"
+import {
+  EXCLUDED_PUBLIC_HTML_TOP_DIRS,
+  htmlRelPathToRoutePath,
+  inspectHtmlDocument,
+} from "../../../src/build/html-document-inspector.mjs"
 import { DEFAULT_ANTI_FOUC_SCRIPT } from "./audit-fixture-helpers"
 
 describe("inspectHtmlDocument (single-pass HTML inspector)", () => {
@@ -159,5 +163,25 @@ describe("inspectHtmlDocument (single-pass HTML inspector)", () => {
 
     const result = inspectHtmlDocument(html)
     expect([...result.jsonLdTypes]).toEqual(["CollectionPage"])
+  })
+
+  it("maps relative HTML paths to canonical route paths and excludes non-public top-level directories", () => {
+    expect(htmlRelPathToRoutePath("index.html")).toBe("/")
+    expect(htmlRelPathToRoutePath("docs/index.html")).toBe("/docs")
+    expect(htmlRelPathToRoutePath("docs/guides/hooks/index.html")).toBe(
+      "/docs/guides/hooks",
+    )
+    expect(htmlRelPathToRoutePath("preview/alert-drawer.html")).toBe(
+      "/preview/alert-drawer",
+    )
+    expect(htmlRelPathToRoutePath("assets/app.js")).toBeNull()
+    expect([...EXCLUDED_PUBLIC_HTML_TOP_DIRS]).toEqual([
+      "assets",
+      "r",
+      "og",
+      "api",
+      "preview",
+      "404",
+    ])
   })
 })

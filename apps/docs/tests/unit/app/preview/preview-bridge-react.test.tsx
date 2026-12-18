@@ -5,7 +5,6 @@ import { expect, it, vi } from "vitest"
 import { createTestRoot } from "../../../../../../tests/setup/react-client"
 import { ComponentPreview } from "../../../../src/components/component-preview"
 import {
-  createMemoryPreviewChannel,
   createPreviewFrameBridge,
   createPreviewHostBridge,
   type PreviewDeferredReason,
@@ -13,6 +12,7 @@ import {
   type PreviewOpeningMode,
   type PreviewRuntimeState,
 } from "../../../../src/lib/preview/bridge"
+import { createMemoryPreviewChannel } from "../../infra/memory-preview-channel"
 import {
   PreviewFrameBridgeProvider,
   usePreviewCustomPayload,

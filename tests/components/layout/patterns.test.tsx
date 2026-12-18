@@ -5,7 +5,7 @@ import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
 import patternsManifest from "../../../registry/shadcn/styles/patterns.manifest.json"
-import { serializeManifestCssTree } from "../../../scripts/lib/css-syntax.mjs"
+import { buildScriptsDisabledSrcDoc } from "../../setup/layout/scripts-disabled"
 import {
   expectFocusRingUnclipped,
   nextFrames,
@@ -84,15 +84,11 @@ function imagesMatch(a: DecodedImage, b: DecodedImage, tolerance = 2): boolean {
   return true
 }
 
-function buildScriptsDisabledSrcDoc(): string {
-  const manifestCss = serializeManifestCssTree(
-    patternsManifest.css as Record<string, unknown>,
-  )
-  return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8" />
-<style>
+function buildPatternScriptsDisabledSrcDoc(): string {
+  return buildScriptsDisabledSrcDoc({
+    manifests: [patternsManifest],
+    scriptSentinel: "__PATTERN_SCRIPT_RAN",
+    baseCss: `
   :root { --border: rgb(25, 55, 195); }
   * { box-sizing: border-box; }
   body { margin: 0; padding: 12px; font-family: sans-serif; background: rgb(255, 255, 255); }
@@ -109,13 +105,8 @@ function buildScriptsDisabledSrcDoc(): string {
     color: rgb(15, 23, 42);
     text-decoration: none;
     font: 12px/1.2 sans-serif;
-  }
-  ${manifestCss}
-</style>
-</head>
-<body>
-  <script>window.__PATTERN_SCRIPT_RAN = true;</script>
-  <div class="grid">
+  }`,
+    markup: `  <div class="grid">
     <div id="plain-div" class="box"></div>
     <div id="hatched-div" class="box pattern-hatched"></div>
     <div id="dotted-div" class="box pattern-dotted"></div>
@@ -129,9 +120,8 @@ function buildScriptsDisabledSrcDoc(): string {
     <a id="hatched-link" href="#demo" class="box pattern-hatched"></a>
     <button id="plain-button" type="button" class="box"></button>
     <button id="dotted-button" type="button" class="box pattern-dotted"></button>
-  </div>
-</body>
-</html>`
+  </div>`,
+  })
 }
 
 describe("patterns CSS (#457)", () => {
@@ -148,7 +138,7 @@ describe("patterns CSS (#457)", () => {
           data-testid="noscript-frame"
           title="Scripts disabled patterns fixture"
           sandbox="allow-same-origin"
-          srcDoc={buildScriptsDisabledSrcDoc()}
+          srcDoc={buildPatternScriptsDisabledSrcDoc()}
           style={{ width: 900, height: 320, border: 0 }}
         />
       </StrictMode>,

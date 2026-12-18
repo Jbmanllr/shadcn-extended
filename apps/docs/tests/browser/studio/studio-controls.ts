@@ -1,8 +1,8 @@
 import type { Browser, Locator } from "playwright"
-import { expect } from "vitest"
+import { expect, it } from "vitest"
 
-import { checkPair } from "./adaptive-studio"
-import { createMonitoredPage } from "./e2e-helpers"
+import { createMonitoredPage, getE2eBaseUrl } from "../e2e-helpers"
+import { checkPair } from "./harness"
 import { expectReachable, studioPreview } from "./studio-surfaces"
 
 async function checkTargets(targets: Locator) {
@@ -325,5 +325,36 @@ export function checkStudioSlots(
       await popup.waitFor({ state: "hidden" })
       await expect.poll(() => trigger.innerText()).toContain("12:00")
     }
+  })
+}
+
+export function studioControlJourneys(getBrowser: () => Browser) {
+  it("Adaptive Studio keeps a staged Popover edit across an immediate Drawer", async () => {
+    await checkStudioStagedPopover(getBrowser(), getE2eBaseUrl())
+  })
+
+  it.each(["date-field", "time-field", "date-picker", "date-range-picker"])(
+    "Adaptive Studio preserves segmented edits for %s",
+    async (preset) => {
+      await checkStudioSegments(getBrowser(), getE2eBaseUrl(), preset)
+    },
+  )
+
+  it.each(["date-picker-staged", "date-time-picker"])(
+    "Adaptive Studio names the calendar and keeps the selected value for %s",
+    async (preset) => {
+      await checkStudioCalendar(getBrowser(), getE2eBaseUrl(), preset)
+    },
+  )
+
+  it.each(["time-picker", "date-time-picker"])(
+    "Adaptive Studio offers matching half-hour slots for %s",
+    async (preset) => {
+      await checkStudioSlots(getBrowser(), getE2eBaseUrl(), preset)
+    },
+  )
+
+  it("Adaptive Studio sizes choices and keeps keyboard navigation in narrow panels", async () => {
+    await checkStudioControls(getBrowser(), getE2eBaseUrl())
   })
 }

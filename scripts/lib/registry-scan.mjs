@@ -8,18 +8,22 @@ import { FORBIDDEN_PACKAGES } from "./invariants/core-purity-policy.mjs"
 import {
   classifyRegistryDependency,
   INTERNAL_GITHUB_PREFIX,
+  LEGACY_GITHUB_PREFIX,
   normalizeRegistryDependencyName,
   resolvePublishedRegistryDependencyName,
   sameRegistryDependencyName,
+  toPosixPath,
 } from "./registry-addressing.mjs"
 
 export {
   classifyRegistryDependency,
   FORBIDDEN_PACKAGES,
   INTERNAL_GITHUB_PREFIX,
+  LEGACY_GITHUB_PREFIX,
   normalizeRegistryDependencyName,
   resolvePublishedRegistryDependencyName,
   sameRegistryDependencyName,
+  toPosixPath,
 }
 
 export const ROOT_DIR = path.resolve(
@@ -107,10 +111,6 @@ export function getNpmPackageName(specifier) {
   return normalized.split("/")[0] ?? normalized
 }
 
-export function toPosixPath(filePath) {
-  return filePath.split(path.sep).join("/")
-}
-
 export function stripSourceExtension(specifier) {
   return specifier.replace(SOURCE_EXTENSIONS_RE, "")
 }
@@ -120,6 +120,8 @@ const REGISTRY_SOURCE_PATH_RE = /^registry\/(?!base\/)[^/]+\//
 const REGISTRY_TARGET_UI_PATH_RE = /^registry\/(?!core\/|base\/)[^/]+\/ui\//
 const REGISTRY_TARGET_EXAMPLE_PATH_RE =
   /^registry\/(?!core\/|base\/)[^/]+\/examples\//
+const DOCS_PLAYGROUND_OR_RECIPE_PATH_RE =
+  /^apps\/docs\/src\/(?:playgrounds|recipes)\//
 
 export function getRegistryLayerRoot(filePath) {
   const relPosix = toPosixPath(filePath)
@@ -136,6 +138,10 @@ export function isRegistryUiPath(filePath) {
 
 export function isRegistryExamplePath(filePath) {
   return REGISTRY_TARGET_EXAMPLE_PATH_RE.test(toPosixPath(filePath))
+}
+
+export function isDocsPlaygroundOrRecipePath(filePath) {
+  return DOCS_PLAYGROUND_OR_RECIPE_PATH_RE.test(toPosixPath(filePath))
 }
 
 // Keep the installer slug distinct from the host checkbox dependency.
@@ -396,7 +402,9 @@ export function buildRegistryCatalog(
   const ownerLayersByAlias = new Map()
   const ownerLayerByItemName = new Map()
   const nonEntryUiAliases = new Map()
+  const nonEntryCoreAliases = new Map()
   const reportedCollisionPairs = new Set()
+  const publicCoreHelperAllowlist = new Set(["scroll-state-store"])
 
   for (const item of uniqueItems) {
     const { kind, error: kindError } = classifyRegistryItemKind(item)
@@ -464,6 +472,31 @@ export function buildRegistryCatalog(
             owner: item.name,
             baseName,
             sourcePath,
+          })
+        }
+      } else if (
+        alias !== null &&
+        (item.files?.length ?? 0) > 1 &&
+        (sourcePath.startsWith("registry/core/lib/") ||
+          sourcePath.startsWith("registry/core/hooks/"))
+      ) {
+        const baseName = stripSourceExtension(path.posix.basename(sourcePath))
+        if (
+          baseName !== item.name &&
+          !publicCoreHelperAllowlist.has(baseName)
+        ) {
+          const entryAlias =
+            importPath ??
+            (kind === "hook"
+              ? `@/hooks/${item.name}`
+              : kind === "lib"
+                ? `@/lib/${item.name}`
+                : `${EXTENDED_UI_ALIAS_PREFIX}${registryUiEntryName(item.name)}`)
+          nonEntryCoreAliases.set(alias, {
+            owner: item.name,
+            baseName,
+            sourcePath,
+            entryAlias,
           })
         }
       }
@@ -544,6 +577,7 @@ export function buildRegistryCatalog(
     ownerLayersByAlias,
     ownerLayerByItemName,
     nonEntryUiAliases,
+    nonEntryCoreAliases,
     ownershipErrors,
     validationErrors,
   }

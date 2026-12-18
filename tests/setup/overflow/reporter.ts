@@ -2,14 +2,14 @@ import { createHash } from "node:crypto"
 import { appendFileSync, globSync, readFileSync } from "node:fs"
 import type { Reporter, TestModule } from "vitest/node"
 
-import type { OverflowSample } from "./overflow-budget"
+import type { OverflowSample } from "./budget"
 import {
   counters,
   installedHosts,
   installedLayoutHosts,
   publicHosts,
   registerPath,
-} from "../../scripts/quality/register.ts"
+} from "../../../scripts/quality/register.ts"
 
 interface Case {
   file: string

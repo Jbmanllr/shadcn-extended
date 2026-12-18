@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
+import ts from "typescript"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
@@ -1097,5 +1100,181 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
 
     expect(second).toBe(first)
     expect(narrow).toBe(first)
+  })
+
+  it("validates scrollBehavior and keyboardBehavior via parseAxisValue and guards prototype keys in resolveBreakpointAxis", async () => {
+    vi.resetModules()
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+    try {
+      const { compileBarTable: compileBarTableFresh } =
+        await import("@/lib/bar-axis-engine")
+
+      // Malformed scrollBehavior ("bogus", "__proto__") normalizes to "pinned" and warns once per bad value
+      const bogusScroll = compileBarTableFresh({
+        behavior: "toggleable",
+        scrollBehavior: "bogus" as never,
+      })
+      const protoScroll = compileBarTableFresh({
+        behavior: "toggleable",
+        scrollBehavior: "__proto__" as never,
+      })
+      const defaultToggleable = compileBarTableFresh({
+        behavior: "toggleable",
+      })
+      expect(bogusScroll.table.base.scrollBehavior).toBe("pinned")
+      expect(protoScroll.table.base.scrollBehavior).toBe("pinned")
+      expect(bogusScroll).toBe(defaultToggleable)
+      expect(protoScroll).toBe(defaultToggleable)
+      expect(warnSpy).toHaveBeenCalledTimes(2)
+      expect(String(warnSpy.mock.calls[0]?.[0])).toContain("scrollBehavior")
+      expect(String(warnSpy.mock.calls[1]?.[0])).toContain("scrollBehavior")
+
+      // Malformed keyboardBehavior normalizes cleanly without poisoning cache
+      const bogusBottomKb = compileBarTableFresh({
+        edge: "bottom",
+        keyboardBehavior: "bogus" as never,
+      })
+      const defaultBottomKb = compileBarTableFresh({ edge: "bottom" })
+      expect(bogusBottomKb.table.base.keyboardBehavior).toBe("hide")
+      expect(bogusBottomKb).toBe(defaultBottomKb)
+      expect(warnSpy).toHaveBeenCalledTimes(3)
+      expect(String(warnSpy.mock.calls[2]?.[0])).toContain("keyboardBehavior")
+
+      // Prototype-named breakpoint keys must not read inherited Object.prototype properties
+      const protoConfig = {
+        breakpoints: {
+          toString: "40rem",
+          constructor: "64rem",
+        },
+        ssrBreakpoint: "base" as const,
+      }
+      const inheritedProbe = Object.create({
+        toString: "glass",
+        constructor: "pill",
+      }) as Record<string, unknown>
+      inheritedProbe.base = "solid"
+      const compiledProto = compileBarTableFresh(
+        {
+          preset: inheritedProbe as never,
+        },
+        protoConfig,
+      )
+      expect(compiledProto.table.base.preset).toBe("solid")
+      expect(compiledProto.table.toString.preset).toBe("solid")
+      expect(compiledProto.table.constructor.preset).toBe("solid")
+    } finally {
+      vi.resetModules()
+    }
+  })
+
+  it("enforces ADR-0037 AST invariant that every compiled closed string-union axis derives from a const BAR_*_VALUES tuple", () => {
+    const enginePath = resolve(
+      process.cwd(),
+      "registry/core/lib/navigation/bar-axis-engine.ts",
+    )
+    const sourceText = readFileSync(enginePath, "utf8")
+    const sourceFile = ts.createSourceFile(
+      enginePath,
+      sourceText,
+      ts.ScriptTarget.Latest,
+      true,
+    )
+
+    const valueTuples = new Set<string>()
+    const tupleDerivedTypes = new Map<string, string>()
+    const rawStringUnionExports: string[] = []
+    const runtimeIdentifiers = new Set<string>()
+
+    function unwrapParens(node: ts.TypeNode): ts.TypeNode {
+      let current = node
+      while (ts.isParenthesizedTypeNode(current)) {
+        current = current.type
+      }
+      return current
+    }
+
+    function isStringLiteralUnion(node: ts.TypeNode): boolean {
+      const unwrapped = unwrapParens(node)
+      return (
+        ts.isUnionTypeNode(unwrapped) &&
+        unwrapped.types.length > 0 &&
+        unwrapped.types.every(
+          (member) =>
+            ts.isLiteralTypeNode(member) &&
+            ts.isStringLiteralLike(member.literal),
+        )
+      )
+    }
+
+    function extractTupleTypeQueryName(node: ts.TypeNode): string | null {
+      const unwrapped = unwrapParens(node)
+      if (!ts.isIndexedAccessTypeNode(unwrapped)) return null
+      if (unwrapped.indexType.kind !== ts.SyntaxKind.NumberKeyword) return null
+      const obj = unwrapParens(unwrapped.objectType)
+      if (!ts.isTypeQueryNode(obj) || !ts.isIdentifier(obj.exprName)) {
+        return null
+      }
+      return obj.exprName.text
+    }
+
+    for (const stmt of sourceFile.statements) {
+      if (ts.isVariableStatement(stmt)) {
+        const isConst = (stmt.declarationList.flags & ts.NodeFlags.Const) !== 0
+        if (!isConst) continue
+        for (const decl of stmt.declarationList.declarations) {
+          if (
+            ts.isIdentifier(decl.name) &&
+            /^BAR_[A-Z_]+_VALUES$/.test(decl.name.text) &&
+            decl.initializer &&
+            ts.isAsExpression(decl.initializer) &&
+            ts.isArrayLiteralExpression(decl.initializer.expression)
+          ) {
+            valueTuples.add(decl.name.text)
+          }
+        }
+      } else if (
+        ts.isTypeAliasDeclaration(stmt) &&
+        stmt.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)
+      ) {
+        const tupleName = extractTupleTypeQueryName(stmt.type)
+        if (tupleName !== null) {
+          tupleDerivedTypes.set(stmt.name.text, tupleName)
+        } else if (isStringLiteralUnion(stmt.type)) {
+          rawStringUnionExports.push(stmt.name.text)
+        }
+      }
+    }
+
+    function collectRuntimeRefs(node: ts.Node) {
+      if (ts.isTypeNode(node)) return
+      if (ts.isIdentifier(node)) {
+        const parent = node.parent
+        const isDeclName =
+          ts.isVariableDeclaration(parent) && parent.name === node
+        if (!isDeclName) {
+          runtimeIdentifiers.add(node.text)
+        }
+      }
+      ts.forEachChild(node, collectRuntimeRefs)
+    }
+    collectRuntimeRefs(sourceFile)
+
+    // Non-axis DOM landmark tag is the only permitted raw string union export
+    expect(rawStringUnionExports).toEqual(["BarLandmark"])
+    expect(tupleDerivedTypes.get("BarToggleableScrollBehavior")).toBe(
+      "BAR_SCROLL_BEHAVIOR_VALUES",
+    )
+    expect(tupleDerivedTypes.size).toBe(14)
+    for (const [typeName, tupleName] of tupleDerivedTypes) {
+      expect(
+        valueTuples.has(tupleName),
+        `${typeName} must reference a const BAR_*_VALUES tuple`,
+      ).toBe(true)
+      expect(
+        runtimeIdentifiers.has(tupleName),
+        `${tupleName} must be used for runtime validation`,
+      ).toBe(true)
+    }
   })
 })

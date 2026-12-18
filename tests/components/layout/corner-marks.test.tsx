@@ -10,7 +10,7 @@ import {
   type CornerMarksFinish,
 } from "@/components/ui/shadcn-extended/corner-marks"
 import cornerMarksManifest from "../../../registry/shadcn/ui/layout/corner-marks.manifest.json"
-import { serializeManifestCssTree } from "../../../scripts/lib/css-syntax.mjs"
+import { buildScriptsDisabledSrcDoc } from "../../setup/layout/scripts-disabled"
 import { cornerMarkLimits } from "../../../scripts/quality/limits"
 import { runAxe } from "../../setup/axe"
 import {
@@ -23,7 +23,7 @@ import {
   captureCornerPaint,
   readCdpLayoutCount,
 } from "../../setup/layout/paint"
-import { createLayoutRuntimeCounter } from "../../setup/layout-runtime-counter"
+import { createLayoutRuntimeCounter } from "../../setup/layout/runtime-counter"
 
 afterEach(async () => {
   document.documentElement.dir = ""
@@ -31,14 +31,10 @@ afterEach(async () => {
 })
 
 function buildCornerMarksScriptsDisabledSrcDoc(): string {
-  const manifestCss = serializeManifestCssTree(
-    cornerMarksManifest.css as Record<string, unknown>,
-  )
-  return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8" />
-<style>
+  return buildScriptsDisabledSrcDoc({
+    manifests: [cornerMarksManifest],
+    scriptSentinel: "__CORNER_MARKS_SCRIPT_RAN",
+    baseCss: `
   * { box-sizing: border-box; }
   body {
     margin: 0;
@@ -78,13 +74,8 @@ function buildCornerMarksScriptsDisabledSrcDoc(): string {
     height: 44px;
     border: 1px solid rgb(200, 215, 235);
     background: rgb(230, 240, 255);
-  }
-  ${manifestCss}
-</style>
-</head>
-<body>
-  <script>window.__CORNER_MARKS_SCRIPT_RAN = true;</script>
-  <div class="row">
+  }`,
+    markup: `  <div class="row">
     <div id="plain-box" class="box"></div>
     <div id="finish-crosshair" class="box"><span aria-hidden="true" data-slot="corner-marks" data-finish="crosshair"></span></div>
     <div id="finish-dots" class="box"><span aria-hidden="true" data-slot="corner-marks" data-finish="dots"></span></div>
@@ -100,9 +91,8 @@ function buildCornerMarksScriptsDisabledSrcDoc(): string {
     </div>
     <div id="ltr-suppressed" dir="ltr" class="box"><span aria-hidden="true" data-slot="corner-marks" data-finish="crosshair" style="--corner-start-end: transparent;"></span></div>
     <div id="rtl-suppressed" dir="rtl" class="box"><span aria-hidden="true" data-slot="corner-marks" data-finish="crosshair" style="--corner-start-end: transparent;"></span></div>
-  </div>
-</body>
-</html>`
+  </div>`,
+  })
 }
 
 describe("CornerMarks runtime and parity", () => {

@@ -455,7 +455,7 @@ export function useCommandIsListEmpty(): boolean {
   return itemsEmptyState !== undefined ? itemsEmptyState : storeIsEmpty
 }
 
-export interface CommandListState {
+interface CommandListState {
   readonly isEmpty: boolean
   readonly isLoading: boolean
 }
@@ -466,7 +466,7 @@ export function useCommandListState(): CommandListState {
   return { isEmpty, isLoading }
 }
 
-export interface CommandListBinding extends CommandListState {
+interface CommandListBinding extends CommandListState {
   readonly listRef: RefObject<HTMLDivElement | null>
   readonly shouldHighlightItemOnHover: () => boolean
 }
@@ -509,7 +509,7 @@ export function useCommandIsGroupEmpty(groupId: string | null): boolean {
   )
 }
 
-export interface UseCommandItemOptions {
+interface UseCommandItemOptions {
   readonly value: unknown
   readonly keywords?: readonly string[] | undefined
   readonly groupId: string | null
@@ -518,7 +518,7 @@ export interface UseCommandItemOptions {
   readonly isInsideCollection: boolean
 }
 
-export interface CommandItemBinding {
+interface CommandItemBinding {
   readonly isVisible: boolean
   readonly virtualized: boolean
   readonly shouldPreventMouseMoveHighlight: () => boolean

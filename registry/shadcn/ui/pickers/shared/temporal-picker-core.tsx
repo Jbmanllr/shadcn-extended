@@ -27,7 +27,7 @@ const RETURN_TRUE = () => true
 
 export type TemporalCommitMode = "immediate" | "staged"
 
-export type TemporalDismissPolicy = "discard" | "commit" | "prevent"
+type TemporalDismissPolicy = "discard" | "commit" | "prevent"
 
 type DraftBuffer<T> =
   | { readonly active: false }
@@ -44,7 +44,17 @@ const PREVENTABLE_DISMISS_REASONS = new Set<string>([
   "close-watcher",
 ])
 
-export interface TemporalOpenChangeDetails {
+function isImeComposingKeyEvent(event: Event | undefined): boolean {
+  if (typeof event !== "object" || event === null) {
+    return false
+  }
+  return (
+    ("isComposing" in event && event.isComposing === true) ||
+    ("keyCode" in event && event.keyCode === 229)
+  )
+}
+
+interface TemporalOpenChangeDetails {
   readonly reason: string
   readonly event?: Event | undefined
   cancel(): void
@@ -131,8 +141,7 @@ export interface TemporalCommitFlags {
   readonly applyDisabled: boolean
 }
 
-export type TemporalOverlayOpenDetails =
-  PopoverPrimitive.Root.ChangeEventDetails
+type TemporalOverlayOpenDetails = PopoverPrimitive.Root.ChangeEventDetails
 
 // Before mounting, permit a server-rendered, initially open popover. Once the
 // children register, only a mounted Content can own an overlay session.
@@ -488,6 +497,14 @@ function useTemporalSession<T>({
           openRef.current = true
           setUncontrolledOpen(true)
         }
+        return
+      }
+
+      if (
+        details.reason === "escape-key" &&
+        isImeComposingKeyEvent(details.event)
+      ) {
+        details.cancel()
         return
       }
 
@@ -1082,7 +1099,7 @@ function useTemporalPickerValidation({
   }
 }
 
-export interface TemporalPickerControllerResult<T, D> {
+interface TemporalPickerControllerResult<T, D> {
   readonly host: TemporalHostState
   readonly chrome: TemporalChromeState
   readonly mode: TemporalCommitMode

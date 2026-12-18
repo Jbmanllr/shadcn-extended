@@ -6,7 +6,7 @@ import { defineConfig, defineProject } from "vitest/config"
 import { registryAliasPlugin } from "./scripts/lib/vite-aliases.mjs"
 import { WEBKIT_TEST_INCLUDES } from "./scripts/lib/webkit-test-includes.mjs"
 
-import { overflowReporter } from "./tests/setup/overflow-reporter.ts"
+import { overflowReporter } from "./tests/setup/overflow/reporter.ts"
 
 const BROWSER_OPTIMIZE_DEPS = [
   "@base-ui/react",
@@ -30,7 +30,6 @@ const BROWSER_OPTIMIZE_DEPS = [
   "@base-ui/react/preview-card",
   "@base-ui/react/select",
   "@base-ui/react/separator",
-  "@base-ui/react/slider",
   "@base-ui/react/switch",
   "@base-ui/react/tabs",
   "@base-ui/react/toggle",
@@ -52,7 +51,6 @@ const BROWSER_OPTIMIZE_DEPS = [
   "react-aria-components/I18nProvider",
   "react-aria-components/ListBox",
   "react-day-picker",
-  "react-day-picker/locale",
   "react-router",
 ]
 

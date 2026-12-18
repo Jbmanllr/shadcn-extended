@@ -779,5 +779,46 @@ describe(
       expect(calendar.registryDependencies.has("popover")).toBe(false)
       expect(calendar.registryDependencies.has("time-picker-base")).toBe(false)
     })
+
+    it("rejects react-aria-components, @internationalized/date, and forbidden packages in command-panel and faceted-filter", () => {
+      const errors = validateCapabilityIsolation([
+        {
+          name: "command-panel",
+          type: "registry:ui",
+          files: [],
+          dependencies: [
+            "react-aria-components",
+            "@internationalized/date",
+            "vaul",
+            "framer-motion",
+          ],
+          registryDependencies: [],
+        },
+        {
+          name: "faceted-filter",
+          type: "registry:ui",
+          files: [],
+          dependencies: ["react-aria-components", "@internationalized/date"],
+          registryDependencies: [],
+        },
+      ])
+      for (const pkg of [
+        "react-aria-components",
+        "@internationalized/date",
+        "vaul",
+        "framer-motion",
+      ]) {
+        expect(
+          errors.some((e) => e.includes('"command-panel"') && e.includes(pkg)),
+          `Expected command-panel violation for ${pkg}`,
+        ).toBe(true)
+      }
+      for (const pkg of ["react-aria-components", "@internationalized/date"]) {
+        expect(
+          errors.some((e) => e.includes('"faceted-filter"') && e.includes(pkg)),
+          `Expected faceted-filter violation for ${pkg}`,
+        ).toBe(true)
+      }
+    })
   },
 )

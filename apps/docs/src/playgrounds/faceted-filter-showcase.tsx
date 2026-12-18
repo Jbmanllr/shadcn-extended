@@ -1,6 +1,13 @@
 "use client"
 
-import { memo, useCallback, useState, type CSSProperties } from "react"
+import {
+  memo,
+  useCallback,
+  useState,
+  type CSSProperties,
+  type ReactElement,
+  type ReactNode,
+} from "react"
 import { RefreshCwIcon, SparklesIcon } from "lucide-react"
 
 import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
@@ -187,6 +194,71 @@ const THREE_WAY_RESPONSIVE = {
   sm: "sheet",
   lg: "popover",
 } as const
+
+type AdaptiveOverlayController = ReturnType<typeof useAdaptiveOverlay>
+
+function AdaptiveFilterSurface({
+  overlay,
+  trigger,
+  title,
+  drawerDescription,
+  sheetDescription,
+  body,
+  footer,
+}: {
+  readonly overlay: AdaptiveOverlayController
+  readonly trigger: ReactElement
+  readonly title: string
+  readonly drawerDescription: string
+  readonly sheetDescription: string
+  readonly body: ReactNode
+  readonly footer: ReactNode
+}) {
+  return (
+    <Adaptive
+      overlay={overlay}
+      base={
+        <Drawer
+          {...overlay.root}
+          swipeDirection={overlay.drawerSwipeDirection}
+          showSwipeHandle
+        >
+          <DrawerTrigger {...overlay.trigger} render={trigger} />
+          <DrawerContent {...overlay.content}>
+            <DrawerHeader>
+              <DrawerTitle>{title}</DrawerTitle>
+              <DrawerDescription>{drawerDescription}</DrawerDescription>
+            </DrawerHeader>
+            <div className="px-4">{body}</div>
+            <DrawerFooter>{footer}</DrawerFooter>
+          </DrawerContent>
+        </Drawer>
+      }
+      sm={
+        <Sheet {...overlay.root}>
+          <SheetTrigger {...overlay.trigger} render={trigger} />
+          <SheetContent {...overlay.content} side="right">
+            <SheetHeader>
+              <SheetTitle>{title}</SheetTitle>
+              <SheetDescription>{sheetDescription}</SheetDescription>
+            </SheetHeader>
+            <div className="px-4">{body}</div>
+            <SheetFooter>{footer}</SheetFooter>
+          </SheetContent>
+        </Sheet>
+      }
+      lg={
+        <Popover {...overlay.root}>
+          <PopoverTrigger {...overlay.trigger} render={trigger} />
+          <PopoverContent {...overlay.content} className="w-72">
+            {body}
+            <div className="border-t border-border pt-2">{footer}</div>
+          </PopoverContent>
+        </Popover>
+      }
+    />
+  )
+}
 
 interface DummyJsonProduct {
   readonly id: number
@@ -731,55 +803,14 @@ function VirtualizationShowcase() {
           </FacetedFilterContent>
         </FacetedFilter>
 
-        <Adaptive
+        <AdaptiveFilterSurface
           overlay={overlay}
-          base={
-            <Drawer
-              {...overlay.root}
-              swipeDirection={overlay.drawerSwipeDirection}
-              showSwipeHandle
-            >
-              <DrawerTrigger {...overlay.trigger} render={responsiveTrigger} />
-              <DrawerContent {...overlay.content}>
-                <DrawerHeader>
-                  <DrawerTitle>Responsive Virtualized List</DrawerTitle>
-                  <DrawerDescription>
-                    Composable Drawer hosting FacetedFilterInline with
-                    useStagedValue.
-                  </DrawerDescription>
-                </DrawerHeader>
-                <div className="px-4">{responsiveBody}</div>
-                <DrawerFooter>{stagedActions}</DrawerFooter>
-              </DrawerContent>
-            </Drawer>
-          }
-          sm={
-            <Sheet {...overlay.root}>
-              <SheetTrigger {...overlay.trigger} render={responsiveTrigger} />
-              <SheetContent {...overlay.content} side="right">
-                <SheetHeader>
-                  <SheetTitle>Responsive Virtualized List</SheetTitle>
-                  <SheetDescription>
-                    Composable Sheet hosting FacetedFilterInline with
-                    useStagedValue.
-                  </SheetDescription>
-                </SheetHeader>
-                <div className="px-4">{responsiveBody}</div>
-                <SheetFooter>{stagedActions}</SheetFooter>
-              </SheetContent>
-            </Sheet>
-          }
-          lg={
-            <Popover {...overlay.root}>
-              <PopoverTrigger {...overlay.trigger} render={responsiveTrigger} />
-              <PopoverContent {...overlay.content} className="w-72">
-                {responsiveBody}
-                <div className="border-t border-border pt-2">
-                  {stagedActions}
-                </div>
-              </PopoverContent>
-            </Popover>
-          }
+          trigger={responsiveTrigger}
+          title="Responsive Virtualized List"
+          drawerDescription="Composable Drawer hosting FacetedFilterInline with useStagedValue."
+          sheetDescription="Composable Sheet hosting FacetedFilterInline with useStagedValue."
+          body={responsiveBody}
+          footer={stagedActions}
         />
       </div>
     </div>
@@ -968,53 +999,14 @@ function StagedBoundsAdaptiveFilter({
   )
 
   return (
-    <Adaptive
+    <AdaptiveFilterSurface
       overlay={overlay}
-      base={
-        <Drawer
-          {...overlay.root}
-          swipeDirection={overlay.drawerSwipeDirection}
-          showSwipeHandle
-        >
-          <DrawerTrigger {...overlay.trigger} render={stagedTrigger} />
-          <DrawerContent {...overlay.content}>
-            <DrawerHeader>
-              <DrawerTitle>Select Regions (Staged)</DrawerTitle>
-              <DrawerDescription>
-                Staged Draft gates Apply until {boundsLabel}.
-              </DrawerDescription>
-            </DrawerHeader>
-            <div className="px-4">{stagedBody}</div>
-            <DrawerFooter>{stagedBoundsFooter}</DrawerFooter>
-          </DrawerContent>
-        </Drawer>
-      }
-      sm={
-        <Sheet {...overlay.root}>
-          <SheetTrigger {...overlay.trigger} render={stagedTrigger} />
-          <SheetContent {...overlay.content} side="right">
-            <SheetHeader>
-              <SheetTitle>Select Regions (Staged)</SheetTitle>
-              <SheetDescription>
-                Staged Draft gates Apply until {boundsLabel}.
-              </SheetDescription>
-            </SheetHeader>
-            <div className="px-4">{stagedBody}</div>
-            <SheetFooter>{stagedBoundsFooter}</SheetFooter>
-          </SheetContent>
-        </Sheet>
-      }
-      lg={
-        <Popover {...overlay.root}>
-          <PopoverTrigger {...overlay.trigger} render={stagedTrigger} />
-          <PopoverContent {...overlay.content} className="w-72">
-            {stagedBody}
-            <div className="border-t border-border pt-2">
-              {stagedBoundsFooter}
-            </div>
-          </PopoverContent>
-        </Popover>
-      }
+      trigger={stagedTrigger}
+      title="Select Regions (Staged)"
+      drawerDescription={`Staged Draft gates Apply until ${boundsLabel}.`}
+      sheetDescription={`Staged Draft gates Apply until ${boundsLabel}.`}
+      body={stagedBody}
+      footer={stagedBoundsFooter}
     />
   )
 }

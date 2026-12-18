@@ -32,10 +32,8 @@ import {
   getMarkdownPath,
   getRegistryItemJsonUrl,
 } from "../../../src/lib/ai-handoff"
-import {
-  createPackageManagerStore,
-  type StorageLike,
-} from "../../../src/lib/preferences"
+import { createPackageManagerStore } from "../../../src/lib/preferences"
+import { createMemoryStorage } from "../infra/dom-stubs"
 import { createFilteredTypeTablePipeline } from "../../../src/lib/filtered-type-table"
 import {
   buildOrderedDocsPageTree,
@@ -90,25 +88,6 @@ describe("Fumadocs frontmatter", () => {
     expect(await validate(empty)).toStrictEqual({ value: empty })
   })
 })
-
-function createMemoryStorage(
-  initial: Record<string, string> = {},
-): StorageLike & {
-  readonly dump: () => Record<string, string>
-} {
-  const store = new Map(Object.entries(initial))
-  return {
-    getItem(key) {
-      return store.get(key) ?? null
-    },
-    setItem(key, value) {
-      store.set(key, value)
-    },
-    dump() {
-      return Object.fromEntries(store.entries())
-    },
-  }
-}
 
 const EXPECTED_CORE_HTML_PROPS = [
   "className",

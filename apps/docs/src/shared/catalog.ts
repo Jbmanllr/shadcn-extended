@@ -1,3 +1,11 @@
+import type { AdaptationKind } from "../.generated/catalog.ts"
+
+export const ADAPTATION_LABELS: Readonly<Record<AdaptationKind, string>> = {
+  breakpoint: "Breakpoint-Adaptive",
+  hybrid: "Hybrid Component",
+  standalone: "Standalone",
+}
+
 // Property order is the display order for catalog filters and documentation.
 export const CATEGORY_LABELS = {
   overlays: "Overlays",

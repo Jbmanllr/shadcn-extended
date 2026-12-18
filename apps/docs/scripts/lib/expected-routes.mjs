@@ -1,6 +1,10 @@
 import fs from "node:fs"
 import path from "node:path"
 
+import {
+  classifyRegistryItemKind,
+  VALID_MANIFEST_ITEM_TYPES,
+} from "../../../../scripts/lib/registry-scan.mjs"
 import { mdxRelativePaths } from "../../src/build/mdx-files.ts"
 import { PLAYGROUND_SLUGS } from "../../src/lib/catalog/playgrounds.ts"
 import { standalonePreviews } from "../../src/lib/catalog/preview-demos.ts"
@@ -45,14 +49,6 @@ export function deriveExpectedPublicRoutes(rootDir) {
   return [...expectedRoutes].sort((a, b) => a.localeCompare(b, "en"))
 }
 
-const registryTypes = new Set([
-  "registry:lib",
-  "registry:hook",
-  "registry:ui",
-  "registry:component",
-  "registry:style",
-])
-
 export function deriveDefaultExpectedInventory(rootDir) {
   const expectedPreviewRoutes = new Set([
     ...Object.values(standalonePreviews).map((name) => `/preview/${name}`),
@@ -71,12 +67,14 @@ export function deriveDefaultExpectedInventory(rootDir) {
   if (!Array.isArray(registry?.items) || !registry.items.length)
     throw new Error(`${rootRegistryPath} must contain a non-empty items array`)
   for (const item of registry.items) {
+    const classification = classifyRegistryItemKind(item)
     if (
       typeof item?.name !== "string" ||
       !item.name ||
       item.name !== item.name.trim() ||
-      !registryTypes.has(item.type) ||
-      item.name.endsWith("-demo") !== (item.type === "registry:component")
+      !VALID_MANIFEST_ITEM_TYPES.has(item.type) ||
+      classification.error !== null ||
+      classification.kind === null
     )
       throw new Error(
         `${rootRegistryPath} contains an item without a valid name or type`,
@@ -86,7 +84,7 @@ export function deriveDefaultExpectedInventory(rootDir) {
         `${rootRegistryPath} contains duplicate item "${item.name}"`,
       )
     expectedRegistryItems.add(item.name)
-    if (item.type === "registry:component")
+    if (classification.kind === "demo")
       expectedPreviewRoutes.add(`/preview/${item.name}`)
   }
   return {

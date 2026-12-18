@@ -1,7 +1,7 @@
 import { expect, it } from "vitest"
 
 import { overflowLimits } from "../../../scripts/quality/limits"
-import { checkOverflow, type OverflowCounts } from "../../setup/overflow-budget"
+import { checkOverflow, type OverflowCounts } from "../../setup/overflow/budget"
 
 const extraBoxes = new Map([["trigger", overflowLimits.OV2 + 1]])
 const extraStyles = new Map([["trigger", overflowLimits.OV3 + 1]])

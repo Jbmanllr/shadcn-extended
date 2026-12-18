@@ -1,5 +1,6 @@
 import {
   collectExecutableGlobImports,
+  isDocsPlaygroundOrRecipePath,
   isRegistryPath,
   toPosixPath,
 } from "../registry-scan.mjs"
@@ -17,6 +18,7 @@ import {
   checkDateTimePurity,
   checkNoAsNever,
   checkNoDirectMatchMedia,
+  checkNoRawUseLayoutEffect,
   checkNoStaticJsxInspection,
   checkNoTestId,
   checkStockFirstZeroRestyle,
@@ -82,6 +84,7 @@ export function inspectRegistrySourceFile(source, relPath, options) {
         ...checkNoStaticJsxInspection(ctx),
         ...checkPickerZoneNoInsetOverride(ctx),
         ...checkNoDirectMatchMedia(ctx),
+        ...checkNoRawUseLayoutEffect(ctx),
         ...checkNoAsNever(ctx),
         ...checkNoTestId(ctx),
         ...checkNoMergePropsUndefinedKeys(ctx),
@@ -123,7 +126,7 @@ export function inspectPlaygroundSourceFile(source, relPath, options) {
   ) {
     errors.push(...checkTemporalImports(ctx))
   }
-  if (relPosix.startsWith("apps/docs/src/playgrounds/")) {
+  if (isDocsPlaygroundOrRecipePath(relPosix)) {
     errors.push(
       ...checkVerticalSeparatorAlignment(ctx),
       ...checkNoOverlayShellDataSlotOverride(ctx),

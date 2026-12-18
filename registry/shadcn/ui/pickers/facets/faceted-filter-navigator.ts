@@ -2,6 +2,7 @@ import type { RefObject } from "react"
 
 import type { FacetedFilterVirtualScrollAlign } from "@/components/ui/shadcn-extended/faceted-filter-model"
 import type { FacetHighlightDetails, FacetOption } from "@/lib/facet-items"
+import { NOOP } from "@/lib/runtime-primitives"
 
 const MAX_ACTIVE_INDEX_SYNC_FRAMES = 4
 const DEFAULT_VIRTUAL_ITEM_HEIGHT = 32
@@ -50,8 +51,6 @@ function findCyclicTypeaheadMatchIndex<T>(
   return -1
 }
 
-function noop(): void {}
-
 function scrollElementWithinContainer(
   element: HTMLElement,
   container: HTMLElement,
@@ -96,7 +95,7 @@ function attachInlineScrollIntoViewGuard(
   getScrollElement: () => HTMLElement | null,
 ): () => void {
   if (typeof node.scrollIntoView !== "function") {
-    return noop
+    return NOOP
   }
 
   const hadOwn = Object.hasOwn(node, "scrollIntoView")
@@ -146,12 +145,12 @@ function scheduleFacetSyncFrames(
   deferToNextFrame = false,
 ): () => void {
   if (!deferToNextFrame && attemptSync()) {
-    return noop
+    return NOOP
   }
 
   if (typeof requestAnimationFrame !== "function") {
     attemptSync()
-    return noop
+    return NOOP
   }
 
   let cancelled = false
@@ -446,13 +445,13 @@ export function createFacetedFilterNavigator({
     options?: FacetedFilterJumpOptions,
   ): () => void {
     if (targetIndex < 0) {
-      return noop
+      return NOOP
     }
     if (
       virtualAdapter !== null &&
       targetIndex >= virtualAdapter.getLeafCount()
     ) {
-      return noop
+      return NOOP
     }
 
     const align = options?.align ?? "auto"

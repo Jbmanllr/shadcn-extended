@@ -26,6 +26,11 @@ import {
   type StaticArtifactDomain,
 } from "./build-artifacts.ts"
 import { getPublicPrerenderRoutes } from "./docs-routes.ts"
+import {
+  EXCLUDED_PUBLIC_HTML_TOP_DIRS,
+  htmlRelPathToRoutePath,
+  inspectHtmlDocument,
+} from "./html-document-inspector.mjs"
 
 interface DiscoveredHtmlRoute {
   readonly pathname: string
@@ -54,8 +59,6 @@ export interface EmitSeoArtifactsResult {
   readonly robotsPath: string
 }
 
-const SKIP_CLIENT_DIRS = new Set(["assets", "r", "og", "api", "preview", "404"])
-
 const DEFAULT_ROOT_DIR = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "../../../..",
@@ -71,44 +74,6 @@ function decodeBasicHtmlEntities(value: string): string {
     .replaceAll("&#x27;", "'")
 }
 
-function extractHtmlFallbackMeta(html: string): {
-  readonly title?: string | undefined
-  readonly description?: string | undefined
-} {
-  const titleMatch = /<title>([^<]+)<\/title>/i.exec(html)
-  const descMatch =
-    /<meta\b[^>]*name=["']description["'][^>]*content=["']([^"']*)["'][^>]*>/i.exec(
-      html,
-    ) ??
-    /<meta\b[^>]*content=["']([^"']*)["'][^>]*name=["']description["'][^>]*>/i.exec(
-      html,
-    )
-
-  return {
-    title: titleMatch?.[1]
-      ? decodeBasicHtmlEntities(titleMatch[1].trim())
-      : undefined,
-    description: descMatch?.[1]
-      ? decodeBasicHtmlEntities(descMatch[1].trim())
-      : undefined,
-  }
-}
-
-function htmlRelPathToRoutePath(relPosixPath: string): string | null {
-  if (relPosixPath === "index.html") {
-    return "/"
-  }
-  if (relPosixPath.endsWith("/index.html")) {
-    const dir = relPosixPath.slice(0, -"/index.html".length)
-    return normalizePathname(`/${dir}`)
-  }
-  if (relPosixPath.endsWith(".html")) {
-    const base = relPosixPath.slice(0, -".html".length)
-    return normalizePathname(`/${base}`)
-  }
-  return null
-}
-
 async function walkHtmlRoutes(
   rootClientDir: string,
   currentDir: string,
@@ -122,7 +87,7 @@ async function walkHtmlRoutes(
 
     if (entry.isDirectory()) {
       const topSegment = relPosix.split("/")[0] ?? ""
-      if (SKIP_CLIENT_DIRS.has(topSegment)) {
+      if (EXCLUDED_PUBLIC_HTML_TOP_DIRS.has(topSegment)) {
         continue
       }
       await walkHtmlRoutes(rootClientDir, fullPath, routes)
@@ -140,11 +105,13 @@ async function walkHtmlRoutes(
 
     if (!routes.has(routePath)) {
       const html = await fsPromises.readFile(fullPath, "utf8")
-      const fallback = extractHtmlFallbackMeta(html)
+      const { head } = inspectHtmlDocument(html)
       routes.set(routePath, {
         pathname: routePath,
-        title: fallback.title,
-        description: fallback.description,
+        title: head.title ? decodeBasicHtmlEntities(head.title) : undefined,
+        description: head.description
+          ? decodeBasicHtmlEntities(head.description)
+          : undefined,
       })
     }
   }

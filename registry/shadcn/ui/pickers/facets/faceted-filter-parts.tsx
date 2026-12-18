@@ -47,7 +47,11 @@ import {
   InputGroupInput,
 } from "@/components/ui/input-group"
 import { Label } from "@/components/ui/label"
-import { isEditableEventTarget, isImeComposingEvent } from "@/lib/dom-utils"
+import {
+  isEditableEventTarget,
+  isImeComposingEvent,
+  isNodeInside,
+} from "@/lib/dom-utils"
 import type { FacetGroup, FacetOption } from "@/lib/facet-items"
 import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
 
@@ -228,8 +232,7 @@ export function FacetedFilterList({
     const isComposing = isImeComposingEvent(event)
     const target = event.target
     const isOutsideOrEditable =
-      !(target instanceof Node) ||
-      !event.currentTarget.contains(target) ||
+      !isNodeInside(event.currentTarget, target) ||
       (target !== event.currentTarget && isEditableEventTarget(target))
     if (isComposing || isOutsideOrEditable) {
       event.preventBaseUIHandler()
@@ -364,8 +367,6 @@ function FacetedFilterItemBase({
   const isBoundDisabled = selectionLock !== undefined && !isSingleMinLock
   const dataSelectionLocked = isSingleMinLock ? "min" : selectionLock
   const resolvedDisabled = Boolean(disabledProp) || isBoundDisabled
-  const resolvedAriaPosInSet = ariaPosInSetProp
-  const resolvedAriaSetSize = ariaSetSizeProp
 
   const handleClickCapture = (event: ComboboxItemClickCaptureEvent) => {
     onClickCapture?.(event)
@@ -413,8 +414,8 @@ function FacetedFilterItemBase({
       index={index}
       disabled={resolvedDisabled}
       {...singleMinAriaProps}
-      aria-setsize={resolvedAriaSetSize}
-      aria-posinset={resolvedAriaPosInSet}
+      aria-setsize={ariaSetSizeProp}
+      aria-posinset={ariaPosInSetProp}
       data-slot="faceted-filter-item"
       data-surface={state.surface}
       data-selection-locked={dataSelectionLocked}
@@ -1011,7 +1012,7 @@ export function FacetedFilterSelectAll({
         data-slot="faceted-filter-select-all-label"
         data-disabled={resolvedDisabled ? "" : undefined}
         className={cn(
-          "flex min-h-(--facet-target) w-full cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium transition-colors select-none hover:bg-accent hover:text-accent-foreground has-focus-visible:bg-accent any-pointer-coarse:min-h-11",
+          "flex min-h-(--facet-target) w-full cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium transition-colors select-none hover:bg-accent hover:text-accent-foreground has-focus-visible:bg-accent has-focus-visible:text-accent-foreground any-pointer-coarse:min-h-11",
           resolvedDisabled && "pointer-events-none opacity-50",
           className,
         )}

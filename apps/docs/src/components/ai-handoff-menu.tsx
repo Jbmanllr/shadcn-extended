@@ -12,7 +12,8 @@ import {
   TerminalIcon,
   XIcon,
 } from "lucide-react"
-import { useMemo, useState } from "react"
+import { useMemo, useRef, useState } from "react"
+import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
 
 import { useCopyFeedback } from "../shared/clipboard"
 import {
@@ -22,7 +23,28 @@ import {
 } from "../lib/ai-handoff"
 import { SITE_CONFIG } from "../lib/site-config"
 
-const markdownCache = new Map<string, string>()
+const markdownCache = new Map<string, Promise<string>>()
+
+function loadMarkdown(markdownPath: string): Promise<string> {
+  const cached = markdownCache.get(markdownPath)
+  if (cached !== undefined) {
+    return cached
+  }
+  const request = (async () => {
+    const res = await fetch(markdownPath)
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`)
+    }
+    return res.text()
+  })().catch((error: unknown) => {
+    if (markdownCache.get(markdownPath) === request) {
+      markdownCache.delete(markdownPath)
+    }
+    throw error
+  })
+  markdownCache.set(markdownPath, request)
+  return request
+}
 
 export interface AIHandoffMenuProps {
   readonly title: string
@@ -39,8 +61,25 @@ export function AIHandoffMenu({
 }: AIHandoffMenuProps) {
   const [popoverOpen, setPopoverOpen] = useState(false)
   const [mcpDialogOpen, setMcpDialogOpen] = useState(false)
-  const [isCopying, setIsCopying] = useState(false)
+  const [copyingState, setCopyingState] = useState<{
+    readonly requestId: number
+    readonly path: string
+  } | null>(null)
+  const [prevPathname, setPrevPathname] = useState(pathname)
   const [loadErrorPath, setLoadErrorPath] = useState<string | null>(null)
+  const requestIdRef = useRef(0)
+
+  if (prevPathname !== pathname) {
+    setPrevPathname(pathname)
+    setCopyingState(null)
+  }
+
+  useIsomorphicLayoutEffect(() => {
+    return () => {
+      requestIdRef.current += 1
+    }
+  }, [pathname])
+
   const {
     copiedValue: copiedPagePath,
     failedValue: failedPagePath,
@@ -64,28 +103,31 @@ export function AIHandoffMenu({
   const registrySnippet = useMemo(() => buildRegistryConfigSnippet(), [])
   const mcpSnippet = useMemo(() => buildMcpConfigSnippet(), [])
 
+  const isCopying = copyingState?.path === links.markdownPath
   const loadFailed = loadErrorPath === links.markdownPath
   const copiedPage = !loadFailed && copiedPagePath === links.markdownPath
   const copyPageFailed = !loadFailed && failedPagePath === links.markdownPath
 
   const handleCopyPage = async () => {
-    setIsCopying(true)
+    const requestId = requestIdRef.current + 1
+    requestIdRef.current = requestId
+    const targetPath = links.markdownPath
+    setCopyingState({ requestId, path: targetPath })
     setLoadErrorPath(null)
     try {
-      let markdown = markdownCache.get(links.markdownPath)
-      if (!markdown) {
-        const res = await fetch(links.markdownPath)
-        if (!res.ok) {
-          throw new Error(`HTTP ${res.status}`)
-        }
-        markdown = await res.text()
-        markdownCache.set(links.markdownPath, markdown)
+      const markdown = await loadMarkdown(targetPath)
+      if (requestIdRef.current !== requestId) {
+        return
       }
-      await copyPage(markdown, links.markdownPath)
+      await copyPage(markdown, targetPath)
     } catch {
-      setLoadErrorPath(links.markdownPath)
+      if (requestIdRef.current === requestId) {
+        setLoadErrorPath(targetPath)
+      }
     } finally {
-      setIsCopying(false)
+      setCopyingState((current) =>
+        current?.requestId === requestId ? null : current,
+      )
     }
   }
 

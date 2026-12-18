@@ -464,58 +464,6 @@ export async function dispatchPointerDragFromPoint(
   }
 }
 
-interface DispatchVerticalSwipeDismissOptions {
-  /** Enable CDP touch emulation before dispatching touch events. Defaults to `false`. */
-  readonly enableTouch?: boolean
-  /** Clamp the starting Y offset from the top of `element`. Defaults to `48`. */
-  readonly maxStartYOffset?: number
-}
-
-/**
- * Waits for an enclosing `[data-slot="drawer-popup"]` (if any) to finish its
- * opening transition, then dispatches a vertical CDP swipe-down gesture whose
- * travel exceeds Base UI's 50% popup-height dismiss threshold even on slow CI
- * runners where frame velocity is low.
- */
-export async function dispatchVerticalSwipeDismiss(
-  element: HTMLElement,
-  options: DispatchVerticalSwipeDismissOptions = {},
-): Promise<void> {
-  if (!supportsCdp()) {
-    return
-  }
-  const { enableTouch = false, maxStartYOffset = 48 } = options
-  const popup = element.closest<HTMLElement>('[data-slot="drawer-popup"]')
-  if (popup) {
-    await expect
-      .poll(() => {
-        if (
-          !popup.isConnected ||
-          popup.hasAttribute("data-starting-style") ||
-          popup.hasAttribute("data-ending-style")
-        ) {
-          return false
-        }
-        const translate = getTransformTranslate(popup)
-        return Math.abs(translate.x) < 1 && Math.abs(translate.y) < 1
-      })
-      .toBe(true)
-    await nextFrames(1)
-  }
-
-  const rect = element.getBoundingClientRect()
-  const popupHeight = popup ? popup.offsetHeight : rect.height
-  const startX = rect.left + rect.width / 2
-  const startY = rect.top + Math.min(maxStartYOffset, rect.height / 2)
-  const distance = Math.max(260, Math.round(popupHeight * 0.65))
-
-  await dispatchTouchDragFromPoint(startX, startY, 0, distance, {
-    steps: 6,
-    enableTouch,
-    settleFrames: 0,
-  })
-}
-
 export async function waitForSettledOpacity(
   selectorOrElement: string | Element,
 ): Promise<void> {
@@ -534,6 +482,32 @@ export async function waitForNoEndingOverlays(): Promise<void> {
   await expect
     .poll(() => document.querySelector("[data-ending-style]"))
     .toBeNull()
+}
+
+const DEFAULT_POPUP_SELECTOR =
+  '[data-slot="drawer-popup"], [data-slot="sheet-content"], [data-slot="popover-content"]'
+
+export async function waitForPopupSettled(
+  selector = DEFAULT_POPUP_SELECTOR,
+): Promise<HTMLElement> {
+  await expect
+    .poll(() => document.querySelector<HTMLElement>(selector))
+    .not.toBeNull()
+  const popup = document.querySelector<HTMLElement>(selector)!
+  await expect
+    .poll(() => {
+      if (
+        !popup.isConnected ||
+        popup.hasAttribute("data-starting-style") ||
+        popup.hasAttribute("data-ending-style")
+      ) {
+        return false
+      }
+      const style = getComputedStyle(popup)
+      return style.opacity === "1" && popup.getBoundingClientRect().height > 0
+    })
+    .toBe(true)
+  return popup
 }
 
 function establishesFixedContainingBlock(style: CSSStyleDeclaration): boolean {

@@ -57,7 +57,7 @@
       "name": "dom-utils",
       "type": "registry:lib",
       "title": "DOM Editable & Direction Utilities",
-      "description": "Zero-dependency pure RSC-safe DOM utility leaf exporting parameterized isEditableEventTarget, isEditableKeyboardEvent (with Shadow DOM composedPath walk), isImeComposingEvent, isNavLinkActivation and SSR-safe isRtlElement.",
+      "description": "Zero-dependency pure RSC-safe DOM utility leaf exporting parameterized isEditableEventTarget, isEditableKeyboardEvent (with Shadow DOM composedPath walk), isImeComposingEvent, isNavLinkActivation, cross-realm isNodeInside, and SSR-safe isRtlElement.",
       "dependencies": [],
       "registryDependencies": [],
       "files": [
@@ -621,7 +621,7 @@
         "hooks",
         "navigation"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `useScrollState`, `readScrollMetrics`, and `subscribeScrollProgress` with zero npm dependencies beyond React and zero registry dependencies.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `useScrollState`, `isWindowScrollContainer`, `readScrollMetrics`, `resolveScrollContainer`, and `subscribeScrollProgress` with zero npm dependencies beyond React and zero registry dependencies.",
       "meta": {
         "base": "base",
         "tier": 3
@@ -1448,6 +1448,11 @@
         "Jbmanllr/shadcn-extended/runtime-primitives"
       ],
       "files": [
+        {
+          "path": "registry/shadcn/ui/pickers/facets/faceted-filter-selection.ts",
+          "type": "registry:ui",
+          "target": "@ui/shadcn-extended/faceted-filter-selection.ts"
+        },
         {
           "path": "registry/shadcn/ui/pickers/facets/faceted-filter-model.ts",
           "type": "registry:ui",
@@ -2470,6 +2475,7 @@
       "title": "Menu List",
       "description": "Overlay-agnostic touch-friendly MenuList container and polymorphic Menu* parts that delegate to stock DropdownMenu primitives outside MenuList (working natively inside DropdownMenu, ContextMenu, and Menubar) and render coarse-pointer-safe Drilldown or nested-Drawer lists inside Drawer, Sheet, Dialog, or inline containers.",
       "dependencies": [
+        "@base-ui/react",
         "cn"
       ],
       "registryDependencies": [
@@ -2535,6 +2541,7 @@
       "title": "Nav List",
       "description": "Overlay-agnostic polymorphic navigation list supporting accordion, multi-level drilldown, and nested Base UI Drawer modes inside Drawer, Sheet, Dialog, or inline sidebars while sharing <NavSection> and <NavLink> with desktop stock <NavigationMenu>.",
       "dependencies": [
+        "@base-ui/react",
         "cn"
       ],
       "registryDependencies": [
@@ -2653,6 +2660,16 @@
           "target": "@ui/shadcn-extended/navbar-parts.tsx"
         },
         {
+          "path": "registry/shadcn/ui/navigation/navbar/navbar-nav.tsx",
+          "type": "registry:ui",
+          "target": "@ui/shadcn-extended/navbar-nav.tsx"
+        },
+        {
+          "path": "registry/shadcn/ui/navigation/navbar/navbar-disclosure.tsx",
+          "type": "registry:ui",
+          "target": "@ui/shadcn-extended/navbar-disclosure.tsx"
+        },
+        {
           "path": "registry/shadcn/ui/navigation/navbar/navbar.tsx",
           "type": "registry:ui",
           "target": "@ui/shadcn-extended/navbar.tsx"
@@ -2716,6 +2733,7 @@
         "Jbmanllr/shadcn-extended/bar-retraction-lock-context",
         "Jbmanllr/shadcn-extended/dom-utils",
         "Jbmanllr/shadcn-extended/overflow-measurement",
+        "Jbmanllr/shadcn-extended/react-utils",
         "Jbmanllr/shadcn-extended/runtime-primitives"
       ],
       "files": [

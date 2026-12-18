@@ -73,9 +73,6 @@ const IMPLICIT_PEER_PACKAGES = new Set(ALLOWED_REACT_PACKAGES)
 
 const VALID_MANIFEST_TIERS = VALID_REGISTRY_TIERS
 
-const INTERNAL_SPLIT_UI_MODULE_RE =
-  /-(?:core|parts|content|controls|root|items)$/
-
 function isForbiddenSpecifier(specifier) {
   return FORBIDDEN_PACKAGES.some((pkg) => isPackageMatch(specifier, pkg))
 }
@@ -143,7 +140,7 @@ function discoverWorkspacePackageJsonPaths(scanRootDir = ROOT_DIR) {
   const hasWorkspaceFile = fs.existsSync(workspaceFile)
   const patterns = hasWorkspaceFile
     ? readWorkspacePackageGlobs(workspaceFile)
-    : ["packages/*", "apps/*"]
+    : ["apps/*"]
 
   const excluded = new Set()
   for (const pattern of patterns) {
@@ -292,7 +289,12 @@ export function validateImportSpecifier(specifier, relPath) {
 }
 
 // A foundation can have an installable entry of its own without being public.
-function validatePublicUiImport(relPath, specifier, nonEntryUiAliases) {
+function validatePublicUiImport(
+  relPath,
+  specifier,
+  nonEntryUiAliases,
+  nonEntryCoreAliases,
+) {
   const target = specifier.split("?")[0]
   const alias = target.startsWith(".")
     ? registryPathToConsumerAlias(
@@ -301,7 +303,14 @@ function validatePublicUiImport(relPath, specifier, nonEntryUiAliases) {
     : isRegistryPath(target)
       ? registryPathToConsumerAlias(target)
       : target
-  if (!alias?.startsWith(EXTENDED_UI_PREFIX)) return null
+  if (!alias) return null
+
+  const normalizedAlias = stripSourceExtension(alias)
+  const nonEntryCore = nonEntryCoreAliases?.get(normalizedAlias)
+  if (nonEntryCore) {
+    return `Layer violation: docs module ${relPath} must not import non-entry internal core module "${specifier}" (import "${nonEntryCore.entryAlias ?? nonEntryCore.owner}" instead)`
+  }
+  if (!alias.startsWith(EXTENDED_UI_PREFIX)) return null
 
   const name = stripSourceExtension(path.posix.basename(alias))
   const split = nonEntryUiAliases?.get(EXTENDED_UI_PREFIX + name)
@@ -310,12 +319,6 @@ function validatePublicUiImport(relPath, specifier, nonEntryUiAliases) {
   }
   if (split) {
     return `Layer violation: docs module ${relPath} must not import non-entry internal UI module "${specifier}" (import "${EXTENDED_UI_PREFIX}${registryUiEntryName(split.owner)}" instead)`
-  }
-  if (
-    isRegistryExamplePath(relPath) &&
-    INTERNAL_SPLIT_UI_MODULE_RE.test(name)
-  ) {
-    return `Layer violation: registry example ${relPath} must not import internal split module "${specifier}" (use the public barrel-free component entry point instead)`
   }
   return null
 }
@@ -678,7 +681,6 @@ function collectConsumerGlobInventory(scanRootDir, catalog) {
     "apps/docs/src",
     "tests",
     "apps/docs/tests",
-    "packages",
   ]) {
     for (const filePath of walkFiles(path.join(scanRootDir, dir))) {
       if (SOURCE_EXTENSIONS_RE.test(filePath)) {
@@ -700,6 +702,7 @@ export function validateWorkspaceConsumers(
 ) {
   const catalog = buildRegistryCatalog(items)
   const aliases = catalog.nonEntryUiAliases
+  const coreAliases = catalog.nonEntryCoreAliases
   const workspaceFiles = collectConsumerGlobInventory(scanRootDir, catalog)
   const errors = []
   const roots = ["apps/docs/src", "tests", "apps/docs/tests"]
@@ -721,7 +724,7 @@ export function validateWorkspaceConsumers(
       // Tests exercise internal UI directly but share the alias and time boundaries.
       const error = docs
         ? (validateImportSpecifier(spec, relPath) ??
-          validatePublicUiImport(relPath, spec, aliases))
+          validatePublicUiImport(relPath, spec, aliases, coreAliases))
         : validateConsumerAlias(spec, relPath)
       if (error) errors.push(error)
     }
@@ -740,8 +743,12 @@ export function validateManifestDependencySync(
     items,
     stockUiNames,
   )
-  const { aliasToOwner, nonEntryUiAliases, ownershipErrors } =
-    buildRegistryCatalog([...itemByName.values()])
+  const {
+    aliasToOwner,
+    nonEntryUiAliases,
+    nonEntryCoreAliases,
+    ownershipErrors,
+  } = buildRegistryCatalog([...itemByName.values()])
   errors.push(...ownershipErrors)
 
   for (const item of itemByName.values()) {
@@ -819,6 +826,12 @@ export function validateManifestDependencySync(
               if (nonEntry) {
                 errors.push(
                   `Manifest "${item.name}" imports non-entry internal UI module "${spec}" (owned by "${owner}") in ${file.path} — import the public entry point "${EXTENDED_UI_PREFIX}${registryUiEntryName(owner)}" instead`,
+                )
+              }
+              const nonEntryCore = nonEntryCoreAliases.get(normalized)
+              if (nonEntryCore) {
+                errors.push(
+                  `Manifest "${item.name}" imports non-entry internal core module "${spec}" (owned by "${owner}") in ${file.path} — import the public entry point "${nonEntryCore.entryAlias ?? owner}" instead`,
                 )
               }
             }
@@ -1100,6 +1113,23 @@ export function runRegistryInvariants({
       `[non-modal-has-css-sync] Missing required stylesheet src/index.css for manifest CSS mirror sync.`,
     )
   }
+  const docsAppCssPath = path.join(
+    scanRootDir,
+    "apps",
+    "docs",
+    "src",
+    "app.css",
+  )
+  if (fs.existsSync(docsAppCssPath)) {
+    const docsAppCssSource = fs.readFileSync(docsAppCssPath, "utf8")
+    errors.push(
+      ...validateManifestCssMirrorSync(
+        loadedManifestEntries,
+        docsAppCssSource,
+        { indexCssPath: "apps/docs/src/app.css" },
+      ),
+    )
+  }
 
   const assembledRegistry = assembleRegistryObject({
     rootDir: scanRootDir,
@@ -1143,7 +1173,8 @@ function main() {
       freshnessOnly = true
     } else {
       console.error(`Unknown check-registry-invariants flag: "${arg}"`)
-      process.exit(1)
+      process.exitCode = 1
+      return
     }
   }
 
@@ -1154,7 +1185,8 @@ function main() {
       for (const err of freshnessErrors) {
         console.error(`  - ${err}`)
       }
-      process.exit(1)
+      process.exitCode = 1
+      return
     }
     console.log(
       "Registry freshness passed (registry.json matches per-item manifests).",
@@ -1169,7 +1201,8 @@ function main() {
     for (const err of errors) {
       console.error(`  - ${err}`)
     }
-    process.exit(1)
+    process.exitCode = 1
+    return
   }
 
   console.log(

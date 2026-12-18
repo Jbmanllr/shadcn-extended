@@ -1,13 +1,13 @@
 import {
   CATALOG_COMPONENTS_BY_NAME,
   CATALOG_HOOKS,
-} from "../.generated/catalog.ts"
-import type { PackageManager } from "../shared/package-manager.ts"
-import { planInstallation } from "../lib/catalog/installation.ts"
-import { componentHref } from "../shared/catalog-search.ts"
-import { formatRegistryTarget } from "../lib/cli-command.ts"
-import { SITE_CONFIG, type SiteConfig } from "../lib/site-config.ts"
-import type { Recipe } from "../lib/catalog/recipes.ts"
+} from "../../.generated/catalog.ts"
+import { componentHref } from "../../shared/catalog-search.ts"
+import type { PackageManager } from "../../shared/package-manager.ts"
+import { formatRegistryTarget } from "../cli-command.ts"
+import { SITE_CONFIG, type SiteConfig } from "../site-config.ts"
+import { planInstallation } from "./installation.ts"
+import type { Recipe } from "./recipes.ts"
 
 export function recipeParts(recipe: Recipe) {
   return recipe.dependencies.map((name) => {

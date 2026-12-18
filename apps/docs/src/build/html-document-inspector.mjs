@@ -1,3 +1,29 @@
+export const EXCLUDED_PUBLIC_HTML_TOP_DIRS = new Set([
+  "assets",
+  "r",
+  "og",
+  "api",
+  "preview",
+  "404",
+])
+
+export function htmlRelPathToRoutePath(relPosix) {
+  if (relPosix === "index.html") {
+    return "/"
+  }
+  let raw = null
+  if (relPosix.endsWith("/index.html")) {
+    raw = relPosix.slice(0, -"/index.html".length)
+  } else if (relPosix.endsWith(".html")) {
+    raw = relPosix.slice(0, -".html".length)
+  }
+  if (raw === null) {
+    return null
+  }
+  const collapsed = `/${raw}`.replace(/\/{2,}/g, "/")
+  return collapsed.length > 1 ? collapsed.replace(/\/+$/, "") || "/" : collapsed
+}
+
 const TAG_ATTR_RE =
   /([a-zA-Z_:][a-zA-Z0-9_:.-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g
 

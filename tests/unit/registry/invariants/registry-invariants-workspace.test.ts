@@ -7,6 +7,7 @@ import { validateRegistryJsonFreshness } from "../../../../scripts/build-registr
 import {
   runRegistryInvariants,
   validateLayerImport,
+  validateManifestDependencySync,
   validateWorkspaceConsumers,
 } from "../../../../scripts/check-registry-invariants.mjs"
 import {
@@ -461,6 +462,19 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
         "registry/shadcn/examples/layout/grid-intersections-demo.tsx",
       ),
     ).toBe("registry-foundation")
+    expect(
+      resolveChunk("node_modules/react-aria-components/dist/Calendar.mjs"),
+    ).toBe("vendor-date")
+    expect(
+      resolveChunk("node_modules/@internationalized/date/dist/module.js"),
+    ).toBe("vendor-date")
+    expect(
+      resolveChunk("node_modules/react-day-picker/dist/esm/index.js"),
+    ).toBe("vendor-date")
+    expect(resolveChunk("node_modules/date-fns/format.js")).toBeUndefined()
+    expect(
+      resolveChunk("registry/shadcn/ui/foundation/retired.tsx"),
+    ).toBeUndefined()
   })
 
   it("matches every source file under registry/ to a ROLLDOWN_CODE_SPLITTING_GROUPS chunk", () => {
@@ -1558,6 +1572,210 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
       expect(errors).toHaveLength(1)
       expect(errors[0]).toContain("custom-box-parts")
       expect(errors[0]).not.toContain("navbar-core")
+    })
+  })
+
+  it("enforces manifest CSS mirror sync against apps/docs/src/app.css when present", () => {
+    withTempDir("docs-app-css-sync-", (tmp) => {
+      createMinimalCheckout(tmp)
+      const indexCss = fs.readFileSync(path.join(tmp, "src/index.css"), "utf8")
+      writeFixtureFile(tmp, "apps/docs/src/app.css", indexCss)
+      syncTempCheckoutRegistry(tmp)
+
+      expect(
+        runRegistryInvariants({ rootDir: tmp, strictRuleKeys: false }).errors,
+      ).toEqual([])
+
+      // Drop a manifest CSS rule from apps/docs/src/app.css while keeping src/index.css intact
+      const driftedDocsCss = indexCss.replace(
+        /\[data-slot="dialog-overlay"\]:has\([\s\S]*?\}/,
+        "",
+      )
+      expect(driftedDocsCss).not.toBe(indexCss)
+      writeFixtureFile(tmp, "apps/docs/src/app.css", driftedDocsCss)
+
+      const { errors } = runRegistryInvariants({
+        rootDir: tmp,
+        strictRuleKeys: false,
+      })
+      expect(
+        errors.some(
+          (e) =>
+            e.includes("[non-modal-has-css-sync]") &&
+            e.includes("apps/docs/src/app.css"),
+        ),
+      ).toBe(true)
+    })
+  })
+
+  it("encapsulates multi-file items' internal non-entry core lib/hook modules while allowing same-owner and public entries", () => {
+    const items = [
+      {
+        name: "use-adaptive-overlay",
+        type: "registry:hook",
+        files: [
+          {
+            path: "registry/core/lib/overlay/overlay-session.ts",
+            content: "export const session = 1",
+          },
+          {
+            path: "registry/core/lib/overlay/overlay-branch.ts",
+            content: "export const branch = 1",
+          },
+          {
+            path: "registry/core/lib/overlay/overlay-transfer.ts",
+            content: "export const transfer = 1",
+          },
+          {
+            path: "registry/core/hooks/use-adaptive-overlay.ts",
+            content: [
+              'import { session } from "@/lib/overlay-session"',
+              'import { branch } from "@/lib/overlay-branch"',
+              'import { transfer } from "@/lib/overlay-transfer"',
+              "export const useAdaptiveOverlay = () => ({ session, branch, transfer })",
+            ].join("\n"),
+          },
+        ],
+      },
+      {
+        name: "use-scroll-state",
+        type: "registry:hook",
+        files: [
+          {
+            path: "registry/core/lib/navigation/scroll-state-runtime.ts",
+            content: "export const runtime = 1",
+          },
+          {
+            path: "registry/core/lib/navigation/scroll-state-store.ts",
+            content:
+              'import { runtime } from "@/lib/scroll-state-runtime"\nexport type ScrollDirection = "up" | "down"\nexport const store = runtime',
+          },
+          {
+            path: "registry/core/hooks/navigation/use-scroll-state.ts",
+            content:
+              'import { store } from "@/lib/scroll-state-store"\nexport const useScrollState = () => store',
+          },
+        ],
+      },
+      {
+        name: "navbar",
+        type: "registry:ui",
+        registryDependencies: ["Jbmanllr/shadcn-extended/use-scroll-state"],
+        files: [
+          {
+            path: "registry/core/lib/navigation/bar-axis-engine.ts",
+            content:
+              'import type { ScrollDirection } from "@/lib/scroll-state-store"\nexport type AxisDir = ScrollDirection',
+          },
+          {
+            path: "registry/core/hooks/navigation/use-bar-runtime.ts",
+            content:
+              'import type { AxisDir } from "@/lib/bar-axis-engine"\nexport const useBarRuntime = (): AxisDir => "up"',
+          },
+          {
+            path: "registry/shadcn/ui/navigation/navbar/navbar.tsx",
+            content:
+              'import { useBarRuntime } from "@/hooks/use-bar-runtime"\nexport const Navbar = () => useBarRuntime()',
+          },
+        ],
+      },
+      {
+        name: "good-consumer",
+        type: "registry:ui",
+        registryDependencies: [
+          "Jbmanllr/shadcn-extended/use-adaptive-overlay",
+          "Jbmanllr/shadcn-extended/use-scroll-state",
+        ],
+        files: [
+          {
+            path: "registry/shadcn/ui/overlays/good-consumer.tsx",
+            content: [
+              'import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"',
+              'import { useScrollState } from "@/hooks/use-scroll-state"',
+              "export const Good = () => ({ useAdaptiveOverlay, useScrollState })",
+            ].join("\n"),
+          },
+        ],
+      },
+      {
+        name: "bad-consumer",
+        type: "registry:ui",
+        registryDependencies: [
+          "Jbmanllr/shadcn-extended/use-adaptive-overlay",
+          "Jbmanllr/shadcn-extended/use-scroll-state",
+          "Jbmanllr/shadcn-extended/navbar",
+        ],
+        files: [
+          {
+            path: "registry/shadcn/ui/overlays/bad-consumer.tsx",
+            content: [
+              'import { session } from "@/lib/overlay-session"',
+              'import { runtime } from "@/lib/scroll-state-runtime"',
+              'import { useBarRuntime } from "@/hooks/use-bar-runtime"',
+              "export const Bad = () => ({ session, runtime, useBarRuntime })",
+            ].join("\n"),
+          },
+        ],
+      },
+    ]
+
+    const depErrors = validateManifestDependencySync(items, {
+      stockUiNames: new Set(),
+    })
+    expect(depErrors.filter((e) => e.includes("good-consumer"))).toEqual([])
+    expect(depErrors.filter((e) => e.startsWith('Manifest "navbar"'))).toEqual(
+      [],
+    )
+    expect(
+      depErrors.some(
+        (e) =>
+          e.includes("bad-consumer") &&
+          e.includes("@/lib/overlay-session") &&
+          e.includes("non-entry internal core module"),
+      ),
+    ).toBe(true)
+    expect(
+      depErrors.some(
+        (e) =>
+          e.includes("bad-consumer") &&
+          e.includes("@/lib/scroll-state-runtime") &&
+          e.includes("non-entry internal core module"),
+      ),
+    ).toBe(true)
+    expect(
+      depErrors.some(
+        (e) =>
+          e.includes("bad-consumer") &&
+          e.includes("@/hooks/use-bar-runtime") &&
+          e.includes("non-entry internal core module"),
+      ),
+    ).toBe(true)
+
+    withTempDir("core-non-entry-docs-", (tmp) => {
+      writeFixtureFile(
+        tmp,
+        "apps/docs/src/routes/leak.tsx",
+        [
+          'import { session } from "@/lib/overlay-session"',
+          'import { useBarRuntime } from "@/hooks/use-bar-runtime"',
+          'import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"',
+          "export { session, useBarRuntime, useAdaptiveOverlay }",
+        ].join("\n"),
+      )
+      const docsErrors = validateWorkspaceConsumers(tmp, items)
+      expect(docsErrors).toHaveLength(2)
+      expect(
+        docsErrors.some((e) =>
+          e.includes('non-entry internal core module "@/lib/overlay-session"'),
+        ),
+      ).toBe(true)
+      expect(
+        docsErrors.some((e) =>
+          e.includes(
+            'non-entry internal core module "@/hooks/use-bar-runtime"',
+          ),
+        ),
+      ).toBe(true)
     })
   })
 })

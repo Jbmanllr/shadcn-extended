@@ -218,17 +218,70 @@ function restoreOverlayFocus(
   })
 }
 
+interface GuardDocumentPointerState {
+  readonly pointers: Set<number>
+  listening: boolean
+  readonly release: (event: PointerEvent) => void
+}
+
 function createGuard(setDeferred: (reason: DeferredReason | "ready") => void) {
   let current: HTMLElement | null = null
   let popup: Element | null = null
   let popupTrigger: Element | null = null
-  let composing = false
   let retry: (() => void) | null = null
-  const pointers = new Set<number>()
+  let attachmentCount = 0
+  const composingNodes = new Set<HTMLElement>()
+  const pointersByDoc = new Map<Document, GuardDocumentPointerState>()
+
+  function startDocListening(
+    doc: Document,
+    state: GuardDocumentPointerState,
+  ): void {
+    if (state.listening) return
+    state.listening = true
+    doc.addEventListener("pointerup", state.release, true)
+    doc.addEventListener("pointercancel", state.release, true)
+  }
+
+  function stopDocListening(
+    doc: Document,
+    state: GuardDocumentPointerState,
+  ): void {
+    if (!state.listening) return
+    state.listening = false
+    doc.removeEventListener("pointerup", state.release, true)
+    doc.removeEventListener("pointercancel", state.release, true)
+  }
+
+  function getDocPointerState(doc: Document): GuardDocumentPointerState {
+    const existing = pointersByDoc.get(doc)
+    if (existing) return existing
+    const pointers = new Set<number>()
+    const state: GuardDocumentPointerState = {
+      pointers,
+      listening: false,
+      release(event: PointerEvent) {
+        if (pointers.delete(event.pointerId)) retry?.()
+        if (pointers.size === 0) {
+          stopDocListening(doc, state)
+          pointersByDoc.delete(doc)
+        }
+      },
+    }
+    pointersByDoc.set(doc, state)
+    return state
+  }
+
+  function hasActivePointers(): boolean {
+    for (const state of pointersByDoc.values()) {
+      if (state.pointers.size > 0) return true
+    }
+    return false
+  }
 
   function check(): DeferredReason | null {
-    if (composing) return "composition"
-    if (pointers.size > 0) return "gesture"
+    if (composingNodes.size > 0) return "composition"
+    if (hasActivePointers()) return "gesture"
     if (current?.querySelector("iframe, object, embed, [data-adaptive-defer]"))
       return "embed"
     // Inline autocomplete controls expose aria-expanded for their permanent
@@ -262,49 +315,55 @@ function createGuard(setDeferred: (reason: DeferredReason | "ready") => void) {
   }
 
   function reset() {
-    composing = false
+    composingNodes.clear()
     popup = null
     popupTrigger = null
-    pointers.clear()
+    for (const [doc, state] of pointersByDoc) {
+      stopDocListening(doc, state)
+      state.pointers.clear()
+    }
+    pointersByDoc.clear()
   }
 
   // The merged ref returned by getContentProps can reattach to the same
   // element during editing. Only a new host or a real close ends the gesture.
   function attach(node: HTMLElement, trigger = false) {
     if (!trigger) current = node
+    attachmentCount += 1
+    let detached = false
     const doc = node.ownerDocument
     const start = () => {
-      composing = true
+      composingNodes.add(node)
     }
     const finish = () => {
-      composing = false
-      retry?.()
-    }
-    function listenForRelease() {
-      doc.addEventListener("pointerup", release, true)
-      doc.addEventListener("pointercancel", release, true)
-    }
-    function stopListening() {
-      doc.removeEventListener("pointerup", release, true)
-      doc.removeEventListener("pointercancel", release, true)
+      if (composingNodes.delete(node)) retry?.()
     }
     function press(event: PointerEvent) {
-      pointers.add(event.pointerId)
-      listenForRelease()
+      const state = getDocPointerState(doc)
+      state.pointers.add(event.pointerId)
+      startDocListening(doc, state)
     }
-    function release(event: PointerEvent) {
-      if (pointers.delete(event.pointerId)) retry?.()
-      if (pointers.size === 0) stopListening()
+    for (const [trackedDoc, state] of pointersByDoc) {
+      if (state.pointers.size > 0) {
+        startDocListening(trackedDoc, state)
+      }
     }
-    if (pointers.size) listenForRelease()
     node.addEventListener("compositionstart", start, true)
     node.addEventListener("compositionend", finish, true)
     node.addEventListener("pointerdown", press, true)
     return () => {
+      if (detached) return
+      detached = true
       node.removeEventListener("compositionstart", start, true)
       node.removeEventListener("compositionend", finish, true)
       node.removeEventListener("pointerdown", press, true)
-      stopListening()
+      if (composingNodes.delete(node)) retry?.()
+      attachmentCount = Math.max(0, attachmentCount - 1)
+      if (attachmentCount === 0) {
+        for (const [trackedDoc, state] of pointersByDoc) {
+          stopDocListening(trackedDoc, state)
+        }
+      }
       if (current === node) current = null
     }
   }

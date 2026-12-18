@@ -25,7 +25,7 @@ import {
   validateHtmlTreeSeparatelyFromAxe,
 } from "../../setup/layout/page-edges"
 import { captureViewportPixels } from "../../setup/layout/paint"
-import { createLayoutRuntimeCounter } from "../../setup/layout-runtime-counter"
+import { createLayoutRuntimeCounter } from "../../setup/layout/runtime-counter"
 
 const { createScratchContainer, hydrate } = setupPageEdgeTests()
 

@@ -15,7 +15,10 @@ import {
   type StagedStateKey,
   type StudioPairPlan,
 } from "../adaptive-builder-model"
-import { STUDIO_TIMES } from "../adaptive-builder-temporal"
+import {
+  buildTimeRangeFieldLines,
+  STUDIO_TIMES,
+} from "../adaptive-builder-temporal"
 import {
   BULK_ACTIONS_SPEC,
   COMMAND_PANEL_SPEC,
@@ -24,7 +27,6 @@ import {
   PROJECT_FORM_SPEC,
   SELECTABLE_DOCS,
   STUDIO_BREADCRUMB_ITEMS,
-  TEMPORAL_FIELD_SPECS,
 } from "../definitions/payload-specs"
 import { SURFACE_SHELL } from "../definitions/surface-shells"
 import menuSource from "../menus-nav/adaptive-builder-menu-items.tsx?raw"
@@ -727,12 +729,7 @@ ${SECONDARY_MENUS.map(({ id, items }) => `  const ${id}Items = commands([${items
   }
 
   if (has("range-panel")) {
-    const rangeFields = TEMPORAL_FIELD_SPECS.timeRangeBounds
-      .flatMap(({ bound, fieldAriaLabel, slotsAriaLabel }) => [
-        `      <TimeRangePickerField bound="${bound}" aria-label="${fieldAriaLabel}" />`,
-        `      <TimeRangePickerSlots bound="${bound}" aria-label="${slotsAriaLabel}" className="${TEMPORAL_FIELD_SPECS.timeRangeSlotsClassName}" />`,
-      ])
-      .join("\n")
+    const rangeFields = buildTimeRangeFieldLines("      ").join("\n")
     out.push(`  const rangeActions = <><TimeRangePickerCancel /><TimeRangePickerApply /></>
   const rangePanel = (
     <TimeRangePickerPanel>
@@ -771,6 +768,36 @@ const MODULE_FORMATTERS: ReadonlyArray<readonly [HelperId, string]> = [
   ],
 ]
 
+export function extractExportedFunctionBlock(
+  source: string,
+  symbolName: string,
+): string {
+  const escaped = symbolName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  const matches = [
+    ...source.matchAll(new RegExp(`^export function ${escaped}\\b`, "gm")),
+  ]
+  if (matches.length === 0) {
+    throw new Error(
+      `Missing exported helper declaration "export function ${symbolName}"`,
+    )
+  }
+  if (matches.length > 1) {
+    throw new Error(
+      `Expected 1 exported helper declaration "export function ${symbolName}", found ${matches.length}`,
+    )
+  }
+  const match = matches[0]!
+  const start = match.index + "export ".length
+  const rest = source.slice(start)
+  const nextExportMatch =
+    /\nexport (?:function|const|let|var|class|type|interface|default)\b/.exec(
+      rest,
+    )
+  const block =
+    nextExportMatch !== null ? rest.slice(0, nextExportMatch.index) : rest
+  return block.trimEnd()
+}
+
 export function buildModuleDeclarations(ctx: CodegenContext): string[] {
   const moduleDecls = MODULE_FORMATTERS.flatMap(([id, line]) =>
     ctx.helpers.has(id) ? [line] : [],
@@ -783,17 +810,15 @@ export function buildModuleDeclarations(ctx: CodegenContext): string[] {
   }
 
   // Copy the same standalone JSX functions that the preview calls.
-  for (const [helper, source] of [
-    ["reading-chapters", chaptersSource],
-    ["reading-navbar", navbarSource],
-    ["menu-items", menuSource],
-    ["nav-items", navigationSource],
-    ["calendar-props", calendarSource],
+  for (const [helper, source, symbolName] of [
+    ["reading-chapters", chaptersSource, "PreviewChapterCards"],
+    ["reading-navbar", navbarSource, "NavbarMiniPreview"],
+    ["menu-items", menuSource, "documentItems"],
+    ["nav-items", navigationSource, "navigationItems"],
+    ["calendar-props", calendarSource, "calendarProps"],
   ] as const) {
     if (!ctx.helpers.has(helper)) continue
-    const declaration = source.split(/^export function /m)[1]
-    if (!declaration) throw new Error(`Missing ${helper} declaration`)
-    moduleDecls.push("function " + declaration.trimEnd())
+    moduleDecls.push(extractExportedFunctionBlock(source, symbolName))
   }
 
   return moduleDecls

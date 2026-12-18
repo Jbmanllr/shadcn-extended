@@ -1,3 +1,15 @@
+export const GRID_INTERSECTIONS_FINISHES = /* @__PURE__ */ Object.freeze([
+  "none",
+  "crosshair",
+  "dots",
+  "brackets",
+  "extend",
+  "crop",
+] as const)
+
+export type GridIntersectionsFinish =
+  (typeof GRID_INTERSECTIONS_FINISHES)[number]
+
 export interface GridIntersectionArms {
   readonly top: boolean
   readonly right: boolean
@@ -542,4 +554,39 @@ export function resolveReservedIntersections({
   }
 
   return reserved
+}
+
+export function countExposedStrokes(exposed: GridIntersectionExposed): number {
+  return (
+    (exposed.top ? 1 : 0) +
+    (exposed.right ? 1 : 0) +
+    (exposed.bottom ? 1 : 0) +
+    (exposed.left ? 1 : 0)
+  )
+}
+
+export function filterMarksForFinish(
+  points: readonly DetectedIntersection[],
+  reservedKeys: ReadonlySet<string>,
+  finish: GridIntersectionsFinish,
+): readonly DetectedIntersection[] {
+  if (finish === "none" || points.length === 0) {
+    return []
+  }
+  const outwardOnly = finish === "extend" || finish === "crop"
+  const out: DetectedIntersection[] = []
+  for (let i = 0; i < points.length; i += 1) {
+    const point = points[i]
+    if (
+      reservedKeys.has(point.key) ||
+      point.aliases?.some((key) => reservedKeys.has(key))
+    ) {
+      continue
+    }
+    if (outwardOnly && countExposedStrokes(point.exposed) === 0) {
+      continue
+    }
+    out.push(point)
+  }
+  return out
 }

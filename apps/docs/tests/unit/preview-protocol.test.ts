@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest"
 
 import {
   buildPreviewUrl,
-  createMemoryPreviewChannel,
   createPreviewFrameBridge,
   createPreviewHostBridge,
   DEFAULT_PREVIEW_OVERRIDES,
@@ -14,6 +13,7 @@ import {
   type PreviewSyncState,
   type PreviewViewportObservation,
 } from "../../src/lib/preview/bridge"
+import { createMemoryPreviewChannel } from "./infra/memory-preview-channel"
 import {
   applyPreviewDragDelta,
   applyPreviewOverrideReset,

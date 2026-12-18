@@ -127,6 +127,7 @@ import {
 } from "./adaptive-builder-catalog"
 import {
   FRAMEWORK_OPTIONS,
+  INITIAL_PROJECT,
   isPanel,
   SAMPLE_PROJECTS,
   WORKSPACE_SECTIONS,
@@ -791,7 +792,7 @@ export function renderContentBody(
                 size="sm"
                 variant="outline"
                 onClick={() =>
-                  session.patch({ projectName: "shadcn-extended Studio" })
+                  session.patch({ projectName: INITIAL_PROJECT.projectName })
                 }
               >
                 {PROJECT_FORM_SPEC.resetLabel}
