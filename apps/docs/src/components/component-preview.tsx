@@ -1,6 +1,21 @@
+import { Input } from "@/components/ui/input"
+import { Popover } from "@base-ui/react/popover"
 import { cn } from "cn"
 import { useTheme } from "fumadocs-ui/provider/base"
-import { GripVerticalIcon } from "lucide-react"
+import {
+  Code2Icon,
+  ExternalLinkIcon,
+  EyeIcon,
+  GripVerticalIcon,
+  MonitorIcon,
+  MoonIcon,
+  MousePointerIcon,
+  RotateCcwIcon,
+  SlidersHorizontalIcon,
+  SmartphoneIcon,
+  SunIcon,
+  TabletIcon,
+} from "lucide-react"
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
@@ -16,41 +31,50 @@ import {
   CATALOG_COMPONENTS,
   type CatalogComponentEntry,
 } from "../.generated/catalog"
-import { standalonePreviews } from "../lib/catalog/preview-demos"
-import { useCopyFeedback } from "../shared/clipboard"
 import {
   buildPreviewUrl,
   DEFAULT_PREVIEW_OVERRIDES,
+  hasActivePopoverOverrides,
+  type PreviewDirection,
+  type PreviewInputOverride,
   type PreviewOverrideState,
   type PreviewStateMessage,
   type PreviewTheme,
-  resetPreviewOverrides,
   resolvePreviewSyncState,
 } from "../lib/preview/bridge"
 import { usePreviewHostBridge } from "../lib/preview/react"
 import {
-  computePreviewScale,
+  applyPreviewDragDelta,
+  applyPreviewOverrideReset,
+  applyPreviewResizeKey,
+  beginPreviewDragSession,
+  formatPreviewTelemetryReadout,
+  INITIAL_PREVIEW_VIEWPORT,
   measureUsableStageWidth,
   PREVIEW_BREAKPOINT_PRESETS,
   PREVIEW_HEIGHT_TIERS,
-  PREVIEW_MAX_WIDTH,
   PREVIEW_MIN_WIDTH,
   type PreviewBreakpointPresetId,
+  type PreviewDragSession,
   type PreviewHeightTier,
-  resolveBreakpointFromWidth,
-  snapPreviewWidth,
-  stepPreviewWidth,
-  STUDIO_MAX_WIDTH,
+  type PreviewStageMode,
+  type PreviewStageProfile,
+  type PreviewTelemetryReadout,
+  type PreviewViewportMetrics,
+  type PreviewViewportSelection,
+  resolvePreviewStageProfile,
+  resolvePreviewViewportMetrics,
+  selectPreviewPreset,
+  setExactPreviewWidth,
 } from "../lib/preview/viewport"
-import {
-  ComponentPreviewToolbar,
-  type PreviewViewMode,
-} from "./component-preview-toolbar"
+import { useCopyFeedback } from "../shared/clipboard"
 import {
   SourceCode,
   SourceCodeActions,
   type SourceExpansion,
 } from "./source-code"
+
+type PreviewViewMode = "preview" | "code"
 
 const subscribeNoop = () => () => {}
 const getClientMounted = () => true
@@ -58,6 +82,7 @@ const getServerMounted = () => false
 
 export interface ComponentPreviewProps {
   readonly name: string
+  readonly mode?: PreviewStageMode | undefined
   readonly title?: string | undefined
   readonly code?: string | undefined
   readonly highlightedHtml?: string | undefined
@@ -74,6 +99,478 @@ export interface ComponentPreviewProps {
 function findCatalogEntry(name: string): CatalogComponentEntry | undefined {
   return CATALOG_COMPONENTS.find(
     (entry) => entry.demoName === name || entry.name === name,
+  )
+}
+
+function getPresetIcon(id: PreviewBreakpointPresetId) {
+  switch (id) {
+    case "base":
+      return SmartphoneIcon
+    case "sm":
+    case "md":
+      return TabletIcon
+    case "auto":
+    case "lg":
+      return MonitorIcon
+  }
+}
+
+function ExactWidth({
+  width,
+  maxWidth,
+  onChange,
+}: {
+  readonly width: number
+  readonly maxWidth: number
+  readonly onChange: (width: number) => void
+}) {
+  const [draft, setDraft] = useState<string | null>(null)
+  return (
+    <label className="flex items-center gap-1 text-xs">
+      <Input
+        aria-label="Preview width in pixels"
+        type="number"
+        inputMode="numeric"
+        min={PREVIEW_MIN_WIDTH}
+        max={maxWidth}
+        className="w-21 tabular-nums"
+        value={draft ?? String(width)}
+        onChange={(event) => {
+          const input = event.currentTarget
+          setDraft(input.value)
+          if (input.validity.valid && Number.isInteger(input.valueAsNumber))
+            onChange(input.valueAsNumber)
+        }}
+        onBlur={() => setDraft(null)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === "Escape") setDraft(null)
+        }}
+      />
+      px
+    </label>
+  )
+}
+
+interface PreviewToolbarActions {
+  readonly onViewChange: (view: PreviewViewMode) => void
+  readonly onSelectPreset: (presetId: PreviewBreakpointPresetId) => void
+  readonly onExactWidth: (width: number) => void
+  readonly onLocalThemeChange: (theme: PreviewTheme | null) => void
+  readonly onLocalDirChange: (dir: PreviewDirection) => void
+  readonly onLocalInputChange: (input: PreviewInputOverride) => void
+  readonly onReset: () => void
+}
+
+function PreviewToolbar({
+  profile,
+  view,
+  viewport,
+  telemetry,
+  telemetryReadout,
+  openInNewTabUrl,
+  inputCapabilityControl,
+  overrides,
+  globalTheme,
+  hasCode,
+  actions,
+}: {
+  readonly profile: PreviewStageProfile
+  readonly view: PreviewViewMode
+  readonly viewport: PreviewViewportMetrics
+  readonly telemetry: PreviewStateMessage | null
+  readonly telemetryReadout: PreviewTelemetryReadout
+  readonly openInNewTabUrl: string
+  readonly inputCapabilityControl: "primary" | "override"
+  readonly overrides: PreviewOverrideState
+  readonly globalTheme: PreviewTheme
+  readonly hasCode: boolean
+  readonly actions: PreviewToolbarActions
+}) {
+  const {
+    theme: localTheme,
+    dir: localDir,
+    inputCapability: localInput,
+  } = overrides
+  const hasPopoverOverrides = hasActivePopoverOverrides(
+    overrides,
+    inputCapabilityControl,
+  )
+  const showResetButton =
+    profile.resetButton.visibility === "always" || hasPopoverOverrides
+
+  return (
+    <div
+      data-slot="component-preview-toolbar"
+      className="flex flex-col gap-2 border-b border-border bg-muted/40 px-3 py-2 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2 lg:justify-start">
+        {hasCode && (
+          <div
+            role="group"
+            aria-label="Preview view"
+            className="inline-flex items-center gap-0.5 rounded-lg border border-border bg-background p-0.5"
+          >
+            <button
+              type="button"
+              aria-pressed={view === "preview"}
+              onClick={() => actions.onViewChange("preview")}
+              className={cn(
+                "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                view === "preview"
+                  ? "bg-muted text-foreground shadow-2xs"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <EyeIcon aria-hidden="true" className="size-3.5" />
+              <span>Preview</span>
+            </button>
+            <button
+              type="button"
+              aria-pressed={view === "code"}
+              onClick={() => actions.onViewChange("code")}
+              className={cn(
+                "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:pointer-events-none disabled:opacity-45",
+                view === "code"
+                  ? "bg-muted text-foreground shadow-2xs"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <Code2Icon aria-hidden="true" className="size-3.5" />
+              <span>Code</span>
+            </button>
+          </div>
+        )}
+
+        <div
+          className={cn(
+            "flex min-w-0 items-center gap-1.5",
+            telemetryReadout.kind === "badge" && "flex-wrap",
+          )}
+        >
+          {telemetryReadout.kind === "status" ? (
+            <div
+              data-slot="preview-telemetry"
+              role="status"
+              className="text-sm font-medium tabular-nums"
+            >
+              {telemetryReadout.headline}
+              {telemetryReadout.openingModeNote && (
+                <p className="text-xs text-foreground/75">
+                  {telemetryReadout.openingModeNote}
+                </p>
+              )}
+              {telemetryReadout.deferredNote && (
+                <p className="text-xs text-foreground/75">
+                  {telemetryReadout.deferredNote}
+                </p>
+              )}
+            </div>
+          ) : (
+            <>
+              {/* Reserve the longest initial label (base · Drawer (bottom)) and a four-digit width before the iframe connects. */}
+              <span
+                data-slot="preview-telemetry"
+                aria-live="polite"
+                className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-emerald-500/25 bg-emerald-500/10 px-2 py-1 font-mono text-[11px] font-medium text-emerald-700 dark:text-emerald-300"
+              >
+                <span
+                  aria-hidden="true"
+                  className="size-1.5 shrink-0 rounded-full bg-emerald-500"
+                />
+                <span className="w-[22ch] min-w-0 wrap-anywhere">
+                  {telemetryReadout.text}
+                </span>
+              </span>
+
+              <span
+                data-slot="preview-width-badge"
+                className="hidden box-content w-[6ch] items-center justify-center rounded-md border border-border bg-background px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground sm:inline-flex"
+              >
+                {telemetryReadout.widthLabel}
+              </span>
+            </>
+          )}
+          {viewport.scaleMetrics.isScaled && (
+            <span
+              data-slot="preview-zoom-badge"
+              aria-label={`Scaled to ${viewport.scaleMetrics.zoomPercent}%`}
+              className="inline-flex items-center rounded-md border border-border bg-background px-1.5 py-0.5 font-mono text-[11px] font-medium text-foreground"
+            >
+              {viewport.scaleMetrics.zoomPercent}%
+            </span>
+          )}
+
+          {profile.showOpenInNewTab && (
+            <a
+              href={openInNewTabUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Open preview in new tab"
+              title="Open preview in new tab"
+              className="inline-flex size-7 shrink-0 items-center justify-center rounded-md border border-border bg-background text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
+            >
+              <ExternalLinkIcon aria-hidden="true" className="size-3.5" />
+            </a>
+          )}
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 lg:justify-end">
+        <div
+          role="group"
+          aria-label="Breakpoint presets"
+          className="inline-flex flex-wrap items-center gap-0.5 rounded-lg border border-border bg-background p-0.5"
+        >
+          {PREVIEW_BREAKPOINT_PRESETS.map((preset) => {
+            const Icon = getPresetIcon(preset.id)
+            const isActive = viewport.activePreset === preset.id
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                aria-pressed={isActive}
+                data-breakpoint-preset={preset.id}
+                title={
+                  preset.width !== null
+                    ? `${preset.label} (${preset.width}px)`
+                    : "Auto width"
+                }
+                onClick={() => actions.onSelectPreset(preset.id)}
+                className={cn(
+                  "inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium transition-colors outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                  isActive
+                    ? "bg-muted text-foreground shadow-2xs"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <Icon
+                  aria-hidden="true"
+                  className={cn(
+                    "hidden size-3",
+                    profile.showPresetIcons && "sm:inline-block",
+                  )}
+                />
+                <span>{preset.label}</span>
+              </button>
+            )
+          })}
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          {profile.allowExactWidthInput && (
+            <ExactWidth
+              width={
+                viewport.requestedWidth ?? telemetry?.width ?? PREVIEW_MIN_WIDTH
+              }
+              maxWidth={profile.maxWidth}
+              onChange={actions.onExactWidth}
+            />
+          )}
+          {inputCapabilityControl === "primary" && (
+            <div
+              role="group"
+              aria-label="Input Capability"
+              data-slot="primary-input-capability-control"
+              className="inline-flex items-center gap-0.5 rounded-lg border border-border bg-background p-0.5"
+            >
+              {(["auto", "fine", "coarse"] as const).map((inputMode) => {
+                const isActive = localInput === inputMode
+                const label =
+                  inputMode === "auto"
+                    ? "Auto"
+                    : inputMode === "fine"
+                      ? "Fine"
+                      : "Coarse"
+                return (
+                  <button
+                    key={inputMode}
+                    type="button"
+                    aria-pressed={isActive}
+                    data-input-option={inputMode}
+                    onClick={() => actions.onLocalInputChange(inputMode)}
+                    className={cn(
+                      "inline-flex h-7 items-center rounded-md px-2 text-xs font-medium transition-colors outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                      isActive
+                        ? "bg-muted text-foreground shadow-2xs"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {label}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+
+          <Popover.Root>
+            <Popover.Trigger
+              aria-label="Preview overrides"
+              data-slot="preview-overrides-trigger"
+              data-active-override={hasPopoverOverrides ? "true" : "false"}
+              className="relative inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 text-xs font-medium text-foreground transition-colors outline-none select-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/60"
+            >
+              <SlidersHorizontalIcon aria-hidden="true" className="size-3.5" />
+              <span className="hidden sm:inline">Overrides</span>
+              {hasPopoverOverrides && (
+                <span
+                  aria-label="Active overrides"
+                  data-slot="override-indicator-dot"
+                  className="size-2 rounded-full bg-blue-500"
+                />
+              )}
+            </Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Positioner sideOffset={8} align="end" className="z-50">
+                <Popover.Popup
+                  data-slot="preview-overrides-popover"
+                  className="w-72 rounded-xl border border-border bg-popover p-3.5 text-popover-foreground shadow-lg outline-none"
+                >
+                  <div className="flex flex-col gap-3.5">
+                    <div>
+                      <div className="mb-1.5 flex items-center justify-between text-xs font-medium text-foreground">
+                        <span>Theme</span>
+                        <span className="font-mono text-[11px] text-muted-foreground">
+                          {localTheme ?? `Global (${globalTheme})`}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-1">
+                        <button
+                          type="button"
+                          aria-pressed={localTheme === null}
+                          onClick={() => actions.onLocalThemeChange(null)}
+                          className={cn(
+                            "h-7 rounded-md border px-2 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                            localTheme === null
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "border-border bg-background text-muted-foreground hover:text-foreground",
+                          )}
+                        >
+                          Global
+                        </button>
+                        <button
+                          type="button"
+                          aria-pressed={localTheme === "light"}
+                          data-override-theme="light"
+                          onClick={() => actions.onLocalThemeChange("light")}
+                          className={cn(
+                            "inline-flex h-7 items-center justify-center gap-1 rounded-md border px-2 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                            localTheme === "light"
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "border-border bg-background text-muted-foreground hover:text-foreground",
+                          )}
+                        >
+                          <SunIcon aria-hidden="true" className="size-3" />
+                          <span>Light</span>
+                        </button>
+                        <button
+                          type="button"
+                          aria-pressed={localTheme === "dark"}
+                          data-override-theme="dark"
+                          onClick={() => actions.onLocalThemeChange("dark")}
+                          className={cn(
+                            "inline-flex h-7 items-center justify-center gap-1 rounded-md border px-2 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                            localTheme === "dark"
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "border-border bg-background text-muted-foreground hover:text-foreground",
+                          )}
+                        >
+                          <MoonIcon aria-hidden="true" className="size-3" />
+                          <span>Dark</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="mb-1.5 flex items-center justify-between text-xs font-medium text-foreground">
+                        <span>Direction</span>
+                        <span className="font-mono text-[11px] uppercase text-muted-foreground">
+                          {localDir}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-1">
+                        {(["ltr", "rtl"] as const).map((dirOption) => (
+                          <button
+                            key={dirOption}
+                            type="button"
+                            aria-pressed={localDir === dirOption}
+                            data-override-dir={dirOption}
+                            onClick={() => actions.onLocalDirChange(dirOption)}
+                            className={cn(
+                              "h-7 rounded-md border px-2 text-xs font-medium uppercase transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                              localDir === dirOption
+                                ? "border-primary bg-primary text-primary-foreground"
+                                : "border-border bg-background text-muted-foreground hover:text-foreground",
+                            )}
+                          >
+                            {dirOption}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {inputCapabilityControl === "override" && (
+                      <div>
+                        <div className="mb-1.5 flex items-center justify-between text-xs font-medium text-foreground">
+                          <span className="inline-flex items-center gap-1">
+                            <MousePointerIcon
+                              aria-hidden="true"
+                              className="size-3"
+                            />
+                            <span>Input Capability</span>
+                          </span>
+                          <span className="font-mono text-[11px] text-muted-foreground">
+                            {localInput}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-3 gap-1">
+                          {(["auto", "fine", "coarse"] as const).map(
+                            (inputMode) => (
+                              <button
+                                key={inputMode}
+                                type="button"
+                                aria-pressed={localInput === inputMode}
+                                data-override-input={inputMode}
+                                onClick={() =>
+                                  actions.onLocalInputChange(inputMode)
+                                }
+                                className={cn(
+                                  "h-7 rounded-md border px-2 text-xs font-medium capitalize transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                                  localInput === inputMode
+                                    ? "border-primary bg-primary text-primary-foreground"
+                                    : "border-border bg-background text-muted-foreground hover:text-foreground",
+                                )}
+                              >
+                                {inputMode}
+                              </button>
+                            ),
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </Popover.Popup>
+              </Popover.Positioner>
+            </Popover.Portal>
+          </Popover.Root>
+
+          {showResetButton && (
+            <button
+              type="button"
+              onClick={actions.onReset}
+              aria-label={profile.resetButton.ariaLabel}
+              title={profile.resetButton.ariaLabel}
+              data-slot="reset-preview-button"
+              className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-background px-2 text-xs font-medium text-muted-foreground transition-colors outline-none select-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
+            >
+              <RotateCcwIcon aria-hidden="true" className="size-3.5" />
+              <span className="sr-only sm:not-sr-only">
+                {profile.resetButton.label}
+              </span>
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
   )
 }
 
@@ -129,6 +626,7 @@ function PreviewCodeSurface({
 
 export function ComponentPreview({
   name,
+  mode = "standard",
   title,
   code,
   highlightedHtml,
@@ -140,8 +638,7 @@ export function ComponentPreview({
   sessionNonce,
   onTelemetryChange,
 }: ComponentPreviewProps) {
-  const studio = name === standalonePreviews.studio
-  const maxWidth = studio ? STUDIO_MAX_WIDTH : PREVIEW_MAX_WIDTH
+  const profile = resolvePreviewStageProfile(mode)
   const catalogEntry = findCatalogEntry(name)
   const demoName = catalogEntry?.demoName ?? name
   const displayTitle = title ?? catalogEntry?.title ?? demoName
@@ -163,9 +660,8 @@ export function ComponentPreview({
     mounted && resolvedTheme === "dark" ? "dark" : "light"
 
   const [view, setView] = useState<PreviewViewMode>("preview")
-  const [selectedPreset, setSelectedPreset] =
-    useState<PreviewBreakpointPresetId>("auto")
-  const [customWidth, setCustomWidth] = useState<number | null>(null)
+  const [viewportSelection, setViewportSelection] =
+    useState<PreviewViewportSelection>(INITIAL_PREVIEW_VIEWPORT)
   const [overrides, setOverrides] = useState<PreviewOverrideState>(
     DEFAULT_PREVIEW_OVERRIDES,
   )
@@ -189,11 +685,7 @@ export function ComponentPreview({
 
   const containerRef = useRef<HTMLDivElement | null>(null)
   const stageRef = useRef<HTMLDivElement | null>(null)
-  const dragSessionRef = useRef<{
-    readonly pointerX: number
-    readonly startWidth: number
-    readonly isCentered: boolean
-  } | null>(null)
+  const dragSessionRef = useRef<PreviewDragSession | null>(null)
 
   const freezeInitialPreviewUrl = useEffectEvent(() => {
     setFrozenIframeSrc((prev) => prev ?? openInNewTabUrl)
@@ -208,7 +700,7 @@ export function ComponentPreview({
     sync: syncState,
     customPayload,
     expectedSession: sessionNonce,
-    matchFrameWidth: studio,
+    matchFrameWidth: profile.matchFrameWidth,
     onTelemetryChange,
   })
 
@@ -272,32 +764,30 @@ export function ComponentPreview({
     }
   }, [])
 
-  const presetEntry = PREVIEW_BREAKPOINT_PRESETS.find(
-    (item) => item.id === selectedPreset,
-  )
-  const requestedWidth =
-    customWidth !== null ? customWidth : (presetEntry?.width ?? null)
-
-  const scaleMetrics = computePreviewScale({
-    requestedWidth,
+  const viewport = resolvePreviewViewportMetrics({
+    selection: viewportSelection,
     availableWidth,
-    requestedHeight: tierHeight,
+    tierHeight,
+    telemetry,
   })
 
-  const effectiveWidthPx =
-    requestedWidth ?? (availableWidth > 0 ? availableWidth : 768)
-  const activeBreakpoint =
-    telemetry?.breakpoint ?? resolveBreakpointFromWidth(effectiveWidthPx)
-  const activePresetKey: PreviewBreakpointPresetId | "custom" =
-    customWidth !== null ? "custom" : selectedPreset
+  const telemetryReadout = formatPreviewTelemetryReadout({
+    profile,
+    telemetry,
+    previewReady,
+    requestedWidth: viewport.requestedWidth,
+  })
 
   const handleSelectPreset = (presetId: PreviewBreakpointPresetId) => {
-    setSelectedPreset(presetId)
-    setCustomWidth(null)
+    setViewportSelection(selectPreviewPreset(presetId))
+  }
+
+  const handleExactWidth = (width: number) => {
+    setViewportSelection((prev) => setExactPreviewWidth(prev, width, profile))
   }
 
   const handleReset = () => {
-    setOverrides(studio ? DEFAULT_PREVIEW_OVERRIDES : resetPreviewOverrides)
+    setOverrides((prev) => applyPreviewOverrideReset(prev, profile))
   }
 
   const handleCopyCode = () => {
@@ -312,14 +802,12 @@ export function ComponentPreview({
   ) => {
     event.preventDefault()
     event.currentTarget.setPointerCapture(event.pointerId)
-    const startWidth =
-      requestedWidth ??
-      Math.max(PREVIEW_MIN_WIDTH, Math.min(maxWidth, availableWidth || 768))
-    dragSessionRef.current = {
+    dragSessionRef.current = beginPreviewDragSession({
       pointerX: event.clientX,
-      startWidth,
-      isCentered: startWidth <= (availableWidth || startWidth),
-    }
+      requestedWidth: viewport.requestedWidth,
+      availableWidth,
+      profile,
+    })
     setIsDragging(true)
   }
 
@@ -330,13 +818,13 @@ export function ComponentPreview({
     if (!session) {
       return
     }
-    const deltaX = event.clientX - session.pointerX
-    const deltaWidth = session.isCentered ? deltaX * 2 : deltaX
-    const nextWidth = snapPreviewWidth(session.startWidth + deltaWidth, {
-      snap: !event.altKey,
-      maxWidth,
-    })
-    setCustomWidth(nextWidth)
+    setViewportSelection((prev) =>
+      applyPreviewDragDelta(prev, session, {
+        pointerX: event.clientX,
+        altKey: event.altKey,
+        profile,
+      }),
+    )
   }
 
   const handleResizePointerEnd = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -351,41 +839,20 @@ export function ComponentPreview({
   }
 
   const handleResizeKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    let nextWidth: number | null = null
-    if (event.key === "ArrowLeft" || event.key === "ArrowDown") {
-      nextWidth = stepPreviewWidth(
-        effectiveWidthPx,
-        -1,
-        event.shiftKey,
-        maxWidth,
-      )
-    } else if (event.key === "ArrowRight" || event.key === "ArrowUp") {
-      nextWidth = stepPreviewWidth(
-        effectiveWidthPx,
-        1,
-        event.shiftKey,
-        maxWidth,
-      )
-    } else if (event.key === "Home") {
-      nextWidth = PREVIEW_MIN_WIDTH
-    } else if (event.key === "End") {
-      nextWidth = maxWidth
-    }
+    const nextSelection = applyPreviewResizeKey(viewportSelection, {
+      key: event.key,
+      shiftKey: event.shiftKey,
+      effectiveWidthPx: viewport.effectiveWidthPx,
+      profile,
+    })
 
-    if (nextWidth !== null) {
+    if (nextSelection !== null) {
       event.preventDefault()
-      setCustomWidth(nextWidth)
+      setViewportSelection(nextSelection)
     }
   }
 
   const hasCode = Boolean(code || highlightedHtml)
-
-  const frameBoxWidth =
-    requestedWidth === null
-      ? "100%"
-      : scaleMetrics.isScaled
-        ? "100%"
-        : `${requestedWidth}px`
 
   return (
     <figure
@@ -399,30 +866,28 @@ export function ComponentPreview({
         className,
       )}
     >
-      <ComponentPreviewToolbar
+      <PreviewToolbar
+        profile={profile}
         view={view}
-        onViewChange={setView}
-        activePreset={activePresetKey}
-        onSelectPreset={handleSelectPreset}
-        requestedWidth={requestedWidth}
-        onExactWidth={studio ? setCustomWidth : undefined}
-        zoomPercent={scaleMetrics.zoomPercent}
-        isScaled={scaleMetrics.isScaled}
+        viewport={viewport}
         telemetry={telemetry}
-        previewReady={previewReady}
+        telemetryReadout={telemetryReadout}
         openInNewTabUrl={openInNewTabUrl}
         inputCapabilityControl={resolvedInputControl}
         overrides={overrides}
         globalTheme={globalTheme}
-        onLocalThemeChange={(theme) =>
-          setOverrides((prev) => ({ ...prev, theme }))
-        }
-        onLocalDirChange={(dir) => setOverrides((prev) => ({ ...prev, dir }))}
-        onLocalInputChange={(inputCapability) =>
-          setOverrides((prev) => ({ ...prev, inputCapability }))
-        }
-        onReset={handleReset}
         hasCode={hasCode}
+        actions={{
+          onViewChange: setView,
+          onSelectPreset: handleSelectPreset,
+          onExactWidth: handleExactWidth,
+          onLocalThemeChange: (theme) =>
+            setOverrides((prev) => ({ ...prev, theme })),
+          onLocalDirChange: (dir) => setOverrides((prev) => ({ ...prev, dir })),
+          onLocalInputChange: (inputCapability) =>
+            setOverrides((prev) => ({ ...prev, inputCapability })),
+          onReset: handleReset,
+        }}
       />
 
       {/* Preview Stage (hidden via CSS when viewing Code so mounted iframe state survives) */}
@@ -437,31 +902,34 @@ export function ComponentPreview({
       >
         <div
           style={{
-            width: frameBoxWidth,
-            height: `${scaleMetrics.scaledHeight}px`,
+            width: viewport.frameBoxWidth,
+            height: `${viewport.scaleMetrics.scaledHeight}px`,
           }}
           className="relative flex max-w-full justify-center"
         >
           <div
             data-slot="component-preview-viewport"
             style={{
-              height: `${scaleMetrics.scaledHeight}px`,
+              height: `${viewport.scaleMetrics.scaledHeight}px`,
             }}
             className={cn(
               "relative flex w-full items-start justify-center overflow-hidden bg-background",
-              requestedWidth !== null &&
-                !scaleMetrics.isScaled &&
+              viewport.requestedWidth !== null &&
+                !viewport.scaleMetrics.isScaled &&
                 "border-x border-border shadow-xs",
             )}
           >
             <div
               style={{
-                width: requestedWidth !== null ? `${requestedWidth}px` : "100%",
+                width:
+                  viewport.requestedWidth !== null
+                    ? `${viewport.requestedWidth}px`
+                    : "100%",
                 height: `${tierHeight}px`,
                 flexShrink: 0,
-                ...(scaleMetrics.isScaled
+                ...(viewport.scaleMetrics.isScaled
                   ? {
-                      transform: `scale(${scaleMetrics.scale})`,
+                      transform: `scale(${viewport.scaleMetrics.scale})`,
                       transformOrigin: "top center",
                     }
                   : {}),
@@ -502,9 +970,9 @@ export function ComponentPreview({
             aria-label="Resize preview width"
             aria-orientation="vertical"
             aria-valuemin={PREVIEW_MIN_WIDTH}
-            aria-valuemax={maxWidth}
-            aria-valuenow={effectiveWidthPx}
-            aria-valuetext={`${effectiveWidthPx} pixels (${activeBreakpoint})`}
+            aria-valuemax={profile.maxWidth}
+            aria-valuenow={viewport.effectiveWidthPx}
+            aria-valuetext={`${viewport.effectiveWidthPx} pixels (${viewport.activeBreakpoint})`}
             data-slot="preview-resize-handle"
             onPointerDown={handleResizePointerDown}
             onPointerMove={handleResizePointerMove}

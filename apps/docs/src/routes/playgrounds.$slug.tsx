@@ -125,6 +125,7 @@ export default function PlaygroundSlugPage() {
             renderPreview={({ compact, config, onActiveBreakpointChange }) => (
               <ComponentPreview
                 name={standalonePreviews.studio}
+                mode="studio"
                 title="Adaptive Composer Live Preview"
                 className="my-0"
                 heightTier={compact ? "md" : "lg"}

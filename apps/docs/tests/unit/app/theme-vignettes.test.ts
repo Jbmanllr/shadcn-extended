@@ -12,11 +12,9 @@ import {
 import {
   LiveVignette,
   observeVignettePreload,
-  resetVignettePreloadForTest,
 } from "../../../src/components/vignettes"
 
 afterEach(() => {
-  resetVignettePreloadForTest()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -124,13 +122,16 @@ describe("astra:F21 — LiveVignette defers offscreen chunk loading until Inters
     const onIntersect = vi.fn()
     const el = {} as Element
     const detach = observeVignettePreload(el, "pickers", onIntersect)
-    expect(onIntersect).not.toHaveBeenCalled()
+    try {
+      expect(onIntersect).not.toHaveBeenCalled()
 
-    captured.current?.([{ isIntersecting: false, target: el }])
-    expect(onIntersect).not.toHaveBeenCalled()
+      captured.current?.([{ isIntersecting: false, target: el }])
+      expect(onIntersect).not.toHaveBeenCalled()
 
-    captured.current?.([{ isIntersecting: true, target: el }])
-    expect(onIntersect).toHaveBeenCalledTimes(1)
-    detach()
+      captured.current?.([{ isIntersecting: true, target: el }])
+      expect(onIntersect).toHaveBeenCalledTimes(1)
+    } finally {
+      detach()
+    }
   })
 })

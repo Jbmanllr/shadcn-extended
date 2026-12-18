@@ -23,7 +23,7 @@ import {
   formatPackageInstallCommand,
   PACKAGE_MANAGERS,
 } from "../shared/package-manager.ts"
-import { highlightCodeToHtml } from "../lib/filtered-type-table.ts"
+import { highlightCodeToHtml } from "../lib/shiki-highlight.ts"
 import { SITE_CONFIG, type SiteConfig } from "../lib/site-config.ts"
 import {
   ALLOWLISTED_CUSTOM_TAGS,
@@ -202,32 +202,106 @@ function collectNodes(root: MdastNode): MdxJsxElementNode[] {
   return collected
 }
 
-async function highlightItemFiles(
-  item: RegistryItemSource,
-  highlightCode: (code: string, lang: string) => Promise<string>,
-): Promise<readonly HighlightedSourceFilePayload[]> {
-  return Promise.all(
-    item.files.map(async (file) => {
-      const lang = inferCodeLang(file.path)
-      const highlightedHtml = await highlightCode(file.content, lang)
-      return {
-        path: file.path,
-        ...(file.target ? { target: file.target } : {}),
-        code: file.content,
-        highlightedHtml,
-      }
-    }),
-  )
+interface PageSourcePreparer {
+  readonly highlight: (code: string, lang: string) => Promise<string>
+  readonly highlightItemFilesJson: (item: RegistryItemSource) => Promise<string>
+  readonly formatFencedBlock: (code: string, lang: string) => string
+  readonly renderFilesMarkdown: (item: RegistryItemSource) => string
 }
 
-function renderFilesMarkdown(item: RegistryItemSource): string {
-  return item.files
-    .map((file) => {
-      const label = file.target ?? file.path
-      const lang = inferCodeLang(file.path)
-      return `**\`${label}\`**\n\n${formatFencedCodeBlock(file.content, lang)}`
+function createPageSourcePreparer(
+  highlightCode: (code: string, lang: string) => Promise<string>,
+): PageSourcePreparer {
+  const highlightPromises = new Map<string, Promise<string>>()
+  const itemFilesJsonPromises = new Map<RegistryItemSource, Promise<string>>()
+  const fencedBlocks = new Map<string, string>()
+  const itemMarkdowns = new Map<RegistryItemSource, string>()
+
+  const highlight = (code: string, lang: string): Promise<string> => {
+    const key = `${lang}\0${code}`
+    const existing = highlightPromises.get(key)
+    if (existing) {
+      return existing
+    }
+    let pending: Promise<string>
+    try {
+      pending = Promise.resolve(highlightCode(code, lang))
+    } catch (error) {
+      return Promise.reject(error)
+    }
+    const tracked = pending.catch((error: unknown) => {
+      if (highlightPromises.get(key) === tracked) {
+        highlightPromises.delete(key)
+      }
+      throw error
     })
-    .join("\n\n")
+    highlightPromises.set(key, tracked)
+    return tracked
+  }
+
+  const highlightItemFilesJson = (
+    item: RegistryItemSource,
+  ): Promise<string> => {
+    const existing = itemFilesJsonPromises.get(item)
+    if (existing) {
+      return existing
+    }
+    const pending = Promise.all(
+      item.files.map(async (file): Promise<HighlightedSourceFilePayload> => {
+        const lang = inferCodeLang(file.path)
+        const highlightedHtml = await highlight(file.content, lang)
+        return {
+          path: file.path,
+          ...(file.target ? { target: file.target } : {}),
+          code: file.content,
+          highlightedHtml,
+        }
+      }),
+    ).then((files) => JSON.stringify(files))
+
+    const tracked = pending.catch((error: unknown) => {
+      if (itemFilesJsonPromises.get(item) === tracked) {
+        itemFilesJsonPromises.delete(item)
+      }
+      throw error
+    })
+    itemFilesJsonPromises.set(item, tracked)
+    return tracked
+  }
+
+  const formatFencedBlock = (code: string, lang: string): string => {
+    const key = `${lang}\0${code}`
+    const existing = fencedBlocks.get(key)
+    if (existing !== undefined) {
+      return existing
+    }
+    const formatted = formatFencedCodeBlock(code, lang)
+    fencedBlocks.set(key, formatted)
+    return formatted
+  }
+
+  const renderFilesMarkdown = (item: RegistryItemSource): string => {
+    const existing = itemMarkdowns.get(item)
+    if (existing !== undefined) {
+      return existing
+    }
+    const markdown = item.files
+      .map((file) => {
+        const label = file.target ?? file.path
+        const lang = inferCodeLang(file.path)
+        return `**\`${label}\`**\n\n${formatFencedBlock(file.content, lang)}`
+      })
+      .join("\n\n")
+    itemMarkdowns.set(item, markdown)
+    return markdown
+  }
+
+  return {
+    highlight,
+    highlightItemFilesJson,
+    formatFencedBlock,
+    renderFilesMarkdown,
+  }
 }
 
 function resolvePreviewDemoSource(
@@ -286,6 +360,7 @@ export function remarkExpandMdx(
 
   return async (tree, file) => {
     const fileLabel = getFileLabel(file)
+    const preparer = createPageSourcePreparer(highlightCode)
     const jsxNodes = collectNodes(tree as unknown as MdastNode)
     const tasks: Promise<void>[] = []
 
@@ -320,13 +395,13 @@ export function remarkExpandMdx(
               upsertStringAttribute(node, "code", primaryFile.content)
             }
             if (getStringAttribute(node, "highlightedHtml") === undefined) {
-              const html = await highlightCode(primaryFile.content, lang)
+              const html = await preparer.highlight(primaryFile.content, lang)
               upsertStringAttribute(node, "highlightedHtml", html)
             }
             replaceSource(
               file,
               node as unknown as MdastNode,
-              formatFencedCodeBlock(primaryFile.content, lang),
+              preparer.formatFencedBlock(primaryFile.content, lang),
             )
           })(),
         )
@@ -354,17 +429,13 @@ export function remarkExpandMdx(
               )
             }
             if (getStringAttribute(node, "filesJson") === undefined) {
-              const highlighted = await highlightItemFiles(item, highlightCode)
-              upsertStringAttribute(
-                node,
-                "filesJson",
-                JSON.stringify(highlighted),
-              )
+              const filesJson = await preparer.highlightItemFilesJson(item)
+              upsertStringAttribute(node, "filesJson", filesJson)
             }
             replaceSource(
               file,
               node as unknown as MdastNode,
-              renderFilesMarkdown(item),
+              preparer.renderFilesMarkdown(item),
             )
           })(),
         )
@@ -384,7 +455,7 @@ export function remarkExpandMdx(
               replaceSource(
                 file,
                 node as unknown as MdastNode,
-                formatFencedCodeBlock(cmds, "bash"),
+                preparer.formatFencedBlock(cmds, "bash"),
               )
               return
             }
@@ -407,16 +478,13 @@ export function remarkExpandMdx(
               item &&
               getStringAttribute(node, "sourceFilesJson") === undefined
             ) {
-              const highlighted = await highlightItemFiles(item, highlightCode)
-              upsertStringAttribute(
-                node,
-                "sourceFilesJson",
-                JSON.stringify(highlighted),
-              )
+              const sourceFilesJson =
+                await preparer.highlightItemFilesJson(item)
+              upsertStringAttribute(node, "sourceFilesJson", sourceFilesJson)
             }
 
             const sections: string[] = [
-              formatFencedCodeBlock(
+              preparer.formatFencedBlock(
                 formatRegistryAddCommand(itemName, "pnpm", {}, siteConfig),
                 "bash",
               ),
@@ -476,14 +544,18 @@ export function remarkExpandMdx(
               const cssMarkdown = cssBlocks
                 .map(
                   (block) =>
-                    `**\`${block.name}\` (global CSS)**\n\n${formatFencedCodeBlock(block.css, "css")}`,
+                    `**\`${block.name}\` (global CSS)**\n\n${preparer.formatFencedBlock(block.css, "css")}`,
                 )
                 .join("\n\n")
               sections.push("### Manual CSS", cssMarkdown)
             }
 
             if (item && item.files.length > 0) {
-              sections.push("### Manual Source", "", renderFilesMarkdown(item))
+              sections.push(
+                "### Manual Source",
+                "",
+                preparer.renderFilesMarkdown(item),
+              )
             }
 
             replaceSource(

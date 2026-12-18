@@ -3,6 +3,7 @@ import { act, StrictMode, useEffect } from "react"
 import { expect, it, vi } from "vitest"
 
 import { createTestRoot } from "../../../../../tests/setup/react-client"
+import { ComponentPreview } from "../../../src/components/component-preview"
 import {
   createMemoryPreviewChannel,
   createPreviewFrameBridge,
@@ -282,4 +283,83 @@ it("mounts AdaptiveBuilderPreviewFrame from buffered Studio config, retains it a
   expect(
     root.container.querySelector('[data-preview-session="3"]'),
   ).not.toBeNull()
+})
+
+it("renders standard vs studio ComponentPreview DOM, ARIA attributes, exact-width input, and reset controls from the resolved stage profile", async ({
+  onTestFinished,
+}) => {
+  const root = createTestRoot()
+  onTestFinished(() => {
+    root.unmount()
+  })
+
+  await root.render(
+    <ComponentPreview
+      name="menu-list-demo"
+      code="export function Demo() { return null }"
+      eager
+    />,
+  )
+
+  const standardToolbar = root.container.querySelector(
+    '[data-slot="component-preview-toolbar"]',
+  )
+  expect(standardToolbar).not.toBeNull()
+  const standardTelemetry = root.container.querySelector(
+    '[data-slot="preview-telemetry"]',
+  )
+  expect(standardTelemetry?.getAttribute("aria-live")).toBe("polite")
+  expect(standardTelemetry?.getAttribute("role")).toBeNull()
+  expect(
+    root.container.querySelector('[data-slot="preview-width-badge"]'),
+  ).not.toBeNull()
+  expect(
+    root.container.querySelector('a[aria-label="Open preview in new tab"]'),
+  ).not.toBeNull()
+  expect(
+    root.container.querySelector('input[aria-label="Preview width in pixels"]'),
+  ).toBeNull()
+  const standardReset = root.container.querySelector(
+    '[data-slot="reset-preview-button"]',
+  )
+  expect(standardReset?.getAttribute("aria-label")).toBe("Reset preview")
+  expect(standardReset?.textContent).toBe("Reset")
+  expect(
+    root.container
+      .querySelector('[data-slot="preview-resize-handle"]')
+      ?.getAttribute("aria-valuemax"),
+  ).toBe("1440")
+
+  await root.render(
+    <ComponentPreview
+      name="adaptive-builder"
+      mode="studio"
+      title="Adaptive Composer Live Preview"
+      eager
+    />,
+  )
+
+  const studioTelemetry = root.container.querySelector(
+    '[data-slot="preview-telemetry"]',
+  )
+  expect(studioTelemetry?.getAttribute("role")).toBe("status")
+  expect(studioTelemetry?.textContent).toBe("connecting…")
+  expect(
+    root.container.querySelector('[data-slot="preview-width-badge"]'),
+  ).toBeNull()
+  expect(
+    root.container.querySelector('a[aria-label="Open preview in new tab"]'),
+  ).toBeNull()
+  const widthInput = root.container.querySelector<HTMLInputElement>(
+    'input[aria-label="Preview width in pixels"]',
+  )
+  expect(widthInput?.max).toBe("1600")
+  expect(
+    root.container.querySelector('[data-slot="reset-preview-button"]'),
+  ).toBeNull()
+  expect(
+    root.container
+      .querySelector('[data-slot="preview-resize-handle"]')
+      ?.getAttribute("aria-valuemax"),
+  ).toBe("1600")
 })

@@ -2,6 +2,14 @@ import type { Breakpoint } from "@/lib/responsive-config"
 import type { EdgeDirection } from "@/lib/runtime-primitives"
 
 import { BREAKPOINTS, BREAKPOINT_MIN_WIDTH_PX } from "../../shared/breakpoints"
+import {
+  DEFAULT_PREVIEW_OVERRIDES,
+  resetPreviewOverrides,
+  type PreviewDeferredReason,
+  type PreviewOpeningMode,
+  type PreviewOverrideState,
+  type PreviewStateMessage,
+} from "./bridge"
 
 export type PreviewHeightTier = "sm" | "md" | "lg"
 
@@ -230,4 +238,364 @@ export function formatPreviewTelemetry(state: {
     return `${state.breakpoint} · ${surfaceLabel} (${state.edge})`
   }
   return `${state.breakpoint} · ${surfaceLabel}`
+}
+
+export type PreviewStageMode = "standard" | "studio"
+
+export type PreviewResetPolicy = "remount-frame" | "clear-overrides"
+
+export type PreviewTelemetryDisplay = "badge" | "status"
+
+export interface PreviewResetButtonSpec {
+  readonly visibility: "always" | "when-overridden"
+  readonly label: string
+  readonly ariaLabel: string
+}
+
+export interface PreviewStageProfile {
+  readonly mode: PreviewStageMode
+  readonly maxWidth: number
+  readonly matchFrameWidth: boolean
+  readonly resetPolicy: PreviewResetPolicy
+  readonly allowExactWidthInput: boolean
+  readonly telemetryDisplay: PreviewTelemetryDisplay
+  readonly showOpenInNewTab: boolean
+  readonly showPresetIcons: boolean
+  readonly resetButton: PreviewResetButtonSpec
+}
+
+const PREVIEW_STAGE_PROFILES: Readonly<
+  Record<PreviewStageMode, PreviewStageProfile>
+> = {
+  standard: {
+    mode: "standard",
+    maxWidth: PREVIEW_MAX_WIDTH,
+    matchFrameWidth: false,
+    resetPolicy: "remount-frame",
+    allowExactWidthInput: false,
+    telemetryDisplay: "badge",
+    showOpenInNewTab: true,
+    showPresetIcons: true,
+    resetButton: {
+      visibility: "always",
+      label: "Reset",
+      ariaLabel: "Reset preview",
+    },
+  },
+  studio: {
+    mode: "studio",
+    maxWidth: STUDIO_MAX_WIDTH,
+    matchFrameWidth: true,
+    resetPolicy: "clear-overrides",
+    allowExactWidthInput: true,
+    telemetryDisplay: "status",
+    showOpenInNewTab: false,
+    showPresetIcons: false,
+    resetButton: {
+      visibility: "when-overridden",
+      label: "Clear overrides",
+      ariaLabel: "Clear overrides",
+    },
+  },
+}
+
+export function resolvePreviewStageProfile(
+  mode: PreviewStageMode = "standard",
+): PreviewStageProfile {
+  return PREVIEW_STAGE_PROFILES[mode]
+}
+
+function formatOpeningModeMessage(mode: PreviewOpeningMode): string {
+  switch (mode) {
+    case "staged":
+      return "Apply required now. Next opening saves immediately."
+    case "immediate":
+      return "Changes save immediately. Next opening requires Apply."
+    default: {
+      const _exhaustive: never = mode
+      return _exhaustive
+    }
+  }
+}
+
+function formatDeferredSurfaceMessage(reason: PreviewDeferredReason): string {
+  switch (reason) {
+    case "composition":
+      return "Finish composing text to change the Surface."
+    case "popup":
+      return "Close the nested popup to change the Surface."
+    case "gesture":
+      return "Release the pointer to change the Surface."
+    case "embed":
+      return "The Surface will change when the embedded content closes."
+    default: {
+      const _exhaustive: never = reason
+      return _exhaustive
+    }
+  }
+}
+
+export type PreviewTelemetryReadout =
+  | {
+      readonly kind: "badge"
+      readonly text: string
+      readonly widthLabel: string
+    }
+  | {
+      readonly kind: "status"
+      readonly headline: string
+      readonly openingModeNote: string | null
+      readonly deferredNote: string | null
+    }
+
+export function formatPreviewTelemetryReadout({
+  profile,
+  telemetry,
+  previewReady,
+  requestedWidth = null,
+}: {
+  readonly profile: PreviewStageProfile
+  readonly telemetry: PreviewStateMessage | null
+  readonly previewReady: boolean
+  readonly requestedWidth?: number | null | undefined
+}): PreviewTelemetryReadout {
+  const telemetryText = telemetry
+    ? formatPreviewTelemetry(telemetry)
+    : previewReady
+      ? "ready"
+      : "connecting…"
+
+  switch (profile.telemetryDisplay) {
+    case "status":
+      return {
+        kind: "status",
+        headline: telemetry
+          ? `${telemetry.width} px · ${telemetryText}`
+          : "connecting…",
+        openingModeNote: telemetry?.openingMode
+          ? formatOpeningModeMessage(telemetry.openingMode)
+          : null,
+        deferredNote: telemetry?.deferred
+          ? formatDeferredSurfaceMessage(telemetry.deferred)
+          : null,
+      }
+    case "badge":
+      return {
+        kind: "badge",
+        text: telemetryText,
+        widthLabel:
+          requestedWidth !== null
+            ? `${requestedWidth}px`
+            : telemetry
+              ? `${telemetry.width}px`
+              : "Auto",
+      }
+    default: {
+      const _exhaustive: never = profile.telemetryDisplay
+      return _exhaustive
+    }
+  }
+}
+
+export interface PreviewViewportSelection {
+  readonly selectedPreset: PreviewBreakpointPresetId
+  readonly customWidth: number | null
+}
+
+export const INITIAL_PREVIEW_VIEWPORT: PreviewViewportSelection = {
+  selectedPreset: "auto",
+  customWidth: null,
+}
+
+export interface PreviewViewportMetrics {
+  readonly requestedWidth: number | null
+  readonly scaleMetrics: PreviewScaleMetrics
+  readonly effectiveWidthPx: number
+  readonly activeBreakpoint: Breakpoint
+  readonly activePreset: PreviewBreakpointPresetId | "custom"
+  readonly frameBoxWidth: string
+}
+
+export function resolvePreviewViewportMetrics({
+  selection,
+  availableWidth,
+  tierHeight,
+  telemetry,
+}: {
+  readonly selection: PreviewViewportSelection
+  readonly availableWidth: number
+  readonly tierHeight: number
+  readonly telemetry: Pick<PreviewStateMessage, "breakpoint"> | null
+}): PreviewViewportMetrics {
+  const presetEntry = PREVIEW_BREAKPOINT_PRESETS.find(
+    (item) => item.id === selection.selectedPreset,
+  )
+  const requestedWidth =
+    selection.customWidth !== null
+      ? selection.customWidth
+      : (presetEntry?.width ?? null)
+
+  const scaleMetrics = computePreviewScale({
+    requestedWidth,
+    availableWidth,
+    requestedHeight: tierHeight,
+  })
+
+  const effectiveWidthPx =
+    requestedWidth ?? (availableWidth > 0 ? availableWidth : 768)
+  const activeBreakpoint =
+    telemetry?.breakpoint ?? resolveBreakpointFromWidth(effectiveWidthPx)
+  const activePreset: PreviewBreakpointPresetId | "custom" =
+    selection.customWidth !== null ? "custom" : selection.selectedPreset
+  const frameBoxWidth =
+    requestedWidth === null || scaleMetrics.isScaled
+      ? "100%"
+      : `${requestedWidth}px`
+
+  return {
+    requestedWidth,
+    scaleMetrics,
+    effectiveWidthPx,
+    activeBreakpoint,
+    activePreset,
+    frameBoxWidth,
+  }
+}
+
+export function selectPreviewPreset(
+  presetId: PreviewBreakpointPresetId,
+): PreviewViewportSelection {
+  return {
+    selectedPreset: presetId,
+    customWidth: null,
+  }
+}
+
+export function setExactPreviewWidth(
+  state: PreviewViewportSelection,
+  width: number,
+  profile: PreviewStageProfile,
+): PreviewViewportSelection {
+  if (!profile.allowExactWidthInput || !Number.isFinite(width)) {
+    return state
+  }
+  return {
+    ...state,
+    customWidth: clampPreviewWidth(width, profile.maxWidth),
+  }
+}
+
+export interface PreviewDragSession {
+  readonly pointerX: number
+  readonly startWidth: number
+  readonly isCentered: boolean
+}
+
+export function beginPreviewDragSession({
+  pointerX,
+  requestedWidth,
+  availableWidth,
+  profile,
+}: {
+  readonly pointerX: number
+  readonly requestedWidth: number | null
+  readonly availableWidth: number
+  readonly profile: PreviewStageProfile
+}): PreviewDragSession {
+  const startWidth =
+    requestedWidth ?? clampPreviewWidth(availableWidth || 768, profile.maxWidth)
+  return {
+    pointerX,
+    startWidth,
+    isCentered: startWidth <= (availableWidth || startWidth),
+  }
+}
+
+export function applyPreviewDragDelta(
+  state: PreviewViewportSelection,
+  session: PreviewDragSession,
+  {
+    pointerX,
+    altKey = false,
+    profile,
+  }: {
+    readonly pointerX: number
+    readonly altKey?: boolean | undefined
+    readonly profile: PreviewStageProfile
+  },
+): PreviewViewportSelection {
+  const deltaX = pointerX - session.pointerX
+  const deltaWidth = session.isCentered ? deltaX * 2 : deltaX
+  const nextWidth = snapPreviewWidth(session.startWidth + deltaWidth, {
+    snap: !altKey,
+    maxWidth: profile.maxWidth,
+  })
+  return {
+    ...state,
+    customWidth: nextWidth,
+  }
+}
+
+export function applyPreviewResizeKey(
+  state: PreviewViewportSelection,
+  {
+    key,
+    shiftKey = false,
+    effectiveWidthPx,
+    profile,
+  }: {
+    readonly key: string
+    readonly shiftKey?: boolean | undefined
+    readonly effectiveWidthPx: number
+    readonly profile: PreviewStageProfile
+  },
+): PreviewViewportSelection | null {
+  let nextWidth: number | null = null
+  if (key === "ArrowLeft" || key === "ArrowDown") {
+    nextWidth = stepPreviewWidth(
+      effectiveWidthPx,
+      -1,
+      shiftKey,
+      profile.maxWidth,
+    )
+  } else if (key === "ArrowRight" || key === "ArrowUp") {
+    nextWidth = stepPreviewWidth(
+      effectiveWidthPx,
+      1,
+      shiftKey,
+      profile.maxWidth,
+    )
+  } else if (key === "Home") {
+    nextWidth = PREVIEW_MIN_WIDTH
+  } else if (key === "End") {
+    nextWidth = profile.maxWidth
+  }
+
+  if (nextWidth === null) {
+    return null
+  }
+
+  return {
+    ...state,
+    customWidth: nextWidth,
+  }
+}
+
+export function applyPreviewOverrideReset(
+  overrides: PreviewOverrideState,
+  profile: PreviewStageProfile,
+): PreviewOverrideState {
+  switch (profile.resetPolicy) {
+    case "remount-frame":
+      return resetPreviewOverrides(overrides)
+    case "clear-overrides":
+      return {
+        ...DEFAULT_PREVIEW_OVERRIDES,
+        resetNonce: overrides.resetNonce,
+      }
+    default: {
+      const _exhaustive: never = profile.resetPolicy
+      return _exhaustive
+    }
+  }
 }
