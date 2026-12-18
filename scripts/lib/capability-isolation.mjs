@@ -509,6 +509,7 @@ export const TIER1_CAPABILITY_ISOLATION_RULES = {
       "dom-utils",
       "dropdown-menu",
       "overflow-measurement",
+      "react-utils",
       "runtime-primitives",
     ],
     forbiddenTransitivePackages: [

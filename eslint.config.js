@@ -168,26 +168,32 @@ export default defineConfig(
     },
   },
   {
-    // `Navbar` structural parts preserve safe-area padding expressions,
-    // `forced-colors` system active-link highlights, and orientation-scoped
-    // transition lists (ADR-0012).
+    // `Navbar` structural parts preserve separator collapse transitions (ADR-0012).
     files: ["registry/shadcn/ui/navigation/navbar/navbar-parts.tsx"],
+    rules: {
+      "shadcn/no-arbitrary-values": [
+        "error",
+        {
+          allow: ["layout", "transition-[width,opacity,visibility,margin]"],
+        },
+      ],
+    },
+  },
+  {
+    // `Navbar` navigation parts preserve `forced-colors` system active-link
+    // highlights and indicator/item transition lists (ADR-0012).
+    files: ["registry/shadcn/ui/navigation/navbar/navbar-nav.tsx"],
     rules: {
       "shadcn/no-arbitrary-values": [
         "error",
         {
           allow: [
             "layout",
-            "p*-[*var(--navbar-safe-area-*)*]",
             "bg-[Highlight]",
             "border-[Highlight]",
             "text-[HighlightText]",
             "transition-[transform,width,height,opacity]",
-            "transition-[max-width,border-radius,height,transform]",
-            "transition-[width,max-height,border-radius,transform]",
-            "transition-[max-width,opacity,visibility,padding,margin]",
             "transition-[max-width,opacity,visibility]",
-            "transition-[width,opacity,visibility,margin]",
           ],
         },
       ],

@@ -9,12 +9,12 @@ import {
   GridCell,
 } from "@/components/ui/shadcn-extended/grid"
 import {
-  filterMarksForFinish,
   GRID_INTERSECTIONS_FINISHES,
   GridIntersections,
 } from "@/components/ui/shadcn-extended/grid-intersections"
 import {
   computeGridIntersections,
+  filterMarksForFinish,
   resolveReservedIntersections,
   type GridGeometryInput,
 } from "@/components/ui/shadcn-extended/grid-intersections-geometry"
@@ -111,6 +111,7 @@ describe("GridIntersections SSR markup, decoration seam, and 28-guide stability"
       "extend",
       "crop",
     ])
+    expect(Object.isFrozen(GRID_INTERSECTIONS_FINISHES)).toBe(true)
 
     const cells = Array.from({ length: 100 }, (_, i) => (
       <GridCell key={i} colSpan={2}>

@@ -11,6 +11,7 @@ import {
   useNavigationMenuOverflow,
 } from "@/components/ui/shadcn-extended/navigation-menu-overflow-list"
 import { mountOverflow } from "../../setup/overflow-mount"
+import { renderHook } from "../../setup/react-client"
 
 const names = ["Home", "Projects", "Docs", "Pricing"]
 
@@ -123,4 +124,76 @@ it("NavigationMenu overflow measurement keeps adaptive configuration and subscri
         ?.getAttribute("aria-haspopup"),
     ).toBe(width === 240 ? undefined : "dialog")
   }
+})
+
+it("renders cleanly via renderToString when window is undefined with zero SSR warnings", async () => {
+  const errors = vi.spyOn(console, "error").mockImplementation(() => {})
+  const warnings = vi.spyOn(console, "warn").mockImplementation(() => {})
+  vi.stubGlobal("window", undefined)
+  vi.stubGlobal("document", undefined)
+  vi.resetModules()
+  try {
+    const [
+      { createElement },
+      { renderToString },
+      { NavigationMenu },
+      { NavLink, NavSection },
+      {
+        NavigationMenuOverflowList: SsrNavigationMenuOverflowList,
+        useNavigationMenuOverflow: useSsrNavigationMenuOverflow,
+      },
+    ] = await Promise.all([
+      import("react"),
+      import("react-dom/server"),
+      import("@/components/ui/navigation-menu"),
+      import("@/components/ui/shadcn-extended/nav-entries"),
+      import("@/components/ui/shadcn-extended/navigation-menu-overflow-list"),
+    ])
+    function SsrHeader() {
+      const navigation = useSsrNavigationMenuOverflow()
+      return createElement(
+        NavigationMenu,
+        navigation.root,
+        createElement(
+          SsrNavigationMenuOverflowList,
+          navigation.list,
+          createElement(NavLink, { href: "/" }, "Home"),
+          createElement(
+            NavSection,
+            { value: "docs", title: "Docs" },
+            createElement(NavLink, { href: "/docs" }, "Overview"),
+          ),
+        ),
+      )
+    }
+    const html = renderToString(createElement(SsrHeader))
+    expect(html).toContain("Home")
+    expect(html).toContain("Docs")
+    expect(errors).not.toHaveBeenCalled()
+    expect(warnings).not.toHaveBeenCalled()
+  } finally {
+    vi.unstubAllGlobals()
+    vi.resetModules()
+    errors.mockRestore()
+    warnings.mockRestore()
+  }
+})
+
+it("keeps useNavigationMenuOverflow session, handoff, native, and drawer referentially stable across unrelated parent re-renders", () => {
+  const hook = renderHook(
+    ({ tick }: { tick: number }) => {
+      void tick
+      return useNavigationMenuOverflow()
+    },
+    { tick: 0 },
+  )
+  const first = hook.current
+  hook.rerender({ tick: 1 })
+  const second = hook.current
+  expect(second.list.session).toBe(first.list.session)
+  expect(second.list.session.handoff).toBe(first.list.session.handoff)
+  expect(second.list.session.native).toBe(first.list.session.native)
+  expect(second.list.session.sub).toBe(first.list.session.sub)
+  expect(second.drawer).toBe(first.drawer)
+  expect(second.drawer.focus).toBe(first.drawer.focus)
 })

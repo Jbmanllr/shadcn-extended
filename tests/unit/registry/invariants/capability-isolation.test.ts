@@ -151,6 +151,7 @@ describe(
         "dom-utils",
         "dropdown-menu",
         "overflow-measurement",
+        "react-utils",
         "runtime-primitives",
       ])
       for (const dependency of [

@@ -3,7 +3,7 @@
   "type": "registry:ui",
   "title": "Nav List",
   "description": "Overlay-agnostic polymorphic navigation list supporting accordion, multi-level drilldown, and nested Base UI Drawer modes inside Drawer, Sheet, Dialog, or inline sidebars while sharing <NavSection> and <NavLink> with desktop stock <NavigationMenu>.",
-  "dependencies": ["cn"],
+  "dependencies": ["@base-ui/react", "cn"],
   "registryDependencies": [
     "accordion",
     "button",

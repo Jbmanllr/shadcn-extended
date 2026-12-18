@@ -5,8 +5,6 @@ import {
   cloneElement,
   isValidElement,
   useCallback,
-  useEffectEvent,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -29,6 +27,10 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { useBarRetractionLock } from "@/lib/bar-retraction-lock-context"
 import { isNavLinkActivation } from "@/lib/dom-utils"
+import {
+  createCancelableChangeDetails,
+  useIsomorphicLayoutEffect,
+} from "@/lib/react-utils"
 import { warnDevOnce } from "@/lib/runtime-primitives"
 import {
   createOverflowMeasurement,
@@ -586,9 +588,12 @@ function useTransitionSync({
   panelKey,
   preview,
 }: TransitionSyncOptions) {
-  const run = useEffectEvent(sync)
-  useLayoutEffect(() => {
-    run()
+  const syncRef = useRef(sync)
+  useIsomorphicLayoutEffect(() => {
+    syncRef.current = sync
+  })
+  useIsomorphicLayoutEffect(() => {
+    syncRef.current()
   }, [layout, target, open, mounted, following, rowKey, panelKey, preview])
 }
 
@@ -644,28 +649,14 @@ function useOverflowSession({
           return
         }
         if (!standaloneOpen) return
-        let canceled = false
-        let propagationAllowed = false
-        const details: MenuChangeDetails = {
+        const details: MenuChangeDetails = createCancelableChangeDetails({
           reason: "imperative-action",
           event: new Event("change"),
-          cancel() {
-            canceled = true
-          },
-          allowPropagation() {
-            propagationAllowed = true
-          },
           preventUnmountOnClose() {},
-          get isCanceled() {
-            return canceled
-          },
-          get isPropagationAllowed() {
-            return propagationAllowed
-          },
           trigger: undefined,
-        }
+        })
         onOpenChange?.(false, details)
-        if (!canceled && controlled === undefined) setOpen(false)
+        if (!details.isCanceled && controlled === undefined) setOpen(false)
       }
 
   // Keep the same Retraction Lock while waiting for one host to close and
@@ -823,7 +814,7 @@ function useMeasurement<T extends HTMLElement>(
   const measurement = useRef<ReturnType<
     typeof createOverflowMeasurement
   > | null>(null)
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     // Inherit the live row gap when attaching the sensor. WebKit does
     // not track gap changes through a var() fallback of "inherit".
     const container = probes.current!
@@ -838,7 +829,7 @@ function useMeasurement<T extends HTMLElement>(
     measurement.current = current
     return () => current.disconnect()
   }, [])
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const [gapProbe, trigger, ...boxes] = Array.from(probes.current!.children)
     keys.current = entries.map(placementKey)
     measurement.current!.update({
@@ -870,7 +861,7 @@ export function useOverflowList<T extends HTMLElement>({
 }: ListOptions) {
   const warnings = useRef(new Set<string>())
   const unsupported = parsed.includes(null)
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     if (unsupported)
       warnDevOnce(
         warnings.current,
