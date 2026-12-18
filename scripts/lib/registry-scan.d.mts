@@ -18,7 +18,6 @@ export declare const REGISTRY_CORE_DIR: string
 export declare const REGISTRY_SHADCN_DIR: string
 export declare const ROOT_REGISTRY_PATH: string
 export declare const SHADCN_REGISTRY_SCHEMA: string
-export declare const SHADCN_REGISTRY_ITEM_SCHEMA: string
 export declare const ALLOWED_REACT_PACKAGES: readonly string[]
 export declare const INTERNAL_UI_ITEMS: ReadonlySet<string>
 export declare const VALID_SHADCN_TARGET_ALIASES: ReadonlySet<string>
@@ -179,11 +178,6 @@ export interface LoadedBuiltRegistryDirectory<
 }
 
 export declare function isShadcnRegistrySchema(parsed: unknown): boolean
-
-export declare function isBuiltRegistryItemObject(
-  parsed: unknown,
-  options?: { readonly requireSchema?: boolean | undefined },
-): boolean
 
 export declare function loadBuiltRegistryDirectory<
   T extends RegistryItemLike = RegistryItemLike,

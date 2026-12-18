@@ -33,7 +33,7 @@ export const REGISTRY_SHADCN_DIR = path.join(REGISTRY_DIR, "shadcn")
 export const ROOT_REGISTRY_PATH = path.join(ROOT_DIR, "registry.json")
 export const SHADCN_REGISTRY_SCHEMA =
   "https://ui.shadcn.com/schema/registry.json"
-export const SHADCN_REGISTRY_ITEM_SCHEMA =
+const SHADCN_REGISTRY_ITEM_SCHEMA =
   "https://ui.shadcn.com/schema/registry-item.json"
 
 export const ALLOWED_REACT_PACKAGES = Object.freeze(["react", "react-dom"])
@@ -590,10 +590,7 @@ export function isShadcnRegistrySchema(parsed) {
   )
 }
 
-export function isBuiltRegistryItemObject(
-  parsed,
-  { requireSchema = false } = {},
-) {
+function isBuiltRegistryItemObject(parsed, { requireSchema = false } = {}) {
   if (
     !parsed ||
     typeof parsed !== "object" ||

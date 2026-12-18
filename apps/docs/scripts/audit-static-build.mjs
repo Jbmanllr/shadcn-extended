@@ -18,9 +18,9 @@ import {
 import { inspectHtmlDocument } from "./lib/html-document-inspector.mjs"
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url))
-export const DOCS_DIR = path.resolve(SCRIPT_DIR, "..")
-export const ROOT_DIR = path.resolve(DOCS_DIR, "..", "..")
-export const DEFAULT_CLIENT_DIR = path.join(DOCS_DIR, "build", "client")
+const DOCS_DIR = path.resolve(SCRIPT_DIR, "..")
+const ROOT_DIR = path.resolve(DOCS_DIR, "..", "..")
+const DEFAULT_CLIENT_DIR = path.join(DOCS_DIR, "build", "client")
 
 const LEGACY_GITHUB_PREFIX = "Jbmanllr/systheme/"
 const NEW_GITHUB_PREFIX = "Jbmanllr/shadcn-extended/"
