@@ -756,6 +756,7 @@ describe("verify-cli-install helpers", () => {
           "react-utils.ts",
         ]),
       )
+      expect(tp?.requiredBasenames).toContain("time-picker-model.ts")
       expect(tp?.forbiddenBasenames).toEqual(
         expect.arrayContaining([
           "tabs.tsx",
@@ -780,6 +781,9 @@ describe("verify-cli-install helpers", () => {
         "time-field.tsx",
         "temporal-picker.tsx",
       ]),
+    )
+    expect(trp?.requiredBasenames).toEqual(
+      expect.arrayContaining(["time-picker-base.tsx", "time-picker-model.ts"]),
     )
     expect(trp?.forbiddenBasenames).toEqual(
       expect.arrayContaining(["drawer.tsx", "sheet.tsx", "calendar.tsx"]),
@@ -808,6 +812,7 @@ describe("verify-cli-install helpers", () => {
           "react-utils.ts",
         ]),
       )
+      expect(dtp?.requiredBasenames).toContain("time-picker-model.ts")
       expect(dtp?.forbiddenBasenames).toEqual(
         expect.arrayContaining([
           "drawer.tsx",
@@ -858,6 +863,7 @@ describe("verify-cli-install helpers", () => {
         "time-picker-base.tsx",
       ]),
     )
+    expect(dtpMulti?.requiredBasenames).toContain("time-picker-model.ts")
     expect(dtpMulti?.forbiddenBasenames).toEqual(
       expect.arrayContaining([
         "drawer.tsx",

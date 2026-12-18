@@ -7,6 +7,11 @@
   "registryDependencies": ["Jbmanllr/shadcn-extended/time-field"],
   "files": [
     {
+      "path": "registry/shadcn/ui/pickers/time/time-picker-model.ts",
+      "type": "registry:ui",
+      "target": "@ui/shadcn-extended/time-picker-model.ts"
+    },
+    {
       "path": "registry/shadcn/ui/pickers/time/time-picker-base.tsx",
       "type": "registry:ui",
       "target": "@ui/shadcn-extended/time-picker-base.tsx"

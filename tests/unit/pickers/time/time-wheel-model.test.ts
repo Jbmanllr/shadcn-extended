@@ -2,24 +2,41 @@ import { Time } from "@internationalized/date"
 import { describe, expect, it, vi } from "vitest"
 
 import {
-  createTimeWheelModel,
+  buildTimeWheelModel,
+  compileTimeConstraint,
+  createWheelFormatters,
   isTimeAllowed,
   timeToMs,
   type TimeConstraint,
-} from "@/components/ui/shadcn-extended/time-picker-base"
+  type TimeWheelModel,
+  type WheelColumnKind,
+} from "@/components/ui/shadcn-extended/time-picker-model"
 
-function getColumn(
-  model: ReturnType<typeof createTimeWheelModel>,
-  column: "hour" | "minute" | "second" | "period",
-) {
+function buildModel({
+  value,
+  rules,
+  locale,
+  locked = false,
+}: {
+  readonly value: Time | null
+  readonly rules: TimeConstraint
+  readonly locale: string
+  readonly locked?: boolean
+}): TimeWheelModel {
+  const formatters = createWheelFormatters(rules.hourCycle, locale)
+  const compiled = compileTimeConstraint(rules)
+  return buildTimeWheelModel({ value, compiled, formatters, locked })
+}
+
+function getColumn(model: TimeWheelModel, column: WheelColumnKind) {
   const found = model.columns.find((spec) => spec.column === column)
   expect(found, `Missing column "${column}"`).toBeDefined()
   return found!
 }
 
 function isOptionDisabled(
-  model: ReturnType<typeof createTimeWheelModel>,
-  column: "hour" | "minute" | "second" | "period",
+  model: TimeWheelModel,
+  column: WheelColumnKind,
   key: string,
 ) {
   const opt = getColumn(model, column).options.find((item) => item.key === key)
@@ -27,9 +44,9 @@ function isOptionDisabled(
   return opt!.disabled
 }
 
-describe("createTimeWheelModel pure Wall Time constraint engine", () => {
+describe("time-picker-model pure Wall Time constraint engine", () => {
   it("handles step-anchored granularity=second when minValue has non-zero seconds across hours and overnight windows", () => {
-    const model = createTimeWheelModel({
+    const model = buildModel({
       value: new Time(9, 15, 30),
       locale: "en-GB",
       rules: {
@@ -62,7 +79,7 @@ describe("createTimeWheelModel pure Wall Time constraint engine", () => {
 
     // Overnight window with non-divisor minuteStep=7 and non-zero anchor second:
     // 23:55:30 + 7m = 00:02:30, + 14m = 00:09:30, + 21m = 00:16:30.
-    const overnight = createTimeWheelModel({
+    const overnight = buildModel({
       value: null,
       locale: "en-GB",
       rules: {
@@ -102,7 +119,7 @@ describe("createTimeWheelModel pure Wall Time constraint engine", () => {
     expect(isTimeAllowed(new Time(10, 45), rules)).toBe(true)
     expect(isTimeAllowed(new Time(11, 15), rules)).toBe(false)
 
-    const model = createTimeWheelModel({ value: null, locale: "en-GB", rules })
+    const model = buildModel({ value: null, locale: "en-GB", rules })
     expect(model.fallbackTime).toEqual(new Time(10, 15))
     expect(isOptionDisabled(model, "hour", "9")).toBe(true)
     expect(isOptionDisabled(model, "hour", "10")).toBe(false)
@@ -114,7 +131,7 @@ describe("createTimeWheelModel pure Wall Time constraint engine", () => {
     const unavailable = vi.fn(
       (time: Time) => time.hour === 10 && time.minute === 30,
     )
-    const model = createTimeWheelModel({
+    const model = buildModel({
       value: null,
       locale: "en-GB",
       rules: {
@@ -137,7 +154,7 @@ describe("createTimeWheelModel pure Wall Time constraint engine", () => {
     )
 
     // Exact tie: target 10:30 (unavailable), both 10:15 and 10:45 are 15m away -> earlier (10:15) wins.
-    const tieModel = createTimeWheelModel({
+    const tieModel = buildModel({
       value: new Time(11, 30),
       locale: "en-GB",
       rules: {
@@ -154,7 +171,7 @@ describe("createTimeWheelModel pure Wall Time constraint engine", () => {
 
   it("prunes out-of-window hours before invoking isTimeUnavailable under granularity=second", () => {
     const unavailable = vi.fn((_time: Time) => false)
-    const model = createTimeWheelModel({
+    const model = buildModel({
       value: new Time(15, 0, 0),
       locale: "en-GB",
       rules: {
@@ -180,9 +197,43 @@ describe("createTimeWheelModel pure Wall Time constraint engine", () => {
     expect(unavailable.mock.calls.length).toBeLessThan(200)
   })
 
+  it("reuses one compiled constraint across locales, hour cycles, and value transitions", () => {
+    const compiled = compileTimeConstraint({
+      granularity: "minute",
+      minValue: new Time(9, 0),
+      maxValue: new Time(17, 0),
+      minuteStep: 30,
+    })
+    const formatters12 = createWheelFormatters(12, "en-US")
+    const formatters24 = createWheelFormatters(24, "en-GB")
+
+    const amModel = buildTimeWheelModel({
+      value: new Time(9, 30),
+      compiled,
+      formatters: formatters12,
+    })
+    expect(amModel.columns.map((c) => c.column)).toEqual([
+      "hour",
+      "minute",
+      "period",
+    ])
+    const pmPick = amModel.resolvePick("period", "pm")
+    expect(pmPick).toEqual(new Time(17, 0))
+
+    const model24 = buildTimeWheelModel({
+      value: pmPick,
+      compiled,
+      formatters: formatters24,
+    })
+    expect(model24.columns.map((c) => c.column)).toEqual(["hour", "minute"])
+    expect(getColumn(model24, "hour").selectedKey).toBe("17")
+    expect(getColumn(model24, "minute").selectedKey).toBe("0")
+    expect(isOptionDisabled(model24, "minute", "30")).toBe(true)
+  })
+
   it("handles hour granularity with stepped overnight windows, locale meridiem ordering, and empty intervals", () => {
     // Overnight 22:30..01:00 with minuteStep=45 and granularity="hour": only 00:00 is allowed (90m elapsed).
-    const hourStepped = createTimeWheelModel({
+    const hourStepped = buildModel({
       value: null,
       locale: "en-GB",
       rules: {
@@ -199,7 +250,7 @@ describe("createTimeWheelModel pure Wall Time constraint engine", () => {
     expect(isOptionDisabled(hourStepped, "hour", "1")).toBe(true)
 
     // Locale period ordering: ko-KR puts period before hour; en-US puts period last.
-    const ko = createTimeWheelModel({
+    const ko = buildModel({
       value: new Time(9, 30),
       locale: "ko-KR",
       rules: { hourCycle: 12 },
@@ -209,7 +260,7 @@ describe("createTimeWheelModel pure Wall Time constraint engine", () => {
       "hour",
       "minute",
     ])
-    const us = createTimeWheelModel({
+    const us = buildModel({
       value: new Time(9, 30),
       locale: "en-US",
       rules: { hourCycle: 12 },
@@ -222,7 +273,7 @@ describe("createTimeWheelModel pure Wall Time constraint engine", () => {
 
     // Empty allowedIntervals disables all options with zero isTimeUnavailable calls.
     const spy = vi.fn((_time: Time) => false)
-    const empty = createTimeWheelModel({
+    const empty = buildModel({
       value: null,
       locale: "en-GB",
       rules: {
