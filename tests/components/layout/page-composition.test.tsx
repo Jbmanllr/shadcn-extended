@@ -25,7 +25,7 @@ import {
 } from "../../../scripts/quality/limits"
 import { runAxe } from "../../setup/axe"
 import { nextFrames, resetEmulation } from "../../setup/browser-helpers"
-import { createLayoutRuntimeCounter } from "../../setup/layout-runtime-counter"
+import { createLayoutRuntimeCounter } from "../../setup/layout/runtime-counter"
 
 afterEach(async () => {
   document.documentElement.classList.remove("dark")

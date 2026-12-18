@@ -34,7 +34,7 @@ Four picker suites share current-month day lookup. A caller with multiple mounte
 
 ## YAML syntax · 2026-12-15
 
-The [pnpm checks](../../scripts/check-registry-invariants.mjs), [workflow checks](../../tests/unit/registry/tooling/ci-and-pre-push.test.ts) and [component document checks](../../tests/unit/registry/docs/registry-docs-helpers.ts) use the same YAML dependency. The lockfile already included this version. Declaring it directly makes the root tools independent of other packages’ dependency choices.
+The [pnpm checks](../../scripts/check-registry-invariants.mjs), [workflow checks](../../tests/unit/registry/tooling/ci-workflows.test.ts) and [component document checks](../../tests/unit/registry/docs/registry-docs-helpers.ts) use the same YAML dependency. The lockfile already included this version. Declaring it directly makes the root tools independent of other packages’ dependency choices.
 
 Use mappings for workspace members and resolved package keys. Only the packages and snapshots sections describe lockfile resolutions. Workflow conditions need the syntax tree to distinguish an actual condition from a command or environment value and to report its location. The MDX check needs decoded values and retains its own editorial rules. A shared document schema would conflate those three different contracts.
 

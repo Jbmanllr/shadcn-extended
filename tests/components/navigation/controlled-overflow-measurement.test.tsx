@@ -1,7 +1,7 @@
 import { expect, it } from "vitest"
 
-import { checkOverflow } from "../../setup/overflow-budget"
-import { trackOverflowReads } from "../../setup/overflow-reads"
+import { checkOverflow } from "../../setup/overflow/budget"
+import { trackOverflowReads } from "../../setup/overflow/reads"
 
 it("controlled overflow measurement", () => {
   const box = document.createElement("div")

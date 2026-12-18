@@ -40,7 +40,7 @@ import {
   captureCornerPaint,
   readCdpLayoutCount,
 } from "../../setup/layout/paint"
-import { createLayoutRuntimeCounter } from "../../setup/layout-runtime-counter"
+import { createLayoutRuntimeCounter } from "../../setup/layout/runtime-counter"
 
 const { createScratchContainer, hydrate } = setupPageEdgeTests()
 

@@ -31,12 +31,12 @@ import {
   tapOverflowTrigger,
   withHydratedRoot,
 } from "../../setup/browser-helpers"
-import { checkOverflow } from "../../setup/overflow-budget"
+import { checkOverflow } from "../../setup/overflow/budget"
 import {
   overflowProbes,
   trackOverflowReads,
   unmeasured,
-} from "../../setup/overflow-reads"
+} from "../../setup/overflow/reads"
 
 afterEach(() => {
   vi.restoreAllMocks()
