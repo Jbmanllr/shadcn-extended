@@ -1036,9 +1036,25 @@ export function useBarRuntime({
   const tier = useCompiledBreakpointValue(compiledTable, { breakpointConfig })
   const isWindowContainer = isWindowScrollContainer(container)
   const isCustomScrollContainer = !isWindowContainer
+  const resolvedSafeArea = resolveBarSafeArea(
+    safeAreaProp,
+    isWindowContainer,
+    parentOffsets,
+  )
   const safeArea = useMemo(
-    () => resolveBarSafeArea(safeAreaProp, isWindowContainer, parentOffsets),
-    [isWindowContainer, parentOffsets, safeAreaProp],
+    () =>
+      Object.freeze({
+        top: resolvedSafeArea.top,
+        bottom: resolvedSafeArea.bottom,
+        left: resolvedSafeArea.left,
+        right: resolvedSafeArea.right,
+      }),
+    [
+      resolvedSafeArea.top,
+      resolvedSafeArea.bottom,
+      resolvedSafeArea.left,
+      resolvedSafeArea.right,
+    ],
   )
 
   const [baseLockController] = useState(() =>

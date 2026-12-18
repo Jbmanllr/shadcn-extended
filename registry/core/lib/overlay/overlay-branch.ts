@@ -39,6 +39,8 @@ function createBranchHost(setState: Dispatch<SetStateAction<BranchHostState>>) {
   let total = 0
   let destinations = 0
   let pending = 0
+  let lastMissing = INITIAL_BRANCH_HOST_STATE.missing
+  let lastPending = INITIAL_BRANCH_HOST_STATE.pending
   let mounted = false
   let listener: (() => void) | null = null
   let resumeScheduled = false
@@ -61,14 +63,15 @@ function createBranchHost(setState: Dispatch<SetStateAction<BranchHostState>>) {
   function syncState(): void {
     const nextMissing = total > 0 && destinations === 0
     const nextPending = pending > 0
-    setState((prev) =>
-      prev.missing === nextMissing && prev.pending === nextPending
-        ? prev
-        : {
-            missing: nextMissing,
-            pending: nextPending,
-          },
-    )
+    if (nextMissing === lastMissing && nextPending === lastPending) {
+      return
+    }
+    lastMissing = nextMissing
+    lastPending = nextPending
+    setState({
+      missing: nextMissing,
+      pending: nextPending,
+    })
   }
 
   function register(hasDestination: boolean): () => void {
@@ -234,6 +237,41 @@ function resolve(
   return typeof target === "boolean" ? null : (target ?? null)
 }
 
+type HeldBranchIdentity = {
+  readonly tier: string | null
+  readonly pointer: "fine" | "coarse" | undefined
+  readonly hostGeneration: number
+}
+
+function createRetainedBranchSlot() {
+  let owner: HeldBranchIdentity | null = null
+  let node: ReactNode = null
+
+  function matches(identity: HeldBranchIdentity): boolean {
+    return (
+      owner !== null &&
+      owner.tier === identity.tier &&
+      owner.pointer === identity.pointer &&
+      owner.hostGeneration === identity.hostGeneration
+    )
+  }
+
+  return {
+    read(identity: HeldBranchIdentity): ReactNode {
+      return matches(identity) ? node : null
+    },
+    write(identity: HeldBranchIdentity, nextNode: ReactNode): void {
+      owner = identity
+      node = nextNode
+    },
+    clear(): void {
+      owner = null
+      node = null
+    },
+    matches,
+  }
+}
+
 // The controller owns the holding phase. Standalone layout switches never
 // mount this component or subscribe to overlay work.
 function OverlayBranch({
@@ -247,31 +285,37 @@ function OverlayBranch({
   pointer,
 }: BranchProps & { pointer?: "fine" | "coarse" }): ReactNode {
   const target = resolve(branches, { tier, pointer })
-  const [held, setHeld] = useState({
+  const [held, setHeld] = useState<HeldBranchIdentity>({
     tier,
     pointer,
     hostGeneration,
-    node: target,
   })
+  const [retained] = useState(createRetainedBranchSlot)
   const available = target !== null
   useIsomorphicLayoutEffect(() => register(available), [available, register])
 
   const changed = held.tier !== tier || held.pointer !== pointer
   // A consumer can remove the active prop without crossing a breakpoint.
-  // Retain its last element until the controller accepts the withdrawal.
-  const live = resolve(branches, held)
-  const current = live ?? held.node
+  // Retain its last committed element until the controller accepts the withdrawal.
+  const live = changed ? resolve(branches, held) : target
+  const current = live ?? (active ? retained.read(held) : null)
   const canSwitch =
     !withdrawing &&
     (!active || target === current || held.hostGeneration !== hostGeneration)
-  if (
-    canSwitch &&
-    (changed || held.hostGeneration !== hostGeneration || held.node !== target)
-  ) {
-    setHeld({ tier, pointer, hostGeneration, node: target })
+  if (canSwitch && (changed || held.hostGeneration !== hostGeneration)) {
+    setHeld({ tier, pointer, hostGeneration })
   }
   const pending =
     active && target !== current && held.hostGeneration === hostGeneration
+  useIsomorphicLayoutEffect(() => {
+    if (!active) {
+      retained.clear()
+    } else if (live !== null) {
+      retained.write(held, live)
+    } else if (!retained.matches(held)) {
+      retained.clear()
+    }
+  }, [active, held, live, retained])
   useIsomorphicLayoutEffect(() => {
     if (pending) return requestSwap()
   }, [pending, requestSwap])

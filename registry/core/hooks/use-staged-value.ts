@@ -140,7 +140,6 @@ export function useStagedValue<T>(
   // Keep the baseline with the edit. A new controlled reference can clear
   // an edit once, but cannot schedule another render when no edit remains.
   const [edit, setEdit] = useState<{ baseline: T; value: T } | null>(null)
-  const [boundOpen, setBoundOpen] = useState(false)
   const currentEdit = edit !== null && isEqual(edit.baseline, committed)
   if (edit !== null && !currentEdit) setEdit(null)
   const draft = currentEdit ? edit.value : committed
@@ -208,6 +207,15 @@ export function useStagedValue<T>(
     setEdit(null)
   }, [])
 
+  const discardIfDirty = useCallback(() => {
+    const latest = latestRef.current
+    if (latest.isEqual(latest.draft, latest.committed)) {
+      return
+    }
+    latest.draft = latest.committed
+    setEdit(null)
+  }, [])
+
   const reset = useCallback(
     (nextValue: T) => {
       applyCommittedValue(nextValue)
@@ -216,28 +224,78 @@ export function useStagedValue<T>(
   )
 
   const [closeBinding] = useState(() => {
-    const registrars = new Set<CloseObserverRegistrar>()
+    const seen = new Set<CloseObserverRegistrar>()
+    const committedRegistrars = new Set<CloseObserverRegistrar>()
     const active = new Map<CloseObserverRegistrar, () => void>()
+    let sawBind = false
+    let committedOpen = false
+    let observedOpen: boolean | undefined = undefined
     let onClose: () => void = noop
+    let onOpenTransition: () => void = noop
+    let disposed = false
+    let flushScheduled = false
     const notify = () => onClose()
-    return {
-      bind(registrar: CloseObserverRegistrar): void {
-        registrars.add(registrar)
-      },
-      sync(callback: () => void): void {
-        onClose = callback
-        if (registrars.size === active.size) return
-        for (const registrar of registrars) {
-          if (!active.has(registrar)) {
-            const cleanup = registrar(notify)
-            active.set(
-              registrar,
-              typeof cleanup === "function" ? cleanup : noop,
-            )
+
+    function applySync(): void {
+      flushScheduled = false
+      if (disposed) return
+      if (sawBind) {
+        committedRegistrars.clear()
+        for (const registrar of seen) {
+          committedRegistrars.add(registrar)
+        }
+        seen.clear()
+        sawBind = false
+      }
+      for (const [registrar, unsubscribe] of active) {
+        if (!committedRegistrars.has(registrar)) {
+          unsubscribe()
+          active.delete(registrar)
+        }
+      }
+      for (const registrar of committedRegistrars) {
+        if (!active.has(registrar)) {
+          const cleanup = registrar(notify)
+          active.set(registrar, typeof cleanup === "function" ? cleanup : noop)
+        }
+      }
+      if (observedOpen !== undefined) {
+        const nextOpen = observedOpen
+        observedOpen = undefined
+        if (nextOpen !== committedOpen) {
+          committedOpen = nextOpen
+          if (nextOpen) {
+            onOpenTransition()
           }
         }
+      }
+    }
+
+    return {
+      record(
+        registrar: CloseObserverRegistrar | undefined,
+        nextOpen: boolean | undefined,
+      ): void {
+        sawBind = true
+        if (registrar !== undefined) {
+          seen.add(registrar)
+        }
+        if (nextOpen !== undefined) {
+          observedOpen = nextOpen
+        }
+        if (!flushScheduled) {
+          flushScheduled = true
+          queueMicrotask(applySync)
+        }
+      },
+      sync(closeCallback: () => void, openCallback: () => void): void {
+        disposed = false
+        onClose = closeCallback
+        onOpenTransition = openCallback
+        applySync()
       },
       clear(): void {
+        disposed = true
         for (const unsubscribe of active.values()) unsubscribe()
         active.clear()
       },
@@ -247,19 +305,13 @@ export function useStagedValue<T>(
   const bindOverlay = useCallback(
     <TOverlay extends StagedValueOverlayLike>(overlay: TOverlay): TOverlay => {
       const nextOpen = overlay.root.open
-      if (typeof nextOpen === "boolean" && nextOpen !== boundOpen) {
-        setBoundOpen(nextOpen)
-        if (nextOpen && !isEqual(draft, committed)) {
-          setEdit(null)
-        }
-      }
-
       const origOnOpenChange = overlay.root.onOpenChange
       const origOnOpenChangeComplete = overlay.root.onOpenChangeComplete
 
-      if (origOnOpenChangeComplete?.observeClose) {
-        closeBinding.bind(origOnOpenChangeComplete.observeClose)
-      }
+      closeBinding.record(
+        origOnOpenChangeComplete?.observeClose,
+        typeof nextOpen === "boolean" ? nextOpen : undefined,
+      )
       const boundRoot: StagedValueOverlayRootLike = {
         ...overlay.root,
         ...(origOnOpenChange !== undefined
@@ -287,11 +339,11 @@ export function useStagedValue<T>(
         root: boundRoot,
       }
     },
-    [boundOpen, closeBinding, committed, discard, draft, isEqual],
+    [closeBinding, discard],
   )
 
   useIsomorphicLayoutEffect(() => {
-    closeBinding.sync(discard)
+    closeBinding.sync(discard, discardIfDirty)
   })
   useIsomorphicLayoutEffect(() => () => closeBinding.clear(), [closeBinding])
 

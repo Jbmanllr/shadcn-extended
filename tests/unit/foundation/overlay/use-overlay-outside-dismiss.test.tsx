@@ -1112,4 +1112,39 @@ describe("useOverlayOutsideDismiss", () => {
       iframe.remove()
     }
   })
+
+  it("skips onDismiss when onOpenChange cancels details on outside press", () => {
+    const popup = document.createElement("div")
+    const outside = document.createElement("button")
+    document.body.append(popup, outside)
+    const onOpenChange = vi.fn(
+      (_open: boolean, details: { cancel: () => void }) => {
+        details.cancel()
+      },
+    )
+    const onDismiss = vi.fn()
+
+    const root = createTestRoot()
+    try {
+      function Harness() {
+        useOverlayOutsideDismiss({
+          open: true,
+          modal: "trap-focus",
+          popupRef: { current: popup },
+          onOpenChange,
+          onDismiss,
+        })
+        return null
+      }
+
+      root.render(<Harness />)
+      dispatchPointer(outside, "pointerdown")
+      expect(onOpenChange).toHaveBeenCalledTimes(1)
+      expect(onDismiss).not.toHaveBeenCalled()
+    } finally {
+      root.unmount()
+      popup.remove()
+      outside.remove()
+    }
+  })
 })

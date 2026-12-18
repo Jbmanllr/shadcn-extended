@@ -375,33 +375,65 @@ export function useDrilldown<TView extends string = string>(
   }, [reset])
 
   const [closeBinding] = useState(() => {
-    const registrars = new Set<CloseObserverRegistrar>()
+    const seen = new Set<CloseObserverRegistrar>()
+    const committedRegistrars = new Set<CloseObserverRegistrar>()
     const active = new Map<CloseObserverRegistrar, () => void>()
+    let sawBind = false
+    let isEnabled = false
     let onClose: () => void = noop
+    let disposed = false
+    let flushScheduled = false
     const notify = () => onClose()
+
+    function applySync(): void {
+      flushScheduled = false
+      if (disposed) return
+      if (sawBind) {
+        committedRegistrars.clear()
+        for (const registrar of seen) {
+          committedRegistrars.add(registrar)
+        }
+        seen.clear()
+        sawBind = false
+      }
+      if (!isEnabled) {
+        for (const unsubscribe of active.values()) unsubscribe()
+        active.clear()
+        return
+      }
+      for (const [registrar, unsubscribe] of active) {
+        if (!committedRegistrars.has(registrar)) {
+          unsubscribe()
+          active.delete(registrar)
+        }
+      }
+      for (const registrar of committedRegistrars) {
+        if (!active.has(registrar)) {
+          const cleanup = registrar(notify)
+          active.set(registrar, typeof cleanup === "function" ? cleanup : noop)
+        }
+      }
+    }
+
     return {
-      bind(registrar: CloseObserverRegistrar): void {
-        registrars.add(registrar)
+      record(registrar: CloseObserverRegistrar | undefined): void {
+        sawBind = true
+        if (registrar !== undefined) {
+          seen.add(registrar)
+        }
+        if (!flushScheduled) {
+          flushScheduled = true
+          queueMicrotask(applySync)
+        }
       },
       sync(callback: () => void, enabled: boolean): void {
+        disposed = false
         onClose = callback
-        if (!enabled) {
-          for (const unsubscribe of active.values()) unsubscribe()
-          active.clear()
-          return
-        }
-        if (registrars.size === active.size) return
-        for (const registrar of registrars) {
-          if (!active.has(registrar)) {
-            const cleanup = registrar(notify)
-            active.set(
-              registrar,
-              typeof cleanup === "function" ? cleanup : noop,
-            )
-          }
-        }
+        isEnabled = enabled
+        applySync()
       },
       clear(): void {
+        disposed = true
         for (const unsubscribe of active.values()) unsubscribe()
         active.clear()
       },
@@ -413,9 +445,7 @@ export function useDrilldown<TView extends string = string>(
       rootProps: TProps,
     ): TProps => {
       const complete = rootProps.onOpenChangeComplete
-      if (resetOnClose && complete?.observeClose) {
-        closeBinding.bind(complete.observeClose)
-      }
+      closeBinding.record(complete?.observeClose)
       const bound: DrilldownOverlayBindableProps = {
         ...rootProps,
         onOpenChange(nextOpen, details) {
@@ -446,7 +476,7 @@ export function useDrilldown<TView extends string = string>(
       }
       return bound as TProps
     },
-    [closeBinding, requestBack, resetOnClose, resetOnOverlayClose],
+    [closeBinding, requestBack, resetOnOverlayClose],
   )
 
   useIsomorphicLayoutEffect(() => {

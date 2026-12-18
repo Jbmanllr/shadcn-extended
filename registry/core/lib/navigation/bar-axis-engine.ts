@@ -61,6 +61,11 @@ const BAR_VISIBILITY_VALUES = [
   "auto",
 ] as const
 const BAR_KEYBOARD_BEHAVIOR_VALUES = ["hide", "lift", "none"] as const
+const BAR_SCROLL_BEHAVIOR_VALUES = [
+  "pinned",
+  "retractable",
+  "minimizable",
+] as const
 
 export type BarPreset = (typeof BAR_PRESET_VALUES)[number]
 export type BarBehavior = (typeof BAR_BEHAVIOR_VALUES)[number]
@@ -77,7 +82,7 @@ export type BarVisibility = (typeof BAR_VISIBILITY_VALUES)[number]
 export type BarKeyboardBehavior = (typeof BAR_KEYBOARD_BEHAVIOR_VALUES)[number]
 export type BarLandmark = "navigation" | "banner" | "none"
 export type BarToggleableScrollBehavior =
-  "pinned" | "retractable" | "minimizable"
+  (typeof BAR_SCROLL_BEHAVIOR_VALUES)[number]
 
 export type BarSafeAreaConfig =
   boolean | Readonly<Partial<Record<EdgeDirection, boolean>>>
@@ -792,7 +797,9 @@ function resolveBreakpointAxis<TOut>(params: {
   warnUnknownAxisBreakpoints(field, input, breakpoints, allTiers)
   let current: TOut | undefined
   for (const tier of allTiers) {
-    const parsed = parseEntry(input[tier])
+    const parsed = parseEntry(
+      Object.hasOwn(input, tier) ? input[tier] : undefined,
+    )
     if (parsed !== undefined) {
       current = parsed
     }
@@ -1245,19 +1252,20 @@ function buildCompiledBarTier(params: {
     behavior = "pinned"
   }
 
+  const parsedScrollBehavior = parseAxisValue(
+    params.scrollBehaviorOverride,
+    BAR_SCROLL_BEHAVIOR_VALUES,
+  )
   let scrollBehavior: BarToggleableScrollBehavior = "pinned"
-  if (params.scrollBehaviorOverride !== undefined) {
+  if (parsedScrollBehavior !== undefined) {
     if (behavior !== "toggleable") {
       if (!params.hasAnyToggleableTier) {
         warnConfigMismatch(
           `scrollBehavior:non-toggleable:${behavior}`,
-          `Navbar ignored \`scrollBehavior="${params.scrollBehaviorOverride}"\` because \`scrollBehavior\` applies only when \`behavior="toggleable"\`.`,
+          `Navbar ignored \`scrollBehavior="${parsedScrollBehavior}"\` because \`scrollBehavior\` applies only when \`behavior="toggleable"\`.`,
         )
       }
-    } else if (
-      params.scrollBehaviorOverride === "minimizable" &&
-      edge !== "bottom"
-    ) {
+    } else if (parsedScrollBehavior === "minimizable" && edge !== "bottom") {
       if (!params.hasAnyBottomToggleableTier) {
         warnConfigMismatch(
           `scrollBehavior:minimizable:${edge}`,
@@ -1265,24 +1273,21 @@ function buildCompiledBarTier(params: {
         )
       }
     } else {
-      scrollBehavior = params.scrollBehaviorOverride
+      scrollBehavior = parsedScrollBehavior
     }
   }
 
+  const parsedKeyboardBehavior = parseAxisValue(
+    params.keyboardBehaviorOverride,
+    BAR_KEYBOARD_BEHAVIOR_VALUES,
+  )
   let keyboardBehavior: BarKeyboardBehavior = "none"
   if (edge === "bottom") {
-    keyboardBehavior =
-      parseAxisValue(
-        params.keyboardBehaviorOverride,
-        BAR_KEYBOARD_BEHAVIOR_VALUES,
-      ) ?? "hide"
-  } else if (
-    params.keyboardBehaviorOverride !== undefined &&
-    !params.hasAnyBottomTier
-  ) {
+    keyboardBehavior = parsedKeyboardBehavior ?? "hide"
+  } else if (parsedKeyboardBehavior !== undefined && !params.hasAnyBottomTier) {
     warnConfigMismatch(
-      `keyboardBehavior:non-bottom:${edge}:${params.keyboardBehaviorOverride}`,
-      `Navbar ignored \`keyboardBehavior="${params.keyboardBehaviorOverride}"\` because virtual-keyboard behavior applies only on \`edge="bottom"\` (received \`edge="${edge}"\`).`,
+      `keyboardBehavior:non-bottom:${edge}:${parsedKeyboardBehavior}`,
+      `Navbar ignored \`keyboardBehavior="${parsedKeyboardBehavior}"\` because virtual-keyboard behavior applies only on \`edge="bottom"\` (received \`edge="${edge}"\`).`,
     )
   }
 
@@ -1509,7 +1514,40 @@ export function compileBarTable(
     ),
   )
 
-  const cacheParts = [input.scrollBehavior ?? "", input.keyboardBehavior ?? ""]
+  const rawScrollBehavior: unknown = input.scrollBehavior
+  const validatedScrollBehavior = parseAxisValue(
+    rawScrollBehavior,
+    BAR_SCROLL_BEHAVIOR_VALUES,
+  )
+  if (
+    rawScrollBehavior !== undefined &&
+    validatedScrollBehavior === undefined
+  ) {
+    warnConfigMismatch(
+      `scrollBehavior:invalid:${String(rawScrollBehavior)}`,
+      `Navbar ignored unknown \`scrollBehavior="${String(rawScrollBehavior)}"\`; falling back to \`"pinned"\`.`,
+    )
+  }
+
+  const rawKeyboardBehavior: unknown = input.keyboardBehavior
+  const validatedKeyboardBehavior = parseAxisValue(
+    rawKeyboardBehavior,
+    BAR_KEYBOARD_BEHAVIOR_VALUES,
+  )
+  if (
+    rawKeyboardBehavior !== undefined &&
+    validatedKeyboardBehavior === undefined
+  ) {
+    warnConfigMismatch(
+      `keyboardBehavior:invalid:${String(rawKeyboardBehavior)}`,
+      `Navbar ignored unknown \`keyboardBehavior="${String(rawKeyboardBehavior)}"\`.`,
+    )
+  }
+
+  const cacheParts = [
+    validatedScrollBehavior ?? "",
+    validatedKeyboardBehavior ?? "",
+  ]
   let hasAnyBottomTier = false
   let hasAnyBottomToggleableTier = false
   let hasAnyLateralTier = false
@@ -1561,8 +1599,8 @@ export function compileBarTable(
       behaviorOverride: behaviorByTier.get(tier),
       flowOverride: flowByTier.get(tier),
       railModeOverride: railModeByTier.get(tier),
-      scrollBehaviorOverride: input.scrollBehavior,
-      keyboardBehaviorOverride: input.keyboardBehavior,
+      scrollBehaviorOverride: validatedScrollBehavior,
+      keyboardBehaviorOverride: validatedKeyboardBehavior,
       hasAnyBottomTier,
       hasAnyBottomToggleableTier,
       hasAnyLateralTier,

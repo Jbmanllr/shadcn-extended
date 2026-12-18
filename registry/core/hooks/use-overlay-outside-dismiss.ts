@@ -343,7 +343,9 @@ function dispatchOutsideDismiss(
     preventUnmountOnClose() {},
   })
   entry.onOpenChange?.(false, details)
-  entry.onDismiss?.(details)
+  if (!details.isCanceled) {
+    entry.onDismiss?.(details)
+  }
 }
 
 function syncDocumentStackListeners(stack: DocumentOutsideDismissStack): void {

@@ -556,7 +556,9 @@ export function flattenFacetVirtualRows<
 ): FacetVirtualModel<TItem> {
   if (isFacetItemCollection<TItem, string>(source)) {
     if (source.isGrouped) {
-      return flattenFacetVirtualRows(source.groups)
+      return source.groups.length === 0
+        ? EMPTY_GROUPED_VIRTUAL_MODEL
+        : flattenFacetVirtualRows(source.groups)
     }
     return flattenFacetVirtualRows(source.items)
   }

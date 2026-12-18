@@ -530,6 +530,20 @@ describe("flattenFacetVirtualRows", () => {
     expect(onlyEmptyGroups.leafToRow).toEqual([])
     expect(onlyEmptyGroups.isGrouped).toBe(true)
     expect(Object.isFrozen(onlyEmptyGroups)).toBe(true)
+
+    const emptyGroupedCollection = flattenFacetVirtualRows(
+      createFacetItems<FacetOption<string>>([], {
+        getValue: (item) => item.value,
+        getLabel: (item) => item.label,
+        grouped: true,
+      }),
+    )
+    expect(emptyGroupedCollection).toBe(onlyEmptyGroups)
+    expect(emptyGroupedCollection.rows).toEqual([])
+    expect(emptyGroupedCollection.leafCount).toBe(0)
+    expect(emptyGroupedCollection.leafToRow).toEqual([])
+    expect(emptyGroupedCollection.isGrouped).toBe(true)
+    expect(Object.isFrozen(emptyGroupedCollection)).toBe(true)
   })
 
   it("flattens flat arrays and flat collections with 1-to-1 O(1) leafToRow mapping", () => {
