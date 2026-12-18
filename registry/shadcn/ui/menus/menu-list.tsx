@@ -69,9 +69,10 @@ export type MenuListSubMode = "drilldown" | "nested-drawer"
 
 interface MenuOverlay {
   readonly open: boolean
-  readonly isSwapActive: boolean
-  readonly transitionGeneration: number
-  readonly swapPhase: "idle" | "withdrawing"
+  readonly session: {
+    readonly id: number
+    readonly phase: "ended" | "live" | "withdrawing"
+  }
   readonly close: () => void
   readonly root: DrilldownOverlayBindableProps
   readonly content: { readonly ref: Ref<HTMLDivElement> }
@@ -83,7 +84,6 @@ interface MenuSession {
   readonly nativeRoot: { readonly current: HTMLDivElement | null }
   readonly overlay: MenuOverlay
   readonly drilldown: UseDrilldownResult<string>
-  readonly freshSession: boolean
 }
 
 const MenuSessionContext = /*#__PURE__*/ createContext<MenuSession | null>(null)
@@ -94,39 +94,56 @@ export function useMenuListSession<TOverlay extends MenuOverlay>(
   items: ReactNode,
   subMode: MenuListSubMode = "drilldown",
 ) {
-  const drilldown = useDrilldown<string>({
-    defaultView: useId(),
-    resetOnClose: false,
-  })
-  const resetDrilldown = drilldown.reset
-  const [openGen, setOpenGen] = useState(overlay.transitionGeneration)
-  const freshSession = overlay.open && openGen !== overlay.transitionGeneration
+  const rootId = useId()
+  const rootStack = useMemo<readonly string[]>(() => [rootId], [rootId])
+  const { id: sessionId, phase: sessionPhase } = overlay.session
+  const [history, setHistory] = useState<{
+    readonly sessionId: number
+    readonly stack: readonly string[]
+    readonly reset: boolean
+  }>(() => ({ sessionId, stack: rootStack, reset: false }))
 
-  useIsomorphicLayoutEffect(() => {
-    if (!overlay.isSwapActive) {
-      resetDrilldown()
-      return
+  if (sessionPhase === "ended") {
+    if (history.stack !== rootStack || history.sessionId !== sessionId) {
+      setHistory({ sessionId, stack: rootStack, reset: true })
     }
-    if (freshSession) {
-      setOpenGen(overlay.transitionGeneration)
-      resetDrilldown()
-    }
-  }, [
-    freshSession,
-    overlay.isSwapActive,
-    overlay.transitionGeneration,
-    resetDrilldown,
-  ])
+  } else if (history.sessionId !== sessionId) {
+    setHistory({ sessionId, stack: rootStack, reset: true })
+  }
+
+  const activeStack =
+    sessionPhase !== "ended" && history.sessionId === sessionId
+      ? history.stack
+      : rootStack
+  const rawDrilldown = useDrilldown<string>({
+    defaultView: rootId,
+    stack: activeStack,
+    resetOnClose: false,
+    onStackChange(next) {
+      setHistory((prev) => ({
+        sessionId: prev.sessionId,
+        stack: next,
+        reset: false,
+      }))
+    },
+  })
+  const drilldown = useMemo<UseDrilldownResult<string>>(
+    () =>
+      !history.reset || rawDrilldown.direction === "idle"
+        ? rawDrilldown
+        : { ...rawDrilldown, direction: "idle", lastPoppedView: null },
+    [history.reset, rawDrilldown],
+  )
 
   const nativeRoot = useRef<HTMLDivElement>(null)
   const sessionValue = useMemo<MenuSession>(
-    () => ({ overlay, drilldown, nativeRoot, freshSession }),
-    [drilldown, freshSession, overlay],
+    () => ({ overlay, drilldown, nativeRoot }),
+    [drilldown, overlay],
   )
   const tree = (
     <MenuSessionContext value={sessionValue}>{items}</MenuSessionContext>
   )
-  const hasActiveSubmenu = !freshSession && drilldown.canGoBack
+  const hasActiveSubmenu = drilldown.canGoBack
   const parent = { ...overlay.content, ref: undefined }
   return {
     root:
@@ -604,9 +621,9 @@ function MenuDrilldownBody({
  */
 export function MenuList({
   sessionSource,
-  subMode = "drilldown",
+  subMode: initialSubMode = "drilldown",
   drilldown: initialDrilldown,
-  onClose,
+  onClose: initialOnClose,
   "aria-label": label,
   "aria-labelledby": labelledBy,
   className,
@@ -615,8 +632,11 @@ export function MenuList({
   ...props
 }: MenuListProps & { readonly sessionSource?: SessionSource<MenuListProps> }) {
   const retained = useRetainedSession(sessionSource)
+  const subMode = retained?.subMode ?? initialSubMode
   const drilldownProp = retained?.drilldown ?? initialDrilldown
-  const children = retained?.children ?? initialChildren
+  const onClose = retained?.onClose ?? initialOnClose
+  const children =
+    retained && "children" in retained ? retained.children : initialChildren
   const rootId = useId()
   const activeMenu = useRef<HTMLDivElement>(null)
 
@@ -1125,8 +1145,7 @@ export function MenuSub({
   const subId = idProp ?? generatedId
   const session = use(MenuSessionContext)
   const path = idProp ? session?.drilldown : undefined
-  const expanded =
-    !session?.freshSession && (path?.stack.includes(subId) ?? false)
+  const expanded = path?.stack.includes(subId) ?? false
   const open =
     openProp ?? (path ? session?.overlay.open && expanded : undefined)
   const change: MenuSubProps["onOpenChange"] = (next, details) => {
@@ -1222,9 +1241,9 @@ export function MenuSub({
       return latestOpenProp === undefined
     })
   }, [isActiveDrilldownSub, registerBackGuard])
-  const freshSession = session?.freshSession ?? false
+  const sessionOpen = session ? session.overlay.open : true
   useIsomorphicLayoutEffect(() => {
-    if (!drilldown || openProp === undefined || freshSession) return
+    if (!drilldown || openProp === undefined || !sessionOpen) return
     const index = drilldown.stack.indexOf(subId)
     if (
       openProp &&
@@ -1236,7 +1255,7 @@ export function MenuSub({
     } else if ((!openProp || disabled) && index > 0) {
       drilldown.popTo(index - 1)
     }
-  }, [disabled, drilldown, freshSession, openProp, parentId, subId])
+  }, [disabled, drilldown, openProp, parentId, sessionOpen, subId])
 
   const subContextValue = useMemo<MenuSubContextValue>(
     () => ({
@@ -1439,10 +1458,7 @@ export function MenuSubContent({
   const menuList = use(MenuListContext)
   const subCtx = use(MenuSubContext)
   const session = use(MenuSessionContext)
-  const active =
-    session &&
-    !session.freshSession &&
-    session.drilldown.currentView === subCtx?.subId
+  const active = session && session.drilldown.currentView === subCtx?.subId
   const content = active ? session.overlay.hoverCardContent : undefined
   const popupRef = content?.ref
   const nativeRef = useCallback(
@@ -1478,7 +1494,7 @@ export function MenuSubContent({
         {...props}
         {...content}
         finalFocus={
-          session?.overlay.swapPhase === "withdrawing"
+          session?.overlay.session.phase === "withdrawing"
             ? false
             : props.finalFocus
         }
@@ -1511,7 +1527,7 @@ export function MenuSubContent({
               : undefined
         }
         finalFocus={
-          session?.overlay.swapPhase === "withdrawing" ? false : undefined
+          session?.overlay.session.phase === "withdrawing" ? false : undefined
         }
       >
         <DrawerHeader className="flex-row items-center gap-2 border-b border-border/60 pb-2.5 text-start md:gap-2">

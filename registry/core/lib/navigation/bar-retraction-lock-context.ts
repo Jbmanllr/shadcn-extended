@@ -164,17 +164,20 @@ export function useBarRetractionLockContext(): BarRetractionLockContextValue | n
  * when the opening trigger is removed before dismissal.
  */
 export function useBarRetractionLock(
-  session:
+  overlay:
     | boolean
     | {
-        readonly isSwapActive: boolean
+        readonly session: {
+          readonly phase: "ended" | "live" | "withdrawing"
+        }
         readonly triggerRef: { readonly current: HTMLElement | null }
       },
   fallback?: { readonly current: HTMLElement | null },
 ): void {
-  const active = typeof session === "boolean" ? session : session.isSwapActive
+  const active =
+    typeof overlay === "boolean" ? overlay : overlay.session.phase !== "ended"
   const triggerRef =
-    typeof session === "boolean" ? undefined : session.triggerRef
+    typeof overlay === "boolean" ? undefined : overlay.triggerRef
   const context = use(BarRetractionLockContext)
   const acquire = context?.acquire
 

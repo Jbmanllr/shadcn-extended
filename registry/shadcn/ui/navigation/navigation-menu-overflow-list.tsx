@@ -301,6 +301,7 @@ export interface NavigationMenuOverflowOptions {
   readonly overlay?: OverflowListProps["overlay"]
 }
 
+const EMPTY_OVERFLOW_PATH: readonly string[] = []
 const sectionPrefix = "section:"
 function sectionKey(value: string) {
   return sectionPrefix + value
@@ -316,12 +317,58 @@ export function useNavigationMenuOverflow({
   const value = controlled === undefined ? uncontrolled : controlled
   const actionsRef =
     useRef<NonNullable<NativeRoot["actionsRef"]>["current"]>(null)
-  const [path, visit] = useState<readonly string[]>([])
-  const [active, setActive] = useState(overlay?.isSwapActive)
-  if (active !== overlay?.isSwapActive) {
-    setActive(overlay?.isSwapActive)
-    if (!overlay?.isSwapActive) visit([])
-  }
+  const overlaySession = overlay?.session
+  const [pathState, setPathState] = useState<{
+    readonly path: readonly string[]
+    readonly sessionId: number | null
+  }>(() => ({
+    path: EMPTY_OVERFLOW_PATH,
+    sessionId: overlaySession?.id ?? null,
+  }))
+  const latestSessionRef = useRef(overlaySession)
+  useLayoutEffect(() => {
+    latestSessionRef.current = overlaySession
+  })
+  const path =
+    overlaySession === undefined
+      ? pathState.path
+      : overlaySession.phase !== "ended" &&
+          pathState.sessionId === overlaySession.id
+        ? pathState.path
+        : EMPTY_OVERFLOW_PATH
+  const visit = useCallback(
+    (
+      next:
+        | readonly string[]
+        | ((previous: readonly string[]) => readonly string[]),
+    ) => {
+      setPathState((previous) => {
+        const currentSession = latestSessionRef.current
+        const currentPath =
+          currentSession === undefined
+            ? previous.path
+            : currentSession.phase !== "ended" &&
+                previous.sessionId === currentSession.id
+              ? previous.path
+              : EMPTY_OVERFLOW_PATH
+        const nextPath = typeof next === "function" ? next(currentPath) : next
+        const targetSessionId =
+          currentSession === undefined
+            ? null
+            : currentSession.phase === "ended"
+              ? currentSession.id + 1
+              : currentSession.id
+        if (
+          nextPath === previous.path &&
+          previous.sessionId === targetSessionId
+        ) {
+          return previous
+        }
+        return { path: nextPath, sessionId: targetSessionId }
+      })
+    },
+    [],
+  )
   const submenu = path.length ? sectionKey(path[0]) : null
   const [preview, setPreview] = useState(false)
   const confirmIntent = () => setPreview(false)
@@ -331,9 +378,9 @@ export function useNavigationMenuOverflow({
   const focused = useRef<Destination | null>(null)
   const arriving = useRef<Destination | null>(null)
   useLayoutEffect(() => {
-    if (overlay?.open && overlay.swapPhase === "withdrawing" && submenu)
+    if (overlay?.open && overlay.session.phase === "withdrawing" && submenu)
       arriving.current = focused.current
-  }, [overlay?.open, overlay?.swapPhase, submenu])
+  }, [overlay?.open, overlay?.session.phase, submenu])
   const region = useCallback((node: HTMLDivElement | null) => {
     if (!node || !arriving.current) return
     const destination = arriving.current
@@ -459,7 +506,7 @@ export function useNavigationMenuOverflow({
           // this section, or after the outgoing submenu lost its pointer.
           if (
             details.reason === "trigger-hover" &&
-            (overlay?.swapPhase === "withdrawing" ||
+            (overlay?.session.phase === "withdrawing" ||
               (open && path[0] === value))
           ) {
             details.cancel()

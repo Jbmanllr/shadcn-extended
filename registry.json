@@ -350,6 +350,11 @@
           "target": "@lib/overlay-branch.ts"
         },
         {
+          "path": "registry/core/lib/overlay/overlay-session.ts",
+          "type": "registry:lib",
+          "target": "@lib/overlay-session.ts"
+        },
+        {
           "path": "registry/core/hooks/use-adaptive-overlay.ts",
           "type": "registry:hook"
         }
