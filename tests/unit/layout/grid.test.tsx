@@ -33,7 +33,11 @@ import {
 } from "../../../scripts/lib/css-syntax.mjs"
 import { validateManifestCssMirrorSync } from "../../../scripts/lib/invariants/manifest-css-governance.mjs"
 import { inspectRegistrySourceFile } from "../../../scripts/lib/invariants/source-inspection.mjs"
-import { cornerMarkCeilings } from "../../../scripts/quality/limits"
+import {
+  cornerMarkLimits,
+  gridRenderLimits,
+  pageEdgeLimits,
+} from "../../../scripts/quality/limits"
 import {
   resolveTransitiveRegistryGraph,
   ROOT_DIR,
@@ -674,7 +678,9 @@ describe("Grid render, page-edge, and CornerMarks budgets (GR, PE, CM)", () => {
       const pinnedCounts = countGridMarkup(pinnedHtml, 1, totalCells)
       expect(pinnedCounts.totalGuides).toBe(expectedBoundaries)
       // GR12: zero extra guide elements after pinning the first cell
-      expect(pinnedCounts.totalGuides - fullCounts.totalGuides).toBe(0)
+      expect(pinnedCounts.totalGuides - fullCounts.totalGuides).toBe(
+        gridRenderLimits.GR12,
+      )
     }
 
     for (const pinned of [1, 100]) {
@@ -954,7 +960,7 @@ describe("Grid render, page-edge, and CornerMarks budgets (GR, PE, CM)", () => {
     const rowEvalSpy = vi.spyOn(gridGeometry, "estimateGridRowCeiling")
     try {
       const bothHtml = renderToStaticMarkup(<Grid columns={12} rows={3} />)
-      expect(rowEvalSpy).toHaveBeenCalledTimes(1)
+      expect(rowEvalSpy).toHaveBeenCalledTimes(gridRenderLimits.GR1)
       expect(countGridMarkup(bothHtml, 1, 0).totalGuides).toBe(13)
 
       rowEvalSpy.mockClear()
@@ -962,28 +968,28 @@ describe("Grid render, page-edge, and CornerMarks budgets (GR, PE, CM)", () => {
         <Grid columns={12} rows={3} guides="vertical" />,
       )
       // GR7: excluded horizontal axis skips row evaluation completely
-      expect(rowEvalSpy).toHaveBeenCalledTimes(0)
+      expect(rowEvalSpy).toHaveBeenCalledTimes(gridRenderLimits.GR7)
       const verticalCounts = countGridMarkup(verticalHtml, 1, 0)
       expect(verticalCounts.verticalGuides).toBe(11)
-      expect(verticalCounts.horizontalGuides).toBe(0)
+      expect(verticalCounts.horizontalGuides).toBe(gridRenderLimits.GR7)
 
       rowEvalSpy.mockClear()
       const horizontalHtml = renderToStaticMarkup(
         <Grid columns={12} rows={3} guides="horizontal" />,
       )
-      expect(rowEvalSpy).toHaveBeenCalledTimes(1)
+      expect(rowEvalSpy).toHaveBeenCalledTimes(gridRenderLimits.GR1)
       const horizontalCounts = countGridMarkup(horizontalHtml, 1, 0)
-      expect(horizontalCounts.verticalGuides).toBe(0)
+      expect(horizontalCounts.verticalGuides).toBe(gridRenderLimits.GR7)
       expect(horizontalCounts.horizontalGuides).toBe(2)
 
       rowEvalSpy.mockClear()
       const offHtml = renderToStaticMarkup(
         <Grid columns={12} rows={3} guides={false} />,
       )
-      expect(rowEvalSpy).toHaveBeenCalledTimes(0)
+      expect(rowEvalSpy).toHaveBeenCalledTimes(gridRenderLimits.GR7)
       const offCounts = countGridMarkup(offHtml, 1, 0)
-      expect(offCounts.totalGuides).toBe(0)
-      expect(offCounts.gutterRefs).toBe(0)
+      expect(offCounts.totalGuides).toBe(gridRenderLimits.GR7)
+      expect(offCounts.gutterRefs).toBe(gridRenderLimits.GR11)
     } finally {
       rowEvalSpy.mockRestore()
     }
@@ -1000,8 +1006,8 @@ describe("Grid render, page-edge, and CornerMarks budgets (GR, PE, CM)", () => {
       </Grid>,
     )
     const conflictCounts = countGridMarkup(conflictHtml, 1, 2)
-    expect(conflictCounts.totalGuides).toBe(2)
-    expect(conflictCounts.edgeWrappers).toBe(0)
+    expect(conflictCounts.totalGuides).toBe(2 + gridRenderLimits.GR13)
+    expect(conflictCounts.edgeWrappers).toBe(pageEdgeLimits.PE1)
 
     // Three Grids with frame/corners off vs on under ADR-0035 & page-edge budgets
     const threeWithoutCorners = renderToStaticMarkup(
@@ -1021,8 +1027,8 @@ describe("Grid render, page-edge, and CornerMarks budgets (GR, PE, CM)", () => {
       </div>,
     )
     const withoutCounts = countGridMarkup(threeWithoutCorners, 3, 6)
-    expect(withoutCounts.cornerMarks).toBe(0)
-    expect(withoutCounts.edgeWrappers).toBe(1) // outer container <div>
+    expect(withoutCounts.cornerMarks).toBe(cornerMarkLimits.CM2)
+    expect(withoutCounts.edgeWrappers).toBe(1 + pageEdgeLimits.PE1) // outer container <div>
 
     const threeWithCorners = renderToStaticMarkup(
       <div>
@@ -1045,8 +1051,10 @@ describe("Grid render, page-edge, and CornerMarks budgets (GR, PE, CM)", () => {
       </div>,
     )
     const withCounts = countGridMarkup(threeWithCorners, 3, 6)
-    expect(withCounts.cornerMarks).toBe(3)
-    expect(withCounts.edgeWrappers).toBe(1)
+    expect(withCounts.cornerMarks).toBe(
+      3 * cornerMarkLimits.CM1 + cornerMarkLimits.CM3,
+    )
+    expect(withCounts.edgeWrappers).toBe(1 + pageEdgeLimits.PE1)
 
     // All 5 CornerMarks finishes render 1 span within the raw HTML budget (CM1, CM10)
     for (const finish of CORNER_MARKS_FINISHES) {
@@ -1060,19 +1068,27 @@ describe("Grid render, page-edge, and CornerMarks budgets (GR, PE, CM)", () => {
       )
       expect(cornerMatch).not.toBeNull()
       expect(Buffer.byteLength(cornerMatch![0], "utf8")).toBeLessThanOrEqual(
-        cornerMarkCeilings.CM10,
+        cornerMarkLimits.CM10,
       )
     }
 
     // Negative controls: +1 extra element trips each counter
     const extraGuideHtml = `${renderToStaticMarkup(<Grid columns={1} />).replace("</div>", '<span aria-hidden="true" data-slot="grid-guide" data-axis="vertical" data-line="2"></span></div>')}`
-    expect(countGridMarkup(extraGuideHtml, 1, 0).totalGuides).toBe(1)
+    expect(countGridMarkup(extraGuideHtml, 1, 0).totalGuides).toBe(
+      gridRenderLimits.GR7 + 1,
+    )
     const extraGutterHtml = `${renderToStaticMarkup(<Grid columns={1} />).replace("</div>", '<span aria-hidden="true" data-grid-gutter=""></span></div>')}`
-    expect(countGridMarkup(extraGutterHtml, 1, 0).gutterRefs).toBe(1)
+    expect(countGridMarkup(extraGutterHtml, 1, 0).gutterRefs).toBe(
+      gridRenderLimits.GR11 + 1,
+    )
     const extraCornerHtml = `${renderToStaticMarkup(<Grid columns={2} cornerMarks="crosshair" />).replace("</div>", '<span aria-hidden="true" data-slot="corner-marks" data-finish="crosshair"></span></div>')}`
-    expect(countGridMarkup(extraCornerHtml, 1, 0).cornerMarks).toBe(2)
+    expect(countGridMarkup(extraCornerHtml, 1, 0).cornerMarks).toBe(
+      cornerMarkLimits.CM1 + 1,
+    )
     const extraWrapperHtml = `<div data-edge-wrapper="">${renderToStaticMarkup(<Grid columns={1} />)}</div>`
-    expect(countGridMarkup(extraWrapperHtml, 1, 0).edgeWrappers).toBe(1)
+    expect(countGridMarkup(extraWrapperHtml, 1, 0).edgeWrappers).toBe(
+      pageEdgeLimits.PE1 + 1,
+    )
   })
 
   it(
@@ -1121,9 +1137,12 @@ export function createTrees(clientControl) {
 }`,
       )
       expect(server.bytes).toBeGreaterThan(0)
-      expect(server.refs).toBe(0)
+      expect(server.refs).toBe(cornerMarkLimits.CM5)
+      expect(server.refs === 0 ? 0 : server.bytes).toBeLessThanOrEqual(
+        cornerMarkLimits.CM6,
+      )
       expect(control.bytes).toBeGreaterThan(0)
-      expect(control.refs).toBeGreaterThanOrEqual(1)
+      expect(control.refs).toBeGreaterThanOrEqual(cornerMarkLimits.CM5 + 1)
     },
   )
 

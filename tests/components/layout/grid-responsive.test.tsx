@@ -14,6 +14,7 @@ import cornerMarksManifest from "../../../registry/shadcn/ui/layout/corner-marks
 import gridManifest from "../../../registry/shadcn/ui/layout/grid/grid.manifest.json"
 import patternsManifest from "../../../registry/shadcn/styles/patterns.manifest.json"
 import { serializeManifestCssTree } from "../../../scripts/lib/css-syntax.mjs"
+import { gridRenderLimits } from "../../../scripts/quality/limits"
 import { nextFrames, resetEmulation } from "../../setup/browser-helpers"
 import { createLayoutRuntimeCounter } from "../../setup/layout-runtime-counter"
 
@@ -1107,9 +1108,9 @@ describe("Grid responsive runtime and square tracks", () => {
       })
 
       expect(counter.snapshot()).toEqual({
-        geometryReads: 0,
-        observers: 0,
-        subscriptions: 0,
+        geometryReads: gridRenderLimits.GR15,
+        observers: gridRenderLimits.GR15,
+        subscriptions: gridRenderLimits.GR15,
       })
 
       // +1 negative controls for each live runtime counter
@@ -1119,9 +1120,13 @@ describe("Grid responsive runtime and square tracks", () => {
       ro.disconnect()
       window.matchMedia("(min-width: 768px)")
       const neg = counter.snapshot()
-      expect(neg.geometryReads).toBeGreaterThanOrEqual(1)
-      expect(neg.observers).toBeGreaterThanOrEqual(1)
-      expect(neg.subscriptions).toBeGreaterThanOrEqual(1)
+      expect(neg.geometryReads).toBeGreaterThanOrEqual(
+        gridRenderLimits.GR15 + 1,
+      )
+      expect(neg.observers).toBeGreaterThanOrEqual(gridRenderLimits.GR15 + 1)
+      expect(neg.subscriptions).toBeGreaterThanOrEqual(
+        gridRenderLimits.GR15 + 1,
+      )
     } finally {
       counter.restore()
     }

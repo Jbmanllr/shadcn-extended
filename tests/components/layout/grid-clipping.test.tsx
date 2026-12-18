@@ -16,6 +16,7 @@ import cornerMarksManifest from "../../../registry/shadcn/ui/layout/corner-marks
 import gridManifest from "../../../registry/shadcn/ui/layout/grid/grid.manifest.json"
 import patternsManifest from "../../../registry/shadcn/styles/patterns.manifest.json"
 import { serializeManifestCssTree } from "../../../scripts/lib/css-syntax.mjs"
+import { gridRenderLimits } from "../../../scripts/quality/limits"
 import { nextFrames, resetEmulation } from "../../setup/browser-helpers"
 import { createLayoutRuntimeCounter } from "../../setup/layout-runtime-counter"
 
@@ -1277,9 +1278,9 @@ describe("Grid clipping & inset browser runtime", () => {
 
       // Zero client geometry reads, observers, or subscriptions across all 5 cut densities and resizes
       expect(counter.snapshot()).toEqual({
-        geometryReads: 0,
-        observers: 0,
-        subscriptions: 0,
+        geometryReads: gridRenderLimits.GR15,
+        observers: gridRenderLimits.GR15,
+        subscriptions: gridRenderLimits.GR15,
       })
 
       // +1 Negative controls prove each counter detects an extra operation
@@ -1289,9 +1290,15 @@ describe("Grid clipping & inset browser runtime", () => {
       ro.disconnect()
       window.matchMedia("(min-width: 768px)")
       const afterNeg = counter.snapshot()
-      expect(afterNeg.geometryReads).toBeGreaterThanOrEqual(1)
-      expect(afterNeg.observers).toBeGreaterThanOrEqual(1)
-      expect(afterNeg.subscriptions).toBeGreaterThanOrEqual(1)
+      expect(afterNeg.geometryReads).toBeGreaterThanOrEqual(
+        gridRenderLimits.GR15 + 1,
+      )
+      expect(afterNeg.observers).toBeGreaterThanOrEqual(
+        gridRenderLimits.GR15 + 1,
+      )
+      expect(afterNeg.subscriptions).toBeGreaterThanOrEqual(
+        gridRenderLimits.GR15 + 1,
+      )
     } finally {
       counter.restore()
     }

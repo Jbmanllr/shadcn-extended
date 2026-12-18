@@ -10,7 +10,7 @@ import { resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 
 import { inspectFloor, listGitFiles, runGit } from "./floor.ts"
-import { overflowLimits } from "./limits.ts"
+import { enforcedLimits } from "./limits.ts"
 import {
   hasPromotedEnforcedRow,
   installedRegisterHosts,
@@ -110,7 +110,7 @@ async function check() {
       adr: readFileSync(pathsAdr, "utf8"),
       root: readPackageScripts("package.json"),
       docs: readPackageScripts("apps/docs/package.json"),
-      limits: overflowLimits,
+      limits: enforcedLimits,
       hosts: installedRegisterHosts(),
     }),
   ]
