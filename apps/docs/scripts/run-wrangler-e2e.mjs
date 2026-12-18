@@ -9,13 +9,8 @@ import {
 } from "./e2e-runner.mjs"
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url))
-export const DOCS_DIR = path.resolve(SCRIPT_DIR, "..")
-export const CLIENT_INDEX_PATH = path.join(
-  DOCS_DIR,
-  "build",
-  "client",
-  "index.html",
-)
+const DOCS_DIR = path.resolve(SCRIPT_DIR, "..")
+const CLIENT_INDEX_PATH = path.join(DOCS_DIR, "build", "client", "index.html")
 
 async function main() {
   if (!fs.existsSync(CLIENT_INDEX_PATH)) {

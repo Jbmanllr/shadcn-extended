@@ -13,7 +13,7 @@ import { PLAYGROUND_CATALOG } from "../lib/catalog/playgrounds.ts"
 const BUILD_DIR = path.dirname(fileURLToPath(import.meta.url))
 const DEFAULT_DOCS_CONTENT_DIR = path.resolve(BUILD_DIR, "../../../../docs")
 
-export function getDocsPrerenderPaths(
+function getDocsPrerenderPaths(
   docsRootDir: string = DEFAULT_DOCS_CONTENT_DIR,
 ): readonly string[] {
   const getUrl = createGetUrl("/docs")

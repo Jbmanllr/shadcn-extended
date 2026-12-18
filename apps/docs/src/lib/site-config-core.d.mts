@@ -14,8 +14,6 @@ export type SiteConfigEnvInput = Readonly<Record<string, string | undefined>>
 
 export function normalizeOrigin(raw: string, label?: string): string
 
-export function isLoopbackHostname(hostname: string): boolean
-
 export function isIndexableSite(
   config: Pick<SiteConfig, "siteEnv" | "siteUrl">,
 ): boolean

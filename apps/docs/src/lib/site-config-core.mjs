@@ -37,7 +37,7 @@ export function normalizeOrigin(raw, label = "URL") {
   return parsed.origin
 }
 
-export function isLoopbackHostname(hostname) {
+function isLoopbackHostname(hostname) {
   const lower = hostname.toLowerCase()
   if (LOOPBACK_HOSTS.has(lower)) {
     return true

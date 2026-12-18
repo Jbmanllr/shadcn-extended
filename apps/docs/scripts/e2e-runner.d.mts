@@ -47,8 +47,6 @@ export function createServerPlan(
   extraArgs: readonly string[],
 ): Promise<RunServerE2eOptions>
 
-export function isPortInUseError(error: unknown): boolean
-
 export function runWithPortRetry<T>(
   runAttempt: (attempt: number) => Promise<T>,
   maxAttempts?: number,

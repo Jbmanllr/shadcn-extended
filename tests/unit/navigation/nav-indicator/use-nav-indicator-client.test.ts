@@ -9,7 +9,7 @@ import {
   type NavIndicatorStore,
   type UseNavIndicatorReturn,
 } from "@/hooks/use-nav-indicator"
-import { createTestRoot, renderHook } from "../../setup/react-client"
+import { createTestRoot, renderHook } from "../../../setup/react-client"
 
 describe("useNavIndicator controller replacement lifecycle (F30)", () => {
   it("notifies onIndicatorChange with IDLE_NAV_INDICATOR_STATE once when replacing a visible controller with an idle one, without double-emitting on idle->idle or visible->visible swaps", async () => {

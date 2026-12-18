@@ -7,8 +7,8 @@ import {
   createWindowFrameEndpoint,
   SSR_PREVIEW_STATE,
   type PreviewRuntimeState,
-} from "../../../src/lib/preview/bridge"
-import { measureUsableStageWidth } from "../../../src/lib/preview/viewport"
+} from "../../../../src/lib/preview/bridge"
+import { measureUsableStageWidth } from "../../../../src/lib/preview/viewport"
 
 const INITIAL_CLIENT_STATE: PreviewRuntimeState = {
   theme: "light",

@@ -9,7 +9,7 @@ import {
 } from "./e2e-runner.mjs"
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url))
-export const DOCS_DIR = path.resolve(SCRIPT_DIR, "..")
+const DOCS_DIR = path.resolve(SCRIPT_DIR, "..")
 
 async function main() {
   const prepareExitCode = await runCommand(

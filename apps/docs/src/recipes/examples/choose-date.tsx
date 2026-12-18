@@ -186,5 +186,3 @@ export function ChooseDate({
     </form>
   )
 }
-
-export { FocusableDay }

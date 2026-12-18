@@ -53,11 +53,6 @@ export interface PrepareRegistryResult {
   readonly catalogItems: readonly CatalogItemSummary[]
 }
 
-export function assertValidPreviewTiers(
-  publicComponentNames: ReadonlySet<string>,
-  previewTiers?: PreviewTierOverrides,
-): void
-
 export function extractDemoExportName(source: string, fileName: string): string
 
 export function prepareRegistry(

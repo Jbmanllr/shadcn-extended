@@ -229,7 +229,7 @@ export function getIdleHandleStateSnapshot<
   return IDLE_HANDLE_STATE_SNAPSHOT
 }
 
-export function createSyntheticOverlayDetails(
+function createSyntheticOverlayDetails(
   reason: string,
   onPreventUnmountOnClose: () => void,
   trigger?: Element,
@@ -242,7 +242,7 @@ export function createSyntheticOverlayDetails(
   })
 }
 
-export function wrapOverlayChangeEventDetails(
+function wrapOverlayChangeEventDetails(
   rawDetails: AdaptiveOverlayChangeEventDetails | undefined,
   onPreventUnmountOnClose: () => void,
 ): AdaptiveOverlayChangeEventDetails {

@@ -53,7 +53,7 @@ function normalizeSiteUrl(siteUrl) {
   return trimmed.replace(/\/+$/, "")
 }
 
-export function parseGlossaryTerms(glossaryContent) {
+function parseGlossaryTerms(glossaryContent) {
   const lines = String(glossaryContent ?? "").split(/\r?\n/)
   const terms = []
 
@@ -79,7 +79,7 @@ export function parseGlossaryTerms(glossaryContent) {
   return terms
 }
 
-export function extractAdrTitle(adrContent, fileName) {
+function extractAdrTitle(adrContent, fileName) {
   const headingMatch = /^#\s+(.+)$/m.exec(String(adrContent ?? ""))
   if (!headingMatch) {
     return fileName.replace(/\.md$/, "")

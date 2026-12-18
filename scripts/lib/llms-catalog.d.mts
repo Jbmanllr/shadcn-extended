@@ -50,15 +50,6 @@ export interface SyncRootLlmsTxtResult {
   readonly changed: boolean
 }
 
-export declare function parseGlossaryTerms(
-  glossaryContent: string,
-): readonly GlossaryTermEntry[]
-
-export declare function extractAdrTitle(
-  adrContent: string,
-  fileName: string,
-): string
-
 export declare function discoverComponentDocExtensions(
   docsComponentsDir?: string,
 ): Map<string, ComponentDocExtension>

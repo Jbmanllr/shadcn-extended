@@ -199,7 +199,7 @@ export async function createServerPlan(mode, docsDir, extraArgs) {
   }
 }
 
-export function isPortInUseError(error) {
+function isPortInUseError(error) {
   const message = error instanceof Error ? error.message : String(error)
   return (
     /EADDRINUSE/i.test(message) ||

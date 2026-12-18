@@ -245,7 +245,7 @@ function resolvePreviewTiers(overrides) {
   }
 }
 
-export function assertValidPreviewTiers(publicComponentNames, previewTiers) {
+function assertValidPreviewTiers(publicComponentNames, previewTiers) {
   const resolved = resolvePreviewTiers(previewTiers)
   const tierEntries = [
     ["TOP_ALIGNED_COMPONENTS", resolved.topAligned],

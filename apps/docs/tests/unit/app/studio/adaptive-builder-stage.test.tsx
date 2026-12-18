@@ -2,13 +2,13 @@
 import { act } from "react"
 import { assert, describe, expect, it, vi } from "vitest"
 
-import { createTestRoot } from "../../../../../tests/setup/react-client"
+import { createTestRoot } from "../../../../../../tests/setup/react-client"
 import {
   createDefaultContent,
   resolveStudio,
   type AdaptiveBuilderConfig,
-} from "../../../src/playgrounds/adaptive-builder/adaptive-builder-model"
-import { AdaptiveBuilderStage } from "../../../src/playgrounds/adaptive-builder/adaptive-builder-stage"
+} from "../../../../src/playgrounds/adaptive-builder/adaptive-builder-model"
+import { AdaptiveBuilderStage } from "../../../../src/playgrounds/adaptive-builder/adaptive-builder-stage"
 
 function stubResizeObserver(): () => void {
   const original = globalThis.ResizeObserver

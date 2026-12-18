@@ -2,8 +2,8 @@
 import { act, StrictMode, useEffect } from "react"
 import { expect, it, vi } from "vitest"
 
-import { createTestRoot } from "../../../../../tests/setup/react-client"
-import { ComponentPreview } from "../../../src/components/component-preview"
+import { createTestRoot } from "../../../../../../tests/setup/react-client"
+import { ComponentPreview } from "../../../../src/components/component-preview"
 import {
   createMemoryPreviewChannel,
   createPreviewFrameBridge,
@@ -12,14 +12,14 @@ import {
   type PreviewFrameBridge,
   type PreviewOpeningMode,
   type PreviewRuntimeState,
-} from "../../../src/lib/preview/bridge"
+} from "../../../../src/lib/preview/bridge"
 import {
   PreviewFrameBridgeProvider,
   usePreviewCustomPayload,
   usePreviewFrameMetadata,
-} from "../../../src/lib/preview/react"
-import { INITIAL_ADAPTIVE_BUILDER_CONFIG } from "../../../src/playgrounds/adaptive-builder/adaptive-builder-model"
-import { AdaptiveBuilderPreviewFrame } from "../../../src/playgrounds/adaptive-builder/adaptive-builder-stage"
+} from "../../../../src/lib/preview/react"
+import { INITIAL_ADAPTIVE_BUILDER_CONFIG } from "../../../../src/playgrounds/adaptive-builder/adaptive-builder-model"
+import { AdaptiveBuilderPreviewFrame } from "../../../../src/playgrounds/adaptive-builder/adaptive-builder-stage"
 
 const INITIAL_FRAME_STATE: PreviewRuntimeState = {
   theme: "light",

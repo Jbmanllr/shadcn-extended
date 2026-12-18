@@ -164,7 +164,7 @@ export function registryPathToConsumerAlias(fileRelPath) {
   return null
 }
 
-export function registryFileToDestination(file) {
+function registryFileToDestination(file) {
   if (typeof file?.target === "string" && file.target.trim().length > 0) {
     return toPosixPath(file.target.trim())
   }

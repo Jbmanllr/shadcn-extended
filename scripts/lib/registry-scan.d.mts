@@ -77,10 +77,6 @@ export declare function registryUiEntryName(itemName: string): string
 export declare function registryPathToConsumerAlias(
   fileRelPath: string,
 ): string | null
-export declare function registryFileToDestination(file: {
-  readonly path?: string | undefined
-  readonly target?: string | undefined
-}): string | null
 
 export type RegistryItemKind =
   "public-ui" | "internal-ui" | "hook" | "style" | "lib" | "demo"

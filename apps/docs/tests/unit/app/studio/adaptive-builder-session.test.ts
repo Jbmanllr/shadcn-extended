@@ -9,7 +9,7 @@ import {
   resolveStudio,
   type AdaptiveBuilderConfig,
   type StudioPairPlan,
-} from "../../../src/playgrounds/adaptive-builder/adaptive-builder-model"
+} from "../../../../src/playgrounds/adaptive-builder/adaptive-builder-model"
 import {
   applyStudioDomainPatch,
   bindStagedValue,
@@ -34,7 +34,7 @@ import {
   toNoModalRootProps,
   type StudioOverlayRootSources,
   type StudioStagedControllerLike,
-} from "../../../src/playgrounds/adaptive-builder/adaptive-builder-session"
+} from "../../../../src/playgrounds/adaptive-builder/adaptive-builder-session"
 
 function makeOverlayRoot(
   label: string,
