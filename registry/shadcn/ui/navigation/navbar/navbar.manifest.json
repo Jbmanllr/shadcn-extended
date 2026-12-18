@@ -47,9 +47,9 @@
       "target": "@lib/bar-axis-engine.ts"
     },
     {
-      "path": "registry/core/lib/navigation/navbar-handle.ts",
+      "path": "registry/core/lib/navigation/bar-visibility.ts",
       "type": "registry:lib",
-      "target": "@lib/navbar-handle.ts"
+      "target": "@lib/bar-visibility.ts"
     },
     {
       "path": "registry/core/hooks/navigation/use-bar-disclosure.ts",

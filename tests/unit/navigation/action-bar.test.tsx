@@ -42,6 +42,7 @@ describe("ActionBar unit contracts", () => {
       "badge",
       "button",
       "input",
+      "Jbmanllr/shadcn-extended/dom-utils",
       "Jbmanllr/shadcn-extended/keyboard-shortcut-store",
       "Jbmanllr/shadcn-extended/react-utils",
       "Jbmanllr/shadcn-extended/use-virtual-keyboard",

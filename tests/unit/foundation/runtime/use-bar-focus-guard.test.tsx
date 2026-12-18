@@ -489,4 +489,145 @@ describe("useBarRuntime focus guard, fieldset-disabled, and activeElement verifi
     )!
     expect(remountedBar.hasAttribute("data-locked")).toBe(false)
   })
+
+  it("treats ARIA role='spinbutton' as editable across pointer Retraction Lock, touch focusOnOpen skipping, and toggleable Escape suppression via dom-utils", () => {
+    const root = createTestRoot()
+
+    // 1. Pointer focus on role="spinbutton" inside a retractable bar engages Retraction Lock
+    root.render(
+      <NavbarProvider edge="top" behavior="retractable">
+        <Navbar data-testid="retract-bar" aria-label="Retractable spinbutton">
+          <NavbarContent>
+            <button type="button" data-testid="plain-btn">
+              Menu
+            </button>
+            <span
+              role="spinbutton"
+              tabIndex={0}
+              aria-label="Hour"
+              data-testid="bar-spinbutton"
+            >
+              10
+            </span>
+          </NavbarContent>
+        </Navbar>
+      </NavbarProvider>,
+    )
+
+    const retractBar = root.container.querySelector<HTMLElement>(
+      '[data-testid="retract-bar"]',
+    )!
+    const plainBtn = root.container.querySelector<HTMLButtonElement>(
+      '[data-testid="plain-btn"]',
+    )!
+    const barSpinbutton = root.container.querySelector<HTMLElement>(
+      '[data-testid="bar-spinbutton"]',
+    )!
+
+    act(() => {
+      plainBtn.dispatchEvent(new Event("pointerdown", { bubbles: true }))
+      plainBtn.focus()
+    })
+    expect(retractBar.hasAttribute("data-locked")).toBe(false)
+
+    act(() => {
+      barSpinbutton.dispatchEvent(new Event("pointerdown", { bubbles: true }))
+      barSpinbutton.focus()
+    })
+    expect(retractBar.hasAttribute("data-locked")).toBe(true)
+
+    // 2. Touch focusOnOpen="first" skips leading role="spinbutton" and Escape inside spinbutton or Shadow DOM input does not dismiss
+    root.render(
+      <div>
+        <div data-testid="shadow-host" />
+        <NavbarProvider
+          key="toggleable-spin"
+          edge="top"
+          behavior="toggleable"
+          focusOnOpen="first"
+          defaultOpen={false}
+        >
+          <NavbarTrigger data-testid="touch-trigger">Open</NavbarTrigger>
+          <Navbar data-testid="toggle-bar" aria-label="Toggleable spinbutton">
+            <NavbarContent>
+              <span
+                role="spinbutton"
+                tabIndex={0}
+                aria-label="Minute"
+                data-testid="leading-spinbutton"
+              >
+                30
+              </span>
+              <a href="/next" data-testid="after-spinbutton-link">
+                Next
+              </a>
+            </NavbarContent>
+          </Navbar>
+        </NavbarProvider>
+      </div>,
+    )
+
+    const touchTrigger = root.container.querySelector<HTMLButtonElement>(
+      '[data-testid="touch-trigger"]',
+    )!
+    const toggleBar = root.container.querySelector<HTMLElement>(
+      '[data-testid="toggle-bar"]',
+    )!
+    const leadingSpinbutton = root.container.querySelector<HTMLElement>(
+      '[data-testid="leading-spinbutton"]',
+    )!
+    const afterLink = root.container.querySelector<HTMLAnchorElement>(
+      '[data-testid="after-spinbutton-link"]',
+    )!
+    const shadowHost = root.container.querySelector<HTMLDivElement>(
+      '[data-testid="shadow-host"]',
+    )!
+    const shadowRoot = shadowHost.attachShadow({ mode: "open" })
+    const shadowInput = document.createElement("input")
+    shadowInput.type = "text"
+    shadowRoot.append(shadowInput)
+
+    act(() => {
+      const pointerDown = new Event("pointerdown", { bubbles: true })
+      Object.defineProperty(pointerDown, "pointerType", { value: "touch" })
+      touchTrigger.dispatchEvent(pointerDown)
+      touchTrigger.click()
+    })
+    expect(toggleBar.hasAttribute("data-open")).toBe(true)
+    expect(document.activeElement).toBe(afterLink)
+
+    // Escape from spinbutton and open Shadow DOM input must keep bar open
+    act(() => {
+      leadingSpinbutton.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Escape",
+          bubbles: true,
+          composed: true,
+          cancelable: true,
+        }),
+      )
+      shadowInput.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Escape",
+          bubbles: true,
+          composed: true,
+          cancelable: true,
+        }),
+      )
+    })
+    expect(toggleBar.hasAttribute("data-open")).toBe(true)
+
+    // Escape from non-editable link dismisses bar cleanly
+    act(() => {
+      afterLink.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Escape",
+          bubbles: true,
+          composed: true,
+          cancelable: true,
+        }),
+      )
+    })
+    expect(toggleBar.hasAttribute("data-closed")).toBe(true)
+  })
 })

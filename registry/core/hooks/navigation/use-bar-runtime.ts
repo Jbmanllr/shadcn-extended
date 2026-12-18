@@ -33,7 +33,6 @@ import {
   type BarRailMode,
   type BarSafeAreaConfig,
   type BarShadow,
-  type BarToggleableScrollBehavior,
   type BarVisibility,
   type UntypedBarAxisConfigInput,
 } from "@/lib/bar-axis-engine"
@@ -42,16 +41,25 @@ import {
   type BarPositionMethod,
   type BarRetractionLockController,
 } from "@/lib/bar-retraction-lock-context"
+import {
+  reconcileBarRevealState,
+  resolveBarEffectiveRetract,
+  resolveBarVisibilityState,
+  resolveEffectiveTrackDirection,
+  type BarRevealState,
+} from "@/lib/bar-visibility"
 import { isEditableEventTarget } from "@/lib/dom-utils"
 import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
 import type { EdgeDirection } from "@/lib/responsive-config"
 import {
   useBarDisclosure,
+  useBarOpenCompletion,
   type BarDisclosureActions,
   type BarDisclosureConfigOptions,
   type BarDisclosureRuntime,
   type BarDisclosureSnapshot,
   type BarFocusOnOpen,
+  type BarOpenCompletionBridge,
 } from "@/hooks/use-bar-disclosure"
 import {
   useCompiledBreakpointValue,
@@ -209,8 +217,7 @@ export interface BarRuntimeInternals {
   readonly setNavbarElement: (element: HTMLElement | null) => void
   readonly registerAccessoryElement: (element: HTMLElement) => () => void
   readonly registerLandmarkMount: () => () => void
-  readonly registerContentMount: () => () => void
-  readonly notifyContentHidingSettled: (settledHidden: boolean) => void
+  readonly openCompletion: BarOpenCompletionBridge
   readonly registerBarId: (id: string) => () => void
 }
 
@@ -225,13 +232,6 @@ export interface UseBarRuntimeReturn {
 }
 
 type BarEditableFocusScope = "none" | "internal" | "external"
-type ActiveBarScrollMode = "retractable" | "minimizable" | "none"
-
-interface BarRevealState {
-  readonly prevOpen: boolean
-  readonly active: boolean
-  readonly signature: string
-}
 
 interface ScrollPaddingStyleTarget {
   scrollPaddingTop: string
@@ -276,12 +276,6 @@ const scrollPaddingRegistriesByElement = new WeakMap<
 
 const NOOP = (): void => {}
 
-const BAR_FOCUS_EDITABLE_ARIA_ROLES: ReadonlySet<string> = new Set([
-  "textbox",
-  "combobox",
-  "searchbox",
-])
-
 function resolveDefaultBarId(
   idProp: string | undefined,
   reactId: string,
@@ -299,91 +293,6 @@ function resolveCustomScrollContainerElement(
     return null
   }
   return resolved
-}
-
-function resolveActiveBarScrollMode(
-  behavior: BarBehavior,
-  scrollBehavior: BarToggleableScrollBehavior,
-  effectiveOpen: boolean,
-): ActiveBarScrollMode {
-  if (behavior === "retractable" || behavior === "minimizable") {
-    return behavior
-  }
-  if (
-    behavior === "toggleable" &&
-    effectiveOpen &&
-    (scrollBehavior === "retractable" || scrollBehavior === "minimizable")
-  ) {
-    return scrollBehavior
-  }
-  return "none"
-}
-
-function resolveBarEffectiveRetract(params: {
-  readonly behavior: BarBehavior
-  readonly scrollBehavior: BarToggleableScrollBehavior
-  readonly effectiveOpen: boolean
-  readonly retract: ScrollRetractConfig | undefined
-  readonly minimizeConfig: ScrollRetractConfig
-}): boolean | ScrollRetractConfig {
-  const scrollMode = resolveActiveBarScrollMode(
-    params.behavior,
-    params.scrollBehavior,
-    params.effectiveOpen,
-  )
-  if (scrollMode === "retractable") {
-    return params.retract ?? true
-  }
-  if (scrollMode === "minimizable") {
-    return params.minimizeConfig
-  }
-  return false
-}
-
-function resolveBarVisibilityState(params: {
-  readonly edge: EdgeDirection
-  readonly behavior: BarBehavior
-  readonly scrollBehavior: BarToggleableScrollBehavior
-  readonly effectiveOpen: boolean
-  readonly visibility: BarVisibility
-  readonly scrollRetracted: boolean
-  readonly manualRevealActive: boolean
-  readonly effectiveLocked: boolean
-  readonly keyboardHidden: boolean
-}): {
-  readonly retracted: boolean
-  readonly hidden: boolean
-  readonly minimized: boolean
-} {
-  const scrollMode = resolveActiveBarScrollMode(
-    params.behavior,
-    params.scrollBehavior,
-    params.effectiveOpen,
-  )
-
-  let rawRetracted = false
-  if (params.effectiveOpen) {
-    if (params.visibility === "retracted") {
-      rawRetracted = !params.manualRevealActive
-    } else if (params.visibility === "auto") {
-      rawRetracted = scrollMode === "retractable" && params.scrollRetracted
-    }
-  }
-
-  let rawMinimized = false
-  if (params.effectiveOpen && params.edge === "bottom") {
-    if (params.visibility === "minimized") {
-      rawMinimized = !params.manualRevealActive
-    } else if (params.visibility === "auto") {
-      rawMinimized = scrollMode === "minimizable" && params.scrollRetracted
-    }
-  }
-
-  const retracted = rawRetracted && !params.effectiveLocked
-  const hidden = !params.effectiveOpen || retracted || params.keyboardHidden
-  const minimized = !hidden && rawMinimized && !params.effectiveLocked
-
-  return { retracted, hidden, minimized }
 }
 
 function resolveMinimizeScrollConfig(
@@ -447,13 +356,6 @@ function isElementInsideBar(
   return false
 }
 
-function isEditableFocusTarget(element: HTMLElement): boolean {
-  return isEditableEventTarget(element, {
-    ariaRoles: BAR_FOCUS_EDITABLE_ARIA_ROLES,
-    walkAncestors: false,
-  })
-}
-
 function shouldLockFocusTarget(
   target: EventTarget | null,
   pointerOrigin: boolean,
@@ -461,7 +363,7 @@ function shouldLockFocusTarget(
   if (typeof HTMLElement === "undefined" || !(target instanceof HTMLElement)) {
     return !pointerOrigin
   }
-  if (isEditableFocusTarget(target)) {
+  if (isEditableEventTarget(target, { walkAncestors: false })) {
     return true
   }
   if (pointerOrigin) {
@@ -485,65 +387,6 @@ function resolveEditableFocusScope(
   return isElementInsideBar(candidate, navbarEl, accessoryEls)
     ? "internal"
     : "external"
-}
-
-function resolveEffectiveTrackDirection(params: {
-  readonly trackDirection: boolean | undefined
-  readonly tierUsesDirection: boolean
-  readonly behavior: BarBehavior
-  readonly scrollBehavior: BarToggleableScrollBehavior
-  readonly effectiveOpen: boolean
-  readonly revealActive: boolean
-  readonly reopenedInRender: boolean
-}): boolean {
-  const hasDynamicRetractionOrMinimize =
-    resolveActiveBarScrollMode(
-      params.behavior,
-      params.scrollBehavior,
-      params.effectiveOpen,
-    ) !== "none" || params.tierUsesDirection
-  return (
-    Boolean(params.trackDirection) ||
-    params.tierUsesDirection ||
-    ((params.revealActive || params.reopenedInRender) &&
-      hasDynamicRetractionOrMinimize)
-  )
-}
-
-function reconcileBarRevealState(
-  prev: BarRevealState,
-  effectiveOpen: boolean,
-  scrollSignature: string,
-): {
-  readonly nextState: BarRevealState
-  readonly changed: boolean
-} {
-  const reopenedInRender = !prev.prevOpen && effectiveOpen
-  const openChangedInRender = prev.prevOpen !== effectiveOpen
-  const manualRevealActive = reopenedInRender
-    ? true
-    : prev.active && prev.signature !== scrollSignature
-      ? false
-      : prev.active
-  const nextRevealSignature =
-    reopenedInRender || (prev.active && prev.signature !== scrollSignature)
-      ? scrollSignature
-      : prev.signature
-  const changed =
-    openChangedInRender ||
-    manualRevealActive !== prev.active ||
-    nextRevealSignature !== prev.signature
-
-  return {
-    changed,
-    nextState: changed
-      ? {
-          prevOpen: effectiveOpen,
-          active: manualRevealActive,
-          signature: nextRevealSignature,
-        }
-      : prev,
-  }
 }
 
 function resolveBarScrollPaddingTarget(
@@ -788,8 +631,7 @@ function useBarFocusAndKeyboard(params: {
   readonly keyboardBehavior: BarKeyboardBehavior
 }): {
   readonly hasFocusWithin: boolean
-  readonly clearFocusWithin: () => void
-  readonly markKeyboardFocusWithin: () => void
+  readonly setFocusWithin: (active: boolean) => void
   readonly focusGuardHandlers: BarRuntimeHandlers
   readonly keyboardHidden: boolean
 } {
@@ -814,15 +656,13 @@ function useBarFocusAndKeyboard(params: {
     setHasFocusWithinState((prev) => (prev === active ? prev : active))
   }, [])
 
-  const clearFocusWithin = useCallback(() => {
-    disarmPointerOrigin()
-    setHasFocusWithin(false)
-  }, [disarmPointerOrigin, setHasFocusWithin])
-
-  const markKeyboardFocusWithin = useCallback(() => {
-    disarmPointerOrigin()
-    setHasFocusWithin(true)
-  }, [disarmPointerOrigin, setHasFocusWithin])
+  const setFocusWithin = useCallback(
+    (active: boolean) => {
+      disarmPointerOrigin()
+      setHasFocusWithin(active)
+    },
+    [disarmPointerOrigin, setHasFocusWithin],
+  )
 
   const focusGuardHandlers = useMemo<BarRuntimeHandlers>(
     () => ({
@@ -867,11 +707,11 @@ function useBarFocusAndKeyboard(params: {
           !(nextTarget instanceof Node) ||
           !event.currentTarget.contains(nextTarget)
         ) {
-          clearFocusWithin()
+          setFocusWithin(false)
         }
       },
     }),
-    [clearFocusWithin, disarmPointerOrigin, setHasFocusWithin],
+    [disarmPointerOrigin, setFocusWithin, setHasFocusWithin],
   )
 
   // Bottom-edge virtual-keyboard tracking & editable-focus scope.
@@ -1017,8 +857,7 @@ function useBarFocusAndKeyboard(params: {
 
   return {
     hasFocusWithin,
-    clearFocusWithin,
-    markKeyboardFocusWithin,
+    setFocusWithin,
     focusGuardHandlers,
     keyboardHidden,
   }
@@ -1230,18 +1069,13 @@ export function useBarRuntime({
     container,
   )
 
-  const {
-    hasFocusWithin,
-    clearFocusWithin,
-    markKeyboardFocusWithin,
-    focusGuardHandlers,
-    keyboardHidden,
-  } = useBarFocusAndKeyboard({
-    navbarElementRef,
-    accessoryElementsRef,
-    edge: tier.edge,
-    keyboardBehavior: tier.keyboardBehavior,
-  })
+  const { hasFocusWithin, setFocusWithin, focusGuardHandlers, keyboardHidden } =
+    useBarFocusAndKeyboard({
+      navbarElementRef,
+      accessoryElementsRef,
+      edge: tier.edge,
+      keyboardBehavior: tier.keyboardBehavior,
+    })
 
   const positionMethod: BarPositionMethod =
     tier.behavior === "static" ? "absolute" : "fixed"
@@ -1301,24 +1135,11 @@ export function useBarRuntime({
     current.retract()
   }, [])
 
-  const dispatchOpenScrollReveal = useCallback(() => {
-    scrollLiveRef.current.reveal()
-  }, [])
-
-  const getBarElement = useCallback(() => navbarElementRef.current, [])
-  const getAccessoryElements = useCallback(
-    () => accessoryElementsRef.current,
-    [],
-  )
-
   // Disclosure runs before `useScrollState` so `effectiveRetract` activates strictly while open.
   const {
     disclosure,
     disclosureRuntime,
     actions: disclosureActions,
-    registerContentMount,
-    notifyContentHidingSettled,
-    reconcileOpenCompletion,
   } = useBarDisclosure({
     barId,
     toggleable,
@@ -1326,21 +1147,24 @@ export function useBarRuntime({
     open: openProp,
     defaultOpen,
     onOpenChange,
-    onOpenChangeComplete,
     shortcut,
     closeOnEscape,
     focusOnOpen,
     host: {
-      getBarElement,
-      getAccessoryElements,
-      hasFocusWithin,
+      barElementRef: navbarElementRef,
+      isFocusInsideBar: () =>
+        hasFocusWithin ||
+        (typeof document !== "undefined" &&
+          isElementInsideBar(
+            document.activeElement,
+            navbarElementRef.current,
+            accessoryElementsRef.current,
+          )),
+      setFocusWithin,
       isEscapeBlocked: () =>
         Boolean(retractionLocked) || baseLockController.isLocked(),
-      clearFocusWithin,
-      markKeyboardFocusWithin,
       onReveal: revealAction,
       onMinimize: retractAction,
-      onOpenReveal: dispatchOpenScrollReveal,
     },
   })
   const effectiveOpen = disclosure.open
@@ -1461,15 +1285,21 @@ export function useBarRuntime({
     }
   }, [scrollSignature, scrollSnapshot.retract, scrollSnapshot.reveal])
 
-  // Flush `onOpenChangeComplete` when no `<NavbarContent>` is mounted or when
-  // `effectivelyHidden` did not transition (e.g., hidden by OSK or retraction).
-  const prevEffectivelyHiddenRef = useRef(effectivelyHidden)
-  useEffect(() => {
-    const hiddenDidNotTransition =
-      prevEffectivelyHiddenRef.current === effectivelyHidden
-    prevEffectivelyHiddenRef.current = effectivelyHidden
-    reconcileOpenCompletion(hiddenDidNotTransition)
-  }, [effectiveOpen, effectivelyHidden, reconcileOpenCompletion])
+  const prevOpenRevealRef = useRef({ toggleable, open: effectiveOpen })
+  useIsomorphicLayoutEffect(() => {
+    const prev = prevOpenRevealRef.current
+    prevOpenRevealRef.current = { toggleable, open: effectiveOpen }
+    if (toggleable && prev.toggleable && !prev.open && effectiveOpen) {
+      scrollSnapshot.reveal()
+    }
+  }, [effectiveOpen, scrollSnapshot.reveal, toggleable])
+
+  const openCompletion = useBarOpenCompletion({
+    toggleable,
+    open: effectiveOpen,
+    hidden: effectivelyHidden,
+    onOpenChangeComplete,
+  })
 
   const actions = useMemo<BarActions>(
     () => ({
@@ -1497,11 +1327,11 @@ export function useBarRuntime({
         landmarkMountCountRef.current - 1,
       )
       if (landmarkMountCountRef.current === 0) {
-        clearFocusWithin()
+        setFocusWithin(false)
       }
       reconcileScrollportSync()
     }
-  }, [clearFocusWithin, reconcileScrollportSync])
+  }, [reconcileScrollportSync, setFocusWithin])
 
   const ownEdgeOffset = getBarEdgeOffsetToken({
     edge: tier.edge,
@@ -1617,20 +1447,18 @@ export function useBarRuntime({
       setNavbarElement,
       registerAccessoryElement,
       registerLandmarkMount,
-      registerContentMount,
-      notifyContentHidingSettled,
+      openCompletion,
       registerBarId,
     }),
     [
       barLockController,
       defaultBarId,
       focusGuardHandlers,
-      notifyContentHidingSettled,
+      openCompletion,
       parentSameEdgeOffset,
       parentTopOffset,
       registerAccessoryElement,
       registerBarId,
-      registerContentMount,
       registerLandmarkMount,
       setNavbarElement,
       tier.tierUsesGlass,

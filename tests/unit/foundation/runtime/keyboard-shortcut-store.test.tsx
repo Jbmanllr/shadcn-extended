@@ -2,7 +2,6 @@ import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
-  isEditableEventTarget,
   normalizeKeyboardEvent,
   normalizeShortcutKey,
   subscribeCommandShortcut,
@@ -743,7 +742,7 @@ describe("keyboard-shortcut-store", () => {
     expect(fake.activeListenerCount).toBe(0)
   })
 
-  it("exports isEditableEventTarget supporting native controls, contenteditable ancestors, and ARIA textbox/combobox/searchbox under policy 'all'", () => {
+  it("suppresses shortcuts on ARIA textbox, combobox, searchbox, and spinbutton widgets under ignoreEditable: 'all' while permitting 'contenteditable' and 'none' policies", () => {
     const fake = createFakeWindow()
     vi.stubGlobal("window", fake.win)
     vi.stubGlobal("navigator", { platform: "MacIntel" })
@@ -754,44 +753,85 @@ describe("keyboard-shortcut-store", () => {
       tagName: "SPAN",
       parentElement: createFakeElement({ tagName: "DIV", role: "searchbox" }),
     })
+    const spinbutton = createFakeElement({
+      tagName: "SPAN",
+      role: "spinbutton",
+    })
+    const spinbuttonChild = createFakeElement({
+      tagName: "SPAN",
+      parentElement: spinbutton,
+    })
     const plainButton = createFakeElement({ tagName: "BUTTON" })
 
-    expect(
-      isEditableEventTarget(textbox as unknown as EventTarget, "all"),
-    ).toBe(true)
-    expect(
-      isEditableEventTarget(combobox as unknown as EventTarget, "all"),
-    ).toBe(true)
-    expect(
-      isEditableEventTarget(searchboxChild as unknown as EventTarget, "all"),
-    ).toBe(true)
-    expect(
-      isEditableEventTarget(
-        textbox as unknown as EventTarget,
-        "contenteditable",
-      ),
-    ).toBe(false)
-    expect(
-      isEditableEventTarget(textbox as unknown as EventTarget, "none"),
-    ).toBe(false)
-    expect(
-      isEditableEventTarget(plainButton as unknown as EventTarget, "all"),
-    ).toBe(false)
-    expect(isEditableEventTarget(null, "all")).toBe(false)
+    const escAllHandler = vi.fn()
+    const slashAllHandler = vi.fn()
+    const contentEditableOnlyHandler = vi.fn()
+    const allowAllHandler = vi.fn()
 
-    // Shortcuts with ignoreEditable: "all" suppress dispatch on ARIA editable widgets too
-    const escHandler = vi.fn()
-    const unsub = subscribeCommandShortcut("escape", escHandler, {
+    const unsubEsc = subscribeCommandShortcut("escape", escAllHandler, {
       ignoreEditable: "all",
     })
-    fake.dispatchKeyDown({ key: "Escape", target: textbox })
-    fake.dispatchKeyDown({ key: "Escape", target: combobox })
-    fake.dispatchKeyDown({ key: "Escape", target: searchboxChild })
-    expect(escHandler).not.toHaveBeenCalled()
+    const unsubSlash = subscribeCommandShortcut("/", slashAllHandler)
+    const unsubContentEditable = subscribeCommandShortcut(
+      "k",
+      contentEditableOnlyHandler,
+      { ignoreEditable: "contenteditable" },
+    )
+    const unsubNone = subscribeCommandShortcut("j", allowAllHandler, {
+      ignoreEditable: "none",
+    })
 
-    fake.dispatchKeyDown({ key: "Escape", target: plainButton })
-    expect(escHandler).toHaveBeenCalledTimes(1)
-    unsub()
+    try {
+      for (const target of [
+        textbox,
+        combobox,
+        searchboxChild,
+        spinbutton,
+        spinbuttonChild,
+      ]) {
+        const escRes = fake.dispatchKeyDown({ key: "Escape", target })
+        const slashRes = fake.dispatchKeyDown({
+          key: "/",
+          code: "Slash",
+          target,
+        })
+        expect(escRes.getDefaultPrevented()).toBe(false)
+        expect(slashRes.getDefaultPrevented()).toBe(false)
+      }
+      expect(escAllHandler).not.toHaveBeenCalled()
+      expect(slashAllHandler).not.toHaveBeenCalled()
+
+      // Non-editable target and null target still dispatch under policy "all"
+      const btnEscRes = fake.dispatchKeyDown({
+        key: "Escape",
+        target: plainButton,
+      })
+      const btnSlashRes = fake.dispatchKeyDown({
+        key: "/",
+        code: "Slash",
+        target: plainButton,
+      })
+      fake.dispatchKeyDown({ key: "Escape", target: null })
+      expect(btnEscRes.getDefaultPrevented()).toBe(true)
+      expect(btnSlashRes.getDefaultPrevented()).toBe(true)
+      expect(escAllHandler).toHaveBeenCalledTimes(2)
+      expect(slashAllHandler).toHaveBeenCalledTimes(1)
+
+      // Policies "contenteditable" and "none" do not block ARIA editable roles
+      fake.dispatchKeyDown({ key: "k", target: textbox })
+      fake.dispatchKeyDown({ key: "k", target: spinbutton })
+      expect(contentEditableOnlyHandler).toHaveBeenCalledTimes(2)
+
+      fake.dispatchKeyDown({ key: "j", target: textbox })
+      fake.dispatchKeyDown({ key: "j", target: spinbutton })
+      expect(allowAllHandler).toHaveBeenCalledTimes(2)
+    } finally {
+      unsubEsc()
+      unsubSlash()
+      unsubContentEditable()
+      unsubNone()
+    }
+    expect(fake.activeListenerCount).toBe(0)
   })
 
   it("walks event.composedPath() for open ShadowRoot editable targets, preserves contenteditable=false islands, and falls back to event.target when composedPath is unavailable or empty", () => {

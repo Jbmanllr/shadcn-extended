@@ -24,7 +24,7 @@ import {
 } from "@/components/ui/shadcn-extended/navbar"
 import { ResponsiveProvider } from "@/components/ui/shadcn-extended/responsive-provider"
 import { compileBarTable } from "@/lib/bar-axis-engine"
-import { useNavbarHandleSnapshot } from "@/lib/navbar-handle"
+import * as BarDisclosureModule from "@/hooks/use-bar-disclosure"
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -56,9 +56,25 @@ describe("createNavbarHandle external store & LIFO root attachment", () => {
     expect("syncNavbarHandleBridgeState" in NavbarPublicModule).toBe(false)
     expect("dispatchNavbarHandleTriggerPress" in NavbarPublicModule).toBe(false)
     expect("dispatchNavbarHandleClosePress" in NavbarPublicModule).toBe(false)
+    expect("useNavbarHandleDisclosure" in NavbarPublicModule).toBe(false)
+    expect("createNavbarOpenChangeEventDetails" in NavbarPublicModule).toBe(
+      false,
+    )
+
+    // Internal handle bridge helpers stay module-private inside use-bar-disclosure
+    expect("attachNavbarHandleRoot" in BarDisclosureModule).toBe(false)
+    expect("syncNavbarHandleBridgeState" in BarDisclosureModule).toBe(false)
+    expect("dispatchNavbarHandleTriggerPress" in BarDisclosureModule).toBe(
+      false,
+    )
+    expect("dispatchNavbarHandleClosePress" in BarDisclosureModule).toBe(false)
+    expect("createNavbarOpenChangeEventDetails" in BarDisclosureModule).toBe(
+      false,
+    )
+    expect(BarDisclosureModule.createNavbarHandle).toBe(createNavbarHandle)
   })
 
-  it("exposes a deterministic unattached server/initial snapshot and supports useSyncExternalStore on SSR", () => {
+  it("exposes a deterministic unattached server/initial snapshot and renders handle-wired NavbarTrigger/NavbarClose on SSR", () => {
     const handle = createNavbarHandle()
 
     expect(handle.isOpen).toBe(false)
@@ -84,24 +100,44 @@ describe("createNavbarHandle external store & LIFO root attachment", () => {
     expect(handle.isOpen).toBe(false)
     expect(handle.getSnapshot().attached).toBe(false)
 
-    function HandleProbe() {
-      const snap = useNavbarHandleSnapshot(handle)
-      const emptySnap = useNavbarHandleSnapshot(undefined)
-      return (
-        <span
-          data-open={String(snap.open)}
-          data-toggleable={String(snap.toggleable)}
-          data-attached={String(snap.attached)}
-          data-bar-id={snap.barId ?? "none"}
-          data-empty-attached={String(emptySnap.attached)}
+    const html = renderToString(
+      <>
+        <NavbarTrigger
+          handle={handle}
+          render={(props, state) => (
+            <button
+              {...props}
+              data-testid="detached-ssr-trigger"
+              data-state-open={String(state.open)}
+              data-state-toggleable={String(state.toggleable)}
+            >
+              Open menu
+            </button>
+          )}
         />
-      )
-    }
-
-    const html = renderToString(<HandleProbe />)
-    expect(html).toContain(
-      'data-open="false" data-toggleable="false" data-attached="false" data-bar-id="none" data-empty-attached="false"',
+        <NavbarClose handle={handle} data-testid="detached-ssr-close">
+          Close menu
+        </NavbarClose>
+      </>,
     )
+
+    const triggerTag =
+      /<button [^>]*data-testid="detached-ssr-trigger"[^>]*>/.exec(html)?.[0]
+    expect(triggerTag).toContain('data-slot="navbar-trigger"')
+    expect(triggerTag).toContain('aria-expanded="false"')
+    expect(triggerTag).toContain('data-closed=""')
+    expect(triggerTag).toContain('data-state-open="false"')
+    expect(triggerTag).toContain('data-state-toggleable="false"')
+    expect(triggerTag).not.toContain("data-toggleable")
+    expect(triggerTag).not.toContain("aria-controls=")
+
+    const closeTag = /<button [^>]*data-testid="detached-ssr-close"[^>]*>/.exec(
+      html,
+    )?.[0]
+    expect(closeTag).toContain('data-slot="navbar-close"')
+    expect(closeTag).toContain('data-closed=""')
+    expect(closeTag).not.toContain("data-toggleable")
+    expect(closeTag).not.toContain("aria-controls=")
   })
 })
 

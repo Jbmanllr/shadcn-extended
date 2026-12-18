@@ -873,6 +873,7 @@
         "badge",
         "button",
         "input",
+        "Jbmanllr/shadcn-extended/dom-utils",
         "Jbmanllr/shadcn-extended/keyboard-shortcut-store",
         "Jbmanllr/shadcn-extended/react-utils",
         "Jbmanllr/shadcn-extended/use-virtual-keyboard"
@@ -2617,9 +2618,9 @@
           "target": "@lib/bar-axis-engine.ts"
         },
         {
-          "path": "registry/core/lib/navigation/navbar-handle.ts",
+          "path": "registry/core/lib/navigation/bar-visibility.ts",
           "type": "registry:lib",
-          "target": "@lib/navbar-handle.ts"
+          "target": "@lib/bar-visibility.ts"
         },
         {
           "path": "registry/core/hooks/navigation/use-bar-disclosure.ts",

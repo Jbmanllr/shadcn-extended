@@ -18,10 +18,8 @@ import { Badge } from "@/components/ui/badge"
 import { type Button, buttonVariants } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { useVirtualKeyboard } from "@/hooks/use-virtual-keyboard"
-import {
-  isEditableEventTarget,
-  useCommandShortcut,
-} from "@/lib/keyboard-shortcut-store"
+import { isEditableKeyboardEvent } from "@/lib/dom-utils"
+import { useCommandShortcut } from "@/lib/keyboard-shortcut-store"
 import {
   createCancelableChangeDetails,
   useIsomorphicLayoutEffect,
@@ -377,7 +375,7 @@ export function ActionBarContent({
         event.target instanceof Node && !!el?.contains(event.target)
       if (
         doc.querySelector(OPEN_POPUP_SELECTOR) !== null ||
-        (!inside && isEditableEventTarget(event.target, "all"))
+        (!inside && isEditableKeyboardEvent(event))
       ) {
         return
       }

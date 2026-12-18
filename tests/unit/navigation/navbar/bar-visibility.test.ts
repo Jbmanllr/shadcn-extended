@@ -1,0 +1,341 @@
+import { describe, expect, it } from "vitest"
+
+import {
+  reconcileBarRevealState,
+  resolveActiveBarScrollMode,
+  resolveBarEffectiveRetract,
+  resolveBarVisibilityState,
+  resolveEffectiveTrackDirection,
+  type BarRevealState,
+  type BarVisibilityInput,
+} from "@/lib/bar-visibility"
+
+const BASE_INPUT: BarVisibilityInput = {
+  edge: "top",
+  behavior: "pinned",
+  scrollBehavior: "pinned",
+  effectiveOpen: true,
+  visibility: "auto",
+  scrollRetracted: false,
+  manualRevealActive: false,
+  effectiveLocked: false,
+  keyboardHidden: false,
+}
+
+describe("bar-visibility pure Bar Behavior & Retraction Lock state machine", () => {
+  it("resolves hidden, retracted, and minimized across Bar Behaviors, Edge Directions, and explicit visibility overrides", () => {
+    // Closed toggleable bar is always hidden, never retracted or minimized
+    expect(
+      resolveBarVisibilityState({
+        ...BASE_INPUT,
+        edge: "bottom",
+        behavior: "toggleable",
+        scrollBehavior: "minimizable",
+        effectiveOpen: false,
+        visibility: "minimized",
+        scrollRetracted: true,
+        effectiveLocked: true,
+      }),
+    ).toEqual({ retracted: false, hidden: true, minimized: false })
+
+    // Retractable bar with visibility="auto" tracks scrollRetracted
+    expect(
+      resolveBarVisibilityState({
+        ...BASE_INPUT,
+        behavior: "retractable",
+        scrollRetracted: true,
+      }),
+    ).toEqual({ retracted: true, hidden: true, minimized: false })
+
+    // Explicit visibility="visible" overrides scrollRetracted
+    expect(
+      resolveBarVisibilityState({
+        ...BASE_INPUT,
+        behavior: "retractable",
+        visibility: "visible",
+        scrollRetracted: true,
+      }),
+    ).toEqual({ retracted: false, hidden: false, minimized: false })
+
+    // Explicit visibility="retracted" (e.g. Scroll Landmark hide) retracts pinned bars unless manually revealed
+    expect(
+      resolveBarVisibilityState({
+        ...BASE_INPUT,
+        behavior: "pinned",
+        visibility: "retracted",
+      }),
+    ).toEqual({ retracted: true, hidden: true, minimized: false })
+
+    expect(
+      resolveBarVisibilityState({
+        ...BASE_INPUT,
+        behavior: "pinned",
+        visibility: "retracted",
+        manualRevealActive: true,
+      }),
+    ).toEqual({ retracted: false, hidden: false, minimized: false })
+
+    // Minimizable bottom bar minimizes on scroll or explicit visibility="minimized", suppressed by manual reveal
+    expect(
+      resolveBarVisibilityState({
+        ...BASE_INPUT,
+        edge: "bottom",
+        behavior: "minimizable",
+        scrollRetracted: true,
+      }),
+    ).toEqual({ retracted: false, hidden: false, minimized: true })
+
+    expect(
+      resolveBarVisibilityState({
+        ...BASE_INPUT,
+        edge: "bottom",
+        behavior: "pinned",
+        visibility: "minimized",
+      }),
+    ).toEqual({ retracted: false, hidden: false, minimized: true })
+
+    expect(
+      resolveBarVisibilityState({
+        ...BASE_INPUT,
+        edge: "bottom",
+        behavior: "pinned",
+        visibility: "minimized",
+        manualRevealActive: true,
+      }),
+    ).toEqual({ retracted: false, hidden: false, minimized: false })
+
+    // Minimized state is strictly restricted to edge="bottom"
+    for (const edge of ["top", "left", "right"] as const) {
+      expect(
+        resolveBarVisibilityState({
+          ...BASE_INPUT,
+          edge,
+          behavior: "minimizable",
+          visibility: "minimized",
+          scrollRetracted: true,
+        }),
+      ).toEqual({ retracted: false, hidden: false, minimized: false })
+    }
+
+    // Open toggleable bar adopts its configured scrollBehavior
+    expect(
+      resolveBarVisibilityState({
+        ...BASE_INPUT,
+        edge: "top",
+        behavior: "toggleable",
+        scrollBehavior: "retractable",
+        effectiveOpen: true,
+        scrollRetracted: true,
+      }),
+    ).toEqual({ retracted: true, hidden: true, minimized: false })
+
+    expect(
+      resolveBarVisibilityState({
+        ...BASE_INPUT,
+        edge: "bottom",
+        behavior: "toggleable",
+        scrollBehavior: "minimizable",
+        effectiveOpen: true,
+        scrollRetracted: true,
+      }),
+    ).toEqual({ retracted: false, hidden: false, minimized: true })
+  })
+
+  it("enforces Retraction Lock against scroll/landmark retraction and minimization while allowing keyboardHidden and closed state to hide", () => {
+    // Retraction Lock blocks auto retraction, landmark retraction, auto minimization, and landmark minimization
+    expect(
+      resolveBarVisibilityState({
+        ...BASE_INPUT,
+        behavior: "retractable",
+        scrollRetracted: true,
+        effectiveLocked: true,
+      }),
+    ).toEqual({ retracted: false, hidden: false, minimized: false })
+
+    expect(
+      resolveBarVisibilityState({
+        ...BASE_INPUT,
+        behavior: "pinned",
+        visibility: "retracted",
+        effectiveLocked: true,
+      }),
+    ).toEqual({ retracted: false, hidden: false, minimized: false })
+
+    expect(
+      resolveBarVisibilityState({
+        ...BASE_INPUT,
+        edge: "bottom",
+        behavior: "minimizable",
+        scrollRetracted: true,
+        effectiveLocked: true,
+      }),
+    ).toEqual({ retracted: false, hidden: false, minimized: false })
+
+    expect(
+      resolveBarVisibilityState({
+        ...BASE_INPUT,
+        edge: "bottom",
+        behavior: "pinned",
+        visibility: "minimized",
+        effectiveLocked: true,
+      }),
+    ).toEqual({ retracted: false, hidden: false, minimized: false })
+
+    // External OSK keyboardHidden supersedes Retraction Lock, manual reveal, and visibility="visible", and clears minimized
+    expect(
+      resolveBarVisibilityState({
+        ...BASE_INPUT,
+        edge: "bottom",
+        behavior: "minimizable",
+        visibility: "visible",
+        scrollRetracted: true,
+        manualRevealActive: true,
+        effectiveLocked: true,
+        keyboardHidden: true,
+      }),
+    ).toEqual({ retracted: false, hidden: true, minimized: false })
+
+    expect(
+      resolveBarVisibilityState({
+        ...BASE_INPUT,
+        edge: "bottom",
+        behavior: "minimizable",
+        scrollRetracted: true,
+        keyboardHidden: true,
+      }),
+    ).toEqual({ retracted: false, hidden: true, minimized: false })
+  })
+
+  it("activates toggleable scroll modes and effective retract strictly while open", () => {
+    const minimizeConfig = { threshold: 64, revealAtTop: 32 }
+    const customRetract = { threshold: 40 }
+
+    expect(resolveActiveBarScrollMode("static", "retractable", true)).toBe(
+      "none",
+    )
+    expect(resolveActiveBarScrollMode("retractable", "pinned", true)).toBe(
+      "retractable",
+    )
+    expect(resolveActiveBarScrollMode("minimizable", "pinned", true)).toBe(
+      "minimizable",
+    )
+    expect(resolveActiveBarScrollMode("toggleable", "retractable", false)).toBe(
+      "none",
+    )
+    expect(resolveActiveBarScrollMode("toggleable", "retractable", true)).toBe(
+      "retractable",
+    )
+    expect(resolveActiveBarScrollMode("toggleable", "minimizable", false)).toBe(
+      "none",
+    )
+    expect(resolveActiveBarScrollMode("toggleable", "minimizable", true)).toBe(
+      "minimizable",
+    )
+
+    expect(
+      resolveBarEffectiveRetract({
+        behavior: "toggleable",
+        scrollBehavior: "retractable",
+        effectiveOpen: false,
+        retract: customRetract,
+        minimizeConfig,
+      }),
+    ).toBe(false)
+    expect(
+      resolveBarEffectiveRetract({
+        behavior: "toggleable",
+        scrollBehavior: "retractable",
+        effectiveOpen: true,
+        retract: customRetract,
+        minimizeConfig,
+      }),
+    ).toBe(customRetract)
+    expect(
+      resolveBarEffectiveRetract({
+        behavior: "toggleable",
+        scrollBehavior: "retractable",
+        effectiveOpen: true,
+        retract: undefined,
+        minimizeConfig,
+      }),
+    ).toBe(true)
+    expect(
+      resolveBarEffectiveRetract({
+        behavior: "toggleable",
+        scrollBehavior: "minimizable",
+        effectiveOpen: true,
+        retract: undefined,
+        minimizeConfig,
+      }),
+    ).toBe(minimizeConfig)
+  })
+
+  it("reconciles transient manual reveal state and directional scroll tracking cleanly", () => {
+    const closed: BarRevealState = {
+      prevOpen: false,
+      active: false,
+      signature: "0|idle|||",
+    }
+
+    // Reopening activates transient manual reveal and records signature
+    const reopened = reconcileBarRevealState(closed, true, "1|down|||")
+    expect(reopened.changed).toBe(true)
+    expect(reopened.nextState).toEqual({
+      prevOpen: true,
+      active: true,
+      signature: "1|down|||",
+    })
+
+    // Same open state and same scroll signature preserves object identity
+    const unchanged = reconcileBarRevealState(
+      reopened.nextState,
+      true,
+      "1|down|||",
+    )
+    expect(unchanged.changed).toBe(false)
+    expect(unchanged.nextState).toBe(reopened.nextState)
+
+    // Next discrete scroll signature transition clears manual reveal
+    const cleared = reconcileBarRevealState(reopened.nextState, true, "1|up|||")
+    expect(cleared.changed).toBe(true)
+    expect(cleared.nextState).toEqual({
+      prevOpen: true,
+      active: false,
+      signature: "1|up|||",
+    })
+
+    expect(
+      resolveEffectiveTrackDirection({
+        trackDirection: undefined,
+        tierUsesDirection: false,
+        behavior: "pinned",
+        scrollBehavior: "pinned",
+        effectiveOpen: true,
+        revealActive: true,
+        reopenedInRender: true,
+      }),
+    ).toBe(false)
+    expect(
+      resolveEffectiveTrackDirection({
+        trackDirection: undefined,
+        tierUsesDirection: false,
+        behavior: "toggleable",
+        scrollBehavior: "retractable",
+        effectiveOpen: true,
+        revealActive: false,
+        reopenedInRender: true,
+      }),
+    ).toBe(true)
+    expect(
+      resolveEffectiveTrackDirection({
+        trackDirection: undefined,
+        tierUsesDirection: true,
+        behavior: "pinned",
+        scrollBehavior: "pinned",
+        effectiveOpen: true,
+        revealActive: false,
+        reopenedInRender: false,
+      }),
+    ).toBe(true)
+  })
+})
