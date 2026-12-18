@@ -20,12 +20,12 @@ type Resolution =
   | { kind: "ambiguous"; values: readonly [ZonedDateTime, ZonedDateTime] }
   | { kind: "unavailable" }
 
-export interface WallTimeInterval {
+interface WallTimeInterval {
   readonly startMs: number
   readonly endMs: number
 }
 
-export type DateTimeWallTimeProjection =
+type DateTimeWallTimeProjection =
   | { readonly kind: "unconstrained" }
   | {
       readonly kind: "intervals"

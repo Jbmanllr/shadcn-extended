@@ -2,20 +2,33 @@
 
 import { Time } from "@internationalized/date"
 import { renderToString } from "react-dom/server"
-import { expect, it } from "vitest"
+import { describe, expect, it } from "vitest"
 
 import {
-  elapsedTime as fieldElapsedTime,
-  isTimeAllowed as fieldIsTimeAllowed,
   TimeField,
-  timeToMs as fieldTimeToMs,
-  type TimeConstraint,
+  type TimeFieldProps,
 } from "@/components/ui/shadcn-extended/time-field"
-import {
-  elapsedTime as modelElapsedTime,
-  isTimeAllowed as modelIsTimeAllowed,
-  timeToMs as modelTimeToMs,
-} from "@/components/ui/shadcn-extended/time-picker-model"
+import { createTestRoot } from "../../../setup/react-client"
+
+function renderValidation(props: TimeFieldProps) {
+  const root = createTestRoot()
+  root.render(
+    <TimeField
+      locale="en-GB"
+      hourCycle={24}
+      validationBehavior="aria"
+      {...props}
+    />,
+  )
+  const field = root.container.querySelector<HTMLElement>(
+    '[data-slot="time-field"]',
+  )
+  const error = root.container.querySelector('[slot="errorMessage"]')
+  return {
+    invalid: field?.hasAttribute("data-invalid") ?? false,
+    errorText: error?.textContent ?? null,
+  }
+}
 
 it("renders a stable space before the day period for hydration", () => {
   const template = document.createElement("template")
@@ -27,42 +40,86 @@ it("renders a stable space before the day period for hydration", () => {
   expect(template.content.textContent?.replace(/\p{Cf}/gu, "")).toBe("9:30 AM")
 })
 
-it("keeps standalone time-field Wall Time rules aligned with pure time-picker-model", () => {
-  const times = [
-    new Time(0, 0),
-    new Time(0, 15),
-    new Time(0, 30),
-    new Time(9, 0),
-    new Time(9, 15, 30, 1),
-    new Time(10, 30),
-    new Time(23, 45),
-  ]
-  const ruleSets: readonly TimeConstraint[] = [
-    {},
-    { minValue: new Time(9, 0), maxValue: new Time(17, 0), minuteStep: 15 },
-    { minValue: new Time(23, 45), maxValue: new Time(1, 0), minuteStep: 30 },
-    {
-      minValue: new Time(8, 0),
-      maxValue: new Time(12, 0),
-      allowedIntervals: [
-        {
-          startMs: modelTimeToMs(new Time(9, 0)),
-          endMs: modelTimeToMs(new Time(10, 30)),
-        },
-      ],
-      isTimeUnavailable: (t) => t.hour === 10 && t.minute === 30,
-    },
-  ]
+describe("standalone TimeField validation rules", () => {
+  it("validates minValue and maxValue bounds on same-day windows", () => {
+    const rules = { minValue: new Time(9, 0), maxValue: new Time(17, 0) }
+    expect(renderValidation({ ...rules, value: new Time(9, 0) })).toEqual({
+      invalid: false,
+      errorText: null,
+    })
+    expect(renderValidation({ ...rules, value: new Time(17, 0) })).toEqual({
+      invalid: false,
+      errorText: null,
+    })
+    expect(renderValidation({ ...rules, value: new Time(8, 59) }).invalid).toBe(
+      true,
+    )
+    expect(renderValidation({ ...rules, value: new Time(17, 1) }).invalid).toBe(
+      true,
+    )
+  })
 
-  for (const time of times) {
-    expect(fieldTimeToMs(time)).toBe(modelTimeToMs(time))
-    for (const end of times) {
-      expect(fieldElapsedTime(time, end)).toBe(modelElapsedTime(time, end))
+  it("validates Overnight Window bounds and step anchoring across midnight", () => {
+    const rules = {
+      minValue: new Time(23, 45),
+      maxValue: new Time(1, 0),
+      minuteStep: 30,
     }
-    for (const rules of ruleSets) {
-      expect(fieldIsTimeAllowed(time, rules)).toBe(
-        modelIsTimeAllowed(time, rules),
-      )
-    }
-  }
+    expect(renderValidation({ ...rules, value: new Time(23, 45) })).toEqual({
+      invalid: false,
+      errorText: null,
+    })
+    expect(renderValidation({ ...rules, value: new Time(0, 15) })).toEqual({
+      invalid: false,
+      errorText: null,
+    })
+    expect(renderValidation({ ...rules, value: new Time(0, 30) })).toEqual({
+      invalid: true,
+      errorText: "Choose an available time.",
+    })
+    expect(renderValidation({ ...rules, value: new Time(1, 15) })).toEqual({
+      invalid: true,
+      errorText: "Choose an available time.",
+    })
+  })
+
+  it("enforces minuteStep, rejects invalid step values, and respects isTimeUnavailable and custom validate", () => {
+    expect(
+      renderValidation({ minuteStep: 15, value: new Time(10, 30) }),
+    ).toEqual({
+      invalid: false,
+      errorText: null,
+    })
+    expect(
+      renderValidation({ minuteStep: 15, value: new Time(10, 10) }),
+    ).toEqual({
+      invalid: true,
+      errorText: "Choose an available time.",
+    })
+    expect(renderValidation({ minuteStep: 0, value: new Time(10, 0) })).toEqual(
+      {
+        invalid: true,
+        errorText: "Choose an available time.",
+      },
+    )
+    expect(
+      renderValidation({
+        value: new Time(10, 30),
+        isTimeUnavailable: (t) => t.hour === 10 && t.minute === 30,
+      }),
+    ).toEqual({
+      invalid: true,
+      errorText: "Choose an available time.",
+    })
+    expect(
+      renderValidation({
+        value: new Time(10, 30),
+        minuteStep: 15,
+        validate: () => "Custom policy message.",
+      }),
+    ).toEqual({
+      invalid: true,
+      errorText: "Custom policy message.",
+    })
+  })
 })

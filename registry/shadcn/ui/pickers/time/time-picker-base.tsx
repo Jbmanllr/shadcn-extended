@@ -612,9 +612,9 @@ function TimeWheel({
   )
 }
 
-export type TimeViewBound = "start" | "end"
+type TimeViewBound = "start" | "end"
 
-export interface TimeViewBinding extends TimeConstraint {
+interface TimeViewBinding extends TimeConstraint {
   readonly value: Time | null
   readonly onChange: (time: Time | null, finish?: boolean) => void
   readonly resetKey: number

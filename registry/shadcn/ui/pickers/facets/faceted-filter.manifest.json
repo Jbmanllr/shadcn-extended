@@ -22,6 +22,11 @@
   ],
   "files": [
     {
+      "path": "registry/shadcn/ui/pickers/facets/faceted-filter-selection.ts",
+      "type": "registry:ui",
+      "target": "@ui/shadcn-extended/faceted-filter-selection.ts"
+    },
+    {
       "path": "registry/shadcn/ui/pickers/facets/faceted-filter-model.ts",
       "type": "registry:ui",
       "target": "@ui/shadcn-extended/faceted-filter-model.ts"

@@ -41,11 +41,11 @@ import {
   type FacetedFilterModeProps,
   type FacetedFilterProps,
 } from "@/components/ui/shadcn-extended/faceted-filter"
+import { projectFacetedFilterQuery } from "@/components/ui/shadcn-extended/faceted-filter-model"
 import {
   createFacetedFilterSelectionStore,
-  projectFacetedFilterQuery,
   type FacetedFilterSelectionLimitEvent,
-} from "@/components/ui/shadcn-extended/faceted-filter-model"
+} from "@/components/ui/shadcn-extended/faceted-filter-selection"
 import { FacetedFilterDemo } from "../../../../registry/shadcn/examples/pickers/faceted-filter-demo"
 
 const STATUS_OPTIONS: readonly FacetOption[] = [

@@ -25,6 +25,7 @@ import {
   FacetedFilterCore,
   useFacetedFilter,
   useFacetedFilterActions,
+  useFacetedFilterDescriptionId,
   useFacetedFilterHasTitle,
   useFacetedFilterMeta,
   useFacetedFilterNavigator,
@@ -52,12 +53,14 @@ import {
   type FacetedFilterPublicMeta,
   type FacetedFilterPublicState,
   type FacetedFilterSelectedOrder,
-  type FacetedFilterSelectionLimitEvent,
-  type FacetedFilterSelectionLimitReason,
-  type FacetedFilterSelectionMode,
   type FacetedFilterSurfaceKind,
   type FacetedFilterVirtualScrollAlign,
 } from "@/components/ui/shadcn-extended/faceted-filter-model"
+import type {
+  FacetedFilterSelectionLimitEvent,
+  FacetedFilterSelectionLimitReason,
+  FacetedFilterSelectionMode,
+} from "@/components/ui/shadcn-extended/faceted-filter-selection"
 import {
   FacetedFilterClear,
   FacetedFilterCollection,
@@ -322,6 +325,7 @@ export interface FacetedFilterInlineContainerProps {
   readonly className?: string | undefined
   readonly "aria-label"?: string | undefined
   readonly "aria-labelledby"?: string | undefined
+  readonly "aria-describedby"?: string | undefined
   readonly ref?: Ref<HTMLDivElement> | undefined
 }
 
@@ -500,17 +504,20 @@ function FacetedFilterInlinePanel({
   className,
   "aria-label": ariaLabelProp,
   "aria-labelledby": ariaLabelledByProp,
+  "aria-describedby": ariaDescribedByProp,
   ref,
   children,
 }: FacetedFilterInlineContainerProps & { readonly children?: ReactNode }) {
   const state = useFacetedFilterState()
   const titleId = useFacetedFilterTitleId()
+  const descriptionId = useFacetedFilterDescriptionId()
   const panelAriaProps = resolveFacetContentAriaProps({
     ariaLabel: ariaLabelProp,
     ariaLabelledBy: ariaLabelledByProp ?? titleId ?? undefined,
     hasTitle: false,
     title: state.title,
   })
+  const describedBy = ariaDescribedByProp ?? descriptionId ?? undefined
 
   return (
     <div
@@ -519,6 +526,7 @@ function FacetedFilterInlinePanel({
       role="region"
       data-slot="faceted-filter-inline"
       {...panelAriaProps}
+      aria-describedby={describedBy}
       className={cn(
         "flex min-h-0 flex-col overflow-hidden rounded-(--facet-frame,var(--radius-lg)) border-(length:--facet-frame,1px) border-border bg-(color:--facet-background,var(--popover)) text-sm text-popover-foreground",
         "in-[:is([data-slot=drawer-content],[data-slot=sheet-content],[data-slot=dialog-content],[data-slot=popover-content])]:[--facet-frame:0px]",
@@ -545,6 +553,7 @@ export function FacetedFilterInline<
     className,
     "aria-label": ariaLabel,
     "aria-labelledby": ariaLabelledBy,
+    "aria-describedby": ariaDescribedBy,
     ref,
     selectionMode: selectionModeProp,
     onValueChange: _onValueChange,
@@ -582,6 +591,7 @@ export function FacetedFilterInline<
         className={className}
         aria-label={ariaLabel}
         aria-labelledby={ariaLabelledBy}
+        aria-describedby={ariaDescribedBy}
         ref={ref}
       >
         {children}
@@ -1029,16 +1039,16 @@ function FacetedFilterInlineText({
 type FacetedFilterTextProps =
   | (FacetedFilterTitleProps & {
       readonly kind: "title"
-      readonly registerTitle: (id?: string) => () => void
+      readonly registerId: (id?: string) => () => void
     })
   | (FacetedFilterDescriptionProps & {
       readonly kind: "description"
-      readonly registerTitle: undefined
+      readonly registerId: (id?: string) => () => void
     })
 
 function FacetedFilterText({
   kind,
-  registerTitle,
+  registerId,
   id: idProp,
   className,
   render,
@@ -1057,13 +1067,9 @@ function FacetedFilterText({
     render,
     id: idProp,
     ref,
-    ready: isTitle || !isInline,
   })
 
-  useIsomorphicLayoutEffect(
-    () => registerTitle?.(syncedId),
-    [registerTitle, syncedId],
-  )
+  useIsomorphicLayoutEffect(() => registerId(syncedId), [registerId, syncedId])
 
   if (isInline) {
     return (
@@ -1110,16 +1116,17 @@ function FacetedFilterText({
 export function FacetedFilterTitle(props: FacetedFilterTitleProps) {
   const { registerTitle } = useFacetedFilterActions()
   return (
-    <FacetedFilterText {...props} kind="title" registerTitle={registerTitle} />
+    <FacetedFilterText {...props} kind="title" registerId={registerTitle} />
   )
 }
 
 export function FacetedFilterDescription(props: FacetedFilterDescriptionProps) {
+  const { registerDescription } = useFacetedFilterActions()
   return (
     <FacetedFilterText
       {...props}
       kind="description"
-      registerTitle={undefined}
+      registerId={registerDescription}
     />
   )
 }

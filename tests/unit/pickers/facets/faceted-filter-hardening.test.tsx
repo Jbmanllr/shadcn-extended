@@ -1841,4 +1841,87 @@ describe("createFacetedFilterNavigator indexed/virtualized sync guard (astra:F13
     expect(listPresenceRenders).toBe(presenceRendersAtOne + 1)
     expect(siblingRenders).toBe(1)
   })
+
+  it("wires FacetedFilterDescription aria-describedby onto FacetedFilterInline role=region, keeps SelectAll accent contrast, and isolates resetValue from FacetedFilterStateContext", async () => {
+    let stateRenders = 0
+    const StateObserver = memo(function StateObserver() {
+      useFacetedFilterState()
+      stateRenders += 1
+      return null
+    })
+
+    function Harness({
+      showDescription = true,
+      customRender = false,
+      ariaDescribedBy,
+      resetValue,
+    }: {
+      readonly showDescription?: boolean
+      readonly customRender?: boolean
+      readonly ariaDescribedBy?: string
+      readonly resetValue?: readonly string[]
+    }) {
+      return (
+        <FacetedFilterInline
+          items={ITEMS}
+          resetValue={resetValue}
+          aria-describedby={ariaDescribedBy}
+        >
+          <StateObserver />
+          <FacetedFilterHeader>
+            <FacetedFilterTitle id="inline-status-title">
+              Status
+            </FacetedFilterTitle>
+            {showDescription && (
+              <FacetedFilterDescription
+                render={
+                  customRender
+                    ? (props) => <p {...props} id="custom-inline-desc" />
+                    : undefined
+                }
+              >
+                Filter issues by status
+              </FacetedFilterDescription>
+            )}
+          </FacetedFilterHeader>
+          <FacetedFilterSelectAll />
+        </FacetedFilterInline>
+      )
+    }
+
+    const root = createTestRoot()
+    await root.render(<Harness resetValue={["a"]} />)
+    const region = root.container.querySelector<HTMLElement>(
+      '[data-slot="faceted-filter-inline"]',
+    )!
+    const desc = root.container.querySelector<HTMLElement>(
+      '[data-slot="faceted-filter-description"]',
+    )!
+    expect(region.getAttribute("role")).toBe("region")
+    expect(region.getAttribute("aria-labelledby")).toBe("inline-status-title")
+    expect(desc.id).not.toBe("")
+    expect(region.getAttribute("aria-describedby")).toBe(desc.id)
+    expect(
+      root.container.querySelector<HTMLElement>(
+        '[data-slot="faceted-filter-select-all-label"]',
+      )?.className,
+    ).toContain("has-focus-visible:text-accent-foreground")
+
+    // Changing resetValue does not invalidate FacetedFilterStateContext subscribers.
+    const rendersBeforeResetChange = stateRenders
+    await root.render(<Harness resetValue={["b"]} />)
+    expect(stateRenders).toBe(rendersBeforeResetChange)
+
+    // Function-form render with custom DOM id syncs aria-describedby.
+    await root.render(<Harness resetValue={["b"]} customRender />)
+    expect(region.getAttribute("aria-describedby")).toBe("custom-inline-desc")
+
+    // Explicit aria-describedby override takes precedence, and unmounting description clears it.
+    await root.render(
+      <Harness resetValue={["b"]} ariaDescribedBy="external-desc" />,
+    )
+    expect(region.getAttribute("aria-describedby")).toBe("external-desc")
+    await root.render(<Harness resetValue={["b"]} showDescription={false} />)
+    expect(region.hasAttribute("aria-describedby")).toBe(false)
+  })
 })
