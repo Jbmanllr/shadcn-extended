@@ -1,7 +1,9 @@
 import type { MetaDescriptor } from "react-router"
 
-import { SITE_CONFIG, type SiteConfig } from "../site-config.ts"
+import { isPreviewRoute } from "../preferences.ts"
+import { REPOSITORY_URL, SITE_CONFIG, type SiteConfig } from "../site-config.ts"
 import { isIndexableSite, normalizeOrigin } from "../site-config-core.mjs"
+import { OG_HEIGHT, OG_WIDTH } from "./og-constants.ts"
 
 export type PageType =
   | "website"
@@ -38,7 +40,6 @@ export interface BuildPageMetaInput {
 }
 
 const SITE_NAME = "shadcn-extended"
-const REPOSITORY_URL = "https://github.com/Jbmanllr/shadcn-extended"
 
 function stripAsciiControlChars(value: string): string {
   let result = ""
@@ -397,10 +398,6 @@ function hasCompanionMarkdownPath(normalizedPath: string): boolean {
   )
 }
 
-function isPreviewPath(normalizedPath: string): boolean {
-  return normalizedPath === "/preview" || normalizedPath.startsWith("/preview/")
-}
-
 function isNotFoundPath(normalizedPath: string): boolean {
   return normalizedPath === "/404" || normalizedPath === "/404.html"
 }
@@ -414,7 +411,7 @@ export function buildPageMeta(input: BuildPageMetaInput): MetaDescriptor[] {
   const suppressCanonical =
     pageType === "preview" ||
     pageType === "notFound" ||
-    isPreviewPath(normalizedPath) ||
+    isPreviewRoute(normalizedPath) ||
     isNotFoundPath(normalizedPath)
 
   const indexable =
@@ -462,8 +459,8 @@ export function buildPageMeta(input: BuildPageMetaInput): MetaDescriptor[] {
       { property: "og:description", content: cleanDescription },
       { property: "og:url", content: canonical },
       { property: "og:image", content: absoluteOgImage },
-      { property: "og:image:width", content: "1200" },
-      { property: "og:image:height", content: "630" },
+      { property: "og:image:width", content: String(OG_WIDTH) },
+      { property: "og:image:height", content: String(OG_HEIGHT) },
       { property: "og:image:type", content: "image/png" },
       { property: "og:image:alt", content: ogImageAlt },
       { name: "twitter:card", content: "summary_large_image" },

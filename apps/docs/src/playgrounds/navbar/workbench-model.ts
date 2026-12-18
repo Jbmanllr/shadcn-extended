@@ -101,8 +101,6 @@ export const SECTION_LINKS: readonly SectionLinkDescriptor[] = [
 
 export interface PlaygroundDockCornerOptions {
   readonly dir?: "ltr" | "rtl"
-  readonly flow?: BarFlow
-  readonly isCustomScrollContainer?: boolean
 }
 
 export function getPlaygroundDockCorner(
@@ -693,12 +691,6 @@ export function compileWorkbench(config: WorkbenchConfig): CompiledWorkbench {
       ...sharedControls,
     },
   }
-}
-
-export function buildWorkbenchProviderProps(
-  config: WorkbenchConfig,
-): CompiledWorkbenchProps {
-  return compileWorkbench(config).providerProps
 }
 
 export type ScenarioProviderConfig = Omit<

@@ -1,10 +1,16 @@
+// @vitest-environment jsdom
 import fs from "node:fs"
 import path from "node:path"
 import { createElement } from "react"
 import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server"
 import { MemoryRouter, Route, Routes } from "react-router"
 import ts from "typescript"
-import { assert, describe, expect, it } from "vitest"
+import { assert, describe, expect, it, vi } from "vitest"
+
+import {
+  createTestRoot,
+  renderHook,
+} from "../../../../tests/setup/react-client"
 
 import { cn } from "cn"
 import { buttonVariants } from "@/components/ui/button"
@@ -29,6 +35,7 @@ import {
   ResolutionCascadePlayground,
   type CascadeWorkbenchConfig,
 } from "../../src/playgrounds/resolution-cascade-playground"
+import { useSimulatedVirtualKeyboard } from "../../src/playgrounds/use-simulated-virtual-keyboard"
 import routeConfig from "../../src/routes"
 import PlaygroundSlugPage, {
   meta as playgroundSlugMeta,
@@ -444,4 +451,111 @@ describe("/playgrounds/* route registration, prerendering, meta, and SSR", () =>
       expect(unknownHtml).toContain("Page not found")
     },
   )
+})
+
+describe("useSimulatedVirtualKeyboard descriptor and CSS cleanup", () => {
+  it("defines navigator.virtualKeyboard while active and deletes it on cleanup when absent originally", ({
+    onTestFinished,
+  }) => {
+    const initialDescriptor = Object.getOwnPropertyDescriptor(
+      window.navigator,
+      "virtualKeyboard",
+    )
+    Reflect.deleteProperty(window.navigator, "virtualKeyboard")
+    const onResize = vi.fn()
+    window.addEventListener("resize", onResize)
+    onTestFinished(() => {
+      window.removeEventListener("resize", onResize)
+      if (initialDescriptor !== undefined) {
+        Object.defineProperty(
+          window.navigator,
+          "virtualKeyboard",
+          initialDescriptor,
+        )
+      } else {
+        Reflect.deleteProperty(window.navigator, "virtualKeyboard")
+      }
+    })
+
+    const hook = renderHook(
+      ({ insetPx }: { readonly insetPx: number }) =>
+        useSimulatedVirtualKeyboard(insetPx),
+      { insetPx: 280 },
+    )
+
+    expect(
+      (
+        window.navigator as Navigator & {
+          virtualKeyboard?: { boundingRect: { height: number } }
+        }
+      ).virtualKeyboard,
+    ).toEqual({ boundingRect: { height: 280 } })
+    expect(onResize).toHaveBeenCalledTimes(1)
+
+    hook.rerender({ insetPx: 0 })
+    expect(
+      Object.getOwnPropertyDescriptor(window.navigator, "virtualKeyboard"),
+    ).toBeUndefined()
+    expect(onResize).toHaveBeenCalledTimes(2)
+  })
+
+  it("restores an existing navigator.virtualKeyboard descriptor and cleans up drawer CSS vars and style tag on unmount", ({
+    onTestFinished,
+  }) => {
+    const initialDescriptor = Object.getOwnPropertyDescriptor(
+      window.navigator,
+      "virtualKeyboard",
+    )
+    const preexisting = {
+      configurable: true,
+      enumerable: true,
+      writable: false,
+      value: { boundingRect: { height: 12 }, overlaysContent: true },
+    } satisfies PropertyDescriptor
+    Object.defineProperty(window.navigator, "virtualKeyboard", preexisting)
+    onTestFinished(() => {
+      if (initialDescriptor !== undefined) {
+        Object.defineProperty(
+          window.navigator,
+          "virtualKeyboard",
+          initialDescriptor,
+        )
+      } else {
+        Reflect.deleteProperty(window.navigator, "virtualKeyboard")
+      }
+    })
+
+    function KeyboardProbe({ insetPx }: { readonly insetPx: number }) {
+      useSimulatedVirtualKeyboard(insetPx, { syncDrawerCssVar: true })
+      return null
+    }
+
+    const root = createTestRoot()
+    root.render(createElement(KeyboardProbe, { insetPx: 320 }))
+
+    expect(document.documentElement.dataset.playgroundOskActive).toBe("true")
+    expect(
+      document.documentElement.style.getPropertyValue(
+        "--drawer-keyboard-inset",
+      ),
+    ).toBe("320px")
+    expect(
+      document.head.querySelector("style[data-playground-osk-style]"),
+    ).not.toBeNull()
+
+    root.unmount()
+
+    expect(
+      Object.getOwnPropertyDescriptor(window.navigator, "virtualKeyboard"),
+    ).toEqual(preexisting)
+    expect(document.documentElement.dataset.playgroundOskActive).toBeUndefined()
+    expect(
+      document.documentElement.style.getPropertyValue(
+        "--drawer-keyboard-inset",
+      ),
+    ).toBe("")
+    expect(
+      document.head.querySelector("style[data-playground-osk-style]"),
+    ).toBeNull()
+  })
 })

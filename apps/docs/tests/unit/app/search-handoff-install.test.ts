@@ -1,9 +1,12 @@
-import { createElement } from "react"
+// @vitest-environment jsdom
+import { act, createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { createStringifier } from "fumadocs-core/mdx-plugins/stringifier"
 import { SearchProvider } from "fumadocs-ui/contexts/search"
 import { rawConfigSchema } from "shadcn/schema"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
+
+import { createTestRoot } from "../../../../../tests/setup/react-client"
 
 import { CATALOG_ITEMS_BY_NAME } from "../../../src/.generated/catalog"
 import { REGISTRY_SOURCES } from "../../../src/.generated/sources"
@@ -338,5 +341,221 @@ describe("neon:F7 — single SiteSearchDialog on in-app 404 routes & single mod+
     expect(dialogMounts).toBe(1)
     expect(html).toContain('data-slot="ancestor-dialog"')
     expect(html.match(/data-slot="site-search-trigger"/g)?.length).toBe(1)
+  })
+})
+
+function stubClipboardForHandoff(writeText: (text: string) => Promise<void>) {
+  const originalClipboard = Object.getOwnPropertyDescriptor(
+    navigator,
+    "clipboard",
+  )
+  const originalExecCommand = Object.getOwnPropertyDescriptor(
+    document,
+    "execCommand",
+  )
+  Object.defineProperty(navigator, "clipboard", {
+    value: { writeText },
+    configurable: true,
+  })
+  Object.defineProperty(document, "execCommand", {
+    value: () => false,
+    configurable: true,
+  })
+  return () => {
+    if (originalClipboard) {
+      Object.defineProperty(navigator, "clipboard", originalClipboard)
+    } else {
+      Reflect.deleteProperty(navigator, "clipboard")
+    }
+    if (originalExecCommand) {
+      Object.defineProperty(document, "execCommand", originalExecCommand)
+    } else {
+      Reflect.deleteProperty(document, "execCommand")
+    }
+  }
+}
+
+function deferredResponse() {
+  let resolve!: (response: Response) => void
+  let reject!: (reason?: unknown) => void
+  const promise = new Promise<Response>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+describe("AIHandoffMenu fetch dedupe, cache eviction, and stale navigation guards", () => {
+  it("deduplicates concurrent clicks into one fetch and serves empty-string cache hits without refetching", async ({
+    onTestFinished,
+  }) => {
+    const writes: string[] = []
+    const restoreClipboard = stubClipboardForHandoff(async (text) => {
+      writes.push(text)
+    })
+    const pending = deferredResponse()
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementationOnce(() => pending.promise)
+      .mockImplementationOnce(async () => new Response("", { status: 200 }))
+    const rootA = createTestRoot()
+    const rootB = createTestRoot()
+    onTestFinished(() => {
+      rootA.unmount()
+      rootB.unmount()
+      fetchSpy.mockRestore()
+      restoreClipboard()
+    })
+
+    await rootA.render(
+      createElement(AIHandoffMenu, {
+        title: "Concurrent Doc",
+        pathname: "/docs/components/handoff-dedupe-concurrent",
+      }),
+    )
+    await rootB.render(
+      createElement(AIHandoffMenu, {
+        title: "Concurrent Doc",
+        pathname: "/docs/components/handoff-dedupe-concurrent",
+      }),
+    )
+
+    const buttonA = rootA.container.querySelector<HTMLButtonElement>(
+      '[data-slot="ai-handoff-copy"]',
+    )!
+    const buttonB = rootB.container.querySelector<HTMLButtonElement>(
+      '[data-slot="ai-handoff-copy"]',
+    )!
+
+    await act(async () => {
+      buttonA.click()
+      buttonB.click()
+    })
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      pending.resolve(new Response("# Shared Markdown", { status: 200 }))
+      await Promise.resolve()
+    })
+    expect(writes).toEqual(["# Shared Markdown", "# Shared Markdown"])
+
+    // Empty-string responses are cached via Map membership rather than truthiness.
+    await rootA.render(
+      createElement(AIHandoffMenu, {
+        title: "Empty Doc",
+        pathname: "/docs/components/handoff-empty-cache",
+      }),
+    )
+    const emptyButton = rootA.container.querySelector<HTMLButtonElement>(
+      '[data-slot="ai-handoff-copy"]',
+    )!
+    await act(async () => {
+      emptyButton.click()
+    })
+    await act(async () => {
+      emptyButton.click()
+    })
+    expect(fetchSpy).toHaveBeenCalledTimes(2)
+    expect(writes.slice(-2)).toEqual(["", ""])
+  })
+
+  it("evicts rejected fetches from cache so a retry succeeds cleanly", async ({
+    onTestFinished,
+  }) => {
+    const writes: string[] = []
+    const restoreClipboard = stubClipboardForHandoff(async (text) => {
+      writes.push(text)
+    })
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockRejectedValueOnce(new Error("Offline"))
+      .mockResolvedValueOnce(new Response("# Recovered", { status: 200 }))
+    const root = createTestRoot()
+    onTestFinished(() => {
+      root.unmount()
+      fetchSpy.mockRestore()
+      restoreClipboard()
+    })
+
+    await root.render(
+      createElement(AIHandoffMenu, {
+        title: "Retry Doc",
+        pathname: "/docs/components/handoff-retry-evict",
+      }),
+    )
+    const copyButton = root.container.querySelector<HTMLButtonElement>(
+      '[data-slot="ai-handoff-copy"]',
+    )!
+    const statusRegion =
+      root.container.querySelector<HTMLElement>('[role="status"]')!
+
+    await act(async () => {
+      copyButton.click()
+    })
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+    expect(statusRegion.textContent).toBe("Could not load Markdown")
+    expect(writes).toEqual([])
+
+    await act(async () => {
+      copyButton.click()
+    })
+    expect(fetchSpy).toHaveBeenCalledTimes(2)
+    expect(writes).toEqual(["# Recovered"])
+    expect(statusRegion.textContent).toBe(
+      "Copied Retry Doc Markdown to clipboard",
+    )
+  })
+
+  it("suppresses stale clipboard writes and status updates when pathname changes mid-fetch", async ({
+    onTestFinished,
+  }) => {
+    const writes: string[] = []
+    const restoreClipboard = stubClipboardForHandoff(async (text) => {
+      writes.push(text)
+    })
+    const pendingOld = deferredResponse()
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementationOnce(() => pendingOld.promise)
+    const root = createTestRoot()
+    onTestFinished(() => {
+      root.unmount()
+      fetchSpy.mockRestore()
+      restoreClipboard()
+    })
+
+    await root.render(
+      createElement(AIHandoffMenu, {
+        title: "Page One",
+        pathname: "/docs/components/handoff-nav-race-a",
+      }),
+    )
+    const copyButton = root.container.querySelector<HTMLButtonElement>(
+      '[data-slot="ai-handoff-copy"]',
+    )!
+    const statusRegion =
+      root.container.querySelector<HTMLElement>('[role="status"]')!
+
+    await act(async () => {
+      copyButton.click()
+    })
+    expect(copyButton.disabled).toBe(true)
+
+    // Navigate to a new page before the first fetch completes.
+    await root.render(
+      createElement(AIHandoffMenu, {
+        title: "Page Two",
+        pathname: "/docs/components/handoff-nav-race-b",
+      }),
+    )
+    expect(copyButton.disabled).toBe(false)
+
+    // Old fetch resolves after navigation; must not copy or announce on Page Two.
+    await act(async () => {
+      pendingOld.resolve(new Response("# Stale Page One", { status: 200 }))
+      await Promise.resolve()
+    })
+    expect(writes).toEqual([])
+    expect(statusRegion.textContent).toBe("")
   })
 })

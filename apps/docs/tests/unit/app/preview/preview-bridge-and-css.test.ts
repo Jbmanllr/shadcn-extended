@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 
 import {
-  createMemoryPreviewChannel,
   createPreviewFrameBridge,
   createPreviewHostBridge,
   createWindowFrameEndpoint,
@@ -9,6 +8,7 @@ import {
   type PreviewRuntimeState,
 } from "../../../../src/lib/preview/bridge"
 import { measureUsableStageWidth } from "../../../../src/lib/preview/viewport"
+import { createMemoryPreviewChannel } from "../../infra/memory-preview-channel"
 
 const INITIAL_CLIENT_STATE: PreviewRuntimeState = {
   theme: "light",

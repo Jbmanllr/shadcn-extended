@@ -16,6 +16,8 @@ export interface PlaygroundCatalogEntry {
 const breakpointSource = "apps/docs/src/shared/breakpoints.ts"
 const propertyKeySource = "apps/docs/src/playgrounds/format-property-key.ts"
 const optionGroupSource = "apps/docs/src/playgrounds/option-group.tsx"
+const virtualKeyboardSource =
+  "apps/docs/src/playgrounds/use-simulated-virtual-keyboard.ts"
 
 const entries = [
   {
@@ -36,12 +38,12 @@ const entries = [
     ],
     ctaLabel: "Open Adaptive Composer",
     sourcePaths: [
+      optionGroupSource,
       breakpointSource,
       propertyKeySource,
       "apps/docs/src/lib/studio-presets.ts",
       "apps/docs/src/playgrounds/adaptive-builder/menus-nav/reading-chapters.tsx",
       "apps/docs/src/playgrounds/adaptive-builder/menus-nav/reading-navbar.tsx",
-      "apps/docs/src/playgrounds/adaptive-builder/menus-nav/overflow/codegen.ts",
       "apps/docs/src/playgrounds/adaptive-builder/menus-nav/overflow/stage.tsx",
       "apps/docs/src/recipes/navigation/browse-ancestors.tsx",
       "apps/docs/src/recipes/navigation/browse-overflow.tsx",
@@ -52,8 +54,9 @@ const entries = [
       "apps/docs/src/playgrounds/adaptive-builder/definitions/surface-shells.ts",
       "apps/docs/src/playgrounds/adaptive-builder/codegen/content.ts",
       "apps/docs/src/playgrounds/adaptive-builder/codegen/declarations.ts",
+      "apps/docs/src/playgrounds/adaptive-builder/codegen/import-collector.ts",
+      "apps/docs/src/playgrounds/adaptive-builder/codegen/overflow.ts",
       "apps/docs/src/playgrounds/adaptive-builder/codegen/recipe.ts",
-      "apps/docs/src/recipes/surface-classes.ts",
       "apps/docs/src/recipes/examples/choose-date.tsx",
       "apps/docs/src/playgrounds/adaptive-builder/adaptive-builder-temporal.ts",
       "apps/docs/src/playgrounds/adaptive-builder/menus-nav/adaptive-builder-nav-items.tsx",
@@ -86,6 +89,7 @@ const entries = [
     ctaLabel: "Open Fullscreen Playground",
     sourcePaths: [
       optionGroupSource,
+      virtualKeyboardSource,
       "apps/docs/src/playgrounds/navbar-playground.tsx",
       "apps/docs/src/playgrounds/navbar/workbench-model.ts",
       "apps/docs/src/playgrounds/navbar/navbar-playground-dock.tsx",
@@ -114,6 +118,7 @@ const entries = [
     sourcePaths: [
       optionGroupSource,
       breakpointSource,
+      virtualKeyboardSource,
       "apps/docs/src/playgrounds/time-pickers/time-pickers-playground.tsx",
       "apps/docs/src/playgrounds/time-pickers/time-pickers-playground-adaptive.tsx",
       "apps/docs/src/playgrounds/time-pickers/time-pickers-playground-time.tsx",

@@ -172,7 +172,7 @@ it("recognizes direct, transitive and absent overlay styles from catalog depende
 it("installs the complete time picker with the selected package manager", async () => {
   const { recipes } = await import("../../../src/lib/catalog/recipes")
   const { recipeInstallation } =
-    await import("../../../src/recipes/dependencies")
+    await import("../../../src/lib/catalog/recipe-dependencies")
   const { resolveSiteConfig } = await import("../../../src/lib/site-config")
   const recipe = recipes.find(({ slug }) => slug === "choose-time")!
   const setup = recipeInstallation(
@@ -213,7 +213,8 @@ it("publishes recipe metadata, without assigning registry slugs to examples", as
 it("lists every local import of each standalone recipe and resolves it to a real building block", async () => {
   const { preProcessFile } = await import("typescript")
   const { recipes } = await import("../../../src/lib/catalog/recipes")
-  const { recipeParts } = await import("../../../src/recipes/dependencies")
+  const { recipeParts } =
+    await import("../../../src/lib/catalog/recipe-dependencies")
   for (const recipe of recipes) {
     const code = await readFile("src/" + recipeSourcePath(recipe), "utf8")
     const parts = recipeParts(recipe)
@@ -299,7 +300,7 @@ it.each([
   async (slug, host) => {
     const { loader } = await import("../../../src/routes/recipes.$slug")
     const { recipeInstallation } =
-      await import("../../../src/recipes/dependencies")
+      await import("../../../src/lib/catalog/recipe-dependencies")
     const { renderRecipeMarkdown } =
       await import("../../../src/build/llms-artifacts")
     const { resolveSiteConfig } = await import("../../../src/lib/site-config")

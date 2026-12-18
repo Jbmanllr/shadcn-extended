@@ -15,6 +15,7 @@ export interface OptionGroupProps<TValue extends string> {
   readonly options: readonly OptionGroupItem<TValue>[]
   readonly disabled?: boolean
   readonly wrap?: boolean
+  readonly fullWidth?: boolean
   readonly onValueChange: (next: TValue) => void
 }
 
@@ -24,6 +25,7 @@ export function OptionGroup<TValue extends string>({
   options,
   disabled = false,
   wrap = false,
+  fullWidth = false,
   onValueChange,
 }: OptionGroupProps<TValue>) {
   return (
@@ -33,7 +35,7 @@ export function OptionGroup<TValue extends string>({
       spacing={wrap ? 1 : 0}
       aria-label={ariaLabel}
       disabled={disabled}
-      className={cn(wrap && "max-w-full flex-wrap")}
+      className={cn(wrap && "max-w-full flex-wrap", fullWidth && "w-full")}
       value={[value]}
       onValueChange={(next) => {
         const picked = next[0]
@@ -44,7 +46,11 @@ export function OptionGroup<TValue extends string>({
       }}
     >
       {options.map((opt) => (
-        <ToggleGroupItem key={opt.value} value={opt.value}>
+        <ToggleGroupItem
+          key={opt.value}
+          value={opt.value}
+          className={fullWidth ? "flex-auto" : undefined}
+        >
           {opt.label}
         </ToggleGroupItem>
       ))}

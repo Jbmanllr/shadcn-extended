@@ -29,8 +29,8 @@ import {
 import {
   assertNoUnexpandedCustomTags,
   findUnexpandedCustomTags,
-  remarkExpandMdx,
-} from "../../../src/build/remark-expand-mdx"
+} from "../../../src/build/custom-mdx-tags.mjs"
+import { remarkExpandMdx } from "../../../src/build/remark-expand-mdx"
 import { resolveSiteConfig } from "../../../src/lib/site-config"
 import { DOCS_POSTPROCESS_OPTIONS } from "../../../src/lib/source"
 

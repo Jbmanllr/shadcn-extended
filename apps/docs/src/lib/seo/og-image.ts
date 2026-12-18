@@ -22,13 +22,15 @@ import {
 } from "../../.generated/catalog.ts"
 import { CATEGORY_LABELS, CATEGORY_ORDER } from "../../shared/catalog.ts"
 import { PLAYGROUND_CATALOG_BY_SLUG } from "../catalog/playgrounds.ts"
-import { validatePngBuffer } from "./png-validator.ts"
+import {
+  OG_HEIGHT,
+  OG_MAX_BYTES_PER_IMAGE,
+  OG_MAX_TOTAL_BYTES,
+  OG_WIDTH,
+  validatePngBuffer,
+} from "./png-validator.ts"
 import { normalizePathname, ogImagePath, stripMarkdown } from "./seo.ts"
 
-export const OG_WIDTH = 1200
-export const OG_HEIGHT = 630
-export const OG_MAX_BYTES_PER_IMAGE = 100 * 1024
-export const OG_MAX_TOTAL_BYTES = 3 * 1024 * 1024
 const OG_DEFAULT_CONCURRENCY = 4
 export const OG_TEMPLATE_VERSION = 4
 
@@ -333,21 +335,6 @@ export function resolveOgSpecForPathname(
         description: fallback?.description ?? playground.metaDescription,
         pills: playground.highlights.slice(0, 4),
       }
-    }
-    const component = COMPONENT_BY_SLUG.get(slug)
-    const titleBase = component ? component.title : slug
-    return {
-      pathname: normalized,
-      eyebrow: "PLAYGROUND",
-      title: fallback?.title ?? `${titleBase} Playground`,
-      description:
-        fallback?.description ??
-        (component
-          ? component.description
-          : "Interactive Breakpoint, Edge Direction, and Input Capability simulator."),
-      pills: component
-        ? buildComponentCapabilityPills(component)
-        : ["Breakpoint", "Input Capability"],
     }
   }
 
@@ -700,7 +687,7 @@ export async function pruneStaleCacheEntries(
 }
 
 function isValidCachedOgPng(buffer: Buffer): boolean {
-  if (buffer.byteLength > OG_MAX_BYTES_PER_IMAGE) {
+  if (buffer.byteLength >= OG_MAX_BYTES_PER_IMAGE) {
     return false
   }
   const png = validatePngBuffer(buffer)
@@ -760,9 +747,9 @@ export function createOgGenerator(
     const node = buildOgNode(spec)
     const buffer = await internals.renderNode(node, renderer)
 
-    if (buffer.byteLength > OG_MAX_BYTES_PER_IMAGE) {
+    if (buffer.byteLength >= OG_MAX_BYTES_PER_IMAGE) {
       throw new Error(
-        `Generated OG image for "${spec.pathname}" (${buffer.byteLength} bytes) exceeds ${OG_MAX_BYTES_PER_IMAGE} bytes (100 KiB) cap.`,
+        `Generated OG image for "${spec.pathname}" (${buffer.byteLength} bytes) must be < ${OG_MAX_BYTES_PER_IMAGE} bytes (100 KiB) cap.`,
       )
     }
 
@@ -801,9 +788,9 @@ export function createOgGenerator(
       activeHashes.add(item.hash)
     }
 
-    if (totalBytes > OG_MAX_TOTAL_BYTES) {
+    if (totalBytes >= OG_MAX_TOTAL_BYTES) {
       throw new Error(
-        `Total generated /og/ size (${totalBytes} bytes) exceeds ${OG_MAX_TOTAL_BYTES} bytes (3 MiB) cap.`,
+        `Total generated /og/ size (${totalBytes} bytes) must be < ${OG_MAX_TOTAL_BYTES} bytes (3 MiB) cap.`,
       )
     }
 

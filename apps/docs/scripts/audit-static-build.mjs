@@ -2,8 +2,20 @@ import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
+import { INTERNAL_GITHUB_PREFIX } from "../../../scripts/lib/registry-addressing.mjs"
 import { findUnexpandedCustomTags } from "../src/build/custom-mdx-tags.mjs"
-import { validatePngBuffer } from "../src/lib/seo/png-validator.ts"
+import {
+  EXCLUDED_PUBLIC_HTML_TOP_DIRS,
+  htmlRelPathToRoutePath,
+  inspectHtmlDocument,
+} from "../src/build/html-document-inspector.mjs"
+import {
+  OG_HEIGHT,
+  OG_MAX_BYTES_PER_IMAGE,
+  OG_MAX_TOTAL_BYTES,
+  OG_WIDTH,
+  validatePngBuffer,
+} from "../src/lib/seo/png-validator.ts"
 import {
   isIndexableSite,
   resolveSiteConfigFromEnv,
@@ -15,7 +27,6 @@ import {
   deriveDefaultExpectedInventory,
   RECIPE_DETAIL_ROUTES,
 } from "./lib/expected-routes.mjs"
-import { inspectHtmlDocument } from "./lib/html-document-inspector.mjs"
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url))
 const DOCS_DIR = path.resolve(SCRIPT_DIR, "..")
@@ -23,29 +34,22 @@ const ROOT_DIR = path.resolve(DOCS_DIR, "..", "..")
 const DEFAULT_CLIENT_DIR = path.join(DOCS_DIR, "build", "client")
 
 const LEGACY_GITHUB_PREFIX = "Jbmanllr/systheme/"
-const NEW_GITHUB_PREFIX = "Jbmanllr/shadcn-extended/"
-const NEW_GITHUB_CLI_LEAK_RE = /(?<!github\.com\/)Jbmanllr\/shadcn-extended\//
+const INTERNAL_GITHUB_CLI_LEAK_RE = new RegExp(
+  `(?<!github\\.com/)${INTERNAL_GITHUB_PREFIX.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`,
+)
 const RETIRED_COMPONENT_SLUG_RE =
   /(?:^|[^a-z0-9-])(systheme-(?:action-bar|alert-dialog|breadcrumb|combobox|command-dialog|command|context-menu|date-picker|date-range-picker|date-time-picker|dialog|dropdown-menu|faceted-filter|filters|hover-card|inspector|menubar|navigation-menu|popover|select|sheet|time-picker|time-range-picker)(?:-demo)?)(?=$|[^a-z0-9-])/g
 const CLOUDFLARE_MAX_FILES = 20_000
 const CLOUDFLARE_MAX_FILE_BYTES = 25 * 1024 * 1024
 const CLOUDFLARE_MAX_HEADER_RULES = 100
 const EXPECTED_HEADER_RULE_COUNT = 12
-const OG_WIDTH = 1200
-const OG_HEIGHT = 630
-const OG_MAX_BYTES_PER_IMAGE = 100 * 1024
-const OG_MAX_TOTAL_BYTES = 3 * 1024 * 1024
 
-const EXCLUDED_PUBLIC_HTML_TOP_DIRS = new Set([
-  "assets",
-  "r",
-  "og",
-  "api",
-  "preview",
-  "404",
-])
-
-const EAGER_ISOLATION_ROUTE_PATHS = ["/", "/components", "/playgrounds"]
+const EAGER_ISOLATION_ROUTE_PATHS = [
+  "/",
+  "/components",
+  "/playgrounds",
+  "/recipes",
+]
 
 const PUBLIC_ROUTE_FAMILY_CONTRACTS = Object.freeze([
   Object.freeze({
@@ -137,8 +141,10 @@ function auditJsonGithubPrefixes(content, relPath, errors) {
       `Legacy GitHub prefix leak "${LEGACY_GITHUB_PREFIX}" in /${relPath}`,
     )
   }
-  if (content.includes(NEW_GITHUB_PREFIX)) {
-    errors.push(`GitHub fallback leak "${NEW_GITHUB_PREFIX}" in /${relPath}`)
+  if (content.includes(INTERNAL_GITHUB_PREFIX)) {
+    errors.push(
+      `GitHub fallback leak "${INTERNAL_GITHUB_PREFIX}" in /${relPath}`,
+    )
   }
   auditRetiredComponentSlugs(content, relPath, errors)
 }
@@ -149,8 +155,10 @@ function auditMarkdownGithubPrefixes(content, relPath, errors) {
       `Legacy GitHub prefix leak "${LEGACY_GITHUB_PREFIX}" in /${relPath}`,
     )
   }
-  if (NEW_GITHUB_CLI_LEAK_RE.test(content)) {
-    errors.push(`GitHub CLI prefix leak "${NEW_GITHUB_PREFIX}" in /${relPath}`)
+  if (INTERNAL_GITHUB_CLI_LEAK_RE.test(content)) {
+    errors.push(
+      `GitHub CLI prefix leak "${INTERNAL_GITHUB_PREFIX}" in /${relPath}`,
+    )
   }
   auditRetiredComponentSlugs(content, relPath, errors)
 }
@@ -247,19 +255,6 @@ function auditAntiFoucStatus(antiFouc, routePath, errors) {
       `Route ${routePath} anti-FOUC inline <script> must appear before <link rel="stylesheet"> in <head>`,
     )
   }
-}
-
-function htmlRelPathToRoutePath(relPosix) {
-  if (relPosix === "index.html") {
-    return "/"
-  }
-  if (relPosix.endsWith("/index.html")) {
-    return `/${relPosix.slice(0, -"/index.html".length)}`
-  }
-  if (relPosix.endsWith(".html")) {
-    return `/${relPosix.slice(0, -".html".length)}`
-  }
-  return null
 }
 
 function routePathToOgRelPath(routePath) {

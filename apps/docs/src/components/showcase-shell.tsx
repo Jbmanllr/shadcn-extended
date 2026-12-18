@@ -30,13 +30,12 @@ import {
 
 import { CATALOG_STATS } from "../.generated/catalog"
 import { recipes } from "../lib/catalog/recipes"
+import { REPOSITORY_URL } from "../lib/site-config"
 import { SiteSearchTrigger } from "./site-search"
 import { ThemeToggle } from "./theme-toggle"
 
 export type ShowcaseNavRoute =
   "home" | "components" | "recipes" | "docs" | "playgrounds"
-
-export const SHOWCASE_GITHUB_URL = "https://github.com/Jbmanllr/shadcn-extended"
 
 interface ShowcaseNavItem {
   readonly id: ShowcaseNavRoute
@@ -182,7 +181,7 @@ export function SiteHeader({
             <SiteSearchTrigger compact />
             <ThemeToggle />
             <a
-              href={SHOWCASE_GITHUB_URL}
+              href={REPOSITORY_URL}
               target="_blank"
               rel="noopener noreferrer"
               aria-label="GitHub repository"
@@ -262,7 +261,7 @@ export function SiteHeader({
                     )
                   })}
                   <a
-                    href={SHOWCASE_GITHUB_URL}
+                    href={REPOSITORY_URL}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="flex min-h-11 items-center justify-between rounded-lg px-3 text-sm font-medium text-foreground transition-colors outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60"

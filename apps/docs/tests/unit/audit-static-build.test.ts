@@ -629,7 +629,7 @@ describe("audit-static-build", () => {
     )
   })
 
-  it("enforces lazy chunk isolation so /, /components, and /playgrounds never eagerly load recharts or shiki", () => {
+  it("enforces lazy chunk isolation so /, /components, /playgrounds, and /recipes never eagerly load recharts or shiki", () => {
     const validClientDir = createValidStaticClientFixture()
     const validAssets = path.join(validClientDir, "assets")
     fs.mkdirSync(validAssets, { recursive: true })
@@ -649,13 +649,14 @@ describe("audit-static-build", () => {
       path.join(validAssets, "ai-999.js"),
       "export function boot() { return createHighlighterCore({}); }",
     )
-    for (const [rel, canonical, og, title, jsonLd] of [
+    for (const [rel, canonical, og, title, jsonLd, markdownAlternate] of [
       [
         "index.html",
         "https://shadcn-extended.dev/",
         "https://shadcn-extended.dev/og/index.png",
         "shadcn-extended",
         ["WebSite", "SoftwareSourceCode"],
+        undefined,
       ],
       [
         "components/index.html",
@@ -663,6 +664,7 @@ describe("audit-static-build", () => {
         "https://shadcn-extended.dev/og/components.png",
         "Components",
         ["CollectionPage", "BreadcrumbList"],
+        undefined,
       ],
       [
         "playgrounds/index.html",
@@ -670,6 +672,15 @@ describe("audit-static-build", () => {
         "https://shadcn-extended.dev/og/playgrounds.png",
         "Playgrounds",
         ["WebApplication", "BreadcrumbList"],
+        undefined,
+      ],
+      [
+        "recipes/index.html",
+        "https://shadcn-extended.dev/recipes",
+        "https://shadcn-extended.dev/og/recipes.png",
+        "Recipes",
+        ["CollectionPage", "BreadcrumbList"],
+        "https://shadcn-extended.dev/recipes.md",
       ],
     ] as const) {
       fs.writeFileSync(
@@ -678,6 +689,7 @@ describe("audit-static-build", () => {
           title,
           robots: "index, follow",
           canonical,
+          markdownAlternate,
           ogImage: og,
           jsonLdTypes: jsonLd,
           modulePreloads: ["/assets/shared-222.js"],
@@ -747,6 +759,18 @@ describe("audit-static-build", () => {
         scripts: ["/assets/playgrounds-entry.js"],
       }),
     )
+    fs.writeFileSync(
+      path.join(brokenClientDir, "recipes", "index.html"),
+      buildHtmlDocument({
+        title: "Recipes",
+        robots: "index, follow",
+        canonical: "https://shadcn-extended.dev/recipes",
+        markdownAlternate: "https://shadcn-extended.dev/recipes.md",
+        ogImage: "https://shadcn-extended.dev/og/recipes.png",
+        jsonLdTypes: ["CollectionPage", "BreadcrumbList"],
+        scripts: ["/assets/playgrounds-entry.js"],
+      }),
+    )
 
     const brokenResult = auditStaticBuild({
       clientDir: brokenClientDir,
@@ -769,6 +793,11 @@ describe("audit-static-build", () => {
     expect(
       brokenResult.errors.some(
         (e) => e.includes("/playgrounds") && e.includes("shiki"),
+      ),
+    ).toBe(true)
+    expect(
+      brokenResult.errors.some(
+        (e) => e.includes("/recipes") && e.includes("shiki"),
       ),
     ).toBe(true)
   })

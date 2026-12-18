@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { ArrowLeftIcon, KeyboardIcon } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
@@ -18,6 +18,7 @@ import { useInputCapability } from "@/hooks/use-input-capability"
 import { useBreakpoint } from "@/hooks/use-responsive-surface"
 
 import { OptionGroup, type OptionGroupItem } from "../option-group"
+import { useSimulatedVirtualKeyboard } from "../use-simulated-virtual-keyboard"
 import {
   AdaptiveDrawerCompositionSection,
   type VirtualKeyboardInsetChoice,
@@ -58,50 +59,7 @@ export function TimePickersPlayground({
   const [oskChoice, setOskChoice] = useState<VirtualKeyboardInsetChoice>("0")
   const oskInsetPx = parseInsetPx(oskChoice)
 
-  useEffect(() => {
-    if (typeof window === "undefined" || typeof document === "undefined") {
-      return
-    }
-    const root = document.documentElement
-    const previousDescriptor = Object.getOwnPropertyDescriptor(
-      window.navigator,
-      "virtualKeyboard",
-    )
-
-    if (oskInsetPx === 0) {
-      delete root.dataset.playgroundOskActive
-      root.style.removeProperty("--drawer-keyboard-inset")
-      return
-    }
-
-    root.dataset.playgroundOskActive = "true"
-    root.style.setProperty("--drawer-keyboard-inset", `${oskInsetPx}px`)
-    const styleEl = document.createElement("style")
-    styleEl.dataset.playgroundOskStyle = ""
-    styleEl.textContent = `[data-playground-osk-active="true"] [data-slot="drawer-popup"], [data-playground-osk-active="true"] [data-slot="drawer-content"] { --drawer-keyboard-inset: ${oskInsetPx}px !important; }`
-    document.head.appendChild(styleEl)
-    Object.defineProperty(window.navigator, "virtualKeyboard", {
-      configurable: true,
-      value: { boundingRect: { height: oskInsetPx } },
-    })
-    window.dispatchEvent(new Event("resize"))
-
-    return () => {
-      styleEl.remove()
-      delete root.dataset.playgroundOskActive
-      root.style.removeProperty("--drawer-keyboard-inset")
-      if (previousDescriptor !== undefined) {
-        Object.defineProperty(
-          window.navigator,
-          "virtualKeyboard",
-          previousDescriptor,
-        )
-      } else {
-        Reflect.deleteProperty(window.navigator, "virtualKeyboard")
-      }
-      window.dispatchEvent(new Event("resize"))
-    }
-  }, [oskInsetPx])
+  useSimulatedVirtualKeyboard(oskInsetPx, { syncDrawerCssVar: true })
 
   const headerContent = (
     <>

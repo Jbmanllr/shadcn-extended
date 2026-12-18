@@ -6,7 +6,7 @@ import {
   directComposition,
   recipeInstallation,
   recipeParts,
-} from "../recipes/dependencies"
+} from "../lib/catalog/recipe-dependencies"
 import { data, Link } from "react-router"
 
 import type { Route } from "./+types/recipes.$slug"

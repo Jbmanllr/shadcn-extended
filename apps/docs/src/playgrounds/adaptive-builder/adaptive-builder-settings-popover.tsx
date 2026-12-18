@@ -21,9 +21,10 @@ import {
 } from "@/components/ui/popover"
 import { Separator } from "@/components/ui/separator"
 import { Switch } from "@/components/ui/switch"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import type { Breakpoint } from "@/lib/responsive-config"
 import type { EdgeDirection } from "@/lib/responsive-engine"
+
+import { OptionGroup, type OptionGroupItem } from "../option-group"
 
 import {
   BUILDER_CONTAINER_BY_ID,
@@ -44,56 +45,51 @@ import {
   type BuilderTabsOrientation,
 } from "./adaptive-builder-model"
 
-interface ToggleOption<TValue extends string> {
-  readonly value: TValue
-  readonly label: string
-}
-
-const EDGE_OPTIONS: readonly ToggleOption<EdgeDirection>[] = [
+const EDGE_OPTIONS: readonly OptionGroupItem<EdgeDirection>[] = [
   { value: "bottom", label: "Bottom" },
   { value: "right", label: "Right" },
   { value: "left", label: "Left" },
   { value: "top", label: "Top" },
 ]
 
-const SCROLL_EDGE_OPTIONS: readonly ToggleOption<EdgeDirection>[] = [
+const SCROLL_EDGE_OPTIONS: readonly OptionGroupItem<EdgeDirection>[] = [
   { value: "top", label: "Top" },
   { value: "bottom", label: "Bottom" },
   { value: "left", label: "Left" },
   { value: "right", label: "Right" },
 ]
 
-const ALIGN_OPTIONS: readonly ToggleOption<BuilderPopoverAlign>[] = [
+const ALIGN_OPTIONS: readonly OptionGroupItem<BuilderPopoverAlign>[] = [
   { value: "start", label: "Start" },
   { value: "center", label: "Center" },
   { value: "end", label: "End" },
 ]
 
-const ACTION_BAR_POSITION_OPTIONS: readonly ToggleOption<BuilderActionBarPosition>[] =
+const ACTION_BAR_POSITION_OPTIONS: readonly OptionGroupItem<BuilderActionBarPosition>[] =
   [
     { value: "bottom", label: "Bottom" },
     { value: "top", label: "Top" },
   ]
 
-const ACTION_BAR_ANCHOR_OPTIONS: readonly ToggleOption<BuilderActionBarAnchor>[] =
+const ACTION_BAR_ANCHOR_OPTIONS: readonly OptionGroupItem<BuilderActionBarAnchor>[] =
   [
     { value: "start", label: "Start" },
     { value: "center", label: "Center" },
     { value: "end", label: "End" },
   ]
 
-const TABS_ORIENTATION_OPTIONS: readonly ToggleOption<BuilderTabsOrientation>[] =
+const TABS_ORIENTATION_OPTIONS: readonly OptionGroupItem<BuilderTabsOrientation>[] =
   [
     { value: "horizontal", label: "Horizontal" },
     { value: "vertical", label: "Vertical" },
   ]
 
-const MENU_SUB_MODE_OPTIONS: readonly ToggleOption<BuilderMenuSubMode>[] = [
+const MENU_SUB_MODE_OPTIONS: readonly OptionGroupItem<BuilderMenuSubMode>[] = [
   { value: "drilldown", label: "Drilldown" },
   { value: "nested-drawer", label: "Nested Drawer" },
 ]
 
-const NAV_MODE_OPTIONS: readonly ToggleOption<BuilderNavMode>[] = [
+const NAV_MODE_OPTIONS: readonly OptionGroupItem<BuilderNavMode>[] = [
   { value: "accordion", label: "Accordion" },
   { value: "drilldown", label: "Drilldown" },
   { value: "nested-drawer", label: "Nested Drawer" },
@@ -101,7 +97,7 @@ const NAV_MODE_OPTIONS: readonly ToggleOption<BuilderNavMode>[] = [
 
 type BreadcrumbMaxOptionValue = "auto" | "2" | "3" | "4" | "all"
 
-const BREADCRUMB_MAX_OPTIONS: readonly ToggleOption<BreadcrumbMaxOptionValue>[] =
+const BREADCRUMB_MAX_OPTIONS: readonly OptionGroupItem<BreadcrumbMaxOptionValue>[] =
   [
     { value: "auto", label: "Auto" },
     { value: "2", label: "2" },
@@ -145,7 +141,7 @@ interface SegmentedSettingProps<TValue extends string> {
   readonly label: string
   readonly ariaLabel: string
   readonly value: TValue
-  readonly options: readonly ToggleOption<TValue>[]
+  readonly options: readonly OptionGroupItem<TValue>[]
   readonly onValueChange: (next: TValue) => void
 }
 
@@ -159,34 +155,13 @@ function SegmentedSetting<TValue extends string>({
   return (
     <Field>
       <FieldTitle>{label}</FieldTitle>
-      <ToggleGroup
-        variant="outline"
-        size="sm"
-        spacing={0}
-        aria-label={ariaLabel}
-        value={[value]}
-        className="w-full"
-        onValueChange={(next) => {
-          const picked = next[0]
-          if (picked === undefined) {
-            return
-          }
-          const matched = options.find((opt) => opt.value === picked)
-          if (matched !== undefined) {
-            onValueChange(matched.value)
-          }
-        }}
-      >
-        {options.map((opt) => (
-          <ToggleGroupItem
-            key={opt.value}
-            value={opt.value}
-            className="flex-auto"
-          >
-            {opt.label}
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
+      <OptionGroup
+        ariaLabel={ariaLabel}
+        value={value}
+        options={options}
+        fullWidth
+        onValueChange={onValueChange}
+      />
     </Field>
   )
 }

@@ -25,17 +25,6 @@ import {
 } from "../shared/package-manager.ts"
 import { highlightCodeToHtml } from "../lib/shiki-highlight.ts"
 import { SITE_CONFIG, type SiteConfig } from "../lib/site-config.ts"
-import {
-  ALLOWLISTED_CUSTOM_TAGS,
-  assertNoUnexpandedCustomTags,
-  findUnexpandedCustomTags,
-} from "./custom-mdx-tags.mjs"
-
-export {
-  ALLOWLISTED_CUSTOM_TAGS,
-  assertNoUnexpandedCustomTags,
-  findUnexpandedCustomTags,
-}
 
 type VFileLike = Parameters<typeof replaceSource>[0]
 type MdastNode = Parameters<typeof replaceSource>[1]

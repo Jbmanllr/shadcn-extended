@@ -511,11 +511,7 @@ export function PlaygroundControlDock({
     getDocumentDirectionSnapshot,
     getDocumentDirectionServerSnapshot,
   )
-  const corner = getPlaygroundDockCorner(layout.edge, {
-    dir,
-    flow: layout.flow,
-    isCustomScrollContainer: layout.isCustomScrollContainer,
-  })
+  const corner = getPlaygroundDockCorner(layout.edge, { dir })
 
   const { mode, scenarioId, activeScenario, config, compiled, oskAccessory } =
     session

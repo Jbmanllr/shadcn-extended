@@ -35,6 +35,7 @@ import {
   type StudioOverlayRootSources,
   type StudioStagedControllerLike,
 } from "../../../../src/playgrounds/adaptive-builder/adaptive-builder-session"
+import { extractExportedFunctionBlock } from "../../../../src/playgrounds/adaptive-builder/codegen/declarations"
 
 function makeOverlayRoot(
   label: string,
@@ -671,6 +672,50 @@ describe("Adaptive Composer Studio pure session policies", () => {
       }))
       expect(incremented.savedCount).toBe(1)
       expect(next.savedCount).toBe(0)
+    })
+  })
+
+  describe("codegen helper declaration extraction", () => {
+    it("extracts an explicit exported function with its private helpers regardless of export order and fails closed on missing or duplicated symbols", () => {
+      const reorderedSource = [
+        "export function ChooseDate() { return null }",
+        "",
+        "export function calendarProps(inPanel: boolean) {",
+        "  return { inPanel, helper: helperFn() }",
+        "}",
+        "",
+        "function helperFn() { return true }",
+        "",
+        "export function trailingExport() { return 1 }",
+      ].join("\n")
+
+      expect(
+        extractExportedFunctionBlock(reorderedSource, "calendarProps"),
+      ).toBe(
+        [
+          "function calendarProps(inPanel: boolean) {",
+          "  return { inPanel, helper: helperFn() }",
+          "}",
+          "",
+          "function helperFn() { return true }",
+        ].join("\n"),
+      )
+
+      expect(() =>
+        extractExportedFunctionBlock(reorderedSource, "missingHelper"),
+      ).toThrow(
+        /Missing exported helper declaration "export function missingHelper"/,
+      )
+
+      const duplicatedSource = [
+        "export function targetHelper() { return 1 }",
+        "export function targetHelper() { return 2 }",
+      ].join("\n")
+      expect(() =>
+        extractExportedFunctionBlock(duplicatedSource, "targetHelper"),
+      ).toThrow(
+        /Expected 1 exported helper declaration "export function targetHelper", found 2/,
+      )
     })
   })
 })
