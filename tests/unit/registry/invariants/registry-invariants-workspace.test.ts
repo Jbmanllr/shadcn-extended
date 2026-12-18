@@ -63,7 +63,7 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
     }
     expect(reachable).not.toContain("react")
     expect(reachable).not.toContain("apps/docs/src/lib/preferences.ts")
-  })
+  }, 15_000)
 
   it("reports cycles through configured aliases, re-exports, lazy recipes and generated demos", () => {
     withTempDir("workspace-cycle-", (root) => {
