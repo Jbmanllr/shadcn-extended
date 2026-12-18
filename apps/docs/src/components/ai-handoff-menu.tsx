@@ -12,7 +12,8 @@ import {
   TerminalIcon,
   XIcon,
 } from "lucide-react"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useMemo, useRef, useState } from "react"
+import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
 
 import { useCopyFeedback } from "../shared/clipboard"
 import {
@@ -73,7 +74,7 @@ export function AIHandoffMenu({
     setCopyingState(null)
   }
 
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     return () => {
       requestIdRef.current += 1
     }

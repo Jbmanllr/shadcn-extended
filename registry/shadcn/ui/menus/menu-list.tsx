@@ -733,17 +733,22 @@ export function MenuGroup({ className, ...props }: MenuGroupProps) {
   } = props
   const groupElement = useRender({
     defaultTagName: "div",
-    enabled: menuList !== null && inStack && isCurrentView,
+    enabled: menuList !== null && inStack,
     render,
     ref,
-    props: {
-      role: "group",
-      "data-slot": "menu-group",
-      "aria-labelledby": ariaLabelledBy ?? labelId,
-      className: cn("flex w-full flex-col gap-0.5", className),
-      ...divProps,
-      children,
-    },
+    props: isCurrentView
+      ? {
+          role: "group",
+          "data-slot": "menu-group",
+          "aria-labelledby": ariaLabelledBy ?? labelId,
+          className: cn("flex w-full flex-col gap-0.5", className),
+          ...divProps,
+          children,
+        }
+      : {
+          className: "contents",
+          children,
+        },
   })
 
   if (menuList === null) {
@@ -754,11 +759,7 @@ export function MenuGroup({ className, ...props }: MenuGroupProps) {
   }
   return (
     <MenuGroupLabelContext value={setLabelId}>
-      {isCurrentView ? (
-        groupElement
-      ) : (
-        <div className="contents">{children}</div>
-      )}
+      {groupElement}
     </MenuGroupLabelContext>
   )
 }
@@ -774,6 +775,7 @@ export function MenuLabel({ className, ...props }: MenuLabelProps) {
   const generatedId = useId()
   const resolvedId = props.id ?? generatedId
   const labelRef = useRef<HTMLDivElement>(null)
+  const registeredLabelIdRef = useRef<string | undefined>(undefined)
   const { inset, id: _id, render, ref, ...divProps } = props
   const labelElement = useRender({
     defaultTagName: "div",
@@ -799,13 +801,24 @@ export function MenuLabel({ className, ...props }: MenuLabelProps) {
       return
     }
     const mountedId = labelRef.current?.id || resolvedId
-    setGroupLabelId(mountedId)
-    return () => {
-      setGroupLabelId((current) =>
-        current === mountedId ? undefined : current,
-      )
+    registeredLabelIdRef.current = mountedId
+    setGroupLabelId((current) => (current === mountedId ? current : mountedId))
+  })
+
+  useIsomorphicLayoutEffect(() => {
+    if (menuList === null || !isCurrentView || setGroupLabelId === null) {
+      return
     }
-  }, [isCurrentView, menuList, render, resolvedId, setGroupLabelId])
+    return () => {
+      const mountedId = registeredLabelIdRef.current
+      registeredLabelIdRef.current = undefined
+      if (mountedId !== undefined) {
+        setGroupLabelId((current) =>
+          current === mountedId ? undefined : current,
+        )
+      }
+    }
+  }, [isCurrentView, menuList, setGroupLabelId])
 
   if (menuList === null) {
     return <DropdownMenuLabel className={className} {...props} />

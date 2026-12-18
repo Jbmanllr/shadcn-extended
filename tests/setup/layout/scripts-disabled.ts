@@ -12,7 +12,7 @@ export interface ScriptsDisabledSrcDocOptions {
   readonly scriptSentinel?: string
 }
 
-export function serializeLayoutManifestCss(
+function serializeLayoutManifestCss(
   manifests: readonly LayoutCssManifest[],
 ): string {
   return manifests

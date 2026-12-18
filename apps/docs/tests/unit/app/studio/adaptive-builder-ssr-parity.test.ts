@@ -502,7 +502,7 @@ describe("AdaptiveBuilderPlayground SSR, overflow & stage/codegen parity", () =>
       await import("../../../../src/recipes/navigation/browse-ancestors.tsx?raw")
     ).default
     const { ImportCollector } =
-      await import("../../../../src/playgrounds/adaptive-builder/codegen/recipe")
+      await import("../../../../src/playgrounds/adaptive-builder/codegen/import-collector")
 
     onTestFinished(() => {
       vi.doUnmock("../../../../src/recipes/navigation/browse-overflow.tsx?raw")

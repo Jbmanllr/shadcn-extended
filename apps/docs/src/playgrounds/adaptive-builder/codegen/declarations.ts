@@ -15,7 +15,10 @@ import {
   type StagedStateKey,
   type StudioPairPlan,
 } from "../adaptive-builder-model"
-import { STUDIO_TIMES } from "../adaptive-builder-temporal"
+import {
+  buildTimeRangeFieldLines,
+  STUDIO_TIMES,
+} from "../adaptive-builder-temporal"
 import {
   BULK_ACTIONS_SPEC,
   COMMAND_PANEL_SPEC,
@@ -24,7 +27,6 @@ import {
   PROJECT_FORM_SPEC,
   SELECTABLE_DOCS,
   STUDIO_BREADCRUMB_ITEMS,
-  TEMPORAL_FIELD_SPECS,
 } from "../definitions/payload-specs"
 import { SURFACE_SHELL } from "../definitions/surface-shells"
 import menuSource from "../menus-nav/adaptive-builder-menu-items.tsx?raw"
@@ -727,12 +729,7 @@ ${SECONDARY_MENUS.map(({ id, items }) => `  const ${id}Items = commands([${items
   }
 
   if (has("range-panel")) {
-    const rangeFields = TEMPORAL_FIELD_SPECS.timeRangeBounds
-      .flatMap(({ bound, fieldAriaLabel, slotsAriaLabel }) => [
-        `      <TimeRangePickerField bound="${bound}" aria-label="${fieldAriaLabel}" />`,
-        `      <TimeRangePickerSlots bound="${bound}" aria-label="${slotsAriaLabel}" className="${TEMPORAL_FIELD_SPECS.timeRangeSlotsClassName}" />`,
-      ])
-      .join("\n")
+    const rangeFields = buildTimeRangeFieldLines("      ").join("\n")
     out.push(`  const rangeActions = <><TimeRangePickerCancel /><TimeRangePickerApply /></>
   const rangePanel = (
     <TimeRangePickerPanel>

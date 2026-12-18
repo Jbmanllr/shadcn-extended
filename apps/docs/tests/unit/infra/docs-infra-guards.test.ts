@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url"
 import { ESLint } from "eslint"
 import { describe, expect, it } from "vitest"
 
+import { analyzeWorkspaceGraph } from "../../../../../scripts/dependency-graph.mjs"
 import { findDuplicateIds } from "./html-helpers"
 
 const DOCS_APP_DIR = path.resolve(
@@ -151,5 +152,20 @@ describe("apps/docs ESLint DAG enforcement", () => {
       result.messages.filter((m) => m.ruleId === "no-restricted-imports"),
     )
     expect(allowedImportErrors).toEqual([])
+  }, 15_000)
+
+  it("forbids apps/docs/src/** from importing apps/docs/scripts/** at any nesting depth", () => {
+    const { report, errors } = analyzeWorkspaceGraph({ rootDir: REPO_ROOT })
+    expect(errors).toEqual([])
+    const violations: string[] = []
+    for (const [source, targets] of Object.entries(report.imports)) {
+      if (!source.startsWith("apps/docs/src/")) continue
+      for (const target of targets) {
+        if (target.startsWith("apps/docs/scripts/")) {
+          violations.push(`${source} -> ${target}`)
+        }
+      }
+    }
+    expect(violations).toEqual([])
   }, 15_000)
 })

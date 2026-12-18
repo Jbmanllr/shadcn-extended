@@ -727,4 +727,99 @@ describe("menu-list unit contracts", () => {
     expect(radioGroup!.getAttribute("data-slot")).toBe("menu-radio-group")
     expect(radioGroup!.getAttribute("data-state-disabled")).toBe("true")
   })
+
+  it("preserves MenuSub fiber, captured label, and submenu items when drilling down inside custom-rendered MenuGroup", () => {
+    function SectionFrame(props: React.ComponentProps<"section">) {
+      return <section data-section-frame="" {...props} />
+    }
+
+    for (const [label, renderProp] of [
+      ["element render", <section data-custom-group="section" />],
+      [
+        "function wrapper render",
+        (props: React.ComponentProps<"div">) => (
+          <SectionFrame {...(props as React.ComponentProps<"section">)} />
+        ),
+      ],
+    ] as const) {
+      const root = createTestRoot()
+      try {
+        root.render(
+          <MenuList aria-label={`Drilldown ${label}`} subMode="drilldown">
+            <MenuGroup render={renderProp}>
+              <MenuSub>
+                <MenuSubTrigger>Export</MenuSubTrigger>
+                <MenuSubContent>
+                  <MenuItem>CSV</MenuItem>
+                </MenuSubContent>
+              </MenuSub>
+            </MenuGroup>
+          </MenuList>,
+        )
+
+        const trigger = root.container.querySelector<HTMLButtonElement>(
+          'button[role="menuitem"][aria-haspopup="menu"]',
+        )
+        expect(trigger, `${label} should mount sub trigger`).not.toBeNull()
+        act(() => {
+          trigger!.click()
+        })
+
+        const title = root.container.querySelector<HTMLElement>(
+          '[data-slot="drilldown-title"]',
+        )
+        expect(
+          title?.textContent,
+          `${label} should preserve captured title`,
+        ).toBe("Export")
+        const csvItem = root.container.querySelector<HTMLElement>(
+          '[data-slot="menu-item"]',
+        )
+        expect(
+          csvItem?.textContent,
+          `${label} should render submenu item`,
+        ).toBe("CSV")
+      } finally {
+        root.unmount()
+      }
+    }
+  })
+
+  it("re-syncs MenuGroup aria-labelledby when a stable MenuLabel function render updates its DOM id", () => {
+    const root = createTestRoot()
+    const renderHeading = (
+      props: React.ComponentProps<"div"> & { "data-heading-id"?: string },
+    ) => {
+      const { "data-heading-id": headingId, ...rest } = props
+      return <h5 {...rest} id={headingId} />
+    }
+
+    const renderTree = (headingId: string) => (
+      <MenuList aria-label="Dynamic label id menu">
+        <MenuGroup>
+          <MenuLabel
+            render={renderHeading}
+            {...({ "data-heading-id": headingId } as Record<string, string>)}
+          >
+            Actions
+          </MenuLabel>
+          <MenuItem>Run</MenuItem>
+        </MenuGroup>
+      </MenuList>
+    )
+
+    root.render(renderTree("heading-v1"))
+    expect(
+      root.container
+        .querySelector('[data-slot="menu-group"]')
+        ?.getAttribute("aria-labelledby"),
+    ).toBe("heading-v1")
+
+    root.render(renderTree("heading-v2"))
+    expect(
+      root.container
+        .querySelector('[data-slot="menu-group"]')
+        ?.getAttribute("aria-labelledby"),
+    ).toBe("heading-v2")
+  })
 })

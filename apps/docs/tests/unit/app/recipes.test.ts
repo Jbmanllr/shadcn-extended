@@ -143,7 +143,7 @@ it("publishes copyable profile TSX and only installable dependencies in both add
 
 it("keeps the stock Checkbox import distinct from the Studio extension and installs both through one item", async () => {
   const { ImportCollector } =
-    await import("../../../src/playgrounds/adaptive-builder/codegen/recipe")
+    await import("../../../src/playgrounds/adaptive-builder/codegen/import-collector")
   const imports = new ImportCollector()
   imports.addUi("checkbox", "Checkbox as StockCheckbox")
   imports.addUi("extended-checkbox", "Checkbox")

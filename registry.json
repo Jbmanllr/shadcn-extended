@@ -57,7 +57,7 @@
       "name": "dom-utils",
       "type": "registry:lib",
       "title": "DOM Editable & Direction Utilities",
-      "description": "Zero-dependency pure RSC-safe DOM utility leaf exporting parameterized isEditableEventTarget, isEditableKeyboardEvent (with Shadow DOM composedPath walk), isImeComposingEvent, isNavLinkActivation and SSR-safe isRtlElement.",
+      "description": "Zero-dependency pure RSC-safe DOM utility leaf exporting parameterized isEditableEventTarget, isEditableKeyboardEvent (with Shadow DOM composedPath walk), isImeComposingEvent, isNavLinkActivation, cross-realm isNodeInside, and SSR-safe isRtlElement.",
       "dependencies": [],
       "registryDependencies": [],
       "files": [

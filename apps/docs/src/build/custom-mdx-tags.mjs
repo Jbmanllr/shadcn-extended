@@ -1,4 +1,4 @@
-export const ALLOWLISTED_CUSTOM_TAGS = Object.freeze([
+const ALLOWLISTED_CUSTOM_TAGS = Object.freeze([
   "ComponentPreview",
   "InstallTabs",
   "ComponentSource",

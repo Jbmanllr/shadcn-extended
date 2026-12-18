@@ -69,6 +69,15 @@ function pickerSpec(
   }
 }
 
+export function buildTimeRangeFieldLines(indent: string): string[] {
+  return TEMPORAL_FIELD_SPECS.timeRangeBounds.flatMap(
+    ({ bound, fieldAriaLabel, slotsAriaLabel }) => [
+      `${indent}<TimeRangePickerField bound="${bound}" aria-label="${fieldAriaLabel}" />`,
+      `${indent}<TimeRangePickerSlots bound="${bound}" aria-label="${slotsAriaLabel}" className="${TEMPORAL_FIELD_SPECS.timeRangeSlotsClassName}" />`,
+    ],
+  )
+}
+
 export const TEMPORAL_SPECS = {
   "date-picker": pickerSpec(
     "date-picker",
@@ -110,12 +119,7 @@ export const TEMPORAL_SPECS = {
     "Pick a time range",
     "w-56",
     "Field Slots",
-    TEMPORAL_FIELD_SPECS.timeRangeBounds.flatMap(
-      ({ bound, fieldAriaLabel, slotsAriaLabel }) => [
-        `    <TimeRangePickerField bound="${bound}" aria-label="${fieldAriaLabel}" />`,
-        `    <TimeRangePickerSlots bound="${bound}" aria-label="${slotsAriaLabel}" className="${TEMPORAL_FIELD_SPECS.timeRangeSlotsClassName}" />`,
-      ],
-    ),
+    buildTimeRangeFieldLines("    "),
   ),
   "date-time-picker": pickerSpec(
     "date-time-picker",

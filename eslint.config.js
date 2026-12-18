@@ -277,7 +277,7 @@ export default defineConfig(
           selector:
             "CallExpression[callee.name='dispatchTouchDrag'][arguments.1.value=0][arguments.2.value>=150]",
           message:
-            "Use dispatchVerticalSwipeDismiss() for Drawer swipe-dismissal instead of fixed-distance dispatchTouchDrag(el, 0, >=150), which flakes on tall Drawers. If testing intentional non-dismissal, disable this line with a reason.",
+            "Compute height-proportional swipe distance instead of fixed-distance dispatchTouchDrag(el, 0, >=150), which flakes on tall Drawers. If testing intentional non-dismissal, disable this line with a reason.",
         },
       ],
     },

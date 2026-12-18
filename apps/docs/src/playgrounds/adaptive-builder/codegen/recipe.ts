@@ -49,8 +49,6 @@ import {
 } from "./declarations"
 import { ImportCollector } from "./import-collector"
 
-export { ImportCollector }
-
 type ReadSetting = (
   container: EffectiveSurfaceSettings,
 ) => string | boolean | undefined

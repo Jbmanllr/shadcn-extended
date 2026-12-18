@@ -160,7 +160,7 @@ Promoted into [Enforced](#enforced) (`GI1`–`GI19`). [ADR-0032](adr/0032-grid-g
 
 ### Planned isolated CLI install limits
 
-[ADR-0038](adr/0038-isolated-cli-install-verification.md) assigns file expectations to the isolated fixture planner. The [CLI unit tests](../tests/unit/registry/tooling/verify-cli-install-files.test.ts) enforce [CLI1–CLI5](#enforced) at T1. The planner resolves each selected root once. Destination checks reuse the final installed inventory and make no graph resolutions, filesystem walks, file reads, CLI invocations or typechecks.
+Promoted into [Enforced](#enforced) (`CLI1`–`CLI5`). [ADR-0038](adr/0038-isolated-cli-install-verification.md) assigns file expectations to the isolated fixture planner. The [CLI unit tests](../tests/unit/registry/tooling/verify-cli-install-files.test.ts) enforce [CLI1–CLI5](#enforced) at T1. The planner resolves each selected root once. Destination checks reuse the final installed inventory and make no graph resolutions, filesystem walks, file reads, CLI invocations or typechecks.
 
 Exercise the planner and file verifier through the same interfaces as the runner. Count each root separately across all three Faceted Filter variants, then select just one with `--fixture`. Check repeated roots and a pair supplied by separate roots in one fixture. Prove each project-defined counter detects one extra operation.
 
