@@ -1,6 +1,6 @@
 import type { Browser } from "playwright"
 import { describe, it, expect } from "vitest"
-import { createMonitoredPage, getE2eBaseUrl } from "./e2e-helpers"
+import { createMonitoredPage, getE2eBaseUrl } from "../e2e-helpers"
 
 export function schedulingRecipes(getBrowser: () => Browser) {
   describe("Scheduling recipes", () => {

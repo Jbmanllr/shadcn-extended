@@ -4,7 +4,7 @@ import {
   createMonitoredPage,
   getE2eBaseUrl,
   waitForPreviewReady,
-} from "./e2e-helpers"
+} from "../e2e-helpers"
 
 export function actionRecipes(getBrowser: () => Browser) {
   describe("Action menu recipes", () => {

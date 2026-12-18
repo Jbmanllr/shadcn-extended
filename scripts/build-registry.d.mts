@@ -1,9 +1,3 @@
-export type {
-  SyncRootLlmsTxtOptions,
-  SyncRootLlmsTxtResult,
-} from "./lib/llms-catalog.mjs"
-export { syncRootLlmsTxt } from "./lib/llms-catalog.mjs"
-
 export interface ManifestEntry {
   readonly category: string
   readonly fullPath: string
@@ -58,10 +52,6 @@ export function validateRegistryJsonFreshness(
 export function createDependencyRewriter(
   prefix: string,
 ): (dep: string) => string
-export function rewriteBuiltOutput(
-  outputDir: string,
-  prefix: string,
-): Map<string, BuiltRegistryItem>
 export interface BuildRegistryArgs {
   readonly syncOnly: boolean
   readonly noSync: boolean
@@ -75,6 +65,7 @@ export interface RunRegistryBuildCommandResult {
 }
 
 export interface RunRegistryBuildOptions {
+  readonly rootDir?: string | undefined
   readonly serialized: string
   readonly outputDir: string
   readonly noSync?: boolean | undefined
@@ -88,7 +79,17 @@ export interface RunRegistryBuildOptions {
     | undefined
 }
 
+export interface RunRegistryBuildResult {
+  readonly status: number
+  readonly outputDir: string
+  readonly itemsByName: Map<string, BuiltRegistryItem>
+  readonly registryIndex: Record<string, unknown> | null
+  readonly builtFileNames: readonly string[]
+}
+
 export function parseBuildRegistryArgs(
   argv: readonly string[],
 ): BuildRegistryArgs
-export function runRegistryBuild(options: RunRegistryBuildOptions): number
+export function runRegistryBuild(
+  options: RunRegistryBuildOptions,
+): RunRegistryBuildResult

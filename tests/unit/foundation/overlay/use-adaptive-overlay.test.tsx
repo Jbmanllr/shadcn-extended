@@ -30,6 +30,7 @@ import {
   useAdaptiveOverlay,
   type AdaptiveOverlayChangeEventDetails,
   type AdaptiveOverlayFinalFocus,
+  type AdaptiveOverlayNativeRootProps,
   type AdaptiveOverlayPrimitiveActions,
   type UseAdaptiveOverlayOptions,
   type UseAdaptiveOverlayResult,
@@ -40,6 +41,11 @@ import {
   useStagedValue,
   type UseStagedValueResult,
 } from "@/hooks/use-staged-value"
+import {
+  BarRetractionLockContext,
+  createBarRetractionLockController,
+  useBarRetractionLock,
+} from "@/lib/bar-retraction-lock-context"
 import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
 import { createCancelableChangeDetails } from "@/lib/react-utils"
 import * as responsiveEngine from "@/lib/responsive-engine"
@@ -1294,5 +1300,413 @@ describe("useAdaptiveOverlay", () => {
     expect(dialogComplete).not.toHaveBeenCalled()
     expect(sessionComplete).toHaveBeenCalledTimes(1)
     expect(sessionComplete).toHaveBeenCalledWith(false)
+  })
+
+  it("publishes a memoized session descriptor whose id advances only on accepted openings and tracks ended, live, and withdrawing", () => {
+    const observedPhases: Array<{ id: number; phase: string }> = []
+    let vetoOpen = true
+    let latestOverlay!: UseAdaptiveOverlayResult
+
+    function SessionHarness({
+      tick = 0,
+      open,
+    }: {
+      readonly tick?: number
+      readonly open?: boolean
+    }) {
+      const overlay = useAdaptiveOverlay({
+        nativeSurface: "dialog",
+        responsive: {
+          base: "drawer-bottom",
+          sm: "drawer-right",
+          md: "dialog",
+        },
+        open,
+        onOpenChange(nextOpen, details) {
+          if (nextOpen && vetoOpen) details.cancel()
+        },
+      })
+      latestOverlay = overlay
+      observedPhases.push({
+        id: overlay.session.id,
+        phase: overlay.session.phase,
+      })
+      return <span data-tick={tick}>{overlay.surface}</span>
+    }
+
+    const initiallyOpen = mountOverlayHook({ defaultOpen: true })
+    expect(initiallyOpen.current.session).toEqual({ id: 1, phase: "live" })
+
+    const root = createTestRoot()
+    root.render(<SessionHarness tick={0} />)
+    const initialSession = latestOverlay.session
+    expect(initialSession).toEqual({ id: 0, phase: "ended" })
+
+    // Unrelated re-render preserves exact session reference identity
+    root.render(<SessionHarness tick={1} />)
+    expect(latestOverlay.session).toBe(initialSession)
+
+    // Vetoed open leaves id and phase untouched
+    act(() => {
+      latestOverlay.setOpen(true)
+    })
+    expect(latestOverlay.session).toBe(initialSession)
+
+    // Accepted open advances session.id 0 -> 1 and enters live phase
+    vetoOpen = false
+    act(() => {
+      latestOverlay.setOpen(true)
+    })
+    const openSession = latestOverlay.session
+    expect(openSession).toEqual({ id: 1, phase: "live" })
+
+    // Same-surface edge morph keeps the same session id and reference
+    act(() => media.setWidth(700))
+    expect(latestOverlay.edge).toBe("right")
+    expect(latestOverlay.session).toBe(openSession)
+
+    // Live Surface Swap transitions through withdrawing without bumping session.id
+    observedPhases.length = 0
+    act(() => media.setWidth(900))
+    expect(latestOverlay.surface).toBe("dialog")
+    expect(observedPhases).toContainEqual({ id: 1, phase: "withdrawing" })
+    expect(latestOverlay.session).toEqual({ id: 1, phase: "live" })
+
+    // Close edge bumps transitionGeneration while keeping session.id=1 and phase="live" until exit finishes
+    const genBeforeClose = latestOverlay.transitionGeneration
+    act(() => {
+      latestOverlay.setOpen(false)
+    })
+    expect(latestOverlay.transitionGeneration).toBe(genBeforeClose + 1)
+    expect(latestOverlay.session).toEqual({ id: 1, phase: "live" })
+
+    // Completing exit transitions phase -> "ended" with the same id
+    act(() => {
+      latestOverlay.root.onOpenChangeComplete(false)
+    })
+    expect(latestOverlay.session).toEqual({ id: 1, phase: "ended" })
+
+    // Fresh reopen advances id -> 2
+    act(() => {
+      latestOverlay.setOpen(true)
+    })
+    expect(latestOverlay.session).toEqual({ id: 2, phase: "live" })
+
+    // Mid-exit reopen advances id -> 3 without passing through ended
+    act(() => {
+      latestOverlay.setOpen(false)
+    })
+    expect(latestOverlay.session).toEqual({ id: 2, phase: "live" })
+    act(() => {
+      latestOverlay.setOpen(true)
+    })
+    expect(latestOverlay.session).toEqual({ id: 3, phase: "live" })
+
+    // Mid-exit Surface Swap passes through withdrawing then settles to ended
+    observedPhases.length = 0
+    act(() => {
+      latestOverlay.setOpen(false)
+    })
+    act(() => media.setWidth(400))
+    expect(observedPhases).toContainEqual({ id: 3, phase: "withdrawing" })
+    expect(latestOverlay.session).toEqual({ id: 3, phase: "ended" })
+
+    // Controlled close symmetry: rejected dismissal keeps id/phase; external close ends after completion
+    const controlled = mountOverlayHook({
+      nativeSurface: "dialog",
+      open: true,
+    })
+    expect(controlled.current.session).toEqual({ id: 1, phase: "live" })
+    act(() => {
+      controlled.current.close()
+    })
+    expect(controlled.current.session).toEqual({ id: 1, phase: "live" })
+    controlled.rerender({ nativeSurface: "dialog", open: false })
+    expect(controlled.current.session).toEqual({ id: 1, phase: "live" })
+    act(() => {
+      controlled.current.root.onOpenChangeComplete(false)
+    })
+    expect(controlled.current.session).toEqual({ id: 1, phase: "ended" })
+  })
+
+  it("keeps overlay.root and keyed getRootProps({ onOpenChangeComplete }) actionsRef stable across re-renders", () => {
+    const stableA = vi.fn()
+    const stableB = vi.fn()
+    const inlineLog: Array<{ tick: number; open: boolean }> = []
+    const snapshots: Array<{
+      root: UseAdaptiveOverlayResult["root"]
+      defaultGetRoot: UseAdaptiveOverlayResult["root"]
+      refA: UseAdaptiveOverlayResult["root"]["actionsRef"]
+      refB: UseAdaptiveOverlayResult["root"]["actionsRef"]
+      refInline: UseAdaptiveOverlayResult["root"]["actionsRef"]
+    }> = []
+    let latestOverlay!: UseAdaptiveOverlayResult
+
+    function MountedInlineRoot({
+      actionsRef,
+    }: {
+      readonly actionsRef: UseAdaptiveOverlayResult["root"]["actionsRef"]
+    }) {
+      useLayoutEffect(() => {
+        actionsRef.current = { close: () => {}, unmount: () => {} }
+        return () => {
+          actionsRef.current = null
+        }
+      }, [actionsRef])
+      return null
+    }
+
+    function StabilityHarness({ tick }: { readonly tick: number }) {
+      const overlay = useAdaptiveOverlay({
+        nativeSurface: "dialog",
+        responsive: { base: "drawer", md: "dialog" },
+      })
+      latestOverlay = overlay
+      const defaultGetRoot = overlay.getRootProps()
+      const propsA = overlay.getRootProps({ onOpenChangeComplete: stableA })
+      const propsB = overlay.getRootProps({ onOpenChangeComplete: stableB })
+      const propsInline = overlay.getRootProps({
+        onOpenChangeComplete: (open: boolean) => {
+          inlineLog.push({ tick, open })
+        },
+      })
+      snapshots.push({
+        root: overlay.root,
+        defaultGetRoot,
+        refA: propsA.actionsRef,
+        refB: propsB.actionsRef,
+        refInline: propsInline.actionsRef,
+      })
+      return <MountedInlineRoot actionsRef={propsInline.actionsRef} />
+    }
+
+    const root = createTestRoot()
+    root.render(<StabilityHarness tick={0} />)
+    root.render(<StabilityHarness tick={1} />)
+    root.render(<StabilityHarness tick={2} />)
+
+    expect(snapshots).toHaveLength(3)
+    expect(snapshots[0]!.defaultGetRoot).toBe(snapshots[0]!.root)
+    expect(snapshots[1]!.root).toBe(snapshots[0]!.root)
+    expect(snapshots[2]!.root).toBe(snapshots[0]!.root)
+    expect(snapshots[1]!.refA).toBe(snapshots[0]!.refA)
+    expect(snapshots[2]!.refA).toBe(snapshots[0]!.refA)
+    expect(snapshots[1]!.refB).toBe(snapshots[0]!.refB)
+    expect(snapshots[2]!.refB).toBe(snapshots[0]!.refB)
+    expect(snapshots[1]!.refInline).toBe(snapshots[0]!.refInline)
+    expect(snapshots[2]!.refInline).toBe(snapshots[0]!.refInline)
+    expect(snapshots[0]!.refA).not.toBe(snapshots[0]!.refB)
+    expect(snapshots[0]!.refA).not.toBe(snapshots[0]!.refInline)
+    expect(snapshots[0]!.refB).not.toBe(snapshots[0]!.refInline)
+
+    // Latest inline callback (tick=2) receives synthesized close on mid-exit swap
+    act(() => {
+      latestOverlay.setOpen(true)
+    })
+    act(() => {
+      latestOverlay.setOpen(false)
+    })
+    act(() => media.setWidth(900))
+    expect(inlineLog).toEqual([{ tick: 2, open: false }])
+    expect(stableA).not.toHaveBeenCalled()
+    expect(stableB).not.toHaveBeenCalled()
+  })
+
+  it("attaches observeClose on getNativeRootProps so bound drilldown and staged value survive Surface Swaps and slot switches and reset once on real close", () => {
+    media.setWidth(1024)
+    const onStackChange = vi.fn()
+    let latestOverlay!: UseAdaptiveOverlayResult<"menubar">
+    let latestDrilldown!: UseDrilldownResult<string>
+    let fileNativeRoot!: AdaptiveOverlayNativeRootProps
+    let editNativeRoot!: AdaptiveOverlayNativeRootProps
+
+    function MultiSlotNativeHarness() {
+      const overlay = useAdaptiveOverlay({
+        nativeSurface: "menubar",
+        responsive: { base: "drawer", md: "menubar" },
+      })
+      const drilldown = useDrilldown<string>({ onStackChange })
+      latestOverlay = overlay
+      latestDrilldown = drilldown
+      fileNativeRoot = drilldown.bindOverlay(overlay.getNativeRootProps("file"))
+      editNativeRoot = drilldown.bindOverlay(overlay.getNativeRootProps("edit"))
+      return null
+    }
+
+    const root = createTestRoot()
+    root.render(<MultiSlotNativeHarness />)
+
+    const rootObserve = (
+      latestOverlay.root.onOpenChangeComplete as unknown as {
+        observeClose?: unknown
+      }
+    ).observeClose
+    const nativeObserve = (
+      fileNativeRoot.onOpenChangeComplete as unknown as {
+        observeClose?: unknown
+      }
+    ).observeClose
+    expect(typeof nativeObserve).toBe("function")
+    expect(nativeObserve).toBe(rootObserve)
+
+    // Open slot "file" and advance drilldown
+    act(() => {
+      fileNativeRoot.onOpenChange(
+        true,
+        createCancelableOverlayDetails("trigger-press"),
+      )
+    })
+    act(() => {
+      latestDrilldown.push("export")
+    })
+    expect(latestOverlay.open).toBe(true)
+    expect(latestOverlay.activeTriggerId).toBe("file")
+    expect(latestDrilldown.stack).toEqual(["root", "export"])
+    onStackChange.mockClear()
+
+    // Switch slot "file" -> "edit" and simulate departing "file" popup finishing close:
+    // bound drilldown MUST stay intact.
+    const departingFileRoot = fileNativeRoot
+    act(() => {
+      editNativeRoot.onOpenChange(
+        true,
+        createCancelableOverlayDetails("trigger-press"),
+      )
+    })
+    act(() => {
+      departingFileRoot.onOpenChangeComplete(false)
+    })
+    expect(latestOverlay.activeTriggerId).toBe("edit")
+    expect(latestDrilldown.stack).toEqual(["root", "export"])
+
+    // Live Surface Swap menubar -> drawer: departing native root firing complete(false)
+    // MUST NOT reset drilldown.
+    const departingEditRoot = editNativeRoot
+    act(() => media.setWidth(400))
+    expect(latestOverlay.surface).toBe("drawer")
+    act(() => {
+      departingEditRoot.onOpenChangeComplete(false)
+    })
+    expect(latestDrilldown.stack).toEqual(["root", "export"])
+
+    // Real close resets drilldown exactly once
+    act(() => {
+      latestOverlay.setOpen(false)
+    })
+    act(() => {
+      latestOverlay.root.onOpenChangeComplete(false)
+    })
+    expect(latestDrilldown.stack).toEqual(["root"])
+    expect(onStackChange).toHaveBeenCalledTimes(1)
+    root.unmount()
+
+    // Single-slot persistent native root (e.g. Select / ContextMenu) composed with useStagedValue:
+    // survives live Surface Swap (departing native complete(false)) and discards on real close.
+    act(() => media.setWidth(1024))
+    let singleOverlay!: UseAdaptiveOverlayResult<"select">
+    let latestStaged!: UseStagedValueResult<string>
+    let boundNativeRoot!: AdaptiveOverlayNativeRootProps
+
+    function SingleSlotStagedHarness() {
+      const overlay = useAdaptiveOverlay({
+        nativeSurface: "select",
+        responsive: { base: "drawer", md: "select" },
+      })
+      const staged = useStagedValue({ defaultValue: "committed" })
+      singleOverlay = overlay
+      latestStaged = staged
+      boundNativeRoot = staged.bindOverlay({
+        root: overlay.getNativeRootProps(),
+      }).root
+      return null
+    }
+
+    const singleRoot = createTestRoot()
+    singleRoot.render(<SingleSlotStagedHarness />)
+    act(() => {
+      boundNativeRoot.onOpenChange(
+        true,
+        createCancelableOverlayDetails("trigger-press"),
+      )
+    })
+    act(() => {
+      latestStaged.setDraft("dirty")
+    })
+    expect(singleOverlay.open).toBe(true)
+    expect(latestStaged.draft).toBe("dirty")
+
+    // Live Surface Swap select -> drawer: departing select firing complete(false) keeps draft
+    const departingSelectRoot = boundNativeRoot
+    act(() => media.setWidth(400))
+    expect(singleOverlay.surface).toBe("drawer")
+    act(() => {
+      departingSelectRoot.onOpenChangeComplete(false)
+    })
+    expect(latestStaged.draft).toBe("dirty")
+
+    // Mid-exit swap synthesizes close and discards draft
+    act(() => {
+      singleOverlay.setOpen(false)
+    })
+    act(() => media.setWidth(1024))
+    expect(singleOverlay.surface).toBe("select")
+    expect(latestStaged.draft).toBe("committed")
+  })
+
+  it("drives useBarRetractionLock through overlay.session across live, withdrawing, exiting, and ended phases", async () => {
+    const controller = createBarRetractionLockController()
+    const triggerEl = makeConnectedEl()
+    const fallbackEl = makeConnectedEl()
+    const fallbackRef = { current: fallbackEl }
+    let latestOverlay!: UseAdaptiveOverlayResult
+
+    function LockHarness() {
+      const overlay = useAdaptiveOverlay({
+        nativeSurface: "dialog",
+        responsive: { base: "drawer", md: "dialog" },
+      })
+      latestOverlay = overlay
+      useBarRetractionLock(overlay, fallbackRef)
+      return null
+    }
+
+    const root = createTestRoot()
+    root.render(
+      <BarRetractionLockContext value={controller}>
+        <LockHarness />
+      </BarRetractionLockContext>,
+    )
+    const detachTrigger = latestOverlay.trigger.ref(triggerEl)
+    try {
+      expect(controller.isLocked()).toBe(false)
+
+      act(() => {
+        latestOverlay.setOpen(true)
+      })
+      expect(controller.isLocked()).toBe(true)
+
+      // Live Surface Swap keeps the same Retraction Lock active
+      act(() => media.setWidth(900))
+      expect(latestOverlay.surface).toBe("dialog")
+      expect(controller.isLocked()).toBe(true)
+
+      // Closing keeps lock active while exiting until exit completes
+      act(() => {
+        latestOverlay.setOpen(false)
+      })
+      expect(controller.isLocked()).toBe(true)
+
+      // Disconnect trigger before exit completes -> fallback receives focus
+      triggerEl.remove()
+      document.body.focus()
+      act(() => {
+        latestOverlay.root.onOpenChangeComplete(false)
+      })
+      expect(controller.isLocked()).toBe(false)
+      await Promise.resolve()
+      expect(document.activeElement).toBe(fallbackEl)
+    } finally {
+      detachTrigger()
+    }
   })
 })

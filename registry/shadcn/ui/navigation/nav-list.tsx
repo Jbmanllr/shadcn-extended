@@ -72,7 +72,9 @@ type NativeChangeDetails = Parameters<
 // Structural bindings keep inline lists independent of the overlay hook.
 interface NavListOverlay {
   readonly open: boolean
-  readonly swapPhase: "idle" | "withdrawing"
+  readonly session: {
+    readonly phase: "ended" | "live" | "withdrawing"
+  }
   readonly close: () => void
   readonly content: { readonly ref: Ref<HTMLDivElement> }
   readonly hoverCardContent: NativeNavContentProps
@@ -80,9 +82,11 @@ interface NavListOverlay {
 }
 
 interface NavOverlay extends NavListOverlay {
-  readonly transitionGeneration: number
+  readonly session: {
+    readonly id: number
+    readonly phase: "ended" | "live" | "withdrawing"
+  }
   readonly activeTriggerId: string | null
-  readonly isSwapActive: boolean
   readonly isHoverPreview: boolean
   readonly confirmIntent: () => void
   readonly trigger: { readonly ref: Ref<HTMLButtonElement> }
@@ -167,7 +171,10 @@ function NavEntryGuard() {
       requested.current = null
       return
     }
-    if (requested.current === section || overlay.swapPhase === "withdrawing")
+    if (
+      requested.current === section ||
+      overlay.session.phase === "withdrawing"
+    )
       return
     requested.current = section
     overlay.close()
@@ -261,14 +268,15 @@ function useAdaptedNavListSession<TOverlay extends NavListOverlay>({
   useIsomorphicLayoutEffect(() => {
     const target = focusedRef.current
     if (!overlay.open) focusedRef.current = null
-    if (!target || overlay.swapPhase !== "withdrawing" || !overlay.open) return
+    if (!target || overlay.session.phase !== "withdrawing" || !overlay.open)
+      return
     if (
       target.node !== target.node.ownerDocument.activeElement ||
       !target.path.length
     )
       return
     visit(target.path)
-  }, [focusedRef, overlay.open, overlay.swapPhase, visit])
+  }, [focusedRef, overlay.open, overlay.session.phase, visit])
 
   const accordion: AdaptedNavSessionBase["accordion"] = (accordionPath) => {
     const parent = accordionPath.at(-1) ?? null
@@ -385,7 +393,9 @@ export function useNavListSession<TOverlay extends NavOverlay>(
     mode = "accordion",
   }: NavListSessionOptions = {},
 ) {
-  const { transitionGeneration: generation, activeTriggerId: trigger } = overlay
+  const { session: overlaySession, activeTriggerId: trigger } = overlay
+  const sessionId = overlaySession.id
+  const sessionActive = overlaySession.phase !== "ended"
   const focusedRef = useRef<FocusedNavTarget | null>(null)
   // While a direct link has focus, request closure instead of reopening
   // an expanded section. Keep its accordion history intact through a veto.
@@ -404,7 +414,7 @@ export function useNavListSession<TOverlay extends NavOverlay>(
   function start(previous?: Expanded) {
     const path = trigger === null ? [] : [trigger]
     return {
-      generation,
+      sessionId,
       trigger,
       path: path as readonly string[],
       expanded: expandPath(path, previous ?? new Map(), multiple),
@@ -413,10 +423,10 @@ export function useNavListSession<TOverlay extends NavOverlay>(
   const [local, setHistory] = useState(() => start())
   if (
     overlay.open &&
-    (local.generation !== generation || trigger !== local.trigger)
+    (local.sessionId !== sessionId || trigger !== local.trigger)
   ) {
     setHistory(
-      start(local.generation === generation ? local.expanded : undefined),
+      start(local.sessionId === sessionId ? local.expanded : undefined),
     )
   }
   const section = local.path[0] ?? null
@@ -436,11 +446,11 @@ export function useNavListSession<TOverlay extends NavOverlay>(
     setLeavingSection(key !== null && section !== null)
   }
   useIsomorphicLayoutEffect(() => {
-    if (!overlay.isSwapActive) {
+    if (!sessionActive) {
       directKey.current = null
       setLeavingSection(false)
     }
-  }, [overlay.isSwapActive])
+  }, [sessionActive])
   const restoreParent = useCallback((node: HTMLDivElement | null) => {
     const target = focusedRef.current
     if (!node || !target || target.node.isConnected) return
@@ -496,7 +506,7 @@ export function useNavListSession<TOverlay extends NavOverlay>(
       // exit. A surviving sibling still accepts movement and presses.
       if (
         !overlay.open &&
-        overlay.isSwapActive &&
+        sessionActive &&
         (next === section || !overlay.triggerRef.current) &&
         details.reason === "trigger-hover" &&
         details.event.type === "mouseenter"
@@ -856,7 +866,7 @@ function NestedDrawerNavSection({
         {...(active ? session?.overlay.hoverCardContent : undefined)}
         initialFocus={session && !active ? false : undefined}
         finalFocus={
-          session?.overlay.swapPhase === "withdrawing" ? false : opener
+          session?.overlay.session.phase === "withdrawing" ? false : opener
         }
       >
         <DrawerHeader>

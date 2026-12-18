@@ -121,7 +121,6 @@ import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import type { EdgeDirection } from "@/lib/responsive-engine"
 
 import { calendarProps } from "../../recipes/examples/choose-date"
-import { surfaceClasses } from "../../recipes/surface-classes"
 import {
   COMMAND_ITEMS,
   type CommandActionItem,
@@ -158,6 +157,19 @@ import {
 } from "./adaptive-builder-session-ui"
 import { STUDIO_TIMES } from "./adaptive-builder-temporal"
 import {
+  BULK_ACTIONS_SPEC,
+  BY_INPUT_SPEC,
+  COMMAND_PANEL_SPEC,
+  DRILLDOWN_SPEC,
+  FACETED_FILTER_SPEC,
+  FRAMEWORK_PICKER_SPEC,
+  PROJECT_FORM_SPEC,
+  PROJECT_VIEWS_SPEC,
+  SCROLL_PROGRESS_SPEC,
+  SECTION_VIEWS_SPEC,
+  TEMPORAL_FIELD_SPECS,
+} from "./definitions/payload-specs"
+import {
   PREVIEW_CHAPTERS,
   PreviewChapterCards,
 } from "./menus-nav/reading-chapters"
@@ -170,8 +182,8 @@ function StudioFormBody({
 }) {
   return (
     <form
-      data-adaptive-scroll="project"
-      className={surfaceClasses.projectForm}
+      data-adaptive-scroll={PROJECT_FORM_SPEC.scrollAttr}
+      className={PROJECT_FORM_SPEC.className}
       id={session.projectFormId}
       onSubmit={(event) => {
         event.preventDefault()
@@ -179,26 +191,26 @@ function StudioFormBody({
       }}
     >
       <FieldGroup>
-        {(
-          [
-            [session.projectFormId + "-name", "Project name", "projectName"],
-            [session.projectFormId + "-role", "Owner role", "projectRole"],
-          ] as const
-        ).map(([id, label, key]) => (
-          <Field key={id}>
-            <FieldLabel htmlFor={id}>{label}</FieldLabel>
-            <Input
-              id={id}
-              name={key}
-              value={session.state[key]}
-              onChange={(event) => session.patch({ [key]: event.target.value })}
-            />
-          </Field>
-        ))}
+        {PROJECT_FORM_SPEC.fields.map(({ suffix, label, name }) => {
+          const id = session.projectFormId + suffix
+          return (
+            <Field key={id}>
+              <FieldLabel htmlFor={id}>{label}</FieldLabel>
+              <Input
+                id={id}
+                name={name}
+                value={session.state[name]}
+                onChange={(event) =>
+                  session.patch({ [name]: event.target.value })
+                }
+              />
+            </Field>
+          )
+        })}
         <FieldDescription role="status">
           {session.state.savedCount > 0
             ? `Saved (${session.state.savedCount})`
-            : "Press Enter to save changes."}
+            : PROJECT_FORM_SPEC.idleHint}
         </FieldDescription>
       </FieldGroup>
     </form>
@@ -242,8 +254,8 @@ function ScrollProgressMiniPreview({ edge }: { readonly edge: EdgeDirection }) {
             ref={scrollRef}
             role="region"
             tabIndex={0}
-            aria-label="Scrollable studio reading preview"
-            className="relative h-48 overflow-y-auto"
+            aria-label={SCROLL_PROGRESS_SPEC.regionAriaLabel}
+            className={SCROLL_PROGRESS_SPEC.regionClassName}
           >
             {edge === "top" ? (
               <ScrollProgressBar
@@ -368,7 +380,7 @@ function StudioProjectView({
           <Table>
             <TableHeader>
               <TableRow>
-                {["Project", "Owner", "Status", "Updated"].map((heading) => (
+                {PROJECT_VIEWS_SPEC.tableHeaders.map((heading) => (
                   <TableHead className={cellClassName} key={heading}>
                     {heading}
                   </TableHead>
@@ -429,7 +441,7 @@ function StudioProjectView({
     SAMPLE_PROJECTS[0]!
   return (
     <div className="@container flex w-full flex-col gap-2.5">
-      <div className="grid w-full grid-cols-1 gap-3 @min-[32rem]:grid-cols-12">
+      <div className={PROJECT_VIEWS_SPEC.splitGridClassName}>
         <div
           className={cn(
             "flex min-w-0 flex-col gap-1 @min-[32rem]:col-span-5",
@@ -527,7 +539,7 @@ function StudioSectionsView({
           {...section.tabs}
           data-slot="tabs"
           orientation={orientation}
-          className={surfaceClasses.tabsRoot}
+          className={SECTION_VIEWS_SPEC.tabsRootClassName}
         >
           <TabsList
             className={
@@ -578,7 +590,7 @@ function StudioSectionsView({
           className={inPanel ? "min-h-11" : undefined}
           onClick={advance}
         >
-          {mode === "accordion" ? "Next section" : "Next tab"}
+          {SECTION_VIEWS_SPEC.advanceLabel[mode]}
         </Button>
       </div>
     </>
@@ -621,68 +633,34 @@ function StudioDrilldownStack({
       <DrilldownView id="root">
         <StudioFormBody session={session} />
         <div className="flex flex-col gap-1 border-t border-border pt-2">
-          <DrilldownTrigger to="notifications">Notifications</DrilldownTrigger>
-          <DrilldownTrigger to="security">Security</DrilldownTrigger>
+          {DRILLDOWN_SPEC.rootTriggers.map(({ to, label }) => (
+            <DrilldownTrigger key={to} to={to}>
+              {label}
+            </DrilldownTrigger>
+          ))}
         </div>
       </DrilldownView>
-      <DrilldownView
-        id="notifications"
-        title="Notifications"
-        description="Configure alert channels."
-        backLabel="Edit project"
-      >
-        <div className="flex flex-col gap-2 py-1">
-          {toggleRow(
-            "adaptive-builder-push-alerts",
-            "Push alerts",
-            "pushEnabled",
-          )}
-          <DrilldownTrigger to="quiet-hours">Quiet hours</DrilldownTrigger>
-        </div>
-      </DrilldownView>
-      <DrilldownView
-        id="security"
-        title="Security"
-        description="Workspace authentication policies."
-        backLabel="Edit project"
-      >
-        <div className="flex flex-col gap-2 py-1">
-          <DrilldownTrigger to="two-factor">
-            Two-factor authentication
-          </DrilldownTrigger>
-        </div>
-      </DrilldownView>
-      {(
-        [
-          [
-            "quiet-hours",
-            "Quiet hours",
-            "Silence non-urgent alerts overnight.",
-            "Notifications",
-            "adaptive-builder-quiet-hours",
-            "Mute after 22:00",
-            "quietEnabled",
-          ],
-          [
-            "two-factor",
-            "Two-factor auth",
-            "Require TOTP codes for maintainers.",
-            "Security",
-            "adaptive-builder-2fa",
-            "Enforce 2FA",
-            "twoFactorEnabled",
-          ],
-        ] as const
-      ).map(([id, title, description, backLabel, inputId, label, key]) => (
+      {DRILLDOWN_SPEC.views.map((view) => (
         <DrilldownView
-          key={id}
-          id={id}
-          title={title}
-          description={description}
-          backLabel={backLabel}
+          key={view.id}
+          id={view.id}
+          title={view.title}
+          description={view.description}
+          backLabel={view.backLabel}
         >
           <div className="flex flex-col gap-2 py-1">
-            {toggleRow(inputId, label, key)}
+            {view.toggle
+              ? toggleRow(
+                  view.toggle.liveInputId,
+                  view.toggle.label,
+                  view.toggle.liveKey,
+                )
+              : null}
+            {view.trigger ? (
+              <DrilldownTrigger to={view.trigger.to}>
+                {view.trigger.label}
+              </DrilldownTrigger>
+            ) : null}
           </div>
         </DrilldownView>
       ))}
@@ -707,32 +685,35 @@ function StudioBulkActionButtons({
     }))
     if (closeAfterAction) session.closeOverlay()
   }
-  const actions = [
-    ["Archive", "Archived", "outline", ArchiveIcon],
-    ["Export", "Exported", "outline", DownloadIcon],
-    ["Delete", "Deleted", "destructive", Trash2Icon],
-  ] as const
+  const icons = {
+    Archive: ArchiveIcon,
+    Export: DownloadIcon,
+    Delete: Trash2Icon,
+  } as const
   return (
     <div
       className={
         closeAfterAction
-          ? "grid grid-cols-2 gap-2 *:min-h-11 @max-[15rem]:grid-cols-1 @min-[31rem]:grid-cols-4"
+          ? BULK_ACTIONS_SPEC.overlayGridClassName
           : "flex flex-wrap items-center gap-2"
       }
     >
-      {actions.map(([label, result, variant, Icon]) => (
-        <Button
-          key={label}
-          type="button"
-          size="sm"
-          variant={variant}
-          disabled={disabled}
-          onClick={() => run(result)}
-        >
-          <Icon aria-hidden="true" data-icon="inline-start" />
-          {label}
-        </Button>
-      ))}
+      {BULK_ACTIONS_SPEC.actions.map(({ label, result, variant }) => {
+        const Icon = icons[label]
+        return (
+          <Button
+            key={label}
+            type="button"
+            size="sm"
+            variant={variant}
+            disabled={disabled}
+            onClick={() => run(result)}
+          >
+            <Icon aria-hidden="true" data-icon="inline-start" />
+            {label}
+          </Button>
+        )
+      })}
       <Button
         type="button"
         size="sm"
@@ -740,7 +721,7 @@ function StudioBulkActionButtons({
         disabled={disabled}
         onClick={() => run()}
       >
-        Clear
+        {BULK_ACTIONS_SPEC.clearLabel}
       </Button>
     </div>
   )
@@ -794,7 +775,7 @@ export function renderContentBody(
             <CardTitle>
               <span className="inline-flex items-center gap-1.5">
                 <SparklesIcon aria-hidden="true" className="size-4" />
-                Inline workspace settings
+                {PROJECT_FORM_SPEC.inlineTitle}
               </span>
             </CardTitle>
             <CardDescription>
@@ -813,10 +794,10 @@ export function renderContentBody(
                   session.patch({ projectName: "shadcn-extended Studio" })
                 }
               >
-                Reset
+                {PROJECT_FORM_SPEC.resetLabel}
               </Button>
               <Button size="sm" type="submit" form={session.projectFormId}>
-                Save changes
+                {PROJECT_FORM_SPEC.saveLabel}
               </Button>
             </div>
           </CardFooter>
@@ -863,9 +844,9 @@ export function renderContentBody(
               itemToStringValue={(i) => i.label}
             >
               <CommandPanelInput
-                data-adaptive-focus="command-search"
-                aria-label="Search workspace commands"
-                placeholder="Search workspace commands..."
+                data-adaptive-focus={COMMAND_PANEL_SPEC.inputFocusKey}
+                aria-label={COMMAND_PANEL_SPEC.inputAriaLabel}
+                placeholder={COMMAND_PANEL_SPEC.inputPlaceholder}
               />
               <CommandPanelList className="max-h-44">
                 <CommandPanelCollection>
@@ -884,7 +865,9 @@ export function renderContentBody(
                   )}
                 </CommandPanelCollection>
               </CommandPanelList>
-              <CommandPanelEmpty>No matching command.</CommandPanelEmpty>
+              <CommandPanelEmpty>
+                {COMMAND_PANEL_SPEC.emptyText}
+              </CommandPanelEmpty>
             </CommandPanel>
             {isInline ? (
               <div className="flex items-center justify-between border-t border-border bg-muted/30 px-3 py-1.5 text-xs text-muted-foreground">
@@ -966,15 +949,15 @@ export function renderContentBody(
         binding.committed.join(", ") || "None",
         <FacetedFilterInline
           {...session.queries.facetProps}
-          title="Status"
+          title={FACETED_FILTER_SPEC.title}
           className={inPanel ? "min-h-60" : undefined}
           items={FACET_ITEMS}
           value={binding.value}
           onValueChange={binding.onChange}
         >
           <FacetedFilterInput
-            data-adaptive-focus="status-search"
-            placeholder="Filter status…"
+            data-adaptive-focus={FACETED_FILTER_SPEC.searchFocusKey}
+            placeholder={FACETED_FILTER_SPEC.searchPlaceholder}
           />
           <FacetedFilterSelectAll />
           <FacetedFilterList>
@@ -988,7 +971,9 @@ export function renderContentBody(
               </FacetedFilterItem>
             )}
           </FacetedFilterList>
-          <FacetedFilterEmpty>No matching status.</FacetedFilterEmpty>
+          <FacetedFilterEmpty>
+            {FACETED_FILTER_SPEC.emptyText}
+          </FacetedFilterEmpty>
           <FacetedFilterFooter>
             <FacetedFilterClear />
           </FacetedFilterFooter>
@@ -1020,17 +1005,17 @@ export function renderContentBody(
             }}
           >
             <ComboboxInput
-              aria-label="Target framework"
-              data-adaptive-focus="framework"
+              aria-label={FRAMEWORK_PICKER_SPEC.ariaLabel}
+              data-adaptive-focus={FRAMEWORK_PICKER_SPEC.focusKey}
               data-adaptive-inline=""
-              placeholder="Search frameworks…"
+              placeholder={FRAMEWORK_PICKER_SPEC.searchPlaceholder}
               showTrigger={false}
               className={
                 inPanel ? "min-h-11 w-full [&_input]:min-h-11" : "w-full"
               }
             />
             <ComboboxEmpty className="flex empty:hidden">
-              No frameworks found.
+              {FRAMEWORK_PICKER_SPEC.emptyText}
             </ComboboxEmpty>
             <ComboboxList
               className={
@@ -1066,7 +1051,7 @@ export function renderContentBody(
           }
         >
           <RadioGroup
-            aria-label="Target framework"
+            aria-label={FRAMEWORK_PICKER_SPEC.ariaLabel}
             value={binding.value ?? FRAMEWORK_OPTIONS[0]!}
             onValueChange={(next) => {
               if (typeof next !== "string") return
@@ -1147,14 +1132,16 @@ export function renderContentBody(
         binding.committed?.toString() ?? "None",
         contentId === "date-field" ? (
           <DateField
-            aria-label="Date"
+            aria-label={TEMPORAL_FIELD_SPECS.dateFieldAriaLabel}
             value={binding.value}
             onChange={binding.onChange}
           />
         ) : (
           <DatePicker value={binding.value} onValueChange={binding.onChange}>
             <DatePickerPanel>
-              <DatePickerField aria-label="Date" />
+              <DatePickerField
+                aria-label={TEMPORAL_FIELD_SPECS.dateFieldAriaLabel}
+              />
               <DatePickerCalendar />
             </DatePickerPanel>
           </DatePicker>
@@ -1171,8 +1158,14 @@ export function renderContentBody(
         formatPickerDates(binding.committed),
         <DateRangePicker value={binding.value} onValueChange={binding.onChange}>
           <DateRangePickerPanel>
-            <DateRangePickerField bound="start" aria-label="Check-in" />
-            <DateRangePickerField bound="end" aria-label="Check-out" />
+            <DateRangePickerField
+              bound="start"
+              aria-label={TEMPORAL_FIELD_SPECS.dateRangeStartAriaLabel}
+            />
+            <DateRangePickerField
+              bound="end"
+              aria-label={TEMPORAL_FIELD_SPECS.dateRangeEndAriaLabel}
+            />
             <DateRangePickerCalendar />
           </DateRangePickerPanel>
         </DateRangePicker>,
@@ -1189,7 +1182,7 @@ export function renderContentBody(
         formatTimeShort(binding.committed),
         contentId === "time-field" ? (
           <TimeField
-            aria-label="Time"
+            aria-label={TEMPORAL_FIELD_SPECS.timeFieldAriaLabel}
             value={binding.value}
             onChange={binding.onChange}
           />
@@ -1200,9 +1193,11 @@ export function renderContentBody(
             {...STUDIO_TIMES["time-picker"]}
           >
             <TimePickerPanel className={isInline ? "w-full" : undefined}>
-              <TimePickerField aria-label="Meeting time" />
+              <TimePickerField
+                aria-label={TEMPORAL_FIELD_SPECS.timePickerFieldAriaLabel}
+              />
               <TimePickerSlots
-                aria-label="Available times"
+                aria-label={TEMPORAL_FIELD_SPECS.timePickerSlotsAriaLabel}
                 className="grid-cols-3"
               />
             </TimePickerPanel>
@@ -1242,9 +1237,13 @@ export function renderContentBody(
         >
           <DateTimePickerPanel className={isInline ? "w-full" : undefined}>
             <DateTimePickerCalendar />
-            <DateTimePickerTimeField aria-label="Meeting time" />
+            <DateTimePickerTimeField
+              aria-label={TEMPORAL_FIELD_SPECS.dateTimeFieldAriaLabel}
+            />
             <DateTimePickerOccurrence />
-            <DateTimePickerTimeSlots aria-label="Available times" />
+            <DateTimePickerTimeSlots
+              aria-label={TEMPORAL_FIELD_SPECS.dateTimeSlotsAriaLabel}
+            />
           </DateTimePickerPanel>
         </DateTimePicker>,
         true,
@@ -1403,7 +1402,7 @@ export function renderContentBody(
                     }))
                   }
                 >
-                  Save draft
+                  {BY_INPUT_SPEC.fineActionLabel}
                 </Button>
               </div>
             }
@@ -1419,7 +1418,7 @@ export function renderContentBody(
                     }))
                   }
                 >
-                  Tap to save draft
+                  {BY_INPUT_SPEC.coarseActionLabel}
                 </Button>
               </div>
             }

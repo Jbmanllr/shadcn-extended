@@ -12,6 +12,7 @@ import {
   parseDocument,
 } from "yaml"
 
+import { WEBKIT_TEST_INCLUDES } from "../../../../scripts/lib/webkit-test-includes.mjs"
 import { getAssembledRegistryMap } from "../../../setup/registry-test-helpers"
 import {
   createCleanGitEnv,
@@ -783,20 +784,43 @@ describe.concurrent(
           "date-time-picker",
         ] as const
 
+        const collectedWebkitTestFiles = [
+          ...new Set(
+            WEBKIT_TEST_INCLUDES.flatMap((pattern) =>
+              fs
+                .globSync(pattern, { cwd: REPO_ROOT })
+                .map((entry) => entry.replaceAll("\\", "/"))
+                .filter((entry) =>
+                  fs.statSync(path.join(REPO_ROOT, entry)).isFile(),
+                ),
+            ),
+          ),
+        ].sort()
+        expect(collectedWebkitTestFiles.length).toBeGreaterThan(0)
+        expect(collectedWebkitTestFiles).toContain(
+          "tests/components/pickers/command-panel-webkit.test.tsx",
+        )
+
         const webkitPaths = new Set([
           "scripts/with-heavy-lock.mjs",
           "scripts/lib/process-group.mjs",
+          "scripts/lib/webkit-test-includes.mjs",
           "src/index.css",
           "registry/core/lib/runtime/react-utils.ts",
           "registry/core/lib/responsive-engine.ts",
           "registry/core/lib/overlay/overlay-transfer.ts",
           "registry/core/lib/overlay/adaptive-handle.ts",
           "registry/core/hooks/use-adaptive-overlay.ts",
+          "registry/core/hooks/use-drilldown.ts",
           "registry/core/hooks/use-overlay-outside-dismiss.ts",
           "registry/core/hooks/use-responsive-surface.ts",
           "registry/core/providers/responsive-provider.tsx",
           "registry/shadcn/ui/overlays/drawer-keyboard-shell.tsx",
           "registry/shadcn/ui/overlays/alert-drawer.tsx",
+          "registry/shadcn/ui/overlays/drilldown.tsx",
+          "registry/shadcn/ui/menus/menu-list.tsx",
+          "registry/shadcn/ui/pickers/command-panel.tsx",
+          "registry/shadcn/ui/pickers/command-panel-core.tsx",
           "registry/shadcn/examples/navigation/navbar-demo.tsx",
           "registry/shadcn/examples/pickers/time/time-picker-demo.tsx",
           "registry/shadcn/examples/pickers/datetime/date-time-picker-demo.tsx",
@@ -808,6 +832,7 @@ describe.concurrent(
           "scripts/quality/check.ts",
           "tests/components/foundation/overlay/adaptive-overlay-race-matrix-webkit.test.tsx",
           "tests/components/overlays/drawer-keyboard-shell-alert-drawer-webkit.test.tsx",
+          "tests/components/pickers/command-panel-webkit.test.tsx",
           "tests/components/pickers/time/time-picker-webkit.test.tsx",
           "tests/components/pickers/time/time-picker-views.test.tsx",
           "tests/components/pickers/datetime/date-time-picker-webkit.test.tsx",
@@ -820,6 +845,7 @@ describe.concurrent(
           "registry/shadcn/styles/patterns.manifest.json",
           "tests/components/layout/corner-marks.test.tsx",
           "tests/unit/layout/corner-marks.test.tsx",
+          ...collectedWebkitTestFiles,
           ...webkitTriggerItems.flatMap(collectManifestFilePaths),
         ])
 
@@ -895,6 +921,18 @@ describe.concurrent(
             changedRelPaths: [
               "apps/docs/src/playgrounds/navbar-playground.tsx",
             ],
+          },
+          {
+            id: "shared-recipe-navigation-pr",
+            eventName: "pull_request",
+            changedRelPaths: [
+              "apps/docs/src/recipes/navigation/browse-overflow.tsx",
+            ],
+          },
+          {
+            id: "shared-recipe-example-pr",
+            eventName: "pull_request",
+            changedRelPaths: ["apps/docs/src/recipes/examples/browse-site.tsx"],
           },
           {
             id: "stock-ui-pr",
@@ -1101,6 +1139,19 @@ describe.concurrent(
           shared_playgrounds: "true",
           webkit_parity: "true",
         })
+        for (const caseId of [
+          "shared-recipe-navigation-pr",
+          "shared-recipe-example-pr",
+        ]) {
+          expect(resultsByCase.get(caseId), caseId).toMatchObject({
+            docs_only: "false",
+            docs_affected: "true",
+            registry_or_scripts: "false",
+            registry_tests_needed: "false",
+            shared_playgrounds: "true",
+            webkit_parity: "true",
+          })
+        }
 
         // 6. Stock UI, stock hooks & TimeField edits trigger full registry + docs gates
         for (const caseId of ["stock-ui-pr", "stock-hook-pr"]) {

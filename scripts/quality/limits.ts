@@ -1,7 +1,25 @@
-// The register check verifies these limits against docs/testing.md and the shared path ADRs.
-export const overflowLimits = { OV1: 1, OV2: 1, OV3: 1, OV4: 0, OV5: 0, OV6: 0 }
+// Currently enforced executable limits consumed by unit/browser tests and checked
+// for exact synchronization against docs/testing.md and protected ADR ceilings in
+// scripts/quality/register.ts. Keep this module pure data (no Node imports, no
+// Markdown parsing, zero runtime work).
 
-export const cornerMarkCeilings = {
+export const overflowLimits = {
+  OV1: 1,
+  OV2: 1,
+  OV3: 1,
+  OV4: 0,
+  OV5: 0,
+  OV6: 0,
+} as const
+
+export const pageEdgeLimits = {
+  PE1: 0,
+  PE2: 0,
+  PE3: 0,
+  PE4: 0,
+} as const
+
+export const cornerMarkLimits = {
   CM1: 1,
   CM2: 0,
   CM3: 0,
@@ -14,14 +32,7 @@ export const cornerMarkCeilings = {
   CM10: 96,
 } as const
 
-export const pageEdgeCeilings = {
-  PE1: 0,
-  PE2: 0,
-  PE3: 0,
-  PE4: 0,
-} as const
-
-export const gridRenderCeilings = {
+export const gridRenderLimits = {
   GR1: 1,
   GR2: 0,
   GR3: 0,
@@ -42,7 +53,7 @@ export const gridRenderCeilings = {
   GR18: 0,
 } as const
 
-export const gridIntersectionCeilings = {
+export const gridIntersectionLimits = {
   GI1: 1,
   GI2: 0,
   GI3: 0,
@@ -64,10 +75,21 @@ export const gridIntersectionCeilings = {
   GI19: 0,
 } as const
 
-export const cliCeilings = {
+export const cliLimits = {
   CLI1: 1,
   CLI2: 0,
   CLI3: 0,
   CLI4: 0,
   CLI5: 0,
 } as const
+
+export const enforcedLimits = {
+  ...overflowLimits,
+  ...pageEdgeLimits,
+  ...cornerMarkLimits,
+  ...gridRenderLimits,
+  ...gridIntersectionLimits,
+  ...cliLimits,
+} as const
+
+export type CounterId = keyof typeof enforcedLimits

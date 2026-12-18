@@ -54,10 +54,12 @@ type MenuChangeDetails = Parameters<NonNullable<RootProps["onOpenChange"]>>[1]
 
 // Structural binding keeps the adaptive controller out of standalone installs.
 interface OverflowOverlay {
-  readonly swapPhase: "idle" | "withdrawing"
   readonly open: boolean
   readonly modal: boolean | "trap-focus"
-  readonly isSwapActive: boolean
+  readonly session: {
+    readonly id: number
+    readonly phase: "ended" | "live" | "withdrawing"
+  }
   readonly close: () => void
   readonly root: Pick<
     RootProps,
@@ -614,10 +616,10 @@ function useOverflowSession({
   const [standaloneMounted, setMounted] = useState(false)
   if (standaloneOpen && !standaloneMounted) setMounted(true)
 
+  const sessionActive =
+    overlay !== undefined && overlay.session.phase !== "ended"
   const open = overlay ? overlay.open : standaloneOpen
-  const mounted = overlay
-    ? hasTrigger && overlay.isSwapActive
-    : standaloneMounted
+  const mounted = overlay ? hasTrigger && sessionActive : standaloneMounted
 
   const root: RootProps = overlay
     ? { ...overlay.root, modal: overlay.modal === true }
@@ -672,7 +674,7 @@ function useOverflowSession({
   useBarRetractionLock(
     !!following ||
       !!handoff?.rowKey ||
-      (hasTrigger && (overlay?.isSwapActive ?? standaloneMounted)),
+      (hasTrigger && (overlay ? sessionActive : standaloneMounted)),
   )
 
   const placed = orderedEntries(entries, layout)

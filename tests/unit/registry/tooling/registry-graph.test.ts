@@ -3,8 +3,9 @@ import path from "node:path"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { withTempDir } from "../../../setup/registry-test-helpers"
+import { runRegistryBuild } from "../../../../scripts/build-registry.mjs"
 import { buildInstallationGraph } from "../../../../scripts/dependency-graph.mjs"
-import { indexStylesheetRules } from "../../../../scripts/lib/css-syntax.mjs"
+import { validateCapabilityIsolation } from "../../../../scripts/lib/capability-isolation.mjs"
 import {
   classifyRegistryDependency,
   INTERNAL_GITHUB_PREFIX,
@@ -13,6 +14,8 @@ import {
   sameRegistryDependencyName,
 } from "../../../../scripts/lib/registry-addressing.mjs"
 import {
+  buildRegistryCatalog,
+  DEFAULT_REGISTRY_TIER,
   extractImportSpecifiers,
   isShadcnRegistrySchema,
   loadBuiltRegistryDirectory,
@@ -21,10 +24,11 @@ import {
   ROOT_DIR,
   toRegistryItemsMap,
 } from "../../../../scripts/lib/registry-scan.mjs"
+import { renderLlmsCatalogAppendix } from "../../../../scripts/lib/llms-catalog.mjs"
+import type { IsolatedCapabilityFixtureSpec } from "../../../../scripts/lib/verify-cli-fixtures.mjs"
 import {
-  assertNoUnrewrittenBuiltGithubDeps,
-  verifyBuiltCapabilityIsolation,
-  verifyBuiltManualCssParity,
+  collectTargetRegistryItems,
+  verifyIsolatedInstallOutcome,
 } from "../../../../scripts/verify-cli-install.mjs"
 
 afterEach(() => {
@@ -477,82 +481,109 @@ describe("built-artifact directory loading and single-scan CLI verification", ()
       readdirSpy.mockClear()
       readFileSpy.mockClear()
 
-      expect(() => assertNoUnrewrittenBuiltGithubDeps(built)).not.toThrow()
       expect(
-        verifyBuiltCapabilityIsolation(built.itemsByName, {
+        validateCapabilityIsolation(built.itemsByName, {
           strictRuleKeys: false,
           allowedRegistryDepUrlPrefix: "http://127.0.0.1:4321/r",
         }),
-      ).toBe(3)
+      ).toEqual([])
+      expect(built.itemsByName.size).toBe(3)
 
       const consumerCss = [
         ".pattern-dots { display: block; }",
         ".corner-mark { position: absolute; }",
         ".grid-frame { display: grid; }",
       ].join("\n")
-      const consumerCssIndex = indexStylesheetRules(consumerCss, {
-        matchMode: "consumer",
-      })
-      const parityErrors = verifyBuiltManualCssParity({
-        itemNames: ["grid"],
-        itemLabel: "grid",
-        consumerCss,
-        consumerCssIndex,
+      const fixtureDir = path.join(builtDir, "fixture")
+      fs.mkdirSync(path.join(fixtureDir, "src"), { recursive: true })
+      const cssPath = path.join(fixtureDir, "src", "index.css")
+      fs.writeFileSync(cssPath, consumerCss, "utf8")
+      const gridParityFixture: IsolatedCapabilityFixtureSpec = {
+        name: "grid-parity",
+        installSteps: [["grid"]],
+        pairedBasenames: new Set<string>(),
+        requiredBasenames: [],
+        forbiddenBasenames: [],
         initialCss: "",
-        builtItemsByName: built.itemsByName,
+        expectManualCssParity: true,
         requiredCssRules: [
           { selector: ".pattern-dots", declarations: { display: "block" } },
           { selector: ".corner-mark", declarations: { position: "absolute" } },
           { selector: ".grid-frame", declarations: { display: "grid" } },
         ],
         forbiddenCssSelectors: [],
-      })
-      expect(parityErrors).toEqual([])
-      expect(readdirSpy).not.toHaveBeenCalled()
-      expect(readFileSpy).not.toHaveBeenCalled()
+      }
+      const componentsJson = { aliases: { ui: "@/components/ui" } }
 
-      // Leak detection catches unrewritten GitHub deps in both items and registry.json
+      readdirSpy.mockClear()
+      readFileSpy.mockClear()
+      verifyIsolatedInstallOutcome({
+        fixture: gridParityFixture,
+        fixtureDir,
+        componentsJson,
+        builtItemsByName: built.itemsByName,
+      })
+      // Zero repeat disk reads of builtDir artifacts; only fixtureDir's src/index.css is read
+      expect(
+        readFileSpy.mock.calls.every(([target]) => String(target) === cssPath),
+      ).toBe(true)
+
+      // Staging leak detection in runRegistryBuild rejects unrewritten GitHub deps before publishing
+      const stagingPublishDir = path.join(builtDir, "published")
       expect(() =>
-        assertNoUnrewrittenBuiltGithubDeps({
-          files: [
-            {
-              fileName: "registry.json",
-              filePath: path.join(builtDir, "registry.json"),
-              parsed: {
+        runRegistryBuild({
+          serialized: JSON.stringify({
+            name: "shadcn-extended",
+            items: [],
+          }),
+          outputDir: stagingPublishDir,
+          noSync: true,
+          depPrefix: "http://127.0.0.1:4321/r",
+          runCommand: (_cmd, args) => {
+            const outDir = args[args.indexOf("--output") + 1]
+            fs.mkdirSync(outDir, { recursive: true })
+            fs.writeFileSync(
+              path.join(outDir, "registry.json"),
+              JSON.stringify({
                 items: [
                   {
                     name: "grid",
                     registryDependencies: [`${INTERNAL_GITHUB_PREFIX}patterns`],
                   },
                 ],
-              },
-            },
-          ],
+              }),
+              "utf8",
+            )
+            return { status: 0 }
+          },
         }),
       ).toThrow(/Unrewritten GitHub registryDependency/)
+      expect(fs.existsSync(stagingPublishDir)).toBe(false)
 
-      // Manual CSS parity reports unexpected cssVars and @theme blocks
-      const badCssErrors = verifyBuiltManualCssParity({
-        itemNames: ["grid"],
-        itemLabel: "grid",
-        consumerCss: `@theme { --color-x: red; }\n${consumerCss}`,
-        consumerCssIndex,
-        initialCss: "",
-        builtItemsByName: new Map([
-          ...built.itemsByName.entries(),
-          [
-            "patterns",
-            {
-              ...built.itemsByName.get("patterns"),
-              cssVars: { theme: { "--foo": "1" } },
-            },
-          ],
-        ]),
-        requiredCssRules: [],
-        forbiddenCssSelectors: [],
-      })
-      expect(badCssErrors.some((e) => e.includes("@theme"))).toBe(true)
-      expect(badCssErrors.some((e) => e.includes("cssVars"))).toBe(true)
+      // Manual CSS parity reports unexpected @theme blocks and cssVars through verifyIsolatedInstallOutcome
+      fs.writeFileSync(
+        cssPath,
+        `@theme { --color-x: red; }\n${consumerCss}`,
+        "utf8",
+      )
+      expect(() =>
+        verifyIsolatedInstallOutcome({
+          fixture: { ...gridParityFixture, requiredCssRules: [] },
+          fixtureDir,
+          componentsJson,
+          builtItemsByName: new Map([
+            ...built.itemsByName.entries(),
+            [
+              "patterns",
+              {
+                ...built.itemsByName.get("patterns"),
+                cssVars: { theme: { "--foo": "1" } },
+              },
+            ],
+          ]),
+        }),
+      ).toThrow(/@theme[\s\S]*cssVars/)
+      fs.rmSync(fixtureDir, { recursive: true, force: true })
 
       // loadBuiltRegistryDirectory respects ignoreInvalidJson + requireSchema
       fs.writeFileSync(path.join(builtDir, "broken.json"), "{not-json", "utf8")
@@ -627,5 +658,155 @@ describe("buildInstallationGraph strict internal dependency addressing", () => {
         ),
       ]),
     )
+  })
+})
+
+describe("unified buildRegistryCatalog classification, tier validation, and ownership", () => {
+  it("classifies all 6 item kinds, unifies default tier, rejects invalid tiers and -demo mismatches, and detects same-item collisions", () => {
+    const valid = buildRegistryCatalog([
+      {
+        name: "alert-drawer",
+        type: "registry:ui",
+        files: [
+          {
+            path: "registry/shadcn/ui/overlays/alert-drawer.tsx",
+            type: "registry:ui",
+            target: "@ui/shadcn-extended/alert-drawer.tsx",
+          },
+        ],
+      },
+      {
+        name: "overflow-list",
+        type: "registry:ui",
+        meta: { tier: 2 },
+        files: [
+          {
+            path: "registry/shadcn/ui/navigation/overflow-list.tsx",
+            type: "registry:ui",
+            target: "@ui/shadcn-extended/overflow-list.tsx",
+          },
+        ],
+      },
+      {
+        name: "use-staged-value",
+        type: "registry:hook",
+        meta: { tier: 1 },
+        files: [
+          {
+            path: "registry/core/hooks/use-staged-value.ts",
+            type: "registry:hook",
+          },
+        ],
+      },
+      {
+        name: "patterns",
+        type: "registry:style",
+        meta: { tier: 1 },
+      },
+      {
+        name: "dom-utils",
+        type: "registry:lib",
+        meta: { tier: 1 },
+        files: [
+          {
+            path: "registry/core/lib/runtime/dom-utils.ts",
+            type: "registry:lib",
+            target: "@lib/dom-utils.ts",
+          },
+        ],
+      },
+      {
+        name: "alert-drawer-demo",
+        type: "registry:component",
+        meta: { tier: 1 },
+        files: [
+          {
+            path: "registry/shadcn/examples/overlays/alert-drawer-demo.tsx",
+            type: "registry:component",
+          },
+        ],
+      },
+    ])
+
+    expect(valid.validationErrors).toEqual([])
+    expect(valid.ownershipErrors).toEqual([])
+    expect(valid.byKind["public-ui"].map((e) => e.name)).toEqual([
+      "alert-drawer",
+    ])
+    expect(valid.byKind["internal-ui"].map((e) => e.name)).toEqual([
+      "overflow-list",
+    ])
+    expect(valid.byKind.hook.map((e) => e.name)).toEqual(["use-staged-value"])
+    expect(valid.byKind.style.map((e) => e.name)).toEqual(["patterns"])
+    expect(valid.byKind.lib.map((e) => e.name)).toEqual(["dom-utils"])
+    expect(valid.byKind.demo.map((e) => e.name)).toEqual(["alert-drawer-demo"])
+    // Omitted tier resolves to unified DEFAULT_REGISTRY_TIER (1) while raw tier stays null
+    expect(valid.entriesByName.get("alert-drawer")?.tier).toBeNull()
+    expect(valid.entriesByName.get("alert-drawer")?.effectiveTier).toBe(
+      DEFAULT_REGISTRY_TIER,
+    )
+    expect(valid.entriesByName.get("alert-drawer")?.entryFilePath).toBe(
+      "registry/shadcn/ui/overlays/alert-drawer.tsx",
+    )
+    expect(valid.entriesByName.get("alert-drawer")?.importPath).toBe(
+      "@/components/ui/shadcn-extended/alert-drawer",
+    )
+
+    // Invalid tier and -demo naming mismatches are rejected consistently across catalog consumers
+    const invalidCatalog = buildRegistryCatalog([
+      { name: "bad-tier", type: "registry:lib", meta: { tier: 9 } },
+      { name: "missing-suffix", type: "registry:component", meta: { tier: 1 } },
+      { name: "wrong-demo", type: "registry:ui", meta: { tier: 1 } },
+    ])
+    expect(invalidCatalog.validationErrors).toHaveLength(3)
+    expect(() =>
+      renderLlmsCatalogAppendix({
+        registry: {
+          items: [
+            { name: "bad-tier", type: "registry:lib", meta: { tier: 9 } },
+          ],
+        },
+      }),
+    ).toThrow(/meta\.tier/i)
+    expect(() =>
+      collectTargetRegistryItems({
+        items: [{ name: "missing-suffix", type: "registry:component" }],
+      }),
+    ).toThrow(/-demo/i)
+
+    // Same-item collisions on both consumer alias and explicit destination are rejected
+    const colliding = buildRegistryCatalog([
+      {
+        name: "panel",
+        type: "registry:ui",
+        meta: { tier: 1 },
+        files: [
+          {
+            path: "registry/shadcn/ui/controls/panel.tsx",
+            type: "registry:ui",
+            target: "@ui/shadcn-extended/panel.tsx",
+          },
+          {
+            path: "registry/shadcn/ui/layout/panel.tsx",
+            type: "registry:ui",
+            target: "@ui/shadcn-extended/panel.tsx",
+          },
+          {
+            path: "registry/core/lib/a.ts",
+            type: "registry:lib",
+            target: "@lib/shared.ts",
+          },
+          {
+            path: "registry/core/lib/b.ts",
+            type: "registry:lib",
+            target: "@lib/shared.ts",
+          },
+        ],
+      },
+    ])
+    expect(colliding.ownershipErrors).toHaveLength(2)
+    expect(colliding.ownershipErrors[0]).toContain("controls/panel.tsx")
+    expect(colliding.ownershipErrors[0]).toContain("layout/panel.tsx")
+    expect(colliding.ownershipErrors[1]).toContain("@lib/shared.ts")
   })
 })

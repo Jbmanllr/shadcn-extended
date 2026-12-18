@@ -37,11 +37,6 @@ import {
   useFacetedFilterState,
 } from "@/components/ui/shadcn-extended/faceted-filter-core"
 import {
-  FacetedFilterLoadMore,
-  type FacetedFilterLoadMoreMode,
-  type FacetedFilterLoadMoreProps,
-} from "@/components/ui/shadcn-extended/faceted-filter-load-more"
-import {
   extractFacetLeafItems,
   resolveFacetContentAriaProps,
 } from "@/components/ui/shadcn-extended/faceted-filter-model"
@@ -55,12 +50,6 @@ import { Label } from "@/components/ui/label"
 import { isEditableEventTarget, isImeComposingEvent } from "@/lib/dom-utils"
 import type { FacetGroup, FacetOption } from "@/lib/facet-items"
 import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
-
-export {
-  FacetedFilterLoadMore,
-  type FacetedFilterLoadMoreMode,
-  type FacetedFilterLoadMoreProps,
-}
 
 const SEARCH_ICON = <SearchIcon aria-hidden="true" />
 const CLEAR_ICON = <XIcon aria-hidden="true" />

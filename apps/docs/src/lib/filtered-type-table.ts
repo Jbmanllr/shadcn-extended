@@ -3,11 +3,10 @@ import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
-import {
+import type {
   createShikiHighlighter,
-  type ShikiHighlighter,
+  ShikiHighlighter,
 } from "fumadocs-core/highlight/shiki"
-import { defaultShikiFactory } from "fumadocs-core/highlight/shiki/full"
 import {
   type Cache,
   createFileSystemGeneratorCache,
@@ -20,6 +19,11 @@ import {
   type RemarkAutoTypeTableOptions,
 } from "fumadocs-typescript"
 
+import {
+  createSharedShikiService,
+  getSharedShikiHighlighter,
+} from "./shiki-highlight.ts"
+
 type BaseTypeTableProps = Parameters<Generator["generateTypeTable"]>[0]
 type GenerateTypeTableOptions = NonNullable<
   Parameters<Generator["generateTypeTable"]>[1]
@@ -27,7 +31,7 @@ type GenerateTypeTableOptions = NonNullable<
 type RemarkTransformer = ReturnType<typeof remarkAutoTypeTable>
 
 const LIB_DIR = path.dirname(fileURLToPath(import.meta.url))
-export const DOCS_APP_DIR = path.resolve(LIB_DIR, "../..")
+const DOCS_APP_DIR = path.resolve(LIB_DIR, "../..")
 const REPO_ROOT_DIR = path.resolve(DOCS_APP_DIR, "../..")
 const DEFAULT_TSCONFIG_PATH = path.join(REPO_ROOT_DIR, "tsconfig.json")
 const DEFAULT_TYPE_TABLE_CACHE_DIR = path.join(
@@ -70,7 +74,7 @@ function walkTypeSourceFiles(
   }
 }
 
-export function computeWorkspaceTypeSourceFingerprint(
+function computeWorkspaceTypeSourceFingerprint(
   rootDir: string = REPO_ROOT_DIR,
 ): string {
   const hash = crypto.createHash("sha256")
@@ -95,7 +99,7 @@ export function computeWorkspaceTypeSourceFingerprint(
   return hash.digest("hex").slice(0, 16)
 }
 
-export const CORE_HTML_PROP_ALLOWLIST: ReadonlySet<string> = new Set([
+const CORE_HTML_PROP_ALLOWLIST: ReadonlySet<string> = new Set([
   "className",
   "style",
   "children",
@@ -113,7 +117,7 @@ const LIB_DOM_ORIGIN_RE = /(?:^|\/)lib\.dom(?:\.[^/]+)?\.d\.ts$/i
 
 const REPO_RELATIVE_PREFIXES = ["registry/", "apps/", "src/"] as const
 
-export function isDomNoiseOrigin(filePath: string): boolean {
+function isDomNoiseOrigin(filePath: string): boolean {
   const posix = filePath.replaceAll("\\", "/")
   return REACT_TYPES_ORIGIN_RE.test(posix) || LIB_DOM_ORIGIN_RE.test(posix)
 }
@@ -127,7 +131,7 @@ interface InspectableSymbol {
   readonly declarations?: readonly ResolvableDeclaration[] | undefined
 }
 
-export function shouldKeepTypeProperty(
+function shouldKeepTypeProperty(
   propName: string,
   symbol: InspectableSymbol | undefined,
   program: unknown,
@@ -155,10 +159,9 @@ export function shouldKeepTypeProperty(
   return false
 }
 
-const droppedDocEntries = new WeakSet<DocEntry>()
-
-export function createFilteredTypeTableCache(
+function createFilteredTypeTableCache(
   baseCache: Cache,
+  droppedDocEntries: WeakSet<DocEntry>,
   version: string = FILTER_CACHE_VERSION,
 ): Cache {
   const versionedKey = (hash: string) => `${version}-${hash}`
@@ -170,7 +173,9 @@ export function createFilteredTypeTableCache(
     write(hash, value) {
       return baseCache.write(
         versionedKey(hash),
-        Array.isArray(value) ? filterDocsEntries(value) : value,
+        Array.isArray(value)
+          ? filterDocsEntries(value, droppedDocEntries)
+          : value,
       )
     },
   }
@@ -213,15 +218,19 @@ function resolveTableInputProps(
   return { props, options }
 }
 
-function filterDocsEntries(docs: readonly GeneratedDoc[]): GeneratedDoc[] {
+function filterDocsEntries(
+  docs: readonly GeneratedDoc[],
+  droppedDocEntries: WeakSet<DocEntry>,
+): GeneratedDoc[] {
   return docs.map((doc) => ({
     ...doc,
     entries: doc.entries.filter((entry) => !droppedDocEntries.has(entry)),
   }))
 }
 
-export function wrapGeneratorWithDomFilter(
+function wrapGeneratorWithDomFilter(
   baseGenerator: Generator,
+  droppedDocEntries: WeakSet<DocEntry>,
   { rootDir = REPO_ROOT_DIR }: { readonly rootDir?: string } = {},
 ): Generator {
   const wrapGenerateOptions = (options?: GenerateOptions): GenerateOptions => {
@@ -250,7 +259,7 @@ export function wrapGeneratorWithDomFilter(
         name,
         wrapGenerateOptions(options),
       )
-      return filterDocsEntries(docs)
+      return filterDocsEntries(docs, droppedDocEntries)
     },
     async generateTypeTable(props, options) {
       const resolved = resolveTableInputProps(props, options, rootDir)
@@ -258,7 +267,7 @@ export function wrapGeneratorWithDomFilter(
         resolved.props,
         wrapGenerateOptions(resolved.options) as GenerateTypeTableOptions,
       )
-      return filterDocsEntries(docs)
+      return filterDocsEntries(docs, droppedDocEntries)
     },
   }
 }
@@ -276,16 +285,10 @@ export interface FilteredTypeTablePipelineDeps {
 export interface FilteredTypeTablePipeline {
   readonly getGenerator: () => Generator
   readonly getHighlighter: () => ShikiHighlighter
-  readonly highlightCodeToHtml: (code: string, lang: string) => Promise<string>
   readonly createRemarkAutoTypeTable: (
     overrides?: Omit<RemarkAutoTypeTableOptions, "generator" | "highlighter">,
   ) => RemarkTransformer
 }
-
-export const SHARED_SHIKI_THEMES = {
-  light: "github-light",
-  dark: "github-dark",
-} as const
 
 export function createFilteredTypeTablePipeline(
   deps: FilteredTypeTablePipelineDeps = {},
@@ -295,13 +298,17 @@ export function createFilteredTypeTablePipeline(
   const rootDir = deps.rootDir ?? REPO_ROOT_DIR
   const createGen = deps.createGeneratorFn ?? createGenerator
   const createCache = deps.createCacheFn ?? createFileSystemGeneratorCache
-  const createHighlighter = deps.createHighlighterFn ?? createShikiHighlighter
 
   let generatorSingleton: Generator | undefined
-  let highlighterSingleton: ShikiHighlighter | undefined
+  const getHighlighter = deps.createHighlighterFn
+    ? createSharedShikiService({
+        createHighlighterFn: deps.createHighlighterFn,
+      }).getHighlighter
+    : getSharedShikiHighlighter
 
   const getGenerator = (): Generator => {
     if (!generatorSingleton) {
+      const droppedDocEntries = new WeakSet<DocEntry>()
       const baseCache = createCache(cacheDir)
       const fingerprint =
         deps.sourceFingerprint ?? computeWorkspaceTypeSourceFingerprint(rootDir)
@@ -309,48 +316,19 @@ export function createFilteredTypeTablePipeline(
         tsconfigPath,
         cache: createFilteredTypeTableCache(
           baseCache,
+          droppedDocEntries,
           `${FILTER_CACHE_VERSION}-${fingerprint}`,
         ),
       })
-      generatorSingleton = wrapGeneratorWithDomFilter(baseGenerator, {
-        rootDir,
-      })
-    }
-    return generatorSingleton
-  }
-
-  const getHighlighter = (): ShikiHighlighter => {
-    if (!highlighterSingleton) {
-      highlighterSingleton = createHighlighter(
-        () => defaultShikiFactory.getOrInit(),
+      generatorSingleton = wrapGeneratorWithDomFilter(
+        baseGenerator,
+        droppedDocEntries,
         {
-          defaultColor: false,
-          fallbackLanguage: "plaintext",
-          transformers: [],
-          themes: SHARED_SHIKI_THEMES,
+          rootDir,
         },
       )
     }
-    return highlighterSingleton
-  }
-
-  const highlightCodeToHtml = async (
-    code: string,
-    lang: string,
-  ): Promise<string> => {
-    const highlighter = getHighlighter()
-    const normalizedLang = lang.trim() || "plaintext"
-    await highlighter.loadLanguage(normalizedLang)
-    const rawHighlighter = await defaultShikiFactory.getOrInit()
-    const loadedLangs = rawHighlighter.getLoadedLanguages()
-    const effectiveLang = loadedLangs.includes(normalizedLang)
-      ? normalizedLang
-      : "plaintext"
-    return rawHighlighter.codeToHtml(code, {
-      lang: effectiveLang,
-      themes: SHARED_SHIKI_THEMES,
-      defaultColor: false,
-    })
+    return generatorSingleton
   }
 
   const createRemarkAutoTypeTable = (
@@ -368,19 +346,11 @@ export function createFilteredTypeTablePipeline(
   return {
     getGenerator,
     getHighlighter,
-    highlightCodeToHtml,
     createRemarkAutoTypeTable,
   }
 }
 
 const defaultPipeline = createFilteredTypeTablePipeline()
-
-export function highlightCodeToHtml(
-  code: string,
-  lang: string,
-): Promise<string> {
-  return defaultPipeline.highlightCodeToHtml(code, lang)
-}
 
 export function createFilteredRemarkAutoTypeTable(
   overrides: Omit<RemarkAutoTypeTableOptions, "generator" | "highlighter"> = {},

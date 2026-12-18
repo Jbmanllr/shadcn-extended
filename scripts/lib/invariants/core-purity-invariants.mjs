@@ -1,11 +1,11 @@
 import ts from "typescript"
 
 import {
+  buildRegistryCatalog,
   classifyRegistryDependency,
   getRegistryLayerRoot,
   isPackageMatch,
   readRegistryFileSpecifiers,
-  registryPathToConsumerAlias,
   ROOT_DIR,
   SOURCE_EXTENSIONS_RE,
   stripSourceExtension,
@@ -433,8 +433,8 @@ export function validateCrossTargetIsolation(
 ) {
   const sources = { rootDir: rootDir || ".", ...cache }
   const errors = []
-  const ownerLayerByItemName = new Map()
-  const ownerLayersByAlias = new Map()
+  const validItems = []
+  const manifestRelPathByName = new Map()
 
   for (const entry of manifestEntries) {
     const relPosix = toPosixPath(entry.relPath)
@@ -443,23 +443,14 @@ export function validateCrossTargetIsolation(
     if (layer === null || layer === "base" || typeof item?.name !== "string") {
       continue
     }
-    ownerLayerByItemName.set(item.name, layer)
-    for (const file of item.files ?? []) {
-      if (typeof file?.path !== "string") {
-        continue
-      }
-      const alias = registryPathToConsumerAlias(file.path)
-      const fileLayer = getRegistryLayerRoot(file.path)
-      if (alias && fileLayer !== null && fileLayer !== "base") {
-        let owners = ownerLayersByAlias.get(alias)
-        if (owners === undefined) {
-          owners = new Set()
-          ownerLayersByAlias.set(alias, owners)
-        }
-        owners.add(fileLayer)
-      }
-    }
+    validItems.push(item)
+    manifestRelPathByName.set(item.name, relPosix)
   }
+
+  const { ownerLayerByItemName, ownerLayersByAlias } = buildRegistryCatalog(
+    validItems,
+    { manifestRelPathByName },
+  )
 
   for (const entry of manifestEntries) {
     const relPosix = toPosixPath(entry.relPath)

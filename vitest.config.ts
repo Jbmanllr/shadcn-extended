@@ -4,6 +4,7 @@ import { playwright } from "@vitest/browser-playwright"
 import { defineConfig, defineProject } from "vitest/config"
 
 import { registryAliasPlugin } from "./scripts/lib/vite-aliases.mjs"
+import { WEBKIT_TEST_INCLUDES } from "./scripts/lib/webkit-test-includes.mjs"
 
 import { overflowReporter } from "./tests/setup/overflow-reporter.ts"
 
@@ -55,14 +56,17 @@ const BROWSER_OPTIMIZE_DEPS = [
   "react-router",
 ]
 
-function browserProject(browser: "chromium" | "webkit", include: string[]) {
+function browserProject(
+  browser: "chromium" | "webkit",
+  include: readonly string[],
+) {
   return defineProject({
     plugins: [registryAliasPlugin(), react(), tailwindcss()],
     optimizeDeps: { include: BROWSER_OPTIMIZE_DEPS },
     test: {
       name: browser === "chromium" ? "browser" : "browser-webkit",
       fileParallelism: false,
-      include,
+      include: [...include],
       setupFiles: ["./tests/setup/browser.ts"],
       browser: {
         enabled: true,
@@ -90,14 +94,7 @@ export default defineConfig({
         },
       },
       browserProject("chromium", ["tests/components/**/*.test.{ts,tsx}"]),
-      browserProject("webkit", [
-        "tests/components/foundation/**/*-webkit.test.{ts,tsx}",
-        "tests/components/layout/**/*.test.{ts,tsx}",
-        "tests/components/overlays/**/*-webkit.test.{ts,tsx}",
-        "tests/components/navigation/**/*overflow-measurement*.test.{ts,tsx}",
-        "tests/components/navigation/navbar/navbar-*.test.{ts,tsx}",
-        "tests/components/pickers/**/*-webkit.test.{ts,tsx}",
-      ]),
+      browserProject("webkit", WEBKIT_TEST_INCLUDES),
     ],
   },
 })

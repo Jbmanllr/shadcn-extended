@@ -7,6 +7,8 @@ import { fileURLToPath } from "node:url"
 
 import {
   assembleRegistryObject,
+  runRegistryBuild,
+  serializeRegistry,
   validateRegistryJsonFreshness,
 } from "./build-registry.mjs"
 import {
@@ -21,12 +23,9 @@ import { validateManifestCssMirrorSync } from "./lib/invariants/manifest-css-gov
 import { signalProcessGroup } from "./lib/process-group.mjs"
 import {
   BARREL_FILENAMES,
-  classifyRegistryDependency,
+  buildRegistryCatalog,
   extractImportSpecifiers,
-  INTERNAL_UI_ITEMS,
   isPackageMatch,
-  loadBuiltRegistryDirectory,
-  loadBuiltRegistryItemsMap,
   registryUiEntryName,
   resolveTransitiveRegistryGraph,
   ROOT_DIR,
@@ -40,27 +39,6 @@ import {
   verifyInstalledFiles,
 } from "./lib/verify-cli-fixtures.mjs"
 
-const rootDir = ROOT_DIR
-
-let cachedDefaultRegistryObj = null
-let cachedRepoPkg = null
-
-function getDefaultRegistryObj() {
-  if (cachedDefaultRegistryObj === null) {
-    cachedDefaultRegistryObj = assembleRegistryObject()
-  }
-  return cachedDefaultRegistryObj
-}
-
-function getRepoPkg() {
-  if (cachedRepoPkg === null) {
-    cachedRepoPkg = JSON.parse(
-      fs.readFileSync(path.join(rootDir, "package.json"), "utf8"),
-    )
-  }
-  return cachedRepoPkg
-}
-
 const PRECUSTOMIZED_SYNTHETIC_HOST_FILES = {
   command: [
     'import type { ReactNode } from "react"',
@@ -72,10 +50,7 @@ const PRECUSTOMIZED_SYNTHETIC_HOST_FILES = {
   ].join("\n"),
 }
 
-export function collectPrecustomizedHostPrimitives(
-  registryObj = getDefaultRegistryObj(),
-  targets = undefined,
-) {
+function collectPrecustomizedHostPrimitives(registryObj, targets = undefined) {
   const itemsByName = toRegistryItemsMap(registryObj)
   const roots =
     targets !== undefined ? (targets.allTargetNames ?? []) : itemsByName.keys()
@@ -139,36 +114,25 @@ export function parseVerifyCliArgs(argv) {
 }
 
 export function collectTargetRegistryItems(registryObj, { tier } = {}) {
-  const overlays = []
-  const hooks = []
-  const demos = []
-  const styles = []
-
-  for (const item of registryObj.items ?? []) {
-    if (typeof item.name !== "string") {
-      continue
-    }
-    if (tier !== undefined && item.meta?.tier !== tier) {
-      continue
-    }
-    if (item.type === "registry:ui" && !INTERNAL_UI_ITEMS.has(item.name)) {
-      overlays.push(item.name)
-    } else if (item.type === "registry:hook") {
-      hooks.push(item.name)
-    } else if (
-      item.type === "registry:component" &&
-      item.name.endsWith("-demo")
-    ) {
-      demos.push(item.name)
-    } else if (item.type === "registry:style") {
-      styles.push(item.name)
-    }
+  const catalog = buildRegistryCatalog(registryObj)
+  if (catalog.validationErrors.length > 0) {
+    throw new Error(
+      `Invalid registry catalog in collectTargetRegistryItems:\n${catalog.validationErrors.join("\n")}`,
+    )
   }
-
-  overlays.sort((a, b) => a.localeCompare(b, "en"))
-  hooks.sort((a, b) => a.localeCompare(b, "en"))
-  demos.sort((a, b) => a.localeCompare(b, "en"))
-  styles.sort((a, b) => a.localeCompare(b, "en"))
+  const matchesTier = (entry) => tier === undefined || entry.tier === tier
+  const overlays = catalog.byKind["public-ui"]
+    .filter(matchesTier)
+    .map((entry) => entry.name)
+  const hooks = catalog.byKind.hook
+    .filter(matchesTier)
+    .map((entry) => entry.name)
+  const demos = catalog.byKind.demo
+    .filter(matchesTier)
+    .map((entry) => entry.name)
+  const styles = catalog.byKind.style
+    .filter(matchesTier)
+    .map((entry) => entry.name)
 
   return {
     overlays,
@@ -179,7 +143,7 @@ export function collectTargetRegistryItems(registryObj, { tier } = {}) {
   }
 }
 
-export function createFixtureConfig({ style, aliasMode }) {
+function createFixtureConfig({ style, aliasMode }) {
   const aliases =
     aliasMode === "tilde"
       ? {
@@ -239,7 +203,7 @@ export function createFixtureConfig({ style, aliasMode }) {
   return { componentsJson, tsconfigJson }
 }
 
-export async function startLoopbackRegistryServer(outputDir) {
+async function startLoopbackRegistryServer(outputDir) {
   const resolvedRoot = path.resolve(outputDir)
 
   const server = http.createServer((req, res) => {
@@ -420,16 +384,17 @@ export function runCommandOrThrow(command, args, options = {}) {
   })
 }
 
-export function scaffoldPrecustomizedHostPrimitives(
+function scaffoldPrecustomizedHostPrimitives(
   uiDir,
-  primitives = collectPrecustomizedHostPrimitives(),
+  primitives,
+  effectiveRootDir,
 ) {
   fs.mkdirSync(uiDir, { recursive: true })
   const sentinels = new Map()
 
   for (const primitive of primitives) {
     const stockPath = path.join(
-      rootDir,
+      effectiveRootDir,
       "src",
       "components",
       "ui",
@@ -455,35 +420,11 @@ export function scaffoldPrecustomizedHostPrimitives(
   return sentinels
 }
 
-export function assertNoUnrewrittenBuiltGithubDeps(built) {
-  for (const { fileName, parsed } of built.files ?? []) {
-    const builtTargets = [
-      parsed,
-      ...(Array.isArray(parsed?.items) ? parsed.items : []),
-    ]
-    for (const target of builtTargets) {
-      if (!Array.isArray(target?.registryDependencies)) {
-        continue
-      }
-      for (const dep of target.registryDependencies) {
-        if (classifyRegistryDependency(dep).kind === "github") {
-          throw new Error(
-            `Unrewritten GitHub registryDependency "${dep}" found in built artifact ${fileName}`,
-          )
-        }
-      }
-    }
-  }
-}
-
-export function verifyBuiltCapabilityIsolation(
-  builtDirOrItems,
+function verifyBuiltCapabilityIsolation(
+  builtItems,
   { strictRuleKeys = true, allowedRegistryDepUrlPrefix = null } = {},
 ) {
-  const builtItemsMap =
-    typeof builtDirOrItems === "string"
-      ? loadBuiltRegistryItemsMap(builtDirOrItems)
-      : toRegistryItemsMap(builtDirOrItems)
+  const builtItemsMap = toRegistryItemsMap(builtItems)
   const errors = validateCapabilityIsolation(builtItemsMap, {
     strictRuleKeys,
     allowedRegistryDepUrlPrefix,
@@ -496,7 +437,7 @@ export function verifyBuiltCapabilityIsolation(
   return builtItemsMap.size
 }
 
-export function verifyBuiltManualCssParity({
+function verifyBuiltManualCssParity({
   itemNames,
   itemLabel,
   consumerCss,
@@ -552,10 +493,7 @@ export function verifyBuiltManualCssParity({
   return cssErrors
 }
 
-export function findForbiddenInstalledPackages(
-  installedDeps,
-  forbidPackageJsonDeps,
-) {
+function findForbiddenInstalledPackages(installedDeps, forbidPackageJsonDeps) {
   const violations = []
   for (const installedDep of installedDeps) {
     for (const forbiddenPkg of forbidPackageJsonDeps) {
@@ -579,6 +517,8 @@ function resolveAliasToSrcPath(alias, fixtureDir) {
 
 function scaffoldConsumerFixture({
   fixtureDir,
+  rootDir: effectiveRootDir,
+  repoPkg,
   style,
   aliasMode,
   precustomizeHostPrimitives,
@@ -588,7 +528,6 @@ function scaffoldConsumerFixture({
 }) {
   fs.mkdirSync(path.join(fixtureDir, "src"), { recursive: true })
 
-  const repoPkg = getRepoPkg()
   const { componentsJson, tsconfigJson } = createFixtureConfig({
     style,
     aliasMode,
@@ -649,7 +588,10 @@ function scaffoldConsumerFixture({
     fs.mkdirSync(path.dirname(utilsBase), { recursive: true })
     fs.writeFileSync(
       `${utilsBase}.ts`,
-      fs.readFileSync(path.join(rootDir, "src", "lib", "utils.ts"), "utf8"),
+      fs.readFileSync(
+        path.join(effectiveRootDir, "src", "lib", "utils.ts"),
+        "utf8",
+      ),
       "utf8",
     )
   }
@@ -660,6 +602,7 @@ function scaffoldConsumerFixture({
     sentinels = scaffoldPrecustomizedHostPrimitives(
       uiDir,
       precustomizedHostPrimitivesList,
+      effectiveRootDir,
     )
   }
 
@@ -739,13 +682,14 @@ async function installAndAddFixtureItems({
   shadcnBin,
   urlPrefix,
   installSteps,
+  runCommand,
 }) {
   const offlineEnv = {
     ...process.env,
     npm_config_prefer_offline: "true",
   }
 
-  await runCommandOrThrow("pnpm", ["install", "--prefer-offline"], {
+  await runCommand("pnpm", ["install", "--prefer-offline"], {
     cwd: fixtureDir,
     env: offlineEnv,
   })
@@ -755,7 +699,7 @@ async function installAndAddFixtureItems({
   // host primitives never hang in non-TTY runs and timeouts kill cleanly.
   for (const step of installSteps) {
     const stepUrls = step.map((name) => `${urlPrefix}/${name}.json`)
-    await runCommandOrThrow(shadcnBin, ["add", "--yes", ...stepUrls], {
+    await runCommand(shadcnBin, ["add", "--yes", ...stepUrls], {
       cwd: fixtureDir,
       env: offlineEnv,
       stdinFeed: "n\n",
@@ -773,6 +717,9 @@ async function verifyFixture({
   targets,
   shadcnBin,
   tscBin,
+  rootDir: effectiveRootDir,
+  repoPkg,
+  runCommand,
 }) {
   const fixtureDir = fs.mkdtempSync(
     path.join(os.tmpdir(), `shadcn-extended-${name}-`),
@@ -784,6 +731,8 @@ async function verifyFixture({
     )
     const { componentsJson, sentinels } = scaffoldConsumerFixture({
       fixtureDir,
+      rootDir: effectiveRootDir,
+      repoPkg,
       style,
       aliasMode,
       precustomizeHostPrimitives,
@@ -795,6 +744,7 @@ async function verifyFixture({
       shadcnBin,
       urlPrefix,
       installSteps: [targets.allTargetNames],
+      runCommand,
     })
 
     const srcDir = path.join(fixtureDir, "src")
@@ -818,7 +768,7 @@ async function verifyFixture({
         : [],
     })
 
-    await runCommandOrThrow(tscBin, ["--noEmit"], {
+    await runCommand(tscBin, ["--noEmit"], {
       cwd: fixtureDir,
     })
 
@@ -1028,6 +978,9 @@ async function verifyIsolatedCapabilityInstall({
   builtItemsByName,
   shadcnBin,
   tscBin,
+  rootDir: effectiveRootDir,
+  repoPkg,
+  runCommand,
 }) {
   const {
     name,
@@ -1060,6 +1013,8 @@ async function verifyIsolatedCapabilityInstall({
     )
     const { componentsJson } = scaffoldConsumerFixture({
       fixtureDir,
+      rootDir: effectiveRootDir,
+      repoPkg,
       style,
       aliasMode,
       precustomizeHostPrimitives: false,
@@ -1082,6 +1037,7 @@ async function verifyIsolatedCapabilityInstall({
       shadcnBin,
       urlPrefix,
       installSteps,
+      runCommand,
     })
 
     verifyIsolatedInstallOutcome({
@@ -1096,8 +1052,7 @@ async function verifyIsolatedCapabilityInstall({
     if (installHostIconLibraryForTypecheck) {
       // Stock shadcn/ui host `sheet.tsx` uses the project's configured iconLibrary (`lucide-react`).
       // Install it strictly AFTER verifying that `shadcn add` itself added zero icon libraries.
-      const repoPkg = getRepoPkg()
-      await runCommandOrThrow(
+      await runCommand(
         "pnpm",
         [
           "add",
@@ -1132,7 +1087,7 @@ async function verifyIsolatedCapabilityInstall({
       })
     }
 
-    await runCommandOrThrow(tscBin, ["--noEmit"], {
+    await runCommand(tscBin, ["--noEmit"], {
       cwd: fixtureDir,
     })
 
@@ -1142,13 +1097,29 @@ async function verifyIsolatedCapabilityInstall({
   }
 }
 
-async function runCliVerification({ mode, tier, fixtures = [] }) {
-  const shadcnBin = path.join(rootDir, "node_modules", ".bin", "shadcn")
-  const tscBin = path.join(rootDir, "node_modules", ".bin", "tsc")
+export async function runCliVerification(
+  { mode = "t2", tier, fixtures = [] } = {},
+  adapters = {},
+) {
+  const effectiveRootDir = path.resolve(adapters.rootDir ?? ROOT_DIR)
+  const runCommand = adapters.runCommand ?? runCommandOrThrow
+  const buildRegistry = adapters.buildRegistry ?? runRegistryBuild
+  const startServer = adapters.startServer ?? startLoopbackRegistryServer
 
-  const registryObj = assembleRegistryObject()
+  const shadcnBin = path.join(
+    effectiveRootDir,
+    "node_modules",
+    ".bin",
+    "shadcn",
+  )
+  const tscBin = path.join(effectiveRootDir, "node_modules", ".bin", "tsc")
+  const repoPkg = JSON.parse(
+    fs.readFileSync(path.join(effectiveRootDir, "package.json"), "utf8"),
+  )
+
+  const registryObj = assembleRegistryObject({ rootDir: effectiveRootDir })
   console.log("[verify-cli] Validating source registry.json...")
-  const freshnessErrors = validateRegistryJsonFreshness(rootDir, {
+  const freshnessErrors = validateRegistryJsonFreshness(effectiveRootDir, {
     assembledRegistry: registryObj,
   })
   if (freshnessErrors.length > 0) {
@@ -1156,11 +1127,9 @@ async function runCliVerification({ mode, tier, fixtures = [] }) {
       `Source registry.json freshness check failed:\n${freshnessErrors.map((err) => `  - ${err}`).join("\n")}`,
     )
   }
-  await runCommandOrThrow(
-    shadcnBin,
-    ["registry", "validate", "./registry.json"],
-    { cwd: rootDir },
-  )
+  await runCommand(shadcnBin, ["registry", "validate", "./registry.json"], {
+    cwd: effectiveRootDir,
+  })
 
   const targets = collectTargetRegistryItems(registryObj, { tier })
   if (targets.allTargetNames.length === 0) {
@@ -1173,6 +1142,49 @@ async function runCliVerification({ mode, tier, fixtures = [] }) {
     targets,
   )
 
+  const scenarios =
+    mode === "multi-style"
+      ? [
+          {
+            name: "multi-style-base-nova",
+            style: "base-nova",
+            aliasMode: "standard",
+          },
+          {
+            name: "multi-style-base-vega",
+            style: "base-vega",
+            aliasMode: "standard",
+          },
+        ]
+      : [
+          {
+            name: "standard-at-alias",
+            style: "base-nova",
+            aliasMode: "standard",
+          },
+          {
+            name: "custom-tilde-alias",
+            style: "base-nova",
+            aliasMode: "tilde",
+          },
+          {
+            name: "precustomized-host-primitives",
+            style: "base-nova",
+            aliasMode: "standard",
+            precustomizeHostPrimitives: true,
+            precustomizedHostPrimitivesList,
+          },
+        ]
+
+  const activeScenarios = fixtures.length > 0 ? [] : scenarios
+  const isolationFixtures = buildIsolatedCapabilityFixtures({
+    targets,
+    mode,
+    tier,
+    registryObj,
+    fixtures,
+  })
+
   let builtDir = null
   let server = null
 
@@ -1180,25 +1192,23 @@ async function runCliVerification({ mode, tier, fixtures = [] }) {
     builtDir = fs.mkdtempSync(
       path.join(os.tmpdir(), "shadcn-extended-built-r-"),
     )
-    server = await startLoopbackRegistryServer(builtDir)
+    server = await startServer(builtDir)
 
     console.log(
       `[verify-cli] Building flat registry artifacts for ${server.urlPrefix}...`,
     )
-    await runCommandOrThrow(
-      "node",
-      ["scripts/build-registry.mjs", "--no-sync", "--output", builtDir],
-      {
-        cwd: rootDir,
-        env: {
-          ...process.env,
-          REGISTRY_DEP_PREFIX: server.urlPrefix,
-        },
-      },
-    )
-
-    const built = loadBuiltRegistryDirectory(builtDir)
-    assertNoUnrewrittenBuiltGithubDeps(built)
+    const built = await buildRegistry({
+      rootDir: effectiveRootDir,
+      serialized: serializeRegistry(registryObj),
+      outputDir: builtDir,
+      noSync: true,
+      depPrefix: server.urlPrefix,
+    })
+    if (built.status !== 0) {
+      throw new Error(
+        `Registry build failed with exit status ${built.status} for ${server.urlPrefix}`,
+      )
+    }
 
     const verifiedBuiltCount = verifyBuiltCapabilityIsolation(
       built.itemsByName,
@@ -1210,41 +1220,6 @@ async function runCliVerification({ mode, tier, fixtures = [] }) {
       `[verify-cli] Built artifact capability isolation passed (${verifiedBuiltCount} built items verified).`,
     )
 
-    const scenarios =
-      mode === "multi-style"
-        ? [
-            {
-              name: "multi-style-base-nova",
-              style: "base-nova",
-              aliasMode: "standard",
-            },
-            {
-              name: "multi-style-base-vega",
-              style: "base-vega",
-              aliasMode: "standard",
-            },
-          ]
-        : [
-            {
-              name: "standard-at-alias",
-              style: "base-nova",
-              aliasMode: "standard",
-            },
-            {
-              name: "custom-tilde-alias",
-              style: "base-nova",
-              aliasMode: "tilde",
-            },
-            {
-              name: "precustomized-host-primitives",
-              style: "base-nova",
-              aliasMode: "standard",
-              precustomizeHostPrimitives: true,
-              precustomizedHostPrimitivesList,
-            },
-          ]
-
-    const activeScenarios = fixtures.length > 0 ? [] : scenarios
     for (const scenario of activeScenarios) {
       await verifyFixture({
         ...scenario,
@@ -1252,16 +1227,11 @@ async function runCliVerification({ mode, tier, fixtures = [] }) {
         targets,
         shadcnBin,
         tscBin,
+        rootDir: effectiveRootDir,
+        repoPkg,
+        runCommand,
       })
     }
-
-    const isolationFixtures = buildIsolatedCapabilityFixtures({
-      targets,
-      mode,
-      tier,
-      registryObj,
-      fixtures,
-    })
 
     for (const fixture of isolationFixtures) {
       await verifyIsolatedCapabilityInstall({
@@ -1270,12 +1240,24 @@ async function runCliVerification({ mode, tier, fixtures = [] }) {
         builtItemsByName: built.itemsByName,
         shadcnBin,
         tscBin,
+        rootDir: effectiveRootDir,
+        repoPkg,
+        runCommand,
       })
     }
 
     console.log(
       `\n[verify-cli] All ${activeScenarios.length} full + ${isolationFixtures.length} isolated hermetic CLI fixture(s) passed (${mode} mode${tier !== undefined ? `, tier ${tier}` : ""}, ${targets.allTargetNames.length} items installed per full fixture).`,
     )
+
+    return {
+      mode,
+      tier,
+      scenariosRun: activeScenarios.map((scenario) => scenario.name),
+      isolatedFixturesRun: isolationFixtures.map((fixture) => fixture.name),
+      verifiedBuiltCount,
+      targetCount: targets.allTargetNames.length,
+    }
   } finally {
     try {
       if (server !== null) {

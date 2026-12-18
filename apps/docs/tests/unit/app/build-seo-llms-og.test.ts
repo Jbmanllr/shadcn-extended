@@ -21,10 +21,11 @@ import {
   handleDevSeoRequest,
   seoArtifacts,
 } from "../../../src/build/seo-artifacts"
+import { createFilteredTypeTablePipeline } from "../../../src/lib/filtered-type-table"
 import {
-  computeWorkspaceTypeSourceFingerprint,
-  createFilteredTypeTablePipeline,
-} from "../../../src/lib/filtered-type-table"
+  createSharedShikiService,
+  SHARED_SHIKI_THEMES,
+} from "../../../src/lib/shiki-highlight"
 import {
   OG_MAX_BYTES_PER_IMAGE,
   computeOgContentHash,
@@ -354,7 +355,34 @@ describe("astra:F25 — disk API-table cache invalidates when imported declarati
       "utf8",
     )
 
-    const fp1 = computeWorkspaceTypeSourceFingerprint(fakeRoot)
+    const readCacheKey = () => {
+      const readKeys: string[] = []
+      const pipeline = createFilteredTypeTablePipeline({
+        rootDir: fakeRoot,
+        tsconfigPath: path.join(fakeRoot, "tsconfig.json"),
+        createCacheFn: () => ({
+          read: (key: string) => {
+            readKeys.push(key)
+            return undefined
+          },
+          write: () => {},
+        }),
+        createGeneratorFn: (options) => {
+          if (options?.cache && typeof options.cache === "object") {
+            options.cache.read("entry-hash")
+          }
+          return {
+            generateDocumentation: async () => [],
+            generateTypeTable: async () => [],
+          }
+        },
+      })
+      pipeline.getGenerator()
+      return readKeys[0]
+    }
+
+    const key1 = readCacheKey()
+    expect(key1).toMatch(/^dom-filter-v1-[0-9a-f]{16}-entry-hash$/)
 
     // Edit only the imported declaration file (entryFile is unchanged)
     fs.writeFileSync(
@@ -362,32 +390,55 @@ describe("astra:F25 — disk API-table cache invalidates when imported declarati
       "export interface NavbarProps { edge?: string; density?: string }\n",
       "utf8",
     )
-    const fp2 = computeWorkspaceTypeSourceFingerprint(fakeRoot)
-    expect(fp2).not.toBe(fp1)
+    const key2 = readCacheKey()
+    expect(key2).toMatch(/^dom-filter-v1-[0-9a-f]{16}-entry-hash$/)
+    expect(key2).not.toBe(key1)
+    expect(readCacheKey()).toBe(key2)
+  })
 
-    const readKeys: string[] = []
-    const pipeline = createFilteredTypeTablePipeline({
-      rootDir: fakeRoot,
-      tsconfigPath: path.join(fakeRoot, "tsconfig.json"),
-      createCacheFn: () => ({
-        read: (key: string) => {
-          readKeys.push(key)
-          return undefined
-        },
-        write: () => {},
-      }),
-      createGeneratorFn: (options) => {
-        if (options?.cache && typeof options.cache === "object") {
-          options.cache.read("entry-hash")
-        }
-        return {
-          generateDocumentation: async () => [],
-          generateTypeTable: async () => [],
-        }
-      },
+  it("isolates shared Shiki highlighting from fumadocs-typescript and Node fs/crypto with lazy singleton init", async () => {
+    const shikiSource = fs.readFileSync(
+      path.join(docsRoot, "src/lib/shiki-highlight.ts"),
+      "utf8",
+    )
+    expect(shikiSource).not.toMatch(/from\s+["']fumadocs-typescript["']/)
+    expect(shikiSource).not.toMatch(/from\s+["']node:(?:fs|crypto)["']/)
+    expect(SHARED_SHIKI_THEMES).toEqual({
+      light: "github-light",
+      dark: "github-dark",
     })
-    pipeline.getGenerator()
-    expect(readKeys[0]).toContain(fp2)
+
+    const loadLanguage = vi.fn(async () => {})
+    const codeToHtml = vi.fn(
+      (code: string, opts: { lang: string }) =>
+        `<pre data-lang="${opts.lang}"><code>${code}</code></pre>`,
+    )
+    const getOrInit = vi.fn(async () => ({
+      getLoadedLanguages: () => ["tsx"],
+      codeToHtml,
+    }))
+    const createHighlighterFn = vi.fn(() => ({
+      loadLanguage,
+      highlight: vi.fn(async () => []),
+    }))
+
+    const shiki = createSharedShikiService({
+      createHighlighterFn: createHighlighterFn as never,
+      getOrInitHighlighter: getOrInit as never,
+    })
+
+    expect(shiki.getHighlighter()).toBe(shiki.getHighlighter())
+    expect(createHighlighterFn).toHaveBeenCalledTimes(1)
+
+    const tsxHtml = await shiki.highlightCodeToHtml("const x = 1", "tsx")
+    const fallbackHtml = await shiki.highlightCodeToHtml("hello", "unknownlang")
+    expect(tsxHtml).toBe('<pre data-lang="tsx"><code>const x = 1</code></pre>')
+    expect(fallbackHtml).toBe(
+      '<pre data-lang="plaintext"><code>hello</code></pre>',
+    )
+    expect(loadLanguage).toHaveBeenCalledWith("tsx")
+    expect(loadLanguage).toHaveBeenCalledWith("unknownlang")
+    expect(createHighlighterFn).toHaveBeenCalledTimes(1)
   })
 })
 

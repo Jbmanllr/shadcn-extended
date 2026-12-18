@@ -286,4 +286,261 @@ describe("TimeRangePicker range resolution and duration boundaries", () => {
     expect(isAnchoredEndDisabled(new Time(10, 30))).toBe(true)
     expect(isAnchoredEndDisabled(new Time(10, 45))).toBe(false)
   })
+
+  it("keeps end-slot eligibility and Selection Commit in exact agreement across fractional and integer duration limits in both selection orders", () => {
+    // Reproduced IEEE-754 discrepancy: 1.001 * 1000 === 1000.9999999999999,
+    // and 0.14 * 1000 === 140.00000000000003.
+    const checkParity = ({
+      start,
+      end,
+      items,
+      props,
+      expectedError,
+    }: {
+      readonly start: Time
+      readonly end: Time
+      readonly items: readonly Time[]
+      readonly props: Omit<TimeRangePickerProps, "children">
+      readonly expectedError: string | null
+    }) => {
+      // Order 1: start -> end
+      const startFirst = renderRangePicker(items, props)
+      clickSlot(startFirst.root.container, "start", start)
+      const endOption = startFirst.root.container.querySelector<HTMLElement>(
+        `[data-adaptive-focus="time-end-slot-${end.toString()}"]`,
+      )
+      expect(endOption).not.toBeNull()
+      const endDisabled = endOption!.getAttribute("aria-disabled") === "true"
+      expect(endDisabled).toBe(expectedError !== null)
+
+      if (!endDisabled) {
+        clickSlot(startFirst.root.container, "end", end)
+        expect(startFirst.onValueChange).toHaveBeenCalledExactlyOnceWith({
+          start,
+          end,
+        })
+        expect(getAlertText(startFirst.root.container)).toBeNull()
+      }
+
+      // Order 2: end -> start
+      const endFirst = renderRangePicker(items, props)
+      clickSlot(endFirst.root.container, "end", end)
+      clickSlot(endFirst.root.container, "start", start)
+      if (expectedError === null) {
+        expect(endFirst.onValueChange).toHaveBeenCalledExactlyOnceWith({
+          start,
+          end,
+        })
+        expect(getAlertText(endFirst.root.container)).toBeNull()
+      } else {
+        expect(endFirst.onValueChange).not.toHaveBeenCalled()
+        expect(getAlertText(endFirst.root.container)).toBe(expectedError)
+      }
+    }
+
+    // Fractional maxDurationSeconds=1.001 (below, exact, above).
+    const start = new Time(9, 0, 0, 0)
+    const maxBelow = new Time(9, 0, 1, 0)
+    const maxExact = new Time(9, 0, 1, 1)
+    const maxAbove = new Time(9, 0, 1, 2)
+    const maxItems = [start, maxBelow, maxExact, maxAbove]
+    const fractionalMaxProps = {
+      granularity: "second" as const,
+      minDurationSeconds: 0,
+      maxDurationSeconds: 1.001,
+    }
+    checkParity({
+      start,
+      end: maxBelow,
+      items: maxItems,
+      props: fractionalMaxProps,
+      expectedError: null,
+    })
+    checkParity({
+      start,
+      end: maxExact,
+      items: maxItems,
+      props: fractionalMaxProps,
+      expectedError: null,
+    })
+    checkParity({
+      start,
+      end: maxAbove,
+      items: maxItems,
+      props: fractionalMaxProps,
+      expectedError: "Choose a shorter time range.",
+    })
+
+    // Fractional minDurationSeconds=0.14 (below, exact, above).
+    const minBelow = new Time(9, 0, 0, 139)
+    const minExact = new Time(9, 0, 0, 140)
+    const minAbove = new Time(9, 0, 0, 141)
+    const minItems = [start, minBelow, minExact, minAbove]
+    const fractionalMinProps = {
+      granularity: "second" as const,
+      minDurationSeconds: 0.14,
+      maxDurationSeconds: 1,
+    }
+    checkParity({
+      start,
+      end: minBelow,
+      items: minItems,
+      props: fractionalMinProps,
+      expectedError: "Choose a longer time range.",
+    })
+    checkParity({
+      start,
+      end: minExact,
+      items: minItems,
+      props: fractionalMinProps,
+      expectedError: null,
+    })
+    checkParity({
+      start,
+      end: minAbove,
+      items: minItems,
+      props: fractionalMinProps,
+      expectedError: null,
+    })
+
+    // Integer min/max duration bounds & reversed endpoints in both selection orders.
+    const intStart = new Time(9, 0, 0)
+    const intReversed = new Time(8, 59, 59)
+    const intMinBelow = new Time(9, 0, 9)
+    const intMinExact = new Time(9, 0, 10)
+    const intMaxExact = new Time(9, 0, 20)
+    const intMaxAbove = new Time(9, 0, 21)
+    const intItems = [
+      intReversed,
+      intStart,
+      intMinBelow,
+      intMinExact,
+      intMaxExact,
+      intMaxAbove,
+    ]
+    const intProps = {
+      granularity: "second" as const,
+      minDurationSeconds: 10,
+      maxDurationSeconds: 20,
+    }
+    checkParity({
+      start: intStart,
+      end: intReversed,
+      items: intItems,
+      props: intProps,
+      expectedError: "Choose an end time after the start.",
+    })
+    checkParity({
+      start: intStart,
+      end: intMinBelow,
+      items: intItems,
+      props: intProps,
+      expectedError: "Choose a longer time range.",
+    })
+    checkParity({
+      start: intStart,
+      end: intMinExact,
+      items: intItems,
+      props: intProps,
+      expectedError: null,
+    })
+    checkParity({
+      start: intStart,
+      end: intMaxExact,
+      items: intItems,
+      props: intProps,
+      expectedError: null,
+    })
+    checkParity({
+      start: intStart,
+      end: intMaxAbove,
+      items: intItems,
+      props: intProps,
+      expectedError: "Choose a shorter time range.",
+    })
+
+    // Overnight Window (23:59:59 .. 00:00:05) with fractional min & max bounds and reversed endpoints.
+    const nightStart = new Time(23, 59, 59, 500)
+    const nightReversed = new Time(23, 59, 59, 0)
+    const nightMinBelow = new Time(0, 0, 0, 639) // 1.139s < 1.14s
+    const nightMinExact = new Time(0, 0, 0, 640) // 1.140s == 1.14s
+    const nightMaxExact = new Time(0, 0, 1, 501) // 2.001s == 2.001s
+    const nightMaxAbove = new Time(0, 0, 1, 502) // 2.002s > 2.001s
+    const nightItems = [
+      nightReversed,
+      nightStart,
+      nightMinBelow,
+      nightMinExact,
+      nightMaxExact,
+      nightMaxAbove,
+    ]
+    const nightProps = {
+      granularity: "second" as const,
+      minValue: new Time(23, 59, 59, 0),
+      maxValue: new Time(0, 0, 5, 0),
+      minDurationSeconds: 1.14,
+      maxDurationSeconds: 2.001,
+    }
+    checkParity({
+      start: nightStart,
+      end: nightReversed,
+      items: nightItems,
+      props: nightProps,
+      expectedError: "Choose an end time after the start.",
+    })
+    checkParity({
+      start: nightStart,
+      end: nightMinBelow,
+      items: nightItems,
+      props: nightProps,
+      expectedError: "Choose a longer time range.",
+    })
+    checkParity({
+      start: nightStart,
+      end: nightMinExact,
+      items: nightItems,
+      props: nightProps,
+      expectedError: null,
+    })
+    checkParity({
+      start: nightStart,
+      end: nightMaxExact,
+      items: nightItems,
+      props: nightProps,
+      expectedError: null,
+    })
+    checkParity({
+      start: nightStart,
+      end: nightMaxAbove,
+      items: nightItems,
+      props: nightProps,
+      expectedError: "Choose a shorter time range.",
+    })
+
+    // allowOvernight with fractional maxDurationSeconds=1.001 across midnight.
+    const overStart = new Time(23, 59, 59, 500)
+    const overExact = new Time(0, 0, 0, 501)
+    const overAbove = new Time(0, 0, 0, 502)
+    const overItems = [overExact, overAbove, overStart]
+    const overProps = {
+      granularity: "second" as const,
+      allowOvernight: true,
+      minDurationSeconds: 0,
+      maxDurationSeconds: 1.001,
+    }
+    checkParity({
+      start: overStart,
+      end: overExact,
+      items: overItems,
+      props: overProps,
+      expectedError: null,
+    })
+    checkParity({
+      start: overStart,
+      end: overAbove,
+      items: overItems,
+      props: overProps,
+      expectedError: "Choose a shorter time range.",
+    })
+  })
 })

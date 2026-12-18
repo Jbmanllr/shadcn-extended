@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/shadcn-extended/corner-marks"
 import cornerMarksManifest from "../../../registry/shadcn/ui/layout/corner-marks.manifest.json"
 import { serializeManifestCssTree } from "../../../scripts/lib/css-syntax.mjs"
+import { cornerMarkLimits } from "../../../scripts/quality/limits"
 import { runAxe } from "../../setup/axe"
 import {
   expectFocusRingUnclipped,
@@ -754,9 +755,9 @@ describe("CornerMarks runtime and parity", () => {
 
       // Zero geometry reads, observers, or subscriptions on mount across 3 marked + 3 unmarked boxes
       expect(counter.snapshot()).toEqual({
-        geometryReads: 0,
-        observers: 0,
-        subscriptions: 0,
+        geometryReads: cornerMarkLimits.CM4,
+        observers: cornerMarkLimits.CM4,
+        subscriptions: cornerMarkLimits.CM4,
       })
 
       const measureBoxRects = () =>
@@ -779,7 +780,7 @@ describe("CornerMarks runtime and parity", () => {
             view.container.querySelectorAll('[data-slot="corner-marks"]')
               .length,
         ),
-      ).toBe(3)
+      ).toBe(3 * cornerMarkLimits.CM1)
 
       // Color-only updates: zero reads, observers, subscriptions, and zero layout passes (CDP LayoutCount on Chromium + rect fallback on WebKit)
       counter.reset()
@@ -804,25 +805,25 @@ describe("CornerMarks runtime and parity", () => {
         : layoutChangesOnRecolor
       expect(measureBoxRects()).toEqual(beforeRects)
       expect(counter.snapshot()).toEqual({
-        geometryReads: 0,
-        observers: 0,
-        subscriptions: 0,
+        geometryReads: cornerMarkLimits.CM4,
+        observers: cornerMarkLimits.CM4,
+        subscriptions: cornerMarkLimits.CM4,
       })
-      expect(layoutDeltaOnRecolor).toBe(0)
+      expect(layoutDeltaOnRecolor).toBe(cornerMarkLimits.CM7)
 
       // Negative controls: prove each counter detects one deliberately added operation
       counter.reset()
       view.container.getBoundingClientRect()
-      expect(counter.snapshot().geometryReads).toBe(1)
+      expect(counter.snapshot().geometryReads).toBe(cornerMarkLimits.CM4 + 1)
 
       counter.reset()
       const ro = new ResizeObserver(() => {})
       ro.disconnect()
-      expect(counter.snapshot().observers).toBe(1)
+      expect(counter.snapshot().observers).toBe(cornerMarkLimits.CM4 + 1)
 
       counter.reset()
       window.matchMedia("(min-width: 768px)")
-      expect(counter.snapshot().subscriptions).toBe(1)
+      expect(counter.snapshot().subscriptions).toBe(cornerMarkLimits.CM4 + 1)
 
       // Negative control for CM7 layout detector: mutating width triggers a real layout pass and rect change
       const firstBox = counter.whilePaused(() =>
@@ -838,7 +839,9 @@ describe("CornerMarks runtime and parity", () => {
       expect(mutated.join("|")).not.toBe(baseline.join("|"))
       if (useCdp) {
         const layoutAfterMutate = await readCdpLayoutCount()
-        expect(layoutAfterMutate - layoutBeforeMutate).toBeGreaterThan(0)
+        expect(layoutAfterMutate - layoutBeforeMutate).toBeGreaterThan(
+          cornerMarkLimits.CM7,
+        )
       }
     } finally {
       counter.restore()

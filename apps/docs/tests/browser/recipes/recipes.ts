@@ -6,7 +6,7 @@ import {
   getE2eBaseUrl,
   getModShortcutKey,
   waitForPreviewReady,
-} from "./e2e-helpers"
+} from "../e2e-helpers"
 
 export function recipeJourneys(getBrowser: () => Browser) {
   describe("Recipes", () => {

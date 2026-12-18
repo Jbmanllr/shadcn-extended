@@ -353,12 +353,12 @@ describe("Studio canonical pair runtime plan & Stage/Codegen parity", () => {
     ).code
     expect(transpileRecipe(syncedCombobox)).toContain("<ComboboxContent")
     expect(comboboxCode).not.toContain(
-      '<div className="flex justify-end gap-2 border-t p-2">\n              {isStaged && (<>',
+      '<div className="flex items-center justify-end gap-1.5 border-t border-border p-1.5">\n              {isStaged && (<>',
     )
     expect(comboboxCode).toContain(
       [
         "            {isStaged && (",
-        '              <div className="flex justify-end gap-2 border-t p-2">',
+        '              <div className="flex items-center justify-end gap-1.5 border-t border-border p-1.5">',
         '                <Button variant="outline" size="sm" onClick={() => { staged.discard(); overlay.close() }}>Cancel</Button>',
         '                <Button size="sm" onClick={() => { staged.commit(); overlay.close() }}>Apply</Button>',
         "              </div>",
@@ -396,7 +396,7 @@ describe("Studio canonical pair runtime plan & Stage/Codegen parity", () => {
     expect(selectCode).toContain(
       [
         "              {isStaged && (",
-        '                <div className="flex justify-end gap-2 border-t p-2">',
+        '                <div className="flex items-center justify-end gap-1.5 border-t border-border p-1.5">',
         '                  <Button variant="outline" size="sm" onClick={() => { staged.discard(); overlay.close() }}>Cancel</Button>',
         '                  <Button size="sm" onClick={() => { staged.commit(); overlay.close() }}>Apply</Button>',
         "                </div>",
@@ -418,7 +418,7 @@ describe("Studio canonical pair runtime plan & Stage/Codegen parity", () => {
     expect(unsyncedCode).not.toContain("isStaged")
     expect(unsyncedCode).toContain(
       [
-        '        <div className="flex justify-end gap-2 border-t p-2">',
+        '        <div className="flex items-center justify-end gap-1.5 border-t border-border p-1.5">',
         '          <Button variant="outline" size="sm" onClick={() => { staged.discard(); setOpenedAt(null) }}>Cancel</Button>',
         '          <Button size="sm" onClick={() => { staged.commit(); setOpenedAt(null) }}>Apply</Button>',
         "        </div>",

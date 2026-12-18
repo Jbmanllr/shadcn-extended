@@ -36,10 +36,7 @@ import {
   AlertDrawer,
   AlertDrawerAction,
   AlertDrawerCancel,
-  AlertDrawerContent,
   AlertDrawerDescription,
-  AlertDrawerFooter,
-  AlertDrawerHeader,
   AlertDrawerTitle,
   AlertDrawerTrigger,
 } from "@/components/ui/shadcn-extended/alert-drawer"
@@ -154,6 +151,17 @@ import {
   TEMPORAL_SPECS,
   type TemporalContentId,
 } from "./adaptive-builder-temporal"
+import {
+  FACETED_FILTER_SPEC,
+  FRAMEWORK_PICKER_SPEC,
+  TEMPORAL_FIELD_SPECS,
+} from "./definitions/payload-specs"
+import {
+  StudioAlertDrawerShellContent,
+  StudioAlertDrawerShellFooter,
+  StudioAlertDrawerShellHeader,
+} from "./definitions/surface-shell-parts"
+import { SURFACE_SHELL } from "./definitions/surface-shells"
 
 export function StudioAlertSurface({
   plan,
@@ -216,19 +224,15 @@ export function StudioAlertSurface({
           <AlertDrawerTrigger {...triggerProps} render={triggerRender}>
             {triggerBody(`Delete project (${edge} AlertDrawer)`)}
           </AlertDrawerTrigger>
-          <AlertDrawerContent
-            {...contentProps}
-            edge={edge}
-            className="data-[swipe-axis=y]:max-h-[calc(100dvh-1rem)]"
-          >
-            <AlertDrawerHeader className="mb-4 shrink overflow-y-auto">
+          <StudioAlertDrawerShellContent {...contentProps} edge={edge}>
+            <StudioAlertDrawerShellHeader>
               <AlertDrawerTitle>{titleText}</AlertDrawerTitle>
               <AlertDrawerDescription>
                 Non-dismissible AlertDrawer ({edge} edge) with Cancel-first
                 focus.
               </AlertDrawerDescription>
-            </AlertDrawerHeader>
-            <AlertDrawerFooter className="*:min-h-11">
+            </StudioAlertDrawerShellHeader>
+            <StudioAlertDrawerShellFooter>
               <AlertDrawerCancel data-adaptive-focus="cancel">
                 Cancel
               </AlertDrawerCancel>
@@ -239,8 +243,8 @@ export function StudioAlertSurface({
               >
                 Delete
               </AlertDrawerAction>
-            </AlertDrawerFooter>
-          </AlertDrawerContent>
+            </StudioAlertDrawerShellFooter>
+          </StudioAlertDrawerShellContent>
         </AlertDrawer>
       )}
       {confirmedCount > 0 ? (
@@ -303,7 +307,7 @@ export function renderNativePopoverFastPath(
     pair.content.id,
   )
   const popupStagedFooter = hookStaged ? (
-    <div className="flex items-center justify-end gap-1.5 border-t border-border p-1.5">
+    <div className={SURFACE_SHELL.popover.stagedPopupFooterClassName}>
       <StagedActionButtons onCancel={cancelStaged} onApply={applyStaged} />
     </div>
   ) : null
@@ -320,7 +324,7 @@ export function renderNativePopoverFastPath(
           <FacetedFilter
             {...session.queries.facetProps}
             {...rootProps}
-            title="Status"
+            title={FACETED_FILTER_SPEC.title}
             items={FACET_ITEMS}
             value={binding.value}
             onValueChange={binding.onChange}
@@ -343,8 +347,8 @@ export function renderNativePopoverFastPath(
                 </p>
               )}
               <FacetedFilterInput
-                data-adaptive-focus="status-search"
-                placeholder="Filter status…"
+                data-adaptive-focus={FACETED_FILTER_SPEC.searchFocusKey}
+                placeholder={FACETED_FILTER_SPEC.searchPlaceholder}
               />
               <FacetedFilterSelectAll />
               <FacetedFilterList>
@@ -358,7 +362,9 @@ export function renderNativePopoverFastPath(
                   </FacetedFilterItem>
                 )}
               </FacetedFilterList>
-              <FacetedFilterEmpty>No matching status.</FacetedFilterEmpty>
+              <FacetedFilterEmpty>
+                {FACETED_FILTER_SPEC.emptyText}
+              </FacetedFilterEmpty>
               <FacetedFilterFooter>
                 <FacetedFilterClear />
                 {hookStaged ? (
@@ -399,16 +405,16 @@ export function renderNativePopoverFastPath(
           >
             <ComboboxInput
               {...triggerProps}
-              aria-label="Target framework"
-              data-adaptive-focus="framework"
-              placeholder="Search frameworks…"
+              aria-label={FRAMEWORK_PICKER_SPEC.ariaLabel}
+              data-adaptive-focus={FRAMEWORK_PICKER_SPEC.focusKey}
+              placeholder={FRAMEWORK_PICKER_SPEC.searchPlaceholder}
               className="w-full"
             />
             <ComboboxContent {...contentProps} side={side} align={align}>
               {stagedBanner !== null ? (
                 <div className="p-1.5">{stagedBanner}</div>
               ) : null}
-              <ComboboxEmpty>No frameworks found.</ComboboxEmpty>
+              <ComboboxEmpty>{FRAMEWORK_PICKER_SPEC.emptyText}</ComboboxEmpty>
               <ComboboxList>
                 {(item: string) => (
                   <ComboboxItem key={item} value={item}>
@@ -442,10 +448,12 @@ export function renderNativePopoverFastPath(
           >
             <SelectTrigger
               {...triggerProps}
-              aria-label="Target framework"
+              aria-label={FRAMEWORK_PICKER_SPEC.ariaLabel}
               className="w-full"
             >
-              <SelectValue placeholder="Choose framework" />
+              <SelectValue
+                placeholder={FRAMEWORK_PICKER_SPEC.selectPlaceholder}
+              />
             </SelectTrigger>
             <SelectContent
               alignItemWithTrigger={false}
@@ -577,7 +585,9 @@ export function renderNativePopoverFastPath(
           },
           body: (
             <>
-              <DatePickerField aria-label="Date" />
+              <DatePickerField
+                aria-label={TEMPORAL_FIELD_SPECS.dateFieldAriaLabel}
+              />
               <DatePickerCalendar />
             </>
           ),
@@ -606,8 +616,14 @@ export function renderNativePopoverFastPath(
           },
           body: (
             <>
-              <DateRangePickerField bound="start" aria-label="Check-in" />
-              <DateRangePickerField bound="end" aria-label="Check-out" />
+              <DateRangePickerField
+                bound="start"
+                aria-label={TEMPORAL_FIELD_SPECS.dateRangeStartAriaLabel}
+              />
+              <DateRangePickerField
+                bound="end"
+                aria-label={TEMPORAL_FIELD_SPECS.dateRangeEndAriaLabel}
+              />
               <DateRangePickerCalendar />
             </>
           ),
@@ -639,9 +655,11 @@ export function renderNativePopoverFastPath(
           },
           body: (
             <>
-              <TimePickerField aria-label="Meeting time" />
+              <TimePickerField
+                aria-label={TEMPORAL_FIELD_SPECS.timePickerFieldAriaLabel}
+              />
               <TimePickerSlots
-                aria-label="Available times"
+                aria-label={TEMPORAL_FIELD_SPECS.timePickerSlotsAriaLabel}
                 className="grid-cols-3"
               />
             </>
@@ -705,9 +723,13 @@ export function renderNativePopoverFastPath(
         body: (
           <>
             <DateTimePickerCalendar />
-            <DateTimePickerTimeField aria-label="Meeting time" />
+            <DateTimePickerTimeField
+              aria-label={TEMPORAL_FIELD_SPECS.dateTimeFieldAriaLabel}
+            />
             <DateTimePickerOccurrence />
-            <DateTimePickerTimeSlots aria-label="Available times" />
+            <DateTimePickerTimeSlots
+              aria-label={TEMPORAL_FIELD_SPECS.dateTimeSlotsAriaLabel}
+            />
           </>
         ),
         wrapRoot: (props, children) => (

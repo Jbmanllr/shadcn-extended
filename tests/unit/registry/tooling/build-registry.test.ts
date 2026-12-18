@@ -13,7 +13,6 @@ import {
   assembleRegistryObject,
   discoverManifestPaths,
   parseBuildRegistryArgs,
-  rewriteBuiltOutput,
   createDependencyRewriter,
   runRegistryBuild,
   serializeRegistry,
@@ -95,7 +94,7 @@ describe("build-registry REGISTRY_DEP_PREFIX rewriting", () => {
     )
   })
 
-  it("rejects malformed REGISTRY_DEP_PREFIX values across createDependencyRewriter, rewriteBuiltOutput, and runRegistryBuild", () => {
+  it("rejects malformed REGISTRY_DEP_PREFIX values across createDependencyRewriter and runRegistryBuild", () => {
     for (const valid of [
       "http://127.0.0.1:4123/r",
       "https://preview.shadcn-extended.dev/r/",
@@ -139,10 +138,6 @@ describe("build-registry REGISTRY_DEP_PREFIX rewriting", () => {
     }
 
     withTempDir("shadcn-extended-bad-prefix-", (tmpOut) => {
-      expect(() =>
-        rewriteBuiltOutput(tmpOut, "https://example.com/r?build=one"),
-      ).toThrow(/REGISTRY_DEP_PREFIX/i)
-
       const runCommand = vi.fn(() => ({ status: 0 }))
       expect(() =>
         runRegistryBuild({
@@ -199,14 +194,15 @@ describe("build-registry CLI args and --no-sync mode", () => {
         "utf8",
       )
 
-      const exitStatus = runRegistryBuild({
+      const buildResult = runRegistryBuild({
         serialized: '{"items":[]}\n',
         outputDir: tmpOut,
         noSync: true,
         runCommand: () => ({ status: 1 }),
       })
 
-      expect(exitStatus).toBe(1)
+      expect(buildResult.status).toBe(1)
+      expect(buildResult.builtFileNames).toEqual([])
       expect(fs.existsSync(existingFile)).toBe(true)
     })
   })
@@ -243,7 +239,7 @@ describe("build-registry CLI args and --no-sync mode", () => {
   it("removes the temporary --no-sync registry directory even when shadcn build exits non-zero or throws", () => {
     withTempDir("shadcn-extended-no-sync-fail-", (tmpOut) => {
       let capturedInputDir: string | null = null
-      const exitStatus = runRegistryBuild({
+      const buildResult = runRegistryBuild({
         serialized: '{"items":[]}\n',
         outputDir: tmpOut,
         noSync: true,
@@ -254,7 +250,7 @@ describe("build-registry CLI args and --no-sync mode", () => {
           return { status: 2 }
         },
       })
-      expect(exitStatus).toBe(2)
+      expect(buildResult.status).toBe(2)
       expect(capturedInputDir).not.toBeNull()
       expect(fs.existsSync(capturedInputDir ?? "")).toBe(false)
 
@@ -423,7 +419,7 @@ describe("build-registry CLI args and --no-sync mode", () => {
         })
 
       try {
-        const status = runRegistryBuild({
+        const result = runRegistryBuild({
           serialized: '{"items":[]}\n',
           outputDir: tmpOut,
           noSync: true,
@@ -437,7 +433,8 @@ describe("build-registry CLI args and --no-sync mode", () => {
             return { status: 0 }
           },
         })
-        expect(status).toBe(0)
+        expect(result.status).toBe(0)
+        expect(result.builtFileNames).toEqual(["alpha.json"])
       } finally {
         readSpy.mockRestore()
       }
@@ -453,66 +450,74 @@ describe("build-registry CLI args and --no-sync mode", () => {
   })
 })
 
-describe("build-registry rewriteBuiltOutput and homepage assembly", () => {
-  it("rewrites built output once and returns Map<string, BuiltRegistryItem> excluding registry.json", () => {
-    expect(
-      rewriteBuiltOutput("/tmp/does-not-exist-shadcn-r", "https://x.test/r"),
-    ).toEqual(new Map())
-
+describe("build-registry staged rewriting and homepage assembly", () => {
+  it("rewrites staged output once with a single prefix URL parse and returns Map<string, BuiltRegistryItem> excluding registry.json", () => {
     withTempDir("shadcn-extended-rewrite-map-", (tmpOut) => {
-      const alphaPath = path.join(tmpOut, "alpha.json")
-      const betaPath = path.join(tmpOut, "beta.json")
-      const indexPath = path.join(tmpOut, "registry.json")
-
-      fs.writeFileSync(
-        alphaPath,
-        JSON.stringify({
-          $schema: "https://ui.shadcn.com/schema/registry-item.json",
-          name: "alpha",
-          type: "registry:ui",
-          registryDependencies: ["dialog", "Jbmanllr/shadcn-extended/beta"],
-          files: [],
-        }),
-        "utf8",
-      )
-      fs.writeFileSync(
-        betaPath,
-        JSON.stringify({
-          $schema: "https://ui.shadcn.com/schema/registry-item.json",
-          name: "beta",
-          type: "registry:lib",
-          registryDependencies: [],
-          files: [],
-        }),
-        "utf8",
-      )
-      fs.writeFileSync(
-        indexPath,
-        JSON.stringify({
-          $schema: "https://ui.shadcn.com/schema/registry.json",
-          name: "shadcn-extended",
-          homepage: "https://docs.example.com",
-          items: [
-            {
-              name: "alpha",
-              registryDependencies: ["dialog", "Jbmanllr/shadcn-extended/beta"],
-            },
-          ],
-        }),
-        "utf8",
-      )
-
       const prefix = "https://docs.example.com/r"
       const urls = vi.spyOn(globalThis, "URL")
-      let itemMap
+      let result
       try {
-        itemMap = rewriteBuiltOutput(tmpOut, prefix)
+        result = runRegistryBuild({
+          serialized: '{"items":[]}\n',
+          outputDir: tmpOut,
+          noSync: true,
+          depPrefix: prefix,
+          runCommand: (_command, args) => {
+            const stagingDir = buildPath(args, "--output")
+            fs.writeFileSync(
+              path.join(stagingDir, "alpha.json"),
+              JSON.stringify({
+                $schema: "https://ui.shadcn.com/schema/registry-item.json",
+                name: "alpha",
+                type: "registry:ui",
+                registryDependencies: [
+                  "dialog",
+                  "Jbmanllr/shadcn-extended/beta",
+                ],
+                files: [],
+              }),
+              "utf8",
+            )
+            fs.writeFileSync(
+              path.join(stagingDir, "beta.json"),
+              JSON.stringify({
+                $schema: "https://ui.shadcn.com/schema/registry-item.json",
+                name: "beta",
+                type: "registry:lib",
+                registryDependencies: [],
+                files: [],
+              }),
+              "utf8",
+            )
+            fs.writeFileSync(
+              path.join(stagingDir, "registry.json"),
+              JSON.stringify({
+                $schema: "https://ui.shadcn.com/schema/registry.json",
+                name: "shadcn-extended",
+                homepage: "https://docs.example.com",
+                items: [
+                  {
+                    name: "alpha",
+                    registryDependencies: [
+                      "dialog",
+                      "Jbmanllr/shadcn-extended/beta",
+                    ],
+                  },
+                ],
+              }),
+              "utf8",
+            )
+            return { status: 0 }
+          },
+        })
         expect(urls.mock.calls.filter(([url]) => url === prefix)).toHaveLength(
           1,
         )
       } finally {
         urls.mockRestore()
       }
+      expect(result.status).toBe(0)
+      const itemMap = result.itemsByName
       expect(itemMap).toBeInstanceOf(Map)
       expect([...itemMap.keys()].sort()).toEqual(["alpha", "beta"])
       expect(itemMap.has("registry")).toBe(false)
@@ -521,12 +526,16 @@ describe("build-registry rewriteBuiltOutput and homepage assembly", () => {
         "https://docs.example.com/r/beta.json",
       ])
 
-      const diskAlpha = JSON.parse(fs.readFileSync(alphaPath, "utf8"))
+      const diskAlpha = JSON.parse(
+        fs.readFileSync(path.join(tmpOut, "alpha.json"), "utf8"),
+      )
       expect(diskAlpha.registryDependencies).toEqual([
         "dialog",
         "https://docs.example.com/r/beta.json",
       ])
-      const diskIndex = JSON.parse(fs.readFileSync(indexPath, "utf8"))
+      const diskIndex = JSON.parse(
+        fs.readFileSync(path.join(tmpOut, "registry.json"), "utf8"),
+      )
       expect(diskIndex.items[0].registryDependencies).toEqual([
         "dialog",
         "https://docs.example.com/r/beta.json",
@@ -534,48 +543,17 @@ describe("build-registry rewriteBuiltOutput and homepage assembly", () => {
     })
   })
 
-  it("ignores unrelated malformed or registryDependencies-bearing JSON files in rewriteBuiltOutput and supports depPrefix staging rewrite", () => {
-    withTempDir("shadcn-extended-rewrite-unowned-", (tmpOut) => {
-      const ownedPath = path.join(tmpOut, "alpha.json")
-      const unownedDepsPath = path.join(tmpOut, "unrelated-deps.json")
-      const malformedPath = path.join(tmpOut, "broken.json")
-
-      const unownedDepsRaw = `${JSON.stringify({
-        name: "unrelated",
-        registryDependencies: ["Jbmanllr/shadcn-extended/beta"],
-      })}\n`
-      const malformedRaw = "{not valid json"
-
-      fs.writeFileSync(
-        ownedPath,
-        JSON.stringify({
-          $schema: "https://ui.shadcn.com/schema/registry-item.json",
-          name: "alpha",
-          type: "registry:ui",
-          registryDependencies: ["Jbmanllr/shadcn-extended/beta"],
-          files: [],
-        }),
-        "utf8",
-      )
-      fs.writeFileSync(unownedDepsPath, unownedDepsRaw, "utf8")
-      fs.writeFileSync(malformedPath, malformedRaw, "utf8")
-
-      const itemMap = rewriteBuiltOutput(tmpOut, "https://docs.example.com/r")
-      expect([...itemMap.keys()]).toEqual(["alpha"])
-      expect(itemMap.get("alpha")?.registryDependencies).toEqual([
-        "https://docs.example.com/r/beta.json",
-      ])
-      expect(fs.readFileSync(unownedDepsPath, "utf8")).toBe(unownedDepsRaw)
-      expect(fs.readFileSync(malformedPath, "utf8")).toBe(malformedRaw)
-    })
-
+  it("leaves unrelated unowned or malformed outputDir files untouched during staged depPrefix rewrite", () => {
     withTempDir("shadcn-extended-staged-dep-prefix-", (tmpOut) => {
       const unownedPath = path.join(tmpOut, "custom.json")
       const unownedRaw =
         '{"registryDependencies":["Jbmanllr/shadcn-extended/beta"]}\n'
+      const malformedPath = path.join(tmpOut, "broken.json")
+      const malformedRaw = "{not valid json"
       fs.writeFileSync(unownedPath, unownedRaw, "utf8")
+      fs.writeFileSync(malformedPath, malformedRaw, "utf8")
 
-      const status = runRegistryBuild({
+      const result = runRegistryBuild({
         serialized: '{"items":[]}\n',
         outputDir: tmpOut,
         noSync: true,
@@ -595,12 +573,17 @@ describe("build-registry rewriteBuiltOutput and homepage assembly", () => {
           return { status: 0 }
         },
       })
-      expect(status).toBe(0)
+      expect(result.status).toBe(0)
+      expect([...result.itemsByName.keys()]).toEqual(["alpha"])
+      expect(result.itemsByName.get("alpha")?.registryDependencies).toEqual([
+        "https://cdn.example.com/r/beta.json",
+      ])
       expect(
         JSON.parse(fs.readFileSync(path.join(tmpOut, "alpha.json"), "utf8"))
           .registryDependencies,
       ).toEqual(["https://cdn.example.com/r/beta.json"])
       expect(fs.readFileSync(unownedPath, "utf8")).toBe(unownedRaw)
+      expect(fs.readFileSync(malformedPath, "utf8")).toBe(malformedRaw)
     })
   })
 
@@ -650,6 +633,147 @@ describe("build-registry rewriteBuiltOutput and homepage assembly", () => {
         "alert-drawer",
         "drawer-keyboard-shell",
       ])
+    })
+  })
+
+  it("parameterizes rootDir on runRegistryBuild, returns structured staging artifacts, and blocks unrewritten GitHub deps before publishing", () => {
+    withTempDir("shadcn-build-staged-root-", (tmpRoot) => {
+      createMinimalCheckout(tmpRoot)
+      const safeOut = path.join(tmpRoot, "dist", "r")
+
+      // Unsafe outputDir relative to custom rootDir is rejected before running shadcn
+      const neverCalled = vi.fn(() => ({ status: 0 }))
+      expect(() =>
+        runRegistryBuild({
+          rootDir: tmpRoot,
+          serialized: '{"items":[]}\n',
+          outputDir: tmpRoot,
+          noSync: true,
+          runCommand: neverCalled,
+        }),
+      ).toThrow(/unsafe --output/i)
+      expect(() =>
+        runRegistryBuild({
+          rootDir: tmpRoot,
+          serialized: '{"items":[]}\n',
+          outputDir: path.join(tmpRoot, "registry"),
+          noSync: true,
+          runCommand: neverCalled,
+        }),
+      ).toThrow(/unsafe --output/i)
+      expect(neverCalled).not.toHaveBeenCalled()
+
+      // Successful build uses custom rootDir as cwd and returns rewritten itemsByName, registryIndex, and builtFileNames
+      let observedCwd = ""
+      const ok = runRegistryBuild({
+        rootDir: tmpRoot,
+        serialized: '{"items":[]}\n',
+        outputDir: safeOut,
+        noSync: true,
+        depPrefix: "https://docs.example.test/r",
+        runCommand: (_command, args, options) => {
+          observedCwd = options.cwd
+          const stagingDir = buildPath(args, "--output")
+          fs.writeFileSync(
+            path.join(stagingDir, "alpha.json"),
+            JSON.stringify({
+              $schema: "https://ui.shadcn.com/schema/registry-item.json",
+              name: "alpha",
+              type: "registry:ui",
+              registryDependencies: ["dialog", "Jbmanllr/shadcn-extended/beta"],
+              files: [],
+            }),
+            "utf8",
+          )
+          fs.writeFileSync(
+            path.join(stagingDir, "beta.json"),
+            JSON.stringify({
+              $schema: "https://ui.shadcn.com/schema/registry-item.json",
+              name: "beta",
+              type: "registry:lib",
+              registryDependencies: [],
+              files: [],
+            }),
+            "utf8",
+          )
+          fs.writeFileSync(
+            path.join(stagingDir, "registry.json"),
+            JSON.stringify({
+              $schema: "https://ui.shadcn.com/schema/registry.json",
+              name: "shadcn-extended",
+              homepage: "https://docs.example.test",
+              items: [
+                {
+                  name: "alpha",
+                  registryDependencies: [
+                    "dialog",
+                    "Jbmanllr/shadcn-extended/beta",
+                  ],
+                },
+              ],
+            }),
+            "utf8",
+          )
+          return { status: 0 }
+        },
+      })
+
+      expect(observedCwd).toBe(path.resolve(tmpRoot))
+      expect(ok.status).toBe(0)
+      expect(ok.outputDir).toBe(path.resolve(safeOut))
+      expect(ok.builtFileNames).toEqual([
+        "alpha.json",
+        "beta.json",
+        "registry.json",
+      ])
+      expect([...ok.itemsByName.keys()].sort()).toEqual(["alpha", "beta"])
+      expect(ok.itemsByName.get("alpha")?.registryDependencies).toEqual([
+        "dialog",
+        "https://docs.example.test/r/beta.json",
+      ])
+      expect(ok.registryIndex).toMatchObject({
+        name: "shadcn-extended",
+        items: [
+          {
+            name: "alpha",
+            registryDependencies: [
+              "dialog",
+              "https://docs.example.test/r/beta.json",
+            ],
+          },
+        ],
+      })
+
+      // Unrewritten GitHub dep in a staged artifact throws BEFORE publishing, keeping prior safeOut untouched
+      const priorAlpha = fs.readFileSync(
+        path.join(safeOut, "alpha.json"),
+        "utf8",
+      )
+      expect(() =>
+        runRegistryBuild({
+          rootDir: tmpRoot,
+          serialized: '{"items":[]}\n',
+          outputDir: safeOut,
+          noSync: true,
+          depPrefix: "https://docs.example.test/r",
+          runCommand: (_command, args) => {
+            const stagingDir = buildPath(args, "--output")
+            fs.writeFileSync(
+              path.join(stagingDir, "unrewritten.json"),
+              JSON.stringify({
+                name: "unrewritten",
+                registryDependencies: ["Jbmanllr/shadcn-extended/beta"],
+              }),
+              "utf8",
+            )
+            return { status: 0 }
+          },
+        }),
+      ).toThrow(/Unrewritten GitHub registryDependency/i)
+      expect(fs.readFileSync(path.join(safeOut, "alpha.json"), "utf8")).toBe(
+        priorAlpha,
+      )
+      expect(fs.existsSync(path.join(safeOut, "unrewritten.json"))).toBe(false)
     })
   })
 
@@ -1065,8 +1189,8 @@ function loadShadcnFuzzysort(): {
   return { fuzzysort, version: pkg.version }
 }
 
-describe("shadcn-extended rebrand governance: zero stale Responsive* exports/slots, 97-item assembly, and live fuzzysort ranking", () => {
-  it("assembles exact 97-item registry under name 'shadcn-extended' with zero retired responsive-<comp> or pruned adaptive-* slugs", () => {
+describe("shadcn-extended rebrand governance: zero stale Responsive* exports/slots, 89-item assembly, and live fuzzysort ranking", () => {
+  it("assembles exact 89-item registry under name 'shadcn-extended' with zero retired responsive-<comp> or pruned adaptive-* slugs", () => {
     const assembled = assembleRegistryObject()
     const checkedIn = JSON.parse(
       fs.readFileSync(ROOT_REGISTRY_PATH, "utf8"),

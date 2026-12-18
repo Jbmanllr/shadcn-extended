@@ -188,9 +188,6 @@ describe(
     })
 
     it("enforces unidirectional layer boundaries and forbids relative imports in registry/", () => {
-      const foundationUiNames = new Set(["responsive-overlay"])
-      const stockUiNames = new Set(["dialog"])
-
       expect(
         validateLayerImport(
           "registry/core/lib/responsive-engine.ts",
@@ -242,25 +239,22 @@ describe(
 
       expect(
         validateLayerImport(
-          "registry/shadcn/ui/foundation/responsive-overlay.tsx",
-          "@/components/ui/shadcn-extended/adaptive-dialog",
-          { foundationUiNames, stockUiNames },
+          "registry/shadcn/ui/overlays/alert-drawer.tsx",
+          "@/components/alert-drawer-demo",
         ),
       ).toContain("Layer violation")
 
       expect(
         validateLayerImport(
-          "registry/shadcn/ui/foundation/responsive-overlay.tsx",
+          "registry/shadcn/ui/overlays/alert-drawer.tsx",
           "@/components/ui/dialog",
-          { foundationUiNames, stockUiNames },
         ),
       ).toBeNull()
 
       expect(
         validateLayerImport(
-          "registry/shadcn/ui/overlays/adaptive-dialog.tsx",
-          "@/components/ui/shadcn-extended/responsive-overlay",
-          { foundationUiNames, stockUiNames },
+          "registry/shadcn/ui/overlays/alert-drawer.tsx",
+          "@/components/ui/shadcn-extended/responsive-provider",
         ),
       ).toBeNull()
     })

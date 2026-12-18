@@ -1,5 +1,4 @@
 import type { EdgeDirection } from "@/lib/responsive-engine"
-import { surfaceClasses } from "../../../recipes/surface-classes"
 import {
   BUILDER_CONTENT_BY_ID,
   INITIAL_PROJECT,
@@ -12,6 +11,17 @@ import {
   temporalAttributes,
   type TemporalContentId,
 } from "../adaptive-builder-temporal"
+import {
+  BULK_ACTIONS_SPEC,
+  BY_INPUT_SPEC,
+  FACETED_FILTER_SPEC,
+  FRAMEWORK_PICKER_SPEC,
+  PROJECT_FORM_SPEC,
+  PROJECT_VIEWS_SPEC,
+  SCROLL_PROGRESS_SPEC,
+  SECTION_VIEWS_SPEC,
+  TEMPORAL_FIELD_SPECS,
+} from "../definitions/payload-specs"
 import {
   FACET_INNER,
   addCalendar,
@@ -40,10 +50,12 @@ function sectionLayout(
   vertical: boolean,
   panel: boolean,
 ) {
-  const target = panel ? ' className="min-h-11"' : ""
+  const target = panel
+    ? ` className="${SECTION_VIEWS_SPEC.panelTargetClassName}"`
+    : ""
   const list = vertical
-    ? surfaceClasses.tabsVertical
-    : surfaceClasses.tabsHorizontal
+    ? SECTION_VIEWS_SPEC.tabsVerticalClassName
+    : SECTION_VIEWS_SPEC.tabsHorizontalClassName
   const body =
     mode === "accordion"
       ? `<Accordion {...section.accordion}>
@@ -54,15 +66,15 @@ function sectionLayout(
       </AccordionItem>
     ))}
   </Accordion>`
-      : `<TabsPrimitive.Root {...section.tabs} data-slot="tabs" orientation="${vertical ? "vertical" : "horizontal"}" className="${surfaceClasses.tabsRoot}">
+      : `<TabsPrimitive.Root {...section.tabs} data-slot="tabs" orientation="${vertical ? "vertical" : "horizontal"}" className="${SECTION_VIEWS_SPEC.tabsRootClassName}">
     <TabsList${panel ? ` className="${list}"` : ""}>
-      {sections.map(([value, label]) => <TabsTrigger key={value} value={value}${panel ? ` className="${surfaceClasses.tab}"` : ""}>{label}</TabsTrigger>)}
+      {sections.map(([value, label]) => <TabsTrigger key={value} value={value}${panel ? ` className="${SECTION_VIEWS_SPEC.tabClassName}"` : ""}>{label}</TabsTrigger>)}
     </TabsList>
     {sections.map(([value, , body]) => <TabsContent key={value} value={value}>{body}</TabsContent>)}
   </TabsPrimitive.Root>`
   return `<div className="flex flex-col gap-3">
   ${body}
-  <Button size="xs" variant="outline"${target} onClick={advance}>Next ${mode === "accordion" ? "section" : "tab"}</Button>
+  <Button size="xs" variant="outline"${target} onClick={advance}>${SECTION_VIEWS_SPEC.advanceLabel[mode]}</Button>
 </div>`
 }
 
@@ -72,14 +84,16 @@ function projectLayout(
 ) {
   const target = inline ? "" : ' className="min-h-11"'
   if (kind === "data-table") {
-    const cell = inline ? "" : ' className="@max-[26rem]:whitespace-normal"'
+    const cell = inline
+      ? ""
+      : ` className="${PROJECT_VIEWS_SPEC.overlayCellClassName}"`
     const action = inline
       ? ""
-      : ' className="min-h-11 @max-[26rem]:h-auto @max-[26rem]:whitespace-normal"'
+      : ` className="${PROJECT_VIEWS_SPEC.overlayActionClassName}"`
     return `<div className="${inline ? "rounded-xl border bg-card" : "@container w-full"}">
   <Table>
     <TableHeader>
-      <TableRow>{["Project","Owner","Status","Updated"].map(label => <TableHead${cell} key={label}>{label}</TableHead>)}</TableRow>
+      <TableRow>{${JSON.stringify(PROJECT_VIEWS_SPEC.tableHeaders)}.map(label => <TableHead${cell} key={label}>{label}</TableHead>)}</TableRow>
     </TableHeader>
     <TableBody>
       {projects.map(project => (
@@ -194,7 +208,7 @@ function readingLines(
     '    <ScrollProgressSegments segments={PREVIEW_CHAPTERS.length} position="static" size="sm" aria-label="Chapter progress" />',
     '    <div className="relative overflow-hidden rounded-xl border">',
     ...(vertical ? ["      " + bar] : []),
-    '      <div ref={scrollContainerRef} role="region" tabIndex={0} aria-label="Scrollable studio reading preview" className="relative h-48 overflow-y-auto">',
+    `      <div ref={scrollContainerRef} role="region" tabIndex={0} aria-label="${SCROLL_PROGRESS_SPEC.regionAriaLabel}" className="${SCROLL_PROGRESS_SPEC.regionClassName}">`,
     ...(edge === "top" ? ["        " + bar] : []),
     "        <PreviewChapterCards muted />",
     ...(edge === "bottom" ? ["        " + bar] : []),
@@ -214,7 +228,7 @@ function facetedInlineLines(b: ValueBinding, ctx: CodegenContext): string[] {
     "Clear Empty Footer Inline Input Item List SelectAll",
   )
   return [
-    `<FacetedFilterInline title="Status" items={FACET_ITEMS}${facetSearch(ctx.syncOverlay)} value={${b.valueExpr}} onValueChange={${b.onChangeExpr}}>`,
+    `<FacetedFilterInline title="${FACETED_FILTER_SPEC.title}" items={FACET_ITEMS}${facetSearch(ctx.syncOverlay)} value={${b.valueExpr}} onValueChange={${b.onChangeExpr}}>`,
     ...indent(FACET_INNER, "  "),
     "  <FacetedFilterFooter><FacetedFilterClear /></FacetedFilterFooter>",
     "</FacetedFilterInline>",
@@ -235,10 +249,10 @@ function comboboxInlineLines(
     : b.onChangeExpr
   return [
     `<Combobox inline open items={FRAMEWORK_OPTIONS}${frameworkSearch(ctx.syncOverlay)} value={${b.valueExpr}} onValueChange={${onChange}}>`,
-    `  <ComboboxInput aria-label="Target framework" data-adaptive-focus="framework" data-adaptive-inline="" showTrigger={false} placeholder="Search frameworks…" className="${panel ? surfaceClasses.comboboxInput : "w-full"}" />`,
-    '  <ComboboxEmpty className="flex empty:hidden">No frameworks found.</ComboboxEmpty>',
-    `  <ComboboxList className="${panel ? surfaceClasses.comboboxList : "max-h-40"}">`,
-    `    {(item: string) => <ComboboxItem key={item} value={item}${panel ? ' className="min-h-11"' : ""}>{item}</ComboboxItem>}`,
+    `  <ComboboxInput aria-label="${FRAMEWORK_PICKER_SPEC.ariaLabel}" data-adaptive-focus="${FRAMEWORK_PICKER_SPEC.focusKey}" data-adaptive-inline="" showTrigger={false} placeholder="${FRAMEWORK_PICKER_SPEC.searchPlaceholder}" className="${panel ? FRAMEWORK_PICKER_SPEC.panelInputClassName : FRAMEWORK_PICKER_SPEC.inlineInputClassName}" />`,
+    `  <ComboboxEmpty className="${FRAMEWORK_PICKER_SPEC.emptyClassName}">${FRAMEWORK_PICKER_SPEC.emptyText}</ComboboxEmpty>`,
+    `  <ComboboxList className="${panel ? FRAMEWORK_PICKER_SPEC.panelListClassName : FRAMEWORK_PICKER_SPEC.inlineListClassName}">`,
+    `    {(item: string) => <ComboboxItem key={item} value={item}${panel ? ` className="${FRAMEWORK_PICKER_SPEC.panelItemClassName}"` : ""}>{item}</ComboboxItem>}`,
     "  </ComboboxList>",
     "</Combobox>",
   ]
@@ -261,9 +275,9 @@ function selectListLines(
         : "; overlay.close()"
     : ""
   return [
-    `<RadioGroup aria-label="Target framework" value={${b.valueExpr} ?? FRAMEWORK_OPTIONS[0]} onValueChange={(next) => { if (typeof next === "string") { ${b.onChangeExpr}(next)${c} } }}>`,
+    `<RadioGroup aria-label="${FRAMEWORK_PICKER_SPEC.ariaLabel}" value={${b.valueExpr} ?? FRAMEWORK_OPTIONS[0]} onValueChange={(next) => { if (typeof next === "string") { ${b.onChangeExpr}(next)${c} } }}>`,
     "  {FRAMEWORK_OPTIONS.map((option) => (",
-    `    <FieldLabel key={option} className="${panel ? "min-h-11 w-full cursor-pointer" : "cursor-pointer"}"><RadioGroupItem aria-label={option} value={option} />{option}</FieldLabel>`,
+    `    <FieldLabel key={option} className="${panel ? FRAMEWORK_PICKER_SPEC.panelRadioLabelClassName : FRAMEWORK_PICKER_SPEC.inlineRadioLabelClassName}"><RadioGroupItem aria-label={option} value={option} />{option}</FieldLabel>`,
     "  ))}",
     "</RadioGroup>",
   ]
@@ -278,12 +292,13 @@ function bulkButtonLines(closeOverlay: boolean, ctx: CodegenContext): string[] {
       : "; setOpenedAt(null)"
   return [
     closeOverlay
-      ? '<div className="@container"><div className="grid grid-cols-2 gap-2 *:min-h-11 @max-[15rem]:grid-cols-1 @min-[31rem]:grid-cols-4">'
+      ? `<div className="@container"><div className="${BULK_ACTIONS_SPEC.overlayGridClassName}">`
       : '<div className="flex flex-wrap gap-2">',
-    `  <Button size="sm" variant="outline" onClick={() => { runBulkAction("Archived")${c} }}>Archive ({selectedCount})</Button>`,
-    `  <Button size="sm" variant="outline" onClick={() => { runBulkAction("Exported")${c} }}>Export</Button>`,
-    `  <Button size="sm" variant="destructive" onClick={() => { runBulkAction("Deleted")${c} }}>Delete</Button>`,
-    `  <Button size="sm" variant="ghost" onClick={() => { clearSelection()${c} }}>Clear</Button>`,
+    ...BULK_ACTIONS_SPEC.actions.map(
+      ({ label, result, variant }, idx) =>
+        `  <Button size="sm" variant="${variant}" onClick={() => { runBulkAction("${result}")${c} }}>${idx === 0 ? `${label} ({selectedCount})` : label}</Button>`,
+    ),
+    `  <Button size="sm" variant="ghost" onClick={() => { clearSelection()${c} }}>${BULK_ACTIONS_SPEC.clearLabel}</Button>`,
     closeOverlay ? "</div></div>" : "</div>",
   ]
 }
@@ -294,9 +309,13 @@ function fieldLines(
   ctx: CodegenContext,
 ) {
   const name = id === "date-field" ? "DateField" : "TimeField"
+  const label =
+    id === "date-field"
+      ? TEMPORAL_FIELD_SPECS.dateFieldAriaLabel
+      : TEMPORAL_FIELD_SPECS.timeFieldAriaLabel
   ui(ctx, id, name)
   return [
-    `<${name} aria-label="${id === "date-field" ? "Date" : "Time"}" value={${b.valueExpr}} onChange={${b.onChangeExpr}} />`,
+    `<${name} aria-label="${label}" value={${b.valueExpr}} onChange={${b.onChangeExpr}} />`,
   ]
 }
 
@@ -353,13 +372,13 @@ export function renderInlineContentLines(
       ui(ctx, "button", "Button")
       return splitBlock(`<Card size="sm">
   <CardHeader>
-    <CardTitle>Inline workspace settings</CardTitle>
+    <CardTitle>${PROJECT_FORM_SPEC.inlineTitle}</CardTitle>
     <CardDescription>Rendered inline with 0 B overlay.</CardDescription>
   </CardHeader>
   <CardContent>{projectForm}</CardContent>
   <CardFooter>
-    <Button size="sm" variant="outline" onClick={() => setProjectName(${JSON.stringify(INITIAL_PROJECT.projectName)})}>Reset</Button>
-    <Button size="sm" type="submit" form={formId}>Save changes</Button>
+    <Button size="sm" variant="outline" onClick={() => setProjectName(${JSON.stringify(INITIAL_PROJECT.projectName)})}>${PROJECT_FORM_SPEC.resetLabel}</Button>
+    <Button size="sm" type="submit" form={formId}>${PROJECT_FORM_SPEC.saveLabel}</Button>
   </CardFooter>
 </Card>`)
 
@@ -486,8 +505,8 @@ export function renderInlineContentLines(
       ctx.helpers.add("save-count")
       return splitBlock(`<div className="flex flex-col gap-3">
   <ByInput
-    fine={<Button type="button" onClick={saveDraft} variant="outline" size="sm">Save draft</Button>}
-    coarse={<Button type="button" onClick={saveDraft} className="min-h-11 w-full">Tap to save draft</Button>}
+    fine={<Button type="button" onClick={saveDraft} variant="outline" size="sm">${BY_INPUT_SPEC.fineActionLabel}</Button>}
+    coarse={<Button type="button" onClick={saveDraft} className="${BY_INPUT_SPEC.coarseButtonClassName}">${BY_INPUT_SPEC.coarseActionLabel}</Button>}
   />
   <p role="status">{saveCount > 0 && "Saved " + saveCount + (saveCount === 1 ? " time." : " times.")}</p>
 </div>`)
@@ -533,9 +552,9 @@ export function renderNativePopupLines(
           stagedButtons(b.stagedVar, ctx.syncOverlay, ' size="sm"'))
         : []
     return [
-      `<FacetedFilter${rootS} title="Status" items={FACET_ITEMS}${facetSearch(ctx.syncOverlay)} value={${b.valueExpr}} onValueChange={${b.onChangeExpr}}>`,
+      `<FacetedFilter${rootS} title="${FACETED_FILTER_SPEC.title}" items={FACET_ITEMS}${facetSearch(ctx.syncOverlay)} value={${b.valueExpr}} onValueChange={${b.onChangeExpr}}>`,
       `  <FacetedFilterTrigger${trigS} />`,
-      `  <FacetedFilterContent${contS}${placement} className="w-64">`,
+      `  <FacetedFilterContent${contS}${placement} className="${FACETED_FILTER_SPEC.popupContentClassName}">`,
       ...indent(FACET_INNER, "    "),
       ...(acts.length > 0
         ? [
@@ -558,9 +577,9 @@ export function renderNativePopupLines(
     uiP(ctx, "combobox", "Combobox", ". Content Empty Input Item List")
     return [
       `<Combobox${choiceRoot} modal={false} items={FRAMEWORK_OPTIONS}${frameworkSearch(ctx.syncOverlay, b.triggerReadExpr)} value={${b.valueExpr}} onValueChange={${b.onChangeExpr}}>`,
-      `  <ComboboxInput${trigS} aria-label="Target framework" data-adaptive-focus="framework" placeholder="Search frameworks…" className="w-64" />`,
+      `  <ComboboxInput${trigS} aria-label="${FRAMEWORK_PICKER_SPEC.ariaLabel}" data-adaptive-focus="${FRAMEWORK_PICKER_SPEC.focusKey}" placeholder="${FRAMEWORK_PICKER_SPEC.searchPlaceholder}" className="w-64" />`,
       `  <ComboboxContent${contS}${placement}>`,
-      "    <ComboboxEmpty>No framework found.</ComboboxEmpty>",
+      `    <ComboboxEmpty>${FRAMEWORK_PICKER_SPEC.emptyText}</ComboboxEmpty>`,
       "    <ComboboxList>{(item) => <ComboboxItem key={item} value={item}>{item}</ComboboxItem>}</ComboboxList>",
       ...indent(popupStagedFooter(b, ctx), "    "),
       "  </ComboboxContent>",
@@ -574,7 +593,7 @@ export function renderNativePopupLines(
     const modal = ctx.syncOverlay ? " modal={overlay.modal === true}" : ""
     return [
       `<Select${choiceRoot}${modal} value={${b.valueExpr}} onValueChange={${b.onChangeExpr}}>`,
-      `  <SelectTrigger${trigS} aria-label="Target framework" className="w-56"><SelectValue placeholder="Choose framework" /></SelectTrigger>`,
+      `  <SelectTrigger${trigS} aria-label="${FRAMEWORK_PICKER_SPEC.ariaLabel}" className="w-56"><SelectValue placeholder="${FRAMEWORK_PICKER_SPEC.selectPlaceholder}" /></SelectTrigger>`,
       `  <SelectContent alignItemWithTrigger={false}${contS}${placement}>`,
       "    {FRAMEWORK_OPTIONS.map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}",
       ...indent(popupStagedFooter(b, ctx), "    "),
@@ -736,7 +755,7 @@ export function describeOverlay(
           ". Apply Cancel Field Panel Slots Value",
         )
         return mk(["{rangePanel}"], {
-          triggerLabel: '<TimeRangePickerValue placeholder="Pick range" />',
+          triggerLabel: `<TimeRangePickerValue placeholder="${TEMPORAL_FIELD_SPECS.timeRangeTriggerPlaceholder}" />`,
         })
       }
       if (content.id === "date-time-picker") {

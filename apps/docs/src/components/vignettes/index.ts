@@ -86,8 +86,18 @@ interface ObservedVignetteEntry {
 }
 
 let sharedObserver: IntersectionObserver | null = null
-const observedTargets = new WeakMap<Element, ObservedVignetteEntry>()
-let observedCount = 0
+const observedTargets = new Map<Element, ObservedVignetteEntry>()
+
+function stopObservingTarget(element: Element): void {
+  if (!observedTargets.delete(element)) {
+    return
+  }
+  sharedObserver?.unobserve(element)
+  if (observedTargets.size === 0 && sharedObserver) {
+    sharedObserver.disconnect()
+    sharedObserver = null
+  }
+}
 
 function getSharedVignetteObserver(): IntersectionObserver | null {
   if (
@@ -104,12 +114,11 @@ function getSharedVignetteObserver(): IntersectionObserver | null {
             continue
           }
           const observed = observedTargets.get(entry.target)
+          stopObservingTarget(entry.target)
           if (observed) {
             void categories[observed.chunk].preload()
             observed.onIntersect()
           }
-          sharedObserver?.unobserve(entry.target)
-          observedTargets.delete(entry.target)
         }
       },
       { rootMargin: "300px 0px" },
@@ -128,35 +137,15 @@ export function observeVignettePreload(
     return () => {}
   }
 
-  observedTargets.set(element, { chunk, onIntersect })
-  observedCount += 1
+  const entry: ObservedVignetteEntry = { chunk, onIntersect }
+  observedTargets.set(element, entry)
   observer.observe(element)
 
-  let detached = false
   return () => {
-    if (detached) {
-      return
-    }
-    detached = true
-    if (observedTargets.has(element)) {
-      observer.unobserve(element)
-      observedTargets.delete(element)
-    }
-    observedCount = Math.max(0, observedCount - 1)
-    if (observedCount === 0 && sharedObserver) {
-      sharedObserver.disconnect()
-      sharedObserver = null
+    if (observedTargets.get(element) === entry) {
+      stopObservingTarget(element)
     }
   }
-}
-
-export function resetVignettePreloadForTest(): void {
-  preloads.clear()
-  if (sharedObserver) {
-    sharedObserver.disconnect()
-    sharedObserver = null
-  }
-  observedCount = 0
 }
 
 export interface LiveVignetteProps {

@@ -25,6 +25,10 @@ import { useBreakpointValue } from "@/hooks/use-responsive-surface"
 import { responsiveBreakpoints } from "@/lib/responsive-config"
 
 import { ROOT_DIR } from "../../../scripts/lib/registry-scan.mjs"
+import {
+  cornerMarkLimits,
+  gridRenderLimits,
+} from "../../../scripts/quality/limits"
 import { measureFlight } from "../../setup/layout/production"
 import { installMediaQueries } from "../../setup/media-queries"
 import { createTestRoot } from "../../setup/react-client"
@@ -408,7 +412,9 @@ describe("Grid responsive breakpoints, Resolution Cascade, and type contracts", 
         <GridCell>A</GridCell>
       </Grid>,
     )
-    expect(countResponsiveMarkup(staticHtml, 1, 1).scopeWrappers).toBe(0)
+    expect(countResponsiveMarkup(staticHtml, 1, 1).scopeWrappers).toBe(
+      gridRenderLimits.GR3,
+    )
     expect(staticHtml).not.toContain("scopeClassName")
     expect(staticHtml).not.toContain("flex-1")
 
@@ -421,7 +427,9 @@ describe("Grid responsive breakpoints, Resolution Cascade, and type contracts", 
         <GridCell colSpan={{ base: 1, "3xs": 2, md: 2 }}>VP</GridCell>
       </Grid>,
     )
-    expect(countResponsiveMarkup(viewportHtml, 1, 1).scopeWrappers).toBe(0)
+    expect(countResponsiveMarkup(viewportHtml, 1, 1).scopeWrappers).toBe(
+      gridRenderLimits.GR3,
+    )
     expect(viewportHtml).toContain('data-responsive="viewport"')
     expect(viewportHtml).toContain("md:[--_grid-cols:var(--_gc-md)]")
     expect(viewportHtml).not.toContain("@md/grid-space:[--_grid-cols:")
@@ -439,7 +447,9 @@ describe("Grid responsive breakpoints, Resolution Cascade, and type contracts", 
         <GridCell>One</GridCell>
       </Grid>,
     )
-    expect(countResponsiveMarkup(containerHtml, 1, 1).scopeWrappers).toBe(1)
+    expect(countResponsiveMarkup(containerHtml, 1, 1).scopeWrappers).toBe(
+      gridRenderLimits.GR4,
+    )
     expect(containerHtml).toMatch(
       /^<div data-slot="grid-scope" class="@container\/grid-space min-w-0 flex-1"><div [^>]*id="cards-grid"/,
     )
@@ -455,7 +465,7 @@ describe("Grid responsive breakpoints, Resolution Cascade, and type contracts", 
       </Grid>,
     )
     expect(countResponsiveMarkup(responsiveChildHtml, 1, 1).scopeWrappers).toBe(
-      1,
+      gridRenderLimits.GR4,
     )
 
     // 5. Out-of-range colStart releases BOTH starts at narrow tiers and restores at wide tiers,
@@ -479,7 +489,9 @@ describe("Grid responsive breakpoints, Resolution Cascade, and type contracts", 
         </Fragment>
       </Grid>,
     )
-    expect(countResponsiveMarkup(releaseHtml, 1, 2).scopeWrappers).toBe(1)
+    expect(countResponsiveMarkup(releaseHtml, 1, 2).scopeWrappers).toBe(
+      gridRenderLimits.GR4,
+    )
     // Cell B gets released to auto at base and sm, restored to (3, 1) at lg, preserving colSpan=2
     expect(releaseHtml).toContain("--_cs-base:auto")
     expect(releaseHtml).toContain("--_cs-sm:auto")
@@ -654,7 +666,7 @@ describe("Grid responsive breakpoints, Resolution Cascade, and type contracts", 
           <GridCell>4</GridCell>
         </Grid>,
       )
-      expect(rowEvalSpy).toHaveBeenCalledTimes(1)
+      expect(rowEvalSpy).toHaveBeenCalledTimes(gridRenderLimits.GR1)
 
       // 4 tiers with lg duplicating md -> 3 distinct row evaluations (base, sm, md)
       rowEvalSpy.mockClear()
@@ -665,20 +677,22 @@ describe("Grid responsive breakpoints, Resolution Cascade, and type contracts", 
           ))}
         </Grid>,
       )
-      expect(rowEvalSpy).toHaveBeenCalledTimes(3)
+      expect(rowEvalSpy).toHaveBeenCalledTimes(3 * gridRenderLimits.GR1)
       // Single guide set across all widths: maxCols=3 (2 vertical), maxRows=6 (5 horizontal) -> 7 total, NOT 11
       const reflowCounts = countResponsiveMarkup(reflowHtml, 1, 6)
       expect(reflowCounts.verticalGuides).toBe(2)
       expect(reflowCounts.horizontalGuides).toBe(5)
-      expect(reflowCounts.totalGuides).toBe(7)
-      expect(reflowCounts.scopeWrappers).toBe(1)
-      expect(reflowCounts.cornerMarks).toBe(1)
+      expect(reflowCounts.totalGuides).toBe(7 + gridRenderLimits.GR6)
+      expect(reflowCounts.scopeWrappers).toBe(gridRenderLimits.GR4)
+      expect(reflowCounts.cornerMarks).toBe(
+        cornerMarkLimits.CM1 + cornerMarkLimits.CM3,
+      )
       expect(reflowCounts.extraSquareOrEdgeNodes).toBe(0)
 
       // +1 negative control on row evaluation reuse
       rowEvalSpy.mockClear()
       gridGeometry.estimateGridRowCeiling(2, undefined, [])
-      expect(rowEvalSpy).toHaveBeenCalledTimes(1)
+      expect(rowEvalSpy).toHaveBeenCalledTimes(gridRenderLimits.GR1)
 
       const threeHostsHtml = renderToStaticMarkup(
         <>
@@ -703,8 +717,12 @@ describe("Grid responsive breakpoints, Resolution Cascade, and type contracts", 
         </>,
       )
       const threeCounts = countResponsiveMarkup(threeHostsHtml, 3, 5)
-      expect(threeCounts.scopeWrappers).toBe(1)
-      expect(threeCounts.cornerMarks).toBe(1)
+      expect(threeCounts.scopeWrappers).toBe(
+        gridRenderLimits.GR3 + gridRenderLimits.GR4,
+      )
+      expect(threeCounts.cornerMarks).toBe(
+        cornerMarkLimits.CM1 + cornerMarkLimits.CM3,
+      )
       // 0 extra square DOM nodes across both forms (including empty 5x2 ::after)
       expect(threeCounts.extraSquareOrEdgeNodes).toBe(0)
 
@@ -714,7 +732,7 @@ describe("Grid responsive breakpoints, Resolution Cascade, and type contracts", 
         3,
         5,
       )
-      expect(plusOneScope.scopeWrappers).toBe(2)
+      expect(plusOneScope.scopeWrappers).toBe(gridRenderLimits.GR4 + 1)
 
       const plusOneGuide = countResponsiveMarkup(
         `${threeHostsHtml}<span data-slot="grid-guide" data-axis="vertical"></span>`,
@@ -728,7 +746,7 @@ describe("Grid responsive breakpoints, Resolution Cascade, and type contracts", 
         3,
         5,
       )
-      expect(plusOneCorner.cornerMarks).toBe(2)
+      expect(plusOneCorner.cornerMarks).toBe(cornerMarkLimits.CM1 + 1)
 
       const plusOneSquareNode = countResponsiveMarkup(
         `${threeHostsHtml}<span data-square-spacer=""></span>`,
@@ -768,9 +786,12 @@ export function createTrees(clientControl, controlUrl) {
 }`,
     )
     expect(server.bytes).toBeGreaterThan(0)
-    expect(server.refs).toBe(0)
+    expect(server.refs).toBe(cornerMarkLimits.CM5)
+    expect(server.refs === 0 ? 0 : server.bytes).toBeLessThanOrEqual(
+      cornerMarkLimits.CM6,
+    )
     expect(control.bytes).toBeGreaterThan(0)
-    expect(control.refs).toBeGreaterThanOrEqual(1)
+    expect(control.refs).toBeGreaterThanOrEqual(cornerMarkLimits.CM5 + 1)
 
     const bundle = await bundleFixture(`
       import { Grid, GridCell } from "@/components/ui/shadcn-extended/grid"
@@ -781,7 +802,7 @@ export function createTrees(clientControl, controlUrl) {
         bundle,
         /(?:responsive-engine|responsive-provider|media-query-store|use-responsive-surface)/,
       ),
-    ).toEqual([])
+    ).toHaveLength(gridRenderLimits.GR2)
     expect(bundle.code).not.toContain("matchMedia")
     expect(bundle.code).not.toContain("ResizeObserver")
   })

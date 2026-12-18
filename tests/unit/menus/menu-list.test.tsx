@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 import fs from "node:fs"
 import path from "node:path"
-import { act } from "react"
+import {
+  act,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  type ReactElement,
+} from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
@@ -26,7 +32,10 @@ import {
   MenuSubContent,
   MenuSubTrigger,
   useMenuListContext,
+  useMenuListSession,
+  type MenuListSubMode,
 } from "@/components/ui/shadcn-extended/menu-list"
+import { RetainedBranch } from "@/lib/react-utils"
 import { MenuListDemo } from "../../../registry/shadcn/examples/menus/menu-list-demo"
 
 const MANIFEST_PATH = path.resolve(
@@ -320,5 +329,210 @@ describe("menu-list unit contracts", () => {
     })
     expect(imeEvent.defaultPrevented).toBe(false)
     expect(document.activeElement).toBe(first)
+  })
+
+  it("delivers live subMode and onClose updates to a retained MenuList across RetainedBranch", () => {
+    const root = createTestRoot()
+    const firstClose = vi.fn()
+    const nextClose = vi.fn()
+
+    function RetainedMenuHarness({
+      subMode,
+      onClose,
+      retained,
+    }: {
+      readonly subMode: MenuListSubMode
+      readonly onClose: () => void
+      readonly retained: boolean
+    }) {
+      const overlay = useMemo(
+        () => ({
+          open: true,
+          session: { id: 1, phase: "live" as const },
+          close: onClose,
+          root: { onOpenChangeComplete: () => {} },
+          content: { ref: () => {} },
+          hoverCardContent: { ref: () => {} },
+          contentRef: { current: null },
+        }),
+        [onClose],
+      )
+      const menu = useMenuListSession(
+        overlay,
+        <>
+          <ContextProbe />
+          <MenuItem>Rename</MenuItem>
+          <MenuSub id="share" label="Share">
+            <MenuSubTrigger>Share</MenuSubTrigger>
+            <MenuSubContent>
+              <MenuItem>Copy link</MenuItem>
+            </MenuSubContent>
+          </MenuSub>
+        </>,
+        subMode,
+      )
+      const liveElement = <MenuList {...menu.list} />
+      const [held, setHeld] = useState<{
+        readonly subMode: MenuListSubMode
+        readonly element: ReactElement
+      }>(() => ({ subMode, element: liveElement }))
+      if (!retained && held.subMode !== subMode) {
+        setHeld({ subMode, element: liveElement })
+      }
+      return (
+        <RetainedBranch value={retained}>
+          {retained ? held.element : liveElement}
+        </RetainedBranch>
+      )
+    }
+
+    root.render(
+      <RetainedMenuHarness
+        subMode="drilldown"
+        onClose={firstClose}
+        retained={false}
+      />,
+    )
+    expect(
+      root.container.querySelector("[data-has-context]")?.textContent,
+    ).toBe("drilldown")
+
+    // Freeze the MenuList element under RetainedBranch and update both subMode and onClose
+    root.render(
+      <RetainedMenuHarness
+        subMode="nested-drawer"
+        onClose={nextClose}
+        retained
+      />,
+    )
+    expect(
+      root.container.querySelector("[data-has-context]")?.textContent,
+    ).toBe("nested-drawer")
+    expect(
+      root.container.querySelector('[data-slot="menu-sub-trigger"]'),
+    ).not.toBeNull()
+
+    const rename = Array.from(
+      root.container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
+    ).find((el) => el.textContent?.trim() === "Rename")
+    expect(rename).toBeDefined()
+    act(() => {
+      rename!.click()
+    })
+    expect(nextClose).toHaveBeenCalledTimes(1)
+    expect(firstClose).not.toHaveBeenCalled()
+  })
+
+  it("preserves useMenuListSession submenu path across Surface Swaps and resets cleanly on ended or mid-exit reopen", () => {
+    const root = createTestRoot()
+    let latestMenu!: ReturnType<typeof useMenuListSession>
+
+    function SessionLifecycleHarness({
+      open,
+      session,
+      controlledSubOpen,
+    }: {
+      readonly open: boolean
+      readonly session: {
+        readonly id: number
+        readonly phase: "ended" | "live" | "withdrawing"
+      }
+      readonly controlledSubOpen?: boolean
+    }) {
+      const overlay = useMemo(
+        () => ({
+          open,
+          session,
+          close: () => {},
+          root: { onOpenChangeComplete: () => {} },
+          content: { ref: () => {} },
+          hoverCardContent: { ref: () => {} },
+          contentRef: { current: null },
+        }),
+        [open, session],
+      )
+      const menu = useMenuListSession(
+        overlay,
+        <>
+          <MenuItem>Rename</MenuItem>
+          <MenuSub id="share" label="Share" open={controlledSubOpen}>
+            <MenuSubTrigger>Share</MenuSubTrigger>
+            <MenuSubContent>
+              <MenuItem>Copy link</MenuItem>
+            </MenuSubContent>
+          </MenuSub>
+        </>,
+        "drilldown",
+      )
+      useLayoutEffect(() => {
+        latestMenu = menu
+      })
+      return <MenuList {...menu.list} />
+    }
+
+    // Start open in session 1 and drill into "share"
+    root.render(
+      <SessionLifecycleHarness open session={{ id: 1, phase: "live" }} />,
+    )
+    act(() => {
+      latestMenu.list.drilldown.push("share")
+    })
+    expect(latestMenu.list.drilldown.currentView).toBe("share")
+    expect(root.container.textContent).toContain("Copy link")
+
+    // Surface Swap (withdrawing -> live, same session id=1) preserves submenu path
+    root.render(
+      <SessionLifecycleHarness
+        open
+        session={{ id: 1, phase: "withdrawing" }}
+      />,
+    )
+    expect(latestMenu.list.drilldown.currentView).toBe("share")
+    root.render(
+      <SessionLifecycleHarness open session={{ id: 1, phase: "live" }} />,
+    )
+    expect(latestMenu.list.drilldown.currentView).toBe("share")
+
+    // Exiting (open: false, phase: "live") keeps submenu path intact during exit animation
+    root.render(
+      <SessionLifecycleHarness
+        open={false}
+        session={{ id: 1, phase: "live" }}
+      />,
+    )
+    expect(latestMenu.list.drilldown.currentView).toBe("share")
+
+    // Mid-exit reopen (id advances 1 -> 2 without passing through ended) resets to root with idle direction
+    root.render(
+      <SessionLifecycleHarness open session={{ id: 2, phase: "live" }} />,
+    )
+    expect(latestMenu.list.drilldown.canGoBack).toBe(false)
+    expect(latestMenu.list.drilldown.direction).toBe("idle")
+    expect(root.container.textContent).toContain("Rename")
+    expect(root.container.textContent).not.toContain("Copy link")
+
+    // Push again in session 2, then end session 2 -> resets to root
+    act(() => {
+      latestMenu.list.drilldown.push("share")
+    })
+    expect(latestMenu.list.drilldown.currentView).toBe("share")
+    root.render(
+      <SessionLifecycleHarness
+        open={false}
+        session={{ id: 2, phase: "ended" }}
+      />,
+    )
+    expect(latestMenu.list.drilldown.canGoBack).toBe(false)
+
+    // Opening session 3 directly onto a controlled MenuSub open={true} pushes "share" immediately
+    root.render(
+      <SessionLifecycleHarness
+        open
+        session={{ id: 3, phase: "live" }}
+        controlledSubOpen
+      />,
+    )
+    expect(latestMenu.list.drilldown.currentView).toBe("share")
+    expect(root.container.textContent).toContain("Copy link")
   })
 })

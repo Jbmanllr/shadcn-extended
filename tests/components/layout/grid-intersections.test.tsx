@@ -25,6 +25,7 @@ import gridIntersectionsManifest from "../../../registry/shadcn/ui/layout/grid-i
 import gridManifest from "../../../registry/shadcn/ui/layout/grid/grid.manifest.json"
 import patternsManifest from "../../../registry/shadcn/styles/patterns.manifest.json"
 import { serializeManifestCssTree } from "../../../scripts/lib/css-syntax.mjs"
+import { gridIntersectionLimits } from "../../../scripts/quality/limits"
 import { runAxe } from "../../setup/axe"
 import {
   expectFocusRingUnclipped,
@@ -1308,7 +1309,9 @@ describe("GridIntersections browser runtime", () => {
         checkGridIntersections("BudgetGrid", "negative-cell-observer", {
           cellOwnedObservers: leakedSnap.cellOwnedObservers,
         }),
-      ).toThrow(/GI2 cellOwnedObservers measured 1, permitted 0/)
+      ).toThrow(
+        `GI2 cellOwnedObservers measured 1, permitted ${gridIntersectionLimits.GI2}`,
+      )
       rogueRo.disconnect()
 
       tracker.reset()
@@ -1318,7 +1321,9 @@ describe("GridIntersections browser runtime", () => {
         checkGridIntersections("BudgetGrid", "negative-single-cell-read", {
           affectedCellReads: singleReadSnap.maxAffectedCellReads,
         }),
-      ).toThrow(/GI6 affectedCellReads measured 1, permitted 0/)
+      ).toThrow(
+        `GI6 affectedCellReads measured 1, permitted ${gridIntersectionLimits.GI6}`,
+      )
 
       cell0.getBoundingClientRect()
       const doubleReadSnap = tracker.snapshot(grid, new Set([cell0]))
@@ -1326,7 +1331,9 @@ describe("GridIntersections browser runtime", () => {
         checkGridIntersections("BudgetGrid", "negative-double-cell-read", {
           affectedCellReads: doubleReadSnap.maxAffectedCellReads,
         }),
-      ).toThrow(/GI6 affectedCellReads measured 2, permitted 0/)
+      ).toThrow(
+        `GI6 affectedCellReads measured 2, permitted ${gridIntersectionLimits.GI6}`,
+      )
 
       await view.unmount()
     } finally {

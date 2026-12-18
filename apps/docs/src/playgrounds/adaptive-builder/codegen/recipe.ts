@@ -11,7 +11,6 @@ import {
   BUILDER_CONTENT_BY_ID,
   SECONDARY_MENUS,
   isLayoutContainer,
-  isPanel,
   type EffectiveBuilderPair,
   type EffectiveSurfaceSettings,
   type PersistentTriggerHostKind,
@@ -22,6 +21,16 @@ import {
   type StudioPairPlan,
 } from "../adaptive-builder-model"
 import { temporalAttributes } from "../adaptive-builder-temporal"
+import {
+  FRAMEWORK_PICKER_SPEC,
+  PROJECT_FORM_SPEC,
+} from "../definitions/payload-specs"
+import {
+  getOverlayContentClassName,
+  getOverlayFooterClassName,
+  getOverlayScrollBodyClassName,
+  SURFACE_SHELL,
+} from "../definitions/surface-shells"
 import { generateOverflowRecipe } from "../menus-nav/overflow/codegen"
 import {
   describeOverlay,
@@ -250,6 +259,8 @@ const SHELL_PKG: Readonly<
   popover: ["popover", "Popover"],
 })
 
+const POPOVER_FOOTER_OPEN_TAG = `<div className="${SURFACE_SHELL.popover.footerClassName}">`
+
 function buildOverlayFooter(
   plan: StudioPairPlan,
   cid: Exclude<GenericOverlayId, "hover-card">,
@@ -262,12 +273,15 @@ function buildOverlayFooter(
   const [pkg, P] = SHELL_PKG[cid]
   const isPop = cid === "popover"
   // Keep the focused field in view when a short Drawer has two actions.
-  const footerClass =
-    P === "Drawer" && footer.kind === "save"
-      ? ' className="shrink-0 *:min-h-11 [@media(max-height:24rem)]:flex-row [@media(max-height:24rem)]:flex-wrap [@media(max-height:24rem)]:*:flex-auto"'
-      : isPanel(pair.container)
-        ? ' className="shrink-0 *:min-h-11"'
-        : ""
+  const resolvedFooterClass = getOverlayFooterClassName(
+    cid,
+    footer.kind === "save",
+  )
+  const footerClass = resolvedFooterClass
+    ? ` className="${resolvedFooterClass}"`
+    : ""
+  const openTag = isPop ? POPOVER_FOOTER_OPEN_TAG : `<${P}Footer${footerClass}>`
+  const closeTag = isPop ? "</div>" : `</${P}Footer>`
 
   if (footer.kind === "native-range") {
     if (isPop) {
@@ -286,10 +300,6 @@ function buildOverlayFooter(
         ? ctx.props.visibility(pair, "showFooterClose")
         : false
     const size = isPop ? ' size="sm"' : ""
-    const openTag = isPop
-      ? '<div className="mt-2 flex justify-end gap-2 border-t pt-2">'
-      : `<${P}Footer${footerClass}>`
-    const closeTag = isPop ? "</div>" : `</${P}Footer>`
     if (!isPop) uiP(ctx, pkg, P, "Footer")
 
     if (footer.dynamicStaged && !close) {
@@ -328,7 +338,7 @@ function buildOverlayFooter(
   const size = isPop ? ' size="sm"' : ""
   const primary =
     footer.kind === "save"
-      ? `<Button data-adaptive-focus="save" type="submit" form={formId}${size}>Save changes</Button>`
+      ? `<Button data-adaptive-focus="save" type="submit" form={formId}${size}>${PROJECT_FORM_SPEC.saveLabel}</Button>`
       : footer.kind === "confirm"
         ? `<Button data-adaptive-focus="delete" variant="destructive" onClick={confirmDelete}${size}>Delete</Button>`
         : null
@@ -345,13 +355,7 @@ function buildOverlayFooter(
     items.push(primary ? whenVisible(wantsClose, close) : close)
   }
   if (primary) items.push(primary)
-  const el = [
-    isPop
-      ? '<div className="mt-2 flex justify-end gap-2 border-t pt-2">'
-      : `<${P}Footer${footerClass}>`,
-    ...indent(items, "  "),
-    isPop ? "</div>" : `</${P}Footer>`,
-  ]
+  const el = [openTag, ...indent(items, "  "), closeTag]
   return !primary && typeof wantsClose === "string"
     ? [`{${wantsClose} && (`, ...indent(el, "  "), ")}"]
     : el
@@ -472,24 +476,13 @@ function renderOverlayShellLines(
         : cid === "popover"
           ? ctx.props.popup(pair)
           : closeButton
-    const sizing = calendarPopup
-      ? ' className="max-h-[var(--available-height)] w-auto"'
-      : isDrawer
-        ? ' className="data-[swipe-axis=y]:max-h-[calc(100dvh-1rem)]"'
-        : cid === "sheet"
-          ? ' className="max-h-dvh"'
-          : cid === "dialog"
-            ? ' className="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto]"'
-            : ""
-    const pad =
-      cid === "dialog"
-        ? "-m-1 min-w-0 p-1"
-        : cid === "sheet"
-          ? "px-4 py-1"
-          : "px-4 pt-2 pb-4"
+    const resolvedSizing = getOverlayContentClassName(cid, calendarPopup)
+    const sizing = resolvedSizing ? ` className="${resolvedSizing}"` : ""
+    const scrollSurface =
+      cid === "dialog" ? "dialog" : cid === "sheet" ? "sheet" : "drawer"
     const body = isKb
       ? [
-          '    <DrawerKeyboardShellBody className="flex flex-col scroll-py-4">',
+          `    <DrawerKeyboardShellBody className="${SURFACE_SHELL.drawer.keyboardBodyClassName}">`,
           ...indent(
             desc.bodyLines.length > 0
               ? desc.bodyLines
@@ -504,14 +497,14 @@ function renderOverlayShellLines(
         ? []
         : calendarPopup
           ? [
-              '    <div className="overflow-auto" data-adaptive-scroll="calendar">',
+              `    <div className="${SURFACE_SHELL.popover.calendarBodyClassName}" data-adaptive-scroll="${SURFACE_SHELL.popover.calendarScrollAttr}">`,
               ...indent(desc.bodyLines, "      "),
               "    </div>",
             ]
           : cid === "popover"
             ? indent(desc.bodyLines, "    ")
             : [
-                `    <div className="flex min-h-0 flex-col scroll-py-4 overflow-y-auto overscroll-contain ${pad}">`,
+                `    <div className="${getOverlayScrollBodyClassName(scrollSurface)}">`,
                 ...indent(desc.bodyLines, "      "),
                 "    </div>",
               ]
@@ -531,7 +524,7 @@ function renderOverlayShellLines(
             "    " +
               whenVisible(
                 cornerClose,
-                '<DrawerClose render={<Button variant="ghost" size="icon-sm" className="absolute top-3 right-3" />}><XIcon /><span className="sr-only">Close</span></DrawerClose>',
+                `<DrawerClose render={<Button variant="ghost" size="icon-sm" className="${SURFACE_SHELL.drawer.cornerCloseClassName}" />}><XIcon aria-hidden="true" /><span className="sr-only">Close</span></DrawerClose>`,
               ),
           ]
         : []),
@@ -601,12 +594,12 @@ function renderAlertLines(
   )
   return splitBlock(`<${P}${rootS}${edge}>
   <${P}Trigger${trigS} render={<Button variant="destructive" />}>${triggerLabel}</${P}Trigger>
-  <${P}Content${contS}${edge}>
-    <${P}Header${isDrawer ? ' className="mb-4"' : ""}>
+  <${P}Content${contS}${edge}${isDrawer ? ` className="${SURFACE_SHELL.alertDrawer.contentClassName}"` : ""}>
+    <${P}Header${isDrawer ? ` className="${SURFACE_SHELL.alertDrawer.headerClassName}"` : ""}>
       <${P}Title>${title}</${P}Title>
       <${P}Description>${description}</${P}Description>
     </${P}Header>
-    <${P}Footer${isDrawer ? ' className="*:min-h-11"' : ""}>
+    <${P}Footer${isDrawer ? ` className="${SURFACE_SHELL.alertDrawer.footerClassName}"` : ""}>
       <${P}Cancel data-adaptive-focus="cancel">Cancel</${P}Cancel>
       <${P}Action data-adaptive-focus="delete" variant="destructive" onClick={confirmDelete}>Delete</${P}Action>
     </${P}Footer>
@@ -665,7 +658,7 @@ function renderPairLines(plan: StudioPairPlan, ctx: CodegenContext): string[] {
       ui(ctx, "button", "Button")
       return splitBlock(`<DropdownMenu${rootS}${modal}>
   <DropdownMenuTrigger${trigS} render={<Button variant="outline" />}>Document actions</DropdownMenuTrigger>
-  <DropdownMenuContent${ctx.syncOverlay ? " {...menu.nativeContent}" : ""} align="start" className="w-56">{${ctx.syncOverlay ? "menu.nativeItems" : "menuItems"}}</DropdownMenuContent>
+  <DropdownMenuContent${ctx.syncOverlay ? " {...menu.nativeContent}" : ""} align="start" className="${SURFACE_SHELL.menu.contentWidthClassName}">{${ctx.syncOverlay ? "menu.nativeItems" : "menuItems"}}</DropdownMenuContent>
 </DropdownMenu>`)
     }
 
@@ -676,7 +669,7 @@ function renderPairLines(plan: StudioPairPlan, ctx: CodegenContext): string[] {
   <ContextMenuTrigger>
     <div className="flex h-28 w-64 items-center justify-center rounded-lg border border-dashed text-sm text-muted-foreground">Right-click here</div>
   </ContextMenuTrigger>
-  <ContextMenuContent className="w-56">{menuItems}</ContextMenuContent>
+  <ContextMenuContent className="${SURFACE_SHELL.menu.contentWidthClassName}">{menuItems}</ContextMenuContent>
 </ContextMenu>`)
 
     case "menubar":
@@ -684,7 +677,7 @@ function renderPairLines(plan: StudioPairPlan, ctx: CodegenContext): string[] {
       ctx.helpers.add("menu-items")
       uiP(ctx, "menubar", "Menubar", ". Content Menu Trigger")
       return splitBlock(`<Menubar>
-  <MenubarMenu><MenubarTrigger>File</MenubarTrigger><MenubarContent>{menuItems}</MenubarContent></MenubarMenu>
+  <MenubarMenu><MenubarTrigger>${SURFACE_SHELL.menu.menubarPrimaryLabel}</MenubarTrigger><MenubarContent>{menuItems}</MenubarContent></MenubarMenu>
 ${SECONDARY_MENUS.map(({ id, label }) => `  <MenubarMenu><MenubarTrigger>${label}</MenubarTrigger><MenubarContent>{${id}Items}</MenubarContent></MenubarMenu>`).join("\n")}
 </Menubar>`)
 
@@ -693,11 +686,11 @@ ${SECONDARY_MENUS.map(({ id, label }) => `  <MenubarMenu><MenubarTrigger>${label
       uiP(ctx, "navigation-menu", "NavigationMenu", ". List")
       if (ctx.syncOverlay)
         return splitBlock(`nav.native && (
-  <NavigationMenu {...nav.native} aria-label="Workspace navigation">
+  <NavigationMenu {...nav.native} aria-label="${SURFACE_SHELL.menu.navigationAriaLabel}">
     <NavigationMenuList>{nav.nativeItems}</NavigationMenuList>
   </NavigationMenu>
 )`)
-      return splitBlock(`<NavigationMenu aria-label="Workspace navigation">
+      return splitBlock(`<NavigationMenu aria-label="${SURFACE_SHELL.menu.navigationAriaLabel}">
   <NavigationMenuList>{navItems}</NavigationMenuList>
 </NavigationMenu>`)
 
@@ -803,7 +796,7 @@ function renderPersistentHostReturnLines(
       (branch) =>
         branch.plan?.pair.container.id === "menubar"
           ? [
-              '<MenubarContent {...menu.nativeContent} className="w-56">{menu.nativeItems}</MenubarContent>',
+              `<MenubarContent {...menu.nativeContent} className="${SURFACE_SHELL.menu.contentWidthClassName}">{menu.nativeItems}</MenubarContent>`,
             ]
           : ["null"],
       "          ",
@@ -852,7 +845,7 @@ function renderPersistentHostReturnLines(
       "    <>",
       "      {host.visible && <Menubar>",
       '        <MenubarMenu {...overlay.getNativeRootProps({ slotId: "file", active })}>',
-      "          <MenubarTrigger>File</MenubarTrigger>",
+      `          <MenubarTrigger>${SURFACE_SHELL.menu.menubarPrimaryLabel}</MenubarTrigger>`,
       ...fileContentAdaptive,
       "        </MenubarMenu>",
       ...secondaryMenus,
@@ -870,7 +863,7 @@ function renderPersistentHostReturnLines(
       (branch) =>
         branch.plan?.pair.container.id === "context-menu"
           ? [
-              '<ContextMenuContent {...menu.nativeContent} className="w-56">{menu.nativeItems}</ContextMenuContent>',
+              `<ContextMenuContent {...menu.nativeContent} className="${SURFACE_SHELL.menu.contentWidthClassName}">{menu.nativeItems}</ContextMenuContent>`,
             ]
           : ["null"],
       "        ",
@@ -885,7 +878,7 @@ function renderPersistentHostReturnLines(
       "    <>",
       "      {host.visible && <ContextMenu {...overlay.getNativeRootProps({ active })}>",
       "        <ContextMenuTrigger>",
-      '          <div className="flex h-28 w-64 items-center justify-center rounded-lg border border-dashed text-sm text-muted-foreground">Right-click or long-press here</div>',
+      `          <div className="flex h-28 w-64 items-center justify-center rounded-lg border border-dashed text-sm text-muted-foreground">${SURFACE_SHELL.menu.contextTriggerPrompt}</div>`,
       "        </ContextMenuTrigger>",
       ...nativeAdaptive,
       "      </ContextMenu>}",
@@ -932,7 +925,7 @@ function renderPersistentHostReturnLines(
   return [
     "    <>",
     `      {host.visible && <Select {...overlay.getNativeRootProps(${rootOptions})} items={Object.fromEntries(FRAMEWORK_OPTIONS.map((o) => [o, o]))} value={${value} ?? FRAMEWORK_OPTIONS[0]} onValueChange={(next) => { if (typeof next === "string") ${change}(next) }}>`,
-    '        <SelectTrigger aria-label="Target framework" className="w-56"><SelectValue placeholder="Choose framework" /></SelectTrigger>',
+    `        <SelectTrigger aria-label="${FRAMEWORK_PICKER_SPEC.ariaLabel}" className="w-56"><SelectValue placeholder="${FRAMEWORK_PICKER_SPEC.selectPlaceholder}" /></SelectTrigger>`,
     ...nativeAdaptive,
     "      </Select>}",
     ...adaptedOverlay,

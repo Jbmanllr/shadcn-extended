@@ -35,52 +35,97 @@ function copyViaSelection(text: string): boolean {
   }
 }
 
+function settleCopyOutcome(
+  prevAttempt: number,
+  didCopy: boolean,
+  value: string,
+): {
+  readonly status: "copied" | "failed"
+  readonly value: string
+  readonly attempt: number
+} {
+  return {
+    status: didCopy ? "copied" : "failed",
+    value,
+    attempt: prevAttempt + 1,
+  }
+}
+
 export interface UseCopyFeedbackResult {
   readonly copied: boolean
   readonly copiedValue: string | null
+  readonly failedValue: string | null
+  readonly attempt: number
   readonly copy: (text: string, feedbackValue?: string) => Promise<boolean>
 }
 
 export function useCopyFeedback(timeoutMs = 1800): UseCopyFeedbackResult {
-  const [copiedValue, setCopiedValue] = useState<string | null>(null)
+  const [outcome, setOutcome] = useState<
+    | { readonly status: "idle"; readonly attempt: number }
+    | {
+        readonly status: "copied" | "failed"
+        readonly value: string
+        readonly attempt: number
+      }
+  >({ status: "idle", attempt: 0 })
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const latestRequestIdRef = useRef(0)
   const mountedRef = useRef(true)
+
+  const clearExpiryTimer = useCallback(() => {
+    if (timerRef.current !== null) {
+      clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
+  }, [])
 
   useEffect(() => {
     mountedRef.current = true
     return () => {
       mountedRef.current = false
-      if (timerRef.current !== null) {
-        clearTimeout(timerRef.current)
-        timerRef.current = null
-      }
+      clearExpiryTimer()
     }
-  }, [])
+  }, [clearExpiryTimer])
 
   const copy = useCallback(
     async (text: string, feedbackValue: string = text): Promise<boolean> => {
+      latestRequestIdRef.current += 1
+      const requestId = latestRequestIdRef.current
       const didCopy = await copyTextToClipboard(text)
-      if (!didCopy || !mountedRef.current) {
+      if (!mountedRef.current || requestId !== latestRequestIdRef.current) {
         return didCopy
       }
-      setCopiedValue(feedbackValue)
-      if (timerRef.current !== null) {
-        clearTimeout(timerRef.current)
+
+      clearExpiryTimer()
+
+      setOutcome((prev) =>
+        settleCopyOutcome(prev.attempt, didCopy, feedbackValue),
+      )
+
+      if (!didCopy) {
+        return false
       }
+
       timerRef.current = setTimeout(() => {
         timerRef.current = null
-        if (mountedRef.current) {
-          setCopiedValue(null)
+        if (mountedRef.current && latestRequestIdRef.current === requestId) {
+          setOutcome((prev) =>
+            prev.status === "copied"
+              ? { status: "idle", attempt: prev.attempt }
+              : prev,
+          )
         }
       }, timeoutMs)
       return true
     },
-    [timeoutMs],
+    [clearExpiryTimer, timeoutMs],
   )
 
   return {
-    copied: copiedValue !== null,
-    copiedValue,
+    copied: outcome.status === "copied",
+    copiedValue: outcome.status === "copied" ? outcome.value : null,
+    failedValue: outcome.status === "failed" ? outcome.value : null,
+    attempt: outcome.attempt,
     copy,
   }
 }

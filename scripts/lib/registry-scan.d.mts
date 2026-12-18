@@ -20,6 +20,11 @@ export declare const ROOT_REGISTRY_PATH: string
 export declare const SHADCN_REGISTRY_SCHEMA: string
 export declare const ALLOWED_REACT_PACKAGES: readonly string[]
 export declare const INTERNAL_UI_ITEMS: ReadonlySet<string>
+export declare const EXTENDED_UI_ALIAS_PREFIX: string
+export declare const VALID_MANIFEST_ITEM_TYPES: ReadonlySet<string>
+export declare const REGISTRY_TIER_ORDER: readonly [1, 2, 3]
+export declare const VALID_REGISTRY_TIERS: ReadonlySet<number>
+export declare const DEFAULT_REGISTRY_TIER: 1
 export declare const VALID_SHADCN_TARGET_ALIASES: ReadonlySet<string>
 export declare const BARREL_FILENAMES: ReadonlySet<string>
 export declare const SOURCE_EXTENSIONS_RE: RegExp
@@ -72,6 +77,85 @@ export declare function registryUiEntryName(itemName: string): string
 export declare function registryPathToConsumerAlias(
   fileRelPath: string,
 ): string | null
+export declare function registryFileToDestination(file: {
+  readonly path?: string | undefined
+  readonly target?: string | undefined
+}): string | null
+
+export type RegistryItemKind =
+  "public-ui" | "internal-ui" | "hook" | "style" | "lib" | "demo"
+
+export type RegistryTier = 1 | 2 | 3
+
+export interface RegistryItemKindClassification {
+  readonly kind: RegistryItemKind | null
+  readonly error: string | null
+}
+
+export declare function classifyRegistryItemKind(
+  item: RegistryItemLike,
+): RegistryItemKindClassification
+
+export interface RegistryFileOwnership {
+  readonly owner: string
+  readonly sourcePath: string
+  readonly alias: string | null
+  readonly destination: string | null
+  readonly layer: string | null
+  readonly type: string | null
+}
+
+export interface NonEntryUiAliasOwner {
+  readonly owner: string
+  readonly baseName: string
+  readonly sourcePath: string
+}
+
+export interface RegistryCatalogEntry<
+  T extends RegistryItemLike = RegistryItemLike,
+> {
+  readonly name: string
+  readonly type: string
+  readonly kind: RegistryItemKind | null
+  readonly tier: RegistryTier | null
+  readonly effectiveTier: RegistryTier
+  readonly isInternal: boolean
+  readonly entryFilePath: string | null
+  readonly entryFileError: string | null
+  readonly importPath: string | null
+  readonly layer: string | null
+  readonly files: readonly RegistryFileOwnership[]
+  readonly item: T
+}
+
+export interface RegistryCatalog<
+  T extends RegistryItemLike = RegistryItemLike,
+> {
+  readonly entries: readonly RegistryCatalogEntry<T>[]
+  readonly entriesByName: ReadonlyMap<string, RegistryCatalogEntry<T>>
+  readonly itemsByName: ReadonlyMap<string, T>
+  readonly byKind: Readonly<
+    Record<RegistryItemKind, readonly RegistryCatalogEntry<T>[]>
+  >
+  readonly aliasToOwner: ReadonlyMap<string, RegistryFileOwnership>
+  readonly destinationToOwner: ReadonlyMap<string, RegistryFileOwnership>
+  readonly ownerLayersByAlias: ReadonlyMap<string, ReadonlySet<string>>
+  readonly ownerLayerByItemName: ReadonlyMap<string, string>
+  readonly nonEntryUiAliases: ReadonlyMap<string, NonEntryUiAliasOwner>
+  readonly ownershipErrors: readonly string[]
+  readonly validationErrors: readonly string[]
+}
+
+export interface BuildRegistryCatalogOptions {
+  readonly manifestRelPathByName?: ReadonlyMap<string, string> | undefined
+}
+
+export declare function buildRegistryCatalog<
+  T extends RegistryItemLike = RegistryItemLike,
+>(
+  itemsOrMap: RegistryItemsInput<T> | null | undefined,
+  options?: BuildRegistryCatalogOptions,
+): RegistryCatalog<T>
 
 export declare function walkFiles(dir: string): string[]
 
@@ -102,6 +186,18 @@ export declare function collectModuleSpecifierSites(
 export declare function extractImportSpecifiers(
   sourceOrFile: string | ts.SourceFile,
   fileName?: string,
+): string[]
+
+export declare function expandExecutableGlobImports(
+  files: readonly string[],
+  importer: string,
+  args: readonly ts.Expression[],
+): string[]
+
+export declare function collectExecutableGlobImports(
+  sourceFile: ts.SourceFile,
+  importer: string,
+  files: readonly string[],
 ): string[]
 
 export interface RegistrySources {

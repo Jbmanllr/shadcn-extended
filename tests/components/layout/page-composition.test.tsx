@@ -15,6 +15,11 @@ import gridManifest from "../../../registry/shadcn/ui/layout/grid/grid.manifest.
 import patternsManifest from "../../../registry/shadcn/styles/patterns.manifest.json"
 import sectionManifest from "../../../registry/shadcn/ui/layout/section.manifest.json"
 import { serializeManifestCssTree } from "../../../scripts/lib/css-syntax.mjs"
+import {
+  cornerMarkLimits,
+  gridRenderLimits,
+  pageEdgeLimits,
+} from "../../../scripts/quality/limits"
 import { runAxe } from "../../setup/axe"
 import { nextFrames, resetEmulation } from "../../setup/browser-helpers"
 import { createLayoutRuntimeCounter } from "../../setup/layout-runtime-counter"
@@ -637,15 +642,28 @@ describe("Page composition and Cove browser runtime", () => {
       await userEvent.click(screen.getByTestId("resize-step"))
       await nextFrames(2)
 
-      expect(counter.snapshot()).toEqual({
-        geometryReads: 0,
-        observers: 0,
-        subscriptions: 0,
+      const runtimeCounts = counter.snapshot()
+      expect(runtimeCounts).toEqual({
+        geometryReads: pageEdgeLimits.PE3,
+        observers: pageEdgeLimits.PE3,
+        subscriptions: pageEdgeLimits.PE3,
+      })
+      expect(runtimeCounts).toEqual({
+        geometryReads: cornerMarkLimits.CM4,
+        observers: cornerMarkLimits.CM4,
+        subscriptions: cornerMarkLimits.CM4,
+      })
+      expect(runtimeCounts).toEqual({
+        geometryReads: gridRenderLimits.GR15,
+        observers: gridRenderLimits.GR15,
+        subscriptions: gridRenderLimits.GR15,
       })
 
       // Negative control
       screen.getByTestId("resize-step").element().getBoundingClientRect()
-      expect(counter.snapshot().geometryReads).toBeGreaterThanOrEqual(1)
+      expect(counter.snapshot().geometryReads).toBeGreaterThanOrEqual(
+        pageEdgeLimits.PE3 + 1,
+      )
 
       // Scripts-disabled Cove srcDoc parity & axe check
       const axeResults = await counter.whilePaused(() => runAxe(document.body))

@@ -1570,4 +1570,102 @@ describe("Navbar unified headless runtime (useBarRuntime via <NavbarProvider>)",
     expect(trigger.getAttribute("aria-controls")).toBe("custom-iso-bar")
     expect(close.getAttribute("aria-controls")).toBe("custom-iso-bar")
   })
+
+  it("flushes onOpenChangeComplete when a toggleable bar closes while already hidden by OSK and avoids premature flush on unrelated re-renders", async () => {
+    vi.useFakeTimers()
+    const { emitVisualViewportResize, restore } = installVisualViewport()
+
+    try {
+      const root = createTestRoot()
+      const handle = createNavbarHandle()
+      const completions: boolean[] = []
+
+      function OskCompletionHarness({
+        retractionLocked = false,
+      }: {
+        readonly retractionLocked?: boolean
+      }) {
+        return (
+          <div>
+            <input
+              type="text"
+              aria-label="External field"
+              data-testid="osk-external-input"
+            />
+            <NavbarProvider
+              edge="bottom"
+              behavior="toggleable"
+              keyboardBehavior="hide"
+              defaultOpen
+              retractionLocked={retractionLocked}
+              handle={handle}
+              onOpenChangeComplete={(settled) => {
+                completions.push(settled)
+              }}
+            >
+              <Navbar data-testid="osk-nav" aria-label="Bottom toggleable">
+                <NavbarContent data-testid="osk-content">Body</NavbarContent>
+              </Navbar>
+            </NavbarProvider>
+          </div>
+        )
+      }
+
+      root.render(<OskCompletionHarness />)
+      const externalInput = root.container.querySelector<HTMLInputElement>(
+        '[data-testid="osk-external-input"]',
+      )!
+      const nav = root.container.querySelector<HTMLElement>(
+        '[data-testid="osk-nav"]',
+      )!
+
+      // 1. Open OSK and focus external input -> bar is already hidden while open=true
+      emitVisualViewportResize(280)
+      act(() => {
+        externalInput.focus()
+      })
+      await flushMicrotasks()
+      act(() => {
+        vi.runAllTimers()
+      })
+      expect(nav.hasAttribute("data-hidden")).toBe(true)
+      expect(completions).toEqual([])
+
+      // 2. Closing while hidden stays true -> true flushes onOpenChangeComplete(false) cleanly
+      act(() => {
+        handle.close()
+      })
+      expect(completions).toEqual([false])
+
+      // 3. Reopening while still OSK-hidden (hidden stays true -> true) flushes onOpenChangeComplete(true)
+      act(() => {
+        handle.open()
+      })
+      expect(completions).toEqual([false, true])
+
+      // 4. Close OSK so bar becomes visible and settles, then initiate animated close and trigger unrelated
+      //    re-render before transition timers settle -> must NOT fire onOpenChangeComplete twice or prematurely.
+      emitVisualViewportResize(0)
+      await flushMicrotasks()
+      act(() => {
+        vi.runAllTimers()
+      })
+      expect(nav.hasAttribute("data-hidden")).toBe(false)
+
+      completions.length = 0
+      act(() => {
+        handle.close()
+      })
+      root.render(<OskCompletionHarness retractionLocked />)
+      expect(completions).toEqual([])
+
+      act(() => {
+        vi.runAllTimers()
+      })
+      expect(completions).toEqual([false])
+    } finally {
+      vi.useRealTimers()
+      restore()
+    }
+  })
 })

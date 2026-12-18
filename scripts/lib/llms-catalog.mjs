@@ -2,8 +2,9 @@ import fs from "node:fs"
 import path from "node:path"
 
 import {
+  buildRegistryCatalog,
   classifyRegistryDependency,
-  INTERNAL_UI_ITEMS,
+  REGISTRY_TIER_ORDER,
   ROOT_DIR,
 } from "./registry-scan.mjs"
 
@@ -12,7 +13,7 @@ const DEFAULT_REPO_BLOB_BASE_URL =
 
 const ROOT_LLMS_PATH = path.join(ROOT_DIR, "public", "llms.txt")
 
-const TIER_ORDER = [1, 2, 3]
+const TIER_ORDER = REGISTRY_TIER_ORDER
 
 function collectHostPrimitiveNames(items) {
   const names = new Set()
@@ -187,14 +188,13 @@ function classifyRegistryItems(items) {
     (item) =>
       item && typeof item.name === "string" && typeof item.type === "string",
   )
-  const sortedItems = [...validItems].sort((a, b) =>
-    a.name.localeCompare(b.name, "en"),
-  )
+  const catalog = buildRegistryCatalog(validItems)
+  if (catalog.validationErrors.length > 0) {
+    throw new Error(
+      `Invalid registry catalog for llms.txt:\n${catalog.validationErrors.join("\n")}`,
+    )
+  }
 
-  const publicUiItems = []
-  const publicHookItems = []
-  const styleItems = []
-  const demoItems = []
   const byTier = new Map(
     TIER_ORDER.map((tier) => [
       tier,
@@ -208,37 +208,27 @@ function classifyRegistryItems(items) {
     ]),
   )
 
-  for (const item of sortedItems) {
-    const tier = TIER_ORDER.includes(item?.meta?.tier) ? item.meta.tier : 3
-    const bucket = byTier.get(tier)
-
-    if (item.type === "registry:ui") {
-      if (INTERNAL_UI_ITEMS.has(item.name)) {
-        bucket.internalFoundation.push(item)
-      } else {
-        publicUiItems.push(item)
-        bucket.publicUi.push(item)
-      }
-    } else if (item.type === "registry:hook") {
-      publicHookItems.push(item)
-      bucket.publicHooks.push(item)
-    } else if (item.type === "registry:style") {
-      styleItems.push(item)
-      bucket.styles.push(item)
-    } else if (item.type === "registry:component") {
-      demoItems.push(item)
-      bucket.demos.push(item)
-    } else if (item.type === "registry:lib") {
-      bucket.internalFoundation.push(item)
+  for (const entry of catalog.entries) {
+    const bucket = byTier.get(entry.effectiveTier)
+    if (entry.kind === "public-ui") {
+      bucket.publicUi.push(entry.item)
+    } else if (entry.kind === "internal-ui" || entry.kind === "lib") {
+      bucket.internalFoundation.push(entry.item)
+    } else if (entry.kind === "hook") {
+      bucket.publicHooks.push(entry.item)
+    } else if (entry.kind === "style") {
+      bucket.styles.push(entry.item)
+    } else if (entry.kind === "demo") {
+      bucket.demos.push(entry.item)
     }
   }
 
   return {
-    totalCount: sortedItems.length,
-    publicUiCount: publicUiItems.length,
-    publicHookCount: publicHookItems.length,
-    styleCount: styleItems.length,
-    demoCount: demoItems.length,
+    totalCount: catalog.entries.length,
+    publicUiCount: catalog.byKind["public-ui"].length,
+    publicHookCount: catalog.byKind.hook.length,
+    styleCount: catalog.byKind.style.length,
+    demoCount: catalog.byKind.demo.length,
     byTier,
   }
 }

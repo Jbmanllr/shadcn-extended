@@ -3,6 +3,7 @@ import { expect, it } from "vitest"
 
 import { inspectDiff } from "../../../scripts/quality/floor"
 import {
+  adrCeilings,
   diffRegister,
   hasPromotedEnforcedRow,
   installedLayoutHosts,
@@ -12,7 +13,7 @@ import {
   registerPath,
   registerProblems,
 } from "../../../scripts/quality/register"
-import { overflowLimits } from "../../../scripts/quality/limits"
+import { enforcedLimits } from "../../../scripts/quality/limits"
 
 const read = (file: string) => readFileSync(file, "utf8")
 const register = read("docs/testing.md")
@@ -32,7 +33,7 @@ const allHosts = new Map([
 const source = {
   register,
   adr,
-  limits: overflowLimits,
+  limits: enforcedLimits,
   root: JSON.parse(read("package.json")).scripts,
   docs: JSON.parse(read("apps/docs/package.json")).scripts,
   hosts: allHosts,
@@ -70,7 +71,7 @@ it("checks actual commands, tiers and every shared path against its ADR", () => 
     }),
   ).not.toEqual([])
   expect(
-    registerProblems({ ...source, limits: { ...overflowLimits, OV3: 0 } }),
+    registerProblems({ ...source, limits: { ...enforcedLimits, OV3: 0 } }),
   ).not.toEqual([])
 })
 
@@ -607,4 +608,280 @@ it("inspects pure floor diffs in-process for suppressions, stubs, secrets, cover
   expect(registerDiffIssues).toContain(
     "docs/testing.md invalid exception expiry",
   )
+})
+
+it("rejects register-only tightening on CM9 and other non-OV counters when executable limits still enforce the old value", () => {
+  // Live CM9 desync: mutating only the CM9 register row from 256 B to 100 B
+  // (while keeping observed 93 B) must fail because limits.ts and unit tests
+  // still enforce 256 B.
+  const cm9TightenedOnly = register.replace(
+    /(\| CM9 ·[^|]+\| )ADR ceiling 256 B \(CornerMarks 93\)/,
+    "$1≤ 100 B (CornerMarks 93)",
+  )
+  expect(cm9TightenedOnly).not.toBe(register)
+  expect(
+    registerProblems({ ...source, register: cm9TightenedOnly }).some(
+      (problem) => problem.startsWith("CM9 "),
+    ),
+    "CM9 register-only tightening must be rejected",
+  ).toBe(true)
+
+  // Non-OV counters across CM, GR, GI, and CLI must also fail when tightened
+  // in docs/testing.md alone without updating the executable limit constant.
+  const registerOnlyMutations: readonly [string, string][] = [
+    [
+      "CM10",
+      register.replace(
+        /(\| CM10 ·[^|]+\| )ADR ceiling 96 B \(CornerMarks 81, Container 81, Grid 81\)/,
+        "$1≤ 84 B (CornerMarks 81, Container 81, Grid 81)",
+      ),
+    ],
+    [
+      "GR1",
+      register.replace(
+        /(\| GR1 ·[^|]+\| )ADR ceiling 1 \(Grid 1\)/,
+        "$1≤ 0 (Grid 0)",
+      ),
+    ],
+    [
+      "GI1",
+      register.replace(
+        /(\| GI1 ·[^|]+\| )ADR ceiling 1 \(GridIntersections 1\)/,
+        "$1≤ 0 (GridIntersections 0)",
+      ),
+    ],
+    ["CLI1", register.replace(/(\| CLI1 ·[^|]+\| )ADR ceiling 1/, "$1≤ 0")],
+    [
+      "PE1",
+      register.replace(
+        /(\| PE1 ·[^|]+\| )ADR ceiling 0 \(Section 0, Container 0, Grid 0\)/,
+        "$1ADR ceiling 1 (Section 1, Container 1, Grid 1)",
+      ),
+    ],
+  ]
+  for (const [id, mutated] of registerOnlyMutations) {
+    expect(mutated, `${id} fixture mutation must match`).not.toBe(register)
+    expect(
+      registerProblems({ ...source, register: mutated }).some((problem) =>
+        problem.startsWith(`${id} `),
+      ),
+      `${id} register-only mutation must be rejected`,
+    ).toBe(true)
+  }
+
+  // Limits-only tightening (without updating docs/testing.md) must also fail
+  for (const [id, nextLimit] of [
+    ["CM9", 100],
+    ["CM10", 84],
+    ["GR1", 0],
+    ["GI1", 0],
+    ["CLI1", 0],
+    ["OV1", 0],
+  ] as const) {
+    expect(
+      registerProblems({
+        ...source,
+        limits: { ...enforcedLimits, [id]: nextLimit },
+      }).some((problem) => problem.startsWith(`${id} `)),
+      `${id} limits-only tightening must be rejected`,
+    ).toBe(true)
+  }
+})
+
+it("supports synchronized ratcheting below protected ADR ceilings while rejecting ceiling breaches and invalid limits", () => {
+  // Protected ADR ceilings and enforced limits cover the exact same counter inventory
+  const enforcedById = new Map<string, number>(Object.entries(enforcedLimits))
+  expect([...enforcedById.keys()].sort()).toEqual(
+    Object.keys(adrCeilings).sort(),
+  )
+  for (const [id, ceiling] of Object.entries(adrCeilings)) {
+    const enforced = enforcedById.get(id)
+    expect(enforced, id).toBeGreaterThanOrEqual(0)
+    expect(enforced, id).toBeLessThanOrEqual(ceiling)
+  }
+
+  // Tightening BOTH the register row AND executable limit below the ADR ceiling
+  // with valid observed evidence passes cleanly across byte and discrete counters.
+  const validRatchets: readonly [string, number, string][] = [
+    [
+      "CM9",
+      100,
+      register.replace(
+        /(\| CM9 ·[^|]+\| )ADR ceiling 256 B \(CornerMarks 93\)/,
+        "$1≤ 100 B (CornerMarks 93)",
+      ),
+    ],
+    [
+      "CM10",
+      84,
+      register.replace(
+        /(\| CM10 ·[^|]+\| )ADR ceiling 96 B \(CornerMarks 81, Container 81, Grid 81\)/,
+        "$1≤ 84 B (CornerMarks 81, Container 81, Grid 81)",
+      ),
+    ],
+    [
+      "GR1",
+      0,
+      register.replace(
+        /(\| GR1 ·[^|]+\| )ADR ceiling 1 \(Grid 1\)/,
+        "$1≤ 0 (Grid 0)",
+      ),
+    ],
+    [
+      "GI1",
+      0,
+      register.replace(
+        /(\| GI1 ·[^|]+\| )ADR ceiling 1 \(GridIntersections 1\)/,
+        "$1≤ 0 (GridIntersections 0)",
+      ),
+    ],
+    ["CLI1", 0, register.replace(/(\| CLI1 ·[^|]+\| )ADR ceiling 1/, "$1≤ 0")],
+    [
+      "OV1",
+      0,
+      register.replace(
+        /(\| OV1 ·[^|]+\| )ADR ceiling 1, 0 remaining after teardown \(NavigationMenu 1, Breadcrumb 1\)/,
+        "$1≤ 0, 0 remaining after teardown (NavigationMenu 0, Breadcrumb 0)",
+      ),
+    ],
+  ]
+  for (const [id, nextLimit, mutatedRegister] of validRatchets) {
+    expect(mutatedRegister, `${id} ratchet fixture must match`).not.toBe(
+      register,
+    )
+    expect(
+      registerProblems({
+        ...source,
+        register: mutatedRegister,
+        limits: { ...enforcedLimits, [id]: nextLimit },
+      }),
+      `${id} synchronized ratchet to ${nextLimit}`,
+    ).toEqual([])
+  }
+
+  // Tightening both register and executable limit below observed evidence fails
+  const cm9BelowObserved = register.replace(
+    /(\| CM9 ·[^|]+\| )ADR ceiling 256 B \(CornerMarks 93\)/,
+    "$1≤ 90 B (CornerMarks 93)",
+  )
+  expect(
+    registerProblems({
+      ...source,
+      register: cm9BelowObserved,
+      limits: { ...enforcedLimits, CM9: 90 },
+    }).some((problem) => problem.startsWith("CM9 ")),
+  ).toBe(true)
+
+  const gr1StaleObserved = register.replace(
+    /(\| GR1 ·[^|]+\| )ADR ceiling 1 \(Grid 1\)/,
+    "$1≤ 0 (Grid 1)",
+  )
+  expect(
+    registerProblems({
+      ...source,
+      register: gr1StaleObserved,
+      limits: { ...enforcedLimits, GR1: 0 },
+    }).some((problem) => problem.startsWith("GR1 ")),
+  ).toBe(true)
+
+  // Raising an enforced limit above its protected ADR ceiling is always rejected,
+  // even when docs/testing.md is raised to match.
+  const ceilingBreaches: readonly [string, number, string][] = [
+    [
+      "OV1",
+      2,
+      register.replace(
+        /(\| OV1 ·[^|]+\| )ADR ceiling 1, 0 remaining after teardown \(NavigationMenu 1, Breadcrumb 1\)/,
+        "$1ADR ceiling 2, 0 remaining after teardown (NavigationMenu 2, Breadcrumb 2)",
+      ),
+    ],
+    [
+      "PE1",
+      1,
+      register.replace(
+        /(\| PE1 ·[^|]+\| )ADR ceiling 0 \(Section 0, Container 0, Grid 0\)/,
+        "$1ADR ceiling 1 (Section 1, Container 1, Grid 1)",
+      ),
+    ],
+    [
+      "CM8",
+      657,
+      register.replace(
+        /(\| CM8 ·[^|]+\| )≤ 656 B \(CornerMarks 656\)/,
+        "$1≤ 657 B (CornerMarks 657)",
+      ),
+    ],
+    [
+      "CM9",
+      257,
+      register.replace(
+        /(\| CM9 ·[^|]+\| )ADR ceiling 256 B \(CornerMarks 93\)/,
+        "$1ADR ceiling 257 B (CornerMarks 93)",
+      ),
+    ],
+    [
+      "GR1",
+      2,
+      register.replace(
+        /(\| GR1 ·[^|]+\| )ADR ceiling 1 \(Grid 1\)/,
+        "$1ADR ceiling 2 (Grid 2)",
+      ),
+    ],
+    [
+      "GI6",
+      1,
+      register.replace(
+        /(\| GI6 ·[^|]+\| )≤ 0 \(GridIntersections 0\)/,
+        "$1≤ 1 (GridIntersections 1)",
+      ),
+    ],
+    [
+      "CLI1",
+      2,
+      register.replace(/(\| CLI1 ·[^|]+\| )ADR ceiling 1/, "$1ADR ceiling 2"),
+    ],
+  ]
+  for (const [id, aboveCeiling, mutatedRegister] of ceilingBreaches) {
+    expect(mutatedRegister, `${id} breach fixture must match`).not.toBe(
+      register,
+    )
+    const issues = registerProblems({
+      ...source,
+      register: mutatedRegister,
+      limits: { ...enforcedLimits, [id]: aboveCeiling },
+    })
+    expect(
+      issues.some(
+        (problem) =>
+          problem.startsWith(`${id} `) && problem.includes("ADR ceiling"),
+      ),
+      `${id} above ceiling (${aboveCeiling}) must fail`,
+    ).toBe(true)
+  }
+
+  // Missing, negative, non-integer, and unknown limit keys are rejected
+  const { CM9: _droppedCm9, ...withoutCm9 } = enforcedLimits
+  expect(
+    registerProblems({ ...source, limits: withoutCm9 }).some((problem) =>
+      problem.startsWith("CM9 "),
+    ),
+  ).toBe(true)
+  expect(
+    registerProblems({
+      ...source,
+      limits: { ...enforcedLimits, CM9: -1 },
+    }).some((problem) => problem.startsWith("CM9 ")),
+  ).toBe(true)
+  expect(
+    registerProblems({
+      ...source,
+      limits: { ...enforcedLimits, CM9: 99.5 },
+    }).some((problem) => problem.startsWith("CM9 ")),
+  ).toBe(true)
+  expect(
+    registerProblems({
+      ...source,
+      limits: { ...enforcedLimits, XX1: 0 },
+    }).some((problem) => problem.startsWith("XX1 ")),
+  ).toBe(true)
 })

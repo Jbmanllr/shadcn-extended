@@ -17,6 +17,7 @@ import * as gridGeometry from "@/components/ui/shadcn-extended/grid-geometry"
 import { serializeManifestCssTree } from "../../../scripts/lib/css-syntax.mjs"
 import { inspectRegistrySourceFile } from "../../../scripts/lib/invariants/source-inspection.mjs"
 import { ROOT_DIR } from "../../../scripts/lib/registry-scan.mjs"
+import { gridRenderLimits } from "../../../scripts/quality/limits"
 import { checkCssMirrors } from "./css-mirrors"
 import { inspectGridMarkup } from "./grid-markup"
 
@@ -794,14 +795,14 @@ describe("Grid clipping & inset budgets (GR9, GR14, 20x10 census)", () => {
         </Grid>,
       )
       const omittedCensus = inspectClippingMarkup(omittedHtml)
-      expect(planSpy).toHaveBeenCalledTimes(0)
-      expect(partitionSpy).toHaveBeenCalledTimes(0)
-      expect(omittedCensus.scopeWrappers).toBe(0)
-      expect(omittedCensus.clippedWindows).toBe(0)
+      expect(planSpy).toHaveBeenCalledTimes(gridRenderLimits.GR9)
+      expect(partitionSpy).toHaveBeenCalledTimes(gridRenderLimits.GR9)
+      expect(omittedCensus.scopeWrappers).toBe(gridRenderLimits.GR5)
+      expect(omittedCensus.clippedWindows).toBe(gridRenderLimits.GR9)
       expect(omittedCensus.totalElements).toBe(7)
-      expect(omittedCensus.cutCellAnchors).toBe(0)
-      expect(omittedCensus.cutInlineStyles).toBe(0)
-      expect(omittedCensus.liveCutBindings).toBe(0)
+      expect(omittedCensus.cutCellAnchors).toBe(gridRenderLimits.GR9)
+      expect(omittedCensus.cutInlineStyles).toBe(gridRenderLimits.GR9)
+      expect(omittedCensus.liveCutBindings).toBe(gridRenderLimits.GR9)
 
       // 2. Permanently clamped 1-track span (colStart=2, colSpan=2 on columns=2 -> 1 col; plus 1x1 solid)
       partitionSpy.mockClear()
@@ -822,10 +823,10 @@ describe("Grid clipping & inset budgets (GR9, GR14, 20x10 census)", () => {
         </Grid>,
       )
       const clampedCensus = inspectClippingMarkup(clampedHtml)
-      expect(partitionSpy).toHaveBeenCalledTimes(0)
-      expect(clampedCensus.clippedWindows).toBe(0)
-      expect(clampedCensus.cutCellAnchors).toBe(0)
-      expect(clampedCensus.cutInlineStyles).toBe(0)
+      expect(partitionSpy).toHaveBeenCalledTimes(gridRenderLimits.GR9)
+      expect(clampedCensus.clippedWindows).toBe(gridRenderLimits.GR9)
+      expect(clampedCensus.cutCellAnchors).toBe(gridRenderLimits.GR9)
+      expect(clampedCensus.cutInlineStyles).toBe(gridRenderLimits.GR9)
 
       // 3. Inactive guide axis (guides="vertical" with solid="horizontal", and guides={false} with solid={true})
       partitionSpy.mockClear()
@@ -849,11 +850,19 @@ describe("Grid clipping & inset budgets (GR9, GR14, 20x10 census)", () => {
           </GridCell>
         </Grid>,
       )
-      expect(partitionSpy).toHaveBeenCalledTimes(0)
-      expect(inspectClippingMarkup(inactiveAxisHtml).cutCellAnchors).toBe(0)
-      expect(inspectClippingMarkup(inactiveAxisHtml).cutInlineStyles).toBe(0)
-      expect(inspectClippingMarkup(guidesOffHtml).cutCellAnchors).toBe(0)
-      expect(inspectClippingMarkup(guidesOffHtml).cutInlineStyles).toBe(0)
+      expect(partitionSpy).toHaveBeenCalledTimes(gridRenderLimits.GR9)
+      expect(inspectClippingMarkup(inactiveAxisHtml).cutCellAnchors).toBe(
+        gridRenderLimits.GR9,
+      )
+      expect(inspectClippingMarkup(inactiveAxisHtml).cutInlineStyles).toBe(
+        gridRenderLimits.GR9,
+      )
+      expect(inspectClippingMarkup(guidesOffHtml).cutCellAnchors).toBe(
+        gridRenderLimits.GR9,
+      )
+      expect(inspectClippingMarkup(guidesOffHtml).cutInlineStyles).toBe(
+        gridRenderLimits.GR9,
+      )
 
       const symHtml = renderToString(<Grid columns={3} rows={2} />)
       const asymHtml = renderToString(
@@ -870,8 +879,11 @@ describe("Grid clipping & inset budgets (GR9, GR14, 20x10 census)", () => {
           }
         />,
       )
-      expect(inspectClippingMarkup(asymHtml)).toEqual(
-        inspectClippingMarkup(symHtml),
+      const symCensus = inspectClippingMarkup(symHtml)
+      const asymCensus = inspectClippingMarkup(asymHtml)
+      expect(asymCensus).toEqual(symCensus)
+      expect(asymCensus.totalElements - symCensus.totalElements).toBe(
+        gridRenderLimits.GR14,
       )
 
       // +1 Negative control: adding one eligible cut triggers exact partitionAxisGuideIntervals work and is caught
@@ -890,14 +902,14 @@ describe("Grid clipping & inset budgets (GR9, GR14, 20x10 census)", () => {
           </GridCell>
         </Grid>,
       )
-      expect(planSpy).toHaveBeenCalledTimes(1)
-      expect(partitionSpy).toHaveBeenCalledTimes(1)
+      expect(planSpy).toHaveBeenCalledTimes(gridRenderLimits.GR9 + 1)
+      expect(partitionSpy).toHaveBeenCalledTimes(gridRenderLimits.GR9 + 1)
       expect(partitionSpy).toHaveBeenCalledWith(expect.anything(), 2, false)
       const positiveCensus = inspectClippingMarkup(positiveHtml)
-      expect(positiveCensus.scopeWrappers).toBe(0)
-      expect(positiveCensus.cutCellAnchors).toBe(1)
-      expect(positiveCensus.cutInlineStyles).toBe(1)
-      expect(positiveCensus.liveCutBindings).toBe(1)
+      expect(positiveCensus.scopeWrappers).toBe(gridRenderLimits.GR5)
+      expect(positiveCensus.cutCellAnchors).toBe(gridRenderLimits.GR9 + 1)
+      expect(positiveCensus.cutInlineStyles).toBe(gridRenderLimits.GR9 + 1)
+      expect(positiveCensus.liveCutBindings).toBe(gridRenderLimits.GR9 + 1)
     } finally {
       planSpy.mockRestore()
       partitionSpy.mockRestore()
@@ -963,7 +975,7 @@ describe("Grid clipping & inset budgets (GR9, GR14, 20x10 census)", () => {
     // 2, 10, 50, 100 cuts: each keeps 100 content cells, 0 scope wrappers, exact cutCellAnchors === cutCount, and strictly flat depth-1 windows
     for (const entry of results) {
       expect(entry.census.contentCells).toBe(100)
-      expect(entry.census.scopeWrappers).toBe(0)
+      expect(entry.census.scopeWrappers).toBe(gridRenderLimits.GR5)
       expect(entry.census.cutCellAnchors).toBe(entry.cutCount)
       expect(entry.census.cutInlineStyles).toBe(entry.cutCount)
       expect(entry.census.liveCutBindings).toBe(entry.cutCount)

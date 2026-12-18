@@ -40,20 +40,59 @@ import {
 } from "../../../../scripts/lib/verify-cli-smoke-sources.mjs"
 import {
   buildIsolatedCapabilityFixtures,
+  type FixtureConfig,
   validateInstalledConsumerCss,
 } from "../../../../scripts/lib/verify-cli-fixtures.mjs"
 import {
-  collectPrecustomizedHostPrimitives,
   collectTargetRegistryItems,
-  createFixtureConfig,
-  findForbiddenInstalledPackages,
   parseVerifyCliArgs,
   runCommandOrThrow,
-  scaffoldPrecustomizedHostPrimitives,
-  startLoopbackRegistryServer,
-  verifyBuiltCapabilityIsolation,
   verifyConsumerSources,
+  verifyIsolatedInstallOutcome,
 } from "../../../../scripts/verify-cli-install.mjs"
+
+function makeTestComponentsJson({
+  style,
+  aliasMode,
+}: {
+  readonly style: string
+  readonly aliasMode: "standard" | "tilde"
+}): FixtureConfig["componentsJson"] {
+  return {
+    $schema: "https://ui.shadcn.com/schema.json",
+    style,
+    rsc: false,
+    tsx: true,
+    tailwind: {
+      config: "",
+      css: "src/index.css",
+      baseColor: "neutral",
+      cssVariables: true,
+      prefix: "",
+    },
+    iconLibrary: "lucide",
+    rtl: false,
+    aliases:
+      aliasMode === "tilde"
+        ? {
+            components: "~/ui-kit",
+            utils: "~/shared/utils",
+            ui: "~/ui-kit/primitives",
+            lib: "~/shared",
+            hooks: "~/composables",
+          }
+        : {
+            components: "@/components",
+            utils: "@/lib/utils",
+            ui: "@/components/ui",
+            lib: "@/lib",
+            hooks: "@/hooks",
+          },
+    menuColor: "default",
+    menuAccent: "subtle",
+    registries: {},
+  }
+}
 
 describe("verify-cli-install helpers", () => {
   it("classifies, sorts, and filters target registry items while excluding internal shared modules", () => {
@@ -170,49 +209,7 @@ describe("verify-cli-install helpers", () => {
     expect(() => parseVerifyCliArgs(["--multistyle"])).toThrow(/unknown/i)
   })
 
-  it("derives pre-customized host primitives dynamically from selected targets (including demos) and excludes higher-tier primitives like calendar on --tier 1", () => {
-    const registry = assembleRegistryObject()
-    const itemNames = new Set(registry.items.map((item) => String(item.name)))
-    const expectedAllHosts = new Set<string>(["command"])
-
-    for (const item of registry.items) {
-      if (!Array.isArray(item.registryDependencies)) {
-        continue
-      }
-      for (const dep of item.registryDependencies) {
-        if (
-          typeof dep === "string" &&
-          !dep.includes("/") &&
-          !dep.startsWith("@") &&
-          !itemNames.has(dep)
-        ) {
-          expectedAllHosts.add(dep)
-        }
-      }
-    }
-
-    const allPrimitives = collectPrecustomizedHostPrimitives(registry)
-    expect(allPrimitives).toEqual(
-      Array.from(expectedAllHosts).sort((a, b) => a.localeCompare(b, "en")),
-    )
-    expect(allPrimitives).toContain("input-group")
-    expect(allPrimitives).not.toContain("calendar")
-    expect(allPrimitives).not.toContain("tabs")
-    expect(allPrimitives).toContain("card")
-
-    const tier1Targets = collectTargetRegistryItems(registry, { tier: 1 })
-    const tier1Primitives = collectPrecustomizedHostPrimitives(
-      registry,
-      tier1Targets,
-    )
-    expect(tier1Primitives).not.toContain("calendar")
-    expect(tier1Primitives).toContain("sheet")
-    expect(tier1Primitives).toContain("drawer")
-    expect(tier1Primitives).toContain("button")
-    expect(tier1Primitives).toContain("command")
-  })
-
-  it("loads built flat JSON artifacts with loopback URLs, skips top-level registry.json, rejects duplicates, enforces strictRuleKeys, and throws on capability-isolation violations", () => {
+  it("loads built flat JSON artifacts with loopback URLs, skips top-level registry.json, rejects duplicates, enforces strictRuleKeys, and flags capability-isolation violations", () => {
     withTempDir("shadcn-extended-built-isolation-", (tmpDir) => {
       fs.writeFileSync(
         path.join(tmpDir, "registry.json"),
@@ -280,25 +277,26 @@ describe("verify-cli-install helpers", () => {
           allowedRegistryDepUrlPrefix: "http://127.0.0.1:4321/r",
         }),
       ).toEqual([])
-      // Default strictRuleKeys: true fails when expected catalog items are missing from builtDir.
-      expect(() =>
-        verifyBuiltCapabilityIsolation(tmpDir, {
+      // strictRuleKeys: true fails when expected catalog items are missing from builtDir.
+      expect(
+        validateCapabilityIsolation(builtMap, {
+          strictRuleKeys: true,
           allowedRegistryDepUrlPrefix: "http://127.0.0.1:4321/r",
-        }),
-      ).toThrow(/unknown registry item/i)
-      expect(() =>
-        verifyBuiltCapabilityIsolation(tmpDir, {
+        }).join("\n"),
+      ).toMatch(/unknown registry item/i)
+      expect(
+        validateCapabilityIsolation(builtMap, {
           strictRuleKeys: false,
           allowedRegistryDepUrlPrefix: "http://127.0.0.1:4321/r",
         }),
-      ).not.toThrow()
+      ).toEqual([])
       // Mismatched URL prefix fails
-      expect(() =>
-        verifyBuiltCapabilityIsolation(tmpDir, {
+      expect(
+        validateCapabilityIsolation(builtMap, {
           strictRuleKeys: false,
           allowedRegistryDepUrlPrefix: "http://127.0.0.1:9999/r",
-        }),
-      ).toThrow(/disallowed URL/i)
+        }).join("\n"),
+      ).toMatch(/disallowed URL/i)
 
       // Duplicate built item names throw
       fs.writeFileSync(
@@ -328,31 +326,12 @@ describe("verify-cli-install helpers", () => {
         "utf8",
       )
 
-      expect(() =>
-        verifyBuiltCapabilityIsolation(tmpDir, { strictRuleKeys: false }),
-      ).toThrow(/drawer/i)
+      expect(
+        validateCapabilityIsolation(loadBuiltRegistryItemsMap(tmpDir), {
+          strictRuleKeys: false,
+        }).join("\n"),
+      ).toMatch(/drawer/i)
     })
-  })
-
-  it("builds standard @/ and custom ~/ fixture configs without leaking @/ into ~/ tsconfig", () => {
-    const standard = createFixtureConfig({
-      style: "base-nova",
-      aliasMode: "standard",
-    })
-    expect(standard.componentsJson.style).toBe("base-nova")
-    expect(standard.componentsJson.aliases.ui).toBe("@/components/ui")
-    expect(standard.tsconfigJson.compilerOptions.paths).toHaveProperty("@/*")
-
-    const custom = createFixtureConfig({
-      style: "base-vega",
-      aliasMode: "tilde",
-    })
-    expect(custom.componentsJson.style).toBe("base-vega")
-    expect(custom.componentsJson.aliases.ui).toBe("~/ui-kit/primitives")
-    expect(custom.componentsJson.aliases.lib).toBe("~/shared")
-    expect(custom.componentsJson.aliases.hooks).toBe("~/composables")
-    expect(custom.tsconfigJson.compilerOptions.paths).toHaveProperty("~/*")
-    expect(custom.tsconfigJson.compilerOptions.paths).not.toHaveProperty("@/*")
   })
 
   it("detects unrewritten @/ imports in custom-alias fixtures", () => {
@@ -377,48 +356,6 @@ describe("verify-cli-install helpers", () => {
           'Found unrewritten "@/" imports in custom "~/" fixture:\n  - bad.tsx: @/components/ui/drawer',
         ),
       )
-    })
-  })
-
-  it("serves built flat registry JSON on an ephemeral 127.0.0.1 loopback server and returns 404 for unknown paths", async () => {
-    await withTempDir("shadcn-extended-loopback-", async (tmpDir) => {
-      const server = await startLoopbackRegistryServer(tmpDir)
-      try {
-        expect(server.urlPrefix).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/r$/)
-
-        fs.writeFileSync(
-          path.join(tmpDir, "sample.json"),
-          JSON.stringify({ name: "sample", ok: true }),
-          "utf8",
-        )
-
-        const okRes = await fetch(`${server.urlPrefix}/sample.json`)
-        expect(okRes.status).toBe(200)
-        expect(await okRes.json()).toEqual({ name: "sample", ok: true })
-
-        const missingRes = await fetch(`${server.urlPrefix}/missing.json`)
-        expect(missingRes.status).toBe(404)
-      } finally {
-        await server.close()
-      }
-    })
-  })
-
-  it("scaffolds sentinels for every pre-customized host primitive", () => {
-    withTempDir("shadcn-extended-precustom-", (tmpDir) => {
-      const uiDir = path.join(tmpDir, "ui")
-      const primitives = collectPrecustomizedHostPrimitives()
-      const sentinels = scaffoldPrecustomizedHostPrimitives(uiDir, primitives)
-
-      for (const primitive of primitives) {
-        const filePath = path.join(uiDir, `${primitive}.tsx`)
-        expect(fs.existsSync(filePath), `Missing ${primitive}.tsx`).toBe(true)
-        const expected = sentinels.get(filePath)
-        expect(expected).toContain(
-          `CUSTOM_HOST_${primitive.toUpperCase().replaceAll("-", "_")}_SENTINEL`,
-        )
-        expect(fs.readFileSync(filePath, "utf8")).toBe(expected)
-      }
     })
   })
 
@@ -495,9 +432,9 @@ describe("verify-cli-install helpers", () => {
           "navbar-content.tsx",
           "navbar-parts.tsx",
           "bar-axis-engine.ts",
+          "bar-visibility.ts",
           "use-bar-disclosure.ts",
           "use-bar-hiding.ts",
-          "navbar-handle.ts",
           "use-bar-runtime.ts",
           "keyboard-shortcut-store.ts",
           "responsive-engine.ts",
@@ -597,10 +534,10 @@ describe("verify-cli-install helpers", () => {
       )
     }
 
-    const tildeConfig = createFixtureConfig({
+    const tildeConfig = makeTestComponentsJson({
       style: "base-vega",
       aliasMode: "tilde",
-    }).componentsJson
+    })
     const navbarSmoke = buildNavbarSmokeSource(tildeConfig)
     expect(navbarSmoke).toContain(
       `from "${tildeConfig.aliases.ui}/shadcn-extended/navbar"`,
@@ -756,6 +693,7 @@ describe("verify-cli-install helpers", () => {
           "react-utils.ts",
         ]),
       )
+      expect(tp?.requiredBasenames).toContain("time-picker-model.ts")
       expect(tp?.forbiddenBasenames).toEqual(
         expect.arrayContaining([
           "tabs.tsx",
@@ -780,6 +718,9 @@ describe("verify-cli-install helpers", () => {
         "time-field.tsx",
         "temporal-picker.tsx",
       ]),
+    )
+    expect(trp?.requiredBasenames).toEqual(
+      expect.arrayContaining(["time-picker-base.tsx", "time-picker-model.ts"]),
     )
     expect(trp?.forbiddenBasenames).toEqual(
       expect.arrayContaining(["drawer.tsx", "sheet.tsx", "calendar.tsx"]),
@@ -808,6 +749,7 @@ describe("verify-cli-install helpers", () => {
           "react-utils.ts",
         ]),
       )
+      expect(dtp?.requiredBasenames).toContain("time-picker-model.ts")
       expect(dtp?.forbiddenBasenames).toEqual(
         expect.arrayContaining([
           "drawer.tsx",
@@ -858,6 +800,7 @@ describe("verify-cli-install helpers", () => {
         "time-picker-base.tsx",
       ]),
     )
+    expect(dtpMulti?.requiredBasenames).toContain("time-picker-model.ts")
     expect(dtpMulti?.forbiddenBasenames).toEqual(
       expect.arrayContaining([
         "drawer.tsx",
@@ -869,10 +812,10 @@ describe("verify-cli-install helpers", () => {
     )
 
     // Verify picker & action-bar consumer smoke sources under custom ~/ aliases and real public exports
-    const tildeConfig = createFixtureConfig({
+    const tildeConfig = makeTestComponentsJson({
       style: "base-vega",
       aliasMode: "tilde",
-    }).componentsJson
+    })
 
     const tpSmoke = buildTimePickerSmokeSource(tildeConfig)
     expect(tpSmoke).toContain(
@@ -1046,7 +989,7 @@ describe("verify-cli-install helpers", () => {
       ["base-nova", "tilde"],
       ["base-vega", "standard"],
     ] as const) {
-      const { componentsJson } = createFixtureConfig({ style, aliasMode })
+      const componentsJson = makeTestComponentsJson({ style, aliasMode })
       const fixture = fixtures.find(
         (item) => item.name === `faceted-filter-${style}-${aliasMode}`,
       )
@@ -1312,13 +1255,35 @@ describe("verify-cli-install helpers", () => {
       expect(fixture.forbidPackageJsonDeps).toContain("@radix-ui/")
     }
 
-    const hits = findForbiddenInstalledPackages(
-      new Set(["react", "@radix-ui/react-slot", "@base-ui/react"]),
-      ["@radix-ui/", "vaul"],
-    )
-    expect(hits).toEqual([
-      { installedDep: "@radix-ui/react-slot", forbiddenPkg: "@radix-ui/" },
-    ])
+    withTempDir("shadcn-extended-radix-forbid-", (fixtureDir) => {
+      fs.mkdirSync(path.join(fixtureDir, "src"), { recursive: true })
+      fs.writeFileSync(
+        path.join(fixtureDir, "package.json"),
+        JSON.stringify({
+          dependencies: {
+            react: "19.3.1",
+            "@radix-ui/react-slot": "1.0.0",
+            "@base-ui/react": "1.0.0",
+          },
+        }),
+        "utf8",
+      )
+      const packageCheckedFixture = fixturesWithForbiddenDeps.find(
+        (f) => !f.expectUnchangedPackages,
+      )!
+      expect(() =>
+        verifyIsolatedInstallOutcome({
+          fixture: packageCheckedFixture,
+          fixtureDir,
+          componentsJson: makeTestComponentsJson({
+            style: "base-nova",
+            aliasMode: "standard",
+          }),
+        }),
+      ).toThrow(
+        /forbidden npm package "@radix-ui\/react-slot" \(matched "@radix-ui\/"\)/,
+      )
+    })
   })
 
   it("performs zero manifest reads on module import (lazy assembly)", () => {
@@ -1491,10 +1456,10 @@ describe("verify-cli-install helpers", () => {
     ).toThrow(/adaptive-overlay-css/)
 
     // Verify smoke sources under tilde aliases against real public exports
-    const tildeConfig = createFixtureConfig({
+    const tildeConfig = makeTestComponentsJson({
       style: "base-nova",
       aliasMode: "tilde",
-    }).componentsJson
+    })
     const zeroDrawerSmoke = buildAdaptiveDialogSheetCssSmokeSource(tildeConfig)
     expect(zeroDrawerSmoke).toContain(
       `from "${tildeConfig.aliases.ui}/shadcn-extended/adaptive"`,

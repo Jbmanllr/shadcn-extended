@@ -125,11 +125,11 @@ type FacetedFilterSelectionTransition =
         | undefined
     }
 
-export const EMPTY_STRING_VALUES: readonly string[] = Object.freeze([])
+const EMPTY_STRING_VALUES: readonly string[] = Object.freeze([])
 
 const SELECTED_SYNTHETIC_GROUP_VALUE = "__selected__"
 
-export function toFacetValuesArray(value: unknown): readonly string[] {
+function toFacetValuesArray(value: unknown): readonly string[] {
   if (Array.isArray(value)) {
     const deduped: string[] = []
     const seen = new Set<string>()
@@ -147,7 +147,25 @@ export function toFacetValuesArray(value: unknown): readonly string[] {
   return EMPTY_STRING_VALUES
 }
 
-export function areFacetStringArraysEqual(
+function areSameStringSequence(
+  a: readonly string[],
+  b: readonly string[],
+): boolean {
+  if (a === b) {
+    return true
+  }
+  if (a.length !== b.length) {
+    return false
+  }
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) {
+      return false
+    }
+  }
+  return true
+}
+
+function areFacetStringArraysEqual(
   a: readonly string[],
   b: readonly string[],
 ): boolean {
@@ -170,29 +188,37 @@ export function areFacetStringArraysEqual(
   return true
 }
 
-export function normalizeFacetSelectionBounds(
+function normalizeSelectionBound(
+  name: "minSelection" | "maxSelection",
+  raw: number,
+  warnings: string[],
+): number {
+  if (!Number.isFinite(raw) || raw < 0) {
+    warnings.push(
+      `[shadcn-extended] FacetedFilter: Invalid ${name} (${String(raw)}); clamping to 0.`,
+    )
+    return 0
+  }
+  if (!Number.isInteger(raw)) {
+    const floored = Math.floor(raw)
+    warnings.push(
+      `[shadcn-extended] FacetedFilter: Non-integer ${name} (${String(raw)}); flooring to ${floored}.`,
+    )
+    return floored
+  }
+  return raw
+}
+
+function normalizeFacetSelectionBounds(
   selectionMode: FacetedFilterSelectionMode,
   minSelectionProp: number | undefined,
   maxSelectionProp: number | undefined,
 ): NormalizedFacetSelectionBounds {
   const warnings: string[] = []
-
-  let min = 0
-  if (minSelectionProp !== undefined) {
-    if (!Number.isFinite(minSelectionProp) || minSelectionProp < 0) {
-      warnings.push(
-        `[shadcn-extended] FacetedFilter: Invalid minSelection (${String(minSelectionProp)}); clamping to 0.`,
-      )
-      min = 0
-    } else if (!Number.isInteger(minSelectionProp)) {
-      min = Math.floor(minSelectionProp)
-      warnings.push(
-        `[shadcn-extended] FacetedFilter: Non-integer minSelection (${String(minSelectionProp)}); flooring to ${min}.`,
-      )
-    } else {
-      min = minSelectionProp
-    }
-  }
+  let min =
+    minSelectionProp !== undefined
+      ? normalizeSelectionBound("minSelection", minSelectionProp, warnings)
+      : 0
 
   if (selectionMode === "single") {
     if (min > 1) {
@@ -201,30 +227,13 @@ export function normalizeFacetSelectionBounds(
       )
       min = 1
     }
-    return {
-      min,
-      max: 1,
-      isExactCountMultiple: false,
-      warnings,
-    }
+    return { min, max: 1, isExactCountMultiple: false, warnings }
   }
 
-  let max: number | undefined
-  if (maxSelectionProp !== undefined) {
-    if (!Number.isFinite(maxSelectionProp) || maxSelectionProp < 0) {
-      warnings.push(
-        `[shadcn-extended] FacetedFilter: Invalid maxSelection (${String(maxSelectionProp)}); clamping to 0.`,
-      )
-      max = 0
-    } else if (!Number.isInteger(maxSelectionProp)) {
-      max = Math.floor(maxSelectionProp)
-      warnings.push(
-        `[shadcn-extended] FacetedFilter: Non-integer maxSelection (${String(maxSelectionProp)}); flooring to ${max}.`,
-      )
-    } else {
-      max = maxSelectionProp
-    }
-  }
+  const max =
+    maxSelectionProp !== undefined
+      ? normalizeSelectionBound("maxSelection", maxSelectionProp, warnings)
+      : undefined
 
   if (max !== undefined && min > max) {
     warnings.push(
@@ -239,19 +248,6 @@ export function normalizeFacetSelectionBounds(
     isExactCountMultiple: max !== undefined && min === max && min > 1,
     warnings,
   }
-}
-
-export function isFacetValueValidForBounds(
-  values: readonly string[],
-  bounds: Pick<NormalizedFacetSelectionBounds, "min" | "max">,
-): boolean {
-  if (values.length < bounds.min) {
-    return false
-  }
-  if (bounds.max !== undefined && values.length > bounds.max) {
-    return false
-  }
-  return true
 }
 
 function defaultFormatSelectionLimit(
@@ -270,89 +266,57 @@ function defaultFormatSelectionLimit(
   }
 }
 
-function resolveFacetItemLock(params: {
-  readonly selectionMode: FacetedFilterSelectionMode
-  readonly minSelection: number
-  readonly maxSelection: number | undefined
-  readonly isExactCountMultiple: boolean
-  readonly selectedCount: number
-  readonly isSelected: boolean
-}): FacetedFilterItemLock {
-  const {
-    selectionMode,
-    minSelection,
-    maxSelection,
-    isExactCountMultiple,
-    selectedCount,
-    isSelected,
-  } = params
-  if (selectionMode === "single") {
-    return minSelection === 1 && isSelected ? "min-single" : undefined
+function resolveFacetItemLock(
+  active: FacetedFilterSelectionSnapshot,
+  value: string,
+): FacetedFilterItemLock {
+  const isSelected = active.draftValueSet.has(value)
+  const selectedCount = active.draftValues.length
+  if (active.selectionMode === "single") {
+    return active.minSelection === 1 && isSelected ? "min-single" : undefined
   }
   if (
     !isSelected &&
-    maxSelection !== undefined &&
-    selectedCount >= maxSelection
+    active.maxSelection !== undefined &&
+    selectedCount >= active.maxSelection
   ) {
     return "max"
   }
   if (
     isSelected &&
-    !isExactCountMultiple &&
-    minSelection > 0 &&
-    selectedCount <= minSelection
+    !active.isExactCountMultiple &&
+    active.minSelection > 0 &&
+    selectedCount <= active.minSelection
   ) {
     return "min"
   }
   return undefined
 }
 
-function resolveFacetSelectionTransition(params: {
-  readonly disabled: boolean
-  readonly selectionMode: FacetedFilterSelectionMode
-  readonly bounds: Pick<
-    NormalizedFacetSelectionBounds,
-    "min" | "max" | "isExactCountMultiple"
-  >
-  readonly isInline: boolean
-  readonly closeOnSelect: boolean
-  readonly draftValues: readonly string[]
-  readonly draftValueSet: ReadonlySet<string>
-  readonly rawNextValues: readonly string[]
-}): FacetedFilterSelectionTransition {
-  const {
-    disabled,
-    selectionMode,
-    bounds,
-    isInline,
-    closeOnSelect,
-    draftValues,
-    draftValueSet,
-    rawNextValues,
-  } = params
-
-  if (disabled) {
+function resolveFacetSelectionTransition(
+  config: FacetedFilterSelectionInput,
+  bounds: NormalizedFacetSelectionBounds,
+  snapshot: FacetedFilterSelectionSnapshot,
+  rawNextValues: readonly string[],
+): FacetedFilterSelectionTransition {
+  if (config.disabled ?? false) {
     return { kind: "noop" }
   }
+  const selectionMode = config.selectionMode ?? "multiple"
+  const { draftValues, draftValueSet } = snapshot
 
   if (selectionMode === "single") {
-    const shouldClose = !isInline && closeOnSelect
+    const shouldClose =
+      !(config.isInline ?? false) && (config.closeOnSelect ?? true)
     const added = rawNextValues.find((val) => !draftValueSet.has(val))
     if (added !== undefined) {
       return { kind: "commit", values: [added], shouldClose }
     }
-
     if (rawNextValues.length === 0) {
-      if (bounds.min >= 1) {
-        return {
-          kind: "blocked",
-          reason: "min-blocked",
-          value: draftValues[0],
-        }
-      }
-      return { kind: "commit", values: [], shouldClose }
+      return bounds.min >= 1
+        ? { kind: "blocked", reason: "min-blocked", value: draftValues[0] }
+        : { kind: "commit", values: [], shouldClose }
     }
-
     const latest = rawNextValues[rawNextValues.length - 1]
     return {
       kind: "commit",
@@ -367,8 +331,11 @@ function resolveFacetSelectionTransition(params: {
 
   if (nextCount > prevCount) {
     if (bounds.max !== undefined && nextCount > bounds.max) {
-      const attempted = dedupedNext.find((val) => !draftValueSet.has(val))
-      return { kind: "blocked", reason: "max-blocked", value: attempted }
+      return {
+        kind: "blocked",
+        reason: "max-blocked",
+        value: dedupedNext.find((val) => !draftValueSet.has(val)),
+      }
     }
     const limitReached =
       bounds.max !== undefined &&
@@ -376,15 +343,14 @@ function resolveFacetSelectionTransition(params: {
       prevCount < bounds.max
         ? ({ reason: "max-reached", count: nextCount } as const)
         : undefined
-    if (bounds.isExactCountMultiple && nextCount !== bounds.min) {
-      return { kind: "transient", values: dedupedNext }
-    }
-    return {
-      kind: "commit",
-      values: dedupedNext,
-      shouldClose: false,
-      limitReached,
-    }
+    return bounds.isExactCountMultiple && nextCount !== bounds.min
+      ? { kind: "transient", values: dedupedNext }
+      : {
+          kind: "commit",
+          values: dedupedNext,
+          shouldClose: false,
+          limitReached,
+        }
   }
 
   if (nextCount < prevCount) {
@@ -393,8 +359,11 @@ function resolveFacetSelectionTransition(params: {
         return { kind: "transient", values: dedupedNext }
       }
       const nextSet = new Set(dedupedNext)
-      const attempted = draftValues.find((val) => !nextSet.has(val))
-      return { kind: "blocked", reason: "min-blocked", value: attempted }
+      return {
+        kind: "blocked",
+        reason: "min-blocked",
+        value: draftValues.find((val) => !nextSet.has(val)),
+      }
     }
     const limitReached =
       bounds.min > 0 && nextCount === bounds.min && prevCount > bounds.min
@@ -409,38 +378,6 @@ function resolveFacetSelectionTransition(params: {
   }
 
   return { kind: "commit", values: dedupedNext, shouldClose: false }
-}
-
-interface FacetedFilterSelectionFlags {
-  readonly isEmpty: boolean
-  readonly canClear: boolean
-  readonly canClearCommitted: boolean
-  readonly canReset: boolean
-}
-
-export function deriveFacetSelectionFlags(params: {
-  readonly draftValues: readonly string[]
-  readonly committedValues: readonly string[]
-  readonly bounds: Pick<NormalizedFacetSelectionBounds, "min">
-  readonly resolvedResetValues: readonly string[]
-  readonly isResetTargetValid: boolean
-}): FacetedFilterSelectionFlags {
-  const {
-    draftValues,
-    committedValues,
-    bounds,
-    resolvedResetValues,
-    isResetTargetValid,
-  } = params
-  const isEmpty = draftValues.length === 0
-  return {
-    isEmpty,
-    canClear: !isEmpty && bounds.min === 0,
-    canClearCommitted: committedValues.length > 0 && bounds.min === 0,
-    canReset:
-      !areFacetStringArraysEqual(draftValues, resolvedResetValues) &&
-      isResetTargetValid,
-  }
 }
 
 export function mapBaseInputReason(reason: string): FacetInputChangeReason {
@@ -464,14 +401,32 @@ export function mapBaseHighlightReason(reason: string): FacetHighlightReason {
   return "none"
 }
 
+function createListenerSet() {
+  const listeners = new Set<() => void>()
+  return {
+    subscribe(listener: () => void): () => void {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    notify(): void {
+      for (const listener of listeners) {
+        listener()
+      }
+    },
+  }
+}
+
+type FacetDataList =
+  readonly FacetOption<string>[] | readonly FacetGroup<FacetOption<string>>[]
+
 function hasOptionMetadataChanged(
   prev: FacetOption<string> | undefined,
   next: FacetOption<string>,
 ): boolean {
-  if (prev === undefined) {
-    return true
-  }
   return (
+    prev === undefined ||
     prev.label !== next.label ||
     prev.icon !== next.icon ||
     prev.count !== next.count ||
@@ -496,49 +451,59 @@ type OrderedFacetDataResult =
 function toNaturalOrderedFacetData(
   collection: FacetItemCollection<FacetOption<string>, string>,
 ): OrderedFacetDataResult {
-  if (collection.isGrouped) {
-    return {
-      data: collection.groups,
-      isGrouped: true,
-      pinnedOutOfWindowCount: 0,
-      leafCount: collection.items.length,
-    }
-  }
-  return {
-    data: collection.items,
-    isGrouped: false,
-    pinnedOutOfWindowCount: 0,
-    leafCount: collection.items.length,
-  }
+  const leafCount = collection.items.length
+  return collection.isGrouped
+    ? {
+        data: collection.groups,
+        isGrouped: true,
+        pinnedOutOfWindowCount: 0,
+        leafCount,
+      }
+    : {
+        data: collection.items,
+        isGrouped: false,
+        pinnedOutOfWindowCount: 0,
+        leafCount,
+      }
 }
 
-export function buildOrderedFacetData(params: {
-  readonly collection: FacetItemCollection<FacetOption<string>, string> | null
-  readonly selectedOrder: FacetedFilterSelectedOrder
-  readonly pinnedSnapshot: readonly string[]
-  readonly draftValues: readonly string[]
-  readonly inputValue: string
-  readonly selectedGroupLabel: ReactNode
-  readonly resolveOptionForValue: (value: string) => FacetOption<string>
-}): OrderedFacetDataResult {
-  const {
-    collection,
-    selectedOrder,
-    pinnedSnapshot,
-    draftValues,
-    inputValue,
-    selectedGroupLabel,
-    resolveOptionForValue,
-  } = params
+function collectUnmatchedOptions(
+  collection: FacetItemCollection<FacetOption<string>, string>,
+  values: readonly string[],
+  resolveOptionForValue: (value: string) => FacetOption<string>,
+): FacetOption<string>[] {
+  const unmatched: FacetOption<string>[] = []
+  for (const val of values) {
+    if (!collection.has(val)) {
+      unmatched.push(resolveOptionForValue(val))
+    }
+  }
+  return unmatched
+}
 
-  const isEmptyQuery = inputValue.trim().length === 0
+function partitionByPinned(
+  items: readonly FacetOption<string>[],
+  pinnedSet: ReadonlySet<string>,
+): readonly FacetOption<string>[] {
+  const pinned: FacetOption<string>[] = []
+  const unpinned: FacetOption<string>[] = []
+  for (const item of items) {
+    ;(pinnedSet.has(item.value) ? pinned : unpinned).push(item)
+  }
+  return pinned.length > 0 ? [...pinned, ...unpinned] : items
+}
 
+function buildOrderedFacetData(
+  collection: FacetItemCollection<FacetOption<string>, string> | null,
+  selectedOrder: FacetedFilterSelectedOrder,
+  pinnedSnapshot: readonly string[],
+  draftValues: readonly string[],
+  isEmptyQuery: boolean,
+  selectedGroupLabel: ReactNode,
+  resolveOptionForValue: (value: string) => FacetOption<string>,
+): OrderedFacetDataResult {
   if (collection === null) {
-    if (
-      isEmptyQuery &&
-      (selectedOrder === "pinned-unmatched" ||
-        selectedOrder === "pinned-on-open")
-    ) {
+    if (isEmptyQuery && selectedOrder !== "natural") {
       const sourceValues =
         selectedOrder === "pinned-on-open" ? pinnedSnapshot : draftValues
       if (sourceValues.length > 0) {
@@ -552,7 +517,7 @@ export function buildOrderedFacetData(params: {
       }
     }
     return {
-      data: [],
+      data: EMPTY_FACET_OPTIONS,
       isGrouped: false,
       pinnedOutOfWindowCount: 0,
       leafCount: 0,
@@ -563,42 +528,40 @@ export function buildOrderedFacetData(params: {
     return toNaturalOrderedFacetData(collection)
   }
 
+  const syntheticGroup = (
+    items: readonly FacetOption<string>[],
+  ): FacetGroup<FacetOption<string>> => ({
+    value: SELECTED_SYNTHETIC_GROUP_VALUE,
+    label: selectedGroupLabel,
+    items,
+  })
+
   if (selectedOrder === "pinned-unmatched") {
     if (!isEmptyQuery || draftValues.length === 0) {
       return toNaturalOrderedFacetData(collection)
     }
-
-    const unmatchedItems: FacetOption<string>[] = []
-    for (const val of draftValues) {
-      if (!collection.has(val)) {
-        unmatchedItems.push(resolveOptionForValue(val))
-      }
-    }
-
-    if (unmatchedItems.length === 0) {
+    const unmatched = collectUnmatchedOptions(
+      collection,
+      draftValues,
+      resolveOptionForValue,
+    )
+    if (unmatched.length === 0) {
       return toNaturalOrderedFacetData(collection)
     }
-
-    if (collection.isGrouped) {
-      const syntheticGroup: FacetGroup<FacetOption<string>> = {
-        value: SELECTED_SYNTHETIC_GROUP_VALUE,
-        label: selectedGroupLabel,
-        items: unmatchedItems,
-      }
-      return {
-        data: [syntheticGroup, ...collection.groups],
-        isGrouped: true,
-        pinnedOutOfWindowCount: unmatchedItems.length,
-        leafCount: collection.items.length + unmatchedItems.length,
-      }
-    }
-
-    return {
-      data: [...unmatchedItems, ...collection.items],
-      isGrouped: false,
-      pinnedOutOfWindowCount: unmatchedItems.length,
-      leafCount: collection.items.length + unmatchedItems.length,
-    }
+    const leafCount = collection.items.length + unmatched.length
+    return collection.isGrouped
+      ? {
+          data: [syntheticGroup(unmatched), ...collection.groups],
+          isGrouped: true,
+          pinnedOutOfWindowCount: unmatched.length,
+          leafCount,
+        }
+      : {
+          data: [...unmatched, ...collection.items],
+          isGrouped: false,
+          pinnedOutOfWindowCount: unmatched.length,
+          leafCount,
+        }
   }
 
   if (pinnedSnapshot.length === 0) {
@@ -606,66 +569,38 @@ export function buildOrderedFacetData(params: {
   }
 
   const pinnedSet = new Set(pinnedSnapshot)
-  const unmatchedPinned: FacetOption<string>[] = []
-  if (isEmptyQuery) {
-    for (const val of pinnedSnapshot) {
-      if (!collection.has(val)) {
-        unmatchedPinned.push(resolveOptionForValue(val))
-      }
-    }
-  }
+  const unmatchedPinned = isEmptyQuery
+    ? collectUnmatchedOptions(collection, pinnedSnapshot, resolveOptionForValue)
+    : EMPTY_FACET_OPTIONS
+  const leafCount = collection.items.length + unmatchedPinned.length
 
   if (collection.isGrouped) {
-    const reorderedGroups: FacetGroup<FacetOption<string>>[] = []
-    if (unmatchedPinned.length > 0) {
-      reorderedGroups.push({
-        value: SELECTED_SYNTHETIC_GROUP_VALUE,
-        label: selectedGroupLabel,
-        items: unmatchedPinned,
-      })
-    }
+    const reorderedGroups: FacetGroup<FacetOption<string>>[] =
+      unmatchedPinned.length > 0 ? [syntheticGroup(unmatchedPinned)] : []
     for (const group of collection.groups) {
-      const pinnedInGroup: FacetOption<string>[] = []
-      const unpinnedInGroup: FacetOption<string>[] = []
-      for (const item of group.items) {
-        if (pinnedSet.has(item.value)) {
-          pinnedInGroup.push(item)
-        } else {
-          unpinnedInGroup.push(item)
-        }
-      }
       reorderedGroups.push({
         value: group.value,
         label: group.label,
-        items:
-          pinnedInGroup.length > 0
-            ? [...pinnedInGroup, ...unpinnedInGroup]
-            : group.items,
+        items: partitionByPinned(group.items, pinnedSet),
       })
     }
     return {
       data: reorderedGroups,
       isGrouped: true,
       pinnedOutOfWindowCount: unmatchedPinned.length,
-      leafCount: collection.items.length + unmatchedPinned.length,
+      leafCount,
     }
   }
 
-  const pinnedFlat: FacetOption<string>[] = []
-  const unpinnedFlat: FacetOption<string>[] = []
-  for (const item of collection.items) {
-    if (pinnedSet.has(item.value)) {
-      pinnedFlat.push(item)
-    } else {
-      unpinnedFlat.push(item)
-    }
-  }
-
+  const orderedItems = partitionByPinned(collection.items, pinnedSet)
   return {
-    data: [...unmatchedPinned, ...pinnedFlat, ...unpinnedFlat],
+    data:
+      unmatchedPinned.length > 0
+        ? [...unmatchedPinned, ...orderedItems]
+        : orderedItems,
     isGrouped: false,
     pinnedOutOfWindowCount: unmatchedPinned.length,
-    leafCount: collection.items.length + unmatchedPinned.length,
+    leafCount,
   }
 }
 
@@ -818,41 +753,48 @@ export interface FacetedFilterSelectionSnapshot {
   readonly draftValues: readonly string[]
   readonly draftValueSet: ReadonlySet<string>
   readonly committedValues: readonly string[]
+  readonly resetValues: readonly string[]
+  readonly isResetTargetValid: boolean
   readonly isEmpty: boolean
   readonly canClear: boolean
   readonly canClearCommitted: boolean
   readonly canReset: boolean
-  readonly resolveItem: (value: string) => FacetOption<string> | undefined
-  readonly resolveLabel: (value: string) => string
 }
 
-export interface FacetedFilterSelectionLiveConfig {
-  readonly committedValues: readonly string[]
-  readonly bounds: NormalizedFacetSelectionBounds
-  readonly resolvedResetValues: readonly string[]
-  readonly isResetTargetValid: boolean
-  readonly isValueControlled: boolean
-  readonly disabled: boolean
-  readonly isInline: boolean
-  readonly closeOnSelect: boolean
-  readonly selectionMode: FacetedFilterSelectionMode
-  readonly onValueChange: ((nextValues: string[]) => void) | undefined
-  readonly onRequestClose: (() => void) | undefined
-  readonly onSelectionLimit:
+export interface FacetedFilterSelectionStateInput {
+  readonly selectionMode?: FacetedFilterSelectionMode | undefined
+  readonly value?: readonly string[] | string | null | undefined
+  readonly defaultValue?: readonly string[] | string | null | undefined
+  readonly resetValue?: readonly string[] | string | null | undefined
+  readonly minSelection?: number | undefined
+  readonly maxSelection?: number | undefined
+  readonly open?: boolean | undefined
+  readonly isInline?: boolean | undefined
+}
+
+export interface FacetedFilterSelectionInput extends FacetedFilterSelectionStateInput {
+  readonly disabled?: boolean | undefined
+  readonly closeOnSelect?: boolean | undefined
+  readonly onValueChange?: ((nextValues: string[]) => void) | undefined
+  readonly onRequestClose?: (() => void) | undefined
+  readonly onSelectionLimit?:
     ((event: FacetedFilterSelectionLimitEvent) => void) | undefined
-  readonly formatSelectionLimit:
+  readonly formatSelectionLimit?:
     ((event: FacetedFilterSelectionLimitEvent) => string) | undefined
 }
 
-interface FacetedFilterSelectionLiveState extends FacetedFilterSelectionLiveConfig {
-  readonly draftValues: readonly string[]
-  readonly draftValueSet: ReadonlySet<string>
-  readonly canClear: boolean
-  readonly canClearCommitted: boolean
-  readonly canReset: boolean
+export interface FacetedFilterSelectionRenderOverride {
+  readonly revision: number
+  readonly snapshot: FacetedFilterSelectionSnapshot
 }
 
-export interface FacetedFilterTransientSelection {
+export interface FacetedFilterSelectionRenderState {
+  readonly snapshot: FacetedFilterSelectionSnapshot
+  readonly boundsWarnings: readonly string[]
+  readonly renderOverride: FacetedFilterSelectionRenderOverride | null
+}
+
+interface FacetedFilterTransientSelection {
   readonly values: readonly string[]
   readonly baseline: readonly string[]
   readonly min: number
@@ -860,21 +802,23 @@ export interface FacetedFilterTransientSelection {
 }
 
 export interface FacetedFilterSelectionEffects {
-  readonly setTransientSelection: (
-    next: FacetedFilterTransientSelection | null,
-  ) => void
-  readonly setUncontrolledValues: (next: readonly string[]) => void
   readonly announce: (text: string) => void
 }
 
 export interface FacetedFilterSelectionStore {
   readonly subscribe: (listener: () => void) => () => void
   readonly getSnapshot: () => FacetedFilterSelectionSnapshot
-  readonly getItemLock: (value: string) => FacetedFilterItemLock
-  readonly sync: (
-    nextSnapshot: FacetedFilterSelectionSnapshot,
-    nextConfig: FacetedFilterSelectionLiveConfig,
-  ) => void
+  readonly getStoreRevision: () => number
+  readonly getBoundsWarnings: () => readonly string[]
+  readonly getItemLock: (
+    value: string,
+    snapshotOverride?: FacetedFilterSelectionSnapshot,
+  ) => FacetedFilterItemLock
+  readonly deriveRenderState: (
+    input: FacetedFilterSelectionStateInput,
+    revision: number,
+  ) => FacetedFilterSelectionRenderState
+  readonly sync: (input: FacetedFilterSelectionInput) => void
   readonly select: (nextValues: readonly string[]) => void
   readonly toggle: (value: string) => void
   readonly clear: () => void
@@ -887,43 +831,156 @@ export interface FacetedFilterSelectionStore {
   ) => void
 }
 
-export function createFacetedFilterSelectionStore(
-  initialSnapshot: FacetedFilterSelectionSnapshot,
-  initialConfig: FacetedFilterSelectionLiveConfig,
-  effects: FacetedFilterSelectionEffects,
-): FacetedFilterSelectionStore {
-  let snapshot = initialSnapshot
-  let live: FacetedFilterSelectionLiveState = {
-    ...initialConfig,
-    draftValues: initialSnapshot.draftValues,
-    draftValueSet: initialSnapshot.draftValueSet,
-    canClear: initialSnapshot.canClear,
-    canClearCommitted: initialSnapshot.canClearCommitted,
-    canReset: initialSnapshot.canReset,
-  }
-  const listeners = new Set<() => void>()
+function reuseStringSequence(
+  prev: readonly string[] | undefined,
+  next: readonly string[],
+): readonly string[] {
+  return prev !== undefined && areSameStringSequence(prev, next) ? prev : next
+}
 
-  function applyPendingLocalDraft(
-    nextValues: readonly string[],
-    nextCommittedValues?: readonly string[],
+function buildSelectionSnapshot(
+  stateInput: FacetedFilterSelectionStateInput,
+  bounds: NormalizedFacetSelectionBounds,
+  uncontrolledValues: readonly string[],
+  transientSelection: FacetedFilterTransientSelection | null,
+  prev: FacetedFilterSelectionSnapshot | null,
+): {
+  readonly snapshot: FacetedFilterSelectionSnapshot
+  readonly isTransientValid: boolean
+} {
+  const selectionMode = stateInput.selectionMode ?? "multiple"
+  const isOpen =
+    (stateInput.isInline ?? false) ? true : (stateInput.open ?? true)
+  const rawCommitted =
+    stateInput.value !== undefined
+      ? toFacetValuesArray(stateInput.value)
+      : uncontrolledValues
+  const committedValues = reuseStringSequence(
+    prev?.committedValues,
+    rawCommitted,
+  )
+  const isTransientValid =
+    transientSelection !== null &&
+    isOpen &&
+    bounds.isExactCountMultiple &&
+    transientSelection.min === bounds.min &&
+    transientSelection.max === bounds.max &&
+    areFacetStringArraysEqual(committedValues, transientSelection.baseline)
+
+  const draftValues = isTransientValid
+    ? reuseStringSequence(prev?.draftValues, transientSelection.values)
+    : committedValues
+  const draftValueSet =
+    prev !== null && prev.draftValues === draftValues
+      ? prev.draftValueSet
+      : new Set(draftValues)
+
+  const rawReset =
+    stateInput.resetValue !== undefined
+      ? toFacetValuesArray(stateInput.resetValue)
+      : stateInput.defaultValue !== undefined
+        ? toFacetValuesArray(stateInput.defaultValue)
+        : EMPTY_STRING_VALUES
+  const resetValues = reuseStringSequence(prev?.resetValues, rawReset)
+  const isResetTargetValid =
+    resetValues.length >= bounds.min &&
+    (bounds.max === undefined || resetValues.length <= bounds.max)
+  const isEmpty = draftValues.length === 0
+  const canClear = !isEmpty && bounds.min === 0
+  const canClearCommitted = committedValues.length > 0 && bounds.min === 0
+  const canReset =
+    !areFacetStringArraysEqual(draftValues, resetValues) && isResetTargetValid
+
+  if (
+    prev !== null &&
+    prev.selectionMode === selectionMode &&
+    prev.minSelection === bounds.min &&
+    prev.maxSelection === bounds.max &&
+    prev.isExactCountMultiple === bounds.isExactCountMultiple &&
+    prev.draftValues === draftValues &&
+    prev.draftValueSet === draftValueSet &&
+    prev.committedValues === committedValues &&
+    prev.resetValues === resetValues &&
+    prev.isResetTargetValid === isResetTargetValid &&
+    prev.isEmpty === isEmpty &&
+    prev.canClear === canClear &&
+    prev.canClearCommitted === canClearCommitted &&
+    prev.canReset === canReset
+  ) {
+    return { snapshot: prev, isTransientValid }
+  }
+
+  return {
+    snapshot: {
+      selectionMode,
+      minSelection: bounds.min,
+      maxSelection: bounds.max,
+      isExactCountMultiple: bounds.isExactCountMultiple,
+      draftValues,
+      draftValueSet,
+      committedValues,
+      resetValues,
+      isResetTargetValid,
+      isEmpty,
+      canClear,
+      canClearCommitted,
+      canReset,
+    },
+    isTransientValid,
+  }
+}
+
+export function createFacetedFilterSelectionStore(
+  initialInput: FacetedFilterSelectionInput,
+  effects?: FacetedFilterSelectionEffects,
+): FacetedFilterSelectionStore {
+  let config: FacetedFilterSelectionInput = initialInput
+  let currentBounds = normalizeFacetSelectionBounds(
+    config.selectionMode ?? "multiple",
+    config.minSelection,
+    config.maxSelection,
+  )
+  let uncontrolledValues: readonly string[] = toFacetValuesArray(
+    initialInput.defaultValue,
+  )
+  let transientSelection: FacetedFilterTransientSelection | null = null
+  let storeRevision = 0
+  let snapshot = buildSelectionSnapshot(
+    config,
+    currentBounds,
+    uncontrolledValues,
+    transientSelection,
+    null,
+  ).snapshot
+  const listenerSet = createListenerSet()
+
+  function publishSnapshot(
+    nextSnapshot: FacetedFilterSelectionSnapshot,
+    bumpRevision: boolean,
   ): void {
-    const committedValues = nextCommittedValues ?? live.committedValues
-    const flags = deriveFacetSelectionFlags({
-      draftValues: nextValues,
-      committedValues,
-      bounds: live.bounds,
-      resolvedResetValues: live.resolvedResetValues,
-      isResetTargetValid: live.isResetTargetValid,
-    })
-    live = {
-      ...live,
-      committedValues,
-      draftValues: nextValues,
-      draftValueSet: new Set(nextValues),
-      canClear: flags.canClear,
-      canClearCommitted: flags.canClearCommitted,
-      canReset: flags.canReset,
+    if (nextSnapshot === snapshot) {
+      return
     }
+    if (bumpRevision) {
+      storeRevision += 1
+    }
+    snapshot = nextSnapshot
+    listenerSet.notify()
+  }
+
+  function resolveBoundsFor(
+    input: FacetedFilterSelectionStateInput,
+  ): NormalizedFacetSelectionBounds {
+    const mode = input.selectionMode ?? "multiple"
+    return mode === (config.selectionMode ?? "multiple") &&
+      input.minSelection === config.minSelection &&
+      input.maxSelection === config.maxSelection
+      ? currentBounds
+      : normalizeFacetSelectionBounds(
+          mode,
+          input.minSelection,
+          input.maxSelection,
+        )
   }
 
   function notifySelectionLimit(
@@ -931,59 +988,76 @@ export function createFacetedFilterSelectionStore(
     value?: string,
     count?: number,
   ): void {
-    const resolvedCount = count ?? live.draftValues.length
-    const limit =
-      reason === "min-blocked" || reason === "min-reached"
-        ? live.bounds.min
-        : (live.bounds.max ?? 1)
     const event: FacetedFilterSelectionLimitEvent = {
       reason,
-      limit,
-      count: resolvedCount,
+      limit:
+        reason === "min-blocked" || reason === "min-reached"
+          ? currentBounds.min
+          : (currentBounds.max ?? 1),
+      count: count ?? snapshot.draftValues.length,
       value,
     }
-    live.onSelectionLimit?.(event)
-    const formatted = live.formatSelectionLimit
-      ? live.formatSelectionLimit(event)
-      : defaultFormatSelectionLimit(event)
-    effects.announce(formatted)
+    config.onSelectionLimit?.(event)
+    effects?.announce(
+      config.formatSelectionLimit
+        ? config.formatSelectionLimit(event)
+        : defaultFormatSelectionLimit(event),
+    )
   }
 
   function applyTransientValues(nextValues: readonly string[]): void {
-    effects.setTransientSelection({
+    const candidate: FacetedFilterTransientSelection = {
       values: nextValues,
-      baseline: live.committedValues,
-      min: live.bounds.min,
-      max: live.bounds.max,
-    })
-    applyPendingLocalDraft(nextValues)
+      baseline: snapshot.committedValues,
+      min: currentBounds.min,
+      max: currentBounds.max,
+    }
+    const { snapshot: nextSnapshot, isTransientValid } = buildSelectionSnapshot(
+      config,
+      currentBounds,
+      uncontrolledValues,
+      candidate,
+      snapshot,
+    )
+    if (!isTransientValid) {
+      return
+    }
+    transientSelection = candidate
+    publishSnapshot(nextSnapshot, true)
   }
 
   function commitValues(nextValues: string[]): void {
-    const { isValueControlled, committedValues, onValueChange } = live
-    effects.setTransientSelection(null)
-    if (!isValueControlled) {
-      effects.setUncontrolledValues(nextValues)
-      applyPendingLocalDraft(nextValues, nextValues)
-    } else {
-      // Transient cleared while controlled prop has not yet re-rendered:
-      // restore live draft to authoritative committedValues until render commit.
-      applyPendingLocalDraft(committedValues)
+    const hadTransient = transientSelection !== null
+    transientSelection = null
+    let didChangeStoreState = hadTransient
+    if (config.value === undefined) {
+      const normalized =
+        nextValues.length === 0 ? EMPTY_STRING_VALUES : nextValues
+      if (!areSameStringSequence(uncontrolledValues, normalized)) {
+        uncontrolledValues = normalized
+        didChangeStoreState = true
+      }
     }
-    onValueChange?.(nextValues)
+    if (didChangeStoreState) {
+      const { snapshot: nextSnapshot } = buildSelectionSnapshot(
+        config,
+        currentBounds,
+        uncontrolledValues,
+        transientSelection,
+        snapshot,
+      )
+      publishSnapshot(nextSnapshot, true)
+    }
+    config.onValueChange?.(nextValues)
   }
 
   function select(rawNextValues: readonly string[]): void {
-    const transition = resolveFacetSelectionTransition({
-      disabled: live.disabled,
-      selectionMode: live.selectionMode,
-      bounds: live.bounds,
-      isInline: live.isInline,
-      closeOnSelect: live.closeOnSelect,
-      draftValues: live.draftValues,
-      draftValueSet: live.draftValueSet,
+    const transition = resolveFacetSelectionTransition(
+      config,
+      currentBounds,
+      snapshot,
       rawNextValues,
-    })
+    )
     switch (transition.kind) {
       case "noop":
         return
@@ -1003,7 +1077,7 @@ export function createFacetedFilterSelectionStore(
           )
         }
         if (transition.shouldClose) {
-          live.onRequestClose?.()
+          config.onRequestClose?.()
         }
         return
       default: {
@@ -1014,84 +1088,71 @@ export function createFacetedFilterSelectionStore(
   }
 
   function toggle(value: string): void {
-    if (live.draftValueSet.has(value)) {
-      select(live.draftValues.filter((entry) => entry !== value))
-    } else {
-      select([...live.draftValues, value])
-    }
+    select(
+      snapshot.draftValueSet.has(value)
+        ? snapshot.draftValues.filter((entry) => entry !== value)
+        : [...snapshot.draftValues, value],
+    )
   }
 
   function clear(): void {
-    if (live.disabled || !live.canClear) {
-      return
+    if (!(config.disabled ?? false) && snapshot.canClear) {
+      commitValues([])
     }
-    commitValues([])
   }
 
   function clearCommitted(): void {
-    if (live.disabled || !live.canClearCommitted) {
-      return
+    if (!(config.disabled ?? false) && snapshot.canClearCommitted) {
+      commitValues([])
     }
-    commitValues([])
   }
 
   function reset(): void {
-    if (live.disabled || !live.canReset) {
-      return
+    if (!(config.disabled ?? false) && snapshot.canReset) {
+      commitValues([...snapshot.resetValues])
     }
-    commitValues([...live.resolvedResetValues])
   }
 
   return {
-    subscribe(listener) {
-      listeners.add(listener)
-      return () => {
-        listeners.delete(listener)
+    subscribe: listenerSet.subscribe,
+    getSnapshot: () => snapshot,
+    getStoreRevision: () => storeRevision,
+    getBoundsWarnings: () => currentBounds.warnings,
+    getItemLock: (value, snapshotOverride) =>
+      resolveFacetItemLock(snapshotOverride ?? snapshot, value),
+    deriveRenderState(stateInput, revision) {
+      const bounds = resolveBoundsFor(stateInput)
+      const { snapshot: nextSnapshot } = buildSelectionSnapshot(
+        stateInput,
+        bounds,
+        uncontrolledValues,
+        transientSelection,
+        snapshot,
+      )
+      return {
+        snapshot: nextSnapshot,
+        boundsWarnings: bounds.warnings,
+        renderOverride:
+          nextSnapshot === snapshot
+            ? null
+            : { revision, snapshot: nextSnapshot },
       }
     },
-    getSnapshot() {
-      return snapshot
-    },
-    getItemLock(value) {
-      return resolveFacetItemLock({
-        selectionMode: snapshot.selectionMode,
-        minSelection: snapshot.minSelection,
-        maxSelection: snapshot.maxSelection,
-        isExactCountMultiple: snapshot.isExactCountMultiple,
-        selectedCount: snapshot.draftValues.length,
-        isSelected: snapshot.draftValueSet.has(value),
-      })
-    },
-    sync(nextSnapshot, nextConfig) {
-      live = {
-        ...nextConfig,
-        draftValues: nextSnapshot.draftValues,
-        draftValueSet: nextSnapshot.draftValueSet,
-        canClear: nextSnapshot.canClear,
-        canClearCommitted: nextSnapshot.canClearCommitted,
-        canReset: nextSnapshot.canReset,
+    sync(nextInput) {
+      currentBounds = resolveBoundsFor(nextInput)
+      config = nextInput
+      const { snapshot: nextSnapshot, isTransientValid } =
+        buildSelectionSnapshot(
+          config,
+          currentBounds,
+          uncontrolledValues,
+          transientSelection,
+          snapshot,
+        )
+      if (transientSelection !== null && !isTransientValid) {
+        transientSelection = null
       }
-      if (
-        snapshot.selectionMode === nextSnapshot.selectionMode &&
-        snapshot.minSelection === nextSnapshot.minSelection &&
-        snapshot.maxSelection === nextSnapshot.maxSelection &&
-        snapshot.isExactCountMultiple === nextSnapshot.isExactCountMultiple &&
-        snapshot.draftValues === nextSnapshot.draftValues &&
-        snapshot.draftValueSet === nextSnapshot.draftValueSet &&
-        snapshot.committedValues === nextSnapshot.committedValues &&
-        snapshot.isEmpty === nextSnapshot.isEmpty &&
-        snapshot.canClear === nextSnapshot.canClear &&
-        snapshot.canClearCommitted === nextSnapshot.canClearCommitted &&
-        snapshot.canReset === nextSnapshot.canReset &&
-        snapshot.resolveItem === nextSnapshot.resolveItem &&
-        snapshot.resolveLabel === nextSnapshot.resolveLabel
-      ) {
-        return
-      }
-      snapshot = nextSnapshot
-      for (const listener of listeners) {
-        listener()
-      }
+      publishSnapshot(nextSnapshot, false)
     },
     select,
     toggle,
@@ -1121,27 +1182,20 @@ function getServerNull(): null {
 
 export function createFacetedFilterTitleRegistryStore(): FacetedFilterTitleRegistryStore {
   const entries: { readonly id: string | undefined }[] = []
-  const listeners = new Set<() => void>()
+  const listenerSet = createListenerSet()
   let hasTitle = false
   let titleId: string | null = null
 
   function recomputeAndNotify(): void {
     const nextHasTitle = entries.length > 0
-    let nextTitleId: string | null = null
-    for (const entry of entries) {
-      if (entry.id !== undefined) {
-        nextTitleId = entry.id
-        break
-      }
-    }
+    const nextTitleId =
+      entries.find((entry) => entry.id !== undefined)?.id ?? null
     if (nextHasTitle === hasTitle && nextTitleId === titleId) {
       return
     }
     hasTitle = nextHasTitle
     titleId = nextTitleId
-    for (const listener of listeners) {
-      listener()
-    }
+    listenerSet.notify()
   }
 
   return {
@@ -1149,33 +1203,19 @@ export function createFacetedFilterTitleRegistryStore(): FacetedFilterTitleRegis
       const entry = { id }
       entries.push(entry)
       recomputeAndNotify()
-
       let unregistered = false
       return () => {
-        if (unregistered) {
-          return
-        }
+        if (unregistered) return
         unregistered = true
         const index = entries.indexOf(entry)
-        if (index === -1) {
-          return
-        }
+        if (index === -1) return
         entries.splice(index, 1)
         recomputeAndNotify()
       }
     },
-    subscribe(listener) {
-      listeners.add(listener)
-      return () => {
-        listeners.delete(listener)
-      }
-    },
-    getHasTitle() {
-      return hasTitle
-    },
-    getTitleId() {
-      return titleId
-    },
+    subscribe: listenerSet.subscribe,
+    getHasTitle: () => hasTitle,
+    getTitleId: () => titleId,
     getServerHasTitle: getServerFalse,
     getServerTitleId: getServerNull,
   }
@@ -1190,43 +1230,23 @@ export interface FacetedFilterSlotPresenceStore {
 
 export function createFacetedFilterSlotPresenceStore(): FacetedFilterSlotPresenceStore {
   let count = 0
-  const listeners = new Set<() => void>()
-
-  function notify(): void {
-    for (const listener of listeners) {
-      listener()
-    }
-  }
+  const listenerSet = createListenerSet()
 
   return {
     register() {
       const wasEmpty = count === 0
       count += 1
-      if (wasEmpty) {
-        notify()
-      }
-
+      if (wasEmpty) listenerSet.notify()
       let released = false
       return () => {
-        if (released) {
-          return
-        }
+        if (released) return
         released = true
         count = Math.max(0, count - 1)
-        if (count === 0) {
-          notify()
-        }
+        if (count === 0) listenerSet.notify()
       }
     },
-    subscribe(listener) {
-      listeners.add(listener)
-      return () => {
-        listeners.delete(listener)
-      }
-    },
-    getHasRegistered() {
-      return count > 0
-    },
+    subscribe: listenerSet.subscribe,
+    getHasRegistered: () => count > 0,
     getServerHasRegistered: getServerFalse,
   }
 }
@@ -1248,26 +1268,15 @@ const INITIAL_ANNOUNCEMENT_SNAPSHOT: FacetedFilterAnnouncementSnapshot =
 export function createFacetedFilterAnnouncementStore(): FacetedFilterAnnouncementStore {
   let snapshot: FacetedFilterAnnouncementSnapshot =
     INITIAL_ANNOUNCEMENT_SNAPSHOT
-  const listeners = new Set<() => void>()
+  const listenerSet = createListenerSet()
 
   return {
-    getSnapshot() {
-      return snapshot
-    },
-    subscribe(listener) {
-      listeners.add(listener)
-      return () => {
-        listeners.delete(listener)
-      }
-    },
+    getSnapshot: () => snapshot,
+    subscribe: listenerSet.subscribe,
     announce(text) {
-      if (text.length === 0) {
-        return
-      }
+      if (text.length === 0) return
       snapshot = { seq: snapshot.seq + 1, text }
-      for (const listener of listeners) {
-        listener()
-      }
+      listenerSet.notify()
     },
   }
 }
@@ -1275,15 +1284,18 @@ export function createFacetedFilterAnnouncementStore(): FacetedFilterAnnouncemen
 const EMPTY_FACET_OPTIONS: readonly FacetOption<string>[] =
   /*#__PURE__*/ Object.freeze([])
 
-export function indexFacetOptionsByValue(
+const EMPTY_OPTION_MAP: ReadonlyMap<string, FacetOption<string>> = new Map()
+
+function indexFacetOptionsByValue(
   options: readonly FacetOption<string>[] | undefined,
 ): ReadonlyMap<string, FacetOption<string>> {
+  if (options === undefined || options.length === 0) {
+    return EMPTY_OPTION_MAP
+  }
   const map = new Map<string, FacetOption<string>>()
-  if (options !== undefined) {
-    for (const option of options) {
-      if (!map.has(option.value)) {
-        map.set(option.value, option)
-      }
+  for (const option of options) {
+    if (!map.has(option.value)) {
+      map.set(option.value, option)
     }
   }
   return map
@@ -1310,66 +1322,41 @@ export function matchDefaultFacetOption(
   return false
 }
 
-export function reconcileSelectedOptionsCache(params: {
-  readonly prevCache: ReadonlyMap<string, FacetOption<string>> | null
-  readonly draftValues: readonly string[]
-  readonly committedValues: readonly string[]
-  readonly resetValues: readonly string[]
-  readonly pinnedSnapshot: readonly string[]
-  readonly retainPinned: boolean
-  readonly collection: FacetItemCollection<FacetOption<string>, string> | null
-  readonly selectedOptionsByValue: ReadonlyMap<string, FacetOption<string>>
-}): ReadonlyMap<string, FacetOption<string>> | null {
-  const {
-    prevCache,
-    draftValues,
-    committedValues,
-    resetValues,
-    pinnedSnapshot,
-    retainPinned,
-    collection,
-    selectedOptionsByValue,
-  } = params
-
+function reconcileSelectedOptionsCache(
+  prevCache: ReadonlyMap<string, FacetOption<string>> | null,
+  draftValues: readonly string[],
+  committedValues: readonly string[],
+  resetValues: readonly string[],
+  pinnedSnapshot: readonly string[],
+  retainPinned: boolean,
+  collection: FacetItemCollection<FacetOption<string>, string> | null,
+  selectedOptionsByValue: ReadonlyMap<string, FacetOption<string>>,
+): ReadonlyMap<string, FacetOption<string>> | null {
   const retainedKeys = new Set<string>(draftValues)
   if (committedValues !== draftValues) {
-    for (const val of committedValues) {
-      retainedKeys.add(val)
-    }
+    for (const val of committedValues) retainedKeys.add(val)
   }
-  for (const val of resetValues) {
-    retainedKeys.add(val)
-  }
+  for (const val of resetValues) retainedKeys.add(val)
   if (retainPinned) {
-    for (const val of pinnedSnapshot) {
-      retainedKeys.add(val)
-    }
+    for (const val of pinnedSnapshot) retainedKeys.add(val)
   }
 
-  if (prevCache === null) {
-    const initial = new Map<string, FacetOption<string>>()
-    for (const val of retainedKeys) {
-      const found = collection?.getItem(val) ?? selectedOptionsByValue.get(val)
-      if (found !== undefined) {
-        initial.set(val, found)
-      }
-    }
-    return initial
-  }
-
-  let nextCache: Map<string, FacetOption<string>> | null = null
+  let nextCache: Map<string, FacetOption<string>> | null =
+    prevCache === null ? new Map() : null
   for (const val of retainedKeys) {
     const liveOption =
       collection?.getItem(val) ?? selectedOptionsByValue.get(val)
     if (liveOption !== undefined) {
-      const existing = prevCache.get(val)
-      if (hasOptionMetadataChanged(existing, liveOption)) {
-        nextCache ??= new Map(prevCache)
+      if (
+        prevCache === null ||
+        hasOptionMetadataChanged(prevCache.get(val), liveOption)
+      ) {
+        nextCache ??= new Map(prevCache ?? undefined)
         nextCache.set(val, liveOption)
       }
     }
   }
-  if (prevCache.size > 0) {
+  if (prevCache !== null && prevCache.size > 0) {
     for (const cachedKey of prevCache.keys()) {
       if (!retainedKeys.has(cachedKey)) {
         nextCache ??= new Map(prevCache)
@@ -1380,65 +1367,45 @@ export function reconcileSelectedOptionsCache(params: {
   return nextCache
 }
 
-export function buildExternalKnownFacetData(params: {
-  readonly isCollectionNull: boolean
-  readonly orderedData: OrderedFacetDataResult
-  readonly draftValues: readonly string[]
-  readonly committedValues: readonly string[]
-  readonly resolveOptionForValue: (value: string) => FacetOption<string>
-}): {
-  readonly knownData:
-    readonly FacetOption<string>[] | readonly FacetGroup<FacetOption<string>>[]
-  readonly filteredData:
-    readonly FacetOption<string>[] | readonly FacetGroup<FacetOption<string>>[]
+function buildExternalKnownFacetData(
+  isCollectionNull: boolean,
+  orderedData: OrderedFacetDataResult,
+  draftValues: readonly string[],
+  committedValues: readonly string[],
+  resolveOptionForValue: (value: string) => FacetOption<string>,
+): {
+  readonly knownData: FacetDataList
+  readonly filteredData: FacetDataList
 } {
-  const {
-    isCollectionNull,
-    orderedData,
-    draftValues,
-    committedValues,
-    resolveOptionForValue,
-  } = params
+  const presentValues = new Set<string>()
+  const missingSelected: FacetOption<string>[] = []
+  const collectMissing = (values: readonly string[]) => {
+    for (const val of values) {
+      if (!presentValues.has(val)) {
+        presentValues.add(val)
+        missingSelected.push(resolveOptionForValue(val))
+      }
+    }
+  }
 
   if (isCollectionNull && orderedData.leafCount === 0) {
-    const knownOnlyValues = new Map<string, FacetOption<string>>()
-    for (const val of draftValues) {
-      knownOnlyValues.set(val, resolveOptionForValue(val))
-    }
-    for (const val of committedValues) {
-      if (!knownOnlyValues.has(val)) {
-        knownOnlyValues.set(val, resolveOptionForValue(val))
-      }
-    }
-    return {
-      knownData: Array.from(knownOnlyValues.values()),
-      filteredData: EMPTY_FACET_OPTIONS,
-    }
+    collectMissing(draftValues)
+    if (committedValues !== draftValues) collectMissing(committedValues)
+    return { knownData: missingSelected, filteredData: EMPTY_FACET_OPTIONS }
   }
 
-  const presentValues = new Set<string>()
   if (orderedData.isGrouped) {
     for (const group of orderedData.data) {
-      for (const item of group.items) {
-        presentValues.add(item.value)
-      }
+      for (const item of group.items) presentValues.add(item.value)
     }
   } else {
-    for (const item of orderedData.data) {
-      presentValues.add(item.value)
-    }
+    for (const item of orderedData.data) presentValues.add(item.value)
   }
 
-  const missingSelected: FacetOption<string>[] = []
-  const addedMissing = new Set<string>()
-  for (const val of [...draftValues, ...committedValues]) {
-    if (!presentValues.has(val) && !addedMissing.has(val)) {
-      addedMissing.add(val)
-      missingSelected.push(resolveOptionForValue(val))
-    }
-  }
+  collectMissing(draftValues)
+  if (committedValues !== draftValues) collectMissing(committedValues)
 
-  const knownData =
+  const knownData: FacetDataList =
     missingSelected.length === 0
       ? orderedData.data
       : orderedData.isGrouped
@@ -1453,6 +1420,150 @@ export function buildExternalKnownFacetData(params: {
         : [...orderedData.data, ...missingSelected]
 
   return { knownData, filteredData: orderedData.data }
+}
+
+export interface FacetedFilterQueryProjectionInput {
+  readonly collection: FacetItemCollection<FacetOption<string>, string> | null
+  readonly selectedOrder?: FacetedFilterSelectedOrder | undefined
+  readonly selectedGroupLabel?: ReactNode | undefined
+  readonly selectedOptions?: readonly FacetOption<string>[] | undefined
+  readonly resolveOption?:
+    ((value: string) => FacetOption<string> | undefined) | undefined
+  readonly formatSelectedLabel?: ((value: string) => string) | undefined
+  readonly prevSelectedCache?:
+    ReadonlyMap<string, FacetOption<string>> | null | undefined
+  readonly draftValues?: readonly string[] | undefined
+  readonly committedValues?: readonly string[] | undefined
+  readonly resetValues?: readonly string[] | undefined
+  readonly pinnedSnapshot?: readonly string[] | undefined
+  readonly isOpen?: boolean | undefined
+  readonly isEmptyQuery: boolean
+  readonly isExternalFilter?: boolean | undefined
+  readonly virtualized?: boolean | undefined
+  readonly hasMore?: boolean | undefined
+  readonly totalCount?: number | undefined
+  readonly isLoading?: boolean | undefined
+}
+
+export interface FacetedFilterQueryProjection {
+  readonly data: FacetDataList
+  readonly isGrouped: boolean
+  readonly comboboxSourceData: FacetDataList | undefined
+  readonly comboboxFilteredData: FacetDataList | undefined
+  readonly leafCount: number
+  readonly pinnedOutOfWindowCount: number
+  readonly isInitialLoading: boolean
+  readonly isRefetching: boolean
+  readonly ariaSetSize: number | undefined
+  readonly selectedCache: ReadonlyMap<string, FacetOption<string>>
+  readonly nextSelectedCache: ReadonlyMap<string, FacetOption<string>> | null
+  readonly resolveItem: (value: string) => FacetOption<string> | undefined
+  readonly resolveLabel: (value: string) => string
+}
+
+export function projectFacetedFilterQuery(
+  input: FacetedFilterQueryProjectionInput,
+): FacetedFilterQueryProjection {
+  const {
+    collection,
+    selectedOrder = "natural",
+    selectedGroupLabel = "Selected",
+    selectedOptions,
+    resolveOption,
+    formatSelectedLabel,
+    prevSelectedCache = null,
+    draftValues = EMPTY_STRING_VALUES,
+    committedValues = draftValues,
+    resetValues = EMPTY_STRING_VALUES,
+    pinnedSnapshot = EMPTY_STRING_VALUES,
+    isOpen = true,
+    isEmptyQuery,
+    isExternalFilter = false,
+    virtualized = false,
+    hasMore = false,
+    totalCount,
+    isLoading = false,
+  } = input
+
+  const selectedOptionsByValue = indexFacetOptionsByValue(selectedOptions)
+  const nextSelectedCache = reconcileSelectedOptionsCache(
+    prevSelectedCache,
+    draftValues,
+    committedValues,
+    resetValues,
+    pinnedSnapshot,
+    isOpen && selectedOrder === "pinned-on-open",
+    collection,
+    selectedOptionsByValue,
+  )
+  const selectedCache =
+    nextSelectedCache ?? prevSelectedCache ?? EMPTY_OPTION_MAP
+
+  const resolveItem = (value: string): FacetOption<string> | undefined =>
+    collection?.getItem(value) ??
+    selectedOptionsByValue.get(value) ??
+    selectedCache.get(value) ??
+    resolveOption?.(value)
+
+  const resolveLabel = (value: string): string => {
+    const item = resolveItem(value)
+    if (item !== undefined) return item.label
+    return formatSelectedLabel !== undefined
+      ? formatSelectedLabel(value)
+      : String(value)
+  }
+
+  const resolveOptionForValue = (value: string): FacetOption<string> =>
+    resolveItem(value) ?? { value, label: resolveLabel(value) }
+
+  const orderedData = buildOrderedFacetData(
+    collection,
+    selectedOrder,
+    pinnedSnapshot,
+    draftValues,
+    isEmptyQuery,
+    selectedGroupLabel,
+    resolveOptionForValue,
+  )
+
+  let comboboxSourceData: FacetDataList | undefined
+  let comboboxFilteredData: FacetDataList | undefined
+  if (isExternalFilter) {
+    const external = buildExternalKnownFacetData(
+      collection === null,
+      orderedData,
+      draftValues,
+      committedValues,
+      resolveOptionForValue,
+    )
+    comboboxSourceData = external.knownData
+    comboboxFilteredData = external.filteredData
+  } else if (collection !== null || orderedData.leafCount > 0) {
+    comboboxSourceData = orderedData.data
+  }
+
+  const hasVisibleResults = orderedData.leafCount > 0
+  return {
+    data: orderedData.data,
+    isGrouped: orderedData.isGrouped,
+    comboboxSourceData,
+    comboboxFilteredData,
+    leafCount: orderedData.leafCount,
+    pinnedOutOfWindowCount: orderedData.pinnedOutOfWindowCount,
+    isInitialLoading: isLoading && !hasVisibleResults,
+    isRefetching: isLoading && hasVisibleResults,
+    ariaSetSize: computeFacetAriaSetSize({
+      virtualized,
+      hasMore,
+      leafCount: orderedData.leafCount,
+      totalCount,
+      pinnedOutOfWindowCount: orderedData.pinnedOutOfWindowCount,
+    }),
+    selectedCache,
+    nextSelectedCache,
+    resolveItem,
+    resolveLabel,
+  }
 }
 
 export function resolveFacetContentAriaProps({

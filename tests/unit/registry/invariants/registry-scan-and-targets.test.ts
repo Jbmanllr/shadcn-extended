@@ -7,6 +7,7 @@ import {
   validateLayerImport,
   validateManifestDependencySync,
   validateManifestFilesCoverage,
+  validateManifestItemMetadata,
 } from "../../../../scripts/check-registry-invariants.mjs"
 import { validateCapabilityIsolation } from "../../../../scripts/lib/capability-isolation.mjs"
 import {
@@ -344,5 +345,126 @@ describe("ImportTypeNode extraction, flat target validation, and URL registryDep
         e.includes("https://evil.example/r/responsive-engine.json"),
       ),
     ).toBe(true)
+  })
+
+  it("rejects two distinct source files in the same item colliding on flat destination or consumer alias while preserving checkbox/extended-checkbox and ResponsiveProvider", () => {
+    const collisionErrors = validateManifestDependencySync([
+      {
+        name: "panel",
+        type: "registry:ui",
+        files: [
+          {
+            path: "registry/shadcn/ui/controls/panel.tsx",
+            type: "registry:ui",
+            target: "@ui/shadcn-extended/panel.tsx",
+            content: "export const PanelA = () => null\n",
+          },
+          {
+            path: "registry/shadcn/ui/layout/panel.tsx",
+            type: "registry:ui",
+            target: "@ui/shadcn-extended/panel.tsx",
+            content: "export const PanelB = () => null\n",
+          },
+        ],
+      },
+    ])
+    expect(collisionErrors).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(
+          /panel.*controls\/panel\.tsx.*layout\/panel\.tsx/i,
+        ),
+      ]),
+    )
+
+    // Legitimate stock/extended checkbox pair + ResponsiveProvider owned by use-responsive-surface pass cleanly
+    const legitimateErrors = validateManifestDependencySync(
+      [
+        {
+          name: "extended-checkbox",
+          type: "registry:ui",
+          registryDependencies: ["checkbox"],
+          files: [
+            {
+              path: "registry/shadcn/ui/controls/checkbox.tsx",
+              type: "registry:ui",
+              target: "@ui/shadcn-extended/checkbox.tsx",
+              content:
+                'import { Checkbox as StockCheckbox } from "@/components/ui/checkbox"\nexport const Checkbox = StockCheckbox\n',
+            },
+          ],
+        },
+        {
+          name: "use-responsive-surface",
+          type: "registry:hook",
+          files: [
+            {
+              path: "registry/core/hooks/use-responsive-surface.ts",
+              type: "registry:hook",
+              content: "export function useResponsiveSurface() { return 1 }\n",
+            },
+            {
+              path: "registry/core/providers/responsive-provider.tsx",
+              type: "registry:ui",
+              target: "@ui/shadcn-extended/responsive-provider.tsx",
+              content: "export function ResponsiveProvider() { return null }\n",
+            },
+          ],
+        },
+        {
+          name: "consumer-panel",
+          type: "registry:ui",
+          registryDependencies: [
+            "Jbmanllr/shadcn-extended/extended-checkbox",
+            "Jbmanllr/shadcn-extended/use-responsive-surface",
+          ],
+          files: [
+            {
+              path: "registry/shadcn/ui/layout/consumer-panel.tsx",
+              type: "registry:ui",
+              target: "@ui/shadcn-extended/consumer-panel.tsx",
+              content: [
+                'import { Checkbox } from "@/components/ui/shadcn-extended/checkbox"',
+                'import { ResponsiveProvider } from "@/components/ui/shadcn-extended/responsive-provider"',
+                "export { Checkbox, ResponsiveProvider }",
+              ].join("\n"),
+            },
+          ],
+        },
+      ],
+      { stockUiNames: new Set(["checkbox"]) },
+    )
+    expect(legitimateErrors).toEqual([])
+  })
+
+  it("enforces bidirectional -demo naming and registry:component type consistency in validateManifestItemMetadata", () => {
+    const baseMeta = {
+      title: "Sample",
+      description: "Sample item.",
+      categories: ["layout"],
+      docs: "Requires a shadcn/ui Base UI project (`base-*` style).",
+      meta: { base: "base", tier: 1 },
+    }
+    const missingSuffixErrors = validateManifestItemMetadata(
+      { ...baseMeta, name: "sample-widget", type: "registry:component" },
+      "registry/shadcn/examples/sample-widget.manifest.json",
+    )
+    expect(missingSuffixErrors).toEqual(
+      expect.arrayContaining([expect.stringMatching(/-demo/i)]),
+    )
+
+    const wrongTypeForDemoErrors = validateManifestItemMetadata(
+      { ...baseMeta, name: "sample-widget-demo", type: "registry:ui" },
+      "registry/shadcn/ui/layout/sample-widget-demo.manifest.json",
+    )
+    expect(wrongTypeForDemoErrors).toEqual(
+      expect.arrayContaining([expect.stringMatching(/registry:component/i)]),
+    )
+
+    expect(
+      validateManifestItemMetadata(
+        { ...baseMeta, name: "sample-widget-demo", type: "registry:component" },
+        "registry/shadcn/examples/sample-widget-demo.manifest.json",
+      ),
+    ).toEqual([])
   })
 })

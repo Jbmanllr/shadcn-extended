@@ -6,16 +6,13 @@ import ts from "typescript"
 
 import {
   assembleRegistryObject,
-  rewriteBuiltOutput,
   runRegistryBuild,
   serializeRegistry,
 } from "../../../scripts/build-registry.mjs"
 import {
+  buildRegistryCatalog,
   INTERNAL_GITHUB_PREFIX,
-  INTERNAL_UI_ITEMS,
   parseSourceFile,
-  registryPathToConsumerAlias,
-  registryUiEntryName,
   resolveTransitiveRegistryGraph,
   ROOT_DIR,
   toPosixPath,
@@ -66,7 +63,7 @@ const LARGE_HEIGHT_COMPONENTS = new Set([
 
 function assertZeroGithubLeaks(
   itemsByName,
-  publicRDir,
+  registryIndex,
   registryIndexPath,
   readFile,
 ) {
@@ -91,20 +88,11 @@ function assertZeroGithubLeaks(
         )
       }
     }
-
-    const itemFilePath = path.join(publicRDir, `${itemName}.json`)
-    if (fs.existsSync(itemFilePath)) {
-      const diskContent = readFile(itemFilePath, "utf8")
-      for (const prefix of forbiddenPrefixes) {
-        if (diskContent.includes(prefix)) {
-          throw new Error(
-            `GitHub leak "${prefix}" detected in ${itemFilePath}.`,
-          )
-        }
-      }
-    }
   }
-  const indexContent = readFile(registryIndexPath, "utf8")
+  const indexContent =
+    registryIndex !== null && registryIndex !== undefined
+      ? JSON.stringify(registryIndex)
+      : readFile(registryIndexPath, "utf8")
   for (const prefix of forbiddenPrefixes) {
     if (indexContent.includes(prefix)) {
       throw new Error(
@@ -114,58 +102,25 @@ function assertZeroGithubLeaks(
   }
 }
 
-function deriveHookEntryFilePath(item) {
-  const files = Array.isArray(item.files) ? item.files : []
-  const expectedSuffix = `/${item.name}.ts`
-  const matches = files.filter((file) => {
-    if (file?.type !== "registry:hook" || typeof file?.path !== "string") {
-      return false
-    }
-    return toPosixPath(file.path).endsWith(expectedSuffix)
-  })
-
-  if (matches.length === 0) {
+function deriveUiCategory(entry) {
+  if (entry.entryFileError || !entry.entryFilePath) {
     throw new Error(
-      `Hook "${item.name}" is missing a registry:hook entry file ending in "${expectedSuffix}".`,
+      entry.entryFileError ??
+        `Public UI item "${entry.name}" is missing a primary entry file.`,
     )
   }
-  if (matches.length > 1) {
-    throw new Error(
-      `Hook "${item.name}" has ambiguous registry:hook entry files ending in "${expectedSuffix}": ${matches.map((file) => toPosixPath(file.path)).join(", ")}.`,
-    )
-  }
-
-  return toPosixPath(matches[0].path)
-}
-
-function deriveEntryFileAndCategory(item) {
-  const files = Array.isArray(item.files) ? item.files : []
-  const expectedSuffix = `/${registryUiEntryName(item.name)}.tsx`
-  const entryFile = files.find((file) => {
-    if (typeof file?.path !== "string") {
-      return false
-    }
-    return toPosixPath(file.path).endsWith(expectedSuffix)
-  })
-
-  if (!entryFile || typeof entryFile.path !== "string") {
-    throw new Error(
-      `Public UI item "${item.name}" is missing an entry file ending in "${expectedSuffix}".`,
-    )
-  }
-
-  const entryFilePath = toPosixPath(entryFile.path)
+  const entryFilePath = entry.entryFilePath
   const targetMatch = /^registry\/shadcn\/ui\/([^/]+)\//.exec(entryFilePath)
   const category =
     targetMatch?.[1] ??
     (/^registry\/core\/providers\//.test(entryFilePath) ? "layout" : undefined)
   if (!category || !CATEGORY_ORDER.includes(category)) {
     throw new Error(
-      `Could not derive valid primaryCategory from entryFilePath "${entryFilePath}" for "${item.name}".`,
+      `Could not derive valid primaryCategory from entryFilePath "${entryFilePath}" for "${entry.name}".`,
     )
   }
 
-  const importPath = registryPathToConsumerAlias(entryFilePath)
+  const importPath = entry.importPath
   if (!importPath) {
     throw new Error(`Cannot resolve UI import path for "${entryFilePath}".`)
   }
@@ -534,7 +489,6 @@ export function prepareRegistry(options = {}) {
   const assembleRegistry = options.assembleRegistry ?? assembleRegistryObject
   const serialize = options.serialize ?? serializeRegistry
   const runBuild = options.runBuild ?? runRegistryBuild
-  const rewriteOutput = options.rewriteOutput ?? rewriteBuiltOutput
   const readFile = options.readFile ?? fs.readFileSync
   const writeFile = options.writeFile ?? fs.writeFileSync
   const copyFile = options.copyFile ?? fs.copyFileSync
@@ -544,20 +498,27 @@ export function prepareRegistry(options = {}) {
   const registryObj = assembleRegistry({ homepage: config.siteUrl })
   const serialized = serialize(registryObj)
 
-  const exitStatus = runBuild({
+  const buildResult = runBuild({
+    rootDir,
     serialized,
     outputDir: publicRDir,
     noSync: true,
+    depPrefix: config.registryDepPrefix,
   })
-  if (exitStatus !== 0) {
+  if (buildResult.status !== 0) {
     throw new Error(
-      `Registry build failed with exit code ${String(exitStatus)}.`,
+      `Registry build failed with exit code ${String(buildResult.status)}.`,
     )
   }
 
-  const itemsByName = rewriteOutput(publicRDir, config.registryDepPrefix)
+  const { itemsByName, registryIndex } = buildResult
   const rRegistryIndexPath = path.join(publicRDir, "registry.json")
-  assertZeroGithubLeaks(itemsByName, publicRDir, rRegistryIndexPath, readFile)
+  assertZeroGithubLeaks(
+    itemsByName,
+    registryIndex,
+    rRegistryIndexPath,
+    readFile,
+  )
 
   fs.mkdirSync(publicDir, { recursive: true })
   const rootRegistryIndexPath = path.join(publicDir, "registry.json")
@@ -565,9 +526,12 @@ export function prepareRegistry(options = {}) {
 
   const mdxMetaBySlug = scanComponentMdxFrontmatter(componentDocsDir, readFile)
 
-  const sortedItems = [...itemsByName.values()].sort((a, b) =>
-    a.name.localeCompare(b.name, "en"),
-  )
+  const catalog = buildRegistryCatalog(itemsByName)
+  if (catalog.validationErrors.length > 0) {
+    throw new Error(
+      `Invalid registry catalog in prepare-registry:\n${catalog.validationErrors.join("\n")}`,
+    )
+  }
 
   const catalogComponents = []
   const catalogHooks = []
@@ -575,18 +539,9 @@ export function prepareRegistry(options = {}) {
   const categoryCounts = Object.fromEntries(
     CATEGORY_ORDER.map((name) => [name, 0]),
   )
-  let internalUiItems = 0
-  let styles = 0
-  let libs = 0
-  let demos = 0
 
-  for (const item of sortedItems) {
-    const tier =
-      item.meta?.tier === 1 || item.meta?.tier === 2 || item.meta?.tier === 3
-        ? item.meta.tier
-        : 1
-    const isInternal =
-      item.type === "registry:ui" && INTERNAL_UI_ITEMS.has(item.name)
+  for (const entry of catalog.entries) {
+    const { item, kind, effectiveTier: tier, isInternal } = entry
     const { internalDependencies, hostDependencies, npmDependencies } =
       resolveTransitiveRegistryGraph(item.name, itemsByName, {
         includeSourceSpecifiers: false,
@@ -614,38 +569,23 @@ export function prepareRegistry(options = {}) {
       ...(itemCss ? { css: itemCss } : {}),
     })
 
-    if (item.type === "registry:lib") {
-      libs += 1
+    if (kind === "hook") {
+      if (entry.entryFileError || !entry.entryFilePath) {
+        throw new Error(
+          entry.entryFileError ??
+            `Hook "${item.name}" is missing a primary entry file.`,
+        )
+      }
+      catalogHooks.push({ ...metadata, entryFilePath: entry.entryFilePath })
       continue
     }
 
-    if (item.type === "registry:style") {
-      styles += 1
-      continue
-    }
-
-    if (item.type === "registry:component") {
-      demos += 1
-      continue
-    }
-
-    if (item.type === "registry:hook") {
-      const entryFilePath = deriveHookEntryFilePath(item)
-      catalogHooks.push({ ...metadata, entryFilePath })
-      continue
-    }
-
-    if (item.type !== "registry:ui") {
-      continue
-    }
-
-    if (isInternal) {
-      internalUiItems += 1
+    if (kind !== "public-ui") {
       continue
     }
 
     const { entryFilePath, importPath, primaryCategory } =
-      deriveEntryFileAndCategory(item)
+      deriveUiCategory(entry)
     categoryCounts[primaryCategory] += 1
 
     const nonSurfaceDeps = resolveTransitiveRegistryGraph(
@@ -673,19 +613,26 @@ export function prepareRegistry(options = {}) {
         : "standalone"
 
     const demoName = `${item.name}-demo`
-    const demoItem = itemsByName.get(demoName)
-    if (!demoItem || demoItem.type !== "registry:component") {
+    const demoEntry = catalog.entriesByName.get(demoName)
+    if (!demoEntry || demoEntry.kind !== "demo") {
       throw new Error(
         `Public component "${item.name}" is missing demo item "${demoName}".`,
       )
     }
-    const demoFile = demoItem.files?.[0]
-    if (!demoFile?.path) {
-      throw new Error(`Demo "${demoName}" is missing a source file path.`)
+    if (demoEntry.entryFileError || !demoEntry.entryFilePath) {
+      throw new Error(
+        demoEntry.entryFileError ??
+          `Demo "${demoName}" is missing a source file path.`,
+      )
     }
-    const demoFilePath = toPosixPath(demoFile.path)
+    const demoFilePath = demoEntry.entryFilePath
+    const demoFile = (demoEntry.item.files ?? []).find(
+      (file) =>
+        typeof file?.path === "string" &&
+        toPosixPath(file.path) === demoFilePath,
+    )
     const demoSource =
-      typeof demoFile.content === "string" && demoFile.content.length > 0
+      typeof demoFile?.content === "string" && demoFile.content.length > 0
         ? demoFile.content
         : readFile(path.resolve(rootDir, demoFilePath), "utf8")
     const demoExportName = extractDemoExportName(demoSource, demoFilePath)
@@ -714,6 +661,12 @@ export function prepareRegistry(options = {}) {
     })
   }
 
+  if (catalog.ownershipErrors.length > 0) {
+    throw new Error(
+      `Registry file ownership conflict in prepare-registry:\n${catalog.ownershipErrors.join("\n")}`,
+    )
+  }
+
   const publicComponentNames = new Set(
     catalogComponents.map((entry) => entry.name),
   )
@@ -722,11 +675,11 @@ export function prepareRegistry(options = {}) {
   const stats = {
     totalItems: catalogItems.length,
     publicComponents: catalogComponents.length,
-    internalUiItems,
+    internalUiItems: catalog.byKind["internal-ui"].length,
     hooks: catalogHooks.length,
-    styles,
-    libs,
-    demos,
+    styles: catalog.byKind.style.length,
+    libs: catalog.byKind.lib.length,
+    demos: catalog.byKind.demo.length,
     categories: categoryCounts,
   }
 

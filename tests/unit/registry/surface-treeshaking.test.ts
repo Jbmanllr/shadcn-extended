@@ -122,17 +122,15 @@ import { useStagedValue } from "@/hooks/use-staged-value"
 
 export function App() {
   const [committed, setCommitted] = useState("us-east-1")
-  const [open, setOpen] = useState(false)
   const staged = useStagedValue({
     value: committed,
-    onCommit: setCommitted,
-    open,
+    onValueChange: setCommitted,
   })
   return (
     <section data-testid="staged-value-standalone">
       <span>{staged.draft}</span>
-      <button type="button" onClick={() => setOpen((prev) => !prev)}>
-        Toggle
+      <button type="button" onClick={() => staged.setDraft("eu-west-1")}>
+        Edit
       </button>
       <button type="button" onClick={() => staged.commit()}>
         Apply
@@ -192,16 +190,16 @@ export function App() {
   const overlay = useAdaptiveOverlay()
   const staged = useStagedValue({
     value: committed,
-    onCommit: setCommitted,
-    overlay,
+    onValueChange: setCommitted,
   })
+  const bound = staged.bindOverlay(overlay)
   return (
     <Adaptive
-      overlay={overlay}
+      overlay={bound}
       base={
-        <Drawer {...overlay.root}>
-          <DrawerTrigger {...overlay.trigger}>Open</DrawerTrigger>
-          <DrawerContent {...overlay.content} data-testid="staged-overlay-drawer">
+        <Drawer {...bound.root}>
+          <DrawerTrigger {...bound.trigger}>Open</DrawerTrigger>
+          <DrawerContent {...bound.content} data-testid="staged-overlay-drawer">
             <DrawerHeader>
               <DrawerTitle>{staged.draft}</DrawerTitle>
             </DrawerHeader>
@@ -209,9 +207,9 @@ export function App() {
         </Drawer>
       }
       md={
-        <Dialog {...overlay.root}>
-          <DialogTrigger {...overlay.trigger}>Open</DialogTrigger>
-          <DialogContent {...overlay.content} data-testid="staged-overlay-dialog">
+        <Dialog {...bound.root}>
+          <DialogTrigger {...bound.trigger}>Open</DialogTrigger>
+          <DialogContent {...bound.content} data-testid="staged-overlay-dialog">
             <DialogHeader>
               <DialogTitle>{staged.draft}</DialogTitle>
             </DialogHeader>

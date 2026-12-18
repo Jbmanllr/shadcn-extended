@@ -1,29 +1,115 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type RefObject,
+} from "react"
 
 import { isEditableEventTarget } from "@/lib/dom-utils"
 import {
-  isEditableEventTarget as isShortcutEditableEventTarget,
   useCommandShortcut,
   type CommandShortcutOptions,
 } from "@/lib/keyboard-shortcut-store"
 import {
-  attachNavbarHandleRoot,
-  createNavbarOpenChangeEventDetails,
-  syncNavbarHandleBridgeState,
-  type BarOpenInteractionModality,
-  type NavbarCloseOptions,
-  type NavbarHandle,
-  type NavbarHandleRootBridge,
-  type NavbarOpenChangeEventDetails,
-  type NavbarOpenChangeReason,
-} from "@/lib/navbar-handle"
-import {
   scheduleDoubleAnimationFrame,
   useIsomorphicLayoutEffect,
 } from "@/lib/react-utils"
-import { isDevEnvironment, warnDevOnce } from "@/lib/runtime-primitives"
+import { isDevEnvironment, NOOP, warnDevOnce } from "@/lib/runtime-primitives"
+
+export type NavbarOpenChangeReason =
+  | "trigger-press"
+  | "close-press"
+  | "escape-key"
+  | "shortcut"
+  | "imperative-action"
+  | "none"
+
+export type BarOpenInteractionModality = "keyboard" | "mouse" | "touch"
+
+export interface NavbarOpenChangeEventDetails {
+  readonly reason: NavbarOpenChangeReason
+  readonly event: Event | undefined
+  readonly trigger: HTMLElement | null | undefined
+  cancel(): void
+  readonly isCanceled: boolean
+}
+
+export interface NavbarCloseOptions {
+  /** Opts into `triggerRef` focus restoration on imperative closes when focus was inside the bar. Defaults to `false`. */
+  readonly restoreFocus?: boolean | undefined
+}
+
+export interface NavbarHandleSnapshot {
+  readonly open: boolean
+  readonly toggleable: boolean
+  readonly barId: string | null
+  readonly attached: boolean
+}
+
+export interface NavbarHandle {
+  open(trigger?: HTMLElement | null): void
+  close(options?: NavbarCloseOptions): void
+  toggle(trigger?: HTMLElement | null): void
+  reveal(): void
+  expand(): void
+  minimize(): void
+  readonly isOpen: boolean
+  subscribe(listener: () => void): () => void
+  getSnapshot(): NavbarHandleSnapshot
+  getServerSnapshot(): NavbarHandleSnapshot
+}
+
+export interface BarDisclosureControlBinding {
+  readonly open: boolean
+  readonly toggleable: boolean
+  readonly barId: string | null
+  readonly dispatchTriggerPress: (
+    trigger: HTMLElement | null,
+    event: Event,
+    modality: BarOpenInteractionModality,
+  ) => void
+  readonly dispatchClosePress: (event: Event) => void
+}
+
+interface NavbarHandleBridgeState {
+  readonly open: boolean
+  readonly toggleable: boolean
+  readonly barId: string
+}
+
+interface NavbarHandleRootBridge {
+  readonly getState: () => NavbarHandleBridgeState
+  readonly open: (trigger?: HTMLElement | null) => void
+  readonly close: (options?: NavbarCloseOptions) => void
+  readonly toggle: (trigger?: HTMLElement | null) => void
+  readonly reveal: () => void
+  readonly minimize: () => void
+  readonly dispatchTriggerPress: (
+    trigger: HTMLElement | null,
+    event: Event,
+    modality: BarOpenInteractionModality,
+  ) => void
+  readonly dispatchClosePress: (event: Event) => void
+}
+
+interface NavbarHandleInternalBridge {
+  readonly attachRoot: (bridge: NavbarHandleRootBridge) => () => void
+  readonly syncBridgeState: (
+    bridge: NavbarHandleRootBridge,
+    state: NavbarHandleBridgeState,
+  ) => void
+  readonly dispatchTriggerPress: (
+    trigger: HTMLElement | null,
+    event: Event,
+    modality: BarOpenInteractionModality,
+  ) => void
+  readonly dispatchClosePress: (event: Event) => void
+}
 
 export type BarFocusOnOpen = "auto" | "first" | "container" | "none"
 
@@ -71,18 +157,18 @@ export interface BarDisclosureActions {
 }
 
 export interface BarDisclosureHost {
-  readonly getBarElement: () => HTMLElement | null
-  readonly getAccessoryElements: () => ReadonlySet<HTMLElement>
-  readonly hasFocusWithin: boolean
+  readonly barElementRef: RefObject<HTMLElement | null>
+  readonly isFocusInsideBar: () => boolean
+  readonly setFocusWithin: (active: boolean) => void
   readonly isEscapeBlocked: () => boolean
-  readonly clearFocusWithin: () => void
-  readonly markKeyboardFocusWithin: () => void
   readonly onReveal: () => void
   readonly onMinimize: () => void
-  readonly onOpenReveal: () => void
 }
 
-export interface UseBarDisclosureOptions extends BarDisclosureConfigOptions {
+export interface UseBarDisclosureOptions extends Omit<
+  BarDisclosureConfigOptions,
+  "onOpenChangeComplete"
+> {
   readonly barId: string
   readonly toggleable: boolean
   readonly host: BarDisclosureHost
@@ -92,9 +178,18 @@ export interface UseBarDisclosureReturn {
   readonly disclosure: BarDisclosureSnapshot
   readonly disclosureRuntime: BarDisclosureRuntime
   readonly actions: BarDisclosureActions
-  readonly registerContentMount: () => () => void
-  readonly notifyContentHidingSettled: (settledHidden: boolean) => void
-  readonly reconcileOpenCompletion: (hiddenDidNotTransition: boolean) => void
+}
+
+export interface BarOpenCompletionBridge {
+  readonly trackContentMount: () => () => void
+  readonly notifyHidingSettled: (settledHidden: boolean) => void
+}
+
+export interface UseBarOpenCompletionOptions {
+  readonly toggleable: boolean
+  readonly open: boolean
+  readonly hidden: boolean
+  readonly onOpenChangeComplete?: ((open: boolean) => void) | undefined
 }
 
 interface RequestOpenChangeParams {
@@ -106,24 +201,267 @@ interface RequestOpenChangeParams {
 }
 
 const MAX_WARNED_TOGGLEABLE_ENTRIES = 64
-const warnedDualOpenProps = new Set<string>()
+const MAX_WARNED_HANDLE_COLLISIONS = 64
 
-const BAR_FOCUS_EDITABLE_ARIA_ROLES: ReadonlySet<string> = new Set([
-  "textbox",
-  "combobox",
-  "searchbox",
-])
+const warnedDualOpenProps = /* @__PURE__ */ new Set<string>()
+const warnedDuplicateHandles = /* @__PURE__ */ new Set<string>()
+const navbarHandleInternalBridges = /* @__PURE__ */ new WeakMap<
+  NavbarHandle,
+  NavbarHandleInternalBridge
+>()
+const UNATTACHED_HANDLE_SNAPSHOT: NavbarHandleSnapshot =
+  /* @__PURE__ */ Object.freeze({
+    open: false,
+    toggleable: false,
+    barId: null,
+    attached: false,
+  })
+let nextHandleId = 0
 
-const TABBABLE_CANDIDATE_SELECTOR = [
-  "a[href]",
-  "button:not([disabled])",
-  'input:not([disabled]):not([type="hidden"])',
-  "select:not([disabled])",
-  "textarea:not([disabled])",
-  '[tabindex]:not([tabindex="-1"])',
-].join(", ")
+function handleSnapshotsEqual(
+  a: NavbarHandleSnapshot,
+  b: NavbarHandleSnapshot,
+): boolean {
+  return (
+    a.open === b.open &&
+    a.toggleable === b.toggleable &&
+    a.barId === b.barId &&
+    a.attached === b.attached
+  )
+}
 
-const FIELDSET_DISABLEABLE_TAGS: ReadonlySet<string> = new Set([
+function createNavbarOpenChangeEventDetails(
+  reason: NavbarOpenChangeReason,
+  event?: Event,
+  trigger?: HTMLElement | null,
+): NavbarOpenChangeEventDetails {
+  let canceled = false
+  return {
+    reason,
+    event,
+    trigger,
+    cancel() {
+      canceled = true
+    },
+    get isCanceled() {
+      return canceled
+    },
+  }
+}
+
+/**
+ * Creates a lightweight external store (`~0` Base UI imports, zero `Payload`
+ * generic) for cross-bar `<NavbarTrigger handle={...}>` / `<NavbarClose handle={...}>`
+ * controls and imperative `<Navbar>` orchestration with zero scroll re-renders.
+ */
+export function createNavbarHandle(): NavbarHandle {
+  nextHandleId += 1
+  const handleWarnKey = `navbar-handle:${nextHandleId}`
+
+  let snapshot: NavbarHandleSnapshot = UNATTACHED_HANDLE_SNAPSHOT
+  const listeners = new Set<() => void>()
+  const attachedRoots: NavbarHandleRootBridge[] = []
+
+  function commit(next: NavbarHandleSnapshot): void {
+    const frozen = Object.freeze(next)
+    if (handleSnapshotsEqual(snapshot, frozen)) {
+      return
+    }
+    snapshot = frozen
+    for (const listener of [...listeners]) {
+      if (listeners.has(listener)) {
+        listener()
+      }
+    }
+  }
+
+  function getActiveBridge(): NavbarHandleRootBridge | undefined {
+    return attachedRoots[attachedRoots.length - 1]
+  }
+
+  function syncFromActiveBridge(): void {
+    const active = getActiveBridge()
+    if (active === undefined) {
+      commit(UNATTACHED_HANDLE_SNAPSHOT)
+      return
+    }
+    const state = active.getState()
+    commit({
+      open: state.open,
+      toggleable: state.toggleable,
+      barId: state.barId,
+      attached: true,
+    })
+  }
+
+  const handle: NavbarHandle = {
+    open(trigger?: HTMLElement | null): void {
+      getActiveBridge()?.open(trigger)
+    },
+
+    close(options?: NavbarCloseOptions): void {
+      getActiveBridge()?.close(options)
+    },
+
+    toggle(trigger?: HTMLElement | null): void {
+      getActiveBridge()?.toggle(trigger)
+    },
+
+    reveal(): void {
+      getActiveBridge()?.reveal()
+    },
+
+    expand(): void {
+      getActiveBridge()?.reveal()
+    },
+
+    minimize(): void {
+      getActiveBridge()?.minimize()
+    },
+
+    get isOpen(): boolean {
+      return snapshot.open
+    },
+
+    subscribe(listener: () => void): () => void {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+
+    getSnapshot(): NavbarHandleSnapshot {
+      return snapshot
+    },
+
+    getServerSnapshot(): NavbarHandleSnapshot {
+      return UNATTACHED_HANDLE_SNAPSHOT
+    },
+  }
+
+  navbarHandleInternalBridges.set(handle, {
+    attachRoot(bridge: NavbarHandleRootBridge): () => void {
+      if (attachedRoots.length > 0 && !attachedRoots.includes(bridge)) {
+        warnDevOnce(
+          warnedDuplicateHandles,
+          handleWarnKey,
+          "[shadcn-extended] Multiple <NavbarProvider> / <Navbar> instances attached to the same `NavbarHandle`. Only the most recently mounted bar (LIFO) will respond; create a separate `createNavbarHandle()` per bar.",
+          MAX_WARNED_HANDLE_COLLISIONS,
+        )
+      }
+      attachedRoots.push(bridge)
+      syncFromActiveBridge()
+
+      let detached = false
+      return () => {
+        if (detached) {
+          return
+        }
+        detached = true
+        const idx = attachedRoots.lastIndexOf(bridge)
+        if (idx !== -1) {
+          attachedRoots.splice(idx, 1)
+          syncFromActiveBridge()
+        }
+      }
+    },
+
+    syncBridgeState(
+      bridge: NavbarHandleRootBridge,
+      state: NavbarHandleBridgeState,
+    ): void {
+      if (getActiveBridge() !== bridge) {
+        return
+      }
+      commit({
+        open: state.open,
+        toggleable: state.toggleable,
+        barId: state.barId,
+        attached: true,
+      })
+    },
+
+    dispatchTriggerPress(
+      trigger: HTMLElement | null,
+      event: Event,
+      modality: BarOpenInteractionModality,
+    ): void {
+      const active = getActiveBridge()
+      if (active === undefined || !snapshot.toggleable) {
+        return
+      }
+      active.dispatchTriggerPress(trigger, event, modality)
+    },
+
+    dispatchClosePress(event: Event): void {
+      const active = getActiveBridge()
+      if (active === undefined || !snapshot.toggleable) {
+        return
+      }
+      active.dispatchClosePress(event)
+    },
+  })
+
+  return handle
+}
+
+/**
+ * Subscribes a detached disclosure control (`NavbarTrigger` / `NavbarClose`)
+ * to a `NavbarHandle` via `useSyncExternalStore` with zero ambient context
+ * subscriptions and zero scroll re-renders, returning the shared
+ * `BarDisclosureControlBinding` shape.
+ */
+export function useNavbarHandleDisclosure(
+  handle: NavbarHandle,
+): BarDisclosureControlBinding {
+  const snapshot = useSyncExternalStore(
+    handle.subscribe,
+    handle.getSnapshot,
+    handle.getServerSnapshot,
+  )
+
+  const dispatchTriggerPress = useCallback(
+    (
+      trigger: HTMLElement | null,
+      event: Event,
+      modality: BarOpenInteractionModality,
+    ) => {
+      navbarHandleInternalBridges
+        .get(handle)
+        ?.dispatchTriggerPress(trigger, event, modality)
+    },
+    [handle],
+  )
+
+  const dispatchClosePress = useCallback(
+    (event: Event) => {
+      navbarHandleInternalBridges.get(handle)?.dispatchClosePress(event)
+    },
+    [handle],
+  )
+
+  return useMemo<BarDisclosureControlBinding>(
+    () => ({
+      open: snapshot.open,
+      toggleable: snapshot.toggleable,
+      barId: snapshot.barId,
+      dispatchTriggerPress,
+      dispatchClosePress,
+    }),
+    [
+      dispatchClosePress,
+      dispatchTriggerPress,
+      snapshot.barId,
+      snapshot.open,
+      snapshot.toggleable,
+    ],
+  )
+}
+
+const TABBABLE_CANDIDATE_SELECTOR =
+  'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
+const FIELDSET_DISABLEABLE_TAGS: ReadonlySet<string> = /* @__PURE__ */ new Set([
   "BUTTON",
   "FIELDSET",
   "INPUT",
@@ -132,13 +470,6 @@ const FIELDSET_DISABLEABLE_TAGS: ReadonlySet<string> = new Set([
   "SELECT",
   "TEXTAREA",
 ])
-
-function isEditableFocusTarget(element: HTMLElement): boolean {
-  return isEditableEventTarget(element, {
-    ariaRoles: BAR_FOCUS_EDITABLE_ARIA_ROLES,
-    walkAncestors: false,
-  })
-}
 
 function isDisabledByAncestorFieldset(element: HTMLElement): boolean {
   if (typeof element.tagName !== "string") {
@@ -261,7 +592,10 @@ function focusFirstTabbableInBar(
     if (candidate.getAttribute("aria-disabled") === "true") {
       continue
     }
-    if (skipEditable && isEditableFocusTarget(candidate)) {
+    if (
+      skipEditable &&
+      isEditableEventTarget(candidate, { walkAncestors: false })
+    ) {
       continue
     }
     if (!isElementRenderedVisible(candidate, container)) {
@@ -319,39 +653,12 @@ function restoreFocusToTrigger(
   return tryFocusElement(trigger)
 }
 
-function isFocusInsideBar(
-  navbarEl: HTMLElement | null,
-  accessoryEls: ReadonlySet<HTMLElement>,
-  hasFocusWithin: boolean,
-): boolean {
-  if (hasFocusWithin) {
-    return true
-  }
-  if (typeof document === "undefined") {
-    return false
-  }
-  const active = document.activeElement
-  if (active === null) {
-    return false
-  }
-  if (navbarEl !== null && navbarEl.contains(active)) {
-    return true
-  }
-  for (const accEl of accessoryEls) {
-    if (accEl.contains(active)) {
-      return true
-    }
-  }
-  return false
-}
-
 /**
  * Self-contained toggleable disclosure controller for navigation bars:
  * controlled/uncontrolled open state, cancelable `onOpenChange` veto ordering
  * (`CODING_STANDARDS.md` §1), `focusOnOpen` / voluntary trigger focus
- * restoration, detached `NavbarHandle` LIFO attachment and state sync, global
- * toggle shortcuts + LIFO `Escape` dismissal, and `onOpenChangeComplete`
- * settlement across animated content hides.
+ * restoration, detached `NavbarHandle` LIFO attachment and state sync, and
+ * global toggle shortcuts + LIFO `Escape` dismissal.
  */
 export function useBarDisclosure({
   barId,
@@ -360,7 +667,6 @@ export function useBarDisclosure({
   open: openProp,
   defaultOpen,
   onOpenChange,
-  onOpenChangeComplete,
   shortcut,
   closeOnEscape = true,
   focusOnOpen = "auto",
@@ -394,7 +700,6 @@ export function useBarDisclosure({
     effectiveOpen,
     focusOnOpen,
     onOpenChange,
-    onOpenChangeComplete,
     host,
   })
   useIsomorphicLayoutEffect(() => {
@@ -406,7 +711,6 @@ export function useBarDisclosure({
       effectiveOpen,
       focusOnOpen,
       onOpenChange,
-      onOpenChangeComplete,
       host,
     }
   }, [
@@ -416,7 +720,6 @@ export function useBarDisclosure({
     host,
     isControlled,
     onOpenChange,
-    onOpenChangeComplete,
     rawOpen,
     toggleable,
   ])
@@ -429,8 +732,6 @@ export function useBarDisclosure({
   const pendingCloseRestoreRef = useRef(false)
   const pendingIntentVersionRef = useRef(0)
   const cancelPendingIntentCleanupRef = useRef<(() => void) | null>(null)
-  const pendingOpenCompleteRef = useRef<boolean | null>(null)
-  const contentMountCountRef = useRef(0)
 
   const clearPendingIntentCleanup = useCallback(() => {
     cancelPendingIntentCleanupRef.current?.()
@@ -444,13 +745,7 @@ export function useBarDisclosure({
         return false
       }
 
-      const focusWasInside = !nextOpen
-        ? isFocusInsideBar(
-            current.host.getBarElement(),
-            current.host.getAccessoryElements(),
-            current.host.hasFocusWithin,
-          )
-        : false
+      const focusWasInside = !nextOpen ? current.host.isFocusInsideBar() : false
 
       const priorIntentVersion = pendingIntentVersionRef.current
       const priorLastTrigger = lastTriggerRef.current
@@ -645,14 +940,14 @@ export function useBarDisclosure({
     if (handle === undefined) {
       return
     }
-    return attachNavbarHandleRoot(handle, bridge)
+    return navbarHandleInternalBridges.get(handle)?.attachRoot(bridge) ?? NOOP
   }, [bridge, handle])
 
   useIsomorphicLayoutEffect(() => {
     if (handle === undefined) {
       return
     }
-    syncNavbarHandleBridgeState(handle, bridge, {
+    navbarHandleInternalBridges.get(handle)?.syncBridgeState(bridge, {
       open: effectiveOpen,
       toggleable,
       barId,
@@ -676,13 +971,7 @@ export function useBarDisclosure({
   useCommandShortcut(
     "escape",
     (event) => {
-      if (event.defaultPrevented) {
-        return
-      }
       if (liveRef.current.host.isEscapeBlocked()) {
-        return
-      }
-      if (isShortcutEditableEventTarget(event.target, "all")) {
         return
       }
       const didClose = requestOpenChange(false, {
@@ -732,23 +1021,19 @@ export function useBarDisclosure({
     if (!toggleable || !wasToggleable) {
       pendingOpenFocusRef.current = null
       pendingCloseRestoreRef.current = false
-      pendingOpenCompleteRef.current = null
       if (wasOpen && !effectiveOpen) {
-        currentHost.clearFocusWithin()
+        currentHost.setFocusWithin(false)
       }
       return
     }
 
-    pendingOpenCompleteRef.current = effectiveOpen
-
     if (!wasOpen && effectiveOpen) {
-      currentHost.onOpenReveal()
       const openIntent = pendingOpenFocusRef.current
       pendingOpenFocusRef.current = null
       pendingCloseRestoreRef.current = false
       const modality: BarOpenInteractionModality =
         openIntent?.modality ?? "mouse"
-      const barEl = currentHost.getBarElement()
+      const barEl = currentHost.barElementRef.current
       const focused = focusBarOnOpen(
         barEl,
         liveRef.current.focusOnOpen,
@@ -759,7 +1044,7 @@ export function useBarDisclosure({
         focused !== null &&
         barEl?.contains(focused)
       ) {
-        currentHost.markKeyboardFocusWithin()
+        currentHost.setFocusWithin(true)
       }
       return
     }
@@ -768,49 +1053,12 @@ export function useBarDisclosure({
       const shouldRestore = pendingCloseRestoreRef.current
       pendingCloseRestoreRef.current = false
       pendingOpenFocusRef.current = null
-      currentHost.clearFocusWithin()
+      currentHost.setFocusWithin(false)
       if (shouldRestore) {
         restoreFocusToTrigger(lastTriggerRef.current)
       }
     }
   }, [clearPendingIntentCleanup, effectiveOpen, toggleable])
-
-  const notifyContentHidingSettled = useCallback((settledHidden: boolean) => {
-    const expectedOpen = !settledHidden
-    if (pendingOpenCompleteRef.current === expectedOpen) {
-      pendingOpenCompleteRef.current = null
-      liveRef.current.onOpenChangeComplete?.(expectedOpen)
-    }
-  }, [])
-
-  const registerContentMount = useCallback(() => {
-    contentMountCountRef.current += 1
-    let released = false
-    return () => {
-      if (released) {
-        return
-      }
-      released = true
-      contentMountCountRef.current = Math.max(
-        0,
-        contentMountCountRef.current - 1,
-      )
-    }
-  }, [])
-
-  const reconcileOpenCompletion = useCallback(
-    (hiddenDidNotTransition: boolean) => {
-      const current = liveRef.current
-      if (
-        pendingOpenCompleteRef.current === current.effectiveOpen &&
-        (contentMountCountRef.current === 0 || hiddenDidNotTransition)
-      ) {
-        pendingOpenCompleteRef.current = null
-        current.onOpenChangeComplete?.(current.effectiveOpen)
-      }
-    },
-    [],
-  )
 
   const disclosure = useMemo<BarDisclosureSnapshot>(
     () => Object.freeze({ open: effectiveOpen, toggleable }),
@@ -830,8 +1078,96 @@ export function useBarDisclosure({
     disclosure,
     disclosureRuntime,
     actions,
-    registerContentMount,
-    notifyContentHidingSettled,
-    reconcileOpenCompletion,
   }
+}
+
+/**
+ * Reconciles `onOpenChangeComplete` directly against resolved `(toggleable,
+ * open, hidden)` state: waits for `<NavbarContent>` hiding transitions when
+ * mounted and transitioning, and flushes immediately when contentless or when
+ * `hidden` did not transition (e.g., already hidden by OSK or retraction).
+ */
+export function useBarOpenCompletion({
+  toggleable,
+  open,
+  hidden,
+  onOpenChangeComplete,
+}: UseBarOpenCompletionOptions): BarOpenCompletionBridge {
+  const onCompleteRef = useRef(onOpenChangeComplete)
+  useIsomorphicLayoutEffect(() => {
+    onCompleteRef.current = onOpenChangeComplete
+  }, [onOpenChangeComplete])
+
+  const pendingOpenRef = useRef<boolean | null>(null)
+  const contentMountCountRef = useRef(0)
+  const prevToggleableRef = useRef(toggleable)
+  const prevOpenRef = useRef(open)
+  const prevHiddenRef = useRef(hidden)
+
+  useIsomorphicLayoutEffect(() => {
+    const wasToggleable = prevToggleableRef.current
+    const wasOpen = prevOpenRef.current
+    prevToggleableRef.current = toggleable
+    prevOpenRef.current = open
+
+    if (wasOpen === open) {
+      return
+    }
+    if (!toggleable || !wasToggleable) {
+      pendingOpenRef.current = null
+      return
+    }
+    pendingOpenRef.current = open
+  }, [open, toggleable])
+
+  useEffect(() => {
+    const hiddenDidNotTransition = prevHiddenRef.current === hidden
+    prevHiddenRef.current = hidden
+
+    if (
+      pendingOpenRef.current === open &&
+      (contentMountCountRef.current === 0 || hiddenDidNotTransition)
+    ) {
+      pendingOpenRef.current = null
+      onCompleteRef.current?.(open)
+    }
+  }, [hidden, open])
+
+  return useMemo<BarOpenCompletionBridge>(
+    () => ({
+      trackContentMount: () => {
+        contentMountCountRef.current += 1
+        let released = false
+        return () => {
+          if (released) {
+            return
+          }
+          released = true
+          contentMountCountRef.current = Math.max(
+            0,
+            contentMountCountRef.current - 1,
+          )
+        }
+      },
+      notifyHidingSettled: (settledHidden: boolean) => {
+        const expectedOpen = !settledHidden
+        if (pendingOpenRef.current === expectedOpen) {
+          pendingOpenRef.current = null
+          onCompleteRef.current?.(expectedOpen)
+        }
+      },
+    }),
+    [],
+  )
+}
+
+/**
+ * Binds a `<NavbarContent>` surface to its runtime `BarOpenCompletionBridge`,
+ * tracking mounted content presence and returning its hiding settlement handler.
+ */
+export function useBarContentCompletion(
+  bridge: BarOpenCompletionBridge,
+): (settledHidden: boolean) => void {
+  useIsomorphicLayoutEffect(() => bridge.trackContentMount(), [bridge])
+  return bridge.notifyHidingSettled
 }

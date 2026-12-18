@@ -40,6 +40,11 @@ import {
   type FacetedFilterSharedProps,
 } from "@/components/ui/shadcn-extended/faceted-filter-core"
 import {
+  FacetedFilterLoadMore,
+  type FacetedFilterLoadMoreMode,
+  type FacetedFilterLoadMoreProps,
+} from "@/components/ui/shadcn-extended/faceted-filter-load-more"
+import {
   extractFacetLeafItems,
   resolveFacetContentAriaProps,
   type FacetedFilterContextValue,
@@ -64,7 +69,6 @@ import {
   FacetedFilterInput,
   FacetedFilterItem,
   FacetedFilterList,
-  FacetedFilterLoadMore,
   FacetedFilterLoading,
   FacetedFilterReset,
   FacetedFilterRetry,
@@ -83,8 +87,6 @@ import {
   type FacetedFilterInputProps,
   type FacetedFilterItemProps,
   type FacetedFilterListProps,
-  type FacetedFilterLoadMoreMode,
-  type FacetedFilterLoadMoreProps,
   type FacetedFilterLoadingProps,
   type FacetedFilterResetProps,
   type FacetedFilterRetryProps,

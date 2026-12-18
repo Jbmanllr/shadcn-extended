@@ -47,16 +47,15 @@ import type {
   BarOrientation,
   BarRailMode,
 } from "@/lib/bar-axis-engine"
-import {
-  dispatchNavbarHandleClosePress,
-  dispatchNavbarHandleTriggerPress,
-  useNavbarHandleSnapshot,
-  type BarOpenInteractionModality,
-  type NavbarHandle,
-} from "@/lib/navbar-handle"
 import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
 import type { EdgeDirection } from "@/lib/responsive-config"
 import { isDevEnvironment, warnDevOnce } from "@/lib/runtime-primitives"
+import {
+  useNavbarHandleDisclosure,
+  type BarDisclosureControlBinding,
+  type BarOpenInteractionModality,
+  type NavbarHandle,
+} from "@/hooks/use-bar-disclosure"
 import {
   useNavIndicator,
   type NavIndicatorActivePolicy,
@@ -1459,14 +1458,7 @@ function resolveDisclosureStyle(
 interface NavbarDisclosureControlProps extends NavbarDisclosureInternalProps {
   readonly kind: "trigger" | "close"
   readonly isDetached: boolean
-  readonly isOpen: boolean
-  readonly isToggleable: boolean
-  readonly resolvedBarId: string | null
-  readonly onActivate: (
-    controlEl: HTMLElement | null,
-    nativeEvent: Event,
-    modality: BarOpenInteractionModality,
-  ) => void
+  readonly binding: BarDisclosureControlBinding
 }
 
 function resolveDisclosureModality(
@@ -1545,10 +1537,7 @@ function buildDisclosureControlAttributes(params: {
 function NavbarDisclosureControl({
   kind,
   isDetached,
-  isOpen,
-  isToggleable,
-  resolvedBarId,
-  onActivate,
+  binding,
   variant = "ghost",
   size = "default",
   nativeButton,
@@ -1565,6 +1554,13 @@ function NavbarDisclosureControl({
   onClick,
   ...props
 }: NavbarDisclosureControlProps) {
+  const {
+    open: isOpen,
+    toggleable: isToggleable,
+    barId: resolvedBarId,
+    dispatchTriggerPress,
+    dispatchClosePress,
+  } = binding
   const lastPointerTypeRef = useRef<"mouse" | "touch" | null>(null)
   const lastKeyboardTriggerRef = useRef(false)
 
@@ -1609,7 +1605,11 @@ function NavbarDisclosureControl({
       pointerType,
       event,
     )
-    onActivate(event.currentTarget, event.nativeEvent, modality)
+    if (kind === "trigger") {
+      dispatchTriggerPress(event.currentTarget, event.nativeEvent, modality)
+    } else {
+      dispatchClosePress(event.nativeEvent)
+    }
   }
 
   if (!isDetached && !isToggleable) {
@@ -1670,26 +1670,12 @@ function NavbarDetachedDisclosure({
   readonly kind: "trigger" | "close"
   readonly handle: NavbarHandle
 }) {
-  const handleSnapshot = useNavbarHandleSnapshot(handle)
-  const activate = (
-    controlEl: HTMLElement | null,
-    nativeEvent: Event,
-    modality: BarOpenInteractionModality,
-  ) => {
-    if (kind === "trigger") {
-      dispatchNavbarHandleTriggerPress(handle, controlEl, nativeEvent, modality)
-    } else {
-      dispatchNavbarHandleClosePress(handle, nativeEvent)
-    }
-  }
+  const binding = useNavbarHandleDisclosure(handle)
   return (
     <NavbarDisclosureControl
       kind={kind}
       isDetached
-      isOpen={handleSnapshot.open}
-      isToggleable={handleSnapshot.toggleable}
-      resolvedBarId={handleSnapshot.barId}
-      onActivate={activate}
+      binding={binding}
       {...props}
     />
   )
@@ -1709,28 +1695,19 @@ function NavbarAmbientDisclosure({
     )
   }
 
-  const { barId, dispatchTriggerPress, dispatchClosePress } =
-    ambientDisclosureRuntime
-  const activate = (
-    controlEl: HTMLElement | null,
-    nativeEvent: Event,
-    modality: BarOpenInteractionModality,
-  ) => {
-    if (kind === "trigger") {
-      dispatchTriggerPress(controlEl, nativeEvent, modality)
-    } else {
-      dispatchClosePress(nativeEvent)
-    }
+  const binding: BarDisclosureControlBinding = {
+    open: ambientDisclosure.open,
+    toggleable: ambientDisclosure.toggleable,
+    barId: ambientDisclosureRuntime.barId,
+    dispatchTriggerPress: ambientDisclosureRuntime.dispatchTriggerPress,
+    dispatchClosePress: ambientDisclosureRuntime.dispatchClosePress,
   }
 
   return (
     <NavbarDisclosureControl
       kind={kind}
       isDetached={false}
-      isOpen={ambientDisclosure.open}
-      isToggleable={ambientDisclosure.toggleable}
-      resolvedBarId={barId}
-      onActivate={activate}
+      binding={binding}
       {...props}
     />
   )

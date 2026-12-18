@@ -1,6 +1,6 @@
 import type {
-  BuiltRegistryItem,
   RunRegistryBuildOptions,
+  RunRegistryBuildResult,
 } from "../../../scripts/build-registry.mjs"
 import type {
   CatalogComponentEntry,
@@ -35,10 +35,8 @@ export interface PrepareRegistryOptions {
       })
     | undefined
   readonly serialize?: ((registryObj: unknown) => string) | undefined
-  readonly runBuild?: ((options: RunRegistryBuildOptions) => number) | undefined
-  readonly rewriteOutput?:
-    | ((outputDir: string, prefix: string) => Map<string, BuiltRegistryItem>)
-    | undefined
+  readonly runBuild?:
+    ((options: RunRegistryBuildOptions) => RunRegistryBuildResult) | undefined
   readonly readFile?:
     ((filePath: string, encoding: BufferEncoding) => string) | undefined
   readonly writeFile?:

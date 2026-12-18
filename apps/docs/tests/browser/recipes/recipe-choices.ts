@@ -1,6 +1,6 @@
 import type { Browser, Page } from "playwright"
 import { describe, it, expect } from "vitest"
-import { createMonitoredPage, getE2eBaseUrl } from "./e2e-helpers"
+import { createMonitoredPage, getE2eBaseUrl } from "../e2e-helpers"
 
 async function submitted(page: Page) {
   return page

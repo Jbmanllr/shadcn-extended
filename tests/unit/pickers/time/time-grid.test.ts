@@ -4,7 +4,7 @@ import { expect, it } from "vitest"
 import {
   isTimeAllowed,
   timeOptions,
-} from "@/components/ui/shadcn-extended/time-picker-base"
+} from "@/components/ui/shadcn-extended/time-picker-model"
 
 it("anchors the step at the start of the overnight window", () => {
   const rules = {

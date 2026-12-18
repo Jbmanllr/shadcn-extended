@@ -350,6 +350,11 @@
           "target": "@lib/overlay-branch.ts"
         },
         {
+          "path": "registry/core/lib/overlay/overlay-session.ts",
+          "type": "registry:lib",
+          "target": "@lib/overlay-session.ts"
+        },
+        {
           "path": "registry/core/hooks/use-adaptive-overlay.ts",
           "type": "registry:hook"
         }
@@ -868,6 +873,7 @@
         "badge",
         "button",
         "input",
+        "Jbmanllr/shadcn-extended/dom-utils",
         "Jbmanllr/shadcn-extended/keyboard-shortcut-store",
         "Jbmanllr/shadcn-extended/react-utils",
         "Jbmanllr/shadcn-extended/use-virtual-keyboard"
@@ -2612,9 +2618,9 @@
           "target": "@lib/bar-axis-engine.ts"
         },
         {
-          "path": "registry/core/lib/navigation/navbar-handle.ts",
+          "path": "registry/core/lib/navigation/bar-visibility.ts",
           "type": "registry:lib",
-          "target": "@lib/navbar-handle.ts"
+          "target": "@lib/bar-visibility.ts"
         },
         {
           "path": "registry/core/hooks/navigation/use-bar-disclosure.ts",
@@ -2929,6 +2935,11 @@
         "Jbmanllr/shadcn-extended/time-field"
       ],
       "files": [
+        {
+          "path": "registry/shadcn/ui/pickers/time/time-picker-model.ts",
+          "type": "registry:ui",
+          "target": "@ui/shadcn-extended/time-picker-model.ts"
+        },
         {
           "path": "registry/shadcn/ui/pickers/time/time-picker-base.tsx",
           "type": "registry:ui",

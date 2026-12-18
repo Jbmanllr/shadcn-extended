@@ -1,12 +1,5 @@
 import { existsSync } from "node:fs"
-import {
-  cliCeilings,
-  cornerMarkCeilings,
-  gridIntersectionCeilings,
-  gridRenderCeilings,
-  overflowLimits,
-  pageEdgeCeilings,
-} from "./limits.ts"
+import type { CounterId } from "./limits.ts"
 
 export const registerPath = "docs/testing.md"
 export const pathsAdr = "docs/adr/0022-shared-path-cost-contracts.md"
@@ -88,124 +81,247 @@ const OVERFLOW_ZERO_BOUNDS: Readonly<Record<string, string>> = {
   OV3: "0 per unaffected source",
 }
 
+const OVERFLOW_IDS = ["OV1", "OV2", "OV3", "OV4", "OV5", "OV6"] as const
+const PAGE_EDGE_IDS = ["PE1", "PE2", "PE3", "PE4"] as const
+const CORNER_MARK_IDS = [
+  "CM1",
+  "CM2",
+  "CM3",
+  "CM4",
+  "CM5",
+  "CM6",
+  "CM7",
+  "CM8",
+  "CM9",
+  "CM10",
+] as const
+const GRID_RENDER_IDS = [
+  "GR1",
+  "GR2",
+  "GR3",
+  "GR4",
+  "GR5",
+  "GR6",
+  "GR7",
+  "GR8",
+  "GR9",
+  "GR10",
+  "GR11",
+  "GR12",
+  "GR13",
+  "GR14",
+  "GR15",
+  "GR16",
+  "GR17",
+  "GR18",
+] as const
+const GRID_INTERSECTION_IDS = [
+  "GI1",
+  "GI2",
+  "GI3",
+  "GI4",
+  "GI5",
+  "GI6",
+  "GI7",
+  "GI8",
+  "GI9",
+  "GI10",
+  "GI11",
+  "GI12",
+  "GI13",
+  "GI14",
+  "GI15",
+  "GI16",
+  "GI17",
+  "GI18",
+  "GI19",
+] as const
+const CLI_IDS = ["CLI1", "CLI2", "CLI3", "CLI4", "CLI5"] as const
+
+type ContractId =
+  | (typeof OVERFLOW_IDS)[number]
+  | (typeof PAGE_EDGE_IDS)[number]
+  | (typeof CORNER_MARK_IDS)[number]
+  | (typeof GRID_RENDER_IDS)[number]
+  | (typeof GRID_INTERSECTION_IDS)[number]
+  | (typeof CLI_IDS)[number]
+
+type ExactCounterId =
+  Exclude<CounterId, ContractId> extends never
+    ? Exclude<ContractId, CounterId> extends never
+      ? CounterId
+      : never
+    : never
+
+// Protected ADR ceilings (immutable without owner approval and ADR amendment).
+// Kept distinct from currently enforced executable limits in ./limits.ts so
+// ratcheting a counter below its ADR ceiling preserves the ceiling bound, and
+// raising any executable limit above its ceiling is always rejected.
+export const adrCeilings = {
+  OV1: 1,
+  OV2: 1,
+  OV3: 1,
+  OV4: 0,
+  OV5: 0,
+  OV6: 0,
+  PE1: 0,
+  PE2: 0,
+  PE3: 0,
+  PE4: 0,
+  CM1: 1,
+  CM2: 0,
+  CM3: 0,
+  CM4: 0,
+  CM5: 0,
+  CM6: 0,
+  CM7: 0,
+  CM8: 656,
+  CM9: 256,
+  CM10: 96,
+  GR1: 1,
+  GR2: 0,
+  GR3: 0,
+  GR4: 1,
+  GR5: 0,
+  GR6: 0,
+  GR7: 0,
+  GR8: 0,
+  GR9: 0,
+  GR10: 0,
+  GR11: 0,
+  GR12: 0,
+  GR13: 0,
+  GR14: 0,
+  GR15: 0,
+  GR16: 1,
+  GR17: 1,
+  GR18: 0,
+  GI1: 1,
+  GI2: 0,
+  GI3: 0,
+  GI4: 1,
+  GI5: 0,
+  GI6: 0,
+  GI7: 0,
+  GI8: 0,
+  GI9: 0,
+  GI10: 0,
+  GI11: 0,
+  GI12: 0,
+  GI13: 0,
+  GI14: 0,
+  GI15: 0,
+  GI16: 0,
+  GI17: 0,
+  GI18: 0,
+  GI19: 0,
+  CLI1: 1,
+  CLI2: 0,
+  CLI3: 0,
+  CLI4: 0,
+  CLI5: 0,
+} as const satisfies Record<ExactCounterId, number>
+
 interface CounterContract {
   readonly ceiling: number
   readonly commands: string
   readonly tier: string
   readonly presence: "required" | "required-enforced" | "optional"
-  readonly exactRule?: string
-  readonly matchCounter?: "limits" | "ceiling"
+  readonly exactRuleSuffix?: string
   readonly zeroBound?: string
   readonly requiredHostSlugs?: readonly HostSlug[]
   readonly evidenceHostSlugs?: readonly HostSlug[]
-  readonly allowBelowCeiling?: boolean
+  readonly allowEvidenceBelowLimit?: boolean
 }
 
-const overflowIds = Object.keys(overflowLimits)
-
 const counterContracts: ReadonlyMap<string, CounterContract> = new Map<
-  string,
+  CounterId,
   CounterContract
 >([
-  ...Object.entries(overflowLimits).map(
-    ([id, ceiling]): [string, CounterContract] => {
-      const browser =
-        id === "OV1" || id === "OV2" || id === "OV3" || id === "OV4"
-      return [
-        id,
-        {
-          ceiling,
-          commands: browser ? OVERFLOW_BROWSER_COMMANDS : OVERFLOW_UNIT_COMMAND,
-          tier: browser ? TIER_T2 : TIER_T1,
-          presence: "required",
-          matchCounter: "limits",
-          zeroBound: OVERFLOW_ZERO_BOUNDS[id],
-          requiredHostSlugs: NAV_HOST_SLUGS,
-          evidenceHostSlugs: NAV_HOST_SLUGS,
-        },
-      ]
-    },
-  ),
-  ...Object.entries(cliCeilings).map(
-    ([id, ceiling]): [string, CounterContract] => [
+  ...OVERFLOW_IDS.map((id): [CounterId, CounterContract] => {
+    const browser = id === "OV1" || id === "OV2" || id === "OV3" || id === "OV4"
+    return [
       id,
       {
-        ceiling,
-        commands: CLI_UNIT_COMMAND,
-        tier: TIER_T1,
-        presence: "required-enforced",
-        exactRule: `ADR ceiling ${ceiling}${id === "CLI4" || id === "CLI5" ? " each" : ""}`,
+        ceiling: adrCeilings[id],
+        commands: browser ? OVERFLOW_BROWSER_COMMANDS : OVERFLOW_UNIT_COMMAND,
+        tier: browser ? TIER_T2 : TIER_T1,
+        presence: "required",
+        zeroBound: OVERFLOW_ZERO_BOUNDS[id],
+        requiredHostSlugs: NAV_HOST_SLUGS,
+        evidenceHostSlugs: NAV_HOST_SLUGS,
       },
-    ],
-  ),
-  ...Object.entries(cornerMarkCeilings).map(
-    ([id, ceiling]): [string, CounterContract] => {
-      const browser = id === "CM4" || id === "CM7"
-      const assetOnly = id === "CM8" || id === "CM9"
-      const byteBudget = id === "CM8" || id === "CM9" || id === "CM10"
-      return [
-        id,
-        {
-          ceiling,
-          commands: browser ? LAYOUT_BROWSER_COMMANDS : LAYOUT_UNIT_COMMAND,
-          tier: browser ? TIER_T2 : TIER_T1,
-          presence: "optional",
-          requiredHostSlugs: ["corner-marks", "container", "grid"],
-          evidenceHostSlugs: assetOnly
-            ? ["corner-marks"]
-            : ["corner-marks", "container", "grid"],
-          allowBelowCeiling: byteBudget,
-        },
-      ]
+    ]
+  }),
+  ...CLI_IDS.map((id): [CounterId, CounterContract] => [
+    id,
+    {
+      ceiling: adrCeilings[id],
+      commands: CLI_UNIT_COMMAND,
+      tier: TIER_T1,
+      presence: "required-enforced",
+      exactRuleSuffix: id === "CLI4" || id === "CLI5" ? " each" : "",
     },
-  ),
-  ...Object.entries(pageEdgeCeilings).map(
-    ([id, ceiling]): [string, CounterContract] => {
-      const browser = id === "PE3"
-      return [
-        id,
-        {
-          ceiling,
-          commands: browser ? LAYOUT_BROWSER_COMMANDS : LAYOUT_UNIT_COMMAND,
-          tier: browser ? TIER_T2 : TIER_T1,
-          presence: "optional",
-          requiredHostSlugs: ["section", "container", "grid"],
-          evidenceHostSlugs: ["section", "container", "grid"],
-        },
-      ]
-    },
-  ),
-  ...Object.entries(gridRenderCeilings).map(
-    ([id, ceiling]): [string, CounterContract] => {
-      const browser = id === "GR15"
-      const traversal = id === "GR16" || id === "GR17" || id === "GR18"
-      return [
-        id,
-        {
-          ceiling,
-          commands: browser ? LAYOUT_BROWSER_COMMANDS : LAYOUT_UNIT_COMMAND,
-          tier: browser ? TIER_T2 : TIER_T1,
-          presence: traversal ? "required-enforced" : "optional",
-          matchCounter: traversal ? "ceiling" : undefined,
-          requiredHostSlugs: ["grid"],
-          evidenceHostSlugs: ["grid"],
-        },
-      ]
-    },
-  ),
-  ...Object.entries(gridIntersectionCeilings).map(
-    ([id, ceiling]): [string, CounterContract] => [
+  ]),
+  ...CORNER_MARK_IDS.map((id): [CounterId, CounterContract] => {
+    const browser = id === "CM4" || id === "CM7"
+    const assetOnly = id === "CM8" || id === "CM9"
+    const byteBudget = id === "CM8" || id === "CM9" || id === "CM10"
+    return [
       id,
       {
-        ceiling,
-        commands: LAYOUT_BROWSER_COMMANDS,
-        tier: TIER_T2,
+        ceiling: adrCeilings[id],
+        commands: browser ? LAYOUT_BROWSER_COMMANDS : LAYOUT_UNIT_COMMAND,
+        tier: browser ? TIER_T2 : TIER_T1,
         presence: "optional",
-        requiredHostSlugs: ["grid-intersections"],
-        evidenceHostSlugs: ["grid-intersections"],
+        requiredHostSlugs: ["corner-marks", "container", "grid"],
+        evidenceHostSlugs: assetOnly
+          ? ["corner-marks"]
+          : ["corner-marks", "container", "grid"],
+        allowEvidenceBelowLimit: byteBudget,
       },
-    ],
-  ),
+    ]
+  }),
+  ...PAGE_EDGE_IDS.map((id): [CounterId, CounterContract] => {
+    const browser = id === "PE3"
+    return [
+      id,
+      {
+        ceiling: adrCeilings[id],
+        commands: browser ? LAYOUT_BROWSER_COMMANDS : LAYOUT_UNIT_COMMAND,
+        tier: browser ? TIER_T2 : TIER_T1,
+        presence: "optional",
+        requiredHostSlugs: ["section", "container", "grid"],
+        evidenceHostSlugs: ["section", "container", "grid"],
+      },
+    ]
+  }),
+  ...GRID_RENDER_IDS.map((id): [CounterId, CounterContract] => {
+    const browser = id === "GR15"
+    const traversal = id === "GR16" || id === "GR17" || id === "GR18"
+    return [
+      id,
+      {
+        ceiling: adrCeilings[id],
+        commands: browser ? LAYOUT_BROWSER_COMMANDS : LAYOUT_UNIT_COMMAND,
+        tier: browser ? TIER_T2 : TIER_T1,
+        presence: traversal ? "required-enforced" : "optional",
+        requiredHostSlugs: ["grid"],
+        evidenceHostSlugs: ["grid"],
+      },
+    ]
+  }),
+  ...GRID_INTERSECTION_IDS.map((id): [CounterId, CounterContract] => [
+    id,
+    {
+      ceiling: adrCeilings[id],
+      commands: LAYOUT_BROWSER_COMMANDS,
+      tier: TIER_T2,
+      presence: "optional",
+      requiredHostSlugs: ["grid-intersections"],
+      evidenceHostSlugs: ["grid-intersections"],
+    },
+  ]),
 ])
 
 const TYPECHECK_TARGETS = [
@@ -450,7 +566,7 @@ export interface RegisterInput {
   readonly adr: string
   readonly root: Record<string, string>
   readonly docs: Record<string, string>
-  readonly limits: Record<string, number>
+  readonly limits: Readonly<Record<string, number>>
   readonly hosts: ReadonlyMap<string, string>
   readonly now?: number
 }
@@ -459,14 +575,21 @@ function validateCounterRow(
   id: string,
   row: CounterRow,
   contract: CounterContract,
-  limits: Record<string, number>,
+  enforcedLimit: number | undefined,
   hosts: ReadonlyMap<string, string>,
   errors: string[],
 ) {
-  if (contract.exactRule !== undefined) {
-    if (row.rule !== contract.exactRule) {
+  const expectedLimit = enforcedLimit ?? contract.ceiling
+  if (contract.exactRuleSuffix !== undefined) {
+    const expectedAdrRule = `ADR ceiling ${expectedLimit}${contract.exactRuleSuffix}`
+    const expectedTightenedRule = `≤ ${expectedLimit}${contract.exactRuleSuffix}`
+    if (
+      !Number.isFinite(row.value) ||
+      !(row.value <= contract.ceiling) ||
+      (row.rule !== expectedAdrRule && row.rule !== expectedTightenedRule)
+    ) {
       errors.push(
-        `${id} limit must match counter and ADR ceiling ${contract.ceiling}`,
+        `${id} limit must match enforced counter ${expectedLimit} (ADR ceiling ${contract.ceiling})`,
       )
     }
   } else {
@@ -474,14 +597,13 @@ function validateCounterRow(
     if (
       !Number.isFinite(row.value) ||
       !(row.value <= contract.ceiling) ||
-      (contract.matchCounter === "limits" && row.value !== limits[id]) ||
-      (contract.matchCounter === "ceiling" && row.value !== contract.ceiling) ||
+      (enforcedLimit !== undefined && row.value !== enforcedLimit) ||
       (contract.zeroBound !== undefined &&
         row.zeroBound !== contract.zeroBound) ||
       /\b[1-9]\d*\b/.test(limit.replace(/^\D*\d+/, ""))
     ) {
       errors.push(
-        `${id} limit must match counter and ADR ceiling ${contract.ceiling}`,
+        `${id} limit must match enforced counter ${expectedLimit} (ADR ceiling ${contract.ceiling})`,
       )
     }
   }
@@ -504,7 +626,7 @@ function validateCounterRow(
       recorded.size !== evidenceHostNames.length ||
       evidenceHostNames.some((name) => !recorded.has(name))
     const maxRecorded = recorded ? Math.max(...recorded.values()) : NaN
-    const invalidRecorded = contract.allowBelowCeiling
+    const invalidRecorded = contract.allowEvidenceBelowLimit
       ? !(maxRecorded <= row.value)
       : maxRecorded !== row.value
     if (missingInstalledHost || missingEvidence || invalidRecorded) {
@@ -530,8 +652,8 @@ export function registerProblems({
   const inventory = paths.flatMap((row) => row[4]?.split(", ") ?? [])
   if (
     !paths.some(([path]) => path.startsWith("[Overflow measurement]")) ||
-    inventory.length !== overflowIds.length ||
-    overflowIds.some(
+    inventory.length !== OVERFLOW_IDS.length ||
+    OVERFLOW_IDS.some(
       (id) =>
         !inventory.includes(id) ||
         !adr.split("## Overflow measurement")[1]?.includes(id),
@@ -540,6 +662,12 @@ export function registerProblems({
     errors.push(
       "ADR-0022 shared path or contractual count is missing or unrepresented",
     )
+  }
+
+  for (const key of Object.keys(limits)) {
+    if (!counterContracts.has(key)) {
+      errors.push(`${key} is an unknown enforced limit`)
+    }
   }
 
   const typecheckLabels = new Set<string>(
@@ -555,6 +683,22 @@ export function registerProblems({
 
   let matchedContractRows = 0
   for (const [id, contract] of counterContracts) {
+    const rawLimit = Object.hasOwn(limits, id) ? limits[id] : undefined
+    let enforcedLimit: number | undefined
+    if (
+      typeof rawLimit !== "number" ||
+      !Number.isSafeInteger(rawLimit) ||
+      rawLimit < 0
+    ) {
+      errors.push(`${id} enforced limit is missing or invalid`)
+    } else if (rawLimit > contract.ceiling) {
+      errors.push(
+        `${id} enforced limit ${rawLimit} exceeds ADR ceiling ${contract.ceiling}`,
+      )
+    } else {
+      enforcedLimit = rawLimit
+    }
+
     const matches = rowsById.get(id) ?? []
     if (contract.presence === "optional" && matches.length === 0) continue
     if (contract.presence === "required-enforced") {
@@ -567,7 +711,7 @@ export function registerProblems({
       continue
     }
     matchedContractRows += 1
-    validateCounterRow(id, matches[0], contract, limits, hosts, errors)
+    validateCounterRow(id, matches[0], contract, enforcedLimit, hosts, errors)
   }
 
   for (const { target, label, command, tier } of TYPECHECK_TARGETS) {
