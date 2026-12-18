@@ -5,7 +5,7 @@ import { Grid, GridCell, GridMark } from "@/components/ui/shadcn-extended/grid"
 import * as responsive from "@/components/ui/shadcn-extended/grid-responsive"
 import * as guides from "@/components/ui/shadcn-extended/grid-guides"
 
-import { gridRenderCeilings } from "../../../scripts/quality/limits"
+import { gridRenderLimits } from "../../../scripts/quality/limits"
 
 function Group() {
   return (
@@ -78,9 +78,9 @@ function visits(
 
 function checkVisits(counts: ReturnType<typeof visits>, changes: boolean) {
   for (const { collection, application } of counts) {
-    expect(collection, "GR16").toBe(gridRenderCeilings.GR16)
+    expect(collection, "GR16").toBe(gridRenderLimits.GR16)
     expect(application, changes ? "GR17" : "GR18").toBe(
-      changes ? gridRenderCeilings.GR17 : gridRenderCeilings.GR18,
+      changes ? gridRenderLimits.GR17 : gridRenderLimits.GR18,
     )
   }
 }

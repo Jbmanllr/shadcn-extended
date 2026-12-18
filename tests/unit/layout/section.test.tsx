@@ -29,6 +29,7 @@ import {
   ROOT_DIR,
 } from "../../../scripts/lib/registry-scan.mjs"
 import { validateInstalledConsumerCss } from "../../../scripts/lib/verify-cli-fixtures.mjs"
+import { pageEdgeLimits } from "../../../scripts/quality/limits"
 import {
   bundleFixture,
   findActiveModulesMatching,
@@ -328,19 +329,19 @@ describe("Section SSR markup, polymorphism, reserved attributes, and edge budget
     )
 
     expect(countSectionEdgeMarkup(offMarkup, 3, 3)).toEqual({
-      wrappers: 0,
-      excludedSideElements: 0,
+      wrappers: pageEdgeLimits.PE1,
+      excludedSideElements: pageEdgeLimits.PE2,
     })
     expect(countSectionEdgeMarkup(onMarkup, 3, 3)).toEqual({
-      wrappers: 0,
-      excludedSideElements: 0,
+      wrappers: pageEdgeLimits.PE1,
+      excludedSideElements: pageEdgeLimits.PE2,
     })
 
     // Negative controls: injecting an edge wrapper or excluded-side decorative element must be caught
     const injectedWrapperMarkup = `<div class="edge-wrapper">${onMarkup}</div>`
     expect(
       countSectionEdgeMarkup(injectedWrapperMarkup, 3, 3).wrappers,
-    ).toBeGreaterThan(0)
+    ).toBeGreaterThan(pageEdgeLimits.PE1)
 
     const injectedSideMarkup = onMarkup.replace(
       "<p>Two</p>",
@@ -348,7 +349,7 @@ describe("Section SSR markup, polymorphism, reserved attributes, and edge budget
     )
     expect(
       countSectionEdgeMarkup(injectedSideMarkup, 3, 3).excludedSideElements,
-    ).toBeGreaterThan(0)
+    ).toBeGreaterThan(pageEdgeLimits.PE2)
   })
 
   it("ships zero edge-only client JavaScript bytes and pulls zero other layout or UI dependencies in production Rolldown bundles", async () => {
@@ -383,10 +384,14 @@ describe("Section SSR markup, polymorphism, reserved attributes, and edge budget
         /responsive-engine|use-responsive-surface|@base-ui|lucide-react|corner-marks|container|grid/,
       ),
     ).toEqual([])
-    expect(
-      onBundle.renderedModules.get("registry/shadcn/ui/layout/section.tsx"),
-    ).toBe(
-      offBundle.renderedModules.get("registry/shadcn/ui/layout/section.tsx"),
+    const sectionOnBytes =
+      onBundle.renderedModules.get("registry/shadcn/ui/layout/section.tsx") ?? 0
+    const sectionOffBytes =
+      offBundle.renderedModules.get("registry/shadcn/ui/layout/section.tsx") ??
+      0
+    expect(sectionOnBytes).toBe(sectionOffBytes)
+    expect(sectionOnBytes - sectionOffBytes).toBeLessThanOrEqual(
+      pageEdgeLimits.PE4,
     )
     expect(onBundle.code).not.toContain("ResizeObserver")
     expect(onBundle.code).not.toContain("getBoundingClientRect")
@@ -409,7 +414,9 @@ describe("Section SSR markup, polymorphism, reserved attributes, and edge budget
         )
       }
     `)
-    expect(injectedEdgeJsBundle.rawBytes).toBeGreaterThan(onBundle.rawBytes)
+    expect(injectedEdgeJsBundle.rawBytes - onBundle.rawBytes).toBeGreaterThan(
+      pageEdgeLimits.PE4,
+    )
     expect(injectedEdgeJsBundle.code).toContain("getBoundingClientRect")
   })
 

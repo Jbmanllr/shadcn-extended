@@ -32,6 +32,10 @@ import {
   resolveTransitiveRegistryGraph,
   ROOT_DIR,
 } from "../../../scripts/lib/registry-scan.mjs"
+import {
+  cornerMarkLimits,
+  gridIntersectionLimits,
+} from "../../../scripts/quality/limits"
 import { measureFlight, gzip9Bytes } from "../../setup/layout/production"
 import {
   checkGridIntersections,
@@ -777,9 +781,12 @@ export function createTrees(clientControl, controlUrl) {
         `export { GridIntersections } from "@/components/ui/shadcn-extended/grid-intersections"`,
       )
       expect(base.bytes).toBeGreaterThan(0)
-      expect(base.refs).toBe(0)
+      expect(base.refs).toBe(cornerMarkLimits.CM5)
+      expect(base.refs === 0 ? 0 : base.bytes).toBeLessThanOrEqual(
+        cornerMarkLimits.CM6,
+      )
       expect(detector.bytes).toBeGreaterThan(0)
-      expect(detector.refs).toBeGreaterThanOrEqual(1)
+      expect(detector.refs).toBeGreaterThanOrEqual(cornerMarkLimits.CM5 + 1)
     },
   )
 
@@ -872,29 +879,29 @@ export function createTrees(clientControl, controlUrl) {
 
 describe("GridIntersections ADR-0036 counter controls (GI1-GI19)", () => {
   const zeroBaseline: GridIntersectionsCounts = {
-    liveResizeObservers: 1,
-    cellOwnedObservers: 0,
-    duplicateObservers: 0,
-    duplicateReads: 0,
-    duplicateCalculations: 0,
-    duplicateMarks: 0,
-    calculationsPerFrame: 1,
-    perMarkGeometryReads: 0,
-    affectedCellReads: 0,
-    unaffectedCellReads: 0,
-    colorRecalculations: 0,
-    opacityReads: 0,
-    opacityRecalculations: 0,
-    opacityNewObservers: 0,
-    appearanceReads: 0,
-    appearanceRecalculations: 0,
-    appearanceNewObservers: 0,
-    priorityReads: 0,
-    priorityRecalculations: 0,
-    priorityNewObservers: 0,
-    unchangedReactUpdates: 0,
-    disabledOrTeardownObservers: 0,
-    disabledOrTeardownReads: 0,
+    liveResizeObservers: gridIntersectionLimits.GI1,
+    cellOwnedObservers: gridIntersectionLimits.GI2,
+    duplicateObservers: gridIntersectionLimits.GI3,
+    duplicateReads: gridIntersectionLimits.GI3,
+    duplicateCalculations: gridIntersectionLimits.GI3,
+    duplicateMarks: gridIntersectionLimits.GI3,
+    calculationsPerFrame: gridIntersectionLimits.GI4,
+    perMarkGeometryReads: gridIntersectionLimits.GI5,
+    affectedCellReads: gridIntersectionLimits.GI6,
+    unaffectedCellReads: gridIntersectionLimits.GI7,
+    colorRecalculations: gridIntersectionLimits.GI8,
+    opacityReads: gridIntersectionLimits.GI9,
+    opacityRecalculations: gridIntersectionLimits.GI10,
+    opacityNewObservers: gridIntersectionLimits.GI11,
+    appearanceReads: gridIntersectionLimits.GI12,
+    appearanceRecalculations: gridIntersectionLimits.GI13,
+    appearanceNewObservers: gridIntersectionLimits.GI14,
+    priorityReads: gridIntersectionLimits.GI15,
+    priorityRecalculations: gridIntersectionLimits.GI16,
+    priorityNewObservers: gridIntersectionLimits.GI17,
+    unchangedReactUpdates: gridIntersectionLimits.GI18,
+    disabledOrTeardownObservers: gridIntersectionLimits.GI19,
+    disabledOrTeardownReads: gridIntersectionLimits.GI19,
   }
 
   it("passes at exact GI1-GI19 ceilings and rejects every +1 excess operation across all 19 counters", () => {

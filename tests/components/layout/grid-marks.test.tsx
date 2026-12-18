@@ -10,6 +10,7 @@ import cornerMarksManifest from "../../../registry/shadcn/ui/layout/corner-marks
 import gridManifest from "../../../registry/shadcn/ui/layout/grid/grid.manifest.json"
 import patternsManifest from "../../../registry/shadcn/styles/patterns.manifest.json"
 import { serializeManifestCssTree } from "../../../scripts/lib/css-syntax.mjs"
+import { gridRenderLimits } from "../../../scripts/quality/limits"
 import { runAxe } from "../../setup/axe"
 import {
   expectFocusRingUnclipped,
@@ -1442,14 +1443,16 @@ describe("GridMark browser runtime", () => {
       expect(errorSpy).not.toHaveBeenCalled()
 
       expect(counter.snapshot()).toEqual({
-        geometryReads: 0,
-        observers: 0,
-        subscriptions: 0,
+        geometryReads: gridRenderLimits.GR15,
+        observers: gridRenderLimits.GR15,
+        subscriptions: gridRenderLimits.GR15,
       })
 
       // Negative control
       respGrid.getBoundingClientRect()
-      expect(counter.snapshot().geometryReads).toBeGreaterThanOrEqual(1)
+      expect(counter.snapshot().geometryReads).toBeGreaterThanOrEqual(
+        gridRenderLimits.GR15 + 1,
+      )
     } finally {
       errorSpy.mockRestore()
       counter.restore()

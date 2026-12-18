@@ -26,7 +26,7 @@ import {
   verifyIsolatedInstallOutcome,
 } from "../../../../scripts/verify-cli-install.mjs"
 
-import { cliCeilings } from "../../../../scripts/quality/limits"
+import { cliLimits } from "../../../../scripts/quality/limits"
 
 const registryObj = assembleRegistryObject()
 const variants = [
@@ -92,13 +92,13 @@ function resolvedRoots(
 function checkPlanning(roots: string[], selected: Set<string>) {
   for (const root of selected) {
     expect(roots.filter((name) => name === root).length, "CLI1 " + root).toBe(
-      cliCeilings.CLI1,
+      cliLimits.CLI1,
     )
   }
   expect(
     roots.filter((name) => !selected.has(name)),
     "CLI2",
-  ).toHaveLength(cliCeilings.CLI2)
+  ).toHaveLength(cliLimits.CLI2)
 }
 
 it("reports a missing Grid Intersections target instead of skipping its installs", () => {
@@ -472,10 +472,10 @@ it("uses the supplied inventory for each destination check, including failures (
   // The runner uses Node's named spawn export for both the CLI and tsc.
   syncBuiltinESMExports()
   const check = () => {
-    expect(resolve, "CLI3").toHaveBeenCalledTimes(cliCeilings.CLI3)
-    expect(walk, "CLI4 walk").toHaveBeenCalledTimes(cliCeilings.CLI4)
-    expect(read, "CLI4 read").toHaveBeenCalledTimes(cliCeilings.CLI4)
-    expect(spawn, "CLI5").toHaveBeenCalledTimes(cliCeilings.CLI5)
+    expect(resolve, "CLI3").toHaveBeenCalledTimes(cliLimits.CLI3)
+    expect(walk, "CLI4 walk").toHaveBeenCalledTimes(cliLimits.CLI4)
+    expect(read, "CLI4 read").toHaveBeenCalledTimes(cliLimits.CLI4)
+    expect(spawn, "CLI5").toHaveBeenCalledTimes(cliLimits.CLI5)
   }
   for (const fixture of fixtures) {
     const stock = "checkbox.tsx"

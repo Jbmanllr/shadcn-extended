@@ -20,6 +20,10 @@ import { ContainerDemo } from "../../../registry/shadcn/examples/layout/containe
 import containerManifest from "../../../registry/shadcn/ui/layout/container.manifest.json"
 import cornerMarksManifest from "../../../registry/shadcn/ui/layout/corner-marks.manifest.json"
 import { serializeManifestCssTree } from "../../../scripts/lib/css-syntax.mjs"
+import {
+  cornerMarkLimits,
+  pageEdgeLimits,
+} from "../../../scripts/quality/limits"
 import { runAxe } from "../../setup/axe"
 import {
   expectFocusRingUnclipped,
@@ -1279,9 +1283,14 @@ describe("Container browser runtime", () => {
 
       const counts = counter.snapshot()
       expect(counts).toEqual({
-        geometryReads: 0,
-        observers: 0,
-        subscriptions: 0,
+        geometryReads: pageEdgeLimits.PE3,
+        observers: pageEdgeLimits.PE3,
+        subscriptions: pageEdgeLimits.PE3,
+      })
+      expect(counts).toEqual({
+        geometryReads: cornerMarkLimits.CM4,
+        observers: cornerMarkLimits.CM4,
+        subscriptions: cornerMarkLimits.CM4,
       })
 
       // Pause counter while inspecting DOM element counts
@@ -1293,10 +1302,15 @@ describe("Container browser runtime", () => {
         const allElements = root.querySelectorAll("*")
 
         expect(allContainers).toHaveLength(9)
-        expect(allMarks).toHaveLength(3)
+        expect(allMarks).toHaveLength(3 * cornerMarkLimits.CM1)
         expect(allParagraphs).toHaveLength(9)
         // Exact DOM count = 9 containers + 9 paragraphs + 3 corner-marks spans = 21 (0 edge wrappers, 0 excluded-side elements)
-        expect(allElements).toHaveLength(21)
+        expect(allElements).toHaveLength(
+          18 +
+            3 * cornerMarkLimits.CM1 +
+            pageEdgeLimits.PE1 +
+            pageEdgeLimits.PE2,
+        )
       })
 
       // CM7: color-only change adds 0 layouts (measured via CDP Performance.getMetrics LayoutCount)
@@ -1314,7 +1328,7 @@ describe("Container browser runtime", () => {
           root.style.setProperty("--mark-color", "rgb(220, 38, 38)")
           await nextFrames(2)
           const afterColor = await readCdpLayoutCount()
-          expect(afterColor - beforeColor).toBe(0)
+          expect(afterColor - beforeColor).toBe(cornerMarkLimits.CM7)
 
           // Negative control for CM7: a real layout change increments LayoutCount
           const beforeResizeLayout = await readCdpLayoutCount()
@@ -1322,7 +1336,7 @@ describe("Container browser runtime", () => {
           await nextFrames(2)
           const afterResizeLayout = await readCdpLayoutCount()
           expect(afterResizeLayout - beforeResizeLayout).toBeGreaterThanOrEqual(
-            1,
+            cornerMarkLimits.CM7 + 1,
           )
         } finally {
           await cdp().send("Performance.disable")
@@ -1332,17 +1346,17 @@ describe("Container browser runtime", () => {
       // Negative controls for geometryReads, observers, and subscriptions
       counter.reset()
       document.body.getBoundingClientRect()
-      expect(counter.snapshot().geometryReads).toBe(1)
+      expect(counter.snapshot().geometryReads).toBe(cornerMarkLimits.CM4 + 1)
 
       counter.reset()
       const ro = new ResizeObserver(() => {})
       ro.observe(document.body)
       ro.disconnect()
-      expect(counter.snapshot().observers).toBe(1)
+      expect(counter.snapshot().observers).toBe(cornerMarkLimits.CM4 + 1)
 
       counter.reset()
       window.matchMedia("(min-width: 768px)")
-      expect(counter.snapshot().subscriptions).toBe(1)
+      expect(counter.snapshot().subscriptions).toBe(cornerMarkLimits.CM4 + 1)
 
       await view.unmount()
     } finally {

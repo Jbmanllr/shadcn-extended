@@ -24,7 +24,11 @@ import { Section } from "@/components/ui/shadcn-extended/section"
 import cornerMarksManifest from "../../../registry/shadcn/ui/layout/corner-marks.manifest.json"
 import gridManifest from "../../../registry/shadcn/ui/layout/grid/grid.manifest.json"
 import { serializeManifestCssTree } from "../../../scripts/lib/css-syntax.mjs"
-import { cornerMarkCeilings } from "../../../scripts/quality/limits"
+import {
+  cornerMarkLimits,
+  gridRenderLimits,
+  pageEdgeLimits,
+} from "../../../scripts/quality/limits"
 import { inspectRegistrySourceFile } from "../../../scripts/lib/invariants/source-inspection.mjs"
 import { ROOT_DIR } from "../../../scripts/lib/registry-scan.mjs"
 import {
@@ -825,7 +829,7 @@ describe("GridMark SSR contract, types, validation, and priority wiring", () => 
       </Grid>,
     )
     const respCounts = measureMarkupElements(responsiveMarkFixedTracksHtml)
-    expect(respCounts.scopes).toBe(0)
+    expect(respCounts.scopes).toBe(gridRenderLimits.GR5)
     expect(respCounts.cells).toBe(2)
     expect(respCounts.marks).toBe(1)
     expect(responsiveMarkFixedTracksHtml).toContain("@container/grid-space")
@@ -835,7 +839,9 @@ describe("GridMark SSR contract, types, validation, and priority wiring", () => 
         <GridMark<"viewport"> x={{ base: 2, md: 4 }} y={2} />
       </Grid>,
     )
-    expect(measureMarkupElements(viewportMarkHtml).scopes).toBe(0)
+    expect(measureMarkupElements(viewportMarkHtml).scopes).toBe(
+      gridRenderLimits.GR3,
+    )
     expect(viewportMarkHtml).toContain('data-responsive="viewport"')
     expect(viewportMarkHtml).not.toContain("@container/grid-space")
 
@@ -846,7 +852,9 @@ describe("GridMark SSR contract, types, validation, and priority wiring", () => 
         <GridMark x="start" y="end" />
       </Grid>,
     )
-    expect(measureMarkupElements(noGutterMarkHtml).gutters).toBe(0)
+    expect(measureMarkupElements(noGutterMarkHtml).gutters).toBe(
+      gridRenderLimits.GR11,
+    )
     expect(measureMarkupElements(noGutterMarkHtml).marks).toBe(1)
 
     // 3. ADR-0035 3-host corner verification: >=3 standalone boxes, 3 Containers, 3 Grids (with & without marks).
@@ -870,10 +878,10 @@ describe("GridMark SSR contract, types, validation, and priority wiring", () => 
       </div>,
     )
     const offCounts = measureMarkupElements(threeHostsOffHtml)
-    expect(offCounts.cornerMarks).toBe(0)
-    expect(offCounts.marks).toBe(0)
-    expect(offCounts.markProbes).toBe(0)
-    expect(offCounts.scopes).toBe(0)
+    expect(offCounts.cornerMarks).toBe(cornerMarkLimits.CM2)
+    expect(offCounts.marks).toBe(gridRenderLimits.GR10)
+    expect(offCounts.markProbes).toBe(gridRenderLimits.GR10)
+    expect(offCounts.scopes).toBe(gridRenderLimits.GR3)
 
     const threeHostsOnHtml = renderToStaticMarkup(
       <div>
@@ -913,7 +921,9 @@ describe("GridMark SSR contract, types, validation, and priority wiring", () => 
       </div>,
     )
     const onCounts = measureMarkupElements(threeHostsOnHtml)
-    expect(onCounts.cornerMarks).toBe(9) // 1 element per enabled box across all 3 hosts (CM1 = 1, CM3 = 0)
+    expect(onCounts.cornerMarks).toBe(
+      9 * cornerMarkLimits.CM1 + cornerMarkLimits.CM3,
+    ) // 1 element per enabled box across all 3 hosts (CM1 = 1, CM3 = 0)
     expect(onCounts.cornerGates).toBe(0)
 
     // Raw HTML bytes per default decoration across all 5 finishes (CM10)
@@ -936,7 +946,7 @@ describe("GridMark SSR contract, types, validation, and priority wiring", () => 
         )
         expect(match).not.toBeNull()
         expect(Buffer.byteLength(match![0], "utf8")).toBeLessThanOrEqual(
-          cornerMarkCeilings.CM10,
+          cornerMarkLimits.CM10,
         )
       }
     }
@@ -948,7 +958,7 @@ describe("GridMark SSR contract, types, validation, and priority wiring", () => 
       ),
     )
     const cornerCssGzip9 = gzip9Bytes(cornerCss)
-    expect(cornerCssGzip9).toBeLessThanOrEqual(cornerMarkCeilings.CM8)
+    expect(cornerCssGzip9).toBeLessThanOrEqual(cornerMarkLimits.CM8)
 
     // Direct client import JS delta at gzip-9 with React external (CM9)
     const baselineClientBytes = await clientGzip9Bytes(
@@ -960,7 +970,7 @@ export function Box() { return <div className="relative">Host<CornerMarks /></di
     const cornerClientBytes = await clientGzip9Bytes(cornerSource, "grid-marks")
     expect(cornerClientBytes - baselineClientBytes).toBeGreaterThan(0)
     expect(cornerClientBytes - baselineClientBytes).toBeLessThanOrEqual(
-      cornerMarkCeilings.CM9,
+      cornerMarkLimits.CM9,
     )
 
     const bloatedClientBytes = await clientGzip9Bytes(
@@ -969,7 +979,7 @@ export const extra = ${JSON.stringify(Array.from({ length: 60 }, (_, i) => `extr
       "grid-marks",
     )
     expect(bloatedClientBytes - baselineClientBytes).toBeGreaterThan(
-      cornerMarkCeilings.CM9,
+      cornerMarkLimits.CM9,
     )
 
     // 4. 3-host Page Edge verification: Section + Container + Grid separately & together (PE1 = 0, PE2 = 0)
@@ -997,7 +1007,9 @@ export const extra = ${JSON.stringify(Array.from({ length: 60 }, (_, i) => `extr
         composedCounts.grids +
         composedCounts.cells +
         composedCounts.guides +
-        composedCounts.gutters,
+        composedCounts.gutters +
+        pageEdgeLimits.PE1 +
+        pageEdgeLimits.PE2,
     ) // 0 edge wrappers, 0 excluded-side elements!
 
     // Negative controls: +1 extra scope, +1 extra gutter, +1 extra corner span, +1 extra edge wrapper trip counters
@@ -1005,7 +1017,7 @@ export const extra = ${JSON.stringify(Array.from({ length: 60 }, (_, i) => `extr
       measureMarkupElements(
         `<div data-slot="grid-scope">${responsiveMarkFixedTracksHtml}</div>`,
       ).scopes,
-    ).toBe(1)
+    ).toBe(gridRenderLimits.GR5 + 1)
     expect(
       measureMarkupElements(
         noGutterMarkHtml.replace(
@@ -1013,7 +1025,7 @@ export const extra = ${JSON.stringify(Array.from({ length: 60 }, (_, i) => `extr
           '<span aria-hidden="true" data-grid-gutter=""></span></div>',
         ),
       ).gutters,
-    ).toBe(1)
+    ).toBe(gridRenderLimits.GR11 + 1)
     expect(
       measureMarkupElements(
         threeHostsOnHtml.replace(
@@ -1021,11 +1033,11 @@ export const extra = ${JSON.stringify(Array.from({ length: 60 }, (_, i) => `extr
           '<span aria-hidden="true" data-slot="corner-marks" data-finish="dots"></span></div>',
         ),
       ).cornerMarks,
-    ).toBe(10)
+    ).toBe(9 * cornerMarkLimits.CM1 + 1)
     expect(
       measureMarkupElements(`<div data-edge-wrap="">${composedPageHtml}</div>`)
         .total,
-    ).toBe(composedCounts.total + 1)
+    ).toBe(composedCounts.total + pageEdgeLimits.PE1 + 1)
   })
 
   it(
@@ -1088,9 +1100,12 @@ export function createTrees(clientControl) {
 }`,
       )
       expect(server.bytes).toBeGreaterThan(0)
-      expect(server.refs).toBe(0)
+      expect(server.refs).toBe(cornerMarkLimits.CM5)
+      expect(server.refs === 0 ? 0 : server.bytes).toBeLessThanOrEqual(
+        cornerMarkLimits.CM6,
+      )
       expect(control.bytes).toBeGreaterThan(0)
-      expect(control.refs).toBeGreaterThanOrEqual(1)
+      expect(control.refs).toBeGreaterThanOrEqual(cornerMarkLimits.CM5 + 1)
     },
   )
 

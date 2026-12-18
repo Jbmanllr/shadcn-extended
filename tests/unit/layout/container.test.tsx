@@ -15,7 +15,10 @@ import {
   ALL_CAPABILITY_ISOLATION_RULES,
   validateCapabilityIsolation,
 } from "../../../scripts/lib/capability-isolation.mjs"
-import { cornerMarkCeilings } from "../../../scripts/quality/limits"
+import {
+  cornerMarkLimits,
+  pageEdgeLimits,
+} from "../../../scripts/quality/limits"
 import {
   collectManifestCssSelectors,
   countCssSelectorOccurrences,
@@ -418,28 +421,30 @@ describe("Container SSR markup, polymorphism, reserved attributes, and budgets",
 
     // PE1 & PE2: 0 edge wrappers and 0 excluded-side elements
     expect(countContainerEdgeMarkup(plainThreeMarkup, 3, 3)).toEqual({
-      wrappers: 0,
-      excludedSideElements: 0,
+      wrappers: pageEdgeLimits.PE1,
+      excludedSideElements: pageEdgeLimits.PE2,
     })
     expect(countContainerEdgeMarkup(railsThreeMarkup, 3, 3)).toEqual({
-      wrappers: 0,
-      excludedSideElements: 0,
+      wrappers: pageEdgeLimits.PE1,
+      excludedSideElements: pageEdgeLimits.PE2,
     })
     expect(countContainerEdgeMarkup(cornersThreeMarkup, 3, 3)).toEqual({
-      wrappers: 0,
-      excludedSideElements: 0,
+      wrappers: pageEdgeLimits.PE1,
+      excludedSideElements: pageEdgeLimits.PE2,
     })
 
     // CM1, CM2, CM3: 0 omitted corner elements, 1 per decorated host, 0 extras per breakpoint/suppression
-    expect(countCornerMarkElements(plainThreeMarkup)).toBe(0)
-    expect(countCornerMarkElements(railsThreeMarkup)).toBe(0)
-    expect(countCornerMarkElements(cornersThreeMarkup)).toBe(3)
+    expect(countCornerMarkElements(plainThreeMarkup)).toBe(cornerMarkLimits.CM2)
+    expect(countCornerMarkElements(railsThreeMarkup)).toBe(cornerMarkLimits.CM2)
+    expect(countCornerMarkElements(cornersThreeMarkup)).toBe(
+      3 * cornerMarkLimits.CM1 + cornerMarkLimits.CM3,
+    )
 
     // Negative controls: injecting an edge wrapper, an excluded-side element, or an extra corner span must be caught
     const injectedWrapperMarkup = `<div class="edge-wrapper">${railsThreeMarkup}</div>`
     expect(
       countContainerEdgeMarkup(injectedWrapperMarkup, 3, 3).wrappers,
-    ).toBeGreaterThan(0)
+    ).toBeGreaterThan(pageEdgeLimits.PE1)
 
     const injectedSideMarkup = railsThreeMarkup.replace(
       "<p>Two</p>",
@@ -447,13 +452,15 @@ describe("Container SSR markup, polymorphism, reserved attributes, and budgets",
     )
     expect(
       countContainerEdgeMarkup(injectedSideMarkup, 3, 3).excludedSideElements,
-    ).toBeGreaterThan(0)
+    ).toBeGreaterThan(pageEdgeLimits.PE2)
 
     const injectedCornerMarkup = cornersThreeMarkup.replace(
       "<p>One</p>",
       '<span aria-hidden="true" data-slot="corner-marks"></span><p>One</p>',
     )
-    expect(countCornerMarkElements(injectedCornerMarkup)).toBe(4)
+    expect(countCornerMarkElements(injectedCornerMarkup)).toBe(
+      3 * cornerMarkLimits.CM1 + 1,
+    )
   })
 
   it(
@@ -488,11 +495,14 @@ export function createTrees(clientControl) {
 }`,
       )
       expect(off.bytes).toBeGreaterThan(0)
-      expect(off.refs).toBe(0)
+      expect(off.refs).toBe(cornerMarkLimits.CM5)
       expect(on.bytes).toBeGreaterThan(0)
-      expect(on.refs).toBe(0)
+      expect(on.refs).toBe(cornerMarkLimits.CM5)
+      expect(on.refs === 0 ? 0 : on.bytes).toBeLessThanOrEqual(
+        cornerMarkLimits.CM6,
+      )
       expect(control.bytes).toBeGreaterThan(0)
-      expect(control.refs).toBeGreaterThanOrEqual(1)
+      expect(control.refs).toBeGreaterThanOrEqual(cornerMarkLimits.CM5 + 1)
     },
   )
 
@@ -532,14 +542,17 @@ export function createTrees(clientControl) {
           /responsive-engine|use-responsive-surface|@base-ui|lucide-react|section|grid|patterns/,
         ),
       ).toEqual([])
-      expect(
+      const containerRailsBytes =
         railsBundle.renderedModules.get(
           "registry/shadcn/ui/layout/container.tsx",
-        ),
-      ).toBe(
+        ) ?? 0
+      const containerOffBytes =
         offBundle.renderedModules.get(
           "registry/shadcn/ui/layout/container.tsx",
-        ),
+        ) ?? 0
+      expect(containerRailsBytes).toBe(containerOffBytes)
+      expect(containerRailsBytes - containerOffBytes).toBeLessThanOrEqual(
+        pageEdgeLimits.PE4,
       )
       expect(railsBundle.code).not.toContain("ResizeObserver")
       expect(railsBundle.code).not.toContain("getBoundingClientRect")
@@ -562,9 +575,9 @@ export function createTrees(clientControl) {
           )
         }
       `)
-      expect(injectedEdgeJsBundle.rawBytes).toBeGreaterThan(
-        railsBundle.rawBytes,
-      )
+      expect(
+        injectedEdgeJsBundle.rawBytes - railsBundle.rawBytes,
+      ).toBeGreaterThan(pageEdgeLimits.PE4)
       expect(injectedEdgeJsBundle.code).toContain("getBoundingClientRect")
 
       // CM8: shared corner-marks CSS gzip level 9
@@ -574,7 +587,7 @@ export function createTrees(clientControl) {
       const cornerSerializedCss = serializeManifestCssTree(cornerManifest.css)
       const sharedCornerCssGzip9 =
         await compileCssGzip9Bytes(cornerSerializedCss)
-      expect(sharedCornerCssGzip9).toBeLessThanOrEqual(cornerMarkCeilings.CM8)
+      expect(sharedCornerCssGzip9).toBeLessThanOrEqual(cornerMarkLimits.CM8)
 
       const bloatedCss = `${cornerSerializedCss}\n${Array.from(
         { length: 40 },
@@ -582,7 +595,7 @@ export function createTrees(clientControl) {
           `.container-corner-bloat-${i} { background-image: linear-gradient(${i}deg, #${(i + 10).toString(16)}2233, #4455${(i + 10).toString(16)}); transform: translate3d(${i}px, ${i * 2}px, ${i * 3}px); }`,
       ).join("\n")}`
       expect(await compileCssGzip9Bytes(bloatedCss)).toBeGreaterThan(
-        cornerMarkCeilings.CM8,
+        cornerMarkLimits.CM8,
       )
 
       // CM9: direct client import incremental JS delta at gzip-9 with React external
@@ -601,7 +614,7 @@ export function createTrees(clientControl) {
       const containerCornerDeltaGzip9 =
         containerWithCornersGzip9 - containerWithoutCornersGzip9
       expect(containerCornerDeltaGzip9).toBeLessThanOrEqual(
-        cornerMarkCeilings.CM9,
+        cornerMarkLimits.CM9,
       )
 
       // Negative control for CM9: extra client payload exceeds the client budget
@@ -619,7 +632,7 @@ export function createTrees(clientControl) {
         }
       `)
       expect(bloatedClientGzip9 - containerWithoutCornersGzip9).toBeGreaterThan(
-        cornerMarkCeilings.CM9,
+        cornerMarkLimits.CM9,
       )
 
       // CM10: raw HTML delta per default corner decoration across all five finishes
@@ -643,7 +656,7 @@ export function createTrees(clientControl) {
         expect(
           deltaBytes,
           `Container raw HTML corner delta for ${finish}`,
-        ).toBeLessThanOrEqual(cornerMarkCeilings.CM10)
+        ).toBeLessThanOrEqual(cornerMarkLimits.CM10)
       }
 
       // Negative control for CM10: oversized injected markup exceeds the HTML budget
@@ -652,7 +665,7 @@ export function createTrees(clientControl) {
           `${baseHtml}<span aria-hidden="true" data-slot="corner-marks" data-finish="crosshair" class="[--mark-color:var(--primary)] [--mark-size:16px]"></span>`,
           "utf8",
         ) - baseBytes
-      expect(bloatedCornerDelta).toBeGreaterThan(cornerMarkCeilings.CM10)
+      expect(bloatedCornerDelta).toBeGreaterThan(cornerMarkLimits.CM10)
     },
   )
 

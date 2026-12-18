@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/shadcn-extended/section"
 
 import { SectionDemo } from "../../../registry/shadcn/examples/layout/section-demo"
+import { pageEdgeLimits } from "../../../scripts/quality/limits"
 import { runAxe } from "../../setup/axe"
 import {
   expectFocusRingUnclipped,
@@ -748,19 +749,21 @@ describe("Section browser runtime", () => {
       tracker.pause()
 
       expect(offCounts).toEqual({
-        geometryReads: 0,
-        observers: 0,
-        subscriptions: 0,
+        geometryReads: pageEdgeLimits.PE3,
+        observers: pageEdgeLimits.PE3,
+        subscriptions: pageEdgeLimits.PE3,
       })
       expect(onCounts).toEqual({
-        geometryReads: 0,
-        observers: 0,
-        subscriptions: 0,
+        geometryReads: pageEdgeLimits.PE3,
+        observers: pageEdgeLimits.PE3,
+        subscriptions: pageEdgeLimits.PE3,
       })
       expect(container.querySelectorAll('[data-slot="section"]')).toHaveLength(
         3,
       )
-      expect(container.querySelectorAll("*")).toHaveLength(6)
+      expect(container.querySelectorAll("*")).toHaveLength(
+        6 + pageEdgeLimits.PE1 + pageEdgeLimits.PE2,
+      )
 
       // Negative controls: prove each counter fails when one extra operation is injected
       tracker.reset()
@@ -772,9 +775,9 @@ describe("Section browser runtime", () => {
       const injectedCounts = tracker.snapshot()
       ro.disconnect()
 
-      expect(injectedCounts.geometryReads).toBeGreaterThan(0)
-      expect(injectedCounts.observers).toBeGreaterThan(0)
-      expect(injectedCounts.subscriptions).toBeGreaterThan(0)
+      expect(injectedCounts.geometryReads).toBeGreaterThan(pageEdgeLimits.PE3)
+      expect(injectedCounts.observers).toBeGreaterThan(pageEdgeLimits.PE3)
+      expect(injectedCounts.subscriptions).toBeGreaterThan(pageEdgeLimits.PE3)
     } finally {
       tracker.restore()
       await view?.unmount()

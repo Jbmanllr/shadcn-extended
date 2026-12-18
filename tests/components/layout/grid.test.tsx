@@ -22,6 +22,11 @@ import cornerMarksManifest from "../../../registry/shadcn/ui/layout/corner-marks
 import gridManifest from "../../../registry/shadcn/ui/layout/grid/grid.manifest.json"
 import patternsManifest from "../../../registry/shadcn/styles/patterns.manifest.json"
 import { serializeManifestCssTree } from "../../../scripts/lib/css-syntax.mjs"
+import {
+  cornerMarkLimits,
+  gridRenderLimits,
+  pageEdgeLimits,
+} from "../../../scripts/quality/limits"
 import { runAxe } from "../../setup/axe"
 import {
   expectFocusRingUnclipped,
@@ -1460,9 +1465,19 @@ describe("Grid browser runtime", () => {
 
       const counts = counter.snapshot()
       expect(counts).toEqual({
-        geometryReads: 0,
-        observers: 0,
-        subscriptions: 0,
+        geometryReads: gridRenderLimits.GR15,
+        observers: gridRenderLimits.GR15,
+        subscriptions: gridRenderLimits.GR15,
+      })
+      expect(counts).toEqual({
+        geometryReads: pageEdgeLimits.PE3,
+        observers: pageEdgeLimits.PE3,
+        subscriptions: pageEdgeLimits.PE3,
+      })
+      expect(counts).toEqual({
+        geometryReads: cornerMarkLimits.CM4,
+        observers: cornerMarkLimits.CM4,
+        subscriptions: cornerMarkLimits.CM4,
       })
 
       // Negative controls: +1 extra operation trips each live runtime counter
@@ -1472,9 +1487,15 @@ describe("Grid browser runtime", () => {
       ro.disconnect()
       window.matchMedia("(min-width: 768px)")
       const afterNeg = counter.snapshot()
-      expect(afterNeg.geometryReads).toBeGreaterThanOrEqual(1)
-      expect(afterNeg.observers).toBeGreaterThanOrEqual(1)
-      expect(afterNeg.subscriptions).toBeGreaterThanOrEqual(1)
+      expect(afterNeg.geometryReads).toBeGreaterThanOrEqual(
+        gridRenderLimits.GR15 + 1,
+      )
+      expect(afterNeg.observers).toBeGreaterThanOrEqual(
+        gridRenderLimits.GR15 + 1,
+      )
+      expect(afterNeg.subscriptions).toBeGreaterThanOrEqual(
+        gridRenderLimits.GR15 + 1,
+      )
     } finally {
       counter.restore()
     }

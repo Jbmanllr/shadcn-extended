@@ -1,4 +1,4 @@
-import { gridIntersectionCeilings } from "../../../scripts/quality/limits"
+import { gridIntersectionLimits } from "../../../scripts/quality/limits"
 
 export interface GridIntersectionsCounts {
   /** GI1: Live ResizeObservers per enabled Grid (ceiling 1). */
@@ -50,7 +50,7 @@ export interface GridIntersectionsCounts {
 }
 
 interface GridIntersectionCounterRule {
-  readonly id: keyof typeof gridIntersectionCeilings
+  readonly id: keyof typeof gridIntersectionLimits
   readonly field: keyof GridIntersectionsCounts
   readonly label: string
   readonly limit: number
@@ -62,146 +62,146 @@ export const GRID_INTERSECTION_COUNTER_RULES: readonly GridIntersectionCounterRu
       id: "GI1",
       field: "liveResizeObservers",
       label: "GI1 liveResizeObservers",
-      limit: gridIntersectionCeilings.GI1,
+      limit: gridIntersectionLimits.GI1,
     },
     {
       id: "GI2",
       field: "cellOwnedObservers",
       label: "GI2 cellOwnedObservers",
-      limit: gridIntersectionCeilings.GI2,
+      limit: gridIntersectionLimits.GI2,
     },
     {
       id: "GI3",
       field: "duplicateObservers",
       label: "GI3 duplicateObservers",
-      limit: gridIntersectionCeilings.GI3,
+      limit: gridIntersectionLimits.GI3,
     },
     {
       id: "GI3",
       field: "duplicateReads",
       label: "GI3 duplicateReads",
-      limit: gridIntersectionCeilings.GI3,
+      limit: gridIntersectionLimits.GI3,
     },
     {
       id: "GI3",
       field: "duplicateCalculations",
       label: "GI3 duplicateCalculations",
-      limit: gridIntersectionCeilings.GI3,
+      limit: gridIntersectionLimits.GI3,
     },
     {
       id: "GI3",
       field: "duplicateMarks",
       label: "GI3 duplicateMarks",
-      limit: gridIntersectionCeilings.GI3,
+      limit: gridIntersectionLimits.GI3,
     },
     {
       id: "GI4",
       field: "calculationsPerFrame",
       label: "GI4 calculationsPerFrame",
-      limit: gridIntersectionCeilings.GI4,
+      limit: gridIntersectionLimits.GI4,
     },
     {
       id: "GI5",
       field: "perMarkGeometryReads",
       label: "GI5 perMarkGeometryReads",
-      limit: gridIntersectionCeilings.GI5,
+      limit: gridIntersectionLimits.GI5,
     },
     {
       id: "GI6",
       field: "affectedCellReads",
       label: "GI6 affectedCellReads",
-      limit: gridIntersectionCeilings.GI6,
+      limit: gridIntersectionLimits.GI6,
     },
     {
       id: "GI7",
       field: "unaffectedCellReads",
       label: "GI7 unaffectedCellReads",
-      limit: gridIntersectionCeilings.GI7,
+      limit: gridIntersectionLimits.GI7,
     },
     {
       id: "GI8",
       field: "colorRecalculations",
       label: "GI8 colorRecalculations",
-      limit: gridIntersectionCeilings.GI8,
+      limit: gridIntersectionLimits.GI8,
     },
     {
       id: "GI9",
       field: "opacityReads",
       label: "GI9 opacityReads",
-      limit: gridIntersectionCeilings.GI9,
+      limit: gridIntersectionLimits.GI9,
     },
     {
       id: "GI10",
       field: "opacityRecalculations",
       label: "GI10 opacityRecalculations",
-      limit: gridIntersectionCeilings.GI10,
+      limit: gridIntersectionLimits.GI10,
     },
     {
       id: "GI11",
       field: "opacityNewObservers",
       label: "GI11 opacityNewObservers",
-      limit: gridIntersectionCeilings.GI11,
+      limit: gridIntersectionLimits.GI11,
     },
     {
       id: "GI12",
       field: "appearanceReads",
       label: "GI12 appearanceReads",
-      limit: gridIntersectionCeilings.GI12,
+      limit: gridIntersectionLimits.GI12,
     },
     {
       id: "GI13",
       field: "appearanceRecalculations",
       label: "GI13 appearanceRecalculations",
-      limit: gridIntersectionCeilings.GI13,
+      limit: gridIntersectionLimits.GI13,
     },
     {
       id: "GI14",
       field: "appearanceNewObservers",
       label: "GI14 appearanceNewObservers",
-      limit: gridIntersectionCeilings.GI14,
+      limit: gridIntersectionLimits.GI14,
     },
     {
       id: "GI15",
       field: "priorityReads",
       label: "GI15 priorityReads",
-      limit: gridIntersectionCeilings.GI15,
+      limit: gridIntersectionLimits.GI15,
     },
     {
       id: "GI16",
       field: "priorityRecalculations",
       label: "GI16 priorityRecalculations",
-      limit: gridIntersectionCeilings.GI16,
+      limit: gridIntersectionLimits.GI16,
     },
     {
       id: "GI17",
       field: "priorityNewObservers",
       label: "GI17 priorityNewObservers",
-      limit: gridIntersectionCeilings.GI17,
+      limit: gridIntersectionLimits.GI17,
     },
     {
       id: "GI18",
       field: "unchangedReactUpdates",
       label: "GI18 unchangedReactUpdates",
-      limit: gridIntersectionCeilings.GI18,
+      limit: gridIntersectionLimits.GI18,
     },
     {
       id: "GI19",
       field: "disabledOrTeardownObservers",
       label: "GI19 disabledOrTeardownObservers",
-      limit: gridIntersectionCeilings.GI19,
+      limit: gridIntersectionLimits.GI19,
     },
     {
       id: "GI19",
       field: "disabledOrTeardownReads",
       label: "GI19 disabledOrTeardownReads",
-      limit: gridIntersectionCeilings.GI19,
+      limit: gridIntersectionLimits.GI19,
     },
   ]
 
 /**
  * Deterministic ADR-0036 budget assertion shared by T1 unit negative controls
  * and T2 Chromium/WebKit browser checks. Throws on any violation above the
- * approved `gridIntersectionCeilings` value.
+ * enforced `gridIntersectionLimits` value.
  */
 export function checkGridIntersections(
   gridLabel: string,

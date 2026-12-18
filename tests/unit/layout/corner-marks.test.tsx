@@ -12,7 +12,7 @@ import {
   ALL_CAPABILITY_ISOLATION_RULES,
   validateCapabilityIsolation,
 } from "../../../scripts/lib/capability-isolation.mjs"
-import { cornerMarkCeilings } from "../../../scripts/quality/limits"
+import { cornerMarkLimits } from "../../../scripts/quality/limits"
 import {
   collectManifestCssSelectors,
   countCssSelectorOccurrences,
@@ -52,7 +52,7 @@ describe("CornerMarks markup and budgets", () => {
         <div className="relative border">Plain three</div>
       </div>,
     )
-    expect(countCornerMarkElements(omittedHtml)).toBe(0)
+    expect(countCornerMarkElements(omittedHtml)).toBe(cornerMarkLimits.CM2)
 
     const finishesToTest: readonly (CornerMarksFinish | undefined)[] = [
       undefined,
@@ -69,7 +69,7 @@ describe("CornerMarks markup and budgets", () => {
           <CornerMarks finish={finish} />
         </div>,
       )
-      expect(countCornerMarkElements(boxHtml)).toBe(1)
+      expect(countCornerMarkElements(boxHtml)).toBe(cornerMarkLimits.CM1)
       expect(boxHtml).toContain(`data-finish="${finish ?? "crosshair"}"`)
       expect(boxHtml).toContain('aria-hidden="true"')
       expect(boxHtml).not.toContain("tabindex")
@@ -98,7 +98,9 @@ describe("CornerMarks markup and budgets", () => {
         </div>
       </div>,
     )
-    expect(countCornerMarkElements(responsiveThreeHtml)).toBe(3)
+    expect(countCornerMarkElements(responsiveThreeHtml)).toBe(
+      3 * cornerMarkLimits.CM1 + cornerMarkLimits.CM3,
+    )
 
     // Negative control: counter catches one deliberately added extra span
     const extraSpanHtml = renderToStaticMarkup(
@@ -107,8 +109,12 @@ describe("CornerMarks markup and budgets", () => {
         <span aria-hidden="true" data-slot="corner-marks" />
       </div>,
     )
-    expect(countCornerMarkElements(extraSpanHtml)).toBe(2)
-    expect(countCornerMarkElements(extraSpanHtml)).toBeGreaterThan(1)
+    expect(countCornerMarkElements(extraSpanHtml)).toBe(
+      cornerMarkLimits.CM1 + 1,
+    )
+    expect(countCornerMarkElements(extraSpanHtml)).toBeGreaterThan(
+      cornerMarkLimits.CM1,
+    )
   })
 
   it(
@@ -148,11 +154,14 @@ export function createTrees(clientControl) {
 }`,
       )
       expect(off.bytes).toBeGreaterThan(0)
-      expect(off.refs).toBe(0)
+      expect(off.refs).toBe(cornerMarkLimits.CM5)
       expect(on.bytes).toBeGreaterThan(0)
-      expect(on.refs).toBe(0)
+      expect(on.refs).toBe(cornerMarkLimits.CM5)
+      expect(on.refs === 0 ? 0 : on.bytes).toBeLessThanOrEqual(
+        cornerMarkLimits.CM6,
+      )
       expect(control.bytes).toBeGreaterThan(0)
-      expect(control.refs).toBeGreaterThanOrEqual(1)
+      expect(control.refs).toBeGreaterThanOrEqual(cornerMarkLimits.CM5 + 1)
     },
   )
 
@@ -165,7 +174,7 @@ export function createTrees(clientControl) {
       }
       const serializedCss = serializeManifestCssTree(manifest.css)
       const sharedCssGzip9 = await compileCssGzip9Bytes(serializedCss)
-      expect(sharedCssGzip9).toBeLessThanOrEqual(cornerMarkCeilings.CM8)
+      expect(sharedCssGzip9).toBeLessThanOrEqual(cornerMarkLimits.CM8)
 
       // Negative control: extra CSS rules trip the CSS byte ceiling check
       const bloatedCss = `${serializedCss}\n${Array.from(
@@ -174,7 +183,7 @@ export function createTrees(clientControl) {
           `.corner-marks-bloat-${i} { background-image: linear-gradient(${i}deg, #${(i + 10).toString(16)}2233, #4455${(i + 10).toString(16)}); transform: translate3d(${i}px, ${i * 2}px, ${i * 3}px); }`,
       ).join("\n")}`
       const bloatedCssGzip9 = await compileCssGzip9Bytes(bloatedCss)
-      expect(bloatedCssGzip9).toBeGreaterThan(cornerMarkCeilings.CM8)
+      expect(bloatedCssGzip9).toBeGreaterThan(cornerMarkLimits.CM8)
 
       // Direct client import incremental JS delta (gzip-9, React & JSX runtime external)
       const plainGzip9 = await clientGzip9Bytes(`
@@ -199,7 +208,7 @@ export function DecoratedControl() {
 }
 `)
       const directClientDeltaGzip9 = decoratedGzip9 - plainGzip9
-      expect(directClientDeltaGzip9).toBeLessThanOrEqual(cornerMarkCeilings.CM9)
+      expect(directClientDeltaGzip9).toBeLessThanOrEqual(cornerMarkLimits.CM9)
 
       // Negative control: extra client code trips the incremental JS delta counter
       const bloatedClientGzip9 = await clientGzip9Bytes(`
@@ -222,7 +231,7 @@ export function DecoratedControl() {
 }
 `)
       expect(bloatedClientGzip9 - plainGzip9).toBeGreaterThan(
-        cornerMarkCeilings.CM9,
+        cornerMarkLimits.CM9,
       )
 
       // Raw default HTML bytes per finish without overrides or collisions
@@ -230,12 +239,12 @@ export function DecoratedControl() {
         renderToStaticMarkup(<CornerMarks />),
         "utf8",
       )
-      expect(defaultRawBytes).toBeLessThanOrEqual(cornerMarkCeilings.CM10)
+      expect(defaultRawBytes).toBeLessThanOrEqual(cornerMarkLimits.CM10)
       for (const finish of CORNER_MARKS_FINISHES) {
         const html = renderToStaticMarkup(<CornerMarks finish={finish} />)
         const rawBytes = Buffer.byteLength(html, "utf8")
         expect(rawBytes, `Raw HTML bytes for ${finish}`).toBeLessThanOrEqual(
-          cornerMarkCeilings.CM10,
+          cornerMarkLimits.CM10,
         )
       }
 
@@ -246,7 +255,7 @@ export function DecoratedControl() {
         ),
         "utf8",
       )
-      expect(bloatedHtmlBytes).toBeGreaterThan(cornerMarkCeilings.CM10)
+      expect(bloatedHtmlBytes).toBeGreaterThan(cornerMarkLimits.CM10)
     },
   )
 
