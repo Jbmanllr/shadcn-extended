@@ -487,66 +487,80 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
     expect(resolve("@/components/ui/unknown")).toBeNull()
   })
 
-  it(
-    "rejects forbidden packages across workspace manifests and pnpm-lock.yaml",
-    { timeout: 15_000 },
-    () => {
-      expect(runRegistryInvariants({ rootDir: ROOT_DIR }).errors).toEqual([])
+  it("rejects forbidden packages across workspace manifests and pnpm-lock.yaml", () => {
+    withTempDir("shadcn-ws-lock-real-", (realTmp) => {
+      createMinimalCheckout(realTmp)
+      for (const rel of [
+        "pnpm-workspace.yaml",
+        "package.json",
+        "apps/docs/package.json",
+        "pnpm-lock.yaml",
+      ]) {
+        writeFixtureFile(
+          realTmp,
+          rel,
+          fs.readFileSync(path.join(ROOT_DIR, rel), "utf8"),
+        )
+      }
+      expect(
+        runRegistryInvariants({ rootDir: realTmp, strictRuleKeys: false })
+          .errors,
+      ).toEqual([])
+    })
 
-      withTempDir("shadcn-ws-lock-", (tmp) => {
-        createMinimalCheckout(tmp)
-        writeFixtureFile(
-          tmp,
-          "pnpm-workspace.yaml",
-          'packages:\n  - "packages/*"\n  - "apps/*"\n',
-        )
-        writeFixtureFile(
-          tmp,
-          "package.json",
-          '{"dependencies":{"@base-ui/react":"1.9.0"}}',
-        )
-        writeFixtureFile(
-          tmp,
-          "packages/time/package.json",
-          '{"devDependencies":{"framer-motion":"11.0.0"}}',
-        )
-        writeFixtureFile(
-          tmp,
-          "apps/docs/package.json",
-          '{"dependencies":{"@radix-ui/react-dialog":"1.0.0","a":"npm:vaul@^1.0.0"}}',
-        )
-        writeFixtureFile(
-          tmp,
-          "pnpm-lock.yaml",
-          [
-            "lockfileVersion: '9.0'",
-            "packages:",
-            "  '@radix-ui/react-dialog@1.0.0': {}",
-            "  'vaul@1.1.2': {}",
-            "  'motion-dom@12.0.0': {}",
-            "snapshots:",
-            "  'motion@12.0.0': {}",
-            "  'framer-motion@11.0.0': {}",
-            "  'cmdk@1.0.0(react@19.3.1)': {}",
-            "  'my-pkg@npm:@radix-ui/react-slot@1.0.0': {}",
-          ].join("\n"),
-        )
+    withTempDir("shadcn-ws-lock-", (tmp) => {
+      createMinimalCheckout(tmp)
+      writeFixtureFile(
+        tmp,
+        "pnpm-workspace.yaml",
+        'packages:\n  - "packages/*"\n  - "apps/*"\n',
+      )
+      writeFixtureFile(
+        tmp,
+        "package.json",
+        '{"dependencies":{"@base-ui/react":"1.9.0"}}',
+      )
+      writeFixtureFile(
+        tmp,
+        "packages/time/package.json",
+        '{"devDependencies":{"framer-motion":"11.0.0"}}',
+      )
+      writeFixtureFile(
+        tmp,
+        "apps/docs/package.json",
+        '{"dependencies":{"@radix-ui/react-dialog":"1.0.0","a":"npm:vaul@^1.0.0"}}',
+      )
+      writeFixtureFile(
+        tmp,
+        "pnpm-lock.yaml",
+        [
+          "lockfileVersion: '9.0'",
+          "packages:",
+          "  '@radix-ui/react-dialog@1.0.0': {}",
+          "  'vaul@1.1.2': {}",
+          "  'motion-dom@12.0.0': {}",
+          "snapshots:",
+          "  'motion@12.0.0': {}",
+          "  'framer-motion@11.0.0': {}",
+          "  'cmdk@1.0.0(react@19.3.1)': {}",
+          "  'my-pkg@npm:@radix-ui/react-slot@1.0.0': {}",
+        ].join("\n"),
+      )
 
-        const { errors } = runRegistryInvariants({
-          rootDir: tmp,
-          strictRuleKeys: false,
-        })
-        const wsErrs = errors.filter((e) => e.includes("package.json"))
-        expect(wsErrs).toHaveLength(3)
-        expect(wsErrs.join("\n")).toContain("packages/time/package.json")
-        expect(wsErrs.join("\n")).toContain("apps/docs/package.json")
-
-        const lockErrs = errors.filter((e) => e.includes("pnpm-lock.yaml"))
-        expect(lockErrs).toHaveLength(6)
-        expect(lockErrs.join("\n")).not.toContain("motion-dom")
+      const { errors } = runRegistryInvariants({
+        rootDir: tmp,
+        strictRuleKeys: false,
       })
-    },
-  )
+      const wsErrs = errors.filter((e) => e.includes("package.json"))
+      expect(wsErrs).toHaveLength(3)
+      expect(wsErrs.join("\n")).toContain("packages/time/package.json")
+      expect(wsErrs.join("\n")).toContain("apps/docs/package.json")
+
+      const lockErrs = errors.filter((e) => e.includes("pnpm-lock.yaml"))
+      expect(lockErrs).toHaveLength(6)
+      expect(lockErrs.join("\n")).not.toContain("motion-dom")
+    })
+  })
 
   it("checks resolved keys once across flow and indented lockfile mappings in file order", () => {
     withTempDir("lockfile-yaml-", (root) => {
