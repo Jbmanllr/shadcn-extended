@@ -3,7 +3,11 @@ import path from "node:path"
 import { pathToFileURL } from "node:url"
 import ts from "typescript"
 import { resolveConfig } from "vite"
-import type { RunRegistryBuildOptions } from "../../../../scripts/build-registry.mjs"
+import {
+  runRegistryBuild,
+  type BuiltRegistryItem,
+  type RunRegistryBuildOptions,
+} from "../../../../scripts/build-registry.mjs"
 import { describe, expect, it, vi } from "vitest"
 
 import { makeTempDir } from "./infra/temp-directory"
@@ -264,40 +268,69 @@ describe("finalize-static-404", () => {
   })
 })
 
-function writeFixtureRegistry({
-  outputDir,
-  serialized,
-}: RunRegistryBuildOptions) {
+function writeFixtureRegistry(options: RunRegistryBuildOptions) {
+  return runRegistryBuild({
+    ...options,
+    runCommand: (_command, args) => {
+      const outIdx = args.indexOf("--output")
+      const stagingDir = args[outIdx + 1]
+      if (outIdx < 0 || !stagingDir) {
+        throw new Error("Missing --output directory in runCommand")
+      }
+      const parsed = JSON.parse(options.serialized)
+      fs.writeFileSync(
+        path.join(stagingDir, "registry.json"),
+        `${JSON.stringify(parsed, null, 2)}\n`,
+        "utf8",
+      )
+      for (const item of parsed.items) {
+        fs.writeFileSync(
+          path.join(stagingDir, `${item.name}.json`),
+          `${JSON.stringify(
+            {
+              $schema: "https://ui.shadcn.com/schema/registry-item.json",
+              ...item,
+            },
+            null,
+            2,
+          )}\n`,
+          "utf8",
+        )
+      }
+      return { status: 0 }
+    },
+  })
+}
+
+function buildResultWithItems(
+  outputDir: string,
+  itemsByName: Map<string, BuiltRegistryItem>,
+) {
   fs.mkdirSync(outputDir, { recursive: true })
-  const parsed = JSON.parse(serialized)
+  const registryIndex = {
+    $schema: "https://ui.shadcn.com/schema/registry.json",
+    name: "shadcn-extended",
+    homepage: "https://docs.example.test",
+    items: [],
+  }
   fs.writeFileSync(
     path.join(outputDir, "registry.json"),
-    `${JSON.stringify(parsed, null, 2)}\n`,
+    `${JSON.stringify(registryIndex, null, 2)}\n`,
     "utf8",
   )
-  for (const item of parsed.items) {
-    fs.writeFileSync(
-      path.join(outputDir, `${item.name}.json`),
-      `${JSON.stringify(
-        {
-          $schema: "https://ui.shadcn.com/schema/registry-item.json",
-          ...item,
-        },
-        null,
-        2,
-      )}\n`,
-      "utf8",
-    )
+  return {
+    status: 0,
+    outputDir,
+    itemsByName,
+    registryIndex,
+    builtFileNames: ["registry.json"],
   }
-  return 0
 }
 
 describe("prepare-registry single-pass orchestrator", () => {
   it("performs O(1) parses per item, derives primaryCategory from /<name>.tsx (not files[0]), mirrors registry.json, and emits typed artifacts", async () => {
     const { prepareRegistry } =
       await import("../../scripts/prepare-registry.mjs")
-    const { rewriteBuiltOutput } =
-      await import("../../../../scripts/build-registry.mjs")
 
     const rootDir = makeTempDir("docs-prep-root-")
     const docsDir = path.join(rootDir, "apps", "docs")
@@ -552,9 +585,6 @@ describe("prepare-registry single-pass orchestrator", () => {
     const runBuild = vi.fn(writeFixtureRegistry)
 
     const parseSpy = vi.spyOn(JSON, "parse")
-    const rewriteOutput = vi.fn((outputDir, prefix) =>
-      rewriteBuiltOutput(outputDir, prefix),
-    )
 
     const result = prepareRegistry({
       rootDir,
@@ -571,14 +601,19 @@ describe("prepare-registry single-pass orchestrator", () => {
       },
       assembleRegistry,
       runBuild,
-      rewriteOutput,
     })
 
     expect(assembleRegistry).toHaveBeenCalledTimes(1)
     expect(runBuild).toHaveBeenCalledTimes(1)
-    expect(rewriteOutput).toHaveBeenCalledTimes(1)
+    expect(runBuild).toHaveBeenCalledWith(
+      expect.objectContaining({
+        rootDir,
+        noSync: true,
+        depPrefix: "https://docs.example.test/r",
+      }),
+    )
 
-    // 1 JSON.parse in mock runBuild + (9 items + 1 registry.json) inside rewriteBuiltOutput
+    // 1 JSON.parse in mock runCommand + (9 items + 1 registry.json) inside staged runRegistryBuild
     // + 0 extra item JSON parses by prepareRegistry itself.
     expect(parseSpy).toHaveBeenCalledTimes(
       1 + syntheticRegistry.items.length + 1,
@@ -813,8 +848,6 @@ describe("prepare-registry single-pass orchestrator", () => {
   it("rewrites registry dependencies with a custom REGISTRY_DEP_PREFIX namespace in prepareRegistry", async () => {
     const { prepareRegistry } =
       await import("../../scripts/prepare-registry.mjs")
-    const { rewriteBuiltOutput } =
-      await import("../../../../scripts/build-registry.mjs")
 
     const rootDir = makeTempDir("docs-custom-ns-root-")
     const docsDir = path.join(rootDir, "apps", "docs")
@@ -877,8 +910,6 @@ describe("prepare-registry single-pass orchestrator", () => {
         ],
       }),
       runBuild: writeFixtureRegistry,
-      rewriteOutput: (outputDir, prefix) =>
-        rewriteBuiltOutput(outputDir, prefix),
     })
 
     expect(result.config.registryCliAddressing).toBe("namespace")
@@ -969,7 +1000,6 @@ describe("prepare-registry single-pass orchestrator", () => {
               items: [],
             }),
             runBuild: writeFixtureRegistry,
-            rewriteOutput: () => new Map(),
           }),
         `expected prepareRegistry to reject ${testCase.label}`,
       ).toThrow(/REGISTRY_DEP_PREFIX/i)
@@ -1024,8 +1054,8 @@ describe("prepare-registry single-pass orchestrator", () => {
             homepage: "https://docs.example.test",
             items: [],
           }),
-          runBuild: writeFixtureRegistry,
-          rewriteOutput: () => leakedItems,
+          runBuild: ({ outputDir }) =>
+            buildResultWithItems(outputDir, leakedItems),
         }),
       ).toThrow(new RegExp(leakedPrefix.replace(/\//g, "\\/")))
     }
@@ -1059,23 +1089,25 @@ describe("prepare-registry single-pass orchestrator", () => {
           homepage: "https://docs.example.test",
           items: [],
         }),
-        runBuild: writeFixtureRegistry,
-        rewriteOutput: () =>
-          new Map([
-            [
-              "use-sample",
-              {
-                name: "use-sample",
-                type: "registry:hook",
-                title: "useSample",
-                description: "Hook",
-                categories: ["foundation"],
-                registryDependencies: [],
-                files,
-                meta: { base: "base", tier: 1 },
-              },
-            ],
-          ]),
+        runBuild: ({ outputDir }) =>
+          buildResultWithItems(
+            outputDir,
+            new Map([
+              [
+                "use-sample",
+                {
+                  name: "use-sample",
+                  type: "registry:hook",
+                  title: "useSample",
+                  description: "Hook",
+                  categories: ["foundation"],
+                  registryDependencies: [],
+                  files,
+                  meta: { base: "base", tier: 1 },
+                },
+              ],
+            ]),
+          ),
       })
 
     expect(() =>
@@ -1191,8 +1223,8 @@ describe("prepare-registry single-pass orchestrator", () => {
             homepage: "https://docs.example.test",
             items: [],
           }),
-          runBuild: writeFixtureRegistry,
-          rewriteOutput: () => leakedItems,
+          runBuild: ({ outputDir }) =>
+            buildResultWithItems(outputDir, leakedItems),
         }),
       ).toThrow(new RegExp(leakedPrefix.replace(/\//g, "\\/")))
     }
@@ -1241,10 +1273,11 @@ describe("prepare-registry single-pass orchestrator", () => {
           items: [],
         }
       },
-      runBuild: writeFixtureRegistry,
-      rewriteOutput: (_outputDir, prefix) => {
-        capturedPrefixes.push(prefix)
-        return new Map()
+      runBuild: (options) => {
+        if (options.depPrefix) {
+          capturedPrefixes.push(options.depPrefix)
+        }
+        return writeFixtureRegistry(options)
       },
     })
 
@@ -1279,7 +1312,6 @@ describe("prepare-registry single-pass orchestrator", () => {
         items: [],
       }),
       runBuild: writeFixtureRegistry,
-      rewriteOutput: () => new Map(),
     }
 
     expect(() => prepareRegistry(baseOptions)).toThrow(

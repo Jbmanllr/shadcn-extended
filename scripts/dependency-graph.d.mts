@@ -33,3 +33,36 @@ export declare function buildInstallationGraph<
   items: readonly T[],
   stockUiNames: ReadonlySet<string>,
 ): InstallationGraphResult<T>
+
+export interface AnalyzeGraphOptions {
+  readonly rootDir?: string | undefined
+}
+
+export interface WorkspaceGraphAnalysis {
+  readonly report: {
+    readonly imports: Readonly<Record<string, readonly string[]>>
+  }
+  readonly errors: readonly string[]
+}
+
+export interface SerializedInstallationGraphEdge {
+  readonly internal: readonly string[]
+  readonly host: readonly string[]
+  readonly packages: readonly string[]
+}
+
+export interface InstallationGraphAnalysis {
+  readonly report: {
+    readonly items: Readonly<Record<string, SerializedInstallationGraphEdge>>
+  }
+  readonly edges: ReadonlyMap<string, InstallationGraphEdge>
+  readonly errors: readonly string[]
+}
+
+export declare function analyzeWorkspaceGraph(
+  options?: AnalyzeGraphOptions,
+): WorkspaceGraphAnalysis
+
+export declare function analyzeInstallationGraph(
+  options?: AnalyzeGraphOptions,
+): InstallationGraphAnalysis

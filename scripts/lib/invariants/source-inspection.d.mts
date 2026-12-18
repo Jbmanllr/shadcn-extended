@@ -12,6 +12,7 @@ export interface RegistrySourceInspectionOptions {
 
 export interface PlaygroundSourceInspectionOptions {
   readonly parsedSourceFile?: ts.SourceFile | undefined
+  readonly workspaceFiles?: readonly string[] | undefined
 }
 
 export declare function inspectRegistrySourceFile(

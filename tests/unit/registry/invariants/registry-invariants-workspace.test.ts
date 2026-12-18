@@ -10,6 +10,10 @@ import {
   validateWorkspaceConsumers,
 } from "../../../../scripts/check-registry-invariants.mjs"
 import {
+  analyzeInstallationGraph,
+  analyzeWorkspaceGraph,
+} from "../../../../scripts/dependency-graph.mjs"
+import {
   REGISTRY_DIR,
   ROOT_DIR,
   SOURCE_EXTENSIONS_RE,
@@ -28,23 +32,15 @@ import {
   writeFixtureFile,
 } from "../../../setup/registry-test-helpers"
 
-import {
-  createCleanGitEnv,
-  initTempGitRepo,
-} from "../tooling/tooling-test-helpers"
+import { initTempGitRepo } from "../tooling/tooling-test-helpers"
 
 describe("workspace manifests, lockfile, and vite alias seam invariants", () => {
   it("keeps the workspace import graph acyclic across package boundaries and re-exports", () => {
-    const report = spawnSync(
-      process.execPath,
-      ["scripts/dependency-graph.mjs"],
-      {
-        cwd: ROOT_DIR,
-        encoding: "utf8",
-      },
-    )
-    expect(report.status, report.stderr).toBe(0)
-    const { imports } = JSON.parse(report.stdout)
+    const {
+      report: { imports },
+      errors,
+    } = analyzeWorkspaceGraph({ rootDir: ROOT_DIR })
+    expect(errors).toEqual([])
     expect(imports["registry/core/providers/adaptive.tsx"]).toContain(
       "registry/core/hooks/use-responsive-surface.ts",
     )
@@ -59,7 +55,7 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
     ]
     const reachable = new Set(pureModules)
     for (const name of reachable) {
-      const dependencies: string[] = imports[name] ?? []
+      const dependencies = imports[name] ?? []
       for (const dependency of dependencies) reachable.add(dependency)
     }
     for (const name of pureModules) {
@@ -67,7 +63,7 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
     }
     expect(reachable).not.toContain("react")
     expect(reachable).not.toContain("apps/docs/src/lib/preferences.ts")
-  }, 15_000)
+  })
 
   it("reports cycles through configured aliases, re-exports, lazy recipes and generated demos", () => {
     withTempDir("workspace-cycle-", (root) => {
@@ -151,17 +147,11 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
         )
       }
 
-      const report = spawnSync(
-        process.execPath,
-        [path.join(ROOT_DIR, "scripts/dependency-graph.mjs")],
-        {
-          cwd: root,
-          env: createCleanGitEnv(),
-          encoding: "utf8",
-        },
-      )
-      expect(report.status).toBe(1)
-      const { imports } = JSON.parse(report.stdout)
+      const {
+        report: { imports },
+        errors,
+      } = analyzeWorkspaceGraph({ rootDir: root })
+      expect(errors.length).toBeGreaterThan(0)
       expect(imports["apps/docs/src/eager.ts"]).toEqual([
         "apps/docs/src/eager-entry.ts",
       ])
@@ -190,7 +180,8 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
         "apps/docs/src/visible.ts": [],
         "apps/docs/src/exhaustive.ts": ["apps/docs/src/.generated/demos.ts"],
       })
-      expect(report.stderr).toContain("Cycle detected in workspace imports")
+      const joinedErrors = errors.join("\n")
+      expect(joinedErrors).toContain("Cycle detected in workspace imports")
       for (const file of [
         "eager.ts",
         "eager-entry.ts",
@@ -199,19 +190,17 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
         "recipes/recipe.ts",
         ".generated/demos.ts",
       ]) {
-        expect(report.stderr).toContain("apps/docs/src/" + file)
+        expect(joinedErrors).toContain("apps/docs/src/" + file)
       }
     })
   })
 
   it("reports direct installation edges separately for styles, stock primitives and npm packages", () => {
-    const report = spawnSync(
-      process.execPath,
-      ["scripts/dependency-graph.mjs", "--installation"],
-      { cwd: ROOT_DIR, encoding: "utf8" },
-    )
-    expect(report.status, report.stderr).toBe(0)
-    const { items } = JSON.parse(report.stdout)
+    const {
+      report: { items },
+      errors,
+    } = analyzeInstallationGraph({ rootDir: ROOT_DIR })
+    expect(errors).toEqual([])
     expect(items["drawer-keyboard-shell"]).toEqual({
       internal: ["adaptive-overlay-css", "runtime-primitives"],
       host: ["drawer"],
@@ -254,33 +243,67 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
         path.join(root, "registry.json"),
         JSON.stringify({ items }),
       )
-      const report = spawnSync(
-        process.execPath,
-        [path.join(ROOT_DIR, "scripts/dependency-graph.mjs"), "--installation"],
-        { cwd: root, encoding: "utf8" },
-      )
-      expect(report.status).toBe(1)
-      expect(JSON.parse(report.stdout).items.panel).toEqual({
+      const { report, errors } = analyzeInstallationGraph({ rootDir: root })
+      expect(report.items.panel).toEqual({
         internal: ["base"],
         host: ["button"],
         packages: ["@scope/pkg", "util"],
       })
-      expect(report.stderr).toContain(
+      const joinedErrors = errors.join("\n")
+      expect(joinedErrors).toContain(
         "Cycle detected in internal registryDependencies: panel -> base -> panel",
       )
-      expect(report.stderr).toContain(
+      expect(joinedErrors).toContain(
         'internal item "base" without "Jbmanllr/shadcn-extended/" prefix',
       )
-      expect(report.stderr).toContain(
-        'unknown host registryDependency "drawer"',
-      )
-      expect(report.stderr).toContain(
+      expect(joinedErrors).toContain('unknown host registryDependency "drawer"')
+      expect(joinedErrors).toContain(
         'unknown internal registryDependency "Jbmanllr/shadcn-extended/missing"',
       )
-      expect(report.stderr).toContain(
+      expect(joinedErrors).toContain(
         'external URL registryDependency "https://example.com/r/base.json"',
       )
-      expect(report.stderr).toContain('Duplicate registry item name "repeated"')
+      expect(joinedErrors).toContain('Duplicate registry item name "repeated"')
+    })
+  })
+
+  it("formats JSON stdout, stderr diagnostics, and exit codes in the dependency-graph CLI adapter", () => {
+    withTempDir("dependency-graph-cli-", (root) => {
+      const ui = path.join(root, "src/components/ui")
+      fs.mkdirSync(ui, { recursive: true })
+      fs.writeFileSync(path.join(ui, "button.tsx"), "export {}")
+      fs.writeFileSync(
+        path.join(root, "registry.json"),
+        JSON.stringify({
+          items: [
+            {
+              name: "sample",
+              registryDependencies: ["button"],
+              dependencies: ["cn@1"],
+            },
+          ],
+        }),
+      )
+
+      const okReport = spawnSync(
+        process.execPath,
+        [path.join(ROOT_DIR, "scripts/dependency-graph.mjs"), "--installation"],
+        { cwd: root, encoding: "utf8" },
+      )
+      expect(okReport.status, okReport.stderr).toBe(0)
+      expect(JSON.parse(okReport.stdout)).toEqual({
+        items: {
+          sample: { internal: [], host: ["button"], packages: ["cn"] },
+        },
+      })
+
+      const badFlag = spawnSync(
+        process.execPath,
+        [path.join(ROOT_DIR, "scripts/dependency-graph.mjs"), "--bad-flag"],
+        { cwd: root, encoding: "utf8" },
+      )
+      expect(badFlag.status).toBe(1)
+      expect(badFlag.stderr).toContain("Usage:")
     })
   })
 
@@ -1412,6 +1435,129 @@ describe("workspace manifests, lockfile, and vite alias seam invariants", () => 
       }
       expect(errors.some((e) => e.includes(".generated"))).toBe(false)
       expect(errors.some((e) => e.includes("good-helper.tsx"))).toBe(false)
+    })
+  })
+
+  it("catches executable import.meta.glob imports of internal UI foundations and split modules in authored docs while ignoring ?raw, ?url, and keys-only globs without requiring git", () => {
+    const sampleItems = [
+      {
+        name: "overflow-list",
+        type: "registry:ui",
+        files: [{ path: "registry/shadcn/ui/navigation/overflow-list.tsx" }],
+      },
+      {
+        name: "navbar",
+        type: "registry:ui",
+        files: [
+          { path: "registry/shadcn/ui/navigation/navbar/navbar.tsx" },
+          { path: "registry/shadcn/ui/navigation/navbar/navbar-core.tsx" },
+        ],
+      },
+    ]
+
+    withTempDir("docs-glob-bypass-", (tmp) => {
+      const write = (rel: string, data: string) => {
+        fs.mkdirSync(path.dirname(path.join(tmp, rel)), { recursive: true })
+        fs.writeFileSync(path.join(tmp, rel), data, "utf8")
+      }
+
+      // Create registry files on disk (no git repo initialized in tmp!)
+      write(
+        "registry/shadcn/ui/navigation/overflow-list.tsx",
+        "export const OverflowList = () => null\n",
+      )
+      write(
+        "registry/shadcn/ui/navigation/navbar/navbar.tsx",
+        "export const Navbar = () => null\n",
+      )
+      write(
+        "registry/shadcn/ui/navigation/navbar/navbar-core.tsx",
+        "export const NavbarCore = () => null\n",
+      )
+
+      // Allowed non-executable globs + public entry glob
+      write(
+        "apps/docs/src/recipes/allowed-globs.ts",
+        [
+          'export const rawInternal = import.meta.glob("../../../../registry/shadcn/ui/navigation/overflow-list.tsx", { query: "?raw", import: "default" })',
+          'export const urlInternal = import.meta.glob("../../../../registry/shadcn/ui/navigation/overflow-list.tsx", { query: { url: "" } })',
+          'export const asRaw = import.meta.glob("../../../../registry/shadcn/ui/navigation/navbar/navbar-*.tsx", { as: "raw" })',
+          'export const keysOnly = Object.keys(import.meta.glob("../../../../registry/shadcn/ui/navigation/overflow-list.tsx", { eager: true }))',
+          'export const publicOnly = import.meta.glob("../../../../registry/shadcn/ui/navigation/navbar/navbar.tsx", { eager: true })',
+        ].join("\n"),
+      )
+
+      expect(validateWorkspaceConsumers(tmp, sampleItems)).toEqual([])
+
+      // Disallowed executable globs: eager internal foundation, wildcard split file, and alias glob
+      write(
+        "apps/docs/src/recipes/eager-foundation.ts",
+        'export const mods = import.meta.glob("../../../../registry/shadcn/ui/navigation/overflow-*.tsx", { eager: true })\n',
+      )
+      write(
+        "apps/docs/src/routes/split-glob.ts",
+        'export const parts = import.meta.glob(["../../../../registry/shadcn/ui/navigation/navbar/navbar-*.tsx"])\n',
+      )
+      write(
+        "apps/docs/src/shared/alias-glob.ts",
+        'export const byAlias = import.meta.glob("@/components/ui/shadcn-extended/navbar-*.tsx", { eager: true })\n',
+      )
+
+      const errors = validateWorkspaceConsumers(tmp, sampleItems)
+      expect(errors).toHaveLength(3)
+      expect(
+        errors.some(
+          (e) =>
+            e.includes("apps/docs/src/recipes/eager-foundation.ts") &&
+            e.includes("overflow-list"),
+        ),
+      ).toBe(true)
+      expect(
+        errors.some(
+          (e) =>
+            e.includes("apps/docs/src/routes/split-glob.ts") &&
+            e.includes("navbar-core"),
+        ),
+      ).toBe(true)
+      expect(
+        errors.some(
+          (e) =>
+            e.includes("apps/docs/src/shared/alias-glob.ts") &&
+            e.includes("navbar-core"),
+        ),
+      ).toBe(true)
+      expect(errors.some((e) => e.includes("allowed-globs.ts"))).toBe(false)
+    })
+  })
+
+  it("loads manifests from scanRootDir in validateWorkspaceConsumers instead of silently reading the live checkout", () => {
+    withTempDir("consumers-custom-root-", (tmp) => {
+      writeFixtureFile(
+        tmp,
+        "registry/shadcn/ui/layout/custom-box.manifest.json",
+        JSON.stringify({
+          name: "custom-box",
+          type: "registry:ui",
+          files: [
+            { path: "registry/shadcn/ui/layout/custom-box.tsx" },
+            { path: "registry/shadcn/ui/layout/custom-box-parts.tsx" },
+          ],
+        }),
+      )
+      writeFixtureFile(
+        tmp,
+        "apps/docs/src/routes/custom.tsx",
+        [
+          'import { Parts } from "@/components/ui/shadcn-extended/custom-box-parts"',
+          'import { NavbarCore } from "@/components/ui/shadcn-extended/navbar-core"',
+          "export { Parts, NavbarCore }",
+        ].join("\n"),
+      )
+
+      const errors = validateWorkspaceConsumers(tmp)
+      expect(errors).toHaveLength(1)
+      expect(errors[0]).toContain("custom-box-parts")
+      expect(errors[0]).not.toContain("navbar-core")
     })
   })
 })

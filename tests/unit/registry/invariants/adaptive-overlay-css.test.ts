@@ -112,13 +112,34 @@ describe("registry:style manifests & adaptive-overlay-css governance (#370)", ()
       true,
     )
 
-    // Reject npm dependencies on registry:style
-    const npmDepErrors = validateManifestItemMetadata(
-      { ...validStyleManifest, dependencies: ["@base-ui/react"] },
-      ADAPTIVE_OVERLAY_CSS_REL,
-    )
+    // Reject npm dependencies on registry:style once in validateManifestDependencySync (not duplicated in metadata validation)
     expect(
-      npmDepErrors.some((err) => /registry:style.*dependencies/i.test(err)),
+      validateManifestItemMetadata(
+        { ...validStyleManifest, dependencies: ["@base-ui/react"] },
+        ADAPTIVE_OVERLAY_CSS_REL,
+      ),
+    ).toEqual([])
+    const npmDepErrors = validateManifestDependencySync([
+      {
+        ...validStyleManifest,
+        dependencies: ["@base-ui/react"],
+        devDependencies: ["tailwindcss"],
+      },
+    ])
+    expect(npmDepErrors).toHaveLength(2)
+    expect(
+      npmDepErrors.some(
+        (err) =>
+          /registry:style.*npm dependency/i.test(err) &&
+          err.includes("@base-ui/react"),
+      ),
+    ).toBe(true)
+    expect(
+      npmDepErrors.some(
+        (err) =>
+          /registry:style.*npm dependency/i.test(err) &&
+          err.includes("tailwindcss"),
+      ),
     ).toBe(true)
 
     // Reject theme selectors (:root, .dark) and non-functional palette/radius/@theme tokens

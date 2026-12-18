@@ -568,42 +568,42 @@ describe("scripts/deslop-please.mjs — workspace-free staging and cleanup", () 
   )
 })
 
-describe("Gate 9 — Recursive foundation discovery & single-pass invariant scan caches", () => {
-  it("discovers nested foundation UI sub-family files recursively for layer validation", () => {
-    withTempDir("shadcn-foundation-walk-", (tmpRoot) => {
+describe("Gate 9 — Recursive UI sub-family discovery & single-pass invariant scan caches", () => {
+  it("discovers nested UI sub-family files recursively for layer validation and enforces registry UI import boundaries", () => {
+    withTempDir("shadcn-ui-subfamily-walk-", (tmpRoot) => {
       createMinimalCheckout(tmpRoot)
       writeFixtureFile(
         tmpRoot,
-        "registry/shadcn/ui/foundation/responsive-overlay.tsx",
+        "registry/shadcn/ui/overlays/custom-overlay.tsx",
         'import { B } from "@/components/ui/shadcn-extended/overlay-shell"\nexport const A = B\n',
       )
       writeFixtureFile(
         tmpRoot,
-        "registry/shadcn/ui/foundation/overlay/overlay-shell.tsx",
+        "registry/shadcn/ui/overlays/sub/overlay-shell.tsx",
         "export const B = 2\n",
       )
       writeFixtureFile(
         tmpRoot,
-        "registry/shadcn/ui/foundation/overlay/README.md",
+        "registry/shadcn/ui/overlays/sub/README.md",
         "# docs\n",
       )
       writeFixtureFile(
         tmpRoot,
-        "registry/shadcn/ui/foundation/responsive-overlay.manifest.json",
+        "registry/shadcn/ui/overlays/custom-overlay.manifest.json",
         `${JSON.stringify(
           {
-            name: "responsive-overlay",
+            name: "custom-overlay",
             type: "registry:ui",
-            title: "Responsive Overlay",
-            description: "Foundation overlay helper.",
+            title: "Custom Overlay",
+            description: "Nested UI overlay helper.",
             files: [
               {
-                path: "registry/shadcn/ui/foundation/responsive-overlay.tsx",
+                path: "registry/shadcn/ui/overlays/custom-overlay.tsx",
                 type: "registry:ui",
-                target: "@ui/shadcn-extended/responsive-overlay.tsx",
+                target: "@ui/shadcn-extended/custom-overlay.tsx",
               },
               {
-                path: "registry/shadcn/ui/foundation/overlay/overlay-shell.tsx",
+                path: "registry/shadcn/ui/overlays/sub/overlay-shell.tsx",
                 type: "registry:ui",
                 target: "@ui/shadcn-extended/overlay-shell.tsx",
               },
@@ -625,11 +625,11 @@ describe("Gate 9 — Recursive foundation discovery & single-pass invariant scan
       expect(okResult.errors).toEqual([])
       expect(okResult.manifestCount).toBe(4)
 
-      // Importing a non-foundation UI item from foundation must fail layer validation
+      // Importing a higher-layer example from registry UI must fail layer validation
       writeFixtureFile(
         tmpRoot,
-        "registry/shadcn/ui/foundation/responsive-overlay.tsx",
-        'import { AlertDrawer } from "@/components/ui/shadcn-extended/alert-drawer"\nexport { AlertDrawer }\n',
+        "registry/shadcn/ui/overlays/sub/overlay-shell.tsx",
+        'import { Demo } from "@/components/alert-drawer-demo"\nexport { Demo }\n',
       )
       const badResult = runRegistryInvariants({
         rootDir: tmpRoot,
@@ -638,8 +638,8 @@ describe("Gate 9 — Recursive foundation discovery & single-pass invariant scan
       expect(
         badResult.errors.some(
           (e) =>
-            e.includes("Layer violation: foundation UI") &&
-            e.includes("alert-drawer"),
+            e.includes("Layer violation: registry UI") &&
+            e.includes("alert-drawer-demo"),
         ),
       ).toBe(true)
     })

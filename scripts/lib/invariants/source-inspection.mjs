@@ -1,4 +1,8 @@
-import { isRegistryPath, toPosixPath } from "../registry-scan.mjs"
+import {
+  collectExecutableGlobImports,
+  isRegistryPath,
+  toPosixPath,
+} from "../registry-scan.mjs"
 import { checkCoreTargetAgnosticPurity } from "./core-purity-invariants.mjs"
 import {
   checkBarAndIndicatorCssInvariants,
@@ -94,7 +98,23 @@ export function inspectPlaygroundSourceFile(source, relPath, options) {
     relPosix,
     opts.parsedSourceFile,
   )
-  const specifiers = ctx.sites.map((site) => site.specifier)
+  const globSpecifiers =
+    opts.workspaceFiles !== undefined && source.includes("import.meta")
+      ? collectExecutableGlobImports(
+          ctx.sourceFile,
+          relPosix,
+          opts.workspaceFiles,
+        )
+      : []
+  const specifiers =
+    globSpecifiers.length > 0
+      ? [
+          ...new Set([
+            ...ctx.sites.map((site) => site.specifier),
+            ...globSpecifiers,
+          ]),
+        ]
+      : ctx.sites.map((site) => site.specifier)
   const errors = []
   if (
     relPosix.startsWith("apps/docs/src/") ||

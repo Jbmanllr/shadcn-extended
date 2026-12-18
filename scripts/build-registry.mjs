@@ -10,14 +10,11 @@ import {
   classifyRegistryDependency,
   isShadcnRegistrySchema,
   loadBuiltRegistryDirectory,
-  REGISTRY_DIR,
   ROOT_DIR,
   ROOT_REGISTRY_PATH,
   SHADCN_REGISTRY_SCHEMA,
   walkFiles,
 } from "./lib/registry-scan.mjs"
-
-export { syncRootLlmsTxt }
 
 const MANIFEST_CATEGORY_SUBDIRS = Object.freeze([
   Object.freeze({
@@ -165,17 +162,11 @@ function rewriteItemRegistryDependencies(target, rewrite) {
   return true
 }
 
-export function rewriteBuiltOutput(outputDir, prefix) {
-  return rewriteRegistryFiles(outputDir, createDependencyRewriter(prefix))
-}
-
-function rewriteRegistryFiles(outputDir, rewrite) {
-  const { itemsByName, files } = loadBuiltRegistryDirectory(outputDir, {
-    ignoreInvalidJson: true,
-    requireSchema: true,
-  })
-
+function rewriteStagedRegistryFiles(files, rewrite) {
   for (const { filePath, parsed: json } of files) {
+    if (!isShadcnRegistrySchema(json)) {
+      continue
+    }
     let changed = rewriteItemRegistryDependencies(json, rewrite)
 
     if (Array.isArray(json.items)) {
@@ -190,8 +181,27 @@ function rewriteRegistryFiles(outputDir, rewrite) {
       fs.writeFileSync(filePath, `${JSON.stringify(json, null, 2)}\n`, "utf8")
     }
   }
+}
 
-  return itemsByName
+function assertNoUnrewrittenGithubDeps(files) {
+  for (const { fileName, parsed } of files) {
+    const targets = [
+      parsed,
+      ...(Array.isArray(parsed?.items) ? parsed.items : []),
+    ]
+    for (const target of targets) {
+      if (!Array.isArray(target?.registryDependencies)) {
+        continue
+      }
+      for (const dep of target.registryDependencies) {
+        if (classifyRegistryDependency(dep).kind === "github") {
+          throw new Error(
+            `Unrewritten GitHub registryDependency "${dep}" found in built artifact ${fileName}`,
+          )
+        }
+      }
+    }
+  }
 }
 
 const UNSAFE_OUTPUT_MARKER_FILES = new Set([
@@ -206,10 +216,10 @@ function isSameOrSubPath(candidate, parent) {
   return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel))
 }
 
-function assertSafeOutputDir(outputDir) {
+function assertSafeOutputDir(outputDir, rootDir = ROOT_DIR) {
   const resolvedOut = path.resolve(outputDir)
-  const resolvedRoot = path.resolve(ROOT_DIR)
-  const resolvedRegistryDir = path.resolve(REGISTRY_DIR)
+  const resolvedRoot = path.resolve(rootDir)
+  const resolvedRegistryDir = path.resolve(resolvedRoot, "registry")
 
   if (
     resolvedOut === resolvedRoot ||
@@ -347,13 +357,15 @@ export function parseBuildRegistryArgs(argv) {
 }
 
 export function runRegistryBuild({
+  rootDir = ROOT_DIR,
   serialized,
   outputDir,
   noSync = false,
   depPrefix,
   runCommand = (command, args, options) => spawnSync(command, args, options),
 }) {
-  const resolvedOut = assertSafeOutputDir(outputDir)
+  const resolvedRoot = path.resolve(rootDir)
+  const resolvedOut = assertSafeOutputDir(outputDir, resolvedRoot)
   const trimmedPrefix = typeof depPrefix === "string" ? depPrefix.trim() : ""
   const rewrite = trimmedPrefix
     ? createDependencyRewriter(trimmedPrefix)
@@ -387,7 +399,7 @@ export function runRegistryBuild({
         stagingOutputDir,
       ],
       {
-        cwd: ROOT_DIR,
+        cwd: resolvedRoot,
         stdio: "inherit",
       },
     )
@@ -396,11 +408,36 @@ export function runRegistryBuild({
     }
     const status = result.status ?? 1
     if (status !== 0) {
-      return status
+      return {
+        status,
+        outputDir: resolvedOut,
+        itemsByName: new Map(),
+        registryIndex: null,
+        builtFileNames: [],
+      }
     }
 
+    const staged = loadBuiltRegistryDirectory(stagingOutputDir, {
+      ignoreInvalidJson: true,
+      requireSchema: false,
+    })
+
     if (rewrite) {
-      rewriteRegistryFiles(stagingOutputDir, rewrite)
+      rewriteStagedRegistryFiles(staged.files, rewrite)
+      assertNoUnrewrittenGithubDeps(staged.files)
+    }
+
+    const schemaItemsByName = new Map()
+    for (const { parsed } of staged.files) {
+      if (!isShadcnRegistrySchema(parsed)) {
+        continue
+      }
+      if (
+        typeof parsed.name === "string" &&
+        staged.itemsByName.get(parsed.name) === parsed
+      ) {
+        schemaItemsByName.set(parsed.name, parsed)
+      }
     }
 
     const builtEntries = fs
@@ -451,7 +488,13 @@ export function runRegistryBuild({
       }
       throw publishError
     }
-    return 0
+    return {
+      status: 0,
+      outputDir: resolvedOut,
+      itemsByName: schemaItemsByName,
+      registryIndex: staged.registryIndex,
+      builtFileNames: builtEntries.map((entry) => entry.name),
+    }
   } finally {
     if (tempRegistryDir !== null) {
       fs.rmSync(tempRegistryDir, { recursive: true, force: true })
@@ -496,14 +539,14 @@ function main() {
   }
 
   const depPrefix = process.env.REGISTRY_DEP_PREFIX?.trim() || undefined
-  const exitStatus = runRegistryBuild({
+  const { status } = runRegistryBuild({
     serialized,
     outputDir,
     noSync,
     depPrefix,
   })
-  if (exitStatus !== 0) {
-    process.exit(exitStatus)
+  if (status !== 0) {
+    process.exit(status)
   }
 }
 
