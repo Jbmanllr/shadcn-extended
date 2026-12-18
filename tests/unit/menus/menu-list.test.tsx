@@ -76,7 +76,7 @@ describe("menu-list unit contracts", () => {
     expect(manifest.type).toBe("registry:ui")
     expect(manifest.meta).toEqual({ base: "base", tier: 1 })
     expect(manifest.categories).toEqual(["menu", "overlay", "responsive"])
-    expect(manifest.dependencies).toEqual(["cn"])
+    expect(manifest.dependencies).toEqual(["@base-ui/react", "cn"])
     expect(manifest.dependencies).not.toContain("lucide-react")
     expect(manifest.files).toEqual([
       {
@@ -329,6 +329,18 @@ describe("menu-list unit contracts", () => {
     })
     expect(imeEvent.defaultPrevented).toBe(false)
     expect(document.activeElement).toBe(first)
+
+    const webkitImeEvent = new KeyboardEvent("keydown", {
+      key: "ArrowDown",
+      keyCode: 229,
+      bubbles: true,
+      cancelable: true,
+    })
+    act(() => {
+      first!.dispatchEvent(webkitImeEvent)
+    })
+    expect(webkitImeEvent.defaultPrevented).toBe(false)
+    expect(document.activeElement).toBe(first)
   })
 
   it("delivers live subMode and onClose updates to a retained MenuList across RetainedBranch", () => {
@@ -534,5 +546,185 @@ describe("menu-list unit contracts", () => {
     )
     expect(latestMenu.list.drilldown.currentView).toBe("share")
     expect(root.container.textContent).toContain("Copy link")
+  })
+
+  it("omits type attribute on non-native render anchors while preserving type=button on native button controls", () => {
+    const root = createTestRoot()
+    root.render(
+      <>
+        <MenuList subMode="drilldown" aria-label="Drilldown menu">
+          <MenuItem>Default Button</MenuItem>
+          <MenuItem nativeButton render={<button type="submit" />}>
+            Submit Button
+          </MenuItem>
+          <MenuItem render={<a href="/docs" data-link="item" />}>
+            Docs Link
+          </MenuItem>
+          <MenuCheckboxItem render={<a href="/pin" data-link="checkbox" />}>
+            Pin Link
+          </MenuCheckboxItem>
+          <MenuRadioGroup defaultValue="a">
+            <MenuRadioItem value="a" render={<a href="/a" data-link="radio" />}>
+              Alpha Link
+            </MenuRadioItem>
+          </MenuRadioGroup>
+          <MenuSub id="more" label="More">
+            <MenuSubTrigger>Default Sub</MenuSubTrigger>
+            <MenuSubContent>
+              <MenuItem>Nested</MenuItem>
+            </MenuSubContent>
+          </MenuSub>
+          <MenuSub id="more-link" label="More Link">
+            <MenuSubTrigger render={<a href="#more" data-link="sub-dd" />}>
+              Sub Link
+            </MenuSubTrigger>
+            <MenuSubContent>
+              <MenuItem>Nested Link</MenuItem>
+            </MenuSubContent>
+          </MenuSub>
+        </MenuList>
+        <MenuList subMode="nested-drawer" aria-label="Drawer menu">
+          <MenuSub id="drawer-default" label="Drawer Default">
+            <MenuSubTrigger>Drawer Default Sub</MenuSubTrigger>
+            <MenuSubContent>
+              <MenuItem>Drawer Nested</MenuItem>
+            </MenuSubContent>
+          </MenuSub>
+          <MenuSub id="drawer-link" label="Drawer Link">
+            <MenuSubTrigger
+              render={<a href="#drawer" data-link="sub-drawer" />}
+            >
+              Drawer Sub Link
+            </MenuSubTrigger>
+            <MenuSubContent>
+              <MenuItem>Drawer Nested Link</MenuItem>
+            </MenuSubContent>
+          </MenuSub>
+        </MenuList>
+      </>,
+    )
+
+    const buttons = Array.from(
+      root.container.querySelectorAll<HTMLButtonElement>("button"),
+    )
+    const defaultItem = buttons.find(
+      (b) => b.textContent?.trim() === "Default Button",
+    )
+    const submitItem = buttons.find(
+      (b) => b.textContent?.trim() === "Submit Button",
+    )
+    const defaultSub = buttons.find(
+      (b) => b.textContent?.trim() === "Default Sub",
+    )
+    const drawerDefaultSub = buttons.find(
+      (b) => b.textContent?.trim() === "Drawer Default Sub",
+    )
+    expect(defaultItem?.getAttribute("type")).toBe("button")
+    expect(submitItem?.getAttribute("type")).toBe("submit")
+    expect(defaultSub?.getAttribute("type")).toBe("button")
+    expect(drawerDefaultSub?.getAttribute("type")).toBe("button")
+
+    for (const marker of [
+      "item",
+      "checkbox",
+      "radio",
+      "sub-dd",
+      "sub-drawer",
+    ]) {
+      const anchor = root.container.querySelector<HTMLAnchorElement>(
+        `a[data-link="${marker}"]`,
+      )
+      expect(anchor, `expected anchor for ${marker}`).not.toBeNull()
+      expect(
+        anchor!.hasAttribute("type"),
+        `anchor ${marker} should omit type`,
+      ).toBe(false)
+    }
+  })
+
+  it("supports element-form and function-form render props on MenuGroup, MenuLabel, MenuRadioGroup, and MenuSeparator in adapted mode", () => {
+    const root = createTestRoot()
+    const groupRef: { current: HTMLElement | null } = { current: null }
+    const labelRef: { current: HTMLElement | null } = { current: null }
+    const radioGroupRef: { current: HTMLElement | null } = { current: null }
+    const separatorRef: { current: HTMLElement | null } = { current: null }
+
+    root.render(
+      <MenuList aria-label="Custom rendered menu">
+        <MenuGroup
+          ref={groupRef as React.Ref<HTMLDivElement>}
+          className="tracking-wide"
+          render={<section data-custom-group="element" className="italic" />}
+        >
+          <MenuLabel
+            ref={labelRef as React.Ref<HTMLDivElement>}
+            render={(props) => (
+              <h5
+                {...props}
+                id="custom-menu-label"
+                data-custom-label="function"
+              />
+            )}
+          >
+            Custom Section
+          </MenuLabel>
+          <MenuItem>Action</MenuItem>
+        </MenuGroup>
+        <MenuSeparator
+          ref={separatorRef as React.Ref<HTMLDivElement>}
+          render={<hr data-custom-sep="element" />}
+        />
+        <MenuRadioGroup
+          ref={radioGroupRef as React.Ref<HTMLDivElement>}
+          defaultValue="a"
+          disabled
+          render={(props, state) => (
+            <fieldset
+              {...(props as React.ComponentProps<"fieldset">)}
+              data-custom-radio="function"
+              data-state-disabled={String(state.disabled)}
+            />
+          )}
+        >
+          <MenuRadioItem value="a">Alpha</MenuRadioItem>
+        </MenuRadioGroup>
+      </MenuList>,
+    )
+
+    const group = root.container.querySelector<HTMLElement>(
+      'section[data-custom-group="element"]',
+    )
+    const label = root.container.querySelector<HTMLElement>(
+      'h5[data-custom-label="function"]',
+    )
+    const separator = root.container.querySelector<HTMLElement>(
+      'hr[data-custom-sep="element"]',
+    )
+    const radioGroup = root.container.querySelector<HTMLElement>(
+      'fieldset[data-custom-radio="function"]',
+    )
+
+    expect(group).not.toBeNull()
+    expect(groupRef.current).toBe(group)
+    expect(group!.getAttribute("role")).toBe("group")
+    expect(group!.getAttribute("data-slot")).toBe("menu-group")
+    expect(group!.getAttribute("aria-labelledby")).toBe("custom-menu-label")
+    expect(group!.className).toContain("tracking-wide")
+    expect(group!.className).toContain("italic")
+
+    expect(label).not.toBeNull()
+    expect(labelRef.current).toBe(label)
+    expect(label!.getAttribute("data-slot")).toBe("menu-label")
+    expect(label!.textContent).toBe("Custom Section")
+
+    expect(separator).not.toBeNull()
+    expect(separatorRef.current).toBe(separator)
+    expect(separator!.getAttribute("data-slot")).toBe("menu-separator")
+
+    expect(radioGroup).not.toBeNull()
+    expect(radioGroupRef.current).toBe(radioGroup)
+    expect(radioGroup!.getAttribute("role")).toBe("group")
+    expect(radioGroup!.getAttribute("data-slot")).toBe("menu-radio-group")
+    expect(radioGroup!.getAttribute("data-state-disabled")).toBe("true")
   })
 })

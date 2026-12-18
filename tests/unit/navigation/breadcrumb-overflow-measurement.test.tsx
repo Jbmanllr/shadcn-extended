@@ -154,3 +154,53 @@ it("disambiguates duplicate href and function-form router links without React ke
   ).toEqual(["Root", "Team", "Projects", "API"])
   expect(errors).not.toHaveBeenCalled()
 })
+
+it("renders cleanly via renderToString when window is undefined with zero SSR warnings", async () => {
+  const errors = vi.spyOn(console, "error").mockImplementation(() => {})
+  const warnings = vi.spyOn(console, "warn").mockImplementation(() => {})
+  vi.stubGlobal("window", undefined)
+  vi.stubGlobal("document", undefined)
+  vi.resetModules()
+  try {
+    const [
+      { createElement },
+      { renderToString },
+      { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbPage },
+      { BreadcrumbOverflowList: SsrBreadcrumbOverflowList },
+    ] = await Promise.all([
+      import("react"),
+      import("react-dom/server"),
+      import("@/components/ui/breadcrumb"),
+      import("@/components/ui/shadcn-extended/breadcrumb-overflow-list"),
+    ])
+    const html = renderToString(
+      createElement(
+        Breadcrumb,
+        null,
+        createElement(
+          SsrBreadcrumbOverflowList,
+          null,
+          createElement(
+            BreadcrumbItem,
+            null,
+            createElement(BreadcrumbLink, { href: "#home" }, "Home"),
+          ),
+          createElement(
+            BreadcrumbItem,
+            null,
+            createElement(BreadcrumbPage, null, "Settings"),
+          ),
+        ),
+      ),
+    )
+    expect(html).toContain("Home")
+    expect(html).toContain("Settings")
+    expect(errors).not.toHaveBeenCalled()
+    expect(warnings).not.toHaveBeenCalled()
+  } finally {
+    vi.unstubAllGlobals()
+    vi.resetModules()
+    errors.mockRestore()
+    warnings.mockRestore()
+  }
+})

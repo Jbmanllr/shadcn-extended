@@ -10,6 +10,7 @@
     "Jbmanllr/shadcn-extended/bar-retraction-lock-context",
     "Jbmanllr/shadcn-extended/dom-utils",
     "Jbmanllr/shadcn-extended/overflow-measurement",
+    "Jbmanllr/shadcn-extended/react-utils",
     "Jbmanllr/shadcn-extended/runtime-primitives"
   ],
   "files": [

@@ -840,7 +840,6 @@ export function DrilldownBack({
   label = "Back",
   variant = "ghost",
   size = "sm",
-  type = "button",
   disabled,
   className,
   children,
@@ -864,7 +863,6 @@ export function DrilldownBack({
   return (
     <Button
       ref={mergedRef}
-      type={type}
       variant={variant}
       size={size}
       disabled={disabled ?? !controller.canGoBack}
@@ -942,7 +940,6 @@ export function DrilldownTrigger({
   showChevron = true,
   variant = "ghost",
   size = "default",
-  type = "button",
   className,
   children,
   onClick,
@@ -956,7 +953,6 @@ export function DrilldownTrigger({
 
   return (
     <Button
-      type={type}
       variant={variant}
       size={size}
       data-slot="drilldown-trigger"

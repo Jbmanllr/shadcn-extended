@@ -82,6 +82,16 @@
       "target": "@ui/shadcn-extended/navbar-parts.tsx"
     },
     {
+      "path": "registry/shadcn/ui/navigation/navbar/navbar-nav.tsx",
+      "type": "registry:ui",
+      "target": "@ui/shadcn-extended/navbar-nav.tsx"
+    },
+    {
+      "path": "registry/shadcn/ui/navigation/navbar/navbar-disclosure.tsx",
+      "type": "registry:ui",
+      "target": "@ui/shadcn-extended/navbar-disclosure.tsx"
+    },
+    {
       "path": "registry/shadcn/ui/navigation/navbar/navbar.tsx",
       "type": "registry:ui",
       "target": "@ui/shadcn-extended/navbar.tsx"

@@ -34,7 +34,11 @@ import type {
   UntypedBarAxisConfigInput,
 } from "@/lib/bar-axis-engine"
 import { BarRetractionLockContext } from "@/lib/bar-retraction-lock-context"
-import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
+import {
+  useIsomorphicLayoutEffect,
+  useMergedRefs,
+  useRequiredContext,
+} from "@/lib/react-utils"
 import {
   getRenderElementId,
   useSyncedRenderElementId,
@@ -121,13 +125,11 @@ export const NavbarHideLabelInCollapsedRailContext =
  * zero re-renders on scroll.
  */
 export function useNavbarLayout(): NavbarLayoutContextValue {
-  const layout = use(NavbarLayoutContext)
-  if (layout === null) {
-    throw new Error(
-      "useNavbarLayout must be used within <NavbarProvider> or <Navbar>.",
-    )
-  }
-  return layout
+  return useRequiredContext(
+    NavbarLayoutContext,
+    "useNavbarLayout",
+    "<NavbarProvider> or <Navbar>",
+  )
 }
 
 /**
@@ -135,13 +137,11 @@ export function useNavbarLayout(): NavbarLayoutContextValue {
  * or toggleable-tier transitions.
  */
 export function useNavbarDisclosure(): NavbarDisclosureContextValue {
-  const disclosure = use(NavbarDisclosureContext)
-  if (disclosure === null) {
-    throw new Error(
-      "useNavbarDisclosure must be used within <NavbarProvider> or <Navbar>.",
-    )
-  }
-  return disclosure
+  return useRequiredContext(
+    NavbarDisclosureContext,
+    "useNavbarDisclosure",
+    "<NavbarProvider> or <Navbar>",
+  )
 }
 
 /**
@@ -150,13 +150,11 @@ export function useNavbarDisclosure(): NavbarDisclosureContextValue {
  * re-renders on triggers and controls.
  */
 export function useNavbarActions(): NavbarActionsContextValue {
-  const actions = use(NavbarActionsContext)
-  if (actions === null) {
-    throw new Error(
-      "useNavbarActions must be used within <NavbarProvider> or <Navbar>.",
-    )
-  }
-  return actions
+  return useRequiredContext(
+    NavbarActionsContext,
+    "useNavbarActions",
+    "<NavbarProvider> or <Navbar>",
+  )
 }
 
 /**
@@ -168,33 +166,27 @@ export function useNavbarScroll<
   TThresholds extends string = string,
   TLandmarks extends string = string,
 >(): NavbarScrollContextValue<TThresholds, TLandmarks> {
-  const scroll = use(NavbarScrollContext)
-  if (scroll === null) {
-    throw new Error(
-      "useNavbarScroll must be used within <NavbarProvider> or <Navbar>.",
-    )
-  }
-  return scroll as NavbarScrollContextValue<TThresholds, TLandmarks>
+  return useRequiredContext(
+    NavbarScrollContext,
+    "useNavbarScroll",
+    "<NavbarProvider> or <Navbar>",
+  ) as NavbarScrollContextValue<TThresholds, TLandmarks>
 }
 
 export function useNavbarNavState(): NavbarNavStateContextValue {
-  const navState = use(NavbarNavStateContext)
-  if (navState === null) {
-    throw new Error(
-      "NavbarNav must be used within <NavbarProvider> or <Navbar>.",
-    )
-  }
-  return navState
+  return useRequiredContext(
+    NavbarNavStateContext,
+    "NavbarNav",
+    "<NavbarProvider> or <Navbar>",
+  )
 }
 
 export function useNavbarRuntime(): NavbarRuntimeContextValue {
-  const runtime = use(NavbarRuntimeContext)
-  if (runtime === null) {
-    throw new Error(
-      "Navbar parts must be used within <NavbarProvider> or <Navbar>.",
-    )
-  }
-  return runtime
+  return useRequiredContext(
+    NavbarRuntimeContext,
+    "Navbar parts",
+    "<NavbarProvider> or <Navbar>",
+  )
 }
 
 export function useOptionalNavbarDisclosure(): NavbarDisclosureContextValue | null {
@@ -214,6 +206,10 @@ export type NavbarMinimizeBehavior = "auto" | "keep" | "hide"
 // rails are never clamped by the fallback `max-w` token.
 export const MINIMIZED_SLOT_HIDE_CLASSES =
   "data-[minimized]:hidden group-data-[edge=bottom]/navbar:not-supports-[interpolate-size:allow-keywords]:max-w-(--navbar-slot-max-width,24rem) group-data-[edge=bottom]/navbar:not-supports-[interpolate-size:allow-keywords]:transition-[max-width,opacity,visibility,padding,margin] group-data-[edge=bottom]/navbar:not-supports-[interpolate-size:allow-keywords]:duration-300 group-data-[edge=bottom]/navbar:not-supports-[interpolate-size:allow-keywords]:ease-out group-data-[edge=bottom]/navbar:not-supports-[interpolate-size:allow-keywords]:motion-reduce:transition-none not-supports-[interpolate-size:allow-keywords]:data-[minimized]:flex not-supports-[interpolate-size:allow-keywords]:data-[minimized]:max-w-0 not-supports-[interpolate-size:allow-keywords]:data-[minimized]:opacity-0 not-supports-[interpolate-size:allow-keywords]:data-[minimized]:invisible not-supports-[interpolate-size:allow-keywords]:data-[minimized]:overflow-hidden not-supports-[interpolate-size:allow-keywords]:data-[minimized]:pointer-events-none not-supports-[interpolate-size:allow-keywords]:data-[minimized]:m-0 not-supports-[interpolate-size:allow-keywords]:data-[minimized]:p-0"
+
+export const NAVBAR_MINIMIZABLE_PART_STATE_MAPPING = {
+  minimized: (value: boolean) => (value ? { "data-minimized": "" } : null),
+}
 
 type NavbarTokenStyle = CSSProperties & {
   [key: `--navbar-${string}`]: string

@@ -3,7 +3,6 @@
 import {
   useState,
   useMemo,
-  useLayoutEffect,
   useCallback,
   useRef,
   Fragment,
@@ -48,7 +47,7 @@ import {
   type OverflowHandoff,
   type OverflowListProps,
 } from "@/components/ui/shadcn-extended/overflow-list"
-import { useMergedRefs } from "@/lib/react-utils"
+import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
 
 function* suffix(count: number) {
   for (let start = count - 1; start >= 0; start--) yield { start, end: count }
@@ -326,7 +325,7 @@ export function useNavigationMenuOverflow({
     sessionId: overlaySession?.id ?? null,
   }))
   const latestSessionRef = useRef(overlaySession)
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     latestSessionRef.current = overlaySession
   })
   const path =
@@ -371,13 +370,13 @@ export function useNavigationMenuOverflow({
   )
   const submenu = path.length ? sectionKey(path[0]) : null
   const [preview, setPreview] = useState(false)
-  const confirmIntent = () => setPreview(false)
+  const confirmIntent = useCallback(() => setPreview(false), [])
   type Destination = { key: string; path: readonly string[] }
   const openedAt = useRef(0)
   const moving = useRef(false)
   const focused = useRef<Destination | null>(null)
   const arriving = useRef<Destination | null>(null)
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     if (overlay?.open && overlay.session.phase === "withdrawing" && submenu)
       arriving.current = focused.current
   }, [overlay?.open, overlay?.session.phase, submenu])
@@ -460,12 +459,12 @@ export function useNavigationMenuOverflow({
       }
     },
   }
-  const handoff: OverflowHandoff = {
-    rowKey: value === null ? null : sectionKey(value),
-    panelKey: submenu,
-    preview,
-    closeRow: () => actionsRef.current?.close(),
-    follow(key, node, destination) {
+  const rowKey = value === null ? null : sectionKey(value)
+  const closeRow = useCallback(() => {
+    actionsRef.current?.close()
+  }, [])
+  const follow = useCallback<OverflowHandoff["follow"]>(
+    (key, node, destination) => {
       if (preview || node.tagName !== "BUTTON") return
       if (destination === "panel" && !moving.current) return
       arriving.current = focused.current
@@ -477,65 +476,97 @@ export function useNavigationMenuOverflow({
       } else visit([])
       node.click()
     },
-  }
-  const native: NativeNavSession = {
-    open: value !== null,
-    section: value,
-    region,
-    contentProps: {
+    [preview, visit],
+  )
+  const handoff = useMemo<OverflowHandoff>(
+    () => ({
+      rowKey,
+      panelKey: submenu,
+      preview,
+      closeRow,
+      follow,
+    }),
+    [rowKey, submenu, preview, closeRow, follow],
+  )
+  const nativeContentProps = useMemo(
+    () => ({
       onPointerDownCapture: confirmIntent,
       onKeyDownCapture: confirmIntent,
       onClickCapture: confirmIntent,
-    },
-    isHoverPreview: preview,
-    confirmIntent,
-  }
-  const session = {
-    handoff,
-    native,
-    sub(value: string) {
-      return {
-        open: path[0] === value,
-        onOpenChange(
-          open: boolean,
-          details: Parameters<
-            NonNullable<ComponentProps<typeof DropdownMenuSub>["onOpenChange"]>
-          >[1],
+    }),
+    [confirmIntent],
+  )
+  const native = useMemo<NativeNavSession>(
+    () => ({
+      open: value !== null,
+      section: value,
+      region,
+      contentProps: nativeContentProps,
+      isHoverPreview: preview,
+      confirmIntent,
+    }),
+    [value, region, nativeContentProps, preview, confirmIntent],
+  )
+  const activeTopSection = path[0]
+  const sub = useCallback(
+    (sectionValue: string) => ({
+      open: activeTopSection === sectionValue,
+      onOpenChange(
+        open: boolean,
+        details: Parameters<
+          NonNullable<ComponentProps<typeof DropdownMenuSub>["onOpenChange"]>
+        >[1],
+      ) {
+        // A delayed hover can arrive after keyboard navigation opened
+        // this section, or after the outgoing submenu lost its pointer.
+        if (
+          details.reason === "trigger-hover" &&
+          (latestSessionRef.current?.phase === "withdrawing" ||
+            (open && activeTopSection === sectionValue))
         ) {
-          // A delayed hover can arrive after keyboard navigation opened
-          // this section, or after the outgoing submenu lost its pointer.
-          if (
-            details.reason === "trigger-hover" &&
-            (overlay?.session.phase === "withdrawing" ||
-              (open && path[0] === value))
-          ) {
-            details.cancel()
-            return
-          }
-          if (open) {
-            setPreview(details.reason === "trigger-hover")
-            focused.current = null
-          }
-          visit((previous) =>
-            open ? [value] : previous[0] === value ? [] : previous,
-          )
-        },
-      }
-    },
-    region,
-  }
-  const drawer = {
-    path,
-    visit,
-    region,
-    focus(node: HTMLElement, path: readonly string[]) {
+          details.cancel()
+          return
+        }
+        if (open) {
+          setPreview(details.reason === "trigger-hover")
+          focused.current = null
+        }
+        visit((previous) =>
+          open ? [sectionValue] : previous[0] === sectionValue ? [] : previous,
+        )
+      },
+    }),
+    [activeTopSection, visit],
+  )
+  const session = useMemo(
+    () => ({
+      handoff,
+      native,
+      sub,
+      region,
+    }),
+    [handoff, native, sub, region],
+  )
+  const focusDrawer = useCallback(
+    (node: HTMLElement, focusPath: readonly string[]) => {
       // Drilldown and nested Drawers display one level at a time. Their
       // complete ancestry is available from NavList even across portals.
       const key = node.dataset.adaptiveFocus
-      if (key) focused.current = { key, path }
+      if (key) focused.current = { key, path: focusPath }
     },
-  }
-  return { root, list: { session, overlay }, drawer }
+    [],
+  )
+  const drawer = useMemo(
+    () => ({
+      path,
+      visit,
+      region,
+      focus: focusDrawer,
+    }),
+    [path, visit, region, focusDrawer],
+  )
+  const list = useMemo(() => ({ session, overlay }), [session, overlay])
+  return { root, list, drawer }
 }
 
 type SectionSession = ReturnType<
