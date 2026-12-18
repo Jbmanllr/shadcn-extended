@@ -3,11 +3,9 @@
 import {
   useCallback,
   useEffect,
-  useEffectEvent,
   useMemo,
-  useReducer,
-  useRef,
   useState,
+  useSyncExternalStore,
 } from "react"
 
 import {
@@ -93,7 +91,7 @@ export interface UseAsyncFacetItemsOptions<
 > {
   /**
    * Async (or sync) loader returning an `AsyncFacetPage` or a flat/grouped option array.
-   * Stored in a ref internally so inline closures never retrigger fetches.
+   * Stored internally so inline closures never retrigger fetches.
    */
   readonly fetcher: AsyncFacetFetcher<TItem, TCursor>
   /** Enables or pauses fetching (e.g. bind to overlay `open` for lazy loading). Defaults to `true`. */
@@ -186,20 +184,7 @@ export interface UseAsyncFacetItemsResult<
   readonly filterProps: AsyncFacetFilterProps<TItem>
 }
 
-interface NormalizedAsyncFacetPage<
-  TItem extends FacetOption<string> = FacetOption<string>,
-  TCursor = string | number,
-> {
-  readonly items: AsyncFacetPageItems<TItem>
-  readonly nextCursor: TCursor | null
-  readonly hasMore: boolean
-  readonly totalCount: number | undefined
-}
-
-interface AsyncFacetPages<
-  TItem extends FacetOption<string> = FacetOption<string>,
-  TCursor = string | number,
-> {
+interface AsyncFacetPages<TItem extends FacetOption<string>, TCursor> {
   readonly pages: readonly AsyncFacetPageItems<TItem>[]
   readonly hasMore: boolean
   readonly nextCursor: TCursor | null
@@ -213,42 +198,59 @@ interface AsyncFacetCacheEntry<
   readonly cachedAt: number
 }
 
-interface AsyncFacetCacheOptions {
-  readonly maxEntries?: number | undefined
+type FetchTriggerMode = "debounced" | "immediate" | "force"
+
+type ResolvedConfig<TItem extends FacetOption<string>, TCursor> = ReturnType<
+  typeof resolveConfig<TItem, TCursor>
+>
+
+interface SnapshotBase<
+  TItem extends FacetOption<string>,
+  TCursor,
+> extends AsyncFacetPages<TItem, TCursor> {
+  readonly inputValue: string
+  readonly activeQuery: string
+  readonly activeRawQuery: string
 }
 
-interface AsyncFacetCache<
-  TItem extends FacetOption<string> = FacetOption<string>,
-  TCursor = string | number,
-> {
-  readonly peek: (
-    key: string,
-  ) => AsyncFacetCacheEntry<TItem, TCursor> | undefined
-  readonly get: (
-    key: string,
-  ) => AsyncFacetCacheEntry<TItem, TCursor> | undefined
-  readonly set: (
-    key: string,
-    entry: AsyncFacetCacheEntry<TItem, TCursor>,
-  ) => void
-  readonly clear: () => void
-  readonly size: () => number
-  readonly setMaxEntries: (maxEntries: number) => void
-  readonly isFresh: (
-    entry: AsyncFacetCacheEntry<TItem, TCursor>,
-    ttlMs: number,
-    now?: number,
-  ) => boolean
+type PaginatableSnapshot<
+  TItem extends FacetOption<string>,
+  TCursor,
+> = SnapshotBase<TItem, TCursor> & {
+  readonly status: "success" | "empty"
+  readonly error: null
+  readonly isLoadingMore: boolean
+  readonly loadMoreError: unknown
 }
+
+type InactiveSnapshot<
+  TItem extends FacetOption<string>,
+  TCursor,
+  TStatus extends "idle" | "loading" | "refetching" | "error",
+  TError = null,
+> = SnapshotBase<TItem, TCursor> & {
+  readonly status: TStatus
+  readonly error: TError
+  readonly isLoadingMore: false
+  readonly loadMoreError: null
+}
+
+type AsyncFacetSnapshot<TItem extends FacetOption<string>, TCursor> =
+  | (InactiveSnapshot<TItem, TCursor, "idle" | "loading"> & {
+      readonly hasMore: false
+      readonly nextCursor: null
+      readonly totalCount: undefined
+    })
+  | InactiveSnapshot<TItem, TCursor, "refetching">
+  | PaginatableSnapshot<TItem, TCursor>
+  | InactiveSnapshot<TItem, TCursor, "error", unknown>
 
 function normalizeNonNegativeInt(
   value: number | undefined,
   fallback: number,
   label: string,
 ): number {
-  if (value === undefined) {
-    return fallback
-  }
+  if (value === undefined) return fallback
   if (!Number.isFinite(value) || value < 0) {
     warnDevOnce(
       warnedInvalidOptionKeys,
@@ -261,12 +263,8 @@ function normalizeNonNegativeInt(
 }
 
 function normalizeCacheTtlMs(value: number | undefined): number {
-  if (value === undefined) {
-    return DEFAULT_CACHE_TTL_MS
-  }
-  if (value === Number.POSITIVE_INFINITY) {
-    return Number.POSITIVE_INFINITY
-  }
+  if (value === undefined) return DEFAULT_CACHE_TTL_MS
+  if (value === Number.POSITIVE_INFINITY) return Number.POSITIVE_INFINITY
   if (!Number.isFinite(value) || value < 0) {
     warnDevOnce(
       warnedInvalidOptionKeys,
@@ -278,237 +276,145 @@ function normalizeCacheTtlMs(value: number | undefined): number {
   return value
 }
 
-function normalizeAsyncFacetQuery(rawQuery: string, trimQuery = true): string {
-  return trimQuery ? rawQuery.trim() : rawQuery
+function resolveConfig<TItem extends FacetOption<string>, TCursor>(
+  options: UseAsyncFacetItemsOptions<TItem, TCursor>,
+) {
+  return {
+    fetcher: options.fetcher,
+    enabled: options.enabled ?? true,
+    initialQuery: options.initialQuery ?? "",
+    debounceMs: normalizeNonNegativeInt(
+      options.debounceMs,
+      DEFAULT_DEBOUNCE_MS,
+      "debounceMs",
+    ),
+    minQueryLength: normalizeNonNegativeInt(
+      options.minQueryLength,
+      DEFAULT_MIN_QUERY_LENGTH,
+      "minQueryLength",
+    ),
+    trimQuery: options.trimQuery ?? true,
+    keepPreviousData: options.keepPreviousData ?? true,
+    resetQueryOnDisable: options.resetQueryOnDisable ?? false,
+    maxCacheEntries: normalizeNonNegativeInt(
+      options.maxCacheEntries,
+      DEFAULT_MAX_CACHE_ENTRIES,
+      "maxCacheEntries",
+    ),
+    cacheTtlMs: normalizeCacheTtlMs(options.cacheTtlMs),
+    cacheKey: options.cacheKey,
+  }
 }
 
-function normalizeAsyncFacetPage<
-  TItem extends FacetOption<string> = FacetOption<string>,
-  TCursor = string | number,
->(
+function normalizePage<TItem extends FacetOption<string>, TCursor>(
   result: AsyncFacetFetchResult<TItem, TCursor>,
-): NormalizedAsyncFacetPage<TItem, TCursor> {
+) {
   if (Array.isArray(result)) {
     return {
-      items: result,
-      nextCursor: null,
+      items: result as AsyncFacetPageItems<TItem>,
+      nextCursor: null as TCursor | null,
       hasMore: false,
-      totalCount: undefined,
+      totalCount: undefined as number | undefined,
     }
   }
-
   const page = result as AsyncFacetPage<TItem, TCursor>
   const nextCursor = page.nextCursor ?? null
-  const hasMore =
-    page.hasMore !== undefined ? Boolean(page.hasMore) : nextCursor !== null
-
   return {
     items: page.items,
     nextCursor,
-    hasMore,
+    hasMore:
+      page.hasMore !== undefined ? Boolean(page.hasMore) : nextCursor !== null,
     totalCount: page.totalCount,
   }
 }
 
-function createAsyncFacetCache<
-  TItem extends FacetOption<string> = FacetOption<string>,
-  TCursor = string | number,
->(options?: AsyncFacetCacheOptions): AsyncFacetCache<TItem, TCursor> {
+function createAsyncFacetCache<TItem extends FacetOption<string>, TCursor>(
+  initialMaxEntries: number,
+) {
   const entries = new Map<string, AsyncFacetCacheEntry<TItem, TCursor>>()
-  let maxEntries = normalizeNonNegativeInt(
-    options?.maxEntries,
-    DEFAULT_MAX_CACHE_ENTRIES,
-    "maxCacheEntries",
-  )
-
-  const trimToCapacity = (): void => {
+  let maxEntries = initialMaxEntries
+  const trim = (): void => {
     while (entries.size > maxEntries) {
       const oldestKey = entries.keys().next().value
-      if (oldestKey === undefined) {
-        break
-      }
+      if (oldestKey === undefined) break
       entries.delete(oldestKey)
     }
   }
 
   return {
-    peek(key) {
-      if (maxEntries === 0) {
-        return undefined
-      }
-      return entries.get(key)
-    },
-    get(key) {
-      if (maxEntries === 0) {
-        return undefined
-      }
+    peek: (key: string) => (maxEntries === 0 ? undefined : entries.get(key)),
+    get(key: string) {
+      if (maxEntries === 0) return undefined
       const existing = entries.get(key)
-      if (existing === undefined) {
-        return undefined
-      }
+      if (existing === undefined) return undefined
       entries.delete(key)
       entries.set(key, existing)
       return existing
     },
-    set(key, entry) {
-      if (maxEntries === 0) {
-        return
-      }
-      if (entries.has(key)) {
-        entries.delete(key)
-      }
+    set(key: string, entry: AsyncFacetCacheEntry<TItem, TCursor>) {
+      if (maxEntries === 0) return
+      entries.delete(key)
       entries.set(key, entry)
-      trimToCapacity()
+      trim()
     },
-    clear() {
-      entries.clear()
+    clear: () => entries.clear(),
+    hasCapacity: () => maxEntries > 0,
+    setMaxEntries(nextMax: number) {
+      maxEntries = nextMax
+      trim()
     },
-    size() {
-      return entries.size
-    },
-    setMaxEntries(nextMax) {
-      maxEntries = normalizeNonNegativeInt(
-        nextMax,
-        DEFAULT_MAX_CACHE_ENTRIES,
-        "maxCacheEntries",
-      )
-      trimToCapacity()
-    },
-    isFresh(entry, ttlMs, now = Date.now()) {
-      if (ttlMs === Number.POSITIVE_INFINITY) {
-        return true
-      }
-      if (ttlMs <= 0) {
-        return false
-      }
-      return now - entry.cachedAt < ttlMs
+    isFresh(entry: AsyncFacetCacheEntry<TItem, TCursor>, ttlMs: number) {
+      if (ttlMs === Number.POSITIVE_INFINITY) return true
+      return ttlMs > 0 && Date.now() - entry.cachedAt < ttlMs
     },
   }
 }
 
-interface AsyncFacetStateBase<
-  TItem extends FacetOption<string>,
-  TCursor,
-> extends AsyncFacetPages<TItem, TCursor> {
-  readonly cacheRevision: number
-  readonly activeQuery: string
-  readonly activeRawQuery: string
-}
+function createRequestSlot() {
+  let requestId = 0
+  let activeController: AbortController | null = null
 
-type AsyncFacetState<
-  TItem extends FacetOption<string> = FacetOption<string>,
-  TCursor = string | number,
-> =
-  | (AsyncFacetStateBase<TItem, TCursor> & {
-      readonly status: "idle"
-      readonly error: null
-      readonly hasMore: false
-      readonly nextCursor: null
-      readonly totalCount: undefined
-      readonly isLoadingMore: false
-      readonly loadMoreError: null
-    })
-  | (AsyncFacetStateBase<TItem, TCursor> & {
-      readonly status: "loading"
-      readonly error: null
-      readonly hasMore: false
-      readonly nextCursor: null
-      readonly totalCount: undefined
-      readonly isLoadingMore: false
-      readonly loadMoreError: null
-    })
-  | (AsyncFacetStateBase<TItem, TCursor> & {
-      readonly status: "refetching"
-      readonly error: null
-      readonly isLoadingMore: false
-      readonly loadMoreError: null
-    })
-  | (AsyncFacetStateBase<TItem, TCursor> & {
-      readonly status: "success"
-      readonly error: null
-      readonly isLoadingMore: boolean
-      readonly loadMoreError: unknown
-    })
-  | (AsyncFacetStateBase<TItem, TCursor> & {
-      readonly status: "empty"
-      readonly error: null
-      readonly isLoadingMore: boolean
-      readonly loadMoreError: unknown
-    })
-  | (AsyncFacetStateBase<TItem, TCursor> & {
-      readonly status: "error"
-      readonly error: unknown
-      readonly isLoadingMore: false
-      readonly loadMoreError: null
-    })
+  const cancel = (): void => {
+    if (activeController !== null) {
+      activeController.abort()
+      activeController = null
+    }
+    requestId += 1
+  }
+
+  return {
+    isInFlight: () => activeController !== null,
+    getRequestId: () => requestId,
+    start(isStillValid?: () => boolean) {
+      cancel()
+      const currentRequestId = requestId
+      const controller = new AbortController()
+      activeController = controller
+      return {
+        signal: controller.signal,
+        settle(): boolean {
+          if (
+            controller.signal.aborted ||
+            requestId !== currentRequestId ||
+            activeController !== controller ||
+            (isStillValid !== undefined && !isStillValid())
+          ) {
+            return false
+          }
+          activeController = null
+          return true
+        },
+      }
+    },
+    cancel,
+  }
+}
 
 function canPaginate<TItem extends FacetOption<string>, TCursor>(
-  state: AsyncFacetState<TItem, TCursor>,
-) {
-  return state.status === "success" || state.status === "empty"
+  snapshot: AsyncFacetSnapshot<TItem, TCursor>,
+): snapshot is PaginatableSnapshot<TItem, TCursor> {
+  return snapshot.status === "success" || snapshot.status === "empty"
 }
-
-function fetchPage<TItem extends FacetOption<string>, TCursor>(
-  fetcher: AsyncFacetFetcher<TItem, TCursor>,
-  params: AsyncFacetFetchParams<TCursor>,
-) {
-  try {
-    return Promise.resolve(fetcher(params))
-  } catch (error) {
-    return Promise.reject(error)
-  }
-}
-
-type AsyncFacetAction<
-  TItem extends FacetOption<string> = FacetOption<string>,
-  TCursor = string | number,
-> =
-  | {
-      readonly type: "FETCH_START"
-      readonly query: string
-      readonly rawQuery: string
-      readonly keepPreviousData: boolean
-      readonly staleEntry?: AsyncFacetCacheEntry<TItem, TCursor> | undefined
-    }
-  | {
-      readonly type: "FETCH_SUCCESS"
-      readonly query: string
-      readonly rawQuery: string
-      readonly data: AsyncFacetPages<TItem, TCursor>
-    }
-  | {
-      readonly type: "FETCH_ERROR"
-      readonly error: unknown
-      readonly keepPreviousData: boolean
-    }
-  | {
-      readonly type: "LOAD_MORE_START"
-    }
-  | {
-      readonly type: "LOAD_MORE_SUCCESS"
-      readonly pageItems: AsyncFacetPageItems<TItem>
-      readonly hasMore: boolean
-      readonly nextCursor: TCursor | null
-      readonly totalCount: number | undefined
-    }
-  | {
-      readonly type: "LOAD_MORE_ERROR"
-      readonly error: unknown
-    }
-  | {
-      readonly type: "CANCEL_LOAD_MORE"
-    }
-  | {
-      readonly type: "DISABLE"
-      readonly keepPreviousData: boolean
-    }
-  | {
-      readonly type: "RESET_IDLE"
-    }
-  | {
-      readonly type: "CACHE_INVALIDATE"
-      readonly cacheRevision: number
-    }
 
 function buildFacetCollectionFromPages<TItem extends FacetOption<string>>(
   pages: readonly AsyncFacetPageItems<TItem>[],
@@ -518,240 +424,452 @@ function buildFacetCollectionFromPages<TItem extends FacetOption<string>>(
     return EMPTY_FACET_COLLECTION as FacetItemCollection<TItem, string>
   }
   const merged = pages.length === 1 ? firstPage : mergeFacetPages<TItem>(pages)
-  if (merged.length === 0) {
-    return EMPTY_FACET_COLLECTION as FacetItemCollection<TItem, string>
-  }
-  return createFacetItems<TItem, string>(merged)
+  return merged.length === 0
+    ? (EMPTY_FACET_COLLECTION as FacetItemCollection<TItem, string>)
+    : createFacetItems<TItem, string>(merged)
 }
 
 function hasAnyLeafItems<TItem extends FacetOption<string>>(
   pages: readonly AsyncFacetPageItems<TItem>[],
 ): boolean {
   for (const page of pages) {
-    if (page.length === 0) {
-      continue
-    }
-    if (isGroupedFacetItems(page)) {
-      for (const group of page) {
-        if (group.items.length > 0) {
-          return true
-        }
-      }
-    } else {
-      return true
-    }
+    if (page.length === 0) continue
+    if (!isGroupedFacetItems(page)) return true
+    if (page.some((group) => group.items.length > 0)) return true
   }
   return false
 }
 
-function createInitialAsyncFacetState<
-  TItem extends FacetOption<string> = FacetOption<string>,
-  TCursor = string | number,
->(cacheRevision = 0): AsyncFacetState<TItem, TCursor> {
-  return {
-    cacheRevision,
-    status: "idle",
-    pages: EMPTY_PAGES as readonly AsyncFacetPageItems<TItem>[],
+function createAsyncFacetStore<TItem extends FacetOption<string>, TCursor>(
+  initialConfig: ResolvedConfig<TItem, TCursor>,
+) {
+  let config = initialConfig
+  const cache = createAsyncFacetCache<TItem, TCursor>(
+    initialConfig.maxCacheEntries,
+  )
+  const primarySlot = createRequestSlot()
+  const loadMoreSlot = createRequestSlot()
+  const listeners = new Set<() => void>()
+  const emptyPages = EMPTY_PAGES as readonly AsyncFacetPageItems<TItem>[]
+
+  let debounceTimer: ReturnType<typeof setTimeout> | null = null
+  let cacheGeneration = 0
+  let mounted = false
+  let committedCacheKey: AsyncFacetCacheKey = initialConfig.cacheKey
+  let lastTriggerMode: FetchTriggerMode = "immediate"
+  let pendingPropTransition: FetchTriggerMode | null = null
+
+  const normalizeQuery = (raw: string, trim = config.trimQuery) =>
+    trim ? raw.trim() : raw
+
+  const makeEmpty = (
+    status: "idle" | "loading",
+    inputValue: string,
+    activeQuery = "",
+    activeRawQuery = "",
+  ): AsyncFacetSnapshot<TItem, TCursor> => ({
+    inputValue,
+    status,
+    pages: emptyPages,
     error: null,
     hasMore: false,
     nextCursor: null,
     totalCount: undefined,
     isLoadingMore: false,
     loadMoreError: null,
-    activeQuery: "",
-    activeRawQuery: "",
-  }
-}
+    activeQuery,
+    activeRawQuery,
+  })
 
-const INITIAL_IDLE_STATE: AsyncFacetState<
-  FacetOption<string>,
-  unknown
-> = Object.freeze(createInitialAsyncFacetState<FacetOption<string>, unknown>(0))
-
-function pagesForQuery<TItem extends FacetOption<string>, TCursor>(
-  cacheRevision: number,
-  { query, rawQuery }: Pick<AsyncFacetFetchParams, "query" | "rawQuery">,
-  { pages, hasMore, nextCursor, totalCount }: AsyncFacetPages<TItem, TCursor>,
-): AsyncFacetStateBase<TItem, TCursor> {
-  return {
-    cacheRevision,
-    pages,
-    hasMore,
-    nextCursor,
-    totalCount,
-    activeQuery: query,
-    activeRawQuery: rawQuery,
-  }
-}
-
-function pageState<TItem extends FacetOption<string>, TCursor>(
-  data: AsyncFacetStateBase<TItem, TCursor>,
-  status: "refetching" | "success" | "empty" = hasAnyLeafItems(data.pages)
-    ? "success"
-    : "empty",
-): AsyncFacetState<TItem, TCursor> {
-  return {
-    ...data,
+  const makePage = (
+    inputValue: string,
+    activeQuery: string,
+    activeRawQuery: string,
+    data: AsyncFacetPages<TItem, TCursor>,
+    status: "refetching" | "success" | "empty" = hasAnyLeafItems(data.pages)
+      ? "success"
+      : "empty",
+  ): AsyncFacetSnapshot<TItem, TCursor> => ({
+    inputValue,
+    activeQuery,
+    activeRawQuery,
+    pages: data.pages,
+    hasMore: data.hasMore,
+    nextCursor: data.nextCursor,
+    totalCount: data.totalCount,
     status,
     error: null,
     isLoadingMore: false,
     loadMoreError: null,
+  })
+
+  const isCleanIdle = (snap: AsyncFacetSnapshot<TItem, TCursor>) =>
+    snap.status === "idle" &&
+    snap.pages.length === 0 &&
+    snap.error === null &&
+    snap.loadMoreError === null
+
+  const initialServerSnapshot = makeEmpty("idle", initialConfig.initialQuery)
+  let snapshot: AsyncFacetSnapshot<TItem, TCursor> = initialServerSnapshot
+  let tenantResetSnapshot: AsyncFacetSnapshot<TItem, TCursor> | null = null
+
+  const notify = (): void => {
+    for (const listener of listeners) listener()
   }
-}
 
-function reduceAsyncFacetState<
-  TItem extends FacetOption<string> = FacetOption<string>,
-  TCursor = string | number,
->(
-  state: AsyncFacetState<TItem, TCursor>,
-  action: AsyncFacetAction<TItem, TCursor>,
-): AsyncFacetState<TItem, TCursor> {
-  switch (action.type) {
-    case "FETCH_START": {
-      if (action.keepPreviousData) {
-        const stale = action.staleEntry
-        if (stale !== undefined && hasAnyLeafItems(stale.pages)) {
-          return pageState(
-            pagesForQuery(state.cacheRevision, action, stale),
-            "refetching",
-          )
-        }
-        if (hasAnyLeafItems(state.pages)) return pageState(state, "refetching")
-      }
-      return {
-        cacheRevision: state.cacheRevision,
-        status: "loading",
-        pages: EMPTY_PAGES as readonly AsyncFacetPageItems<TItem>[],
-        error: null,
-        hasMore: false,
-        nextCursor: null,
-        totalCount: undefined,
-        isLoadingMore: false,
-        loadMoreError: null,
-        activeQuery: action.query,
-        activeRawQuery: action.rawQuery,
-      }
+  const publish = (next: AsyncFacetSnapshot<TItem, TCursor>): void => {
+    if (Object.is(snapshot, next)) return
+    snapshot = next
+    notify()
+  }
+
+  const cancelAllPending = (): void => {
+    if (debounceTimer !== null) {
+      clearTimeout(debounceTimer)
+      debounceTimer = null
+    }
+    primarySlot.cancel()
+    loadMoreSlot.cancel()
+  }
+
+  const getTenantResetSnapshot = (): AsyncFacetSnapshot<TItem, TCursor> => {
+    if (isCleanIdle(snapshot)) return snapshot
+    if (tenantResetSnapshot?.inputValue !== snapshot.inputValue) {
+      tenantResetSnapshot = makeEmpty("idle", snapshot.inputValue)
+    }
+    return tenantResetSnapshot
+  }
+
+  const dispatchSlotFetch = (
+    request: ReturnType<ReturnType<typeof createRequestSlot>["start"]>,
+    params: Omit<AsyncFacetFetchParams<TCursor>, "signal">,
+    onResolve: (page: ReturnType<typeof normalizePage<TItem, TCursor>>) => void,
+    onReject: (error: unknown) => void,
+  ): void => {
+    let promise: Promise<AsyncFacetFetchResult<TItem, TCursor>>
+    try {
+      promise = Promise.resolve(
+        config.fetcher({ ...params, signal: request.signal }),
+      )
+    } catch (error) {
+      promise = Promise.reject(error)
+    }
+    void promise.then(
+      (raw) => {
+        if (request.settle()) onResolve(normalizePage(raw))
+      },
+      (error: unknown) => {
+        if (request.settle()) onReject(error)
+      },
+    )
+  }
+
+  const commitAcceptedPages = (
+    query: string,
+    rawQuery: string,
+    acceptedData: AsyncFacetPages<TItem, TCursor>,
+    startCacheGeneration: number,
+  ): void => {
+    if (cacheGeneration === startCacheGeneration && cache.hasCapacity()) {
+      cache.set(query, { ...acceptedData, cachedAt: Date.now() })
+    }
+    publish(makePage(snapshot.inputValue, query, rawQuery, acceptedData))
+  }
+
+  const executePrimaryFetch = (force: boolean): void => {
+    const rawQuery = snapshot.inputValue
+    const query = normalizeQuery(rawQuery)
+    const cached = cache.get(query)
+
+    if (
+      !force &&
+      cached !== undefined &&
+      cache.isFresh(cached, config.cacheTtlMs)
+    ) {
+      primarySlot.cancel()
+      loadMoreSlot.cancel()
+      publish(makePage(rawQuery, query, rawQuery, cached))
+      return
     }
 
-    case "FETCH_SUCCESS": {
-      return pageState(pagesForQuery(state.cacheRevision, action, action.data))
-    }
+    loadMoreSlot.cancel()
+    const startCacheGeneration = cacheGeneration
+    const request = primarySlot.start()
+    publish(
+      config.keepPreviousData &&
+        cached !== undefined &&
+        hasAnyLeafItems(cached.pages)
+        ? makePage(rawQuery, query, rawQuery, cached, "refetching")
+        : config.keepPreviousData && hasAnyLeafItems(snapshot.pages)
+          ? makePage(
+              rawQuery,
+              snapshot.activeQuery,
+              snapshot.activeRawQuery,
+              snapshot,
+              "refetching",
+            )
+          : makeEmpty("loading", rawQuery, query, rawQuery),
+    )
 
-    case "FETCH_ERROR": {
-      const retainedPages = action.keepPreviousData
-        ? state.pages
-        : (EMPTY_PAGES as readonly AsyncFacetPageItems<TItem>[])
-      return {
-        cacheRevision: state.cacheRevision,
-        status: "error",
-        pages: retainedPages,
-        error: action.error,
-        hasMore: action.keepPreviousData ? state.hasMore : false,
-        nextCursor: action.keepPreviousData ? state.nextCursor : null,
-        totalCount: action.keepPreviousData ? state.totalCount : undefined,
-        isLoadingMore: false,
-        loadMoreError: null,
-        activeQuery: state.activeQuery,
-        activeRawQuery: state.activeRawQuery,
-      }
-    }
-
-    case "LOAD_MORE_START": {
-      if (!canPaginate(state)) {
-        return state
-      }
-      return {
-        ...state,
-        isLoadingMore: true,
-        loadMoreError: null,
-      }
-    }
-
-    case "LOAD_MORE_SUCCESS": {
-      if (!canPaginate(state)) {
-        return state
-      }
-      return pageState({
-        ...state,
-        pages: Object.freeze([...state.pages, action.pageItems]),
-        hasMore: action.hasMore,
-        nextCursor: action.nextCursor,
-        totalCount: action.totalCount ?? state.totalCount,
-      })
-    }
-
-    case "LOAD_MORE_ERROR": {
-      if (!canPaginate(state)) {
-        return state
-      }
-      return {
-        ...state,
-        isLoadingMore: false,
-        loadMoreError: action.error,
-      }
-    }
-
-    case "CANCEL_LOAD_MORE":
-    case "DISABLE": {
-      if (action.type === "DISABLE" && state.status === "loading") {
-        return createInitialAsyncFacetState<TItem, TCursor>(state.cacheRevision)
-      }
-      if (action.type === "DISABLE" && state.status === "refetching") {
-        if (action.keepPreviousData && state.pages.length > 0) {
-          return pageState(state)
-        }
-        return createInitialAsyncFacetState<TItem, TCursor>(state.cacheRevision)
-      }
-      if (canPaginate(state) && state.isLoadingMore) {
-        return {
-          ...state,
+    dispatchSlotFetch(
+      request,
+      { query, rawQuery, cursor: undefined, page: 0 },
+      ({ items, hasMore, nextCursor, totalCount }) => {
+        commitAcceptedPages(
+          query,
+          rawQuery,
+          { pages: Object.freeze([items]), hasMore, nextCursor, totalCount },
+          startCacheGeneration,
+        )
+      },
+      (error) => {
+        const base = config.keepPreviousData
+          ? snapshot
+          : makeEmpty(
+              "idle",
+              snapshot.inputValue,
+              snapshot.activeQuery,
+              snapshot.activeRawQuery,
+            )
+        publish({
+          ...base,
+          status: "error",
+          error,
           isLoadingMore: false,
-        }
+          loadMoreError: null,
+        })
+      },
+    )
+  }
+
+  const schedulePrimaryFetch = (mode: FetchTriggerMode): void => {
+    cancelAllPending()
+
+    if (!config.enabled) {
+      if (snapshot.status === "loading") {
+        publish(makeEmpty("idle", snapshot.inputValue))
+      } else if (snapshot.status === "refetching") {
+        publish(
+          config.keepPreviousData && snapshot.pages.length > 0
+            ? makePage(
+                snapshot.inputValue,
+                snapshot.activeQuery,
+                snapshot.activeRawQuery,
+                snapshot,
+              )
+            : makeEmpty("idle", snapshot.inputValue),
+        )
+      } else if (canPaginate(snapshot) && snapshot.isLoadingMore) {
+        publish({ ...snapshot, isLoadingMore: false })
       }
-      return state
+      return
     }
 
-    case "RESET_IDLE": {
-      if (state.status === "idle" && state.pages.length === 0) {
-        return state
-      }
-      return createInitialAsyncFacetState<TItem, TCursor>(state.cacheRevision)
+    const query = normalizeQuery(snapshot.inputValue)
+    if (query.length < config.minQueryLength) {
+      if (!isCleanIdle(snapshot))
+        publish(makeEmpty("idle", snapshot.inputValue))
+      return
     }
 
-    case "CACHE_INVALIDATE": {
-      if (
-        state.cacheRevision === action.cacheRevision &&
-        state.status === "idle" &&
-        state.pages.length === 0 &&
-        state.error === null &&
-        state.loadMoreError === null
-      ) {
-        return state
-      }
-      return createInitialAsyncFacetState<TItem, TCursor>(action.cacheRevision)
+    const cachedPeek = mode !== "force" ? cache.peek(query) : undefined
+    const hasFreshHit =
+      cachedPeek !== undefined && cache.isFresh(cachedPeek, config.cacheTtlMs)
+
+    if (mode !== "debounced" || config.debounceMs === 0 || hasFreshHit) {
+      executePrimaryFetch(mode === "force")
+      return
     }
 
-    default: {
-      const _exhaustive: never = action
-      return _exhaustive
+    if (canPaginate(snapshot) && snapshot.isLoadingMore) {
+      publish({ ...snapshot, isLoadingMore: false })
+    }
+    debounceTimer = setTimeout(() => {
+      debounceTimer = null
+      executePrimaryFetch(false)
+    }, config.debounceMs)
+  }
+
+  const syncOptions = (nextConfig: ResolvedConfig<TItem, TCursor>): void => {
+    const prevConfig = config
+    config = nextConfig
+    if (nextConfig.maxCacheEntries !== prevConfig.maxCacheEntries) {
+      cache.setMaxEntries(nextConfig.maxCacheEntries)
+    }
+
+    const cacheKeyChanged = !Object.is(nextConfig.cacheKey, committedCacheKey)
+    const enabledChanged = nextConfig.enabled !== prevConfig.enabled
+    const minQueryChanged =
+      nextConfig.minQueryLength !== prevConfig.minQueryLength
+    const normalizedQueryChanged =
+      nextConfig.trimQuery !== prevConfig.trimQuery &&
+      normalizeQuery(snapshot.inputValue, prevConfig.trimQuery) !==
+        normalizeQuery(snapshot.inputValue, nextConfig.trimQuery)
+
+    if (cacheKeyChanged) {
+      cancelAllPending()
+      cacheGeneration += 1
+      cache.clear()
+      committedCacheKey = nextConfig.cacheKey
+      const nextInput =
+        enabledChanged && !nextConfig.enabled && nextConfig.resetQueryOnDisable
+          ? nextConfig.initialQuery
+          : snapshot.inputValue
+      const resetSnap =
+        nextInput === snapshot.inputValue
+          ? getTenantResetSnapshot()
+          : makeEmpty("idle", nextInput)
+      tenantResetSnapshot = null
+      publish(resetSnap)
+    } else if (
+      enabledChanged &&
+      !nextConfig.enabled &&
+      nextConfig.resetQueryOnDisable &&
+      snapshot.inputValue !== nextConfig.initialQuery
+    ) {
+      publish({ ...snapshot, inputValue: nextConfig.initialQuery })
+    }
+
+    if (cacheKeyChanged || enabledChanged) {
+      lastTriggerMode = "immediate"
+      pendingPropTransition = "immediate"
+    } else if (minQueryChanged || normalizedQueryChanged) {
+      pendingPropTransition = lastTriggerMode
     }
   }
-}
 
-type FetchTriggerMode = "debounced" | "immediate" | "force"
+  const setInputValue = (
+    nextValue: string,
+    details?: FacetInputChangeDetails,
+  ): void => {
+    if (snapshot.inputValue === nextValue) return
+    if (normalizeQuery(snapshot.inputValue) === normalizeQuery(nextValue)) {
+      publish({ ...snapshot, inputValue: nextValue })
+      return
+    }
 
-function isImmediateInputChangeReason(
-  reason: FacetInputChangeDetails["reason"] | undefined,
-): boolean {
-  return (
-    reason === "clear-button" || reason === "escape" || reason === "close-reset"
-  )
-}
+    const reason = details?.reason
+    const nextMode: FetchTriggerMode =
+      reason === "clear-button" ||
+      reason === "escape" ||
+      reason === "close-reset"
+        ? "immediate"
+        : "debounced"
+    lastTriggerMode = nextMode
+    const updated: AsyncFacetSnapshot<TItem, TCursor> = {
+      ...snapshot,
+      inputValue: nextValue,
+    }
+    snapshot = updated
+    if (mounted) schedulePrimaryFetch(nextMode)
+    if (snapshot === updated) notify()
+  }
 
-interface QueryTriggerState {
-  readonly inputValue: string
-  readonly mode: FetchTriggerMode
-  readonly revision: number
+  const retry = (): void => {
+    if (
+      !mounted ||
+      !config.enabled ||
+      normalizeQuery(snapshot.inputValue).length < config.minQueryLength
+    ) {
+      return
+    }
+    lastTriggerMode = "force"
+    schedulePrimaryFetch("force")
+  }
+
+  const loadMore = (): void => {
+    if (
+      !mounted ||
+      !config.enabled ||
+      loadMoreSlot.isInFlight() ||
+      !snapshot.hasMore ||
+      !canPaginate(snapshot) ||
+      snapshot.isLoadingMore
+    ) {
+      return
+    }
+
+    const primaryRequestId = primarySlot.getRequestId()
+    const startCacheGeneration = cacheGeneration
+    const {
+      activeQuery,
+      activeRawQuery,
+      nextCursor,
+      pages: existingPages,
+      totalCount: previousTotalCount,
+    } = snapshot
+    const request = loadMoreSlot.start(
+      () => primarySlot.getRequestId() === primaryRequestId,
+    )
+    publish({ ...snapshot, isLoadingMore: true, loadMoreError: null })
+
+    dispatchSlotFetch(
+      request,
+      {
+        query: activeQuery,
+        rawQuery: activeRawQuery,
+        cursor: nextCursor ?? undefined,
+        page: existingPages.length,
+      },
+      ({ items, hasMore, nextCursor: resolvedCursor, totalCount }) => {
+        if (!canPaginate(snapshot)) return
+        // Build the accepted pagination tuple once and reuse across cache insertion and visible state.
+        commitAcceptedPages(
+          activeQuery,
+          activeRawQuery,
+          {
+            pages: Object.freeze([...existingPages, items]),
+            hasMore,
+            nextCursor: resolvedCursor,
+            totalCount: totalCount ?? previousTotalCount,
+          },
+          startCacheGeneration,
+        )
+      },
+      (error) => {
+        if (!canPaginate(snapshot)) return
+        publish({ ...snapshot, isLoadingMore: false, loadMoreError: error })
+      },
+    )
+  }
+
+  return {
+    subscribe(listener: () => void) {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    getSnapshot: (requestedCacheKey: AsyncFacetCacheKey) =>
+      Object.is(requestedCacheKey, committedCacheKey)
+        ? snapshot
+        : getTenantResetSnapshot(),
+    getServerSnapshot: () => initialServerSnapshot,
+    syncOptions,
+    mount() {
+      mounted = true
+      pendingPropTransition = null
+      schedulePrimaryFetch("immediate")
+      return () => {
+        mounted = false
+        cancelAllPending()
+      }
+    },
+    flushPendingPropTransition() {
+      if (!mounted || pendingPropTransition === null) return
+      const mode = pendingPropTransition
+      pendingPropTransition = null
+      schedulePrimaryFetch(mode)
+    },
+    setInputValue,
+    retry,
+    loadMore,
+    retryLoadMore: loadMore,
+    clearCache: () => {
+      cacheGeneration += 1
+      cache.clear()
+    },
+  }
 }
 
 /**
@@ -766,519 +884,84 @@ export function useAsyncFacetItems<
 >(
   options: UseAsyncFacetItemsOptions<TItem, TCursor>,
 ): UseAsyncFacetItemsResult<TItem, TCursor> {
-  const {
-    fetcher,
-    enabled = true,
-    initialQuery = "",
-    debounceMs,
-    minQueryLength,
-    trimQuery = true,
-    keepPreviousData = true,
-    resetQueryOnDisable = false,
-    maxCacheEntries,
-    cacheTtlMs,
-    cacheKey,
-  } = options
+  const config = resolveConfig(options)
+  const [store] = useState(() => createAsyncFacetStore<TItem, TCursor>(config))
 
-  const resolvedDebounceMs = normalizeNonNegativeInt(
-    debounceMs,
-    DEFAULT_DEBOUNCE_MS,
-    "debounceMs",
+  const getSnapshot = useCallback(
+    () => store.getSnapshot(config.cacheKey),
+    [store, config.cacheKey],
   )
-  const resolvedMinQueryLength = normalizeNonNegativeInt(
-    minQueryLength,
-    DEFAULT_MIN_QUERY_LENGTH,
-    "minQueryLength",
+  const snapshot = useSyncExternalStore(
+    store.subscribe,
+    getSnapshot,
+    store.getServerSnapshot,
   )
-  const resolvedMaxCacheEntries = normalizeNonNegativeInt(
-    maxCacheEntries,
-    DEFAULT_MAX_CACHE_ENTRIES,
-    "maxCacheEntries",
-  )
-  const resolvedCacheTtlMs = normalizeCacheTtlMs(cacheTtlMs)
-
-  const [cache] = useState<AsyncFacetCache<TItem, TCursor>>(() =>
-    createAsyncFacetCache<TItem, TCursor>({
-      maxEntries: resolvedMaxCacheEntries,
-    }),
-  )
-
-  const [trigger, setTrigger] = useState<QueryTriggerState>(() => ({
-    inputValue: initialQuery,
-    mode: "immediate",
-    revision: 0,
-  }))
-  const [prevEnabled, setPrevEnabled] = useState(enabled)
-  const [prevCacheKey, setPrevCacheKey] = useState<AsyncFacetCacheKey>(cacheKey)
-  const [cacheRevision, setCacheRevision] = useState(0)
-
-  if (enabled !== prevEnabled) {
-    setPrevEnabled(enabled)
-    if (enabled || resetQueryOnDisable) {
-      setTrigger((prev) => ({
-        ...prev,
-        inputValue: enabled ? prev.inputValue : initialQuery,
-        mode: "immediate",
-      }))
-    }
-  }
-
-  if (!Object.is(cacheKey, prevCacheKey)) {
-    setPrevCacheKey(cacheKey)
-    setCacheRevision((rev) => rev + 1)
-    setTrigger((prev) => ({ ...prev, mode: "immediate" }))
-  }
-
-  const [state, dispatch] = useReducer(
-    reduceAsyncFacetState<TItem, TCursor>,
-    0,
-    createInitialAsyncFacetState<TItem, TCursor>,
-  )
-
-  // Mask stale reducer state synchronously on the first commit of a new
-  // `cacheKey` (before passive `useEffect` dispatches `CACHE_INVALIDATE`) so
-  // previous-tenant items, cursors, totals, and errors never flash or leak.
-  const effectiveState: AsyncFacetState<TItem, TCursor> =
-    state.cacheRevision === cacheRevision
-      ? state
-      : (INITIAL_IDLE_STATE as AsyncFacetState<TItem, TCursor>)
-
-  const normalizedQuery = normalizeAsyncFacetQuery(
-    trigger.inputValue,
-    trimQuery,
-  )
-
-  const fetcherRef = useRef(fetcher)
-  const latestCacheRevisionRef = useRef(cacheRevision)
-  const callbackState = useMemo(
-    () => ({
-      enabled,
-      normalizedQuery,
-      resolvedMinQueryLength,
-      state: effectiveState,
-    }),
-    [effectiveState, enabled, normalizedQuery, resolvedMinQueryLength],
-  )
-  const callbackStateRef = useRef(callbackState)
-  const requestIdRef = useRef(0)
-  const loadMoreRequestIdRef = useRef(0)
-  const cacheGenerationRef = useRef(0)
-  const primaryAbortRef = useRef<AbortController | null>(null)
-  const loadMoreAbortRef = useRef<AbortController | null>(null)
-  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const appliedCacheRevisionRef = useRef(0)
 
   useIsomorphicLayoutEffect(() => {
-    fetcherRef.current = fetcher
-  }, [fetcher])
+    store.syncOptions(config)
+  })
 
-  useIsomorphicLayoutEffect(() => {
-    latestCacheRevisionRef.current = cacheRevision
-    callbackStateRef.current = callbackState
-  }, [callbackState, cacheRevision])
-
-  const readEffectConfig = useEffectEvent(() => ({
-    rawQuery: trigger.inputValue,
-    debounceMs: resolvedDebounceMs,
-    keepPreviousData,
-    cacheTtlMs: resolvedCacheTtlMs,
-    isLoadingMore: effectiveState.isLoadingMore,
-  }))
+  useEffect(() => store.mount(), [store])
 
   useEffect(() => {
-    cache.setMaxEntries(resolvedMaxCacheEntries)
-  }, [cache, resolvedMaxCacheEntries])
-
-  useEffect(() => {
-    const abortInFlightRequests = (): void => {
-      if (primaryAbortRef.current !== null) {
-        primaryAbortRef.current.abort()
-        primaryAbortRef.current = null
-      }
-      if (loadMoreAbortRef.current !== null) {
-        loadMoreAbortRef.current.abort()
-        loadMoreAbortRef.current = null
-      }
-      requestIdRef.current += 1
-      loadMoreRequestIdRef.current += 1
-    }
-
-    const cancelAllPending = (): void => {
-      if (debounceTimerRef.current !== null) {
-        clearTimeout(debounceTimerRef.current)
-        debounceTimerRef.current = null
-      }
-      abortInFlightRequests()
-    }
-
-    const cacheInvalidated = appliedCacheRevisionRef.current !== cacheRevision
-    if (cacheInvalidated) {
-      cancelAllPending()
-      cacheGenerationRef.current += 1
-      cache.clear()
-      appliedCacheRevisionRef.current = cacheRevision
-      dispatch({ type: "CACHE_INVALIDATE", cacheRevision })
-    }
-
-    if (!enabled) {
-      cancelAllPending()
-      dispatch({
-        type: "DISABLE",
-        keepPreviousData: readEffectConfig().keepPreviousData,
-      })
-      return cancelAllPending
-    }
-
-    if (normalizedQuery.length < resolvedMinQueryLength) {
-      cancelAllPending()
-      dispatch({ type: "RESET_IDLE" })
-      return cancelAllPending
-    }
-
-    if (!cacheInvalidated && readEffectConfig().isLoadingMore) {
-      dispatch({ type: "CANCEL_LOAD_MORE" })
-    }
-
-    const executePrimaryFetch = (): void => {
-      const cfg = readEffectConfig()
-      const rawQuery = cfg.rawQuery
-      const isForce = trigger.mode === "force"
-      const cached = cache.get(normalizedQuery)
-
-      if (
-        !isForce &&
-        cached !== undefined &&
-        cache.isFresh(cached, cfg.cacheTtlMs)
-      ) {
-        abortInFlightRequests()
-
-        dispatch({
-          type: "FETCH_SUCCESS",
-          query: normalizedQuery,
-          rawQuery,
-          data: cached,
-        })
-        return
-      }
-
-      abortInFlightRequests()
-      const currentRequestId = requestIdRef.current
-      const startCacheGeneration = cacheGenerationRef.current
-      const startCacheRevision = cacheRevision
-
-      const controller = new AbortController()
-      primaryAbortRef.current = controller
-
-      dispatch({
-        type: "FETCH_START",
-        query: normalizedQuery,
-        rawQuery,
-        keepPreviousData: cfg.keepPreviousData,
-        staleEntry: cached,
-      })
-
-      function settleRequest() {
-        if (
-          controller.signal.aborted ||
-          requestIdRef.current !== currentRequestId ||
-          latestCacheRevisionRef.current !== startCacheRevision ||
-          primaryAbortRef.current !== controller
-        )
-          return false
-        primaryAbortRef.current = null
-        return true
-      }
-      fetchPage(fetcherRef.current, {
-        query: normalizedQuery,
-        rawQuery,
-        signal: controller.signal,
-        cursor: undefined,
-        page: 0,
-      }).then(
-        (rawResult) => {
-          if (!settleRequest()) return
-          const { items, ...pagination } = normalizeAsyncFacetPage(rawResult)
-          const data = { pages: Object.freeze([items]), ...pagination }
-          if (cacheGenerationRef.current === startCacheGeneration) {
-            cache.set(normalizedQuery, { ...data, cachedAt: Date.now() })
-          }
-          dispatch({
-            type: "FETCH_SUCCESS",
-            query: normalizedQuery,
-            rawQuery,
-            data,
-          })
-        },
-        (error: unknown) => {
-          if (!settleRequest()) return
-          dispatch({
-            type: "FETCH_ERROR",
-            error,
-            keepPreviousData: readEffectConfig().keepPreviousData,
-          })
-        },
-      )
-    }
-
-    const initialCfg = readEffectConfig()
-    const cachedPeek =
-      trigger.mode !== "force" ? cache.peek(normalizedQuery) : undefined
-    const hasFreshCacheHit =
-      cachedPeek !== undefined &&
-      cache.isFresh(cachedPeek, initialCfg.cacheTtlMs)
-
-    const shouldBypassDebounce =
-      trigger.mode === "immediate" ||
-      trigger.mode === "force" ||
-      initialCfg.debounceMs === 0 ||
-      hasFreshCacheHit
-
-    if (shouldBypassDebounce) {
-      executePrimaryFetch()
-    } else {
-      debounceTimerRef.current = setTimeout(() => {
-        debounceTimerRef.current = null
-        executePrimaryFetch()
-      }, initialCfg.debounceMs)
-    }
-
-    return cancelAllPending
+    store.flushPendingPropTransition()
   }, [
-    enabled,
-    normalizedQuery,
-    resolvedMinQueryLength,
-    trigger.mode,
-    trigger.revision,
-    cacheRevision,
-    cache,
+    store,
+    config.enabled,
+    config.cacheKey,
+    config.minQueryLength,
+    config.trimQuery,
   ])
 
-  const setInputValue = useCallback(
-    (nextValue: string, details?: FacetInputChangeDetails): void => {
-      setTrigger((prev) => {
-        if (
-          prev.inputValue === nextValue &&
-          details?.reason !== "clear-button"
-        ) {
-          return prev
-        }
-        const prevNormalized = normalizeAsyncFacetQuery(
-          prev.inputValue,
-          trimQuery,
-        )
-        const nextNormalized = normalizeAsyncFacetQuery(nextValue, trimQuery)
-
-        if (prevNormalized === nextNormalized) {
-          if (prev.inputValue === nextValue) {
-            return prev
-          }
-          // Preserve trigger mode when whitespace-only edits do not change normalized query
-          return {
-            inputValue: nextValue,
-            mode: prev.mode,
-            revision: prev.revision,
-          }
-        }
-
-        const nextMode: FetchTriggerMode = isImmediateInputChangeReason(
-          details?.reason,
-        )
-          ? "immediate"
-          : "debounced"
-
-        return {
-          inputValue: nextValue,
-          mode: nextMode,
-          revision: prev.revision,
-        }
-      })
-    },
-    [trimQuery],
-  )
-
-  const retry = useCallback((): void => {
-    const current = callbackStateRef.current
-    if (
-      !current.enabled ||
-      current.normalizedQuery.length < current.resolvedMinQueryLength
-    ) {
-      return
-    }
-    setTrigger((prev) => ({
-      inputValue: prev.inputValue,
-      mode: "force",
-      revision: prev.revision + 1,
-    }))
-  }, [])
-
-  const loadMore = useCallback((): void => {
-    const { enabled: isEnabled, state: currentState } = callbackStateRef.current
-    if (
-      !isEnabled ||
-      loadMoreAbortRef.current !== null ||
-      !currentState.hasMore ||
-      !canPaginate(currentState) ||
-      currentState.isLoadingMore
-    ) {
-      return
-    }
-
-    const primaryRequestId = requestIdRef.current
-    const currentLoadMoreId = loadMoreRequestIdRef.current + 1
-    loadMoreRequestIdRef.current = currentLoadMoreId
-    const startCacheGeneration = cacheGenerationRef.current
-    const startCacheRevision = latestCacheRevisionRef.current
-
-    const controller = new AbortController()
-    loadMoreAbortRef.current = controller
-
-    const queryForPage = currentState.activeQuery
-    const rawQueryForPage = currentState.activeRawQuery
-    const cursor = currentState.nextCursor ?? undefined
-    const pageIndex = currentState.pages.length
-    const existingPages = currentState.pages
-    const previousTotalCount = currentState.totalCount
-
-    dispatch({ type: "LOAD_MORE_START" })
-
-    function settleRequest() {
-      if (
-        controller.signal.aborted ||
-        loadMoreRequestIdRef.current !== currentLoadMoreId ||
-        requestIdRef.current !== primaryRequestId ||
-        latestCacheRevisionRef.current !== startCacheRevision ||
-        loadMoreAbortRef.current !== controller
-      )
-        return false
-      loadMoreAbortRef.current = null
-      return true
-    }
-    fetchPage(fetcherRef.current, {
-      query: queryForPage,
-      rawQuery: rawQueryForPage,
-      signal: controller.signal,
-      cursor,
-      page: pageIndex,
-    }).then(
-      (rawResult) => {
-        if (!settleRequest()) return
-        const { items, totalCount, ...rest } =
-          normalizeAsyncFacetPage(rawResult)
-        const pagination = {
-          ...rest,
-          totalCount: totalCount ?? previousTotalCount,
-        }
-        if (cacheGenerationRef.current === startCacheGeneration) {
-          cache.set(queryForPage, {
-            pages: Object.freeze([...existingPages, items]),
-            ...pagination,
-            cachedAt: Date.now(),
-          })
-        }
-        dispatch({ type: "LOAD_MORE_SUCCESS", pageItems: items, ...pagination })
-      },
-      (error: unknown) => {
-        if (!settleRequest()) return
-        dispatch({
-          type: "LOAD_MORE_ERROR",
-          error,
-        })
-      },
-    )
-  }, [cache])
-
-  const retryLoadMore = loadMore
-
-  const clearCache = useCallback((): void => {
-    cacheGenerationRef.current += 1
-    cache.clear()
-  }, [cache])
-
+  const query = config.trimQuery
+    ? snapshot.inputValue.trim()
+    : snapshot.inputValue
   const items = useMemo(
-    () => buildFacetCollectionFromPages(effectiveState.pages),
-    [effectiveState.pages],
+    () => buildFacetCollectionFromPages(snapshot.pages),
+    [snapshot.pages],
   )
-
-  const isLoading =
-    effectiveState.status === "loading" ||
-    effectiveState.status === "refetching"
-  const isInitialLoading = effectiveState.status === "loading"
-  const isRefetching = effectiveState.status === "refetching"
+  const data = useMemo<AsyncFacetData<TItem>>(
+    () => ({
+      items,
+      inputValue: snapshot.inputValue,
+      isLoading:
+        snapshot.status === "loading" || snapshot.status === "refetching",
+      error: snapshot.error,
+      hasMore: snapshot.hasMore,
+      isLoadingMore: snapshot.isLoadingMore,
+      loadMoreError: snapshot.loadMoreError,
+      totalCount: snapshot.totalCount,
+    }),
+    [items, snapshot],
+  )
 
   const filterProps = useMemo<AsyncFacetFilterProps<TItem>>(
     () => ({
       filter: null,
-      items,
-      inputValue: trigger.inputValue,
-      onInputValueChange: setInputValue,
-      isLoading,
-      error: effectiveState.error,
-      onRetry: retry,
-      hasMore: effectiveState.hasMore,
-      isLoadingMore: effectiveState.isLoadingMore,
-      loadMoreError: effectiveState.loadMoreError,
-      onLoadMore: loadMore,
-      onRetryLoadMore: retryLoadMore,
-      totalCount: effectiveState.totalCount,
+      ...data,
+      onInputValueChange: store.setInputValue,
+      onRetry: store.retry,
+      onLoadMore: store.loadMore,
+      onRetryLoadMore: store.retryLoadMore,
     }),
-    [
-      items,
-      trigger.inputValue,
-      setInputValue,
-      isLoading,
-      effectiveState.error,
-      retry,
-      effectiveState.hasMore,
-      effectiveState.isLoadingMore,
-      effectiveState.loadMoreError,
-      loadMore,
-      retryLoadMore,
-      effectiveState.totalCount,
-    ],
+    [store, data],
   )
 
   return useMemo<UseAsyncFacetItemsResult<TItem, TCursor>>(
     () => ({
-      status: effectiveState.status,
-      items,
-      inputValue: trigger.inputValue,
-      query: normalizedQuery,
-      setInputValue,
-      isLoading,
-      isInitialLoading,
-      isRefetching,
-      error: effectiveState.error,
-      retry,
-      hasMore: effectiveState.hasMore,
-      isLoadingMore: effectiveState.isLoadingMore,
-      loadMoreError: effectiveState.loadMoreError,
-      totalCount: effectiveState.totalCount,
-      nextCursor: effectiveState.nextCursor,
-      loadMore,
-      retryLoadMore,
-      clearCache,
+      status: snapshot.status,
+      ...data,
+      query,
+      setInputValue: store.setInputValue,
+      isInitialLoading: snapshot.status === "loading",
+      isRefetching: snapshot.status === "refetching",
+      retry: store.retry,
+      nextCursor: snapshot.nextCursor,
+      loadMore: store.loadMore,
+      retryLoadMore: store.retryLoadMore,
+      clearCache: store.clearCache,
       filterProps,
     }),
-    [
-      effectiveState.status,
-      items,
-      trigger.inputValue,
-      normalizedQuery,
-      setInputValue,
-      isLoading,
-      isInitialLoading,
-      isRefetching,
-      effectiveState.error,
-      retry,
-      effectiveState.hasMore,
-      effectiveState.isLoadingMore,
-      effectiveState.loadMoreError,
-      effectiveState.totalCount,
-      effectiveState.nextCursor,
-      loadMore,
-      retryLoadMore,
-      clearCache,
-      filterProps,
-    ],
+    [store, snapshot, data, query, filterProps],
   )
 }
