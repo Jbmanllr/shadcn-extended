@@ -2,7 +2,7 @@ import { describe, expect, it, onTestFinished, vi } from "vitest"
 
 import * as media from "@/lib/media-query-store"
 import * as engine from "@/lib/responsive-engine"
-import { checkOverflow } from "../../setup/overflow-budget"
+import { checkOverflow } from "../../setup/overflow/budget"
 import {
   createOverflowMeasurement,
   SCROLLABLE_OVERFLOW,

@@ -40,7 +40,6 @@ import {
 } from "../../../../scripts/lib/verify-cli-smoke-sources.mjs"
 import {
   buildIsolatedCapabilityFixtures,
-  type FixtureConfig,
   validateInstalledConsumerCss,
 } from "../../../../scripts/lib/verify-cli-fixtures.mjs"
 import {
@@ -50,49 +49,7 @@ import {
   verifyConsumerSources,
   verifyIsolatedInstallOutcome,
 } from "../../../../scripts/verify-cli-install.mjs"
-
-function makeTestComponentsJson({
-  style,
-  aliasMode,
-}: {
-  readonly style: string
-  readonly aliasMode: "standard" | "tilde"
-}): FixtureConfig["componentsJson"] {
-  return {
-    $schema: "https://ui.shadcn.com/schema.json",
-    style,
-    rsc: false,
-    tsx: true,
-    tailwind: {
-      config: "",
-      css: "src/index.css",
-      baseColor: "neutral",
-      cssVariables: true,
-      prefix: "",
-    },
-    iconLibrary: "lucide",
-    rtl: false,
-    aliases:
-      aliasMode === "tilde"
-        ? {
-            components: "~/ui-kit",
-            utils: "~/shared/utils",
-            ui: "~/ui-kit/primitives",
-            lib: "~/shared",
-            hooks: "~/composables",
-          }
-        : {
-            components: "@/components",
-            utils: "@/lib/utils",
-            ui: "@/components/ui",
-            lib: "@/lib",
-            hooks: "@/hooks",
-          },
-    menuColor: "default",
-    menuAccent: "subtle",
-    registries: {},
-  }
-}
+import { makeTestComponentsJson } from "./tooling-test-helpers"
 
 describe("verify-cli-install helpers", () => {
   it("classifies, sorts, and filters target registry items while excluding internal shared modules", () => {

@@ -23,7 +23,7 @@ import {
   captureCornerPaint,
   readCdpLayoutCount,
 } from "../../setup/layout/paint"
-import { createLayoutRuntimeCounter } from "../../setup/layout-runtime-counter"
+import { createLayoutRuntimeCounter } from "../../setup/layout/runtime-counter"
 
 afterEach(async () => {
   document.documentElement.dir = ""

@@ -12,7 +12,7 @@ import {
   NavigationMenuOverflowList,
   useNavigationMenuOverflow,
 } from "@/components/ui/shadcn-extended/navigation-menu-overflow-list"
-import { mountOverflow } from "../../setup/overflow-mount"
+import { mountOverflow } from "../../setup/overflow/mount"
 import { renderHook } from "../../setup/react-client"
 
 const names = ["Home", "Projects", "Docs", "Pricing"]

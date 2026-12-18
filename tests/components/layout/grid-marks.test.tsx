@@ -20,7 +20,7 @@ import {
   nextFrames,
   resetEmulation,
 } from "../../setup/browser-helpers"
-import { createLayoutRuntimeCounter } from "../../setup/layout-runtime-counter"
+import { createLayoutRuntimeCounter } from "../../setup/layout/runtime-counter"
 import { editGridDraft, winningMarkIds } from "../../setup/layout/grid-draft"
 
 afterEach(async () => {

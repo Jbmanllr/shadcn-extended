@@ -1,6 +1,6 @@
 import { TestRunner } from "vitest"
 
-import { overflowLimits } from "../../scripts/quality/limits"
+import { overflowLimits } from "../../../scripts/quality/limits"
 
 export interface OverflowCounts {
   /** Identify public layout and invalidation cases independently of their display names. */

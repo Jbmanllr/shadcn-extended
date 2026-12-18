@@ -41,12 +41,12 @@ import {
   withHydratedRoot,
   tapOverflowTrigger,
 } from "../../setup/browser-helpers"
-import { checkOverflow } from "../../setup/overflow-budget"
+import { checkOverflow } from "../../setup/overflow/budget"
 import {
   overflowProbes,
   trackOverflowReads,
   unmeasured,
-} from "../../setup/overflow-reads"
+} from "../../setup/overflow/reads"
 
 const names = ["Home", "Products", "Docs", "Plans"]
 

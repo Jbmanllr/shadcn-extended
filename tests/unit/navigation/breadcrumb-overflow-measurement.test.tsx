@@ -9,7 +9,7 @@ import {
   BreadcrumbPage,
 } from "@/components/ui/breadcrumb"
 import { BreadcrumbOverflowList } from "@/components/ui/shadcn-extended/breadcrumb-overflow-list"
-import { mountOverflow } from "../../setup/overflow-mount"
+import { mountOverflow } from "../../setup/overflow/mount"
 import { createTestRoot } from "../../setup/react-client"
 
 function Trail({ count }: { count: number }) {

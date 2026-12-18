@@ -42,6 +42,6 @@ Keep the [generator downstream](0024-workspace-dependencies.md). It can omit a p
 
 ## Evidence
 
-For Studio, preserve the generated TSX for unchanged configurations. Extend the [paired browser journey](../../apps/docs/tests/browser/studio-recipes.ts) to compare omitted settings, explicit defaults and overrides in the preview and copied example. Check the visible controls and a pending edit through resize, dismissal and reopening.
+For Studio, preserve the generated TSX for unchanged configurations. Extend the [paired browser journey](../../apps/docs/tests/browser/studio/studio-recipes.ts) to compare omitted settings, explicit defaults and overrides in the preview and copied example. Check the visible controls and a pending edit through resize, dismissal and reopening.
 
 [Grid clipping](../../tests/unit/layout/grid-clipping.test.tsx) covers missing and inherited starts. [Bar axes](../../tests/unit/navigation/navbar/bar-axis-engine.test.ts) exercise runtime rejection and type constraints. [Stacked overlays](../../tests/unit/foundation/overlay/use-overlay-outside-dismiss.test.tsx) exercise connected triggers and document fallback. The [cost contracts](../testing.md#quality-register) are unchanged.
