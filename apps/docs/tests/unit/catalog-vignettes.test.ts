@@ -36,8 +36,8 @@ import {
   readStoredPackageManager,
   type StorageEventLike,
   type StorageEventTargetLike,
-  type StorageLike,
 } from "../../src/lib/preferences"
+import { createMemoryStorage } from "./infra/dom-stubs"
 import {
   DEFAULT_CATALOG_FILTER,
   filterCatalogComponents,
@@ -472,21 +472,6 @@ function scanVignetteAst(
 
   visit(sourceFile)
   return violations
-}
-
-function createMemoryStorage(
-  initial: Readonly<Record<string, string>> = {},
-): StorageLike & { readonly map: Map<string, string> } {
-  const map = new Map<string, string>(Object.entries(initial))
-  return {
-    map,
-    getItem(key: string) {
-      return map.get(key) ?? null
-    },
-    setItem(key: string, value: string) {
-      map.set(key, value)
-    },
-  }
 }
 
 afterEach(() => {

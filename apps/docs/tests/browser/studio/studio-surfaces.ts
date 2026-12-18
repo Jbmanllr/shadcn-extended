@@ -1,13 +1,13 @@
 import type { Browser, Locator, Page } from "playwright"
-import { expect } from "vitest"
+import { expect, it } from "vitest"
 
 import {
   type AdaptiveBuilderConfig,
   type BuilderContainerId,
   type BuilderContentAssignment,
   type BuilderContentId,
-} from "../../src/playgrounds/adaptive-builder/adaptive-builder-catalog"
-import { createMonitoredPage } from "./e2e-helpers"
+} from "../../../src/playgrounds/adaptive-builder/adaptive-builder-catalog"
+import { createMonitoredPage, getE2eBaseUrl } from "../e2e-helpers"
 
 async function expectFocus(target: Locator) {
   await expect
@@ -238,4 +238,10 @@ export async function checkStudioSurfaces(browser: Browser, baseUrl: string) {
   } finally {
     await session.close()
   }
+}
+
+export function studioSurfaceJourneys(getBrowser: () => Browser) {
+  it("Adaptive Studio keeps actions reachable across surfaces", async () => {
+    await checkStudioSurfaces(getBrowser(), getE2eBaseUrl())
+  })
 }

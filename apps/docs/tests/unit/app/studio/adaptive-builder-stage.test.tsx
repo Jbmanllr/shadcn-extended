@@ -9,22 +9,7 @@ import {
   type AdaptiveBuilderConfig,
 } from "../../../../src/playgrounds/adaptive-builder/adaptive-builder-model"
 import { AdaptiveBuilderStage } from "../../../../src/playgrounds/adaptive-builder/adaptive-builder-stage"
-
-function stubResizeObserver(): () => void {
-  const original = globalThis.ResizeObserver
-  if (typeof original === "undefined") {
-    globalThis.ResizeObserver = class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    }
-  }
-  return () => {
-    if (typeof original === "undefined") {
-      Reflect.deleteProperty(globalThis, "ResizeObserver")
-    }
-  }
-}
+import { stubResizeObserver } from "../../infra/dom-stubs"
 
 describe("AdaptiveBuilderStage unsynced Preview regressions", () => {
   it("hides uncommitted temporal draft on the closed trigger when an unsynced staged native popup is dismissed without Apply", async ({

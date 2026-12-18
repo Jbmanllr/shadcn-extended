@@ -15,7 +15,10 @@ import {
 import cornerMarksManifest from "../../../registry/shadcn/ui/layout/corner-marks.manifest.json"
 import gridManifest from "../../../registry/shadcn/ui/layout/grid/grid.manifest.json"
 import patternsManifest from "../../../registry/shadcn/styles/patterns.manifest.json"
-import { serializeManifestCssTree } from "../../../scripts/lib/css-syntax.mjs"
+import {
+  buildScriptsDisabledSrcDoc,
+  withScriptsDisabledIframe,
+} from "../../setup/layout/scripts-disabled"
 import { gridRenderLimits } from "../../../scripts/quality/limits"
 import { nextFrames, resetEmulation } from "../../setup/browser-helpers"
 import { createLayoutRuntimeCounter } from "../../setup/layout-runtime-counter"
@@ -118,34 +121,19 @@ function buildScriptsDisabledClippingSrcDoc(): string {
     </div>,
   )
 
-  const css = [
-    serializeManifestCssTree(patternsManifest.css as Record<string, unknown>),
-    serializeManifestCssTree(
-      cornerMarksManifest.css as Record<string, unknown>,
-    ),
-    serializeManifestCssTree(gridManifest.css as Record<string, unknown>),
-  ].join("\n")
-
-  return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8" />
-<style>
+  return buildScriptsDisabledSrcDoc({
+    manifests: [patternsManifest, cornerMarksManifest, gridManifest],
+    scriptSentinel: "__GRID_CLIP_SCRIPT_RAN",
+    baseCss: `
   :root {
     --background: rgb(255, 255, 255);
     --foreground: rgb(20, 20, 20);
     --border: rgb(225, 225, 225);
   }
   * { box-sizing: border-box; }
-  body { margin: 16px; background: var(--background); color: var(--foreground); font: 12px/1.2 sans-serif; }
-  ${css}
-</style>
-</head>
-<body>
-  <script>window.__GRID_CLIP_SCRIPT_RAN = true;</script>
-  ${markup}
-</body>
-</html>`
+  body { margin: 16px; background: var(--background); color: var(--foreground); font: 12px/1.2 sans-serif; }`,
+    markup,
+  })
 }
 
 async function sampleGrid(grid: Element) {
@@ -843,64 +831,62 @@ describe("Grid clipping & inset browser runtime", () => {
 
   it("handles CSS cut suspend/restore, overlaps, hiding modes, scripts-disabled first paint, and input focus across toggles", async () => {
     // 1. Scripts-disabled iframe verification
-    const iframe = document.createElement("iframe")
-    iframe.setAttribute("sandbox", "allow-same-origin")
-    iframe.style.width = "380px"
-    iframe.style.height = "380px"
-    iframe.srcdoc = buildScriptsDisabledClippingSrcDoc()
-    document.body.appendChild(iframe)
-    try {
-      await new Promise<void>((resolve) => {
-        iframe.addEventListener("load", () => resolve(), { once: true })
-      })
-      const doc = iframe.contentDocument!
-      const win = iframe.contentWindow as unknown as {
-        __GRID_CLIP_SCRIPT_RAN?: boolean
-      }
-      expect(win.__GRID_CLIP_SCRIPT_RAN).toBeUndefined()
+    await withScriptsDisabledIframe(
+      {
+        srcDoc: buildScriptsDisabledClippingSrcDoc(),
+        width: 380,
+        height: 380,
+      },
+      ({ doc, win }) => {
+        expect(win.__GRID_CLIP_SCRIPT_RAN).toBeUndefined()
 
-      // Whole 300px cut
-      const ssrWholeWindows = doc
-        .getElementById("ssr-whole-cut")!
-        .querySelectorAll('[data-slot="grid-guide"][data-axis="horizontal"]')
-      expect(ssrWholeWindows[0].getBoundingClientRect().width).toBeCloseTo(
-        100,
-        1,
-      )
-      expect(ssrWholeWindows[1].getBoundingClientRect().width).toBeCloseTo(0, 1)
-      expect(ssrWholeWindows[2].getBoundingClientRect().width).toBeCloseTo(
-        100,
-        1,
-      )
+        // Whole 300px cut
+        const ssrWholeWindows = doc
+          .getElementById("ssr-whole-cut")!
+          .querySelectorAll('[data-slot="grid-guide"][data-axis="horizontal"]')
+        expect(ssrWholeWindows[0].getBoundingClientRect().width).toBeCloseTo(
+          100,
+          1,
+        )
+        expect(ssrWholeWindows[1].getBoundingClientRect().width).toBeCloseTo(
+          0,
+          1,
+        )
+        expect(ssrWholeWindows[2].getBoundingClientRect().width).toBeCloseTo(
+          100,
+          1,
+        )
 
-      // Segmented 300px cut
-      const ssrSegWindows = doc
-        .getElementById("ssr-seg-cut")!
-        .querySelectorAll('[data-slot="grid-guide"][data-axis="horizontal"]')
-      expect(ssrSegWindows[1].getBoundingClientRect().width).toBeCloseTo(0, 1)
+        // Segmented 300px cut
+        const ssrSegWindows = doc
+          .getElementById("ssr-seg-cut")!
+          .querySelectorAll('[data-slot="grid-guide"][data-axis="horizontal"]')
+        expect(ssrSegWindows[1].getBoundingClientRect().width).toBeCloseTo(0, 1)
 
-      // visibility: hidden retains cut & keeps neighboring guide visible
-      const visGrid = doc.getElementById("ssr-visibility-cut")!
-      const visCutWindows = visGrid.querySelectorAll(
-        '[data-slot="grid-guide"][data-axis="vertical"][data-line="2"]',
-      )
-      expect(visCutWindows[0].getBoundingClientRect().height).toBeCloseTo(0, 1)
-      const visNeighbor = visGrid.querySelector(
-        '[data-slot="grid-guide"][data-axis="vertical"][data-line="3"]',
-      )!
-      expect(visNeighbor.getBoundingClientRect().height).toBeGreaterThan(30)
+        // visibility: hidden retains cut & keeps neighboring guide visible
+        const visGrid = doc.getElementById("ssr-visibility-cut")!
+        const visCutWindows = visGrid.querySelectorAll(
+          '[data-slot="grid-guide"][data-axis="vertical"][data-line="2"]',
+        )
+        expect(visCutWindows[0].getBoundingClientRect().height).toBeCloseTo(
+          0,
+          1,
+        )
+        const visNeighbor = visGrid.querySelector(
+          '[data-slot="grid-guide"][data-axis="vertical"][data-line="3"]',
+        )!
+        expect(visNeighbor.getBoundingClientRect().height).toBeGreaterThan(30)
 
-      // display: none releases cut
-      const noneGrid = doc.getElementById("ssr-display-none-cut")!
-      const noneCutWindows = noneGrid.querySelectorAll(
-        '[data-slot="grid-guide"][data-axis="vertical"][data-line="2"]',
-      )
-      expect(noneCutWindows[0].getBoundingClientRect().height).toBeGreaterThan(
-        30,
-      )
-    } finally {
-      iframe.remove()
-    }
+        // display: none releases cut
+        const noneGrid = doc.getElementById("ssr-display-none-cut")!
+        const noneCutWindows = noneGrid.querySelectorAll(
+          '[data-slot="grid-guide"][data-axis="vertical"][data-line="2"]',
+        )
+        expect(
+          noneCutWindows[0].getBoundingClientRect().height,
+        ).toBeGreaterThan(30)
+      },
+    )
 
     // 2. Live CSS suspend/restore, overlapping cuts, hiding modes, and input identity across solid + pattern toggles
     function InteractiveClipHarness() {

@@ -46,37 +46,13 @@ import {
   nextFrames,
   resetEmulation,
   waitForNoEndingOverlays,
+  waitForPopupSettled,
   waitMs,
 } from "../../../setup/browser-helpers"
 
 function getCenterY(element: Element): number {
   const rect = element.getBoundingClientRect()
   return rect.top + rect.height / 2
-}
-
-async function waitForPopupSettled(): Promise<HTMLElement> {
-  const selector =
-    '[data-slot="drawer-popup"], [data-slot="sheet-content"], [data-slot="popover-content"]'
-  await expect
-    .poll(() => document.querySelector<HTMLElement>(selector))
-    .not.toBeNull()
-  const popup = document.querySelector<HTMLElement>(selector)!
-  await expect
-    .poll(() => {
-      if (
-        !popup.isConnected ||
-        popup.hasAttribute("data-starting-style") ||
-        popup.hasAttribute("data-ending-style")
-      ) {
-        return false
-      }
-      return (
-        getComputedStyle(popup).opacity === "1" &&
-        popup.getBoundingClientRect().height > 0
-      )
-    })
-    .toBe(true)
-  return popup
 }
 
 afterEach(async () => {
@@ -270,6 +246,7 @@ describe("TimeWheel browser behavior", () => {
     const trigger = page.getByTestId("popover-wheel-trigger")
     await trigger.click()
     const popup = await waitForPopupSettled()
+    expect(popup.getAttribute("data-slot")).toBe("popover-content")
     await nextFrames(3)
 
     const highlight = popup.querySelector<HTMLElement>(

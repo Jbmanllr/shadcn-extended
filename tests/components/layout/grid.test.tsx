@@ -21,7 +21,10 @@ import {
 import cornerMarksManifest from "../../../registry/shadcn/ui/layout/corner-marks.manifest.json"
 import gridManifest from "../../../registry/shadcn/ui/layout/grid/grid.manifest.json"
 import patternsManifest from "../../../registry/shadcn/styles/patterns.manifest.json"
-import { serializeManifestCssTree } from "../../../scripts/lib/css-syntax.mjs"
+import {
+  buildScriptsDisabledSrcDoc,
+  withScriptsDisabledIframe,
+} from "../../setup/layout/scripts-disabled"
 import {
   cornerMarkLimits,
   gridRenderLimits,
@@ -126,7 +129,7 @@ function assertHtmlValidity(container: Element): void {
   }
 }
 
-function buildScriptsDisabledSrcDoc(): string {
+function buildGridScriptsDisabledSrcDoc(): string {
   function EmptySibling() {
     return null
   }
@@ -363,19 +366,10 @@ function buildScriptsDisabledSrcDoc(): string {
       </Grid>
     </div>,
   )
-  const css = [
-    serializeManifestCssTree(patternsManifest.css as Record<string, unknown>),
-    serializeManifestCssTree(
-      cornerMarksManifest.css as Record<string, unknown>,
-    ),
-    serializeManifestCssTree(gridManifest.css as Record<string, unknown>),
-  ].join("\n")
-
-  return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8" />
-<style>
+  return buildScriptsDisabledSrcDoc({
+    manifests: [patternsManifest, cornerMarksManifest, gridManifest],
+    scriptSentinel: "__GRID_SCRIPT_RAN",
+    baseCss: `
   :root {
     --background: rgb(255, 255, 255);
     --foreground: rgb(20, 20, 20);
@@ -387,15 +381,9 @@ function buildScriptsDisabledSrcDoc(): string {
   #cards, #uneven { --guide-vertical-color: blue; --guide-vertical-inset: 5px; }
   #mixed-span, #with-mark, #pinned, #shortened { --guide-width: 2px; --guide-color: red; }
   #cards [role=listitem] { position: relative; min-height: 25px; }
-  #cards [role=listitem]::after { content: "x"; color: transparent; }
-  ${css}
-</style>
-</head>
-<body>
-  <script>window.__GRID_SCRIPT_RAN = true;</script>
-  ${markup}
-</body>
-</html>`
+  #cards [role=listitem]::after { content: "x"; color: transparent; }`,
+    markup,
+  })
 }
 
 describe("Grid browser runtime", () => {
@@ -1115,194 +1103,200 @@ describe("Grid browser runtime", () => {
     // WebKit clips element screenshots at the viewport edge.
     const { innerWidth, innerHeight } = window
     await page.viewport(600, 1100)
-    const iframe = document.createElement("iframe")
-    iframe.setAttribute("sandbox", "allow-same-origin")
-    iframe.style.width = "560px"
-    iframe.style.height = "1060px"
-    iframe.srcdoc = buildScriptsDisabledSrcDoc()
-    document.body.appendChild(iframe)
     try {
-      await new Promise<void>((resolve) => {
-        iframe.addEventListener("load", () => resolve(), { once: true })
-      })
-      const doc = iframe.contentDocument!
-      const win = iframe.contentWindow as unknown as {
-        __GRID_SCRIPT_RAN?: boolean
-      }
-      expect(win.__GRID_SCRIPT_RAN).toBeUndefined()
-      // Group renders three actual rows per grid. Each gap gets one
-      // horizontal stroke, inset on the inline start only.
-      const shot = await page
-        .elementLocator(iframe)
-        .screenshot({ save: false, base64: true })
-      const image = new Image()
-      image.src = `data:image/png;base64,${typeof shot === "string" ? shot : shot.base64}`
-      await image.decode()
-      const canvas = document.createElement("canvas")
-      canvas.width = iframe.offsetWidth
-      canvas.height = iframe.offsetHeight
-      const ctx = canvas.getContext("2d")!
-      ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
-      const box = doc.getElementById("opaque")!.getBoundingClientRect()
-      expect(box.height).toBe(148)
-      for (const x of [8, 24, 152, 168, 296, 312]) {
-        const pixels = ctx.getImageData(
-          iframe.clientLeft + box.x + x,
-          iframe.clientTop + box.y,
-          1,
-          box.height,
-        ).data
-        const redRows = Array.from({ length: box.height }, (_, y) => y).filter(
-          (y) => pixels[4 * y + 1] < 30,
-        )
-        expect
-          .soft(redRows, `x=${x}`)
-          .toEqual(x === 8 || x === 312 ? [] : [36, 37, 110, 111])
-      }
-      const cards = doc.getElementById("cards")!
-      expect(
-        cards.querySelectorAll('[role="list"] > [role="listitem"]'),
-      ).toHaveLength(22)
-      const cardBox = cards.getBoundingClientRect()
-      expect(cardBox.height).toBe(200)
-      for (const x of [8, 24, 152, 164, 236, 244, 316]) {
-        const pixels = ctx.getImageData(
-          iframe.clientLeft + cardBox.x + x,
-          iframe.clientTop + cardBox.y,
-          1,
-          cardBox.height,
-        ).data
-        const redRows = Array.from(
-          { length: cardBox.height },
-          (_, y) => y,
-        ).filter((y) => pixels[4 * y + 1] < 30)
-        expect
-          .soft(redRows, `cards x=${x}`)
-          .toEqual(
-            [8, 236, 316].includes(x)
-              ? []
-              : x < 160
-                ? [24, 25, 64, 65, 94, 95, 134, 135, 164, 165]
-                : [29, 30, 64, 65, 99, 100, 134, 135, 169, 170],
+      await withScriptsDisabledIframe(
+        {
+          srcDoc: buildGridScriptsDisabledSrcDoc(),
+          width: 560,
+          height: 1060,
+        },
+        async ({ iframe, doc, win }) => {
+          expect(win.__GRID_SCRIPT_RAN).toBeUndefined()
+          // Group renders three actual rows per grid. Each gap gets one
+          // horizontal stroke, inset on the inline start only.
+          const shot = await page
+            .elementLocator(iframe)
+            .screenshot({ save: false, base64: true })
+          const image = new Image()
+          image.src = `data:image/png;base64,${typeof shot === "string" ? shot : shot.base64}`
+          await image.decode()
+          const canvas = document.createElement("canvas")
+          canvas.width = iframe.offsetWidth
+          canvas.height = iframe.offsetHeight
+          const ctx = canvas.getContext("2d")!
+          ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
+          const box = doc.getElementById("opaque")!.getBoundingClientRect()
+          expect(box.height).toBe(148)
+          for (const x of [8, 24, 152, 168, 296, 312]) {
+            const pixels = ctx.getImageData(
+              iframe.clientLeft + box.x + x,
+              iframe.clientTop + box.y,
+              1,
+              box.height,
+            ).data
+            const redRows = Array.from(
+              { length: box.height },
+              (_, y) => y,
+            ).filter((y) => pixels[4 * y + 1] < 30)
+            expect
+              .soft(redRows, `x=${x}`)
+              .toEqual(x === 8 || x === 312 ? [] : [36, 37, 110, 111])
+          }
+          const cards = doc.getElementById("cards")!
+          expect(
+            cards.querySelectorAll('[role="list"] > [role="listitem"]'),
+          ).toHaveLength(22)
+          const cardBox = cards.getBoundingClientRect()
+          expect(cardBox.height).toBe(200)
+          for (const x of [8, 24, 152, 164, 236, 244, 316]) {
+            const pixels = ctx.getImageData(
+              iframe.clientLeft + cardBox.x + x,
+              iframe.clientTop + cardBox.y,
+              1,
+              cardBox.height,
+            ).data
+            const redRows = Array.from(
+              { length: cardBox.height },
+              (_, y) => y,
+            ).filter((y) => pixels[4 * y + 1] < 30)
+            expect
+              .soft(redRows, `cards x=${x}`)
+              .toEqual(
+                [8, 236, 316].includes(x)
+                  ? []
+                  : x < 160
+                    ? [24, 25, 64, 65, 94, 95, 134, 135, 164, 165]
+                    : [29, 30, 64, 65, 99, 100, 134, 135, 169, 170],
+              )
+          }
+          const vertical = ctx.getImageData(
+            iframe.clientLeft + cardBox.x + 240,
+            iframe.clientTop + cardBox.y,
+            1,
+            200,
+          ).data
+          const blue = Array.from(
+            { length: 200 },
+            (_, y) => vertical[4 * y] < 30,
           )
-      }
-      const vertical = ctx.getImageData(
-        iframe.clientLeft + cardBox.x + 240,
-        iframe.clientTop + cardBox.y,
-        1,
-        200,
-      ).data
-      const blue = Array.from({ length: 200 }, (_, y) => vertical[4 * y] < 30)
-      expect(
-        blue.flatMap((on, y) => (on !== (blue[y - 1] ?? false) ? [y] : [])),
-      ).toEqual([5, 25, 35, 60, 70, 95, 105, 130, 140, 165, 175, 195])
-      const paintedRows = (id: string, offset = 40) => {
-        const grid = doc.getElementById(id)!.getBoundingClientRect()
-        const column = ctx.getImageData(
-          iframe.clientLeft + grid.x + offset,
-          iframe.clientTop + grid.y,
-          1,
-          grid.height,
-        ).data
-        return Array.from({ length: grid.height }, (_, y) => y).filter(
-          (y) => column[4 * y + 1] < 30,
-        )
-      }
-      expect(paintedRows("irregular")).toEqual([
-        34, 35, 84, 85, 154, 155, 194, 195, 244, 245,
-      ])
-      expect(paintedRows("tail", 20)).toEqual(paintedRows("irregular"))
-      for (const id of ["continuous-tail", "hinted-tail"]) {
-        for (const x of [15, 45]) {
-          expect(paintedRows(id, x)).toEqual(paintedRows("irregular"))
-        }
-      }
-      expect(paintedRows("hinted")).toEqual(paintedRows("irregular"))
-      expect(paintedRows("spanning")).toEqual([34, 35])
-      const spanning = doc.getElementById("spanning")!.getBoundingClientRect()
-      expect(spanning.height).toBeCloseTo(113.1, 1)
-      const center = ctx.getImageData(
-        iframe.clientLeft + spanning.x + 55,
-        iframe.clientTop + spanning.y,
-        1,
-        spanning.height,
-      ).data
-      const segments = Array.from(
-        { length: spanning.height },
-        (_, y) => center[4 * y] < 30,
-      )
-      expect(
-        segments.flatMap((on, y) =>
-          on !== (segments[y - 1] ?? false) ? [y] : [],
-        ),
-      ).toEqual([5, 30, 40, 108])
-      expect(paintedRows("banner")).toEqual([39, 40, 79, 80])
-      for (const [id, end] of [
-        ["mixed-span", 80],
-        ["with-mark", 80],
-        ["pinned", 60],
-        ["no-guides", 120],
-      ] as const) {
-        const grid = doc.getElementById(id)!
-        const mark = grid
-          .querySelector('[data-slot="grid-mark"]')!
-          .getBoundingClientRect()
-        expect
-          .soft(mark.y + mark.height / 2 - grid.getBoundingClientRect().y, id)
-          .toBe(end)
-        expect
-          .soft(paintedRows(id, 10), id)
-          .toEqual(
-            id === "no-guides" ? [] : id === "pinned" ? [29, 30] : [39, 40],
+          expect(
+            blue.flatMap((on, y) => (on !== (blue[y - 1] ?? false) ? [y] : [])),
+          ).toEqual([5, 25, 35, 60, 70, 95, 105, 130, 140, 165, 175, 195])
+          const paintedRows = (id: string, offset = 40) => {
+            const grid = doc.getElementById(id)!.getBoundingClientRect()
+            const column = ctx.getImageData(
+              iframe.clientLeft + grid.x + offset,
+              iframe.clientTop + grid.y,
+              1,
+              grid.height,
+            ).data
+            return Array.from({ length: grid.height }, (_, y) => y).filter(
+              (y) => column[4 * y + 1] < 30,
+            )
+          }
+          expect(paintedRows("irregular")).toEqual([
+            34, 35, 84, 85, 154, 155, 194, 195, 244, 245,
+          ])
+          expect(paintedRows("tail", 20)).toEqual(paintedRows("irregular"))
+          for (const id of ["continuous-tail", "hinted-tail"]) {
+            for (const x of [15, 45]) {
+              expect(paintedRows(id, x)).toEqual(paintedRows("irregular"))
+            }
+          }
+          expect(paintedRows("hinted")).toEqual(paintedRows("irregular"))
+          expect(paintedRows("spanning")).toEqual([34, 35])
+          const spanning = doc
+            .getElementById("spanning")!
+            .getBoundingClientRect()
+          expect(spanning.height).toBeCloseTo(113.1, 1)
+          const center = ctx.getImageData(
+            iframe.clientLeft + spanning.x + 55,
+            iframe.clientTop + spanning.y,
+            1,
+            spanning.height,
+          ).data
+          const segments = Array.from(
+            { length: spanning.height },
+            (_, y) => center[4 * y] < 30,
           )
-      }
-      for (const id of ["group", "span-group", "hidden"]) {
-        expect.soft(paintedRows(id, 10), id).toEqual([19, 20])
-      }
-      const ssrGrid = doc.getElementById("ssr-grid")!
-      expect(ssrGrid).not.toBeNull()
-      const ssrCells = ssrGrid.querySelectorAll('[data-slot="grid-cell"]')
-      expect(ssrCells).toHaveLength(5)
-      // EmptySibling emitted an extra horizontal line 3 that collapses to 0px without adding a 3rd row
-      const hGuides = ssrGrid.querySelectorAll(
-        '[data-slot="grid-guide"][data-axis="horizontal"]',
-      )
-      expect(hGuides[0].getBoundingClientRect().height).toBeCloseTo(1, 0)
-      if (hGuides[1]) {
-        expect(hGuides[1].getBoundingClientRect().height).toBe(0)
-      }
-      expect(
-        ssrGrid.querySelectorAll('[data-slot="corner-marks"]'),
-      ).toHaveLength(1)
+          expect(
+            segments.flatMap((on, y) =>
+              on !== (segments[y - 1] ?? false) ? [y] : [],
+            ),
+          ).toEqual([5, 30, 40, 108])
+          expect(paintedRows("banner")).toEqual([39, 40, 79, 80])
+          for (const [id, end] of [
+            ["mixed-span", 80],
+            ["with-mark", 80],
+            ["pinned", 60],
+            ["no-guides", 120],
+          ] as const) {
+            const grid = doc.getElementById(id)!
+            const mark = grid
+              .querySelector('[data-slot="grid-mark"]')!
+              .getBoundingClientRect()
+            expect
+              .soft(
+                mark.y + mark.height / 2 - grid.getBoundingClientRect().y,
+                id,
+              )
+              .toBe(end)
+            expect
+              .soft(paintedRows(id, 10), id)
+              .toEqual(
+                id === "no-guides" ? [] : id === "pinned" ? [29, 30] : [39, 40],
+              )
+          }
+          for (const id of ["group", "span-group", "hidden"]) {
+            expect.soft(paintedRows(id, 10), id).toEqual([19, 20])
+          }
+          const ssrGrid = doc.getElementById("ssr-grid")!
+          expect(ssrGrid).not.toBeNull()
+          const ssrCells = ssrGrid.querySelectorAll('[data-slot="grid-cell"]')
+          expect(ssrCells).toHaveLength(5)
+          // EmptySibling emitted an extra horizontal line 3 that collapses to 0px without adding a 3rd row
+          const hGuides = ssrGrid.querySelectorAll(
+            '[data-slot="grid-guide"][data-axis="horizontal"]',
+          )
+          expect(hGuides[0].getBoundingClientRect().height).toBeCloseTo(1, 0)
+          if (hGuides[1]) {
+            expect(hGuides[1].getBoundingClientRect().height).toBe(0)
+          }
+          expect(
+            ssrGrid.querySelectorAll('[data-slot="corner-marks"]'),
+          ).toHaveLength(1)
 
-      // CSS places the third cell in row four in Chromium and row three
-      // in WebKit. Match the actual tracks without forcing either result.
-      const mixed = doc.getElementById("mixed")!
-      const rect = mixed.getBoundingClientRect()
-      expect([300, 400]).toContain(rect.height)
-      const lines = [
-        ...mixed.querySelectorAll(
-          '[data-slot="grid-guide"][data-axis="horizontal"]',
-        ),
-      ]
-        .map((guide) => guide.getBoundingClientRect())
-        .filter((guide) => guide.height > 0)
-        .map((guide) => guide.top + guide.height / 2 - rect.top)
-      expect(lines).toEqual(rect.height === 400 ? [100, 200, 300] : [100, 200])
-      // The final track edge still has space after it with padding, but
-      // must not acquire an extra interior guide.
-      mixed.style.padding = "8px"
-      const paddedLines = [
-        ...mixed.querySelectorAll(
-          '[data-slot="grid-guide"][data-axis="horizontal"]',
-        ),
-      ]
-        .map((guide) => guide.getBoundingClientRect())
-        .filter((guide) => guide.height > 0)
-        .map((guide) => guide.top + guide.height / 2 - rect.top - 8)
-      expect(paddedLines).toEqual(lines)
+          // CSS places the third cell in row four in Chromium and row three
+          // in WebKit. Match the actual tracks without forcing either result.
+          const mixed = doc.getElementById("mixed")!
+          const rect = mixed.getBoundingClientRect()
+          expect([300, 400]).toContain(rect.height)
+          const lines = [
+            ...mixed.querySelectorAll(
+              '[data-slot="grid-guide"][data-axis="horizontal"]',
+            ),
+          ]
+            .map((guide) => guide.getBoundingClientRect())
+            .filter((guide) => guide.height > 0)
+            .map((guide) => guide.top + guide.height / 2 - rect.top)
+          expect(lines).toEqual(
+            rect.height === 400 ? [100, 200, 300] : [100, 200],
+          )
+          // The final track edge still has space after it with padding, but
+          // must not acquire an extra interior guide.
+          mixed.style.padding = "8px"
+          const paddedLines = [
+            ...mixed.querySelectorAll(
+              '[data-slot="grid-guide"][data-axis="horizontal"]',
+            ),
+          ]
+            .map((guide) => guide.getBoundingClientRect())
+            .filter((guide) => guide.height > 0)
+            .map((guide) => guide.top + guide.height / 2 - rect.top - 8)
+          expect(paddedLines).toEqual(lines)
+        },
+      )
     } finally {
-      iframe.remove()
       await page.viewport(innerWidth, innerHeight)
     }
 
