@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
+import { act } from "react"
 import { BrowseOverflow } from "../../../apps/docs/src/recipes/navigation/browse-overflow"
 import { expect, it, vi } from "vitest"
+import { createCancelableChangeDetails } from "@/lib/react-utils"
 import {
   NavLink,
   NavSection,
@@ -196,4 +198,58 @@ it("keeps useNavigationMenuOverflow session, handoff, native, and drawer referen
   expect(second.list.session.sub).toBe(first.list.session.sub)
   expect(second.drawer).toBe(first.drawer)
   expect(second.drawer.focus).toBe(first.drawer.focus)
+})
+
+it("cancels a delayed trigger-hover close captured during withdrawal even after the incoming host is live", () => {
+  type Phase = "live" | "withdrawing" | "ended"
+  const makeOverlay = (phase: Phase) =>
+    ({
+      open: true,
+      close: vi.fn(),
+      session: { id: 1, phase },
+      root: {
+        open: true,
+        onOpenChange: vi.fn(),
+        onOpenChangeComplete: vi.fn(),
+      },
+      trigger: { ref: vi.fn(), onClick: vi.fn() },
+      triggerRef: { current: null },
+      contentRef: { current: null },
+      modal: false,
+    }) as unknown as Parameters<typeof useNavigationMenuOverflow>[0] extends {
+      readonly overlay?: infer O
+    }
+      ? NonNullable<O>
+      : never
+
+  const hook = renderHook(
+    ({ phase }: { phase: Phase }) =>
+      useNavigationMenuOverflow({ overlay: makeOverlay(phase) }),
+    { phase: "live" as Phase },
+  )
+
+  act(() => {
+    hook.current.drawer.visit(["products", "tools"])
+  })
+  expect(hook.current.drawer.path).toEqual(["products", "tools"])
+
+  hook.rerender({ phase: "withdrawing" })
+  const withdrawingSub = hook.current.list.session.sub("products")
+
+  hook.rerender({ phase: "live" })
+  const details = createCancelableChangeDetails({
+    reason: "trigger-hover" as const,
+    event: new Event("mouseleave"),
+    trigger: undefined,
+    preventUnmountOnClose() {},
+  })
+  act(() => {
+    withdrawingSub.onOpenChange(
+      false,
+      details as Parameters<typeof withdrawingSub.onOpenChange>[1],
+    )
+  })
+
+  expect(details.isCanceled).toBe(true)
+  expect(hook.current.drawer.path).toEqual(["products", "tools"])
 })

@@ -508,6 +508,7 @@ export function useNavigationMenuOverflow({
     [value, region, nativeContentProps, preview, confirmIntent],
   )
   const activeTopSection = path[0]
+  const isWithdrawing = overlaySession?.phase === "withdrawing"
   const sub = useCallback(
     (sectionValue: string) => ({
       open: activeTopSection === sectionValue,
@@ -518,10 +519,12 @@ export function useNavigationMenuOverflow({
         >[1],
       ) {
         // A delayed hover can arrive after keyboard navigation opened
-        // this section, or after the outgoing submenu lost its pointer.
+        // this section, or after the outgoing submenu lost its pointer
+        // during a Surface Swap (including after the incoming host is live).
         if (
           details.reason === "trigger-hover" &&
-          (latestSessionRef.current?.phase === "withdrawing" ||
+          (isWithdrawing ||
+            latestSessionRef.current?.phase === "withdrawing" ||
             (open && activeTopSection === sectionValue))
         ) {
           details.cancel()
@@ -536,7 +539,7 @@ export function useNavigationMenuOverflow({
         )
       },
     }),
-    [activeTopSection, visit],
+    [activeTopSection, isWithdrawing, visit],
   )
   const session = useMemo(
     () => ({
