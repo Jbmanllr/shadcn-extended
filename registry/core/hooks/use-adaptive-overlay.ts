@@ -125,6 +125,146 @@ function createContentRefGetter() {
   }
 }
 
+interface TriggerRefRecord<Payload> {
+  readonly id: string
+  readonly handle: AdaptiveOverlayHandleLike<Payload>
+  readonly watch: (node: HTMLElement | null) => (() => void) | undefined
+  readonly ref: AdaptiveOverlayTriggerProps["ref"]
+  readonly mergedByCallerRef: WeakMap<
+    NonNullable<Ref<HTMLElement>>,
+    AdaptiveOverlayTriggerProps["ref"]
+  >
+  node: HTMLElement | null
+  payload: Payload | undefined
+  syncedPayload: Payload | undefined
+  unregister: (() => void) | null
+}
+
+// Keep getTriggerProps callback refs referentially stable per (handle, id) and
+// callerRef so React does not detach/re-register triggers on every parent render.
+function createTriggerRefGetter<Payload>() {
+  type Binding = AdaptiveOverlayTriggerProps["ref"]
+  const defaultBindings = new WeakMap<
+    NonNullable<Ref<HTMLElement>>,
+    { attach: Binding; merged: Binding }
+  >()
+  const handleEntries = new WeakMap<
+    AdaptiveOverlayHandleLike<Payload>,
+    Map<string, TriggerRefRecord<Payload>>
+  >()
+  const dirtyEntries = new Set<TriggerRefRecord<Payload>>()
+  let flushScheduled = false
+
+  function flushPayloads(): void {
+    flushScheduled = false
+    if (dirtyEntries.size === 0) return
+    const batch = Array.from(dirtyEntries)
+    dirtyEntries.clear()
+    for (const entry of batch) {
+      if (
+        entry.node === null ||
+        Object.is(entry.syncedPayload, entry.payload)
+      ) {
+        continue
+      }
+      entry.syncedPayload = entry.payload
+      entry.unregister = entry.handle.registerTrigger(entry.id, {
+        element: entry.node,
+        payload: entry.payload,
+      })
+    }
+  }
+
+  function getRef(
+    handle: AdaptiveOverlayHandleLike<Payload> | undefined,
+    id: string | undefined,
+    payload: Payload | undefined,
+    attachDefault: Binding,
+    watch: (node: HTMLElement | null) => (() => void) | undefined,
+    callerRef?: Ref<HTMLElement>,
+  ): Binding {
+    if (id === undefined || handle === undefined) {
+      if (!callerRef) return attachDefault
+      const cached = defaultBindings.get(callerRef)
+      if (cached?.attach === attachDefault) return cached.merged
+      const merged = mergeRefs<HTMLElement>(attachDefault, callerRef)
+      defaultBindings.set(callerRef, { attach: attachDefault, merged })
+      return merged
+    }
+
+    let byId = handleEntries.get(handle)
+    if (!byId) {
+      byId = new Map()
+      handleEntries.set(handle, byId)
+    }
+
+    let entry = byId.get(id)
+    if (!entry || entry.watch !== watch) {
+      const mergedByCallerRef = new WeakMap<
+        NonNullable<Ref<HTMLElement>>,
+        Binding
+      >()
+      const created: TriggerRefRecord<Payload> = {
+        id,
+        handle,
+        watch,
+        mergedByCallerRef,
+        node: null,
+        payload,
+        syncedPayload: payload,
+        unregister: null,
+        ref(node) {
+          byId.set(id, created)
+          created.node = node
+          created.syncedPayload = created.payload
+          dirtyEntries.delete(created)
+          const initialUnregister = handle.registerTrigger(id, {
+            element: node,
+            payload: created.payload,
+          })
+          created.unregister = initialUnregister
+          const stop = watch(node)
+          return () => {
+            stop?.()
+            if (created.node === node) {
+              const currentUnregister = created.unregister
+              created.unregister = null
+              created.node = null
+              dirtyEntries.delete(created)
+              currentUnregister?.()
+              if (byId.get(id) === created) {
+                byId.delete(id)
+              }
+            } else {
+              initialUnregister()
+            }
+          }
+        },
+      }
+      byId.set(id, created)
+      entry = created
+    } else {
+      entry.payload = payload
+      if (entry.node !== null && !Object.is(entry.syncedPayload, payload)) {
+        dirtyEntries.add(entry)
+        if (!flushScheduled) {
+          flushScheduled = true
+          queueMicrotask(flushPayloads)
+        }
+      }
+    }
+
+    if (!callerRef) return entry.ref
+    const cachedMerged = entry.mergedByCallerRef.get(callerRef)
+    if (cachedMerged) return cachedMerged
+    const merged = mergeRefs<HTMLElement>(entry.ref, callerRef)
+    entry.mergedByCallerRef.set(callerRef, merged)
+    return merged
+  }
+
+  return { getRef, flushPayloads }
+}
+
 type OverlayCommitMode = "immediate" | "staged"
 
 export interface UseAdaptiveOverlayOptions<
@@ -706,6 +846,20 @@ export function useAdaptiveOverlay<
     [coordinator, watchEditableTrigger],
   )
 
+  const trigger = useMemo<AdaptiveOverlayTriggerProps>(
+    () => ({
+      ref: attachDefaultTriggerRef,
+      onClick: coordinator.handleDefaultTriggerClick,
+    }),
+    [attachDefaultTriggerRef, coordinator],
+  )
+
+  const [triggerRefStore] = useState(createTriggerRefGetter<Payload>)
+
+  useIsomorphicLayoutEffect(() => {
+    triggerRefStore.flushPayloads()
+  })
+
   const getTriggerProps = useCallback(
     <
       TProps extends AdaptiveOverlayTriggerPropOverrides<Payload> = Record<
@@ -715,48 +869,71 @@ export function useAdaptiveOverlay<
     >(
       overrides?: TProps,
     ) => {
+      if (overrides === undefined) {
+        return trigger as Omit<TProps, "ref" | "onClick" | "payload"> &
+          AdaptiveOverlayTriggerProps
+      }
       const {
         id,
         payload,
         ref: callerRef,
         onClick: callerOnClick,
         ...rest
-      } = (overrides ?? {}) as AdaptiveOverlayTriggerPropOverrides<Payload>
+      } = overrides as AdaptiveOverlayTriggerPropOverrides<Payload>
 
-      const internalRef = (node: HTMLElement | null) => {
-        if (id !== undefined && handle !== undefined) {
-          const unregister = handle.registerTrigger(id, {
-            element: node,
-            payload,
-          })
-          const stop = watchEditableTrigger(node)
-          return () => {
-            stop?.()
-            unregister()
-          }
-        }
-        return attachDefaultTriggerRef(node)
+      if (
+        id === undefined &&
+        payload === undefined &&
+        callerRef === undefined &&
+        callerOnClick === undefined &&
+        Object.keys(rest).length === 0
+      ) {
+        return trigger as Omit<TProps, "ref" | "onClick" | "payload"> &
+          AdaptiveOverlayTriggerProps
       }
 
-      const mergedRef = mergeRefs<HTMLElement>(internalRef, callerRef)
+      const mergedRef = triggerRefStore.getRef(
+        handle,
+        id,
+        payload,
+        attachDefaultTriggerRef,
+        watchEditableTrigger,
+        callerRef,
+      )
+      const isTriggerDisabled = Boolean(
+        (rest as { disabled?: unknown }).disabled,
+      )
 
       return {
         ...rest,
         ...(id !== undefined ? { id } : {}),
         ref: mergedRef,
-        onClick(event: MouseEvent<HTMLElement>) {
-          callerOnClick?.(event)
-          coordinator.recordTriggerClick(
-            event,
-            id,
-            payload,
-            Boolean((rest as { disabled?: unknown }).disabled),
-          )
-        },
+        onClick:
+          callerOnClick === undefined &&
+          id === undefined &&
+          payload === undefined &&
+          !isTriggerDisabled
+            ? coordinator.handleDefaultTriggerClick
+            : (event: MouseEvent<HTMLElement>) => {
+                callerOnClick?.(event)
+                coordinator.recordTriggerClick(
+                  event,
+                  id,
+                  payload,
+                  isTriggerDisabled,
+                )
+              },
       } as Omit<TProps, "ref" | "onClick" | "payload"> &
         AdaptiveOverlayTriggerProps
     },
-    [attachDefaultTriggerRef, coordinator, handle, watchEditableTrigger],
+    [
+      attachDefaultTriggerRef,
+      coordinator,
+      handle,
+      trigger,
+      triggerRefStore,
+      watchEditableTrigger,
+    ],
   )
 
   const hoverCardContent = useMemo<AdaptiveOverlayHoverCardContentProps>(
@@ -820,14 +997,6 @@ export function useAdaptiveOverlay<
         AdaptiveOverlayContentProps
     },
     [content, getContentRef, resolveFallbackFinalFocusTarget],
-  )
-
-  const trigger = useMemo<AdaptiveOverlayTriggerProps>(
-    () => ({
-      ref: attachDefaultTriggerRef,
-      onClick: coordinator.handleDefaultTriggerClick,
-    }),
-    [attachDefaultTriggerRef, coordinator],
   )
 
   const defaultRootComplete = useMemo(

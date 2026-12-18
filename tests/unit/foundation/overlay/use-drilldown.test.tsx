@@ -1,14 +1,18 @@
 // @vitest-environment jsdom
-import { act, createElement, useState } from "react"
+import { act, createElement, memo, useState } from "react"
 import { describe, expect, it, vi } from "vitest"
 
 import { Dialog } from "@/components/ui/dialog"
 import { Drawer } from "@/components/ui/drawer"
 import { Sheet } from "@/components/ui/sheet"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
-import { useDrilldown } from "@/hooks/use-drilldown"
+import {
+  useDrilldown,
+  type DrilldownOverlayBindableProps,
+  type UseDrilldownResult,
+} from "@/hooks/use-drilldown"
 
-import { renderHook } from "../../../setup/react-client"
+import { createTestRoot, renderHook } from "../../../setup/react-client"
 
 describe("useDrilldown core hook", () => {
   it("initializes with default root view and supports push, no-op duplicate push, pop, popTo, and reset", () => {
@@ -632,5 +636,116 @@ describe("useDrilldown core hook", () => {
     expect(ignored.current.drilldown.stack).toEqual(["root"])
     expect(ignored.current.drilldown.direction).toBe("back")
     expect(ignored.current.drilldown.lastPoppedView).toBe("products")
+  })
+
+  it("prunes stale observeClose registrars when switching overlays and subscribes when resetOnClose flips false -> true with a memoized child", () => {
+    const observersA = new Set<() => void>()
+    const observersB = new Set<() => void>()
+    const rootA: DrilldownOverlayBindableProps = {
+      onOpenChangeComplete: Object.assign(vi.fn(), {
+        observeClose: (cb: () => void) => {
+          observersA.add(cb)
+          return () => {
+            observersA.delete(cb)
+          }
+        },
+      }),
+    }
+    const rootB: DrilldownOverlayBindableProps = {
+      onOpenChangeComplete: Object.assign(vi.fn(), {
+        observeClose: (cb: () => void) => {
+          observersB.add(cb)
+          return () => {
+            observersB.delete(cb)
+          }
+        },
+      }),
+    }
+
+    let latestDrilldown!: UseDrilldownResult<string>
+
+    function SwitchHost({
+      activeRoot,
+    }: {
+      readonly activeRoot: DrilldownOverlayBindableProps
+    }) {
+      const drilldown = useDrilldown<string>()
+      latestDrilldown = drilldown
+      drilldown.bindOverlay(activeRoot)
+      return null
+    }
+
+    const switchRoot = createTestRoot()
+    switchRoot.render(createElement(SwitchHost, { activeRoot: rootA }))
+    expect(observersA.size).toBe(1)
+    expect(observersB.size).toBe(0)
+
+    switchRoot.render(createElement(SwitchHost, { activeRoot: rootB }))
+    expect(observersA.size).toBe(0)
+    expect(observersB.size).toBe(1)
+
+    act(() => {
+      latestDrilldown.push("sub-b")
+    })
+    act(() => {
+      for (const cb of observersA) cb()
+    })
+    expect(latestDrilldown.stack).toEqual(["root", "sub-b"])
+
+    act(() => {
+      for (const cb of observersB) cb()
+    })
+    expect(latestDrilldown.stack).toEqual(["root"])
+    switchRoot.unmount()
+
+    // Toggling resetOnClose: false -> true without memoized child re-calling bindOverlay
+    const toggleObservers = new Set<() => void>()
+    const toggleRootProps: DrilldownOverlayBindableProps = {
+      onOpenChangeComplete: Object.assign(vi.fn(), {
+        observeClose: (cb: () => void) => {
+          toggleObservers.add(cb)
+          return () => {
+            toggleObservers.delete(cb)
+          }
+        },
+      }),
+    }
+
+    let childRenders = 0
+    const seenBindOverlay: Array<UseDrilldownResult<string>["bindOverlay"]> = []
+    const MemoBinder = memo(function MemoBinder({
+      bindOverlay,
+    }: {
+      readonly bindOverlay: UseDrilldownResult<string>["bindOverlay"]
+    }) {
+      childRenders += 1
+      bindOverlay(toggleRootProps)
+      return null
+    })
+
+    function ToggleHost({ resetOnClose }: { readonly resetOnClose: boolean }) {
+      const drilldown = useDrilldown<string>({ resetOnClose })
+      latestDrilldown = drilldown
+      seenBindOverlay.push(drilldown.bindOverlay)
+      return createElement(MemoBinder, { bindOverlay: drilldown.bindOverlay })
+    }
+
+    const toggleRoot = createTestRoot()
+    toggleRoot.render(createElement(ToggleHost, { resetOnClose: false }))
+    expect(childRenders).toBe(1)
+    expect(toggleObservers.size).toBe(0)
+
+    act(() => {
+      latestDrilldown.push("details")
+    })
+    toggleRoot.render(createElement(ToggleHost, { resetOnClose: true }))
+    expect(childRenders).toBe(1)
+    expect(seenBindOverlay[seenBindOverlay.length - 1]).toBe(seenBindOverlay[0])
+    expect(toggleObservers.size).toBe(1)
+
+    act(() => {
+      for (const cb of toggleObservers) cb()
+    })
+    expect(latestDrilldown.stack).toEqual(["root"])
   })
 })

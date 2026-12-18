@@ -23,7 +23,7 @@
     }
   ],
   "categories": ["responsive", "hooks", "navigation"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `useScrollState`, `readScrollMetrics`, and `subscribeScrollProgress` with zero npm dependencies beyond React and zero registry dependencies.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `useScrollState`, `isWindowScrollContainer`, `readScrollMetrics`, `resolveScrollContainer`, and `subscribeScrollProgress` with zero npm dependencies beyond React and zero registry dependencies.",
   "meta": {
     "base": "base",
     "tier": 3

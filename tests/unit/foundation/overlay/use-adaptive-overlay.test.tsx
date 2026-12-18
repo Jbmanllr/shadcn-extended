@@ -1,5 +1,12 @@
 // @vitest-environment jsdom
-import { act, memo, StrictMode, useLayoutEffect, type ReactNode } from "react"
+import {
+  act,
+  memo,
+  StrictMode,
+  useLayoutEffect,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react"
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
 
 import {
@@ -1708,5 +1715,256 @@ describe("useAdaptiveOverlay", () => {
     } finally {
       detachTrigger()
     }
+  })
+
+  it("stabilizes getTriggerProps refs and fast-paths empty overrides without handle subscription loops", () => {
+    const handle = createAdaptiveOverlayHandle<{ readonly x: number }>()
+    const fullNotifications = vi.fn()
+    onTestFinished(handle.subscribe(fullNotifications))
+
+    const callerRef = vi.fn()
+    const seenRefs: unknown[] = []
+    const seenMergedRefs: unknown[] = []
+    let latestOverlay!: UseAdaptiveOverlayResult<
+      "dialog",
+      { readonly x: number }
+    >
+    let renderCount = 0
+
+    function Harness({
+      x,
+      mounted = true,
+    }: {
+      readonly x: number
+      readonly mounted?: boolean
+    }) {
+      renderCount += 1
+      const snapshot = useSyncExternalStore(
+        handle.subscribe,
+        handle.getSnapshot,
+        handle.getServerSnapshot,
+      )
+      const overlay = useAdaptiveOverlay<"dialog", { readonly x: number }>({
+        handle,
+        nativeSurface: "dialog",
+        responsive: { base: "drawer", md: "dialog" },
+      })
+      latestOverlay = overlay
+      expect(overlay.getTriggerProps()).toBe(overlay.trigger)
+      expect(overlay.getTriggerProps({})).toBe(overlay.trigger)
+
+      const base = overlay.getTriggerProps({ id: "a", payload: { x } })
+      const merged = overlay.getTriggerProps({
+        id: "a",
+        payload: { x },
+        ref: callerRef,
+      })
+      seenRefs.push(base.ref)
+      seenMergedRefs.push(merged.ref)
+      return (
+        <div data-count={snapshot.triggerCount}>
+          {mounted ? <button {...merged}>Open</button> : null}
+        </div>
+      )
+    }
+
+    const root = createTestRoot()
+    root.render(<Harness x={1} />)
+    expect(handle.getSnapshot().triggerCount).toBe(1)
+    expect(handle.getTrigger("a")?.payload).toEqual({ x: 1 })
+    expect(callerRef).toHaveBeenCalledTimes(1)
+
+    const rendersAfterMount = renderCount
+    fullNotifications.mockClear()
+    callerRef.mockClear()
+
+    // Unchanged inline payload across parent re-render: stable ref, 0 fullSlice notifications, 0 callerRef churn
+    root.render(<Harness x={1} />)
+    expect(renderCount).toBe(rendersAfterMount + 1)
+    expect(seenRefs[1]).toBe(seenRefs[0])
+    expect(seenMergedRefs[1]).toBe(seenMergedRefs[0])
+    expect(handle.getSnapshot().triggerCount).toBe(1)
+    expect(fullNotifications).not.toHaveBeenCalled()
+    expect(callerRef).not.toHaveBeenCalled()
+
+    // Open via trigger "a" and update payload: syncs live without unregistering trigger
+    act(() => handle.open("a"))
+    expect(latestOverlay.payload).toEqual({ x: 1 })
+    fullNotifications.mockClear()
+
+    root.render(<Harness x={2} />)
+    expect(handle.getSnapshot().triggerCount).toBe(1)
+    expect(handle.getTrigger("a")?.payload).toEqual({ x: 2 })
+    expect(latestOverlay.payload).toEqual({ x: 2 })
+    expect(callerRef).not.toHaveBeenCalled()
+    expect(fullNotifications).toHaveBeenCalledTimes(1)
+
+    root.render(<Harness x={2} mounted={false} />)
+    expect(handle.getSnapshot().triggerCount).toBe(0)
+    expect(handle.getTrigger("a")).toBeUndefined()
+  })
+
+  it("unblocks deferred Surface Swaps when an editable trigger detaches mid-gesture or mid-composition while preserving live drag reattach", async () => {
+    const pendingFrames = new Map<number, FrameRequestCallback>()
+    let nextFrameId = 1
+    const rafSpy = vi
+      .spyOn(window, "requestAnimationFrame")
+      .mockImplementation((cb: FrameRequestCallback) => {
+        const id = nextFrameId++
+        pendingFrames.set(id, cb)
+        return id
+      })
+    const cafSpy = vi
+      .spyOn(window, "cancelAnimationFrame")
+      .mockImplementation((id: number) => {
+        pendingFrames.delete(id)
+      })
+    onTestFinished(() => {
+      rafSpy.mockRestore()
+      cafSpy.mockRestore()
+    })
+    const flushFrame = () =>
+      act(async () => {
+        await Promise.resolve()
+        const callbacks = [...pendingFrames.values()]
+        pendingFrames.clear()
+        for (const cb of callbacks) cb(16)
+      })
+    const pointerEvent = (type: string, pointerId: number) => {
+      const event = new Event(type, { bubbles: true })
+      Object.defineProperty(event, "pointerId", { value: pointerId })
+      return event
+    }
+
+    const contentEl = document.body.appendChild(document.createElement("div"))
+    const triggerInput = document.body.appendChild(
+      document.createElement("input"),
+    )
+    onTestFinished(() => {
+      contentEl.remove()
+      triggerInput.remove()
+    })
+
+    const hook = mountOverlayHook({
+      nativeSurface: "dialog",
+      responsive: { base: "drawer", md: "dialog" },
+    })
+
+    let detachContent = hook.current.content.ref(contentEl)
+    let detachTrigger = hook.current.trigger.ref(triggerInput)
+    try {
+      act(() => hook.current.setOpen(true))
+      expect(hook.current.surface).toBe("drawer")
+
+      // 1. Gesture wedge: pointerdown on editable trigger -> detach -> pointerup on document unblocks swap
+      act(() => {
+        triggerInput.dispatchEvent(pointerEvent("pointerdown", 11))
+        media.setWidth(900)
+      })
+      expect(hook.current.surface).toBe("drawer")
+      expect(hook.current.content["data-adaptive-deferred"]).toBe("gesture")
+      act(() => detachTrigger())
+      act(() => document.dispatchEvent(pointerEvent("pointerup", 11)))
+      await flushFrame()
+      expect(hook.current.surface).toBe("dialog")
+      expect(hook.current.content["data-adaptive-deferred"]).toBeUndefined()
+
+      // 2. Composition wedge: compositionstart on editable trigger -> detach unblocks swap
+      detachTrigger = hook.current.trigger.ref(triggerInput)
+      act(() => {
+        triggerInput.dispatchEvent(
+          new Event("compositionstart", { bubbles: true }),
+        )
+        media.setWidth(400)
+      })
+      expect(hook.current.surface).toBe("dialog")
+      expect(hook.current.content["data-adaptive-deferred"]).toBe("composition")
+      act(() => detachTrigger())
+      await flushFrame()
+      expect(hook.current.surface).toBe("drawer")
+      expect(hook.current.content["data-adaptive-deferred"]).toBeUndefined()
+
+      // 3. Reattaching content ref mid-drag must NOT drop active pointers prematurely
+      act(() => {
+        contentEl.dispatchEvent(pointerEvent("pointerdown", 12))
+        detachContent()
+        detachContent = hook.current.content.ref(contentEl)
+        media.setWidth(900)
+      })
+      expect(hook.current.surface).toBe("drawer")
+      expect(hook.current.content["data-adaptive-deferred"]).toBe("gesture")
+      act(() => document.dispatchEvent(pointerEvent("pointerup", 12)))
+      await flushFrame()
+      expect(hook.current.surface).toBe("dialog")
+      expect(hook.current.content["data-adaptive-deferred"]).toBeUndefined()
+    } finally {
+      detachTrigger()
+      detachContent()
+    }
+  })
+
+  it("renders OverlayBranch once per parent re-render without setHeld double-renders while preserving mid-open withdrawal fallback", () => {
+    let latestOverlay!: UseAdaptiveOverlayResult
+    let overlayBranchReads = 0
+    let parentRenders = 0
+
+    function BranchHarness({
+      tick,
+      available = true,
+      vetoClose = false,
+    }: {
+      readonly tick: number
+      readonly available?: boolean
+      readonly vetoClose?: boolean
+    }) {
+      parentRenders += 1
+      const overlay = useAdaptiveOverlay({
+        onOpenChange(nextOpen, details) {
+          if (!nextOpen && vetoClose) details.cancel()
+        },
+      })
+      latestOverlay = overlay
+      const branchEl = <span data-tick={tick}>branch-{tick}</span>
+      let inRenderBranch = true
+      const branches: Record<string, ReactNode> = {}
+      if (available) {
+        Object.defineProperty(branches, "base", {
+          enumerable: true,
+          get() {
+            if (!inRenderBranch) overlayBranchReads += 1
+            return branchEl
+          },
+        })
+      }
+      const element = overlay.renderBranch("base", branches)
+      inRenderBranch = false
+      return <>{element}</>
+    }
+
+    const root = createTestRoot()
+    root.render(<BranchHarness tick={0} />)
+    expect(root.container.textContent).toBe("branch-0")
+
+    const rendersBeforeClosed = parentRenders
+    overlayBranchReads = 0
+    root.render(<BranchHarness tick={1} />)
+    expect(parentRenders).toBe(rendersBeforeClosed + 1)
+    expect(root.container.textContent).toBe("branch-1")
+    expect(overlayBranchReads).toBe(1)
+
+    act(() => latestOverlay.setOpen(true))
+    const rendersBeforeOpen = parentRenders
+    overlayBranchReads = 0
+    root.render(<BranchHarness tick={2} />)
+    expect(parentRenders).toBe(rendersBeforeOpen + 1)
+    expect(root.container.textContent).toBe("branch-2")
+    expect(overlayBranchReads).toBe(1)
+
+    root.render(<BranchHarness tick={3} available={false} vetoClose />)
+    expect(latestOverlay.open).toBe(true)
+    expect(root.container.textContent).toBe("branch-2")
+    root.render(<BranchHarness tick={4} available={false} />)
+    act(() => latestOverlay.setOpen(false))
+    expect(root.container.textContent).toBe("")
   })
 })

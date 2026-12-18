@@ -834,7 +834,11 @@ export function useBarDisclosure({
         }
       } else {
         clearPendingIntentCleanup()
-        liveRef.current = { ...liveRef.current, rawOpen: nextOpen }
+        liveRef.current = {
+          ...liveRef.current,
+          rawOpen: nextOpen,
+          effectiveOpen: nextOpen,
+        }
         setUncontrolledOpen(nextOpen)
       }
       return true

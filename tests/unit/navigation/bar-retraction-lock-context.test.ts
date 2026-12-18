@@ -1,6 +1,7 @@
+// @vitest-environment jsdom
 import { createElement, use, useSyncExternalStore } from "react"
 import { renderToString } from "react-dom/server"
-import { describe, expect, it, vi } from "vitest"
+import { describe, expect, it, onTestFinished, vi } from "vitest"
 
 import {
   BarRetractionLockContext,
@@ -13,6 +14,7 @@ import {
   type BarRetractionLockContextValue,
   type BarRetractionLockController,
 } from "@/lib/bar-retraction-lock-context"
+import { createTestRoot } from "../../setup/react-client"
 
 describe("bar-retraction-lock-context", () => {
   it("notifies subscribers strictly on 0 <-> 1 transitions with re-entrant ref-counting and idempotent releases", () => {
@@ -264,5 +266,59 @@ describe("bar-retraction-lock-context", () => {
     expect(baseController.getServerSnapshot()).toBe(false)
     release()
     expect(baseController.isLocked()).toBe(false)
+  })
+
+  it("reads fallbackRef.current at close time so a late-mounted fallback receives focus when the opening trigger detaches", async () => {
+    const controller = createBarRetractionLockController()
+    const triggerEl = document.body.appendChild(
+      document.createElement("button"),
+    )
+    const lateFallbackEl = document.body.appendChild(
+      document.createElement("button"),
+    )
+    onTestFinished(() => {
+      triggerEl.remove()
+      lateFallbackEl.remove()
+    })
+
+    const triggerRef = { current: triggerEl as HTMLElement | null }
+    const fallbackRef = { current: null as HTMLElement | null }
+
+    function LockProbe({ phase }: { readonly phase: "live" | "ended" }) {
+      useBarRetractionLock(
+        {
+          session: { phase },
+          triggerRef,
+        },
+        fallbackRef,
+      )
+      return null
+    }
+
+    const root = createTestRoot()
+    root.render(
+      createElement(
+        BarRetractionLockContext,
+        { value: controller },
+        createElement(LockProbe, { phase: "live" }),
+      ),
+    )
+    expect(controller.isLocked()).toBe(true)
+
+    // Mount fallback while overlay is already open and detach original trigger
+    fallbackRef.current = lateFallbackEl
+    triggerEl.remove()
+    document.body.focus()
+
+    root.render(
+      createElement(
+        BarRetractionLockContext,
+        { value: controller },
+        createElement(LockProbe, { phase: "ended" }),
+      ),
+    )
+    expect(controller.isLocked()).toBe(false)
+    await Promise.resolve()
+    expect(document.activeElement).toBe(lateFallbackEl)
   })
 })

@@ -1668,4 +1668,44 @@ describe("Navbar unified headless runtime (useBarRuntime via <NavbarProvider>)",
       restore()
     }
   })
+
+  it("keeps NavbarLayoutContext snapshot referentially stable across fresh inline safeArea object literals with identical booleans", () => {
+    const root = createTestRoot()
+    const seenLayouts: NavbarLayoutContextValue[] = []
+
+    function LayoutProbe() {
+      seenLayouts.push(useNavbarLayout())
+      return null
+    }
+
+    function Harness({
+      tick,
+      top = true,
+    }: {
+      readonly tick: number
+      readonly top?: boolean
+    }) {
+      return (
+        <div data-tick={tick}>
+          <NavbarProvider safeArea={{ top }}>
+            <LayoutProbe />
+          </NavbarProvider>
+        </div>
+      )
+    }
+
+    root.render(<Harness tick={0} top={true} />)
+    root.render(<Harness tick={1} top={true} />)
+    expect(seenLayouts).toHaveLength(2)
+    expect(Object.is(seenLayouts[1], seenLayouts[0])).toBe(true)
+    expect(Object.is(seenLayouts[1]?.safeArea, seenLayouts[0]?.safeArea)).toBe(
+      true,
+    )
+
+    // Changing a safeArea boolean produces an updated snapshot
+    root.render(<Harness tick={2} top={false} />)
+    expect(seenLayouts).toHaveLength(3)
+    expect(Object.is(seenLayouts[2], seenLayouts[1])).toBe(false)
+    expect(seenLayouts[2]?.safeArea.top).toBe(false)
+  })
 })

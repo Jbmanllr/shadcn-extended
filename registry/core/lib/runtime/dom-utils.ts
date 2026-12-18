@@ -327,3 +327,27 @@ export function isImeComposingEvent(event: unknown): boolean {
     hasImeCompositionSignal(event.nativeEvent)
   )
 }
+
+function isDomNode(value: unknown): value is Node {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "nodeType" in value &&
+    typeof value.nodeType === "number"
+  )
+}
+
+/**
+ * Returns whether `target` is a DOM `Node` contained within `container`.
+ * Uses duck-typed `nodeType` inspection instead of `instanceof Node` so checks
+ * stay safe across same-origin iframes and pure Node environments.
+ */
+export function isNodeInside(
+  container: Node | null | undefined,
+  target: EventTarget | null | undefined,
+): boolean {
+  if (container == null || !isDomNode(target)) {
+    return false
+  }
+  return typeof container.contains === "function" && container.contains(target)
+}
