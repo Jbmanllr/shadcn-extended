@@ -19,7 +19,6 @@ import {
 } from "../../src/components/component-card"
 import {
   observeVignettePreload,
-  resetVignettePreloadForTest,
   LiveVignette,
   VignetteFrame,
 } from "../../src/components/vignettes"
@@ -491,7 +490,6 @@ function createMemoryStorage(
 }
 
 afterEach(() => {
-  resetVignettePreloadForTest()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -891,21 +889,87 @@ describe("vignette IntersectionObserver preloader and rendered isolation", () =>
     const activate = vi.fn()
     const detach1 = observeVignettePreload(el1, "overlays", activate)
     const detach2 = observeVignettePreload(el2, "pickers", vi.fn())
+    try {
+      expect(captured.constructedCount).toBe(1)
+      expect(captured.options).toEqual({ rootMargin: "300px 0px" })
+      expect(observe).toHaveBeenCalledTimes(2)
 
-    expect(captured.constructedCount).toBe(1)
-    expect(captured.options).toEqual({ rootMargin: "300px 0px" })
-    expect(observe).toHaveBeenCalledTimes(2)
+      captured.callback?.([{ isIntersecting: false, target: el1 }])
+      expect(activate).not.toHaveBeenCalled()
+      captured.callback?.([{ isIntersecting: true, target: el1 }])
+      expect(activate).toHaveBeenCalledTimes(1)
+      expect(unobserve).toHaveBeenCalledWith(el1)
 
-    captured.callback?.([{ isIntersecting: false, target: el1 }])
-    expect(activate).not.toHaveBeenCalled()
-    captured.callback?.([{ isIntersecting: true, target: el1 }])
-    expect(activate).toHaveBeenCalledTimes(1)
-    expect(unobserve).toHaveBeenCalledWith(el1)
+      detach1()
+      expect(disconnect).not.toHaveBeenCalled()
+      detach2()
+      expect(disconnect).toHaveBeenCalledTimes(1)
+    } finally {
+      detach1()
+      detach2()
+    }
+  })
 
-    detach1()
-    expect(disconnect).not.toHaveBeenCalled()
-    detach2()
+  it("disconnects and clears the shared observer immediately when the last target intersects and isolates stale detaches", () => {
+    const observe = vi.fn()
+    const unobserve = vi.fn()
+    const disconnect = vi.fn()
+    type MockObserverCallback = (
+      entries: ReadonlyArray<{ isIntersecting: boolean; target: Element }>,
+    ) => void
+    const captured: {
+      callback: MockObserverCallback | null
+      constructedCount: number
+    } = {
+      callback: null,
+      constructedCount: 0,
+    }
+
+    class MockIntersectionObserver {
+      constructor(cb: MockObserverCallback) {
+        captured.constructedCount += 1
+        captured.callback = cb
+      }
+      observe = observe
+      unobserve = unobserve
+      disconnect = disconnect
+    }
+
+    vi.stubGlobal("window", {})
+    vi.stubGlobal("IntersectionObserver", MockIntersectionObserver)
+
+    const el = {} as Element
+    const first = vi.fn()
+    const second = vi.fn()
+    const detachFirst = observeVignettePreload(el, "overlays", first)
+    const detachSecond = observeVignettePreload(el, "pickers", second)
+    try {
+      // Stale detach from overwritten registration must not unobserve or disconnect
+      detachFirst()
+      expect(unobserve).not.toHaveBeenCalled()
+      expect(disconnect).not.toHaveBeenCalled()
+
+      // When the last remaining target intersects, the observer disconnects immediately
+      captured.callback?.([{ isIntersecting: true, target: el }])
+      expect(first).not.toHaveBeenCalled()
+      expect(second).toHaveBeenCalledTimes(1)
+      expect(unobserve).toHaveBeenCalledTimes(1)
+      expect(disconnect).toHaveBeenCalledTimes(1)
+    } finally {
+      detachFirst()
+      detachSecond()
+    }
     expect(disconnect).toHaveBeenCalledTimes(1)
+
+    // Subsequent observation creates a fresh observer because the previous one was nulled
+    const nextEl = {} as Element
+    const detachNext = observeVignettePreload(nextEl, "menus", vi.fn())
+    try {
+      expect(captured.constructedCount).toBe(2)
+    } finally {
+      detachNext()
+    }
+    expect(disconnect).toHaveBeenCalledTimes(2)
   })
 
   it("renders all registry vignettes inside inert, aria-hidden, aspect-[16/10] frames without landmarks, headings, or interactive elements", async () => {

@@ -15,14 +15,25 @@ import {
   type PreviewViewportObservation,
 } from "../../src/lib/preview/bridge"
 import {
+  applyPreviewDragDelta,
+  applyPreviewOverrideReset,
+  applyPreviewResizeKey,
+  beginPreviewDragSession,
   computePreviewScale,
   formatPreviewTelemetry,
+  formatPreviewTelemetryReadout,
+  INITIAL_PREVIEW_VIEWPORT,
   PREVIEW_BREAKPOINT_PRESETS,
   PREVIEW_MAX_WIDTH,
   PREVIEW_MIN_WIDTH,
   resolveBreakpointFromWidth,
+  resolvePreviewStageProfile,
+  resolvePreviewViewportMetrics,
+  selectPreviewPreset,
+  setExactPreviewWidth,
   snapPreviewWidth,
   stepPreviewWidth,
+  STUDIO_MAX_WIDTH,
 } from "../../src/lib/preview/viewport"
 
 const DEFAULT_SYNC: PreviewSyncState = {
@@ -462,6 +473,313 @@ describe("telemetry formatting", () => {
         breakpoint: "md",
       }),
     ).toBe("md")
+  })
+})
+
+describe("preview stage mode profile, telemetry readout & pure viewport transitions", () => {
+  it("resolves standard vs studio preview mode once into complete declarative profiles", () => {
+    const standard = resolvePreviewStageProfile("standard")
+    expect(resolvePreviewStageProfile()).toEqual(standard)
+    expect(standard).toEqual({
+      mode: "standard",
+      maxWidth: PREVIEW_MAX_WIDTH,
+      matchFrameWidth: false,
+      resetPolicy: "remount-frame",
+      allowExactWidthInput: false,
+      telemetryDisplay: "badge",
+      showOpenInNewTab: true,
+      showPresetIcons: true,
+      resetButton: {
+        visibility: "always",
+        label: "Reset",
+        ariaLabel: "Reset preview",
+      },
+    })
+
+    const studio = resolvePreviewStageProfile("studio")
+    expect(studio).toEqual({
+      mode: "studio",
+      maxWidth: STUDIO_MAX_WIDTH,
+      matchFrameWidth: true,
+      resetPolicy: "clear-overrides",
+      allowExactWidthInput: true,
+      telemetryDisplay: "status",
+      showOpenInNewTab: false,
+      showPresetIcons: false,
+      resetButton: {
+        visibility: "when-overridden",
+        label: "Clear overrides",
+        ariaLabel: "Clear overrides",
+      },
+    })
+  })
+
+  it("formats badge vs status telemetry readouts including openingMode and deferred Surface copy", () => {
+    const standard = resolvePreviewStageProfile("standard")
+    const studio = resolvePreviewStageProfile("studio")
+
+    expect(
+      formatPreviewTelemetryReadout({
+        profile: standard,
+        telemetry: null,
+        previewReady: false,
+        requestedWidth: null,
+      }),
+    ).toEqual({
+      kind: "badge",
+      text: "connecting…",
+      widthLabel: "Auto",
+    })
+
+    expect(
+      formatPreviewTelemetryReadout({
+        profile: standard,
+        telemetry: null,
+        previewReady: true,
+        requestedWidth: 768,
+      }),
+    ).toEqual({
+      kind: "badge",
+      text: "ready",
+      widthLabel: "768px",
+    })
+
+    const sampleTelemetry = {
+      type: "shadcn-extended:preview-state" as const,
+      width: 375,
+      breakpoint: "base" as const,
+      inputCapability: "coarse" as const,
+      surface: "drawer",
+      edge: "bottom" as const,
+    }
+
+    expect(
+      formatPreviewTelemetryReadout({
+        profile: standard,
+        telemetry: sampleTelemetry,
+        previewReady: true,
+        requestedWidth: null,
+      }),
+    ).toEqual({
+      kind: "badge",
+      text: "base · Drawer (bottom)",
+      widthLabel: "375px",
+    })
+
+    expect(
+      formatPreviewTelemetryReadout({
+        profile: studio,
+        telemetry: null,
+        previewReady: true,
+      }),
+    ).toEqual({
+      kind: "status",
+      headline: "connecting…",
+      openingModeNote: null,
+      deferredNote: null,
+    })
+
+    expect(
+      formatPreviewTelemetryReadout({
+        profile: studio,
+        telemetry: {
+          ...sampleTelemetry,
+          openingMode: "staged",
+          deferred: "composition",
+        },
+        previewReady: true,
+      }),
+    ).toEqual({
+      kind: "status",
+      headline: "375 px · base · Drawer (bottom)",
+      openingModeNote: "Apply required now. Next opening saves immediately.",
+      deferredNote: "Finish composing text to change the Surface.",
+    })
+
+    expect(
+      formatPreviewTelemetryReadout({
+        profile: studio,
+        telemetry: {
+          ...sampleTelemetry,
+          openingMode: "immediate",
+          deferred: "popup",
+        },
+        previewReady: true,
+      }),
+    ).toEqual({
+      kind: "status",
+      headline: "375 px · base · Drawer (bottom)",
+      openingModeNote: "Changes save immediately. Next opening requires Apply.",
+      deferredNote: "Close the nested popup to change the Surface.",
+    })
+
+    expect(
+      formatPreviewTelemetryReadout({
+        profile: studio,
+        telemetry: { ...sampleTelemetry, deferred: "gesture" },
+        previewReady: true,
+      }).kind === "status"
+        ? formatPreviewTelemetryReadout({
+            profile: studio,
+            telemetry: { ...sampleTelemetry, deferred: "gesture" },
+            previewReady: true,
+          })
+        : null,
+    ).toMatchObject({
+      deferredNote: "Release the pointer to change the Surface.",
+    })
+
+    expect(
+      formatPreviewTelemetryReadout({
+        profile: studio,
+        telemetry: { ...sampleTelemetry, deferred: "embed" },
+        previewReady: true,
+      }),
+    ).toMatchObject({
+      deferredNote: "The Surface will change when the embedded content closes.",
+    })
+  })
+
+  it("models pure preset selection, exact width input, drag delta, keyboard stepping, viewport metrics, and mode-aware override reset", () => {
+    const standard = resolvePreviewStageProfile("standard")
+    const studio = resolvePreviewStageProfile("studio")
+
+    // Preset selection clears custom width
+    const mdPreset = selectPreviewPreset("md")
+    expect(mdPreset).toEqual({ selectedPreset: "md", customWidth: null })
+    expect(
+      resolvePreviewViewportMetrics({
+        selection: mdPreset,
+        availableWidth: 900,
+        tierHeight: 480,
+        telemetry: null,
+      }),
+    ).toMatchObject({
+      requestedWidth: 768,
+      effectiveWidthPx: 768,
+      activeBreakpoint: "md",
+      activePreset: "md",
+      frameBoxWidth: "768px",
+    })
+
+    // Exact width input is rejected in standard mode and clamped in studio mode
+    expect(setExactPreviewWidth(mdPreset, 1550, standard)).toBe(mdPreset)
+    expect(setExactPreviewWidth(mdPreset, Number.NaN, studio)).toBe(mdPreset)
+    const studioExact = setExactPreviewWidth(mdPreset, 1550, studio)
+    expect(studioExact).toEqual({ selectedPreset: "md", customWidth: 1550 })
+    expect(setExactPreviewWidth(mdPreset, 2000, studio).customWidth).toBe(
+      STUDIO_MAX_WIDTH,
+    )
+    expect(setExactPreviewWidth(mdPreset, 100, studio).customWidth).toBe(
+      PREVIEW_MIN_WIDTH,
+    )
+
+    // Drag session & delta (centered doubles deltaX; uncentered uses 1x; Alt disables snapping)
+    const centeredDrag = beginPreviewDragSession({
+      pointerX: 500,
+      requestedWidth: 768,
+      availableWidth: 1000,
+      profile: standard,
+    })
+    expect(centeredDrag).toEqual({
+      pointerX: 500,
+      startWidth: 768,
+      isCentered: true,
+    })
+    // 768 + (-64 * 2) = 640 (exact detent), 768 + (-62 * 2) = 644 -> snaps to 640
+    expect(
+      applyPreviewDragDelta(INITIAL_PREVIEW_VIEWPORT, centeredDrag, {
+        pointerX: 438,
+        profile: standard,
+      }),
+    ).toEqual({ selectedPreset: "auto", customWidth: 640 })
+    expect(
+      applyPreviewDragDelta(INITIAL_PREVIEW_VIEWPORT, centeredDrag, {
+        pointerX: 438,
+        altKey: true,
+        profile: standard,
+      }),
+    ).toEqual({ selectedPreset: "auto", customWidth: 644 })
+
+    const uncenteredDrag = beginPreviewDragSession({
+      pointerX: 500,
+      requestedWidth: 1024,
+      availableWidth: 600,
+      profile: studio,
+    })
+    expect(uncenteredDrag.isCentered).toBe(false)
+    expect(
+      applyPreviewDragDelta(INITIAL_PREVIEW_VIEWPORT, uncenteredDrag, {
+        pointerX: 1050,
+        altKey: true,
+        profile: studio,
+      }).customWidth,
+    ).toBe(1574)
+
+    // Keyboard stepping honors standard vs studio maxWidth and ignores unrelated keys
+    expect(
+      applyPreviewResizeKey(mdPreset, {
+        key: "ArrowRight",
+        effectiveWidthPx: 768,
+        profile: standard,
+      }),
+    ).toEqual({ selectedPreset: "md", customWidth: 784 })
+    expect(
+      applyPreviewResizeKey(mdPreset, {
+        key: "ArrowLeft",
+        shiftKey: true,
+        effectiveWidthPx: 768,
+        profile: standard,
+      }),
+    ).toEqual({ selectedPreset: "md", customWidth: 704 })
+    expect(
+      applyPreviewResizeKey(mdPreset, {
+        key: "Home",
+        effectiveWidthPx: 768,
+        profile: studio,
+      }),
+    ).toEqual({ selectedPreset: "md", customWidth: PREVIEW_MIN_WIDTH })
+    expect(
+      applyPreviewResizeKey(mdPreset, {
+        key: "End",
+        effectiveWidthPx: 768,
+        profile: standard,
+      }),
+    ).toEqual({ selectedPreset: "md", customWidth: PREVIEW_MAX_WIDTH })
+    expect(
+      applyPreviewResizeKey(mdPreset, {
+        key: "End",
+        effectiveWidthPx: 768,
+        profile: studio,
+      }),
+    ).toEqual({ selectedPreset: "md", customWidth: STUDIO_MAX_WIDTH })
+    expect(
+      applyPreviewResizeKey(mdPreset, {
+        key: "Escape",
+        effectiveWidthPx: 768,
+        profile: standard,
+      }),
+    ).toBeNull()
+
+    // Mode-aware override reset: standard increments resetNonce; studio clears overrides without remounting
+    const overridden = {
+      theme: "dark" as const,
+      dir: "rtl" as const,
+      inputCapability: "coarse" as const,
+      resetNonce: 3,
+    }
+    expect(applyPreviewOverrideReset(overridden, standard)).toEqual({
+      theme: null,
+      dir: "ltr",
+      inputCapability: "auto",
+      resetNonce: 4,
+    })
+    expect(applyPreviewOverrideReset(overridden, studio)).toEqual({
+      theme: null,
+      dir: "ltr",
+      inputCapability: "auto",
+      resetNonce: 3,
+    })
   })
 })
 

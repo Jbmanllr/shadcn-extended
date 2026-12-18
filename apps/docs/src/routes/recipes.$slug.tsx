@@ -14,7 +14,7 @@ import type { Route } from "./+types/recipes.$slug"
 import { ComponentPreview } from "../components/component-preview"
 import { ShowcaseShell } from "../components/showcase-shell"
 import { buildPageMeta } from "../lib/seo/seo"
-import { highlightCodeToHtml } from "../lib/filtered-type-table"
+import { highlightCodeToHtml } from "../lib/shiki-highlight"
 import {
   recipeSourcePath,
   recipeHref,

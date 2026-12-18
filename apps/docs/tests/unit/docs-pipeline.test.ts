@@ -56,14 +56,7 @@ import {
   createPackageManagerStore,
   type StorageLike,
 } from "../../src/lib/preferences"
-import {
-  CORE_HTML_PROP_ALLOWLIST,
-  createFilteredTypeTableCache,
-  createFilteredTypeTablePipeline,
-  isDomNoiseOrigin,
-  shouldKeepTypeProperty,
-  wrapGeneratorWithDomFilter,
-} from "../../src/lib/filtered-type-table"
+import { createFilteredTypeTablePipeline } from "../../src/lib/filtered-type-table"
 import { resolveSiteConfig } from "../../src/lib/site-config"
 import {
   buildOrderedDocsPageTree,
@@ -139,6 +132,19 @@ function createMemoryStorage(
   }
 }
 
+const EXPECTED_CORE_HTML_PROPS = [
+  "className",
+  "style",
+  "children",
+  "id",
+  "disabled",
+  "required",
+  "name",
+  "readOnly",
+  "placeholder",
+  "autoFocus",
+] as const
+
 function makeFakeSymbol(fileName: string) {
   return {
     declarations: [
@@ -151,6 +157,7 @@ function makeFakeSymbol(fileName: string) {
 
 function createSyntheticDocEntries() {
   const reactHtmlPath = "/workspace/node_modules/@types/react/index.d.ts"
+  const reactDomPath = "/workspace/node_modules/@types/react-dom/client.d.ts"
   const libDomPath = "/workspace/node_modules/typescript/lib/lib.dom.d.ts"
   const baseUiPath =
     "/workspace/node_modules/@base-ui/react/esm/dialog/DialogRoot.d.ts"
@@ -204,7 +211,7 @@ function createSyntheticDocEntries() {
         symbol: makeFakeSymbol(baseUiPath),
       },
       // Core HTML allowlist props coming from @types/react
-      ...[...CORE_HTML_PROP_ALLOWLIST].map((propName) => ({
+      ...EXPECTED_CORE_HTML_PROPS.map((propName) => ({
         name: propName,
         type: propName === "disabled" ? "boolean" : "string",
         required: false,
@@ -212,14 +219,20 @@ function createSyntheticDocEntries() {
         description: `Allowlisted HTML prop ${propName}`,
         symbol: makeFakeSymbol(reactHtmlPath),
       })),
-      // 260 noisy DOM/ARIA props declared inside @types/react / lib.dom.d.ts
+      // 260 noisy DOM/ARIA props declared inside @types/react, @types/react-dom, and lib.dom.d.ts
       ...domNoiseNames.map((propName, idx) => ({
         name: propName,
         type: "string",
         required: false,
         tags: {},
         description: `Noisy DOM prop ${propName}`,
-        symbol: makeFakeSymbol(idx % 2 === 0 ? reactHtmlPath : libDomPath),
+        symbol: makeFakeSymbol(
+          idx % 3 === 0
+            ? reactHtmlPath
+            : idx % 3 === 1
+              ? libDomPath
+              : reactDomPath,
+        ),
       })),
     ],
   })
@@ -248,70 +261,122 @@ function makeFakeMdxTree(bodyNodes: unknown[]) {
   }
 }
 
+function makeJsxTag(name: string, attrs: Record<string, string>) {
+  return {
+    type: "mdxJsxFlowElement",
+    name,
+    attributes: Object.entries(attrs).map(([attrName, value]) => ({
+      type: "mdxJsxAttribute",
+      name: attrName,
+      value,
+    })),
+    children: [],
+  }
+}
+
+function runMockTransform(
+  docs: ReadonlyArray<{ entries: ReadonlyArray<{ symbol?: unknown }> }>,
+  transform?: (
+    this: { program: never; typeChecker: never },
+    entry: never,
+    type: never,
+    symbol: never,
+  ) => void,
+) {
+  if (!transform) return
+  for (const doc of docs) {
+    for (const entry of doc.entries) {
+      transform.call(
+        { program: {} as never, typeChecker: {} as never },
+        entry as never,
+        {} as never,
+        entry.symbol as never,
+      )
+    }
+  }
+}
+
 afterEach(() => {
   vi.restoreAllMocks()
 })
 
 describe("Filtered TypeTable pipeline & O(1) invariants", () => {
-  it("classifies DOM noise origins and preserves allowlisted, authored, and Base UI props", () => {
-    expect(isDomNoiseOrigin("/repo/node_modules/@types/react/index.d.ts")).toBe(
-      true,
-    )
-    expect(
-      isDomNoiseOrigin("/repo/node_modules/@types/react-dom/client.d.ts"),
-    ).toBe(true)
-    expect(
-      isDomNoiseOrigin("/repo/node_modules/typescript/lib/lib.dom.d.ts"),
-    ).toBe(true)
-    expect(
-      isDomNoiseOrigin(
-        "/repo/node_modules/@base-ui/react/dialog/DialogRoot.d.ts",
-      ),
-    ).toBe(false)
-    expect(
-      isDomNoiseOrigin("/repo/registry/shadcn/ui/overlays/alert-drawer.tsx"),
-    ).toBe(false)
-
-    for (const allowlisted of CORE_HTML_PROP_ALLOWLIST) {
-      expect(
-        shouldKeepTypeProperty(
-          allowlisted,
-          makeFakeSymbol("/repo/node_modules/@types/react/index.d.ts"),
-          {},
+  it("strips DOM noise across React, ReactDOM, lib.dom, and resolved declarations while retaining allowlisted, authored, Base UI, and undeclared props through the pipeline", async () => {
+    const entries = [
+      {
+        name: "aria-activedescendant",
+        symbol: makeFakeSymbol("/repo/node_modules/@types/react/index.d.ts"),
+      },
+      {
+        name: "onPointerEnterCapture",
+        symbol: makeFakeSymbol(
+          "C:\\repo\\node_modules\\typescript\\lib\\lib.dom.d.ts",
         ),
-      ).toBe(true)
-    }
-
-    expect(
-      shouldKeepTypeProperty(
-        "aria-activedescendant",
-        makeFakeSymbol("/repo/node_modules/@types/react/index.d.ts"),
-        {},
-      ),
-    ).toBe(false)
-    expect(
-      shouldKeepTypeProperty(
-        "onPointerEnterCapture",
-        makeFakeSymbol("/repo/node_modules/typescript/lib/lib.dom.d.ts"),
-        {},
-      ),
-    ).toBe(false)
-    expect(
-      shouldKeepTypeProperty(
-        "render",
-        makeFakeSymbol(
+      },
+      {
+        name: "reactDomNoise",
+        symbol: {
+          declarations: [
+            {
+              resolve: () => ({
+                getSourceFile: () => ({
+                  fileName: "/repo/node_modules/@types/react-dom/client.d.ts",
+                }),
+              }),
+            },
+          ],
+        },
+      },
+      {
+        name: "render",
+        symbol: makeFakeSymbol(
           "/repo/node_modules/@base-ui/react/esm/dialog/Dialog.d.ts",
         ),
-        {},
-      ),
-    ).toBe(true)
-    expect(
-      shouldKeepTypeProperty(
-        "responsiveBreakpoint",
-        makeFakeSymbol("/repo/registry/shadcn/ui/navigation/navbar/navbar.tsx"),
-        {},
-      ),
-    ).toBe(true)
+      },
+      {
+        name: "responsiveBreakpoint",
+        symbol: makeFakeSymbol(
+          "/repo/registry/shadcn/ui/navigation/navbar/navbar.tsx",
+        ),
+      },
+      {
+        name: "syntheticProp",
+        symbol: { declarations: [] },
+      },
+      ...EXPECTED_CORE_HTML_PROPS.map((propName) => ({
+        name: propName,
+        symbol: makeFakeSymbol("/repo/node_modules/@types/react/index.d.ts"),
+      })),
+    ]
+
+    const pipeline = createFilteredTypeTablePipeline({
+      sourceFingerprint: "dom-origin-test",
+      createCacheFn: () => ({ read: () => undefined, write: () => {} }),
+      createGeneratorFn: () => ({
+        generateDocumentation: vi.fn(async (_file, _name, opts) => {
+          const docs = [{ name: "OriginProps", entries }]
+          runMockTransform(docs, opts?.transform as never)
+          return docs as never
+        }),
+        generateTypeTable: vi.fn(async () => []),
+      }),
+    })
+
+    const docs = await pipeline
+      .getGenerator()
+      .generateDocumentation({ path: "navbar.tsx" }, "OriginProps")
+    const keptNames = docs[0]!.entries.map((entry) => entry.name)
+
+    expect(keptNames).not.toContain("aria-activedescendant")
+    expect(keptNames).not.toContain("onPointerEnterCapture")
+    expect(keptNames).not.toContain("reactDomNoise")
+    expect(keptNames).toContain("render")
+    expect(keptNames).toContain("responsiveBreakpoint")
+    expect(keptNames).toContain("syntheticProp")
+    for (const allowlisted of EXPECTED_CORE_HTML_PROPS) {
+      expect(keptNames).toContain(allowlisted)
+    }
+    expect(keptNames).toHaveLength(3 + EXPECTED_CORE_HTML_PROPS.length)
   })
 
   it("initializes TypeScript generator and Shiki highlighter once across 3+ components while stripping >= 250 DOM props", async () => {
@@ -327,47 +392,21 @@ describe("Filtered TypeTable pipeline & O(1) invariants", () => {
     const createGeneratorFn = vi.fn(
       (options?: {
         cache?: { write?: (hash: string, value: unknown) => void }
-      }) => {
-        return {
-          generateDocumentation: vi.fn(async (_file, name, opts) => {
-            const rawDocs = entriesByName[name ?? "AlertDrawerProps"] ?? []
-            const transform = opts?.transform
-            if (transform) {
-              for (const doc of rawDocs) {
-                for (const entry of doc.entries) {
-                  transform.call(
-                    { program: {} as never, typeChecker: {} as never },
-                    entry as never,
-                    {} as never,
-                    entry.symbol as never,
-                  )
-                }
-              }
-            }
-            options?.cache?.write?.(`${name ?? "doc"}`, rawDocs as never)
-            return rawDocs as never
-          }),
-          generateTypeTable: vi.fn(async (props, opts) => {
-            const key = props.name ?? "AlertDrawerProps"
-            const rawDocs = entriesByName[key] ?? []
-            const transform = opts?.transform
-            if (transform) {
-              for (const doc of rawDocs) {
-                for (const entry of doc.entries) {
-                  transform.call(
-                    { program: {} as never, typeChecker: {} as never },
-                    entry as never,
-                    {} as never,
-                    entry.symbol as never,
-                  )
-                }
-              }
-            }
-            options?.cache?.write?.(`${key}`, rawDocs as never)
-            return rawDocs as never
-          }),
-        }
-      },
+      }) => ({
+        generateDocumentation: vi.fn(async (_file, name, opts) => {
+          const rawDocs = entriesByName[name ?? "AlertDrawerProps"] ?? []
+          runMockTransform(rawDocs, opts?.transform as never)
+          options?.cache?.write?.(`${name ?? "doc"}`, rawDocs as never)
+          return rawDocs as never
+        }),
+        generateTypeTable: vi.fn(async (props, opts) => {
+          const key = props.name ?? "AlertDrawerProps"
+          const rawDocs = entriesByName[key] ?? []
+          runMockTransform(rawDocs, opts?.transform as never)
+          options?.cache?.write?.(`${key}`, rawDocs as never)
+          return rawDocs as never
+        }),
+      }),
     )
 
     const createHighlighterFn = vi.fn(() => ({
@@ -418,7 +457,7 @@ describe("Filtered TypeTable pipeline & O(1) invariants", () => {
       expect(propNames).toContain("breakpoint")
       expect(propNames).toContain("modal")
       expect(propNames).toContain("render")
-      for (const allowlisted of CORE_HTML_PROP_ALLOWLIST) {
+      for (const allowlisted of EXPECTED_CORE_HTML_PROPS) {
         expect(propNames).toContain(allowlisted)
       }
     }
@@ -426,46 +465,49 @@ describe("Filtered TypeTable pipeline & O(1) invariants", () => {
     expect(createGeneratorFn).toHaveBeenCalledTimes(1)
   })
 
-  it("filters DOM noise inside cached entries cleanly without stale DOM leakage", async () => {
+  it("filters DOM noise inside cached entries cleanly without stale DOM leakage through the pipeline", async () => {
     const rawCache = new Map<string, unknown>()
-    const wrappedCache = createFilteredTypeTableCache({
-      read: (key) => rawCache.get(key) as never,
-      write: (key, data) => {
-        rawCache.set(key, data)
+    let injectedCache:
+      | {
+          read: (hash: string) => unknown
+          write: (hash: string, data: unknown) => void
+        }
+      | undefined
+
+    const { entriesByName } = createSyntheticDocEntries()
+    const pipeline = createFilteredTypeTablePipeline({
+      sourceFingerprint: "cache-write-test",
+      createCacheFn: () => ({
+        read: (key) => rawCache.get(key) as never,
+        write: (key, data) => {
+          rawCache.set(key, data)
+        },
+      }),
+      createGeneratorFn: (options) => {
+        injectedCache = options?.cache as typeof injectedCache
+        return {
+          generateDocumentation: vi.fn(
+            async () => entriesByName.NavbarProps as never,
+          ),
+          generateTypeTable: vi.fn(async (_props, opts) => {
+            const docs = entriesByName.NavbarProps ?? []
+            runMockTransform(docs, opts?.transform as never)
+            injectedCache?.write("navbar.tsx:NavbarProps", docs)
+            return docs as never
+          }),
+        }
       },
     })
 
-    const { entriesByName } = createSyntheticDocEntries()
-    // Run wrapGeneratorWithDomFilter backed by a generator that writes into wrappedCache,
-    // mirroring fumadocs-typescript's transform + cache.write flow.
-    const spyBase = {
-      generateDocumentation: vi.fn(
-        async () => entriesByName.NavbarProps as never,
-      ),
-      generateTypeTable: vi.fn(async (_props, opts) => {
-        const docs = entriesByName.NavbarProps ?? []
-        for (const doc of docs) {
-          for (const entry of doc.entries) {
-            opts?.transform?.call(
-              { program: {} as never, typeChecker: {} as never },
-              entry as never,
-              {} as never,
-              entry.symbol as never,
-            )
-          }
-        }
-        wrappedCache.write("navbar.tsx:NavbarProps", docs as never)
-        return docs as never
-      }),
-    }
-    const wrappedGen = wrapGeneratorWithDomFilter(spyBase)
-    const table = await wrappedGen.generateTypeTable({
+    const table = await pipeline.getGenerator().generateTypeTable({
       path: "registry/shadcn/ui/navigation/navbar/navbar.tsx",
       name: "NavbarProps",
     })
-    expect(table[0]!.entries.length).toBe(2 + 2 + CORE_HTML_PROP_ALLOWLIST.size)
+    expect(table[0]!.entries.length).toBe(
+      2 + 2 + EXPECTED_CORE_HTML_PROPS.length,
+    )
 
-    const cached = wrappedCache.read(
+    const cached = injectedCache?.read(
       "navbar.tsx:NavbarProps",
     ) as unknown as Array<{
       entries: Array<{ name: string }>
@@ -477,6 +519,74 @@ describe("Filtered TypeTable pipeline & O(1) invariants", () => {
     expect(names).toContain("className")
     expect(names).toContain("modal")
     expect(names).toContain("variant")
+  })
+
+  it("isolates droppedDocEntries per pipeline instance and resolves repo-relative paths through createFilteredTypeTablePipeline", async () => {
+    const sharedEntry = {
+      name: "onPointerEnterCapture",
+      type: "() => void",
+      required: false,
+      tags: {},
+      description: "Shared entry object tested across independent pipelines.",
+    }
+    const makePipeline = (fileName: string, rootDir?: string) => {
+      const symbol = makeFakeSymbol(fileName)
+      const receivedBasePaths: Array<string | undefined> = []
+      const pipeline = createFilteredTypeTablePipeline({
+        rootDir,
+        sourceFingerprint: "iso-test",
+        createCacheFn: () => ({ read: () => undefined, write: () => {} }),
+        createGeneratorFn: () => ({
+          generateDocumentation: vi.fn(async () => []),
+          generateTypeTable: vi.fn(async (_props, opts) => {
+            receivedBasePaths.push(opts?.basePath)
+            const entryRefDocs = [
+              { name: "SharedProps", entries: [sharedEntry] },
+            ]
+            opts?.transform?.call(
+              { program: {} as never, typeChecker: {} as never },
+              sharedEntry as never,
+              {} as never,
+              symbol as never,
+            )
+            return entryRefDocs as never
+          }),
+        }),
+      })
+      return { pipeline, receivedBasePaths }
+    }
+
+    const tempRoot = makeTempDir("filtered-type-table-root-")
+    const repoRelFile = path.join(tempRoot, "registry/shadcn/ui/sample.tsx")
+    fs.mkdirSync(path.dirname(repoRelFile), { recursive: true })
+    fs.writeFileSync(repoRelFile, "export interface SampleProps {}\n", "utf8")
+    const emptyBaseDir = path.join(tempRoot, "docs/components")
+    fs.mkdirSync(emptyBaseDir, { recursive: true })
+
+    const { pipeline: pipelineA } = makePipeline(
+      "/repo/node_modules/@types/react/index.d.ts",
+    )
+    const { pipeline: pipelineB, receivedBasePaths } = makePipeline(
+      "/repo/registry/shadcn/ui/overlays/alert-drawer.tsx",
+      tempRoot,
+    )
+
+    const resultA = await pipelineA.getGenerator().generateTypeTable({
+      path: "registry/shadcn/ui/sample.tsx",
+      name: "SharedProps",
+    })
+    expect(resultA[0]!.entries).toEqual([])
+
+    const resultB = await pipelineB
+      .getGenerator()
+      .generateTypeTable(
+        { path: "registry/shadcn/ui/sample.tsx", name: "SharedProps" },
+        { basePath: emptyBaseDir },
+      )
+    expect(resultB[0]!.entries.map((entry) => entry.name)).toEqual([
+      "onPointerEnterCapture",
+    ])
+    expect(receivedBasePaths).toEqual([tempRoot])
   })
 })
 
@@ -690,6 +800,90 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
     expect(
       sourceNode.attributes.some((attr) => attr.name === "filesJson"),
     ).toBe(true)
+  })
+
+  it("deduplicates concurrent per-page highlighting across paired ComponentPreview, ComponentSource, and InstallTabs tags without cross-page caching", async () => {
+    const callCounts = new Map<string, number>()
+    let shouldFail = false
+    const highlightCode = vi.fn(async (code: string, lang: string) => {
+      const key = `${lang}:${code}`
+      callCounts.set(key, (callCounts.get(key) ?? 0) + 1)
+      // Yield across a macrotask so sibling Promise.all tasks overlap in flight.
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      if (shouldFail) {
+        throw new Error("shiki boom")
+      }
+      return `<pre data-lang="${lang}"><code>${code.length}</code></pre>`
+    })
+
+    const plugin = remarkExpandMdx({
+      sources: REGISTRY_SOURCES,
+      catalogComponentsByName: CATALOG_COMPONENTS_BY_NAME,
+      catalogItems: CATALOG_ITEMS,
+      siteConfig: resolveSiteConfig({
+        SITE_ENV: "preview",
+        SITE_URL: "https://example.test",
+      }),
+      highlightCode,
+    }) as (tree: unknown, file: unknown) => Promise<void>
+
+    const makePairedPage = () =>
+      makeFakeMdxTree([
+        makeJsxTag("ComponentPreview", { name: "menu-list-demo" }),
+        makeJsxTag("ComponentSource", { name: "menu-list-demo" }),
+        makeJsxTag("ComponentSource", { name: "menu-list" }),
+        makeJsxTag("InstallTabs", { name: "menu-list" }),
+        makeJsxTag("ComponentPreview", {
+          name: "menu-list-demo",
+          highlightedHtml: "<pre>custom</pre>",
+        }),
+      ])
+
+    const demoItem = REGISTRY_SOURCES["menu-list-demo"]!
+    const componentItem = REGISTRY_SOURCES["menu-list"]!
+    const uniqueFileCount = new Set([
+      ...demoItem.files.map((f) => f.content),
+      ...componentItem.files.map((f) => f.content),
+    ]).size
+
+    const page1 = makePairedPage()
+    await plugin(page1, { path: "docs/components/menu-list.mdx" })
+
+    expect(highlightCode).toHaveBeenCalledTimes(uniqueFileCount)
+    for (const count of callCounts.values()) {
+      expect(count).toBe(1)
+    }
+
+    const nodes = page1.children.slice(1) as Array<{
+      attributes: Array<{ name: string; value?: string }>
+    }>
+    const attrOf = (idx: number, name: string) =>
+      nodes[idx]!.attributes.find((a) => a.name === name)?.value
+    const parsedDemoFiles = JSON.parse(
+      attrOf(1, "filesJson") ?? "[]",
+    ) as Array<{
+      highlightedHtml: string
+    }>
+    expect(attrOf(0, "highlightedHtml")).toBe(
+      parsedDemoFiles[0]?.highlightedHtml,
+    )
+    expect(attrOf(2, "filesJson")).toBe(attrOf(3, "sourceFilesJson"))
+    expect(attrOf(4, "highlightedHtml")).toBe("<pre>custom</pre>")
+
+    // A second page transformation does not reuse process-wide highlight results.
+    const page2 = makePairedPage()
+    await plugin(page2, { path: "docs/components/menu-list-copy.mdx" })
+    expect(highlightCode).toHaveBeenCalledTimes(uniqueFileCount * 2)
+
+    // Highlight rejections propagate cleanly without poisoning subsequent runs.
+    shouldFail = true
+    await expect(
+      plugin(makePairedPage(), { path: "docs/components/failing.mdx" }),
+    ).rejects.toThrow(/shiki boom/)
+    shouldFail = false
+    await expect(
+      plugin(makePairedPage(), { path: "docs/components/recovered.mdx" }),
+    ).resolves.toBeUndefined()
   })
 
   it("throws build-time errors on missing preview demos, missing component sources, invalid install targets, and invalid related slugs while allowing standalone hooks", async () => {
