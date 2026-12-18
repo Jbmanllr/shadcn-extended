@@ -1,9 +1,9 @@
 import type { Browser, Locator, Page } from "playwright"
 import { expect, it } from "vitest"
 
-import { studioPresetNames } from "../../src/lib/studio-presets"
-import { getE2eBaseUrl } from "./e2e-helpers"
-import { checkPair, openStudio, pick } from "./adaptive-studio"
+import { studioPresetNames } from "../../../src/lib/studio-presets"
+import { getE2eBaseUrl } from "../e2e-helpers"
+import { checkPair, openStudio, pick } from "./harness"
 
 export async function checkStudioEntry(browser: Browser, baseUrl: string) {
   for (const width of [1440, 390]) {
@@ -90,6 +90,10 @@ async function expectCloseControls(
 }
 
 export function studioDrawerJourney(getBrowser: () => Browser) {
+  it("Adaptive Studio opens a linked recipe, resets edits and explains stale links", async () => {
+    await checkStudioEntry(getBrowser(), getE2eBaseUrl())
+  })
+
   it("Adaptive Studio changes Drawer direction in place before switching to Dialog", async () => {
     await checkPair(
       getBrowser(),

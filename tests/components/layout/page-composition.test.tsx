@@ -14,7 +14,10 @@ import cornerMarksManifest from "../../../registry/shadcn/ui/layout/corner-marks
 import gridManifest from "../../../registry/shadcn/ui/layout/grid/grid.manifest.json"
 import patternsManifest from "../../../registry/shadcn/styles/patterns.manifest.json"
 import sectionManifest from "../../../registry/shadcn/ui/layout/section.manifest.json"
-import { serializeManifestCssTree } from "../../../scripts/lib/css-syntax.mjs"
+import {
+  buildScriptsDisabledSrcDoc,
+  withScriptsDisabledIframe,
+} from "../../setup/layout/scripts-disabled"
 import {
   cornerMarkLimits,
   gridRenderLimits,
@@ -66,36 +69,25 @@ function buildScriptsDisabledCoveSrcDoc(): string {
     </div>,
   )
 
-  const css = [
-    serializeManifestCssTree(patternsManifest.css as Record<string, unknown>),
-    serializeManifestCssTree(
-      cornerMarksManifest.css as Record<string, unknown>,
-    ),
-    serializeManifestCssTree(sectionManifest.css as Record<string, unknown>),
-    serializeManifestCssTree(containerManifest.css as Record<string, unknown>),
-    serializeManifestCssTree(gridManifest.css as Record<string, unknown>),
-  ].join("\n")
-
-  return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8" />
-<style>
+  return buildScriptsDisabledSrcDoc({
+    manifests: [
+      patternsManifest,
+      cornerMarksManifest,
+      sectionManifest,
+      containerManifest,
+      gridManifest,
+    ],
+    scriptSentinel: "__COVE_SCRIPT_RAN",
+    baseCss: `
   :root {
     --background: rgb(255, 255, 255);
     --foreground: rgb(20, 20, 20);
     --border: rgba(15, 23, 42, 0.25);
   }
   * { box-sizing: border-box; }
-  body { margin: 0; padding: 16px; background: var(--background); color: var(--foreground); }
-  ${css}
-</style>
-</head>
-<body>
-  <script>window.__COVE_SCRIPT_RAN = true;</script>
-  ${markup}
-</body>
-</html>`
+  body { margin: 0; padding: 16px; background: var(--background); color: var(--foreground); }`,
+    markup,
+  })
 }
 
 describe("Page composition and Cove browser runtime", () => {
@@ -669,33 +661,25 @@ describe("Page composition and Cove browser runtime", () => {
       const axeResults = await counter.whilePaused(() => runAxe(document.body))
       expect(axeResults.violations).toEqual([])
 
-      const iframe = document.createElement("iframe")
-      iframe.setAttribute("sandbox", "allow-same-origin")
-      iframe.style.width = "640px"
-      iframe.style.height = "260px"
-      document.body.appendChild(iframe)
-      try {
-        await new Promise<void>((resolve) => {
-          iframe.addEventListener("load", () => resolve(), { once: true })
-          iframe.srcdoc = buildScriptsDisabledCoveSrcDoc()
-        })
-        const doc = iframe.contentDocument!
-        const win = iframe.contentWindow as Window & {
-          __COVE_SCRIPT_RAN?: boolean
-        }
-        expect(win.__COVE_SCRIPT_RAN).toBeUndefined()
-        expect(
-          doc.getElementById("ssr-cove-m1")!.getBoundingClientRect().width,
-        ).toBeGreaterThan(0)
-        expect(
-          doc.getElementById("ssr-cove-m2")!.getBoundingClientRect().width,
-        ).toBeGreaterThan(0)
-        expect(
-          doc.getElementById("ssr-cove-m3")!.getBoundingClientRect().width,
-        ).toBeGreaterThan(0)
-      } finally {
-        iframe.remove()
-      }
+      await withScriptsDisabledIframe(
+        {
+          srcDoc: buildScriptsDisabledCoveSrcDoc(),
+          width: 640,
+          height: 260,
+        },
+        ({ doc, win }) => {
+          expect(win.__COVE_SCRIPT_RAN).toBeUndefined()
+          expect(
+            doc.getElementById("ssr-cove-m1")!.getBoundingClientRect().width,
+          ).toBeGreaterThan(0)
+          expect(
+            doc.getElementById("ssr-cove-m2")!.getBoundingClientRect().width,
+          ).toBeGreaterThan(0)
+          expect(
+            doc.getElementById("ssr-cove-m3")!.getBoundingClientRect().width,
+          ).toBeGreaterThan(0)
+        },
+      )
     } finally {
       counter.restore()
     }

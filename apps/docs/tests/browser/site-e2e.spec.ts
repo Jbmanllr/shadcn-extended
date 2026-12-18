@@ -1,41 +1,12 @@
 import { chromium, webkit, type Browser, type Page } from "playwright"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 
-import {
-  checkStudioOverflow,
-  checkStudioCascade,
-  checkStudioClipboard,
-  checkStudioPhone,
-  checkStudioLayouts,
-  checkStudioViewport,
-  checkStudioFormAction,
-  checkStudioAlert,
-  checkStudioDrilldown,
-  checkStudioScroll,
-  checkStudioForm,
-  checkStudioSelect,
-  checkStudioOpening,
-  checkStudioPointer,
-  checkStudioRange,
-  checkStudioLocalRange,
-  checkStudioCombobox,
-  checkStudioSearch,
-  checkStudioFacets,
-  checkStudioWithdrawal,
-  checkStudioNavigation,
-  checkStudioMenu,
-  checkStudioMenuRoundTrip,
-  checkStudioMenubar,
-} from "./adaptive-studio"
-import { checkStudioEntry, studioDrawerJourney } from "./studio-recipes"
-import {
-  checkStudioControls,
-  checkStudioCalendar,
-  checkStudioSegments,
-  checkStudioSlots,
-  checkStudioStagedPopover,
-} from "./studio-controls"
-import { checkStudioSurfaces } from "./studio-surfaces"
+import { studioFormsOverlays } from "./studio/forms-overlays"
+import { studioMenusPickers } from "./studio/menus-pickers"
+import { studioControlJourneys } from "./studio/studio-controls"
+import { studioDrawerJourney } from "./studio/studio-recipes"
+import { studioSurfaceJourneys } from "./studio/studio-surfaces"
+import { studioViewportCascade } from "./studio/viewport-cascade"
 import { overlayRecipes } from "./recipes/recipe-overlays"
 import { actionRecipes } from "./recipes/recipe-actions"
 import { choiceRecipes } from "./recipes/recipe-choices"
@@ -85,173 +56,12 @@ choiceRecipes(() => browser)
 actionRecipes(() => browser)
 
 describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
-  it("Adaptive Studio keeps the example alive behind phone settings and code", async () => {
-    await checkStudioPhone(browser, baseUrl)
-  })
-
-  it("Adaptive Studio reports both clipboard outcomes and exposes exact source", async () => {
-    await checkStudioClipboard(browser, baseUrl)
-  })
-
-  it("Adaptive Studio shares content across six surfaces and supports inheritance, Hidden and Undo", async () => {
-    await checkStudioCascade(browser, baseUrl)
-  })
-
-  it("Adaptive Studio preserves layout selections in the copy and preview", async () => {
-    await checkStudioLayouts(browser, baseUrl)
-  })
-
-  it("Adaptive Studio reports actual width, edges and deferred changes", async () => {
-    await checkStudioViewport(browser, baseUrl)
-  })
-
-  it("Adaptive Studio opens a linked recipe, resets edits and explains stale links", async () => {
-    await checkStudioEntry(browser, baseUrl)
-  })
-
-  it("Adaptive Studio keeps the opening policy through Select resizes", async () => {
-    await checkStudioOpening(browser, baseUrl)
-  })
-
-  it("Adaptive Studio keeps a staged Popover edit across an immediate Drawer", async () => {
-    await checkStudioStagedPopover(browser, baseUrl)
-  })
-
-  it("Adaptive Studio uses working pointer controls in both versions", async () => {
-    await checkStudioPointer(browser, baseUrl)
-  })
-
-  it.each(["inherited", "hidden", "inline"] as const)(
-    "Adaptive Studio keeps the partial time range and submits only the applied value (%s)",
-    async (layout) => {
-      await checkStudioRange(browser, baseUrl, layout)
-    },
-  )
-
-  it.each([
-    [390, "independent"],
-    [800, "independent"],
-    [390, "hidden"],
-    [390, "inline"],
-  ] as const)(
-    "Adaptive Studio requires both time bounds at %i px (%s)",
-    async (width, mode) => {
-      await checkStudioLocalRange(browser, baseUrl, width, mode)
-    },
-  )
-
-  it.each(["date-field", "time-field", "date-picker", "date-range-picker"])(
-    "Adaptive Studio preserves segmented edits for %s",
-    async (preset) => {
-      await checkStudioSegments(browser, baseUrl, preset)
-    },
-  )
-
-  it.each(["date-picker-staged", "date-time-picker"])(
-    "Adaptive Studio names the calendar and keeps the selected value for %s",
-    async (preset) => {
-      await checkStudioCalendar(browser, baseUrl, preset)
-    },
-  )
-
-  it.each(["time-picker", "date-time-picker"])(
-    "Adaptive Studio offers matching half-hour slots for %s",
-    async (preset) => {
-      await checkStudioSlots(browser, baseUrl, preset)
-    },
-  )
-
-  it.each(["breadcrumb-collapse", "action-bar-drawer"] as const)(
-    "Adaptive Studio withdraws the Drawer before rendering the %s layout",
-    async (preset) => {
-      await checkStudioWithdrawal(browser, baseUrl, preset)
-    },
-  )
-
-  it("Adaptive Studio sizes choices and keeps keyboard navigation in narrow panels", async () => {
-    await checkStudioControls(browser, baseUrl)
-  })
-
-  it("Adaptive Studio keeps actions reachable across surfaces", async () => {
-    await checkStudioSurfaces(browser, baseUrl)
-  })
-
-  it.each([
-    ["command-palette", "prof", /profile/i],
-    ["combobox-inline-popup", "Ast", /Astro/],
-    ["faceted-filter-staged", "Back", /Backlog/],
-  ] as const)(
-    "Adaptive Studio carries the search through both swaps in %s",
-    async (preset, query, result) => {
-      await checkStudioSearch(browser, baseUrl, preset, query, result)
-    },
-  )
-
-  it("Adaptive Studio swaps the status filter and preserves the selected facet", async () => {
-    await checkStudioFacets(browser, baseUrl)
-  })
-
-  it("Adaptive Studio keeps the Combobox draft and closes on immediate choice", async () => {
-    await checkStudioCombobox(browser, baseUrl)
-  })
-
-  it("Adaptive Studio staged and immediate Select in preview and copied TSX", async () => {
-    await checkStudioSelect(browser, baseUrl)
-  })
-
-  it.each(["navigation-menu-overflow", "breadcrumb-overflow"])(
-    "Adaptive Studio resizes %s independently and keeps the visit in preview and copy",
-    async (preset) => {
-      await checkStudioOverflow(browser, baseUrl, preset)
-    },
-  )
-
-  it("Adaptive Studio preserves deliberate navigation and discards hover", async () => {
-    await checkStudioNavigation(browser, baseUrl)
-  })
-
-  it("Adaptive Studio keeps the menu path through a swap and respects a canceled action", async () => {
-    await checkStudioMenu(browser, baseUrl)
-  })
-
-  it.each(["menu-list-context", "menu-list-menubar"])(
-    "Adaptive Studio preserves Export PDF across a %s round trip",
-    async (preset) => {
-      await checkStudioMenuRoundTrip(browser, baseUrl, preset)
-    },
-  )
-
-  it("Adaptive Studio persistent Menubar keeps a live target through Dialog and Hidden", async () => {
-    await checkStudioMenubar(browser, baseUrl)
-  })
-
+  studioViewportCascade(() => browser)
   studioDrawerJourney(() => browser)
-
-  it.each(["drawer-dialog", "drawer-sheet-dialog", "drawer-popover"])(
-    "Adaptive Studio preserves Close and Save through %s in preview and copy",
-    async (preset) => {
-      await checkStudioFormAction(browser, baseUrl, preset)
-    },
-  )
-
-  it.each([false, true])(
-    "Adaptive Studio confirms Delete exactly once and preserves Cancel in preview and copy (swap %s)",
-    async (swap) => {
-      await checkStudioAlert(browser, baseUrl, swap)
-    },
-  )
-
-  it("Adaptive Studio keeps the Drilldown back action through both swaps in preview and copy", async () => {
-    await checkStudioDrilldown(browser, baseUrl)
-  })
-
-  it("Adaptive Studio scrolls the Navbar and updates all three reading indicators in preview and copy", async () => {
-    await checkStudioScroll(browser, baseUrl)
-  })
-
-  it("Adaptive Studio project form submits the same edits after a resize", async () => {
-    await checkStudioForm(browser, baseUrl)
-  })
+  studioFormsOverlays(() => browser)
+  studioControlJourneys(() => browser)
+  studioSurfaceJourneys(() => browser)
+  studioMenusPickers(() => browser)
 
   it("counts Navbar and inset layout changes independently from scroll in the workbench and scenarios", async ({
     onTestFinished,

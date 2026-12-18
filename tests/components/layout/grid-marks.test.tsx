@@ -9,7 +9,10 @@ import { Grid, GridCell, GridMark } from "@/components/ui/shadcn-extended/grid"
 import cornerMarksManifest from "../../../registry/shadcn/ui/layout/corner-marks.manifest.json"
 import gridManifest from "../../../registry/shadcn/ui/layout/grid/grid.manifest.json"
 import patternsManifest from "../../../registry/shadcn/styles/patterns.manifest.json"
-import { serializeManifestCssTree } from "../../../scripts/lib/css-syntax.mjs"
+import {
+  buildScriptsDisabledSrcDoc,
+  withScriptsDisabledIframe,
+} from "../../setup/layout/scripts-disabled"
 import { gridRenderLimits } from "../../../scripts/quality/limits"
 import { runAxe } from "../../setup/axe"
 import {
@@ -85,34 +88,19 @@ function buildScriptsDisabledMarkSrcDoc(): string {
     </div>,
   )
 
-  const css = [
-    serializeManifestCssTree(patternsManifest.css as Record<string, unknown>),
-    serializeManifestCssTree(
-      cornerMarksManifest.css as Record<string, unknown>,
-    ),
-    serializeManifestCssTree(gridManifest.css as Record<string, unknown>),
-  ].join("\n")
-
-  return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8" />
-<style>
+  return buildScriptsDisabledSrcDoc({
+    manifests: [patternsManifest, cornerMarksManifest, gridManifest],
+    scriptSentinel: "__MARK_SCRIPT_RAN",
+    baseCss: `
   :root {
     --background: rgb(255, 255, 255);
     --foreground: rgb(20, 20, 20);
     --border: rgb(200, 200, 200);
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--background); color: var(--foreground); font: 12px/1.2 sans-serif; }
-  ${css}
-</style>
-</head>
-<body>
-  <script>window.__MARK_SCRIPT_RAN = true;</script>
-  ${markup}
-</body>
-</html>`
+  body { margin: 0; background: var(--background); color: var(--foreground); font: 12px/1.2 sans-serif; }`,
+    markup,
+  })
 }
 
 describe("GridMark browser runtime", () => {
@@ -1194,39 +1182,31 @@ describe("GridMark browser runtime", () => {
     expect(widthOf("tie-dot")).toBeGreaterThan(0)
 
     // Scripts-disabled iframe verifies initial CSS paint without any client JS
-    const iframe = document.createElement("iframe")
-    iframe.setAttribute("sandbox", "allow-same-origin")
-    iframe.style.width = "480px"
-    iframe.style.height = "360px"
-    document.body.appendChild(iframe)
-    try {
-      await new Promise<void>((resolve) => {
-        iframe.addEventListener("load", () => resolve(), { once: true })
-        iframe.srcdoc = buildScriptsDisabledMarkSrcDoc()
-      })
-      const doc = iframe.contentDocument!
-      const win = iframe.contentWindow as Window & {
-        __MARK_SCRIPT_RAN?: boolean
-      }
-      expect(win.__MARK_SCRIPT_RAN).toBeUndefined()
-      expect(
-        doc.getElementById("ssr-dot")!.getBoundingClientRect().width,
-      ).toBeGreaterThan(0)
-      expect(
-        doc.getElementById("ssr-cross")!.getBoundingClientRect().width,
-      ).toBe(0)
-      expect(
-        doc.getElementById("ssr-custom")!.getBoundingClientRect().width,
-      ).toBeGreaterThan(0)
-      expect(
-        doc.getElementById("ssr-col-2")!.getBoundingClientRect().width,
-      ).toBeGreaterThan(0)
-      expect(
-        doc.getElementById("ssr-col-missing")!.getBoundingClientRect().width,
-      ).toBe(0)
-    } finally {
-      iframe.remove()
-    }
+    await withScriptsDisabledIframe(
+      {
+        srcDoc: buildScriptsDisabledMarkSrcDoc(),
+        width: 480,
+        height: 360,
+      },
+      ({ doc, win }) => {
+        expect(win.__MARK_SCRIPT_RAN).toBeUndefined()
+        expect(
+          doc.getElementById("ssr-dot")!.getBoundingClientRect().width,
+        ).toBeGreaterThan(0)
+        expect(
+          doc.getElementById("ssr-cross")!.getBoundingClientRect().width,
+        ).toBe(0)
+        expect(
+          doc.getElementById("ssr-custom")!.getBoundingClientRect().width,
+        ).toBeGreaterThan(0)
+        expect(
+          doc.getElementById("ssr-col-2")!.getBoundingClientRect().width,
+        ).toBeGreaterThan(0)
+        expect(
+          doc.getElementById("ssr-col-missing")!.getBoundingClientRect().width,
+        ).toBe(0)
+      },
+    )
   })
 
   it.each([
