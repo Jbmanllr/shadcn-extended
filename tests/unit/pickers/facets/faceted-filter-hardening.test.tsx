@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import {
   Profiler,
+  StrictMode,
   act,
   memo,
   useLayoutEffect,
@@ -13,6 +14,7 @@ import { afterEach, assert, describe, expect, it, vi } from "vitest"
 
 import {
   FacetedFilter,
+  FacetedFilterClear,
   FacetedFilterContent,
   FacetedFilterDescription,
   FacetedFilterHeader,
@@ -21,6 +23,7 @@ import {
   FacetedFilterItem,
   FacetedFilterList,
   FacetedFilterLoadMore,
+  FacetedFilterReset,
   FacetedFilterSelectAll,
   FacetedFilterTitle,
   FacetedFilterTrigger,
@@ -603,6 +606,114 @@ describe("FacetedFilter core & trigger hardening (Slice 4A)", () => {
     expect(settledItemA?.getAttribute("aria-disabled")).toBeNull()
     expect(settledItemA?.getAttribute("data-selection-locked")).toBeNull()
     await modeRoot.unmount()
+  })
+
+  it("keeps selector consumers and context readers consistent on Render 1 under StrictMode with memoized children", async () => {
+    interface SelectorObs {
+      readonly values: readonly string[]
+      readonly triggerActive: boolean
+      readonly hasTriggerClear: boolean
+      readonly clearDisabled: boolean
+      readonly resetDisabled: boolean
+      readonly itemBLock: string | null
+    }
+    const observations: SelectorObs[] = []
+    const root = createTestRoot()
+
+    function LayoutObserver() {
+      const { state } = useFacetedFilter()
+      useLayoutEffect(() => {
+        const trigger = root.container.querySelector(
+          '[data-faceted-filter-part="trigger"]',
+        )
+        const triggerClear = root.container.querySelector(
+          '[data-slot="faceted-filter-trigger-clear"]',
+        )
+        const clearBtn = document.querySelector<HTMLButtonElement>(
+          '[data-slot="faceted-filter-clear"]',
+        )
+        const resetBtn = document.querySelector<HTMLButtonElement>(
+          '[data-slot="faceted-filter-reset"]',
+        )
+        const itemB = document.querySelector(
+          '[role="option"][data-label="Beta"]',
+        )
+        observations.push({
+          values: state.values,
+          triggerActive: trigger?.hasAttribute("data-active") ?? false,
+          hasTriggerClear: triggerClear !== null,
+          clearDisabled: clearBtn?.disabled ?? true,
+          resetDisabled: resetBtn?.disabled ?? true,
+          itemBLock: itemB?.getAttribute("data-selection-locked") ?? null,
+        })
+      })
+      return null
+    }
+
+    // Static element tree ensures memoized/unchanged children only update from
+    // context or store subscriptions — catching any Render-1 selector lag.
+    const staticChildren = (
+      <>
+        <FacetedFilterTriggerGroup>
+          <FacetedFilterTrigger />
+          <FacetedFilterTriggerClear />
+        </FacetedFilterTriggerGroup>
+        <FacetedFilterContent>
+          <LayoutObserver />
+          <FacetedFilterList>
+            <FacetedFilterItem value="a">Alpha</FacetedFilterItem>
+            <FacetedFilterItem value="b">Beta</FacetedFilterItem>
+          </FacetedFilterList>
+          <FacetedFilterClear />
+          <FacetedFilterReset />
+        </FacetedFilterContent>
+      </>
+    )
+
+    function StrictHarness({ value }: { readonly value: readonly string[] }) {
+      return (
+        <StrictMode>
+          <FacetedFilter
+            title="Status"
+            items={ITEMS}
+            value={value}
+            resetValue={["d"]}
+            maxSelection={1}
+            open
+            onValueChange={() => {}}
+          >
+            {staticChildren}
+          </FacetedFilter>
+        </StrictMode>
+      )
+    }
+
+    await root.render(<StrictHarness value={[]} />)
+    observations.length = 0
+    await root.render(<StrictHarness value={["a"]} />)
+
+    expect(observations.length).toBeGreaterThanOrEqual(1)
+    for (const obs of observations) {
+      expect(obs.values).toEqual(["a"])
+      expect(obs.triggerActive).toBe(true)
+      expect(obs.hasTriggerClear).toBe(true)
+      expect(obs.clearDisabled).toBe(false)
+      expect(obs.resetDisabled).toBe(false)
+      expect(obs.itemBLock).toBe("max")
+    }
+
+    observations.length = 0
+    await root.render(<StrictHarness value={[]} />)
+
+    expect(observations.length).toBeGreaterThanOrEqual(1)
+    for (const obs of observations) {
+      expect(obs.values).toEqual([])
+      expect(obs.triggerActive).toBe(false)
+      expect(obs.hasTriggerClear).toBe(false)
+      expect(obs.clearDisabled).toBe(true)
+      expect(obs.resetDisabled).toBe(false)
+      expect(obs.itemBLock).toBeNull()
+    }
   })
 
   it("preserves Trigger and unaffected Item re-render isolation when toggling selection", async () => {
