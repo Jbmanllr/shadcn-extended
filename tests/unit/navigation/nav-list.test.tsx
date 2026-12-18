@@ -422,7 +422,7 @@ describe("NavList unit contracts", () => {
       const overlay = useMemo(
         () => ({
           open: true,
-          swapPhase: "idle" as const,
+          session: { phase: "live" as const },
           close,
           content: { ref: () => {} },
           hoverCardContent: { ref: () => {} },
