@@ -37,47 +37,22 @@ import {
   type StudioPairPlan,
 } from "./adaptive-builder-model"
 import { STUDIO_TIMES } from "./adaptive-builder-temporal"
+import {
+  SELECTABLE_DOCS,
+  STUDIO_BREADCRUMB_ITEMS,
+  type SelectableDoc,
+  type StudioBreadcrumbSegment,
+} from "./definitions/payload-specs"
+
+export {
+  SELECTABLE_DOCS,
+  STUDIO_BREADCRUMB_ITEMS,
+  type SelectableDoc,
+  type StudioBreadcrumbSegment,
+}
 
 export const FRAMEWORK_SELECT_ITEMS: Readonly<Record<string, string>> =
   Object.freeze(Object.fromEntries(FRAMEWORK_OPTIONS.map((o) => [o, o])))
-
-export interface SelectableDoc {
-  readonly id: string
-  readonly name: string
-  readonly owner: string
-}
-
-export const SELECTABLE_DOCS: readonly SelectableDoc[] = [
-  { id: "doc-1", name: "Q4 Launch Plan", owner: "Ada" },
-  { id: "doc-2", name: "Design Tokens Spec", owner: "Grace" },
-  { id: "doc-3", name: "Accessibility Audit", owner: "Linus" },
-] as const
-
-export interface StudioBreadcrumbSegment {
-  readonly id: string
-  readonly label: string
-  readonly href: string
-}
-
-export const STUDIO_BREADCRUMB_ITEMS: readonly StudioBreadcrumbSegment[] = [
-  { id: "home", label: "Home", href: "/" },
-  { id: "workspace", label: "Workspace", href: "/workspace" },
-  {
-    id: "design-system",
-    label: "Design System",
-    href: "/workspace/design-system",
-  },
-  {
-    id: "components",
-    label: "Components",
-    href: "/workspace/design-system/components",
-  },
-  {
-    id: "breadcrumb",
-    label: "Breadcrumb",
-    href: "/workspace/design-system/components/breadcrumb",
-  },
-] as const
 
 export const INITIAL_STUDIO_DATE = new Date(STUDIO_SEEDS.calendar)
 export const INITIAL_STUDIO_DATE_RANGE: DateRange = {

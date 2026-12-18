@@ -1,5 +1,6 @@
 import { Time } from "@internationalized/date"
 import { BUILDER_CONTENT_BY_ID } from "./adaptive-builder-catalog"
+import { TEMPORAL_FIELD_SPECS } from "./definitions/payload-specs"
 
 export type TemporalContentId =
   | "date-picker"
@@ -75,7 +76,10 @@ export const TEMPORAL_SPECS = {
     "Pick a date",
     "w-48",
     "Field Calendar",
-    ['    <DatePickerField aria-label="Date" />', "    <DatePickerCalendar />"],
+    [
+      `    <DatePickerField aria-label="${TEMPORAL_FIELD_SPECS.dateFieldAriaLabel}" />`,
+      "    <DatePickerCalendar />",
+    ],
   ),
   "date-range-picker": pickerSpec(
     "date-range-picker",
@@ -84,8 +88,8 @@ export const TEMPORAL_SPECS = {
     "w-64",
     "Field Calendar",
     [
-      '    <DateRangePickerField bound="start" aria-label="Check-in" />',
-      '    <DateRangePickerField bound="end" aria-label="Check-out" />',
+      `    <DateRangePickerField bound="start" aria-label="${TEMPORAL_FIELD_SPECS.dateRangeStartAriaLabel}" />`,
+      `    <DateRangePickerField bound="end" aria-label="${TEMPORAL_FIELD_SPECS.dateRangeEndAriaLabel}" />`,
       "    <DateRangePickerCalendar />",
     ],
   ),
@@ -96,8 +100,8 @@ export const TEMPORAL_SPECS = {
     "w-44",
     "Field Slots",
     [
-      '    <TimePickerField aria-label="Meeting time" />',
-      '    <TimePickerSlots aria-label="Available times" className="grid-cols-3" />',
+      `    <TimePickerField aria-label="${TEMPORAL_FIELD_SPECS.timePickerFieldAriaLabel}" />`,
+      `    <TimePickerSlots aria-label="${TEMPORAL_FIELD_SPECS.timePickerSlotsAriaLabel}" className="${TEMPORAL_FIELD_SPECS.timePickerSlotsClassName}" />`,
     ],
   ),
   "time-range-picker": pickerSpec(
@@ -106,12 +110,12 @@ export const TEMPORAL_SPECS = {
     "Pick a time range",
     "w-56",
     "Field Slots",
-    [
-      '    <TimeRangePickerField bound="start" aria-label="Start time" />',
-      '    <TimeRangePickerSlots bound="start" aria-label="Start options" className="max-h-36 grid-cols-3" />',
-      '    <TimeRangePickerField bound="end" aria-label="End time" />',
-      '    <TimeRangePickerSlots bound="end" aria-label="End options" className="max-h-36 grid-cols-3" />',
-    ],
+    TEMPORAL_FIELD_SPECS.timeRangeBounds.flatMap(
+      ({ bound, fieldAriaLabel, slotsAriaLabel }) => [
+        `    <TimeRangePickerField bound="${bound}" aria-label="${fieldAriaLabel}" />`,
+        `    <TimeRangePickerSlots bound="${bound}" aria-label="${slotsAriaLabel}" className="${TEMPORAL_FIELD_SPECS.timeRangeSlotsClassName}" />`,
+      ],
+    ),
   ),
   "date-time-picker": pickerSpec(
     "date-time-picker",
@@ -121,9 +125,9 @@ export const TEMPORAL_SPECS = {
     "Calendar TimeField TimeSlots Occurrence",
     [
       "    <DateTimePickerCalendar />",
-      '    <DateTimePickerTimeField aria-label="Meeting time" />',
+      `    <DateTimePickerTimeField aria-label="${TEMPORAL_FIELD_SPECS.dateTimeFieldAriaLabel}" />`,
       "    <DateTimePickerOccurrence />",
-      '    <DateTimePickerTimeSlots aria-label="Available times" />',
+      `    <DateTimePickerTimeSlots aria-label="${TEMPORAL_FIELD_SPECS.dateTimeSlotsAriaLabel}" />`,
     ],
   ),
 } satisfies Record<TemporalContentId, ReturnType<typeof pickerSpec>>

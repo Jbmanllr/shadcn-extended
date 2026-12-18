@@ -94,6 +94,10 @@ import {
   type StudioSessionQueries,
   type StudioStagedControllers,
 } from "./adaptive-builder-session"
+import {
+  BULK_ACTIONS_SPEC,
+  TEMPORAL_FIELD_SPECS,
+} from "./definitions/payload-specs"
 import { documentItems } from "./menus-nav/adaptive-builder-menu-items"
 import { navigationItems } from "./menus-nav/adaptive-builder-nav-items"
 
@@ -507,18 +511,18 @@ export function StudioReadoutFrame({
 export function StudioTimeRangeFields() {
   return (
     <>
-      <TimeRangePickerField bound="start" aria-label="Start time" />
-      <TimeRangePickerSlots
-        bound="start"
-        aria-label="Start options"
-        className="max-h-36 grid-cols-3"
-      />
-      <TimeRangePickerField bound="end" aria-label="End time" />
-      <TimeRangePickerSlots
-        bound="end"
-        aria-label="End options"
-        className="max-h-36 grid-cols-3"
-      />
+      {TEMPORAL_FIELD_SPECS.timeRangeBounds.map(
+        ({ bound, fieldAriaLabel, slotsAriaLabel }) => (
+          <Fragment key={bound}>
+            <TimeRangePickerField bound={bound} aria-label={fieldAriaLabel} />
+            <TimeRangePickerSlots
+              bound={bound}
+              aria-label={slotsAriaLabel}
+              className="max-h-36 grid-cols-3"
+            />
+          </Fragment>
+        ),
+      )}
     </>
   )
 }
@@ -563,7 +567,9 @@ export function StudioSelectableRows({
             }))
           }
         >
-          {allSelected ? "Clear all" : "Select all"}
+          {allSelected
+            ? BULK_ACTIONS_SPEC.clearAllLabel
+            : BULK_ACTIONS_SPEC.selectAllLabel}
         </Button>
         <Badge variant="outline">
           {selectedDocIds.length} selected · Last: {lastBulkAction}

@@ -875,36 +875,28 @@ function StudioCopyButton({
   readonly value: string
   readonly primary?: boolean
 }) {
-  const { copy, copiedValue } = useCopyFeedback()
-  const [failedValue, setFailedValue] = useState<string | null>(null)
-  const [announcement, setAnnouncement] = useState(0)
+  const { copy, copiedValue, failedValue, attempt } = useCopyFeedback()
   const failed = failedValue === value
-  const copied = !failed && copiedValue === value
+  const copied = copiedValue === value
   const Icon = copied ? CheckIcon : CopyIcon
   return (
     <>
       <Button
         size="sm"
         variant={target === "command" ? "outline" : "default"}
-        onClick={async () => {
-          const success = await copy(value)
-          setFailedValue(success ? null : value)
-          // A new outcome already inserts a message. Refresh only repeats.
-          if (success ? copied : failed)
-            setAnnouncement((previous) => previous + 1)
+        onClick={() => {
+          void copy(value)
         }}
       >
         {primary && <Icon aria-hidden="true" data-icon="inline-start" />}
         {copied ? `Copied ${target}` : `Copy ${target}`}
       </Button>
       <span role="status" className="sr-only">
-        {copied && (
-          <span key={announcement}>Copied {target} to clipboard.</span>
-        )}
+        {copied && <span key={attempt}>Copied {target} to clipboard.</span>}
       </span>
       {failed && (
         <p role="alert" className="basis-full text-sm text-destructive">
-          <span key={announcement}>
+          <span key={attempt}>
             Couldn’t copy the {target}.{" "}
             {primary
               ? "Open View code to select the text and copy it manually."

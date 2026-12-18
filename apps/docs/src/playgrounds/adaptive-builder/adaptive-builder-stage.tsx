@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo, useState, type ReactNode } from "react"
-import { ArchiveIcon, ShieldAlertIcon, Trash2Icon, XIcon } from "lucide-react"
+import { ArchiveIcon, ShieldAlertIcon, Trash2Icon } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { BreadcrumbEllipsis } from "@/components/ui/breadcrumb"
@@ -14,7 +14,6 @@ import {
 import {
   Dialog,
   DialogClose,
-  DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
@@ -24,9 +23,7 @@ import {
 import {
   Drawer,
   DrawerClose,
-  DrawerContent,
   DrawerDescription,
-  DrawerFooter,
   DrawerHeader,
   DrawerTitle,
   DrawerTrigger,
@@ -77,10 +74,6 @@ import {
   ActionBarSeparator,
 } from "@/components/ui/shadcn-extended/action-bar"
 import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
-import {
-  DrawerKeyboardShell,
-  DrawerKeyboardShellBody,
-} from "@/components/ui/shadcn-extended/drawer-keyboard-shell"
 import { MenuItem, MenuList } from "@/components/ui/shadcn-extended/menu-list"
 import { NavList } from "@/components/ui/shadcn-extended/nav-list"
 import { ResponsiveProvider } from "@/components/ui/shadcn-extended/responsive-provider"
@@ -93,9 +86,7 @@ import {
 import {
   Sheet,
   SheetClose,
-  SheetContent,
   SheetDescription,
-  SheetFooter,
   SheetHeader,
   SheetTitle,
   SheetTrigger,
@@ -148,6 +139,25 @@ import {
   StudioAlertSurface,
 } from "./adaptive-builder-stage-surfaces"
 import { STUDIO_TIMES } from "./adaptive-builder-temporal"
+import {
+  FRAMEWORK_PICKER_SPEC,
+  PROJECT_FORM_SPEC,
+  TEMPORAL_FIELD_SPECS,
+} from "./definitions/payload-specs"
+import {
+  StudioDialogShellContent,
+  StudioDrawerCornerClose,
+  StudioDrawerKeyboardShellContent,
+  StudioDrawerShellContent,
+  StudioDrawerShellFooter,
+  StudioDrawerShellKeyboardBody,
+  StudioSheetShellContent,
+  StudioSheetShellFooter,
+} from "./definitions/surface-shell-parts"
+import {
+  getOverlayScrollBodyClassName,
+  SURFACE_SHELL,
+} from "./definitions/surface-shells"
 import { OverflowStage } from "./menus-nav/overflow/stage"
 
 interface OverlayShellOverrides {
@@ -278,7 +288,7 @@ function renderOverlayShell(
               type="submit"
               form={session.projectFormId}
             >
-              Save changes
+              {PROJECT_FORM_SPEC.saveLabel}
             </Button>
           </>
         )
@@ -364,42 +374,25 @@ function renderOverlayShell(
       const inner = (
         <>
           {container.showCloseButton === true ? (
-            <DrawerClose
-              render={
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  className="absolute top-3 end-3"
-                />
-              }
-            >
-              <XIcon aria-hidden="true" />
-              <span className="sr-only">Close</span>
-            </DrawerClose>
+            <StudioDrawerCornerClose />
           ) : null}
           <DrawerHeader>
             <DrawerTitle>{headerCopy.title}</DrawerTitle>
             <DrawerDescription>{headerCopy.description}</DrawerDescription>
           </DrawerHeader>
           {isKb ? (
-            <DrawerKeyboardShellBody className="flex flex-col scroll-py-4">
+            <StudioDrawerShellKeyboardBody>
               {body}
-            </DrawerKeyboardShellBody>
+            </StudioDrawerShellKeyboardBody>
           ) : (
-            <div className="flex min-h-0 flex-col scroll-py-4 overflow-y-auto overscroll-contain px-4 pt-2 pb-4">
+            <div className={getOverlayScrollBodyClassName("drawer")}>
               {body}
             </div>
           )}
           {footerNodes !== null ? (
-            <DrawerFooter
-              className={
-                content.id === "form"
-                  ? "shrink-0 *:min-h-11 [@media(max-height:24rem)]:flex-row [@media(max-height:24rem)]:flex-wrap [@media(max-height:24rem)]:*:flex-auto"
-                  : "*:min-h-11"
-              }
-            >
+            <StudioDrawerShellFooter isForm={content.id === "form"}>
               {footerNodes}
-            </DrawerFooter>
+            </StudioDrawerShellFooter>
           ) : null}
         </>
       )
@@ -415,20 +408,13 @@ function renderOverlayShell(
             </DrawerTrigger>
           )}
           {isKb ? (
-            <DrawerKeyboardShell
-              {...contentProps}
-              edge={edge}
-              className="data-[swipe-axis=y]:max-h-[calc(100dvh-1rem)]"
-            >
+            <StudioDrawerKeyboardShellContent {...contentProps} edge={edge}>
               {inner}
-            </DrawerKeyboardShell>
+            </StudioDrawerKeyboardShellContent>
           ) : (
-            <DrawerContent
-              {...contentProps}
-              className="data-[swipe-axis=y]:max-h-[calc(100dvh-1rem)]"
-            >
+            <StudioDrawerShellContent {...contentProps}>
               {inner}
-            </DrawerContent>
+            </StudioDrawerShellContent>
           )}
         </Drawer>,
       )
@@ -451,25 +437,20 @@ function renderOverlayShell(
               {makeTriggerLabel(`${side} Sheet`)}
             </SheetTrigger>
           )}
-          <SheetContent
+          <StudioSheetShellContent
             {...contentProps}
             side={side}
-            className="max-h-dvh"
             showCloseButton={container.showCloseButton}
           >
             <SheetHeader>
               <SheetTitle>{headerCopy.title}</SheetTitle>
               <SheetDescription>{headerCopy.description}</SheetDescription>
             </SheetHeader>
-            <div className="flex min-h-0 flex-col scroll-py-4 overflow-y-auto overscroll-contain px-4 py-1">
-              {body}
-            </div>
+            <div className={getOverlayScrollBodyClassName("sheet")}>{body}</div>
             {footerNodes !== null ? (
-              <SheetFooter className="shrink-0 *:min-h-11">
-                {footerNodes}
-              </SheetFooter>
+              <StudioSheetShellFooter>{footerNodes}</StudioSheetShellFooter>
             ) : null}
-          </SheetContent>
+          </StudioSheetShellContent>
         </Sheet>,
       )
     }
@@ -490,22 +471,21 @@ function renderOverlayShell(
               {makeTriggerLabel("Dialog")}
             </DialogTrigger>
           )}
-          <DialogContent
+          <StudioDialogShellContent
             {...contentProps}
-            className="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto]"
             showCloseButton={container.showCloseButton}
           >
             <DialogHeader>
               <DialogTitle>{headerCopy.title}</DialogTitle>
               <DialogDescription>{headerCopy.description}</DialogDescription>
             </DialogHeader>
-            <div className="-m-1 flex min-h-0 min-w-0 flex-col scroll-py-4 overflow-y-auto overscroll-contain p-1">
+            <div className={getOverlayScrollBodyClassName("dialog")}>
               {body}
             </div>
             {footerNodes !== null ? (
               <DialogFooter>{footerNodes}</DialogFooter>
             ) : null}
-          </DialogContent>
+          </StudioDialogShellContent>
         </Dialog>,
       )
     }
@@ -547,14 +527,17 @@ function renderOverlayShell(
               <PopoverDescription>{headerCopy.description}</PopoverDescription>
             </PopoverHeader>
             {isCalendar ? (
-              <div className="overflow-auto" data-adaptive-scroll="calendar">
+              <div
+                className={SURFACE_SHELL.popover.calendarBodyClassName}
+                data-adaptive-scroll={SURFACE_SHELL.popover.calendarScrollAttr}
+              >
                 {body}
               </div>
             ) : (
               body
             )}
             {footerNodes !== null ? (
-              <div className="mt-2 flex items-center justify-end gap-2 border-t border-border pt-3">
+              <div className={SURFACE_SHELL.popover.footerClassName}>
                 {footerNodes}
               </div>
             ) : null}
@@ -715,7 +698,11 @@ function renderTierPair(
   if (session.sharedRange) {
     if (containerId === "inline") return <StudioTimeRangePanel />
     return renderOverlayShell(plan, stagedActive, session, {
-      triggerChildren: <TimeRangePickerValue placeholder="Pick range" />,
+      triggerChildren: (
+        <TimeRangePickerValue
+          placeholder={TEMPORAL_FIELD_SPECS.timeRangeTriggerPlaceholder}
+        />
+      ),
       bodyOverride: <StudioTimeRangePanel />,
     })
   }
@@ -751,7 +738,7 @@ function renderTierPair(
             session,
             triggerRender: <Button variant="outline" />,
             triggerChildren: "Document actions (DropdownMenu)",
-            contentClassName: "w-56",
+            contentClassName: SURFACE_SHELL.menu.contentWidthClassName,
             menuItems: true,
             children: session.syncOverlay ? (
               session.menu.nativeItems
@@ -781,7 +768,9 @@ function renderTierPair(
         <StageBadgeFrame badge={menuStatusLabel(session.state)}>
           <Menubar>
             <MenubarMenu>
-              <MenubarTrigger>File</MenubarTrigger>
+              <MenubarTrigger>
+                {SURFACE_SHELL.menu.menubarPrimaryLabel}
+              </MenubarTrigger>
               <MenubarContent className="w-56">
                 <SharedMenuItems state={session.state} patch={session.patch} />
               </MenubarContent>
@@ -802,7 +791,10 @@ function renderTierPair(
       return (
         native && (
           <StageBadgeFrame badge={`Active route: ${session.state.activeRoute}`}>
-            <NavigationMenu {...native} aria-label="Workspace navigation">
+            <NavigationMenu
+              {...native}
+              aria-label={SURFACE_SHELL.menu.navigationAriaLabel}
+            >
               <NavigationMenuList>
                 {session.syncOverlay ? (
                   session.nav.nativeItems
@@ -941,7 +933,9 @@ function renderPersistentTriggerHostStage({
                 active: isMenubarActive,
               })}
             >
-              <MenubarTrigger>File</MenubarTrigger>
+              <MenubarTrigger>
+                {SURFACE_SHELL.menu.menubarPrimaryLabel}
+              </MenubarTrigger>
               <Adaptive
                 overlay={overlay}
                 {...buildMenuBranchProps(() => (
@@ -1017,7 +1011,7 @@ function renderPersistentTriggerHostStage({
           >
             <ContextMenuTrigger>
               <div className="flex h-28 w-64 items-center justify-center rounded-xl border border-dashed border-border bg-muted/30 px-3 text-center text-xs font-medium text-muted-foreground">
-                Right-click or long-press here
+                {SURFACE_SHELL.menu.contextTriggerPrompt}
               </div>
             </ContextMenuTrigger>
             <Adaptive overlay={overlay} {...nativeBranches} />
@@ -1059,7 +1053,7 @@ function renderPersistentTriggerHostStage({
               ))}
             </SelectGroup>
             {plan.stagedBinding === "hook" && stagedActive ? (
-              <div className="flex items-center justify-end gap-1.5 border-t border-border p-1.5">
+              <div className={SURFACE_SHELL.popover.stagedPopupFooterClassName}>
                 <StagedActionButtons
                   onCancel={cancelStaged}
                   onApply={applyStaged}
@@ -1105,8 +1099,13 @@ function renderPersistentTriggerHostStage({
             framework.onChange(next)
           }}
         >
-          <SelectTrigger aria-label="Target framework" className="w-full">
-            <SelectValue placeholder="Choose framework" />
+          <SelectTrigger
+            aria-label={FRAMEWORK_PICKER_SPEC.ariaLabel}
+            className="w-full"
+          >
+            <SelectValue
+              placeholder={FRAMEWORK_PICKER_SPEC.selectPlaceholder}
+            />
           </SelectTrigger>
           <Adaptive overlay={overlay} {...nativeBranches} />
         </Select>

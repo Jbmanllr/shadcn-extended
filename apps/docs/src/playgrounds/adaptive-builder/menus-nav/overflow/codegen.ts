@@ -1,5 +1,6 @@
 import navigationSource from "../../../../recipes/navigation/browse-overflow.tsx?raw"
 import breadcrumbSource from "../../../../recipes/navigation/browse-ancestors.tsx?raw"
+import { planInstallation } from "../../../../lib/catalog/installation"
 import { recipes } from "../../../../lib/catalog/recipes"
 import type { ResolvedStudioOverflow } from "../../adaptive-builder-model"
 
@@ -12,6 +13,31 @@ interface OverflowImportCollector {
   ): { readonly installCommand: string }
 }
 
+const OVERFLOW_DEFAULTS_RE = /^const defaults = [\s\S]*? as const$/gm
+
+function replaceOverflowDefaults(
+  source: string,
+  settings: string,
+  slug: string,
+): string {
+  const matches = [...source.matchAll(OVERFLOW_DEFAULTS_RE)]
+  if (matches.length !== 1) {
+    throw new Error(
+      `Expected exactly 1 editable \`const defaults = ... as const\` block in overflow recipe "${slug}", found ${matches.length}.`,
+    )
+  }
+  const match = matches[0]!
+  const index = match.index
+  if (index === undefined) {
+    throw new Error(
+      `Could not locate editable \`const defaults = ... as const\` block in overflow recipe "${slug}".`,
+    )
+  }
+  return (
+    source.slice(0, index) + settings + source.slice(index + match[0].length)
+  )
+}
+
 export function generateOverflowRecipe(
   overflow: ResolvedStudioOverflow,
   imports: OverflowImportCollector,
@@ -21,21 +47,31 @@ export function generateOverflowRecipe(
   const source = navigation ? navigationSource : breadcrumbSource
   if (adaptive) {
     const slug = navigation ? "browse-overflow" : "browse-ancestors"
-    const recipe = recipes.find((entry) => entry.slug === slug)!
-    for (const name of recipe.dependencies) imports.add("@/" + name)
+    const recipe = recipes.find((entry) => entry.slug === slug)
+    if (!recipe) {
+      throw new Error(`Missing overflow recipe metadata for "${slug}".`)
+    }
     const settings = `const defaults = ${JSON.stringify({ maxWidth, responsive }, null, 2)} as const`
+    const prepared = replaceOverflowDefaults(source, settings, slug)
     const code =
-      source
-        .replace(/const defaults = [\s\S]*? as const/, settings)
-        .replaceAll("export function ", "function ") +
+      prepared.replaceAll("export function ", "function ") +
       `\nexport function AdaptiveExample() {\n  return <${recipe.component} />\n}\n`
-    return { code, ...imports.installation(formatTarget, 1) }
+    const { installCommand } = planInstallation(
+      recipe.dependencies,
+      formatTarget,
+    )
+    return { code, installCommand }
   }
 
   // Keep the row and its destinations. Standalone sections use the native entries.
   const row = navigation ? "SiteMenu" : "ProjectTrail"
-  const declaration = source.split("export function " + row)[1]
-  if (!declaration) throw new Error("Missing overflow row " + row)
+  const parts = source.split("export function " + row)
+  if (parts.length !== 2 || !parts[1]) {
+    throw new Error(
+      `Expected exactly 1 standalone overflow row "${row}", found ${parts.length - 1}.`,
+    )
+  }
+  const declaration = parts[1]
   if (navigation) {
     imports.add("react", "useSyncExternalStore", "type ReactNode")
     imports.add(

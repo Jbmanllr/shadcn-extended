@@ -1,4 +1,3 @@
-import { surfaceClasses } from "../../../recipes/surface-classes"
 import calendarSource from "../../../recipes/examples/choose-date.tsx?raw"
 import {
   COMMAND_ITEMS,
@@ -17,6 +16,17 @@ import {
   type StudioPairPlan,
 } from "../adaptive-builder-model"
 import { STUDIO_TIMES } from "../adaptive-builder-temporal"
+import {
+  BULK_ACTIONS_SPEC,
+  COMMAND_PANEL_SPEC,
+  DRILLDOWN_SPEC,
+  FACETED_FILTER_SPEC,
+  PROJECT_FORM_SPEC,
+  SELECTABLE_DOCS,
+  STUDIO_BREADCRUMB_ITEMS,
+  TEMPORAL_FIELD_SPECS,
+} from "../definitions/payload-specs"
+import { SURFACE_SHELL } from "../definitions/surface-shells"
 import menuSource from "../menus-nav/adaptive-builder-menu-items.tsx?raw"
 import navigationSource from "../menus-nav/adaptive-builder-nav-items.tsx?raw"
 import { PREVIEW_CHAPTERS } from "../menus-nav/reading-chapters"
@@ -277,7 +287,7 @@ export function popupStagedFooter(
   if (!b.useHookStaging || b.stagedVar === null) return []
   ui(ctx, "button", "Button")
   const div = [
-    '<div className="flex justify-end gap-2 border-t p-2">',
+    `<div className="${SURFACE_SHELL.popover.stagedPopupFooterClassName}">`,
     ...indent(
       stagedButtons(b.stagedVar, ctx.syncOverlay, ' size="sm"', false),
       "  ",
@@ -288,12 +298,12 @@ export function popupStagedFooter(
 }
 
 export const FACET_INNER = [
-  '<FacetedFilterInput data-adaptive-focus="status-search" placeholder="Filter status..." />',
+  `<FacetedFilterInput data-adaptive-focus="${FACETED_FILTER_SPEC.searchFocusKey}" placeholder="${FACETED_FILTER_SPEC.searchPlaceholder}" />`,
   "<FacetedFilterSelectAll />",
   "<FacetedFilterList>",
   "  {(item) => <FacetedFilterItem key={item.value} value={item.value} count={item.count}>{item.label}</FacetedFilterItem>}",
   "</FacetedFilterList>",
-  "<FacetedFilterEmpty>No matching status.</FacetedFilterEmpty>",
+  `<FacetedFilterEmpty>${FACETED_FILTER_SPEC.emptyText}</FacetedFilterEmpty>`,
 ]
 
 export function facetSearch(sync: boolean) {
@@ -335,11 +345,9 @@ function searchState(
   }
 }
 
-const bulkRows = `  const SELECTABLE_DOCS = [
-    { id: "doc-1", name: "Q4 Launch Plan" },
-    { id: "doc-2", name: "Design Tokens Spec" },
-    { id: "doc-3", name: "Accessibility Audit" },
-  ] as const
+const bulkRows = `  const SELECTABLE_DOCS = ${JSON.stringify(
+  SELECTABLE_DOCS.map(({ id, name }) => ({ id, name })),
+)} as const
   const selectAllRef = useRef<HTMLButtonElement>(null)
   const [selectedIds, setSelectedIds] = useState<string[]>(["doc-1", "doc-2"])
   const selectedCount = selectedIds.length
@@ -354,7 +362,7 @@ const bulkRows = `  const SELECTABLE_DOCS = [
   const selectableRows = (
     <div className="space-y-2">
       <Button ref={selectAllRef} variant="outline" onClick={() => setSelectedIds(allSelected ? [] : SELECTABLE_DOCS.map(doc => doc.id))}>
-        {allSelected ? "Clear all" : "Select all"}
+        {allSelected ? ${JSON.stringify(BULK_ACTIONS_SPEC.clearAllLabel)} : ${JSON.stringify(BULK_ACTIONS_SPEC.selectAllLabel)}}
       </Button>
       <span role="status">{selectedCount} selected {lastAction}</span>
       <ul className="divide-y rounded-lg border">
@@ -376,8 +384,8 @@ function commandPalette(sync: boolean) {
   const commandPalette = (
     <>
       <CommandPanel${sync ? " value={commandQuery} onValueChange={setCommandQuery}" : ""} items={workspaceCommands} itemToStringValue={(item) => item.label}>
-        <CommandPanelInput data-adaptive-focus="command-search" aria-label="Search workspace commands" placeholder="Search workspace commands..." />
-        <CommandPanelList className="max-h-44">
+        <CommandPanelInput data-adaptive-focus="${COMMAND_PANEL_SPEC.inputFocusKey}" aria-label="${COMMAND_PANEL_SPEC.inputAriaLabel}" placeholder="${COMMAND_PANEL_SPEC.inputPlaceholder}" />
+        <CommandPanelList className="${COMMAND_PANEL_SPEC.listClassName}">
           <CommandPanelCollection>
             {(item: (typeof workspaceCommands)[number]) => (
               <CommandPanelItem key={item.value} value={item} onClick={() => setLastCommand(item.label)}>
@@ -386,7 +394,7 @@ function commandPalette(sync: boolean) {
             )}
           </CommandPanelCollection>
         </CommandPanelList>
-        <CommandPanelEmpty>No matching command.</CommandPanelEmpty>
+        <CommandPanelEmpty>${COMMAND_PANEL_SPEC.emptyText}</CommandPanelEmpty>
       </CommandPanel>
       {lastCommand && <p role="status">Last command · {lastCommand}</p>}
     </>
@@ -405,22 +413,24 @@ const drilldownStack = `  const [settings, setSettings] = useState({ push: true,
     <Drilldown controller={drilldown}>
       <DrilldownView id="root">
         {projectForm}
-        <DrilldownTrigger to="notifications">Notifications</DrilldownTrigger>
-        <DrilldownTrigger to="security">Security</DrilldownTrigger>
+${DRILLDOWN_SPEC.rootTriggers.map(({ to, label }) => `        <DrilldownTrigger to="${to}">${label}</DrilldownTrigger>`).join("\n")}
       </DrilldownView>
-      <DrilldownView id="notifications" title="Notifications" description="Configure alert channels." backLabel="Edit project">
-        {toggle("push", "Push alerts")}
-        <DrilldownTrigger to="quiet-hours">Quiet hours</DrilldownTrigger>
-      </DrilldownView>
-      <DrilldownView id="quiet-hours" title="Quiet hours" description="Silence non-urgent alerts overnight." backLabel="Notifications">
-        {toggle("quiet", "Mute after 22:00")}
-      </DrilldownView>
-      <DrilldownView id="security" title="Security" description="Workspace authentication policies." backLabel="Edit project">
-        <DrilldownTrigger to="two-factor">Two-factor authentication</DrilldownTrigger>
-      </DrilldownView>
-      <DrilldownView id="two-factor" title="Two-factor auth" description="Require TOTP codes for maintainers." backLabel="Security">
-        {toggle("twoFactor", "Enforce 2FA")}
-      </DrilldownView>
+${DRILLDOWN_SPEC.views
+  .map((view) => {
+    const inner: string[] = []
+    if (view.toggle) {
+      inner.push(
+        `        {toggle(${JSON.stringify(view.toggle.codegenKey)}, ${JSON.stringify(view.toggle.label)})}`,
+      )
+    }
+    if (view.trigger) {
+      inner.push(
+        `        <DrilldownTrigger to="${view.trigger.to}">${view.trigger.label}</DrilldownTrigger>`,
+      )
+    }
+    return `      <DrilldownView id="${view.id}" title="${view.title}" description="${view.description}" backLabel="${view.backLabel}">\n${inner.join("\n")}\n      </DrilldownView>`
+  })
+  .join("\n")}
     </Drilldown>
   )`
 
@@ -454,26 +464,29 @@ export function buildDeclarations(ctx: CodegenContext): string[] {
     ctx.imports.add("react", "useId", "useState")
     ui(ctx, "input", "Input")
     ui(ctx, "field", "Field FieldDescription FieldGroup FieldLabel")
+    const formFields = PROJECT_FORM_SPEC.fields
+      .map(({ suffix, label, name }) => {
+        const setter =
+          name === "projectName" ? "setProjectName" : "setProjectRole"
+        return `        <Field>
+          <FieldLabel htmlFor={formId + "${suffix}"}>${label}</FieldLabel>
+          <Input id={formId + "${suffix}"} name="${name}" value={${name}} onChange={(event) => ${setter}(event.target.value)} />
+        </Field>`
+      })
+      .join("\n")
     out.push(`  const formId = useId()
   const [projectName, setProjectName] = useState(${JSON.stringify(INITIAL_PROJECT.projectName)})
   const [projectRole, setProjectRole] = useState(${JSON.stringify(INITIAL_PROJECT.projectRole)})
   const [savedCount, setSavedCount] = useState(0)
   const projectForm = (
-    <form id={formId} data-adaptive-scroll="project" className="${surfaceClasses.projectForm}" onSubmit={(event) => {
+    <form id={formId} data-adaptive-scroll="${PROJECT_FORM_SPEC.scrollAttr}" className="${PROJECT_FORM_SPEC.className}" onSubmit={(event) => {
       event.preventDefault()
       setSavedCount(count => count + 1)
     }}>
       <FieldGroup>
-        <Field>
-          <FieldLabel htmlFor={formId + "-name"}>Project name</FieldLabel>
-          <Input id={formId + "-name"} name="projectName" value={projectName} onChange={(event) => setProjectName(event.target.value)} />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor={formId + "-role"}>Owner role</FieldLabel>
-          <Input id={formId + "-role"} name="projectRole" value={projectRole} onChange={(event) => setProjectRole(event.target.value)} />
-        </Field>
+${formFields}
         <FieldDescription role="status">
-          {savedCount > 0 ? "Saved (" + savedCount + ")" : "Press Enter to save changes."}
+          {savedCount > 0 ? "Saved (" + savedCount + ")" : ${JSON.stringify(PROJECT_FORM_SPEC.idleHint)}}
         </FieldDescription>
       </FieldGroup>
     </form>
@@ -670,13 +683,7 @@ ${SECONDARY_MENUS.map(({ id, items }) => `  const ${id}Items = commands([${items
     const fields = withOverlay
       ? "{ head, collapsed, tail, isCollapsed }"
       : "{ head, tail, isCollapsed }"
-    out.push(`  const BREADCRUMB_ITEMS = [
-    { id: "home", label: "Home", href: "/" },
-    { id: "workspace", label: "Workspace", href: "/workspace" },
-    { id: "design-system", label: "Design System", href: "/workspace/design-system" },
-    { id: "components", label: "Components", href: "/workspace/design-system/components" },
-    { id: "breadcrumb", label: "Breadcrumb", href: "/workspace/design-system/components/breadcrumb" },
-  ] as const
+    out.push(`  const BREADCRUMB_ITEMS = ${JSON.stringify(STUDIO_BREADCRUMB_ITEMS)} as const
   const [activeCrumb, setActiveCrumb] = useState("breadcrumb")
   const ${fields} = useBreadcrumbCollapse(BREADCRUMB_ITEMS, ${ctx.breadcrumbCollapseRule})`)
     if (withOverlay) {
@@ -720,13 +727,16 @@ ${SECONDARY_MENUS.map(({ id, items }) => `  const ${id}Items = commands([${items
   }
 
   if (has("range-panel")) {
+    const rangeFields = TEMPORAL_FIELD_SPECS.timeRangeBounds
+      .flatMap(({ bound, fieldAriaLabel, slotsAriaLabel }) => [
+        `      <TimeRangePickerField bound="${bound}" aria-label="${fieldAriaLabel}" />`,
+        `      <TimeRangePickerSlots bound="${bound}" aria-label="${slotsAriaLabel}" className="${TEMPORAL_FIELD_SPECS.timeRangeSlotsClassName}" />`,
+      ])
+      .join("\n")
     out.push(`  const rangeActions = <><TimeRangePickerCancel /><TimeRangePickerApply /></>
   const rangePanel = (
     <TimeRangePickerPanel>
-      <TimeRangePickerField bound="start" aria-label="Start time" />
-      <TimeRangePickerSlots bound="start" aria-label="Start options" className="max-h-36 grid-cols-3" />
-      <TimeRangePickerField bound="end" aria-label="End time" />
-      <TimeRangePickerSlots bound="end" aria-label="End options" className="max-h-36 grid-cols-3" />
+${rangeFields}
     </TimeRangePickerPanel>
   )`)
   }
