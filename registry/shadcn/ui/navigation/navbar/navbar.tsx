@@ -86,15 +86,14 @@ export {
 
 export {
   createNavbarHandle,
+  type BarFocusOnOpen,
   type BarOpenInteractionModality,
   type NavbarCloseOptions,
   type NavbarHandle,
   type NavbarHandleSnapshot,
   type NavbarOpenChangeEventDetails,
   type NavbarOpenChangeReason,
-} from "@/lib/navbar-handle"
-
-export type { BarFocusOnOpen } from "@/hooks/use-bar-runtime"
+} from "@/hooks/use-bar-disclosure"
 
 export type { CommandShortcutOptions } from "@/lib/keyboard-shortcut-store"
 

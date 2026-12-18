@@ -2,10 +2,7 @@
 
 import { useEffect, useEffectEvent } from "react"
 
-import {
-  isEditableEventTarget as isDomEditableEventTarget,
-  isEditableKeyboardEvent as isDomEditableKeyboardEvent,
-} from "@/lib/dom-utils"
+import { isEditableKeyboardEvent, isImeComposingEvent } from "@/lib/dom-utils"
 import { NOOP } from "@/lib/runtime-primitives"
 
 export type IgnoreEditablePolicy = "contenteditable" | "all" | "none"
@@ -297,34 +294,8 @@ function getKeyboardEventCandidates(event: KeyboardEvent): readonly string[] {
   return candidates
 }
 
-const SHORTCUT_EDITABLE_ARIA_ROLES: ReadonlySet<string> = new Set([
-  "textbox",
-  "combobox",
-  "searchbox",
-])
-
-/**
- * Returns whether `target` (or an ancestor) is an editable element under
- * `policy`:
- * - `"none"`: always `false`.
- * - `"contenteditable"`: `true` inside an active `contenteditable` host.
- * - `"all"` (default): `true` for `contenteditable`, native `<input>` /
- *   `<textarea>` / `<select>`, and ARIA `textbox` / `combobox` / `searchbox`
- *   widgets (or descendants inside them).
- */
-export function isEditableEventTarget(
-  target: EventTarget | null,
-  policy: IgnoreEditablePolicy = "all",
-): boolean {
-  return isDomEditableEventTarget(target, {
-    policy,
-    ariaRoles: SHORTCUT_EDITABLE_ARIA_ROLES,
-  })
-}
-
 function dispatchKeyDown(store: ClientShortcutStore, event: KeyboardEvent) {
-  // WebKit/Safari reports IME composition via keyCode 229 even when isComposing is false.
-  if (event.isComposing || event.keyCode === 229 || event.defaultPrevented) {
+  if (isImeComposingEvent(event) || event.defaultPrevented) {
     return
   }
 
@@ -367,12 +338,7 @@ function dispatchKeyDown(store: ClientShortcutStore, event: KeyboardEvent) {
     if (event.repeat && !entry.allowRepeat) {
       continue
     }
-    if (
-      isDomEditableKeyboardEvent(event, {
-        policy: entry.ignoreEditable,
-        ariaRoles: SHORTCUT_EDITABLE_ARIA_ROLES,
-      })
-    ) {
+    if (isEditableKeyboardEvent(event, { policy: entry.ignoreEditable })) {
       continue
     }
     if (entry.preventDefault) {

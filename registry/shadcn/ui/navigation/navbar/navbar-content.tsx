@@ -36,8 +36,8 @@ import {
   type BarRailMode,
   type BarShadow,
 } from "@/lib/bar-axis-engine"
-import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
 import type { EdgeDirection } from "@/lib/responsive-config"
+import { useBarContentCompletion } from "@/hooks/use-bar-disclosure"
 import { useBarHidingLifecycle } from "@/hooks/use-bar-hiding"
 
 type NavbarTokenStyle = CSSProperties & {
@@ -479,16 +479,12 @@ export function NavbarContent({
     actions.expand()
   }
 
-  const { registerContentMount, notifyContentHidingSettled } = runtime
-
-  useIsomorphicLayoutEffect(() => {
-    return registerContentMount()
-  }, [registerContentMount])
+  const onHidingSettled = useBarContentCompletion(runtime.openCompletion)
 
   const hiding = useBarHidingLifecycle({
     hidden: scroll.hidden,
     elementRef: contentRef,
-    onTransitionComplete: notifyContentHidingSettled,
+    onTransitionComplete: onHidingSettled,
   })
 
   const state = getNavbarContentState(layout, scroll)
