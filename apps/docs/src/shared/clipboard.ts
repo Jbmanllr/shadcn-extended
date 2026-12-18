@@ -35,23 +35,21 @@ function copyViaSelection(text: string): boolean {
   }
 }
 
-type CopyOutcome =
-  | { readonly status: "idle"; readonly attempt: number }
-  | {
-      readonly status: "copied"
-      readonly value: string
-      readonly attempt: number
-    }
-  | {
-      readonly status: "failed"
-      readonly value: string
-      readonly attempt: number
-    }
-
-const INITIAL_COPY_OUTCOME: CopyOutcome = Object.freeze({
-  status: "idle",
-  attempt: 0,
-})
+function settleCopyOutcome(
+  prevAttempt: number,
+  didCopy: boolean,
+  value: string,
+): {
+  readonly status: "copied" | "failed"
+  readonly value: string
+  readonly attempt: number
+} {
+  return {
+    status: didCopy ? "copied" : "failed",
+    value,
+    attempt: prevAttempt + 1,
+  }
+}
 
 export interface UseCopyFeedbackResult {
   readonly copied: boolean
@@ -62,7 +60,14 @@ export interface UseCopyFeedbackResult {
 }
 
 export function useCopyFeedback(timeoutMs = 1800): UseCopyFeedbackResult {
-  const [outcome, setOutcome] = useState<CopyOutcome>(INITIAL_COPY_OUTCOME)
+  const [outcome, setOutcome] = useState<
+    | { readonly status: "idle"; readonly attempt: number }
+    | {
+        readonly status: "copied" | "failed"
+        readonly value: string
+        readonly attempt: number
+      }
+  >({ status: "idle", attempt: 0 })
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const latestRequestIdRef = useRef(0)
   const mountedRef = useRef(true)
@@ -93,20 +98,14 @@ export function useCopyFeedback(timeoutMs = 1800): UseCopyFeedbackResult {
 
       clearExpiryTimer()
 
+      setOutcome((prev) =>
+        settleCopyOutcome(prev.attempt, didCopy, feedbackValue),
+      )
+
       if (!didCopy) {
-        setOutcome((prev) => ({
-          status: "failed",
-          value: feedbackValue,
-          attempt: prev.attempt + 1,
-        }))
         return false
       }
 
-      setOutcome((prev) => ({
-        status: "copied",
-        value: feedbackValue,
-        attempt: prev.attempt + 1,
-      }))
       timerRef.current = setTimeout(() => {
         timerRef.current = null
         if (mountedRef.current && latestRequestIdRef.current === requestId) {

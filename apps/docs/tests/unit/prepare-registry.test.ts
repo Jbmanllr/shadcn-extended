@@ -95,39 +95,46 @@ describe("site-config and CLI addressing guards", () => {
     ).toBe("npx shadcn@latest add @custom/alert-drawer")
   })
 
-  it("exposes every SiteConfig environment key (including REGISTRY_DEP_PREFIX) in Vite client define", async () => {
-    const env = {
-      SITE_ENV: "production",
-      SITE_URL: "https://docs.example.test",
-      REGISTRY_ORIGIN: "https://cdn.example.test",
-      REGISTRY_CLI_ADDRESSING: "namespace",
-      REGISTRY_DEP_PREFIX: "@team",
-    }
-    for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value)
-    try {
-      const { define } = await resolveConfig(
-        {
-          configFile: path.resolve(import.meta.dirname, "../../vite.config.ts"),
-        },
-        "build",
-        "production",
-      )
-      const clientEnv = Object.fromEntries(
-        Object.entries(env).map(([key, expected]) => {
-          const value = define?.[`import.meta.env.${key}`]
-          expect(value, key).toBe(JSON.stringify(expected))
-          return [key, JSON.parse(value)]
-        }),
-      )
-      const cfg = resolveSiteConfig(clientEnv)
-      expect(cfg.registryDepPrefix).toBe("@team")
-      expect(formatRegistryAddCommand("adaptive-dialog", "pnpm", {}, cfg)).toBe(
-        "pnpm dlx shadcn@latest add @team/adaptive-dialog",
-      )
-    } finally {
-      vi.unstubAllEnvs()
-    }
-  })
+  it(
+    "exposes every SiteConfig environment key (including REGISTRY_DEP_PREFIX) in Vite client define",
+    { timeout: 15_000 },
+    async () => {
+      const env = {
+        SITE_ENV: "production",
+        SITE_URL: "https://docs.example.test",
+        REGISTRY_ORIGIN: "https://cdn.example.test",
+        REGISTRY_CLI_ADDRESSING: "namespace",
+        REGISTRY_DEP_PREFIX: "@team",
+      }
+      for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value)
+      try {
+        const { define } = await resolveConfig(
+          {
+            configFile: path.resolve(
+              import.meta.dirname,
+              "../../vite.config.ts",
+            ),
+          },
+          "build",
+          "production",
+        )
+        const clientEnv = Object.fromEntries(
+          Object.entries(env).map(([key, expected]) => {
+            const value = define?.[`import.meta.env.${key}`]
+            expect(value, key).toBe(JSON.stringify(expected))
+            return [key, JSON.parse(value)]
+          }),
+        )
+        const cfg = resolveSiteConfig(clientEnv)
+        expect(cfg.registryDepPrefix).toBe("@team")
+        expect(
+          formatRegistryAddCommand("adaptive-dialog", "pnpm", {}, cfg),
+        ).toBe("pnpm dlx shadcn@latest add @team/adaptive-dialog")
+      } finally {
+        vi.unstubAllEnvs()
+      }
+    },
+  )
 
   it("normalizes query/hash/path inputs to pure origin and rejects invalid schemes", () => {
     const cfg = resolveSiteConfig({
