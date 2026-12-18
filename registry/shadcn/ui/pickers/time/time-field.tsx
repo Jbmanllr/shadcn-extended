@@ -15,11 +15,6 @@ import {
 
 const DAY_MS = 86_400_000
 
-export interface TimeInterval {
-  readonly startMs: number
-  readonly endMs: number
-}
-
 export interface TimeRules {
   minValue?: Time
   maxValue?: Time
@@ -29,51 +24,20 @@ export interface TimeRules {
   hourCycle?: 12 | 24
 }
 
-export interface TimeConstraint extends TimeRules {
-  readonly allowedIntervals?: readonly TimeInterval[]
-}
-
-export function timeToMs(time: Time): number {
-  return (
-    ((time.hour * 60 + time.minute) * 60 + time.second) * 1000 +
-    time.millisecond
-  )
-}
-
-function isTimeInIntervals(
-  time: Time,
-  intervals: readonly TimeInterval[],
-): boolean {
-  const ms = timeToMs(time)
-  for (const interval of intervals) {
-    if (ms >= interval.startMs && ms <= interval.endMs) return true
-  }
-  return false
-}
-
 /** Milliseconds forward on a 24-hour clock, including across midnight. */
-export function elapsedTime(start: Time, end: Time) {
+function elapsedTime(start: Time, end: Time) {
   const difference = end.compare(start)
   return difference < 0 ? difference + DAY_MS : difference
 }
 
 /** The lower bound anchors a step and can start an overnight window. */
-export function isTimeAllowed(time: Time, rules: TimeConstraint) {
-  const {
-    minValue,
-    maxValue,
-    minuteStep,
-    allowedIntervals,
-    isTimeUnavailable,
-  } = rules
+function isTimeFieldAllowed(time: Time, rules: TimeRules) {
+  const { minValue, maxValue, minuteStep, isTimeUnavailable } = rules
   const start = minValue ?? new Time()
   const elapsed = elapsedTime(start, time)
   if (
     maxValue ? elapsed > elapsedTime(start, maxValue) : time.compare(start) < 0
   ) {
-    return false
-  }
-  if (allowedIntervals && !isTimeInIntervals(time, allowedIntervals)) {
     return false
   }
   if (
@@ -127,7 +91,7 @@ export function TimeField({
       maxValue={overnight ? undefined : maxValue}
       validate={(time) => {
         if (incomplete) return "Complete the time."
-        return isTimeAllowed(time, {
+        return isTimeFieldAllowed(time, {
           minValue,
           maxValue,
           minuteStep,

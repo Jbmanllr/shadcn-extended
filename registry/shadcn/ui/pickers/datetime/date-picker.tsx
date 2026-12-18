@@ -6,11 +6,11 @@ import { useLocale } from "react-aria-components/I18nProvider"
 
 import {
   CalendarAdapter,
+  DateFieldControl,
   type CalendarViewProps,
   type DateViewProps,
 } from "@/components/ui/shadcn-extended/calendar-adapter"
 import {
-  DateField,
   isDateAllowed,
   type DateRules,
 } from "@/components/ui/shadcn-extended/date-field"
@@ -83,19 +83,19 @@ export function DatePicker({
 }
 
 export function DatePickerField(props: DateViewProps) {
-  const { draft, setDraft, disabled, readOnly, required, resetKey } =
+  const { draft, setDraft, error, disabled, readOnly, required, resetKey } =
     useTemporalPicker<CalendarDate, CalendarDate | null>()
   return (
-    <DateField
+    <DateFieldControl
       key={resetKey}
       {...props}
       {...use(RulesContext)}
       value={draft}
       onChange={(date) => setDraft(date)}
-      validationBehavior="aria"
       isDisabled={disabled}
       isReadOnly={readOnly}
       isRequired={required}
+      isInvalid={Boolean(error)}
     />
   )
 }

@@ -5,13 +5,18 @@ import {
   toCalendarDateTime,
 } from "@internationalized/date"
 
-import type {
-  TimeConstraint,
-  TimeInterval,
-  TimeRules,
-} from "@/components/ui/shadcn-extended/time-field"
+import type { TimeRules } from "@/components/ui/shadcn-extended/time-field"
 
-export type { TimeConstraint, TimeInterval, TimeRules }
+export type { TimeRules }
+
+export interface TimeInterval {
+  readonly startMs: number
+  readonly endMs: number
+}
+
+export interface TimeConstraint extends TimeRules {
+  readonly allowedIntervals?: readonly TimeInterval[]
+}
 
 export const DAY_MS = 86_400_000
 export const MAX_TIME_MS = DAY_MS - 1
@@ -210,7 +215,7 @@ export interface WheelOption {
   readonly disabled: boolean
 }
 
-export interface WheelColumnSpec {
+interface WheelColumnSpec {
   readonly column: WheelColumnKind
   readonly label: string
   readonly options: readonly WheelOption[]
@@ -224,7 +229,7 @@ type WheelPick =
   | { readonly column: "second"; readonly value: number }
   | { readonly column: "period"; readonly value: WheelPeriod }
 
-export interface CompiledTimeConstraint {
+interface CompiledTimeConstraint {
   readonly rules: TimeConstraint
   readonly effectiveIntervals: readonly TimeInterval[]
   readonly stepAnchor: Time
@@ -237,7 +242,7 @@ export interface CompiledTimeConstraint {
   readonly empty: boolean
 }
 
-export interface WheelFormatters {
+interface WheelFormatters {
   readonly resolvedHourCycle: 12 | 24
   readonly periodBeforeHour: boolean
   readonly formatHour: (hour: number) => string

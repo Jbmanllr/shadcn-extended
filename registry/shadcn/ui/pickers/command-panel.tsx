@@ -210,6 +210,10 @@ export function CommandPanelInput({
             const isComposing = isImeComposingEvent(event)
             if (isComposing) {
               event.preventBaseUIHandler()
+              if (event.key === "Escape") {
+                event.stopPropagation()
+                event.nativeEvent.stopPropagation()
+              }
             }
             onKeyDown?.(event)
             if (isComposing || event.defaultPrevented) {

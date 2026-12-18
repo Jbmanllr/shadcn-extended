@@ -6,12 +6,12 @@ import { useLocale } from "react-aria-components/I18nProvider"
 import type { RangeValue } from "react-aria-components/RangeCalendar"
 
 import {
+  DateFieldControl,
   RangeCalendarAdapter,
   type CalendarViewProps,
   type DateViewProps,
 } from "@/components/ui/shadcn-extended/calendar-adapter"
 import {
-  DateField,
   isDateAllowed,
   type DateRules,
 } from "@/components/ui/shadcn-extended/date-field"
@@ -117,10 +117,10 @@ export function DateRangePickerField({
   bound,
   ...props
 }: DateRangePickerFieldProps) {
-  const { draft, setDraft, disabled, readOnly, required, resetKey } =
+  const { draft, setDraft, error, disabled, readOnly, required, resetKey } =
     useTemporalPicker<DateRange, Draft>()
   return (
-    <DateField
+    <DateFieldControl
       key={resetKey}
       aria-label={bound === "start" ? "Start date" : "End date"}
       {...props}
@@ -128,10 +128,10 @@ export function DateRangePickerField({
       focusKey={`date-${bound}`}
       value={draft[bound]}
       onChange={(date) => setDraft({ ...draft, [bound]: date })}
-      validationBehavior="aria"
       isDisabled={disabled}
       isReadOnly={readOnly}
       isRequired={required}
+      isInvalid={Boolean(error)}
     />
   )
 }

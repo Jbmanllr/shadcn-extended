@@ -35,5 +35,7 @@ describe("date grids during server rendering", () => {
       />,
     )
     expect(html.match(/aria-selected="true"/g)).toHaveLength(3)
+    expect(html).toContain("data-hovered:text-accent-foreground")
+    expect(html).toContain("data-[selected]:text-accent-foreground")
   })
 })

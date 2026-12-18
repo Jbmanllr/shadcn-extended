@@ -284,4 +284,64 @@ describe("repeated appointment times", () => {
     ).not.toBeNull()
     expect(invalidTimeWheel.hasAttribute("data-invalid")).toBe(true)
   })
+
+  it("renders a single validation alert without duplicate React Aria date field errors for unavailable or out-of-bounds dates", () => {
+    const unavailableRoot = createTestRoot()
+    unavailableRoot.render(
+      <DateTimePicker
+        locale="en-US"
+        timeZone="Europe/Paris"
+        hourCycle={24}
+        value={parseZonedDateTime("2026-07-15T10:00+02:00[Europe/Paris]")}
+        isDateUnavailable={(date) => date.day === 15}
+      >
+        <DateTimePickerPanel>
+          <DateTimePickerDateField aria-label="Appointment date" />
+          <DateTimePickerTimeField aria-label="Appointment time" />
+        </DateTimePickerPanel>
+      </DateTimePicker>,
+    )
+
+    const unavailableDateField =
+      unavailableRoot.container.querySelector<HTMLElement>(
+        '[data-slot="date-field"]',
+      )
+    expect(unavailableDateField?.hasAttribute("data-invalid")).toBe(true)
+    expect(
+      unavailableRoot.container.querySelectorAll('[slot="errorMessage"]'),
+    ).toHaveLength(0)
+    const unavailableAlerts =
+      unavailableRoot.container.querySelectorAll('[role="alert"]')
+    expect(unavailableAlerts).toHaveLength(1)
+    expect(unavailableAlerts[0]?.textContent).toBe("Choose an available date.")
+
+    const outOfBoundsRoot = createTestRoot()
+    outOfBoundsRoot.render(
+      <DateTimePicker
+        locale="en-US"
+        timeZone="Europe/Paris"
+        hourCycle={24}
+        value={parseZonedDateTime("2026-07-10T10:00+02:00[Europe/Paris]")}
+        minValue={parseZonedDateTime("2026-07-14T09:00+02:00[Europe/Paris]")}
+      >
+        <DateTimePickerPanel>
+          <DateTimePickerDateField aria-label="Bounded date" />
+          <DateTimePickerTimeField aria-label="Bounded time" />
+        </DateTimePickerPanel>
+      </DateTimePicker>,
+    )
+
+    const boundedDateField =
+      outOfBoundsRoot.container.querySelector<HTMLElement>(
+        '[data-slot="date-field"]',
+      )
+    expect(boundedDateField?.hasAttribute("data-invalid")).toBe(true)
+    expect(
+      outOfBoundsRoot.container.querySelectorAll('[slot="errorMessage"]'),
+    ).toHaveLength(0)
+    const boundedAlerts =
+      outOfBoundsRoot.container.querySelectorAll('[role="alert"]')
+    expect(boundedAlerts).toHaveLength(1)
+    expect(boundedAlerts[0]?.textContent).toBe("Choose an available date.")
+  })
 })

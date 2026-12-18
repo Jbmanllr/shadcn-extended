@@ -19,7 +19,6 @@ import {
   computeFacetAriaSetSize,
   countFacetLeafItems,
   createFacetedFilterAnnouncementStore,
-  createFacetedFilterSelectionStore,
   createFacetedFilterSlotPresenceStore,
   createFacetedFilterTitleRegistryStore,
   mapBaseHighlightReason,
@@ -28,13 +27,6 @@ import {
   projectFacetedFilterQuery,
   type FacetedFilterAnnouncementStore,
   type FacetedFilterContextValue,
-  type FacetedFilterItemLock,
-  type FacetedFilterSelectionLimitReason,
-  type FacetedFilterSelectionMode,
-  type FacetedFilterSelectionRenderOverride,
-  type FacetedFilterSelectionSnapshot,
-  type FacetedFilterSelectionStateInput,
-  type FacetedFilterSelectionStore,
   type FacetedFilterSharedProps,
   type FacetedFilterSlotPresenceStore,
   type FacetedFilterSurfaceKind,
@@ -44,6 +36,17 @@ import {
   createFacetedFilterNavigator,
   type FacetedFilterNavigator,
 } from "@/components/ui/shadcn-extended/faceted-filter-navigator"
+import {
+  createFacetedFilterSelectionStore,
+  EMPTY_STRING_VALUES,
+  type FacetedFilterItemLock,
+  type FacetedFilterSelectionLimitReason,
+  type FacetedFilterSelectionMode,
+  type FacetedFilterSelectionRenderOverride,
+  type FacetedFilterSelectionSnapshot,
+  type FacetedFilterSelectionStateInput,
+  type FacetedFilterSelectionStore,
+} from "@/components/ui/shadcn-extended/faceted-filter-selection"
 import {
   createFacetItems,
   isFacetItemCollection,
@@ -75,7 +78,6 @@ interface FacetedFilterInternalState {
   readonly open: boolean
   readonly disabled: boolean
   readonly virtualized: boolean
-  readonly resetValues: readonly string[]
   readonly isResetTargetValid: boolean
   readonly minSelection: number
   readonly maxSelection: number | undefined
@@ -111,7 +113,6 @@ interface FacetedFilterQueryState {
 }
 
 export interface FacetedFilterInternalActions {
-  readonly handleComboboxValueChange: (nextValues: string[]) => void
   readonly handleInputValueChange: (
     nextQuery: string,
     details: FacetInputChangeDetails,
@@ -133,6 +134,7 @@ export interface FacetedFilterInternalActions {
     count?: number,
   ) => void
   readonly registerTitle: (id?: string) => () => void
+  readonly registerDescription: (id?: string) => () => void
   readonly registerInput: () => () => void
 }
 
@@ -148,12 +150,11 @@ interface FacetedFilterRuntime {
   readonly selectionStore: FacetedFilterSelectionStore
   readonly announcementStore: FacetedFilterAnnouncementStore
   readonly titleRegistryStore: FacetedFilterTitleRegistryStore
+  readonly descriptionRegistryStore: FacetedFilterTitleRegistryStore
   readonly inputSlotStore: FacetedFilterSlotPresenceStore
   readonly navigator: FacetedFilterNavigator
   readonly actions: FacetedFilterInternalActions
 }
-
-const EMPTY_STRING_VALUES: readonly string[] = Object.freeze([])
 
 interface FacetedFilterResolvedSelection extends FacetedFilterSelectionSnapshot {
   readonly resolveItem: (value: string) => FacetOption<string> | undefined
@@ -310,6 +311,15 @@ export function useFacetedFilterTitleId(): string | null {
     titleRegistryStore.subscribe,
     titleRegistryStore.getTitleId,
     titleRegistryStore.getServerTitleId,
+  )
+}
+
+export function useFacetedFilterDescriptionId(): string | null {
+  const { descriptionRegistryStore } = useFacetedFilterRuntime()
+  return useSyncExternalStore(
+    descriptionRegistryStore.subscribe,
+    descriptionRegistryStore.getTitleId,
+    descriptionRegistryStore.getServerTitleId,
   )
 }
 
@@ -505,7 +515,7 @@ export function FacetedFilterComboboxEngine({
 
   const handleEngineValueChange = useCallback(
     (next: string[]) => {
-      actions.handleComboboxValueChange(next)
+      actions.selectValues(next)
     },
     [actions],
   )
@@ -737,7 +747,6 @@ function useFacetedFilterSelectionState<
       open: isOpen,
       disabled,
       virtualized,
-      resetValues: snapshot.resetValues,
       isResetTargetValid: snapshot.isResetTargetValid,
       minSelection: snapshot.minSelection,
       maxSelection: snapshot.maxSelection,
@@ -754,7 +763,6 @@ function useFacetedFilterSelectionState<
       snapshot.isResetTargetValid,
       snapshot.maxSelection,
       snapshot.minSelection,
-      snapshot.resetValues,
       surface,
       title,
       virtualized,
@@ -1098,6 +1106,7 @@ function useFacetedFilterActionHandlers<
     selectionStore,
     announcementStore,
     titleRegistryStore,
+    descriptionRegistryStore,
     inputSlotStore,
     navigator,
     setInputValueWithReason,
@@ -1105,6 +1114,7 @@ function useFacetedFilterActionHandlers<
     readonly selectionStore: FacetedFilterSelectionStore
     readonly announcementStore: FacetedFilterAnnouncementStore
     readonly titleRegistryStore: FacetedFilterTitleRegistryStore
+    readonly descriptionRegistryStore: FacetedFilterTitleRegistryStore
     readonly inputSlotStore: FacetedFilterSlotPresenceStore
     readonly navigator: FacetedFilterNavigator
     readonly setInputValueWithReason: (
@@ -1192,7 +1202,6 @@ function useFacetedFilterActionHandlers<
 
   return useMemo<FacetedFilterInternalActions>(
     () => ({
-      handleComboboxValueChange: selectionStore.select,
       handleInputValueChange: setInputValueWithReason,
       clearQuery,
       selectValues: selectionStore.select,
@@ -1207,11 +1216,13 @@ function useFacetedFilterActionHandlers<
       announce: announcementStore.announce,
       notifySelectionLimit: selectionStore.notifySelectionLimit,
       registerTitle: titleRegistryStore.registerTitle,
+      registerDescription: descriptionRegistryStore.registerTitle,
       registerInput: inputSlotStore.register,
     }),
     [
       announcementStore,
       clearQuery,
+      descriptionRegistryStore,
       inputSlotStore,
       loadMore,
       requestClose,
@@ -1235,6 +1246,9 @@ export function FacetedFilterCore<
     createFacetedFilterAnnouncementStore,
   )
   const [titleRegistryStore] = useState<FacetedFilterTitleRegistryStore>(
+    createFacetedFilterTitleRegistryStore,
+  )
+  const [descriptionRegistryStore] = useState<FacetedFilterTitleRegistryStore>(
     createFacetedFilterTitleRegistryStore,
   )
   const [inputSlotStore] = useState<FacetedFilterSlotPresenceStore>(
@@ -1288,6 +1302,7 @@ export function FacetedFilterCore<
     selectionStore: selection.selectionStore,
     announcementStore,
     titleRegistryStore,
+    descriptionRegistryStore,
     inputSlotStore,
     navigator,
     setInputValueWithReason: input.setInputValueWithReason,
@@ -1298,6 +1313,7 @@ export function FacetedFilterCore<
       selectionStore: selection.selectionStore,
       announcementStore,
       titleRegistryStore,
+      descriptionRegistryStore,
       inputSlotStore,
       navigator,
       actions: actionsValue,
@@ -1305,6 +1321,7 @@ export function FacetedFilterCore<
     [
       actionsValue,
       announcementStore,
+      descriptionRegistryStore,
       inputSlotStore,
       navigator,
       selection.selectionStore,

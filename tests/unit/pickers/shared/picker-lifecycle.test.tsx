@@ -1,9 +1,16 @@
 // @vitest-environment jsdom
 import { act } from "react"
 import { createPortal } from "react-dom"
-import { Time } from "@internationalized/date"
+import { parseDate, Time } from "@internationalized/date"
 import { afterEach, expect, it, onTestFinished, vi } from "vitest"
 
+import {
+  DatePicker,
+  DatePickerContent,
+  DatePickerField,
+  DatePickerTrigger,
+  DatePickerValue,
+} from "@/components/ui/shadcn-extended/date-picker"
 import {
   TemporalPicker,
   TemporalPickerDescription,
@@ -331,4 +338,163 @@ it("stacks inline panel title and description IDs, restores overrides, and clean
   // Unmounting the description removes aria-describedby cleanly.
   await root.render(<PanelHarness showDescription={false} />)
   expect(panel.hasAttribute("aria-describedby")).toBe(false)
+})
+
+it("ignores WebKit IME keyCode=229 Escape on open temporal pickers and preserves Staged Draft", async () => {
+  const onOpenChange = vi.fn()
+  const onCancel = vi.fn()
+  const initialDate = parseDate("2026-07-14")
+  const stagedDate = parseDate("2026-07-20")
+  const probe: {
+    setDraft: ((next: typeof initialDate | null) => void) | null
+    draft: typeof initialDate | null
+  } = {
+    setDraft: null,
+    draft: null,
+  }
+
+  function DraftProbe() {
+    const picker = useTemporalPicker<
+      typeof initialDate,
+      typeof initialDate | null
+    >()
+    probe.setDraft = picker.setDraft
+    probe.draft = picker.draft
+    return null
+  }
+
+  const root = createTestRoot()
+  await root.render(
+    <DatePicker
+      locale="en-US"
+      commitMode="staged"
+      defaultOpen
+      defaultValue={initialDate}
+      onOpenChange={onOpenChange}
+      onCancel={onCancel}
+    >
+      <DatePickerTrigger>
+        <DatePickerValue />
+      </DatePickerTrigger>
+      <DatePickerContent>
+        <DatePickerField aria-label="Travel date" />
+        <DraftProbe />
+      </DatePickerContent>
+    </DatePicker>,
+  )
+
+  const popup = document.querySelector<HTMLElement>(
+    '[data-slot="popover-content"]',
+  )
+  expect(popup).not.toBeNull()
+  act(() => {
+    probe.setDraft?.(stagedDate)
+  })
+  expect(probe.draft?.toString()).toBe("2026-07-20")
+
+  // Dispatch WebKit IME keyCode=229 Escape on popup and document — picker must stay open & keep Staged Draft.
+  await act(async () => {
+    popup!.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Escape",
+        keyCode: 229,
+        bubbles: true,
+        cancelable: true,
+      }),
+    )
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Escape",
+        keyCode: 229,
+        bubbles: true,
+        cancelable: true,
+      }),
+    )
+    await Promise.resolve()
+  })
+
+  expect(onOpenChange).not.toHaveBeenCalled()
+  expect(onCancel).not.toHaveBeenCalled()
+  expect(document.querySelector('[data-slot="popover-content"]')).not.toBeNull()
+  expect(probe.draft?.toString()).toBe("2026-07-20")
+
+  // Non-composing Escape still dismisses and discards the Staged Draft.
+  await act(async () => {
+    popup!.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Escape",
+        bubbles: true,
+        cancelable: true,
+      }),
+    )
+    await Promise.resolve()
+  })
+
+  expect(onOpenChange).toHaveBeenCalledWith(false, expect.anything())
+  expect(onCancel).toHaveBeenCalledTimes(1)
+})
+
+it("resolves Base UI function-form className on TemporalPickerTitle and TemporalPickerDescription for both popover and inline panels", async () => {
+  // eslint-disable-next-line shadcn/require-static-classes -- testing Base UI function-form className parity
+  const titleClassName = () => "tracking-tight"
+  // eslint-disable-next-line shadcn/require-static-classes -- testing Base UI function-form className parity
+  const descriptionClassName = () => "italic"
+
+  const inlineRoot = createTestRoot()
+  await inlineRoot.render(
+    <TemporalPicker<string, string | null>
+      slot="time-picker"
+      toDraft={(v) => v}
+      resolve={(v) => ({ value: v })}
+      format={(v) => v}
+      serialize={(v) => v ?? ""}
+    >
+      <TemporalPickerPanel>
+        <TemporalPickerTitle className={titleClassName}>
+          Inline title
+        </TemporalPickerTitle>
+        <TemporalPickerDescription className={descriptionClassName}>
+          Inline description
+        </TemporalPickerDescription>
+      </TemporalPickerPanel>
+    </TemporalPicker>,
+  )
+
+  const inlineTitle = inlineRoot.container.querySelector(
+    '[data-slot="time-picker-title"]',
+  )
+  const inlineDescription = inlineRoot.container.querySelector(
+    '[data-slot="time-picker-description"]',
+  )
+  expect(inlineTitle?.className).toContain("tracking-tight")
+  expect(inlineDescription?.className).toContain("italic")
+
+  const popoverRoot = createTestRoot()
+  await popoverRoot.render(
+    <TemporalPicker<string, string | null>
+      slot="time-picker"
+      defaultOpen
+      toDraft={(v) => v}
+      resolve={(v) => ({ value: v })}
+      format={(v) => v}
+      serialize={(v) => v ?? ""}
+    >
+      <TemporalPickerTrigger>Open</TemporalPickerTrigger>
+      <TemporalPickerTitle className={titleClassName}>
+        Popover title
+      </TemporalPickerTitle>
+      <TemporalPickerDescription className={descriptionClassName}>
+        Popover description
+      </TemporalPickerDescription>
+    </TemporalPicker>,
+  )
+
+  const popoverTitle = popoverRoot.container.querySelector(
+    '[data-slot="popover-title"]',
+  )
+  const popoverDescription = popoverRoot.container.querySelector(
+    '[data-slot="popover-description"]',
+  )
+  expect(popoverTitle?.className).toContain("tracking-tight")
+  expect(popoverDescription?.className).toContain("italic")
 })

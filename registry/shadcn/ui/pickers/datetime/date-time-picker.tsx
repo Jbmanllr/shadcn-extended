@@ -16,11 +16,11 @@ import { useLocale } from "react-aria-components/I18nProvider"
 import { Button } from "@/components/ui/button"
 import {
   CalendarAdapter,
+  DateFieldControl,
   type CalendarViewProps,
   type DateViewProps,
 } from "@/components/ui/shadcn-extended/calendar-adapter"
 import {
-  DateField,
   isDateAllowed,
   type DateRules,
 } from "@/components/ui/shadcn-extended/date-field"
@@ -312,8 +312,16 @@ function useDateTime() {
 }
 
 function useDateControl() {
-  const { rules, draft, setDraft, disabled, readOnly, required, resetKey } =
-    useDateTime()
+  const {
+    rules,
+    draft,
+    setDraft,
+    error,
+    disabled,
+    readOnly,
+    required,
+    resetKey,
+  } = useDateTime()
   return {
     ...rules.dates,
     value: draft.date,
@@ -324,6 +332,7 @@ function useDateControl() {
     isDisabled: disabled,
     isReadOnly: readOnly,
     required,
+    error,
     resetKey,
     todayInZone: today(rules.instants.timeZone),
   }
@@ -334,6 +343,7 @@ export function DateTimePickerCalendar(props: CalendarViewProps) {
     resetKey,
     todayInZone,
     required: _required,
+    error: _error,
     ...control
   } = useDateControl()
   return (
@@ -347,15 +357,16 @@ export function DateTimePickerCalendar(props: CalendarViewProps) {
 }
 
 export function DateTimePickerDateField(props: DateViewProps) {
-  const { resetKey, todayInZone, required, ...control } = useDateControl()
+  const { resetKey, todayInZone, required, error, ...control } =
+    useDateControl()
   return (
-    <DateField
+    <DateFieldControl
       key={resetKey}
       {...control}
       {...props}
       placeholderValue={todayInZone}
       isRequired={required}
-      validationBehavior="aria"
+      isInvalid={Boolean(error)}
     />
   )
 }
