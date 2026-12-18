@@ -5,9 +5,11 @@ import {
   use,
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ComponentProps,
   type ReactNode,
   type RefObject,
@@ -25,10 +27,14 @@ import {
   useIsomorphicLayoutEffect,
   useRequiredContext,
 } from "@/lib/react-utils"
-import { warnDevOnce } from "@/lib/runtime-primitives"
+import { subscribeNoop, warnDevOnce } from "@/lib/runtime-primitives"
 
 const PUNCTUATION_RE = /[\p{P}\p{S}]+/gu
 const warnedCommandKeys = new Set<string>()
+
+function getFalseServerSnapshot(): boolean {
+  return false
+}
 
 function hasLabelProp(value: unknown): value is { readonly label: ReactNode } {
   return (
@@ -106,7 +112,7 @@ function countCommandLeafItems<ItemValue>(
   return items.length
 }
 
-export function stringifyCommandItem<ItemValue>(
+function stringifyCommandItem<ItemValue>(
   item: ItemValue,
   itemToStringValue?: ((item: ItemValue) => string) | undefined,
 ): string {
@@ -125,16 +131,16 @@ export function stringifyCommandItem<ItemValue>(
   return String(item)
 }
 
-export function extractCommandItemKeywords(
+function extractCommandItemKeywords(
   item: unknown,
 ): readonly string[] | undefined {
   if (
     typeof item === "object" &&
     item !== null &&
     "keywords" in item &&
-    Array.isArray((item as { readonly keywords?: unknown }).keywords)
+    Array.isArray(item.keywords)
   ) {
-    return (item as { readonly keywords: readonly string[] }).keywords
+    return item.keywords as readonly string[]
   }
   return undefined
 }
@@ -144,7 +150,7 @@ interface VisibilityItemRecord {
   readonly visible: boolean
 }
 
-export interface CommandVisibilityStore {
+interface CommandVisibilityStore {
   subscribe(listener: () => void): () => void
   markCommitted(): void
   flush(): void
@@ -166,7 +172,7 @@ export interface CommandVisibilityStore {
  * single synchronous `flush()` in the parent's `useIsomorphicLayoutEffect`
  * (before paint) or a single microtask flush for dynamic child mounts/unmounts.
  */
-export function createCommandVisibilityStore(): CommandVisibilityStore {
+function createCommandVisibilityStore(): CommandVisibilityStore {
   const listeners = new Set<() => void>()
   const items = new Map<string, VisibilityItemRecord>()
   const groupVisibleCounts = new Map<string, number>()
@@ -344,15 +350,18 @@ interface CommandPanelFilterState {
   readonly matchesItem: (value: string, keywords?: readonly string[]) => boolean
 }
 
-export interface CommandPanelInternalBridge {
+interface FilteredItemsConsumerStore {
+  register(): () => void
+  subscribe(listener: () => void): () => void
+  hasConsumer(): boolean
+}
+
+interface CommandPanelInternalBridge {
   readonly visibilityStore: CommandVisibilityStore
+  readonly filteredItemsConsumerStore: FilteredItemsConsumerStore
   readonly onListUnmount: (list: HTMLElement) => void
   readonly shouldHighlightItemOnHover: () => boolean
-  readonly isProgrammaticHighlightSync: () => boolean
-  readonly registerFilteredItemsConsumer: () => () => void
-  readonly subscribeFilteredItemsConsumer: (listener: () => void) => () => void
-  readonly hasFilteredItemsConsumer: () => boolean
-  readonly warnItemsWithStaticChildren: () => void
+  readonly shouldPreventItemMouseMoveHighlight: () => boolean
 }
 
 const CommandPanelContext = createContext<CommandPanelContextValue | null>(null)
@@ -372,6 +381,31 @@ const CommandPanelItemsEmptyContext = createContext<boolean | undefined>(
 
 const CommandPanelInternalContext =
   createContext<CommandPanelInternalBridge | null>(null)
+
+function useCommandFilter(): CommandPanelFilterState {
+  return useRequiredContext(
+    CommandPanelFilterContext,
+    "CommandPanel sub-components",
+    "<CommandPanel>",
+  )
+}
+
+function useCommandInternal(): CommandPanelInternalBridge {
+  return useRequiredContext(
+    CommandPanelInternalContext,
+    "CommandPanel sub-components",
+    "<CommandPanel>",
+  )
+}
+
+function useCommandIsLoading(): boolean {
+  const { visibilityStore } = useCommandInternal()
+  return useSyncExternalStore(
+    visibilityStore.subscribe,
+    visibilityStore.getIsLoading,
+    getFalseServerSnapshot,
+  )
+}
 
 export function useCommandPanel(): CommandPanelContextValue {
   return useRequiredContext(
@@ -397,28 +431,185 @@ export function useCommandActions(): CommandPanelStableActions {
   )
 }
 
-export function useCommandFilter(): CommandPanelFilterState {
-  return useRequiredContext(
-    CommandPanelFilterContext,
-    "CommandPanel sub-components",
-    "<CommandPanel>",
+export function useCommandFilteredItems<
+  ItemValue = unknown,
+>(): readonly ItemValue[] {
+  const internal = use(CommandPanelInternalContext)
+  useIsomorphicLayoutEffect(() => {
+    if (internal === null) {
+      return
+    }
+    return internal.filteredItemsConsumerStore.register()
+  }, [internal])
+  return Autocomplete.useFilteredItems<ItemValue>()
+}
+
+export function useCommandIsListEmpty(): boolean {
+  const { visibilityStore } = useCommandInternal()
+  const itemsEmptyState = use(CommandPanelItemsEmptyContext)
+  const storeIsEmpty = useSyncExternalStore(
+    itemsEmptyState !== undefined ? subscribeNoop : visibilityStore.subscribe,
+    visibilityStore.getIsListEmpty,
+    getFalseServerSnapshot,
+  )
+  return itemsEmptyState !== undefined ? itemsEmptyState : storeIsEmpty
+}
+
+export interface CommandListState {
+  readonly isEmpty: boolean
+  readonly isLoading: boolean
+}
+
+export function useCommandListState(): CommandListState {
+  const isEmpty = useCommandIsListEmpty()
+  const isLoading = useCommandIsLoading()
+  return { isEmpty, isLoading }
+}
+
+export interface CommandListBinding extends CommandListState {
+  readonly listRef: RefObject<HTMLDivElement | null>
+  readonly shouldHighlightItemOnHover: () => boolean
+}
+
+export function useCommandList(): CommandListBinding {
+  const meta = useCommandMeta()
+  const internal = useCommandInternal()
+  const { isEmpty, isLoading } = useCommandListState()
+
+  useIsomorphicLayoutEffect(() => {
+    const list = meta.listRef.current
+    if (list) return () => internal.onListUnmount(list)
+  }, [internal, meta.listRef])
+
+  return {
+    isEmpty,
+    isLoading,
+    listRef: meta.listRef,
+    shouldHighlightItemOnHover: internal.shouldHighlightItemOnHover,
+  }
+}
+
+export function useCommandLoadingRegistration(): void {
+  const { visibilityStore } = useCommandInternal()
+
+  useIsomorphicLayoutEffect(() => {
+    return visibilityStore.registerLoading()
+  }, [visibilityStore])
+}
+
+export function useCommandIsGroupEmpty(groupId: string | null): boolean {
+  const meta = useCommandMeta()
+  const { visibilityStore } = useCommandInternal()
+  const shouldSubscribe = !meta.hasItemsProp && groupId !== null
+
+  return useSyncExternalStore(
+    shouldSubscribe ? visibilityStore.subscribe : subscribeNoop,
+    () => (shouldSubscribe ? visibilityStore.getIsGroupEmpty(groupId) : false),
+    getFalseServerSnapshot,
   )
 }
 
-export function useCommandItemsEmptyState(): boolean | undefined {
-  return use(CommandPanelItemsEmptyContext)
+export interface UseCommandItemOptions {
+  readonly value: unknown
+  readonly keywords?: readonly string[] | undefined
+  readonly groupId: string | null
+  readonly index?: number | undefined
+  readonly forceMount?: boolean | undefined
+  readonly isInsideCollection: boolean
 }
 
-export function useCommandInternal(): CommandPanelInternalBridge {
-  return useRequiredContext(
-    CommandPanelInternalContext,
-    "CommandPanel sub-components",
-    "<CommandPanel>",
+export interface CommandItemBinding {
+  readonly isVisible: boolean
+  readonly virtualized: boolean
+  readonly shouldPreventMouseMoveHighlight: () => boolean
+  readonly shouldHighlightItemOnHover: () => boolean
+}
+
+export function useCommandItem({
+  value,
+  keywords,
+  groupId,
+  index,
+  forceMount = false,
+  isInsideCollection,
+}: UseCommandItemOptions): CommandItemBinding {
+  const filter = useCommandFilter()
+  const internal = useCommandInternal()
+  const itemId = useId()
+
+  const isStaticItemOutsideCollection =
+    filter.hasItemsProp &&
+    !filter.hasExternalFilteredItems &&
+    !filter.virtualized &&
+    !isInsideCollection &&
+    index === undefined
+
+  const hasFilteredItemsConsumer = useSyncExternalStore(
+    isStaticItemOutsideCollection
+      ? internal.filteredItemsConsumerStore.subscribe
+      : subscribeNoop,
+    internal.filteredItemsConsumerStore.hasConsumer,
+    getFalseServerSnapshot,
   )
-}
 
-export function useOptionalCommandInternal(): CommandPanelInternalBridge | null {
-  return use(CommandPanelInternalContext)
+  useEffect(() => {
+    if (
+      isStaticItemOutsideCollection &&
+      filter.shouldFilter &&
+      !hasFilteredItemsConsumer
+    ) {
+      warnItemsWithStaticChildren()
+    }
+  }, [
+    filter.shouldFilter,
+    hasFilteredItemsConsumer,
+    isStaticItemOutsideCollection,
+  ])
+
+  const needsDeclarativeFilter =
+    !filter.hasItemsProp ||
+    (isStaticItemOutsideCollection && !hasFilteredItemsConsumer)
+
+  const resolvedKeywords = keywords ?? extractCommandItemKeywords(value)
+
+  const isVisible =
+    !needsDeclarativeFilter ||
+    forceMount ||
+    !filter.shouldFilter ||
+    filter.matchesItem(
+      stringifyCommandItem(value, filter.itemToStringValue),
+      resolvedKeywords,
+    )
+
+  useIsomorphicLayoutEffect(() => {
+    if (!needsDeclarativeFilter) {
+      return
+    }
+    internal.visibilityStore.setItem(itemId, groupId, isVisible)
+  }, [
+    needsDeclarativeFilter,
+    internal.visibilityStore,
+    itemId,
+    groupId,
+    isVisible,
+  ])
+
+  useIsomorphicLayoutEffect(() => {
+    if (!needsDeclarativeFilter) {
+      return
+    }
+    return () => {
+      internal.visibilityStore.deleteItem(itemId)
+    }
+  }, [needsDeclarativeFilter, internal.visibilityStore, itemId])
+
+  return {
+    isVisible,
+    virtualized: filter.virtualized,
+    shouldPreventMouseMoveHighlight:
+      internal.shouldPreventItemMouseMoveHighlight,
+    shouldHighlightItemOnHover: internal.shouldHighlightItemOnHover,
+  }
 }
 
 export interface CommandPanelProps<ItemValue = string> extends Omit<
@@ -526,7 +717,7 @@ function CommandPanelResults({
   )
 }
 
-function createFilteredItemsConsumerStore() {
+function createFilteredItemsConsumerStore(): FilteredItemsConsumerStore {
   let count = 0
   const listeners = new Set<() => void>()
   const notify = () => {
@@ -906,21 +1097,29 @@ export function CommandPanel<ItemValue = string>({
     ],
   )
 
+  const shouldHighlightItemOnHover = useCallback(
+    () => highlightItemOnHoverRef.current,
+    [],
+  )
+
+  const shouldPreventItemMouseMoveHighlight = useCallback(
+    () => !highlightItemOnHoverRef.current && !isProgrammaticHighlightSync(),
+    [isProgrammaticHighlightSync],
+  )
+
   const internalBridge = useMemo<CommandPanelInternalBridge>(
     () => ({
       visibilityStore,
+      filteredItemsConsumerStore,
       onListUnmount,
-      shouldHighlightItemOnHover: () => highlightItemOnHoverRef.current,
-      isProgrammaticHighlightSync,
-      registerFilteredItemsConsumer: filteredItemsConsumerStore.register,
-      subscribeFilteredItemsConsumer: filteredItemsConsumerStore.subscribe,
-      hasFilteredItemsConsumer: filteredItemsConsumerStore.hasConsumer,
-      warnItemsWithStaticChildren,
+      shouldHighlightItemOnHover,
+      shouldPreventItemMouseMoveHighlight,
     }),
     [
       filteredItemsConsumerStore,
-      isProgrammaticHighlightSync,
       onListUnmount,
+      shouldHighlightItemOnHover,
+      shouldPreventItemMouseMoveHighlight,
       visibilityStore,
     ],
   )

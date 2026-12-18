@@ -24,102 +24,80 @@ import {
   type CommandPanelMeta,
   type CommandPanelStableActions,
 } from "@/components/ui/shadcn-extended/command-panel"
-import {
-  createCommandVisibilityStore,
-  stringifyCommandItem,
-} from "@/components/ui/shadcn-extended/command-panel-core"
+import * as CommandPanelCoreModule from "@/components/ui/shadcn-extended/command-panel-core"
 import { CommandPanelDemo } from "../../../registry/shadcn/examples/pickers/command-panel-demo"
 
-describe("createCommandVisibilityStore", () => {
-  it("reports non-empty prior to commit (SSR/hydration safe) and tracks group, list, and loading visibility in O(1)", async () => {
-    const store = createCommandVisibilityStore()
-    const listener = vi.fn()
-    const unsub = store.subscribe(listener)
+describe("CommandPanel SSR pre-commit visibility and sealed seam", () => {
+  it("reports non-empty and non-loading prior to commit during SSR even when zero declarative items match", () => {
+    const html = renderToString(
+      <CommandPanel defaultValue="zzz-no-match">
+        <CommandPanelInput placeholder="Search commands..." />
+        <CommandPanelList>
+          <CommandPanelGroup heading="Suggestions">
+            <CommandPanelItem value="calendar">Calendar</CommandPanelItem>
+          </CommandPanelGroup>
+          <CommandPanelSeparator />
+          <CommandPanelGroup heading="Settings">
+            <CommandPanelItem value="profile">Profile</CommandPanelItem>
+          </CommandPanelGroup>
+        </CommandPanelList>
+        <CommandPanelEmpty>No results found.</CommandPanelEmpty>
+        <CommandPanelLoading>Loading commands...</CommandPanelLoading>
+      </CommandPanel>,
+    )
 
-    // Pre-commit: never hides list or groups during SSR / initial hydration render.
-    expect(store.getIsListEmpty()).toBe(false)
-    expect(store.getIsGroupEmpty("g1")).toBe(false)
-    expect(store.getIsLoading()).toBe(false)
-
-    // Pre-commit mutations do not emit until markCommitted() runs once.
-    store.setItem("i1", "g1", true)
-    store.setItem("i2", "g2", true)
-    expect(listener).toHaveBeenCalledTimes(0)
-
-    store.markCommitted()
-    expect(listener).toHaveBeenCalledTimes(1)
-
-    expect(store.getIsListEmpty()).toBe(false)
-    expect(store.getIsGroupEmpty("g1")).toBe(false)
-    expect(store.getIsGroupEmpty("g2")).toBe(false)
-
-    store.setItem("i1", "g1", false)
-    store.flush()
-    expect(store.getIsGroupEmpty("g1")).toBe(true)
-    expect(store.getIsGroupEmpty("g2")).toBe(false)
-    expect(store.getIsListEmpty()).toBe(false)
-
-    store.setItem("i2", "g2", false)
-    store.flush()
-    expect(store.getIsGroupEmpty("g2")).toBe(true)
-    expect(store.getIsListEmpty()).toBe(true)
-
-    const unregLoading = store.registerLoading()
-    expect(store.getIsLoading()).toBe(true)
-    unregLoading()
-    expect(store.getIsLoading()).toBe(false)
-    store.flush()
-
-    // Deleting items cleans up counts and batches into a single microtask notification.
-    store.setItem("i2", "g2", true)
-    store.flush()
-    expect(store.getIsListEmpty()).toBe(false)
-    const callsBeforeDelete = listener.mock.calls.length
-    store.deleteItem("i2")
-    expect(store.getIsListEmpty()).toBe(true)
-    await Promise.resolve()
-    expect(listener.mock.calls.length).toBe(callsBeforeDelete + 1)
-
-    const callsAfterDelete = listener.mock.calls.length
-    store.deleteItem("nonexistent")
-    await Promise.resolve()
-    expect(listener.mock.calls.length).toBe(callsAfterDelete)
-
-    unsub()
+    // Pre-commit SSR snapshot stays hydration-safe: non-empty list/groups,
+    // hidden empty copy, and non-busy listbox before client effects run.
+    expect(html).not.toContain('data-empty=""')
+    expect(html).not.toContain("No results found.")
+    expect(html).not.toMatch(
+      /<div[^>]*data-slot="command-panel-group"[^>]*\shidden(?:=""|(?=\s|>))/,
+    )
+    expect(html).not.toMatch(
+      /<div[^>]*data-slot="command-panel-separator"[^>]*\shidden(?:=""|(?=\s|>))/,
+    )
+    expect(html).not.toMatch(
+      /<div[^>]*data-slot="command-panel-list"[^>]*aria-busy="true"/,
+    )
+    // Declarative non-matching items themselves are still filtered out during render.
+    expect(html).not.toContain("Calendar")
+    expect(html).not.toContain("Profile")
   })
 
-  it("batches 200 synchronous item visibility updates into a single emit on flush() and microtask", async () => {
-    const store = createCommandVisibilityStore()
-    const listener = vi.fn()
-    const unsub = store.subscribe(listener)
+  it("seals visibility store, item stringifiers, and raw bridge internals inside command-panel-core", () => {
+    const forbiddenCoreExports = [
+      "createCommandVisibilityStore",
+      "stringifyCommandItem",
+      "extractCommandItemKeywords",
+      "useCommandFilter",
+      "useCommandItemsEmptyState",
+      "useCommandInternal",
+      "useOptionalCommandInternal",
+    ] as const
 
-    for (let i = 0; i < 200; i += 1) {
-      store.setItem(`item-${i}`, `group-${i % 5}`, true)
+    for (const symbol of forbiddenCoreExports) {
+      expect(
+        symbol in CommandPanelCoreModule,
+        `command-panel-core must keep "${symbol}" private`,
+      ).toBe(false)
     }
-    expect(listener).toHaveBeenCalledTimes(0)
-    store.markCommitted()
-    expect(listener).toHaveBeenCalledTimes(1)
 
-    for (let i = 0; i < 195; i += 1) {
-      store.setItem(`item-${i}`, `group-${i % 5}`, false)
+    const forbiddenPublicExports = [
+      ...forbiddenCoreExports,
+      "useCommandIsListEmpty",
+      "useCommandListState",
+      "useCommandList",
+      "useCommandLoadingRegistration",
+      "useCommandIsGroupEmpty",
+      "useCommandItem",
+    ] as const
+
+    for (const symbol of forbiddenPublicExports) {
+      expect(
+        symbol in CommandPanelModule,
+        `command-panel must not expose internal symbol "${symbol}"`,
+      ).toBe(false)
     }
-    expect(listener).toHaveBeenCalledTimes(1)
-    store.flush()
-    expect(listener).toHaveBeenCalledTimes(2)
-
-    // The previously scheduled microtask is now a no-op because flush() cleared dirty state.
-    await Promise.resolve()
-    expect(listener).toHaveBeenCalledTimes(2)
-
-    // Dynamic mounts without explicit parent flush() coalesce into 1 microtask emit.
-    for (let i = 200; i < 210; i += 1) {
-      store.setItem(`item-${i}`, "dynamic", true)
-    }
-    expect(listener).toHaveBeenCalledTimes(2)
-    await Promise.resolve()
-    expect(listener).toHaveBeenCalledTimes(3)
-
-    unsub()
   })
 })
 
@@ -626,35 +604,172 @@ describe("CommandPanel embedded core SSR, isolation, and virtualization", () => 
     expect(html).not.toContain("data-surface=")
   })
 
-  it("stringifies labeled, value-bearing, inherited, primitive, and nullish items cleanly via stringifyCommandItem", () => {
-    expect(stringifyCommandItem({ label: "France" })).toBe("France")
-    expect(stringifyCommandItem({ label: "" })).toBe("")
-    expect(stringifyCommandItem({ label: 0 })).toBe("0")
-    expect(stringifyCommandItem({ label: null, value: "fr" })).toBe("fr")
-    expect(stringifyCommandItem({ label: undefined, value: "fr" })).toBe("fr")
-    expect(stringifyCommandItem({ label: null })).toBe("[object Object]")
-    expect(stringifyCommandItem({ label: undefined })).toBe("[object Object]")
+  it("filters labeled, value-bearing, inherited, primitive, nullish, and custom-stringified items through CommandPanel", () => {
+    const filterItemsThroughPanel = <ItemValue,>(
+      items: readonly ItemValue[],
+      search: string,
+      itemToStringValue?: (item: ItemValue) => string,
+    ): readonly ItemValue[] => {
+      let observed: readonly ItemValue[] = []
+      function Probe() {
+        observed = useCommandFilteredItems<ItemValue>()
+        return null
+      }
+      renderToString(
+        <CommandPanel<ItemValue>
+          items={items}
+          defaultValue={search}
+          itemToStringValue={itemToStringValue}
+        >
+          <Probe />
+        </CommandPanel>,
+      )
+      return observed
+    }
 
-    expect(stringifyCommandItem({ value: "fr" })).toBe("fr")
-    expect(stringifyCommandItem({ value: null })).toBe("null")
-    expect(stringifyCommandItem({ value: undefined })).toBe("undefined")
-    expect(stringifyCommandItem({})).toBe("[object Object]")
+    const filterDeclarativeThroughPanel = <ItemValue,>(
+      entries: readonly { readonly id: string; readonly value: ItemValue }[],
+      search: string,
+      itemToStringValue?: (item: ItemValue) => string,
+    ): string =>
+      renderToString(
+        <CommandPanel<ItemValue>
+          defaultValue={search}
+          itemToStringValue={itemToStringValue}
+        >
+          <CommandPanelList>
+            {entries.map((entry) => (
+              <CommandPanelItem<ItemValue> key={entry.id} value={entry.value}>
+                {`item:${entry.id}`}
+              </CommandPanelItem>
+            ))}
+          </CommandPanelList>
+        </CommandPanel>,
+      )
 
+    const labeledFrance = { label: "France" }
+    const emptyLabel = { label: "" }
+    const zeroLabel = { label: 0 }
+    const nullLabelWithValue = { label: null, value: "fr" }
+    const undefinedLabelWithValue = { label: undefined, value: "fr" }
+    const nullLabelOnly = { label: null }
+    const undefinedLabelOnly = { label: undefined }
+    const valueOnly = { value: "fr" }
+    const nullValue = { value: null }
+    const undefinedValue = { value: undefined }
+    const plainObject = {}
     const inheritedLabel = Object.create({ label: "Inherited Label" }) as object
     const inheritedValue = Object.create({ value: "inherited-val" }) as object
-    expect(stringifyCommandItem(inheritedLabel)).toBe("Inherited Label")
-    expect(stringifyCommandItem(inheritedValue)).toBe("inherited-val")
 
-    expect(stringifyCommandItem("France")).toBe("France")
-    expect(stringifyCommandItem(42)).toBe("42")
-    expect(stringifyCommandItem(null)).toBe("")
-    expect(stringifyCommandItem(undefined)).toBe("")
+    const mixedItems: readonly unknown[] = [
+      labeledFrance,
+      emptyLabel,
+      zeroLabel,
+      nullLabelWithValue,
+      undefinedLabelWithValue,
+      nullLabelOnly,
+      undefinedLabelOnly,
+      valueOnly,
+      nullValue,
+      undefinedValue,
+      plainObject,
+      inheritedLabel,
+      inheritedValue,
+      "France",
+      42,
+      null,
+      undefined,
+    ]
+
+    expect(filterItemsThroughPanel(mixedItems, "france")).toEqual([
+      labeledFrance,
+      "France",
+    ])
+    expect(filterItemsThroughPanel(mixedItems, "0")).toEqual([zeroLabel])
+    expect(filterItemsThroughPanel(mixedItems, "fr")).toEqual([
+      labeledFrance,
+      nullLabelWithValue,
+      undefinedLabelWithValue,
+      valueOnly,
+      "France",
+    ])
+    expect(filterItemsThroughPanel(mixedItems, "null")).toEqual([nullValue])
+    expect(filterItemsThroughPanel(mixedItems, "undefined")).toEqual([
+      undefinedValue,
+    ])
+    expect(filterItemsThroughPanel(mixedItems, "object")).toEqual([
+      nullLabelOnly,
+      undefinedLabelOnly,
+      plainObject,
+    ])
+    expect(filterItemsThroughPanel(mixedItems, "inherited label")).toEqual([
+      inheritedLabel,
+    ])
+    expect(filterItemsThroughPanel(mixedItems, "inherited-val")).toEqual([
+      inheritedValue,
+    ])
+    expect(filterItemsThroughPanel(mixedItems, "42")).toEqual([42])
+
+    // Empty label stringifies to "" rather than falling back to "[object Object]" or matching non-empty queries.
+    expect(filterItemsThroughPanel([emptyLabel], "object")).toEqual([])
+    expect(filterItemsThroughPanel([null, undefined], "null")).toEqual([])
+    expect(filterItemsThroughPanel([null, undefined], "undefined")).toEqual([])
+
+    // Custom itemToStringValue overrides label/value and is never invoked for nullish items.
+    const customStringify = vi.fn((item: { readonly id: string } | null) =>
+      item === null ? "no" : item.id,
+    )
+    const customEntry = { id: "x", label: "Ignored" }
     expect(
-      stringifyCommandItem({ id: "x", label: "Ignored" }, (item) => item.id),
-    ).toBe("x")
+      filterItemsThroughPanel([customEntry, null], "x", customStringify),
+    ).toEqual([customEntry])
     expect(
-      stringifyCommandItem(null as { readonly id: string } | null, () => "no"),
-    ).toBe("")
+      filterItemsThroughPanel([customEntry, null], "ignored", customStringify),
+    ).toEqual([])
+    expect(
+      filterItemsThroughPanel([customEntry, null], "no", customStringify),
+    ).toEqual([])
+    expect(customStringify).not.toHaveBeenCalledWith(null)
+
+    // Declarative CommandPanelItem filtering applies the exact same stringification rules.
+    const declarativeNullHtml = filterDeclarativeThroughPanel<unknown>(
+      [
+        { id: "null-item", value: null },
+        { id: "null-value", value: { value: null } },
+        { id: "inherited-label", value: inheritedLabel },
+        { id: "zero-label", value: zeroLabel },
+      ],
+      "null",
+    )
+    expect(declarativeNullHtml).toContain("item:null-value")
+    expect(declarativeNullHtml).not.toContain("item:null-item")
+    expect(declarativeNullHtml).not.toContain("item:inherited-label")
+
+    const declarativeZeroHtml = filterDeclarativeThroughPanel<unknown>(
+      [
+        { id: "zero-label", value: zeroLabel },
+        { id: "empty-label", value: emptyLabel },
+      ],
+      "0",
+    )
+    expect(declarativeZeroHtml).toContain("item:zero-label")
+    expect(declarativeZeroHtml).not.toContain("item:empty-label")
+
+    const declarativeCustomSpy = vi.fn(
+      (item: { readonly id: string } | null) =>
+        item === null ? "no" : item.id,
+    )
+    const declarativeCustomHtml = filterDeclarativeThroughPanel(
+      [
+        { id: "null-item", value: null },
+        { id: "custom-item", value: customEntry },
+      ],
+      "no",
+      declarativeCustomSpy,
+    )
+    expect(declarativeCustomHtml).not.toContain("item:null-item")
+    expect(declarativeCustomHtml).not.toContain("item:custom-item")
+    expect(declarativeCustomSpy).not.toHaveBeenCalledWith(null)
   })
 
   it("distinguishes grouped item arrays from flat objects with non-array items fields in CommandPanel", () => {

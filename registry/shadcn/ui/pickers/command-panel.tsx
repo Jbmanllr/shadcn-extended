@@ -5,10 +5,8 @@ import {
   isValidElement,
   memo,
   use,
-  useEffect,
   useId,
   useMemo,
-  useSyncExternalStore,
   type ComponentProps,
   type ReactNode,
 } from "react"
@@ -26,15 +24,16 @@ import {
 import { Kbd } from "@/components/ui/kbd"
 import {
   CommandPanel,
-  extractCommandItemKeywords,
-  stringifyCommandItem,
   useCommandActions,
-  useCommandFilter,
-  useCommandInternal,
-  useCommandItemsEmptyState,
+  useCommandFilteredItems,
+  useCommandIsGroupEmpty,
+  useCommandIsListEmpty,
+  useCommandItem,
+  useCommandList,
+  useCommandListState,
+  useCommandLoadingRegistration,
   useCommandMeta,
   useCommandPanel,
-  useOptionalCommandInternal,
   type CommandPanelActions,
   type CommandPanelContextValue,
   type CommandPanelFilter,
@@ -47,8 +46,7 @@ import {
 } from "@/components/ui/shadcn-extended/command-panel-core"
 import { Separator } from "@/components/ui/separator"
 import { isEditableEventTarget, isImeComposingEvent } from "@/lib/dom-utils"
-import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
-import { subscribeNoop } from "@/lib/runtime-primitives"
+import { useMergedRefs } from "@/lib/react-utils"
 
 const COMMAND_INPUT_ELEMENT = <InputGroupInput />
 const COMMAND_SEPARATOR_ELEMENT = (
@@ -61,10 +59,6 @@ const SEARCH_ICON = (
 // overflow-y-auto: scrollable command listbox; CommandPanelGroup and CommandPanelItem supply horizontal padding
 const COMMAND_SCROLL_BODY_CLASS =
   "min-h-0 flex-1 touch-auto overflow-y-auto overscroll-contain"
-
-function getFalseServerSnapshot(): boolean {
-  return false
-}
 
 const EMPTY_COMMAND_LOADING_STATE = Object.freeze({})
 
@@ -133,22 +127,10 @@ export function CommandPanelCollection({
   )
 }
 
-export function useCommandFilteredItems<
-  ItemValue = unknown,
->(): readonly ItemValue[] {
-  const internal = useOptionalCommandInternal()
-  useIsomorphicLayoutEffect(() => {
-    if (internal === null) {
-      return
-    }
-    return internal.registerFilteredItemsConsumer()
-  }, [internal])
-  return Autocomplete.useFilteredItems<ItemValue>()
-}
-
 export {
   CommandPanel,
   useCommandActions,
+  useCommandFilteredItems,
   useCommandMeta,
   useCommandPanel,
   type CommandPanelActions,
@@ -160,17 +142,6 @@ export {
   type CommandPanelProps,
   type CommandPanelStableActions,
   type CommandPanelState,
-}
-
-function useCommandIsListEmpty(): boolean {
-  const { visibilityStore } = useCommandInternal()
-  const itemsEmptyState = useCommandItemsEmptyState()
-  const storeIsEmpty = useSyncExternalStore(
-    itemsEmptyState !== undefined ? subscribeNoop : visibilityStore.subscribe,
-    visibilityStore.getIsListEmpty,
-    getFalseServerSnapshot,
-  )
-  return itemsEmptyState !== undefined ? itemsEmptyState : storeIsEmpty
 }
 
 export interface CommandPanelInputProps extends Omit<
@@ -282,21 +253,10 @@ export function CommandPanelList({
   "aria-labelledby": ariaLabelledBy,
   ...props
 }: CommandPanelListProps) {
-  const meta = useCommandMeta()
-  const internal = useCommandInternal()
-  const isEmpty = useCommandIsListEmpty()
+  const { isEmpty, isLoading, listRef, shouldHighlightItemOnHover } =
+    useCommandList()
 
-  const isLoading = useSyncExternalStore(
-    internal.visibilityStore.subscribe,
-    internal.visibilityStore.getIsLoading,
-    getFalseServerSnapshot,
-  )
-
-  const mergedRef = useMergedRefs(meta.listRef, ref)
-  useIsomorphicLayoutEffect(() => {
-    const list = meta.listRef.current
-    if (list) return () => internal.onListUnmount(list)
-  }, [internal, meta.listRef])
+  const mergedRef = useMergedRefs(listRef, ref)
 
   const resolvedChildren = useMemo(
     () =>
@@ -329,7 +289,7 @@ export function CommandPanelList({
       }}
       onPointerMove={(event) => {
         onPointerMove?.(event)
-        if (!internal.shouldHighlightItemOnHover()) {
+        if (!shouldHighlightItemOnHover()) {
           event.preventBaseUIHandler()
         }
       }}
@@ -364,15 +324,7 @@ export function CommandPanelEmpty({
   children,
   ...props
 }: CommandPanelEmptyProps) {
-  const { visibilityStore } = useCommandInternal()
-  const isEmpty = useCommandIsListEmpty()
-
-  const isLoading = useSyncExternalStore(
-    visibilityStore.subscribe,
-    visibilityStore.getIsLoading,
-    getFalseServerSnapshot,
-  )
-
+  const { isEmpty, isLoading } = useCommandListState()
   const shouldShow = isEmpty && !isLoading
 
   return (
@@ -445,11 +397,7 @@ export function CommandPanelLoading({
   children,
   ...props
 }: CommandPanelLoadingProps) {
-  const { visibilityStore } = useCommandInternal()
-
-  useIsomorphicLayoutEffect(() => {
-    return visibilityStore.registerLoading()
-  }, [visibilityStore])
+  useCommandLoadingRegistration()
 
   if (progress !== undefined) {
     return (
@@ -496,18 +444,8 @@ export function CommandPanelGroup({
   children,
   ...props
 }: CommandPanelGroupProps) {
-  const meta = useCommandMeta()
-  const { visibilityStore } = useCommandInternal()
   const groupId = useId()
-
-  const isGroupEmpty = useSyncExternalStore(
-    visibilityStore.subscribe,
-    () =>
-      !forceMount &&
-      !meta.hasItemsProp &&
-      visibilityStore.getIsGroupEmpty(groupId),
-    getFalseServerSnapshot,
-  )
+  const isGroupEmpty = useCommandIsGroupEmpty(forceMount ? null : groupId)
 
   return (
     <CommandPanelGroupContext value={groupId}>
@@ -564,11 +502,8 @@ function CommandPanelItemInner<ItemValue = string>({
   children,
   ...props
 }: CommandPanelItemProps<ItemValue>) {
-  const filter = useCommandFilter()
-  const internal = useCommandInternal()
   const groupId = use(CommandPanelGroupContext)
   const isInsideCollection = use(InsideCommandCollectionContext)
-  const itemId = useId()
 
   const extractedPlainText = useMemo(
     () => (valueProp !== undefined ? "" : extractCommandPlainText(children)),
@@ -579,72 +514,19 @@ function CommandPanelItemInner<ItemValue = string>({
     valueProp !== undefined ? valueProp : extractedPlainText
   ) as ItemValue
 
-  const isStaticItemOutsideCollection =
-    filter.hasItemsProp &&
-    !filter.hasExternalFilteredItems &&
-    !filter.virtualized &&
-    !isInsideCollection &&
-    index === undefined
-
-  const hasFilteredItemsConsumer = useSyncExternalStore(
-    isStaticItemOutsideCollection
-      ? internal.subscribeFilteredItemsConsumer
-      : subscribeNoop,
-    internal.hasFilteredItemsConsumer,
-    getFalseServerSnapshot,
-  )
-
-  useEffect(() => {
-    if (
-      isStaticItemOutsideCollection &&
-      filter.shouldFilter &&
-      !hasFilteredItemsConsumer
-    ) {
-      internal.warnItemsWithStaticChildren()
-    }
-  }, [
-    filter.shouldFilter,
-    hasFilteredItemsConsumer,
-    internal,
-    isStaticItemOutsideCollection,
-  ])
-
-  const needsDeclarativeFilter =
-    !filter.hasItemsProp ||
-    (isStaticItemOutsideCollection && !hasFilteredItemsConsumer)
-
-  const resolvedKeywords = keywords ?? extractCommandItemKeywords(resolvedValue)
-
-  const isVisible =
-    !needsDeclarativeFilter ||
-    forceMount ||
-    !filter.shouldFilter ||
-    filter.matchesItem(
-      stringifyCommandItem(resolvedValue, filter.itemToStringValue),
-      resolvedKeywords,
-    )
-
-  useIsomorphicLayoutEffect(() => {
-    if (!needsDeclarativeFilter) {
-      return
-    }
-    internal.visibilityStore.setItem(itemId, groupId, isVisible)
-  }, [
-    needsDeclarativeFilter,
-    internal.visibilityStore,
-    itemId,
-    groupId,
+  const {
     isVisible,
-  ])
-
-  useIsomorphicLayoutEffect(() => {
-    if (!needsDeclarativeFilter) {
-      return
-    }
-    return () => {
-      internal.visibilityStore.deleteItem(itemId)
-    }
-  }, [needsDeclarativeFilter, internal.visibilityStore, itemId])
+    virtualized,
+    shouldPreventMouseMoveHighlight,
+    shouldHighlightItemOnHover,
+  } = useCommandItem({
+    value: resolvedValue,
+    keywords,
+    groupId,
+    index,
+    forceMount,
+    isInsideCollection,
+  })
 
   if (!isVisible) {
     return null
@@ -658,16 +540,13 @@ function CommandPanelItemInner<ItemValue = string>({
       disabled={disabled}
       onMouseMove={(event) => {
         onMouseMove?.(event)
-        if (
-          !internal.shouldHighlightItemOnHover() &&
-          !internal.isProgrammaticHighlightSync()
-        ) {
+        if (shouldPreventMouseMoveHighlight()) {
           event.preventBaseUIHandler()
         }
       }}
       onPointerLeave={(event) => {
         onPointerLeave?.(event)
-        if (!internal.shouldHighlightItemOnHover()) {
+        if (!shouldHighlightItemOnHover()) {
           event.preventBaseUIHandler()
         }
       }}
@@ -680,7 +559,7 @@ function CommandPanelItemInner<ItemValue = string>({
       }}
       className={cn(
         "group/command-item relative flex min-h-(--command-target) cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-hidden select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-accent data-highlighted:text-accent-foreground any-pointer-coarse:min-h-11 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-        !filter.virtualized &&
+        !virtualized &&
           "[content-visibility:auto] [contain-intrinsic-size:auto_44px]",
         className,
       )}
@@ -714,19 +593,9 @@ export function CommandPanelSeparator({
   render,
   ...props
 }: CommandPanelSeparatorProps) {
-  const meta = useCommandMeta()
-  const { visibilityStore } = useCommandInternal()
   const groupId = use(CommandPanelGroupContext)
   const isListEmpty = useCommandIsListEmpty()
-
-  const isGroupEmpty = useSyncExternalStore(
-    visibilityStore.subscribe,
-    () =>
-      !meta.hasItemsProp &&
-      groupId !== null &&
-      visibilityStore.getIsGroupEmpty(groupId),
-    getFalseServerSnapshot,
-  )
+  const isGroupEmpty = useCommandIsGroupEmpty(alwaysRender ? null : groupId)
 
   const isHidden = !alwaysRender && (isListEmpty || isGroupEmpty)
 
