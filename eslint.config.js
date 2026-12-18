@@ -50,6 +50,7 @@ export default defineConfig(
       "coverage/**",
       "node_modules/**",
       ".scratch/**",
+      "research/**",
       ".agents/**",
       ".claude/**",
       ".vitest/**",

@@ -12,6 +12,7 @@ src/hooks/use-highlighted-code.ts
 src/lib/highlighter.tsx
 registry.json
 .scratch
+research
 .agents
 .claude
 .prettiercache
