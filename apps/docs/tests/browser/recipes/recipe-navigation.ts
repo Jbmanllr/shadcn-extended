@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises"
 import type { Browser } from "playwright"
 import { describe, it, expect } from "vitest"
-import { createMonitoredPage, getE2eBaseUrl } from "./e2e-helpers"
+import { createMonitoredPage, getE2eBaseUrl } from "../e2e-helpers"
 
 export function navigationRecipes(getBrowser: () => Browser) {
   describe("Navigation recipes", () => {
@@ -30,7 +30,7 @@ export function navigationRecipes(getBrowser: () => Browser) {
           const command = await page.locator("article pre code").innerText()
           const source = await readFile(
             new URL(
-              `../../src/recipes/navigation/${slug}.tsx`,
+              `../../../src/recipes/navigation/${slug}.tsx`,
               import.meta.url,
             ),
             "utf8",
