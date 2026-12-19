@@ -8,6 +8,16 @@ export interface ManifestCssEntry {
   }
 }
 
+export interface ManifestCssMirrorTarget {
+  readonly source: string | StylesheetRuleIndex
+  readonly indexCssPath: string
+}
+
+export declare function validateManifestCssMirrors(
+  manifestEntries: readonly ManifestCssEntry[],
+  targets: readonly ManifestCssMirrorTarget[],
+): string[]
+
 export declare function validateManifestCssMirrorSync(
   manifestEntries: readonly ManifestCssEntry[],
   indexCssSource: string | StylesheetRuleIndex,

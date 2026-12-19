@@ -1,7 +1,9 @@
-import { ICON_LIBRARY_PACKAGES } from "./invariants/core-purity-policy.mjs"
+import {
+  FORBIDDEN_PACKAGES,
+  ICON_LIBRARY_PACKAGES,
+} from "./registry-policy.mjs"
 import {
   ALLOWED_REACT_PACKAGES,
-  FORBIDDEN_PACKAGES,
   isPackageMatch,
   resolveTransitiveRegistryGraph,
   toRegistryItemsMap,
@@ -21,12 +23,6 @@ const LAYOUT_FORBIDDEN_REGISTRY_DEPS = Object.freeze([
   "popover",
 ])
 
-const LAYOUT_FORBIDDEN_PACKAGES = Object.freeze([
-  "@base-ui/react",
-  ...ICON_LIBRARY_PACKAGES,
-  ...FORBIDDEN_PACKAGES,
-])
-
 const OPT_IN_FACET_HOOK_FORBIDDEN_REGISTRY_DEPS = [
   "faceted-filter",
   "temporal-picker",
@@ -41,15 +37,6 @@ const OPT_IN_FACET_HOOK_FORBIDDEN_REGISTRY_DEPS = [
   "dialog",
 ]
 
-const OPT_IN_FACET_HOOK_FORBIDDEN_PACKAGES = [
-  "@base-ui/react",
-  ...ICON_LIBRARY_PACKAGES,
-  "@tanstack/",
-  "swr",
-  "cn",
-  ...FORBIDDEN_PACKAGES,
-]
-
 export const TIER1_CAPABILITY_ISOLATION_RULES = {
   "runtime-primitives": {
     forbidAllRegistryDeps: true,
@@ -62,6 +49,11 @@ export const TIER1_CAPABILITY_ISOLATION_RULES = {
     forbiddenTransitivePackages: [...ALLOWED_REACT_PACKAGES],
   },
   "responsive-config": {
+    forbidAllRegistryDeps: true,
+    forbidAllNonReactPackages: true,
+    forbiddenTransitivePackages: [...ALLOWED_REACT_PACKAGES],
+  },
+  "overflow-measurement": {
     forbidAllRegistryDeps: true,
     forbidAllNonReactPackages: true,
     forbiddenTransitivePackages: [...ALLOWED_REACT_PACKAGES],
@@ -169,7 +161,6 @@ export const TIER1_CAPABILITY_ISOLATION_RULES = {
       "grid-intersections",
       ...LAYOUT_FORBIDDEN_REGISTRY_DEPS,
     ],
-    forbiddenTransitivePackages: LAYOUT_FORBIDDEN_PACKAGES,
   },
   section: {
     forbidAllRegistryDeps: true,
@@ -182,7 +173,6 @@ export const TIER1_CAPABILITY_ISOLATION_RULES = {
       "grid-intersections",
       ...LAYOUT_FORBIDDEN_REGISTRY_DEPS,
     ],
-    forbiddenTransitivePackages: LAYOUT_FORBIDDEN_PACKAGES,
   },
   grid: {
     allowedTransitiveRegistryDeps: ["patterns", "corner-marks"],
@@ -194,7 +184,6 @@ export const TIER1_CAPABILITY_ISOLATION_RULES = {
       ...LAYOUT_FORBIDDEN_REGISTRY_DEPS,
       "button",
     ],
-    forbiddenTransitivePackages: LAYOUT_FORBIDDEN_PACKAGES,
   },
   "grid-intersections": {
     allowedTransitiveRegistryDeps: ["grid", "patterns", "corner-marks"],
@@ -205,7 +194,6 @@ export const TIER1_CAPABILITY_ISOLATION_RULES = {
       ...LAYOUT_FORBIDDEN_REGISTRY_DEPS,
       "button",
     ],
-    forbiddenTransitivePackages: LAYOUT_FORBIDDEN_PACKAGES,
   },
   "adaptive-handle": {
     allowedTransitiveRegistryDeps: ["runtime-primitives"],
@@ -443,7 +431,6 @@ export const TIER1_CAPABILITY_ISOLATION_RULES = {
       "use-adaptive-overlay",
       "use-input-capability",
       "adaptive-handle",
-      "toolbar",
       "navbar",
       "use-scroll-state",
       "bar-retraction-lock-context",
@@ -744,7 +731,6 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       ...OPT_IN_FACET_HOOK_FORBIDDEN_REGISTRY_DEPS,
       "use-virtual-facet-list",
     ],
-    forbiddenTransitivePackages: OPT_IN_FACET_HOOK_FORBIDDEN_PACKAGES,
   },
   "use-virtual-facet-list": {
     allowedNonReactPackages: ["@tanstack/react-virtual"],

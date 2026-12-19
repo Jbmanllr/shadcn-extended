@@ -1,7 +1,6 @@
 export const FORBIDDEN_PACKAGES = Object.freeze([
   "@radix-ui/",
   "vaul",
-  "motion/react",
   "motion",
   "framer-motion",
   "cmdk",

@@ -251,8 +251,11 @@ function assertSafeOutputDir(outputDir, rootDir = ROOT_DIR) {
 function isShadcnRegistryJsonFile(filePath) {
   try {
     return isShadcnRegistrySchema(JSON.parse(fs.readFileSync(filePath, "utf8")))
-  } catch {
-    return false
+  } catch (error) {
+    if (error instanceof SyntaxError || error?.code === "ENOENT") {
+      return false
+    }
+    throw error
   }
 }
 

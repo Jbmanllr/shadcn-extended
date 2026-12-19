@@ -11,7 +11,7 @@ import {
   CORE_FORBIDDEN_ROOT_BARRELS,
   CORE_FORBIDDEN_STYLE_ALIASES,
   CORE_STYLESHEET_IMPORT_RE,
-} from "./scripts/lib/invariants/core-purity-policy.mjs"
+} from "./scripts/lib/registry-policy.mjs"
 
 const CORE_RESTRICTED_PATHS = [
   ...[...CORE_FORBIDDEN_ROOT_BARRELS].map((name) => ({
@@ -63,23 +63,20 @@ export default defineConfig(
     ...SHADCN_CONFIG,
   },
   {
-    // Registry component definitions style their own internals while enforcing theme tokens and valid classes.
-    // Wave 3 audit recorded 278 legitimate wrapper spacing/motion/typography hits across 32 `registry/shadcn/ui/**`
-    // files; stock-first / zero-restyle enforcement for `registry/shadcn/ui/**` is carried by
-    // `[stock-first-zero-restyle]` in `pnpm registry:check`.
-    // Allow Base UI runtime drawer CSS variables and mobile safe-area env() padding expressions (ADR-0002, ADR-0005).
+    // Registry UI wraps host primitives; stock-first / zero-restyle rules live in `[stock-first-zero-restyle]`.
     files: ["registry/shadcn/ui/**/*.{ts,tsx}"],
     rules: {
       "shadcn/no-restyle": "off",
+    },
+  },
+  {
+    // Base UI runtime drawer snap/swipe CSS variables (ADR-0002, ADR-0005).
+    files: ["registry/shadcn/ui/overlays/drawer-keyboard-shell.tsx"],
+    rules: {
       "shadcn/no-arbitrary-values": [
         "error",
         {
-          allow: [
-            "layout",
-            "p*-[*var(--drawer-*)*]",
-            "p*-[*env(safe-area-inset-*)*]",
-            "p*-[env(safe-area-inset-*)]",
-          ],
+          allow: ["layout", "p*-[*var(--drawer-*)*]"],
         },
       ],
     },
@@ -103,12 +100,7 @@ export default defineConfig(
                 "[core-purity-c1] Runtime '@base-ui/react/*' imports are forbidden in registry/core/. Use `import type` only.",
             },
             {
-              group: [
-                "@/components/ui/*",
-                "@/components/ui/**",
-                "@/components/*",
-                "@/components/**",
-              ],
+              group: ["@/components/*", "@/components/**"],
               message:
                 "[core-purity-c1] Consumer UI/component imports are forbidden in style-agnostic registry/core/.",
             },

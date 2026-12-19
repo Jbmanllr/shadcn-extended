@@ -440,7 +440,6 @@ function verifyBuiltCapabilityIsolation(
 function verifyBuiltManualCssParity({
   itemNames,
   itemLabel,
-  consumerCss,
   consumerCssIndex,
   initialCss,
   builtItemsByName,
@@ -448,7 +447,7 @@ function verifyBuiltManualCssParity({
   forbiddenCssSelectors = [],
 }) {
   const cssErrors = []
-  if (/@theme\b/i.test(consumerCss)) {
+  if (/@theme\b/i.test(consumerCssIndex.strippedCss)) {
     cssErrors.push(
       `Consumer CSS unexpectedly contains an @theme block after installing "${itemLabel}".`,
     )
@@ -784,14 +783,10 @@ function relativeSourcePaths(srcDir, files) {
     .sort((a, b) => a.localeCompare(b, "en"))
 }
 
-export function verifyConsumerSources(options) {
-  const { srcDir, fixture, uiDir, beforeSrcFiles } = options
-  const installedFiles = walkFiles(srcDir)
-  assertNoBarrelFiles(srcDir, installedFiles)
-
+function createImportsReader() {
   // Stock and extended files can share a basename but have different imports.
   const imports = new Map()
-  function importsFor(file) {
+  return (file) => {
     if (!imports.has(file)) {
       imports.set(
         file,
@@ -800,29 +795,62 @@ export function verifyConsumerSources(options) {
     }
     return imports.get(file)
   }
+}
 
-  const itemLabel = fixture?.installSteps.flat().join(" + ")
-  if ((fixture?.aliasMode ?? options.aliasMode) === "tilde") {
-    const violations = []
-    for (const file of installedFiles) {
-      if (!SOURCE_EXTENSIONS_RE.test(file)) continue
-      for (const specifier of importsFor(file)) {
-        if (specifier.startsWith("@/")) {
-          violations.push(`  - ${path.relative(srcDir, file)}: ${specifier}`)
-        }
+function assertRewrittenTildeImports(
+  srcDir,
+  installedFiles,
+  importsFor,
+  fixtureLabel,
+) {
+  const violations = []
+  for (const file of installedFiles) {
+    if (!SOURCE_EXTENSIONS_RE.test(file)) continue
+    for (const specifier of importsFor(file)) {
+      if (specifier.startsWith("@/")) {
+        violations.push(`  - ${path.relative(srcDir, file)}: ${specifier}`)
       }
     }
-    if (violations.length) {
-      const label = fixture
-        ? `isolated "${itemLabel}" ("~/") fixture`
-        : 'custom "~/" fixture'
-      throw new Error(
-        `Found unrewritten "@/" imports in ${label}:\n${violations.join("\n")}`,
-      )
-    }
+  }
+  if (violations.length) {
+    throw new Error(
+      `Found unrewritten "@/" imports in ${fixtureLabel}:\n${violations.join("\n")}`,
+    )
+  }
+}
+
+export function verifyConsumerSources({ srcDir, aliasMode }) {
+  const installedFiles = walkFiles(srcDir)
+  assertNoBarrelFiles(srcDir, installedFiles)
+  if (aliasMode === "tilde") {
+    assertRewrittenTildeImports(
+      srcDir,
+      installedFiles,
+      createImportsReader(),
+      'custom "~/" fixture',
+    )
+  }
+}
+
+export function verifyIsolatedConsumerSources({
+  srcDir,
+  fixture,
+  uiDir,
+  beforeSrcFiles,
+}) {
+  const installedFiles = walkFiles(srcDir)
+  assertNoBarrelFiles(srcDir, installedFiles)
+  const importsFor = createImportsReader()
+  const itemLabel = fixture.installSteps.flat().join(" + ")
+  if (fixture.aliasMode === "tilde") {
+    assertRewrittenTildeImports(
+      srcDir,
+      installedFiles,
+      importsFor,
+      `isolated "${itemLabel}" ("~/") fixture`,
+    )
   }
 
-  if (!fixture) return
   const { expectZeroNewFiles, forbidIconImportsInBasenames = [] } = fixture
   if (expectZeroNewFiles) {
     const afterSrcFiles = relativeSourcePaths(srcDir, installedFiles)
@@ -922,7 +950,7 @@ export function verifyIsolatedInstallOutcome({
     }
   }
 
-  verifyConsumerSources({
+  verifyIsolatedConsumerSources({
     srcDir: path.join(fixtureDir, "src"),
     fixture,
     uiDir: resolveAliasToSrcPath(componentsJson.aliases.ui, fixtureDir),
@@ -955,7 +983,6 @@ export function verifyIsolatedInstallOutcome({
         ...verifyBuiltManualCssParity({
           itemNames,
           itemLabel,
-          consumerCss,
           consumerCssIndex,
           initialCss,
           builtItemsByName,

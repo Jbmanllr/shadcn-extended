@@ -28,6 +28,8 @@ const BROWSER_OPTIMIZE_DEPS = [
   "@base-ui/react/navigation-menu",
   "@base-ui/react/popover",
   "@base-ui/react/preview-card",
+  "@base-ui/react/radio",
+  "@base-ui/react/radio-group",
   "@base-ui/react/select",
   "@base-ui/react/separator",
   "@base-ui/react/switch",

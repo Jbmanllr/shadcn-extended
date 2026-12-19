@@ -20,7 +20,7 @@ import {
   collectTargetRegistryItems,
   parseVerifyCliArgs,
   runCommandOrThrow,
-  verifyConsumerSources,
+  verifyIsolatedConsumerSources,
   verifyIsolatedInstallOutcome,
 } from "../../../../scripts/verify-cli-install.mjs"
 
@@ -451,7 +451,12 @@ it("checks aliases and icons in both copies with one walk and one read per sourc
       forbidIconImportsInBasenames: ["checkbox.tsx"],
     }
     const verify = () =>
-      verifyConsumerSources({ srcDir, uiDir, fixture, beforeSrcFiles: [] })
+      verifyIsolatedConsumerSources({
+        srcDir,
+        uiDir,
+        fixture,
+        beforeSrcFiles: [],
+      })
     const walk = vi.spyOn(fs, "readdirSync")
     const read = vi.spyOn(fs, "readFileSync")
     expect(verify).toThrow(/forbidden icon package "lucide-react"/)
@@ -474,7 +479,7 @@ it("compares the pre-install inventory for styles without parsing unrelated sour
   withTempDir("style-inventory-", (srcDir) => {
     const [fixture] = plan("--fixture=patterns-standard")
     const verify = () =>
-      verifyConsumerSources({
+      verifyIsolatedConsumerSources({
         srcDir,
         uiDir: path.join(srcDir, "ui"),
         fixture,

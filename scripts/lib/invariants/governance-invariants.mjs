@@ -16,6 +16,7 @@ import {
 } from "../registry-scan.mjs"
 import {
   collectDestructuredPaths,
+  finalizeOrderedErrors,
   getLineNumber,
   getMemberKey,
   resolveLexicalPropertyName,
@@ -75,20 +76,6 @@ const DARK_COLOR_UTILITY_RE =
 const HARDCODED_BASE_NOVA_TOKEN_RE =
   /(?:^|:)(bg-input\/30|border-input\/30|rounded-\[min\(var\(--radius-md\),10px\)\])$/
 const DESTRUCTIVE_SLOT_REACH_RE = /(?:^|:)\*\*:data-\[slot=button\](?:$|:)/
-
-function finalizeOrderedErrors(entries) {
-  if (entries.length <= 1) {
-    return entries.map((entry) => entry.message)
-  }
-  entries.sort((a, b) => a.pos - b.pos)
-  return entries.map((entry) => entry.message)
-}
-
-function isBaseUiSpecifier(specifier) {
-  return (
-    specifier === "@base-ui/react" || specifier.startsWith("@base-ui/react/")
-  )
-}
 
 function getReactNamespaceKindForRoot(root) {
   if (
@@ -259,7 +246,7 @@ function checkClientModuleSpecifier(
   stockClientAliases,
   verb,
 ) {
-  if (isBaseUiSpecifier(specifier)) {
+  if (isPackageMatch(specifier, "@base-ui/react")) {
     const line = getLineNumber(sourceFile, node)
     return `[rsc-boundary-purity] Missing top-level "use client" directive in ${relPosix}:${line} — ${verb} "@base-ui/react" module "${specifier}" (use "import type" if only types are needed).`
   }

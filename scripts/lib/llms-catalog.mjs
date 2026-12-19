@@ -4,6 +4,7 @@ import path from "node:path"
 import {
   buildRegistryCatalog,
   classifyRegistryDependency,
+  INTERNAL_GITHUB_PREFIX,
   REGISTRY_TIER_ORDER,
   ROOT_DIR,
 } from "./registry-scan.mjs"
@@ -373,7 +374,7 @@ export function renderRootLlmsTxt({
     `- **Unmodified host primitives**: \`shadcn-extended\` never overwrites stock \`@/components/ui/*\` primitives (${hostPrimitivesText}) and inherits your project's \`shadcn/create\` style tokens automatically.`,
     "- **Install via CLI**:",
     "  ```bash",
-    "  pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/<item>",
+    `  pnpm dlx shadcn@latest add ${INTERNAL_GITHUB_PREFIX}<item>`,
     "  ```",
   ]
 

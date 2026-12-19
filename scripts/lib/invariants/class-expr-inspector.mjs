@@ -12,7 +12,7 @@ export function collectLexicalClassTextNodes(rawExpr, visited = new Set()) {
     return []
   }
 
-  if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) {
+  if (ts.isStringLiteralLike(expr)) {
     return [{ text: expr.text, chunkNode: expr }]
   }
 
@@ -200,7 +200,7 @@ export function collectLexicalClassBranches(
     return []
   }
 
-  if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) {
+  if (ts.isStringLiteralLike(expr)) {
     return [{ text: expr.text, sources: [expr] }]
   }
 

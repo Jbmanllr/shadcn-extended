@@ -243,12 +243,8 @@ function isStale(lockFile, corruptGraceMs, runtime) {
     return !isLockOwnerAlive(owner, runtime)
   }
 
-  try {
-    const stat = fs.statSync(lockFile)
-    return Date.now() - stat.mtimeMs > corruptGraceMs
-  } catch {
-    return false
-  }
+  const stat = fs.statSync(lockFile, { throwIfNoEntry: false })
+  return stat !== undefined && Date.now() - stat.mtimeMs > corruptGraceMs
 }
 
 function tryRemoveDeadFile(filePath, stalePredicate, suffixToken) {
@@ -514,26 +510,18 @@ export async function runWithHeavyLock(argv, adapters = {}) {
     return 2
   }
 
-  if (parsed.checkChromium) {
-    const chromiumCheck = await checkPlaywrightBrowserInstalled(
-      "chromium",
-      "Chromium",
+  for (const [enabled, browserKey, displayName] of [
+    [parsed.checkChromium, "chromium", "Chromium"],
+    [parsed.checkWebkit, "webkit", "WebKit"],
+  ]) {
+    if (!enabled) continue
+    const check = await checkPlaywrightBrowserInstalled(
+      browserKey,
+      displayName,
       runtime.resolveBrowserExecutablePath,
     )
-    if (!chromiumCheck.ok) {
-      runtime.stderr(chromiumCheck.message)
-      return 1
-    }
-  }
-
-  if (parsed.checkWebkit) {
-    const webkitCheck = await checkPlaywrightBrowserInstalled(
-      "webkit",
-      "WebKit",
-      runtime.resolveBrowserExecutablePath,
-    )
-    if (!webkitCheck.ok) {
-      runtime.stderr(webkitCheck.message)
+    if (!check.ok) {
+      runtime.stderr(check.message)
       return 1
     }
   }

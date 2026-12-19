@@ -8,6 +8,7 @@ import {
   unwrapTypeExpressions,
 } from "../registry-scan.mjs"
 import {
+  finalizeOrderedErrors,
   getLineNumber,
   hasAnyAncestorInSet,
   resolveLexicalBindings,
@@ -19,8 +20,6 @@ import {
   collectLexicalClassBranches,
   collectLexicalClassTextNodes,
 } from "./class-expr-inspector.mjs"
-
-const OVERLAY_SHELL_TAG_EXCLUSIONS = new Set(["NavbarContent"])
 
 const STOCK_OVERLAY_SHELL_TAG_RE =
   /(?:Drawer|Sheet|Dialog|AlertDialog|Popover|HoverCard|DropdownMenu|ContextMenu|Menubar|NavigationMenu|Tooltip|Select)(?:Sub)?Content$/
@@ -89,9 +88,6 @@ export function collectAdr0012BarIndicatorFiles(manifestByRelPath) {
 }
 
 function isOverlayShellTagName(tagName) {
-  if (OVERLAY_SHELL_TAG_EXCLUSIONS.has(tagName)) {
-    return false
-  }
   return (
     STOCK_OVERLAY_SHELL_TAG_RE.test(tagName) ||
     AUTHORED_OVERLAY_SHELL_TAG_RE.test(tagName)
@@ -425,7 +421,7 @@ function hasDocumentedOverflowReason(node, sourceFile, lines, commentRe) {
 }
 
 function extractStaticTemplateText(expr) {
-  if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) {
+  if (ts.isStringLiteralLike(expr)) {
     return expr.text
   }
   if (ts.isTemplateExpression(expr)) {
@@ -707,8 +703,7 @@ function isDefinitelyDefinedScalarExpr(rawExpr, seenIdentifiers = new Set()) {
     return false
   }
   if (
-    ts.isStringLiteral(expr) ||
-    ts.isNoSubstitutionTemplateLiteral(expr) ||
+    ts.isStringLiteralLike(expr) ||
     ts.isTemplateExpression(expr) ||
     ts.isNumericLiteral(expr) ||
     expr.kind === ts.SyntaxKind.TrueKeyword ||
@@ -1145,8 +1140,5 @@ export function checkPickerZoneNoInsetOverride(ctx) {
     }
   }
 
-  if (orderedErrors.length > 1) {
-    orderedErrors.sort((a, b) => a.pos - b.pos)
-  }
-  return orderedErrors.map((entry) => entry.message)
+  return finalizeOrderedErrors(orderedErrors)
 }

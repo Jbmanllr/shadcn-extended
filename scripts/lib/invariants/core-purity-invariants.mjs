@@ -1,6 +1,12 @@
 import ts from "typescript"
 
 import {
+  CORE_ALWAYS_FORBIDDEN_PACKAGES,
+  CORE_FORBIDDEN_ROOT_BARRELS,
+  CORE_FORBIDDEN_STYLE_ALIASES,
+  CORE_STYLESHEET_IMPORT_RE,
+} from "../registry-policy.mjs"
+import {
   buildRegistryCatalog,
   classifyRegistryDependency,
   getRegistryLayerRoot,
@@ -13,17 +19,12 @@ import {
   unwrapTypeExpressions,
 } from "../registry-scan.mjs"
 import {
+  finalizeOrderedErrors,
   getLineNumber,
   resolveLexicalBindings,
   resolveLexicalReference,
   stringChunkContext,
 } from "./ast-inspector.mjs"
-import {
-  CORE_ALWAYS_FORBIDDEN_PACKAGES,
-  CORE_FORBIDDEN_ROOT_BARRELS,
-  CORE_FORBIDDEN_STYLE_ALIASES,
-  CORE_STYLESHEET_IMPORT_RE,
-} from "./core-purity-policy.mjs"
 
 // Variant-colon matcher requires a utility token immediately after `:` so CSS
 // media queries like `(hover: hover)` and `(any-hover: hover)` never trigger.
@@ -138,7 +139,7 @@ function resolveStaticStringNodes(rawExpr, visited = new Set()) {
   if (!expr || visited.has(expr)) {
     return []
   }
-  if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) {
+  if (ts.isStringLiteralLike(expr)) {
     return [{ text: expr.text, chunkNode: expr }]
   }
   if (ts.isIdentifier(expr)) {
@@ -327,12 +328,7 @@ export function checkCoreTargetAgnosticPurity(ctx) {
     }
   }
 
-  if (orderedErrors.length > 1) {
-    orderedErrors.sort((a, b) => a.pos - b.pos)
-  }
-  for (const entry of orderedErrors) {
-    errors.push(entry.message)
-  }
+  errors.push(...finalizeOrderedErrors(orderedErrors))
 
   for (const chunk of ctx.stringChunks) {
     if (
@@ -438,28 +434,38 @@ export function validateCoreManifestPurity(item, relManifest) {
 
 export function validateCrossTargetIsolation(
   manifestEntries,
-  { rootDir = ROOT_DIR, ...cache } = {},
+  { rootDir = ROOT_DIR, catalog, ...cache } = {},
 ) {
   const sources = { rootDir: rootDir || ".", ...cache }
   const errors = []
-  const validItems = []
-  const manifestRelPathByName = new Map()
+  let ownerLayerByItemName
+  let ownerLayersByAlias
+  if (catalog) {
+    ;({ ownerLayerByItemName, ownerLayersByAlias } = catalog)
+  } else {
+    const validItems = []
+    const manifestRelPathByName = new Map()
 
-  for (const entry of manifestEntries) {
-    const relPosix = toPosixPath(entry.relPath)
-    const layer = getRegistryLayerRoot(relPosix)
-    const item = entry.item
-    if (layer === null || layer === "base" || typeof item?.name !== "string") {
-      continue
+    for (const entry of manifestEntries) {
+      const relPosix = toPosixPath(entry.relPath)
+      const layer = getRegistryLayerRoot(relPosix)
+      const item = entry.item
+      if (
+        layer === null ||
+        layer === "base" ||
+        typeof item?.name !== "string"
+      ) {
+        continue
+      }
+      validItems.push(item)
+      manifestRelPathByName.set(item.name, relPosix)
     }
-    validItems.push(item)
-    manifestRelPathByName.set(item.name, relPosix)
-  }
 
-  const { ownerLayerByItemName, ownerLayersByAlias } = buildRegistryCatalog(
-    validItems,
-    { manifestRelPathByName },
-  )
+    ;({ ownerLayerByItemName, ownerLayersByAlias } = buildRegistryCatalog(
+      validItems,
+      { manifestRelPathByName },
+    ))
+  }
 
   for (const entry of manifestEntries) {
     const relPosix = toPosixPath(entry.relPath)

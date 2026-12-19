@@ -29,7 +29,7 @@ import {
 } from "./lib/invariants/governance-invariants.mjs"
 import {
   readOverlayManifests,
-  validateManifestCssMirrorSync,
+  validateManifestCssMirrors,
   validateSplitSurfaceCssGovernance,
 } from "./lib/invariants/manifest-css-governance.mjs"
 import {
@@ -66,12 +66,9 @@ import {
   walkFiles,
 } from "./lib/registry-scan.mjs"
 
-const EXTENDED_UI_PREFIX = EXTENDED_UI_ALIAS_PREFIX
 const RESERVED_STOCK_FILENAMES = new Set(["utils.ts", "utils.tsx"])
 
 const IMPLICIT_PEER_PACKAGES = new Set(ALLOWED_REACT_PACKAGES)
-
-const VALID_MANIFEST_TIERS = VALID_REGISTRY_TIERS
 
 function isForbiddenSpecifier(specifier) {
   return FORBIDDEN_PACKAGES.some((pkg) => isPackageMatch(specifier, pkg))
@@ -310,15 +307,15 @@ function validatePublicUiImport(
   if (nonEntryCore) {
     return `Layer violation: docs module ${relPath} must not import non-entry internal core module "${specifier}" (import "${nonEntryCore.entryAlias ?? nonEntryCore.owner}" instead)`
   }
-  if (!alias.startsWith(EXTENDED_UI_PREFIX)) return null
+  if (!alias.startsWith(EXTENDED_UI_ALIAS_PREFIX)) return null
 
   const name = stripSourceExtension(path.posix.basename(alias))
-  const split = nonEntryUiAliases?.get(EXTENDED_UI_PREFIX + name)
+  const split = nonEntryUiAliases?.get(EXTENDED_UI_ALIAS_PREFIX + name)
   if (INTERNAL_UI_ITEMS.has(split?.owner ?? name)) {
     return `Layer violation: ${relPath} must not import internal UI item "${specifier}" (use a public component instead)`
   }
   if (split) {
-    return `Layer violation: docs module ${relPath} must not import non-entry internal UI module "${specifier}" (import "${EXTENDED_UI_PREFIX}${registryUiEntryName(split.owner)}" instead)`
+    return `Layer violation: docs module ${relPath} must not import non-entry internal UI module "${specifier}" (import "${EXTENDED_UI_ALIAS_PREFIX}${registryUiEntryName(split.owner)}" instead)`
   }
   return null
 }
@@ -472,7 +469,7 @@ export function validateManifestItemMetadata(item, relManifest) {
     item.meta === null ||
     Array.isArray(item.meta) ||
     item.meta.base !== "base" ||
-    !VALID_MANIFEST_TIERS.has(item.meta.tier)
+    !VALID_REGISTRY_TIERS.has(item.meta.tier)
   ) {
     errors.push(
       `Manifest "${item.name}" missing valid "meta" ({ base: "base", tier: 1 | 2 | 3 }): ${relManifest}`,
@@ -535,6 +532,39 @@ export function validateManifestItemMetadata(item, relManifest) {
   return errors
 }
 
+const CORE_SCOPED_TARGET_RULES = [
+  {
+    kind: "lib",
+    pattern: /^registry\/core\/lib\/(?:(.+)\/)?([^/]+)$/,
+    targetAlias: "@lib",
+  },
+  {
+    kind: "hook",
+    pattern: /^registry\/core\/hooks\/(?:(.+)\/)?([^/]+)$/,
+    targetAlias: "@hooks",
+  },
+]
+
+function validateCoreScopedFileTarget(file, filePosix, relManifest, errors) {
+  for (const { kind, pattern, targetAlias } of CORE_SCOPED_TARGET_RULES) {
+    const match = pattern.exec(filePosix)
+    if (!match) continue
+    const expectedTarget = `${targetAlias}/${match[2]}`
+    if (match[1] !== undefined) {
+      if (file.target !== expectedTarget) {
+        errors.push(
+          `Manifest ${relManifest} nested ${kind} file "${filePosix}" must declare target "${expectedTarget}" (got ${JSON.stringify(file.target)})`,
+        )
+      }
+    } else if (file.target !== undefined && file.target !== expectedTarget) {
+      errors.push(
+        `Manifest ${relManifest} ${kind} file "${filePosix}" must omit target or declare "${expectedTarget}" (got ${JSON.stringify(file.target)})`,
+      )
+    }
+    return
+  }
+}
+
 export function validateManifestFilesCoverage(
   manifestEntries,
   registryFiles,
@@ -583,47 +613,7 @@ export function validateManifestFilesCoverage(
         }
       }
 
-      const libMatch = /^registry\/core\/lib\/(?:(.+)\/)?([^/]+)$/.exec(
-        filePosix,
-      )
-      if (libMatch) {
-        const expectedTarget = `@lib/${libMatch[2]}`
-        if (libMatch[1] !== undefined) {
-          if (file.target !== expectedTarget) {
-            errors.push(
-              `Manifest ${relManifest} nested lib file "${filePosix}" must declare target "${expectedTarget}" (got ${JSON.stringify(file.target)})`,
-            )
-          }
-        } else if (
-          file.target !== undefined &&
-          file.target !== expectedTarget
-        ) {
-          errors.push(
-            `Manifest ${relManifest} lib file "${filePosix}" must omit target or declare "${expectedTarget}" (got ${JSON.stringify(file.target)})`,
-          )
-        }
-      }
-
-      const hookMatch = /^registry\/core\/hooks\/(?:(.+)\/)?([^/]+)$/.exec(
-        filePosix,
-      )
-      if (hookMatch) {
-        const expectedTarget = `@hooks/${hookMatch[2]}`
-        if (hookMatch[1] !== undefined) {
-          if (file.target !== expectedTarget) {
-            errors.push(
-              `Manifest ${relManifest} nested hook file "${filePosix}" must declare target "${expectedTarget}" (got ${JSON.stringify(file.target)})`,
-            )
-          }
-        } else if (
-          file.target !== undefined &&
-          file.target !== expectedTarget
-        ) {
-          errors.push(
-            `Manifest ${relManifest} hook file "${filePosix}" must omit target or declare "${expectedTarget}" (got ${JSON.stringify(file.target)})`,
-          )
-        }
-      }
+      validateCoreScopedFileTarget(file, filePosix, relManifest, errors)
 
       if (isRegistryExamplePath(filePosix)) {
         hasExampleFile = true
@@ -654,7 +644,7 @@ export function validateManifestFilesCoverage(
     if (baseName.endsWith(".manifest.json")) {
       if (!discoveredManifestSet.has(absPath)) {
         errors.push(
-          `Undiscovered manifest outside MANIFEST_CATEGORY_DIRS directories: ${relPath}`,
+          `Undiscovered manifest outside MANIFEST_CATEGORY_SUBDIRS directories: ${relPath}`,
         )
       }
       continue
@@ -673,20 +663,21 @@ export function validateManifestFilesCoverage(
   return errors
 }
 
-function collectConsumerGlobInventory(scanRootDir, catalog) {
+function collectConsumerGlobInventory(
+  scanRootDir,
+  catalog,
+  consumerSourceFiles,
+) {
   const files = new Set()
-  for (const dir of [
-    "registry",
-    "src",
-    "apps/docs/src",
-    "tests",
-    "apps/docs/tests",
-  ]) {
+  for (const dir of ["registry", "src"]) {
     for (const filePath of walkFiles(path.join(scanRootDir, dir))) {
       if (SOURCE_EXTENSIONS_RE.test(filePath)) {
         files.add(toPosixPath(path.relative(scanRootDir, filePath)))
       }
     }
+  }
+  for (const { relPath } of consumerSourceFiles) {
+    files.add(relPath)
   }
   for (const entry of catalog.entries) {
     for (const file of entry.files) {
@@ -699,18 +690,28 @@ function collectConsumerGlobInventory(scanRootDir, catalog) {
 export function validateWorkspaceConsumers(
   scanRootDir = ROOT_DIR,
   items = assembleRegistryObject({ rootDir: scanRootDir }).items,
+  { catalog = buildRegistryCatalog(items) } = {},
 ) {
-  const catalog = buildRegistryCatalog(items)
   const aliases = catalog.nonEntryUiAliases
   const coreAliases = catalog.nonEntryCoreAliases
-  const workspaceFiles = collectConsumerGlobInventory(scanRootDir, catalog)
-  const errors = []
   const roots = ["apps/docs/src", "tests", "apps/docs/tests"]
-  for (const filePath of roots.flatMap((dir) =>
-    walkFiles(path.join(scanRootDir, dir)),
-  )) {
-    if (!SOURCE_EXTENSIONS_RE.test(filePath)) continue
-    const relPath = toPosixPath(path.relative(scanRootDir, filePath))
+  const consumerSourceFiles = []
+  for (const dir of roots) {
+    for (const filePath of walkFiles(path.join(scanRootDir, dir))) {
+      if (!SOURCE_EXTENSIONS_RE.test(filePath)) continue
+      consumerSourceFiles.push({
+        filePath,
+        relPath: toPosixPath(path.relative(scanRootDir, filePath)),
+      })
+    }
+  }
+  const workspaceFiles = collectConsumerGlobInventory(
+    scanRootDir,
+    catalog,
+    consumerSourceFiles,
+  )
+  const errors = []
+  for (const { filePath, relPath } of consumerSourceFiles) {
     const docs = relPath.startsWith("apps/docs/src/")
     if (docs && relPath.split("/").includes(".generated")) continue
 
@@ -736,7 +737,12 @@ export function validateWorkspaceConsumers(
 
 export function validateManifestDependencySync(
   items,
-  { rootDir: scanRootDir = ROOT_DIR, stockUiNames = new Set(), ...cache } = {},
+  {
+    rootDir: scanRootDir = ROOT_DIR,
+    stockUiNames = new Set(),
+    catalog,
+    ...cache
+  } = {},
 ) {
   const sources = { rootDir: scanRootDir || ".", ...cache }
   const { itemByName, edges, errors } = buildInstallationGraph(
@@ -748,7 +754,7 @@ export function validateManifestDependencySync(
     nonEntryUiAliases,
     nonEntryCoreAliases,
     ownershipErrors,
-  } = buildRegistryCatalog([...itemByName.values()])
+  } = catalog ?? buildRegistryCatalog([...itemByName.values()])
   errors.push(...ownershipErrors)
 
   for (const item of itemByName.values()) {
@@ -825,7 +831,7 @@ export function validateManifestDependencySync(
               const nonEntry = nonEntryUiAliases.get(normalized)
               if (nonEntry) {
                 errors.push(
-                  `Manifest "${item.name}" imports non-entry internal UI module "${spec}" (owned by "${owner}") in ${file.path} — import the public entry point "${EXTENDED_UI_PREFIX}${registryUiEntryName(owner)}" instead`,
+                  `Manifest "${item.name}" imports non-entry internal UI module "${spec}" (owned by "${owner}") in ${file.path} — import the public entry point "${EXTENDED_UI_ALIAS_PREFIX}${registryUiEntryName(owner)}" instead`,
                 )
               }
               const nonEntryCore = nonEntryCoreAliases.get(normalized)
@@ -1093,8 +1099,27 @@ export function runRegistryInvariants({
     }),
   )
 
+  const assembledRegistry = assembleRegistryObject({
+    rootDir: scanRootDir,
+    manifestEntries: loadedManifestEntries,
+  })
+  const manifestRelPathByName = new Map()
+  for (const entry of loadedManifestEntries) {
+    if (typeof entry.item?.name === "string") {
+      manifestRelPathByName.set(entry.item.name, entry.relPath)
+    }
+  }
+  const sharedCatalog = buildRegistryCatalog(assembledRegistry.items, {
+    manifestRelPathByName,
+  })
+
   const sources = { rootDir: scanRootDir, specifiersByRelPath }
-  errors.push(...validateCrossTargetIsolation(loadedManifestEntries, sources))
+  errors.push(
+    ...validateCrossTargetIsolation(loadedManifestEntries, {
+      ...sources,
+      catalog: sharedCatalog,
+    }),
+  )
 
   errors.push(
     ...validateManifestFilesCoverage(
@@ -1104,10 +1129,12 @@ export function runRegistryInvariants({
     ),
   )
   errors.push(...validateManifestDepSpecifierConsistency(loadedManifestEntries))
+  const cssMirrorTargets = []
   if (indexedIndexCss !== undefined) {
-    errors.push(
-      ...validateManifestCssMirrorSync(loadedManifestEntries, indexedIndexCss),
-    )
+    cssMirrorTargets.push({
+      source: indexedIndexCss,
+      indexCssPath: "src/index.css",
+    })
   } else {
     errors.push(
       `[non-modal-has-css-sync] Missing required stylesheet src/index.css for manifest CSS mirror sync.`,
@@ -1121,35 +1148,32 @@ export function runRegistryInvariants({
     "app.css",
   )
   if (fs.existsSync(docsAppCssPath)) {
-    const docsAppCssSource = fs.readFileSync(docsAppCssPath, "utf8")
+    cssMirrorTargets.push({
+      source: fs.readFileSync(docsAppCssPath, "utf8"),
+      indexCssPath: "apps/docs/src/app.css",
+    })
+  }
+  if (cssMirrorTargets.length > 0) {
     errors.push(
-      ...validateManifestCssMirrorSync(
-        loadedManifestEntries,
-        docsAppCssSource,
-        { indexCssPath: "apps/docs/src/app.css" },
-      ),
+      ...validateManifestCssMirrors(loadedManifestEntries, cssMirrorTargets),
     )
   }
 
-  const assembledRegistry = assembleRegistryObject({
-    rootDir: scanRootDir,
-    manifestEntries: loadedManifestEntries,
-  })
-  const itemByName = new Map(
-    assembledRegistry.items.map((item) => [item.name, item]),
-  )
   errors.push(
-    ...validateWorkspaceConsumers(scanRootDir, assembledRegistry.items),
+    ...validateWorkspaceConsumers(scanRootDir, assembledRegistry.items, {
+      catalog: sharedCatalog,
+    }),
   )
 
   errors.push(
     ...validateManifestDependencySync(assembledRegistry.items, {
       ...sources,
       stockUiNames,
+      catalog: sharedCatalog,
     }),
   )
   errors.push(
-    ...validateCapabilityIsolation(itemByName, {
+    ...validateCapabilityIsolation(sharedCatalog.itemsByName, {
       ...sources,
       strictRuleKeys,
     }),

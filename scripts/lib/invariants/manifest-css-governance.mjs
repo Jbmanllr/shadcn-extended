@@ -8,19 +8,17 @@ import {
   verifyStylesheetRule,
 } from "../css-syntax.mjs"
 import {
+  INTERNAL_GITHUB_PREFIX,
   normalizeRegistryDependencyName,
   toPosixPath,
 } from "../registry-addressing.mjs"
 
-export function validateManifestCssMirrorSync(
-  manifestEntries,
-  indexCssSource,
-  { indexCssPath = "src/index.css" } = {},
-) {
+export function validateManifestCssMirrors(manifestEntries, targets) {
   const errors = []
-  const stylesheetIndex = indexStylesheetRules(indexCssSource, {
-    matchMode: "strict",
-  })
+  const indexedTargets = targets.map(({ source, indexCssPath }) => ({
+    indexCssPath,
+    stylesheetIndex: indexStylesheetRules(source, { matchMode: "strict" }),
+  }))
 
   for (const { relPath, item } of manifestEntries) {
     const relPosix = toPosixPath(relPath)
@@ -41,28 +39,43 @@ export function validateManifestCssMirrorSync(
       )
     }
 
-    for (const rule of flattenManifestCss(cssObj)) {
-      for (const issue of verifyStylesheetRule(stylesheetIndex, rule)) {
-        const contextLabel =
-          issue.atRules.length > 0 ? ` inside ${issue.atRules.join(" > ")}` : ""
-        if (issue.kind === "missing") {
-          errors.push(
-            `[non-modal-has-css-sync] ${indexCssPath} is missing manifest CSS selector "${issue.selector}"${contextLabel} from ${relPosix} (outside comments).`,
-          )
-        } else if (issue.kind === "duplicate") {
-          errors.push(
-            `[non-modal-has-css-sync] ${indexCssPath} contains duplicate rule (${issue.copyCount} copies) for manifest CSS selector "${issue.selector}"${contextLabel} from ${relPosix}.`,
-          )
-        } else {
-          errors.push(
-            `[non-modal-has-css-sync] ${indexCssPath} declaration "${issue.property}" on "${issue.selector}"${contextLabel} drifted from ${relPosix} (expected "${issue.expected}", got ${issue.actual === undefined ? "missing" : `"${issue.actual}"`}).`,
-          )
+    const rules = flattenManifestCss(cssObj)
+    for (const { indexCssPath, stylesheetIndex } of indexedTargets) {
+      for (const rule of rules) {
+        for (const issue of verifyStylesheetRule(stylesheetIndex, rule)) {
+          const contextLabel =
+            issue.atRules.length > 0
+              ? ` inside ${issue.atRules.join(" > ")}`
+              : ""
+          if (issue.kind === "missing") {
+            errors.push(
+              `[non-modal-has-css-sync] ${indexCssPath} is missing manifest CSS selector "${issue.selector}"${contextLabel} from ${relPosix} (outside comments).`,
+            )
+          } else if (issue.kind === "duplicate") {
+            errors.push(
+              `[non-modal-has-css-sync] ${indexCssPath} contains duplicate rule (${issue.copyCount} copies) for manifest CSS selector "${issue.selector}"${contextLabel} from ${relPosix}.`,
+            )
+          } else {
+            errors.push(
+              `[non-modal-has-css-sync] ${indexCssPath} declaration "${issue.property}" on "${issue.selector}"${contextLabel} drifted from ${relPosix} (expected "${issue.expected}", got ${issue.actual === undefined ? "missing" : `"${issue.actual}"`}).`,
+            )
+          }
         }
       }
     }
   }
 
   return errors
+}
+
+export function validateManifestCssMirrorSync(
+  manifestEntries,
+  indexCssSource,
+  { indexCssPath = "src/index.css" } = {},
+) {
+  return validateManifestCssMirrors(manifestEntries, [
+    { source: indexCssSource, indexCssPath },
+  ])
 }
 
 const NON_MODAL_SHEET_HAS_RULE_RE =
@@ -334,7 +347,7 @@ export function validateSplitSurfaceCssGovernance({
     )
     if (!dependsOnAdaptiveOverlayCss) {
       errors.push(
-        `[split-surface-css-governance] ${drawerKeyboardShellManifestPath} must declare "Jbmanllr/shadcn-extended/adaptive-overlay-css" in registryDependencies so shared Dialog/Sheet/[data-adaptive-swapped] CSS has a single source of truth.`,
+        `[split-surface-css-governance] ${drawerKeyboardShellManifestPath} must declare "${INTERNAL_GITHUB_PREFIX}adaptive-overlay-css" in registryDependencies so shared Dialog/Sheet/[data-adaptive-swapped] CSS has a single source of truth.`,
       )
     }
 

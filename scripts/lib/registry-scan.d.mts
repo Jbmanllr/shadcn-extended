@@ -9,8 +9,6 @@ export {
   INTERNAL_GITHUB_PREFIX,
   LEGACY_GITHUB_PREFIX,
   normalizeRegistryDependencyName,
-  resolvePublishedRegistryDependencyName,
-  sameRegistryDependencyName,
   toPosixPath,
 } from "./registry-addressing.mjs"
 

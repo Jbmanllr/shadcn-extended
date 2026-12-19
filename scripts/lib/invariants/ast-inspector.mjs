@@ -5,6 +5,14 @@ import {
   unwrapTypeExpressions,
 } from "../registry-scan.mjs"
 
+export function finalizeOrderedErrors(entries) {
+  if (entries.length <= 1) {
+    return entries.map((entry) => entry.message)
+  }
+  entries.sort((a, b) => a.pos - b.pos)
+  return entries.map((entry) => entry.message)
+}
+
 export function getLineNumber(sourceFile, node) {
   return (
     sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1
@@ -39,8 +47,7 @@ export function hasAnyAncestorInSet(node, nodeSet) {
 
 export function isStringChunkNode(node) {
   return (
-    ts.isStringLiteral(node) ||
-    ts.isNoSubstitutionTemplateLiteral(node) ||
+    ts.isStringLiteralLike(node) ||
     ts.isTemplateHead(node) ||
     ts.isTemplateMiddle(node) ||
     ts.isTemplateTail(node)
@@ -250,33 +257,32 @@ function getStatementScopeIndex(scope) {
   return index
 }
 
-function scopeDirectlyShadows(node, identifierName) {
-  if (ts.isFunctionLike(node)) {
-    if (
-      node.parameters.some((param) =>
-        bindingPatternContainsIdentifier(param.name, identifierName),
-      )
-    ) {
-      return true
-    }
-    if (
-      (ts.isFunctionExpression(node) || ts.isFunctionDeclaration(node)) &&
-      node.name?.text === identifierName
-    ) {
-      return true
-    }
+function isLocalBlockScopeShadow(node, identifierName) {
+  if (
+    ts.isFunctionLike(node) &&
+    (node.parameters.some((param) =>
+      bindingPatternContainsIdentifier(param.name, identifierName),
+    ) ||
+      ((ts.isFunctionExpression(node) || ts.isFunctionDeclaration(node)) &&
+        node.name?.text === identifierName))
+  ) {
+    return true
   }
   if (ts.isClassExpression(node) && node.name?.text === identifierName) {
     return true
   }
-  if (
+  return Boolean(
     ts.isCatchClause(node) &&
     node.variableDeclaration &&
     bindingPatternContainsIdentifier(
       node.variableDeclaration.name,
       identifierName,
-    )
-  ) {
+    ),
+  )
+}
+
+function scopeDirectlyShadows(node, identifierName) {
+  if (isLocalBlockScopeShadow(node, identifierName)) {
     return true
   }
   if (
@@ -479,31 +485,6 @@ function getBindingKind(declList) {
   return "var"
 }
 
-function findObjectBindingPath(bindingName, targetName) {
-  if (ts.isIdentifier(bindingName)) {
-    return bindingName.text === targetName ? [] : null
-  }
-  if (!ts.isObjectBindingPattern(bindingName)) {
-    return null
-  }
-  for (const elem of bindingName.elements) {
-    if (!ts.isBindingElement(elem) || elem.dotDotDotToken) {
-      continue
-    }
-    const subPath = findObjectBindingPath(elem.name, targetName)
-    if (subPath === null) {
-      continue
-    }
-    const key = elem.propertyName
-      ? resolveLexicalPropertyName(elem.propertyName)
-      : ts.isIdentifier(elem.name)
-        ? elem.name.text
-        : null
-    return key === null ? null : [key, ...subPath]
-  }
-  return null
-}
-
 export function collectDestructuredPaths(bindingName, prefix = []) {
   if (!ts.isObjectBindingPattern(bindingName)) {
     return []
@@ -588,15 +569,19 @@ function resolveDeclarationBinding(
     }
   }
   if (includeDestructured) {
-    const propertyPath = findObjectBindingPath(decl.name, identifierName)
-    if (propertyPath !== null) {
+    const matched = collectDestructuredPaths(decl.name).find(
+      (entry) =>
+        ts.isIdentifier(entry.node.name) &&
+        entry.node.name.text === identifierName,
+    )
+    if (matched) {
       return {
         kind: "binding",
         binding: {
           decl,
           initializer: decl.initializer,
           bindingKind,
-          propertyPath,
+          propertyPath: matched.path,
         },
       }
     }
@@ -610,27 +595,7 @@ function lookupIdentifierScope(
   { constOnly = false, includeDestructured = false } = {},
 ) {
   for (let scope = fromNode?.parent; scope; scope = scope.parent) {
-    if (
-      ts.isFunctionLike(scope) &&
-      (scope.parameters.some((param) =>
-        bindingPatternContainsIdentifier(param.name, identifierName),
-      ) ||
-        ((ts.isFunctionExpression(scope) || ts.isFunctionDeclaration(scope)) &&
-          scope.name?.text === identifierName))
-    ) {
-      return { kind: "local" }
-    }
-    if (ts.isClassExpression(scope) && scope.name?.text === identifierName) {
-      return { kind: "local" }
-    }
-    if (
-      ts.isCatchClause(scope) &&
-      scope.variableDeclaration &&
-      bindingPatternContainsIdentifier(
-        scope.variableDeclaration.name,
-        identifierName,
-      )
-    ) {
+    if (isLocalBlockScopeShadow(scope, identifierName)) {
       return { kind: "local" }
     }
     if (
@@ -705,7 +670,21 @@ export function resolveLexicalBindings(
   return result.kind === "binding" ? [result.binding] : []
 }
 
-function stepObjectLiteralProperty(rawExpr, key, visited, constOnly = true) {
+function stepObjectLiteralPath(rawExpr, keys, visited, constOnly = true) {
+  if (keys.length === 0) {
+    return rawExpr
+  }
+  if (keys.length > 1) {
+    let current = rawExpr
+    for (const part of keys) {
+      current = stepObjectLiteralPath(current, [part], visited, constOnly)
+      if (!current) {
+        return null
+      }
+    }
+    return current
+  }
+  const key = keys[0]
   const expr = unwrapTypeExpressions(rawExpr)
   if (!expr || visited.has(expr)) {
     return null
@@ -726,9 +705,9 @@ function stepObjectLiteralProperty(rawExpr, key, visited, constOnly = true) {
       ) {
         matched = prop.name
       } else if (ts.isSpreadAssignment(prop)) {
-        const fromSpread = stepObjectLiteralProperty(
+        const fromSpread = stepObjectLiteralPath(
           prop.expression,
-          key,
+          [key],
           nextVisited,
           constOnly,
         )
@@ -749,28 +728,23 @@ function stepObjectLiteralProperty(rawExpr, key, visited, constOnly = true) {
     }
     const nextVisited = new Set(visited)
     nextVisited.add(expr)
-    let current = lookup.binding.initializer
-    for (const part of lookup.binding.propertyPath) {
-      current = stepObjectLiteralProperty(current, part, nextVisited, constOnly)
-      if (!current) {
-        return null
-      }
-    }
-    return stepObjectLiteralProperty(current, key, nextVisited, constOnly)
+    return stepObjectLiteralPath(
+      lookup.binding.initializer,
+      [...lookup.binding.propertyPath, key],
+      nextVisited,
+      constOnly,
+    )
   }
   const memberKey = getMemberKey(expr, visited)
   if (memberKey !== null) {
     const nextVisited = new Set(visited)
     nextVisited.add(expr)
-    const propExpr = stepObjectLiteralProperty(
+    return stepObjectLiteralPath(
       expr.expression,
-      memberKey,
+      [memberKey, key],
       nextVisited,
       constOnly,
     )
-    return propExpr
-      ? stepObjectLiteralProperty(propExpr, key, nextVisited, constOnly)
-      : null
   }
   return null
 }
@@ -780,7 +754,7 @@ export function resolveStaticKeyExpr(rawExpr, visited = new Set()) {
   if (!expr || visited.has(expr)) {
     return null
   }
-  if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) {
+  if (ts.isStringLiteralLike(expr)) {
     return expr.text
   }
   if (ts.isIdentifier(expr)) {
@@ -793,32 +767,19 @@ export function resolveStaticKeyExpr(rawExpr, visited = new Set()) {
     }
     const nextVisited = new Set(visited)
     nextVisited.add(expr)
-    let current = lookup.binding.initializer
-    for (const key of lookup.binding.propertyPath) {
-      current = stepObjectLiteralProperty(current, key, nextVisited)
-      if (!current) {
-        return null
-      }
-    }
-    return resolveStaticKeyExpr(current, nextVisited)
+    const current = stepObjectLiteralPath(
+      lookup.binding.initializer,
+      lookup.binding.propertyPath,
+      nextVisited,
+      true,
+    )
+    return current ? resolveStaticKeyExpr(current, nextVisited) : null
   }
-  if (
-    ts.isPropertyAccessExpression(expr) ||
-    ts.isElementAccessExpression(expr)
-  ) {
-    const key = ts.isPropertyAccessExpression(expr)
-      ? expr.name.text
-      : resolveStaticKeyExpr(expr.argumentExpression, visited)
-    if (key === null) {
-      return null
-    }
+  const key = getMemberKey(expr, visited)
+  if (key !== null) {
     const nextVisited = new Set(visited)
     nextVisited.add(expr)
-    const propExpr = stepObjectLiteralProperty(
-      expr.expression,
-      key,
-      nextVisited,
-    )
+    const propExpr = stepObjectLiteralPath(expr.expression, [key], nextVisited)
     return propExpr ? resolveStaticKeyExpr(propExpr, nextVisited) : null
   }
   return null
@@ -1059,13 +1020,12 @@ function collectObjectExpressionProps(
       expr,
       { includeDestructured: true },
     )) {
-      let current = initializer
-      for (const part of propertyPath) {
-        current = stepObjectLiteralProperty(current, part, nextVisited, false)
-        if (!current) {
-          break
-        }
-      }
+      const current = stepObjectLiteralPath(
+        initializer,
+        propertyPath,
+        nextVisited,
+        false,
+      )
       if (current) {
         collectObjectExpressionProps(
           current,
@@ -1082,9 +1042,9 @@ function collectObjectExpressionProps(
   if (memberKey !== null) {
     const nextVisited = new Set(visited)
     nextVisited.add(expr)
-    const propExpr = stepObjectLiteralProperty(
+    const propExpr = stepObjectLiteralPath(
       expr.expression,
-      memberKey,
+      [memberKey],
       nextVisited,
       false,
     )

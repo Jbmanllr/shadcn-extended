@@ -75,12 +75,8 @@ export function workspaceLintConfig(tsconfigRootDir) {
       rules: TYPESCRIPT_RULES,
     },
     {
-      files: ["scripts/**/*.mjs"],
+      files: ["scripts/**/*.{mjs,ts}"],
       languageOptions: { ecmaVersion: 2022, globals: globals.node },
-      rules: { "no-restricted-syntax": ["error", NO_EXIT_BEFORE_CLEANUP] },
-    },
-    {
-      files: ["scripts/**/*.ts"],
       rules: { "no-restricted-syntax": ["error", NO_EXIT_BEFORE_CLEANUP] },
     },
   ]

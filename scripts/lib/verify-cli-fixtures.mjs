@@ -45,7 +45,7 @@ const THIRD_PARTY_FORBIDDEN_PACKAGES = [
   "@tanstack/react-query",
   "@tanstack/react-virtual",
   "swr",
-  ...FORBIDDEN_PACKAGES.filter((pkg) => pkg !== "motion/react"),
+  ...FORBIDDEN_PACKAGES,
 ]
 
 const ZERO_DEP_HOOK_FORBIDDEN_PACKAGES = [
@@ -183,7 +183,6 @@ const ZERO_DEP_STOCK_HOST_FORBIDDEN_ITEMS = [
   "popover",
   "dialog",
   "navigation-menu",
-  "toolbar",
 ]
 
 export function validateInstalledConsumerCss(

@@ -1,4 +1,4 @@
-import type { RegistrySources } from "../registry-scan.mjs"
+import type { RegistryCatalog, RegistrySources } from "../registry-scan.mjs"
 import type { SourceInspectionContext } from "./source-context.mjs"
 
 export interface CoreIsolationManifestEntry {
@@ -30,5 +30,7 @@ export declare function validateCoreManifestPurity(
 
 export declare function validateCrossTargetIsolation(
   manifestEntries: readonly CoreIsolationManifestEntry[],
-  options?: RegistrySources,
+  options?: RegistrySources & {
+    readonly catalog?: RegistryCatalog | undefined
+  },
 ): string[]

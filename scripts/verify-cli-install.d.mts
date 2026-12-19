@@ -94,16 +94,17 @@ export function verifyIsolatedInstallOutcome(options: {
   readonly builtItemsByName?: ReadonlyMap<string, RegistryItemLike> | undefined
 }): void
 
-export function verifyConsumerSources(
-  options:
-    | { readonly srcDir: string; readonly aliasMode: "standard" | "tilde" }
-    | {
-        readonly srcDir: string
-        readonly uiDir: string
-        readonly fixture: IsolatedCapabilityFixtureSpec
-        readonly beforeSrcFiles: readonly string[]
-      },
-): void
+export function verifyConsumerSources(options: {
+  readonly srcDir: string
+  readonly aliasMode: "standard" | "tilde"
+}): void
+
+export function verifyIsolatedConsumerSources(options: {
+  readonly srcDir: string
+  readonly uiDir: string
+  readonly fixture: IsolatedCapabilityFixtureSpec
+  readonly beforeSrcFiles: readonly string[]
+}): void
 
 export function runCommandOrThrow(
   command: string,

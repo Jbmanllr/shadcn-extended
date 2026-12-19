@@ -1,6 +1,6 @@
 import type { ManifestEntry } from "./build-registry.mjs"
 import type { RegistryItemLike } from "./lib/capability-isolation.mjs"
-import type { RegistrySources } from "./lib/registry-scan.mjs"
+import type { RegistryCatalog, RegistrySources } from "./lib/registry-scan.mjs"
 
 export declare function validateManifestItemMetadata(
   item: Record<string, unknown>,
@@ -27,12 +27,16 @@ export declare function validateManifestDependencySync(
   items: readonly RegistryItemLike[],
   options?: RegistrySources & {
     readonly stockUiNames?: ReadonlySet<string> | undefined
+    readonly catalog?: RegistryCatalog | undefined
   },
 ): string[]
 
 export declare function validateWorkspaceConsumers(
   scanRootDir?: string,
   items?: readonly RegistryItemLike[],
+  options?: {
+    readonly catalog?: RegistryCatalog | undefined
+  },
 ): string[]
 
 export interface RunRegistryInvariantsOptions {

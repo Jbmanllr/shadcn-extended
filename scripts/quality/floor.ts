@@ -94,14 +94,15 @@ function localValues(source: ts.SourceFile) {
   let checker: ts.TypeChecker | undefined
   function resolve(
     value: ts.Expression | undefined,
+    seen = new Set<ts.Node>(),
   ): ts.Expression | undefined {
-    if (!value) return undefined
+    if (!value || seen.has(value)) return value
     if (
       ts.isAsExpression(value) ||
       ts.isSatisfiesExpression(value) ||
       ts.isParenthesizedExpression(value)
     )
-      return resolve(value.expression)
+      return resolve(value.expression, seen)
     if (!ts.isIdentifier(value)) return value
     if (!checker) {
       const options = { noResolve: true, noLib: true, types: [], allowJs: true }
@@ -116,9 +117,12 @@ function localValues(source: ts.SourceFile) {
     if (
       decl &&
       ts.isVariableDeclaration(decl) &&
-      decl.parent.flags & ts.NodeFlags.Const
-    )
-      return decl.initializer
+      decl.parent.flags & ts.NodeFlags.Const &&
+      decl.initializer
+    ) {
+      seen.add(value)
+      return resolve(decl.initializer, seen)
+    }
     return value
   }
   return resolve
@@ -161,14 +165,7 @@ function casesFor(
     ts.isCallExpression(factory) &&
     /\.each$/.test(factory.expression.getText())
   ) {
-    let rows = resolve(factory.arguments[0])
-    while (
-      rows &&
-      (ts.isAsExpression(rows) ||
-        ts.isSatisfiesExpression(rows) ||
-        ts.isParenthesizedExpression(rows))
-    )
-      rows = rows.expression
+    const rows = resolve(factory.arguments[0])
     if (rows && ts.isArrayLiteralExpression(rows))
       return rows.elements.map((row) => title + " " + row.getText())
   }

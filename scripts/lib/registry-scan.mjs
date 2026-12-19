@@ -4,14 +4,13 @@ import { fileURLToPath } from "node:url"
 import picomatch from "picomatch"
 import ts from "typescript"
 
-import { FORBIDDEN_PACKAGES } from "./invariants/core-purity-policy.mjs"
+import { FORBIDDEN_PACKAGES } from "./registry-policy.mjs"
 import {
   classifyRegistryDependency,
   INTERNAL_GITHUB_PREFIX,
   LEGACY_GITHUB_PREFIX,
   normalizeRegistryDependencyName,
   resolvePublishedRegistryDependencyName,
-  sameRegistryDependencyName,
   toPosixPath,
 } from "./registry-addressing.mjs"
 
@@ -21,8 +20,6 @@ export {
   INTERNAL_GITHUB_PREFIX,
   LEGACY_GITHUB_PREFIX,
   normalizeRegistryDependencyName,
-  resolvePublishedRegistryDependencyName,
-  sameRegistryDependencyName,
   toPosixPath,
 }
 
@@ -149,25 +146,33 @@ export function registryUiEntryName(itemName) {
   return itemName === "extended-checkbox" ? "checkbox" : itemName
 }
 
-export function registryPathToConsumerAlias(fileRelPath) {
-  const relPosix = toPosixPath(fileRelPath)
-  const baseNoExt = stripSourceExtension(path.posix.basename(relPosix))
+function classifyRegistrySourceLocation(relPosix) {
   if (relPosix.startsWith("registry/core/lib/")) {
-    return `@/lib/${baseNoExt}`
+    return { aliasPrefix: "@/lib/", targetPrefix: "@lib/" }
   }
   if (relPosix.startsWith("registry/core/hooks/")) {
-    return `@/hooks/${baseNoExt}`
+    return { aliasPrefix: "@/hooks/", targetPrefix: "@hooks/" }
   }
   if (
     relPosix.startsWith("registry/core/providers/") ||
     isRegistryUiPath(relPosix)
   ) {
-    return `${EXTENDED_UI_ALIAS_PREFIX}${baseNoExt}`
+    return {
+      aliasPrefix: EXTENDED_UI_ALIAS_PREFIX,
+      targetPrefix: "@ui/shadcn-extended/",
+    }
   }
   if (REGISTRY_TARGET_EXAMPLE_PATH_RE.test(relPosix)) {
-    return `@/components/${baseNoExt}`
+    return { aliasPrefix: "@/components/", targetPrefix: "@components/" }
   }
   return null
+}
+
+export function registryPathToConsumerAlias(fileRelPath) {
+  const relPosix = toPosixPath(fileRelPath)
+  const location = classifyRegistrySourceLocation(relPosix)
+  if (!location) return null
+  return `${location.aliasPrefix}${stripSourceExtension(path.posix.basename(relPosix))}`
 }
 
 function registryFileToDestination(file) {
@@ -178,23 +183,9 @@ function registryFileToDestination(file) {
     return null
   }
   const relPosix = toPosixPath(file.path)
-  const baseName = path.posix.basename(relPosix)
-  if (relPosix.startsWith("registry/core/lib/")) {
-    return `@lib/${baseName}`
-  }
-  if (relPosix.startsWith("registry/core/hooks/")) {
-    return `@hooks/${baseName}`
-  }
-  if (
-    relPosix.startsWith("registry/core/providers/") ||
-    isRegistryUiPath(relPosix)
-  ) {
-    return `@ui/shadcn-extended/${baseName}`
-  }
-  if (REGISTRY_TARGET_EXAMPLE_PATH_RE.test(relPosix)) {
-    return `@components/${baseName}`
-  }
-  return null
+  const location = classifyRegistrySourceLocation(relPosix)
+  if (!location) return null
+  return `${location.targetPrefix}${path.posix.basename(relPosix)}`
 }
 
 export function classifyRegistryItemKind(item) {
@@ -1182,7 +1173,7 @@ export function loadBuiltRegistryDirectory(
     try {
       parsed = JSON.parse(fs.readFileSync(filePath, "utf8"))
     } catch (error) {
-      if (ignoreInvalidJson) continue
+      if (ignoreInvalidJson && error instanceof SyntaxError) continue
       throw error
     }
     if (requireSchema && !isShadcnRegistrySchema(parsed)) {

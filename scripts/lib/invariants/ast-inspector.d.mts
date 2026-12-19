@@ -77,6 +77,9 @@ export interface JsxPropEntry {
   readonly isConditional: boolean
 }
 
+export declare function finalizeOrderedErrors(
+  entries: { readonly pos: number; readonly message: string }[],
+): string[]
 export declare function getLineNumber(
   sourceFile: ts.SourceFile,
   node: ts.Node,

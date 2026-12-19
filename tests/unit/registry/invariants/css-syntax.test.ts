@@ -50,18 +50,18 @@ describe("css-syntax — ADR-0030 boundary", () => {
       /from\s+["'](?:\.\/ast-inspector|\.\.\/registry-scan)\.mjs["']/,
     )
 
-    const corePurityPolicySource = fs.readFileSync(
-      path.join(ROOT_DIR, "scripts/lib/invariants/core-purity-policy.mjs"),
+    const registryPolicySource = fs.readFileSync(
+      path.join(ROOT_DIR, "scripts/lib/registry-policy.mjs"),
       "utf8",
     )
-    expect(corePurityPolicySource).not.toMatch(/\bimport\b/)
+    expect(registryPolicySource).not.toMatch(/\bimport\b/)
 
     const eslintConfigSource = fs.readFileSync(
       path.join(ROOT_DIR, "eslint.config.js"),
       "utf8",
     )
     expect(eslintConfigSource).toMatch(
-      /from\s+["']\.\/scripts\/lib\/invariants\/core-purity-policy\.mjs["']/,
+      /from\s+["']\.\/scripts\/lib\/registry-policy\.mjs["']/,
     )
     expect(eslintConfigSource).not.toMatch(/core-purity-invariants/)
 
