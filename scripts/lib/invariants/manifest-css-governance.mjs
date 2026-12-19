@@ -382,6 +382,24 @@ export function validateSplitSurfaceCssGovernance({
       `[split-surface-css-governance] Missing required surface manifest ${alertDrawerOverlayManifestPath}.`,
     )
   } else {
+    const alertRegDeps = Array.isArray(
+      alertDrawerOverlayManifest.registryDependencies,
+    )
+      ? alertDrawerOverlayManifest.registryDependencies
+      : []
+    const inheritsSharedOverlayCss = alertRegDeps.some((dep) => {
+      const normalized = normalizeRegistryDependencyName(dep)
+      return (
+        normalized === "drawer-keyboard-shell" ||
+        normalized === "adaptive-overlay-css"
+      )
+    })
+    if (!inheritsSharedOverlayCss) {
+      errors.push(
+        `[split-surface-css-governance] ${alertDrawerOverlayManifestPath} must declare "${INTERNAL_GITHUB_PREFIX}drawer-keyboard-shell" in registryDependencies so [data-adaptive-swapped] CSS has a single source of truth via adaptive-overlay-css.`,
+      )
+    }
+
     const alertRules = flattenManifestCss(alertDrawerOverlayManifest.css)
     if (
       !hasManifestReducedMotionRule(alertRules, ALERT_DIALOG_OVERLAY_SLOT_RE)
@@ -390,10 +408,19 @@ export function validateSplitSurfaceCssGovernance({
         `[split-surface-css-governance] ${alertDrawerOverlayManifestPath} "css" must disable animations/transitions on [data-slot="alert-dialog-overlay"] under @media (prefers-reduced-motion: reduce).`,
       )
     }
-    if (!hasManifestAdaptiveSwappedRule(alertRules)) {
-      errors.push(
-        `[split-surface-css-governance] ${alertDrawerOverlayManifestPath} "css" must define anti-flash [data-adaptive-swapped][data-open] and [data-adaptive-swapped][data-starting-style] suppression rules.`,
-      )
+    for (const selector of collectManifestCssSelectors(
+      alertDrawerOverlayManifest.css,
+    )) {
+      if (FORBIDDEN_ADJACENT_NON_MODAL_HAS_RE.test(selector)) {
+        errors.push(
+          `[non-modal-has-css-sync] ${alertDrawerOverlayManifestPath} uses adjacent sibling '+' in "${selector}" — MUST use general sibling '~' to cross Base UI FloatingFocusManager <FocusGuard> spans.`,
+        )
+      }
+      if (SHARED_OVERLAY_DUPLICATE_SELECTOR_RE.test(selector)) {
+        errors.push(
+          `[split-surface-css-governance] ${alertDrawerOverlayManifestPath} "css" must not duplicate shared Dialog/Sheet/[data-adaptive-swapped] rule "${selector}" (owned by adaptive-overlay-css).`,
+        )
+      }
     }
   }
 

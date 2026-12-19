@@ -611,7 +611,7 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       }).some((e) => e.includes("Missing required stylesheet")),
     ).toBe(true)
 
-    // Negative control 5: removing [data-adaptive-swapped] from ANY governed overlay manifest fails loudly
+    // Negative control 5: removing [data-adaptive-swapped] from adaptive-overlay-css, or duplicating it / dropping drawer-keyboard-shell in alert-drawer, fails loudly
     const stripAdaptiveSwapped = (manifest: Record<string, unknown>) => {
       const css = (manifest.css ?? {}) as Record<string, unknown>
       const filtered = Object.fromEntries(
@@ -621,19 +621,50 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       )
       return { ...manifest, css: filtered }
     }
-    for (const [key, manifest] of [
-      ["adaptiveOverlayCssManifest", adaptiveOverlayCssManifest],
-      ["alertDrawerOverlayManifest", alertDrawerOverlayManifest],
-    ] as const) {
-      const swapErrors = validateSplitSurfaceCssGovernance({
-        ...allGovernanceInputs,
-        [key]: stripAdaptiveSwapped(manifest),
-      })
-      expect(
-        swapErrors.some((e) => e.includes("[data-adaptive-swapped]")),
-        `Expected ${key} missing [data-adaptive-swapped] to fail`,
-      ).toBe(true)
-    }
+    const adaptiveSwapErrors = validateSplitSurfaceCssGovernance({
+      ...allGovernanceInputs,
+      adaptiveOverlayCssManifest: stripAdaptiveSwapped(
+        adaptiveOverlayCssManifest,
+      ),
+    })
+    expect(
+      adaptiveSwapErrors.some((e) => e.includes("[data-adaptive-swapped]")),
+      "Expected adaptiveOverlayCssManifest missing [data-adaptive-swapped] to fail",
+    ).toBe(true)
+
+    const alertDuplicateSwapErrors = validateSplitSurfaceCssGovernance({
+      ...allGovernanceInputs,
+      alertDrawerOverlayManifest: {
+        ...alertDrawerOverlayManifest,
+        css: {
+          ...(alertDrawerOverlayManifest.css as Record<string, unknown>),
+          "[data-adaptive-swapped][data-open], [data-adaptive-swapped][data-starting-style]":
+            {
+              animation: "none",
+              "animation-duration": "0s",
+              "transition-duration": "0s",
+            },
+        },
+      },
+    })
+    expect(
+      alertDuplicateSwapErrors.some(
+        (e) => /duplicate/i.test(e) && e.includes("[data-adaptive-swapped]"),
+      ),
+      "Expected alertDrawerOverlayManifest duplicating [data-adaptive-swapped] to fail",
+    ).toBe(true)
+
+    const alertMissingShellErrors = validateSplitSurfaceCssGovernance({
+      ...allGovernanceInputs,
+      alertDrawerOverlayManifest: {
+        ...alertDrawerOverlayManifest,
+        registryDependencies: ["button", "drawer"],
+      },
+    })
+    expect(
+      alertMissingShellErrors.some((e) => e.includes("drawer-keyboard-shell")),
+      "Expected alertDrawerOverlayManifest omitting drawer-keyboard-shell to fail",
+    ).toBe(true)
 
     // Negative control 6: missing adaptive-overlay-css, drawer-keyboard-shell, or alert-drawer manifest fails loudly
     expect(
@@ -665,8 +696,9 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       "TimePickerContent",
       "TimeRangePickerContent",
       "DateTimePickerContent",
-      "PickerShell",
-      "PickerShellContent",
+      "TemporalPickerContent",
+      "DatePickerContent",
+      "DateRangePickerContent",
     ]) {
       expect(
         inspectRegistrySourceFile(
@@ -680,6 +712,8 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
     }
     for (const excluded of [
       "NavbarContent",
+      "PickerShell",
+      "PickerShellContent",
       "AdaptiveFiltersContent",
       "AdaptiveComboboxContent",
       "ResponsiveDrawerContentShell",
@@ -701,13 +735,13 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
     const dataSlotSource = `
       const SLOT_KEY = "data-slot" as const
       const BAD_SPREAD = { [SLOT_KEY]: ("custom-override" satisfies string) }
-      const HOISTED_SHELL = <PickerShell {...BAD_SPREAD} />
+      const HOISTED_SHELL = <TemporalPickerContent {...BAD_SPREAD} />
 
       export function Violations() {
         return (
           <>
             {HOISTED_SHELL}
-            <PickerShellContent data-slot="bad-picker-shell" />
+            <DatePickerContent data-slot="bad-date-picker" />
             <FacetedFilterContent {...(BAD_SPREAD as Record<string, unknown>)} />
             <TimePickerContent data-slot="bad-time-picker" />
             <DateTimePickerContent {...BAD_SPREAD} />
@@ -721,7 +755,7 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       export function ShadowedAndExcluded(BAD_SPREAD: Record<string, unknown>) {
         return (
           <>
-            <PickerShell {...BAD_SPREAD} />
+            <TemporalPickerContent {...BAD_SPREAD} />
             <NavbarContent data-slot="navbar-content" />
           </>
         )
@@ -729,7 +763,7 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
 
       export function IsolatedClean() {
         const localProps = { "data-adaptive-part": "content" }
-        return <PickerShellContent {...localProps} />
+        return <DatePickerContent {...localProps} />
       }
     `
     const slotErrors = inspectRegistrySourceFile(
@@ -747,13 +781,13 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       const INSET_CLS = "pb-[env(safe-area-inset-bottom,0px)]" as const
       const KEY_CLS = "className" satisfies string
       const SPREAD_INSET = { [KEY_CLS]: ("pb-[var(--drawer-keyboard-inset,0px)]" as string) }
-      const HOISTED_ZONE = <PickerFooter className={INSET_CLS} />
+      const HOISTED_ZONE = <DatePickerFooter className={INSET_CLS} />
 
       export function Violations() {
         return (
           <>
             {HOISTED_ZONE}
-            <SelectionCommitFooter {...SPREAD_INSET} />
+            <TemporalPickerFooter {...SPREAD_INSET} />
             <FacetedFilterFooter className="pb-[var(--picker-bottom-inset,0px)]" />
             <TimePickerFooter className={INSET_CLS} />
             <DateTimePickerFooter className={INSET_CLS} />
@@ -768,7 +802,7 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
       export function ShadowedParam(INSET_CLS: string, SPREAD_INSET: Record<string, unknown>) {
         return (
           <>
-            <PickerFooter className={INSET_CLS} />
+            <DatePickerFooter className={INSET_CLS} />
             <CommandPanelFooter {...SPREAD_INSET} />
           </>
         )
@@ -778,7 +812,7 @@ describe("CSS AST invariants, padding matcher, mergeProps guards, CSS block pars
         const localCls = "px-3 py-2"
         return (
           <>
-            <PickerFooter className={localCls} />
+            <DateRangePickerFooter className={localCls} />
             <CommandPanelFooter className="px-3 py-2" />
           </>
         )

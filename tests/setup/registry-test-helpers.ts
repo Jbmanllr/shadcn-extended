@@ -206,6 +206,7 @@ export function createMinimalCheckout(rootDir: string): void {
     type: "registry:ui",
     title: "Alert Drawer",
     description: "Minimal alert drawer.",
+    registryDependencies: ["Jbmanllr/shadcn-extended/drawer-keyboard-shell"],
     files: [
       {
         path: "registry/shadcn/ui/overlays/alert-drawer.tsx",
@@ -222,12 +223,6 @@ export function createMinimalCheckout(rootDir: string): void {
           "transition-duration": "0s",
         },
       },
-      "[data-adaptive-swapped][data-open], [data-adaptive-swapped][data-starting-style]":
-        {
-          animation: "none",
-          "animation-duration": "0s",
-          "transition-duration": "0s",
-        },
     },
     categories: ["overlays"],
     docs: "Requires a shadcn/ui Base UI project (`base-*` style).",
@@ -257,7 +252,7 @@ export function createMinimalCheckout(rootDir: string): void {
   writeFixtureFile(
     rootDir,
     "registry/shadcn/ui/overlays/alert-drawer.tsx",
-    "export function AlertDrawer() {\n  return null\n}\n",
+    'import { Drawer } from "@/components/ui/shadcn-extended/drawer-keyboard-shell"\nexport function AlertDrawer() {\n  return Drawer\n}\n',
   )
 
   syncTempCheckoutRegistry(rootDir)

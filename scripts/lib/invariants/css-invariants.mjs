@@ -25,7 +25,7 @@ const STOCK_OVERLAY_SHELL_TAG_RE =
   /(?:Drawer|Sheet|Dialog|AlertDialog|Popover|HoverCard|DropdownMenu|ContextMenu|Menubar|NavigationMenu|Tooltip|Select)(?:Sub)?Content$/
 
 const AUTHORED_OVERLAY_SHELL_TAG_RE =
-  /^(?:(?:FacetedFilter|TimePicker|TimeRangePicker|DateTimePicker|DatePicker|DateRangePicker|TemporalPicker|PickerShell|AlertDrawer|DrawerKeyboard)\w*(?:Content|Shell)|PickerShell)$/
+  /^(?:FacetedFilter|TimePicker|TimeRangePicker|DateTimePicker|DatePicker|DateRangePicker|TemporalPicker|AlertDrawer|DrawerKeyboard)\w*(?:Content|Shell)$/
 
 const VERTICAL_SEPARATOR_TAG_NAMES = new Set([
   "Separator",
@@ -58,7 +58,6 @@ const OVERFLOW_Y_AUTO_CLASS_RE =
 const OVERFLOW_Y_AUTO_COMMENT_RE = /\/\/\s*overflow-y-auto:\s*\S+/
 
 const PICKER_ZONE_CLASS_CONST_RE = /^PICKER_\w*CLASS$/
-const PICKER_ZONE_TAG_NAMES = new Set(["SelectionCommitFooter", "PickerFooter"])
 const PICKER_FOOTER_OR_LIST_TAG_RE =
   /^(?:(?:CommandPanel|FacetedFilter|TemporalPicker|DatePicker|DateRangePicker)\w*Footer|\w*(?:DateTime|Time)\w*Footer|\w*List)$/
 const INSET_PADDING_BOTTOM_TOKEN_RE = /(?:^|:)pb-(?:\[([^\]]+)\]|\(([^)]+)\))$/
@@ -1119,9 +1118,7 @@ export function checkPickerZoneNoInsetOverride(ctx) {
 
   for (const node of ctx.jsxElements) {
     const tagName = node.tagName.getText(sourceFile)
-    let isPickerZone =
-      PICKER_ZONE_TAG_NAMES.has(tagName) ||
-      PICKER_FOOTER_OR_LIST_TAG_RE.test(tagName)
+    let isPickerZone = PICKER_FOOTER_OR_LIST_TAG_RE.test(tagName)
     const classSources = []
 
     for (const prop of ctx.getJsxProps(node)) {

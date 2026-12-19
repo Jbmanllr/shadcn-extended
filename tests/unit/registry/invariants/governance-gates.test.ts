@@ -1279,7 +1279,7 @@ describe("Shared per-file inspectRegistrySourceFile pipeline", () => {
             <button type="button">{String(badCast)}{String(mm)}{String(kids)}{String(merged)}</button>
             <DialogContent data-slot="custom" />
             <Separator orientation="vertical" className="h-4" />
-            <PickerFooter className="pb-[env(safe-area-inset-bottom)]" />
+            <TemporalPickerFooter className="pb-[env(safe-area-inset-bottom)]" />
           </div>
         )
       }

@@ -99,7 +99,7 @@ describe(
             <PopoverContent data-slot="custom-popover">D</PopoverContent>
             <DrawerKeyboardShell data-slot="custom-shell">E</DrawerKeyboardShell>
             <AlertDrawerContent data-slot="custom-alert-drawer">F</AlertDrawerContent>
-            <PickerShellContent data-slot="custom-picker">G</PickerShellContent>
+            <TemporalPickerContent data-slot="custom-picker">G</TemporalPickerContent>
             <FacetedFilterContent data-slot="custom-ff">H</FacetedFilterContent>
             <TimePickerContent data-slot="custom-tp">I</TimePickerContent>
             <DateTimePickerContent data-slot="custom-dtp">J</DateTimePickerContent>
@@ -365,8 +365,8 @@ describe(
             <TimePickerContent data-slot="bad-tp" />
             <TimeRangePickerContent data-slot="bad-trp" />
             <DateTimePickerContent data-slot="bad-dtp" />
-            <PickerShell data-slot="bad-ps" />
-            <PickerShellContent data-slot="bad-psc" />
+            <TemporalPickerContent data-slot="bad-temp" />
+            <DatePickerContent data-slot="bad-dp" />
             <NavbarContent data-slot="navbar-content" />
           </>
         )
@@ -743,7 +743,7 @@ describe(
         export function Footer() {
           return (
             <>
-              <SelectionCommitFooter className="data-[surface=drawer]:data-[edge=bottom]:pb-[calc(0.625rem+max(env(safe-area-inset-bottom,0px),var(--drawer-keyboard-inset,0px)))]" />
+              <TemporalPickerFooter className="data-[surface=drawer]:data-[edge=bottom]:pb-[calc(0.625rem+max(env(safe-area-inset-bottom,0px),var(--drawer-keyboard-inset,0px)))]" />
               <CommandPanelFooter className="data-[surface=sheet]:pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]" />
             </>
           )
@@ -768,8 +768,8 @@ describe(
         }
         export function Picker() {
           const hoistedFooter = <div {...ZONE_PROPS} />
-          const hoistedBody = <PickerFooter className={cn("p-2", SHEET_INSET)} />
-          const secondBody = <PickerFooter className={cn("p-2", SHEET_INSET)} />
+          const hoistedBody = <DatePickerFooter className={cn("p-2", SHEET_INSET)} />
+          const secondBody = <DateRangePickerFooter className={cn("p-2", SHEET_INSET)} />
           return (
             <div>
               {hoistedBody}
@@ -794,16 +794,16 @@ describe(
       const goodSource = `
         const ZONE_CLASS = "data-[surface=sheet]:pb-[env(safe-area-inset-bottom,0px)]"
         export function ShadowedParam(ZONE_CLASS: string) {
-          return <PickerFooter className={cn("px-3 py-2", ZONE_CLASS)} />
+          return <DatePickerFooter className={cn("px-3 py-2", ZONE_CLASS)} />
         }
         export function ShadowedLocal() {
           const ZONE_CLASS = "px-3 py-2"
-          return <SelectionCommitFooter className={ZONE_CLASS} />
+          return <TemporalPickerFooter className={ZONE_CLASS} />
         }
         export function CleanZones() {
           return (
             <div data-picker-zone="body" className="p-4">
-              <PickerFooter className="px-3 py-2" />
+              <DateRangePickerFooter className="px-3 py-2" />
             </div>
           )
         }

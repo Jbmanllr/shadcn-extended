@@ -4,7 +4,7 @@ import { inspectRegistrySourceFile } from "../../../../scripts/lib/invariants/so
 import { parseSourceFile } from "../../../../scripts/lib/registry-scan.mjs"
 
 describe("picker governance closures", () => {
-  it("enforces [no-overlay-shell-data-slot-override] for TimePicker*, TimeRangePicker*, DateTimePicker*, and PickerShell* across lexical consts, hoisted JSX, as/satisfies, computed keys, shadowing, non-interference, and duplicates", () => {
+  it("enforces [no-overlay-shell-data-slot-override] for TimePicker*, TimeRangePicker*, DateTimePicker*, TemporalPicker*, DatePicker*, and DateRangePicker* across lexical consts, hoisted JSX, as/satisfies, computed keys, shadowing, non-interference, and duplicates", () => {
     const directAndDuplicates = `
       export function Shells() {
         return (
@@ -13,8 +13,8 @@ describe("picker governance closures", () => {
             <TimePickerShell data-slot="bad-tp-shell" />
             <TimeRangePickerContent data-slot="bad-trp" />
             <DateTimePickerContent data-slot="bad-dtp" />
-            <PickerShell data-slot="bad-ps" />
-            <PickerShellContent data-slot="bad-ps-content" />
+            <TemporalPickerContent data-slot="bad-temp" />
+            <DatePickerContent data-slot="bad-dp" />
             <DrawerKeyboardShell data-slot="bad-dks" />
             <AlertDrawerContent data-slot="bad-adc" />
             <FacetedFilterContent data-slot="bad-ffc" />
@@ -48,7 +48,7 @@ describe("picker governance closures", () => {
       const NESTED_CAST = {
         ...({ [("data-slot" as const)]: "bad-nested" } as Record<string, string>),
       }
-      const hoistedShell = <PickerShellContent {...CONST_SLOT} />
+      const hoistedShell = <TemporalPickerContent {...CONST_SLOT} />
 
       export function Indirect() {
         return (
@@ -57,7 +57,7 @@ describe("picker governance closures", () => {
             <TimePickerContent {...(CONST_SLOT as Record<string, unknown>)} />
             <TimeRangePickerContent {...(COMPUTED_SLOT satisfies Record<string, unknown>)} />
             <DateTimePickerContent {...NESTED_CAST} />
-            <PickerShell {...CONST_SLOT} />
+            <DateRangePickerContent {...CONST_SLOT} />
           </>
         )
       }
@@ -92,7 +92,7 @@ describe("picker governance closures", () => {
 
       export function UnrelatedFunctionB() {
         const localProps = { "data-picker-shell-part": "content" }
-        return <PickerShellContent {...localProps} />
+        return <TemporalPickerContent {...localProps} />
       }
 
       export function ValidNonShellParts() {
@@ -103,7 +103,7 @@ describe("picker governance closures", () => {
             <TimePickerList data-slot="time-picker-list" />
             <TimeRangePickerContent data-time-range-picker-part="content" />
             <DateTimePickerContent data-date-time-picker-part="content" />
-            <PickerShell data-picker-shell-part="root" />
+            <DatePickerContent data-date-picker-part="content" />
           </>
         )
       }
@@ -116,7 +116,7 @@ describe("picker governance closures", () => {
     ).toEqual([])
   })
 
-  it("enforces [picker-zone-no-inset-override] for *Time*Footer, *DateTime*Footer, PickerFooter, and *List across lexical consts, hoisted JSX, as/satisfies, computed keys, shadowing, non-interference, and duplicates", () => {
+  it("enforces [picker-zone-no-inset-override] for *Time*Footer, *DateTime*Footer, TemporalPicker/Date*Footer, and *List across lexical consts, hoisted JSX, as/satisfies, computed keys, shadowing, non-interference, and duplicates", () => {
     const directAndDuplicates = `
       export function Zones() {
         return (
@@ -124,11 +124,11 @@ describe("picker governance closures", () => {
             <TimePickerFooter className="pb-[env(safe-area-inset-bottom,0px)]" />
             <TimeRangePickerFooter className="pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]" />
             <DateTimePickerFooter className="data-[surface=sheet]:pb-[env(safe-area-inset-bottom,0px)]" />
-            <PickerFooter className="pb-[env(safe-area-inset-bottom,0px)]" />
+            <TemporalPickerFooter className="pb-[env(safe-area-inset-bottom,0px)]" />
             <TimePickerList className="pb-[env(safe-area-inset-bottom,0px)]" />
             <TimeRangePickerList className="pb-[var(--drawer-keyboard-inset,0px)]" />
             <DateTimePickerList className="pb-[env(safe-area-inset-bottom,0px)]" />
-            <PickerFooter className="pb-[env(safe-area-inset-bottom,0px)]" />
+            <DatePickerFooter className="pb-[env(safe-area-inset-bottom,0px)]" />
           </>
         )
       }
@@ -156,7 +156,7 @@ describe("picker governance closures", () => {
       const COMPUTED_FOOTER_PROPS = {
         ["className"]: ("pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]" as string),
       }
-      const hoistedFooter = <PickerFooter className={cn("px-3", FOOTER_INSET)} />
+      const hoistedFooter = <DateRangePickerFooter className={cn("px-3", FOOTER_INSET)} />
       const hoistedList = <TimePickerList className={LIST_INSET} />
 
       export function Indirect() {
@@ -207,7 +207,7 @@ describe("picker governance closures", () => {
       export function CleanZones() {
         return (
           <>
-            <PickerFooter className="px-3 py-2" />
+            <TemporalPickerFooter className="px-3 py-2" />
             <TimePickerFooter className="px-3 pb-2" />
             <TimeRangePickerFooter className="px-3 py-2" />
             <DateTimePickerFooter className="px-3 py-2" />

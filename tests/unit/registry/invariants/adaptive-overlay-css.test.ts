@@ -347,6 +347,16 @@ describe("registry:style manifests & adaptive-overlay-css governance (#370)", ()
       ),
     ).toEqual(['[data-slot="drawer-popup"][data-ending-style]'])
 
+    // alert-drawer depends on drawer-keyboard-shell and owns ONLY alert-dialog-overlay reduced-motion CSS
+    expect(alertDrawerOverlayManifest.registryDependencies).toContain(
+      "Jbmanllr/shadcn-extended/drawer-keyboard-shell",
+    )
+    expect(
+      Object.keys(
+        (alertDrawerOverlayManifest.css ?? {}) as Record<string, unknown>,
+      ),
+    ).toEqual(["@media (prefers-reduced-motion: reduce)"])
+
     // Positive governance + mirror parity
     const inputs = {
       adaptiveOverlayCssManifest,
@@ -452,6 +462,35 @@ describe("registry:style manifests & adaptive-overlay-css governance (#370)", ()
       },
     })
     expect(duplicateCssErrors.some((e) => /duplicate/i.test(e))).toBe(true)
+
+    // Negative control: alert-drawer missing drawer-keyboard-shell or duplicating [data-adaptive-swapped]
+    const alertMissingDepErrors = validateSplitSurfaceCssGovernance({
+      ...inputs,
+      alertDrawerOverlayManifest: {
+        ...alertDrawerOverlayManifest,
+        registryDependencies: ["button", "drawer"],
+      },
+    })
+    expect(
+      alertMissingDepErrors.some((e) => e.includes("drawer-keyboard-shell")),
+    ).toBe(true)
+
+    const alertDuplicateCssErrors = validateSplitSurfaceCssGovernance({
+      ...inputs,
+      alertDrawerOverlayManifest: {
+        ...alertDrawerOverlayManifest,
+        css: {
+          ...(alertDrawerOverlayManifest.css as Record<string, unknown>),
+          "[data-adaptive-swapped][data-open], [data-adaptive-swapped][data-starting-style]":
+            {
+              animation: "none",
+              "animation-duration": "0s",
+              "transition-duration": "0s",
+            },
+        },
+      },
+    })
+    expect(alertDuplicateCssErrors.some((e) => /duplicate/i.test(e))).toBe(true)
   })
 
   it("enforces strict zero-Drawer, zero-React, zero-UI capability isolation on adaptive-overlay-css and indexes it in llms.txt", () => {

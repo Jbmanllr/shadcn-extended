@@ -20,7 +20,7 @@ shadcn-extended keeps functional overlay CSS minimal, unlayered, and strictly fr
 <InstallTabs name="adaptive-overlay-css" />
 
 - `drawer-keyboard-shell`: declares `adaptive-overlay-css` in `registryDependencies` (so installing `DrawerKeyboardShell` includes the shared rules) and owns only the `Drawer`-specific Chromium `#12665` `[data-slot="drawer-popup"][data-ending-style]` transition-property fix.
-- `alert-drawer`: preserves `@media (prefers-reduced-motion: reduce)` parity on `[data-slot="alert-dialog-overlay"]` and suppresses `[data-adaptive-swapped]` flash while pulling `drawer-keyboard-shell` transitively.
+- `alert-drawer`: owns only `@media (prefers-reduced-motion: reduce)` parity on `[data-slot="alert-dialog-overlay"]` and inherits `[data-adaptive-swapped]` flash suppression transitively via `drawer-keyboard-shell` → `adaptive-overlay-css`.
 
 ```css
 [data-slot="sheet-overlay"]:has(~ [data-slot="sheet-content"][data-non-modal]),
