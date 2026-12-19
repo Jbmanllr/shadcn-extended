@@ -288,7 +288,6 @@ export interface BuilderContainerMeta {
   readonly defaults: Partial<SurfaceSettings>
   readonly hasPresentationSettings: boolean
   readonly supportsStaged: boolean
-  readonly canonicalContent: BuilderContentId
 }
 
 export interface BuilderContentOverlayCopy {
@@ -401,7 +400,6 @@ const OVERLAY_BASE = {
   category: "overlay" as const,
   isOverlay: true,
   usesOverlayHook: true,
-  canonicalContent: "form" as const,
 }
 
 const DRAWER_SHARED = {
@@ -426,7 +424,6 @@ const CONTAINER_REGISTRY = buildContainerCatalog({
     label: "Drawer + KeyboardShell",
     shortLabel: "Drawer (KB)",
     description: "Virtual-keyboard safe Drawer wrapping DrawerKeyboardShell.",
-    canonicalContent: "command-panel",
   },
   sheet: {
     ...OVERLAY_BASE,
@@ -463,7 +460,6 @@ const CONTAINER_REGISTRY = buildContainerCatalog({
     isOverlay: true,
     usesOverlayHook: true,
     defaults: { edge: "bottom" },
-    canonicalContent: "alert-confirm",
   },
   "alert-dialog": {
     label: "AlertDialog",
@@ -471,7 +467,6 @@ const CONTAINER_REGISTRY = buildContainerCatalog({
     description: "Non-dismissible stock confirmation modal.",
     isOverlay: true,
     usesOverlayHook: true,
-    canonicalContent: "alert-confirm",
   },
   "dropdown-menu": {
     label: "DropdownMenu",
@@ -480,47 +475,40 @@ const CONTAINER_REGISTRY = buildContainerCatalog({
     description: "Stock DropdownMenu hosting MenuList or collapsed crumbs.",
     isOverlay: true,
     usesOverlayHook: true,
-    canonicalContent: "menu-list",
   },
   "context-menu": {
     label: "ContextMenu",
     category: "specialized",
     description: "Right-click stock ContextMenu sharing MenuList items.",
     isOverlay: true,
-    canonicalContent: "menu-list",
   },
   menubar: {
     label: "Menubar",
     category: "specialized",
     description: "Desktop Menubar (File, Edit, View) sharing MenuList items.",
-    canonicalContent: "menu-list",
   },
   "navigation-menu": {
     label: "NavigationMenu",
     shortLabel: "NavMenu",
     category: "specialized",
     description: "Stock NavigationMenu sharing NavSection & NavLink items.",
-    canonicalContent: "nav-list",
   },
   "action-bar": {
     label: "ActionBar",
     category: "specialized",
     description: "Floating selection toolbar with top/bottom & anchor layout.",
     defaults: { actionBarPosition: "bottom", actionBarAnchor: "center" },
-    canonicalContent: "bulk-actions",
   },
   inline: {
     label: "Inline",
     category: "flow",
     description: "Unwrapped document flow with zero overlay chrome.",
-    canonicalContent: "form",
   },
   none: {
     label: "Hidden (null)",
     shortLabel: "Hidden",
     category: "flow",
     description: "Explicitly renders null from this Breakpoint upward.",
-    canonicalContent: "form",
   },
 })
 

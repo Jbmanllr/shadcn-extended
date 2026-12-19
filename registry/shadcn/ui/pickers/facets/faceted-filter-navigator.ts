@@ -271,7 +271,6 @@ export interface FacetedFilterNavigator {
     listener: (snapshot: FacetedFilterVirtualWindowSnapshot) => void,
   ) => () => void
   readonly getLastVirtualWindow: () => FacetedFilterVirtualWindowSnapshot | null
-  readonly cancelPendingJump: () => void
   readonly dispose: () => void
 }
 
@@ -751,7 +750,6 @@ export function createFacetedFilterNavigator({
     getLastVirtualWindow() {
       return lastVirtualWindow
     },
-    cancelPendingJump,
     dispose,
   }
 }

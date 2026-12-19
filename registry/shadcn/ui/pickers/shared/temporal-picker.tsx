@@ -1111,7 +1111,6 @@ function TemporalActionButton({
     <Button
       data-slot={slot}
       data-surface="popover"
-      data-selection-commit-discard-input={guardDiscard ? "" : undefined}
       onClick={handleClick}
       onMouseDown={handleMouseDown}
       className={cn(SELECTION_COMMIT_ACTION_BUTTON_CLASS, className)}

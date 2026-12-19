@@ -1,5 +1,4 @@
 import fs from "node:fs"
-import os from "node:os"
 import path from "node:path"
 import { describe, expect, it, vi } from "vitest"
 
@@ -422,11 +421,10 @@ describe("Gate 5 — [temporal-imports] & [manifest-dep-specifier-consistency]",
 
 describe("scripts/deslop-please.mjs — workspace-free staging and cleanup", () => {
   it("stages a non-symlink workspace-free copy excluding pnpm-workspace.yaml, apps/*, and packages/* and strips package.json workspaces", () => {
-    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "deslop-stage-unit-"))
-    const rootDir = path.join(tmpRoot, "repo")
-    const stageDir = path.join(tmpRoot, "stage")
+    withTempDir("deslop-stage-unit-", (tmpRoot) => {
+      const rootDir = path.join(tmpRoot, "repo")
+      const stageDir = path.join(tmpRoot, "stage")
 
-    try {
       fs.mkdirSync(path.join(rootDir, "registry/shadcn/ui"), {
         recursive: true,
       })
@@ -497,28 +495,25 @@ describe("scripts/deslop-please.mjs — workspace-free staging and cleanup", () 
       ) as Record<string, unknown>
       expect(stagedPkg).not.toHaveProperty("workspaces")
       expect(stagedPkg.name).toBe("shadcn-extended")
-    } finally {
-      fs.rmSync(tmpRoot, { recursive: true, force: true })
-    }
+    })
   })
 
   it("scans the staged root tree and cleans up temp staging dir on success, failure, and thrown errors", () => {
-    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "deslop-run-unit-"))
-    const rootDir = path.join(tmpRoot, "repo")
-    const tmpStageBase = path.join(tmpRoot, "tmp")
-    fs.mkdirSync(path.join(rootDir, "registry/core"), { recursive: true })
-    fs.mkdirSync(path.join(rootDir, "registry/shadcn"), { recursive: true })
-    fs.mkdirSync(tmpStageBase, { recursive: true })
-    fs.writeFileSync(
-      path.join(rootDir, ".deslop-please.allow"),
-      "wide-directory src/components/ui/\n",
-    )
-    fs.writeFileSync(
-      path.join(rootDir, "package.json"),
-      JSON.stringify({ name: "shadcn-extended" }),
-    )
+    withTempDir("deslop-run-unit-", (tmpRoot) => {
+      const rootDir = path.join(tmpRoot, "repo")
+      const tmpStageBase = path.join(tmpRoot, "tmp")
+      fs.mkdirSync(path.join(rootDir, "registry/core"), { recursive: true })
+      fs.mkdirSync(path.join(rootDir, "registry/shadcn"), { recursive: true })
+      fs.mkdirSync(tmpStageBase, { recursive: true })
+      fs.writeFileSync(
+        path.join(rootDir, ".deslop-please.allow"),
+        "wide-directory src/components/ui/\n",
+      )
+      fs.writeFileSync(
+        path.join(rootDir, "package.json"),
+        JSON.stringify({ name: "shadcn-extended" }),
+      )
 
-    try {
       // 1. Success path cleans up temp dir and scans the staged root
       const calls: Array<{
         readonly args: readonly string[]
@@ -562,9 +557,7 @@ describe("scripts/deslop-please.mjs — workspace-free staging and cleanup", () 
         }),
       ).toThrow("boom")
       expect(fs.readdirSync(tmpStageBase)).toEqual([])
-    } finally {
-      fs.rmSync(tmpRoot, { recursive: true, force: true })
-    }
+    })
   })
 
   it.each(["--json", "--sarif"])(

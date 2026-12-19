@@ -29,7 +29,6 @@ import {
   nextFrames,
   resetEmulation,
   supportsCdp,
-  waitMs,
 } from "../../../setup/browser-helpers"
 
 interface RemovedCssRule {
@@ -309,7 +308,7 @@ describe("adaptive-overlay-css zero-Drawer (#372)", () => {
     expect(dialogStyle.animationName).toBe("none")
     expect(dialogStyle.animationDuration).toBe("0s")
     expect(dialogStyle.transitionDuration).toBe("0s")
-    await waitMs(150)
+    await nextFrames(2)
     expect(swappedEnterAnims).toBe(0)
 
     await page.viewport(400, 760)

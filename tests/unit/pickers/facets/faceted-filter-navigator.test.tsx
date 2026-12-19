@@ -132,7 +132,7 @@ describe("createFacetedFilterNavigator indexed/virtualized sync guard (astra:F13
       navigator.jumpToLeafIndex(0)
       expect(plainOpt0.moves).toEqual(["mousemove"])
       expect(plainOpt0.scrollIntoView).toHaveBeenCalledTimes(1)
-      navigator.cancelPendingJump()
+      navigator.dispose()
     } finally {
       host.remove()
     }

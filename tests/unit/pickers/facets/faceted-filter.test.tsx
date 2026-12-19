@@ -377,24 +377,30 @@ describe("FacetedFilter & FacetedFilterInline SSR", () => {
     ])
     expect(grouped).toHaveLength(2)
 
-    const clampedConflict = createFacetedFilterSelectionStore({
-      selectionMode: "multiple",
+    const conflictInput = {
+      selectionMode: "multiple" as const,
       minSelection: 4,
       maxSelection: 2,
-    })
+    }
+    const clampedConflict = createFacetedFilterSelectionStore(conflictInput)
     expect(clampedConflict.getSnapshot().minSelection).toBe(2)
     expect(clampedConflict.getSnapshot().maxSelection).toBe(2)
     expect(clampedConflict.getSnapshot().isExactCountMultiple).toBe(true)
-    expect(clampedConflict.getBoundsWarnings().length).toBeGreaterThan(0)
+    expect(
+      clampedConflict.deriveRenderState(conflictInput, 0).boundsWarnings.length,
+    ).toBeGreaterThan(0)
 
-    const clampedNegative = createFacetedFilterSelectionStore({
-      selectionMode: "multiple",
+    const negativeInput = {
+      selectionMode: "multiple" as const,
       minSelection: -1,
       maxSelection: 3.8,
-    })
+    }
+    const clampedNegative = createFacetedFilterSelectionStore(negativeInput)
     expect(clampedNegative.getSnapshot().minSelection).toBe(0)
     expect(clampedNegative.getSnapshot().maxSelection).toBe(3)
-    expect(clampedNegative.getBoundsWarnings()).toHaveLength(2)
+    expect(
+      clampedNegative.deriveRenderState(negativeInput, 0).boundsWarnings,
+    ).toHaveLength(2)
 
     const invalidSingleReset = createFacetedFilterSelectionStore({
       selectionMode: "single",

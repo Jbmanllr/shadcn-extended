@@ -376,7 +376,6 @@ export interface FacetedFilterSelectionStore {
   readonly subscribe: (listener: () => void) => () => void
   readonly getSnapshot: () => FacetedFilterSelectionSnapshot
   readonly getStoreRevision: () => number
-  readonly getBoundsWarnings: () => readonly string[]
   readonly getItemLock: (
     value: string,
     snapshotOverride?: FacetedFilterSelectionSnapshot,
@@ -684,7 +683,6 @@ export function createFacetedFilterSelectionStore(
     subscribe: listenerSet.subscribe,
     getSnapshot: () => snapshot,
     getStoreRevision: () => storeRevision,
-    getBoundsWarnings: () => currentBounds.warnings,
     getItemLock: (value, snapshotOverride) =>
       resolveFacetItemLock(snapshotOverride ?? snapshot, value),
     deriveRenderState(stateInput, revision) {

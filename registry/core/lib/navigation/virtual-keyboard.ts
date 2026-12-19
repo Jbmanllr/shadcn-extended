@@ -30,8 +30,9 @@ interface VirtualKeyboardSnapshot {
   readonly keyboardOpen: boolean
 }
 
-export const SSR_VIRTUAL_KEYBOARD_SNAPSHOT: VirtualKeyboardSnapshot =
-  Object.freeze({ keyboardOpen: false })
+const SSR_VIRTUAL_KEYBOARD_SNAPSHOT: VirtualKeyboardSnapshot = Object.freeze({
+  keyboardOpen: false,
+})
 
 interface VirtualKeyboardDomTarget {
   readonly style: {

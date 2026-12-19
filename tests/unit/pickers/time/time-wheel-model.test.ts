@@ -90,7 +90,7 @@ describe("time-picker-model pure Wall Time constraint engine", () => {
         minuteStep: 7,
       },
     })
-    expect(overnight.fallbackTime).toEqual(new Time(23, 55, 30))
+    expect(overnight.resolvePick("hour", "23")).toEqual(new Time(23, 55, 30))
     expect(isOptionDisabled(overnight, "hour", "23")).toBe(false)
     expect(isOptionDisabled(overnight, "hour", "0")).toBe(false)
     expect(isOptionDisabled(overnight, "hour", "1")).toBe(true)
@@ -120,7 +120,7 @@ describe("time-picker-model pure Wall Time constraint engine", () => {
     expect(isTimeAllowed(new Time(11, 15), rules)).toBe(false)
 
     const model = buildModel({ value: null, locale: "en-GB", rules })
-    expect(model.fallbackTime).toEqual(new Time(10, 15))
+    expect(model.resolvePick("hour", "10")).toEqual(new Time(10, 15))
     expect(isOptionDisabled(model, "hour", "9")).toBe(true)
     expect(isOptionDisabled(model, "hour", "10")).toBe(false)
     expect(isOptionDisabled(model, "hour", "11")).toBe(true)
@@ -144,13 +144,12 @@ describe("time-picker-model pure Wall Time constraint engine", () => {
       },
     })
 
-    expect(model.fallbackTime).toEqual(new Time(10, 0))
     const callsAfterBuild = unavailable.mock.calls.length
-    // Resolving a pick from null reuses the already-computed fallbackTime (10:00)
-    // instead of rescanning for the first allowed time.
+    // Resolving picks from null reuses the precomputed 10:00 fallback without rescanning.
+    expect(model.resolvePick("hour", "10")).toEqual(new Time(10, 0))
     expect(model.resolvePick("hour", "11")).toEqual(new Time(11, 0))
     expect(unavailable.mock.calls.length - callsAfterBuild).toBeLessThanOrEqual(
-      2,
+      3,
     )
 
     // Exact tie: target 10:30 (unavailable), both 10:15 and 10:45 are 15m away -> earlier (10:15) wins.
@@ -244,7 +243,7 @@ describe("time-picker-model pure Wall Time constraint engine", () => {
         minuteStep: 45,
       },
     })
-    expect(hourStepped.fallbackTime).toEqual(new Time(0, 0))
+    expect(hourStepped.resolvePick("hour", "0")).toEqual(new Time(0, 0))
     expect(isOptionDisabled(hourStepped, "hour", "23")).toBe(true)
     expect(isOptionDisabled(hourStepped, "hour", "0")).toBe(false)
     expect(isOptionDisabled(hourStepped, "hour", "1")).toBe(true)
@@ -283,7 +282,7 @@ describe("time-picker-model pure Wall Time constraint engine", () => {
         isTimeUnavailable: spy,
       },
     })
-    expect(empty.fallbackTime).toBeNull()
+    expect(empty.resolvePick("hour", "0")).toBeNull()
     expect(getColumn(empty, "hour").options.every((opt) => opt.disabled)).toBe(
       true,
     )

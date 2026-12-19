@@ -231,15 +231,17 @@ describe("TemporalPicker SSR, footer/action styling, and CSS custom-property gat
     expect(stagedHtml).toContain(">Default<")
     expect(stagedHtml).toContain(">Close<")
     expect(stagedHtml).toContain(">Confirm<")
-    // Discard actions carry data-selection-commit-discard-input; Apply does not.
-    expect(
-      stagedHtml.match(/data-selection-commit-discard-input=""/g),
-    ).toHaveLength(3)
-    const applyTag =
-      /<button[^>]*data-slot="selection-commit-apply"[^>]*>/.exec(
-        stagedHtml,
-      )?.[0]
-    expect(applyTag).not.toContain("data-selection-commit-discard-input")
+    for (const slot of [
+      "selection-commit-clear",
+      "selection-commit-reset",
+      "selection-commit-cancel",
+      "selection-commit-apply",
+    ]) {
+      const buttonTag = new RegExp(
+        `<button[^>]*data-slot="${slot}"[^>]*>`,
+      ).exec(stagedHtml)?.[0]
+      expect(buttonTag).toContain('type="button"')
+    }
   })
 
   it("omits bg-popover on footer, omits px-4 on actions, and gates 44px touch targets with :where() custom property", () => {

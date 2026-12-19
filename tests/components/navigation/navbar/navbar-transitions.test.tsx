@@ -21,6 +21,7 @@ import {
   emulateFineDesktop,
   nextFrames,
   scrollWindowTo,
+  waitMs,
 } from "../../../setup/browser-helpers"
 import { resetNavbarEnvironment } from "./navbar-environment"
 
@@ -456,7 +457,7 @@ describe("Navbar Transitions", () => {
         </NavbarLayout>
       </NavbarProvider>,
     )
-    await new Promise<void>((resolve) => setTimeout(resolve, 180))
+    await waitMs(180)
 
     const content = page.getByTestId("dir-content").element() as HTMLElement
     const slideTransition = trackCssTransition(content, new Set(["transform"]))

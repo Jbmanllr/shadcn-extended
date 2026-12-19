@@ -1,6 +1,6 @@
 export type EditableCheckPolicy = "all" | "contenteditable" | "none"
 
-export const DEFAULT_NON_TEXT_INPUT_TYPES: ReadonlySet<string> = new Set([
+const DEFAULT_NON_TEXT_INPUT_TYPES: ReadonlySet<string> = new Set([
   "button",
   "checkbox",
   "color",
@@ -13,7 +13,7 @@ export const DEFAULT_NON_TEXT_INPUT_TYPES: ReadonlySet<string> = new Set([
   "submit",
 ])
 
-export const DEFAULT_EDITABLE_ARIA_ROLES: ReadonlySet<string> = new Set([
+const DEFAULT_EDITABLE_ARIA_ROLES: ReadonlySet<string> = new Set([
   "textbox",
   "combobox",
   "searchbox",
@@ -41,7 +41,7 @@ export interface EditableTargetOptions {
   readonly ignoreDisabledOrReadOnly?: boolean | undefined
   /**
    * ARIA roles treated as editable, or `false` to skip ARIA role checks.
-   * Defaults to `DEFAULT_EDITABLE_ARIA_ROLES`.
+   * Defaults to `textbox`, `combobox`, `searchbox`, and `spinbutton`.
    */
   readonly ariaRoles?: ReadonlySet<string> | false | undefined
   /**

@@ -152,13 +152,14 @@ describe("AdaptiveBuilderPlayground SSR, overflow & stage/codegen parity", () =>
     }
 
     for (const containerMeta of BUILDER_CONTAINER_CATALOG) {
+      const sampleContentId =
+        BUILDER_CONTENT_CATALOG.find((contentMeta) =>
+          contentMeta.recommendedContainers.includes(containerMeta.id),
+        )?.id ?? "form"
       const config: AdaptiveBuilderConfig = {
-        content: createDefaultContent(containerMeta.canonicalContent),
+        content: createDefaultContent(sampleContentId),
         surfaces: {
-          base: createDefaultContainer(
-            containerMeta.id,
-            containerMeta.canonicalContent,
-          ),
+          base: createDefaultContainer(containerMeta.id, sampleContentId),
         },
         includeOverlaySync: true,
       }

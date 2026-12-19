@@ -3,8 +3,6 @@ import path from "node:path"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
-  DEFAULT_EDITABLE_ARIA_ROLES,
-  DEFAULT_NON_TEXT_INPUT_TYPES,
   isEditableEventTarget,
   isEditableKeyboardEvent,
   isImeComposingEvent,
@@ -81,9 +79,13 @@ describe("dom-utils", () => {
         false,
       )
 
-      for (const role of DEFAULT_EDITABLE_ARIA_ROLES) {
+      for (const role of ["textbox", "combobox", "searchbox", "spinbutton"]) {
         const el = createFakeElement({ tagName: "DIV", attrs: { role } })
         expect(isEditableEventTarget(el as unknown as EventTarget)).toBe(true)
+      }
+      for (const role of ["button", "menuitem", "tab"]) {
+        const el = createFakeElement({ tagName: "DIV", attrs: { role } })
+        expect(isEditableEventTarget(el as unknown as EventTarget)).toBe(false)
       }
 
       // Text node (no tagName) inside an editable element inherits via parentElement
@@ -153,7 +155,18 @@ describe("dom-utils", () => {
     })
 
     it("supports nonTextInputTypes, ignoreDisabledOrReadOnly, includeSelect, ariaRoles, walkAncestors, and closest fallback", () => {
-      for (const nonTextType of DEFAULT_NON_TEXT_INPUT_TYPES) {
+      for (const nonTextType of [
+        "button",
+        "checkbox",
+        "color",
+        "file",
+        "hidden",
+        "image",
+        "radio",
+        "range",
+        "reset",
+        "submit",
+      ]) {
         const input = createFakeElement({ tagName: "INPUT", type: nonTextType })
         expect(
           isEditableEventTarget(input as unknown as EventTarget, {
@@ -163,6 +176,14 @@ describe("dom-utils", () => {
         expect(
           isEditableEventTarget(input as unknown as EventTarget, {
             includeAllInputs: true,
+          }),
+        ).toBe(true)
+      }
+      for (const textType of ["text", "search", "email", "number"]) {
+        const input = createFakeElement({ tagName: "INPUT", type: textType })
+        expect(
+          isEditableEventTarget(input as unknown as EventTarget, {
+            includeAllInputs: false,
           }),
         ).toBe(true)
       }

@@ -141,9 +141,15 @@ describe("useVirtualFacetList SSR and imperative scroll contract", () => {
     })
 
     expect(nullResult).toBeDefined()
+    expect(nullResult?.totalSize).toBe(3200)
+    expect(nullResult?.model.leafCount).toBe(100)
+    expect(nullResult?.model.isGrouped).toBe(false)
+    const initialKeys = nullResult?.virtualRows.map((row) => row.key)
+    expect(initialKeys?.length).toBeGreaterThan(0)
     expect(() => nullResult?.scrollToOffset(500)).not.toThrow()
     expect(() => nullResult?.scrollToIndex(50, "center")).not.toThrow()
     expect(() => nullResult?.scrollToIndex(-1, "auto")).not.toThrow()
+    expect(nullResult?.virtualRows.map((row) => row.key)).toEqual(initialKeys)
   })
 
   it("falls back safely to default heights with dev warnings on non-positive or non-finite estimates", () => {

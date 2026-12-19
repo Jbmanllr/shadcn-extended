@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import fs from "node:fs"
-import os from "node:os"
 import path from "node:path"
 import { act, createRef, Fragment } from "react"
 import tailwindcss from "@tailwindcss/vite"
@@ -32,6 +31,7 @@ import {
 import { measureFlight } from "../../setup/layout/production"
 import { installMediaQueries } from "../../setup/media-queries"
 import { createTestRoot } from "../../setup/react-client"
+import { withTempDir } from "../../setup/registry-test-helpers"
 import {
   bundleFixture,
   findActiveModulesMatching,
@@ -70,8 +70,7 @@ async function compileTailwindCssFixture(
     readonly content: string
   }[] = [],
 ): Promise<string> {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "grid-tw4-"))
-  try {
+  return withTempDir("grid-tw4-", async (tmpDir) => {
     const cssPath = path.join(tmpDir, "app.css")
     const entryPath = path.join(tmpDir, "entry.ts")
     const sourceLines = [
@@ -117,9 +116,7 @@ async function compileTailwindCssFixture(
           : "",
       )
       .join("\n")
-  } finally {
-    fs.rmSync(tmpDir, { recursive: true, force: true })
-  }
+  })
 }
 
 describe("Grid responsive breakpoints, Resolution Cascade, and type contracts", () => {

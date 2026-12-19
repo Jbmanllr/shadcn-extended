@@ -265,7 +265,6 @@ interface WheelFormatters {
 
 export interface TimeWheelModel {
   readonly columns: readonly WheelColumnSpec[]
-  readonly fallbackTime: Time | null
   readonly resolvePick: (column: WheelColumnKind, key: string) => Time | null
 }
 
@@ -831,7 +830,7 @@ export function buildTimeWheelModel({
     return resolveWheelPick(pick, fallbackTime, compiled)
   }
 
-  return { columns, fallbackTime, resolvePick }
+  return { columns, resolvePick }
 }
 
 export interface TimeRange {

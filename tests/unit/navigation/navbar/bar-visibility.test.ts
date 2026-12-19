@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest"
 
 import {
   reconcileBarRevealState,
-  resolveActiveBarScrollMode,
   resolveBarEffectiveRetract,
   resolveBarVisibilityState,
   resolveEffectiveTrackDirection,
@@ -210,27 +209,69 @@ describe("bar-visibility pure Bar Behavior & Retraction Lock state machine", () 
     const minimizeConfig = { threshold: 64, revealAtTop: 32 }
     const customRetract = { threshold: 40 }
 
-    expect(resolveActiveBarScrollMode("static", "retractable", true)).toBe(
-      "none",
-    )
-    expect(resolveActiveBarScrollMode("retractable", "pinned", true)).toBe(
-      "retractable",
-    )
-    expect(resolveActiveBarScrollMode("minimizable", "pinned", true)).toBe(
-      "minimizable",
-    )
-    expect(resolveActiveBarScrollMode("toggleable", "retractable", false)).toBe(
-      "none",
-    )
-    expect(resolveActiveBarScrollMode("toggleable", "retractable", true)).toBe(
-      "retractable",
-    )
-    expect(resolveActiveBarScrollMode("toggleable", "minimizable", false)).toBe(
-      "none",
-    )
-    expect(resolveActiveBarScrollMode("toggleable", "minimizable", true)).toBe(
-      "minimizable",
-    )
+    expect(
+      resolveBarEffectiveRetract({
+        behavior: "static",
+        scrollBehavior: "retractable",
+        effectiveOpen: true,
+        retract: customRetract,
+        minimizeConfig,
+      }),
+    ).toBe(false)
+    expect(
+      resolveBarEffectiveRetract({
+        behavior: "retractable",
+        scrollBehavior: "pinned",
+        effectiveOpen: true,
+        retract: customRetract,
+        minimizeConfig,
+      }),
+    ).toBe(customRetract)
+    expect(
+      resolveBarEffectiveRetract({
+        behavior: "minimizable",
+        scrollBehavior: "pinned",
+        effectiveOpen: true,
+        retract: customRetract,
+        minimizeConfig,
+      }),
+    ).toBe(minimizeConfig)
+    expect(
+      resolveBarEffectiveRetract({
+        behavior: "toggleable",
+        scrollBehavior: "minimizable",
+        effectiveOpen: false,
+        retract: customRetract,
+        minimizeConfig,
+      }),
+    ).toBe(false)
+    expect(
+      resolveBarEffectiveRetract({
+        behavior: "toggleable",
+        scrollBehavior: "minimizable",
+        effectiveOpen: true,
+        retract: customRetract,
+        minimizeConfig,
+      }),
+    ).toBe(minimizeConfig)
+    expect(
+      resolveBarVisibilityState({
+        ...BASE_INPUT,
+        behavior: "toggleable",
+        scrollBehavior: "retractable",
+        effectiveOpen: false,
+        scrollRetracted: true,
+      }).retracted,
+    ).toBe(false)
+    expect(
+      resolveBarVisibilityState({
+        ...BASE_INPUT,
+        behavior: "toggleable",
+        scrollBehavior: "retractable",
+        effectiveOpen: true,
+        scrollRetracted: true,
+      }).retracted,
+    ).toBe(true)
 
     expect(
       resolveBarEffectiveRetract({

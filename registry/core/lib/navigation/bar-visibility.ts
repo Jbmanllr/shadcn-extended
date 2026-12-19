@@ -50,7 +50,7 @@ export interface BarTrackDirectionInput {
   readonly reopenedInRender: boolean
 }
 
-export function resolveActiveBarScrollMode(
+function resolveActiveBarScrollMode(
   behavior: BarBehavior,
   scrollBehavior: BarToggleableScrollBehavior,
   effectiveOpen: boolean,

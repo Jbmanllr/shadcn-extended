@@ -12,7 +12,6 @@ import {
 import {
   createVirtualKeyboardController,
   DEFAULT_VIRTUAL_KEYBOARD_CSS_VAR,
-  SSR_VIRTUAL_KEYBOARD_SNAPSHOT,
 } from "@/lib/virtual-keyboard"
 
 describe("computeKeyboardInset", () => {
@@ -223,15 +222,17 @@ describe("isVirtualKeyboardEditableTarget", () => {
 
 describe("useVirtualKeyboard SSR", () => {
   it("returns deterministic keyboardOpen=false snapshot during Node SSR without window", () => {
-    expect(SSR_VIRTUAL_KEYBOARD_SNAPSHOT).toEqual({ keyboardOpen: false })
     expect(DEFAULT_VIRTUAL_KEYBOARD_CSS_VAR).toBe("--virtual-keyboard-inset")
 
+    let capturedSnapshot: { readonly keyboardOpen: boolean } | undefined
     function Probe(props: { readonly options?: UseVirtualKeyboardOptions }) {
       const ref = useRef<HTMLDivElement | null>(null)
-      const { keyboardOpen } = useVirtualKeyboard({
+      const snapshot = useVirtualKeyboard({
         targetRef: ref,
         ...props.options,
       })
+      capturedSnapshot = snapshot
+      const { keyboardOpen } = snapshot
       return createElement(
         "div",
         { ref, "data-keyboard-open-state": String(keyboardOpen) },
@@ -240,6 +241,7 @@ describe("useVirtualKeyboard SSR", () => {
     }
 
     const defaultHtml = renderToString(createElement(Probe))
+    expect(capturedSnapshot).toEqual({ keyboardOpen: false })
     expect(defaultHtml).toContain('data-keyboard-open-state="false"')
     expect(defaultHtml).toContain("closed")
 
