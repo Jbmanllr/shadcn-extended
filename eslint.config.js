@@ -121,7 +121,6 @@ export default defineConfig(
     },
   },
   {
-    // Core Purity Rule C2: headless core providers must not render intrinsic DOM/SVG JSX or className/style attributes.
     files: ["registry/core/providers/**/*.{ts,tsx}"],
     rules: {
       "no-restricted-syntax": [
@@ -235,7 +234,6 @@ export default defineConfig(
     },
   },
   {
-    // Base UI <Button render={<Link|a|div|span ...>} /> requires nativeButton={false} and forbids button `type`.
     files: ["registry/shadcn/**/*.{ts,tsx}"],
     rules: {
       "no-restricted-syntax": ["error", ...BUTTON_NATIVE_BUTTON_RESTRICTIONS],

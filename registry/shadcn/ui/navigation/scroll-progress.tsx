@@ -151,12 +151,6 @@ interface UseStandaloneScrollProgressOptions {
   readonly onMetrics: (metrics: ScrollMetrics, notifyConsumer: boolean) => void
 }
 
-/**
- * Shared standalone `subscribeScrollProgress` lifecycle with late
- * `container={ref}` attachment, primitive `rangeStart`/`rangeEnd` diffing,
- * and clean unmount teardown. Reused by both `<ScrollProgress>` and standalone
- * indicator subscriptions.
- */
 function useStandaloneScrollProgress({
   active,
   container,
@@ -247,14 +241,6 @@ function useStandaloneScrollProgress({
   }, [])
 }
 
-/**
- * Shared imperative scroll-progress subscription hook handling:
- * - Primitive `range?.start` / `range?.end` comparison (no inline-object churn)
- * - Late `container={ref}` attachment (syncs when `.current` becomes non-null)
- * - Partial child overrides (`container`, `range`, `enabled`) inheriting unset
- *   ambient provider defaults instead of falling back to `window`
- * - Child `onProgress` callbacks invoked cleanly even when sharing ambient context
- */
 function useScrollProgressSubscription(
   onMetrics: (metrics: ScrollMetrics) => void,
   config?: ScrollProgressConfigProps,
@@ -333,12 +319,6 @@ interface UseScrollProgressTargetOptions {
   readonly onRootChange?: ((el: HTMLDivElement | null) => void) | undefined
 }
 
-/**
- * Shared DOM progressbar synchronization hook for `ScrollProgressBar`,
- * `ScrollProgressRing`, and `ScrollProgressSegments`. Centralizes ARIA
- * progressbar attributes, deduplicated `aria-valuenow` writes, and pre-paint
- * layout re-application when orientation, segment count, or role changes.
- */
 function useScrollProgressTarget({
   role,
   defaultRole,

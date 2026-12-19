@@ -374,7 +374,6 @@ export function NavbarNav({
     writeCssVars: true,
   })
 
-  // Structural layout transitions snap instantaneously without diagonal sliding.
   useNavbarNavStructuralSync({
     indicator,
     syncIndicator: indicatorHandle.sync,

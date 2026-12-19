@@ -75,12 +75,6 @@ export interface SyncedRenderElementIdResult<
 
 function noopCleanup(): void {}
 
-/**
- * Observes `id` attribute mutations on `element` via a lightweight
- * `MutationObserver` (preferring the element's own `ownerDocument.defaultView`
- * constructor for same-origin iframe parity) and returns an idempotent
- * disconnect cleanup.
- */
 function observeElementIdAttribute(
   element: Element | null,
   onIdChange: (nextId: string) => void,

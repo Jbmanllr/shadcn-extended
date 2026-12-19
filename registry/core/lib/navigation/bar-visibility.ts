@@ -50,11 +50,6 @@ export interface BarTrackDirectionInput {
   readonly reopenedInRender: boolean
 }
 
-/**
- * Resolves the active scroll-driven **Bar Behavior** (`"retractable"`,
- * `"minimizable"`, or `"none"`), activating `toggleable` `scrollBehavior`
- * strictly while the bar is open.
- */
 export function resolveActiveBarScrollMode(
   behavior: BarBehavior,
   scrollBehavior: BarToggleableScrollBehavior,
@@ -73,10 +68,6 @@ export function resolveActiveBarScrollMode(
   return "none"
 }
 
-/**
- * Derives the `useScrollState` `retract` option from active **Bar Behavior**
- * and disclosure state.
- */
 export function resolveBarEffectiveRetract(
   params: BarEffectiveRetractInput,
 ): boolean | ScrollRetractConfig {
@@ -94,10 +85,6 @@ export function resolveBarEffectiveRetract(
   return false
 }
 
-/**
- * Resolves whether directional scroll tracking must stay active for visual
- * axes or transient manual-reveal clearance on dynamic scroll modes.
- */
 export function resolveEffectiveTrackDirection(
   params: BarTrackDirectionInput,
 ): boolean {
@@ -157,11 +144,6 @@ export function reconcileBarRevealState(
   }
 }
 
-/**
- * Pure **Bar Behavior** visibility state machine combining open disclosure,
- * resolved `visibility` axis, scroll retraction, transient manual reveal,
- * **Retraction Lock**, and bottom-edge virtual-keyboard hiding.
- */
 export function resolveBarVisibilityState(
   params: BarVisibilityInput,
 ): BarVisibilityState {

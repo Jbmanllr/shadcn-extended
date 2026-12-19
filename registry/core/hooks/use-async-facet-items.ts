@@ -823,7 +823,6 @@ function createAsyncFacetStore<TItem extends FacetOption<string>, TCursor>(
       },
       ({ items, hasMore, nextCursor: resolvedCursor, totalCount }) => {
         if (!canPaginate(snapshot)) return
-        // Build the accepted pagination tuple once and reuse across cache insertion and visible state.
         commitAcceptedPages(
           activeQuery,
           activeRawQuery,

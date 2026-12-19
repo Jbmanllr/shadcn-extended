@@ -458,12 +458,6 @@ function getOrCreateDocumentOutsideDismissStack(
   return stack
 }
 
-/**
- * Registers an overlay on a per-Document capture-phase LIFO outside-dismiss
- * stack with mixed `Dialog(trap-focus) → Drawer(trap-focus)` guarding via
- * `O(1)` nested-dialog attributes, `O(depth)` `target.closest('[data-base-ui-portal]')`,
- * and trailing sibling portal checks (zero `document.querySelectorAll` calls).
- */
 function registerOverlayOutsideDismiss(
   doc: Document,
   initial: OverlayOutsideDismissRegistration,

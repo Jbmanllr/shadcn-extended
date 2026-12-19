@@ -133,7 +133,6 @@ function resolveRepoIdentity(cwd = process.cwd(), env = process.env) {
       return safeRealpath(path.resolve(cwd, gitCommonDir))
     }
   } catch {
-    // Non-git directories fall back to canonical cwd.
     return safeRealpath(cwd)
   }
 

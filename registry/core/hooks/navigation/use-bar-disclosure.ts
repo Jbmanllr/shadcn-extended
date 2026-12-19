@@ -644,13 +644,6 @@ function restoreFocusToTrigger(
   return tryFocusElement(trigger)
 }
 
-/**
- * Self-contained toggleable disclosure controller for navigation bars:
- * controlled/uncontrolled open state, cancelable `onOpenChange` veto ordering
- * (`CODING_STANDARDS.md` §1), `focusOnOpen` / voluntary trigger focus
- * restoration, detached `NavbarHandle` LIFO attachment and state sync, and
- * global toggle shortcuts + LIFO `Escape` dismissal.
- */
 export function useBarDisclosure({
   barId,
   toggleable,

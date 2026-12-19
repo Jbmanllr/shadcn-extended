@@ -1,4 +1,3 @@
-// Shared layout classes for Studio previews and emitted recipes.
 const surfaceClasses = {
   // The overlay restores the scroll offset across a change of surface.
   projectForm:
@@ -71,10 +70,6 @@ export interface DrilldownViewSpec {
     | undefined
 }
 
-/**
- * Single source of truth for payload copy, labels, ARIA attributes, and shared
- * layout classes consumed by both live Studio payloads and emitted recipes.
- */
 export const PROJECT_FORM_SPEC = Object.freeze({
   scrollAttr: "project",
   className: surfaceClasses.projectForm,

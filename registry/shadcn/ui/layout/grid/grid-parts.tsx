@@ -277,7 +277,6 @@ export function GridCell<
   const resolvedPattern = resolveGridCellPattern(pattern)
   const cut = binding?.cut
 
-  // A verified Grid binding tells the cell which query mode its grid uses.
   const modes = binding ? [binding.mode] : ALL_MODES
   const placementVars: GridCellCssVars = {}
   const responsiveClasses: string[] = []

@@ -1358,11 +1358,6 @@ export function createInitialScrollSnapshot<
   })
 }
 
-/**
- * Creates an imperative per-hook scroll controller that manages shared container
- * subscriptions, pooled `IntersectionObserver` Scroll Landmarks, deduplicated
- * CSS custom property writes, discrete state transitions, and snapshot stability.
- */
 export function createScrollStateController<
   TThresholds extends string = string,
   TLandmarks extends string = string,

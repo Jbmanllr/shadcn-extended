@@ -45,7 +45,6 @@ describe("AdaptiveBuilderStage unsynced Preview regressions", () => {
     assert.isDefined(trigger)
     const committedText = trigger.textContent
 
-    // Open the unsynced staged native popup
     await act(async () => {
       trigger.click()
     })
@@ -57,18 +56,15 @@ describe("AdaptiveBuilderStage unsynced Preview regressions", () => {
     )
     assert.isDefined(alternateSlot)
 
-    // Select a different draft value without clicking Apply
     await act(async () => {
       alternateSlot.click()
     })
     expect(trigger.textContent).not.toBe(committedText)
 
-    // Dismiss the popup without Apply (toggle trigger closed)
     await act(async () => {
       trigger.click()
     })
 
-    // Trigger must show committed value, not the uncommitted draft
     expect(trigger.textContent).toBe(committedText)
   })
 

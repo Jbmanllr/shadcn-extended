@@ -594,7 +594,6 @@ function useBarScrollportSync(
     current.cleanup = syncElementScrollportHeight(navEl, containerEl)
   }, [navbarElementRef])
 
-  // Sync `--navbar-scrollport-height` on custom scroll containers (supports late ref attachment).
   useEffect(() => {
     reconcileScrollportSync()
   })
@@ -718,7 +717,6 @@ function useBarFocusAndKeyboard(params: {
     [disarmPointerOrigin, setFocusWithin, setHasFocusWithin],
   )
 
-  // Bottom-edge virtual-keyboard tracking & editable-focus scope.
   const effectiveKeyboardBehavior: BarKeyboardBehavior =
     edge === "bottom" ? keyboardBehavior : "none"
   const [editableFocusScope, setEditableFocusScopeState] =
@@ -891,7 +889,6 @@ function useBarScrollPaddingSync(params: {
     cleanup: null,
   })
 
-  // Sync active-edge scroll-padding (handles late `container={ref}` attachment cleanly).
   useEffect(() => {
     const targetEl = resolveBarScrollPaddingTarget(
       ownEdgeOffset,
@@ -932,13 +929,6 @@ function useBarScrollPaddingSync(params: {
   }, [])
 }
 
-/**
- * Unified headless navigation bar runtime consolidating breakpoint axis
- * compilation, 4-edge safe-area & offset merging, keyboard-aware focus guard,
- * bottom-edge virtual-keyboard tracking (sharing a single capture `focusin`
- * listener), toggleable disclosure (`useBarDisclosure`), scroll tracking,
- * transient manual-reveal state, and ref-counted active-edge `scrollPadding`.
- */
 export function useBarRuntime({
   edge,
   preset,

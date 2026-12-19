@@ -258,12 +258,6 @@ interface UseTemporalSessionResult<T> {
   readonly resetForForm: () => void
 }
 
-/**
- * Unified Temporal Picker overlay-session and Selection Commit controller.
- * Owns open/close mediation, Overlay Session Continuity (`useValueWhileOpen`),
- * discriminated `DraftBuffer`, controlled `open` dismissal deferral, and
- * referentially stable commit actions with zero circular hook bridges.
- */
 function useTemporalSession<T>({
   open: openProp,
   defaultOpen = false,

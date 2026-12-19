@@ -503,17 +503,14 @@ describe("createNavIndicatorController", () => {
     expect(list.style.getPropertyValue("--nav-indicator-w")).toBe("80.5px")
     expect(list.style.getPropertyValue("--nav-indicator-h")).toBe("34px")
 
-    // First rAF does NOT clear instant yet (requires double rAF)
     env.flushRaf()
     expect(list.hasAttribute("data-indicator-instant")).toBe(true)
     expect(controller.getSnapshot().instant).toBe(true)
 
-    // Second rAF clears instant
     env.flushRaf()
     expect(list.hasAttribute("data-indicator-instant")).toBe(false)
     expect(controller.getSnapshot().instant).toBe(false)
 
-    // Retargeting while visible does NOT re-apply instant
     list.dispatch("pointerover", { pointerType: "mouse", target: itemB })
     expect(controller.getSnapshot()).toEqual({
       visible: true,
@@ -525,7 +522,6 @@ describe("createNavIndicatorController", () => {
     expect(list.style.getPropertyValue("--nav-indicator-x")).toBe("108px")
     expect(list.style.getPropertyValue("--nav-indicator-w")).toBe("96px")
 
-    // Pointer leave hides indicator while holding last CSS vars & rect during fade-out
     list.dispatch("pointerleave", { pointerType: "mouse" })
     expect(controller.getSnapshot()).toEqual({
       visible: false,

@@ -245,7 +245,6 @@ export function computeGridIntersections(
   const bsInset = frameBSActive ? halfFrame : 0
   const beInset = frameBEActive ? halfFrame : 0
 
-  // 1-based logical line positions along inline [0..boxW] and block [0..boxH].
   const inline = trackLines(
     input.columnEnds,
     boxW,
@@ -409,7 +408,6 @@ export function computeGridIntersections(
     }
   }
 
-  // Collect eligible intersections in deterministic row-major order.
   const lastColumn = columns[colCount + 1] ?? colCount + 1
   const lastRow = rows[rowCount + 1] ?? rowCount + 1
   const points: DetectedIntersection[] = []
@@ -521,7 +519,6 @@ export function resolveReservedIntersections({
   const maxColLine = colCount + 1
   const maxRowLine = Math.max(2, rowCount + 1)
 
-  // 1. Explicit GridMarks (CSS-hidden valid marks still reserve).
   for (let i = 0; i < marks.length; i += 1) {
     const mark = marks[i]
     const x = resolveMarkCoord(mark.x, maxColLine, maxColLine)
@@ -537,8 +534,7 @@ export function resolveReservedIntersections({
     reserved.add(`${x}:${y}`)
   }
 
-  // 2. CornerMarks (all 4 corners reserved whenever cornerMarks is enabled,
-  // including CSS-suppressed corners per ADR-0032).
+  // All 4 corners reserve when cornerMarks is enabled, even if CSS-suppressed (ADR-0032).
   if (hasCornerMarks) {
     reserved.add("1:1")
     reserved.add(`${maxColLine}:1`)

@@ -348,7 +348,6 @@ export function checkCoreTargetAgnosticPurity(ctx) {
       )
     }
 
-    // setProperty can already have reported this chunk.
     if (!reportedStitchChunks.has(chunk)) {
       const trimmed = text.trim()
       if (

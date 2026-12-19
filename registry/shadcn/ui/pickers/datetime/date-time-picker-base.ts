@@ -341,7 +341,6 @@ export function projectDateTimeWallTime(
     }
   }
 
-  // Fallback for multi-transition or end-of-day-gap edge cases.
   return {
     kind: "predicate",
     isUnavailable: (time: Time) => {

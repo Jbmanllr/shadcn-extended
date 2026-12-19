@@ -9,7 +9,6 @@ export type TemporalContentId =
   | "time-range-picker"
   | "date-time-picker"
 
-// The preview and exported JSX share the same bounds.
 export const STUDIO_TIMES = {
   "date-picker": {},
   "date-range-picker": {},

@@ -204,7 +204,6 @@ describe("scroll-state-store discrete engine (thresholds, direction, retraction,
     expect(Object.isFrozen(controller.getSnapshot())).toBe(true)
     expect(Object.isFrozen(controller.getSnapshot().thresholds)).toBe(true)
 
-    // Scroll to 7px -> below enter (8) -> no transition, no notification.
     const snap0 = controller.getSnapshot()
     win.scrollY = 7
     win.dispatchScroll()
@@ -212,14 +211,12 @@ describe("scroll-state-store discrete engine (thresholds, direction, retraction,
     expect(controller.getSnapshot()).toBe(snap0)
     expect(onChange).toHaveBeenCalledTimes(0)
 
-    // Scroll to 8px -> primary scrolled enters true.
     win.scrollY = 8
     win.dispatchScroll()
     raf.flushNext(32)
     expect(controller.getSnapshot().scrolled).toBe(true)
     expect(onChange).toHaveBeenCalledTimes(1)
 
-    // Scroll back to 4px -> inside hysteresis band (0, 8) -> stays scrolled true, zero re-renders.
     const snapScrolled = controller.getSnapshot()
     win.scrollY = 4
     win.dispatchScroll()
@@ -227,14 +224,12 @@ describe("scroll-state-store discrete engine (thresholds, direction, retraction,
     expect(controller.getSnapshot()).toBe(snapScrolled)
     expect(onChange).toHaveBeenCalledTimes(1)
 
-    // Scroll back to 0px -> exits primary threshold to false.
     win.scrollY = 0
     win.dispatchScroll()
     raf.flushNext(64)
     expect(controller.getSnapshot().scrolled).toBe(false)
     expect(onChange).toHaveBeenCalledTimes(2)
 
-    // Scroll to 100px -> scrolled & compact enter true; hero remains false.
     win.scrollY = 100
     win.dispatchScroll()
     raf.flushNext(80)
@@ -245,7 +240,6 @@ describe("scroll-state-store discrete engine (thresholds, direction, retraction,
     })
     expect(onChange).toHaveBeenCalledTimes(3)
 
-    // Scroll to 200px -> hero enters true.
     win.scrollY = 200
     win.dispatchScroll()
     raf.flushNext(96)
@@ -255,7 +249,6 @@ describe("scroll-state-store discrete engine (thresholds, direction, retraction,
     })
     expect(onChange).toHaveBeenCalledTimes(4)
 
-    // Scroll back to 150px -> hero stays true (above exit 140), compact stays true (>= 100).
     const snapHero = controller.getSnapshot()
     win.scrollY = 150
     win.dispatchScroll()
@@ -263,7 +256,6 @@ describe("scroll-state-store discrete engine (thresholds, direction, retraction,
     expect(controller.getSnapshot()).toBe(snapHero)
     expect(onChange).toHaveBeenCalledTimes(4)
 
-    // Scroll back to 140px -> hero exits false.
     win.scrollY = 140
     win.dispatchScroll()
     raf.flushNext(128)
@@ -273,7 +265,6 @@ describe("scroll-state-store discrete engine (thresholds, direction, retraction,
     })
     expect(onChange).toHaveBeenCalledTimes(5)
 
-    // Scroll to 99px -> numeric threshold compact exits false.
     win.scrollY = 99
     win.dispatchScroll()
     raf.flushNext(144)

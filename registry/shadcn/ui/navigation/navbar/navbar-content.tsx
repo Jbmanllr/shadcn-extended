@@ -106,20 +106,6 @@ function joinClasses(...parts: readonly (string | false)[]): string {
   return result
 }
 
-/**
- * Pure zero-`cn` double-layer backdrop class generator for 4-edge navigation
- * bars and sibling accessories.
- *
- * - Layer 1 (`backdropClassName`): constant `backdrop-blur-md` whenever a
- *   Breakpoint tier can render glass, `opacity`-only transitions, and all four
- *   accessibility media queries (`prefers-reduced-motion`,
- *   `prefers-contrast: more`, `prefers-reduced-transparency: reduce`, and
- *   `forced-colors`).
- * - Layer 2 (`frameClassName`): inward physical hairline border on
- *   `chrome="full"`, 4-sided border on `pill`/`contained`, `contrast-more`
- *   edge contrast, `forced-colors` transparent border on pills/contained, and
- *   shadow tokens.
- */
 function getBarBackdropClasses(
   options: BarBackdropOptions,
 ): BarBackdropClasses {
@@ -459,8 +445,6 @@ export function NavbarContent({
     if (!shouldIntercept || event.defaultPrevented) {
       return
     }
-    // Do not hijack clicks targeting explicit `minimizeBehavior="keep"`
-    // controls or `<NavbarClose>` buttons inside the minimized pill.
     if (
       event.target instanceof Element &&
       event.target.closest(

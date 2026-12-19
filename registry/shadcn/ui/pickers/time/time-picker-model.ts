@@ -699,7 +699,6 @@ function parseWheelPick(
   return Number.isInteger(parsed) ? { column, value: parsed } : null
 }
 
-/** Build TimeWheel columns and pick resolution from prepared formatters and compiled constraints. */
 export function buildTimeWheelModel({
   value,
   compiled,

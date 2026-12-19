@@ -271,10 +271,6 @@ function measureNavIndicatorRect(
   })
 }
 
-/**
- * Resolves the active Nav Indicator target according to strict priority:
- * `"pointer"` -> `"focus"` -> `"popup"` -> `"active"` (when `activePolicy === "rest"`) -> `"idle"`.
- */
 function resolveNavIndicatorTarget<TItem>(
   candidates: NavIndicatorCandidates<TItem>,
 ): NavIndicatorTarget<TItem> {
@@ -416,17 +412,6 @@ function getServerSnapshot(): NavIndicatorState {
   return IDLE_NAV_INDICATOR_STATE
 }
 
-/**
- * Pure persistent DOM measurement and lifecycle controller for a native
- * CSS/DOM Nav Indicator.
- *
- * Supports zero-arg SSR-safe construction, full in-place `sync(config)`
- * reconciliation without dropping `useSyncExternalStore` subscribers,
- * reversible `dispose()` for React StrictMode remounts, pointer/focus/popup/
- * active priority resolution, CSS custom property writes, first-appearance &
- * resize `data-indicator-instant` double-rAF clearing, `ResizeObserver`,
- * generation-guarded `document.fonts.ready`, and targeted `MutationObserver`.
- */
 export function createNavIndicatorController(
   initialConfig?: NavIndicatorSyncConfig,
 ): NavIndicatorController {
@@ -633,7 +618,6 @@ export function createNavIndicatorController(
     }
     applyDomAttributes(false, false)
 
-    // Hold the last measured rect (and CSS vars) during fade-out while signaling idle.
     const nextState =
       state.rect === null
         ? IDLE_NAV_INDICATOR_STATE

@@ -809,7 +809,6 @@ export function buildModuleDeclarations(ctx: CodegenContext): string[] {
     )
   }
 
-  // Copy the same standalone JSX functions that the preview calls.
   for (const [helper, source, symbolName] of [
     ["reading-chapters", chaptersSource, "PreviewChapterCards"],
     ["reading-navbar", navbarSource, "NavbarMiniPreview"],

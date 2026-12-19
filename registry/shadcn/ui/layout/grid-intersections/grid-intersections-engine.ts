@@ -457,7 +457,6 @@ class GridDetectorCoordinator {
     this.insetProbes = insetProbes
     anchorEl.appendChild(host)
 
-    // Single ResizeObserver watches gridEl, scope, probes, and direct cells.
     this.ro.observe(this.gridEl)
     this.ro.observe(this.gapProbe)
     this.ro.observe(this.frameProbe, { box: "border-box" })
@@ -1016,7 +1015,6 @@ class GridDetectorCoordinator {
       return
     }
 
-    // 1. Read grid tracks once only when tracksDirty (or before first measurement).
     if (hadTracksDirty || !this.cachedTracks) {
       const cs = window.getComputedStyle(this.gridEl)
       const colTrackSizes = parseTrackSizes(cs.gridTemplateColumns)
@@ -1037,7 +1035,6 @@ class GridDetectorCoordinator {
           ? declaredFromVar
           : Math.max(1, colTrackSizes.length)
 
-      // Fallback visibility / inset resolution before ResizeObserver probes deliver first frame.
       if (!this.visProbeReady) {
         const readVis = (specific: string, fallback: string): boolean => {
           const val = (
@@ -1146,7 +1143,6 @@ class GridDetectorCoordinator {
       this.tracksDirty = false
     }
 
-    // 2. Recompute intersection geometry from cached inputs.
     const tracks = this.cachedTracks
     const guides = parseGuidesAttribute(this.gridEl.getAttribute("data-guides"))
     if (hadTracksDirty || hadConfigDirty) {

@@ -66,7 +66,6 @@ function stripCommonMarkInlineCodeSpans(text) {
       continue
     }
 
-    // No matching closing run -> literal backticks.
     out += text.slice(i, i + ticks)
     i += ticks
   }

@@ -478,7 +478,6 @@ export function useAdaptiveOverlay<
 
   const isControlled = openProp !== undefined
 
-  // Dependency-inverted optional handle consumption (0 B when createAdaptiveOverlayHandle is unused)
   const handleStateSnapshot = useSyncExternalStore(
     !isControlled && handle !== undefined
       ? handle.subscribeState
@@ -656,7 +655,6 @@ export function useAdaptiveOverlay<
     !dismissPreview &&
     !(effectiveOpen && missingDestination)
 
-  // Idle-closed or same-surface edge morph fast-paths: update directly without withdrawal or hostGeneration bump.
   if ((surfaceDiffers && !isSwapActive) || edgeDiffers) {
     setCommittedResolved(targetResolved)
   }
@@ -804,7 +802,6 @@ export function useAdaptiveOverlay<
     missingDestination,
   ])
 
-  // Attach root bridge to optional handle so handle.open()/openWithPayload()/close() honor onOpenChange vetoes
   useEffect(() => {
     if (handle === undefined) {
       return

@@ -171,7 +171,6 @@ function pickPrimaryFromAccordionChange<T extends AdaptiveSelectionValue>(
   if (nextValues.length === 0) {
     return null
   }
-  // Prefer the most recently added item not present in the prior accordion array.
   const prevSet = new Set(prevValues)
   for (let i = nextValues.length - 1; i >= 0; i -= 1) {
     const candidate = nextValues[i]
@@ -179,7 +178,6 @@ function pickPrimaryFromAccordionChange<T extends AdaptiveSelectionValue>(
       return candidate
     }
   }
-  // If no item was added (an item was collapsed), keep current primary if still open.
   if (currentPrimary !== null && nextValues.includes(currentPrimary)) {
     return currentPrimary
   }
@@ -460,7 +458,6 @@ export function useAdaptiveSelection<
                 : []
 
           if (pickedPrimary === null && latest.emptyPolicy === "keep-last") {
-            // Accordion collapses cleanly to `[]` while Tabs keeps the last active value.
             if (!areArraysEqual(latest.accordionValues, reconciledAccordion)) {
               setAccordionValuesState(reconciledAccordion)
             }

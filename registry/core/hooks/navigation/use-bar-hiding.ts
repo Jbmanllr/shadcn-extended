@@ -77,11 +77,6 @@ function parseCssTimeToMs(raw: string): number {
   return 0
 }
 
-/**
- * Computes the effective CSS transition time (`duration + delay` in ms) for
- * the `transform` property from a computed style declaration. Returns `0` when
- * `transform` is not transitioned or has zero duration.
- */
 function parseTransformTransitionMs(
   style: Pick<
     CSSStyleDeclaration,

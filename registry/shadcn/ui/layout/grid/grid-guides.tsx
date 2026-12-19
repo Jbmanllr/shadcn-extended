@@ -165,7 +165,6 @@ function planGridRows(
   return { rowCount, rowEnds, extraSlots, activeRows, probes, needsFlow }
 }
 
-// Only the declaration module applies cuts and protection to children.
 // End marks need row ends even without guides and reuse any available probes.
 export function planGridGuides(inputs: GridGuideInputs) {
   const { declarations, mode, guides, segmentedGuides } = inputs

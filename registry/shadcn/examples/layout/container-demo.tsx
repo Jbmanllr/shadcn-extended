@@ -4,7 +4,6 @@ import { Section } from "@/components/ui/shadcn-extended/section"
 export function ContainerDemo() {
   return (
     <div className="flex w-full max-w-2xl flex-col gap-5 p-3">
-      {/* Standalone Container with narrow article inside fixed Frame Rails and corner marks */}
       <Container
         rails
         cornerMarks="crosshair"
@@ -23,7 +22,6 @@ export function ContainerDemo() {
         </div>
       </Container>
 
-      {/* Composed with Section and opt-in dotted spacer band */}
       <div className="overflow-hidden rounded-lg border border-border bg-card">
         <Section rules="bottom">
           <div className="px-4">
