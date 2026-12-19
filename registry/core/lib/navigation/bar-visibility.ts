@@ -6,7 +6,7 @@ import type {
 import type { EdgeDirection } from "@/lib/responsive-config"
 import type { ScrollRetractConfig } from "@/lib/scroll-state-store"
 
-export type ActiveBarScrollMode = "retractable" | "minimizable" | "none"
+type ActiveBarScrollMode = "retractable" | "minimizable" | "none"
 
 export interface BarVisibilityInput {
   readonly edge: EdgeDirection
@@ -20,7 +20,7 @@ export interface BarVisibilityInput {
   readonly keyboardHidden: boolean
 }
 
-export interface BarVisibilityState {
+interface BarVisibilityState {
   readonly retracted: boolean
   readonly hidden: boolean
   readonly minimized: boolean
@@ -32,7 +32,7 @@ export interface BarRevealState {
   readonly signature: string
 }
 
-export interface BarEffectiveRetractInput {
+interface BarEffectiveRetractInput {
   readonly behavior: BarBehavior
   readonly scrollBehavior: BarToggleableScrollBehavior
   readonly effectiveOpen: boolean
@@ -40,7 +40,7 @@ export interface BarEffectiveRetractInput {
   readonly minimizeConfig: ScrollRetractConfig
 }
 
-export interface BarTrackDirectionInput {
+interface BarTrackDirectionInput {
   readonly trackDirection: boolean | undefined
   readonly tierUsesDirection: boolean
   readonly behavior: BarBehavior

@@ -25,7 +25,7 @@ import {
   OG_HEIGHT,
   OG_MAX_BYTES_PER_IMAGE,
   OG_WIDTH,
-} from "../../src/lib/seo/png-validator"
+} from "../../src/lib/seo/og-constants"
 import {
   buildBreadcrumbListJsonLd,
   buildCollectionPageJsonLd,

@@ -1136,7 +1136,11 @@ export function TemporalPickerApply({
     <TemporalActionButton
       slot="selection-commit-apply"
       variant={variant}
-      disabled={flags.locked ? true : (disabledProp ?? !flags.canCommit)}
+      disabled={
+        flags.locked || flags.incomplete
+          ? true
+          : (disabledProp ?? !flags.canCommit)
+      }
       onAction={actions.commit}
       {...props}
     >

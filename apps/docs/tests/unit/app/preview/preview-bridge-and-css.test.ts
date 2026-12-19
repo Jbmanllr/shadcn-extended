@@ -4,7 +4,6 @@ import {
   createPreviewFrameBridge,
   createPreviewHostBridge,
   createWindowFrameEndpoint,
-  SSR_PREVIEW_STATE,
   type PreviewRuntimeState,
 } from "../../../../src/lib/preview/bridge"
 import { measureUsableStageWidth } from "../../../../src/lib/preview/viewport"
@@ -198,9 +197,10 @@ describe("astra:F6 — preview hydration skips writing SSR_PREVIEW_STATE before 
         },
       } as unknown as Document
 
-      // During hydrateRoot passive effect flush, runtime is SSR_PREVIEW_STATE while live snapshot is client state
-      expect(frame.shouldSyncDocument(SSR_PREVIEW_STATE)).toBe(false)
-      expect(frame.syncDocument(fakeDoc, SSR_PREVIEW_STATE)).toBe(false)
+      // During hydrateRoot passive effect flush, runtime is the server snapshot while live snapshot is client state
+      const ssrSnapshot = frame.getServerSnapshot()
+      expect(frame.shouldSyncDocument(ssrSnapshot)).toBe(false)
+      expect(frame.syncDocument(fakeDoc, ssrSnapshot)).toBe(false)
       expect(attributes.get("dir")).toBe("rtl")
       expect(classes.has("dark")).toBe(true)
 

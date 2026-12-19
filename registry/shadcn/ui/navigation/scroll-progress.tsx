@@ -556,12 +556,6 @@ function getEdgeProgressPlacementClasses(
   return "sticky top-0 right-0 z-40 h-full max-h-dvh self-start"
 }
 
-/**
- * Linear GPU-composited scroll progress bar (`scale` on X/Y axis with RTL
- * support and `forced-colors` visibility) supporting all four Edge Directions
- * (`top`, `bottom`, `left`, `right`) and `sticky`, `fixed`, or `static` flow
- * with zero React re-renders per scroll pixel.
- */
 const SCROLL_PROGRESS_TRACK_SURFACE_CLASS =
   "overflow-hidden bg-muted/60 forced-colors:border forced-colors:border-transparent"
 
@@ -574,6 +568,12 @@ function getScrollProgressIndicatorClasses(isVertical: boolean): string {
   )
 }
 
+/**
+ * Linear GPU-composited scroll progress bar (`scale` on X/Y axis with RTL
+ * support and `forced-colors` visibility) supporting all four Edge Directions
+ * (`top`, `bottom`, `left`, `right`) and `sticky`, `fixed`, or `static` flow
+ * with zero React re-renders per scroll pixel.
+ */
 export function ScrollProgressBar({
   edge = "top",
   position: positionProp,

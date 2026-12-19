@@ -31,8 +31,8 @@ import {
   OG_MAX_BYTES_PER_IMAGE,
   OG_MAX_TOTAL_BYTES,
   OG_WIDTH,
-  validatePngBuffer,
-} from "./png-validator.ts"
+} from "./og-constants.ts"
+import { validatePngBuffer } from "./png-validator.ts"
 import { normalizePathname, ogImagePath, stripMarkdown } from "./seo.ts"
 
 const OG_DEFAULT_CONCURRENCY = 4
@@ -271,8 +271,8 @@ export function resolveOgSpecForPathname(
     return {
       pathname: normalized,
       eyebrow: "RECIPES",
-      title: fallback?.title ?? "Adaptive recipes",
-      description: fallback?.description ?? recipeSummary,
+      title: "Adaptive recipes",
+      description: recipeSummary,
       pills: [recipeCount, "Editable TSX"],
     }
   }
@@ -281,8 +281,8 @@ export function resolveOgSpecForPathname(
     return {
       pathname: normalized,
       eyebrow: "RECIPE",
-      title: fallback?.title ?? recipe.title,
-      description: fallback?.description ?? recipe.description,
+      title: recipe.title,
+      description: recipe.description,
       pills: [recipe.surface, "Editable TSX"],
     }
 

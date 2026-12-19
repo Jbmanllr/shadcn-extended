@@ -118,7 +118,6 @@ import { renderContentBody } from "./adaptive-builder-payloads"
 import {
   FRAMEWORK_SELECT_ITEMS,
   menuStatusLabel,
-  type StudioBreadcrumbSegment,
   type StudioSession,
 } from "./adaptive-builder-session"
 import {
@@ -143,6 +142,7 @@ import {
   FRAMEWORK_PICKER_SPEC,
   PROJECT_FORM_SPEC,
   TEMPORAL_FIELD_SPECS,
+  type StudioBreadcrumbSegment,
 } from "./definitions/payload-specs"
 import {
   StudioDialogShellContent,

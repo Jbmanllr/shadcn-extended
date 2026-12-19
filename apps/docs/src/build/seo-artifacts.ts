@@ -18,6 +18,7 @@ import {
   isPublicSitemapRoute,
 } from "../lib/seo/sitemap-robots.ts"
 import { resolveSiteConfig, type SiteConfig } from "../lib/site-config.ts"
+import { EXCLUDED_PUBLIC_HTML_TOP_DIRS } from "../lib/site-config-core.mjs"
 import {
   createDevArtifactPlugin,
   removeDataSidecars,
@@ -27,7 +28,6 @@ import {
 } from "./build-artifacts.ts"
 import { getPublicPrerenderRoutes } from "./docs-routes.ts"
 import {
-  EXCLUDED_PUBLIC_HTML_TOP_DIRS,
   htmlRelPathToRoutePath,
   inspectHtmlDocument,
 } from "./html-document-inspector.mjs"

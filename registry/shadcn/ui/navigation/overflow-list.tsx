@@ -263,7 +263,7 @@ export function iconProbe(
 }
 
 // Never run a router or mount a second icon component for sizing. Copy only
-// text, empty icon boxes, and mode-permitted inert wrappers into the probe.
+// text, empty icon boxes, and allowed inert wrappers into the probe.
 export function inertLabelProbe(
   children: ReactNode,
   options: InertLabelProbeOptions = {},
@@ -835,16 +835,16 @@ export function useOverflowList<T extends HTMLElement>({
   renderTriggerProbe,
   ...options
 }: ListOptions) {
-  const warnings = useRef(new Set<string>())
+  const [warnings] = useState(() => new Set<string>())
   const unsupported = parsed.includes(null)
   useIsomorphicLayoutEffect(() => {
     if (unsupported)
       warnDevOnce(
-        warnings.current,
+        warnings,
         "unsupported",
         "[shadcn-extended] Unsupported overflow entry. Showing the full scrollable list.",
       )
-  }, [unsupported])
+  }, [unsupported, warnings])
 
   const entries = useMemo(
     () => parsed.filter((entry) => entry !== null),

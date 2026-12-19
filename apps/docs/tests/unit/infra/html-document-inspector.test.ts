@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest"
 
 import {
-  EXCLUDED_PUBLIC_HTML_TOP_DIRS,
   htmlRelPathToRoutePath,
   inspectHtmlDocument,
 } from "../../../src/build/html-document-inspector.mjs"
+import { EXCLUDED_PUBLIC_HTML_TOP_DIRS } from "../../../src/lib/site-config-core.mjs"
 import { DEFAULT_ANTI_FOUC_SCRIPT } from "./audit-fixture-helpers"
 
 describe("inspectHtmlDocument (single-pass HTML inspector)", () => {

@@ -9,8 +9,6 @@ import {
 } from "@/lib/dom-utils"
 import { NOOP } from "@/lib/runtime-primitives"
 
-type IgnoreEditablePolicy = EditableCheckPolicy
-
 export interface ShortcutSubscriptionOptions {
   /** Prevents browser default behavior before invoking the handler. Defaults to `true`. */
   readonly preventDefault?: boolean | undefined
@@ -19,7 +17,7 @@ export interface ShortcutSubscriptionOptions {
    * Defaults to `"contenteditable"` for modified shortcuts (`ctrl`/`meta`/`alt`)
    * and `"all"` for non-modifier shortcuts (e.g. `"/"`, `"shift+/"`, `"?"`).
    */
-  readonly ignoreEditable?: IgnoreEditablePolicy | undefined
+  readonly ignoreEditable?: EditableCheckPolicy | undefined
   /** Whether repeated `keydown` events while holding the key trigger the handler. Defaults to `false`. */
   readonly allowRepeat?: boolean | undefined
 }
@@ -36,7 +34,7 @@ interface HandlerEntry {
   readonly normalizedKey: string
   readonly handler: (event: KeyboardEvent) => void
   readonly preventDefault: boolean
-  readonly ignoreEditable: IgnoreEditablePolicy
+  readonly ignoreEditable: EditableCheckPolicy
   readonly allowRepeat: boolean
   active: boolean
 }
@@ -386,7 +384,7 @@ export function subscribeCommandShortcut(
   }
 
   const activeStore = clientStore
-  const defaultIgnoreEditable: IgnoreEditablePolicy = hasCommandModifier(
+  const defaultIgnoreEditable: EditableCheckPolicy = hasCommandModifier(
     normalizedKey,
   )
     ? "contenteditable"

@@ -133,6 +133,7 @@ interface TemporalCommitActions<T = unknown> extends TemporalFooterActions {
 export interface TemporalCommitFlags {
   readonly mode: TemporalCommitMode
   readonly canCommit: boolean
+  readonly incomplete: boolean
   readonly canClear: boolean
   readonly canReset: boolean
   readonly locked: boolean
@@ -787,18 +788,20 @@ function usePickerFormField({
   panelRef,
   onFormReset,
 }: ResetOptions): PickerFormFieldController {
-  const proxies = useRef(new Set<HTMLInputElement>())
+  const [proxies] = useState(() => new Set<HTMLInputElement>())
   const [tree, setTree] = useState<Node | null>(null)
-  const register = useCallback((node: HTMLInputElement | null) => {
-    if (!node) return
-    const mounted = proxies.current
-    mounted.add(node)
-    setTree(node.getRootNode())
-    return () => {
-      mounted.delete(node)
-      if (mounted.size === 0) setTree(null)
-    }
-  }, [])
+  const register = useCallback(
+    (node: HTMLInputElement | null) => {
+      if (!node) return
+      proxies.add(node)
+      setTree(node.getRootNode())
+      return () => {
+        proxies.delete(node)
+        if (proxies.size === 0) setTree(null)
+      }
+    },
+    [proxies],
+  )
   const reset = useEffectEvent(onFormReset)
 
   useEffect(() => {
@@ -807,12 +810,12 @@ function usePickerFormField({
     return subscribeFormReset({
       root,
       getOwner: () => {
-        const proxy = proxies.current.values().next().value
+        const proxy = proxies.values().next().value
         return proxy ? proxy.form : fallback()?.closest("form")
       },
       onReset: reset,
     })
-  }, [tree, triggerRef, panelRef])
+  }, [proxies, tree, triggerRef, panelRef])
 
   return register
 }
@@ -1339,11 +1342,12 @@ export function useTemporalPickerController<T, D>({
     () => ({
       mode,
       canCommit,
+      incomplete,
       canClear,
       canReset,
       locked,
     }),
-    [canClear, canCommit, canReset, locked, mode],
+    [canClear, canCommit, canReset, incomplete, locked, mode],
   )
 
   const contextError = error ?? report

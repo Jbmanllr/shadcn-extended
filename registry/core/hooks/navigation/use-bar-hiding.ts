@@ -14,7 +14,10 @@ import {
   getMediaQuerySnapshot,
   subscribeMediaQuery,
 } from "@/lib/media-query-store"
-import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
+import {
+  scheduleDoubleAnimationFrame,
+  useIsomorphicLayoutEffect,
+} from "@/lib/react-utils"
 
 interface UseBarHidingLifecycleOptions {
   /** Whether the bar surface is logically hidden (retracted, closed, or keyboard-hidden). */
@@ -163,7 +166,7 @@ function getActiveFiniteTransformAnimations(el: HTMLElement): Animation[] {
  * matching Base UI's `useAnimationsFinished` lifecycle.
  *
  * Unlike `addEventListener("transitionend")`, awaiting `animation.finished`
- * after one animation frame is immune to stale `transitionend` events queued
+ * after two animation frames is immune to stale `transitionend` events queued
  * by an earlier transition (e.g., an `edgeOffset` or reveal transition ending
  * on the same frame an exit begins) and cleanly re-awaits replacement
  * transitions when interrupted mid-flight.
@@ -219,10 +222,7 @@ function watchTransformTransition(
     typeof el.getAnimations === "function" &&
     typeof requestAnimationFrame === "function"
   ) {
-    let activeRafId: number | null = null
-
     const awaitAnimations = () => {
-      activeRafId = null
       if (aborted || settled) {
         return
       }
@@ -257,18 +257,11 @@ function watchTransformTransition(
     // WebKit when an earlier enter transition is finishing on the exact same
     // frame). By rAF #2, Frame 1's style recalculation and transition startup
     // have unconditionally committed.
-    activeRafId = requestAnimationFrame(() => {
-      if (aborted || settled) {
-        return
-      }
-      activeRafId = requestAnimationFrame(awaitAnimations)
-    })
+    const cancelDoubleRaf = scheduleDoubleAnimationFrame(awaitAnimations)
     return () => {
       aborted = true
       settled = true
-      if (activeRafId !== null) {
-        cancelAnimationFrame(activeRafId)
-      }
+      cancelDoubleRaf()
       clearFallbackTimer()
     }
   }
@@ -378,7 +371,7 @@ export function useBarHidingLifecycle({
     (phase === "hidden" && hidden) || (phase === "visible" && !hidden)
 
   // Immediate settlement (e.g., `prefers-reduced-motion: reduce` or closing while
-  // still in the 1-frame `startingStyle` mount phase) notifies completion on a
+  // still in the 1-frame `phase === "starting"` mount phase) notifies completion on a
   // cancellable microtask; animated exits and entries notify directly from their
   // transition watcher below.
   useEffect(() => {

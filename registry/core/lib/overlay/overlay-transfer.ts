@@ -189,6 +189,13 @@ function focusControl(
   }
 }
 
+function escapeAttributeValue(value: string): string {
+  if (typeof CSS !== "undefined" && typeof CSS.escape === "function") {
+    return CSS.escape(value)
+  }
+  return value.replaceAll("\\", "\\\\").replaceAll('"', '\\"')
+}
+
 function restoreOverlayFocus(
   content: HTMLElement,
   snapshot: NonNullable<ReturnType<typeof captureOverlayFocus>>,
@@ -206,7 +213,7 @@ function restoreOverlayFocus(
   }
   if (!control) return undefined
   const { attribute, key, selection } = control
-  const selector = `[${attribute}="${CSS.escape(key)}"]`
+  const selector = `[${attribute}="${escapeAttributeValue(key)}"]`
   const findTarget = () =>
     content.querySelector<HTMLElement>(selector) ??
     (trigger?.matches(selector) && isEditableTrigger(trigger) ? trigger : null)

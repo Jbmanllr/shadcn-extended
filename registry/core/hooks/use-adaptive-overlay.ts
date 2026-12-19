@@ -125,8 +125,6 @@ function createMergedRefCache() {
   }
 }
 
-const createContentRefGetter = createMergedRefCache
-
 interface TriggerRefRecord<Payload> {
   readonly id: string
   readonly handle: AdaptiveOverlayHandleLike<Payload>
@@ -950,7 +948,7 @@ export function useAdaptiveOverlay<
       resolvedModal,
     ],
   )
-  const [getContentRef] = useState(createContentRefGetter)
+  const [getContentRef] = useState(createMergedRefCache)
 
   const getContentProps = useCallback(
     <

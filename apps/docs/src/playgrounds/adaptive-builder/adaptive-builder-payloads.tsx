@@ -141,7 +141,6 @@ import {
   formatTimeRangeShort,
   formatTimeShort,
   menuStatusLabel,
-  STUDIO_BREADCRUMB_ITEMS,
   type StudioPayloadSession,
 } from "./adaptive-builder-session"
 import {
@@ -168,6 +167,7 @@ import {
   PROJECT_VIEWS_SPEC,
   SCROLL_PROGRESS_SPEC,
   SECTION_VIEWS_SPEC,
+  STUDIO_BREADCRUMB_ITEMS,
   TEMPORAL_FIELD_SPECS,
 } from "./definitions/payload-specs"
 import {

@@ -32,8 +32,8 @@ import {
   validateManifestCssMirrors,
   validateSplitSurfaceCssGovernance,
 } from "./lib/invariants/manifest-css-governance.mjs"
+import { hasUseClientDirective } from "./lib/invariants/source-context.mjs"
 import {
-  hasUseClientDirective,
   inspectPlaygroundSourceFile,
   inspectRegistrySourceFile,
 } from "./lib/invariants/source-inspection.mjs"

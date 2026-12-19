@@ -34,7 +34,7 @@ export type NavigationChoice =
 export type SiblingAccessoryChoice = "trailing" | "leading" | "above" | "below"
 export type AccessoryChoice = "none" | SiblingAccessoryChoice | "rail-fab"
 
-export const SCENARIO_IDS = [
+const SCENARIO_IDS = [
   "1",
   "2",
   "3",

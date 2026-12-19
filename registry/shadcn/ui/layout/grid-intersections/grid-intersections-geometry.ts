@@ -10,7 +10,7 @@ export const GRID_INTERSECTIONS_FINISHES = /* @__PURE__ */ Object.freeze([
 export type GridIntersectionsFinish =
   (typeof GRID_INTERSECTIONS_FINISHES)[number]
 
-export interface GridIntersectionArms {
+interface GridIntersectionArms {
   readonly top: boolean
   readonly right: boolean
   readonly bottom: boolean

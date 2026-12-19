@@ -2,7 +2,6 @@ import path from "node:path"
 
 import {
   ALL_CAPABILITY_ISOLATION_RULES,
-  ICON_LIBRARY_PACKAGES,
   TEMPORAL_FORBIDDEN_PACKAGES,
 } from "./capability-isolation.mjs"
 import {
@@ -11,6 +10,7 @@ import {
   indexStylesheetRules,
   verifyStylesheetRule,
 } from "./css-syntax.mjs"
+import { ICON_LIBRARY_PACKAGES } from "./registry-policy.mjs"
 import {
   FORBIDDEN_PACKAGES,
   resolveTransitiveRegistryGraph,

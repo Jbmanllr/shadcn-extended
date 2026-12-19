@@ -253,7 +253,4 @@ export const source = loader({
   },
 })
 
-export type DocsSource = typeof source
-export type DocsPageRecord = ReturnType<DocsSource["getPages"]>[number]
-
 registerDocsSource(source)

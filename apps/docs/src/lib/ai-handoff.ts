@@ -3,8 +3,6 @@ import { canonicalUrl, getMarkdownPath } from "./seo/seo.ts"
 import { REPOSITORY_URL, SITE_CONFIG, type SiteConfig } from "./site-config.ts"
 import { normalizeOrigin } from "./site-config-core.mjs"
 
-export { getMarkdownPath }
-
 export interface AiHandoffInput {
   readonly title: string
   readonly pathname: string

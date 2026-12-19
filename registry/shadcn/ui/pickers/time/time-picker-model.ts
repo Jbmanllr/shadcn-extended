@@ -18,8 +18,8 @@ export interface TimeConstraint extends TimeRules {
   readonly allowedIntervals?: readonly TimeInterval[]
 }
 
-export const DAY_MS = 86_400_000
-export const MAX_TIME_MS = DAY_MS - 1
+const DAY_MS = 86_400_000
+const MAX_TIME_MS = DAY_MS - 1
 
 const HOUR_MS = 3_600_000
 const MINUTE_MS = 60_000
@@ -51,12 +51,12 @@ function msToTime(ms: number): Time {
 }
 
 /** Milliseconds forward on a 24-hour clock, including across midnight. */
-export function elapsedTime(start: Time, end: Time): number {
+function elapsedTime(start: Time, end: Time): number {
   const difference = end.compare(start)
   return difference < 0 ? difference + DAY_MS : difference
 }
 
-export function normalizeTimeIntervals(
+function normalizeTimeIntervals(
   intervals: readonly TimeInterval[],
 ): readonly TimeInterval[] {
   const clamped: TimeInterval[] = []

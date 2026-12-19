@@ -484,12 +484,14 @@ export function PlaygroundScenarioScene(props: ScenarioCommonProps) {
   const scenario = getScenarioById(scenarioId)
 
   const renderInset = (extra?: {
+    readonly asMain?: boolean
     readonly showAmbientTrigger?: boolean
     readonly headerSlot?: ReactNode
   }) => (
     <NavbarInset data-testid="playground-inset">
       <InsetCommitProbe counter={insetCounter} />
       <PlaygroundPageSections
+        asMain={extra?.asMain ?? true}
         title={scenario.title}
         subtitle={scenario.summary}
         headerSlot={extra?.headerSlot}

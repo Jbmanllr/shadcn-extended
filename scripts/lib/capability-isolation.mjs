@@ -9,8 +9,6 @@ import {
   toRegistryItemsMap,
 } from "./registry-scan.mjs"
 
-export { ICON_LIBRARY_PACKAGES }
-
 const LAYOUT_FORBIDDEN_REGISTRY_DEPS = Object.freeze([
   "adaptive",
   "by-input",
@@ -717,8 +715,6 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "use-responsive-surface",
     ],
     forbiddenTransitivePackages: [
-      "cmdk",
-      "@radix-ui/",
       "react-aria-components",
       "@internationalized/date",
       ...FORBIDDEN_PACKAGES,

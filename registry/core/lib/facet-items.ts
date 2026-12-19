@@ -541,11 +541,6 @@ function hasVisibleGroupLabel(label: ReactNode | undefined): boolean {
   return label !== undefined && label !== null && label !== ""
 }
 
-/**
- * Flattens flat or grouped facet items (or a `FacetItemCollection`) into an
- * immutable `FacetVirtualModel` in O(N), omitting empty groups and unlabeled
- * ungrouped headers while preserving an exact O(1) `leafToRow` index map.
- */
 function flattenFacetGroupRows<
   TItem extends FacetOption<string> = FacetOption<string>,
 >(groups: readonly FacetGroup<TItem>[]): FacetVirtualModel<TItem> {
@@ -635,6 +630,11 @@ function flattenFacetItemRows<
   })
 }
 
+/**
+ * Flattens flat or grouped facet items (or a `FacetItemCollection`) into an
+ * immutable `FacetVirtualModel` in O(N), omitting empty groups and unlabeled
+ * ungrouped headers while preserving an exact O(1) `leafToRow` index map.
+ */
 export function flattenFacetVirtualRows<
   TItem extends FacetOption<string> = FacetOption<string>,
 >(

@@ -37,19 +37,6 @@ import {
   type StudioPairPlan,
 } from "./adaptive-builder-model"
 import { STUDIO_TIMES } from "./adaptive-builder-temporal"
-import {
-  SELECTABLE_DOCS,
-  STUDIO_BREADCRUMB_ITEMS,
-  type SelectableDoc,
-  type StudioBreadcrumbSegment,
-} from "./definitions/payload-specs"
-
-export {
-  SELECTABLE_DOCS,
-  STUDIO_BREADCRUMB_ITEMS,
-  type SelectableDoc,
-  type StudioBreadcrumbSegment,
-}
 
 export const FRAMEWORK_SELECT_ITEMS: Readonly<Record<string, string>> =
   Object.freeze(Object.fromEntries(FRAMEWORK_OPTIONS.map((o) => [o, o])))
@@ -427,14 +414,14 @@ export function resolveLocalPickerOpenChange(input: {
   }
 }
 
-export function toNoModalRootProps<T extends Partial<AdaptiveOverlayRootProps>>(
+function toNoModalRootProps<T extends Partial<AdaptiveOverlayRootProps>>(
   root: T,
 ): Omit<T, "modal"> {
   const { modal: _, ...rest } = root
   return rest
 }
 
-export function toBooleanModalRootProps(
+function toBooleanModalRootProps(
   root: AdaptiveOverlayRootProps,
   modal: boolean,
   vetoItemPress = false,

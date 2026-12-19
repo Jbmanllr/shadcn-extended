@@ -27,10 +27,7 @@ import {
 import {
   attachSourceContext,
   createSourceInspectionContext,
-  hasUseClientDirective,
 } from "./source-context.mjs"
-
-export { hasUseClientDirective }
 
 const EMPTY_BAR_INDICATOR_FILES = new Set()
 

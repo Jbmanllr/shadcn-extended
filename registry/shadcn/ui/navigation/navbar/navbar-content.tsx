@@ -612,17 +612,6 @@ function getSiblingAccessoryPlacementClass(
   return `row-start-1 col-span-full mb-2 ${inlineCollapseClass}`.trim()
 }
 
-/**
- * Dual-scope 4-edge companion slot (`data-slot="navbar-accessory"`).
- *
- * Automatically distinguishes sibling-of-`<NavbarContent>` (`inContent === false`,
- * rendering its own double-layer backdrop, safe-area/retraction/`inert`/post-transition
- * `hidden`/virtual-keyboard handling, `>= 16px` input text sizing, bottom
- * `above -> inline` minimized grid collapse, and single-tree `bottom <-> left`
- * `order-first` repositioning) from inside-`<NavbarContent>` **Navigation Rail**
- * placement (`inContent === true`, rendering without a double backdrop and
- * exposing `data-rail-mode` and `state.railMode`).
- */
 function NavbarInContentAccessory({
   placement = "trailing",
   minimizeBehavior = "auto",
@@ -884,6 +873,17 @@ function NavbarSiblingAccessory({
   )
 }
 
+/**
+ * Dual-scope 4-edge companion slot (`data-slot="navbar-accessory"`).
+ *
+ * Automatically distinguishes sibling-of-`<NavbarContent>` (`inContent === false`,
+ * rendering its own double-layer backdrop, safe-area/retraction/`inert`/post-transition
+ * `hidden`/virtual-keyboard handling, `>= 16px` input text sizing, bottom
+ * `above -> inline` minimized grid collapse, and single-tree `bottom <-> left`
+ * `order-first` repositioning) from inside-`<NavbarContent>` **Navigation Rail**
+ * placement (`inContent === true`, rendering without a double backdrop and
+ * exposing `data-rail-mode` and `state.railMode`).
+ */
 export function NavbarAccessory(props: NavbarAccessoryProps) {
   const inContent = use(NavbarContentScopeContext)
   if (inContent) {

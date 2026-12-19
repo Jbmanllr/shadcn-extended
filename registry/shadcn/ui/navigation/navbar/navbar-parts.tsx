@@ -522,6 +522,9 @@ export function NavbarBadge({
 export type NavbarSeparatorState = SeparatorPrimitive.State
 export type NavbarSeparatorProps = ComponentProps<typeof Separator>
 
+const NAVBAR_SEPARATOR_BASE_CLASS =
+  "data-horizontal:my-1 data-vertical:mx-1 data-vertical:h-5 data-vertical:self-center group-data-[minimized]/navbar:hidden group-data-[edge=bottom]/navbar:not-supports-[interpolate-size:allow-keywords]:transition-[width,opacity,visibility,margin] group-data-[edge=bottom]/navbar:not-supports-[interpolate-size:allow-keywords]:duration-300 group-data-[edge=bottom]/navbar:not-supports-[interpolate-size:allow-keywords]:ease-out group-data-[edge=bottom]/navbar:not-supports-[interpolate-size:allow-keywords]:motion-reduce:transition-none not-supports-[interpolate-size:allow-keywords]:group-data-[minimized]/navbar:mx-0 not-supports-[interpolate-size:allow-keywords]:group-data-[minimized]/navbar:block not-supports-[interpolate-size:allow-keywords]:group-data-[minimized]/navbar:w-0 not-supports-[interpolate-size:allow-keywords]:group-data-[minimized]/navbar:opacity-0 not-supports-[interpolate-size:allow-keywords]:group-data-[minimized]/navbar:invisible"
+
 /**
  * Visual divider wrapping unmodified stock `<Separator>`
  * (`data-slot="navbar-separator"`). Automatically inverts its orientation from
@@ -529,9 +532,6 @@ export type NavbarSeparatorProps = ComponentProps<typeof Separator>
  * bars; `horizontal` divider in vertical rails), allows explicit `orientation`
  * overrides, supports `useRender`, and hides in `data-minimized`.
  */
-const NAVBAR_SEPARATOR_BASE_CLASS =
-  "data-horizontal:my-1 data-vertical:mx-1 data-vertical:h-5 data-vertical:self-center group-data-[minimized]/navbar:hidden group-data-[edge=bottom]/navbar:not-supports-[interpolate-size:allow-keywords]:transition-[width,opacity,visibility,margin] group-data-[edge=bottom]/navbar:not-supports-[interpolate-size:allow-keywords]:duration-300 group-data-[edge=bottom]/navbar:not-supports-[interpolate-size:allow-keywords]:ease-out group-data-[edge=bottom]/navbar:not-supports-[interpolate-size:allow-keywords]:motion-reduce:transition-none not-supports-[interpolate-size:allow-keywords]:group-data-[minimized]/navbar:mx-0 not-supports-[interpolate-size:allow-keywords]:group-data-[minimized]/navbar:block not-supports-[interpolate-size:allow-keywords]:group-data-[minimized]/navbar:w-0 not-supports-[interpolate-size:allow-keywords]:group-data-[minimized]/navbar:opacity-0 not-supports-[interpolate-size:allow-keywords]:group-data-[minimized]/navbar:invisible"
-
 export function NavbarSeparator({
   orientation,
   className,

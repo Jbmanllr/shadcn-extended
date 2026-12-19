@@ -691,7 +691,7 @@ it("verifies isolated package, source, and CSS parity outcomes via verifyIsolate
     ).toThrow(/modified package\.json dependencies/)
     fs.writeFileSync(pkgPath, JSON.stringify(basePkg), "utf8")
 
-    // (b) unexpected new file is caught through verifyConsumerSources
+    // (b) unexpected new file is caught through verifyIsolatedConsumerSources
     const extraFile = path.join(srcDir, "extra.ts")
     fs.writeFileSync(extraFile, "export const leaked = true\n", "utf8")
     expect(() =>
@@ -811,7 +811,7 @@ it("checks required and forbidden package.json deps and tilde UI alias resolutio
       componentsJson,
     })
 
-    // Unrewritten @/ import inside tilde fixture fails via verifyConsumerSources
+    // Unrewritten @/ import inside tilde fixture fails via verifyIsolatedConsumerSources
     fs.writeFileSync(
       hookFile,
       'import { helper } from "@/lib/helper"\nexport const ok = helper\n',

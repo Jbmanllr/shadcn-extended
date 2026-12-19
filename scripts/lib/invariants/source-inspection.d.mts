@@ -3,7 +3,6 @@ import type ts from "typescript"
 import type { SourceInspectionResult } from "./source-context.mjs"
 
 export type { SourceInspectionResult }
-export { hasUseClientDirective } from "./source-context.mjs"
 
 export interface RegistrySourceInspectionOptions {
   readonly barIndicatorFiles?: ReadonlySet<string> | undefined

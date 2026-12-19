@@ -29,9 +29,9 @@ import {
   buildAiHandoffLinks,
   buildMcpConfigSnippet,
   buildRegistryConfigSnippet,
-  getMarkdownPath,
   getRegistryItemJsonUrl,
 } from "../../../src/lib/ai-handoff"
+import { getMarkdownPath } from "../../../src/lib/seo/seo"
 import { createPackageManagerStore } from "../../../src/lib/preferences"
 import { createMemoryStorage } from "../infra/dom-stubs"
 import { createFilteredTypeTablePipeline } from "../../../src/lib/filtered-type-table"

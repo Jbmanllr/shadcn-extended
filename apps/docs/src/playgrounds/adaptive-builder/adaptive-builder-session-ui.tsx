@@ -78,13 +78,10 @@ import {
   resolveOpeningMode,
   resolveOverlayRootProps,
   resolveSummaryKey,
-  SELECTABLE_DOCS,
   shouldShowDraft,
-  STUDIO_BREADCRUMB_ITEMS,
   summarizeStagedState,
   type BuilderDrilldownView,
   type StagedDraftSummary,
-  type StudioBreadcrumbSegment,
   type StudioDomainPatch,
   type StudioDomainState,
   type StudioOverlayPolicySnapshot,
@@ -96,7 +93,10 @@ import {
 } from "./adaptive-builder-session"
 import {
   BULK_ACTIONS_SPEC,
+  SELECTABLE_DOCS,
+  STUDIO_BREADCRUMB_ITEMS,
   TEMPORAL_FIELD_SPECS,
+  type StudioBreadcrumbSegment,
 } from "./definitions/payload-specs"
 import { documentItems } from "./menus-nav/adaptive-builder-menu-items"
 import { navigationItems } from "./menus-nav/adaptive-builder-nav-items"

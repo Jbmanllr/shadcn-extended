@@ -17,13 +17,13 @@ const PREVIEW_STATE_TYPE = "shadcn-extended:preview-state" as const
 const PREVIEW_CUSTOM_PAYLOAD_TYPE =
   "shadcn-extended:preview-custom-payload" as const
 
-export const PREVIEW_THEMES = ["light", "dark"] as const
+const PREVIEW_THEMES = ["light", "dark"] as const
 export type PreviewTheme = (typeof PREVIEW_THEMES)[number]
 
-export const PREVIEW_DIRECTIONS = ["ltr", "rtl"] as const
+const PREVIEW_DIRECTIONS = ["ltr", "rtl"] as const
 export type PreviewDirection = (typeof PREVIEW_DIRECTIONS)[number]
 
-export const PREVIEW_INPUT_OVERRIDES = ["auto", "fine", "coarse"] as const
+const PREVIEW_INPUT_OVERRIDES = ["auto", "fine", "coarse"] as const
 export type PreviewInputOverride = (typeof PREVIEW_INPUT_OVERRIDES)[number]
 
 export type PreviewOpeningMode = UseAdaptiveOverlayResult["commitMode"]
@@ -85,7 +85,7 @@ export interface PreviewRuntimeState {
   readonly syncSeq: number
 }
 
-export const SSR_PREVIEW_STATE: PreviewRuntimeState = {
+const SSR_PREVIEW_STATE: PreviewRuntimeState = {
   theme: "light",
   dir: "ltr",
   inputOverride: "auto",

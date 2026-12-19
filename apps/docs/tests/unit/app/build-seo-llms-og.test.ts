@@ -36,7 +36,7 @@ import {
 import {
   OG_MAX_BYTES_PER_IMAGE,
   OG_MAX_TOTAL_BYTES,
-} from "../../../src/lib/seo/png-validator"
+} from "../../../src/lib/seo/og-constants"
 import { routeToCandidateSourcePaths } from "../../../src/lib/seo/sitemap-robots"
 import { PLAYGROUND_CATALOG } from "../../../src/lib/catalog/playgrounds"
 

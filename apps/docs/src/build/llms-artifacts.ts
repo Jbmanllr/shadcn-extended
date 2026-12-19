@@ -11,7 +11,7 @@ import {
   collectLlmsCatalogInputs,
   renderLlmsCatalogAppendix,
 } from "../../../../scripts/lib/llms-catalog.mjs"
-import { getMarkdownPath } from "../lib/ai-handoff.ts"
+import { getMarkdownPath } from "../lib/seo/seo.ts"
 import {
   recipeCount,
   recipeGroups,

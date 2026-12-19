@@ -1,10 +1,7 @@
 import {
   DEFAULT_NAMESPACE_PREFIX,
-  sameRegistryDependencyName,
   validateRegistryPrefix,
 } from "../../../../scripts/lib/registry-addressing.mjs"
-
-export { sameRegistryDependencyName }
 
 export const EXCLUDED_PUBLIC_HTML_TOP_DIRS = new Set([
   "assets",

@@ -30,9 +30,8 @@ export async function preloadInitialDocsChunk(
       return
     }
     const { source } = await import("./lib/source")
-    const page = source.getPage(slugs) as
-      { readonly data?: { readonly preload?: () => Promise<void> } } | undefined
-    await page?.data?.preload?.()
+    const page = source.getPage(slugs)
+    await page?.data.preload()
   } catch {
     // Allow React Router ErrorBoundary to handle malformed URLs or invalid routes cleanly.
   }

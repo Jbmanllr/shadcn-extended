@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest"
 import {
   INITIAL_WORKBENCH_CONFIG,
   SCENARIO_CATALOG,
-  SCENARIO_IDS,
   compileWorkbench,
   createInitialPlaygroundState,
   derivePlaygroundSession,
@@ -13,8 +12,26 @@ import {
   reducePlaygroundState,
   scenarioHasInternalAccessoryInput,
   stepScenarioId,
+  type ScenarioId,
   type WorkbenchConfig,
 } from "../../../src/playgrounds/navbar/workbench-model"
+
+const EXPECTED_SCENARIO_IDS: readonly ScenarioId[] = [
+  "1",
+  "2",
+  "3",
+  "4",
+  "5",
+  "6",
+  "7",
+  "8",
+  "9",
+  "10",
+  "11",
+  "12",
+  "13",
+  "14",
+]
 
 function withWorkbench(patch: Partial<WorkbenchConfig>): WorkbenchConfig {
   return {
@@ -30,7 +47,9 @@ function withWorkbench(patch: Partial<WorkbenchConfig>): WorkbenchConfig {
 describe("Navbar Playground unified 14-scenario registry & OSK accessory eligibility", () => {
   it("declares metadata, execution kind, and internal accessory capability for every scenario", () => {
     expect(SCENARIO_CATALOG).toHaveLength(14)
-    expect(SCENARIO_CATALOG.map((entry) => entry.id)).toEqual([...SCENARIO_IDS])
+    expect(SCENARIO_CATALOG.map((entry) => entry.id)).toEqual(
+      EXPECTED_SCENARIO_IDS,
+    )
 
     const declarativeIds = SCENARIO_CATALOG.filter(
       (entry) => entry.kind === "declarative",
@@ -66,7 +85,7 @@ describe("Navbar Playground unified 14-scenario registry & OSK accessory eligibi
   })
 
   it("derives OSK accessory availability and unavailable messaging from SCENARIO_CATALOG without hardcoded dock literals", () => {
-    for (const id of SCENARIO_IDS) {
+    for (const id of EXPECTED_SCENARIO_IDS) {
       expect(getOskAccessoryAvailability("workbench", id)).toEqual({
         available: true,
         unavailableTooltip: null,

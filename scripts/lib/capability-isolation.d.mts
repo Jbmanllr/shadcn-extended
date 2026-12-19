@@ -18,7 +18,6 @@ export interface CapabilityIsolationRule {
 }
 
 export declare const TEMPORAL_FORBIDDEN_PACKAGES: readonly string[]
-export declare const ICON_LIBRARY_PACKAGES: readonly string[]
 export declare const TIER1_CAPABILITY_ISOLATION_RULES: Readonly<
   Record<string, CapabilityIsolationRule>
 >

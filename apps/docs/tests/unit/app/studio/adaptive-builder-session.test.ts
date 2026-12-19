@@ -30,8 +30,6 @@ import {
   resolveOverlayRootProps,
   resolveSummaryKey,
   shouldShowDraft,
-  toBooleanModalRootProps,
-  toNoModalRootProps,
   type StudioOverlayRootSources,
   type StudioStagedControllerLike,
 } from "../../../../src/playgrounds/adaptive-builder/adaptive-builder-session"
@@ -597,8 +595,20 @@ describe("Adaptive Composer Studio pure session policies", () => {
         modal: false,
       })
 
-      expect("modal" in toNoModalRootProps(overlayRoot)).toBe(false)
-      expect(toBooleanModalRootProps(overlayRoot, true).modal).toBe(true)
+      expect(
+        "modal" in
+          resolveNoModalOverlayRootProps(
+            requirePlan(unsyncedCombobox.plansByBreakpoint.base),
+            makeSources({ syncOverlay: true }),
+          ),
+      ).toBe(false)
+      expect(
+        resolveBooleanModalRootProps(
+          requirePlan(unsyncedCombobox.plansByBreakpoint.base),
+          makeSources({ syncOverlay: true }),
+          { modal: true, vetoItemPress: false, forceModalWhenUnsynced: false },
+        ).modal,
+      ).toBe(true)
     })
   })
 

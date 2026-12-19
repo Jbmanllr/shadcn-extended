@@ -397,7 +397,7 @@ export function getMarkdownPath(pathname: string): string {
   return `${normalized}.md`
 }
 
-export function hasCompanionMarkdownPath(normalizedPath: string): boolean {
+function hasCompanionMarkdownPath(normalizedPath: string): boolean {
   return (
     normalizedPath === "/docs" ||
     normalizedPath.startsWith("/docs/") ||

@@ -14,8 +14,6 @@ const DEFAULT_REPO_BLOB_BASE_URL =
 
 const ROOT_LLMS_PATH = path.join(ROOT_DIR, "public", "llms.txt")
 
-const TIER_ORDER = REGISTRY_TIER_ORDER
-
 function collectHostPrimitiveNames(items) {
   const names = new Set()
   for (const item of items) {
@@ -197,7 +195,7 @@ function classifyRegistryItems(items) {
   }
 
   const byTier = new Map(
-    TIER_ORDER.map((tier) => [
+    REGISTRY_TIER_ORDER.map((tier) => [
       tier,
       {
         publicUi: [],
@@ -329,7 +327,7 @@ export function renderLlmsCatalogAppendix({
     )
   }
 
-  for (const tier of TIER_ORDER) {
+  for (const tier of REGISTRY_TIER_ORDER) {
     const bucket = summary.byTier.get(tier)
     sections.push(renderTierCatalogLines(tier, bucket, summary).join("\n"))
   }
@@ -397,7 +395,7 @@ export function renderRootLlmsTxt({
 
   const sections = [headerLines.join("\n")]
 
-  for (const tier of TIER_ORDER) {
+  for (const tier of REGISTRY_TIER_ORDER) {
     const bucket = summary.byTier.get(tier)
 
     if (bucket.publicUi.length > 0) {
@@ -416,7 +414,7 @@ export function renderRootLlmsTxt({
     }
   }
 
-  for (const tier of TIER_ORDER) {
+  for (const tier of REGISTRY_TIER_ORDER) {
     const bucket = summary.byTier.get(tier)
     sections.push(renderTierCatalogLines(tier, bucket, summary).join("\n"))
   }

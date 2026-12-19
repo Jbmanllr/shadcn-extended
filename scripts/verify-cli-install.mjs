@@ -11,16 +11,14 @@ import {
   serializeRegistry,
   validateRegistryJsonFreshness,
 } from "./build-registry.mjs"
-import {
-  ICON_LIBRARY_PACKAGES,
-  validateCapabilityIsolation,
-} from "./lib/capability-isolation.mjs"
+import { validateCapabilityIsolation } from "./lib/capability-isolation.mjs"
 import {
   indexStylesheetRules,
   serializeManifestCssTree,
 } from "./lib/css-syntax.mjs"
 import { validateManifestCssMirrorSync } from "./lib/invariants/manifest-css-governance.mjs"
 import { signalProcessGroup } from "./lib/process-group.mjs"
+import { ICON_LIBRARY_PACKAGES } from "./lib/registry-policy.mjs"
 import {
   BARREL_FILENAMES,
   buildRegistryCatalog,
@@ -1077,7 +1075,7 @@ async function verifyIsolatedCapabilityInstall({
     })
 
     if (installHostIconLibraryForTypecheck) {
-      // Stock shadcn/ui host `sheet.tsx` uses the project's configured iconLibrary (`lucide-react`).
+      // Stock shadcn/ui host primitives (e.g. dropdown-menu, navigation-menu, accordion, breadcrumb) use the configured iconLibrary (`lucide-react`).
       // Install it strictly AFTER verifying that `shadcn add` itself added zero icon libraries.
       await runCommand(
         "pnpm",

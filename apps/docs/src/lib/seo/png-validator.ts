@@ -1,12 +1,5 @@
 import { crc32 } from "node:zlib"
 
-export {
-  OG_HEIGHT,
-  OG_MAX_BYTES_PER_IMAGE,
-  OG_MAX_TOTAL_BYTES,
-  OG_WIDTH,
-} from "./og-constants.ts"
-
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
 
 const VALID_BIT_DEPTHS_BY_COLOR_TYPE = new Map([

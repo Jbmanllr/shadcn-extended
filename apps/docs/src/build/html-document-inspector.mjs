@@ -1,7 +1,3 @@
-import { EXCLUDED_PUBLIC_HTML_TOP_DIRS } from "../lib/site-config-core.mjs"
-
-export { EXCLUDED_PUBLIC_HTML_TOP_DIRS }
-
 export function htmlRelPathToRoutePath(relPosix) {
   if (relPosix === "index.html") {
     return "/"

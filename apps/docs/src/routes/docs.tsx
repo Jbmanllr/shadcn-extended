@@ -44,8 +44,12 @@ import {
 import { SiteHeader } from "../components/showcase-shell"
 import { SiteSearchTrigger } from "../components/site-search"
 import { ADAPTATION_LABELS, CATEGORY_LABELS } from "../shared/catalog"
-import { getGitHubDocEditUrl, getMarkdownPath } from "../lib/ai-handoff"
-import { type BreadcrumbItem, buildPageMeta } from "../lib/seo/seo"
+import { getGitHubDocEditUrl } from "../lib/ai-handoff"
+import {
+  type BreadcrumbItem,
+  buildPageMeta,
+  getMarkdownPath,
+} from "../lib/seo/seo"
 import { REPOSITORY_URL } from "../lib/site-config"
 import { source } from "../lib/source"
 
@@ -136,15 +140,12 @@ function buildSectionBreadcrumbs(
 
 async function resolveDocsData(
   slugs: readonly string[],
-  serializedTree?: Awaited<ReturnType<typeof source.serializePageTree>>,
 ): Promise<DocsLoaderData | null> {
-  const tree =
-    serializedTree ?? (await source.serializePageTree(source.getPageTree()))
-
   const page = source.getPage([...slugs])
   if (!page) {
     return null
   }
+  const tree = await source.serializePageTree(source.getPageTree())
 
   await page.data.preload()
   const loaded = await page.data.load()

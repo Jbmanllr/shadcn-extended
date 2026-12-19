@@ -5,11 +5,11 @@ import { fileURLToPath } from "node:url"
 import {
   INTERNAL_GITHUB_PREFIX,
   LEGACY_GITHUB_PREFIX,
+  sameRegistryDependencyName,
 } from "../../../scripts/lib/registry-addressing.mjs"
 import { toPosixPath } from "../../../scripts/lib/registry-scan.mjs"
 import { findUnexpandedCustomTags } from "../src/build/custom-mdx-tags.mjs"
 import {
-  EXCLUDED_PUBLIC_HTML_TOP_DIRS,
   htmlRelPathToRoutePath,
   inspectHtmlDocument,
 } from "../src/build/html-document-inspector.mjs"
@@ -18,12 +18,12 @@ import {
   OG_MAX_BYTES_PER_IMAGE,
   OG_MAX_TOTAL_BYTES,
   OG_WIDTH,
-  validatePngBuffer,
-} from "../src/lib/seo/png-validator.ts"
+} from "../src/lib/seo/og-constants.ts"
+import { validatePngBuffer } from "../src/lib/seo/png-validator.ts"
 import {
+  EXCLUDED_PUBLIC_HTML_TOP_DIRS,
   isIndexableSite,
   resolveSiteConfigFromEnv,
-  sameRegistryDependencyName,
 } from "../src/lib/site-config-core.mjs"
 import { auditBuiltCssThemeTokens } from "./lib/css-token-audit.mjs"
 import {
