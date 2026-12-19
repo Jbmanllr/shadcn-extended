@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { act, createElement } from "react"
+import { act, createElement, StrictMode, useState } from "react"
+import { flushSync } from "react-dom"
 import { describe, expect, it, vi } from "vitest"
 
 import { Accordion } from "@/components/ui/accordion"
@@ -390,6 +391,216 @@ describe("useAdaptiveSelection<T>", () => {
     })
     expect(hook.current.value).toBe("b")
     expect(hook.current.accordionValue).toEqual(["b"])
+  })
+
+  it("prevents controlled multiPolicy='preserve-on-return' from desyncing Accordion when parent ignores onValueChange without canceling", () => {
+    let controlledValue: "a" | "b" | "c" = "a"
+    let acceptUpdates = false
+    const onValueChange = vi.fn((next: "a" | "b" | "c") => {
+      if (acceptUpdates) {
+        controlledValue = next
+      }
+    })
+
+    const hook = renderHook(useAdaptiveSelection<"a" | "b" | "c">, {
+      value: controlledValue,
+      multiPolicy: "preserve-on-return",
+      onValueChange,
+    })
+
+    // 1. Parent ignores expanding "c" -> Accordion must not desync or later drop "a"
+    act(() => {
+      hook.current
+        .getAccordionProps()
+        .onValueChange?.(["a", "c"], createCancelableDetails() as never)
+    })
+    expect(onValueChange).toHaveBeenCalledTimes(1)
+    expect(onValueChange.mock.calls[0]?.[0]).toBe("c")
+    expect(hook.current.value).toBe("a")
+    expect(hook.current.accordionValue).toEqual(["a"])
+
+    // Even if a caller directly passes ["c"] attempting to drop "a" while parent rejects
+    act(() => {
+      hook.current
+        .getAccordionProps()
+        .onValueChange?.(["c"], createCancelableDetails() as never)
+    })
+    expect(onValueChange).toHaveBeenCalledTimes(2)
+    expect(hook.current.value).toBe("a")
+    expect(hook.current.accordionValue).toEqual(["a"])
+
+    // 2. When parent DOES accept "c" and Tabs switches back to "a", both ["a", "c"] are expanded
+    acceptUpdates = true
+    act(() => {
+      hook.current
+        .getAccordionProps()
+        .onValueChange?.(["a", "c"], createCancelableDetails() as never)
+    })
+    hook.rerender({
+      value: controlledValue,
+      multiPolicy: "preserve-on-return",
+      onValueChange,
+    })
+    expect(hook.current.value).toBe("c")
+    expect(hook.current.accordionValue).toEqual(["a", "c"])
+
+    act(() => {
+      hook.current
+        .getTabsProps()
+        .onValueChange?.("a", createCancelableDetails() as never)
+    })
+    hook.rerender({
+      value: controlledValue,
+      multiPolicy: "preserve-on-return",
+      onValueChange,
+    })
+    expect(hook.current.value).toBe("a")
+    expect(hook.current.accordionValue).toEqual(["a", "c"])
+
+    // 3. Now parent rejects again: collapsing primary "a" must keep ["a", "c"] containing active "a"
+    acceptUpdates = false
+    act(() => {
+      hook.current
+        .getAccordionProps()
+        .onValueChange?.(["c"], createCancelableDetails() as never)
+    })
+    expect(hook.current.value).toBe("a")
+    expect(hook.current.accordionValue).toEqual(["a", "c"])
+
+    // Collapsing non-primary "c" does not change primary "a" and succeeds immediately
+    act(() => {
+      hook.current
+        .getAccordionProps()
+        .onValueChange?.(["a"], createCancelableDetails() as never)
+    })
+    expect(hook.current.value).toBe("a")
+    expect(hook.current.accordionValue).toEqual(["a"])
+
+    // 4. Collapsing all items to [] under keep-last still works; rejected expansion from [] stays []
+    act(() => {
+      hook.current
+        .getAccordionProps()
+        .onValueChange?.([], createCancelableDetails() as never)
+    })
+    expect(hook.current.value).toBe("a")
+    expect(hook.current.accordionValue).toEqual([])
+
+    act(() => {
+      hook.current
+        .getAccordionProps()
+        .onValueChange?.(["c"], createCancelableDetails() as never)
+    })
+    expect(hook.current.value).toBe("a")
+    expect(hook.current.accordionValue).toEqual([])
+
+    // Re-expanding the active controlled value "a" from [] succeeds without calling onValueChange
+    const callsBeforeReopenActive = onValueChange.mock.calls.length
+    act(() => {
+      hook.current
+        .getAccordionProps()
+        .onValueChange?.(["a"], createCancelableDetails() as never)
+    })
+    expect(onValueChange).toHaveBeenCalledTimes(callsBeforeReopenActive)
+    expect(hook.current.accordionValue).toEqual(["a"])
+
+    // 5. Controlled preserve-on-return with emptyPolicy="allow-null" respects parent rejection of null
+    let nullableValue: "a" | "b" | null = "a"
+    let acceptNullable = false
+    const onNullableChange = vi.fn((next: "a" | "b" | null) => {
+      if (acceptNullable) {
+        nullableValue = next
+      }
+    })
+    const nullableHook = renderHook(
+      useAdaptiveSelection<"a" | "b", "allow-null">,
+      {
+        value: nullableValue,
+        emptyPolicy: "allow-null",
+        multiPolicy: "preserve-on-return",
+        onValueChange: onNullableChange,
+      },
+    )
+
+    act(() => {
+      nullableHook.current
+        .getAccordionProps()
+        .onValueChange?.([], createCancelableDetails() as never)
+    })
+    expect(onNullableChange).toHaveBeenCalledTimes(1)
+    expect(onNullableChange.mock.calls[0]?.[0]).toBeNull()
+    expect(nullableHook.current.value).toBe("a")
+    expect(nullableHook.current.accordionValue).toEqual(["a"])
+
+    acceptNullable = true
+    act(() => {
+      nullableHook.current
+        .getAccordionProps()
+        .onValueChange?.([], createCancelableDetails() as never)
+    })
+    nullableHook.rerender({
+      value: nullableValue,
+      emptyPolicy: "allow-null",
+      multiPolicy: "preserve-on-return",
+      onValueChange: onNullableChange,
+    })
+    expect(nullableHook.current.value).toBeNull()
+    expect(nullableHook.current.accordionValue).toEqual([])
+  })
+
+  it("reconciles controlled multiPolicy='preserve-on-return' cleanly under React StrictMode and flushSync", () => {
+    const root = createTestRoot()
+    let latest!: UseAdaptiveSelectionResult<"a" | "b" | "c", "keep-last">
+    let useSyncFlush = false
+
+    function ControlledStrictHarness() {
+      const [val, setVal] = useState<"a" | "b" | "c">("a")
+      latest = useAdaptiveSelection<"a" | "b" | "c">({
+        value: val,
+        multiPolicy: "preserve-on-return",
+        onValueChange(next) {
+          if (useSyncFlush) {
+            flushSync(() => setVal(next))
+          } else {
+            setVal(next)
+          }
+        },
+      })
+      return null
+    }
+
+    root.render(
+      createElement(StrictMode, null, createElement(ControlledStrictHarness)),
+    )
+    expect(latest.value).toBe("a")
+    expect(latest.accordionValue).toEqual(["a"])
+
+    // Expand sibling "b" under StrictMode
+    act(() => {
+      latest.accordion.onValueChange(["a", "b"], createCancelableDetails())
+    })
+    expect(latest.value).toBe("b")
+    expect(latest.accordionValue).toEqual(["a", "b"])
+
+    // Collapse primary "b" under StrictMode -> must not wedge
+    act(() => {
+      latest.accordion.onValueChange(["a"], createCancelableDetails())
+    })
+    expect(latest.value).toBe("a")
+    expect(latest.accordionValue).toEqual(["a"])
+
+    // Expand sibling "c" and collapse primary "c" with synchronous flushSync inside onValueChange
+    useSyncFlush = true
+    act(() => {
+      latest.accordion.onValueChange(["a", "c"], createCancelableDetails())
+    })
+    expect(latest.value).toBe("c")
+    expect(latest.accordionValue).toEqual(["a", "c"])
+
+    act(() => {
+      latest.accordion.onValueChange(["a"], createCancelableDetails())
+    })
+    expect(latest.value).toBe("a")
+    expect(latest.accordionValue).toEqual(["a"])
   })
 
   it("keeps cancellation and propagation local to each programmatic selection", () => {

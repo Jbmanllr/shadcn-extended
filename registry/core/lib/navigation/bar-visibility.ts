@@ -104,7 +104,7 @@ export function resolveEffectiveTrackDirection(
 
 /**
  * Reconciles transient manual-reveal override state during render: activates
- * on `open: false -> true`, clears automatically on the next discrete scroll,
+ * on `open: false -> true`, clears when closed or on the next discrete scroll,
  * direction, threshold, or **Scroll Landmark** transition, and preserves
  * object identity when unchanged.
  */
@@ -118,13 +118,16 @@ export function reconcileBarRevealState(
 } {
   const reopenedInRender = !prev.prevOpen && effectiveOpen
   const openChangedInRender = prev.prevOpen !== effectiveOpen
-  const manualRevealActive = reopenedInRender
-    ? true
-    : prev.active && prev.signature !== scrollSignature
-      ? false
-      : prev.active
+  const manualRevealActive = !effectiveOpen
+    ? false
+    : reopenedInRender
+      ? true
+      : prev.active && prev.signature !== scrollSignature
+        ? false
+        : prev.active
   const nextRevealSignature =
-    reopenedInRender || (prev.active && prev.signature !== scrollSignature)
+    reopenedInRender ||
+    (effectiveOpen && prev.active && prev.signature !== scrollSignature)
       ? scrollSignature
       : prev.signature
   const changed =

@@ -300,17 +300,35 @@ export function useAdaptiveSelection<
         ? null
         : effectiveLastNonNull
 
+  const [pendingControlledAccordion, setPendingControlledAccordion] = useState<{
+    readonly expectedValue: T | null
+    readonly accordionValues: T[]
+  } | null>(null)
+
   const [prevControlledValue, setPrevControlledValue] = useState<
     T | null | undefined
   >(isControlled ? rawControlled : undefined)
   if (isControlled && !Object.is(prevControlledValue, rawControlled)) {
     setPrevControlledValue(rawControlled)
-    const nextAccordion = reconcileAccordionValues(
-      accordionValuesState,
-      rawControlled,
-      multiPolicy,
-      emptyPolicy === "allow-null",
-    )
+    if (pendingControlledAccordion !== null) {
+      setPendingControlledAccordion(null)
+    }
+    const nextAccordion =
+      multiPolicy === "preserve-on-return" &&
+      pendingControlledAccordion !== null &&
+      Object.is(pendingControlledAccordion.expectedValue, rawControlled)
+        ? areArraysEqual(
+            accordionValuesState,
+            pendingControlledAccordion.accordionValues,
+          )
+          ? null
+          : pendingControlledAccordion.accordionValues
+        : reconcileAccordionValues(
+            accordionValuesState,
+            rawControlled,
+            multiPolicy,
+            emptyPolicy === "allow-null",
+          )
     if (nextAccordion !== null) {
       setAccordionValuesState(nextAccordion)
     }
@@ -353,16 +371,36 @@ export function useAdaptiveSelection<
       const singleChanged = !Object.is(reconciled, latest.resolvedSingle)
 
       if (singleChanged) {
-        latest.onValueChange?.(reconciled, details)
+        const nextPending =
+          latest.isControlled &&
+          latest.multiPolicy === "preserve-on-return" &&
+          nextAccordionOverride !== undefined
+            ? {
+                expectedValue: reconciled,
+                accordionValues: dedupeValues(nextAccordionOverride),
+              }
+            : null
+        setPendingControlledAccordion(nextPending)
+        try {
+          latest.onValueChange?.(reconciled, details)
+        } catch (error) {
+          setPendingControlledAccordion(null)
+          throw error
+        }
         if (details.isCanceled) {
+          setPendingControlledAccordion(null)
           return
         }
+      } else {
+        setPendingControlledAccordion(null)
       }
 
       if (nextAccordionOverride !== undefined) {
-        const normalized = dedupeValues(nextAccordionOverride)
-        if (!areArraysEqual(latest.accordionValues, normalized)) {
-          setAccordionValuesState(normalized)
+        if (!latest.isControlled || !singleChanged) {
+          const normalized = dedupeValues(nextAccordionOverride)
+          if (!areArraysEqual(latest.accordionValues, normalized)) {
+            setAccordionValuesState(normalized)
+          }
         }
       } else if (!latest.isControlled) {
         const nextAccordion = reconcileAccordionValues(
@@ -458,21 +496,14 @@ export function useAdaptiveSelection<
                 : []
 
           if (pickedPrimary === null && latest.emptyPolicy === "keep-last") {
+            setPendingControlledAccordion(null)
             if (!areArraysEqual(latest.accordionValues, reconciledAccordion)) {
               setAccordionValuesState(reconciledAccordion)
             }
             return
           }
 
-          commitSingleSelection(
-            pickedPrimary,
-            details,
-            latest.isControlled &&
-              latest.multiPolicy === "single" &&
-              !Object.is(pickedPrimary, latest.resolvedSingle)
-              ? undefined
-              : reconciledAccordion,
-          )
+          commitSingleSelection(pickedPrimary, details, reconciledAccordion)
         },
       }
     },

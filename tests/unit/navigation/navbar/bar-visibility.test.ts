@@ -345,6 +345,28 @@ describe("bar-visibility pure Bar Behavior & Retraction Lock state machine", () 
       signature: "1|up|||",
     })
 
+    // Closing a manually revealed bar at the same scroll signature clears active
+    // immediately so later scroll changes while closed preserve state identity.
+    const closedAfterReopen = reconcileBarRevealState(
+      reopened.nextState,
+      false,
+      "1|down|||",
+    )
+    expect(closedAfterReopen.changed).toBe(true)
+    expect(closedAfterReopen.nextState).toEqual({
+      prevOpen: false,
+      active: false,
+      signature: "1|down|||",
+    })
+
+    const scrolledWhileClosed = reconcileBarRevealState(
+      closedAfterReopen.nextState,
+      false,
+      "1|up|||",
+    )
+    expect(scrolledWhileClosed.changed).toBe(false)
+    expect(scrolledWhileClosed.nextState).toBe(closedAfterReopen.nextState)
+
     expect(
       resolveEffectiveTrackDirection({
         trackDirection: undefined,
