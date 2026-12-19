@@ -965,4 +965,97 @@ describe("useAdaptiveOverlay", () => {
     expect(observedDetails?.isCanceled).toBe(true)
     expect(observedDetails?.isPropagationAllowed).toBe(true)
   })
+
+  it("preserves actionsRef.preventUnmountOnClose across vetoed closes and forwards it only on an accepted close", () => {
+    let blockClose = true
+    let callDetailsPreventUnmount = false
+    const hook = mountOverlayHook({
+      nativeSurface: "dialog",
+      responsive: { base: "drawer", md: "dialog" },
+      onOpenChange: (nextOpen, details) => {
+        if (!nextOpen && blockClose) {
+          details.cancel()
+        }
+        if (!nextOpen && callDetailsPreventUnmount) {
+          details.preventUnmountOnClose?.()
+        }
+      },
+    })
+
+    act(() => {
+      hook.current
+        .getRootProps()
+        .onOpenChange(true, createCancelableOverlayDetails("trigger-press"))
+    })
+    expect(hook.current.open).toBe(true)
+
+    act(() => {
+      hook.current.actionsRef.current.preventUnmountOnClose()
+    })
+
+    // Vetoed by hook-level onOpenChange
+    const hookVetoedDetails = createCancelableOverlayDetails("escape-key")
+    act(() => {
+      hook.current.getRootProps().onOpenChange(false, hookVetoedDetails)
+    })
+    expect(hookVetoedDetails.isCanceled).toBe(true)
+    expect(hook.current.open).toBe(true)
+    expect(hookVetoedDetails.preventUnmountSpy).not.toHaveBeenCalled()
+
+    // Vetoed by per-root callerOnOpenChange
+    const callerVetoedDetails = createCancelableOverlayDetails("outside-press")
+    act(() => {
+      hook.current
+        .getRootProps({
+          onOpenChange: (
+            _nextOpen: boolean,
+            details: AdaptiveOverlayChangeEventDetails,
+          ) => {
+            details.cancel()
+          },
+        })
+        .onOpenChange(false, callerVetoedDetails)
+    })
+    expect(callerVetoedDetails.isCanceled).toBe(true)
+    expect(hook.current.open).toBe(true)
+    expect(callerVetoedDetails.preventUnmountSpy).not.toHaveBeenCalled()
+
+    // Accepted close consumes the pending preventUnmountOnClose request and forwards it
+    blockClose = false
+    const acceptedCloseDetails = createCancelableOverlayDetails("escape-key")
+    act(() => {
+      hook.current.getRootProps().onOpenChange(false, acceptedCloseDetails)
+    })
+    expect(acceptedCloseDetails.isCanceled).toBe(false)
+    expect(hook.current.open).toBe(false)
+    expect(acceptedCloseDetails.preventUnmountSpy).toHaveBeenCalledTimes(1)
+
+    // Subsequent open + close does not replay the consumed request
+    act(() => {
+      hook.current.actionsRef.current.unmount()
+      hook.current
+        .getRootProps()
+        .onOpenChange(true, createCancelableOverlayDetails("trigger-press"))
+    })
+    const secondCloseDetails = createCancelableOverlayDetails("escape-key")
+    act(() => {
+      hook.current.getRootProps().onOpenChange(false, secondCloseDetails)
+    })
+    expect(hook.current.open).toBe(false)
+    expect(secondCloseDetails.preventUnmountSpy).not.toHaveBeenCalled()
+
+    // Normal details.preventUnmountOnClose() inside onOpenChange still forwards
+    act(() => {
+      hook.current
+        .getRootProps()
+        .onOpenChange(true, createCancelableOverlayDetails("trigger-press"))
+    })
+    callDetailsPreventUnmount = true
+    const callbackPreventDetails = createCancelableOverlayDetails("escape-key")
+    act(() => {
+      hook.current.getRootProps().onOpenChange(false, callbackPreventDetails)
+    })
+    expect(hook.current.open).toBe(false)
+    expect(callbackPreventDetails.preventUnmountSpy).toHaveBeenCalledTimes(1)
+  })
 })

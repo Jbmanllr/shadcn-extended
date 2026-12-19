@@ -516,12 +516,6 @@ export function createOverlaySessionCoordinator<Payload>(
       return false
     }
 
-    if (!nextOpen && preventUnmountRequested) {
-      preventUnmountRequested = false
-      rawDetails?.preventUnmountOnClose?.()
-      markPreventUnmount()
-    }
-
     const details = wrapOverlayChangeEventDetails(
       rawDetails,
       markPreventUnmount,
@@ -532,6 +526,12 @@ export function createOverlaySessionCoordinator<Payload>(
     }
     if (details.isCanceled) {
       return false
+    }
+
+    if (!nextOpen && preventUnmountRequested) {
+      preventUnmountRequested = false
+      rawDetails?.preventUnmountOnClose?.()
+      markPreventUnmount()
     }
 
     const matchedPendingClick =

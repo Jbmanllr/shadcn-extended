@@ -207,15 +207,6 @@ export function useStagedValue<T>(
     setEdit(null)
   }, [])
 
-  const discardIfDirty = useCallback(() => {
-    const latest = latestRef.current
-    if (latest.isEqual(latest.draft, latest.committed)) {
-      return
-    }
-    latest.draft = latest.committed
-    setEdit(null)
-  }, [])
-
   const reset = useCallback(
     (nextValue: T) => {
       applyCommittedValue(nextValue)
@@ -230,11 +221,10 @@ export function useStagedValue<T>(
     let sawBind = false
     let committedOpen = false
     let observedOpen: boolean | undefined = undefined
-    let onClose: () => void = noop
-    let onOpenTransition: () => void = noop
+    let onDiscard: () => void = noop
     let disposed = false
     let flushScheduled = false
-    const notify = () => onClose()
+    const notify = () => onDiscard()
 
     function applySync(): void {
       flushScheduled = false
@@ -265,7 +255,7 @@ export function useStagedValue<T>(
         if (nextOpen !== committedOpen) {
           committedOpen = nextOpen
           if (nextOpen) {
-            onOpenTransition()
+            onDiscard()
           }
         }
       }
@@ -288,10 +278,9 @@ export function useStagedValue<T>(
           queueMicrotask(applySync)
         }
       },
-      sync(closeCallback: () => void, openCallback: () => void): void {
+      sync(discardCallback: () => void): void {
         disposed = false
-        onClose = closeCallback
-        onOpenTransition = openCallback
+        onDiscard = discardCallback
         applySync()
       },
       clear(): void {
@@ -343,7 +332,7 @@ export function useStagedValue<T>(
   )
 
   useIsomorphicLayoutEffect(() => {
-    closeBinding.sync(discard, discardIfDirty)
+    closeBinding.sync(discard)
   })
   useIsomorphicLayoutEffect(() => () => closeBinding.clear(), [closeBinding])
 

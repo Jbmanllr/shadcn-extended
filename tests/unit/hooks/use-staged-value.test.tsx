@@ -640,4 +640,58 @@ describe("useStagedValue — bindOverlay() & SSR", () => {
     })
     expect(latestStaged.draft).toBe("committed")
   })
+
+  it("resets non-identical custom-equal pre-open drafts symmetrically across controlled open transitions and onOpenChange(true)", () => {
+    interface TaggedItem {
+      readonly id: number
+      readonly tag: string
+    }
+    const isSameId = (a: TaggedItem, b: TaggedItem) => a.id === b.id
+    const committed: TaggedItem = { id: 1, tag: "clean" }
+
+    let staged!: UseStagedValueResult<TaggedItem>
+    let bound!: StagedValueOverlayLike
+
+    function ControlledOpenHost({ open }: { readonly open: boolean }) {
+      staged = useStagedValue<TaggedItem>({
+        value: committed,
+        isEqual: isSameId,
+      })
+      bound = staged.bindOverlay({
+        root: {
+          open,
+          onOpenChange: () => {},
+          onOpenChangeComplete: () => {},
+        },
+      })
+      return null
+    }
+
+    const root = createTestRoot()
+
+    // 1. Controlled open: false -> true clears a pre-open custom-equal non-identical draft
+    root.render(createElement(ControlledOpenHost, { open: false }))
+    act(() => {
+      staged.setDraft({ id: 1, tag: "dirty" })
+    })
+    expect(staged.draft).toEqual({ id: 1, tag: "dirty" })
+    expect(staged.isDirty).toBe(false)
+
+    root.render(createElement(ControlledOpenHost, { open: true }))
+    expect(staged.draft).toBe(committed)
+    expect(staged.draft).toEqual({ id: 1, tag: "clean" })
+
+    // 2. Same behavior via onOpenChange(true)
+    root.render(createElement(ControlledOpenHost, { open: false }))
+    act(() => {
+      staged.setDraft({ id: 1, tag: "dirty-via-callback" })
+    })
+    expect(staged.draft).toEqual({ id: 1, tag: "dirty-via-callback" })
+
+    act(() => {
+      bound.root.onOpenChange?.(true, { isCanceled: false })
+    })
+    expect(staged.draft).toBe(committed)
+    expect(staged.draft).toEqual({ id: 1, tag: "clean" })
+  })
 })
