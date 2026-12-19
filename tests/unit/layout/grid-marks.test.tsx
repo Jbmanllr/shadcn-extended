@@ -29,7 +29,6 @@ import {
   gridRenderLimits,
   pageEdgeLimits,
 } from "../../../scripts/quality/limits"
-import { inspectRegistrySourceFile } from "../../../scripts/lib/invariants/source-inspection.mjs"
 import { ROOT_DIR } from "../../../scripts/lib/registry-scan.mjs"
 import {
   measureFlight,
@@ -40,11 +39,9 @@ import {
   bundleFixture,
   findActiveModulesMatching,
 } from "../../setup/rolldown-bundle-helper"
-import { checkCssMirrors } from "./css-mirrors"
 import { inspectGridMarkup, gridTags } from "./grid-markup"
 
 const GRID_DIR = path.join(ROOT_DIR, "registry/shadcn/ui/layout/grid")
-const GRID_MANIFEST_REL = "registry/shadcn/ui/layout/grid/grid.manifest.json"
 
 function measureMarkupElements(html: string) {
   const {
@@ -1049,21 +1046,11 @@ export const extra = ${JSON.stringify(Array.from({ length: 60 }, (_, i) => `extr
         .filter((f) => /\.(ts|tsx)$/.test(f))
       expect(gridFiles).toContain("grid-marks.tsx")
       for (const file of gridFiles) {
-        const relPath = `registry/shadcn/ui/layout/grid/${file}`
         const src = fs.readFileSync(path.join(GRID_DIR, file), "utf8")
         expect(src, `${file} must remain RSC-pure`).not.toMatch(
           /^\s*["']use client["']/m,
         )
-        expect(
-          inspectRegistrySourceFile(src, relPath).errors,
-          `${file} must obey ADR-0013 static JSX ban`,
-        ).toEqual([])
       }
-
-      expect(
-        checkCssMirrors([{ relPath: GRID_MANIFEST_REL, item: gridManifest }])
-          .errors,
-      ).toEqual([])
 
       // React Flight RSC stream check with positive client control
       const [server, control] = await measureFlight(

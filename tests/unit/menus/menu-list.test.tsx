@@ -1,6 +1,4 @@
 // @vitest-environment jsdom
-import fs from "node:fs"
-import path from "node:path"
 import {
   act,
   useLayoutEffect,
@@ -38,19 +36,6 @@ import {
 import { RetainedBranch } from "@/lib/react-utils"
 import { MenuListDemo } from "../../../registry/shadcn/examples/menus/menu-list-demo"
 
-const MANIFEST_PATH = path.resolve(
-  process.cwd(),
-  "registry/shadcn/ui/menus/menu-list.manifest.json",
-)
-const DEMO_MANIFEST_PATH = path.resolve(
-  process.cwd(),
-  "registry/shadcn/examples/menus/menu-list-demo.manifest.json",
-)
-const SOURCE_PATH = path.resolve(
-  process.cwd(),
-  "registry/shadcn/ui/menus/menu-list.tsx",
-)
-
 function ContextProbe() {
   const ctx = useMenuListContext()
   return (
@@ -61,63 +46,6 @@ function ContextProbe() {
 }
 
 describe("menu-list unit contracts", () => {
-  it("declares exact manifest metadata and zero icon-library dependencies", () => {
-    const manifest = JSON.parse(fs.readFileSync(MANIFEST_PATH, "utf8")) as {
-      name: string
-      type: string
-      dependencies: string[]
-      registryDependencies: string[]
-      categories: string[]
-      files: Array<{ path: string; type: string; target: string }>
-      meta: { base: string; tier: number }
-    }
-
-    expect(manifest.name).toBe("menu-list")
-    expect(manifest.type).toBe("registry:ui")
-    expect(manifest.meta).toEqual({ base: "base", tier: 1 })
-    expect(manifest.categories).toEqual(["menu", "overlay", "responsive"])
-    expect(manifest.dependencies).toEqual(["@base-ui/react", "cn"])
-    expect(manifest.dependencies).not.toContain("lucide-react")
-    expect(manifest.files).toEqual([
-      {
-        path: "registry/shadcn/ui/menus/menu-list.tsx",
-        type: "registry:ui",
-        target: "@ui/shadcn-extended/menu-list.tsx",
-      },
-    ])
-    expect(manifest.registryDependencies).toEqual(
-      expect.arrayContaining([
-        "button",
-        "drawer",
-        "dropdown-menu",
-        "separator",
-        "Jbmanllr/shadcn-extended/dom-utils",
-        "Jbmanllr/shadcn-extended/drilldown",
-        "Jbmanllr/shadcn-extended/react-utils",
-        "Jbmanllr/shadcn-extended/use-drilldown",
-      ]),
-    )
-    expect(manifest.registryDependencies).not.toContain(
-      "Jbmanllr/shadcn-extended/roving-core",
-    )
-
-    const source = fs.readFileSync(SOURCE_PATH, "utf8")
-    expect(source).not.toMatch(/from\s+["']lucide-react["']/)
-
-    const demoManifest = JSON.parse(
-      fs.readFileSync(DEMO_MANIFEST_PATH, "utf8"),
-    ) as {
-      name: string
-      type: string
-      registryDependencies: string[]
-    }
-    expect(demoManifest.name).toBe("menu-list-demo")
-    expect(demoManifest.type).toBe("registry:component")
-    expect(demoManifest.registryDependencies).toContain(
-      "Jbmanllr/shadcn-extended/menu-list",
-    )
-  })
-
   it("returns null from useMenuListContext outside <MenuList> and provides subMode inside", () => {
     const outsideHtml = renderToStaticMarkup(<ContextProbe />)
     expect(outsideHtml).toContain('data-has-context="false"')

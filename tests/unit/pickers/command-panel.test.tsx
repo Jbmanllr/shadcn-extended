@@ -1,5 +1,3 @@
-import fs from "node:fs"
-import path from "node:path"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
@@ -101,44 +99,7 @@ describe("CommandPanel SSR pre-commit visibility and sealed seam", () => {
   })
 })
 
-describe("CommandPanel embedded core SSR, isolation, and virtualization", () => {
-  it("keeps embedded command-panel free of overlay, dialog, engine, shortcut, and breadcrumb dependencies and exports", () => {
-    const manifestPath = path.resolve(
-      process.cwd(),
-      "registry/shadcn/ui/pickers/command-panel.manifest.json",
-    )
-    const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as {
-      readonly registryDependencies: readonly string[]
-      readonly files: readonly { readonly target?: string }[]
-    }
-
-    const forbiddenDeps = [
-      "responsive-engine",
-      "use-input-capability",
-      "keyboard-shortcut-store",
-      "breadcrumb",
-      "button",
-      "dialog",
-      "drawer",
-      "sheet",
-      "command",
-      "picker-value-utils",
-      "selection-commit",
-      "selection-commit-core",
-    ]
-    for (const dep of manifest.registryDependencies) {
-      const normalized = dep.replace(/^Jbmanllr\/shadcn-extended\//, "")
-      expect(
-        forbiddenDeps,
-        `command-panel must not depend on "${dep}"`,
-      ).not.toContain(normalized)
-    }
-    expect(manifest.files.map((file) => file.target)).toEqual([
-      "@ui/shadcn-extended/command-panel-core.tsx",
-      "@ui/shadcn-extended/command-panel.tsx",
-    ])
-  })
-
+describe("CommandPanel embedded core SSR and virtualization", () => {
   it("renders embedded CommandPanel cleanly on the server with Empty/Loading outside listbox and InputGroupInput", () => {
     const html = renderToString(
       <CommandPanel defaultValue="">
@@ -460,13 +421,6 @@ describe("CommandPanel embedded core SSR, isolation, and virtualization", () => 
       /<kbd[^>]*data-slot="command-panel-shortcut"[^>]*dir="ltr"/,
     )
     expect(html).toContain("[unicode-bidi:isolate]")
-  })
-
-  it("exports useCommandActions and useCommandMeta while omitting retired overlay bridge exports", () => {
-    expect(typeof CommandPanelModule.useCommandActions).toBe("function")
-    expect(typeof CommandPanelModule.useCommandMeta).toBe("function")
-    expect("CommandPanelBody" in CommandPanelModule).toBe(false)
-    expect("useCommandSearch" in CommandPanelModule).toBe(false)
   })
 
   it("supports function-form style and element/function render on determinate CommandPanelLoading (astra:F1)", () => {

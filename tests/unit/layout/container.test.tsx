@@ -12,45 +12,22 @@ import {
 import { CORNER_MARKS_FINISHES } from "@/components/ui/shadcn-extended/corner-marks"
 
 import {
-  ALL_CAPABILITY_ISOLATION_RULES,
-  validateCapabilityIsolation,
-} from "../../../scripts/lib/capability-isolation.mjs"
-import {
   cornerMarkLimits,
   pageEdgeLimits,
 } from "../../../scripts/quality/limits"
-import {
-  collectManifestCssSelectors,
-  countCssSelectorOccurrences,
-  extractCssRuleBlocks,
-  normalizeCssFragment,
-  parseCssDeclarationMap,
-  serializeManifestCssTree,
-  splitTopLevelCssSelectors,
-  stripCssComments,
-} from "../../../scripts/lib/css-syntax.mjs"
-import { validateManifestCssMirrorSync } from "../../../scripts/lib/invariants/manifest-css-governance.mjs"
-import {
-  resolveTransitiveRegistryGraph,
-  ROOT_DIR,
-} from "../../../scripts/lib/registry-scan.mjs"
+import { serializeManifestCssTree } from "../../../scripts/lib/css-syntax.mjs"
+import { ROOT_DIR } from "../../../scripts/lib/registry-scan.mjs"
 import {
   measureFlight,
   countCornerMarkElements,
   compileCssGzip9Bytes,
   clientGzip9Bytes,
 } from "../../setup/layout/production"
-import { validateInstalledConsumerCss } from "../../../scripts/lib/verify-cli-fixtures.mjs"
-import { getAssembledRegistryMap } from "../../setup/registry-test-helpers"
 import {
   bundleFixture,
   findActiveModulesMatching,
 } from "../../setup/rolldown-bundle-helper"
-import { checkCssMirrors } from "./css-mirrors"
 
-const CONTAINER_MANIFEST_REL =
-  "registry/shadcn/ui/layout/container.manifest.json"
-const CONTAINER_MANIFEST_PATH = path.join(ROOT_DIR, CONTAINER_MANIFEST_REL)
 const CORNER_MARKS_MANIFEST_PATH = path.join(
   ROOT_DIR,
   "registry/shadcn/ui/layout/corner-marks.manifest.json",
@@ -668,182 +645,4 @@ export function createTrees(clientControl) {
       expect(bloatedCornerDelta).toBeGreaterThan(cornerMarkLimits.CM10)
     },
   )
-
-  it("keeps container.manifest.json CSS mirrored once in root and docs stylesheets and enforces corner-marks-only capability isolation (with negative controls)", () => {
-    const manifest = JSON.parse(
-      fs.readFileSync(CONTAINER_MANIFEST_PATH, "utf8"),
-    ) as {
-      readonly name: string
-      readonly type: string
-      readonly dependencies: readonly string[]
-      readonly registryDependencies: readonly string[]
-      readonly categories: readonly string[]
-      readonly css?: Record<string, unknown>
-    }
-    const cornerManifest = JSON.parse(
-      fs.readFileSync(CORNER_MARKS_MANIFEST_PATH, "utf8"),
-    ) as { readonly css?: Record<string, unknown> }
-    const { indexCss, docsCss, errors } = checkCssMirrors([
-      { relPath: CONTAINER_MANIFEST_REL, item: manifest },
-    ])
-    expect(manifest.name).toBe("container")
-    expect(manifest.type).toBe("registry:ui")
-    expect(manifest.dependencies).toEqual([])
-    expect(manifest.registryDependencies).toEqual([
-      "Jbmanllr/shadcn-extended/corner-marks",
-    ])
-    expect(manifest.categories).toEqual(["layout"])
-
-    const selectors = collectManifestCssSelectors(manifest.css)
-    expect(selectors).toEqual([
-      ':where([data-slot="container"])',
-      ':where([data-slot="container"][data-rails~="start"])::before',
-      ':where([data-slot="container"][data-rails~="end"])::after',
-      ':where([data-slot="container"] > [data-slot="corner-marks"])',
-    ])
-
-    expect(errors).toEqual([])
-
-    const indexCounts = countCssSelectorOccurrences(indexCss, selectors)
-    const docsCounts = countCssSelectorOccurrences(docsCss, selectors)
-    for (const selector of selectors) {
-      expect(indexCounts.get(normalizeCssFragment(selector))).toBe(1)
-      expect(docsCounts.get(normalizeCssFragment(selector))).toBe(1)
-    }
-
-    const blocks = extractCssRuleBlocks(stripCssComments(indexCss))
-    const containerBlock = blocks.find((block) =>
-      splitTopLevelCssSelectors(block.prelude).some(
-        (sel) => sel.replace(/\s+/g, " ").trim() === selectors[0],
-      ),
-    )
-    expect(containerBlock?.atRules).toContain("@layer components")
-    const containerDecls = parseCssDeclarationMap(
-      containerBlock?.directDecls ?? "",
-    )
-    expect(containerDecls.get("max-inline-size")).toBe(
-      "var(--layout-max-width, var(--container-7xl, 80rem))",
-    )
-    expect(containerDecls.get("margin-inline")).toBe("auto")
-
-    const startRailBlock = blocks.find((block) =>
-      splitTopLevelCssSelectors(block.prelude).some(
-        (sel) => sel.replace(/\s+/g, " ").trim() === selectors[1],
-      ),
-    )
-    const startRailDecls = parseCssDeclarationMap(
-      startRailBlock?.directDecls ?? "",
-    )
-    expect(startRailDecls.get("border-inline-start-color")).toBe(
-      "var(--rail-color, var(--border))",
-    )
-    expect(startRailDecls.get("border-inline-start-width")).toBe(
-      "var(--rail-width, 1px)",
-    )
-    expect(startRailDecls.get("border-inline-start-style")).toBe(
-      "var(--rail-style, solid)",
-    )
-    expect(startRailDecls.get("opacity")).toBe("var(--rail-opacity, 1)")
-    expect(startRailDecls.get("visibility")).toBe(
-      "var(--rail-inline-start-visibility, var(--rail-visibility, inherit))",
-    )
-
-    // Negative controls: missing selector, mutated declaration, and duplicate rule are caught
-    const strippedDocsCss = docsCss.replace(selectors[0], ".unrelated-selector")
-    expect(
-      validateManifestCssMirrorSync(
-        [{ relPath: CONTAINER_MANIFEST_REL, item: manifest }],
-        strippedDocsCss,
-        { indexCssPath: "apps/docs/src/app.css" },
-      ).length,
-    ).toBeGreaterThan(0)
-
-    const mutatedDeclCss = docsCss.replace(
-      "border-inline-start-color: var(--rail-color, var(--border));",
-      "border-inline-start-color: red;",
-    )
-    expect(
-      validateManifestCssMirrorSync(
-        [{ relPath: CONTAINER_MANIFEST_REL, item: manifest }],
-        mutatedDeclCss,
-        { indexCssPath: "apps/docs/src/app.css" },
-      ).length,
-    ).toBeGreaterThan(0)
-
-    const duplicatedCss = `${docsCss}\n${selectors[0]} { margin-inline: auto; }\n`
-    expect(
-      countCssSelectorOccurrences(duplicatedCss, [selectors[0]]).get(
-        normalizeCssFragment(selectors[0]),
-      ),
-    ).toBe(2)
-
-    const manualCss = `${serializeManifestCssTree(cornerManifest.css)}\n${serializeManifestCssTree(manifest.css)}`
-    const containerLayer = (
-      manifest.css as Record<string, Record<string, Record<string, string>>>
-    )["@layer components"]
-    const manualRules = Object.entries(containerLayer ?? {}).map(
-      ([selector, declarations]) => ({
-        selector,
-        declarations,
-      }),
-    )
-    expect(
-      validateInstalledConsumerCss(manualCss, {
-        requiredCssRules: manualRules,
-      }),
-    ).toEqual([])
-    expect(
-      validateInstalledConsumerCss(`${manualCss}\n${manualCss}`, {
-        requiredCssRules: manualRules,
-      }).some((err) => err.includes("duplicate rule")),
-    ).toBe(true)
-
-    expect(ALL_CAPABILITY_ISOLATION_RULES).toHaveProperty("container")
-    const itemsByName = getAssembledRegistryMap()
-    const graph = resolveTransitiveRegistryGraph(
-      "container",
-      itemsByName,
-      ROOT_DIR,
-    )
-    expect(graph.found).toBe(true)
-    expect([...graph.registryDependencies]).toEqual(["corner-marks"])
-    expect(
-      [...graph.transitiveDependencies].filter(
-        (dep) => dep !== "react" && !dep.startsWith("@/"),
-      ),
-    ).toEqual([])
-    expect(
-      [...graph.transitiveDependencies].filter((dep) => dep.startsWith("@/")),
-    ).toEqual(["@/components/ui/shadcn-extended/corner-marks"])
-
-    for (const forbidden of [
-      "patterns",
-      "section",
-      "grid",
-      "grid-intersections",
-      "sheet",
-      "drawer",
-      "adaptive",
-      "by-input",
-    ]) {
-      const errors = validateCapabilityIsolation([
-        {
-          name: "container",
-          type: "registry:ui",
-          dependencies: [],
-          registryDependencies: [
-            "Jbmanllr/shadcn-extended/corner-marks",
-            forbidden,
-          ],
-          files: [],
-        },
-      ])
-      expect(
-        errors.some(
-          (err) => err.includes("container") && err.includes(forbidden),
-        ),
-        `Expected capability isolation failure when container depends on "${forbidden}"`,
-      ).toBe(true)
-    }
-  })
 })

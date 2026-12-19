@@ -2,7 +2,11 @@
 import fs from "node:fs"
 import path from "node:path"
 import { createElement } from "react"
-import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server"
+import {
+  renderToReadableStream,
+  renderToStaticMarkup,
+  renderToString,
+} from "react-dom/server"
 import { MemoryRouter, Route, Routes } from "react-router"
 import ts from "typescript"
 import { assert, describe, expect, it, vi } from "vitest"
@@ -14,6 +18,7 @@ import {
 
 import { cn } from "cn"
 import { buttonVariants } from "@/components/ui/button"
+import { ResponsiveProvider } from "@/components/ui/shadcn-extended/responsive-provider"
 
 import { validateImportSpecifier } from "../../../../scripts/check-registry-invariants.mjs"
 import {
@@ -26,6 +31,8 @@ import {
   PLAYGROUND_CATALOG,
   PLAYGROUND_SLUGS,
 } from "../../src/lib/catalog/playgrounds"
+import { NavbarPlayground } from "../../src/playgrounds/navbar-playground"
+import { SCENARIO_CATALOG } from "../../src/playgrounds/navbar/workbench-model"
 import {
   buildDefaultResponsiveInput,
   CASCADE_PRESETS,
@@ -449,6 +456,64 @@ describe("/playgrounds/* route registration, prerendering, meta, and SSR", () =>
 
       const unknownHtml = await renderSlug("does-not-exist")
       expect(unknownHtml).toContain("Page not found")
+    },
+  )
+
+  it(
+    "renders the Navbar Playground 4-Edge Workbench and all 14 canonical scenarios deterministically on SSR with zero warnings",
+    { timeout: 15_000 },
+    () => {
+      const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+      const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+
+      try {
+        const workbenchHtml = renderToString(
+          createElement(
+            ResponsiveProvider,
+            null,
+            createElement(NavbarPlayground, { onBackToShowcase: () => {} }),
+          ),
+        )
+        expect(workbenchHtml).toContain('data-slot="navbar"')
+        expect(workbenchHtml).toContain('data-dock-corner="bottom-right"')
+        expect(workbenchHtml).toContain("inspector-offset-top")
+        expect(workbenchHtml).not.toMatch(/placeholder="[^"]*\.\.\./)
+        expect(workbenchHtml).toContain("…")
+        expect(workbenchHtml).not.toContain(
+          'data-testid="keyboard-accessory-unavailable"',
+        )
+
+        for (const scenario of SCENARIO_CATALOG) {
+          const scenarioHtml = renderToString(
+            createElement(
+              ResponsiveProvider,
+              null,
+              createElement(NavbarPlayground, {
+                initialMode: "scenarios",
+                initialScenarioId: scenario.id,
+                onBackToShowcase: () => {},
+              }),
+            ),
+          )
+          expect(scenarioHtml).toContain('data-slot="navbar"')
+          expect(scenarioHtml).not.toMatch(/placeholder="[^"]*\.\.\./)
+          if (scenario.hasInternalAccessoryInput) {
+            expect(scenarioHtml).not.toContain(
+              'data-testid="keyboard-accessory-unavailable"',
+            )
+          } else {
+            expect(scenarioHtml).toContain(
+              'data-testid="keyboard-accessory-unavailable"',
+            )
+          }
+        }
+
+        expect(warnSpy).not.toHaveBeenCalled()
+        expect(errorSpy).not.toHaveBeenCalled()
+      } finally {
+        warnSpy.mockRestore()
+        errorSpy.mockRestore()
+      }
     },
   )
 })

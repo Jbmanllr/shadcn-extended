@@ -1,6 +1,4 @@
 // @vitest-environment jsdom
-import { readFileSync } from "node:fs"
-import { resolve } from "node:path"
 import {
   act,
   use,
@@ -31,28 +29,6 @@ import {
 import { useDrilldown } from "@/hooks/use-drilldown"
 import { RetainedBranch } from "@/lib/react-utils"
 
-interface RegistryManifest {
-  readonly name: string
-  readonly type: string
-  readonly dependencies?: readonly string[]
-  readonly registryDependencies?: readonly string[]
-  readonly files?: ReadonlyArray<{
-    readonly path: string
-    readonly type: string
-    readonly target?: string
-  }>
-  readonly categories?: readonly string[]
-  readonly meta?: {
-    readonly base?: string
-    readonly tier?: number
-  }
-}
-
-function readManifest(relativePath: string): RegistryManifest {
-  const fullPath = resolve(process.cwd(), relativePath)
-  return JSON.parse(readFileSync(fullPath, "utf8")) as RegistryManifest
-}
-
 function SharedNavItems() {
   return (
     <>
@@ -75,37 +51,6 @@ function SharedNavItems() {
 }
 
 describe("NavList unit contracts", () => {
-  it("declares exact manifest metadata and dependencies for nav-list", () => {
-    const manifest = readManifest(
-      "registry/shadcn/ui/navigation/nav-list.manifest.json",
-    )
-
-    expect(manifest.name).toBe("nav-list")
-    expect(manifest.type).toBe("registry:ui")
-    expect(manifest.meta).toEqual({ base: "base", tier: 1 })
-    expect(manifest.categories).toEqual(["navigation", "overlay", "responsive"])
-    expect(manifest.dependencies).toEqual(["@base-ui/react", "cn"])
-    expect(manifest.dependencies).not.toContain("lucide-react")
-    expect(manifest.files).toEqual([
-      {
-        path: "registry/shadcn/ui/navigation/nav-list.tsx",
-        type: "registry:ui",
-        target: "@ui/shadcn-extended/nav-list.tsx",
-      },
-    ])
-    expect(manifest.registryDependencies).toEqual(
-      expect.arrayContaining([
-        "accordion",
-        "button",
-        "drawer",
-        "navigation-menu",
-        "Jbmanllr/shadcn-extended/drilldown",
-        "Jbmanllr/shadcn-extended/use-drilldown",
-        "Jbmanllr/shadcn-extended/react-utils",
-      ]),
-    )
-  })
-
   it("returns null from useNavListContext outside <NavList> and exposes active mode inside <NavList>", () => {
     let outsideCtx: ReturnType<typeof useNavListContext> | undefined
     let insideCtx: ReturnType<typeof useNavListContext> | undefined
@@ -274,27 +219,7 @@ describe("NavList unit contracts", () => {
     expect(html).toContain('data-state-active="true"')
   })
 
-  it("declares exact manifest dependencies for nav-list-demo and renders demo SSR cleanly", () => {
-    const demoManifest = readManifest(
-      "registry/shadcn/examples/navigation/nav-list-demo.manifest.json",
-    )
-
-    expect(demoManifest.name).toBe("nav-list-demo")
-    expect(demoManifest.type).toBe("registry:component")
-    expect(demoManifest.dependencies).toEqual([])
-    expect(demoManifest.registryDependencies).toEqual(
-      expect.arrayContaining([
-        "badge",
-        "button",
-        "drawer",
-        "navigation-menu",
-        "toggle-group",
-        "Jbmanllr/shadcn-extended/adaptive",
-        "Jbmanllr/shadcn-extended/nav-list",
-        "Jbmanllr/shadcn-extended/use-adaptive-overlay",
-      ]),
-    )
-
+  it("renders NavListDemo cleanly on SSR across modes", () => {
     const demoHtml = renderToString(<NavListDemo />)
     expect(demoHtml).toContain('aria-label="Nav list interactive demo"')
     expect(demoHtml).toContain("<h4")

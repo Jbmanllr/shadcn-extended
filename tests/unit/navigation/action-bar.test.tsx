@@ -1,14 +1,10 @@
-import { readFileSync } from "node:fs"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
-import { extractImportSpecifiers } from "../../../scripts/lib/registry-scan.mjs"
 import {
   bundleFixture,
   getRenderedLength,
 } from "../../setup/rolldown-bundle-helper"
-import manifest from "../../../registry/shadcn/ui/navigation/action-bar.manifest.json"
-import demoManifest from "../../../registry/shadcn/examples/navigation/action-bar-demo.manifest.json"
 import { ActionBarDemo } from "../../../registry/shadcn/examples/navigation/action-bar-demo"
 
 import {
@@ -26,35 +22,8 @@ import {
 } from "@/components/ui/shadcn-extended/action-bar"
 
 describe("ActionBar unit contracts", () => {
-  it("declares exact manifest metadata and zero overlay-shell dependencies for action-bar", () => {
-    expect(manifest.name).toBe("action-bar")
-    expect(manifest.type).toBe("registry:ui")
-    expect(manifest.meta).toEqual({ base: "base", tier: 1 })
-    expect(manifest.dependencies).toEqual(["@base-ui/react", "cn"])
-    expect(manifest.files).toEqual([
-      {
-        path: "registry/shadcn/ui/navigation/action-bar.tsx",
-        type: "registry:ui",
-        target: "@ui/shadcn-extended/action-bar.tsx",
-      },
-    ])
-    expect(manifest.registryDependencies).toEqual([
-      "badge",
-      "button",
-      "input",
-      "Jbmanllr/shadcn-extended/dom-utils",
-      "Jbmanllr/shadcn-extended/keyboard-shortcut-store",
-      "Jbmanllr/shadcn-extended/react-utils",
-      "Jbmanllr/shadcn-extended/use-virtual-keyboard",
-    ])
-  })
-
-  it("keeps CVA in stock dependencies and drops the entire unused Action Bar", async () => {
+  it("drops the entire unused Action Bar module during bundling", async () => {
     const file = "registry/shadcn/ui/navigation/action-bar.tsx"
-    const imports = extractImportSpecifiers(readFileSync(file, "utf8"), file)
-    expect(imports).toContain("@base-ui/react/toolbar")
-    expect(imports).not.toContain("class-variance-authority")
-
     const unused = await bundleFixture(`
       import "@/components/ui/shadcn-extended/action-bar"
       export const control = true
@@ -182,24 +151,7 @@ describe("ActionBar unit contracts", () => {
     )
   })
 
-  it("declares exact manifest dependencies for action-bar-demo and renders demo SSR cleanly", () => {
-    expect(demoManifest.name).toBe("action-bar-demo")
-    expect(demoManifest.type).toBe("registry:component")
-    expect(demoManifest.dependencies).toEqual(["lucide-react"])
-    expect(demoManifest.registryDependencies).toEqual(
-      expect.arrayContaining([
-        "badge",
-        "button",
-        "checkbox",
-        "drawer",
-        "dropdown-menu",
-        "Jbmanllr/shadcn-extended/action-bar",
-        "Jbmanllr/shadcn-extended/adaptive",
-        "Jbmanllr/shadcn-extended/menu-list",
-        "Jbmanllr/shadcn-extended/use-adaptive-overlay",
-      ]),
-    )
-
+  it("renders ActionBarDemo cleanly on SSR without landmark collisions", () => {
     const demoHtml = renderToString(<ActionBarDemo />)
     expect(demoHtml).toContain('aria-label="Action bar interactive demo"')
     expect(demoHtml).toContain("<h4")

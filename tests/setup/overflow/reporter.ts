@@ -262,7 +262,6 @@ const requiredLayoutMeasurements = new Map<string, string[]>([
       "Container SSR markup, polymorphism, reserved attributes, and budgets > counts zero edge wrappers, zero excluded-side elements, and ADR-0035 corner element counts across three Container hosts (with negative controls)",
       "Container SSR markup, polymorphism, reserved attributes, and budgets > emits zero React Flight client references and zero client bytes for server-only Container compositions against a positive client control",
       "Container SSR markup, polymorphism, reserved attributes, and budgets > ships zero edge-only client JS bytes and stays within ADR-0035 gzip-9 CSS, direct client JS delta, and raw HTML budgets (with negative controls)",
-      "Container SSR markup, polymorphism, reserved attributes, and budgets > keeps container.manifest.json CSS mirrored once in root and docs stylesheets and enforces corner-marks-only capability isolation (with negative controls)",
     ],
   ],
   [
@@ -298,7 +297,6 @@ const requiredLayoutMeasurements = new Map<string, string[]>([
     [
       "Section SSR markup, polymorphism, reserved attributes, and edge budgets > counts zero edge wrappers and zero excluded-side elements across three Section hosts (with negative control)",
       "Section SSR markup, polymorphism, reserved attributes, and edge budgets > ships zero edge-only client JavaScript bytes and pulls zero other layout or UI dependencies in production Rolldown bundles",
-      "Section SSR markup, polymorphism, reserved attributes, and edge budgets > keeps section.manifest.json CSS mirrored once in both src/index.css and apps/docs/src/app.css with negative controls",
     ],
   ],
   [
@@ -333,8 +331,8 @@ const requiredLayoutMeasurements = new Map<string, string[]>([
     "tests/unit/layout/grid-intersections.test.tsx",
     [
       "GridIntersections SSR markup, decoration seam, and 28-guide stability > marks GridIntersections with GRID_DECORATION_MARKER and keeps 28 guides on 20x10 with 100 two-column spans for 0, 1, or 2 detectors",
-      "GridIntersections capability isolation, CSS mirrors, Flight control, and Rolldown bundle budgets > serves as the positive React Flight client control while base Grid emits zero client references",
-      "GridIntersections capability isolation, CSS mirrors, Flight control, and Rolldown bundle budgets > compares empty, base Grid, and detector production Rolldown builds and proves bundle isolation with detector as positive control",
+      "GridIntersections Flight control and Rolldown bundle budgets > serves as the positive React Flight client control while base Grid emits zero client references",
+      "GridIntersections Flight control and Rolldown bundle budgets > compares empty, base Grid, and detector production Rolldown builds and proves bundle isolation with detector as positive control",
       "GridIntersections ADR-0036 counter controls (GI1-GI19) > passes at exact GI1-GI19 ceilings and rejects every +1 excess operation across all 19 counters",
     ],
   ],
@@ -358,7 +356,7 @@ const requiredLayoutMeasurements = new Map<string, string[]>([
       "Grid clipping & segmentedGuides contracts > clips only enabled axes on a positioned 2x2 span, enforces V1 clipping, out-of-range release, and tall-to-wide flips",
       "Grid clipping & segmentedGuides contracts > resolves responsive Resolution Cascade tiers, inherited starts, tall-to-wide flips, and widest-only eligibility in planGridClipping",
       "Grid clipping & segmentedGuides contracts > supports direct declarations, arrays, .map(), nested fragments with repeated local keys, async children inside cell, and conceals custom wrapper components",
-      "Grid clipping & segmentedGuides contracts > keeps overlapping cuts combined cleanly, preserves ADR-0013 purity, and keeps manifest CSS mirrored with zero polygons",
+      "Grid clipping & segmentedGuides contracts > keeps overlapping cuts combined cleanly and emits zero-polygon clipping CSS with position-visibility: always",
       "Grid clipping & inset budgets (GR9, GR14, 20x10 census) > enforces zero scopes, zero ineligible cut geometry/elements/inline styles, and zero asymmetric-inset extra elements with +1 negative controls",
       "Grid clipping & inset budgets (GR9, GR14, 20x10 census) > separates content, guide, cut, shared CSS, and inline costs across 0, 2, 10, 50, and 100 positioned cuts on 20x10",
     ],

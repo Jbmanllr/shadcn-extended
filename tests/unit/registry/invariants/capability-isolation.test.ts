@@ -1283,6 +1283,154 @@ describe(
         ).toBe(true)
       }
     })
+
+    it("enforces Tier 1 layout capability isolation across patterns, corner-marks, section, container, grid, and grid-intersections", () => {
+      const itemsByName = getAssembledRegistryMap()
+      expect(
+        validateCapabilityIsolation(itemsByName, {
+          rootDir: ROOT_DIR,
+          strictRuleKeys: true,
+        }),
+      ).toEqual([])
+
+      const cases: readonly {
+        readonly name: string
+        readonly type: "registry:style" | "registry:ui"
+        readonly expectedRegistryDeps: readonly string[]
+        readonly allowedExternalDeps?: readonly string[]
+        readonly forbiddenDeps?: readonly string[]
+        readonly forbiddenRegistryDeps: readonly string[]
+      }[] = [
+        {
+          name: "patterns",
+          type: "registry:style",
+          expectedRegistryDeps: [],
+          allowedExternalDeps: [],
+          forbiddenDeps: ["react"],
+          forbiddenRegistryDeps: ["button", "adaptive-overlay-css"],
+        },
+        {
+          name: "corner-marks",
+          type: "registry:ui",
+          expectedRegistryDeps: [],
+          allowedExternalDeps: ["react"],
+          forbiddenDeps: ["cn", "@base-ui/react"],
+          forbiddenRegistryDeps: [
+            "sheet",
+            "patterns",
+            "section",
+            "container",
+            "grid",
+            "grid-intersections",
+          ],
+        },
+        {
+          name: "section",
+          type: "registry:ui",
+          expectedRegistryDeps: [],
+          allowedExternalDeps: ["cn", "react"],
+          forbiddenRegistryDeps: [
+            "patterns",
+            "corner-marks",
+            "container",
+            "grid",
+            "grid-intersections",
+            "sheet",
+          ],
+        },
+        {
+          name: "container",
+          type: "registry:ui",
+          expectedRegistryDeps: ["corner-marks"],
+          allowedExternalDeps: ["react"],
+          forbiddenRegistryDeps: [
+            "patterns",
+            "section",
+            "grid",
+            "grid-intersections",
+            "sheet",
+            "drawer",
+            "adaptive",
+            "by-input",
+          ],
+        },
+        {
+          name: "grid",
+          type: "registry:ui",
+          expectedRegistryDeps: ["corner-marks", "patterns"],
+          forbiddenRegistryDeps: [
+            "section",
+            "container",
+            "grid-intersections",
+            "sheet",
+            "drawer",
+            "dialog",
+            "popover",
+            "button",
+          ],
+        },
+        {
+          name: "grid-intersections",
+          type: "registry:ui",
+          expectedRegistryDeps: ["corner-marks", "grid", "patterns"],
+          forbiddenRegistryDeps: [
+            "section",
+            "container",
+            "sheet",
+            "drawer",
+            "dialog",
+            "popover",
+            "button",
+          ],
+        },
+      ]
+
+      for (const spec of cases) {
+        expect(TIER1_CAPABILITY_ISOLATION_RULES).toHaveProperty(spec.name)
+        expect(ALL_CAPABILITY_ISOLATION_RULES).toHaveProperty(spec.name)
+
+        const graph = resolveTransitiveRegistryGraph(
+          spec.name,
+          itemsByName,
+          ROOT_DIR,
+        )
+        expect(graph.found, `Expected assembled item "${spec.name}"`).toBe(true)
+        expect([...graph.registryDependencies].sort()).toEqual(
+          spec.expectedRegistryDeps,
+        )
+        if (spec.allowedExternalDeps) {
+          const allowed = new Set(spec.allowedExternalDeps)
+          const unexpectedExternalDeps = [
+            ...graph.transitiveDependencies,
+          ].filter((dep) => !dep.startsWith("@/") && !allowed.has(dep))
+          expect(
+            unexpectedExternalDeps,
+            `Unexpected external npm deps on "${spec.name}"`,
+          ).toEqual([])
+        }
+
+        const errors = validateCapabilityIsolation([
+          {
+            name: spec.name,
+            type: spec.type,
+            dependencies: spec.forbiddenDeps ? [...spec.forbiddenDeps] : [],
+            registryDependencies: [...spec.forbiddenRegistryDeps],
+            files: [],
+          },
+        ])
+        for (const dep of [
+          ...(spec.forbiddenDeps ?? []),
+          ...spec.forbiddenRegistryDeps,
+        ]) {
+          expect(
+            errors.some(
+              (error) => error.includes(spec.name) && error.includes(dep),
+            ),
+            `Expected ${spec.name} capability-isolation error for "${dep}"`,
+          ).toBe(true)
+        }
+      }
+    })
   },
 )
 

@@ -1,5 +1,3 @@
-import fs from "node:fs"
-import path from "node:path"
 import { createRef } from "react"
 import { renderToStaticMarkup, renderToString } from "react-dom/server"
 import { describe, expect, it } from "vitest"
@@ -10,34 +8,11 @@ import {
   type SectionElement,
 } from "@/components/ui/shadcn-extended/section"
 
-import {
-  ALL_CAPABILITY_ISOLATION_RULES,
-  validateCapabilityIsolation,
-} from "../../../scripts/lib/capability-isolation.mjs"
-import {
-  countCssSelectorOccurrences,
-  extractCssRuleBlocks,
-  normalizeCssFragment,
-  parseCssDeclarationMap,
-  serializeManifestCssTree,
-  splitTopLevelCssSelectors,
-  stripCssComments,
-} from "../../../scripts/lib/css-syntax.mjs"
-import { validateManifestCssMirrorSync } from "../../../scripts/lib/invariants/manifest-css-governance.mjs"
-import {
-  resolveTransitiveRegistryGraph,
-  ROOT_DIR,
-} from "../../../scripts/lib/registry-scan.mjs"
-import { validateInstalledConsumerCss } from "../../../scripts/lib/verify-cli-fixtures.mjs"
 import { pageEdgeLimits } from "../../../scripts/quality/limits"
 import {
   bundleFixture,
   findActiveModulesMatching,
 } from "../../setup/rolldown-bundle-helper"
-import { checkCssMirrors } from "./css-mirrors"
-
-const SECTION_MANIFEST_REL = "registry/shadcn/ui/layout/section.manifest.json"
-const SECTION_MANIFEST_PATH = path.join(ROOT_DIR, SECTION_MANIFEST_REL)
 
 interface EdgeMarkupCounts {
   readonly wrappers: number
@@ -418,152 +393,5 @@ describe("Section SSR markup, polymorphism, reserved attributes, and edge budget
       pageEdgeLimits.PE4,
     )
     expect(injectedEdgeJsBundle.code).toContain("getBoundingClientRect")
-  })
-
-  it("keeps section.manifest.json CSS mirrored once in both src/index.css and apps/docs/src/app.css with negative controls", () => {
-    const manifest = JSON.parse(
-      fs.readFileSync(SECTION_MANIFEST_PATH, "utf8"),
-    ) as { readonly name: string; readonly css?: Record<string, unknown> }
-    const { indexCss, docsCss, errors } = checkCssMirrors([
-      { relPath: SECTION_MANIFEST_REL, item: manifest },
-    ])
-    expect(manifest.name).toBe("section")
-    expect(manifest.css).toBeDefined()
-    const selectors = Object.keys(manifest.css ?? {})
-    expect(selectors).toEqual([
-      ':where([data-slot="section"][data-rules~="top"])::before',
-      ':where([data-slot="section"][data-rules~="bottom"])::after',
-    ])
-
-    expect(errors).toEqual([])
-
-    const indexCounts = countCssSelectorOccurrences(indexCss, selectors)
-    const docsCounts = countCssSelectorOccurrences(docsCss, selectors)
-    for (const selector of selectors) {
-      expect(indexCounts.get(normalizeCssFragment(selector))).toBe(1)
-      expect(docsCounts.get(normalizeCssFragment(selector))).toBe(1)
-    }
-
-    // Negative controls: missing selector, changed declaration, and duplicate rule are caught
-    const strippedDocsCss = docsCss.replace(selectors[0], ".unrelated-selector")
-    expect(
-      validateManifestCssMirrorSync(
-        [{ relPath: SECTION_MANIFEST_REL, item: manifest }],
-        strippedDocsCss,
-        { indexCssPath: "apps/docs/src/app.css" },
-      ).length,
-    ).toBeGreaterThan(0)
-
-    const mutatedDeclCss = docsCss.replace(
-      "border-block-start-color: var(--section-rule-color, var(--border));",
-      "border-block-start-color: red;",
-    )
-    expect(
-      validateManifestCssMirrorSync(
-        [{ relPath: SECTION_MANIFEST_REL, item: manifest }],
-        mutatedDeclCss,
-        { indexCssPath: "apps/docs/src/app.css" },
-      ).length,
-    ).toBeGreaterThan(0)
-
-    const duplicatedCss = `${docsCss}\n${selectors[0]} { content: ""; }\n`
-    expect(
-      countCssSelectorOccurrences(duplicatedCss, [selectors[0]]).get(
-        normalizeCssFragment(selectors[0]),
-      ),
-    ).toBe(2)
-
-    const topBlock = extractCssRuleBlocks(stripCssComments(indexCss)).find(
-      (block) =>
-        splitTopLevelCssSelectors(block.prelude).some(
-          (sel) => sel.replace(/\s+/g, " ").trim() === selectors[0],
-        ),
-    )
-    expect(topBlock).toBeDefined()
-    const decls = parseCssDeclarationMap(topBlock?.directDecls ?? "")
-    expect(decls.get("border-block-start-color")).toBe(
-      "var(--section-rule-color, var(--border))",
-    )
-    expect(decls.get("border-block-start-width")).toBe(
-      "var(--section-rule-width, 1px)",
-    )
-    expect(decls.get("border-block-start-style")).toBe(
-      "var(--section-rule-style, solid)",
-    )
-    expect(decls.get("opacity")).toBe("var(--section-rule-opacity, 1)")
-    expect(decls.get("visibility")).toBe(
-      "var(--section-rule-block-start-visibility, var(--section-rule-visibility, inherit))",
-    )
-
-    const manualCss = serializeManifestCssTree(manifest.css)
-    const manualRules = Object.entries(manifest.css ?? {}).map(
-      ([selector, declarations]) => ({
-        selector,
-        declarations: declarations as Readonly<Record<string, string>>,
-      }),
-    )
-    expect(
-      validateInstalledConsumerCss(manualCss, {
-        requiredCssRules: manualRules,
-      }),
-    ).toEqual([])
-    expect(
-      validateInstalledConsumerCss(`${manualCss}\n${manualCss}`, {
-        requiredCssRules: manualRules,
-      }).some((err) => err.includes("duplicate rule")),
-    ).toBe(true)
-  })
-
-  it("enforces standalone capability isolation on section (zero layout, Sheet, or Base UI dependencies) with negative controls", () => {
-    expect(ALL_CAPABILITY_ISOLATION_RULES).toHaveProperty("section")
-    const registry = JSON.parse(
-      fs.readFileSync(path.join(ROOT_DIR, "registry.json"), "utf8"),
-    ) as {
-      readonly items: ReadonlyArray<{
-        readonly name: string
-        readonly [k: string]: unknown
-      }>
-    }
-    const itemsByName = new Map(
-      registry.items.map((item) => [item.name, item] as const),
-    )
-
-    const graph = resolveTransitiveRegistryGraph(
-      "section",
-      itemsByName,
-      ROOT_DIR,
-    )
-    expect(graph.found).toBe(true)
-    expect(Array.from(graph.registryDependencies)).toEqual([])
-    expect(
-      Array.from(graph.transitiveDependencies).filter(
-        (dep) => dep !== "react" && dep !== "cn",
-      ),
-    ).toEqual([])
-
-    for (const forbidden of [
-      "patterns",
-      "corner-marks",
-      "container",
-      "grid",
-      "grid-intersections",
-      "sheet",
-    ]) {
-      const errors = validateCapabilityIsolation([
-        {
-          name: "section",
-          type: "registry:ui",
-          dependencies: ["cn"],
-          registryDependencies: [forbidden],
-          files: [],
-        },
-      ])
-      expect(
-        errors.some(
-          (err) => err.includes("section") && err.includes(forbidden),
-        ),
-        `Expected capability isolation failure when section depends on "${forbidden}"`,
-      ).toBe(true)
-    }
   })
 })

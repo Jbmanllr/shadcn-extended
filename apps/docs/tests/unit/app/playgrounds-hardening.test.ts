@@ -4,9 +4,11 @@ import {
   INITIAL_WORKBENCH_CONFIG,
   SCENARIO_CATALOG,
   compileWorkbench,
+  createDomRenderCounter,
   createInitialPlaygroundState,
   derivePlaygroundSession,
   getOskAccessoryAvailability,
+  getPlaygroundDockCorner,
   getScenarioById,
   hasSiblingAccessoryInput,
   reducePlaygroundState,
@@ -338,8 +340,43 @@ describe("Navbar Playground single-source workbench compiler & control availabil
       }),
     )
 
+    expect(bottomTop.providerProps.edge).toEqual({ base: "bottom", md: "top" })
     expect(bottomTop.providerProps.railMode).toBeUndefined()
     expect(bottomTop.controls.railMode.disabled).toBe(true)
+
+    const lateralRetractable = compileWorkbench(
+      withWorkbench({
+        edge: "right",
+        preset: "floating-pill",
+        visibilityRule: "directional",
+        overrides: {
+          ...INITIAL_WORKBENCH_CONFIG.overrides,
+          behavior: "retractable",
+        },
+      }),
+    ).providerProps
+    expect(lateralRetractable.edge).toBe("right")
+    expect(lateralRetractable.behavior).toBe("retractable")
+    expect(lateralRetractable.flow).toBe("overlay")
+    expect(lateralRetractable.visibility).toEqual({
+      scrollingDown: "retracted",
+      scrollingUp: "visible",
+    })
+
+    const topSanitized = compileWorkbench(
+      withWorkbench({
+        edge: "top",
+        railMode: "icon",
+        keyboardBehavior: "lift",
+        overrides: {
+          ...INITIAL_WORKBENCH_CONFIG.overrides,
+          behavior: "minimizable",
+        },
+      }),
+    ).providerProps
+    expect(topSanitized.railMode).toBeUndefined()
+    expect(topSanitized.keyboardBehavior).toBeUndefined()
+    expect(topSanitized.behavior).toBeUndefined()
   })
 
   it("derives density and 2D Nav Indicator control availability from scrollMorphDensity and navigationKind", () => {
@@ -452,5 +489,33 @@ describe("Navbar Playground pure reducer transitions & session derivation", () =
     expect(session.activeScrollContainer).toBe("window")
     expect(session.activeScenario.id).toBe("1")
     expect(session.oskAccessory.available).toBe(false)
+  })
+
+  it("anchors the floating control dock in a free corner opposite the active Edge Direction in LTR and RTL", () => {
+    expect(getPlaygroundDockCorner("top")).toBe("bottom-right")
+    expect(getPlaygroundDockCorner("left")).toBe("bottom-right")
+    expect(getPlaygroundDockCorner("bottom")).toBe("top-right")
+    expect(getPlaygroundDockCorner("right")).toBe("bottom-left")
+
+    expect(getPlaygroundDockCorner("top", { dir: "ltr" })).toBe("bottom-right")
+    expect(getPlaygroundDockCorner("left", { dir: "ltr" })).toBe("bottom-right")
+    expect(getPlaygroundDockCorner("bottom", { dir: "ltr" })).toBe("top-right")
+    expect(getPlaygroundDockCorner("right", { dir: "ltr" })).toBe("bottom-left")
+    expect(getPlaygroundDockCorner("left", { dir: "rtl" })).toBe("bottom-right")
+    expect(getPlaygroundDockCorner("right", { dir: "rtl" })).toBe("bottom-left")
+    expect(getPlaygroundDockCorner("top", { dir: "rtl" })).toBe("bottom-left")
+    expect(getPlaygroundDockCorner("bottom", { dir: "rtl" })).toBe("top-left")
+  })
+
+  it("updates bound DOM render counter text synchronously without React state", () => {
+    const counter = createDomRenderCounter()
+    const fakeSpan = { textContent: "" } as HTMLSpanElement
+    counter.bind(fakeSpan)
+    expect(fakeSpan.textContent).toBe("0")
+    counter.increment()
+    counter.increment()
+    expect(fakeSpan.textContent).toBe("2")
+    counter.reset()
+    expect(fakeSpan.textContent).toBe("0")
   })
 })

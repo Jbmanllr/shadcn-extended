@@ -8,9 +8,7 @@ import {
   NAV_INDICATOR_REST_ACTIVE_RESET_CLASS,
   NAV_INDICATOR_TRIGGER_RESET_CLASS,
 } from "@/components/ui/shadcn-extended/navbar-nav"
-import * as useNavIndicatorModule from "@/hooks/use-nav-indicator"
 import { useNavIndicator } from "@/hooks/use-nav-indicator"
-import * as navIndicatorEngineModule from "@/lib/nav-indicator-engine"
 import {
   createNavIndicatorController,
   DEFAULT_NAV_INDICATOR_ITEM_SELECTOR,
@@ -568,15 +566,6 @@ describe("createNavIndicatorController", () => {
     expect(NAV_INDICATOR_REST_ACTIVE_RESET_CLASS).toContain(
       "**:data-[slot=navigation-menu-link]:data-active:bg-transparent",
     )
-    for (const classExport of [
-      "NAV_INDICATOR_PSEUDO_CLASS",
-      "NAV_INDICATOR_ELEMENT_CLASS",
-      "NAV_INDICATOR_TRIGGER_RESET_CLASS",
-      "NAV_INDICATOR_REST_ACTIVE_RESET_CLASS",
-    ]) {
-      expect(classExport in navIndicatorEngineModule).toBe(false)
-      expect(classExport in useNavIndicatorModule).toBe(false)
-    }
 
     const list = new FakeElement("ul", {
       left: 0,

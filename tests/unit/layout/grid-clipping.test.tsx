@@ -15,15 +15,14 @@ import * as gridClipping from "@/components/ui/shadcn-extended/grid-clipping"
 import * as gridGeometry from "@/components/ui/shadcn-extended/grid-geometry"
 
 import { serializeManifestCssTree } from "../../../scripts/lib/css-syntax.mjs"
-import { inspectRegistrySourceFile } from "../../../scripts/lib/invariants/source-inspection.mjs"
 import { ROOT_DIR } from "../../../scripts/lib/registry-scan.mjs"
 import { gridRenderLimits } from "../../../scripts/quality/limits"
-import { checkCssMirrors } from "./css-mirrors"
 import { inspectGridMarkup } from "./grid-markup"
 
-const GRID_DIR = path.join(ROOT_DIR, "registry/shadcn/ui/layout/grid")
-const GRID_MANIFEST_REL = "registry/shadcn/ui/layout/grid/grid.manifest.json"
-const GRID_MANIFEST_PATH = path.join(ROOT_DIR, GRID_MANIFEST_REL)
+const GRID_MANIFEST_PATH = path.join(
+  ROOT_DIR,
+  "registry/shadcn/ui/layout/grid/grid.manifest.json",
+)
 
 interface ClippingMarkupCensus {
   readonly scopeWrappers: number
@@ -696,7 +695,7 @@ describe("Grid clipping & segmentedGuides contracts", () => {
     expect(concealedHtml).not.toContain("--_cut-v")
   })
 
-  it("keeps overlapping cuts combined cleanly, preserves ADR-0013 purity, and keeps manifest CSS mirrored with zero polygons", () => {
+  it("keeps overlapping cuts combined cleanly and emits zero-polygon clipping CSS with position-visibility: always", () => {
     // Partially overlapping horizontal cuts on a 3x2 grid: [1, 3) and [2, 4) -> middle [2, 3) requires BOTH anchors to release
     const overlapHtml = renderToString(
       <Grid columns={3} rows={2}>
@@ -744,16 +743,6 @@ describe("Grid clipping & segmentedGuides contracts", () => {
       "calc(1 - sign(anchor-size(--_cv-2-4-1-2 width, 0px)))",
     )
 
-    // ADR-0013 [no-static-jsx-inspection] across every file in grid/
-    const files = fs
-      .readdirSync(GRID_DIR)
-      .filter((name) => name.endsWith(".ts") || name.endsWith(".tsx"))
-    for (const file of files) {
-      const rel = `registry/shadcn/ui/layout/grid/${file}`
-      const source = fs.readFileSync(path.join(GRID_DIR, file), "utf8")
-      expect(inspectRegistrySourceFile(source, rel).errors).toEqual([])
-    }
-
     const manifest = JSON.parse(fs.readFileSync(GRID_MANIFEST_PATH, "utf8"))
     const cssText = serializeManifestCssTree(
       manifest.css as Record<string, unknown>,
@@ -764,10 +753,6 @@ describe("Grid clipping & segmentedGuides contracts", () => {
     expect(cssText).toContain("--guide-vertical-inset-end")
     expect(cssText).toContain("--grid-cut-vertical")
     expect(cssText).toContain("--grid-cut-horizontal")
-
-    expect(
-      checkCssMirrors([{ relPath: GRID_MANIFEST_REL, item: manifest }]).errors,
-    ).toEqual([])
   })
 })
 

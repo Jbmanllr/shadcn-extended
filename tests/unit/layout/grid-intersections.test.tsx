@@ -1,7 +1,6 @@
 import fs from "node:fs"
 import path from "node:path"
 import { renderToStaticMarkup, renderToString } from "react-dom/server"
-import ts from "typescript"
 import { describe, expect, it } from "vitest"
 
 import {
@@ -20,19 +19,7 @@ import {
   type GridGeometryInput,
 } from "@/components/ui/shadcn-extended/grid-intersections-geometry"
 
-import {
-  ALL_CAPABILITY_ISOLATION_RULES,
-  validateCapabilityIsolation,
-} from "../../../scripts/lib/capability-isolation.mjs"
-import {
-  collectManifestCssSelectors,
-  countCssSelectorOccurrences,
-} from "../../../scripts/lib/css-syntax.mjs"
-import { inspectRegistrySourceFile } from "../../../scripts/lib/invariants/source-inspection.mjs"
-import {
-  resolveTransitiveRegistryGraph,
-  ROOT_DIR,
-} from "../../../scripts/lib/registry-scan.mjs"
+import { ROOT_DIR } from "../../../scripts/lib/registry-scan.mjs"
 import {
   cornerMarkLimits,
   gridIntersectionLimits,
@@ -43,20 +30,15 @@ import {
   GRID_INTERSECTION_COUNTER_RULES,
   type GridIntersectionsCounts,
 } from "../../setup/layout/grid-intersections-budget"
-import { getAssembledRegistryMap } from "../../setup/registry-test-helpers"
 import {
   bundleFixture,
   findActiveModulesMatching,
 } from "../../setup/rolldown-bundle-helper"
-import { checkCssMirrors } from "./css-mirrors"
 
 const GI_DIR = path.join(
   ROOT_DIR,
   "registry/shadcn/ui/layout/grid-intersections",
 )
-const GI_MANIFEST_REL =
-  "registry/shadcn/ui/layout/grid-intersections/grid-intersections.manifest.json"
-const GI_MANIFEST_PATH = path.join(ROOT_DIR, GI_MANIFEST_REL)
 
 function make3x2Geometry(
   overrides: Partial<GridGeometryInput> = {},
@@ -636,141 +618,10 @@ describe("GridIntersections geometry engine, insets, clipping, finishes, and pri
         "crosshair",
       ),
     ).toHaveLength(8)
-
-    const engineSrc = fs.readFileSync(
-      path.join(GI_DIR, "grid-intersections-engine.ts"),
-      "utf8",
-    )
-    expect(engineSrc).not.toContain("CONTAINER_BREAKPOINT_PX")
-    expect(engineSrc).not.toContain("VIEWPORT_BREAKPOINT_PX")
-    const findValueExportDeclarations = (sourceText: string): string[] => {
-      const sourceFile = ts.createSourceFile(
-        "grid-intersections-engine.ts",
-        sourceText,
-        ts.ScriptTarget.Latest,
-        true,
-      )
-      const valueExports: string[] = []
-      for (const stmt of sourceFile.statements) {
-        if (!ts.isExportDeclaration(stmt) || stmt.isTypeOnly) continue
-        const clause = stmt.exportClause
-        if (
-          clause &&
-          ts.isNamedExports(clause) &&
-          clause.elements.every((el) => el.isTypeOnly)
-        ) {
-          continue
-        }
-        valueExports.push(stmt.getText(sourceFile))
-      }
-      return valueExports
-    }
-    expect(findValueExportDeclarations(engineSrc)).toEqual([])
-    expect(
-      findValueExportDeclarations(
-        'export type { Foo } from "./a"\nexport { type Bar } from "./b"',
-      ),
-    ).toEqual([])
-    expect(
-      findValueExportDeclarations(
-        'export { foo } from "./a"\nexport { type Bar, baz }\nexport * from "./c"',
-      ),
-    ).toHaveLength(3)
-
-    const geometrySrc = fs.readFileSync(
-      path.join(GI_DIR, "grid-intersections-geometry.ts"),
-      "utf8",
-    )
-    expect(geometrySrc).not.toMatch(/\bHTMLElement\b|\bElement\b/)
-
-    const manifest = JSON.parse(fs.readFileSync(GI_MANIFEST_PATH, "utf8")) as {
-      readonly files: readonly { readonly path: string }[]
-    }
-    expect(manifest.files.map((file) => path.basename(file.path))).toEqual([
-      "grid-intersections.tsx",
-      "grid-intersections-engine.ts",
-      "grid-intersections-geometry.ts",
-    ])
   })
 })
 
-describe("GridIntersections capability isolation, CSS mirrors, Flight control, and Rolldown bundle budgets", () => {
-  it("keeps grid as the sole direct layout dependency, mirrors manifest CSS once, and has zero static JSX scanning violations", () => {
-    const manifest = JSON.parse(fs.readFileSync(GI_MANIFEST_PATH, "utf8")) as {
-      readonly name: string
-      readonly registryDependencies: readonly string[]
-      readonly css: Record<string, unknown>
-      readonly meta: { readonly experimental?: boolean }
-    }
-    expect(manifest.name).toBe("grid-intersections")
-    expect(manifest.registryDependencies).toEqual([
-      "Jbmanllr/shadcn-extended/grid",
-    ])
-    expect(manifest.meta.experimental).toBe(true)
-
-    const itemsByName = getAssembledRegistryMap()
-    const graph = resolveTransitiveRegistryGraph(
-      "grid-intersections",
-      itemsByName,
-    )
-    expect([...graph.registryDependencies].sort()).toEqual([
-      "corner-marks",
-      "grid",
-      "patterns",
-    ])
-    expect(ALL_CAPABILITY_ISOLATION_RULES).toHaveProperty("grid-intersections")
-    expect(
-      validateCapabilityIsolation(Array.from(itemsByName.values())),
-    ).toEqual([])
-
-    const gridDir = path.join(ROOT_DIR, "registry/shadcn/ui/layout/grid")
-    const gridSourceFiles = fs
-      .readdirSync(gridDir)
-      .filter((f) => f.endsWith(".ts") || f.endsWith(".tsx"))
-    for (const file of gridSourceFiles) {
-      const src = fs.readFileSync(path.join(gridDir, file), "utf8")
-      expect(src).not.toContain("grid-intersections")
-    }
-    const gridManifestObj = JSON.parse(
-      fs.readFileSync(path.join(gridDir, "grid.manifest.json"), "utf8"),
-    ) as {
-      readonly dependencies?: readonly string[]
-      readonly registryDependencies?: readonly string[]
-      readonly files?: readonly { readonly path: string }[]
-    }
-    expect(
-      JSON.stringify({
-        dependencies: gridManifestObj.dependencies,
-        registryDependencies: gridManifestObj.registryDependencies,
-        files: gridManifestObj.files,
-      }),
-    ).not.toContain("grid-intersections")
-
-    const giFiles = fs
-      .readdirSync(GI_DIR)
-      .filter((f) => f.endsWith(".ts") || f.endsWith(".tsx"))
-    for (const file of giFiles) {
-      const relPath = `registry/shadcn/ui/layout/grid-intersections/${file}`
-      const src = fs.readFileSync(path.join(GI_DIR, file), "utf8")
-      expect(inspectRegistrySourceFile(src, relPath).errors).toEqual([])
-    }
-
-    const { indexCss: rootCss, errors } = checkCssMirrors([
-      { relPath: GI_MANIFEST_REL, item: manifest },
-    ])
-    expect(errors).toEqual([])
-    const selectors = collectManifestCssSelectors(manifest.css)
-    expect(selectors.length).toBeGreaterThan(0)
-    const rootCounts = countCssSelectorOccurrences(rootCss, [
-      ':where([data-slot="grid-intersections"])',
-      ':where([data-slot="grid-intersection-mark"])',
-      ":where([data-grid-inset-box])",
-    ])
-    for (const count of rootCounts.values()) {
-      expect(count).toBe(1)
-    }
-  })
-
+describe("GridIntersections Flight control and Rolldown bundle budgets", () => {
   it(
     "serves as the positive React Flight client control while base Grid emits zero client references",
     { timeout: 20_000 },

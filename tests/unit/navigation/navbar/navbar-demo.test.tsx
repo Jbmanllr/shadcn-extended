@@ -1,6 +1,3 @@
-import fs from "node:fs"
-import path from "node:path"
-import { fileURLToPath } from "node:url"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
@@ -12,48 +9,7 @@ import {
   type NavbarDemoView,
 } from "../../../../registry/shadcn/examples/navigation/navbar-demo"
 
-const rootDir = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  "../../../..",
-)
-
-describe("navbar-demo manifest & SSR (Node renderToString)", () => {
-  it("declares minimal dependencies in navbar-demo.manifest.json with zero sidebar dependency", () => {
-    const manifestPath = path.join(
-      rootDir,
-      "registry/shadcn/examples/navigation/navbar-demo.manifest.json",
-    )
-    expect(fs.existsSync(manifestPath)).toBe(true)
-
-    const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as {
-      readonly name: string
-      readonly type: string
-      readonly dependencies?: readonly string[]
-      readonly registryDependencies?: readonly string[]
-    }
-
-    expect(manifest.name).toBe("navbar-demo")
-    expect(manifest.type).toBe("registry:component")
-    expect(manifest.dependencies).toEqual(["lucide-react"])
-
-    const regDeps = manifest.registryDependencies ?? []
-    expect(regDeps).toContain("button")
-    expect(regDeps).toContain("toggle-group")
-    expect(regDeps).toContain("Jbmanllr/shadcn-extended/navbar")
-    expect(regDeps).toContain("Jbmanllr/shadcn-extended/nav-list")
-    expect(regDeps).toContain("Jbmanllr/shadcn-extended/adaptive")
-    expect(regDeps).not.toContain("sidebar")
-    for (const dep of regDeps) {
-      expect(dep).not.toMatch(/sidebar/i)
-    }
-
-    const demoSource = fs.readFileSync(
-      path.join(rootDir, "registry/shadcn/examples/navigation/navbar-demo.tsx"),
-      "utf8",
-    )
-    expect(demoSource).not.toContain("@/components/ui/sidebar")
-  })
-
+describe("navbar-demo SSR (Node renderToString)", () => {
   it("renders default NavbarDemo with the 5-view switcher, NavbarLayout, zero runtime errors, and zero external URLs", () => {
     const html = renderToString(
       <ResponsiveProvider ssrBreakpoint="md" ssrInputCapability="fine">

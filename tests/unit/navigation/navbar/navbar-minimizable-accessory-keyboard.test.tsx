@@ -1,7 +1,4 @@
-import fs from "node:fs"
-import path from "node:path"
 import { renderToString } from "react-dom/server"
-import { registryItemCssSchema } from "shadcn/schema"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { Button } from "@/components/ui/button"
@@ -20,11 +17,6 @@ import {
   NavbarProvider,
   NavbarSeparator,
 } from "@/components/ui/shadcn-extended/navbar"
-import { getAssembledRegistryMap } from "../../../setup/registry-test-helpers"
-import {
-  resolveTransitiveRegistryGraph,
-  ROOT_DIR,
-} from "../../../../scripts/lib/registry-scan.mjs"
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -143,50 +135,6 @@ describe("Navbar minimizable (iOS 26) SSR, CSS :has() selection, and per-slot mi
     )
     // Internal pseudo-element indicator is omitted while minimized
     expect(listTag).not.toContain("before:content-['']")
-
-    const navbarManifest = JSON.parse(
-      fs.readFileSync(
-        path.join(
-          ROOT_DIR,
-          "registry/shadcn/ui/navigation/navbar/navbar.manifest.json",
-        ),
-        "utf8",
-      ),
-    ) as { readonly css?: unknown; readonly cssVars?: unknown }
-    expect(navbarManifest.cssVars).toBeUndefined()
-    const parsedCss = registryItemCssSchema.safeParse(navbarManifest.css)
-    expect(parsedCss.success).toBe(true)
-    const manifestCssJson = JSON.stringify(navbarManifest.css)
-    expect(manifestCssJson).toContain(
-      ':where([data-slot=\\"navbar-list\\"][data-minimized]',
-    )
-    expect(manifestCssJson).toContain(
-      ':nth-child(1 of [data-slot=\\"navbar-item\\"][data-minimize-behavior=\\"auto\\"])',
-    )
-    expect(manifestCssJson).toContain(
-      "@supports not (interpolate-size: allow-keywords)",
-    )
-    expect(manifestCssJson).toContain('"display":"none"')
-    expect(manifestCssJson).toContain('"max-width":"0px"')
-    expect(manifestCssJson).toContain('"visibility":"hidden"')
-    expect(manifestCssJson).toContain('"pointer-events":"none"')
-    expect(manifestCssJson).not.toContain(":root")
-    expect(manifestCssJson).not.toContain(".dark")
-
-    const indexCss = fs.readFileSync(
-      path.join(ROOT_DIR, "src/index.css"),
-      "utf8",
-    )
-    const normalizedIndexCss = indexCss.replace(/\s+/g, " ")
-    expect(normalizedIndexCss).toContain(
-      '[data-slot="navbar-list"][data-minimized]:has(',
-    )
-    expect(normalizedIndexCss).toContain(
-      ':nth-child( 1 of [data-slot="navbar-item"][data-minimize-behavior="auto"] )',
-    )
-    expect(normalizedIndexCss).toContain(
-      "@supports not (interpolate-size: allow-keywords)",
-    )
 
     // Item minimizeBehavior="hide" gets data-[minimized]:hidden; "keep" does not
     const itemTags = html.match(/<li [^>]*data-slot="navbar-item"[^>]*>/g) ?? []
@@ -372,24 +320,8 @@ describe("NavbarAccessory 4-edge dual-scope detection (sibling vs inner Navigati
   })
 })
 
-describe("Navbar virtual-keyboard integration (use-virtual-keyboard manifest & safe-area cancellation)", () => {
-  it("declares use-virtual-keyboard in navbar.manifest.json and wires keyboardBehavior & safe-area cancellation classes on bottom bars", () => {
-    const itemsByName = getAssembledRegistryMap()
-    const navbarGraph = resolveTransitiveRegistryGraph(
-      "navbar",
-      itemsByName,
-      ROOT_DIR,
-    )
-    expect(navbarGraph.found).toBe(true)
-    expect(navbarGraph.registryDependencies.has("use-virtual-keyboard")).toBe(
-      true,
-    )
-    expect(navbarGraph.registryDependencies.has("button")).toBe(true)
-    expect(navbarGraph.registryDependencies.has("separator")).toBe(true)
-    expect(navbarGraph.registryDependencies.has("badge")).toBe(true)
-    expect(navbarGraph.registryDependencies.has("react-utils")).toBe(true)
-    expect(navbarGraph.transitiveDependencies.has("lucide-react")).toBe(false)
-
+describe("Navbar virtual-keyboard integration (safe-area cancellation)", () => {
+  it("wires keyboardBehavior and safe-area cancellation classes on bottom bars", () => {
     const defaultBottomHtml = renderToString(
       <Navbar edge="bottom" preset="floating-pill" aria-label="Bottom tabs">
         <NavbarContent>

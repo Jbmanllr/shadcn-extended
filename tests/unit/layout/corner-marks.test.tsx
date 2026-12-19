@@ -8,10 +8,6 @@ import {
   CornerMarks,
   type CornerMarksFinish,
 } from "@/components/ui/shadcn-extended/corner-marks"
-import {
-  ALL_CAPABILITY_ISOLATION_RULES,
-  validateCapabilityIsolation,
-} from "../../../scripts/lib/capability-isolation.mjs"
 import { cornerMarkLimits } from "../../../scripts/quality/limits"
 import {
   collectManifestCssSelectors,
@@ -19,21 +15,18 @@ import {
   normalizeCssFragment,
   serializeManifestCssTree,
 } from "../../../scripts/lib/css-syntax.mjs"
-import {
-  resolveTransitiveRegistryGraph,
-  ROOT_DIR,
-} from "../../../scripts/lib/registry-scan.mjs"
+import { ROOT_DIR } from "../../../scripts/lib/registry-scan.mjs"
 import {
   measureFlight,
   countCornerMarkElements,
   compileCssGzip9Bytes,
   clientGzip9Bytes,
 } from "../../setup/layout/production"
-import { getAssembledRegistryMap } from "../../setup/registry-test-helpers"
-import { checkCssMirrors } from "./css-mirrors"
 
-const MANIFEST_REL = "registry/shadcn/ui/layout/corner-marks.manifest.json"
-const MANIFEST_PATH = path.join(ROOT_DIR, MANIFEST_REL)
+const MANIFEST_PATH = path.join(
+  ROOT_DIR,
+  "registry/shadcn/ui/layout/corner-marks.manifest.json",
+)
 const SOURCE_PATH = path.join(
   ROOT_DIR,
   "registry/shadcn/ui/layout/corner-marks.tsx",
@@ -259,38 +252,18 @@ export function DecoratedControl() {
     },
   )
 
-  it("mirrors corner-marks CSS once in root and docs stylesheets and enforces zero-dependency isolation", () => {
+  it("ships exactly one copy of the corner-marks CSS drawing rules in root and docs stylesheets", () => {
     const manifest = JSON.parse(fs.readFileSync(MANIFEST_PATH, "utf8")) as {
-      name: string
-      type: string
-      dependencies: string[]
-      registryDependencies: string[]
-      categories: string[]
-      files: Array<{ path: string; type: string; target: string }>
-      css: Record<string, unknown>
-      meta: { base: string; tier: number }
+      readonly css: Record<string, unknown>
     }
-
-    expect(manifest.name).toBe("corner-marks")
-    expect(manifest.type).toBe("registry:ui")
-    expect(manifest.dependencies).toEqual([])
-    expect(manifest.registryDependencies).toEqual([])
-    expect(manifest.categories).toEqual(["layout"])
-    expect(manifest.meta).toEqual({ base: "base", tier: 1 })
-    expect(manifest.files).toEqual([
-      {
-        path: "registry/shadcn/ui/layout/corner-marks.tsx",
-        type: "registry:ui",
-        target: "@ui/shadcn-extended/corner-marks.tsx",
-      },
-    ])
-
-    const {
-      indexCss,
-      docsCss,
-      errors: mirrorErrors,
-    } = checkCssMirrors([{ relPath: MANIFEST_REL, item: manifest }])
-    expect(mirrorErrors).toEqual([])
+    const indexCss = fs.readFileSync(
+      path.join(ROOT_DIR, "src/index.css"),
+      "utf8",
+    )
+    const docsCss = fs.readFileSync(
+      path.join(ROOT_DIR, "apps/docs/src/app.css"),
+      "utf8",
+    )
 
     // Exact rule multiplicity = 1 (catches duplicated CSS blocks before selector merging)
     const expectedSelectors = collectManifestCssSelectors(manifest.css)
@@ -317,51 +290,5 @@ export function DecoratedControl() {
       expectedSelectors,
     )
     expect(dupCounts.get(normalizeCssFragment(bracketsSelector))).toBe(2)
-
-    expect(ALL_CAPABILITY_ISOLATION_RULES).toHaveProperty("corner-marks")
-    const itemsByName = getAssembledRegistryMap()
-    const graph = resolveTransitiveRegistryGraph(
-      "corner-marks",
-      itemsByName,
-      ROOT_DIR,
-    )
-    expect(graph.found).toBe(true)
-    expect([...graph.registryDependencies]).toEqual([])
-    expect(
-      [...graph.transitiveDependencies].filter((dep) => dep !== "react"),
-    ).toEqual([])
-
-    const poisoned = [
-      {
-        name: "corner-marks",
-        type: "registry:ui",
-        dependencies: ["cn", "@base-ui/react"],
-        registryDependencies: [
-          "sheet",
-          "Jbmanllr/shadcn-extended/patterns",
-          "Jbmanllr/shadcn-extended/section",
-          "Jbmanllr/shadcn-extended/container",
-          "Jbmanllr/shadcn-extended/grid",
-          "Jbmanllr/shadcn-extended/grid-intersections",
-        ],
-        files: [],
-      },
-    ]
-    const errors = validateCapabilityIsolation(poisoned)
-    for (const forbidden of [
-      "sheet",
-      "patterns",
-      "section",
-      "container",
-      "grid",
-      "grid-intersections",
-      "cn",
-      "@base-ui/react",
-    ]) {
-      expect(
-        errors.some((e) => e.includes("corner-marks") && e.includes(forbidden)),
-        `Expected corner-marks isolation failure for "${forbidden}"`,
-      ).toBe(true)
-    }
   })
 })

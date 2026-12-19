@@ -4,6 +4,7 @@ import { vi, describe, expect, it } from "vitest"
 
 import { assembleRegistryObject } from "../../../scripts/build-registry.mjs"
 import { validateManifestItemMetadata } from "../../../scripts/check-registry-invariants.mjs"
+import { validateManifestCssMirrorSync } from "../../../scripts/lib/invariants/manifest-css-governance.mjs"
 import {
   collectLlmsCatalogInputs,
   discoverComponentDocExtensions,
@@ -979,5 +980,43 @@ related:
     expect(joined).toContain(
       "<RelatedComponents /> must be zero-arg on component docs",
     )
+  })
+
+  it("keeps styling.mdx manual CSS in parity with patterns.manifest.json and marks grid-intersections experimental", () => {
+    const assembled = assembleRegistryObject()
+    const patternsItem = assembled.items.find(
+      (item) => item.name === "patterns",
+    )
+    expect(patternsItem).toBeDefined()
+
+    const stylingGuide = fs.readFileSync(
+      path.join(ROOT_DIR, "docs/guides/styling.mdx"),
+      "utf8",
+    )
+    expect(stylingGuide).toContain('<InstallTabs name="patterns" />')
+    const cssBlockMatch = /### Manual CSS[\s\S]*?```css\n([\s\S]*?)```/.exec(
+      stylingGuide,
+    )
+    expect(cssBlockMatch?.[1]).toBeDefined()
+    expect(
+      validateManifestCssMirrorSync(
+        [
+          {
+            relPath: "registry/shadcn/styles/patterns.manifest.json",
+            item: patternsItem!,
+          },
+        ],
+        cssBlockMatch![1],
+        { indexCssPath: "docs/guides/styling.mdx" },
+      ),
+    ).toEqual([])
+
+    const intersectionsItem = assembled.items.find(
+      (item) => item.name === "grid-intersections",
+    )
+    expect(
+      (intersectionsItem?.meta as Record<string, unknown> | undefined)
+        ?.experimental,
+    ).toBe(true)
   })
 })

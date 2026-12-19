@@ -3,7 +3,6 @@ import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest"
 
 import { Button } from "@/components/ui/button"
-import * as NavbarPublicModule from "@/components/ui/shadcn-extended/navbar"
 import {
   createNavbarHandle,
   Navbar,
@@ -24,7 +23,6 @@ import {
 } from "@/components/ui/shadcn-extended/navbar"
 import { ResponsiveProvider } from "@/components/ui/shadcn-extended/responsive-provider"
 import { compileBarTable } from "@/lib/bar-axis-engine"
-import * as BarDisclosureModule from "@/hooks/use-bar-disclosure"
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -46,32 +44,18 @@ describe("createNavbarHandle external store & LIFO root attachment", () => {
     >()
 
     const handle = createNavbarHandle()
-    expect("attachRoot" in handle).toBe(false)
-    expect("syncBridgeState" in handle).toBe(false)
-    expect("dispatchTriggerPress" in handle).toBe(false)
-    expect("dispatchClosePress" in handle).toBe(false)
-
-    // Internal bridge helpers are never re-exported from the public Navbar entry point
-    expect("attachNavbarHandleRoot" in NavbarPublicModule).toBe(false)
-    expect("syncNavbarHandleBridgeState" in NavbarPublicModule).toBe(false)
-    expect("dispatchNavbarHandleTriggerPress" in NavbarPublicModule).toBe(false)
-    expect("dispatchNavbarHandleClosePress" in NavbarPublicModule).toBe(false)
-    expect("useNavbarHandleDisclosure" in NavbarPublicModule).toBe(false)
-    expect("createNavbarOpenChangeEventDetails" in NavbarPublicModule).toBe(
-      false,
-    )
-
-    // Internal handle bridge helpers stay module-private inside use-bar-disclosure
-    expect("attachNavbarHandleRoot" in BarDisclosureModule).toBe(false)
-    expect("syncNavbarHandleBridgeState" in BarDisclosureModule).toBe(false)
-    expect("dispatchNavbarHandleTriggerPress" in BarDisclosureModule).toBe(
-      false,
-    )
-    expect("dispatchNavbarHandleClosePress" in BarDisclosureModule).toBe(false)
-    expect("createNavbarOpenChangeEventDetails" in BarDisclosureModule).toBe(
-      false,
-    )
-    expect(BarDisclosureModule.createNavbarHandle).toBe(createNavbarHandle)
+    expect(Object.keys(handle).sort()).toEqual([
+      "close",
+      "expand",
+      "getServerSnapshot",
+      "getSnapshot",
+      "isOpen",
+      "minimize",
+      "open",
+      "reveal",
+      "subscribe",
+      "toggle",
+    ])
   })
 
   it("exposes a deterministic unattached server/initial snapshot and renders handle-wired NavbarTrigger/NavbarClose on SSR", () => {

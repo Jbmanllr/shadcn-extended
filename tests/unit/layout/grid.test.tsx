@@ -24,36 +24,23 @@ import {
 import * as gridGeometry from "@/components/ui/shadcn-extended/grid-geometry"
 
 import {
-  ALL_CAPABILITY_ISOLATION_RULES,
-  validateCapabilityIsolation,
-} from "../../../scripts/lib/capability-isolation.mjs"
-import {
-  collectManifestCssSelectors,
-  countCssSelectorOccurrences,
-} from "../../../scripts/lib/css-syntax.mjs"
-import { validateManifestCssMirrorSync } from "../../../scripts/lib/invariants/manifest-css-governance.mjs"
-import { inspectRegistrySourceFile } from "../../../scripts/lib/invariants/source-inspection.mjs"
-import {
   cornerMarkLimits,
   gridRenderLimits,
   pageEdgeLimits,
 } from "../../../scripts/quality/limits"
-import {
-  resolveTransitiveRegistryGraph,
-  ROOT_DIR,
-} from "../../../scripts/lib/registry-scan.mjs"
+import { ROOT_DIR } from "../../../scripts/lib/registry-scan.mjs"
 import { measureFlight } from "../../setup/layout/production"
-import { getAssembledRegistryMap } from "../../setup/registry-test-helpers"
 import {
   bundleFixture,
   findActiveModulesMatching,
 } from "../../setup/rolldown-bundle-helper"
-import { checkCssMirrors } from "./css-mirrors"
 import { inspectGridMarkup } from "./grid-markup"
 
 const GRID_DIR = path.join(ROOT_DIR, "registry/shadcn/ui/layout/grid")
-const GRID_MANIFEST_REL = "registry/shadcn/ui/layout/grid/grid.manifest.json"
-const GRID_MANIFEST_PATH = path.join(ROOT_DIR, GRID_MANIFEST_REL)
+const GRID_MANIFEST_PATH = path.join(
+  ROOT_DIR,
+  "registry/shadcn/ui/layout/grid/grid.manifest.json",
+)
 
 function getElementChildren(node: unknown): ReactNode {
   return isValidElement<{ readonly children?: ReactNode }>(node)
@@ -1099,15 +1086,10 @@ describe("Grid render, page-edge, and CornerMarks budgets (GR, PE, CM)", () => {
         .readdirSync(GRID_DIR)
         .filter((f) => /\.(ts|tsx)$/.test(f))
       for (const file of files) {
-        const relPath = `registry/shadcn/ui/layout/grid/${file}`
         const src = fs.readFileSync(path.join(GRID_DIR, file), "utf8")
         expect(src, `${file} must remain RSC-pure`).not.toMatch(
           /^\s*["']use client["']/m,
         )
-        expect(
-          inspectRegistrySourceFile(src, relPath).errors,
-          `${file} must obey ADR-0013 static JSX ban`,
-        ).toEqual([])
       }
 
       const [server, control] = await measureFlight(
@@ -1187,96 +1169,4 @@ export function GridPage() {
       )
     },
   )
-
-  it("enforces exact patterns + corner-marks dependency closure and mirrors grid.manifest.json CSS once in src/index.css and apps/docs/src/app.css", () => {
-    const manifest = JSON.parse(fs.readFileSync(GRID_MANIFEST_PATH, "utf8"))
-    const itemsByName = getAssembledRegistryMap()
-    const closure = resolveTransitiveRegistryGraph(
-      "grid",
-      itemsByName,
-      ROOT_DIR,
-    )
-    expect(closure.found).toBe(true)
-    expect(Array.from(closure.registryDependencies).sort()).toEqual([
-      "corner-marks",
-      "patterns",
-    ])
-
-    expect(ALL_CAPABILITY_ISOLATION_RULES).toHaveProperty("grid")
-    expect(
-      validateCapabilityIsolation(Array.from(itemsByName.values())),
-    ).toEqual([])
-
-    const missingPatterns = new Map(itemsByName)
-    missingPatterns.set("grid", {
-      ...manifest,
-      registryDependencies: ["corner-marks"],
-    })
-    expect(
-      Array.from(
-        resolveTransitiveRegistryGraph("grid", missingPatterns, ROOT_DIR)
-          .registryDependencies,
-      ),
-    ).not.toContain("patterns")
-
-    for (const forbidden of [
-      "section",
-      "container",
-      "grid-intersections",
-      "sheet",
-      "drawer",
-      "dialog",
-      "popover",
-      "button",
-    ]) {
-      const errors = validateCapabilityIsolation([
-        {
-          name: "grid",
-          type: "registry:ui",
-          dependencies: ["cn"],
-          registryDependencies: ["patterns", "corner-marks", forbidden],
-          files: [],
-        },
-        ...Array.from(itemsByName.values()).filter(
-          (item) => item.name !== "grid",
-        ),
-      ])
-      expect(
-        errors.some((err) => err.includes("grid") && err.includes(forbidden)),
-        `Expected capability isolation failure for forbidden edge "${forbidden}"`,
-      ).toBe(true)
-    }
-
-    const manifestEntry = [{ relPath: GRID_MANIFEST_REL, item: manifest }]
-    const { indexCss: rootCss, errors } = checkCssMirrors(manifestEntry)
-    expect(errors).toEqual([])
-
-    // Negative control: missing or duplicated rule is caught
-    const missingCss = rootCss.replaceAll(
-      'data-slot="grid-guide"',
-      'data-slot="removed"',
-    )
-    expect(
-      validateManifestCssMirrorSync(manifestEntry, missingCss, {
-        indexCssPath: "src/index.css",
-      }).length,
-    ).toBeGreaterThan(0)
-    const duplicateCss = `${rootCss}\n@layer components { :where([data-slot="grid-cell"]) { padding: 0px; } }`
-    expect(
-      validateManifestCssMirrorSync(manifestEntry, duplicateCss, {
-        indexCssPath: "src/index.css",
-      }).length,
-    ).toBeGreaterThan(0)
-
-    const uniqueSelectors = collectManifestCssSelectors(manifest.css)
-    expect(uniqueSelectors.length).toBeGreaterThan(0)
-    const rootCounts = countCssSelectorOccurrences(rootCss, [
-      ':where([data-slot="grid"])',
-      ':where([data-slot="grid-cell"])',
-      ":where([data-grid-gutter])",
-    ])
-    for (const count of rootCounts.values()) {
-      expect(count).toBe(1)
-    }
-  })
 })

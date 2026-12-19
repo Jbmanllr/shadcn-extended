@@ -1546,6 +1546,42 @@ describe("verify-cli-install helpers", () => {
     ).toEqual([])
   })
 
+  it("plans a standalone T2 CLI fixture for patterns with preserved host theme and zero new files or packages", () => {
+    const assembled = assembleRegistryObject()
+    const targets = collectTargetRegistryItems(assembled)
+    expect(targets.styles).toContain("patterns")
+
+    const fixtures = buildIsolatedCapabilityFixtures({
+      targets,
+      mode: "t2",
+      registryObj: assembled,
+      fixtures: ["patterns-standard"],
+    })
+    expect(fixtures).toHaveLength(1)
+    const patternsFixture = fixtures[0]
+    expect(patternsFixture.name).toBe("patterns-standard")
+    expect(patternsFixture.installSteps).toEqual([["patterns"]])
+    expect(patternsFixture.itemKind).toBe("style")
+    expect(patternsFixture.includeBaseShadcnDeps).toBe(false)
+    expect(patternsFixture.expectZeroNewFiles).toBe(true)
+    expect(patternsFixture.expectUnchangedPackages).toBe(true)
+    expect(patternsFixture.expectManualCssParity).toBe(true)
+    expect(patternsFixture.requiredBasenames).toEqual([])
+    expect(patternsFixture.initialCss).toContain(":root")
+    expect(patternsFixture.initialCss).toContain(".dark")
+    expect(patternsFixture.initialCss).toContain(".host-custom-band")
+    expect(
+      patternsFixture.requiredCssRules?.some((r) =>
+        r.selector.includes(".pattern-hatched"),
+      ),
+    ).toBe(true)
+    expect(
+      patternsFixture.requiredCssRules?.some((r) =>
+        r.selector.includes(".pattern-dotted"),
+      ),
+    ).toBe(true)
+  })
+
   it("validates every selector in top-level comma-separated manifest and required CSS rules including nested @container style()", () => {
     const registryObj = assembleRegistryObject()
     const targets = collectTargetRegistryItems(registryObj)

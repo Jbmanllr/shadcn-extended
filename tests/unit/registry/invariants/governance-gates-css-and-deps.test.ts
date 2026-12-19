@@ -23,6 +23,7 @@ import {
   stageWorkspaceFreeRootTree,
 } from "../../../../scripts/deslop-please.mjs"
 import { validateCapabilityIsolation } from "../../../../scripts/lib/capability-isolation.mjs"
+import { flattenManifestCss } from "../../../../scripts/lib/css-syntax.mjs"
 import { validateCrossTargetIsolation } from "../../../../scripts/lib/invariants/core-purity-invariants.mjs"
 import { validateManifestDepSpecifierConsistency } from "../../../../scripts/lib/invariants/governance-invariants.mjs"
 import {
@@ -56,6 +57,29 @@ describe("Gate 4 — [non-modal-has-css-sync] & manifest CSS mirror", () => {
     )
 
     expect(validateManifestCssMirrorSync(manifestEntries, indexCss)).toEqual([])
+
+    const navbarRules = flattenManifestCss(item.css)
+    const minimizedRule = navbarRules.find(
+      (rule) =>
+        rule.atRules.length === 0 &&
+        rule.normalizedSelector.includes(
+          ':nth-child(1 of [data-slot="navbar-item"][data-minimize-behavior="auto"])',
+        ),
+    )
+    expect(minimizedRule?.declarations.get("display")).toBe("none")
+
+    const fallbackRule = navbarRules.find(
+      (rule) =>
+        rule.atRules.includes(
+          "@supports not (interpolate-size: allow-keywords)",
+        ) &&
+        rule.normalizedSelector.includes(
+          ':nth-child(1 of [data-slot="navbar-item"][data-minimize-behavior="auto"])',
+        ),
+    )
+    expect(fallbackRule?.declarations.get("max-width")).toBe("0px")
+    expect(fallbackRule?.declarations.get("visibility")).toBe("hidden")
+    expect(fallbackRule?.declarations.get("pointer-events")).toBe("none")
   })
 
   it("matches an escaped quote in a selector and a quoted semicolon in its value", () => {
@@ -141,6 +165,25 @@ describe("Gate 4 — [non-modal-has-css-sync] & manifest CSS mirror", () => {
     const declErrors = validateManifestCssMirrorSync(entries, driftedDecl)
     expect(declErrors).toHaveLength(1)
     expect(declErrors[0]).toContain("transition-property")
+
+    // Duplicate rule copy in target stylesheet
+    const duplicateRule = `
+      [data-slot="drawer-popup"][data-ending-style] { transition-property: transform, opacity, filter; }
+      [data-slot="drawer-popup"][data-ending-style] { transition-property: transform, opacity, filter; }
+      @media (any-pointer: coarse) {
+        :where([data-slot="sheet-content"] > [data-slot="sheet-close"])::after {
+          content: "";
+          min-width: 2.75rem;
+        }
+      }
+    `
+    const duplicateErrors = validateManifestCssMirrorSync(
+      entries,
+      duplicateRule,
+    )
+    expect(duplicateErrors).toHaveLength(1)
+    expect(duplicateErrors[0]).toMatch(/duplicate/i)
+    expect(duplicateErrors[0]).toContain("drawer-popup")
   })
 
   it("preserves @layer context so wrapping unlayered manifest rules in @layer base fails both sync gates while matching explicit @layer rules pass", () => {
