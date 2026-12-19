@@ -6,14 +6,6 @@ import { responsiveConfig, type InputCapability } from "@/lib/responsive-config"
 
 export type { InputCapability }
 
-/**
- * Deterministic SSR Input Capability default (`"fine"` | `"coarse"`),
- * sourced directly from editable `@/lib/responsive-config` so project edits
- * apply identically with or without `<ResponsiveProvider>`.
- */
-export const ssrInputCapability: InputCapability =
-  responsiveConfig.ssrInputCapability
-
 export interface InputCapabilityContextValue {
   /** Optional deterministic client + SSR override set by `ResponsiveProvider`. */
   readonly inputCapability?: InputCapability
@@ -21,9 +13,9 @@ export interface InputCapabilityContextValue {
   readonly ssrInputCapability: InputCapability
 }
 
-export const defaultInputCapabilityContext: InputCapabilityContextValue =
+const defaultInputCapabilityContext: InputCapabilityContextValue =
   Object.freeze({
-    ssrInputCapability,
+    ssrInputCapability: responsiveConfig.ssrInputCapability,
   })
 
 /**

@@ -610,8 +610,8 @@ describe("TemporalPicker lifecycle contracts", () => {
     expect(validHandle.open).toBe(false)
   })
 
-  it("treats TemporalPickerClear as a strict no-op when required and discards incomplete inputs when already empty", () => {
-    // 1. Required picker: Clear is disabled by default and strictly a no-op even if enabled.
+  it("enables Clear and Reset to discard incomplete segments on empty or at-default pickers while keeping invalid required actions blocked", () => {
+    // 1. Required picker with valid defaultValue: Clear stays disabled/no-op, Reset enables to restore defaultValue without onValueChange.
     const onRequiredValueChange = vi.fn()
     let requiredHandle!: StringPickerHandle
     const requiredRoot = createTestRoot()
@@ -631,6 +631,7 @@ describe("TemporalPicker lifecycle contracts", () => {
           <TemporalPickerFooter visibility="always">
             <TemporalPickerClear data-testid="default-clear" />
             <TemporalPickerClear disabled={false} data-testid="force-clear" />
+            <TemporalPickerReset data-testid="default-reset" />
           </TemporalPickerFooter>
         </TemporalPickerPanel>
       </StringTemporalPicker>,
@@ -650,7 +651,19 @@ describe("TemporalPicker lifecycle contracts", () => {
     expect(onRequiredValueChange).not.toHaveBeenCalled()
     expect(requiredHandle.value).toBe("09:00")
 
-    // 2. Optional empty picker with incomplete input: Clear discards incomplete input without calling onValueChange.
+    const requiredResetBtn =
+      requiredRoot.container.querySelector<HTMLButtonElement>(
+        '[data-testid="default-reset"]',
+      )!
+    expect(requiredResetBtn.disabled).toBe(false)
+    act(() => {
+      requiredResetBtn.click()
+    })
+    expect(requiredHandle.resetKey).toBe(requiredResetBefore + 1)
+    expect(onRequiredValueChange).not.toHaveBeenCalled()
+    expect(requiredHandle.value).toBe("09:00")
+
+    // 2. Optional empty picker with incomplete input: default Clear is enabled and discards partial segments without calling onValueChange.
     const onEmptyValueChange = vi.fn()
     let emptyHandle!: StringPickerHandle
     const emptyRoot = createTestRoot()
@@ -669,24 +682,71 @@ describe("TemporalPicker lifecycle contracts", () => {
           />
           <TemporalPickerFooter visibility="always">
             <TemporalPickerClear data-testid="default-clear" />
-            <TemporalPickerClear disabled={false} data-testid="force-clear" />
+            <TemporalPickerReset data-testid="default-reset" />
+          </TemporalPickerFooter>
+        </TemporalPickerPanel>
+      </StringTemporalPicker>,
+    )
+    const emptyClearBtn = emptyRoot.container.querySelector<HTMLButtonElement>(
+      '[data-testid="default-clear"]',
+    )!
+    expect(emptyClearBtn.disabled).toBe(false)
+    expect(
+      emptyRoot.container.querySelector<HTMLButtonElement>(
+        '[data-testid="default-reset"]',
+      )?.disabled,
+    ).toBe(false)
+    const emptyResetBefore = emptyHandle.resetKey
+    act(() => {
+      emptyClearBtn.click()
+    })
+    expect(emptyHandle.resetKey).toBe(emptyResetBefore + 1)
+    expect(onEmptyValueChange).not.toHaveBeenCalled()
+
+    // 3. Required picker with defaultValue={null} and incomplete input: both Clear and Reset stay disabled and no-op even when forced.
+    const onRequiredEmptyChange = vi.fn()
+    let requiredEmptyHandle!: StringPickerHandle
+    const requiredEmptyRoot = createTestRoot()
+    requiredEmptyRoot.render(
+      <StringTemporalPicker
+        required
+        defaultValue={null}
+        commitMode="immediate"
+        onValueChange={onRequiredEmptyChange}
+      >
+        <TemporalPickerPanel>
+          <StringPickerProbe
+            initialIncomplete
+            ref={(next) => {
+              if (next) requiredEmptyHandle = next
+            }}
+          />
+          <TemporalPickerFooter visibility="always">
+            <TemporalPickerClear data-testid="default-clear" />
+            <TemporalPickerReset data-testid="default-reset" />
+            <TemporalPickerReset disabled={false} data-testid="force-reset" />
           </TemporalPickerFooter>
         </TemporalPickerPanel>
       </StringTemporalPicker>,
     )
     expect(
-      emptyRoot.container.querySelector<HTMLButtonElement>(
+      requiredEmptyRoot.container.querySelector<HTMLButtonElement>(
         '[data-testid="default-clear"]',
       )?.disabled,
     ).toBe(true)
-    const emptyResetBefore = emptyHandle.resetKey
+    expect(
+      requiredEmptyRoot.container.querySelector<HTMLButtonElement>(
+        '[data-testid="default-reset"]',
+      )?.disabled,
+    ).toBe(true)
+    const requiredEmptyResetBefore = requiredEmptyHandle.resetKey
     act(() => {
-      emptyRoot.container
-        .querySelector<HTMLButtonElement>('[data-testid="force-clear"]')!
+      requiredEmptyRoot.container
+        .querySelector<HTMLButtonElement>('[data-testid="force-reset"]')!
         .click()
     })
-    expect(emptyHandle.resetKey).toBe(emptyResetBefore + 1)
-    expect(onEmptyValueChange).not.toHaveBeenCalled()
+    expect(requiredEmptyHandle.resetKey).toBe(requiredEmptyResetBefore)
+    expect(onRequiredEmptyChange).not.toHaveBeenCalled()
   })
 
   it("keeps immediate setDraft(next, false) open and closes on setDraft(next, true)", () => {

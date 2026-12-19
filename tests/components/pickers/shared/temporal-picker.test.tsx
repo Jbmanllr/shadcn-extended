@@ -22,7 +22,9 @@ import {
   TimePickerCancel,
   TimePickerClear,
   TimePickerContent,
+  TimePickerField,
   TimePickerFooter,
+  TimePickerPanel,
   TimePickerReset,
   TimePickerSlots,
   TimePickerTrigger,
@@ -281,4 +283,81 @@ it("preserves opening staged policy across mid-session commitMode changes even a
   // Next opening uses immediate mode.
   await page.getByRole("button", { name: "09:00" }).click()
   expect(page.getByRole("button", { name: "Apply" }).query()).toBeNull()
+})
+
+it("enables Clear on empty fields and Reset on at-default fields to discard incomplete typed segments", async () => {
+  const onEmptyChange = vi.fn()
+  const emptyView = await render(
+    <TimePicker
+      locale="en-GB"
+      hourCycle={24}
+      commitMode="staged"
+      onValueChange={onEmptyChange}
+    >
+      <TimePickerPanel>
+        <TimePickerField aria-label="Empty time" />
+        <TimePickerFooter visibility="always">
+          <TimePickerClear />
+          <TimePickerApply />
+        </TimePickerFooter>
+      </TimePickerPanel>
+    </TimePicker>,
+  )
+
+  const clearBtn = page.getByRole("button", { name: "Clear" })
+  const applyBtn = page.getByRole("button", { name: "Apply" })
+  await expect.element(clearBtn).toBeDisabled()
+
+  const emptyHour = page.getByRole("spinbutton", { name: /hour/i })
+  await emptyHour.click()
+  await userEvent.keyboard("09")
+
+  await expect.element(page.getByText("Complete all segments.")).toBeVisible()
+  await expect.element(applyBtn).toBeDisabled()
+  await expect.element(clearBtn).toBeEnabled()
+
+  await clearBtn.click()
+  await expect.element(clearBtn).toBeDisabled()
+  expect(page.getByText("Complete all segments.").query()).toBeNull()
+  expect(onEmptyChange).not.toHaveBeenCalled()
+  await emptyView.unmount()
+
+  const onDefaultChange = vi.fn()
+  await render(
+    <TimePicker
+      locale="en-GB"
+      hourCycle={24}
+      required
+      defaultValue={new Time(9, 30)}
+      commitMode="immediate"
+      onValueChange={onDefaultChange}
+    >
+      <TimePickerPanel>
+        <TimePickerField aria-label="Default time" />
+        <TimePickerFooter visibility="always">
+          <TimePickerClear />
+          <TimePickerReset />
+        </TimePickerFooter>
+      </TimePickerPanel>
+    </TimePicker>,
+  )
+
+  const reqClearBtn = page.getByRole("button", { name: "Clear" })
+  const reqResetBtn = page.getByRole("button", { name: "Reset" })
+  await expect.element(reqClearBtn).toBeDisabled()
+  await expect.element(reqResetBtn).toBeDisabled()
+
+  const defaultHour = page.getByRole("spinbutton", { name: /hour/i })
+  await defaultHour.click()
+  await userEvent.keyboard("{Backspace}")
+
+  await expect.element(page.getByText("Complete all segments.")).toBeVisible()
+  await expect.element(reqClearBtn).toBeDisabled()
+  await expect.element(reqResetBtn).toBeEnabled()
+
+  await reqResetBtn.click()
+  await expect.element(reqResetBtn).toBeDisabled()
+  expect(page.getByText("Complete all segments.").query()).toBeNull()
+  await expect.element(defaultHour).toHaveTextContent("09")
+  expect(onDefaultChange).not.toHaveBeenCalled()
 })

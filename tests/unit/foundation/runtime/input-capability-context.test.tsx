@@ -3,14 +3,18 @@ import { renderToString } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
 import {
-  defaultInputCapabilityContext,
   InputCapabilityContext,
-  ssrInputCapability,
+  type InputCapabilityContextValue,
 } from "@/lib/input-capability-context"
 import { responsiveConfig } from "@/lib/responsive-config"
 
-function ContextProbe() {
+function ContextProbe({
+  onRead,
+}: {
+  readonly onRead?: (value: InputCapabilityContextValue) => void
+}) {
   const value = use(InputCapabilityContext)
+  onRead?.(value)
   return (
     <output data-ssr={value.ssrInputCapability}>
       {value.inputCapability ?? "auto"}
@@ -19,32 +23,56 @@ function ContextProbe() {
 }
 
 describe("input-capability-context", () => {
-  it("exports default ssrInputCapability 'fine' and frozen default context shared with responsiveConfig", () => {
-    expect(ssrInputCapability).toBe("fine")
-    expect(responsiveConfig.ssrInputCapability).toBe(ssrInputCapability)
-    expect(defaultInputCapabilityContext).toEqual({
-      ssrInputCapability: "fine",
-    })
-    expect(Object.isFrozen(defaultInputCapabilityContext)).toBe(true)
+  it("provides a frozen default context matching responsiveConfig.ssrInputCapability", () => {
+    let readDefault: InputCapabilityContextValue | undefined
+    const html = renderToString(
+      <ContextProbe
+        onRead={(value) => {
+          readDefault = value
+        }}
+      />,
+    )
 
-    const html = renderToString(<ContextProbe />)
+    expect(readDefault).toBeDefined()
+    expect(readDefault?.ssrInputCapability).toBe("fine")
+    expect(readDefault?.ssrInputCapability).toBe(
+      responsiveConfig.ssrInputCapability,
+    )
+    expect(readDefault?.inputCapability).toBeUndefined()
+    expect(Object.isFrozen(readDefault)).toBe(true)
     expect(html).toContain('data-ssr="fine"')
     expect(html).toContain(">auto<")
   })
 
   it("propagates subtree overrides via InputCapabilityContext without mutating defaults", () => {
+    let readOverride: InputCapabilityContextValue | undefined
     const html = renderToString(
       <InputCapabilityContext
         value={{ inputCapability: "coarse", ssrInputCapability: "coarse" }}
       >
-        <ContextProbe />
+        <ContextProbe
+          onRead={(value) => {
+            readOverride = value
+          }}
+        />
       </InputCapabilityContext>,
     )
 
+    expect(readOverride).toEqual({
+      inputCapability: "coarse",
+      ssrInputCapability: "coarse",
+    })
     expect(html).toContain('data-ssr="coarse"')
     expect(html).toContain(">coarse<")
-    expect(defaultInputCapabilityContext).toEqual({
-      ssrInputCapability: "fine",
-    })
+
+    let readAfter: InputCapabilityContextValue | undefined
+    renderToString(
+      <ContextProbe
+        onRead={(value) => {
+          readAfter = value
+        }}
+      />,
+    )
+    expect(readAfter).toEqual({ ssrInputCapability: "fine" })
   })
 })

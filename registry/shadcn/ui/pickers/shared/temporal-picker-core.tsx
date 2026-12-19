@@ -67,6 +67,7 @@ interface TemporalCommitPolicy<T> {
   readonly resolvedMode: TemporalCommitMode
   readonly isEqual: (a: T, b: T) => boolean
   readonly isDraftValid: (value: T) => boolean
+  readonly isIncomplete: (value: T) => boolean
 }
 
 interface TemporalCommitSnapshot<T> {
@@ -74,7 +75,6 @@ interface TemporalCommitSnapshot<T> {
   readonly isDirty: boolean
   readonly canCommit: boolean
   readonly canClear: boolean
-  readonly isClearAllowed: boolean
   readonly canReset: boolean
   readonly mode: TemporalCommitMode
 }
@@ -86,19 +86,20 @@ function deriveTemporalCommitSnapshot<T>(
     resolvedMode,
     isEqual,
     isDraftValid,
+    isIncomplete,
   }: TemporalCommitPolicy<T>,
   committed: T,
   draft: DraftBuffer<T>,
 ): TemporalCommitSnapshot<T> {
   const value: T = draft.active ? draft.value : committed
+  const incomplete = isIncomplete(value)
   const isDirty = draft.active && !isEqual(draft.value, committed)
   const isEmpty = isEqual(value, emptyValue)
-  const canCommit = isDraftValid(value)
-  const isEmptyValid = isDraftValid(emptyValue)
+  const canCommit = isDraftValid(value) && !incomplete
+  const isClearAllowed = isDraftValid(emptyValue)
   const isResetValid = isDraftValid(resetValue)
-  const isClearAllowed = isEmptyValid
-  const canClear = isClearAllowed && !isEmpty
-  const canReset = !isEqual(value, resetValue) && isResetValid
+  const canClear = isClearAllowed && (!isEmpty || incomplete)
+  const canReset = isResetValid && (!isEqual(value, resetValue) || incomplete)
   // Latch staged mode for dirty staged drafts; transient invalid immediate
   // drafts carry `staged: false` so they never flash the staged footer.
   const mode: TemporalCommitMode =
@@ -109,7 +110,6 @@ function deriveTemporalCommitSnapshot<T>(
     isDirty,
     canCommit,
     canClear,
-    isClearAllowed,
     canReset,
     mode,
   }
@@ -407,8 +407,7 @@ function useTemporalSession<T>({
     }
 
     if (config.dismissPolicy === "commit") {
-      const complete = !config.isIncomplete(current.value)
-      if (complete && current.isDirty && current.canCommit) {
+      if (current.isDirty && current.canCommit) {
         const seq = ++transitionSeqRef.current
         const vetoResult = config.onCommitValue(current.value)
         if (vetoResult === false) {
@@ -420,7 +419,7 @@ function useTemporalSession<T>({
         if (current.isDirty) {
           config.onCancel?.()
         }
-        if (!complete || !current.canCommit) {
+        if (!current.canCommit) {
           config.onDiscardInputs()
         }
       }
@@ -643,7 +642,7 @@ function useTemporalSession<T>({
   const commit = useCallback((): boolean => {
     clearPendingControlledClose()
     const { config, snapshot: current } = readCurrentSnapshot()
-    if (config.isIncomplete(current.value) || !current.canCommit) {
+    if (!current.canCommit) {
       return false
     }
     if (current.isDirty) {
@@ -668,14 +667,7 @@ function useTemporalSession<T>({
 
   const clear = useCallback(() => {
     const { config, snapshot: current } = readCurrentSnapshot()
-    if (!current.isClearAllowed) {
-      return
-    }
     if (!current.canClear) {
-      if (config.isIncomplete(current.value)) {
-        clearPendingControlledClose()
-        config.onDiscardInputs()
-      }
       return
     }
     clearPendingControlledClose()
@@ -684,14 +676,11 @@ function useTemporalSession<T>({
   }, [applyValueTransition, clearPendingControlledClose, readCurrentSnapshot])
 
   const reset = useCallback(() => {
-    clearPendingControlledClose()
     const { config, snapshot: current } = readCurrentSnapshot()
     if (!current.canReset) {
-      if (config.isIncomplete(current.value)) {
-        config.onDiscardInputs()
-      }
       return
     }
+    clearPendingControlledClose()
     config.onDiscardInputs()
     applyValueTransition(config.resetValue, false)
   }, [applyValueTransition, clearPendingControlledClose, readCurrentSnapshot])
@@ -1331,13 +1320,7 @@ export function useTemporalPickerController<T, D>({
     [ariaInvalid, disabled, readOnly, reportId, required],
   )
 
-  const {
-    mode,
-    canCommit: snapshotCanCommit,
-    canClear,
-    canReset,
-  } = session.snapshot
-  const canCommit = snapshotCanCommit && !incomplete
+  const { mode, canCommit, canClear, canReset } = session.snapshot
   const flags = useMemo<TemporalCommitFlags>(
     () => ({
       mode,
