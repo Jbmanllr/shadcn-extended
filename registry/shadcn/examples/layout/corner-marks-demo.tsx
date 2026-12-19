@@ -5,17 +5,16 @@ import {
   type CornerMarksFinish,
 } from "@/components/ui/shadcn-extended/corner-marks"
 
-const FINISH_SAMPLES: ReadonlyArray<{
-  readonly finish: CornerMarksFinish
-  readonly label: string
-  readonly note: string
-}> = [
-  { finish: "crosshair", label: "Crosshair", note: "Default centered plus" },
-  { finish: "dots", label: "Dots", note: "6px filled circles" },
-  { finish: "brackets", label: "Brackets", note: "Inward L corners" },
-  { finish: "extend", label: "Extend", note: "Two outward arms" },
-  { finish: "crop", label: "Crop", note: "Outward arms with 4px gap" },
-]
+const FINISH_SAMPLE_META: Record<
+  CornerMarksFinish,
+  { readonly label: string; readonly note: string }
+> = {
+  crosshair: { label: "Crosshair", note: "Default centered plus" },
+  dots: { label: "Dots", note: "6px filled circles" },
+  brackets: { label: "Brackets", note: "Inward L corners" },
+  extend: { label: "Extend", note: "Two outward arms" },
+  crop: { label: "Crop", note: "Outward arms with 4px gap" },
+}
 
 export function CornerMarksDemo() {
   return (
@@ -50,18 +49,21 @@ export function CornerMarksDemo() {
           All five finishes ({CORNER_MARKS_FINISHES.length})
         </h4>
         <div className="grid grid-cols-2 gap-5 sm:grid-cols-3">
-          {FINISH_SAMPLES.map((sample) => (
-            <div
-              key={sample.finish}
-              className="relative border border-border bg-card px-3 py-2.5"
-            >
-              <p className="text-xs font-medium text-foreground">
-                {sample.label}
-              </p>
-              <p className="text-xs text-muted-foreground">{sample.note}</p>
-              <CornerMarks finish={sample.finish} />
-            </div>
-          ))}
+          {CORNER_MARKS_FINISHES.map((finish) => {
+            const sample = FINISH_SAMPLE_META[finish]
+            return (
+              <div
+                key={finish}
+                className="relative border border-border bg-card px-3 py-2.5"
+              >
+                <p className="text-xs font-medium text-foreground">
+                  {sample.label}
+                </p>
+                <p className="text-xs text-muted-foreground">{sample.note}</p>
+                <CornerMarks finish={finish} />
+              </div>
+            )
+          })}
         </div>
       </div>
 

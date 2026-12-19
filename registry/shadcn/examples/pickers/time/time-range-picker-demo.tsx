@@ -17,6 +17,12 @@ import {
   TimeRangePickerWheel,
 } from "@/components/ui/shadcn-extended/time-range-picker"
 
+const OFFICE_START_TIMES: readonly Time[] = [
+  new Time(9),
+  new Time(10),
+  new Time(11),
+]
+
 export function TimeRangePickerDemo() {
   const [submitted, setSubmitted] = useState("")
   return (
@@ -118,10 +124,7 @@ export function TimeRangePickerDemo() {
           </TimeRangePickerHeader>
           <Field>
             <FieldTitle>Start</FieldTitle>
-            <TimeRangePickerSlots
-              bound="start"
-              items={[new Time(9), new Time(10), new Time(11)]}
-            />
+            <TimeRangePickerSlots bound="start" items={OFFICE_START_TIMES} />
           </Field>
           <Field>
             <FieldTitle>End</FieldTitle>

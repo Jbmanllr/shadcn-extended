@@ -48,6 +48,7 @@ import {
 } from "@/components/ui/input-group"
 import { Label } from "@/components/ui/label"
 import {
+  getActiveElement,
   isEditableEventTarget,
   isImeComposingEvent,
   isNodeInside,
@@ -224,7 +225,6 @@ export function FacetedFilterList({
   const listAriaProps = resolveFacetContentAriaProps({
     ariaLabel: ariaLabelProp,
     ariaLabelledBy: ariaLabelledByProp,
-    hasTitle: false,
     title: state.title,
   })
 
@@ -1071,7 +1071,8 @@ function FacetedFilterFooterActionButton({
     if (event.defaultPrevented || resolvedDisabled) {
       return
     }
-    const wasFocused = document.activeElement === event.currentTarget
+    const wasFocused =
+      getActiveElement(event.currentTarget) === event.currentTarget
     onAction()
     if (wasFocused) {
       navigator.focusFallbackTarget()
@@ -1105,15 +1106,15 @@ export interface FacetedFilterClearProps extends Omit<
   readonly className?: string | undefined
 }
 
-/**
- * Empties selection without closing the overlay. Moves focus synchronously to
- * `inputRef ?? listRef` when activating disables the focused button.
- */
 const selectCanClear = (snapshot: { readonly canClear: boolean }) =>
   snapshot.canClear
 const selectCanReset = (snapshot: { readonly canReset: boolean }) =>
   snapshot.canReset
 
+/**
+ * Empties selection without closing the overlay. Moves focus synchronously to
+ * `inputRef ?? listRef` when activating disables the focused button.
+ */
 export function FacetedFilterClear({
   children = "Clear",
   ...props

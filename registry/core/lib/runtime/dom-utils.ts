@@ -360,3 +360,20 @@ export function escapeAttributeValue(value: string): string {
   }
   return value.replaceAll("\\", "\\\\").replaceAll('"', '\\"')
 }
+
+export function getActiveElement(
+  node: Node | null | undefined,
+): Element | null {
+  if (node == null) {
+    return typeof document !== "undefined" ? document.activeElement : null
+  }
+  const root =
+    typeof node.getRootNode === "function" ? node.getRootNode() : null
+  if (typeof ShadowRoot !== "undefined" && root instanceof ShadowRoot) {
+    return root.activeElement
+  }
+  return (
+    node.ownerDocument?.activeElement ??
+    (typeof document !== "undefined" ? document.activeElement : null)
+  )
+}

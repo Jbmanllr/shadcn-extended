@@ -1,6 +1,8 @@
 import type { RefObject } from "react"
 
 import type { FacetedFilterVirtualScrollAlign } from "@/components/ui/shadcn-extended/faceted-filter-model"
+import { createListenerSet } from "@/components/ui/shadcn-extended/faceted-filter-selection"
+import { getActiveElement } from "@/lib/dom-utils"
 import type { FacetHighlightDetails, FacetOption } from "@/lib/facet-items"
 import { NOOP } from "@/lib/runtime-primitives"
 
@@ -117,11 +119,7 @@ function attachInlineScrollIntoViewGuard(
       return
     }
     const panel = node.closest('[data-slot="faceted-filter-inline"]')
-    const root = node.getRootNode()
-    const activeEl =
-      typeof ShadowRoot !== "undefined" && root instanceof ShadowRoot
-        ? root.activeElement
-        : node.ownerDocument.activeElement
+    const activeEl = getActiveElement(node)
     if (panel !== null && activeEl !== null && panel.contains(activeEl)) {
       originalScrollIntoView.call(node, arg)
     }
@@ -292,11 +290,11 @@ export function createFacetedFilterNavigator({
   const scrollContainerRef: { current: HTMLDivElement | null } = {
     current: null,
   }
-  const scrollContainerListeners = new Set<() => void>()
-  const highlightListeners = new Set<FacetedFilterHighlightListener>()
-  const virtualWindowListeners = new Set<
-    (snapshot: FacetedFilterVirtualWindowSnapshot) => void
-  >()
+  const scrollContainerListeners = createListenerSet()
+  const highlightListeners =
+    createListenerSet<Parameters<FacetedFilterHighlightListener>>()
+  const virtualWindowListeners =
+    createListenerSet<[FacetedFilterVirtualWindowSnapshot]>()
 
   let activeIndex = -1
   let programmaticHighlight: {
@@ -496,16 +494,9 @@ export function createFacetedFilterNavigator({
         return
       }
       scrollContainerRef.current = element
-      for (const listener of scrollContainerListeners) {
-        listener()
-      }
+      scrollContainerListeners.notify()
     },
-    subscribeScrollContainer(listener) {
-      scrollContainerListeners.add(listener)
-      return () => {
-        scrollContainerListeners.delete(listener)
-      }
-    },
+    subscribeScrollContainer: scrollContainerListeners.subscribe,
     getScrollElement,
     resetScrollTop() {
       const scrollEl = scrollContainerRef.current
@@ -560,9 +551,7 @@ export function createFacetedFilterNavigator({
           ? { suppressAutoScroll: override.suppressAutoScroll }
           : undefined
       onItemHighlighted?.(value, effectiveDetails)
-      for (const listener of highlightListeners) {
-        listener(value, effectiveDetails, listenerMeta)
-      }
+      highlightListeners.notify(value, effectiveDetails, listenerMeta)
 
       const activeAdapter = virtualAdapter
       if (
@@ -586,12 +575,7 @@ export function createFacetedFilterNavigator({
         })
       }
     },
-    subscribeHighlight(listener) {
-      highlightListeners.add(listener)
-      return () => {
-        highlightListeners.delete(listener)
-      }
-    },
+    subscribeHighlight: highlightListeners.subscribe,
     jumpToLeafIndex,
     handleKeyDown(event, source) {
       const adapter = virtualAdapter
@@ -761,16 +745,9 @@ export function createFacetedFilterNavigator({
         leafCount,
       }
       lastVirtualWindow = snapshot
-      for (const listener of virtualWindowListeners) {
-        listener(snapshot)
-      }
+      virtualWindowListeners.notify(snapshot)
     },
-    subscribeVirtualWindow(listener) {
-      virtualWindowListeners.add(listener)
-      return () => {
-        virtualWindowListeners.delete(listener)
-      }
-    },
+    subscribeVirtualWindow: virtualWindowListeners.subscribe,
     getLastVirtualWindow() {
       return lastVirtualWindow
     },

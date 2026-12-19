@@ -37,6 +37,7 @@ import {
 } from "@/components/ui/shadcn-extended/temporal-picker"
 import {
   isTimeAllowed,
+  resolveTimeFormatOptions,
   TimeViewField,
   TimeViewList,
   TimeViewProvider,
@@ -276,10 +277,7 @@ export function DateTimePicker({
         month: "short",
         year: "numeric",
         hour: "numeric",
-        minute: granularity === "hour" ? undefined : "2-digit",
-        second: granularity === "second" ? "2-digit" : undefined,
-        hourCycle:
-          hourCycle === 24 ? "h23" : hourCycle === 12 ? "h12" : undefined,
+        ...resolveTimeFormatOptions({ granularity, hourCycle }),
         timeZoneName: "shortOffset",
       }),
     [granularity, hourCycle, resolvedLocale, timeZone],
@@ -394,7 +392,10 @@ export function DateTimePickerTimeWheel(props: DateTimePickerTimeWheelProps) {
 export function DateTimePickerOccurrence() {
   const { rules, draft, setDraft, disabled, readOnly } = useDateTime()
   const { locale } = useLocale()
-  const { occurrences } = resolveDraft(draft, rules)
+  const { occurrences } = useMemo(
+    () => resolveDraft(draft, rules),
+    [draft, rules],
+  )
   const hasOccurrences = Boolean(occurrences)
   const formatter = useMemo(
     () =>

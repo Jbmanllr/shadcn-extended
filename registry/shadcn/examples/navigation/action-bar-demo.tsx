@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useId, useState } from "react"
 import {
   ArchiveIcon,
   CopyIcon,
@@ -59,6 +59,7 @@ const DEMO_ITEMS: readonly DemoItem[] = [
 ]
 
 export function ActionBarDemo() {
+  const idPrefix = useId()
   const [selectedIds, setSelectedIds] = useState<readonly string[]>([])
   const [lastAction, setLastAction] = useState("None")
 
@@ -204,7 +205,7 @@ export function ActionBarDemo() {
       >
         {DEMO_ITEMS.map((item) => {
           const checked = selectedIds.includes(item.id)
-          const checkboxId = `action-bar-demo-${item.id}`
+          const checkboxId = `${idPrefix}-${item.id}`
           return (
             <li
               key={item.id}

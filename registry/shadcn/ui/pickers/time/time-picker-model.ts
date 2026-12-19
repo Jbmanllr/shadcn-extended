@@ -191,6 +191,20 @@ export function timeOptions({
   )
 }
 
+export function resolveTimeFormatOptions({
+  granularity,
+  hourCycle,
+}: Pick<TimeRules, "granularity" | "hourCycle">): Pick<
+  Intl.DateTimeFormatOptions,
+  "minute" | "second" | "hourCycle"
+> {
+  return {
+    minute: granularity === "hour" ? undefined : "2-digit",
+    second: granularity === "second" ? "2-digit" : undefined,
+    hourCycle: hourCycle === 24 ? "h23" : hourCycle === 12 ? "h12" : undefined,
+  }
+}
+
 export function timeFormatter(
   { granularity, hourCycle }: TimeRules,
   locale: string,
@@ -198,9 +212,7 @@ export function timeFormatter(
   const formatter = new DateFormatter(locale, {
     timeZone: "UTC",
     hour: hourCycle === 24 ? "2-digit" : "numeric",
-    minute: granularity === "hour" ? undefined : "2-digit",
-    second: granularity === "second" ? "2-digit" : undefined,
-    hourCycle: hourCycle === 24 ? "h23" : hourCycle === 12 ? "h12" : undefined,
+    ...resolveTimeFormatOptions({ granularity, hourCycle }),
   })
   return (time: Time) =>
     formatter.format(toCalendarDateTime(referenceDate, time).toDate("UTC"))
@@ -381,17 +393,22 @@ function getProgressionSlices(
   return slices
 }
 
-function findFirstInHourStepInterval(
+function forEachAllowedHourInInterval(
   interval: TimeInterval,
   compiled: CompiledTimeConstraint,
-): Time | null {
+  visit: (candidate: Time, ms: number) => boolean | void,
+): void {
   const firstHour = Math.ceil(interval.startMs / HOUR_MS)
   const lastHour = Math.floor(interval.endMs / HOUR_MS)
   for (let hour = firstHour; hour <= lastHour; hour += 1) {
     const candidate = new Time(hour, 0, 0)
-    if (isTimeAllowed(candidate, compiled.rules)) return candidate
+    if (
+      isTimeAllowed(candidate, compiled.rules) &&
+      visit(candidate, hour * HOUR_MS) === false
+    ) {
+      return
+    }
   }
-  return null
 }
 
 function findFirstAllowedInRange(
@@ -406,7 +423,11 @@ function findFirstAllowedInRange(
   )
   for (const interval of intervals) {
     if (compiled.granularity === "hour" && compiled.stepMs !== null) {
-      const hit = findFirstInHourStepInterval(interval, compiled)
+      let hit: Time | null = null
+      forEachAllowedHourInInterval(interval, compiled, (candidate) => {
+        hit = candidate
+        return false
+      })
       if (hit) return hit
       continue
     }
@@ -511,16 +532,12 @@ function findNearestAllowedInRange(
   let best: NearestMatch = { time: null, distance: Number.POSITIVE_INFINITY }
   for (const interval of intervals) {
     if (compiled.granularity === "hour" && compiled.stepMs !== null) {
-      const firstHour = Math.ceil(interval.startMs / HOUR_MS)
-      const lastHour = Math.floor(interval.endMs / HOUR_MS)
-      for (let hour = firstHour; hour <= lastHour; hour += 1) {
-        const candidate = new Time(hour, 0, 0)
-        if (!isTimeAllowed(candidate, compiled.rules)) continue
-        const distance = Math.abs(hour * HOUR_MS - targetMs)
+      forEachAllowedHourInInterval(interval, compiled, (candidate, ms) => {
+        const distance = Math.abs(ms - targetMs)
         if (distance < best.distance) {
           best = { time: candidate, distance }
         }
-      }
+      })
       continue
     }
     for (const slice of getProgressionSlices(interval, compiled)) {
@@ -816,4 +833,151 @@ export function buildTimeWheelModel({
   }
 
   return { columns, fallbackTime, resolvePick }
+}
+
+export interface TimeRange {
+  start: Time
+  end: Time
+}
+
+export interface TimeRangeDraft {
+  start: Time | null
+  end: Time | null
+}
+
+export interface TimeRangeRules extends TimeRules {
+  minDurationSeconds?: number
+  maxDurationSeconds?: number
+  allowOvernight?: boolean
+}
+
+export interface TimeRangePolicy {
+  readonly getEndAllowedIntervals: (start: Time) => readonly TimeInterval[]
+  readonly resolve: (draft: TimeRangeDraft) => {
+    readonly value: TimeRange | null
+    readonly error?: string
+  }
+}
+
+const MAX_DURATION_SECONDS = MAX_TIME_MS / 1000
+
+function resolveMinDurationMs(minDurationSeconds: number): number {
+  if (Number.isNaN(minDurationSeconds) || minDurationSeconds <= 0) return 0
+  if (minDurationSeconds > MAX_DURATION_SECONDS) return DAY_MS
+  let ms = Math.min(DAY_MS, Math.max(0, Math.ceil(minDurationSeconds * 1000)))
+  while (ms > 0 && (ms - 1) / 1000 >= minDurationSeconds) ms -= 1
+  while (ms < DAY_MS && ms / 1000 < minDurationSeconds) ms += 1
+  return ms
+}
+
+function resolveMaxDurationMs(maxDurationSeconds: number | undefined): number {
+  if (maxDurationSeconds == null || Number.isNaN(maxDurationSeconds)) {
+    return MAX_TIME_MS
+  }
+  if (maxDurationSeconds < 0) return -1
+  if (maxDurationSeconds >= MAX_DURATION_SECONDS) return MAX_TIME_MS
+  let ms = Math.min(
+    MAX_TIME_MS,
+    Math.max(-1, Math.floor(maxDurationSeconds * 1000)),
+  )
+  while (ms < MAX_TIME_MS && (ms + 1) / 1000 <= maxDurationSeconds) ms += 1
+  while (ms >= 0 && ms / 1000 > maxDurationSeconds) ms -= 1
+  return ms
+}
+
+function normalizeWrappedSpan(
+  rawStart: number,
+  rawEnd: number,
+): readonly TimeInterval[] {
+  if (rawEnd < DAY_MS) {
+    return [{ startMs: rawStart, endMs: rawEnd }]
+  }
+  if (rawStart >= DAY_MS) {
+    return [{ startMs: rawStart - DAY_MS, endMs: rawEnd - DAY_MS }]
+  }
+  return normalizeTimeIntervals([
+    { startMs: 0, endMs: rawEnd - DAY_MS },
+    { startMs: rawStart, endMs: MAX_TIME_MS },
+  ])
+}
+
+/**
+ * Single owner for Time Range ordering, Overnight Window semantics, exact
+ * millisecond duration bounds, eligible end intervals, and commit validation.
+ */
+export function createTimeRangePolicy(rules: TimeRangeRules): TimeRangePolicy {
+  const {
+    minValue,
+    maxValue,
+    allowOvernight = false,
+    minDurationSeconds = 1,
+    maxDurationSeconds,
+  } = rules
+  const minDurMs = resolveMinDurationMs(minDurationSeconds)
+  const maxDurMs = resolveMaxDurationMs(maxDurationSeconds)
+  const overnightWindow =
+    minValue != null && maxValue != null && maxValue.compare(minValue) < 0
+      ? {
+          minValue,
+          minMs: timeToMs(minValue),
+          spanMs: elapsedTime(minValue, maxValue),
+        }
+      : null
+
+  const isReversed = (start: Time, end: Time): boolean => {
+    if (overnightWindow) {
+      return (
+        elapsedTime(overnightWindow.minValue, end) <
+        elapsedTime(overnightWindow.minValue, start)
+      )
+    }
+    return !allowOvernight && end.compare(start) < 0
+  }
+
+  const getEndAllowedIntervals = (start: Time): readonly TimeInterval[] => {
+    if (minDurMs > maxDurMs) return []
+    if (overnightWindow) {
+      const startOffset = elapsedTime(overnightWindow.minValue, start)
+      const lo = startOffset + minDurMs
+      const hi = Math.min(overnightWindow.spanMs, startOffset + maxDurMs)
+      if (lo > hi) return []
+      return normalizeWrappedSpan(
+        overnightWindow.minMs + lo,
+        overnightWindow.minMs + hi,
+      )
+    }
+    const startMs = timeToMs(start)
+    if (!allowOvernight) {
+      const lo = startMs + minDurMs
+      const hi = Math.min(MAX_TIME_MS, startMs + maxDurMs)
+      return lo <= hi ? [{ startMs: lo, endMs: hi }] : []
+    }
+    return normalizeWrappedSpan(startMs + minDurMs, startMs + maxDurMs)
+  }
+
+  const resolve = ({ start, end }: TimeRangeDraft) => {
+    if (!start && !end) return { value: null }
+    if (!start || !end) {
+      return {
+        value: null,
+        error: start ? "Choose an end time." : "Choose a start time.",
+      }
+    }
+    if (!isTimeAllowed(start, rules) || !isTimeAllowed(end, rules)) {
+      return { value: null, error: "Choose available start and end times." }
+    }
+    if (isReversed(start, end)) {
+      return { value: null, error: "Choose an end time after the start." }
+    }
+    const durationMs = elapsedTime(start, end)
+    if (durationMs < minDurMs) {
+      return { value: null, error: "Choose a longer time range." }
+    }
+    if (durationMs > maxDurMs) {
+      return { value: null, error: "Choose a shorter time range." }
+    }
+    return { value: { start, end } }
+  }
+
+  return { getEndAllowedIntervals, resolve }
 }

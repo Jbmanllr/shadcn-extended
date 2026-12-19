@@ -7,6 +7,7 @@ import {
   useEffectEvent,
   useMemo,
   useRef,
+  useState,
   type ComponentProps,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
@@ -26,7 +27,7 @@ import {
 } from "@/components/ui/shadcn-extended/faceted-filter-core"
 import { Spinner } from "@/components/ui/spinner"
 import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
-import { isDevEnvironment } from "@/lib/runtime-primitives"
+import { warnDevOnce } from "@/lib/runtime-primitives"
 
 const RETRY_ICON = <RotateCcwIcon aria-hidden="true" data-icon="inline-start" />
 const LOADING_MORE_ICON = (
@@ -173,21 +174,6 @@ function observeLoadMoreSentinel({
   }
 }
 
-function canRunInfiniteMode(
-  effectiveMode: FacetedFilterLoadMoreMode,
-  hasMore: boolean,
-  hasLoadMoreError: boolean,
-  disabled: boolean,
-): boolean {
-  return (
-    effectiveMode === "infinite" && hasMore && !hasLoadMoreError && !disabled
-  )
-}
-
-function isInfiniteBusy(isLoading: boolean, isLoadingMore: boolean): boolean {
-  return isLoading || isLoadingMore
-}
-
 function useFacetedFilterInfiniteAutoLoad({
   effectiveMode,
   virtualized,
@@ -224,12 +210,8 @@ function useFacetedFilterInfiniteAutoLoad({
   readonly triggerAutoLoad: (loadedCount: number) => void
 }) {
   const isSentinelIntersectingRef = useRef(false)
-  const infiniteActive = canRunInfiniteMode(
-    effectiveMode,
-    hasMore,
-    hasLoadMoreError,
-    disabled,
-  )
+  const infiniteActive =
+    effectiveMode === "infinite" && hasMore && !hasLoadMoreError && !disabled
   const domSentinelActive =
     infiniteActive && !virtualized && typeof IntersectionObserver === "function"
 
@@ -255,7 +237,7 @@ function useFacetedFilterInfiniteAutoLoad({
   ])
 
   const shouldRecheckSentinel =
-    infiniteActive && !virtualized && !isInfiniteBusy(isLoading, isLoadingMore)
+    infiniteActive && !virtualized && !(isLoading || isLoadingMore)
   useEffect(() => {
     if (!shouldRecheckSentinel || !isSentinelIntersectingRef.current) {
       return
@@ -625,12 +607,6 @@ function FacetedFilterLoadMoreButtonView({
   )
 }
 
-function resolveLoadMoreThreshold(threshold: number): number {
-  return Number.isFinite(threshold) && threshold > 0
-    ? Math.floor(threshold)
-    : DEFAULT_LOAD_MORE_THRESHOLD
-}
-
 function useLoadMoreErrorAnnouncement({
   hasLoadMoreError,
   loadMoreError,
@@ -682,26 +658,25 @@ export function FacetedFilterLoadMore({
   const isInsideViewport = use(FacetedFilterViewportContext)
   const filteredLeafCount = useFacetedFilterFilteredCount()
   const currentLeafCount = filteredLeafCount ?? queryState.displayedLeafCount
-  const resolvedThreshold = resolveLoadMoreThreshold(threshold)
+  const resolvedThreshold =
+    Number.isFinite(threshold) && threshold > 0
+      ? Math.floor(threshold)
+      : DEFAULT_LOAD_MORE_THRESHOLD
   const isMissingViewport = mode === "infinite" && !isInsideViewport
   const effectiveMode: FacetedFilterLoadMoreMode = isMissingViewport
     ? "load-more"
     : mode
 
-  const warnedMissingViewportRef = useRef(false)
+  const [warnedKeys] = useState(() => new Set<string>())
   useEffect(() => {
-    if (
-      !isMissingViewport ||
-      warnedMissingViewportRef.current ||
-      !isDevEnvironment()
-    ) {
-      return
+    if (isMissingViewport) {
+      warnDevOnce(
+        warnedKeys,
+        "missing-viewport",
+        '[shadcn-extended] FacetedFilterLoadMore: mode="infinite" requires wrapping <FacetedFilterList> and <FacetedFilterLoadMore> inside <FacetedFilterViewport>. Falling back to button mode.',
+      )
     }
-    warnedMissingViewportRef.current = true
-    console.warn(
-      '[shadcn-extended] FacetedFilterLoadMore: mode="infinite" requires wrapping <FacetedFilterList> and <FacetedFilterLoadMore> inside <FacetedFilterViewport>. Falling back to button mode.',
-    )
-  }, [isMissingViewport])
+  }, [isMissingViewport, warnedKeys])
 
   const sentinelRef = useRef<HTMLDivElement | null>(null)
   const retryButtonRef = useRef<HTMLButtonElement | null>(null)

@@ -295,18 +295,18 @@ function resolveFacetSelectionTransition(
   return { kind: "commit", values: dedupedNext, shouldClose: false }
 }
 
-export function createListenerSet() {
-  const listeners = new Set<() => void>()
+export function createListenerSet<TArgs extends readonly unknown[] = []>() {
+  const listeners = new Set<(...args: TArgs) => void>()
   return {
-    subscribe(listener: () => void): () => void {
+    subscribe(listener: (...args: TArgs) => void): () => void {
       listeners.add(listener)
       return () => {
         listeners.delete(listener)
       }
     },
-    notify(): void {
+    notify(...args: TArgs): void {
       for (const listener of listeners) {
-        listener()
+        listener(...args)
       }
     },
   }

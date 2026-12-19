@@ -72,7 +72,6 @@ interface TemporalCommitPolicy<T> {
 interface TemporalCommitSnapshot<T> {
   readonly value: T
   readonly isDirty: boolean
-  readonly isEmpty: boolean
   readonly canCommit: boolean
   readonly canClear: boolean
   readonly isClearAllowed: boolean
@@ -108,7 +107,6 @@ function deriveTemporalCommitSnapshot<T>(
   return {
     value,
     isDirty,
-    isEmpty,
     canCommit,
     canClear,
     isClearAllowed,
@@ -138,7 +136,6 @@ export interface TemporalCommitFlags {
   readonly canClear: boolean
   readonly canReset: boolean
   readonly locked: boolean
-  readonly applyDisabled: boolean
 }
 
 type TemporalOverlayOpenDetails = PopoverPrimitive.Root.ChangeEventDetails
@@ -914,10 +911,7 @@ function sameDraftFieldValue(a: unknown, b: unknown): boolean {
   return aKeys.every(
     (key) =>
       Object.hasOwn(b, key) &&
-      sameDraftFieldValue(
-        (a as Record<string, unknown>)[key],
-        (b as Record<string, unknown>)[key],
-      ),
+      sameDraftFieldValue(Reflect.get(a, key), Reflect.get(b, key)),
   )
 }
 
@@ -1049,6 +1043,19 @@ function useTemporalPickerValidation({
   const [reported, setReported] = useState(false)
   const messageId = useId()
   const messageRef = useRef<HTMLParagraphElement>(null)
+  const reportFocusFrameRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (
+        reportFocusFrameRef.current !== null &&
+        typeof cancelAnimationFrame === "function"
+      ) {
+        cancelAnimationFrame(reportFocusFrameRef.current)
+        reportFocusFrameRef.current = null
+      }
+    }
+  }, [])
 
   const report = resolveTemporalReport({
     reported,
@@ -1080,8 +1087,18 @@ function useTemporalPickerValidation({
       const proxy = event.currentTarget
       // A responsive host can be absent while the form remains mounted. Wait for
       // the alert to render and only move focus if it is still on the proxy.
-      if (proxy.matches(":focus")) {
-        requestAnimationFrame(() => {
+      if (
+        proxy.matches(":focus") &&
+        typeof requestAnimationFrame === "function"
+      ) {
+        if (
+          reportFocusFrameRef.current !== null &&
+          typeof cancelAnimationFrame === "function"
+        ) {
+          cancelAnimationFrame(reportFocusFrameRef.current)
+        }
+        reportFocusFrameRef.current = requestAnimationFrame(() => {
+          reportFocusFrameRef.current = null
           if (proxy.matches(":focus")) messageRef.current?.focus()
         })
       }
@@ -1317,7 +1334,13 @@ export function useTemporalPickerController<T, D>({
     [ariaInvalid, disabled, readOnly, reportId, required],
   )
 
-  const { mode, canCommit, canClear, canReset } = session.snapshot
+  const {
+    mode,
+    canCommit: snapshotCanCommit,
+    canClear,
+    canReset,
+  } = session.snapshot
+  const canCommit = snapshotCanCommit && !incomplete
   const flags = useMemo<TemporalCommitFlags>(
     () => ({
       mode,
@@ -1325,9 +1348,8 @@ export function useTemporalPickerController<T, D>({
       canClear,
       canReset,
       locked,
-      applyDisabled: incomplete,
     }),
-    [canClear, canCommit, canReset, incomplete, locked, mode],
+    [canClear, canCommit, canReset, locked, mode],
   )
 
   const contextError = error ?? report

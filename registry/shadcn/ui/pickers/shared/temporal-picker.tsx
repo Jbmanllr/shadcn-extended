@@ -52,7 +52,11 @@ import {
   IncompleteFieldContext,
   normalizeTemporalSpaces,
 } from "@/components/ui/shadcn-extended/temporal-segments"
-import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
+import {
+  useIsomorphicLayoutEffect,
+  useMergedRefs,
+  useRequiredContext,
+} from "@/lib/react-utils"
 import { useSyncedRenderElementId } from "@/lib/render-element-id"
 import { NOOP, subscribeNoop } from "@/lib/runtime-primitives"
 
@@ -74,9 +78,11 @@ const TemporalContext = createContext<TemporalPickerState<
 > | null>(null)
 
 function useTemporalHost(): TemporalHostState {
-  const host = use(TemporalHostContext)
-  if (!host) throw new Error("Picker parts require their picker root.")
-  return host
+  return useRequiredContext(
+    TemporalHostContext,
+    "Picker parts",
+    "their picker root",
+  )
 }
 
 function useTemporalSlot(): string {
@@ -88,33 +94,35 @@ function useTemporalChrome(): TemporalChromeState | null {
 }
 
 function useTemporalCommitMode(): TemporalCommitMode {
-  const mode = use(TemporalCommitModeContext)
-  if (mode === null) {
-    throw new Error("Picker parts require their picker root.")
-  }
-  return mode
+  return useRequiredContext(
+    TemporalCommitModeContext,
+    "Picker parts",
+    "their picker root",
+  )
 }
 
 function useTemporalCommitFlags(): TemporalCommitFlags {
-  const flags = use(TemporalCommitFlagsContext)
-  if (flags === null) {
-    throw new Error("Picker parts require their picker root.")
-  }
-  return flags
+  return useRequiredContext(
+    TemporalCommitFlagsContext,
+    "Picker parts",
+    "their picker root",
+  )
 }
 
 function useTemporalCommitActions(): TemporalFooterActions {
-  const actions = use(TemporalCommitActionsContext)
-  if (actions === null) {
-    throw new Error("Picker parts require their picker root.")
-  }
-  return actions
+  return useRequiredContext(
+    TemporalCommitActionsContext,
+    "Picker parts",
+    "their picker root",
+  )
 }
 
 export function useTemporalPicker<T, D>(): TemporalPickerState<T, D> {
-  const state = use(TemporalContext)
-  if (!state) throw new Error("Picker parts require their picker root.")
-  return state as TemporalPickerState<T, D>
+  return useRequiredContext(
+    TemporalContext,
+    "Picker parts",
+    "their picker root",
+  ) as TemporalPickerState<T, D>
 }
 
 function usePickerTriggerId(explicitId?: string) {
@@ -450,15 +458,11 @@ const PICKER_CONTENT_BASE_CLASS =
 const PICKER_PANEL_BASE_CLASS = cn(
   // A Panel may be portalled by its caller. The rendered host owns the
   // frame, while the picker's own surface still describes its Popover.
-  "flex min-w-0 rounded-(--picker-frame,var(--radius-lg)) border-(length:--picker-frame,1px) border-border bg-(color:--picker-background,var(--popover)) text-popover-foreground [:where(&)]:[flex-flow:var(--picker-flow,column)]",
+  "flex min-w-0 flex-col rounded-(--picker-frame,var(--radius-lg)) border-(length:--picker-frame,1px) border-border bg-(color:--picker-background,var(--popover)) text-popover-foreground",
   "in-[:is([data-slot=drawer-content],[data-slot=sheet-content],[data-slot=dialog-content],[data-slot=popover-content])]:[--picker-frame:0px]",
   "in-[:is([data-slot=drawer-content],[data-slot=sheet-content],[data-slot=dialog-content],[data-slot=popover-content])]:[--picker-background:transparent]",
-  "in-[:is([data-slot=dialog-content],[data-slot=popover-content])]:[--picker-columns:3]",
-  // Inline-size containment would collapse intrinsic-width Popovers.
-  "in-[:is([data-slot=drawer-content],[data-slot=sheet-content])]:@container/picker",
   "in-[:is([data-slot=drawer-content],[data-slot=sheet-content])]:[--picker-target:2.75rem]",
   "in-[:is([data-slot=drawer-content],[data-slot=sheet-content])]:[--picker-inset:0px]",
-  "in-[:is([data-slot=drawer-content],[data-slot=sheet-content])]:[--picker-gap:--spacing(2)]",
   "[:where(:is([data-slot=drawer-content],[data-slot=sheet-content])_&)]:w-full",
 )
 const SELECTION_COMMIT_ACTION_BUTTON_CLASS =
@@ -551,13 +555,11 @@ function wrapPopupRenderWithStateClassName<TState>(
 }
 
 interface TemporalPickerTriggerProps extends PopoverPrimitive.Trigger.Props {
-  readonly skipFocusRegistration?: boolean | undefined
   readonly required?: boolean | undefined
 }
 
 export function TemporalPickerTrigger({
   id,
-  skipFocusRegistration = false,
   render,
   nativeButton,
   disabled: disabledProp,
@@ -574,9 +576,8 @@ export function TemporalPickerTrigger({
   const resolvedId = usePickerTriggerId(id)
 
   const registerTriggerRef = useCallback(
-    (node: HTMLElement | null) =>
-      skipFocusRegistration ? NOOP : registerFocusTarget("trigger", node),
-    [registerFocusTarget, skipFocusRegistration],
+    (node: HTMLElement | null) => registerFocusTarget("trigger", node),
+    [registerFocusTarget],
   )
   const mergedRef = useMergedRefs(registerTriggerRef, ref)
 
@@ -622,24 +623,13 @@ interface TemporalPickerValueProps<
   TValue,
   TFormatted = NonNullable<TValue>,
 > extends Omit<ComponentProps<"span">, "children"> {
-  readonly dataSlot?: string | undefined
   readonly placeholder?: ReactNode | undefined
-  readonly hasValue?:
-    ((value: TValue) => value is TFormatted & TValue) | undefined
   readonly format?: ((value: TFormatted) => ReactNode) | undefined
   readonly children?: ReactNode | ((value: TValue) => ReactNode) | undefined
 }
 
-function defaultHasValue<TValue, TFormatted>(
-  value: TValue,
-): value is TFormatted & TValue {
-  return value !== null && value !== undefined && value !== ""
-}
-
 export function TemporalPickerValue<T>({
-  dataSlot,
   placeholder,
-  hasValue,
   format,
   className,
   children,
@@ -651,9 +641,6 @@ export function TemporalPickerValue<T>({
     format: defaultFormat,
     open,
   } = useTemporalPicker<T, unknown>()
-  const checkValue =
-    hasValue ??
-    (defaultHasValue as (value: T | null) => value is T & (T | null))
 
   let content: ReactNode
   let isPlaceholder = false
@@ -662,7 +649,11 @@ export function TemporalPickerValue<T>({
     content = children(committed)
   } else if (children !== undefined) {
     content = children
-  } else if (checkValue(committed)) {
+  } else if (
+    committed !== null &&
+    committed !== undefined &&
+    committed !== ""
+  ) {
     content =
       format !== undefined
         ? format(committed)
@@ -674,7 +665,7 @@ export function TemporalPickerValue<T>({
 
   return (
     <span
-      data-slot={dataSlot ?? `${slot}-value`}
+      data-slot={`${slot}-value`}
       data-placeholder={isPlaceholder ? "" : undefined}
       className={cn(
         "truncate",
@@ -721,14 +712,19 @@ function useInlinePanelAria(
   explicitDescribedBy: string | undefined,
 ) {
   const panelRef = useRef<HTMLDivElement | null>(null)
-  const slotsRef = useRef({
+  const slotsRef = useRef<
+    Record<
+      PanelAriaAttribute,
+      { explicit: string | undefined; readonly ids: string[] }
+    >
+  >({
     "aria-labelledby": {
       explicit: explicitLabelledBy,
-      ids: [] as string[],
+      ids: [],
     },
     "aria-describedby": {
       explicit: explicitDescribedBy,
-      ids: [] as string[],
+      ids: [],
     },
   })
 
@@ -828,12 +824,7 @@ export function TemporalPickerContent({
   )
 }
 
-interface TemporalPickerPanelProps extends ComponentProps<"div"> {
-  readonly dataSlot?: string | undefined
-}
-
 export function TemporalPickerPanel({
-  dataSlot,
   role = "group",
   tabIndex = -1,
   "aria-labelledby": ariaLabelledByProp,
@@ -844,7 +835,7 @@ export function TemporalPickerPanel({
   children,
   ref,
   ...props
-}: TemporalPickerPanelProps) {
+}: ComponentProps<"div">) {
   const { registerFocusTarget, slot } = useTemporalHost()
   const chrome = useTemporalChrome()
   const { inlineLabels, attachPanelRef } = useInlinePanelAria(
@@ -860,7 +851,6 @@ export function TemporalPickerPanel({
 
   // Never permit landmark `role="region"` on inline TemporalPickerPanel.
   const effectiveRole = role === "region" ? "group" : role
-  const resolvedDataSlot = dataSlot ?? `${slot}-panel`
   const reportId = chrome?.reportId
 
   return (
@@ -868,7 +858,7 @@ export function TemporalPickerPanel({
       <div
         ref={mergedRef}
         tabIndex={tabIndex}
-        data-slot={resolvedDataSlot}
+        data-slot={`${slot}-panel`}
         data-surface="popover"
         data-readonly={chrome?.readOnly ? "" : undefined}
         data-disabled={chrome?.disabled ? "" : undefined}
@@ -892,25 +882,19 @@ export function TemporalPickerPanel({
   )
 }
 
-interface TemporalPickerHeaderProps extends ComponentProps<"div"> {
-  readonly dataSlot?: string | undefined
-}
-
 export function TemporalPickerHeader({
-  dataSlot,
   className,
   ...props
-}: TemporalPickerHeaderProps) {
+}: ComponentProps<"div">) {
   const slot = useTemporalSlot()
   const panel = use(InlinePanelContext)
-  const resolvedDataSlot = dataSlot ?? `${slot}-header`
 
   if (panel) {
     return (
       <div
-        data-slot={resolvedDataSlot}
+        data-slot={`${slot}-header`}
         className={cn(
-          "col-span-full flex w-full shrink-0 flex-col gap-0.5 border-b border-border px-(--picker-inset,--spacing(3)) py-2.5 text-sm",
+          "flex w-full shrink-0 flex-col gap-0.5 border-b border-border px-(--picker-inset,--spacing(3)) py-2.5 text-sm",
           className,
         )}
         {...props}
@@ -920,23 +904,14 @@ export function TemporalPickerHeader({
 
   return (
     <PopoverHeader
-      className={cn(
-        "col-span-full border-b border-border px-3 py-2.5",
-        className,
-      )}
+      className={cn("border-b border-border px-3 py-2.5", className)}
       {...props}
     />
   )
 }
 
-interface TemporalPickerTitleProps extends PopoverPrimitive.Title.Props {
-  readonly dataSlot?: string | undefined
-}
-
-interface TemporalPickerDescriptionProps
-  extends PopoverPrimitive.Description.Props {
-  readonly dataSlot?: string | undefined
-}
+type TemporalPickerTitleProps = PopoverPrimitive.Title.Props
+type TemporalPickerDescriptionProps = PopoverPrimitive.Description.Props
 
 function resolveEmptyPopoverTextClassName(
   className:
@@ -963,7 +938,6 @@ function TemporalInlineText({
   kind,
   id,
   resolvedDataSlot,
-  dataSlot: _dataSlot,
   className,
   style,
   render,
@@ -1005,7 +979,6 @@ type TemporalPickerTextProps =
 function TemporalPickerText({
   kind,
   id: idProp,
-  dataSlot,
   className,
   render,
   ref,
@@ -1027,7 +1000,7 @@ function TemporalPickerText({
   })
   const resolvedId = render === undefined ? idProp : syncedId
   useIsomorphicLayoutEffect(() => register?.(syncedId), [register, syncedId])
-  const resolvedDataSlot = dataSlot ?? `${slot}-${kind}`
+  const resolvedDataSlot = `${slot}-${kind}`
 
   if (panel) {
     return (
@@ -1164,11 +1137,7 @@ export function TemporalPickerApply({
     <TemporalActionButton
       slot="selection-commit-apply"
       variant={variant}
-      disabled={
-        flags.locked || flags.applyDisabled
-          ? true
-          : (disabledProp ?? !flags.canCommit)
-      }
+      disabled={flags.locked ? true : (disabledProp ?? !flags.canCommit)}
       onAction={actions.commit}
       {...props}
     >
@@ -1280,7 +1249,7 @@ export function TemporalPickerFooter({
       data-surface="popover"
       data-mode={mode}
       className={cn(
-        "order-3 col-span-full flex w-full shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border px-(--picker-inset,--spacing(3)) py-2.5",
+        "flex w-full shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border px-(--picker-inset,--spacing(3)) py-2.5",
         className,
       )}
       {...props}

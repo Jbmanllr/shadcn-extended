@@ -24,8 +24,10 @@ import { cn } from "cn"
 
 import {
   createCancelableChangeDetails,
+  createRefCountPresenceStore,
   useIsomorphicLayoutEffect,
   useRequiredContext,
+  type RefCountPresenceStore,
 } from "@/lib/react-utils"
 import { subscribeNoop, warnDevOnce } from "@/lib/runtime-primitives"
 
@@ -140,7 +142,10 @@ function extractCommandItemKeywords(
     "keywords" in item &&
     Array.isArray(item.keywords)
   ) {
-    return item.keywords as readonly string[]
+    const keywords = item.keywords.filter(
+      (entry): entry is string => typeof entry === "string",
+    )
+    return keywords.length > 0 ? keywords : undefined
   }
   return undefined
 }
@@ -350,15 +355,9 @@ interface CommandPanelFilterState {
   readonly matchesItem: (value: string, keywords?: readonly string[]) => boolean
 }
 
-interface FilteredItemsConsumerStore {
-  register(): () => void
-  subscribe(listener: () => void): () => void
-  hasConsumer(): boolean
-}
-
 interface CommandPanelInternalBridge {
   readonly visibilityStore: CommandVisibilityStore
-  readonly filteredItemsConsumerStore: FilteredItemsConsumerStore
+  readonly filteredItemsConsumerStore: RefCountPresenceStore
   readonly onListUnmount: (list: HTMLElement) => void
   readonly shouldHighlightItemOnHover: () => boolean
   readonly shouldPreventItemMouseMoveHighlight: () => boolean
@@ -548,8 +547,8 @@ export function useCommandItem({
     isStaticItemOutsideCollection
       ? internal.filteredItemsConsumerStore.subscribe
       : subscribeNoop,
-    internal.filteredItemsConsumerStore.hasConsumer,
-    getFalseServerSnapshot,
+    internal.filteredItemsConsumerStore.getSnapshot,
+    internal.filteredItemsConsumerStore.getServerSnapshot,
   )
 
   useEffect(() => {
@@ -715,40 +714,6 @@ function CommandPanelResults({
       {children}
     </CommandPanelItemsEmptyContext>
   )
-}
-
-function createFilteredItemsConsumerStore(): FilteredItemsConsumerStore {
-  let count = 0
-  const listeners = new Set<() => void>()
-  const notify = () => {
-    for (const listener of [...listeners]) {
-      if (listeners.has(listener)) {
-        listener()
-      }
-    }
-  }
-  return {
-    register() {
-      const prevHasConsumer = count > 0
-      count += 1
-      if (!prevHasConsumer) {
-        notify()
-      }
-      return () => {
-        count = Math.max(0, count - 1)
-        if (count === 0) {
-          notify()
-        }
-      }
-    },
-    subscribe(listener: () => void) {
-      listeners.add(listener)
-      return () => {
-        listeners.delete(listener)
-      }
-    },
-    hasConsumer: () => count > 0,
-  }
 }
 
 function useCommandPanelFilter<ItemValue>({
@@ -968,9 +933,7 @@ export function CommandPanel<ItemValue = string>({
   const highlightItemOnHoverRef = useRef<boolean>(highlightItemOnHover)
 
   const [visibilityStore] = useState(createCommandVisibilityStore)
-  const [filteredItemsConsumerStore] = useState(
-    createFilteredItemsConsumerStore,
-  )
+  const [filteredItemsConsumerStore] = useState(createRefCountPresenceStore)
 
   const hasItemsProp = items !== undefined || filteredItems !== undefined
   const hasExternalFilteredItems = filteredItems !== undefined
@@ -998,6 +961,20 @@ export function CommandPanel<ItemValue = string>({
     resetCommandListScroll(listRef.current)
   }, [])
 
+  const applySearchChange = useCallback(
+    (nextValue: string, eventDetails: AutocompleteRootChangeEventDetails) => {
+      onValueChangeRef.current?.(nextValue, eventDetails)
+      if (eventDetails.isCanceled) {
+        return
+      }
+      if (!isSearchControlled) {
+        searchRef.current = nextValue
+        setInternalSearch(nextValue)
+      }
+    },
+    [isSearchControlled],
+  )
+
   const setSearch = useCallback(
     (next: string) => {
       if (next === searchRef.current) {
@@ -1008,16 +985,9 @@ export function CommandPanel<ItemValue = string>({
         event: new Event("command-search-reset"),
         trigger: undefined,
       })
-      onValueChangeRef.current?.(next, eventDetails)
-      if (eventDetails.isCanceled) {
-        return
-      }
-      if (!isSearchControlled) {
-        searchRef.current = next
-        setInternalSearch(next)
-      }
+      applySearchChange(next, eventDetails)
     },
-    [isSearchControlled],
+    [applySearchChange],
   )
 
   const handleSearchChange = useCallback(
@@ -1030,16 +1000,9 @@ export function CommandPanel<ItemValue = string>({
         eventDetails.cancel()
         return
       }
-      onValueChangeRef.current?.(nextValue, eventDetails)
-      if (eventDetails.isCanceled) {
-        return
-      }
-      if (!isSearchControlled) {
-        searchRef.current = nextValue
-        setInternalSearch(nextValue)
-      }
+      applySearchChange(nextValue, eventDetails)
     },
-    [isSearchControlled],
+    [applySearchChange],
   )
 
   const {

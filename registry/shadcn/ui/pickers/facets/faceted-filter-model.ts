@@ -437,43 +437,33 @@ export interface FacetedFilterSharedProps<
   readonly children?: ReactNode | undefined
 }
 
-export interface FacetedFilterTitleRegistryStore {
-  readonly registerTitle: (id?: string) => () => void
+export interface FacetedFilterIdRegistryStore {
+  readonly register: (id: string) => () => void
   readonly subscribe: (listener: () => void) => () => void
-  readonly getHasTitle: () => boolean
-  readonly getTitleId: () => string | null
-  readonly getServerHasTitle: () => boolean
-  readonly getServerTitleId: () => string | null
-}
-
-function getServerFalse(): boolean {
-  return false
+  readonly getId: () => string | null
+  readonly getServerId: () => string | null
 }
 
 function getServerNull(): null {
   return null
 }
 
-export function createFacetedFilterTitleRegistryStore(): FacetedFilterTitleRegistryStore {
-  const entries: { readonly id: string | undefined }[] = []
+export function createFacetedFilterIdRegistryStore(): FacetedFilterIdRegistryStore {
+  const entries: { readonly id: string }[] = []
   const listenerSet = createListenerSet()
-  let hasTitle = false
-  let titleId: string | null = null
+  let activeId: string | null = null
 
   function recomputeAndNotify(): void {
-    const nextHasTitle = entries.length > 0
-    const nextTitleId =
-      entries.find((entry) => entry.id !== undefined)?.id ?? null
-    if (nextHasTitle === hasTitle && nextTitleId === titleId) {
+    const nextId = entries[0]?.id ?? null
+    if (nextId === activeId) {
       return
     }
-    hasTitle = nextHasTitle
-    titleId = nextTitleId
+    activeId = nextId
     listenerSet.notify()
   }
 
   return {
-    registerTitle(id) {
+    register(id) {
       const entry = { id }
       entries.push(entry)
       recomputeAndNotify()
@@ -488,40 +478,8 @@ export function createFacetedFilterTitleRegistryStore(): FacetedFilterTitleRegis
       }
     },
     subscribe: listenerSet.subscribe,
-    getHasTitle: () => hasTitle,
-    getTitleId: () => titleId,
-    getServerHasTitle: getServerFalse,
-    getServerTitleId: getServerNull,
-  }
-}
-
-export interface FacetedFilterSlotPresenceStore {
-  readonly register: () => () => void
-  readonly subscribe: (listener: () => void) => () => void
-  readonly getHasRegistered: () => boolean
-  readonly getServerHasRegistered: () => boolean
-}
-
-export function createFacetedFilterSlotPresenceStore(): FacetedFilterSlotPresenceStore {
-  let count = 0
-  const listenerSet = createListenerSet()
-
-  return {
-    register() {
-      const wasEmpty = count === 0
-      count += 1
-      if (wasEmpty) listenerSet.notify()
-      let released = false
-      return () => {
-        if (released) return
-        released = true
-        count = Math.max(0, count - 1)
-        if (count === 0) listenerSet.notify()
-      }
-    },
-    subscribe: listenerSet.subscribe,
-    getHasRegistered: () => count > 0,
-    getServerHasRegistered: getServerFalse,
+    getId: () => activeId,
+    getServerId: getServerNull,
   }
 }
 
@@ -840,15 +798,48 @@ export function projectFacetedFilterQuery(
   }
 }
 
+export function createInitialSelectedOptionsCache({
+  collection,
+  selectedOptions,
+  committedValues,
+  resetValues = EMPTY_STRING_VALUES,
+  pinnedSnapshot = EMPTY_STRING_VALUES,
+  isOpen = true,
+  selectedOrder = "natural",
+}: Pick<
+  FacetedFilterQueryProjectionInput,
+  | "collection"
+  | "selectedOptions"
+  | "committedValues"
+  | "resetValues"
+  | "pinnedSnapshot"
+  | "isOpen"
+  | "selectedOrder"
+>): ReadonlyMap<string, FacetOption<string>> {
+  const values = committedValues ?? EMPTY_STRING_VALUES
+  return (
+    reconcileSelectedOptionsCache(
+      null,
+      values,
+      values,
+      resetValues,
+      pinnedSnapshot,
+      isOpen && selectedOrder === "pinned-on-open",
+      collection,
+      indexFacetOptionsByValue(selectedOptions),
+    ) ?? EMPTY_OPTION_MAP
+  )
+}
+
 export function resolveFacetContentAriaProps({
   ariaLabel,
   ariaLabelledBy,
-  hasTitle,
+  hasTitle = false,
   title,
 }: {
   readonly ariaLabel: string | undefined
   readonly ariaLabelledBy: string | undefined
-  readonly hasTitle: boolean
+  readonly hasTitle?: boolean | undefined
   readonly title: ReactNode | undefined
 }): {
   readonly "aria-label"?: string

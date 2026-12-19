@@ -1,6 +1,10 @@
 "use client"
 
-import { toCalendarDate, type CalendarDate } from "@internationalized/date"
+import {
+  toCalendarDate,
+  type CalendarDate,
+  type DateValue,
+} from "@internationalized/date"
 import {
   DateField as AriaDateField,
   FieldError,
@@ -25,6 +29,14 @@ export function isDateAllowed(date: CalendarDate, rules: DateRules) {
     (!rules.maxValue || date.compare(rules.maxValue) <= 0) &&
     !rules.isDateUnavailable?.(date)
   )
+}
+
+export function adaptCalendarDateUnavailable(
+  isDateUnavailable: ((date: CalendarDate) => boolean) | undefined,
+): ((date: DateValue) => boolean) | undefined {
+  return isDateUnavailable
+    ? (date) => isDateUnavailable(toCalendarDate(date))
+    : undefined
 }
 
 export interface DateFieldProps
@@ -60,9 +72,7 @@ export function DateField({
       isRequired={incomplete || props.isRequired}
       validate={incomplete ? () => "Complete the date." : props.validate}
       aria-label={props["aria-labelledby"] ? undefined : label}
-      isDateUnavailable={
-        isDateUnavailable && ((date) => isDateUnavailable(toCalendarDate(date)))
-      }
+      isDateUnavailable={adaptCalendarDateUnavailable(isDateUnavailable)}
       className="flex min-w-0 flex-col gap-1.5"
     >
       <TemporalSegments

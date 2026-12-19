@@ -267,3 +267,54 @@ export function useRetainedSession<T>(source?: SessionSource<T>): T | null {
     noSession,
   )
 }
+
+function getFalseSnapshot(): boolean {
+  return false
+}
+
+export interface RefCountPresenceStore {
+  readonly register: () => () => void
+  readonly subscribe: (listener: () => void) => () => void
+  readonly getSnapshot: () => boolean
+  readonly getServerSnapshot: () => boolean
+}
+
+export function createRefCountPresenceStore(): RefCountPresenceStore {
+  let count = 0
+  const listeners = new Set<() => void>()
+  const notify = () => {
+    for (const listener of [...listeners]) {
+      if (listeners.has(listener)) {
+        listener()
+      }
+    }
+  }
+  return {
+    register() {
+      const wasEmpty = count === 0
+      count += 1
+      if (wasEmpty) {
+        notify()
+      }
+      let released = false
+      return () => {
+        if (released) {
+          return
+        }
+        released = true
+        count = Math.max(0, count - 1)
+        if (count === 0) {
+          notify()
+        }
+      }
+    },
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    getSnapshot: () => count > 0,
+    getServerSnapshot: getFalseSnapshot,
+  }
+}

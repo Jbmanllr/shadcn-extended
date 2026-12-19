@@ -1,6 +1,6 @@
 "use client"
 
-import { toCalendarDate, type CalendarDate } from "@internationalized/date"
+import type { CalendarDate } from "@internationalized/date"
 import { cn } from "cn"
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
 import {
@@ -20,6 +20,7 @@ import {
 
 import { buttonVariants } from "@/components/ui/button"
 import {
+  adaptCalendarDateUnavailable,
   DateField,
   isDateAllowed,
   type DateFieldProps,
@@ -104,9 +105,7 @@ export function CalendarAdapter({
       aria-label={label}
       data-slot="calendar"
       className={cn("w-full min-w-56", className)}
-      isDateUnavailable={
-        isDateUnavailable && ((date) => isDateUnavailable(toCalendarDate(date)))
-      }
+      isDateUnavailable={adaptCalendarDateUnavailable(isDateUnavailable)}
     >
       <MonthGrid />
     </Calendar>
@@ -125,9 +124,7 @@ export function RangeCalendarAdapter({
       aria-label={label}
       data-slot="range-calendar"
       className={cn("w-full min-w-56", className)}
-      isDateUnavailable={
-        isDateUnavailable && ((date) => isDateUnavailable(toCalendarDate(date)))
-      }
+      isDateUnavailable={adaptCalendarDateUnavailable(isDateUnavailable)}
     >
       <MonthGrid range />
     </RangeCalendar>

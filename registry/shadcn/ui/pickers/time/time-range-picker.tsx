@@ -11,26 +11,25 @@ import {
   type TemporalPickerProps,
 } from "@/components/ui/shadcn-extended/temporal-picker"
 import {
-  DAY_MS,
-  elapsedTime,
-  isTimeAllowed,
-  MAX_TIME_MS,
-  normalizeTimeIntervals,
+  createTimeRangePolicy,
   timeFormatter,
-  timeToMs,
   TimeViewField,
   TimeViewList,
   TimeViewProvider,
   TimeViewSlots,
   TimeViewWheel,
   useTimeViewBinding,
-  type TimeInterval,
   type TimeOptionsViewProps,
-  type TimeRules,
+  type TimeRange,
+  type TimeRangeDraft,
+  type TimeRangePolicy,
+  type TimeRangeRules,
   type TimeViewBindings,
   type TimeViewProps,
   type TimeWheelViewProps,
 } from "@/components/ui/shadcn-extended/time-picker-base"
+
+export type { TimeRange }
 
 export {
   TemporalPickerApply as TimeRangePickerApply,
@@ -47,168 +46,21 @@ export {
   TemporalPickerTrigger as TimeRangePickerTrigger,
 } from "@/components/ui/shadcn-extended/temporal-picker"
 
-export interface TimeRange {
-  start: Time
-  end: Time
-}
-
-interface Draft {
-  start: Time | null
-  end: Time | null
-}
-
-interface RangeRules extends TimeRules {
-  minDurationSeconds?: number
-  maxDurationSeconds?: number
-  allowOvernight?: boolean
-}
-
 export interface TimeRangePickerProps
-  extends Omit<TemporalPickerProps<TimeRange>, "name">, RangeRules {}
+  extends Omit<TemporalPickerProps<TimeRange>, "name">, TimeRangeRules {}
 
 export const TimeRangePickerValue = TemporalPickerValue<TimeRange>
-
-const MAX_DURATION_SECONDS = MAX_TIME_MS / 1000
-
-interface TimeRangePolicy {
-  readonly getEndAllowedIntervals: (start: Time) => readonly TimeInterval[]
-  readonly resolve: (draft: Draft) => {
-    readonly value: TimeRange | null
-    readonly error?: string
-  }
-}
-
-function resolveMinDurationMs(minDurationSeconds: number): number {
-  if (Number.isNaN(minDurationSeconds) || minDurationSeconds <= 0) return 0
-  if (minDurationSeconds > MAX_DURATION_SECONDS) return DAY_MS
-  let ms = Math.min(DAY_MS, Math.max(0, Math.ceil(minDurationSeconds * 1000)))
-  while (ms > 0 && (ms - 1) / 1000 >= minDurationSeconds) ms -= 1
-  while (ms < DAY_MS && ms / 1000 < minDurationSeconds) ms += 1
-  return ms
-}
-
-function resolveMaxDurationMs(maxDurationSeconds: number | undefined): number {
-  if (maxDurationSeconds == null || Number.isNaN(maxDurationSeconds)) {
-    return MAX_TIME_MS
-  }
-  if (maxDurationSeconds < 0) return -1
-  if (maxDurationSeconds >= MAX_DURATION_SECONDS) return MAX_TIME_MS
-  let ms = Math.min(
-    MAX_TIME_MS,
-    Math.max(-1, Math.floor(maxDurationSeconds * 1000)),
-  )
-  while (ms < MAX_TIME_MS && (ms + 1) / 1000 <= maxDurationSeconds) ms += 1
-  while (ms >= 0 && ms / 1000 > maxDurationSeconds) ms -= 1
-  return ms
-}
-
-function normalizeWrappedSpan(
-  rawStart: number,
-  rawEnd: number,
-): readonly TimeInterval[] {
-  if (rawEnd < DAY_MS) {
-    return [{ startMs: rawStart, endMs: rawEnd }]
-  }
-  if (rawStart >= DAY_MS) {
-    return [{ startMs: rawStart - DAY_MS, endMs: rawEnd - DAY_MS }]
-  }
-  return normalizeTimeIntervals([
-    { startMs: 0, endMs: rawEnd - DAY_MS },
-    { startMs: rawStart, endMs: MAX_TIME_MS },
-  ])
-}
-
-/**
- * Single owner for Time Range ordering, Overnight Window semantics, exact
- * millisecond duration bounds, eligible end intervals, and commit validation.
- */
-function createTimeRangePolicy(rules: RangeRules): TimeRangePolicy {
-  const {
-    minValue,
-    maxValue,
-    allowOvernight = false,
-    minDurationSeconds = 1,
-    maxDurationSeconds,
-  } = rules
-  const minDurMs = resolveMinDurationMs(minDurationSeconds)
-  const maxDurMs = resolveMaxDurationMs(maxDurationSeconds)
-  const overnightWindow =
-    minValue != null && maxValue != null && maxValue.compare(minValue) < 0
-      ? {
-          minValue,
-          minMs: timeToMs(minValue),
-          spanMs: elapsedTime(minValue, maxValue),
-        }
-      : null
-
-  const isReversed = (start: Time, end: Time): boolean => {
-    if (overnightWindow) {
-      return (
-        elapsedTime(overnightWindow.minValue, end) <
-        elapsedTime(overnightWindow.minValue, start)
-      )
-    }
-    return !allowOvernight && end.compare(start) < 0
-  }
-
-  const getEndAllowedIntervals = (start: Time): readonly TimeInterval[] => {
-    if (minDurMs > maxDurMs) return []
-    if (overnightWindow) {
-      const startOffset = elapsedTime(overnightWindow.minValue, start)
-      const lo = startOffset + minDurMs
-      const hi = Math.min(overnightWindow.spanMs, startOffset + maxDurMs)
-      if (lo > hi) return []
-      return normalizeWrappedSpan(
-        overnightWindow.minMs + lo,
-        overnightWindow.minMs + hi,
-      )
-    }
-    const startMs = timeToMs(start)
-    if (!allowOvernight) {
-      const lo = startMs + minDurMs
-      const hi = Math.min(MAX_TIME_MS, startMs + maxDurMs)
-      return lo <= hi ? [{ startMs: lo, endMs: hi }] : []
-    }
-    return normalizeWrappedSpan(startMs + minDurMs, startMs + maxDurMs)
-  }
-
-  const resolve = ({ start, end }: Draft) => {
-    if (!start && !end) return { value: null }
-    if (!start || !end) {
-      return {
-        value: null,
-        error: start ? "Choose an end time." : "Choose a start time.",
-      }
-    }
-    if (!isTimeAllowed(start, rules) || !isTimeAllowed(end, rules)) {
-      return { value: null, error: "Choose available start and end times." }
-    }
-    if (isReversed(start, end)) {
-      return { value: null, error: "Choose an end time after the start." }
-    }
-    const durationMs = elapsedTime(start, end)
-    if (durationMs < minDurMs) {
-      return { value: null, error: "Choose a longer time range." }
-    }
-    if (durationMs > maxDurMs) {
-      return { value: null, error: "Choose a shorter time range." }
-    }
-    return { value: { start, end } }
-  }
-
-  return { getEndAllowedIntervals, resolve }
-}
 
 function TimeRangeViewBridge({
   rules,
   policy,
   children,
 }: {
-  readonly rules: RangeRules
+  readonly rules: TimeRangeRules
   readonly policy: TimeRangePolicy
   readonly children: ReactNode
 }) {
-  const picker = useTemporalPicker<TimeRange, Draft>()
+  const picker = useTemporalPicker<TimeRange, TimeRangeDraft>()
   const { start, end } = picker.draft
   const { setDraft } = picker
 
@@ -309,7 +161,7 @@ export function TimeRangePicker({
       `${formatTime(start)} – ${formatTime(end)}${end.compare(start) < 0 ? " (+1d)" : ""}`
   }, [granularity, hourCycle, resolvedLocale])
   return (
-    <TemporalPicker<TimeRange, Draft>
+    <TemporalPicker<TimeRange, TimeRangeDraft>
       {...props}
       slot="time-range-picker"
       toDraft={(range) => range ?? { start: null, end: null }}

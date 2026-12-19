@@ -21,31 +21,33 @@ import { TimeField } from "@/components/ui/shadcn-extended/time-field"
 import {
   buildTimeWheelModel,
   compileTimeConstraint,
+  createTimeRangePolicy,
   createWheelFormatters,
-  DAY_MS,
-  elapsedTime,
   isTimeAllowed,
-  MAX_TIME_MS,
-  normalizeTimeIntervals,
+  resolveTimeFormatOptions,
   timeFormatter,
   timeOptions,
-  timeToMs,
   type TimeConstraint,
   type TimeInterval,
+  type TimeRange,
+  type TimeRangeDraft,
+  type TimeRangePolicy,
+  type TimeRangeRules,
   type TimeRules,
   type WheelColumnKind,
   type WheelOption,
 } from "@/components/ui/shadcn-extended/time-picker-model"
 
 export {
-  DAY_MS,
-  elapsedTime,
+  createTimeRangePolicy,
   isTimeAllowed,
-  MAX_TIME_MS,
-  normalizeTimeIntervals,
+  resolveTimeFormatOptions,
   timeFormatter,
-  timeToMs,
   type TimeInterval,
+  type TimeRange,
+  type TimeRangeDraft,
+  type TimeRangePolicy,
+  type TimeRangeRules,
   type TimeRules,
 }
 
@@ -352,8 +354,11 @@ function TimeWheelColumn({
   const syncSelected = useEffectEvent((behavior: ScrollBehavior) => {
     const list = listRef.current
     if (!list || !selectedKey) return false
+    const escapedKey = selectedKey
+      .replaceAll("\\", "\\\\")
+      .replaceAll('"', '\\"')
     const option = list.querySelector<HTMLElement>(
-      `[data-wheel-key="${selectedKey}"]`,
+      `[data-wheel-key="${escapedKey}"]`,
     )
     if (!option) return false
     return scrollToOption(option, behavior)

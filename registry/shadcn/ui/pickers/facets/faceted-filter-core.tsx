@@ -19,18 +19,17 @@ import {
   computeFacetAriaSetSize,
   countFacetLeafItems,
   createFacetedFilterAnnouncementStore,
-  createFacetedFilterSlotPresenceStore,
-  createFacetedFilterTitleRegistryStore,
+  createFacetedFilterIdRegistryStore,
+  createInitialSelectedOptionsCache,
   mapBaseHighlightReason,
   mapBaseInputReason,
   matchDefaultFacetOption,
   projectFacetedFilterQuery,
   type FacetedFilterAnnouncementStore,
   type FacetedFilterContextValue,
+  type FacetedFilterIdRegistryStore,
   type FacetedFilterSharedProps,
-  type FacetedFilterSlotPresenceStore,
   type FacetedFilterSurfaceKind,
-  type FacetedFilterTitleRegistryStore,
 } from "@/components/ui/shadcn-extended/faceted-filter-model"
 import {
   createFacetedFilterNavigator,
@@ -56,8 +55,13 @@ import {
   type FacetItemCollection,
   type FacetOption,
 } from "@/lib/facet-items"
-import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
-import { isDevEnvironment } from "@/lib/runtime-primitives"
+import {
+  createRefCountPresenceStore,
+  useIsomorphicLayoutEffect,
+  useRequiredContext,
+  type RefCountPresenceStore,
+} from "@/lib/react-utils"
+import { warnDevOnce } from "@/lib/runtime-primitives"
 
 export type FacetedFilterActions = PopoverPrimitive.Root.Actions
 
@@ -133,8 +137,8 @@ export interface FacetedFilterInternalActions {
     value?: string,
     count?: number,
   ) => void
-  readonly registerTitle: (id?: string) => () => void
-  readonly registerDescription: (id?: string) => () => void
+  readonly registerTitle: (id: string) => () => void
+  readonly registerDescription: (id: string) => () => void
   readonly registerInput: () => () => void
 }
 
@@ -149,9 +153,9 @@ interface FacetedFilterInternalMeta {
 interface FacetedFilterRuntime {
   readonly selectionStore: FacetedFilterSelectionStore
   readonly announcementStore: FacetedFilterAnnouncementStore
-  readonly titleRegistryStore: FacetedFilterTitleRegistryStore
-  readonly descriptionRegistryStore: FacetedFilterTitleRegistryStore
-  readonly inputSlotStore: FacetedFilterSlotPresenceStore
+  readonly titleRegistryStore: FacetedFilterIdRegistryStore
+  readonly descriptionRegistryStore: FacetedFilterIdRegistryStore
+  readonly inputSlotStore: RefCountPresenceStore
   readonly navigator: FacetedFilterNavigator
   readonly actions: FacetedFilterInternalActions
 }
@@ -161,8 +165,7 @@ interface FacetedFilterResolvedSelection extends FacetedFilterSelectionSnapshot 
   readonly resolveLabel: (value: string) => string
 }
 
-const FACETED_FILTER_CONTEXT_ERROR =
-  "FacetedFilter sub-components must be used within <FacetedFilter> or <FacetedFilterInline>."
+const FACETED_FILTER_PROVIDER_NAME = "<FacetedFilter> or <FacetedFilterInline>"
 
 const FacetedFilterRuntimeContext =
   /*#__PURE__*/ createContext<FacetedFilterRuntime | null>(null)
@@ -204,11 +207,11 @@ const FacetedFilterAriaSetSizeContext = /*#__PURE__*/ createContext<
 >(null)
 
 function useFacetedFilterRuntime(): FacetedFilterRuntime {
-  const ctx = use(FacetedFilterRuntimeContext)
-  if (ctx === null) {
-    throw new Error(FACETED_FILTER_CONTEXT_ERROR)
-  }
-  return ctx
+  return useRequiredContext(
+    FacetedFilterRuntimeContext,
+    "FacetedFilter sub-components",
+    FACETED_FILTER_PROVIDER_NAME,
+  )
 }
 
 export function useFacetedFilterNavigator(): FacetedFilterNavigator {
@@ -220,35 +223,35 @@ export function useFacetedFilterActions(): FacetedFilterInternalActions {
 }
 
 export function useFacetedFilterState(): FacetedFilterInternalState {
-  const ctx = use(FacetedFilterStateContext)
-  if (ctx === null) {
-    throw new Error(FACETED_FILTER_CONTEXT_ERROR)
-  }
-  return ctx
+  return useRequiredContext(
+    FacetedFilterStateContext,
+    "FacetedFilter sub-components",
+    FACETED_FILTER_PROVIDER_NAME,
+  )
 }
 
 export function useFacetedFilterQueryState(): FacetedFilterQueryState {
-  const ctx = use(FacetedFilterQueryStateContext)
-  if (ctx === null) {
-    throw new Error(FACETED_FILTER_CONTEXT_ERROR)
-  }
-  return ctx
+  return useRequiredContext(
+    FacetedFilterQueryStateContext,
+    "FacetedFilter sub-components",
+    FACETED_FILTER_PROVIDER_NAME,
+  )
 }
 
 export function useFacetedFilterMeta(): FacetedFilterInternalMeta {
-  const ctx = use(FacetedFilterMetaContext)
-  if (ctx === null) {
-    throw new Error(FACETED_FILTER_CONTEXT_ERROR)
-  }
-  return ctx
+  return useRequiredContext(
+    FacetedFilterMetaContext,
+    "FacetedFilter sub-components",
+    FACETED_FILTER_PROVIDER_NAME,
+  )
 }
 
 export function useFacetedFilterSelection(): FacetedFilterResolvedSelection {
-  const ctx = use(FacetedFilterSelectionContext)
-  if (ctx === null) {
-    throw new Error(FACETED_FILTER_CONTEXT_ERROR)
-  }
-  return ctx
+  return useRequiredContext(
+    FacetedFilterSelectionContext,
+    "FacetedFilter sub-components",
+    FACETED_FILTER_PROVIDER_NAME,
+  )
 }
 
 export function useFacetedFilterSelectionSelector<
@@ -296,21 +299,12 @@ export function useFacetedFilterItemLock(value: string): FacetedFilterItemLock {
   )
 }
 
-export function useFacetedFilterHasTitle(): boolean {
-  const { titleRegistryStore } = useFacetedFilterRuntime()
-  return useSyncExternalStore(
-    titleRegistryStore.subscribe,
-    titleRegistryStore.getHasTitle,
-    titleRegistryStore.getServerHasTitle,
-  )
-}
-
 export function useFacetedFilterTitleId(): string | null {
   const { titleRegistryStore } = useFacetedFilterRuntime()
   return useSyncExternalStore(
     titleRegistryStore.subscribe,
-    titleRegistryStore.getTitleId,
-    titleRegistryStore.getServerTitleId,
+    titleRegistryStore.getId,
+    titleRegistryStore.getServerId,
   )
 }
 
@@ -318,8 +312,8 @@ export function useFacetedFilterDescriptionId(): string | null {
   const { descriptionRegistryStore } = useFacetedFilterRuntime()
   return useSyncExternalStore(
     descriptionRegistryStore.subscribe,
-    descriptionRegistryStore.getTitleId,
-    descriptionRegistryStore.getServerTitleId,
+    descriptionRegistryStore.getId,
+    descriptionRegistryStore.getServerId,
   )
 }
 
@@ -327,8 +321,8 @@ export function useFacetedFilterHasInput(): boolean {
   const { inputSlotStore } = useFacetedFilterRuntime()
   return useSyncExternalStore(
     inputSlotStore.subscribe,
-    inputSlotStore.getHasRegistered,
-    inputSlotStore.getServerHasRegistered,
+    inputSlotStore.getSnapshot,
+    inputSlotStore.getServerSnapshot,
   )
 }
 
@@ -721,20 +715,12 @@ function useFacetedFilterSelectionState<
     selectionStore,
   ])
 
-  const warnedBoundsRef = useRef<string>("")
+  const [warnedBounds] = useState(() => new Set<string>())
   useEffect(() => {
-    if (!isDevEnvironment() || boundsWarnings.length === 0) {
-      return
-    }
-    const key = boundsWarnings.join("\n")
-    if (warnedBoundsRef.current === key) {
-      return
-    }
-    warnedBoundsRef.current = key
     for (const warning of boundsWarnings) {
-      console.warn(warning)
+      warnDevOnce(warnedBounds, warning, warning)
     }
-  }, [boundsWarnings])
+  }, [boundsWarnings, warnedBounds])
 
   const stateValue = useMemo<FacetedFilterInternalState>(
     () => ({
@@ -987,14 +973,7 @@ function useFacetedFilterQueryData<
 
   const [cachedSelectedByValue, setCachedSelectedByValue] = useState<
     ReadonlyMap<string, FacetOption<string>>
-  >(
-    () =>
-      projectFacetedFilterQuery({
-        ...queryBaseInput,
-        draftValues: committedValues,
-        prevSelectedCache: null,
-      }).selectedCache,
-  )
+  >(() => createInitialSelectedOptionsCache(queryBaseInput))
 
   const projection = useMemo(
     () =>
@@ -1113,9 +1092,9 @@ function useFacetedFilterActionHandlers<
   }: {
     readonly selectionStore: FacetedFilterSelectionStore
     readonly announcementStore: FacetedFilterAnnouncementStore
-    readonly titleRegistryStore: FacetedFilterTitleRegistryStore
-    readonly descriptionRegistryStore: FacetedFilterTitleRegistryStore
-    readonly inputSlotStore: FacetedFilterSlotPresenceStore
+    readonly titleRegistryStore: FacetedFilterIdRegistryStore
+    readonly descriptionRegistryStore: FacetedFilterIdRegistryStore
+    readonly inputSlotStore: RefCountPresenceStore
     readonly navigator: FacetedFilterNavigator
     readonly setInputValueWithReason: (
       nextQuery: string,
@@ -1215,8 +1194,8 @@ function useFacetedFilterActionHandlers<
       requestClose,
       announce: announcementStore.announce,
       notifySelectionLimit: selectionStore.notifySelectionLimit,
-      registerTitle: titleRegistryStore.registerTitle,
-      registerDescription: descriptionRegistryStore.registerTitle,
+      registerTitle: titleRegistryStore.register,
+      registerDescription: descriptionRegistryStore.register,
       registerInput: inputSlotStore.register,
     }),
     [
@@ -1245,18 +1224,18 @@ export function FacetedFilterCore<
   const [announcementStore] = useState<FacetedFilterAnnouncementStore>(
     createFacetedFilterAnnouncementStore,
   )
-  const [titleRegistryStore] = useState<FacetedFilterTitleRegistryStore>(
-    createFacetedFilterTitleRegistryStore,
+  const [titleRegistryStore] = useState<FacetedFilterIdRegistryStore>(
+    createFacetedFilterIdRegistryStore,
   )
-  const [descriptionRegistryStore] = useState<FacetedFilterTitleRegistryStore>(
-    createFacetedFilterTitleRegistryStore,
+  const [descriptionRegistryStore] = useState<FacetedFilterIdRegistryStore>(
+    createFacetedFilterIdRegistryStore,
   )
-  const [inputSlotStore] = useState<FacetedFilterSlotPresenceStore>(
-    createFacetedFilterSlotPresenceStore,
+  const [inputSlotStore] = useState<RefCountPresenceStore>(
+    createRefCountPresenceStore,
   )
   const [navigator] = useState<FacetedFilterNavigator>(() =>
     createFacetedFilterNavigator({
-      hasRegisteredInput: inputSlotStore.getHasRegistered,
+      hasRegisteredInput: inputSlotStore.getSnapshot,
     }),
   )
 

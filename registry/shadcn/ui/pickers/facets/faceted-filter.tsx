@@ -26,7 +26,6 @@ import {
   useFacetedFilter,
   useFacetedFilterActions,
   useFacetedFilterDescriptionId,
-  useFacetedFilterHasTitle,
   useFacetedFilterMeta,
   useFacetedFilterNavigator,
   useFacetedFilterQueryState,
@@ -107,7 +106,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import { Separator } from "@/components/ui/separator"
-import { isImeComposingEvent } from "@/lib/dom-utils"
+import { getActiveElement, isImeComposingEvent } from "@/lib/dom-utils"
 import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
 import { useSyncedRenderElementId } from "@/lib/render-element-id"
 import {
@@ -514,7 +513,6 @@ function FacetedFilterInlinePanel({
   const panelAriaProps = resolveFacetContentAriaProps({
     ariaLabel: ariaLabelProp,
     ariaLabelledBy: ariaLabelledByProp ?? titleId ?? undefined,
-    hasTitle: false,
     title: state.title,
   })
   const describedBy = ariaDescribedByProp ?? descriptionId ?? undefined
@@ -671,7 +669,8 @@ export function FacetedFilterTriggerClear({
     if (event.defaultPrevented || resolvedDisabled) {
       return
     }
-    const wasFocused = document.activeElement === event.currentTarget
+    const wasFocused =
+      getActiveElement(event.currentTarget) === event.currentTarget
     const groupEl = event.currentTarget.closest(
       '[data-slot="faceted-filter-trigger-group"]',
     )
@@ -908,7 +907,7 @@ export function FacetedFilterContent({
   ...props
 }: FacetedFilterContentProps) {
   const state = useFacetedFilterState()
-  const hasTitle = useFacetedFilterHasTitle()
+  const titleId = useFacetedFilterTitleId()
   const navigator = useFacetedFilterNavigator()
 
   const defaultInitialFocus = useCallback(
@@ -919,7 +918,7 @@ export function FacetedFilterContent({
   const contentAriaProps = resolveFacetContentAriaProps({
     ariaLabel: ariaLabelProp,
     ariaLabelledBy: ariaLabelledByProp,
-    hasTitle,
+    hasTitle: titleId !== null,
     title: state.title,
   })
 
@@ -1039,11 +1038,11 @@ function FacetedFilterInlineText({
 type FacetedFilterTextProps =
   | (FacetedFilterTitleProps & {
       readonly kind: "title"
-      readonly registerId: (id?: string) => () => void
+      readonly registerId: (id: string) => () => void
     })
   | (FacetedFilterDescriptionProps & {
       readonly kind: "description"
-      readonly registerId: (id?: string) => () => void
+      readonly registerId: (id: string) => () => void
     })
 
 function FacetedFilterText({
