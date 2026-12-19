@@ -34,7 +34,7 @@ describe.concurrent("CI workflows integration", { timeout: 15_000 }, () => {
     getStepRunScript: ciScript,
   } = loadCiWorkflow()
 
-  it("wires conditional browser-webkit in .github/workflows/ci.yml across navigation, shared/time/datetime pickers, PickerTabs, and workflow_dispatch while excluding FacetedFilter", async () => {
+  it("wires conditional browser-webkit in .github/workflows/ci.yml across navigation, pickers, stock UI, use-mobile, and workflow_dispatch while excluding Chromium-only facet tests and non-WebKit stock hooks", async () => {
     await withLockTestSandbox(async ({ makeTempDir }) => {
       expect(ciContent).toContain('NODE_VERSION: "22.22.0"')
       expect(ciContent).toContain("browser-webkit:")
@@ -119,7 +119,10 @@ describe.concurrent("CI workflows integration", { timeout: 15_000 }, () => {
         "scripts/with-heavy-lock.mjs",
         "scripts/lib/process-group.mjs",
         "scripts/lib/webkit-test-includes.mjs",
+        "src/components/ui/dialog.tsx",
+        "src/hooks/use-mobile.ts",
         "src/index.css",
+        "registry/core/lib/facet-items.ts",
         "registry/core/lib/runtime/react-utils.ts",
         "registry/core/lib/responsive-engine.ts",
         "registry/core/lib/overlay/overlay-transfer.ts",
@@ -129,12 +132,14 @@ describe.concurrent("CI workflows integration", { timeout: 15_000 }, () => {
         "registry/core/hooks/use-overlay-outside-dismiss.ts",
         "registry/core/hooks/use-responsive-surface.ts",
         "registry/core/providers/responsive-provider.tsx",
+        "registry/shadcn/ui/controls/checkbox.tsx",
         "registry/shadcn/ui/overlays/drawer-keyboard-shell.tsx",
         "registry/shadcn/ui/overlays/alert-drawer.tsx",
         "registry/shadcn/ui/overlays/drilldown.tsx",
         "registry/shadcn/ui/menus/menu-list.tsx",
         "registry/shadcn/ui/pickers/command-panel.tsx",
         "registry/shadcn/ui/pickers/command-panel-core.tsx",
+        "registry/shadcn/ui/pickers/facets/faceted-filter.tsx",
         "registry/shadcn/examples/navigation/navbar-demo.tsx",
         "registry/shadcn/examples/pickers/time/time-picker-demo.tsx",
         "registry/shadcn/examples/pickers/datetime/date-time-picker-demo.tsx",
@@ -250,6 +255,11 @@ describe.concurrent("CI workflows integration", { timeout: 15_000 }, () => {
           id: "stock-ui-pr",
           eventName: "pull_request",
           changedRelPaths: ["src/components/ui/dialog.tsx"],
+        },
+        {
+          id: "stock-mobile-hook-pr",
+          eventName: "pull_request",
+          changedRelPaths: ["src/hooks/use-mobile.ts"],
         },
         {
           id: "stock-hook-pr",
@@ -380,14 +390,14 @@ describe.concurrent("CI workflows integration", { timeout: 15_000 }, () => {
         webkit_parity: "true",
       })
 
-      // 2. FacetedFilter source & test PRs skip webkit_parity; source triggers docs_affected + registry_tests_needed
+      // 2. FacetedFilter source triggers webkit_parity (exercised by overlay-session-webkit); Chromium-only facet tests skip webkit_parity
       expect(resultsByCase.get("faceted-filter-src-pr")).toMatchObject({
         docs_only: "false",
         docs_affected: "true",
         registry_or_scripts: "true",
         registry_tests_needed: "true",
         shared_playgrounds: "false",
-        webkit_parity: "false",
+        webkit_parity: "true",
       })
       expect(resultsByCase.get("faceted-filter-test-pr")).toMatchObject({
         docs_only: "false",
@@ -460,16 +470,25 @@ describe.concurrent("CI workflows integration", { timeout: 15_000 }, () => {
         })
       }
 
-      // 6. Stock UI, stock hooks & TimeField edits trigger full registry + docs gates
-      for (const caseId of ["stock-ui-pr", "stock-hook-pr"]) {
+      // 6. Stock UI and use-mobile trigger full registry + docs + WebKit gates; non-WebKit stock hooks skip webkit_parity
+      for (const caseId of ["stock-ui-pr", "stock-mobile-hook-pr"]) {
         expect(resultsByCase.get(caseId), caseId).toMatchObject({
           docs_only: "false",
           docs_affected: "true",
           registry_or_scripts: "true",
           registry_tests_needed: "true",
-          webkit_parity: "false",
+          webkit_parity: "true",
         })
       }
+      expect(resultsByCase.get("stock-hook-pr"), "stock-hook-pr").toMatchObject(
+        {
+          docs_only: "false",
+          docs_affected: "true",
+          registry_or_scripts: "true",
+          registry_tests_needed: "true",
+          webkit_parity: "false",
+        },
+      )
       expect(resultsByCase.get("time-field-pr")).toMatchObject({
         docs_only: "false",
         docs_affected: "true",

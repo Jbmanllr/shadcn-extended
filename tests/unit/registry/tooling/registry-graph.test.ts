@@ -814,7 +814,7 @@ describe("unified buildRegistryCatalog classification, tier validation, and owne
     expect(colliding.ownershipErrors[1]).toContain("@lib/shared.ts")
   })
 
-  it("keeps ci.yml webkit_parity filters aligned with every non-exempt transitive local dependency of WEBKIT_TEST_INCLUDES", () => {
+  it("keeps ci.yml webkit_parity filters aligned with every transitive local dependency of WEBKIT_TEST_INCLUDES", () => {
     const ciYml = fs.readFileSync(
       path.join(ROOT_DIR, ".github/workflows/ci.yml"),
       "utf8",
@@ -844,11 +844,17 @@ describe("unified buildRegistryCatalog classification, tier validation, and owne
     const matchesWebkitParity = (relPath: string) =>
       webkitRegexes.some((re) => re.test(relPath))
 
-    // PD-02 explicit exemptions stay out of webkit_parity
-    expect(matchesWebkitParity("src/components/ui/dialog.tsx")).toBe(false)
+    // Stock UI and FacetedFilter sources are exercised by WEBKIT_TEST_INCLUDES; non-WebKit stock hooks and Chromium-only facet tests remain excluded
+    expect(matchesWebkitParity("src/components/ui/dialog.tsx")).toBe(true)
     expect(
       matchesWebkitParity(
         "registry/shadcn/ui/pickers/facets/faceted-filter.tsx",
+      ),
+    ).toBe(true)
+    expect(matchesWebkitParity("src/hooks/use-highlighted-code.ts")).toBe(false)
+    expect(
+      matchesWebkitParity(
+        "tests/components/pickers/facets/faceted-filter.test.tsx",
       ),
     ).toBe(false)
 
@@ -867,21 +873,12 @@ describe("unified buildRegistryCatalog classification, tier validation, and owne
     ].sort()
     expect(roots.length).toBeGreaterThan(0)
 
-    const isPd02Exempt = (relPath: string) =>
-      relPath.startsWith("src/components/ui/") ||
-      relPath.startsWith("src/hooks/") ||
-      relPath.startsWith("registry/shadcn/ui/pickers/facets/")
-
     const reachable = new Set<string>(roots)
     const queue = [...roots]
     while (queue.length > 0) {
       const current = queue.shift()!
       for (const dep of imports[current] ?? []) {
-        if (
-          Object.hasOwn(imports, dep) &&
-          !isPd02Exempt(dep) &&
-          !reachable.has(dep)
-        ) {
+        if (Object.hasOwn(imports, dep) && !reachable.has(dep)) {
           reachable.add(dep)
           queue.push(dep)
         }
