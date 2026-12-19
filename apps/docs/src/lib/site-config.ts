@@ -25,29 +25,19 @@ function readRuntimeEnv(): SiteConfigEnvInput {
   return {
     SITE_ENV:
       processEnv.SITE_ENV ??
-      (hasImportMetaEnv
-        ? (import.meta.env.SITE_ENV as string | undefined)
-        : undefined),
+      (hasImportMetaEnv ? import.meta.env.SITE_ENV : undefined),
     SITE_URL:
       processEnv.SITE_URL ??
-      (hasImportMetaEnv
-        ? (import.meta.env.SITE_URL as string | undefined)
-        : undefined),
+      (hasImportMetaEnv ? import.meta.env.SITE_URL : undefined),
     REGISTRY_ORIGIN:
       processEnv.REGISTRY_ORIGIN ??
-      (hasImportMetaEnv
-        ? (import.meta.env.REGISTRY_ORIGIN as string | undefined)
-        : undefined),
+      (hasImportMetaEnv ? import.meta.env.REGISTRY_ORIGIN : undefined),
     REGISTRY_CLI_ADDRESSING:
       processEnv.REGISTRY_CLI_ADDRESSING ??
-      (hasImportMetaEnv
-        ? (import.meta.env.REGISTRY_CLI_ADDRESSING as string | undefined)
-        : undefined),
+      (hasImportMetaEnv ? import.meta.env.REGISTRY_CLI_ADDRESSING : undefined),
     REGISTRY_DEP_PREFIX:
       processEnv.REGISTRY_DEP_PREFIX ??
-      (hasImportMetaEnv
-        ? (import.meta.env.REGISTRY_DEP_PREFIX as string | undefined)
-        : undefined),
+      (hasImportMetaEnv ? import.meta.env.REGISTRY_DEP_PREFIX : undefined),
   }
 }
 

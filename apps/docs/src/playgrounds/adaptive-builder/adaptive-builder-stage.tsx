@@ -789,22 +789,20 @@ function renderTierPair(
     case "navigation-menu": {
       const native = session.syncOverlay ? session.nav.native : {}
       return (
-        native && (
-          <StageBadgeFrame badge={`Active route: ${session.state.activeRoute}`}>
-            <NavigationMenu
-              {...native}
-              aria-label={SURFACE_SHELL.menu.navigationAriaLabel}
-            >
-              <NavigationMenuList>
-                {session.syncOverlay ? (
-                  session.nav.nativeItems
-                ) : (
-                  <SharedNavItems state={session.state} patch={session.patch} />
-                )}
-              </NavigationMenuList>
-            </NavigationMenu>
-          </StageBadgeFrame>
-        )
+        <StageBadgeFrame badge={`Active route: ${session.state.activeRoute}`}>
+          <NavigationMenu
+            {...native}
+            aria-label={SURFACE_SHELL.menu.navigationAriaLabel}
+          >
+            <NavigationMenuList>
+              {session.syncOverlay ? (
+                session.nav.nativeItems
+              ) : (
+                <SharedNavItems state={session.state} patch={session.patch} />
+              )}
+            </NavigationMenuList>
+          </NavigationMenu>
+        </StageBadgeFrame>
       )
     }
     case "action-bar": {
@@ -913,11 +911,12 @@ function renderPersistentTriggerHostStage({
         session,
         {
           hideTrigger: true,
-          titleOverride: activeMenuMeta?.label ?? "File",
+          titleOverride:
+            activeMenuMeta?.label ?? SURFACE_SHELL.menu.menubarPrimaryLabel,
           descriptionOverride:
             activeMenuMeta !== undefined
               ? `${activeMenuMeta.label} actions synced with stock Menubar.`
-              : "File actions synced with stock Menubar.",
+              : `${SURFACE_SHELL.menu.menubarPrimaryLabel} actions synced with stock Menubar.`,
           bodyOverride,
         },
       )

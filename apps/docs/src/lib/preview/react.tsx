@@ -3,12 +3,13 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
 } from "react"
+
+import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
 
 import {
   createPreviewHostBridge,
@@ -20,9 +21,6 @@ import {
   type PreviewStateMessage,
   type PreviewSyncState,
 } from "./bridge"
-
-const useIsomorphicLayoutEffect =
-  typeof window !== "undefined" ? useLayoutEffect : useEffect
 
 const subscribeNoop = () => () => {}
 const getUndefined = (): unknown => undefined

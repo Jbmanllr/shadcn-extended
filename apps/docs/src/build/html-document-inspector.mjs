@@ -1,11 +1,6 @@
-export const EXCLUDED_PUBLIC_HTML_TOP_DIRS = new Set([
-  "assets",
-  "r",
-  "og",
-  "api",
-  "preview",
-  "404",
-])
+import { EXCLUDED_PUBLIC_HTML_TOP_DIRS } from "../lib/site-config-core.mjs"
+
+export { EXCLUDED_PUBLIC_HTML_TOP_DIRS }
 
 export function htmlRelPathToRoutePath(relPosix) {
   if (relPosix === "index.html") {
@@ -152,11 +147,7 @@ export function inspectHtmlDocument(html) {
           } else if (name === "robots" && robots === null) {
             robots = attrs.content ?? ""
           }
-          if (
-            property.startsWith("og:") &&
-            property !== "__proto__" &&
-            !Object.hasOwn(og, property)
-          ) {
+          if (property.startsWith("og:") && !Object.hasOwn(og, property)) {
             og[property] = attrs.content ?? ""
           }
         }

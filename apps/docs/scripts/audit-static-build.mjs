@@ -45,7 +45,20 @@ const RETIRED_COMPONENT_SLUG_RE =
 const CLOUDFLARE_MAX_FILES = 20_000
 const CLOUDFLARE_MAX_FILE_BYTES = 25 * 1024 * 1024
 const CLOUDFLARE_MAX_HEADER_RULES = 100
-const EXPECTED_HEADER_RULE_COUNT = 12
+const REQUIRED_HEADER_PATHS = Object.freeze([
+  "/assets/*",
+  "/r/*",
+  "/r/registry.json",
+  "/registry.json",
+  "/llms.txt",
+  "/llms-full.txt",
+  "/*.md",
+  "/api/search.json",
+  "/og/*",
+  "/sitemap.xml",
+  "/robots.txt",
+  "/preview/*",
+])
 
 const EAGER_ISOLATION_ROUTE_PATHS = [
   "/",
@@ -379,27 +392,13 @@ function auditHeadersFile(snapshot, errors) {
       `_headers rule count (${rules.size}) exceeds Cloudflare cap (${CLOUDFLARE_MAX_HEADER_RULES})`,
     )
   }
-  if (rules.size !== EXPECTED_HEADER_RULE_COUNT) {
+  if (rules.size !== REQUIRED_HEADER_PATHS.length) {
     errors.push(
-      `_headers must define exactly ${EXPECTED_HEADER_RULE_COUNT} rules (found ${rules.size})`,
+      `_headers must define exactly ${REQUIRED_HEADER_PATHS.length} rules (found ${rules.size})`,
     )
   }
 
-  const requiredPaths = [
-    "/assets/*",
-    "/r/*",
-    "/r/registry.json",
-    "/registry.json",
-    "/llms.txt",
-    "/llms-full.txt",
-    "/*.md",
-    "/api/search.json",
-    "/og/*",
-    "/sitemap.xml",
-    "/robots.txt",
-    "/preview/*",
-  ]
-  for (const requiredPath of requiredPaths) {
+  for (const requiredPath of REQUIRED_HEADER_PATHS) {
     if (!rules.has(requiredPath)) {
       errors.push(`_headers missing required rule "${requiredPath}"`)
     }
@@ -626,7 +625,7 @@ function auditDependencies(item, source, emitted, siteConfig, errors) {
 }
 
 function auditOutputFiles(allFiles, expectedRoutes, stats, errors) {
-  // Only recipe detail pages have a loader. Their HTML is required below.
+  // Recipe detail routes emit required `.data` sidecars alongside their HTML.
   const missingRecipeData = new Set(
     RECIPE_DETAIL_ROUTES.filter((route) => expectedRoutes.includes(route)).map(
       (route) => route.slice(1) + ".data",

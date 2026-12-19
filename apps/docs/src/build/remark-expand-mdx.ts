@@ -62,11 +62,27 @@ interface MdxJsxElementNode {
   type: "mdxJsxFlowElement" | "mdxJsxTextElement"
   name?: string | null | undefined
   attributes?: MdxJsxAttributeNode[] | undefined
-  children?: MdastNode[] | undefined
+  children?: unknown[] | undefined
 }
 
-interface WalkableContainer {
-  children?: MdastNode[] | undefined
+function replaceJsxSource(
+  file: VFileLike,
+  node: MdxJsxElementNode,
+  markdown: string,
+): void {
+  replaceSource(file, node as unknown as MdastNode, markdown)
+}
+
+function isMdxJsxElementNode(value: unknown): value is MdxJsxElementNode {
+  if (typeof value !== "object" || value === null) {
+    return false
+  }
+  const type = Reflect.get(value, "type")
+  const name = Reflect.get(value, "name")
+  return (
+    (type === "mdxJsxFlowElement" || type === "mdxJsxTextElement") &&
+    typeof name === "string"
+  )
 }
 
 export interface RemarkExpandMdxOptions {
@@ -170,19 +186,18 @@ function readFrontmatterRelated(file: VFileLike): readonly string[] {
   return raw.filter((item): item is string => typeof item === "string")
 }
 
-function collectNodes(root: MdastNode): MdxJsxElementNode[] {
+function collectNodes(root: unknown): MdxJsxElementNode[] {
   const collected: MdxJsxElementNode[] = []
-  const visit = (node: MdastNode) => {
-    const asAny = node as unknown as MdxJsxElementNode & WalkableContainer
-    if (
-      (asAny.type === "mdxJsxFlowElement" ||
-        asAny.type === "mdxJsxTextElement") &&
-      typeof asAny.name === "string"
-    ) {
-      collected.push(asAny)
+  const visit = (node: unknown) => {
+    if (typeof node !== "object" || node === null) {
+      return
     }
-    if (Array.isArray(asAny.children)) {
-      for (const child of asAny.children) {
+    if (isMdxJsxElementNode(node)) {
+      collected.push(node)
+    }
+    const children = Reflect.get(node, "children")
+    if (Array.isArray(children)) {
+      for (const child of children) {
         visit(child)
       }
     }
@@ -315,7 +330,10 @@ function resolvePreviewDemoSource(
 }
 
 function getFileLabel(file: VFileLike): string {
-  const candidate = (file as { readonly path?: unknown } | undefined)?.path
+  const candidate =
+    typeof file === "object" && file !== null
+      ? Reflect.get(file, "path")
+      : undefined
   return typeof candidate === "string" && candidate.length > 0
     ? candidate
     : "<unknown MDX file>"
@@ -350,7 +368,7 @@ export function remarkExpandMdx(
   return async (tree, file) => {
     const fileLabel = getFileLabel(file)
     const preparer = createPageSourcePreparer(highlightCode)
-    const jsxNodes = collectNodes(tree as unknown as MdastNode)
+    const jsxNodes = collectNodes(tree)
     const tasks: Promise<void>[] = []
 
     for (const node of jsxNodes) {
@@ -387,9 +405,9 @@ export function remarkExpandMdx(
               const html = await preparer.highlight(primaryFile.content, lang)
               upsertStringAttribute(node, "highlightedHtml", html)
             }
-            replaceSource(
+            replaceJsxSource(
               file,
-              node as unknown as MdastNode,
+              node,
               preparer.formatFencedBlock(primaryFile.content, lang),
             )
           })(),
@@ -421,11 +439,7 @@ export function remarkExpandMdx(
               const filesJson = await preparer.highlightItemFilesJson(item)
               upsertStringAttribute(node, "filesJson", filesJson)
             }
-            replaceSource(
-              file,
-              node as unknown as MdastNode,
-              preparer.renderFilesMarkdown(item),
-            )
+            replaceJsxSource(file, node, preparer.renderFilesMarkdown(item))
           })(),
         )
         continue
@@ -441,9 +455,9 @@ export function remarkExpandMdx(
               const cmds = PACKAGE_MANAGERS.map((pm) =>
                 formatPackageInstallCommand(pkgName, pm),
               ).join("\n")
-              replaceSource(
+              replaceJsxSource(
                 file,
-                node as unknown as MdastNode,
+                node,
                 preparer.formatFencedBlock(cmds, "bash"),
               )
               return
@@ -547,11 +561,7 @@ export function remarkExpandMdx(
               )
             }
 
-            replaceSource(
-              file,
-              node as unknown as MdastNode,
-              sections.join("\n\n"),
-            )
+            replaceJsxSource(file, node, sections.join("\n\n"))
           })(),
         )
         continue
@@ -588,7 +598,7 @@ export function remarkExpandMdx(
               )
             }
 
-            replaceSource(file, node as unknown as MdastNode, lines.join("\n"))
+            replaceJsxSource(file, node, lines.join("\n"))
           })(),
         )
       }

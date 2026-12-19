@@ -1,10 +1,19 @@
-import { recipeSourcePath, recipeHref, recipes } from "../catalog/recipes.ts"
 import { execFileSync } from "node:child_process"
 
+import { stripGitRepoEnv } from "../../../../../scripts/lib/process-group.mjs"
 import { PLAYGROUND_CATALOG_BY_SLUG } from "../catalog/playgrounds.ts"
+import { recipeHref, recipes, recipeSourcePath } from "../catalog/recipes.ts"
 import { SITE_CONFIG, type SiteConfig } from "../site-config.ts"
-import { normalizeOrigin } from "../site-config-core.mjs"
-import { canonicalUrl, isIndexable, normalizePathname } from "./seo.ts"
+import {
+  EXCLUDED_PUBLIC_HTML_TOP_DIRS,
+  normalizeOrigin,
+} from "../site-config-core.mjs"
+import {
+  canonicalUrl,
+  isIndexable,
+  isNotFoundPath,
+  normalizePathname,
+} from "./seo.ts"
 
 export type GitExecutor = (args: readonly string[], cwd: string) => string
 
@@ -38,28 +47,10 @@ const EXCLUDED_EXTENSIONS = new Set([
   ".woff2",
 ])
 
-const GIT_ENV_OVERRIDES = [
-  "GIT_DIR",
-  "GIT_WORK_TREE",
-  "GIT_COMMON_DIR",
-  "GIT_INDEX_FILE",
-  "GIT_OBJECT_DIRECTORY",
-  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-  "GIT_PREFIX",
-] as const
-
-function cleanGitEnv(): NodeJS.ProcessEnv {
-  const env = { ...process.env }
-  for (const key of GIT_ENV_OVERRIDES) {
-    delete env[key]
-  }
-  return env
-}
-
 function defaultExecGit(args: readonly string[], cwd: string): string {
   return execFileSync("git", [...args], {
     cwd,
-    env: cleanGitEnv(),
+    env: stripGitRepoEnv(),
     encoding: "utf8",
     stdio: ["ignore", "pipe", "ignore"],
     maxBuffer: 16 * 1024 * 1024,
@@ -68,19 +59,11 @@ function defaultExecGit(args: readonly string[], cwd: string): string {
 
 export function isPublicSitemapRoute(rawPath: string): boolean {
   const pathname = normalizePathname(rawPath)
+  const topSegment = pathname.slice(1).split("/", 1)[0] ?? ""
   if (
-    pathname === "/404" ||
-    pathname.startsWith("/404/") ||
-    pathname === "/404.html" ||
+    isNotFoundPath(pathname) ||
     pathname === "/__spa-fallback.html" ||
-    pathname === "/preview" ||
-    pathname.startsWith("/preview/") ||
-    pathname === "/api" ||
-    pathname.startsWith("/api/") ||
-    pathname === "/r" ||
-    pathname.startsWith("/r/") ||
-    pathname === "/og" ||
-    pathname.startsWith("/og/")
+    EXCLUDED_PUBLIC_HTML_TOP_DIRS.has(topSegment)
   ) {
     return false
   }

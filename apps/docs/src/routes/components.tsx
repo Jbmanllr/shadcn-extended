@@ -421,10 +421,15 @@ function Catalog({ entryKey }: { readonly entryKey: string }) {
               aria-label="Filter by adaptation"
               value={filter.adaptation}
               onChange={(event) => {
-                const value = event.target.value as CatalogAdaptationFilter
+                const { value } = event.target
                 setFilter((prev) => ({
                   ...prev,
-                  adaptation: value,
+                  adaptation:
+                    value === "breakpoint" ||
+                    value === "hybrid" ||
+                    value === "standalone"
+                      ? value
+                      : "all",
                 }))
               }}
             >

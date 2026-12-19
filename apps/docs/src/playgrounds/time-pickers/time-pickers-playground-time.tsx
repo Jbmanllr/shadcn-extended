@@ -192,6 +192,11 @@ function DateSection() {
 
 type TimePlaygroundView = "slots" | "list" | "wheel" | "field"
 
+const PLAYGROUND_MIN_TIME = new Time(9)
+const PLAYGROUND_MAX_TIME = new Time(12)
+const NIGHT_SHIFT_DEFAULT = { start: new Time(22), end: new Time(2) }
+const DAY_SHIFT_END = new Time(11)
+
 function TimePickerViewControl({
   view,
 }: {
@@ -335,8 +340,8 @@ export function TimeWorkbenchSection() {
                 <TimePicker
                   {...shared}
                   defaultValue={morning}
-                  minValue={new Time(9)}
-                  maxValue={new Time(12)}
+                  minValue={PLAYGROUND_MIN_TIME}
+                  maxValue={PLAYGROUND_MAX_TIME}
                   isTimeUnavailable={(value) =>
                     value.hour === 10 && value.minute === 30
                   }
@@ -367,8 +372,8 @@ export function TimeWorkbenchSection() {
                   minDurationSeconds={1800}
                   defaultValue={
                     isNight
-                      ? { start: new Time(22), end: new Time(2) }
-                      : { start: morning, end: new Time(11) }
+                      ? NIGHT_SHIFT_DEFAULT
+                      : { start: morning, end: DAY_SHIFT_END }
                   }
                 >
                   <TimeRangePickerTrigger data-testid="time-range-picker-trigger">

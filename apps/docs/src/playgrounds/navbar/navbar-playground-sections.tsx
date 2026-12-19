@@ -151,7 +151,6 @@ const PRICING_TIERS = [
 ] as const
 
 export interface PlaygroundPageSectionsProps {
-  readonly asMain?: boolean
   readonly title?: string
   readonly subtitle?: string
   readonly headerSlot?: ReactNode
@@ -166,7 +165,6 @@ export interface PlaygroundPageSectionsProps {
 }
 
 export const PlaygroundPageSections = memo(function PlaygroundPageSections({
-  asMain = true,
   title = "Unified 4-Edge Navbar Playground",
   subtitle = "Exercise all four Edge Directions, single-tree Breakpoint transitions, 6 presets, minimizable & toggleable lifecycles, Navigation Rails, virtual-keyboard behavior, and all 14 canonical scenarios.",
   headerSlot,
@@ -431,21 +429,6 @@ export const PlaygroundPageSections = memo(function PlaygroundPageSections({
       </p>
     </div>
   )
-
-  if (!asMain) {
-    return (
-      <div className="w-full">
-        {sectionsContent}
-        <section
-          id="footer"
-          aria-label="Scroll runway"
-          className="min-h-dvh scroll-mt-(--navbar-offset-top,0px) bg-card px-6 py-20"
-        >
-          {runwayContent}
-        </section>
-      </div>
-    )
-  }
 
   return (
     <>

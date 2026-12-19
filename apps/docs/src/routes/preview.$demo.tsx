@@ -8,7 +8,6 @@ import {
   Suspense,
   useCallback,
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -21,6 +20,7 @@ import {
   useBreakpoint,
   useResponsiveSurface,
 } from "@/hooks/use-responsive-surface"
+import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
 import {
   getResolvedSurfaceEdge,
   type EdgeDirection,
@@ -43,9 +43,6 @@ import {
 } from "../lib/preview/bridge"
 import { PreviewFrameBridgeProvider } from "../lib/preview/react"
 import { buildPageMeta } from "../lib/seo/seo"
-
-const useIsomorphicLayoutEffect =
-  typeof window !== "undefined" ? useLayoutEffect : useEffect
 
 const OPEN_PORTAL_SURFACE_SELECTOR = [
   "[data-surface][data-open]:not([data-closed]):not([data-ending-style])",

@@ -151,11 +151,7 @@ export function buildOrderedDocsPageTree(
   const extraItems: PageTree.Item[] = []
 
   for (const [url, item] of itemsByUrl.entries()) {
-    if (
-      url === "/docs" ||
-      url === "/docs/getting-started" ||
-      url === "/docs/guides/getting-started"
-    ) {
+    if (url === "/docs" || url === "/docs/guides/getting-started") {
       gettingStartedItems.push(
         url === "/docs" ? { ...item, name: "Overview" } : item,
       )

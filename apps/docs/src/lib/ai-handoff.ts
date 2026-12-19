@@ -1,6 +1,9 @@
-import { canonicalUrl, normalizePathname } from "./seo/seo.ts"
+import { DEFAULT_NAMESPACE_PREFIX } from "../../../../scripts/lib/registry-addressing.mjs"
+import { canonicalUrl, getMarkdownPath } from "./seo/seo.ts"
 import { REPOSITORY_URL, SITE_CONFIG, type SiteConfig } from "./site-config.ts"
 import { normalizeOrigin } from "./site-config-core.mjs"
+
+export { getMarkdownPath }
 
 export interface AiHandoffInput {
   readonly title: string
@@ -19,14 +22,6 @@ export interface AiHandoffLinks {
   readonly chatgptUrl: string
   readonly cursorUrl: string
   readonly v0Url: string
-}
-
-export function getMarkdownPath(pathname: string): string {
-  const normalized = normalizePathname(pathname)
-  if (normalized === "/") {
-    return "/index.md"
-  }
-  return `${normalized}.md`
 }
 
 export function getRegistryItemJsonUrl(
@@ -103,7 +98,7 @@ export function buildRegistryConfigSnippet(
   return JSON.stringify(
     {
       registries: {
-        "@shadcn-extended": `${origin}/r/{name}.json`,
+        [DEFAULT_NAMESPACE_PREFIX]: `${origin}/r/{name}.json`,
       },
     },
     null,

@@ -54,6 +54,9 @@ const examples = {
   },
 } as const
 
+const MEETING_MIN_TIME = new Time(1)
+const MEETING_MAX_TIME = new Time(3, 30)
+
 function ZonedExample({
   initial,
   description,
@@ -75,8 +78,8 @@ function ZonedExample({
         value={value}
         onValueChange={setValue}
         hourCycle={24}
-        minTime={new Time(1)}
-        maxTime={new Time(3, 30)}
+        minTime={MEETING_MIN_TIME}
+        maxTime={MEETING_MAX_TIME}
         minuteStep={15}
         commitMode="staged"
         required

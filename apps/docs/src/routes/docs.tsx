@@ -11,7 +11,6 @@ import {
 } from "fumadocs-ui/layouts/docs/page"
 import { SidebarTrigger } from "fumadocs-ui/layouts/docs/slots/sidebar"
 import {
-  ArrowRightIcon,
   ExternalLinkIcon,
   FileTextIcon,
   FlaskConicalIcon,
@@ -32,9 +31,7 @@ import {
 
 import type { Route } from "./+types/docs"
 import {
-  CATALOG_COMPONENTS,
   CATALOG_COMPONENTS_BY_NAME,
-  CATALOG_STATS,
   type CatalogComponentEntry,
   type ComponentDocStatus,
 } from "../.generated/catalog"
@@ -46,17 +43,11 @@ import {
 } from "../components/mdx-components"
 import { SiteHeader } from "../components/showcase-shell"
 import { SiteSearchTrigger } from "../components/site-search"
-import {
-  ADAPTATION_LABELS,
-  CATEGORY_LABELS,
-  CATEGORY_ORDER,
-} from "../shared/catalog"
+import { ADAPTATION_LABELS, CATEGORY_LABELS } from "../shared/catalog"
 import { getGitHubDocEditUrl, getMarkdownPath } from "../lib/ai-handoff"
 import { type BreadcrumbItem, buildPageMeta } from "../lib/seo/seo"
 import { REPOSITORY_URL } from "../lib/site-config"
-import { type DocsPageRecord, source } from "../lib/source"
-
-type DocsPageKind = "mdx" | "overview"
+import { source } from "../lib/source"
 
 interface SerializableTocItem {
   readonly title: string
@@ -65,7 +56,7 @@ interface SerializableTocItem {
 }
 
 interface DocsLoaderData {
-  readonly kind: DocsPageKind
+  readonly kind: "mdx"
   readonly pathname: string
   readonly slugs: readonly string[]
   readonly title: string
@@ -150,66 +141,49 @@ async function resolveDocsData(
   const tree =
     serializedTree ?? (await source.serializePageTree(source.getPageTree()))
 
-  const page = source.getPage([...slugs]) as DocsPageRecord | undefined
-  if (page) {
-    await page.data.preload()
-    const loaded = await page.data.load()
-    const frontmatterSlug =
-      page.data.component ??
-      (slugs[0] === "components" && slugs.length === 2 ? slugs[1] : undefined)
-    const catalogEntry = frontmatterSlug
-      ? CATALOG_COMPONENTS_BY_NAME[frontmatterSlug]
-      : undefined
-    const title = page.data.title ?? catalogEntry?.title ?? "Documentation"
-    const description =
-      page.data.description ??
-      catalogEntry?.description ??
-      "Documentation for shadcn-extended responsive Base UI components."
-    const { breadcrumbs, articleSection } = buildSectionBreadcrumbs(
-      slugs,
-      title,
-      catalogEntry,
-    )
-
-    return {
-      kind: "mdx",
-      pathname: page.url,
-      slugs,
-      title,
-      description,
-      componentSlug: catalogEntry?.name ?? frontmatterSlug,
-      status: page.data.status ?? catalogEntry?.status,
-      playground: page.data.playground ?? catalogEntry?.playground,
-      related:
-        page.data.related && page.data.related.length > 0
-          ? page.data.related
-          : catalogEntry?.related,
-      filePath: page.data.info.fullPath,
-      toc: serializeToc(loaded.toc),
-      breadcrumbs,
-      articleSection,
-      tree,
-    }
+  const page = source.getPage([...slugs])
+  if (!page) {
+    return null
   }
 
-  if (slugs.length === 0) {
-    return {
-      kind: "overview",
-      pathname: "/docs",
-      slugs: [],
-      title: "Documentation",
-      description: `Guides, API references, and ${CATALOG_STATS.publicComponents} adaptive Base UI components.`,
-      toc: [],
-      breadcrumbs: [
-        { name: "Home", pathname: "/" },
-        { name: "Docs", pathname: "/docs" },
-      ],
-      articleSection: "Documentation",
-      tree,
-    }
-  }
+  await page.data.preload()
+  const loaded = await page.data.load()
+  const frontmatterSlug =
+    page.data.component ??
+    (slugs[0] === "components" && slugs.length === 2 ? slugs[1] : undefined)
+  const catalogEntry = frontmatterSlug
+    ? CATALOG_COMPONENTS_BY_NAME[frontmatterSlug]
+    : undefined
+  const title = page.data.title ?? catalogEntry?.title ?? "Documentation"
+  const description =
+    page.data.description ??
+    catalogEntry?.description ??
+    "Documentation for shadcn-extended responsive Base UI components."
+  const { breadcrumbs, articleSection } = buildSectionBreadcrumbs(
+    slugs,
+    title,
+    catalogEntry,
+  )
 
-  return null
+  return {
+    kind: "mdx",
+    pathname: page.url,
+    slugs,
+    title,
+    description,
+    componentSlug: catalogEntry?.name ?? frontmatterSlug,
+    status: page.data.status ?? catalogEntry?.status,
+    playground: page.data.playground ?? catalogEntry?.playground,
+    related:
+      page.data.related && page.data.related.length > 0
+        ? page.data.related
+        : catalogEntry?.related,
+    filePath: page.data.info.fullPath,
+    toc: serializeToc(loaded.toc),
+    breadcrumbs,
+    articleSection,
+    tree,
+  }
 }
 
 export async function loader({ params }: Route.LoaderArgs) {
@@ -226,7 +200,7 @@ export async function clientLoader({
   serverLoader,
 }: Route.ClientLoaderArgs) {
   const slugs = parseDocsSlugs(params["*"])
-  const page = source.getPage(slugs) as DocsPageRecord | undefined
+  const page = source.getPage(slugs)
   const [loaderData] = await Promise.all([serverLoader(), page?.data.preload()])
   return loaderData
 }
@@ -357,109 +331,12 @@ function ComponentMetadataBadges({
   )
 }
 
-function DocsOverviewFallback() {
-  return (
-    <div className="not-prose mt-4 flex flex-col gap-8">
-      <section className="grid gap-3 sm:grid-cols-3">
-        <Link
-          to="/components"
-          className="group flex items-center justify-between gap-2 rounded-xl border border-border bg-card p-4 transition-colors hover:border-foreground/25 hover:bg-accent/30"
-        >
-          <div>
-            <div className="text-sm font-semibold text-foreground">
-              Visual Component Catalog
-            </div>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Inspect all {CATALOG_STATS.publicComponents} components across{" "}
-              {CATEGORY_ORDER.length} categories.
-            </p>
-          </div>
-          <ArrowRightIcon
-            aria-hidden="true"
-            className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"
-          />
-        </Link>
-
-        <Link
-          to="/recipes"
-          className="group flex items-center justify-between gap-2 rounded-xl border border-border bg-card p-4 transition-colors hover:border-foreground/25 hover:bg-accent/30"
-        >
-          <div>
-            <div className="text-sm font-semibold text-foreground">Recipes</div>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Try a working example and copy its source.
-            </p>
-          </div>
-          <ArrowRightIcon
-            aria-hidden="true"
-            className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"
-          />
-        </Link>
-
-        <Link
-          to="/playgrounds"
-          className="group flex items-center justify-between gap-2 rounded-xl border border-border bg-card p-4 transition-colors hover:border-foreground/25 hover:bg-accent/30"
-        >
-          <div>
-            <div className="text-sm font-semibold text-foreground">
-              Interactive Playgrounds
-            </div>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Experiment with Adaptive Composer Studio, 4-edge Navbar, Time
-              Pickers, Faceted Filter, and Resolution Cascade.
-            </p>
-          </div>
-          <ArrowRightIcon
-            aria-hidden="true"
-            className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"
-          />
-        </Link>
-      </section>
-
-      {CATEGORY_ORDER.map((category) => {
-        const items = CATALOG_COMPONENTS.filter(
-          (item) => item.primaryCategory === category,
-        ).sort((a, b) => a.title.localeCompare(b.title, "en"))
-        return (
-          <section key={category}>
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-base font-semibold tracking-tight text-foreground">
-                {CATEGORY_LABELS[category]}
-              </h2>
-              <span className="rounded-md bg-muted px-2 py-0.5 font-mono text-xs text-foreground/80">
-                {items.length}
-              </span>
-            </div>
-            <ul className="grid gap-2 sm:grid-cols-2">
-              {items.map((item) => (
-                <li key={item.name}>
-                  <Link
-                    to={`/docs/components/${item.name}`}
-                    className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2 text-xs transition-colors hover:border-foreground/25 hover:bg-accent/30"
-                  >
-                    <span className="font-medium text-foreground">
-                      {item.title}
-                    </span>
-                    <span className="font-mono text-[11px] text-muted-foreground">
-                      Tier {item.tier}
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )
-      })}
-    </div>
-  )
-}
-
-const DOCS_LAYOUT_GRID_STYLE: CSSProperties = {
+const DOCS_LAYOUT_GRID_STYLE: CSSProperties & Record<`--${string}`, string> = {
   gridTemplate: `"header header header header header"
 "sidebar sidebar toc-popover toc toc"
 "sidebar sidebar tabs toc toc"
 "sidebar sidebar main toc toc" 1fr / minmax(0, 1fr) var(--fd-sidebar-col) minmax(0, calc(var(--fd-layout-width,97rem) - var(--fd-sidebar-width) - var(--fd-toc-width))) var(--fd-toc-width) minmax(0, 1fr)`,
-  ["--fd-banner-height" as string]: "56px",
+  "--fd-banner-height": "56px",
 }
 
 export default function DocsRoute({ loaderData }: Route.ComponentProps) {
@@ -474,10 +351,7 @@ export default function DocsRoute({ loaderData }: Route.ComponentProps) {
     ? CATALOG_COMPONENTS_BY_NAME[loaderData.componentSlug]
     : undefined
 
-  const mdxPage =
-    loaderData.kind === "mdx"
-      ? (source.getPage([...loaderData.slugs]) as DocsPageRecord | undefined)
-      : undefined
+  const mdxPage = source.getPage([...loaderData.slugs])
 
   const markdownPath = getMarkdownPath(loaderData.pathname)
   const editOnGitHubUrl = loaderData.filePath
@@ -572,9 +446,7 @@ export default function DocsRoute({ loaderData }: Route.ComponentProps) {
             <MdxPageContext value={{ related: loaderData.related }}>
               <mdxPage.data.body components={mdxComponents} />
             </MdxPageContext>
-          ) : (
-            <DocsOverviewFallback />
-          )}
+          ) : null}
         </DocsBody>
       </DocsPage>
     </DocsLayout>

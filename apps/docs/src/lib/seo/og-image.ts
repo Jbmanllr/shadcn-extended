@@ -16,11 +16,15 @@ import { container, text, type Node } from "takumi-js/helpers"
 import { Renderer } from "takumi-js/node"
 
 import {
-  CATALOG_COMPONENTS,
+  CATALOG_COMPONENTS_BY_NAME,
   CATALOG_STATS,
   type CatalogComponentEntry,
 } from "../../.generated/catalog.ts"
-import { CATEGORY_LABELS, CATEGORY_ORDER } from "../../shared/catalog.ts"
+import {
+  ADAPTATION_LABELS,
+  CATEGORY_LABELS,
+  CATEGORY_ORDER,
+} from "../../shared/catalog.ts"
 import { PLAYGROUND_CATALOG_BY_SLUG } from "../catalog/playgrounds.ts"
 import {
   OG_HEIGHT,
@@ -208,7 +212,7 @@ function buildComponentCapabilityPills(
         : "4-Edge Responsive",
     )
   } else if (component.adaptation === "hybrid") {
-    pills.push("Hybrid Component")
+    pills.push(ADAPTATION_LABELS.hybrid)
   } else {
     pills.push("Native Surface")
   }
@@ -221,10 +225,6 @@ function buildComponentCapabilityPills(
   pills.push(`Tier ${component.tier}`)
   return pills
 }
-
-const COMPONENT_BY_SLUG = new Map(
-  CATALOG_COMPONENTS.map((entry) => [entry.name, entry] as const),
-)
 
 export function resolveOgSpecForPathname(
   pathname: string,
@@ -271,8 +271,8 @@ export function resolveOgSpecForPathname(
     return {
       pathname: normalized,
       eyebrow: "RECIPES",
-      title: "Adaptive recipes",
-      description: recipeSummary,
+      title: fallback?.title ?? "Adaptive recipes",
+      description: fallback?.description ?? recipeSummary,
       pills: [recipeCount, "Editable TSX"],
     }
   }
@@ -281,8 +281,8 @@ export function resolveOgSpecForPathname(
     return {
       pathname: normalized,
       eyebrow: "RECIPE",
-      title: recipe.title,
-      description: recipe.description,
+      title: fallback?.title ?? recipe.title,
+      description: fallback?.description ?? recipe.description,
       pills: [recipe.surface, "Editable TSX"],
     }
 
@@ -300,7 +300,9 @@ export function resolveOgSpecForPathname(
 
   if (normalized.startsWith("/docs/components/")) {
     const slug = normalized.slice("/docs/components/".length)
-    const component = COMPONENT_BY_SLUG.get(slug)
+    const component = Object.hasOwn(CATALOG_COMPONENTS_BY_NAME, slug)
+      ? CATALOG_COMPONENTS_BY_NAME[slug]
+      : undefined
     if (component) {
       return {
         pathname: normalized,
@@ -535,7 +537,7 @@ export function computeOgContentHash(spec: OgCardSpec): string {
     rendererVersion,
     fontsHash,
     pathname: normalizePathname(spec.pathname),
-    eyebrow: spec.eyebrow ?? "SHADCN-EXTENDED",
+    eyebrow: (spec.eyebrow ?? "SHADCN-EXTENDED").toUpperCase(),
     title: clampText(spec.title, 64),
     description: clampText(stripMarkdown(spec.description), 165),
     pills: [...(spec.pills ?? ["Breakpoint", "Base UI"]).slice(0, 4)],
@@ -625,6 +627,15 @@ async function runWithConcurrency<T, R>(
 const STALE_TMP_MAX_AGE_MS = 10 * 60 * 1000
 const TMP_PID_RE = /\.tmp-(\d+)-/
 
+function isErrnoCode(error: unknown, code: string): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    error.code === code
+  )
+}
+
 function isProcessAlive(pid: number): boolean {
   if (!Number.isInteger(pid) || pid <= 0) {
     return false
@@ -633,8 +644,7 @@ function isProcessAlive(pid: number): boolean {
     process.kill(pid, 0)
     return true
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException | undefined)?.code
-    return code === "EPERM"
+    return isErrnoCode(error, "EPERM")
   }
 }
 
@@ -646,8 +656,11 @@ export async function pruneStaleCacheEntries(
   let entries: string[]
   try {
     entries = await fsPromises.readdir(cacheDir)
-  } catch {
-    return 0
+  } catch (error) {
+    if (isErrnoCode(error, "ENOENT")) {
+      return 0
+    }
+    throw error
   }
 
   const maxAgeMs = options.staleTmpMaxAgeMs ?? STALE_TMP_MAX_AGE_MS
@@ -668,8 +681,11 @@ export async function pruneStaleCacheEntries(
         if (nowMs - stat.mtimeMs < maxAgeMs) {
           continue
         }
-      } catch {
-        continue
+      } catch (error) {
+        if (isErrnoCode(error, "ENOENT")) {
+          continue
+        }
+        throw error
       }
       await fsPromises.rm(fullPath, { force: true })
       continue
@@ -739,8 +755,10 @@ export function createOgGenerator(
           buffer: cachedBuffer,
         }
       }
-    } catch {
-      // Cache miss; proceed to render.
+    } catch (error) {
+      if (!isErrnoCode(error, "ENOENT")) {
+        throw error
+      }
     }
 
     const renderer = await ensureRenderer()

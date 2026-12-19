@@ -135,7 +135,7 @@ function projectLayout(
 </div>`
   }
   return `<div className="@container w-full">
-  <div className="grid grid-cols-1 gap-3 @min-[32rem]:grid-cols-12">
+  <div className="${PROJECT_VIEWS_SPEC.splitGridClassName}">
     <div className="flex min-w-0 flex-col gap-1 @min-[32rem]:col-span-5 @min-[32rem]:rounded-xl @min-[32rem]:border @min-[32rem]:p-2">
       {projects.map(project => (
         <Button key={project.id} className="w-full justify-between${inline ? "" : " min-h-11"}" aria-pressed={selectedProject === project.id}
@@ -377,7 +377,7 @@ export function renderInlineContentLines(
   </CardHeader>
   <CardContent>{projectForm}</CardContent>
   <CardFooter>
-    <Button size="sm" variant="outline" onClick={() => setProjectName(${JSON.stringify(INITIAL_PROJECT.projectName)})}>${PROJECT_FORM_SPEC.resetLabel}</Button>
+    <Button size="sm" variant="outline" onClick={() => { setProjectName(${JSON.stringify(INITIAL_PROJECT.projectName)}); setProjectRole(${JSON.stringify(INITIAL_PROJECT.projectRole)}) }}>${PROJECT_FORM_SPEC.resetLabel}</Button>
     <Button size="sm" type="submit" form={formId}>${PROJECT_FORM_SPEC.saveLabel}</Button>
   </CardFooter>
 </Card>`)

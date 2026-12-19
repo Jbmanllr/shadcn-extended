@@ -6,6 +6,15 @@ import {
 
 export { sameRegistryDependencyName }
 
+export const EXCLUDED_PUBLIC_HTML_TOP_DIRS = new Set([
+  "assets",
+  "r",
+  "og",
+  "api",
+  "preview",
+  "404",
+])
+
 const VALID_SITE_ENVS = new Set(["production", "preview", "development"])
 const VALID_CLI_ADDRESSINGS = new Set(["url", "namespace"])
 

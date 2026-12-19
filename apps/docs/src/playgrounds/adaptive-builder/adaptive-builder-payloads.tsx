@@ -791,9 +791,7 @@ export function renderContentBody(
               <Button
                 size="sm"
                 variant="outline"
-                onClick={() =>
-                  session.patch({ projectName: INITIAL_PROJECT.projectName })
-                }
+                onClick={() => session.patch(INITIAL_PROJECT)}
               >
                 {PROJECT_FORM_SPEC.resetLabel}
               </Button>

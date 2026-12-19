@@ -203,10 +203,10 @@ async function loadSourceViaViteRunner(
 function findDocPageByMarkdownPath(
   source: LlmsSourceLike,
   mdPath: string,
-): LlmsDocPageLike | undefined {
+): LlmsSourceLike["$inferPage"] | undefined {
   for (const page of source.getPages()) {
     if (getMarkdownPath(page.url) === mdPath) {
-      return page as unknown as LlmsDocPageLike
+      return page
     }
   }
   return undefined
@@ -214,16 +214,13 @@ function findDocPageByMarkdownPath(
 
 async function renderSingleDocPageMarkdown(
   source: LlmsSourceLike,
-  page: LlmsDocPageLike,
+  page: LlmsSourceLike["$inferPage"],
 ): Promise<string> {
   const llmsInstance = llms(source, {
-    renderPage: (candidate) =>
-      renderDocPageMarkdown(candidate as unknown as LlmsDocPageLike),
+    renderPage: (candidate) => renderDocPageMarkdown(candidate),
   })
   const mdPath = getMarkdownPath(page.url)
-  const rendered = await llmsInstance.page(
-    page as unknown as Parameters<typeof llmsInstance.page>[0],
-  )
+  const rendered = await llmsInstance.page(page)
   assertNoUnexpandedCustomTags(rendered, mdPath)
   return rendered
 }
@@ -241,8 +238,7 @@ function renderLlmsIndexTxt(options: {
   const collectInputs = options.collectCatalogInputs ?? collectLlmsCatalogInputs
 
   const llmsInstance = llms(options.source, {
-    renderPage: (page) =>
-      renderDocPageMarkdown(page as unknown as LlmsDocPageLike),
+    renderPage: (page) => renderDocPageMarkdown(page),
   })
 
   const llmsIndexRaw = llmsInstance.index().trimEnd()
@@ -269,13 +265,12 @@ async function renderDocsFullMarkdown(
 ): Promise<string> {
   const llmsInstance = llms(source, {
     renderPage: async (page) => {
-      const typedPage = page as unknown as LlmsDocPageLike
-      const mdPath = getMarkdownPath(typedPage.url)
+      const mdPath = getMarkdownPath(page.url)
       const cached = markdownByPath?.get(mdPath)
       if (cached !== undefined) {
         return cached
       }
-      const rendered = await renderDocPageMarkdown(typedPage)
+      const rendered = await renderDocPageMarkdown(page)
       assertNoUnexpandedCustomTags(rendered, mdPath)
       markdownByPath?.set(mdPath, rendered)
       return rendered
@@ -299,7 +294,7 @@ async function renderFullTextArtifacts(
     for (const [i, recipe] of recipes.entries()) {
       const example = examples[i]
       if (example !== undefined) {
-        markdownByPath.set(`${recipeHref(recipe)}.md`, example)
+        markdownByPath.set(getMarkdownPath(recipeHref(recipe)), example)
       }
     }
   }

@@ -12,6 +12,8 @@ export interface SiteConfig {
 
 export type SiteConfigEnvInput = Readonly<Record<string, string | undefined>>
 
+export declare const EXCLUDED_PUBLIC_HTML_TOP_DIRS: ReadonlySet<string>
+
 export function normalizeOrigin(raw: string, label?: string): string
 
 export function isIndexableSite(

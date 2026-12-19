@@ -351,6 +351,29 @@ export async function waitForServerReady(
   )
 }
 
+function registerSignalCleanup(onSignal) {
+  let triggered = false
+  const handle = (signal) => {
+    if (triggered) {
+      return
+    }
+    triggered = true
+    cleanup()
+    void Promise.resolve(onSignal(signal)).finally(() => {
+      process.exit(signal === "SIGINT" ? 130 : 143)
+    })
+  }
+  const onSigint = () => handle("SIGINT")
+  const onSigterm = () => handle("SIGTERM")
+  const cleanup = () => {
+    process.off("SIGINT", onSigint)
+    process.off("SIGTERM", onSigterm)
+  }
+  process.on("SIGINT", onSigint)
+  process.on("SIGTERM", onSigterm)
+  return cleanup
+}
+
 export function runCommand(
   command,
   args,
@@ -371,30 +394,9 @@ export function runCommand(
     })
     onSpawn?.(child)
 
-    let signalTriggered = false
-    const handleSignal = (signal) => {
-      if (signalTriggered) {
-        return
-      }
-      signalTriggered = true
-      cleanupSignals()
-      void stopProcess(child).finally(() => {
-        process.exit(signal === "SIGINT" ? 130 : 143)
-      })
-    }
-    const handleSigint = () => handleSignal("SIGINT")
-    const handleSigterm = () => handleSignal("SIGTERM")
-    const cleanupSignals = () => {
-      if (handleSignals) {
-        process.off("SIGINT", handleSigint)
-        process.off("SIGTERM", handleSigterm)
-      }
-    }
-
-    if (handleSignals) {
-      process.on("SIGINT", handleSigint)
-      process.on("SIGTERM", handleSigterm)
-    }
+    const cleanupSignals = handleSignals
+      ? registerSignalCleanup(() => stopProcess(child))
+      : () => {}
 
     child.once("error", (error) => {
       cleanupSignals()
@@ -459,27 +461,14 @@ export async function runServerE2e({
   })
 
   let activeTestChild = null
-  let signalTriggered = false
-  const handleSignal = (signal) => {
-    if (signalTriggered) {
-      return
-    }
-    signalTriggered = true
+  const cleanupSignals = registerSignalCleanup(() => {
     serverState.aborted = true
     abortController.abort()
-    process.off("SIGINT", handleSigint)
-    process.off("SIGTERM", handleSigterm)
-    void Promise.allSettled([
+    return Promise.allSettled([
       stopProcess(activeTestChild),
       stopProcess(serverChild),
-    ]).finally(() => {
-      process.exit(signal === "SIGINT" ? 130 : 143)
-    })
-  }
-  const handleSigint = () => handleSignal("SIGINT")
-  const handleSigterm = () => handleSignal("SIGTERM")
-  process.on("SIGINT", handleSigint)
-  process.on("SIGTERM", handleSigterm)
+    ])
+  })
 
   try {
     await waitForServerReady(baseUrl, serverState, label, readyTimeoutMs)
@@ -500,8 +489,7 @@ export async function runServerE2e({
       },
     )
   } finally {
-    process.off("SIGINT", handleSigint)
-    process.off("SIGTERM", handleSigterm)
+    cleanupSignals()
     await Promise.allSettled([
       stopProcess(activeTestChild),
       stopProcess(serverChild),

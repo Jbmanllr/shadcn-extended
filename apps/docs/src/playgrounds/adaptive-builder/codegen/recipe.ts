@@ -758,12 +758,16 @@ function renderPersistentHostReturnLines(
     ).join("")
     const adaptedOverlay = buildBranchBlock(({ plan }) => {
       if (plan === null || plan.pair.container.id === "menubar") return ["null"]
+      const subModeAttr =
+        plan.pair.content.menuSubMode === "nested-drawer"
+          ? ' subMode="nested-drawer"'
+          : ""
       return renderAdaptedShell(plan, {
         omitTrigger: true,
-        titleOverride: `{${title}"File"}`,
+        titleOverride: `{${title}${JSON.stringify(SURFACE_SHELL.menu.menubarPrimaryLabel)}}`,
         bodyLinesOverride: [
           `{${active.join(" || ")} ? (`,
-          "  <MenuList onClose={overlay.close}>",
+          `  <MenuList${subModeAttr} onClose={overlay.close}>`,
           `    {${items}}`,
           "  </MenuList>",
           ") : <MenuList {...menu.list} />}",

@@ -35,6 +35,8 @@ import {
   type ResolvedBuilderTier,
 } from "./adaptive-builder-catalog"
 
+import { STUDIO_TIMES } from "./adaptive-builder-temporal"
+
 export * from "./adaptive-builder-catalog"
 
 const STUDIO_OVERFLOW_MAX_WIDTH = 560
@@ -122,11 +124,7 @@ function pairUsesNativeStaging(pair: EffectiveBuilderPair): boolean {
   return (
     pair.staged &&
     (id === "time-range-picker" ||
-      (pair.usesNativePopup &&
-        (id === "time-picker" ||
-          id === "date-time-picker" ||
-          id === "date-picker" ||
-          id === "date-range-picker")))
+      (pair.usesNativePopup && Object.hasOwn(STUDIO_TIMES, id)))
   )
 }
 

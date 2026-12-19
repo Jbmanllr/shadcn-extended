@@ -14,7 +14,6 @@ import {
   createContext,
   isValidElement,
   type ComponentProps,
-  type ReactElement,
   type ReactNode,
   use,
   useMemo,
@@ -783,7 +782,7 @@ function MdxTr({ children, ...props }: ComponentProps<"tr">) {
     }
     mapped.push(
       <KeyboardCellContext key={child.key ?? currentIndex} value={true}>
-        {child as ReactElement}
+        {child}
       </KeyboardCellContext>,
     )
   }
