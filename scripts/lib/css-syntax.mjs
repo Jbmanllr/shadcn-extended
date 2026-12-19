@@ -13,7 +13,7 @@ function skipCssLiteral(text, start) {
 const CSS_LITERALS =
   /\\[\s\S]|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|\/\*[\s\S]*?\*\//g
 
-export function stripCssComments(cssSource) {
+function stripCssComments(cssSource) {
   return cssSource.replace(CSS_LITERALS, (match) =>
     match.startsWith("/*") ? " " : match,
   )
@@ -114,7 +114,7 @@ function normalizeCssDeclarationValue(value) {
   )
 }
 
-export function parseCssDeclarationMap(directDecls) {
+function parseCssDeclarationMap(directDecls) {
   const decls = new Map()
   for (const segment of splitTopLevelCss(directDecls, ";")) {
     const colonIdx = segment.indexOf(":")

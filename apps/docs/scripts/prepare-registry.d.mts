@@ -10,8 +10,6 @@ import type {
 } from "../src/.generated/catalog"
 import type { SiteConfig, SiteConfigEnvInput } from "../src/lib/site-config"
 
-export const DOCS_DIR: string
-
 export interface PreviewTierOverrides {
   readonly topAligned?: Iterable<string> | undefined
   readonly smallHeight?: Iterable<string> | undefined

@@ -26,7 +26,7 @@ import { CATEGORY_ORDER } from "../src/shared/catalog.ts"
 import { resolveSiteConfigFromEnv } from "../src/lib/site-config-core.mjs"
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url))
-export const DOCS_DIR = path.resolve(SCRIPT_DIR, "..")
+const DOCS_DIR = path.resolve(SCRIPT_DIR, "..")
 
 function extractItemCss(item) {
   if (

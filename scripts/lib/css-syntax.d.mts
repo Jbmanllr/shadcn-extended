@@ -76,12 +76,8 @@ export type StylesheetRuleIssue =
       readonly actual: string | undefined
     }
 
-export declare function stripCssComments(cssSource: string): string
 export declare function maskCssLiterals(cssSource: string): string
 export declare function normalizeCssFragment(fragment: string): string
-export declare function parseCssDeclarationMap(
-  directDecls: string,
-): Map<string, string>
 export declare function splitTopLevelCssSelectors(
   selectorList: string,
 ): string[]
