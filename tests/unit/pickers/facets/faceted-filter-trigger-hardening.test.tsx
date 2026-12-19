@@ -489,4 +489,109 @@ describe("FacetedFilter core & trigger hardening (Slice 4A)", () => {
     )
     expect(refreshedProjection.resolveItem("b")?.label).toBe("Beta v2")
   })
+
+  it("enforces selection bounds on equal-length replacements in exact-count transient drafts and out-of-bounds states", () => {
+    // 1. Exact-count multiple (2/2): equal-length replacement during transient draft
+    //    must remain transient instead of committing an under-min selection.
+    const exactChanges: string[][] = []
+    const exactLimits: FacetedFilterSelectionLimitEvent[] = []
+    const exactBaseConfig = {
+      selectionMode: "multiple" as const,
+      minSelection: 2,
+      maxSelection: 2,
+      defaultValue: ["a", "b"],
+      resetValue: ["a", "b"],
+      open: true,
+      onValueChange: (vals: string[]) => exactChanges.push(vals),
+      onSelectionLimit: (ev: FacetedFilterSelectionLimitEvent) =>
+        exactLimits.push(ev),
+    }
+    const exactStore = createFacetedFilterSelectionStore(exactBaseConfig)
+
+    exactStore.toggle("a")
+    expect(exactStore.getSnapshot().draftValues).toEqual(["b"])
+    expect(exactStore.getSnapshot().committedValues).toEqual(["a", "b"])
+    expect(exactChanges).toEqual([])
+
+    exactStore.select(["c"])
+    expect(exactStore.getSnapshot().draftValues).toEqual(["c"])
+    expect(exactStore.getSnapshot().committedValues).toEqual(["a", "b"])
+    expect(exactChanges).toEqual([])
+
+    // Equal-length empty selection while in 0-item transient draft also remains transient.
+    exactStore.toggle("c")
+    expect(exactStore.getSnapshot().draftValues).toEqual([])
+    exactStore.select([])
+    expect(exactStore.getSnapshot().draftValues).toEqual([])
+    expect(exactStore.getSnapshot().committedValues).toEqual(["a", "b"])
+    expect(exactChanges).toEqual([])
+
+    // Closing discards the transient draft and restores committedValues.
+    exactStore.sync({ ...exactBaseConfig, open: false })
+    expect(exactStore.getSnapshot().draftValues).toEqual(["a", "b"])
+    expect(exactStore.getSnapshot().committedValues).toEqual(["a", "b"])
+
+    // Reopening and completing a replacement from transient ["c"] commits at count 2.
+    exactStore.sync({ ...exactBaseConfig, open: true })
+    exactStore.toggle("a")
+    exactStore.select(["c"])
+    exactStore.toggle("d")
+    expect(exactStore.getSnapshot().draftValues).toEqual(["c", "d"])
+    expect(exactStore.getSnapshot().committedValues).toEqual(["c", "d"])
+    expect(exactChanges).toEqual([["c", "d"]])
+    expect(exactLimits).toEqual([
+      { reason: "max-reached", limit: 2, count: 2, value: undefined },
+    ])
+
+    // In-bounds equal-length replacement (2 -> 2) commits immediately without spurious limit event.
+    exactStore.select(["a", "b"])
+    expect(exactStore.getSnapshot().committedValues).toEqual(["a", "b"])
+    expect(exactChanges).toEqual([
+      ["c", "d"],
+      ["a", "b"],
+    ])
+    expect(exactLimits).toHaveLength(1)
+
+    // 2. Non-exact range (min=2, max=4) starting under min: equal-length replacement blocks with min-blocked.
+    const underMinChanges: string[][] = []
+    const underMinLimits: FacetedFilterSelectionLimitEvent[] = []
+    const underMinStore = createFacetedFilterSelectionStore({
+      selectionMode: "multiple",
+      minSelection: 2,
+      maxSelection: 4,
+      defaultValue: ["a"],
+      open: true,
+      onValueChange: (vals) => underMinChanges.push(vals),
+      onSelectionLimit: (ev) => underMinLimits.push(ev),
+    })
+
+    underMinStore.select(["b"])
+    expect(underMinStore.getSnapshot().draftValues).toEqual(["a"])
+    expect(underMinStore.getSnapshot().committedValues).toEqual(["a"])
+    expect(underMinChanges).toEqual([])
+    expect(underMinLimits).toEqual([
+      { reason: "min-blocked", limit: 2, count: 1, value: "a" },
+    ])
+
+    // 3. Range starting above max (max=2, initial 3 items): equal-length replacement blocks with max-blocked.
+    const overMaxChanges: string[][] = []
+    const overMaxLimits: FacetedFilterSelectionLimitEvent[] = []
+    const overMaxStore = createFacetedFilterSelectionStore({
+      selectionMode: "multiple",
+      minSelection: 0,
+      maxSelection: 2,
+      defaultValue: ["a", "b", "c"],
+      open: true,
+      onValueChange: (vals) => overMaxChanges.push(vals),
+      onSelectionLimit: (ev) => overMaxLimits.push(ev),
+    })
+
+    overMaxStore.select(["a", "b", "d"])
+    expect(overMaxStore.getSnapshot().draftValues).toEqual(["a", "b", "c"])
+    expect(overMaxStore.getSnapshot().committedValues).toEqual(["a", "b", "c"])
+    expect(overMaxChanges).toEqual([])
+    expect(overMaxLimits).toEqual([
+      { reason: "max-blocked", limit: 2, count: 3, value: "d" },
+    ])
+  })
 })

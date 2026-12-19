@@ -244,35 +244,23 @@ function resolveFacetSelectionTransition(
   const prevCount = draftValues.length
   const nextCount = dedupedNext.length
 
-  if (nextCount > prevCount) {
-    if (bounds.max !== undefined && nextCount > bounds.max) {
-      return {
-        kind: "blocked",
-        reason: "max-blocked",
-        value: dedupedNext.find((val) => !draftValueSet.has(val)),
-      }
+  if (
+    nextCount >= prevCount &&
+    bounds.max !== undefined &&
+    nextCount > bounds.max
+  ) {
+    return {
+      kind: "blocked",
+      reason: "max-blocked",
+      value: dedupedNext.find((val) => !draftValueSet.has(val)),
     }
-    const limitReached =
-      bounds.max !== undefined &&
-      nextCount === bounds.max &&
-      prevCount < bounds.max
-        ? ({ reason: "max-reached", count: nextCount } as const)
-        : undefined
-    return bounds.isExactCountMultiple && nextCount !== bounds.min
-      ? { kind: "transient", values: dedupedNext }
-      : {
-          kind: "commit",
-          values: dedupedNext,
-          shouldClose: false,
-          limitReached,
-        }
   }
 
-  if (nextCount < prevCount) {
-    if (bounds.min > 0 && nextCount < bounds.min) {
-      if (bounds.isExactCountMultiple) {
-        return { kind: "transient", values: dedupedNext }
-      }
+  if (bounds.min > 0 && nextCount < bounds.min) {
+    if (bounds.isExactCountMultiple) {
+      return { kind: "transient", values: dedupedNext }
+    }
+    if (nextCount <= prevCount) {
       const nextSet = new Set(dedupedNext)
       return {
         kind: "blocked",
@@ -280,19 +268,27 @@ function resolveFacetSelectionTransition(
         value: draftValues.find((val) => !nextSet.has(val)),
       }
     }
-    const limitReached =
-      bounds.min > 0 && nextCount === bounds.min && prevCount > bounds.min
-        ? ({ reason: "min-reached", count: nextCount } as const)
-        : undefined
-    return {
-      kind: "commit",
-      values: dedupedNext,
-      shouldClose: false,
-      limitReached,
-    }
   }
 
-  return { kind: "commit", values: dedupedNext, shouldClose: false }
+  const limitReached =
+    nextCount > prevCount &&
+    bounds.max !== undefined &&
+    nextCount === bounds.max &&
+    prevCount < bounds.max
+      ? ({ reason: "max-reached", count: nextCount } as const)
+      : nextCount < prevCount &&
+          bounds.min > 0 &&
+          nextCount === bounds.min &&
+          prevCount > bounds.min
+        ? ({ reason: "min-reached", count: nextCount } as const)
+        : undefined
+
+  return {
+    kind: "commit",
+    values: dedupedNext,
+    shouldClose: false,
+    limitReached,
+  }
 }
 
 export function createListenerSet<TArgs extends readonly unknown[] = []>() {
