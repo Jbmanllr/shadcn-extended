@@ -583,6 +583,7 @@ export function createPreviewHostBridge(
   let snapshot: PreviewHostSnapshot = { ready: false, telemetry: null }
   let started = false
   let unsubscribeEndpoint: (() => void) | null = null
+  let lastPostedSync: PreviewSyncState | null = null
   let hasDeliveredPayload = false
   let lastDeliveredPayload: unknown = undefined
   const listeners = new Set<() => void>()
@@ -605,15 +606,32 @@ export function createPreviewHostBridge(
   }
 
   const postSync = (ping?: boolean) => {
-    const { theme, dir, inputCapability, resetNonce } = config.sync
+    const nextSync: PreviewSyncState = {
+      theme: config.sync.theme,
+      dir: config.sync.dir,
+      inputCapability: config.sync.inputCapability,
+      resetNonce: config.sync.resetNonce,
+    }
+    lastPostedSync = nextSync
     endpoint.postMessage({
       type: PREVIEW_SYNC_TYPE,
-      theme,
-      dir,
-      inputCapability,
-      resetNonce,
+      theme: nextSync.theme,
+      dir: nextSync.dir,
+      inputCapability: nextSync.inputCapability,
+      resetNonce: nextSync.resetNonce,
       ...(ping ? { ping: true } : {}),
     })
+  }
+
+  const deliverSync = (force = false) => {
+    if (
+      !force &&
+      lastPostedSync !== null &&
+      sameSyncState(lastPostedSync, config.sync)
+    ) {
+      return
+    }
+    postSync()
   }
 
   const deliverCustomPayload = (force = false) => {
@@ -650,7 +668,7 @@ export function createPreviewHostBridge(
 
     if (msg.type === PREVIEW_READY_TYPE) {
       updateSnapshot({ ...snapshot, ready: true })
-      postSync()
+      deliverSync(true)
       deliverCustomPayload(true)
       return
     }
@@ -658,6 +676,7 @@ export function createPreviewHostBridge(
     const markReadyWithoutTelemetry = () => {
       if (!snapshot.ready) {
         updateSnapshot({ ...snapshot, ready: true })
+        deliverSync(false)
         deliverCustomPayload(false)
       }
     }
@@ -678,6 +697,7 @@ export function createPreviewHostBridge(
     const wasReady = snapshot.ready
     updateSnapshot({ ready: true, telemetry: msg })
     if (!wasReady) {
+      deliverSync(false)
       deliverCustomPayload(false)
     }
     config.onTelemetryChange?.(msg)
@@ -849,7 +869,7 @@ export function createPreviewFrameBridge(
 
     const prev = getSnapshot()
     let nextRemountKey = prev.remountKey
-    if (msg.resetNonce !== undefined && msg.resetNonce !== lastResetNonce) {
+    if (msg.resetNonce !== undefined && msg.resetNonce > lastResetNonce) {
       lastResetNonce = msg.resetNonce
       nextRemountKey = msg.resetNonce
     }

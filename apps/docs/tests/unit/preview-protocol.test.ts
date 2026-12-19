@@ -271,6 +271,82 @@ describe("paired preview bridge origin, source & wire schema validation", () => 
     }
   })
 
+  it("enforces monotonic resetNonce on the frame bridge so stale lower nonces never regress remountKey", () => {
+    const channel = createMemoryPreviewChannel()
+    const frame = createPreviewFrameBridge(channel.frameEndpoint, {
+      resolveInitialState: () => INITIAL_FRAME_STATE,
+    })
+    frame.setTelemetryReader(() => ({
+      width: 768,
+      breakpoint: "md",
+      inputCapability: "fine",
+      surface: "dialog",
+    }))
+    const stopFrame = frame.start()
+
+    try {
+      channel.deliverToFrame({
+        data: {
+          type: "shadcn-extended:preview-sync",
+          theme: "dark",
+          resetNonce: 2,
+        },
+      })
+      expect(frame.getSnapshot()).toMatchObject({
+        theme: "dark",
+        remountKey: 2,
+        syncSeq: 1,
+      })
+
+      // Duplicate resetNonce does not remount
+      channel.deliverToFrame({
+        data: {
+          type: "shadcn-extended:preview-sync",
+          resetNonce: 2,
+        },
+      })
+      expect(frame.getSnapshot().remountKey).toBe(2)
+
+      // Stale/lower resetNonce (e.g. 1 or 0) never regresses remountKey
+      const outboundBeforeStalePing = channel.frameOutbound.length
+      channel.deliverToFrame({
+        data: {
+          type: "shadcn-extended:preview-sync",
+          dir: "rtl",
+          resetNonce: 1,
+          ping: true,
+        },
+      })
+      expect(frame.getSnapshot()).toMatchObject({
+        theme: "dark",
+        dir: "rtl",
+        remountKey: 2,
+      })
+      expect(channel.frameOutbound.length).toBeGreaterThan(
+        outboundBeforeStalePing,
+      )
+
+      channel.deliverToFrame({
+        data: {
+          type: "shadcn-extended:preview-sync",
+          resetNonce: 0,
+        },
+      })
+      expect(frame.getSnapshot().remountKey).toBe(2)
+
+      // Strictly higher resetNonce still advances remountKey
+      channel.deliverToFrame({
+        data: {
+          type: "shadcn-extended:preview-sync",
+          resetNonce: 3,
+        },
+      })
+      expect(frame.getSnapshot().remountKey).toBe(3)
+    } finally {
+      stopFrame()
+    }
+  })
+
   it("accepts anchor edges and rejects swipe tokens, prototype keys, and malformed preview-state payloads on the host bridge", () => {
     const channel = createMemoryPreviewChannel()
     const received: unknown[] = []
@@ -1242,6 +1318,262 @@ describe("symmetric host ↔ frame handshake, live sync, reload replay & lazy pa
       })
     } finally {
       stopWidthHost()
+    }
+  })
+
+  it("flushes pending sync updates when host becomes ready via preview-state on both accepted telemetry and markReadyWithoutTelemetry paths without duplicating unchanged sync", () => {
+    const createQueuedChannel = () => {
+      const origin = "https://docs.shadcn-extended.dev"
+      const hostPeer = { role: "host" } as const
+      const framePeer = { role: "frame" } as const
+      const hostToFrame: unknown[] = []
+      const frameToHost: unknown[] = []
+      const hostOutbound: unknown[] = []
+      let hostListener:
+        | ((envelope: {
+            origin: string
+            source: unknown
+            data: unknown
+          }) => void)
+        | null = null
+      let frameListener:
+        | ((envelope: {
+            origin: string
+            source: unknown
+            data: unknown
+          }) => void)
+        | null = null
+
+      const deliverNextToFrame = () => {
+        if (hostToFrame.length === 0) return false
+        const data = hostToFrame.shift()
+        frameListener?.({ origin, source: hostPeer, data })
+        return true
+      }
+
+      const deliverNextToHost = () => {
+        if (frameToHost.length === 0) return false
+        const data = frameToHost.shift()
+        hostListener?.({ origin, source: framePeer, data })
+        return true
+      }
+
+      const drainAll = () => {
+        let progressed = true
+        while (progressed) {
+          progressed = false
+          while (deliverNextToFrame()) {
+            progressed = true
+          }
+          while (deliverNextToHost()) {
+            progressed = true
+          }
+        }
+      }
+
+      return {
+        hostOutbound,
+        deliverNextToFrame,
+        deliverNextToHost,
+        drainAll,
+        hostEndpoint: {
+          origin,
+          peer: () => framePeer,
+          postMessage(msg: unknown) {
+            const cloned = structuredClone(msg)
+            hostOutbound.push(cloned)
+            hostToFrame.push(cloned)
+          },
+          subscribe(
+            listener: (envelope: {
+              origin: string
+              source: unknown
+              data: unknown
+            }) => void,
+          ) {
+            hostListener = listener
+            return () => {
+              if (hostListener === listener) hostListener = null
+            }
+          },
+        },
+        frameEndpoint: {
+          origin,
+          peer: () => hostPeer,
+          postMessage(msg: unknown) {
+            frameToHost.push(structuredClone(msg))
+          },
+          subscribe(
+            listener: (envelope: {
+              origin: string
+              source: unknown
+              data: unknown
+            }) => void,
+          ) {
+            frameListener = listener
+            return () => {
+              if (frameListener === listener) frameListener = null
+            }
+          },
+        },
+      }
+    }
+
+    // 1. Accepted telemetry path: frame boots early, PREVIEW_READY is dropped before host starts,
+    // host.start() sends ping(light), host.configure(dark/rtl/coarse/resetNonce:1) runs while !ready,
+    // then frame's initial PREVIEW_STATE transitions host ready: false -> true.
+    {
+      const q = createQueuedChannel()
+      const frame = createPreviewFrameBridge(q.frameEndpoint, {
+        resolveInitialState: () => INITIAL_FRAME_STATE,
+      })
+      frame.setTelemetryReader(() => ({
+        width: 768,
+        breakpoint: "md",
+        inputCapability: "fine",
+        surface: "dialog",
+      }))
+      const stopFrame = frame.start()
+      // Drop initial PREVIEW_READY before host subscribes; leave PREVIEW_STATE queued
+      expect(q.deliverNextToHost()).toBe(true)
+
+      const host = createPreviewHostBridge(q.hostEndpoint, {
+        sync: DEFAULT_SYNC,
+        customPayload: "p1",
+      })
+      const stopHost = host.start()
+      try {
+        expect(host.getSnapshot().ready).toBe(false)
+        host.configure({
+          sync: {
+            theme: "dark",
+            dir: "rtl",
+            inputCapability: "coarse",
+            resetNonce: 1,
+          },
+          customPayload: "p2",
+        })
+
+        // Deliver host's initial ping(light) + payload(p1), then deliver queued PREVIEW_STATE to host
+        q.drainAll()
+
+        expect(host.getSnapshot().ready).toBe(true)
+        expect(frame.getSnapshot()).toMatchObject({
+          theme: "dark",
+          dir: "rtl",
+          inputOverride: "coarse",
+          remountKey: 1,
+        })
+        expect(frame.getCustomPayload()).toBe("p2")
+      } finally {
+        stopHost()
+        stopFrame()
+      }
+    }
+
+    // 2. markReadyWithoutTelemetry path: mismatched expectedSession / width transitions host ready
+    // and still flushes pending sync state without exposing stale telemetry.
+    {
+      const q = createQueuedChannel()
+      const frame = createPreviewFrameBridge(q.frameEndpoint, {
+        resolveInitialState: () => INITIAL_FRAME_STATE,
+      })
+      const owner = Symbol("stale-session")
+      frame.setTelemetryReader(() => ({
+        width: 375,
+        breakpoint: "base",
+        inputCapability: "coarse",
+        surface: "drawer",
+      }))
+      const stopFrame = frame.start()
+      // Drop initial PREVIEW_READY and PREVIEW_STATE before host starts
+      expect(q.deliverNextToHost()).toBe(true)
+      expect(q.deliverNextToHost()).toBe(true)
+      // Frame queues a PREVIEW_STATE with stale sessionNonce: 1
+      frame.setMetadata(owner, { sessionNonce: 1 })
+
+      const onTelemetryChange = vi.fn()
+      const host = createPreviewHostBridge(q.hostEndpoint, {
+        sync: DEFAULT_SYNC,
+        expectedSession: 2,
+        getExpectedWidth: () => 800,
+        onTelemetryChange,
+      })
+      const stopHost = host.start()
+      try {
+        host.configure({
+          sync: {
+            theme: "dark",
+            dir: "rtl",
+            inputCapability: "fine",
+            resetNonce: 2,
+          },
+          expectedSession: 2,
+          getExpectedWidth: () => 800,
+          onTelemetryChange,
+        })
+
+        q.drainAll()
+
+        expect(host.getSnapshot()).toEqual({ ready: true, telemetry: null })
+        expect(onTelemetryChange).not.toHaveBeenCalled()
+        expect(frame.getSnapshot()).toMatchObject({
+          theme: "dark",
+          dir: "rtl",
+          inputOverride: "fine",
+          remountKey: 2,
+        })
+      } finally {
+        stopHost()
+        stopFrame()
+      }
+    }
+
+    // 3. Unchanged sync since ping does NOT emit a duplicate preview-sync when PREVIEW_STATE arrives
+    {
+      const q = createQueuedChannel()
+      const frame = createPreviewFrameBridge(q.frameEndpoint, {
+        resolveInitialState: () => INITIAL_FRAME_STATE,
+      })
+      frame.setTelemetryReader(() => ({
+        width: 768,
+        breakpoint: "md",
+        inputCapability: "fine",
+        surface: "dialog",
+      }))
+      const stopFrame = frame.start()
+      // Drop initial PREVIEW_READY; keep PREVIEW_STATE queued
+      expect(q.deliverNextToHost()).toBe(true)
+
+      const host = createPreviewHostBridge(q.hostEndpoint, {
+        sync: {
+          theme: "dark",
+          dir: "ltr",
+          inputCapability: "auto",
+          resetNonce: 0,
+        },
+      })
+      const stopHost = host.start()
+      try {
+        q.drainAll()
+
+        expect(host.getSnapshot().ready).toBe(true)
+        const syncPosts = q.hostOutbound.filter(
+          (msg) =>
+            typeof msg === "object" &&
+            msg !== null &&
+            (msg as Record<string, unknown>).type ===
+              "shadcn-extended:preview-sync",
+        )
+        expect(syncPosts).toHaveLength(1)
+        expect(frame.getSnapshot()).toMatchObject({
+          theme: "dark",
+          syncSeq: 1,
+        })
+      } finally {
+        stopHost()
+        stopFrame()
+      }
     }
   })
 })
