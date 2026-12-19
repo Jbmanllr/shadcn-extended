@@ -16,7 +16,7 @@ export type OverlaySurfaceFinalFocus =
 
 type DeferredReason = "composition" | "gesture" | "popup" | "embed"
 
-export interface UseOverlayTransferOptions {
+interface UseOverlayTransferOptions {
   readonly open: boolean
   readonly pending: boolean
   readonly getActiveTrigger: () => HTMLElement | null
@@ -116,13 +116,17 @@ function captureSelection(node: HTMLElement) {
 }
 
 function captureControl(node: HTMLElement) {
-  const attribute = focusAttributes.find((key) => node.getAttribute(key))
-  if (!attribute) return null
-  return {
-    attribute,
-    key: node.getAttribute(attribute)!,
-    selection: captureSelection(node),
+  for (const attribute of focusAttributes) {
+    const key = node.getAttribute(attribute)
+    if (key) {
+      return {
+        attribute,
+        key,
+        selection: captureSelection(node),
+      }
+    }
   }
+  return null
 }
 
 function regions(content: HTMLElement) {
@@ -150,7 +154,9 @@ function captureOverlayFocus(
       : null
   const scroll = new Map<string, { top: number; left: number }>()
   for (const region of regions(content)) {
-    scroll.set(region.getAttribute(scrollAttribute)!, {
+    const key = region.getAttribute(scrollAttribute)
+    if (key === null) continue
+    scroll.set(key, {
       top: region.scrollTop,
       left: region.scrollLeft,
     })
@@ -190,13 +196,15 @@ function restoreOverlayFocus(
 ) {
   const { control, scroll } = snapshot
   for (const region of regions(content)) {
-    const offset = scroll.get(region.getAttribute(scrollAttribute)!)
+    const key = region.getAttribute(scrollAttribute)
+    if (key === null) continue
+    const offset = scroll.get(key)
     if (!offset) continue
     // Native scroll bounds clamp the saved offsets to the new region.
     region.scrollTop = offset.top
     region.scrollLeft = offset.left
   }
-  if (!control) return
+  if (!control) return undefined
   const { attribute, key, selection } = control
   const selector = `[${attribute}="${CSS.escape(key)}"]`
   const findTarget = () =>
@@ -205,17 +213,22 @@ function restoreOverlayFocus(
   const target = findTarget()
   if (target) {
     focusControl(target, selection)
-    return
+    return undefined
   }
   // Collection items can mount in a layout update after the host ref attaches.
   // Let the host schedule its initial focus, then restore before paint unless
   // the user has already moved focus or closed the surface.
   const doc = content.ownerDocument
+  const view = doc.defaultView
   const active = doc.activeElement
-  doc.defaultView?.requestAnimationFrame(() => {
+  if (typeof view?.requestAnimationFrame !== "function") return undefined
+  const frameId = view.requestAnimationFrame(() => {
     if (content.isConnected && doc.activeElement === active)
       focusControl(findTarget(), selection)
   })
+  return () => {
+    view.cancelAnimationFrame(frameId)
+  }
 }
 
 interface GuardDocumentPointerState {
@@ -475,14 +488,20 @@ export function useOverlayTransfer({
         lastFocused.current = node?.ownerDocument.activeElement ?? null
       }
       node?.addEventListener("focusin", rememberFocus)
+      let cancelRestore: (() => void) | undefined
       if (node && focusSnapshot.current) {
-        restoreOverlayFocus(node, focusSnapshot.current, getActiveTrigger())
+        cancelRestore = restoreOverlayFocus(
+          node,
+          focusSnapshot.current,
+          getActiveTrigger(),
+        )
         focusSnapshot.current = null
       }
       for (const event of contentInteractionEvents) {
         node?.addEventListener(event, onContentInteraction, true)
       }
       return () => {
+        cancelRestore?.()
         stop?.()
         node?.removeEventListener("focusin", rememberFocus)
         for (const event of contentInteractionEvents) {

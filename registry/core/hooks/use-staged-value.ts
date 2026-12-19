@@ -19,7 +19,7 @@ function isCanceledDetails(details: unknown): boolean {
     typeof details === "object" &&
     details !== null &&
     "isCanceled" in details &&
-    (details as { readonly isCanceled?: unknown }).isCanceled === true
+    details.isCanceled === true
   )
 }
 

@@ -228,8 +228,8 @@ export function useDrilldown<TView extends string = string>(
     }
   }, [pendingControlledReset])
 
-  const guardsRef = useRef<Set<{ readonly guard: DrilldownBackGuard }>>(
-    new Set(),
+  const [guards] = useState(
+    () => new Set<{ readonly guard: DrilldownBackGuard }>(),
   )
   const snapshot = {
     stack: activeStack,
@@ -305,20 +305,23 @@ export function useDrilldown<TView extends string = string>(
     [goBack],
   )
 
-  const registerBackGuard = useCallback((guard: DrilldownBackGuard) => {
-    const entry = { guard }
-    guardsRef.current.add(entry)
-    return () => {
-      guardsRef.current.delete(entry)
-    }
-  }, [])
+  const registerBackGuard = useCallback(
+    (guard: DrilldownBackGuard) => {
+      const entry = { guard }
+      guards.add(entry)
+      return () => {
+        guards.delete(entry)
+      }
+    },
+    [guards],
+  )
 
   const requestBack = useCallback(
     (request?: DrilldownBackRequest): boolean => {
       if (latestRef.current.depth <= 0) {
         return false
       }
-      if (guardsRef.current.size === 0) {
+      if (guards.size === 0) {
         return pop()
       }
       const details: DrilldownBackEventDetails = createCancelableChangeDetails({
@@ -326,8 +329,8 @@ export function useDrilldown<TView extends string = string>(
         event: request?.event ?? new Event("drilldown-back"),
         trigger: request?.trigger,
       })
-      for (const entry of [...guardsRef.current]) {
-        if (!guardsRef.current.has(entry)) {
+      for (const entry of [...guards]) {
+        if (!guards.has(entry)) {
           continue
         }
         const result = entry.guard(details)
@@ -337,7 +340,7 @@ export function useDrilldown<TView extends string = string>(
       }
       return pop()
     },
-    [pop],
+    [guards, pop],
   )
 
   const reset = useCallback(() => {

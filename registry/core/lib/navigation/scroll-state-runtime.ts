@@ -162,7 +162,7 @@ function isElementLikeNode(value: unknown): value is Element {
     typeof value === "object" &&
     value !== null &&
     "nodeType" in value &&
-    (value as { readonly nodeType?: unknown }).nodeType === 1
+    value.nodeType === 1
   )
 }
 
@@ -383,28 +383,8 @@ function parseRootMarginTokens(
     .trim()
     .split(/\s+/)
     .filter((token) => token.length > 0)
-  if (tokens.length === 1) {
-    const value = tokens[0]!
-    return [value, value, value, value]
-  }
-  if (tokens.length === 2) {
-    const [vertical, horizontal] = tokens as [string, string]
-    return [vertical, horizontal, vertical, horizontal]
-  }
-  if (tokens.length === 3) {
-    const [top, horizontal, bottom] = tokens as [string, string, string]
-    return [top, horizontal, bottom, horizontal]
-  }
-  if (tokens.length >= 4) {
-    const [top, right, bottom, left] = tokens as [
-      string,
-      string,
-      string,
-      string,
-    ]
-    return [top, right, bottom, left]
-  }
-  return ["0px", "0px", "0px", "0px"]
+  const [top = "0px", right = top, bottom = top, left = right] = tokens
+  return [top, right, bottom, left]
 }
 
 function parseMarginToPx(token: string, referenceHeight: number): number {
@@ -466,7 +446,7 @@ function resolveRootViewportHeight(
   ownerWindow: Window | null,
 ): number {
   if (root !== null && "clientHeight" in root) {
-    const height = (root as Element).clientHeight
+    const height = root.clientHeight
     if (Number.isFinite(height) && height > 0) {
       return height
     }
@@ -505,36 +485,48 @@ function resolveCompanionEffectiveRootTop(
   return baseTop - parseMarginToPx(topMarginToken, refHeight)
 }
 
-function getWindowIntersectionObserver(
+function getWindowObserver<K extends keyof ObserverHostWindow>(
   win: Window | null,
-): typeof IntersectionObserver | null {
-  const ctor = (win as ObserverHostWindow | null)?.IntersectionObserver
+  key: K,
+  fallback: ObserverHostWindow[K],
+): NonNullable<ObserverHostWindow[K]> | null {
+  const ctor = (win as ObserverHostWindow | null)?.[key]
   if (typeof ctor === "function") {
     return ctor
   }
-  return typeof IntersectionObserver === "function"
-    ? IntersectionObserver
-    : null
+  return typeof fallback === "function" ? fallback : null
+}
+
+function getWindowIntersectionObserver(
+  win: Window | null,
+): typeof IntersectionObserver | null {
+  return getWindowObserver(
+    win,
+    "IntersectionObserver",
+    typeof IntersectionObserver === "function"
+      ? IntersectionObserver
+      : undefined,
+  )
 }
 
 function getWindowResizeObserver(
   win: Window | null,
 ): typeof ResizeObserver | null {
-  const ctor = (win as ObserverHostWindow | null)?.ResizeObserver
-  if (typeof ctor === "function") {
-    return ctor
-  }
-  return typeof ResizeObserver === "function" ? ResizeObserver : null
+  return getWindowObserver(
+    win,
+    "ResizeObserver",
+    typeof ResizeObserver === "function" ? ResizeObserver : undefined,
+  )
 }
 
 function getWindowMutationObserver(
   win: Window | null,
 ): typeof MutationObserver | null {
-  const ctor = (win as ObserverHostWindow | null)?.MutationObserver
-  if (typeof ctor === "function") {
-    return ctor
-  }
-  return typeof MutationObserver === "function" ? MutationObserver : null
+  return getWindowObserver(
+    win,
+    "MutationObserver",
+    typeof MutationObserver === "function" ? MutationObserver : undefined,
+  )
 }
 
 export function subscribePooledLandmark(

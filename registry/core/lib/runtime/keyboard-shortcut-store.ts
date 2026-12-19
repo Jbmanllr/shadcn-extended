@@ -2,10 +2,14 @@
 
 import { useEffect, useEffectEvent } from "react"
 
-import { isEditableKeyboardEvent, isImeComposingEvent } from "@/lib/dom-utils"
+import {
+  isEditableKeyboardEvent,
+  isImeComposingEvent,
+  type EditableCheckPolicy,
+} from "@/lib/dom-utils"
 import { NOOP } from "@/lib/runtime-primitives"
 
-export type IgnoreEditablePolicy = "contenteditable" | "all" | "none"
+type IgnoreEditablePolicy = EditableCheckPolicy
 
 export interface ShortcutSubscriptionOptions {
   /** Prevents browser default behavior before invoking the handler. Defaults to `true`. */

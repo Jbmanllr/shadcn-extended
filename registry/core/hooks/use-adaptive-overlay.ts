@@ -107,15 +107,15 @@ function resolveOverlayModalMode(
   return modal[surface] ?? true
 }
 
-// Multiple content getters can share one controller. Cache by caller
+// Multiple getters can share one controller. Cache merged refs by caller
 // without keeping discarded inline refs alive.
-function createContentRefGetter() {
+function createMergedRefCache() {
   type Binding = AdaptiveOverlayContentProps["ref"]
   const bindings = new WeakMap<
     NonNullable<Ref<HTMLElement>>,
     { attach: Binding; merged: Binding }
   >()
-  return (attach: Binding, ref?: Ref<HTMLElement>) => {
+  return (attach: Binding, ref?: Ref<HTMLElement>): Binding => {
     if (!ref) return attach
     const cached = bindings.get(ref)
     if (cached?.attach === attach) return cached.merged
@@ -124,6 +124,8 @@ function createContentRefGetter() {
     return merged
   }
 }
+
+const createContentRefGetter = createMergedRefCache
 
 interface TriggerRefRecord<Payload> {
   readonly id: string
@@ -144,10 +146,7 @@ interface TriggerRefRecord<Payload> {
 // callerRef so React does not detach/re-register triggers on every parent render.
 function createTriggerRefGetter<Payload>() {
   type Binding = AdaptiveOverlayTriggerProps["ref"]
-  const defaultBindings = new WeakMap<
-    NonNullable<Ref<HTMLElement>>,
-    { attach: Binding; merged: Binding }
-  >()
+  const mergeDefaultRef = createMergedRefCache()
   const handleEntries = new WeakMap<
     AdaptiveOverlayHandleLike<Payload>,
     Map<string, TriggerRefRecord<Payload>>
@@ -184,12 +183,7 @@ function createTriggerRefGetter<Payload>() {
     callerRef?: Ref<HTMLElement>,
   ): Binding {
     if (id === undefined || handle === undefined) {
-      if (!callerRef) return attachDefault
-      const cached = defaultBindings.get(callerRef)
-      if (cached?.attach === attachDefault) return cached.merged
-      const merged = mergeRefs<HTMLElement>(attachDefault, callerRef)
-      defaultBindings.set(callerRef, { attach: attachDefault, merged })
-      return merged
+      return mergeDefaultRef(attachDefault, callerRef)
     }
 
     let byId = handleEntries.get(handle)
@@ -401,7 +395,11 @@ export interface UseAdaptiveOverlayResult<
     overrides?: TProps,
   ) => Omit<
     TProps,
-    "ref" | "finalFocus" | "data-adaptive-swapped" | "data-non-modal"
+    | "ref"
+    | "finalFocus"
+    | "data-adaptive-deferred"
+    | "data-adaptive-swapped"
+    | "data-non-modal"
   > &
     AdaptiveOverlayContentProps
 }
@@ -733,7 +731,6 @@ export function useAdaptiveOverlay<
     preventUnmountActive,
     targetResolved,
     trackImplicit,
-    transitionGeneration,
   ])
 
   const committedSurface = committedResolved.surface as
@@ -815,11 +812,9 @@ export function useAdaptiveOverlay<
     return handle.attachRoot(coordinator.createHandleBridge(handle))
   }, [coordinator, handle])
 
-  // Stable actionsRef proxy surviving Surface Swaps
   const actionsRef = useRef<AdaptiveOverlayActions>(coordinator.actions)
 
   useIsomorphicLayoutEffect(() => {
-    actionsRef.current = coordinator.actions
     if (callerActionsRef !== undefined) {
       callerActionsRef.current = coordinator.actions
       return () => {
@@ -992,7 +987,11 @@ export function useAdaptiveOverlay<
         finalFocus,
       } as Omit<
         TProps,
-        "ref" | "finalFocus" | "data-adaptive-swapped" | "data-non-modal"
+        | "ref"
+        | "finalFocus"
+        | "data-adaptive-deferred"
+        | "data-adaptive-swapped"
+        | "data-non-modal"
       > &
         AdaptiveOverlayContentProps
     },

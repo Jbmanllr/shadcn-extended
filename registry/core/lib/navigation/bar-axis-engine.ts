@@ -448,8 +448,6 @@ interface CompiledBarTier {
   readonly maxScrollEdgeOffset: BarEdgeOffset
   readonly tierUsesGlass: boolean
   readonly tierUsesDirection: boolean
-  readonly hasThresholds: boolean
-  readonly hasLandmarks: boolean
   readonly scrollingDownAxes: CompiledBarDirectionalAxes | null
   readonly scrollingUpAxes: CompiledBarDirectionalAxes | null
   readonly thresholdAxes: CompiledBarNamedAxes | null
@@ -603,14 +601,6 @@ const EDGE_OFFSET_MULTIPLIER: Readonly<Record<BarEdgeOffset, number>> =
 const warnedInvalidBarConfigs = new Set<string>()
 const warnedUnknownBarBreakpoints = new Set<string>()
 const warnedInvalidBarPresets = new Set<string>()
-
-function getBarOrientation(edge: EdgeDirection): BarOrientation {
-  return EDGE_ORIENTATION[edge]
-}
-
-function getBarPopupSide(edge: EdgeDirection): BarPopupSide {
-  return EDGE_POPUP_SIDE[edge]
-}
 
 function getDefaultBarItemDisplay(
   edge: EdgeDirection,
@@ -1193,8 +1183,8 @@ function buildCompiledBarTier(params: {
   const baseDef = BAR_PRESET_DEFINITIONS[params.preset]
   const edge: EdgeDirection =
     params.edgeOverride ?? baseDef.defaultEdge ?? "top"
-  const orientation = getBarOrientation(edge)
-  const popupSide = getBarPopupSide(edge)
+  const orientation = EDGE_ORIENTATION[edge]
+  const popupSide = EDGE_POPUP_SIDE[edge]
 
   let behavior = params.behaviorOverride ?? baseDef.behavior
   const hasExplicitBehavior = params.behaviorOverride !== undefined
@@ -1252,10 +1242,7 @@ function buildCompiledBarTier(params: {
     behavior = "pinned"
   }
 
-  const parsedScrollBehavior = parseAxisValue(
-    params.scrollBehaviorOverride,
-    BAR_SCROLL_BEHAVIOR_VALUES,
-  )
+  const parsedScrollBehavior = params.scrollBehaviorOverride
   let scrollBehavior: BarToggleableScrollBehavior = "pinned"
   if (parsedScrollBehavior !== undefined) {
     if (behavior !== "toggleable") {
@@ -1277,10 +1264,7 @@ function buildCompiledBarTier(params: {
     }
   }
 
-  const parsedKeyboardBehavior = parseAxisValue(
-    params.keyboardBehaviorOverride,
-    BAR_KEYBOARD_BEHAVIOR_VALUES,
-  )
+  const parsedKeyboardBehavior = params.keyboardBehaviorOverride
   let keyboardBehavior: BarKeyboardBehavior = "none"
   if (edge === "bottom") {
     keyboardBehavior = parsedKeyboardBehavior ?? "hide"
@@ -1358,9 +1342,7 @@ function buildCompiledBarTier(params: {
   const scrollingDownAxes = extractDirectionalAxes(visual, "scrollingDown")
   const scrollingUpAxes = extractDirectionalAxes(visual, "scrollingUp")
   const thresholdAxes = extractNamedAxes(visual, "thresholds")
-  const hasThresholds = thresholdAxes !== null
   const landmarkAxes = extractNamedAxes(visual, "landmarks")
-  const hasLandmarks = landmarkAxes !== null
 
   const tierUsesDirection =
     scrollingDownAxes !== null || scrollingUpAxes !== null
@@ -1428,8 +1410,6 @@ function buildCompiledBarTier(params: {
     maxScrollEdgeOffset: maxScrollOffset,
     tierUsesGlass,
     tierUsesDirection,
-    hasThresholds,
-    hasLandmarks,
     scrollingDownAxes,
     scrollingUpAxes,
     thresholdAxes,
@@ -1707,10 +1687,8 @@ export function resolveBarVisualAxes(
         : null
 
   const activeLandmarks =
-    tier.hasLandmarks && scroll.passedLandmarks.length > 0
-      ? tier.landmarkAxes
-      : null
-  const activeThresholds = tier.hasThresholds ? tier.thresholdAxes : null
+    scroll.passedLandmarks.length > 0 ? tier.landmarkAxes : null
+  const activeThresholds = tier.thresholdAxes
 
   if (
     activeLandmarks === null &&

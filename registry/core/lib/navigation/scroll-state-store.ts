@@ -377,13 +377,10 @@ function thresholdConfigMatches(
   if (existing === undefined) {
     return false
   }
-  if (typeof raw === "number") {
-    const bound = nonNegative(raw, 0)
-    return existing.enter === bound && existing.exit === bound
-  }
-  const enter = nonNegative(raw.enter, 0)
-  const exit = Math.min(enter, nonNegative(raw.exit, 0))
-  return existing.enter === enter && existing.exit === exit
+  const normalized = normalizeThresholdConfig(raw)
+  return (
+    existing.enter === normalized.enter && existing.exit === normalized.exit
+  )
 }
 
 function normalizedRetractEqual(
@@ -1124,15 +1121,9 @@ class ScrollStateControllerImpl<
       )
       this.direction = dir.direction
       this.directionAccum = dir.accum
-    } else {
-      this.direction = "idle"
-      this.directionAccum = 0
     }
 
-    if (this.retractConfig === null || this.locked) {
-      this.retracted = false
-      this.retractAccum = 0
-    } else {
+    if (this.retractConfig !== null && !this.locked) {
       const ret = advanceRetractionState(
         this.retracted,
         this.retractAccum,

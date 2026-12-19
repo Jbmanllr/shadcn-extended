@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type RefObject,
 } from "react"
 import { flushSync } from "react-dom"
 
@@ -15,38 +16,33 @@ import {
 } from "@/lib/media-query-store"
 import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
 
-interface BarHidingElementRef {
-  readonly current: HTMLElement | null
-}
-
 interface UseBarHidingLifecycleOptions {
   /** Whether the bar surface is logically hidden (retracted, closed, or keyboard-hidden). */
   readonly hidden: boolean
   /** Ref to the inner animated element (`NavbarContent` or sibling `NavbarAccessory`) that receives `hidden`, `data-starting-style`, and `data-ending-style`. */
-  readonly elementRef: BarHidingElementRef
+  readonly elementRef: RefObject<HTMLElement | null>
   /** Optional callback invoked when a show or hide transition completes. */
   readonly onTransitionComplete?: ((hidden: boolean) => void) | undefined
 }
 
-export interface BarHidingDomProps {
+interface BarHidingDomProps {
   readonly hidden?: true
   readonly "data-starting-style"?: ""
   readonly "data-ending-style"?: ""
 }
 
-export interface BarHidingLifecycleState {
+interface BarHidingLifecycleState {
   /** Whether the surface should apply its offscreen transform (hidden, starting entry, or ending exit). */
   readonly isOffscreen: boolean
   /** Frozen DOM attributes (`hidden`, `data-starting-style`, or `data-ending-style`) ready to spread onto `useRender`. */
   readonly hidingProps: BarHidingDomProps
 }
 
+type HidingPhase = "visible" | "hidden" | "starting" | "entering" | "ending"
+
 interface InternalHidingState {
   readonly prevHidden: boolean
-  readonly domHidden: boolean
-  readonly startingStyle: boolean
-  readonly endingStyle: boolean
-  readonly entering: boolean
+  readonly phase: HidingPhase
 }
 
 const EMPTY_HIDING_PROPS: BarHidingDomProps = Object.freeze({})
@@ -192,10 +188,15 @@ function watchTransformTransition(
     onSettled()
   }
 
+  const view =
+    el?.ownerDocument?.defaultView ??
+    (typeof window !== "undefined" ? window : null)
   const transformMs =
-    el === null || typeof window === "undefined" || prefersReducedMotion()
+    el === null ||
+    typeof view?.getComputedStyle !== "function" ||
+    prefersReducedMotion()
       ? 0
-      : parseTransformTransitionMs(window.getComputedStyle(el))
+      : parseTransformTransitionMs(view.getComputedStyle(el))
   if (el === null || transformMs <= 0) {
     const immediateTimer = setTimeout(finish, 0)
     return () => {
@@ -303,28 +304,37 @@ function deriveNextHidingState(
   hidden: boolean,
   reducedMotion: boolean,
 ): InternalHidingState {
-  const entering = !hidden && !reducedMotion
-  const endingStyle = hidden && !reducedMotion && !prev.startingStyle
+  if (hidden) {
+    return {
+      prevHidden: true,
+      phase: !reducedMotion && prev.phase !== "starting" ? "ending" : "hidden",
+    }
+  }
+  if (reducedMotion) {
+    return { prevHidden: false, phase: "visible" }
+  }
   return {
-    prevHidden: hidden,
-    domHidden: hidden && !endingStyle,
-    startingStyle: entering && prev.domHidden,
-    endingStyle,
-    entering,
+    prevHidden: false,
+    phase: prev.phase === "hidden" ? "starting" : "entering",
   }
 }
 
-function resolveHidingProps(state: InternalHidingState): BarHidingDomProps {
-  if (state.domHidden) {
-    return HIDDEN_PROPS
+function resolveHidingProps(phase: HidingPhase): BarHidingDomProps {
+  switch (phase) {
+    case "hidden":
+      return HIDDEN_PROPS
+    case "starting":
+      return STARTING_STYLE_PROPS
+    case "ending":
+      return ENDING_STYLE_PROPS
+    case "visible":
+    case "entering":
+      return EMPTY_HIDING_PROPS
+    default: {
+      const _exhaustive: never = phase
+      return _exhaustive
+    }
   }
-  if (state.startingStyle) {
-    return STARTING_STYLE_PROPS
-  }
-  if (state.endingStyle) {
-    return ENDING_STYLE_PROPS
-  }
-  return EMPTY_HIDING_PROPS
 }
 
 /**
@@ -350,10 +360,7 @@ export function useBarHidingLifecycle({
   const reducedMotion = useReducedMotion()
   const [state, setState] = useState<InternalHidingState>(() => ({
     prevHidden: hidden,
-    domHidden: hidden,
-    startingStyle: false,
-    endingStyle: false,
-    entering: false,
+    phase: hidden ? "hidden" : "visible",
   }))
 
   let effectiveState = state
@@ -371,16 +378,14 @@ export function useBarHidingLifecycle({
     latestStateRef.current = effectiveState
   }, [effectiveState])
 
+  const { phase } = effectiveState
   const isSettled =
-    !effectiveState.startingStyle &&
-    !effectiveState.endingStyle &&
-    !effectiveState.entering &&
-    effectiveState.domHidden === hidden
+    (phase === "hidden" && hidden) || (phase === "visible" && !hidden)
 
   // Immediate settlement (e.g., `prefers-reduced-motion: reduce` or closing while
   // still in the 1-frame `startingStyle` mount phase) notifies completion on a
   // cancellable microtask; animated exits and entries notify directly from their
-  // transition watchers below.
+  // transition watcher below.
   useEffect(() => {
     if (!isSettled || lastSettledHiddenRef.current === hidden) {
       return
@@ -398,39 +403,8 @@ export function useBarHidingLifecycle({
     }
   }, [hidden, isSettled])
 
-  // Mirrors Base UI's `useAnimationsFinished` (`flushSync` prevents a 1-frame post-animation flicker).
-  useEffect(() => {
-    if (!effectiveState.endingStyle) {
-      return
-    }
-    lastSettledHiddenRef.current = null
-    return watchTransformTransition(elementRef.current, () => {
-      const current = latestStateRef.current
-      if (!current.prevHidden || !current.endingStyle) {
-        return
-      }
-      flushSync(() => {
-        setState((prev) =>
-          prev.prevHidden && prev.endingStyle
-            ? {
-                prevHidden: true,
-                domHidden: true,
-                startingStyle: false,
-                endingStyle: false,
-                entering: false,
-              }
-            : prev,
-        )
-      })
-      if (lastSettledHiddenRef.current !== true) {
-        lastSettledHiddenRef.current = true
-        notifyComplete(true)
-      }
-    })
-  }, [effectiveState.endingStyle, elementRef])
-
   useIsomorphicLayoutEffect(() => {
-    if (!effectiveState.startingStyle) {
+    if (phase !== "starting") {
       return
     }
     lastSettledHiddenRef.current = null
@@ -445,14 +419,8 @@ export function useBarHidingLifecycle({
         return
       }
       setState((prev) =>
-        !prev.prevHidden && prev.startingStyle
-          ? {
-              prevHidden: false,
-              domHidden: false,
-              startingStyle: false,
-              endingStyle: false,
-              entering: prev.entering,
-            }
+        !prev.prevHidden && prev.phase === "starting"
+          ? { prevHidden: false, phase: "entering" }
           : prev,
       )
     }
@@ -470,41 +438,37 @@ export function useBarHidingLifecycle({
       cancelled = true
       cancelAnimationFrame(rafId)
     }
-  }, [effectiveState.startingStyle, elementRef])
+  }, [phase, elementRef])
 
+  // Mirrors Base UI's `useAnimationsFinished` (`flushSync` prevents a 1-frame post-animation flicker).
   useEffect(() => {
-    if (effectiveState.startingStyle || !effectiveState.entering) {
+    if (phase !== "ending" && phase !== "entering") {
       return
     }
+    const settledHidden = phase === "ending"
+    const settledPhase: HidingPhase = settledHidden ? "hidden" : "visible"
     lastSettledHiddenRef.current = null
     return watchTransformTransition(elementRef.current, () => {
       const current = latestStateRef.current
-      if (current.prevHidden || !current.entering) {
+      if (current.prevHidden !== settledHidden || current.phase !== phase) {
         return
       }
       flushSync(() => {
         setState((prev) =>
-          !prev.prevHidden && prev.entering
-            ? {
-                prevHidden: false,
-                domHidden: false,
-                startingStyle: false,
-                endingStyle: false,
-                entering: false,
-              }
+          prev.prevHidden === settledHidden && prev.phase === phase
+            ? { prevHidden: settledHidden, phase: settledPhase }
             : prev,
         )
       })
-      if (lastSettledHiddenRef.current !== false) {
-        lastSettledHiddenRef.current = false
-        notifyComplete(false)
+      if (lastSettledHiddenRef.current !== settledHidden) {
+        lastSettledHiddenRef.current = settledHidden
+        notifyComplete(settledHidden)
       }
     })
-  }, [effectiveState.entering, effectiveState.startingStyle, elementRef])
+  }, [phase, elementRef])
 
   return {
-    isOffscreen:
-      hidden || effectiveState.startingStyle || effectiveState.endingStyle,
-    hidingProps: resolveHidingProps(effectiveState),
+    isOffscreen: hidden || phase === "starting" || phase === "ending",
+    hidingProps: resolveHidingProps(phase),
   }
 }

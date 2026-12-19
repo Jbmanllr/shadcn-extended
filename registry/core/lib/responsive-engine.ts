@@ -735,7 +735,7 @@ function resolveFrozenVariant(
   return Object.freeze({ surface })
 }
 
-export interface CompileResponsiveTableConfig<
+interface CompileResponsiveTableConfig<
   TBreakpoints extends Readonly<Record<string, string>> =
     typeof responsiveBreakpoints,
 > {

@@ -16,6 +16,7 @@ import {
   type CommandShortcutOptions,
 } from "@/lib/keyboard-shortcut-store"
 import {
+  createCancelableChangeDetails,
   scheduleDoubleAnimationFrame,
   useIsomorphicLayoutEffect,
 } from "@/lib/react-utils"
@@ -156,7 +157,7 @@ export interface BarDisclosureActions {
   readonly setOpen: (next: boolean) => void
 }
 
-export interface BarDisclosureHost {
+interface BarDisclosureHost {
   readonly barElementRef: RefObject<HTMLElement | null>
   readonly isFocusInsideBar: () => boolean
   readonly setFocusWithin: (active: boolean) => void
@@ -165,7 +166,7 @@ export interface BarDisclosureHost {
   readonly onMinimize: () => void
 }
 
-export interface UseBarDisclosureOptions extends Omit<
+interface UseBarDisclosureOptions extends Omit<
   BarDisclosureConfigOptions,
   "onOpenChangeComplete"
 > {
@@ -174,7 +175,7 @@ export interface UseBarDisclosureOptions extends Omit<
   readonly host: BarDisclosureHost
 }
 
-export interface UseBarDisclosureReturn {
+interface UseBarDisclosureReturn {
   readonly disclosure: BarDisclosureSnapshot
   readonly disclosureRuntime: BarDisclosureRuntime
   readonly actions: BarDisclosureActions
@@ -185,7 +186,7 @@ export interface BarOpenCompletionBridge {
   readonly notifyHidingSettled: (settledHidden: boolean) => void
 }
 
-export interface UseBarOpenCompletionOptions {
+interface UseBarOpenCompletionOptions {
   readonly toggleable: boolean
   readonly open: boolean
   readonly hidden: boolean
@@ -235,18 +236,7 @@ function createNavbarOpenChangeEventDetails(
   event?: Event,
   trigger?: HTMLElement | null,
 ): NavbarOpenChangeEventDetails {
-  let canceled = false
-  return {
-    reason,
-    event,
-    trigger,
-    cancel() {
-      canceled = true
-    },
-    get isCanceled() {
-      return canceled
-    },
-  }
+  return createCancelableChangeDetails({ reason, event, trigger })
 }
 
 /**
@@ -520,6 +510,7 @@ function isNativelyDisabled(element: HTMLElement): boolean {
     try {
       return element.matches(":disabled")
     } catch {
+      // Non-browser DOM shims can reject pseudo-class selectors.
       return isDisabledByAncestorFieldset(element)
     }
   }

@@ -51,6 +51,7 @@ import {
 import { isEditableEventTarget, isNodeInside } from "@/lib/dom-utils"
 import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
 import type { EdgeDirection } from "@/lib/responsive-config"
+import { NOOP } from "@/lib/runtime-primitives"
 import {
   useBarDisclosure,
   useBarOpenCompletion,
@@ -58,7 +59,6 @@ import {
   type BarDisclosureConfigOptions,
   type BarDisclosureRuntime,
   type BarDisclosureSnapshot,
-  type BarFocusOnOpen,
   type BarOpenCompletionBridge,
 } from "@/hooks/use-bar-disclosure"
 import {
@@ -85,12 +85,7 @@ import {
   useVirtualKeyboard,
 } from "@/hooks/use-virtual-keyboard"
 
-export type {
-  BarDisclosureConfigOptions,
-  BarDisclosureRuntime,
-  BarDisclosureSnapshot,
-  BarFocusOnOpen,
-}
+export type { BarDisclosureRuntime, BarDisclosureSnapshot }
 
 export type BarScrollCssVarsOption =
   | boolean
@@ -193,14 +188,14 @@ export interface BarNavStateSnapshot {
   readonly itemDisplay: BarItemDisplay
 }
 
-export interface BarRuntimeHandlers {
+interface BarRuntimeHandlers {
   readonly onPointerDownCapture: () => void
   readonly onKeyDownCapture: () => void
   readonly onFocus: (event: FocusEvent<HTMLElement>) => void
   readonly onBlur: (event: FocusEvent<HTMLElement>) => void
 }
 
-export interface UseBarRuntimeOptions
+interface UseBarRuntimeOptions
   extends UntypedBarAxisConfigInput, BarRuntimeConfigOptions {
   readonly id?: string | undefined
   readonly parentOffsets?: Readonly<Record<EdgeDirection, string>> | undefined
@@ -221,7 +216,7 @@ export interface BarRuntimeInternals {
   readonly registerBarId: (id: string) => () => void
 }
 
-export interface UseBarRuntimeReturn {
+interface UseBarRuntimeReturn {
   readonly layout: BarLayoutSnapshot
   readonly disclosure: BarDisclosureSnapshot
   readonly disclosureRuntime: BarDisclosureRuntime
@@ -274,8 +269,6 @@ const scrollPaddingRegistriesByElement = new WeakMap<
   Map<EdgeDirection, EdgeScrollPaddingBucket>
 >()
 
-const NOOP = (): void => {}
-
 function resolveDefaultBarId(
   idProp: string | undefined,
   reactId: string,
@@ -302,12 +295,15 @@ function resolveMinimizeScrollConfig(
     return DEFAULT_MINIMIZE_SCROLL_CONFIG
   }
   return {
-    threshold: minimize.threshold ?? 64,
-    revealAtTop: minimize.revealAtTop ?? 32,
-    hideDelta: minimize.hideDelta ?? 16,
-    showDelta: minimize.showDelta ?? 10,
-    minVelocity: minimize.minVelocity ?? 0,
-    showOnScrollUp: minimize.showOnScrollUp ?? true,
+    threshold: minimize.threshold ?? DEFAULT_MINIMIZE_SCROLL_CONFIG.threshold,
+    revealAtTop:
+      minimize.revealAtTop ?? DEFAULT_MINIMIZE_SCROLL_CONFIG.revealAtTop,
+    hideDelta: minimize.hideDelta ?? DEFAULT_MINIMIZE_SCROLL_CONFIG.hideDelta,
+    showDelta: minimize.showDelta ?? DEFAULT_MINIMIZE_SCROLL_CONFIG.showDelta,
+    minVelocity:
+      minimize.minVelocity ?? DEFAULT_MINIMIZE_SCROLL_CONFIG.minVelocity,
+    showOnScrollUp:
+      minimize.showOnScrollUp ?? DEFAULT_MINIMIZE_SCROLL_CONFIG.showOnScrollUp,
   }
 }
 
@@ -356,11 +352,20 @@ function isElementInsideBar(
   return false
 }
 
+function isElementTarget(value: unknown): value is Element {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "nodeType" in value &&
+    value.nodeType === 1
+  )
+}
+
 function shouldLockFocusTarget(
   target: EventTarget | null,
   pointerOrigin: boolean,
 ): boolean {
-  if (typeof HTMLElement === "undefined" || !(target instanceof HTMLElement)) {
+  if (!isElementTarget(target)) {
     return !pointerOrigin
   }
   if (isEditableEventTarget(target, { walkAncestors: false })) {
@@ -369,9 +374,13 @@ function shouldLockFocusTarget(
   if (pointerOrigin) {
     return false
   }
+  if (typeof target.matches !== "function") {
+    return true
+  }
   try {
     return target.matches(":focus-visible")
   } catch {
+    // Non-browser DOM shims can reject :focus-visible; default to keeping the bar locked.
     return true
   }
 }
@@ -794,9 +803,7 @@ function useBarFocusAndKeyboard(params: {
       }
       if (trackEditableFocus) {
         syncEditableScope(
-          event.target instanceof Element
-            ? event.target
-            : document.activeElement,
+          isElementTarget(event.target) ? event.target : document.activeElement,
         )
       }
     }
@@ -804,7 +811,7 @@ function useBarFocusAndKeyboard(params: {
 
     const handleFocusOut = trackEditableFocus
       ? (event: globalThis.FocusEvent) => {
-          if (event.relatedTarget instanceof Element) {
+          if (isElementTarget(event.relatedTarget)) {
             syncEditableScope(event.relatedTarget)
             return
           }
@@ -1146,6 +1153,33 @@ export function useBarRuntime({
     current.retract()
   }, [])
 
+  const disclosureHost = useMemo(
+    () => ({
+      barElementRef: navbarElementRef,
+      isFocusInsideBar: () =>
+        hasFocusWithin ||
+        (typeof document !== "undefined" &&
+          isElementInsideBar(
+            document.activeElement,
+            navbarElementRef.current,
+            accessoryElementsRef.current,
+          )),
+      setFocusWithin,
+      isEscapeBlocked: () =>
+        Boolean(retractionLocked) || baseLockController.isLocked(),
+      onReveal: revealAction,
+      onMinimize: retractAction,
+    }),
+    [
+      baseLockController,
+      hasFocusWithin,
+      retractAction,
+      retractionLocked,
+      revealAction,
+      setFocusWithin,
+    ],
+  )
+
   // Disclosure runs before `useScrollState` so `effectiveRetract` activates strictly while open.
   const {
     disclosure,
@@ -1161,22 +1195,7 @@ export function useBarRuntime({
     shortcut,
     closeOnEscape,
     focusOnOpen,
-    host: {
-      barElementRef: navbarElementRef,
-      isFocusInsideBar: () =>
-        hasFocusWithin ||
-        (typeof document !== "undefined" &&
-          isElementInsideBar(
-            document.activeElement,
-            navbarElementRef.current,
-            accessoryElementsRef.current,
-          )),
-      setFocusWithin,
-      isEscapeBlocked: () =>
-        Boolean(retractionLocked) || baseLockController.isLocked(),
-      onReveal: revealAction,
-      onMinimize: retractAction,
-    },
+    host: disclosureHost,
   })
   const effectiveOpen = disclosure.open
   const reopenedInRender = !revealState.prevOpen && effectiveOpen

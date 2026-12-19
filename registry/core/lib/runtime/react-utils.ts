@@ -28,7 +28,10 @@ export interface ChangeEventControls {
 
 /** Each synthetic change owns live flags. Forward native details unchanged. */
 export function createCancelableChangeDetails<
-  const Fields extends { readonly reason: string; readonly event: Event },
+  const Fields extends {
+    readonly reason: string
+    readonly event?: Event | undefined
+  },
 >(
   fields: Fields,
 ): Omit<Fields, keyof ChangeEventControls> & ChangeEventControls {

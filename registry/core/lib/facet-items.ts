@@ -546,81 +546,71 @@ function hasVisibleGroupLabel(label: ReactNode | undefined): boolean {
  * immutable `FacetVirtualModel` in O(N), omitting empty groups and unlabeled
  * ungrouped headers while preserving an exact O(1) `leafToRow` index map.
  */
-export function flattenFacetVirtualRows<
+function flattenFacetGroupRows<
   TItem extends FacetOption<string> = FacetOption<string>,
->(
-  source:
-    | readonly TItem[]
-    | readonly FacetGroup<TItem>[]
-    | FacetItemCollection<TItem, string>,
-): FacetVirtualModel<TItem> {
-  if (isFacetItemCollection<TItem, string>(source)) {
-    if (source.isGrouped) {
-      return source.groups.length === 0
-        ? EMPTY_GROUPED_VIRTUAL_MODEL
-        : flattenFacetVirtualRows(source.groups)
-    }
-    return flattenFacetVirtualRows(source.items)
+>(groups: readonly FacetGroup<TItem>[]): FacetVirtualModel<TItem> {
+  if (groups.length === 0) {
+    return EMPTY_GROUPED_VIRTUAL_MODEL
   }
-
-  if (source.length === 0) {
-    return EMPTY_FLAT_VIRTUAL_MODEL
-  }
-
   const rows: FacetVirtualRow<TItem>[] = []
   const leafToRow: number[] = []
-
-  if (isGroupedFacetItems(source)) {
-    let leafIndex = 0
-    for (const group of source) {
-      if (group.items.length === 0) {
-        continue
-      }
-
-      if (hasVisibleGroupLabel(group.label)) {
-        const groupRowIndex = rows.length
-        rows.push(
-          Object.freeze({
-            kind: "group",
-            key: `group:${group.value}`,
-            rowIndex: groupRowIndex,
-            groupValue: group.value,
-            label: group.label,
-            itemCount: group.items.length,
-          }),
-        )
-      }
-
-      for (const item of group.items) {
-        const rowIndex = rows.length
-        rows.push(
-          Object.freeze({
-            kind: "item",
-            key: `item:${item.value}`,
-            rowIndex,
-            leafIndex,
-            item,
-            groupValue: group.value,
-          }),
-        )
-        leafToRow.push(rowIndex)
-        leafIndex += 1
-      }
+  let leafIndex = 0
+  for (const group of groups) {
+    if (group.items.length === 0) {
+      continue
     }
 
-    if (rows.length === 0) {
-      return EMPTY_GROUPED_VIRTUAL_MODEL
+    if (hasVisibleGroupLabel(group.label)) {
+      const groupRowIndex = rows.length
+      rows.push(
+        Object.freeze({
+          kind: "group",
+          key: `group:${group.value}`,
+          rowIndex: groupRowIndex,
+          groupValue: group.value,
+          label: group.label,
+          itemCount: group.items.length,
+        }),
+      )
     }
 
-    return Object.freeze({
-      rows: Object.freeze(rows),
-      leafCount: leafIndex,
-      leafToRow: Object.freeze(leafToRow),
-      isGrouped: true,
-    })
+    for (const item of group.items) {
+      const rowIndex = rows.length
+      rows.push(
+        Object.freeze({
+          kind: "item",
+          key: `item:${item.value}`,
+          rowIndex,
+          leafIndex,
+          item,
+          groupValue: group.value,
+        }),
+      )
+      leafToRow.push(rowIndex)
+      leafIndex += 1
+    }
   }
 
-  const flatItems = source as readonly TItem[]
+  if (rows.length === 0) {
+    return EMPTY_GROUPED_VIRTUAL_MODEL
+  }
+
+  return Object.freeze({
+    rows: Object.freeze(rows),
+    leafCount: leafIndex,
+    leafToRow: Object.freeze(leafToRow),
+    isGrouped: true,
+  })
+}
+
+function flattenFacetItemRows<
+  TItem extends FacetOption<string> = FacetOption<string>,
+>(flatItems: readonly TItem[]): FacetVirtualModel<TItem> {
+  if (flatItems.length === 0) {
+    return EMPTY_FLAT_VIRTUAL_MODEL
+  }
+  const rows: FacetVirtualRow<TItem>[] = []
+  const leafToRow: number[] = []
   let index = 0
   for (const item of flatItems) {
     rows.push(
@@ -643,4 +633,27 @@ export function flattenFacetVirtualRows<
     leafToRow: Object.freeze(leafToRow),
     isGrouped: false,
   })
+}
+
+export function flattenFacetVirtualRows<
+  TItem extends FacetOption<string> = FacetOption<string>,
+>(
+  source:
+    | readonly TItem[]
+    | readonly FacetGroup<TItem>[]
+    | FacetItemCollection<TItem, string>,
+): FacetVirtualModel<TItem> {
+  if (isFacetItemCollection<TItem, string>(source)) {
+    return source.isGrouped
+      ? flattenFacetGroupRows(source.groups)
+      : flattenFacetItemRows(source.items)
+  }
+
+  if (source.length === 0) {
+    return EMPTY_FLAT_VIRTUAL_MODEL
+  }
+
+  return isGroupedFacetItems(source)
+    ? flattenFacetGroupRows(source)
+    : flattenFacetItemRows(source as readonly TItem[])
 }

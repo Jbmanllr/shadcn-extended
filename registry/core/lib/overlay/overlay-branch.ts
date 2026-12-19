@@ -12,7 +12,7 @@ import {
 } from "react"
 import { RetainedBranch, useIsomorphicLayoutEffect } from "@/lib/react-utils"
 
-export interface OverlayBranchRenderOptions {
+interface OverlayBranchRenderOptions {
   readonly tier: string | null
   readonly branches: Readonly<Record<string, ReactNode>>
   readonly hostGeneration: number

@@ -3,16 +3,15 @@
 import { createRef, type MouseEvent, type RefObject } from "react"
 
 import { isConnectedOverlayHTMLElement } from "@/lib/overlay-transfer"
-import { createCancelableChangeDetails } from "@/lib/react-utils"
+import {
+  createCancelableChangeDetails,
+  type ChangeEventControls,
+} from "@/lib/react-utils"
 import type { EdgeDirection, OverlayModalMode } from "@/lib/responsive-engine"
 
-export interface AdaptiveOverlayChangeEventDetails {
+export interface AdaptiveOverlayChangeEventDetails extends ChangeEventControls {
   readonly reason: string
   readonly event: Event
-  cancel(): void
-  allowPropagation(): void
-  readonly isCanceled: boolean
-  readonly isPropagationAllowed: boolean
   readonly preventUnmountOnClose?: (() => void) | undefined
   readonly trigger?: Element | undefined
 }
@@ -149,7 +148,7 @@ export interface AdaptiveOverlayNativeRootProps {
   readonly onOpenChangeComplete: (open: boolean) => void
 }
 
-export interface OverlayPendingTriggerClick<Payload> {
+interface OverlayPendingTriggerClick<Payload> {
   readonly element: HTMLElement | null
   readonly id: string | undefined
   readonly payload: Payload | undefined
@@ -161,7 +160,7 @@ export interface OverlayRequestedTrigger<Payload> {
   readonly wasOpen: boolean
 }
 
-export interface OverlaySessionSink<Payload> {
+interface OverlaySessionSink<Payload> {
   readonly setHoverOnly: (next: boolean) => void
   readonly setPreventUnmountActive: (next: boolean) => void
   readonly clearExiting: () => void
@@ -175,7 +174,7 @@ export interface OverlaySessionSink<Payload> {
   readonly setUncontrolledOpen: (next: boolean) => void
 }
 
-export interface OverlaySessionCommitSnapshot<Payload> {
+interface OverlaySessionCommitSnapshot<Payload> {
   readonly hostGeneration: number
   readonly transitionGeneration: number
   readonly effectiveOpen: boolean
@@ -187,7 +186,7 @@ export interface OverlaySessionCommitSnapshot<Payload> {
   readonly activeTriggerId: string | null
 }
 
-export interface NativeRootBuildContext {
+interface NativeRootBuildContext {
   readonly isDefaultNativeActive: boolean
   readonly effectiveOpen: boolean
   readonly activeTriggerId: string | null
@@ -210,7 +209,7 @@ interface RootSlot {
   complete: CloseObserver
 }
 
-export interface OverlaySessionRenderPlan {
+interface OverlaySessionRenderPlan {
   readonly activeSlots: Map<RootSlot, CloseObserver>
   selectedNative: CloseObserver | undefined
 }

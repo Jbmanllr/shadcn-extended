@@ -321,6 +321,7 @@ function isFocusVisibleElement(element: HTMLElement): boolean {
   try {
     return element.matches(":focus-visible")
   } catch {
+    // Non-browser DOM shims can reject :focus-visible; fall back to not highlighting.
     return false
   }
 }

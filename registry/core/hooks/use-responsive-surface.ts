@@ -97,7 +97,7 @@ export function useResponsiveDefaultEdge(): ResponsiveDefaultEdge {
 
 function noop(): void {}
 
-export interface BreakpointSubscriptionGate {
+interface BreakpointSubscriptionGate {
   readonly isSuspended: () => boolean
   readonly subscribe: (onChange: () => void) => () => void
   readonly read: <T>(live: () => T) => T

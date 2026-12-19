@@ -473,8 +473,8 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
     const tier = compiled.table.base
     expect(tier.tierUsesDirection).toBe(true)
     expect(tier.tierUsesGlass).toBe(true)
-    expect(tier.hasThresholds).toBe(true)
-    expect(tier.hasLandmarks).toBe(true)
+    expect(tier.thresholdAxes).not.toBeNull()
+    expect(tier.landmarkAxes).not.toBeNull()
 
     // 1. atTop (idle)
     const atTop = resolveBarVisualAxes(tier, {

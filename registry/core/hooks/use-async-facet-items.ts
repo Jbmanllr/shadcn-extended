@@ -31,9 +31,7 @@ const EMPTY_FACET_COLLECTION: FacetItemCollection<
   FacetOption<string>,
   string
 > = createFacetItems([])
-const EMPTY_PAGES: readonly (readonly FacetOption<string>[])[] = Object.freeze(
-  [],
-)
+const EMPTY_PAGES: readonly never[] = Object.freeze([])
 
 export type AsyncFacetPageItems<
   TItem extends FacetOption<string> = FacetOption<string>,
@@ -306,25 +304,37 @@ function resolveConfig<TItem extends FacetOption<string>, TCursor>(
   }
 }
 
+function isAsyncFacetPage<TItem extends FacetOption<string>, TCursor>(
+  result: AsyncFacetFetchResult<TItem, TCursor>,
+): result is AsyncFacetPage<TItem, TCursor> {
+  return !Array.isArray(result)
+}
+
 function normalizePage<TItem extends FacetOption<string>, TCursor>(
   result: AsyncFacetFetchResult<TItem, TCursor>,
-) {
-  if (Array.isArray(result)) {
+): {
+  readonly items: AsyncFacetPageItems<TItem>
+  readonly nextCursor: TCursor | null
+  readonly hasMore: boolean
+  readonly totalCount: number | undefined
+} {
+  if (!isAsyncFacetPage(result)) {
     return {
-      items: result as AsyncFacetPageItems<TItem>,
-      nextCursor: null as TCursor | null,
+      items: result,
+      nextCursor: null,
       hasMore: false,
-      totalCount: undefined as number | undefined,
+      totalCount: undefined,
     }
   }
-  const page = result as AsyncFacetPage<TItem, TCursor>
-  const nextCursor = page.nextCursor ?? null
+  const nextCursor = result.nextCursor ?? null
   return {
-    items: page.items,
+    items: result.items,
     nextCursor,
     hasMore:
-      page.hasMore !== undefined ? Boolean(page.hasMore) : nextCursor !== null,
-    totalCount: page.totalCount,
+      result.hasMore !== undefined
+        ? Boolean(result.hasMore)
+        : nextCursor !== null,
+    totalCount: result.totalCount,
   }
 }
 
@@ -450,7 +460,7 @@ function createAsyncFacetStore<TItem extends FacetOption<string>, TCursor>(
   const primarySlot = createRequestSlot()
   const loadMoreSlot = createRequestSlot()
   const listeners = new Set<() => void>()
-  const emptyPages = EMPTY_PAGES as readonly AsyncFacetPageItems<TItem>[]
+  const emptyPages: readonly AsyncFacetPageItems<TItem>[] = EMPTY_PAGES
 
   let debounceTimer: ReturnType<typeof setTimeout> | null = null
   let cacheGeneration = 0

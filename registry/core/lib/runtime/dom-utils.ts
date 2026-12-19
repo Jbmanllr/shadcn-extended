@@ -268,14 +268,16 @@ export function isEditableKeyboardEvent(
  * nullish elements.
  */
 export function isRtlElement(element: Element | null | undefined): boolean {
-  if (
-    element == null ||
-    typeof window === "undefined" ||
-    typeof window.getComputedStyle !== "function"
-  ) {
+  if (element == null) {
     return false
   }
-  return window.getComputedStyle(element).direction === "rtl"
+  const view =
+    element.ownerDocument?.defaultView ??
+    (typeof window !== "undefined" ? window : null)
+  if (typeof view?.getComputedStyle !== "function") {
+    return false
+  }
+  return view.getComputedStyle(element).direction === "rtl"
 }
 
 /** Whether this activation navigates the current browsing context. */
@@ -350,4 +352,11 @@ export function isNodeInside(
     return false
   }
   return typeof container.contains === "function" && container.contains(target)
+}
+
+export function escapeAttributeValue(value: string): string {
+  if (typeof CSS !== "undefined" && typeof CSS.escape === "function") {
+    return CSS.escape(value)
+  }
+  return value.replaceAll("\\", "\\\\").replaceAll('"', '\\"')
 }
