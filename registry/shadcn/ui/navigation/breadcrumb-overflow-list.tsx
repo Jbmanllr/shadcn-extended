@@ -207,7 +207,7 @@ function ancestor(
   const { className, children } = part.props
   // Only copy text and intrinsic SVG boxes into the inert probe. A component
   // label could own a second ref or run effects while its ancestor is hidden.
-  const probed = inertLabelProbe(children, { kind: "breadcrumb-entry" })
+  const probed = inertLabelProbe(children)
   if (!probed) return null
   if (terminal) {
     return {
@@ -235,7 +235,8 @@ function ancestor(
       className,
     ),
   })
-  const probe = (
+  const hasCustomRender = part.props.render !== undefined
+  const probe = hasCustomRender ? null : (
     <span
       className={cn("inline-flex items-center gap-1", item.props.className)}
       {...sizingProps(item.props)}
@@ -253,7 +254,7 @@ function ancestor(
     closeItemOnActivate: true,
     seen,
   })
-  if (!part.props.render) return entry
+  if (!hasCustomRender) return entry
   return {
     ...entry,
     row: (

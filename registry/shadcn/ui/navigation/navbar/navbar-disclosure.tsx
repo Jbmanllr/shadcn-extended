@@ -30,10 +30,7 @@ export type NavbarTriggerState = {
   readonly toggleable: boolean
 }
 
-export type NavbarCloseState = {
-  readonly open: boolean
-  readonly toggleable: boolean
-}
+export type NavbarCloseState = NavbarTriggerState
 
 type NavbarDisclosureButtonStyleProps = Pick<
   ComponentProps<typeof Button>,

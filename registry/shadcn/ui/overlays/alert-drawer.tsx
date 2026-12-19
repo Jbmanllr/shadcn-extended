@@ -139,7 +139,7 @@ function isFocusableTarget(
     if (
       !element.checkVisibility({
         checkOpacity: false,
-        checkVisibilityCSS: true,
+        visibilityProperty: true,
       })
     ) {
       return false

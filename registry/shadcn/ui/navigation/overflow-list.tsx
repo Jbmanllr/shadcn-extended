@@ -99,7 +99,7 @@ export interface OverflowDestinationEntry {
   readonly menu: ReactElement
 }
 
-export interface OverflowStaticEntry {
+interface OverflowStaticEntry {
   readonly kind: "static"
   readonly key: string
   readonly row: ReactElement
@@ -108,7 +108,7 @@ export interface OverflowStaticEntry {
 
 export type OverflowEntry = OverflowDestinationEntry | OverflowStaticEntry
 
-export type OverflowPlacement =
+type OverflowPlacement =
   | {
       readonly kind: "inline"
       readonly separator?: ReactElement<ComponentProps<"li">> | undefined
@@ -121,14 +121,11 @@ export type OverflowPlacement =
       ) => ReactElement
     }
 
-export type InertLabelProbeOptions =
-  | {
-      readonly kind: "trigger"
-      readonly probeCustom?:
-        ((element: ReactElement, key: number) => ReactNode | null) | undefined
-    }
-  | { readonly kind: "nav-entry" }
-  | { readonly kind: "breadcrumb-entry" }
+interface InertLabelProbeOptions {
+  readonly allowSpan?: boolean | undefined
+  readonly probeElement?:
+    ((element: ReactElement, key: number) => ReactNode | null) | undefined
+}
 
 type LinkProps = useRender.ComponentProps<
   "a",
@@ -250,7 +247,7 @@ export function sizingProps(
   return { style: override ? { ...style, ...override } : style, dir, lang }
 }
 
-function iconProbe(
+export function iconProbe(
   { className, style, width, height }: ComponentProps<"svg">,
   key: number,
 ) {
@@ -269,7 +266,7 @@ function iconProbe(
 // text, empty icon boxes, and mode-permitted inert wrappers into the probe.
 export function inertLabelProbe(
   children: ReactNode,
-  options: InertLabelProbeOptions,
+  options: InertLabelProbeOptions = {},
 ): ReactNode[] | null {
   const parts: ReactNode[] = []
   for (const part of overflowChildren(children)) {
@@ -285,53 +282,32 @@ export function inertLabelProbe(
       parts.push(iconProbe(part.props, parts.length))
       continue
     }
-    switch (options.kind) {
-      case "trigger": {
-        if (
-          isValidElement<ComponentProps<"span">>(part) &&
-          part.type === "span" &&
-          !part.props.dangerouslySetInnerHTML
-        ) {
-          const label = inertLabelProbe(part.props.children, options)
-          if (!label) return null
-          parts.push(
-            <span
-              key={parts.length}
-              className={part.props.className}
-              {...sizingProps(part.props)}
-            >
-              {label}
-            </span>,
-          )
-          continue
-        }
-        if (options.probeCustom && isValidElement(part)) {
-          const custom = options.probeCustom(part, parts.length)
-          if (custom === null) return null
-          parts.push(custom)
-          continue
-        }
-        return null
-      }
-      case "nav-entry": {
-        if (
-          isValidElement<ComponentProps<"svg">>(part) &&
-          typeof part.type !== "string" &&
-          (part.props["aria-hidden"] === true ||
-            part.props["aria-hidden"] === "true")
-        ) {
-          parts.push(iconProbe(part.props, parts.length))
-          continue
-        }
-        return null
-      }
-      case "breadcrumb-entry":
-        return null
-      default: {
-        const _exhaustive: never = options
-        return _exhaustive
-      }
+    if (
+      options.allowSpan &&
+      isValidElement<ComponentProps<"span">>(part) &&
+      part.type === "span" &&
+      !part.props.dangerouslySetInnerHTML
+    ) {
+      const label = inertLabelProbe(part.props.children, options)
+      if (!label) return null
+      parts.push(
+        <span
+          key={parts.length}
+          className={part.props.className}
+          {...sizingProps(part.props)}
+        >
+          {label}
+        </span>,
+      )
+      continue
     }
+    if (options.probeElement && isValidElement(part)) {
+      const custom = options.probeElement(part, parts.length)
+      if (custom === null) return null
+      parts.push(custom)
+      continue
+    }
+    return null
   }
   return parts
 }
@@ -916,8 +892,8 @@ export function useOverflowList<T extends HTMLElement>({
   )
   const triggerProbe = useMemo(() => {
     const parts = inertLabelProbe(triggerIcon, {
-      kind: "trigger",
-      probeCustom: probeTriggerIcon,
+      allowSpan: true,
+      probeElement: probeTriggerIcon,
     })
     if (!parts)
       return (
@@ -1010,7 +986,7 @@ export function useOverflowList<T extends HTMLElement>({
       case "inline": {
         if (replaces ? i !== start : !entry) return null
         return (
-          <Fragment key={replaces || !entry ? "trigger" : placementKey(entry)}>
+          <Fragment key={replaces ? "trigger" : placementKey(entry!)}>
             {/* The terminal page never moves. Observe its live separator so a
                 custom separator mounts once per boundary, even during sizing. */}
             {i > 0 && placement.separator

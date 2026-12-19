@@ -58,6 +58,7 @@ import {
 import {
   isEditableEventTarget,
   isImeComposingEvent,
+  isNavLinkActivation,
   isRtlElement,
 } from "@/lib/dom-utils"
 import {
@@ -299,19 +300,34 @@ function createMenuChangeDetails(
   })
 }
 
-function menuRowProps<T extends Record<string, unknown>>(
+function menuRowProps<
+  T extends {
+    readonly label?: unknown
+    readonly delay?: unknown
+    readonly closeDelay?: unknown
+    readonly openOnHover?: unknown
+    readonly render?: unknown
+    readonly nativeButton?: boolean | undefined
+  },
+>(
   props: T,
-): Record<string, unknown> {
+): Omit<
+  T,
+  "label" | "delay" | "closeDelay" | "openOnHover" | "nativeButton"
+> & {
+  readonly nativeButton: boolean
+} {
   const {
     label: _label,
     delay: _delay,
     closeDelay: _closeDelay,
     openOnHover: _openOnHover,
+    nativeButton,
     ...rest
   } = props
   return {
     ...rest,
-    nativeButton: props.nativeButton ?? props.render === undefined,
+    nativeButton: nativeButton ?? props.render === undefined,
   }
 }
 
@@ -836,12 +852,7 @@ export type MenuItemProps = StaticStyleProps<
 function keepsMenuOpen(event: MouseEvent<HTMLElement>) {
   return (
     event.defaultPrevented ||
-    (event.currentTarget.matches("a[href]") &&
-      (event.altKey ||
-        event.ctrlKey ||
-        event.shiftKey ||
-        event.metaKey ||
-        event.currentTarget.getAttribute("target") === "_blank"))
+    (event.currentTarget.matches("a[href]") && !isNavLinkActivation(event))
   )
 }
 
@@ -1404,12 +1415,12 @@ export function MenuSubTrigger({ className, ...props }: MenuSubTriggerProps) {
     return (
       <DrawerTrigger
         disabled={disabled}
-        nativeButton={Boolean(nativeButton)}
+        nativeButton={nativeButton}
         render={
           <Button
             variant="ghost"
             render={render as ComponentProps<typeof Button>["render"]}
-            nativeButton={Boolean(nativeButton)}
+            nativeButton={nativeButton}
             role="menuitem"
             aria-haspopup="menu"
             disabled={disabled}
@@ -1446,7 +1457,7 @@ export function MenuSubTrigger({ className, ...props }: MenuSubTriggerProps) {
     <DrilldownTrigger
       to={subCtx.subId}
       render={render as ComponentProps<typeof Button>["render"]}
-      nativeButton={Boolean(nativeButton)}
+      nativeButton={nativeButton}
       role="menuitem"
       aria-haspopup="menu"
       aria-expanded={false}
@@ -1546,7 +1557,7 @@ export function MenuSubContent({
   if (menuList.subMode === "nested-drawer") {
     return (
       <DrawerContent
-        className={cn(className)}
+        className={className}
         {...content}
         initialFocus={
           session && !active

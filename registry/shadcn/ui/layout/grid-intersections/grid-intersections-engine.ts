@@ -153,7 +153,7 @@ export interface GridIntersectionsState {
   readonly reservedKeys: ReadonlySet<string>
 }
 
-export interface GridDetectorHandle {
+interface GridDetectorHandle {
   readonly anchorEl: HTMLElement
   onState: (state: GridIntersectionsState) => void
 }

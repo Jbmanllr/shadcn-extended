@@ -179,17 +179,16 @@ function isGridDecorationElement(element: ReactElement): boolean {
     (typeof type === "function" || typeof type === "object") &&
     type !== null
   ) {
-    const ref = type as unknown as Record<string | symbol, unknown>
     if (
-      Object.getOwnPropertyDescriptor(ref, "$$typeof")?.value ===
+      Object.getOwnPropertyDescriptor(type, "$$typeof")?.value ===
       CLIENT_REFERENCE_SYMBOL
     ) {
-      const id = Object.getOwnPropertyDescriptor(ref, "$$id")?.value
+      const id = Object.getOwnPropertyDescriptor(type, "$$id")?.value
       return typeof id === "string" && id.endsWith("#GridIntersections")
     }
     if (typeof type === "function") {
       return (
-        Object.getOwnPropertyDescriptor(ref, GRID_DECORATION_MARKER)?.value ===
+        Object.getOwnPropertyDescriptor(type, GRID_DECORATION_MARKER)?.value ===
         true
       )
     }
@@ -248,14 +247,13 @@ export function collectGridDeclarations(
       }
       return
     }
-    if (!isValidElement(node)) {
+    if (!isValidElement<{ readonly children?: ReactNode }>(node)) {
       hasOpaqueChildren = true
       cells.push(STATIC_UNIT_CELL)
       return
     }
     if (node.type === Fragment) {
-      const props = node.props as { readonly children?: ReactNode }
-      visit(props.children)
+      visit(node.props.children)
       return
     }
     if (isGridDecorationElement(node)) {
@@ -445,13 +443,12 @@ function mapDirectTree(
     }
     return mapped ?? node
   }
-  if (!isValidElement(node)) {
+  if (!isValidElement<{ readonly children?: ReactNode }>(node)) {
     return node
   }
   if (node.type === Fragment) {
-    const props = node.props as { readonly children?: ReactNode }
-    const nextChildren = mapDirectTree(props.children, transform)
-    if (nextChildren === props.children) {
+    const nextChildren = mapDirectTree(node.props.children, transform)
+    if (nextChildren === node.props.children) {
       return node
     }
     return hasGridSiblings(nextChildren)

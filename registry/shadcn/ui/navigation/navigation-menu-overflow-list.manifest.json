@@ -7,6 +7,7 @@
   "registryDependencies": [
     "navigation-menu",
     "dropdown-menu",
+    "Jbmanllr/shadcn-extended/dom-utils",
     "Jbmanllr/shadcn-extended/nav-entries",
     "Jbmanllr/shadcn-extended/overflow-list",
     "Jbmanllr/shadcn-extended/react-utils"

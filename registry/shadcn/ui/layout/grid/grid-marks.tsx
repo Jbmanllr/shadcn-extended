@@ -109,7 +109,15 @@ interface MarkRuntimeBinding {
 }
 
 const INTERNAL_BINDING_PROP = "__gridMarkBinding"
-const VALID_MARK_BINDINGS = new WeakSet<MarkRuntimeBinding>()
+const VALID_MARK_BINDINGS = new WeakSet<object>()
+
+function isValidMarkBinding(value: unknown): value is MarkRuntimeBinding {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    VALID_MARK_BINDINGS.has(value)
+  )
+}
 
 function encodeScalarCoord(
   value: unknown,
@@ -521,23 +529,9 @@ export function GridMark<M extends GridResponsiveMode = GridResponsiveMode>({
   tabIndex: _ignoredTabIndex,
   ...rawRest
 }: GridMarkProps<M>) {
-  const restRecord = rawRest as Record<string, unknown>
-  const rawBinding = restRecord[INTERNAL_BINDING_PROP]
-  const binding =
-    typeof rawBinding === "object" &&
-    rawBinding !== null &&
-    VALID_MARK_BINDINGS.has(rawBinding as MarkRuntimeBinding)
-      ? (rawBinding as MarkRuntimeBinding)
-      : undefined
-
-  let cleanProps: Record<string, unknown>
-  if (Object.hasOwn(restRecord, INTERNAL_BINDING_PROP)) {
-    const copy = { ...restRecord }
-    delete copy[INTERNAL_BINDING_PROP]
-    cleanProps = copy
-  } else {
-    cleanProps = restRecord
-  }
+  const { [INTERNAL_BINDING_PROP]: rawBinding, ...cleanProps } =
+    rawRest as Record<string, unknown>
+  const binding = isValidMarkBinding(rawBinding) ? rawBinding : undefined
 
   const encodedX = encodeMarkElementAxis(x, "x")
   const encodedY = encodeMarkElementAxis(y, "y")
@@ -649,7 +643,6 @@ export function createGridMarkCollector(
 ): GridMarkCollector {
   let items: CollectedMark[] | null = []
   let followsEndY = false
-  let finished: GridCollectedMarks | undefined
 
   return {
     add(node) {
@@ -661,19 +654,16 @@ export function createGridMarkCollector(
       }
     },
     finish() {
-      if (finished !== undefined) return finished
       const collected = items
       items = null
       if (!collected || collected.length === 0) {
-        finished = EMPTY_COLLECTED_MARKS
-        return finished
+        return EMPTY_COLLECTED_MARKS
       }
       const handle: GridCollectedMarks = Object.freeze<GridCollectedMarks>({
         [COLLECTED_MARKS_BRAND]: true,
         followsEndY,
       })
       COLLECTED_MARKS_STORAGE.set(handle, collected)
-      finished = handle
       return handle
     },
   }
@@ -683,6 +673,7 @@ export function bindGridMark(
   element: ReactElement,
   binding: MarkRuntimeBinding,
 ) {
+  VALID_MARK_BINDINGS.add(binding)
   const updates: Record<string, unknown> = { [INTERNAL_BINDING_PROP]: binding }
   return cloneElement(element, updates)
 }
@@ -735,10 +726,7 @@ export function prepareGridMarks({
   hasOpaqueChildren,
   rowAnchor,
 }: PrepareGridMarksOptions): PreparedGridMarks {
-  const items =
-    marks === EMPTY_COLLECTED_MARKS
-      ? undefined
-      : COLLECTED_MARKS_STORAGE.get(marks)
+  const items = COLLECTED_MARKS_STORAGE.get(marks)
   if (!items || items.length === 0) {
     if (cornerMarks === undefined) {
       return EMPTY_PREPARED_GRID_MARKS
@@ -827,18 +815,17 @@ export function prepareGridMarks({
     const existing = lines.get(line)
     if (existing) return existing
     const name = `--_mp${lines.size}`
+    const probeStyle: MarkCssStyle = {
+      "--_mxc-base": String(line),
+      "--_myc-base": String(line),
+      "--_m-anchor-name": name,
+    }
     markProbeNodes.push(
       <span
         key={name}
         data-grid-mark-probe="r"
         aria-hidden="true"
-        style={
-          {
-            "--_mxc-base": line,
-            "--_myc-base": line,
-            "--_m-anchor-name": name,
-          } as CSSProperties
-        }
+        style={probeStyle}
       />,
     )
     lines.set(line, name)
@@ -893,12 +880,13 @@ export function prepareGridMarks({
   const endX = endpoint("x", lastX, hasEndX, endXCandidates)
   const endY = endpoint("y", lastY, hasEndY, endYCandidates)
   if (endX !== "0px" || endY !== "0px") {
+    const endStyle: MarkCssStyle = { "--_m-w": endX, "--_m-h": endY }
     markProbeNodes.push(
       <span
         key="grid-mark-end"
         data-grid-mark-probe="end"
         aria-hidden="true"
-        style={{ "--_m-w": endX, "--_m-h": endY } as CSSProperties}
+        style={endStyle}
       />,
     )
   }
@@ -994,9 +982,7 @@ export function prepareGridMarks({
       : unclaimed(point, prior, alive)
     priority?.claim(i, point)
     if (showExpr !== "1") {
-      const binding = { showExpr }
-      VALID_MARK_BINDINGS.add(binding)
-      bindings[i] = binding
+      bindings[i] = { showExpr }
     }
   }
 

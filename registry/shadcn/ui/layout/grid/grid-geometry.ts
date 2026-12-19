@@ -8,7 +8,7 @@ export type GridAxis = "horizontal" | "vertical"
 
 export type ResolvedGridAxis = "both" | GridAxis | undefined
 
-export interface GridCellDescriptor {
+interface GridCellDescriptor {
   readonly colStart: GridStartValue
   readonly rowStart: GridStartValue
   /** Effective column span clamped to the active column count. */

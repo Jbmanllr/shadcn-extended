@@ -17,14 +17,7 @@ export interface GridIntersectionArms {
   readonly left: boolean
 }
 
-export interface GridIntersectionExposed {
-  readonly top: boolean
-  readonly right: boolean
-  readonly bottom: boolean
-  readonly left: boolean
-}
-
-export interface DetectedIntersection {
+interface DetectedIntersection {
   /** Logical 1-based line key `"${colLine}:${rowLine}"`. */
   readonly key: string
   /** Other logical lines that meet at this same physical point. */
@@ -40,7 +33,7 @@ export interface DetectedIntersection {
   /** Physical surviving arms meeting at this point. */
   readonly arms: GridIntersectionArms
   /** Outward perimeter directions eligible for `extend` / `crop`. */
-  readonly exposed: GridIntersectionExposed
+  readonly exposed: GridIntersectionArms
 }
 
 export interface GridInsetSpec {
@@ -440,7 +433,7 @@ export function computeGridIntersections(
       const right = input.dir === "ltr" ? inlineEnd : inlineStart
       const arms: GridIntersectionArms = { top, right, bottom, left }
 
-      const exposed: GridIntersectionExposed = {
+      const exposed: GridIntersectionArms = {
         top: rowLine === 1 && bottom,
         bottom: rowLine === lastRow && top,
         left:
@@ -490,7 +483,7 @@ export interface GridMarkReservation {
   readonly y: GridMarkCoordInput
 }
 
-export interface GridReservationInput {
+interface GridReservationInput {
   readonly colCount: number
   readonly rowCount: number
   readonly detachedEdges?: number
@@ -556,7 +549,7 @@ export function resolveReservedIntersections({
   return reserved
 }
 
-export function countExposedStrokes(exposed: GridIntersectionExposed): number {
+export function countExposedStrokes(exposed: GridIntersectionArms): number {
   return (
     (exposed.top ? 1 : 0) +
     (exposed.right ? 1 : 0) +

@@ -208,18 +208,22 @@ export interface NavbarBrandProps extends useRender.ComponentProps<
   readonly minimizeBehavior?: NavbarMinimizeBehavior | undefined
 }
 
-/**
- * Brand slot inside `<NavbarContent>`. Leaves typography and logo dimensions
- * untouched unless opt-in **Bar Density** is active, and honors per-slot
- * `minimizeBehavior`.
- */
-export function NavbarBrand({
+export type NavbarActionsState = NavbarBrandState
+
+export type NavbarActionsProps = NavbarBrandProps
+
+function NavbarSlot({
+  dataSlot,
+  baseClassName,
   minimizeBehavior = "auto",
   className,
   render,
   ref,
   ...props
-}: NavbarBrandProps) {
+}: NavbarBrandProps & {
+  readonly dataSlot: "navbar-brand" | "navbar-actions"
+  readonly baseClassName: string
+}) {
   const minimized = use(NavbarMinimizedContext)
   const state: NavbarBrandState = { minimized }
 
@@ -230,10 +234,11 @@ export function NavbarBrand({
     state,
     stateAttributesMapping: NAVBAR_MINIMIZABLE_PART_STATE_MAPPING,
     props: {
-      "data-slot": "navbar-brand",
+      "data-slot": dataSlot,
       "data-minimize-behavior": minimizeBehavior,
       className: cn(
-        "flex shrink-0 items-center gap-(--navbar-gap,calc(var(--spacing)*2)) text-(length:--navbar-text,inherit) font-semibold group-data-[density]/navbar:[&>svg:not([class*='size-'])]:size-(--navbar-brand-height) group-data-[orientation=vertical]/navbar:min-w-0 group-data-[orientation=vertical]/navbar:max-w-full group-data-[rail-mode=collapsed]/navbar:justify-center",
+        "flex shrink-0 items-center gap-(--navbar-gap,calc(var(--spacing)*2)) text-(length:--navbar-text,inherit) group-data-[orientation=vertical]/navbar:min-w-0 group-data-[orientation=vertical]/navbar:max-w-full",
+        baseClassName,
         minimizeBehavior !== "keep" && MINIMIZED_SLOT_HIDE_CLASSES,
         className,
       ),
@@ -248,16 +253,19 @@ export function NavbarBrand({
   )
 }
 
-export type NavbarActionsState = {
-  readonly minimized: boolean
-}
-
-export interface NavbarActionsProps extends useRender.ComponentProps<
-  "div",
-  NavbarActionsState
-> {
-  /** Controls visibility when `<Navbar>` is minimized (`"auto"` hides, `"keep"` stays visible, `"hide"` hides). Defaults to `"auto"`. */
-  readonly minimizeBehavior?: NavbarMinimizeBehavior | undefined
+/**
+ * Brand slot inside `<NavbarContent>`. Leaves typography and logo dimensions
+ * untouched unless opt-in **Bar Density** is active, and honors per-slot
+ * `minimizeBehavior`.
+ */
+export function NavbarBrand(props: NavbarBrandProps) {
+  return (
+    <NavbarSlot
+      dataSlot="navbar-brand"
+      baseClassName="font-semibold group-data-[density]/navbar:[&>svg:not([class*='size-'])]:size-(--navbar-brand-height) group-data-[rail-mode=collapsed]/navbar:justify-center"
+      {...props}
+    />
+  )
 }
 
 /**
@@ -265,38 +273,13 @@ export interface NavbarActionsProps extends useRender.ComponentProps<
  * placement (`mt-auto flex-col`), opt-in **Bar Density** tokens, and per-slot
  * `minimizeBehavior`.
  */
-export function NavbarActions({
-  minimizeBehavior = "auto",
-  className,
-  render,
-  ref,
-  ...props
-}: NavbarActionsProps) {
-  const minimized = use(NavbarMinimizedContext)
-  const state: NavbarActionsState = { minimized }
-
-  const element = useRender<NavbarActionsState, HTMLDivElement>({
-    defaultTagName: "div",
-    render,
-    ref,
-    state,
-    stateAttributesMapping: NAVBAR_MINIMIZABLE_PART_STATE_MAPPING,
-    props: {
-      "data-slot": "navbar-actions",
-      "data-minimize-behavior": minimizeBehavior,
-      className: cn(
-        "flex shrink-0 items-center gap-(--navbar-gap,calc(var(--spacing)*2)) text-(length:--navbar-text,inherit) [&_button:has(>[data-slot=navbar-badge])]:relative group-data-[orientation=vertical]/navbar:mt-auto group-data-[orientation=vertical]/navbar:min-w-0 group-data-[orientation=vertical]/navbar:max-w-full group-data-[orientation=vertical]/navbar:flex-col",
-        minimizeBehavior !== "keep" && MINIMIZED_SLOT_HIDE_CLASSES,
-        className,
-      ),
-      ...props,
-    },
-  })
-
+export function NavbarActions(props: NavbarActionsProps) {
   return (
-    <NavbarHideLabelInCollapsedRailContext value={true}>
-      {element}
-    </NavbarHideLabelInCollapsedRailContext>
+    <NavbarSlot
+      dataSlot="navbar-actions"
+      baseClassName="[&_button:has(>[data-slot=navbar-badge])]:relative group-data-[orientation=vertical]/navbar:mt-auto group-data-[orientation=vertical]/navbar:flex-col"
+      {...props}
+    />
   )
 }
 
@@ -343,20 +326,29 @@ const NAVBAR_BADGE_DOT_VARIANT_CLASSES: Readonly<
 
 interface NavbarDotBadgeProps extends Omit<
   NavbarBadgeProps,
-  "dot" | "count" | "max" | "srLabel" | "children"
+  | "dot"
+  | "count"
+  | "max"
+  | "srLabel"
+  | "children"
+  | "aria-hidden"
+  | "aria-label"
+  | "aria-labelledby"
 > {
   readonly state: NavbarBadgeState
-  readonly resolvedAriaHidden: NavbarBadgeProps["aria-hidden"]
+  readonly ariaProps: {
+    readonly "aria-hidden"?: NavbarBadgeProps["aria-hidden"]
+    readonly "aria-label"?: string
+    readonly "aria-labelledby"?: string
+  }
   readonly renderedChildren: ReactNode
 }
 
 function NavbarDotBadge({
   variant = "default",
   state,
-  resolvedAriaHidden,
+  ariaProps,
   renderedChildren,
-  "aria-label": ariaLabel,
-  "aria-labelledby": ariaLabelledBy,
   className,
   render,
   ref,
@@ -370,13 +362,7 @@ function NavbarDotBadge({
     stateAttributesMapping: NAVBAR_BADGE_STATE_MAPPING,
     props: {
       "data-slot": "navbar-badge",
-      ...(resolvedAriaHidden !== undefined
-        ? { "aria-hidden": resolvedAriaHidden }
-        : {}),
-      ...(ariaLabel !== undefined ? { "aria-label": ariaLabel } : {}),
-      ...(ariaLabelledBy !== undefined
-        ? { "aria-labelledby": ariaLabelledBy }
-        : {}),
+      ...ariaProps,
       className: cn(
         "pointer-events-none ms-auto inline-flex size-2 min-w-0 shrink-0 items-center justify-center rounded-full p-0 select-none forced-colors:border forced-colors:border-current",
         NAVBAR_BADGE_DOT_VARIANT_CLASSES[variant ?? "default"],
@@ -401,7 +387,6 @@ function resolveNavbarBadgePresentation(params: {
 }): {
   readonly visualContent: ReactNode
   readonly hasSrLabel: boolean
-  readonly resolvedAriaHidden: NavbarBadgeProps["aria-hidden"]
   readonly ariaProps: {
     readonly "aria-hidden"?: NavbarBadgeProps["aria-hidden"]
     readonly "aria-label"?: string
@@ -434,7 +419,6 @@ function resolveNavbarBadgePresentation(params: {
   return {
     visualContent,
     hasSrLabel,
-    resolvedAriaHidden,
     ariaProps: {
       ...(resolvedAriaHidden !== undefined
         ? { "aria-hidden": resolvedAriaHidden }
@@ -470,7 +454,7 @@ export function NavbarBadge({
   children,
   ...props
 }: NavbarBadgeProps) {
-  const { visualContent, hasSrLabel, resolvedAriaHidden, ariaProps } =
+  const { visualContent, hasSrLabel, ariaProps } =
     resolveNavbarBadgePresentation({
       dot,
       count,
@@ -500,10 +484,8 @@ export function NavbarBadge({
       <NavbarDotBadge
         variant={variant}
         state={state}
-        resolvedAriaHidden={resolvedAriaHidden}
+        ariaProps={ariaProps}
         renderedChildren={renderedChildren}
-        aria-label={ariaLabel}
-        aria-labelledby={ariaLabelledBy}
         className={className}
         render={render}
         ref={ref}

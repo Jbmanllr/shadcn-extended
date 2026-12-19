@@ -13,6 +13,15 @@ export type CornerMarksFinish = (typeof CORNER_MARKS_FINISHES)[number]
 /** Prop value accepted by layout hosts (`Container`, `Grid`) for corner marks. */
 export type CornerMarksOption = boolean | "none" | CornerMarksFinish
 
+export function resolveCornerMarksFinish(
+  option: unknown,
+): CornerMarksFinish | undefined {
+  if (option === true) {
+    return "crosshair"
+  }
+  return CORNER_MARKS_FINISHES.find((finish) => finish === option)
+}
+
 export interface CornerMarksProps {
   /**
    * Visual treatment drawn at all four corners of the positioned host.

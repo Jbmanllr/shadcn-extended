@@ -1,10 +1,10 @@
 "use client"
 
 import {
+  createContext,
   use,
   useCallback,
   useRef,
-  type CSSProperties,
   type KeyboardEvent,
   type MouseEvent,
   type PointerEvent,
@@ -17,7 +17,6 @@ import {
   getNavbarContentState,
   MINIMIZED_SLOT_HIDE_CLASSES,
   NAVBAR_CONTENT_STATE_MAPPING,
-  NavbarContentScopeContext,
   NavbarHideLabelInCollapsedRailContext,
   NavbarMinimizedContext,
   useNavbarActions,
@@ -25,6 +24,7 @@ import {
   useNavbarRuntime,
   useNavbarScroll,
   type NavbarMinimizeBehavior,
+  type NavbarTokenStyle,
 } from "@/components/ui/shadcn-extended/navbar-core"
 import {
   getBarEdgeOffsetValue,
@@ -40,9 +40,7 @@ import type { EdgeDirection } from "@/lib/responsive-config"
 import { useBarContentCompletion } from "@/hooks/use-bar-disclosure"
 import { useBarHidingLifecycle } from "@/hooks/use-bar-hiding"
 
-type NavbarTokenStyle = CSSProperties & {
-  [key: `--navbar-${string}`]: string | undefined
-}
+const NavbarContentScopeContext = createContext<boolean>(false)
 
 const HORIZONTAL_CHROME_WIDTH_CLASS: Readonly<Record<BarChrome, string>> =
   Object.freeze({
@@ -435,9 +433,6 @@ export function NavbarContent({
   const runtime = useNavbarRuntime()
 
   const contentRef = useRef<HTMLDivElement | null>(null)
-  const setContentElement = useCallback((el: HTMLDivElement | null) => {
-    contentRef.current = el
-  }, [])
 
   const wasMinimizedOnPointerDownRef = useRef(false)
 
@@ -495,7 +490,7 @@ export function NavbarContent({
   const { radiusClass, effectiveBackdropChrome, surfaceClassName } =
     getNavbarContentSurfacePresentation(layout, scroll, hiding.isOffscreen)
 
-  const refs = ref !== undefined ? [setContentElement, ref] : setContentElement
+  const refs = ref !== undefined ? [contentRef, ref] : contentRef
 
   const element = useRender<NavbarContentState, HTMLDivElement>({
     defaultTagName: "div",
@@ -832,9 +827,8 @@ function NavbarSiblingAccessory({
     [registerAccessoryElement],
   )
 
-  const siblingHidden = scroll.hidden
   const hiding = useBarHidingLifecycle({
-    hidden: siblingHidden,
+    hidden: scroll.hidden,
     elementRef: accessoryRef,
   })
 
@@ -846,7 +840,7 @@ function NavbarSiblingAccessory({
     inContent: false,
     railMode: layout.railMode,
     minimized: scroll.minimized,
-    hidden: siblingHidden,
+    hidden: scroll.hidden,
   }
 
   const refs =
@@ -890,7 +884,7 @@ function NavbarSiblingAccessory({
     stateAttributesMapping: NAVBAR_ACCESSORY_STATE_MAPPING,
     props: {
       "data-slot": "navbar-accessory",
-      inert: siblingHidden ? true : undefined,
+      inert: scroll.hidden ? true : undefined,
       ...hiding.hidingProps,
       className: accessoryClassName,
       style: mergedStyle,

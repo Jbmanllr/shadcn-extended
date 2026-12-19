@@ -18,55 +18,39 @@ import {
   encodeArms,
   filterMarksForFinish,
   GRID_INTERSECTIONS_FINISHES,
-  type GridIntersectionArms,
-  type GridIntersectionExposed,
   type GridIntersectionsFinish,
   type GridIntersectionSnapshot,
 } from "@/components/ui/shadcn-extended/grid-intersections-geometry"
 
 export { GRID_INTERSECTIONS_FINISHES, type GridIntersectionsFinish }
 
-const FINISH_SET: ReadonlySet<string> = new Set(GRID_INTERSECTIONS_FINISHES)
-
-function isGridIntersectionsFinish(
-  value: unknown,
-): value is GridIntersectionsFinish {
-  return typeof value === "string" && FINISH_SET.has(value)
-}
-
 function resolveGridIntersectionsFinish(
   value: unknown,
 ): GridIntersectionsFinish {
-  return isGridIntersectionsFinish(value) ? value : "crosshair"
+  return (
+    GRID_INTERSECTIONS_FINISHES.find((finish) => finish === value) ??
+    "crosshair"
+  )
 }
 
-function encodeHorizontalArm(
-  arms: GridIntersectionArms,
-): "both" | "left" | "right" {
-  if (arms.left && arms.right) return "both"
-  return arms.left ? "left" : "right"
+function encodeAxisArm<L extends string, R extends string>(
+  start: boolean,
+  end: boolean,
+  startLabel: L,
+  endLabel: R,
+): "both" | L | R {
+  if (start && end) return "both"
+  return start ? startLabel : endLabel
 }
 
-function encodeVerticalArm(
-  arms: GridIntersectionArms,
-): "both" | "top" | "bottom" {
-  if (arms.top && arms.bottom) return "both"
-  return arms.top ? "top" : "bottom"
-}
-
-function encodeExposedHorizontal(
-  exposed: GridIntersectionExposed,
-): "left" | "right" | undefined {
-  if (exposed.left) return "left"
-  if (exposed.right) return "right"
-  return undefined
-}
-
-function encodeExposedVertical(
-  exposed: GridIntersectionExposed,
-): "top" | "bottom" | undefined {
-  if (exposed.top) return "top"
-  if (exposed.bottom) return "bottom"
+function encodeExposedAxis<L extends string, R extends string>(
+  start: boolean,
+  end: boolean,
+  startLabel: L,
+  endLabel: R,
+): L | R | undefined {
+  if (start) return startLabel
+  if (end) return endLabel
   return undefined
 }
 
@@ -113,8 +97,18 @@ function GridIntersectionsMarks({
     }
 
     if (outwardOnly) {
-      const eh = encodeExposedHorizontal(point.exposed)
-      const ev = encodeExposedVertical(point.exposed)
+      const eh = encodeExposedAxis(
+        point.exposed.left,
+        point.exposed.right,
+        "left",
+        "right",
+      )
+      const ev = encodeExposedAxis(
+        point.exposed.top,
+        point.exposed.bottom,
+        "top",
+        "bottom",
+      )
       const strokes = countExposedStrokes(point.exposed)
       return (
         <span
@@ -141,8 +135,18 @@ function GridIntersectionsMarks({
           data-finish="brackets"
           data-point={point.key}
           data-arms={encodeArms(point.arms)}
-          data-h={encodeHorizontalArm(point.arms)}
-          data-v={encodeVerticalArm(point.arms)}
+          data-h={encodeAxisArm(
+            point.arms.left,
+            point.arms.right,
+            "left",
+            "right",
+          )}
+          data-v={encodeAxisArm(
+            point.arms.top,
+            point.arms.bottom,
+            "top",
+            "bottom",
+          )}
           style={posStyle}
         />
       )

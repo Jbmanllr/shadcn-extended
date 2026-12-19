@@ -51,7 +51,7 @@ import {
   type NavLinkProps,
 } from "@/components/ui/shadcn-extended/nav-entries"
 import type { NavigationMenu } from "@/components/ui/navigation-menu"
-import { isNavLinkActivation } from "@/lib/dom-utils"
+import { escapeAttributeValue, isNavLinkActivation } from "@/lib/dom-utils"
 import { useDrilldown, type UseDrilldownResult } from "@/hooks/use-drilldown"
 import {
   useMergedRefs,
@@ -306,7 +306,7 @@ function useAdaptedNavListSession<TOverlay extends NavListOverlay>({
       return (node) => {
         if (
           !node ||
-          node.querySelector(`[data-section="${CSS.escape(child)}"]`)
+          node.querySelector(`[data-section="${escapeAttributeValue(child)}"]`)
         )
           return
         // The requested child may no longer be present after a permissions change.
@@ -437,11 +437,11 @@ export function useNavListSession<TOverlay extends NavOverlay>(
     }
   }, [])
   function start(previous?: Expanded) {
-    const path = trigger === null ? [] : [trigger]
+    const path: readonly string[] = trigger === null ? [] : [trigger]
     return {
       sessionId,
       trigger,
-      path: path as readonly string[],
+      path,
       expanded: expandPath(path, previous ?? new Map(), multiple),
     }
   }
@@ -483,11 +483,14 @@ export function useNavListSession<TOverlay extends NavOverlay>(
     const target = focusedRef.current
     if (!node || !target || target.node.isConnected) return
     const key = target.node.dataset.adaptiveFocus
-    if (key && node.querySelector(`[data-adaptive-focus="${CSS.escape(key)}"]`))
+    if (
+      key &&
+      node.querySelector(`[data-adaptive-focus="${escapeAttributeValue(key)}"]`)
+    )
       return
     for (let i = target.path.length - 1; i >= 0; i -= 1) {
       const parent = node.querySelector<HTMLElement>(
-        `[data-section="${CSS.escape(target.path[i])}"]`,
+        `[data-section="${escapeAttributeValue(target.path[i])}"]`,
       )
       const fallback = parent?.matches("button")
         ? parent

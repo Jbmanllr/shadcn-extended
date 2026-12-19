@@ -92,7 +92,7 @@ export type NavbarScrollContextValue<
   TThresholds extends string = string,
   TLandmarks extends string = string,
 > = BarScrollSnapshot<TThresholds, TLandmarks>
-export type NavbarNavStateContextValue = BarNavStateSnapshot
+type NavbarNavStateContextValue = BarNavStateSnapshot
 type NavbarRuntimeContextValue = BarRuntimeInternals
 
 const NavbarLayoutContext = createContext<NavbarLayoutContextValue | null>(null)
@@ -113,7 +113,6 @@ const NavbarDisclosureRuntimeContext =
 
 export const NavbarLayoutScopeContext = createContext<boolean>(false)
 export const NavbarInsetScopeContext = createContext<boolean>(false)
-export const NavbarContentScopeContext = createContext<boolean>(false)
 export const NavbarMinimizedContext = createContext<boolean>(false)
 export const NavbarHideLabelInCollapsedRailContext =
   createContext<boolean>(false)
@@ -211,8 +210,8 @@ export const NAVBAR_MINIMIZABLE_PART_STATE_MAPPING = {
   minimized: (value: boolean) => (value ? { "data-minimized": "" } : null),
 }
 
-type NavbarTokenStyle = CSSProperties & {
-  [key: `--navbar-${string}`]: string
+export type NavbarTokenStyle = CSSProperties & {
+  [key: `--navbar-${string}`]: string | undefined
 }
 
 export function getNavbarOffsetTokenStyle(

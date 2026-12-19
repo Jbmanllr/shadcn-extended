@@ -2,8 +2,7 @@ import { createElement, type ComponentProps } from "react"
 
 import {
   CornerMarks,
-  CORNER_MARKS_FINISHES,
-  type CornerMarksFinish,
+  resolveCornerMarksFinish,
   type CornerMarksOption,
 } from "@/components/ui/shadcn-extended/corner-marks"
 
@@ -54,15 +53,6 @@ function resolveContainerRails(rails: unknown): string | undefined {
     return rails
   }
   return undefined
-}
-
-function resolveCornerMarksFinish(
-  option: unknown,
-): CornerMarksFinish | undefined {
-  if (option === true) {
-    return "crosshair"
-  }
-  return CORNER_MARKS_FINISHES.find((finish) => finish === option)
 }
 
 /**

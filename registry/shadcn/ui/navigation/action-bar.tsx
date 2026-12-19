@@ -124,7 +124,7 @@ function useActionBarFocusRestoration(
       lastExternalRef.current = doc.activeElement
     }
     const onFocusIn = (e: FocusEvent) => {
-      if (barRef.current?.contains(e.target as Node | null)) {
+      if (isNodeInside(barRef.current, e.target)) {
         if (isExternal(e.relatedTarget)) {
           lastExternalRef.current = e.relatedTarget
         }

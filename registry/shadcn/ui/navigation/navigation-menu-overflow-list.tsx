@@ -38,6 +38,7 @@ import {
   NavigationMenuList,
 } from "@/components/ui/navigation-menu"
 import {
+  iconProbe,
   inertLabelProbe,
   overflowChildren,
   overflowLink,
@@ -47,14 +48,29 @@ import {
   type OverflowHandoff,
   type OverflowListProps,
 } from "@/components/ui/shadcn-extended/overflow-list"
+import { escapeAttributeValue } from "@/lib/dom-utils"
 import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
+
+const NAV_ENTRY_PROBE_OPTIONS = {
+  probeElement(part: ReactElement, key: number) {
+    if (
+      isValidElement<ComponentProps<"svg">>(part) &&
+      typeof part.type !== "string" &&
+      (part.props["aria-hidden"] === true ||
+        part.props["aria-hidden"] === "true")
+    ) {
+      return iconProbe(part.props, key)
+    }
+    return null
+  },
+}
 
 function* suffix(count: number) {
   for (let start = count - 1; start >= 0; start--) yield { start, end: count }
 }
 
 function linkProbe({ children, className, style, active }: NavLinkProps) {
-  const parts = inertLabelProbe(children, { kind: "nav-entry" })
+  const parts = inertLabelProbe(children, NAV_ENTRY_PROBE_OPTIONS)
   if (!parts) return null
   return (
     <NavigationMenuLink
@@ -103,7 +119,7 @@ function sectionEntry(
   seen: Map<string, number>,
   session?: SectionSession,
 ): OverflowDestinationEntry | null {
-  const label = inertLabelProbe(title, { kind: "nav-entry" })
+  const label = inertLabelProbe(title, NAV_ENTRY_PROBE_OPTIONS)
   const key = uniqueOverflowKey(sectionKey(value), seen)
   const branch = [...path, value]
   const entries = overflowChildren(children).map((node) =>
@@ -383,11 +399,11 @@ export function useNavigationMenuOverflow({
   const region = useCallback((node: HTMLDivElement | null) => {
     if (!node || !arriving.current) return
     const destination = arriving.current
-    requestAnimationFrame(() => {
+    const frameId = requestAnimationFrame(() => {
       if (!node.isConnected || arriving.current !== destination) return
       arriving.current = null
       const target = node.querySelector<HTMLElement>(
-        '[data-adaptive-focus="' + CSS.escape(destination.key) + '"]',
+        '[data-adaptive-focus="' + escapeAttributeValue(destination.key) + '"]',
       )
       if (target) {
         target.focus()
@@ -395,7 +411,9 @@ export function useNavigationMenuOverflow({
       }
       for (let i = destination.path.length - 1; i >= 0; i -= 1) {
         const parent = node.querySelector<HTMLElement>(
-          '[data-section="' + CSS.escape(destination.path[i]) + '"] a[href]',
+          '[data-section="' +
+            escapeAttributeValue(destination.path[i]) +
+            '"] a[href]',
         )
         if (parent) {
           parent.focus()
@@ -404,6 +422,9 @@ export function useNavigationMenuOverflow({
       }
       node.querySelector<HTMLElement>("a[href]")?.focus()
     })
+    return () => {
+      cancelAnimationFrame(frameId)
+    }
   }, [])
   const root = {
     value,

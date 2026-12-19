@@ -603,9 +603,6 @@ export function NavbarLink({
   ...props
 }: NavbarLinkProps) {
   const linkRef = useRef<HTMLAnchorElement | null>(null)
-  const setLinkElement = useCallback((el: HTMLAnchorElement | null) => {
-    linkRef.current = el
-  }, [])
 
   const isActive =
     active ||
@@ -643,7 +640,7 @@ export function NavbarLink({
   }, [hasExplicitName, href, children])
 
   const state: NavbarLinkState = { active: isActive }
-  const refs = ref !== undefined ? [setLinkElement, ref] : setLinkElement
+  const refs = ref !== undefined ? [linkRef, ref] : linkRef
   return useRender<NavbarLinkState, HTMLAnchorElement>({
     defaultTagName: "a",
     render,

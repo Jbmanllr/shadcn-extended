@@ -7,8 +7,7 @@ import {
 import { cn } from "cn"
 
 import {
-  CORNER_MARKS_FINISHES,
-  type CornerMarksFinish,
+  resolveCornerMarksFinish,
   type CornerMarksOption,
 } from "@/components/ui/shadcn-extended/corner-marks"
 import {
@@ -204,13 +203,6 @@ function resolveGridSegmentedGuides(
   return undefined
 }
 
-function resolveGridCornerMarks(value: unknown): CornerMarksFinish | undefined {
-  if (value === true) {
-    return "crosshair"
-  }
-  return CORNER_MARKS_FINISHES.find((finish) => finish === value)
-}
-
 type GridCssVars = CSSProperties & Record<`--_${string}`, string>
 
 /**
@@ -260,7 +252,7 @@ export function Grid<
     segmentedGuides,
     resolvedGuides,
   )
-  const resolvedCornerMarks = resolveGridCornerMarks(cornerMarks)
+  const resolvedCornerMarks = resolveCornerMarksFinish(cornerMarks)
 
   const declarations = collectGridDeclarations(
     children,

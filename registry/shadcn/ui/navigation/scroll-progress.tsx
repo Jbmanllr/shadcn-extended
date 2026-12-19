@@ -582,6 +582,18 @@ function getEdgeProgressPlacementClasses(
  * (`top`, `bottom`, `left`, `right`) and `sticky`, `fixed`, or `static` flow
  * with zero React re-renders per scroll pixel.
  */
+const SCROLL_PROGRESS_TRACK_SURFACE_CLASS =
+  "overflow-hidden bg-muted/60 forced-colors:border forced-colors:border-transparent"
+
+function getScrollProgressIndicatorClasses(isVertical: boolean): string {
+  return cn(
+    "size-full bg-primary forced-colors:bg-[Highlight]",
+    isVertical
+      ? "origin-top scale-y-0"
+      : "origin-left scale-x-0 rtl:origin-right",
+  )
+}
+
 export function ScrollProgressBar({
   edge = "top",
   position: positionProp,
@@ -640,7 +652,8 @@ export function ScrollProgressBar({
       "data-slot": "scroll-progress-bar",
       ...progressbarProps,
       className: cn(
-        "pointer-events-none overflow-hidden bg-muted/60 forced-colors:border forced-colors:border-transparent",
+        "pointer-events-none",
+        SCROLL_PROGRESS_TRACK_SURFACE_CLASS,
         getEdgeProgressPlacementClasses(edge, position),
         thicknessClass,
         className,
@@ -652,10 +665,7 @@ export function ScrollProgressBar({
           data-slot="scroll-progress-indicator"
           aria-hidden="true"
           className={cn(
-            "size-full bg-primary forced-colors:bg-[Highlight]",
-            isVertical
-              ? "origin-top scale-y-0"
-              : "origin-left scale-x-0 rtl:origin-right",
+            getScrollProgressIndicatorClasses(isVertical),
             indicatorClassName,
           )}
         />
@@ -1061,7 +1071,8 @@ export function ScrollProgressSegments({
           data-slot="scroll-progress-segment"
           aria-hidden="true"
           className={cn(
-            "flex-1 overflow-hidden rounded-full bg-muted/60 forced-colors:border forced-colors:border-transparent",
+            "flex-1 rounded-full",
+            SCROLL_PROGRESS_TRACK_SURFACE_CLASS,
             thicknessClass,
             trackClassName,
           )}
@@ -1069,10 +1080,7 @@ export function ScrollProgressSegments({
           <div
             data-slot="scroll-progress-segment-indicator"
             className={cn(
-              "size-full bg-primary forced-colors:bg-[Highlight]",
-              isVertical
-                ? "origin-top scale-y-0"
-                : "origin-left scale-x-0 rtl:origin-right",
+              getScrollProgressIndicatorClasses(isVertical),
               indicatorClassName,
             )}
           />
