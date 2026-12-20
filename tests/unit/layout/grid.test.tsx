@@ -18,6 +18,7 @@ import {
   GRID_ELEMENTS,
   Grid,
   GridCell,
+  GridMark,
   type GridCellElement,
   type GridElement,
 } from "@/components/ui/shadcn-extended/grid"
@@ -1169,4 +1170,198 @@ export function GridPage() {
       )
     },
   )
+
+  it("never under-estimates CSS Grid sparse row counts or omits actual row ends on mixed pinned/spanning layouts", () => {
+    // 3-column non-overlapping 4-cell grid:
+    // C1(1,1 3x1) fills row 1; C2(1,2 1x1) occupies (2,1);
+    // C3(auto 1x2) lands at (2,2..3,2); C4(auto 2x2) is blocked on row 3 by C3 and lands at (4,1..5,2) -> 5 rows.
+    const threeColCells = [
+      { colStart: 1, rowStart: 1, colSpan: 3, rowSpan: 1, isDirectCell: true },
+      { colStart: 1, rowStart: 2, colSpan: 1, rowSpan: 1, isDirectCell: true },
+      {
+        colStart: "auto" as const,
+        rowStart: "auto" as const,
+        colSpan: 1,
+        rowSpan: 2,
+        isDirectCell: true,
+      },
+      {
+        colStart: "auto" as const,
+        rowStart: "auto" as const,
+        colSpan: 2,
+        rowSpan: 2,
+        isDirectCell: true,
+      },
+    ] as const
+    const threeColEst = gridGeometry.estimateGridRowCeiling(
+      3,
+      undefined,
+      threeColCells,
+    )
+    expect(threeColEst.ceiling).toBeGreaterThanOrEqual(5)
+    const threeColEnds = new Set<number>()
+    gridGeometry.collectRowEnds(
+      threeColEnds,
+      threeColCells,
+      threeColEst.ceiling,
+      3,
+      0,
+    )
+    expect(threeColEnds.has(5)).toBe(true)
+
+    // 2-column variant with colStart=2 rowSpan=2 pushed below C3(2,2..3,2) -> (4,2..5,2) -> 5 rows.
+    const twoColCells = [
+      { colStart: 1, rowStart: 1, colSpan: 2, rowSpan: 1, isDirectCell: true },
+      { colStart: 1, rowStart: 2, colSpan: 1, rowSpan: 1, isDirectCell: true },
+      {
+        colStart: "auto" as const,
+        rowStart: "auto" as const,
+        colSpan: 1,
+        rowSpan: 2,
+        isDirectCell: true,
+      },
+      {
+        colStart: 2,
+        rowStart: "auto" as const,
+        colSpan: 1,
+        rowSpan: 2,
+        isDirectCell: true,
+      },
+    ] as const
+    const twoColEst = gridGeometry.estimateGridRowCeiling(
+      2,
+      undefined,
+      twoColCells,
+    )
+    expect(twoColEst.ceiling).toBeGreaterThanOrEqual(5)
+    const twoColEnds = new Set<number>()
+    gridGeometry.collectRowEnds(
+      twoColEnds,
+      twoColCells,
+      twoColEst.ceiling,
+      2,
+      0,
+    )
+    expect(twoColEnds.has(5)).toBe(true)
+
+    // Zero-pin mixed spanning sequence: C1(1x2) at (1..2,1), C2(2x1) at (1,2..3),
+    // C3(1x2) at (2..3,2), C4(2x2) blocked on row 3 -> (4..5,1..2) -> 5 rows.
+    const zeroPinCells = [
+      {
+        colStart: "auto" as const,
+        rowStart: "auto" as const,
+        colSpan: 1,
+        rowSpan: 2,
+        isDirectCell: true,
+      },
+      {
+        colStart: "auto" as const,
+        rowStart: "auto" as const,
+        colSpan: 2,
+        rowSpan: 1,
+        isDirectCell: true,
+      },
+      {
+        colStart: "auto" as const,
+        rowStart: "auto" as const,
+        colSpan: 1,
+        rowSpan: 2,
+        isDirectCell: true,
+      },
+      {
+        colStart: "auto" as const,
+        rowStart: "auto" as const,
+        colSpan: 2,
+        rowSpan: 2,
+        isDirectCell: true,
+      },
+    ] as const
+    const zeroPinEst = gridGeometry.estimateGridRowCeiling(
+      3,
+      undefined,
+      zeroPinCells,
+    )
+    expect(zeroPinEst.ceiling).toBeGreaterThanOrEqual(5)
+    const zeroPinEnds = new Set<number>()
+    gridGeometry.collectRowEnds(
+      zeroPinEnds,
+      zeroPinCells,
+      zeroPinEst.ceiling,
+      3,
+      0,
+    )
+    expect(zeroPinEnds.has(5)).toBe(true)
+
+    // Row-only implicit column + pinned + even spans producing odd row end 13 (missed without sparse end).
+    const rowOnlyOddEndCells = [
+      {
+        colStart: "auto" as const,
+        rowStart: 2,
+        colSpan: 2,
+        rowSpan: 3,
+        isDirectCell: true,
+      },
+      {
+        colStart: "auto" as const,
+        rowStart: "auto" as const,
+        colSpan: 2,
+        rowSpan: 2,
+        isDirectCell: true,
+      },
+      { colStart: 2, rowStart: 1, colSpan: 1, rowSpan: 6, isDirectCell: true },
+      {
+        colStart: "auto" as const,
+        rowStart: "auto" as const,
+        colSpan: 1,
+        rowSpan: 8,
+        isDirectCell: true,
+      },
+    ] as const
+    const oddEst = gridGeometry.estimateGridRowCeiling(2, 2, rowOnlyOddEndCells)
+    expect(oddEst.ceiling).toBeGreaterThanOrEqual(13)
+    const oddEnds = new Set<number>()
+    gridGeometry.collectRowEnds(
+      oddEnds,
+      rowOnlyOddEndCells,
+      oddEst.ceiling,
+      2,
+      2,
+    )
+    expect(oddEnds.has(13)).toBe(true)
+
+    // Uniform 1x2 cells across 10 columns keep exact 20-row ceiling without over-allocation.
+    const uniformTallCells = Array.from({ length: 100 }, () => ({
+      colStart: "auto" as const,
+      rowStart: "auto" as const,
+      colSpan: 1,
+      rowSpan: 2,
+      isDirectCell: true,
+    }))
+    expect(
+      gridGeometry.estimateGridRowCeiling(10, undefined, uniformTallCells)
+        .ceiling,
+    ).toBe(20)
+
+    // Public <Grid> SSR emits horizontal guide line 5 and probes row 5 for <GridMark y="end">.
+    const html = renderToStaticMarkup(
+      <Grid columns={3}>
+        <GridCell colStart={1} rowStart={1} colSpan={3}>
+          C1
+        </GridCell>
+        <GridCell colStart={1} rowStart={2}>
+          C2
+        </GridCell>
+        <GridCell rowSpan={2}>C3</GridCell>
+        <GridCell colSpan={2} rowSpan={2}>
+          C4
+        </GridCell>
+        <GridMark x={1} y="end" />
+      </Grid>,
+    )
+    expect(countGridMarkup(html, 1, 4).horizontalGuides).toBeGreaterThanOrEqual(
+      4,
+    )
+    expect(html).toContain('data-axis="horizontal" data-line="5"')
+    expect(html).toContain("--_g-row-5:")
+  })
 })
