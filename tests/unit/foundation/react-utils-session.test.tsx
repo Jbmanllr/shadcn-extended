@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { useRef, type ReactElement } from "react"
+import { useState, type ReactElement } from "react"
 import { describe, expect, it, vi } from "vitest"
 
 import {
@@ -186,44 +186,34 @@ describe("RetainedBranch, useSessionProps, and useRetainedSession", () => {
       retained,
     }: BranchProps & { readonly retained: boolean }) {
       const published = useSessionProps({ label, count })
-      const instrumentedRef = useRef<SessionSource<BranchProps> | null>(null)
-      if (instrumentedRef.current === null) {
-        instrumentedRef.current = {
-          getSnapshot: published.sessionSource.getSnapshot,
-          subscribe(listener) {
-            subscribeCalls()
-            activeSubscriptions += 1
-            const stop = published.sessionSource.subscribe(listener)
-            let disposed = false
-            return () => {
-              if (disposed) return
-              disposed = true
-              activeSubscriptions -= 1
-              unsubscribeCalls()
-              stop()
-            }
-          },
-        }
-      }
+      const [instrumented] = useState<SessionSource<BranchProps>>(() => ({
+        getSnapshot: published.sessionSource.getSnapshot,
+        subscribe(listener) {
+          subscribeCalls()
+          activeSubscriptions += 1
+          const stop = published.sessionSource.subscribe(listener)
+          let disposed = false
+          return () => {
+            if (disposed) return
+            disposed = true
+            activeSubscriptions -= 1
+            unsubscribeCalls()
+            stop()
+          }
+        },
+      }))
 
       // Freeze the child element instance on first render to simulate a retained
       // OverlayBranch whose owner no longer forwards updated props directly.
-      const frozenChildRef = useRef<ReactElement | null>(null)
-      if (frozenChildRef.current === null) {
-        frozenChildRef.current = (
-          <RetainedLeaf
-            label={published.label}
-            count={published.count}
-            sessionSource={instrumentedRef.current}
-          />
-        )
-      }
+      const [frozenChild] = useState<ReactElement>(() => (
+        <RetainedLeaf
+          label={published.label}
+          count={published.count}
+          sessionSource={instrumented}
+        />
+      ))
 
-      return (
-        <RetainedBranch value={retained}>
-          {frozenChildRef.current}
-        </RetainedBranch>
-      )
+      return <RetainedBranch value={retained}>{frozenChild}</RetainedBranch>
     }
 
     const root = createTestRoot()

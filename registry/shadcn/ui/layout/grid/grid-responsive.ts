@@ -99,7 +99,12 @@ const MODE_KEYS = {
   container: Object.keys(GRID_BREAKPOINTS.container),
   viewport: Object.keys(GRID_BREAKPOINTS.viewport),
 }
-const CELL_KEYS = [...new Set([...MODE_KEYS.container, ...MODE_KEYS.viewport])]
+const MODE_KEY_SETS = {
+  container: new Set(MODE_KEYS.container),
+  viewport: new Set(MODE_KEYS.viewport),
+}
+const CELL_KEY_SET = new Set([...MODE_KEYS.container, ...MODE_KEYS.viewport])
+const CELL_KEYS = [...CELL_KEY_SET]
 
 export function getModeBreakpointKeys(
   mode: GridResponsiveMode,
@@ -179,11 +184,12 @@ export function resolveResponsiveProp<T>({
   const keys = mode ? MODE_KEYS[mode] : CELL_KEYS
 
   if (!silent) {
+    const validKeys = mode ? MODE_KEY_SETS[mode] : CELL_KEY_SET
     for (const key of Object.keys(input)) {
       if (key === "base" || input[key] === undefined) {
         continue
       }
-      if (!keys.includes(key)) {
+      if (!validKeys.has(key)) {
         const modeLabel = mode
           ? `\`responsive="${mode}"\``
           : "registered Grid breakpoints"

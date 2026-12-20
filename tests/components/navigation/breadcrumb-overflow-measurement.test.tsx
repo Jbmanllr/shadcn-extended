@@ -207,9 +207,14 @@ describe("Breadcrumb overflow measurement", () => {
             style={{ font: "10px monospace", columnGap: 5, width: 220 }}
             separator={<Divider width={divider} />}
           >
-            {[home, projects, "Atlas", "API"].map((label, index) => (
-              <BreadcrumbItem key={index}>
-                <BreadcrumbLink href={"#" + index}>{label}</BreadcrumbLink>
+            {[
+              { id: "home", label: home },
+              { id: "projects", label: projects },
+              { id: "atlas", label: "Atlas" },
+              { id: "api", label: "API" },
+            ].map((item, index) => (
+              <BreadcrumbItem key={item.id}>
+                <BreadcrumbLink href={"#" + index}>{item.label}</BreadcrumbLink>
               </BreadcrumbItem>
             ))}
             <BreadcrumbItem>
