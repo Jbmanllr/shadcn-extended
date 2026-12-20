@@ -1171,7 +1171,7 @@ export function createNavIndicatorController(
     activeSelector = DEFAULT_NAV_INDICATOR_ACTIVE_SELECTOR
     activePolicy = "separate"
     shouldWriteCssVars = true
-    state = IDLE_NAV_INDICATOR_STATE
+    emitState(IDLE_NAV_INDICATOR_STATE, false)
   }
 
   if (initialConfig !== undefined) {

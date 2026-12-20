@@ -1058,4 +1058,237 @@ describe("useAdaptiveOverlay", () => {
     expect(hook.current.open).toBe(false)
     expect(callbackPreventDetails.preventUnmountSpy).toHaveBeenCalledTimes(1)
   })
+
+  it("does not latch preventUnmountActive on vetoed closes, closed actions, or ignored controlled closes so later normal mid-exit swaps complete cleanly", () => {
+    const completions: boolean[] = []
+    let vetoClose = true
+    let requestPreventInHook = false
+
+    const hook = mountOverlayHook({
+      nativeSurface: "dialog",
+      responsive: { base: "drawer", md: "dialog" },
+      onOpenChange: (nextOpen, details) => {
+        if (!nextOpen && requestPreventInHook) {
+          details.preventUnmountOnClose?.()
+        }
+        if (!nextOpen && vetoClose) {
+          details.cancel()
+        }
+      },
+      onOpenChangeComplete: (open) => {
+        completions.push(open)
+      },
+    })
+
+    // 1. Calling actionsRef.preventUnmountOnClose() while closed must not activate session or poison a later normal close
+    act(() => {
+      hook.current.actionsRef.current.preventUnmountOnClose()
+    })
+    expect(hook.current.session).toEqual({ id: 0, phase: "ended" })
+    expect(hook.current.isSwapActive).toBe(false)
+
+    // 2. Open on drawer, then veto a close where callerOnOpenChange called details.preventUnmountOnClose()
+    act(() => {
+      hook.current
+        .getRootProps()
+        .onOpenChange(true, createCancelableOverlayDetails("trigger-press"))
+    })
+    expect(hook.current.open).toBe(true)
+    expect(hook.current.session).toEqual({ id: 1, phase: "live" })
+
+    const callerVetoedDetails = createCancelableOverlayDetails("escape-key")
+    act(() => {
+      hook.current
+        .getRootProps({
+          onOpenChange: (
+            _nextOpen: boolean,
+            details: AdaptiveOverlayChangeEventDetails,
+          ) => {
+            details.preventUnmountOnClose?.()
+          },
+        })
+        .onOpenChange(false, callerVetoedDetails)
+    })
+    expect(callerVetoedDetails.isCanceled).toBe(true)
+    expect(callerVetoedDetails.preventUnmountSpy).not.toHaveBeenCalled()
+    expect(hook.current.open).toBe(true)
+
+    // Same when hook-level onOpenChange calls details.preventUnmountOnClose() before details.cancel()
+    requestPreventInHook = true
+    const hookVetoedDetails = createCancelableOverlayDetails("escape-key")
+    act(() => {
+      hook.current.getRootProps().onOpenChange(false, hookVetoedDetails)
+    })
+    expect(hookVetoedDetails.isCanceled).toBe(true)
+    expect(hookVetoedDetails.preventUnmountSpy).not.toHaveBeenCalled()
+    expect(hook.current.open).toBe(true)
+
+    // 3. Subsequent normal close (no preventUnmountOnClose) + mid-exit Surface Swap must run finishClose() and settle to ended
+    vetoClose = false
+    requestPreventInHook = false
+    const normalCloseDetails = createCancelableOverlayDetails("escape-key")
+    act(() => {
+      hook.current.getRootProps().onOpenChange(false, normalCloseDetails)
+    })
+    expect(normalCloseDetails.preventUnmountSpy).not.toHaveBeenCalled()
+    expect(hook.current.open).toBe(false)
+
+    act(() => media.setWidth(900))
+    expect(hook.current.surface).toBe("dialog")
+    expect(hook.current.isSwapActive).toBe(false)
+    expect(hook.current.session).toEqual({ id: 1, phase: "ended" })
+    expect(completions).toEqual([false])
+
+    // 4. Controlled overlay ignoring a close whose onOpenChange called details.preventUnmountOnClose()
+    //    must not leave preventUnmountActive latched for a later external close + mid-exit swap
+    const controlledCompletions: boolean[] = []
+    let controlledRequestPrevent = true
+    const controlled = mountOverlayHook({
+      nativeSurface: "dialog",
+      responsive: { base: "drawer", md: "dialog" },
+      open: true,
+      onOpenChange: (nextOpen, details) => {
+        if (!nextOpen && controlledRequestPrevent) {
+          details.preventUnmountOnClose?.()
+        }
+      },
+      onOpenChangeComplete: (open) => {
+        controlledCompletions.push(open)
+      },
+    })
+    act(() => {
+      controlled.current
+        .getRootProps()
+        .onOpenChange(false, createCancelableOverlayDetails("escape-key"))
+    })
+    expect(controlled.current.open).toBe(true)
+
+    controlledRequestPrevent = false
+    controlled.rerender({
+      nativeSurface: "dialog",
+      responsive: { base: "drawer", md: "dialog" },
+      open: false,
+      onOpenChangeComplete: (open) => {
+        controlledCompletions.push(open)
+      },
+    })
+    act(() => media.setWidth(400))
+    expect(controlled.current.surface).toBe("drawer")
+    expect(controlled.current.isSwapActive).toBe(false)
+    expect(controlled.current.session).toEqual({ id: 1, phase: "ended" })
+    expect(controlledCompletions).toEqual([false])
+  })
+
+  it("honors actionsRef.preventUnmountOnClose across direct controlled open: true -> false and mid-exit swaps (sequential and same-commit) until actionsRef.unmount(), while clearing ignored controlled closes", () => {
+    // 1. Sequential: actionsRef.preventUnmountOnClose() -> direct controlled open: false -> mid-exit Surface Swap
+    media.setWidth(900)
+    const sequentialCompletions: boolean[] = []
+    const sequential = mountOverlayHook({
+      nativeSurface: "dialog",
+      responsive: { base: "drawer", md: "dialog" },
+      open: true,
+      onOpenChangeComplete: (open) => {
+        sequentialCompletions.push(open)
+      },
+    })
+    expect(sequential.current.surface).toBe("dialog")
+    expect(sequential.current.session).toEqual({ id: 1, phase: "live" })
+
+    act(() => {
+      sequential.current.actionsRef.current.preventUnmountOnClose()
+    })
+    sequential.rerender({
+      nativeSurface: "dialog",
+      responsive: { base: "drawer", md: "dialog" },
+      open: false,
+      onOpenChangeComplete: (open) => {
+        sequentialCompletions.push(open)
+      },
+    })
+    expect(sequential.current.open).toBe(false)
+    expect(sequential.current.session).toEqual({ id: 1, phase: "live" })
+    expect(sequentialCompletions).toEqual([])
+
+    act(() => media.setWidth(400))
+    expect(sequential.current.surface).toBe("drawer")
+    expect(sequential.current.isSwapActive).toBe(true)
+    expect(sequential.current.session).toEqual({ id: 1, phase: "live" })
+    expect(sequentialCompletions).toEqual([])
+
+    act(() => {
+      sequential.current.actionsRef.current.unmount()
+    })
+    expect(sequential.current.isSwapActive).toBe(false)
+    expect(sequential.current.session).toEqual({ id: 1, phase: "ended" })
+    expect(sequentialCompletions).toEqual([false])
+
+    // 2. Same-commit: actionsRef.preventUnmountOnClose() -> controlled open: false + Surface Swap in one commit
+    act(() => media.setWidth(900))
+    const sameCommitCompletions: boolean[] = []
+    const sameCommit = mountOverlayHook({
+      nativeSurface: "dialog",
+      responsive: { base: "drawer", md: "dialog" },
+      open: true,
+      onOpenChangeComplete: (open) => {
+        sameCommitCompletions.push(open)
+      },
+    })
+    expect(sameCommit.current.surface).toBe("dialog")
+
+    act(() => {
+      sameCommit.current.actionsRef.current.preventUnmountOnClose()
+    })
+    sameCommit.rerender({
+      nativeSurface: "dialog",
+      responsive: { base: "drawer", md: "drawer" },
+      open: false,
+      onOpenChangeComplete: (open) => {
+        sameCommitCompletions.push(open)
+      },
+    })
+    expect(sameCommit.current.surface).toBe("drawer")
+    expect(sameCommit.current.isSwapActive).toBe(true)
+    expect(sameCommit.current.session).toEqual({ id: 1, phase: "live" })
+    expect(sameCommitCompletions).toEqual([])
+
+    act(() => {
+      sameCommit.current.actionsRef.current.unmount()
+    })
+    expect(sameCommit.current.isSwapActive).toBe(false)
+    expect(sameCommit.current.session).toEqual({ id: 1, phase: "ended" })
+    expect(sameCommitCompletions).toEqual([false])
+
+    // 3. Ignored controlled close after actionsRef.preventUnmountOnClose() clears cleanly on re-render
+    act(() => media.setWidth(900))
+    const ignoredCompletions: boolean[] = []
+    const ignored = mountOverlayHook({
+      nativeSurface: "dialog",
+      responsive: { base: "drawer", md: "dialog" },
+      open: true,
+      onOpenChangeComplete: (open) => {
+        ignoredCompletions.push(open)
+      },
+    })
+
+    act(() => {
+      ignored.current.actionsRef.current.preventUnmountOnClose()
+      ignored.current
+        .getRootProps()
+        .onOpenChange(false, createCancelableOverlayDetails("escape-key"))
+    })
+    expect(ignored.current.open).toBe(true)
+
+    ignored.rerender({
+      nativeSurface: "dialog",
+      responsive: { base: "drawer", md: "drawer" },
+      open: false,
+      onOpenChangeComplete: (open) => {
+        ignoredCompletions.push(open)
+      },
+    })
+    expect(ignored.current.surface).toBe("drawer")
+    expect(ignored.current.isSwapActive).toBe(false)
+    expect(ignored.current.session).toEqual({ id: 1, phase: "ended" })
+    expect(ignoredCompletions).toEqual([false])
+  })
 })

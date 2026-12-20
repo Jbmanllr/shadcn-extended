@@ -495,13 +495,22 @@ class GridDetectorCoordinator {
       this.scopeEl = scope
       this.ro.observe(scope)
     }
-    if (
+    this.syncViewportObserver()
+  }
+
+  private syncViewportObserver(): void {
+    if (!this.ro) return
+    const root = document.documentElement
+    const shouldObserve =
       this.gridEl.getAttribute("data-responsive") === "viewport" &&
-      document.documentElement !== this.gridEl &&
-      document.documentElement !== this.scopeEl
-    ) {
+      root !== this.gridEl &&
+      root !== this.scopeEl
+    if (shouldObserve && !this.viewportObserved) {
       this.viewportObserved = true
-      this.ro.observe(document.documentElement)
+      this.ro.observe(root)
+    } else if (!shouldObserve && this.viewportObserved) {
+      this.viewportObserved = false
+      this.ro.unobserve(root)
     }
   }
 
@@ -582,6 +591,15 @@ class GridDetectorCoordinator {
       this.lineProbes.set(probe, line)
       this.ro?.observe(probe)
     }
+  }
+
+  private hasAllLineMeasurements(): boolean {
+    const count = this.lineProbes.size
+    if (this.columnEnds.length < count) return false
+    for (let i = 0; i < count; i += 1) {
+      if (this.columnEnds[i] === undefined) return false
+    }
+    return true
   }
 
   private guideCuts(): GridGuideCut[] {
@@ -820,14 +838,7 @@ class GridDetectorCoordinator {
             this.tracksDirty = true
             if (attr === "data-responsive") {
               this.priorityDirty = true
-              if (
-                this.gridEl.getAttribute("data-responsive") === "viewport" &&
-                !this.viewportObserved &&
-                this.ro
-              ) {
-                this.viewportObserved = true
-                this.ro.observe(document.documentElement)
-              }
+              this.syncViewportObserver()
             }
             geometryDirty = true
           } else if (attr === "style") {
@@ -1159,7 +1170,7 @@ class GridDetectorCoordinator {
       )
       this.syncLineProbes(lastLine)
       // New lines are observed together before publishing their crossings.
-      if (this.lineProbes.size > this.columnEnds.length) return
+      if (!this.hasAllLineMeasurements()) return
     }
     const nextSnapshot = computeGridIntersections({
       colTrackSizes: tracks.colTrackSizes,
@@ -1266,6 +1277,8 @@ class GridDetectorCoordinator {
       this.ro.disconnect()
       this.ro = null
     }
+    this.viewportObserved = false
+    this.scopeEl = null
     if (this.mo) {
       this.mo.disconnect()
       this.mo = null

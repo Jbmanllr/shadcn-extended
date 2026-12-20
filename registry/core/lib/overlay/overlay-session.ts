@@ -230,14 +230,16 @@ export function getIdleHandleStateSnapshot<
 
 function createSyntheticOverlayDetails(
   reason: string,
-  onPreventUnmountOnClose: () => void,
   trigger?: Element,
+  onPreventUnmountOnClose?: () => void,
 ): AdaptiveOverlayChangeEventDetails {
   return createCancelableChangeDetails({
     reason,
     event: new Event("change"),
     trigger,
-    preventUnmountOnClose: onPreventUnmountOnClose,
+    ...(onPreventUnmountOnClose
+      ? { preventUnmountOnClose: onPreventUnmountOnClose }
+      : {}),
   })
 }
 
@@ -246,7 +248,11 @@ function wrapOverlayChangeEventDetails(
   onPreventUnmountOnClose: () => void,
 ): AdaptiveOverlayChangeEventDetails {
   if (rawDetails === undefined) {
-    return createSyntheticOverlayDetails("none", onPreventUnmountOnClose)
+    return createSyntheticOverlayDetails(
+      "none",
+      undefined,
+      onPreventUnmountOnClose,
+    )
   }
   return {
     get reason() {
@@ -272,7 +278,6 @@ function wrapOverlayChangeEventDetails(
     },
     preventUnmountOnClose() {
       onPreventUnmountOnClose()
-      rawDetails.preventUnmountOnClose?.()
     },
   }
 }
@@ -326,6 +331,7 @@ export function createOverlaySessionCoordinator<Payload>(
   let completedTransitionGen = 0
   let pendingClose: { generation: number; root?: CloseObserver } | null = null
   let preventUnmountRequested = false
+  let preventUnmountCommitted = false
   let effectiveOpen = initialOpen
 
   let onOpenChange: OverlayOpenChangeCallback | undefined = undefined
@@ -359,6 +365,8 @@ export function createOverlaySessionCoordinator<Payload>(
     if (!closing) return
     pendingClose = null
     completedTransitionGen = closing.generation
+    preventUnmountRequested = false
+    preventUnmountCommitted = false
     sink.setPreventUnmountActive(false)
     sink.clearExiting()
     notifyCloseObservers()
@@ -448,14 +456,23 @@ export function createOverlaySessionCoordinator<Payload>(
     if (mountedRoot || !boundRoot?.actions.current) {
       boundRoot = mountedRoot
     }
+    if (snapshot.effectiveOpen) {
+      preventUnmountCommitted = false
+    }
     if (transitionGen !== snapshot.transitionGeneration) {
       if (snapshot.effectiveOpen) {
+        preventUnmountRequested = false
         // Reopening can interrupt a pending exit without a Surface Swap.
         finishClose()
       } else {
         pendingClose = {
           generation: snapshot.transitionGeneration,
           root: boundRoot?.complete ?? plan.selectedNative,
+        }
+        if (preventUnmountRequested) {
+          preventUnmountRequested = false
+          preventUnmountCommitted = true
+          markPreventUnmount()
         }
       }
     }
@@ -516,10 +533,10 @@ export function createOverlaySessionCoordinator<Payload>(
       return false
     }
 
-    const details = wrapOverlayChangeEventDetails(
-      rawDetails,
-      markPreventUnmount,
-    )
+    let detailsPreventUnmountRequested = false
+    const details = wrapOverlayChangeEventDetails(rawDetails, () => {
+      detailsPreventUnmountRequested = true
+    })
     callerOnOpenChange?.(nextOpen, details)
     if (!details.isCanceled) {
       onOpenChange?.(nextOpen, details)
@@ -528,8 +545,13 @@ export function createOverlaySessionCoordinator<Payload>(
       return false
     }
 
-    if (!nextOpen && preventUnmountRequested) {
+    if (
+      !nextOpen &&
+      effectiveOpen &&
+      (detailsPreventUnmountRequested || preventUnmountRequested)
+    ) {
       preventUnmountRequested = false
+      preventUnmountCommitted = true
       rawDetails?.preventUnmountOnClose?.()
       markPreventUnmount()
     }
@@ -598,10 +620,7 @@ export function createOverlaySessionCoordinator<Payload>(
   }
 
   function requestSyntheticClose(reason: string): void {
-    applyOpenChange(
-      false,
-      createSyntheticOverlayDetails(reason, markPreventUnmount),
-    )
+    applyOpenChange(false, createSyntheticOverlayDetails(reason))
   }
 
   function setOpen(nextOpen: boolean): void {
@@ -610,7 +629,7 @@ export function createOverlaySessionCoordinator<Payload>(
     }
     applyOpenChange(
       nextOpen,
-      createSyntheticOverlayDetails("imperative-action", markPreventUnmount),
+      createSyntheticOverlayDetails("imperative-action"),
     )
   }
 
@@ -663,11 +682,13 @@ export function createOverlaySessionCoordinator<Payload>(
       requestSyntheticClose("imperative-action")
     },
     preventUnmountOnClose() {
-      preventUnmountRequested = true
-      markPreventUnmount()
+      if (effectiveOpen) {
+        preventUnmountRequested = true
+      }
     },
     unmount() {
       preventUnmountRequested = false
+      preventUnmountCommitted = false
       sink.setPreventUnmountActive(false)
       getPrimitiveActions()?.unmount()
       if (!effectiveOpen) finishClose()
@@ -687,7 +708,6 @@ export function createOverlaySessionCoordinator<Payload>(
           true,
           createSyntheticOverlayDetails(
             "imperative-action",
-            markPreventUnmount,
             registered?.element ?? undefined,
           ),
           undefined,
@@ -701,10 +721,7 @@ export function createOverlaySessionCoordinator<Payload>(
       openWithPayload(nextPayload) {
         applyOpenChange(
           true,
-          createSyntheticOverlayDetails(
-            "imperative-action",
-            markPreventUnmount,
-          ),
+          createSyntheticOverlayDetails("imperative-action"),
           undefined,
           {
             activeTriggerId: null,
@@ -804,7 +821,6 @@ export function createOverlaySessionCoordinator<Payload>(
           }
           const redirectedDetails = createSyntheticOverlayDetails(
             eventDetails?.reason ?? "trigger-press",
-            markPreventUnmount,
             triggerEl ?? undefined,
           )
           applyOpenChange(
@@ -856,6 +872,7 @@ export function createOverlaySessionCoordinator<Payload>(
     triggerRef,
     defaultActionsRef,
     actions,
+    hasPreventUnmount: () => preventUnmountCommitted,
     observeClose,
     finishClose,
     completeTransition,

@@ -1062,4 +1062,253 @@ describe("useAdaptiveOverlay integration", () => {
     act(() => latestOverlay.setOpen(false))
     expect(root.container.textContent).toBe("")
   })
+
+  it("re-evaluates deferral guards after a vetoed missingDestination or hover-preview close before swapping Surfaces", async () => {
+    const pendingFrames = new Map<number, FrameRequestCallback>()
+    let nextFrameId = 1
+    const rafSpy = vi
+      .spyOn(window, "requestAnimationFrame")
+      .mockImplementation((cb: FrameRequestCallback) => {
+        const id = nextFrameId++
+        pendingFrames.set(id, cb)
+        return id
+      })
+    const cafSpy = vi
+      .spyOn(window, "cancelAnimationFrame")
+      .mockImplementation((id: number) => {
+        pendingFrames.delete(id)
+      })
+    onTestFinished(() => {
+      rafSpy.mockRestore()
+      cafSpy.mockRestore()
+    })
+    const flushFrame = () =>
+      act(async () => {
+        await Promise.resolve()
+        const callbacks = [...pendingFrames.values()]
+        pendingFrames.clear()
+        for (const cb of callbacks) cb(16)
+      })
+    const pointerEvent = (type: string, pointerId: number) => {
+      const event = new Event(type, { bubbles: true })
+      Object.defineProperty(event, "pointerId", { value: pointerId })
+      return event
+    }
+
+    // 1. Vetoed missingDestination close -> composition starts -> destination returns on different Surface
+    media.setWidth(900)
+    const missingCloseReasons: string[] = []
+    let latestOverlay!: UseAdaptiveOverlayResult
+
+    function MissingDestHarness({
+      available,
+    }: {
+      readonly available: boolean
+    }) {
+      const overlay = useAdaptiveOverlay({
+        nativeSurface: "dialog",
+        responsive: { base: "drawer", md: "dialog" },
+        onOpenChange(nextOpen, details) {
+          if (!nextOpen && details.reason === "destination-missing") {
+            missingCloseReasons.push(details.reason)
+            details.cancel()
+          }
+        },
+      })
+      latestOverlay = overlay
+      return (
+        <Adaptive
+          overlay={overlay}
+          base={
+            available ? (
+              <div data-surface="drawer" {...overlay.hoverCardContent}>
+                <input aria-label="Editor" />
+              </div>
+            ) : null
+          }
+          md={
+            available ? (
+              <div data-surface="dialog" {...overlay.hoverCardContent}>
+                <input aria-label="Editor" />
+              </div>
+            ) : null
+          }
+        />
+      )
+    }
+
+    const root = createTestRoot()
+    root.render(<MissingDestHarness available={true} />)
+    act(() => latestOverlay.setOpen(true))
+    expect(latestOverlay.surface).toBe("dialog")
+
+    // Destination disappears and close is vetoed once
+    root.render(<MissingDestHarness available={false} />)
+    expect(latestOverlay.open).toBe(true)
+    expect(latestOverlay.surface).toBe("dialog")
+    expect(missingCloseReasons).toEqual(["destination-missing"])
+
+    // Target surface changes while missingDestination is still true, then IME composition starts
+    act(() => media.setWidth(400))
+    expect(latestOverlay.surface).toBe("dialog")
+    expect(missingCloseReasons).toEqual(["destination-missing"])
+
+    const editor = root.container.querySelector("input")!
+    act(() => {
+      editor.dispatchEvent(new Event("compositionstart", { bubbles: true }))
+    })
+
+    // Destination returns: must re-evaluate transfer guards and defer swap instead of swapping mid-composition
+    root.render(<MissingDestHarness available={true} />)
+    expect(latestOverlay.surface).toBe("dialog")
+    expect(latestOverlay.content["data-adaptive-deferred"]).toBe("composition")
+
+    act(() => {
+      editor.dispatchEvent(new Event("compositionend", { bubbles: true }))
+    })
+    await flushFrame()
+    expect(latestOverlay.surface).toBe("drawer")
+    expect(latestOverlay.content["data-adaptive-deferred"]).toBeUndefined()
+    root.unmount()
+
+    // 2. Vetoed hover-preview close -> pointerdown confirms intent mid-gesture -> must defer swap until pointerup
+    media.setWidth(900)
+    const contentEl = document.body.appendChild(document.createElement("div"))
+    onTestFinished(() => contentEl.remove())
+    const previewHook = mountOverlayHook({
+      nativeSurface: "dialog",
+      responsive: { base: "drawer", md: "dialog" },
+      onOpenChange(nextOpen, details) {
+        if (!nextOpen && details.reason === "trigger-hover") {
+          details.cancel()
+        }
+      },
+    })
+    const detachPreviewContent = previewHook.current.content.ref(contentEl)
+    try {
+      act(() => {
+        previewHook.current.root.onOpenChange(
+          true,
+          createCancelableOverlayDetails("trigger-hover"),
+        )
+      })
+      expect(previewHook.current.isHoverPreview).toBe(true)
+      expect(previewHook.current.surface).toBe("dialog")
+
+      // Breakpoint changes -> hover preview close requested & vetoed -> transferReady was latched for preview close
+      act(() => media.setWidth(400))
+      expect(previewHook.current.open).toBe(true)
+      expect(previewHook.current.surface).toBe("dialog")
+
+      // Pointerdown inside content confirms intent (hoverOnly -> false) while pointer is still down:
+      // swap must defer for "gesture" rather than reusing stale ready status
+      act(() => {
+        contentEl.dispatchEvent(pointerEvent("pointerdown", 31))
+      })
+      expect(previewHook.current.isHoverPreview).toBe(false)
+      expect(previewHook.current.surface).toBe("dialog")
+      expect(previewHook.current.content["data-adaptive-deferred"]).toBe(
+        "gesture",
+      )
+
+      act(() => document.dispatchEvent(pointerEvent("pointerup", 31)))
+      await flushFrame()
+      expect(previewHook.current.surface).toBe("drawer")
+      expect(
+        previewHook.current.content["data-adaptive-deferred"],
+      ).toBeUndefined()
+    } finally {
+      detachPreviewContent()
+    }
+  })
+
+  it("clears tracked pointers and document listeners when all guarded nodes detach so subsequent opens never deadlock on stale gestures", async () => {
+    const pointerEvent = (type: string, pointerId: number) => {
+      const event = new Event(type, { bubbles: true })
+      Object.defineProperty(event, "pointerId", { value: pointerId })
+      return event
+    }
+
+    const triggerInput = document.body.appendChild(
+      document.createElement("input"),
+    )
+    const contentEl = document.body.appendChild(document.createElement("div"))
+    onTestFinished(() => {
+      triggerInput.remove()
+      contentEl.remove()
+    })
+
+    const hook = mountOverlayHook({
+      nativeSurface: "dialog",
+      responsive: { base: "drawer", md: "dialog" },
+    })
+
+    // 1. Editable trigger detaches while closed with an active pointer, then pointer releases before overlay opens
+    const detachTrigger = hook.current.trigger.ref(triggerInput)
+    act(() => {
+      triggerInput.dispatchEvent(pointerEvent("pointerdown", 41))
+    })
+    act(() => {
+      detachTrigger()
+    })
+    await act(async () => {})
+    act(() => {
+      document.dispatchEvent(pointerEvent("pointerup", 41))
+    })
+
+    let detachContent = hook.current.content.ref(contentEl)
+    try {
+      act(() => {
+        hook.current.setOpen(true)
+      })
+      expect(hook.current.surface).toBe("drawer")
+
+      act(() => {
+        media.setWidth(900)
+      })
+      expect(hook.current.surface).toBe("dialog")
+      expect(hook.current.content["data-adaptive-deferred"]).toBeUndefined()
+
+      // 2. Content detaches while open (attachmentCount 1 -> 0) without synchronous reattach, pointer releases, then content re-attaches
+      act(() => {
+        contentEl.dispatchEvent(pointerEvent("pointerdown", 42))
+      })
+      act(() => {
+        detachContent()
+      })
+      await act(async () => {})
+      act(() => {
+        document.dispatchEvent(pointerEvent("pointerup", 42))
+      })
+
+      detachContent = hook.current.content.ref(contentEl)
+      act(() => {
+        media.setWidth(400)
+      })
+      expect(hook.current.surface).toBe("drawer")
+      expect(hook.current.content["data-adaptive-deferred"]).toBeUndefined()
+
+      // 3. Active pointer on a still-mounted editable trigger survives close -> reopen and still defers Surface Swaps
+      const detachTrigger2 = hook.current.trigger.ref(triggerInput)
+      try {
+        act(() => {
+          triggerInput.dispatchEvent(pointerEvent("pointerdown", 43))
+          hook.current.setOpen(false)
+        })
+        act(() => {
+          hook.current.setOpen(true)
+          media.setWidth(900)
+        })
+        expect(hook.current.surface).toBe("drawer")
+        expect(hook.current.content["data-adaptive-deferred"]).toBe("gesture")
+        act(() => {
+          document.dispatchEvent(pointerEvent("pointerup", 43))
+        })
+      } finally {
+        detachTrigger2()
+      }
+    } finally {
+      detachContent()
+    }
+  })
 })

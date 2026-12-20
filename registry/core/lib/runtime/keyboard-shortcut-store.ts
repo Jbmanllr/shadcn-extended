@@ -337,19 +337,25 @@ function dispatchKeyDown(store: ClientShortcutStore, event: KeyboardEvent) {
     if (!entry.active) {
       continue
     }
+    const canFallThrough =
+      entry.normalizedKey === "escape" && !entry.preventDefault
     if (event.repeat && !entry.allowRepeat) {
-      continue
+      if (canFallThrough) {
+        continue
+      }
+      return
     }
     if (isEditableKeyboardEvent(event, { policy: entry.ignoreEditable })) {
-      continue
+      if (canFallThrough) {
+        continue
+      }
+      return
     }
     if (entry.preventDefault) {
       event.preventDefault()
-      entry.handler(event)
-      return
     }
     entry.handler(event)
-    if (entry.normalizedKey !== "escape" || event.defaultPrevented) {
+    if (!canFallThrough || event.defaultPrevented) {
       return
     }
   }

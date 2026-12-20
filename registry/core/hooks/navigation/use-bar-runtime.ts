@@ -42,6 +42,7 @@ import {
   type BarRetractionLockController,
 } from "@/lib/bar-retraction-lock-context"
 import {
+  isBarToggleableReopen,
   reconcileBarRevealState,
   resolveBarEffectiveRetract,
   resolveBarVisibilityState,
@@ -648,15 +649,21 @@ function useBarFocusAndKeyboard(params: {
 
   const [hasFocusWithin, setHasFocusWithinState] = useState(false)
   const pointerOriginRef = useRef(false)
+  const pointerGenerationRef = useRef(0)
   const removePointerListenersRef = useRef<(() => void) | null>(null)
 
-  const disarmPointerOrigin = useCallback(() => {
-    pointerOriginRef.current = false
+  const removePointerListeners = useCallback(() => {
     if (removePointerListenersRef.current !== null) {
       removePointerListenersRef.current()
       removePointerListenersRef.current = null
     }
   }, [])
+
+  const disarmPointerOrigin = useCallback(() => {
+    pointerGenerationRef.current += 1
+    pointerOriginRef.current = false
+    removePointerListeners()
+  }, [removePointerListeners])
 
   useEffect(() => disarmPointerOrigin, [disarmPointerOrigin])
 
@@ -675,31 +682,38 @@ function useBarFocusAndKeyboard(params: {
   const focusGuardHandlers = useMemo<BarRuntimeHandlers>(
     () => ({
       onPointerDownCapture: () => {
+        const generation = pointerGenerationRef.current + 1
+        pointerGenerationRef.current = generation
         pointerOriginRef.current = true
-        if (
-          typeof window !== "undefined" &&
-          removePointerListenersRef.current === null
-        ) {
-          const handlePointerEnd = () => {
-            queueMicrotask(disarmPointerOrigin)
-          }
-          window.addEventListener("keydown", disarmPointerOrigin, {
-            capture: true,
-            once: true,
+        if (typeof window === "undefined") {
+          return
+        }
+        removePointerListeners()
+        const handlePointerEnd = () => {
+          window.removeEventListener("pointerup", handlePointerEnd, true)
+          window.removeEventListener("pointercancel", handlePointerEnd, true)
+          queueMicrotask(() => {
+            if (pointerGenerationRef.current === generation) {
+              disarmPointerOrigin()
+            }
           })
-          window.addEventListener("pointerup", handlePointerEnd, {
-            capture: true,
-            once: true,
-          })
-          window.addEventListener("pointercancel", handlePointerEnd, {
-            capture: true,
-            once: true,
-          })
-          removePointerListenersRef.current = () => {
-            window.removeEventListener("keydown", disarmPointerOrigin, true)
-            window.removeEventListener("pointerup", handlePointerEnd, true)
-            window.removeEventListener("pointercancel", handlePointerEnd, true)
-          }
+        }
+        window.addEventListener("keydown", disarmPointerOrigin, {
+          capture: true,
+          once: true,
+        })
+        window.addEventListener("pointerup", handlePointerEnd, {
+          capture: true,
+          once: true,
+        })
+        window.addEventListener("pointercancel", handlePointerEnd, {
+          capture: true,
+          once: true,
+        })
+        removePointerListenersRef.current = () => {
+          window.removeEventListener("keydown", disarmPointerOrigin, true)
+          window.removeEventListener("pointerup", handlePointerEnd, true)
+          window.removeEventListener("pointercancel", handlePointerEnd, true)
         }
       },
       onKeyDownCapture: disarmPointerOrigin,
@@ -714,7 +728,12 @@ function useBarFocusAndKeyboard(params: {
         }
       },
     }),
-    [disarmPointerOrigin, setFocusWithin, setHasFocusWithin],
+    [
+      disarmPointerOrigin,
+      removePointerListeners,
+      setFocusWithin,
+      setHasFocusWithin,
+    ],
   )
 
   const effectiveKeyboardBehavior: BarKeyboardBehavior =
@@ -1112,6 +1131,7 @@ export function useBarRuntime({
 
   const toggleable = tier.behavior === "toggleable"
   const [revealState, setRevealState] = useState<BarRevealState>(() => ({
+    prevToggleable: toggleable,
     prevOpen: toggleable ? (openProp ?? defaultOpen ?? false) : true,
     active: false,
     signature: "",
@@ -1188,7 +1208,11 @@ export function useBarRuntime({
     host: disclosureHost,
   })
   const effectiveOpen = disclosure.open
-  const reopenedInRender = !revealState.prevOpen && effectiveOpen
+  const reopenedInRender = isBarToggleableReopen(
+    revealState,
+    toggleable,
+    effectiveOpen,
+  )
 
   const effectiveCssVars = useMemo<ScrollCssVarsConfig | undefined>(() => {
     if (!scrollCssVars) {
@@ -1254,9 +1278,11 @@ export function useBarRuntime({
 
   // Transient manual reveal override clears automatically on the next discrete
   // scroll, direction, threshold, or landmark transition and activates during
-  // render on `open: false -> true` (avoiding synchronous nested-update commits).
+  // render on genuine toggleable `open: false -> true` (avoiding synchronous
+  // nested-update commits).
   const revealReconciliation = reconcileBarRevealState(
     revealState,
+    toggleable,
     effectiveOpen,
     scrollSignature,
   )

@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { createElement, StrictMode, useSyncExternalStore } from "react"
+import {
+  act,
+  Activity,
+  createElement,
+  StrictMode,
+  useSyncExternalStore,
+} from "react"
 import { describe, expect, it, onTestFinished, vi } from "vitest"
 
 import {
@@ -220,5 +226,119 @@ describe("useNavIndicator controller replacement lifecycle (F30)", () => {
     expect(changes).toEqual([])
     expect(list.hasAttribute("data-indicator-visible")).toBe(false)
     expect(list.style.getPropertyValue("--nav-indicator-x")).toBe("")
+  })
+
+  it("notifies preserved useSyncExternalStore subscribers when dispose() resets a visible indicator across React Activity hide/show and unmount without React warnings", async () => {
+    const errorSpy = vi.spyOn(console, "error")
+    const warnSpy = vi.spyOn(console, "warn")
+    onTestFinished(() => {
+      errorSpy.mockRestore()
+      warnSpy.mockRestore()
+    })
+
+    const list = document.body.appendChild(document.createElement("ul"))
+    onTestFinished(() => list.remove())
+    const link = list
+      .appendChild(document.createElement("li"))
+      .appendChild(document.createElement("a"))
+    link.href = "#hover"
+
+    vi.spyOn(list, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 0, 400, 40),
+    )
+    vi.spyOn(link, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(20, 4, 80, 32),
+    )
+
+    const changes: NavIndicatorState[] = []
+    let capturedStore: NavIndicatorStore | null = null
+    let innerLeafState: NavIndicatorState = IDLE_NAV_INDICATOR_STATE
+    let outerLeafState: NavIndicatorState = IDLE_NAV_INDICATOR_STATE
+
+    function InnerLeaf({ store }: { readonly store: NavIndicatorStore }) {
+      innerLeafState = useSyncExternalStore(
+        store.subscribe,
+        store.getSnapshot,
+        store.getServerSnapshot,
+      )
+      return null
+    }
+
+    function OuterLeaf({ store }: { readonly store: NavIndicatorStore }) {
+      outerLeafState = useSyncExternalStore(
+        store.subscribe,
+        store.getSnapshot,
+        store.getServerSnapshot,
+      )
+      return null
+    }
+
+    function Host() {
+      const indicator = useNavIndicator({
+        listRef: { current: list },
+        activePolicy: "separate",
+        onIndicatorChange: (next) => changes.push(next),
+      })
+      capturedStore = indicator.store
+      return createElement(InnerLeaf, { store: indicator.store })
+    }
+
+    function App({
+      mode,
+      outerStore,
+    }: {
+      readonly mode: "visible" | "hidden"
+      readonly outerStore: NavIndicatorStore | null
+    }) {
+      return createElement(
+        "div",
+        null,
+        createElement(Activity, { mode, children: createElement(Host) }),
+        outerStore !== null
+          ? createElement(OuterLeaf, { store: outerStore })
+          : null,
+      )
+    }
+
+    const root = createTestRoot()
+    root.render(createElement(App, { mode: "visible", outerStore: null }))
+    expect(capturedStore).not.toBeNull()
+    const store = capturedStore!
+    root.render(createElement(App, { mode: "visible", outerStore: store }))
+
+    expect(innerLeafState).toBe(IDLE_NAV_INDICATOR_STATE)
+    expect(outerLeafState).toBe(IDLE_NAV_INDICATOR_STATE)
+
+    // Hover item -> both subscribers transition to visible
+    const hoverEvent = new Event("pointerover", { bubbles: true })
+    Object.defineProperty(hoverEvent, "pointerType", { value: "mouse" })
+    act(() => {
+      link.dispatchEvent(hoverEvent)
+    })
+    expect(innerLeafState).toMatchObject({ visible: true, reason: "pointer" })
+    expect(outerLeafState).toMatchObject({ visible: true, reason: "pointer" })
+
+    // Hide Activity -> dispose() resets snapshot to IDLE and notifies subscribers without firing onIndicatorChange
+    changes.length = 0
+    root.render(createElement(App, { mode: "hidden", outerStore: store }))
+    expect(changes).toEqual([])
+    expect(outerLeafState).toBe(IDLE_NAV_INDICATOR_STATE)
+    expect(list.hasAttribute("data-indicator-visible")).toBe(false)
+
+    // Show Activity again -> sync() mounts idle and inner subscriber must NOT be stuck on stale visible state
+    root.render(createElement(App, { mode: "visible", outerStore: store }))
+    expect(innerLeafState).toBe(IDLE_NAV_INDICATOR_STATE)
+    expect(outerLeafState).toBe(IDLE_NAV_INDICATOR_STATE)
+
+    // Hover again and unmount while visible -> zero React errors/warnings and zero onIndicatorChange calls
+    act(() => {
+      link.dispatchEvent(hoverEvent)
+    })
+    expect(innerLeafState).toMatchObject({ visible: true, reason: "pointer" })
+    changes.length = 0
+    root.unmount()
+    expect(changes).toEqual([])
+    expect(errorSpy).not.toHaveBeenCalled()
+    expect(warnSpy).not.toHaveBeenCalled()
   })
 })

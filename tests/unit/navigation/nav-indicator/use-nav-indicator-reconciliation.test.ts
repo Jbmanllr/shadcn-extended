@@ -609,7 +609,8 @@ describe("createNavIndicatorController reconciliation and observers", () => {
     expect(changes).toHaveLength(1)
     expect(storeListener).toHaveBeenCalledTimes(1)
 
-    // Reversible dispose() (StrictMode cleanup) cleans DOM/observers/rAFs without dropping subscribers,
+    // Reversible dispose() (StrictMode / Activity cleanup) cleans DOM/observers/rAFs without dropping subscribers,
+    // notifies preserved store subscribers once when resetting a non-idle snapshot to IDLE (keeping onIndicatorChange silent),
     // and invalidates stale fonts.ready promises from the disposed session.
     changes.length = 0
     storeListener.mockClear()
@@ -618,7 +619,12 @@ describe("createNavIndicatorController reconciliation and observers", () => {
     expect(list.style.getPropertyValue("--nav-indicator-x")).toBe("")
     expect(env.getPendingRafCount()).toBe(0)
     expect(changes).toEqual([])
-    expect(storeListener).toHaveBeenCalledTimes(0)
+    expect(storeListener).toHaveBeenCalledTimes(1)
+
+    // Disposing again while already idle does not double-notify store subscribers.
+    controller.dispose()
+    expect(storeListener).toHaveBeenCalledTimes(1)
+    storeListener.mockClear()
 
     // Remount with a fresh fonts.ready promise; resolving the OLD session's fonts.ready is ignored.
     let resolveRemountFonts: () => void = () => {}

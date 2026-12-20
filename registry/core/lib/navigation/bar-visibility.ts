@@ -27,6 +27,7 @@ interface BarVisibilityState {
 }
 
 export interface BarRevealState {
+  readonly prevToggleable: boolean
   readonly prevOpen: boolean
   readonly active: boolean
   readonly signature: string
@@ -102,21 +103,35 @@ export function resolveEffectiveTrackDirection(
   )
 }
 
+export function isBarToggleableReopen(
+  prev: BarRevealState,
+  toggleable: boolean,
+  effectiveOpen: boolean,
+): boolean {
+  return toggleable && prev.prevToggleable && !prev.prevOpen && effectiveOpen
+}
+
 /**
  * Reconciles transient manual-reveal override state during render: activates
- * on `open: false -> true`, clears when closed or on the next discrete scroll,
- * direction, threshold, or **Scroll Landmark** transition, and preserves
- * object identity when unchanged.
+ * on genuine toggleable `open: false -> true`, clears when closed or on the
+ * next discrete scroll, direction, threshold, or **Scroll Landmark**
+ * transition, and preserves object identity when unchanged.
  */
 export function reconcileBarRevealState(
   prev: BarRevealState,
+  toggleable: boolean,
   effectiveOpen: boolean,
   scrollSignature: string,
 ): {
   readonly nextState: BarRevealState
   readonly changed: boolean
 } {
-  const reopenedInRender = !prev.prevOpen && effectiveOpen
+  const reopenedInRender = isBarToggleableReopen(
+    prev,
+    toggleable,
+    effectiveOpen,
+  )
+  const toggleableChangedInRender = prev.prevToggleable !== toggleable
   const openChangedInRender = prev.prevOpen !== effectiveOpen
   const manualRevealActive = !effectiveOpen
     ? false
@@ -131,6 +146,7 @@ export function reconcileBarRevealState(
       ? scrollSignature
       : prev.signature
   const changed =
+    toggleableChangedInRender ||
     openChangedInRender ||
     manualRevealActive !== prev.active ||
     nextRevealSignature !== prev.signature
@@ -139,6 +155,7 @@ export function reconcileBarRevealState(
     changed,
     nextState: changed
       ? {
+          prevToggleable: toggleable,
           prevOpen: effectiveOpen,
           active: manualRevealActive,
           signature: nextRevealSignature,

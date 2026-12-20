@@ -16,9 +16,11 @@ export type OverlaySurfaceFinalFocus =
 
 type DeferredReason = "composition" | "gesture" | "popup" | "embed"
 
+type OverlayTransferPendingKind = "close-missing" | "close-preview" | "swap"
+
 interface UseOverlayTransferOptions {
   readonly open: boolean
-  readonly pending: boolean
+  readonly pending: OverlayTransferPendingKind | null
   readonly getActiveTrigger: () => HTMLElement | null
   readonly getFinalFocusCandidates: () => readonly (
     HTMLElement | null | undefined
@@ -239,7 +241,7 @@ function restoreOverlayFocus(
 }
 
 interface GuardDocumentPointerState {
-  readonly pointers: Set<number>
+  readonly pointers: Map<number, boolean>
   listening: boolean
   readonly release: (event: PointerEvent) => void
 }
@@ -250,6 +252,7 @@ function createGuard(setDeferred: (reason: DeferredReason | "ready") => void) {
   let popupTrigger: Element | null = null
   let retry: (() => void) | null = null
   let attachmentCount = 0
+  let detachCleanupScheduled = false
   const composingNodes = new Set<HTMLElement>()
   const pointersByDoc = new Map<Document, GuardDocumentPointerState>()
 
@@ -276,7 +279,7 @@ function createGuard(setDeferred: (reason: DeferredReason | "ready") => void) {
   function getDocPointerState(doc: Document): GuardDocumentPointerState {
     const existing = pointersByDoc.get(doc)
     if (existing) return existing
-    const pointers = new Set<number>()
+    const pointers = new Map<number, boolean>()
     const state: GuardDocumentPointerState = {
       pointers,
       listening: false,
@@ -334,15 +337,42 @@ function createGuard(setDeferred: (reason: DeferredReason | "ready") => void) {
     return null
   }
 
-  function reset() {
-    composingNodes.clear()
-    popup = null
-    popupTrigger = null
+  function clearPointers(): boolean {
+    const hadPointers = hasActivePointers()
     for (const [doc, state] of pointersByDoc) {
       stopDocListening(doc, state)
       state.pointers.clear()
     }
     pointersByDoc.clear()
+    return hadPointers
+  }
+
+  function clearContentPointers(): void {
+    for (const [doc, state] of pointersByDoc) {
+      for (const [pointerId, fromTrigger] of state.pointers) {
+        if (!fromTrigger) {
+          state.pointers.delete(pointerId)
+        }
+      }
+      if (state.pointers.size === 0) {
+        stopDocListening(doc, state)
+        pointersByDoc.delete(doc)
+      }
+    }
+  }
+
+  function resetSession() {
+    if (current) composingNodes.delete(current)
+    popup = null
+    popupTrigger = null
+    clearContentPointers()
+  }
+
+  function reset() {
+    composingNodes.clear()
+    popup = null
+    popupTrigger = null
+    clearPointers()
   }
 
   // The merged ref returned by getContentProps can reattach to the same
@@ -360,13 +390,11 @@ function createGuard(setDeferred: (reason: DeferredReason | "ready") => void) {
     }
     function press(event: PointerEvent) {
       const state = getDocPointerState(doc)
-      state.pointers.add(event.pointerId)
+      state.pointers.set(
+        event.pointerId,
+        trigger || state.pointers.get(event.pointerId) === true,
+      )
       startDocListening(doc, state)
-    }
-    for (const [trackedDoc, state] of pointersByDoc) {
-      if (state.pointers.size > 0) {
-        startDocListening(trackedDoc, state)
-      }
     }
     node.addEventListener("compositionstart", start, true)
     node.addEventListener("compositionend", finish, true)
@@ -379,10 +407,14 @@ function createGuard(setDeferred: (reason: DeferredReason | "ready") => void) {
       node.removeEventListener("pointerdown", press, true)
       if (composingNodes.delete(node)) retry?.()
       attachmentCount = Math.max(0, attachmentCount - 1)
-      if (attachmentCount === 0) {
-        for (const [trackedDoc, state] of pointersByDoc) {
-          stopDocListening(trackedDoc, state)
-        }
+      if (attachmentCount === 0 && !detachCleanupScheduled) {
+        detachCleanupScheduled = true
+        queueMicrotask(() => {
+          detachCleanupScheduled = false
+          if (attachmentCount === 0 && clearPointers()) {
+            retry?.()
+          }
+        })
       }
       if (current === node) current = null
     }
@@ -426,7 +458,7 @@ function createGuard(setDeferred: (reason: DeferredReason | "ready") => void) {
       retry = null
     }
   }
-  return { attach, evaluate, reset, observe }
+  return { attach, evaluate, resetSession, reset, observe }
 }
 
 /**
@@ -441,27 +473,46 @@ export function useOverlayTransfer({
   getFinalFocusCandidates,
   onContentInteraction,
 }: UseOverlayTransferOptions) {
-  const [status, setStatus] = useState<DeferredReason | "ready" | null>(null)
-  const [guard] = useState(() => createGuard(setStatus))
+  const [transferState, setTransferState] = useState<{
+    readonly kind: OverlayTransferPendingKind | null
+    readonly status: DeferredReason | "ready" | null
+  }>({ kind: null, status: null })
+  const [guard] = useState(() =>
+    createGuard((nextStatus) => {
+      setTransferState((prev) =>
+        prev.kind === null || prev.status === nextStatus
+          ? prev
+          : { kind: prev.kind, status: nextStatus },
+      )
+    }),
+  )
   const contentRef = useRef<HTMLElement | null>(null)
   const lastFocused = useRef<Element | null>(null)
   const focusSnapshot = useRef<ReturnType<typeof captureOverlayFocus>>(null)
 
-  const checking = open && pending
-  if (status && !checking) setStatus(null)
+  const activeKind = open ? pending : null
+  const status =
+    activeKind !== null && transferState.kind === activeKind
+      ? transferState.status
+      : null
+  if (transferState.kind !== activeKind || transferState.status !== status) {
+    setTransferState({ kind: activeKind, status })
+  }
+
+  useIsomorphicLayoutEffect(() => () => guard.reset(), [guard])
 
   // Expose withdrawal to client compositions only after safety checks.
   // A deferred session must never temporarily move a live form.
   useIsomorphicLayoutEffect(() => {
     if (!open) {
-      guard.reset()
+      guard.resetSession()
       focusSnapshot.current = null
       lastFocused.current = null
     }
-    if (!checking || status === "ready") return
+    if (activeKind === null || status === "ready") return
     if (!status) guard.evaluate()
     else return guard.observe()
-  }, [checking, status, guard, open])
+  }, [activeKind, status, guard, open])
 
   const captureFocus = useCallback(() => {
     focusSnapshot.current = captureOverlayFocus(
@@ -545,7 +596,7 @@ export function useOverlayTransfer({
 
   return {
     contentRef,
-    ready: !checking || status === "ready",
+    ready: activeKind === null || status === "ready",
     deferred: status === "ready" ? null : status,
     captureFocus,
     watchEditableTrigger,

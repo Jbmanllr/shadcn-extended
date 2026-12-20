@@ -164,26 +164,211 @@ interface PositionedRect {
   readonly rowEnd: number
 }
 
-// For single-column spans only, the next cell starts on the shortest
-// column. This gives one candidate for long stacks without enumerating
-// every subset of spans. Browser lines still decide which end exists.
-function stackEnd(cells: readonly GridCellDescriptor[], columns: number) {
-  const heights: number[] = []
-  let end = 0
-  for (const cell of cells) {
-    if (cell.hidden) continue
-    let index = heights.length
-    if (index >= columns) {
-      index = 0
-      for (let i = 1; i < columns; i++) {
-        if (heights[i] < heights[index]) index = i
+function prunePassedRects(active: PositionedRect[], row: number): void {
+  let write = 0
+  for (let i = 0; i < active.length; i += 1) {
+    if (active[i].rowEnd > row) {
+      active[write] = active[i]
+      write += 1
+    }
+  }
+  active.length = write
+}
+
+function placeRowLockedRect(
+  active: PositionedRect[],
+  rowStart: number,
+  rowSpan: number,
+  colSpan: number,
+  minColStart: number,
+): PositionedRect {
+  const rowEnd = rowStart + rowSpan
+  let colStart = minColStart
+  for (;;) {
+    let nextCol = 0
+    const colEnd = colStart + colSpan
+    for (let i = 0; i < active.length; i += 1) {
+      const p = active[i]
+      if (
+        p.rowStart < rowEnd &&
+        rowStart < p.rowEnd &&
+        p.colStart < colEnd &&
+        colStart < p.colEnd &&
+        p.colEnd > nextCol
+      ) {
+        nextCol = p.colEnd
       }
     }
-    const row = (heights[index] ?? 0) + cell.rowSpan
-    heights[index] = row
-    end = Math.max(end, row)
+    if (nextCol === 0) {
+      const rect: PositionedRect = { colStart, colEnd, rowStart, rowEnd }
+      active.push(rect)
+      return rect
+    }
+    colStart = nextCol
   }
-  return end
+}
+
+function placeAutoRowRect(
+  active: PositionedRect[],
+  cell: GridCellDescriptor,
+  curRow: number,
+  curCol: number,
+  maxCols: number,
+): PositionedRect {
+  const { rowSpan, colSpan } = cell
+  if (typeof cell.colStart === "number") {
+    let rowStart = curRow
+    const colStart = cell.colStart
+    const colEnd = colStart + colSpan
+    for (;;) {
+      let nextRow = 0
+      const rowEnd = rowStart + rowSpan
+      for (let i = 0; i < active.length; i += 1) {
+        const p = active[i]
+        if (
+          p.rowStart < rowEnd &&
+          rowStart < p.rowEnd &&
+          p.colStart < colEnd &&
+          colStart < p.colEnd &&
+          p.rowEnd > nextRow
+        ) {
+          nextRow = p.rowEnd
+        }
+      }
+      if (nextRow === 0) {
+        return { colStart, colEnd, rowStart, rowEnd }
+      }
+      rowStart = nextRow
+    }
+  }
+
+  let rowStart = curRow
+  let colStart = curCol
+  let fullRowScan = colStart === 1
+  let nextRow = Number.POSITIVE_INFINITY
+  for (;;) {
+    if (colStart + colSpan - 1 > maxCols) {
+      rowStart =
+        fullRowScan && nextRow < Number.POSITIVE_INFINITY
+          ? nextRow
+          : rowStart + 1
+      colStart = 1
+      fullRowScan = true
+      nextRow = Number.POSITIVE_INFINITY
+    }
+    let bestColEnd = 0
+    let bestRowEnd = 0
+    const rowEnd = rowStart + rowSpan
+    const colEnd = colStart + colSpan
+    for (let i = 0; i < active.length; i += 1) {
+      const p = active[i]
+      if (
+        p.rowStart < rowEnd &&
+        rowStart < p.rowEnd &&
+        p.colStart < colEnd &&
+        colStart < p.colEnd &&
+        (p.colEnd > bestColEnd ||
+          (p.colEnd === bestColEnd && p.rowEnd > bestRowEnd))
+      ) {
+        bestColEnd = p.colEnd
+        bestRowEnd = p.rowEnd
+      }
+    }
+    if (bestColEnd === 0) {
+      return { colStart, colEnd, rowStart, rowEnd }
+    }
+    if (bestRowEnd < nextRow) {
+      nextRow = bestRowEnd
+    }
+    colStart = bestColEnd
+  }
+}
+
+// Exact W3C CSS Grid Level 1 (§8.5) sparse row-major row count using
+// event-jumping over active occupied rectangles (independent of span size).
+function sparseRowEnd(
+  cells: readonly GridCellDescriptor[],
+  columns: number,
+  skipHidden: boolean,
+): number {
+  const active: PositionedRect[] = []
+  let maxRow = 0
+  let maxCols = columns
+  let hasRowOnly = false
+
+  for (let i = 0; i < cells.length; i += 1) {
+    const cell = cells[i]
+    if (skipHidden && cell.hidden) continue
+    if (
+      typeof cell.colStart === "number" &&
+      typeof cell.rowStart === "number"
+    ) {
+      const rect: PositionedRect = {
+        colStart: cell.colStart,
+        colEnd: cell.colStart + cell.colSpan,
+        rowStart: cell.rowStart,
+        rowEnd: cell.rowStart + cell.rowSpan,
+      }
+      active.push(rect)
+      if (rect.rowEnd - 1 > maxRow) maxRow = rect.rowEnd - 1
+      if (rect.colEnd - 1 > maxCols) maxCols = rect.colEnd - 1
+    } else if (typeof cell.rowStart === "number") {
+      hasRowOnly = true
+    }
+  }
+
+  if (hasRowOnly) {
+    const rowCursor = new Map<number, number>()
+    for (let i = 0; i < cells.length; i += 1) {
+      const cell = cells[i]
+      if (skipHidden && cell.hidden) continue
+      if (cell.colStart === "auto" && typeof cell.rowStart === "number") {
+        const rect = placeRowLockedRect(
+          active,
+          cell.rowStart,
+          cell.rowSpan,
+          cell.colSpan,
+          rowCursor.get(cell.rowStart) ?? 1,
+        )
+        rowCursor.set(cell.rowStart, rect.colEnd)
+        if (rect.rowEnd - 1 > maxRow) maxRow = rect.rowEnd - 1
+        if (rect.colEnd - 1 > maxCols) maxCols = rect.colEnd - 1
+      }
+    }
+  }
+
+  let curRow = 1
+  let curCol = 1
+  let prunedRow = 1
+  for (let i = 0; i < cells.length; i += 1) {
+    const cell = cells[i]
+    if ((skipHidden && cell.hidden) || cell.rowStart !== "auto") continue
+    if (typeof cell.colStart === "number" && cell.colStart < curCol) {
+      curRow += 1
+      curCol = 1
+      if (curRow > prunedRow && active.length > 0) {
+        prunedRow = curRow
+        prunePassedRects(active, curRow)
+      }
+    }
+    const rect = placeAutoRowRect(active, cell, curRow, curCol, maxCols)
+    if (rect.rowEnd - 1 > maxRow) maxRow = rect.rowEnd - 1
+    curRow = rect.rowStart
+    curCol = rect.colEnd
+    if (curCol > maxCols) {
+      curRow += 1
+      curCol = 1
+    }
+    if (curRow > prunedRow && active.length > 0) {
+      prunedRow = curRow
+      prunePassedRects(active, curRow)
+    }
+    if (rect.rowEnd > curRow) {
+      active.push(rect)
+    }
+  }
+
+  return maxRow
 }
 
 // Hidden cells can shorten a run of automatic rows. Start at the origin
@@ -201,8 +386,9 @@ export function collectRowEnds(
   let columnStarts = 0
   let maxPinned = 0
   let autoRows = 0
-  let stack = true
+  let hasHidden = false
   for (const cell of cells) {
+    if (cell.hidden) hasHidden = true
     if (cell.rowStart !== "auto") {
       const row = cell.rowStart - 1 + cell.rowSpan
       candidates.add(row)
@@ -210,8 +396,6 @@ export function collectRowEnds(
       if (row > explicitRows) ends.add(row)
     } else {
       autoRows += cell.rowSpan
-      stack &&=
-        cell.colStart === "auto" && (columns === 1 || cell.colSpan === 1)
       spans.set(cell.rowSpan, (spans.get(cell.rowSpan) ?? 0) + 1)
       if (cell.colStart !== "auto" && cell.rowSpan > 1) columnStarts++
     }
@@ -220,8 +404,17 @@ export function collectRowEnds(
   if (columnStarts)
     spans.set(1, (spans.get(1) ?? 0) + Math.min(cells.length - 1, columnStarts))
   ends.add(ceiling)
+  const actual = sparseRowEnd(cells, columns, true)
+  if (actual > explicitRows) ends.add(actual)
+  if (hasHidden) {
+    const visibleActual = sparseRowEnd(cells, columns, false)
+    if (visibleActual > explicitRows) ends.add(visibleActual)
+  }
   // A pin can push two otherwise adjacent spans into the same column.
-  const limit = maxPinned && spans.size > 1 ? maxPinned + autoRows : ceiling
+  const limit =
+    maxPinned && spans.size > 1
+      ? Math.max(ceiling, maxPinned + autoRows)
+      : ceiling
   const budget = 2 * cells.length + columnStarts + 1
   for (const [span, count] of spans) {
     const bases = Array.from(candidates).sort((a, b) => a - b)
@@ -233,7 +426,6 @@ export function collectRowEnds(
         if (row > explicitRows) ends.add(row)
         // Bound sparse candidates by two boundaries per declaration.
         if (candidates.size > budget) {
-          if (!maxPinned && stack) ends.add(stackEnd(cells, columns))
           return
         }
       }
@@ -284,8 +476,10 @@ function countUniqueOccupiedSlots(rects: readonly PositionedRect[]): number {
  *
  * Uses exact counts for empty, regular single-span, first-cell-pinned, and
  * uniform-span grids (keeping 10x10 = 18, 30x30 = 58, 100x100 = 198, and
- * 20x10 100x2-col spans = 28 boundaries), and bounds mixed spans without
- * predicting individual placements, which can differ between browsers.
+ * 20x10 100x2-col spans = 28 boundaries). For mixed spans or partial starts
+ * (Case D), combines the row-group bound with exact W3C CSS Grid Level 1
+ * (§8.5) sparse placement (`sparseRowEnd`) whenever multi-row auto cells are
+ * present.
  */
 export function estimateGridRowCeiling(
   columns: number,
@@ -408,21 +602,25 @@ export function estimateGridRowCeiling(
     }
   }
 
-  // Case D: mixed spans / partial starts. Beyond the last occupied row,
-  // consecutive cells that fit side by side need at most the height
-  // of the tallest one. Starting before the cursor forces a new row.
+  // Case D: mixed spans / partial starts. Combine the single-pass row-group
+  // bound with exact W3C CSS Grid Level 1 (§8.5) sparse placement whenever
+  // multi-row auto cells can force later spans onto subsequent rows.
   // CSS collapses guides for boundaries the browser doesn't actually use.
   let ceiling = maxExplicitRowEnd
   let width = 0
   let height = 0
   let fullWidth = true
+  let hasAutoTall = false
+  let hasHidden = false
   let stack = !maxExplicitRowEnd && !hasColOnly
   let extraSlots = 0
   for (const cell of cells) {
+    if (cell.hidden) hasHidden = true
     if (cell.rowStart !== "auto") continue
     const span = cell.colSpan
     fullWidth &&= span === columns
     stack &&= span === 1
+    if (cell.rowSpan > 1) hasAutoTall = true
     extraSlots += cell.hidden ? -1 : cell.rowSpan - 1
     const start = cell.colStart === "auto" ? width : cell.colStart - 1
     if (start < width || start + span > columns) {
@@ -434,11 +632,16 @@ export function estimateGridRowCeiling(
     }
     height = Math.max(height, cell.rowSpan)
   }
+  let bound = Math.max(minRows, ceiling + height)
+  if (!fullWidth && hasAutoTall) {
+    bound = Math.max(bound, sparseRowEnd(cells, columns, false))
+    if (hasHidden) {
+      bound = Math.max(bound, sparseRowEnd(cells, columns, true))
+    }
+  }
   return {
-    ceiling: Math.max(minRows, ceiling + height),
+    ceiling: bound,
     extraSlots: stack ? extraSlots : 0,
-    uncertain:
-      maxExplicitRowEnd > 0 ||
-      (!fullWidth && cells.some((cell) => cell.rowSpan > 1)),
+    uncertain: maxExplicitRowEnd > 0 || (!fullWidth && hasAutoTall),
   }
 }

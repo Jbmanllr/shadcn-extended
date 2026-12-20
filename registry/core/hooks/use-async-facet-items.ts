@@ -604,7 +604,7 @@ function createAsyncFacetStore<TItem extends FacetOption<string>, TCursor>(
 
     loadMoreSlot.cancel()
     const startCacheGeneration = cacheGeneration
-    const request = primarySlot.start()
+    const request = primarySlot.start(() => config.enabled)
     publish(
       config.keepPreviousData &&
         cached !== undefined &&
@@ -652,26 +652,35 @@ function createAsyncFacetStore<TItem extends FacetOption<string>, TCursor>(
     )
   }
 
+  const settleDisabledSnapshot = (
+    inputValue: string,
+  ): AsyncFacetSnapshot<TItem, TCursor> => {
+    if (snapshot.status === "loading") {
+      return makeEmpty("idle", inputValue)
+    }
+    if (snapshot.status === "refetching") {
+      return config.keepPreviousData && snapshot.pages.length > 0
+        ? makePage(
+            inputValue,
+            snapshot.activeQuery,
+            snapshot.activeRawQuery,
+            snapshot,
+          )
+        : makeEmpty("idle", inputValue)
+    }
+    if (canPaginate(snapshot) && snapshot.isLoadingMore) {
+      return { ...snapshot, inputValue, isLoadingMore: false }
+    }
+    return inputValue !== snapshot.inputValue
+      ? { ...snapshot, inputValue }
+      : snapshot
+  }
+
   const schedulePrimaryFetch = (mode: FetchTriggerMode): void => {
     cancelAllPending()
 
     if (!config.enabled) {
-      if (snapshot.status === "loading") {
-        publish(makeEmpty("idle", snapshot.inputValue))
-      } else if (snapshot.status === "refetching") {
-        publish(
-          config.keepPreviousData && snapshot.pages.length > 0
-            ? makePage(
-                snapshot.inputValue,
-                snapshot.activeQuery,
-                snapshot.activeRawQuery,
-                snapshot,
-              )
-            : makeEmpty("idle", snapshot.inputValue),
-        )
-      } else if (canPaginate(snapshot) && snapshot.isLoadingMore) {
-        publish({ ...snapshot, isLoadingMore: false })
-      }
+      publish(settleDisabledSnapshot(snapshot.inputValue))
       return
     }
 
@@ -715,6 +724,8 @@ function createAsyncFacetStore<TItem extends FacetOption<string>, TCursor>(
       nextConfig.trimQuery !== prevConfig.trimQuery &&
       normalizeQuery(snapshot.inputValue, prevConfig.trimQuery) !==
         normalizeQuery(snapshot.inputValue, nextConfig.trimQuery)
+    const belowMinQuery =
+      normalizeQuery(snapshot.inputValue).length < nextConfig.minQueryLength
 
     if (cacheKeyChanged) {
       cancelAllPending()
@@ -731,20 +742,32 @@ function createAsyncFacetStore<TItem extends FacetOption<string>, TCursor>(
           : makeEmpty("idle", nextInput)
       tenantResetSnapshot = null
       publish(resetSnap)
+    } else if (enabledChanged && !nextConfig.enabled) {
+      cancelAllPending()
+      const nextInput = nextConfig.resetQueryOnDisable
+        ? nextConfig.initialQuery
+        : snapshot.inputValue
+      publish(settleDisabledSnapshot(nextInput))
     } else if (
-      enabledChanged &&
-      !nextConfig.enabled &&
-      nextConfig.resetQueryOnDisable &&
-      snapshot.inputValue !== nextConfig.initialQuery
+      nextConfig.enabled &&
+      (normalizedQueryChanged || (minQueryChanged && belowMinQuery))
     ) {
-      publish({ ...snapshot, inputValue: nextConfig.initialQuery })
+      cancelAllPending()
+      if (belowMinQuery && !isCleanIdle(snapshot)) {
+        publish(makeEmpty("idle", snapshot.inputValue))
+      }
     }
 
-    if (cacheKeyChanged || enabledChanged) {
+    if (!nextConfig.enabled) {
+      if (cacheKeyChanged || enabledChanged) {
+        lastTriggerMode = "immediate"
+      }
+      pendingPropTransition = null
+    } else if (cacheKeyChanged || enabledChanged) {
       lastTriggerMode = "immediate"
       pendingPropTransition = "immediate"
     } else if (minQueryChanged || normalizedQueryChanged) {
-      pendingPropTransition = lastTriggerMode
+      pendingPropTransition = belowMinQuery ? null : lastTriggerMode
     }
   }
 
@@ -809,7 +832,7 @@ function createAsyncFacetStore<TItem extends FacetOption<string>, TCursor>(
       totalCount: previousTotalCount,
     } = snapshot
     const request = loadMoreSlot.start(
-      () => primarySlot.getRequestId() === primaryRequestId,
+      () => config.enabled && primarySlot.getRequestId() === primaryRequestId,
     )
     publish({ ...snapshot, isLoadingMore: true, loadMoreError: null })
 

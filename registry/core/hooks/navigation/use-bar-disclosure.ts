@@ -1086,11 +1086,25 @@ export function useBarOpenCompletion({
     onCompleteRef.current = onOpenChangeComplete
   }, [onOpenChangeComplete])
 
+  const isMountedRef = useRef(true)
+  useIsomorphicLayoutEffect(() => {
+    isMountedRef.current = true
+    return () => {
+      isMountedRef.current = false
+    }
+  }, [])
+
   const pendingOpenRef = useRef<boolean | null>(null)
+  const pendingVersionRef = useRef(0)
   const contentMountCountRef = useRef(0)
   const prevToggleableRef = useRef(toggleable)
   const prevOpenRef = useRef(open)
+  const latestHiddenRef = useRef(hidden)
   const prevHiddenRef = useRef(hidden)
+
+  useIsomorphicLayoutEffect(() => {
+    latestHiddenRef.current = hidden
+  }, [hidden])
 
   useIsomorphicLayoutEffect(() => {
     const wasToggleable = prevToggleableRef.current
@@ -1101,6 +1115,7 @@ export function useBarOpenCompletion({
     if (wasOpen === open) {
       return
     }
+    pendingVersionRef.current += 1
     if (!toggleable || !wasToggleable) {
       pendingOpenRef.current = null
       return
@@ -1116,6 +1131,7 @@ export function useBarOpenCompletion({
       pendingOpenRef.current === open &&
       (contentMountCountRef.current === 0 || hiddenDidNotTransition)
     ) {
+      pendingVersionRef.current += 1
       pendingOpenRef.current = null
       onCompleteRef.current?.(open)
     }
@@ -1135,13 +1151,38 @@ export function useBarOpenCompletion({
             0,
             contentMountCountRef.current - 1,
           )
+          if (
+            contentMountCountRef.current === 0 &&
+            pendingOpenRef.current !== null
+          ) {
+            const expectedVersion = pendingVersionRef.current
+            queueMicrotask(() => {
+              if (
+                !isMountedRef.current ||
+                pendingVersionRef.current !== expectedVersion
+              ) {
+                return
+              }
+              const pending = pendingOpenRef.current
+              if (pending !== null) {
+                pendingVersionRef.current += 1
+                pendingOpenRef.current = null
+                onCompleteRef.current?.(pending)
+              }
+            })
+          }
         }
       },
       notifyHidingSettled: (settledHidden: boolean) => {
-        const expectedOpen = !settledHidden
-        if (pendingOpenRef.current === expectedOpen) {
+        const pending = pendingOpenRef.current
+        if (
+          pending !== null &&
+          pending === prevOpenRef.current &&
+          settledHidden === latestHiddenRef.current
+        ) {
+          pendingVersionRef.current += 1
           pendingOpenRef.current = null
-          onCompleteRef.current?.(expectedOpen)
+          onCompleteRef.current?.(pending)
         }
       },
     }),

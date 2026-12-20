@@ -1135,4 +1135,158 @@ describe("keyboard-shortcut-store", () => {
     }
     expect(fake.activeListenerCount).toBe(0)
   })
+
+  it("blocks shadowed lower-layer handlers when the topmost non-Escape or exclusive Escape owner suppresses repeat or editable events, while keeping cooperative Escape fallthrough", () => {
+    const fake = createFakeWindow()
+    vi.stubGlobal("window", fake.win)
+    vi.stubGlobal("navigator", { platform: "MacIntel" })
+
+    const inputEl = createFakeElement({ tagName: "INPUT" })
+    const editableDiv = createFakeElement({
+      tagName: "DIV",
+      isContentEditable: true,
+      contentEditableAttr: "true",
+    })
+    const calls: string[] = []
+
+    // 1. Repeat suppression on topmost non-Escape owner must not bleed through to lower allowRepeat: true handler
+    const uRepeatLower = subscribeCommandShortcut(
+      "mod+k",
+      () => {
+        calls.push("lower-repeat")
+      },
+      { allowRepeat: true },
+    )
+    const uRepeatUpper = subscribeCommandShortcut(
+      "mod+k",
+      () => {
+        calls.push("upper-no-repeat")
+      },
+      { allowRepeat: false },
+    )
+    try {
+      const initialRes = fake.dispatchKeyDown({
+        key: "k",
+        metaKey: true,
+        repeat: false,
+      })
+      const repeatRes = fake.dispatchKeyDown({
+        key: "k",
+        metaKey: true,
+        repeat: true,
+      })
+      expect(calls).toEqual(["upper-no-repeat"])
+      expect(initialRes.getDefaultPrevented()).toBe(true)
+      expect(repeatRes.getDefaultPrevented()).toBe(false)
+    } finally {
+      uRepeatUpper()
+      uRepeatLower()
+    }
+
+    // 2. Editable suppression on topmost non-Escape owner must not bleed through to a more permissive lower handler
+    calls.length = 0
+    const uEditLower = subscribeCommandShortcut(
+      "mod+k",
+      () => {
+        calls.push("lower-editable-none")
+      },
+      { ignoreEditable: "none" },
+    )
+    const uEditUpper = subscribeCommandShortcut(
+      "mod+k",
+      () => {
+        calls.push("upper-editable-all")
+      },
+      { ignoreEditable: "all" },
+    )
+    try {
+      const inputRes = fake.dispatchKeyDown({
+        key: "k",
+        metaKey: true,
+        target: inputEl,
+      })
+      const ceRes = fake.dispatchKeyDown({
+        key: "k",
+        metaKey: true,
+        target: editableDiv,
+      })
+      expect(calls).toEqual([])
+      expect(inputRes.getDefaultPrevented()).toBe(false)
+      expect(ceRes.getDefaultPrevented()).toBe(false)
+    } finally {
+      uEditUpper()
+      uEditLower()
+    }
+
+    // 3. Cross-alias shadowing ("?" below "shift+/") also blocks bleed-through on editable target
+    calls.length = 0
+    const uAliasLower = subscribeCommandShortcut(
+      "?",
+      () => {
+        calls.push("lower-question")
+      },
+      { ignoreEditable: "none" },
+    )
+    const uAliasUpper = subscribeCommandShortcut(
+      "shift+/",
+      () => {
+        calls.push("upper-shift-slash")
+      },
+      { ignoreEditable: "all" },
+    )
+    try {
+      const res = fake.dispatchKeyDown({
+        key: "?",
+        code: "Slash",
+        shiftKey: true,
+        target: inputEl,
+      })
+      expect(calls).toEqual([])
+      expect(res.getDefaultPrevented()).toBe(false)
+    } finally {
+      uAliasUpper()
+      uAliasLower()
+    }
+
+    // 4. Exclusive Escape (preventDefault: true) blocks bleed-through, while cooperative Escape (preventDefault: false) still falls through
+    calls.length = 0
+    const uEscLower = subscribeCommandShortcut(
+      "escape",
+      () => {
+        calls.push("esc-lower")
+      },
+      { preventDefault: false, ignoreEditable: "none", allowRepeat: true },
+    )
+    const uEscExclusiveUpper = subscribeCommandShortcut(
+      "escape",
+      () => {
+        calls.push("esc-exclusive")
+      },
+      { preventDefault: true, ignoreEditable: "all", allowRepeat: false },
+    )
+    try {
+      fake.dispatchKeyDown({ key: "Escape", repeat: true })
+      fake.dispatchKeyDown({ key: "Escape", target: inputEl })
+      expect(calls).toEqual([])
+    } finally {
+      uEscExclusiveUpper()
+    }
+
+    const uEscCoopUpper = subscribeCommandShortcut(
+      "escape",
+      () => {
+        calls.push("esc-coop-upper")
+      },
+      { preventDefault: false, ignoreEditable: "all", allowRepeat: false },
+    )
+    try {
+      fake.dispatchKeyDown({ key: "Escape", target: inputEl })
+      expect(calls).toEqual(["esc-lower"])
+    } finally {
+      uEscCoopUpper()
+      uEscLower()
+    }
+
+    expect(fake.activeListenerCount).toBe(0)
+  })
 })

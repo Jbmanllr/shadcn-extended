@@ -262,4 +262,68 @@ describe("bar-hiding exit transition watcher (F31)", () => {
     })
     expect(zeroDuration.completions).toEqual([true])
   })
+
+  it("fires onTransitionComplete after rapid reduced-motion reversal before the settlement microtask drains (visible -> hidden -> visible and hidden -> visible -> hidden)", async () => {
+    installMediaQueries({ "(prefers-reduced-motion: reduce)": true })
+
+    const barA = document.body.appendChild(document.createElement("nav"))
+    const barB = document.body.appendChild(document.createElement("nav"))
+    onTestFinished(() => {
+      barA.remove()
+      barB.remove()
+    })
+
+    const completionsA: boolean[] = []
+    const optionsA = {
+      elementRef: { current: barA },
+      onTransitionComplete(hidden: boolean) {
+        completionsA.push(hidden)
+      },
+    }
+    const hookA = renderHook(useBarHidingLifecycle, {
+      ...optionsA,
+      hidden: false,
+    })
+
+    // Initial mount must stay silent after microtasks drain
+    await Promise.resolve()
+    expect(completionsA).toEqual([])
+
+    // Rapid visible -> hidden -> visible before microtask drains
+    hookA.rerender({ ...optionsA, hidden: true })
+    hookA.rerender({ ...optionsA, hidden: false })
+    await Promise.resolve()
+
+    expect(hookA.current).toEqual({
+      isOffscreen: false,
+      hidingProps: {},
+    })
+    expect(completionsA).toEqual([false])
+
+    // Symmetric rapid hidden -> visible -> hidden before microtask drains
+    const completionsB: boolean[] = []
+    const optionsB = {
+      elementRef: { current: barB },
+      onTransitionComplete(hidden: boolean) {
+        completionsB.push(hidden)
+      },
+    }
+    const hookB = renderHook(useBarHidingLifecycle, {
+      ...optionsB,
+      hidden: true,
+    })
+
+    await Promise.resolve()
+    expect(completionsB).toEqual([])
+
+    hookB.rerender({ ...optionsB, hidden: false })
+    hookB.rerender({ ...optionsB, hidden: true })
+    await Promise.resolve()
+
+    expect(hookB.current).toEqual({
+      isOffscreen: true,
+      hidingProps: { hidden: true },
+    })
+    expect(completionsB).toEqual([true])
+  })
 })
