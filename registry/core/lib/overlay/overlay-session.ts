@@ -331,6 +331,7 @@ export function createOverlaySessionCoordinator<Payload>(
   let completedTransitionGen = 0
   let pendingClose: { generation: number; root?: CloseObserver } | null = null
   let preventUnmountRequested = false
+  let preventUnmountCommitted = false
   let effectiveOpen = initialOpen
 
   let onOpenChange: OverlayOpenChangeCallback | undefined = undefined
@@ -365,6 +366,7 @@ export function createOverlaySessionCoordinator<Payload>(
     pendingClose = null
     completedTransitionGen = closing.generation
     preventUnmountRequested = false
+    preventUnmountCommitted = false
     sink.setPreventUnmountActive(false)
     sink.clearExiting()
     notifyCloseObservers()
@@ -454,6 +456,9 @@ export function createOverlaySessionCoordinator<Payload>(
     if (mountedRoot || !boundRoot?.actions.current) {
       boundRoot = mountedRoot
     }
+    if (snapshot.effectiveOpen) {
+      preventUnmountCommitted = false
+    }
     if (transitionGen !== snapshot.transitionGeneration) {
       if (snapshot.effectiveOpen) {
         preventUnmountRequested = false
@@ -463,6 +468,11 @@ export function createOverlaySessionCoordinator<Payload>(
         pendingClose = {
           generation: snapshot.transitionGeneration,
           root: boundRoot?.complete ?? plan.selectedNative,
+        }
+        if (preventUnmountRequested) {
+          preventUnmountRequested = false
+          preventUnmountCommitted = true
+          markPreventUnmount()
         }
       }
     }
@@ -541,6 +551,7 @@ export function createOverlaySessionCoordinator<Payload>(
       (detailsPreventUnmountRequested || preventUnmountRequested)
     ) {
       preventUnmountRequested = false
+      preventUnmountCommitted = true
       rawDetails?.preventUnmountOnClose?.()
       markPreventUnmount()
     }
@@ -677,6 +688,7 @@ export function createOverlaySessionCoordinator<Payload>(
     },
     unmount() {
       preventUnmountRequested = false
+      preventUnmountCommitted = false
       sink.setPreventUnmountActive(false)
       getPrimitiveActions()?.unmount()
       if (!effectiveOpen) finishClose()
@@ -860,6 +872,7 @@ export function createOverlaySessionCoordinator<Payload>(
     triggerRef,
     defaultActionsRef,
     actions,
+    hasPreventUnmount: () => preventUnmountCommitted,
     observeClose,
     finishClose,
     completeTransition,

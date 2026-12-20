@@ -1264,13 +1264,17 @@ describe("scroll-state-store pipeline ordering, custom IO roots, and StrictMode 
 
     // Spec-faithful W3C IntersectionObserver simulator:
     // - Rejects any rootMargin token that is not strictly <number>px or <number>% (e.g. calc()).
-    // - Computes real rootBounds from viewport [0, viewportHeight] + rootMargin.
-    // - Evaluates exact intersection ratio against thresholds and fires only on transitions.
+    // - Computes real rootBounds from viewport [0, viewportWidth] x [0, viewportHeight] + rootMargin.
+    // - Tracks W3C threshold-bucket transitions across number or number[] thresholds.
     let viewportHeight = 500
-    const rects = new Map<Element, { top: number; bottom: number }>()
+    const viewportWidth = 1000
+    const rects = new Map<
+      Element,
+      { top: number; bottom: number; left?: number; right?: number }
+    >()
     const marginTokenRe = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:px|%)$/i
 
-    function parseSpecMargin(token: string, height: number): number {
+    function parseSpecMargin(token: string, referenceSize: number): number {
       if (!marginTokenRe.test(token)) {
         throw new SyntaxError(
           `rootMargin must be specified in pixels or percent: ${token}`,
@@ -1279,7 +1283,7 @@ describe("scroll-state-store pipeline ordering, custom IO roots, and StrictMode 
       if (token.toLowerCase().endsWith("px")) {
         return Number.parseFloat(token.slice(0, -2))
       }
-      return (Number.parseFloat(token.slice(0, -1)) / 100) * height
+      return (Number.parseFloat(token.slice(0, -1)) / 100) * referenceSize
     }
 
     interface SpecObserverInstance {
@@ -1293,9 +1297,11 @@ describe("scroll-state-store pipeline ordering, custom IO roots, and StrictMode 
       readonly rootMargin: string
       readonly thresholds: readonly number[]
       private readonly callback: IntersectionObserverCallback
-      private readonly targets = new Map<Element, boolean | null>()
+      private readonly targets = new Map<Element, number | null>()
       private readonly topToken: string
+      private readonly rightToken: string
       private readonly bottomToken: string
+      private readonly leftToken: string
 
       constructor(
         callback: IntersectionObserverCallback,
@@ -1307,13 +1313,17 @@ describe("scroll-state-store pipeline ordering, custom IO roots, and StrictMode 
         for (const token of rawTokens) {
           parseSpecMargin(token, viewportHeight)
         }
-        const [top = "0px", , bottom = top] = rawTokens
+        const [top = "0px", right = top, bottom = top, left = right] = rawTokens
         this.topToken = top
+        this.rightToken = right
         this.bottomToken = bottom
+        this.leftToken = left
         const rawThreshold = options?.threshold ?? 0
-        this.thresholds = Array.isArray(rawThreshold)
+        const unsorted = Array.isArray(rawThreshold)
           ? [...rawThreshold]
           : [rawThreshold]
+        this.thresholds =
+          unsorted.length > 0 ? unsorted.sort((a, b) => a - b) : [0]
         specObservers.push(this)
       }
 
@@ -1337,32 +1347,70 @@ describe("scroll-state-store pipeline ordering, custom IO roots, and StrictMode 
         const rootTop = 0 - parseSpecMargin(this.topToken, viewportHeight)
         const rootBottom =
           viewportHeight + parseSpecMargin(this.bottomToken, viewportHeight)
-        const minThreshold =
-          this.thresholds.length > 0 ? Math.min(...this.thresholds) : 0
+        const rootLeft = 0 - parseSpecMargin(this.leftToken, viewportWidth)
+        const rootRight =
+          viewportWidth + parseSpecMargin(this.rightToken, viewportWidth)
+        const minThreshold = this.thresholds[0] ?? 0
         const entries: IntersectionObserverEntry[] = []
 
-        for (const [target, prev] of this.targets.entries()) {
+        for (const [target, prevBucket] of this.targets.entries()) {
           const rect = rects.get(target)
           if (rect === undefined) continue
-          const height = rect.bottom - rect.top
-          const overlap = Math.max(
+          const left = rect.left ?? 0
+          const right = rect.right ?? viewportWidth
+          const height = Math.max(0, rect.bottom - rect.top)
+          const width = Math.max(0, right - left)
+          const touches =
+            rect.bottom >= rootTop &&
+            rect.top <= rootBottom &&
+            right >= rootLeft &&
+            left <= rootRight
+          const vOverlap = Math.max(
             0,
             Math.min(rect.bottom, rootBottom) - Math.max(rect.top, rootTop),
           )
+          const hOverlap = Math.max(
+            0,
+            Math.min(right, rootRight) - Math.max(left, rootLeft),
+          )
+          const area = height * width
+          const ratio = !touches
+            ? 0
+            : area > 0
+              ? (vOverlap * hOverlap) / area
+              : 1
           const intersecting =
-            minThreshold === 0
-              ? rect.bottom >= rootTop && rect.top <= rootBottom
-              : height > 0 && overlap / height >= minThreshold
+            minThreshold === 0 ? touches : touches && ratio >= minThreshold
+          let bucket = 0
+          if (intersecting) {
+            for (const threshold of this.thresholds) {
+              if (threshold === 0 ? touches : ratio >= threshold) {
+                bucket += 1
+              }
+            }
+          }
 
-          if (initial || prev === null || prev !== intersecting) {
-            this.targets.set(target, intersecting)
+          if (initial || prevBucket === null || prevBucket !== bucket) {
+            this.targets.set(target, bucket)
             entries.push({
               target,
               isIntersecting: intersecting,
-              boundingClientRect: rect as DOMRectReadOnly,
+              intersectionRatio: ratio,
+              boundingClientRect: {
+                top: rect.top,
+                bottom: rect.bottom,
+                left,
+                right,
+                width,
+                height,
+              } as DOMRectReadOnly,
               rootBounds: {
                 top: rootTop,
                 bottom: rootBottom,
+                left: rootLeft,
+                right: rootRight,
+                width: rootRight - rootLeft,
+                height: rootBottom - rootTop,
               } as DOMRectReadOnly,
             } as unknown as IntersectionObserverEntry)
           }
@@ -1385,12 +1433,22 @@ describe("scroll-state-store pipeline ordering, custom IO roots, and StrictMode 
     const offsetThresholdEl = { nodeType: 1, id: "sec-a" } as unknown as Element
     const multiThresholdEl = { nodeType: 1, id: "sec-b" } as unknown as Element
     const positiveMarginEl = { nodeType: 1, id: "sec-c" } as unknown as Element
+    const tallSectionEl = { nodeType: 1, id: "sec-tall" } as unknown as Element
+    const horizMarginEl = { nodeType: 1, id: "sec-horiz" } as unknown as Element
     rects.set(offsetThresholdEl, { top: 600, bottom: 640 })
     rects.set(multiThresholdEl, { top: 600, bottom: 640 })
     rects.set(positiveMarginEl, { top: 600, bottom: 640 })
+    rects.set(tallSectionEl, { top: 600, bottom: 1600 })
+    rects.set(horizMarginEl, { top: 600, bottom: 800, left: 0, right: 1000 })
 
-    const ctrl = createScrollStateController<never, "secA" | "secB" | "secC">(
-      createInitialScrollSnapshot([], ["secA", "secB", "secC"]),
+    const ctrl = createScrollStateController<
+      never,
+      "secA" | "secB" | "secC" | "tall" | "horiz"
+    >(
+      createInitialScrollSnapshot(
+        [],
+        ["secA", "secB", "secC", "tall", "horiz"],
+      ),
     )
 
     ctrl.sync({
@@ -1408,6 +1466,12 @@ describe("scroll-state-store pipeline ordering, custom IO roots, and StrictMode 
           rootMargin: "64px 0px 0px 0px",
           threshold: 0.5,
         },
+        tall: { element: tallSectionEl, offset: 64, threshold: 0.5 },
+        horiz: {
+          element: horizMarginEl,
+          rootMargin: "-64px -50px 0px -50px",
+          threshold: 0.5,
+        },
       },
     })
 
@@ -1421,6 +1485,8 @@ describe("scroll-state-store pipeline ordering, custom IO roots, and StrictMode 
       secA: "upcoming",
       secB: "upcoming",
       secC: "upcoming",
+      tall: "upcoming",
+      horiz: "upcoming",
     })
 
     // Scroll partially into bottom edge (< threshold) -> still "upcoming".
@@ -1433,7 +1499,7 @@ describe("scroll-state-store pipeline ordering, custom IO roots, and StrictMode 
     rects.set(multiThresholdEl, { top: 10, bottom: 50 })
     rects.set(positiveMarginEl, { top: -120, bottom: -80 })
     flushObservers()
-    expect(ctrl.getSnapshot().landmarks).toEqual({
+    expect(ctrl.getSnapshot().landmarks).toMatchObject({
       secA: "passed",
       secB: "passed",
       secC: "passed",
@@ -1444,11 +1510,53 @@ describe("scroll-state-store pipeline ordering, custom IO roots, and StrictMode 
     rects.set(multiThresholdEl, { top: 600, bottom: 640 })
     rects.set(positiveMarginEl, { top: 600, bottom: 640 })
     flushObservers()
-    expect(ctrl.getSnapshot().landmarks).toEqual({
+    expect(ctrl.getSnapshot().landmarks).toMatchObject({
       secA: "upcoming",
       secB: "upcoming",
       secC: "upcoming",
     })
+
+    // (a) Straddling "passed" ([-40, 160], h = 200: 96/200 = 0.48 < 0.5) jumping directly to top ([600, 800]):
+    //     companion (mode: "below") must fire on threshold 1 and recover from "passed" -> "upcoming".
+    rects.set(offsetThresholdEl, { top: 100, bottom: 300 })
+    flushObservers()
+    expect(ctrl.getSnapshot().landmarks.secA).toBe("visible")
+    rects.set(offsetThresholdEl, { top: -40, bottom: 160 })
+    flushObservers()
+    expect(ctrl.getSnapshot().landmarks.secA).toBe("passed")
+    rects.set(offsetThresholdEl, { top: 600, bottom: 800 })
+    flushObservers()
+    expect(ctrl.getSnapshot().landmarks.secA).toBe("upcoming")
+
+    // (b) Smooth tall-section (h = 1000, offset = 64, threshold = 0.5) scrolling down past viewport
+    //     and smoothly back up without ever reaching primary threshold 0.5 (436/1000 < 0.5):
+    //     companion threshold 1 fires the instant top >= effectiveRootTop (64) -> "upcoming".
+    rects.set(tallSectionEl, { top: -400, bottom: 600 })
+    flushObservers()
+    rects.set(tallSectionEl, { top: -1100, bottom: -100 })
+    flushObservers()
+    expect(ctrl.getSnapshot().landmarks.tall).toBe("passed")
+    rects.set(tallSectionEl, { top: -900, bottom: 100 })
+    flushObservers()
+    expect(ctrl.getSnapshot().landmarks.tall).toBe("passed")
+    rects.set(tallSectionEl, { top: -200, bottom: 800 })
+    flushObservers()
+    expect(ctrl.getSnapshot().landmarks.tall).toBe("passed")
+    rects.set(tallSectionEl, { top: 64, bottom: 1064 })
+    flushObservers()
+    expect(ctrl.getSnapshot().landmarks.tall).toBe("upcoming")
+
+    // (c) Negative horizontal rootMargin (-64px -50px 0px -50px) must not cap companion
+    //     intersectionRatio < 1 or block upward recovery from straddling "passed" -> "upcoming".
+    rects.set(horizMarginEl, { top: 100, bottom: 300, left: 0, right: 1000 })
+    flushObservers()
+    expect(ctrl.getSnapshot().landmarks.horiz).toBe("visible")
+    rects.set(horizMarginEl, { top: -40, bottom: 160, left: 0, right: 1000 })
+    flushObservers()
+    expect(ctrl.getSnapshot().landmarks.horiz).toBe("passed")
+    rects.set(horizMarginEl, { top: 600, bottom: 800, left: 0, right: 1000 })
+    flushObservers()
+    expect(ctrl.getSnapshot().landmarks.horiz).toBe("upcoming")
 
     // After dynamic viewport height resize (500 -> 900), jumping into [10, 50] still transitions to "passed" without observer drift.
     viewportHeight = 900

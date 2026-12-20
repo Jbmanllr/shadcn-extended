@@ -716,7 +716,13 @@ export function useAdaptiveOverlay<
     if (!needsTwoPhaseSwap || !canCommitSwap(surfaceDiffers, effectiveOpen)) {
       return
     }
-    if (!effectiveOpen && !isPreventUnmountActive) coordinator.finishClose()
+    if (
+      !effectiveOpen &&
+      !isPreventUnmountActive &&
+      !coordinator.hasPreventUnmount()
+    ) {
+      coordinator.finishClose()
+    }
     if (effectiveOpen) captureFocus()
     const nextHostGen = hostGeneration + 1
     coordinator.commitHostGeneration(nextHostGen)

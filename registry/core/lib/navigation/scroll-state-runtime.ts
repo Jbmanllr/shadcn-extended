@@ -449,7 +449,7 @@ function buildPassedZoneRootMargin(
     const bottomExpandPx = expandSentinelMarginPx(bottom)
     return {
       mode: "below",
-      rootMargin: `${top} ${right} ${bottomExpandPx}px ${left}`,
+      rootMargin: `${top} ${expandSentinelMarginPx(right)}px ${bottomExpandPx}px ${expandSentinelMarginPx(left)}px`,
       topMarginToken: top,
       topExpandPx: 0,
     }
@@ -691,7 +691,11 @@ export function subscribePooledLandmark(
         }
         flushLandmarkNotifications(pendingNotifies)
       },
-      { root, rootMargin: companionConfig.rootMargin, threshold: 0 },
+      {
+        root,
+        rootMargin: companionConfig.rootMargin,
+        threshold: companionConfig.mode === "below" ? [0, 1] : 0,
+      },
     )
     pool = { observer, companionObserver, elements }
     poolMap.set(poolKey, pool)

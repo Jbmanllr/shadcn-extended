@@ -16,8 +16,7 @@ export type OverlaySurfaceFinalFocus =
 
 type DeferredReason = "composition" | "gesture" | "popup" | "embed"
 
-export type OverlayTransferPendingKind =
-  "close-missing" | "close-preview" | "swap"
+type OverlayTransferPendingKind = "close-missing" | "close-preview" | "swap"
 
 interface UseOverlayTransferOptions {
   readonly open: boolean

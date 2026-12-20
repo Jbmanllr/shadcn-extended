@@ -181,6 +181,14 @@ function setupEngineHarness(initialStyle: MockLayoutStyle) {
 describe("GridDetectorCoordinator line-probe readiness", () => {
   const cleanups: Array<() => void> = []
 
+  const runCleanup = (fn: () => void) => {
+    const index = cleanups.indexOf(fn)
+    if (index !== -1) {
+      cleanups.splice(index, 1)
+    }
+    fn()
+  }
+
   afterEach(() => {
     while (cleanups.length > 0) {
       cleanups.pop()!()
@@ -247,8 +255,8 @@ describe("GridDetectorCoordinator line-probe readiness", () => {
 
     // Shrink with a missing intermediate slot: fresh 3-probe grid where line 1 and line 3 arrive
     // (leaving index 1 undefined), then grid shrinks to 2 columns (truncating length to 2 with hole at index 1).
-    unregister()
-    harness.cleanup()
+    runCleanup(unregister)
+    runCleanup(harness.cleanup)
 
     const shrinkHarness = setupEngineHarness({
       gridTemplateColumns: "100px 100px 100px",
@@ -282,7 +290,6 @@ describe("GridDetectorCoordinator line-probe readiness", () => {
       { target: threeProbes[0], width: 200, height: 80 },
       { target: threeProbes[2], width: 200, height: 160 },
     ])
-    harness.flushRaf()
     shrinkHarness.flushRaf()
     expect(shrinkHarness.states).toHaveLength(0)
 
@@ -358,8 +365,8 @@ describe("GridDetectorCoordinator line-probe readiness", () => {
     await Promise.resolve()
     expect(ro.observed.has(document.documentElement)).toBe(false)
 
-    unregister()
-    harness.cleanup()
+    runCleanup(unregister)
+    runCleanup(harness.cleanup)
 
     // Guard check: when document.documentElement is already observed as grid-scope,
     // toggling data-responsive must neither double-observe nor unobserve documentElement.

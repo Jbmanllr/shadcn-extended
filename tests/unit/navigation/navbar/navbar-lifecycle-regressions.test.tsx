@@ -286,6 +286,25 @@ describe("Navbar runtime lifecycle & completion regressions", () => {
     })
     expect(document.activeElement).toBe(btn)
     expect(nav.hasAttribute("data-locked")).toBe(true)
+
+    act(() => {
+      outside.focus()
+    })
+    expect(nav.hasAttribute("data-locked")).toBe(false)
+
+    // 3. Synchronous pointerdown -> pointerup -> window keydown("Tab") -> btn.focus()
+    //    before the pointerup microtask drains: keydown must remain armed after pointerup
+    //    so keyboard focus immediately disarms pointerOrigin and activates data-locked.
+    act(() => {
+      nav.dispatchEvent(new Event("pointerdown", { bubbles: true }))
+      window.dispatchEvent(new Event("pointerup", { bubbles: true }))
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Tab", bubbles: true }),
+      )
+      btn.focus()
+    })
+    expect(document.activeElement).toBe(btn)
+    expect(nav.hasAttribute("data-locked")).toBe(true)
   })
 
   it("delivers onOpenChangeComplete after rapid reduced-motion toggle reversal before the settlement microtask drains", async () => {

@@ -690,7 +690,8 @@ function useBarFocusAndKeyboard(params: {
         }
         removePointerListeners()
         const handlePointerEnd = () => {
-          removePointerListeners()
+          window.removeEventListener("pointerup", handlePointerEnd, true)
+          window.removeEventListener("pointercancel", handlePointerEnd, true)
           queueMicrotask(() => {
             if (pointerGenerationRef.current === generation) {
               disarmPointerOrigin()

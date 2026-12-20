@@ -1329,6 +1329,35 @@ export function GridPage() {
     )
     expect(oddEnds.has(13)).toBe(true)
 
+    // Hidden cell revealed by a theme/responsive rule can exceed the subset-sum budget
+    // with distinct prime spans: both hidden-skipped (23) and all-visible (24) row ends must be collected.
+    const hiddenPrimeSpanCells = [1, 2, 3, 5, 7, 11, 13].map(
+      (rowSpan, index) => ({
+        colStart: "auto" as const,
+        rowStart: "auto" as const,
+        colSpan: 1,
+        rowSpan,
+        isDirectCell: true,
+        ...(index === 0 ? { hidden: true } : {}),
+      }),
+    )
+    const hiddenPrimeEst = gridGeometry.estimateGridRowCeiling(
+      2,
+      undefined,
+      hiddenPrimeSpanCells,
+    )
+    expect(hiddenPrimeEst.ceiling).toBeGreaterThanOrEqual(24)
+    const hiddenPrimeEnds = new Set<number>()
+    gridGeometry.collectRowEnds(
+      hiddenPrimeEnds,
+      hiddenPrimeSpanCells,
+      hiddenPrimeEst.ceiling,
+      2,
+      0,
+    )
+    expect(hiddenPrimeEnds.has(23)).toBe(true)
+    expect(hiddenPrimeEnds.has(24)).toBe(true)
+
     // Uniform 1x2 cells across 10 columns keep exact 20-row ceiling without over-allocation.
     const uniformTallCells = Array.from({ length: 100 }, () => ({
       colStart: "auto" as const,

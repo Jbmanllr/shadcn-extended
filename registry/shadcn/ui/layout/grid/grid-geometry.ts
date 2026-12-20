@@ -386,7 +386,9 @@ export function collectRowEnds(
   let columnStarts = 0
   let maxPinned = 0
   let autoRows = 0
+  let hasHidden = false
   for (const cell of cells) {
+    if (cell.hidden) hasHidden = true
     if (cell.rowStart !== "auto") {
       const row = cell.rowStart - 1 + cell.rowSpan
       candidates.add(row)
@@ -404,6 +406,10 @@ export function collectRowEnds(
   ends.add(ceiling)
   const actual = sparseRowEnd(cells, columns, true)
   if (actual > explicitRows) ends.add(actual)
+  if (hasHidden) {
+    const visibleActual = sparseRowEnd(cells, columns, false)
+    if (visibleActual > explicitRows) ends.add(visibleActual)
+  }
   // A pin can push two otherwise adjacent spans into the same column.
   const limit =
     maxPinned && spans.size > 1
@@ -470,8 +476,10 @@ function countUniqueOccupiedSlots(rects: readonly PositionedRect[]): number {
  *
  * Uses exact counts for empty, regular single-span, first-cell-pinned, and
  * uniform-span grids (keeping 10x10 = 18, 30x30 = 58, 100x100 = 198, and
- * 20x10 100x2-col spans = 28 boundaries), and bounds mixed spans without
- * predicting individual placements, which can differ between browsers.
+ * 20x10 100x2-col spans = 28 boundaries). For mixed spans or partial starts
+ * (Case D), combines the row-group bound with exact W3C CSS Grid Level 1
+ * (§8.5) sparse placement (`sparseRowEnd`) whenever multi-row auto cells are
+ * present.
  */
 export function estimateGridRowCeiling(
   columns: number,

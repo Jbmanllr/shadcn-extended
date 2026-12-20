@@ -1178,4 +1178,117 @@ describe("useAdaptiveOverlay", () => {
     expect(controlled.current.session).toEqual({ id: 1, phase: "ended" })
     expect(controlledCompletions).toEqual([false])
   })
+
+  it("honors actionsRef.preventUnmountOnClose across direct controlled open: true -> false and mid-exit swaps (sequential and same-commit) until actionsRef.unmount(), while clearing ignored controlled closes", () => {
+    // 1. Sequential: actionsRef.preventUnmountOnClose() -> direct controlled open: false -> mid-exit Surface Swap
+    media.setWidth(900)
+    const sequentialCompletions: boolean[] = []
+    const sequential = mountOverlayHook({
+      nativeSurface: "dialog",
+      responsive: { base: "drawer", md: "dialog" },
+      open: true,
+      onOpenChangeComplete: (open) => {
+        sequentialCompletions.push(open)
+      },
+    })
+    expect(sequential.current.surface).toBe("dialog")
+    expect(sequential.current.session).toEqual({ id: 1, phase: "live" })
+
+    act(() => {
+      sequential.current.actionsRef.current.preventUnmountOnClose()
+    })
+    sequential.rerender({
+      nativeSurface: "dialog",
+      responsive: { base: "drawer", md: "dialog" },
+      open: false,
+      onOpenChangeComplete: (open) => {
+        sequentialCompletions.push(open)
+      },
+    })
+    expect(sequential.current.open).toBe(false)
+    expect(sequential.current.session).toEqual({ id: 1, phase: "live" })
+    expect(sequentialCompletions).toEqual([])
+
+    act(() => media.setWidth(400))
+    expect(sequential.current.surface).toBe("drawer")
+    expect(sequential.current.isSwapActive).toBe(true)
+    expect(sequential.current.session).toEqual({ id: 1, phase: "live" })
+    expect(sequentialCompletions).toEqual([])
+
+    act(() => {
+      sequential.current.actionsRef.current.unmount()
+    })
+    expect(sequential.current.isSwapActive).toBe(false)
+    expect(sequential.current.session).toEqual({ id: 1, phase: "ended" })
+    expect(sequentialCompletions).toEqual([false])
+
+    // 2. Same-commit: actionsRef.preventUnmountOnClose() -> controlled open: false + Surface Swap in one commit
+    act(() => media.setWidth(900))
+    const sameCommitCompletions: boolean[] = []
+    const sameCommit = mountOverlayHook({
+      nativeSurface: "dialog",
+      responsive: { base: "drawer", md: "dialog" },
+      open: true,
+      onOpenChangeComplete: (open) => {
+        sameCommitCompletions.push(open)
+      },
+    })
+    expect(sameCommit.current.surface).toBe("dialog")
+
+    act(() => {
+      sameCommit.current.actionsRef.current.preventUnmountOnClose()
+    })
+    sameCommit.rerender({
+      nativeSurface: "dialog",
+      responsive: { base: "drawer", md: "drawer" },
+      open: false,
+      onOpenChangeComplete: (open) => {
+        sameCommitCompletions.push(open)
+      },
+    })
+    expect(sameCommit.current.surface).toBe("drawer")
+    expect(sameCommit.current.isSwapActive).toBe(true)
+    expect(sameCommit.current.session).toEqual({ id: 1, phase: "live" })
+    expect(sameCommitCompletions).toEqual([])
+
+    act(() => {
+      sameCommit.current.actionsRef.current.unmount()
+    })
+    expect(sameCommit.current.isSwapActive).toBe(false)
+    expect(sameCommit.current.session).toEqual({ id: 1, phase: "ended" })
+    expect(sameCommitCompletions).toEqual([false])
+
+    // 3. Ignored controlled close after actionsRef.preventUnmountOnClose() clears cleanly on re-render
+    act(() => media.setWidth(900))
+    const ignoredCompletions: boolean[] = []
+    const ignored = mountOverlayHook({
+      nativeSurface: "dialog",
+      responsive: { base: "drawer", md: "dialog" },
+      open: true,
+      onOpenChangeComplete: (open) => {
+        ignoredCompletions.push(open)
+      },
+    })
+
+    act(() => {
+      ignored.current.actionsRef.current.preventUnmountOnClose()
+      ignored.current
+        .getRootProps()
+        .onOpenChange(false, createCancelableOverlayDetails("escape-key"))
+    })
+    expect(ignored.current.open).toBe(true)
+
+    ignored.rerender({
+      nativeSurface: "dialog",
+      responsive: { base: "drawer", md: "drawer" },
+      open: false,
+      onOpenChangeComplete: (open) => {
+        ignoredCompletions.push(open)
+      },
+    })
+    expect(ignored.current.surface).toBe("drawer")
+    expect(ignored.current.isSwapActive).toBe(false)
+    expect(ignored.current.session).toEqual({ id: 1, phase: "ended" })
+    expect(ignoredCompletions).toEqual([false])
+  })
 })
