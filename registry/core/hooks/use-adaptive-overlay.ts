@@ -582,6 +582,10 @@ export function useAdaptiveOverlay<
   }
 
   const [preventUnmountActive, setPreventUnmountActive] = useState(false)
+  if (preventUnmountActive && effectiveOpen) {
+    setPreventUnmountActive(false)
+  }
+  const isPreventUnmountActive = !effectiveOpen && preventUnmountActive
   const [committedResolved, setCommittedResolved] =
     useState<ResolvedSurfaceVariant<TNative | "drawer" | "sheet">>(
       targetResolved,
@@ -595,13 +599,13 @@ export function useAdaptiveOverlay<
     !surfaceDiffers &&
     getResolvedSurfaceEdge(targetResolved) !==
       getResolvedSurfaceEdge(committedResolved)
-  const isSwapActive = effectiveOpen || isExiting || preventUnmountActive
+  const isSwapActive = effectiveOpen || isExiting || isPreventUnmountActive
   const commitMode = useValueWhileOpen(
     effectiveOpen,
     (typeof commitModeProp === "object"
       ? commitModeProp[targetResolved.surface as TNative | "drawer" | "sheet"]
       : commitModeProp) ?? "immediate",
-    isExiting || preventUnmountActive,
+    isExiting || isPreventUnmountActive,
   )
 
   const [hoverOnly, setHoverOnly] = useState(false)
@@ -628,6 +632,17 @@ export function useAdaptiveOverlay<
   )
   const renderPlan = createOverlayRenderPlan()
 
+  const dismissPreview = effectiveOpen && hoverOnly && changing
+  const transferPending = !effectiveOpen
+    ? null
+    : missingDestination
+      ? "close-missing"
+      : dismissPreview
+        ? "close-preview"
+        : changing
+          ? "swap"
+          : null
+
   const {
     contentRef,
     ready: transferReady,
@@ -639,13 +654,12 @@ export function useAdaptiveOverlay<
     resolveDefaultFinalFocus,
   } = useOverlayTransfer({
     open: effectiveOpen,
-    pending: changing || missingDestination,
+    pending: transferPending,
     getActiveTrigger: coordinator.getActiveTriggerElement,
     getFinalFocusCandidates: coordinator.getFinalFocusCandidates,
     onContentInteraction: confirmIntent,
   })
 
-  const dismissPreview = effectiveOpen && hoverOnly && changing
   const needsTwoPhaseSwap =
     changing &&
     transferReady &&
@@ -702,7 +716,7 @@ export function useAdaptiveOverlay<
     if (!needsTwoPhaseSwap || !canCommitSwap(surfaceDiffers, effectiveOpen)) {
       return
     }
-    if (!effectiveOpen && !preventUnmountActive) coordinator.finishClose()
+    if (!effectiveOpen && !isPreventUnmountActive) coordinator.finishClose()
     if (effectiveOpen) captureFocus()
     const nextHostGen = hostGeneration + 1
     coordinator.commitHostGeneration(nextHostGen)
@@ -724,7 +738,7 @@ export function useAdaptiveOverlay<
     hostGeneration,
     hasExternalBranches,
     needsTwoPhaseSwap,
-    preventUnmountActive,
+    isPreventUnmountActive,
     targetResolved,
     trackImplicit,
   ])

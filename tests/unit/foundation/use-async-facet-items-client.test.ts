@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { act, createElement, StrictMode, useState } from "react"
+import {
+  act,
+  createElement,
+  StrictMode,
+  useLayoutEffect,
+  useState,
+} from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
@@ -1492,5 +1498,177 @@ describe("useAsyncFacetItems pagination allocation & synchronous tenant isolatio
       expect(snap.nextCursor).toBeNull()
       expect(snap.totalCount).toBeUndefined()
     }
+  })
+
+  it("aborts and drops in-flight primary, loadMore, and invalidated prop fetches before passive effects so layout-to-effect microtasks never latch stale state", async () => {
+    // 1. enabled: true -> false with primary resolve + reject + loadMore resolve in the layout-to-passive microtask window
+    const signals: AbortSignal[] = []
+    const deferreds: Deferred<
+      AsyncFacetFetchResult<FacetOption<string>, string>
+    >[] = []
+    let onLayoutAfterSync: (() => void) | null = null
+    let latest!: UseAsyncFacetItemsResult<FacetOption<string>, string>
+
+    function LayoutRaceHost(
+      props: Omit<
+        UseAsyncFacetItemsOptions<FacetOption<string>, string>,
+        "fetcher"
+      >,
+    ) {
+      latest = useAsyncFacetItems({
+        ...props,
+        fetcher: ({ signal }) => {
+          signals.push(signal)
+          const d =
+            createDeferred<AsyncFacetFetchResult<FacetOption<string>, string>>()
+          deferreds.push(d)
+          return d.promise
+        },
+      })
+      useLayoutEffect(() => {
+        const cb = onLayoutAfterSync
+        onLayoutAfterSync = null
+        cb?.()
+      })
+      return null
+    }
+
+    const root = createTestRoot()
+
+    // 1a. Primary resolve settling between useLayoutEffect(syncOptions) and useEffect(flushPendingPropTransition)
+    root.render(
+      createElement(LayoutRaceHost, {
+        enabled: true,
+        debounceMs: 0,
+        maxCacheEntries: 0,
+        resetQueryOnDisable: true,
+      }),
+    )
+    act(() => latest.setInputValue("ab"))
+    expect(latest.status).toBe("loading")
+    const abSignal = signals.at(-1)!
+    const abDeferred = deferreds.at(-1)!
+    let abortedInLayout = false
+    onLayoutAfterSync = () => {
+      abortedInLayout = abSignal.aborted
+      abDeferred.resolve({ items: [makeOption("stale-ab")] })
+    }
+    root.render(
+      createElement(LayoutRaceHost, {
+        enabled: false,
+        debounceMs: 0,
+        maxCacheEntries: 0,
+        resetQueryOnDisable: true,
+      }),
+    )
+    await flushMicrotasks()
+    expect(abortedInLayout).toBe(true)
+    expect(latest.inputValue).toBe("")
+    expect(latest.status).toBe("idle")
+    expect(latest.items.values).toEqual([])
+    expect(latest.error).toBeNull()
+
+    // 1b. Primary rejection settling between layout and passive effects while disabling
+    root.render(
+      createElement(LayoutRaceHost, {
+        enabled: true,
+        debounceMs: 0,
+        maxCacheEntries: 0,
+        resetQueryOnDisable: true,
+      }),
+    )
+    expect(latest.status).toBe("loading")
+    const errSignal = signals.at(-1)!
+    const errDeferred = deferreds.at(-1)!
+    abortedInLayout = false
+    onLayoutAfterSync = () => {
+      abortedInLayout = errSignal.aborted
+      errDeferred.reject(new Error("Late failure while disabling"))
+    }
+    root.render(
+      createElement(LayoutRaceHost, {
+        enabled: false,
+        debounceMs: 0,
+        maxCacheEntries: 0,
+        resetQueryOnDisable: true,
+      }),
+    )
+    await flushMicrotasks()
+    expect(abortedInLayout).toBe(true)
+    expect(latest.status).toBe("idle")
+    expect(latest.error).toBeNull()
+
+    // 1c. loadMore settling between layout and passive effects while disabling
+    root.render(
+      createElement(LayoutRaceHost, {
+        enabled: true,
+        debounceMs: 0,
+        maxCacheEntries: 0,
+      }),
+    )
+    await act(async () => {
+      deferreds.at(-1)?.resolve({
+        items: [makeOption("p0-a")],
+        nextCursor: "c1",
+        hasMore: true,
+      })
+    })
+    expect(latest.status).toBe("success")
+    act(() => latest.loadMore())
+    expect(latest.isLoadingMore).toBe(true)
+    const lmSignal = signals.at(-1)!
+    const lmDeferred = deferreds.at(-1)!
+    abortedInLayout = false
+    onLayoutAfterSync = () => {
+      abortedInLayout = lmSignal.aborted
+      lmDeferred.resolve({
+        items: [makeOption("stale-p1")],
+        nextCursor: null,
+        hasMore: false,
+      })
+    }
+    root.render(
+      createElement(LayoutRaceHost, {
+        enabled: false,
+        debounceMs: 0,
+        maxCacheEntries: 0,
+      }),
+    )
+    await flushMicrotasks()
+    expect(abortedInLayout).toBe(true)
+    expect(latest.status).toBe("success")
+    expect(latest.isLoadingMore).toBe(false)
+    expect(latest.loadMoreError).toBeNull()
+    expect(latest.items.values).toEqual(["p0-a"])
+
+    // 2. minQueryLength increasing above active query cancels in-flight fetch before passive effects
+    root.render(
+      createElement(LayoutRaceHost, {
+        enabled: true,
+        debounceMs: 0,
+        maxCacheEntries: 0,
+        minQueryLength: 0,
+      }),
+    )
+    act(() => latest.setInputValue("a"))
+    const shortSignal = signals.at(-1)!
+    const shortDeferred = deferreds.at(-1)!
+    abortedInLayout = false
+    onLayoutAfterSync = () => {
+      abortedInLayout = shortSignal.aborted
+      shortDeferred.resolve({ items: [makeOption("stale-short")] })
+    }
+    root.render(
+      createElement(LayoutRaceHost, {
+        enabled: true,
+        debounceMs: 0,
+        maxCacheEntries: 0,
+        minQueryLength: 2,
+      }),
+    )
+    await flushMicrotasks()
+    expect(abortedInLayout).toBe(true)
+    expect(latest.status).toBe("idle")
+    expect(latest.items.values).toEqual([])
   })
 })
