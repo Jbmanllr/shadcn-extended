@@ -19,7 +19,9 @@ import {
 } from "@/lib/input-capability-context"
 import {
   responsiveBreakpoints,
+  type Breakpoint,
   type DefaultResponsiveInput,
+  type NamedBreakpoint,
   type ResponsiveConfig,
 } from "@/lib/responsive-config"
 import {
@@ -30,24 +32,79 @@ import {
 
 export { useResponsiveConfig }
 
+const EMPTY_OVERRIDDEN_BREAKPOINTS: ReadonlySet<string> =
+  /*#__PURE__*/ new Set<string>()
+
+function setOwnBreakpointEntry(
+  target: Record<string, string>,
+  key: string,
+  value: string,
+): void {
+  if (key === "__proto__") {
+    Object.defineProperty(target, key, {
+      value,
+      enumerable: true,
+      configurable: true,
+      writable: false,
+    })
+  } else {
+    target[key] = value
+  }
+}
+
 function areBreakpointsEqual(
-  a: Readonly<Record<string, string>> | undefined,
-  b: Readonly<Record<string, string>> | undefined,
+  a: Readonly<Record<string, string | undefined>> | undefined,
+  b: Readonly<Record<string, string | undefined>> | undefined,
 ): boolean {
+  const hasA = a != null && typeof a === "object"
+  const hasB = b != null && typeof b === "object"
+  if (!hasA && !hasB) {
+    return true
+  }
+  if (!hasA || !hasB) {
+    return false
+  }
   if (a === b) {
     return true
   }
-  if (a === undefined || b === undefined) {
-    return false
-  }
   const keysA = Object.keys(a)
   const keysB = Object.keys(b)
-  if (keysA.length !== keysB.length) {
-    return false
+  let indexA = 0
+  let indexB = 0
+  while (indexA < keysA.length || indexB < keysB.length) {
+    while (indexA < keysA.length) {
+      const key = keysA[indexA]
+      if (key !== undefined && typeof a[key] === "string") {
+        break
+      }
+      indexA += 1
+    }
+    while (indexB < keysB.length) {
+      const key = keysB[indexB]
+      if (key !== undefined && typeof b[key] === "string") {
+        break
+      }
+      indexB += 1
+    }
+    const keyA = keysA[indexA]
+    const keyB = keysB[indexB]
+    if (keyA === undefined || keyB === undefined) {
+      return keyA === undefined && keyB === undefined
+    }
+    if (keyA !== keyB || a[keyA] !== b[keyB]) {
+      return false
+    }
+    indexA += 1
+    indexB += 1
   }
-  for (let i = 0; i < keysA.length; i += 1) {
-    const keyA = keysA[i]
-    if (keyA === undefined || keyA !== keysB[i] || a[keyA] !== b[keyA]) {
+  return true
+}
+
+function isStringRecord(
+  record: Readonly<Record<string, string | undefined>>,
+): record is Readonly<Record<string, string>> {
+  for (const key of Object.keys(record)) {
+    if (typeof record[key] !== "string") {
       return false
     }
   }
@@ -55,23 +112,153 @@ function areBreakpointsEqual(
 }
 
 function normalizeBreakpoints(
-  breakpoints: Readonly<Record<string, string>> | undefined,
+  breakpoints: Readonly<Record<string, string | undefined>> | undefined,
 ): Readonly<Record<string, string>> | undefined {
-  if (breakpoints === undefined) {
+  if (breakpoints == null || typeof breakpoints !== "object") {
     return undefined
   }
-  if (Object.isFrozen(breakpoints)) {
+  if (Object.isFrozen(breakpoints) && isStringRecord(breakpoints)) {
     return breakpoints
   }
-  return Object.freeze({ ...breakpoints })
+  const copy: Record<string, string> = {}
+  for (const key of Object.keys(breakpoints)) {
+    const value = breakpoints[key]
+    if (typeof value === "string") {
+      setOwnBreakpointEntry(copy, key, value)
+    }
+  }
+  return Object.freeze(copy)
 }
 
-function useStableValue<T>(
-  value: T,
-  isEqual: (a: T, b: T) => boolean,
-  normalize: (value: T) => T,
-): T {
-  const [stableValue, setStableValue] = useState<T>(() => normalize(value))
+function areOverriddenBreakpointsEqual(
+  a: ReadonlySet<string> | undefined,
+  b: ReadonlySet<string> | undefined,
+): boolean {
+  if (a === b) {
+    return true
+  }
+  const sizeA = a?.size ?? 0
+  const sizeB = b?.size ?? 0
+  if (sizeA !== sizeB) {
+    return false
+  }
+  if (sizeA === 0 || a === undefined || b === undefined) {
+    return true
+  }
+  for (const key of a) {
+    if (!b.has(key)) {
+      return false
+    }
+  }
+  return true
+}
+
+interface MergedBreakpointsResult {
+  readonly breakpoints: Readonly<Record<string, string>>
+  readonly overriddenBreakpoints: ReadonlySet<string>
+}
+
+function mergeBreakpointsWithParent(
+  parentBreakpoints: Readonly<Record<string, string>>,
+  parentOverridden: ReadonlySet<string> | undefined,
+  incoming: Readonly<Record<string, string>> | undefined,
+): MergedBreakpointsResult {
+  const effectiveParentOverridden =
+    parentOverridden ?? EMPTY_OVERRIDDEN_BREAKPOINTS
+
+  if (incoming === undefined) {
+    return {
+      breakpoints: parentBreakpoints,
+      overriddenBreakpoints: effectiveParentOverridden,
+    }
+  }
+
+  const incomingKeys = Object.keys(incoming)
+  if (incomingKeys.length === 0) {
+    return {
+      breakpoints: parentBreakpoints,
+      overriddenBreakpoints: effectiveParentOverridden,
+    }
+  }
+
+  const isSubsetOfParent = incomingKeys.every((key) =>
+    Object.hasOwn(parentBreakpoints, key),
+  )
+
+  if (!isSubsetOfParent) {
+    return {
+      breakpoints: incoming,
+      overriddenBreakpoints: new Set<string>(incomingKeys),
+    }
+  }
+
+  let anyWidthChanged = false
+  for (const key of incomingKeys) {
+    if (parentBreakpoints[key] !== incoming[key]) {
+      anyWidthChanged = true
+      break
+    }
+  }
+
+  let nextBreakpoints: Readonly<Record<string, string>>
+  if (!anyWidthChanged) {
+    nextBreakpoints = parentBreakpoints
+  } else {
+    const merged: Record<string, string> = {}
+    for (const tier of Object.keys(parentBreakpoints)) {
+      const value = Object.hasOwn(incoming, tier)
+        ? incoming[tier]
+        : parentBreakpoints[tier]
+      if (value !== undefined) {
+        setOwnBreakpointEntry(merged, tier, value)
+      }
+    }
+    nextBreakpoints = Object.freeze(merged)
+  }
+
+  let anyNewOverride = false
+  for (const key of incomingKeys) {
+    if (!effectiveParentOverridden.has(key)) {
+      anyNewOverride = true
+      break
+    }
+  }
+
+  const nextOverridden = anyNewOverride
+    ? new Set<string>([...effectiveParentOverridden, ...incomingKeys])
+    : effectiveParentOverridden
+
+  return {
+    breakpoints: nextBreakpoints,
+    overriddenBreakpoints: nextOverridden,
+  }
+}
+
+function identity<T>(value: T): T {
+  return value
+}
+
+function areMergedBreakpointsEqual(
+  a: MergedBreakpointsResult,
+  b: MergedBreakpointsResult,
+): boolean {
+  return (
+    areBreakpointsEqual(a.breakpoints, b.breakpoints) &&
+    areOverriddenBreakpointsEqual(
+      a.overriddenBreakpoints,
+      b.overriddenBreakpoints,
+    )
+  )
+}
+
+function useStableValue<TInput, TNormalized extends TInput = TInput>(
+  value: TInput,
+  isEqual: (a: TInput, b: TInput) => boolean,
+  normalize: (value: TInput) => TNormalized,
+): TNormalized {
+  const [stableValue, setStableValue] = useState<TNormalized>(() =>
+    normalize(value),
+  )
 
   if (!isEqual(stableValue, value)) {
     const nextValue = normalize(value)
@@ -84,24 +271,57 @@ function useStableValue<T>(
   return stableValue
 }
 
+type DefinedBreakpointKey<
+  TBreakpoints extends Readonly<Record<string, string | undefined>>,
+> = {
+  [K in Extract<keyof TBreakpoints, string>]: [
+    Exclude<TBreakpoints[K], undefined>,
+  ] extends [never]
+    ? never
+    : K
+}[Extract<keyof TBreakpoints, string>]
+
+type ResponsiveProviderMemberTier<
+  TBreakpoints extends Readonly<Record<string, string | undefined>>,
+> = [Exclude<DefinedBreakpointKey<TBreakpoints>, NamedBreakpoint>] extends [
+  never,
+]
+  ? Breakpoint
+  : "base" | DefinedBreakpointKey<TBreakpoints>
+
+type ResponsiveProviderTierDistributor<TBreakpoints> =
+  TBreakpoints extends Readonly<Record<string, string | undefined>>
+    ? (tier: ResponsiveProviderMemberTier<TBreakpoints>) => void
+    : never
+
+export type ResponsiveProviderTier<
+  TBreakpoints extends Readonly<Record<string, string | undefined>> =
+    typeof responsiveBreakpoints,
+> = [ResponsiveProviderTierDistributor<TBreakpoints>] extends [
+  (tier: infer TTier extends string) => void,
+]
+  ? TTier
+  : Breakpoint
+
 export interface ResponsiveProviderProps<
-  TBreakpoints extends Readonly<Record<string, string>> =
+  TBreakpoints extends Readonly<Record<string, string | undefined>> =
     typeof responsiveBreakpoints,
 > {
   readonly breakpoints?: TBreakpoints
   readonly defaultResponsive?: DefaultResponsiveInput<
-    "base" | Extract<keyof TBreakpoints, string>
+    ResponsiveProviderTier<TBreakpoints>
   >
   readonly defaultEdge?: Partial<ResponsiveConfig["defaultEdge"]>
-  readonly ssrBreakpoint?: "base" | Extract<keyof TBreakpoints, string>
+  readonly ssrBreakpoint?: ResponsiveProviderTier<TBreakpoints>
   readonly ssrInputCapability?: InputCapability
   readonly inputCapability?: InputCapability
   readonly children: ReactNode
 }
 
 export function ResponsiveProvider<
-  TBreakpoints extends Readonly<Record<string, string>> =
-    typeof responsiveBreakpoints,
+  TBreakpoints extends Readonly<Record<string, string | undefined>> = Readonly<
+    Record<string, string | undefined>
+  >,
 >({
   breakpoints,
   defaultResponsive,
@@ -119,6 +339,7 @@ export function ResponsiveProvider<
   const sheetEdge = defaultEdge?.sheet
 
   const stableBreakpoints = useStableValue<
+    Readonly<Record<string, string | undefined>> | undefined,
     Readonly<Record<string, string>> | undefined
   >(breakpoints, areBreakpointsEqual, normalizeBreakpoints)
 
@@ -126,26 +347,52 @@ export function ResponsiveProvider<
     DefaultResponsiveInput<string> | undefined
   >(defaultResponsive, areResponsiveInputsEqual, cloneAndFreezeResponsiveInput)
 
-  const nextBreakpoints =
-    stableBreakpoints === undefined ||
-    areBreakpointsEqual(stableBreakpoints, parentConfig.breakpoints)
-      ? parentConfig.breakpoints
-      : stableBreakpoints
+  const nextSsrBreakpoint =
+    ssrBreakpoint ?? parentBreakpointConfig.ssrBreakpoint
 
-  const nextSsrBreakpoint = ssrBreakpoint ?? parentConfig.ssrBreakpoint
+  const rawMergedBreakpoints = useMemo<MergedBreakpointsResult>(
+    () =>
+      mergeBreakpointsWithParent(
+        parentBreakpointConfig.breakpoints,
+        parentBreakpointConfig.overriddenBreakpoints,
+        stableBreakpoints,
+      ),
+    [
+      parentBreakpointConfig.breakpoints,
+      parentBreakpointConfig.overriddenBreakpoints,
+      stableBreakpoints,
+    ],
+  )
 
-  const mergedBreakpointConfig = useMemo<ResponsiveBreakpointConfig>(() => {
-    if (
-      nextBreakpoints === parentBreakpointConfig.breakpoints &&
-      nextSsrBreakpoint === parentBreakpointConfig.ssrBreakpoint
-    ) {
-      return parentBreakpointConfig
-    }
-    return Object.freeze({
-      breakpoints: nextBreakpoints,
-      ssrBreakpoint: nextSsrBreakpoint,
-    })
-  }, [nextBreakpoints, nextSsrBreakpoint, parentBreakpointConfig])
+  const mergedBreakpoints = useStableValue(
+    rawMergedBreakpoints,
+    areMergedBreakpointsEqual,
+    identity,
+  )
+
+  const ownBreakpointConfig = useMemo<ResponsiveBreakpointConfig>(
+    () =>
+      Object.freeze({
+        breakpoints: mergedBreakpoints.breakpoints,
+        ssrBreakpoint: nextSsrBreakpoint,
+        overriddenBreakpoints: mergedBreakpoints.overriddenBreakpoints,
+      }),
+    [
+      mergedBreakpoints.breakpoints,
+      mergedBreakpoints.overriddenBreakpoints,
+      nextSsrBreakpoint,
+    ],
+  )
+
+  const mergedBreakpointConfig =
+    mergedBreakpoints.breakpoints === parentBreakpointConfig.breakpoints &&
+    nextSsrBreakpoint === parentBreakpointConfig.ssrBreakpoint &&
+    areOverriddenBreakpointsEqual(
+      mergedBreakpoints.overriddenBreakpoints,
+      parentBreakpointConfig.overriddenBreakpoints,
+    )
+      ? parentBreakpointConfig
+      : ownBreakpointConfig
 
   const nextDrawerEdge = drawerEdge ?? parentConfig.defaultEdge.drawer
   const nextSheetEdge = sheetEdge ?? parentConfig.defaultEdge.sheet
@@ -175,31 +422,32 @@ export function ResponsiveProvider<
   const nextSsrInputCapability =
     ssrInputCapability ?? parentConfig.ssrInputCapability
 
-  const mergedConfig = useMemo<AnyResponsiveConfig>(() => {
-    if (
-      mergedBreakpointConfig.breakpoints === parentConfig.breakpoints &&
-      nextDefaultResponsive === parentConfig.defaultResponsive &&
-      mergedDefaultEdge === parentConfig.defaultEdge &&
-      mergedBreakpointConfig.ssrBreakpoint === parentConfig.ssrBreakpoint &&
-      nextSsrInputCapability === parentConfig.ssrInputCapability
-    ) {
-      return parentConfig
-    }
+  const ownConfig = useMemo<AnyResponsiveConfig>(
+    () =>
+      Object.freeze({
+        breakpoints: mergedBreakpointConfig.breakpoints,
+        defaultResponsive: nextDefaultResponsive,
+        defaultEdge: mergedDefaultEdge,
+        ssrBreakpoint: mergedBreakpointConfig.ssrBreakpoint,
+        ssrInputCapability: nextSsrInputCapability,
+      }),
+    [
+      mergedBreakpointConfig.breakpoints,
+      mergedBreakpointConfig.ssrBreakpoint,
+      mergedDefaultEdge,
+      nextDefaultResponsive,
+      nextSsrInputCapability,
+    ],
+  )
 
-    return Object.freeze({
-      breakpoints: mergedBreakpointConfig.breakpoints,
-      defaultResponsive: nextDefaultResponsive,
-      defaultEdge: mergedDefaultEdge,
-      ssrBreakpoint: mergedBreakpointConfig.ssrBreakpoint,
-      ssrInputCapability: nextSsrInputCapability,
-    })
-  }, [
-    mergedBreakpointConfig,
-    mergedDefaultEdge,
-    nextDefaultResponsive,
-    nextSsrInputCapability,
-    parentConfig,
-  ])
+  const mergedConfig =
+    mergedBreakpointConfig.breakpoints === parentConfig.breakpoints &&
+    nextDefaultResponsive === parentConfig.defaultResponsive &&
+    mergedDefaultEdge === parentConfig.defaultEdge &&
+    mergedBreakpointConfig.ssrBreakpoint === parentConfig.ssrBreakpoint &&
+    nextSsrInputCapability === parentConfig.ssrInputCapability
+      ? parentConfig
+      : ownConfig
 
   // Run synchronously so SSR renders also surface misconfigured Breakpoints.
   warnUnknownResponsiveConfig(mergedConfig)

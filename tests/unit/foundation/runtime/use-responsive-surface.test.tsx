@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import {
   ResponsiveProvider,
   useResponsiveConfig,
+  type ResponsiveProviderTier,
 } from "@/components/ui/shadcn-extended/responsive-provider"
 import {
   useHasAnyHover,
@@ -20,7 +21,11 @@ import {
   useResponsiveDefaultEdge,
   useResponsiveSurface,
 } from "@/hooks/use-responsive-surface"
-import { responsiveConfig } from "@/lib/responsive-config"
+import {
+  responsiveBreakpoints,
+  responsiveConfig,
+  type Breakpoint,
+} from "@/lib/responsive-config"
 import {
   compileBreakpointCascade,
   type ResolvedSurfaceVariant,
@@ -644,6 +649,438 @@ describe("use-responsive-surface and ResponsiveProvider SSR", () => {
     expect(protoHtml).toContain('data-below="null"')
     expect(protoHtml).toContain('data-false="base"')
     expect(warnSpy).toHaveBeenCalled()
+  })
+
+  it("merges partial ResponsiveProvider overrides into parent ascending order with per-key provenance, sibling TS compatibility, and ascending-order diagnostics", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const snapshots: Array<ReturnType<typeof useResponsiveBreakpointConfig>> =
+      []
+
+    function CaptureBreakpointConfig() {
+      snapshots.push(useResponsiveBreakpointConfig())
+      return null
+    }
+
+    // 1. Single-key partial override preserves all sibling tiers in parent order, emits 0 warnings, and typechecks with sibling defaultResponsive/ssrBreakpoint
+    const singleOverrideHtml = renderToString(
+      <ResponsiveProvider
+        breakpoints={{ md: "816px" }}
+        defaultResponsive="lg"
+        ssrBreakpoint="sm"
+      >
+        <CaptureBreakpointConfig />
+        <DialogSurfaceProbe />
+      </ResponsiveProvider>,
+    )
+    expect(singleOverrideHtml).toContain('data-surface="drawer"')
+    expect(warnSpy).not.toHaveBeenCalled()
+    expect(snapshots[0]?.breakpoints).toEqual({
+      sm: "40rem",
+      md: "816px",
+      lg: "64rem",
+      xl: "80rem",
+      "2xl": "96rem",
+    })
+    expect(Object.keys(snapshots[0]?.breakpoints ?? {})).toEqual([
+      "sm",
+      "md",
+      "lg",
+      "xl",
+      "2xl",
+    ])
+    expect([...(snapshots[0]?.overriddenBreakpoints ?? [])]).toEqual(["md"])
+
+    // 2. Multi-key partial override (even passed out of key order) preserves parent ascending order and marks only provided keys
+    renderToString(
+      <ResponsiveProvider
+        breakpoints={{ lg: "60rem", sm: "32rem", md: "40rem" }}
+        defaultResponsive="xl"
+        ssrBreakpoint="2xl"
+      >
+        <CaptureBreakpointConfig />
+      </ResponsiveProvider>,
+    )
+    expect(warnSpy).not.toHaveBeenCalled()
+    expect(snapshots[1]?.breakpoints).toEqual({
+      sm: "32rem",
+      md: "40rem",
+      lg: "60rem",
+      xl: "80rem",
+      "2xl": "96rem",
+    })
+    expect(Object.keys(snapshots[1]?.breakpoints ?? {})).toEqual([
+      "sm",
+      "md",
+      "lg",
+      "xl",
+      "2xl",
+    ])
+    expect(new Set(snapshots[1]?.overriddenBreakpoints)).toEqual(
+      new Set(["sm", "md", "lg"]),
+    )
+
+    // 3. Empty object and undefined values do not delete siblings or mark omitted keys as overridden
+    renderToString(
+      <ResponsiveProvider breakpoints={{}} ssrBreakpoint="lg">
+        <CaptureBreakpointConfig />
+      </ResponsiveProvider>,
+    )
+    renderToString(
+      <ResponsiveProvider
+        breakpoints={{ md: "816px", lg: undefined }}
+        ssrBreakpoint="lg"
+      >
+        <CaptureBreakpointConfig />
+      </ResponsiveProvider>,
+    )
+    expect(warnSpy).not.toHaveBeenCalled()
+    expect(snapshots[2]?.breakpoints).toBe(responsiveConfig.breakpoints)
+    expect(snapshots[2]?.overriddenBreakpoints?.size ?? 0).toBe(0)
+    expect([...(snapshots[3]?.overriddenBreakpoints ?? [])]).toEqual(["md"])
+
+    // 4. Explicit override back to static default width still records explicit provenance (beating :root)
+    renderToString(
+      <ResponsiveProvider breakpoints={{ md: "48rem" }}>
+        <CaptureBreakpointConfig />
+      </ResponsiveProvider>,
+    )
+    renderToString(
+      <ResponsiveProvider breakpoints={{ ...responsiveConfig.breakpoints }}>
+        <CaptureBreakpointConfig />
+      </ResponsiveProvider>,
+    )
+    expect(snapshots[4]?.breakpoints).toBe(responsiveConfig.breakpoints)
+    expect([...(snapshots[4]?.overriddenBreakpoints ?? [])]).toEqual(["md"])
+    expect(snapshots[5]?.breakpoints).toBe(responsiveConfig.breakpoints)
+    expect(new Set(snapshots[5]?.overriddenBreakpoints)).toEqual(
+      new Set(["sm", "md", "lg", "xl", "2xl"]),
+    )
+
+    // 5. Partial override inverting ascending order against a preserved sibling emits a deduplicated dev warning
+    renderToString(
+      <ResponsiveProvider breakpoints={{ md: "80rem" }}>
+        <span />
+      </ResponsiveProvider>,
+    )
+    expect(warnSpy).toHaveBeenCalledTimes(1)
+    expect(String(warnSpy.mock.calls[0]?.[0])).toContain("ascending")
+    expect(String(warnSpy.mock.calls[0]?.[0])).toContain("md")
+    expect(String(warnSpy.mock.calls[0]?.[0])).toContain("lg")
+
+    renderToString(
+      <ResponsiveProvider breakpoints={{ md: "80rem" }}>
+        <span />
+      </ResponsiveProvider>,
+    )
+    expect(warnSpy).toHaveBeenCalledTimes(1)
+
+    // 6. TypeScript contract: partial overrides (including strictly-undefined novel keys) widen to Breakpoint,
+    // custom scales narrow away omitted default tiers, and union scales intersect member tiers distributively
+    type AssertExact<A, B> = [A] extends [B]
+      ? [B] extends [A]
+        ? true
+        : never
+      : never
+
+    const exactTierChecks: readonly true[] = [
+      true satisfies AssertExact<
+        ResponsiveProviderTier<Record<never, string>>,
+        Breakpoint
+      >,
+      true satisfies AssertExact<
+        ResponsiveProviderTier<{ readonly md: "816px" }>,
+        Breakpoint
+      >,
+      true satisfies AssertExact<
+        ResponsiveProviderTier<{
+          readonly md: "816px"
+          readonly xs: undefined
+        }>,
+        Breakpoint
+      >,
+      true satisfies AssertExact<
+        ResponsiveProviderTier<{ readonly xs: undefined }>,
+        Breakpoint
+      >,
+      true satisfies AssertExact<
+        ResponsiveProviderTier<
+          { readonly sm: "32rem" } | { readonly md: "55rem" }
+        >,
+        Breakpoint
+      >,
+      true satisfies AssertExact<
+        ResponsiveProviderTier<
+          | { readonly xs: "30rem"; readonly wide: "80rem" }
+          | { readonly tiny: "24rem"; readonly huge: "100rem" }
+        >,
+        "base"
+      >,
+      true satisfies AssertExact<
+        ResponsiveProviderTier<
+          | { readonly xs: "30rem"; readonly md: "48rem" }
+          | { readonly md: "55rem" }
+        >,
+        "base" | "md"
+      >,
+      true satisfies AssertExact<
+        ResponsiveProviderTier<Record<string, string>>,
+        string
+      >,
+      true satisfies AssertExact<
+        ResponsiveProviderTier<Record<string, string | undefined>>,
+        string
+      >,
+      true satisfies AssertExact<
+        ResponsiveProviderTier<typeof responsiveBreakpoints>,
+        Breakpoint
+      >,
+    ]
+    expect(exactTierChecks).toHaveLength(10)
+
+    const asUnion = <T,>(value: T): T => value
+    const partialUnion = asUnion<
+      { readonly sm: "32rem" } | { readonly md: "55rem" }
+    >({ md: "55rem" })
+    const disjointCustomUnion = asUnion<
+      | { readonly xs: "30rem"; readonly wide: "80rem" }
+      | { readonly tiny: "24rem"; readonly huge: "100rem" }
+    >({
+      xs: "30rem",
+      wide: "80rem",
+    })
+    const mixedCustomPartialUnion = asUnion<
+      { readonly xs: "30rem"; readonly md: "48rem" } | { readonly md: "55rem" }
+    >({
+      xs: "30rem",
+      md: "48rem",
+    })
+
+    const typeChecks = [
+      <ResponsiveProvider
+        key="partial-undefined-novel-accept"
+        breakpoints={{ md: "816px", xs: undefined }}
+        defaultResponsive="lg"
+        ssrBreakpoint="sm"
+      >
+        <span />
+      </ResponsiveProvider>,
+      <ResponsiveProvider
+        key="partial-undefined-novel-reject"
+        breakpoints={{ md: "816px", xs: undefined }}
+        // @ts-expect-error strictly undefined novel key xs is excluded from ResponsiveProviderTier
+        ssrBreakpoint="xs"
+      >
+        <span />
+      </ResponsiveProvider>,
+      <ResponsiveProvider
+        key="only-undefined-novel-accept"
+        breakpoints={{ xs: undefined }}
+        defaultResponsive="lg"
+        ssrBreakpoint="md"
+      >
+        <span />
+      </ResponsiveProvider>,
+      <ResponsiveProvider
+        key="partial-union-accept"
+        breakpoints={partialUnion}
+        defaultResponsive="lg"
+        ssrBreakpoint="xl"
+      >
+        <span />
+      </ResponsiveProvider>,
+      <ResponsiveProvider
+        key="disjoint-union-accept-base"
+        breakpoints={disjointCustomUnion}
+        defaultResponsive="base"
+        ssrBreakpoint="base"
+      >
+        <span />
+      </ResponsiveProvider>,
+      <ResponsiveProvider
+        key="disjoint-union-reject-lg"
+        breakpoints={disjointCustomUnion}
+        // @ts-expect-error disjoint custom union only permits shared base tier, rejecting lg
+        ssrBreakpoint="lg"
+      >
+        <span />
+      </ResponsiveProvider>,
+      <ResponsiveProvider
+        key="disjoint-union-reject-md"
+        breakpoints={disjointCustomUnion}
+        // @ts-expect-error disjoint custom union only permits shared base tier, rejecting md
+        defaultResponsive="md"
+      >
+        <span />
+      </ResponsiveProvider>,
+      <ResponsiveProvider
+        key="disjoint-union-reject-xs"
+        breakpoints={disjointCustomUnion}
+        // @ts-expect-error disjoint custom union only permits shared base tier, rejecting xs
+        ssrBreakpoint="xs"
+      >
+        <span />
+      </ResponsiveProvider>,
+      <ResponsiveProvider
+        key="mixed-union-accept-md"
+        breakpoints={mixedCustomPartialUnion}
+        defaultResponsive="md"
+        ssrBreakpoint="base"
+      >
+        <span />
+      </ResponsiveProvider>,
+      <ResponsiveProvider
+        key="mixed-union-reject-lg"
+        breakpoints={mixedCustomPartialUnion}
+        // @ts-expect-error mixed custom and partial union intersects to base | md, rejecting lg
+        ssrBreakpoint="lg"
+      >
+        <span />
+      </ResponsiveProvider>,
+      <ResponsiveProvider
+        key="mixed-union-reject-xs"
+        breakpoints={mixedCustomPartialUnion}
+        // @ts-expect-error mixed custom and partial union intersects to base | md, rejecting xs
+        defaultResponsive="xs"
+      >
+        <span />
+      </ResponsiveProvider>,
+      <ResponsiveProvider
+        key="partial-reject"
+        breakpoints={{ md: "816px" }}
+        // @ts-expect-error unknown Breakpoint rejected on partial override
+        ssrBreakpoint="bogus"
+      >
+        <span />
+      </ResponsiveProvider>,
+      <ResponsiveProvider
+        key="custom-reject-md"
+        breakpoints={{ tiny: "24rem", wide: "90rem" } as const}
+        // @ts-expect-error omitted default tier md rejected on full custom scale
+        ssrBreakpoint="md"
+      >
+        <span />
+      </ResponsiveProvider>,
+      <ResponsiveProvider
+        key="custom-reject-lg"
+        breakpoints={{ xs: "30rem", md: "48rem" } as const}
+        // @ts-expect-error omitted default tier lg rejected on full custom scale
+        defaultResponsive="lg"
+      >
+        <span />
+      </ResponsiveProvider>,
+    ]
+    expect(typeChecks).toHaveLength(14)
+  })
+
+  it("propagates per-key provenance across nested providers and keeps full custom scales isolated", () => {
+    const captured: Array<ReturnType<typeof useResponsiveBreakpointConfig>> = []
+
+    function CaptureBreakpointConfig() {
+      captured.push(useResponsiveBreakpointConfig())
+      return null
+    }
+
+    renderToString(
+      <ResponsiveProvider breakpoints={{ md: "55rem" }}>
+        <CaptureBreakpointConfig />
+        <ResponsiveProvider breakpoints={{ lg: "72rem" }}>
+          <CaptureBreakpointConfig />
+          <ResponsiveProvider breakpoints={{ md: "48rem" }}>
+            <CaptureBreakpointConfig />
+          </ResponsiveProvider>
+        </ResponsiveProvider>
+        <ResponsiveProvider breakpoints={{ md: "55rem" }}>
+          <CaptureBreakpointConfig />
+        </ResponsiveProvider>
+      </ResponsiveProvider>,
+    )
+
+    // Outer { md: "55rem" }
+    expect(captured[0]?.breakpoints).toEqual({
+      sm: "40rem",
+      md: "55rem",
+      lg: "64rem",
+      xl: "80rem",
+      "2xl": "96rem",
+    })
+    expect(new Set(captured[0]?.overriddenBreakpoints)).toEqual(new Set(["md"]))
+
+    // Inner { lg: "72rem" } inherits outer md override and leaves sm/xl/2xl un-overridden
+    expect(captured[1]?.breakpoints).toEqual({
+      sm: "40rem",
+      md: "55rem",
+      lg: "72rem",
+      xl: "80rem",
+      "2xl": "96rem",
+    })
+    expect(new Set(captured[1]?.overriddenBreakpoints)).toEqual(
+      new Set(["md", "lg"]),
+    )
+
+    // Deepest { md: "48rem" } overrides outer md back to static default while keeping md & lg overridden
+    expect(captured[2]?.breakpoints.md).toBe("48rem")
+    expect(captured[2]?.breakpoints.lg).toBe("72rem")
+    expect(new Set(captured[2]?.overriddenBreakpoints)).toEqual(
+      new Set(["md", "lg"]),
+    )
+
+    // Structurally equal nested override reuses parent ResponsiveBreakpointConfig reference verbatim
+    expect(captured[3]).toBe(captured[0])
+
+    // Full custom scale replaces wholesale and marks all supplied keys overridden;
+    // a subset override inside that custom parent preserves sibling custom tiers;
+    // a novel custom scale inside it replaces wholesale without leaking stale keys.
+    const customCaptured: Array<
+      ReturnType<typeof useResponsiveBreakpointConfig>
+    > = []
+    function CaptureCustom() {
+      customCaptured.push(useResponsiveBreakpointConfig())
+      return null
+    }
+
+    renderToString(
+      <ResponsiveProvider
+        breakpoints={{ xs: "30rem", md: "48rem", wide: "90rem" } as const}
+        defaultResponsive="md"
+        ssrBreakpoint="md"
+      >
+        <CaptureCustom />
+        <ResponsiveProvider breakpoints={{ wide: "100rem" }}>
+          <CaptureCustom />
+        </ResponsiveProvider>
+        <ResponsiveProvider
+          breakpoints={{ sm: "40rem", xl: "80rem" } as const}
+          defaultResponsive="xl"
+          ssrBreakpoint="sm"
+        >
+          <CaptureCustom />
+        </ResponsiveProvider>
+      </ResponsiveProvider>,
+    )
+
+    expect(customCaptured[0]?.breakpoints).toEqual({
+      xs: "30rem",
+      md: "48rem",
+      wide: "90rem",
+    })
+    expect(new Set(customCaptured[0]?.overriddenBreakpoints)).toEqual(
+      new Set(["xs", "md", "wide"]),
+    )
+    expect(customCaptured[1]?.breakpoints).toEqual({
+      xs: "30rem",
+      md: "48rem",
+      wide: "100rem",
+    })
+    expect(new Set(customCaptured[1]?.overriddenBreakpoints)).toEqual(
+      new Set(["xs", "md", "wide"]),
+    )
+    expect(customCaptured[2]?.breakpoints).toEqual({
+      sm: "40rem",
+      xl: "80rem",
+    })
+    expect(new Set(customCaptured[2]?.overriddenBreakpoints)).toEqual(
+      new Set(["sm", "xl"]),
+    )
   })
 
   it(

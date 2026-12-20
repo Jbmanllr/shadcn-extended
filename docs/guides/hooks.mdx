@@ -60,6 +60,8 @@ export function CustomPanel() {
 
 Also exports `useCompiledBreakpointValue` for pre-compiled lookup tables.
 
+Viewport **Breakpoint** widths resolve per key in order: `inner ResponsiveProvider > outer ResponsiveProvider > :root --breakpoint-* (@theme static) > static responsive-config.ts defaults`. When customizing Tailwind CSS v4 `--breakpoint-*` widths host-wide without a provider, declare them inside `@theme static` so Tailwind publishes them to `:root` instead of tree-shaking unused custom properties. On `<ResponsiveProvider>`, passing a subset of existing keys (for example `breakpoints={{ md: "816px" }}`) merges those widths while preserving un-overridden sibling tiers, whereas introducing novel keys replaces the scale for that subtree. See [Resolution Cascade & Input Capability](/docs/guides/resolution-cascade#global-config--responsiveprovider).
+
 <auto-type-table
   path="registry/core/hooks/use-responsive-surface.ts"
   name="UseCompiledBreakpointValueOptions"

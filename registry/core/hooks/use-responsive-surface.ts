@@ -37,16 +37,21 @@ export type AnyResponsiveConfig = ResponsiveConfig<
 export interface ResponsiveBreakpointConfig {
   readonly breakpoints: Readonly<Record<string, string>>
   readonly ssrBreakpoint: string
+  readonly overriddenBreakpoints?: ReadonlySet<string> | undefined
 }
 
 export type ResponsiveDefaultEdge = ResponsiveConfig["defaultEdge"]
 
 const EMPTY_TRANSITIONS: readonly string[] = /*#__PURE__*/ Object.freeze([])
 
+const EMPTY_OVERRIDDEN_BREAKPOINTS: ReadonlySet<string> =
+  /*#__PURE__*/ new Set<string>()
+
 const DEFAULT_BREAKPOINT_CONFIG: ResponsiveBreakpointConfig =
   /*#__PURE__*/ Object.freeze({
     breakpoints: responsiveConfig.breakpoints,
     ssrBreakpoint: responsiveConfig.ssrBreakpoint,
+    overriddenBreakpoints: EMPTY_OVERRIDDEN_BREAKPOINTS,
   })
 
 /**
@@ -134,8 +139,16 @@ export function useCompiledBreakpointValue<TValue>(
 
   const transitionQueries = useMemo(
     () =>
-      buildTransitionQueries(activeTransitions, breakpointConfig.breakpoints),
-    [activeTransitions, breakpointConfig.breakpoints],
+      buildTransitionQueries(
+        activeTransitions,
+        breakpointConfig.breakpoints,
+        breakpointConfig.overriddenBreakpoints,
+      ),
+    [
+      activeTransitions,
+      breakpointConfig.breakpoints,
+      breakpointConfig.overriddenBreakpoints,
+    ],
   )
 
   const subscribe = useCallback(
@@ -238,10 +251,10 @@ export function useCompiledBreakpointValue<TValue>(
  * Resolves the active Surface and Edge Direction for the current viewport via a
  * single `useSyncExternalStore` subscription covering only `compiled.transitions`.
  *
- * Reads Tailwind CSS v4 `--breakpoint-*` custom properties lazily from `:root`
- * with fallback to configured `rem` defaults, returns referentially stable frozen
- * `ResolvedSurfaceVariant` snapshots on the client, and returns deterministic
- * `ssrBreakpoint` snapshots on the server.
+ * Resolves per-key viewport Breakpoints with precedence
+ * `inner ResponsiveProvider > outer ResponsiveProvider > :root --breakpoint-* > static defaults`,
+ * returns referentially stable frozen `ResolvedSurfaceVariant` snapshots on the
+ * client, and returns deterministic `ssrBreakpoint` snapshots on the server.
  */
 export function useResponsiveSurface<
   S extends string,

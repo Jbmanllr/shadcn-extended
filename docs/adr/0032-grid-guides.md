@@ -305,7 +305,7 @@ For example, the following belongs in the **host stylesheet**. Rebuilding the ho
 }
 ```
 
-Changing an existing width takes only an ordinary `@theme` override and a rebuild. Use `@theme static` when the [responsive hooks](../guides/resolution-cascade.mdx#global-config--responsiveprovider) also need to see those values. The hooks prefer published root viewport tokens over provider widths for matching names. [Verify both paths](../testing/grid-parity.md#host-breakpoint-overrides).
+Changing an existing width takes only an ordinary `@theme` override and a rebuild. Use `@theme static` when zero-provider [responsive hooks](../guides/resolution-cascade.mdx#global-config--responsiveprovider) (and un-overridden tiers inside a `ResponsiveProvider`) also need to see those values. Explicit `ResponsiveProvider` breakpoint overrides take precedence over published `:root` viewport tokens for hooks in their subtree while leaving `Grid`'s compiled queries untouched. [Verify both paths](../testing/grid-parity.md#host-breakpoint-overrides).
 
 For new names, keep one editable, typed table in the installed source. Group entries by mode and map each name to complete utility classes that Tailwind can discover statically. Derive the accepted keys from that table. For example, declare `--container-card: 22rem` and `--container-wide: 40rem` in the host theme and register `card` and `wide` in the container group. The grid can then use `columns={{ base: 1, card: 2, wide: 4 }}`. V1 requires explicit registration and excludes inline widths such as `"420px"` as prop keys.
 

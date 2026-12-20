@@ -29,6 +29,18 @@ body {
 }
 ```
 
+## Customizing Tailwind v4 Breakpoints (`@theme static`)
+
+If you customize Tailwind CSS v4 viewport **Breakpoints** (`--breakpoint-*`) in your global stylesheet, declare them inside `@theme static` instead of plain `@theme`:
+
+```css
+@theme static {
+  --breakpoint-md: 51rem;
+}
+```
+
+Ordinary `@theme` rewrites compiled Tailwind utilities (`md:*`) and [`Grid`](/docs/components/grid), but Tailwind tree-shakes unused `--breakpoint-*` custom properties from `:root`. Without `@theme static`, zero-provider runtime hooks (`useResponsiveSurface`, `useBreakpoint`, `useBreakpointValue`, and [`Adaptive`](/docs/components/adaptive)) remain on the static defaults in `@/lib/responsive-config.ts`. Declaring overrides inside `@theme static` publishes `--breakpoint-*` to `:root` so CSS utilities and runtime hooks stay synchronized host-wide without a provider. See [Resolution Cascade & Input Capability](/docs/guides/resolution-cascade#global-config--responsiveprovider) for scoped `<ResponsiveProvider>` overrides and precedence.
+
 ## UI import paths
 
 shadcn-extended installs components, providers and internal UI files in the `shadcn-extended/` subdirectory of the UI directory configured in `components.json`. Stock shadcn/ui files stay in the parent directory. For example, installing [Checkbox](/docs/components/extended-checkbox) with the default UI alias gives you both imports.

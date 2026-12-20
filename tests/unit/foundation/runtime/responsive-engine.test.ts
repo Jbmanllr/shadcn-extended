@@ -713,6 +713,97 @@ describe("resolveBreakpointValue and buildTransitionQueries caching", () => {
     ])
     expect(getComputedStyle).toHaveBeenCalledTimes(1)
   })
+
+  it("lets explicitly overridden Breakpoints beat :root tokens per key while keeping non-overridden tiers on :root > static defaults and isolating query caches by provenance", () => {
+    const cssVars: Record<string, string> = {
+      "--breakpoint-sm": "36rem",
+      "--breakpoint-md": "51rem",
+    }
+    const rootStyleObj = {
+      cssText: "--breakpoint-sm: 36rem; --breakpoint-md: 51rem;",
+    }
+    const fakeRoot = { style: rootStyleObj } as unknown as HTMLElement
+
+    const getPropertyValue = vi.fn((prop: string) => cssVars[prop] ?? "")
+    const getComputedStyle = vi.fn(
+      () => ({ getPropertyValue }) as unknown as CSSStyleDeclaration,
+    )
+
+    vi.stubGlobal("window", { getComputedStyle })
+    vi.stubGlobal("document", {
+      documentElement: fakeRoot,
+      styleSheets: { length: 1 },
+    })
+
+    // All requested transitions overridden -> bypasses :root completely (even when matching static default 48rem)
+    const mdOverriddenSet = new Set(["md"])
+    const overriddenToDefault = buildTransitionQueries(
+      ["md"],
+      responsiveBreakpoints,
+      mdOverriddenSet,
+    )
+    expect(overriddenToDefault).toEqual([
+      { tier: "md", query: "(min-width: 48rem)" },
+    ])
+    expect(Object.isFrozen(overriddenToDefault)).toBe(true)
+    expect(getComputedStyle).toHaveBeenCalledTimes(0)
+    expect(getPropertyValue).toHaveBeenCalledTimes(0)
+
+    // Same breakpoints object without override provenance reads :root --breakpoint-md (cache isolated!)
+    const fromRoot = buildTransitionQueries(["md"], responsiveBreakpoints)
+    expect(fromRoot).toEqual([{ tier: "md", query: "(min-width: 51rem)" }])
+    expect(fromRoot).not.toBe(overriddenToDefault)
+    expect(getComputedStyle).toHaveBeenCalledTimes(1)
+    expect(getPropertyValue).toHaveBeenCalledTimes(1)
+
+    // Equivalent provenance Set reuses the exact cached frozen array
+    expect(
+      buildTransitionQueries(["md"], responsiveBreakpoints, new Set(["md"])),
+    ).toBe(overriddenToDefault)
+    expect(
+      buildTransitionQueries(["md"], responsiveBreakpoints, new Set()),
+    ).toBe(fromRoot)
+
+    // Mixed transitions: sm (not overridden) reads :root 36rem, md (overridden) uses 55rem, lg (not overridden, unemitted) uses static 64rem
+    const customMdBreakpoints = Object.freeze({
+      ...responsiveBreakpoints,
+      md: "55rem",
+    })
+    const mixed = buildTransitionQueries(
+      ["sm", "md", "lg"],
+      customMdBreakpoints,
+      mdOverriddenSet,
+    )
+    expect(mixed).toEqual([
+      { tier: "sm", query: "(min-width: 36rem)" },
+      { tier: "md", query: "(min-width: 55rem)" },
+      { tier: "lg", query: "(min-width: 64rem)" },
+    ])
+    // getPropertyValue consulted only for sm and lg (md bypassed :root)
+    expect(getPropertyValue).toHaveBeenCalledWith("--breakpoint-sm")
+    expect(getPropertyValue).toHaveBeenCalledWith("--breakpoint-lg")
+    expect(getPropertyValue).toHaveBeenCalledTimes(3)
+
+    // Updating :root --breakpoint-sm updates non-overridden sm while preserving overridden md
+    cssVars["--breakpoint-sm"] = "38rem"
+    cssVars["--breakpoint-md"] = "60rem"
+    rootStyleObj.cssText = "--breakpoint-sm: 38rem; --breakpoint-md: 60rem;"
+    expect(
+      buildTransitionQueries(
+        ["sm", "md", "lg"],
+        customMdBreakpoints,
+        mdOverriddenSet,
+      ),
+    ).toEqual([
+      { tier: "sm", query: "(min-width: 38rem)" },
+      { tier: "md", query: "(min-width: 55rem)" },
+      { tier: "lg", query: "(min-width: 64rem)" },
+    ])
+    // All-overridden cache entry stays warm and unaffected by :root mutations
+    expect(
+      buildTransitionQueries(["md"], responsiveBreakpoints, mdOverriddenSet),
+    ).toBe(overriddenToDefault)
+  })
 })
 
 describe("dev-only unknown Breakpoint diagnostics", () => {

@@ -1168,7 +1168,8 @@ export function createTrees(clientControl, controlUrl) {
       noRootPair.unmount()
     }
 
-    // With static publication (:root --breakpoint-md: 51rem = 816px): both switch at 816px
+    // With static publication (:root --breakpoint-md: 51rem = 816px):
+    // zero-provider hook switches at 816px while explicit ResponsiveProvider md="880px" wins over :root
     document.documentElement.style.setProperty("--breakpoint-md", "51rem")
     media.setWidth(815)
     const staticPair = mountHookPair()
@@ -1178,10 +1179,19 @@ export function createTrees(clientControl, controlUrl) {
 
       act(() => media.setWidth(816))
       expect(staticPair.defaultVal).toBe("md")
+      expect(staticPair.providerVal).toBe("base")
+
+      act(() => media.setWidth(879))
+      expect(staticPair.defaultVal).toBe("md")
+      expect(staticPair.providerVal).toBe("base")
+
+      act(() => media.setWidth(880))
+      expect(staticPair.defaultVal).toBe("md")
       expect(staticPair.providerVal).toBe("md")
 
-      // Changing only the root variable moves the hook alone (never alters Grid)
+      // Changing only the root variable moves the zero-provider hook alone (never alters Grid)
       document.documentElement.style.setProperty("--breakpoint-md", "55rem")
+      act(() => media.setWidth(816))
       const movedRootPair = mountHookPair()
       try {
         expect(movedRootPair.defaultVal).toBe("base")
