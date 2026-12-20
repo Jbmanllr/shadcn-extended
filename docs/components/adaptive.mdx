@@ -302,9 +302,17 @@ export function ResponsiveGrid() {
 }
 ```
 
-### Custom `ResponsiveProvider` Breakpoints
+### Host `@theme static` & `ResponsiveProvider` Breakpoints
 
-Pass your custom **Breakpoint** union as a generic parameter on `Adaptive` or `useBreakpointValue` when scoping custom tiers on `ResponsiveProvider`.
+For host-wide Tailwind CSS v4 **Breakpoint** overrides without a provider, declare `--breakpoint-*` inside `@theme static` in your global stylesheet so Tailwind publishes them to `:root` (ordinary `@theme` tree-shakes unused `--breakpoint-*` variables from `:root`, leaving `<Adaptive>` and `useBreakpointValue` on static `responsive-config.ts` defaults):
+
+```css
+@theme static {
+  --breakpoint-md: 51rem;
+}
+```
+
+For subtree overrides, `<ResponsiveProvider>` follows per-key precedence (`inner ResponsiveProvider > outer ResponsiveProvider > :root --breakpoint-* > static defaults`). Passing a subset of existing keys such as `<ResponsiveProvider breakpoints={{ md: "816px" }}>` overrides only `md` (winning over `:root --breakpoint-md`) while preserving sibling tiers (`sm`, `lg`, `xl`, `2xl`) on `:root` / static defaults. Passing novel keys replaces the scale wholesale for that subtree—supply your custom **Breakpoint** union as a generic parameter on `Adaptive` or `useBreakpointValue`:
 
 ```tsx
 "use client"

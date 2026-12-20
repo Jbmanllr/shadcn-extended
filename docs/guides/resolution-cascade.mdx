@@ -72,8 +72,16 @@ export const responsiveConfig = {
 ```
 
 - **Custom breakpoints:** Add tiers such as `xs: "30rem"` or `"3xl": "112rem"` in strictly ascending order inside `responsiveBreakpoints`. TypeScript widens the `Breakpoint` union across your project automatically.
-- **Runtime CSS sync:** At runtime, `useResponsiveSurface` reads Tailwind v4 `--breakpoint-*` custom properties lazily from `:root` and falls back to the configured `rem` values.
-- **Scoped overrides:** Wrap any subtree in `<ResponsiveProvider>` to override `breakpoints`, `defaultResponsive`, `defaultEdge`, `ssrBreakpoint`, `ssrInputCapability`, or `inputCapability` without mutating global config.
+- **Host-wide Tailwind v4 sync (`@theme static`):** Ordinary `@theme` overrides update compiled Tailwind utilities (`md:*`) and [`Grid`](/docs/components/grid) but tree-shake unused `--breakpoint-*` variables from `:root`, leaving runtime hooks on static `responsiveConfig` defaults. Declare host-wide `--breakpoint-*` overrides inside `@theme static` so Tailwind publishes them onto `:root` for zero-provider sync:
+
+```css
+@theme static {
+  --breakpoint-md: 51rem;
+}
+```
+
+- **Per-key Breakpoint precedence:** Viewport **Breakpoint** resolution follows `inner ResponsiveProvider explicit override > outer ResponsiveProvider explicit override > :root --breakpoint-* (@theme static) > static responsiveConfig defaults`. Any tier explicitly supplied on `<ResponsiveProvider breakpoints={...}>` wins over `:root --breakpoint-*` for its subtree (even when set back to a static default width or when the host uses Tailwind `max-w-screen-*` utilities that emit `:root --breakpoint-*`). Un-overridden tiers continue to read `:root --breakpoint-*` before static defaults.
+- **Partial overrides vs. full custom scales:** Wrap any subtree in `<ResponsiveProvider>` to override `breakpoints`, `defaultResponsive`, `defaultEdge`, `ssrBreakpoint`, `ssrInputCapability`, or `inputCapability` without mutating global config. Passing a subset of the parent's keys (for example `<ResponsiveProvider breakpoints={{ md: "816px" }}>`) merges those widths into the parent's ascending tier order, preserves un-overridden sibling tiers (`sm`, `lg`, `xl`, `2xl`) without `Unknown Breakpoint` warnings, keeps sibling tiers valid on `defaultResponsive` and `ssrBreakpoint`, and warns in development if an override inverts ascending order against a sibling. Passing novel keys (for example `{ xs: "30rem", wide: "80rem" }`) replaces the scale wholesale for that subtree without re-adding omitted default tiers.
 - **Zero-Provider SSR:** Both `ssrBreakpoint` (`"md"`) and `ssrInputCapability` (`"fine"`) work deterministically even without `<ResponsiveProvider>` in the tree.
 
 <ComponentPreview name="menu-list-demo" />

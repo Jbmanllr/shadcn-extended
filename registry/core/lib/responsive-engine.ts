@@ -863,10 +863,11 @@ export interface TransitionQuery {
 
 const EMPTY_TRANSITION_QUERIES: readonly TransitionQuery[] = Object.freeze([])
 
-const ssrTransitionQueriesCache = /* @__PURE__ */ createBreakpointConfigCache<
-  readonly TransitionQuery[],
-  Readonly<Record<string, string>>
->()
+const staticTransitionQueriesCache =
+  /* @__PURE__ */ createBreakpointConfigCache<
+    readonly TransitionQuery[],
+    Readonly<Record<string, string>>
+  >()
 
 interface RootBreakpointCacheEntry {
   readonly getComputedStyleFn: typeof window.getComputedStyle
@@ -1009,9 +1010,10 @@ function getRootBreakpointCacheEntry(
 function resolveBreakpointValue(
   tier: string,
   fallbackValue: string,
+  isExplicitOverride: boolean,
   cacheEntry: RootBreakpointCacheEntry | null,
 ): string {
-  if (cacheEntry === null) {
+  if (isExplicitOverride || cacheEntry === null) {
     return fallbackValue
   }
 
@@ -1029,17 +1031,34 @@ function resolveBreakpointValue(
 export function buildTransitionQueries(
   transitions: readonly string[],
   breakpoints: Readonly<Record<string, string>>,
+  overriddenBreakpoints?: ReadonlySet<string>,
 ): readonly TransitionQuery[] {
   if (transitions.length === 0) {
     return EMPTY_TRANSITION_QUERIES
   }
 
-  const cacheEntry = getRootBreakpointCacheEntry(breakpoints)
+  const hasOverrides =
+    overriddenBreakpoints !== undefined && overriddenBreakpoints.size > 0
+  let allOverridden = hasOverrides
+  let transitionsKey = ""
+  for (const tier of transitions) {
+    const isOverridden = hasOverrides && overriddenBreakpoints.has(tier)
+    if (!isOverridden) {
+      allOverridden = false
+    }
+    if (transitionsKey.length > 0) {
+      transitionsKey += "\0"
+    }
+    transitionsKey += isOverridden ? `1:${tier}` : `0:${tier}`
+  }
+
+  const cacheEntry = allOverridden
+    ? null
+    : getRootBreakpointCacheEntry(breakpoints)
   const queryCache =
     cacheEntry !== null
       ? cacheEntry.transitionQueriesCache
-      : ssrTransitionQueriesCache
-  const transitionsKey = transitions.join("\0")
+      : staticTransitionQueriesCache
   const cached = queryCache.get(breakpoints, transitionsKey)
   if (cached !== undefined) {
     return cached
@@ -1050,7 +1069,13 @@ export function buildTransitionQueries(
       const fallbackValue =
         (Object.hasOwn(breakpoints, tier) ? breakpoints[tier] : undefined) ??
         "0px"
-      const minWidth = resolveBreakpointValue(tier, fallbackValue, cacheEntry)
+      const isExplicitOverride = hasOverrides && overriddenBreakpoints.has(tier)
+      const minWidth = resolveBreakpointValue(
+        tier,
+        fallbackValue,
+        isExplicitOverride,
+        cacheEntry,
+      )
       return Object.freeze({
         tier,
         query: `(min-width: ${minWidth})`,

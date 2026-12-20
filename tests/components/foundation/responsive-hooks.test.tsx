@@ -24,7 +24,9 @@ import {
   useInputCapability,
 } from "@/hooks/use-input-capability"
 import {
+  useBreakpoint,
   useCompiledBreakpointValue,
+  useResponsiveBreakpointConfig,
   useResponsiveDefaultEdge,
   useResponsiveSurface,
 } from "@/hooks/use-responsive-surface"
@@ -930,6 +932,144 @@ describe("useResponsiveSurface & ResponsiveProvider", () => {
       rootStyle.removeProperty("padding-right")
       rootStyle.removeProperty("--breakpoint-md")
       rootStyle.removeProperty("--breakpoint-lg")
+    }
+  })
+
+  it("enforces inner > outer > :root --breakpoint-* > static precedence per key in real browser layout with partial overrides and zero re-render matchMedia churn", async () => {
+    const injectedStyle = document.createElement("style")
+    injectedStyle.textContent =
+      ":root { --breakpoint-sm: 36rem; --breakpoint-md: 51rem; --breakpoint-lg: 68rem; }"
+    document.head.appendChild(injectedStyle)
+
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const observedPartialConfigs: Array<
+      ReturnType<typeof useResponsiveBreakpointConfig>
+    > = []
+    const matchMediaSpy = vi.spyOn(window, "matchMedia")
+
+    function TierProbe({
+      testId,
+      recordConfig,
+    }: {
+      readonly testId: string
+      readonly recordConfig?: boolean
+    }) {
+      const bp = useBreakpoint()
+      const surface = useResponsiveSurface("md", "dialog")
+      const bpConfig = useResponsiveBreakpointConfig()
+      if (recordConfig) {
+        observedPartialConfigs.push(bpConfig)
+      }
+      return (
+        <output
+          data-testid={testId}
+          data-bp={bp}
+          data-surface={surface.surface}
+        >
+          {`${bp}:${surface.surface}`}
+        </output>
+      )
+    }
+
+    function PrecedenceHarness() {
+      const [tick, setTick] = useState(0)
+      return (
+        <div>
+          <button
+            type="button"
+            data-testid="bump-partial-provider"
+            onClick={() => setTick((n) => n + 1)}
+          >
+            Tick {tick}
+          </button>
+          <TierProbe testId="outside" />
+          <ResponsiveProvider breakpoints={{ md: "48rem" }}>
+            <TierProbe testId="override-default" />
+          </ResponsiveProvider>
+          <ResponsiveProvider breakpoints={{ md: "55rem" }}>
+            <TierProbe testId="outer" recordConfig />
+            <ResponsiveProvider breakpoints={{ lg: "72rem" }}>
+              <TierProbe testId="nested" />
+            </ResponsiveProvider>
+          </ResponsiveProvider>
+        </div>
+      )
+    }
+
+    try {
+      // 560px (< 36rem = 576px): every probe is at base
+      await page.viewport(560, 800)
+      await render(<PrecedenceHarness />)
+
+      const outside = page.getByTestId("outside")
+      const overrideDefault = page.getByTestId("override-default")
+      const outer = page.getByTestId("outer")
+      const nested = page.getByTestId("nested")
+
+      await expect.element(outside).toHaveTextContent("base:drawer")
+      await expect.element(overrideDefault).toHaveTextContent("base:drawer")
+      await expect.element(outer).toHaveTextContent("base:drawer")
+      await expect.element(nested).toHaveTextContent("base:drawer")
+      expect(warnSpy).not.toHaveBeenCalled()
+
+      // Structurally equal re-render on partial-override provider keeps breakpointConfig identity & 0 matchMedia churn
+      const initialPartialConfig =
+        observedPartialConfigs[observedPartialConfigs.length - 1]
+      const matchMediaCallsAfterMount = matchMediaSpy.mock.calls.length
+      await page.getByTestId("bump-partial-provider").click()
+      await expect
+        .element(page.getByTestId("bump-partial-provider"))
+        .toHaveTextContent("Tick 1")
+      expect(observedPartialConfigs[observedPartialConfigs.length - 1]).toBe(
+        initialPartialConfig,
+      )
+      expect(matchMediaSpy.mock.calls.length).toBe(matchMediaCallsAfterMount)
+
+      // 590px (36rem = 576px <= w < 48rem = 768px): non-overridden sm reads :root 36rem everywhere
+      await page.viewport(590, 800)
+      await expect.element(outside).toHaveTextContent("sm:drawer")
+      await expect.element(overrideDefault).toHaveTextContent("sm:drawer")
+      await expect.element(outer).toHaveTextContent("sm:drawer")
+      await expect.element(nested).toHaveTextContent("sm:drawer")
+
+      // 780px (48rem = 768px <= w < 51rem = 816px): explicit md="48rem" beats :root 51rem
+      await page.viewport(780, 800)
+      await expect.element(outside).toHaveTextContent("sm:drawer")
+      await expect.element(overrideDefault).toHaveTextContent("md:dialog")
+      await expect.element(outer).toHaveTextContent("sm:drawer")
+      await expect.element(nested).toHaveTextContent("sm:drawer")
+
+      // 830px (51rem = 816px <= w < 55rem = 880px): outside follows :root 51rem, outer & nested stay on md="55rem"
+      await page.viewport(830, 800)
+      await expect.element(outside).toHaveTextContent("md:dialog")
+      await expect.element(overrideDefault).toHaveTextContent("md:dialog")
+      await expect.element(outer).toHaveTextContent("sm:drawer")
+      await expect.element(nested).toHaveTextContent("sm:drawer")
+
+      // 900px (55rem = 880px <= w < 68rem = 1088px): outer & nested reach md="55rem"
+      await page.viewport(900, 800)
+      await expect.element(outside).toHaveTextContent("md:dialog")
+      await expect.element(outer).toHaveTextContent("md:dialog")
+      await expect.element(nested).toHaveTextContent("md:dialog")
+
+      // 1100px (68rem = 1088px <= w < 72rem = 1152px): outer inherits :root lg="68rem", nested holds inner lg="72rem"
+      await page.viewport(1100, 800)
+      await expect.element(outside).toHaveTextContent("lg:dialog")
+      await expect.element(outer).toHaveTextContent("lg:dialog")
+      await expect.element(nested).toHaveTextContent("md:dialog")
+
+      // 1160px (>= 72rem = 1152px): nested reaches lg="72rem"
+      await page.viewport(1160, 800)
+      await expect.element(nested).toHaveTextContent("lg:dialog")
+
+      // 1300px (>= 80rem = 1280px): unemitted xl falls back to static default 80rem inside partial providers
+      await page.viewport(1300, 800)
+      await expect.element(outside).toHaveTextContent("xl:dialog")
+      await expect.element(outer).toHaveTextContent("xl:dialog")
+      await expect.element(nested).toHaveTextContent("xl:dialog")
+      expect(warnSpy).not.toHaveBeenCalled()
+    } finally {
+      injectedStyle.remove()
     }
   })
 })
