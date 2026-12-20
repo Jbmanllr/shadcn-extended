@@ -1,0 +1,45 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "types": ["vite/client", "node"],
+    "paths": {
+      "@/components/ui/*": ["../../src/components/ui/*"],
+      "@/components/ui/shadcn-extended/*": [
+        "../../registry/core/providers/*",
+        "../../registry/shadcn/ui/controls/*",
+        "../../registry/shadcn/ui/layout/*",
+        "../../registry/shadcn/ui/layout/grid/*",
+        "../../registry/shadcn/ui/layout/grid-intersections/*",
+        "../../registry/shadcn/ui/overlays/*",
+        "../../registry/shadcn/ui/menus/*",
+        "../../registry/shadcn/ui/pickers/*",
+        "../../registry/shadcn/ui/pickers/facets/*",
+        "../../registry/shadcn/ui/pickers/shared/*",
+        "../../registry/shadcn/ui/pickers/time/*",
+        "../../registry/shadcn/ui/pickers/datetime/*",
+        "../../registry/shadcn/ui/navigation/*",
+        "../../registry/shadcn/ui/navigation/navbar/*"
+      ],
+      "@/lib/*": [
+        "../../src/lib/*",
+        "../../registry/core/lib/*",
+        "../../registry/core/lib/navigation/*",
+        "../../registry/core/lib/overlay/*",
+        "../../registry/core/lib/runtime/*"
+      ],
+      "@/hooks/*": [
+        "../../src/hooks/*",
+        "../../registry/core/hooks/*",
+        "../../registry/core/hooks/navigation/*"
+      ],
+      "@/*": ["../../src/*"]
+    }
+  },
+  "include": [
+    "prototypes/**/*.ts",
+    "prototypes/**/*.tsx",
+    "tests/**/*.ts",
+    "tests/**/*.tsx",
+    "vitest.spike.config.ts"
+  ]
+}
