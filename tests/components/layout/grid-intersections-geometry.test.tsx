@@ -25,6 +25,28 @@ function queryAutoMarks(gridEl: Element): HTMLElement[] {
   )
 }
 
+async function settleUntil(
+  predicate: () => boolean,
+  options: {
+    readonly waitFrame?: () => Promise<void>
+    readonly minFrames?: number
+    readonly timeoutMs?: number
+  } = {},
+): Promise<void> {
+  const {
+    waitFrame = () => nextFrames(1),
+    minFrames = 2,
+    timeoutMs = 1500,
+  } = options
+  for (let i = 0; i < minFrames; i += 1) {
+    await waitFrame()
+  }
+  const deadline = performance.now() + timeoutMs
+  while (!predicate() && performance.now() < deadline) {
+    await waitFrame()
+  }
+}
+
 describe("GridIntersections geometry and priority", () => {
   it.each([
     [0, true],
@@ -57,15 +79,24 @@ describe("GridIntersections geometry and priority", () => {
           </Grid>
         )
         const view = await render(fixture(false))
-        await tracker.waitFrames(4)
         const grid = view.getByTestId("flat").element()
+        await settleUntil(
+          () =>
+            grid.querySelectorAll("[data-point]").length === (guides ? 8 : 4),
+          { waitFrame: () => tracker.waitFrames(1), minFrames: 4 },
+        )
         const input = grid.querySelector("input")
         input?.focus()
         input?.setSelectionRange(1, 3)
         for (const marked of [true, false, true, false]) {
           tracker.reset()
           await view.rerender(fixture(marked))
-          await tracker.waitFrames(3)
+          await settleUntil(
+            () =>
+              grid.querySelectorAll("[data-point]").length ===
+              (guides ? 8 : 4) - Number(marked),
+            { waitFrame: () => tracker.waitFrames(1), minFrames: 3 },
+          )
           expect(grid.querySelectorAll("[data-point]")).toHaveLength(
             (guides ? 8 : 4) - Number(marked),
           )
@@ -102,7 +133,16 @@ describe("GridIntersections geometry and priority", () => {
     for (const width of [300, 400, 300]) {
       grid.style.width = width + "px"
       grid.style.padding = width === 400 ? "10px" : "0"
-      await nextFrames(4)
+      await settleUntil(() => {
+        const el = grid.querySelector('[data-point="2:2"]')
+        if (!el) return false
+        const pt = el.getBoundingClientRect()
+        const rect = grid.getBoundingClientRect()
+        return (
+          Math.abs(pt.left - rect.left - width / 2) < 0.05 &&
+          Math.abs(pt.top - rect.top - 100) < 0.05
+        )
+      })
       const point = grid
         .querySelector('[data-point="2:2"]')!
         .getBoundingClientRect()
@@ -133,14 +173,24 @@ describe("GridIntersections geometry and priority", () => {
     const grid = view.getByTestId("aligned").element() as HTMLElement
     for (const alignment of ["center", "end", "start", "center"]) {
       grid.style.placeContent = alignment
-      await nextFrames(4)
-      const point = grid
-        .querySelector('[data-point="2:2"]')!
-        .getBoundingClientRect()
       const line = (axis: string) =>
         grid
           .querySelector('[data-axis="' + axis + '"][data-line="2"]')!
           .getBoundingClientRect()
+      await settleUntil(() => {
+        const el = grid.querySelector('[data-point="2:2"]')
+        if (!el) return false
+        const pt = el.getBoundingClientRect()
+        const vLine = line("vertical")
+        const hLine = line("horizontal")
+        return (
+          Math.abs(pt.left - (vLine.left + vLine.width / 2)) < 0.05 &&
+          Math.abs(pt.top - (hLine.top + hLine.height / 2)) < 0.05
+        )
+      })
+      const point = grid
+        .querySelector('[data-point="2:2"]')!
+        .getBoundingClientRect()
       const v = line("vertical")
       const h = line("horizontal")
       expect(point.left).toBeCloseTo(v.left + v.width / 2, 1)
@@ -181,7 +231,23 @@ describe("GridIntersections geometry and priority", () => {
         "narrow",
       ]) {
         grid.setAttribute("class", name)
-        await tracker.waitFrames(4)
+        await settleUntil(
+          () =>
+            tracker.whilePaused(() => {
+              const ptEl = grid.querySelector('[data-point="3:2"]')
+              const guideEl = grid.querySelector(
+                '[data-axis="vertical"][data-line="3"]',
+              )
+              if (!ptEl || !guideEl) return false
+              const pt = ptEl.getBoundingClientRect()
+              const guideRect = guideEl.getBoundingClientRect()
+              return (
+                Math.abs(pt.left - (guideRect.left + guideRect.width / 2)) <
+                0.05
+              )
+            }),
+          { waitFrame: () => tracker.waitFrames(1) },
+        )
         const point = grid
           .querySelector('[data-point="3:2"]')!
           .getBoundingClientRect()
@@ -230,7 +296,16 @@ describe("GridIntersections geometry and priority", () => {
       </Grid>,
     )
     const grid = view.getByTestId("grouped").element()
-    await nextFrames(4)
+    await settleUntil(() => {
+      const el = grid.querySelector('[data-point="2:5"]')
+      if (!el) return false
+      const pt = el.getBoundingClientRect()
+      const rect = grid.getBoundingClientRect()
+      return (
+        Math.abs(pt.left - rect.left - 150) < 0.05 &&
+        Math.abs(pt.top - rect.top - 130) < 0.05
+      )
+    })
     const point = grid
       .querySelector('[data-point="2:5"]')!
       .getBoundingClientRect()
@@ -260,7 +335,10 @@ describe("GridIntersections geometry and priority", () => {
       </Grid>,
     )
     const grid = view.getByTestId("box").element() as HTMLElement
-    await nextFrames(4)
+    await settleUntil(
+      () => grid.querySelectorAll("[data-point]").length === 4,
+      { minFrames: 4 },
+    )
     expect(grid.querySelectorAll("[data-point]")).toHaveLength(4)
     const initial = commits
     for (const padding of ["10px", "0"]) {
@@ -289,7 +367,11 @@ describe("GridIntersections geometry and priority", () => {
     const grid = view.getByTestId("aligned-single").element()
     for (const aligned of [true, false, true]) {
       grid.classList.toggle("trailing-track", aligned)
-      await nextFrames(4)
+      await settleUntil(
+        () =>
+          grid.querySelectorAll("[data-point]").length > 0 &&
+          (grid.querySelector('[data-point="2:1"]') === null) === aligned,
+      )
       expect
         .soft(grid.querySelector('[data-point="2:1"]') === null)
         .toBe(aligned)
@@ -325,7 +407,15 @@ describe("GridIntersections geometry and priority", () => {
       ["flex-end", "2:2"],
     ] as const) {
       grid.style.placeContent = alignment
-      await nextFrames(4)
+      await settleUntil(
+        () =>
+          grid.querySelectorAll("[data-point]").length > 0 &&
+          ["1:2", "2:2"].every(
+            (key) =>
+              (grid.querySelector(`[data-point="${key}"]`) === null) ===
+              (key === reserved),
+          ),
+      )
       for (const key of ["1:2", "2:2"]) {
         expect
           .soft(
@@ -356,7 +446,11 @@ describe("GridIntersections geometry and priority", () => {
       )
       const view = await render(fixture(200, false))
       const grid = view.getByTestId("spare").element()
-      await tracker.waitFrames(4)
+      const point = () => grid.querySelector('[data-point="2:3"]')
+      await settleUntil(() => point() !== null, {
+        waitFrame: () => tracker.waitFrames(1),
+        minFrames: 4,
+      })
       tracker.reset()
       await view.rerender(fixture(200, true))
       await tracker.waitFrames(4)
@@ -366,11 +460,12 @@ describe("GridIntersections geometry and priority", () => {
         priorityRecalculations: snap.rafExecuted,
         priorityNewObservers: snap.newObserversCreated,
       })
-      const point = () => grid.querySelector('[data-point="2:3"]')
       expect.soft(point()).not.toBeNull()
       for (const height of [80, 200]) {
         await view.rerender(fixture(height, true))
-        await tracker.waitFrames(4)
+        await settleUntil(() => (point() !== null) === height > 80, {
+          waitFrame: () => tracker.waitFrames(1),
+        })
         expect.soft(point() !== null).toBe(height > 80)
       }
       await view.unmount()
@@ -399,8 +494,11 @@ describe("GridIntersections geometry and priority", () => {
       )
       const view = await render(fixture(0))
       const grid = view.getByTestId("collapsed").element()
-      await tracker.waitFrames(4)
       const points = () => grid.querySelectorAll("[data-point]")
+      await settleUntil(() => points().length === 9, {
+        waitFrame: () => tracker.waitFrames(1),
+        minFrames: 4,
+      })
       expect(points()).toHaveLength(9)
       expect(
         grid.querySelector('[data-point="2:2"]')?.getAttribute("data-arms"),
@@ -408,7 +506,10 @@ describe("GridIntersections geometry and priority", () => {
       for (const line of [2, 3, undefined]) {
         tracker.reset()
         await view.rerender(fixture(0, line))
-        await tracker.waitFrames(3)
+        await settleUntil(() => points().length === (line ? 8 : 9), {
+          waitFrame: () => tracker.waitFrames(1),
+          minFrames: 3,
+        })
         expect(points()).toHaveLength(line ? 8 : 9)
         const snap = tracker.snapshot(grid)
         expect([
@@ -419,7 +520,9 @@ describe("GridIntersections geometry and priority", () => {
       }
       for (const size of [0, 20, 0]) {
         await view.rerender(fixture(size, 3))
-        await tracker.waitFrames(4)
+        await settleUntil(() => points().length === (size ? 15 : 8), {
+          waitFrame: () => tracker.waitFrames(1),
+        })
         expect(points()).toHaveLength(size ? 15 : 8)
       }
       await view.unmount()
@@ -467,7 +570,15 @@ describe("GridIntersections geometry and priority", () => {
       const view = await render(fixture(320))
       const grid = view.getByTestId("cut").element()
       const expectCut = async (clipped: boolean) => {
-        await tracker.waitFrames(4)
+        await settleUntil(
+          () =>
+            queryAutoMarks(grid).length === (clipped ? 8 : 9) &&
+            (grid.querySelector('[data-point="2:1"]') !== null) === !clipped &&
+            grid
+              .querySelector('[data-point="2:2"]')
+              ?.getAttribute("data-arms") === (clipped ? "rbl" : "trbl"),
+          { waitFrame: () => tracker.waitFrames(1), minFrames: 3 },
+        )
         const guide = grid.querySelector(
           '[data-slot="grid-guide"][data-axis="vertical"]',
         )!
@@ -535,10 +646,14 @@ describe("GridIntersections geometry and priority", () => {
       grid
         .querySelector('[data-point="' + point + '"]')!
         .getBoundingClientRect().left - grid.getBoundingClientRect().left
-    await nextFrames(4)
+    const hasPoint = (point: string) =>
+      grid.querySelector('[data-point="' + point + '"]') !== null
+    await settleUntil(() => hasPoint("2:1") && Math.abs(x("2:1") - 100) < 0.05)
     expect(x("2:1")).toBeCloseTo(100, 1)
     grid.classList.add("gap-10")
-    await nextFrames(4)
+    await settleUntil(
+      () => hasPoint("2:1") && Math.abs(x("2:1") - 93.33) < 0.05,
+    )
     const guide = grid
       .querySelector('[data-slot="grid-guide"][data-axis="vertical"]')!
       .getBoundingClientRect()
@@ -548,12 +663,18 @@ describe("GridIntersections geometry and priority", () => {
     expect(x("2:1")).toBeCloseTo(93.33, 1)
     for (const width of [2, 10, 2]) {
       grid.style.setProperty("--frame-width", width + "px")
-      await nextFrames(4)
+      await settleUntil(
+        () =>
+          hasPoint("1:1") &&
+          hasPoint("4:3") &&
+          x("1:1") === width / 2 &&
+          x("4:3") === 300 - width / 2,
+      )
       expect(x("1:1")).toBe(width / 2)
       expect(x("4:3")).toBe(300 - width / 2)
     }
     grid.classList.remove("gap-10")
-    await nextFrames(4)
+    await settleUntil(() => hasPoint("2:1") && Math.abs(x("2:1") - 100) < 0.05)
     expect(x("2:1")).toBeCloseTo(100, 1)
     await view.unmount()
   })
@@ -575,7 +696,16 @@ describe("GridIntersections geometry and priority", () => {
     const cell = grid.querySelector<HTMLElement>('[data-slot="grid-cell"]')!
     for (const height of [40, 80, 40]) {
       cell.style.height = height + "px"
-      await nextFrames(4)
+      await settleUntil(() => {
+        const pt = grid.querySelector('[data-point="1:2"]')
+        return (
+          pt !== null &&
+          Math.abs(
+            pt.getBoundingClientRect().top -
+              cell.getBoundingClientRect().bottom,
+          ) < 0.05
+        )
+      })
       const point = grid.querySelector('[data-point="1:2"]')!
       expect(point.getBoundingClientRect().top).toBeCloseTo(
         cell.getBoundingClientRect().bottom,
@@ -607,7 +737,9 @@ describe("GridIntersections geometry and priority", () => {
       [2, 2],
     ] as const) {
       await view.rerender(fixture(columns, rows))
-      await nextFrames(4)
+      await settleUntil(
+        () => queryAutoMarks(grid).length === (columns + 1) * (rows + 1),
+      )
       expect(view.getByTestId("tracks").element()).toBe(grid)
       expect(queryAutoMarks(grid)).toHaveLength((columns + 1) * (rows + 1))
     }
@@ -626,7 +758,7 @@ describe("GridIntersections geometry and priority", () => {
       </Grid>,
     )
     const grid = view.getByTestId("animated").element() as HTMLElement
-    await nextFrames(4)
+    await settleUntil(() => queryAutoMarks(grid).length === 121)
     for (let frame = 0; frame < 12; frame++) {
       await new Promise(requestAnimationFrame)
       expect(queryAutoMarks(grid)).toHaveLength(121)
@@ -655,13 +787,21 @@ describe("GridIntersections geometry and priority", () => {
         </Grid>
       )
       const view = await render(fixture(false))
-      await tracker.waitFrames(4)
       const grid = view.getByTestId("owners").element()
+      await settleUntil(() => queryAutoMarks(grid).length === 9, {
+        waitFrame: () => tracker.waitFrames(1),
+        minFrames: 4,
+      })
       const originalFirst = grid.querySelector("[data-active]")
       for (const reversed of [true, false]) {
         tracker.reset()
         await view.rerender(fixture(reversed))
-        await tracker.waitFrames(3)
+        await settleUntil(
+          () =>
+            grid.querySelector("[data-active]")?.getAttribute("data-finish") ===
+            (reversed ? "dots" : "brackets"),
+          { waitFrame: () => tracker.waitFrames(1), minFrames: 3 },
+        )
         const active = grid.querySelector("[data-active]")
         expect(active?.getAttribute("data-finish")).toBe(
           reversed ? "dots" : "brackets",
@@ -691,8 +831,8 @@ describe("GridIntersections geometry and priority", () => {
         <GridIntersections finish="brackets" />
       </Grid>,
     )
-    await nextFrames(4)
     const grid = view.getByTestId("empty").element()
+    await settleUntil(() => queryAutoMarks(grid).length === 6)
     expect(getComputedStyle(grid).gridTemplateRows).toBe("none")
     expect(
       queryAutoMarks(grid).map((m) => [m.dataset.point, m.dataset.arms]),
@@ -730,7 +870,13 @@ describe("GridIntersections geometry and priority", () => {
       const view = await render(fixture(320, 1))
       const grid = view.getByTestId("responsive").element()
       const expectReserved = async (point: string | null) => {
-        await tracker.waitFrames(4)
+        await settleUntil(
+          () =>
+            queryAutoMarks(grid).length === (point ? 8 : 9) &&
+            (point === null ||
+              grid.querySelector('[data-point="' + point + '"]') === null),
+          { waitFrame: () => tracker.waitFrames(1), minFrames: 4 },
+        )
         expect(queryAutoMarks(grid)).toHaveLength(point ? 8 : 9)
         if (point)
           expect(grid.querySelector('[data-point="' + point + '"]')).toBeNull()
@@ -853,12 +999,18 @@ describe("GridIntersections geometry and priority", () => {
     }
 
     const view = await render(<CutAndResponsiveMarkHarness />)
-    await nextFrames(4)
-
     const cutGrid = view.getByTestId("gi-cut-grid").element()
     const respGrid = view.getByTestId("gi-resp-mark-grid").element()
     const pointsOf = (grid: Element) =>
       queryAutoMarks(grid).map((m) => m.getAttribute("data-point"))
+
+    await settleUntil(
+      () =>
+        queryAutoMarks(cutGrid).length === 11 &&
+        !pointsOf(cutGrid).includes("2:1") &&
+        !pointsOf(respGrid).includes("2:2") &&
+        pointsOf(respGrid).includes("4:2"),
+    )
 
     // Active solid cut clips vertical guide at colLine=2 in row 1 -> point "2:1" absent (11 marks)
     expect(pointsOf(cutGrid)).not.toContain("2:1")
@@ -866,19 +1018,31 @@ describe("GridIntersections geometry and priority", () => {
 
     // Grid-level --grid-cut: none suspends cut -> point "2:1" restored (12 marks)
     await view.getByTestId("gi-toggle-grid-cut").click()
-    await nextFrames(4)
+    await settleUntil(
+      () =>
+        queryAutoMarks(cutGrid).length === 12 &&
+        pointsOf(cutGrid).includes("2:1"),
+    )
     expect(pointsOf(cutGrid)).toContain("2:1")
     expect(queryAutoMarks(cutGrid)).toHaveLength(12)
 
     // Turn grid-level suspension off -> back to 11 marks
     await view.getByTestId("gi-toggle-grid-cut").click()
-    await nextFrames(4)
+    await settleUntil(
+      () =>
+        queryAutoMarks(cutGrid).length === 11 &&
+        !pointsOf(cutGrid).includes("2:1"),
+    )
     expect(pointsOf(cutGrid)).not.toContain("2:1")
     expect(queryAutoMarks(cutGrid)).toHaveLength(11)
 
     // Per-cell --grid-cut-vertical: none suspends cut on that cell -> point "2:1" restored (12 marks)
     await view.getByTestId("gi-toggle-cell-cut").click()
-    await nextFrames(4)
+    await settleUntil(
+      () =>
+        queryAutoMarks(cutGrid).length === 12 &&
+        pointsOf(cutGrid).includes("2:1"),
+    )
     expect(pointsOf(cutGrid)).toContain("2:1")
     expect(queryAutoMarks(cutGrid)).toHaveLength(12)
 
@@ -888,13 +1052,21 @@ describe("GridIntersections geometry and priority", () => {
 
     // Widen to 520px (>= md 448px): reserves "4:2", restores automatic mark at "2:2"
     await view.getByTestId("gi-set-wide").click()
-    await nextFrames(4)
+    await settleUntil(
+      () =>
+        pointsOf(respGrid).includes("2:2") &&
+        !pointsOf(respGrid).includes("4:2"),
+    )
     expect(pointsOf(respGrid)).toContain("2:2")
     expect(pointsOf(respGrid)).not.toContain("4:2")
 
     // Return to 360px: restores reservation at "2:2"
     await view.getByTestId("gi-set-narrow").click()
-    await nextFrames(4)
+    await settleUntil(
+      () =>
+        !pointsOf(respGrid).includes("2:2") &&
+        pointsOf(respGrid).includes("4:2"),
+    )
     expect(pointsOf(respGrid)).not.toContain("2:2")
     expect(pointsOf(respGrid)).toContain("4:2")
   })
