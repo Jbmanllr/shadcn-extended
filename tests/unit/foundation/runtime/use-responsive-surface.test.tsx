@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import {
   ResponsiveProvider,
   useResponsiveConfig,
+  type ResponsiveProviderTier,
 } from "@/components/ui/shadcn-extended/responsive-provider"
 import {
   useHasAnyHover,
@@ -20,7 +21,11 @@ import {
   useResponsiveDefaultEdge,
   useResponsiveSurface,
 } from "@/hooks/use-responsive-surface"
-import { responsiveConfig } from "@/lib/responsive-config"
+import {
+  responsiveBreakpoints,
+  responsiveConfig,
+  type Breakpoint,
+} from "@/lib/responsive-config"
 import {
   compileBreakpointCascade,
   type ResolvedSurfaceVariant,
@@ -769,8 +774,176 @@ describe("use-responsive-surface and ResponsiveProvider SSR", () => {
     )
     expect(warnSpy).toHaveBeenCalledTimes(1)
 
-    // 6. TypeScript contract: partial overrides reject unknown keys while custom scales narrow away omitted default tiers
+    // 6. TypeScript contract: partial overrides (including strictly-undefined novel keys) widen to Breakpoint,
+    // custom scales narrow away omitted default tiers, and union scales intersect member tiers distributively
+    type AssertExact<A, B> = [A] extends [B]
+      ? [B] extends [A]
+        ? true
+        : never
+      : never
+
+    const exactTierChecks: readonly true[] = [
+      true satisfies AssertExact<
+        ResponsiveProviderTier<Record<never, string>>,
+        Breakpoint
+      >,
+      true satisfies AssertExact<
+        ResponsiveProviderTier<{ readonly md: "816px" }>,
+        Breakpoint
+      >,
+      true satisfies AssertExact<
+        ResponsiveProviderTier<{
+          readonly md: "816px"
+          readonly xs: undefined
+        }>,
+        Breakpoint
+      >,
+      true satisfies AssertExact<
+        ResponsiveProviderTier<{ readonly xs: undefined }>,
+        Breakpoint
+      >,
+      true satisfies AssertExact<
+        ResponsiveProviderTier<
+          { readonly sm: "32rem" } | { readonly md: "55rem" }
+        >,
+        Breakpoint
+      >,
+      true satisfies AssertExact<
+        ResponsiveProviderTier<
+          | { readonly xs: "30rem"; readonly wide: "80rem" }
+          | { readonly tiny: "24rem"; readonly huge: "100rem" }
+        >,
+        "base"
+      >,
+      true satisfies AssertExact<
+        ResponsiveProviderTier<
+          | { readonly xs: "30rem"; readonly md: "48rem" }
+          | { readonly md: "55rem" }
+        >,
+        "base" | "md"
+      >,
+      true satisfies AssertExact<
+        ResponsiveProviderTier<Record<string, string>>,
+        string
+      >,
+      true satisfies AssertExact<
+        ResponsiveProviderTier<Record<string, string | undefined>>,
+        string
+      >,
+      true satisfies AssertExact<
+        ResponsiveProviderTier<typeof responsiveBreakpoints>,
+        Breakpoint
+      >,
+    ]
+    expect(exactTierChecks).toHaveLength(10)
+
+    const asUnion = <T,>(value: T): T => value
+    const partialUnion = asUnion<
+      { readonly sm: "32rem" } | { readonly md: "55rem" }
+    >({ md: "55rem" })
+    const disjointCustomUnion = asUnion<
+      | { readonly xs: "30rem"; readonly wide: "80rem" }
+      | { readonly tiny: "24rem"; readonly huge: "100rem" }
+    >({
+      xs: "30rem",
+      wide: "80rem",
+    })
+    const mixedCustomPartialUnion = asUnion<
+      { readonly xs: "30rem"; readonly md: "48rem" } | { readonly md: "55rem" }
+    >({
+      xs: "30rem",
+      md: "48rem",
+    })
+
     const typeChecks = [
+      <ResponsiveProvider
+        key="partial-undefined-novel-accept"
+        breakpoints={{ md: "816px", xs: undefined }}
+        defaultResponsive="lg"
+        ssrBreakpoint="sm"
+      >
+        <span />
+      </ResponsiveProvider>,
+      <ResponsiveProvider
+        key="partial-undefined-novel-reject"
+        breakpoints={{ md: "816px", xs: undefined }}
+        // @ts-expect-error strictly undefined novel key xs is excluded from ResponsiveProviderTier
+        ssrBreakpoint="xs"
+      >
+        <span />
+      </ResponsiveProvider>,
+      <ResponsiveProvider
+        key="only-undefined-novel-accept"
+        breakpoints={{ xs: undefined }}
+        defaultResponsive="lg"
+        ssrBreakpoint="md"
+      >
+        <span />
+      </ResponsiveProvider>,
+      <ResponsiveProvider
+        key="partial-union-accept"
+        breakpoints={partialUnion}
+        defaultResponsive="lg"
+        ssrBreakpoint="xl"
+      >
+        <span />
+      </ResponsiveProvider>,
+      <ResponsiveProvider
+        key="disjoint-union-accept-base"
+        breakpoints={disjointCustomUnion}
+        defaultResponsive="base"
+        ssrBreakpoint="base"
+      >
+        <span />
+      </ResponsiveProvider>,
+      <ResponsiveProvider
+        key="disjoint-union-reject-lg"
+        breakpoints={disjointCustomUnion}
+        // @ts-expect-error disjoint custom union only permits shared base tier, rejecting lg
+        ssrBreakpoint="lg"
+      >
+        <span />
+      </ResponsiveProvider>,
+      <ResponsiveProvider
+        key="disjoint-union-reject-md"
+        breakpoints={disjointCustomUnion}
+        // @ts-expect-error disjoint custom union only permits shared base tier, rejecting md
+        defaultResponsive="md"
+      >
+        <span />
+      </ResponsiveProvider>,
+      <ResponsiveProvider
+        key="disjoint-union-reject-xs"
+        breakpoints={disjointCustomUnion}
+        // @ts-expect-error disjoint custom union only permits shared base tier, rejecting xs
+        ssrBreakpoint="xs"
+      >
+        <span />
+      </ResponsiveProvider>,
+      <ResponsiveProvider
+        key="mixed-union-accept-md"
+        breakpoints={mixedCustomPartialUnion}
+        defaultResponsive="md"
+        ssrBreakpoint="base"
+      >
+        <span />
+      </ResponsiveProvider>,
+      <ResponsiveProvider
+        key="mixed-union-reject-lg"
+        breakpoints={mixedCustomPartialUnion}
+        // @ts-expect-error mixed custom and partial union intersects to base | md, rejecting lg
+        ssrBreakpoint="lg"
+      >
+        <span />
+      </ResponsiveProvider>,
+      <ResponsiveProvider
+        key="mixed-union-reject-xs"
+        breakpoints={mixedCustomPartialUnion}
+        // @ts-expect-error mixed custom and partial union intersects to base | md, rejecting xs
+        defaultResponsive="xs"
+      >
+        <span />
+      </ResponsiveProvider>,
       <ResponsiveProvider
         key="partial-reject"
         breakpoints={{ md: "816px" }}
@@ -796,7 +969,7 @@ describe("use-responsive-surface and ResponsiveProvider SSR", () => {
         <span />
       </ResponsiveProvider>,
     ]
-    expect(typeChecks).toHaveLength(3)
+    expect(typeChecks).toHaveLength(14)
   })
 
   it("propagates per-key provenance across nested providers and keeps full custom scales isolated", () => {

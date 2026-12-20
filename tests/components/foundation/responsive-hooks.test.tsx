@@ -991,6 +991,9 @@ describe("useResponsiveSurface & ResponsiveProvider", () => {
             <ResponsiveProvider breakpoints={{ lg: "72rem" }}>
               <TierProbe testId="nested" />
             </ResponsiveProvider>
+            <ResponsiveProvider breakpoints={{ md: "48rem" }}>
+              <TierProbe testId="nested-same-key" />
+            </ResponsiveProvider>
           </ResponsiveProvider>
         </div>
       )
@@ -1005,21 +1008,24 @@ describe("useResponsiveSurface & ResponsiveProvider", () => {
       const overrideDefault = page.getByTestId("override-default")
       const outer = page.getByTestId("outer")
       const nested = page.getByTestId("nested")
+      const nestedSameKey = page.getByTestId("nested-same-key")
 
       await expect.element(outside).toHaveTextContent("base:drawer")
       await expect.element(overrideDefault).toHaveTextContent("base:drawer")
       await expect.element(outer).toHaveTextContent("base:drawer")
       await expect.element(nested).toHaveTextContent("base:drawer")
+      await expect.element(nestedSameKey).toHaveTextContent("base:drawer")
       expect(warnSpy).not.toHaveBeenCalled()
 
       // Structurally equal re-render on partial-override provider keeps breakpointConfig identity & 0 matchMedia churn
-      const initialPartialConfig =
-        observedPartialConfigs[observedPartialConfigs.length - 1]
+      const rendersAfterMount = observedPartialConfigs.length
+      const initialPartialConfig = observedPartialConfigs[rendersAfterMount - 1]
       const matchMediaCallsAfterMount = matchMediaSpy.mock.calls.length
       await page.getByTestId("bump-partial-provider").click()
       await expect
         .element(page.getByTestId("bump-partial-provider"))
         .toHaveTextContent("Tick 1")
+      expect(observedPartialConfigs.length).toBeGreaterThan(rendersAfterMount)
       expect(observedPartialConfigs[observedPartialConfigs.length - 1]).toBe(
         initialPartialConfig,
       )
@@ -1031,32 +1037,37 @@ describe("useResponsiveSurface & ResponsiveProvider", () => {
       await expect.element(overrideDefault).toHaveTextContent("sm:drawer")
       await expect.element(outer).toHaveTextContent("sm:drawer")
       await expect.element(nested).toHaveTextContent("sm:drawer")
+      await expect.element(nestedSameKey).toHaveTextContent("sm:drawer")
 
-      // 780px (48rem = 768px <= w < 51rem = 816px): explicit md="48rem" beats :root 51rem
+      // 780px (48rem = 768px <= w < 51rem = 816px): explicit md="48rem" beats both :root 51rem and outer md="55rem"
       await page.viewport(780, 800)
       await expect.element(outside).toHaveTextContent("sm:drawer")
       await expect.element(overrideDefault).toHaveTextContent("md:dialog")
       await expect.element(outer).toHaveTextContent("sm:drawer")
       await expect.element(nested).toHaveTextContent("sm:drawer")
+      await expect.element(nestedSameKey).toHaveTextContent("md:dialog")
 
-      // 830px (51rem = 816px <= w < 55rem = 880px): outside follows :root 51rem, outer & nested stay on md="55rem"
+      // 830px (51rem = 816px <= w < 55rem = 880px): outside follows :root 51rem, outer & nested stay on md="55rem", nested-same-key stays on md="48rem"
       await page.viewport(830, 800)
       await expect.element(outside).toHaveTextContent("md:dialog")
       await expect.element(overrideDefault).toHaveTextContent("md:dialog")
       await expect.element(outer).toHaveTextContent("sm:drawer")
       await expect.element(nested).toHaveTextContent("sm:drawer")
+      await expect.element(nestedSameKey).toHaveTextContent("md:dialog")
 
       // 900px (55rem = 880px <= w < 68rem = 1088px): outer & nested reach md="55rem"
       await page.viewport(900, 800)
       await expect.element(outside).toHaveTextContent("md:dialog")
       await expect.element(outer).toHaveTextContent("md:dialog")
       await expect.element(nested).toHaveTextContent("md:dialog")
+      await expect.element(nestedSameKey).toHaveTextContent("md:dialog")
 
-      // 1100px (68rem = 1088px <= w < 72rem = 1152px): outer inherits :root lg="68rem", nested holds inner lg="72rem"
+      // 1100px (68rem = 1088px <= w < 72rem = 1152px): outer & nested-same-key inherit :root lg="68rem", nested holds inner lg="72rem"
       await page.viewport(1100, 800)
       await expect.element(outside).toHaveTextContent("lg:dialog")
       await expect.element(outer).toHaveTextContent("lg:dialog")
       await expect.element(nested).toHaveTextContent("md:dialog")
+      await expect.element(nestedSameKey).toHaveTextContent("lg:dialog")
 
       // 1160px (>= 72rem = 1152px): nested reaches lg="72rem"
       await page.viewport(1160, 800)

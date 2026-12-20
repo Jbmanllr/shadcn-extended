@@ -234,6 +234,23 @@ function mergeBreakpointsWithParent(
   }
 }
 
+function identity<T>(value: T): T {
+  return value
+}
+
+function areMergedBreakpointsEqual(
+  a: MergedBreakpointsResult,
+  b: MergedBreakpointsResult,
+): boolean {
+  return (
+    areBreakpointsEqual(a.breakpoints, b.breakpoints) &&
+    areOverriddenBreakpointsEqual(
+      a.overriddenBreakpoints,
+      b.overriddenBreakpoints,
+    )
+  )
+}
+
 function useStableValue<TInput, TNormalized extends TInput = TInput>(
   value: TInput,
   isEqual: (a: TInput, b: TInput) => boolean,
@@ -254,16 +271,37 @@ function useStableValue<TInput, TNormalized extends TInput = TInput>(
   return stableValue
 }
 
+type DefinedBreakpointKey<
+  TBreakpoints extends Readonly<Record<string, string | undefined>>,
+> = {
+  [K in Extract<keyof TBreakpoints, string>]: [
+    Exclude<TBreakpoints[K], undefined>,
+  ] extends [never]
+    ? never
+    : K
+}[Extract<keyof TBreakpoints, string>]
+
+type ResponsiveProviderMemberTier<
+  TBreakpoints extends Readonly<Record<string, string | undefined>>,
+> = [Exclude<DefinedBreakpointKey<TBreakpoints>, NamedBreakpoint>] extends [
+  never,
+]
+  ? Breakpoint
+  : "base" | DefinedBreakpointKey<TBreakpoints>
+
+type ResponsiveProviderTierDistributor<TBreakpoints> =
+  TBreakpoints extends Readonly<Record<string, string | undefined>>
+    ? (tier: ResponsiveProviderMemberTier<TBreakpoints>) => void
+    : never
+
 export type ResponsiveProviderTier<
   TBreakpoints extends Readonly<Record<string, string | undefined>> =
     typeof responsiveBreakpoints,
-> = [keyof TBreakpoints] extends [never]
-  ? Breakpoint
-  : [Exclude<Extract<keyof TBreakpoints, string>, NamedBreakpoint>] extends [
-        never,
-      ]
-    ? Breakpoint
-    : "base" | Extract<keyof TBreakpoints, string>
+> = [ResponsiveProviderTierDistributor<TBreakpoints>] extends [
+  (tier: infer TTier extends string) => void,
+]
+  ? TTier
+  : Breakpoint
 
 export interface ResponsiveProviderProps<
   TBreakpoints extends Readonly<Record<string, string | undefined>> =
@@ -281,8 +319,9 @@ export interface ResponsiveProviderProps<
 }
 
 export function ResponsiveProvider<
-  TBreakpoints extends Readonly<Record<string, string | undefined>> =
-    typeof responsiveBreakpoints,
+  TBreakpoints extends Readonly<Record<string, string | undefined>> = Readonly<
+    Record<string, string | undefined>
+  >,
 >({
   breakpoints,
   defaultResponsive,
@@ -308,34 +347,52 @@ export function ResponsiveProvider<
     DefaultResponsiveInput<string> | undefined
   >(defaultResponsive, areResponsiveInputsEqual, cloneAndFreezeResponsiveInput)
 
-  const nextSsrBreakpoint = ssrBreakpoint ?? parentConfig.ssrBreakpoint
+  const nextSsrBreakpoint =
+    ssrBreakpoint ?? parentBreakpointConfig.ssrBreakpoint
 
-  const mergedBreakpointConfig = useMemo<ResponsiveBreakpointConfig>(() => {
-    const {
-      breakpoints: nextBreakpoints,
-      overriddenBreakpoints: nextOverriddenBreakpoints,
-    } = mergeBreakpointsWithParent(
+  const rawMergedBreakpoints = useMemo<MergedBreakpointsResult>(
+    () =>
+      mergeBreakpointsWithParent(
+        parentBreakpointConfig.breakpoints,
+        parentBreakpointConfig.overriddenBreakpoints,
+        stableBreakpoints,
+      ),
+    [
       parentBreakpointConfig.breakpoints,
       parentBreakpointConfig.overriddenBreakpoints,
       stableBreakpoints,
-    )
+    ],
+  )
 
-    if (
-      nextBreakpoints === parentBreakpointConfig.breakpoints &&
-      nextSsrBreakpoint === parentBreakpointConfig.ssrBreakpoint &&
-      areOverriddenBreakpointsEqual(
-        nextOverriddenBreakpoints,
-        parentBreakpointConfig.overriddenBreakpoints,
-      )
-    ) {
-      return parentBreakpointConfig
-    }
-    return Object.freeze({
-      breakpoints: nextBreakpoints,
-      ssrBreakpoint: nextSsrBreakpoint,
-      overriddenBreakpoints: nextOverriddenBreakpoints,
-    })
-  }, [stableBreakpoints, nextSsrBreakpoint, parentBreakpointConfig])
+  const mergedBreakpoints = useStableValue(
+    rawMergedBreakpoints,
+    areMergedBreakpointsEqual,
+    identity,
+  )
+
+  const ownBreakpointConfig = useMemo<ResponsiveBreakpointConfig>(
+    () =>
+      Object.freeze({
+        breakpoints: mergedBreakpoints.breakpoints,
+        ssrBreakpoint: nextSsrBreakpoint,
+        overriddenBreakpoints: mergedBreakpoints.overriddenBreakpoints,
+      }),
+    [
+      mergedBreakpoints.breakpoints,
+      mergedBreakpoints.overriddenBreakpoints,
+      nextSsrBreakpoint,
+    ],
+  )
+
+  const mergedBreakpointConfig =
+    mergedBreakpoints.breakpoints === parentBreakpointConfig.breakpoints &&
+    nextSsrBreakpoint === parentBreakpointConfig.ssrBreakpoint &&
+    areOverriddenBreakpointsEqual(
+      mergedBreakpoints.overriddenBreakpoints,
+      parentBreakpointConfig.overriddenBreakpoints,
+    )
+      ? parentBreakpointConfig
+      : ownBreakpointConfig
 
   const nextDrawerEdge = drawerEdge ?? parentConfig.defaultEdge.drawer
   const nextSheetEdge = sheetEdge ?? parentConfig.defaultEdge.sheet
@@ -365,31 +422,32 @@ export function ResponsiveProvider<
   const nextSsrInputCapability =
     ssrInputCapability ?? parentConfig.ssrInputCapability
 
-  const mergedConfig = useMemo<AnyResponsiveConfig>(() => {
-    if (
-      mergedBreakpointConfig.breakpoints === parentConfig.breakpoints &&
-      nextDefaultResponsive === parentConfig.defaultResponsive &&
-      mergedDefaultEdge === parentConfig.defaultEdge &&
-      mergedBreakpointConfig.ssrBreakpoint === parentConfig.ssrBreakpoint &&
-      nextSsrInputCapability === parentConfig.ssrInputCapability
-    ) {
-      return parentConfig
-    }
+  const ownConfig = useMemo<AnyResponsiveConfig>(
+    () =>
+      Object.freeze({
+        breakpoints: mergedBreakpointConfig.breakpoints,
+        defaultResponsive: nextDefaultResponsive,
+        defaultEdge: mergedDefaultEdge,
+        ssrBreakpoint: mergedBreakpointConfig.ssrBreakpoint,
+        ssrInputCapability: nextSsrInputCapability,
+      }),
+    [
+      mergedBreakpointConfig.breakpoints,
+      mergedBreakpointConfig.ssrBreakpoint,
+      mergedDefaultEdge,
+      nextDefaultResponsive,
+      nextSsrInputCapability,
+    ],
+  )
 
-    return Object.freeze({
-      breakpoints: mergedBreakpointConfig.breakpoints,
-      defaultResponsive: nextDefaultResponsive,
-      defaultEdge: mergedDefaultEdge,
-      ssrBreakpoint: mergedBreakpointConfig.ssrBreakpoint,
-      ssrInputCapability: nextSsrInputCapability,
-    })
-  }, [
-    mergedBreakpointConfig,
-    mergedDefaultEdge,
-    nextDefaultResponsive,
-    nextSsrInputCapability,
-    parentConfig,
-  ])
+  const mergedConfig =
+    mergedBreakpointConfig.breakpoints === parentConfig.breakpoints &&
+    nextDefaultResponsive === parentConfig.defaultResponsive &&
+    mergedDefaultEdge === parentConfig.defaultEdge &&
+    mergedBreakpointConfig.ssrBreakpoint === parentConfig.ssrBreakpoint &&
+    nextSsrInputCapability === parentConfig.ssrInputCapability
+      ? parentConfig
+      : ownConfig
 
   // Run synchronously so SSR renders also surface misconfigured Breakpoints.
   warnUnknownResponsiveConfig(mergedConfig)

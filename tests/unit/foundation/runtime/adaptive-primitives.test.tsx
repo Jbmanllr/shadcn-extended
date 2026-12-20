@@ -4,11 +4,16 @@ import { describe, expect, it, vi } from "vitest"
 
 import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
 import { ByInput } from "@/components/ui/shadcn-extended/by-input"
-import { ResponsiveProvider } from "@/components/ui/shadcn-extended/responsive-provider"
+import {
+  ResponsiveProvider,
+  useResponsiveConfig,
+} from "@/components/ui/shadcn-extended/responsive-provider"
 import {
   useBreakpoint,
   useBreakpointTier,
   useBreakpointValue,
+  useResponsiveBreakpointConfig,
+  useResponsiveSurface,
 } from "@/hooks/use-responsive-surface"
 import * as mediaQueryStore from "@/lib/media-query-store"
 import * as responsiveEngine from "@/lib/responsive-engine"
@@ -394,5 +399,214 @@ describe("Brick 1 zero-churn client subscriptions & live viewport/pointer transi
 
     root.unmount()
     expect(media.removeEventListenerSpy).toHaveBeenCalledTimes(2)
+  })
+
+  it("keeps breakpoints and overriddenBreakpoints identity with 0 matchMedia churn when toggling ssrBreakpoint on self or parent", async () => {
+    const media = installMediaQueries({ "(min-width: 55rem)": false })
+    const subscribeSpy = vi.spyOn(mediaQueryStore, "subscribeMediaQuery")
+    const buildQueriesSpy = vi.spyOn(responsiveEngine, "buildTransitionQueries")
+
+    let setParentSsr: ((next: "base" | "sm" | "md" | "lg") => void) | null =
+      null
+    let setInnerSsr: ((next: "base" | "sm" | "md" | "lg") => void) | null = null
+    const observed: Array<{
+      readonly bpConfig: ReturnType<typeof useResponsiveBreakpointConfig>
+      readonly config: ReturnType<typeof useResponsiveConfig>
+    }> = []
+
+    function Probe() {
+      const bpConfig = useResponsiveBreakpointConfig()
+      const config = useResponsiveConfig()
+      const surface = useResponsiveSurface("md", "dialog")
+      observed.push({ bpConfig, config })
+      return <output>{`${bpConfig.ssrBreakpoint}:${surface.surface}`}</output>
+    }
+
+    function Harness() {
+      const [parentSsr, setParent] = useState<"base" | "sm" | "md" | "lg">("sm")
+      const [innerSsr, setInner] = useState<"base" | "sm" | "md" | "lg">("md")
+      setParentSsr = setParent
+      setInnerSsr = setInner
+      return (
+        <ResponsiveProvider ssrBreakpoint={parentSsr}>
+          <ResponsiveProvider
+            breakpoints={{ md: "55rem" }}
+            ssrBreakpoint={innerSsr}
+          >
+            <Probe />
+          </ResponsiveProvider>
+        </ResponsiveProvider>
+      )
+    }
+
+    const root = createTestRoot()
+    root.render(createElement(Harness))
+
+    expect(root.container.textContent).toBe("md:drawer")
+    const initial = observed[observed.length - 1]!
+    const mountAddCalls = media.addEventListenerSpy.mock.calls.length
+    const mountSubCalls = subscribeSpy.mock.calls.length
+    const mountBuildCalls = buildQueriesSpy.mock.calls.length
+    expect(mountAddCalls).toBe(1)
+    expect(media.removeEventListenerSpy).toHaveBeenCalledTimes(0)
+
+    // Toggle inner ssrBreakpoint -> breakpoints & overriddenBreakpoints references stay identical with 0 matchMedia churn
+    await act(async () => {
+      setInnerSsr?.("sm")
+    })
+    await act(async () => {
+      setInnerSsr?.("lg")
+    })
+    const afterInnerToggle = observed[observed.length - 1]!
+    expect(afterInnerToggle.bpConfig.ssrBreakpoint).toBe("lg")
+    expect(afterInnerToggle.bpConfig.breakpoints).toBe(
+      initial.bpConfig.breakpoints,
+    )
+    expect(afterInnerToggle.bpConfig.overriddenBreakpoints).toBe(
+      initial.bpConfig.overriddenBreakpoints,
+    )
+    expect(media.addEventListenerSpy).toHaveBeenCalledTimes(mountAddCalls)
+    expect(media.removeEventListenerSpy).toHaveBeenCalledTimes(0)
+    expect(subscribeSpy).toHaveBeenCalledTimes(mountSubCalls)
+    expect(buildQueriesSpy).toHaveBeenCalledTimes(mountBuildCalls)
+
+    // Pin inner ssrBreakpoint="md" and toggle parent ssrBreakpoint -> inner mergedBreakpointConfig and mergedConfig stay referentially identical
+    await act(async () => {
+      setInnerSsr?.("md")
+    })
+    const pinned = observed[observed.length - 1]!
+    await act(async () => {
+      setParentSsr?.("lg")
+    })
+    await act(async () => {
+      setParentSsr?.("base")
+    })
+    const afterParentToggle = observed[observed.length - 1]!
+    expect(afterParentToggle.bpConfig).toBe(pinned.bpConfig)
+    expect(afterParentToggle.config).toBe(pinned.config)
+    expect(afterParentToggle.bpConfig.breakpoints).toBe(
+      initial.bpConfig.breakpoints,
+    )
+    expect(afterParentToggle.bpConfig.overriddenBreakpoints).toBe(
+      initial.bpConfig.overriddenBreakpoints,
+    )
+    expect(media.addEventListenerSpy).toHaveBeenCalledTimes(mountAddCalls)
+    expect(media.removeEventListenerSpy).toHaveBeenCalledTimes(0)
+    expect(subscribeSpy).toHaveBeenCalledTimes(mountSubCalls)
+    expect(buildQueriesSpy).toHaveBeenCalledTimes(mountBuildCalls)
+
+    root.unmount()
+    expect(media.removeEventListenerSpy).toHaveBeenCalledTimes(mountAddCalls)
+  })
+
+  it("preserves merged breakpoint references with 0 matchMedia churn across reordered partial keys while keeping full custom scales order-sensitive", async () => {
+    const media = installMediaQueries({
+      "(min-width: 32rem)": false,
+      "(min-width: 40rem)": false,
+    })
+    const subscribeSpy = vi.spyOn(mediaQueryStore, "subscribeMediaQuery")
+    const buildQueriesSpy = vi.spyOn(responsiveEngine, "buildTransitionQueries")
+
+    let setReversed: ((next: boolean) => void) | null = null
+    const observed: Array<{
+      readonly bpConfig: ReturnType<typeof useResponsiveBreakpointConfig>
+      readonly config: ReturnType<typeof useResponsiveConfig>
+    }> = []
+
+    function PartialProbe() {
+      const bpConfig = useResponsiveBreakpointConfig()
+      const config = useResponsiveConfig()
+      const tier = useBreakpointValue({ base: "base", sm: "sm", md: "md" })
+      observed.push({ bpConfig, config })
+      return <output>{tier}</output>
+    }
+
+    function PartialHarness() {
+      const [reversed, setReversedState] = useState(false)
+      setReversed = setReversedState
+      return (
+        <ResponsiveProvider
+          breakpoints={
+            reversed
+              ? { md: "40rem", sm: "32rem" }
+              : { sm: "32rem", md: "40rem" }
+          }
+        >
+          <PartialProbe />
+        </ResponsiveProvider>
+      )
+    }
+
+    const root = createTestRoot()
+    root.render(createElement(PartialHarness))
+
+    const initial = observed[observed.length - 1]!
+    const mountAddCalls = media.addEventListenerSpy.mock.calls.length
+    const mountSubCalls = subscribeSpy.mock.calls.length
+    const mountBuildCalls = buildQueriesSpy.mock.calls.length
+    expect(mountAddCalls).toBe(2)
+
+    await act(async () => {
+      setReversed?.(true)
+    })
+    await act(async () => {
+      setReversed?.(false)
+    })
+    const afterReorder = observed[observed.length - 1]!
+    expect(afterReorder.bpConfig).toBe(initial.bpConfig)
+    expect(afterReorder.bpConfig.breakpoints).toBe(initial.bpConfig.breakpoints)
+    expect(afterReorder.bpConfig.overriddenBreakpoints).toBe(
+      initial.bpConfig.overriddenBreakpoints,
+    )
+    expect(afterReorder.config).toBe(initial.config)
+    expect(media.addEventListenerSpy).toHaveBeenCalledTimes(mountAddCalls)
+    expect(media.removeEventListenerSpy).toHaveBeenCalledTimes(0)
+    expect(subscribeSpy).toHaveBeenCalledTimes(mountSubCalls)
+    expect(buildQueriesSpy).toHaveBeenCalledTimes(mountBuildCalls)
+    root.unmount()
+
+    // Full custom scales remain order-sensitive when key order changes
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    let setCustomReversed: ((next: boolean) => void) | null = null
+    const customObserved: Array<
+      ReturnType<typeof useResponsiveBreakpointConfig>
+    > = []
+
+    function CustomOrderProbe() {
+      customObserved.push(useResponsiveBreakpointConfig())
+      return null
+    }
+
+    function CustomOrderHarness() {
+      const [reversed, setReversedState] = useState(false)
+      setCustomReversed = setReversedState
+      return (
+        <ResponsiveProvider
+          breakpoints={
+            reversed
+              ? ({ wide: "80rem", xs: "30rem" } as const)
+              : ({ xs: "30rem", wide: "80rem" } as const)
+          }
+          defaultResponsive="base"
+          ssrBreakpoint="base"
+        >
+          <CustomOrderProbe />
+        </ResponsiveProvider>
+      )
+    }
+
+    const customRoot = createTestRoot()
+    customRoot.render(createElement(CustomOrderHarness))
+    const initialCustom = customObserved[customObserved.length - 1]!
+    expect(Object.keys(initialCustom.breakpoints)).toEqual(["xs", "wide"])
+
+    await act(async () => {
+      setCustomReversed?.(true)
+    })
+    const reorderedCustom = customObserved[customObserved.length - 1]!
+    expect(Object.keys(reorderedCustom.breakpoints)).toEqual(["wide", "xs"])
+    expect(reorderedCustom).not.toBe(initialCustom)
+    expect(warnSpy).toHaveBeenCalled()
+    customRoot.unmount()
   })
 })
