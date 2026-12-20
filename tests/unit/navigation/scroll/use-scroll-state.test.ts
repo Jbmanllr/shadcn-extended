@@ -1139,4 +1139,426 @@ describe("scroll-state-store pipeline ordering, custom IO roots, and StrictMode 
 
     ctrl.dispose()
   })
+
+  it("skips queued discrete and pooled landmark notifications when a subscriber is unsubscribed mid-flush", () => {
+    const { win, raf } = createFakeWindow({
+      scrollY: 0,
+      scrollHeight: 2000,
+      innerHeight: 800,
+    })
+    const io = installFakeIntersectionObserver()
+
+    // 1. Progress callback (loop 2) disposes discrete controller B before loop 3 runs.
+    const ctrlB1 = createScrollStateController(
+      createInitialScrollSnapshot([], []),
+    )
+    const notifyB1 = vi.fn()
+    ctrlB1.subscribe(notifyB1)
+    ctrlB1.sync({ enabled: true, threshold: 10 })
+
+    const unsubProgress = subscribeScrollProgress(() => {
+      ctrlB1.dispose()
+    })
+
+    win.scrollY = 50
+    win.dispatchScroll()
+    raf.flushNext(16)
+    expect(notifyB1).toHaveBeenCalledTimes(0)
+    unsubProgress()
+
+    // 2. Discrete controller A's notification (loop 3) disposes discrete controller B before B's notification runs.
+    win.scrollY = 0
+    const ctrlA2 = createScrollStateController(
+      createInitialScrollSnapshot([], []),
+    )
+    const ctrlB2 = createScrollStateController(
+      createInitialScrollSnapshot([], []),
+    )
+    const notifyB2 = vi.fn()
+    ctrlA2.subscribe(() => {
+      ctrlB2.dispose()
+    })
+    ctrlB2.subscribe(notifyB2)
+    ctrlA2.sync({ enabled: true, threshold: 10 })
+    ctrlB2.sync({ enabled: true, threshold: 10 })
+
+    win.scrollY = 50
+    win.dispatchScroll()
+    raf.flushNext(32)
+    expect(notifyB2).toHaveBeenCalledTimes(0)
+    ctrlA2.dispose()
+
+    // 3. Pooled landmark primary & companion IO: controller A's listener disposes controller B mid-flush.
+    const el = { nodeType: 1, id: "shared-sec" } as unknown as Element
+    const landmarkA = createScrollStateController(
+      createInitialScrollSnapshot([], ["sec"]),
+    )
+    const landmarkB = createScrollStateController(
+      createInitialScrollSnapshot([], ["sec"]),
+    )
+    const notifyLandmarkB = vi.fn()
+    landmarkA.subscribe(() => {
+      landmarkB.dispose()
+    })
+    landmarkB.subscribe(notifyLandmarkB)
+
+    landmarkA.sync({ enabled: true, threshold: false, landmarks: { sec: el } })
+    landmarkB.sync({ enabled: true, threshold: false, landmarks: { sec: el } })
+
+    const primaryIo = io.instances.find(
+      (i) => i.rootMargin === "0px 0px 0px 0px",
+    )!
+    const companionIo = io.instances.find((i) =>
+      i.rootMargin.startsWith("1000000px"),
+    )!
+
+    primaryIo.trigger([
+      {
+        target: el,
+        isIntersecting: true,
+        boundingClientRect: { top: 100, bottom: 400 },
+        rootBounds: { top: 0, bottom: 800 },
+      },
+    ])
+    expect(notifyLandmarkB).toHaveBeenCalledTimes(0)
+
+    // Re-attach landmarkB and verify companion IO mid-flush disposal also skips landmarkB
+    landmarkA.dispose()
+    const landmarkA2 = createScrollStateController(
+      createInitialScrollSnapshot([], ["sec"]),
+    )
+    const landmarkB2 = createScrollStateController(
+      createInitialScrollSnapshot([], ["sec"]),
+    )
+    const notifyLandmarkB2 = vi.fn()
+    landmarkA2.subscribe(() => {
+      landmarkB2.dispose()
+    })
+    landmarkB2.subscribe(notifyLandmarkB2)
+
+    landmarkA2.sync({ enabled: true, threshold: false, landmarks: { sec: el } })
+    landmarkB2.sync({ enabled: true, threshold: false, landmarks: { sec: el } })
+
+    const companionIo2 = io.instances
+      .filter((i) => !i.disconnected)
+      .find((i) => i.rootMargin.startsWith("1000000px"))!
+    companionIo2.trigger([
+      {
+        target: el,
+        isIntersecting: true,
+        boundingClientRect: { top: -400, bottom: -100 },
+        rootBounds: { top: -1000000, bottom: 800 },
+      },
+    ])
+    expect(companionIo.disconnected).toBe(true)
+    expect(notifyLandmarkB2).toHaveBeenCalledTimes(0)
+    landmarkA2.dispose()
+  })
+
+  it("reconciles jump-scrolled landmarks into the [0, offset] band when both pixel offset > 0 and threshold > 0 using W3C-valid rootMargin without scroll listeners", () => {
+    const { win, raf } = createFakeWindow({
+      scrollY: 0,
+      scrollHeight: 4000,
+      innerHeight: 500,
+    })
+
+    // Spec-faithful W3C IntersectionObserver simulator:
+    // - Rejects any rootMargin token that is not strictly <number>px or <number>% (e.g. calc()).
+    // - Computes real rootBounds from viewport [0, viewportHeight] + rootMargin.
+    // - Evaluates exact intersection ratio against thresholds and fires only on transitions.
+    let viewportHeight = 500
+    const rects = new Map<Element, { top: number; bottom: number }>()
+    const marginTokenRe = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:px|%)$/i
+
+    function parseSpecMargin(token: string, height: number): number {
+      if (!marginTokenRe.test(token)) {
+        throw new SyntaxError(
+          `rootMargin must be specified in pixels or percent: ${token}`,
+        )
+      }
+      if (token.toLowerCase().endsWith("px")) {
+        return Number.parseFloat(token.slice(0, -2))
+      }
+      return (Number.parseFloat(token.slice(0, -1)) / 100) * height
+    }
+
+    interface SpecObserverInstance {
+      readonly rootMargin: string
+      readonly thresholds: readonly number[]
+      evaluateAll(initial?: boolean): void
+    }
+    const specObservers: SpecObserverInstance[] = []
+
+    class SpecIntersectionObserver {
+      readonly rootMargin: string
+      readonly thresholds: readonly number[]
+      private readonly callback: IntersectionObserverCallback
+      private readonly targets = new Map<Element, boolean | null>()
+      private readonly topToken: string
+      private readonly bottomToken: string
+
+      constructor(
+        callback: IntersectionObserverCallback,
+        options?: IntersectionObserverInit,
+      ) {
+        this.callback = callback
+        this.rootMargin = options?.rootMargin ?? "0px 0px 0px 0px"
+        const rawTokens = this.rootMargin.trim().split(/\s+/)
+        for (const token of rawTokens) {
+          parseSpecMargin(token, viewportHeight)
+        }
+        const [top = "0px", , bottom = top] = rawTokens
+        this.topToken = top
+        this.bottomToken = bottom
+        const rawThreshold = options?.threshold ?? 0
+        this.thresholds = Array.isArray(rawThreshold)
+          ? [...rawThreshold]
+          : [rawThreshold]
+        specObservers.push(this)
+      }
+
+      observe(target: Element): void {
+        this.targets.set(target, null)
+      }
+
+      unobserve(target: Element): void {
+        this.targets.delete(target)
+      }
+
+      disconnect(): void {
+        this.targets.clear()
+      }
+
+      takeRecords(): IntersectionObserverEntry[] {
+        return []
+      }
+
+      evaluateAll(initial = false): void {
+        const rootTop = 0 - parseSpecMargin(this.topToken, viewportHeight)
+        const rootBottom =
+          viewportHeight + parseSpecMargin(this.bottomToken, viewportHeight)
+        const minThreshold =
+          this.thresholds.length > 0 ? Math.min(...this.thresholds) : 0
+        const entries: IntersectionObserverEntry[] = []
+
+        for (const [target, prev] of this.targets.entries()) {
+          const rect = rects.get(target)
+          if (rect === undefined) continue
+          const height = rect.bottom - rect.top
+          const overlap = Math.max(
+            0,
+            Math.min(rect.bottom, rootBottom) - Math.max(rect.top, rootTop),
+          )
+          const intersecting =
+            minThreshold === 0
+              ? rect.bottom >= rootTop && rect.top <= rootBottom
+              : height > 0 && overlap / height >= minThreshold
+
+          if (initial || prev === null || prev !== intersecting) {
+            this.targets.set(target, intersecting)
+            entries.push({
+              target,
+              isIntersecting: intersecting,
+              boundingClientRect: rect as DOMRectReadOnly,
+              rootBounds: {
+                top: rootTop,
+                bottom: rootBottom,
+              } as DOMRectReadOnly,
+            } as unknown as IntersectionObserverEntry)
+          }
+        }
+
+        if (entries.length > 0) {
+          this.callback(entries, this as unknown as IntersectionObserver)
+        }
+      }
+    }
+
+    vi.stubGlobal("IntersectionObserver", SpecIntersectionObserver)
+
+    const flushObservers = (initial = false) => {
+      for (const obs of specObservers) {
+        obs.evaluateAll(initial)
+      }
+    }
+
+    const offsetThresholdEl = { nodeType: 1, id: "sec-a" } as unknown as Element
+    const multiThresholdEl = { nodeType: 1, id: "sec-b" } as unknown as Element
+    const positiveMarginEl = { nodeType: 1, id: "sec-c" } as unknown as Element
+    rects.set(offsetThresholdEl, { top: 600, bottom: 640 })
+    rects.set(multiThresholdEl, { top: 600, bottom: 640 })
+    rects.set(positiveMarginEl, { top: 600, bottom: 640 })
+
+    const ctrl = createScrollStateController<never, "secA" | "secB" | "secC">(
+      createInitialScrollSnapshot([], ["secA", "secB", "secC"]),
+    )
+
+    ctrl.sync({
+      enabled: true,
+      threshold: false,
+      landmarks: {
+        secA: { element: offsetThresholdEl, offset: 64, threshold: 0.5 },
+        secB: {
+          element: multiThresholdEl,
+          offset: 64,
+          threshold: [0.25, 0.75],
+        },
+        secC: {
+          element: positiveMarginEl,
+          rootMargin: "64px 0px 0px 0px",
+          threshold: 0.5,
+        },
+      },
+    })
+
+    // ADR-0010 pure IO fast-path preserved: zero scroll listeners and zero rAF calls.
+    expect(win.addCalls).toBe(0)
+    expect(raf.scheduledCount).toBe(0)
+
+    // Initial delivery: all below viewport -> "upcoming".
+    flushObservers(true)
+    expect(ctrl.getSnapshot().landmarks).toEqual({
+      secA: "upcoming",
+      secB: "upcoming",
+      secC: "upcoming",
+    })
+
+    // Scroll partially into bottom edge (< threshold) -> still "upcoming".
+    rects.set(offsetThresholdEl, { top: 490, bottom: 530 })
+    flushObservers()
+    expect(ctrl.getSnapshot().landmarks.secA).toBe("upcoming")
+
+    // Fast jump directly into the [0, 64] band ([10, 50], strictly above effectiveRootTop = 64) -> MUST transition to "passed"!
+    rects.set(offsetThresholdEl, { top: 10, bottom: 50 })
+    rects.set(multiThresholdEl, { top: 10, bottom: 50 })
+    rects.set(positiveMarginEl, { top: -120, bottom: -80 })
+    flushObservers()
+    expect(ctrl.getSnapshot().landmarks).toEqual({
+      secA: "passed",
+      secB: "passed",
+      secC: "passed",
+    })
+
+    // Fast jump back to below viewport -> MUST transition back to "upcoming"!
+    rects.set(offsetThresholdEl, { top: 600, bottom: 640 })
+    rects.set(multiThresholdEl, { top: 600, bottom: 640 })
+    rects.set(positiveMarginEl, { top: 600, bottom: 640 })
+    flushObservers()
+    expect(ctrl.getSnapshot().landmarks).toEqual({
+      secA: "upcoming",
+      secB: "upcoming",
+      secC: "upcoming",
+    })
+
+    // After dynamic viewport height resize (500 -> 900), jumping into [10, 50] still transitions to "passed" without observer drift.
+    viewportHeight = 900
+    rects.set(offsetThresholdEl, { top: 10, bottom: 50 })
+    flushObservers()
+    expect(ctrl.getSnapshot().landmarks.secA).toBe("passed")
+
+    ctrl.dispose()
+  })
+
+  it("resets stale landmark phases across dispose() -> sync() remounts when binding a new element or scroll container while atomically applying pooled cache", () => {
+    createFakeWindow({ scrollY: 0, scrollHeight: 2000, innerHeight: 800 })
+    const io = installFakeIntersectionObserver()
+
+    const el1 = { nodeType: 1, id: "hero-1" } as unknown as Element
+    const el2 = { nodeType: 1, id: "hero-2" } as unknown as Element
+    const el3 = { nodeType: 1, id: "hero-3" } as unknown as Element
+    const customRoot = createFakeScrollElement() as unknown as HTMLElement
+
+    // Pre-populate el3 as "visible" in the shared viewport pool via another controller.
+    const otherCtrl = createScrollStateController(
+      createInitialScrollSnapshot([], ["other"]),
+    )
+    otherCtrl.sync({
+      enabled: true,
+      threshold: false,
+      landmarks: { other: el3 },
+    })
+
+    const ctrl = createScrollStateController<never, "hero">(
+      createInitialScrollSnapshot([], ["hero"]),
+    )
+    const phases: string[] = []
+    ctrl.subscribe(() => {
+      phases.push(ctrl.getSnapshot().landmarks.hero)
+    })
+
+    ctrl.sync({
+      enabled: true,
+      threshold: false,
+      landmarks: { hero: el1 },
+    })
+
+    const primaryIo = io.instances.find(
+      (i) => i.root === null && i.rootMargin === "0px 0px 0px 0px",
+    )!
+    primaryIo.trigger([
+      {
+        target: el1,
+        isIntersecting: false,
+        boundingClientRect: { top: -200, bottom: -100 },
+        rootBounds: { top: 0, bottom: 800 },
+      },
+      {
+        target: el3,
+        isIntersecting: true,
+        boundingClientRect: { top: 100, bottom: 300 },
+        rootBounds: { top: 0, bottom: 800 },
+      },
+    ])
+    expect(ctrl.getSnapshot().landmarks.hero).toBe("passed")
+    expect(ctrl.getSnapshot().passedLandmarks).toEqual(["hero"])
+    expect(ctrl.getSnapshot().activeLandmark).toBe("hero")
+
+    // 1. dispose() -> sync() with a brand-new element el2 must reset stale "passed" to "upcoming" immediately.
+    phases.length = 0
+    ctrl.dispose()
+    ctrl.sync({
+      enabled: true,
+      threshold: false,
+      landmarks: { hero: el2 },
+    })
+    expect(ctrl.getSnapshot().landmarks.hero).toBe("upcoming")
+    expect(ctrl.getSnapshot().passedLandmarks).toEqual([])
+    expect(ctrl.getSnapshot().activeLandmark).toBeNull()
+    expect(phases).toEqual(["upcoming"])
+
+    // 2. Mark el2 "passed", dispose(), then sync() with already-pooled el3 ("visible") -> atomic single notification.
+    primaryIo.trigger([
+      {
+        target: el2,
+        isIntersecting: false,
+        boundingClientRect: { top: -300, bottom: -200 },
+        rootBounds: { top: 0, bottom: 800 },
+      },
+    ])
+    expect(ctrl.getSnapshot().landmarks.hero).toBe("passed")
+    phases.length = 0
+    ctrl.dispose()
+    ctrl.sync({
+      enabled: true,
+      threshold: false,
+      landmarks: { hero: el3 },
+    })
+    expect(ctrl.getSnapshot().landmarks.hero).toBe("visible")
+    expect(phases).toEqual(["visible"])
+
+    // 3. dispose() -> sync() with a different scroll container resets stale "visible" to "upcoming".
+    phases.length = 0
+    ctrl.dispose()
+    ctrl.sync({
+      enabled: true,
+      container: customRoot,
+      threshold: false,
+      landmarks: { hero: el3 },
+    })
+    expect(ctrl.getSnapshot().landmarks.hero).toBe("upcoming")
+    expect(phases).toEqual(["upcoming"])
+
+    ctrl.dispose()
+    otherCtrl.dispose()
+  })
 })

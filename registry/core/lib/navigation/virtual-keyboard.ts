@@ -558,7 +558,7 @@ export function createVirtualKeyboardController(
       detach()
       target = null
       enabled = false
-      keyboardOpen = false
+      setKeyboardOpen(false)
     },
   }
 }

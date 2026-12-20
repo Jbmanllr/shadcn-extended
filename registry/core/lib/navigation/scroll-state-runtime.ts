@@ -400,30 +400,62 @@ function parseMarginToPx(token: string, referenceHeight: number): number {
   return 0
 }
 
+type PassedZoneCompanionConfig =
+  | {
+      readonly mode: "above"
+      readonly rootMargin: string
+      readonly topMarginToken: string
+      readonly topExpandPx: number
+    }
+  | {
+      readonly mode: "below"
+      readonly rootMargin: string
+      readonly topMarginToken: string
+      readonly topExpandPx: 0
+    }
+
+function expandSentinelMarginPx(token: string): number {
+  const lower = token.trim().toLowerCase()
+  const px = lower.endsWith("px") ? Number.parseFloat(lower.slice(0, -2)) : 0
+  return Number.isFinite(px) && px > PASSED_ZONE_TOP_MARGIN_PX / 2
+    ? Math.min(10_000_000, Math.ceil(px) + PASSED_ZONE_TOP_MARGIN_PX)
+    : PASSED_ZONE_TOP_MARGIN_PX
+}
+
 function buildPassedZoneRootMargin(
   rootMargin: string,
   thresholdInit: number | number[],
-): {
-  readonly rootMargin: string
-  readonly topMarginToken: string
-  readonly topExpandPx: number
-} {
+): PassedZoneCompanionConfig {
   const [top, right, bottom, left] = parseRootMarginTokens(rootMargin)
   const topLower = top.trim().toLowerCase()
   const topPx = topLower.endsWith("px")
     ? Number.parseFloat(topLower.slice(0, -2))
     : 0
-  const topExpandPx =
-    Number.isFinite(topPx) && topPx > PASSED_ZONE_TOP_MARGIN_PX / 2
-      ? Math.min(10_000_000, Math.ceil(topPx) + PASSED_ZONE_TOP_MARGIN_PX)
-      : PASSED_ZONE_TOP_MARGIN_PX
-
   const minThreshold = Array.isArray(thresholdInit)
     ? thresholdInit.length > 0
       ? Math.min(...thresholdInit)
       : 0
     : thresholdInit
 
+  // IntersectionObserver rootMargin only permits px or % tokens (no calc()), so
+  // when threshold > 0 and top is a non-zero pixel offset, observe the
+  // complement [effectiveRootTop, +inf) half-plane instead of [-inf, 0].
+  if (
+    minThreshold > 0 &&
+    topLower.endsWith("px") &&
+    Number.isFinite(topPx) &&
+    topPx !== 0
+  ) {
+    const bottomExpandPx = expandSentinelMarginPx(bottom)
+    return {
+      mode: "below",
+      rootMargin: `${top} ${right} ${bottomExpandPx}px ${left}`,
+      topMarginToken: top,
+      topExpandPx: 0,
+    }
+  }
+
+  const topExpandPx = expandSentinelMarginPx(top)
   let companionBottom = bottom
   if (minThreshold > 0) {
     if (topLower.endsWith("%")) {
@@ -435,6 +467,7 @@ function buildPassedZoneRootMargin(
   }
 
   return {
+    mode: "above",
     rootMargin: `${topExpandPx}px ${right} ${companionBottom} ${left}`,
     topMarginToken: top,
     topExpandPx,
@@ -529,6 +562,27 @@ function getWindowMutationObserver(
   )
 }
 
+interface PendingLandmarkNotification {
+  readonly observed: ObservedLandmarkElement
+  readonly listener: LandmarkListenerRegistration
+}
+
+function flushLandmarkNotifications(
+  pending: readonly PendingLandmarkNotification[],
+): void {
+  const notified = new Set<() => void>()
+  for (const item of pending) {
+    if (
+      !item.observed.listeners.has(item.listener) ||
+      notified.has(item.listener.notify)
+    ) {
+      continue
+    }
+    notified.add(item.listener.notify)
+    item.listener.notify()
+  }
+}
+
 export function subscribePooledLandmark(
   container: ResolvedScrollContainer,
   rootMargin: string,
@@ -554,18 +608,18 @@ export function subscribePooledLandmark(
     const notifyPhase = (
       observed: ObservedLandmarkElement,
       phase: ScrollLandmarkPhase,
-      pendingNotifies: Set<() => void>,
+      pendingNotifies: PendingLandmarkNotification[],
     ): void => {
       observed.lastPhase = phase
       for (const listener of [...observed.listeners]) {
         if (observed.listeners.has(listener) && listener.applyPhase(phase)) {
-          pendingNotifies.add(listener.notify)
+          pendingNotifies.push({ observed, listener })
         }
       }
     }
     const observer = new ObserverCtor(
       (entries) => {
-        const pendingNotifies = new Set<() => void>()
+        const pendingNotifies: PendingLandmarkNotification[] = []
         for (const entry of entries) {
           const observed = elements.get(entry.target)
           if (observed === undefined) {
@@ -586,15 +640,13 @@ export function subscribePooledLandmark(
             pendingNotifies,
           )
         }
-        for (const notify of pendingNotifies) {
-          notify()
-        }
+        flushLandmarkNotifications(pendingNotifies)
       },
       { root, rootMargin, threshold: thresholdInit },
     )
     const companionObserver = new ObserverCtor(
       (entries) => {
-        const pendingNotifies = new Set<() => void>()
+        const pendingNotifies: PendingLandmarkNotification[] = []
         for (const entry of entries) {
           const observed = elements.get(entry.target)
           if (
@@ -603,16 +655,23 @@ export function subscribePooledLandmark(
           ) {
             continue
           }
-          const effectiveRootTop = resolveCompanionEffectiveRootTop(
-            entry,
-            observed,
-            root,
-            rootWindow,
-            companionConfig.topMarginToken,
-            companionConfig.topExpandPx,
-          )
+          const effectiveRootTop =
+            companionConfig.mode === "below" && entry.rootBounds !== null
+              ? entry.rootBounds.top
+              : resolveCompanionEffectiveRootTop(
+                  entry,
+                  observed,
+                  root,
+                  rootWindow,
+                  companionConfig.topMarginToken,
+                  companionConfig.topExpandPx,
+                )
+          const inPassedZone =
+            companionConfig.mode === "below"
+              ? !entry.isIntersecting
+              : entry.isIntersecting
           let nextPhase: ScrollLandmarkPhase | null = null
-          if (entry.isIntersecting) {
+          if (inPassedZone) {
             if (
               entry.boundingClientRect.top < effectiveRootTop &&
               entry.boundingClientRect.bottom <= effectiveRootTop
@@ -630,9 +689,7 @@ export function subscribePooledLandmark(
           }
           notifyPhase(observed, nextPhase, pendingNotifies)
         }
-        for (const notify of pendingNotifies) {
-          notify()
-        }
+        flushLandmarkNotifications(pendingNotifies)
       },
       { root, rootMargin: companionConfig.rootMargin, threshold: 0 },
     )
@@ -811,13 +868,13 @@ function flushContainerStore(
 
   const reading: ContainerFrameReading = { y, maxScroll, deltaY, dt, velocity }
 
-  const pendingNotifications: Array<() => void> = []
+  const pendingSubscribers: DiscreteSubscriberEntry[] = []
   for (const subscriber of [...store.discreteSubscribers]) {
     if (
       store.discreteSubscribers.has(subscriber) &&
       subscriber.compute(reading)
     ) {
-      pendingNotifications.push(subscriber.notify)
+      pendingSubscribers.push(subscriber)
     }
   }
 
@@ -827,8 +884,10 @@ function flushContainerStore(
     }
   }
 
-  for (const notify of pendingNotifications) {
-    notify()
+  for (const subscriber of pendingSubscribers) {
+    if (store.discreteSubscribers.has(subscriber)) {
+      subscriber.notify()
+    }
   }
 }
 

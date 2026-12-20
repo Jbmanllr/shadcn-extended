@@ -1251,6 +1251,8 @@ class ScrollStateControllerImpl<
         ) {
           this.landmarkState[key] = "upcoming"
         }
+      } else {
+        this.landmarkState[key] = "upcoming"
       }
 
       if (normalized.element === null) {

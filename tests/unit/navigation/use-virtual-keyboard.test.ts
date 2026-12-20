@@ -640,6 +640,64 @@ describe("createVirtualKeyboardController", () => {
     expect(env.activeWinListeners).toBe(0)
   })
 
+  it("notifies preserved subscribers when dispose() resets an open keyboard snapshot so dispose -> sync remounts never leave subscribers stale", () => {
+    const env = createFakeWindowEnv({ innerWidth: 390, innerHeight: 844 })
+    const target = createFakeDomTarget()
+    const controller = createVirtualKeyboardController({
+      window: env.fakeWindow as unknown as Window,
+    })
+
+    let observedOpen = controller.getSnapshot()
+    const onChange = vi.fn(() => {
+      observedOpen = controller.getSnapshot()
+    })
+    const unsub = controller.subscribe(onChange)
+
+    const syncConfig = {
+      enabled: true,
+      target: target as unknown as HTMLElement,
+      cssVarName: "--navbar-keyboard-inset",
+      writeCssVar: true,
+    }
+
+    controller.sync(syncConfig)
+    expect(observedOpen).toBe(false)
+
+    // Keyboard opens -> subscriber sees true
+    env.visualViewport!.height = 544
+    env.dispatchVisualViewport("resize")
+    expect(controller.getSnapshot()).toBe(true)
+    expect(observedOpen).toBe(true)
+    expect(onChange).toHaveBeenCalledTimes(1)
+
+    // Dispose while keyboard is open -> must reset snapshot to false AND notify preserved subscriber once
+    controller.dispose()
+    expect(controller.getSnapshot()).toBe(false)
+    expect(observedOpen).toBe(false)
+    expect(onChange).toHaveBeenCalledTimes(2)
+
+    // Second dispose while already closed -> zero redundant notifications
+    controller.dispose()
+    expect(onChange).toHaveBeenCalledTimes(2)
+
+    // Keyboard closes while hidden, then controller remounts via sync() -> subscriber stays cleanly synced at false
+    env.visualViewport!.height = 844
+    controller.sync(syncConfig)
+    expect(controller.getSnapshot()).toBe(false)
+    expect(observedOpen).toBe(false)
+    expect(onChange).toHaveBeenCalledTimes(2)
+
+    // Subsequent open still notifies the preserved subscriber
+    env.visualViewport!.height = 544
+    env.dispatchVisualViewport("resize")
+    expect(controller.getSnapshot()).toBe(true)
+    expect(observedOpen).toBe(true)
+    expect(onChange).toHaveBeenCalledTimes(3)
+
+    unsub()
+    controller.dispose()
+  })
+
   it("detects virtual keyboard opening on viewports with a classic vertical scrollbar (innerWidth > visualViewport.width) without infinite width-shift bailout", () => {
     // Classic 15px vertical scrollbar: innerWidth includes it (1280), visualViewport.width excludes it (1265).
     const env = createFakeWindowEnv({
