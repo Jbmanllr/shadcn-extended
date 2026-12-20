@@ -363,6 +363,9 @@ export function useBarHidingLifecycle({
   const lastSettledHiddenRef = useRef<boolean | null>(hidden)
   const latestStateRef = useRef(effectiveState)
   useIsomorphicLayoutEffect(() => {
+    if (latestStateRef.current.prevHidden !== effectiveState.prevHidden) {
+      lastSettledHiddenRef.current = null
+    }
     latestStateRef.current = effectiveState
   }, [effectiveState])
 
@@ -378,9 +381,16 @@ export function useBarHidingLifecycle({
     if (!isSettled || lastSettledHiddenRef.current === hidden) {
       return
     }
+    const settledPhase: HidingPhase = hidden ? "hidden" : "visible"
     let cancelled = false
     queueMicrotask(() => {
-      if (cancelled || lastSettledHiddenRef.current === hidden) {
+      const current = latestStateRef.current
+      if (
+        cancelled ||
+        current.prevHidden !== hidden ||
+        current.phase !== settledPhase ||
+        lastSettledHiddenRef.current === hidden
+      ) {
         return
       }
       lastSettledHiddenRef.current = hidden
