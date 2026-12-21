@@ -471,9 +471,23 @@ All 14 configurations are verified in browser tests and interactively inspectabl
 
 ## API Reference
 
-### `Navbar` (All Four Edge Directions)
+### `Navbar`
 
-`NavbarAllEdgesProps` exposes the full unnarrowed `<Navbar>` configuration across `top`, `bottom`, `left`, and `right` **Edge Directions**, including `railMode`, `keyboardBehavior`, `minimize`, and `scrollBehavior`.
+Outer 4-edge navigation bar landmark track (`<nav>`, `<header>`, or `<div>` based on `landmark`, free of `transform`/`backdrop-filter`/`will-change`/`contain`). Automatically wraps itself in `<NavbarProvider>` when rendered standalone; when nested directly inside `<NavbarProvider>`, binds to the provider and forwards DOM props only. `NavbarAllEdgesProps` exposes the full unnarrowed configuration across `top`, `bottom`, `left`, and `right` **Edge Directions** (while static edge combinations narrow invalid props at compile time).
+
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  Navbar,
+  type NavbarAllEdgesProps,
+} from "@/components/ui/shadcn-extended/navbar"
+// #endfold
+
+export const signature: (props: NavbarAllEdgesProps) => JSX.Element = Navbar
+```
+
+- **Throws / Dev warnings:** Does not throw. Logs deduplicated development warnings (`[shadcn-extended]`) when: configuration props are passed on a nested `<Navbar>` inside `<NavbarProvider>` (ignored); `landmark="navigation"` lacks `aria-label`/`aria-labelledby` or redundantly includes `"navigation"`; `preset` is unknown (falls back to `"solid"`); a Breakpoint map contains unknown tier keys; explicit props contradict the active edge (coerced to valid defaults); both `open` and `defaultOpen` are passed; or multiple bars attach to the same `NavbarHandle`.
 
 <auto-type-table
   path="registry/shadcn/ui/navigation/navbar/navbar.tsx"
@@ -482,71 +496,524 @@ All 14 configurations are verified in browser tests and interactively inspectabl
 
 ### `NavbarProvider`
 
+Splits layout, disclosure, actions, and scroll contexts so `<NavbarLayout>` and `<NavbarInset>` incur zero re-renders on scroll, and merges `--navbar-offset-*` tokens across nested providers.
+
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  NavbarProvider,
+  type NavbarProviderProps,
+} from "@/components/ui/shadcn-extended/navbar"
+// #endfold
+
+export const signature: (props: NavbarProviderProps) => JSX.Element =
+  NavbarProvider
+```
+
+- **Throws / Dev warnings:** Does not throw. Emits the same deduplicated development configuration, handle-collision, and dual `open`/`defaultOpen` warnings as `<Navbar>`.
+
 <auto-type-table
   path="registry/shadcn/ui/navigation/navbar/navbar.tsx"
   name="NavbarProviderProps"
 />
 
+### `NavbarLayout`
+
+CSS Grid shell placing `<Navbar>` and `<NavbarInset>` with zero-CLS edge tracks and merged `--navbar-offset-*` tokens.
+
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  NavbarLayout,
+  type NavbarLayoutProps,
+} from "@/components/ui/shadcn-extended/navbar"
+// #endfold
+
+export const signature: (props: NavbarLayoutProps) => JSX.Element = NavbarLayout
+```
+
+- **Throws:** `Error` if rendered outside `<NavbarProvider>` or `<Navbar>`.
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/navbar/navbar.tsx"
+  name="NavbarLayoutProps"
+/>
+
+### `NavbarInset`
+
+Main content track reserving active **Edge Direction** offsets (`--navbar-offset-*`) and local `scroll-padding-*` clearance.
+
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  NavbarInset,
+  type NavbarInsetProps,
+} from "@/components/ui/shadcn-extended/navbar"
+// #endfold
+
+export const signature: (props: NavbarInsetProps) => JSX.Element = NavbarInset
+```
+
+- **Throws:** `Error` if rendered outside `<NavbarProvider>` or `<Navbar>`.
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/navbar/navbar.tsx"
+  name="NavbarInsetProps"
+/>
+
+### `NavbarContent`
+
+Inner bar shell housing the double-layer opacity-only `navbar-backdrop`, minimized tap-to-expand capture handling, and Safari 26 post-transition HTML `hidden` lifecycle.
+
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  NavbarContent,
+  type NavbarContentProps,
+} from "@/components/ui/shadcn-extended/navbar"
+// #endfold
+
+export const signature: (props: NavbarContentProps) => JSX.Element =
+  NavbarContent
+```
+
+- **Throws:** `Error` if rendered outside `<NavbarProvider>` or `<Navbar>`.
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/navbar/navbar.tsx"
+  name="NavbarContentProps"
+/>
+
 ### `NavbarAccessory`
+
+Dual-scope companion slot: renders as a sibling of `<NavbarContent>` (`placement="leading" | "trailing" | "above" | "below"`) with its own backdrop and safe-area/hiding lifecycle, or as an inner **Navigation Rail** slot (between `NavbarBrand` and `NavbarNav`) when nested inside `<NavbarContent>`.
+
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  NavbarAccessory,
+  type NavbarAccessoryProps,
+} from "@/components/ui/shadcn-extended/navbar"
+// #endfold
+
+export const signature: (props: NavbarAccessoryProps) => JSX.Element =
+  NavbarAccessory
+```
+
+- **Throws:** `Error` if rendered outside `<NavbarProvider>` or `<Navbar>`.
 
 <auto-type-table
   path="registry/shadcn/ui/navigation/navbar/navbar.tsx"
   name="NavbarAccessoryProps"
 />
 
+### `NavbarBrand`
+
+Brand slot honoring `minimizeBehavior` and hiding descendant `<NavbarLabel>` via `sr-only` in `railMode="collapsed"`.
+
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  NavbarBrand,
+  type NavbarBrandProps,
+} from "@/components/ui/shadcn-extended/navbar"
+// #endfold
+
+export const signature: (props: NavbarBrandProps) => JSX.Element = NavbarBrand
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/navbar/navbar.tsx"
+  name="NavbarBrandProps"
+/>
+
+### `NavbarNav`
+
+Semantic `<nav>` container (automatically deduplicated to `<div>`—or `role="group"` when explicitly labelled—if `<Navbar>` already renders a `<nav>` landmark) hosting optional 2D **Nav Indicator** tracking.
+
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  NavbarNav,
+  type NavbarNavProps,
+} from "@/components/ui/shadcn-extended/navbar"
+// #endfold
+
+export const signature: (props: NavbarNavProps) => JSX.Element = NavbarNav
+```
+
+- **Throws:** `Error` if rendered outside `<NavbarProvider>` or `<Navbar>`.
+- **Dev warnings:** Logs a one-time development warning if `aria-label` redundantly contains `"navigation"`.
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/navbar/navbar.tsx"
+  name="NavbarNavProps"
+/>
+
+### `NavbarList`
+
+Scrollable `<ul>` container hosting 2D **Nav Indicator** `--nav-indicator-*` CSS custom properties and minimized `:has()` item filtering.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  NavbarList,
+  type NavbarListProps,
+} from "@/components/ui/shadcn-extended/navbar"
+// #endfold
+
+export const signature: (props: NavbarListProps) => ReactElement = NavbarList
+```
+
+- **Throws:** `Error` if rendered outside `<NavbarProvider>` or `<Navbar>`.
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/navbar/navbar.tsx"
+  name="NavbarListProps"
+/>
+
+### `NavbarItem`
+
+List item `<li>` accepting `minimizeBehavior` (`"auto" | "keep" | "hide"`).
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  NavbarItem,
+  type NavbarItemProps,
+} from "@/components/ui/shadcn-extended/navbar"
+// #endfold
+
+export const signature: (props: NavbarItemProps) => ReactElement = NavbarItem
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/navbar/navbar.tsx"
+  name="NavbarItemProps"
+/>
+
 ### `NavbarLink`
+
+Destination anchor/control supporting `active` (`aria-current="page"` + `data-active`) and Base UI `render`.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  NavbarLink,
+  type NavbarLinkProps,
+} from "@/components/ui/shadcn-extended/navbar"
+// #endfold
+
+export const signature: (props: NavbarLinkProps) => ReactElement = NavbarLink
+```
+
+- **Dev warnings:** Logs a one-time development warning if rendered without an accessible name (`<NavbarLabel>`, text content, `aria-label`, or `aria-labelledby`).
 
 <auto-type-table
   path="registry/shadcn/ui/navigation/navbar/navbar.tsx"
   name="NavbarLinkProps"
 />
 
+### `NavbarLabel`
+
+Text label adapting across **Bar Item Display** (`"icon-label"`, `"stacked"`, `"icon"`, `"label"`) and collapsed **Navigation Rail** slots.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  NavbarLabel,
+  type NavbarLabelProps,
+} from "@/components/ui/shadcn-extended/navbar"
+// #endfold
+
+export const signature: (props: NavbarLabelProps) => ReactElement = NavbarLabel
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/navbar/navbar.tsx"
+  name="NavbarLabelProps"
+/>
+
 ### `NavbarBadge`
+
+Counter (`count`, `max`) or indicator (`dot`) wrapping stock `Badge` and switching via CSS between corner dots and inline `ms-auto` pills.
+
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  NavbarBadge,
+  type NavbarBadgeProps,
+} from "@/components/ui/shadcn-extended/navbar"
+// #endfold
+
+export const signature: (props: NavbarBadgeProps) => JSX.Element = NavbarBadge
+```
 
 <auto-type-table
   path="registry/shadcn/ui/navigation/navbar/navbar.tsx"
   name="NavbarBadgeProps"
 />
 
-### `NavbarTrigger` & `NavbarClose`
+### `NavbarSeparator`
+
+Orientation-inverting divider wrapping stock `Separator` (vertical in horizontal bars, horizontal in vertical rails; hidden while minimized).
+
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  NavbarSeparator,
+  type NavbarSeparatorProps,
+} from "@/components/ui/shadcn-extended/navbar"
+// #endfold
+
+export const signature: (props: NavbarSeparatorProps) => JSX.Element =
+  NavbarSeparator
+```
+
+- **Throws:** `Error` if rendered outside `<NavbarProvider>` or `<Navbar>`.
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/navbar/navbar.tsx"
+  name="NavbarSeparatorProps"
+/>
+
+### `NavbarIndicator`
+
+Optional custom renderer for the 2D **Nav Indicator** highlight inside `<NavbarNav>`.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  NavbarIndicator,
+  type NavbarIndicatorProps,
+} from "@/components/ui/shadcn-extended/navbar"
+// #endfold
+
+export const signature: (props: NavbarIndicatorProps) => ReactElement =
+  NavbarIndicator
+```
+
+- **Throws:** `Error` if rendered outside `<NavbarNav>`.
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/navbar/navbar.tsx"
+  name="NavbarIndicatorProps"
+/>
+
+### `NavbarActions`
+
+Trailing/bottom action cluster honoring `minimizeBehavior` and vertical stacking in **Navigation Rail** mode.
+
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  NavbarActions,
+  type NavbarActionsProps,
+} from "@/components/ui/shadcn-extended/navbar"
+// #endfold
+
+export const signature: (props: NavbarActionsProps) => JSX.Element =
+  NavbarActions
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/navbar/navbar.tsx"
+  name="NavbarActionsProps"
+/>
+
+### `NavbarTrigger`
+
+Context- or `handle`-wired disclosure button toggling `behavior="toggleable"` bars with `>= 44×44px` coarse-pointer hit targets. Ambient context-wired triggers render `null` on non-`toggleable` **Breakpoints**; `handle`-wired triggers stay mounted across breakpoints.
+
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  NavbarTrigger,
+  type NavbarTriggerProps,
+} from "@/components/ui/shadcn-extended/navbar"
+// #endfold
+
+export const signature: (props: NavbarTriggerProps) => JSX.Element =
+  NavbarTrigger
+```
+
+- **Throws:** `Error` if rendered outside `<NavbarProvider>` or `<Navbar>` without an explicit `handle` prop.
 
 <auto-type-table
   path="registry/shadcn/ui/navigation/navbar/navbar.tsx"
   name="NavbarTriggerProps"
 />
 
+### `NavbarClose`
+
+Voluntary dismissal button for `behavior="toggleable"` bars (`reason: "close-press"`), restoring focus to `triggerRef` when focus was inside the bar.
+
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  NavbarClose,
+  type NavbarCloseProps,
+} from "@/components/ui/shadcn-extended/navbar"
+// #endfold
+
+export const signature: (props: NavbarCloseProps) => JSX.Element = NavbarClose
+```
+
+- **Throws:** `Error` if rendered outside `<NavbarProvider>` or `<Navbar>` without an explicit `handle` prop.
+
 <auto-type-table
   path="registry/shadcn/ui/navigation/navbar/navbar.tsx"
   name="NavbarCloseProps"
 />
 
-### Composable Parts, Context Hooks & Imperative Handle
+### `createNavbarHandle`
 
-| Export                | Group         | Role                                                                                                                                                                                                                 |
-| --------------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NavbarProvider`      | Root & Layout | Splits configuration, scroll, disclosure, and action contexts; accepts `edge`, `preset`, `thresholds`, `landmarks`, and `syncDocumentScrollPadding`.                                                                 |
-| `NavbarLayout`        | Root & Layout | CSS Grid shell placing `Navbar` and `NavbarInset` with zero-CLS edge tracks and merged `--navbar-offset-*` tokens.                                                                                                   |
-| `NavbarInset`         | Root & Layout | Main content track reserving active **Edge Direction** offsets and local `scroll-padding-*` clearance.                                                                                                               |
-| `Navbar`              | Bar Shell     | Outer track applying `inert`, effective **Bar Behavior**, **Bar Flow**, **Bar Chrome**, **Bar Fill**, and `data-*` state attributes.                                                                                 |
-| `NavbarContent`       | Bar Shell     | Inner shell housing the double-layer opacity-only `navbar-backdrop` and post-transition `hidden` lifecycle.                                                                                                          |
-| `NavbarAccessory`     | Bar Shell     | Dual-scope companion slot (`placement="leading" \| "trailing" \| "above" \| "below"` as sibling, or inner **Navigation Rail** FAB).                                                                                  |
-| `NavbarBrand`         | Navigation    | Brand slot honoring `minimizeBehavior` and `sr-only` compaction in `railMode="collapsed"`.                                                                                                                           |
-| `NavbarNav`           | Navigation    | Semantic `<nav>` (or deduplicated `<div>` / `role="group"`).                                                                                                                                                         |
-| `NavbarList`          | Navigation    | Scrollable `<ul>` container hosting 2D **Nav Indicator** CSS variables and minimized `:has()` item filtering.                                                                                                        |
-| `NavbarItem`          | Navigation    | List item `<li>` accepting `minimizeBehavior` (`"auto" \| "keep" \| "hide"`).                                                                                                                                        |
-| `NavbarLink`          | Navigation    | Destination anchor/control supporting `active` (`aria-current="page"` + `data-active`) and `render`.                                                                                                                 |
-| `NavbarLabel`         | Navigation    | Text label adapting across **Bar Item Display** (`"icon-label"`, `"stacked"`, `"icon"`, `"label"`).                                                                                                                  |
-| `NavbarBadge`         | Navigation    | Counter (`count`, `max`) or indicator (`dot`) switching between corner dots and inline `ms-auto` pills.                                                                                                              |
-| `NavbarSeparator`     | Navigation    | Orientation-inverting divider wrapping stock `Separator`.                                                                                                                                                            |
-| `NavbarIndicator`     | Navigation    | Optional custom renderer for the 2D **Nav Indicator** highlight.                                                                                                                                                     |
-| `NavbarActions`       | Navigation    | Trailing/bottom action cluster honoring `minimizeBehavior` and `railMode` vertical stacking.                                                                                                                         |
-| `NavbarTrigger`       | Disclosure    | Context- or `handle`-wired button toggling `behavior="toggleable"` bars with `>= 44×44px` coarse-pointer hit area.                                                                                                   |
-| `NavbarClose`         | Disclosure    | Voluntary dismissal button for `behavior="toggleable"` bars.                                                                                                                                                         |
-| `createNavbarHandle`  | Imperative    | Creates a detached `NavbarHandle` (`open`, `close`, `toggle`, `reveal`, `expand`, `minimize`, `isOpen`, `subscribe`, `getSnapshot`).                                                                                 |
-| `useNavbarLayout`     | Context Hook  | Reads scroll-invariant layout metadata (`edge`, `orientation`, `popupSide`, `behavior`, `flow`, `landmark`, `railMode`, `safeArea`, `offsets`).                                                                      |
-| `useNavbarDisclosure` | Context Hook  | Reads `{ open, toggleable }` disclosure state for `behavior="toggleable"`.                                                                                                                                           |
-| `useNavbarActions`    | Context Hook  | Reads referentially stable imperative actions (`open`, `close`, `toggle`, `setOpen`, `reveal`, `retract`, `expand`, `minimize`); **Retraction Lock** uses `retractionLocked` or `BarRetractionLockContext`.          |
-| `useNavbarScroll`     | Context Hook  | Subscribes consumers to discrete scroll state (`scrolled`, `retracted`, `minimized`, `hidden`, `locked`, `direction`, `thresholds`, `landmarks`, `itemDisplay`, and visual axes) without re-rendering layout shells. |
+Creates a detached imperative and external-store `NavbarHandle` that wires external triggers or cross-bar controls to a `<Navbar>` / `<NavbarProvider>`.
+
+```ts
+// #fold Type check
+import {
+  createNavbarHandle,
+  type NavbarHandle,
+} from "@/components/ui/shadcn-extended/navbar"
+// #endfold
+
+export const signature: () => NavbarHandle = createNavbarHandle
+```
+
+- **Returns:** `NavbarHandle` (`open`, `close`, `toggle`, `reveal`, `expand`, `minimize`, `isOpen`, `subscribe`, `getSnapshot`, `getServerSnapshot`).
+- **Dev warnings:** Attaching multiple `<NavbarProvider>` or `<Navbar>` instances to the same handle logs a one-time development warning (most recently mounted bar wins via LIFO).
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/navbar/navbar.tsx"
+  name="NavbarHandle"
+/>
+
+### `useNavbarLayout`
+
+Reads scroll-invariant 4-edge layout metadata (`edge`, `orientation`, `popupSide`, `behavior`, `flow`, `landmark`, `railMode`, `safeArea`, `offsets`, `barId`). Consumers incur zero re-renders on scroll.
+
+```ts
+// #fold Type check
+import {
+  useNavbarLayout,
+  type NavbarLayoutContextValue,
+} from "@/components/ui/shadcn-extended/navbar"
+// #endfold
+
+export const signature: () => NavbarLayoutContextValue = useNavbarLayout
+```
+
+- **Returns:** `NavbarLayoutContextValue`.
+- **Throws:** `Error` if called outside `<NavbarProvider>` or `<Navbar>`.
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/navbar/navbar.tsx"
+  name="NavbarLayoutContextValue"
+/>
+
+### `useNavbarDisclosure`
+
+Reads `{ open, toggleable }` disclosure state for `behavior="toggleable"`. Re-renders strictly on open or toggleable-tier transitions.
+
+```ts
+// #fold Type check
+import {
+  useNavbarDisclosure,
+  type NavbarDisclosureContextValue,
+} from "@/components/ui/shadcn-extended/navbar"
+// #endfold
+
+export const signature: () => NavbarDisclosureContextValue = useNavbarDisclosure
+```
+
+- **Returns:** `NavbarDisclosureContextValue`.
+- **Throws:** `Error` if called outside `<NavbarProvider>` or `<Navbar>`.
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/navbar/navbar.tsx"
+  name="NavbarDisclosureContextValue"
+/>
+
+### `useNavbarActions`
+
+Reads referentially stable imperative actions (`open`, `close`, `toggle`, `setOpen`, `reveal`, `retract`, `expand`, `minimize`) without subscribing to scroll or disclosure updates.
+
+```ts
+// #fold Type check
+import {
+  useNavbarActions,
+  type NavbarActionsContextValue,
+} from "@/components/ui/shadcn-extended/navbar"
+// #endfold
+
+export const signature: () => NavbarActionsContextValue = useNavbarActions
+```
+
+- **Returns:** `NavbarActionsContextValue`.
+- **Throws:** `Error` if called outside `<NavbarProvider>` or `<Navbar>`.
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/navbar/navbar.tsx"
+  name="NavbarActionsContextValue"
+/>
+
+### `useNavbarScroll`
+
+Reads discrete scroll state, **Retraction Lock** status, and resolved visual axes (`scrolled`, `retracted`, `minimized`, `hidden`, `locked`, `direction`, `thresholds`, `landmarks`, `itemDisplay`, `chrome`, `fill`, `border`, `shadow`, `edgeOffset`, `density`, `visibility`).
+
+```ts
+// #fold Type check
+import {
+  useNavbarScroll,
+  type NavbarScrollContextValue,
+} from "@/components/ui/shadcn-extended/navbar"
+// #endfold
+
+export const signature: <
+  TThresholds extends string = string,
+  TLandmarks extends string = string,
+>() => NavbarScrollContextValue<TThresholds, TLandmarks> = useNavbarScroll
+```
+
+- **Returns:** `NavbarScrollContextValue<TThresholds, TLandmarks>`.
+- **Throws:** `Error` if called outside `<NavbarProvider>` or `<Navbar>`.
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/navbar/navbar.tsx"
+  name="NavbarScrollContextValue"
+/>
+
+## CSS Custom Properties
+
+| Token                                                                                                                                | Target / Scope                        | Description                                                                                                                                       |
+| ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--navbar-scroll-y`                                                                                                                  | `Navbar` (opt-in via `scrollCssVars`) | Current scroll offset in pixels written imperatively inside the rAF pipeline with zero React re-renders.                                          |
+| `--navbar-scroll-progress`                                                                                                           | `Navbar` (opt-in via `scrollCssVars`) | Normalized `0`–`1` scroll progress across `scrollRange` written imperatively with zero React re-renders.                                          |
+| `--navbar-safe-area-top` / `--navbar-safe-area-bottom`                                                                               | `Navbar`                              | Resolves to `env(safe-area-inset-{top,bottom}, 0px)` when enabled via `safeArea` (`--navbar-safe-area-bottom` zeroes under `data-keyboard-open`). |
+| `--navbar-safe-area-left` / `--navbar-safe-area-right`                                                                               | `Navbar`                              | Resolves to `env(safe-area-inset-{left,right}, 0px)` when enabled via `safeArea` (else `0px`).                                                    |
+| `--navbar-offset-top` / `--navbar-offset-bottom` / `--navbar-offset-left` / `--navbar-offset-right`                                  | `NavbarLayout`, `NavbarInset`         | Merged clearance offsets accumulated across nested `NavbarProvider` instances for layout spacing and `scroll-padding-*`.                          |
+| `--navbar-keyboard-inset`                                                                                                            | `Navbar` (`edge="bottom"`)            | Measured virtual-keyboard bottom inset applied under `keyboardBehavior="lift"` (or while an internal input is focused).                           |
+| `--navbar-bar-height` / `--navbar-contained-max-width` / `--navbar-pill-max-width` / `--navbar-pill-gutter` / `--navbar-pill-radius` | `Navbar`                              | Local sizing and pill geometry tokens (defaults: `3.5rem`, `80rem`, `64rem`, `1rem`, `1.5rem`; overridable locally via `className`).              |
+| `--navbar-rail-icon-width` / `--navbar-rail-collapsed-width` / `--navbar-rail-expanded-width`                                        | `Navbar` (`left` / `right`)           | Locally overridable **Navigation Rail** track widths (`64px`, `80px`, `240px` defaults).                                                          |
+| `--nav-indicator-x` / `--nav-indicator-y` / `--nav-indicator-w` / `--nav-indicator-h`                                                | `NavbarList`                          | 2D **Nav Indicator** pixel coordinates and dimensions updated without React re-renders.                                                           |
 
 ## Data Attributes
 

@@ -66,6 +66,21 @@ If a click updates local route state, import `isNavLinkActivation` from `@/lib/d
 
 ### `NavLink`
 
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  NavLink,
+  type NavLinkProps,
+} from "@/components/ui/shadcn-extended/nav-entries"
+// #endfold
+
+export const signature: (props: NavLinkProps) => JSX.Element = NavLink
+```
+
+- **Returns:** Stock `NavigationMenuLink` wrapped in `NavigationMenuItem` at top level, or a direct `NavigationMenuLink` when nested inside `<NavSection>`. Sets `aria-current="page"` when `active` is `true` and leaves the panel open on non-primary, modified, or cancelled clicks via `isNavLinkActivation`.
+- **Throws / Dev warnings:** None thrown directly; render inside stock `<NavigationMenu><NavigationMenuList>` (or import the polymorphic wrapper from [`nav-list`](/docs/components/nav-list) to share across `<NavList>`).
+
 <auto-type-table
   path="registry/shadcn/ui/navigation/nav-entries.tsx"
   name="NavLinkProps"
@@ -73,10 +88,34 @@ If a click updates local route state, import `isNavLinkActivation` from `@/lib/d
 
 ### `NavSection`
 
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  NavSection,
+  type NavSectionProps,
+} from "@/components/ui/shadcn-extended/nav-entries"
+// #endfold
+
+export const signature: (props: NavSectionProps) => JSX.Element = NavSection
+```
+
+- **Returns:** Top-level `NavigationMenuItem` + `NavigationMenuTrigger` + `NavigationMenuContent` at root depth, or a labelled `<div data-slot="nav-section" data-section={value}>` subgroup when nested inside another `<NavSection>`.
+- **Throws / Dev warnings:** None thrown directly; give each section a stable, unique `value`.
+
 <auto-type-table
   path="registry/shadcn/ui/navigation/nav-entries.tsx"
   name="NavSectionProps"
 />
+
+## Data Attributes
+
+| Attribute                                          | Target                                          | Description                                                                                                                 |
+| -------------------------------------------------- | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `data-section`                                     | Top-level panel container & nested `NavSection` | Set to the section's `value` for session focus recovery across width changes and **Surface Swaps**.                         |
+| `data-slot`                                        | Nested `NavSection`                             | `"nav-section"` on grouped nested section containers inside a desktop panel.                                                |
+| `data-adaptive-focus`                              | `NavLink`                                       | Optional stable focus-transfer key when links share an `href` or use a custom `render` without an identifiable destination. |
+| `data-adaptive-swapped` / `data-adaptive-deferred` | Active `NavigationMenuContent`                  | Forwarded by coordinated navigation sessions (`useNavListSession` / `useNavigationMenuOverflow`) during live swaps.         |
 
 ## Accessibility & Keyboard Interactions
 

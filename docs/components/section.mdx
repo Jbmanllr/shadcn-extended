@@ -222,10 +222,57 @@ import { Section } from "@/components/ui/shadcn-extended/section"
 
 ### `Section`
 
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  Section,
+  type SectionElement,
+  type SectionProps,
+} from "@/components/ui/shadcn-extended/section"
+// #endfold
+
+export const signature: <T extends SectionElement = "section">(
+  props: SectionProps<T>,
+) => ReactElement = Section
+```
+
+- **Returns:** A single full-width native HTML element matching `as` (defaults to `"section"`; unknown values fall back to `"section"`) with `data-slot="section"` and optional `data-rules`.
+- **Throws / Dev warnings:** None.
+
 <auto-type-table
   path="registry/shadcn/ui/layout/section.tsx"
   name="SectionProps"
 />
+
+### `SECTION_ELEMENTS`
+
+Frozen tuple of the nine supported ADR-0032 native host elements accepted by `Section`'s `as` prop (`type SectionElement = (typeof SECTION_ELEMENTS)[number]`).
+
+```ts
+// #fold Type check
+import { SECTION_ELEMENTS } from "@/components/ui/shadcn-extended/section"
+// #endfold
+
+export const signature: readonly [
+  "div",
+  "section",
+  "article",
+  "aside",
+  "header",
+  "footer",
+  "main",
+  "nav",
+  "form",
+] = SECTION_ELEMENTS
+```
+
+## Data Attributes
+
+| Attribute    | Target    | Description                                                                                                                                             |
+| ------------ | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data-slot`  | `Section` | Always `"section"` (reserved; consumer overrides are ignored).                                                                                          |
+| `data-rules` | `Section` | Managed by `rules`: `"top bottom"` when `rules={true}`, `"top"` when `rules="top"`, `"bottom"` when `rules="bottom"`, omitted when disabled (reserved). |
 
 ## Source
 

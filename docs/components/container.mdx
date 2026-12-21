@@ -239,10 +239,57 @@ Assign each shared stroke and corner mark to one host:
 
 ### `Container`
 
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  Container,
+  type ContainerElement,
+  type ContainerProps,
+} from "@/components/ui/shadcn-extended/container"
+// #endfold
+
+export const signature: <T extends ContainerElement = "div">(
+  props: ContainerProps<T>,
+) => ReactElement = Container
+```
+
+- **Returns:** A single native HTML element matching `as` (defaults to `"div"`; unknown values fall back to `"div"`) with `data-slot="container"`, optional `data-rails`, and an optional shared `<CornerMarks />` child when `cornerMarks` resolves to a finish.
+- **Throws / Dev warnings:** None.
+
 <auto-type-table
   path="registry/shadcn/ui/layout/container.tsx"
   name="ContainerProps"
 />
+
+### `CONTAINER_ELEMENTS`
+
+Frozen tuple of the nine supported ADR-0032 native host elements accepted by `Container`'s `as` prop (`type ContainerElement = (typeof CONTAINER_ELEMENTS)[number]`).
+
+```ts
+// #fold Type check
+import { CONTAINER_ELEMENTS } from "@/components/ui/shadcn-extended/container"
+// #endfold
+
+export const signature: readonly [
+  "div",
+  "section",
+  "article",
+  "aside",
+  "header",
+  "footer",
+  "main",
+  "nav",
+  "form",
+] = CONTAINER_ELEMENTS
+```
+
+## Data Attributes
+
+| Attribute    | Target      | Description                                                                                                                                          |
+| ------------ | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data-slot`  | `Container` | Always `"container"` (reserved; consumer overrides are ignored).                                                                                     |
+| `data-rails` | `Container` | Managed by `rails`: `"start end"` when `rails={true}`, `"start"` when `rails="start"`, `"end"` when `rails="end"`, omitted when disabled (reserved). |
 
 ## Source
 

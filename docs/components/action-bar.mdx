@@ -281,12 +281,46 @@ export function ResponsiveSelectionActions({
 
 ### `ActionBar`
 
+Root provider managing controlled or uncontrolled open state, split open/config/actions contexts, and the single `aria-live="polite"` announcement region.
+
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  ActionBar,
+  type ActionBarProps,
+} from "@/components/ui/shadcn-extended/action-bar"
+// #endfold
+
+export const signature: (props: ActionBarProps) => JSX.Element = ActionBar
+```
+
+- **Returns:** Context provider tree plus a visually hidden `[data-slot="action-bar-live-region"]` status element unless `announcements={false}`.
+- **Throws / Dev warnings:** None.
+
 <auto-type-table
   path="registry/shadcn/ui/navigation/action-bar.tsx"
   name="ActionBarProps"
 />
 
 ### `ActionBarContent`
+
+Fixed floating `@base-ui/react/toolbar` container handling roving keyboard navigation, `Escape` dismissal, focus restoration, and passive virtual-keyboard tracking.
+
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  ActionBarContent,
+  type ActionBarContentProps,
+} from "@/components/ui/shadcn-extended/action-bar"
+// #endfold
+
+export const signature: (props: ActionBarContentProps) => JSX.Element =
+  ActionBarContent
+```
+
+- **Throws:** `Error` if rendered outside `<ActionBar>` (`useRequiredContext`).
 
 <auto-type-table
   path="registry/shadcn/ui/navigation/action-bar.tsx"
@@ -295,58 +329,212 @@ export function ResponsiveSelectionActions({
 
 ### `ActionBarCount`
 
+Selection counter badge (`tabular-nums`) wired to the enclosing `<ActionBar>` live region so count changes announce politely without duplicating open/close announcements.
+
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  ActionBarCount,
+  type ActionBarCountProps,
+} from "@/components/ui/shadcn-extended/action-bar"
+// #endfold
+
+export const signature: (props: ActionBarCountProps) => JSX.Element =
+  ActionBarCount
+```
+
+- **Throws:** `Error` if rendered outside `<ActionBar>` (`useRequiredContext`).
+
 <auto-type-table
   path="registry/shadcn/ui/navigation/action-bar.tsx"
   name="ActionBarCountProps"
 />
 
-### `ActionBarAction`
+### `ActionBarGroup`
 
-<auto-type-table
-  path="registry/shadcn/ui/navigation/action-bar.tsx"
-  name="ActionBarActionProps"
-/>
+Logical toolbar button/control group wrapping `Toolbar.Group`.
 
-### `ActionBarClear`
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  ActionBarGroup,
+  type ActionBarGroupProps,
+} from "@/components/ui/shadcn-extended/action-bar"
+// #endfold
 
-<auto-type-table
-  path="registry/shadcn/ui/navigation/action-bar.tsx"
-  name="ActionBarClearProps"
-/>
-
-### `ActionBarGroup`, `ActionBarSeparator`, `ActionBarLink`, & `ActionBarInput`
+export const signature: (props: ActionBarGroupProps) => JSX.Element =
+  ActionBarGroup
+```
 
 <auto-type-table
   path="registry/shadcn/ui/navigation/action-bar.tsx"
   name="ActionBarGroupProps"
 />
 
+### `ActionBarSeparator`
+
+Orientation-aware toolbar divider wrapping `Toolbar.Separator`.
+
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  ActionBarSeparator,
+  type ActionBarSeparatorProps,
+} from "@/components/ui/shadcn-extended/action-bar"
+// #endfold
+
+export const signature: (props: ActionBarSeparatorProps) => JSX.Element =
+  ActionBarSeparator
+```
+
 <auto-type-table
   path="registry/shadcn/ui/navigation/action-bar.tsx"
   name="ActionBarSeparatorProps"
 />
+
+### `ActionBarAction`
+
+Toolbar action button wrapping `Toolbar.Button` with `buttonVariants` styling, `focusableWhenDisabled={true}` default, and `44×44px` coarse-pointer hit targets.
+
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  ActionBarAction,
+  type ActionBarActionProps,
+} from "@/components/ui/shadcn-extended/action-bar"
+// #endfold
+
+export const signature: (props: ActionBarActionProps) => JSX.Element =
+  ActionBarAction
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/action-bar.tsx"
+  name="ActionBarActionProps"
+/>
+
+### `ActionBarLink`
+
+Toolbar link control wrapping `Toolbar.Link` with `buttonVariants` styling and coarse-pointer hit-target clearance.
+
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  ActionBarLink,
+  type ActionBarLinkProps,
+} from "@/components/ui/shadcn-extended/action-bar"
+// #endfold
+
+export const signature: (props: ActionBarLinkProps) => JSX.Element =
+  ActionBarLink
+```
 
 <auto-type-table
   path="registry/shadcn/ui/navigation/action-bar.tsx"
   name="ActionBarLinkProps"
 />
 
+### `ActionBarInput`
+
+Toolbar text input wrapping `Toolbar.Input` and stock `<Input />` (customizable via `render`) with `focusableWhenDisabled={true}` and `min-h-11` coarse-pointer height.
+
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  ActionBarInput,
+  type ActionBarInputProps,
+} from "@/components/ui/shadcn-extended/action-bar"
+// #endfold
+
+export const signature: (props: ActionBarInputProps) => JSX.Element =
+  ActionBarInput
+```
+
 <auto-type-table
   path="registry/shadcn/ui/navigation/action-bar.tsx"
   name="ActionBarInputProps"
 />
 
-### Context Hooks
+### `ActionBarClear`
 
-| Export                | Return Type        | Role                                                                                           |
-| --------------------- | ------------------ | ---------------------------------------------------------------------------------------------- |
-| `useActionBarOpen`    | `boolean`          | Reads the current open state from the enclosing `<ActionBar>`.                                 |
-| `useActionBarActions` | `ActionBarActions` | Reads referentially stable `{ setOpen, dismiss }` actions without subscribing to open changes. |
+Dismissal button calling `actions.dismiss("clear-button", event.nativeEvent)` unless `event.defaultPrevented`. Renders a default close icon with `aria-label="Clear selection"` when `children` is omitted.
+
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  ActionBarClear,
+  type ActionBarClearProps,
+} from "@/components/ui/shadcn-extended/action-bar"
+// #endfold
+
+export const signature: (props: ActionBarClearProps) => JSX.Element =
+  ActionBarClear
+```
+
+- **Throws:** `Error` if rendered outside `<ActionBar>` (`useRequiredContext`).
+
+<auto-type-table
+  path="registry/shadcn/ui/navigation/action-bar.tsx"
+  name="ActionBarClearProps"
+/>
+
+### `useActionBarOpen`
+
+Reads the current open state from the enclosing `<ActionBar>`.
+
+```ts
+// #fold Type check
+import { useActionBarOpen } from "@/components/ui/shadcn-extended/action-bar"
+// #endfold
+
+export const signature: () => boolean = useActionBarOpen
+```
+
+- **Returns:** `boolean` (`true` while the enclosing `<ActionBar>` is open).
+- **Throws:** `Error` if called outside `<ActionBar>`.
+
+### `useActionBarActions`
+
+Reads referentially stable `{ setOpen, dismiss }` actions without subscribing to open state changes.
+
+```ts
+// #fold Type check
+import {
+  useActionBarActions,
+  type ActionBarActions,
+} from "@/components/ui/shadcn-extended/action-bar"
+// #endfold
+
+export const signature: () => ActionBarActions = useActionBarActions
+```
+
+- **Returns:** `ActionBarActions` (`setOpen` and `dismiss` each return `true` when the transition was accepted and `false` when canceled or unchanged).
+- **Throws:** `Error` if called outside `<ActionBar>`.
 
 <auto-type-table
   path="registry/shadcn/ui/navigation/action-bar.tsx"
   name="ActionBarActions"
 />
+
+## Data Attributes & CSS Custom Properties
+
+| Token                       | Target                                                                 | Description                                                                                                                                                                                                            |
+| --------------------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--action-bar-offset`       | `ActionBarContent` / ancestor                                          | Margin from the viewport edge (`0.75rem` default), combined with `env(safe-area-inset-*)` on top/bottom and start/end anchors.                                                                                         |
+| `--visual-viewport-offset`  | `ActionBarContent` (written by `useVirtualKeyboard`)                   | Passive virtual-keyboard bottom inset applied while `open` and `position="bottom"` (`max(env(safe-area-inset-bottom, 0px), var(--visual-viewport-offset, 0px))`).                                                      |
+| `data-slot`                 | All `ActionBar*` parts                                                 | Identifies each slot (`action-bar-live-region`, `action-bar-content`, `action-bar-count`, `action-bar-group`, `action-bar-separator`, `action-bar-action`, `action-bar-link`, `action-bar-input`, `action-bar-clear`). |
+| `data-open` / `data-closed` | `ActionBarContent`                                                     | Reflects open/closed visibility and transition state.                                                                                                                                                                  |
+| `data-position`             | `ActionBarContent`                                                     | `"bottom" \| "top"` viewport edge.                                                                                                                                                                                     |
+| `data-anchor`               | `ActionBarContent`                                                     | `"center" \| "start" \| "end"` horizontal alignment along the viewport edge.                                                                                                                                           |
+| `data-orientation`          | `ActionBarContent`, `ActionBarGroup`, `ActionBarSeparator`             | `"horizontal" \| "vertical"` toolbar orientation.                                                                                                                                                                      |
+| `data-disabled`             | `ActionBarAction`, `ActionBarLink`, `ActionBarInput`, `ActionBarClear` | Present when the control or enclosing toolbar is disabled.                                                                                                                                                             |
 
 ## Accessibility & Keyboard Interactions
 

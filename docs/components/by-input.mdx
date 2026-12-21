@@ -140,6 +140,21 @@ export function FileBrowser() {
 
 ### `ByInput`
 
+```ts
+// #fold Type check
+import type { ReactNode } from "react"
+import {
+  ByInput,
+  type ByInputProps,
+} from "@/components/ui/shadcn-extended/by-input"
+// #endfold
+
+export const signature: (props: ByInputProps) => ReactNode = ByInput
+```
+
+- **Returns:** `fine` when the active **Input Capability** is `"fine"` or `coarse` when `"coarse"`, falling back to `null` when the active branch is omitted or `undefined`. When `overlay` is provided, delegates to `overlay.renderBranch(capability, { fine, coarse })` so open overlays swap cleanly across pointer changes. Emits zero wrapper DOM elements.
+- **Throws / Dev warnings:** None.
+
 <auto-type-table
   path="registry/core/providers/by-input.tsx"
   name="ByInputProps"

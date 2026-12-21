@@ -171,10 +171,69 @@ import { CornerMarks } from "@/components/ui/shadcn-extended/corner-marks"
 
 ### `CornerMarks`
 
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  CornerMarks,
+  type CornerMarksProps,
+} from "@/components/ui/shadcn-extended/corner-marks"
+// #endfold
+
+export const signature: (props: CornerMarksProps) => JSX.Element = CornerMarks
+```
+
+- **Returns:** An empty decorative `<span aria-hidden="true" data-slot="corner-marks" data-finish={finish} />` painted in CSS outside normal flow.
+- **Throws / Dev warnings:** None.
+
 <auto-type-table
   path="registry/shadcn/ui/layout/corner-marks.tsx"
   name="CornerMarksProps"
 />
+
+### `CORNER_MARKS_FINISHES`
+
+Frozen tuple of the five supported corner mark finishes (`type CornerMarksFinish = (typeof CORNER_MARKS_FINISHES)[number]`).
+
+```ts
+// #fold Type check
+import { CORNER_MARKS_FINISHES } from "@/components/ui/shadcn-extended/corner-marks"
+// #endfold
+
+export const signature: readonly [
+  "crosshair",
+  "dots",
+  "brackets",
+  "extend",
+  "crop",
+] = CORNER_MARKS_FINISHES
+```
+
+### `resolveCornerMarksFinish`
+
+Normalizes a host `cornerMarks` option (`boolean | "none" | CornerMarksFinish`) into a concrete `CornerMarksFinish` or `undefined`.
+
+```ts
+// #fold Type check
+import {
+  resolveCornerMarksFinish,
+  type CornerMarksFinish,
+} from "@/components/ui/shadcn-extended/corner-marks"
+// #endfold
+
+export const signature: (option: unknown) => CornerMarksFinish | undefined =
+  resolveCornerMarksFinish
+```
+
+- **Returns:** `"crosshair"` when `option === true`, the matching `CornerMarksFinish` when `option` is in `CORNER_MARKS_FINISHES`, or `undefined` otherwise (including `false`, `"none"`, or unrecognized values).
+- **Throws / Dev warnings:** None.
+
+## Data Attributes
+
+| Attribute     | Target        | Description                                                                        |
+| ------------- | ------------- | ---------------------------------------------------------------------------------- |
+| `data-slot`   | `CornerMarks` | Always `"corner-marks"`.                                                           |
+| `data-finish` | `CornerMarks` | Active visual finish: `"crosshair" \| "dots" \| "brackets" \| "extend" \| "crop"`. |
 
 ## Source
 

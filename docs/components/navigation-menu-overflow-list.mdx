@@ -119,6 +119,23 @@ For a single Menu button that opens every link, see [Browse a product site](/rec
 
 ### `NavigationMenuOverflowList`
 
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  NavigationMenuOverflowList,
+  type NavigationMenuOverflowListProps,
+} from "@/components/ui/shadcn-extended/navigation-menu-overflow-list"
+// #endfold
+
+export const signature: (
+  props: NavigationMenuOverflowListProps,
+) => JSX.Element = NavigationMenuOverflowList
+```
+
+- **Returns:** Stock `<NavigationMenuList>` containing the fitted leading entries and, when one or more entries overflow, the overflow trigger button and dropdown (or custom `overflow` panel). Falls back to a horizontally scrollable row before hydration, when the trigger cannot fit, or when unsupported content is present.
+- **Throws / Dev warnings:** Does not throw. Logs a one-time development warning (`[shadcn-extended] Unsupported overflow entry. Showing the full scrollable list.`) when children contain unsupported wrappers, custom component labels, or arbitrary panel elements.
+
 <auto-type-table
   path="registry/shadcn/ui/navigation/navigation-menu-overflow-list.tsx"
   name="NavigationMenuOverflowListProps"
@@ -130,14 +147,58 @@ Use `triggerWidth="max-content"` to fit text, including text wrapped in a `span`
 
 The dropdown manages its own state by default. To control dismissal, use `open` and `onOpenChange`. If a resize would restore a focused link or remove the button, the list requests closure and keeps the dropdown usable until the owner accepts.
 
-### `useNavigationMenuOverflow(options)`
+### `useNavigationMenuOverflow`
 
-Pass `value` and `onValueChange` to control the stock root, or `defaultValue` for the initial section. The hook returns `root` and `list` bindings and an optional `drawer` binding for Nav List. Each uses the current section until its owner accepts a close request. Pass an existing `useAdaptiveOverlay` controller as `overlay` when you supply an adaptive overflow panel.
+Coordinates an open `NavSection` and focused destination as sections move between the visible `NavigationMenu` bar, the overflow dropdown, and an optional adaptive `Drawer` + `NavList`.
+
+```ts
+// #fold Type check
+import type { FocusEvent } from "react"
+import {
+  useNavigationMenuOverflow,
+  type NavigationMenuOverflowOptions,
+} from "@/components/ui/shadcn-extended/navigation-menu-overflow-list"
+// #endfold
+
+export const signature: (options?: NavigationMenuOverflowOptions) => {
+  readonly root: {
+    readonly value: string | null
+    readonly onFocusCapture: (event: FocusEvent<HTMLElement>) => void
+  }
+  readonly list: {
+    readonly session: object
+    readonly overlay: NavigationMenuOverflowOptions["overlay"]
+  }
+  readonly drawer: {
+    readonly path: readonly string[]
+    readonly visit: (
+      next:
+        | readonly string[]
+        | ((previous: readonly string[]) => readonly string[]),
+    ) => void
+    readonly region: (node: HTMLDivElement | null) => (() => void) | undefined
+    readonly focus: (node: HTMLElement, focusPath: readonly string[]) => void
+  }
+} = useNavigationMenuOverflow
+```
+
+- **Parameters:** Optional `options` (`NavigationMenuOverflowOptions`: `value`, `defaultValue`, `onValueChange`, `overlay`).
+- **Returns:** `{ root, list, drawer }` bindings—spread `root` on `<NavigationMenu>`, `list` on `<NavigationMenuOverflowList>`, and pass `drawer` to [`useNavListOverflow`](/docs/components/nav-list#usenavlistoverflow) when rendering an adaptive overflow `Drawer`.
+- **Throws / Dev warnings:** None.
 
 <auto-type-table
   path="registry/shadcn/ui/navigation/navigation-menu-overflow-list.tsx"
   name="NavigationMenuOverflowOptions"
 />
+
+## Data Attributes
+
+| Attribute              | Target                                                  | Description                                                                                                                                                     |
+| ---------------------- | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data-adaptive-inline` | Coordinated overflow `DropdownMenuSubTrigger`           | Present (`""`) when `session` is bound so `useAdaptiveOverlay()` treats the coordinated submenu as part of the session instead of deferring a **Surface Swap**. |
+| `data-section`         | Overflow `DropdownMenuGroup` & `DropdownMenuSubContent` | Set to the section's `value` for focus recovery across width changes and **Surface Swaps**.                                                                     |
+| `data-active`          | Overflow trigger & submenu trigger                      | Present (`""`) when a hidden descendant link is active (while only the link itself carries `aria-current="page"`).                                              |
+| `data-adaptive-focus`  | `NavLink` / overflow submenu trigger                    | Focus-transfer key preserving focus across moves between the bar, overflow dropdown, and adaptive `Drawer`.                                                     |
 
 ## Accessibility & Keyboard Interactions
 

@@ -285,19 +285,87 @@ export function AdaptiveRowContextMenu() {
 
 ### `MenuList`
 
+Overlay-agnostic menu container rendering polymorphic `Menu*` parts with roving keyboard focus and `"drilldown"` (default) or `"nested-drawer"` submenus.
+
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  MenuList,
+  type MenuListProps,
+} from "@/components/ui/shadcn-extended/menu-list"
+// #endfold
+
+export const signature: (props: MenuListProps) => JSX.Element = MenuList
+```
+
+- **Returns:** Menu container element (`role="menu"` on the active view) providing `MenuListContext` to descendants.
+- **Throws / Dev warnings:** None thrown directly. Set `aria-label` or `aria-labelledby` to give the menu an accessible name.
+
 <auto-type-table
   path="registry/shadcn/ui/menus/menu-list.tsx"
   name="MenuListProps"
 />
 
-### `MenuSub`
+### `MenuGroup`
+
+Groups related menu items; renders `<div role="group" data-slot="menu-group">` inside `<MenuList>` (wired automatically to a child `<MenuLabel>` via `aria-labelledby`) or delegates to stock `DropdownMenuGroup` outside `<MenuList>`.
+
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  MenuGroup,
+  type MenuGroupProps,
+} from "@/components/ui/shadcn-extended/menu-list"
+// #endfold
+
+export const signature: (props: MenuGroupProps) => JSX.Element | null =
+  MenuGroup
+```
 
 <auto-type-table
   path="registry/shadcn/ui/menus/menu-list.tsx"
-  name="MenuSubProps"
+  name="MenuGroupProps"
+/>
+
+### `MenuLabel`
+
+Non-interactive section label; renders `<div data-slot="menu-label">` inside `<MenuList>` or delegates to stock `DropdownMenuLabel` outside `<MenuList>`.
+
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  MenuLabel,
+  type MenuLabelProps,
+} from "@/components/ui/shadcn-extended/menu-list"
+// #endfold
+
+export const signature: (props: MenuLabelProps) => JSX.Element | null =
+  MenuLabel
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/menus/menu-list.tsx"
+  name="MenuLabelProps"
 />
 
 ### `MenuItem`
+
+Action item; renders a `min-h-11` `role="menuitem"` button inside `<MenuList>` (calling `onClose` on activation unless `closeOnClick={false}` or `defaultPrevented`) or delegates to stock `DropdownMenuItem` outside `<MenuList>`.
+
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  MenuItem,
+  type MenuItemProps,
+} from "@/components/ui/shadcn-extended/menu-list"
+// #endfold
+
+export const signature: (props: MenuItemProps) => JSX.Element | null = MenuItem
+```
 
 <auto-type-table
   path="registry/shadcn/ui/menus/menu-list.tsx"
@@ -306,22 +374,245 @@ export function AdaptiveRowContextMenu() {
 
 ### `MenuCheckboxItem`
 
+Toggleable checkbox item; renders `role="menuitemcheckbox"` with `aria-checked` and `data-checked` inside `<MenuList>` or delegates to stock `DropdownMenuCheckboxItem` outside `<MenuList>`.
+
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  MenuCheckboxItem,
+  type MenuCheckboxItemProps,
+} from "@/components/ui/shadcn-extended/menu-list"
+// #endfold
+
+export const signature: (props: MenuCheckboxItemProps) => JSX.Element | null =
+  MenuCheckboxItem
+```
+
 <auto-type-table
   path="registry/shadcn/ui/menus/menu-list.tsx"
   name="MenuCheckboxItemProps"
 />
 
-### `MenuRadioGroup` & `MenuRadioItem`
+### `MenuRadioGroup`
+
+Mutually exclusive radio group; manages controlled or uncontrolled `value` inside `<MenuList>` or delegates to stock `DropdownMenuRadioGroup` outside `<MenuList>`.
+
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  MenuRadioGroup,
+  type MenuRadioGroupProps,
+} from "@/components/ui/shadcn-extended/menu-list"
+// #endfold
+
+export const signature: (props: MenuRadioGroupProps) => JSX.Element | null =
+  MenuRadioGroup
+```
 
 <auto-type-table
   path="registry/shadcn/ui/menus/menu-list.tsx"
   name="MenuRadioGroupProps"
 />
 
+### `MenuRadioItem`
+
+Single option inside `<MenuRadioGroup>`; renders `role="menuitemradio"` with `aria-checked` and `data-checked` inside `<MenuList>` or delegates to stock `DropdownMenuRadioItem` outside `<MenuList>`.
+
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  MenuRadioItem,
+  type MenuRadioItemProps,
+} from "@/components/ui/shadcn-extended/menu-list"
+// #endfold
+
+export const signature: (props: MenuRadioItemProps) => JSX.Element | null =
+  MenuRadioItem
+```
+
 <auto-type-table
   path="registry/shadcn/ui/menus/menu-list.tsx"
   name="MenuRadioItemProps"
 />
+
+### `MenuSeparator`
+
+Visual divider; renders stock `Separator` with `data-slot="menu-separator"` inside `<MenuList>` or delegates to stock `DropdownMenuSeparator` outside `<MenuList>`.
+
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  MenuSeparator,
+  type MenuSeparatorProps,
+} from "@/components/ui/shadcn-extended/menu-list"
+// #endfold
+
+export const signature: (props: MenuSeparatorProps) => JSX.Element | null =
+  MenuSeparator
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/menus/menu-list.tsx"
+  name="MenuSeparatorProps"
+/>
+
+### `MenuShortcut`
+
+Right-aligned keyboard shortcut hint hidden automatically on hoverless touch devices (`[@media(any-hover:none)]`); renders `data-slot="menu-shortcut"` inside `<MenuList>` or delegates to stock `DropdownMenuShortcut` outside `<MenuList>`.
+
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  MenuShortcut,
+  type MenuShortcutProps,
+} from "@/components/ui/shadcn-extended/menu-list"
+// #endfold
+
+export const signature: (props: MenuShortcutProps) => JSX.Element = MenuShortcut
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/menus/menu-list.tsx"
+  name="MenuShortcutProps"
+/>
+
+### `MenuSub`
+
+Nested submenu container; renders an in-place `DrilldownView` (`subMode="drilldown"`) or stacked stock `Drawer` (`subMode="nested-drawer"`) inside `<MenuList>`, or delegates to stock `DropdownMenuSub` outside `<MenuList>`.
+
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  MenuSub,
+  type MenuSubProps,
+} from "@/components/ui/shadcn-extended/menu-list"
+// #endfold
+
+export const signature: (props: MenuSubProps) => JSX.Element = MenuSub
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/menus/menu-list.tsx"
+  name="MenuSubProps"
+/>
+
+### `MenuSubTrigger`
+
+Trigger opening the enclosing `<MenuSub>`; renders a `DrilldownTrigger` or `DrawerTrigger` inside `<MenuList>` (returning `null` outside `<MenuSub>` or on inactive views) or delegates to stock `DropdownMenuSubTrigger` outside `<MenuList>`.
+
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  MenuSubTrigger,
+  type MenuSubTriggerProps,
+} from "@/components/ui/shadcn-extended/menu-list"
+// #endfold
+
+export const signature: (props: MenuSubTriggerProps) => JSX.Element | null =
+  MenuSubTrigger
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/menus/menu-list.tsx"
+  name="MenuSubTriggerProps"
+/>
+
+### `MenuSubContent`
+
+Content panel for the enclosing `<MenuSub>`; renders inside the active `DrilldownView` or nested `DrawerContent` inside `<MenuList>` (returning `null` outside `<MenuSub>`), or delegates to stock `DropdownMenuSubContent` outside `<MenuList>`.
+
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  MenuSubContent,
+  type MenuSubContentProps,
+} from "@/components/ui/shadcn-extended/menu-list"
+// #endfold
+
+export const signature: (props: MenuSubContentProps) => JSX.Element | null =
+  MenuSubContent
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/menus/menu-list.tsx"
+  name="MenuSubContentProps"
+/>
+
+### `useMenuListSession`
+
+Carries the active submenu path and focused item across live **Surface Swaps** between stock desktop menus (`DropdownMenu`) and adapted mobile hosts (`Drawer` + `MenuList`).
+
+```ts
+// #fold Type check
+import type { JSX, ReactNode, Ref } from "react"
+import type { UseAdaptiveOverlayResult } from "@/hooks/use-adaptive-overlay"
+import type { DrilldownOverlayBindableProps } from "@/hooks/use-drilldown"
+import {
+  useMenuListSession,
+  type MenuListProps,
+  type MenuListSubMode,
+} from "@/components/ui/shadcn-extended/menu-list"
+// #endfold
+
+export const signature: (
+  overlay: UseAdaptiveOverlayResult,
+  items: ReactNode,
+  subMode?: MenuListSubMode,
+) => {
+  readonly root: DrilldownOverlayBindableProps
+  readonly content: {
+    readonly initialFocus: boolean
+    readonly ref: Ref<HTMLDivElement> | undefined
+  }
+  readonly nativeContent: { readonly ref: Ref<HTMLDivElement> }
+  readonly nativeItems: JSX.Element
+  readonly list: MenuListProps
+} = useMenuListSession
+```
+
+- **Parameters:** `overlay` (from `useAdaptiveOverlay()`), `items` (shared `<Menu*>` subtree), and optional `subMode` (`"drilldown"` default or `"nested-drawer"`).
+- **Returns:** `{ root, content, nativeContent, nativeItems, list }` bindings—spread `root`, `content`, and `list` on the adapted host (`Drawer`, `DrawerContent`, `MenuList`), and spread `nativeContent` with `nativeItems` on stock `DropdownMenuContent`.
+- **Throws / Dev warnings:** None.
+
+### `useMenuListContext`
+
+Reads the enclosing `<MenuList>` context, or returns `null` when rendered outside `<MenuList>` (causing polymorphic `Menu*` parts to delegate to stock Base UI menu primitives).
+
+```ts
+// #fold Type check
+import {
+  useMenuListContext,
+  type MenuListContextValue,
+} from "@/components/ui/shadcn-extended/menu-list"
+// #endfold
+
+export const signature: () => MenuListContextValue | null = useMenuListContext
+```
+
+- **Returns:** `MenuListContextValue | null`. Does **not** throw when called outside `<MenuList>`.
+
+<auto-type-table
+  path="registry/shadcn/ui/menus/menu-list.tsx"
+  name="MenuListContextValue"
+/>
+
+## Data Attributes
+
+| Attribute             | Target                                                                         | Description                                                                                                                                                                                                                                                   |
+| --------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data-slot`           | All `Menu*` parts inside `<MenuList>`                                          | Identifies each slot (`menu-list`, `menu-group`, `menu-label`, `menu-item`, `menu-checkbox-item`, `menu-checkbox-item-indicator`, `menu-radio-group`, `menu-radio-item`, `menu-radio-item-indicator`, `menu-separator`, `menu-shortcut`, `menu-sub-trigger`). |
+| `data-inset`          | `MenuItem`, `MenuCheckboxItem`, `MenuRadioItem`, `MenuLabel`, `MenuSubTrigger` | Present (`""`) when `inset` is `true`, applying leading `ps-9` alignment with indicator-bearing rows.                                                                                                                                                         |
+| `data-variant`        | `MenuItem`                                                                     | `"default" \| "destructive"` controlling destructive text and hover/focus styling.                                                                                                                                                                            |
+| `data-checked`        | `MenuCheckboxItem`, `MenuRadioItem`                                            | Present (`""`) when the item is checked inside `<MenuList>`.                                                                                                                                                                                                  |
+| `data-adaptive-focus` | `MenuItem`, `MenuCheckboxItem`, `MenuRadioItem`                                | Optional stable focus-transfer key used by `useMenuListSession()` to preserve focus across **Surface Swaps**.                                                                                                                                                 |
 
 ## Accessibility & Keyboard Interactions
 

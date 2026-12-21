@@ -154,30 +154,107 @@ export function SidebarNav() {
 
 ## API Reference
 
+`nav-list` also re-exports polymorphic [`NavLink`](/docs/components/nav-entries#navlink) and [`NavSection`](/docs/components/nav-entries#navsection) wrappers that delegate to stock `NavigationMenu` outside `<NavList>` and adapt automatically inside `<NavList>`. See [Nav Entries](/docs/components/nav-entries#api-reference) for their canonical signatures and prop tables.
+
 ### `NavList`
+
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  NavList,
+  type NavListProps,
+} from "@/components/ui/shadcn-extended/nav-list"
+// #endfold
+
+export const signature: <TView extends string = string>(
+  props: NavListProps<TView>,
+) => JSX.Element = NavList
+```
+
+- **Returns:** Navigation container (`data-slot="nav-list"`, `data-mode={mode}`) providing `NavListContext` to `<NavSection>` and `<NavLink>` descendants in `"accordion"`, `"drilldown"`, or `"nested-drawer"` mode.
+- **Throws / Dev warnings:** None thrown directly.
 
 <auto-type-table
   path="registry/shadcn/ui/navigation/nav-list.tsx"
   name="NavListProps"
 />
 
-### `NavSection`
+### `useNavListSession`
+
+Connects one shared `<NavSection>` / `<NavLink>` tree to both stock `<NavigationMenu>` and an adapted host (`Drawer`, `Sheet`, or `Dialog`), preserving active section path and focus across live **Surface Swaps**.
+
+```ts
+// #fold Type check
+import type { JSX, ReactNode, Ref } from "react"
+import type { UseAdaptiveOverlayResult } from "@/hooks/use-adaptive-overlay"
+import {
+  useNavListSession,
+  type NavListProps,
+  type NavListSessionOptions,
+} from "@/components/ui/shadcn-extended/nav-list"
+// #endfold
+
+export const signature: (
+  overlay: UseAdaptiveOverlayResult,
+  items: ReactNode,
+  options?: NavListSessionOptions,
+) => {
+  readonly root: { readonly onOpenChangeComplete: (open: boolean) => void }
+  readonly content: { readonly ref: Ref<HTMLDivElement> | undefined }
+  readonly native: {
+    readonly value: string | null
+    readonly onOpenChangeComplete: (open: boolean) => void
+  } | null
+  readonly nativeItems: JSX.Element
+  readonly triggers: JSX.Element | null
+  readonly list: NavListProps
+} = useNavListSession
+```
+
+- **Parameters:** `overlay` (from `useAdaptiveOverlay()`), `items` (shared `<NavSection>` / `<NavLink>` subtree), and optional `options` (`NavListSessionOptions`: `entry`, `mode`, `multiple`).
+- **Returns:** `{ root, content, native, nativeItems, triggers, list }` bindings. `native` becomes `null` when an adapted open session has no active section or a direct link is focused (pass `nav.native && <NavigationMenu ...>` so refused close requests keep the previous surface usable).
+- **Throws / Dev warnings:** None.
 
 <auto-type-table
-  path="registry/shadcn/ui/navigation/nav-entries.tsx"
-  name="NavSectionProps"
+  path="registry/shadcn/ui/navigation/nav-list.tsx"
+  name="NavListSessionOptions"
 />
 
-### `NavLink`
+### `useNavListOverflow`
 
-<auto-type-table
-  path="registry/shadcn/ui/navigation/nav-entries.tsx"
-  name="NavLinkProps"
-/>
+Binds only the overflow destinations supplied by [Navigation Menu Overflow List](/docs/components/navigation-menu-overflow-list) to an adaptive `Drawer` + `NavList`, preserving the open section path and focused destination across width changes and **Surface Swaps**.
 
-### `useNavListOverflow(overlay, navigation.drawer, mode)`
+```ts
+// #fold Type check
+import type { Ref } from "react"
+import type { UseAdaptiveOverlayResult } from "@/hooks/use-adaptive-overlay"
+import {
+  useNavListOverflow,
+  type NavListMode,
+  type NavListProps,
+} from "@/components/ui/shadcn-extended/nav-list"
+// #endfold
 
-Use this hook with [Navigation Menu Overflow List](/docs/components/navigation-menu-overflow-list) to preserve the open section and focused destination in the Drawer. Call it above the changing panels. Spread its `root`, `content` and `list` bindings onto `Drawer`, `DrawerContent` and `NavList`, then render the overflow callback’s `items` inside the list. The default `"accordion"` expands the visited path. Set `mode` to `"drilldown"` or `"nested-drawer"` to return one level at a time with Escape. [Copy the complete recipe](/recipes/browse-overflow).
+export const signature: (
+  overlay: UseAdaptiveOverlayResult,
+  overflow: {
+    readonly focus: (node: HTMLElement, path: readonly string[]) => void
+    readonly path: readonly string[]
+    readonly visit: (path: readonly string[]) => void
+    readonly region: (node: HTMLDivElement | null) => void
+  },
+  mode?: NavListMode,
+) => {
+  readonly root: { readonly onOpenChangeComplete: (open: boolean) => void }
+  readonly content: { readonly ref: Ref<HTMLDivElement> | undefined }
+  readonly list: NavListProps
+} = useNavListOverflow
+```
+
+- **Parameters:** `overlay` (from `useAdaptiveOverlay()`), `overflow` (`navigation.drawer` returned by `useNavigationMenuOverflow({ overlay })`), and optional `mode` (`"accordion"` default, `"drilldown"`, or `"nested-drawer"`).
+- **Returns:** `{ root, content, list }` bindings—spread onto `Drawer`, `DrawerContent`, and `NavList`, then render the overflow callback's `items` inside `<NavList>`. [Copy the complete recipe](/recipes/browse-overflow).
+- **Throws / Dev warnings:** None.
 
 Compare [moving just the links that no longer fit](/playgrounds/adaptive?preset=navigation-menu-overflow) with [switching the entire navigation tree](/playgrounds/adaptive?preset=nav-list-navigation). Both examples keep each section and its links together.
 
@@ -185,10 +262,33 @@ Compare [moving just the links that no longer fit](/playgrounds/adaptive?preset=
 
 Reads the enclosing `<NavList>` context (`NavListContextValue`), or returns `null` when rendered outside `<NavList>` (for example, directly inside stock `<NavigationMenu>`).
 
+```ts
+// #fold Type check
+import {
+  useNavListContext,
+  type NavListContextValue,
+} from "@/components/ui/shadcn-extended/nav-list"
+// #endfold
+
+export const signature: () => NavListContextValue | null = useNavListContext
+```
+
+- **Returns:** `NavListContextValue | null`. Does **not** throw when called outside `<NavList>`.
+
 <auto-type-table
   path="registry/shadcn/ui/navigation/nav-list.tsx"
   name="NavListContextValue"
 />
+
+## Data Attributes
+
+| Attribute             | Target                                            | Description                                                                                            |
+| --------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `data-slot`           | `NavList` / `NavLink`                             | `"nav-list"` on `<NavList>`; `"nav-link"` on `<NavLink>` inside `<NavList>`.                           |
+| `data-mode`           | `NavList`                                         | Active presentation pattern: `"accordion" \| "drilldown" \| "nested-drawer"`.                          |
+| `data-section`        | `NavSection` containers & accordion items/content | Set to the section's `value` for focus recovery across **Surface Swaps** and nested navigation levels. |
+| `data-active`         | `NavLink` inside `<NavList>`                      | Present (`""`) when `active` is `true` (paired with `aria-current="page"`).                            |
+| `data-adaptive-focus` | `NavLink`                                         | Optional stable focus-transfer key when a rendered link has no unique `href`.                          |
 
 ## Accessibility & Keyboard Interactions
 
