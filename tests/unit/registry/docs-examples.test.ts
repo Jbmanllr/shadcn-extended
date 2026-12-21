@@ -13,7 +13,11 @@ describe("Compiler-backed MDX code examples check", () => {
     const publishedFiles = discoverPublishedMdxFiles(ROOT_DIR)
     expect(publishedFiles.length).toBeGreaterThanOrEqual(38)
     expect(publishedFiles).toContain("docs/index.mdx")
-    expect(publishedFiles).toContain("docs/guides/hooks.mdx")
+    expect(publishedFiles).toContain("docs/quick-start/vite.mdx")
+    expect(publishedFiles).toContain("docs/learn/choosing-a-surface.mdx")
+    expect(publishedFiles).toContain("docs/guides/index.mdx")
+    expect(publishedFiles).toContain("docs/reference/hooks.mdx")
+    expect(publishedFiles).toContain("docs/reference/styles.mdx")
     expect(publishedFiles).toContain("docs/components/faceted-filter.mdx")
 
     const result = checkPublishedMdxExamples(ROOT_DIR)

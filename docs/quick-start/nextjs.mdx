@@ -1,0 +1,163 @@
+---
+title: Next.js App Router (RSC)
+description: Set up shadcn-extended in Next.js App Router with clean client boundaries, shared Server Components, and deterministic SSR defaults.
+---
+
+By the end of this quick start, you will have a Next.js App Router page that renders Server Component content inside a `"use client"` adaptive shell with deterministic SSR [**Breakpoint**](/docs/learn/resolution-cascade#breakpoint) defaults and zero hydration mismatch.
+
+## Prerequisites
+
+- A Next.js App Router project initialized with `shadcn/ui` using a Base UI preset (`base-*`) and Tailwind CSS v4.
+- Enable `viewportFit: "cover"` in `app/layout.tsx` and keep Tailwind v4 + root isolation in `app/globals.css`:
+
+```ts
+export const viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover" as const,
+}
+```
+
+```css
+@import "tailwindcss";
+
+body {
+  position: relative;
+}
+
+.root {
+  isolation: isolate;
+}
+```
+
+## Install
+
+Install [`Adaptive`](/docs/components/adaptive), [`useAdaptiveOverlay`](/docs/reference/hooks#useadaptiveoverlay), and [`DrawerKeyboardShell`](/docs/components/drawer-keyboard-shell). All UI files install under `@/components/ui/shadcn-extended/`.
+
+<InstallTabs name="adaptive" />
+
+<InstallTabs name="use-adaptive-overlay" />
+
+<InstallTabs name="drawer-keyboard-shell" />
+
+## Keep stock `Drawer` and hooks behind `"use client"`
+
+Unmodified upstream `shadcn/ui` Base UI `src/components/ui/drawer.tsx` calls `React.createContext` without a top-level `"use client"` directive. Importing `@/components/ui/drawer` directly from a Server Component fails `next build`.
+
+1. Put compositions using [`useAdaptiveOverlay`](/docs/reference/hooks#useadaptiveoverlay), [`useAdaptiveSelection`](/docs/reference/hooks#useadaptiveselection), [`useStagedValue`](/docs/reference/hooks#usestagedvalue), or stock `Drawer` inside a `"use client"` module.
+2. Pass Server Component subtrees into that client shell as `children` or element props.
+3. Import RSC-safe modules (`@/lib/responsive-config`, `@internationalized/date`, and pure CSS layout primitives such as [`Section`](/docs/components/section) and [`Container`](/docs/components/container)) directly in Server Components.
+
+## Share one Server Component across `<Adaptive>` branches
+
+Create a Server Component element once and pass the same variable to each [`Adaptive`](/docs/components/adaptive) branch so React reuses the element in the RSC payload. When two distinct Server Components read the same data source across branches, wrap the shared fetch in `React.cache()` so I/O runs once per request.
+
+## Configure SSR defaults
+
+Without a provider, [`Adaptive`](/docs/components/adaptive) and [`ByInput`](/docs/components/by-input) read `ssrBreakpoint` (`"md"`) and `ssrInputCapability` (`"fine"`) from [`responsiveConfig`](/docs/reference/hooks#responsiveconfig) in `@/lib/responsive-config.ts`. To override `defaultResponsive`, `ssrBreakpoint`, or `ssrInputCapability` for a subtree (for example from request headers), wrap it in [`ResponsiveProvider`](/docs/reference/hooks#responsiveprovider). See [Configuration Reference](/docs/reference/configuration#responsive-configuration-keys) and [Global Config & `<ResponsiveProvider>`](/docs/learn/resolution-cascade#global-config--responsiveprovider).
+
+## Complete example
+
+```tsx
+// #fold Show client shell imports
+"use client"
+
+import type { ReactNode } from "react"
+
+import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
+import {
+  Drawer,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
+import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
+import {
+  DrawerKeyboardShell,
+  DrawerKeyboardShellBody,
+} from "@/components/ui/shadcn-extended/drawer-keyboard-shell"
+import { ResponsiveProvider } from "@/components/ui/shadcn-extended/responsive-provider"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+// #endfold
+
+export function OrderDetailsShell({
+  children,
+}: {
+  readonly children: ReactNode
+}) {
+  const overlay = useAdaptiveOverlay({
+    nativeSurface: "dialog",
+    responsive: { base: "drawer-bottom", md: "dialog" },
+  })
+
+  return (
+    <Adaptive
+      overlay={overlay}
+      base={
+        <Drawer {...overlay.root} swipeDirection="down">
+          <DrawerTrigger
+            {...overlay.trigger}
+            render={<Button variant="outline" />}
+          >
+            Order details
+          </DrawerTrigger>
+          <DrawerKeyboardShell {...overlay.content}>
+            <DrawerHeader>
+              <DrawerTitle>Order details</DrawerTitle>
+            </DrawerHeader>
+            <DrawerKeyboardShellBody>{children}</DrawerKeyboardShellBody>
+          </DrawerKeyboardShell>
+        </Drawer>
+      }
+      md={
+        <Dialog {...overlay.root}>
+          <DialogTrigger
+            {...overlay.trigger}
+            render={<Button variant="outline" />}
+          >
+            Order details
+          </DialogTrigger>
+          <DialogContent {...overlay.content}>
+            <DialogHeader>
+              <DialogTitle>Order details</DialogTitle>
+            </DialogHeader>
+            {children}
+          </DialogContent>
+        </Dialog>
+      }
+    />
+  )
+}
+
+function ServerOrderSummary({ orderId }: { readonly orderId: string }) {
+  return <p>Summary for order {orderId}</p>
+}
+
+export default function OrderPage({ orderId }: { readonly orderId: string }) {
+  const summary = <ServerOrderSummary orderId={orderId} />
+
+  return (
+    <ResponsiveProvider defaultResponsive="md" ssrBreakpoint="md">
+      <Adaptive
+        base={
+          <details>
+            <summary>Order summary</summary>
+            {summary}
+          </details>
+        }
+        md={<aside aria-label="Order summary">{summary}</aside>}
+      />
+      <OrderDetailsShell>{summary}</OrderDetailsShell>
+    </ResponsiveProvider>
+  )
+}
+```
+
+Continue to [Choosing a Surface](/docs/learn/choosing-a-surface) to decide when pure CSS is enough, or [Resolution Cascade & Input Capability](/docs/learn/resolution-cascade) for [**Breakpoint**](/docs/learn/resolution-cascade#breakpoint) and `@theme static` sync.

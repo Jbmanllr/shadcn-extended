@@ -122,9 +122,26 @@ function buildSectionBreadcrumbs(
   const section = slugs[0]
   let articleSection = "Documentation"
 
-  if (section === "guides") {
+  if (section === "quick-start") {
+    articleSection = "Quick Starts"
+    if (slugs.length > 1) {
+      breadcrumbs.push({ name: "Quick Starts", pathname: "/docs" })
+    }
+  } else if (section === "learn") {
+    articleSection = "Learn"
+    if (slugs.length > 1) {
+      breadcrumbs.push({ name: "Learn", pathname: "/docs" })
+    }
+  } else if (section === "guides") {
     articleSection = "Guides"
-    breadcrumbs.push({ name: "Guides", pathname: "/docs" })
+    if (slugs.length > 1) {
+      breadcrumbs.push({ name: "Guides", pathname: "/docs/guides" })
+    }
+  } else if (section === "reference") {
+    articleSection = "Reference"
+    if (slugs.length > 1) {
+      breadcrumbs.push({ name: "Reference", pathname: "/docs" })
+    }
   } else if (section === "components") {
     articleSection = catalogEntry
       ? CATEGORY_LABELS[catalogEntry.primaryCategory]

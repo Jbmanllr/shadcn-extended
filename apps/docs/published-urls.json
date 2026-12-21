@@ -2,7 +2,13 @@
   "routes": {
     "/": [],
     "/components": [],
-    "/docs": ["architecture-overview", "start-here"],
+    "/docs": [
+      "architecture-overview",
+      "learn-9-chapter-path",
+      "quick-starts",
+      "reference--guides",
+      "start-here"
+    ],
     "/docs/components/action-bar": [
       "accessibility--keyboard-interactions",
       "actionbar",
@@ -733,33 +739,173 @@
       "usage",
       "values-and-forms"
     ],
-    "/docs/guides/choosing-a-surface": [
+    "/docs/guides": ["interactive-recipes", "where-to-go-next"],
+    "/docs/learn/bars-and-scroll": [
+      "bar-behavior",
+      "bar-chrome",
+      "bar-density",
+      "bar-fill",
+      "bar-flow",
+      "bar-item-display",
+      "nav-indicator",
+      "navigation-rail",
+      "retraction-lock",
+      "scroll-landmark"
+    ],
+    "/docs/learn/choosing-a-surface": [
+      "drawer",
+      "hybrid-component",
       "keep-an-open-session",
       "match-the-trigger-to-the-task",
+      "native-surface",
+      "sheet",
+      "style-target-and-core-purity",
+      "surface",
+      "three-brick-architecture",
       "when-css-is-enough"
     ],
-    "/docs/guides/cli-and-mcp": [
+    "/docs/learn/date-and-time": [
+      "daylight-saving-and-disambiguation",
+      "dst-disambiguation",
+      "form-values",
+      "hour-cycle",
+      "keep-the-stock-calendar-or-add-segments",
+      "overnight-window",
+      "segmented-input-and-stock-calendar",
+      "temporal-value-taxonomy",
+      "time-granularity",
+      "time-range",
+      "time-slot",
+      "time-view",
+      "wall-time"
+    ],
+    "/docs/learn/layout-and-grids": [
+      "automatic-intersection-detection",
+      "container",
+      "container-breakpoint",
+      "frame-rail",
+      "grid",
+      "grid-cell",
+      "grid-declaration-order",
+      "grid-frame",
+      "grid-guide",
+      "grid-mark",
+      "guide-clipping",
+      "guide-inset",
+      "section"
+    ],
+    "/docs/learn/menus-and-navigation": [
+      "action-bar",
+      "breadcrumb-collapse",
+      "breadcrumb-overflow",
+      "drilldown",
+      "menu-list",
+      "nav-list",
+      "navigation-overflow"
+    ],
+    "/docs/learn/overlay-sessions": [
+      "detached-session-handles",
+      "drag-to-dismiss-detents-and-confirmations",
+      "outside-dismissal",
+      "overlay-session",
+      "safe-area-and-virtual-keyboard",
+      "surface-swap"
+    ],
+    "/docs/learn/resolution-cascade": [
+      "breakpoint",
+      "breakpoint-tiers--mobile-first-inheritance",
+      "default-fallback-surface",
+      "edge-direction",
+      "effective-surface-settings",
+      "global-config--responsiveprovider",
+      "input-capability",
+      "resolution-cascade",
+      "surface-assignment",
+      "synchronizing-tailwind-v4-breakpoints-theme-static",
+      "two-stage-input-capability-arbitration",
+      "zero-bloat-surface-composition-0-b-unused-overlays"
+    ],
+    "/docs/learn/selection-commit": [
+      "clear",
+      "commitmode-policy--defaults",
+      "dismiss-policy",
+      "dismisspolicy--safe-abandonment",
+      "faceted-filters-and-command-panels",
+      "footer-actions",
+      "form-serialization--controlled-open-symmetry",
+      "partial-selection",
+      "partial-selection--surface-swap-preservation",
+      "reset",
+      "selection-commit",
+      "selection-commit-across-a-surface-swap",
+      "selection-reconciliation",
+      "staged-draft"
+    ],
+    "/docs/learn/styling": [
+      "adaptive-overlay-css",
+      "background-patterns-patterns",
+      "css-custom-properties-and-cascade-gating",
+      "data-state-contracts",
+      "inherited-tokens--css-overrides",
+      "manual-css",
+      "manual-overlay-css",
+      "native--layout-host-examples",
+      "non-modal-overlays--distributed-surface-css",
+      "nova-in-the-docs",
+      "opt-in-functional-styles",
+      "patterns",
+      "picker--facet-surface-tokens",
+      "safe-area-virtual-keyboard--rtl-tokens",
+      "safe-areas-touch-targets-and-rtl",
+      "your-projects-style"
+    ],
+    "/docs/quick-start/agents-mcp": [
+      "complete-setup",
+      "configure-the-shadcn-mcp-server",
       "one-click-ai-handoff",
+      "prerequisites",
+      "register-the-shadcn-extended-namespace",
       "shadcn-cli-addressing-modes",
       "shadcn-mcp-configuration",
-      "static-llm--markdown-endpoints"
+      "static-llm--markdown-endpoints",
+      "use-static-llm-and-markdown-endpoints"
     ],
-    "/docs/guides/date-and-time": [
-      "daylight-saving-and-disambiguation",
-      "form-values",
-      "keep-the-stock-calendar-or-add-segments"
+    "/docs/quick-start/nextjs": [
+      "complete-example",
+      "configure-ssr-defaults",
+      "install",
+      "keep-stock-drawer-and-hooks-behind-use-client",
+      "prerequisites",
+      "share-one-server-component-across-adaptive-branches"
     ],
-    "/docs/guides/getting-started": [
+    "/docs/quick-start/vite": [
       "case-1--layout-switch",
       "case-2--free-composition-on-stock-shadcnui",
       "case-3--polymorphic-lists--standalone-domain-bricks",
       "choose-your-level",
+      "complete-example",
       "core-concepts",
-      "next-steps",
-      "overlays-drawer--dialog--popover--sheet",
-      "selection-accordion--tabs"
+      "customizing-tailwind-v4-breakpoints-theme-static",
+      "install",
+      "nextjs-app-router--react-server-components",
+      "opt-in-background-patterns-patterns",
+      "opt-in-overlay-css-adaptive-overlay-css",
+      "option-1-hosted-registry-url-zero-config",
+      "option-2-shadcn-extended-namespace-optional",
+      "option-3-github-repository-fallback",
+      "prerequisites",
+      "ui-import-paths",
+      "wire-an-adaptive-overlay"
     ],
-    "/docs/guides/hooks": [
+    "/docs/reference/configuration": [
+      "componentsjson-and-cli-addressing",
+      "responsive-configuration-keys",
+      "shadcn-mcp-and-agent-endpoints",
+      "tailwind-v4-breakpoints-theme-static",
+      "ui-import-paths",
+      "viewport-and-root-isolation-css"
+    ],
+    "/docs/reference/hooks": [
       "compilebreadcrumbcollapsetable",
       "computekeyboardinset",
       "consumer-utility-libraries",
@@ -813,51 +959,16 @@
       "usevirtualfacetlist",
       "usevirtualkeyboard"
     ],
-    "/docs/guides/installation": [
-      "1-slot-server-components-as-children",
-      "2-share-one-server-component-across-adaptive-branches",
-      "3-deduplicate-shared-queries-with-reactcache-across-distinct-branches",
-      "4-keep-unmodified-stock-drawer-behind-a-use-client-boundary",
-      "5-prefer-pure-css-mdhidden--container-for-passive-layouts",
-      "customizing-tailwind-v4-breakpoints-theme-static",
-      "date-and-time-controls",
-      "next-steps",
-      "nextjs-app-router--react-server-components",
-      "opt-in-background-patterns-patterns",
-      "opt-in-overlay-css-adaptive-overlay-css",
-      "option-1-hosted-registry-url-zero-config",
-      "option-2-shadcn-extended-namespace-optional",
-      "option-3-github-repository-fallback",
-      "prerequisites",
-      "ui-import-paths"
-    ],
-    "/docs/guides/resolution-cascade": [
-      "breakpoint-tiers--mobile-first-inheritance",
-      "global-config--responsiveprovider",
-      "two-stage-input-capability-arbitration",
-      "zero-bloat-surface-composition-0-b-unused-overlays"
-    ],
-    "/docs/guides/selection-commit": [
-      "commitmode-policy--defaults",
-      "dismisspolicy--safe-abandonment",
-      "footer-actions",
-      "form-serialization--controlled-open-symmetry",
-      "partial-selection--surface-swap-preservation",
-      "selection-commit-across-a-surface-swap"
-    ],
-    "/docs/guides/styling": [
+    "/docs/reference/styles": [
       "adaptive-overlay-css",
       "background-patterns-patterns",
-      "inherited-tokens--css-overrides",
       "manual-css",
       "manual-overlay-css",
-      "native--layout-host-examples",
-      "non-modal-overlays--distributed-surface-css",
-      "nova-in-the-docs",
+      "overlay-and-keyboard-tokens",
+      "pattern-custom-properties",
       "patterns",
-      "picker--facet-surface-tokens",
-      "safe-area-virtual-keyboard--rtl-tokens",
-      "your-projects-style"
+      "picker-and-facet-surface-tokens",
+      "shared-data-attributes"
     ],
     "/playgrounds": [],
     "/playgrounds/adaptive": [],

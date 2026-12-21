@@ -220,10 +220,13 @@ describe("Heading aliases registry & rehype heading-alias plugin", () => {
       validateHeadingAliases(committedAliases, extractAuthoredAnchorsByRoute()),
     ).toEqual({ ok: true, errors: [] })
     expect(
-      committedAliases["/docs/guides/styling"]?.[
+      committedAliases["/docs/reference/styles"]?.[
         "background-patterns-patterns"
       ],
     ).toBe("patterns")
+    expect(committedAliases["/docs/learn/styling"]?.["patterns"]).toBe(
+      "opt-in-functional-styles",
+    )
 
     const validation = validateHeadingAliases(
       {

@@ -40,7 +40,61 @@
     "composable-parts--key-exports": "api-reference",
     "scrollprogress-provider": "scrollprogress"
   },
-  "/docs/guides/styling": {
+  "/docs/learn/choosing-a-surface": {
+    "keep-an-open-session": "surface"
+  },
+  "/docs/learn/date-and-time": {
+    "daylight-saving-and-disambiguation": "dst-disambiguation",
+    "keep-the-stock-calendar-or-add-segments": "segmented-input-and-stock-calendar"
+  },
+  "/docs/learn/resolution-cascade": {
+    "breakpoint-tiers--mobile-first-inheritance": "resolution-cascade",
+    "two-stage-input-capability-arbitration": "input-capability",
+    "zero-bloat-surface-composition-0-b-unused-overlays": "resolution-cascade"
+  },
+  "/docs/learn/selection-commit": {
+    "commitmode-policy--defaults": "selection-commit",
+    "dismisspolicy--safe-abandonment": "dismiss-policy",
+    "footer-actions": "reset",
+    "form-serialization--controlled-open-symmetry": "staged-draft",
+    "partial-selection--surface-swap-preservation": "partial-selection",
+    "selection-commit-across-a-surface-swap": "selection-commit"
+  },
+  "/docs/learn/styling": {
+    "adaptive-overlay-css": "opt-in-functional-styles",
+    "background-patterns-patterns": "opt-in-functional-styles",
+    "inherited-tokens--css-overrides": "css-custom-properties-and-cascade-gating",
+    "manual-css": "opt-in-functional-styles",
+    "manual-overlay-css": "opt-in-functional-styles",
+    "native--layout-host-examples": "opt-in-functional-styles",
+    "non-modal-overlays--distributed-surface-css": "opt-in-functional-styles",
+    "nova-in-the-docs": "your-projects-style",
+    "patterns": "opt-in-functional-styles",
+    "picker--facet-surface-tokens": "css-custom-properties-and-cascade-gating",
+    "safe-area-virtual-keyboard--rtl-tokens": "safe-areas-touch-targets-and-rtl"
+  },
+  "/docs/quick-start/agents-mcp": {
+    "one-click-ai-handoff": "use-static-llm-and-markdown-endpoints",
+    "shadcn-cli-addressing-modes": "register-the-shadcn-extended-namespace",
+    "shadcn-mcp-configuration": "configure-the-shadcn-mcp-server",
+    "static-llm--markdown-endpoints": "use-static-llm-and-markdown-endpoints"
+  },
+  "/docs/quick-start/vite": {
+    "case-1--layout-switch": "wire-an-adaptive-overlay",
+    "case-2--free-composition-on-stock-shadcnui": "wire-an-adaptive-overlay",
+    "case-3--polymorphic-lists--standalone-domain-bricks": "install",
+    "choose-your-level": "install",
+    "core-concepts": "complete-example",
+    "customizing-tailwind-v4-breakpoints-theme-static": "prerequisites",
+    "nextjs-app-router--react-server-components": "install",
+    "opt-in-background-patterns-patterns": "install",
+    "opt-in-overlay-css-adaptive-overlay-css": "install",
+    "option-1-hosted-registry-url-zero-config": "install",
+    "option-2-shadcn-extended-namespace-optional": "install",
+    "option-3-github-repository-fallback": "install",
+    "ui-import-paths": "install"
+  },
+  "/docs/reference/styles": {
     "background-patterns-patterns": "patterns"
   }
 }

@@ -26,7 +26,7 @@ Compose `<CommandPanel>` inside stock `Dialog`, `Sheet`, or `Drawer` (`<DrawerKe
 ### Avoid when
 
 - **You need multi-value faceted filtering with counts, async search, or virtualization**: use [FacetedFilter](/docs/components/faceted-filter) instead.
-- **You need a standard single-value form dropdown**: compose stock `Select` or `Combobox` with [`<Adaptive>`](/docs/components/adaptive) and [`useStagedValue`](/docs/guides/hooks#use-staged-value).
+- **You need a standard single-value form dropdown**: compose stock `Select` or `Combobox` with [`<Adaptive>`](/docs/components/adaptive) and [`useStagedValue`](/docs/reference/hooks#use-staged-value).
 
 ## Installation
 
@@ -323,7 +323,7 @@ export function LoadingCommandExample() {
 
 - **Zero overlay or responsive-engine overhead**: `command-panel` depends only on host `input-group`, `kbd`, `separator`, `lucide-react`, and lightweight runtime helpers (`dom-utils`, `react-utils`, `runtime-primitives`). It never pulls responsive overlays, `responsive-engine`, `use-input-capability`, `keyboard-shortcut-store`, `breadcrumb`, `button`, `dialog`, `drawer`, `sheet`, `cmdk`, `@radix-ui/*`, or host `command`.
 - **Coexists with pre-existing host `command.tsx`**: consumers with an existing `@/components/ui/command.tsx` file experience zero overwrites and zero filename collisions.
-- **Immediate selection by default**: invokes `onSelect` immediately; pair with [`useStagedValue`](/docs/guides/hooks#use-staged-value) when an overlay needs Apply/Cancel draft buffering.
+- **Immediate selection by default**: invokes `onSelect` immediately; pair with [`useStagedValue`](/docs/reference/hooks#use-staged-value) when an overlay needs Apply/Cancel draft buffering.
 
 ## API Reference
 

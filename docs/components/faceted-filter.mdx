@@ -25,7 +25,7 @@ Standalone, 100% state-agnostic static faceted filter built directly on `@base-u
 
 - You want a lightweight `Popover` filter (`<FacetedFilter>`) or always-visible embedded sidebar filter (`<FacetedFilterInline>`) with immediate updates.
 - You need zero responsive **Drawer**, **Sheet**, or **Selection Commit** bundle footprint while keeping full `O(1)` `createFacetItems()` badges, split-button quick clear, selection bounds, async search, pagination, or 50,000+ item virtualization.
-- You want to compose responsive mobile filters inside stock `Drawer`, `Sheet`, or [`<Drilldown>`](/docs/components/drilldown) with [`<Adaptive>`](/docs/components/adaptive) and [`useStagedValue`](/docs/guides/hooks#use-staged-value).
+- You want to compose responsive mobile filters inside stock `Drawer`, `Sheet`, or [`<Drilldown>`](/docs/components/drilldown) with [`<Adaptive>`](/docs/components/adaptive) and [`useStagedValue`](/docs/reference/hooks#use-staged-value).
 
 ### Avoid when
 
@@ -99,7 +99,7 @@ export function InlineStatusFilter() {
 
 Inside a Drawer or Sheet, the search field and choices are 44 px tall. The surface supplies the outer frame. Give the panel a flexible body so the list can scroll while Clear and the surface actions stay in reach.
 
-A filter opened in a Drawer keeps **Apply** and **Cancel** when it moves to a Popover. Opening in the Popover applies each edit immediately, even after moving to the Drawer. Declare the breakpoint once and reuse the same list and [Staged Draft](/docs/guides/hooks#use-staged-value) in both hosts.
+A filter opened in a Drawer keeps **Apply** and **Cancel** when it moves to a Popover. Opening in the Popover applies each edit immediately, even after moving to the Drawer. Declare the breakpoint once and reuse the same list and [Staged Draft](/docs/reference/hooks#use-staged-value) in both hosts.
 
 ```tsx
 "use client"
@@ -1054,7 +1054,7 @@ export function TanStackVirtualBody({
 - **Out-of-window label persistence**: `selectedOptions`, `resolveOption`, and `formatSelectedLabel` form a 5-step `O(1)` lookup chain (`collection` → `selectedOptions` → internal cache → `resolveOption` → `formatSelectedLabel`) so selected badges stay human-readable across remote search queries and paginated pages.
 - **Standalone vs responsive composition**:
   - Use **`FacetedFilter` / `FacetedFilterInline`** directly for a lightweight Popover or embedded sidebar filter with immediate updates and zero **Drawer**/**Sheet** footprint.
-  - Compose `<FacetedFilterInline>` inside stock `Drawer`/`Sheet`/`Popover` with [`<Adaptive>`](/docs/components/adaptive), [`useStagedValue`](/docs/guides/hooks#use-staged-value), and [`<Drilldown>`](/docs/components/drilldown) when the filter must adapt by **Breakpoint**, stage edits in a **Staged Draft**, or coordinate multiple facets.
+  - Compose `<FacetedFilterInline>` inside stock `Drawer`/`Sheet`/`Popover` with [`<Adaptive>`](/docs/components/adaptive), [`useStagedValue`](/docs/reference/hooks#use-staged-value), and [`<Drilldown>`](/docs/components/drilldown) when the filter must adapt by **Breakpoint**, stage edits in a **Staged Draft**, or coordinate multiple facets.
 
 ## API Reference
 

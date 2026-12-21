@@ -23,7 +23,7 @@ status: new
 ### Avoid when
 
 - You are building a structured site navigation tree with expandable sections and route links—use [`NavList`](/docs/components/nav-list) instead.
-- You need searchable single- or multi-select value pickers with staged drafts—compose stock `Select`/`Combobox` or [`FacetedFilter`](/docs/components/faceted-filter) with [`Adaptive`](/docs/components/adaptive) and [`useStagedValue`](/docs/guides/hooks#use-staged-value) instead.
+- You need searchable single- or multi-select value pickers with staged drafts—compose stock `Select`/`Combobox` or [`FacetedFilter`](/docs/components/faceted-filter) with [`Adaptive`](/docs/components/adaptive) and [`useStagedValue`](/docs/reference/hooks#use-staged-value) instead.
 
 ## Installation
 
@@ -32,7 +32,7 @@ status: new
 ### Prerequisites & Peer Setup
 
 - Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
-- Wraps only unmodified stock `button`, `drawer`, `dropdown-menu`, and `separator` primitives plus [`Drilldown`](/docs/components/drilldown) and [`use-drilldown`](/docs/guides/hooks#use-drilldown).
+- Wraps only unmodified stock `button`, `drawer`, `dropdown-menu`, and `separator` primitives plus [`Drilldown`](/docs/components/drilldown) and [`use-drilldown`](/docs/reference/hooks#use-drilldown).
 
 The base-nova install copies 10 TS/TSX files (147,486 bytes). With the same actions available through stock DropdownMenu, adding the flat list costs 6,955 gzip bytes and adding a full list with submenus costs 23,373. Flat lists retain Drilldown. Submenus also retain Base UI Drawer and the stock DropdownMenu icons. These measurements use the production Rolldown fixtures on `1bf9609a`, with React external.
 

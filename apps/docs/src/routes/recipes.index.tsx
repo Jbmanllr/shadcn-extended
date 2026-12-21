@@ -30,7 +30,7 @@ export default function RecipesPage() {
         {recipeCount} · {description}
       </p>
       <Link
-        to="/docs/guides/choosing-a-surface"
+        to="/docs/learn/choosing-a-surface"
         className="mt-4 inline-block underline underline-offset-4"
       >
         Choosing a surface

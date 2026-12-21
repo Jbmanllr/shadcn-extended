@@ -104,16 +104,19 @@ describe("dev asset requests", () => {
 describe("astra:F23 — Dev SEO routes, 404 on unknown OG PNGs, and playground OG lookup", () => {
   it("includes the date and time guide, /playgrounds, and /playgrounds/resolution-cascade in dev sitemap and returns 404 for unknown /og/*.png", async () => {
     const routes = getPublicPrerenderRoutes()
-    expect(routes).toContain("/docs/guides/getting-started")
-    expect(routes).toContain("/docs/guides/date-and-time")
+    expect(routes).toContain("/docs/quick-start/vite")
+    expect(routes).toContain("/docs/learn/date-and-time")
+    expect(routes).toContain("/docs/reference/hooks")
+    expect(routes).toContain("/docs/guides")
     expect(routes).toContain("/playgrounds")
     expect(routes).toContain("/playgrounds/resolution-cascade")
 
     const sitemapPair = createMockHttp("/sitemap.xml")
     await handleDevSeoRequest(sitemapPair.req, sitemapPair.res, vi.fn())
     const sitemapXml = sitemapPair.getResult().body?.toString("utf8") ?? ""
-    expect(sitemapXml).toContain("/docs/guides/getting-started</loc>")
-    expect(sitemapXml).toContain("/docs/guides/date-and-time</loc>")
+    expect(sitemapXml).toContain("/docs/quick-start/vite</loc>")
+    expect(sitemapXml).toContain("/docs/learn/date-and-time</loc>")
+    expect(sitemapXml).toContain("/docs/reference/hooks</loc>")
     expect(sitemapXml).toContain("/playgrounds</loc>")
     expect(sitemapXml).toContain("/playgrounds/resolution-cascade</loc>")
 
@@ -766,8 +769,8 @@ it("discovers nested MDX index and detail routes without a registry", () => {
 describe("astra:F29 — sitemap routeToCandidateSourcePaths resolves existing files for every public prerender route", () => {
   it("maps /docs, /docs/guides/date-and-time, /playgrounds, and all /playgrounds/<slug> routes to real source files on disk", () => {
     expect(routeToCandidateSourcePaths("/docs")).toContain("docs/index.mdx")
-    expect(routeToCandidateSourcePaths("/docs/guides/date-and-time")).toContain(
-      "docs/guides/date-and-time.mdx",
+    expect(routeToCandidateSourcePaths("/docs/learn/date-and-time")).toContain(
+      "docs/learn/date-and-time.mdx",
     )
     expect(routeToCandidateSourcePaths("/playgrounds")).toEqual(
       expect.arrayContaining([

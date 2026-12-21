@@ -1056,7 +1056,7 @@ Trailing prose
     expect(patternsItem).toBeDefined()
 
     const stylingGuide = fs.readFileSync(
-      path.join(ROOT_DIR, "docs/guides/styling.mdx"),
+      path.join(ROOT_DIR, "docs/reference/styles.mdx"),
       "utf8",
     )
     expect(stylingGuide).toContain('<InstallTabs name="patterns" />')
@@ -1073,7 +1073,7 @@ Trailing prose
           },
         ],
         cssBlockMatch![1],
-        { indexCssPath: "docs/guides/styling.mdx" },
+        { indexCssPath: "docs/reference/styles.mdx" },
       ),
     ).toEqual([])
 
