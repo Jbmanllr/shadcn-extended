@@ -131,6 +131,7 @@ export type HelperId =
   | "confirm-delete"
   | "save-count"
   | "local-picker"
+  | "is-staged"
   | "range-panel"
   | "frameworks"
   | "framework-search"
@@ -212,6 +213,11 @@ export const uiP = (
     ...parts.split(" ").map((p) => (p === "." ? prefix : `${prefix}${p}`)),
   )
 
+export function stagedFlag(ctx: CodegenContext): "isStaged" {
+  ctx.helpers.add("is-staged")
+  return "isStaged"
+}
+
 export function addCalendar(ctx: CodegenContext) {
   ui(ctx, "calendar", "Calendar CalendarDayButton")
   ctx.imports.add("react", "type ComponentProps")
@@ -242,12 +248,12 @@ export function resolveBinding(
     const dynamicSession = useHookStaging && ctx.syncOverlay
     return {
       valueExpr: dynamicSession
-        ? `(isStaged ? ${sv}.draft : ${sv}.committed)`
+        ? `(${stagedFlag(ctx)} ? ${sv}.draft : ${sv}.committed)`
         : useHookStaging
           ? `(localPicker.open ? ${sv}.draft : ${sv}.committed)`
           : `${sv}.committed`,
       onChangeExpr: dynamicSession
-        ? `(isStaged ? ${sv}.setDraft : ${sv}.commit)`
+        ? `(${stagedFlag(ctx)} ? ${sv}.setDraft : ${sv}.commit)`
         : useHookStaging
           ? `${sv}.setDraft`
           : `${sv}.commit`,
@@ -268,6 +274,7 @@ export function resolveBinding(
 }
 
 export function stagedButtons(
+  ctx: CodegenContext,
   sv: string,
   sync: boolean,
   sizeAttr: string,
@@ -275,7 +282,7 @@ export function stagedButtons(
 ): string[] {
   const c = sync ? "; overlay.close()" : "; setOpenedAt(null)"
   return [
-    ...(wrapStaged ? ["{isStaged && (<>"] : []),
+    ...(wrapStaged ? [`{${stagedFlag(ctx)} && (<>`] : []),
     `<Button variant="outline"${sizeAttr} onClick={() => { ${sv}.discard()${c} }}>Cancel</Button>`,
     `<Button${sizeAttr} onClick={() => { ${sv}.commit()${c} }}>Apply</Button>`,
     ...(wrapStaged ? ["</>)}"] : []),
@@ -291,12 +298,14 @@ export function popupStagedFooter(
   const div = [
     `<div className="${SURFACE_SHELL.popover.stagedPopupFooterClassName}">`,
     ...indent(
-      stagedButtons(b.stagedVar, ctx.syncOverlay, ' size="sm"', false),
+      stagedButtons(ctx, b.stagedVar, ctx.syncOverlay, ' size="sm"', false),
       "  ",
     ),
     "</div>",
   ]
-  return ctx.syncOverlay ? ["{isStaged && (", ...indent(div, "  "), ")}"] : div
+  return ctx.syncOverlay
+    ? [`{${stagedFlag(ctx)} && (`, ...indent(div, "  "), ")}"]
+    : div
 }
 
 export const FACET_INNER = [
@@ -554,7 +563,7 @@ ${discard}
       : "useAdaptiveOverlay()"
     if (ctx.stagedKey) expr = `staged.bindOverlay(${expr})`
     out.push(`  const overlay = ${expr}`)
-    if (ctx.stagedKey || ctx.sharedRange)
+    if (has("is-staged"))
       out.push('  const isStaged = overlay.commitMode === "staged"')
   }
 

@@ -509,6 +509,30 @@ describe("breakpoint resolution, snap detents & proportional scaling math", () =
     expect(autoMode.isScaled).toBe(false)
     expect(autoMode.scale).toBe(1)
     expect(autoMode.scaledHeight).toBe(480)
+
+    for (const badWidth of [
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      Number.NEGATIVE_INFINITY,
+      0,
+      -120,
+    ]) {
+      expect(
+        computePreviewScale({
+          requestedWidth: badWidth,
+          availableWidth: 375,
+          requestedHeight: 480,
+        }),
+      ).toEqual({
+        requestedWidth: 375,
+        availableWidth: 375,
+        scale: 1,
+        scaledWidth: 375,
+        scaledHeight: 480,
+        zoomPercent: 100,
+        isScaled: false,
+      })
+    }
   })
 })
 

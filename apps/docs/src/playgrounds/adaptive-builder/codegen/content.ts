@@ -32,6 +32,7 @@ import {
   resolveBinding,
   splitBlock,
   stagedButtons,
+  stagedFlag,
   ui,
   uiP,
   type CodegenContext,
@@ -245,7 +246,7 @@ function comboboxInlineLines(
   ctx.helpers.add("framework-search")
   uiP(ctx, "combobox", "Combobox", ". Empty Input Item List")
   const onChange = closeOnSelect
-    ? `(next) => { ${b.onChangeExpr}(next); ${!ctx.syncOverlay ? "setOpenedAt(null)" : b.useHookStaging ? "if (!isStaged) overlay.close()" : "overlay.close()"} }`
+    ? `(next) => { ${b.onChangeExpr}(next); ${!ctx.syncOverlay ? "setOpenedAt(null)" : b.useHookStaging ? `if (!${stagedFlag(ctx)}) overlay.close()` : "overlay.close()"} }`
     : b.onChangeExpr
   return [
     `<Combobox inline open items={FRAMEWORK_OPTIONS}${frameworkSearch(ctx.syncOverlay)} value={${b.valueExpr}} onValueChange={${onChange}}>`,
@@ -271,7 +272,7 @@ function selectListLines(
     ? !ctx.syncOverlay
       ? "; setOpenedAt(null)"
       : b.useHookStaging
-        ? "; if (!isStaged) overlay.close()"
+        ? `; if (!${stagedFlag(ctx)}) overlay.close()`
         : "; overlay.close()"
     : ""
   return [
@@ -533,7 +534,7 @@ export function renderNativePopupLines(
       : ""
   const choiceRoot =
     ctx.syncOverlay && b.useHookStaging
-      ? `${rootS} onOpenChange={(open, details) => { if (!open && isStaged && details.reason === "item-press") details.cancel(); else overlay.root.onOpenChange(open, details) }}`
+      ? `${rootS} onOpenChange={(open, details) => { if (!open && ${stagedFlag(ctx)} && details.reason === "item-press") details.cancel(); else overlay.root.onOpenChange(open, details) }}`
       : rootS
   const trigS = ctx.syncOverlay ? " {...overlay.trigger}" : ""
   const contS = ctx.syncOverlay ? " {...overlay.content}" : ""
@@ -549,7 +550,7 @@ export function renderNativePopupLines(
     const acts =
       b.useHookStaging && b.stagedVar !== null
         ? (ui(ctx, "button", "Button"),
-          stagedButtons(b.stagedVar, ctx.syncOverlay, ' size="sm"'))
+          stagedButtons(ctx, b.stagedVar, ctx.syncOverlay, ' size="sm"'))
         : []
     return [
       `<FacetedFilter${rootS} title="${FACETED_FILTER_SPEC.title}" items={FACET_ITEMS}${facetSearch(ctx.syncOverlay)} value={${b.valueExpr}} onValueChange={${b.onChangeExpr}}>`,
@@ -610,7 +611,7 @@ export function renderNativePopupLines(
       ? ' commitMode="staged"'
       : b.useHookStaging
         ? ctx.syncOverlay
-          ? " closeOnSelect={!isStaged}"
+          ? ` closeOnSelect={!${stagedFlag(ctx)}}`
           : " closeOnSelect={false}"
         : ""
     let acts: string[] = []
@@ -619,7 +620,7 @@ export function renderNativePopupLines(
       acts = [`<${P}Cancel />`, `<${P}Apply />`]
     } else if (b.useHookStaging && b.stagedVar !== null) {
       ui(ctx, "button", "Button")
-      acts = stagedButtons(b.stagedVar, ctx.syncOverlay, ' size="sm"')
+      acts = stagedButtons(ctx, b.stagedVar, ctx.syncOverlay, ' size="sm"')
     }
     return [
       `<${P}${rootS}${commitAttr} value={${b.valueExpr}} onValueChange={${b.onChangeExpr}}${temporalAttributes(content.id)}>`,
@@ -724,7 +725,7 @@ export function describeOverlay(
       addCalendar(ctx)
       const onSel =
         !isRange && closeImm
-          ? `(next) => { ${b.onChangeExpr}(next); ${!ctx.syncOverlay ? "setOpenedAt(null)" : b.useHookStaging ? "if (!isStaged) overlay.close()" : "overlay.close()"} }`
+          ? `(next) => { ${b.onChangeExpr}(next); ${!ctx.syncOverlay ? "setOpenedAt(null)" : b.useHookStaging ? `if (!${stagedFlag(ctx)}) overlay.close()` : "overlay.close()"} }`
           : b.onChangeExpr
       return mk(
         [

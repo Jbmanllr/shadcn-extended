@@ -36,7 +36,12 @@ export function Layout({ children }: { children: ReactNode }) {
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-        <script dangerouslySetInnerHTML={{ __html: ANTI_FOUC_BOOT_SCRIPT }} />
+        {/* Emit the blocking anti-FOUC script during SSR only; client-side Layout
+            renders (such as ErrorBoundary recovery) never execute <script> tags
+            and React 19 logs an error when mounting one on the client. */}
+        {typeof document === "undefined" ? (
+          <script dangerouslySetInnerHTML={{ __html: ANTI_FOUC_BOOT_SCRIPT }} />
+        ) : null}
         <Meta />
         <Links />
       </head>
@@ -152,7 +157,9 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
       <h1 className="mt-3 text-3xl font-semibold tracking-tight text-foreground">
         Something went wrong
       </h1>
-      <p className="mt-3 text-base text-muted-foreground">{message}</p>
+      <p className="mt-3 max-w-full text-base wrap-anywhere text-muted-foreground">
+        {message}
+      </p>
       <a
         href="/"
         className="mt-6 inline-flex h-9 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground"

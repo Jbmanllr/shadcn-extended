@@ -201,6 +201,28 @@ describe("ResolutionCascadePlayground pure engine & SSR", () => {
     expect(html).not.toContain("<main")
     expect(html).not.toContain("<header")
   })
+
+  it("marks both horizontally scrollable Compiled Resolution Output <pre> regions keyboard-focusable (tabIndex=0)", ({
+    onTestFinished,
+  }) => {
+    const root = createTestRoot()
+    onTestFinished(() => {
+      root.unmount()
+    })
+
+    root.render(createElement(ResolutionCascadePlayground, { asMain: false }))
+
+    const preElements = Array.from(root.container.querySelectorAll("pre"))
+    expect(preElements).toHaveLength(2)
+    for (const pre of preElements) {
+      expect(pre.getAttribute("tabindex")).toBe("0")
+    }
+    expect(
+      root.container
+        .querySelector('[data-testid="cascade-compiled-table-json"]')
+        ?.getAttribute("tabindex"),
+    ).toBe("0")
+  })
 })
 
 describe("Pure playground modules router/Fumadocs isolation", () => {

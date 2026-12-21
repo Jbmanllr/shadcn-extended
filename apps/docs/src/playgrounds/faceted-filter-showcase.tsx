@@ -666,6 +666,10 @@ function AsyncRemoteSearchShowcase() {
   )
 }
 
+function isSameStringList(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((value, index) => value === b[index])
+}
+
 function VirtualizationShowcase() {
   const [dataset, setDataset] = useState<VirtualDatasetMode>("flat")
   const [standaloneSelected, setStandaloneSelected] = useState<string[]>([
@@ -677,6 +681,7 @@ function VirtualizationShowcase() {
   const staged = useStagedValue<string[]>({
     value: responsiveSelected,
     onValueChange: setResponsiveSelected,
+    isEqual: isSameStringList,
   })
   const overlay = staged.bindOverlay(
     useAdaptiveOverlay({
@@ -902,6 +907,7 @@ function StagedBoundsAdaptiveFilter({
   const staged = useStagedValue<string[]>({
     value: regions,
     onValueChange: onRegionsChange,
+    isEqual: isSameStringList,
   })
   const overlay = staged.bindOverlay(
     useAdaptiveOverlay({
