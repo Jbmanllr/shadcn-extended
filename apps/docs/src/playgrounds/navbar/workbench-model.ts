@@ -294,19 +294,6 @@ function buildTierEdgeOffset(
   }
 }
 
-function sameTierEdgeOffset(
-  a: TierEdgeOffsetValue | undefined,
-  b: TierEdgeOffsetValue | undefined,
-): boolean {
-  if (a === b) {
-    return true
-  }
-  if (typeof a === "object" && typeof b === "object") {
-    return a.atTop === b.atTop && a.scrolled === b.scrolled
-  }
-  return false
-}
-
 function resolveWorkbenchEdgeOffset(params: {
   readonly preset: BarPreset
   readonly breakpointCascade: boolean
@@ -323,7 +310,7 @@ function resolveWorkbenchEdgeOffset(params: {
     params.scrollPhaseScope,
     params.edgeOffset,
   )
-  if (!params.breakpointCascade) {
+  if (!params.breakpointCascade || !md.supported || md.value === undefined) {
     return md
   }
   const base = buildTierEdgeOffset(
@@ -332,29 +319,12 @@ function resolveWorkbenchEdgeOffset(params: {
     params.scrollPhaseScope,
     params.edgeOffset,
   )
-  const supported = base.supported || md.supported
-  if (!supported || params.edgeOffset === "preset") {
-    return { supported, value: undefined }
-  }
-  if (base.supported && md.supported) {
-    if (sameTierEdgeOffset(base.value, md.value)) {
-      return { supported, value: md.value }
-    }
-    return {
-      supported,
-      value: {
-        ...(base.value !== undefined ? { base: base.value } : {}),
-        ...(md.value !== undefined ? { md: md.value } : {}),
-      },
-    }
-  }
-  if (md.supported && md.value !== undefined) {
-    return { supported, value: { md: md.value } }
-  }
+  // Base cascade tier always uses the "solid" preset (full chrome by default),
+  // so it only supports edgeOffset when rawChrome itself is inset — in which
+  // case both tiers share the same value.
   return {
-    supported,
-    value:
-      base.value !== undefined ? { base: base.value, md: "none" } : undefined,
+    supported: true,
+    value: base.supported ? md.value : { md: md.value },
   }
 }
 
