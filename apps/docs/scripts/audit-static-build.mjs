@@ -13,6 +13,7 @@ import {
   htmlRelPathToRoutePath,
   inspectHtmlDocument,
 } from "../src/build/html-document-inspector.mjs"
+import { validateRedirects } from "../src/build/redirects-audit.ts"
 import {
   OG_HEIGHT,
   OG_MAX_BYTES_PER_IMAGE,
@@ -465,6 +466,18 @@ function auditHeadersFile(snapshot, errors) {
         errors.push(`_headers ${rulePath} missing "${expectedLine}"`)
       }
     }
+  }
+}
+
+function auditRedirectsFile(snapshot, emittedRoutes, errors) {
+  const content = snapshot.readUtf8("_redirects")
+  if (content === null) {
+    errors.push("Missing build/client/_redirects")
+    return
+  }
+  const validation = validateRedirects(content, emittedRoutes)
+  for (const error of validation.errors) {
+    errors.push(error)
   }
 }
 
@@ -1071,7 +1084,7 @@ function auditPublicRoutes({
     }
   }
 
-  return { linkedCssRelPaths, inspectedPublicRoutes }
+  return { linkedCssRelPaths, inspectedPublicRoutes, emittedRoutes }
 }
 
 function auditRobots(snapshot, siteConfig, indexable, errors) {
@@ -1158,16 +1171,18 @@ export function auditStaticBuild(options = {}) {
     expectedPreviewRoutes,
     errors,
   )
-  const { linkedCssRelPaths, inspectedPublicRoutes } = auditPublicRoutes({
-    snapshot,
-    expectedRoutes,
-    siteConfig,
-    indexable,
-    stats,
-    errors,
-  })
+  const { linkedCssRelPaths, inspectedPublicRoutes, emittedRoutes } =
+    auditPublicRoutes({
+      snapshot,
+      expectedRoutes,
+      siteConfig,
+      indexable,
+      stats,
+      errors,
+    })
   auditRobots(snapshot, siteConfig, indexable, errors)
   auditHeadersFile(snapshot, errors)
+  auditRedirectsFile(snapshot, emittedRoutes, errors)
 
   auditBuiltCssThemeTokens(snapshot, linkedCssRelPaths, errors)
 

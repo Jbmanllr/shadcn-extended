@@ -176,6 +176,8 @@ export const VALID_HEADERS = `/assets/*
   Content-Security-Policy: frame-ancestors 'self'
 `
 
+export const VALID_REDIRECTS = `# Cloudflare Workers static-asset redirects for test fixture.\n`
+
 export const DEFAULT_ANTI_FOUC_SCRIPT = `<script>${buildAntiFoucBootScript()}</script>`
 
 export function buildHtmlDocument(options: {
@@ -255,6 +257,7 @@ export function createValidStaticClientFixture(
   }
 
   write("_headers", VALID_HEADERS)
+  write("_redirects", VALID_REDIRECTS)
   write(
     "robots.txt",
     isProd

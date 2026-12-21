@@ -1390,4 +1390,69 @@ describe("audit-static-build", () => {
       ]),
     )
   })
+
+  it("validates build/client/_redirects presence, syntax, status codes, loops, self-redirects, dead targets, and shadowed routes", () => {
+    const prodEnv = {
+      SITE_ENV: "production",
+      SITE_URL: "https://shadcn-extended.dev",
+    }
+
+    const missingDir = createValidStaticClientFixture()
+    fs.rmSync(path.join(missingDir, "_redirects"), { force: true })
+    const missingResult = auditStaticBuild({
+      clientDir: missingDir,
+      env: prodEnv,
+    })
+    expect(missingResult.ok).toBe(false)
+    expect(
+      missingResult.errors.some((e) =>
+        e.includes("Missing build/client/_redirects"),
+      ),
+    ).toBe(true)
+
+    const validRulesDir = createValidStaticClientFixture()
+    fs.writeFileSync(
+      path.join(validRulesDir, "_redirects"),
+      [
+        "# Valid static redirects targeting emitted HTML routes",
+        "/docs/guides/retired /docs/components/adaptive-dialog 301",
+        "/docs/guides/chained /docs/guides/retired 308",
+      ].join("\n") + "\n",
+    )
+    const validResult = auditStaticBuild({
+      clientDir: validRulesDir,
+      env: prodEnv,
+    })
+    expect(validResult.errors).toEqual([])
+    expect(validResult.ok).toBe(true)
+
+    const invalidDir = createValidStaticClientFixture()
+    fs.writeFileSync(
+      path.join(invalidDir, "_redirects"),
+      [
+        "/bad-syntax-only-one-token",
+        "/bad-status /docs 999",
+        "/self-loop /self-loop 301",
+        "/cycle-a /cycle-b 301",
+        "/cycle-b /cycle-a 301",
+        "/dead-route /docs/does-not-exist 301",
+        "/docs /components 301",
+      ].join("\n") + "\n",
+    )
+    const invalidResult = auditStaticBuild({
+      clientDir: invalidDir,
+      env: prodEnv,
+    })
+    expect(invalidResult.ok).toBe(false)
+    expect(invalidResult.errors).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/_redirects line 1.*2 or 3/),
+        expect.stringMatching(/_redirects line 2.*status.*999/i),
+        expect.stringMatching(/_redirects line 3.*self-redirect/i),
+        expect.stringMatching(/_redirects.*loop.*\/cycle-a/i),
+        expect.stringMatching(/_redirects line 6.*does-not-exist/i),
+        expect.stringMatching(/_redirects line 7.*shadowed/i),
+      ]),
+    )
+  })
 })
