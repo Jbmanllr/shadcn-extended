@@ -216,7 +216,14 @@ describe("Heading aliases registry & rehype heading-alias plugin", () => {
 
   it("validates committed apps/docs/heading-aliases.json and rejects invalid alias targets, collisions, self-aliases, and alias chains", () => {
     const committedAliases = readHeadingAliases()
-    expect(committedAliases).toEqual({})
+    expect(
+      validateHeadingAliases(committedAliases, extractAuthoredAnchorsByRoute()),
+    ).toEqual({ ok: true, errors: [] })
+    expect(
+      committedAliases["/docs/guides/styling"]?.[
+        "background-patterns-patterns"
+      ],
+    ).toBe("patterns")
 
     const validation = validateHeadingAliases(
       {

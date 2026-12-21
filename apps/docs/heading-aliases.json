@@ -1,1 +1,46 @@
-{}
+{
+  "/docs/components/action-bar": {
+    "actionbargroup-actionbarseparator-actionbarlink--actionbarinput": "actionbargroup",
+    "context-hooks": "useactionbaropen"
+  },
+  "/docs/components/command-panel": {
+    "commandpanelcollection--commandpanelitem": "commandpanelcollection",
+    "commandpanelinput--commandpanellist": "commandpanelinput",
+    "composable-parts--hooks": "commandpanelgroup"
+  },
+  "/docs/components/drilldown": {
+    "header-slots--context-hook": "drilldownheader",
+    "usedrilldown": "api-reference"
+  },
+  "/docs/components/faceted-filter": {
+    "facetedfilter-selectionmodemultiple-vs-single": "facetedfilter",
+    "facetedfilterinline-selectionmodemultiple-vs-single": "facetedfilterinline",
+    "facetedfiltertrigger-content--loadmore": "facetedfiltertrigger",
+    "selection-commit--footer-actions": "facetedfilterfooter",
+    "structural-slots-hooks--facet-items-helpers": "facetedfilterheader",
+    "unified-facetedfiltercore--surface-choice": "shared-combobox-engine--surface-choice"
+  },
+  "/docs/components/menu-list": {
+    "menuradiogroup--menuradioitem": "menuradiogroup"
+  },
+  "/docs/components/nav-list": {
+    "navlink": "api-reference",
+    "navsection": "api-reference",
+    "usenavlistoverflowoverlay-navigationdrawer-mode": "usenavlistoverflow"
+  },
+  "/docs/components/navbar": {
+    "composable-parts-context-hooks--imperative-handle": "api-reference",
+    "navbar-all-four-edge-directions": "navbar",
+    "navbartrigger--navbarclose": "navbartrigger"
+  },
+  "/docs/components/navigation-menu-overflow-list": {
+    "usenavigationmenuoverflowoptions": "usenavigationmenuoverflow"
+  },
+  "/docs/components/scroll-progress": {
+    "composable-parts--key-exports": "api-reference",
+    "scrollprogress-provider": "scrollprogress"
+  },
+  "/docs/guides/styling": {
+    "background-patterns-patterns": "patterns"
+  }
+}
