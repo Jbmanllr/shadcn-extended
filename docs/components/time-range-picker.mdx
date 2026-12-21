@@ -451,12 +451,7 @@ export const signature: (props: Popover.Close.Props) => ReactElement | null =
 
 ## CSS Custom Properties
 
-| Token                 | Default                                | Behavior inside overlays                                                                                                                        | Purpose                                                                                                                      |
-| --------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `--picker-background` | `var(--popover)`                       | `transparent` inside `[data-slot=drawer-content]`, `[data-slot=sheet-content]`, `[data-slot=dialog-content]`, and `[data-slot=popover-content]` | Surface background of `TimeRangePickerPanel`.                                                                                |
-| `--picker-frame`      | `1px` border / `var(--radius-lg)`      | `0px` inside `[data-slot=drawer-content]`, `[data-slot=sheet-content]`, `[data-slot=dialog-content]`, and `[data-slot=popover-content]`         | Outer border width and corner radius of `TimeRangePickerPanel`.                                                              |
-| `--picker-inset`      | `--spacing(3)`                         | `0px` inside `[data-slot=drawer-content]` and `[data-slot=sheet-content]`                                                                       | Horizontal padding on `TimeRangePickerHeader` and `TimeRangePickerFooter`.                                                   |
-| `--picker-target`     | Inherited (`any-pointer-coarse: 44px`) | `2.75rem` (`44px`) inside `[data-slot=drawer-content]` and `[data-slot=sheet-content]`                                                          | Minimum target size for `TimeRangePickerApply`, `TimeRangePickerCancel`, `TimeRangePickerClear`, and `TimeRangePickerReset`. |
+`TimeRangePickerPanel` adapts its background, border, header/footer padding, and touch target sizes via the shared `--picker-*` tokens; see [Picker and Facet Panel Tokens](/docs/reference/styles#picker-and-facet-panel-tokens).
 
 ## Source
 

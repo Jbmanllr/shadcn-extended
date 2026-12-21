@@ -3,7 +3,7 @@ title: Sync Tailwind v4 custom breakpoints with @theme static
 description: Align Tailwind v4 @theme static breakpoints across CSS utilities, Grid queries, ResponsiveProvider, and zero-provider runtime hooks.
 ---
 
-Declare your viewport [**Breakpoints**](/docs/learn/resolution-cascade#breakpoint) once inside `@theme static` so Tailwind CSS v4 utilities, viewport [`Grid`](/docs/components/grid#grid) queries, [`Adaptive`](/docs/components/adaptive#adaptive), and zero-provider hooks ([`useBreakpoint`](/docs/reference/hooks#usebreakpoint), [`useBreakpointValue`](/docs/reference/hooks#usebreakpointvalue), [`useResponsiveSurface`](/docs/reference/hooks#useresponsivesurface)) all switch at the exact same pixel threshold—while keeping subtree overrides isolated via [`ResponsiveProvider`](/docs/reference/hooks#responsiveprovider).
+Declare your viewport [**Breakpoints**](/docs/learn/resolution-cascade#breakpoint) once inside `@theme static` so Tailwind CSS v4 utilities, viewport [`Grid`](/docs/components/grid#grid) queries, [`Adaptive`](/docs/components/adaptive#adaptive), and zero-provider hooks switch at the exact same pixel threshold. Use [`ResponsiveProvider`](/docs/reference/hooks#responsiveprovider) whenever an isolated subtree needs its own tier widths or custom scale.
 
 ## What it assumes
 
@@ -14,10 +14,120 @@ Declare your viewport [**Breakpoints**](/docs/learn/resolution-cascade#breakpoin
 
 ## Walkthrough
 
-1. **Publish host overrides with `@theme static`.** Put `--breakpoint-*` (and optional `--container-*`) declarations inside `@theme static` in your global stylesheet so Tailwind emits them on `:root`. Zero-provider hooks read `:root` automatically without mounting [`ResponsiveProvider`](/docs/reference/hooks#responsiveprovider).
-2. **Keep CSS and JS on the same tier name.** Use the same tier (`md`) in Tailwind classes (`md:*`), viewport [`Grid`](/docs/components/grid#grid) maps (`responsive="viewport"`), [`Adaptive`](/docs/components/adaptive#adaptive), and [`useBreakpointValue`](/docs/reference/hooks#usebreakpointvalue).
-3. **Override one tier or replace the scale for a subtree.** Pass a partial object such as [`<ResponsiveProvider breakpoints={{ md: "880px" }}>`](/docs/reference/hooks#responsiveprovider) to move only `md` inside a subtree while keeping sibling tiers on `:root`, or pass novel keys (`{ xs: "30rem", wide: "80rem" }`) to replace the scale wholesale for that subtree.
-4. **Thread custom tier unions through generics.** When introducing novel **Breakpoint** names, pass the custom union type to [`<Adaptive<CustomTier>>`](/docs/components/adaptive#adaptive) and [`useBreakpointValue<Value, CustomTier>`](/docs/reference/hooks#usebreakpointvalue), and match `ssrBreakpoint` and `defaultResponsive` to keys in your custom scale.
+### 1. Publish host overrides with `@theme static`
+
+Put `--breakpoint-*` (and optional `--container-*`) overrides inside `@theme static` in your global stylesheet so Tailwind emits them on `:root`. Zero-provider hooks read `:root` automatically without mounting [`ResponsiveProvider`](/docs/reference/hooks#responsiveprovider).
+
+```css
+@import "tailwindcss";
+
+@theme static {
+  --breakpoint-md: 51rem;
+  --container-md: 29rem;
+}
+```
+
+### 2. Keep CSS and JS on the same tier name
+
+Use the same tier name (`md`) across Tailwind classes, viewport [`Grid`](/docs/components/grid#grid) maps (`responsive="viewport"`), [`Adaptive`](/docs/components/adaptive#adaptive), [`useBreakpoint`](/docs/reference/hooks#usebreakpoint), and [`useBreakpointValue`](/docs/reference/hooks#usebreakpointvalue).
+
+```tsx
+// #fold Show imports
+"use client"
+
+import { Grid, GridCell } from "@/components/ui/shadcn-extended/grid"
+import {
+  useBreakpoint,
+  useBreakpointValue,
+} from "@/hooks/use-responsive-surface"
+// #endfold
+
+export function SyncedTierBanner() {
+  const breakpoint = useBreakpoint()
+  const columns = useBreakpointValue({ base: 1, md: 3 })
+
+  return (
+    <Grid
+      responsive="viewport"
+      columns={{ base: 1, md: 3 }}
+      data-breakpoint={breakpoint}
+    >
+      <GridCell className="p-3">Tier: {breakpoint}</GridCell>
+      <GridCell className="p-3">Columns: {columns}</GridCell>
+      <GridCell className="hidden p-3 md:block">Visible at md+</GridCell>
+    </Grid>
+  )
+}
+```
+
+### 3. Override one tier for an isolated subtree
+
+Pass a partial object such as [`<ResponsiveProvider breakpoints={{ md: "880px" }}>`](/docs/reference/hooks#responsiveprovider) to move only `md` inside a subtree. Sibling tiers (`sm`, `lg`, `xl`, `2xl`) stay inherited from `:root`.
+
+```tsx
+// #fold Show imports
+"use client"
+
+import { ResponsiveProvider } from "@/components/ui/shadcn-extended/responsive-provider"
+import { useBreakpointValue } from "@/hooks/use-responsive-surface"
+// #endfold
+
+function SubtreeSummary() {
+  const layout = useBreakpointValue({ base: "stacked", md: "split" })
+  return <p>Subtree layout: {layout}</p>
+}
+
+export function NarrowedSubtree() {
+  return (
+    <ResponsiveProvider breakpoints={{ md: "880px" }}>
+      <SubtreeSummary />
+    </ResponsiveProvider>
+  )
+}
+```
+
+### 4. Thread custom tier unions through generics
+
+Pass novel keys such as `{ xs: "30rem", wide: "80rem" }` to replace the scale for a subtree. Pass the custom union to [`<Adaptive<WorkspaceTier>>`](/docs/components/adaptive#adaptive) and [`useBreakpointValue<Value, WorkspaceTier>`](/docs/reference/hooks#usebreakpointvalue), and align `ssrBreakpoint` and `defaultResponsive` with keys in that scale.
+
+```tsx
+// #fold Show imports
+"use client"
+
+import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
+import { ResponsiveProvider } from "@/components/ui/shadcn-extended/responsive-provider"
+import { useBreakpointValue } from "@/hooks/use-responsive-surface"
+// #endfold
+
+const CUSTOM_SCALE = { xs: "30rem", wide: "80rem" } as const
+type CustomTier = "base" | keyof typeof CUSTOM_SCALE
+
+function CustomTierContent() {
+  const density = useBreakpointValue<"compact" | "roomy", CustomTier>({
+    base: "compact",
+    wide: "roomy",
+  })
+
+  return (
+    <Adaptive<CustomTier>
+      base={<div data-density={density}>Single column</div>}
+      wide={<div data-density={density}>Wide workspace</div>}
+    />
+  )
+}
+
+export function CustomScaleWrapper() {
+  return (
+    <ResponsiveProvider
+      breakpoints={CUSTOM_SCALE}
+      defaultResponsive="wide"
+      ssrBreakpoint="xs"
+    >
+      <CustomTierContent />
+    </ResponsiveProvider>
+  )
+}
+```
 
 ## Complete example
 

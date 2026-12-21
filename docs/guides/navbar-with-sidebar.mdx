@@ -3,20 +3,209 @@ title: Pair a 4-edge Navbar with stock Sidebar
 description: Pair a desktop shadcn/ui Sidebar with a mobile bottom Navbar, a Sidebar Sheet trigger under Retraction Lock, or a toggleable mobile bar.
 ---
 
-Pair an unmodified desktop `shadcn/ui` `Sidebar` at `md+` (`768px`) with a mobile bottom [`Navbar`](/docs/components/navbar#navbar) below `md`—keeping one `<main>` landmark, stacking `Sidebar`'s mobile `Sheet` cleanly above the bar (`z-50 > z-40`) under a [**Retraction Lock**](/docs/learn/bars-and-scroll#retraction-lock), and preserving stock `Cmd/Ctrl+B` sidebar toggling.
+Pair an unmodified desktop `shadcn/ui` `Sidebar` at `md+` (`768px`) with a mobile bottom [`Navbar`](/docs/components/navbar#navbar) below `md`. Keep one `<main>` landmark, stack `Sidebar`'s mobile `Sheet` above the bar (`z-50 > z-40`) under a [**Retraction Lock**](/docs/learn/bars-and-scroll#retraction-lock), and preserve `Cmd/Ctrl+B` sidebar toggling.
 
 ## What it assumes
 
 - [Bar Behavior & Bar Flow](/docs/learn/bars-and-scroll#bar-behavior) — why `"bottom"` bars use `"overlay"` flow and track scroll retraction.
-- [Bar Item Display](/docs/learn/bars-and-scroll#bar-item-display) — rendering icons and labels cleanly inside compact bottom bars.
+- [Bar Item Display](/docs/learn/bars-and-scroll#bar-item-display) — rendering icons and labels inside compact bottom bars.
 - [Retraction Lock](/docs/learn/bars-and-scroll#retraction-lock) — holding a retractable bar visible while an external `Sheet` or menu is open.
 
 ## Walkthrough
 
-1. **Nest [`<NavbarInset>`](/docs/components/navbar#navbarinset) inside `<SidebarInset>`.** Stock `SidebarInset` renders `<main>`, while [`NavbarInset`](/docs/components/navbar#navbarinset) renders a `<div>` that adds matching bottom padding for the mobile bar. Nesting [`NavbarInset`](/docs/components/navbar#navbarinset) inside `SidebarInset` preserves a single `<main>` landmark across all viewports.
-2. **Gate the mobile bar at `md:hidden`.** Stock `Sidebar` switches between its persistent desktop rail and its mobile `Sheet` at `768px` (`md`). Marking [`<Navbar edge="bottom" className="md:hidden" aria-label="Primary">`](/docs/components/navbar#navbar) aligns both components to the same **Breakpoint** with zero cross-package coupling.
-3. **Open stock `Sidebar`'s mobile `Sheet` from a "More" bar item under a Retraction Lock.** Read `{ openMobile, setOpenMobile } = useSidebar()` inside a child of `<SidebarProvider>`, trigger `setOpenMobile(true)` from the final [`NavbarItem`](/docs/components/navbar#navbaritem), and pass `retractionLocked={openMobile}` to [`<NavbarProvider>`](/docs/components/navbar#navbarprovider) so scrolling never retracts the bar while the `Sheet` (`z-50`) sits over the [`Navbar`](/docs/components/navbar#navbar) (`z-40`).
-4. **Avoid `Cmd/Ctrl+B` collisions on toggleable mobile bars.** Stock `SidebarProvider` binds `Cmd/Ctrl+B` globally. When pairing `<SidebarTrigger className="hidden md:inline-flex" />` with a handle-wired [`<NavbarTrigger handle={mobileNavHandle} className="md:hidden" />`](/docs/components/navbar#navbartrigger), leave [`Navbar`](/docs/components/navbar#navbar)'s `shortcut` omitted or bind a distinct shortcut such as `"mod+shift+m"`.
+### 1. Nest `<NavbarInset>` inside `<SidebarInset>`
+
+Stock `SidebarInset` renders `<main>`, while [`NavbarInset`](/docs/components/navbar#navbarinset) renders a `<div>` that adds bottom clearance for the mobile bar. Nesting [`NavbarInset`](/docs/components/navbar#navbarinset) inside `SidebarInset` preserves one `<main>` landmark across every viewport.
+
+```tsx
+// #fold Show imports
+"use client"
+
+import type { ReactNode } from "react"
+
+import { SidebarInset } from "@/components/ui/sidebar"
+import {
+  Navbar,
+  NavbarContent,
+  NavbarInset,
+  NavbarProvider,
+} from "@/components/ui/shadcn-extended/navbar"
+// #endfold
+
+export function SingleMainLandmark({
+  children,
+}: {
+  readonly children: ReactNode
+}) {
+  return (
+    <SidebarInset>
+      <NavbarProvider edge="bottom" landmark="navigation">
+        <Navbar aria-label="Primary" className="md:hidden">
+          <NavbarContent>Primary links</NavbarContent>
+        </Navbar>
+        <NavbarInset className="p-6">{children}</NavbarInset>
+      </NavbarProvider>
+    </SidebarInset>
+  )
+}
+```
+
+### 2. Gate the mobile bar at `md:hidden`
+
+Stock `Sidebar` switches between its persistent desktop rail and its mobile `Sheet` at `768px` (`md`). Marking [`<Navbar aria-label="Primary" className="md:hidden">`](/docs/components/navbar#navbar) aligns both components to the same **Breakpoint** with zero cross-package coupling.
+
+```tsx
+// #fold Show imports
+"use client"
+
+import { HomeIcon } from "lucide-react"
+
+import {
+  Navbar,
+  NavbarContent,
+  NavbarItem,
+  NavbarLabel,
+  NavbarLink,
+  NavbarList,
+  NavbarNav,
+  NavbarProvider,
+} from "@/components/ui/shadcn-extended/navbar"
+// #endfold
+
+export function MobileOnlyBottomBar() {
+  return (
+    <NavbarProvider
+      edge="bottom"
+      preset="floating-pill"
+      behavior="retractable"
+      landmark="navigation"
+    >
+      <Navbar aria-label="Primary" className="md:hidden">
+        <NavbarContent>
+          <NavbarNav>
+            <NavbarList>
+              <NavbarItem>
+                <NavbarLink href="/home" active>
+                  <HomeIcon aria-hidden="true" />
+                  <NavbarLabel>Home</NavbarLabel>
+                </NavbarLink>
+              </NavbarItem>
+            </NavbarList>
+          </NavbarNav>
+        </NavbarContent>
+      </Navbar>
+    </NavbarProvider>
+  )
+}
+```
+
+### 3. Open stock `Sidebar`'s mobile `Sheet` under a Retraction Lock
+
+Read `{ openMobile, setOpenMobile } = useSidebar()` inside a child of `<SidebarProvider>` and call `setOpenMobile(true)` from the final [`NavbarItem`](/docs/components/navbar#navbaritem). Pass `retractionLocked={openMobile}` to [`<NavbarProvider>`](/docs/components/navbar#navbarprovider) so scrolling never retracts the bar while the `Sheet` (`z-50`) sits over the [`Navbar`](/docs/components/navbar#navbar) (`z-40`).
+
+```tsx
+// #fold Show imports
+"use client"
+
+import { MoreHorizontalIcon } from "lucide-react"
+
+import { useSidebar } from "@/components/ui/sidebar"
+import {
+  Navbar,
+  NavbarContent,
+  NavbarItem,
+  NavbarLabel,
+  NavbarLink,
+  NavbarList,
+  NavbarNav,
+  NavbarProvider,
+} from "@/components/ui/shadcn-extended/navbar"
+// #endfold
+
+export function MoreSheetLockedBar() {
+  const { openMobile, setOpenMobile } = useSidebar()
+
+  return (
+    <NavbarProvider
+      edge="bottom"
+      behavior="retractable"
+      retractionLocked={openMobile}
+      landmark="navigation"
+    >
+      <Navbar aria-label="Primary" className="md:hidden">
+        <NavbarContent>
+          <NavbarNav>
+            <NavbarList>
+              <NavbarItem>
+                <NavbarLink
+                  render={<button type="button" />}
+                  onClick={() => setOpenMobile(true)}
+                >
+                  <MoreHorizontalIcon aria-hidden="true" />
+                  <NavbarLabel>More</NavbarLabel>
+                </NavbarLink>
+              </NavbarItem>
+            </NavbarList>
+          </NavbarNav>
+        </NavbarContent>
+      </Navbar>
+    </NavbarProvider>
+  )
+}
+```
+
+### 4. Avoid `Cmd/Ctrl+B` collisions on toggleable mobile bars
+
+Stock `SidebarProvider` binds `Cmd/Ctrl+B` globally. When pairing `<SidebarTrigger className="hidden md:inline-flex" />` with a handle-wired [`<NavbarTrigger handle={mobileNavHandle} className="md:hidden" />`](/docs/components/navbar#navbartrigger), omit [`Navbar`](/docs/components/navbar#navbar)'s `shortcut` or bind a distinct shortcut such as `"mod+shift+m"`.
+
+```tsx
+// #fold Show imports
+"use client"
+
+import { useState } from "react"
+import { MenuIcon } from "lucide-react"
+
+import { SidebarTrigger } from "@/components/ui/sidebar"
+import {
+  createNavbarHandle,
+  Navbar,
+  NavbarClose,
+  NavbarContent,
+  NavbarProvider,
+  NavbarTrigger,
+} from "@/components/ui/shadcn-extended/navbar"
+// #endfold
+
+export function NonCollidingTriggers() {
+  const [mobileNavHandle] = useState(() => createNavbarHandle())
+
+  return (
+    <>
+      <header className="flex items-center gap-2 border-b px-4 py-2">
+        <SidebarTrigger className="hidden md:inline-flex" />
+        <NavbarTrigger handle={mobileNavHandle} className="md:hidden">
+          <MenuIcon aria-hidden="true" className="size-4" />
+          <span>Menu</span>
+        </NavbarTrigger>
+      </header>
+      <NavbarProvider
+        handle={mobileNavHandle}
+        edge="bottom"
+        behavior="toggleable"
+        defaultOpen={false}
+        shortcut="mod+shift+m"
+        landmark="navigation"
+      >
+        <Navbar aria-label="Mobile quick navigation" className="md:hidden">
+          <NavbarContent>
+            <NavbarClose aria-label="Close mobile navigation" />
+          </NavbarContent>
+        </Navbar>
+      </NavbarProvider>
+    </>
+  )
+}
+```
 
 ## Complete example
 

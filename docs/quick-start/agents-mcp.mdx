@@ -42,15 +42,7 @@ The **MCP & llms.txt** modal inside the **Copy Page** menu on every documentatio
 
 ## Use static LLM and Markdown endpoints
 
-Every documentation route, recipe, and registry item is emitted statically as plain text or JSON with all interactive MDX tags expanded into fenced code blocks and GFM tables:
-
-| Endpoint                              | Contents                                                                                                                          |
-| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `/llms.txt`                           | Complete docs, recipe, and 89-item registry index with glossary and ADR links                                                     |
-| `/llms-full.txt`                      | Full expanded Markdown for all documentation pages and recipes                                                                    |
-| `/docs/**/<slug>.md`                  | Per-page canonical Markdown (for example `/docs/quick-start/vite.md`, `/docs/learn/date-and-time.md`, `/docs/reference/hooks.md`) |
-| `/recipes.md` & `/recipes/<slug>.md`  | Recipe index and per-recipe source code and install commands                                                                      |
-| `/r/registry.json` & `/r/<item>.json` | CORS-enabled `shadcn` registry index and per-item JSON payloads                                                                   |
+Every documentation route, recipe, and registry item is published statically as plain text, Markdown, or JSON with interactive MDX tags expanded—including `/llms.txt`, `/llms-full.txt`, per-page `.md` routes, and `/r/<item>.json`. See [Configuration Reference](/docs/reference/configuration#shadcn-mcp-and-agent-endpoints) for the complete endpoint table.
 
 Use the **Copy Page** menu at the top right of any page to copy its Markdown or hand the current `.md` and `/r/<slug>.json` URLs directly to **Claude**, **ChatGPT**, **Cursor**, or **v0**.
 

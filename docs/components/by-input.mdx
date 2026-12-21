@@ -133,7 +133,7 @@ export function FileBrowser() {
 
 - **Deterministic SSR:** Defaults to `ssrInputCapability: "fine"` (overridable in `lib/responsive-config.ts`, or via `<ResponsiveProvider ssrInputCapability="coarse" />` when `use-responsive-surface` or `adaptive` is also installed). The initial client render uses this same snapshot before checking the live media query.
 - **Testing & preview overrides:** Because `by-input` ships with zero `responsive-engine` or `use-responsive-surface` dependencies, install `use-responsive-surface` (or `adaptive`) to wrap a subtree in `<ResponsiveProvider inputCapability="coarse">` and force the coarse branch deterministically without registering a media-query listener.
-- **Next.js App Router:** Follow the shared Server Component and `"use client"` boundary rules in the [Next.js App Router Quick Start](/docs/quick-start/nextjs#keep-stock-drawer-and-hooks-behind-use-client).
+- **Next.js App Router:** Follow the shared Server Component and `"use client"` boundary patterns in the [Next.js App Router RSC guide](/docs/guides/nextjs-rsc-patterns).
 
 ## API Reference
 

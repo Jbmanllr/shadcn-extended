@@ -153,7 +153,7 @@ export function ResponsiveStack() {
 Opt into equal square tracks in CSS with `grid-square` (zero extra DOM nodes, no blanket `contain: size`, no client measurements, and automatic per-Grid reset for nested grids):
 
 1. **Flexible native square reference (`className="grid-square gap-5"`):** A genuine, visible, in-flow `1 × 1` cell supplies `aspect-ratio: 1` for equal flexible rows (larger content can grow them; clamped multi-spans never act as a reference). Empty grids with explicit `rows` receive a pseudo-element reference that automatically frees slot `(1, 1)` when real cells arrive.
-2. **Fixed square tracks (`className="grid-square [--grid-gap:20px]"` or `[--grid-gap:0px]`):** Sets `column-gap` and default `row-gap` (override vertical spacing with `gap-y-*`; avoid competing `gap`/`column-gap` and percentage row gaps at auto height). Both explicit and implicit rows size from the nearest inline-size query container as `(100cqi - (C - 1) × g) / C`—for example `84px` tracks at `500px` with 5 columns and a `20px` gap even when every cell spans 2, 3, or 5 columns. Provide accessible overflow (`overflow-auto`) for tall content inside fixed tracks.
+2. **Fixed square tracks (`className="grid-square [--grid-gap:20px]"` or `[--grid-gap:0px]`):** Sets `column-gap` and default `row-gap` (override vertical spacing with `gap-y-*`; avoid competing `gap`/`column-gap` and percentage row gaps at auto height). Both explicit and implicit rows size from the nearest inline-size container as `(100cqi - (C - 1) × g) / C`. For example, 5 columns at `500px` with a `20px` gap produce `84px` tracks even when every cell spans 2, 3, or 5 columns. Provide accessible overflow (`overflow-auto`) for tall content inside fixed tracks.
 
 ```tsx
 import { Grid, GridCell } from "@/components/ui/shadcn-extended/grid"
@@ -286,7 +286,7 @@ export function SegmentedInsetGrid() {
 
 ### Guide Clipping over transparent spans
 
-By default, spanning cells keep interior guides visible (`solid` omitted or `false`). Set `solid` to `true`, `"horizontal"`, or `"vertical"` on a `GridCell` with explicit `colStart` and `rowStart` to clip only the enabled interior strokes inside its effective span after clamping—leaving the underlying photograph or gradient visible without painting an opaque patch.
+By default, spanning cells keep interior guides visible (`solid` omitted or `false`). Set `solid` to `true`, `"horizontal"`, or `"vertical"` on a `GridCell` with explicit `colStart` and `rowStart` to clip enabled interior strokes inside its clamped span. The underlying photograph or gradient stays visible without painting an opaque patch.
 
 ```tsx
 import { Grid, GridCell } from "@/components/ui/shadcn-extended/grid"
@@ -355,197 +355,7 @@ export function MarkedGrid() {
 
 ### Page composition recipes
 
-`Section` and `Container` remain optional—compose them with `Grid` under an ordinary parent with no `GridSystem` wrapper. Assign each shared edge and coincident mark to one host so translucent strokes never double.
-
-#### Flush, partial-frame, and inset bands
-
-```tsx
-import { Container } from "@/components/ui/shadcn-extended/container"
-import { Grid, GridCell } from "@/components/ui/shadcn-extended/grid"
-import { Section } from "@/components/ui/shadcn-extended/section"
-
-export function SharedEdgeBands() {
-  return (
-    <div className="px-4 [--frame-color:var(--border)] [--rail-color:var(--border)] [--section-rule-color:var(--border)]">
-      {/* Flush grid between Section rules and Container rails */}
-      <Section as="div" rules>
-        <Container rails>
-          <Grid columns={3} frame={false}>
-            <GridCell className="bg-card p-4">Projects</GridCell>
-            <GridCell className="bg-card p-4">Tasks</GridCell>
-            <GridCell className="bg-card p-4">Leads</GridCell>
-          </Grid>
-        </Container>
-      </Section>
-
-      {/* Horizontal frame closing top and bottom between rails */}
-      <Container rails className="mt-6">
-        <Grid columns={3} frame="horizontal">
-          <GridCell className="bg-card p-4">Alpha</GridCell>
-          <GridCell className="bg-card p-4">Beta</GridCell>
-          <GridCell className="bg-card p-4">Gamma</GridCell>
-        </Grid>
-      </Container>
-
-      {/* Full frame on an inset grid with one-axis padding */}
-      <Section as="div" rules="top" className="mt-6">
-        <Container rails className="px-4 py-0">
-          <Grid columns={2} cornerMarks="crop">
-            <GridCell className="bg-card p-4">Inset A</GridCell>
-            <GridCell className="bg-card p-4">Inset B</GridCell>
-          </Grid>
-        </Container>
-      </Section>
-    </div>
-  )
-}
-```
-
-#### Six-column single grid vs independent frameless bands
-
-Use one six-column `Grid` when successive rows of two, three, and one cards share a layout (`colSpan={3}`, `colSpan={2}`, `colSpan={6}`). Set explicit `colStart` and `rowStart` with `solid` so the perimeter is drawn once and interior guides are clipped inside each card:
-
-```tsx
-import { Grid, GridCell } from "@/components/ui/shadcn-extended/grid"
-
-export function SixColumnClippedRecipe() {
-  return (
-    <Grid columns={6} rows={3}>
-      <GridCell colStart={1} rowStart={1} colSpan={3} solid className="p-4">
-        Lead story
-      </GridCell>
-      <GridCell colStart={4} rowStart={1} colSpan={3} solid className="p-4">
-        Highlights
-      </GridCell>
-      <GridCell colStart={1} rowStart={2} colSpan={2} solid className="p-4">
-        Metric A
-      </GridCell>
-      <GridCell colStart={3} rowStart={2} colSpan={2} solid className="p-4">
-        Metric B
-      </GridCell>
-      <GridCell colStart={5} rowStart={2} colSpan={2} solid className="p-4">
-        Metric C
-      </GridCell>
-      <GridCell colStart={1} rowStart={3} colSpan={6} solid className="p-4">
-        Full-width summary
-      </GridCell>
-    </Grid>
-  )
-}
-```
-
-For independent bands—including a text-only band with no `Grid`—let an ordinary parent draw the sides and bottom while each band contributes one top rule:
-
-```tsx
-import { Grid, GridCell, GridMark } from "@/components/ui/shadcn-extended/grid"
-import { Section } from "@/components/ui/shadcn-extended/section"
-
-export function IndependentBandsRecipe() {
-  return (
-    <div className="border-x border-b border-border">
-      <Section as="div" rules="top">
-        <Grid columns={2} frame={false}>
-          <GridCell className="bg-card p-4">Lead story</GridCell>
-          <GridCell className="bg-card p-4">Highlights</GridCell>
-          <GridMark x={2} y="end" />
-        </Grid>
-      </Section>
-      <Section as="div" rules="top">
-        <Grid columns={3} frame={false}>
-          <GridCell className="bg-card p-4">Metric A</GridCell>
-          <GridCell className="bg-card p-4">Metric B</GridCell>
-          <GridCell className="bg-card p-4">Metric C</GridCell>
-        </Grid>
-      </Section>
-      <Section as="div" rules="top">
-        <p className="bg-card p-4 text-sm text-muted-foreground">
-          Text-only band without a Grid or placeholder cells.
-        </p>
-      </Section>
-    </div>
-  )
-}
-```
-
-#### Cove homepage recipe (7/5, 4/4/4, and 2/8/2 with collapsing patterned sides)
-
-Assign each join mark once: the `7/5` band places the interior mark at `x={8}` on its bottom edge, the `4/4/4` band places `x={5}` and `x={9}` on its top edge, and `Container` owns the two rail corner marks. Setting `--layout-max-width: 74rem` on an ancestor caps containers without altering `--container-7xl` (`80rem`), while overriding `--container-7xl: 74rem` in host `@theme` moves both.
-
-```tsx
-import { Container } from "@/components/ui/shadcn-extended/container"
-import { Grid, GridCell, GridMark } from "@/components/ui/shadcn-extended/grid"
-import { Section } from "@/components/ui/shadcn-extended/section"
-
-export function CovePageRecipe() {
-  return (
-    <div className="px-4 [--layout-max-width:74rem]">
-      <Section as="div" rules="top">
-        <Container rails cornerMarks="crosshair">
-          <Grid columns={12} frame={false}>
-            <GridCell colSpan={7} className="p-6">
-              Project overview
-            </GridCell>
-            <GridCell colSpan={5} className="p-6">
-              Live preview
-            </GridCell>
-            <GridMark x={8} y="end" />
-          </Grid>
-        </Container>
-      </Section>
-
-      <Section as="div" rules="top">
-        <Container rails>
-          <Grid columns={12} frame={false}>
-            <GridCell colSpan={4} className="p-6">
-              Speed
-            </GridCell>
-            <GridCell colSpan={4} className="p-6">
-              Clarity
-            </GridCell>
-            <GridCell colSpan={4} className="p-6">
-              Craft
-            </GridCell>
-            <GridMark x={5} y="start" />
-            <GridMark x={9} y="start" />
-          </Grid>
-        </Container>
-      </Section>
-
-      <Section as="div" rules="top">
-        <Container rails className="pattern-hatched h-8" />
-      </Section>
-
-      <Section as="div" rules="top">
-        <Container rails className="py-8">
-          <p className="mx-auto max-w-md text-center text-sm text-muted-foreground">
-            Narrower centered prose without a Grid.
-          </p>
-        </Container>
-      </Section>
-
-      <Section as="div" rules>
-        <Container rails>
-          <Grid columns={12} frame={false}>
-            <GridCell
-              colSpan={2}
-              pattern="hatched"
-              className="hidden md:block"
-            />
-            <GridCell colSpan={8} className="col-span-full p-6 md:col-span-8">
-              Contact form
-            </GridCell>
-            <GridCell
-              colSpan={2}
-              pattern="hatched"
-              className="hidden md:block"
-            />
-          </Grid>
-        </Container>
-      </Section>
-    </div>
-  )
-}
-```
+`Section` and `Container` remain optional—compose them with `Grid` under an ordinary parent with no `GridSystem` wrapper. Assign each shared edge (`Section` `rules`, `Container` `rails`, flush `Grid` `frame={false}`) and coincident join mark (`GridMark`, `Container` `cornerMarks`, opt-in `GridIntersections`) to one owner so translucent strokes never double. Follow the [Section, Container, and Grid band layouts guide](/docs/guides/section-container-grid-bands) for full multi-band recipes including 7/5, 4/4/4, and inset grids.
 
 ### List semantics recipe
 

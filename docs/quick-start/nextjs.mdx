@@ -1,9 +1,9 @@
 ---
 title: Next.js App Router (RSC)
-description: Set up shadcn-extended in Next.js App Router with explicit client boundaries, shared Server Components, and deterministic SSR defaults.
+description: Set up shadcn-extended in Next.js App Router with a client overlay shell and a Server Component page.
 ---
 
-By the end of this quick start, you will have a Next.js App Router page that renders Server Component content inside a `"use client"` adaptive shell with deterministic SSR [**Breakpoint**](/docs/learn/resolution-cascade#breakpoint) defaults and zero hydration mismatch.
+By the end of this quick start, you will have a Next.js App Router page rendering Server Component content inside a `"use client"` adaptive shell with zero hydration mismatch.
 
 ## Prerequisites
 
@@ -28,26 +28,14 @@ Install [`Adaptive`](/docs/components/adaptive#adaptive), [`useAdaptiveOverlay`]
 
 <InstallTabs name="drawer-keyboard-shell" />
 
-## Keep stock `Drawer` and hooks behind `"use client"`
-
-Unmodified upstream `shadcn/ui` Base UI `src/components/ui/drawer.tsx` calls `React.createContext` without a top-level `"use client"` directive. Importing `@/components/ui/drawer` directly from a Server Component fails `next build`.
-
-1. Put compositions using [`useAdaptiveOverlay`](/docs/reference/hooks#useadaptiveoverlay), [`useAdaptiveSelection`](/docs/reference/hooks#useadaptiveselection), [`useStagedValue`](/docs/reference/hooks#usestagedvalue), or stock `Drawer` inside a `"use client"` module.
-2. Pass Server Component subtrees into that client shell as `children` or element props.
-3. Import RSC-safe modules (`@/lib/responsive-config`, `@internationalized/date`, and pure CSS layout primitives such as [`Section`](/docs/components/section#section) and [`Container`](/docs/components/container#container)) directly in Server Components.
-
-## Share one Server Component across `<Adaptive>` branches
-
-Create a Server Component element once and pass the same variable to each [`Adaptive`](/docs/components/adaptive#adaptive) branch so React reuses the element in the RSC payload. When two distinct Server Components read the same data source across branches, wrap the shared fetch in `React.cache()` so I/O runs once per request.
-
-## Configure SSR defaults
-
-Without a provider, [`Adaptive`](/docs/components/adaptive#adaptive) and [`ByInput`](/docs/components/by-input#byinput) read `ssrBreakpoint` (`"md"`) and `ssrInputCapability` (`"fine"`) from [`responsiveConfig`](/docs/reference/hooks#responsiveconfig) in `@/lib/responsive-config.ts`. To override `defaultResponsive`, `ssrBreakpoint`, or `ssrInputCapability` for a subtree (for example from request headers), wrap it in [`ResponsiveProvider`](/docs/reference/hooks#responsiveprovider). See [Configuration Reference](/docs/reference/configuration#responsive-configuration-keys) and [Global Config & ResponsiveProvider](/docs/learn/resolution-cascade#global-config--responsiveprovider).
-
 ## Complete example
 
+Split the interactive overlay shell and the Server Component page into two files. Keep overlay hooks and stock `Drawer` inside a `"use client"` module, and pass Server Component content in as `children`.
+
+### Client shell (`order-details-shell.tsx`)
+
 ```tsx
-// #fold Show client shell imports
+// #fold Show imports
 "use client"
 
 import type { ReactNode } from "react"
@@ -71,7 +59,6 @@ import {
   DrawerKeyboardShell,
   DrawerKeyboardShellBody,
 } from "@/components/ui/shadcn-extended/drawer-keyboard-shell"
-import { ResponsiveProvider } from "@/components/ui/shadcn-extended/responsive-provider"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 // #endfold
 
@@ -123,7 +110,24 @@ export function OrderDetailsShell({
     />
   )
 }
+```
 
+### Server Component page (`page.tsx`)
+
+```tsx
+// #fold Show imports and client shell binding
+import type { ReactNode } from "react"
+
+import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
+import { ResponsiveProvider } from "@/components/ui/shadcn-extended/responsive-provider"
+
+// Import `OrderDetailsShell` from "./order-details-shell" in your app.
+declare function OrderDetailsShell(props: {
+  readonly children: ReactNode
+}): ReactNode
+// #endfold
+
+// Server Component page (runs on the server)
 function ServerOrderSummary({ orderId }: { readonly orderId: string }) {
   return <p>Summary for order {orderId}</p>
 }
@@ -148,4 +152,8 @@ export default function OrderPage({ orderId }: { readonly orderId: string }) {
 }
 ```
 
-Continue to [Choosing a Surface](/docs/learn/choosing-a-surface) to decide when pure CSS is enough, or [Resolution Cascade & Input Capability](/docs/learn/resolution-cascade) for [**Breakpoint**](/docs/learn/resolution-cascade#breakpoint) and `@theme static` sync.
+## Next steps
+
+- Follow the [Next.js App Router RSC patterns guide](/docs/guides/nextjs-rsc-patterns) for `React.cache` query deduplication, shared Server Component subtrees, and three-tier **Surface** shells.
+- Read [Global Config & ResponsiveProvider](/docs/learn/resolution-cascade#global-config--responsiveprovider) for SSR [**Breakpoint**](/docs/learn/resolution-cascade#breakpoint) and [**Input Capability**](/docs/learn/resolution-cascade#input-capability) defaults.
+- Start [Choosing a Surface](/docs/learn/choosing-a-surface) to decide when plain CSS is enough.

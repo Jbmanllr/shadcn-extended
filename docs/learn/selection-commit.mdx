@@ -154,11 +154,11 @@ The standalone [`useStagedValue`](/docs/reference/hooks#usestagedvalue) hook has
 
 ### Clear
 
-**Clear** is the action that empties a picker's or filter's current selection or **Partial Selection** without closing its overlay. It is available whenever an empty selection is permitted and the current value is non-empty or incomplete.
+**Clear** is the action that empties a picker's or filter's current selection or [**Partial Selection**](#partial-selection) without closing its overlay. It is available whenever an empty selection is permitted and the current value is non-empty or incomplete.
 
 ### Reset
 
-**Reset** is the action that restores a picker's or filter's current selection to its configured default baseline—falling back to empty when no default is configured—without closing its overlay. It is available in both `"immediate"` and `"staged"` **Selection Commit** modes whenever the baseline is valid and differs from the current selection or an incomplete **Partial Selection** is present.
+**Reset** is the action that restores a picker's or filter's current selection to its configured default baseline—falling back to empty when no default is configured—without closing its overlay. It is available in both `"immediate"` and `"staged"` **Selection Commit** modes whenever the baseline is valid and differs from the current selection or an incomplete [**Partial Selection**](#partial-selection) is present.
 
 | Action    | Effect                                                    | Closes overlay? |
 | --------- | --------------------------------------------------------- | --------------- |

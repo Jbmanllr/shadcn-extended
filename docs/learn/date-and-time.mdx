@@ -21,9 +21,9 @@ Using one generic date-time type for birthdays, opening hours, and zoned meeting
 
 ## Segmented input and stock Calendar
 
-The stock `shadcn/ui` date picker pairs a button, a `Popover`, and a `Calendar` over JavaScript `Date` objects. Keep it when you only need a calendar button and already work with `Date`.
+Typing a date or clock time into a plain text input lets users enter invalid dates like `02/31` and forces full-string edits to adjust one unit. Segmented inputs let users focus and step one unit at a time, so pressing `ArrowUp` on `09:30` advances the hour to `10` without disturbing `30`. The locale determines segment order and separators, while `@internationalized/date` prevents invalid calendar dates.
 
-When users need fast keyboard entry, segmented inputs let them focus one unit at a time—for example pressing `ArrowUp` on the hour in `09:30` advances it to `10` without disturbing `30`. The locale determines segment order and separators, while `@internationalized/date` prevents invalid calendar dates.
+The stock `shadcn/ui` date picker pairs a button, a `Popover`, and a `Calendar` over JavaScript `Date` objects. Keep it when you only need a calendar button and already work with `Date`.
 
 ```tsx
 // #fold Show imports
@@ -72,7 +72,7 @@ A recurring opening hour (`09:30`) has no calendar date or UTC offset, so storin
 
 Keyboard users type exact clock times fastest, while touch users scan grids or spin wheels—forcing every picker into one input slows down one group.
 
-A **Time View** is the editing surface inside a time picker: a segmented field ([`TimePickerField`](/docs/components/time-picker#timepickerfield)), a centered scroll wheel ([`TimePickerWheel`](/docs/components/time-picker#timepickerwheel)), a grid of slots ([`TimePickerSlots`](/docs/components/time-picker#timepickerslots)), or a scrollable list ([`TimePickerList`](/docs/components/time-picker#timepickerlist)). Compose one or more **Time Views** inside the same picker root so keyboard typing and tap selection stay synchronized.
+A **Time View** is the editing view inside a time picker: a segmented field ([`TimePickerField`](/docs/components/time-picker#timepickerfield)), a centered scroll wheel ([`TimePickerWheel`](/docs/components/time-picker#timepickerwheel)), a grid of slots ([`TimePickerSlots`](/docs/components/time-picker#timepickerslots)), or a scrollable list ([`TimePickerList`](/docs/components/time-picker#timepickerlist)). Compose one or more **Time Views** inside the same picker root so keyboard typing and tap selection stay synchronized.
 
 ### Time Slot
 

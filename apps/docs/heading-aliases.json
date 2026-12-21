@@ -17,9 +17,19 @@
     "facetedfilter-selectionmodemultiple-vs-single": "facetedfilter",
     "facetedfilterinline-selectionmodemultiple-vs-single": "facetedfilterinline",
     "facetedfiltertrigger-content--loadmore": "facetedfiltertrigger",
+    "large-lists-with-tanstack-virtual": "async-search-pagination--virtualization",
     "selection-commit--footer-actions": "facetedfilterfooter",
+    "shared-option-height-with-usevirtualfacetlist": "async-search-pagination--virtualization",
     "structural-slots-hooks--facet-items-helpers": "facetedfilterheader",
-    "unified-facetedfiltercore--surface-choice": "shared-combobox-engine--surface-choice"
+    "tanstackreact-query-useinfinitequery-integration-load-more--infinite": "async-search-pagination--virtualization",
+    "unified-facetedfiltercore--surface-choice": "shared-combobox-engine--surface-choice",
+    "variable-row-heights-with-usevirtualizer": "async-search-pagination--virtualization",
+    "zero-dependency-remote-async-search--pagination-useasyncfacetitems": "async-search-pagination--virtualization"
+  },
+  "/docs/components/grid": {
+    "cove-homepage-recipe-75-444-and-282-with-collapsing-patterned-sides": "page-composition-recipes",
+    "flush-partial-frame-and-inset-bands": "page-composition-recipes",
+    "six-column-single-grid-vs-independent-frameless-bands": "page-composition-recipes"
   },
   "/docs/components/menu-list": {
     "menuradiogroup--menuradioitem": "menuradiogroup"
@@ -42,6 +52,9 @@
     "composable-parts--key-exports": "api-reference",
     "scrollprogress-provider": "scrollprogress",
     "surface--responsive-behavior": "scroll--layout-behavior"
+  },
+  "/docs/components/section": {
+    "independent-bands": "flush-and-inset-grids"
   },
   "/docs/learn/choosing-a-surface": {
     "keep-an-open-session": "surface"
@@ -82,6 +95,11 @@
     "shadcn-mcp-configuration": "configure-the-shadcn-mcp-server",
     "static-llm--markdown-endpoints": "use-static-llm-and-markdown-endpoints"
   },
+  "/docs/quick-start/nextjs": {
+    "configure-ssr-defaults": "complete-example",
+    "keep-stock-drawer-and-hooks-behind-use-client": "complete-example",
+    "share-one-server-component-across-adaptive-branches": "complete-example"
+  },
   "/docs/quick-start/vite": {
     "case-1--layout-switch": "wire-an-adaptive-overlay",
     "case-2--free-composition-on-stock-shadcnui": "wire-an-adaptive-overlay",
@@ -98,6 +116,7 @@
     "ui-import-paths": "install"
   },
   "/docs/reference/styles": {
-    "background-patterns-patterns": "patterns"
+    "background-patterns-patterns": "patterns",
+    "picker-and-facet-surface-tokens": "picker-and-facet-panel-tokens"
   }
 }
