@@ -24,7 +24,7 @@
     "audit:build": "node scripts/audit-static-build.mjs",
     "test:e2e": "node ../../scripts/with-heavy-lock.mjs --check-chromium -- node scripts/run-wrangler-e2e.mjs",
     "test:e2e:dev": "node ../../scripts/with-heavy-lock.mjs --check-chromium -- node scripts/run-dev-e2e.mjs",
-    "check:t1": "pnpm format:check && pnpm lint && pnpm deslop && pnpm typecheck && pnpm --dir ../.. registry:check && pnpm --dir ../.. vitest run --project unit tests/unit/registry/registry-docs.test.ts tests/unit/registry/date-and-time-docs.test.ts && pnpm test:unit",
+    "check:t1": "pnpm format:check && pnpm lint && pnpm deslop && pnpm typecheck && pnpm --dir ../.. registry:check && pnpm --dir ../.. vitest run --project unit tests/unit/registry/registry-docs.test.ts tests/unit/registry/date-and-time-docs.test.ts tests/unit/registry/docs-links.test.ts tests/unit/registry/docs-examples.test.ts tests/unit/registry/docs-reference-coverage.test.ts tests/unit/registry/docs-cross-links.test.ts && pnpm test:unit",
     "check:t2": "pnpm build && pnpm audit:build && pnpm test:e2e && pnpm test:e2e:dev"
   },
   "dependencies": {

@@ -8,7 +8,10 @@ import {
   Minimize2Icon,
 } from "lucide-react"
 
+import type { ReactNode } from "react"
+
 import { useCopyFeedback } from "../shared/clipboard"
+import type { CodeFoldSummary } from "../shared/code-folds"
 import type { HighlightedCodeSegment } from "../lib/shiki-highlight"
 
 const ACTION_CLASS =
@@ -110,6 +113,50 @@ export function SourceCode({
   )
 }
 
+export function CodeFoldDisclosure({
+  fold,
+  summaryClassName,
+  bodyClassName,
+  children,
+}: {
+  readonly fold: CodeFoldSummary
+  readonly summaryClassName?: string | undefined
+  readonly bodyClassName?: string | undefined
+  readonly children: ReactNode
+}) {
+  return (
+    <details
+      data-slot="code-fold"
+      data-fold-id={fold.id}
+      className="group/fold border-b border-border/60 bg-muted/25 first:border-t-0 [&:not(:first-child)]:border-t"
+    >
+      <summary
+        className={cn(
+          "flex cursor-pointer list-none items-center gap-1.5 px-4 py-2 font-mono text-xs text-foreground/80 select-none transition-colors hover:bg-muted/50 hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60 focus-visible:outline-none [&::-webkit-details-marker]:hidden",
+          summaryClassName,
+        )}
+      >
+        <ChevronRightIcon
+          aria-hidden="true"
+          className="size-3.5 shrink-0 transition-transform duration-150 group-open/fold:rotate-90 motion-reduce:transition-none"
+        />
+        <span>{fold.label}</span>
+        <span className="text-foreground/75">
+          ({fold.lineCount} {fold.lineCount === 1 ? "line" : "lines"})
+        </span>
+      </summary>
+      <div
+        className={cn(
+          "border-t border-border/40 bg-background/40",
+          bodyClassName,
+        )}
+      >
+        {children}
+      </div>
+    </details>
+  )
+}
+
 export function FoldedCodeBlock({
   filename,
   code,
@@ -150,27 +197,12 @@ export function FoldedCodeBlock({
         segments.map((segment, index) => {
           if (segment.kind === "fold") {
             return (
-              <details
+              <CodeFoldDisclosure
                 key={`fold-${segment.fold.id}`}
-                data-slot="code-fold"
-                data-fold-id={segment.fold.id}
-                className="group/fold border-b border-border/60 bg-muted/25 first:border-t-0 [&:not(:first-child)]:border-t"
+                fold={segment.fold}
               >
-                <summary className="flex cursor-pointer list-none items-center gap-1.5 px-4 py-2 font-mono text-xs text-foreground/80 select-none transition-colors hover:bg-muted/50 hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60 focus-visible:outline-none [&::-webkit-details-marker]:hidden">
-                  <ChevronRightIcon
-                    aria-hidden="true"
-                    className="size-3.5 shrink-0 transition-transform duration-150 group-open/fold:rotate-90 motion-reduce:transition-none"
-                  />
-                  <span>{segment.fold.label}</span>
-                  <span className="text-foreground/75">
-                    ({segment.fold.lineCount}{" "}
-                    {segment.fold.lineCount === 1 ? "line" : "lines"})
-                  </span>
-                </summary>
-                <div className="border-t border-border/40 bg-background/40">
-                  <SourceCode code="" highlightedHtml={segment.html} />
-                </div>
-              </details>
+                <SourceCode code="" highlightedHtml={segment.html} />
+              </CodeFoldDisclosure>
             )
           }
 

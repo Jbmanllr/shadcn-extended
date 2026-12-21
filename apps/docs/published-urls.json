@@ -916,6 +916,11 @@
       "share-one-server-component-across-adaptive-branches"
     ],
     "/docs/quick-start/vite": [
+      "1-slot-server-components-as-children",
+      "2-share-one-server-component-across-adaptive-branches",
+      "3-deduplicate-shared-queries-with-reactcache-across-distinct-branches",
+      "4-keep-unmodified-stock-drawer-behind-a-use-client-boundary",
+      "5-prefer-pure-css-mdhidden--container-for-passive-layouts",
       "case-1--layout-switch",
       "case-2--free-composition-on-stock-shadcnui",
       "case-3--polymorphic-lists--standalone-domain-bricks",
@@ -923,14 +928,18 @@
       "complete-example",
       "core-concepts",
       "customizing-tailwind-v4-breakpoints-theme-static",
+      "date-and-time-controls",
       "install",
+      "next-steps",
       "nextjs-app-router--react-server-components",
       "opt-in-background-patterns-patterns",
       "opt-in-overlay-css-adaptive-overlay-css",
       "option-1-hosted-registry-url-zero-config",
       "option-2-shadcn-extended-namespace-optional",
       "option-3-github-repository-fallback",
+      "overlays-drawer--dialog--popover--sheet",
       "prerequisites",
+      "selection-accordion--tabs",
       "ui-import-paths",
       "wire-an-adaptive-overlay"
     ],
@@ -1014,23 +1023,149 @@
     "/playgrounds/resolution-cascade": [],
     "/playgrounds/time-pickers": [],
     "/recipes": [],
-    "/recipes/archive-project": [],
-    "/recipes/browse-ancestors": [],
-    "/recipes/browse-overflow": [],
-    "/recipes/browse-site": [],
-    "/recipes/choose-date": [],
-    "/recipes/choose-time": [],
-    "/recipes/edit-note": [],
-    "/recipes/edit-profile": [],
-    "/recipes/find-city": [],
-    "/recipes/label-card": [],
-    "/recipes/move-document": [],
-    "/recipes/opening-time": [],
-    "/recipes/organize-table": [],
-    "/recipes/pick-date": [],
-    "/recipes/plan-stay": [],
-    "/recipes/schedule-meeting": [],
-    "/recipes/schedule-window": [],
-    "/recipes/set-priority": []
+    "/recipes/archive-project": [
+      "code",
+      "install",
+      "preview",
+      "related",
+      "walkthrough",
+      "what-it-assumes"
+    ],
+    "/recipes/browse-ancestors": [
+      "code",
+      "install",
+      "preview",
+      "related",
+      "walkthrough",
+      "what-it-assumes"
+    ],
+    "/recipes/browse-overflow": [
+      "code",
+      "install",
+      "preview",
+      "related",
+      "walkthrough",
+      "what-it-assumes"
+    ],
+    "/recipes/browse-site": [
+      "code",
+      "install",
+      "preview",
+      "related",
+      "walkthrough",
+      "what-it-assumes"
+    ],
+    "/recipes/choose-date": [
+      "code",
+      "install",
+      "preview",
+      "related",
+      "walkthrough",
+      "what-it-assumes"
+    ],
+    "/recipes/choose-time": [
+      "code",
+      "install",
+      "preview",
+      "related",
+      "walkthrough",
+      "what-it-assumes"
+    ],
+    "/recipes/edit-note": [
+      "code",
+      "install",
+      "preview",
+      "related",
+      "walkthrough",
+      "what-it-assumes"
+    ],
+    "/recipes/edit-profile": [
+      "code",
+      "install",
+      "preview",
+      "related",
+      "walkthrough",
+      "what-it-assumes"
+    ],
+    "/recipes/find-city": [
+      "code",
+      "install",
+      "preview",
+      "related",
+      "walkthrough",
+      "what-it-assumes"
+    ],
+    "/recipes/label-card": [
+      "code",
+      "install",
+      "preview",
+      "related",
+      "walkthrough",
+      "what-it-assumes"
+    ],
+    "/recipes/move-document": [
+      "code",
+      "install",
+      "preview",
+      "related",
+      "walkthrough",
+      "what-it-assumes"
+    ],
+    "/recipes/opening-time": [
+      "code",
+      "install",
+      "preview",
+      "related",
+      "walkthrough",
+      "what-it-assumes"
+    ],
+    "/recipes/organize-table": [
+      "code",
+      "install",
+      "preview",
+      "related",
+      "walkthrough",
+      "what-it-assumes"
+    ],
+    "/recipes/pick-date": [
+      "code",
+      "install",
+      "preview",
+      "related",
+      "walkthrough",
+      "what-it-assumes"
+    ],
+    "/recipes/plan-stay": [
+      "code",
+      "install",
+      "preview",
+      "related",
+      "walkthrough",
+      "what-it-assumes"
+    ],
+    "/recipes/schedule-meeting": [
+      "code",
+      "install",
+      "preview",
+      "related",
+      "walkthrough",
+      "what-it-assumes"
+    ],
+    "/recipes/schedule-window": [
+      "code",
+      "install",
+      "preview",
+      "related",
+      "walkthrough",
+      "what-it-assumes"
+    ],
+    "/recipes/set-priority": [
+      "code",
+      "install",
+      "preview",
+      "related",
+      "walkthrough",
+      "what-it-assumes"
+    ]
   }
 }

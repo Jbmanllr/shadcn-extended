@@ -28,6 +28,10 @@ export type HeadingAliasesRegistry = Readonly<
   Record<string, RouteHeadingAliases>
 >
 
+export interface ValidateHeadingAliasesOptions {
+  readonly checkCollisions?: boolean | undefined
+}
+
 export interface ValidateHeadingAliasesResult {
   readonly ok: boolean
   readonly errors: readonly string[]
@@ -158,7 +162,9 @@ export function readHeadingAliases(
 export function validateHeadingAliases(
   aliases: HeadingAliasesRegistry,
   authoredAnchorsByRoute: Readonly<Record<string, readonly string[]>>,
+  options: ValidateHeadingAliasesOptions = {},
 ): ValidateHeadingAliasesResult {
+  const checkCollisions = options.checkCollisions ?? true
   const errors: string[] = []
 
   for (const [rawRoute, routeAliases] of Object.entries(aliases)) {
@@ -181,7 +187,7 @@ export function validateHeadingAliases(
         continue
       }
 
-      if (authoredAnchors.has(aliasId)) {
+      if (checkCollisions && authoredAnchors.has(aliasId)) {
         errors.push(
           `Heading alias "${route}#${aliasId}" collides with an existing authored heading ID`,
         )

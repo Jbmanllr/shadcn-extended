@@ -197,7 +197,6 @@ function buildRegistryExportContext(
   const {
     rootDir,
     sourceOverrides,
-    mdxOverrides,
     manifestOverrides,
     plumbingAllowlist = PLUMBING_EXPORT_ALLOWLIST,
     createProgram = ts.createProgram,
@@ -210,18 +209,8 @@ function buildRegistryExportContext(
   })
   const catalog = buildRegistryCatalog(items)
 
-  const hooksDocPath = resolveDocPath(
-    rootDir,
-    "docs/reference/hooks.mdx",
-    "docs/guides/hooks.mdx",
-    mdxOverrides,
-  )
-  const stylesDocPath = resolveDocPath(
-    rootDir,
-    "docs/reference/styles.mdx",
-    "docs/guides/styling.mdx",
-    mdxOverrides,
-  )
+  const hooksDocPath = "docs/reference/hooks.mdx"
+  const stylesDocPath = "docs/reference/styles.mdx"
 
   const publicEntries: PublicEntryDescriptor[] = []
   const hookEntryPathBySlug = new Map<string, string>()
@@ -292,7 +281,7 @@ function buildRegistryExportContext(
     const extracted = extractModuleExports(
       program,
       checker,
-      path.normalize(path.join(rootDir, relPath)),
+      toPosixPath(path.normalize(path.join(rootDir, relPath))),
     )
     if (extracted !== null) {
       moduleExportsCache.set(relPath, extracted)
@@ -591,16 +580,17 @@ function collectRegistryImportersForSymbol(options: {
     exportName,
     targetResolved,
   } = options
-  const registryRoot = path.join(rootDir, "registry") + path.sep
-  const examplesRoot =
-    path.join(rootDir, "registry", "shadcn", "examples") + path.sep
+  const registryRoot = `${toPosixPath(path.normalize(path.join(rootDir, "registry")))}/`
+  const examplesRoot = `${toPosixPath(path.normalize(path.join(rootDir, "registry", "shadcn", "examples")))}/`
+  const normalizedDeclaringPath = toPosixPath(path.normalize(declaringAbsPath))
   const importers = new Set<string>()
 
   for (const sf of program.getSourceFiles()) {
+    const sfFileName = toPosixPath(path.normalize(sf.fileName))
     if (
-      !sf.fileName.startsWith(registryRoot) ||
-      sf.fileName.startsWith(examplesRoot) ||
-      sf.fileName === declaringAbsPath
+      !sfFileName.startsWith(registryRoot) ||
+      sfFileName.startsWith(examplesRoot) ||
+      sfFileName === normalizedDeclaringPath
     ) {
       continue
     }
@@ -676,23 +666,30 @@ function createSingleRegistryProgram(
     skipLibCheck: true,
   }
 
+  const toProgramKey = (filePath: string): string =>
+    toPosixPath(path.normalize(filePath))
+
   const normalizedOverrides = new Map<string, string>()
   if (sourceOverrides) {
     for (const [relOrAbs, content] of sourceOverrides) {
       const abs = path.isAbsolute(relOrAbs)
-        ? path.normalize(relOrAbs)
-        : path.normalize(path.join(rootDir, relOrAbs))
+        ? toProgramKey(relOrAbs)
+        : toProgramKey(path.join(rootDir, relOrAbs))
       normalizedOverrides.set(abs, content)
     }
   }
 
   const registryDir = path.join(rootDir, "registry")
-  const examplesPrefix = path.join(registryDir, "shadcn", "examples") + path.sep
+  const examplesPrefix = `${toProgramKey(path.join(registryDir, "shadcn", "examples"))}/`
   const rootFiles = new Set<string>()
 
   for (const filePath of walkFiles(registryDir)) {
-    if (/\.(ts|tsx)$/.test(filePath) && !filePath.startsWith(examplesPrefix)) {
-      rootFiles.add(path.normalize(filePath))
+    const posixPath = toProgramKey(filePath)
+    if (
+      /\.(ts|tsx)$/.test(posixPath) &&
+      !posixPath.startsWith(examplesPrefix)
+    ) {
+      rootFiles.add(posixPath)
     }
   }
   for (const abs of normalizedOverrides.keys()) {
@@ -705,15 +702,15 @@ function createSingleRegistryProgram(
   const host: ts.CompilerHost = {
     ...baseHost,
     fileExists: (fileName) => {
-      const norm = path.normalize(fileName)
+      const norm = toProgramKey(fileName)
       return normalizedOverrides.has(norm) || baseHost.fileExists(fileName)
     },
     readFile: (fileName) => {
-      const norm = path.normalize(fileName)
+      const norm = toProgramKey(fileName)
       return normalizedOverrides.get(norm) ?? baseHost.readFile(fileName)
     },
     getSourceFile: (fileName, languageVersion, onError, shouldCreate) => {
-      const norm = path.normalize(fileName)
+      const norm = toProgramKey(fileName)
       const override = normalizedOverrides.get(norm)
       if (override !== undefined) {
         return ts.createSourceFile(fileName, override, languageVersion, true)
@@ -732,21 +729,6 @@ function createSingleRegistryProgram(
     compilerOptions,
     host,
   )
-}
-
-function resolveDocPath(
-  rootDir: string,
-  primaryRel: string,
-  fallbackRel: string,
-  mdxOverrides?: ReadonlyMap<string, string>,
-): string {
-  if (
-    mdxOverrides?.has(primaryRel) ||
-    fs.existsSync(path.join(rootDir, primaryRel))
-  ) {
-    return primaryRel
-  }
-  return fallbackRel
 }
 
 function loadDocContent(
@@ -1059,7 +1041,9 @@ export function validateReferenceCoverage(
       })
       continue
     }
-    const declaringAbsPath = path.normalize(path.join(rootDir, sourceRelPath))
+    const declaringAbsPath = toPosixPath(
+      path.normalize(path.join(rootDir, sourceRelPath)),
+    )
     for (const exportName of allowedExports) {
       const valueExport = modExports.valueExportMap.get(exportName)
       if (!valueExport) {

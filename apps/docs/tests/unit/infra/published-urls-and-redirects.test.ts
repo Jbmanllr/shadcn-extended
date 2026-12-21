@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process"
 import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
@@ -7,6 +8,7 @@ import { describe, expect, it } from "vitest"
 
 import { deriveDefaultExpectedInventory } from "../../../scripts/lib/expected-routes.mjs"
 import {
+  checkPublishedUrlsGitBaseContinuity,
   diffPublishedUrls,
   extractAuthoredAnchorsByRoute,
   extractMdxHeadingAnchors,
@@ -14,6 +16,11 @@ import {
   readPublishedUrlsManifest,
   serializePublishedUrlsManifest,
 } from "../../../src/build/published-urls"
+import {
+  RECIPE_SECTIONS,
+  recipeHref,
+  recipes,
+} from "../../../src/lib/catalog/recipes"
 import {
   parseRedirectsFile,
   validateRedirects,
@@ -176,6 +183,31 @@ describe("Cloudflare _redirects parser & validator", () => {
     const content = fs.readFileSync(redirectsPath, "utf8")
     const parsed = parseRedirectsFile(content)
     expect(parsed.errors).toEqual([])
+  })
+
+  it("rejects protocol-relative //host open-redirect sources and destinations for both static and dynamic rules", () => {
+    const content = [
+      "/old/* //evil.example/:splat 301",
+      "/old //docs/learn/styling 301",
+      "//evil.example/old /docs 301",
+      "//old/* /docs/:splat 301",
+    ].join("\n")
+
+    const parsed = parseRedirectsFile(content)
+    expect(parsed.rules).toEqual([])
+    expect(parsed.errors).toEqual([
+      expect.stringMatching(/line 1.*protocol-relative/i),
+      expect.stringMatching(/line 2.*protocol-relative/i),
+      expect.stringMatching(/line 3.*protocol-relative/i),
+      expect.stringMatching(/line 4.*protocol-relative/i),
+    ])
+
+    const validation = validateRedirects(content, [
+      "/docs",
+      "/docs/learn/styling",
+    ])
+    expect(validation.ok).toBe(false)
+    expect(validation.errors).toHaveLength(4)
   })
 })
 
@@ -554,6 +586,28 @@ describe("Published URL & heading-anchor manifest & diffPublishedUrls", () => {
     ])
   })
 
+  it("extracts headings nested inside tight <Aside title=...> containers matching Fumadocs MDX compilation", () => {
+    const mdx = [
+      "---",
+      "title: Aside Headings",
+      "---",
+      "",
+      "## Top Section",
+      "",
+      '<Aside title="Deep dive">',
+      "### Nested Inside Tight Aside",
+      "",
+      "Body text inside aside.",
+      "</Aside>",
+      "",
+    ].join("\n")
+
+    expect(extractMdxHeadingAnchors(mdx)).toEqual([
+      "nested-inside-tight-aside",
+      "top-section",
+    ])
+  })
+
   it("supports Wave 3 docs/{quick-start,learn,reference} MDX sections deterministically", () => {
     const tempRoot = makeTempDir("published-urls-wave3-")
     const write = (rel: string, content: string) => {
@@ -655,14 +709,48 @@ describe("Published URL & heading-anchor manifest & diffPublishedUrls", () => {
     expect(loopRedirect.ok).toBe(false)
     expect(loopRedirect.errors.some((e) => /loop/i.test(e))).toBe(true)
 
-    const valid301 = diffPublishedUrls({
+    const missingRedirectAnchors = diffPublishedUrls({
       committed,
       current,
       redirects: "/docs/guides/old /docs/learn/new 301\n",
       headingAliases: {},
     })
+    expect(missingRedirectAnchors.ok).toBe(false)
+    expect(missingRedirectAnchors.errors).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(
+          /\/docs\/guides\/old.*\/docs\/learn\/new.*#section-a/,
+        ),
+        expect.stringMatching(
+          /\/docs\/guides\/old.*\/docs\/learn\/new.*#section-b/,
+        ),
+      ]),
+    )
+
+    const targetAliases = {
+      "/docs/learn/new": {
+        "section-a": "overview",
+        "section-b": null,
+      },
+    }
+
+    const valid301 = diffPublishedUrls({
+      committed,
+      current,
+      redirects: "/docs/guides/old /docs/learn/new 301\n",
+      headingAliases: targetAliases,
+    })
     expect(valid301.errors).toEqual([])
     expect(valid301.ok).toBe(true)
+
+    const validExplicitFragment301 = diffPublishedUrls({
+      committed,
+      current,
+      redirects: "/docs/guides/old /docs/learn/new#overview 301\n",
+      headingAliases: {},
+    })
+    expect(validExplicitFragment301.errors).toEqual([])
+    expect(validExplicitFragment301.ok).toBe(true)
 
     const validChain308 = diffPublishedUrls({
       committed,
@@ -671,7 +759,7 @@ describe("Published URL & heading-anchor manifest & diffPublishedUrls", () => {
         "/docs/guides/old /docs/guides/interim 301",
         "/docs/guides/interim /docs/learn/new 308",
       ].join("\n"),
-      headingAliases: {},
+      headingAliases: targetAliases,
     })
     expect(validChain308.errors).toEqual([])
     expect(validChain308.ok).toBe(true)
@@ -769,11 +857,23 @@ describe("Published URL & heading-anchor manifest & diffPublishedUrls", () => {
     const current = generatePublishedUrlsManifest({
       rootDir: REPO_ROOT,
       headingAliases,
+      authoredAnchorsByRoute,
     })
     const expectedInventory = deriveDefaultExpectedInventory(REPO_ROOT)
     expect(Object.keys(current.routes)).toEqual(
       expectedInventory.expectedRoutes,
     )
+
+    const expectedRecipeAnchors = RECIPE_SECTIONS.map(
+      (section) => section.id,
+    ).sort((a, b) => a.localeCompare(b, "en"))
+    let recipeAnchorCount = 0
+    for (const recipe of recipes) {
+      const route = recipeHref(recipe)
+      expect(current.routes[route], route).toEqual(expectedRecipeAnchors)
+      recipeAnchorCount += current.routes[route]?.length ?? 0
+    }
+    expect(recipeAnchorCount).toBe(recipes.length * RECIPE_SECTIONS.length)
 
     const committedPath = path.join(DOCS_APP_DIR, "published-urls.json")
     const committed = readPublishedUrlsManifest(committedPath)
@@ -791,8 +891,172 @@ describe("Published URL & heading-anchor manifest & diffPublishedUrls", () => {
     expect(diff.errors).toEqual([])
     expect(diff.ok).toBe(true)
 
+    // Verify continuity against git merge-base when base predates or includes published-urls.json.
+    const baseContinuity = checkPublishedUrlsGitBaseContinuity({
+      repoRoot: REPO_ROOT,
+      current,
+      redirects: redirectsContent,
+      headingAliases,
+    })
+    expect(baseContinuity.errors).toEqual([])
+    expect(baseContinuity.ok).toBe(true)
+
     // Ensure the committed file matches deterministic serialized output byte-for-byte.
     const rawCommitted = fs.readFileSync(committedPath, "utf8")
     expect(rawCommitted).toBe(serializePublishedUrlsManifest(current))
+  })
+
+  it("enforces git base-ref continuity when a branch deletes a route or anchor and regenerates published-urls.json", () => {
+    const tmpRepo = makeTempDir("published-urls-git-base-")
+    const cleanEnv: NodeJS.ProcessEnv = { ...process.env }
+    for (const key of [
+      "GIT_DIR",
+      "GIT_WORK_TREE",
+      "GIT_COMMON_DIR",
+      "GIT_INDEX_FILE",
+      "GIT_OBJECT_DIRECTORY",
+      "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+      "GIT_PREFIX",
+    ]) {
+      delete cleanEnv[key]
+    }
+    const git = (...args: string[]) =>
+      execFileSync("git", args, {
+        cwd: tmpRepo,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+        env: cleanEnv,
+      })
+
+    git("init", "-b", "main")
+    git("config", "user.name", "Test Author")
+    git("config", "user.email", "test@example.com")
+
+    // Before published-urls.json exists on base, base-ref continuity skips cleanly.
+    fs.writeFileSync(path.join(tmpRepo, "README.md"), "# Base\n", "utf8")
+    git("add", "README.md")
+    git("commit", "-m", "initial commit without manifest")
+
+    const beforeManifest = checkPublishedUrlsGitBaseContinuity({
+      repoRoot: tmpRepo,
+      baseRef: "main",
+      current: { routes: { "/docs": ["intro"] } },
+      redirects: "",
+      headingAliases: {},
+    })
+    expect(beforeManifest).toEqual({
+      status: "skipped",
+      reason: "missing-on-base",
+      ok: true,
+      errors: [],
+    })
+
+    // Commit a baseline published-urls.json on main.
+    const manifestDir = path.join(tmpRepo, "apps", "docs")
+    fs.mkdirSync(manifestDir, { recursive: true })
+    const baseManifest = {
+      routes: {
+        "/docs": ["intro", "architecture"],
+        "/docs/guides/legacy": ["legacy-setup"],
+      },
+    }
+    fs.writeFileSync(
+      path.join(manifestDir, "published-urls.json"),
+      serializePublishedUrlsManifest(baseManifest),
+      "utf8",
+    )
+    git("add", "apps/docs/published-urls.json")
+    git("commit", "-m", "add published-urls baseline")
+
+    git("checkout", "-b", "feat/docs-update")
+
+    // 1. Adding a brand-new route while preserving all base routes & anchors passes.
+    const additivePass = checkPublishedUrlsGitBaseContinuity({
+      repoRoot: tmpRepo,
+      baseRef: "main",
+      current: {
+        routes: {
+          ...baseManifest.routes,
+          "/docs/learn/new-chapter": ["overview"],
+        },
+      },
+      redirects: "",
+      headingAliases: {},
+    })
+    expect(additivePass.status).toBe("checked")
+    expect(additivePass.ok).toBe(true)
+    expect(additivePass.errors).toEqual([])
+
+    // 2. Deleting a published route and regenerating published-urls.json without a redirect fails.
+    const deletedRouteFail = checkPublishedUrlsGitBaseContinuity({
+      repoRoot: tmpRepo,
+      baseRef: "main",
+      current: {
+        routes: {
+          "/docs": ["intro", "architecture"],
+        },
+      },
+      redirects: "",
+      headingAliases: {},
+    })
+    expect(deletedRouteFail.status).toBe("checked")
+    expect(deletedRouteFail.ok).toBe(false)
+    expect(
+      deletedRouteFail.errors.some((e) => e.includes("/docs/guides/legacy")),
+    ).toBe(true)
+
+    // 3. Deleting a heading anchor on a live route and regenerating published-urls.json without an alias fails.
+    const deletedAnchorFail = checkPublishedUrlsGitBaseContinuity({
+      repoRoot: tmpRepo,
+      baseRef: "main",
+      current: {
+        routes: {
+          "/docs": ["intro"],
+          "/docs/guides/legacy": ["legacy-setup"],
+        },
+      },
+      redirects: "",
+      headingAliases: {},
+    })
+    expect(deletedAnchorFail.status).toBe("checked")
+    expect(deletedAnchorFail.ok).toBe(false)
+    expect(
+      deletedAnchorFail.errors.some((e) => e.includes("/docs#architecture")),
+    ).toBe(true)
+
+    // 4. Redirecting a deleted route without preserving its old heading anchor fails; adding the alias passes.
+    const unaliasedRedirectFail = checkPublishedUrlsGitBaseContinuity({
+      repoRoot: tmpRepo,
+      baseRef: "main",
+      current: {
+        routes: {
+          "/docs": ["intro", "architecture"],
+        },
+      },
+      redirects: "/docs/guides/legacy /docs 301\n",
+      headingAliases: {},
+    })
+    expect(unaliasedRedirectFail.status).toBe("checked")
+    expect(unaliasedRedirectFail.ok).toBe(false)
+    expect(
+      unaliasedRedirectFail.errors.some((e) => e.includes("#legacy-setup")),
+    ).toBe(true)
+
+    const aliasedRedirectPass = checkPublishedUrlsGitBaseContinuity({
+      repoRoot: tmpRepo,
+      baseRef: "main",
+      current: {
+        routes: {
+          "/docs": ["intro", "architecture", "legacy-setup"],
+        },
+      },
+      redirects: "/docs/guides/legacy /docs 301\n",
+      headingAliases: {
+        "/docs": { "legacy-setup": "intro" },
+      },
+    })
+    expect(aliasedRedirectPass.status).toBe("checked")
+    expect(aliasedRedirectPass.ok).toBe(true)
+    expect(aliasedRedirectPass.errors).toEqual([])
   })
 })

@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url"
 import { createGetUrl, getSlugs } from "fumadocs-core/source"
 
 import { mdxRelativePaths } from "./mdx-files.ts"
+import { PUBLISHED_DOCS_SECTIONS } from "./published-urls.ts"
 import { CATALOG_COMPONENTS } from "../.generated/catalog.ts"
 import { isPublicSitemapRoute } from "../lib/seo/sitemap-robots.ts"
 import { recipes, recipeHref } from "../lib/catalog/recipes.ts"
@@ -28,13 +29,7 @@ function getDocsPrerenderPaths(
     urls.add(`/docs/components/${component.name}`)
   }
 
-  for (const section of [
-    "quick-start",
-    "learn",
-    "guides",
-    "reference",
-    "components",
-  ] as const) {
+  for (const section of PUBLISHED_DOCS_SECTIONS) {
     const sectionDir = path.join(docsRootDir, section)
     for (const relPath of mdxRelativePaths(sectionDir)) {
       urls.add(getUrl(getSlugs(`${section}/${relPath}`)))

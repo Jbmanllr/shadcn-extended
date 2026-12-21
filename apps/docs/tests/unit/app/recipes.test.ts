@@ -96,6 +96,24 @@ describe("public recipe exports", () => {
       "TechArticle",
       "BreadcrumbList",
     ])
+    const breadcrumbSchema = detailDescriptors.find(
+      (
+        entry,
+      ): entry is {
+        readonly "script:ld+json": {
+          readonly "@type": string
+          readonly itemListElement: readonly { readonly name: string }[]
+        }
+      } =>
+        "script:ld+json" in entry &&
+        typeof entry["script:ld+json"] === "object" &&
+        entry["script:ld+json"] !== null &&
+        (entry["script:ld+json"] as { readonly "@type"?: unknown })["@type"] ===
+          "BreadcrumbList",
+    )?.["script:ld+json"]
+    expect(
+      breadcrumbSchema?.itemListElement.map((entry) => entry.name),
+    ).toEqual(["Home", "Docs", "Guides", "Recipes", profileRecipe.title])
 
     const notFoundDescriptors = recipeDetailMeta({
       loaderData: undefined,
@@ -143,6 +161,9 @@ it("publishes copyable profile TSX and only installable dependencies in both add
             : `@shadcn-extended/${name}`,
         ),
       ]),
+    )
+    expect(md).toContain(
+      `# ${profileRecipe.title}\n\n${profileRecipe.guideTitle}`,
     )
     expect(md).toContain(source)
     expect(md).toContain(
@@ -392,6 +413,12 @@ describe("upgraded Guide-shaped recipes inside DocsLayout", () => {
     expect(html).toContain('id="nd-page"')
     expect(html).toContain('id="nd-sidebar"')
     expect(html).toContain('id="nd-toc"')
+    expect(html).toMatch(new RegExp(`<h1[^>]*>${loaderData.recipe.title}</h1>`))
+    expect(html).toContain(loaderData.recipe.guideTitle)
+    expect(html).toContain(loaderData.recipe.guideSubtitle)
+    expect(html).toContain('href="/docs"')
+    expect(html).toContain('href="/docs/guides"')
+    expect(html).toContain('href="/recipes"')
     expect(html).toContain('data-slot="navbar"')
     expect(html).toContain('data-slot="ai-handoff-control"')
     expect(html).toContain('data-slot="component-preview"')

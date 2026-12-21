@@ -66,12 +66,7 @@ function unwrapDefaultExport(mod: unknown): unknown {
   return mod
 }
 
-interface LoadedMdxProcessors {
-  readonly mdx: RemarkProcessor
-  readonly markdown: RemarkProcessor
-}
-
-function createFumadocsHeadingProcessors(): LoadedMdxProcessors {
+function createFumadocsHeadingProcessor(): RemarkProcessor {
   const docsRequire = createRequire(
     path.join(ROOT_DIR, "apps", "docs", "package.json"),
   )
@@ -103,13 +98,10 @@ function createFumadocsHeadingProcessors(): LoadedMdxProcessors {
   const mdxRequire = createRequire(mdxEntry)
   const remarkMdx = unwrapDefaultExport(mdxRequire("remark-mdx"))
 
-  return {
-    mdx: remarkFactory().use(remarkMdx).use(remarkGfm).use(remarkHeading),
-    markdown: remarkFactory().use(remarkGfm).use(remarkHeading),
-  }
+  return remarkFactory().use(remarkMdx).use(remarkGfm).use(remarkHeading)
 }
 
-const PROCESSORS = createFumadocsHeadingProcessors()
+const MDX_PROCESSOR = createFumadocsHeadingProcessor()
 
 const FRONTMATTER_RE = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/
 const EXTERNAL_OR_PROTOCOL_RE = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i
@@ -146,20 +138,6 @@ export function readJsxStringAttr(
   return null
 }
 
-function parseBodyTree(body: string): {
-  readonly tree: AstNode
-  readonly processor: RemarkProcessor
-} {
-  try {
-    return { tree: PROCESSORS.mdx.parse(body), processor: PROCESSORS.mdx }
-  } catch {
-    return {
-      tree: PROCESSORS.markdown.parse(body),
-      processor: PROCESSORS.markdown,
-    }
-  }
-}
-
 export interface ParsedMdxDocument {
   readonly tree: AstNode
   readonly lineOffset: number
@@ -173,9 +151,9 @@ export function parseMdxDocumentWithHeadings(
   const lineOffset = fmMatch ? fmMatch[0].split(/\r?\n/).length - 1 : 0
   const body = fmMatch ? content.slice(fmMatch[0].length) : content
 
-  const { tree, processor } = parseBodyTree(body)
+  const tree = MDX_PROCESSOR.parse(body)
   const vfile: HeadingVFile = { data: {} }
-  processor.runSync(tree, vfile)
+  MDX_PROCESSOR.runSync(tree, vfile)
 
   const headingSlugs = new Set<string>()
   for (const entry of vfile.data.toc ?? []) {

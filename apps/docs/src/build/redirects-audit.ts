@@ -108,6 +108,12 @@ function parseDestination(rawTo: string):
       reason: `destination "${rawTo}" must be a relative path starting with "/" or an "https://" URL`,
     }
   }
+  if (rawTo.startsWith("//")) {
+    return {
+      ok: false,
+      reason: `destination "${rawTo}" must not be a protocol-relative URL starting with "//"`,
+    }
+  }
 
   const hashIndex = rawTo.indexOf("#")
   const beforeHash = hashIndex >= 0 ? rawTo.slice(0, hashIndex) : rawTo
@@ -186,6 +192,12 @@ export function parseRedirectsFile(content: string): ParsedRedirectsResult {
     if (!rawFrom.startsWith("/")) {
       errors.push(
         `_redirects line ${lineNumber}: source "${rawFrom}" must be a relative path starting with "/"`,
+      )
+      continue
+    }
+    if (rawFrom.startsWith("//")) {
+      errors.push(
+        `_redirects line ${lineNumber}: source "${rawFrom}" must not be a protocol-relative path starting with "//"`,
       )
       continue
     }

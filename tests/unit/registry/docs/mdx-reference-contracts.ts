@@ -6,6 +6,7 @@ import { flattenManifestCss } from "../../../../scripts/lib/css-syntax.mjs"
 import { validateManifestCssMirrorSync } from "../../../../scripts/lib/invariants/manifest-css-governance.mjs"
 import {
   getStaticPropertyName,
+  toPosixPath,
   unwrapTypeExpressions,
   walkFiles,
   type RegistryCatalog,
@@ -726,9 +727,9 @@ function buildCodeCorpusForReverseCheck(
   items: readonly RegistryItemLike[],
 ): string {
   const parts: string[] = []
-  const registryPrefix = path.join(rootDir, "registry") + path.sep
+  const registryPrefix = `${toPosixPath(path.normalize(path.join(rootDir, "registry")))}/`
   for (const sf of program.getSourceFiles()) {
-    if (sf.fileName.startsWith(registryPrefix)) {
+    if (toPosixPath(path.normalize(sf.fileName)).startsWith(registryPrefix)) {
       parts.push(sf.getFullText())
     }
   }
@@ -777,6 +778,9 @@ export function validateNonExportContracts(options: {
 
   // 1. Validate BOTH registry:style manifests against stylesDocPath
   const stylesDoc = parsedDocs.get(stylesDocPath)
+  const stylesProse = stylesDoc
+    ? stripFencedBlocksForInlineScan(stylesDoc.content)
+    : ""
   const styleManifestsChecked: string[] = []
   for (const styleEntry of catalog.byKind["style"]) {
     styleManifestsChecked.push(styleEntry.name)
@@ -848,8 +852,8 @@ export function validateNonExportContracts(options: {
     )) {
       const strippedClass = utilityClass.slice(1)
       if (
-        !stylesDoc.content.includes(utilityClass) &&
-        !stylesDoc.content.includes(`\`${strippedClass}\``)
+        !stylesProse.includes(utilityClass) &&
+        !stylesProse.includes(`\`${strippedClass}\``)
       ) {
         diagnostics.push({
           kind: "style-css-drift",
@@ -911,7 +915,7 @@ export function validateNonExportContracts(options: {
         continue
       }
       const sf = program.getSourceFile(
-        path.normalize(path.join(rootDir, file.sourcePath)),
+        toPosixPath(path.normalize(path.join(rootDir, file.sourcePath))),
       )
       if (!sf) {
         continue

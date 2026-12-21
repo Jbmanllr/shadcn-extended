@@ -696,7 +696,7 @@ export function Example() {
 }
 \`\`\`
 
-Inline code like \`<Callout />\` and \`# Heading\` and links like <https://base-ui.com> are allowed.
+Inline code like \`<Callout />\` and \`# Heading\` and links like [Base UI](https://base-ui.com) are allowed.
 
 ## API Reference
 

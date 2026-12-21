@@ -617,4 +617,51 @@ describe("audit-static-build hardening invariants (F11-F17, F23, neon:F7)", () =
       afterStyleRes.errors.some((e) => /anti-FOUC|before.*stylesheet/i.test(e)),
     ).toBe(true)
   })
+
+  it("verifies _redirects fragment targets against built HTML element IDs and rejects missing anchors", () => {
+    const clientDir = createValidStaticClientFixture()
+    fs.writeFileSync(
+      path.join(
+        clientDir,
+        "docs",
+        "components",
+        "adaptive-dialog",
+        "index.html",
+      ),
+      buildHtmlDocument({
+        title: "Adaptive Dialog",
+        robots: "index, follow",
+        canonical:
+          "https://shadcn-extended.dev/docs/components/adaptive-dialog",
+        markdownAlternate:
+          "https://shadcn-extended.dev/docs/components/adaptive-dialog.md",
+        ogImage:
+          "https://shadcn-extended.dev/og/docs/components/adaptive-dialog.png",
+        jsonLdTypes: ["TechArticle", "BreadcrumbList"],
+        bodyHtml: '<h2 id="live-section">Live section</h2>',
+      }),
+    )
+
+    fs.writeFileSync(
+      path.join(clientDir, "_redirects"),
+      "/docs/guides/old-section /docs/components/adaptive-dialog#missing-anchor 301\n",
+    )
+    const missingAnchorRes = auditStaticBuild({ clientDir, env: PROD_ENV })
+    expect(missingAnchorRes.ok).toBe(false)
+    expect(
+      missingAnchorRes.errors.some(
+        (e) =>
+          e.includes("/docs/components/adaptive-dialog#missing-anchor") &&
+          /missing anchor/i.test(e),
+      ),
+    ).toBe(true)
+
+    fs.writeFileSync(
+      path.join(clientDir, "_redirects"),
+      "/docs/guides/old-section /docs/components/adaptive-dialog#live-section 301\n",
+    )
+    const validAnchorRes = auditStaticBuild({ clientDir, env: PROD_ENV })
+    expect(validAnchorRes.errors).toEqual([])
+    expect(validAnchorRes.ok).toBe(true)
+  })
 })
