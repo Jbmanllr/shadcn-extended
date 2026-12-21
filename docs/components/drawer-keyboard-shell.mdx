@@ -207,6 +207,8 @@ export function RightDrawer() {
 
 ### `DrawerKeyboardShell`
 
+Concept: [Safe area and virtual keyboard](/docs/learn/overlay-sessions#safe-area-and-virtual-keyboard).
+
 ```ts
 // #fold Type check
 import type { JSX } from "react"
@@ -230,7 +232,7 @@ export const signature: (props: DrawerKeyboardShellProps) => JSX.Element =
 
 ### `DrawerKeyboardShellBody`
 
-Optional dedicated scrollable body slot (`data-responsive-overlay-body=""`) keeping `<DrawerHeader>` and `<DrawerFooter>` pinned with focus-ring-safe `px-4 py-4` clearance.
+Optional dedicated scrollable body slot (`data-responsive-overlay-body=""`) keeping `<DrawerHeader>` and `<DrawerFooter>` pinned with focus-ring-safe `px-4 py-4` clearance. Concept: [Safe area and virtual keyboard](/docs/learn/overlay-sessions#safe-area-and-virtual-keyboard).
 
 ```ts
 // #fold Type check

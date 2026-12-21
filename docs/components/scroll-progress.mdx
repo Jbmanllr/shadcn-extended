@@ -240,7 +240,7 @@ Pass a `RefObject<HTMLElement | null>` (or `HTMLElement`) to `container` to trac
 
 ### `ScrollProgress`
 
-Optional context provider accepting `container`, `range`, `enabled`, and `onProgress` to share one rAF-batched `subscribeScrollProgress` subscription across any number of child indicators.
+Optional context provider accepting `container`, `range`, `enabled`, and `onProgress` to share one rAF-batched `subscribeScrollProgress` subscription across any number of child indicators. Concept: [Scroll Landmark](/docs/learn/bars-and-scroll#scroll-landmark).
 
 ```ts
 // #fold Type check
@@ -265,7 +265,7 @@ export const signature: (props: ScrollProgressProps) => JSX.Element =
 
 ### `ScrollProgressBar`
 
-Linear GPU-composited reading bar (`scale-x-0` on `top`/`bottom`, `scale-y-0` on `left`/`right`); defaults `position` to `"sticky"` on horizontal edges and `"fixed"` on vertical edges.
+Linear GPU-composited reading bar (`scale-x-0` on `top`/`bottom`, `scale-y-0` on `left`/`right`); defaults `position` to `"sticky"` on horizontal edges and `"fixed"` on vertical edges. Concept: [Scroll Landmark](/docs/learn/bars-and-scroll#scroll-landmark).
 
 ```ts
 // #fold Type check
@@ -287,7 +287,7 @@ export const signature: (props: ScrollProgressBarProps) => ReactElement =
 
 ### `ScrollProgressRing`
 
-Clockwise SVG ring filling from 12 o'clock via normalized `pathLength={100}` `stroke-dashoffset`. Automatically infers interactive button/link semantics from `render` (`<button>`, `<a>`, `Button`, `onClick`, `href`, `to`, `role`, or `type`), or accepts explicit `interactive`; `strokeWidth` clamps to `1`–`6`.
+Clockwise SVG ring filling from 12 o'clock via normalized `pathLength={100}` `stroke-dashoffset`. Automatically infers interactive button/link semantics from `render` (`<button>`, `<a>`, `Button`, `onClick`, `href`, `to`, `role`, or `type`), or accepts explicit `interactive`; `strokeWidth` clamps to `1`–`6`. Concept: [Scroll Landmark](/docs/learn/bars-and-scroll#scroll-landmark).
 
 ```ts
 // #fold Type check
@@ -309,7 +309,7 @@ export const signature: (props: ScrollProgressRingProps) => JSX.Element =
 
 ### `ScrollProgressSegments`
 
-Multi-segment stepped progress track (`segments` clamped silently to `2`–`24`, default `5`) anchored to any of the four **Edge Directions** in `sticky`, `fixed`, or `static` flow.
+Multi-segment stepped progress track (`segments` clamped silently to `2`–`24`, default `5`) anchored to any of the four **Edge Directions** in `sticky`, `fixed`, or `static` flow. Concept: [Scroll Landmark](/docs/learn/bars-and-scroll#scroll-landmark).
 
 ```ts
 // #fold Type check
@@ -331,7 +331,7 @@ export const signature: (props: ScrollProgressSegmentsProps) => ReactElement =
 
 ### `ScrollProgressValue`
 
-Zero-re-render `tabular-nums` readout (`<span>`) updating `textContent` imperatively via `format?: (progress: number) => string` (defaults to integer percentage). Defaults to `aria-hidden="true"` when nested inside a `role="progressbar"` ring.
+Zero-re-render `tabular-nums` readout (`<span>`) updating `textContent` imperatively via `format?: (progress: number) => string` (defaults to integer percentage). Defaults to `aria-hidden="true"` when nested inside a `role="progressbar"` ring. Concept: [Scroll Landmark](/docs/learn/bars-and-scroll#scroll-landmark).
 
 ```ts
 // #fold Type check

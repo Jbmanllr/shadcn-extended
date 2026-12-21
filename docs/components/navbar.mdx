@@ -472,7 +472,7 @@ All 14 configurations are verified in browser tests and interactively inspectabl
 
 ### `Navbar`
 
-Outer 4-edge navigation bar landmark track (`<nav>`, `<header>`, or `<div>` based on `landmark`, free of `transform`/`backdrop-filter`/`will-change`/`contain`). Automatically wraps itself in `<NavbarProvider>` when rendered standalone; when nested directly inside `<NavbarProvider>`, binds to the provider and forwards DOM props only. `NavbarAllEdgesProps` exposes the full unnarrowed configuration across `top`, `bottom`, `left`, and `right` **Edge Directions** (while static edge combinations narrow invalid props at compile time).
+Outer 4-edge navigation bar landmark track (`<nav>`, `<header>`, or `<div>` based on `landmark`, free of `transform`/`backdrop-filter`/`will-change`/`contain`). Automatically wraps itself in `<NavbarProvider>` when rendered standalone; when nested directly inside `<NavbarProvider>`, binds to the provider and forwards DOM props only. `NavbarAllEdgesProps` exposes the full unnarrowed configuration across `top`, `bottom`, `left`, and `right` **Edge Directions** (while static edge combinations narrow invalid props at compile time). Concept: [Bar Behavior](/docs/learn/bars-and-scroll#bar-behavior).
 
 ```ts
 // #fold Type check
@@ -495,7 +495,7 @@ export const signature: (props: NavbarAllEdgesProps) => JSX.Element = Navbar
 
 ### `NavbarProvider`
 
-Splits layout, disclosure, actions, and scroll contexts so `<NavbarLayout>` and `<NavbarInset>` incur zero re-renders on scroll, and merges `--navbar-offset-*` tokens across nested providers.
+Splits layout, disclosure, actions, and scroll contexts so `<NavbarLayout>` and `<NavbarInset>` incur zero re-renders on scroll, and merges `--navbar-offset-*` tokens across nested providers. Concept: [Bar Behavior](/docs/learn/bars-and-scroll#bar-behavior).
 
 ```ts
 // #fold Type check
@@ -519,7 +519,7 @@ export const signature: (props: NavbarProviderProps) => JSX.Element =
 
 ### `NavbarLayout`
 
-CSS Grid shell placing `<Navbar>` and `<NavbarInset>` with zero-CLS edge tracks and merged `--navbar-offset-*` tokens.
+CSS Grid shell placing `<Navbar>` and `<NavbarInset>` with zero-CLS edge tracks and merged `--navbar-offset-*` tokens. Concept: [Bar Flow](/docs/learn/bars-and-scroll#bar-flow).
 
 ```ts
 // #fold Type check
@@ -542,7 +542,7 @@ export const signature: (props: NavbarLayoutProps) => JSX.Element = NavbarLayout
 
 ### `NavbarInset`
 
-Main content track reserving active **Edge Direction** offsets (`--navbar-offset-*`) and local `scroll-padding-*` clearance.
+Main content track reserving active **Edge Direction** offsets (`--navbar-offset-*`) and local `scroll-padding-*` clearance. Concept: [Bar Flow](/docs/learn/bars-and-scroll#bar-flow).
 
 ```ts
 // #fold Type check
@@ -565,7 +565,7 @@ export const signature: (props: NavbarInsetProps) => JSX.Element = NavbarInset
 
 ### `NavbarContent`
 
-Inner bar shell housing the double-layer opacity-only `navbar-backdrop`, minimized tap-to-expand capture handling, and Safari 26 post-transition HTML `hidden` lifecycle.
+Inner bar shell housing the double-layer opacity-only `navbar-backdrop`, minimized tap-to-expand capture handling, and Safari 26 post-transition HTML `hidden` lifecycle. Concept: [Bar Chrome](/docs/learn/bars-and-scroll#bar-chrome).
 
 ```ts
 // #fold Type check
@@ -589,7 +589,7 @@ export const signature: (props: NavbarContentProps) => JSX.Element =
 
 ### `NavbarAccessory`
 
-Dual-scope companion slot: renders as a sibling of `<NavbarContent>` (`placement="leading" | "trailing" | "above" | "below"`) with its own backdrop and safe-area/hiding lifecycle, or as an inner **Navigation Rail** slot (between `NavbarBrand` and `NavbarNav`) when nested inside `<NavbarContent>`.
+Dual-scope companion slot: renders as a sibling of `<NavbarContent>` (`placement="leading" | "trailing" | "above" | "below"`) with its own backdrop and safe-area/hiding lifecycle, or as an inner **Navigation Rail** slot (between `NavbarBrand` and `NavbarNav`) when nested inside `<NavbarContent>`. Concept: [Bar Chrome](/docs/learn/bars-and-scroll#bar-chrome).
 
 ```ts
 // #fold Type check
@@ -613,7 +613,7 @@ export const signature: (props: NavbarAccessoryProps) => JSX.Element =
 
 ### `NavbarBrand`
 
-Brand slot honoring `minimizeBehavior` and hiding descendant `<NavbarLabel>` via `sr-only` in `railMode="collapsed"`.
+Brand slot honoring `minimizeBehavior` and hiding descendant `<NavbarLabel>` via `sr-only` in `railMode="collapsed"`. Concept: [Bar Chrome](/docs/learn/bars-and-scroll#bar-chrome).
 
 ```ts
 // #fold Type check
@@ -634,7 +634,7 @@ export const signature: (props: NavbarBrandProps) => JSX.Element = NavbarBrand
 
 ### `NavbarNav`
 
-Semantic `<nav>` container (automatically deduplicated to `<div>`—or `role="group"` when explicitly labelled—if `<Navbar>` already renders a `<nav>` landmark) hosting optional 2D **Nav Indicator** tracking.
+Semantic `<nav>` container (automatically deduplicated to `<div>`—or `role="group"` when explicitly labelled—if `<Navbar>` already renders a `<nav>` landmark) hosting optional 2D **Nav Indicator** tracking. Concept: [Bar Chrome](/docs/learn/bars-and-scroll#bar-chrome).
 
 ```ts
 // #fold Type check
@@ -658,7 +658,7 @@ export const signature: (props: NavbarNavProps) => JSX.Element = NavbarNav
 
 ### `NavbarList`
 
-Scrollable `<ul>` container hosting 2D **Nav Indicator** `--nav-indicator-*` CSS custom properties and minimized `:has()` item filtering.
+Scrollable `<ul>` container hosting 2D **Nav Indicator** `--nav-indicator-*` CSS custom properties and minimized `:has()` item filtering. Concept: [Bar Chrome](/docs/learn/bars-and-scroll#bar-chrome).
 
 ```ts
 // #fold Type check
@@ -681,7 +681,7 @@ export const signature: (props: NavbarListProps) => ReactElement = NavbarList
 
 ### `NavbarItem`
 
-List item `<li>` accepting `minimizeBehavior` (`"auto" | "keep" | "hide"`).
+List item `<li>` accepting `minimizeBehavior` (`"auto" | "keep" | "hide"`). Concept: [Bar Chrome](/docs/learn/bars-and-scroll#bar-chrome).
 
 ```ts
 // #fold Type check
@@ -702,7 +702,7 @@ export const signature: (props: NavbarItemProps) => ReactElement = NavbarItem
 
 ### `NavbarLink`
 
-Destination anchor/control supporting `active` (`aria-current="page"` + `data-active`) and Base UI `render`.
+Destination anchor/control supporting `active` (`aria-current="page"` + `data-active`) and Base UI `render`. Concept: [Bar Chrome](/docs/learn/bars-and-scroll#bar-chrome).
 
 ```ts
 // #fold Type check
@@ -725,7 +725,7 @@ export const signature: (props: NavbarLinkProps) => ReactElement = NavbarLink
 
 ### `NavbarLabel`
 
-Text label adapting across **Bar Item Display** (`"icon-label"`, `"stacked"`, `"icon"`, `"label"`) and collapsed **Navigation Rail** slots.
+Text label adapting across **Bar Item Display** (`"icon-label"`, `"stacked"`, `"icon"`, `"label"`) and collapsed **Navigation Rail** slots. Concept: [Bar Item Display](/docs/learn/bars-and-scroll#bar-item-display).
 
 ```ts
 // #fold Type check
@@ -746,7 +746,7 @@ export const signature: (props: NavbarLabelProps) => ReactElement = NavbarLabel
 
 ### `NavbarBadge`
 
-Counter (`count`, `max`) or indicator (`dot`) wrapping stock `Badge` and switching via CSS between corner dots and inline `ms-auto` pills.
+Counter (`count`, `max`) or indicator (`dot`) wrapping stock `Badge` and switching via CSS between corner dots and inline `ms-auto` pills. Concept: [Bar Item Display](/docs/learn/bars-and-scroll#bar-item-display).
 
 ```ts
 // #fold Type check
@@ -767,7 +767,7 @@ export const signature: (props: NavbarBadgeProps) => JSX.Element = NavbarBadge
 
 ### `NavbarSeparator`
 
-Orientation-inverting divider wrapping stock `Separator` (vertical in horizontal bars, horizontal in vertical rails; hidden while minimized).
+Orientation-inverting divider wrapping stock `Separator` (vertical in horizontal bars, horizontal in vertical rails; hidden while minimized). Concept: [Bar Chrome](/docs/learn/bars-and-scroll#bar-chrome).
 
 ```ts
 // #fold Type check
@@ -791,7 +791,7 @@ export const signature: (props: NavbarSeparatorProps) => JSX.Element =
 
 ### `NavbarIndicator`
 
-Optional custom renderer for the 2D **Nav Indicator** highlight inside `<NavbarNav>`.
+Optional custom renderer for the 2D **Nav Indicator** highlight inside `<NavbarNav>`. Concept: [Nav Indicator](/docs/learn/bars-and-scroll#nav-indicator).
 
 ```ts
 // #fold Type check
@@ -815,7 +815,7 @@ export const signature: (props: NavbarIndicatorProps) => ReactElement =
 
 ### `NavbarActions`
 
-Trailing/bottom action cluster honoring `minimizeBehavior` and vertical stacking in **Navigation Rail** mode.
+Trailing/bottom action cluster honoring `minimizeBehavior` and vertical stacking in **Navigation Rail** mode. Concept: [Bar Chrome](/docs/learn/bars-and-scroll#bar-chrome).
 
 ```ts
 // #fold Type check
@@ -837,7 +837,7 @@ export const signature: (props: NavbarActionsProps) => JSX.Element =
 
 ### `NavbarTrigger`
 
-Context- or `handle`-wired disclosure button toggling `behavior="toggleable"` bars with `>= 44×44px` coarse-pointer hit targets. Ambient context-wired triggers render `null` on non-`toggleable` **Breakpoints**; `handle`-wired triggers stay mounted across breakpoints.
+Context- or `handle`-wired disclosure button toggling `behavior="toggleable"` bars with `>= 44×44px` coarse-pointer hit targets. Ambient context-wired triggers render `null` on non-`toggleable` **Breakpoints**; `handle`-wired triggers stay mounted across breakpoints. Concept: [Bar Behavior](/docs/learn/bars-and-scroll#bar-behavior).
 
 ```ts
 // #fold Type check
@@ -861,7 +861,7 @@ export const signature: (props: NavbarTriggerProps) => JSX.Element =
 
 ### `NavbarClose`
 
-Voluntary dismissal button for `behavior="toggleable"` bars (`reason: "close-press"`), restoring focus to `triggerRef` when focus was inside the bar.
+Voluntary dismissal button for `behavior="toggleable"` bars (`reason: "close-press"`), restoring focus to `triggerRef` when focus was inside the bar. Concept: [Bar Behavior](/docs/learn/bars-and-scroll#bar-behavior).
 
 ```ts
 // #fold Type check
@@ -884,7 +884,7 @@ export const signature: (props: NavbarCloseProps) => JSX.Element = NavbarClose
 
 ### `createNavbarHandle`
 
-Creates a detached imperative and external-store `NavbarHandle` that wires external triggers or cross-bar controls to a `<Navbar>` / `<NavbarProvider>`.
+Creates a detached imperative and external-store `NavbarHandle` that wires external triggers or cross-bar controls to a `<Navbar>` / `<NavbarProvider>`. Concept: [Bar Behavior](/docs/learn/bars-and-scroll#bar-behavior).
 
 ```ts
 // #fold Type check
@@ -907,7 +907,7 @@ export const signature: () => NavbarHandle = createNavbarHandle
 
 ### `useNavbarLayout`
 
-Reads scroll-invariant 4-edge layout metadata (`edge`, `orientation`, `popupSide`, `behavior`, `flow`, `landmark`, `railMode`, `safeArea`, `offsets`, `barId`). Consumers incur zero re-renders on scroll.
+Reads scroll-invariant 4-edge layout metadata (`edge`, `orientation`, `popupSide`, `behavior`, `flow`, `landmark`, `railMode`, `safeArea`, `offsets`, `barId`). Consumers incur zero re-renders on scroll. Concept: [Bar Flow](/docs/learn/bars-and-scroll#bar-flow).
 
 ```ts
 // #fold Type check
@@ -930,7 +930,7 @@ export const signature: () => NavbarLayoutContextValue = useNavbarLayout
 
 ### `useNavbarDisclosure`
 
-Reads `{ open, toggleable }` disclosure state for `behavior="toggleable"`. Re-renders strictly on open or toggleable-tier transitions.
+Reads `{ open, toggleable }` disclosure state for `behavior="toggleable"`. Re-renders strictly on open or toggleable-tier transitions. Concept: [Bar Behavior](/docs/learn/bars-and-scroll#bar-behavior).
 
 ```ts
 // #fold Type check
@@ -953,7 +953,7 @@ export const signature: () => NavbarDisclosureContextValue = useNavbarDisclosure
 
 ### `useNavbarActions`
 
-Reads referentially stable imperative actions (`open`, `close`, `toggle`, `setOpen`, `reveal`, `retract`, `expand`, `minimize`) without subscribing to scroll or disclosure updates.
+Reads referentially stable imperative actions (`open`, `close`, `toggle`, `setOpen`, `reveal`, `retract`, `expand`, `minimize`) without subscribing to scroll or disclosure updates. Concept: [Bar Behavior](/docs/learn/bars-and-scroll#bar-behavior).
 
 ```ts
 // #fold Type check
@@ -976,7 +976,7 @@ export const signature: () => NavbarActionsContextValue = useNavbarActions
 
 ### `useNavbarScroll`
 
-Reads discrete scroll state, **Retraction Lock** status, and resolved visual axes (`scrolled`, `retracted`, `minimized`, `hidden`, `locked`, `direction`, `thresholds`, `landmarks`, `itemDisplay`, `chrome`, `fill`, `border`, `shadow`, `edgeOffset`, `density`, `visibility`).
+Reads discrete scroll state, **Retraction Lock** status, and resolved visual axes (`scrolled`, `retracted`, `minimized`, `hidden`, `locked`, `direction`, `thresholds`, `landmarks`, `itemDisplay`, `chrome`, `fill`, `border`, `shadow`, `edgeOffset`, `density`, `visibility`). Concept: [Scroll Landmark](/docs/learn/bars-and-scroll#scroll-landmark).
 
 ```ts
 // #fold Type check

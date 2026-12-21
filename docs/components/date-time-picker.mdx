@@ -102,7 +102,7 @@ Label each field and the popover. Use arrow keys to edit a segment or navigate d
 
 ### `DateTimePicker`
 
-Root state, DST resolution, popover, and form-submission provider for a `ZonedDateTime | null` instant in an explicit IANA `timeZone`, serializing committed instants via `toAbsoluteString()` (ISO UTC).
+Root state, DST resolution, popover, and form-submission provider for a `ZonedDateTime | null` instant in an explicit IANA `timeZone`, serializing committed instants via `toAbsoluteString()` (ISO UTC). Concept: [Temporal value taxonomy](/docs/learn/date-and-time#temporal-value-taxonomy) and [DST Disambiguation](/docs/learn/date-and-time#dst-disambiguation).
 
 ```ts
 // #fold Type check
@@ -127,7 +127,7 @@ export const signature: (props: DateTimePickerProps) => ReactElement =
 
 ### `DateTimePickerTrigger`
 
-Popover trigger wrapping host `PopoverTrigger` and an outline `Button` by default, forwarding `disabled`, `required` (`data-required`), `readOnly` (`data-readonly`), and invalid state from `DateTimePicker`.
+Popover trigger wrapping host `PopoverTrigger` and an outline `Button` by default, forwarding `disabled`, `required` (`data-required`), `readOnly` (`data-readonly`), and invalid state from `DateTimePicker`. Concept: [Temporal value taxonomy](/docs/learn/date-and-time#temporal-value-taxonomy).
 
 ```ts
 // #fold Type check
@@ -147,7 +147,7 @@ export const signature: (props: DateTimePickerTriggerProps) => ReactElement =
 
 ### `DateTimePickerValue`
 
-Formatted readout of the committed `ZonedDateTime` (`data-slot="date-time-picker-value"`), including the short UTC offset in the configured `timeZone`. Accepts `placeholder`, `format(value)`, static `children`, or `(value: ZonedDateTime | null) => ReactNode`.
+Formatted readout of the committed `ZonedDateTime` (`data-slot="date-time-picker-value"`), including the short UTC offset in the configured `timeZone`. Accepts `placeholder`, `format(value)`, static `children`, or `(value: ZonedDateTime | null) => ReactNode`. Concept: [Temporal value taxonomy](/docs/learn/date-and-time#temporal-value-taxonomy).
 
 ```ts
 // #fold Type check
@@ -170,7 +170,7 @@ export const signature: (props: DateTimePickerValueProps) => ReactElement =
 
 ### `DateTimePickerContent`
 
-Popover body wrapping host `PopoverContent` (`data-surface="popover"`) with open-state validation alert rendering and transition cleanup on close.
+Popover body wrapping host `PopoverContent` (`data-surface="popover"`) with open-state validation alert rendering and transition cleanup on close. Concept: [Temporal value taxonomy](/docs/learn/date-and-time#temporal-value-taxonomy).
 
 ```ts
 // #fold Type check
@@ -188,7 +188,7 @@ export const signature: (
 
 ### `DateTimePickerPanel`
 
-Always-visible inline container (`role="group"`, `data-slot="date-time-picker-panel"`) styled through `--picker-frame` and `--picker-background` so it drops its border and background inside overlays.
+Always-visible inline container (`role="group"`, `data-slot="date-time-picker-panel"`) styled through `--picker-frame` and `--picker-background` so it drops its border and background inside overlays. Concept: [Temporal value taxonomy](/docs/learn/date-and-time#temporal-value-taxonomy).
 
 ```ts
 // #fold Type check
@@ -204,7 +204,7 @@ export const signature: (props: ComponentProps<"div">) => ReactElement =
 
 ### `DateTimePickerHeader`
 
-Header container rendering `<div data-slot="date-time-picker-header">` with `--picker-inset` padding inside `DateTimePickerPanel`, or host `PopoverHeader` inside `DateTimePickerContent`.
+Header container rendering `<div data-slot="date-time-picker-header">` with `--picker-inset` padding inside `DateTimePickerPanel`, or host `PopoverHeader` inside `DateTimePickerContent`. Concept: [Temporal value taxonomy](/docs/learn/date-and-time#temporal-value-taxonomy).
 
 ```ts
 // #fold Type check
@@ -220,7 +220,7 @@ export const signature: (props: ComponentProps<"div">) => ReactElement =
 
 ### `DateTimePickerTitle`
 
-Accessible title slot rendering `<h2>` (`data-slot="date-time-picker-title"`) inside `DateTimePickerPanel` and host `PopoverTitle` inside `DateTimePickerContent`, supporting Base UI `render`.
+Accessible title slot rendering `<h2>` (`data-slot="date-time-picker-title"`) inside `DateTimePickerPanel` and host `PopoverTitle` inside `DateTimePickerContent`, supporting Base UI `render`. Concept: [Temporal value taxonomy](/docs/learn/date-and-time#temporal-value-taxonomy).
 
 ```ts
 // #fold Type check
@@ -237,7 +237,7 @@ export const signature: (props: Popover.Title.Props) => ReactElement =
 
 ### `DateTimePickerDescription`
 
-Accessible description slot rendering `<p>` (`data-slot="date-time-picker-description"`) inside `DateTimePickerPanel` and host `PopoverDescription` inside `DateTimePickerContent`.
+Accessible description slot rendering `<p>` (`data-slot="date-time-picker-description"`) inside `DateTimePickerPanel` and host `PopoverDescription` inside `DateTimePickerContent`. Concept: [Temporal value taxonomy](/docs/learn/date-and-time#temporal-value-taxonomy).
 
 ```ts
 // #fold Type check
@@ -254,7 +254,7 @@ export const signature: (props: Popover.Description.Props) => ReactElement =
 
 ### `DateTimePickerDateField`
 
-Segmented date editor bound to the date portion of the `DateTimePicker` draft, with `placeholderValue` anchored to today in `timeZone`. Accepts `aria-label`, `className`, and `autoFocus`.
+Segmented date editor bound to the date portion of the `DateTimePicker` draft, with `placeholderValue` anchored to today in `timeZone`. Accepts `aria-label`, `className`, and `autoFocus`. Concept: [Segmented input and stock Calendar](/docs/learn/date-and-time#segmented-input-and-stock-calendar).
 
 ```ts
 // #fold Type check
@@ -275,7 +275,7 @@ export const signature: (props: DateTimePickerDateFieldProps) => ReactElement =
 
 ### `DateTimePickerCalendar`
 
-Interactive month calendar (`data-slot="calendar"`) bound to the date portion of `DateTimePicker` and defaulting `defaultFocusedValue` to the draft date or today in `timeZone`.
+Interactive month calendar (`data-slot="calendar"`) bound to the date portion of `DateTimePicker` and defaulting `defaultFocusedValue` to the draft date or today in `timeZone`. Concept: [Segmented input and stock Calendar](/docs/learn/date-and-time#segmented-input-and-stock-calendar).
 
 ```ts
 // #fold Type check
@@ -298,7 +298,7 @@ export const signature: (props: DateTimePickerCalendarProps) => ReactElement =
 
 ### `DateTimePickerTimeField`
 
-Segmented **Wall Time** editor bound to the time portion of `DateTimePicker`, respecting daily `minTime` / `maxTime`, instant bounds projected onto the chosen day, `minuteStep`, `granularity`, `hourCycle`, and `isTimeUnavailable`.
+Segmented **Wall Time** editor bound to the time portion of `DateTimePicker`, respecting daily `minTime` / `maxTime`, instant bounds projected onto the chosen day, `minuteStep`, `granularity`, `hourCycle`, and `isTimeUnavailable`. Concept: [Time View](/docs/learn/date-and-time#time-view).
 
 ```ts
 // #fold Type check
@@ -322,7 +322,7 @@ export const signature: (props: DateTimePickerTimeFieldProps) => ReactElement =
 
 ### `DateTimePickerTimeSlots`
 
-Grid of selectable **Wall Time** options for the selected date in `timeZone`, disabling skipped DST times and out-of-range instants. Pass `items` for irregular time options.
+Grid of selectable **Wall Time** options for the selected date in `timeZone`, disabling skipped DST times and out-of-range instants. Pass `items` for irregular time options. Concept: [Time Slot](/docs/learn/date-and-time#time-slot).
 
 ```ts
 // #fold Type check
@@ -347,7 +347,7 @@ export const signature: (
 
 ### `DateTimePickerTimeList`
 
-Single-column vertical list of selectable **Wall Time** options for the selected date in `timeZone`. Accepts the same `DateTimePickerTimeOptionsProps` (`items`, `className`, `focusKey`, and ARIA label attributes) as `DateTimePickerTimeSlots`.
+Single-column vertical list of selectable **Wall Time** options for the selected date in `timeZone`. Accepts the same `DateTimePickerTimeOptionsProps` (`items`, `className`, `focusKey`, and ARIA label attributes) as `DateTimePickerTimeSlots`. Concept: [Time View](/docs/learn/date-and-time#time-view).
 
 ```ts
 // #fold Type check
@@ -372,7 +372,7 @@ export const signature: (
 
 ### `DateTimePickerTimeWheel`
 
-Centered scroll-wheel time selector (`data-slot="time-wheel"`, `data-base-ui-swipe-ignore="y"`) that disables skipped DST hours and works alongside `DateTimePickerOccurrence` for repeated fall-back hours.
+Centered scroll-wheel time selector (`data-slot="time-wheel"`, `data-base-ui-swipe-ignore="y"`) that disables skipped DST hours and works alongside `DateTimePickerOccurrence` for repeated fall-back hours. Concept: [Time View](/docs/learn/date-and-time#time-view).
 
 ```ts
 // #fold Type check
@@ -396,7 +396,7 @@ export const signature: (props: DateTimePickerTimeWheelProps) => ReactElement =
 
 ### `DateTimePickerOccurrence`
 
-Zero-prop **DST Disambiguation** control (`role="group"`, `aria-label="Time occurrence"`) that renders toggle buttons (`First (<offset>)` and `Second (<offset>)`) only when the current date and **Wall Time** resolve to two allowed instants in `timeZone`.
+Zero-prop **DST Disambiguation** control (`role="group"`, `aria-label="Time occurrence"`) that renders toggle buttons (`First (<offset>)` and `Second (<offset>)`) only when the current date and **Wall Time** resolve to two allowed instants in `timeZone`. Concept: [DST Disambiguation](/docs/learn/date-and-time#dst-disambiguation).
 
 ```ts
 // #fold Type check
@@ -411,7 +411,7 @@ export const signature: () => ReactElement | null = DateTimePickerOccurrence
 
 ### `DateTimePickerFooter`
 
-Footer action row (`data-slot="selection-commit-footer"`, `data-picker-zone="footer"`, `data-mode`) using `--picker-inset` horizontal padding. Hidden by default when `visibility="staged"` and `commitMode="immediate"`; defaults omitted `children` to `DateTimePickerClear` + `DateTimePickerApply`.
+Footer action row (`data-slot="selection-commit-footer"`, `data-picker-zone="footer"`, `data-mode`) using `--picker-inset` horizontal padding. Hidden by default when `visibility="staged"` and `commitMode="immediate"`; defaults omitted `children` to `DateTimePickerClear` + `DateTimePickerApply`. Concept: [Selection Commit](/docs/learn/selection-commit#selection-commit).
 
 ```ts
 // #fold Type check
@@ -431,7 +431,7 @@ export const signature: (
 
 ### `DateTimePickerApply`
 
-Staged-mode confirmation button (`data-slot="selection-commit-apply"`, default label `"Apply"`). Commits the resolved `ZonedDateTime` and closes the popover; disables when locked, incomplete, skipped, or awaiting DST occurrence disambiguation.
+Staged-mode confirmation button (`data-slot="selection-commit-apply"`, default label `"Apply"`). Commits the resolved `ZonedDateTime` and closes the popover; disables when locked, incomplete, skipped, or awaiting DST occurrence disambiguation. Concept: [Staged Draft](/docs/learn/selection-commit#staged-draft).
 
 ```ts
 // #fold Type check
@@ -451,7 +451,7 @@ export const signature: (props: ActionButtonProps) => ReactElement | null =
 
 ### `DateTimePickerCancel`
 
-Staged-mode discard button (`data-slot="selection-commit-cancel"`, default label `"Cancel"`). Reverts draft date, time, and occurrence offset to the committed instant and closes the popover.
+Staged-mode discard button (`data-slot="selection-commit-cancel"`, default label `"Cancel"`). Reverts draft date, time, and occurrence offset to the committed instant and closes the popover. Concept: [Staged Draft](/docs/learn/selection-commit#staged-draft).
 
 ```ts
 // #fold Type check
@@ -471,7 +471,7 @@ export const signature: (props: ActionButtonProps) => ReactElement | null =
 
 ### `DateTimePickerClear`
 
-Clears date, time, and occurrence selection (`data-slot="selection-commit-clear"`, default label `"Clear"`). Available in both immediate and staged modes; disables when locked or already empty.
+Clears date, time, and occurrence selection (`data-slot="selection-commit-clear"`, default label `"Clear"`). Available in both immediate and staged modes; disables when locked or already empty. Concept: [Clear](/docs/learn/selection-commit#clear).
 
 ```ts
 // #fold Type check
@@ -491,7 +491,7 @@ export const signature: (props: ActionButtonProps) => ReactElement =
 
 ### `DateTimePickerReset`
 
-Restores the picker to its reset baseline (`resetValue ?? defaultValue ?? null`, `data-slot="selection-commit-reset"`, default label `"Reset"`). Disables when locked or already equal to the baseline.
+Restores the picker to its reset baseline (`resetValue ?? defaultValue ?? null`, `data-slot="selection-commit-reset"`, default label `"Reset"`). Disables when locked or already equal to the baseline. Concept: [Reset](/docs/learn/selection-commit#reset).
 
 ```ts
 // #fold Type check
@@ -511,7 +511,7 @@ export const signature: (props: ActionButtonProps) => ReactElement =
 
 ### `DateTimePickerClose`
 
-Overlay close control wrapping `Popover.Close` (`data-slot="popover-close"`). Returns `null` inside `DateTimePickerPanel`.
+Overlay close control wrapping `Popover.Close` (`data-slot="popover-close"`). Returns `null` inside `DateTimePickerPanel`. Concept: [Temporal value taxonomy](/docs/learn/date-and-time#temporal-value-taxonomy).
 
 ```ts
 // #fold Type check

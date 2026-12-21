@@ -84,7 +84,7 @@ Give each endpoint a distinct label. The left and right arrows move between segm
 
 ### `TimeRangePicker`
 
-Root state, duration/overnight validation, popover, and dual-field form submission provider for `TimeRange | null` (`{ start: Time, end: Time }`), serializing committed endpoints via `Time.toString()` under `startName` and `endName`.
+Root state, duration/overnight validation, popover, and dual-field form submission provider for `TimeRange | null` (`{ start: Time, end: Time }`), serializing committed endpoints via `Time.toString()` under `startName` and `endName`. Concept: [Time Range](/docs/learn/date-and-time#time-range) and [Overnight Window](/docs/learn/date-and-time#overnight-window).
 
 ```ts
 // #fold Type check
@@ -109,7 +109,7 @@ export const signature: (props: TimeRangePickerProps) => ReactElement =
 
 ### `TimeRangePickerTrigger`
 
-Popover trigger wrapping host `PopoverTrigger` and an outline `Button` by default, forwarding `disabled`, `required` (`data-required`), `readOnly` (`data-readonly`), and invalid state from `TimeRangePicker`.
+Popover trigger wrapping host `PopoverTrigger` and an outline `Button` by default, forwarding `disabled`, `required` (`data-required`), `readOnly` (`data-readonly`), and invalid state from `TimeRangePicker`. Concept: [Time Range](/docs/learn/date-and-time#time-range).
 
 ```ts
 // #fold Type check
@@ -129,7 +129,7 @@ export const signature: (props: TimeRangePickerTriggerProps) => ReactElement =
 
 ### `TimeRangePickerValue`
 
-Formatted readout of the committed `TimeRange` (`data-slot="time-range-picker-value"`), appending `(+1d)` when `end` falls before `start` across midnight. Accepts `placeholder`, `format(range)`, static `children`, or `(value: TimeRange | null) => ReactNode`.
+Formatted readout of the committed `TimeRange` (`data-slot="time-range-picker-value"`), appending `(+1d)` when `end` falls before `start` across midnight. Accepts `placeholder`, `format(range)`, static `children`, or `(value: TimeRange | null) => ReactNode`. Concept: [Time Range](/docs/learn/date-and-time#time-range).
 
 ```ts
 // #fold Type check
@@ -154,7 +154,7 @@ export const signature: (props: TimeRangePickerValueProps) => ReactElement =
 
 ### `TimeRangePickerContent`
 
-Popover body wrapping host `PopoverContent` (`data-surface="popover"`) with open-state validation alert rendering and transition cleanup on close.
+Popover body wrapping host `PopoverContent` (`data-surface="popover"`) with open-state validation alert rendering and transition cleanup on close. Concept: [Time Range](/docs/learn/date-and-time#time-range).
 
 ```ts
 // #fold Type check
@@ -172,7 +172,7 @@ export const signature: (
 
 ### `TimeRangePickerPanel`
 
-Always-visible inline container (`role="group"`, `data-slot="time-range-picker-panel"`) styled through `--picker-frame` and `--picker-background` so it drops its border and background inside overlays.
+Always-visible inline container (`role="group"`, `data-slot="time-range-picker-panel"`) styled through `--picker-frame` and `--picker-background` so it drops its border and background inside overlays. Concept: [Time Range](/docs/learn/date-and-time#time-range).
 
 ```ts
 // #fold Type check
@@ -188,7 +188,7 @@ export const signature: (props: ComponentProps<"div">) => ReactElement =
 
 ### `TimeRangePickerHeader`
 
-Header container rendering `<div data-slot="time-range-picker-header">` with `--picker-inset` padding inside `TimeRangePickerPanel`, or host `PopoverHeader` inside `TimeRangePickerContent`.
+Header container rendering `<div data-slot="time-range-picker-header">` with `--picker-inset` padding inside `TimeRangePickerPanel`, or host `PopoverHeader` inside `TimeRangePickerContent`. Concept: [Time Range](/docs/learn/date-and-time#time-range).
 
 ```ts
 // #fold Type check
@@ -204,7 +204,7 @@ export const signature: (props: ComponentProps<"div">) => ReactElement =
 
 ### `TimeRangePickerTitle`
 
-Accessible title slot rendering `<h2>` (`data-slot="time-range-picker-title"`) inside `TimeRangePickerPanel` and host `PopoverTitle` inside `TimeRangePickerContent`, supporting Base UI `render`.
+Accessible title slot rendering `<h2>` (`data-slot="time-range-picker-title"`) inside `TimeRangePickerPanel` and host `PopoverTitle` inside `TimeRangePickerContent`, supporting Base UI `render`. Concept: [Time Range](/docs/learn/date-and-time#time-range).
 
 ```ts
 // #fold Type check
@@ -221,7 +221,7 @@ export const signature: (props: Popover.Title.Props) => ReactElement =
 
 ### `TimeRangePickerDescription`
 
-Accessible description slot rendering `<p>` (`data-slot="time-range-picker-description"`) inside `TimeRangePickerPanel` and host `PopoverDescription` inside `TimeRangePickerContent`.
+Accessible description slot rendering `<p>` (`data-slot="time-range-picker-description"`) inside `TimeRangePickerPanel` and host `PopoverDescription` inside `TimeRangePickerContent`. Concept: [Time Range](/docs/learn/date-and-time#time-range).
 
 ```ts
 // #fold Type check
@@ -238,7 +238,7 @@ export const signature: (props: Popover.Description.Props) => ReactElement =
 
 ### `TimeRangePickerField`
 
-Segmented **Wall Time** editor bound to either `bound="start"` or `bound="end"` (default `aria-label`: `"Start time"` or `"End time"`).
+Segmented **Wall Time** editor bound to either `bound="start"` or `bound="end"` (default `aria-label`: `"Start time"` or `"End time"`). Concept: [Time View](/docs/learn/date-and-time#time-view).
 
 ```ts
 // #fold Type check
@@ -262,7 +262,7 @@ export const signature: (props: TimeRangePickerFieldProps) => ReactElement =
 
 ### `TimeRangePickerSlots`
 
-Grid of selectable **Wall Time** options bound to `bound="start"` or `bound="end"`. When `bound="end"`, constrains selectable options against the current `start`, `allowOvernight`, and duration limits (`minDurationSeconds` / `maxDurationSeconds`).
+Grid of selectable **Wall Time** options bound to `bound="start"` or `bound="end"`. When `bound="end"`, constrains selectable options against the current `start`, `allowOvernight`, and duration limits (`minDurationSeconds` / `maxDurationSeconds`). Concept: [Time Slot](/docs/learn/date-and-time#time-slot).
 
 ```ts
 // #fold Type check
@@ -286,7 +286,7 @@ export const signature: (props: TimeRangePickerOptionsProps) => ReactElement =
 
 ### `TimeRangePickerList`
 
-Single-column vertical list of selectable **Wall Time** options bound to `bound="start"` or `bound="end"`. Accepts the same `TimeRangePickerOptionsProps` (`bound`, `items`, `className`, `focusKey`, and ARIA label attributes) as `TimeRangePickerSlots`.
+Single-column vertical list of selectable **Wall Time** options bound to `bound="start"` or `bound="end"`. Accepts the same `TimeRangePickerOptionsProps` (`bound`, `items`, `className`, `focusKey`, and ARIA label attributes) as `TimeRangePickerSlots`. Concept: [Time View](/docs/learn/date-and-time#time-view).
 
 ```ts
 // #fold Type check
@@ -310,7 +310,7 @@ export const signature: (props: TimeRangePickerOptionsProps) => ReactElement =
 
 ### `TimeRangePickerWheel`
 
-Centered scroll-wheel time selector (`data-slot="time-wheel"`, `data-base-ui-swipe-ignore="y"`) bound to `bound="start"` or `bound="end"`, restricting `end` wheel columns to valid durations relative to the selected `start`.
+Centered scroll-wheel time selector (`data-slot="time-wheel"`, `data-base-ui-swipe-ignore="y"`) bound to `bound="start"` or `bound="end"`, restricting `end` wheel columns to valid durations relative to the selected `start`. Concept: [Time View](/docs/learn/date-and-time#time-view).
 
 ```ts
 // #fold Type check
@@ -334,7 +334,7 @@ export const signature: (props: TimeRangePickerWheelProps) => ReactElement =
 
 ### `TimeRangePickerFooter`
 
-Footer action row (`data-slot="selection-commit-footer"`, `data-picker-zone="footer"`, `data-mode`) using `--picker-inset` horizontal padding. Hidden by default when `visibility="staged"` and `commitMode="immediate"`; defaults omitted `children` to `TimeRangePickerClear` + `TimeRangePickerApply`.
+Footer action row (`data-slot="selection-commit-footer"`, `data-picker-zone="footer"`, `data-mode`) using `--picker-inset` horizontal padding. Hidden by default when `visibility="staged"` and `commitMode="immediate"`; defaults omitted `children` to `TimeRangePickerClear` + `TimeRangePickerApply`. Concept: [Selection Commit](/docs/learn/selection-commit#selection-commit).
 
 ```ts
 // #fold Type check
@@ -354,7 +354,7 @@ export const signature: (
 
 ### `TimeRangePickerApply`
 
-Staged-mode confirmation button (`data-slot="selection-commit-apply"`, default label `"Apply"`). Commits both valid endpoints together and closes the popover.
+Staged-mode confirmation button (`data-slot="selection-commit-apply"`, default label `"Apply"`). Commits both valid endpoints together and closes the popover. Concept: [Staged Draft](/docs/learn/selection-commit#staged-draft).
 
 ```ts
 // #fold Type check
@@ -374,7 +374,7 @@ export const signature: (props: ActionButtonProps) => ReactElement | null =
 
 ### `TimeRangePickerCancel`
 
-Staged-mode discard button (`data-slot="selection-commit-cancel"`, default label `"Cancel"`). Restores the committed **Time Range** and closes the popover.
+Staged-mode discard button (`data-slot="selection-commit-cancel"`, default label `"Cancel"`). Restores the committed **Time Range** and closes the popover. Concept: [Staged Draft](/docs/learn/selection-commit#staged-draft).
 
 ```ts
 // #fold Type check
@@ -394,7 +394,7 @@ export const signature: (props: ActionButtonProps) => ReactElement | null =
 
 ### `TimeRangePickerClear`
 
-Clears both time endpoints (`data-slot="selection-commit-clear"`, default label `"Clear"`). Available in both immediate and staged modes; disables when locked or already empty.
+Clears both time endpoints (`data-slot="selection-commit-clear"`, default label `"Clear"`). Available in both immediate and staged modes; disables when locked or already empty. Concept: [Clear](/docs/learn/selection-commit#clear).
 
 ```ts
 // #fold Type check
@@ -414,7 +414,7 @@ export const signature: (props: ActionButtonProps) => ReactElement =
 
 ### `TimeRangePickerReset`
 
-Restores the range to its reset baseline (`resetValue ?? defaultValue ?? null`, `data-slot="selection-commit-reset"`, default label `"Reset"`). Disables when locked or already equal to the baseline.
+Restores the range to its reset baseline (`resetValue ?? defaultValue ?? null`, `data-slot="selection-commit-reset"`, default label `"Reset"`). Disables when locked or already equal to the baseline. Concept: [Reset](/docs/learn/selection-commit#reset).
 
 ```ts
 // #fold Type check
@@ -434,7 +434,7 @@ export const signature: (props: ActionButtonProps) => ReactElement =
 
 ### `TimeRangePickerClose`
 
-Overlay close control wrapping `Popover.Close` (`data-slot="popover-close"`). Returns `null` inside `TimeRangePickerPanel`.
+Overlay close control wrapping `Popover.Close` (`data-slot="popover-close"`). Returns `null` inside `TimeRangePickerPanel`. Concept: [Time Range](/docs/learn/date-and-time#time-range).
 
 ```ts
 // #fold Type check

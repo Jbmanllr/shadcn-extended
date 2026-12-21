@@ -284,7 +284,7 @@ export function AdaptiveRowContextMenu() {
 
 ### `MenuList`
 
-Overlay-agnostic menu container rendering polymorphic `Menu*` parts with roving keyboard focus and `"drilldown"` (default) or `"nested-drawer"` submenus.
+Overlay-agnostic menu container rendering polymorphic `Menu*` parts with roving keyboard focus and `"drilldown"` (default) or `"nested-drawer"` submenus. Concept: [Menu List](/docs/learn/menus-and-navigation#menu-list).
 
 ```ts
 // #fold Type check
@@ -308,7 +308,7 @@ export const signature: (props: MenuListProps) => JSX.Element = MenuList
 
 ### `MenuGroup`
 
-Groups related menu items; renders `<div role="group" data-slot="menu-group">` inside `<MenuList>` (wired automatically to a child `<MenuLabel>` via `aria-labelledby`) or delegates to stock `DropdownMenuGroup` outside `<MenuList>`.
+Groups related menu items; renders `<div role="group" data-slot="menu-group">` inside `<MenuList>` (wired automatically to a child `<MenuLabel>` via `aria-labelledby`) or delegates to stock `DropdownMenuGroup` outside `<MenuList>`. Concept: [Menu List](/docs/learn/menus-and-navigation#menu-list).
 
 ```ts
 // #fold Type check
@@ -330,7 +330,7 @@ export const signature: (props: MenuGroupProps) => JSX.Element | null =
 
 ### `MenuLabel`
 
-Non-interactive section label; renders `<div data-slot="menu-label">` inside `<MenuList>` or delegates to stock `DropdownMenuLabel` outside `<MenuList>`.
+Non-interactive section label; renders `<div data-slot="menu-label">` inside `<MenuList>` or delegates to stock `DropdownMenuLabel` outside `<MenuList>`. Concept: [Menu List](/docs/learn/menus-and-navigation#menu-list).
 
 ```ts
 // #fold Type check
@@ -352,7 +352,7 @@ export const signature: (props: MenuLabelProps) => JSX.Element | null =
 
 ### `MenuItem`
 
-Action item; renders a `min-h-11` `role="menuitem"` button inside `<MenuList>` (calling `onClose` on activation unless `closeOnClick={false}` or `defaultPrevented`) or delegates to stock `DropdownMenuItem` outside `<MenuList>`.
+Action item; renders a `min-h-11` `role="menuitem"` button inside `<MenuList>` (calling `onClose` on activation unless `closeOnClick={false}` or `defaultPrevented`) or delegates to stock `DropdownMenuItem` outside `<MenuList>`. Concept: [Menu List](/docs/learn/menus-and-navigation#menu-list).
 
 ```ts
 // #fold Type check
@@ -373,7 +373,7 @@ export const signature: (props: MenuItemProps) => JSX.Element | null = MenuItem
 
 ### `MenuCheckboxItem`
 
-Toggleable checkbox item; renders `role="menuitemcheckbox"` with `aria-checked` and `data-checked` inside `<MenuList>` or delegates to stock `DropdownMenuCheckboxItem` outside `<MenuList>`.
+Toggleable checkbox item; renders `role="menuitemcheckbox"` with `aria-checked` and `data-checked` inside `<MenuList>` or delegates to stock `DropdownMenuCheckboxItem` outside `<MenuList>`. Concept: [Menu List](/docs/learn/menus-and-navigation#menu-list).
 
 ```ts
 // #fold Type check
@@ -395,7 +395,7 @@ export const signature: (props: MenuCheckboxItemProps) => JSX.Element | null =
 
 ### `MenuRadioGroup`
 
-Mutually exclusive radio group; manages controlled or uncontrolled `value` inside `<MenuList>` or delegates to stock `DropdownMenuRadioGroup` outside `<MenuList>`.
+Mutually exclusive radio group; manages controlled or uncontrolled `value` inside `<MenuList>` or delegates to stock `DropdownMenuRadioGroup` outside `<MenuList>`. Concept: [Menu List](/docs/learn/menus-and-navigation#menu-list).
 
 ```ts
 // #fold Type check
@@ -417,7 +417,7 @@ export const signature: (props: MenuRadioGroupProps) => JSX.Element | null =
 
 ### `MenuRadioItem`
 
-Single option inside `<MenuRadioGroup>`; renders `role="menuitemradio"` with `aria-checked` and `data-checked` inside `<MenuList>` or delegates to stock `DropdownMenuRadioItem` outside `<MenuList>`.
+Single option inside `<MenuRadioGroup>`; renders `role="menuitemradio"` with `aria-checked` and `data-checked` inside `<MenuList>` or delegates to stock `DropdownMenuRadioItem` outside `<MenuList>`. Concept: [Menu List](/docs/learn/menus-and-navigation#menu-list).
 
 ```ts
 // #fold Type check
@@ -439,7 +439,7 @@ export const signature: (props: MenuRadioItemProps) => JSX.Element | null =
 
 ### `MenuSeparator`
 
-Visual divider; renders stock `Separator` with `data-slot="menu-separator"` inside `<MenuList>` or delegates to stock `DropdownMenuSeparator` outside `<MenuList>`.
+Visual divider; renders stock `Separator` with `data-slot="menu-separator"` inside `<MenuList>` or delegates to stock `DropdownMenuSeparator` outside `<MenuList>`. Concept: [Menu List](/docs/learn/menus-and-navigation#menu-list).
 
 ```ts
 // #fold Type check
@@ -461,7 +461,7 @@ export const signature: (props: MenuSeparatorProps) => JSX.Element | null =
 
 ### `MenuShortcut`
 
-Right-aligned keyboard shortcut hint hidden automatically on hoverless touch devices (`[@media(any-hover:none)]`); renders `data-slot="menu-shortcut"` inside `<MenuList>` or delegates to stock `DropdownMenuShortcut` outside `<MenuList>`.
+Right-aligned keyboard shortcut hint hidden automatically on hoverless touch devices (`[@media(any-hover:none)]`); renders `data-slot="menu-shortcut"` inside `<MenuList>` or delegates to stock `DropdownMenuShortcut` outside `<MenuList>`. Concept: [Menu List](/docs/learn/menus-and-navigation#menu-list).
 
 ```ts
 // #fold Type check
@@ -482,7 +482,7 @@ export const signature: (props: MenuShortcutProps) => JSX.Element = MenuShortcut
 
 ### `MenuSub`
 
-Nested submenu container; renders an in-place `DrilldownView` (`subMode="drilldown"`) or stacked stock `Drawer` (`subMode="nested-drawer"`) inside `<MenuList>`, or delegates to stock `DropdownMenuSub` outside `<MenuList>`.
+Nested submenu container; renders an in-place `DrilldownView` (`subMode="drilldown"`) or stacked stock `Drawer` (`subMode="nested-drawer"`) inside `<MenuList>`, or delegates to stock `DropdownMenuSub` outside `<MenuList>`. Concept: [Menu List](/docs/learn/menus-and-navigation#menu-list).
 
 ```ts
 // #fold Type check
@@ -503,7 +503,7 @@ export const signature: (props: MenuSubProps) => JSX.Element = MenuSub
 
 ### `MenuSubTrigger`
 
-Trigger opening the enclosing `<MenuSub>`; renders a `DrilldownTrigger` or `DrawerTrigger` inside `<MenuList>` (returning `null` outside `<MenuSub>` or on inactive views) or delegates to stock `DropdownMenuSubTrigger` outside `<MenuList>`.
+Trigger opening the enclosing `<MenuSub>`; renders a `DrilldownTrigger` or `DrawerTrigger` inside `<MenuList>` (returning `null` outside `<MenuSub>` or on inactive views) or delegates to stock `DropdownMenuSubTrigger` outside `<MenuList>`. Concept: [Menu List](/docs/learn/menus-and-navigation#menu-list).
 
 ```ts
 // #fold Type check
@@ -525,7 +525,7 @@ export const signature: (props: MenuSubTriggerProps) => JSX.Element | null =
 
 ### `MenuSubContent`
 
-Content panel for the enclosing `<MenuSub>`; renders inside the active `DrilldownView` or nested `DrawerContent` inside `<MenuList>` (returning `null` outside `<MenuSub>`), or delegates to stock `DropdownMenuSubContent` outside `<MenuList>`.
+Content panel for the enclosing `<MenuSub>`; renders inside the active `DrilldownView` or nested `DrawerContent` inside `<MenuList>` (returning `null` outside `<MenuSub>`), or delegates to stock `DropdownMenuSubContent` outside `<MenuList>`. Concept: [Menu List](/docs/learn/menus-and-navigation#menu-list).
 
 ```ts
 // #fold Type check
@@ -547,7 +547,7 @@ export const signature: (props: MenuSubContentProps) => JSX.Element | null =
 
 ### `useMenuListSession`
 
-Carries the active submenu path and focused item across live **Surface Swaps** between stock desktop menus (`DropdownMenu`) and adapted mobile hosts (`Drawer` + `MenuList`).
+Carries the active submenu path and focused item across live **Surface Swaps** between stock desktop menus (`DropdownMenu`) and adapted mobile hosts (`Drawer` + `MenuList`). Concept: [Menu List](/docs/learn/menus-and-navigation#menu-list) and [Surface Swap](/docs/learn/overlay-sessions#surface-swap).
 
 ```ts
 // #fold Type check
@@ -583,7 +583,7 @@ export const signature: (
 
 ### `useMenuListContext`
 
-Reads the enclosing `<MenuList>` context, or returns `null` when rendered outside `<MenuList>` (causing polymorphic `Menu*` parts to delegate to stock Base UI menu primitives).
+Reads the enclosing `<MenuList>` context, or returns `null` when rendered outside `<MenuList>` (causing polymorphic `Menu*` parts to delegate to stock Base UI menu primitives). Concept: [Menu List](/docs/learn/menus-and-navigation#menu-list).
 
 ```ts
 // #fold Type check

@@ -83,7 +83,7 @@ If you install manually instead of using the CLI, add the exact same rules from 
 
 ## `patterns`
 
-`patterns` is a standalone, CSS-only `registry:style` item that adds hatched and dotted background treatments on first paint with zero JavaScript, React wrappers, measurements, or theme tokens. Each low-specificity rule is shared between the utility class (`.pattern-hatched`, `.pattern-dotted`) and the matching [`GridCell`](/docs/components/grid#gridcell) attribute (`[data-slot="grid-cell"][data-pattern="hatched"]`, `[data-slot="grid-cell"][data-pattern="dotted"]`). Unrelated elements with a `data-pattern` attribute stay plain.
+`patterns` is a standalone, CSS-only `registry:style` item that adds hatched and dotted background treatments on first paint with zero JavaScript, React wrappers, measurements, or theme tokens. Each low-specificity rule is shared between the utility class (`.pattern-hatched`, `.pattern-dotted`) and the matching [`GridCell`](/docs/components/grid#gridcell) attribute (`[data-slot="grid-cell"][data-pattern="hatched"]`, `[data-slot="grid-cell"][data-pattern="dotted"]`). Unrelated elements with a `data-pattern` attribute stay plain. Concept: [Opt-in functional styles](/docs/learn/styling#opt-in-functional-styles).
 
 <InstallTabs name="patterns" />
 

@@ -157,6 +157,8 @@ export function SidebarNav() {
 
 ### `NavList`
 
+Concept: [Nav List](/docs/learn/menus-and-navigation#nav-list).
+
 ```ts
 // #fold Type check
 import type { JSX } from "react"
@@ -181,7 +183,7 @@ export const signature: <TView extends string = string>(
 
 ### `useNavListSession`
 
-Connects one shared `<NavSection>` / `<NavLink>` tree to both stock `<NavigationMenu>` and an adapted host (`Drawer`, `Sheet`, or `Dialog`), preserving active section path and focus across live **Surface Swaps**.
+Connects one shared `<NavSection>` / `<NavLink>` tree to both stock `<NavigationMenu>` and an adapted host (`Drawer`, `Sheet`, or `Dialog`), preserving active section path and focus across live **Surface Swaps**. Concept: [Nav List](/docs/learn/menus-and-navigation#nav-list) and [Surface Swap](/docs/learn/overlay-sessions#surface-swap).
 
 ```ts
 // #fold Type check
@@ -222,7 +224,7 @@ export const signature: (
 
 ### `useNavListOverflow`
 
-Binds only the overflow destinations supplied by [Navigation Menu Overflow List](/docs/components/navigation-menu-overflow-list) to an adaptive `Drawer` + `NavList`, preserving the open section path and focused destination across width changes and **Surface Swaps**.
+Binds only the overflow destinations supplied by [Navigation Menu Overflow List](/docs/components/navigation-menu-overflow-list) to an adaptive `Drawer` + `NavList`, preserving the open section path and focused destination across width changes and **Surface Swaps**. Concept: [Navigation Overflow](/docs/learn/menus-and-navigation#navigation-overflow).
 
 ```ts
 // #fold Type check
@@ -259,7 +261,7 @@ Compare [moving just the links that no longer fit](/playgrounds/adaptive?preset=
 
 ### `useNavListContext`
 
-Reads the enclosing `<NavList>` context (`NavListContextValue`), or returns `null` when rendered outside `<NavList>` (for example, directly inside stock `<NavigationMenu>`).
+Reads the enclosing `<NavList>` context (`NavListContextValue`), or returns `null` when rendered outside `<NavList>` (for example, directly inside stock `<NavigationMenu>`). Concept: [Nav List](/docs/learn/menus-and-navigation#nav-list).
 
 ```ts
 // #fold Type check

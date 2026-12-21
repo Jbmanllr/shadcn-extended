@@ -20,7 +20,7 @@ export const viewport = {
 
 ## Install
 
-Install [`Adaptive`](/docs/components/adaptive), [`useAdaptiveOverlay`](/docs/reference/hooks#useadaptiveoverlay), and [`DrawerKeyboardShell`](/docs/components/drawer-keyboard-shell). All UI files install under `@/components/ui/shadcn-extended/`.
+Install [`Adaptive`](/docs/components/adaptive#adaptive), [`useAdaptiveOverlay`](/docs/reference/hooks#useadaptiveoverlay), and [`DrawerKeyboardShell`](/docs/components/drawer-keyboard-shell#drawerkeyboardshell). All UI files install under `@/components/ui/shadcn-extended/`.
 
 <InstallTabs name="adaptive" />
 
@@ -34,15 +34,15 @@ Unmodified upstream `shadcn/ui` Base UI `src/components/ui/drawer.tsx` calls `Re
 
 1. Put compositions using [`useAdaptiveOverlay`](/docs/reference/hooks#useadaptiveoverlay), [`useAdaptiveSelection`](/docs/reference/hooks#useadaptiveselection), [`useStagedValue`](/docs/reference/hooks#usestagedvalue), or stock `Drawer` inside a `"use client"` module.
 2. Pass Server Component subtrees into that client shell as `children` or element props.
-3. Import RSC-safe modules (`@/lib/responsive-config`, `@internationalized/date`, and pure CSS layout primitives such as [`Section`](/docs/components/section) and [`Container`](/docs/components/container)) directly in Server Components.
+3. Import RSC-safe modules (`@/lib/responsive-config`, `@internationalized/date`, and pure CSS layout primitives such as [`Section`](/docs/components/section#section) and [`Container`](/docs/components/container#container)) directly in Server Components.
 
 ## Share one Server Component across `<Adaptive>` branches
 
-Create a Server Component element once and pass the same variable to each [`Adaptive`](/docs/components/adaptive) branch so React reuses the element in the RSC payload. When two distinct Server Components read the same data source across branches, wrap the shared fetch in `React.cache()` so I/O runs once per request.
+Create a Server Component element once and pass the same variable to each [`Adaptive`](/docs/components/adaptive#adaptive) branch so React reuses the element in the RSC payload. When two distinct Server Components read the same data source across branches, wrap the shared fetch in `React.cache()` so I/O runs once per request.
 
 ## Configure SSR defaults
 
-Without a provider, [`Adaptive`](/docs/components/adaptive) and [`ByInput`](/docs/components/by-input) read `ssrBreakpoint` (`"md"`) and `ssrInputCapability` (`"fine"`) from [`responsiveConfig`](/docs/reference/hooks#responsiveconfig) in `@/lib/responsive-config.ts`. To override `defaultResponsive`, `ssrBreakpoint`, or `ssrInputCapability` for a subtree (for example from request headers), wrap it in [`ResponsiveProvider`](/docs/reference/hooks#responsiveprovider). See [Configuration Reference](/docs/reference/configuration#responsive-configuration-keys) and [Global Config & `<ResponsiveProvider>`](/docs/learn/resolution-cascade#global-config--responsiveprovider).
+Without a provider, [`Adaptive`](/docs/components/adaptive#adaptive) and [`ByInput`](/docs/components/by-input#byinput) read `ssrBreakpoint` (`"md"`) and `ssrInputCapability` (`"fine"`) from [`responsiveConfig`](/docs/reference/hooks#responsiveconfig) in `@/lib/responsive-config.ts`. To override `defaultResponsive`, `ssrBreakpoint`, or `ssrInputCapability` for a subtree (for example from request headers), wrap it in [`ResponsiveProvider`](/docs/reference/hooks#responsiveprovider). See [Configuration Reference](/docs/reference/configuration#responsive-configuration-keys) and [Global Config & ResponsiveProvider](/docs/learn/resolution-cascade#global-config--responsiveprovider).
 
 ## Complete example
 

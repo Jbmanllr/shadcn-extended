@@ -5,7 +5,7 @@ description: Coordinate top, bottom, left, and right Navbar axes, Navigation Rai
 
 App shells often maintain separate navigation components for a mobile bottom tab bar, a tablet vertical rail, and a desktop top bar. Each copy duplicates active links, scroll-hide logic, safe-area offsets, and focus restoration—and a scrolling header that hides itself while a user is inside an open dropdown traps or clips the menu.
 
-[`Navbar`](/docs/components/navbar) unifies all four [**Edge Directions**](/docs/learn/resolution-cascade#edge-direction) into one responsive tree driven by orthogonal bar axes, while [`useScrollState`](/docs/reference/hooks#usescrollstate), [`useNavIndicator`](/docs/reference/hooks#usenavindicator), [`useBarRetractionLock`](/docs/reference/hooks#usebarretractionlock), and [`ScrollProgress`](/docs/components/scroll-progress) stay installable as standalone building blocks.
+[`Navbar`](/docs/components/navbar#navbar) unifies all four [**Edge Directions**](/docs/learn/resolution-cascade#edge-direction) into one responsive tree driven by orthogonal bar axes, while [`useScrollState`](/docs/reference/hooks#usescrollstate), [`useNavIndicator`](/docs/reference/hooks#usenavindicator), [`useBarRetractionLock`](/docs/reference/hooks#usebarretractionlock), and [`ScrollProgress`](/docs/components/scroll-progress#scrollprogress) stay installable as standalone building blocks.
 
 ## Bar Behavior
 
@@ -126,7 +126,7 @@ Reading raw `scrollY` pixels on every scroll frame re-renders React continuously
 
 A **Scroll Landmark** is a tracked page element or viewport threshold observed to trigger discrete scroll state transitions—such as scrolling past a hero section or reaching a footer.
 
-Read discrete scroll flags (`scrolled`, `direction`, `retracted`, `landmarks`) with [`useScrollState`](/docs/reference/hooks#usescrollstate), which updates React state only when boolean thresholds cross. For continuous `0..1` reading progress with zero React re-renders per scroll pixel, compose [`ScrollProgress`](/docs/components/scroll-progress), [`ScrollProgressBar`](/docs/components/scroll-progress#scrollprogressbar), [`ScrollProgressRing`](/docs/components/scroll-progress#scrollprogressring), and [`ScrollProgressValue`](/docs/components/scroll-progress#scrollprogressvalue) backed by [`subscribeScrollProgress`](/docs/reference/hooks#subscribescrollprogress).
+Read discrete scroll flags (`scrolled`, `direction`, `retracted`, `landmarks`) with [`useScrollState`](/docs/reference/hooks#usescrollstate), which updates React state only when boolean thresholds cross. For continuous `0..1` reading progress with zero React re-renders per scroll pixel, compose [`ScrollProgress`](/docs/components/scroll-progress#scrollprogress), [`ScrollProgressBar`](/docs/components/scroll-progress#scrollprogressbar), [`ScrollProgressRing`](/docs/components/scroll-progress#scrollprogressring), and [`ScrollProgressValue`](/docs/components/scroll-progress#scrollprogressvalue) backed by [`subscribeScrollProgress`](/docs/reference/hooks#subscribescrollprogress).
 
 ## Nav Indicator
 
@@ -164,13 +164,15 @@ export function PinnedSearchTrigger() {
 
 <Aside title="Split-context render isolation and safe areas">
   [`NavbarProvider`](/docs/components/navbar#navbarprovider) separates layout
-  geometry (`useNavbarLayout`), scroll state (`useNavbarScroll`), and toggleable
-  disclosure (`useNavbarDisclosure`) into independent contexts so scroll updates
-  never re-render static nav items or inset content. Bottom bars read safe-area
-  insets (see [viewport prerequisites](/docs/quick-start/vite#prerequisites))
-  and virtual keyboard height via
-  [`useVirtualKeyboard`](/docs/reference/hooks#usevirtualkeyboard) so navigation
-  stays above the home indicator and software keyboard.
+  geometry ([`useNavbarLayout`](/docs/components/navbar#usenavbarlayout)),
+  scroll state ([`useNavbarScroll`](/docs/components/navbar#usenavbarscroll)),
+  and toggleable disclosure
+  ([`useNavbarDisclosure`](/docs/components/navbar#usenavbardisclosure)) into
+  independent contexts so scroll updates never re-render static nav items or
+  inset content. Bottom bars read safe-area insets (see [viewport
+  prerequisites](/docs/quick-start/vite#prerequisites)) and virtual keyboard
+  height via [`useVirtualKeyboard`](/docs/reference/hooks#usevirtualkeyboard) so
+  navigation stays above the home indicator and software keyboard.
 </Aside>
 
 Explore all 4 edges, 6 presets, and live **Scroll Landmarks** in the [Navbar Playground](/playgrounds/navbar), or continue to [Layout, Sections & Grids](/docs/learn/layout-and-grids).

@@ -329,7 +329,7 @@ export function LoadingCommandExample() {
 
 ### `CommandPanel`
 
-Standalone embedded command root built on `@base-ui/react/autocomplete` (`inline`, `open`, `autoHighlight`) providing search, filtering, visibility tracking, and keyboard navigation context to descendant parts.
+Standalone embedded command root built on `@base-ui/react/autocomplete` (`inline`, `open`, `autoHighlight`) providing search, filtering, visibility tracking, and keyboard navigation context to descendant parts. Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check
@@ -355,7 +355,7 @@ export const signature: <ItemValue = string>(
 
 ### `CommandPanelInput`
 
-Search input (`Autocomplete.Input`) composed inside host `InputGroup` with a leading search icon, IME composition protection, `data-base-ui-swipe-ignore`, and coarse-pointer `16px` (`text-base`) sizing.
+Search input (`Autocomplete.Input`) composed inside host `InputGroup` with a leading search icon, IME composition protection, `data-base-ui-swipe-ignore`, and coarse-pointer `16px` (`text-base`) sizing. Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check
@@ -379,7 +379,7 @@ export const signature: (props: CommandPanelInputProps) => ReactElement =
 
 ### `CommandPanelList`
 
-Scrollable `role="listbox"` container (`Autocomplete.List`) for `CommandPanelGroup`, `CommandPanelCollection`, and `CommandPanelItem` nodes. Automatically hides via `data-empty:hidden` when zero items match.
+Scrollable `role="listbox"` container (`Autocomplete.List`) for `CommandPanelGroup`, `CommandPanelCollection`, and `CommandPanelItem` nodes. Automatically hides via `data-empty:hidden` when zero items match. Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check
@@ -403,7 +403,7 @@ export const signature: (props: CommandPanelListProps) => ReactElement =
 
 ### `CommandPanelCollection`
 
-Renders filtered `items` or `filteredItems` through Base UI `Autocomplete.Collection` and marks descendants as collection-driven.
+Renders filtered `items` or `filteredItems` through Base UI `Autocomplete.Collection` and marks descendants as collection-driven. Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check
@@ -427,7 +427,7 @@ export const signature: (props: CommandPanelCollectionProps) => ReactElement =
 
 ### `CommandPanelGroup`
 
-Structural command section (`Autocomplete.Group`) with an optional `heading` (`Autocomplete.GroupLabel`) that tracks child visibility and sets `hidden` when all child items are filtered out (unless `forceMount` is `true`).
+Structural command section (`Autocomplete.Group`) with an optional `heading` (`Autocomplete.GroupLabel`) that tracks child visibility and sets `hidden` when all child items are filtered out (unless `forceMount` is `true`). Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check
@@ -451,7 +451,7 @@ export const signature: (props: CommandPanelGroupProps) => ReactElement =
 
 ### `CommandPanelItem`
 
-Selectable command row (`Autocomplete.Item`, memoized) supporting generic `value`, `keywords`, `index` for virtualization, `onSelect`, and automatic `content-visibility: auto` optimization when not `virtualized`.
+Selectable command row (`Autocomplete.Item`, memoized) supporting generic `value`, `keywords`, `index` for virtualization, `onSelect`, and automatic `content-visibility: auto` optimization when not `virtualized`. Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check
@@ -477,7 +477,7 @@ export const signature: <ItemValue = string>(
 
 ### `CommandPanelEmpty`
 
-Polite status region (`Autocomplete.Status`) rendered outside `CommandPanelList` that stays mounted for reliable screen-reader announcements and reveals `children` only when the list is empty and not loading.
+Polite status region (`Autocomplete.Status`) rendered outside `CommandPanelList` that stays mounted for reliable screen-reader announcements and reveals `children` only when the list is empty and not loading. Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check
@@ -501,7 +501,7 @@ export const signature: (props: CommandPanelEmptyProps) => ReactElement =
 
 ### `CommandPanelLoading`
 
-Loading status region rendered outside `CommandPanelList`. Registers active loading state on the root (`aria-busy` on `CommandPanelList` and suppresses `CommandPanelEmpty`). Renders `role="progressbar"` with `aria-valuenow` when `progress` is provided, or `Autocomplete.Status` with `aria-busy="true"` otherwise.
+Loading status region rendered outside `CommandPanelList`. Registers active loading state on the root (`aria-busy` on `CommandPanelList` and suppresses `CommandPanelEmpty`). Renders `role="progressbar"` with `aria-valuenow` when `progress` is provided, or `Autocomplete.Status` with `aria-busy="true"` otherwise. Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check
@@ -525,7 +525,7 @@ export const signature: (props: CommandPanelLoadingProps) => ReactElement =
 
 ### `CommandPanelSeparator`
 
-Presentational divider (`Autocomplete.Separator` composing stock `<Separator role="presentation" aria-hidden="true" />`) that hides automatically when its group or list is empty unless `alwaysRender` is `true`.
+Presentational divider (`Autocomplete.Separator` composing stock `<Separator role="presentation" aria-hidden="true" />`) that hides automatically when its group or list is empty unless `alwaysRender` is `true`. Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check
@@ -549,7 +549,7 @@ export const signature: (props: CommandPanelSeparatorProps) => ReactElement =
 
 ### `CommandPanelShortcut`
 
-Keyboard shortcut hint badge composing host `Kbd` (`dir="ltr"` by default with `[unicode-bidi:isolate]`), hidden on hoverless touch devices (`[@media(any-hover:none)]:hidden`).
+Keyboard shortcut hint badge composing host `Kbd` (`dir="ltr"` by default with `[unicode-bidi:isolate]`), hidden on hoverless touch devices (`[@media(any-hover:none)]:hidden`). Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check
@@ -573,7 +573,7 @@ export const signature: (props: CommandPanelShortcutProps) => ReactElement =
 
 ### `CommandPanelFooter`
 
-Bottom keyboard-hint bar (`data-slot="command-panel-footer"`, `data-picker-zone="footer"`), hidden on hoverless touch devices (`[@media(any-hover:none)]:hidden`).
+Bottom keyboard-hint bar (`data-slot="command-panel-footer"`, `data-picker-zone="footer"`), hidden on hoverless touch devices (`[@media(any-hover:none)]:hidden`). Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check
@@ -597,7 +597,7 @@ export const signature: (props: CommandPanelFooterProps) => ReactElement =
 
 ### `useCommandPanel`
 
-Reads the complete `CommandPanel` context (`state`, `actions`, and `meta`). Subscribes to search and visibility updates; prefer `useCommandActions` or `useCommandMeta` when you do not need live `state`.
+Reads the complete `CommandPanel` context (`state`, `actions`, and `meta`). Subscribes to search and visibility updates; prefer `useCommandActions` or `useCommandMeta` when you do not need live `state`. Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check
@@ -614,7 +614,7 @@ export const signature: () => CommandPanelContextValue = useCommandPanel
 
 ### `useCommandActions`
 
-Reads stable imperative command actions without subscribing to search or visibility state changes.
+Reads stable imperative command actions without subscribing to search or visibility state changes. Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check
@@ -631,7 +631,7 @@ export const signature: () => CommandPanelStableActions = useCommandActions
 
 ### `useCommandMeta`
 
-Reads stable command panel metadata and DOM refs without subscribing to search or visibility updates.
+Reads stable command panel metadata and DOM refs without subscribing to search or visibility updates. Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check
@@ -648,7 +648,7 @@ export const signature: () => CommandPanelMeta = useCommandMeta
 
 ### `useCommandFilteredItems`
 
-Returns the current filtered items from Base UI `Autocomplete.useFilteredItems()` and registers a consumer so `items`-driven rendering does not emit the static-children dev warning.
+Returns the current filtered items from Base UI `Autocomplete.useFilteredItems()` and registers a consumer so `items`-driven rendering does not emit the static-children dev warning. Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check

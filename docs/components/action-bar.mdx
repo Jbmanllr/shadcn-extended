@@ -280,7 +280,7 @@ export function ResponsiveSelectionActions({
 
 ### `ActionBar`
 
-Root provider managing controlled or uncontrolled open state, split open/config/actions contexts, and the single `aria-live="polite"` announcement region.
+Root provider managing controlled or uncontrolled open state, split open/config/actions contexts, and the single `aria-live="polite"` announcement region. Concept: [Action Bar](/docs/learn/menus-and-navigation#action-bar).
 
 ```ts
 // #fold Type check
@@ -304,7 +304,7 @@ export const signature: (props: ActionBarProps) => JSX.Element = ActionBar
 
 ### `ActionBarContent`
 
-Fixed floating `@base-ui/react/toolbar` container handling roving keyboard navigation, `Escape` dismissal, focus restoration, and passive virtual-keyboard tracking.
+Fixed floating `@base-ui/react/toolbar` container handling roving keyboard navigation, `Escape` dismissal, focus restoration, and passive virtual-keyboard tracking. Concept: [Action Bar](/docs/learn/menus-and-navigation#action-bar).
 
 ```ts
 // #fold Type check
@@ -328,7 +328,7 @@ export const signature: (props: ActionBarContentProps) => JSX.Element =
 
 ### `ActionBarCount`
 
-Selection counter badge (`tabular-nums`) wired to the enclosing `<ActionBar>` live region so count changes announce politely without duplicating open/close announcements.
+Selection counter badge (`tabular-nums`) wired to the enclosing `<ActionBar>` live region so count changes announce politely without duplicating open/close announcements. Concept: [Action Bar](/docs/learn/menus-and-navigation#action-bar).
 
 ```ts
 // #fold Type check
@@ -352,7 +352,7 @@ export const signature: (props: ActionBarCountProps) => JSX.Element =
 
 ### `ActionBarGroup`
 
-Logical toolbar button/control group wrapping `Toolbar.Group`.
+Logical toolbar button/control group wrapping `Toolbar.Group`. Concept: [Action Bar](/docs/learn/menus-and-navigation#action-bar).
 
 ```ts
 // #fold Type check
@@ -374,7 +374,7 @@ export const signature: (props: ActionBarGroupProps) => JSX.Element =
 
 ### `ActionBarSeparator`
 
-Orientation-aware toolbar divider wrapping `Toolbar.Separator`.
+Orientation-aware toolbar divider wrapping `Toolbar.Separator`. Concept: [Action Bar](/docs/learn/menus-and-navigation#action-bar).
 
 ```ts
 // #fold Type check
@@ -396,7 +396,7 @@ export const signature: (props: ActionBarSeparatorProps) => JSX.Element =
 
 ### `ActionBarAction`
 
-Toolbar action button wrapping `Toolbar.Button` with `buttonVariants` styling, `focusableWhenDisabled={true}` default, and `44×44px` coarse-pointer hit targets.
+Toolbar action button wrapping `Toolbar.Button` with `buttonVariants` styling, `focusableWhenDisabled={true}` default, and `44×44px` coarse-pointer hit targets. Concept: [Action Bar](/docs/learn/menus-and-navigation#action-bar).
 
 ```ts
 // #fold Type check
@@ -418,7 +418,7 @@ export const signature: (props: ActionBarActionProps) => JSX.Element =
 
 ### `ActionBarLink`
 
-Toolbar link control wrapping `Toolbar.Link` with `buttonVariants` styling and coarse-pointer hit-target clearance.
+Toolbar link control wrapping `Toolbar.Link` with `buttonVariants` styling and coarse-pointer hit-target clearance. Concept: [Action Bar](/docs/learn/menus-and-navigation#action-bar).
 
 ```ts
 // #fold Type check
@@ -440,7 +440,7 @@ export const signature: (props: ActionBarLinkProps) => JSX.Element =
 
 ### `ActionBarInput`
 
-Toolbar text input wrapping `Toolbar.Input` and stock `<Input />` (customizable via `render`) with `focusableWhenDisabled={true}` and `min-h-11` coarse-pointer height.
+Toolbar text input wrapping `Toolbar.Input` and stock `<Input />` (customizable via `render`) with `focusableWhenDisabled={true}` and `min-h-11` coarse-pointer height. Concept: [Action Bar](/docs/learn/menus-and-navigation#action-bar).
 
 ```ts
 // #fold Type check
@@ -462,7 +462,7 @@ export const signature: (props: ActionBarInputProps) => JSX.Element =
 
 ### `ActionBarClear`
 
-Dismissal button calling `actions.dismiss("clear-button", event.nativeEvent)` unless `event.defaultPrevented`. Renders a default close icon with `aria-label="Clear selection"` when `children` is omitted.
+Dismissal button calling `actions.dismiss("clear-button", event.nativeEvent)` unless `event.defaultPrevented`. Renders a default close icon with `aria-label="Clear selection"` when `children` is omitted. Concept: [Action Bar](/docs/learn/menus-and-navigation#action-bar).
 
 ```ts
 // #fold Type check
@@ -486,7 +486,7 @@ export const signature: (props: ActionBarClearProps) => JSX.Element =
 
 ### `useActionBarOpen`
 
-Reads the current open state from the enclosing `<ActionBar>`.
+Reads the current open state from the enclosing `<ActionBar>`. Concept: [Action Bar](/docs/learn/menus-and-navigation#action-bar).
 
 ```ts
 // #fold Type check
@@ -501,7 +501,7 @@ export const signature: () => boolean = useActionBarOpen
 
 ### `useActionBarActions`
 
-Reads referentially stable `{ setOpen, dismiss }` actions without subscribing to open state changes.
+Reads referentially stable `{ setOpen, dismiss }` actions without subscribing to open state changes. Concept: [Action Bar](/docs/learn/menus-and-navigation#action-bar).
 
 ```ts
 // #fold Type check

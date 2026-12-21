@@ -10,7 +10,7 @@ it("links each date and time control to its installable item and runnable exampl
     "utf8",
   )
   const components = Array.from(
-    guide.matchAll(/\]\(\/docs\/components\/([a-z-]+)\)/g),
+    guide.matchAll(/\]\(\/docs\/components\/([a-z-]+)(?:#[^)\s]+)?\)/g),
     (match) => match[1],
   )
   const registry = getAssembledRegistryMap()

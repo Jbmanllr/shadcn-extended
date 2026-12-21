@@ -33,7 +33,7 @@ body {
 
 ## Install
 
-Install [`Adaptive`](/docs/components/adaptive), [`useAdaptiveOverlay`](/docs/reference/hooks#useadaptiveoverlay), and [`DrawerKeyboardShell`](/docs/components/drawer-keyboard-shell) directly from the hosted registry without editing `components.json`. The CLI resolves stock `shadcn/ui` Base UI host primitives and [`adaptive-overlay-css`](/docs/reference/styles#adaptive-overlay-css) automatically.
+Install [`Adaptive`](/docs/components/adaptive#adaptive), [`useAdaptiveOverlay`](/docs/reference/hooks#useadaptiveoverlay), and [`DrawerKeyboardShell`](/docs/components/drawer-keyboard-shell#drawerkeyboardshell) directly from the hosted registry without editing `components.json`. The CLI resolves stock `shadcn/ui` Base UI host primitives and [`adaptive-overlay-css`](/docs/reference/styles#adaptive-overlay-css) automatically.
 
 <InstallTabs name="adaptive" />
 
@@ -45,9 +45,9 @@ Install [`Adaptive`](/docs/components/adaptive), [`useAdaptiveOverlay`](/docs/re
 
 ## Wire an adaptive overlay
 
-1. Call [`useAdaptiveOverlay`](/docs/reference/hooks#useadaptiveoverlay) above [`Adaptive`](/docs/components/adaptive) so open state and focus survive a [**Surface Swap**](/docs/learn/overlay-sessions#surface-swap).
+1. Call [`useAdaptiveOverlay`](/docs/reference/hooks#useadaptiveoverlay) above [`Adaptive`](/docs/components/adaptive#adaptive) so open state and focus survive a [**Surface Swap**](/docs/learn/overlay-sessions#surface-swap).
 2. Spread `overlay.root`, `overlay.trigger`, and `overlay.content` onto unmodified stock `Drawer` and `Dialog` primitives.
-3. Wrap the mobile `Drawer` body in [`DrawerKeyboardShell`](/docs/components/drawer-keyboard-shell) and [`DrawerKeyboardShellBody`](/docs/components/drawer-keyboard-shell#drawerkeyboardshellbody) so form actions stay reachable above the virtual keyboard.
+3. Wrap the mobile `Drawer` body in [`DrawerKeyboardShell`](/docs/components/drawer-keyboard-shell#drawerkeyboardshell) and [`DrawerKeyboardShellBody`](/docs/components/drawer-keyboard-shell#drawerkeyboardshellbody) so form actions stay reachable above the virtual keyboard.
 
 ## Complete example
 

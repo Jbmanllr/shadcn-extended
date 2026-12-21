@@ -7,15 +7,15 @@ Keep an uncontrolled form—including `<input type="file">`, third-party widgets
 
 ## What it assumes
 
-- [When CSS is enough](/docs/learn/choosing-a-surface#when-css-is-enough) — prefer one CSS-responsive host or lifted controlled values (`useStagedValue`) before reaching for DOM reparenting.
+- [When CSS is enough](/docs/learn/choosing-a-surface#when-css-is-enough) — prefer one CSS-responsive host or lifted controlled values ([`useStagedValue`](/docs/reference/hooks#usestagedvalue)) before reaching for DOM reparenting.
 - [Overlay Session & Surface Swap](/docs/learn/overlay-sessions#surface-swap) — how [`useAdaptiveOverlay`](/docs/reference/hooks#useadaptiveoverlay) coordinates `open` and `swapPhase`.
 - [Safe area and virtual keyboard](/docs/learn/overlay-sessions#safe-area-and-virtual-keyboard) — keeping bottom **Drawer** forms usable above mobile keyboards.
 
 ## Walkthrough
 
 1. **Copy the experimental helper alongside your client component.** Copy [experimental-session-portal.ts](https://github.com/Jbmanllr/shadcn-extended/blob/main/apps/docs/src/playgrounds/adaptive-builder/experimental-session-portal.ts) into your project's client directory. The helper uses `moveBefore` when supported to preserve live DOM state across moves and falls back to `appendChild` otherwise.
-2. **Create one portal container beside `useAdaptiveOverlay`.** Pass `overlay` (`{ open, swapPhase }`) and your self-contained form element to `useSessionPortal(overlay, <UploadForm />)`. The container stays allocated for the entire **Overlay Session** and resets cleanly when the overlay truly closes.
-3. **Mount one empty slot inside each Surface branch.** Attach `ref={slotRef}` and `data-adaptive-scroll` to an empty `<div>` inside each branch (`DrawerKeyboardShellBody`, `SheetContent`, `DialogContent`), then render `{portal}` once outside `<Adaptive>`.
+2. **Create one portal container beside [`useAdaptiveOverlay`](/docs/reference/hooks#useadaptiveoverlay).** Pass `overlay` (`{ open, swapPhase }`) and your self-contained form element to `useSessionPortal(overlay, <UploadForm />)`. The container stays allocated for the entire **Overlay Session** and resets cleanly when the overlay truly closes.
+3. **Mount one empty slot inside each Surface branch.** Attach `ref={slotRef}` and `data-adaptive-scroll` to an empty `<div>` inside each branch ([`DrawerKeyboardShellBody`](/docs/components/drawer-keyboard-shell#drawerkeyboardshellbody), `SheetContent`, `DialogContent`), then render `{portal}` once outside [`<Adaptive>`](/docs/components/adaptive#adaptive).
 4. **Keep primitive context parts in each Surface tree.** Keep `DrawerTitle`, `DialogTitle`, descriptions, close buttons, and nested popups inside their stock primitive—moving a DOM node cannot transfer React context across hosts. Direct-child CSS selectors must account for the wrapper `[data-session-portal]` element inside the slot.
 5. **Defer sensitive embeds and run device checks before shipping.** Add `data-adaptive-defer` to sensitive elements that must not move mid-interaction, never move an active `<iframe>`, and complete the [adaptive device checklist](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/testing/adaptive-device-checks.md) (iOS Safari, VoiceOver, NVDA, IME composition, rotation, and zoom) before considering production use.
 

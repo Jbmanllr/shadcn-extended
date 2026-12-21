@@ -126,6 +126,8 @@ Inherits the shared `--mark-*` tokens across `CornerMarks` and `GridMark` withou
 
 ### `GridIntersections`
 
+Concept: [Automatic Intersection Detection](/docs/learn/layout-and-grids#automatic-intersection-detection).
+
 ```ts
 // #fold Type check
 import type { JSX } from "react"
@@ -149,7 +151,7 @@ export const signature: (props: GridIntersectionsProps) => JSX.Element =
 
 ### `GRID_INTERSECTIONS_FINISHES`
 
-Frozen tuple of the six finishes accepted by `GridIntersections`'s `finish` prop (`type GridIntersectionsFinish = (typeof GRID_INTERSECTIONS_FINISHES)[number]`).
+Frozen tuple of the six finishes accepted by `GridIntersections`'s `finish` prop (`type GridIntersectionsFinish = (typeof GRID_INTERSECTIONS_FINISHES)[number]`). Concept: [Automatic Intersection Detection](/docs/learn/layout-and-grids#automatic-intersection-detection).
 
 ```ts
 // #fold Type check

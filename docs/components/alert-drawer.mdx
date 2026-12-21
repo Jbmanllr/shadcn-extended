@@ -252,7 +252,7 @@ export function ConfirmPurge({ purge }: { purge: () => Promise<void> }) {
 
 ### `AlertDrawer`
 
-Root controller wrapping unmodified stock `Drawer`; intentionally omits `modal`, `disablePointerDismissal`, `showSwipeHandle`, and `snapPoints*` so alert modal lock cannot be weakened.
+Root controller wrapping unmodified stock `Drawer`; intentionally omits `modal`, `disablePointerDismissal`, `showSwipeHandle`, and `snapPoints*` so alert modal lock cannot be weakened. Concept: [Drag-to-dismiss, detents, and confirmations](/docs/learn/overlay-sessions#drag-to-dismiss-detents-and-confirmations).
 
 ```ts
 // #fold Type check
@@ -276,7 +276,7 @@ export const signature: (props: AlertDrawerProps) => JSX.Element = AlertDrawer
 
 ### `AlertDrawerTrigger`
 
-Trigger button opening `<AlertDrawer>` (delegates directly to stock `DrawerTrigger`).
+Trigger button opening `<AlertDrawer>` (delegates directly to stock `DrawerTrigger`). Concept: [Drag-to-dismiss, detents, and confirmations](/docs/learn/overlay-sessions#drag-to-dismiss-detents-and-confirmations).
 
 ```ts
 // #fold Type check
@@ -300,7 +300,7 @@ export const signature: (props: AlertDrawerTriggerProps) => JSX.Element =
 
 ### `AlertDrawerContent`
 
-Popup container wrapping `DrawerKeyboardShell` with `role="alertdialog"`, `data-base-ui-swipe-ignore=""`, `Cancel`-first focus on keyboard/mouse/initial mount, and popup focus on touch.
+Popup container wrapping `DrawerKeyboardShell` with `role="alertdialog"`, `data-base-ui-swipe-ignore=""`, `Cancel`-first focus on keyboard/mouse/initial mount, and popup focus on touch. Concept: [Drag-to-dismiss, detents, and confirmations](/docs/learn/overlay-sessions#drag-to-dismiss-detents-and-confirmations).
 
 ```ts
 // #fold Type check
@@ -324,7 +324,7 @@ export const signature: (props: AlertDrawerContentProps) => JSX.Element =
 
 ### `AlertDrawerHeader`
 
-Header container for `<AlertDrawerTitle>` and `<AlertDrawerDescription>` (delegates directly to stock `DrawerHeader`).
+Header container for `<AlertDrawerTitle>` and `<AlertDrawerDescription>` (delegates directly to stock `DrawerHeader`). Concept: [Drag-to-dismiss, detents, and confirmations](/docs/learn/overlay-sessions#drag-to-dismiss-detents-and-confirmations).
 
 ```ts
 // #fold Type check
@@ -346,7 +346,7 @@ export const signature: (props: AlertDrawerHeaderProps) => JSX.Element =
 
 ### `AlertDrawerFooter`
 
-Footer action row stacking confirmation and cancel controls in `flex-col-reverse` order for thumb reach.
+Footer action row stacking confirmation and cancel controls in `flex-col-reverse` order for thumb reach. Concept: [Drag-to-dismiss, detents, and confirmations](/docs/learn/overlay-sessions#drag-to-dismiss-detents-and-confirmations).
 
 ```ts
 // #fold Type check
@@ -368,7 +368,7 @@ export const signature: (props: AlertDrawerFooterProps) => JSX.Element =
 
 ### `AlertDrawerTitle`
 
-Accessible alert drawer heading wired to `aria-labelledby` (synchronizes element `id` when `render` is provided).
+Accessible alert drawer heading wired to `aria-labelledby` (synchronizes element `id` when `render` is provided). Concept: [Drag-to-dismiss, detents, and confirmations](/docs/learn/overlay-sessions#drag-to-dismiss-detents-and-confirmations).
 
 ```ts
 // #fold Type check
@@ -390,7 +390,7 @@ export const signature: (props: AlertDrawerTitleProps) => JSX.Element =
 
 ### `AlertDrawerDescription`
 
-Accessible alert drawer description wired to `aria-describedby` (synchronizes element `id` when `render` is provided).
+Accessible alert drawer description wired to `aria-describedby` (synchronizes element `id` when `render` is provided). Concept: [Drag-to-dismiss, detents, and confirmations](/docs/learn/overlay-sessions#drag-to-dismiss-detents-and-confirmations).
 
 ```ts
 // #fold Type check
@@ -412,7 +412,7 @@ export const signature: (props: AlertDrawerDescriptionProps) => JSX.Element =
 
 ### `AlertDrawerAction`
 
-Primary confirmation button tracked as focus fallback when `AlertDrawerCancel` is absent or disabled. Does **not** auto-close the drawer—call `setOpen(false)` or `overlay.close()` after handling the confirmation.
+Primary confirmation button tracked as focus fallback when `AlertDrawerCancel` is absent or disabled. Does **not** auto-close the drawer—call `setOpen(false)` or `overlay.close()` after handling the confirmation. Concept: [Drag-to-dismiss, detents, and confirmations](/docs/learn/overlay-sessions#drag-to-dismiss-detents-and-confirmations).
 
 ```ts
 // #fold Type check
@@ -434,7 +434,7 @@ export const signature: (props: AlertDrawerActionProps) => JSX.Element =
 
 ### `AlertDrawerCancel`
 
-Cancel/dismiss button wrapping stock `DrawerClose` and `Button` (`variant="outline"` default) that receives default WAI-ARIA `initialFocus` on keyboard and mouse open.
+Cancel/dismiss button wrapping stock `DrawerClose` and `Button` (`variant="outline"` default) that receives default WAI-ARIA `initialFocus` on keyboard and mouse open. Concept: [Drag-to-dismiss, detents, and confirmations](/docs/learn/overlay-sessions#drag-to-dismiss-detents-and-confirmations).
 
 ```ts
 // #fold Type check

@@ -84,7 +84,7 @@ Give each field a distinct name. In the calendar, move with the arrow keys, pres
 
 ### `DateRangePicker`
 
-Root state, contiguity validation, popover, and dual-field form submission provider for `DateRange | null` (`{ start: CalendarDate, end: CalendarDate }`), serializing committed endpoints as `YYYY-MM-DD` strings under `startName` and `endName`.
+Root state, contiguity validation, popover, and dual-field form submission provider for `DateRange | null` (`{ start: CalendarDate, end: CalendarDate }`), serializing committed endpoints as `YYYY-MM-DD` strings under `startName` and `endName`. Concept: [Temporal value taxonomy](/docs/learn/date-and-time#temporal-value-taxonomy) and [Partial Selection](/docs/learn/selection-commit#partial-selection).
 
 ```ts
 // #fold Type check
@@ -109,7 +109,7 @@ export const signature: (props: DateRangePickerProps) => ReactElement =
 
 ### `DateRangePickerTrigger`
 
-Popover trigger wrapping host `PopoverTrigger` and an outline `Button` by default, forwarding `disabled`, `required` (`data-required`), `readOnly` (`data-readonly`), and invalid state from `DateRangePicker`.
+Popover trigger wrapping host `PopoverTrigger` and an outline `Button` by default, forwarding `disabled`, `required` (`data-required`), `readOnly` (`data-readonly`), and invalid state from `DateRangePicker`. Concept: [Temporal value taxonomy](/docs/learn/date-and-time#temporal-value-taxonomy).
 
 ```ts
 // #fold Type check
@@ -129,7 +129,7 @@ export const signature: (props: DateRangePickerTriggerProps) => ReactElement =
 
 ### `DateRangePickerValue`
 
-Formatted readout of the committed `DateRange` (`data-slot="date-range-picker-value"`). Accepts `placeholder`, a custom `format(range)` callback, static `children`, or a render function `(value: DateRange | null) => ReactNode`.
+Formatted readout of the committed `DateRange` (`data-slot="date-range-picker-value"`). Accepts `placeholder`, a custom `format(range)` callback, static `children`, or a render function `(value: DateRange | null) => ReactNode`. Concept: [Temporal value taxonomy](/docs/learn/date-and-time#temporal-value-taxonomy).
 
 ```ts
 // #fold Type check
@@ -154,7 +154,7 @@ export const signature: (props: DateRangePickerValueProps) => ReactElement =
 
 ### `DateRangePickerContent`
 
-Popover body wrapping host `PopoverContent` (`data-surface="popover"`) with open-state validation alert rendering and transition cleanup on close.
+Popover body wrapping host `PopoverContent` (`data-surface="popover"`) with open-state validation alert rendering and transition cleanup on close. Concept: [Temporal value taxonomy](/docs/learn/date-and-time#temporal-value-taxonomy).
 
 ```ts
 // #fold Type check
@@ -172,7 +172,7 @@ export const signature: (
 
 ### `DateRangePickerPanel`
 
-Always-visible inline container (`role="group"`, `data-slot="date-range-picker-panel"`) styled through `--picker-frame` and `--picker-background` so it sheds its outer frame and fill inside overlays.
+Always-visible inline container (`role="group"`, `data-slot="date-range-picker-panel"`) styled through `--picker-frame` and `--picker-background` so it sheds its outer frame and fill inside overlays. Concept: [Temporal value taxonomy](/docs/learn/date-and-time#temporal-value-taxonomy).
 
 ```ts
 // #fold Type check
@@ -188,7 +188,7 @@ export const signature: (props: ComponentProps<"div">) => ReactElement =
 
 ### `DateRangePickerHeader`
 
-Header container rendering `<div data-slot="date-range-picker-header">` with `--picker-inset` padding inside `DateRangePickerPanel`, or host `PopoverHeader` inside `DateRangePickerContent`.
+Header container rendering `<div data-slot="date-range-picker-header">` with `--picker-inset` padding inside `DateRangePickerPanel`, or host `PopoverHeader` inside `DateRangePickerContent`. Concept: [Temporal value taxonomy](/docs/learn/date-and-time#temporal-value-taxonomy).
 
 ```ts
 // #fold Type check
@@ -204,7 +204,7 @@ export const signature: (props: ComponentProps<"div">) => ReactElement =
 
 ### `DateRangePickerTitle`
 
-Accessible title slot rendering `<h2>` (`data-slot="date-range-picker-title"`) inside `DateRangePickerPanel` and host `PopoverTitle` inside `DateRangePickerContent`, supporting Base UI `render`.
+Accessible title slot rendering `<h2>` (`data-slot="date-range-picker-title"`) inside `DateRangePickerPanel` and host `PopoverTitle` inside `DateRangePickerContent`, supporting Base UI `render`. Concept: [Temporal value taxonomy](/docs/learn/date-and-time#temporal-value-taxonomy).
 
 ```ts
 // #fold Type check
@@ -221,7 +221,7 @@ export const signature: (props: Popover.Title.Props) => ReactElement =
 
 ### `DateRangePickerDescription`
 
-Accessible description slot rendering `<p>` (`data-slot="date-range-picker-description"`) inside `DateRangePickerPanel` and host `PopoverDescription` inside `DateRangePickerContent`.
+Accessible description slot rendering `<p>` (`data-slot="date-range-picker-description"`) inside `DateRangePickerPanel` and host `PopoverDescription` inside `DateRangePickerContent`. Concept: [Temporal value taxonomy](/docs/learn/date-and-time#temporal-value-taxonomy).
 
 ```ts
 // #fold Type check
@@ -238,7 +238,7 @@ export const signature: (props: Popover.Description.Props) => ReactElement =
 
 ### `DateRangePickerField`
 
-Segmented date input bound to either the `"start"` or `"end"` endpoint of the range draft (default `aria-label`: `"Start date"` or `"End date"`).
+Segmented date input bound to either the `"start"` or `"end"` endpoint of the range draft (default `aria-label`: `"Start date"` or `"End date"`). Concept: [Segmented input and stock Calendar](/docs/learn/date-and-time#segmented-input-and-stock-calendar).
 
 ```ts
 // #fold Type check
@@ -262,7 +262,7 @@ export const signature: (props: DateRangePickerFieldProps) => ReactElement =
 
 ### `DateRangePickerCalendar`
 
-Contiguous range month grid backed by React Aria `RangeCalendar` (`data-slot="range-calendar"`). Accepts `aria-label`, `className`, `autoFocus`, and `defaultFocusedValue?: CalendarDate`.
+Contiguous range month grid backed by React Aria `RangeCalendar` (`data-slot="range-calendar"`). Accepts `aria-label`, `className`, `autoFocus`, and `defaultFocusedValue?: CalendarDate`. Concept: [Segmented input and stock Calendar](/docs/learn/date-and-time#segmented-input-and-stock-calendar).
 
 ```ts
 // #fold Type check
@@ -285,7 +285,7 @@ export const signature: (props: DateRangePickerCalendarProps) => ReactElement =
 
 ### `DateRangePickerFooter`
 
-Footer action row (`data-slot="selection-commit-footer"`, `data-picker-zone="footer"`, `data-mode`) using `--picker-inset` horizontal padding. Hidden by default when `visibility="staged"` and `commitMode="immediate"`; defaults omitted `children` to `DateRangePickerClear` + `DateRangePickerApply`.
+Footer action row (`data-slot="selection-commit-footer"`, `data-picker-zone="footer"`, `data-mode`) using `--picker-inset` horizontal padding. Hidden by default when `visibility="staged"` and `commitMode="immediate"`; defaults omitted `children` to `DateRangePickerClear` + `DateRangePickerApply`. Concept: [Selection Commit](/docs/learn/selection-commit#selection-commit).
 
 ```ts
 // #fold Type check
@@ -305,7 +305,7 @@ export const signature: (
 
 ### `DateRangePickerApply`
 
-Staged-mode confirmation button (`data-slot="selection-commit-apply"`, default label `"Apply"`). Commits both valid endpoints together and closes the popover.
+Staged-mode confirmation button (`data-slot="selection-commit-apply"`, default label `"Apply"`). Commits both valid endpoints together and closes the popover. Concept: [Staged Draft](/docs/learn/selection-commit#staged-draft).
 
 ```ts
 // #fold Type check
@@ -325,7 +325,7 @@ export const signature: (props: ActionButtonProps) => ReactElement | null =
 
 ### `DateRangePickerCancel`
 
-Staged-mode discard button (`data-slot="selection-commit-cancel"`, default label `"Cancel"`). Restores the committed range and closes the popover.
+Staged-mode discard button (`data-slot="selection-commit-cancel"`, default label `"Cancel"`). Restores the committed range and closes the popover. Concept: [Staged Draft](/docs/learn/selection-commit#staged-draft).
 
 ```ts
 // #fold Type check
@@ -345,7 +345,7 @@ export const signature: (props: ActionButtonProps) => ReactElement | null =
 
 ### `DateRangePickerClear`
 
-Clears both range endpoints (`data-slot="selection-commit-clear"`, default label `"Clear"`). Disables automatically when locked or already empty.
+Clears both range endpoints (`data-slot="selection-commit-clear"`, default label `"Clear"`). Disables automatically when locked or already empty. Concept: [Clear](/docs/learn/selection-commit#clear).
 
 ```ts
 // #fold Type check
@@ -365,7 +365,7 @@ export const signature: (props: ActionButtonProps) => ReactElement =
 
 ### `DateRangePickerReset`
 
-Restores the range to its reset baseline (`resetValue ?? defaultValue ?? null`, `data-slot="selection-commit-reset"`, default label `"Reset"`). Disables when locked or already matching the baseline.
+Restores the range to its reset baseline (`resetValue ?? defaultValue ?? null`, `data-slot="selection-commit-reset"`, default label `"Reset"`). Disables when locked or already matching the baseline. Concept: [Reset](/docs/learn/selection-commit#reset).
 
 ```ts
 // #fold Type check
@@ -385,7 +385,7 @@ export const signature: (props: ActionButtonProps) => ReactElement =
 
 ### `DateRangePickerClose`
 
-Overlay close control wrapping `Popover.Close` (`data-slot="popover-close"`). Returns `null` inside `DateRangePickerPanel`.
+Overlay close control wrapping `Popover.Close` (`data-slot="popover-close"`). Returns `null` inside `DateRangePickerPanel`. Concept: [Temporal value taxonomy](/docs/learn/date-and-time#temporal-value-taxonomy).
 
 ```ts
 // #fold Type check

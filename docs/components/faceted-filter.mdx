@@ -1058,7 +1058,7 @@ export function TanStackVirtualBody({
 
 ### `FacetedFilter`
 
-Standalone `Popover` faceted filter root wrapping host `Popover` and `@base-ui/react/combobox` (`inline`, `open`). Supports `"multiple"` (default) and `"single"` selection modes, selection bounds, out-of-window label persistence, async loading/errors, and pagination.
+Standalone `Popover` faceted filter root wrapping host `Popover` and `@base-ui/react/combobox` (`inline`, `open`). Supports `"multiple"` (default) and `"single"` selection modes, selection bounds, out-of-window label persistence, async loading/errors, and pagination. Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check
@@ -1096,7 +1096,7 @@ Props for `selectionMode="single"`:
 
 ### `FacetedFilterInline`
 
-Always-visible embedded faceted filter panel (`role="region"`, `data-slot="faceted-filter-inline"`) with zero `Popover` or overlay wrapper. Rejects overlay-only props (`open`, `defaultOpen`, `onOpenChange`, `onOpenChangeComplete`, `actionsRef`, `modal`, `resetInputOnClose`, `closeOnSelect`) at compile time.
+Always-visible embedded faceted filter panel (`role="region"`, `data-slot="faceted-filter-inline"`) with zero `Popover` or overlay wrapper. Rejects overlay-only props (`open`, `defaultOpen`, `onOpenChange`, `onOpenChangeComplete`, `actionsRef`, `modal`, `resetInputOnClose`, `closeOnSelect`) at compile time. Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check
@@ -1134,7 +1134,7 @@ Props for `selectionMode="single"`:
 
 ### `FacetedFilterTriggerGroup`
 
-Sibling split-button wrapper joining `FacetedFilterTrigger` and `FacetedFilterTriggerClear` without nesting interactive buttons.
+Sibling split-button wrapper joining `FacetedFilterTrigger` and `FacetedFilterTriggerClear` without nesting interactive buttons. Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check
@@ -1159,7 +1159,7 @@ export const signature: (
 
 ### `FacetedFilterTrigger`
 
-Popover trigger wrapping host `PopoverTrigger` and dashed `Button` by default, stamping `data-faceted-filter-part="trigger"` and `data-active` when selections are committed.
+Popover trigger wrapping host `PopoverTrigger` and dashed `Button` by default, stamping `data-faceted-filter-part="trigger"` and `data-active` when selections are committed. Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check
@@ -1183,7 +1183,7 @@ export const signature: (props: FacetedFilterTriggerProps) => ReactElement =
 
 ### `FacetedFilterTriggerBadges`
 
-`O(1)` active selection badge renderer reading `committedValues` so transient exact-count edits do not flicker before commit. Renders a mobile count badge (`data-faceted-filter-part="count-mobile"`) below `lg` and individual badges up to `maxBadges` at `>= lg`.
+`O(1)` active selection badge renderer reading `committedValues` so transient exact-count edits do not flicker before commit. Renders a mobile count badge (`data-faceted-filter-part="count-mobile"`) below `lg` and individual badges up to `maxBadges` at `>= lg`. Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check
@@ -1208,7 +1208,7 @@ export const signature: (
 
 ### `FacetedFilterTriggerClear`
 
-Sibling quick-clear button for split-button trigger composition inside `FacetedFilterTriggerGroup`. Moves focus synchronously back to the sibling trigger when activated via keyboard or focus.
+Sibling quick-clear button for split-button trigger composition inside `FacetedFilterTriggerGroup`. Moves focus synchronously back to the sibling trigger when activated via keyboard or focus. Concept: [Clear](/docs/learn/selection-commit#clear).
 
 ```ts
 // #fold Type check
@@ -1233,7 +1233,7 @@ export const signature: (
 
 ### `FacetedFilterContent`
 
-Popover body wrapping host `PopoverContent` (`data-faceted-filter-part="content"`) and mounting the internal Combobox engine with initial focus directed to the search input or listbox.
+Popover body wrapping host `PopoverContent` (`data-faceted-filter-part="content"`) and mounting the internal Combobox engine with initial focus directed to the search input or listbox. Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check
@@ -1257,7 +1257,7 @@ export const signature: (props: FacetedFilterContentProps) => ReactElement =
 
 ### `FacetedFilterHeader`
 
-Header container (`data-faceted-filter-part="header"`) rendering `<div data-slot="faceted-filter-header">` inside `FacetedFilterInline` and host `PopoverHeader` inside `FacetedFilter`.
+Header container (`data-faceted-filter-part="header"`) rendering `<div data-slot="faceted-filter-header">` inside `FacetedFilterInline` and host `PopoverHeader` inside `FacetedFilter`. Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check
@@ -1281,7 +1281,7 @@ export const signature: (props: FacetedFilterHeaderProps) => ReactElement =
 
 ### `FacetedFilterTitle`
 
-Accessible title slot (`data-faceted-filter-part="title"`) that registers its element ID for `aria-labelledby`. Renders `<h2>` (`data-slot="faceted-filter-title"`) inside `FacetedFilterInline` and host `PopoverTitle` inside `FacetedFilter`, supporting Base UI `render` to match page heading levels.
+Accessible title slot (`data-faceted-filter-part="title"`) that registers its element ID for `aria-labelledby`. Renders `<h2>` (`data-slot="faceted-filter-title"`) inside `FacetedFilterInline` and host `PopoverTitle` inside `FacetedFilter`, supporting Base UI `render` to match page heading levels. Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check
@@ -1305,7 +1305,7 @@ export const signature: (props: FacetedFilterTitleProps) => ReactElement =
 
 ### `FacetedFilterDescription`
 
-Accessible description slot (`data-faceted-filter-part="description"`) that registers its element ID for `aria-describedby`. Renders `<p>` (`data-slot="faceted-filter-description"`) inside `FacetedFilterInline` and host `PopoverDescription` inside `FacetedFilter`.
+Accessible description slot (`data-faceted-filter-part="description"`) that registers its element ID for `aria-describedby`. Renders `<p>` (`data-slot="faceted-filter-description"`) inside `FacetedFilterInline` and host `PopoverDescription` inside `FacetedFilter`. Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check
@@ -1329,7 +1329,7 @@ export const signature: (props: FacetedFilterDescriptionProps) => ReactElement =
 
 ### `FacetedFilterInput`
 
-Pinned search input built on host `InputGroup` + Base UI `Combobox.Input` (`data-slot="faceted-filter-input-wrapper"`, `data-faceted-filter-part="input"`). Stays enabled during `isLoading`, implements 2-step `Escape` (clears non-empty query before closing), and enforces `16px` (`text-base`) on coarse pointers.
+Pinned search input built on host `InputGroup` + Base UI `Combobox.Input` (`data-slot="faceted-filter-input-wrapper"`, `data-faceted-filter-part="input"`). Stays enabled during `isLoading`, implements 2-step `Escape` (clears non-empty query before closing), and enforces `16px` (`text-base`) on coarse pointers. Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check
@@ -1353,7 +1353,7 @@ export const signature: (props: FacetedFilterInputProps) => ReactElement =
 
 ### `FacetedFilterSelectAll`
 
-Tri-state bulk selection checkbox (`data-slot="faceted-filter-select-all"`) rendered outside `role="listbox"` using the extended `Checkbox`. Toggles only filtered, non-disabled options while preserving selections outside the active query, disables when bounds would be violated, and never hijacks `Cmd/Ctrl+A`.
+Tri-state bulk selection checkbox (`data-slot="faceted-filter-select-all"`) rendered outside `role="listbox"` using the extended `Checkbox`. Toggles only filtered, non-disabled options while preserving selections outside the active query, disables when bounds would be violated, and never hijacks `Cmd/Ctrl+A`. Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check
@@ -1378,7 +1378,7 @@ export const signature: (
 
 ### `FacetedFilterStatus`
 
-Polite live status region (`Combobox.Status`, `data-slot="faceted-filter-status"`) rendered outside `role="listbox"` for background refetch or count announcements.
+Polite live status region (`Combobox.Status`, `data-slot="faceted-filter-status"`) rendered outside `role="listbox"` for background refetch or count announcements. Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check
@@ -1402,7 +1402,7 @@ export const signature: (props: FacetedFilterStatusProps) => ReactElement =
 
 ### `FacetedFilterError`
 
-Permanently mounted polite error region (`role="status"`, `data-slot="faceted-filter-error"`) rendered outside `role="listbox"`. Displays `children` (or `children(error)` when a render function is passed, defaulting to `"Unable to load options."`) inside a destructive `Alert` only when `error` is truthy.
+Permanently mounted polite error region (`role="status"`, `data-slot="faceted-filter-error"`) rendered outside `role="listbox"`. Displays `children` (or `children(error)` when a render function is passed, defaulting to `"Unable to load options."`) inside a destructive `Alert` only when `error` is truthy. Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check
@@ -1426,7 +1426,7 @@ export const signature: (props: FacetedFilterErrorProps) => ReactElement =
 
 ### `FacetedFilterRetry`
 
-Keyboard-reachable retry button (`data-slot="faceted-filter-retry"`) intended for use inside `FacetedFilterError` outside `role="listbox"`. Invokes `onRetry` from the root and disables automatically when `disabled` or `isLoading` is true.
+Keyboard-reachable retry button (`data-slot="faceted-filter-retry"`) intended for use inside `FacetedFilterError` outside `role="listbox"`. Invokes `onRetry` from the root and disables automatically when `disabled` or `isLoading` is true. Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check
@@ -1450,7 +1450,7 @@ export const signature: (props: FacetedFilterRetryProps) => ReactElement =
 
 ### `FacetedFilterLoading`
 
-Permanently mounted loading status region (`Combobox.Status`, `data-slot="faceted-filter-loading"`) rendered outside `role="listbox"`. When `isLoading` is controlled on the root, renders `children` (default `"Loading…"`) only while loading.
+Permanently mounted loading status region (`Combobox.Status`, `data-slot="faceted-filter-loading"`) rendered outside `role="listbox"`. When `isLoading` is controlled on the root, renders `children` (default `"Loading…"`) only while loading. Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check
@@ -1474,7 +1474,7 @@ export const signature: (props: FacetedFilterLoadingProps) => ReactElement =
 
 ### `FacetedFilterViewport`
 
-Single scroll container (`data-slot="faceted-filter-viewport"`) wrapping `FacetedFilterList` and optional sibling `FacetedFilterLoadMore` outside `role="listbox"`. Required for `FacetedFilterLoadMore mode="infinite"` and virtualized lists.
+Single scroll container (`data-slot="faceted-filter-viewport"`) wrapping `FacetedFilterList` and optional sibling `FacetedFilterLoadMore` outside `role="listbox"`. Required for `FacetedFilterLoadMore mode="infinite"` and virtualized lists. Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check
@@ -1498,7 +1498,7 @@ export const signature: (props: FacetedFilterViewportProps) => ReactElement =
 
 ### `FacetedFilterList`
 
-Listbox container (`Combobox.List`, `data-slot="faceted-filter-list"`). Automatically wraps itself in a scroll container when not inside `FacetedFilterViewport`, sets `tabIndex={0}` when no `FacetedFilterInput` is mounted, and implements 500 ms `Intl.Collator` prefix typeahead for searchless facets.
+Listbox container (`Combobox.List`, `data-slot="faceted-filter-list"`). Automatically wraps itself in a scroll container when not inside `FacetedFilterViewport`, sets `tabIndex={0}` when no `FacetedFilterInput` is mounted, and implements 500 ms `Intl.Collator` prefix typeahead for searchless facets. Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check
@@ -1522,7 +1522,7 @@ export const signature: (props: FacetedFilterListProps) => ReactNode =
 
 ### `FacetedFilterItem`
 
-Memoized selectable option row (`Combobox.Item`, `data-slot="faceted-filter-item"`) with visual check indicator, optional `icon` and `count`, `minSelection` / `maxSelection` lock handling (`data-selection-locked`), and automatic `aria-posinset` / `aria-setsize` when `index` is provided.
+Memoized selectable option row (`Combobox.Item`, `data-slot="faceted-filter-item"`) with visual check indicator, optional `icon` and `count`, `minSelection` / `maxSelection` lock handling (`data-selection-locked`), and automatic `aria-posinset` / `aria-setsize` when `index` is provided. Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check
@@ -1546,7 +1546,7 @@ export const signature: NamedExoticComponent<FacetedFilterItemProps> =
 
 ### `FacetedFilterGroup`
 
-Grouped options container (`Combobox.Group`, `data-slot="faceted-filter-group"`) that pairs with `FacetedFilterGroupLabel` and `FacetedFilterCollection`.
+Grouped options container (`Combobox.Group`, `data-slot="faceted-filter-group"`) that pairs with `FacetedFilterGroupLabel` and `FacetedFilterCollection`. Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check
@@ -1570,7 +1570,7 @@ export const signature: (props: FacetedFilterGroupProps) => ReactElement =
 
 ### `FacetedFilterGroupLabel`
 
-Group heading (`data-slot="faceted-filter-group-label"`). Renders Base UI `Combobox.GroupLabel` inside `FacetedFilterGroup`, or a presentational `div` (`role="presentation"`) when rendered flat inside a `virtualized` list.
+Group heading (`data-slot="faceted-filter-group-label"`). Renders Base UI `Combobox.GroupLabel` inside `FacetedFilterGroup`, or a presentational `div` (`role="presentation"`) when rendered flat inside a `virtualized` list. Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check
@@ -1594,7 +1594,7 @@ export const signature: (props: FacetedFilterGroupLabelProps) => ReactElement =
 
 ### `FacetedFilterCollection`
 
-Renders items within a `FacetedFilterGroup` using Base UI `Combobox.Collection`.
+Renders items within a `FacetedFilterGroup` using Base UI `Combobox.Collection`. Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check
@@ -1618,7 +1618,7 @@ export const signature: (props: FacetedFilterCollectionProps) => ReactElement =
 
 ### `FacetedFilterSeparator`
 
-Visual divider wrapping `Combobox.Separator` (`role="presentation"`, `data-slot="faceted-filter-separator"`) so group boundaries inside `role="listbox"` remain accessible.
+Visual divider wrapping `Combobox.Separator` (`role="presentation"`, `data-slot="faceted-filter-separator"`) so group boundaries inside `role="listbox"` remain accessible. Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check
@@ -1642,7 +1642,7 @@ export const signature: (props: FacetedFilterSeparatorProps) => ReactElement =
 
 ### `FacetedFilterLoadMore`
 
-Pagination control rendered outside `role="listbox"` inside `FacetedFilterViewport`. Supports explicit button (`mode="load-more"`, default) and automatic intersection/virtual-window loading (`mode="infinite"`), plus inline page-error retry and keyboard focus transfer to newly appended options.
+Pagination control rendered outside `role="listbox"` inside `FacetedFilterViewport`. Supports explicit button (`mode="load-more"`, default) and automatic intersection/virtual-window loading (`mode="infinite"`), plus inline page-error retry and keyboard focus transfer to newly appended options. Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check
@@ -1668,7 +1668,7 @@ export const signature: (
 
 ### `FacetedFilterEmpty`
 
-Permanently mounted empty state (`Combobox.Empty`, `data-slot="faceted-filter-empty"`) rendered outside `role="listbox"`. Accepts static `ReactNode` or a render function `(ctx: FacetedFilterEmptyContext) => ReactNode`, and automatically suppresses output while `isLoading || hasError`.
+Permanently mounted empty state (`Combobox.Empty`, `data-slot="faceted-filter-empty"`) rendered outside `role="listbox"`. Accepts static `ReactNode` or a render function `(ctx: FacetedFilterEmptyContext) => ReactNode`, and automatically suppresses output while `isLoading || hasError`. Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check
@@ -1692,7 +1692,7 @@ export const signature: (props: FacetedFilterEmptyProps) => ReactElement =
 
 ### `FacetedFilterFooter`
 
-Footer action row (`data-slot="faceted-filter-footer"`) rendered outside `role="listbox"`. When `children` is omitted, defaults to `FacetedFilterClear` when `minSelection === 0`, `FacetedFilterReset` when `minSelection > 0` with a valid reset baseline, or `null` otherwise.
+Footer action row (`data-slot="faceted-filter-footer"`) rendered outside `role="listbox"`. When `children` is omitted, defaults to `FacetedFilterClear` when `minSelection === 0`, `FacetedFilterReset` when `minSelection > 0` with a valid reset baseline, or `null` otherwise. Concept: [Selection Commit](/docs/learn/selection-commit#selection-commit).
 
 ```ts
 // #fold Type check
@@ -1716,7 +1716,7 @@ export const signature: (props: FacetedFilterFooterProps) => ReactElement =
 
 ### `FacetedFilterClear`
 
-Clears the active selection without closing the popover (`data-slot="faceted-filter-clear"`). Automatically disables when empty, when `minSelection > 0`, or when the root is `disabled`, and moves focus synchronously to the search input or listbox when activating disables the focused button.
+Clears the active selection without closing the popover (`data-slot="faceted-filter-clear"`). Automatically disables when empty, when `minSelection > 0`, or when the root is `disabled`, and moves focus synchronously to the search input or listbox when activating disables the focused button. Concept: [Clear](/docs/learn/selection-commit#clear).
 
 ```ts
 // #fold Type check
@@ -1740,7 +1740,7 @@ export const signature: (props: FacetedFilterClearProps) => ReactElement =
 
 ### `FacetedFilterReset`
 
-Restores selection to `resetValue` (when not `undefined`), else `defaultValue` (when not `undefined`), else empty without closing (`data-slot="faceted-filter-reset"`). Disables when selection already matches the reset baseline or the baseline violates bounds, and moves focus synchronously to the search input or listbox if disabling itself while focused.
+Restores selection to `resetValue` (when not `undefined`), else `defaultValue` (when not `undefined`), else empty without closing (`data-slot="faceted-filter-reset"`). Disables when selection already matches the reset baseline or the baseline violates bounds, and moves focus synchronously to the search input or listbox if disabling itself while focused. Concept: [Reset](/docs/learn/selection-commit#reset).
 
 ```ts
 // #fold Type check
@@ -1764,7 +1764,7 @@ export const signature: (props: FacetedFilterResetProps) => ReactElement =
 
 ### `FacetedFilterClose`
 
-Overlay close control wrapping `Popover.Close` (`data-faceted-filter-part="close"`). Returns `null` inside `FacetedFilterInline`.
+Overlay close control wrapping `Popover.Close` (`data-faceted-filter-part="close"`). Returns `null` inside `FacetedFilterInline`. Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check
@@ -1789,7 +1789,7 @@ export const signature: (
 
 ### `useFacetedFilter`
 
-Public context facade for custom triggers, filter pills, and composed controls inside `FacetedFilter` or `FacetedFilterInline`.
+Public context facade for custom triggers, filter pills, and composed controls inside `FacetedFilter` or `FacetedFilterInline`. Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check
@@ -1806,7 +1806,7 @@ export const signature: () => FacetedFilterContextValue = useFacetedFilter
 
 ### `useFacetedFilterFilteredItems`
 
-Returns the currently filtered flat or grouped items from the active Combobox engine without requiring direct `@base-ui/react` imports. Pass the result to `useVirtualFacetList` or `flattenFacetVirtualRows`.
+Returns the currently filtered flat or grouped items from the active Combobox engine without requiring direct `@base-ui/react` imports. Pass the result to `useVirtualFacetList` or `flattenFacetVirtualRows`. Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check
@@ -1830,7 +1830,7 @@ export const signature: () =>
 
 ### `useFacetedFilterVirtualSync`
 
-Connects a virtualizer (`useVirtualFacetList`, `@tanstack/react-virtual`, or custom) to `FacetedFilter` keyboard highlight scrolling, query scroll resets, `PageDown` / `PageUp` / `Home` / `End` paging, searchless virtualized typeahead, and infinite-scroll window triggers.
+Connects a virtualizer (`useVirtualFacetList`, `@tanstack/react-virtual`, or custom) to `FacetedFilter` keyboard highlight scrolling, query scroll resets, `PageDown` / `PageUp` / `Home` / `End` paging, searchless virtualized typeahead, and infinite-scroll window triggers. Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check
@@ -1857,7 +1857,7 @@ export const signature: <
 
 ### `createFacetItems`
 
-Pre-indexes flat or grouped options (or raw domain records via `getValue` / `getLabel`) once in `O(n)` into a frozen `FacetItemCollection` for `O(1)` trigger badges, item lookup, and label resolution. First duplicate `value` wins.
+Pre-indexes flat or grouped options (or raw domain records via `getValue` / `getLabel`) once in `O(n)` into a frozen `FacetItemCollection` for `O(1)` trigger badges, item lookup, and label resolution. First duplicate `value` wins. Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check
@@ -1904,7 +1904,7 @@ export const signature: CreateFacetItems = createFacetItems
 
 ### `groupFacetOptions`
 
-Groups a flat array of `FacetOption` entries into `readonly FacetGroup<TItem>[]` in `O(n)`, preserving first-encounter group order and placing options without a group into an optional ungrouped bucket (`value: "__ungrouped__"`, `label: undefined` by default).
+Groups a flat array of `FacetOption` entries into `readonly FacetGroup<TItem>[]` in `O(n)`, preserving first-encounter group order and placing options without a group into an optional ungrouped bucket (`value: "__ungrouped__"`, `label: undefined` by default). Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check
@@ -1933,7 +1933,7 @@ export const signature: <
 
 ### `mergeFacetPages`
 
-Merges paginated flat, grouped, or mixed facet pages in `O(n)` total time with global first-occurrence deduplication by option `value`. Grouped pages merge groups sharing the same `value` while preserving encounter order and first non-`undefined` label.
+Merges paginated flat, grouped, or mixed facet pages in `O(n)` total time with global first-occurrence deduplication by option `value`. Grouped pages merge groups sharing the same `value` while preserving encounter order and first non-`undefined` label. Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check
@@ -1962,7 +1962,7 @@ export const signature: MergeFacetPages = mergeFacetPages
 
 ### `flattenFacetVirtualRows`
 
-Flattens flat arrays, grouped arrays, or a `FacetItemCollection` into an immutable `FacetVirtualModel` in `O(n)`, omitting empty groups and unlabeled group headers while maintaining an `O(1)` `leafToRow` index map.
+Flattens flat arrays, grouped arrays, or a `FacetItemCollection` into an immutable `FacetVirtualModel` in `O(n)`, omitting empty groups and unlabeled group headers while maintaining an `O(1)` `leafToRow` index map. Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check
@@ -1989,7 +1989,7 @@ export const signature: <
 
 ### `isFacetItemCollection`
 
-Runtime type guard checking whether a value is a branded `FacetItemCollection` created by `createFacetItems`.
+Runtime type guard checking whether a value is a branded `FacetItemCollection` created by `createFacetItems`. Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check
@@ -2012,7 +2012,7 @@ export const signature: <
 
 ### `isGroupedFacetItems`
 
-Runtime type guard checking whether a non-empty array consists exclusively of `FacetGroup` entries (objects with string `value` and array `items`).
+Runtime type guard checking whether a non-empty array consists exclusively of `FacetGroup` entries (objects with string `value` and array `items`). Concept: [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
 
 ```ts
 // #fold Type check

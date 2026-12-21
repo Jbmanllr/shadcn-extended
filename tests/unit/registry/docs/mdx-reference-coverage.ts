@@ -15,6 +15,7 @@ import {
   loadRootCompilerOptions,
   type ExtractedCodeBlock,
 } from "./mdx-examples"
+import { mdxFilePathToDocRoute } from "./mdx-links"
 import {
   JS_IDENTIFIER_RE,
   parseReferenceDoc,
@@ -105,7 +106,24 @@ export type CreateTsProgramFn = (
   host?: ts.CompilerHost,
 ) => ts.Program
 
-export interface ValidateReferenceCoverageOptions {
+export interface CanonicalExportTarget {
+  readonly exportName: string
+  readonly docPath: string
+  readonly sourcePath: string
+  readonly route: string
+  readonly anchor: string
+  readonly href: string
+}
+
+export interface CanonicalPublicExportsSnapshot {
+  readonly exportMap: ReadonlyMap<string, CanonicalExportTarget>
+  readonly expectedByDoc: ReadonlyMap<string, ReadonlyMap<string, string>>
+  readonly hooksDocPath: string
+  readonly stylesDocPath: string
+  readonly styleNames: readonly string[]
+}
+
+export interface BuildCanonicalPublicExportsOptions {
   readonly rootDir: string
   readonly sourceOverrides?: ReadonlyMap<string, string> | undefined
   readonly mdxOverrides?: ReadonlyMap<string, string> | undefined
@@ -114,6 +132,9 @@ export interface ValidateReferenceCoverageOptions {
     ReadonlyMap<string, ReadonlySet<string>> | undefined
   readonly createProgram?: CreateTsProgramFn | undefined
 }
+
+export type ValidateReferenceCoverageOptions =
+  BuildCanonicalPublicExportsOptions
 
 export interface ReferenceCoverageResult {
   readonly publicEntryFilesChecked: number
@@ -149,6 +170,261 @@ interface PublicEntryDescriptor {
   readonly itemName: string
   readonly entryRelPath: string
   readonly docPath: string
+}
+
+interface BuiltRegistryProgramContext {
+  readonly catalog: ReturnType<typeof buildRegistryCatalog>
+  readonly items: readonly RegistryItemLike[]
+  readonly hooksDocPath: string
+  readonly stylesDocPath: string
+  readonly publicEntries: readonly PublicEntryDescriptor[]
+  readonly hookEntryPathBySlug: ReadonlyMap<string, string>
+  readonly program: ts.Program
+  readonly checker: ts.TypeChecker
+  readonly getExportsForRelPath: (
+    relPath: string,
+  ) => ExtractedModuleExports | null
+  readonly expectedByDoc: ReadonlyMap<string, ReadonlyMap<string, string>>
+  readonly exportMap: ReadonlyMap<string, CanonicalExportTarget>
+  readonly styleNames: readonly string[]
+  readonly consumerLibExportsChecked: number
+}
+
+function buildRegistryExportContext(
+  options: BuildCanonicalPublicExportsOptions,
+  diagnostics: ReferenceCoverageDiagnostic[],
+): BuiltRegistryProgramContext {
+  const {
+    rootDir,
+    sourceOverrides,
+    mdxOverrides,
+    manifestOverrides,
+    plumbingAllowlist = PLUMBING_EXPORT_ALLOWLIST,
+    createProgram = ts.createProgram,
+  } = options
+
+  const assembled = assembleRegistryObject({ rootDir })
+  const items: RegistryItemLike[] = assembled.items.map((item) => {
+    const name = typeof item.name === "string" ? item.name : ""
+    return manifestOverrides?.get(name) ?? item
+  })
+  const catalog = buildRegistryCatalog(items)
+
+  const hooksDocPath = resolveDocPath(
+    rootDir,
+    "docs/reference/hooks.mdx",
+    "docs/guides/hooks.mdx",
+    mdxOverrides,
+  )
+  const stylesDocPath = resolveDocPath(
+    rootDir,
+    "docs/reference/styles.mdx",
+    "docs/guides/styling.mdx",
+    mdxOverrides,
+  )
+
+  const publicEntries: PublicEntryDescriptor[] = []
+  const hookEntryPathBySlug = new Map<string, string>()
+
+  for (const entry of catalog.byKind["public-ui"]) {
+    if (entry.entryFilePath === null) {
+      diagnostics.push({
+        kind: "missing-source",
+        message: `Public UI item "${entry.name}" has no primary entryFilePath in catalog.`,
+      })
+      continue
+    }
+    publicEntries.push({
+      kind: "public-ui",
+      itemName: entry.name,
+      entryRelPath: entry.entryFilePath,
+      docPath: `docs/components/${entry.name}.mdx`,
+    })
+  }
+
+  for (const entry of catalog.byKind["hook"]) {
+    if (entry.entryFilePath === null) {
+      diagnostics.push({
+        kind: "missing-source",
+        message: `Public hook item "${entry.name}" has no primary entryFilePath in catalog.`,
+      })
+      continue
+    }
+    hookEntryPathBySlug.set(entry.name, entry.entryFilePath)
+    publicEntries.push({
+      kind: "hook",
+      itemName: entry.name,
+      entryRelPath: entry.entryFilePath,
+      docPath: hooksDocPath,
+    })
+
+    for (const file of entry.files) {
+      if (
+        file.sourcePath !== entry.entryFilePath &&
+        file.sourcePath.startsWith("registry/core/providers/")
+      ) {
+        publicEntries.push({
+          kind: "provider",
+          itemName: entry.name,
+          entryRelPath: file.sourcePath,
+          docPath: hooksDocPath,
+        })
+      }
+    }
+  }
+
+  // Build ONE ts.Program once for all registry sources
+  const program = createSingleRegistryProgram(
+    rootDir,
+    sourceOverrides,
+    createProgram,
+  )
+  const checker = program.getTypeChecker()
+
+  const moduleExportsCache = new Map<string, ExtractedModuleExports>()
+  const getExportsForRelPath = (
+    relPath: string,
+  ): ExtractedModuleExports | null => {
+    const cached = moduleExportsCache.get(relPath)
+    if (cached !== undefined) {
+      return cached
+    }
+    const extracted = extractModuleExports(
+      program,
+      checker,
+      path.normalize(path.join(rootDir, relPath)),
+    )
+    if (extracted !== null) {
+      moduleExportsCache.set(relPath, extracted)
+    }
+    return extracted
+  }
+
+  const reexportHomeByKey = new Map<string, CanonicalReexportHome>()
+  for (const reexport of CANONICAL_REEXPORT_HOMES) {
+    reexportHomeByKey.set(
+      `${reexport.secondaryEntryPath}\0${reexport.exportName}`,
+      reexport,
+    )
+  }
+
+  const expectedByDoc = new Map<string, Map<string, string>>()
+  const ensureDocExpected = (docPath: string): Map<string, string> => {
+    let map = expectedByDoc.get(docPath)
+    if (!map) {
+      map = new Map<string, string>()
+      expectedByDoc.set(docPath, map)
+    }
+    return map
+  }
+
+  for (const entry of publicEntries) {
+    const modExports = getExportsForRelPath(entry.entryRelPath)
+    if (!modExports) {
+      diagnostics.push({
+        kind: "missing-source",
+        sourcePath: entry.entryRelPath,
+        docPath: entry.docPath,
+        message: `Public entry file "${entry.entryRelPath}" could not be loaded in TypeScript program.`,
+      })
+      continue
+    }
+    const allowedPlumbing = plumbingAllowlist.get(entry.entryRelPath)
+    const docExpected = ensureDocExpected(entry.docPath)
+
+    for (const valExp of modExports.valueExports) {
+      if (
+        allowedPlumbing?.has(valExp.name) ||
+        reexportHomeByKey.has(`${entry.entryRelPath}\0${valExp.name}`)
+      ) {
+        continue
+      }
+      if (!docExpected.has(valExp.name)) {
+        docExpected.set(valExp.name, entry.entryRelPath)
+      }
+    }
+  }
+
+  let consumerLibExportsChecked = 0
+  const hooksExpected = ensureDocExpected(hooksDocPath)
+  for (const [libRelPath, symbolNames] of CONSUMER_LIB_EXPORTS) {
+    const libExports = getExportsForRelPath(libRelPath)
+    if (!libExports) {
+      diagnostics.push({
+        kind: "missing-source",
+        sourcePath: libRelPath,
+        docPath: hooksDocPath,
+        message: `Consumer library entry file "${libRelPath}" could not be loaded in TypeScript program.`,
+      })
+      continue
+    }
+    for (const symbolName of symbolNames) {
+      consumerLibExportsChecked += 1
+      if (!libExports.valueExportMap.has(symbolName)) {
+        diagnostics.push({
+          kind: "missing-source",
+          sourcePath: libRelPath,
+          docPath: hooksDocPath,
+          symbol: symbolName,
+          message: `Consumer registry:lib symbol "${symbolName}" is no longer a value export of "${libRelPath}".`,
+        })
+        continue
+      }
+      hooksExpected.set(symbolName, libRelPath)
+    }
+  }
+
+  const exportMap = new Map<string, CanonicalExportTarget>()
+  for (const [docPath, symbols] of expectedByDoc) {
+    const route = mdxFilePathToDocRoute(docPath)
+    for (const [exportName, sourcePath] of symbols) {
+      if (!exportMap.has(exportName)) {
+        const anchor = exportName.toLowerCase()
+        exportMap.set(exportName, {
+          exportName,
+          docPath,
+          sourcePath,
+          route,
+          anchor,
+          href: `${route}#${anchor}`,
+        })
+      }
+    }
+  }
+
+  const styleNames = catalog.byKind["style"]
+    .map((entry) => entry.name)
+    .sort((a, b) => a.localeCompare(b, "en"))
+
+  return {
+    catalog,
+    items,
+    hooksDocPath,
+    stylesDocPath,
+    publicEntries,
+    hookEntryPathBySlug,
+    program,
+    checker,
+    getExportsForRelPath,
+    expectedByDoc,
+    exportMap,
+    styleNames,
+    consumerLibExportsChecked,
+  }
+}
+
+export function buildCanonicalPublicExportMap(
+  options: BuildCanonicalPublicExportsOptions,
+): CanonicalPublicExportsSnapshot {
+  const diagnostics: ReferenceCoverageDiagnostic[] = []
+  const ctx = buildRegistryExportContext(options, diagnostics)
+  return {
+    exportMap: ctx.exportMap,
+    expectedByDoc: ctx.expectedByDoc,
+    hooksDocPath: ctx.hooksDocPath,
+    stylesDocPath: ctx.stylesDocPath,
+    styleNames: ctx.styleNames,
+  }
 }
 
 function formatDiagnostic(diag: ReferenceCoverageDiagnostic): string {
@@ -718,110 +994,24 @@ export function validateReferenceCoverage(
 ): ReferenceCoverageResult {
   const {
     rootDir,
-    sourceOverrides,
     mdxOverrides,
-    manifestOverrides,
     plumbingAllowlist = PLUMBING_EXPORT_ALLOWLIST,
-    createProgram = ts.createProgram,
   } = options
 
   const diagnostics: ReferenceCoverageDiagnostic[] = []
-  const assembled = assembleRegistryObject({ rootDir })
-  const items: RegistryItemLike[] = assembled.items.map((item) => {
-    const name = typeof item.name === "string" ? item.name : ""
-    return manifestOverrides?.get(name) ?? item
-  })
-  const catalog = buildRegistryCatalog(items)
-
-  const hooksDocPath = resolveDocPath(
-    rootDir,
-    "docs/reference/hooks.mdx",
-    "docs/guides/hooks.mdx",
-    mdxOverrides,
-  )
-  const stylesDocPath = resolveDocPath(
-    rootDir,
-    "docs/reference/styles.mdx",
-    "docs/guides/styling.mdx",
-    mdxOverrides,
-  )
-
-  const publicEntries: PublicEntryDescriptor[] = []
-  const hookEntryPathBySlug = new Map<string, string>()
-
-  for (const entry of catalog.byKind["public-ui"]) {
-    if (entry.entryFilePath === null) {
-      diagnostics.push({
-        kind: "missing-source",
-        message: `Public UI item "${entry.name}" has no primary entryFilePath in catalog.`,
-      })
-      continue
-    }
-    publicEntries.push({
-      kind: "public-ui",
-      itemName: entry.name,
-      entryRelPath: entry.entryFilePath,
-      docPath: `docs/components/${entry.name}.mdx`,
-    })
-  }
-
-  for (const entry of catalog.byKind["hook"]) {
-    if (entry.entryFilePath === null) {
-      diagnostics.push({
-        kind: "missing-source",
-        message: `Public hook item "${entry.name}" has no primary entryFilePath in catalog.`,
-      })
-      continue
-    }
-    hookEntryPathBySlug.set(entry.name, entry.entryFilePath)
-    publicEntries.push({
-      kind: "hook",
-      itemName: entry.name,
-      entryRelPath: entry.entryFilePath,
-      docPath: hooksDocPath,
-    })
-
-    for (const file of entry.files) {
-      if (
-        file.sourcePath !== entry.entryFilePath &&
-        file.sourcePath.startsWith("registry/core/providers/")
-      ) {
-        publicEntries.push({
-          kind: "provider",
-          itemName: entry.name,
-          entryRelPath: file.sourcePath,
-          docPath: hooksDocPath,
-        })
-      }
-    }
-  }
-
-  // Build ONE ts.Program once for all registry sources
-  const program = createSingleRegistryProgram(
-    rootDir,
-    sourceOverrides,
-    createProgram,
-  )
-  const checker = program.getTypeChecker()
-
-  const moduleExportsCache = new Map<string, ExtractedModuleExports>()
-  const getExportsForRelPath = (
-    relPath: string,
-  ): ExtractedModuleExports | null => {
-    const cached = moduleExportsCache.get(relPath)
-    if (cached !== undefined) {
-      return cached
-    }
-    const extracted = extractModuleExports(
-      program,
-      checker,
-      path.normalize(path.join(rootDir, relPath)),
-    )
-    if (extracted !== null) {
-      moduleExportsCache.set(relPath, extracted)
-    }
-    return extracted
-  }
+  const {
+    catalog,
+    items,
+    hooksDocPath,
+    stylesDocPath,
+    publicEntries,
+    hookEntryPathBySlug,
+    program,
+    checker,
+    getExportsForRelPath,
+    expectedByDoc,
+    consumerLibExportsChecked,
+  } = buildRegistryExportContext(options, diagnostics)
 
   // Parse each Reference MDX file ONCE
   const referenceDocPaths = new Set<string>([
@@ -906,12 +1096,7 @@ export function validateReferenceCoverage(
   }
 
   // Verify canonical re-export homes and cross-links
-  const reexportHomeByKey = new Map<string, CanonicalReexportHome>()
   for (const reexport of CANONICAL_REEXPORT_HOMES) {
-    reexportHomeByKey.set(
-      `${reexport.secondaryEntryPath}\0${reexport.exportName}`,
-      reexport,
-    )
     if (
       !getExportsForRelPath(reexport.secondaryEntryPath)?.valueExportMap.has(
         reexport.exportName,
@@ -953,73 +1138,6 @@ export function validateReferenceCoverage(
           message: `${secondaryEntry.docPath} re-exports "${reexport.exportName}" (canonically owned by ${reexport.canonicalDocPath}) and must link to "${reexport.requiredLinkTarget}".`,
         })
       }
-    }
-  }
-
-  // Build expected doc -> export ownership map
-  const expectedByDoc = new Map<string, Map<string, string>>()
-  const ensureDocExpected = (docPath: string): Map<string, string> => {
-    let map = expectedByDoc.get(docPath)
-    if (!map) {
-      map = new Map<string, string>()
-      expectedByDoc.set(docPath, map)
-    }
-    return map
-  }
-
-  for (const entry of publicEntries) {
-    const modExports = getExportsForRelPath(entry.entryRelPath)
-    if (!modExports) {
-      diagnostics.push({
-        kind: "missing-source",
-        sourcePath: entry.entryRelPath,
-        docPath: entry.docPath,
-        message: `Public entry file "${entry.entryRelPath}" could not be loaded in TypeScript program.`,
-      })
-      continue
-    }
-    const allowedPlumbing = plumbingAllowlist.get(entry.entryRelPath)
-    const docExpected = ensureDocExpected(entry.docPath)
-
-    for (const valExp of modExports.valueExports) {
-      if (
-        allowedPlumbing?.has(valExp.name) ||
-        reexportHomeByKey.has(`${entry.entryRelPath}\0${valExp.name}`)
-      ) {
-        continue
-      }
-      if (!docExpected.has(valExp.name)) {
-        docExpected.set(valExp.name, entry.entryRelPath)
-      }
-    }
-  }
-
-  let consumerLibExportsChecked = 0
-  const hooksExpected = ensureDocExpected(hooksDocPath)
-  for (const [libRelPath, symbolNames] of CONSUMER_LIB_EXPORTS) {
-    const libExports = getExportsForRelPath(libRelPath)
-    if (!libExports) {
-      diagnostics.push({
-        kind: "missing-source",
-        sourcePath: libRelPath,
-        docPath: hooksDocPath,
-        message: `Consumer library entry file "${libRelPath}" could not be loaded in TypeScript program.`,
-      })
-      continue
-    }
-    for (const symbolName of symbolNames) {
-      consumerLibExportsChecked += 1
-      if (!libExports.valueExportMap.has(symbolName)) {
-        diagnostics.push({
-          kind: "missing-source",
-          sourcePath: libRelPath,
-          docPath: hooksDocPath,
-          symbol: symbolName,
-          message: `Consumer registry:lib symbol "${symbolName}" is no longer a value export of "${libRelPath}".`,
-        })
-        continue
-      }
-      hooksExpected.set(symbolName, libRelPath)
     }
   }
 
