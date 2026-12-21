@@ -436,6 +436,7 @@ export function DateTimePickerOccurrence() {
             variant={pressed ? "default" : "outline"}
             aria-pressed={pressed}
             data-adaptive-focus={`occurrence-${value.offset}`}
+            className="[--occurrence-target:auto] any-pointer-coarse:[--occurrence-target:2.75rem] min-h-(--picker-target,var(--occurrence-target)) min-w-(--picker-target,var(--occurrence-target))"
             onClick={() =>
               setDraft(
                 (current) => ({ ...current, offset: value.offset }),

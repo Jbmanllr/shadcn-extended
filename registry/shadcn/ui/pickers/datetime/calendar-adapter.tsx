@@ -44,7 +44,10 @@ interface GridProps<T> extends CalendarViewProps, DateRules {
 }
 
 function MonthGrid({ range = false }: { range?: boolean }) {
-  const arrowClass = buttonVariants({ variant: "ghost", size: "icon" })
+  const arrowClass = cn(
+    buttonVariants({ variant: "ghost", size: "icon" }),
+    "[--calendar-nav-target:auto] any-pointer-coarse:[--calendar-nav-target:2.75rem] min-h-(--picker-target,var(--calendar-nav-target)) min-w-(--picker-target,var(--calendar-nav-target))",
+  )
   return (
     <>
       <div className="flex items-center justify-between gap-2">
