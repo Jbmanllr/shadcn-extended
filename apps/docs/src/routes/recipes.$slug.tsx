@@ -183,7 +183,7 @@ export default function RecipePage({ loaderData }: Route.ComponentProps) {
       >
         <div
           key={`${recipe.slug}-header`}
-          className="flex flex-col gap-2 border-b border-border pb-3"
+          className="flex flex-col gap-1 border-b border-border pb-2 sm:gap-2 sm:pb-3"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <DocsTitle className="min-w-0 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
@@ -192,12 +192,8 @@ export default function RecipePage({ loaderData }: Route.ComponentProps) {
             <CopyAction label="Copy recipe" value={source} primary />
           </div>
 
-          <p className="m-0 text-base font-medium text-foreground/90">
+          <DocsDescription className="mb-0 text-sm font-medium text-foreground/90 sm:text-base">
             {recipe.guideTitle}
-          </p>
-
-          <DocsDescription className="mb-0 text-sm text-muted-foreground sm:text-base">
-            {recipe.guideSubtitle}
           </DocsDescription>
         </div>
 
@@ -232,7 +228,10 @@ export default function RecipePage({ loaderData }: Route.ComponentProps) {
               </div>
               <AIHandoffMenu title={recipe.title} pathname={pathname} />
             </div>
-            <p className="mt-4 max-w-prose">{recipe.instructions}</p>
+            <p className="mt-3 mb-0 max-w-prose text-sm text-muted-foreground sm:text-base">
+              {recipe.guideSubtitle}
+            </p>
+            <p className="mt-3 max-w-prose">{recipe.instructions}</p>
           </section>
 
           <section aria-labelledby="what-it-assumes">
