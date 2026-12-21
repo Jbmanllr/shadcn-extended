@@ -10,14 +10,14 @@ Compose multi-band editorial and SaaS pages where full-width [**Section**](/docs
 - [Section, Container & Frame Rail](/docs/learn/layout-and-grids#section) — aligning vertical rails across stacked full-width page bands.
 - [Grid Frame, Grid Guide & Guide Clipping](/docs/learn/layout-and-grids#grid-frame) — independent frame/guide visibility and selective interior stroke cuts behind `solid` cells.
 - [Grid Mark & Grid Declaration Order](/docs/learn/layout-and-grids#grid-mark) — coordinate-based mark placement and first-eligible priority resolution.
-- [Automatic Intersection Detection](/docs/learn/layout-and-grids#automatic-intersection-detection) — opting one `Grid` into experimental [`GridIntersections`](/docs/components/grid-intersections) without taxing sibling bands.
+- [Automatic Intersection Detection](/docs/learn/layout-and-grids#automatic-intersection-detection) — opting one [`Grid`](/docs/components/grid#grid) into experimental [`GridIntersections`](/docs/components/grid-intersections#gridintersections) without taxing sibling bands.
 
 ## Walkthrough
 
-1. **Assign every shared edge to one owner.** Give stacked `<Section>` bands `rules="top"` (and `rules` on the closing band), put `rails` on each `<Container>`, and set `frame={false}` on flush `<Grid>` children so translucent edges never paint twice on the same line.
+1. **Assign every shared edge to one owner.** Give stacked [`<Section>`](/docs/components/section#section) bands `rules="top"` (and `rules` on the closing band), put `rails` on each [`<Container>`](/docs/components/container#container), and set `frame={false}` on flush [`<Grid>`](/docs/components/grid#grid) children so translucent edges never paint twice on the same line.
 2. **Share one `--layout-max-width` and edge color token at the page wrapper.** Set `--layout-max-width`, `--section-rule-color`, `--rail-color`, and `--frame-color` on an ancestor element so all stacked bands stay aligned and themed together.
-3. **Clip interior guides cleanly on spanning cells.** Place `GridCell` children directly inside `<Grid>` with explicit `colStart`, `rowStart`, and `solid` whenever a spanning card must hide the interior **Grid Guides** behind it without painting an opaque cover.
-4. **Assign coincident join marks once and opt into automatic detection selectively.** Place `<GridMark>` on one side of a band seam (for example `x={8} y="end"` on a 7/5 band and `x={5}` / `x={9}` on `y="start"` of a 4/4/4 band), let `<Container cornerMarks="crosshair">` own rail corners, and mount experimental `<GridIntersections />` only inside the specific inset `<Grid>` that needs dynamic interior crossing marks.
+3. **Clip interior guides cleanly on spanning cells.** Place [`GridCell`](/docs/components/grid#gridcell) children directly inside [`<Grid>`](/docs/components/grid#grid) with explicit `colStart`, `rowStart`, and `solid` whenever a spanning card must hide the interior **Grid Guides** behind it without painting an opaque cover.
+4. **Assign coincident join marks once and opt into automatic detection selectively.** Place [`<GridMark>`](/docs/components/grid#gridmark) on one side of a band seam (for example `x={8} y="end"` on a 7/5 band and `x={5}` / `x={9}` on `y="start"` of a 4/4/4 band), let [`<Container cornerMarks="crosshair">`](/docs/components/container#container) own rail corners, and mount experimental [`<GridIntersections />`](/docs/components/grid-intersections#gridintersections) only inside the specific inset [`<Grid>`](/docs/components/grid#grid) that needs dynamic interior crossing marks.
 
 ## Complete example
 

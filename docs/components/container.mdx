@@ -234,6 +234,8 @@ Assign each shared stroke and corner mark to one host:
 
 ### `Container`
 
+Concept: [Container](/docs/learn/layout-and-grids#container).
+
 ```ts
 // #fold Type check
 import type { ReactElement } from "react"
@@ -259,7 +261,7 @@ export const signature: <T extends ContainerElement = "div">(
 
 ### `CONTAINER_ELEMENTS`
 
-Frozen tuple of the nine supported ADR-0032 native host elements accepted by `Container`'s `as` prop (`type ContainerElement = (typeof CONTAINER_ELEMENTS)[number]`).
+Frozen tuple of the nine supported ADR-0032 native host elements accepted by `Container`'s `as` prop (`type ContainerElement = (typeof CONTAINER_ELEMENTS)[number]`). Concept: [Container](/docs/learn/layout-and-grids#container).
 
 ```ts
 // #fold Type check

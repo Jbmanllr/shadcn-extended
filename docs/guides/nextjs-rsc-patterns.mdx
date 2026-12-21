@@ -10,11 +10,11 @@ Render database-backed React Server Components inside adaptive [**Drawer**](/doc
 - [Next.js App Router Quick Start](/docs/quick-start/nextjs) — `viewportFit: "cover"` and `.root { isolation: isolate }` are configured.
 - [Three-Brick Architecture & Surface](/docs/learn/choosing-a-surface#three-brick-architecture) — why stock host primitives are wrapped directly in JSX.
 - [Overlay Session & Surface Swap](/docs/learn/overlay-sessions#surface-swap) — how [`useAdaptiveOverlay`](/docs/reference/hooks#useadaptiveoverlay) keeps one session live across widths.
-- [Global Config & `<ResponsiveProvider>`](/docs/learn/resolution-cascade#global-config--responsiveprovider) — deterministic `ssrBreakpoint` and `ssrInputCapability` snapshots.
+- [Global Config & ResponsiveProvider](/docs/learn/resolution-cascade#global-config--responsiveprovider) — deterministic `ssrBreakpoint` and `ssrInputCapability` snapshots.
 
 ## Walkthrough
 
-1. **Isolate overlay hooks and stock `Drawer` in a `"use client"` shell.** Unmodified upstream `src/components/ui/drawer.tsx` calls `React.createContext` without a top-level `"use client"` directive, so import `Drawer`, `Sheet`, `Dialog`, `Adaptive`, and `useAdaptiveOverlay` inside a client component that accepts Server Component content via `children` or element props.
+1. **Isolate overlay hooks and stock `Drawer` in a `"use client"` shell.** Unmodified upstream `src/components/ui/drawer.tsx` calls `React.createContext` without a top-level `"use client"` directive, so import `Drawer`, `Sheet`, `Dialog`, [`Adaptive`](/docs/components/adaptive#adaptive), and [`useAdaptiveOverlay`](/docs/reference/hooks#useadaptiveoverlay) inside a client component that accepts Server Component content via `children` or element props.
 2. **Create a shared Server Component element once.** Assign `const summary = <ServerOrderSummary orderId={orderId} />` in the Server Component and pass that variable into every adaptive branch so React reuses the element in the RSC payload.
 3. **Deduplicate queries across distinct branch components with `React.cache`.** When `base` and `md` pass different Server Components that read the same record, wrap the data loader in `cache(...)` so the query executes once per request.
 4. **Match SSR snapshots to the expected first paint.** Set `ssrBreakpoint` in `@/lib/responsive-config.ts` globally or wrap a route segment in [`ResponsiveProvider`](/docs/reference/hooks#responsiveprovider) so server rendering and initial hydration agree before post-hydration viewport updates run.

@@ -3,7 +3,7 @@ title: Build an async, virtualized FacetedFilter
 description: Combine debounced remote search, cursor pagination, and TanStack Virtual windowing in FacetedFilter with useAsyncFacetItems and useVirtualFacetList.
 ---
 
-Render a remote-searchable, cursor-paginated, virtualized [`FacetedFilter`](/docs/components/faceted-filter) that loads lazily on open, cancels stale requests, keeps selected items pinned when a query excludes them, and windows thousands of rows with full keyboard navigation (`ArrowUp`, `ArrowDown`, `PageUp`, `PageDown`).
+Render a remote-searchable, cursor-paginated, virtualized [`FacetedFilter`](/docs/components/faceted-filter#facetedfilter) that loads lazily on open, cancels stale requests, keeps selected items pinned when a query excludes them, and windows thousands of rows with full keyboard navigation (`ArrowUp`, `ArrowDown`, `PageUp`, `PageDown`).
 
 ## What it assumes
 
@@ -21,10 +21,10 @@ Install `faceted-filter` together with the optional async and virtual hooks you 
 
 ## Walkthrough
 
-1. **Fetch remotely with `useAsyncFacetItems` (or TanStack Query).** Pass `enabled: open`, `debounceMs`, and `keepPreviousData: true` to [`useAsyncFacetItems`](/docs/reference/hooks#useasyncfacetitems) and spread `asyncFacet.filterProps` onto `<FacetedFilter>`. For `@tanstack/react-query`, disable client filtering with `filter={null}` and flatten pages via `createFacetItems(mergeFacetPages(pages))`.
-2. **Turn on virtualization on `<FacetedFilter>`.** Pass `virtualized` and `selectedOrder="pinned-unmatched"` so active selections stay visible even when remote search results change.
-3. **Sync TanStack Virtual inside one `FacetedFilterViewport`.** Inside a child component, call `useFacetedFilter()` for `meta.getScrollElement`, `useFacetedFilterFilteredItems()` for the current rows, [`useVirtualFacetList`](/docs/reference/hooks#usevirtualfacetlist) to compute visible rows, and `useFacetedFilterVirtualSync(virtual)` so keyboard navigation scrolls virtualized options into view.
-4. **Mount status, error retry, loading, and pagination slots.** Render `<FacetedFilterStatus>`, `<FacetedFilterError>` + `<FacetedFilterRetry>`, `<FacetedFilterLoading>`, and `<FacetedFilterLoadMore mode="infinite" />` (or `mode="load-more"`) so initial fetches and next-page failures recover cleanly.
+1. **Fetch remotely with [`useAsyncFacetItems`](/docs/reference/hooks#useasyncfacetitems) (or TanStack Query).** Pass `enabled: open`, `debounceMs`, and `keepPreviousData: true` to [`useAsyncFacetItems`](/docs/reference/hooks#useasyncfacetitems) and spread `asyncFacet.filterProps` onto [`<FacetedFilter>`](/docs/components/faceted-filter#facetedfilter). For `@tanstack/react-query`, disable client filtering with `filter={null}` and flatten pages via [`createFacetItems`](/docs/components/faceted-filter#createfacetitems) and [`mergeFacetPages`](/docs/components/faceted-filter#mergefacetpages).
+2. **Turn on virtualization on [`<FacetedFilter>`](/docs/components/faceted-filter#facetedfilter).** Pass `virtualized` and `selectedOrder="pinned-unmatched"` so active selections stay visible even when remote search results change.
+3. **Sync TanStack Virtual inside one [`FacetedFilterViewport`](/docs/components/faceted-filter#facetedfilterviewport).** Inside a child component, call [`useFacetedFilter()`](/docs/components/faceted-filter#usefacetedfilter) for `meta.getScrollElement`, [`useFacetedFilterFilteredItems()`](/docs/components/faceted-filter#usefacetedfilterfiltereditems) for the current rows, [`useVirtualFacetList`](/docs/reference/hooks#usevirtualfacetlist) to compute visible rows, and [`useFacetedFilterVirtualSync(virtual)`](/docs/components/faceted-filter#usefacetedfiltervirtualsync) so keyboard navigation scrolls virtualized options into view.
+4. **Mount status, error retry, loading, and pagination slots.** Render [`<FacetedFilterStatus>`](/docs/components/faceted-filter#facetedfilterstatus), [`<FacetedFilterError>`](/docs/components/faceted-filter#facetedfiltererror) + [`<FacetedFilterRetry>`](/docs/components/faceted-filter#facetedfilterretry), [`<FacetedFilterLoading>`](/docs/components/faceted-filter#facetedfilterloading), and [`<FacetedFilterLoadMore mode="infinite" />`](/docs/components/faceted-filter#facetedfilterloadmore) (or `mode="load-more"`) so initial fetches and next-page failures recover cleanly.
 
 ## Complete example
 

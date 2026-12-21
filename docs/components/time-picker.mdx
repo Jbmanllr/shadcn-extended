@@ -88,7 +88,7 @@ Name the field, wheel, list and popover with a visible title or an accessible la
 
 ### `TimePicker`
 
-Root state, time-window validation, popover, and form-submission provider for **Wall Time** (`Time | null`) selection, serializing committed values via `Time.toString()` (for example `09:30:00`).
+Root state, time-window validation, popover, and form-submission provider for **Wall Time** (`Time | null`) selection, serializing committed values via `Time.toString()` (for example `09:30:00`). Concept: [Wall Time](/docs/learn/date-and-time#wall-time).
 
 ```ts
 // #fold Type check
@@ -112,7 +112,7 @@ export const signature: (props: TimePickerProps) => ReactElement = TimePicker
 
 ### `TimePickerTrigger`
 
-Popover trigger wrapping host `PopoverTrigger` and an outline `Button` by default, forwarding `disabled`, `required` (`data-required`), `readOnly` (`data-readonly`), and invalid state from `TimePicker`.
+Popover trigger wrapping host `PopoverTrigger` and an outline `Button` by default, forwarding `disabled`, `required` (`data-required`), `readOnly` (`data-readonly`), and invalid state from `TimePicker`. Concept: [Wall Time](/docs/learn/date-and-time#wall-time).
 
 ```ts
 // #fold Type check
@@ -132,7 +132,7 @@ export const signature: (props: TimePickerTriggerProps) => ReactElement =
 
 ### `TimePickerValue`
 
-Formatted readout of the committed `Time` (`data-slot="time-picker-value"`). Accepts `placeholder`, a custom `format(time)` callback, static `children`, or a render function `(value: Time | null) => ReactNode`.
+Formatted readout of the committed `Time` (`data-slot="time-picker-value"`). Accepts `placeholder`, a custom `format(time)` callback, static `children`, or a render function `(value: Time | null) => ReactNode`. Concept: [Wall Time](/docs/learn/date-and-time#wall-time).
 
 ```ts
 // #fold Type check
@@ -155,7 +155,7 @@ export const signature: (props: TimePickerValueProps) => ReactElement =
 
 ### `TimePickerContent`
 
-Popover body wrapping host `PopoverContent` (`data-surface="popover"`) with open-state validation alert rendering and transition cleanup on close.
+Popover body wrapping host `PopoverContent` (`data-surface="popover"`) with open-state validation alert rendering and transition cleanup on close. Concept: [Wall Time](/docs/learn/date-and-time#wall-time).
 
 ```ts
 // #fold Type check
@@ -173,7 +173,7 @@ export const signature: (
 
 ### `TimePickerPanel`
 
-Always-visible inline container (`role="group"`, `data-slot="time-picker-panel"`) styled through `--picker-frame` and `--picker-background` so it drops its border and background inside overlays.
+Always-visible inline container (`role="group"`, `data-slot="time-picker-panel"`) styled through `--picker-frame` and `--picker-background` so it drops its border and background inside overlays. Concept: [Wall Time](/docs/learn/date-and-time#wall-time).
 
 ```ts
 // #fold Type check
@@ -189,7 +189,7 @@ export const signature: (props: ComponentProps<"div">) => ReactElement =
 
 ### `TimePickerHeader`
 
-Header container rendering `<div data-slot="time-picker-header">` with `--picker-inset` padding inside `TimePickerPanel`, or host `PopoverHeader` inside `TimePickerContent`.
+Header container rendering `<div data-slot="time-picker-header">` with `--picker-inset` padding inside `TimePickerPanel`, or host `PopoverHeader` inside `TimePickerContent`. Concept: [Wall Time](/docs/learn/date-and-time#wall-time).
 
 ```ts
 // #fold Type check
@@ -205,7 +205,7 @@ export const signature: (props: ComponentProps<"div">) => ReactElement =
 
 ### `TimePickerTitle`
 
-Accessible title slot rendering `<h2>` (`data-slot="time-picker-title"`) inside `TimePickerPanel` and host `PopoverTitle` inside `TimePickerContent`, supporting Base UI `render`.
+Accessible title slot rendering `<h2>` (`data-slot="time-picker-title"`) inside `TimePickerPanel` and host `PopoverTitle` inside `TimePickerContent`, supporting Base UI `render`. Concept: [Wall Time](/docs/learn/date-and-time#wall-time).
 
 ```ts
 // #fold Type check
@@ -222,7 +222,7 @@ export const signature: (props: Popover.Title.Props) => ReactElement =
 
 ### `TimePickerDescription`
 
-Accessible description slot rendering `<p>` (`data-slot="time-picker-description"`) inside `TimePickerPanel` and host `PopoverDescription` inside `TimePickerContent`.
+Accessible description slot rendering `<p>` (`data-slot="time-picker-description"`) inside `TimePickerPanel` and host `PopoverDescription` inside `TimePickerContent`. Concept: [Wall Time](/docs/learn/date-and-time#wall-time).
 
 ```ts
 // #fold Type check
@@ -239,7 +239,7 @@ export const signature: (props: Popover.Description.Props) => ReactElement =
 
 ### `TimePickerField`
 
-Segmented **Wall Time** editor bound to the owning `TimePicker` draft and rules (`minValue`, `maxValue`, `minuteStep`, `granularity`, `hourCycle`, `isTimeUnavailable`).
+Segmented **Wall Time** editor bound to the owning `TimePicker` draft and rules (`minValue`, `maxValue`, `minuteStep`, `granularity`, `hourCycle`, `isTimeUnavailable`). Concept: [Time View](/docs/learn/date-and-time#time-view).
 
 ```ts
 // #fold Type check
@@ -263,7 +263,7 @@ export const signature: (props: TimePickerFieldProps) => ReactElement =
 
 ### `TimePickerSlots`
 
-Grid of selectable **Wall Time** options backed by React Aria `ListBox`. Generates options from `minValue`, `maxValue`, `minuteStep`, and `granularity`, or renders explicit choices passed via `items`.
+Grid of selectable **Wall Time** options backed by React Aria `ListBox`. Generates options from `minValue`, `maxValue`, `minuteStep`, and `granularity`, or renders explicit choices passed via `items`. Concept: [Time Slot](/docs/learn/date-and-time#time-slot).
 
 ```ts
 // #fold Type check
@@ -287,7 +287,7 @@ export const signature: (props: TimePickerOptionsProps) => ReactElement =
 
 ### `TimePickerList`
 
-Single-column vertical list of selectable **Wall Time** options backed by React Aria `ListBox`. Accepts the same `TimePickerOptionsProps` (`items`, `className`, `focusKey`, and ARIA label attributes) as `TimePickerSlots`.
+Single-column vertical list of selectable **Wall Time** options backed by React Aria `ListBox`. Accepts the same `TimePickerOptionsProps` (`items`, `className`, `focusKey`, and ARIA label attributes) as `TimePickerSlots`. Concept: [Time View](/docs/learn/date-and-time#time-view).
 
 ```ts
 // #fold Type check
@@ -311,7 +311,7 @@ export const signature: (props: TimePickerOptionsProps) => ReactElement =
 
 ### `TimePickerWheel`
 
-Centered scroll-wheel time selector (`data-slot="time-wheel"`, `data-base-ui-swipe-ignore="y"`) rendering hour, minute, optional second, and locale-driven AM/PM `ListBox` columns (`data-slot="time-wheel-column"`).
+Centered scroll-wheel time selector (`data-slot="time-wheel"`, `data-base-ui-swipe-ignore="y"`) rendering hour, minute, optional second, and locale-driven AM/PM `ListBox` columns (`data-slot="time-wheel-column"`). Concept: [Time View](/docs/learn/date-and-time#time-view).
 
 ```ts
 // #fold Type check
@@ -335,7 +335,7 @@ export const signature: (props: TimePickerWheelProps) => ReactElement =
 
 ### `TimePickerFooter`
 
-Footer action row (`data-slot="selection-commit-footer"`, `data-picker-zone="footer"`, `data-mode`) using `--picker-inset` horizontal padding. Hidden by default when `visibility="staged"` and `commitMode="immediate"`; defaults omitted `children` to `TimePickerClear` + `TimePickerApply`.
+Footer action row (`data-slot="selection-commit-footer"`, `data-picker-zone="footer"`, `data-mode`) using `--picker-inset` horizontal padding. Hidden by default when `visibility="staged"` and `commitMode="immediate"`; defaults omitted `children` to `TimePickerClear` + `TimePickerApply`. Concept: [Selection Commit](/docs/learn/selection-commit#selection-commit).
 
 ```ts
 // #fold Type check
@@ -354,7 +354,7 @@ export const signature: (props: TimePickerFooterProps) => ReactElement | null =
 
 ### `TimePickerApply`
 
-Staged-mode confirmation button (`data-slot="selection-commit-apply"`, default label `"Apply"`). Commits the draft time and closes the popover.
+Staged-mode confirmation button (`data-slot="selection-commit-apply"`, default label `"Apply"`). Commits the draft time and closes the popover. Concept: [Staged Draft](/docs/learn/selection-commit#staged-draft).
 
 ```ts
 // #fold Type check
@@ -374,7 +374,7 @@ export const signature: (props: ActionButtonProps) => ReactElement | null =
 
 ### `TimePickerCancel`
 
-Staged-mode discard button (`data-slot="selection-commit-cancel"`, default label `"Cancel"`). Reverts draft edits to the committed time and closes the popover.
+Staged-mode discard button (`data-slot="selection-commit-cancel"`, default label `"Cancel"`). Reverts draft edits to the committed time and closes the popover. Concept: [Staged Draft](/docs/learn/selection-commit#staged-draft).
 
 ```ts
 // #fold Type check
@@ -394,7 +394,7 @@ export const signature: (props: ActionButtonProps) => ReactElement | null =
 
 ### `TimePickerClear`
 
-Clears the current time (`data-slot="selection-commit-clear"`, default label `"Clear"`). Available in both immediate and staged modes; disables when locked or already empty.
+Clears the current time (`data-slot="selection-commit-clear"`, default label `"Clear"`). Available in both immediate and staged modes; disables when locked or already empty. Concept: [Clear](/docs/learn/selection-commit#clear).
 
 ```ts
 // #fold Type check
@@ -414,7 +414,7 @@ export const signature: (props: ActionButtonProps) => ReactElement =
 
 ### `TimePickerReset`
 
-Restores the picker to its reset baseline (`resetValue ?? defaultValue ?? null`, `data-slot="selection-commit-reset"`, default label `"Reset"`). Disables when locked or already matching the baseline.
+Restores the picker to its reset baseline (`resetValue ?? defaultValue ?? null`, `data-slot="selection-commit-reset"`, default label `"Reset"`). Disables when locked or already matching the baseline. Concept: [Reset](/docs/learn/selection-commit#reset).
 
 ```ts
 // #fold Type check
@@ -434,7 +434,7 @@ export const signature: (props: ActionButtonProps) => ReactElement =
 
 ### `TimePickerClose`
 
-Overlay close control wrapping `Popover.Close` (`data-slot="popover-close"`). Returns `null` inside `TimePickerPanel`.
+Overlay close control wrapping `Popover.Close` (`data-slot="popover-close"`). Returns `null` inside `TimePickerPanel`. Concept: [Wall Time](/docs/learn/date-and-time#wall-time).
 
 ```ts
 // #fold Type check

@@ -11,7 +11,7 @@ A naive conditional remount between a mobile [**Drawer**](/docs/learn/choosing-a
 
 Tracking `open` state inside each responsive branch resets the overlay whenever the active branch unmounts.
 
-An **Overlay Session** is one interaction with an overlay, from an accepted opening until it actually closes. [`useAdaptiveOverlay`](/docs/reference/hooks#useadaptiveoverlay) owns the session above [`Adaptive`](/docs/components/adaptive), returning props for the active host's root (`overlay.root`), trigger (`overlay.trigger`), and content (`overlay.content`), plus merged prop getters (`overlay.getRootProps`, `overlay.getTriggerProps`, `overlay.getContentProps`).
+An **Overlay Session** is one interaction with an overlay, from an accepted opening until it actually closes. [`useAdaptiveOverlay`](/docs/reference/hooks#useadaptiveoverlay) owns the session above [`Adaptive`](/docs/components/adaptive#adaptive), returning props for the active host's root (`overlay.root`), trigger (`overlay.trigger`), and content (`overlay.content`), plus merged prop getters (`overlay.getRootProps`, `overlay.getTriggerProps`, `overlay.getContentProps`).
 
 ## Surface Swap
 
@@ -19,7 +19,7 @@ Changing an open overlay from a **Drawer** to a `Dialog` mid-edit drops focus, l
 
 A **Surface Swap** is a live transition from one [**Surface**](/docs/learn/choosing-a-surface#surface) to another during the same **Overlay Session**, triggered by a [**Breakpoint**](/docs/learn/resolution-cascade#breakpoint) or [**Input Capability**](/docs/learn/resolution-cascade#input-capability) change. Changing only the [**Edge Direction**](/docs/learn/resolution-cascade#edge-direction) of the same **Surface** is an in-place adjustment rather than a **Surface Swap**.
 
-When you pass `overlay` to [`Adaptive`](/docs/components/adaptive) and spread its props onto unmodified host `shadcn/ui` overlays, the overlay runtime:
+When you pass `overlay` to [`Adaptive`](/docs/components/adaptive#adaptive) and spread its props onto unmodified host `shadcn/ui` overlays, the overlay runtime:
 
 1. Keeps controlled state above the branches and mounts only the active host.
 2. Marks the incoming popup with `data-adaptive-swapped` so [`adaptive-overlay-css`](/docs/reference/styles#adaptive-overlay-css) suppresses duplicate enter animations.
@@ -168,13 +168,13 @@ export function DetachedOverlayExample() {
 
 Compact overlays have two opposing dismissal needs: exploratory drawers should dismiss on a thumb swipe, while destructive confirmations must block accidental backdrop or swipe dismissal.
 
-Stock Base UI `Drawer` supports directional swipe gestures along its [**Edge Direction**](/docs/learn/resolution-cascade#edge-direction) (mapped via [`edgeToDrawerSwipeDirection`](/docs/reference/hooks#edgetodrawerswipedirection)) and multi-stop detents (`snapPoints`). Pair stock `AlertDialog` on wider tiers with [`AlertDrawer`](/docs/components/alert-drawer) on compact tiers so `role="alertdialog"`, Cancel-first focus, and non-dismissible backdrop rules hold on both **Surfaces**.
+Stock Base UI `Drawer` supports directional swipe gestures along its [**Edge Direction**](/docs/learn/resolution-cascade#edge-direction) (mapped via [`edgeToDrawerSwipeDirection`](/docs/reference/hooks#edgetodrawerswipedirection)) and multi-stop detents (`snapPoints`). Pair stock `AlertDialog` on wider tiers with [`AlertDrawer`](/docs/components/alert-drawer#alertdrawer) on compact tiers so `role="alertdialog"`, Cancel-first focus, and non-dismissible backdrop rules hold on both **Surfaces**.
 
 ## Safe area and virtual keyboard
 
 On mobile browsers, a bottom [**Drawer**](/docs/learn/choosing-a-surface#drawer) with text inputs sits directly behind the home indicator or software keyboard unless its scroll region and bottom inset adapt to the live visual viewport.
 
-- Wrap mobile form drawers in [`DrawerKeyboardShell`](/docs/components/drawer-keyboard-shell) and place scrollable fields inside [`DrawerKeyboardShellBody`](/docs/components/drawer-keyboard-shell#drawerkeyboardshellbody). It pairs safe-area insets (enabled via [viewport prerequisites](/docs/quick-start/vite#prerequisites)) with [`useVirtualKeyboard`](/docs/reference/hooks#usevirtualkeyboard) so submit actions stay reachable above the keyboard.
+- Wrap mobile form drawers in [`DrawerKeyboardShell`](/docs/components/drawer-keyboard-shell#drawerkeyboardshell) and place scrollable fields inside [`DrawerKeyboardShellBody`](/docs/components/drawer-keyboard-shell#drawerkeyboardshellbody). It pairs safe-area insets (enabled via [viewport prerequisites](/docs/quick-start/vite#prerequisites)) with [`useVirtualKeyboard`](/docs/reference/hooks#usevirtualkeyboard) so submit actions stay reachable above the keyboard.
 - Use [`useVirtualKeyboard`](/docs/reference/hooks#usevirtualkeyboard) directly when building custom bottom-anchored shells that need live keyboard height (`keyboardHeight`) or open state.
 
 ## Outside dismissal

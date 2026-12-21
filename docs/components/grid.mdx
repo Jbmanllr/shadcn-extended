@@ -632,6 +632,8 @@ Shared with `CornerMarks` and `GridIntersections` (see [Grid Mark](/docs/learn/l
 
 ### `Grid`
 
+Concept: [Grid](/docs/learn/layout-and-grids#grid).
+
 ```ts
 // #fold Type check
 import type { ReactElement } from "react"
@@ -660,6 +662,8 @@ export const signature: <
 />
 
 ### `GridCell`
+
+Concept: [Grid Cell](/docs/learn/layout-and-grids#grid-cell).
 
 ```ts
 // #fold Type check
@@ -690,6 +694,8 @@ export const signature: <
 
 ### `GridMark`
 
+Concept: [Grid Mark](/docs/learn/layout-and-grids#grid-mark).
+
 ```ts
 // #fold Type check
 import type { ReactElement } from "react"
@@ -717,7 +723,7 @@ export const signature: <
 
 ### `GRID_ELEMENTS`
 
-Frozen tuple of the nine supported ADR-0032 native host elements accepted by `Grid`'s `as` prop (`type GridElement = (typeof GRID_ELEMENTS)[number]`).
+Frozen tuple of the nine supported ADR-0032 native host elements accepted by `Grid`'s `as` prop (`type GridElement = (typeof GRID_ELEMENTS)[number]`). Concept: [Grid](/docs/learn/layout-and-grids#grid).
 
 ```ts
 // #fold Type check
@@ -739,7 +745,7 @@ export const signature: readonly [
 
 ### `GRID_CELL_ELEMENTS`
 
-Frozen tuple of the eleven supported native host elements accepted by `GridCell`'s `as` prop (`GRID_ELEMENTS` plus `"a"` and `"button"`).
+Frozen tuple of the eleven supported native host elements accepted by `GridCell`'s `as` prop (`GRID_ELEMENTS` plus `"a"` and `"button"`). Concept: [Grid Cell](/docs/learn/layout-and-grids#grid-cell).
 
 ```ts
 // #fold Type check
@@ -763,7 +769,7 @@ export const signature: readonly [
 
 ### `GRID_BREAKPOINTS`
 
-Editable lookup table of statically discoverable Tailwind v4 container (`3xs`–`7xl`) and viewport (`sm`–`2xl`) utility classes powering `Grid`, `GridCell`, and `GridMark` responsive props.
+Editable lookup table of statically discoverable Tailwind v4 container (`3xs`–`7xl`) and viewport (`sm`–`2xl`) utility classes powering `Grid`, `GridCell`, and `GridMark` responsive props. Concept: [Container Breakpoint](/docs/learn/layout-and-grids#container-breakpoint).
 
 ```ts
 // #fold Type check

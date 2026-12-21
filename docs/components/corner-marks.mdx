@@ -169,6 +169,8 @@ import { CornerMarks } from "@/components/ui/shadcn-extended/corner-marks"
 
 ### `CornerMarks`
 
+Concept: [Grid Mark](/docs/learn/layout-and-grids#grid-mark).
+
 ```ts
 // #fold Type check
 import type { JSX } from "react"
@@ -191,7 +193,7 @@ export const signature: (props: CornerMarksProps) => JSX.Element = CornerMarks
 
 ### `CORNER_MARKS_FINISHES`
 
-Frozen tuple of the five supported corner mark finishes (`type CornerMarksFinish = (typeof CORNER_MARKS_FINISHES)[number]`).
+Frozen tuple of the five supported corner mark finishes (`type CornerMarksFinish = (typeof CORNER_MARKS_FINISHES)[number]`). Concept: [Grid Mark](/docs/learn/layout-and-grids#grid-mark).
 
 ```ts
 // #fold Type check
@@ -209,7 +211,7 @@ export const signature: readonly [
 
 ### `resolveCornerMarksFinish`
 
-Normalizes a host `cornerMarks` option (`boolean | "none" | CornerMarksFinish`) into a concrete `CornerMarksFinish` or `undefined`.
+Normalizes a host `cornerMarks` option (`boolean | "none" | CornerMarksFinish`) into a concrete `CornerMarksFinish` or `undefined`. Concept: [Grid Mark](/docs/learn/layout-and-grids#grid-mark).
 
 ```ts
 // #fold Type check

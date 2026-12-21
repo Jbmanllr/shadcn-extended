@@ -25,7 +25,7 @@ Writing edits directly to committed state makes backing out impossible, while st
 
 A **Staged Draft** is a transient working copy of a value or selection buffered while an overlay is open, committed atomically on explicit confirmation or discarded on dismissal.
 
-Lift [`useStagedValue`](/docs/reference/hooks#usestagedvalue) above [`Adaptive`](/docs/components/adaptive) and bind it to your overlay controller with `staged.bindOverlay(overlay)` so work-in-progress edits survive a live **Surface Swap**:
+Lift [`useStagedValue`](/docs/reference/hooks#usestagedvalue) above [`Adaptive`](/docs/components/adaptive#adaptive) and bind it to your overlay controller with `staged.bindOverlay(overlay)` so work-in-progress edits survive a live **Surface Swap**:
 
 ```tsx
 // #fold Show imports
@@ -181,7 +181,7 @@ Stock `Tabs` stores one active string while stock `Accordion` stores an array th
 
 **Selection Reconciliation** is the policy governing how single-value, empty, and multi-item selection states map across mismatched control presentations when switching [**Breakpoints**](/docs/learn/resolution-cascade#breakpoint)—such as stock `Tabs` and stock `Accordion`—distinct from **Selection Commit**.
 
-[`useAdaptiveSelection`](/docs/reference/hooks#useadaptiveselection) bridges `Tabs` (single active value) and `Accordion` (empty, single, or multiple open items) above [`Adaptive`](/docs/components/adaptive) with configurable empty and multi-item reconciliation policies (`fallbackValue`, `collapsePolicy`):
+[`useAdaptiveSelection`](/docs/reference/hooks#useadaptiveselection) bridges `Tabs` (single active value) and `Accordion` (empty, single, or multiple open items) above [`Adaptive`](/docs/components/adaptive#adaptive) with configurable empty and multi-item reconciliation policies (`fallbackValue`, `collapsePolicy`):
 
 ```tsx
 // #fold Show imports
@@ -230,7 +230,7 @@ export function AccountSections() {
 
 ## Faceted filters and command panels
 
-Desktop filter popovers and command lists need instant feedback, while long mobile filter lists often need explicit confirmation before re-querying data. Both [`FacetedFilter`](/docs/components/faceted-filter) and [`CommandPanel`](/docs/components/command-panel) commit selections immediately by default. When a filter bar or mobile facet panel needs explicit **Apply** / **Cancel** staging, compose [`FacetedFilterInline`](/docs/components/faceted-filter#facetedfilterinline) inside [`Adaptive`](/docs/components/adaptive) with [`useStagedValue`](/docs/reference/hooks#usestagedvalue) and [`useAdaptiveOverlay`](/docs/reference/hooks#useadaptiveoverlay).
+Desktop filter popovers and command lists need instant feedback, while long mobile filter lists often need explicit confirmation before re-querying data. Both [`FacetedFilter`](/docs/components/faceted-filter#facetedfilter) and [`CommandPanel`](/docs/components/command-panel#commandpanel) commit selections immediately by default. When a filter bar or mobile facet panel needs explicit **Apply** / **Cancel** staging, compose [`FacetedFilterInline`](/docs/components/faceted-filter#facetedfilterinline) inside [`Adaptive`](/docs/components/adaptive#adaptive) with [`useStagedValue`](/docs/reference/hooks#usestagedvalue) and [`useAdaptiveOverlay`](/docs/reference/hooks#useadaptiveoverlay).
 
 <Aside title="Form serialization and controlled open symmetry">
 `<form>` `FormData` submission, `required` constraint validation, and native `<form>` `reset` events always reflect the committed value—never an uncommitted **Staged Draft** or **Partial Selection**. When `open` is controlled (`open !== undefined`), a rejected dismissal request (where the parent keeps `open={true}`) preserves the active **Staged Draft**, **Partial Selection**, and search query without invoking `onCancel` or auto-committing. An external `open: true → false` transition silently discards uncommitted draft state without invoking `onCancel` or `onValueChange`.
