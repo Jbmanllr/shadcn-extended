@@ -306,7 +306,7 @@ function formatDiagnostic(diag: MdxExampleDiagnostic): string {
   return `${location}: ${prefix}${diag.message}`
 }
 
-function loadRootCompilerOptions(rootDir: string): ts.CompilerOptions {
+export function loadRootCompilerOptions(rootDir: string): ts.CompilerOptions {
   const configPath = path.join(rootDir, "tsconfig.json")
   const configFile = ts.readConfigFile(configPath, ts.sys.readFile)
   if (configFile.error) {
