@@ -318,7 +318,7 @@ FacetedFilter (Popover)  |  FacetedFilterInline (Embedded Panel)
     ├── FacetedFilterInput
     ├── FacetedFilterSelectAll              (tri-state, outside listbox)
     ├── FacetedFilterStatus                 (outside listbox)
-    ├── FacetedFilterError / Retry          (outside listbox)
+    ├── FacetedFilterError / FacetedFilterRetry (outside listbox)
     ├── FacetedFilterLoading                (outside listbox)
     ├── FacetedFilterViewport               (scroll container for LoadMore/Virtual)
     │   ├── FacetedFilterList               (role="listbox")
@@ -1045,9 +1045,9 @@ export function TanStackVirtualBody({
 
 ## Surface & Selection Behavior
 
-### Unified `FacetedFilterCore` & Surface Choice
+### Shared Combobox Engine & Surface Choice
 
-`FacetedFilter` and `FacetedFilterInline` share one unified `FacetedFilterCore` engine (`<Combobox.Root multiple inline open>`) and `facet-items` pure data foundation:
+`FacetedFilter` and `FacetedFilterInline` share one internal `<Combobox.Root multiple inline open>` engine and the `facet-items` pure data foundation:
 
 - **Fixed Native Surface**: `<FacetedFilter>` renders inside unmodified host `Popover`, and `<FacetedFilterInline>` mounts directly in normal document flow with zero overlay wrapper.
 - **Immediate Selection Commit**: Every click/toggle updates `value` and fires `onValueChange` immediately without a **Staged Draft** buffer (except during transient exact-count `minSelection === maxSelection` replacements, where closing early reverts to the last valid selection).
@@ -1058,67 +1058,1003 @@ export function TanStackVirtualBody({
 
 ## API Reference
 
-### `FacetedFilter` (`selectionMode="multiple"` vs `"single"`)
+### `FacetedFilter`
+
+Standalone `Popover` faceted filter root wrapping host `Popover` and `@base-ui/react/combobox` (`inline`, `open`). Supports `"multiple"` (default) and `"single"` selection modes, selection bounds, out-of-window label persistence, async loading/errors, and pagination.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  FacetedFilter,
+  type FacetOption,
+  type FacetedFilterProps,
+} from "@/components/ui/shadcn-extended/faceted-filter"
+// #endfold
+export const signature: <
+  TItem extends FacetOption<string> = FacetOption<string>,
+>(
+  props: FacetedFilterProps<TItem>,
+) => ReactElement = FacetedFilter
+```
+
+Props for `selectionMode="multiple"` (default):
 
 <auto-type-table
   path="registry/shadcn/ui/pickers/facets/faceted-filter.tsx"
   name="FacetedFilterMultipleProps"
 />
 
+Props for `selectionMode="single"`:
+
 <auto-type-table
   path="registry/shadcn/ui/pickers/facets/faceted-filter.tsx"
   name="FacetedFilterSingleProps"
 />
 
-### `FacetedFilterInline` (`selectionMode="multiple"` vs `"single"`)
+- **Returns:** A `ReactElement` providing filter state, selection, query, and host `Popover` context to descendant parts.
+- **Throws:** None.
+- **Dev warnings:** Warns once in development (`warnDevOnce`) when `minSelection` or `maxSelection` is non-finite or negative (clamped to `0`), non-integer (floored via `Math.floor`), exceeds `1` in `"single"` mode (clamped to `1`), or when `minSelection > maxSelection` in `"multiple"` mode (clamps effective minimum to `maxSelection`).
+
+### `FacetedFilterInline`
+
+Always-visible embedded faceted filter panel (`role="region"`, `data-slot="faceted-filter-inline"`) with zero `Popover` or overlay wrapper. Rejects overlay-only props (`open`, `defaultOpen`, `onOpenChange`, `onOpenChangeComplete`, `actionsRef`, `modal`, `resetInputOnClose`, `closeOnSelect`) at compile time.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  FacetedFilterInline,
+  type FacetOption,
+  type FacetedFilterInlineProps,
+} from "@/components/ui/shadcn-extended/faceted-filter"
+// #endfold
+export const signature: <
+  TItem extends FacetOption<string> = FacetOption<string>,
+>(
+  props: FacetedFilterInlineProps<TItem>,
+) => ReactElement = FacetedFilterInline
+```
+
+Props for `selectionMode="multiple"` (default):
 
 <auto-type-table
   path="registry/shadcn/ui/pickers/facets/faceted-filter.tsx"
   name="FacetedFilterInlineMultipleProps"
 />
 
+Props for `selectionMode="single"`:
+
 <auto-type-table
   path="registry/shadcn/ui/pickers/facets/faceted-filter.tsx"
   name="FacetedFilterInlineSingleProps"
 />
 
-### `FacetedFilterTrigger`, `Content` & `LoadMore`
+- **Returns:** A `ReactElement` rendering the inline filter region and Combobox engine.
+- **Throws:** None.
+- **Dev warnings:** Emits the same `warnDevOnce` selection-bound normalization warnings as `FacetedFilter`.
+
+### `FacetedFilterTriggerGroup`
+
+Sibling split-button wrapper joining `FacetedFilterTrigger` and `FacetedFilterTriggerClear` without nesting interactive buttons.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  FacetedFilterTriggerGroup,
+  type FacetedFilterTriggerGroupProps,
+} from "@/components/ui/shadcn-extended/faceted-filter"
+// #endfold
+export const signature: (
+  props: FacetedFilterTriggerGroupProps,
+) => ReactElement = FacetedFilterTriggerGroup
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/facets/faceted-filter.tsx"
+  name="FacetedFilterTriggerGroupProps"
+/>
+
+- **Returns:** A `ReactElement` (`<div data-slot="faceted-filter-trigger-group">`).
+- **Throws:** None.
+
+### `FacetedFilterTrigger`
+
+Popover trigger wrapping host `PopoverTrigger` and dashed `Button` by default, stamping `data-faceted-filter-part="trigger"` and `data-active` when selections are committed.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  FacetedFilterTrigger,
+  type FacetedFilterTriggerProps,
+} from "@/components/ui/shadcn-extended/faceted-filter"
+// #endfold
+export const signature: (props: FacetedFilterTriggerProps) => ReactElement =
+  FacetedFilterTrigger
+```
 
 <auto-type-table
   path="registry/shadcn/ui/pickers/facets/faceted-filter.tsx"
   name="FacetedFilterTriggerProps"
 />
 
+- **Returns:** A `ReactElement` wrapping `PopoverTrigger` with default icon, title, and `FacetedFilterTriggerBadges` unless `children` is provided.
+- **Throws:** `Error("FacetedFilter sub-components must be used within <FacetedFilter> or <FacetedFilterInline>.")` when rendered outside a root.
+
+### `FacetedFilterTriggerBadges`
+
+`O(1)` active selection badge renderer reading `committedValues` so transient exact-count edits do not flicker before commit. Renders a mobile count badge (`data-faceted-filter-part="count-mobile"`) below `lg` and individual badges up to `maxBadges` at `>= lg`.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  FacetedFilterTriggerBadges,
+  type FacetedFilterTriggerBadgesProps,
+} from "@/components/ui/shadcn-extended/faceted-filter"
+// #endfold
+export const signature: (
+  props: FacetedFilterTriggerBadgesProps,
+) => ReactElement | null = FacetedFilterTriggerBadges
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/facets/faceted-filter.tsx"
+  name="FacetedFilterTriggerBadgesProps"
+/>
+
+- **Returns:** A `ReactElement` (`data-slot="faceted-filter-trigger-badges"`), or `null` when committed selection is empty.
+- **Throws:** `Error("FacetedFilter sub-components must be used within <FacetedFilter> or <FacetedFilterInline>.")` when rendered outside a root.
+
+### `FacetedFilterTriggerClear`
+
+Sibling quick-clear button for split-button trigger composition inside `FacetedFilterTriggerGroup`. Moves focus synchronously back to the sibling trigger when activated via keyboard or focus.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  FacetedFilterTriggerClear,
+  type FacetedFilterTriggerClearProps,
+} from "@/components/ui/shadcn-extended/faceted-filter"
+// #endfold
+export const signature: (
+  props: FacetedFilterTriggerClearProps,
+) => ReactElement | null = FacetedFilterTriggerClear
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/facets/faceted-filter.tsx"
+  name="FacetedFilterTriggerClearProps"
+/>
+
+- **Returns:** A `ReactElement` (`data-slot="faceted-filter-trigger-clear"`), or `null` when committed selection is empty, `minSelection > 0`, or the root is `disabled`.
+- **Throws:** `Error("FacetedFilter sub-components must be used within <FacetedFilter> or <FacetedFilterInline>.")` when rendered outside a root.
+
+### `FacetedFilterContent`
+
+Popover body wrapping host `PopoverContent` (`data-faceted-filter-part="content"`) and mounting the internal Combobox engine with initial focus directed to the search input or listbox.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  FacetedFilterContent,
+  type FacetedFilterContentProps,
+} from "@/components/ui/shadcn-extended/faceted-filter"
+// #endfold
+export const signature: (props: FacetedFilterContentProps) => ReactElement =
+  FacetedFilterContent
+```
+
 <auto-type-table
   path="registry/shadcn/ui/pickers/facets/faceted-filter.tsx"
   name="FacetedFilterContentProps"
 />
+
+- **Returns:** A `ReactElement` wrapping `PopoverContent`.
+- **Throws:** `Error("FacetedFilter sub-components must be used within <FacetedFilter> or <FacetedFilterInline>.")` when rendered outside a root.
+
+### `FacetedFilterHeader`
+
+Header container (`data-faceted-filter-part="header"`) rendering `<div data-slot="faceted-filter-header">` inside `FacetedFilterInline` and host `PopoverHeader` inside `FacetedFilter`.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  FacetedFilterHeader,
+  type FacetedFilterHeaderProps,
+} from "@/components/ui/shadcn-extended/faceted-filter"
+// #endfold
+export const signature: (props: FacetedFilterHeaderProps) => ReactElement =
+  FacetedFilterHeader
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/facets/faceted-filter.tsx"
+  name="FacetedFilterHeaderProps"
+/>
+
+- **Returns:** A `ReactElement`.
+- **Throws:** `Error("FacetedFilter sub-components must be used within <FacetedFilter> or <FacetedFilterInline>.")` when rendered outside a root.
+
+### `FacetedFilterTitle`
+
+Accessible title slot (`data-faceted-filter-part="title"`) that registers its element ID for `aria-labelledby`. Renders `<h2>` (`data-slot="faceted-filter-title"`) inside `FacetedFilterInline` and host `PopoverTitle` inside `FacetedFilter`, supporting Base UI `render` to match page heading levels.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  FacetedFilterTitle,
+  type FacetedFilterTitleProps,
+} from "@/components/ui/shadcn-extended/faceted-filter"
+// #endfold
+export const signature: (props: FacetedFilterTitleProps) => ReactElement =
+  FacetedFilterTitle
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/facets/faceted-filter.tsx"
+  name="FacetedFilterTitleProps"
+/>
+
+- **Returns:** A `ReactElement`.
+- **Throws:** `Error("FacetedFilter sub-components must be used within <FacetedFilter> or <FacetedFilterInline>.")` when rendered outside a root.
+
+### `FacetedFilterDescription`
+
+Accessible description slot (`data-faceted-filter-part="description"`) that registers its element ID for `aria-describedby`. Renders `<p>` (`data-slot="faceted-filter-description"`) inside `FacetedFilterInline` and host `PopoverDescription` inside `FacetedFilter`.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  FacetedFilterDescription,
+  type FacetedFilterDescriptionProps,
+} from "@/components/ui/shadcn-extended/faceted-filter"
+// #endfold
+export const signature: (props: FacetedFilterDescriptionProps) => ReactElement =
+  FacetedFilterDescription
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/facets/faceted-filter.tsx"
+  name="FacetedFilterDescriptionProps"
+/>
+
+- **Returns:** A `ReactElement`.
+- **Throws:** `Error("FacetedFilter sub-components must be used within <FacetedFilter> or <FacetedFilterInline>.")` when rendered outside a root.
+
+### `FacetedFilterInput`
+
+Pinned search input built on host `InputGroup` + Base UI `Combobox.Input` (`data-slot="faceted-filter-input-wrapper"`, `data-faceted-filter-part="input"`). Stays enabled during `isLoading`, implements 2-step `Escape` (clears non-empty query before closing), and enforces `16px` (`text-base`) on coarse pointers.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  FacetedFilterInput,
+  type FacetedFilterInputProps,
+} from "@/components/ui/shadcn-extended/faceted-filter"
+// #endfold
+export const signature: (props: FacetedFilterInputProps) => ReactElement =
+  FacetedFilterInput
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/facets/faceted-filter.tsx"
+  name="FacetedFilterInputProps"
+/>
+
+- **Returns:** A `ReactElement`.
+- **Throws:** `Error("FacetedFilter sub-components must be used within <FacetedFilter> or <FacetedFilterInline>.")` when rendered outside a root.
+
+### `FacetedFilterSelectAll`
+
+Tri-state bulk selection checkbox (`data-slot="faceted-filter-select-all"`) rendered outside `role="listbox"` using the extended `Checkbox`. Toggles only filtered, non-disabled options while preserving selections outside the active query, disables when bounds would be violated, and never hijacks `Cmd/Ctrl+A`.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  FacetedFilterSelectAll,
+  type FacetedFilterSelectAllProps,
+} from "@/components/ui/shadcn-extended/faceted-filter"
+// #endfold
+export const signature: (
+  props: FacetedFilterSelectAllProps,
+) => ReactElement | null = FacetedFilterSelectAll
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/facets/faceted-filter.tsx"
+  name="FacetedFilterSelectAllProps"
+/>
+
+- **Returns:** A `ReactElement`, or `null` when `selectionMode="single"` or `hasMore` is `true` (incomplete paginated list).
+- **Throws:** `Error("FacetedFilter sub-components must be used within <FacetedFilter> or <FacetedFilterInline>.")` when rendered outside a root.
+
+### `FacetedFilterStatus`
+
+Polite live status region (`Combobox.Status`, `data-slot="faceted-filter-status"`) rendered outside `role="listbox"` for background refetch or count announcements.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  FacetedFilterStatus,
+  type FacetedFilterStatusProps,
+} from "@/components/ui/shadcn-extended/faceted-filter"
+// #endfold
+export const signature: (props: FacetedFilterStatusProps) => ReactElement =
+  FacetedFilterStatus
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/facets/faceted-filter.tsx"
+  name="FacetedFilterStatusProps"
+/>
+
+- **Returns:** A `ReactElement`.
+- **Throws:** Throws from Base UI `Combobox.Status` if rendered outside the Combobox engine (`FacetedFilterContent` or `FacetedFilterInline`).
+
+### `FacetedFilterError`
+
+Permanently mounted polite error region (`role="status"`, `data-slot="faceted-filter-error"`) rendered outside `role="listbox"`. Displays `children` (or `children(error)` when a render function is passed, defaulting to `"Unable to load options."`) inside a destructive `Alert` only when `error` is truthy.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  FacetedFilterError,
+  type FacetedFilterErrorProps,
+} from "@/components/ui/shadcn-extended/faceted-filter"
+// #endfold
+export const signature: (props: FacetedFilterErrorProps) => ReactElement =
+  FacetedFilterError
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/facets/faceted-filter.tsx"
+  name="FacetedFilterErrorProps"
+/>
+
+- **Returns:** A `ReactElement`.
+- **Throws:** `Error("FacetedFilter sub-components must be used within <FacetedFilter> or <FacetedFilterInline>.")` when rendered outside a root.
+
+### `FacetedFilterRetry`
+
+Keyboard-reachable retry button (`data-slot="faceted-filter-retry"`) intended for use inside `FacetedFilterError` outside `role="listbox"`. Invokes `onRetry` from the root and disables automatically when `disabled` or `isLoading` is true.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  FacetedFilterRetry,
+  type FacetedFilterRetryProps,
+} from "@/components/ui/shadcn-extended/faceted-filter"
+// #endfold
+export const signature: (props: FacetedFilterRetryProps) => ReactElement =
+  FacetedFilterRetry
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/facets/faceted-filter.tsx"
+  name="FacetedFilterRetryProps"
+/>
+
+- **Returns:** A `ReactElement`.
+- **Throws:** `Error("FacetedFilter sub-components must be used within <FacetedFilter> or <FacetedFilterInline>.")` when rendered outside a root.
+
+### `FacetedFilterLoading`
+
+Permanently mounted loading status region (`Combobox.Status`, `data-slot="faceted-filter-loading"`) rendered outside `role="listbox"`. When `isLoading` is controlled on the root, renders `children` (default `"Loading…"`) only while loading.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  FacetedFilterLoading,
+  type FacetedFilterLoadingProps,
+} from "@/components/ui/shadcn-extended/faceted-filter"
+// #endfold
+export const signature: (props: FacetedFilterLoadingProps) => ReactElement =
+  FacetedFilterLoading
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/facets/faceted-filter.tsx"
+  name="FacetedFilterLoadingProps"
+/>
+
+- **Returns:** A `ReactElement`.
+- **Throws:** `Error("FacetedFilter sub-components must be used within <FacetedFilter> or <FacetedFilterInline>.")` when rendered outside a root.
+
+### `FacetedFilterViewport`
+
+Single scroll container (`data-slot="faceted-filter-viewport"`) wrapping `FacetedFilterList` and optional sibling `FacetedFilterLoadMore` outside `role="listbox"`. Required for `FacetedFilterLoadMore mode="infinite"` and virtualized lists.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  FacetedFilterViewport,
+  type FacetedFilterViewportProps,
+} from "@/components/ui/shadcn-extended/faceted-filter"
+// #endfold
+export const signature: (props: FacetedFilterViewportProps) => ReactElement =
+  FacetedFilterViewport
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/facets/faceted-filter.tsx"
+  name="FacetedFilterViewportProps"
+/>
+
+- **Returns:** A `ReactElement`.
+- **Throws:** `Error("FacetedFilter sub-components must be used within <FacetedFilter> or <FacetedFilterInline>.")` when rendered outside a root.
+
+### `FacetedFilterList`
+
+Listbox container (`Combobox.List`, `data-slot="faceted-filter-list"`). Automatically wraps itself in a scroll container when not inside `FacetedFilterViewport`, sets `tabIndex={0}` when no `FacetedFilterInput` is mounted, and implements 500 ms `Intl.Collator` prefix typeahead for searchless facets.
+
+```ts
+// #fold Type check
+import type { ReactNode } from "react"
+import {
+  FacetedFilterList,
+  type FacetedFilterListProps,
+} from "@/components/ui/shadcn-extended/faceted-filter"
+// #endfold
+export const signature: (props: FacetedFilterListProps) => ReactNode =
+  FacetedFilterList
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/facets/faceted-filter.tsx"
+  name="FacetedFilterListProps"
+/>
+
+- **Returns:** A `ReactNode` (`Combobox.List`, optionally wrapped in the default scroll container when outside `FacetedFilterViewport`).
+- **Throws:** `Error("FacetedFilter sub-components must be used within <FacetedFilter> or <FacetedFilterInline>.")` when rendered outside a root.
+
+### `FacetedFilterItem`
+
+Memoized selectable option row (`Combobox.Item`, `data-slot="faceted-filter-item"`) with visual check indicator, optional `icon` and `count`, `minSelection` / `maxSelection` lock handling (`data-selection-locked`), and automatic `aria-posinset` / `aria-setsize` when `index` is provided.
+
+```ts
+// #fold Type check
+import type { NamedExoticComponent } from "react"
+import {
+  FacetedFilterItem,
+  type FacetedFilterItemProps,
+} from "@/components/ui/shadcn-extended/faceted-filter"
+// #endfold
+export const signature: NamedExoticComponent<FacetedFilterItemProps> =
+  FacetedFilterItem
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/facets/faceted-filter.tsx"
+  name="FacetedFilterItemProps"
+/>
+
+- **Returns:** A `ReactElement`.
+- **Throws:** `Error("FacetedFilter sub-components must be used within <FacetedFilter> or <FacetedFilterInline>.")` when rendered outside a root.
+
+### `FacetedFilterGroup`
+
+Grouped options container (`Combobox.Group`, `data-slot="faceted-filter-group"`) that pairs with `FacetedFilterGroupLabel` and `FacetedFilterCollection`.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  FacetedFilterGroup,
+  type FacetedFilterGroupProps,
+} from "@/components/ui/shadcn-extended/faceted-filter"
+// #endfold
+export const signature: (props: FacetedFilterGroupProps) => ReactElement =
+  FacetedFilterGroup
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/facets/faceted-filter.tsx"
+  name="FacetedFilterGroupProps"
+/>
+
+- **Returns:** A `ReactElement`.
+- **Throws:** Throws from Base UI `Combobox.Group` if rendered outside `FacetedFilterList`.
+
+### `FacetedFilterGroupLabel`
+
+Group heading (`data-slot="faceted-filter-group-label"`). Renders Base UI `Combobox.GroupLabel` inside `FacetedFilterGroup`, or a presentational `div` (`role="presentation"`) when rendered flat inside a `virtualized` list.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  FacetedFilterGroupLabel,
+  type FacetedFilterGroupLabelProps,
+} from "@/components/ui/shadcn-extended/faceted-filter"
+// #endfold
+export const signature: (props: FacetedFilterGroupLabelProps) => ReactElement =
+  FacetedFilterGroupLabel
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/facets/faceted-filter.tsx"
+  name="FacetedFilterGroupLabelProps"
+/>
+
+- **Returns:** A `ReactElement`.
+- **Throws:** `Error("FacetedFilter sub-components must be used within <FacetedFilter> or <FacetedFilterInline>.")` when rendered outside a root.
+
+### `FacetedFilterCollection`
+
+Renders items within a `FacetedFilterGroup` using Base UI `Combobox.Collection`.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  FacetedFilterCollection,
+  type FacetedFilterCollectionProps,
+} from "@/components/ui/shadcn-extended/faceted-filter"
+// #endfold
+export const signature: (props: FacetedFilterCollectionProps) => ReactElement =
+  FacetedFilterCollection
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/facets/faceted-filter.tsx"
+  name="FacetedFilterCollectionProps"
+/>
+
+- **Returns:** A `ReactElement` (`Combobox.Collection`).
+- **Throws:** Throws from Base UI `Combobox.Collection` if rendered outside `FacetedFilterGroup` / `Combobox.Root`.
+
+### `FacetedFilterSeparator`
+
+Visual divider wrapping `Combobox.Separator` (`role="presentation"`, `data-slot="faceted-filter-separator"`) so group boundaries inside `role="listbox"` remain accessible.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  FacetedFilterSeparator,
+  type FacetedFilterSeparatorProps,
+} from "@/components/ui/shadcn-extended/faceted-filter"
+// #endfold
+export const signature: (props: FacetedFilterSeparatorProps) => ReactElement =
+  FacetedFilterSeparator
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/facets/faceted-filter.tsx"
+  name="FacetedFilterSeparatorProps"
+/>
+
+- **Returns:** A `ReactElement`.
+- **Throws:** None directly.
+
+### `FacetedFilterLoadMore`
+
+Pagination control rendered outside `role="listbox"` inside `FacetedFilterViewport`. Supports explicit button (`mode="load-more"`, default) and automatic intersection/virtual-window loading (`mode="infinite"`), plus inline page-error retry and keyboard focus transfer to newly appended options.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  FacetedFilterLoadMore,
+  type FacetedFilterLoadMoreProps,
+} from "@/components/ui/shadcn-extended/faceted-filter"
+// #endfold
+export const signature: (
+  props: FacetedFilterLoadMoreProps,
+) => ReactElement | null = FacetedFilterLoadMore
+```
 
 <auto-type-table
   path="registry/shadcn/ui/pickers/facets/faceted-filter.tsx"
   name="FacetedFilterLoadMoreProps"
 />
 
-### Selection Commit & Footer Actions
+- **Returns:** A `ReactElement` (`data-slot="faceted-filter-load-more"`), or `null` when `!hasMore && !isLoadingMore && !hasLoadMoreError`.
+- **Throws:** `Error("FacetedFilter sub-components must be used within <FacetedFilter> or <FacetedFilterInline>.")` when rendered outside a root.
+- **Dev warnings:** Warns once in development (`warnDevOnce`) when `mode="infinite"` is rendered outside `<FacetedFilterViewport>`, and falls back to `"load-more"` button mode.
 
-| Control               | Availability               | Behavior & `disabled` Guard                                                                                                                                                                           | Notes                                                                                                                                                    |
-| --------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `FacetedFilterFooter` | `FacetedFilter` & `Inline` | Renders footer action bar.                                                                                                                                                                            | Defaults to `FacetedFilterClear` when `minSelection === 0`, `FacetedFilterReset` when `minSelection > 0` with a valid reset target, or `null` otherwise. |
-| `FacetedFilterClear`  | Immediate mode             | Empties selection without closing; disabled when empty or `minSelection > 0`.                                                                                                                         | Moves focus synchronously to input or listbox if it disables itself.                                                                                     |
-| `FacetedFilterReset`  | Immediate mode             | Restores `resetValue` (if not `undefined`), else `defaultValue` (if not `undefined`), else `emptyValue` without closing; disabled when selection already equals baseline or baseline violates bounds. | Moves focus synchronously to input or listbox if it disables itself; explicit `resetValue={null}` beats `defaultValue`.                                  |
-| `FacetedFilterClose`  | `FacetedFilter` only       | Closes the enclosing `Popover`.                                                                                                                                                                       | Returns `null` inside `FacetedFilterInline`.                                                                                                             |
+### `FacetedFilterEmpty`
 
-### Structural Slots, Hooks & `facet-items` Helpers
+Permanently mounted empty state (`Combobox.Empty`, `data-slot="faceted-filter-empty"`) rendered outside `role="listbox"`. Accepts static `ReactNode` or a render function `(ctx: FacetedFilterEmptyContext) => ReactNode`, and automatically suppresses output while `isLoading || hasError`.
 
-| Export                                                                                                                                     | Kind            | Canonical `data-slot` & Notes                                                                                                                                    |
-| ------------------------------------------------------------------------------------------------------------------------------------------ | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `FacetedFilterHeader` / `Title` / `Description`                                                                                            | Header slots    | `faceted-filter-header`, `title` (`<h2>`, supports `render`), `description` (`<p>`, supports `render`).                                                          |
-| `FacetedFilterTriggerGroup` / `TriggerClear` / `TriggerBadges`                                                                             | Trigger slots   | `faceted-filter-trigger-group`, `trigger-clear`, `trigger-badges` (mobile badge preserves host `data-slot="badge"` + `data-faceted-filter-part="count-mobile"`). |
-| `FacetedFilterInput` / `SelectAll`                                                                                                         | Filter controls | `faceted-filter-input-wrapper` (host `input-group-control` + `data-faceted-filter-part="input"`), `faceted-filter-select-all` (tri-state).                       |
-| `FacetedFilterViewport` / `List` / `Item` / `Group` / `GroupLabel` / `Collection` / `Separator`                                            | Body slots      | `faceted-filter-viewport`, `list`, `item`, `group`, `group-label`, `collection`, `separator` (`role="presentation"`).                                            |
-| `FacetedFilterEmpty` / `Loading` / `Status` / `Error` / `Retry`                                                                            | Status slots    | Rendered outside `role="listbox"` for zero `aria-required-children` errors.                                                                                      |
-| `useFacetedFilter` / `useFacetedFilterFilteredItems` / `useFacetedFilterVirtualSync`                                                       | Hooks           | Context access, filtered collection subscription, and virtualizer keyboard/typeahead sync.                                                                       |
-| `createFacetItems` / `groupFacetOptions` / `mergeFacetPages` / `flattenFacetVirtualRows` / `isFacetItemCollection` / `isGroupedFacetItems` | Pure helpers    | `O(1)` indexing, grouping, infinite-query page merging, and virtual row flattening.                                                                              |
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  FacetedFilterEmpty,
+  type FacetedFilterEmptyProps,
+} from "@/components/ui/shadcn-extended/faceted-filter"
+// #endfold
+export const signature: (props: FacetedFilterEmptyProps) => ReactElement =
+  FacetedFilterEmpty
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/facets/faceted-filter.tsx"
+  name="FacetedFilterEmptyProps"
+/>
+
+- **Returns:** A `ReactElement`.
+- **Throws:** `Error("FacetedFilter sub-components must be used within <FacetedFilter> or <FacetedFilterInline>.")` when rendered outside a root.
+
+### `FacetedFilterFooter`
+
+Footer action bar (`data-slot="faceted-filter-footer"`) rendered outside `role="listbox"`. When `children` is omitted, defaults to `FacetedFilterClear` when `minSelection === 0`, `FacetedFilterReset` when `minSelection > 0` with a valid reset baseline, or `null` otherwise.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  FacetedFilterFooter,
+  type FacetedFilterFooterProps,
+} from "@/components/ui/shadcn-extended/faceted-filter"
+// #endfold
+export const signature: (props: FacetedFilterFooterProps) => ReactElement =
+  FacetedFilterFooter
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/facets/faceted-filter.tsx"
+  name="FacetedFilterFooterProps"
+/>
+
+- **Returns:** A `ReactElement` wrapping the footer shell (default inner component returns `null` when `children` is omitted and `minSelection > 0` without a valid reset baseline).
+- **Throws:** When `children` is omitted, throws `Error("FacetedFilter sub-components must be used within <FacetedFilter> or <FacetedFilterInline>.")` outside a root.
+
+### `FacetedFilterClear`
+
+Clears the active selection without closing the popover (`data-slot="faceted-filter-clear"`). Automatically disables when empty, when `minSelection > 0`, or when the root is `disabled`, and moves focus synchronously to the search input or listbox when activating disables the focused button.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  FacetedFilterClear,
+  type FacetedFilterClearProps,
+} from "@/components/ui/shadcn-extended/faceted-filter"
+// #endfold
+export const signature: (props: FacetedFilterClearProps) => ReactElement =
+  FacetedFilterClear
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/facets/faceted-filter.tsx"
+  name="FacetedFilterClearProps"
+/>
+
+- **Returns:** A `ReactElement` (default label `"Clear"`).
+- **Throws:** `Error("FacetedFilter sub-components must be used within <FacetedFilter> or <FacetedFilterInline>.")` when rendered outside a root.
+
+### `FacetedFilterReset`
+
+Restores selection to `resetValue` (when not `undefined`), else `defaultValue` (when not `undefined`), else empty without closing (`data-slot="faceted-filter-reset"`). Disables when selection already matches the reset baseline or the baseline violates bounds, and moves focus synchronously to the search input or listbox if disabling itself while focused.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  FacetedFilterReset,
+  type FacetedFilterResetProps,
+} from "@/components/ui/shadcn-extended/faceted-filter"
+// #endfold
+export const signature: (props: FacetedFilterResetProps) => ReactElement =
+  FacetedFilterReset
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/facets/faceted-filter.tsx"
+  name="FacetedFilterResetProps"
+/>
+
+- **Returns:** A `ReactElement` (default label `"Reset"`).
+- **Throws:** `Error("FacetedFilter sub-components must be used within <FacetedFilter> or <FacetedFilterInline>.")` when rendered outside a root.
+
+### `FacetedFilterClose`
+
+Overlay close control wrapping `Popover.Close` (`data-faceted-filter-part="close"`). Returns `null` inside `FacetedFilterInline`.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  FacetedFilterClose,
+  type FacetedFilterCloseProps,
+} from "@/components/ui/shadcn-extended/faceted-filter"
+// #endfold
+export const signature: (
+  props: FacetedFilterCloseProps,
+) => ReactElement | null = FacetedFilterClose
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/facets/faceted-filter.tsx"
+  name="FacetedFilterCloseProps"
+/>
+
+- **Returns:** A `ReactElement` inside `FacetedFilter`, or `null` inside `FacetedFilterInline`.
+- **Throws:** `Error("FacetedFilter sub-components must be used within <FacetedFilter> or <FacetedFilterInline>.")` when rendered outside a root.
+
+### `useFacetedFilter`
+
+Public context facade for custom triggers, filter pills, and composed controls inside `FacetedFilter` or `FacetedFilterInline`.
+
+```ts
+// #fold Type check
+import {
+  useFacetedFilter,
+  type FacetedFilterContextValue,
+} from "@/components/ui/shadcn-extended/faceted-filter"
+// #endfold
+export const signature: () => FacetedFilterContextValue = useFacetedFilter
+```
+
+- **Returns:** `FacetedFilterContextValue` (`{ state, actions, meta }`), exposing live selection/query/loading/error/pagination state, imperative actions (`select`, `toggle`, `clear`, `reset`, `setInputValue`, `clearInput`, `retry`, `loadMore`, `retryLoadMore`, `close`), and metadata (`collection`, `resolveItem`, `resolveLabel`, `scrollContainerRef`, `getScrollElement`).
+- **Throws:** `Error("FacetedFilter sub-components must be used within <FacetedFilter> or <FacetedFilterInline>.")` when called outside `<FacetedFilter>` or `<FacetedFilterInline>`.
+
+### `useFacetedFilterFilteredItems`
+
+Returns the currently filtered flat or grouped items from the active Combobox engine without requiring direct `@base-ui/react` imports. Pass the result to `useVirtualFacetList` or `flattenFacetVirtualRows`.
+
+```ts
+// #fold Type check
+import {
+  useFacetedFilterFilteredItems,
+  type FacetGroup,
+  type FacetOption,
+} from "@/components/ui/shadcn-extended/faceted-filter"
+export const checkGeneric = <
+  TItem extends FacetOption<string> = FacetOption<string>,
+>(): readonly TItem[] | readonly FacetGroup<TItem>[] =>
+  useFacetedFilterFilteredItems<TItem>()
+// #endfold
+export const signature: () =>
+  readonly FacetOption<string>[] | readonly FacetGroup<FacetOption<string>>[] =
+  useFacetedFilterFilteredItems
+```
+
+- **Returns:** `readonly TItem[] | readonly FacetGroup<TItem>[]`.
+- **Throws:** Throws from Base UI `Combobox.useFilteredItems()` when called outside `FacetedFilterContent` or `FacetedFilterInline`.
+
+### `useFacetedFilterVirtualSync`
+
+Connects a virtualizer (`useVirtualFacetList`, `@tanstack/react-virtual`, or custom) to `FacetedFilter` keyboard highlight scrolling, query scroll resets, `PageDown` / `PageUp` / `Home` / `End` paging, searchless virtualized typeahead, and infinite-scroll window triggers.
+
+```ts
+// #fold Type check
+import {
+  useFacetedFilterVirtualSync,
+  type FacetOption,
+  type UseFacetedFilterVirtualSyncOptions,
+} from "@/components/ui/shadcn-extended/faceted-filter"
+// #endfold
+export const signature: <
+  TItem extends FacetOption<string> = FacetOption<string>,
+>(
+  options: UseFacetedFilterVirtualSyncOptions<TItem>,
+) => void = useFacetedFilterVirtualSync
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/facets/faceted-filter.tsx"
+  name="UseFacetedFilterVirtualSyncOptions"
+/>
+
+- **Returns:** `void`.
+- **Throws:** `Error("FacetedFilter sub-components must be used within <FacetedFilter> or <FacetedFilterInline>.")` when called outside `<FacetedFilter>` or `<FacetedFilterInline>` (and requires the Combobox engine for `useFacetedFilterFilteredItems`).
+
+### `createFacetItems`
+
+Pre-indexes flat or grouped options (or raw domain records via `getValue` / `getLabel`) once in `O(n)` into a frozen `FacetItemCollection` for `O(1)` trigger badges, item lookup, and label resolution. First duplicate `value` wins.
+
+```ts
+// #fold Type check
+import {
+  createFacetItems,
+  type CreateFacetItemsOptions,
+  type FacetGroup,
+  type FacetItemCollection,
+  type FacetOption,
+  type FlatFacetItemCollection,
+  type GroupedFacetItemCollection,
+  type RawFacetGroup,
+} from "@/components/ui/shadcn-extended/faceted-filter"
+type CreateFacetItems = {
+  <TItem extends FacetOption<TValue>, TValue extends string = string>(
+    items: readonly TItem[] | readonly FacetGroup<TItem>[],
+  ): FacetItemCollection<TItem, TValue>
+  <TRaw, TValue extends string = string>(
+    items: readonly RawFacetGroup<TRaw>[],
+    options: CreateFacetItemsOptions<TRaw, TValue> & { readonly grouped: true },
+  ): GroupedFacetItemCollection<FacetOption<TValue>, TValue>
+  <TRaw, TValue extends string = string>(
+    items: readonly TRaw[],
+    options: CreateFacetItemsOptions<TRaw, TValue> & {
+      readonly grouped: false
+    },
+  ): FlatFacetItemCollection<FacetOption<TValue>, TValue>
+  <TRaw, TValue extends string = string>(
+    items: readonly TRaw[] | readonly RawFacetGroup<TRaw>[],
+    options: CreateFacetItemsOptions<TRaw, TValue>,
+  ): FacetItemCollection<FacetOption<TValue>, TValue>
+}
+// #endfold
+export const signature: CreateFacetItems = createFacetItems
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/facets/faceted-filter.tsx"
+  name="CreateFacetItemsOptions"
+/>
+
+- **Returns:** A frozen `FlatFacetItemCollection` or `GroupedFacetItemCollection` exposing `items`, `values`, `byValue`, `labelByValue`, `getItem`, `getLabel`, `has`, `size`, `isGrouped`, and `groups`.
+- **Throws:** None.
+
+### `groupFacetOptions`
+
+Groups a flat array of `FacetOption` entries into `readonly FacetGroup<TItem>[]` in `O(n)`, preserving first-encounter group order and placing options without a group into an optional ungrouped bucket (`value: "__ungrouped__"`, `label: undefined` by default).
+
+```ts
+// #fold Type check
+import {
+  groupFacetOptions,
+  type FacetGroup,
+  type FacetOption,
+  type GroupFacetOptionsConfig,
+} from "@/components/ui/shadcn-extended/faceted-filter"
+// #endfold
+export const signature: <
+  TItem extends FacetOption<string> = FacetOption<string>,
+>(
+  items: readonly TItem[],
+  options?: GroupFacetOptionsConfig<TItem>,
+) => readonly FacetGroup<TItem>[] = groupFacetOptions
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/facets/faceted-filter.tsx"
+  name="GroupFacetOptionsConfig"
+/>
+
+- **Returns:** A frozen `readonly FacetGroup<TItem>[]` (empty frozen array when `items` is empty).
+- **Throws:** None.
+
+### `mergeFacetPages`
+
+Merges paginated flat, grouped, or mixed facet pages in `O(n)` total time with global first-occurrence deduplication by option `value`. Grouped pages merge groups sharing the same `value` while preserving encounter order and first non-`undefined` label.
+
+```ts
+// #fold Type check
+import {
+  mergeFacetPages,
+  type FacetGroup,
+  type FacetOption,
+} from "@/components/ui/shadcn-extended/faceted-filter"
+type MergeFacetPages = {
+  <TItem extends FacetOption<string> = FacetOption<string>>(
+    pages: readonly (readonly FacetGroup<TItem>[])[],
+  ): readonly FacetGroup<TItem>[]
+  <TItem extends FacetOption<string> = FacetOption<string>>(
+    pages: readonly (readonly TItem[])[],
+  ): readonly TItem[]
+  <TItem extends FacetOption<string> = FacetOption<string>>(
+    pages: readonly (readonly TItem[] | readonly FacetGroup<TItem>[])[],
+  ): readonly TItem[] | readonly FacetGroup<TItem>[]
+}
+// #endfold
+export const signature: MergeFacetPages = mergeFacetPages
+```
+
+- **Returns:** Frozen deduplicated `readonly TItem[]` for flat pages, or frozen merged `readonly FacetGroup<TItem>[]` when any non-empty page is grouped.
+- **Throws:** None.
+
+### `flattenFacetVirtualRows`
+
+Flattens flat arrays, grouped arrays, or a `FacetItemCollection` into an immutable `FacetVirtualModel` in `O(n)`, omitting empty groups and unlabeled group headers while maintaining an `O(1)` `leafToRow` index map.
+
+```ts
+// #fold Type check
+import {
+  flattenFacetVirtualRows,
+  type FacetGroup,
+  type FacetItemCollection,
+  type FacetOption,
+  type FacetVirtualModel,
+} from "@/components/ui/shadcn-extended/faceted-filter"
+// #endfold
+export const signature: <
+  TItem extends FacetOption<string> = FacetOption<string>,
+>(
+  source:
+    | readonly TItem[]
+    | readonly FacetGroup<TItem>[]
+    | FacetItemCollection<TItem, string>,
+) => FacetVirtualModel<TItem> = flattenFacetVirtualRows
+```
+
+- **Returns:** Frozen `FacetVirtualModel<TItem>` (`{ rows, leafCount, leafToRow, isGrouped }`).
+- **Throws:** None.
+
+### `isFacetItemCollection`
+
+Runtime type guard checking whether a value is a branded `FacetItemCollection` created by `createFacetItems`.
+
+```ts
+// #fold Type check
+import {
+  isFacetItemCollection,
+  type FacetItemCollection,
+  type FacetOption,
+} from "@/components/ui/shadcn-extended/faceted-filter"
+// #endfold
+export const signature: <
+  TItem extends FacetOption<string> = FacetOption<string>,
+  TValue extends string = TItem["value"],
+>(
+  value: unknown,
+) => value is FacetItemCollection<TItem, TValue> = isFacetItemCollection
+```
+
+- **Returns:** `true` when `value` carries the `FacetItemCollection` brand symbol; otherwise `false`.
+- **Throws:** None.
+
+### `isGroupedFacetItems`
+
+Runtime type guard checking whether a non-empty array consists exclusively of `FacetGroup` entries (objects with string `value` and array `items`).
+
+```ts
+// #fold Type check
+import {
+  isGroupedFacetItems,
+  type FacetGroup,
+  type FacetOption,
+} from "@/components/ui/shadcn-extended/faceted-filter"
+export const checkGeneric = <
+  TItem extends FacetOption<string> = FacetOption<string>,
+>(
+  items:
+    | readonly TItem[]
+    | readonly FacetGroup<TItem>[]
+    | readonly (TItem | FacetGroup<TItem>)[]
+    | null
+    | undefined,
+): items is readonly FacetGroup<TItem>[] => isGroupedFacetItems<TItem>(items)
+type GroupedFacetItemsInput =
+  | readonly FacetOption<string>[]
+  | readonly FacetGroup<FacetOption<string>>[]
+  | readonly (FacetOption<string> | FacetGroup<FacetOption<string>>)[]
+  | null
+  | undefined
+// #endfold
+export const signature: (
+  items: GroupedFacetItemsInput,
+) => items is readonly FacetGroup<FacetOption<string>>[] = isGroupedFacetItems
+```
+
+- **Returns:** `true` when `items` is a non-empty array of group entries; otherwise `false`.
+- **Throws:** None.
+
+## CSS Custom Properties
+
+| Token                | Default                                | Behavior inside overlays                                                                                                                        | Purpose                                                                                                                                                              |
+| -------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--facet-background` | `var(--popover)`                       | `transparent` inside `[data-slot=drawer-content]`, `[data-slot=sheet-content]`, `[data-slot=dialog-content]`, and `[data-slot=popover-content]` | Surface background of `FacetedFilterInline`.                                                                                                                         |
+| `--facet-frame`      | `1px` border / `var(--radius-lg)`      | `0px` inside `[data-slot=drawer-content]`, `[data-slot=sheet-content]`, `[data-slot=dialog-content]`, and `[data-slot=popover-content]`         | Outer border width and corner radius of `FacetedFilterInline`.                                                                                                       |
+| `--facet-target`     | Inherited (`any-pointer-coarse: 44px`) | `2.75rem` (`44px`) inside `[data-slot=drawer-content]` and `[data-slot=sheet-content]`                                                          | Minimum height applied to `FacetedFilterInput`, `FacetedFilterItem`, `FacetedFilterSelectAll`, `FacetedFilterRetry`, `FacetedFilterClear`, and `FacetedFilterReset`. |
 
 ## Data Attributes
 

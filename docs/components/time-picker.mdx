@@ -86,10 +86,377 @@ Name the field, wheel, list and popover with a visible title or an accessible la
 
 ## API Reference
 
+### `TimePicker`
+
+Root state, time-window validation, popover, and form-submission provider for local `Time | null` selection, serializing committed values via `Time.toString()` (for example `09:30:00`).
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  TimePicker,
+  type TimePickerProps,
+} from "@/components/ui/shadcn-extended/time-picker"
+// #endfold
+export const signature: (props: TimePickerProps) => ReactElement = TimePicker
+```
+
 <auto-type-table
   path="registry/shadcn/ui/pickers/time/time-picker.tsx"
   name="TimePickerProps"
 />
+
+- **Returns:** A `ReactElement` providing picker state, time view context, host `Popover`, hidden form proxy input, and optional `I18nProvider`.
+- **Throws:** None.
+- **Dev warnings:** None.
+
+### `TimePickerTrigger`
+
+Popover trigger wrapping host `PopoverTrigger` and an outline `Button` by default, forwarding `disabled`, `required` (`data-required`), `readOnly` (`data-readonly`), and invalid state from `TimePicker`.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import type { Popover } from "@base-ui/react/popover"
+import { TimePickerTrigger } from "@/components/ui/shadcn-extended/time-picker"
+type TimePickerTriggerProps = Popover.Trigger.Props & {
+  readonly required?: boolean | undefined
+}
+// #endfold
+export const signature: (props: TimePickerTriggerProps) => ReactElement =
+  TimePickerTrigger
+```
+
+- **Returns:** A `ReactElement` wrapping `PopoverTrigger`.
+- **Throws:** `Error("Picker parts must be used within their picker root.")` when rendered outside `<TimePicker>`.
+
+### `TimePickerValue`
+
+Formatted readout of the committed `Time` (`data-slot="time-picker-value"`). Accepts `placeholder`, a custom `format(time)` callback, static `children`, or a render function `(value: Time | null) => ReactNode`.
+
+```ts
+// #fold Type check
+import type { ComponentProps, ReactElement, ReactNode } from "react"
+import type { Time } from "@internationalized/date"
+import { TimePickerValue } from "@/components/ui/shadcn-extended/time-picker"
+type TimePickerValueProps = Omit<ComponentProps<"span">, "children"> & {
+  readonly placeholder?: ReactNode | undefined
+  readonly format?: ((value: Time) => ReactNode) | undefined
+  readonly children?:
+    ReactNode | ((value: Time | null) => ReactNode) | undefined
+}
+// #endfold
+export const signature: (props: TimePickerValueProps) => ReactElement =
+  TimePickerValue
+```
+
+- **Returns:** A `ReactElement` (`<span>` with `data-placeholder=""` when empty).
+- **Throws:** `Error("Picker parts must be used within their picker root.")` when rendered outside `<TimePicker>`.
+
+### `TimePickerContent`
+
+Popover body wrapping host `PopoverContent` (`data-surface="popover"`) with open-state validation alert rendering and transition cleanup on close.
+
+```ts
+// #fold Type check
+import type { ComponentProps, ReactElement } from "react"
+import type { PopoverContent } from "@/components/ui/popover"
+import { TimePickerContent } from "@/components/ui/shadcn-extended/time-picker"
+// #endfold
+export const signature: (
+  props: ComponentProps<typeof PopoverContent>,
+) => ReactElement = TimePickerContent
+```
+
+- **Returns:** A `ReactElement` wrapping `PopoverContent`.
+- **Throws:** `Error("Picker parts must be used within their picker root.")` when rendered outside `<TimePicker>`.
+
+### `TimePickerPanel`
+
+Always-visible inline container (`role="group"`, `data-slot="time-picker-panel"`) styled through `--picker-frame` and `--picker-background` so it drops its border and background inside overlays.
+
+```ts
+// #fold Type check
+import type { ComponentProps, ReactElement } from "react"
+import { TimePickerPanel } from "@/components/ui/shadcn-extended/time-picker"
+// #endfold
+export const signature: (props: ComponentProps<"div">) => ReactElement =
+  TimePickerPanel
+```
+
+- **Returns:** A `ReactElement` (`<div>` with open-state validation alert and automatic `aria-labelledby` / `aria-describedby` wiring).
+- **Throws:** `Error("Picker parts must be used within their picker root.")` when rendered outside `<TimePicker>`.
+
+### `TimePickerHeader`
+
+Header container rendering `<div data-slot="time-picker-header">` with `--picker-inset` padding inside `TimePickerPanel`, or host `PopoverHeader` inside `TimePickerContent`.
+
+```ts
+// #fold Type check
+import type { ComponentProps, ReactElement } from "react"
+import { TimePickerHeader } from "@/components/ui/shadcn-extended/time-picker"
+// #endfold
+export const signature: (props: ComponentProps<"div">) => ReactElement =
+  TimePickerHeader
+```
+
+- **Returns:** A `ReactElement`.
+- **Throws:** Throws from host `PopoverHeader` if rendered outside both `TimePickerPanel` and an enclosing `Popover` / `TimePicker`.
+
+### `TimePickerTitle`
+
+Accessible title slot rendering `<h2>` (`data-slot="time-picker-title"`) inside `TimePickerPanel` and host `PopoverTitle` inside `TimePickerContent`, supporting Base UI `render`.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import type { Popover } from "@base-ui/react/popover"
+import { TimePickerTitle } from "@/components/ui/shadcn-extended/time-picker"
+// #endfold
+export const signature: (props: Popover.Title.Props) => ReactElement =
+  TimePickerTitle
+```
+
+- **Returns:** A `ReactElement`.
+- **Throws:** Throws from host `PopoverTitle` if rendered outside both `TimePickerPanel` and an enclosing `Popover` / `TimePicker`.
+
+### `TimePickerDescription`
+
+Accessible description slot rendering `<p>` (`data-slot="time-picker-description"`) inside `TimePickerPanel` and host `PopoverDescription` inside `TimePickerContent`.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import type { Popover } from "@base-ui/react/popover"
+import { TimePickerDescription } from "@/components/ui/shadcn-extended/time-picker"
+// #endfold
+export const signature: (props: Popover.Description.Props) => ReactElement =
+  TimePickerDescription
+```
+
+- **Returns:** A `ReactElement`.
+- **Throws:** Throws from host `PopoverDescription` if rendered outside both `TimePickerPanel` and an enclosing `Popover` / `TimePicker`.
+
+### `TimePickerField`
+
+Segmented local time editor bound to the owning `TimePicker` draft and rules (`minValue`, `maxValue`, `minuteStep`, `granularity`, `hourCycle`, `isTimeUnavailable`).
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  TimePickerField,
+  type TimePickerFieldProps,
+} from "@/components/ui/shadcn-extended/time-picker"
+// #endfold
+export const signature: (props: TimePickerFieldProps) => ReactElement =
+  TimePickerField
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/time/time-picker.tsx"
+  name="TimePickerFieldProps"
+/>
+
+- **Returns:** A `ReactElement` (`data-slot="time-field"`).
+- **Throws:** `Error("Time view parts require an owning time picker.")` when rendered outside `<TimePicker>`.
+
+### `TimePickerSlots`
+
+Grid of selectable local times backed by React Aria `ListBox`. Generates options from `minValue`, `maxValue`, `minuteStep`, and `granularity`, or renders explicit choices passed via `items`.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  TimePickerSlots,
+  type TimePickerOptionsProps,
+} from "@/components/ui/shadcn-extended/time-picker"
+// #endfold
+export const signature: (props: TimePickerOptionsProps) => ReactElement =
+  TimePickerSlots
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/time/time-picker.tsx"
+  name="TimePickerOptionsProps"
+/>
+
+- **Returns:** A `ReactElement`.
+- **Throws:** `Error("Time view parts require an owning time picker.")` when rendered outside `<TimePicker>`.
+
+### `TimePickerList`
+
+Single-column vertical list of selectable local times backed by React Aria `ListBox`. Accepts the same `TimePickerOptionsProps` (`items`, `className`, `focusKey`, and ARIA label attributes) as `TimePickerSlots`.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  TimePickerList,
+  type TimePickerOptionsProps,
+} from "@/components/ui/shadcn-extended/time-picker"
+// #endfold
+export const signature: (props: TimePickerOptionsProps) => ReactElement =
+  TimePickerList
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/time/time-picker.tsx"
+  name="TimePickerOptionsProps"
+/>
+
+- **Returns:** A `ReactElement`.
+- **Throws:** `Error("Time view parts require an owning time picker.")` when rendered outside `<TimePicker>`.
+
+### `TimePickerWheel`
+
+Centered scroll-wheel time selector (`data-slot="time-wheel"`, `data-base-ui-swipe-ignore="y"`) rendering hour, minute, optional second, and locale-driven AM/PM `ListBox` columns (`data-slot="time-wheel-column"`).
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  TimePickerWheel,
+  type TimePickerWheelProps,
+} from "@/components/ui/shadcn-extended/time-picker"
+// #endfold
+export const signature: (props: TimePickerWheelProps) => ReactElement =
+  TimePickerWheel
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/time/time-picker.tsx"
+  name="TimePickerWheelProps"
+/>
+
+- **Returns:** A `ReactElement`.
+- **Throws:** `Error("Time view parts require an owning time picker.")` when rendered outside `<TimePicker>`.
+
+### `TimePickerFooter`
+
+Footer action bar (`data-slot="selection-commit-footer"`, `data-picker-zone="footer"`, `data-mode`) using `--picker-inset` horizontal padding. Hidden by default when `visibility="staged"` and `commitMode="immediate"`; defaults omitted `children` to `TimePickerClear` + `TimePickerApply`.
+
+```ts
+// #fold Type check
+import type { ComponentProps, ReactElement } from "react"
+import { TimePickerFooter } from "@/components/ui/shadcn-extended/time-picker"
+type TimePickerFooterProps = ComponentProps<"div"> & {
+  readonly visibility?: "staged" | "always" | undefined
+}
+// #endfold
+export const signature: (props: TimePickerFooterProps) => ReactElement | null =
+  TimePickerFooter
+```
+
+- **Returns:** A `ReactElement`, or `null` when `visibility="staged"` and `commitMode="immediate"`.
+- **Throws:** `Error("Picker parts must be used within their picker root.")` when rendered outside `<TimePicker>`.
+
+### `TimePickerApply`
+
+Staged-mode confirmation button (`data-slot="selection-commit-apply"`, default label `"Apply"`). Commits the draft time and closes the popover.
+
+```ts
+// #fold Type check
+import type { ComponentProps, ReactElement } from "react"
+import type { Button } from "@/components/ui/button"
+import { TimePickerApply } from "@/components/ui/shadcn-extended/time-picker"
+type ActionButtonProps = Omit<ComponentProps<typeof Button>, "className"> & {
+  readonly className?: string | undefined
+}
+// #endfold
+export const signature: (props: ActionButtonProps) => ReactElement | null =
+  TimePickerApply
+```
+
+- **Returns:** A `ReactElement` in `commitMode="staged"`, or `null` in `commitMode="immediate"`.
+- **Throws:** `Error("Picker parts must be used within their picker root.")` when rendered outside `<TimePicker>`.
+
+### `TimePickerCancel`
+
+Staged-mode discard button (`data-slot="selection-commit-cancel"`, default label `"Cancel"`). Reverts draft edits to the committed time and closes the popover.
+
+```ts
+// #fold Type check
+import type { ComponentProps, ReactElement } from "react"
+import type { Button } from "@/components/ui/button"
+import { TimePickerCancel } from "@/components/ui/shadcn-extended/time-picker"
+type ActionButtonProps = Omit<ComponentProps<typeof Button>, "className"> & {
+  readonly className?: string | undefined
+}
+// #endfold
+export const signature: (props: ActionButtonProps) => ReactElement | null =
+  TimePickerCancel
+```
+
+- **Returns:** A `ReactElement` in `commitMode="staged"`, or `null` in `commitMode="immediate"`.
+- **Throws:** `Error("Picker parts must be used within their picker root.")` when rendered outside `<TimePicker>`.
+
+### `TimePickerClear`
+
+Clears the current time (`data-slot="selection-commit-clear"`, default label `"Clear"`). Available in both immediate and staged modes; disables when locked or already empty.
+
+```ts
+// #fold Type check
+import type { ComponentProps, ReactElement } from "react"
+import type { Button } from "@/components/ui/button"
+import { TimePickerClear } from "@/components/ui/shadcn-extended/time-picker"
+type ActionButtonProps = Omit<ComponentProps<typeof Button>, "className"> & {
+  readonly className?: string | undefined
+}
+// #endfold
+export const signature: (props: ActionButtonProps) => ReactElement =
+  TimePickerClear
+```
+
+- **Returns:** A `ReactElement`.
+- **Throws:** `Error("Picker parts must be used within their picker root.")` when rendered outside `<TimePicker>`.
+
+### `TimePickerReset`
+
+Restores the picker to its reset baseline (`resetValue ?? defaultValue ?? null`, `data-slot="selection-commit-reset"`, default label `"Reset"`). Disables when locked or already matching the baseline.
+
+```ts
+// #fold Type check
+import type { ComponentProps, ReactElement } from "react"
+import type { Button } from "@/components/ui/button"
+import { TimePickerReset } from "@/components/ui/shadcn-extended/time-picker"
+type ActionButtonProps = Omit<ComponentProps<typeof Button>, "className"> & {
+  readonly className?: string | undefined
+}
+// #endfold
+export const signature: (props: ActionButtonProps) => ReactElement =
+  TimePickerReset
+```
+
+- **Returns:** A `ReactElement`.
+- **Throws:** `Error("Picker parts must be used within their picker root.")` when rendered outside `<TimePicker>`.
+
+### `TimePickerClose`
+
+Overlay close control wrapping `Popover.Close` (`data-slot="popover-close"`). Returns `null` inside `TimePickerPanel`.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import type { Popover } from "@base-ui/react/popover"
+import { TimePickerClose } from "@/components/ui/shadcn-extended/time-picker"
+// #endfold
+export const signature: (props: Popover.Close.Props) => ReactElement | null =
+  TimePickerClose
+```
+
+- **Returns:** A `ReactElement` inside `TimePickerContent`, or `null` inside `TimePickerPanel`.
+- **Throws:** Throws from `Popover.Close` if rendered outside both `TimePickerPanel` and an enclosing `Popover` / `TimePicker`.
+
+## CSS Custom Properties
+
+| Token                 | Default                                | Behavior inside overlays                                                                                                                        | Purpose                                                                                                  |
+| --------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `--picker-background` | `var(--popover)`                       | `transparent` inside `[data-slot=drawer-content]`, `[data-slot=sheet-content]`, `[data-slot=dialog-content]`, and `[data-slot=popover-content]` | Surface background of `TimePickerPanel`.                                                                 |
+| `--picker-frame`      | `1px` border / `var(--radius-lg)`      | `0px` inside `[data-slot=drawer-content]`, `[data-slot=sheet-content]`, `[data-slot=dialog-content]`, and `[data-slot=popover-content]`         | Outer border width and corner radius of `TimePickerPanel`.                                               |
+| `--picker-inset`      | `--spacing(3)`                         | `0px` inside `[data-slot=drawer-content]` and `[data-slot=sheet-content]`                                                                       | Horizontal padding on `TimePickerHeader` and `TimePickerFooter`.                                         |
+| `--picker-target`     | Inherited (`any-pointer-coarse: 44px`) | `2.75rem` (`44px`) inside `[data-slot=drawer-content]` and `[data-slot=sheet-content]`                                                          | Minimum target size for `TimePickerApply`, `TimePickerCancel`, `TimePickerClear`, and `TimePickerReset`. |
 
 ## Source
 

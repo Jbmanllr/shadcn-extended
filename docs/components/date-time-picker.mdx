@@ -100,15 +100,440 @@ Label each field and the popover. Use arrow keys to edit a segment or navigate d
 
 ## API Reference
 
+### `DateTimePicker`
+
+Root state, DST resolution, popover, and form-submission provider for a `ZonedDateTime | null` instant in an explicit IANA `timeZone`, serializing committed instants via `toAbsoluteString()` (ISO UTC).
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  DateTimePicker,
+  type DateTimePickerProps,
+} from "@/components/ui/shadcn-extended/date-time-picker"
+// #endfold
+export const signature: (props: DateTimePickerProps) => ReactElement =
+  DateTimePicker
+```
+
 <auto-type-table
   path="registry/shadcn/ui/pickers/datetime/date-time-picker.tsx"
   name="DateTimePickerProps"
 />
 
+- **Returns:** A `ReactElement` providing date, time, and DST occurrence contexts alongside host `Popover`, hidden form proxy input, and optional `I18nProvider`.
+- **Throws:** None.
+- **Dev warnings:** None.
+
+### `DateTimePickerTrigger`
+
+Popover trigger wrapping host `PopoverTrigger` and an outline `Button` by default, forwarding `disabled`, `required` (`data-required`), `readOnly` (`data-readonly`), and invalid state from `DateTimePicker`.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import type { Popover } from "@base-ui/react/popover"
+import { DateTimePickerTrigger } from "@/components/ui/shadcn-extended/date-time-picker"
+type DateTimePickerTriggerProps = Popover.Trigger.Props & {
+  readonly required?: boolean | undefined
+}
+// #endfold
+export const signature: (props: DateTimePickerTriggerProps) => ReactElement =
+  DateTimePickerTrigger
+```
+
+- **Returns:** A `ReactElement` wrapping `PopoverTrigger`.
+- **Throws:** `Error("Picker parts must be used within their picker root.")` when rendered outside `<DateTimePicker>`.
+
+### `DateTimePickerValue`
+
+Formatted readout of the committed `ZonedDateTime` (`data-slot="date-time-picker-value"`), including the short UTC offset in the configured `timeZone`. Accepts `placeholder`, `format(value)`, static `children`, or `(value: ZonedDateTime | null) => ReactNode`.
+
+```ts
+// #fold Type check
+import type { ComponentProps, ReactElement, ReactNode } from "react"
+import type { ZonedDateTime } from "@internationalized/date"
+import { DateTimePickerValue } from "@/components/ui/shadcn-extended/date-time-picker"
+type DateTimePickerValueProps = Omit<ComponentProps<"span">, "children"> & {
+  readonly placeholder?: ReactNode | undefined
+  readonly format?: ((value: ZonedDateTime) => ReactNode) | undefined
+  readonly children?:
+    ReactNode | ((value: ZonedDateTime | null) => ReactNode) | undefined
+}
+// #endfold
+export const signature: (props: DateTimePickerValueProps) => ReactElement =
+  DateTimePickerValue
+```
+
+- **Returns:** A `ReactElement` (`<span>` with `data-placeholder=""` when empty).
+- **Throws:** `Error("Picker parts must be used within their picker root.")` when rendered outside `<DateTimePicker>`.
+
+### `DateTimePickerContent`
+
+Popover body wrapping host `PopoverContent` (`data-surface="popover"`) with open-state validation alert rendering and transition cleanup on close.
+
+```ts
+// #fold Type check
+import type { ComponentProps, ReactElement } from "react"
+import type { PopoverContent } from "@/components/ui/popover"
+import { DateTimePickerContent } from "@/components/ui/shadcn-extended/date-time-picker"
+// #endfold
+export const signature: (
+  props: ComponentProps<typeof PopoverContent>,
+) => ReactElement = DateTimePickerContent
+```
+
+- **Returns:** A `ReactElement` wrapping `PopoverContent`.
+- **Throws:** `Error("Picker parts must be used within their picker root.")` when rendered outside `<DateTimePicker>`.
+
+### `DateTimePickerPanel`
+
+Always-visible inline container (`role="group"`, `data-slot="date-time-picker-panel"`) styled through `--picker-frame` and `--picker-background` so it drops its border and background inside overlays.
+
+```ts
+// #fold Type check
+import type { ComponentProps, ReactElement } from "react"
+import { DateTimePickerPanel } from "@/components/ui/shadcn-extended/date-time-picker"
+// #endfold
+export const signature: (props: ComponentProps<"div">) => ReactElement =
+  DateTimePickerPanel
+```
+
+- **Returns:** A `ReactElement` (`<div>` with open-state validation alert and automatic `aria-labelledby` / `aria-describedby` wiring).
+- **Throws:** `Error("Picker parts must be used within their picker root.")` when rendered outside `<DateTimePicker>`.
+
+### `DateTimePickerHeader`
+
+Header container rendering `<div data-slot="date-time-picker-header">` with `--picker-inset` padding inside `DateTimePickerPanel`, or host `PopoverHeader` inside `DateTimePickerContent`.
+
+```ts
+// #fold Type check
+import type { ComponentProps, ReactElement } from "react"
+import { DateTimePickerHeader } from "@/components/ui/shadcn-extended/date-time-picker"
+// #endfold
+export const signature: (props: ComponentProps<"div">) => ReactElement =
+  DateTimePickerHeader
+```
+
+- **Returns:** A `ReactElement`.
+- **Throws:** Throws from host `PopoverHeader` if rendered outside both `DateTimePickerPanel` and an enclosing `Popover` / `DateTimePicker`.
+
+### `DateTimePickerTitle`
+
+Accessible title slot rendering `<h2>` (`data-slot="date-time-picker-title"`) inside `DateTimePickerPanel` and host `PopoverTitle` inside `DateTimePickerContent`, supporting Base UI `render`.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import type { Popover } from "@base-ui/react/popover"
+import { DateTimePickerTitle } from "@/components/ui/shadcn-extended/date-time-picker"
+// #endfold
+export const signature: (props: Popover.Title.Props) => ReactElement =
+  DateTimePickerTitle
+```
+
+- **Returns:** A `ReactElement`.
+- **Throws:** Throws from host `PopoverTitle` if rendered outside both `DateTimePickerPanel` and an enclosing `Popover` / `DateTimePicker`.
+
+### `DateTimePickerDescription`
+
+Accessible description slot rendering `<p>` (`data-slot="date-time-picker-description"`) inside `DateTimePickerPanel` and host `PopoverDescription` inside `DateTimePickerContent`.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import type { Popover } from "@base-ui/react/popover"
+import { DateTimePickerDescription } from "@/components/ui/shadcn-extended/date-time-picker"
+// #endfold
+export const signature: (props: Popover.Description.Props) => ReactElement =
+  DateTimePickerDescription
+```
+
+- **Returns:** A `ReactElement`.
+- **Throws:** Throws from host `PopoverDescription` if rendered outside both `DateTimePickerPanel` and an enclosing `Popover` / `DateTimePicker`.
+
+### `DateTimePickerDateField`
+
+Segmented date editor bound to the date portion of the `DateTimePicker` draft, with `placeholderValue` anchored to today in `timeZone`. Accepts `aria-label`, `className`, and `autoFocus`.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import { DateTimePickerDateField } from "@/components/ui/shadcn-extended/date-time-picker"
+type DateTimePickerDateFieldProps = {
+  "aria-label"?: string
+  className?: string
+  autoFocus?: boolean
+}
+// #endfold
+export const signature: (props: DateTimePickerDateFieldProps) => ReactElement =
+  DateTimePickerDateField
+```
+
+- **Returns:** A `ReactElement` (`data-slot="date-field"`).
+- **Throws:** `Error("Picker parts must be used within their picker root.")` outside any temporal picker root, or `Error("DateTimePicker parts require a DateTimePicker.")` if mounted inside a different picker root.
+
+### `DateTimePickerCalendar`
+
+Interactive month calendar (`data-slot="calendar"`) bound to the date portion of `DateTimePicker` and defaulting `defaultFocusedValue` to the draft date or today in `timeZone`.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import type { CalendarDate } from "@internationalized/date"
+import { DateTimePickerCalendar } from "@/components/ui/shadcn-extended/date-time-picker"
+type DateTimePickerCalendarProps = {
+  "aria-label"?: string
+  className?: string
+  autoFocus?: boolean
+  defaultFocusedValue?: CalendarDate
+}
+// #endfold
+export const signature: (props: DateTimePickerCalendarProps) => ReactElement =
+  DateTimePickerCalendar
+```
+
+- **Returns:** A `ReactElement`.
+- **Throws:** `Error("Picker parts must be used within their picker root.")` outside any temporal picker root, or `Error("DateTimePicker parts require a DateTimePicker.")` if mounted inside a different picker root.
+
+### `DateTimePickerTimeField`
+
+Segmented local time editor bound to the time portion of `DateTimePicker`, respecting daily `minTime` / `maxTime`, instant bounds projected onto the chosen day, `minuteStep`, `granularity`, `hourCycle`, and `isTimeUnavailable`.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  DateTimePickerTimeField,
+  type DateTimePickerTimeFieldProps,
+} from "@/components/ui/shadcn-extended/date-time-picker"
+// #endfold
+export const signature: (props: DateTimePickerTimeFieldProps) => ReactElement =
+  DateTimePickerTimeField
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/datetime/date-time-picker.tsx"
+  name="DateTimePickerTimeFieldProps"
+/>
+
+- **Returns:** A `ReactElement` (`data-slot="time-field"`).
+- **Throws:** `Error("Time view parts require an owning time picker.")` when rendered outside `<DateTimePicker>`.
+
+### `DateTimePickerTimeSlots`
+
+Grid of selectable local times for the selected date in `timeZone`, disabling skipped DST times and out-of-range instants. Pass `items` for irregular time options.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  DateTimePickerTimeSlots,
+  type DateTimePickerTimeOptionsProps,
+} from "@/components/ui/shadcn-extended/date-time-picker"
+// #endfold
+export const signature: (
+  props: DateTimePickerTimeOptionsProps,
+) => ReactElement = DateTimePickerTimeSlots
+```
+
 <auto-type-table
   path="registry/shadcn/ui/pickers/datetime/date-time-picker.tsx"
   name="DateTimePickerTimeOptionsProps"
 />
+
+- **Returns:** A `ReactElement` backed by React Aria `ListBox`.
+- **Throws:** `Error("Time view parts require an owning time picker.")` when rendered outside `<DateTimePicker>`.
+
+### `DateTimePickerTimeList`
+
+Single-column vertical list of selectable local times for the selected date in `timeZone`. Accepts the same `DateTimePickerTimeOptionsProps` (`items`, `className`, `focusKey`, and ARIA label attributes) as `DateTimePickerTimeSlots`.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  DateTimePickerTimeList,
+  type DateTimePickerTimeOptionsProps,
+} from "@/components/ui/shadcn-extended/date-time-picker"
+// #endfold
+export const signature: (
+  props: DateTimePickerTimeOptionsProps,
+) => ReactElement = DateTimePickerTimeList
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/datetime/date-time-picker.tsx"
+  name="DateTimePickerTimeOptionsProps"
+/>
+
+- **Returns:** A `ReactElement` backed by React Aria `ListBox`.
+- **Throws:** `Error("Time view parts require an owning time picker.")` when rendered outside `<DateTimePicker>`.
+
+### `DateTimePickerTimeWheel`
+
+Centered scroll-wheel time selector (`data-slot="time-wheel"`, `data-base-ui-swipe-ignore="y"`) that disables skipped DST hours and works alongside `DateTimePickerOccurrence` for repeated fall-back hours.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  DateTimePickerTimeWheel,
+  type DateTimePickerTimeWheelProps,
+} from "@/components/ui/shadcn-extended/date-time-picker"
+// #endfold
+export const signature: (props: DateTimePickerTimeWheelProps) => ReactElement =
+  DateTimePickerTimeWheel
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/datetime/date-time-picker.tsx"
+  name="DateTimePickerTimeWheelProps"
+/>
+
+- **Returns:** A `ReactElement` rendering centered React Aria `ListBox` wheel columns.
+- **Throws:** `Error("Time view parts require an owning time picker.")` when rendered outside `<DateTimePicker>`.
+
+### `DateTimePickerOccurrence`
+
+Zero-prop DST disambiguation control (`role="group"`, `aria-label="Time occurrence"`) that renders toggle buttons (`First (<offset>)` and `Second (<offset>)`) only when the current local date and time resolve to two allowed instants in `timeZone`.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import { DateTimePickerOccurrence } from "@/components/ui/shadcn-extended/date-time-picker"
+// #endfold
+export const signature: () => ReactElement | null = DateTimePickerOccurrence
+```
+
+- **Returns:** A `ReactElement` when two valid DST occurrences exist for the current draft, or `null` otherwise.
+- **Throws:** `Error("Picker parts must be used within their picker root.")` outside any temporal picker root, or `Error("DateTimePicker parts require a DateTimePicker.")` if mounted inside a different picker root.
+
+### `DateTimePickerFooter`
+
+Footer action bar (`data-slot="selection-commit-footer"`, `data-picker-zone="footer"`, `data-mode`) using `--picker-inset` horizontal padding. Hidden by default when `visibility="staged"` and `commitMode="immediate"`; defaults omitted `children` to `DateTimePickerClear` + `DateTimePickerApply`.
+
+```ts
+// #fold Type check
+import type { ComponentProps, ReactElement } from "react"
+import { DateTimePickerFooter } from "@/components/ui/shadcn-extended/date-time-picker"
+type DateTimePickerFooterProps = ComponentProps<"div"> & {
+  readonly visibility?: "staged" | "always" | undefined
+}
+// #endfold
+export const signature: (
+  props: DateTimePickerFooterProps,
+) => ReactElement | null = DateTimePickerFooter
+```
+
+- **Returns:** A `ReactElement`, or `null` when `visibility="staged"` and `commitMode="immediate"`.
+- **Throws:** `Error("Picker parts must be used within their picker root.")` when rendered outside `<DateTimePicker>`.
+
+### `DateTimePickerApply`
+
+Staged-mode confirmation button (`data-slot="selection-commit-apply"`, default label `"Apply"`). Commits the resolved `ZonedDateTime` and closes the popover; disables when locked, incomplete, skipped, or awaiting DST occurrence disambiguation.
+
+```ts
+// #fold Type check
+import type { ComponentProps, ReactElement } from "react"
+import type { Button } from "@/components/ui/button"
+import { DateTimePickerApply } from "@/components/ui/shadcn-extended/date-time-picker"
+type ActionButtonProps = Omit<ComponentProps<typeof Button>, "className"> & {
+  readonly className?: string | undefined
+}
+// #endfold
+export const signature: (props: ActionButtonProps) => ReactElement | null =
+  DateTimePickerApply
+```
+
+- **Returns:** A `ReactElement` in `commitMode="staged"`, or `null` in `commitMode="immediate"`.
+- **Throws:** `Error("Picker parts must be used within their picker root.")` when rendered outside `<DateTimePicker>`.
+
+### `DateTimePickerCancel`
+
+Staged-mode discard button (`data-slot="selection-commit-cancel"`, default label `"Cancel"`). Reverts draft date, time, and occurrence offset to the committed instant and closes the popover.
+
+```ts
+// #fold Type check
+import type { ComponentProps, ReactElement } from "react"
+import type { Button } from "@/components/ui/button"
+import { DateTimePickerCancel } from "@/components/ui/shadcn-extended/date-time-picker"
+type ActionButtonProps = Omit<ComponentProps<typeof Button>, "className"> & {
+  readonly className?: string | undefined
+}
+// #endfold
+export const signature: (props: ActionButtonProps) => ReactElement | null =
+  DateTimePickerCancel
+```
+
+- **Returns:** A `ReactElement` in `commitMode="staged"`, or `null` in `commitMode="immediate"`.
+- **Throws:** `Error("Picker parts must be used within their picker root.")` when rendered outside `<DateTimePicker>`.
+
+### `DateTimePickerClear`
+
+Clears date, time, and occurrence selection (`data-slot="selection-commit-clear"`, default label `"Clear"`). Available in both immediate and staged modes; disables when locked or already empty.
+
+```ts
+// #fold Type check
+import type { ComponentProps, ReactElement } from "react"
+import type { Button } from "@/components/ui/button"
+import { DateTimePickerClear } from "@/components/ui/shadcn-extended/date-time-picker"
+type ActionButtonProps = Omit<ComponentProps<typeof Button>, "className"> & {
+  readonly className?: string | undefined
+}
+// #endfold
+export const signature: (props: ActionButtonProps) => ReactElement =
+  DateTimePickerClear
+```
+
+- **Returns:** A `ReactElement`.
+- **Throws:** `Error("Picker parts must be used within their picker root.")` when rendered outside `<DateTimePicker>`.
+
+### `DateTimePickerReset`
+
+Restores the picker to its reset baseline (`resetValue ?? defaultValue ?? null`, `data-slot="selection-commit-reset"`, default label `"Reset"`). Disables when locked or already equal to the baseline.
+
+```ts
+// #fold Type check
+import type { ComponentProps, ReactElement } from "react"
+import type { Button } from "@/components/ui/button"
+import { DateTimePickerReset } from "@/components/ui/shadcn-extended/date-time-picker"
+type ActionButtonProps = Omit<ComponentProps<typeof Button>, "className"> & {
+  readonly className?: string | undefined
+}
+// #endfold
+export const signature: (props: ActionButtonProps) => ReactElement =
+  DateTimePickerReset
+```
+
+- **Returns:** A `ReactElement`.
+- **Throws:** `Error("Picker parts must be used within their picker root.")` when rendered outside `<DateTimePicker>`.
+
+### `DateTimePickerClose`
+
+Overlay close control wrapping `Popover.Close` (`data-slot="popover-close"`). Returns `null` inside `DateTimePickerPanel`.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import type { Popover } from "@base-ui/react/popover"
+import { DateTimePickerClose } from "@/components/ui/shadcn-extended/date-time-picker"
+// #endfold
+export const signature: (props: Popover.Close.Props) => ReactElement | null =
+  DateTimePickerClose
+```
+
+- **Returns:** A `ReactElement` inside `DateTimePickerContent`, or `null` inside `DateTimePickerPanel`.
+- **Throws:** Throws from `Popover.Close` if rendered outside both `DateTimePickerPanel` and an enclosing `Popover` / `DateTimePicker`.
+
+## CSS Custom Properties
+
+| Token                 | Default                                | Behavior inside overlays                                                                                                                        | Purpose                                                                                                                                                                        |
+| --------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `--picker-background` | `var(--popover)`                       | `transparent` inside `[data-slot=drawer-content]`, `[data-slot=sheet-content]`, `[data-slot=dialog-content]`, and `[data-slot=popover-content]` | Surface background of `DateTimePickerPanel`.                                                                                                                                   |
+| `--picker-frame`      | `1px` border / `var(--radius-lg)`      | `0px` inside `[data-slot=drawer-content]`, `[data-slot=sheet-content]`, `[data-slot=dialog-content]`, and `[data-slot=popover-content]`         | Outer border width and corner radius of `DateTimePickerPanel`.                                                                                                                 |
+| `--picker-inset`      | `--spacing(3)`                         | `0px` inside `[data-slot=drawer-content]` and `[data-slot=sheet-content]`                                                                       | Horizontal padding on `DateTimePickerHeader` and `DateTimePickerFooter`.                                                                                                       |
+| `--picker-target`     | Inherited (`any-pointer-coarse: 44px`) | `2.75rem` (`44px`) inside `[data-slot=drawer-content]` and `[data-slot=sheet-content]`                                                          | Minimum target size for `DateTimePickerApply`, `DateTimePickerCancel`, `DateTimePickerClear`, `DateTimePickerReset`, `DateTimePickerCalendar`, and `DateTimePickerOccurrence`. |
 
 ## Source
 
