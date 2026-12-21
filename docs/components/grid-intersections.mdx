@@ -128,10 +128,58 @@ export function MixedFinishesGrid() {
 
 ### `GridIntersections`
 
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  GridIntersections,
+  type GridIntersectionsProps,
+} from "@/components/ui/shadcn-extended/grid-intersections"
+// #endfold
+
+export const signature: (props: GridIntersectionsProps) => JSX.Element =
+  GridIntersections
+```
+
+- **Returns:** An `aria-hidden="true"` container `<span data-slot="grid-intersections" data-finish={resolvedFinish}>` emitting detected intersection marks when active inside a `[data-slot="grid"]` ancestor (renders empty on the server, when scripts are disabled, when `finish="none"`, or when rendered outside a `Grid`).
+- **Throws / Dev warnings:** Does not throw. Logs a development warning (`console.warn("[GridIntersections] Duplicate <GridIntersections /> detected inside the same <Grid>...")`) when more than one detector mounts inside the same `<Grid>` and ignores the duplicate.
+
 <auto-type-table
   path="registry/shadcn/ui/layout/grid-intersections/grid-intersections.tsx"
   name="GridIntersectionsProps"
 />
+
+### `GRID_INTERSECTIONS_FINISHES`
+
+Frozen tuple of the six finishes accepted by `GridIntersections`'s `finish` prop (`type GridIntersectionsFinish = (typeof GRID_INTERSECTIONS_FINISHES)[number]`).
+
+```ts
+// #fold Type check
+import { GRID_INTERSECTIONS_FINISHES } from "@/components/ui/shadcn-extended/grid-intersections"
+// #endfold
+
+export const signature: readonly [
+  "none",
+  "crosshair",
+  "dots",
+  "brackets",
+  "extend",
+  "crop",
+] = GRID_INTERSECTIONS_FINISHES
+```
+
+## Data Attributes
+
+| Attribute             | Target                                       | Description                                                                                                                  |
+| --------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `data-slot`           | Container / mark `<span>`                    | `"grid-intersections"` on the detector container; `"grid-intersection-mark"` on each detected junction mark.                 |
+| `data-finish`         | Container & each mark                        | Active finish: `"none" \| "crosshair" \| "dots" \| "brackets" \| "extend" \| "crop"` (reserved on container).                |
+| `data-active`         | Container (`data-slot="grid-intersections"`) | `"true"` while this detector owns measurement for the enclosing `Grid` (omitted on duplicates or unmounted hosts; reserved). |
+| `data-point`          | Each detected mark                           | Logical 1-based coordinate key `"${colLine}:${rowLine}"`.                                                                    |
+| `data-arms`           | Each detected mark                           | Encoded surviving physical arms (`t`, `r`, `b`, `l` directions) meeting at the intersection.                                 |
+| `data-strokes`        | Perimeter marks (`extend`, `crop`)           | Exposed outward stroke count (`1` at perimeter T-junctions, `2` at corners).                                                 |
+| `data-eh` / `data-ev` | Perimeter marks (`extend`, `crop`)           | Exposed outward horizontal (`"left" \| "right"`) and vertical (`"top" \| "bottom"`) directions.                              |
+| `data-h` / `data-v`   | Bracket marks (`brackets`)                   | Surviving horizontal (`"both" \| "left" \| "right"`) and vertical (`"both" \| "top" \| "bottom"`) arm directions.            |
 
 ## Source
 

@@ -256,26 +256,214 @@ export function ConfirmPurge({ purge }: { purge: () => Promise<void> }) {
 
 Root controller wrapping unmodified stock `Drawer`; intentionally omits `modal`, `disablePointerDismissal`, `showSwipeHandle`, and `snapPoints*` so alert modal lock cannot be weakened.
 
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  AlertDrawer,
+  type AlertDrawerProps,
+} from "@/components/ui/shadcn-extended/alert-drawer"
+// #endfold
+
+export const signature: (props: AlertDrawerProps) => JSX.Element = AlertDrawer
+```
+
+- **Returns:** Non-dismissible modal stock `<Drawer>` root providing edge context to `AlertDrawerContent`. Silently cancels `"swipe"`, `"outside-press"`, and `"focus-out"` close reasons before invoking `onOpenChange`, while forwarding `"escape-key"` and programmatic changes.
+- **Throws / Dev warnings:** None thrown directly.
+
 <auto-type-table
   path="registry/shadcn/ui/overlays/alert-drawer.tsx"
   name="AlertDrawerProps"
+/>
+
+### `AlertDrawerTrigger`
+
+Trigger button opening `<AlertDrawer>` (delegates directly to stock `DrawerTrigger`).
+
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  AlertDrawerTrigger,
+  type AlertDrawerTriggerProps,
+} from "@/components/ui/shadcn-extended/alert-drawer"
+// #endfold
+
+export const signature: (props: AlertDrawerTriggerProps) => JSX.Element =
+  AlertDrawerTrigger
+```
+
+- **Returns:** Stock `DrawerTrigger` element. Must be rendered inside `<AlertDrawer>`.
+
+<auto-type-table
+  path="registry/shadcn/ui/overlays/alert-drawer.tsx"
+  name="AlertDrawerTriggerProps"
 />
 
 ### `AlertDrawerContent`
 
 Popup container wrapping `DrawerKeyboardShell` with `role="alertdialog"`, `data-base-ui-swipe-ignore=""`, `Cancel`-first focus on keyboard/mouse/initial mount, and popup focus on touch.
 
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  AlertDrawerContent,
+  type AlertDrawerContentProps,
+} from "@/components/ui/shadcn-extended/alert-drawer"
+// #endfold
+
+export const signature: (props: AlertDrawerContentProps) => JSX.Element =
+  AlertDrawerContent
+```
+
+- **Returns:** `DrawerKeyboardShell` configured with `role="alertdialog"` and `Cancel`-first `initialFocus` resolution (falls back to `[data-slot="drawer-close"]`, then `AlertDrawerAction`, then the popup). Must be rendered inside `<AlertDrawer>`.
+
 <auto-type-table
   path="registry/shadcn/ui/overlays/alert-drawer.tsx"
   name="AlertDrawerContentProps"
 />
 
+### `AlertDrawerHeader`
+
+Header container for `<AlertDrawerTitle>` and `<AlertDrawerDescription>` (delegates directly to stock `DrawerHeader`).
+
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  AlertDrawerHeader,
+  type AlertDrawerHeaderProps,
+} from "@/components/ui/shadcn-extended/alert-drawer"
+// #endfold
+
+export const signature: (props: AlertDrawerHeaderProps) => JSX.Element =
+  AlertDrawerHeader
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/overlays/alert-drawer.tsx"
+  name="AlertDrawerHeaderProps"
+/>
+
+### `AlertDrawerFooter`
+
+Footer action bar stacking confirmation and cancel controls in `flex-col-reverse` order for thumb reach.
+
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  AlertDrawerFooter,
+  type AlertDrawerFooterProps,
+} from "@/components/ui/shadcn-extended/alert-drawer"
+// #endfold
+
+export const signature: (props: AlertDrawerFooterProps) => JSX.Element =
+  AlertDrawerFooter
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/overlays/alert-drawer.tsx"
+  name="AlertDrawerFooterProps"
+/>
+
+### `AlertDrawerTitle`
+
+Accessible alert drawer heading wired to `aria-labelledby` (synchronizes element `id` when `render` is provided).
+
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  AlertDrawerTitle,
+  type AlertDrawerTitleProps,
+} from "@/components/ui/shadcn-extended/alert-drawer"
+// #endfold
+
+export const signature: (props: AlertDrawerTitleProps) => JSX.Element =
+  AlertDrawerTitle
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/overlays/alert-drawer.tsx"
+  name="AlertDrawerTitleProps"
+/>
+
+### `AlertDrawerDescription`
+
+Accessible alert drawer description wired to `aria-describedby` (synchronizes element `id` when `render` is provided).
+
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  AlertDrawerDescription,
+  type AlertDrawerDescriptionProps,
+} from "@/components/ui/shadcn-extended/alert-drawer"
+// #endfold
+
+export const signature: (props: AlertDrawerDescriptionProps) => JSX.Element =
+  AlertDrawerDescription
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/overlays/alert-drawer.tsx"
+  name="AlertDrawerDescriptionProps"
+/>
+
+### `AlertDrawerAction`
+
+Primary confirmation button tracked as focus fallback when `AlertDrawerCancel` is absent or disabled. Does **not** auto-close the drawer—call `setOpen(false)` or `overlay.close()` after handling the confirmation.
+
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  AlertDrawerAction,
+  type AlertDrawerActionProps,
+} from "@/components/ui/shadcn-extended/alert-drawer"
+// #endfold
+
+export const signature: (props: AlertDrawerActionProps) => JSX.Element =
+  AlertDrawerAction
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/overlays/alert-drawer.tsx"
+  name="AlertDrawerActionProps"
+/>
+
 ### `AlertDrawerCancel`
+
+Cancel/dismiss button wrapping stock `DrawerClose` and `Button` (`variant="outline"` default) that receives default WAI-ARIA `initialFocus` on keyboard and mouse open.
+
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  AlertDrawerCancel,
+  type AlertDrawerCancelProps,
+} from "@/components/ui/shadcn-extended/alert-drawer"
+// #endfold
+
+export const signature: (props: AlertDrawerCancelProps) => JSX.Element =
+  AlertDrawerCancel
+```
 
 <auto-type-table
   path="registry/shadcn/ui/overlays/alert-drawer.tsx"
   name="AlertDrawerCancelProps"
 />
+
+## Data Attributes
+
+| Attribute                   | Target               | Description                                                                                       |
+| --------------------------- | -------------------- | ------------------------------------------------------------------------------------------------- |
+| `data-base-ui-swipe-ignore` | `AlertDrawerContent` | Empty attribute (`""`) disabling Base UI drag/swipe gestures across all four **Edge Directions**. |
+| `data-alert-drawer-cancel`  | `AlertDrawerCancel`  | Marks the cancel control for fallback `Cancel`-first focus discovery inside `AlertDrawerContent`. |
+| `data-alert-drawer-action`  | `AlertDrawerAction`  | Marks the primary confirmation action button.                                                     |
+| `data-slot`                 | `AlertDrawerContent` | Defaults `innerDataSlot` to `"alert-drawer-inner"` on the inner `DrawerKeyboardShell` container.  |
 
 ## Accessibility & Keyboard Interactions
 

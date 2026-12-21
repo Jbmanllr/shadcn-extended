@@ -239,7 +239,25 @@ Pass a `RefObject<HTMLElement | null>` (or `HTMLElement`) to `container` to trac
 
 ## API Reference
 
-### `ScrollProgress` (Provider)
+### `ScrollProgress`
+
+Optional context provider accepting `container`, `range`, `enabled`, and `onProgress` to share one rAF-batched `subscribeScrollProgress` subscription across any number of child indicators.
+
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  ScrollProgress,
+  type ScrollProgressProps,
+} from "@/components/ui/shadcn-extended/scroll-progress"
+// #endfold
+
+export const signature: (props: ScrollProgressProps) => JSX.Element =
+  ScrollProgress
+```
+
+- **Returns:** Context provider tree with zero wrapper DOM elements.
+- **Throws / Dev warnings:** None. Child indicators do not require `<ScrollProgress>`—they subscribe standalone when rendered outside a provider or when overriding `container`, `range`, or `enabled`.
 
 <auto-type-table
   path="registry/shadcn/ui/navigation/scroll-progress.tsx"
@@ -248,12 +266,42 @@ Pass a `RefObject<HTMLElement | null>` (or `HTMLElement`) to `container` to trac
 
 ### `ScrollProgressBar`
 
+Linear GPU-composited reading bar (`scale-x-0` on `top`/`bottom`, `scale-y-0` on `left`/`right`); defaults `position` to `"sticky"` on horizontal edges and `"fixed"` on vertical edges.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  ScrollProgressBar,
+  type ScrollProgressBarProps,
+} from "@/components/ui/shadcn-extended/scroll-progress"
+// #endfold
+
+export const signature: (props: ScrollProgressBarProps) => ReactElement =
+  ScrollProgressBar
+```
+
 <auto-type-table
   path="registry/shadcn/ui/navigation/scroll-progress.tsx"
   name="ScrollProgressBarProps"
 />
 
 ### `ScrollProgressRing`
+
+Clockwise SVG ring filling from 12 o'clock via normalized `pathLength={100}` `stroke-dashoffset`. Automatically infers interactive button/link semantics from `render` (`<button>`, `<a>`, `Button`, `onClick`, `href`, `to`, `role`, or `type`), or accepts explicit `interactive`; `strokeWidth` clamps to `1`–`6`.
+
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  ScrollProgressRing,
+  type ScrollProgressRingProps,
+} from "@/components/ui/shadcn-extended/scroll-progress"
+// #endfold
+
+export const signature: (props: ScrollProgressRingProps) => JSX.Element =
+  ScrollProgressRing
+```
 
 <auto-type-table
   path="registry/shadcn/ui/navigation/scroll-progress.tsx"
@@ -262,6 +310,21 @@ Pass a `RefObject<HTMLElement | null>` (or `HTMLElement`) to `container` to trac
 
 ### `ScrollProgressSegments`
 
+Multi-segment stepped progress track (`segments` clamped silently to `2`–`24`, default `5`) anchored to any of the four **Edge Directions** in `sticky`, `fixed`, or `static` flow.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  ScrollProgressSegments,
+  type ScrollProgressSegmentsProps,
+} from "@/components/ui/shadcn-extended/scroll-progress"
+// #endfold
+
+export const signature: (props: ScrollProgressSegmentsProps) => ReactElement =
+  ScrollProgressSegments
+```
+
 <auto-type-table
   path="registry/shadcn/ui/navigation/scroll-progress.tsx"
   name="ScrollProgressSegmentsProps"
@@ -269,20 +332,25 @@ Pass a `RefObject<HTMLElement | null>` (or `HTMLElement`) to `container` to trac
 
 ### `ScrollProgressValue`
 
+Zero-re-render `tabular-nums` readout (`<span>`) updating `textContent` imperatively via `format?: (progress: number) => string` (defaults to integer percentage). Defaults to `aria-hidden="true"` when nested inside a `role="progressbar"` ring.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  ScrollProgressValue,
+  type ScrollProgressValueProps,
+} from "@/components/ui/shadcn-extended/scroll-progress"
+// #endfold
+
+export const signature: (props: ScrollProgressValueProps) => ReactElement =
+  ScrollProgressValue
+```
+
 <auto-type-table
   path="registry/shadcn/ui/navigation/scroll-progress.tsx"
   name="ScrollProgressValueProps"
 />
-
-### Composable Parts & Key Exports
-
-| Export                   | Group     | Role                                                                                                                                                                                                                     |
-| ------------------------ | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `ScrollProgress`         | Provider  | Optional context provider accepting `container`, `range`, `enabled`, and `onProgress`; shares one rAF-batched subscription across any number of child indicators.                                                        |
-| `ScrollProgressBar`      | Indicator | Linear GPU-composited bar (`scale` via `scale-x-0` on `top`/`bottom`, `scale-y-0` on `left`/`right`); defaults `position` to `"sticky"` on horizontal edges and `"fixed"` on vertical edges.                             |
-| `ScrollProgressRing`     | Indicator | Clockwise SVG ring filling from 12 o'clock via normalized `pathLength={100}` `stroke-dashoffset` with `size`, `placement`, `strokeWidth` (`1`–`6`), `trackClassName`, `indicatorClassName`, `render`, and `interactive`. |
-| `ScrollProgressSegments` | Indicator | Multi-segment stepped progress track (`segments` clamped to `2`–`24`, default `5`) anchored to any of the four **Edge Directions** in `sticky`, `fixed`, or `static` flow.                                               |
-| `ScrollProgressValue`    | Readout   | Zero-re-render `tabular-nums` percentage readout (`<span>`) updating `textContent` imperatively, with optional `format?: (progress: number) => string`.                                                                  |
 
 ## Data Attributes
 

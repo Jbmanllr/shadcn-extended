@@ -422,10 +422,41 @@ Create the Server Component element once, then pass the same variable to each br
 
 ### `Adaptive`
 
+```ts
+// #fold Type check
+import type { ReactNode } from "react"
+import type { Breakpoint } from "@/hooks/use-responsive-surface"
+import {
+  Adaptive,
+  type AdaptiveProps,
+} from "@/components/ui/shadcn-extended/adaptive"
+// #endfold
+
+export const signature: <TBreakpoint extends string = Breakpoint>(
+  props: AdaptiveProps<NoInfer<TBreakpoint>>,
+) => ReactNode = Adaptive
+```
+
+- **Returns:** The resolved branch `ReactNode` for the active mobile-first **Breakpoint** tier (inheriting the nearest lower configured tier when a tier is omitted or `undefined`, returning `null` when the winning tier is explicitly `null` or below the lowest configured tier). When `overlay` is provided, delegates to `overlay.renderBranch(resolvedTier, branches)` to complete pre-paint Surface Swap withdrawal before unmounting. Emits zero wrapper DOM elements.
+- **Throws / Dev warnings:** None thrown directly by `Adaptive`.
+
 <auto-type-table
   path="registry/core/providers/adaptive.tsx"
   name="AdaptiveProps"
 />
+
+## Data Attributes
+
+When paired with `useAdaptiveOverlay()`, these attributes coordinate focus transfer, scroll preservation, and swap deferral across stock overlay branches:
+
+| Attribute                | Target                                                 | Description                                                                                                                                                                        |
+| ------------------------ | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data-adaptive-focus`    | Matching controls across branches                      | Stable focus-transfer key when equivalent controls differ in `name`/`id` or share a radio group `name`.                                                                            |
+| `data-adaptive-scroll`   | Matching scroll containers across branches             | Stable key preserving scroll position across a live **Surface Swap**.                                                                                                              |
+| `data-adaptive-defer`    | Sensitive descendants inside an open overlay           | Defers a **Surface Swap** while the marked element remains mounted (alongside `iframe`, `object`, `embed`, text composition, active pointer gestures, and open child popups).      |
+| `data-adaptive-inline`   | Expanded inline triggers inside an open overlay        | Exempts a control with `[aria-haspopup]` or `[role="combobox"]` and `aria-expanded="true"` from deferring a **Surface Swap** (used for inline listboxes and coordinated submenus). |
+| `data-adaptive-swapped`  | Arriving overlay content (set by `useAdaptiveOverlay`) | Suppresses enter animations on the arriving Surface after a live **Surface Swap** (styled by `adaptive-overlay-css`).                                                              |
+| `data-adaptive-deferred` | Waiting overlay content (set by `useAdaptiveOverlay`)  | Marks a departing Surface held open while a sensitive interaction completes (bounded to the viewport by `adaptive-overlay-css`).                                                   |
 
 ## Source
 

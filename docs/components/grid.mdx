@@ -639,12 +639,56 @@ export function DecoratedList() {
 
 ### `Grid`
 
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  Grid,
+  type GridElement,
+  type GridProps,
+  type GridResponsiveMode,
+} from "@/components/ui/shadcn-extended/grid"
+// #endfold
+
+export const signature: <
+  T extends GridElement = "div",
+  M extends GridResponsiveMode = "container",
+>(
+  props: GridProps<T, M>,
+) => ReactElement = Grid
+```
+
+- **Returns:** Native HTML track host matching `as` (defaults to `"div"`) with `data-slot="grid"` and optional guide, mark, and corner-mark decorations—wrapped in `<div data-slot="grid-scope">` only when container queries are active.
+- **Throws / Dev warnings:** Does not throw. Logs `[Grid]` development warnings (`console.warn`) for invalid `responsive` modes (falls back to `"container"`), non-positive/non-integer `columns`, `rows`, or `guideRows`, missing `base` in responsive maps, or unknown/inactive breakpoint keys for the active mode.
+
 <auto-type-table
   path="registry/shadcn/ui/layout/grid/grid.tsx"
   name="GridProps"
 />
 
 ### `GridCell`
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  GridCell,
+  type GridCellElement,
+  type GridCellProps,
+  type GridResponsiveMode,
+} from "@/components/ui/shadcn-extended/grid"
+// #endfold
+
+export const signature: <
+  M extends GridResponsiveMode = "container" | "viewport",
+  T extends GridCellElement = "div",
+>(
+  props: GridCellProps<T, M>,
+) => ReactElement = GridCell
+```
+
+- **Returns:** Native HTML cell matching `as` (defaults to `"div"`; `as="button"` defaults `type="button"`) with `data-slot="grid-cell"`, optional `data-pattern`, and optional `data-solid` when `Grid` binds an active guide cut.
+- **Throws / Dev warnings:** Does not throw. Logs `[Grid]` development warnings when `solid` is set without both `colStart` and `rowStart`, or when `colStart`, `rowStart`, `colSpan`, or `rowSpan` contain invalid values, missing `base`, or unknown breakpoint keys.
 
 <auto-type-table
   path="registry/shadcn/ui/layout/grid/grid.tsx"
@@ -653,10 +697,116 @@ export function DecoratedList() {
 
 ### `GridMark`
 
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  GridMark,
+  type GridMarkProps,
+  type GridResponsiveMode,
+} from "@/components/ui/shadcn-extended/grid"
+// #endfold
+
+export const signature: <
+  M extends GridResponsiveMode = "container" | "viewport",
+>(
+  props: GridMarkProps<M>,
+) => ReactElement = GridMark
+```
+
+- **Returns:** Inert decorative `<span aria-hidden="true" data-slot="grid-mark" data-finish={...} />` placed on `(x, y)` grid lines without creating tracks or overflow.
+- **Throws / Dev warnings:** Does not throw. Logs a `[Grid]` development warning for invalid `x`/`y` coordinates or missing `base` in responsive maps and hides the mark until valid.
+
 <auto-type-table
   path="registry/shadcn/ui/layout/grid/grid.tsx"
   name="GridMarkProps"
 />
+
+### `GRID_ELEMENTS`
+
+Frozen tuple of the nine supported ADR-0032 native host elements accepted by `Grid`'s `as` prop (`type GridElement = (typeof GRID_ELEMENTS)[number]`).
+
+```ts
+// #fold Type check
+import { GRID_ELEMENTS } from "@/components/ui/shadcn-extended/grid"
+// #endfold
+
+export const signature: readonly [
+  "div",
+  "section",
+  "article",
+  "aside",
+  "header",
+  "footer",
+  "main",
+  "nav",
+  "form",
+] = GRID_ELEMENTS
+```
+
+### `GRID_CELL_ELEMENTS`
+
+Frozen tuple of the eleven supported native host elements accepted by `GridCell`'s `as` prop (`GRID_ELEMENTS` plus `"a"` and `"button"`).
+
+```ts
+// #fold Type check
+import { GRID_CELL_ELEMENTS } from "@/components/ui/shadcn-extended/grid"
+// #endfold
+
+export const signature: readonly [
+  "div",
+  "section",
+  "article",
+  "aside",
+  "header",
+  "footer",
+  "main",
+  "nav",
+  "form",
+  "a",
+  "button",
+] = GRID_CELL_ELEMENTS
+```
+
+### `GRID_BREAKPOINTS`
+
+Editable lookup table of statically discoverable Tailwind v4 container (`3xs`–`7xl`) and viewport (`sm`–`2xl`) utility classes powering `Grid`, `GridCell`, and `GridMark` responsive props.
+
+```ts
+// #fold Type check
+import {
+  GRID_BREAKPOINTS,
+  type GridBreakpointClasses,
+  type GridContainerBreakpoint,
+  type GridViewportBreakpoint,
+} from "@/components/ui/shadcn-extended/grid"
+// #endfold
+
+export const signature: {
+  readonly container: Readonly<
+    Record<GridContainerBreakpoint, GridBreakpointClasses>
+  >
+  readonly viewport: Readonly<
+    Record<GridViewportBreakpoint, GridBreakpointClasses>
+  >
+} = GRID_BREAKPOINTS
+```
+
+## Data Attributes
+
+| Attribute                      | Target                                    | Description                                                                                                                                        |
+| ------------------------------ | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data-slot`                    | `Grid`, `GridCell`, `GridMark`, guides    | Structural slot identifier (`grid`, `grid-scope`, `grid-cell`, `grid-guide`, `grid-inset`, `grid-mark`, `corner-marks`; reserved).                 |
+| `data-frame`                   | `Grid`                                    | Active outer frame sides: `"all" \| "horizontal" \| "vertical"` (omitted when `frame={false}`; reserved).                                          |
+| `data-guides`                  | `Grid`                                    | Active interior guide axes: `"both" \| "horizontal" \| "vertical"` (omitted when `guides={false}`; reserved).                                      |
+| `data-segmented-guides`        | `Grid`                                    | Segmented crossing axes: `"both" \| "horizontal" \| "vertical"` when `segmentedGuides` enables an active guide axis (omitted otherwise; reserved). |
+| `data-corner-marks`            | `Grid`                                    | Resolved corner marks finish: `"crosshair" \| "dots" \| "brackets" \| "extend" \| "crop"` when enabled (omitted otherwise; reserved).              |
+| `data-responsive`              | `Grid`                                    | `"viewport"` when `responsive="viewport"` (omitted in default `"container"` mode; reserved).                                                       |
+| `data-solid`                   | `GridCell`                                | Active guide-cut axes bound by `Grid`: `"both" \| "horizontal" \| "vertical"` (omitted when not clipping; reserved).                               |
+| `data-pattern`                 | `GridCell`                                | Active cell pattern: `"hatched" \| "dotted"` (omitted when plain; reserved).                                                                       |
+| `data-clipped`                 | Interior guide (`data-slot="grid-guide"`) | Present (`""`) on interior guide strokes clipped by one or more `solid` `GridCell` regions.                                                        |
+| `data-axis` / `data-segmented` | Interior guide (`data-slot="grid-guide"`) | Guide axis (`"horizontal" \| "vertical"`) and `""` marker when segmented per track crossing.                                                       |
+| `data-finish`                  | `GridMark`                                | `"crosshair" \| "dots" \| "custom"` (reserved).                                                                                                    |
 
 ## Source
 
