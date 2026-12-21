@@ -329,46 +329,345 @@ export function LoadingCommandExample() {
 
 ### `CommandPanel`
 
+Standalone embedded command root built on `@base-ui/react/autocomplete` (`inline`, `open`, `autoHighlight`) providing search, filtering, visibility tracking, and keyboard navigation context to descendant parts.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  CommandPanel,
+  type CommandPanelProps,
+} from "@/components/ui/shadcn-extended/command-panel"
+// #endfold
+export const signature: <ItemValue = string>(
+  props: CommandPanelProps<ItemValue>,
+) => ReactElement = CommandPanel
+```
+
 <auto-type-table
   path="registry/shadcn/ui/pickers/command-panel.tsx"
   name="CommandPanelProps"
 />
 
-### `CommandPanelCollection` & `CommandPanelItem`
+- **Returns:** A `ReactElement` (`data-slot="command-panel"`) hosting the Base UI `Autocomplete.Root` and command contexts.
+- **Throws:** None.
+- **Dev warnings:** Warns once in development (`warnDevOnce`) when `virtualized={true}` is set without `items` or `filteredItems`, because Base UI requires item collections to register virtualized indices.
 
-<auto-type-table
-  path="registry/shadcn/ui/pickers/command-panel.tsx"
-  name="CommandPanelCollectionProps"
-/>
+### `CommandPanelInput`
 
-<auto-type-table
-  path="registry/shadcn/ui/pickers/command-panel.tsx"
-  name="CommandPanelItemProps"
-/>
+Search input (`Autocomplete.Input`) composed inside host `InputGroup` with a leading search icon, IME composition protection, `data-base-ui-swipe-ignore`, and coarse-pointer `16px` (`text-base`) sizing.
 
-### `CommandPanelInput` & `CommandPanelList`
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  CommandPanelInput,
+  type CommandPanelInputProps,
+} from "@/components/ui/shadcn-extended/command-panel"
+// #endfold
+export const signature: (props: CommandPanelInputProps) => ReactElement =
+  CommandPanelInput
+```
 
 <auto-type-table
   path="registry/shadcn/ui/pickers/command-panel.tsx"
   name="CommandPanelInputProps"
 />
 
+- **Returns:** A `ReactElement` (`data-slot="command-panel-input-wrapper"`) wrapping host `InputGroup` and `Autocomplete.Input`.
+- **Throws:** `Error("CommandPanel sub-components must be used within <CommandPanel>.")` when rendered outside `<CommandPanel>`.
+
+### `CommandPanelList`
+
+Scrollable `role="listbox"` container (`Autocomplete.List`) for `CommandPanelGroup`, `CommandPanelCollection`, and `CommandPanelItem` nodes. Automatically hides via `data-empty:hidden` when zero items match.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  CommandPanelList,
+  type CommandPanelListProps,
+} from "@/components/ui/shadcn-extended/command-panel"
+// #endfold
+export const signature: (props: CommandPanelListProps) => ReactElement =
+  CommandPanelList
+```
+
 <auto-type-table
   path="registry/shadcn/ui/pickers/command-panel.tsx"
   name="CommandPanelListProps"
 />
 
-### Composable Parts & Hooks
+- **Returns:** A `ReactElement` (`data-slot="command-panel-list"`). Function children are automatically wrapped in `<CommandPanelCollection>`.
+- **Throws:** `Error("CommandPanel sub-components must be used within <CommandPanel>.")` when rendered outside `<CommandPanel>`.
 
-| Export                                                                                 | Kind            | Role & Notes                                                                                                                                                                              |
-| -------------------------------------------------------------------------------------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CommandPanelGroup`                                                                    | Structural slot | Registers group visibility via `useSyncExternalStore` and hides via `hidden` when empty.                                                                                                  |
-| `CommandPanelEmpty`                                                                    | Status region   | Renders Base UI `<Autocomplete.Status>` outside `role="listbox"` when zero items match.                                                                                                   |
-| `CommandPanelLoading`                                                                  | Status region   | Supports indeterminate (`<Autocomplete.Status>`) and determinate (`progress`) loading announcements.                                                                                      |
-| `CommandPanelSeparator`                                                                | Structural slot | Composes stock `<Separator role="presentation" aria-hidden="true" />` cleanly inside lists.                                                                                               |
-| `CommandPanelShortcut`                                                                 | Hint badge      | Renders `<Kbd>` shortcut hint; hidden on `any-hover: none` touch devices.                                                                                                                 |
-| `CommandPanelFooter`                                                                   | Footer bar      | Keyboard hint bar; hidden on `any-hover: none` touch devices.                                                                                                                             |
-| `useCommandPanel` / `useCommandActions` / `useCommandMeta` / `useCommandFilteredItems` | Hooks           | Access full command context, stable action callbacks (`setSearch`, `resetScroll`), panel metadata (`hasItemsProp`, `inputRef`, `listRef`), and filtered items list without prop drilling. |
+### `CommandPanelCollection`
+
+Renders filtered `items` or `filteredItems` through Base UI `Autocomplete.Collection` and marks descendants as collection-driven.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  CommandPanelCollection,
+  type CommandPanelCollectionProps,
+} from "@/components/ui/shadcn-extended/command-panel"
+// #endfold
+export const signature: (props: CommandPanelCollectionProps) => ReactElement =
+  CommandPanelCollection
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/command-panel.tsx"
+  name="CommandPanelCollectionProps"
+/>
+
+- **Returns:** A `ReactElement` wrapping Base UI `Autocomplete.Collection`.
+- **Throws:** None directly; requires an enclosing `<CommandPanel>` / `Autocomplete.Root`.
+
+### `CommandPanelGroup`
+
+Structural command section (`Autocomplete.Group`) with an optional `heading` (`Autocomplete.GroupLabel`) that tracks child visibility and sets `hidden` when all child items are filtered out (unless `forceMount` is `true`).
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  CommandPanelGroup,
+  type CommandPanelGroupProps,
+} from "@/components/ui/shadcn-extended/command-panel"
+// #endfold
+export const signature: (props: CommandPanelGroupProps) => ReactElement =
+  CommandPanelGroup
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/command-panel.tsx"
+  name="CommandPanelGroupProps"
+/>
+
+- **Returns:** A `ReactElement` (`data-slot="command-panel-group"`).
+- **Throws:** `Error("CommandPanel sub-components must be used within <CommandPanel>.")` when rendered outside `<CommandPanel>`.
+
+### `CommandPanelItem`
+
+Selectable command row (`Autocomplete.Item`, memoized) supporting generic `value`, `keywords`, `index` for virtualization, `onSelect`, and automatic `content-visibility: auto` optimization when not `virtualized`.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  CommandPanelItem,
+  type CommandPanelItemProps,
+} from "@/components/ui/shadcn-extended/command-panel"
+// #endfold
+export const signature: <ItemValue = string>(
+  props: CommandPanelItemProps<ItemValue>,
+) => ReactElement | null = CommandPanelItem
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/command-panel.tsx"
+  name="CommandPanelItemProps"
+/>
+
+- **Returns:** A `ReactElement` (`data-slot="command-panel-item"`), or `null` when filtered out (unless `forceMount` is `true` or `shouldFilter={false}`).
+- **Throws:** `Error("CommandPanel sub-components must be used within <CommandPanel>.")` when rendered outside `<CommandPanel>`.
+- **Dev warnings:** Warns once in development (`warnDevOnce`) when `CommandPanel` receives `items` alongside static JSX `CommandPanelItem` children outside `<CommandPanelCollection>` (and without `useCommandFilteredItems`).
+
+### `CommandPanelEmpty`
+
+Polite status region (`Autocomplete.Status`) rendered outside `CommandPanelList` that stays mounted for reliable screen-reader announcements and reveals `children` only when the list is empty and not loading.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  CommandPanelEmpty,
+  type CommandPanelEmptyProps,
+} from "@/components/ui/shadcn-extended/command-panel"
+// #endfold
+export const signature: (props: CommandPanelEmptyProps) => ReactElement =
+  CommandPanelEmpty
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/command-panel.tsx"
+  name="CommandPanelEmptyProps"
+/>
+
+- **Returns:** A `ReactElement` (`data-slot="command-panel-empty"`).
+- **Throws:** `Error("CommandPanel sub-components must be used within <CommandPanel>.")` when rendered outside `<CommandPanel>`.
+
+### `CommandPanelLoading`
+
+Loading status region rendered outside `CommandPanelList`. Registers active loading state on the root (`aria-busy` on `CommandPanelList` and suppresses `CommandPanelEmpty`). Renders `role="progressbar"` with `aria-valuenow` when `progress` is provided, or `Autocomplete.Status` with `aria-busy="true"` otherwise.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  CommandPanelLoading,
+  type CommandPanelLoadingProps,
+} from "@/components/ui/shadcn-extended/command-panel"
+// #endfold
+export const signature: (props: CommandPanelLoadingProps) => ReactElement =
+  CommandPanelLoading
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/command-panel.tsx"
+  name="CommandPanelLoadingProps"
+/>
+
+- **Returns:** A `ReactElement` (`data-slot="command-panel-loading"`).
+- **Throws:** `Error("CommandPanel sub-components must be used within <CommandPanel>.")` when rendered outside `<CommandPanel>`.
+
+### `CommandPanelSeparator`
+
+Presentational divider (`Autocomplete.Separator` composing stock `<Separator role="presentation" aria-hidden="true" />`) that hides automatically when its group or list is empty unless `alwaysRender` is `true`.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  CommandPanelSeparator,
+  type CommandPanelSeparatorProps,
+} from "@/components/ui/shadcn-extended/command-panel"
+// #endfold
+export const signature: (props: CommandPanelSeparatorProps) => ReactElement =
+  CommandPanelSeparator
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/command-panel.tsx"
+  name="CommandPanelSeparatorProps"
+/>
+
+- **Returns:** A `ReactElement` (`data-slot="command-panel-separator"`).
+- **Throws:** `Error("CommandPanel sub-components must be used within <CommandPanel>.")` when rendered outside `<CommandPanel>`.
+
+### `CommandPanelShortcut`
+
+Keyboard shortcut hint badge composing host `Kbd` (`dir="ltr"` by default with `[unicode-bidi:isolate]`), hidden on hoverless touch devices (`[@media(any-hover:none)]:hidden`).
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  CommandPanelShortcut,
+  type CommandPanelShortcutProps,
+} from "@/components/ui/shadcn-extended/command-panel"
+// #endfold
+export const signature: (props: CommandPanelShortcutProps) => ReactElement =
+  CommandPanelShortcut
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/command-panel.tsx"
+  name="CommandPanelShortcutProps"
+/>
+
+- **Returns:** A `ReactElement` (`data-slot="command-panel-shortcut"`).
+- **Throws:** None.
+
+### `CommandPanelFooter`
+
+Bottom keyboard-hint bar (`data-slot="command-panel-footer"`, `data-picker-zone="footer"`), hidden on hoverless touch devices (`[@media(any-hover:none)]:hidden`).
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  CommandPanelFooter,
+  type CommandPanelFooterProps,
+} from "@/components/ui/shadcn-extended/command-panel"
+// #endfold
+export const signature: (props: CommandPanelFooterProps) => ReactElement =
+  CommandPanelFooter
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/command-panel.tsx"
+  name="CommandPanelFooterProps"
+/>
+
+- **Returns:** A `ReactElement` (`<div>` with `data-slot="command-panel-footer"`).
+- **Throws:** None.
+
+### `useCommandPanel`
+
+Reads the complete `CommandPanel` context (`state`, `actions`, and `meta`). Subscribes to search and visibility updates; prefer `useCommandActions` or `useCommandMeta` when you do not need live `state`.
+
+```ts
+// #fold Type check
+import {
+  useCommandPanel,
+  type CommandPanelContextValue,
+} from "@/components/ui/shadcn-extended/command-panel"
+// #endfold
+export const signature: () => CommandPanelContextValue = useCommandPanel
+```
+
+- **Returns:** `CommandPanelContextValue` (`{ state: { search, isEmpty, isLoading, virtualized, disabled }, actions: { setSearch, resetScroll }, meta: { hasItemsProp, inputRef, listRef } }`).
+- **Throws:** `Error("CommandPanel sub-components must be used within <CommandPanel>.")` when called outside `<CommandPanel>`.
+
+### `useCommandActions`
+
+Reads stable imperative command actions without subscribing to search or visibility state changes.
+
+```ts
+// #fold Type check
+import {
+  useCommandActions,
+  type CommandPanelStableActions,
+} from "@/components/ui/shadcn-extended/command-panel"
+// #endfold
+export const signature: () => CommandPanelStableActions = useCommandActions
+```
+
+- **Returns:** `CommandPanelStableActions` (`{ setSearch: (next: string) => void, resetScroll: () => void }`).
+- **Throws:** `Error("CommandPanel sub-components must be used within <CommandPanel>.")` when called outside `<CommandPanel>`.
+
+### `useCommandMeta`
+
+Reads stable command panel metadata and DOM refs without subscribing to search or visibility updates.
+
+```ts
+// #fold Type check
+import {
+  useCommandMeta,
+  type CommandPanelMeta,
+} from "@/components/ui/shadcn-extended/command-panel"
+// #endfold
+export const signature: () => CommandPanelMeta = useCommandMeta
+```
+
+- **Returns:** `CommandPanelMeta` (`{ hasItemsProp: boolean, inputRef: RefObject<HTMLInputElement | null>, listRef: RefObject<HTMLDivElement | null> }`).
+- **Throws:** `Error("CommandPanel sub-components must be used within <CommandPanel>.")` when called outside `<CommandPanel>`.
+
+### `useCommandFilteredItems`
+
+Returns the current filtered items from Base UI `Autocomplete.useFilteredItems()` and registers a consumer so `items`-driven rendering does not emit the static-children dev warning.
+
+```ts
+// #fold Type check
+import { useCommandFilteredItems } from "@/components/ui/shadcn-extended/command-panel"
+// #endfold
+export const signature: <ItemValue = unknown>() => readonly ItemValue[] =
+  useCommandFilteredItems
+```
+
+- **Returns:** `readonly ItemValue[]` containing the currently filtered items or groups.
+- **Throws:** Throws from Base UI `Autocomplete.useFilteredItems()` if called outside an `Autocomplete.Root` / `<CommandPanel>`.
+
+## CSS Custom Properties
+
+| Token                  | Default                                   | Behavior inside `Drawer` / `Sheet` | Purpose                                                               |
+| ---------------------- | ----------------------------------------- | ---------------------------------- | --------------------------------------------------------------------- |
+| `--command-background` | `var(--popover)`                          | `transparent`                      | Background color of `CommandPanel`.                                   |
+| `--command-inset`      | `var(--radius-xl)` / `--spacing(1)`       | `0px`                              | Outer corner radius and padding of `CommandPanel`.                    |
+| `--command-target`     | Inherited (`any-pointer-coarse: 2.75rem`) | `2.75rem` (`44px`)                 | Minimum height applied to `CommandPanelInput` and `CommandPanelItem`. |
 
 ## Data Attributes
 

@@ -58,10 +58,29 @@ For a searchable list, [FacetedFilterSelectAll](/docs/components/faceted-filter)
 
 ## API Reference
 
+### `Checkbox`
+
+Renders the stock shadcn/ui `Checkbox` with a minus icon (`MinusIcon`) whenever `indeterminate` is `true` and the host checkmark otherwise.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  Checkbox,
+  type CheckboxProps,
+} from "@/components/ui/shadcn-extended/checkbox"
+// #endfold
+export const signature: (props: CheckboxProps) => ReactElement = Checkbox
+```
+
 <auto-type-table
   path="registry/shadcn/ui/controls/checkbox.tsx"
   name="CheckboxProps"
 />
+
+- **Returns:** A `ReactElement` wrapping host `@/components/ui/checkbox` (`aria-checked="mixed"` and `data-indeterminate` when `indeterminate` is `true`, preserving Base UI `data-checked`, `data-unchecked`, and `data-disabled` attributes).
+- **Throws:** None.
+- **Dev warnings:** None.
 
 ## Source
 

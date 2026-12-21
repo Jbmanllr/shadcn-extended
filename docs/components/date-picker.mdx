@@ -77,10 +77,325 @@ Label the field and the popover. Arrow keys move between calendar days. Page Up 
 
 ## API Reference
 
+### `DatePicker`
+
+Root state, validation, popover, and form-submission provider for single calendar date selection (`CalendarDate | null`), serializing committed values as ISO `YYYY-MM-DD`.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  DatePicker,
+  type DatePickerProps,
+} from "@/components/ui/shadcn-extended/date-picker"
+// #endfold
+export const signature: (props: DatePickerProps) => ReactElement = DatePicker
+```
+
 <auto-type-table
   path="registry/shadcn/ui/pickers/datetime/date-picker.tsx"
   name="DatePickerProps"
 />
+
+- **Returns:** A `ReactElement` providing picker state, host `Popover`, hidden form proxy input (`data-slot="picker-form-field"`), and optional `I18nProvider`.
+- **Throws:** None.
+- **Dev warnings:** None.
+
+### `DatePickerTrigger`
+
+Popover trigger wrapping host `PopoverTrigger` and an outline `Button` by default, forwarding `disabled`, `required` (`data-required`), `readOnly` (`data-readonly`), and invalid state (`data-invalid`, `aria-invalid`, `aria-describedby`) from `DatePicker`.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import type { Popover } from "@base-ui/react/popover"
+import { DatePickerTrigger } from "@/components/ui/shadcn-extended/date-picker"
+type DatePickerTriggerProps = Popover.Trigger.Props & {
+  readonly required?: boolean | undefined
+}
+// #endfold
+export const signature: (props: DatePickerTriggerProps) => ReactElement =
+  DatePickerTrigger
+```
+
+- **Returns:** A `ReactElement` wrapping `PopoverTrigger`.
+- **Throws:** `Error("Picker parts must be used within their picker root.")` when rendered outside `<DatePicker>`.
+
+### `DatePickerValue`
+
+Formatted readout of the committed `CalendarDate` (`data-slot="date-picker-value"`). Accepts `placeholder`, a custom `format(date)` callback, static `children`, or a render function `(value: CalendarDate | null) => ReactNode`.
+
+```ts
+// #fold Type check
+import type { ComponentProps, ReactElement, ReactNode } from "react"
+import type { CalendarDate } from "@internationalized/date"
+import { DatePickerValue } from "@/components/ui/shadcn-extended/date-picker"
+type DatePickerValueProps = Omit<ComponentProps<"span">, "children"> & {
+  readonly placeholder?: ReactNode | undefined
+  readonly format?: ((value: CalendarDate) => ReactNode) | undefined
+  readonly children?:
+    ReactNode | ((value: CalendarDate | null) => ReactNode) | undefined
+}
+// #endfold
+export const signature: (props: DatePickerValueProps) => ReactElement =
+  DatePickerValue
+```
+
+- **Returns:** A `ReactElement` (`<span>` with `data-placeholder=""` when empty).
+- **Throws:** `Error("Picker parts must be used within their picker root.")` when rendered outside `<DatePicker>`.
+
+### `DatePickerContent`
+
+Popover body wrapping host `PopoverContent` (`data-surface="popover"`) with automatic open-state validation alert rendering and React Aria transition cleanup on close.
+
+```ts
+// #fold Type check
+import type { ComponentProps, ReactElement } from "react"
+import type { PopoverContent } from "@/components/ui/popover"
+import { DatePickerContent } from "@/components/ui/shadcn-extended/date-picker"
+// #endfold
+export const signature: (
+  props: ComponentProps<typeof PopoverContent>,
+) => ReactElement = DatePickerContent
+```
+
+- **Returns:** A `ReactElement` wrapping `PopoverContent`.
+- **Throws:** `Error("Picker parts must be used within their picker root.")` when rendered outside `<DatePicker>`.
+
+### `DatePickerPanel`
+
+Always-visible inline container (`role="group"`, `data-slot="date-picker-panel"`) styled through `--picker-frame` and `--picker-background` so it drops its outer border and fill automatically inside overlays (`Drawer`, `Sheet`, `Dialog`, `Popover`).
+
+```ts
+// #fold Type check
+import type { ComponentProps, ReactElement } from "react"
+import { DatePickerPanel } from "@/components/ui/shadcn-extended/date-picker"
+// #endfold
+export const signature: (props: ComponentProps<"div">) => ReactElement =
+  DatePickerPanel
+```
+
+- **Returns:** A `ReactElement` (`<div>` with open-state validation alert and automatic `aria-labelledby` / `aria-describedby` wiring to `DatePickerTitle` and `DatePickerDescription`).
+- **Throws:** `Error("Picker parts must be used within their picker root.")` when rendered outside `<DatePicker>`.
+
+### `DatePickerHeader`
+
+Header container rendering `<div data-slot="date-picker-header">` with `--picker-inset` horizontal padding inside `DatePickerPanel`, or host `PopoverHeader` inside `DatePickerContent`.
+
+```ts
+// #fold Type check
+import type { ComponentProps, ReactElement } from "react"
+import { DatePickerHeader } from "@/components/ui/shadcn-extended/date-picker"
+// #endfold
+export const signature: (props: ComponentProps<"div">) => ReactElement =
+  DatePickerHeader
+```
+
+- **Returns:** A `ReactElement`.
+- **Throws:** Throws from host `PopoverHeader` if rendered outside both `DatePickerPanel` and an enclosing `Popover` / `DatePicker`.
+
+### `DatePickerTitle`
+
+Accessible title slot rendering `<h2>` (`data-slot="date-picker-title"`) inside `DatePickerPanel` and host `PopoverTitle` inside `DatePickerContent`, supporting Base UI `render` and registering its ID for `aria-labelledby`.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import type { Popover } from "@base-ui/react/popover"
+import { DatePickerTitle } from "@/components/ui/shadcn-extended/date-picker"
+// #endfold
+export const signature: (props: Popover.Title.Props) => ReactElement =
+  DatePickerTitle
+```
+
+- **Returns:** A `ReactElement`.
+- **Throws:** Throws from host `PopoverTitle` if rendered outside both `DatePickerPanel` and an enclosing `Popover` / `DatePicker`.
+
+### `DatePickerDescription`
+
+Accessible description slot rendering `<p>` (`data-slot="date-picker-description"`) inside `DatePickerPanel` and host `PopoverDescription` inside `DatePickerContent`, registering its ID for `aria-describedby`.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import type { Popover } from "@base-ui/react/popover"
+import { DatePickerDescription } from "@/components/ui/shadcn-extended/date-picker"
+// #endfold
+export const signature: (props: Popover.Description.Props) => ReactElement =
+  DatePickerDescription
+```
+
+- **Returns:** A `ReactElement`.
+- **Throws:** Throws from host `PopoverDescription` if rendered outside both `DatePickerPanel` and an enclosing `Popover` / `DatePicker`.
+
+### `DatePickerField`
+
+Segmented date editor synced with the owning `DatePicker` draft and date constraints (`minValue`, `maxValue`, `isDateUnavailable`). Accepts `aria-label`, `className`, and `autoFocus`.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import { DatePickerField } from "@/components/ui/shadcn-extended/date-picker"
+type DatePickerFieldProps = {
+  "aria-label"?: string
+  className?: string
+  autoFocus?: boolean
+}
+// #endfold
+export const signature: (props: DatePickerFieldProps) => ReactElement =
+  DatePickerField
+```
+
+- **Returns:** A `ReactElement` (`data-slot="date-field"`).
+- **Throws:** `Error("Picker parts must be used within their picker root.")` when rendered outside `<DatePicker>`.
+
+### `DatePickerCalendar`
+
+Interactive month grid backed by React Aria `Calendar` (`data-slot="calendar"`), synced with the owning `DatePicker` draft and constraints. Accepts `aria-label`, `className`, `autoFocus`, and `defaultFocusedValue?: CalendarDate`.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import type { CalendarDate } from "@internationalized/date"
+import { DatePickerCalendar } from "@/components/ui/shadcn-extended/date-picker"
+type DatePickerCalendarProps = {
+  "aria-label"?: string
+  className?: string
+  autoFocus?: boolean
+  defaultFocusedValue?: CalendarDate
+}
+// #endfold
+export const signature: (props: DatePickerCalendarProps) => ReactElement =
+  DatePickerCalendar
+```
+
+- **Returns:** A `ReactElement`.
+- **Throws:** `Error("Picker parts must be used within their picker root.")` when rendered outside `<DatePicker>`.
+
+### `DatePickerFooter`
+
+Footer action bar (`data-slot="selection-commit-footer"`, `data-picker-zone="footer"`, `data-mode`) using `--picker-inset` horizontal padding. Defaults `visibility` to `"staged"` (hidden in `"immediate"` mode; pass `visibility="always"` to keep visible) and defaults omitted `children` to `DatePickerClear` + `DatePickerApply`.
+
+```ts
+// #fold Type check
+import type { ComponentProps, ReactElement } from "react"
+import { DatePickerFooter } from "@/components/ui/shadcn-extended/date-picker"
+type DatePickerFooterProps = ComponentProps<"div"> & {
+  readonly visibility?: "staged" | "always" | undefined
+}
+// #endfold
+export const signature: (props: DatePickerFooterProps) => ReactElement | null =
+  DatePickerFooter
+```
+
+- **Returns:** A `ReactElement`, or `null` when `visibility="staged"` and `commitMode="immediate"`.
+- **Throws:** `Error("Picker parts must be used within their picker root.")` when rendered outside `<DatePicker>`.
+
+### `DatePickerApply`
+
+Staged-mode confirmation button (`data-slot="selection-commit-apply"`, default label `"Apply"`). Commits the draft and closes the popover; automatically disabled when locked, incomplete, or when no valid pending change exists.
+
+```ts
+// #fold Type check
+import type { ComponentProps, ReactElement } from "react"
+import type { Button } from "@/components/ui/button"
+import { DatePickerApply } from "@/components/ui/shadcn-extended/date-picker"
+type ActionButtonProps = Omit<ComponentProps<typeof Button>, "className"> & {
+  readonly className?: string | undefined
+}
+// #endfold
+export const signature: (props: ActionButtonProps) => ReactElement | null =
+  DatePickerApply
+```
+
+- **Returns:** A `ReactElement` in `commitMode="staged"`, or `null` in `commitMode="immediate"`.
+- **Throws:** `Error("Picker parts must be used within their picker root.")` when rendered outside `<DatePicker>`.
+
+### `DatePickerCancel`
+
+Staged-mode discard button (`data-slot="selection-commit-cancel"`, default label `"Cancel"`). Reverts draft edits to the committed value and closes the popover.
+
+```ts
+// #fold Type check
+import type { ComponentProps, ReactElement } from "react"
+import type { Button } from "@/components/ui/button"
+import { DatePickerCancel } from "@/components/ui/shadcn-extended/date-picker"
+type ActionButtonProps = Omit<ComponentProps<typeof Button>, "className"> & {
+  readonly className?: string | undefined
+}
+// #endfold
+export const signature: (props: ActionButtonProps) => ReactElement | null =
+  DatePickerCancel
+```
+
+- **Returns:** A `ReactElement` in `commitMode="staged"`, or `null` in `commitMode="immediate"`.
+- **Throws:** `Error("Picker parts must be used within their picker root.")` when rendered outside `<DatePicker>`.
+
+### `DatePickerClear`
+
+Clears the current date (`data-slot="selection-commit-clear"`, default label `"Clear"`). Available in both immediate and staged modes; automatically disables when locked or already empty.
+
+```ts
+// #fold Type check
+import type { ComponentProps, ReactElement } from "react"
+import type { Button } from "@/components/ui/button"
+import { DatePickerClear } from "@/components/ui/shadcn-extended/date-picker"
+type ActionButtonProps = Omit<ComponentProps<typeof Button>, "className"> & {
+  readonly className?: string | undefined
+}
+// #endfold
+export const signature: (props: ActionButtonProps) => ReactElement =
+  DatePickerClear
+```
+
+- **Returns:** A `ReactElement`.
+- **Throws:** `Error("Picker parts must be used within their picker root.")` when rendered outside `<DatePicker>`.
+
+### `DatePickerReset`
+
+Restores the picker to its reset baseline (`resetValue ?? defaultValue ?? null`, `data-slot="selection-commit-reset"`, default label `"Reset"`). Available in both immediate and staged modes; disables when locked or already equal to the baseline.
+
+```ts
+// #fold Type check
+import type { ComponentProps, ReactElement } from "react"
+import type { Button } from "@/components/ui/button"
+import { DatePickerReset } from "@/components/ui/shadcn-extended/date-picker"
+type ActionButtonProps = Omit<ComponentProps<typeof Button>, "className"> & {
+  readonly className?: string | undefined
+}
+// #endfold
+export const signature: (props: ActionButtonProps) => ReactElement =
+  DatePickerReset
+```
+
+- **Returns:** A `ReactElement`.
+- **Throws:** `Error("Picker parts must be used within their picker root.")` when rendered outside `<DatePicker>`.
+
+### `DatePickerClose`
+
+Overlay close control wrapping `Popover.Close` (`data-slot="popover-close"`). Returns `null` inside `DatePickerPanel`.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import type { Popover } from "@base-ui/react/popover"
+import { DatePickerClose } from "@/components/ui/shadcn-extended/date-picker"
+// #endfold
+export const signature: (props: Popover.Close.Props) => ReactElement | null =
+  DatePickerClose
+```
+
+- **Returns:** A `ReactElement` inside `DatePickerContent`, or `null` inside `DatePickerPanel`.
+- **Throws:** Throws from `Popover.Close` if rendered outside both `DatePickerPanel` and an enclosing `Popover` / `DatePicker`.
+
+## CSS Custom Properties
+
+| Token                 | Default                                | Behavior inside overlays                                                                                                                        | Purpose                                                                                                                                   |
+| --------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `--picker-background` | `var(--popover)`                       | `transparent` inside `[data-slot=drawer-content]`, `[data-slot=sheet-content]`, `[data-slot=dialog-content]`, and `[data-slot=popover-content]` | Surface background of `DatePickerPanel`.                                                                                                  |
+| `--picker-frame`      | `1px` border / `var(--radius-lg)`      | `0px` inside `[data-slot=drawer-content]`, `[data-slot=sheet-content]`, `[data-slot=dialog-content]`, and `[data-slot=popover-content]`         | Outer border width and corner radius of `DatePickerPanel`.                                                                                |
+| `--picker-inset`      | `--spacing(3)`                         | `0px` inside `[data-slot=drawer-content]` and `[data-slot=sheet-content]`                                                                       | Horizontal padding on `DatePickerHeader` and `DatePickerFooter`.                                                                          |
+| `--picker-target`     | Inherited (`any-pointer-coarse: 44px`) | `2.75rem` (`44px`) inside `[data-slot=drawer-content]` and `[data-slot=sheet-content]`                                                          | Minimum target size for `DatePickerApply`, `DatePickerCancel`, `DatePickerClear`, `DatePickerReset`, and `DatePickerCalendar` nav arrows. |
 
 ## Source
 

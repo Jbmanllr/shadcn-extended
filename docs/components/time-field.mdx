@@ -63,10 +63,29 @@ A local time has no date or time zone. `02:30` is a valid clock reading. To dete
 
 ## API Reference
 
+### `TimeField`
+
+Segmented local time input backed by React Aria `TimeField` (`data-slot="time-field"`) inside a host `InputGroup`, supporting overnight `minValue` / `maxValue` windows and integer `minuteStep` validation.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  TimeField,
+  type TimeFieldProps,
+} from "@/components/ui/shadcn-extended/time-field"
+// #endfold
+export const signature: (props: TimeFieldProps) => ReactElement = TimeField
+```
+
 <auto-type-table
   path="registry/shadcn/ui/pickers/time/time-field.tsx"
   name="TimeFieldProps"
 />
+
+- **Returns:** A `ReactElement` rendering React Aria's `TimeField<Time>` and `FieldError`, wrapped in `I18nProvider` when `locale` is set.
+- **Throws:** None.
+- **Dev warnings:** None.
 
 ## Source
 

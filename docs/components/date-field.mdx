@@ -61,10 +61,70 @@ For calendar browsing, mount `DatePickerField` inside [Date Picker](/docs/compon
 
 ## API Reference
 
+### `DateField`
+
+Segmented date input backed by React Aria `DateField` (`data-slot="date-field"`) inside a host `InputGroup`, with inline `FieldError` rendering and partial-segment completion validation.
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  DateField,
+  type DateFieldProps,
+} from "@/components/ui/shadcn-extended/date-field"
+// #endfold
+export const signature: (props: DateFieldProps) => ReactElement = DateField
+```
+
 <auto-type-table
   path="registry/shadcn/ui/pickers/datetime/date-field.tsx"
   name="DateFieldProps"
 />
+
+- **Returns:** A `ReactElement` rendering React Aria's `DateField<CalendarDate>` and `FieldError`, wrapped in `I18nProvider` when `locale` is set.
+- **Throws:** None.
+- **Dev warnings:** None.
+
+### `isDateAllowed`
+
+Pure validation helper that checks whether a `CalendarDate` satisfies inclusive `minValue` / `maxValue` bounds and is not rejected by `isDateUnavailable`.
+
+```ts
+// #fold Type check
+import type { CalendarDate } from "@internationalized/date"
+import {
+  isDateAllowed,
+  type DateRules,
+} from "@/components/ui/shadcn-extended/date-field"
+// #endfold
+export const signature: (date: CalendarDate, rules: DateRules) => boolean =
+  isDateAllowed
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/datetime/date-field.tsx"
+  name="DateRules"
+/>
+
+- **Returns:** `true` when `date` is on or after `rules.minValue`, on or before `rules.maxValue`, and `rules.isDateUnavailable?.(date)` is falsy; otherwise `false`.
+- **Throws:** None.
+
+### `adaptCalendarDateUnavailable`
+
+Adapts a `CalendarDate` unavailability predicate into React Aria's broader `DateValue` predicate by normalizing incoming values with `toCalendarDate`.
+
+```ts
+// #fold Type check
+import type { CalendarDate, DateValue } from "@internationalized/date"
+import { adaptCalendarDateUnavailable } from "@/components/ui/shadcn-extended/date-field"
+// #endfold
+export const signature: (
+  isDateUnavailable: ((date: CalendarDate) => boolean) | undefined,
+) => ((date: DateValue) => boolean) | undefined = adaptCalendarDateUnavailable
+```
+
+- **Returns:** A `(date: DateValue) => boolean` callback delegating to `isDateUnavailable(toCalendarDate(date))`, or `undefined` when `isDateUnavailable` is `undefined`.
+- **Throws:** None.
 
 ## Source
 
