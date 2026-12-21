@@ -9,17 +9,24 @@ import {
 } from "../../../../apps/docs/scripts/lib/expected-routes.mjs"
 import { ROOT_DIR } from "../../../../scripts/lib/registry-scan.mjs"
 
-interface AstPositionPoint {
+export interface AstPositionPoint {
   readonly line?: number | undefined
 }
 
-interface AstNode {
+export interface AstNodeData {
+  readonly hProperties?: Readonly<Record<string, unknown>> | undefined
+}
+
+export interface AstNode {
   readonly type: string
+  readonly depth?: number | undefined
+  readonly value?: unknown
   readonly url?: unknown
   readonly identifier?: unknown
   readonly name?: unknown
   readonly attributes?: readonly unknown[] | undefined
   readonly children?: readonly unknown[] | undefined
+  readonly data?: AstNodeData | undefined
   readonly position?:
     { readonly start?: AstPositionPoint | undefined } | undefined
 }
@@ -44,7 +51,7 @@ function isObjectRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null
 }
 
-function isAstNode(value: unknown): value is AstNode {
+export function isAstNode(value: unknown): value is AstNode {
   return isObjectRecord(value) && typeof value.type === "string"
 }
 
@@ -117,7 +124,10 @@ export interface ExtractedMdxDocumentLinks {
   readonly links: readonly ExtractedMdxLink[]
 }
 
-function readJsxStringAttr(node: AstNode, attrName: string): string | null {
+export function readJsxStringAttr(
+  node: AstNode,
+  attrName: string,
+): string | null {
   if (!Array.isArray(node.attributes)) {
     return null
   }
@@ -150,9 +160,15 @@ function parseBodyTree(body: string): {
   }
 }
 
-export function extractMdxHeadingsAndLinks(
+export interface ParsedMdxDocument {
+  readonly tree: AstNode
+  readonly lineOffset: number
+  readonly headingSlugs: ReadonlySet<string>
+}
+
+export function parseMdxDocumentWithHeadings(
   content: string,
-): ExtractedMdxDocumentLinks {
+): ParsedMdxDocument {
   const fmMatch = FRONTMATTER_RE.exec(content)
   const lineOffset = fmMatch ? fmMatch[0].split(/\r?\n/).length - 1 : 0
   const body = fmMatch ? content.slice(fmMatch[0].length) : content
@@ -170,6 +186,15 @@ export function extractMdxHeadingsAndLinks(
       }
     }
   }
+
+  return { tree, lineOffset, headingSlugs }
+}
+
+export function extractMdxHeadingsAndLinks(
+  content: string,
+): ExtractedMdxDocumentLinks {
+  const { tree, lineOffset, headingSlugs } =
+    parseMdxDocumentWithHeadings(content)
 
   const definitions = new Map<string, string>()
   const collectDefinitions = (node: AstNode) => {
