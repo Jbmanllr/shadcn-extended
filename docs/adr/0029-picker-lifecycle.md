@@ -12,6 +12,6 @@ Selection Commit (retired into [temporal-picker](../../registry/shadcn/ui/picker
 
 ## Cancelable notifications
 
-A synthesized change needs live cancellation and propagation flags for exactly one notification. [React utilities](../../registry/core/lib/runtime/react-utils.ts) create those controls for Adaptive Selection, outside dismissal, Menu List, Action Bar, Command Panel and the picker shell. Each supplies its event, reason and any trigger or unmount hook. Forward existing event details unchanged. The separate test stand-in models details supplied by a host.
+A synthesized change needs live cancellation and propagation flags for exactly one notification. [React utilities](../../registry/core/lib/runtime/react-utils.ts) create those controls for Adaptive Selection, outside dismissal, Menu List, Action Bar, Command Panel, Temporal Picker, Drilldown, Overlay Session, Bar Disclosure, and Overflow List. Each supplies its event, reason and any trigger or unmount hook. Forward existing event details unchanged. The separate test stand-in models details supplied by a host.
 
-Every migrated item already installs React utilities. The former `overlay-surface-contract` library has been retired, and [useAdaptiveOverlay](../../registry/core/hooks/use-adaptive-overlay.ts) uses `createCancelableChangeDetails` from React utilities directly.
+Every migrated item already installs React utilities. The former `overlay-surface-contract` library has been retired, and [overlay-session.ts](../../registry/core/lib/overlay/overlay-session.ts) (used by [useAdaptiveOverlay](../../registry/core/hooks/use-adaptive-overlay.ts)) uses `createCancelableChangeDetails` from React utilities directly.

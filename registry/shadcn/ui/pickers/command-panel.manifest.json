@@ -2,7 +2,7 @@
   "name": "command-panel",
   "type": "registry:ui",
   "title": "Command Panel",
-  "description": "Standalone embedded command panel (Base UI Autocomplete, zero cmdk/Radix) built directly on @base-ui/react/autocomplete per ADR-0007 (zero overlay/dialog/responsive-engine deps, zero selection-commit, zero host Command collision) with accent- and punctuation-insensitive filtering, virtualized items support, and Autocomplete.Status empty/loading regions.",
+  "description": "Standalone embedded command panel (Base UI Autocomplete, zero cmdk/Radix) built directly on @base-ui/react/autocomplete per ADR-0007 (zero overlay/dialog/responsive-engine deps, fixed immediate selection (zero temporal-picker/staging dependency), zero host Command collision) with accent- and punctuation-insensitive filtering, virtualized items support, and Autocomplete.Status empty/loading regions.",
   "dependencies": ["@base-ui/react", "cn", "lucide-react"],
   "registryDependencies": [
     "input-group",
@@ -25,7 +25,7 @@
     }
   ],
   "categories": ["command", "picker"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Explicit ADR-0007 exception to host wrapping: builds directly on `@base-ui/react/autocomplete` with zero `cmdk`, zero `@radix-ui/*`, zero overlay or responsive-engine dependencies, zero `selection-commit` dependency, and zero host `command.tsx` collision. Compose inside stock `Dialog`, `Drawer`, or `Sheet` with `<Adaptive>`, `useCommandShortcut`, and `<Drilldown>` when you need a responsive modal command palette with global shortcuts or nested sub-pages.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Explicit ADR-0007 exception to host wrapping: builds directly on `@base-ui/react/autocomplete` with zero `cmdk`, zero `@radix-ui/*`, zero overlay or responsive-engine dependencies, fixed immediate selection (zero temporal-picker/staging dependency), and zero host `command.tsx` collision. Compose inside stock `Dialog`, `Drawer`, or `Sheet` with `<Adaptive>`, `useCommandShortcut`, and `<Drilldown>` when you need a responsive modal command palette with global shortcuts or nested sub-pages.",
   "meta": {
     "base": "base",
     "tier": 2

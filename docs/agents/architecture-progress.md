@@ -83,7 +83,7 @@ At `7fe219f9` the scan found 615 modules and 2,312 local edges after generation.
 
 - A recipe must work when copied. Do not trade repeated example markup for an import the reader cannot install.
 - Small environment predicates and listener loops can be local to separately installed items. A shared module would add dependencies without owning the stores’ different lifetimes.
-- Facet query retries replace a result set. Pagination retries extend one. Bookmarks retain a snapshot on a failed read while package manager preferences reread storage. A uniform retry or storage abstraction would erase these policies.
+- Facet query retries replace a result set. Pagination retries extend one. Bookmarks retain a snapshot on a failed read while package manager preferences reread storage. A uniform retry or storage abstraction would erase these policies. _(Superseded in `9a0324de`: both stores now share `createPersistentStore` in `apps/docs/src/lib/preferences.ts`, retaining local snapshots on failed reads/writes.)_
 - The static site publishes files without a database, account service or application authorization layer. CI owns credentials. Runtime diagnostics, build failures and preview messages have separate audiences.
 
 ## Final inventory

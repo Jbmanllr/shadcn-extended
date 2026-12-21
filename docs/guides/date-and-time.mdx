@@ -19,7 +19,7 @@ All seven controls use [React Aria](https://react-aria.adobe.com/DateField) for 
 
 ## Keep the stock calendar or add segments
 
-The [shadcn date picker](https://ui.shadcn.com/docs/components/date-picker) combines a trigger, a Popover and the stock Calendar. Use that recipe when your app already works with JavaScript dates and you only need a calendar. You can install it alongside these components. Its Calendar lives at `@/components/ui/calendar`, while the extended picker lives at `@/components/ui/shadcn-extended/date-picker`.
+The [shadcn date picker](https://ui.shadcn.com/docs/components/base/date-picker) combines a trigger, a Popover and the stock Calendar. Use that recipe when your app already works with JavaScript dates and you only need a calendar. You can install it alongside these components. Its Calendar lives at `@/components/ui/calendar`, while the extended picker lives at `@/components/ui/shadcn-extended/date-picker`.
 
 For keyboard entry, focus the hour in **09:30** and press Arrow Up. The hour advances to **10** and the minutes stay at **30**. Move to the minute segment to edit it independently. The locale determines the order and separators. React Aria constrains segments and can adjust an out-of-range day when the month changes. Validate imported text separately, before creating field values.
 

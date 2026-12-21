@@ -144,16 +144,16 @@ Inline start sits on the left in LTR and on the right in RTL. Rails paint in CSS
 
 Customize Frame Rails on any ancestor or locally on a `Container`:
 
-| CSS custom property              | Default                     | Purpose                                                              |
-| -------------------------------- | --------------------------- | -------------------------------------------------------------------- |
-| `--layout-max-width`             | `--container-7xl` (`80rem`) | Shared maximum inline size inherited across containers               |
-| `--rail-color`                   | `var(--border)`             | Stroke color (follows host light/dark `--border` automatically)      |
-| `--rail-width`                   | `1px`                       | Stroke thickness (`0px`, `1px`, `4px`, etc.) without shifting layout |
-| `--rail-style`                   | `solid`                     | `solid`, `dotted`, or `dashed`                                       |
-| `--rail-opacity`                 | `1`                         | Stroke opacity only (leaves content and corner marks untouched)      |
-| `--rail-visibility`              | `visible`                   | Shared visibility for eligible rails (`visible` or `hidden`)         |
-| `--rail-inline-start-visibility` | shared token                | Logical start-rail visibility override for eligible start rails      |
-| `--rail-inline-end-visibility`   | shared token                | Logical end-rail visibility override for eligible end rails          |
+| CSS custom property              | Default                          | Purpose                                                              |
+| -------------------------------- | -------------------------------- | -------------------------------------------------------------------- |
+| `--layout-max-width`             | `--container-7xl` (`80rem`)      | Shared maximum inline size inherited across containers               |
+| `--rail-color`                   | `var(--border)`                  | Stroke color (follows host light/dark `--border` automatically)      |
+| `--rail-width`                   | `1px`                            | Stroke thickness (`0px`, `1px`, `4px`, etc.) without shifting layout |
+| `--rail-style`                   | `solid`                          | `solid`, `dotted`, or `dashed`                                       |
+| `--rail-opacity`                 | `1`                              | Stroke opacity only (leaves content and corner marks untouched)      |
+| `--rail-visibility`              | `inherit` (`visible` by default) | Shared visibility for eligible rails (`visible` or `hidden`)         |
+| `--rail-inline-start-visibility` | shared token                     | Logical start-rail visibility override for eligible start rails      |
+| `--rail-inline-end-visibility`   | shared token                     | Logical end-rail visibility override for eligible end rails          |
 
 CSS can hide and restore an eligible side at a responsive threshold, but cannot reveal a side excluded by `rails`.
 

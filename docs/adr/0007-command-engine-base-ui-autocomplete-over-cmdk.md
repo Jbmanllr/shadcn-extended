@@ -3,9 +3,9 @@
 - **Status:** Accepted. [ADR-0019](0019-composable-adaptive-unification-and-wrapper-retirement.md) retired the command dialog and its page API.
 - **Date:** 2026-12-01
 - **Source:** [Issue #17](https://github.com/Jbmanllr/shadcn-extended/issues/17), [Issue #9](https://github.com/Jbmanllr/shadcn-extended/issues/9)
-- **Related:** [ADR-0001](0001-responsive-resolution-engine-and-api.md), [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0004](0004-registry-architecture-and-verification.md), [ADR-0005](0005-tier2-selection-commit-and-picker-keyboard-hygiene.md), [ADR-0015](0015-standalone-time-package-and-stock-first-registry.md), [ADR-0017](0017-modular-architecture-and-rebrand.md), [ADR-0018](0018-adaptive-three-brick-architecture-and-surface-split-foundations.md), [ADR-0019](0019-composable-adaptive-unification-and-wrapper-retirement.md)
+- **Related:** [ADR-0001](0001-responsive-resolution-engine-and-api.md), [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0004](0004-registry-architecture-and-verification.md), [ADR-0005](0005-tier2-selection-commit-and-picker-keyboard-hygiene.md), [ADR-0015](0015-standalone-time-package-and-stock-first-registry.md), [ADR-0017](0017-modular-architecture-and-rebrand.md), [ADR-0018](0018-adaptive-three-brick-architecture-and-surface-split-foundations.md), [ADR-0019](0019-composable-adaptive-unification-and-wrapper-retirement.md), [ADR-0031](0031-shadcn-extended-ui-namespace.md)
 
-[`CommandPanel`](../components/command-panel.mdx) uses `@base-ui/react/autocomplete` directly. Compose the panel inside a stock overlay and use `Adaptive` when its Surface changes by Breakpoint.
+[`CommandPanel`](../components/command-panel.mdx) installs under `@ui/shadcn-extended/command-panel*.tsx` ([ADR-0031](0031-shadcn-extended-ui-namespace.md)) and uses `@base-ui/react/autocomplete` directly with accent- and punctuation-insensitive filtering and `Autocomplete.Status`. Compose the panel inside a stock overlay and use `Adaptive` when its Surface changes by Breakpoint. [`FacetedFilter`](../components/faceted-filter.mdx) remains the standalone Combobox counterpart ([ADR-0019](0019-composable-adaptive-unification-and-wrapper-retirement.md) retired `AdaptiveCommandDialog` and `AdaptiveFacetedFilter`).
 
 ## Context
 

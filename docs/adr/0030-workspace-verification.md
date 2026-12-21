@@ -30,7 +30,9 @@ The root registry harness still supports cleanup at the end of a callback, inclu
 
 ## Browser fixtures
 
-Four picker suites share current-month day lookup. A caller with multiple mounted calendars supplies its own panel. Tests that distinguish the same date across grids still use the full accessible name. Both large-list suites use [the same numbered option generator](../../tests/components/pickers/facets/faceted-filter-test-helpers.ts) for flat data. Grouped and typeahead cases have their own labels and structure.
+Both large-list suites use [the same numbered option generator](../../tests/components/pickers/facets/faceted-filter-test-helpers.ts) for flat data. Grouped and typeahead cases have their own labels and structure.
+
+The shared [`WEBKIT_TEST_INCLUDES`](../../scripts/lib/webkit-test-includes.mjs) browser test list drives both [workflow checks](../../tests/unit/registry/tooling/ci-workflows.test.ts) and the [registry graph guard](../../tests/unit/registry/tooling/registry-graph.test.ts), which enforces that `.github/workflows/ci.yml` `webkit_parity` CI triggers cover the full transitive dependency graph of `WEBKIT_TEST_INCLUDES` (`9f815fe2`).
 
 ## YAML syntax · 2026-12-15
 

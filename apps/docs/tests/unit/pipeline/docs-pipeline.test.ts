@@ -599,6 +599,40 @@ describe("Multi-source pageTree programmatic ordering", () => {
       "/docs/guides/cli-and-mcp",
     ])
   })
+
+  it("places choosing-a-surface first inside the Guides folder ahead of installation", () => {
+    const rawTree: PageTree.Root = {
+      name: "Docs",
+      children: [
+        { type: "page", name: "CLI & MCP", url: "/docs/guides/cli-and-mcp" },
+        {
+          type: "page",
+          name: "Installation",
+          url: "/docs/guides/installation",
+        },
+        {
+          type: "page",
+          name: "Choosing a surface",
+          url: "/docs/guides/choosing-a-surface",
+        },
+      ],
+    }
+
+    const ordered = buildOrderedDocsPageTree(rawTree, CATALOG_COMPONENTS)
+    const guidesFolder = ordered.children.find(
+      (node): node is PageTree.Folder =>
+        node.type === "folder" && node.name === "Guides",
+    )
+    expect(
+      guidesFolder?.children.map((node) =>
+        node.type === "page" ? node.url : "",
+      ),
+    ).toEqual([
+      "/docs/guides/choosing-a-surface",
+      "/docs/guides/installation",
+      "/docs/guides/cli-and-mcp",
+    ])
+  })
 })
 
 describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs", () => {

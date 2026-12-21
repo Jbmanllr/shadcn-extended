@@ -330,7 +330,7 @@
       "name": "use-adaptive-overlay",
       "type": "registry:hook",
       "title": "useAdaptiveOverlay Hook",
-      "description": "Hardened two-phase S1 Surface Swap controller hook with composable getRootProps/getTriggerProps/getContentProps, generation-guarded onOpenChangeComplete deduplication/synthesis, departing focus-manager suppression, synchronous details.isCanceled vetoes, swap-stable actionsRef proxy, and zero-prop 0 B opt-in createAdaptiveOverlayHandle consumption.",
+      "description": "Hardened two-phase Surface Swap controller hook with composable getRootProps/getTriggerProps/getContentProps, generation-guarded onOpenChangeComplete deduplication/synthesis, departing focus-manager suppression, synchronous details.isCanceled vetoes, swap-stable actionsRef proxy, and zero-prop 0 B opt-in createAdaptiveOverlayHandle consumption.",
       "dependencies": [],
       "registryDependencies": [
         "Jbmanllr/shadcn-extended/react-utils",
@@ -1007,7 +1007,7 @@
       "name": "command-panel",
       "type": "registry:ui",
       "title": "Command Panel",
-      "description": "Standalone embedded command panel (Base UI Autocomplete, zero cmdk/Radix) built directly on @base-ui/react/autocomplete per ADR-0007 (zero overlay/dialog/responsive-engine deps, zero selection-commit, zero host Command collision) with accent- and punctuation-insensitive filtering, virtualized items support, and Autocomplete.Status empty/loading regions.",
+      "description": "Standalone embedded command panel (Base UI Autocomplete, zero cmdk/Radix) built directly on @base-ui/react/autocomplete per ADR-0007 (zero overlay/dialog/responsive-engine deps, fixed immediate selection (zero temporal-picker/staging dependency), zero host Command collision) with accent- and punctuation-insensitive filtering, virtualized items support, and Autocomplete.Status empty/loading regions.",
       "dependencies": [
         "@base-ui/react",
         "cn",
@@ -1037,7 +1037,7 @@
         "command",
         "picker"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Explicit ADR-0007 exception to host wrapping: builds directly on `@base-ui/react/autocomplete` with zero `cmdk`, zero `@radix-ui/*`, zero overlay or responsive-engine dependencies, zero `selection-commit` dependency, and zero host `command.tsx` collision. Compose inside stock `Dialog`, `Drawer`, or `Sheet` with `<Adaptive>`, `useCommandShortcut`, and `<Drilldown>` when you need a responsive modal command palette with global shortcuts or nested sub-pages.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Explicit ADR-0007 exception to host wrapping: builds directly on `@base-ui/react/autocomplete` with zero `cmdk`, zero `@radix-ui/*`, zero overlay or responsive-engine dependencies, fixed immediate selection (zero temporal-picker/staging dependency), and zero host `command.tsx` collision. Compose inside stock `Dialog`, `Drawer`, or `Sheet` with `<Adaptive>`, `useCommandShortcut`, and `<Drilldown>` when you need a responsive modal command palette with global shortcuts or nested sub-pages.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -2495,7 +2495,7 @@
         "overlay",
         "responsive"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `MenuList`, `MenuGroup`, `MenuLabel`, `MenuItem`, `MenuCheckboxItem`, `MenuRadioGroup`, `MenuRadioItem`, `MenuSeparator`, `MenuShortcut`, `MenuSub`, `MenuSubTrigger`, `MenuSubContent`, and `useMenuListContext`. Flat lists retain Drilldown and omit Base UI Drawer and icons. Full lists include the nested Drawer runtime and stock icons. Render the same `<Menu*>` subtree inside stock `DropdownMenuContent`, `ContextMenuContent`, or `MenubarContent` on desktop and inside `<MenuList>` within `Drawer`, `Sheet`, `Dialog`, or inline layouts on touch/mobile surfaces.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `MenuList`, `MenuGroup`, `MenuLabel`, `MenuItem`, `MenuCheckboxItem`, `MenuRadioGroup`, `MenuRadioItem`, `MenuSeparator`, `MenuShortcut`, `MenuSub`, `MenuSubTrigger`, `MenuSubContent`, `useMenuListContext`, and `useMenuListSession`. Flat lists retain Drilldown and omit Base UI Drawer and icons. Full lists include the nested Drawer runtime and stock icons. Render the same `<Menu*>` subtree inside stock `DropdownMenuContent`, `ContextMenuContent`, or `MenubarContent` on desktop and inside `<MenuList>` within `Drawer`, `Sheet`, `Dialog`, or inline layouts on touch/mobile surfaces.",
       "meta": {
         "base": "base",
         "tier": 1
