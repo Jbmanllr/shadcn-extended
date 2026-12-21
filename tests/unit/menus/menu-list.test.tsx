@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {
+  StrictMode,
   act,
   useLayoutEffect,
   useMemo,
@@ -749,5 +750,355 @@ describe("menu-list unit contracts", () => {
         .querySelector('[data-slot="menu-group"]')
         ?.getAttribute("aria-labelledby"),
     ).toBe("heading-v2")
+  })
+
+  it("skips menuList.onClose when MenuCheckboxItem or MenuRadioItem closeOnClick change is canceled via details.cancel()", () => {
+    const onCloseCheckbox = vi.fn()
+    const onCloseRadio = vi.fn()
+    let cancelCheckbox = true
+    let cancelRadio = true
+
+    const root = createTestRoot()
+    root.render(
+      <div>
+        <MenuList onClose={onCloseCheckbox}>
+          <MenuCheckboxItem
+            closeOnClick
+            defaultChecked={false}
+            onCheckedChange={(_next, details) => {
+              if (cancelCheckbox) {
+                details.cancel()
+              }
+            }}
+          >
+            Pin item
+          </MenuCheckboxItem>
+        </MenuList>
+        <MenuList onClose={onCloseRadio}>
+          <MenuRadioGroup
+            defaultValue="a"
+            onValueChange={(_next, details) => {
+              if (cancelRadio) {
+                details.cancel()
+              }
+            }}
+          >
+            <MenuRadioItem closeOnClick value="b">
+              Option B
+            </MenuRadioItem>
+          </MenuRadioGroup>
+        </MenuList>
+      </div>,
+    )
+
+    const checkboxItem = root.container.querySelector<HTMLElement>(
+      '[role="menuitemcheckbox"]',
+    )
+    const radioItem = root.container.querySelector<HTMLElement>(
+      '[role="menuitemradio"]',
+    )
+    expect(checkboxItem).not.toBeNull()
+    expect(radioItem).not.toBeNull()
+
+    // Canceled checkbox and radio clicks must not mutate state or close the menu
+    act(() => {
+      checkboxItem!.click()
+      radioItem!.click()
+    })
+    expect(onCloseCheckbox).not.toHaveBeenCalled()
+    expect(onCloseRadio).not.toHaveBeenCalled()
+    expect(checkboxItem!.getAttribute("aria-checked")).toBe("false")
+    expect(radioItem!.getAttribute("aria-checked")).toBe("false")
+
+    // Uncanceled clicks update state and invoke onClose once
+    cancelCheckbox = false
+    cancelRadio = false
+    act(() => {
+      checkboxItem!.click()
+      radioItem!.click()
+    })
+    expect(onCloseCheckbox).toHaveBeenCalledTimes(1)
+    expect(onCloseRadio).toHaveBeenCalledTimes(1)
+    expect(checkboxItem!.getAttribute("aria-checked")).toBe("true")
+    expect(radioItem!.getAttribute("aria-checked")).toBe("true")
+  })
+
+  it("forwards caller props and ref on MenuSubContent in drilldown and nested-drawer modes while preserving data-slot, aria-label, className, and stripping positioner props", () => {
+    const consoleErrorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {})
+    const drillRef: { current: HTMLDivElement | null } = { current: null }
+    const drawerRef: { current: HTMLDivElement | null } = { current: null }
+    const drillKeyDown = vi.fn()
+    const drawerKeyDown = vi.fn()
+
+    try {
+      const root = createTestRoot()
+      root.render(
+        <div>
+          <MenuList subMode="drilldown">
+            <MenuSub id="share" label="Share">
+              <MenuSubTrigger>Share drilldown</MenuSubTrigger>
+              <MenuSubContent
+                id="custom-drill-id"
+                data-testid="drill-sub-content"
+                className="tracking-wide"
+                style={{ color: "rgb(255, 0, 0)" }}
+                aria-label="Share submenu"
+                align="start"
+                alignOffset={-4}
+                side="right"
+                sideOffset={8}
+                onKeyDown={drillKeyDown}
+                ref={(node) => {
+                  drillRef.current = node
+                }}
+              >
+                <MenuItem>Copy link</MenuItem>
+              </MenuSubContent>
+            </MenuSub>
+          </MenuList>
+
+          <MenuList subMode="nested-drawer">
+            <MenuSub id="share-drawer" label="Share drawer" defaultOpen>
+              <MenuSubTrigger>Share drawer</MenuSubTrigger>
+              <MenuSubContent
+                id="custom-drawer-id"
+                data-testid="drawer-sub-content"
+                className="tracking-tight"
+                style={{ color: "rgb(0, 0, 255)" }}
+                aria-label="Share drawer menu"
+                align="end"
+                alignOffset={2}
+                side="left"
+                sideOffset={6}
+                onKeyDown={drawerKeyDown}
+                ref={(node) => {
+                  drawerRef.current = node
+                }}
+              >
+                <MenuItem>Copy drawer link</MenuItem>
+              </MenuSubContent>
+            </MenuSub>
+          </MenuList>
+        </div>,
+      )
+
+      const trigger = Array.from(
+        root.container.querySelectorAll<HTMLButtonElement>("button"),
+      ).find((button) => button.textContent?.includes("Share drilldown"))
+      expect(trigger).toBeDefined()
+      act(() => {
+        trigger!.click()
+      })
+
+      // Drilldown mode: props and ref land on the active submenu menu surface without clobbering DrilldownView
+      const drillView = root.container.querySelector<HTMLElement>(
+        '[data-slot="drilldown-view"][data-view="share"]',
+      )
+      expect(drillView).not.toBeNull()
+      const drillSurface = root.container.querySelector<HTMLDivElement>(
+        '[data-testid="drill-sub-content"]',
+      )
+      expect(drillSurface).not.toBeNull()
+      expect(drillRef.current).toBe(drillSurface)
+      expect(drillSurface!.id).toBe("custom-drill-id")
+      expect(drillSurface!.getAttribute("data-slot")).toBe("menu-list")
+      expect(drillSurface!.getAttribute("aria-label")).toBe("Share submenu")
+      expect(drillSurface!.className).toContain("tracking-wide")
+      expect(drillSurface!.style.color).toBe("rgb(255, 0, 0)")
+
+      act(() => {
+        drillSurface!.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "a", bubbles: true }),
+        )
+      })
+      expect(drillKeyDown).toHaveBeenCalledTimes(1)
+
+      // Nested-drawer mode: props and ref land on DrawerContent (drawer-popup), aria-label on inner menu
+      const drawerSurface = document.body.querySelector<HTMLDivElement>(
+        '[data-testid="drawer-sub-content"]',
+      )
+      expect(drawerSurface).not.toBeNull()
+      expect(drawerRef.current).toBe(drawerSurface)
+      expect(drawerSurface!.id).toBe("custom-drawer-id")
+      expect(drawerSurface!.getAttribute("data-slot")).toBe("drawer-popup")
+      expect(drawerSurface!.className).toContain("tracking-tight")
+      expect(drawerSurface!.style.color).toBe("rgb(0, 0, 255)")
+      const nestedMenu = drawerSurface!.querySelector<HTMLElement>(
+        '[role="menu"][aria-label="Share drawer menu"]',
+      )
+      expect(nestedMenu).not.toBeNull()
+
+      act(() => {
+        drawerSurface!.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "b", bubbles: true }),
+        )
+      })
+      expect(drawerKeyDown).toHaveBeenCalledTimes(1)
+
+      expect(consoleErrorSpy).not.toHaveBeenCalled()
+    } finally {
+      consoleErrorSpy.mockRestore()
+    }
+  })
+
+  it("supports initial MenuSub defaultOpen in drilldown mode across StrictMode, Back navigation, disabled, siblings, nested submenus, and session swaps", () => {
+    // 1. Standalone + StrictMode: opens once on mount and stays at root after Back
+    const root = createTestRoot()
+    root.render(
+      <StrictMode>
+        <MenuList subMode="drilldown">
+          <MenuItem>Rename</MenuItem>
+          <MenuSub id="share" label="Share" defaultOpen>
+            <MenuSubTrigger>Share</MenuSubTrigger>
+            <MenuSubContent>
+              <MenuItem>Copy link</MenuItem>
+            </MenuSubContent>
+          </MenuSub>
+        </MenuList>
+      </StrictMode>,
+    )
+    expect(root.container.textContent).toContain("Copy link")
+
+    const backButton = root.container.querySelector<HTMLButtonElement>(
+      '[data-slot="drilldown-back"]',
+    )
+    expect(backButton).not.toBeNull()
+    act(() => {
+      backButton!.click()
+    })
+    expect(root.container.textContent).toContain("Rename")
+    expect(root.container.textContent).not.toContain("Copy link")
+
+    // 2. Disabled defaultOpen stays at root; sibling defaultOpen opens first enabled sibling only
+    const siblingRoot = createTestRoot()
+    siblingRoot.render(
+      <StrictMode>
+        <MenuList subMode="drilldown">
+          <MenuSub id="blocked" label="Blocked" defaultOpen disabled>
+            <MenuSubTrigger>Blocked</MenuSubTrigger>
+            <MenuSubContent>
+              <MenuItem>Blocked action</MenuItem>
+            </MenuSubContent>
+          </MenuSub>
+          <MenuSub id="first" label="First" defaultOpen>
+            <MenuSubTrigger>First</MenuSubTrigger>
+            <MenuSubContent>
+              <MenuItem>First action</MenuItem>
+              <MenuSub id="nested" label="Nested" defaultOpen>
+                <MenuSubTrigger>Nested</MenuSubTrigger>
+                <MenuSubContent>
+                  <MenuItem>Nested action</MenuItem>
+                </MenuSubContent>
+              </MenuSub>
+            </MenuSubContent>
+          </MenuSub>
+          <MenuSub id="second" label="Second" defaultOpen>
+            <MenuSubTrigger>Second</MenuSubTrigger>
+            <MenuSubContent>
+              <MenuItem>Second action</MenuItem>
+            </MenuSubContent>
+          </MenuSub>
+        </MenuList>
+      </StrictMode>,
+    )
+    const drilldownEl = siblingRoot.container.querySelector<HTMLElement>(
+      '[data-slot="drilldown"]',
+    )
+    expect(drilldownEl?.getAttribute("data-view")).toBe("nested")
+    expect(siblingRoot.container.textContent).toContain("Nested action")
+    expect(siblingRoot.container.textContent).not.toContain("Second action")
+
+    // 3. useMenuListSession: opens once per session, does not reopen on Surface Swap after user Back, reopens on new session
+    let latestSessionMenu!: ReturnType<typeof useMenuListSession>
+    function SessionDefaultOpenHarness({
+      open,
+      session,
+      mountKey,
+    }: {
+      readonly open: boolean
+      readonly session: {
+        readonly id: number
+        readonly phase: "ended" | "live" | "withdrawing"
+      }
+      readonly mountKey: number
+    }) {
+      const overlay = useMemo(
+        () => ({
+          open,
+          session,
+          close: () => {},
+          root: { onOpenChangeComplete: () => {} },
+          content: { ref: () => {} },
+          hoverCardContent: { ref: () => {} },
+          contentRef: { current: null },
+        }),
+        [open, session],
+      )
+      const menu = useMenuListSession(
+        overlay,
+        <>
+          <MenuItem>Rename</MenuItem>
+          <MenuSub id="share" label="Share" defaultOpen>
+            <MenuSubTrigger>Share</MenuSubTrigger>
+            <MenuSubContent>
+              <MenuItem>Copy link</MenuItem>
+            </MenuSubContent>
+          </MenuSub>
+        </>,
+        "drilldown",
+      )
+      useLayoutEffect(() => {
+        latestSessionMenu = menu
+      })
+      return <MenuList key={mountKey} {...menu.list} />
+    }
+
+    const sessionRoot = createTestRoot()
+    sessionRoot.render(
+      <SessionDefaultOpenHarness
+        open
+        session={{ id: 1, phase: "live" }}
+        mountKey={1}
+      />,
+    )
+    expect(latestSessionMenu.list.drilldown.currentView).toBe("share")
+    expect(sessionRoot.container.textContent).toContain("Copy link")
+
+    // User navigates back to root in session 1
+    act(() => {
+      latestSessionMenu.list.drilldown.pop()
+    })
+    expect(latestSessionMenu.list.drilldown.canGoBack).toBe(false)
+
+    // Simulated Surface Swap remounts MenuList within same session 1 -> must NOT reopen "share"
+    sessionRoot.render(
+      <SessionDefaultOpenHarness
+        open
+        session={{ id: 1, phase: "live" }}
+        mountKey={2}
+      />,
+    )
+    expect(latestSessionMenu.list.drilldown.canGoBack).toBe(false)
+    expect(sessionRoot.container.textContent).not.toContain("Copy link")
+
+    // Closing session 1 and opening fresh session 2 -> opens defaultOpen "share" again
+    sessionRoot.render(
+      <SessionDefaultOpenHarness
+        open={false}
+        session={{ id: 1, phase: "ended" }}
+        mountKey={2}
+      />,
+    )
+    sessionRoot.render(
+      <SessionDefaultOpenHarness
+        open
+        session={{ id: 2, phase: "live" }}
+        mountKey={3}
+      />,
+    )
+    expect(latestSessionMenu.list.drilldown.currentView).toBe("share")
+    expect(sessionRoot.container.textContent).toContain("Copy link")
   })
 })

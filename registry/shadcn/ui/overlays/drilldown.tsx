@@ -367,7 +367,7 @@ function DrilldownRoot<TView extends string = string>({
   const lastNavModalityRef = useRef<"pointer" | "keyboard">("keyboard")
   const pointerNavTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const hadFocusWithinRef = useRef(false)
-  const pointerFocusedElRef = useRef<HTMLElement | null>(null)
+  const pointerFocusCleanupRef = useRef<(() => void) | null>(null)
   const measuredHeightRef = useRef<number>(0)
   const isHeightAnimatingRef = useRef<boolean>(false)
   const heightAnimRef = useRef<Animation | null>(null)
@@ -380,10 +380,10 @@ function DrilldownRoot<TView extends string = string>({
   })
 
   const clearPointerFocusMarker = useCallback(() => {
-    const prev = pointerFocusedElRef.current
-    if (prev !== null) {
-      prev.removeAttribute(DRILLDOWN_POINTER_FOCUS_ATTR)
-      pointerFocusedElRef.current = null
+    const cleanup = pointerFocusCleanupRef.current
+    if (cleanup !== null) {
+      pointerFocusCleanupRef.current = null
+      cleanup()
     }
   }, [])
 
@@ -414,17 +414,18 @@ function DrilldownRoot<TView extends string = string>({
       lastNavModalityRef.current = "keyboard"
       if (viaPointer) {
         target.setAttribute(DRILLDOWN_POINTER_FOCUS_ATTR, "")
-        pointerFocusedElRef.current = target
-        target.addEventListener(
-          "blur",
-          () => {
-            target.removeAttribute(DRILLDOWN_POINTER_FOCUS_ATTR)
-            if (pointerFocusedElRef.current === target) {
-              pointerFocusedElRef.current = null
-            }
-          },
-          { once: true },
-        )
+        const handleBlur = () => {
+          cleanup()
+        }
+        const cleanup = () => {
+          target.removeAttribute(DRILLDOWN_POINTER_FOCUS_ATTR)
+          target.removeEventListener("blur", handleBlur)
+          if (pointerFocusCleanupRef.current === cleanup) {
+            pointerFocusCleanupRef.current = null
+          }
+        }
+        pointerFocusCleanupRef.current = cleanup
+        target.addEventListener("blur", handleBlur, { once: true })
       }
       focusElementSafely(target)
     },
@@ -484,10 +485,11 @@ function DrilldownRoot<TView extends string = string>({
     return () => {
       observer?.disconnect()
       cancelPointerNavTimer()
+      clearPointerFocusMarker()
       heightAnimRef.current?.cancel()
       viewAnimRef.current?.cancel()
     }
-  }, [cancelPointerNavTimer])
+  }, [cancelPointerNavTimer, clearPointerFocusMarker])
 
   useIsomorphicLayoutEffect(() => {
     const prevStack = prevStackRef.current
@@ -535,8 +537,13 @@ function DrilldownRoot<TView extends string = string>({
       return
     }
 
+    const rootEl = rootRef.current
+    if (rootEl === null || !isLiveVisibleContainer(rootEl)) {
+      return
+    }
+
     animateDrilldownTransition(
-      rootRef.current,
+      rootEl,
       viewElementRef.current,
       activeDirection,
       motionRefs,
@@ -561,9 +568,9 @@ function DrilldownRoot<TView extends string = string>({
     }
 
     const poppedView = activeLastPoppedView ?? prevStack[activeStack.length]
-    if (poppedView !== undefined && rootRef.current !== null) {
+    if (poppedView !== undefined) {
       const escaped = escapeAttributeValue(poppedView)
-      const fallbackTrigger = rootRef.current.querySelector<HTMLElement>(
+      const fallbackTrigger = rootEl.querySelector<HTMLElement>(
         `[data-drilldown-trigger-to="${escaped}"]`,
       )
       if (fallbackTrigger !== null && fallbackTrigger.isConnected) {

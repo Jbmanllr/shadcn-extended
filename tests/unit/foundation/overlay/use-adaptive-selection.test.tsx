@@ -317,33 +317,29 @@ describe("useAdaptiveSelection<T>", () => {
   })
 
   it("allows controlled multiPolicy='preserve-on-return' to collapse both non-primary and primary items without wedging", () => {
-    let controlledValue: "a" | "b" = "a"
     let vetoNext = false
-    const onValueChange = vi.fn(
-      (next: "a" | "b", details: AdaptiveSelectionChangeEventDetails) => {
-        if (vetoNext) {
-          details.cancel()
-          return
-        }
-        controlledValue = next
-      },
-    )
+    const onValueChange = vi.fn()
 
-    const hook = renderHook(useAdaptiveSelection<"a" | "b">, {
-      value: controlledValue,
-      multiPolicy: "preserve-on-return",
-      onValueChange,
-    })
+    const hook = renderHook(function useControlledSelection() {
+      const [controlledValue, setControlledValue] = useState<"a" | "b">("a")
+      return useAdaptiveSelection<"a" | "b">({
+        value: controlledValue,
+        multiPolicy: "preserve-on-return",
+        onValueChange(next, details) {
+          onValueChange(next, details)
+          if (vetoNext) {
+            details.cancel()
+            return
+          }
+          setControlledValue(next)
+        },
+      })
+    }, undefined)
 
     act(() => {
       hook.current
         .getAccordionProps()
         .onValueChange?.(["a", "b"], createCancelableDetails() as never)
-    })
-    hook.rerender({
-      value: controlledValue,
-      multiPolicy: "preserve-on-return",
-      onValueChange,
     })
     expect(hook.current.value).toBe("b")
     expect(hook.current.accordionValue).toEqual(["a", "b"])
@@ -360,11 +356,6 @@ describe("useAdaptiveSelection<T>", () => {
       hook.current
         .getAccordionProps()
         .onValueChange?.(["b", "a"], createCancelableDetails() as never)
-    })
-    hook.rerender({
-      value: controlledValue,
-      multiPolicy: "preserve-on-return",
-      onValueChange,
     })
     expect(hook.current.value).toBe("a")
     expect(hook.current.accordionValue).toEqual(["b", "a"])
@@ -383,11 +374,6 @@ describe("useAdaptiveSelection<T>", () => {
       hook.current
         .getAccordionProps()
         .onValueChange?.(["b"], createCancelableDetails() as never)
-    })
-    hook.rerender({
-      value: controlledValue,
-      multiPolicy: "preserve-on-return",
-      onValueChange,
     })
     expect(hook.current.value).toBe("b")
     expect(hook.current.accordionValue).toEqual(["b"])
@@ -745,5 +731,96 @@ describe("useAdaptiveSelection<T>", () => {
     expect(
       root.container.querySelectorAll('[data-slot="accordion"]'),
     ).toHaveLength(3)
+  })
+
+  it("collapses multi-valued accordion state to the active single item when multiPolicy transitions to single", () => {
+    const uncontrolled = renderHook(useAdaptiveSelection<"a" | "b" | "c">, {
+      defaultValue: "a",
+      multiPolicy: "preserve-on-return",
+    })
+
+    act(() => {
+      uncontrolled.current.accordion.onValueChange(
+        ["a", "b", "c"],
+        createCancelableDetails(),
+      )
+    })
+    expect(uncontrolled.current.value).toBe("c")
+    expect(uncontrolled.current.accordion.value).toEqual(["a", "b", "c"])
+
+    // Tabs switches primary to "b" while preserving ["a", "b", "c"]
+    act(() => {
+      uncontrolled.current.tabs.onValueChange("b", createCancelableDetails())
+    })
+    expect(uncontrolled.current.value).toBe("b")
+    expect(uncontrolled.current.accordion.value).toEqual(["a", "b", "c"])
+
+    // Switching multiPolicy -> "single" collapses accordion.value to the active single item ["b"]
+    uncontrolled.rerender({
+      defaultValue: "a",
+      multiPolicy: "single",
+    })
+    expect(uncontrolled.current.accordion.multiple).toBe(false)
+    expect(uncontrolled.current.value).toBe("b")
+    expect(uncontrolled.current.accordion.value).toEqual(["b"])
+
+    // Already-collapsed [] under keep-last stays [] when transitioning to "single"
+    const collapsed = renderHook(useAdaptiveSelection<"a" | "b">, {
+      defaultValue: "a",
+      multiPolicy: "preserve-on-return",
+    })
+    act(() => {
+      collapsed.current.accordion.onValueChange([], createCancelableDetails())
+    })
+    expect(collapsed.current.accordion.value).toEqual([])
+    collapsed.rerender({ defaultValue: "a", multiPolicy: "single" })
+    expect(collapsed.current.accordion.multiple).toBe(false)
+    expect(collapsed.current.accordion.value).toEqual([])
+  })
+
+  it("clears stale pendingControlledAccordion after a declined controlled onValueChange without cancel()", () => {
+    const root = createTestRoot()
+    let latest!: UseAdaptiveSelectionResult<"a" | "b" | "c", "keep-last">
+    let setExternalValue!: (next: "a" | "b" | "c") => void
+    let allowChange = true
+
+    function ControlledDeclineHarness() {
+      const [value, setValue] = useState<"a" | "b" | "c">("a")
+      setExternalValue = setValue
+      latest = useAdaptiveSelection<"a" | "b" | "c">({
+        value,
+        multiPolicy: "preserve-on-return",
+        onValueChange(next) {
+          if (allowChange) {
+            setValue(next)
+          }
+        },
+      })
+      return null
+    }
+
+    root.render(createElement(ControlledDeclineHarness))
+
+    // Expand "b" -> value="b", accordion=["a", "b"]
+    act(() => {
+      latest.accordion.onValueChange(["a", "b"], createCancelableDetails())
+    })
+    expect(latest.value).toBe("b")
+    expect(latest.accordion.value).toEqual(["a", "b"])
+
+    // Parent silently declines collapsing ["a", "b"] into ["c"] without details.cancel()
+    allowChange = false
+    act(() => {
+      latest.accordion.onValueChange(["c"], createCancelableDetails())
+    })
+    expect(latest.value).toBe("b")
+    expect(latest.accordion.value).toEqual(["a", "b"])
+
+    // Later external update to "c" must reconcile via preserve-on-return (["a", "b", "c"])
+    act(() => {
+      setExternalValue("c")
+    })
+    expect(latest.value).toBe("c")
+    expect(latest.accordion.value).toEqual(["a", "b", "c"])
   })
 })

@@ -1,5 +1,12 @@
 // @vitest-environment jsdom
-import { act, createElement, memo, useState } from "react"
+import {
+  act,
+  createElement,
+  memo,
+  startTransition,
+  useRef,
+  useState,
+} from "react"
 import { describe, expect, it, vi } from "vitest"
 
 import { Dialog } from "@/components/ui/dialog"
@@ -747,5 +754,77 @@ describe("useDrilldown core hook", () => {
       for (const cb of toggleObservers) cb()
     })
     expect(latestDrilldown.stack).toEqual(["root"])
+  })
+
+  it("preserves idle direction on controlled reset() across intermediate parent commits and startTransition stack delivery without misclassifying ignored resets", () => {
+    type View = "root" | "a" | "b"
+    let latest!: UseDrilldownResult<View>
+    let deliverDeferred!: () => void
+
+    function DeferredResetHarness() {
+      const [stack, setStack] = useState<readonly View[]>(["root", "a"])
+      const [tick, setTick] = useState(0)
+      const pendingStackRef = useRef<readonly View[] | null>(null)
+
+      deliverDeferred = () => {
+        if (pendingStackRef.current !== null) {
+          const next = pendingStackRef.current
+          pendingStackRef.current = null
+          setStack(next)
+        }
+      }
+
+      latest = useDrilldown<View>({
+        stack,
+        onStackChange(next) {
+          pendingStackRef.current = next
+          setTick((value) => value + 1)
+        },
+      })
+      return createElement("div", { "data-tick": tick }, latest.currentView)
+    }
+
+    const deferredRoot = createTestRoot()
+    deferredRoot.render(createElement(DeferredResetHarness))
+    expect(latest.stack).toEqual(["root", "a"])
+
+    act(() => {
+      latest.reset()
+    })
+    // Intermediate unrelated commit happened before stack updated
+    expect(latest.stack).toEqual(["root", "a"])
+
+    act(() => {
+      deliverDeferred()
+    })
+    expect(latest.stack).toEqual(["root"])
+    expect(latest.direction).toBe("idle")
+    expect(latest.lastPoppedView).toBeNull()
+
+    // Also verify urgent state + startTransition(() => setStack(next))
+    let transitionLatest!: UseDrilldownResult<View>
+    function TransitionResetHarness() {
+      const [stack, setStack] = useState<readonly View[]>(["root", "a", "b"])
+      const [closing, setClosing] = useState(false)
+      transitionLatest = useDrilldown<View>({
+        stack,
+        onStackChange(next) {
+          setClosing(true)
+          startTransition(() => {
+            setStack(next)
+          })
+        },
+      })
+      return createElement("div", { "data-closing": String(closing) })
+    }
+
+    const transitionRoot = createTestRoot()
+    transitionRoot.render(createElement(TransitionResetHarness))
+    act(() => {
+      transitionLatest.reset()
+    })
+    expect(transitionLatest.stack).toEqual(["root"])
+    expect(transitionLatest.direction).toBe("idle")
+    expect(transitionLatest.lastPoppedView).toBeNull()
   })
 })

@@ -760,6 +760,7 @@ export function useAdaptiveOverlay<
     handle.setActiveSurface(committedSurface, committedEdge ?? null)
   }, [committedEdge, committedSurface, handle])
 
+  const handleStateOpen = handleStateSnapshot.open
   useIsomorphicLayoutEffect(() => {
     if (requestedTrigger) {
       setRequestedTrigger(null)
@@ -772,17 +773,26 @@ export function useAdaptiveOverlay<
     }
     if (isControlled) {
       handle?.syncState({ open: effectiveOpen, ...acceptedTrigger?.meta })
+    } else if (disabled && handleStateOpen) {
+      handle?.syncState({ open: false })
     }
   }, [
     acceptedTrigger,
     coordinator,
+    disabled,
     effectiveOpen,
     handle,
+    handleStateOpen,
     isControlled,
     requestedTrigger,
   ])
 
+  const defaultOpenSeededRef = useRef(false)
   useEffect(() => {
+    if (defaultOpenSeededRef.current) {
+      return
+    }
+    defaultOpenSeededRef.current = true
     if (
       handle === undefined ||
       isControlled ||
