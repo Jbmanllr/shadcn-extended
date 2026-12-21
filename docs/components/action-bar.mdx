@@ -31,8 +31,7 @@ status: new
 
 ### Prerequisites & Peer Setup
 
-- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
-- Wraps only unmodified stock `badge`, `button`, and `input` primitives plus `@base-ui/react/toolbar` and [`use-virtual-keyboard`](/docs/reference/hooks#use-virtual-keyboard).
+Requires a `shadcn/ui` Base UI project (see [prerequisites](/docs/quick-start/vite#prerequisites)). Wraps only unmodified stock `badge`, `button`, and `input` primitives plus `@base-ui/react/toolbar` and [`use-virtual-keyboard`](/docs/reference/hooks#use-virtual-keyboard).
 
 The base-nova install copies 10 TS/TSX files (95,755 bytes). A minimal bar with a count and Archive action emits 67,071 minified bytes or 25,010 gzip bytes. That adds 6,234 gzip bytes over a stock Toolbar with the same Badge and Button variants. Both use `class-variance-authority`. These measurements use the production Rolldown fixtures on `1bf9609a`, with React external.
 
@@ -99,7 +98,7 @@ export function BulkSelectionToolbar() {
 
 ### Composable overflow menu with `<Adaptive>` and `<MenuList>`
 
-Compose secondary actions inside `<ActionBarGroup>` using `<Adaptive overlay={overlay} />` to pair stock `DropdownMenu` on desktop with stock `Drawer` + [`MenuList`](/docs/components/menu-list) on mobile. Pass `render={<DropdownMenuTrigger {...overlay.trigger} />}` or `render={<DrawerTrigger {...overlay.trigger} />}` onto `<ActionBarAction>` so roving toolbar focus stays seamless:
+Compose secondary actions inside `<ActionBarGroup>` using `<Adaptive overlay={overlay} />` to pair stock `DropdownMenu` on desktop with stock `Drawer` + [`MenuList`](/docs/components/menu-list) on mobile. Pass `render={<DropdownMenuTrigger {...overlay.trigger} />}` or `render={<DrawerTrigger {...overlay.trigger} />}` onto `<ActionBarAction>` to preserve roving toolbar focus:
 
 ```tsx
 "use client"

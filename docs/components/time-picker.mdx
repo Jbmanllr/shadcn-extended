@@ -1,6 +1,6 @@
 ---
 title: Time Picker
-description: Choose a local time using editable segments, a scroll wheel, a grid of available slots or a list of irregular departures.
+description: Choose a Wall Time using editable segments, a scroll wheel, a grid of available slots or a list of irregular departures.
 component: time-picker
 playground: /playgrounds/time-pickers
 related:
@@ -10,7 +10,7 @@ related:
   - adaptive
 ---
 
-Use `TimePicker` to offer a list of times, a popover or an explicit confirmation step. It combines shadcn/ui popover, button and input group primitives with React Aria's segmented field and [ListBox](https://react-aria.adobe.com/ListBox). For a single input in a form, see [Time Field](/docs/components/time-field).
+Use `TimePicker` to offer selectable **Wall Time** views, a popover, or explicit confirmation (backed by React Aria per [Date and time](/docs/learn/date-and-time)). For a single input in a form, see [Time Field](/docs/components/time-field).
 
 <ComponentPreview name="time-picker-demo" />
 
@@ -18,7 +18,7 @@ Use `TimePicker` to offer a list of times, a popover or an explicit confirmation
 
 <InstallTabs name="time-picker" />
 
-Install the runnable example with its dependencies in a shadcn/ui Base UI project.
+Requires a `shadcn/ui` Base UI project (see [prerequisites](/docs/quick-start/vite#prerequisites)). Runnable demo:
 
 <InstallTabs name="time-picker-demo" />
 
@@ -64,17 +64,17 @@ export function AppointmentTime() {
 ## Composition
 
 - `TimePickerField` edits the current time by segment. It can sit inside the popover or next to its trigger.
-- `TimePickerWheel` renders iOS-style centered scroll-wheel columns (hour, minute, optional second, and locale-driven AM/PM) built on React Aria `ListBox`. Columns auto-select when user scrolling settles, support direct click/tap (WCAG 2.2 SC 2.5.7), respect `minValue`, `maxValue`, `minuteStep`, `isTimeUnavailable`, `granularity`, `hourCycle`, and `prefers-reduced-motion`, keep popovers open while adjusting multiple columns, and stamp `data-base-ui-swipe-ignore="y"` so vertical wheel scrolling does not drag an enclosing mobile `Drawer`.
+- `TimePickerWheel` renders iOS-style centered scroll-wheel columns (hour, minute, optional second, and locale-driven AM/PM) built on React Aria `ListBox`. Columns auto-select on scroll settle, support direct click/tap (WCAG 2.2 SC 2.5.7), and respect `minValue`, `maxValue`, `minuteStep`, `isTimeUnavailable`, `granularity`, `hourCycle`, and `prefers-reduced-motion`. Wheels keep popovers open while adjusting multiple columns and stamp `data-base-ui-swipe-ignore="y"` so vertical wheel scrolling does not drag an enclosing mobile `Drawer`.
 - `TimePickerSlots` presents a grid. `TimePickerList` presents one column. Both accept `items` for explicit choices, such as `[new Time(8, 12), new Time(9, 43)]`.
 - `TimePickerPanel` keeps the controls visible inline. Use it in place of the trigger and content, or inside your own [Adaptive](/docs/components/adaptive) hosts.
 - `TimePickerValue` displays the committed time. Use `format` to customize that readout.
-- For confirmation, set `commitMode="staged"` and place `TimePickerCancel` and `TimePickerApply` inside `TimePickerFooter`. The form and readout retain the previous time until Apply. The default immediate mode commits valid edits as they arrive. Set `closeOnSelect={false}` to keep the popover open after picking a slot.
+- By default `commitMode="immediate"` commits valid edits as they arrive (set `closeOnSelect={false}` to keep the popover open after picking a slot). Set `commitMode="staged"` with `TimePickerCancel` and `TimePickerApply` inside `TimePickerFooter` for explicit confirmation; see [Selection Commit](/docs/learn/selection-commit#selection-commit).
 
 ## Availability and forms
 
 Supply `Time | null` for `value` or `defaultValue` and receive the same type in `onValueChange`. Set `name` to submit the committed value, for example `09:30:00`. The picker accepts `required`, `disabled`, `readOnly` and `form`.
 
-The grid starts at `minValue` or midnight and includes `maxValue` when it falls on the interval. Without `minuteStep`, options appear every 15 minutes or every hour for `granularity="hour"`. In that case the user can still type any time at the chosen precision. An explicit positive integer `minuteStep` applies to both the options and the field.
+The grid starts at `minValue` or midnight and includes `maxValue` when it falls on the interval. Without `minuteStep`, options appear every 15 minutes or every hour for `granularity="hour"`. In that case the user can still type any time at the chosen **Time Granularity**. An explicit positive integer `minuteStep` applies to both the options and the field.
 
 A window from `22:00` to `02:00` crosses midnight. Return `true` from `isTimeUnavailable` to prevent selection. Passing `items` controls which choices appear. Use `isTimeUnavailable` as well if a direct edit must match one of those choices.
 
@@ -88,7 +88,7 @@ Name the field, wheel, list and popover with a visible title or an accessible la
 
 ### `TimePicker`
 
-Root state, time-window validation, popover, and form-submission provider for local `Time | null` selection, serializing committed values via `Time.toString()` (for example `09:30:00`).
+Root state, time-window validation, popover, and form-submission provider for **Wall Time** (`Time | null`) selection, serializing committed values via `Time.toString()` (for example `09:30:00`).
 
 ```ts
 // #fold Type check
@@ -106,7 +106,7 @@ export const signature: (props: TimePickerProps) => ReactElement = TimePicker
   name="TimePickerProps"
 />
 
-- **Returns:** A `ReactElement` providing picker state, time view context, host `Popover`, hidden form proxy input, and optional `I18nProvider`.
+- **Returns:** A `ReactElement` providing picker state, **Time View** context, host `Popover`, hidden form proxy input, and optional `I18nProvider`.
 - **Throws:** None.
 - **Dev warnings:** None.
 
@@ -239,7 +239,7 @@ export const signature: (props: Popover.Description.Props) => ReactElement =
 
 ### `TimePickerField`
 
-Segmented local time editor bound to the owning `TimePicker` draft and rules (`minValue`, `maxValue`, `minuteStep`, `granularity`, `hourCycle`, `isTimeUnavailable`).
+Segmented **Wall Time** editor bound to the owning `TimePicker` draft and rules (`minValue`, `maxValue`, `minuteStep`, `granularity`, `hourCycle`, `isTimeUnavailable`).
 
 ```ts
 // #fold Type check
@@ -263,7 +263,7 @@ export const signature: (props: TimePickerFieldProps) => ReactElement =
 
 ### `TimePickerSlots`
 
-Grid of selectable local times backed by React Aria `ListBox`. Generates options from `minValue`, `maxValue`, `minuteStep`, and `granularity`, or renders explicit choices passed via `items`.
+Grid of selectable **Wall Time** options backed by React Aria `ListBox`. Generates options from `minValue`, `maxValue`, `minuteStep`, and `granularity`, or renders explicit choices passed via `items`.
 
 ```ts
 // #fold Type check
@@ -287,7 +287,7 @@ export const signature: (props: TimePickerOptionsProps) => ReactElement =
 
 ### `TimePickerList`
 
-Single-column vertical list of selectable local times backed by React Aria `ListBox`. Accepts the same `TimePickerOptionsProps` (`items`, `className`, `focusKey`, and ARIA label attributes) as `TimePickerSlots`.
+Single-column vertical list of selectable **Wall Time** options backed by React Aria `ListBox`. Accepts the same `TimePickerOptionsProps` (`items`, `className`, `focusKey`, and ARIA label attributes) as `TimePickerSlots`.
 
 ```ts
 // #fold Type check
@@ -335,7 +335,7 @@ export const signature: (props: TimePickerWheelProps) => ReactElement =
 
 ### `TimePickerFooter`
 
-Footer action bar (`data-slot="selection-commit-footer"`, `data-picker-zone="footer"`, `data-mode`) using `--picker-inset` horizontal padding. Hidden by default when `visibility="staged"` and `commitMode="immediate"`; defaults omitted `children` to `TimePickerClear` + `TimePickerApply`.
+Footer action row (`data-slot="selection-commit-footer"`, `data-picker-zone="footer"`, `data-mode`) using `--picker-inset` horizontal padding. Hidden by default when `visibility="staged"` and `commitMode="immediate"`; defaults omitted `children` to `TimePickerClear` + `TimePickerApply`.
 
 ```ts
 // #fold Type check

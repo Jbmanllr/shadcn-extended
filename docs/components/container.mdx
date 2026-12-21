@@ -31,10 +31,7 @@ status: new
 
 ### Prerequisites & Peer Setup
 
-- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`).
-- Installs `@/components/ui/shadcn-extended/container.tsx` alongside `@/components/ui/shadcn-extended/corner-marks.tsx` (the only layout item in its dependency closure) and appends their `@layer components` CSS rules once to your global stylesheet without modifying host theme tokens or adding npm packages.
-- Keeps `section`, `patterns`, `grid`, and `grid-intersections` out of its dependency closure. Install `section` or `patterns` separately when composing banded pages or textured spacers.
-- For manual installation, copy both `container.tsx` and `corner-marks.tsx` into `@/components/ui/shadcn-extended/` and copy each item's `@layer components` CSS rules from the **Manual** tab once into your global stylesheet.
+Requires a `shadcn/ui` Base UI project (see [prerequisites](/docs/quick-start/vite#prerequisites)). Installs `container.tsx` alongside `corner-marks.tsx` and appends their `@layer components` CSS rules once without pulling `section`, `patterns`, `grid`, or `grid-intersections`. For manual installs, copy both files and both `@layer components` rule blocks from the **Manual** tab.
 
 Runnable demo:
 
@@ -176,7 +173,7 @@ import { Container } from "@/components/ui/shadcn-extended/container"
 
 `cornerMarks` defaults to `"none"`. Enable it with `cornerMarks` / `cornerMarks={true}` for crosshairs, or pass any of the five shared finishes (`"crosshair"`, `"dots"`, `"brackets"`, `"extend"`, `"crop"`). `Container` delegates directly to the shared `CornerMarks` renderer without adding a wrapper or requiring a second child, and supplies its inline and block edge widths in CSS so marks stay centered even when rails are thickened, hidden, or absent.
 
-All `--mark-*` visual tokens and logical corner suppression tokens (`--corner-start-start`, `--corner-start-end`, `--corner-end-start`, `--corner-end-end`) inherit normally and mirror in RTL. When using outward finishes (`extend` or `crop`) near a narrow viewport edge, reserve outer clearance on the parent and clip an inner content wrapper rather than setting `overflow-hidden` on the `Container` itself:
+Shared `--mark-*` visual tokens (see [Grid Mark](/docs/learn/layout-and-grids#grid-mark)) and logical corner suppression tokens (`--corner-start-start`, `--corner-start-end`, `--corner-end-start`, `--corner-end-end`) inherit normally and mirror in RTL. When using outward finishes (`extend` or `crop`) near a narrow viewport edge, reserve outer clearance on the parent and clip an inner content wrapper rather than setting `overflow-hidden` on the `Container` itself:
 
 ```tsx
 // #fold
@@ -196,9 +193,7 @@ import { Container } from "@/components/ui/shadcn-extended/container"
 
 ### Padding placement with `Section` and opt-in `patterns`
 
-Put horizontal padding on `Section` when you want outer gutter space outside the Frame Rails. Moving horizontal padding from `Section` into `Container` keeps inner content width identical while pushing the rails out to the host edges. Moving vertical padding (`12px` top and bottom around a `40px` block) from `Section` into `Container` grows the rails from `40px` to `64px` so they stay continuous across bands.
-
-Install `patterns` separately to add a dotted spacer band along the same rails:
+Follow the [padding placement rules](/docs/learn/layout-and-grids#container) to keep **Frame Rails** continuous across adjacent bands, and install [`patterns`](/docs/reference/styles#patterns) separately to add a dotted spacer band along the same rails:
 
 ```tsx
 import { Container } from "@/components/ui/shadcn-extended/container"

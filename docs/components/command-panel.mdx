@@ -32,7 +32,7 @@ Compose `<CommandPanel>` inside stock `Dialog`, `Sheet`, or `Drawer` (`<DrawerKe
 
 <InstallTabs name="command-panel" />
 
-- **Prerequisites**: Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
+- **Prerequisites**: Requires a `shadcn/ui` Base UI project (see [prerequisites](/docs/quick-start/vite#prerequisites)).
 - **Explicit ADR-0007 exception to host primitive wrapping**: stock `shadcn/ui` `command.tsx` wraps `cmdk` (which pulls four non-tree-shakable `@radix-ui/*` packages, mutates DOM order via `appendChild()`, breaks virtualization, and triggers `axe` `aria-required-children` errors). `CommandPanel` keeps the `command-panel` filename (`@ui/shadcn-extended/command-panel.tsx` and `@ui/shadcn-extended/command-panel-core.tsx`) so it never overwrites a pre-existing host `@/components/ui/command.tsx` file, building directly on `@base-ui/react/autocomplete` (`<Autocomplete.Root inline open autoHighlight>`) and unmodified host `input-group`, `kbd`, and `separator`.
 
 ## Usage
@@ -82,7 +82,7 @@ export function Example() {
 
 A Drawer or Sheet gives the embedded search field and results a minimum height of 44 px each. Mount the panel directly inside the body to share the surface frame.
 
-Keep the query and draft above `Adaptive` so a resize preserves both. Selecting a command updates the draft. Apply commits the choice and Cancel closes the overlay without applying it.
+Keep the query and [**Staged Draft**](/docs/learn/selection-commit#staged-draft) above `Adaptive` so a resize preserves both. Selecting a command updates the draft until Apply confirms or Cancel closes the overlay.
 
 ```tsx
 "use client"
@@ -308,14 +308,14 @@ export function LoadingCommandExample() {
 }
 ```
 
-## Surface & Behavior
+## Filtering & Behavior
 
 ### Filtering, Accessibility & Keyboard Behavior
 
 - **Container-aware Drawer & Sheet framing**: Inside a stock `Drawer` (`[data-slot=drawer-content]`) or `Sheet` (`[data-slot=sheet-content]`), `CommandPanel` adapts its inset padding, transparent background, and 44 px minimum touch target (`--command-inset`, `--command-background`, `--command-target`) through CSS custom properties without any overlay bridge or runtime prop.
 - **Collections** use Base UI `Autocomplete` to filter flat or grouped `items`. Empty groups are omitted even before typing. `CommandPanelCollection` and `useCommandFilteredItems` read the same results. Supplying `filteredItems` bypasses local filtering.
 - **Static JSX** items manage their visibility locally and hide empty groups. Both modes match text and `keywords` with accent- and punctuation-insensitive `Autocomplete.useFilter`. A custom `filter` can return a boolean or a positive score to keep an item.
-- **Cancelable `onValueChange` & `item-press` guard**: `onValueChange` ignores `eventDetails.reason === "item-press"` so activating a command never overwrites the search query, and runs before mutating uncontrolled search so `eventDetails.cancel()` vetoes cleanly.
+- **Cancelable `onValueChange` & `item-press` guard**: `onValueChange` ignores `eventDetails.reason === "item-press"` so activating a command never overwrites the search query, and runs before mutating uncontrolled search so `eventDetails.cancel()` vetoes updates.
 - **Base UI & `axe-core` hygiene**: `CommandPanelEmpty` and indeterminate `CommandPanelLoading` render Base UI `<Autocomplete.Status>` outside `CommandPanelList` (`role="listbox"`), and `CommandPanelSeparator` composes stock `<Separator role="presentation" aria-hidden="true" />` so `role="listbox"` stays free of `aria-required-children` violations.
 - **Touch & hover ergonomics**: `CommandPanelInput` marks `data-base-ui-swipe-ignore` and enforces `16px` (`text-base`) on coarse pointers to prevent iOS Safari focus auto-zoom. `CommandPanelShortcut` and `CommandPanelFooter` hide via `[@media(any-hover:none)]:hidden`. Standalone `CommandPanel` defaults `highlightItemOnHover` to `true` (pass `highlightItemOnHover={false}` to disable explicitly, or derive `!isCoarse` from `useInputCapability()`).
 
@@ -323,7 +323,7 @@ export function LoadingCommandExample() {
 
 - **Zero overlay or responsive-engine overhead**: `command-panel` depends only on host `input-group`, `kbd`, `separator`, `lucide-react`, and lightweight runtime helpers (`dom-utils`, `react-utils`, `runtime-primitives`). It never pulls responsive overlays, `responsive-engine`, `use-input-capability`, `keyboard-shortcut-store`, `breadcrumb`, `button`, `dialog`, `drawer`, `sheet`, `cmdk`, `@radix-ui/*`, or host `command`.
 - **Coexists with pre-existing host `command.tsx`**: consumers with an existing `@/components/ui/command.tsx` file experience zero overwrites and zero filename collisions.
-- **Immediate selection by default**: invokes `onSelect` immediately; pair with [`useStagedValue`](/docs/reference/hooks#use-staged-value) when an overlay needs Apply/Cancel draft buffering.
+- **Immediate selection by default**: invokes `onSelect` immediately; pair with [`useStagedValue`](/docs/reference/hooks#use-staged-value) for explicit [**Staged Draft**](/docs/learn/selection-commit#staged-draft) buffering.
 
 ## API Reference
 
@@ -689,13 +689,13 @@ export const signature: <ItemValue = unknown>() => readonly ItemValue[] =
 | `Home` / `End`          | `CommandPanelInput`                                               | Moves the text caret to the start or end of the search query (standard Base UI `Autocomplete.Input` text-editing behavior). |
 | `Enter`                 | Highlighted `CommandPanelItem`                                    | Invokes `onSelect` (call `overlay.close()` inside `onSelect` when embedded in an overlay).                                  |
 | `Space`                 | Highlighted `CommandPanelItem` (when input empty / focus on item) | Invokes `onSelect` without injecting stale text when focus is on an item.                                                   |
-| `Backspace`             | Empty `CommandPanelInput`                                         | Propagates cleanly (can be paired with `<Drilldown>` to pop nested sub-pages outside IME composition).                      |
+| `Backspace`             | Empty `CommandPanelInput`                                         | Propagates to ancestors (can be paired with `<Drilldown>` to pop nested sub-pages outside IME composition).                 |
 
 ## Accessibility, Motion & RTL
 
 - **Clean `role="listbox"` hierarchy**: Keeping `CommandPanelEmpty` and `CommandPanelLoading` outside `CommandPanelList` and marking `CommandPanelSeparator` `role="presentation" aria-hidden="true"` prevents `axe-core` `aria-required-children` errors.
 - **Coarse-pointer ergonomics**: `CommandPanelInput` enforces `16px` (`text-base`) on coarse pointers to eliminate iOS Safari auto-zoom, while `CommandPanelShortcut` and `CommandPanelFooter` automatically hide on hoverless touch devices (`[@media(any-hover:none)]:hidden`).
-- **Logical RTL**: Directional padding and shortcut alignment (`ms-auto`) adapt cleanly under `dir="rtl"`, and `<Kbd>` hints stay readable.
+- **Logical RTL**: Directional padding and shortcut alignment (`ms-auto`) mirror under `dir="rtl"`, and `<Kbd>` hints stay readable.
 
 ## Related
 

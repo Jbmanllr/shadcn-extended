@@ -9,7 +9,7 @@ JavaScript's built-in `Date` couples every calendar day and clock time to the vi
 
 ## Temporal value taxonomy
 
-Pick the control that matches your stored value. A cleared value is always `null`. Standalone fields emit via `onChange`; composable pickers emit via `onValueChange` and support [**Selection Commit**](/docs/learn/selection-commit#selection-commit), [**Staged Draft**](/docs/learn/selection-commit#staged-draft), [**Clear**](/docs/learn/selection-commit#clear), [**Reset**](/docs/learn/selection-commit#reset), and [**Partial Selection**](/docs/learn/selection-commit#partial-selection).
+Using one generic date-time type for birthdays, opening hours, and zoned meetings leaks timezone offsets into values that have none. Pick the control that matches your stored value. A cleared value is always `null`. Standalone fields emit via `onChange`, while composable pickers emit via `onValueChange` and follow [Selection Commit](/docs/learn/selection-commit#selection-commit).
 
 | Stored value                      | Meaning                                                                                    | Control                                                                              |
 | --------------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
@@ -56,6 +56,8 @@ Standalone [DateField](/docs/components/date-field) and [TimeField](/docs/compon
 
 ## Wall Time
 
+A recurring opening hour (`09:30`) has no calendar date or UTC offset, so storing it with a date or timezone shifts it across regions and DST changes.
+
 **Wall Time** is a 24-hour clock time (or empty `null` value) represented by `Time` from `@internationalized/date`, independent of calendar date, time zone, or daylight saving offset.
 
 ### Hour Cycle
@@ -68,21 +70,27 @@ Standalone [DateField](/docs/components/date-field) and [TimeField](/docs/compon
 
 ## Time View
 
+Keyboard users type exact clock times fastest, while touch users scan grids or spin wheels—forcing every picker into one input slows down one group.
+
 A **Time View** is the editing surface inside a time picker: a segmented field (`TimePickerField`), a centered scroll wheel (`TimePickerWheel`), a grid of slots (`TimePickerSlots`), or a scrollable list (`TimePickerList`). Compose one or more **Time Views** inside the same picker root so keyboard typing and tap selection stay synchronized.
 
 ### Time Slot
 
-A **Time Slot** is an individual pickable **Wall Time** option rendered inside a slots grid or scrollable list **Time View**. Selecting a **Time Slot** commits immediately in `"immediate"` mode (and closes when `closeOnSelect` applies) or updates the [**Staged Draft**](/docs/learn/selection-commit#staged-draft) in `"staged"` mode.
+A **Time Slot** is an individual pickable **Wall Time** option rendered inside a slots grid or scrollable list **Time View**. Selecting a **Time Slot** follows the active [**Selection Commit**](/docs/learn/selection-commit#selection-commit) policy.
 
 ## Time Range
 
-A **Time Range** is an ordered start-to-end **Wall Time** pair (`{ start: Time; end: Time }`), emitted only when complete or `null` when cleared. Entering only `start` creates a [**Partial Selection**](/docs/learn/selection-commit#partial-selection) that stays out of committed state and form submission until `end` is chosen.
+Modeling a shift or opening-hours pair as two disconnected time inputs allows inverted bounds and submits half-filled pairs before both endpoints are chosen.
+
+A **Time Range** is an ordered start-to-end **Wall Time** pair (`{ start: Time; end: Time }`), emitted only when complete or `null` when cleared. Entering only `start` holds a [**Partial Selection**](/docs/learn/selection-commit#partial-selection) outside committed state until `end` is chosen.
 
 ### Overnight Window
 
 An **Overnight Window** is a permitted selection constraint whose `minValue` **Wall Time** is later than its `maxValue` **Wall Time**, spanning across midnight (for example a night shift window from `22:00` to `06:00`). An **Overnight Window** describes allowed bounds and is distinct from a selected **Time Range** whose start is later than its end. Because a **Wall Time** range describes clock hours rather than instants, its clock span can differ from elapsed duration on daylight saving transition days.
 
 ## DST Disambiguation
+
+On daylight saving transition days, some clock readings never occur and others occur twice, so a date and **Wall Time** alone cannot identify one UTC instant.
 
 **DST Disambiguation** is the choice of an exact instant when a **Wall Time** occurs twice on a given date in a named IANA time zone.
 
@@ -93,7 +101,7 @@ An **Overnight Window** is a permitted selection constraint whose `minValue` **W
 
 ## Form values
 
-Pass `name` on a single-value picker root, or `startName` and `endName` on [DateRangePicker](/docs/components/date-range-picker) and [TimeRangePicker](/docs/components/time-range-picker). Each range bound requires its own name to appear in `FormData`; a surrounding `Field.Root` can supply a single picker's name, never a range's.
+Native `<form>` submission only serializes strings, and a two-bound range cannot share one input `name`. Pass `name` on a single-value picker root, or `startName` and `endName` on [DateRangePicker](/docs/components/date-range-picker) and [TimeRangePicker](/docs/components/time-range-picker). Each range bound requires its own name to appear in `FormData`; a surrounding `Field.Root` can supply a single picker's name, never a range's.
 
 - `CalendarDate` submits as ISO `YYYY-MM-DD`.
 - **Wall Time** (`Time`) submits as 24-hour `HH:mm:ss`.

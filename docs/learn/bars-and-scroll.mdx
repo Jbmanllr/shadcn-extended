@@ -9,15 +9,19 @@ App shells often maintain separate navigation components for a mobile bottom tab
 
 ## Bar Behavior
 
+Fixed headers consume reading space on scroll, while static headers scroll out of reach on long pages.
+
 **Bar Behavior** is the lifecycle and scroll-tracking policy of a navigation bar along its [**Edge Direction**](/docs/learn/resolution-cascade#edge-direction):
 
 - `"static"` — stays stationary in normal document flow.
 - `"pinned"` — stays anchored to its viewport edge during scroll.
 - `"retractable"` — retracts outward off-screen when scrolling away and returns on reverse scroll.
-- `"minimizable"` — collapses into a compact pill on scroll (ideal for mobile bottom navigation).
+- `"minimizable"` — collapses into a compact pill on scroll (designed for mobile bottom navigation).
 - `"toggleable"` — opens and closes on demand via [`NavbarTrigger`](/docs/components/navbar#navbartrigger), [`NavbarClose`](/docs/components/navbar#navbarclose), keyboard shortcuts, or a detached handle from [`createNavbarHandle`](/docs/components/navbar#createnavbarhandle).
 
 ## Bar Flow
+
+A pinned header above an editorial page must reserve space so content never slides underneath, whereas a hero header or floating bottom bar must sit over content.
 
 **Bar Flow** is the layout relationship between a navigation bar and the document content beside or beneath it:
 
@@ -26,17 +30,25 @@ App shells often maintain separate navigation components for a mobile bottom tab
 
 ## Bar Chrome
 
+Full-bleed app headers, max-width marketing headers, and floating pill bars share the same navigation items but need different outer shell geometry.
+
 **Bar Chrome** is the outer-to-inner shell geometry of a navigation bar: edge-to-edge `"full"` width or height, max-width `"contained"`, or inset `"floating"` pill.
 
 ## Bar Fill
+
+A solid bar hides hero artwork at the top of a page, while a transparent bar loses text contrast once content scrolls beneath it.
 
 **Bar Fill** is the backdrop fill treatment rendered on a navigation bar's background layer: `"transparent"`, solid opaque `"solid"`, or translucent `"glass"`. You can vary **Bar Fill** by scroll state—for example starting `"transparent"` over a hero section and switching to `"glass"` after scrolling past a **Scroll Landmark**.
 
 ## Bar Density
 
+Hard-coding heights and paddings on every bar item breaks visual rhythm when switching between compact toolbars and spacious mobile bars.
+
 **Bar Density** is an opt-in proportional internal sizing scale governing a navigation bar's track size, spacing, typography, and controls, independent of explicit container dimensions.
 
 ## Bar Item Display
+
+Showing full icon-plus-label links on narrow bottom bars overflows horizontal space, while dropping labels on wide bars hurts scannability.
 
 **Bar Item Display** is the presentation policy governing how icons and [`NavbarLabel`](/docs/components/navbar#navbarlabel) text appear inside a navigation bar:
 
@@ -45,9 +57,11 @@ App shells often maintain separate navigation components for a mobile bottom tab
 - `"icon"` — icon only with a screen-reader-only label.
 - `"label"` — text label only.
 
-**Bar Item Display** resolves across [**Breakpoints**](/docs/learn/resolution-cascade#breakpoint), scroll state, and minimized state so one [`NavbarList`](/docs/components/navbar#navbarlist) adapts cleanly across every edge.
+**Bar Item Display** resolves across [**Breakpoints**](/docs/learn/resolution-cascade#breakpoint), scroll state, and minimized state so one [`NavbarList`](/docs/components/navbar#navbarlist) adapts across every edge.
 
 ## Navigation Rail
+
+A full desktop sidebar takes too much horizontal room on tablets, while hiding navigation behind a menu button adds an extra tap to every route change.
 
 A **Navigation Rail** is a compact vertical navigation bar anchored to the `"left"` or `"right"` [**Edge Direction**](/docs/learn/resolution-cascade#edge-direction), presenting top-level destinations across `"icon"`, `"collapsed"`, or `"expanded"` width states (`railMode`) without turning into a full sidebar.
 
@@ -108,15 +122,21 @@ export function ResponsiveAppShell() {
 
 ## Scroll Landmark
 
+Reading raw `scrollY` pixels on every scroll frame re-renders React continuously and breaks whenever hero height changes across viewports.
+
 A **Scroll Landmark** is a tracked page element or viewport threshold observed to trigger discrete scroll state transitions—such as scrolling past a hero section or reaching a footer.
 
 Read discrete scroll flags (`scrolled`, `direction`, `retracted`, `landmarks`) with [`useScrollState`](/docs/reference/hooks#usescrollstate), which updates React state only when boolean thresholds cross. For continuous `0..1` reading progress with zero React re-renders per scroll pixel, compose [`ScrollProgress`](/docs/components/scroll-progress), [`ScrollProgressBar`](/docs/components/scroll-progress#scrollprogressbar), [`ScrollProgressRing`](/docs/components/scroll-progress#scrollprogressring), and [`ScrollProgressValue`](/docs/components/scroll-progress#scrollprogressvalue) backed by [`subscribeScrollProgress`](/docs/reference/hooks#subscribescrollprogress).
 
 ## Nav Indicator
 
+Static active borders feel abrupt when moving between links, while re-rendering React state on pointer hover causes jank in dense headers.
+
 A **Nav Indicator** is a sliding 2D visual highlight that tracks pointer hover, keyboard focus, open popups, or active state across horizontal or vertical navigation items. [`NavbarList`](/docs/components/navbar#navbarlist) integrates [`NavbarIndicator`](/docs/components/navbar#navbarindicator), and custom lists can attach [`useNavIndicator`](/docs/reference/hooks#usenavindicator) directly.
 
 ## Retraction Lock
+
+If a visitor opens a dropdown or focuses a search input inside a retractable bar and scrolls slightly, hiding the bar clips the active interaction.
 
 A **Retraction Lock** is a re-entrant hold acquired by an open overlay, menu, or focused descendant to prevent a navigation bar with `"retractable"`, `"minimizable"`, or landmark-hidden state from hiding or collapsing while an interaction is active.
 
@@ -146,10 +166,11 @@ export function PinnedSearchTrigger() {
   [`NavbarProvider`](/docs/components/navbar#navbarprovider) separates layout
   geometry (`useNavbarLayout`), scroll state (`useNavbarScroll`), and toggleable
   disclosure (`useNavbarDisclosure`) into independent contexts so scroll updates
-  never re-render static nav items or inset content. Bottom bars automatically
-  read safe-area insets (`env(safe-area-inset-bottom)`) and virtual keyboard
-  height via [`useVirtualKeyboard`](/docs/reference/hooks#usevirtualkeyboard) so
-  navigation stays above the home indicator without colliding with text input.
+  never re-render static nav items or inset content. Bottom bars read safe-area
+  insets (see [viewport prerequisites](/docs/quick-start/vite#prerequisites))
+  and virtual keyboard height via
+  [`useVirtualKeyboard`](/docs/reference/hooks#usevirtualkeyboard) so navigation
+  stays above the home indicator and software keyboard.
 </Aside>
 
 Explore all 4 edges, 6 presets, and live **Scroll Landmarks** in the [Navbar Playground](/playgrounds/navbar), or continue to [Layout, Sections & Grids](/docs/learn/layout-and-grids).

@@ -29,9 +29,7 @@ status: experimental
 
 ### Prerequisites & Peer Setup
 
-- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`).
-- **Direct layout dependency:** `grid` only. Installing `grid-intersections` brings in the exact four-item family (`grid-intersections`, `grid`, `patterns`, and `corner-marks`) once per file and CSS rule, without pulling in `section`, `container`, overlays, or icon packages.
-- **Manual setup:** Copy `grid-intersections.tsx`, `grid-intersections-engine.ts`, and `grid-intersections-geometry.ts` into `@/components/ui/shadcn-extended/` alongside `grid`, `patterns`, and `corner-marks`, and add the `@layer components` CSS rules from `grid-intersections.manifest.json` to your stylesheet.
+Requires a `shadcn/ui` Base UI project (see [prerequisites](/docs/quick-start/vite#prerequisites)). Directly depends only on `grid` (pulling `grid`, `patterns`, and `corner-marks` once without `section`, `container`, overlays, or icon packages). For manual setup, copy `grid-intersections*.ts{,x}` alongside those files and add `grid-intersections.manifest.json`'s `@layer components` CSS rules.
 
 Runnable demo:
 
@@ -113,7 +111,7 @@ export function MixedFinishesGrid() {
 
 ## CSS Tokens
 
-`GridIntersections` inherits the same six mark tokens as `CornerMarks` and `GridMark` without touching guide or frame paint:
+Inherits the shared `--mark-*` tokens across `CornerMarks` and `GridMark` without touching guide or frame paint (see [Grid Mark](/docs/learn/layout-and-grids#grid-mark)):
 
 | Token             | Default        | Notes                                                                |
 | ----------------- | -------------- | -------------------------------------------------------------------- |

@@ -31,9 +31,7 @@ status: new
 
 ### Prerequisites & Peer Setup
 
-- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`).
-- Installs flat to `@/components/ui/shadcn-extended/section.tsx` and adds the two low-specificity `:where(...)` rule selectors to your global stylesheet.
-- Keeps every other layout item (`patterns`, `corner-marks`, `container`, `grid`, `grid-intersections`) out of its direct and transitive dependencies. To add a hatched or dotted texture to a band, install `patterns` separately and apply `pattern-hatched` or `pattern-dotted` in `className`.
+Requires a `shadcn/ui` Base UI project (see [prerequisites](/docs/quick-start/vite#prerequisites)). Installs `@/components/ui/shadcn-extended/section.tsx` and two `:where(...)` rule selectors without pulling `patterns`, `corner-marks`, `container`, `grid`, or `grid-intersections` (install [`patterns`](/docs/reference/styles#patterns) separately for `pattern-hatched` or `pattern-dotted`).
 
 Runnable demo:
 
@@ -178,7 +176,7 @@ import { Section } from "@/components/ui/shadcn-extended/section"
 
 ### Padding placement with Container rails
 
-Put horizontal padding on `Section` when you want outer gutter space outside a Container's Frame Rails. Put padding inside `Container` to keep rails aligned at the outer edges and continuous through vertical spacing (a `40px` block with `12px` top and bottom padding gives `40px` of rail when `Section` owns the padding, and `64px` when `Container` owns it).
+Put horizontal padding on `Section` for outer gutter space outside a `Container`'s **Frame Rails**, or put padding inside `Container` so rails stay aligned and continuous across bands. See [Layout, Sections & Grids](/docs/learn/layout-and-grids#container).
 
 ### Flush and inset Grids
 

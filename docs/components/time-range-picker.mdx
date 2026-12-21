@@ -1,6 +1,6 @@
 ---
 title: Time Range Picker
-description: Choose start and end times together with overnight windows, duration limits and separate form names.
+description: Choose start and end times together with Overnight Windows, duration limits and separate form names.
 component: time-range-picker
 playground: /playgrounds/time-pickers
 related:
@@ -10,7 +10,7 @@ related:
   - date-time-picker
 ---
 
-Use `TimeRangePicker` for office hours, opening times or shifts. Each endpoint can use the same segmented field, scroll wheel, grid or list as [Time Picker](/docs/components/time-picker). A partial selection stays in the picker until both endpoints are valid.
+Use `TimeRangePicker` for office hours, opening times, or shifts (backed by React Aria per [Date and time](/docs/learn/date-and-time)). Each endpoint can use the same segmented field, scroll wheel, grid, or list as [Time Picker](/docs/components/time-picker). A [**Partial Selection**](/docs/learn/selection-commit#partial-selection) stays in the picker until both endpoints are valid.
 
 <ComponentPreview name="time-range-picker-demo" />
 
@@ -18,7 +18,7 @@ Use `TimeRangePicker` for office hours, opening times or shifts. Each endpoint c
 
 <InstallTabs name="time-range-picker" />
 
-Install the runnable example with its dependencies in a shadcn/ui Base UI project.
+Requires a `shadcn/ui` Base UI project (see [prerequisites](/docs/quick-start/vite#prerequisites)). Runnable demo:
 
 <InstallTabs name="time-range-picker-demo" />
 
@@ -62,11 +62,11 @@ export function NightShift() {
 
 Choose `bound="start"` or `bound="end"` on each `TimeRangePickerField`, `TimeRangePickerWheel`, `TimeRangePickerSlots` or `TimeRangePickerList`. Slot and list views accept `items` for irregular schedules. The end options and wheel columns reflect the current start and duration limits. Changing the start keeps the other endpoint available for correction.
 
-For a popover, combine `TimeRangePickerTrigger`, `TimeRangePickerValue` and `TimeRangePickerContent`. Add `commitMode="staged"` on the root and render `TimeRangePickerApply` and `TimeRangePickerCancel` inside `TimeRangePickerFooter` for an explicit confirmation step.
+For a popover, combine `TimeRangePickerTrigger`, `TimeRangePickerValue`, and `TimeRangePickerContent`. Set `commitMode="staged"` with `TimeRangePickerApply` and `TimeRangePickerCancel` inside `TimeRangePickerFooter` for explicit confirmation (see [Selection Commit](/docs/learn/selection-commit#selection-commit)).
 
-## Overnight windows and duration
+## Overnight Windows and duration
 
-The default range ends later on the same day. Set `allowOvernight` to allow a shift such as `23:00` to `01:00`. A lower bound later than the upper bound also opens an overnight window. With `minValue={new Time(22)}` and `maxValue={new Time(3)}`, a start at `23:00` can end at `01:00`. The reverse order falls outside that window.
+The default range ends later on the same day. Set `allowOvernight` to allow a shift such as `23:00` to `01:00`. A lower bound later than the upper bound also opens an **Overnight Window**. With `minValue={new Time(22)}` and `maxValue={new Time(3)}`, a start at `23:00` can end at `01:00`. The reverse order falls outside that window.
 
 Duration limits are inclusive and measured in seconds. The default minimum is one second. Set `minDurationSeconds={0}` to accept identical endpoints as zero duration. The readout adds `(+1d)` when the end falls after midnight.
 
@@ -103,7 +103,7 @@ export const signature: (props: TimeRangePickerProps) => ReactElement =
   name="TimeRangePickerProps"
 />
 
-- **Returns:** A `ReactElement` providing range state, bound time view contexts, host `Popover`, hidden proxy inputs (`startName` / `endName`), and optional `I18nProvider`.
+- **Returns:** A `ReactElement` providing range state, bound **Time View** contexts, host `Popover`, hidden proxy inputs (`startName` / `endName`), and optional `I18nProvider`.
 - **Throws:** None.
 - **Dev warnings:** None.
 
@@ -238,7 +238,7 @@ export const signature: (props: Popover.Description.Props) => ReactElement =
 
 ### `TimeRangePickerField`
 
-Segmented local time editor bound to either `bound="start"` or `bound="end"` (default `aria-label`: `"Start time"` or `"End time"`).
+Segmented **Wall Time** editor bound to either `bound="start"` or `bound="end"` (default `aria-label`: `"Start time"` or `"End time"`).
 
 ```ts
 // #fold Type check
@@ -262,7 +262,7 @@ export const signature: (props: TimeRangePickerFieldProps) => ReactElement =
 
 ### `TimeRangePickerSlots`
 
-Grid of selectable local times bound to `bound="start"` or `bound="end"`. When `bound="end"`, constrains selectable options against the current `start`, `allowOvernight`, and duration limits (`minDurationSeconds` / `maxDurationSeconds`).
+Grid of selectable **Wall Time** options bound to `bound="start"` or `bound="end"`. When `bound="end"`, constrains selectable options against the current `start`, `allowOvernight`, and duration limits (`minDurationSeconds` / `maxDurationSeconds`).
 
 ```ts
 // #fold Type check
@@ -286,7 +286,7 @@ export const signature: (props: TimeRangePickerOptionsProps) => ReactElement =
 
 ### `TimeRangePickerList`
 
-Single-column vertical list of selectable local times bound to `bound="start"` or `bound="end"`. Accepts the same `TimeRangePickerOptionsProps` (`bound`, `items`, `className`, `focusKey`, and ARIA label attributes) as `TimeRangePickerSlots`.
+Single-column vertical list of selectable **Wall Time** options bound to `bound="start"` or `bound="end"`. Accepts the same `TimeRangePickerOptionsProps` (`bound`, `items`, `className`, `focusKey`, and ARIA label attributes) as `TimeRangePickerSlots`.
 
 ```ts
 // #fold Type check
@@ -334,7 +334,7 @@ export const signature: (props: TimeRangePickerWheelProps) => ReactElement =
 
 ### `TimeRangePickerFooter`
 
-Footer action bar (`data-slot="selection-commit-footer"`, `data-picker-zone="footer"`, `data-mode`) using `--picker-inset` horizontal padding. Hidden by default when `visibility="staged"` and `commitMode="immediate"`; defaults omitted `children` to `TimeRangePickerClear` + `TimeRangePickerApply`.
+Footer action row (`data-slot="selection-commit-footer"`, `data-picker-zone="footer"`, `data-mode`) using `--picker-inset` horizontal padding. Hidden by default when `visibility="staged"` and `commitMode="immediate"`; defaults omitted `children` to `TimeRangePickerClear` + `TimeRangePickerApply`.
 
 ```ts
 // #fold Type check
@@ -374,7 +374,7 @@ export const signature: (props: ActionButtonProps) => ReactElement | null =
 
 ### `TimeRangePickerCancel`
 
-Staged-mode discard button (`data-slot="selection-commit-cancel"`, default label `"Cancel"`). Restores the committed time range and closes the popover.
+Staged-mode discard button (`data-slot="selection-commit-cancel"`, default label `"Cancel"`). Restores the committed **Time Range** and closes the popover.
 
 ```ts
 // #fold Type check

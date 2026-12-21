@@ -9,15 +9,15 @@ Third-party component libraries often force a second theme system, override your
 
 ## Your project's style
 
-The docs catalog, previews, and playgrounds render with Nova (`base-nova`), but `shadcn-extended` does not depend on Nova. Keep your existing `base-*` style in `components.json`.
+Third-party widgets that bundle a fixed visual theme force you to duplicate tokens or patch visual mismatches. The docs catalog, previews, and playgrounds render with Nova (`base-nova`), yet `shadcn-extended` does not depend on Nova. Keep your existing `base-*` style in `components.json`.
 
 When you install an adaptive overlay, menu, or picker, it imports your project's own `@/components/ui/*` primitives (`Dialog`, `Drawer`, `Sheet`, `Popover`, `Button`, `Input`). Every [**Native Surface**](/docs/learn/choosing-a-surface#native-surface), [**Drawer**](/docs/learn/choosing-a-surface#drawer), and [**Sheet**](/docs/learn/choosing-a-surface#sheet) inherits your colors, radii, borders, and typography automatically.
 
 ## CSS custom properties and cascade gating
 
-Conditional spacing, inset clearance, and overlay-context overrides are gated through CSS custom properties at low `:where(...)` specificity rather than high-specificity `:has(...)` selectors:
+High-specificity selectors such as `:has(...)` override consumer Tailwind utilities like `pb-0` or `p-6`, forcing `!important` workarounds. Conditional spacing, inset clearance, and overlay-context overrides are gated through CSS custom properties at low `:where(...)` specificity instead:
 
-- **Overlay & keyboard clearance:** [`DrawerKeyboardShell`](/docs/components/drawer-keyboard-shell) applies bottom safe-area and virtual-keyboard padding via `--responsive-overlay-bottom-inset` and `--drawer-keyboard-inset`, so passing `pb-0` or `p-6` through `className` wins cleanly via `cn()`.
+- **Overlay & keyboard clearance:** [`DrawerKeyboardShell`](/docs/components/drawer-keyboard-shell) applies bottom safe-area and virtual-keyboard padding via `--responsive-overlay-bottom-inset` and `--drawer-keyboard-inset`, so passing `pb-0` or `p-6` through `className` wins via `cn()`.
 - **Overlay-aware pickers & filters:** Temporal pickers and [`FacetedFilterInline`](/docs/components/faceted-filter#facetedfilterinline) adapt their panel frame, background, padding, and hit targets (`--picker-*` and `--facet-*`) automatically when mounted inside stock `Drawer`, `Sheet`, `Dialog`, or `Popover` content slots.
 - **Layout & pattern tokens:** [`Section`](/docs/components/section), [`Container`](/docs/components/container), [`Grid`](/docs/components/grid), [`CornerMarks`](/docs/components/corner-marks), and `patterns` inherit local tokens (`--mark-*`, `--guide-*`, `--pattern-*`) from any ancestor so light and dark subtrees follow `--border` and `--foreground` automatically.
 
@@ -25,7 +25,7 @@ See [Styles & CSS Contracts Reference](/docs/reference/styles) for the complete 
 
 ## Data state contracts
 
-Components expose semantic `data-*` attributes instead of brittle generated class names:
+Targeting generated utility hashes or internal class names breaks whenever styles change. Components expose semantic `data-*` attributes instead:
 
 - `data-slot="..."` identifies every structural part across overlays, menus, bars, pickers, and layout primitives.
 - `data-non-modal`, `data-adaptive-swapped`, `data-adaptive-deferred`, `data-adaptive-focus`, `data-adaptive-scroll`, and `data-adaptive-defer` coordinate live [**Overlay Sessions**](/docs/learn/overlay-sessions#overlay-session) and [**Surface Swaps**](/docs/learn/overlay-sessions#surface-swap).
@@ -33,15 +33,17 @@ Components expose semantic `data-*` attributes instead of brittle generated clas
 
 ## Opt-in functional styles
 
-Core components ([`Adaptive`](/docs/components/adaptive), [`ByInput`](/docs/components/by-input), and hooks) emit `0 B` of CSS. Two standalone, CSS-only `registry:style` manifests provide opt-in functional CSS with zero JavaScript or theme tokens:
+Bundling overlay and pattern CSS into every component bloats stylesheets for apps that never render those features. Core components ([`Adaptive`](/docs/components/adaptive), [`ByInput`](/docs/components/by-input), and hooks) emit `0 B` of CSS. Two standalone, CSS-only `registry:style` manifests provide opt-in functional CSS with zero JavaScript or theme tokens:
 
 - **`adaptive-overlay-css`:** Distributed overlay CSS for stock `Dialog` and `Sheet` compositions—suppressing enter animations during a [**Surface Swap**](/docs/learn/overlay-sessions#surface-swap), bounding deferred panels, hiding non-modal backdrops, enlarging coarse-pointer close targets to `2.75rem`, and honoring `prefers-reduced-motion` on Dialog backdrops. Installing [`DrawerKeyboardShell`](/docs/components/drawer-keyboard-shell) or [`AlertDrawer`](/docs/components/alert-drawer) pulls it automatically. See [`adaptive-overlay-css` Reference](/docs/reference/styles#adaptive-overlay-css) for install tabs and exact manual CSS.
 - **`patterns`:** First-paint hatched and dotted background utilities (`.pattern-hatched`, `.pattern-dotted`) shared with `[data-slot="grid-cell"][data-pattern]`. Installing [`Grid`](/docs/components/grid) pulls it automatically; install it standalone to decorate native HTML, [`Section`](/docs/components/section), or [`Container`](/docs/components/container). See [`patterns` Reference](/docs/reference/styles#patterns) for install tabs, custom properties, and exact manual CSS.
 
 ## Safe areas, touch targets, and RTL
 
-- **Touch targets:** With [`adaptive-overlay-css`](/docs/reference/styles#adaptive-overlay-css), coarse pointers (`@media (any-pointer: coarse)`) expand direct `Dialog` and `Sheet` close buttons to a `2.75rem × 2.75rem` (44 px) `::after` hit area while keeping the visual icon size unchanged.
-- **Reduced motion:** Animations and transitions on Dialog backdrops and swapped overlays disable cleanly under `@media (prefers-reduced-motion: reduce)`.
+Edge-anchored overlays and controls fail on phones and right-to-left locales when safe areas are unconfigured, hit targets shrink below 44 px, animations ignore reduced-motion settings, or physical spacing does not mirror.
+
+- **Safe areas & root isolation:** Enable `viewport-fit=cover` and root stacking isolation once per app; see [Viewport and root isolation CSS](/docs/reference/configuration#viewport-and-root-isolation-css).
+- **Touch targets & reduced motion:** [`adaptive-overlay-css`](/docs/reference/styles#adaptive-overlay-css) expands coarse-pointer `Dialog`/`Sheet` close buttons to `2.75rem × 2.75rem` (44 px) and disables Dialog backdrop and swapped-overlay animations under `@media (prefers-reduced-motion: reduce)`.
 - **Right-to-left (`dir="rtl"`):** Logical spacing (`ps-*`, `pe-*`, `ms-*`, `me-*`) and logical layout alignment (`rails="start"`, `--guide-horizontal-inset-start`) mirror automatically. Physical viewport [**Edge Directions**](/docs/learn/resolution-cascade#edge-direction) (`"left"` and `"right"`) on [**Drawers**](/docs/learn/choosing-a-surface#drawer), [**Sheets**](/docs/learn/choosing-a-surface#sheet), and [`Navbar`](/docs/components/navbar) stay physical; swap `"left"` and `"right"` explicitly when a layout calls for mirrored edges.
 
 <Aside title="Why registry manifests forbid :root theme tokens and use the ~ combinator">

@@ -52,7 +52,7 @@ export function SelectAllReports({
 }
 ```
 
-Press `Space` on a focused checkbox to toggle it. The parent controls the mixed state through `indeterminate`. A partial selection exposes `aria-checked="mixed"` and displays a minus. With a custom `render` function, spread the supplied props onto the root element and keep `props.children` so the indicator remains visible.
+Press `Space` on a focused checkbox to toggle it. The parent controls the mixed state through `indeterminate`. Setting `indeterminate` exposes `aria-checked="mixed"` and displays a minus icon when a subset of child items is selected (this is checkbox mixed state, distinct from a picker [**Partial Selection**](/docs/learn/selection-commit#partial-selection)). With a custom `render` function, spread the supplied props onto the root element and keep `props.children` so the indicator remains visible.
 
 For a searchable list, [FacetedFilterSelectAll](/docs/components/faceted-filter) already computes these states over the filtered, enabled options and preserves selections outside the filter.
 
