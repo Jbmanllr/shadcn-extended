@@ -9,11 +9,11 @@ Complete reference for configuring `shadcn-extended` in your project. For the co
 
 `shadcn-extended` requires a `shadcn/ui` project configured with a Base UI preset (`base-*`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`. Every registry item is published as CORS-enabled static JSON at `/r/<name>.json`.
 
-| Mode                             | Command Format                                               | When to Use                                                                                                                             |
-| -------------------------------- | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
-| **Hosted URL (Default)**         | `pnpm dlx shadcn@latest add https://<origin>/r/<item>.json`  | Direct URL installs without editing `components.json`                                                                                   |
-| **`@shadcn-extended` Namespace** | `pnpm dlx shadcn@latest add @shadcn-extended/<item>`         | Projects with `"@shadcn-extended"` registered in `components.json`                                                                      |
-| **GitHub Fallback**              | `pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/<item>` | Direct [GitHub repository](https://github.com/Jbmanllr/shadcn-extended/blob/main/registry.json) manifest installs without a hosted site |
+| Mode                             | Command Format                                              | When to Use                                                                                                                             |
+| -------------------------------- | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| **Hosted URL (Default)**         | `pnpm dlx shadcn@latest add https://<origin>/r/<item>.json` | Direct URL installs without editing `components.json`                                                                                   |
+| **`@shadcn-extended` Namespace** | `pnpm dlx shadcn@latest add @shadcn-extended/<item>`        | Projects with `"@shadcn-extended"` registered in `components.json`                                                                      |
+| **GitHub Fallback**              | `pnpm dlx shadcn@latest add <owner>/<repo>/<item>`          | Direct [GitHub repository](https://github.com/Jbmanllr/shadcn-extended/blob/main/registry.json) manifest installs without a hosted site |
 
 To enable the `@shadcn-extended` namespace, add `registries` to `components.json`:
 

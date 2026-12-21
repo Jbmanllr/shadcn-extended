@@ -1,0 +1,109 @@
+---
+title: Sync Tailwind v4 custom breakpoints with @theme static
+description: Align Tailwind v4 @theme static breakpoints across CSS utilities, Grid queries, ResponsiveProvider, and zero-provider runtime hooks.
+---
+
+Declare your viewport [**Breakpoints**](/docs/learn/resolution-cascade#breakpoint) once inside `@theme static` so Tailwind CSS v4 utilities, viewport [`Grid`](/docs/components/grid) queries, [`Adaptive`](/docs/components/adaptive), and zero-provider hooks (`useBreakpoint`, `useBreakpointValue`, `useResponsiveSurface`) all switch at the exact same pixel threshold—while keeping subtree overrides isolated via [`ResponsiveProvider`](/docs/reference/hooks#responsiveprovider).
+
+## What it assumes
+
+- [Breakpoint & Resolution Cascade](/docs/learn/resolution-cascade#resolution-cascade) — mobile-first inheritance across ascending width tiers.
+- [Synchronizing Tailwind v4 Breakpoints (`@theme static`)](/docs/learn/resolution-cascade#synchronizing-tailwind-v4-breakpoints-theme-static) — why ordinary `@theme` tree-shakes unused `--breakpoint-*` custom properties from `:root`.
+- [Global Config & `<ResponsiveProvider>`](/docs/learn/resolution-cascade#global-config--responsiveprovider) — per-key width precedence across nested providers and static defaults.
+- [Container Breakpoint](/docs/learn/layout-and-grids#container-breakpoint) — container-scoped `--container-*` widths used by [`Grid`](/docs/components/grid) when `responsive="container"`.
+
+## Walkthrough
+
+1. **Publish host overrides with `@theme static`.** Put `--breakpoint-*` (and optional `--container-*`) declarations inside `@theme static` in your global stylesheet so Tailwind emits them on `:root`. Zero-provider hooks read `:root` automatically without mounting [`ResponsiveProvider`](/docs/reference/hooks#responsiveprovider).
+2. **Keep CSS and JS on the same tier name.** Use the same tier (`md`) in Tailwind classes (`md:*`), viewport [`Grid`](/docs/components/grid) maps (`responsive="viewport"`), [`Adaptive`](/docs/components/adaptive), and [`useBreakpointValue`](/docs/reference/hooks#usebreakpointvalue).
+3. **Override one tier or replace the scale for a subtree.** Pass a partial object such as `<ResponsiveProvider breakpoints={{ md: "880px" }}>` to move only `md` inside a subtree while keeping sibling tiers on `:root`, or pass novel keys (`{ xs: "30rem", wide: "80rem" }`) to replace the scale wholesale for that subtree.
+4. **Thread custom tier unions through generics.** When introducing novel **Breakpoint** names, pass the custom union type to `<Adaptive<CustomTier>>` and `useBreakpointValue<Value, CustomTier>`, and match `ssrBreakpoint` and `defaultResponsive` to keys in your custom scale.
+
+## Complete example
+
+Add the custom **Breakpoint** definitions to your global stylesheet (`app/globals.css` or `src/index.css`):
+
+```css
+@import "tailwindcss";
+
+@theme static {
+  --breakpoint-md: 51rem;
+  --container-md: 29rem;
+}
+```
+
+Use zero-provider hooks for host-wide `@theme static` tiers, and wrap isolated subtrees in [`ResponsiveProvider`](/docs/reference/hooks#responsiveprovider) when a workspace needs its own scale:
+
+```tsx
+// #fold Show imports
+"use client"
+
+import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
+import { Grid, GridCell } from "@/components/ui/shadcn-extended/grid"
+import { ResponsiveProvider } from "@/components/ui/shadcn-extended/responsive-provider"
+import {
+  useBreakpoint,
+  useBreakpointValue,
+} from "@/hooks/use-responsive-surface"
+// #endfold
+
+// 1. Host-wide view: switches at 51rem (816px) via :root --breakpoint-md from @theme static.
+export function HostSyncedOverview() {
+  const breakpoint = useBreakpoint()
+  const columns = useBreakpointValue({ base: 1, md: 3 })
+
+  return (
+    <section aria-label="Workspace overview" data-breakpoint={breakpoint}>
+      <Grid responsive="viewport" columns={{ base: 1, md: 3 }}>
+        <GridCell className="p-4">Active tier: {breakpoint}</GridCell>
+        <GridCell className="p-4">Resolved columns: {columns}</GridCell>
+        <GridCell className="p-4">Synced with @theme static</GridCell>
+      </Grid>
+    </section>
+  )
+}
+
+// 2. Subtree custom scale: replaces default tiers only inside ResponsiveProvider.
+const WORKSPACE_BREAKPOINTS = { xs: "30rem", wide: "80rem" } as const
+type WorkspaceTier = "base" | keyof typeof WORKSPACE_BREAKPOINTS
+
+function SplitWorkspacePanes() {
+  const density = useBreakpointValue<"compact" | "roomy", WorkspaceTier>({
+    base: "compact",
+    wide: "roomy",
+  })
+
+  return (
+    <Adaptive<WorkspaceTier>
+      base={<section data-density={density}>Inbox</section>}
+      xs={
+        <section className="grid grid-cols-2 gap-4" data-density={density}>
+          <div>Inbox</div>
+          <div>Messages</div>
+        </section>
+      }
+      wide={
+        <section className="grid grid-cols-3 gap-4" data-density={density}>
+          <div>Inbox</div>
+          <div>Messages</div>
+          <div>Details</div>
+        </section>
+      }
+    />
+  )
+}
+
+export function CustomScaleSubtree() {
+  return (
+    <ResponsiveProvider
+      breakpoints={WORKSPACE_BREAKPOINTS}
+      defaultResponsive="wide"
+      ssrBreakpoint="xs"
+    >
+      <SplitWorkspacePanes />
+    </ResponsiveProvider>
+  )
+}
+```
+
+See [Configuration Reference](/docs/reference/configuration#responsive-configuration-keys) for all `@/lib/responsive-config.ts` keys and [Grid Breakpoints](/docs/components/grid#breakpoints-custom-themes-and-theme-static) when adding custom **Container Breakpoint** names to `GRID_BREAKPOINTS`.

@@ -1,4 +1,5 @@
 import calendarSource from "../../../recipes/examples/choose-date.tsx?raw"
+import { parseCodeFolds } from "../../../shared/code-folds"
 import {
   COMMAND_ITEMS,
   CONTENT_STATE_KEY,
@@ -778,9 +779,10 @@ const MODULE_FORMATTERS: ReadonlyArray<readonly [HelperId, string]> = [
 ]
 
 export function extractExportedFunctionBlock(
-  source: string,
+  rawSource: string,
   symbolName: string,
 ): string {
+  const source = parseCodeFolds(rawSource).cleanCode
   const escaped = symbolName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
   const matches = [
     ...source.matchAll(new RegExp(`^export function ${escaped}\\b`, "gm")),

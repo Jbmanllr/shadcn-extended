@@ -124,6 +124,15 @@ export const LEARN_ORDER = [
   "styling",
 ] as const
 
+export const GUIDE_ORDER = [
+  "tailwind-v4-breakpoints",
+  "nextjs-rsc-patterns",
+  "navbar-with-sidebar",
+  "async-virtualized-faceted-filter",
+  "section-container-grid-bands",
+  "experimental-session-portal",
+] as const
+
 export const REFERENCE_ORDER = ["hooks", "styles", "configuration"] as const
 
 function collectPageItems(
@@ -237,7 +246,7 @@ export function buildOrderedDocsPageTree(
     compareWithOrder(a.url, b.url, QUICK_START_ORDER),
   )
   learnItems.sort((a, b) => compareWithOrder(a.url, b.url, LEARN_ORDER))
-  guideItems.sort((a, b) => a.url.localeCompare(b.url, "en"))
+  guideItems.sort((a, b) => compareWithOrder(a.url, b.url, GUIDE_ORDER))
   referenceItems.sort((a, b) => compareWithOrder(a.url, b.url, REFERENCE_ORDER))
 
   const recipesSubfolder: PageTree.Folder = {

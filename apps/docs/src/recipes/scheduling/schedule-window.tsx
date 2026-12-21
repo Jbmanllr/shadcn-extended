@@ -1,3 +1,4 @@
+// #fold
 "use client"
 import { Time } from "@internationalized/date"
 import { Button } from "@/components/ui/button"
@@ -29,6 +30,7 @@ import {
   TimeRangePickerSlots,
 } from "@/components/ui/shadcn-extended/time-range-picker"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+// #endfold
 
 export function ScheduleWindow({
   label = "Set availability",

@@ -1,3 +1,4 @@
+// #fold
 "use client"
 
 import { useId } from "react"
@@ -25,6 +26,7 @@ import {
 } from "@/components/ui/popover"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 import { useStagedValue } from "@/hooks/use-staged-value"
+// #endfold
 
 export function EditNote({
   defaultValue = "Meet at noon",

@@ -1,0 +1,190 @@
+---
+title: Preserve live DOM state across surface swaps with the experimental Session Portal
+description: Keep uncontrolled inputs, file pickers, and local DOM state mounted across Drawer, Sheet, and Dialog Surface Swaps with useSessionPortal.
+---
+
+Keep an uncontrolled form—including `<input type="file">`, third-party widgets, and local component state—mounted in one live DOM container while its [**Overlay Session**](/docs/learn/overlay-sessions#overlay-session) transitions across [**Drawer**](/docs/learn/choosing-a-surface#drawer), [**Sheet**](/docs/learn/choosing-a-surface#sheet), and `Dialog` [**Surfaces**](/docs/learn/choosing-a-surface#surface) using the experimental client-only `useSessionPortal` recipe.
+
+## What it assumes
+
+- [When CSS is enough](/docs/learn/choosing-a-surface#when-css-is-enough) — prefer one CSS-responsive host or lifted controlled values (`useStagedValue`) before reaching for DOM reparenting.
+- [Overlay Session & Surface Swap](/docs/learn/overlay-sessions#surface-swap) — how [`useAdaptiveOverlay`](/docs/reference/hooks#useadaptiveoverlay) coordinates `open` and `swapPhase`.
+- [Safe area and virtual keyboard](/docs/learn/overlay-sessions#safe-area-and-virtual-keyboard) — keeping bottom **Drawer** forms usable above mobile keyboards.
+
+## Walkthrough
+
+1. **Copy the experimental helper alongside your client component.** Copy [experimental-session-portal.ts](https://github.com/Jbmanllr/shadcn-extended/blob/main/apps/docs/src/playgrounds/adaptive-builder/experimental-session-portal.ts) into your project's client directory. The helper uses `moveBefore` when supported to preserve live DOM state across moves and falls back to `appendChild` otherwise.
+2. **Create one portal container beside `useAdaptiveOverlay`.** Pass `overlay` (`{ open, swapPhase }`) and your self-contained form element to `useSessionPortal(overlay, <UploadForm />)`. The container stays allocated for the entire **Overlay Session** and resets cleanly when the overlay truly closes.
+3. **Mount one empty slot inside each Surface branch.** Attach `ref={slotRef}` and `data-adaptive-scroll` to an empty `<div>` inside each branch (`DrawerKeyboardShellBody`, `SheetContent`, `DialogContent`), then render `{portal}` once outside `<Adaptive>`.
+4. **Keep primitive context parts in each Surface tree.** Keep `DrawerTitle`, `DialogTitle`, descriptions, close buttons, and nested popups inside their stock primitive—moving a DOM node cannot transfer React context across hosts. Direct-child CSS selectors must account for the wrapper `[data-session-portal]` element inside the slot.
+5. **Defer sensitive embeds and run device checks before shipping.** Add `data-adaptive-defer` to sensitive elements that must not move mid-interaction, never move an active `<iframe>`, and complete the [adaptive device checklist](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/testing/adaptive-device-checks.md) (iOS Safari, VoiceOver, NVDA, IME composition, rotation, and zoom) before considering production use.
+
+## Complete example
+
+```tsx
+// #fold Show imports
+"use client"
+
+import { useState } from "react"
+
+import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
+import {
+  Drawer,
+  DrawerClose,
+  DrawerDescription,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
+import {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet"
+import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
+import {
+  DrawerKeyboardShell,
+  DrawerKeyboardShellBody,
+} from "@/components/ui/shadcn-extended/drawer-keyboard-shell"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+import { useSessionPortal } from "./experimental-session-portal"
+// #endfold
+
+function UploadDocumentForm({
+  onSave,
+}: {
+  readonly onSave: (data: FormData) => void
+}) {
+  const [stepCount, setStepCount] = useState(0)
+
+  return (
+    <form
+      className="grid min-w-0 gap-3"
+      onSubmit={(event) => {
+        event.preventDefault()
+        onSave(new FormData(event.currentTarget))
+      }}
+    >
+      <label className="grid gap-1 text-sm">
+        Project name
+        <input name="project" className="rounded-md border px-3 py-2" />
+      </label>
+      <label className="grid gap-1 text-sm">
+        Attachment
+        <input type="file" name="attachment" />
+      </label>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => setStepCount((count) => count + 1)}
+        >
+          Local counter: {stepCount}
+        </Button>
+        <Button type="submit">Upload</Button>
+      </div>
+    </form>
+  )
+}
+
+export function UploadDocumentOverlay({
+  onSave,
+}: {
+  readonly onSave: (data: FormData) => void
+}) {
+  const overlay = useAdaptiveOverlay({
+    nativeSurface: "dialog",
+    responsive: { base: "drawer-bottom", sm: "sheet-right", lg: "dialog" },
+  })
+  const { ref: slotRef, portal } = useSessionPortal(
+    overlay,
+    <UploadDocumentForm onSave={onSave} />,
+  )
+
+  const trigger = (
+    <Button type="button" variant="outline" className="min-h-11">
+      Upload document
+    </Button>
+  )
+  const slot = (
+    <div
+      ref={slotRef}
+      data-adaptive-scroll="upload-form"
+      className="max-h-[50dvh] min-w-0 overflow-auto"
+    />
+  )
+
+  return (
+    <>
+      <Adaptive
+        overlay={overlay}
+        base={
+          <Drawer {...overlay.root} swipeDirection="down" showSwipeHandle>
+            <DrawerTrigger {...overlay.trigger} render={trigger} />
+            <DrawerKeyboardShell {...overlay.content} edge="bottom">
+              <DrawerHeader>
+                <DrawerTitle>Upload document</DrawerTitle>
+                <DrawerDescription>
+                  Selected files stay attached across Surface Swaps.
+                </DrawerDescription>
+              </DrawerHeader>
+              <DrawerKeyboardShellBody>{slot}</DrawerKeyboardShellBody>
+              <DrawerClose render={<Button type="button" variant="outline" />}>
+                Close
+              </DrawerClose>
+            </DrawerKeyboardShell>
+          </Drawer>
+        }
+        sm={
+          <Sheet {...overlay.root}>
+            <SheetTrigger {...overlay.trigger} render={trigger} />
+            <SheetContent {...overlay.content} side="right">
+              <SheetHeader>
+                <SheetTitle>Upload document</SheetTitle>
+                <SheetDescription>
+                  Selected files stay attached across Surface Swaps.
+                </SheetDescription>
+              </SheetHeader>
+              {slot}
+              <SheetClose render={<Button type="button" variant="outline" />}>
+                Close
+              </SheetClose>
+            </SheetContent>
+          </Sheet>
+        }
+        lg={
+          <Dialog {...overlay.root}>
+            <DialogTrigger {...overlay.trigger} render={trigger} />
+            <DialogContent {...overlay.content} showCloseButton={false}>
+              <DialogHeader>
+                <DialogTitle>Upload document</DialogTitle>
+                <DialogDescription>
+                  Selected files stay attached across Surface Swaps.
+                </DialogDescription>
+              </DialogHeader>
+              {slot}
+              <DialogClose render={<Button type="button" variant="outline" />}>
+                Close
+              </DialogClose>
+            </DialogContent>
+          </Dialog>
+        }
+      />
+      {portal}
+    </>
+  )
+}
+```

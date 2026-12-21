@@ -1,6 +1,14 @@
 import { studioPresetNames, type StudioPresetId } from "../studio-presets.ts"
+import {
+  RECIPE_GUIDES,
+  type RecipeAssumption,
+  type RecipeGuideMeta,
+  type RecipeStep,
+} from "./recipe-guides.ts"
 
-export interface Recipe {
+export type { RecipeAssumption, RecipeGuideMeta, RecipeStep }
+
+interface RecipeBase {
   readonly slug: string
   readonly directory?: "navigation" | "scheduling"
   readonly preset?: StudioPresetId
@@ -14,7 +22,17 @@ export interface Recipe {
   readonly dependencies: readonly string[]
 }
 
-export const profileRecipe = {
+export interface Recipe extends RecipeBase, RecipeGuideMeta {}
+
+function withGuide(entry: RecipeBase): Recipe {
+  const guide = RECIPE_GUIDES[entry.slug]
+  if (!guide) {
+    throw new Error(`Missing guide metadata for recipe "${entry.slug}".`)
+  }
+  return { ...entry, ...guide }
+}
+
+export const profileRecipe: Recipe = withGuide({
   slug: "edit-profile",
   preset: "drawer-sheet-dialog",
   title: "Edit a profile",
@@ -38,7 +56,7 @@ export const profileRecipe = {
     "drawer",
     "sheet",
   ],
-} satisfies Recipe
+})
 
 const popoverParts = [
   "use-adaptive-overlay",
@@ -51,7 +69,7 @@ const pickerInstructions =
   "Open in a Drawer, edit and resize. Cancel discards the Staged Draft and Apply updates the submitted value. Open in a Popover to commit complete values immediately. Change label to name the task."
 
 const menuParts = ["adaptive", "use-adaptive-overlay", "menu-list", "drawer"]
-export const recipes: readonly Recipe[] = [
+const rawRecipes: readonly RecipeBase[] = [
   profileRecipe,
   {
     slug: "archive-project",
@@ -340,6 +358,10 @@ export const recipes: readonly Recipe[] = [
   },
 ]
 
+export const recipes: readonly Recipe[] = rawRecipes.map((entry) =>
+  entry.slug === profileRecipe.slug ? profileRecipe : withGuide(entry),
+)
+
 export function studioLink({ preset }: Recipe) {
   if (!preset) return
   return {
@@ -375,10 +397,14 @@ export const recipeGroups = groupRecipesBySurface(recipes)
 export function recipeSearchText(recipe: Recipe) {
   return [
     recipe.title,
+    recipe.guideTitle,
+    recipe.guideSubtitle,
     recipe.surface,
     recipe.description,
     recipe.keywords,
+    ...recipe.steps.map((step) => step.title),
     "recipe",
+    "guide",
   ]
     .join(" ")
     .toLowerCase()

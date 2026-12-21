@@ -742,7 +742,41 @@
       "usage",
       "values-and-forms"
     ],
-    "/docs/guides": ["interactive-recipes", "where-to-go-next"],
+    "/docs/guides": ["interactive-recipes", "task-guides", "where-to-go-next"],
+    "/docs/guides/async-virtualized-faceted-filter": [
+      "complete-example",
+      "walkthrough",
+      "what-it-assumes",
+      "wiring-tanstackreact-query-useinfinitequery-instead-of-useasyncfacetitems",
+      "zero-dependency-remote-search--virtualization-useasyncfacetitems--usevirtualfacetlist"
+    ],
+    "/docs/guides/experimental-session-portal": [
+      "complete-example",
+      "walkthrough",
+      "what-it-assumes"
+    ],
+    "/docs/guides/navbar-with-sidebar": [
+      "complete-example",
+      "desktop-sidebar--mobile-bottom-navbar-with-more-sheet-and-retraction-lock",
+      "desktop-sidebartrigger--toggleable-mobile-navbartrigger",
+      "walkthrough",
+      "what-it-assumes"
+    ],
+    "/docs/guides/nextjs-rsc-patterns": [
+      "complete-example",
+      "walkthrough",
+      "what-it-assumes"
+    ],
+    "/docs/guides/section-container-grid-bands": [
+      "complete-example",
+      "walkthrough",
+      "what-it-assumes"
+    ],
+    "/docs/guides/tailwind-v4-breakpoints": [
+      "complete-example",
+      "walkthrough",
+      "what-it-assumes"
+    ],
     "/docs/learn/bars-and-scroll": [
       "bar-behavior",
       "bar-chrome",

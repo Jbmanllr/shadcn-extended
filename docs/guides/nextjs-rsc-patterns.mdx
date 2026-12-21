@@ -1,0 +1,184 @@
+---
+title: Share Server Components across adaptive surfaces in Next.js App Router
+description: Render one Server Component subtree inside client Drawer, Sheet, and Dialog branches with deterministic SSR Breakpoint defaults and React.cache deduplication.
+---
+
+Render database-backed React Server Components inside adaptive [**Drawer**](/docs/learn/choosing-a-surface#drawer), [**Sheet**](/docs/learn/choosing-a-surface#sheet), and `Dialog` overlays in Next.js App Router—keeping stock `Drawer` behind `"use client"`, deduplicating server queries across branches with `React.cache`, and matching server HTML to initial client hydration.
+
+## What it assumes
+
+- [Next.js App Router Quick Start](/docs/quick-start/nextjs) — `viewportFit: "cover"` and `.root { isolation: isolate }` are configured.
+- [Three-Brick Architecture & Surface](/docs/learn/choosing-a-surface#three-brick-architecture) — why stock host primitives are wrapped directly in JSX.
+- [Overlay Session & Surface Swap](/docs/learn/overlay-sessions#surface-swap) — how [`useAdaptiveOverlay`](/docs/reference/hooks#useadaptiveoverlay) keeps one session live across widths.
+- [Global Config & `<ResponsiveProvider>`](/docs/learn/resolution-cascade#global-config--responsiveprovider) — deterministic `ssrBreakpoint` and `ssrInputCapability` snapshots.
+
+## Walkthrough
+
+1. **Isolate overlay hooks and stock `Drawer` in a `"use client"` shell.** Unmodified upstream `src/components/ui/drawer.tsx` calls `React.createContext` without a top-level `"use client"` directive, so import `Drawer`, `Sheet`, `Dialog`, `Adaptive`, and `useAdaptiveOverlay` inside a client component that accepts Server Component content via `children` or element props.
+2. **Create a shared Server Component element once.** Assign `const summary = <ServerOrderSummary orderId={orderId} />` in the Server Component and pass that variable into every adaptive branch so React reuses the element in the RSC payload.
+3. **Deduplicate queries across distinct branch components with `React.cache`.** When `base` and `md` pass different Server Components that read the same record, wrap the data loader in `cache(...)` so the query executes once per request.
+4. **Match SSR snapshots to the expected first paint.** Set `ssrBreakpoint` in `@/lib/responsive-config.ts` globally or wrap a route segment in [`ResponsiveProvider`](/docs/reference/hooks#responsiveprovider) so server rendering and initial hydration agree before post-hydration viewport updates run.
+
+## Complete example
+
+```tsx
+// #fold Show imports
+"use client"
+
+import { cache, type ReactNode } from "react"
+
+import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
+import {
+  Drawer,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet"
+import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
+import {
+  DrawerKeyboardShell,
+  DrawerKeyboardShellBody,
+} from "@/components/ui/shadcn-extended/drawer-keyboard-shell"
+import { ResponsiveProvider } from "@/components/ui/shadcn-extended/responsive-provider"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+// #endfold
+
+// Client shell module ("use client") owning useAdaptiveOverlay and stock hosts.
+export function OrderInspectorShell({
+  title,
+  children,
+}: {
+  readonly title: string
+  readonly children: ReactNode
+}) {
+  const overlay = useAdaptiveOverlay({
+    nativeSurface: "dialog",
+    responsive: { base: "drawer-bottom", sm: "sheet-right", lg: "dialog" },
+  })
+  const trigger = (
+    <Button type="button" variant="outline" className="min-h-11">
+      Inspect order
+    </Button>
+  )
+
+  return (
+    <Adaptive
+      overlay={overlay}
+      base={
+        <Drawer {...overlay.root} swipeDirection="down" showSwipeHandle>
+          <DrawerTrigger {...overlay.trigger} render={trigger} />
+          <DrawerKeyboardShell {...overlay.content} edge="bottom">
+            <DrawerHeader>
+              <DrawerTitle>{title}</DrawerTitle>
+            </DrawerHeader>
+            <DrawerKeyboardShellBody data-adaptive-scroll="order-details">
+              {children}
+            </DrawerKeyboardShellBody>
+          </DrawerKeyboardShell>
+        </Drawer>
+      }
+      sm={
+        <Sheet {...overlay.root}>
+          <SheetTrigger {...overlay.trigger} render={trigger} />
+          <SheetContent {...overlay.content} side="right">
+            <SheetHeader>
+              <SheetTitle>{title}</SheetTitle>
+            </SheetHeader>
+            <div
+              data-adaptive-scroll="order-details"
+              className="overflow-y-auto px-4 pb-4"
+            >
+              {children}
+            </div>
+          </SheetContent>
+        </Sheet>
+      }
+      lg={
+        <Dialog {...overlay.root}>
+          <DialogTrigger {...overlay.trigger} render={trigger} />
+          <DialogContent {...overlay.content}>
+            <DialogHeader>
+              <DialogTitle>{title}</DialogTitle>
+            </DialogHeader>
+            <div
+              data-adaptive-scroll="order-details"
+              className="max-h-[60dvh] overflow-y-auto"
+            >
+              {children}
+            </div>
+          </DialogContent>
+        </Dialog>
+      }
+    />
+  )
+}
+
+// #fold Show cached Server Component loader and summaries
+interface OrderRecord {
+  readonly id: string
+  readonly customer: string
+  readonly total: string
+}
+
+const getOrder = cache((orderId: string): OrderRecord => ({
+  id: orderId,
+  customer: "Ada Lovelace",
+  total: "$420.00",
+}))
+
+function CompactOrderSummary({ orderId }: { readonly orderId: string }) {
+  const order = getOrder(orderId)
+  return (
+    <p className="text-sm">
+      {order.id} · {order.total}
+    </p>
+  )
+}
+
+function DetailedOrderSummary({ orderId }: { readonly orderId: string }) {
+  const order = getOrder(orderId)
+  return (
+    <dl className="grid gap-1 text-sm">
+      <dt className="font-medium">Order {order.id}</dt>
+      <dd className="text-muted-foreground">
+        {order.customer} — {order.total}
+      </dd>
+    </dl>
+  )
+}
+// #endfold
+
+// Server Component page composing one shared element into the client shell
+// and cached branch summaries across Breakpoints.
+export function OrderDetailPage({ orderId }: { readonly orderId: string }) {
+  const sharedDetails = <DetailedOrderSummary orderId={orderId} />
+
+  return (
+    <ResponsiveProvider defaultResponsive="md" ssrBreakpoint="md">
+      <div className="flex flex-col gap-4">
+        <Adaptive
+          base={<CompactOrderSummary orderId={orderId} />}
+          md={sharedDetails}
+        />
+        <OrderInspectorShell title={`Order ${orderId}`}>
+          {sharedDetails}
+        </OrderInspectorShell>
+      </div>
+    </ResponsiveProvider>
+  )
+}
+```

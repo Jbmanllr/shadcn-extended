@@ -1,3 +1,4 @@
+// #fold
 "use client"
 
 import { Time } from "@internationalized/date"
@@ -31,6 +32,7 @@ import {
   TimePickerSlots,
 } from "@/components/ui/shadcn-extended/time-picker"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+// #endfold
 
 export function ChooseTime({ label = "Choose time" }: { label?: string }) {
   const overlay = useAdaptiveOverlay({

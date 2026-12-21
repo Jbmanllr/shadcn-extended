@@ -1,25 +1,56 @@
-import { CopyIcon } from "lucide-react"
+import { cn } from "cn"
+import { useFumadocsLoader } from "fumadocs-core/source/client"
+import type { TOCItemType } from "fumadocs-core/toc"
+import {
+  DocsBody,
+  DocsDescription,
+  DocsPage,
+  DocsTitle,
+} from "fumadocs-ui/layouts/docs/page"
+import { CopyIcon, FlaskConicalIcon } from "lucide-react"
+import { data, Link } from "react-router"
+
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { useCopyFeedback } from "../shared/clipboard"
-import { usePackageManager } from "../lib/preferences"
+
+import type { Route } from "./+types/recipes.$slug"
+import { transformerCodeFolds } from "../build/shiki-fold-transformer"
+import { AIHandoffMenu } from "../components/ai-handoff-menu"
+import { ComponentPreview } from "../components/component-preview"
+import {
+  DocsBreadcrumbBar,
+  DocsShellLayout,
+  DocsTocFooter,
+} from "../components/docs-chrome"
+import { FoldedCodeBlock } from "../components/source-code"
+import { getGitHubDocEditUrl } from "../lib/ai-handoff"
 import {
   directComposition,
   recipeInstallation,
   recipeParts,
 } from "../lib/catalog/recipe-dependencies"
-import { data, Link } from "react-router"
-
-import type { Route } from "./+types/recipes.$slug"
-import { ComponentPreview } from "../components/component-preview"
-import { ShowcaseShell } from "../components/showcase-shell"
-import { buildPageMeta } from "../lib/seo/seo"
-import { highlightCodeToHtml } from "../lib/shiki-highlight"
 import {
-  recipeSourcePath,
   recipeHref,
   recipes,
+  recipeSourcePath,
   studioLink,
 } from "../lib/catalog/recipes"
+import { usePackageManager } from "../lib/preferences"
+import { buildPageMeta, type BreadcrumbItem } from "../lib/seo/seo"
+import { highlightFoldedCode } from "../lib/shiki-highlight"
+import { source as docsSource } from "../lib/source"
+import { useCopyFeedback } from "../shared/clipboard"
+import { parseCodeFolds } from "../shared/code-folds"
+import { PACKAGE_MANAGERS } from "../shared/package-manager"
+
+export const RECIPE_TOC: readonly TOCItemType[] = [
+  { title: "Preview", url: "#preview", depth: 2 },
+  { title: "What it assumes", url: "#what-it-assumes", depth: 2 },
+  { title: "Install", url: "#install", depth: 2 },
+  { title: "Walkthrough", url: "#walkthrough", depth: 2 },
+  { title: "Code", url: "#code", depth: 2 },
+  { title: "Related", url: "#related", depth: 2 },
+]
 
 export async function loader({ params }: Route.LoaderArgs) {
   const recipe = recipes.find((entry) => entry.slug === params.slug)
@@ -28,9 +59,20 @@ export async function loader({ params }: Route.LoaderArgs) {
     query: "?raw",
     import: "default",
   })
-  const source = await files[`../${recipeSourcePath(recipe)}`]()
-  const highlightedHtml = await highlightCodeToHtml(source, "tsx")
-  return { recipe, source, highlightedHtml }
+  const [rawSource, tree] = await Promise.all([
+    files[`../${recipeSourcePath(recipe)}`](),
+    docsSource.serializePageTree(docsSource.getPageTree()),
+  ])
+  const highlighted = await highlightFoldedCode(rawSource, "tsx", {
+    transformers: [transformerCodeFolds()],
+  })
+  return {
+    recipe,
+    source: highlighted.cleanCode,
+    highlightedHtml: highlighted.cleanHighlightedHtml,
+    codeSegments: highlighted.segments,
+    tree,
+  }
 }
 
 export function meta({ loaderData }: Route.MetaArgs) {
@@ -51,6 +93,7 @@ export function meta({ loaderData }: Route.MetaArgs) {
     articleSection: "Recipes",
     breadcrumbs: [
       { name: "Home", pathname: "/" },
+      { name: "Guides", pathname: "/docs/guides" },
       { name: "Recipes", pathname: "/recipes" },
       { name: recipe.title, pathname: recipeHref(recipe) },
     ],
@@ -62,9 +105,9 @@ function CopyAction({
   value,
   primary = false,
 }: {
-  label: string
-  value: string
-  primary?: boolean
+  readonly label: string
+  readonly value: string
+  readonly primary?: boolean
 }) {
   const { copy, copiedValue, failedValue, attempt } = useCopyFeedback()
   const copied = copiedValue === value
@@ -75,6 +118,7 @@ function CopyAction({
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Button
+        type="button"
         className="min-h-11"
         variant={primary ? "default" : "outline"}
         onClick={() => {
@@ -96,93 +140,246 @@ function CopyAction({
 }
 
 export default function RecipePage({ loaderData }: Route.ComponentProps) {
-  const { recipe, source, highlightedHtml } = loaderData
-  const [pm] = usePackageManager()
+  const { recipe, source, highlightedHtml, codeSegments } = loaderData
+  const { tree } = useFumadocsLoader({ tree: loaderData.tree })
+  const [pm, setPm] = usePackageManager()
+  const cleanSource = parseCodeFolds(source).cleanCode
   const studio = studioLink(recipe)
   const setup = recipeInstallation(recipe, pm)
+  const parts = recipeParts(recipe)
+  const pathname = recipeHref(recipe)
+  const markdownPath = `${pathname}.md`
+  const editOnGitHubUrl = getGitHubDocEditUrl(
+    `apps/docs/src/${recipeSourcePath(recipe)}`,
+  )
+
+  const breadcrumbs: readonly BreadcrumbItem[] = [
+    { name: "Docs", pathname: "/docs" },
+    { name: "Guides", pathname: "/docs/guides" },
+    { name: "Recipes", pathname: "/recipes" },
+    { name: recipe.title, pathname },
+  ]
+
   return (
-    <ShowcaseShell
-      activeNav="recipes"
-      mainClassName="mx-auto max-w-6xl px-4 py-5 sm:px-6 sm:py-8"
-    >
-      <div key={recipe.slug}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="text-sm text-muted-foreground">
-            <Link className="underline underline-offset-4" to="/recipes">
-              Recipes
-            </Link>{" "}
-            / {recipe.surface}
+    <DocsShellLayout tree={tree} activeNav="recipes">
+      <DocsPage
+        toc={[...RECIPE_TOC]}
+        breadcrumb={{
+          enabled: true,
+          component: <DocsBreadcrumbBar breadcrumbs={breadcrumbs} />,
+        }}
+        tableOfContent={{
+          enabled: true,
+          container: {
+            role: "navigation",
+            "aria-label": "On this page",
+            className: "xl:layout:[--fd-toc-width:224px]",
+          },
+          footer: (
+            <DocsTocFooter
+              markdownPath={markdownPath}
+              editOnGitHubUrl={editOnGitHubUrl}
+            />
+          ),
+        }}
+        tableOfContentPopover={{
+          enabled: true,
+        }}
+      >
+        <div
+          key={`${recipe.slug}-header`}
+          className="flex flex-col gap-2 border-b border-border pb-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <DocsTitle className="min-w-0 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+              {recipe.title}
+            </DocsTitle>
+            <CopyAction label="Copy recipe" value={cleanSource} primary />
           </div>
-          <CopyAction label="Copy recipe" value={source} primary />
+
+          <DocsDescription className="mb-0 text-sm text-muted-foreground sm:text-base">
+            {recipe.guideSubtitle}
+          </DocsDescription>
         </div>
-        <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">
-          {recipe.title}
-        </h1>
-        <p className="mt-2 max-w-prose text-muted-foreground">
-          {recipe.description}
-        </p>
-        <ComponentPreview
-          name={recipe.slug}
-          title={recipe.title}
-          code={source}
-          highlightedHtml={highlightedHtml}
-          eager
-        />
-        <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_16rem]">
-          <article className="flex min-w-0 flex-col gap-4">
-            <h2 className="text-xl font-semibold">Try it</h2>
-            <p className="max-w-prose">{recipe.instructions}</p>
-            {studio && (
-              <Link
-                className="inline-flex min-h-11 w-fit items-center text-sm font-medium underline underline-offset-4"
-                to={studio.href}
-              >
-                {studio.label}
-              </Link>
-            )}
-            <h2 className="mt-4 text-xl font-semibold">Use it in your app</h2>
+
+        <DocsBody key={`${recipe.slug}-body`} className="flex flex-col gap-8">
+          <section aria-labelledby="preview">
+            <h2 id="preview" className="sr-only scroll-mt-20">
+              Preview
+            </h2>
+            <div className="not-prose">
+              <ComponentPreview
+                name={recipe.slug}
+                title={recipe.title}
+                code={cleanSource}
+                highlightedHtml={highlightedHtml}
+                className="my-0"
+                eager
+              />
+            </div>
+            <div className="not-prose mt-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Badge variant="secondary">{recipe.surface}</Badge>
+                <Badge variant="outline">Interactive Recipe</Badge>
+                {studio && (
+                  <Link
+                    to={studio.href}
+                    className="inline-flex h-5 items-center gap-1 rounded-full border border-border bg-background px-2 text-[11px] font-medium text-foreground transition-colors hover:bg-accent"
+                  >
+                    <FlaskConicalIcon aria-hidden="true" className="size-3" />
+                    <span>{studio.label}</span>
+                  </Link>
+                )}
+              </div>
+              <AIHandoffMenu title={recipe.title} pathname={pathname} />
+            </div>
+            <p className="mt-4 max-w-prose">{recipe.instructions}</p>
+          </section>
+
+          <section aria-labelledby="what-it-assumes">
+            <h2 id="what-it-assumes" className="mt-0 scroll-mt-20">
+              What it assumes
+            </h2>
+            <p className="max-w-prose">
+              This guide builds on these concepts from{" "}
+              <Link to="/docs/learn/choosing-a-surface">Learn</Link>:
+            </p>
+            <ul>
+              {recipe.assumes.map((assumption) => (
+                <li key={assumption.href}>
+                  <Link to={assumption.href}>{assumption.label}</Link> —{" "}
+                  {assumption.summary}
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section aria-labelledby="install">
+            <h2 id="install" className="mt-0 scroll-mt-20">
+              Install
+            </h2>
             <p className="max-w-prose">{setup.text}</p>
-            <CopyAction label="Install dependencies" value={setup.command} />
+            <div className="not-prose my-3 flex flex-wrap items-center justify-between gap-2">
+              <CopyAction label="Install dependencies" value={setup.command} />
+              <div
+                role="group"
+                aria-label="Package manager"
+                className="inline-flex items-center gap-0.5 rounded-lg border border-border bg-background p-0.5"
+              >
+                {PACKAGE_MANAGERS.map((option) => {
+                  const selected = pm === option
+                  return (
+                    <button
+                      key={option}
+                      type="button"
+                      aria-pressed={selected}
+                      data-pm-option={option}
+                      onClick={() => setPm(option)}
+                      className={cn(
+                        "inline-flex h-7 items-center rounded-md px-2 font-mono text-xs font-medium transition-colors outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                        selected
+                          ? "bg-muted text-foreground shadow-2xs"
+                          : "text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      {option}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
             <pre
               tabIndex={0}
-              className="rounded-lg bg-muted p-4 text-sm leading-6 wrap-anywhere whitespace-pre-wrap"
+              data-slot="recipe-install-command"
+              className="not-prose rounded-lg border border-border bg-muted p-4 font-mono text-sm leading-6 wrap-anywhere whitespace-pre-wrap text-foreground"
             >
               <code>{setup.command}</code>
             </pre>
-            <p>
+            <p className="mt-3">
               Save the TSX as <code>{recipe.slug}.tsx</code> and render{" "}
               <code>{`<${recipe.component} />`}</code>.
             </p>
             <p className="max-w-prose">{directComposition}</p>
-          </article>
-          <aside>
-            <h2 className="text-xl font-semibold">Building blocks</h2>
-            <ul className="mt-2">
-              {recipeParts(recipe).map((part) => (
+          </section>
+
+          <section aria-labelledby="walkthrough">
+            <h2 id="walkthrough" className="mt-0 scroll-mt-20">
+              Walkthrough
+            </h2>
+            <ol>
+              {recipe.steps.map((step) => (
+                <li key={step.title}>
+                  <strong>{step.title}.</strong> {step.body}
+                </li>
+              ))}
+            </ol>
+          </section>
+
+          <section aria-labelledby="code">
+            <h2 id="code" className="mt-0 scroll-mt-20">
+              Code
+            </h2>
+            <FoldedCodeBlock
+              filename={`${recipe.slug}.tsx`}
+              code={cleanSource}
+              segments={codeSegments}
+            />
+          </section>
+
+          <section aria-labelledby="related">
+            <h2 id="related" className="mt-0 scroll-mt-20">
+              Related
+            </h2>
+            <p className="max-w-prose">
+              Building blocks used directly by{" "}
+              <code>{`<${recipe.component} />`}</code>:
+            </p>
+            <ul className="not-prose mt-3 divide-y rounded-xl border border-border bg-card">
+              {parts.map((part) => (
                 <li key={part.name}>
-                  <Link
-                    to={part.href}
-                    className="flex min-h-11 items-center justify-between gap-2 text-sm hover:underline"
-                  >
-                    {part.title}
-                    <span className="text-xs text-muted-foreground">
-                      {part.source === "stock"
-                        ? "shadcn/ui"
-                        : "shadcn-extended"}
-                    </span>
-                  </Link>
+                  {part.source === "stock" ? (
+                    <a
+                      href={part.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex min-h-11 items-center justify-between gap-2 px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted/50 hover:underline"
+                    >
+                      <span>{part.title}</span>{" "}
+                      <span className="text-xs text-muted-foreground">
+                        shadcn/ui
+                      </span>
+                    </a>
+                  ) : (
+                    <Link
+                      to={part.href}
+                      className="flex min-h-11 items-center justify-between gap-2 px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted/50 hover:underline"
+                    >
+                      <span>{part.title}</span>{" "}
+                      <span className="text-xs text-muted-foreground">
+                        shadcn-extended
+                      </span>
+                    </Link>
+                  )}
                 </li>
               ))}
             </ul>
-            <a
-              className="mt-4 inline-block text-sm underline underline-offset-4"
-              href={recipeHref(recipe) + ".md"}
-            >
-              Markdown
-            </a>
-          </aside>
-        </div>
-      </div>
-    </ShowcaseShell>
+            <div className="not-prose mt-4 flex flex-wrap items-center gap-4 text-sm">
+              <Link
+                to="/docs/guides"
+                className="underline underline-offset-4 hover:text-foreground"
+              >
+                All Guides &amp; Recipes
+              </Link>
+              <a
+                className="underline underline-offset-4 hover:text-foreground"
+                href={markdownPath}
+              >
+                Markdown
+              </a>
+            </div>
+          </section>
+        </DocsBody>
+      </DocsPage>
+    </DocsShellLayout>
   )
 }
