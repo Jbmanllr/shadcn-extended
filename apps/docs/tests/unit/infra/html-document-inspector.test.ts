@@ -184,4 +184,85 @@ describe("inspectHtmlDocument (single-pass HTML inspector)", () => {
       "404",
     ])
   })
+
+  it("extracts internal <a href> targets and element id attributes across quoted, unquoted, multiline, and entity-encoded tags", () => {
+    const html = [
+      "<!doctype html>",
+      '<html lang="en" id="doc-root">',
+      "<head><title>Links</title></head>",
+      '<body id="top">',
+      '  <main id="main-content" data-id="ignored-data-id">',
+      '    <h2 data-note="x > y" id="stock-overlays">Stock Overlays</h2>',
+      '    <span id="legacy-alias" aria-hidden="true" />',
+      '    <a title="a > b" href="/docs/components/adaptive#stock-overlays">Adaptive</a>',
+      "    <A HREF='/playgrounds/adaptive?preset=a&amp;mode=b#stage'>Studio</A>",
+      "    <a\n      id=inline-anchor\n      href=#stock-overlays\n    >Jump</a>",
+      '    <a href="/docs/components/adaptive#stock-overlays">Duplicate link</a>',
+      '    <a href="/llms.txt">LLMs</a>',
+      '    <a href="relative/path">Relative</a>',
+      '    <a id="no-href-anchor">No href</a>',
+      '    <div id="">Empty id</div>',
+      '    <a href="https://github.com/Jbmanllr/shadcn-extended">External</a>',
+      '    <a href="http://example.com/foo">HTTP</a>',
+      '    <a href="mailto:hi@example.com">Mail</a>',
+      '    <a href="tel:+123456">Tel</a>',
+      '    <a href="javascript:void(0)">JS</a>',
+      '    <a href="//cdn.example/file">Protocol relative</a>',
+      "  </main>",
+      "</body>",
+      "</html>",
+    ].join("\n")
+
+    const result = inspectHtmlDocument(html)
+
+    expect(result.internalLinks).toEqual([
+      "/docs/components/adaptive#stock-overlays",
+      "/playgrounds/adaptive?preset=a&mode=b#stage",
+      "#stock-overlays",
+      "/llms.txt",
+      "relative/path",
+    ])
+    expect([...result.elementIds]).toEqual([
+      "doc-root",
+      "top",
+      "main-content",
+      "stock-overlays",
+      "legacy-alias",
+      "inline-anchor",
+      "no-href-anchor",
+    ])
+    expect(result.elementIds.has("ignored-data-id")).toBe(false)
+    expect(result.elementIds.has("")).toBe(false)
+  })
+
+  it("ignores <a href> and id attributes inside comments, <script>, <style>, <textarea>, and nested <template> blocks", () => {
+    const html = [
+      "<!doctype html>",
+      "<html>",
+      "<head>",
+      "  <title><a href='/in-title' id='id-in-title'>Title</a></title>",
+      '  <style>.x::after { content: "<a href=/in-style id=id-in-style></a>"; }</style>',
+      "</head>",
+      "<body>",
+      '  <!-- <a href="/in-comment" id="id-in-comment">comment</a> -->',
+      '  <script>const html = "<a href=\\"/in-script\\" id=\\"id-in-script\\"></a><template>";</script>',
+      '  <textarea><a href="/in-textarea" id="id-in-textarea">raw</a></textarea>',
+      '  <template id="id-on-template">',
+      '    <a href="/in-template-1" id="id-in-template-1">One</a>',
+      "    <template>",
+      '      <a href="/in-nested-template" id="id-in-nested-template">Nested</a>',
+      '      <script>const decoy = "</template>";</script>',
+      "    </template>",
+      '    <a href="/in-template-2" id="id-in-template-2">Two</a>',
+      "  </template>",
+      '  <main id="real-main"><a href="/docs#real-main">Real</a></main>',
+      "</body>",
+      "</html>",
+    ].join("\n")
+
+    const result = inspectHtmlDocument(html)
+
+    expect(result.internalLinks).toEqual(["/docs#real-main"])
+    expect([...result.elementIds]).toEqual(["real-main"])
+  })
 })

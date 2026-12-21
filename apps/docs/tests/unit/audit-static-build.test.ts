@@ -1232,4 +1232,162 @@ describe("audit-static-build", () => {
     )
     expect(multiReads).toEqual([])
   })
+
+  it("accepts valid internal HTML links, same-page/cross-page anchors, preview routes, and emitted static endpoints while ignoring inert script/template text", () => {
+    const siteUrl = "https://shadcn-extended.dev"
+    const clientDir = createValidStaticClientFixture(siteUrl)
+    fs.writeFileSync(path.join(clientDir, "favicon.svg"), "<svg></svg>")
+
+    fs.writeFileSync(
+      path.join(clientDir, "docs", "index.html"),
+      buildHtmlDocument({
+        title: "Documentation",
+        robots: "index, follow",
+        canonical: `${siteUrl}/docs`,
+        markdownAlternate: `${siteUrl}/docs.md`,
+        ogImage: `${siteUrl}/og/docs.png`,
+        jsonLdTypes: ["TechArticle", "BreadcrumbList"],
+        bodyHtml: [
+          '<h2 id="start-here">Start Here</h2>',
+          '<a href="#start-here">Same page</a>',
+          '<a href="/docs/components/adaptive-dialog#installation">Cross page</a>',
+          '<a href="/playgrounds/navbar?preset=top#stage">Query and hash</a>',
+          '<a href="/preview/adaptive-dialog-demo?theme=dark">Open preview</a>',
+          '<a href="/r/adaptive-dialog.json">Registry item</a>',
+          '<a href="/registry.json">Registry index</a>',
+          '<a href="/llms.txt">LLMs</a>',
+          '<a href="/llms-full.txt">LLMs full</a>',
+          '<a href="/docs.md">Docs md</a>',
+          '<a href="/docs/components/adaptive-dialog.md">Component md</a>',
+          '<a href="/favicon.svg">Favicon</a>',
+          '<a href="/og/index.png">OG</a>',
+          '<a href="/robots.txt">Robots</a>',
+          '<a href="/sitemap.xml">Sitemap</a>',
+          '<a href="https://example.com/404#ignored">External</a>',
+          '<script>const x = "<a href=\\"/broken-in-script#nope\\"></a>";</script>',
+          '<template><a href="/broken-in-template#nope"></a></template>',
+        ].join(""),
+      }),
+    )
+    fs.writeFileSync(
+      path.join(
+        clientDir,
+        "docs",
+        "components",
+        "adaptive-dialog",
+        "index.html",
+      ),
+      buildHtmlDocument({
+        title: "Adaptive Dialog",
+        robots: "index, follow",
+        canonical: `${siteUrl}/docs/components/adaptive-dialog`,
+        markdownAlternate: `${siteUrl}/docs/components/adaptive-dialog.md`,
+        ogImage: `${siteUrl}/og/docs/components/adaptive-dialog.png`,
+        jsonLdTypes: ["TechArticle", "BreadcrumbList"],
+        bodyHtml:
+          '<h2 id="installation">Installation</h2><a href="/docs#start-here">Back</a>',
+      }),
+    )
+    fs.writeFileSync(
+      path.join(clientDir, "playgrounds", "navbar", "index.html"),
+      buildHtmlDocument({
+        title: "Navbar Playground",
+        robots: "index, follow",
+        canonical: `${siteUrl}/playgrounds/navbar`,
+        ogImage: `${siteUrl}/og/playgrounds/navbar.png`,
+        jsonLdTypes: ["WebApplication", "BreadcrumbList"],
+        bodyHtml: '<section id="stage">Stage</section>',
+      }),
+    )
+    // Demo iframe previews may use dummy hash links without matching section IDs
+    fs.writeFileSync(
+      path.join(clientDir, "preview", "adaptive-dialog-demo", "index.html"),
+      buildHtmlDocument({
+        title: "Adaptive Dialog Preview",
+        robots: "noindex, nofollow",
+        bodyHtml: '<nav><a href="#demo-placeholder-hash">Demo item</a></nav>',
+      }),
+    )
+
+    const result = auditStaticBuild({
+      clientDir,
+      env: { SITE_ENV: "production", SITE_URL: siteUrl },
+    })
+    expect(result.errors).toEqual([])
+    expect(result.ok).toBe(true)
+  })
+
+  it("fails the static build audit on broken internal HTML routes, broken same-page/cross-page anchors, missing static endpoints, and broken 404 links", () => {
+    const siteUrl = "https://shadcn-extended.dev"
+    const clientDir = createValidStaticClientFixture(siteUrl)
+
+    fs.writeFileSync(
+      path.join(clientDir, "docs", "index.html"),
+      buildHtmlDocument({
+        title: "Documentation",
+        robots: "index, follow",
+        canonical: `${siteUrl}/docs`,
+        markdownAlternate: `${siteUrl}/docs.md`,
+        ogImage: `${siteUrl}/og/docs.png`,
+        jsonLdTypes: ["TechArticle", "BreadcrumbList"],
+        bodyHtml: [
+          '<h2 id="start-here">Start Here</h2>',
+          '<a href="/docs/guides/missing-page">Broken route</a>',
+          '<a href="#missing-local-id">Broken same-page anchor</a>',
+          '<a href="/docs/components/adaptive-dialog#missing-remote-id">Broken cross-page anchor</a>',
+          '<a href="/r/missing-item.json">Missing registry item</a>',
+          '<a href="/docs/missing.md">Missing markdown</a>',
+          '<a href="/_headers">Internal headers file</a>',
+          '<a href="/docs#">Empty fragment</a>',
+          '<a href="docs/relative-link">Relative link</a>',
+        ].join(""),
+      }),
+    )
+    fs.writeFileSync(
+      path.join(clientDir, "404.html"),
+      buildHtmlDocument({
+        title: "404 — Page not found",
+        robots: "noindex, nofollow",
+        htmlAttrs: 'data-static-404="true"',
+        bodyHtml: '<a href="/broken-from-404">Broken 404 link</a>',
+      }),
+    )
+
+    const result = auditStaticBuild({
+      clientDir,
+      env: { SITE_ENV: "production", SITE_URL: siteUrl },
+    })
+
+    expect(result.ok).toBe(false)
+    expect(result.errors).toHaveLength(9)
+    expect(result.errors).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(
+          /Route \/docs .*broken internal link "\/docs\/guides\/missing-page"/i,
+        ),
+        expect.stringMatching(
+          /Route \/docs .*broken same-page anchor "#missing-local-id"/i,
+        ),
+        expect.stringMatching(
+          /Route \/docs .*broken cross-page anchor "\/docs\/components\/adaptive-dialog#missing-remote-id"/i,
+        ),
+        expect.stringMatching(
+          /Route \/docs .*broken internal link "\/r\/missing-item\.json"/i,
+        ),
+        expect.stringMatching(
+          /Route \/docs .*broken internal link "\/docs\/missing\.md"/i,
+        ),
+        expect.stringMatching(
+          /Route \/docs .*broken internal link "\/_headers"/i,
+        ),
+        expect.stringMatching(/Route \/docs .*empty fragment.*\/docs#/i),
+        expect.stringMatching(
+          /Route \/docs .*relative internal link "docs\/relative-link"/i,
+        ),
+        expect.stringMatching(
+          /Route \/404\.html .*broken internal link "\/broken-from-404"/i,
+        ),
+      ]),
+    )
+  })
 })

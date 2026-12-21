@@ -191,6 +191,7 @@ export function buildHtmlDocument(options: {
   readonly scripts?: readonly string[] | undefined
   readonly antiFoucScriptTag?: string | null | undefined
   readonly antiFoucAfterStylesheets?: boolean | undefined
+  readonly bodyHtml?: string | undefined
 }): string {
   const tags = [`<title>${options.title}</title>`]
   const antiFouc =
@@ -234,7 +235,8 @@ export function buildHtmlDocument(options: {
     .map((src) => `<script type="module" src="${src}"></script>`)
     .join("")
   const attrs = options.htmlAttrs ? ` ${options.htmlAttrs}` : ""
-  return `<!doctype html><html lang="en"${attrs}><head>${tags.join("")}</head><body><main><h1>${options.title}</h1></main>${bodyScripts}</body></html>`
+  const extraBody = options.bodyHtml ?? ""
+  return `<!doctype html><html lang="en"${attrs}><head>${tags.join("")}</head><body><main><h1>${options.title}</h1>${extraBody}</main>${bodyScripts}</body></html>`
 }
 
 export function createValidStaticClientFixture(

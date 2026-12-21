@@ -8,6 +8,12 @@ import {
   ROOT_DIR,
   walkFiles,
 } from "../../../../scripts/lib/registry-scan.mjs"
+import {
+  buildCanonicalMdxLinkInventory,
+  mdxFilePathToDocRoute,
+  validateMdxLinks,
+  type MdxLinkDocEntry,
+} from "./mdx-links"
 export function collectSmokeFixtureImportedDemos(
   entryFilePath: string,
 ): ReadonlySet<string> {
@@ -322,7 +328,7 @@ const ALLOWLISTED_MDX_TAGS = new Set([
   "RelatedComponents",
 ])
 
-type MdxDocKind = "component" | "guide" | "package"
+type MdxDocKind = "component" | "guide" | "package" | "doc"
 
 interface MdxValidationOptions {
   readonly filePath: string
@@ -998,10 +1004,15 @@ export function collectStrictMdxComponentDocs(docsComponentsDir: string): {
   return { slugs, errors }
 }
 
+export interface ValidateSiteMdxTreeOptions {
+  readonly headingAliases?: ReadonlyMap<string, ReadonlySet<string>> | undefined
+}
+
 export function validateSiteMdxTree(
   rootDir: string,
   publicUiSlugs: ReadonlySet<string>,
   demoSlugs: ReadonlySet<string>,
+  options: ValidateSiteMdxTreeOptions = {},
 ): string[] {
   const collections: ReadonlyArray<{
     readonly dir: string
@@ -1009,10 +1020,39 @@ export function validateSiteMdxTree(
   }> = [
     { dir: path.join(rootDir, "docs", "components"), kind: "component" },
     { dir: path.join(rootDir, "docs", "guides"), kind: "guide" },
+    { dir: path.join(rootDir, "docs", "quick-start"), kind: "doc" },
+    { dir: path.join(rootDir, "docs", "learn"), kind: "doc" },
+    { dir: path.join(rootDir, "docs", "reference"), kind: "doc" },
     { dir: path.join(rootDir, "docs", "packages"), kind: "package" },
   ]
 
   const errors: string[] = []
+  const loadedDocs: MdxLinkDocEntry[] = []
+
+  const processMdxFile = (filePath: string, kind: MdxDocKind) => {
+    const relPath = path.relative(rootDir, filePath).split(path.sep).join("/")
+    const content = fs.readFileSync(filePath, "utf8")
+    loadedDocs.push({
+      filePath: relPath,
+      route: mdxFilePathToDocRoute(relPath),
+      content,
+    })
+    errors.push(
+      ...validateMdxDocument({
+        filePath: relPath,
+        content,
+        kind,
+        publicUiSlugs,
+        demoSlugs,
+      }),
+    )
+  }
+
+  const rootOverviewPath = path.join(rootDir, "docs", "index.mdx")
+  if (fs.existsSync(rootOverviewPath)) {
+    processMdxFile(rootOverviewPath, "doc")
+  }
+
   for (const collection of collections) {
     if (!fs.existsSync(collection.dir)) {
       continue
@@ -1022,17 +1062,24 @@ export function validateSiteMdxTree(
       .sort((a, b) => a.localeCompare(b, "en"))
 
     for (const filePath of mdxFiles) {
-      const content = fs.readFileSync(filePath, "utf8")
-      errors.push(
-        ...validateMdxDocument({
-          filePath: path.relative(rootDir, filePath).split(path.sep).join("/"),
-          content,
-          kind: collection.kind,
-          publicUiSlugs,
-          demoSlugs,
-        }),
-      )
+      processMdxFile(filePath, collection.kind)
     }
   }
+
+  const { validRoutes, validStaticEndpoints } = buildCanonicalMdxLinkInventory({
+    rootDir,
+    docs: loadedDocs,
+    publicUiSlugs,
+    demoSlugs,
+  })
+  errors.push(
+    ...validateMdxLinks({
+      docs: loadedDocs,
+      validRoutes,
+      validStaticEndpoints,
+      headingAliases: options.headingAliases,
+    }),
+  )
+
   return errors
 }
