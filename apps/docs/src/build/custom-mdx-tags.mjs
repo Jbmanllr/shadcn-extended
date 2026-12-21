@@ -1,4 +1,5 @@
 const ALLOWLISTED_CUSTOM_TAGS = Object.freeze([
+  "Aside",
   "ComponentPreview",
   "InstallTabs",
   "ComponentSource",
@@ -85,10 +86,10 @@ function scanParagraphForTags(paragraphLines, found) {
     const outsideInlineCode = strippedLines[idx] ?? ""
 
     for (const tagName of ALLOWLISTED_CUSTOM_TAGS) {
-      const needle = `<${tagName}`
-      let pos = outsideInlineCode.indexOf(needle)
+      const openNeedle = `<${tagName}`
+      let pos = outsideInlineCode.indexOf(openNeedle)
       while (pos >= 0) {
-        const nextChar = outsideInlineCode[pos + needle.length] ?? ""
+        const nextChar = outsideInlineCode[pos + openNeedle.length] ?? ""
         if (
           nextChar === "" ||
           nextChar === " " ||
@@ -98,7 +99,25 @@ function scanParagraphForTags(paragraphLines, found) {
         ) {
           found.push(`line ${lineNumber}: <${tagName}>`)
         }
-        pos = outsideInlineCode.indexOf(needle, pos + needle.length)
+        pos = outsideInlineCode.indexOf(openNeedle, pos + openNeedle.length)
+      }
+
+      const closeNeedle = `</${tagName}`
+      let closePos = outsideInlineCode.indexOf(closeNeedle)
+      while (closePos >= 0) {
+        const nextChar = outsideInlineCode[closePos + closeNeedle.length] ?? ""
+        if (
+          nextChar === "" ||
+          nextChar === " " ||
+          nextChar === "\t" ||
+          nextChar === ">"
+        ) {
+          found.push(`line ${lineNumber}: </${tagName}>`)
+        }
+        closePos = outsideInlineCode.indexOf(
+          closeNeedle,
+          closePos + closeNeedle.length,
+        )
       }
     }
   }

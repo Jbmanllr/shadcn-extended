@@ -158,7 +158,11 @@ Customize Frame Rails on any ancestor or locally on a `Container`:
 CSS can hide and restore an eligible side at a responsive threshold, but cannot reveal a side excluded by `rails`.
 
 ```tsx
-<div className="[--rail-style:dashed] [--rail-width:2px]">
+// #fold
+import { Container } from "@/components/ui/shadcn-extended/container"
+// #endfold
+
+;<div className="[--rail-style:dashed] [--rail-width:2px]">
   <Container
     rails
     className="px-6 py-8 [--rail-inline-end-visibility:hidden] md:[--rail-inline-end-visibility:visible]"
@@ -175,7 +179,11 @@ CSS can hide and restore an eligible side at a responsive threshold, but cannot 
 All `--mark-*` visual tokens and logical corner suppression tokens (`--corner-start-start`, `--corner-start-end`, `--corner-end-start`, `--corner-end-end`) inherit normally and mirror in RTL. When using outward finishes (`extend` or `crop`) near a narrow viewport edge, reserve outer clearance on the parent and clip an inner content wrapper rather than setting `overflow-hidden` on the `Container` itself:
 
 ```tsx
-<div className="px-5">
+// #fold
+import { Container } from "@/components/ui/shadcn-extended/container"
+// #endfold
+
+;<div className="px-5">
   <Container rails cornerMarks="crop">
     <div className="overflow-hidden p-4">
       Clipped inner content with outward crop arms visible.

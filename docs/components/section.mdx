@@ -146,7 +146,11 @@ Customize rules on any ancestor or locally on a `Section`:
 CSS can hide and restore an eligible side (for example at a responsive threshold), but cannot reveal a side excluded by `rules`.
 
 ```tsx
-<div className="[--section-rule-style:dashed] [--section-rule-width:2px]">
+// #fold
+import { Section } from "@/components/ui/shadcn-extended/section"
+// #endfold
+
+;<div className="[--section-rule-style:dashed] [--section-rule-width:2px]">
   <Section
     rules
     className="py-8 [--section-rule-block-end-visibility:hidden] md:[--section-rule-block-end-visibility:visible]"
@@ -163,7 +167,11 @@ CSS can hide and restore an eligible side (for example at a responsive threshold
 `Section` excludes `patterns` from its dependencies. When a band needs a hatched or dotted texture, install `patterns` separately and apply `pattern-hatched` or `pattern-dotted` to `Section`:
 
 ```tsx
-<Section as="div" rules className="pattern-hatched py-10">
+// #fold
+import { Section } from "@/components/ui/shadcn-extended/section"
+// #endfold
+
+;<Section as="div" rules className="pattern-hatched py-10">
   <p className="text-center text-sm">Hatched band with shared rules.</p>
 </Section>
 ```
@@ -192,7 +200,11 @@ When consecutive bands use independent layouts (for example two Grids with a pro
 ```
 
 ```tsx
-<div className="band-stack">
+// #fold
+import { Section } from "@/components/ui/shadcn-extended/section"
+// #endfold
+
+;<div className="band-stack">
   <Section as="div" rules="top">
     {/* First flush band (e.g. Grid with frame={false}) */}
   </Section>

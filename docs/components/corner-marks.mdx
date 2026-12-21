@@ -106,7 +106,11 @@ Set `--mark-*` tokens on any ancestor to share one visual system across standalo
 Share `--corner-border-width` between a host border and its decoration so changing the border width keeps every mark centered:
 
 ```tsx
-<div className="relative border-[length:var(--corner-border-width)] [--corner-border-width:2px]">
+// #fold
+import { CornerMarks } from "@/components/ui/shadcn-extended/corner-marks"
+// #endfold
+
+;<div className="relative border-[length:var(--corner-border-width)] [--corner-border-width:2px]">
   Thick border host
   <CornerMarks />
 </div>
@@ -124,7 +128,11 @@ Hide any logical corner independently in CSS by setting its logical corner token
 | `--corner-end-end`     | Bottom-right | Bottom-left  |
 
 ```tsx
-<div className="grid grid-cols-1 md:grid-cols-2">
+// #fold
+import { CornerMarks } from "@/components/ui/shadcn-extended/corner-marks"
+// #endfold
+
+;<div className="grid grid-cols-1 md:grid-cols-2">
   <div className="relative border p-4">
     Start panel
     <CornerMarks className="[--corner-end-start:transparent] [--corner-end-end:transparent] md:[--corner-end-start:initial] md:[--corner-start-end:transparent]" />
@@ -141,7 +149,11 @@ Hide any logical corner independently in CSS by setting its logical corner token
 `CornerMarks` leaves host spacing and overflow untouched. When using `extend` or `crop` near a viewport edge, reserve outer padding for the protruding arms and clip an inner content wrapper instead of setting `overflow-hidden` on the decorated host:
 
 ```tsx
-<div className="px-4">
+// #fold
+import { CornerMarks } from "@/components/ui/shadcn-extended/corner-marks"
+// #endfold
+
+;<div className="px-4">
   <div className="relative border">
     <div className="overflow-hidden p-4">Clipped inner content</div>
     <CornerMarks finish="crop" />

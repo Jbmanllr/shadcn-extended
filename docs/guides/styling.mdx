@@ -92,23 +92,23 @@ Because the rules live in `@layer components` with `:where(...)` specificity, or
 Apply `pattern-hatched` or `pattern-dotted` directly to native HTML elements. Spaces between strokes or dots stay transparent so the host background color shows through:
 
 ```tsx
-<div className="pattern-hatched bg-muted/40 p-6">
-  Full-width hatched band
-</div>
+<>
+  <div className="pattern-hatched bg-muted/40 p-6">Full-width hatched band</div>
 
-<a
-  href="/changelog"
-  className="pattern-dotted inline-flex items-center rounded-md border bg-background px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring"
->
-  Read changelog
-</a>
+  <a
+    href="/changelog"
+    className="pattern-dotted inline-flex items-center rounded-md border bg-background px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring"
+  >
+    Read changelog
+  </a>
 
-<button
-  type="button"
-  className="pattern-hatched inline-flex items-center rounded-md border bg-background px-4 py-2 text-sm font-medium [--hatch-angle:45deg] [--pattern-size:12px]"
->
-  Preview action
-</button>
+  <button
+    type="button"
+    className="pattern-hatched inline-flex items-center rounded-md border bg-background px-4 py-2 text-sm font-medium [--hatch-angle:45deg] [--pattern-size:12px]"
+  >
+    Preview action
+  </button>
+</>
 ```
 
 Install `patterns` explicitly when decorating ordinary HTML, a full-width `Section`, or a width-limited `Container` (for example `<Section className="pattern-hatched">` or `<Container className="pattern-dotted">`). Installing `grid` includes `patterns` automatically for `<GridCell pattern="hatched" />` and `<GridCell pattern="dotted" />`.

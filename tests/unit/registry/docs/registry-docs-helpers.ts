@@ -314,12 +314,19 @@ const VALID_MDX_STATUSES = new Set(["stable", "new", "beta", "experimental"])
 
 const PLAYGROUND_ROUTE_RE = /^\/playgrounds\/[a-z0-9-]+$/
 
-const ALLOWLISTED_MDX_TAGS = new Set([
+const ALLOWLISTED_SELF_CLOSING_MDX_TAGS = new Set([
   "ComponentPreview",
   "InstallTabs",
   "ComponentSource",
   "auto-type-table",
   "RelatedComponents",
+])
+
+const ALLOWLISTED_PAIRED_MDX_TAGS = new Set(["Aside"])
+
+const ALLOWLISTED_MDX_TAGS = new Set([
+  ...ALLOWLISTED_SELF_CLOSING_MDX_TAGS,
+  ...ALLOWLISTED_PAIRED_MDX_TAGS,
 ])
 
 type MdxDocKind = "component" | "guide" | "package"
@@ -512,6 +519,15 @@ function validateAllowlistedTagAttributes(
         )
       }
     }
+  } else if (tagName === "Aside") {
+    if (!hasNonEmptyStringAttr(attrMap.get("title"))) {
+      errors.push(`${loc}: <Aside> requires a non-empty string "title" prop`)
+    }
+    if (attrMap.has("open")) {
+      errors.push(
+        `${loc}: <Aside> must stay closed by default (omit "open" prop)`,
+      )
+    }
   }
   return errors
 }
@@ -587,6 +603,10 @@ function validateMdxBody(
   let fenceChar = ""
   let fenceLen = 0
   let prevLineWasSetextCandidate = false
+  const openPairedTags: Array<{
+    readonly tagName: string
+    readonly line: number
+  }> = []
 
   while (i < len) {
     // Line-level checks at start of every line
@@ -722,9 +742,20 @@ function validateMdxBody(
         const closeMatch = /^<\/([A-Za-z_][A-Za-z0-9_.-]*)\s*>/.exec(slice)
         if (closeMatch) {
           const closeTag = closeMatch[1] ?? ""
-          errors.push(
-            `${options.filePath}:${line}: Closing tag "</${closeTag}>" is forbidden; JSX wrappers and wrapped prose are disallowed`,
-          )
+          if (ALLOWLISTED_PAIRED_MDX_TAGS.has(closeTag)) {
+            const lastOpen = openPairedTags[openPairedTags.length - 1]
+            if (lastOpen && lastOpen.tagName === closeTag) {
+              openPairedTags.pop()
+            } else {
+              errors.push(
+                `${options.filePath}:${line}: Unexpected closing tag "</${closeTag}>" with no matching opening tag`,
+              )
+            }
+          } else {
+            errors.push(
+              `${options.filePath}:${line}: Closing tag "</${closeTag}>" is forbidden; JSX wrappers and wrapped prose are disallowed`,
+            )
+          }
           i += closeMatch[0].length
           continue
         }
@@ -755,6 +786,27 @@ function validateMdxBody(
           } else if (!ALLOWLISTED_MDX_TAGS.has(tagName)) {
             errors.push(
               `${options.filePath}:${tagLine}: Disallowed JSX/HTML tag "<${tagName}>"; only ${[...ALLOWLISTED_MDX_TAGS].join(", ")} are allowed`,
+            )
+          } else if (ALLOWLISTED_PAIRED_MDX_TAGS.has(tagName)) {
+            if (isSelfClosing) {
+              errors.push(
+                `${options.filePath}:${tagLine}: Tag "<${tagName}>" must wrap content and be closed with </${tagName}>`,
+              )
+            } else {
+              if (openPairedTags.some((entry) => entry.tagName === tagName)) {
+                errors.push(
+                  `${options.filePath}:${tagLine}: Nested "<${tagName}>" is not allowed`,
+                )
+              }
+              openPairedTags.push({ tagName, line: tagLine })
+            }
+            errors.push(
+              ...validateAllowlistedTagAttributes(
+                tagName,
+                rawAttrs,
+                tagLine,
+                options,
+              ),
             )
           } else {
             if (!isSelfClosing) {
@@ -796,6 +848,12 @@ function validateMdxBody(
       i = lineEnd + 1
       line += 1
     }
+  }
+
+  for (const unclosed of openPairedTags) {
+    errors.push(
+      `${options.filePath}:${unclosed.line}: Unclosed tag "<${unclosed.tagName}>"; expected matching "</${unclosed.tagName}>"`,
+    )
   }
 
   return errors

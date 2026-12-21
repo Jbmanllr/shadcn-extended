@@ -19,6 +19,7 @@ import {
   type HighlightedSourceFilePayload,
 } from "../lib/catalog/installation.ts"
 import { resolveTransitiveRegistryGraph } from "../../../../scripts/lib/registry-scan.mjs"
+import { parseCodeFolds } from "../shared/code-folds.ts"
 import {
   formatPackageInstallCommand,
   PACKAGE_MANAGERS,
@@ -65,10 +66,21 @@ interface MdxJsxElementNode {
   children?: unknown[] | undefined
 }
 
+function formatAsideMarkdown(title: string, innerMarkdown: string): string {
+  const trimmedInner = innerMarkdown.trim()
+  if (trimmedInner.length === 0) {
+    return `> **Aside — ${title}**`
+  }
+  const quotedLines = trimmedInner
+    .split(/\r?\n/)
+    .map((line) => (line.length > 0 ? `> ${line}` : ">"))
+  return [`> **Aside — ${title}**`, ">", ...quotedLines].join("\n")
+}
+
 function replaceJsxSource(
   file: VFileLike,
   node: MdxJsxElementNode,
-  markdown: string,
+  markdown: Parameters<typeof replaceSource>[2],
 ): void {
   replaceSource(file, node as unknown as MdastNode, markdown)
 }
@@ -184,6 +196,43 @@ function readFrontmatterRelated(file: VFileLike): readonly string[] {
     return []
   }
   return raw.filter((item): item is string => typeof item === "string")
+}
+
+interface MdastCodeNode {
+  readonly type: "code"
+  readonly lang?: string | null | undefined
+  readonly meta?: string | null | undefined
+  readonly value: string
+}
+
+function isMdastCodeNode(value: unknown): value is MdastCodeNode {
+  if (typeof value !== "object" || value === null) {
+    return false
+  }
+  return (
+    Reflect.get(value, "type") === "code" &&
+    typeof Reflect.get(value, "value") === "string"
+  )
+}
+
+function collectFoldedCodeNodes(root: unknown): MdastCodeNode[] {
+  const collected: MdastCodeNode[] = []
+  const visit = (node: unknown) => {
+    if (typeof node !== "object" || node === null) {
+      return
+    }
+    if (isMdastCodeNode(node) && parseCodeFolds(node.value).folds.length > 0) {
+      collected.push(node)
+    }
+    const children = Reflect.get(node, "children")
+    if (Array.isArray(children)) {
+      for (const child of children) {
+        visit(child)
+      }
+    }
+  }
+  visit(root)
+  return collected
 }
 
 function collectNodes(root: unknown): MdxJsxElementNode[] {
@@ -368,6 +417,16 @@ export function remarkExpandMdx(
   return async (tree, file) => {
     const fileLabel = getFileLabel(file)
     const preparer = createPageSourcePreparer(highlightCode)
+    for (const codeNode of collectFoldedCodeNodes(tree)) {
+      const { cleanCode } = parseCodeFolds(codeNode.value)
+      if (cleanCode !== codeNode.value) {
+        replaceSource(
+          file,
+          codeNode as unknown as MdastNode,
+          preparer.formatFencedBlock(cleanCode, codeNode.lang ?? ""),
+        )
+      }
+    }
     const jsxNodes = collectNodes(tree)
     const tasks: Promise<void>[] = []
 
@@ -599,6 +658,26 @@ export function remarkExpandMdx(
             }
 
             replaceJsxSource(file, node, lines.join("\n"))
+          })(),
+        )
+        continue
+      }
+
+      if (tagName === "Aside") {
+        tasks.push(
+          (async () => {
+            const title = getStringAttribute(node, "title")?.trim()
+            if (!title) {
+              throw new Error(
+                `[remark-expand-mdx] <Aside> is missing a required "title" attribute in ${fileLabel}.`,
+              )
+            }
+            replaceJsxSource(file, node, (stringifier) =>
+              formatAsideMarkdown(
+                title,
+                stringifier.inner(node as unknown as MdastNode),
+              ),
+            )
           })(),
         )
       }
