@@ -3,7 +3,7 @@ title: Standalone Hooks
 description: Reference for all 13 standalone hook items covering responsive surfaces, overlays, staged drafts, drilldowns, breadcrumb collapse, facets, and scroll.
 ---
 
-`shadcn-extended` exports **13 standalone hook items** (`registry:hook`) that you can install individually via the `shadcn` CLI without pulling unrelated UI components.
+`shadcn-extended` exports **13 standalone hook items** (`registry:hook`) that you can install individually via the `shadcn` CLI without pulling unrelated UI components, plus `<ResponsiveProvider>` (bundled with `use-responsive-surface`) and consumer-facing utility libraries.
 
 | Hook                          | Tier   | Responsibility                                                                                                                             |
 | ----------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -25,7 +25,7 @@ description: Reference for all 13 standalone hook items covering responsive surf
 
 ## `use-responsive-surface`
 
-Resolves the active **Surface** and **Edge Direction** for the current viewport via a single `useSyncExternalStore` subscription covering only breakpoints where the resolved value actually changes. Also exports `useBreakpoint()` for the active **Breakpoint**, `useBreakpointTier(map)` for the winning configured **Breakpoint** of a sparse map, and `useBreakpointValue(map)` for arbitrary typed non-JSX responsive values backed by the shared `createBreakpointConfigCache`.
+Resolves the active **Surface** and **Edge Direction** for the current viewport via a single `useSyncExternalStore` subscription covering only breakpoints where the resolved value actually changes. Bundles `<ResponsiveProvider>` for scoped configuration overrides alongside `useBreakpoint`, `useBreakpointTier`, `useBreakpointValue`, `useCompiledBreakpointValue`, and `useResponsiveConfig`.
 
 <InstallTabs name="use-responsive-surface" />
 
@@ -58,24 +58,164 @@ export function CustomPanel() {
 }
 ```
 
-Also exports `useCompiledBreakpointValue` for pre-compiled lookup tables.
-
 Viewport **Breakpoint** widths resolve per key in order: `inner ResponsiveProvider > outer ResponsiveProvider > :root --breakpoint-* (@theme static) > static responsive-config.ts defaults`. When customizing Tailwind CSS v4 `--breakpoint-*` widths host-wide without a provider, declare them inside `@theme static` so Tailwind publishes them to `:root` instead of tree-shaking unused custom properties. On `<ResponsiveProvider>`, passing a subset of existing keys (for example `breakpoints={{ md: "816px" }}`) merges those widths while preserving un-overridden sibling tiers, whereas introducing novel keys replaces the scale for that subtree. See [Resolution Cascade & Input Capability](/docs/guides/resolution-cascade#global-config--responsiveprovider).
+
+### `useResponsiveSurface`
+
+```ts
+// #fold Type check
+import {
+  useResponsiveSurface,
+  type Breakpoint,
+} from "@/hooks/use-responsive-surface"
+import type {
+  ResolvedSurfaceVariant,
+  ResponsiveInput,
+} from "@/lib/responsive-engine"
+// #endfold
+
+export const signature: {
+  <S extends string, TBreakpoint extends string = Breakpoint>(
+    input: ResponsiveInput<S, TBreakpoint>,
+    nativeSurface: S,
+  ): ResolvedSurfaceVariant<S | "drawer">
+  <S extends string, TBreakpoint extends string = Breakpoint>(
+    input: ResponsiveInput<S, TBreakpoint> | undefined,
+    nativeSurface: S,
+  ): ResolvedSurfaceVariant<S | "drawer" | "sheet">
+} = useResponsiveSurface
+```
+
+Resolves `input` (a single **Breakpoint** shorthand, a sparse **Breakpoint**-to-**Surface** map, or `undefined` to inherit `defaultResponsive`) against `nativeSurface` and returns a referentially stable frozen `ResolvedSurfaceVariant` (`{ surface, edge }`). Subscribes only to transition **Breakpoints** where the resolved **Surface** or **Edge Direction** changes, and returns the deterministic `ssrBreakpoint` snapshot on the server. Warns once per invalid entry in development (`console.warn`) if `input` references an unknown **Breakpoint** key or an unknown **Surface** literal for `nativeSurface`; never throws. See [Breakpoint Tiers & Mobile-First Inheritance](/docs/guides/resolution-cascade#breakpoint-tiers--mobile-first-inheritance).
+
+### `useBreakpoint`
+
+```ts
+// #fold Type check
+import { useBreakpoint, type Breakpoint } from "@/hooks/use-responsive-surface"
+// #endfold
+
+export const signature: <
+  TBreakpoint extends string = Breakpoint,
+>() => TBreakpoint = useBreakpoint
+```
+
+Returns the active viewport **Breakpoint** from the configured scale (`"base"` below the lowest named **Breakpoint**, or `ssrBreakpoint` on the server) via a single `useSyncExternalStore` subscription across all configured tiers. Never throws or warns. See [Resolution Cascade & Input Capability](/docs/guides/resolution-cascade).
+
+### `useBreakpointTier`
+
+```ts
+// #fold Type check
+import {
+  useBreakpointTier,
+  type Breakpoint,
+} from "@/hooks/use-responsive-surface"
+// #endfold
+
+export const signature: <TBreakpoint extends string = Breakpoint>(
+  map: Readonly<Partial<Record<NoInfer<TBreakpoint>, unknown>>>,
+) => TBreakpoint | null = useBreakpointTier
+```
+
+Resolves a sparse **Breakpoint**-keyed `map` to the winning configured tier key (or `null` below the lowest configured tier), subscribing strictly to transition **Breakpoints** where the winning tier changes. Omitted or `undefined` entries inherit from the nearest lower configured tier; explicit `null` or `false` entries count as configured tiers so callers can stop **Resolution Cascade** inheritance. Warns once per unknown **Breakpoint** key in `map` during development; never throws. See [Resolution Cascade & Input Capability](/docs/guides/resolution-cascade).
+
+### `useBreakpointValue`
+
+```ts
+// #fold Type check
+import {
+  useBreakpointValue,
+  type Breakpoint,
+  type BreakpointValueMap,
+} from "@/hooks/use-responsive-surface"
+// #endfold
+
+export const signature: {
+  <TValue, TBreakpoint extends string = Breakpoint>(
+    map: BreakpointValueMap<TValue, NoInfer<TBreakpoint>> & {
+      readonly base: TValue
+    },
+  ): TValue
+  <TValue, TBreakpoint extends string = Breakpoint>(
+    map: BreakpointValueMap<TValue, NoInfer<TBreakpoint>>,
+  ): TValue | undefined
+} = useBreakpointValue
+```
+
+Resolves a **Breakpoint**-keyed value `map` to its active typed value using the shared cached tier table. Omitted or `undefined` entries inherit from the nearest lower configured tier; explicit `null` values are returned verbatim; viewports below the lowest configured tier return `undefined` (or are narrowed out when `base` is provided). Warns once per unknown **Breakpoint** key in `map` during development; never throws. See [Resolution Cascade & Input Capability](/docs/guides/resolution-cascade).
+
+### `useCompiledBreakpointValue`
+
+```ts
+// #fold Type check
+import {
+  useCompiledBreakpointValue,
+  type UseCompiledBreakpointValueOptions,
+} from "@/hooks/use-responsive-surface"
+import type { CompiledBreakpointTable } from "@/lib/responsive-engine"
+// #endfold
+
+export const signature: <TValue>(
+  compiled: CompiledBreakpointTable<TValue, Readonly<Record<string, string>>>,
+  options?: UseCompiledBreakpointValueOptions<TValue>,
+) => TValue = useCompiledBreakpointValue
+```
+
+Subscribes to a pre-compiled `CompiledBreakpointTable` (such as one built by [`compileBreadcrumbCollapseTable`](#compilebreadcrumbcollapsetable)) and returns the active entry for the current viewport or `ssrBreakpoint` during SSR. Pass `{ disabled: true, disabledValue }` to detach all media-query listeners and return `disabledValue` deterministically, `breakpointConfig` to reuse an already-read config without a duplicate context read, or `gate` to pause/resume subscriptions lazily. Never throws or warns. See [Resolution Cascade & Input Capability](/docs/guides/resolution-cascade).
 
 <auto-type-table
   path="registry/core/hooks/use-responsive-surface.ts"
   name="UseCompiledBreakpointValueOptions"
 />
 
+### `ResponsiveProvider`
+
+```tsx
+// #fold Type check
+import type { JSX } from "react"
+
+import {
+  ResponsiveProvider,
+  type ResponsiveProviderProps,
+} from "@/components/ui/shadcn-extended/responsive-provider"
+// #endfold
+
+export const signature: <
+  TBreakpoints extends Readonly<Record<string, string | undefined>> = Readonly<
+    Record<string, string | undefined>
+  >,
+>(
+  props: ResponsiveProviderProps<TBreakpoints>,
+) => JSX.Element = ResponsiveProvider
+```
+
+Scopes responsive configuration (`breakpoints`, `defaultResponsive`, `defaultEdge`, `ssrBreakpoint`, `ssrInputCapability`, `inputCapability`) for a React subtree without mutating global defaults in `@/lib/responsive-config.ts`. Passing a subset of the parent's `breakpoints` keys merges those widths while keeping un-overridden sibling tiers; passing novel keys replaces the scale for that subtree. Runs validation synchronously (including during SSR) and warns once per violation in development (`console.warn`) if `breakpoints` widths are not strictly ascending or if `defaultResponsive` or `ssrBreakpoint` references an unknown **Breakpoint** or **Surface**; never throws. See [Global Config & `<ResponsiveProvider>`](/docs/guides/resolution-cascade#global-config--responsiveprovider).
+
+<auto-type-table
+  path="registry/core/providers/responsive-provider.tsx"
+  name="ResponsiveProviderProps"
+/>
+
+### `useResponsiveConfig`
+
+```ts
+// #fold Type check
+import {
+  useResponsiveConfig,
+  type AnyResponsiveConfig,
+} from "@/hooks/use-responsive-surface"
+// #endfold
+
+export const signature: () => AnyResponsiveConfig = useResponsiveConfig
+```
+
+Returns the active merged responsive configuration (`breakpoints`, `defaultResponsive`, `defaultEdge`, `ssrBreakpoint`, `ssrInputCapability`) from the nearest [`<ResponsiveProvider>`](#responsiveprovider), or falls back directly to [`responsiveConfig`](#responsiveconfig) when no provider is mounted. Also re-exported from `@/components/ui/shadcn-extended/responsive-provider`. Never throws or warns. See [Global Config & `<ResponsiveProvider>`](/docs/guides/resolution-cascade#global-config--responsiveprovider).
+
 ---
 
 ## `use-input-capability`
 
-Exposes three atomic `useSyncExternalStore` hooks sharing a singleton `MediaQueryStore` and honoring `<ResponsiveProvider inputCapability={...}>` and `ssrInputCapability` overrides:
-
-- `useInputCapability(): "fine" | "coarse"` — `(hover: hover) and (pointer: fine)`
-- `useHasCoarsePointer(): boolean` — `(any-pointer: coarse)`
-- `useHasAnyHover(): boolean` — `(any-hover: hover)`
+Exposes three atomic `useSyncExternalStore` hooks sharing a singleton `MediaQueryStore` and honoring [`<ResponsiveProvider>`](#responsiveprovider) `inputCapability` and `ssrInputCapability` overrides.
 
 <InstallTabs name="use-input-capability" />
 
@@ -100,6 +240,45 @@ export function PointerSummary() {
 }
 ```
 
+### `useInputCapability`
+
+```ts
+// #fold Type check
+import {
+  useInputCapability,
+  type InputCapability,
+} from "@/hooks/use-input-capability"
+// #endfold
+
+export const signature: () => InputCapability = useInputCapability
+```
+
+Observes the primary pointing device via `(hover: hover) and (pointer: fine)` and returns `"fine"` when it matches or `"coarse"` otherwise (type `InputCapability = "fine" | "coarse"`). Honors `<ResponsiveProvider inputCapability={...}>` (a single-axis override applied across all three input hooks while active) and returns `ssrInputCapability` during SSR. Never throws or warns. See [Two-Stage Input Capability Arbitration](/docs/guides/resolution-cascade#two-stage-input-capability-arbitration) and [`<ByInput>`](/docs/components/by-input).
+
+### `useHasCoarsePointer`
+
+```ts
+// #fold Type check
+import { useHasCoarsePointer } from "@/hooks/use-input-capability"
+// #endfold
+
+export const signature: () => boolean = useHasCoarsePointer
+```
+
+Reports whether any available pointing device is coarse via `(any-pointer: coarse)`. Returns `inputCapability === "coarse"` when an explicit `inputCapability` override is set on [`<ResponsiveProvider>`](#responsiveprovider), and `ssrInputCapability === "coarse"` during SSR; without an override, evaluates independently of [`useHasAnyHover`](#usehasanyhover) on hybrid touch-plus-mouse devices. Never throws or warns. See [Two-Stage Input Capability Arbitration](/docs/guides/resolution-cascade#two-stage-input-capability-arbitration).
+
+### `useHasAnyHover`
+
+```ts
+// #fold Type check
+import { useHasAnyHover } from "@/hooks/use-input-capability"
+// #endfold
+
+export const signature: () => boolean = useHasAnyHover
+```
+
+Reports whether any available pointing device supports hover via `(any-hover: hover)`. Returns `inputCapability === "fine"` when an explicit `inputCapability` override is set on [`<ResponsiveProvider>`](#responsiveprovider), and `ssrInputCapability === "fine"` during SSR; without an override, evaluates independently of [`useHasCoarsePointer`](#usehascoarsepointer) on hybrid devices. Never throws or warns. See [Two-Stage Input Capability Arbitration](/docs/guides/resolution-cascade#two-stage-input-capability-arbitration).
+
 ---
 
 ## `use-adaptive-overlay`
@@ -115,7 +294,7 @@ Preserves open state, focus restoration, and clean exit/reopen transitions when 
 - **Surface policy.** With a constant policy, declare the JSX tiers once on `<Adaptive>`. If modality, edge or a detached handle depends on the active Surface, use `useAdaptiveOverlay({ responsive: { base: "drawer-left", md: "dialog" }, modal: { drawer: true, dialog: false } })` and render the stock root from `overlay.surface`. Pass `overlay.drawerSwipeDirection` to the Drawer. If you also use `<Adaptive>`, keep its tiers aligned with that map. The hook cannot identify a Surface from arbitrary JSX. With surface-dependent options and no map it warns in development and uses the configured default (Drawer below `md`, Native Surface above by default).
 - **Forms & lifted state:** place `<form>` inside `*Content` so it stays inside the portal, and keep form or draft React state **above** `<Adaptive overlay={overlay}>` so live **Surface Swaps** never discard in-progress input.
 - **iOS Safari stacking:** keep `body { position: relative; }` (paired with `.root { isolation: isolate; }`) in your global CSS so Base UI portaled overlays stack reliably above page content on iOS Safari.
-- **Optional external handles:** supports `createAdaptiveOverlayHandle` (`0 B` when unused).
+- **Optional external handles:** supports [`createAdaptiveOverlayHandle`](#createadaptiveoverlayhandle) (`0 B` when unused).
 
 <InstallTabs name="use-adaptive-overlay" />
 
@@ -177,7 +356,28 @@ export function CustomStockDialogDrawer() {
 
 Swap `<DrawerContent>` for [`<DrawerKeyboardShell>`](/docs/components/drawer-keyboard-shell) on mobile forms with text inputs, or use [`<AlertDrawer>`](/docs/components/alert-drawer) for non-dismissible confirmations. Need custom handlers? Spread `overlay.getRootProps({ onOpenChange })`, `overlay.getTriggerProps(...)`, or `overlay.getContentProps(...)`.
 
-Also exports `edgeToDrawerSwipeDirection(edge)` to convert an **Edge Direction** (`"top" | "bottom" | "left" | "right"`) into stock `Drawer`'s `swipeDirection` (`"up" | "down" | "left" | "right"`).
+### `useAdaptiveOverlay`
+
+```ts
+// #fold Type check
+import {
+  useAdaptiveOverlay,
+  type UseAdaptiveOverlayOptions,
+  type UseAdaptiveOverlayResult,
+} from "@/hooks/use-adaptive-overlay"
+import type { Breakpoint } from "@/hooks/use-responsive-surface"
+// #endfold
+
+export const signature: <
+  TNative extends string = "dialog",
+  Payload = unknown,
+  TBreakpoint extends string = Breakpoint,
+>(
+  options?: UseAdaptiveOverlayOptions<TNative, Payload, TBreakpoint>,
+) => UseAdaptiveOverlayResult<TNative, Payload> = useAdaptiveOverlay
+```
+
+Creates a two-phase **Overlay Session** and **Surface Swap** controller returning resolved `surface`, `edge`, `drawerSwipeDirection`, `commitMode`, `modal`, `open`, `session`, imperative `setOpen` / `close`, and spreadable `root`, `trigger`, `content`, `hoverCardContent`, and `get*Props` helpers. Warns once in development (`console.warn`) if `responsive` is omitted alongside a surface-dependent `handle`, object `commitMode`, or object `modal` while external `<Adaptive>` branches are hosted, or if `responsive` contains an unknown **Breakpoint** or **Surface** literal; never throws. See [Choosing a Surface](/docs/guides/choosing-a-surface), [`<Adaptive>`](/docs/components/adaptive), and [`adaptive-overlay-css`](/docs/guides/styling#adaptive-overlay-css).
 
 <auto-type-table
   path="registry/core/hooks/use-adaptive-overlay.ts"
@@ -188,6 +388,24 @@ Also exports `edgeToDrawerSwipeDirection(edge)` to convert an **Edge Direction**
   path="registry/core/hooks/use-adaptive-overlay.ts"
   name="UseAdaptiveOverlayResult"
 />
+
+### `edgeToDrawerSwipeDirection`
+
+```ts
+// #fold Type check
+import {
+  edgeToDrawerSwipeDirection,
+  type AdaptiveOverlayDrawerSwipeDirection,
+} from "@/hooks/use-adaptive-overlay"
+import type { EdgeDirection } from "@/lib/responsive-config"
+// #endfold
+
+export const signature: (
+  edge: EdgeDirection | undefined,
+) => AdaptiveOverlayDrawerSwipeDirection = edgeToDrawerSwipeDirection
+```
+
+Converts an **Edge Direction** (`"bottom" | "top" | "left" | "right"`) into stock `Drawer`'s `swipeDirection` (`"down" | "up" | "left" | "right"`). Defaults `undefined` or unrecognized runtime values to `"down"` without throwing. See [Choosing a Surface](/docs/guides/choosing-a-surface).
 
 ### Experimental portal for a self-contained form
 
@@ -361,6 +579,34 @@ export function ResponsiveSettings() {
 ```
 
 Need custom `onValueChange` handlers or `multiple` overrides? Use `section.getAccordionProps({ onValueChange })` and `section.getTabsProps({ onValueChange })`.
+
+### `useAdaptiveSelection`
+
+```ts
+// #fold Type check
+import {
+  useAdaptiveSelection,
+  type AdaptiveSelectionEmptyPolicy,
+  type AdaptiveSelectionValue,
+  type UseAdaptiveSelectionOptions,
+  type UseAdaptiveSelectionResult,
+} from "@/hooks/use-adaptive-selection"
+// #endfold
+
+export const signature: {
+  <T extends AdaptiveSelectionValue>(
+    defaultValue: T,
+  ): UseAdaptiveSelectionResult<T, "keep-last">
+  <
+    T extends AdaptiveSelectionValue,
+    TEmpty extends AdaptiveSelectionEmptyPolicy = "keep-last",
+  >(
+    options: UseAdaptiveSelectionOptions<T, TEmpty>,
+  ): UseAdaptiveSelectionResult<T, TEmpty>
+} = useAdaptiveSelection
+```
+
+Reconciles single-value `Tabs` and array-valued `Accordion` selection across **Breakpoints**, returning `{ value, accordionValue, setValue, tabs, accordion, getTabsProps, getAccordionProps }`. Honors synchronous `details.cancel()` / `details.isCanceled` vetoes before updating uncontrolled state. **Throws** an `Error` if called uncontrolled with an options object that omits `value`, `defaultValue`, and `fallbackValue` (preventing Base UI Tabs uncontrolled-to-controlled flips), and re-throws any exception raised by `onValueChange` after clearing pending controlled accordion reconciliation state. See [`<Adaptive>`](/docs/components/adaptive) and [Resolution Cascade & Input Capability](/docs/guides/resolution-cascade).
 
 <auto-type-table
   path="registry/core/hooks/use-adaptive-selection.ts"
@@ -551,7 +797,25 @@ export function ResponsiveBreadcrumbTrail() {
 }
 ```
 
-Also exports `compileBreadcrumbCollapseTable` and `sliceBreadcrumbItems` for pre-compiled breakpoint tables and pure server/unit slicing.
+### `useBreadcrumbCollapse`
+
+```ts
+// #fold Type check
+import {
+  useBreadcrumbCollapse,
+  type CollapsedBreadcrumbResult,
+  type ResponsiveBreadcrumbCollapseInput,
+} from "@/hooks/use-breadcrumb-collapse"
+import type { Breakpoint } from "@/hooks/use-responsive-surface"
+// #endfold
+
+export const signature: <T, TBreakpoint extends string = Breakpoint>(
+  items: readonly T[],
+  collapse: ResponsiveBreadcrumbCollapseInput<TBreakpoint> | undefined,
+) => CollapsedBreadcrumbResult<T> = useBreadcrumbCollapse
+```
+
+Slices `items` into `{ head, collapsed, tail, isCollapsed }` using the active **Breakpoint** rule from `collapse`. Automatically skips all media-query subscriptions when `items.length <= compiled.minMaxItems`. Never throws or warns. See [Breadcrumb Overflow List](/docs/components/breadcrumb-overflow-list) and [Resolution Cascade & Input Capability](/docs/guides/resolution-cascade).
 
 <auto-type-table
   path="registry/core/hooks/use-breadcrumb-collapse.ts"
@@ -562,6 +826,57 @@ Also exports `compileBreadcrumbCollapseTable` and `sliceBreadcrumbItems` for pre
   path="registry/core/hooks/use-breadcrumb-collapse.ts"
   name="CollapsedBreadcrumbResult"
 />
+
+### `sliceBreadcrumbItems`
+
+```ts
+// #fold Type check
+import {
+  sliceBreadcrumbItems,
+  type BreadcrumbCollapseRule,
+  type CollapsedBreadcrumbResult,
+  type ResolvedBreadcrumbCollapseRule,
+} from "@/hooks/use-breadcrumb-collapse"
+// #endfold
+
+export const signature: <T>(
+  items: readonly T[],
+  rule: BreadcrumbCollapseRule | ResolvedBreadcrumbCollapseRule,
+) => CollapsedBreadcrumbResult<T> = sliceBreadcrumbItems
+```
+
+Pure deterministic breadcrumb slicer for server rendering, unit tests, or custom responsive stores. Returns `{ head: items, collapsed: [], tail: [], isCollapsed: false }` whenever `maxItems` is non-finite (for example `Infinity`), `items.length <= maxItems`, or `itemsBeforeCollapse + itemsAfterCollapse >= items.length`. Negative counts clamp to `0`; `itemsBeforeCollapse` defaults to `0` when `maxItems <= 1` and `1` otherwise; `itemsAfterCollapse` defaults to `Math.max(1, maxItems - itemsBeforeCollapse)`. Never throws or warns. See [Breadcrumb Overflow List](/docs/components/breadcrumb-overflow-list).
+
+### `compileBreadcrumbCollapseTable`
+
+```ts
+// #fold Type check
+import {
+  compileBreadcrumbCollapseTable,
+  type CompiledBreadcrumbCollapseTable,
+  type ResponsiveBreadcrumbCollapseInput,
+} from "@/hooks/use-breadcrumb-collapse"
+import type {
+  responsiveBreakpoints,
+  ResponsiveConfig,
+} from "@/lib/responsive-config"
+// #endfold
+
+export const signature: <
+  TBreakpoints extends Readonly<Record<string, string>> =
+    typeof responsiveBreakpoints,
+>(
+  input:
+    | ResponsiveBreadcrumbCollapseInput<
+        "base" | Extract<keyof TBreakpoints, string>
+      >
+    | undefined,
+  config?: Pick<ResponsiveConfig<TBreakpoints>, "breakpoints">,
+) => CompiledBreadcrumbCollapseTable<TBreakpoints> =
+  compileBreadcrumbCollapseTable
+```
+
+Compiles and caches a **Resolution Cascade** lookup table (`table`, `transitions`, and `minMaxItems`) for `input` against `config.breakpoints` (defaulting to [`responsiveConfig`](#responsiveconfig)). Pair the returned table with [`useCompiledBreakpointValue`](#usecompiledbreakpointvalue) or [`sliceBreadcrumbItems`](#slicebreadcrumbitems). Never throws or warns. See [Resolution Cascade & Input Capability](/docs/guides/resolution-cascade).
 
 ---
 
@@ -590,6 +905,24 @@ export function useSettingsDrilldown() {
   }
 }
 ```
+
+### `useDrilldown`
+
+```ts
+// #fold Type check
+import {
+  useDrilldown,
+  type UseDrilldownOptions,
+  type UseDrilldownResult,
+} from "@/hooks/use-drilldown"
+// #endfold
+
+export const signature: <TView extends string = string>(
+  options?: UseDrilldownOptions<TView>,
+) => UseDrilldownResult<TView> = useDrilldown
+```
+
+Creates a controlled or uncontrolled navigation stack controller starting at `defaultView` (default `"root"`). Empty controlled `stack: []` normalizes to `[rootView]`; `push(view)` is a no-op if `view` is already on the stack; `pop()` and `requestBack()` return `false` when already at root (or when a registered back guard returns `false` or calls `details.cancel()`); `popTo(index)` ignores non-finite indices or indices `>= depth`. Never throws or warns. See [`<Drilldown>`](/docs/components/drilldown), [`<MenuList>`](/docs/components/menu-list), and [`<NavList>`](/docs/components/nav-list).
 
 <auto-type-table
   path="registry/core/hooks/use-drilldown.ts"
@@ -716,6 +1049,24 @@ export function AdaptiveDatePickerExample() {
 }
 ```
 
+### `useStagedValue`
+
+```ts
+// #fold Type check
+import {
+  useStagedValue,
+  type UseStagedValueOptions,
+  type UseStagedValueResult,
+} from "@/hooks/use-staged-value"
+// #endfold
+
+export const signature: <T>(
+  options: UseStagedValueOptions<T>,
+) => UseStagedValueResult<T> = useStagedValue
+```
+
+Buffers a transient **Staged Draft** alongside controlled (`value`) or uncontrolled (`defaultValue`) committed state, returning `{ committed, draft, setDraft, isDirty, commit, discard, reset, bindOverlay }`. `commit(overrideValue?)` and `reset(nextValue)` invoke `onValueChange` only when the next value differs from `committed` according to `isEqual` (default `Object.is`); `discard()` restores `draft` back to `committed` without invoking `onValueChange`. Never throws or warns. See [Selection Commit & Staged Draft](/docs/guides/selection-commit).
+
 <auto-type-table
   path="registry/core/hooks/use-staged-value.ts"
   name="UseStagedValueOptions"
@@ -760,6 +1111,25 @@ export function TrapFocusOutsideDismissGuard({
 
 Attach the returned callback ref to the popup element so late-mounted portals and iframe popups automatically migrate capture listeners to their `ownerDocument` without an extra parent render. If you already own a `RefObject`, you can pass `popupRef` in the options object instead (or combine both with `useMergedRefs`).
 
+### `useOverlayOutsideDismiss`
+
+```ts
+// #fold Type check
+import type { RefCallback } from "react"
+
+import {
+  useOverlayOutsideDismiss,
+  type UseOverlayOutsideDismissOptions,
+} from "@/hooks/use-overlay-outside-dismiss"
+// #endfold
+
+export const signature: (
+  options: UseOverlayOutsideDismissOptions,
+) => RefCallback<HTMLElement> = useOverlayOutsideDismiss
+```
+
+Registers a document-scoped capture-phase outside-press dismissal listener whenever `open && enabled && (modal === undefined || modal === "trap-focus")` and `!disablePointerDismissal`, returning a stable `RefCallback<HTMLElement>` for the popup container. Mouse clicks dismiss on `pointerdown`; touch and pen interactions defer dismissal until `pointerup` within a `10px` movement slop so scrolling does not accidentally close the overlay. Invokes `onOpenChange(false, details)` first and calls `onDismiss(details)` only when `!details.isCanceled`. Never throws or warns. See [`adaptive-overlay-css`](/docs/guides/styling#adaptive-overlay-css) and [`<Adaptive>`](/docs/components/adaptive).
+
 <auto-type-table
   path="registry/core/hooks/use-overlay-outside-dismiss.ts"
   name="UseOverlayOutsideDismissOptions"
@@ -793,6 +1163,28 @@ export function useTagFacetItems(open: boolean) {
   return asyncState
 }
 ```
+
+### `useAsyncFacetItems`
+
+```ts
+// #fold Type check
+import {
+  useAsyncFacetItems,
+  type UseAsyncFacetItemsOptions,
+  type UseAsyncFacetItemsResult,
+} from "@/hooks/use-async-facet-items"
+import type { FacetOption } from "@/lib/facet-items"
+// #endfold
+
+export const signature: <
+  TItem extends FacetOption<string> = FacetOption<string>,
+  TCursor = string | number,
+>(
+  options: UseAsyncFacetItemsOptions<TItem, TCursor>,
+) => UseAsyncFacetItemsResult<TItem, TCursor> = useAsyncFacetItems
+```
+
+Coordinates debounced remote search, per-instance LRU + TTL caching, cursor pagination (`loadMore` / `retryLoadMore`), and stale-response cancellation, returning lifecycle flags, `items`, `clearCache`, and a memoized `filterProps` bag for `<FacetedFilter>` / `<FacetedFilterInline>`. Synchronous throws and rejected promises from `fetcher` are caught rather than thrown, surfacing through `status: "error"` and `error` (or isolated `loadMoreError` during pagination without dropping loaded pages). Warns once per invalid value in development (`console.warn`) and falls back to defaults when `debounceMs` (`250`), `minQueryLength` (`0`), or `maxCacheEntries` (`50`) is negative or non-finite, or when `cacheTtlMs` (`30_000`) is negative or `NaN`/`-Infinity` (`Infinity` is allowed). See [`<FacetedFilter>`](/docs/components/faceted-filter).
 
 <auto-type-table
   path="registry/core/hooks/use-async-facet-items.ts"
@@ -858,6 +1250,27 @@ export function VirtualOptionList({
 }
 ```
 
+### `useVirtualFacetList`
+
+```ts
+// #fold Type check
+import {
+  useVirtualFacetList,
+  type UseVirtualFacetListOptions,
+  type UseVirtualFacetListResult,
+} from "@/hooks/use-virtual-facet-list"
+import type { FacetOption } from "@/lib/facet-items"
+// #endfold
+
+export const signature: <
+  TItem extends FacetOption<string> = FacetOption<string>,
+>(
+  options: UseVirtualFacetListOptions<TItem>,
+) => UseVirtualFacetListResult<TItem> = useVirtualFacetList
+```
+
+Flattens flat or grouped facet options into a TanStack Virtual window returning `{ virtualRows, totalSize, model, estimateItemHeight, scrollToIndex, scrollToOffset, lastRenderedLeafIndex }`. When `estimateItemHeight` is omitted, observes the first mounted `[role="option"]` element via `ResizeObserver` starting from `32` px. Warns once per invalid value in development (`console.warn`) and falls back to defaults when `estimateItemHeight` (`32`), `estimateGroupHeight` (`28`), or `initialViewportHeight` (`320`) is `<= 0` or non-finite; non-finite `overscan` falls back silently to `8` (negative values clamp to `0`). Never throws. See [`<FacetedFilter>`](/docs/components/faceted-filter).
+
 <auto-type-table
   path="registry/core/hooks/use-virtual-facet-list.ts"
   name="UseVirtualFacetListOptions"
@@ -872,7 +1285,7 @@ export function VirtualOptionList({
 
 ## `use-scroll-state`
 
-Exports `useScrollState` to observe discrete scroll thresholds, directional retraction, named **Scroll Landmarks** (via pooled `IntersectionObserver` instances with zero scroll listeners when only landmarks are active), and opt-in continuous progress (`cssVars` / `onProgress`) via a shared ref-counted store that re-renders React strictly on discrete state transitions.
+Exports `useScrollState` to observe discrete scroll thresholds, directional retraction, named **Scroll Landmarks** (via pooled `IntersectionObserver` instances with zero scroll listeners when only landmarks are active), and opt-in continuous progress (`cssVars` / `onProgress`) via a shared ref-counted store that re-renders React strictly on discrete state transitions. Also exports `resolveScrollContainer`, `isWindowScrollContainer`, `readScrollMetrics`, and `subscribeScrollProgress` for imperative scroll integrations.
 
 <InstallTabs name="use-scroll-state" />
 
@@ -898,23 +1311,128 @@ export function StickyHeaderStatus() {
 }
 ```
 
-Also exports `isWindowScrollContainer`, `readScrollMetrics`, `resolveScrollContainer`, and `subscribeScrollProgress` for imperative scroll integrations.
+### `useScrollState`
+
+```ts
+// #fold Type check
+import {
+  useScrollState,
+  type ScrollStateSnapshot,
+  type UseScrollStateOptions,
+} from "@/hooks/use-scroll-state"
+// #endfold
+
+export const signature: <
+  TThresholds extends string = string,
+  TLandmarks extends string = string,
+>(
+  options?: UseScrollStateOptions<TThresholds, TLandmarks>,
+) => ScrollStateSnapshot<TThresholds, TLandmarks> = useScrollState
+```
+
+Subscribes to discrete scroll thresholds, directional retraction, named **Scroll Landmarks**, and opt-in continuous progress (`cssVars` / `onProgress`), returning a memoized `ScrollStateSnapshot` that updates React strictly on discrete state transitions and yields a deterministic frozen top-of-page snapshot during SSR. Never throws or warns. See [`<Navbar>`](/docs/components/navbar) and [`<ScrollProgress>`](/docs/components/scroll-progress).
 
 <auto-type-table
-  path="registry/core/lib/navigation/scroll-state-store.ts"
+  path="registry/core/hooks/navigation/use-scroll-state.ts"
   name="UseScrollStateOptions"
 />
 
 <auto-type-table
-  path="registry/core/lib/navigation/scroll-state-store.ts"
+  path="registry/core/hooks/navigation/use-scroll-state.ts"
   name="ScrollStateSnapshot"
+/>
+
+### `resolveScrollContainer`
+
+```ts
+// #fold Type check
+import {
+  resolveScrollContainer,
+  type ResolvedScrollContainer,
+  type ScrollContainerInput,
+} from "@/hooks/use-scroll-state"
+// #endfold
+
+export const signature: (
+  input: ScrollContainerInput,
+) => ResolvedScrollContainer | null = resolveScrollContainer
+```
+
+Resolves a `ScrollContainerInput` on the client: `undefined` maps to `window`, `null` or an unmounted ref returns `null` (staying idle without falling back to `window`), and a direct `Window` / `HTMLElement` or populated ref returns that container. Always returns `null` during SSR; never throws or warns. See [`<ScrollProgress>`](/docs/components/scroll-progress).
+
+### `isWindowScrollContainer`
+
+```ts
+// #fold Type check
+import {
+  isWindowScrollContainer,
+  type ResolvedScrollContainer,
+  type ScrollContainerInput,
+} from "@/hooks/use-scroll-state"
+// #endfold
+
+export const signature: {
+  (input: ResolvedScrollContainer): input is Window
+  (input: ScrollContainerInput): boolean
+} = isWindowScrollContainer
+```
+
+Returns `true` when `input` targets viewport (`window`) scrolling—including `undefined` (SSR-safe default), the host `window`, and same-origin iframe `Window` instances—and narrows `ResolvedScrollContainer` as a `Window` type guard. Never throws or warns. See [`<ScrollProgress>`](/docs/components/scroll-progress).
+
+### `readScrollMetrics`
+
+```ts
+// #fold Type check
+import {
+  readScrollMetrics,
+  type ScrollContainerInput,
+  type ScrollMetrics,
+  type ScrollRange,
+} from "@/hooks/use-scroll-state"
+// #endfold
+
+export const signature: (
+  container?: ScrollContainerInput,
+  range?: ScrollRange,
+) => ScrollMetrics = readScrollMetrics
+```
+
+Reads clamped scroll metrics (`y`, `progress`, `maxScroll`, `velocity`) synchronously for `container` (defaulting to `window`) over optional `range`. Returns frozen zeroed metrics (`{ y: 0, progress: 0, maxScroll: 0, velocity: 0 }`) during SSR or when `container` resolves to `null`. Never throws or warns. See [`<ScrollProgress>`](/docs/components/scroll-progress).
+
+<auto-type-table
+  path="registry/core/hooks/navigation/use-scroll-state.ts"
+  name="ScrollMetrics"
+/>
+
+### `subscribeScrollProgress`
+
+```ts
+// #fold Type check
+import {
+  subscribeScrollProgress,
+  type ScrollMetrics,
+  type ScrollProgressSubscriptionOptions,
+} from "@/hooks/use-scroll-state"
+// #endfold
+
+export const signature: (
+  onProgress: (metrics: ScrollMetrics) => void,
+  options?: ScrollProgressSubscriptionOptions,
+) => () => void = subscribeScrollProgress
+```
+
+Imperatively subscribes `onProgress` to the shared passive-scroll + single-rAF container store pipeline (zero React re-renders), returning an idempotent unsubscribe callback. Pass `{ immediate: true }` to emit current metrics synchronously on subscribe; returns a no-op cleanup on SSR or when `container` resolves to `null`. Never throws or warns. See [`<ScrollProgress>`](/docs/components/scroll-progress).
+
+<auto-type-table
+  path="registry/core/hooks/navigation/use-scroll-state.ts"
+  name="ScrollProgressSubscriptionOptions"
 />
 
 ---
 
 ## `use-nav-indicator`
 
-Exports `useNavIndicator` to drive `--nav-indicator-x`, `--nav-indicator-y`, `--nav-indicator-w`, `--nav-indicator-h`, `data-indicator-visible`, and `data-indicator-instant` directly on the DOM with zero React re-renders in default `::before` mode, while exposing a `useSyncExternalStore`-compatible `store` for custom renderers.
+Exports `useNavIndicator` to drive `--nav-indicator-x`, `--nav-indicator-y`, `--nav-indicator-w`, `--nav-indicator-h`, `data-indicator-visible`, and `data-indicator-instant` directly on the DOM with zero React re-renders in default `::before` mode, while exposing a `useSyncExternalStore`-compatible `store` for custom renderers. Also exports `DEFAULT_NAV_INDICATOR_ITEM_SELECTOR`, `DEFAULT_NAV_INDICATOR_ACTIVE_SELECTOR`, and `IDLE_NAV_INDICATOR_STATE`.
 
 <InstallTabs name="use-nav-indicator" />
 
@@ -957,7 +1475,23 @@ export function SlidingNavList({ activeHref }: { activeHref: string }) {
 }
 ```
 
-Also exports `DEFAULT_NAV_INDICATOR_ACTIVE_SELECTOR`, `DEFAULT_NAV_INDICATOR_ITEM_SELECTOR`, and `IDLE_NAV_INDICATOR_STATE`.
+### `useNavIndicator`
+
+```ts
+// #fold Type check
+import {
+  useNavIndicator,
+  type UseNavIndicatorOptions,
+  type UseNavIndicatorReturn,
+} from "@/hooks/use-nav-indicator"
+// #endfold
+
+export const signature: (
+  options: UseNavIndicatorOptions,
+) => UseNavIndicatorReturn = useNavIndicator
+```
+
+Observes pointer hover, keyboard focus, open popups, and active items inside `listRef`, updating `--nav-indicator-*` custom properties and `data-indicator-{visible,instant}` attributes directly on the measurement container without React re-renders. Returns a stable frozen handle exposing `sync(options?)`, `hide()`, `store`, and top-level `subscribe` / `getSnapshot` / `getServerSnapshot` methods. Never throws or warns. See [`<Navbar>`](/docs/components/navbar).
 
 <auto-type-table
   path="registry/core/hooks/navigation/use-nav-indicator.ts"
@@ -969,11 +1503,50 @@ Also exports `DEFAULT_NAV_INDICATOR_ACTIVE_SELECTOR`, `DEFAULT_NAV_INDICATOR_ITE
   name="UseNavIndicatorReturn"
 />
 
+### `DEFAULT_NAV_INDICATOR_ITEM_SELECTOR`
+
+```ts
+// #fold Type check
+import { DEFAULT_NAV_INDICATOR_ITEM_SELECTOR } from "@/hooks/use-nav-indicator"
+// #endfold
+
+export const signature: string = DEFAULT_NAV_INDICATOR_ITEM_SELECTOR
+```
+
+Default CSS selector used by [`useNavIndicator`](#usenavindicator) when `itemSelector` is omitted. Matches enabled `[data-slot="navigation-menu-trigger"]`, `[data-slot="navigation-menu-link"]`, `[data-slot="navbar-link"]`, `a[href]`, and `button` elements inside `listRef`. See [`<Navbar>`](/docs/components/navbar).
+
+### `DEFAULT_NAV_INDICATOR_ACTIVE_SELECTOR`
+
+```ts
+// #fold Type check
+import { DEFAULT_NAV_INDICATOR_ACTIVE_SELECTOR } from "@/hooks/use-nav-indicator"
+// #endfold
+
+export const signature: string = DEFAULT_NAV_INDICATOR_ACTIVE_SELECTOR
+```
+
+Default CSS selector (`[data-active]:not([data-active="false"]), [aria-current]:not([aria-current="false"])`) used by [`useNavIndicator`](#usenavindicator) when `activeSelector` is omitted to identify the resting active item under `activePolicy: "rest"`. See [`<Navbar>`](/docs/components/navbar).
+
+### `IDLE_NAV_INDICATOR_STATE`
+
+```ts
+// #fold Type check
+import {
+  IDLE_NAV_INDICATOR_STATE,
+  type NavIndicatorState,
+} from "@/hooks/use-nav-indicator"
+// #endfold
+
+export const signature: NavIndicatorState = IDLE_NAV_INDICATOR_STATE
+```
+
+Frozen deterministic idle snapshot (`{ visible: false, instant: false, rect: null, reason: "idle" }`) returned by `getServerSnapshot()` during SSR, when `enabled` is `false`, and before the first indicator interaction. See [`<Navbar>`](/docs/components/navbar).
+
 ---
 
 ## `use-virtual-keyboard`
 
-Exports `useVirtualKeyboard` to track software keyboard occlusion via `window.visualViewport` and `resizes-content` height deltas with pinch-zoom and orientation-change guards, writing a configurable CSS custom property (default `"--virtual-keyboard-inset"`) and `data-keyboard-open` passively to `targetRef.current` with zero React re-renders by default.
+Exports `useVirtualKeyboard` to track software keyboard occlusion via `window.visualViewport` and `resizes-content` height deltas with pinch-zoom and orientation-change guards, writing a configurable CSS custom property (default `"--virtual-keyboard-inset"`) and `data-keyboard-open` passively to `targetRef.current` with zero React re-renders by default. Also exports `computeKeyboardInset` and `isVirtualKeyboardEditableTarget`.
 
 <InstallTabs name="use-virtual-keyboard" />
 
@@ -1001,7 +1574,23 @@ export function KeyboardAwareBottomBar() {
 }
 ```
 
-Also exports `computeKeyboardInset` and `isVirtualKeyboardEditableTarget` for custom viewport math and editable-target guards.
+### `useVirtualKeyboard`
+
+```ts
+// #fold Type check
+import {
+  useVirtualKeyboard,
+  type UseVirtualKeyboardOptions,
+  type UseVirtualKeyboardReturn,
+} from "@/hooks/use-virtual-keyboard"
+// #endfold
+
+export const signature: (
+  options?: UseVirtualKeyboardOptions,
+) => UseVirtualKeyboardReturn = useVirtualKeyboard
+```
+
+Tracks virtual keyboard occlusion and writes `cssVarName` (default `"--virtual-keyboard-inset"`) and `data-keyboard-open` passively to `targetRef.current` with zero React re-renders by default. Pass `subscribeKeyboardOpen: true` to opt into discrete `{ keyboardOpen }` boolean updates (always `false` on SSR). Never throws or warns. See [`<ActionBar>`](/docs/components/action-bar), [`<Navbar>`](/docs/components/navbar), and [`<DrawerKeyboardShell>`](/docs/components/drawer-keyboard-shell).
 
 <auto-type-table
   path="registry/core/hooks/navigation/use-virtual-keyboard.ts"
@@ -1012,3 +1601,137 @@ Also exports `computeKeyboardInset` and `isVirtualKeyboardEditableTarget` for cu
   path="registry/core/hooks/navigation/use-virtual-keyboard.ts"
   name="UseVirtualKeyboardReturn"
 />
+
+### `computeKeyboardInset`
+
+```ts
+// #fold Type check
+import {
+  computeKeyboardInset,
+  type ComputeKeyboardInsetOptions,
+  type VisualViewportLike,
+} from "@/hooks/use-virtual-keyboard"
+// #endfold
+
+export const signature: (
+  innerHeight: number,
+  visualViewport: VisualViewportLike | null | undefined,
+  options?: ComputeKeyboardInsetOptions,
+) => number = computeKeyboardInset
+```
+
+Pure virtual-keyboard inset calculator returning a non-negative integer pixel inset (`>= 0`) from `Math.max(visualViewportInset, virtualKeyboardHeight)`. Returns `0` while `orientationChanging` is `true`, when `|currentWidth - previousWidth| > 1` px, or when `visualViewport.scale > 1.01` so pinch-zoom and rotation never report false keyboard insets. Never throws or warns. See [`<DrawerKeyboardShell>`](/docs/components/drawer-keyboard-shell).
+
+<auto-type-table
+  path="registry/core/hooks/navigation/use-virtual-keyboard.ts"
+  name="ComputeKeyboardInsetOptions"
+/>
+
+### `isVirtualKeyboardEditableTarget`
+
+```ts
+// #fold Type check
+import { isVirtualKeyboardEditableTarget } from "@/hooks/use-virtual-keyboard"
+// #endfold
+
+export const signature: (target: EventTarget | null | undefined) => boolean =
+  isVirtualKeyboardEditableTarget
+```
+
+Returns `true` when `target` is a text-entry `<input>`, `<textarea>`, or `contenteditable` element capable of opening a software keyboard, excluding non-text inputs (such as checkboxes or buttons) and `<select>`. Never throws or warns. See [`<ActionBar>`](/docs/components/action-bar).
+
+---
+
+## Consumer Utility Libraries
+
+These `registry:lib` exports live under `@/lib/*` and are installed automatically as dependencies of hooks and components that use them (or can be installed directly when composing custom overlays, navigation bars, or global **Breakpoint** scales).
+
+### `createAdaptiveOverlayHandle`
+
+```ts
+// #fold Type check
+import {
+  createAdaptiveOverlayHandle,
+  type AdaptiveOverlayHandle,
+} from "@/lib/adaptive-handle"
+// #endfold
+
+export const signature: <
+  Payload = unknown,
+>() => AdaptiveOverlayHandle<Payload> = createAdaptiveOverlayHandle
+```
+
+Creates an external detached overlay handle passed to [`useAdaptiveOverlay({ handle })`](#useadaptiveoverlay) for multi-trigger or imperative open/close coordination (`open(triggerId)`, `openWithPayload(payload)`, `close()`, `isOpen`, trigger registration, and four fine-grained `useSyncExternalStore` slices: `subscribe`, `subscribeSurface`, `subscribeState`, `subscribeTriggerMeta`). Adds `0 B` when unused; never throws or warns. See [`useAdaptiveOverlay`](#useadaptiveoverlay) and [`<Adaptive>`](/docs/components/adaptive).
+
+<auto-type-table
+  path="registry/core/lib/overlay/adaptive-handle.ts"
+  name="AdaptiveOverlayHandle"
+/>
+
+### `useBarRetractionLock`
+
+```ts
+// #fold Type check
+import { useBarRetractionLock } from "@/lib/bar-retraction-lock-context"
+// #endfold
+
+export const signature: (
+  overlay:
+    | boolean
+    | {
+        readonly session: {
+          readonly phase: "ended" | "live" | "withdrawing"
+        }
+        readonly triggerRef: { readonly current: HTMLElement | null }
+      },
+  fallback?: { readonly current: HTMLElement | null },
+) => void = useBarRetractionLock
+```
+
+Acquires a re-entrant **Retraction Lock** on the enclosing [`<Navbar>`](/docs/components/navbar) while `overlay` is `true` or an **Overlay Session** is active (`overlay.session.phase !== "ended"`), releasing automatically on close or unmount so retractable or minimizable bars stay visible during open menus and overlays. When `fallback` is supplied and the opening trigger disconnects before dismissal, restores focus to `fallback.current` if focus fell back to `document.body`. Degrades to a safe no-op outside a navigation bar provider; never throws or warns. See [`<Navbar>`](/docs/components/navbar) and [`useAdaptiveOverlay`](#useadaptiveoverlay).
+
+### `responsiveConfig`
+
+```ts
+// #fold Type check
+import {
+  responsiveConfig,
+  type ResponsiveConfig,
+} from "@/lib/responsive-config"
+// #endfold
+
+export const signature: ResponsiveConfig & {
+  readonly defaultResponsive: "md"
+  readonly defaultEdge: {
+    readonly drawer: "bottom"
+    readonly sheet: "right"
+  }
+  readonly ssrBreakpoint: "md"
+  readonly ssrInputCapability: "fine"
+} = responsiveConfig
+```
+
+Editable, RSC-safe global default responsive configuration in `@/lib/responsive-config.ts`, consumed by [`useResponsiveConfig`](#useresponsiveconfig) and responsive hooks when no [`<ResponsiveProvider>`](#responsiveprovider) overrides are active. Never throws or warns on read; misconfigured non-ascending widths or unknown **Breakpoints** warn in development when evaluated by responsive hooks or `<ResponsiveProvider>`. See [Global Config & `<ResponsiveProvider>`](/docs/guides/resolution-cascade#global-config--responsiveprovider).
+
+<auto-type-table
+  path="registry/core/lib/runtime/responsive-config.ts"
+  name="ResponsiveConfig"
+/>
+
+### `responsiveBreakpoints`
+
+```ts
+// #fold Type check
+import { responsiveBreakpoints } from "@/lib/responsive-config"
+// #endfold
+
+export const signature: {
+  readonly sm: "40rem"
+  readonly md: "48rem"
+  readonly lg: "64rem"
+  readonly xl: "80rem"
+  readonly "2xl": "96rem"
+} = responsiveBreakpoints
+```
+
+Canonical ascending Tailwind CSS v4 viewport **Breakpoint** map exported from `@/lib/responsive-config.ts`. Extending this object in strictly ascending order automatically widens the `Breakpoint` TypeScript union across your project; pair host-wide CSS overrides with `@theme static`. Never throws; non-ascending widths warn in development when consumed by responsive hooks or `<ResponsiveProvider>`. See [Global Config & `<ResponsiveProvider>`](/docs/guides/resolution-cascade#global-config--responsiveprovider) and [Customizing Tailwind v4 Breakpoints](/docs/guides/installation#customizing-tailwind-v4-breakpoints-theme-static).
