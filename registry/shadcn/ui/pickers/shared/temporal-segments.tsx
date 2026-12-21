@@ -64,7 +64,7 @@ export function TemporalSegments({
     <InputGroup {...frame} ref={incomplete ? registerIncomplete : null}>
       <DateInput
         data-slot="input-group-control"
-        className="flex h-full w-full items-center overflow-x-auto px-2.5 py-1 text-sm tabular-nums"
+        className="flex h-full w-full items-center overflow-x-auto px-2.5 py-1 text-base tabular-nums md:text-sm any-pointer-coarse:text-base"
       >
         {(segment) => (
           <DateSegment

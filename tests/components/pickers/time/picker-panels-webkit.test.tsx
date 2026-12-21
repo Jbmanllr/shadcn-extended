@@ -6,7 +6,10 @@ import { page, userEvent } from "vitest/browser"
 import {
   DateTimePicker,
   DateTimePickerCalendar,
+  DateTimePickerDateField,
+  DateTimePickerOccurrence,
   DateTimePickerPanel,
+  DateTimePickerTimeField,
   DateTimePickerTimeSlots,
 } from "@/components/ui/shadcn-extended/date-time-picker"
 import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer"
@@ -16,6 +19,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
+import { TimeField } from "@/components/ui/shadcn-extended/time-field"
 import {
   TimePicker,
   TimePickerList,
@@ -27,6 +31,10 @@ import {
   TimeRangePickerPanel,
   TimeRangePickerSlots,
 } from "@/components/ui/shadcn-extended/time-range-picker"
+import {
+  emulateCoarseTouch,
+  emulateFineDesktop,
+} from "../../../setup/browser-helpers"
 
 const hours = {
   minValue: new Time(9),
@@ -167,4 +175,141 @@ it("keeps range navigation aligned with the next row after a Sheet width change"
   await userEvent.keyboard("{ArrowDown}")
   expect(slots[nextRow()]).toHaveFocus()
   expect(grid.scrollWidth).toBeLessThanOrEqual(grid.clientWidth)
+})
+
+it("expands DateTimePickerOccurrence and CalendarAdapter month buttons to >= 44x44px in a Drawer and on coarse pointers while keeping desktop inline compact", async () => {
+  const repeatedDst = parseZonedDateTime("2026-10-25T02:30+02:00[Europe/Paris]")
+
+  try {
+    await emulateFineDesktop(1280, 800)
+    const inlineView = await render(
+      <DateTimePicker
+        locale="en-GB"
+        timeZone="Europe/Paris"
+        hourCycle={24}
+        defaultValue={repeatedDst}
+      >
+        <DateTimePickerPanel aria-label="Inline DST panel">
+          <DateTimePickerCalendar />
+          <DateTimePickerOccurrence />
+        </DateTimePickerPanel>
+      </DateTimePicker>,
+    )
+
+    const firstInline = page.getByRole("button", { name: /First/ }).element()
+    const secondInline = page.getByRole("button", { name: /Second/ }).element()
+    const prevInline = inlineView.container.querySelector<HTMLElement>(
+      '[data-adaptive-focus="calendar-previous"]',
+    )!
+    const nextInline = inlineView.container.querySelector<HTMLElement>(
+      '[data-adaptive-focus="calendar-next"]',
+    )!
+
+    expect(firstInline.getBoundingClientRect().height).toBeLessThan(44)
+    expect(prevInline.getBoundingClientRect().height).toBeLessThan(44)
+
+    const hasCoarseCdp = await emulateCoarseTouch(390, 844)
+    if (hasCoarseCdp) {
+      for (const el of [firstInline, secondInline, prevInline, nextInline]) {
+        const rect = el.getBoundingClientRect()
+        expect(rect.height).toBeGreaterThanOrEqual(44)
+        expect(rect.width).toBeGreaterThanOrEqual(44)
+      }
+    }
+    await inlineView.unmount()
+
+    await emulateFineDesktop(1280, 800)
+    const drawerView = await render(
+      <Drawer defaultOpen>
+        <DrawerContent>
+          <DrawerTitle>Repeated hour</DrawerTitle>
+          <DateTimePicker
+            locale="en-GB"
+            timeZone="Europe/Paris"
+            hourCycle={24}
+            defaultValue={repeatedDst}
+          >
+            <DateTimePickerPanel aria-label="Drawer DST panel">
+              <DateTimePickerCalendar />
+              <DateTimePickerOccurrence />
+            </DateTimePickerPanel>
+          </DateTimePicker>
+        </DrawerContent>
+      </Drawer>,
+    )
+
+    const firstDrawer = page.getByRole("button", { name: /First/ }).element()
+    const secondDrawer = page.getByRole("button", { name: /Second/ }).element()
+    const prevDrawer = document.querySelector<HTMLElement>(
+      '[data-slot="drawer-content"] [data-adaptive-focus="calendar-previous"]',
+    )!
+    const nextDrawer = document.querySelector<HTMLElement>(
+      '[data-slot="drawer-content"] [data-adaptive-focus="calendar-next"]',
+    )!
+
+    for (const el of [firstDrawer, secondDrawer, prevDrawer, nextDrawer]) {
+      const rect = el.getBoundingClientRect()
+      expect(rect.height).toBeGreaterThanOrEqual(44)
+      expect(rect.width).toBeGreaterThanOrEqual(44)
+    }
+    await drawerView.unmount()
+  } finally {
+    await emulateFineDesktop(1280, 800)
+  }
+})
+
+it("uses >= 16px segment font-size on narrow viewports and coarse pointers (including tablet width) while keeping 14px on fine desktop", async () => {
+  const repeatedDst = parseZonedDateTime("2026-10-25T02:30+02:00[Europe/Paris]")
+
+  try {
+    await emulateFineDesktop(1280, 800)
+    const view = await render(
+      <div>
+        <TimeField
+          aria-label="Departure"
+          locale="en-GB"
+          hourCycle={24}
+          defaultValue={new Time(9, 30)}
+        />
+        <DateTimePicker
+          locale="en-GB"
+          timeZone="Europe/Paris"
+          hourCycle={24}
+          defaultValue={repeatedDst}
+        >
+          <DateTimePickerPanel aria-label="Temporal fields">
+            <DateTimePickerDateField />
+            <DateTimePickerTimeField />
+          </DateTimePickerPanel>
+        </DateTimePicker>
+      </div>,
+    )
+
+    const segments = () => [
+      ...view.container.querySelectorAll<HTMLElement>('[role="spinbutton"]'),
+    ]
+    expect(segments().length).toBeGreaterThanOrEqual(5)
+    for (const segment of segments()) {
+      expect(Number.parseFloat(getComputedStyle(segment).fontSize)).toBe(14)
+    }
+
+    await page.viewport(390, 844)
+    for (const segment of segments()) {
+      expect(
+        Number.parseFloat(getComputedStyle(segment).fontSize),
+      ).toBeGreaterThanOrEqual(16)
+    }
+
+    const hasCoarseCdp = await emulateCoarseTouch(1024, 768)
+    if (hasCoarseCdp) {
+      for (const segment of segments()) {
+        expect(
+          Number.parseFloat(getComputedStyle(segment).fontSize),
+        ).toBeGreaterThanOrEqual(16)
+      }
+    }
+    await view.unmount()
+  } finally {
+    await emulateFineDesktop(1280, 800)
+  }
 })
