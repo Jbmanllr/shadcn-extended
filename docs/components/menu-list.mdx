@@ -16,7 +16,7 @@ status: new
 
 ### Use when
 
-- You want a single shared menu subtree (`<MenuGroup>`, `<MenuLabel>`, `<MenuItem>`, `<MenuCheckboxItem>`, `<MenuRadioGroup>`, `<MenuRadioItem>`, `<MenuSeparator>`, `<MenuShortcut>`, `<MenuSub>`) that works natively inside stock `DropdownMenu`, `ContextMenu`, or `Menubar` on desktop and inside `<MenuList>` within `Drawer`, `Sheet`, `Dialog`, or inline layouts on mobile and touch viewports.
+- You want one shared menu subtree (`<MenuGroup>`, `<MenuLabel>`, `<MenuItem>`, `<MenuCheckboxItem>`, `<MenuRadioGroup>`, `<MenuRadioItem>`, `<MenuSeparator>`, `<MenuShortcut>`, `<MenuSub>`) that works natively inside stock `DropdownMenu`, `ContextMenu`, or `Menubar` on desktop. The same subtree renders inside `<MenuList>` within `Drawer`, `Sheet`, `Dialog`, or inline layouts on touch viewports.
 - You want explicit choice between in-place multi-level drilldown (`subMode="drilldown"`, default) and stacked Base UI drawers (`subMode="nested-drawer"`) without maintaining parallel mobile and desktop item trees.
 - You pair with `<Adaptive overlay={overlay} />`, `useAdaptiveOverlay()`, and `useMenuListSession()` so live **Surface Swaps** across **Breakpoints** preserve open state, focus, and selection.
 

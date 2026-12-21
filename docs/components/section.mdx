@@ -180,41 +180,7 @@ Put horizontal padding on `Section` for outer gutter space outside a `Container`
 
 ### Flush and inset Grids
 
-Assign each shared edge once so translucent strokes never double or darken:
-
-- **Section rules alone around a flush Grid:** keep vertical edges on the Grid (`frame="vertical"`).
-- **Section rules and Container rails around a flush Grid:** disable the Grid perimeter (`frame={false}`).
-- **Padded inset Grid:** keep the Grid's default inner `frame`—changing a parent's rules or padding never changes the Grid's own choice.
-
-### Independent bands
-
-When consecutive bands use independent layouts (for example two Grids with a prose band between them), let an ordinary parent draw the outer sides and bottom, give each `Section` a single `rules="top"`, and set `frame={false}` on each flush Grid. When rows share a layout, prefer a single six-column Grid instead.
-
-```css
-.band-stack {
-  border-inline: 1px solid var(--border);
-  border-block-end: 1px solid var(--border);
-}
-```
-
-```tsx
-// #fold
-import { Section } from "@/components/ui/shadcn-extended/section"
-// #endfold
-
-;<div className="band-stack">
-  <Section as="div" rules="top">
-    {/* First flush band (e.g. Grid with frame={false}) */}
-  </Section>
-  <Section rules="top" className="px-6 py-8">
-    <h3>Interlude prose</h3>
-    <p>Plain editorial copy between independent collections.</p>
-  </Section>
-  <Section as="div" rules="top">
-    {/* Second flush band (e.g. Grid with frame={false}) */}
-  </Section>
-</div>
-```
+Assign each shared horizontal edge once (`Section` `rules="top"` on stacked bands, `frame={false}` on flush `Grid` children, or the default inner `frame` on padded inset grids) so translucent borders never double. Follow the [Section, Container, and Grid band layouts guide](/docs/guides/section-container-grid-bands) for complete multi-band layouts, shared tokens, and join marks.
 
 ## API Reference
 

@@ -11,13 +11,13 @@ Declaring every viewport width on every component creates drift: change one thre
 
 Hard-coding raw pixel media queries across components causes thresholds to drift whenever a layout scale changes.
 
-A **Breakpoint** is a named viewport-width tier used to resolve an adaptive component's active presentation—its [**Surface**](/docs/learn/choosing-a-surface#surface) and **Edge Direction**, layout branch, **Breadcrumb Collapse** threshold, or bar configuration.
+A **Breakpoint** is a named viewport-width tier used to resolve an adaptive component's active presentation—its [**Surface**](/docs/learn/choosing-a-surface#surface) and [**Edge Direction**](#edge-direction), layout branch, [**Breadcrumb Collapse**](/docs/learn/menus-and-navigation#breadcrumb-collapse) threshold, or bar configuration.
 
 By default, `shadcn-extended` matches Tailwind CSS v4's six ascending tiers: `"base"` (`0px`), `"sm"` (`40rem`), `"md"` (`48rem`), `"lg"` (`64rem`), `"xl"` (`80rem`), and `"2xl"` (`96rem`). Read the current tier with [`useBreakpoint`](/docs/reference/hooks#usebreakpoint) or resolve arbitrary typed values with [`useBreakpointValue`](/docs/reference/hooks#usebreakpointvalue).
 
 ## Edge Direction
 
-An edge-anchored panel must declare both which viewport side it attaches to and which axis dismisses or retracts it.
+An edge-anchored panel must declare both which viewport edge it attaches to and which axis dismisses or retracts it.
 
 An **Edge Direction** is the viewport edge (`"top"`, `"bottom"`, `"left"`, or `"right"`) to which a [**Drawer**](/docs/learn/choosing-a-surface#drawer), [**Sheet**](/docs/learn/choosing-a-surface#sheet), floating toolbar, or navigation bar is anchored, and the axis along which it opens, retracts, or dismisses.
 
@@ -107,7 +107,7 @@ Declare host-wide `--breakpoint-*` overrides inside `@theme static` so Tailwind 
 }
 ```
 
-Per-key **Breakpoint** width precedence is: inner [`ResponsiveProvider`](/docs/reference/hooks#responsiveprovider) → outer [`ResponsiveProvider`](/docs/reference/hooks#responsiveprovider) → `:root --breakpoint-*` (`@theme static`) → static [`responsiveConfig`](/docs/reference/hooks#responsiveconfig) defaults. See [Configuration Reference](/docs/reference/configuration#responsive-configuration-keys) for every key.
+Per-key **Breakpoint** width precedence is: inner [`ResponsiveProvider`](/docs/reference/hooks#responsiveprovider) → outer [`ResponsiveProvider`](/docs/reference/hooks#responsiveprovider) → `:root --breakpoint-*` (`@theme static`) → static [`responsiveConfig`](/docs/reference/hooks#responsiveconfig) defaults. Follow the [Tailwind v4 custom breakpoints guide](/docs/guides/tailwind-v4-breakpoints) for a step-by-step walkthrough, or see [Configuration Reference](/docs/reference/configuration#responsive-configuration-keys) for every key.
 
 <Aside title="Partial breakpoint overrides vs. custom scales">
 Passing a subset of parent keys to [`<ResponsiveProvider breakpoints={{ md: "816px" }}>`](/docs/reference/hooks#responsiveprovider) merges those widths into the parent scale while keeping sibling tiers (`sm`, `lg`, `xl`, `2xl`) valid on `defaultResponsive` and `ssrBreakpoint`. Passing novel keys (such as `{ xs: "30rem", wide: "80rem" }`) replaces the scale wholesale for that subtree. Adding ascending keys in `@/lib/responsive-config.ts` widens the `Breakpoint` TypeScript union across your project automatically.

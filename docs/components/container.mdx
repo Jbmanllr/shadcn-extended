@@ -223,12 +223,7 @@ export function BandedArticle() {
 
 ### Flush and inset Grids
 
-Assign each shared stroke and corner mark to one host:
-
-- **Container rails alone around a flush Grid:** keep horizontal edges on the Grid (`frame="horizontal"`).
-- **Section rules and Container rails around a flush Grid:** disable the Grid's perimeter (`frame={false}`).
-- **Padded inset Grid:** keep the Grid's default `frame` for its own inner outline.
-- **Marks on rails vs interior marks:** let `Container` own `cornerMarks` on its rails and each `Grid` own its interior marks; hide coinciding corners explicitly in CSS when adjacent bands share a point.
+Assign each shared stroke and corner mark to one host (`Container` owns `rails` and rail `cornerMarks`, flush `Grid` uses `frame={false}` or `frame="horizontal"`, and inset `Grid` keeps its own inner `frame`). See the [Section, Container, and Grid band layouts guide](/docs/guides/section-container-grid-bands) for complete multi-band compositions.
 
 ## API Reference
 

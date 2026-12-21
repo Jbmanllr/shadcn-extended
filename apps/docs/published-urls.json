@@ -354,6 +354,7 @@
     "/docs/components/faceted-filter": [
       "accessibility-motion--rtl",
       "api-reference",
+      "async-search-pagination--virtualization",
       "avoid-when",
       "composition",
       "createfacetitems",
@@ -744,6 +745,10 @@
     ],
     "/docs/guides": ["interactive-recipes", "task-guides", "where-to-go-next"],
     "/docs/guides/async-virtualized-faceted-filter": [
+      "1-fetch-remotely-with-useasyncfacetitems-or-tanstack-query",
+      "2-enable-virtualization-and-pin-active-selections",
+      "3-sync-tanstack-virtual-inside-one-facetedfilterviewport",
+      "4-mount-status-error-retry-loading-and-pagination-slots",
       "complete-example",
       "walkthrough",
       "what-it-assumes",
@@ -751,11 +756,20 @@
       "zero-dependency-remote-search--virtualization-useasyncfacetitems--usevirtualfacetlist"
     ],
     "/docs/guides/experimental-session-portal": [
+      "1-copy-the-experimental-helper-alongside-your-client-component",
+      "2-create-one-portal-container-beside-useadaptiveoverlay",
+      "3-mount-one-empty-slot-inside-each-surface-branch",
+      "4-keep-primitive-context-parts-in-each-surface-tree",
+      "5-defer-sensitive-embeds-and-run-device-checks-before-shipping",
       "complete-example",
       "walkthrough",
       "what-it-assumes"
     ],
     "/docs/guides/navbar-with-sidebar": [
+      "1-nest-navbarinset-inside-sidebarinset",
+      "2-gate-the-mobile-bar-at-mdhidden",
+      "3-open-stock-sidebars-mobile-sheet-under-a-retraction-lock",
+      "4-avoid-cmdctrlb-collisions-on-toggleable-mobile-bars",
       "complete-example",
       "desktop-sidebar--mobile-bottom-navbar-with-more-sheet-and-retraction-lock",
       "desktop-sidebartrigger--toggleable-mobile-navbartrigger",
@@ -763,16 +777,30 @@
       "what-it-assumes"
     ],
     "/docs/guides/nextjs-rsc-patterns": [
+      "1-isolate-overlay-hooks-and-stock-drawer-in-a-use-client-shell",
+      "2-share-one-server-component-element-across-branches",
+      "3-deduplicate-queries-across-distinct-branch-components-with-reactcache",
+      "4-match-ssr-snapshots-to-the-expected-first-paint",
+      "client-shell-order-inspector-shelltsx",
       "complete-example",
+      "server-component-page-pagetsx",
       "walkthrough",
       "what-it-assumes"
     ],
     "/docs/guides/section-container-grid-bands": [
+      "1-assign-every-shared-edge-to-one-owner",
+      "2-share---layout-max-width-and-edge-color-tokens-at-the-wrapper",
+      "3-clip-interior-guides-on-spanning-cells",
+      "4-assign-coincident-join-marks-once-and-opt-into-automatic-detection-selectively",
       "complete-example",
       "walkthrough",
       "what-it-assumes"
     ],
     "/docs/guides/tailwind-v4-breakpoints": [
+      "1-publish-host-overrides-with-theme-static",
+      "2-keep-css-and-js-on-the-same-tier-name",
+      "3-override-one-tier-for-an-isolated-subtree",
+      "4-thread-custom-tier-unions-through-generics",
       "complete-example",
       "walkthrough",
       "what-it-assumes"
@@ -908,11 +936,14 @@
       "use-static-llm-and-markdown-endpoints"
     ],
     "/docs/quick-start/nextjs": [
+      "client-shell-order-details-shelltsx",
       "complete-example",
       "configure-ssr-defaults",
       "install",
       "keep-stock-drawer-and-hooks-behind-use-client",
+      "next-steps",
       "prerequisites",
+      "server-component-page-pagetsx",
       "share-one-server-component-across-adaptive-branches"
     ],
     "/docs/quick-start/vite": [
@@ -1004,6 +1035,7 @@
       "overlay-and-keyboard-tokens",
       "pattern-custom-properties",
       "patterns",
+      "picker-and-facet-panel-tokens",
       "picker-and-facet-surface-tokens",
       "shared-data-attributes"
     ],
