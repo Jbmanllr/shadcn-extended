@@ -363,3 +363,177 @@ it("renders standard vs studio ComponentPreview DOM, ARIA attributes, exact-widt
       ?.getAttribute("aria-valuemax"),
   ).toBe("1600")
 })
+
+function createPointerLikeEvent(
+  type: string,
+  init: {
+    readonly button?: number
+    readonly clientX?: number
+    readonly pointerId?: number
+    readonly isPrimary?: boolean
+  } = {},
+): Event {
+  const event = new MouseEvent(type, {
+    bubbles: true,
+    cancelable: true,
+    button: init.button ?? 0,
+    clientX: init.clientX ?? 0,
+  })
+  Object.defineProperty(event, "pointerId", { value: init.pointerId ?? 1 })
+  if (init.isPrimary !== undefined) {
+    Object.defineProperty(event, "isPrimary", { value: init.isPrimary })
+  }
+  return event
+}
+
+it("ignores non-primary resize pointerdowns and clears preview-pointer-shield on lostpointercapture and window blur", async ({
+  onTestFinished,
+}) => {
+  const root = createTestRoot()
+  onTestFinished(() => {
+    root.unmount()
+  })
+
+  await root.render(<ComponentPreview name="adaptive-demo" eager />)
+
+  const handle = root.container.querySelector<HTMLDivElement>(
+    '[data-slot="preview-resize-handle"]',
+  )
+  expect(handle).not.toBeNull()
+
+  const captured = new Set<number>()
+  handle!.setPointerCapture = vi.fn((id: number) => {
+    captured.add(id)
+  })
+  handle!.hasPointerCapture = vi.fn((id: number) => captured.has(id))
+  handle!.releasePointerCapture = vi.fn((id: number) => {
+    captured.delete(id)
+  })
+
+  // Right-click and non-primary pointerdown must not enter drag or mount shield
+  act(() => {
+    handle!.dispatchEvent(
+      createPointerLikeEvent("pointerdown", {
+        button: 2,
+        clientX: 400,
+        pointerId: 7,
+        isPrimary: true,
+      }),
+    )
+  })
+  expect(
+    root.container.querySelector('[data-slot="preview-pointer-shield"]'),
+  ).toBeNull()
+  expect(handle!.setPointerCapture).not.toHaveBeenCalled()
+
+  act(() => {
+    handle!.dispatchEvent(
+      createPointerLikeEvent("pointerdown", {
+        button: 0,
+        clientX: 400,
+        pointerId: 8,
+        isPrimary: false,
+      }),
+    )
+  })
+  expect(
+    root.container.querySelector('[data-slot="preview-pointer-shield"]'),
+  ).toBeNull()
+  expect(handle!.setPointerCapture).not.toHaveBeenCalled()
+
+  // Primary pointerdown enters drag and mounts pointer shield
+  act(() => {
+    handle!.dispatchEvent(
+      createPointerLikeEvent("pointerdown", {
+        button: 0,
+        clientX: 400,
+        pointerId: 1,
+        isPrimary: true,
+      }),
+    )
+  })
+  expect(
+    root.container.querySelector('[data-slot="preview-pointer-shield"]'),
+  ).not.toBeNull()
+
+  // lostpointercapture cleans up drag state and unmounts pointer shield
+  captured.delete(1)
+  act(() => {
+    handle!.dispatchEvent(
+      createPointerLikeEvent("lostpointercapture", { pointerId: 1 }),
+    )
+  })
+  expect(
+    root.container.querySelector('[data-slot="preview-pointer-shield"]'),
+  ).toBeNull()
+
+  // window blur while dragging also tears down drag state and releases capture
+  act(() => {
+    handle!.dispatchEvent(
+      createPointerLikeEvent("pointerdown", {
+        button: 0,
+        clientX: 400,
+        pointerId: 2,
+        isPrimary: true,
+      }),
+    )
+  })
+  expect(
+    root.container.querySelector('[data-slot="preview-pointer-shield"]'),
+  ).not.toBeNull()
+
+  act(() => {
+    window.dispatchEvent(new Event("blur"))
+  })
+  expect(
+    root.container.querySelector('[data-slot="preview-pointer-shield"]'),
+  ).toBeNull()
+  expect(handle!.releasePointerCapture).toHaveBeenCalledWith(2)
+})
+
+it("updates frozen iframe src when ComponentPreview name changes without remounting while keeping src frozen on override changes", async ({
+  onTestFinished,
+}) => {
+  const root = createTestRoot()
+  onTestFinished(() => {
+    root.unmount()
+  })
+
+  await root.render(<ComponentPreview name="adaptive-demo" eager />)
+
+  const getIframe = () =>
+    root.container.querySelector<HTMLIFrameElement>(
+      '[data-slot="component-preview-iframe"]',
+    )
+  const initialSrc = getIframe()?.getAttribute("src")
+  expect(initialSrc).toBe(
+    "/preview/adaptive-demo?theme=light&dir=ltr&input=auto",
+  )
+
+  // Switching breakpoint preset must NOT reload/change iframe src
+  const smButton = Array.from(root.container.querySelectorAll("button")).find(
+    (btn) => btn.textContent?.trim() === "sm",
+  )
+  expect(smButton).toBeDefined()
+  act(() => {
+    smButton!.click()
+  })
+  expect(getIframe()?.getAttribute("src")).toBe(initialSrc)
+
+  // Re-rendering with a different name prop updates data-demo, new-tab link, and iframe src
+  await root.render(<ComponentPreview name="navbar-demo" eager />)
+
+  expect(
+    root.container
+      .querySelector('[data-slot="component-preview"]')
+      ?.getAttribute("data-demo"),
+  ).toBe("navbar-demo")
+  expect(getIframe()?.getAttribute("src")).toBe(
+    "/preview/navbar-demo?theme=light&dir=ltr&input=auto",
+  )
+  expect(
+    root.container
+      .querySelector('a[aria-label="Open preview in new tab"]')
+      ?.getAttribute("href"),
+  ).toBe("/preview/navbar-demo?theme=light&dir=ltr&input=auto")
+})

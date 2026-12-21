@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from "react"
+import { Activity, StrictMode, act } from "react"
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
 
 import {
@@ -1290,5 +1290,159 @@ describe("useAdaptiveOverlay", () => {
     expect(ignored.current.isSwapActive).toBe(false)
     expect(ignored.current.session).toEqual({ id: 1, phase: "ended" })
     expect(ignoredCompletions).toEqual([false])
+  })
+
+  it("syncs handle closed when uncontrolled overlay becomes disabled and does not spontaneously reopen on re-enable", () => {
+    const handle = createAdaptiveOverlayHandle<string>()
+    const hook = mountOverlayHook({
+      nativeSurface: "dialog",
+      responsive: { base: "drawer", md: "dialog" },
+      handle,
+      disabled: false,
+    })
+
+    act(() => {
+      handle.openWithPayload("payload-a")
+    })
+    expect(hook.current.open).toBe(true)
+    expect(handle.isOpen).toBe(true)
+
+    hook.rerender({
+      nativeSurface: "dialog",
+      responsive: { base: "drawer", md: "dialog" },
+      handle,
+      disabled: true,
+    })
+    expect(hook.current.open).toBe(false)
+    expect(handle.isOpen).toBe(false)
+
+    hook.rerender({
+      nativeSurface: "dialog",
+      responsive: { base: "drawer", md: "dialog" },
+      handle,
+      disabled: false,
+    })
+    expect(hook.current.open).toBe(false)
+    expect(handle.isOpen).toBe(false)
+
+    // Mounting disabled with an already-open handle also syncs handle closed
+    const preOpenHandle = createAdaptiveOverlayHandle<string>()
+    preOpenHandle.openWithPayload("pre-open")
+    expect(preOpenHandle.isOpen).toBe(true)
+    const disabledMount = mountOverlayHook({
+      nativeSurface: "dialog",
+      responsive: { base: "drawer", md: "dialog" },
+      handle: preOpenHandle,
+      disabled: true,
+    })
+    expect(disabledMount.current.open).toBe(false)
+    expect(preOpenHandle.isOpen).toBe(false)
+
+    disabledMount.rerender({
+      nativeSurface: "dialog",
+      responsive: { base: "drawer", md: "dialog" },
+      handle: preOpenHandle,
+      disabled: false,
+    })
+    expect(disabledMount.current.open).toBe(false)
+    expect(preOpenHandle.isOpen).toBe(false)
+  })
+
+  it("seeds defaultOpen with handle at most once per mount across StrictMode, prop updates, disabled toggles, and Activity hide/show", () => {
+    // 1. StrictMode mount opens once, and subsequent prop/disabled changes do not reopen after close
+    const handle = createAdaptiveOverlayHandle<string>()
+    let latestOverlay!: UseAdaptiveOverlayResult<"dialog", string>
+
+    function StrictHarness({
+      disabled = false,
+      defaultTriggerId = "t1",
+    }: {
+      readonly disabled?: boolean
+      readonly defaultTriggerId?: string
+    }) {
+      latestOverlay = useAdaptiveOverlay({
+        nativeSurface: "dialog",
+        responsive: { base: "drawer", md: "dialog" },
+        handle,
+        defaultOpen: true,
+        defaultTriggerId,
+        disabled,
+      })
+      return null
+    }
+
+    const strictRoot = createTestRoot()
+    strictRoot.render(
+      <StrictMode>
+        <StrictHarness disabled={false} defaultTriggerId="t1" />
+      </StrictMode>,
+    )
+    expect(latestOverlay.open).toBe(true)
+    expect(handle.isOpen).toBe(true)
+
+    act(() => {
+      latestOverlay.close()
+    })
+    expect(latestOverlay.open).toBe(false)
+    expect(handle.isOpen).toBe(false)
+
+    strictRoot.render(
+      <StrictMode>
+        <StrictHarness disabled={false} defaultTriggerId="t2" />
+      </StrictMode>,
+    )
+    expect(latestOverlay.open).toBe(false)
+    expect(handle.isOpen).toBe(false)
+
+    strictRoot.render(
+      <StrictMode>
+        <StrictHarness disabled={true} defaultTriggerId="t2" />
+      </StrictMode>,
+    )
+    strictRoot.render(
+      <StrictMode>
+        <StrictHarness disabled={false} defaultTriggerId="t2" />
+      </StrictMode>,
+    )
+    expect(latestOverlay.open).toBe(false)
+    expect(handle.isOpen).toBe(false)
+
+    // 2. React 19 <Activity mode="visible" -> "hidden" -> "visible"> does not reopen user-closed overlay
+    const activityHandle = createAdaptiveOverlayHandle()
+    let activityOverlay!: UseAdaptiveOverlayResult<"dialog", unknown>
+    function ActivityHarness() {
+      activityOverlay = useAdaptiveOverlay({
+        nativeSurface: "dialog",
+        responsive: { base: "drawer", md: "dialog" },
+        handle: activityHandle,
+        defaultOpen: true,
+      })
+      return null
+    }
+
+    const activityRoot = createTestRoot()
+    activityRoot.render(
+      <Activity mode="visible">
+        <ActivityHarness />
+      </Activity>,
+    )
+    expect(activityOverlay.open).toBe(true)
+    act(() => {
+      activityOverlay.close()
+    })
+    expect(activityOverlay.open).toBe(false)
+
+    activityRoot.render(
+      <Activity mode="hidden">
+        <ActivityHarness />
+      </Activity>,
+    )
+    activityRoot.render(
+      <Activity mode="visible">
+        <ActivityHarness />
+      </Activity>,
+    )
+    expect(activityOverlay.open).toBe(false)
+    expect(activityHandle.isOpen).toBe(false)
   })
 })

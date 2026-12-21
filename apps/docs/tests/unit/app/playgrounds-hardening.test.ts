@@ -1,4 +1,18 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
+
+import {
+  compileBarTable,
+  resolveBarVisualAxes,
+  type BarBehavior,
+  type BarChrome,
+  type BarEdgeOffset,
+  type BarFlow,
+  type BarPreset,
+} from "@/lib/bar-axis-engine"
+import {
+  responsiveBreakpoints,
+  type EdgeDirection,
+} from "@/lib/responsive-config"
 
 import {
   INITIAL_WORKBENCH_CONFIG,
@@ -406,6 +420,287 @@ describe("Navbar Playground single-source workbench compiler & control availabil
     expect(indicatorOff.controls.indicatorEnabled.disabled).toBe(false)
     expect(indicatorOff.controls.customIndicator.disabled).toBe(true)
     expect(indicatorOff.controls.activePolicy.disabled).toBe(true)
+  })
+
+  it("gates morph-pill edgeOffset by scrollPhaseScope and scopes both-phase morph-pill edgeOffset to scrolled", () => {
+    const morphAtTop = compileWorkbench(
+      withWorkbench({
+        edge: "top",
+        preset: "morph-pill",
+        scrollPhaseScope: "atTop",
+        overrides: {
+          ...INITIAL_WORKBENCH_CONFIG.overrides,
+          edgeOffset: "sm",
+        },
+      }),
+    )
+    expect(morphAtTop.controls.edgeOffset.disabled).toBe(true)
+    expect(
+      morphAtTop.controls.edgeOffset.suppressedSelectionReason,
+    ).toBeTruthy()
+    expect(morphAtTop.providerProps.edgeOffset).toBeUndefined()
+
+    const morphBoth = compileWorkbench(
+      withWorkbench({
+        edge: "top",
+        preset: "morph-pill",
+        scrollPhaseScope: "both",
+        overrides: {
+          ...INITIAL_WORKBENCH_CONFIG.overrides,
+          edgeOffset: "sm",
+        },
+      }),
+    )
+    expect(morphBoth.controls.edgeOffset.disabled).toBe(false)
+    expect(morphBoth.providerProps.edgeOffset).toEqual({
+      atTop: "none",
+      scrolled: "sm",
+    })
+
+    const morphScrolled = compileWorkbench(
+      withWorkbench({
+        edge: "top",
+        preset: "morph-pill",
+        scrollPhaseScope: "scrolled",
+        overrides: {
+          ...INITIAL_WORKBENCH_CONFIG.overrides,
+          edgeOffset: "sm",
+        },
+      }),
+    )
+    expect(morphScrolled.controls.edgeOffset.disabled).toBe(false)
+    expect(morphScrolled.providerProps.edgeOffset).toEqual({ scrolled: "sm" })
+
+    const morphCascade = compileWorkbench(
+      withWorkbench({
+        edge: "top",
+        preset: "morph-pill",
+        breakpointCascade: true,
+        scrollPhaseScope: "both",
+        overrides: {
+          ...INITIAL_WORKBENCH_CONFIG.overrides,
+          edgeOffset: "sm",
+        },
+      }),
+    )
+    expect(morphCascade.controls.edgeOffset.disabled).toBe(false)
+    expect(morphCascade.providerProps.edgeOffset).toEqual({
+      md: { atTop: "none", scrolled: "sm" },
+    })
+  })
+
+  it("accounts for breakpointCascade base: solid when gating lateral flow and static inline retraction", () => {
+    const lateralCascade = compileWorkbench(
+      withWorkbench({
+        edge: "left",
+        preset: "morph-pill",
+        breakpointCascade: true,
+        visibilityRule: "directional",
+      }),
+    )
+    expect(lateralCascade.controls.flow.disabled).toBe(true)
+    expect(lateralCascade.providerProps.flow).toBe("overlay")
+    expect(lateralCascade.providerProps.visibility).toEqual({
+      scrollingDown: "retracted",
+      scrollingUp: "visible",
+    })
+
+    const staticCascade = compileWorkbench(
+      withWorkbench({
+        edge: "top",
+        preset: "floating-pill",
+        breakpointCascade: true,
+        visibilityRule: "directional",
+        overrides: {
+          ...INITIAL_WORKBENCH_CONFIG.overrides,
+          behavior: "static",
+        },
+      }),
+    )
+    expect(staticCascade.controls.visibilityRule.disabled).toBe(true)
+    expect(staticCascade.providerProps.visibility).toBeUndefined()
+  })
+
+  it("forces overlay flow for lateral minimal preset so retractable behavior never silently degrades to pinned", () => {
+    for (const edge of ["left", "right"] as const) {
+      const lateralMinimal = compileWorkbench(
+        withWorkbench({
+          edge,
+          preset: "minimal",
+        }),
+      )
+      expect(lateralMinimal.controls.flow.disabled).toBe(true)
+      expect(lateralMinimal.providerProps.flow).toBe("overlay")
+
+      const compiledTable = compileBarTable(
+        {
+          edge: lateralMinimal.providerProps.edge,
+          preset: lateralMinimal.providerProps.preset,
+          behavior: lateralMinimal.providerProps.behavior,
+          flow: lateralMinimal.providerProps.flow,
+        },
+        { breakpoints: responsiveBreakpoints },
+      )
+      expect(compiledTable.table.base.behavior).toBe("retractable")
+      expect(compiledTable.table.md.behavior).toBe("retractable")
+    }
+  })
+
+  it("produces zero bar-axis-engine dev warnings and zero silent behavior/retraction degradations across workbench combinations", ({
+    onTestFinished,
+  }) => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    onTestFinished(() => {
+      warnSpy.mockRestore()
+    })
+
+    const edges: readonly EdgeDirection[] = ["top", "bottom", "left", "right"]
+    const presets: readonly BarPreset[] = [
+      "solid",
+      "glass",
+      "morph-pill",
+      "floating-pill",
+      "minimal",
+      "rail",
+    ]
+    const behaviors: readonly ("preset" | BarBehavior)[] = [
+      "preset",
+      "static",
+      "pinned",
+      "retractable",
+      "minimizable",
+      "toggleable",
+    ]
+    const flows: readonly ("preset" | BarFlow)[] = [
+      "preset",
+      "inline",
+      "overlay",
+    ]
+    const chromes: readonly ("preset" | BarChrome)[] = [
+      "preset",
+      "full",
+      "contained",
+      "pill",
+    ]
+    const edgeOffsets: readonly ("preset" | BarEdgeOffset)[] = [
+      "preset",
+      "none",
+      "sm",
+      "md",
+    ]
+    const scopes = ["both", "atTop", "scrolled"] as const
+
+    const verifyConfig = (config: WorkbenchConfig) => {
+      warnSpy.mockClear()
+      const compiled = compileWorkbench(config)
+      const p = compiled.providerProps
+      const table = compileBarTable(
+        {
+          edge: p.edge,
+          preset: p.preset,
+          behavior: p.behavior,
+          flow: p.flow,
+          chrome: p.chrome,
+          fill: p.fill,
+          border: p.border,
+          shadow: p.shadow,
+          edgeOffset: p.edgeOffset,
+          density: p.density,
+          itemDisplay: p.itemDisplay,
+          railMode: p.railMode,
+          visibility: p.visibility,
+          keyboardBehavior: p.keyboardBehavior,
+        },
+        { breakpoints: responsiveBreakpoints },
+      )
+      for (const bp of ["base", "md"] as const) {
+        resolveBarVisualAxes(table.table[bp], {
+          scrolled: false,
+          direction: "idle",
+          thresholds: {},
+          passedLandmarks: [],
+        })
+        resolveBarVisualAxes(table.table[bp], {
+          scrolled: true,
+          direction: "down",
+          thresholds: { compact: true },
+          passedLandmarks: ["hero", "pricing"],
+        })
+      }
+      expect(warnSpy.mock.calls, JSON.stringify(config)).toEqual([])
+      if (
+        config.visibilityRule !== "auto" &&
+        !compiled.controls.visibilityRule.disabled
+      ) {
+        for (const bp of ["base", "md"] as const) {
+          const tier = table.table[bp]
+          expect(
+            (tier.edge === "left" || tier.edge === "right") &&
+              tier.flow === "inline",
+            `${bp} lateral inline ${JSON.stringify(config)}`,
+          ).toBe(false)
+          expect(
+            tier.behavior === "static" && tier.flow === "inline",
+            `${bp} static inline ${JSON.stringify(config)}`,
+          ).toBe(false)
+        }
+      }
+      if (
+        config.responsiveEdge === "static" &&
+        (config.edge === "left" || config.edge === "right") &&
+        config.preset === "minimal" &&
+        config.overrides.behavior === "preset"
+      ) {
+        expect(table.table.md.behavior, JSON.stringify(config)).toBe(
+          "retractable",
+        )
+      }
+    }
+
+    for (const edge of edges) {
+      for (const preset of presets) {
+        for (const breakpointCascade of [false, true]) {
+          for (const behavior of behaviors) {
+            for (const flow of flows) {
+              for (const visibilityRule of ["auto", "directional"] as const) {
+                verifyConfig(
+                  withWorkbench({
+                    edge,
+                    preset,
+                    breakpointCascade,
+                    visibilityRule,
+                    overrides: {
+                      ...INITIAL_WORKBENCH_CONFIG.overrides,
+                      behavior,
+                      flow,
+                    },
+                  }),
+                )
+              }
+            }
+          }
+          for (const scrollPhaseScope of scopes) {
+            for (const chrome of chromes) {
+              for (const edgeOffset of edgeOffsets) {
+                verifyConfig(
+                  withWorkbench({
+                    edge,
+                    preset,
+                    breakpointCascade,
+                    scrollPhaseScope,
+                    overrides: {
+                      ...INITIAL_WORKBENCH_CONFIG.overrides,
+                      chrome,
+                      edgeOffset,
+                    },
+                  }),
+                )
+              }
+            }
+          }
+        }
+      }
+    }
   })
 })
 

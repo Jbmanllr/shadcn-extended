@@ -143,12 +143,23 @@ function useActionBarFocusRestoration(
     const wasOpen = prevOpenRef.current
     prevOpenRef.current = open
     if (!wasOpen || open) return
-    const active = barRef.current?.ownerDocument.activeElement ?? null
+    const bar = barRef.current
+    const doc = bar?.ownerDocument ?? null
+    const active = doc?.activeElement ?? null
     const fallback = lastExternalRef.current
     lastExternalRef.current = null
-    if (barRef.current?.contains(active)) {
-      if (fallback?.isConnected) fallback.focus({ preventScroll: true })
-      else if (active instanceof HTMLElement) active.blur()
+    if (bar?.contains(active)) {
+      if (
+        fallback?.isConnected &&
+        !bar.contains(fallback) &&
+        fallback.closest("[hidden],[inert]") === null
+      ) {
+        fallback.focus({ preventScroll: true })
+      }
+      const currentActive = doc?.activeElement ?? null
+      if (currentActive instanceof HTMLElement && bar.contains(currentActive)) {
+        currentActive.blur()
+      }
     }
   }, [barRef, open])
 }
@@ -363,6 +374,7 @@ export function ActionBarContent({
   const mergedRef = useMergedRefs<HTMLDivElement>(barRef, ref)
   const resolvedPosition = positionProp ?? config.position
   const resolvedAnchor = anchorProp ?? config.anchor
+  const resolvedDisabled = disabledProp ?? config.disabled
 
   useActionBarFocusRestoration(isOpen, barRef)
 
@@ -381,7 +393,7 @@ export function ActionBarContent({
       if (actions.dismiss("escape-key", event)) event.preventDefault()
     },
     {
-      enabled: isOpen && config.closeOnEscape,
+      enabled: isOpen && config.closeOnEscape && !resolvedDisabled,
       preventDefault: false,
       ignoreEditable: "none",
     },
@@ -405,7 +417,7 @@ export function ActionBarContent({
       aria-hidden={!isOpen || undefined}
       inert={!isOpen || undefined}
       orientation={orientationProp ?? config.orientation}
-      disabled={disabledProp ?? config.disabled}
+      disabled={resolvedDisabled}
       loopFocus={loopFocusProp ?? config.loopFocus}
       aria-labelledby={ariaLabelledBy}
       aria-label={

@@ -41,6 +41,7 @@ import {
   resolveBinding,
   splitBlock,
   stagedButtons,
+  stagedFlag,
   ui,
   uiP,
   type CodegenContext,
@@ -220,7 +221,7 @@ function buildOverlayFooter(
     }
     uiP(ctx, pkg, P, "Footer")
     const el = `<${P}Footer${footerClass}>{rangeActions}</${P}Footer>`
-    return [footer.dynamicStaged ? `{isStaged && ${el}}` : el]
+    return [footer.dynamicStaged ? `{${stagedFlag(ctx)} && ${el}}` : el]
   }
 
   if (footer.kind === "staged" && b.stagedVar !== null) {
@@ -233,28 +234,34 @@ function buildOverlayFooter(
     if (!isPop) uiP(ctx, pkg, P, "Footer")
 
     if (footer.dynamicStaged && !close) {
-      const inner = stagedButtons(b.stagedVar, ctx.syncOverlay, size, false)
+      const inner = stagedButtons(
+        ctx,
+        b.stagedVar,
+        ctx.syncOverlay,
+        size,
+        false,
+      )
       return [
-        "{isStaged && (",
+        `{${stagedFlag(ctx)} && (`,
         `  ${openTag}`,
         ...indent(inner, "    "),
         `  ${closeTag}`,
         ")}",
       ]
     }
-    const btns = stagedButtons(b.stagedVar, footer.dynamicStaged, size)
+    const btns = stagedButtons(ctx, b.stagedVar, footer.dynamicStaged, size)
     if (close) {
       if (!isPop) uiP(ctx, pkg, P, "Close")
       const closeEl = isPop
         ? '<Button data-adaptive-focus="close" variant="outline" size="sm" onClick={overlay.close}>Close</Button>'
         : `<${P}Close data-adaptive-focus="close" render={<Button variant="outline" />}>Close</${P}Close>`
       btns.push(
-        `{!isStaged && ${close === true ? "" : close + " && "}${closeEl}}`,
+        `{!${stagedFlag(ctx)} && ${close === true ? "" : close + " && "}${closeEl}}`,
       )
     }
     const el = [openTag, ...indent(btns, "  "), closeTag]
     return typeof close === "string"
-      ? [`{(isStaged || ${close}) && (`, ...indent(el, "  "), ")}"]
+      ? [`{(${stagedFlag(ctx)} || ${close}) && (`, ...indent(el, "  "), ")}"]
       : el
   }
 
@@ -831,13 +838,13 @@ function renderPersistentHostReturnLines(
   const binding = resolveBinding(selectPlan, ctx)
   const staged = binding.stagedVar
   const rootOptions = staged
-    ? '{ active, onOpenChange(open, details) { if (isStaged && !open && details.reason === "item-press") details.cancel() } }'
+    ? `{ active, onOpenChange(open, details) { if (${stagedFlag(ctx)} && !open && details.reason === "item-press") details.cancel() } }`
     : "{ active }"
   const value = staged
-    ? `(isStaged ? ${staged}.draft : ${staged}.committed)`
+    ? `(${stagedFlag(ctx)} ? ${staged}.draft : ${staged}.committed)`
     : binding.valueExpr
   const change = staged
-    ? `(isStaged ? ${staged}.setDraft : ${staged}.commit)`
+    ? `(${stagedFlag(ctx)} ? ${staged}.setDraft : ${staged}.commit)`
     : binding.onChangeExpr
   const nativeAdaptive = buildBranchBlock(({ plan }) => {
     if (plan === null || !plan.pair.usesNativePopup) return ["null"]

@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/shadcn-extended/grid-intersections"
 import {
   computeGridIntersections,
+  encodeArms,
   filterMarksForFinish,
   resolveReservedIntersections,
   type GridGeometryInput,
@@ -208,16 +209,192 @@ describe("GridIntersections geometry engine, insets, clipping, finishes, and pri
     ).toHaveLength(5)
   })
 
-  it("keeps a guide distinct from a wide frame crossing its track", () => {
-    const { points } = computeGridIntersections(
+  it("keeps a guide distinct from a wide frame crossing its track while merging guides past the frame centerline", () => {
+    // 24px wide right frame covers [276, 300] (centerline 288): a guide at 280
+    // crosses the frame stroke before its centerline and stays distinct and monotonic.
+    const distinct = computeGridIntersections(
+      make3x2Geometry({
+        colTrackSizes: [280, 20],
+        frameWidth: 24,
+      }),
+    )
+    expect(
+      distinct.points.filter(({ rowLine }) => rowLine === 1).map(({ x }) => x),
+    ).toEqual([12, 280, 288])
+    const distinctInterior = distinct.points.find(({ key }) => key === "2:2")
+    expect(distinctInterior?.x).toBe(280)
+    expect(encodeArms(distinctInterior!.arms)).toBe("trbl")
+    const distinctRightT = distinct.points.find(({ key }) => key === "3:2")
+    expect(distinctRightT).toBeDefined()
+    expect(distinctRightT?.x).toBe(288)
+    expect(distinctRightT?.arms.left).toBe(true)
+
+    // When the outer track is narrower than halfFrame (5px < 12px), the guide at 295
+    // lies past the frame centerline (288) and merges monotonically onto 288 without inversion.
+    const merged = computeGridIntersections(
       make3x2Geometry({
         colTrackSizes: [295, 5],
         frameWidth: 24,
       }),
     )
     expect(
-      points.filter(({ rowLine }) => rowLine === 1).map(({ x }) => x),
-    ).toEqual([12, 295, 288])
+      merged.points.filter(({ rowLine }) => rowLine === 1).map(({ x }) => x),
+    ).toEqual([12, 288])
+    const mergedRightT = merged.points.find(
+      ({ key, aliases }) => key === "3:2" || aliases?.includes("3:2"),
+    )
+    expect(mergedRightT).toBeDefined()
+    expect(mergedRightT?.x).toBe(288)
+    expect(mergedRightT?.arms.left).toBe(true)
+    expect(mergedRightT?.exposed.right).toBe(true)
+  })
+
+  it("keeps coordinates in-box and preserves frame T-junctions on overflowing and sub-half-frame tracks (M-14)", () => {
+    // 1. Overflowing fixed tracks: line 2 at 150 > boxWidth 100 is out of box; right-edge T-junction 3:2 survives.
+    const overflow = computeGridIntersections(
+      make3x2Geometry({
+        colTrackSizes: [150, 150],
+        rowTrackSizes: [100, 100],
+        boxWidth: 100,
+        boxHeight: 200,
+        frameWidth: 2,
+        declaredCols: 2,
+      }),
+    )
+    expect(
+      overflow.points.every(
+        (p) => p.x >= 0 && p.x <= 100 && p.y >= 0 && p.y <= 200,
+      ),
+    ).toBe(true)
+    expect(overflow.points.find((p) => p.key === "2:1")).toBeUndefined()
+    const rightT = overflow.points.find((p) => p.key === "3:2")
+    expect(rightT).toBeDefined()
+    expect(rightT?.x).toBe(99)
+    expect(rightT?.y).toBe(100)
+    expect(encodeArms(rightT!.arms)).toBe("tbl")
+    expect(rightT?.exposed.right).toBe(true)
+
+    // 2. Partial overflow (first track inside box, second overflows): all 9 points stay inside [0, 100].
+    const partialOverflow = computeGridIntersections(
+      make3x2Geometry({
+        colTrackSizes: [60, 150],
+        rowTrackSizes: [100, 100],
+        boxWidth: 100,
+        boxHeight: 200,
+        frameWidth: 2,
+        declaredCols: 2,
+      }),
+    )
+    expect(partialOverflow.points).toHaveLength(9)
+    expect(partialOverflow.points.every((p) => p.x >= 0 && p.x <= 100)).toBe(
+      true,
+    )
+    expect(
+      encodeArms(partialOverflow.points.find((p) => p.key === "2:2")!.arms),
+    ).toBe("trbl")
+
+    // 3. Sub-EPS outer track (0.2px <= 0.25): merges monotonically into start frame and retains left-edge T-junction 1:2.
+    const tiny = computeGridIntersections(
+      make3x2Geometry({
+        colTrackSizes: [0.2, 100],
+        rowTrackSizes: [100, 100],
+        boxWidth: 100.2,
+        boxHeight: 200,
+        frameWidth: 2,
+        declaredCols: 2,
+      }),
+    )
+    expect(tiny.points.filter((p) => p.rowLine === 1).map((p) => p.x)).toEqual([
+      1, 99.2,
+    ])
+    const tinyLeftT = tiny.points.find((p) => p.key === "1:2")
+    expect(tinyLeftT).toBeDefined()
+    expect(tinyLeftT?.x).toBe(1)
+    expect(tinyLeftT?.arms.right).toBe(true)
+
+    // 4. Sub-half-frame leading outer track (0.5px in (EPS, halfFrame=1)): merges monotonically into start frame and retains 1:2 (aliased to 2:2).
+    const subHalf = computeGridIntersections(
+      make3x2Geometry({
+        colTrackSizes: [0.5, 100],
+        rowTrackSizes: [100, 100],
+        boxWidth: 100.5,
+        boxHeight: 200,
+        frameWidth: 2,
+        declaredCols: 2,
+      }),
+    )
+    expect(
+      subHalf.points.filter((p) => p.rowLine === 1).map((p) => p.x),
+    ).toEqual([1, 99.5])
+    const subHalfLeftT = subHalf.points.find((p) => p.key === "1:2")
+    expect(subHalfLeftT).toBeDefined()
+    expect(subHalfLeftT?.x).toBe(1)
+    expect(subHalfLeftT?.arms.right).toBe(true)
+    expect(subHalfLeftT?.aliases).toContain("2:2")
+
+    // 5. Sub-half-frame trailing outer track ([100, 0.5], halfFrame=1): merges monotonically into end frame without inversion.
+    const subHalfEnd = computeGridIntersections(
+      make3x2Geometry({
+        colTrackSizes: [100, 0.5],
+        rowTrackSizes: [100, 100],
+        boxWidth: 100.5,
+        boxHeight: 200,
+        frameWidth: 2,
+        declaredCols: 2,
+      }),
+    )
+    expect(
+      subHalfEnd.points.filter((p) => p.rowLine === 1).map((p) => p.x),
+    ).toEqual([1, 99.5])
+    const subHalfRightT = subHalfEnd.points.find(
+      (p) => p.key === "3:2" || p.aliases?.includes("3:2"),
+    )
+    expect(subHalfRightT).toBeDefined()
+    expect(subHalfRightT?.x).toBe(99.5)
+    expect(encodeArms(subHalfRightT!.arms)).toBe("tbl")
+    expect(subHalfRightT?.exposed.right).toBe(true)
+
+    // 6. Overflowing outer track with guide in (frameEnd, boxWidth] ([99.5, 100] in 100px box, halfFrame=1): merges monotonically onto frameEnd=99.
+    const nearEdgeOverflow = computeGridIntersections(
+      make3x2Geometry({
+        colTrackSizes: [99.5, 100],
+        rowTrackSizes: [100, 100],
+        boxWidth: 100,
+        boxHeight: 200,
+        frameWidth: 2,
+        declaredCols: 2,
+      }),
+    )
+    expect(
+      nearEdgeOverflow.points.filter((p) => p.rowLine === 1).map((p) => p.x),
+    ).toEqual([1, 99])
+    const nearEdgeRightT = nearEdgeOverflow.points.find(
+      (p) => p.key === "3:2" || p.aliases?.includes("3:2"),
+    )
+    expect(nearEdgeRightT).toBeDefined()
+    expect(nearEdgeRightT?.x).toBe(99)
+    expect(encodeArms(nearEdgeRightT!.arms)).toBe("tbl")
+    expect(nearEdgeRightT?.exposed.right).toBe(true)
+  })
+
+  it("guards lower bounds on cut.line and cut.start so invalid cuts never corrupt adjacent lines (L-5)", () => {
+    const guarded = computeGridIntersections(
+      make3x2Geometry({
+        cuts: [
+          { vertical: true, line: 3, start: -1, end: 2 },
+          { vertical: true, line: 1, start: 1, end: 2 },
+          { vertical: false, line: 0, start: -5, end: 3 },
+        ],
+      }),
+    )
+    expect(encodeArms(guarded.points.find((p) => p.key === "2:2")!.arms)).toBe(
+      "trbl",
+    )
+    // Valid portion [1, 2) of line 3 vertical cut still clips row 1 on line 3
+    expect(guarded.points.find((p) => p.key === "3:1")).toBeUndefined()
+    expect(encodeArms(guarded.points.find((p) => p.key === "3:2")!.arms)).toBe(
+      "rbl",
+    )
   })
 
   it("merges a zero-sized last track into the frame before counting arms", () => {

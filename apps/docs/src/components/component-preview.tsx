@@ -679,16 +679,34 @@ export function ComponentPreview({
     dir: syncState.dir,
     input: syncState.inputCapability,
   })
-  const [frozenIframeSrc, setFrozenIframeSrc] = useState<string | null>(
-    eager ? openInNewTabUrl : null,
-  )
+  const [frozenPreview, setFrozenPreview] = useState<{
+    readonly demoName: string
+    readonly src: string
+  } | null>(() => (eager ? { demoName, src: openInNewTabUrl } : null))
+
+  if (
+    (eager && frozenPreview === null) ||
+    (frozenPreview !== null && frozenPreview.demoName !== demoName)
+  ) {
+    setFrozenPreview({ demoName, src: openInNewTabUrl })
+  }
+  const frozenIframeSrc =
+    frozenPreview !== null && frozenPreview.demoName === demoName
+      ? frozenPreview.src
+      : null
 
   const containerRef = useRef<HTMLDivElement | null>(null)
   const stageRef = useRef<HTMLDivElement | null>(null)
+  const resizeHandleRef = useRef<HTMLDivElement | null>(null)
   const dragSessionRef = useRef<PreviewDragSession | null>(null)
+  const activeDragPointerIdRef = useRef<number | null>(null)
 
   const freezeInitialPreviewUrl = useEffectEvent(() => {
-    setFrozenIframeSrc((prev) => prev ?? openInNewTabUrl)
+    setFrozenPreview((prev) =>
+      prev !== null && prev.demoName === demoName
+        ? prev
+        : { demoName, src: openInNewTabUrl },
+    )
   })
 
   const {
@@ -764,6 +782,31 @@ export function ComponentPreview({
     }
   }, [])
 
+  useEffect(() => {
+    if (!isDragging) {
+      return
+    }
+    const handleWindowBlur = () => {
+      const pointerId = activeDragPointerIdRef.current
+      const handle = resizeHandleRef.current
+      dragSessionRef.current = null
+      activeDragPointerIdRef.current = null
+      setIsDragging(false)
+      if (
+        pointerId !== null &&
+        handle !== null &&
+        typeof handle.hasPointerCapture === "function" &&
+        handle.hasPointerCapture(pointerId)
+      ) {
+        handle.releasePointerCapture(pointerId)
+      }
+    }
+    window.addEventListener("blur", handleWindowBlur)
+    return () => {
+      window.removeEventListener("blur", handleWindowBlur)
+    }
+  }, [isDragging])
+
   const viewport = resolvePreviewViewportMetrics({
     selection: viewportSelection,
     availableWidth,
@@ -800,8 +843,12 @@ export function ComponentPreview({
   const handleResizePointerDown = (
     event: ReactPointerEvent<HTMLDivElement>,
   ) => {
+    if (event.button !== 0 || event.isPrimary === false) {
+      return
+    }
     event.preventDefault()
     event.currentTarget.setPointerCapture(event.pointerId)
+    activeDragPointerIdRef.current = event.pointerId
     dragSessionRef.current = beginPreviewDragSession({
       pointerX: event.clientX,
       requestedWidth: viewport.requestedWidth,
@@ -815,7 +862,11 @@ export function ComponentPreview({
     event: ReactPointerEvent<HTMLDivElement>,
   ) => {
     const session = dragSessionRef.current
-    if (!session) {
+    if (
+      !session ||
+      (activeDragPointerIdRef.current !== null &&
+        event.pointerId !== activeDragPointerIdRef.current)
+    ) {
       return
     }
     setViewportSelection((prev) =>
@@ -828,12 +879,20 @@ export function ComponentPreview({
   }
 
   const handleResizePointerEnd = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (dragSessionRef.current === null) {
+    if (
+      dragSessionRef.current === null ||
+      (activeDragPointerIdRef.current !== null &&
+        event.pointerId !== activeDragPointerIdRef.current)
+    ) {
       return
     }
     dragSessionRef.current = null
+    activeDragPointerIdRef.current = null
     setIsDragging(false)
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+    if (
+      typeof event.currentTarget.hasPointerCapture === "function" &&
+      event.currentTarget.hasPointerCapture(event.pointerId)
+    ) {
       event.currentTarget.releasePointerCapture(event.pointerId)
     }
   }
@@ -965,6 +1024,7 @@ export function ComponentPreview({
           </div>
 
           <div
+            ref={resizeHandleRef}
             role="separator"
             tabIndex={0}
             aria-label="Resize preview width"
@@ -978,6 +1038,7 @@ export function ComponentPreview({
             onPointerMove={handleResizePointerMove}
             onPointerUp={handleResizePointerEnd}
             onPointerCancel={handleResizePointerEnd}
+            onLostPointerCapture={handleResizePointerEnd}
             onKeyDown={handleResizeKeyDown}
             className="group absolute top-0 right-0 z-30 flex h-full w-3 translate-x-1/2 cursor-ew-resize touch-none items-center justify-center outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >

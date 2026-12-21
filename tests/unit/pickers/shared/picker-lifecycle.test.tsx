@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { act } from "react"
+import { act, useState } from "react"
 import { createPortal } from "react-dom"
-import { parseDate, Time } from "@internationalized/date"
-import { afterEach, expect, it, onTestFinished, vi } from "vitest"
+import { parseDate, parseZonedDateTime, Time } from "@internationalized/date"
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest"
 
 import {
   DatePicker,
@@ -12,6 +12,12 @@ import {
   DatePickerValue,
 } from "@/components/ui/shadcn-extended/date-picker"
 import {
+  DateTimePicker,
+  DateTimePickerDateField,
+  DateTimePickerPanel,
+  DateTimePickerTimeSlots,
+} from "@/components/ui/shadcn-extended/date-time-picker"
+import {
   TemporalPicker,
   TemporalPickerDescription,
   TemporalPickerPanel,
@@ -19,6 +25,21 @@ import {
   TemporalPickerTrigger,
   useTemporalPicker,
 } from "@/components/ui/shadcn-extended/temporal-picker"
+import {
+  TimePicker,
+  TimePickerApply,
+  TimePickerContent,
+  TimePickerPanel,
+  TimePickerSlots,
+  TimePickerTrigger,
+  TimePickerValue,
+} from "@/components/ui/shadcn-extended/time-picker"
+import {
+  TimeRangePicker,
+  TimeRangePickerPanel,
+  TimeRangePickerSlots,
+  type TimeRange,
+} from "@/components/ui/shadcn-extended/time-range-picker"
 import { createTestRoot } from "../../../setup/react-client"
 
 // EventTarget matches listener identity and capture. Passive and once do not
@@ -48,8 +69,17 @@ function observeListeners(target: EventTarget) {
   }
 }
 
+beforeEach(() => {
+  if (typeof globalThis.CSS?.escape !== "function") {
+    vi.stubGlobal("CSS", {
+      escape: (value: string) => value.replaceAll(/([^\w-])/g, "\\$1"),
+    })
+  }
+})
+
 afterEach(() => {
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
   vi.useRealTimers()
 })
 
@@ -497,4 +527,682 @@ it("resolves Base UI function-form className on TemporalPickerTitle and Temporal
   )
   expect(popoverTitle?.className).toContain("tracking-tight")
   expect(popoverDescription?.className).toContain("italic")
+})
+
+it("blocks defaultOpen when disabled, closes an open uncontrolled popover on disabled=true without reopening, and suppresses controlled open while disabled", async () => {
+  // 1. defaultOpen={true} + disabled={true} stays closed on initial mount and after re-enabling.
+  const onInitialOpenChange = vi.fn()
+  const initialRoot = createTestRoot()
+  const renderInitial = (disabled: boolean) =>
+    initialRoot.render(
+      <TimePicker
+        defaultOpen
+        disabled={disabled}
+        hourCycle={24}
+        onOpenChange={onInitialOpenChange}
+      >
+        <TimePickerTrigger>
+          <TimePickerValue placeholder="Pick time" />
+        </TimePickerTrigger>
+        <TimePickerContent>
+          <TimePickerSlots aria-label="Times" />
+        </TimePickerContent>
+      </TimePicker>,
+    )
+
+  await renderInitial(true)
+  expect(
+    document.body.querySelector('[data-slot="popover-content"]'),
+  ).toBeNull()
+  await renderInitial(false)
+  expect(
+    document.body.querySelector('[data-slot="popover-content"]'),
+  ).toBeNull()
+  expect(onInitialOpenChange).not.toHaveBeenCalled()
+  initialRoot.unmount()
+
+  // 2. Open uncontrolled staged popover closes on disabled=true, discards stale draft silently, and stays closed when re-enabled.
+  const onUncontrolledOpenChange = vi.fn()
+  const onUncontrolledCancel = vi.fn()
+  const onUncontrolledValueChange = vi.fn()
+  const uncontrolledRoot = createTestRoot()
+  const renderUncontrolled = (disabled: boolean) =>
+    uncontrolledRoot.render(
+      <TimePicker
+        defaultOpen
+        disabled={disabled}
+        commitMode="staged"
+        defaultValue={new Time(9, 0)}
+        hourCycle={24}
+        minuteStep={60}
+        minValue={new Time(9, 0)}
+        maxValue={new Time(12, 0)}
+        onOpenChange={onUncontrolledOpenChange}
+        onCancel={onUncontrolledCancel}
+        onValueChange={onUncontrolledValueChange}
+      >
+        <TimePickerTrigger>
+          <TimePickerValue />
+        </TimePickerTrigger>
+        <TimePickerContent>
+          <TimePickerSlots aria-label="Uncontrolled times" />
+        </TimePickerContent>
+      </TimePicker>,
+    )
+
+  await renderUncontrolled(false)
+  expect(
+    document.body.querySelector('[data-slot="popover-content"]'),
+  ).not.toBeNull()
+  const slot10 = Array.from(
+    document.body.querySelectorAll<HTMLElement>('[role="option"]'),
+  ).find((el) => el.textContent === "10:00")!
+  act(() => {
+    slot10.click()
+  })
+  expect(
+    document.body.querySelector('[role="option"][aria-selected="true"]')
+      ?.textContent,
+  ).toBe("10:00")
+
+  await renderUncontrolled(true)
+  expect(
+    document.body.querySelector('[data-slot="popover-content"]'),
+  ).toBeNull()
+  expect(onUncontrolledOpenChange).not.toHaveBeenCalled()
+  expect(onUncontrolledCancel).not.toHaveBeenCalled()
+  expect(onUncontrolledValueChange).not.toHaveBeenCalled()
+
+  // Re-enabling stays closed; manually reopening starts clean at committed 09:00.
+  await renderUncontrolled(false)
+  expect(
+    document.body.querySelector('[data-slot="popover-content"]'),
+  ).toBeNull()
+  act(() => {
+    uncontrolledRoot.container
+      .querySelector<HTMLButtonElement>('[data-slot="popover-trigger"]')!
+      .click()
+  })
+  expect(
+    document.body.querySelector('[role="option"][aria-selected="true"]')
+      ?.textContent,
+  ).toBe("09:00")
+  uncontrolledRoot.unmount()
+
+  // 3. Controlled open={true} is suppressed while disabled={true} and resumes when disabled={false}.
+  const onControlledCancel = vi.fn()
+  const controlledRoot = createTestRoot()
+  const renderControlled = (open: boolean, disabled: boolean) =>
+    controlledRoot.render(
+      <TimePicker
+        open={open}
+        disabled={disabled}
+        commitMode="staged"
+        defaultValue={new Time(9, 0)}
+        hourCycle={24}
+        minuteStep={60}
+        minValue={new Time(9, 0)}
+        maxValue={new Time(12, 0)}
+        onCancel={onControlledCancel}
+      >
+        <TimePickerTrigger>
+          <TimePickerValue />
+        </TimePickerTrigger>
+        <TimePickerContent>
+          <TimePickerSlots aria-label="Controlled times" />
+        </TimePickerContent>
+      </TimePicker>,
+    )
+
+  await renderControlled(true, true)
+  expect(
+    document.body.querySelector('[data-slot="popover-content"]'),
+  ).toBeNull()
+  await renderControlled(true, false)
+  expect(
+    document.body.querySelector('[data-slot="popover-content"]'),
+  ).not.toBeNull()
+  const controlledSlot11 = Array.from(
+    document.body.querySelectorAll<HTMLElement>('[role="option"]'),
+  ).find((el) => el.textContent === "11:00")!
+  act(() => {
+    controlledSlot11.click()
+  })
+  expect(
+    document.body.querySelector('[role="option"][aria-selected="true"]')
+      ?.textContent,
+  ).toBe("11:00")
+  await renderControlled(true, true)
+  expect(
+    document.body.querySelector('[data-slot="popover-content"]'),
+  ).toBeNull()
+  expect(onControlledCancel).not.toHaveBeenCalled()
+  await renderControlled(true, false)
+  expect(
+    document.body.querySelector('[role="option"][aria-selected="true"]')
+      ?.textContent,
+  ).toBe("09:00")
+})
+
+it("resets stale staged and partial drafts on external controlled value changes while preserving equal re-renders and re-entrant drafts", async () => {
+  // 1. Inline staged TimePicker: equal re-render preserves draft; external value change syncs controls cleanly.
+  const onTimeCancel = vi.fn()
+  let setControlledTime!: (next: Time | null) => void
+  let bumpTick!: () => void
+
+  function StagedTimeHarness() {
+    const [value, setValue] = useState<Time | null>(new Time(9, 0))
+    const [tick, setTick] = useState(0)
+    setControlledTime = setValue
+    bumpTick = () => setTick((n) => n + 1)
+    return (
+      <div data-tick={tick}>
+        <TimePicker
+          value={value ? new Time(value.hour, value.minute) : null}
+          onValueChange={setValue}
+          onCancel={onTimeCancel}
+          commitMode="staged"
+          hourCycle={24}
+          minuteStep={30}
+          minValue={new Time(9, 0)}
+          maxValue={new Time(12, 0)}
+        >
+          <TimePickerPanel>
+            <TimePickerSlots aria-label="Staged times" />
+            <TimePickerApply />
+            <TimePickerValue />
+          </TimePickerPanel>
+        </TimePicker>
+      </div>
+    )
+  }
+
+  const timeRoot = createTestRoot()
+  await timeRoot.render(<StagedTimeHarness />)
+  const getSelectedTime = () =>
+    timeRoot.container.querySelector('[role="option"][aria-selected="true"]')
+      ?.textContent
+  const clickTimeSlot = (label: string) => {
+    const slot = Array.from(
+      timeRoot.container.querySelectorAll<HTMLElement>('[role="option"]'),
+    ).find((el) => el.textContent === label)!
+    act(() => {
+      slot.click()
+    })
+  }
+
+  expect(getSelectedTime()).toBe("09:00")
+  clickTimeSlot("10:00")
+  expect(getSelectedTime()).toBe("10:00")
+
+  // Re-rendering with a fresh but semantically identical Time(9, 0) preserves staged draft 10:00.
+  act(() => {
+    bumpTick()
+  })
+  expect(getSelectedTime()).toBe("10:00")
+
+  // External update to 11:30 clears stale draft without calling onCancel.
+  act(() => {
+    setControlledTime(new Time(11, 30))
+  })
+  expect(
+    timeRoot.container.querySelector('[data-slot="time-picker-value"]')
+      ?.textContent,
+  ).toBe("11:30")
+  expect(getSelectedTime()).toBe("11:30")
+  expect(onTimeCancel).not.toHaveBeenCalled()
+
+  // Subsequent staged edits still work normally after external sync.
+  clickTimeSlot("12:00")
+  expect(getSelectedTime()).toBe("12:00")
+  expect(
+    timeRoot.container.querySelector('[data-slot="time-picker-value"]')
+      ?.textContent,
+  ).toBe("11:30")
+  timeRoot.unmount()
+
+  // 2. Inline immediate TimeRangePicker: external controlled range clears incomplete partial draft.
+  let setControlledRange!: (next: TimeRange | null) => void
+
+  function RangeHarness() {
+    const [value, setValue] = useState<TimeRange | null>(null)
+    setControlledRange = setValue
+    return (
+      <TimeRangePicker
+        value={value}
+        onValueChange={setValue}
+        commitMode="immediate"
+        hourCycle={24}
+        minuteStep={60}
+        minValue={new Time(9, 0)}
+        maxValue={new Time(14, 0)}
+      >
+        <TimeRangePickerPanel>
+          <TimeRangePickerSlots bound="start" aria-label="Start times" />
+          <TimeRangePickerSlots bound="end" aria-label="End times" />
+        </TimeRangePickerPanel>
+      </TimeRangePicker>
+    )
+  }
+
+  const rangeRoot = createTestRoot()
+  await rangeRoot.render(<RangeHarness />)
+  const startList = rangeRoot.container.querySelector(
+    '[aria-label="Start times"]',
+  )!
+  const endList = rangeRoot.container.querySelector('[aria-label="End times"]')!
+  const start09 = Array.from(
+    startList.querySelectorAll<HTMLElement>('[role="option"]'),
+  ).find((el) => el.textContent === "09:00")!
+  act(() => {
+    start09.click()
+  })
+  expect(
+    startList.querySelector('[role="option"][aria-selected="true"]')
+      ?.textContent,
+  ).toBe("09:00")
+
+  act(() => {
+    setControlledRange({ start: new Time(11, 0), end: new Time(13, 0) })
+  })
+  expect(
+    startList.querySelector('[role="option"][aria-selected="true"]')
+      ?.textContent,
+  ).toBe("11:00")
+  expect(
+    endList.querySelector('[role="option"][aria-selected="true"]')?.textContent,
+  ).toBe("13:00")
+  rangeRoot.unmount()
+
+  // 3. Inline staged DateTimePicker: external controlled ZonedDateTime clears dirty staged draft.
+  const initialDt = parseZonedDateTime("2026-06-15T09:00+02:00[Europe/Paris]")
+  const externalDt = parseZonedDateTime("2026-06-15T11:30+02:00[Europe/Paris]")
+  let setControlledDt!: (next: typeof initialDt | null) => void
+
+  function DateTimeHarness() {
+    const [value, setValue] = useState<typeof initialDt | null>(initialDt)
+    setControlledDt = setValue
+    return (
+      <DateTimePicker
+        locale="en-GB"
+        timeZone="Europe/Paris"
+        hourCycle={24}
+        minuteStep={30}
+        minTime={new Time(9, 0)}
+        maxTime={new Time(12, 0)}
+        value={value}
+        onValueChange={setValue}
+        commitMode="staged"
+      >
+        <DateTimePickerPanel>
+          <DateTimePickerDateField aria-label="Date" />
+          <DateTimePickerTimeSlots aria-label="Slots" />
+        </DateTimePickerPanel>
+      </DateTimePicker>
+    )
+  }
+
+  const dtRoot = createTestRoot()
+  await dtRoot.render(<DateTimeHarness />)
+  const getSelectedDtSlot = () =>
+    dtRoot.container.querySelector('[role="option"][aria-selected="true"]')
+      ?.textContent
+  expect(getSelectedDtSlot()).toBe("09:00")
+  const dtSlot10 = Array.from(
+    dtRoot.container.querySelectorAll<HTMLElement>('[role="option"]'),
+  ).find((el) => el.textContent === "10:00")!
+  act(() => {
+    dtSlot10.click()
+  })
+  expect(getSelectedDtSlot()).toBe("10:00")
+
+  act(() => {
+    setControlledDt(externalDt)
+  })
+  expect(getSelectedDtSlot()).toBe("11:30")
+  dtRoot.unmount()
+
+  // 4. Controlled staged picker preserves a re-entrant setDraft made inside onValueChange.
+  let reentrantSetDraft!: (next: Time | null) => void
+  function ReentrantProbe() {
+    reentrantSetDraft = useTemporalPicker<Time, Time | null>().setDraft
+    return null
+  }
+  function ReentrantControlledHarness() {
+    const [value, setValue] = useState<Time | null>(new Time(9, 0))
+    return (
+      <TimePicker
+        value={value}
+        commitMode="staged"
+        hourCycle={24}
+        minuteStep={60}
+        minValue={new Time(9, 0)}
+        maxValue={new Time(12, 0)}
+        onValueChange={(next) => {
+          setValue(next)
+          if (next?.hour === 10) {
+            reentrantSetDraft(new Time(12, 0))
+          }
+        }}
+      >
+        <TimePickerPanel>
+          <TimePickerSlots aria-label="Reentrant times" />
+          <TimePickerApply />
+          <ReentrantProbe />
+        </TimePickerPanel>
+      </TimePicker>
+    )
+  }
+
+  const reentrantRoot = createTestRoot()
+  await reentrantRoot.render(<ReentrantControlledHarness />)
+  const rSlot10 = Array.from(
+    reentrantRoot.container.querySelectorAll<HTMLElement>('[role="option"]'),
+  ).find((el) => el.textContent === "10:00")!
+  act(() => {
+    rSlot10.click()
+  })
+  act(() => {
+    reentrantRoot.container
+      .querySelector<HTMLButtonElement>('[data-slot="selection-commit-apply"]')!
+      .click()
+  })
+  expect(
+    reentrantRoot.container.querySelector(
+      '[role="option"][aria-selected="true"]',
+    )?.textContent,
+  ).toBe("12:00")
+})
+
+it("applies transition-none to TemporalPickerContent while keeping keyframe animations and flushes pending descendant transitions on unmount so React Aria releases detached subtrees", async () => {
+  const root = createTestRoot()
+  const renderPicker = (open: boolean) =>
+    root.render(
+      <TimePicker
+        open={open}
+        commitMode="staged"
+        defaultValue={new Time(9, 0)}
+        hourCycle={24}
+        minuteStep={60}
+        minValue={new Time(9, 0)}
+        maxValue={new Time(12, 0)}
+      >
+        <TimePickerTrigger>
+          <TimePickerValue />
+        </TimePickerTrigger>
+        <TimePickerContent>
+          <TimePickerSlots aria-label="Transition times" />
+          <TimePickerApply data-testid="apply-btn" />
+          <button type="button" data-testid="finished-btn">
+            Finished
+          </button>
+        </TimePickerContent>
+      </TimePicker>,
+    )
+
+  await renderPicker(true)
+  const popup = document.body.querySelector<HTMLElement>(
+    '[data-slot="popover-content"]',
+  )!
+  expect(popup).not.toBeNull()
+  const classes = popup.className.split(/\s+/)
+  expect(classes).toContain("transition-none")
+  expect(classes).toContain("duration-100")
+  expect(classes).toContain("data-open:animate-in")
+  expect(classes).toContain("data-closed:animate-out")
+
+  const applyBtn = popup.querySelector<HTMLButtonElement>(
+    '[data-testid="apply-btn"]',
+  )!
+  const finishedBtn = popup.querySelector<HTMLButtonElement>(
+    '[data-testid="finished-btn"]',
+  )!
+
+  const applyListeners = observeListeners(applyBtn)
+  const finishedCancelSpy = vi.fn()
+  finishedBtn.addEventListener("transitioncancel", finishedCancelSpy)
+
+  const makeTransitionEvent = (type: string, propertyName: string) =>
+    Object.assign(new Event(type, { bubbles: true }), { propertyName })
+
+  // Start an in-flight transition on applyBtn (left running across unmount)
+  // and a completed transition on finishedBtn (ended before unmount).
+  applyBtn.dispatchEvent(
+    makeTransitionEvent("transitionrun", "background-color"),
+  )
+  finishedBtn.dispatchEvent(makeTransitionEvent("transitionrun", "opacity"))
+  finishedBtn.dispatchEvent(makeTransitionEvent("transitionend", "opacity"))
+
+  // React Aria's document `transitionrun` listener registers `transitioncancel` on applyBtn.
+  const beforeClose = applyListeners("transitioncancel")
+  expect(beforeClose.length).toBeGreaterThan(0)
+  expect(beforeClose.every((r) => !r.released)).toBe(true)
+
+  // Closing/unmounting the popover must flush `transitioncancel` on applyBtn so
+  // React Aria deletes it from `transitionsByElement` and removes its listener,
+  // without spuriously canceling the already-finished transition on finishedBtn.
+  await renderPicker(false)
+  const afterClose = applyListeners("transitioncancel")
+  expect(afterClose.length).toBeGreaterThan(0)
+  expect(afterClose.every((r) => r.released)).toBe(true)
+  expect(finishedCancelSpy).not.toHaveBeenCalled()
+})
+
+it("avoids spurious transitioncancel on TemporalPickerContent inline ref re-renders while open and flushes in-flight transitions on TemporalPickerPanel unmount", async () => {
+  const makeTransitionEvent = (type: string, propertyName: string) =>
+    Object.assign(new Event(type, { bubbles: true }), { propertyName })
+
+  // 1. TemporalPickerContent: inline callback ref churn while open must NOT dispatch transitioncancel; real unmount MUST.
+  const popupRoot = createTestRoot()
+  let lastContentNode: HTMLDivElement | null = null
+  const renderPopup = (open: boolean, tick: number) =>
+    popupRoot.render(
+      <div data-tick={tick}>
+        <TimePicker
+          open={open}
+          commitMode="staged"
+          defaultValue={new Time(9, 0)}
+          hourCycle={24}
+          minuteStep={60}
+          minValue={new Time(9, 0)}
+          maxValue={new Time(12, 0)}
+        >
+          <TimePickerTrigger>
+            <TimePickerValue />
+          </TimePickerTrigger>
+          <TimePickerContent
+            ref={(node) => {
+              lastContentNode = node
+            }}
+          >
+            <TimePickerSlots aria-label="Inline ref times" />
+            <TimePickerApply data-testid="inline-ref-apply" />
+          </TimePickerContent>
+        </TimePicker>
+      </div>,
+    )
+
+  await renderPopup(true, 0)
+  const popup = document.body.querySelector<HTMLElement>(
+    '[data-slot="popover-content"]',
+  )!
+  expect(popup).not.toBeNull()
+  expect(lastContentNode).toBe(popup)
+
+  const popupApply = popup.querySelector<HTMLButtonElement>(
+    '[data-testid="inline-ref-apply"]',
+  )!
+  const popupCancelSpy = vi.fn()
+  popupApply.addEventListener("transitioncancel", popupCancelSpy)
+  popupApply.dispatchEvent(
+    makeTransitionEvent("transitionrun", "background-color"),
+  )
+
+  // Parent re-renders while open with a brand new inline callback ref identity
+  await renderPopup(true, 1)
+  await renderPopup(true, 2)
+  expect(lastContentNode).toBe(popup)
+  expect(popupCancelSpy).toHaveBeenCalledTimes(0)
+
+  // Real unmount must still flush the in-flight transition once
+  await renderPopup(false, 3)
+  expect(popupCancelSpy).toHaveBeenCalledTimes(1)
+  expect(lastContentNode).toBeNull()
+  popupRoot.unmount()
+
+  // 2. TemporalPickerPanel (Drawer/Sheet/Dialog surface): inline ref churn does not cancel; real unmount flushes.
+  const panelRoot = createTestRoot()
+  let lastPanelNode: HTMLDivElement | null = null
+  const renderPanel = (mounted: boolean, tick: number) =>
+    panelRoot.render(
+      <div data-tick={tick}>
+        {mounted ? (
+          <TimePicker
+            commitMode="staged"
+            defaultValue={new Time(9, 0)}
+            hourCycle={24}
+            minuteStep={60}
+            minValue={new Time(9, 0)}
+            maxValue={new Time(12, 0)}
+          >
+            <TimePickerPanel
+              data-testid="surface-panel"
+              ref={(node) => {
+                lastPanelNode = node
+              }}
+            >
+              <TimePickerSlots aria-label="Panel transition times" />
+              <TimePickerApply data-testid="panel-apply-btn" />
+            </TimePickerPanel>
+          </TimePicker>
+        ) : null}
+      </div>,
+    )
+
+  await renderPanel(true, 0)
+  const panel = panelRoot.container.querySelector<HTMLElement>(
+    '[data-testid="surface-panel"]',
+  )!
+  expect(panel).not.toBeNull()
+  expect(lastPanelNode).toBe(panel)
+
+  const panelApply = panel.querySelector<HTMLButtonElement>(
+    '[data-testid="panel-apply-btn"]',
+  )!
+  const panelCancelSpy = vi.fn()
+  panelApply.addEventListener("transitioncancel", panelCancelSpy)
+  panelApply.dispatchEvent(makeTransitionEvent("transitionrun", "opacity"))
+
+  await renderPanel(true, 1)
+  expect(lastPanelNode).toBe(panel)
+  expect(panelCancelSpy).toHaveBeenCalledTimes(0)
+
+  await renderPanel(false, 2)
+  expect(panelCancelSpy).toHaveBeenCalledTimes(1)
+  expect(lastPanelNode).toBeNull()
+  panelRoot.unmount()
+})
+
+it("silently clears staged draft during render without onCancel or a 1-render stale flash when controlled open={true} transitions disabled false -> true even with a pending dismissal", async () => {
+  const onCancel = vi.fn()
+  const onValueChange = vi.fn()
+  const onOpenChange = vi.fn()
+  const observedWhileDisabled: Array<{
+    readonly draftHour: number | null
+    readonly committedHour: number | null
+  }> = []
+
+  function DraftObserver({ disabled }: { readonly disabled: boolean }) {
+    const picker = useTemporalPicker<Time, Time | null>()
+    if (disabled) {
+      observedWhileDisabled.push({
+        draftHour: picker.draft?.hour ?? null,
+        committedHour: picker.value?.hour ?? null,
+      })
+    }
+    return null
+  }
+
+  let setDisabled!: (next: boolean) => void
+  function ControlledDisabledHarness() {
+    const [disabled, _setDisabled] = useState(false)
+    setDisabled = _setDisabled
+    return (
+      <TimePicker
+        open={true}
+        disabled={disabled}
+        commitMode="staged"
+        defaultValue={new Time(9, 0)}
+        hourCycle={24}
+        minuteStep={60}
+        minValue={new Time(9, 0)}
+        maxValue={new Time(12, 0)}
+        onOpenChange={onOpenChange}
+        onCancel={onCancel}
+        onValueChange={onValueChange}
+      >
+        <DraftObserver disabled={disabled} />
+        <TimePickerTrigger>
+          <TimePickerValue />
+        </TimePickerTrigger>
+        <TimePickerContent>
+          <TimePickerSlots aria-label="Disabled transition times" />
+          <TimePickerApply />
+        </TimePickerContent>
+      </TimePicker>
+    )
+  }
+
+  const root = createTestRoot()
+  await root.render(<ControlledDisabledHarness />)
+  expect(
+    document.body.querySelector('[data-slot="popover-content"]'),
+  ).not.toBeNull()
+
+  // Stage a dirty draft (11:00)
+  const slot11 = Array.from(
+    document.body.querySelectorAll<HTMLElement>('[role="option"]'),
+  ).find((el) => el.textContent === "11:00")!
+  act(() => {
+    slot11.click()
+  })
+  expect(slot11.getAttribute("aria-selected")).toBe("true")
+
+  // Trigger a controlled dismissal request that parent ignores without details.cancel()
+  // (arms pendingControlledCloseRef).
+  const popup = document.body.querySelector<HTMLElement>(
+    '[data-slot="popover-content"]',
+  )!
+  act(() => {
+    popup.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    )
+  })
+  expect(onOpenChange).toHaveBeenCalledWith(false, expect.anything())
+  expect(onCancel).not.toHaveBeenCalled()
+
+  // Immediately disable while open={true} and pendingControlledCloseRef is still armed:
+  // must NOT call settleDismissal()/onCancel() and must NOT flash dirty draft on the first disabled render.
+  act(() => {
+    setDisabled(true)
+  })
+  expect(
+    document.body.querySelector('[data-slot="popover-content"]'),
+  ).toBeNull()
+  expect(onCancel).not.toHaveBeenCalled()
+  expect(onValueChange).not.toHaveBeenCalled()
+  expect(observedWhileDisabled.length).toBeGreaterThan(0)
+  expect(observedWhileDisabled).toEqual(
+    observedWhileDisabled.map(() => ({ draftHour: 9, committedHour: 9 })),
+  )
+
+  // Re-enabling shows clean committed value 09:00
+  act(() => {
+    setDisabled(false)
+  })
+  expect(
+    document.body.querySelector('[role="option"][aria-selected="true"]')
+      ?.textContent,
+  ).toBe("09:00")
+  root.unmount()
 })

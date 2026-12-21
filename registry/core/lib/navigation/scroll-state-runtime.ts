@@ -274,10 +274,10 @@ export function computeScrollProgress(
   range?: ScrollRange,
 ): number {
   const start = nonNegative(range?.start, 0)
-  const end = nonNegative(range?.end, maxScroll)
+  const end = nonNegative(range?.end, nonNegative(maxScroll, 0))
   const span = end - start
   if (span <= 0) {
-    return end > 0 && y >= end ? 1 : 0
+    return Number.isFinite(y) && start > 0 && y >= start ? 1 : 0
   }
   return clamp((y - start) / span, 0, 1)
 }

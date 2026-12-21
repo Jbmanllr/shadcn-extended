@@ -232,6 +232,102 @@ function isLateralEdge(edge: EdgeDirection): boolean {
   return edge === "left" || edge === "right"
 }
 
+function isInsetChrome(chrome: BarChrome): boolean {
+  return chrome === "pill" || chrome === "contained"
+}
+
+function resolveTierPhaseChrome(
+  preset: BarPreset,
+  phase: "atTop" | "scrolled",
+  rawChrome: PresetOr<BarChrome>,
+  scope: ScrollPhaseScope,
+): BarChrome {
+  if (rawChrome !== "preset" && (scope === "both" || scope === phase)) {
+    return rawChrome
+  }
+  if (preset === "floating-pill") {
+    return "pill"
+  }
+  if (preset === "morph-pill") {
+    return phase === "scrolled" ? "pill" : "full"
+  }
+  return "full"
+}
+
+type TierEdgeOffsetValue =
+  | BarEdgeOffset
+  | BarScrollAxisMap<BarEdgeOffset, WorkbenchThreshold, PlaygroundLandmark>
+
+function buildTierEdgeOffset(
+  preset: BarPreset,
+  rawChrome: PresetOr<BarChrome>,
+  scope: ScrollPhaseScope,
+  edgeOffset: PresetOr<BarEdgeOffset>,
+): {
+  readonly supported: boolean
+  readonly value: TierEdgeOffsetValue | undefined
+} {
+  const canAtTop =
+    (scope === "both" || scope === "atTop") &&
+    isInsetChrome(resolveTierPhaseChrome(preset, "atTop", rawChrome, scope))
+  const canScrolled =
+    (scope === "both" || scope === "scrolled") &&
+    isInsetChrome(resolveTierPhaseChrome(preset, "scrolled", rawChrome, scope))
+  const supported = canAtTop || canScrolled
+  if (!supported || edgeOffset === "preset") {
+    return { supported, value: undefined }
+  }
+  if (scope === "atTop") {
+    return { supported, value: { atTop: edgeOffset } }
+  }
+  if (scope === "scrolled") {
+    return { supported, value: { scrolled: edgeOffset } }
+  }
+  if (canAtTop && canScrolled) {
+    return { supported, value: edgeOffset }
+  }
+  return {
+    supported,
+    value: canScrolled
+      ? { atTop: "none", scrolled: edgeOffset }
+      : { atTop: edgeOffset, scrolled: "none" },
+  }
+}
+
+function resolveWorkbenchEdgeOffset(params: {
+  readonly preset: BarPreset
+  readonly breakpointCascade: boolean
+  readonly rawChrome: PresetOr<BarChrome>
+  readonly scrollPhaseScope: ScrollPhaseScope
+  readonly edgeOffset: PresetOr<BarEdgeOffset>
+}): {
+  readonly supported: boolean
+  readonly value: WorkbenchVisual<BarEdgeOffset>
+} {
+  const md = buildTierEdgeOffset(
+    params.preset,
+    params.rawChrome,
+    params.scrollPhaseScope,
+    params.edgeOffset,
+  )
+  if (!params.breakpointCascade || !md.supported || md.value === undefined) {
+    return md
+  }
+  const base = buildTierEdgeOffset(
+    "solid",
+    params.rawChrome,
+    params.scrollPhaseScope,
+    params.edgeOffset,
+  )
+  // Base cascade tier always uses the "solid" preset (full chrome by default),
+  // so it only supports edgeOffset when rawChrome itself is inset — in which
+  // case both tiers share the same value.
+  return {
+    supported: true,
+    value: base.supported ? md.value : { md: md.value },
+  }
+}
+
 export function hasSiblingAccessoryInput(
   choice: AccessoryChoice,
 ): choice is SiblingAccessoryChoice {
@@ -535,6 +631,18 @@ export function compileWorkbench(config: WorkbenchConfig): CompiledWorkbench {
       ? undefined
       : ov.behavior
 
+  const activePresets: readonly BarPreset[] = config.breakpointCascade
+    ? ["solid", config.preset]
+    : [config.preset]
+  const effectiveBehavior = behavior ?? PRESET_DEFAULT_BEHAVIOR[config.preset]
+  const hasRetractableTier = activePresets.some(
+    (tierPreset) =>
+      (behavior ?? PRESET_DEFAULT_BEHAVIOR[tierPreset]) === "retractable",
+  )
+  const hasInlineDefaultTier = activePresets.some(
+    (tierPreset) => PRESET_DEFAULT_FLOW[tierPreset] === "inline",
+  )
+
   const rawVisibility = resolveVisibilityRule(config.visibilityRule)
   let flowLockedReason: string | null = null
   let flow: BarFlow | undefined = ov.flow === "preset" ? undefined : ov.flow
@@ -542,21 +650,16 @@ export function compileWorkbench(config: WorkbenchConfig): CompiledWorkbench {
   if (edge === "bottom") {
     flowLockedReason = "Bottom Edge Direction always uses overlay Bar Flow."
     flow = flow === "inline" ? undefined : flow
-  } else if (behavior === "toggleable") {
+  } else if (effectiveBehavior === "toggleable") {
     flowLockedReason = "Toggleable Bar Behavior requires overlay Bar Flow."
     flow = flow === "inline" ? undefined : flow
-  } else if (isLateral && behavior === "retractable") {
+  } else if (isLateral && hasRetractableTier) {
     flowLockedReason = "Retractable lateral rails require overlay Bar Flow."
     flow = "overlay"
   } else if (isLateral && rawVisibility !== undefined) {
     flowLockedReason =
       "Declarative retraction on lateral rails requires overlay Bar Flow."
-    if (
-      flow === "inline" ||
-      (flow === undefined &&
-        config.preset !== "morph-pill" &&
-        config.preset !== "floating-pill")
-    ) {
+    if (flow === "inline" || (flow === undefined && hasInlineDefaultTier)) {
       flow = "overlay"
     }
   }
@@ -568,19 +671,21 @@ export function compileWorkbench(config: WorkbenchConfig): CompiledWorkbench {
         })
       : enabledSelectControl({})
 
-  const effectiveBehavior = behavior ?? PRESET_DEFAULT_BEHAVIOR[config.preset]
-  const effectiveFlow: BarFlow =
-    flow ??
-    (edge === "bottom" || effectiveBehavior === "toggleable"
-      ? "overlay"
-      : PRESET_DEFAULT_FLOW[config.preset])
+  const hasStaticInlineTier = activePresets.some((tierPreset) => {
+    const tierBehavior = behavior ?? PRESET_DEFAULT_BEHAVIOR[tierPreset]
+    const tierFlow: BarFlow =
+      flow ??
+      (edge === "bottom" || tierBehavior === "toggleable"
+        ? "overlay"
+        : PRESET_DEFAULT_FLOW[tierPreset])
+    return tierBehavior === "static" && tierFlow === "inline"
+  })
 
-  const visibilityRuleControl: ControlAvailability =
-    effectiveBehavior === "static" && effectiveFlow === "inline"
-      ? disabledControl(
-          "Declarative retraction is unavailable for static inline Bar Flow.",
-        )
-      : ENABLED_CONTROL
+  const visibilityRuleControl: ControlAvailability = hasStaticInlineTier
+    ? disabledControl(
+        "Declarative retraction is unavailable for static inline Bar Flow.",
+      )
+    : ENABLED_CONTROL
   const visibility = visibilityRuleControl.disabled ? undefined : rawVisibility
 
   const chromeDisabledOptions: Partial<Record<PresetOr<BarChrome>, string>> =
@@ -595,12 +700,14 @@ export function compileWorkbench(config: WorkbenchConfig): CompiledWorkbench {
   const rawChrome: PresetOr<BarChrome> =
     chromeSuppressedReason !== null ? "preset" : ov.chrome
 
-  const effectiveUsesInsetChrome =
-    rawChrome === "pill" ||
-    rawChrome === "contained" ||
-    (rawChrome === "preset" &&
-      (config.preset === "morph-pill" || config.preset === "floating-pill"))
-  const edgeOffsetDisabledReason = effectiveUsesInsetChrome
+  const resolvedEdgeOffset = resolveWorkbenchEdgeOffset({
+    preset: config.preset,
+    breakpointCascade: config.breakpointCascade,
+    rawChrome,
+    scrollPhaseScope: config.scrollPhaseScope,
+    edgeOffset: ov.edgeOffset,
+  })
+  const edgeOffsetDisabledReason = resolvedEdgeOffset.supported
     ? null
     : "Edge Offset requires pill or contained Bar Chrome (full chrome spans edge-to-edge)."
   const edgeOffsetControl: SelectControlAvailability<PresetOr<BarEdgeOffset>> =
@@ -649,10 +756,7 @@ export function compileWorkbench(config: WorkbenchConfig): CompiledWorkbench {
       ),
       border: buildVisualAxisProp(ov.border, config.scrollPhaseScope),
       shadow: buildVisualAxisProp(ov.shadow, config.scrollPhaseScope),
-      edgeOffset: buildVisualAxisProp(
-        edgeOffsetControl.disabled ? "preset" : ov.edgeOffset,
-        config.scrollPhaseScope,
-      ),
+      edgeOffset: resolvedEdgeOffset.value,
       density,
       itemDisplay:
         itemDisplay ??

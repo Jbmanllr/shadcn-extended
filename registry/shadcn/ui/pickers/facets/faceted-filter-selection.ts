@@ -146,7 +146,8 @@ function normalizeFacetSelectionBounds(
   }
 
   const max =
-    maxSelectionProp !== undefined
+    maxSelectionProp !== undefined &&
+    maxSelectionProp !== Number.POSITIVE_INFINITY
       ? normalizeSelectionBound("maxSelection", maxSelectionProp, warnings)
       : undefined
 
@@ -160,7 +161,7 @@ function normalizeFacetSelectionBounds(
   return {
     min,
     max,
-    isExactCountMultiple: max !== undefined && min === max && min > 1,
+    isExactCountMultiple: max !== undefined && min === max && min >= 1,
     warnings,
   }
 }
@@ -535,8 +536,8 @@ export function createFacetedFilterSelectionStore(
   ): NormalizedFacetSelectionBounds {
     const mode = input.selectionMode ?? "multiple"
     return mode === (config.selectionMode ?? "multiple") &&
-      input.minSelection === config.minSelection &&
-      input.maxSelection === config.maxSelection
+      Object.is(input.minSelection, config.minSelection) &&
+      Object.is(input.maxSelection, config.maxSelection)
       ? currentBounds
       : normalizeFacetSelectionBounds(
           mode,

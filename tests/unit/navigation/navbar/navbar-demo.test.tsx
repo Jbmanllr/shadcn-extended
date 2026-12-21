@@ -190,4 +190,22 @@ describe("navbar-demo SSR (Node renderToString)", () => {
 
     expect(scenarios).toHaveLength(11)
   })
+
+  it("scopes embedded banner headers inside a native <section> preview landmark so standalone previews avoid nested top-level banner violations (M-23)", () => {
+    for (const scenario of [1, 2, 11] as const) {
+      const html = renderToString(
+        <ResponsiveProvider ssrBreakpoint="md">
+          <NavbarDemo defaultScenario={scenario} />
+        </ResponsiveProvider>,
+      )
+
+      expect(html).toMatch(
+        /<section\b[^>]*aria-label="Navbar scroll preview"[^>]*>/,
+      )
+      expect(html).not.toMatch(
+        /<div\b[^>]*role="region"[^>]*aria-label="Navbar scroll preview"/,
+      )
+      expect(html).toContain("<header")
+    }
+  })
 })

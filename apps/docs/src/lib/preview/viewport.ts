@@ -187,26 +187,32 @@ export function computePreviewScale({
       : PREVIEW_HEIGHT_TIERS.md
   const safeAvailable =
     Number.isFinite(availableWidth) && availableWidth > 0 ? availableWidth : 0
+  const safeRequestedWidth =
+    requestedWidth !== null &&
+    Number.isFinite(requestedWidth) &&
+    requestedWidth > 0
+      ? requestedWidth
+      : null
 
   if (
-    requestedWidth === null ||
+    safeRequestedWidth === null ||
     safeAvailable <= 0 ||
-    requestedWidth <= safeAvailable
+    safeRequestedWidth <= safeAvailable
   ) {
     return {
-      requestedWidth: requestedWidth ?? safeAvailable,
+      requestedWidth: safeRequestedWidth ?? safeAvailable,
       availableWidth: safeAvailable,
       scale: 1,
-      scaledWidth: requestedWidth ?? safeAvailable,
+      scaledWidth: safeRequestedWidth ?? safeAvailable,
       scaledHeight: safeHeight,
       zoomPercent: 100,
       isScaled: false,
     }
   }
 
-  const scale = safeAvailable / requestedWidth
+  const scale = safeAvailable / safeRequestedWidth
   return {
-    requestedWidth,
+    requestedWidth: safeRequestedWidth,
     availableWidth: safeAvailable,
     scale,
     scaledWidth: safeAvailable,

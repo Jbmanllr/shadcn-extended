@@ -87,5 +87,15 @@ describe("Base Nova stock primitives", () => {
     expect(css).toMatch(
       /html\.dark\s+\.shiki\s+code\s+span\[style\*="#6A737D"\s+i\][\s\S]*?--shiki-dark:\s*#8b949e;\s*color:\s*#8b949e;/,
     )
+
+    // MDX prose headings with long inline code tokens (for example
+    // `useNavigationMenuOverflow(options)`) must shrink inside flex headings
+    // and wrap cleanly on narrow mobile viewports.
+    expect(css).toMatch(
+      /\.prose\s+:is\(h1,\s*h2,\s*h3,\s*h4,\s*h5,\s*h6\)\s*>\s*a\s*\{[^}]*min-width:\s*0/,
+    )
+    expect(css).toMatch(
+      /\.prose\s+:is\(h1,\s*h2,\s*h3,\s*h4,\s*h5,\s*h6\)\s+code\s*\{[^}]*overflow-wrap:\s*anywhere/,
+    )
   })
 })

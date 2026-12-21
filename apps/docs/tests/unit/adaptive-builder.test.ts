@@ -1,5 +1,7 @@
+import path from "node:path"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
+import ts from "typescript"
 import { describe, expect, it } from "vitest"
 
 import { formatRegistryTarget } from "../../src/lib/cli-command"
@@ -1004,5 +1006,145 @@ describe("AdaptiveBuilderPlayground model, codegen & SSR", () => {
     expect(namespaceCommand(layoutPreset.config)).not.toContain(
       "@shadcn-extended/adaptive-overlay-css",
     )
+  })
+
+  it("emits const isStaged only when referenced so synced time-range-picker popover configs compile under strict noUnusedLocals", () => {
+    const rootDir = path.resolve(import.meta.dirname, "../../../..")
+    const configPath = path.join(rootDir, "tsconfig.json")
+    const configFile = ts.readConfigFile(configPath, ts.sys.readFile)
+    const parsed = ts.parseJsonConfigFileContent(
+      configFile.config,
+      ts.sys,
+      rootDir,
+    )
+    const compilerOptions: ts.CompilerOptions = {
+      ...parsed.options,
+      noEmit: true,
+      skipLibCheck: true,
+      strict: true,
+      noUnusedLocals: true,
+      noUnusedParameters: true,
+      types: ["vite/client", "node"],
+    }
+
+    const cases: readonly {
+      readonly id: string
+      readonly config: AdaptiveBuilderConfig
+      readonly expectIsStaged: boolean
+    }[] = [
+      {
+        id: "same_popover_staged_toggle__time-range-picker__sync_true",
+        config: {
+          content: { id: "time-range-picker" },
+          surfaces: {
+            base: { id: "popover", staged: true },
+            md: { id: "popover", staged: false },
+          },
+          includeOverlaySync: true,
+        },
+        expectIsStaged: false,
+      },
+      {
+        id: "popover_staged_to_inline__time-range-picker__sync_true",
+        config: {
+          content: { id: "time-range-picker" },
+          surfaces: {
+            base: { id: "popover", staged: true },
+            md: { id: "inline" },
+          },
+          includeOverlaySync: true,
+        },
+        expectIsStaged: false,
+      },
+      {
+        id: "drawer_staged_to_popover_imm__time-range-picker__sync_true",
+        config: {
+          content: { id: "time-range-picker" },
+          surfaces: {
+            base: { id: "drawer", staged: true },
+            md: { id: "popover", staged: false },
+          },
+          includeOverlaySync: true,
+        },
+        expectIsStaged: true,
+      },
+      {
+        id: "persistent_select_drawer_staged_to_popover_imm__sync_true",
+        config: {
+          content: { id: "select" },
+          surfaces: {
+            base: { id: "drawer", staged: true },
+            md: { id: "popover", staged: false },
+          },
+          includeOverlaySync: true,
+        },
+        expectIsStaged: true,
+      },
+      {
+        id: "faceted_filter_drawer_staged_to_popover_imm__sync_true",
+        config: {
+          content: { id: "faceted-filter" },
+          surfaces: {
+            base: { id: "drawer", staged: true },
+            md: { id: "popover", staged: false },
+          },
+          includeOverlaySync: true,
+        },
+        expectIsStaged: true,
+      },
+    ]
+
+    const virtualFiles = new Map<string, string>()
+    for (const tc of cases) {
+      const { code } = generateStudioRecipe(
+        resolveStudio(tc.config),
+        formatRegistryTarget,
+      )
+      if (tc.expectIsStaged) {
+        expect(code, tc.id).toContain(
+          'const isStaged = overlay.commitMode === "staged"',
+        )
+      } else {
+        expect(code, tc.id).not.toContain("const isStaged")
+      }
+      virtualFiles.set(path.join(rootDir, `__virtual_${tc.id}.tsx`), code)
+    }
+
+    const baseHost = ts.createCompilerHost(compilerOptions)
+    const host: ts.CompilerHost = {
+      ...baseHost,
+      fileExists: (fileName) =>
+        virtualFiles.has(fileName) || baseHost.fileExists(fileName),
+      readFile: (fileName) =>
+        virtualFiles.get(fileName) ?? baseHost.readFile(fileName),
+      getSourceFile: (fileName, languageVersion, onError, shouldCreate) => {
+        const virtual = virtualFiles.get(fileName)
+        if (virtual !== undefined) {
+          return ts.createSourceFile(fileName, virtual, languageVersion)
+        }
+        return baseHost.getSourceFile(
+          fileName,
+          languageVersion,
+          onError,
+          shouldCreate,
+        )
+      },
+    }
+
+    const program = ts.createProgram(
+      [...virtualFiles.keys()],
+      compilerOptions,
+      host,
+    )
+    const diagnostics = [...virtualFiles.keys()].flatMap((fileName) => {
+      const sf = program.getSourceFile(fileName)
+      return ts
+        .getPreEmitDiagnostics(program, sf)
+        .map(
+          (diag) =>
+            `${path.basename(fileName)}: TS${diag.code}: ${ts.flattenDiagnosticMessageText(diag.messageText, " ")}`,
+        )
+    })
+    expect(diagnostics).toEqual([])
   })
 })

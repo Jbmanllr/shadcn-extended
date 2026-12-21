@@ -454,7 +454,7 @@ const DEFAULT_TRIGGER_BUTTON_RENDER = <Button variant="outline" />
 const PICKER_TRIGGER_BUTTON_BASE_CLASS =
   "justify-start font-normal tabular-nums"
 const PICKER_CONTENT_BASE_CLASS =
-  "w-auto max-w-[calc(100vw-2rem)] gap-3 p-3 motion-reduce:transition-none motion-reduce:duration-0 motion-reduce:animate-none"
+  "w-auto max-w-[calc(100vw-2rem)] gap-3 p-3 transition-none motion-reduce:duration-0 motion-reduce:animate-none"
 const PICKER_PANEL_BASE_CLASS = cn(
   // A Panel may be portalled by its caller. The rendered host owns the
   // frame, while the picker's own surface still describes its Popover.
@@ -633,6 +633,7 @@ export function TemporalPickerValue<T>({
   format,
   className,
   children,
+  suppressHydrationWarning,
   ...props
 }: TemporalPickerValueProps<T | null, T>) {
   const {
@@ -663,10 +664,18 @@ export function TemporalPickerValue<T>({
     isPlaceholder = true
   }
 
+  // Cross-engine ICU / CLDR date-time formatting (e.g. V8 ", " vs Apple ICU " at " / " à ")
+  // legitimately differs between SSR and browser hydration while preserving authentic locale output.
+  const suppressLocaleHydration =
+    suppressHydrationWarning ??
+    (!isPlaceholder &&
+      (children === undefined || typeof children === "function"))
+
   return (
     <span
       data-slot={`${slot}-value`}
       data-placeholder={isPlaceholder ? "" : undefined}
+      suppressHydrationWarning={suppressLocaleHydration || undefined}
       className={cn(
         "truncate",
         isPlaceholder && !open && "text-muted-foreground",
@@ -779,6 +788,162 @@ function useInlinePanelAria(
   return { inlineLabels, attachPanelRef }
 }
 
+function getTransitionPropertyName(event: Event): string | null {
+  return "propertyName" in event && typeof event.propertyName === "string"
+    ? event.propertyName
+    : null
+}
+
+function dispatchTransitionCancel(
+  target: EventTarget,
+  propertyName: string,
+): void {
+  const event =
+    typeof TransitionEvent === "function"
+      ? new TransitionEvent("transitioncancel", {
+          propertyName,
+          bubbles: false,
+        })
+      : Object.assign(new Event("transitioncancel", { bubbles: false }), {
+          propertyName,
+        })
+  target.dispatchEvent(event)
+}
+
+/**
+ * React Aria tracks active CSS transitions in a module-level strong `Map`
+ * (`transitionsByElement`) via document `transitionrun` and per-element
+ * `transitioncancel` listeners, and only sweeps detached elements inside
+ * `runAfterTransition()`. Flushing any in-flight descendant transitions on
+ * popup unmount releases the detached Base UI popover subtree immediately.
+ */
+function attachPopupTransitionCleanup(node: HTMLDivElement): () => void {
+  const active = new Map<EventTarget, Set<string>>()
+
+  const onRun = (event: Event) => {
+    const target = event.composedPath?.()[0] ?? event.target
+    const propertyName = getTransitionPropertyName(event)
+    if (!(target instanceof EventTarget) || propertyName === null) return
+    let properties = active.get(target)
+    if (properties === undefined) {
+      properties = new Set()
+      active.set(target, properties)
+    }
+    properties.add(propertyName)
+  }
+
+  const onEndOrCancel = (event: Event) => {
+    const target = event.composedPath?.()[0] ?? event.target
+    const propertyName = getTransitionPropertyName(event)
+    if (!(target instanceof EventTarget) || propertyName === null) return
+    const properties = active.get(target)
+    if (properties === undefined) return
+    properties.delete(propertyName)
+    if (properties.size === 0) {
+      active.delete(target)
+    }
+  }
+
+  node.addEventListener("transitionrun", onRun)
+  node.addEventListener("transitionend", onEndOrCancel)
+  node.addEventListener("transitioncancel", onEndOrCancel)
+
+  return () => {
+    node.removeEventListener("transitionrun", onRun)
+    node.removeEventListener("transitionend", onEndOrCancel)
+    node.removeEventListener("transitioncancel", onEndOrCancel)
+    for (const [target, properties] of active) {
+      for (const propertyName of properties) {
+        dispatchTransitionCancel(target, propertyName)
+      }
+    }
+    active.clear()
+  }
+}
+
+function applySingleRef<T>(
+  ref: Ref<T> | undefined,
+  node: T,
+): (() => void) | undefined {
+  if (ref == null) return undefined
+  if (typeof ref === "function") {
+    const cleanup = ref(node)
+    return typeof cleanup === "function" ? cleanup : () => ref(null)
+  }
+  ref.current = node
+  return () => {
+    ref.current = null
+  }
+}
+
+/**
+ * Returns a stable callback ref that tracks in-flight descendant transitions
+ * for the mounted element lifetime while updating sibling refs independently,
+ * so parent re-renders passing an inline callback ref never flush synthetic
+ * `transitioncancel` events on still-connected descendants.
+ */
+function usePopupTransitionCleanup(
+  refA: Ref<HTMLDivElement> | undefined,
+  refB?: Ref<HTMLDivElement> | undefined,
+  refC?: Ref<HTMLDivElement> | undefined,
+): (node: HTMLDivElement | null) => () => void {
+  const stateRef = useRef<{
+    node: HTMLDivElement | null
+    latestRefs: readonly [
+      Ref<HTMLDivElement> | undefined,
+      Ref<HTMLDivElement> | undefined,
+      Ref<HTMLDivElement> | undefined,
+    ]
+    attached: Array<{
+      ref: Ref<HTMLDivElement> | undefined
+      cleanup: (() => void) | undefined
+    }>
+  }>({
+    node: null,
+    latestRefs: [refA, refB, refC],
+    attached: [],
+  })
+
+  useIsomorphicLayoutEffect(() => {
+    const state = stateRef.current
+    const nextRefs = [refA, refB, refC] as const
+    state.latestRefs = nextRefs
+    const node = state.node
+    if (node === null) return
+    for (let i = 0; i < nextRefs.length; i += 1) {
+      const prev = state.attached[i]
+      const nextRef = nextRefs[i]
+      if (prev && Object.is(prev.ref, nextRef)) continue
+      prev?.cleanup?.()
+      state.attached[i] = {
+        ref: nextRef,
+        cleanup: applySingleRef(nextRef, node),
+      }
+    }
+  }, [refA, refB, refC])
+
+  return useCallback((node: HTMLDivElement | null) => {
+    const state = stateRef.current
+    state.node = node
+    if (node === null) return () => {}
+    const popupCleanup = attachPopupTransitionCleanup(node)
+    state.attached = state.latestRefs.map((ref) => ({
+      ref,
+      cleanup: applySingleRef(ref, node),
+    }))
+    return () => {
+      for (const entry of state.attached) {
+        entry.cleanup?.()
+      }
+      state.attached = []
+      if (state.node === node) {
+        state.node = null
+      }
+      popupCleanup()
+    }
+  }, [])
+}
+
 type TemporalPickerContentProps = ComponentProps<typeof PopoverContent>
 
 export function TemporalPickerContent({
@@ -798,7 +963,7 @@ export function TemporalPickerContent({
     isValidElement<{ readonly ref?: Ref<HTMLDivElement> | undefined }>(render)
       ? render.props.ref
       : undefined
-  const mergedRef = useMergedRefs(ref, renderElementRef)
+  const mergedRef = usePopupTransitionCleanup(ref, renderElementRef)
   const resolvedRender = isFnClassName
     ? wrapPopupRenderWithStateClassName(render, className)
     : render
@@ -847,7 +1012,11 @@ export function TemporalPickerPanel({
     (node: HTMLDivElement | null) => registerFocusTarget("panel", node),
     [registerFocusTarget],
   )
-  const mergedRef = useMergedRefs(attachPanelRef, registerPanelRef, ref)
+  const mergedRef = usePopupTransitionCleanup(
+    attachPanelRef,
+    registerPanelRef,
+    ref,
+  )
 
   // Never permit landmark `role="region"` on inline TemporalPickerPanel.
   const effectiveRole = role === "region" ? "group" : role

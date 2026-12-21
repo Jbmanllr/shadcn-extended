@@ -1006,6 +1006,267 @@ describe("FacetedFilter core & trigger hardening (Slice 4A)", () => {
     expect(itemARenders).toBeGreaterThan(rendersBefore)
     expect(itemA?.getAttribute("aria-setsize")).toBe("60")
   })
+
+  it("renders selected options with count=NaN or icon=NaN without looping and refreshes when metadata changes", async () => {
+    let latestCtx: FacetedFilterContextValue | null = null
+
+    function Probe() {
+      latestCtx = useFacetedFilter()
+      return null
+    }
+
+    function NanHarness({
+      items,
+    }: {
+      readonly items: readonly FacetOption<string>[]
+    }) {
+      return (
+        <FacetedFilterInline title="Labels" items={items} value={["bug"]}>
+          <Probe />
+          <FacetedFilterList>
+            {(item) => (
+              <FacetedFilterItem key={item.value} value={item.value}>
+                {item.label}
+              </FacetedFilterItem>
+            )}
+          </FacetedFilterList>
+        </FacetedFilterInline>
+      )
+    }
+
+    const root = createTestRoot()
+    await root.render(
+      <NanHarness
+        items={[
+          {
+            value: "bug",
+            label: "Bug",
+            count: Number.NaN,
+            icon: Number.NaN,
+          },
+        ]}
+      />,
+    )
+
+    expect(latestCtx!.meta.resolveLabel("bug")).toBe("Bug")
+    expect(Number.isNaN(latestCtx!.meta.resolveItem("bug")?.count)).toBe(true)
+
+    // Updating count from NaN -> 4 refreshes cached selected option metadata cleanly.
+    await root.render(
+      <NanHarness items={[{ value: "bug", label: "Bug", count: 4 }]} />,
+    )
+    expect(latestCtx!.meta.resolveItem("bug")?.count).toBe(4)
+
+    // Removing the live item retains the cached metadata from the last valid update.
+    await root.render(<NanHarness items={[]} />)
+    expect(latestCtx!.meta.resolveItem("bug")?.count).toBe(4)
+  })
+
+  it("blocks defaultOpen, closes open uncontrolled popovers without reopening, and enforces closed state while controlled open is disabled", async () => {
+    let latestState: FacetedFilterContextValue["state"] | null = null
+    let latestActions: FacetedFilterContextValue["actions"] | null = null
+    const onOpenChange = vi.fn()
+
+    function StateProbe() {
+      const ctx = useFacetedFilter()
+      latestState = ctx.state
+      latestActions = ctx.actions
+      return null
+    }
+
+    function PopoverHarness({
+      open,
+      defaultOpen,
+      disabled,
+      customTrigger = false,
+    }: {
+      readonly open?: boolean
+      readonly defaultOpen?: boolean
+      readonly disabled: boolean
+      readonly customTrigger?: boolean
+    }) {
+      return (
+        <FacetedFilter
+          title="Status"
+          items={ITEMS}
+          open={open}
+          defaultOpen={defaultOpen}
+          disabled={disabled}
+          onOpenChange={onOpenChange}
+        >
+          <StateProbe />
+          {customTrigger ? (
+            <FacetedFilterTrigger
+              render={<button type="button" data-testid="raw-trigger" />}
+            >
+              Status
+            </FacetedFilterTrigger>
+          ) : (
+            <FacetedFilterTrigger />
+          )}
+          <FacetedFilterContent>
+            <FacetedFilterInput />
+            <FacetedFilterList>
+              {(item) => (
+                <FacetedFilterItem key={item.value} value={item.value}>
+                  {item.label}
+                </FacetedFilterItem>
+              )}
+            </FacetedFilterList>
+          </FacetedFilterContent>
+        </FacetedFilter>
+      )
+    }
+
+    // 1. Uncontrolled defaultOpen=true + disabled=true starts closed and stays closed on re-enable.
+    const root1 = createTestRoot()
+    await root1.render(<PopoverHarness defaultOpen disabled />)
+    expect(latestState!.open).toBe(false)
+    expect(
+      document.body.querySelector('[data-faceted-filter-part="content"]'),
+    ).toBeNull()
+
+    await root1.render(<PopoverHarness defaultOpen disabled={false} />)
+    expect(latestState!.open).toBe(false)
+    expect(
+      document.body.querySelector('[data-faceted-filter-part="content"]'),
+    ).toBeNull()
+    await root1.unmount()
+
+    // 2. Uncontrolled open popover closes when disabled becomes true, resets query, and does not reopen on re-enable.
+    const root2 = createTestRoot()
+    await root2.render(<PopoverHarness defaultOpen disabled={false} />)
+    expect(latestState!.open).toBe(true)
+    expect(
+      document.body.querySelector('[data-faceted-filter-part="content"]'),
+    ).not.toBeNull()
+
+    await act(async () => {
+      latestActions!.setInputValue("al")
+    })
+    expect(latestState!.inputValue).toBe("al")
+
+    await root2.render(<PopoverHarness defaultOpen disabled />)
+    expect(latestState!.open).toBe(false)
+    expect(
+      document.body.querySelector('[data-faceted-filter-part="content"]'),
+    ).toBeNull()
+    expect(latestState!.inputValue).toBe("")
+
+    await root2.render(<PopoverHarness defaultOpen disabled={false} />)
+    expect(latestState!.open).toBe(false)
+    expect(
+      document.body.querySelector('[data-faceted-filter-part="content"]'),
+    ).toBeNull()
+    await root2.unmount()
+
+    // 3. Controlled open=true + disabled=true stays closed while disabled, opens when re-enabled, and closes again when disabled without spurious onOpenChange.
+    onOpenChange.mockClear()
+    const root3 = createTestRoot()
+    await root3.render(<PopoverHarness open disabled customTrigger />)
+    expect(latestState!.open).toBe(false)
+    expect(
+      document.body.querySelector('[data-faceted-filter-part="content"]'),
+    ).toBeNull()
+
+    // Trigger click while disabled must not open or invoke onOpenChange.
+    const rawTrigger = root3.container.querySelector<HTMLButtonElement>(
+      '[data-testid="raw-trigger"]',
+    )
+    assert(rawTrigger)
+    await act(async () => {
+      rawTrigger.click()
+    })
+    expect(onOpenChange).not.toHaveBeenCalled()
+    expect(latestState!.open).toBe(false)
+
+    await root3.render(<PopoverHarness open disabled={false} customTrigger />)
+    expect(latestState!.open).toBe(true)
+    expect(
+      document.body.querySelector('[data-faceted-filter-part="content"]'),
+    ).not.toBeNull()
+
+    await root3.render(<PopoverHarness open disabled customTrigger />)
+    expect(latestState!.open).toBe(false)
+    expect(
+      document.body.querySelector('[data-faceted-filter-part="content"]'),
+    ).toBeNull()
+    expect(onOpenChange).not.toHaveBeenCalled()
+    await root3.unmount()
+  })
+
+  it("allows swapping selection and SelectAll deselection in multiple mode with minSelection=1 and maxSelection=1", async () => {
+    const onValueChange = vi.fn()
+
+    function ExactOneHarness({
+      inputValue = "",
+    }: {
+      readonly inputValue?: string
+    }) {
+      return (
+        <FacetedFilterInline
+          title="Status"
+          items={ITEMS}
+          selectionMode="multiple"
+          minSelection={1}
+          maxSelection={1}
+          defaultValue={["a"]}
+          onValueChange={onValueChange}
+          inputValue={inputValue}
+          onInputValueChange={() => {}}
+        >
+          <FacetedFilterSelectAll />
+          <FacetedFilterList>
+            {(item) => (
+              <FacetedFilterItem key={item.value} value={item.value}>
+                {item.label}
+              </FacetedFilterItem>
+            )}
+          </FacetedFilterList>
+        </FacetedFilterInline>
+      )
+    }
+
+    const root = createTestRoot()
+    await root.render(<ExactOneHarness />)
+
+    const option = (label: string) =>
+      root.container.querySelector<HTMLElement>(
+        `[role="option"][data-label="${label}"]`,
+      )
+    const selectAll = () =>
+      root.container.querySelector<HTMLElement>(
+        '[data-slot="faceted-filter-select-all"]',
+      )
+
+    expect(option("Alpha")?.getAttribute("data-selection-locked")).toBeNull()
+    expect(option("Beta")?.getAttribute("data-selection-locked")).toBe("max")
+    expect(selectAll()?.hasAttribute("data-disabled")).toBe(true)
+
+    // Clicking selected "Alpha" enters transient [] and unlocks "Beta".
+    await act(async () => {
+      option("Alpha")!.click()
+    })
+    expect(onValueChange).not.toHaveBeenCalled()
+    expect(option("Beta")?.getAttribute("data-selection-locked")).toBeNull()
+
+    // Clicking "Beta" commits ["b"].
+    await act(async () => {
+      option("Beta")!.click()
+    })
+    expect(onValueChange).toHaveBeenCalledTimes(1)
+    expect(onValueChange).toHaveBeenCalledWith(["b"])
+
+    // When filtered to only selected "Beta", SelectAll ("Deselect all") is enabled and stages transient [].
+    await root.render(<ExactOneHarness inputValue="Beta" />)
+    expect(selectAll()?.hasAttribute("data-checked")).toBe(true)
+    expect(selectAll()?.hasAttribute("data-disabled")).toBe(false)
+    await act(async () => {
+      selectAll()!.click()
+    })
+    expect(selectAll()?.hasAttribute("data-unchecked")).toBe(true)
+    expect(onValueChange).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe("FacetedFilter keyboard isolation, virtual sync & pagination hardening (Slice 4B)", () => {
@@ -1270,5 +1531,313 @@ describe("FacetedFilter keyboard isolation, virtual sync & pagination hardening 
 
     expect(document.activeElement).toBe(inputEl)
     expect(document.activeElement).not.toBe(listEl)
+  })
+
+  it("does not steal focus when keyboard-activated Load More resolves, errors, or completes after focus moved outside the filter", async () => {
+    const page1 = createFacetItems([{ value: "a", label: "Alpha" }])
+    const page2 = createFacetItems([
+      { value: "a", label: "Alpha" },
+      { value: "b", label: "Beta" },
+    ])
+
+    const outsideBtn = document.createElement("button")
+    outsideBtn.type = "button"
+    outsideBtn.textContent = "Outside control"
+    document.body.append(outsideBtn)
+
+    function LoadMoreFocusHarness({
+      items,
+      hasMore,
+      isLoadingMore,
+      loadMoreError = null,
+    }: {
+      readonly items: FacetItemCollection<FacetOption<string>, string>
+      readonly hasMore: boolean
+      readonly isLoadingMore: boolean
+      readonly loadMoreError?: unknown
+    }) {
+      return (
+        <FacetedFilterInline
+          title="Items"
+          items={items}
+          hasMore={hasMore}
+          isLoadingMore={isLoadingMore}
+          loadMoreError={loadMoreError}
+          onLoadMore={() => {}}
+          onRetryLoadMore={() => {}}
+        >
+          <FacetedFilterInput />
+          <FacetedFilterViewport>
+            <FacetedFilterList>
+              {(item) => (
+                <FacetedFilterItem key={item.value} value={item.value}>
+                  {item.label}
+                </FacetedFilterItem>
+              )}
+            </FacetedFilterList>
+            <FacetedFilterLoadMore />
+          </FacetedFilterViewport>
+        </FacetedFilterInline>
+      )
+    }
+
+    const triggerKeyboardLoadMore = async (button: HTMLButtonElement) => {
+      await act(async () => {
+        button.focus()
+        button.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+        )
+        button.dispatchEvent(
+          new MouseEvent("click", { bubbles: true, detail: 0 }),
+        )
+      })
+    }
+
+    const root = createTestRoot()
+    try {
+      // 1. Error outcome after focus moved outside -> keeps focus on outsideBtn.
+      await root.render(
+        <LoadMoreFocusHarness items={page1} hasMore isLoadingMore={false} />,
+      )
+      const loadBtn1 = root.container.querySelector<HTMLButtonElement>(
+        '[data-slot="faceted-filter-load-more-button"]',
+      )
+      assert(loadBtn1)
+      await triggerKeyboardLoadMore(loadBtn1)
+      await root.render(
+        <LoadMoreFocusHarness items={page1} hasMore isLoadingMore />,
+      )
+      outsideBtn.focus()
+      expect(document.activeElement).toBe(outsideBtn)
+
+      await root.render(
+        <LoadMoreFocusHarness
+          items={page1}
+          hasMore
+          isLoadingMore={false}
+          loadMoreError={new Error("Network error")}
+        />,
+      )
+      expect(document.activeElement).toBe(outsideBtn)
+
+      // 2. Positive control: keyboard Retry while focus stays inside / drops to body still focuses Retry on error.
+      const retryBtn = root.container.querySelector<HTMLButtonElement>(
+        '[data-slot="faceted-filter-load-more-retry"]',
+      )
+      assert(retryBtn)
+      await triggerKeyboardLoadMore(retryBtn)
+      await root.render(
+        <LoadMoreFocusHarness
+          items={page1}
+          hasMore
+          isLoadingMore
+          loadMoreError={null}
+        />,
+      )
+      await root.render(
+        <LoadMoreFocusHarness
+          items={page1}
+          hasMore
+          isLoadingMore={false}
+          loadMoreError={new Error("Second error")}
+        />,
+      )
+      expect(document.activeElement).toBe(
+        root.container.querySelector(
+          '[data-slot="faceted-filter-load-more-retry"]',
+        ),
+      )
+
+      // 3. New-items outcome after focus moved outside -> keeps focus on outsideBtn.
+      await root.render(
+        <LoadMoreFocusHarness
+          items={page1}
+          hasMore
+          isLoadingMore={false}
+          loadMoreError={null}
+        />,
+      )
+      const loadBtn2 = root.container.querySelector<HTMLButtonElement>(
+        '[data-slot="faceted-filter-load-more-button"]',
+      )
+      assert(loadBtn2)
+      await triggerKeyboardLoadMore(loadBtn2)
+      await root.render(
+        <LoadMoreFocusHarness items={page1} hasMore isLoadingMore />,
+      )
+      outsideBtn.focus()
+      expect(document.activeElement).toBe(outsideBtn)
+
+      await root.render(
+        <LoadMoreFocusHarness items={page2} hasMore isLoadingMore={false} />,
+      )
+      expect(document.activeElement).toBe(outsideBtn)
+
+      // 4. Exhausted (!hasMore) outcome after focus moved outside -> keeps focus on outsideBtn.
+      const loadBtn3 = root.container.querySelector<HTMLButtonElement>(
+        '[data-slot="faceted-filter-load-more-button"]',
+      )
+      assert(loadBtn3)
+      await triggerKeyboardLoadMore(loadBtn3)
+      await root.render(
+        <LoadMoreFocusHarness items={page2} hasMore isLoadingMore />,
+      )
+      outsideBtn.focus()
+      expect(document.activeElement).toBe(outsideBtn)
+
+      await root.render(
+        <LoadMoreFocusHarness
+          items={page2}
+          hasMore={false}
+          isLoadingMore={false}
+        />,
+      )
+      expect(document.activeElement).toBe(outsideBtn)
+    } finally {
+      outsideBtn.remove()
+    }
+  })
+
+  it("clamps fractional threshold in (0, 1) to 1 for virtual infinite scroll and keyboard preload while preserving default fallback for invalid thresholds", async () => {
+    const tenItems = createFacetItems(
+      Array.from({ length: 10 }, (_, idx) => ({
+        value: `item-${idx}`,
+        label: `Item ${idx}`,
+      })),
+    )
+
+    function VirtualThresholdBody({
+      lastRenderedLeafIndex,
+      threshold,
+      loadOnKeyboardNearEnd = false,
+      onCaptureList,
+    }: {
+      readonly lastRenderedLeafIndex: number
+      readonly threshold: number
+      readonly loadOnKeyboardNearEnd?: boolean
+      readonly onCaptureList?: (el: HTMLDivElement | null) => void
+    }) {
+      useFacetedFilterVirtualSync({
+        leafCount: 10,
+        lastRenderedLeafIndex,
+        scrollToIndex: () => {},
+      })
+      return (
+        <FacetedFilterViewport>
+          <FacetedFilterList ref={onCaptureList}>
+            {tenItems.items.map((item, idx) => (
+              <FacetedFilterItem
+                key={item.value}
+                value={item.value}
+                index={idx}
+              >
+                {item.label}
+              </FacetedFilterItem>
+            ))}
+          </FacetedFilterList>
+          <FacetedFilterLoadMore
+            mode="infinite"
+            threshold={threshold}
+            loadOnKeyboardNearEnd={loadOnKeyboardNearEnd}
+          />
+        </FacetedFilterViewport>
+      )
+    }
+
+    function VirtualThresholdHarness({
+      lastRenderedLeafIndex,
+      threshold,
+      loadOnKeyboardNearEnd = false,
+      onLoadMore,
+      onCaptureList,
+    }: {
+      readonly lastRenderedLeafIndex: number
+      readonly threshold: number
+      readonly loadOnKeyboardNearEnd?: boolean
+      readonly onLoadMore: () => void
+      readonly onCaptureList?: (el: HTMLDivElement | null) => void
+    }) {
+      return (
+        <FacetedFilterInline
+          title="Paginated"
+          items={tenItems}
+          virtualized
+          hasMore
+          onLoadMore={onLoadMore}
+        >
+          <VirtualThresholdBody
+            lastRenderedLeafIndex={lastRenderedLeafIndex}
+            threshold={threshold}
+            loadOnKeyboardNearEnd={loadOnKeyboardNearEnd}
+            onCaptureList={onCaptureList}
+          />
+        </FacetedFilterInline>
+      )
+    }
+
+    // 1. Virtual scroll window: threshold=0.5 clamps to 1 -> index 8 does not trigger, index 9 triggers once.
+    const onLoadMoreFrac = vi.fn()
+    const fracRoot = createTestRoot()
+    await fracRoot.render(
+      <VirtualThresholdHarness
+        lastRenderedLeafIndex={8}
+        threshold={0.5}
+        onLoadMore={onLoadMoreFrac}
+      />,
+    )
+    expect(onLoadMoreFrac).not.toHaveBeenCalled()
+
+    await fracRoot.render(
+      <VirtualThresholdHarness
+        lastRenderedLeafIndex={9}
+        threshold={0.5}
+        onLoadMore={onLoadMoreFrac}
+      />,
+    )
+    expect(onLoadMoreFrac).toHaveBeenCalledTimes(1)
+    await fracRoot.unmount()
+
+    // 2. Keyboard preload: threshold=0.5 clamps to 1 -> highlighting index 9 via keyboard triggers loadMore.
+    const onLoadMoreKb = vi.fn()
+    let listEl: HTMLDivElement | null = null
+    const kbRoot = createTestRoot()
+    await kbRoot.render(
+      <VirtualThresholdHarness
+        lastRenderedLeafIndex={3}
+        threshold={0.5}
+        loadOnKeyboardNearEnd
+        onLoadMore={onLoadMoreKb}
+        onCaptureList={(el) => {
+          listEl = el
+        }}
+      />,
+    )
+    assert(listEl)
+    await act(async () => {
+      ;(listEl as HTMLDivElement).dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "End",
+          bubbles: true,
+          cancelable: true,
+        }),
+      )
+    })
+    expect(onLoadMoreKb).toHaveBeenCalledTimes(1)
+    await kbRoot.unmount()
+
+    // 3. Invalid thresholds (0, NaN, Infinity) fall back to DEFAULT_LOAD_MORE_THRESHOLD (5 -> index 5 triggers).
+    for (const invalidThreshold of [0, Number.NaN, Number.POSITIVE_INFINITY]) {
+      const onLoadMoreInvalid = vi.fn()
+      const invalidRoot = createTestRoot()
+      await invalidRoot.render(
+        <VirtualThresholdHarness
+          lastRenderedLeafIndex={5}
+          threshold={invalidThreshold}
+          onLoadMore={onLoadMoreInvalid}
+        />,
+      )
+      expect(onLoadMoreInvalid).toHaveBeenCalledTimes(1)
+      await invalidRoot.unmount()
+    }
   })
 })

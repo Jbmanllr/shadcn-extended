@@ -117,18 +117,29 @@ export function encodeArms(arms: GridIntersectionArms): string {
   )
 }
 
-function coincidentLines(positions: Float64Array, size: number): number[] {
-  // The frame paints inward. A zero-sized outer track can place a guide
-  // on the exact box edge. Merge only that line at the stroke center.
+function coincidentLines(
+  positions: Float64Array,
+  outOfBox: Uint8Array,
+): number[] {
+  // The frame paints inward. Merge any interior guide at or past a frame's
+  // stroke center (within EPS) onto that centerline so vertices stay monotonic.
   const last = positions.length - 1
+  const frameStart = positions[1]
+  const frameEnd = positions[last]
   for (let i = 2; i < last; i++) {
+    if (outOfBox[i]) continue
     const pos = positions[i]
-    if (pos === 0) positions[i] = positions[1]
-    else if (pos === size) positions[i] = positions[last]
+    if (pos <= frameStart + EPS) positions[i] = frameStart
+    else if (pos >= frameEnd - EPS) positions[i] = frameEnd
   }
   const aliases: number[] = []
   for (let i = 2; i < positions.length; i++) {
-    if (positions[i] === positions[i - 1]) aliases[i] = aliases[i - 1] ?? i - 1
+    if (outOfBox[i]) continue
+    for (let j = i - 1; j >= 1; j--) {
+      if (outOfBox[j]) continue
+      if (positions[i] === positions[j]) aliases[i] = aliases[j] ?? j
+      break
+    }
   }
   return aliases
 }
@@ -144,8 +155,15 @@ function trackLines(
 ) {
   const count = stops.length
   const positions = new Float64Array(count + 2)
-  positions[1] = startInset
-  positions[count + 1] = Math.max(0, size - endInset)
+  const bounds = new Float64Array(count + 2)
+  const outOfBox = new Uint8Array(count + 2)
+  const frameStart = startInset
+  const frameEnd = Math.max(0, size - endInset)
+  const clampedEnd = Math.max(frameStart, frameEnd)
+  positions[1] = frameStart
+  positions[count + 1] = frameEnd
+  bounds[1] = frameStart
+  bounds[count + 1] = clampedEnd
   // Two observations give the start offset and the actual gutter, including
   // space distributed by alignment. Both axes share the same observations.
   const measured = ends?.[0] !== undefined && ends[1] !== undefined
@@ -153,12 +171,22 @@ function trackLines(
   const first = measured ? ends[1] - stops[0] : padding
   const stop = (track: number) =>
     ends?.[track + 1] ?? first + stops[track] + track * (gap - fallbackGap)
+  let boundCursor = frameStart
   for (let line = 2; line <= count; line++) {
-    positions[line] = stop(line - 2) + gap / 2
+    const pos = stop(line - 2) + gap / 2
+    positions[line] = pos
+    if (pos < -EPS || pos > size + EPS) {
+      outOfBox[line] = 1
+    }
+    const clamped = Math.max(boundCursor, Math.min(clampedEnd, pos))
+    bounds[line] = clamped
+    boundCursor = clamped
   }
   const last = stop(count - 1)
   return {
     positions,
+    bounds,
+    outOfBox,
     detachedStart: Math.abs(first) > startInset + EPS,
     detachedEnd: Math.abs(size - last) > endInset + EPS,
   }
@@ -264,7 +292,11 @@ export function computeGridIntersections(
     beInset,
   )
   const inlinePos = inline.positions
+  const inlineBounds = inline.bounds
+  const inlineOutOfBox = inline.outOfBox
   const blockPos = block.positions
+  const blockBounds = block.bounds
+  const blockOutOfBox = block.outOfBox
   const detachedEdges =
     (inline.detachedStart ? INLINE_START : 0) |
     (inline.detachedEnd ? INLINE_END : 0) |
@@ -278,13 +310,22 @@ export function computeGridIntersections(
   const vCut = new Uint8Array((colCount + 2) * vStride)
   const hCut = new Uint8Array((rowCount + 2) * hStride)
   for (const cut of input.cuts) {
-    if (cut.line > (cut.vertical ? colCount : rowCount)) continue
+    const maxLine = cut.vertical ? colCount : rowCount
+    if (!Number.isInteger(cut.line) || cut.line < 2 || cut.line > maxLine) {
+      continue
+    }
     const stride = cut.vertical ? vStride : hStride
     const base = cut.line * stride
-    const end = Math.min(cut.end ?? stride, stride)
-    if (cut.start < end) {
+    const start = Number.isFinite(cut.start)
+      ? Math.max(1, Math.floor(cut.start))
+      : 1
+    const rawEnd = cut.end ?? stride
+    const end = Number.isFinite(rawEnd)
+      ? Math.min(Math.floor(rawEnd), stride)
+      : stride
+    if (start < end) {
       const mask = cut.vertical ? vCut : hCut
-      mask.fill(1, base + cut.start - 1, base + end - 1)
+      mask.fill(1, base + start - 1, base + end - 1)
     }
   }
 
@@ -295,8 +336,8 @@ export function computeGridIntersections(
 
   // Merge arms before checking eligibility. A crossing split across a
   // zero-size track can otherwise become two distinct T junctions.
-  const columns = coincidentLines(inlinePos, boxW)
-  const rows = coincidentLines(blockPos, boxH)
+  const columns = coincidentLines(inlinePos, inlineOutOfBox)
+  const rows = coincidentLines(blockPos, blockOutOfBox)
   const markArm = (colLine: number, rowLine: number, bit: number): void => {
     const column = columns[colLine] ?? colLine
     const row = rows[rowLine] ?? rowLine
@@ -304,27 +345,31 @@ export function computeGridIntersections(
   }
 
   // Frame edges (never clipped or inset-trimmed)
-  for (let c = 1; c <= colCount; c++) {
-    if (columns[c + 1]) continue
+  let prevCol = 1
+  for (let c = 2; c <= colCount + 1; c++) {
+    if (inlineOutOfBox[c] || columns[c]) continue
     if (frameBSActive) {
-      markArm(c, 1, 8)
-      markArm(c + 1, 1, 4)
+      markArm(prevCol, 1, 8)
+      markArm(c, 1, 4)
     }
     if (frameBEActive) {
-      markArm(c, rowCount + 1, 8)
-      markArm(c + 1, rowCount + 1, 4)
+      markArm(prevCol, rowCount + 1, 8)
+      markArm(c, rowCount + 1, 4)
     }
+    prevCol = c
   }
-  for (let r = 1; r <= rowCount; r++) {
-    if (rows[r + 1]) continue
+  let prevRow = 1
+  for (let r = 2; r <= rowCount + 1; r++) {
+    if (blockOutOfBox[r] || rows[r]) continue
     if (frameISActive) {
-      markArm(1, r, 2)
-      markArm(1, r + 1, 1)
+      markArm(1, prevRow, 2)
+      markArm(1, r, 1)
     }
     if (frameIEActive) {
-      markArm(colCount + 1, r, 2)
-      markArm(colCount + 1, r + 1, 1)
+      markArm(colCount + 1, prevRow, 2)
+      markArm(colCount + 1, r, 1)
     }
+    prevRow = r
   }
 
   // Parallel guides share their endpoints along a track. Only the cut mask
@@ -342,6 +387,8 @@ export function computeGridIntersections(
     if (hidden || lastLine < 2) return
 
     const positions = vertical ? blockPos : inlinePos
+    const bounds = vertical ? blockBounds : inlineBounds
+    const ownOutOfBox = vertical ? inlineOutOfBox : blockOutOfBox
     const cut = vertical ? vCut : hCut
     const stride = vertical ? vStride : hStride
     const startInset = vertical ? input.insets.vStart : input.insets.hStart
@@ -349,8 +396,10 @@ export function computeGridIntersections(
     const segmented =
       input.segmentedGuides === "both" || input.segmentedGuides === axis
 
-    let wholeStart = positions[1]
-    let wholeEnd = positions[stride]
+    const frameStart = bounds[1]
+    const frameEnd = bounds[stride]
+    let wholeStart = frameStart
+    let wholeEnd = frameEnd
     if (!segmented) {
       const length = Math.max(0, wholeEnd - wholeStart)
       wholeStart += resolveInsetLength(startInset, length)
@@ -358,8 +407,8 @@ export function computeGridIntersections(
     }
 
     for (let track = 1; track < stride; track++) {
-      const start = positions[track]
-      const end = positions[track + 1]
+      const start = bounds[track]
+      const end = bounds[track + 1]
       const length = end - start
       if (length <= EPS) continue
 
@@ -379,14 +428,18 @@ export function computeGridIntersections(
       }
       if (!atStart && !atEnd) continue
 
+      const startVertex = positions[track] < frameStart ? 1 : track
+      const endVertex = positions[track + 1] > frameEnd ? stride : track + 1
+
       for (let line = 2; line <= lastLine; line++) {
+        if (ownOutOfBox[line]) continue
         if (cut[line * stride + track - 1]) continue
         if (vertical) {
-          if (atStart) markArm(line, track, 2)
-          if (atEnd) markArm(line, track + 1, 1)
+          if (atStart) markArm(line, startVertex, 2)
+          if (atEnd) markArm(line, endVertex, 1)
         } else {
-          if (atStart) markArm(track, line, 8)
-          if (atEnd) markArm(track + 1, line, 4)
+          if (atStart) markArm(startVertex, line, 8)
+          if (atEnd) markArm(endVertex, line, 4)
         }
       }
     }
@@ -398,7 +451,9 @@ export function computeGridIntersections(
   const aliases = new Map<number, string[]>()
   if (columns.length || rows.length) {
     for (let r = 1; r <= rowCount + 1; r++) {
+      if (blockOutOfBox[r]) continue
       for (let c = 1; c <= colCount + 1; c++) {
+        if (inlineOutOfBox[c]) continue
         if (!columns[c] && !rows[r]) continue
         const index = (rows[r] ?? r) * rowWidth + (columns[c] ?? c)
         const keys = aliases.get(index) ?? []

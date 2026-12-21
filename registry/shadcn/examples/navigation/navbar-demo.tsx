@@ -398,7 +398,7 @@ function NavbarLiveStatusStrip({
 }
 
 interface DemoSharedState {
-  readonly scrollContainerRef: { current: HTMLDivElement | null }
+  readonly scrollContainerRef: { current: HTMLElement | null }
   readonly activeSection: string
   readonly onSelectSection: (sectionId: string) => void
   readonly landmarkRef: { current: HTMLDivElement | null }
@@ -752,7 +752,7 @@ export function NavbarDemo({
     useState<BarToggleableScrollBehavior>("pinned")
   const [activeSection, setActiveSection] = useState("overview")
 
-  const scrollContainerRef = useRef<HTMLDivElement>(null)
+  const scrollContainerRef = useRef<HTMLElement>(null)
   const landmarkRef = useRef<HTMLDivElement>(null)
   const progressOutputRef = useRef<HTMLSpanElement>(null)
   const dualBottomHandle = useMemo(() => createNavbarHandle(), [])
@@ -873,9 +873,8 @@ export function NavbarDemo({
         {activeScenarioMeta.summary}
       </p>
 
-      <div
+      <section
         ref={scrollContainerRef}
-        role="region"
         tabIndex={0}
         aria-label="Navbar scroll preview"
         className="relative h-96 overflow-y-auto rounded-xl border border-border bg-background focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
@@ -1349,7 +1348,7 @@ export function NavbarDemo({
             </NavbarProvider>
           </NavbarProvider>
         ) : null}
-      </div>
+      </section>
     </div>
   )
 }

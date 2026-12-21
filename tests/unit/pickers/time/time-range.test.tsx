@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from "react"
+import { act, useState } from "react"
 import { Time } from "@internationalized/date"
 import { describe, expect, it, vi } from "vitest"
 
@@ -542,5 +542,129 @@ describe("TimeRangePicker range resolution and duration boundaries", () => {
       props: overProps,
       expectedError: "Choose a shorter time range.",
     })
+  })
+
+  it("composes start and end slot selections updated in the same React batch for uncontrolled and controlled immediate pickers", () => {
+    const items = [
+      new Time(9, 0),
+      new Time(10, 0),
+      new Time(11, 0),
+      new Time(12, 0),
+      new Time(13, 0),
+    ]
+    const { root, onValueChange } = renderRangePicker(items, {
+      commitMode: "immediate",
+      minValue: new Time(9, 0),
+      maxValue: new Time(13, 0),
+      minuteStep: 60,
+    })
+
+    const start10 = root.container.querySelector<HTMLElement>(
+      '[data-adaptive-focus="time-start-slot-10:00:00"]',
+    )!
+    const end12 = root.container.querySelector<HTMLElement>(
+      '[data-adaptive-focus="time-end-slot-12:00:00"]',
+    )!
+
+    act(() => {
+      start10.click()
+      end12.click()
+    })
+
+    expect(start10.getAttribute("aria-selected")).toBe("true")
+    expect(end12.getAttribute("aria-selected")).toBe("true")
+    expect(onValueChange).toHaveBeenCalledExactlyOnceWith({
+      start: new Time(10, 0),
+      end: new Time(12, 0),
+    })
+
+    // Controlled immediate picker with an existing valid range must also compose same-batch updates.
+    const onControlledChange = vi.fn<(next: TimeRange | null) => void>()
+    let setControlledRange!: (next: TimeRange | null) => void
+    function ControlledHarness() {
+      const [value, setValue] = useState<TimeRange | null>({
+        start: new Time(9, 0),
+        end: new Time(11, 0),
+      })
+      setControlledRange = setValue
+      return (
+        <TimeRangePicker
+          locale="en-GB"
+          hourCycle={24}
+          commitMode="immediate"
+          value={value}
+          onValueChange={(next) => {
+            onControlledChange(next)
+            setValue(next)
+          }}
+        >
+          <TimeRangePickerPanel>
+            <TimeRangePickerSlots bound="start" items={items} />
+            <TimeRangePickerSlots bound="end" items={items} />
+          </TimeRangePickerPanel>
+        </TimeRangePicker>
+      )
+    }
+
+    const controlledRoot = createTestRoot()
+    controlledRoot.render(<ControlledHarness />)
+    const cStart10 = controlledRoot.container.querySelector<HTMLElement>(
+      '[data-adaptive-focus="time-start-slot-10:00:00"]',
+    )!
+    const cEnd12 = controlledRoot.container.querySelector<HTMLElement>(
+      '[data-adaptive-focus="time-end-slot-12:00:00"]',
+    )!
+
+    act(() => {
+      cStart10.click()
+      cEnd12.click()
+    })
+
+    expect(cStart10.getAttribute("aria-selected")).toBe("true")
+    expect(cEnd12.getAttribute("aria-selected")).toBe("true")
+    expect(onControlledChange).toHaveBeenLastCalledWith({
+      start: new Time(10, 0),
+      end: new Time(12, 0),
+    })
+
+    // Same-batch valid edit #1 (start=11:00 -> commits 11:00..12:00) followed by
+    // invalid edit #2 (end=11:00 -> 11:00..11:00, both enabled while start=10:00):
+    // parent's controlled echo of edit #1 must NOT wipe edit #2's invalid draft.
+    const cStart11 = controlledRoot.container.querySelector<HTMLElement>(
+      '[data-adaptive-focus="time-start-slot-11:00:00"]',
+    )!
+    const cEnd11 = controlledRoot.container.querySelector<HTMLElement>(
+      '[data-adaptive-focus="time-end-slot-11:00:00"]',
+    )!
+
+    act(() => {
+      cStart11.click()
+      cEnd11.click()
+    })
+
+    expect(onControlledChange).toHaveBeenLastCalledWith({
+      start: new Time(11, 0),
+      end: new Time(12, 0),
+    })
+    expect(cStart11.getAttribute("aria-selected")).toBe("true")
+    expect(cEnd11.getAttribute("aria-selected")).toBe("true")
+    expect(cEnd12.getAttribute("aria-selected")).toBe("false")
+
+    // A later external controlled update still clears the invalid draft cleanly.
+    act(() => {
+      setControlledRange({ start: new Time(9, 0), end: new Time(10, 0) })
+    })
+    expect(cStart11.getAttribute("aria-selected")).toBe("false")
+    expect(cEnd11.getAttribute("aria-selected")).toBe("false")
+    expect(
+      controlledRoot.container
+        .querySelector('[data-adaptive-focus="time-start-slot-09:00:00"]')
+        ?.getAttribute("aria-selected"),
+    ).toBe("true")
+    expect(
+      controlledRoot.container
+        .querySelector('[data-adaptive-focus="time-end-slot-10:00:00"]')
+        ?.getAttribute("aria-selected"),
+    ).toBe("true")
   })
 })

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { compileBarTable, resolveBarVisualAxes } from "@/lib/bar-axis-engine"
+import { computeScrollProgress } from "@/lib/scroll-state-runtime"
 import {
   createInitialScrollSnapshot,
   createScrollStateController,
@@ -521,5 +522,36 @@ describe("scroll-state hardening (F24, F25, F26, F27, F7)", () => {
       expect(instance.disconnected).toBe(true)
       expect(instance.observed.size).toBe(0)
     }
+  })
+
+  it("keeps computeScrollProgress at 0 before range.start on short pages and inverted ranges while preserving zero-width step ranges (M-11)", () => {
+    // Short page: maxScroll (200) < range.start (500) -> progress stays 0 across [0..200]
+    expect(computeScrollProgress(0, 200, { start: 500 })).toBe(0)
+    expect(computeScrollProgress(199, 200, { start: 500 })).toBe(0)
+    expect(computeScrollProgress(200, 200, { start: 500 })).toBe(0)
+
+    // Explicit inverted range (start > end): stays 0 while y < start, reaches 1 at y >= start
+    expect(computeScrollProgress(200, 1000, { start: 500, end: 200 })).toBe(0)
+    expect(computeScrollProgress(350, 1000, { start: 500, end: 200 })).toBe(0)
+    expect(computeScrollProgress(499, 1000, { start: 500, end: 200 })).toBe(0)
+    expect(computeScrollProgress(500, 1000, { start: 500, end: 200 })).toBe(1)
+
+    // Zero-width step range at positive offset: 0 before start, 1 at/after start
+    expect(computeScrollProgress(499, 1000, { start: 500, end: 500 })).toBe(0)
+    expect(computeScrollProgress(500, 1000, { start: 500, end: 500 })).toBe(1)
+
+    // Unscrollable page / zero-width at 0 / non-finite y / negative maxScroll
+    expect(computeScrollProgress(0, 0)).toBe(0)
+    expect(computeScrollProgress(0, 0, { start: 0, end: 0 })).toBe(0)
+    expect(computeScrollProgress(10, -50)).toBe(0)
+    expect(
+      computeScrollProgress(Number.POSITIVE_INFINITY, 1000, {
+        start: 500,
+        end: 500,
+      }),
+    ).toBe(0)
+    expect(
+      computeScrollProgress(Number.NaN, 1000, { start: 500, end: 500 }),
+    ).toBe(0)
   })
 })

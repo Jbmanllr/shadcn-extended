@@ -128,15 +128,30 @@ function hasFlowRemovalClass(className: string): boolean {
   return false
 }
 
+function normalizeStyleKeyword(value: unknown): string | undefined {
+  return typeof value === "string" ? value.trim().toLowerCase() : undefined
+}
+
+function isDisplayNoneStyle(style: unknown): boolean {
+  return (
+    typeof style === "object" &&
+    style !== null &&
+    normalizeStyleKeyword((style as { readonly display?: unknown }).display) ===
+      "none"
+  )
+}
+
 function isFlowRemovalStyleValue(
   value: unknown,
   first: string,
   second: string,
 ): boolean {
-  if (typeof value !== "string") return false
-  const normalized = value.trim().toLowerCase()
+  const normalized = normalizeStyleKeyword(value)
   return (
-    normalized === first || normalized === second || normalized.includes("var(")
+    normalized !== undefined &&
+    (normalized === first ||
+      normalized === second ||
+      normalized.includes("var("))
   )
 }
 
@@ -321,11 +336,7 @@ export function collectGridDeclarations(
         colSpan,
         rowSpan,
         isDirectCell: true,
-        hidden:
-          Boolean(hidden) ||
-          (typeof style === "object" &&
-            style !== null &&
-            style.display === "none"),
+        hidden: Boolean(hidden) || isDisplayNoneStyle(style),
       }
       cells.push(cell)
       const resolvedSolid = resolveGridCellSolid(props.solid)

@@ -4,6 +4,7 @@ import { useCallback, useMemo, useRef, useState } from "react"
 
 import {
   createCancelableChangeDetails,
+  scheduleDoubleAnimationFrame,
   type ChangeEventControls,
   useIsomorphicLayoutEffect,
 } from "@/lib/react-utils"
@@ -308,31 +309,62 @@ export function useAdaptiveSelection<
   const [prevControlledValue, setPrevControlledValue] = useState<
     T | null | undefined
   >(isControlled ? rawControlled : undefined)
+  const [prevMultiPolicy, setPrevMultiPolicy] = useState(multiPolicy)
+
+  let nextAccordionValues = accordionValuesState
   if (isControlled && !Object.is(prevControlledValue, rawControlled)) {
     setPrevControlledValue(rawControlled)
     if (pendingControlledAccordion !== null) {
       setPendingControlledAccordion(null)
     }
-    const nextAccordion =
+    const reconciled =
       multiPolicy === "preserve-on-return" &&
       pendingControlledAccordion !== null &&
       Object.is(pendingControlledAccordion.expectedValue, rawControlled)
         ? areArraysEqual(
-            accordionValuesState,
+            nextAccordionValues,
             pendingControlledAccordion.accordionValues,
           )
           ? null
           : pendingControlledAccordion.accordionValues
         : reconcileAccordionValues(
-            accordionValuesState,
+            nextAccordionValues,
             rawControlled,
             multiPolicy,
             emptyPolicy === "allow-null",
           )
-    if (nextAccordion !== null) {
-      setAccordionValuesState(nextAccordion)
+    if (reconciled !== null) {
+      nextAccordionValues = reconciled
     }
   }
+
+  if (prevMultiPolicy !== multiPolicy) {
+    setPrevMultiPolicy(multiPolicy)
+    if (multiPolicy === "single") {
+      if (pendingControlledAccordion !== null) {
+        setPendingControlledAccordion(null)
+      }
+      if (nextAccordionValues.length > 1) {
+        nextAccordionValues = resolvedSingle !== null ? [resolvedSingle] : []
+      }
+    }
+  }
+
+  if (nextAccordionValues !== accordionValuesState) {
+    setAccordionValuesState(nextAccordionValues)
+  }
+
+  useIsomorphicLayoutEffect(() => {
+    if (pendingControlledAccordion === null) {
+      return
+    }
+    const scheduled = pendingControlledAccordion
+    return scheduleDoubleAnimationFrame(() => {
+      setPendingControlledAccordion((current) =>
+        current === scheduled ? null : current,
+      )
+    })
+  }, [pendingControlledAccordion])
 
   const snapshot = {
     emptyPolicy,

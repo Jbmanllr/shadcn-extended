@@ -4,6 +4,7 @@ import {
   createContext,
   use,
   useCallback,
+  useEffect,
   useId,
   useMemo,
   useRef,
@@ -90,6 +91,7 @@ interface MenuSession {
   readonly nativeRoot: { readonly current: HTMLDivElement | null }
   readonly overlay: MenuOverlay
   readonly drilldown: UseDrilldownResult<string>
+  readonly claimDefaultOpen: (sessionId: number, parentId: string) => boolean
 }
 
 const MenuSessionContext = /*#__PURE__*/ createContext<MenuSession | null>(null)
@@ -142,9 +144,28 @@ export function useMenuListSession<TOverlay extends MenuOverlay>(
   )
 
   const nativeRoot = useRef<HTMLDivElement>(null)
+  const defaultOpenClaimsRef = useRef<{
+    readonly sessionId: number
+    readonly parents: Set<string>
+  } | null>(null)
+  const claimDefaultOpen = useCallback(
+    (activeSessionId: number, parentId: string): boolean => {
+      let state = defaultOpenClaimsRef.current
+      if (state === null || state.sessionId !== activeSessionId) {
+        state = { sessionId: activeSessionId, parents: new Set() }
+        defaultOpenClaimsRef.current = state
+      }
+      if (state.parents.has(parentId)) {
+        return false
+      }
+      state.parents.add(parentId)
+      return true
+    },
+    [],
+  )
   const sessionValue = useMemo<MenuSession>(
-    () => ({ overlay, drilldown, nativeRoot }),
-    [drilldown, overlay],
+    () => ({ overlay, drilldown, nativeRoot, claimDefaultOpen }),
+    [claimDefaultOpen, drilldown, overlay],
   )
   const tree = (
     <MenuSessionContext value={sessionValue}>{items}</MenuSessionContext>
@@ -182,6 +203,7 @@ export interface MenuListContextValue {
 
 interface MenuListState extends MenuListContextValue {
   readonly activeMenu: { current: HTMLDivElement | null }
+  readonly claimDefaultOpen: (parentId: string) => boolean
 }
 
 type StaticStyleProps<T> = Omit<T, "className" | "style"> & {
@@ -222,7 +244,7 @@ interface MenuRadioGroupContextValue {
   readonly selectValue: (
     nextValue: unknown,
     event: MouseEvent<HTMLElement>,
-  ) => void
+  ) => boolean
 }
 
 type GroupLabelSetter = (
@@ -405,6 +427,7 @@ function MenuLevelContainer({
   className,
   children,
   onKeyDown,
+  onFocus,
   "aria-label": label,
   "aria-labelledby": labelledBy,
   ref,
@@ -458,6 +481,7 @@ function MenuLevelContainer({
     items[nextIndex]?.focus()
   }
 
+  const isDrilldownLevel = viewId !== undefined
   const content = (
     <>
       {isActive && header !== undefined ? (
@@ -470,18 +494,29 @@ function MenuLevelContainer({
         </DrilldownHeader>
       ) : null}
       <div
+        {...(isDrilldownLevel && isActive ? props : undefined)}
         ref={isActive ? mergedRef : undefined}
         role={isActive ? "menu" : undefined}
         aria-label={isActive ? (label ?? sub?.titleText) : undefined}
         aria-labelledby={isActive ? labelledBy : undefined}
         tabIndex={isActive ? -1 : undefined}
         onFocus={
-          isActive ? (event) => syncMenuTabStop(event.currentTarget) : undefined
+          isActive
+            ? (event) => {
+                onFocus?.(event)
+                syncMenuTabStop(event.currentTarget)
+              }
+            : undefined
         }
         data-slot={isActive ? "menu-list" : undefined}
         onKeyDown={isActive ? handleKeyDown : undefined}
         className={
-          isActive ? "flex min-h-0 flex-col gap-0.5 outline-none" : "contents"
+          isActive
+            ? cn(
+                "flex min-h-0 flex-col gap-0.5 outline-none",
+                isDrilldownLevel ? className : undefined,
+              )
+            : "contents"
         }
       >
         {children}
@@ -489,15 +524,9 @@ function MenuLevelContainer({
     </>
   )
 
-  if (viewId !== undefined) {
+  if (isDrilldownLevel) {
     return (
-      <DrilldownView
-        id={viewId}
-        nested
-        showHeader={false}
-        className={cn("gap-1", className)}
-        {...props}
-      >
+      <DrilldownView id={viewId} nested showHeader={false} className="gap-1">
         {content}
       </DrilldownView>
     )
@@ -587,6 +616,7 @@ export interface MenuListProps extends Omit<ComponentProps<"div">, "children"> {
 interface MenuDrilldownBodyProps {
   readonly onClose: (() => void) | undefined
   readonly activeMenu: { current: HTMLDivElement | null }
+  readonly claimDefaultOpen: (parentId: string) => boolean
   readonly label: string | undefined
   readonly labelledBy: string | undefined
   readonly children: ReactNode
@@ -595,6 +625,7 @@ interface MenuDrilldownBodyProps {
 function MenuDrilldownBody({
   onClose,
   activeMenu,
+  claimDefaultOpen,
   label,
   labelledBy,
   children,
@@ -608,8 +639,9 @@ function MenuDrilldownBody({
       drilldown,
       rootViewId,
       activeMenu,
+      claimDefaultOpen,
     }),
-    [activeMenu, drilldown, onClose, rootViewId],
+    [activeMenu, claimDefaultOpen, drilldown, onClose, rootViewId],
   )
   const rootViewContext = useMemo<MenuViewContextValue>(
     () => ({ viewId: rootViewId, parentLabel: "Back" }),
@@ -658,6 +690,19 @@ export function MenuList({
     retained && "children" in retained ? retained.children : initialChildren
   const rootId = useId()
   const activeMenu = useRef<HTMLDivElement>(null)
+  const defaultOpenParentsRef = useRef<Set<string> | null>(null)
+  const claimDefaultOpen = useCallback((parentId: string): boolean => {
+    let parents = defaultOpenParentsRef.current
+    if (parents === null) {
+      parents = new Set()
+      defaultOpenParentsRef.current = parents
+    }
+    if (parents.has(parentId)) {
+      return false
+    }
+    parents.add(parentId)
+    return true
+  }, [])
 
   const resolveFocus = useCallback(
     () =>
@@ -665,19 +710,21 @@ export function MenuList({
     [],
   )
 
+  const nestedRootId = drilldownProp?.stack[0] ?? rootId
   const nestedDrawerContext = useMemo<MenuListState>(
     () => ({
       subMode: "nested-drawer",
       onClose,
       drilldown: null,
-      rootViewId: rootId,
+      rootViewId: nestedRootId,
       activeMenu,
+      claimDefaultOpen,
     }),
-    [onClose, rootId],
+    [claimDefaultOpen, nestedRootId, onClose],
   )
   const nestedRootViewContext = useMemo<MenuViewContextValue>(
-    () => ({ viewId: rootId, parentLabel: "Back" }),
-    [rootId],
+    () => ({ viewId: nestedRootId, parentLabel: "Back" }),
+    [nestedRootId],
   )
 
   if (subMode === "drilldown") {
@@ -685,6 +732,7 @@ export function MenuList({
       <MenuDrilldownBody
         onClose={onClose}
         activeMenu={activeMenu}
+        claimDefaultOpen={claimDefaultOpen}
         label={label}
         labelledBy={labelledBy}
       >
@@ -960,7 +1008,10 @@ export function MenuCheckboxItem({
         const nextChecked = !isChecked
         const details = createMenuChangeDetails(event)
         onCheckedChange?.(nextChecked, details)
-        if (!details.isCanceled && checkedProp === undefined) {
+        if (details.isCanceled) {
+          return
+        }
+        if (checkedProp === undefined) {
           setUncontrolledChecked(nextChecked)
         }
         if (closeOnClick === true) {
@@ -1002,13 +1053,17 @@ export function MenuRadioGroup({ className, ...props }: MenuRadioGroupProps) {
   })
 
   const selectValue = useCallback(
-    (nextValue: unknown, event: MouseEvent<HTMLElement>) => {
+    (nextValue: unknown, event: MouseEvent<HTMLElement>): boolean => {
       const latest = latestRef.current
       const details = createMenuChangeDetails(event)
       latest.onValueChange?.(nextValue, details)
-      if (!details.isCanceled && latest.valueProp === undefined) {
+      if (details.isCanceled) {
+        return false
+      }
+      if (latest.valueProp === undefined) {
         setUncontrolledValue(nextValue)
       }
+      return true
     },
     [],
   )
@@ -1101,8 +1156,10 @@ export function MenuRadioItem({ className, ...props }: MenuRadioItemProps) {
         if (event.defaultPrevented) {
           return
         }
-        radioGroup?.selectValue(value, event)
-        if (closeOnClick === true) {
+        const accepted = radioGroup
+          ? radioGroup.selectValue(value, event)
+          : true
+        if (accepted && closeOnClick === true) {
           menuList.onClose?.()
         }
       }}
@@ -1288,6 +1345,41 @@ export function MenuSub({
     })
   }, [isActiveDrilldownSub, registerBackGuard])
   const sessionOpen = session ? session.overlay.open : true
+  const sessionId = session?.overlay.session.id ?? null
+  const defaultOpenAppliedRef = useRef<number | "standalone" | null>(null)
+  useEffect(() => {
+    if (!drilldown || openProp !== undefined || !sessionOpen) return
+    const claimKey = sessionId ?? "standalone"
+    if (defaultOpenAppliedRef.current === claimKey) return
+    defaultOpenAppliedRef.current = claimKey
+    if (
+      !defaultOpen ||
+      disabled ||
+      drilldown.currentView !== parentId ||
+      drilldown.stack.includes(subId)
+    ) {
+      return
+    }
+    const claimed =
+      parentId === undefined
+        ? true
+        : session !== null
+          ? session.claimDefaultOpen(session.overlay.session.id, parentId)
+          : (menuList?.claimDefaultOpen(parentId) ?? true)
+    if (!claimed) return
+    drilldown.push(subId)
+  }, [
+    defaultOpen,
+    disabled,
+    drilldown,
+    menuList,
+    openProp,
+    parentId,
+    session,
+    sessionId,
+    sessionOpen,
+    subId,
+  ])
   useIsomorphicLayoutEffect(() => {
     if (!drilldown || openProp === undefined || !sessionOpen) return
     const index = drilldown.stack.indexOf(subId)
@@ -1525,6 +1617,7 @@ export function MenuSubContent({
     [popupRef],
   )
   const mergedRef = useMergedRefs(props.ref, nativeRef)
+  const drawerRef = useMergedRefs(props.ref, content?.ref)
   const subViewContext = useMemo<MenuViewContextValue>(
     () => ({
       viewId: subCtx?.subId ?? "",
@@ -1554,11 +1647,30 @@ export function MenuSubContent({
     return null
   }
 
+  const {
+    align: _align,
+    alignOffset: _alignOffset,
+    side: _side,
+    sideOffset: _sideOffset,
+    finalFocus,
+    render: _render,
+    ref: callerRef,
+    "aria-label": ariaLabel,
+    "aria-labelledby": ariaLabelledBy,
+    ...rawSurfaceProps
+  } = props
+  const { "data-slot": _dataSlot, ...surfaceProps } =
+    rawSurfaceProps as typeof rawSurfaceProps & {
+      readonly "data-slot"?: string | undefined
+    }
+
   if (menuList.subMode === "nested-drawer") {
     return (
       <DrawerContent
-        className={className}
+        {...surfaceProps}
         {...content}
+        ref={drawerRef}
+        className={className}
         initialFocus={
           session && !active
             ? false
@@ -1573,7 +1685,7 @@ export function MenuSubContent({
               : undefined
         }
         finalFocus={
-          session?.overlay.session.phase === "withdrawing" ? false : undefined
+          session?.overlay.session.phase === "withdrawing" ? false : finalFocus
         }
       >
         <DrawerHeader className="flex-row items-center gap-2 border-b border-border/60 pb-2.5 text-start md:gap-2">
@@ -1599,8 +1711,8 @@ export function MenuSubContent({
           <MenuList
             subMode="nested-drawer"
             onClose={subCtx.closeAll}
-            aria-label={props["aria-label"]}
-            aria-labelledby={props["aria-labelledby"]}
+            aria-label={ariaLabel}
+            aria-labelledby={ariaLabelledBy}
           >
             {children}
           </MenuList>
@@ -1617,10 +1729,12 @@ export function MenuSubContent({
   return (
     <MenuViewContext value={subViewContext}>
       <MenuLevelContainer
+        {...surfaceProps}
+        ref={callerRef}
         viewId={subCtx.subId}
         isActive={drilldown?.currentView === subCtx.subId}
-        aria-label={props["aria-label"]}
-        aria-labelledby={props["aria-labelledby"]}
+        aria-label={ariaLabel}
+        aria-labelledby={ariaLabelledBy}
         header={{ title: subCtx.title, backLabel: subCtx.backLabel }}
         className={className}
       >

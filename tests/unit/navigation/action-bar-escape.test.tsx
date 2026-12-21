@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
   ActionBar,
+  ActionBarAction,
   ActionBarClear,
   ActionBarContent,
   ActionBarInput,
@@ -125,5 +126,103 @@ describe("ActionBar Escape dismissal with dom-utils", () => {
     expect(buttonEvent.defaultPrevented).toBe(true)
     expect(onOpenChange).toHaveBeenCalledTimes(1)
     expect(onOpenChange.mock.calls[0]?.[1]?.reason).toBe("escape-key")
+  })
+
+  it("ignores Escape when disabled on ActionBar or ActionBarContent and restores dismissal once re-enabled", () => {
+    const root = createTestRoot()
+    const onOpenChange = vi.fn()
+
+    root.render(
+      <ActionBar open disabled onOpenChange={onOpenChange}>
+        <ActionBarContent aria-label="Disabled selection actions">
+          <ActionBarAction>Archive</ActionBarAction>
+        </ActionBarContent>
+      </ActionBar>,
+    )
+
+    const barDisabledEvent = dispatchEscape(document)
+    expect(barDisabledEvent.defaultPrevented).toBe(false)
+    expect(onOpenChange).not.toHaveBeenCalled()
+
+    root.render(
+      <ActionBar open onOpenChange={onOpenChange}>
+        <ActionBarContent disabled aria-label="Disabled content actions">
+          <ActionBarAction>Archive</ActionBarAction>
+        </ActionBarContent>
+      </ActionBar>,
+    )
+
+    const contentDisabledEvent = dispatchEscape(document)
+    expect(contentDisabledEvent.defaultPrevented).toBe(false)
+    expect(onOpenChange).not.toHaveBeenCalled()
+
+    root.render(
+      <ActionBar open disabled={false} onOpenChange={onOpenChange}>
+        <ActionBarContent aria-label="Re-enabled actions">
+          <ActionBarAction>Archive</ActionBarAction>
+        </ActionBarContent>
+      </ActionBar>,
+    )
+
+    const enabledEvent = dispatchEscape(document)
+    expect(enabledEvent.defaultPrevented).toBe(true)
+    expect(onOpenChange).toHaveBeenCalledTimes(1)
+    expect(onOpenChange.mock.calls[0]?.[0]).toBe(false)
+    expect(onOpenChange.mock.calls[0]?.[1]?.reason).toBe("escape-key")
+  })
+
+  it("blurs focus out of the closing ActionBar when the previously focused fallback became disabled or hidden", () => {
+    const root = createTestRoot()
+
+    function renderHarness(open: boolean) {
+      root.render(
+        <div>
+          <button type="button" data-testid="row-trigger">
+            Row checkbox
+          </button>
+          <ActionBar open={open} onOpenChange={() => {}}>
+            <ActionBarContent aria-label="Selection actions">
+              <ActionBarAction data-testid="bar-action">
+                Archive
+              </ActionBarAction>
+            </ActionBarContent>
+          </ActionBar>
+        </div>,
+      )
+    }
+
+    renderHarness(false)
+    const trigger = root.container.querySelector<HTMLButtonElement>(
+      '[data-testid="row-trigger"]',
+    )!
+    trigger.focus()
+    expect(document.activeElement).toBe(trigger)
+
+    renderHarness(true)
+    const actionBtn = root.container.querySelector<HTMLButtonElement>(
+      '[data-testid="bar-action"]',
+    )!
+    const barContent = root.container.querySelector<HTMLElement>(
+      '[data-slot="action-bar-content"]',
+    )!
+    actionBtn.focus()
+    expect(document.activeElement).toBe(actionBtn)
+
+    // Fallback became disabled while bar was open
+    trigger.disabled = true
+    renderHarness(false)
+    expect(barContent.getAttribute("aria-hidden")).toBe("true")
+    expect(barContent.contains(document.activeElement)).toBe(false)
+
+    // Re-open with enabled trigger, then mark trigger hidden before closing
+    trigger.disabled = false
+    trigger.focus()
+    renderHarness(true)
+    actionBtn.focus()
+    expect(document.activeElement).toBe(actionBtn)
+    trigger.hidden = true
+    renderHarness(false)
+    expect(barContent.getAttribute("aria-hidden")).toBe("true")
+    expect(barContent.contains(document.activeElement)).toBe(false)
   })
 })

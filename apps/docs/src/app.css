@@ -1925,3 +1925,13 @@ html.dark
   line-height: 1rem;
   transition-property: color, background-color, border-color;
 }
+
+/* Prevent long inline code identifiers in MDX prose headings from overflowing narrow mobile viewports. */
+.prose :is(h1, h2, h3, h4, h5, h6) > a {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.prose :is(h1, h2, h3, h4, h5, h6) code {
+  overflow-wrap: anywhere;
+}

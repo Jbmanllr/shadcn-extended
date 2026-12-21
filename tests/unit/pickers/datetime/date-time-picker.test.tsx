@@ -1,17 +1,21 @@
 // @vitest-environment jsdom
 import { act } from "react"
-import { parseZonedDateTime, Time } from "@internationalized/date"
+import { parseDate, parseZonedDateTime, Time } from "@internationalized/date"
+import { hydrateRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
 import * as dateTimeBase from "@/components/ui/shadcn-extended/date-time-picker-base"
 import {
   DateTimePicker,
+  DateTimePickerCalendar,
   DateTimePickerDateField,
   DateTimePickerOccurrence,
   DateTimePickerPanel,
   DateTimePickerTimeField,
+  DateTimePickerTimeSlots,
   DateTimePickerTimeWheel,
+  DateTimePickerValue,
 } from "@/components/ui/shadcn-extended/date-time-picker"
 import { createTestRoot } from "../../../setup/react-client"
 
@@ -343,5 +347,199 @@ describe("repeated appointment times", () => {
       outOfBoundsRoot.container.querySelectorAll('[role="alert"]')
     expect(boundedAlerts).toHaveLength(1)
     expect(boundedAlerts[0]?.textContent).toBe("Choose an available date.")
+  })
+
+  it("composes date and time updates made in the same React batch without clobbering the first field", () => {
+    const onValueChange = vi.fn()
+    const root = createTestRoot()
+    root.render(
+      <DateTimePicker
+        locale="en-GB"
+        timeZone="Europe/Paris"
+        hourCycle={24}
+        minuteStep={60}
+        minTime={new Time(9, 0)}
+        maxTime={new Time(12, 0)}
+        commitMode="immediate"
+        onValueChange={onValueChange}
+      >
+        <DateTimePickerPanel>
+          <DateTimePickerCalendar
+            defaultFocusedValue={parseDate("2026-06-15")}
+          />
+          <DateTimePickerTimeSlots aria-label="Times" />
+        </DateTimePickerPanel>
+      </DateTimePicker>,
+    )
+
+    const dayCell = root.container.querySelector<HTMLElement>(
+      '[data-adaptive-focus="calendar-2026-06-15"]',
+    )!
+    const slot10 = Array.from(
+      root.container.querySelectorAll<HTMLElement>('[role="option"]'),
+    ).find((el) => el.textContent === "10:00")!
+
+    act(() => {
+      dayCell.click()
+      slot10.click()
+    })
+
+    expect(onValueChange).toHaveBeenCalledExactlyOnceWith(
+      parseZonedDateTime("2026-06-15T10:00+02:00[Europe/Paris]"),
+    )
+    expect(dayCell.getAttribute("data-selected")).toBe("true")
+    expect(slot10.getAttribute("aria-selected")).toBe("true")
+  })
+
+  it("hydrates DateTimePickerValue without React 19 mismatch errors when server V8 ICU and client Apple ICU differ in date-time separator", () => {
+    const firstOccurrence = parseZonedDateTime(
+      "2026-10-25T02:30+02:00[Europe/Paris]",
+    )
+    const nextValue = parseZonedDateTime("2026-10-25T04:00+01:00[Europe/Paris]")
+
+    const renderPicker = (
+      value: typeof firstOccurrence,
+      suppressHydrationWarning?: boolean,
+    ) => (
+      <DateTimePicker
+        locale="en-GB"
+        timeZone="Europe/Paris"
+        hourCycle={24}
+        value={value}
+      >
+        <DateTimePickerValue
+          suppressHydrationWarning={suppressHydrationWarning}
+        />
+      </DateTimePicker>
+    )
+
+    const clientHtml = renderToString(renderPicker(firstOccurrence))
+    // Simulate Node V8 ICU (", ") vs WebKit Apple ICU (" at ") divergence.
+    const divergedServerHtml = clientHtml.includes(", ")
+      ? clientHtml.replace(", ", " at ")
+      : clientHtml.replace(" at ", ", ")
+    expect(divergedServerHtml).not.toBe(clientHtml)
+
+    const hydrateWithHtml = (
+      html: string,
+      suppressHydrationWarning?: boolean,
+    ) => {
+      const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+      const previousActEnv = env.IS_REACT_ACT_ENVIRONMENT
+      env.IS_REACT_ACT_ENVIRONMENT = true
+      const recoverableErrors: string[] = []
+      const consoleErrors: string[] = []
+      const consoleSpy = vi
+        .spyOn(console, "error")
+        .mockImplementation((...args: unknown[]) => {
+          consoleErrors.push(args.map(String).join(" "))
+        })
+      const container = document.createElement("div")
+      container.innerHTML = html
+      document.body.appendChild(container)
+      let root: ReturnType<typeof hydrateRoot> | null = null
+      try {
+        act(() => {
+          root = hydrateRoot(
+            container,
+            renderPicker(firstOccurrence, suppressHydrationWarning),
+            {
+              onRecoverableError(error) {
+                recoverableErrors.push(
+                  error instanceof Error ? error.message : String(error),
+                )
+              },
+            },
+          )
+        })
+        if (suppressHydrationWarning === undefined && root) {
+          act(() => {
+            root!.render(renderPicker(nextValue))
+          })
+          expect(
+            container.querySelector('[data-slot="date-time-picker-value"]')
+              ?.textContent,
+          ).toContain("04:00")
+        }
+      } finally {
+        if (root) {
+          act(() => {
+            root!.unmount()
+          })
+        }
+        container.remove()
+        consoleSpy.mockRestore()
+        if (previousActEnv === undefined) delete env.IS_REACT_ACT_ENVIRONMENT
+        else env.IS_REACT_ACT_ENVIRONMENT = previousActEnv
+      }
+      return { recoverableErrors, consoleErrors }
+    }
+
+    // Default DateTimePickerValue hydrates cleanly across ICU separator differences.
+    expect(hydrateWithHtml(divergedServerHtml)).toEqual({
+      recoverableErrors: [],
+      consoleErrors: [],
+    })
+
+    // Explicit opt-out proves the test genuinely exercises React 19 hydration mismatch detection.
+    const strictResult = hydrateWithHtml(divergedServerHtml, false)
+    expect(strictResult.recoverableErrors.length).toBeGreaterThan(0)
+  })
+
+  it("memoizes today(timeZone) across unrelated re-renders while updating when timeZone changes", () => {
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date("2026-06-30T23:59:59Z"))
+      const pressMonthUp = (container: HTMLElement) => {
+        const month = container.querySelector<HTMLElement>(
+          '[role="spinbutton"][data-type="month"]',
+        )!
+        act(() => {
+          month.focus()
+          month.dispatchEvent(
+            new KeyboardEvent("keydown", {
+              key: "ArrowUp",
+              bubbles: true,
+              cancelable: true,
+            }),
+          )
+        })
+        return month.getAttribute("aria-valuenow")
+      }
+
+      // 1. Advancing past midnight UTC and re-rendering with the same timeZone keeps placeholderValue stable at June.
+      const stableRoot = createTestRoot()
+      const renderStable = (tick: number) =>
+        stableRoot.render(
+          <div data-tick={tick}>
+            <DateTimePicker locale="en-GB" timeZone="UTC" hourCycle={24}>
+              <DateTimePickerPanel>
+                <DateTimePickerDateField aria-label="Appointment date" />
+              </DateTimePickerPanel>
+            </DateTimePicker>
+          </div>,
+        )
+      renderStable(0)
+      vi.setSystemTime(new Date("2026-07-01T00:00:01Z"))
+      renderStable(1)
+      expect(pressMonthUp(stableRoot.container)).toBe("6")
+
+      // 2. Changing timeZone dynamically recomputes todayInZone (at 2026-06-30T18:00Z: Honolulu is Jun 30, Kiritimati is Jul 1).
+      vi.setSystemTime(new Date("2026-06-30T18:00:00Z"))
+      const zoneRoot = createTestRoot()
+      const renderZone = (timeZone: string) =>
+        zoneRoot.render(
+          <DateTimePicker locale="en-GB" timeZone={timeZone} hourCycle={24}>
+            <DateTimePickerPanel>
+              <DateTimePickerDateField aria-label="Zone date" />
+            </DateTimePickerPanel>
+          </DateTimePicker>,
+        )
+      renderZone("Pacific/Honolulu")
+      renderZone("Pacific/Kiritimati")
+      expect(pressMonthUp(zoneRoot.container)).toBe("7")
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

@@ -1141,7 +1141,10 @@ export function ResolutionCascadePlayground({
                       : "none"}
                   </span>
                 </div>
-                <pre className="overflow-x-auto rounded-lg border border-border bg-muted/50 p-3 font-mono text-xs text-foreground">
+                <pre
+                  tabIndex={0}
+                  className="overflow-x-auto rounded-lg border border-border bg-muted/50 p-3 font-mono text-xs text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none"
+                >
                   <code>{serializedProviderSnippet}</code>
                 </pre>
               </div>
@@ -1151,8 +1154,9 @@ export function ResolutionCascadePlayground({
                   Compiled Breakpoint Table
                 </div>
                 <pre
+                  tabIndex={0}
                   data-testid="cascade-compiled-table-json"
-                  className="overflow-x-auto rounded-lg border border-border bg-muted/50 p-3 font-mono text-xs text-foreground"
+                  className="overflow-x-auto rounded-lg border border-border bg-muted/50 p-3 font-mono text-xs text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none"
                 >
                   <code>{JSON.stringify(inspection.compiled, null, 2)}</code>
                 </pre>

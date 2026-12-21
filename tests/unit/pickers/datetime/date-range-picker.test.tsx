@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
+import { act } from "react"
 import { parseDate } from "@internationalized/date"
 import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import {
   DateRangePicker,
@@ -102,5 +103,56 @@ describe("DateRangePicker field validation ownership", () => {
     expect(discontiguousAlerts[0]?.textContent).toBe(
       "The range contains unavailable dates.",
     )
+  })
+
+  it("composes start and end DateRangePickerField edits updated in the same React batch", () => {
+    const onValueChange = vi.fn()
+    const root = createTestRoot()
+    root.render(
+      <DateRangePicker
+        locale="en-US"
+        commitMode="staged"
+        defaultValue={{
+          start: parseDate("2026-07-14"),
+          end: parseDate("2026-07-18"),
+        }}
+        onValueChange={onValueChange}
+      >
+        <DateRangePickerPanel>
+          <DateRangePickerField bound="start" />
+          <DateRangePickerField bound="end" />
+        </DateRangePickerPanel>
+      </DateRangePicker>,
+    )
+
+    const fields = root.container.querySelectorAll<HTMLElement>(
+      '[data-slot="date-field"]',
+    )
+    const startDay = fields[0]!.querySelector<HTMLElement>(
+      '[role="spinbutton"][data-type="day"]',
+    )!
+    const endDay = fields[1]!.querySelector<HTMLElement>(
+      '[role="spinbutton"][data-type="day"]',
+    )!
+
+    act(() => {
+      startDay.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "ArrowUp",
+          bubbles: true,
+          cancelable: true,
+        }),
+      )
+      endDay.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "ArrowUp",
+          bubbles: true,
+          cancelable: true,
+        }),
+      )
+    })
+
+    expect(startDay.getAttribute("aria-valuenow")).toBe("15")
+    expect(endDay.getAttribute("aria-valuenow")).toBe("19")
   })
 })

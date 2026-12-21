@@ -181,7 +181,10 @@ export function useDrilldown<TView extends string = string>(
     direction: "idle",
     lastPoppedView: null,
   }))
-  const [pendingControlledReset, setPendingControlledReset] = useState(false)
+  const [pendingControlledReset, setPendingControlledReset] = useState<{
+    readonly targetStack: readonly TView[]
+    readonly sameCommit: boolean
+  } | null>(null)
 
   let direction: DrilldownDirection = uncontrolledDirection
   let lastPoppedView: TView | null = uncontrolledLastPoppedView
@@ -194,7 +197,9 @@ export function useDrilldown<TView extends string = string>(
         nextDir = "forward"
       } else if (activeStack.length < prevStack.length) {
         const isResetToRoot =
-          pendingControlledReset &&
+          pendingControlledReset !== null &&
+          (pendingControlledReset.sameCommit ||
+            stackProp === pendingControlledReset.targetStack) &&
           activeStack.length === 1 &&
           activeStack[0] === prevStack[0]
         if (isResetToRoot) {
@@ -206,8 +211,8 @@ export function useDrilldown<TView extends string = string>(
       } else {
         nextDir = "forward"
       }
-      if (pendingControlledReset) {
-        setPendingControlledReset(false)
+      if (pendingControlledReset !== null) {
+        setPendingControlledReset(null)
       }
       setControlledTracking({
         prevStack: activeStack,
@@ -223,8 +228,12 @@ export function useDrilldown<TView extends string = string>(
   }
 
   useIsomorphicLayoutEffect(() => {
-    if (pendingControlledReset) {
-      setPendingControlledReset(false)
+    if (pendingControlledReset?.sameCommit) {
+      setPendingControlledReset((prev) =>
+        prev !== null && prev.sameCommit
+          ? { ...prev, sameCommit: false }
+          : prev,
+      )
     }
   }, [pendingControlledReset])
 
@@ -241,8 +250,24 @@ export function useDrilldown<TView extends string = string>(
     onStackChange,
   }
   const latestRef = useRef(snapshot)
+  const pendingUncontrolledStackRef = useRef<readonly TView[] | null>(null)
 
   useIsomorphicLayoutEffect(() => {
+    const pending = pendingUncontrolledStackRef.current
+    if (!snapshot.isControlled && pending !== null) {
+      if (pending === snapshot.stack) {
+        pendingUncontrolledStackRef.current = null
+        latestRef.current = snapshot
+      } else {
+        latestRef.current = {
+          ...snapshot,
+          stack: pending,
+          depth: pending.length - 1,
+        }
+      }
+      return
+    }
+    pendingUncontrolledStackRef.current = null
     latestRef.current = snapshot
   })
 
@@ -254,13 +279,18 @@ export function useDrilldown<TView extends string = string>(
     ) => {
       const latest = latestRef.current
       if (!latest.isControlled) {
+        pendingUncontrolledStackRef.current = nextStack
         latest.stack = nextStack
         latest.depth = nextStack.length - 1
         setUncontrolledStack(nextStack)
         setUncontrolledDirection(nextDirection)
         setUncontrolledLastPoppedView(nextLastPoppedView)
       } else {
-        setPendingControlledReset(nextDirection === "idle")
+        setPendingControlledReset(
+          nextDirection === "idle"
+            ? { targetStack: nextStack, sameCommit: true }
+            : null,
+        )
       }
       latest.onStackChange?.(nextStack)
     },
@@ -364,8 +394,9 @@ export function useDrilldown<TView extends string = string>(
       return
     }
     const rootEntry = latest.stack[0]
-    const targetRoot =
-      rootEntry === undefined || rootEntry === latest.rootView
+    const targetRoot = latest.isControlled
+      ? Object.freeze([rootEntry ?? latest.rootView])
+      : rootEntry === undefined || rootEntry === latest.rootView
         ? latest.fallbackRootStack
         : Object.freeze([rootEntry])
     commitStack(targetRoot, "idle", null)

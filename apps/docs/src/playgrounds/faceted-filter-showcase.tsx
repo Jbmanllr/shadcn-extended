@@ -666,6 +666,30 @@ function AsyncRemoteSearchShowcase() {
   )
 }
 
+function isSameStringSelection(
+  a: readonly string[],
+  b: readonly string[],
+): boolean {
+  if (a === b) {
+    return true
+  }
+  if (a.length !== b.length) {
+    return false
+  }
+  const counts = new Map<string, number>()
+  for (const value of a) {
+    counts.set(value, (counts.get(value) ?? 0) + 1)
+  }
+  for (const value of b) {
+    const remaining = counts.get(value)
+    if (remaining === undefined || remaining === 0) {
+      return false
+    }
+    counts.set(value, remaining - 1)
+  }
+  return true
+}
+
 function VirtualizationShowcase() {
   const [dataset, setDataset] = useState<VirtualDatasetMode>("flat")
   const [standaloneSelected, setStandaloneSelected] = useState<string[]>([
@@ -677,6 +701,7 @@ function VirtualizationShowcase() {
   const staged = useStagedValue<string[]>({
     value: responsiveSelected,
     onValueChange: setResponsiveSelected,
+    isEqual: isSameStringSelection,
   })
   const overlay = staged.bindOverlay(
     useAdaptiveOverlay({
@@ -902,6 +927,7 @@ function StagedBoundsAdaptiveFilter({
   const staged = useStagedValue<string[]>({
     value: regions,
     onValueChange: onRegionsChange,
+    isEqual: isSameStringSelection,
   })
   const overlay = staged.bindOverlay(
     useAdaptiveOverlay({
