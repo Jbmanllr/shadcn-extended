@@ -1,6 +1,6 @@
 ---
 title: Standalone Hooks
-description: Reference for all 13 standalone hook items covering responsive surfaces, overlays, staged drafts, drilldowns, breadcrumb collapse, facets, and scroll.
+description: Reference for all 13 standalone hook items covering responsive surfaces, overlays, Staged Drafts, drilldowns, Breadcrumb Collapse, facets, and scroll.
 ---
 
 `shadcn-extended` exports **13 standalone hook items** (`registry:hook`) that you can install individually via the `shadcn` CLI without pulling unrelated UI components, plus `<ResponsiveProvider>` (bundled with `use-responsive-surface`) and consumer-facing utility libraries.
@@ -58,7 +58,7 @@ export function CustomPanel() {
 }
 ```
 
-Viewport **Breakpoint** widths resolve per key in order: `inner ResponsiveProvider > outer ResponsiveProvider > :root --breakpoint-* (@theme static) > static responsive-config.ts defaults`. When customizing Tailwind CSS v4 `--breakpoint-*` widths host-wide without a provider, declare them inside `@theme static` so Tailwind publishes them to `:root` instead of tree-shaking unused custom properties. On `<ResponsiveProvider>`, passing a subset of existing keys (for example `breakpoints={{ md: "816px" }}`) merges those widths while preserving un-overridden sibling tiers, whereas introducing novel keys replaces the scale for that subtree. See [Resolution Cascade & Input Capability](/docs/learn/resolution-cascade#global-config--responsiveprovider).
+For per-key **Breakpoint** width precedence, `@theme static` sync, and partial vs. custom `<ResponsiveProvider>` scales, see [Synchronizing Tailwind v4 Breakpoints (`@theme static`)](/docs/learn/resolution-cascade#synchronizing-tailwind-v4-breakpoints-theme-static) and [Configuration Reference](/docs/reference/configuration#responsive-configuration-keys).
 
 ### `useResponsiveSurface`
 
@@ -287,13 +287,13 @@ Preserves open state, focus restoration, and clean exit/reopen transitions when 
 
 - **Clean Case 2 spreads:** spread `{...overlay.root}` onto the stock root, `{...overlay.trigger}` onto the stock trigger, and `{...overlay.content}` onto `DialogContent`, `DrawerContent`, `SheetContent`, `PopoverContent`, or `AlertDialogContent` (use `{...overlay.hoverCardContent}` on stock `HoverCardContent`, which omits `finalFocus` / `data-non-modal`).
 - **Focus and scroll.** Give corresponding controls the same `data-adaptive-focus`, `name` or `id`, unique inside the panel. Mark scroll regions with matching `data-adaptive-scroll` names. The incoming Surface restores supported text selections and scroll offsets, and brings the active control into view.
-- **Sensitive interactions.** The current content stays mounted during text composition, a pointer gesture, an embedded document or an expanded popup. Mark other sensitive descendants with `data-adaptive-defer` while they must remain mounted. The controller checks the latest destination once it is safe. Closing clears the pending change. The optional `adaptive-overlay-css` style bounds the waiting Surface to the viewport. For custom layouts, constrain the `[data-adaptive-deferred]` region and make its body scrollable.
-- **Pre-paint Surface Swaps:** coordinates a 1-frame pre-paint withdrawal (`finalFocus: false` → `data-adaptive-swapped`) so closing after a live **Surface Swap** returns focus cleanly to the trigger without double animations.
+- **Sensitive interactions.** The current content stays mounted during text composition, a pointer gesture, an embedded document or an expanded popup. Mark other sensitive descendants with `data-adaptive-defer` while they must remain mounted. The controller checks the latest destination once it is safe, and closing clears the pending change. Install [`adaptive-overlay-css`](/docs/reference/styles#adaptive-overlay-css) to bound waiting `[data-adaptive-deferred]` panels to the viewport, or constrain them in custom CSS.
+- **Pre-paint Surface Swaps:** coordinates a 1-frame pre-paint withdrawal (`finalFocus: false` → `data-adaptive-swapped`) so closing after a live **Surface Swap** returns focus to the trigger without double animations.
 - **Async close & pending close guard:** call `await save(); overlay.close()` to close after an async mutation, and guard premature closes while `isPending` via `onOpenChange: (nextOpen, details) => { if (!nextOpen && isPending) details.cancel() }`.
 - **Base UI `AlertDialogAction`:** Base UI's `AlertDialogAction` does **not** auto-close the dialog—call `overlay.close()` explicitly after handling the confirmation (or use `AlertDialogCancel` for cancel actions).
 - **Surface policy.** With a constant policy, declare the JSX tiers once on `<Adaptive>`. If modality, edge or a detached handle depends on the active Surface, use `useAdaptiveOverlay({ responsive: { base: "drawer-left", md: "dialog" }, modal: { drawer: true, dialog: false } })` and render the stock root from `overlay.surface`. Pass `overlay.drawerSwipeDirection` to the Drawer. If you also use `<Adaptive>`, keep its tiers aligned with that map. The hook cannot identify a Surface from arbitrary JSX. With surface-dependent options and no map it warns in development and uses the configured default (Drawer below `md`, Native Surface above by default).
 - **Forms & lifted state:** place `<form>` inside `*Content` so it stays inside the portal, and keep form or draft React state **above** `<Adaptive overlay={overlay}>` so live **Surface Swaps** never discard in-progress input.
-- **iOS Safari stacking:** keep `body { position: relative; }` (paired with `.root { isolation: isolate; }`) in your global CSS so Base UI portaled overlays stack reliably above page content on iOS Safari.
+- **iOS Safari stacking:** configure root isolation in global CSS per [Viewport and root isolation CSS](/docs/reference/configuration#viewport-and-root-isolation-css).
 - **Optional external handles:** supports [`createAdaptiveOverlayHandle`](#createadaptiveoverlayhandle) (`0 B` when unused).
 
 <InstallTabs name="use-adaptive-overlay" />
@@ -411,7 +411,7 @@ Converts an **Edge Direction** (`"bottom" | "top" | "left" | "right"`) into stoc
 
 Use a single CSS-responsive host when only the layout changes. Lift values above the changing Surfaces when a field can be controlled. A file input or a form that owns its local state may need to stay mounted. For that case, try this **experimental, client-only** recipe in a test app.
 
-Copy [experimental-session-portal.ts](https://github.com/Jbmanllr/shadcn-extended/blob/main/apps/docs/src/playgrounds/adaptive-builder/experimental-session-portal.ts) beside this example. The owner renders one React portal into the same container for the whole opening. Each Surface supplies one empty slot. The title, description and close button stay under their stock primitive because moving a DOM node cannot change its React context. Keep child popups in the Surface tree too.
+Copy [experimental-session-portal.ts](https://github.com/Jbmanllr/shadcn-extended/blob/main/apps/docs/src/playgrounds/adaptive-builder/experimental-session-portal.ts) beside this example. The owner renders one React portal into the same container for the whole opening. Each Surface supplies one empty slot. The title, description and close button stay under their host primitive because moving a DOM node cannot change its React context. Keep child popups in the Surface tree too.
 
 ```tsx
 "use client"
@@ -529,7 +529,7 @@ Before considering production use, complete the [device and keyboard checks](htt
 Keeps unmodified stock `Accordion` (`T[]`) and `Tabs` (`T`) in sync across **Breakpoints** when paired with `<Adaptive>`:
 
 - Pass a default value directly (`useAdaptiveSelection("infos")`) or an options object for controlled state, `emptyPolicy` (`"keep-last"` | `"allow-null"`), or `multiPolicy` (`"single"` | `"preserve-on-return"`).
-- Spread `section.accordion` and `section.tabs` directly onto stock primitives.
+- Spread `section.accordion` and `section.tabs` directly onto unmodified host `Accordion` and `Tabs`.
 
 <InstallTabs name="use-adaptive-selection" />
 
@@ -882,7 +882,7 @@ Compiles and caches a **Resolution Cascade** lookup table (`table`, `transitions
 
 ## `use-drilldown`
 
-Manages controlled or uncontrolled multi-level view stacks (`push`, `pop`, `popTo`, `requestBack`, `registerBackGuard`, `reset`, `depth`, `direction`, `lastPoppedView`) with structural `bindOverlay()` composition for unmodified stock `Dialog`, `Sheet`, and `Drawer` roots (or `useAdaptiveOverlay().root`). Intercepts `Escape` and Android Back (`close-watcher`) to call `requestBack()` when `depth > 0`, lets `depth === 0` close the overlay normally, and resets back to root after exit completes (`resetOnClose: true` by default). Register cancelable back-navigation vetoes with `registerBackGuard(guard)` when a controlled submenu or dirty form needs to accept user-initiated Back requests (`requestBack()`, `<DrilldownBack>`, `Escape`, and `close-watcher`); returning `false` or calling `details.cancel()` keeps the current level open, while programmatic `pop()` and `popTo()` remain unconditional. Read `lastPoppedView` to restore return focus to the matching trigger after back transitions. Pairs with [`<Drilldown>`](/docs/components/drilldown) or custom view renderers; `AlertDialog` and `AlertDrawer` are intentionally excluded.
+Manages controlled or uncontrolled multi-level view stacks (`push`, `pop`, `popTo`, `requestBack`, `registerBackGuard`, `reset`, `depth`, `direction`, `lastPoppedView`) with structural `bindOverlay()` composition for unmodified stock `Dialog`, `Sheet`, and `Drawer` roots (or `useAdaptiveOverlay().root`). Intercepts `Escape` and Android Back (`close-watcher`) to call `requestBack()` when `depth > 0`, lets `depth === 0` close the overlay normally, and resets back to root after exit completes (`resetOnClose: true` by default). Register cancelable back-navigation vetoes with `registerBackGuard(guard)` when a controlled submenu or dirty form must approve user-initiated Back requests (`requestBack()`, `<DrilldownBack>`, `Escape`, and `close-watcher`). Returning `false` or calling `details.cancel()` keeps the current level open, while programmatic `pop()` and `popTo()` remain unconditional. Read `lastPoppedView` to restore return focus to the matching trigger after back transitions. Pairs with [`<Drilldown>`](/docs/components/drilldown) or custom view renderers; `AlertDialog` and `AlertDrawer` are intentionally excluded.
 
 <InstallTabs name="use-drilldown" />
 
@@ -922,7 +922,7 @@ export const signature: <TView extends string = string>(
 ) => UseDrilldownResult<TView> = useDrilldown
 ```
 
-Creates a controlled or uncontrolled navigation stack controller starting at `defaultView` (default `"root"`). Empty controlled `stack: []` normalizes to `[rootView]`; `push(view)` is a no-op if `view` is already on the stack; `pop()` and `requestBack()` return `false` when already at root (or when a registered back guard returns `false` or calls `details.cancel()`); `popTo(index)` ignores non-finite indices or indices `>= depth`. Never throws or warns. See [`<Drilldown>`](/docs/components/drilldown), [`<MenuList>`](/docs/components/menu-list), and [`<NavList>`](/docs/components/nav-list).
+Creates a controlled or uncontrolled navigation stack controller starting at `defaultView` (default `"root"`). Empty controlled `stack: []` normalizes to `[rootView]`, and `push(view)` is a no-op if `view` is already on the stack. `pop()` and `requestBack()` return `false` at root or when a registered back guard vetoes navigation, and `popTo(index)` ignores non-finite indices or indices `>= depth`. Never throws or warns. See [`<Drilldown>`](/docs/components/drilldown), [`<MenuList>`](/docs/components/menu-list), and [`<NavList>`](/docs/components/nav-list).
 
 <auto-type-table
   path="registry/core/hooks/use-drilldown.ts"
@@ -1285,7 +1285,7 @@ Flattens flat or grouped facet options into a TanStack Virtual window returning 
 
 ## `use-scroll-state`
 
-Exports `useScrollState` to observe discrete scroll thresholds, directional retraction, named **Scroll Landmarks** (via pooled `IntersectionObserver` instances with zero scroll listeners when only landmarks are active), and opt-in continuous progress (`cssVars` / `onProgress`) via a shared ref-counted store that re-renders React strictly on discrete state transitions. Also exports `resolveScrollContainer`, `isWindowScrollContainer`, `readScrollMetrics`, and `subscribeScrollProgress` for imperative scroll integrations.
+Exports `useScrollState` to observe discrete scroll thresholds, directional retraction, and named **Scroll Landmarks** (via pooled `IntersectionObserver` instances with zero scroll listeners when only landmarks are active). Opt-in continuous progress (`cssVars` / `onProgress`) runs on a shared ref-counted store that re-renders React strictly on discrete state transitions. Also exports `resolveScrollContainer`, `isWindowScrollContainer`, `readScrollMetrics`, and `subscribeScrollProgress` for imperative scroll integrations.
 
 <InstallTabs name="use-scroll-state" />
 

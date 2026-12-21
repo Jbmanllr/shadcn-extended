@@ -142,6 +142,7 @@
       "custom-filter--determinate--indeterminate-loading",
       "data-attributes",
       "examples",
+      "filtering--behavior",
       "filtering-accessibility--keyboard-behavior",
       "installation",
       "keyboard-interactions",
@@ -548,6 +549,7 @@
     ],
     "/docs/components/navbar": [
       "4-edge--6-preset-matrix--effective-edge-narrowing",
+      "4-edge--responsive-behavior",
       "accessibility-motion--rtl",
       "api-reference",
       "avoid-when",
@@ -633,6 +635,7 @@
       "related",
       "scoped-containers--custom-scroll-ranges",
       "scoped-scroll-container-custom-range--chapter-formatter",
+      "scroll--layout-behavior",
       "scrollprogress",
       "scrollprogress-provider",
       "scrollprogressbar",

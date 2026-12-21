@@ -6,7 +6,8 @@
   "/docs/components/command-panel": {
     "commandpanelcollection--commandpanelitem": "commandpanelcollection",
     "commandpanelinput--commandpanellist": "commandpanelinput",
-    "composable-parts--hooks": "commandpanelgroup"
+    "composable-parts--hooks": "commandpanelgroup",
+    "surface--behavior": "filtering--behavior"
   },
   "/docs/components/drilldown": {
     "header-slots--context-hook": "drilldownheader",
@@ -31,14 +32,16 @@
   "/docs/components/navbar": {
     "composable-parts-context-hooks--imperative-handle": "api-reference",
     "navbar-all-four-edge-directions": "navbar",
-    "navbartrigger--navbarclose": "navbartrigger"
+    "navbartrigger--navbarclose": "navbartrigger",
+    "surface--responsive-behavior": "4-edge--responsive-behavior"
   },
   "/docs/components/navigation-menu-overflow-list": {
     "usenavigationmenuoverflowoptions": "usenavigationmenuoverflow"
   },
   "/docs/components/scroll-progress": {
     "composable-parts--key-exports": "api-reference",
-    "scrollprogress-provider": "scrollprogress"
+    "scrollprogress-provider": "scrollprogress",
+    "surface--responsive-behavior": "scroll--layout-behavior"
   },
   "/docs/learn/choosing-a-surface": {
     "keep-an-open-session": "surface"

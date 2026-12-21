@@ -47,7 +47,7 @@ export function SettingsDrilldown() {
 
 Action menus often duplicate their items twice: once inside `DropdownMenu` or `ContextMenu` on desktop, and again as hand-built buttons inside a mobile **Drawer**.
 
-A **Menu List** is a polymorphic menu presentation of items, toggles, groups, and nested submenus that renders natively inside desktop menus (`DropdownMenu`, `ContextMenu`, `Menubar`) or as touch-friendly full-width rows with **Drilldown** (`subMode="drilldown"`) or nested **Drawer** (`subMode="nested-drawer"`) submenus inside adapted overlays.
+A **Menu List** is a polymorphic menu presentation of items, toggles, groups, and nested submenus. It renders natively inside desktop menus (`DropdownMenu`, `ContextMenu`, `Menubar`), or as touch-friendly full-width rows with **Drilldown** (`subMode="drilldown"`) or nested **Drawer** (`subMode="nested-drawer"`) submenus inside adapted overlays.
 
 Reserve [`MenuList`](/docs/components/menu-list) for commands and actions—not site links. Pair [`MenuList`](/docs/components/menu-list) with [`useMenuListSession`](/docs/components/menu-list#usemenulistsession) when the menu must keep its open submenu path across a live [**Surface Swap**](/docs/learn/overlay-sessions#surface-swap).
 
@@ -147,7 +147,7 @@ export function DocumentMenu({
 
 ## Nav List
 
-Site navigation carries anchor destinations, `aria-current="page"`, and nested sections rather than command callbacks.
+Reusing a command menu for site navigation drops native `<a href>` semantics, middle-click behavior, and `aria-current="page"`. Site navigation carries anchor destinations and nested sections rather than command callbacks.
 
 A **Nav List** is a polymorphic navigation structure of sections and links—authored with [`NavLink`](/docs/components/nav-entries#navlink) and [`NavSection`](/docs/components/nav-entries#navsection) from [Nav Entries](/docs/components/nav-entries)—that renders natively inside desktop `NavigationMenu` or as stacked accordion, **Drilldown**, or nested [**Drawer**](/docs/learn/choosing-a-surface#drawer) layouts inside overlays and sidebars.
 
@@ -189,7 +189,7 @@ export function HeaderLinks() {
 
 ## Breadcrumb Collapse
 
-Sometimes you want a deterministic item limit at every [**Breakpoint**](/docs/learn/resolution-cascade#breakpoint) without measuring DOM widths—for example showing at most 3 items on phones and 5 on `md`+.
+Measuring DOM widths is unnecessary when a layout only needs a fixed item cap at each [**Breakpoint**](/docs/learn/resolution-cascade#breakpoint)—such as 3 items on phones and 5 on `md`+.
 
 **Breadcrumb Collapse** is the count-based rule that folds intermediate items in a breadcrumb trail using either a fixed rule or one rule per [**Breakpoint**](/docs/learn/resolution-cascade#breakpoint). Use [`useBreadcrumbCollapse`](/docs/reference/hooks#usebreadcrumbcollapse) (along with [`sliceBreadcrumbItems`](/docs/reference/hooks#slicebreadcrumbitems) and [`compileBreadcrumbCollapseTable`](/docs/reference/hooks#compilebreadcrumbcollapsetable)) when you want full control over your own breadcrumb markup.
 

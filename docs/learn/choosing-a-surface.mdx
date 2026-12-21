@@ -7,18 +7,18 @@ Responsive interfaces break down when desktop dialogs trap thumbs on a phone, wh
 
 ## Three-Brick Architecture
 
-Pick the lightest layer that fits the change. Every layer builds on unmodified stock `shadcn/ui` (`base-*`) primitives targeting `@base-ui/react`.
+Shipping one monolithic adaptive wrapper for every responsive tweak bloats bundles and locks you out of host props. Pick the lightest layer that fits the change. Every layer builds on unmodified host `shadcn/ui` (`base-*`) primitives targeting `@base-ui/react`.
 
-| Layer                                               | When to reach for it                                                                     | Tools                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| --------------------------------------------------- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Plain CSS (`0 B` JS)**                            | Visual layout changes where role, trigger, focus, scroll, and dismissal stay identical   | Tailwind utilities (`md:hidden`, `@container`)                                                                                                                                                                                                                                                                                                                                                                                                 |
-| **Brick 1 — Stateless branch primitives**           | One mounted React tree per width or pointer tier with no duplicate form names or effects | [`Adaptive`](/docs/components/adaptive) and [`ByInput`](/docs/components/by-input)                                                                                                                                                                                                                                                                                                                                                             |
-| **Brick 2 — Free composition on stock `shadcn/ui`** | Shared open state, focus, selection, or multi-level stacks across stock primitives       | [`useAdaptiveOverlay`](/docs/reference/hooks#useadaptiveoverlay), [`useAdaptiveSelection`](/docs/reference/hooks#useadaptiveselection), [`useStagedValue`](/docs/reference/hooks#usestagedvalue), [`DrawerKeyboardShell`](/docs/components/drawer-keyboard-shell), [`AlertDrawer`](/docs/components/alert-drawer), [`Drilldown`](/docs/components/drilldown), [`MenuList`](/docs/components/menu-list), [`NavList`](/docs/components/nav-list) |
-| **Brick 3 — Standalone domain components**          | Domain-specific pickers, toolbars, bars, and layout grids you can use alone or compose   | [`ActionBar`](/docs/components/action-bar), [`CommandPanel`](/docs/components/command-panel), [`FacetedFilter`](/docs/components/faceted-filter), [date and time controls](/docs/learn/date-and-time), [`Navbar`](/docs/components/navbar), [`ScrollProgress`](/docs/components/scroll-progress), [`Section`](/docs/components/section), [`Container`](/docs/components/container), [`Grid`](/docs/components/grid)                            |
+| Layer                                               | When to reach for it                                                                       | Tools                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Plain CSS (`0 B` JS)**                            | Visual layout changes where role, trigger, focus, scroll, and dismissal stay identical     | Tailwind utilities (`md:hidden`, `@container`)                                                                                                                                                                                                                                                                                                                                                                                                 |
+| **Brick 1 — Stateless branch primitives**           | One mounted React tree per width or pointer tier with no duplicate form names or effects   | [`Adaptive`](/docs/components/adaptive) and [`ByInput`](/docs/components/by-input)                                                                                                                                                                                                                                                                                                                                                             |
+| **Brick 2 — Free composition on stock `shadcn/ui`** | Shared open state, focus, selection, or multi-level stacks across unmodified host controls | [`useAdaptiveOverlay`](/docs/reference/hooks#useadaptiveoverlay), [`useAdaptiveSelection`](/docs/reference/hooks#useadaptiveselection), [`useStagedValue`](/docs/reference/hooks#usestagedvalue), [`DrawerKeyboardShell`](/docs/components/drawer-keyboard-shell), [`AlertDrawer`](/docs/components/alert-drawer), [`Drilldown`](/docs/components/drilldown), [`MenuList`](/docs/components/menu-list), [`NavList`](/docs/components/nav-list) |
+| **Brick 3 — Standalone domain components**          | Domain-specific pickers, toolbars, bars, and layout grids you can use alone or compose     | [`ActionBar`](/docs/components/action-bar), [`CommandPanel`](/docs/components/command-panel), [`FacetedFilter`](/docs/components/faceted-filter), [date and time controls](/docs/learn/date-and-time), [`Navbar`](/docs/components/navbar), [`ScrollProgress`](/docs/components/scroll-progress), [`Section`](/docs/components/section), [`Container`](/docs/components/container), [`Grid`](/docs/components/grid)                            |
 
 ## When CSS is enough
 
-Hiding a passive table column or changing flex direction does not change keyboard semantics, focus management, or form names. Reach for plain CSS first so you ship zero registry JavaScript.
+Mounting a responsive JavaScript hook just to hide a passive table column or change flex direction adds runtime listeners where CSS already works. Because keyboard semantics, focus management, and form names stay identical, reach for plain CSS first so you ship zero registry JavaScript.
 
 ```tsx
 type Order = { id: number; customer: string; total: string }
@@ -72,11 +72,13 @@ export function OrdersView() {
 
 ## Surface
 
-A **Surface** is the presentation of an overlay, menu, picker, or panel at a given width—whether its **Native Surface**, a **Drawer**, or a **Sheet**. Choosing the right **Surface** starts from the user's task, not the screen width alone. Try the [Edit a profile](/recipes/edit-profile) and [Archive a project](/recipes/archive-project) recipes to compare an editor with a destructive confirmation.
+A centered modal dialog that fits a desktop monitor leaves thumbs stretching to a corner close button on a phone. Conversely, a swipeable bottom panel disrupts desktop mouse workflows. Choosing the right presentation starts from the user's task, not viewport width alone.
+
+A **Surface** is the presentation of an overlay, menu, picker, or panel at a given width—whether its **Native Surface**, a **Drawer**, or a **Sheet**. Try the [Edit a profile](/recipes/edit-profile) and [Archive a project](/recipes/archive-project) recipes to compare an editor with a destructive confirmation.
 
 ### Native Surface
 
-A **Native Surface** is a component's original, unadapted presentation—such as a `Dialog`, `Popover`, `DropdownMenu`, `Select`, or docked panel—independent of screen size. Keep the **Native Surface** whenever its trigger, scroll area, pointer targets, and dismissal still fit.
+A **Native Surface** is a component's original, unadapted presentation—such as a `Dialog`, `Popover`, `DropdownMenu`, `Select`, or docked panel—independent of viewport width. Keep the **Native Surface** whenever its trigger, scroll area, pointer targets, and dismissal still fit.
 
 ### Drawer
 
@@ -88,9 +90,9 @@ A **Sheet** is an edge-anchored dialog **Surface** anchored to a viewport edge w
 
 ## Hybrid Component
 
-Screen width cannot tell you whether a visitor is using a mouse or a touchscreen. A wide tablet still has a coarse pointer and no hover state.
+Viewport width cannot tell you whether a visitor is using a mouse or a touchscreen. A wide tablet still has a coarse pointer and no hover state.
 
-A **Hybrid Component** switches its interaction model strictly by pointer capability rather than width, without adapting to a **Drawer** or **Sheet**. Compose stock primitives inside [`ByInput`](/docs/components/by-input) so mouse users get hover interactions while touch users get an explicit tap trigger:
+A **Hybrid Component** switches its interaction model strictly by pointer capability rather than width, without adapting to a **Drawer** or **Sheet**. Compose unmodified host `shadcn/ui` controls inside [`ByInput`](/docs/components/by-input) so mouse users get hover interactions while touch users get an explicit tap trigger:
 
 ```tsx
 // #fold Show imports
@@ -139,6 +141,8 @@ export function RateLimitHint() {
 
 ## Match the trigger to the task
 
+Picking the wrong host for an interaction breaks keyboard habits or hides controls from touch users. Match each task to its **Native Surface** and compact alternatives:
+
 | Native Surface              | Entry and suitable alternatives                                                                                                    | Limits                                                                                                              |
 | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | Dialog                      | Open an editor from a button. Use a side **Sheet** or bottom **Drawer** for more room.                                             | Keep one form and give the last field and actions a scroll region.                                                  |
@@ -157,17 +161,17 @@ export function RateLimitHint() {
 
 ## Style Target and Core Purity
 
-`shadcn-extended` splits headless logic from presentation across two layers:
+Coupling responsive logic to one styling preset forces teams to fork components whenever design tokens or host components differ. `shadcn-extended` splits headless logic from presentation across two layers:
 
 - **Core (`registry/core/`)** holds style-agnostic engines, 13 public hooks, and headless branch primitives ([`Adaptive`](/docs/components/adaptive), [`ByInput`](/docs/components/by-input), and [`ResponsiveProvider`](/docs/reference/hooks#responsiveprovider)). Core emits zero CSS, zero Tailwind classes, and zero DOM markup.
 - **Style Target (`registry/shadcn/`)** pairs Core with unmodified `shadcn/ui` Base UI primitives (`base-*`) installed under `@/components/ui/shadcn-extended/`.
 
 <Aside title="Why unmodified host primitives matter">
-  Because `shadcn-extended` wraps your local `@/components/ui/*` components
-  instead of shipping forked copies, every **Native Surface**, **Drawer**, and
-  **Sheet** inherits your project's Base UI preset (`base-nova`, `base-vega`, or
-  custom tokens) automatically, and your bundle includes zero code for overlay
+  `shadcn-extended` wraps your local `@/components/ui/*` components instead of
+  shipping forked copies. Every **Native Surface**, **Drawer**, and **Sheet**
+  inherits your project's Base UI preset (`base-nova`, `base-vega`, or custom
+  tokens) automatically. Your production bundle includes zero code for overlay
   primitives you never render.
 </Aside>
 
-Next, learn how viewport tiers and pointer queries resolve active branches in [Resolution Cascade & Input Capability](/docs/learn/resolution-cascade).
+Next, learn how **Breakpoints** and pointer queries resolve active branches in [Resolution Cascade & Input Capability](/docs/learn/resolution-cascade).

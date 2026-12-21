@@ -3,11 +3,13 @@ title: Selection Commit, Staged Drafts & Reconciliation
 description: Immediate commit vs Staged Draft lifecycles, dismissPolicy, Clear vs Reset, Partial Selection, and Selection Reconciliation across Breakpoints.
 ---
 
-Clicking an option inside a desktop `Popover` usually takes effect immediately. Inside a mobile [**Drawer**](/docs/learn/choosing-a-surface#drawer), committing every tap immediately makes it hard to explore options or back out without mutating form state—and swapping from a **Drawer** to a `Popover` mid-edit should never silently commit or drop half-finished edits.
+Clicking an option inside a desktop `Popover` commits immediately when the picker uses immediate mode. Inside a mobile [**Drawer**](/docs/learn/choosing-a-surface#drawer), committing every tap immediately makes it hard to explore options or back out without mutating form state—and swapping from a **Drawer** to a `Popover` mid-edit must never silently commit or drop half-finished edits.
 
 A second problem appears outside overlays: stock `Tabs` selects one string value (`string`), while stock `Accordion` accepts an array (`string[]`) that can also be empty. Keeping both in sync across [**Breakpoints**](/docs/learn/resolution-cascade#breakpoint) requires explicit mapping rules.
 
 ## Selection Commit
+
+Immediate updates fit single-click desktop popovers, while mobile **Drawers** and multi-field pickers need a way to review edits before mutating committed state.
 
 **Selection Commit** is the policy governing when edits inside an overlay or picker take effect on the committed value—either immediately on each interaction (`"immediate"`) or buffered in a **Staged Draft** until explicitly confirmed (`"staged"`).
 
@@ -18,6 +20,8 @@ An [**Overlay Session**](/docs/learn/overlay-sessions#overlay-session) fixes its
 - The next accepted opening reads the active **Surface**'s policy fresh.
 
 ## Staged Draft
+
+Writing edits directly to committed state makes backing out impossible, while storing an uncommitted copy inside one responsive branch loses edits on a live **Surface Swap**.
 
 A **Staged Draft** is a transient working copy of a value or selection buffered while an overlay is open, committed atomically on explicit confirmation or discarded on dismissal.
 
@@ -165,11 +169,15 @@ The standalone [`useStagedValue`](/docs/reference/hooks#usestagedvalue) hook has
 
 ## Partial Selection
 
+A two-bound range picker passes through an incomplete state as soon as the visitor enters a start value before choosing an end value. Emitting that half-filled value breaks consumers and form submissions.
+
 A **Partial Selection** is an incomplete selection state—such as a two-bound range where only the start bound has been entered—held outside committed state. It is distinct from a **Staged Draft** and is never emitted to `onValueChange` or serialized into `<form>` submissions until the visitor completes it, triggers **Clear**, or triggers **Reset**.
 
 Keep the picker root mounted above changing **Surfaces** so an incomplete **Partial Selection** stays visible across a live [**Surface Swap**](/docs/learn/overlay-sessions#surface-swap) while committed form inputs remain untouched.
 
 ## Selection Reconciliation
+
+Stock `Tabs` stores one active string while stock `Accordion` stores an array that can hold zero or multiple open items, so naive shared state breaks across **Breakpoints**.
 
 **Selection Reconciliation** is the policy governing how single-value, empty, and multi-item selection states map across mismatched control presentations when switching [**Breakpoints**](/docs/learn/resolution-cascade#breakpoint)—such as stock `Tabs` and stock `Accordion`—distinct from **Selection Commit**.
 
@@ -222,7 +230,7 @@ export function AccountSections() {
 
 ## Faceted filters and command panels
 
-Both [`FacetedFilter`](/docs/components/faceted-filter) and [`CommandPanel`](/docs/components/command-panel) commit selections immediately by default. When a filter bar or mobile facet panel needs explicit **Apply** / **Cancel** staging, compose [`FacetedFilterInline`](/docs/components/faceted-filter#facetedfilterinline) inside [`Adaptive`](/docs/components/adaptive) with [`useStagedValue`](/docs/reference/hooks#usestagedvalue) and [`useAdaptiveOverlay`](/docs/reference/hooks#useadaptiveoverlay).
+Desktop filter popovers and command lists need instant feedback, while long mobile filter lists often need explicit confirmation before re-querying data. Both [`FacetedFilter`](/docs/components/faceted-filter) and [`CommandPanel`](/docs/components/command-panel) commit selections immediately by default. When a filter bar or mobile facet panel needs explicit **Apply** / **Cancel** staging, compose [`FacetedFilterInline`](/docs/components/faceted-filter#facetedfilterinline) inside [`Adaptive`](/docs/components/adaptive) with [`useStagedValue`](/docs/reference/hooks#usestagedvalue) and [`useAdaptiveOverlay`](/docs/reference/hooks#useadaptiveoverlay).
 
 <Aside title="Form serialization and controlled open symmetry">
 `<form>` `FormData` submission, `required` constraint validation, and native `<form>` `reset` events always reflect the committed value—never an uncommitted **Staged Draft** or **Partial Selection**. When `open` is controlled (`open !== undefined`), a rejected dismissal request (where the parent keeps `open={true}`) preserves the active **Staged Draft**, **Partial Selection**, and search query without invoking `onCancel` or auto-committing. An external `open: true → false` transition silently discards uncommitted draft state without invoking `onCancel` or `onValueChange`.

@@ -18,7 +18,7 @@ status: new
 ### Use when
 
 - You want a single shared navigation tree (`<NavSection>` and `<NavLink>`) that renders natively inside stock `<NavigationMenu><NavigationMenuList>` on desktop and inside `<NavList>` within a stock `Drawer`, `Sheet`, `Dialog`, or inline sidebar on mobile.
-- You want explicit choice between three mobile navigation patterns—`mode="accordion"` (default), `mode="drilldown"` (in-place multi-level stack), and `mode="nested-drawer"` (stacked Base UI drawers)—without rewriting your route markup.
+- You want explicit choice between three compact navigation patterns—`mode="accordion"` (default), `mode="drilldown"` (in-place multi-level stack), and `mode="nested-drawer"` (stacked Base UI drawers)—without rewriting your route markup.
 - You want navigation to keep its place through a **Surface Swap** in a bare header or a [Navbar](/docs/components/navbar).
 
 ### Avoid when
@@ -32,8 +32,7 @@ status: new
 
 ### Prerequisites & Peer Setup
 
-- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
-- Wraps only unmodified stock `accordion`, `button`, `drawer`, and `navigation-menu` primitives plus [`Drilldown`](/docs/components/drilldown) and [`use-drilldown`](/docs/reference/hooks#use-drilldown).
+Requires a `shadcn/ui` Base UI project (see [prerequisites](/docs/quick-start/vite#prerequisites)). Wraps only unmodified stock `accordion`, `button`, `drawer`, and `navigation-menu` primitives plus [`Drilldown`](/docs/components/drilldown) and [`use-drilldown`](/docs/reference/hooks#use-drilldown).
 
 For stock `NavigationMenu` alone, install [Nav Entries](/docs/components/nav-entries). To share a tree with an accordion, Drilldown or nested Drawer, install `nav-list` and import both `NavLink` and `NavSection` from `@/components/ui/shadcn-extended/nav-list`. This includes the stock presentation and switches to mobile rows inside `NavList`. Flat lists retain Drilldown. Sections also retain Base UI Drawer and the stock Accordion icons.
 

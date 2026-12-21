@@ -29,9 +29,7 @@ status: new
 
 ### Prerequisites & Peer Setup
 
-- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
-- Wraps unmodified stock `@/components/ui/drawer` and `@/components/ui/button` (`ADR-0002` Exception #5) with zero stock `Sheet`, `Dialog`, or icon-library dependencies.
-- Automatically installs `@media (prefers-reduced-motion: reduce)` parity for `[data-slot="alert-dialog-overlay"]` alongside `DrawerKeyboardShell`'s Chromium `#12665` ending-style transition rule.
+Requires a `shadcn/ui` Base UI project (see [prerequisites](/docs/quick-start/vite#prerequisites)). Wraps unmodified stock `@/components/ui/drawer` and `@/components/ui/button` (`ADR-0002` Exception #5) with zero `Sheet`, `Dialog`, or icon-library dependencies, and installs reduced-motion CSS for `[data-slot="alert-dialog-overlay"]` alongside `DrawerKeyboardShell`'s Chromium `#12665` rule.
 
 Runnable demo:
 
@@ -180,7 +178,7 @@ Confirmation buttons (`AlertDrawerAction` and Base UI `AlertDialogAction`) do no
 
 ### Async Escape Lock
 
-`AlertDrawer` blocks `swipe`, `outside-press`, and `focus-out` at the root while forwarding `Escape` (`reason: "escape-key"`) to `onOpenChange`, so you can veto `Escape` cleanly during an in-flight destructive mutation:
+`AlertDrawer` blocks `swipe`, `outside-press`, and `focus-out` at the root while forwarding `Escape` (`reason: "escape-key"`) to `onOpenChange`, so you can veto `Escape` during an in-flight destructive mutation:
 
 ```tsx
 "use client"
@@ -348,7 +346,7 @@ export const signature: (props: AlertDrawerHeaderProps) => JSX.Element =
 
 ### `AlertDrawerFooter`
 
-Footer action bar stacking confirmation and cancel controls in `flex-col-reverse` order for thumb reach.
+Footer action row stacking confirmation and cancel controls in `flex-col-reverse` order for thumb reach.
 
 ```ts
 // #fold Type check

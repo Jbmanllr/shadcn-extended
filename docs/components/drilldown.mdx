@@ -33,10 +33,7 @@ Try toggling multi-view drilldown across `Drawer`, `Sheet`, and `Dialog` breakpo
 
 ### Prerequisites & Peer Setup
 
-- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
-- Wraps only stock `@/components/ui/button` and the standalone [`use-drilldown`](/docs/reference/hooks#use-drilldown) hook—zero stock `Dialog`, `Drawer`, `Sheet`, `AlertDialog`, or icon-library dependencies.
-
-The runnable demo installs `adaptive-overlay-css` for reduced motion, non-modal backdrops, coarse-pointer close targets and Surface Swaps. When composing this example yourself with stock Dialog and Sheet, include the same style item once.
+Requires a `shadcn/ui` Base UI project (see [prerequisites](/docs/quick-start/vite#prerequisites)). Wraps only unmodified stock `@/components/ui/button` and [`use-drilldown`](/docs/reference/hooks#use-drilldown) with zero `Dialog`, `Drawer`, `Sheet`, `AlertDialog`, or icon-library dependencies. When composing this example with stock `Dialog` and `Sheet`, also install [`adaptive-overlay-css`](/docs/reference/styles#adaptive-overlay-css) once (included in the runnable demo).
 
 <InstallTabs name="drilldown-demo" />
 
@@ -44,7 +41,7 @@ The runnable demo installs `adaptive-overlay-css` for reduced motion, non-modal 
 
 ### Adaptive Multi-Surface Stack (`Drawer` → `Sheet` → `Dialog`)
 
-Pair `useDrilldown()` with `useAdaptiveOverlay()` and `<Adaptive overlay={overlay} />`. Wrap `overlay.root` with `drilldown.bindOverlay(overlay.root)` on `Drawer`, `Sheet`, and `Dialog` so `Escape` and Android Back pop one level at `depth > 0`, live **Surface Swaps** keep the current view and stack depth, and closing resets back to `"root"` once the exit animation finishes:
+Pair `useDrilldown()` with `useAdaptiveOverlay()` and `<Adaptive overlay={overlay} />`. Wrap `overlay.root` with `drilldown.bindOverlay(overlay.root)` on `Drawer`, `Sheet`, and `Dialog` so `Escape` and Android Back pop one level at `depth > 0`. Live **Surface Swaps** keep the current view and stack depth, and closing resets back to `"root"` once the exit animation finishes:
 
 ```tsx
 "use client"

@@ -15,7 +15,7 @@ status: new
 
 ### Use when
 
-- You want to add precision corner treatments (`crosshair`, `dots`, `brackets`, `extend`, or `crop`) to a positioned (`relative`) stock `Button`, link, or panel without changing its layout box, focus ring, or pointer target.
+- You want to add aligned corner treatments (`crosshair`, `dots`, `brackets`, `extend`, or `crop`) to a positioned (`relative`) stock `Button`, link, or panel without changing its layout box, focus ring, or pointer target.
 - You want marks that work on first paint with page scripts disabled, inherit page-level `--mark-*` tokens, and hide individual logical corners in CSS across writing directions and breakpoints.
 - You want a single lightweight decoration on a group wrapper instead of repeating corner elements on every inner control.
 
@@ -23,7 +23,7 @@ status: new
 
 - **The host already supplies its own `cornerMarks` prop:** `Container` and `Grid` accept `cornerMarks` directly and render the same shared corner rules automatically. Do not nest an extra `<CornerMarks />` child inside a host that already provides `cornerMarks`.
 - **Every item in a dense group would carry redundant marks:** Apply a single `<CornerMarks />` on the shared group frame when only the outer silhouette needs corners.
-- **You need per-corner mixed finishes or automatic intersection detection:** `CornerMarks` draws one finish per box. Use `GridMark` for explicit line coordinates and `GridIntersections` for automatic junction detection on a `Grid`.
+- **You need per-corner mixed finishes or Automatic Intersection Detection:** `CornerMarks` draws one finish per box. Use `GridMark` for explicit line coordinates and `GridIntersections` for automatic junction detection on a `Grid`.
 
 ## Installation
 
@@ -31,9 +31,7 @@ status: new
 
 ### Prerequisites & Peer Setup
 
-- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`).
-- Installs `@/components/ui/shadcn-extended/corner-marks.tsx` and appends the shared `[data-slot="corner-marks"]` CSS rules once to your global stylesheet without modifying host theme tokens or adding npm packages.
-- For manual installation, copy the component source and the manifest CSS rules from the **Manual** tab above into your global stylesheet once.
+Requires a `shadcn/ui` Base UI project (see [prerequisites](/docs/quick-start/vite#prerequisites)). Installs `corner-marks.tsx` and appends the `[data-slot="corner-marks"]` CSS rules once with zero extra npm packages (copy both from the **Manual** tab for manual installs).
 
 Runnable demo:
 
@@ -91,7 +89,7 @@ Mounting `<CornerMarks />` defaults to four centered crosshairs (`finish="crossh
 
 ### Visual tokens & local overrides
 
-Set `--mark-*` tokens on any ancestor to share one visual system across standalone controls, `Container`, and `Grid`, or override them locally via `className` on `<CornerMarks />` without affecting the host text color or siblings.
+`CornerMarks` shares the inherited `--mark-*` token contract across `Container` and `Grid` (see [Grid Mark](/docs/learn/layout-and-grids#grid-mark)) and overrides locally via `className` without affecting host text color:
 
 | Token                   | Default        | Controls                                                             |
 | ----------------------- | -------------- | -------------------------------------------------------------------- |

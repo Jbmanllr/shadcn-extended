@@ -3,19 +3,23 @@ title: Overlay Sessions & Surface Swaps
 description: Preserve open state, focus, scroll position, and safe keyboard layout across live Drawer, Sheet, Dialog, and Popover transitions.
 ---
 
-Switching between a mobile [**Drawer**](/docs/learn/choosing-a-surface#drawer) and a desktop `Dialog` with a naive conditional remount closes the overlay mid-edit, replays enter animations, drops focus back to `<body>`, and scrolls the user back to the top whenever a tablet rotates or a browser window crosses a [**Breakpoint**](/docs/learn/resolution-cascade#breakpoint).
+A naive conditional remount between a mobile [**Drawer**](/docs/learn/choosing-a-surface#drawer) and a desktop `Dialog` closes the overlay mid-edit whenever a tablet rotates or a browser window crosses a [**Breakpoint**](/docs/learn/resolution-cascade#breakpoint). Reopening replays enter animations, drops focus back to `<body>`, and scrolls the user back to the top.
 
-`shadcn-extended` models that entire interaction as one **Overlay Session** that transitions cleanly across **Surfaces** during a **Surface Swap**.
+`shadcn-extended` models that entire interaction as one **Overlay Session** that transitions across **Surfaces** during a **Surface Swap**.
 
 ## Overlay Session
+
+Tracking `open` state inside each responsive branch resets the overlay whenever the active branch unmounts.
 
 An **Overlay Session** is one interaction with an overlay, from an accepted opening until it actually closes. [`useAdaptiveOverlay`](/docs/reference/hooks#useadaptiveoverlay) owns the session above [`Adaptive`](/docs/components/adaptive), returning props for the active host's root (`overlay.root`), trigger (`overlay.trigger`), and content (`overlay.content`), plus merged prop getters (`overlay.getRootProps`, `overlay.getTriggerProps`, `overlay.getContentProps`).
 
 ## Surface Swap
 
+Changing an open overlay from a **Drawer** to a `Dialog` mid-edit drops focus, loses scroll position, and replays enter animations unless the outgoing and incoming hosts coordinate.
+
 A **Surface Swap** is a live transition from one [**Surface**](/docs/learn/choosing-a-surface#surface) to another during the same **Overlay Session**, triggered by a [**Breakpoint**](/docs/learn/resolution-cascade#breakpoint) or [**Input Capability**](/docs/learn/resolution-cascade#input-capability) change. Changing only the [**Edge Direction**](/docs/learn/resolution-cascade#edge-direction) of the same **Surface** is an in-place adjustment rather than a **Surface Swap**.
 
-When you pass `overlay` to [`Adaptive`](/docs/components/adaptive) and spread its props onto unmodified stock primitives, the overlay runtime:
+When you pass `overlay` to [`Adaptive`](/docs/components/adaptive) and spread its props onto unmodified host `shadcn/ui` overlays, the overlay runtime:
 
 1. Keeps controlled state above the branches and mounts only the active host.
 2. Marks the incoming popup with `data-adaptive-swapped` so [`adaptive-overlay-css`](/docs/reference/styles#adaptive-overlay-css) suppresses duplicate enter animations.
@@ -108,7 +112,7 @@ export function InspectorOverlay() {
 
 ## Detached Session Handles
 
-Sometimes the trigger that opens an overlay lives far away from the overlay tree—for example a toolbar button, a table row action, or a keyboard shortcut. Create a detached handle with [`createAdaptiveOverlayHandle`](/docs/reference/hooks#createadaptiveoverlayhandle) and pass it to [`useAdaptiveOverlay`](/docs/reference/hooks#useadaptiveoverlay) so triggers can open the session with typed payloads (`handle.openWithPayload(payload)`) and close it imperatively (`handle.close()`) without prop drilling.
+When the trigger that opens an overlay lives outside the overlay tree—such as a toolbar button, a table row action, or a keyboard shortcut—prop drilling `open` state couples unrelated subtrees. Create a detached handle with [`createAdaptiveOverlayHandle`](/docs/reference/hooks#createadaptiveoverlayhandle) and pass it to [`useAdaptiveOverlay`](/docs/reference/hooks#useadaptiveoverlay) so triggers can open the session with typed payloads (`handle.openWithPayload(payload)`) and close it imperatively (`handle.close()`) without prop drilling.
 
 ```tsx
 // #fold Show imports
@@ -162,23 +166,23 @@ export function DetachedOverlayExample() {
 
 ## Drag-to-dismiss, detents, and confirmations
 
-Stock Base UI `Drawer` supports directional swipe gestures along its [**Edge Direction**](/docs/learn/resolution-cascade#edge-direction) (mapped via [`edgeToDrawerSwipeDirection`](/docs/reference/hooks#edgetodrawerswipedirection)) and multi-stop detents (`snapPoints`).
+Compact overlays have two opposing dismissal needs: exploratory drawers should dismiss on a thumb swipe, while destructive confirmations must block accidental backdrop or swipe dismissal.
 
-Destructive decisions must not dismiss on an accidental backdrop tap or swipe. Pair stock `AlertDialog` on wider tiers with [`AlertDrawer`](/docs/components/alert-drawer) on compact tiers so `role="alertdialog"`, Cancel-first focus, and non-dismissible backdrop rules hold on both **Surfaces**.
+Stock Base UI `Drawer` supports directional swipe gestures along its [**Edge Direction**](/docs/learn/resolution-cascade#edge-direction) (mapped via [`edgeToDrawerSwipeDirection`](/docs/reference/hooks#edgetodrawerswipedirection)) and multi-stop detents (`snapPoints`). Pair stock `AlertDialog` on wider tiers with [`AlertDrawer`](/docs/components/alert-drawer) on compact tiers so `role="alertdialog"`, Cancel-first focus, and non-dismissible backdrop rules hold on both **Surfaces**.
 
 ## Safe area and virtual keyboard
 
 On mobile browsers, a bottom [**Drawer**](/docs/learn/choosing-a-surface#drawer) with text inputs sits directly behind the home indicator or software keyboard unless its scroll region and bottom inset adapt to the live visual viewport.
 
-- Wrap mobile form drawers in [`DrawerKeyboardShell`](/docs/components/drawer-keyboard-shell) and place scrollable fields inside [`DrawerKeyboardShellBody`](/docs/components/drawer-keyboard-shell#drawerkeyboardshellbody). It combines safe-area padding (`viewport-fit=cover`) with [`useVirtualKeyboard`](/docs/reference/hooks#usevirtualkeyboard) so submit actions remain reachable above the keyboard.
+- Wrap mobile form drawers in [`DrawerKeyboardShell`](/docs/components/drawer-keyboard-shell) and place scrollable fields inside [`DrawerKeyboardShellBody`](/docs/components/drawer-keyboard-shell#drawerkeyboardshellbody). It pairs safe-area insets (enabled via [viewport prerequisites](/docs/quick-start/vite#prerequisites)) with [`useVirtualKeyboard`](/docs/reference/hooks#usevirtualkeyboard) so submit actions stay reachable above the keyboard.
 - Use [`useVirtualKeyboard`](/docs/reference/hooks#usevirtualkeyboard) directly when building custom bottom-anchored shells that need live keyboard height (`keyboardHeight`) or open state.
 
 ## Outside dismissal
 
-When composing non-modal stock `Dialog` or `Sheet` overlays (`modal={false}`), [`adaptive-overlay-css`](/docs/reference/styles#adaptive-overlay-css) hides the backdrop via `[data-non-modal]`. Pair non-modal overlays with [`useOverlayOutsideDismiss`](/docs/reference/hooks#useoverlayoutsidedismiss) to dismiss reliably on mouse `pointerdown` and on touch `pointerup` within a `10px` slop without swallowing scroll gestures.
+A non-modal stock `Dialog` or **Sheet** (`modal={false}`) leaves its dimmed backdrop visible by default and can dismiss accidentally during a touch scroll. Install [`adaptive-overlay-css`](/docs/reference/styles#adaptive-overlay-css) to hide non-modal backdrops via `[data-non-modal]`, and pair non-modal overlays with [`useOverlayOutsideDismiss`](/docs/reference/hooks#useoverlayoutsidedismiss) so mouse clicks dismiss on `pointerdown` while touch taps dismiss on `pointerup` within a `10px` slop without swallowing scroll gestures.
 
 <Aside title="Swap deferral, IME composition, and experimental Session Portal">
-While a visitor is composing text in an IME, dragging a gesture, or interacting with a nested popup, the overlay runtime defers a live **Surface Swap** until that interaction settles so input is never lost. Mark sensitive embeds (such as an active `<input type="file">` or video player) with `data-adaptive-defer` to hold the current **Surface** until the session closes; [`adaptive-overlay-css`](/docs/reference/styles#adaptive-overlay-css) bounds `[data-adaptive-deferred]` panels to `100dvw × 100dvh` with scroll overflow. For uncontrolled forms that must preserve one DOM subtree across compatible **Surfaces**, see the experimental [Session Portal recipe](/docs/reference/hooks#experimental-portal-for-a-self-contained-form).
+While a visitor is composing text in an IME, dragging a gesture, or interacting with a nested popup, the overlay runtime defers a live **Surface Swap** until that interaction settles so input is never lost. Mark sensitive embeds (such as an active `<input type="file">` or video player) with `data-adaptive-defer` to hold the current **Surface** until the session closes; [`adaptive-overlay-css`](/docs/reference/styles#adaptive-overlay-css) bounds waiting `[data-adaptive-deferred]` panels to the viewport. For uncontrolled forms that must preserve one DOM subtree across compatible **Surfaces**, see the experimental [Session Portal recipe](/docs/reference/hooks#experimental-portal-for-a-self-contained-form).
 </Aside>
 
 Next, learn how edits inside an **Overlay Session** commit, stage, clear, or reconcile across controls in [Selection Commit, Staged Drafts & Reconciliation](/docs/learn/selection-commit).

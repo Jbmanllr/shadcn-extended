@@ -12,7 +12,7 @@ status: new
 
 <ComponentPreview name="adaptive-demo" />
 
-In [Adaptive Composer Studio](/playgrounds/adaptive), choose a recipe by its native surface. Under **Dialog**, try **Edit a project**. Change the content once, set the surface at each breakpoint and copy the generated TSX.
+In [Adaptive Composer Studio](/playgrounds/adaptive), choose a recipe by its **Native Surface**. Under **Dialog**, try **Edit a project**. Change the content once, set the **Surface** at each **Breakpoint** and copy the generated TSX.
 
 ## When to use
 
@@ -34,8 +34,7 @@ In [Adaptive Composer Studio](/playgrounds/adaptive), choose a recipe by its nat
 
 ### Prerequisites & Peer Setup
 
-- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`).
-- `Adaptive` lives in shadcn-extended's style-agnostic core layer (`0 B` UI primitives, `0 B` styling helpers, `0 B` Input Capability hooks) and installs flat to `@/components/ui/shadcn-extended/adaptive.tsx`.
+Requires a `shadcn/ui` Base UI project (see [prerequisites](/docs/quick-start/vite#prerequisites)). `Adaptive` lives in the style-agnostic core layer (`0 B` UI primitives, `0 B` styling helpers, `0 B` **Input Capability** hooks) and installs flat to `@/components/ui/shadcn-extended/adaptive.tsx`.
 
 Runnable demo:
 
@@ -123,17 +122,7 @@ export function EditProfileOverlay() {
 
 Swap `<DrawerContent>` for `<DrawerKeyboardShell>` on mobile forms with text inputs, use `<AlertDrawer>` for non-dismissible confirmations, or compose [`useDrilldown()`](/docs/reference/hooks#use-drilldown) + [`<Drilldown>`](/docs/components/drilldown) via `drilldown.bindOverlay(overlay.root)` across `Dialog`, `Sheet`, and `Drawer` for multi-level flows that preserve depth across live **Surface Swaps**. Need custom handlers? Spread `overlay.getRootProps({ onOpenChange })`. A local `onOpenChangeComplete` receives only its own root’s transitions. Pass it to `useAdaptiveOverlay` to follow the whole session.
 
-Key patterns for Case 2 stock overlays:
-
-- **Spreads:** spread `{...overlay.root}` on the stock root, `{...overlay.trigger}` on the trigger, and `{...overlay.content}` on `DialogContent`, `DrawerContent`, `SheetContent`, `PopoverContent`, or `AlertDialogContent` (use `{...overlay.hoverCardContent}` on `HoverCardContent`, which omits `finalFocus` and `data-non-modal`).
-- **Async close & pending guard:** await mutations and close programmatically (`await save(); overlay.close()`), and block premature dismissal while `isPending` via `onOpenChange: (nextOpen, details) => { if (!nextOpen && isPending) details.cancel() }`.
-- **`AlertDialogAction`:** Base UI's `AlertDialogAction` does **not** auto-close the dialog—call `overlay.close()` after handling the confirmation.
-- **Forms & state placement:** render `<form>` inside `*Content` (inside the portal) and keep form state **above** `<Adaptive overlay={overlay}>` so live **Surface Swaps** never discard user input.
-- **Focus and scroll:** give equivalent controls the same unique `name` or `id`. Set `data-adaptive-focus="owner"` on both controls when names differ or a radio group shares a name. Give matching scroll containers the same `data-adaptive-scroll="profile"`. On a Surface Swap, the controller restores the selection and direction on supported fields, clamps the scroll position and reveals the focused control. Hidden, disabled or absent controls leave focus to the arriving primitive.
-- Install the optional **overlay CSS** (`adaptive-overlay-css`) for stock Dialog and Sheet compositions. It limits deferred panels to the viewport, suppresses enter animations after a **Surface Swap** and handles non-modal backdrops, coarse-pointer close targets and reduced motion. Projects that install `DrawerKeyboardShell` or `AlertDrawer` receive it automatically. See [Styles & CSS Contracts](/docs/reference/styles#adaptive-overlay-css).
-- **iOS Safari stacking:** keep `body { position: relative; }` (paired with `.root { isolation: isolate; }`) in global CSS so portaled overlays stack reliably on iOS Safari.
-
-<InstallTabs name="adaptive-overlay-css" />
+For Case 2 spread contracts, async close guards, focus/scroll restoration (`data-adaptive-focus`, `data-adaptive-scroll`), and swap deferral, see [Overlay Sessions & Surface Swaps](/docs/learn/overlay-sessions) and [`useAdaptiveOverlay`](/docs/reference/hooks#use-adaptive-overlay). For stock `Dialog`/`Sheet` compositions without `DrawerKeyboardShell`, install [`adaptive-overlay-css`](/docs/reference/styles#adaptive-overlay-css), and ensure global root isolation is configured per [Viewport and root isolation CSS](/docs/reference/configuration#viewport-and-root-isolation-css).
 
 ### Keep a controlled field live after a refused close
 
@@ -284,7 +273,7 @@ export function useDrawerDirection() {
 }
 ```
 
-Use the companion `useBreakpointValue(map)` hook (exported by `@/hooks/use-responsive-surface` alongside `useBreakpoint()` for the active Breakpoint and `useBreakpointTier(map)` for the winning configured tier) when you need typed non-JSX values such as grid columns, page sizes, or chart ticks backed by the same shared cascade cache.
+Use `useBreakpointValue(map)` from `@/hooks/use-responsive-surface` for typed non-JSX values such as grid columns, page sizes, or chart ticks. It shares the same cascade cache as `useBreakpoint()` and `useBreakpointTier(map)`.
 
 ```tsx
 "use client"
@@ -304,15 +293,7 @@ export function ResponsiveGrid() {
 
 ### Host `@theme static` & `ResponsiveProvider` Breakpoints
 
-For host-wide Tailwind CSS v4 **Breakpoint** overrides without a provider, declare `--breakpoint-*` inside `@theme static` in your global stylesheet so Tailwind publishes them to `:root` (ordinary `@theme` tree-shakes unused `--breakpoint-*` variables from `:root`, leaving `<Adaptive>` and `useBreakpointValue` on static `responsive-config.ts` defaults):
-
-```css
-@theme static {
-  --breakpoint-md: 51rem;
-}
-```
-
-For subtree overrides, `<ResponsiveProvider>` follows per-key precedence (`inner ResponsiveProvider > outer ResponsiveProvider > :root --breakpoint-* > static defaults`). Passing a subset of existing keys such as `<ResponsiveProvider breakpoints={{ md: "816px" }}>` overrides only `md` (winning over `:root --breakpoint-md`) while preserving sibling tiers (`sm`, `lg`, `xl`, `2xl`) on `:root` / static defaults. Passing novel keys replaces the scale wholesale for that subtree—supply your custom **Breakpoint** union as a generic parameter on `Adaptive` or `useBreakpointValue`:
+For host-wide Tailwind v4 overrides, declare `--breakpoint-*` inside `@theme static`; see [Synchronizing Tailwind v4 Breakpoints (`@theme static`)](/docs/learn/resolution-cascade#synchronizing-tailwind-v4-breakpoints-theme-static) and [Configuration Reference](/docs/reference/configuration#responsive-configuration-keys) for per-key precedence and partial vs. custom scales. When replacing the scale with novel keys on `<ResponsiveProvider>`, pass your custom **Breakpoint** union as a generic parameter on `Adaptive` or `useBreakpointValue`:
 
 ```tsx
 "use client"
@@ -406,10 +387,7 @@ export function TwoAxisWorkspace() {
 
 ### Sharing One Server Component Across Branches
 
-Create the Server Component element once, then pass the same variable to each branch. See the [Server Component example](/docs/quick-start/nextjs#share-one-server-component-across-adaptive-branches) for a shared order summary.
-
-- **Distinct Server Components per branch:** Because all branch props passed from a Server Component are evaluated on the server so the client can resize without a network round-trip, wrap shared database/API queries in `React.cache()` (or fetch once in the parent Server Component) when `<MobileCardList />` and `<DesktopDataTable />` read the same data.
-- **Stock `Drawer` client boundary:** Unmodified upstream `shadcn/ui` Base UI `src/components/ui/drawer.tsx` omits `"use client"` while calling `React.createContext`. Never import `@/components/ui/drawer` directly inside a Server Component (`page.tsx` / `layout.tsx`)—place custom `Drawer` compositions inside a `"use client"` file and slot Server Components via `children` or props.
+Hoist shared Server Component elements into one variable before passing them to multiple branches, wrap shared fetches in `React.cache()`, and keep stock `Drawer` imports behind `"use client"`. See the [Next.js App Router Quick Start](/docs/quick-start/nextjs#keep-stock-drawer-and-hooks-behind-use-client) for full RSC rules and examples.
 
 ## Performance & Shared Cascade Cache
 

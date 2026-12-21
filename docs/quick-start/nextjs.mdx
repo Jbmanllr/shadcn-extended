@@ -1,6 +1,6 @@
 ---
 title: Next.js App Router (RSC)
-description: Set up shadcn-extended in Next.js App Router with clean client boundaries, shared Server Components, and deterministic SSR defaults.
+description: Set up shadcn-extended in Next.js App Router with explicit client boundaries, shared Server Components, and deterministic SSR defaults.
 ---
 
 By the end of this quick start, you will have a Next.js App Router page that renders Server Component content inside a `"use client"` adaptive shell with deterministic SSR [**Breakpoint**](/docs/learn/resolution-cascade#breakpoint) defaults and zero hydration mismatch.
@@ -8,25 +8,13 @@ By the end of this quick start, you will have a Next.js App Router page that ren
 ## Prerequisites
 
 - A Next.js App Router project initialized with `shadcn/ui` using a Base UI preset (`base-*`) and Tailwind CSS v4.
-- Enable `viewportFit: "cover"` in `app/layout.tsx` and keep Tailwind v4 + root isolation in `app/globals.css`:
+- Enable `viewportFit: "cover"` in `app/layout.tsx`, and add `@import "tailwindcss";` plus root isolation to `app/globals.css` per [Viewport and root isolation CSS](/docs/reference/configuration#viewport-and-root-isolation-css):
 
 ```ts
 export const viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover" as const,
-}
-```
-
-```css
-@import "tailwindcss";
-
-body {
-  position: relative;
-}
-
-.root {
-  isolation: isolate;
 }
 ```
 

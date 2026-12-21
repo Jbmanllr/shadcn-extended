@@ -30,8 +30,7 @@ related:
 
 ### Prerequisites & Related Registry Items
 
-- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
-- Zero `navbar`, `drawer`, `sheet`, `responsive-engine`, `motion/react`, or icon-library dependencies — installs `scroll-progress`, `use-scroll-state`, and stock host `button` (used by default interactive `ScrollProgressRing`, while passive visuals build directly on `@base-ui/react/use-render`).
+Requires a `shadcn/ui` Base UI project (see [prerequisites](/docs/quick-start/vite#prerequisites)). Installs `scroll-progress`, `use-scroll-state`, and stock host `button` (used by interactive `ScrollProgressRing`, while passive visuals build on `@base-ui/react/use-render`) with zero `navbar`, `drawer`, `sheet`, `responsive-engine`, `motion/react`, or icon-library dependencies.
 
 Runnable demo:
 
@@ -221,7 +220,7 @@ export function ScopedArticleProgress() {
 }
 ```
 
-## Surface & Responsive Behavior
+## Scroll & Layout Behavior
 
 Standalone, composable zero-re-render scroll progress primitives built on `use-scroll-state` (`subscribeScrollProgress` + `readScrollMetrics`) and `@base-ui/react/use-render`. Supports all four **Edge Directions** (`top`, `bottom`, `left`, `right`) across three distinct visual styles: a linear GPU-composited bar (`ScrollProgressBar`), a clockwise circular SVG ring (`ScrollProgressRing`), and a stepped multi-segment track (`ScrollProgressSegments`), plus a live `tabular-nums` readout (`ScrollProgressValue`).
 
@@ -375,7 +374,7 @@ export const signature: (props: ScrollProgressValueProps) => ReactElement =
 ## Accessibility, Motion & RTL
 
 - **ARIA Progressbar Semantics & Deduplication:** `ScrollProgressBar`, `ScrollProgressSegments`, and non-interactive `ScrollProgressRing` apply `role="progressbar"`, `aria-valuemin={0}`, `aria-valuemax={100}`, deduplicated integer `aria-valuenow`, and default `aria-label="Reading progress"` when unlabelled. When `<ScrollProgressValue />` is nested inside a `role="progressbar"` ring, it automatically receives `aria-hidden="true"` to prevent duplicate screen-reader announcements; pass `role="presentation"` and `aria-hidden="true"` for decorative duplicate indicators.
-- **RTL Horizontal Scale Origin:** `ScrollProgressBar` and `ScrollProgressSegments` apply `origin-left scale-x-0 rtl:origin-right` on `top` and `bottom` edges so horizontal progress fills cleanly from inline-start in both LTR and RTL layouts.
+- **RTL Horizontal Scale Origin:** `ScrollProgressBar` and `ScrollProgressSegments` apply `origin-left scale-x-0 rtl:origin-right` on `top` and `bottom` edges so horizontal progress fills from inline-start in both LTR and RTL layouts.
 - **Safe Area, High Contrast & Reduced Transparency:** Fixed edge bars and corner rings include `env(safe-area-inset-*)` offsets, `forced-colors` system `Highlight` / `GrayText` strokes and fills, and solid `bg-background` fallbacks under `contrast-more:` and `prefers-reduced-transparency: reduce`.
 
 ## Related

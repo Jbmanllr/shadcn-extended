@@ -10,7 +10,7 @@ related:
   - time-field
 ---
 
-Use `DateTimePicker` for a booking or meeting at a specific instant. React Aria manages the calendar and the independent date and time segments. `@internationalized/date` resolves those parts in the selected time zone. Try the repeated hour below or explore the [Date & Time Playground](/playgrounds/time-pickers).
+Use `DateTimePicker` for a booking or meeting at a specific instant in a named IANA time zone (backed by React Aria and `@internationalized/date` per [Date and time](/docs/learn/date-and-time)). Try the repeated hour below or explore the [Date & Time Playground](/playgrounds/time-pickers).
 
 <ComponentPreview name="date-time-picker-demo" />
 
@@ -18,7 +18,7 @@ Use `DateTimePicker` for a booking or meeting at a specific instant. React Aria 
 
 <InstallTabs name="date-time-picker" />
 
-Install the runnable demo with its dependencies in a shadcn/ui Base UI project.
+Requires a `shadcn/ui` Base UI project (see [prerequisites](/docs/quick-start/vite#prerequisites)). Runnable demo:
 
 <InstallTabs name="date-time-picker-demo" />
 
@@ -75,10 +75,10 @@ export function Appointment() {
 
 A time such as 02:30 needs a date and a time zone to identify an instant. The picker keeps the entered parts separate while you edit.
 
-| Local time in Europe/Paris | Result                                                                                                                                   |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| 29 March 2026 at 02:30     | This time is skipped. Its slot is disabled. Typing it keeps the attempted time visible and blocks confirmation until corrected.          |
-| 25 October 2026 at 02:30   | This time occurs twice. Choose the first occurrence at UTC+02:00 or the second at UTC+01:00. They correspond to 00:30 UTC and 01:30 UTC. |
+| **Wall Time** in Europe/Paris | Result                                                                                                                                   |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| 29 March 2026 at 02:30        | This time is skipped. Its slot is disabled. Typing it keeps the attempted time visible and blocks confirmation until corrected.          |
+| 25 October 2026 at 02:30      | This time occurs twice. Choose the first occurrence at UTC+02:00 or the second at UTC+01:00. They correspond to 00:30 UTC and 01:30 UTC. |
 
 Include `DateTimePickerOccurrence` beside the time input. It renders a choice only when two allowed instants are possible. An existing `ZonedDateTime` already identifies which one was saved. If the instant limits leave only one valid occurrence, the picker can select it directly.
 
@@ -86,10 +86,10 @@ Include `DateTimePickerOccurrence` beside the time input. It renders a choice on
 
 The required `timeZone` is an IANA identifier such as `Europe/Paris`. The public value is a [ZonedDateTime](https://react-aria.adobe.com/internationalized/date/ZonedDateTime) or `null`. Use `defaultValue` or the controlled pair `value` and `onValueChange`. An incoming instant is displayed in the configured zone.
 
-A named picker submits its committed instant as ISO UTC, for example `2026-10-25T01:30:00.000Z`. Store the zone separately if another screen must reproduce the original local appointment. Use `commitMode="staged"` with Apply and Cancel to keep edits separate from the submitted value.
+A named picker submits its committed instant as ISO UTC, for example `2026-10-25T01:30:00.000Z`. Store the zone separately if another screen must reproduce the original zoned appointment. Set `commitMode="staged"` for explicit Apply/Cancel buffering (see [Selection Commit](/docs/learn/selection-commit#selection-commit)).
 
-- `minValue` and `maxValue` are inclusive instant bounds. `minTime` and `maxTime` constrain local times each day.
-- Use `isDateUnavailable` and `isTimeUnavailable` to exclude dates or local times. An explicit `minuteStep` applies to typed values and generated options.
+- `minValue` and `maxValue` are inclusive instant bounds. `minTime` and `maxTime` constrain **Wall Time** each day.
+- Use `isDateUnavailable` and `isTimeUnavailable` to exclude dates or **Wall Times**. An explicit `minuteStep` applies to typed values and generated options.
 - Use [Time Picker](/docs/components/time-picker) for a recurring clock time and [Date Picker](/docs/components/date-picker) for a day with no specific instant.
 
 ## Composition and keyboard
@@ -298,7 +298,7 @@ export const signature: (props: DateTimePickerCalendarProps) => ReactElement =
 
 ### `DateTimePickerTimeField`
 
-Segmented local time editor bound to the time portion of `DateTimePicker`, respecting daily `minTime` / `maxTime`, instant bounds projected onto the chosen day, `minuteStep`, `granularity`, `hourCycle`, and `isTimeUnavailable`.
+Segmented **Wall Time** editor bound to the time portion of `DateTimePicker`, respecting daily `minTime` / `maxTime`, instant bounds projected onto the chosen day, `minuteStep`, `granularity`, `hourCycle`, and `isTimeUnavailable`.
 
 ```ts
 // #fold Type check
@@ -322,7 +322,7 @@ export const signature: (props: DateTimePickerTimeFieldProps) => ReactElement =
 
 ### `DateTimePickerTimeSlots`
 
-Grid of selectable local times for the selected date in `timeZone`, disabling skipped DST times and out-of-range instants. Pass `items` for irregular time options.
+Grid of selectable **Wall Time** options for the selected date in `timeZone`, disabling skipped DST times and out-of-range instants. Pass `items` for irregular time options.
 
 ```ts
 // #fold Type check
@@ -347,7 +347,7 @@ export const signature: (
 
 ### `DateTimePickerTimeList`
 
-Single-column vertical list of selectable local times for the selected date in `timeZone`. Accepts the same `DateTimePickerTimeOptionsProps` (`items`, `className`, `focusKey`, and ARIA label attributes) as `DateTimePickerTimeSlots`.
+Single-column vertical list of selectable **Wall Time** options for the selected date in `timeZone`. Accepts the same `DateTimePickerTimeOptionsProps` (`items`, `className`, `focusKey`, and ARIA label attributes) as `DateTimePickerTimeSlots`.
 
 ```ts
 // #fold Type check
@@ -396,7 +396,7 @@ export const signature: (props: DateTimePickerTimeWheelProps) => ReactElement =
 
 ### `DateTimePickerOccurrence`
 
-Zero-prop DST disambiguation control (`role="group"`, `aria-label="Time occurrence"`) that renders toggle buttons (`First (<offset>)` and `Second (<offset>)`) only when the current local date and time resolve to two allowed instants in `timeZone`.
+Zero-prop **DST Disambiguation** control (`role="group"`, `aria-label="Time occurrence"`) that renders toggle buttons (`First (<offset>)` and `Second (<offset>)`) only when the current date and **Wall Time** resolve to two allowed instants in `timeZone`.
 
 ```ts
 // #fold Type check
@@ -411,7 +411,7 @@ export const signature: () => ReactElement | null = DateTimePickerOccurrence
 
 ### `DateTimePickerFooter`
 
-Footer action bar (`data-slot="selection-commit-footer"`, `data-picker-zone="footer"`, `data-mode`) using `--picker-inset` horizontal padding. Hidden by default when `visibility="staged"` and `commitMode="immediate"`; defaults omitted `children` to `DateTimePickerClear` + `DateTimePickerApply`.
+Footer action row (`data-slot="selection-commit-footer"`, `data-picker-zone="footer"`, `data-mode`) using `--picker-inset` horizontal padding. Hidden by default when `visibility="staged"` and `commitMode="immediate"`; defaults omitted `children` to `DateTimePickerClear` + `DateTimePickerApply`.
 
 ```ts
 // #fold Type check

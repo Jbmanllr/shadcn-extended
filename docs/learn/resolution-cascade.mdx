@@ -3,23 +3,29 @@ title: Resolution Cascade & Input Capability
 description: Mobile-first Breakpoint inheritance, Edge Direction defaults, ResponsiveProvider, @theme static sync, and Input Capability arbitration.
 ---
 
-Declaring every screen size on every component creates drift: change one threshold and half your overlays switch at the wrong width. Using screen width to guess whether a visitor has a mouse creates a second bug on wide tablets and touch laptops.
+Declaring every viewport width on every component creates drift: change one threshold and half your overlays switch at the wrong width. Using viewport width to guess whether a visitor has a mouse creates a second bug on wide tablets and touch laptops.
 
 `shadcn-extended` separates viewport width (**Breakpoint**) from primary pointer type (**Input Capability**) and resolves sparse width maps through one mobile-first **Resolution Cascade**.
 
 ## Breakpoint
 
-A **Breakpoint** is a named viewport-width tier used to resolve an adaptive component's active presentation—its [**Surface**](/docs/learn/choosing-a-surface#surface) and **Edge Direction**, layout branch, breadcrumb collapse threshold, or bar configuration.
+Hard-coding raw pixel media queries across components causes thresholds to drift whenever a layout scale changes.
+
+A **Breakpoint** is a named viewport-width tier used to resolve an adaptive component's active presentation—its [**Surface**](/docs/learn/choosing-a-surface#surface) and **Edge Direction**, layout branch, **Breadcrumb Collapse** threshold, or bar configuration.
 
 By default, `shadcn-extended` matches Tailwind CSS v4's six ascending tiers: `"base"` (`0px`), `"sm"` (`40rem`), `"md"` (`48rem`), `"lg"` (`64rem`), `"xl"` (`80rem`), and `"2xl"` (`96rem`). Read the current tier with [`useBreakpoint`](/docs/reference/hooks#usebreakpoint) or resolve arbitrary typed values with [`useBreakpointValue`](/docs/reference/hooks#usebreakpointvalue).
 
 ## Edge Direction
+
+An edge-anchored panel must declare both which viewport side it attaches to and which axis dismisses or retracts it.
 
 An **Edge Direction** is the viewport edge (`"top"`, `"bottom"`, `"left"`, or `"right"`) to which a [**Drawer**](/docs/learn/choosing-a-surface#drawer), [**Sheet**](/docs/learn/choosing-a-surface#sheet), floating toolbar, or navigation bar is anchored, and the axis along which it opens, retracts, or dismisses.
 
 Pin an explicit **Edge Direction** on **Drawer** or **Sheet** with canonical hyphenated literals (`"drawer-bottom"`, `"drawer-top"`, `"drawer-left"`, `"drawer-right"`, `"sheet-bottom"`, `"sheet-top"`, `"sheet-left"`, `"sheet-right"`). Bare `"drawer"` and `"sheet"` track `defaultEdge` (`drawer` → `"bottom"`, `sheet` → `"right"`). TypeScript rejects attaching an **Edge Direction** suffix to [**Native Surfaces**](/docs/learn/choosing-a-surface#native-surface) such as `"dialog"` or `"popover"`.
 
 ## Resolution Cascade
+
+Repeating a **Surface** at every **Breakpoint** duplicates configuration and breaks whenever an intermediate tier is added.
 
 The **Resolution Cascade** is the mobile-first ascending rule that derives an unspecified **Breakpoint**'s active value from the nearest lower configured **Breakpoint**:
 
@@ -68,7 +74,7 @@ In [Adaptive Composer Studio](/playgrounds/adaptive), a **Surface Assignment** i
 
 ## Global Config & `<ResponsiveProvider>`
 
-Installing [`Adaptive`](/docs/components/adaptive) or [`useResponsiveSurface`](/docs/reference/hooks#use-responsive-surface) creates the editable, RSC-safe `@/lib/responsive-config.ts` exporting [`responsiveBreakpoints`](/docs/reference/hooks#responsivebreakpoints) and [`responsiveConfig`](/docs/reference/hooks#responsiveconfig).
+Repeating breakpoint thresholds, default edges, and SSR fallbacks on every component makes project-wide conventions hard to maintain. Installing [`Adaptive`](/docs/components/adaptive) or [`useResponsiveSurface`](/docs/reference/hooks#use-responsive-surface) creates the editable, RSC-safe `@/lib/responsive-config.ts` exporting [`responsiveBreakpoints`](/docs/reference/hooks#responsivebreakpoints) and [`responsiveConfig`](/docs/reference/hooks#responsiveconfig).
 
 ```ts
 // #fold Show type check against live responsiveConfig
@@ -108,6 +114,8 @@ Passing a subset of parent keys to `<ResponsiveProvider breakpoints={{ md: "816p
 </Aside>
 
 ## Input Capability
+
+A landscape tablet or touchscreen laptop crosses desktop **Breakpoints** without a hover-capable mouse.
 
 **Input Capability** is the primary pointer classification, evaluated independently of **Breakpoint**: `"fine"` for a hover-capable fine pointer (`(hover: hover) and (pointer: fine)`), and `"coarse"` for all other primary inputs.
 
@@ -180,14 +188,14 @@ export function ProjectCardActions({
 }
 ```
 
-<Aside title="Hybrid devices and zero-bloat composition">
+<Aside title="Hybrid devices and tree-shakable composition">
   A touch laptop can report both `(any-pointer: coarse)` and `(any-hover:
   hover)` simultaneously. Check `useHasCoarsePointer()` when enlarging touch hit
   targets without removing hover cues. Because
   [`Adaptive`](/docs/components/adaptive) and
-  [`ByInput`](/docs/components/by-input) compose stock primitives directly in
-  your JSX, your production bundle ships `0 B` for any overlay primitive you do
-  not import.
+  [`ByInput`](/docs/components/by-input) compose unmodified host `shadcn/ui`
+  controls directly in your JSX, your production bundle ships `0 B` for any
+  overlay primitive you do not import.
 </Aside>
 
 Experiment with live tiers and simulated pointers in the [Resolution Cascade Playground](/playgrounds/resolution-cascade), then continue to [Overlay Sessions & Surface Swaps](/docs/learn/overlay-sessions) to keep open overlays alive across resizes.

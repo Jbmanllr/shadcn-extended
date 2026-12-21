@@ -11,7 +11,7 @@ related:
   - drawer-keyboard-shell
 ---
 
-Standalone, 100% state-agnostic static faceted filter built directly on `@base-ui/react/combobox` (`<Combobox.Root multiple inline open>`) and unmodified host `shadcn/ui` **Base UI** primitives. Provides both `<FacetedFilter>` (wrapping unmodified host `Popover`) and `<FacetedFilterInline>` (always-visible embedded panel with zero overlay wrapper).
+Standalone, state-agnostic static faceted filter built directly on `@base-ui/react/combobox` (`<Combobox.Root multiple inline open>`) and unmodified host `shadcn/ui` **Base UI** primitives. Provides both `<FacetedFilter>` (wrapping unmodified host `Popover`) and `<FacetedFilterInline>` (always-visible embedded panel with zero overlay wrapper).
 
 <ComponentPreview name="faceted-filter-demo" />
 
@@ -36,9 +36,7 @@ Standalone, 100% state-agnostic static faceted filter built directly on `@base-u
 
 <InstallTabs name="faceted-filter" />
 
-- **Prerequisites**: Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
-- **Unmodified host primitives**: Official host primitive files (`alert`, `badge`, `button`, `input-group`, `label`, `popover`, `separator`, `spinner`) are resolved from your project's configured `base-*` style and never overwritten.
-- **Strictly capability-isolated**: installing `faceted-filter` never pulls in responsive engines, **Drawer**, **Sheet**, opt-in async/virtual hooks, or third-party data/virtualization libraries (`@tanstack/*`, `swr`).
+- **Prerequisites**: Requires a `shadcn/ui` Base UI project (see [prerequisites](/docs/quick-start/vite#prerequisites)); wraps unmodified host `alert`, `badge`, `button`, `input-group`, `label`, `popover`, `separator`, and `spinner` without pulling responsive engines, **Drawer**, **Sheet**, or data/virtualization libraries.
 - **Optional hooks:** `use-async-facet-items` requires no additional npm packages; `use-virtual-facet-list` adds `@tanstack/react-virtual`.
 
 <InstallTabs name="use-async-facet-items" />
@@ -99,7 +97,7 @@ export function InlineStatusFilter() {
 
 Inside a Drawer or Sheet, the search field and choices are 44 px tall. The surface supplies the outer frame. Give the panel a flexible body so the list can scroll while Clear and the surface actions stay in reach.
 
-A filter opened in a Drawer keeps **Apply** and **Cancel** when it moves to a Popover. Opening in the Popover applies each edit immediately, even after moving to the Drawer. Declare the breakpoint once and reuse the same list and [Staged Draft](/docs/reference/hooks#use-staged-value) in both hosts.
+Follow [Selection Commit](/docs/learn/selection-commit#selection-commit) and reuse one list plus [`useStagedValue`](/docs/reference/hooks#use-staged-value) across both hosts so a session opened in a `Drawer` keeps **Apply** and **Cancel** across a swap while a `Popover` session commits immediately.
 
 ```tsx
 "use client"
@@ -490,8 +488,8 @@ export function GroupedStatusFilter() {
 
 ### Declarative Selection Bounds (`minSelection` / `maxSelection`) & Clear vs Reset
 
-- **Clear** empties the selection without closing and disables itself when empty or when `minSelection > 0`.
-- **Reset** restores `resetValue` when not `undefined` (else `defaultValue` when not `undefined`, else `emptyValue`; explicit `resetValue={null}` beats `defaultValue`) without closing, works in immediate mode, and disables itself when the selection already matches the reset baseline (or when the baseline violates bounds).
+- **[Clear](/docs/learn/selection-commit#clear)** disables when empty or when `minSelection > 0`.
+- **[Reset](/docs/learn/selection-commit#reset)** resolves its baseline in order: `resetValue` (when not `undefined`, including explicit `null`), `defaultValue`, then `emptyValue`. It disables when the selection already matches or when the baseline violates bounds.
 - For exact-count selection (`minSelection === maxSelection`, e.g. `2`), deselecting enters a transient uncommitted edit state so the user can pick a replacement without deadlocking; closing early reverts to the last valid selection.
 
 ```tsx
@@ -686,7 +684,7 @@ export function AsyncProductsFilter() {
 
 ### `@tanstack/react-query` `useInfiniteQuery` Integration (`load-more` & `infinite`)
 
-Because `FacetedFilter` is 100% state-agnostic, its pagination props wire 1-to-1 with TanStack Query's `useInfiniteQuery` and `mergeFacetPages` without installing any library inside `shadcn-extended`:
+Because `FacetedFilter` is state-agnostic, its pagination props wire 1-to-1 with TanStack Query's `useInfiniteQuery` and `mergeFacetPages` without installing any library inside `shadcn-extended`:
 
 ```tsx
 "use client"
@@ -1094,7 +1092,7 @@ Props for `selectionMode="single"`:
 
 - **Returns:** A `ReactElement` providing filter state, selection, query, and host `Popover` context to descendant parts.
 - **Throws:** None.
-- **Dev warnings:** Warns once in development (`warnDevOnce`) when `minSelection` or `maxSelection` is non-finite or negative (clamped to `0`), non-integer (floored via `Math.floor`), exceeds `1` in `"single"` mode (clamped to `1`), or when `minSelection > maxSelection` in `"multiple"` mode (clamps effective minimum to `maxSelection`).
+- **Dev warnings:** Warns once in development (`warnDevOnce`) when `minSelection` or `maxSelection` is non-finite or negative (clamped to `0`), non-integer (floored via `Math.floor`), or exceeds `1` in `"single"` mode (clamped to `1`). It also warns when `minSelection > maxSelection` in `"multiple"` mode and clamps the effective minimum to `maxSelection`.
 
 ### `FacetedFilterInline`
 
@@ -1694,7 +1692,7 @@ export const signature: (props: FacetedFilterEmptyProps) => ReactElement =
 
 ### `FacetedFilterFooter`
 
-Footer action bar (`data-slot="faceted-filter-footer"`) rendered outside `role="listbox"`. When `children` is omitted, defaults to `FacetedFilterClear` when `minSelection === 0`, `FacetedFilterReset` when `minSelection > 0` with a valid reset baseline, or `null` otherwise.
+Footer action row (`data-slot="faceted-filter-footer"`) rendered outside `role="listbox"`. When `children` is omitted, defaults to `FacetedFilterClear` when `minSelection === 0`, `FacetedFilterReset` when `minSelection > 0` with a valid reset baseline, or `null` otherwise.
 
 ```ts
 // #fold Type check
@@ -2083,7 +2081,7 @@ export const signature: (
 - **Strictly outside `role="listbox"`**: `FacetedFilterSelectAll` (never hijacking `Cmd/Ctrl+A`), `FacetedFilterClear`, `FacetedFilterReset`, `FacetedFilterLoadMore`, `FacetedFilterError`, `FacetedFilterRetry`, `FacetedFilterLoading`, `FacetedFilterStatus`, and `FacetedFilterEmpty` all render outside `role="listbox"` to guarantee zero `axe-core` `aria-required-children` violations.
 - **Virtualized & paginated ARIA**: Passing `index` on `FacetedFilterItem` automatically sets accurate `aria-posinset` and `aria-setsize` (`L` for complete virtual lists, `Math.max(L, totalCount + K)` when `totalCount` is known with `K` pinned out-of-window items, or `-1` when `hasMore` has unknown total).
 - **Focus management & assertive/polite announcements**: Activating `FacetedFilterClear` or `FacetedFilterReset` when it disables itself moves focus synchronously to the search input or listbox (never `document.body`). Activating `FacetedFilterLoadMore` (`mode="load-more"`) via keyboard transfers focus/active index to the first newly appended option without stealing focus on pointer clicks. `faceted-filter-live-region` announces `minSelection`/`maxSelection` bounds politely via `formatSelectionLimit`.
-- **RTL & heading outline**: `FacetedFilterTitle` supports Base UI `render` (e.g. `render={<h3 />}`) to match surrounding heading outlines in `FacetedFilterInline`, and logical spacing (`ms-*`, `me-*`) adapts cleanly under `dir="rtl"`.
+- **RTL & heading outline**: `FacetedFilterTitle` supports Base UI `render` (e.g. `render={<h3 />}`) to match surrounding heading outlines in `FacetedFilterInline`, and logical spacing (`ms-*`, `me-*`) mirrors under `dir="rtl"`.
 
 ## Related
 

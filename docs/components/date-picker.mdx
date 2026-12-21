@@ -9,7 +9,7 @@ related:
   - date-time-picker
 ---
 
-Use `DatePicker` when a date can be entered directly or chosen from a calendar. It combines shadcn/ui popover and button primitives with React Aria's date segments and [Calendar](https://react-aria.adobe.com/Calendar). The [shadcn/ui date picker recipe](https://ui.shadcn.com/docs/components/base/date-picker) and its stock `Calendar` remain available independently.
+Use `DatePicker` when a date can be entered directly or chosen from a calendar. It pairs unmodified host `Popover` and `Button` with React Aria's segmented date input and calendar (see [Date and time](/docs/learn/date-and-time) for the temporal boundary; stock `Calendar` stays independent).
 
 <ComponentPreview name="date-picker-demo" />
 
@@ -17,7 +17,7 @@ Use `DatePicker` when a date can be entered directly or chosen from a calendar. 
 
 <InstallTabs name="date-picker" />
 
-Install the runnable demo with its dependencies in a shadcn/ui Base UI project.
+Requires a `shadcn/ui` Base UI project (see [prerequisites](/docs/quick-start/vite#prerequisites)). Runnable demo:
 
 <InstallTabs name="date-picker-demo" />
 
@@ -63,7 +63,7 @@ export function DeliveryDate() {
 - `DatePickerField` edits the current day. `DatePickerCalendar` uses the same value and constraints. You can render either one on its own inside the root.
 - Put `DatePickerValue` in the trigger for a formatted readout. Its `placeholder` appears when the committed date is empty.
 - Use `DatePickerPanel` for an always-visible calendar. The popover pairs `DatePickerTrigger` with `DatePickerContent`.
-- By default a calendar selection commits and closes the popover. Set `closeOnSelect={false}` to keep it open. For an explicit confirmation, set `commitMode="staged"` and render `DatePickerCancel` and `DatePickerApply`. The form and readout keep the committed date while editing.
+- Picking a day commits immediately and closes the popover by default (set `closeOnSelect={false}` to keep it open). Set `commitMode="staged"` with `DatePickerCancel` and `DatePickerApply` for explicit confirmation; see [Selection Commit](/docs/learn/selection-commit#selection-commit).
 
 ## Values and forms
 
@@ -274,7 +274,7 @@ export const signature: (props: DatePickerCalendarProps) => ReactElement =
 
 ### `DatePickerFooter`
 
-Footer action bar (`data-slot="selection-commit-footer"`, `data-picker-zone="footer"`, `data-mode`) using `--picker-inset` horizontal padding. Defaults `visibility` to `"staged"` (hidden in `"immediate"` mode; pass `visibility="always"` to keep visible) and defaults omitted `children` to `DatePickerClear` + `DatePickerApply`.
+Footer action row (`data-slot="selection-commit-footer"`, `data-picker-zone="footer"`, `data-mode`) using `--picker-inset` horizontal padding. Defaults `visibility` to `"staged"` (hidden in `"immediate"` mode; pass `visibility="always"` to keep visible) and defaults omitted `children` to `DatePickerClear` + `DatePickerApply`.
 
 ```ts
 // #fold Type check

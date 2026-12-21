@@ -9,7 +9,7 @@ related:
   - time-range-picker
 ---
 
-Use `DateRangePicker` for a stay or a reporting period. [React Aria RangeCalendar](https://react-aria.adobe.com/RangeCalendar) owns calendar navigation and selection. Two segmented fields can edit the same range.
+Use `DateRangePicker` for a stay or reporting period with a range calendar and two segmented fields (backed by React Aria per [Date and time](/docs/learn/date-and-time)).
 
 <ComponentPreview name="date-range-picker-demo" />
 
@@ -17,7 +17,7 @@ Use `DateRangePicker` for a stay or a reporting period. [React Aria RangeCalenda
 
 <InstallTabs name="date-range-picker" />
 
-Install the runnable demo with its dependencies in a shadcn/ui Base UI project.
+Requires a `shadcn/ui` Base UI project (see [prerequisites](/docs/quick-start/vite#prerequisites)). Runnable demo:
 
 <InstallTabs name="date-range-picker-demo" />
 
@@ -72,7 +72,7 @@ Both endpoints must be present for a non-empty selection. The end must follow or
 
 ## Composition
 
-Use `DateRangePickerPanel` inline or pair `DateRangePickerTrigger` with `DateRangePickerContent` for a popover. `DateRangePickerValue` displays the committed range. The default immediate mode publishes complete, valid ranges. In staged mode, Apply publishes both dates together and Cancel restores the committed range.
+Use `DateRangePickerPanel` inline or pair `DateRangePickerTrigger` with `DateRangePickerContent` for a popover. `DateRangePickerValue` displays the committed range. By default `commitMode="immediate"` publishes complete valid ranges; set `commitMode="staged"` for explicit Apply/Cancel buffering (see [Selection Commit](/docs/learn/selection-commit#selection-commit)).
 
 The calendar keeps the first click as its own selection anchor. It shares the range with the picker after the second click. If your layout swaps between a popover and a drawer, keep the same picker root mounted to preserve complete drafts. Replacing the calendar before the second click clears its anchor.
 
@@ -285,7 +285,7 @@ export const signature: (props: DateRangePickerCalendarProps) => ReactElement =
 
 ### `DateRangePickerFooter`
 
-Footer action bar (`data-slot="selection-commit-footer"`, `data-picker-zone="footer"`, `data-mode`) using `--picker-inset` horizontal padding. Hidden by default when `visibility="staged"` and `commitMode="immediate"`; defaults omitted `children` to `DateRangePickerClear` + `DateRangePickerApply`.
+Footer action row (`data-slot="selection-commit-footer"`, `data-picker-zone="footer"`, `data-mode`) using `--picker-inset` horizontal padding. Hidden by default when `visibility="staged"` and `commitMode="immediate"`; defaults omitted `children` to `DateRangePickerClear` + `DateRangePickerApply`.
 
 ```ts
 // #fold Type check
