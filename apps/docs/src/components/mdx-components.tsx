@@ -1,5 +1,6 @@
 import { Tabs } from "@base-ui/react/tabs"
 import { cn } from "cn"
+import { CodeBlock, Pre } from "fumadocs-ui/components/codeblock"
 import { TypeTable } from "fumadocs-ui/components/type-table"
 import defaultMdxComponents from "fumadocs-ui/mdx"
 import {
@@ -35,6 +36,7 @@ import {
   manualCssBlocks,
 } from "../lib/catalog/installation"
 import { useCopyFeedback } from "../shared/clipboard"
+import { type CodeFoldSummary } from "../shared/code-folds"
 import {
   loadDependencySource,
   type DependencySource,
@@ -88,6 +90,24 @@ function isCssBlock(value: unknown): value is ManualCssBlockPayload {
     typeof value.name === "string" &&
     "css" in value &&
     typeof value.css === "string"
+  )
+}
+
+function isCodeFoldSummary(value: unknown): value is CodeFoldSummary {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "id" in value &&
+    typeof value.id === "number" &&
+    Number.isInteger(value.id) &&
+    value.id >= 0 &&
+    "label" in value &&
+    typeof value.label === "string" &&
+    value.label.trim().length > 0 &&
+    "lineCount" in value &&
+    typeof value.lineCount === "number" &&
+    Number.isInteger(value.lineCount) &&
+    value.lineCount > 0
   )
 }
 
@@ -810,12 +830,267 @@ function MdxCode({ className, children, ...props }: ComponentProps<"code">) {
   )
 }
 
+type CodeSegment =
+  | {
+      readonly kind: "fold"
+      readonly fold: CodeFoldSummary
+      readonly nodes: ReactNode[]
+    }
+  | {
+      readonly kind: "visible"
+      readonly nodes: ReactNode[]
+    }
+
+function isEmptyLineElement(node: ReactNode): boolean {
+  if (
+    !isValidElement<{
+      readonly className?: string
+      readonly children?: ReactNode
+    }>(node)
+  ) {
+    return false
+  }
+  return extractPlainText(node.props.children).length === 0
+}
+
+function getLineFoldId(node: ReactNode): number | null {
+  if (!isValidElement<Record<string, unknown>>(node)) {
+    return null
+  }
+  const raw = node.props["data-code-fold"]
+  if (typeof raw !== "string" && typeof raw !== "number") {
+    return null
+  }
+  const parsed = Number(raw)
+  return Number.isInteger(parsed) && parsed >= 0 ? parsed : null
+}
+
+function partitionFoldedCodeChildren(
+  codeChildren: ReactNode,
+  foldsById: ReadonlyMap<number, CodeFoldSummary>,
+): readonly CodeSegment[] {
+  const rawNodes = Children.toArray(codeChildren)
+  const segments: CodeSegment[] = []
+
+  const pushNode = (foldId: number | null, node: ReactNode) => {
+    const fold = foldId !== null ? foldsById.get(foldId) : undefined
+    const last = segments[segments.length - 1]
+    if (fold) {
+      if (last && last.kind === "fold" && last.fold.id === fold.id) {
+        last.nodes.push("\n", node)
+      } else {
+        segments.push({ kind: "fold", fold, nodes: [node] })
+      }
+      return
+    }
+    if (last && last.kind === "visible") {
+      last.nodes.push("\n", node)
+    } else {
+      segments.push({ kind: "visible", nodes: [node] })
+    }
+  }
+
+  for (const node of rawNodes) {
+    if (typeof node === "string" && node === "\n") {
+      continue
+    }
+    pushNode(getLineFoldId(node), node)
+  }
+
+  // Drop a single leading blank separator line immediately following a fold so
+  // the visual block starts cleanly right below the fold disclosure (full copy
+  // text still preserves the original blank line).
+  for (let i = 1; i < segments.length; i += 1) {
+    const prev = segments[i - 1]
+    const curr = segments[i]
+    if (
+      prev?.kind === "fold" &&
+      curr?.kind === "visible" &&
+      curr.nodes.length >= 2 &&
+      isEmptyLineElement(curr.nodes[0])
+    ) {
+      curr.nodes.splice(0, curr.nodes[1] === "\n" ? 2 : 1)
+    }
+  }
+
+  return segments.filter((segment) => segment.nodes.length > 0)
+}
+
+function FoldedCodeCopyButton({ rawCode }: { readonly rawCode: string }) {
+  const { copied, copy } = useCopyFeedback()
+
+  return (
+    <button
+      type="button"
+      data-slot="code-fold-copy"
+      data-checked={copied || undefined}
+      aria-live="polite"
+      aria-label={copied ? "Copied code" : "Copy code"}
+      onClick={() => void copy(rawCode)}
+      className="inline-flex size-7 items-center justify-center rounded-md text-foreground/75 transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none"
+    >
+      {copied ? (
+        <CheckIcon
+          aria-hidden="true"
+          className="size-3.5 text-emerald-600 dark:text-emerald-400"
+        />
+      ) : (
+        <CopyIcon aria-hidden="true" className="size-3.5" />
+      )}
+      <span className="sr-only">{copied ? "Copied code" : "Copy code"}</span>
+    </button>
+  )
+}
+
+type MdxPreProps = ComponentProps<"pre"> & {
+  readonly title?: string | undefined
+  readonly icon?: ReactNode
+  readonly allowCopy?: boolean | "true" | "false" | undefined
+  readonly keepBackground?: boolean | undefined
+  readonly "data-code-folds"?: string | undefined
+  readonly "data-code-raw"?: string | undefined
+}
+
+function MdxPre({
+  children,
+  "data-code-folds": foldsJson,
+  "data-code-raw": rawCodeAttr,
+  ...props
+}: MdxPreProps) {
+  const folds = useMemo(
+    () => decodeList(foldsJson, isCodeFoldSummary),
+    [foldsJson],
+  )
+
+  if (folds.length === 0) {
+    return (
+      <CodeBlock {...props}>
+        <Pre>{children}</Pre>
+      </CodeBlock>
+    )
+  }
+
+  const codeElement = isValidElement<{
+    readonly className?: string
+    readonly children?: ReactNode
+  }>(children)
+    ? children
+    : null
+
+  const foldsById = new Map(folds.map((fold) => [fold.id, fold]))
+  const segments = codeElement
+    ? partitionFoldedCodeChildren(codeElement.props.children, foldsById)
+    : []
+
+  if (segments.length === 0) {
+    return (
+      <CodeBlock {...props}>
+        <Pre>{children}</Pre>
+      </CodeBlock>
+    )
+  }
+
+  const rawCode = rawCodeAttr ?? extractPlainText(children)
+  const allowCopy = props.allowCopy !== false && props.allowCopy !== "false"
+  const codeClassName = codeElement?.props.className
+
+  return (
+    <CodeBlock
+      {...props}
+      allowCopy={false}
+      viewportProps={{ className: "py-0" }}
+      Actions={(actionProps) => (
+        <div
+          {...actionProps}
+          className={cn("empty:hidden", actionProps.className)}
+        >
+          {allowCopy ? <FoldedCodeCopyButton rawCode={rawCode} /> : null}
+        </div>
+      )}
+    >
+      {segments.map((segment, index) => {
+        if (segment.kind === "fold") {
+          return (
+            <details
+              key={`fold-${segment.fold.id}`}
+              data-slot="code-fold"
+              data-fold-id={segment.fold.id}
+              className="group/fold border-b border-border/60 bg-muted/25 first:border-t-0 [&:not(:first-child)]:border-t"
+            >
+              <summary
+                className={cn(
+                  "flex cursor-pointer list-none items-center gap-1.5 px-4 py-2 font-mono text-xs text-foreground/80 select-none transition-colors hover:bg-muted/50 hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60 focus-visible:outline-none [&::-webkit-details-marker]:hidden",
+                  !props.title && index === 0 && "pr-12",
+                )}
+              >
+                <ChevronRightIcon
+                  aria-hidden="true"
+                  className="size-3.5 shrink-0 transition-transform duration-150 group-open/fold:rotate-90 motion-reduce:transition-none"
+                />
+                <span>{segment.fold.label}</span>
+                <span className="text-foreground/75">
+                  ({segment.fold.lineCount}{" "}
+                  {segment.fold.lineCount === 1 ? "line" : "lines"})
+                </span>
+              </summary>
+              <div className="border-t border-border/40 bg-background/40 py-2">
+                <Pre>
+                  <code className={codeClassName}>{segment.nodes}</code>
+                </Pre>
+              </div>
+            </details>
+          )
+        }
+
+        return (
+          <div key={`visible-${index}`} className="py-3.5">
+            <Pre>
+              <code className={codeClassName}>{segment.nodes}</code>
+            </Pre>
+          </div>
+        )
+      })}
+    </CodeBlock>
+  )
+}
+
+export interface AsideProps {
+  readonly title: string
+  readonly children?: ReactNode
+  readonly className?: string | undefined
+}
+
+export function Aside({ title, children, className }: AsideProps) {
+  return (
+    <details
+      data-slot="aside"
+      className={cn(
+        "group/aside my-6 rounded-xl border border-border bg-muted/30 text-sm text-foreground",
+        className,
+      )}
+    >
+      <summary className="flex cursor-pointer list-none items-center gap-2 rounded-xl px-4 py-3 font-medium text-foreground select-none transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none group-open/aside:rounded-b-none group-open/aside:border-b group-open/aside:border-border/70 [&::-webkit-details-marker]:hidden">
+        <ChevronRightIcon
+          aria-hidden="true"
+          className="size-4 shrink-0 text-foreground/75 transition-transform duration-150 group-open/aside:rotate-90 motion-reduce:transition-none"
+        />
+        <span>{title}</span>
+      </summary>
+      <div className="px-4 py-3 text-foreground/90 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
+        {children}
+      </div>
+    </details>
+  )
+}
+
 export function getMdxComponents() {
   return {
     ...defaultMdxComponents,
+    pre: MdxPre,
     table: MdxTable,
     tr: MdxTr,
     code: MdxCode,
+    Aside,
     ComponentPreview,
     InstallTabs,
     ComponentSource,

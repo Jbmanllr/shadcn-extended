@@ -8,6 +8,7 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { MemoryRouter } from "react-router"
 import { rawConfigSchema } from "shadcn/schema"
+import { createHighlighter } from "shiki"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("fumadocs-mdx/macro", () => ({
@@ -20,11 +21,14 @@ import { CATALOG_COMPONENTS } from "../../../src/.generated/catalog"
 import { makeTempDir } from "../infra/temp-directory"
 import { AIHandoffMenu } from "../../../src/components/ai-handoff-menu"
 import {
+  Aside,
   getMdxComponents,
   InstallTabs,
   MdxPageContext,
   RelatedComponents,
 } from "../../../src/components/mdx-components"
+import { transformerCodeFolds } from "../../../src/build/shiki-fold-transformer"
+import { parseCodeFolds } from "../../../src/shared/code-folds"
 import {
   buildAiHandoffLinks,
   buildMcpConfigSnippet,
@@ -822,6 +826,161 @@ describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs
     )
     expect(tableHtml).toContain('data-slot="kbd"')
     expect(tableHtml).toContain("Escape")
+  })
+
+  it("parses code folds, tags folded Shiki lines, and renders closed-by-default collapsible folds without leaking markers", async () => {
+    const sample = [
+      "// #fold",
+      'import { Container } from "@/components/ui/shadcn-extended/container"',
+      "// #endfold",
+      "",
+      "<Container rails>Hello</Container>",
+    ].join("\n")
+
+    const parsed = parseCodeFolds(sample)
+    expect(parsed.errors).toEqual([])
+    expect(parsed.folds).toEqual([
+      { id: 0, label: "Show imports", startLine: 0, endLine: 0, lineCount: 1 },
+    ])
+    expect(parsed.cleanCode).toBe(
+      [
+        'import { Container } from "@/components/ui/shadcn-extended/container"',
+        "",
+        "<Container rails>Hello</Container>",
+      ].join("\n"),
+    )
+
+    const customLabel = parseCodeFolds(
+      [
+        "// #fold Show helper component",
+        "function Cards() { return null }",
+        "// #endfold",
+        "<Cards />",
+      ].join("\n"),
+    )
+    expect(customLabel.errors).toEqual([])
+    expect(customLabel.folds[0]?.label).toBe("Show helper component")
+
+    expect(parseCodeFolds("// #fold\nconst a = 1\n").errors).toHaveLength(1)
+    expect(parseCodeFolds("const a = 1\n// #endfold\n").errors).toHaveLength(1)
+    expect(
+      parseCodeFolds(
+        "// #fold\n// #fold\nconst a = 1\n// #endfold\n// #endfold",
+      ).errors.length,
+    ).toBeGreaterThan(0)
+    expect(
+      parseCodeFolds("// #fold\n// #endfold\nconst a = 1").errors,
+    ).toHaveLength(1)
+
+    const highlighter = await createHighlighter({
+      themes: ["github-light"],
+      langs: ["tsx"],
+    })
+    const hast = highlighter.codeToHast(sample, {
+      lang: "tsx",
+      theme: "github-light",
+      transformers: [transformerCodeFolds()],
+    })
+    const preNode = hast.children[0] as {
+      readonly tagName: string
+      readonly properties: Record<string, unknown>
+      readonly children: ReadonlyArray<{
+        readonly tagName: string
+        readonly children: ReadonlyArray<{
+          readonly type: string
+          readonly tagName?: string
+          readonly properties?: Record<string, unknown>
+        }>
+      }>
+    }
+    expect(preNode.tagName).toBe("pre")
+    expect(preNode.properties["data-code-folds"]).toBe(
+      JSON.stringify([{ id: 0, label: "Show imports", lineCount: 1 }]),
+    )
+    expect(preNode.properties["data-code-raw"]).toBe(parsed.cleanCode)
+
+    const lineElements = preNode.children[0]!.children.filter(
+      (child) => child.type === "element",
+    )
+    expect(lineElements).toHaveLength(3)
+    expect(lineElements[0]!.properties?.["data-code-fold"]).toBe("0")
+    expect(lineElements[1]!.properties?.["data-code-fold"]).toBeUndefined()
+    expect(lineElements[2]!.properties?.["data-code-fold"]).toBeUndefined()
+
+    const mdxComponents = getMdxComponents()
+    const PreComp = mdxComponents.pre!
+    const foldedHtml = renderToStaticMarkup(
+      createElement(
+        PreComp as unknown as React.ComponentType<Record<string, unknown>>,
+        {
+          "data-code-folds": preNode.properties["data-code-folds"],
+          "data-code-raw": preNode.properties["data-code-raw"],
+          children: createElement(
+            "code",
+            null,
+            createElement(
+              "span",
+              { className: "line", "data-code-fold": "0" },
+              'import { Container } from "@/components/ui/shadcn-extended/container"',
+            ),
+            "\n",
+            createElement("span", { className: "line" }),
+            "\n",
+            createElement(
+              "span",
+              { className: "line" },
+              "<Container rails>Hello</Container>",
+            ),
+          ),
+        },
+      ),
+    )
+
+    expect(foldedHtml).toContain('data-slot="code-fold"')
+    expect(foldedHtml).toMatch(
+      /<details\b(?![^>]*\bopen\b)[^>]*data-slot="code-fold"/,
+    )
+    expect(foldedHtml).toContain("Show imports")
+    expect(foldedHtml).toContain("(1 line)")
+    expect(foldedHtml).toContain('data-slot="code-fold-copy"')
+    expect(foldedHtml).toContain("Container")
+    expect(foldedHtml).not.toContain("#fold")
+    expect(foldedHtml).not.toContain("#endfold")
+    expect(foldedHtml).not.toContain("data-code-raw")
+
+    const plainHtml = renderToStaticMarkup(
+      createElement(
+        PreComp as unknown as React.ComponentType<Record<string, unknown>>,
+        {
+          children: createElement(
+            "code",
+            null,
+            createElement("span", { className: "line" }, "const x = 1"),
+          ),
+        },
+      ),
+    )
+    expect(plainHtml).not.toContain('data-slot="code-fold"')
+    expect(plainHtml).toContain("const x = 1")
+  })
+
+  it("registers Aside in getMdxComponents and renders a closed-by-default native <details> disclosure", () => {
+    const mdxComponents = getMdxComponents()
+    expect(mdxComponents.Aside).toBe(Aside)
+
+    const html = renderToStaticMarkup(
+      createElement(
+        Aside,
+        { title: "Why this stays closed" },
+        createElement("p", null, "Optional depth for returning readers."),
+      ),
+    )
+
+    expect(html).toContain('data-slot="aside"')
+    expect(html).toMatch(/<details\b(?![^>]*\bopen\b)[^>]*data-slot="aside"/)
+    expect(html).toContain("<summary")
+    expect(html).toContain("Why this stays closed")
+    expect(html).toContain("Optional depth for returning readers.")
   })
 
   it("renders DocsRoute metadata, JSON-LD, markdown link, breadcrumbs, and badges synchronously, and returns 404 for unknown docs routes", async () => {

@@ -70,7 +70,15 @@ A component can return several cards. When each card renders one in-flow element
 If a component returns cells with different row heights or column spans, pass `guideRows` to prepare guides for the largest number of rows across all widths. For example, twelve cards in two or three columns need at most six rows.
 
 ```tsx
-<Grid columns={{ base: 2, md: 3 }} segmentedGuides guideRows={6}>
+// #fold
+import { Grid, GridCell } from "@/components/ui/shadcn-extended/grid"
+
+function Cards() {
+  return <GridCell className="p-4">Card</GridCell>
+}
+// #endfold
+
+;<Grid columns={{ base: 2, md: 3 }} segmentedGuides guideRows={6}>
   <Cards />
 </Grid>
 ```
