@@ -1,0 +1,233 @@
+---
+title: Selection Commit, Staged Drafts & Reconciliation
+description: Immediate commit vs Staged Draft lifecycles, dismissPolicy, Clear vs Reset, Partial Selection, and Selection Reconciliation across Breakpoints.
+---
+
+Clicking an option inside a desktop `Popover` usually takes effect immediately. Inside a mobile [**Drawer**](/docs/learn/choosing-a-surface#drawer), committing every tap immediately makes it hard to explore options or back out without mutating form state—and swapping from a **Drawer** to a `Popover` mid-edit should never silently commit or drop half-finished edits.
+
+A second problem appears outside overlays: stock `Tabs` selects one string value (`string`), while stock `Accordion` accepts an array (`string[]`) that can also be empty. Keeping both in sync across [**Breakpoints**](/docs/learn/resolution-cascade#breakpoint) requires explicit mapping rules.
+
+## Selection Commit
+
+**Selection Commit** is the policy governing when edits inside an overlay or picker take effect on the committed value—either immediately on each interaction (`"immediate"`) or buffered in a **Staged Draft** until explicitly confirmed (`"staged"`).
+
+An [**Overlay Session**](/docs/learn/overlay-sessions#overlay-session) fixes its **Selection Commit** policy on an accepted opening and retains that policy across a live [**Surface Swap**](/docs/learn/overlay-sessions#surface-swap):
+
+- Opening in a mobile **Drawer** configured for `"staged"` keeps **Apply** and **Cancel** visible even if the viewport widens to a `Popover` mid-session.
+- Opening in a desktop `Popover` configured for `"immediate"` continues committing valid selections right away even if the viewport narrows to a **Drawer**.
+- The next accepted opening reads the active **Surface**'s policy fresh.
+
+## Staged Draft
+
+A **Staged Draft** is a transient working copy of a value or selection buffered while an overlay is open, committed atomically on explicit confirmation or discarded on dismissal.
+
+Lift [`useStagedValue`](/docs/reference/hooks#usestagedvalue) above [`Adaptive`](/docs/components/adaptive) and bind it to your overlay controller with `staged.bindOverlay(overlay)` so work-in-progress edits survive a live **Surface Swap**:
+
+```tsx
+// #fold Show imports
+import { Button } from "@/components/ui/button"
+import { Calendar } from "@/components/ui/calendar"
+import {
+  Drawer,
+  DrawerContent,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
+import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+import { useStagedValue } from "@/hooks/use-staged-value"
+// #endfold
+
+export function AdaptiveReleaseDay() {
+  const staged = useStagedValue<Date | undefined>({
+    defaultValue: new Date(2026, 3, 15),
+  })
+  const overlay = staged.bindOverlay(
+    useAdaptiveOverlay({
+      nativeSurface: "popover",
+      responsive: { base: "drawer-bottom", md: "popover" },
+      commitMode: { drawer: "staged", popover: "immediate" },
+    }),
+  )
+
+  const handleSelect = (next: Date | undefined) => {
+    if (overlay.commitMode === "immediate") {
+      staged.commit(next)
+      overlay.close()
+      return
+    }
+    staged.setDraft(next)
+  }
+
+  return (
+    <Adaptive
+      overlay={overlay}
+      base={
+        <Drawer {...overlay.root} swipeDirection="down">
+          <DrawerTrigger
+            {...overlay.trigger}
+            render={<Button variant="outline" />}
+          >
+            {staged.committed?.toDateString() ?? "Pick date"}
+          </DrawerTrigger>
+          <DrawerContent {...overlay.content}>
+            <DrawerHeader>
+              <DrawerTitle>Release date</DrawerTitle>
+            </DrawerHeader>
+            <Calendar
+              mode="single"
+              selected={staged.draft}
+              onSelect={handleSelect}
+            />
+            {overlay.commitMode === "staged" && (
+              <DrawerFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    staged.discard()
+                    overlay.close()
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  onClick={() => {
+                    staged.commit()
+                    overlay.close()
+                  }}
+                >
+                  Apply
+                </Button>
+              </DrawerFooter>
+            )}
+          </DrawerContent>
+        </Drawer>
+      }
+      md={
+        <Popover {...overlay.root}>
+          <PopoverTrigger
+            {...overlay.trigger}
+            render={<Button variant="outline" />}
+          >
+            {staged.committed?.toDateString() ?? "Pick date"}
+          </PopoverTrigger>
+          <PopoverContent {...overlay.content}>
+            <Calendar
+              mode="single"
+              selected={
+                overlay.commitMode === "staged"
+                  ? staged.draft
+                  : staged.committed
+              }
+              onSelect={handleSelect}
+            />
+          </PopoverContent>
+        </Popover>
+      }
+    />
+  )
+}
+```
+
+### Dismiss Policy
+
+Pickers that own their own overlay dismissal expose `dismissPolicy` to decide what happens on `outside-press`, `swipe`, `escape-key`, or `close-watcher`:
+
+- **`"discard"` (default):** discards the **Staged Draft** back to the committed value, invokes `onCancel` when dirty, and closes the overlay.
+- **`"commit"`:** commits a valid dirty **Staged Draft** on accepted dismissal; an invalid draft leaves the committed value unchanged.
+- **`"prevent"`:** blocks dismissal while the **Staged Draft** or pending input is dirty and invokes `onDirtyDismissAttempt`, leaving explicit **Apply** and **Cancel** buttons available.
+
+The standalone [`useStagedValue`](/docs/reference/hooks#usestagedvalue) hook has no `dismissPolicy` option; handle dismissal on your host overlay's `onOpenChange`.
+
+### Clear
+
+**Clear** is the action that empties a picker's or filter's current selection or **Partial Selection** without closing its overlay. It is available whenever an empty selection is permitted and the current value is non-empty or incomplete.
+
+### Reset
+
+**Reset** is the action that restores a picker's or filter's current selection to its configured default baseline—falling back to empty when no default is configured—without closing its overlay. It is available in both `"immediate"` and `"staged"` **Selection Commit** modes whenever the baseline is valid and differs from the current selection or an incomplete **Partial Selection** is present.
+
+| Action    | Effect                                                    | Closes overlay? |
+| --------- | --------------------------------------------------------- | --------------- |
+| Apply     | Commits a valid **Staged Draft**                          | Yes             |
+| Cancel    | Discards the **Staged Draft** back to the committed value | Yes             |
+| **Clear** | Sets the selection to empty (`null` or `[]`) when allowed | No              |
+| **Reset** | Restores the configured default baseline when allowed     | No              |
+
+## Partial Selection
+
+A **Partial Selection** is an incomplete selection state—such as a two-bound range where only the start bound has been entered—held outside committed state. It is distinct from a **Staged Draft** and is never emitted to `onValueChange` or serialized into `<form>` submissions until the visitor completes it, triggers **Clear**, or triggers **Reset**.
+
+Keep the picker root mounted above changing **Surfaces** so an incomplete **Partial Selection** stays visible across a live [**Surface Swap**](/docs/learn/overlay-sessions#surface-swap) while committed form inputs remain untouched.
+
+## Selection Reconciliation
+
+**Selection Reconciliation** is the policy governing how single-value, empty, and multi-item selection states map across mismatched control presentations when switching [**Breakpoints**](/docs/learn/resolution-cascade#breakpoint)—such as stock `Tabs` and stock `Accordion`—distinct from **Selection Commit**.
+
+[`useAdaptiveSelection`](/docs/reference/hooks#useadaptiveselection) bridges `Tabs` (single active value) and `Accordion` (empty, single, or multiple open items) above [`Adaptive`](/docs/components/adaptive) with configurable empty and multi-item reconciliation policies (`fallbackValue`, `collapsePolicy`):
+
+```tsx
+// #fold Show imports
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion"
+import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { useAdaptiveSelection } from "@/hooks/use-adaptive-selection"
+// #endfold
+
+export function AccountSections() {
+  const section = useAdaptiveSelection("profile")
+
+  return (
+    <Adaptive
+      base={
+        <Accordion {...section.accordion}>
+          <AccordionItem value="profile">
+            <AccordionTrigger>Profile</AccordionTrigger>
+            <AccordionContent>Public handle and avatar</AccordionContent>
+          </AccordionItem>
+          <AccordionItem value="billing">
+            <AccordionTrigger>Billing</AccordionTrigger>
+            <AccordionContent>Plan and invoices</AccordionContent>
+          </AccordionItem>
+        </Accordion>
+      }
+      md={
+        <Tabs {...section.tabs}>
+          <TabsList>
+            <TabsTrigger value="profile">Profile</TabsTrigger>
+            <TabsTrigger value="billing">Billing</TabsTrigger>
+          </TabsList>
+          <TabsContent value="profile">Public handle and avatar</TabsContent>
+          <TabsContent value="billing">Plan and invoices</TabsContent>
+        </Tabs>
+      }
+    />
+  )
+}
+```
+
+## Faceted filters and command panels
+
+Both [`FacetedFilter`](/docs/components/faceted-filter) and [`CommandPanel`](/docs/components/command-panel) commit selections immediately by default. When a filter bar or mobile facet panel needs explicit **Apply** / **Cancel** staging, compose [`FacetedFilterInline`](/docs/components/faceted-filter#facetedfilterinline) inside [`Adaptive`](/docs/components/adaptive) with [`useStagedValue`](/docs/reference/hooks#usestagedvalue) and [`useAdaptiveOverlay`](/docs/reference/hooks#useadaptiveoverlay).
+
+<Aside title="Form serialization and controlled open symmetry">
+`<form>` `FormData` submission, `required` constraint validation, and native `<form>` `reset` events always reflect the committed value—never an uncommitted **Staged Draft** or **Partial Selection**. When `open` is controlled (`open !== undefined`), a rejected dismissal request (where the parent keeps `open={true}`) preserves the active **Staged Draft**, **Partial Selection**, and search query without invoking `onCancel` or auto-committing. An external `open: true → false` transition silently discards uncommitted draft state without invoking `onCancel` or `onValueChange`.
+</Aside>
+
+Next, see how **Selection Commit**, **Staged Draft**, and **Partial Selection** apply to calendar dates, clock times, ranges, and time zones in [Date and time](/docs/learn/date-and-time).
+
+<RelatedComponents names={["adaptive", "faceted-filter", "command-panel"]} />

@@ -132,7 +132,7 @@ jobs:
               registry_tests_needed="true"
             fi
 
-            if [[ ! "$file" =~ ^(docs/.*\.(md|txt)|docs/(components|guides)/.*\.mdx$|docs/index\.mdx$|[^/]+\.md|LICENSE|apps/docs/.*)$ ]]; then
+            if [[ ! "$file" =~ ^(docs/.*\.(md|txt)|docs/(components|quick-start|learn|guides|reference)/.*\.mdx$|docs/index\.mdx$|[^/]+\.md|LICENSE|apps/docs/.*)$ ]]; then
               registry_tests_needed="true"
             fi
 

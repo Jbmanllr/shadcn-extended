@@ -1172,10 +1172,13 @@ describe("emit-seo-artifacts and dev-seo-middleware", () => {
     expect(sitemapBody).toContain("<loc>http://localhost:5173/</loc>")
     expect(sitemapBody).not.toContain("/families")
     expect(sitemapBody).toContain(
-      "<loc>http://localhost:5173/docs/guides/getting-started</loc>",
+      "<loc>http://localhost:5173/docs/quick-start/vite</loc>",
     )
     expect(sitemapBody).toContain(
-      "<loc>http://localhost:5173/docs/guides/date-and-time</loc>",
+      "<loc>http://localhost:5173/docs/learn/date-and-time</loc>",
+    )
+    expect(sitemapBody).toContain(
+      "<loc>http://localhost:5173/docs/reference/hooks</loc>",
     )
     expect(sitemapBody).toContain(
       "<loc>http://localhost:5173/playgrounds</loc>",

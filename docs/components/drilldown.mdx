@@ -34,7 +34,7 @@ Try toggling multi-view drilldown across `Drawer`, `Sheet`, and `Dialog` breakpo
 ### Prerequisites & Peer Setup
 
 - Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
-- Wraps only stock `@/components/ui/button` and the standalone [`use-drilldown`](/docs/guides/hooks#use-drilldown) hook—zero stock `Dialog`, `Drawer`, `Sheet`, `AlertDialog`, or icon-library dependencies.
+- Wraps only stock `@/components/ui/button` and the standalone [`use-drilldown`](/docs/reference/hooks#use-drilldown) hook—zero stock `Dialog`, `Drawer`, `Sheet`, `AlertDialog`, or icon-library dependencies.
 
 The runnable demo installs `adaptive-overlay-css` for reduced motion, non-modal backdrops, coarse-pointer close targets and Surface Swaps. When composing this example yourself with stock Dialog and Sheet, include the same style item once.
 
@@ -259,7 +259,7 @@ export function InlineSettingsCard() {
 
 ## API Reference
 
-For the standalone stack controller hook (`useDrilldown`, `UseDrilldownOptions`, and `UseDrilldownResult`), see [`useDrilldown` in Standalone Hooks](/docs/guides/hooks#usedrilldown).
+For the standalone stack controller hook (`useDrilldown`, `UseDrilldownOptions`, and `UseDrilldownResult`), see [`useDrilldown` in Standalone Hooks](/docs/reference/hooks#usedrilldown).
 
 ### `Drilldown`
 
@@ -278,7 +278,7 @@ export const signature: <TView extends string = string>(
 ) => JSX.Element = Drilldown
 ```
 
-Root multi-level drilldown container (`data-slot="drilldown"`). Accepts either an external `controller` from [`useDrilldown`](/docs/guides/hooks#usedrilldown) or standalone stack options (`defaultView`, `stack`, `onStackChange`, `resetOnClose`). Exposes live state attributes `data-view`, `data-depth`, and `data-direction` (`"forward" | "back" | "idle"`), animates height and directional view transitions (respecting `prefers-reduced-motion` and RTL), manages forward/back/reset focus restoration via optional `resolveFocus`, and automatically pops back if the active managed `<DrilldownView>` unmounts. See [Usage](#usage).
+Root multi-level drilldown container (`data-slot="drilldown"`). Accepts either an external `controller` from [`useDrilldown`](/docs/reference/hooks#usedrilldown) or standalone stack options (`defaultView`, `stack`, `onStackChange`, `resetOnClose`). Exposes live state attributes `data-view`, `data-depth`, and `data-direction` (`"forward" | "back" | "idle"`), animates height and directional view transitions (respecting `prefers-reduced-motion` and RTL), manages forward/back/reset focus restoration via optional `resolveFocus`, and automatically pops back if the active managed `<DrilldownView>` unmounts. See [Usage](#usage).
 
 <auto-type-table
   path="registry/shadcn/ui/overlays/drilldown.tsx"
@@ -434,7 +434,7 @@ import type { UseDrilldownResult } from "@/hooks/use-drilldown"
 export const signature: () => UseDrilldownResult<string> = useDrilldownContext
 ```
 
-Reads the active `UseDrilldownResult<string>` controller (`currentView`, `stack`, `depth`, `canGoBack`, `direction`, `lastPoppedView`, `push`, `pop`, `popTo`, `requestBack`, `registerBackGuard`, `reset`, `bindOverlay`) from the nearest enclosing `<Drilldown>`. **Throws** `Error("useDrilldownContext must be used within <Drilldown>.")` when called outside `<Drilldown>`. See [`useDrilldown` in Standalone Hooks](/docs/guides/hooks#usedrilldown).
+Reads the active `UseDrilldownResult<string>` controller (`currentView`, `stack`, `depth`, `canGoBack`, `direction`, `lastPoppedView`, `push`, `pop`, `popTo`, `requestBack`, `registerBackGuard`, `reset`, `bindOverlay`) from the nearest enclosing `<Drilldown>`. **Throws** `Error("useDrilldownContext must be used within <Drilldown>.")` when called outside `<Drilldown>`. See [`useDrilldown` in Standalone Hooks](/docs/reference/hooks#usedrilldown).
 
 ## Accessibility & Keyboard Interactions
 

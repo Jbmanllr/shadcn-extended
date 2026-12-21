@@ -33,7 +33,7 @@ status: new
 ### Prerequisites & Peer Setup
 
 - Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
-- Wraps only unmodified stock `accordion`, `button`, `drawer`, and `navigation-menu` primitives plus [`Drilldown`](/docs/components/drilldown) and [`use-drilldown`](/docs/guides/hooks#use-drilldown).
+- Wraps only unmodified stock `accordion`, `button`, `drawer`, and `navigation-menu` primitives plus [`Drilldown`](/docs/components/drilldown) and [`use-drilldown`](/docs/reference/hooks#use-drilldown).
 
 For stock `NavigationMenu` alone, install [Nav Entries](/docs/components/nav-entries). To share a tree with an accordion, Drilldown or nested Drawer, install `nav-list` and import both `NavLink` and `NavSection` from `@/components/ui/shadcn-extended/nav-list`. This includes the stock presentation and switches to mobile rows inside `NavList`. Flat lists retain Drilldown. Sections also retain Base UI Drawer and the stock Accordion icons.
 
@@ -139,11 +139,11 @@ export function SidebarNav() {
   return (
     <aside aria-label="Documentation navigation" className="w-64">
       <NavList mode="accordion" defaultValue={["guides"]}>
-        <NavSection value="guides" title="Guides">
-          <NavLink href="/docs/guides/getting-started" active>
-            Getting Started
+        <NavSection value="quick-start" title="Quick Starts">
+          <NavLink href="/docs/quick-start/vite" active>
+            React & Vite
           </NavLink>
-          <NavLink href="/docs/guides/installation">Installation</NavLink>
+          <NavLink href="/docs/quick-start/nextjs">Next.js App Router</NavLink>
         </NavSection>
         <NavLink href="/components">Components</NavLink>
       </NavList>

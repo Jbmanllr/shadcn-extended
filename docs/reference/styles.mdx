@@ -1,0 +1,200 @@
+---
+title: Styles & CSS Contracts
+description: Reference for the adaptive-overlay-css and patterns registry:style manifests, public CSS custom properties, and shared data-* attributes.
+---
+
+Reference for the two opt-in `registry:style` manifests (`adaptive-overlay-css` and `patterns`), shared CSS custom properties, and cross-component `data-*` contracts. For how `shadcn-extended` inherits your Base UI theme and gates styles with low-specificity custom properties, see [Styling & Base UI Inheritance](/docs/learn/styling).
+
+## `adaptive-overlay-css`
+
+`adaptive-overlay-css` is a standalone, CSS-only `registry:style` item with zero JavaScript, React wrappers, or theme tokens. Install it when composing unmodified stock `Dialog` or `Sheet` overlays with [`Adaptive`](/docs/components/adaptive) and [`useAdaptiveOverlay`](/docs/reference/hooks#useadaptiveoverlay) without installing [`DrawerKeyboardShell`](/docs/components/drawer-keyboard-shell) (which pulls it transitively):
+
+- Hides stock `Dialog` and `Sheet` backdrop overlays whenever their sibling content carries `[data-non-modal]`.
+- Enlarges direct `Dialog` and `Sheet` close-button hit targets to `2.75rem × 2.75rem` (44 px at 16 px root font size) via `::after` under `@media (any-pointer: coarse)` without changing visual button size.
+- Disables animations and transitions on `[data-slot="dialog-overlay"]` under `@media (prefers-reduced-motion: reduce)`.
+- Bounds deferred swap panels (`[data-adaptive-deferred]`) to `100dvw × 100dvh` with `overflow: auto`.
+- Suppresses enter animations during a live [**Surface Swap**](/docs/learn/overlay-sessions#surface-swap) on `[data-adaptive-swapped][data-open]` and `[data-adaptive-swapped][data-starting-style]`.
+
+<InstallTabs name="adaptive-overlay-css" />
+
+### Manual Overlay CSS
+
+If you install manually instead of using the CLI, add the exact same rules from `adaptive-overlay-css.manifest.json` to your global stylesheet (`src/index.css` or `app/globals.css`):
+
+```css
+[data-slot="dialog-overlay"]:has(
+  ~ [data-slot="dialog-content"][data-non-modal]
+) {
+  display: none;
+}
+
+[data-slot="sheet-overlay"]:has(~ [data-slot="sheet-content"][data-non-modal]) {
+  display: none;
+}
+
+@media (any-pointer: coarse) {
+  :where([data-slot="dialog-content"] > [data-slot="dialog-close"])::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 100%;
+    height: 100%;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    transform: translate(-50%, -50%);
+  }
+
+  :where([data-slot="sheet-content"] > [data-slot="sheet-close"])::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 100%;
+    height: 100%;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    transform: translate(-50%, -50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="dialog-overlay"] {
+    animation: none;
+    animation-duration: 0s;
+    transition: none;
+    transition-duration: 0s;
+  }
+}
+
+[data-adaptive-deferred] {
+  max-width: 100dvw;
+  max-height: 100dvh;
+  overflow: auto;
+}
+
+[data-adaptive-swapped][data-open],
+[data-adaptive-swapped][data-starting-style] {
+  animation: none;
+  animation-duration: 0s;
+  transition-duration: 0s;
+}
+```
+
+## `patterns`
+
+`patterns` is a standalone, CSS-only `registry:style` item that adds hatched and dotted background treatments on first paint with zero JavaScript, React wrappers, measurements, or theme tokens. Each low-specificity rule is shared between the utility class (`.pattern-hatched`, `.pattern-dotted`) and the matching [`GridCell`](/docs/components/grid#gridcell) attribute (`[data-slot="grid-cell"][data-pattern="hatched"]`, `[data-slot="grid-cell"][data-pattern="dotted"]`). Unrelated elements with a `data-pattern` attribute stay plain.
+
+<InstallTabs name="patterns" />
+
+### Manual CSS
+
+If you install manually instead of using the CLI, add the exact same rules from `patterns.manifest.json` to your global stylesheet (`src/index.css` or `app/globals.css`):
+
+```css
+@layer components {
+  :where(.pattern-hatched, [data-slot="grid-cell"][data-pattern="hatched"]) {
+    background-image: repeating-linear-gradient(
+      var(--hatch-angle, 315deg),
+      var(--pattern-color, var(--border)) 0 var(--pattern-stroke, 1px),
+      transparent var(--pattern-stroke, 1px) var(--pattern-size, 10px)
+    );
+    background-size: auto;
+    background-position: center;
+  }
+
+  :where(.pattern-dotted, [data-slot="grid-cell"][data-pattern="dotted"]) {
+    background-image: radial-gradient(
+      circle,
+      var(--pattern-color, var(--border))
+        calc(var(--pattern-stroke, 1px) - 0.5px),
+      transparent calc(var(--pattern-stroke, 1px) + 0.5px)
+    );
+    background-size: var(--pattern-size, 10px) var(--pattern-size, 10px);
+    background-position: center;
+  }
+}
+```
+
+### Pattern Custom Properties
+
+All four custom properties inherit from any ancestor and resolve locally where the background paints, so light and dark subtrees follow their local `--border` color automatically:
+
+| Custom property    | Default         | Scope                                               |
+| ------------------ | --------------- | --------------------------------------------------- |
+| `--pattern-color`  | `var(--border)` | Stroke or dot color (gaps stay transparent)         |
+| `--pattern-size`   | `10px`          | Repeat spacing for both diagonal lines and dot grid |
+| `--pattern-stroke` | `1px`           | Line width for hatching and dot radius              |
+| `--hatch-angle`    | `315deg`        | Diagonal angle for hatching only (dots stay fixed)  |
+
+Because the rules live in `@layer components` with `:where(...)` specificity, ordinary utilities or theme rules can hide and restore either texture on the same host (for example `bg-none`, `dark:bg-none`, or `[--pattern-color:transparent]`) without unmounting content or losing focus.
+
+```tsx
+export function PatternedElements() {
+  return (
+    <>
+      <div className="pattern-hatched bg-muted/40 p-6">
+        Full-width hatched band
+      </div>
+
+      <a
+        href="/changelog"
+        className="pattern-dotted inline-flex items-center rounded-md border bg-background px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring"
+      >
+        Read changelog
+      </a>
+
+      <button
+        type="button"
+        className="pattern-hatched inline-flex items-center rounded-md border bg-background px-4 py-2 text-sm font-medium [--hatch-angle:45deg] [--pattern-size:12px]"
+      >
+        Preview action
+      </button>
+    </>
+  )
+}
+```
+
+## Overlay and Keyboard Tokens
+
+Overlay and picker shells gate safe-area padding, virtual-keyboard insets, and coarse-pointer action sizing through low-specificity CSS custom properties so consumer `cn()` utility classes retain cascade precedence. See [Styling & Base UI Inheritance](/docs/learn/styling#css-custom-properties-and-cascade-gating).
+
+| Custom property                     | Scope                                                                                                                                  |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `--responsive-overlay-bottom-inset` | Bottom safe-area and keyboard clearance applied by [`DrawerKeyboardShell`](/docs/components/drawer-keyboard-shell)                     |
+| `--drawer-keyboard-inset`           | Live virtual-keyboard inset supplied to mobile drawer shells                                                                           |
+| `--selection-commit-action-min`     | Minimum height for [**Selection Commit**](/docs/learn/selection-commit#selection-commit) footer actions (`2.75rem` on coarse pointers) |
+
+## Picker and Facet Surface Tokens
+
+Standalone date and time pickers ([`DatePicker`](/docs/components/date-picker), [`DateRangePicker`](/docs/components/date-range-picker), [`TimePicker`](/docs/components/time-picker), [`TimeRangePicker`](/docs/components/time-range-picker), [`DateTimePicker`](/docs/components/date-time-picker)) and [`FacetedFilterInline`](/docs/components/faceted-filter#facetedfilterinline) adapt their frame, background, padding, and hit targets automatically via CSS custom properties when placed inside stock `Drawer`, `Sheet`, `Dialog`, or `Popover` content slots:
+
+| Custom property       | Inline default   | Inside overlay slots                                          | Scope                                                                     |
+| --------------------- | ---------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `--picker-background` | `var(--popover)` | `transparent` (`Drawer`, `Sheet`, `Dialog`, `Popover`)        | Temporal picker panel background                                          |
+| `--picker-frame`      | `1px` / radius   | `0px` (`Drawer`, `Sheet`, `Dialog`, `Popover`)                | Temporal picker panel border width and corner radius                      |
+| `--picker-inset`      | `--spacing(3)`   | `0px` (`Drawer`, `Sheet`)                                     | Temporal picker header and footer inline padding                          |
+| `--picker-target`     | fallback auto    | `2.75rem` (`Drawer`, `Sheet`; coarse pointer uses `2.75rem`)  | Minimum hit-target size for footer actions, calendar nav, and DST buttons |
+| `--facet-background`  | `var(--popover)` | `transparent` (`Drawer`, `Sheet`, `Dialog`, `Popover`)        | `FacetedFilterInline` panel background                                    |
+| `--facet-frame`       | `1px` / radius   | `0px` (`Drawer`, `Sheet`, `Dialog`, `Popover`)                | `FacetedFilterInline` panel border width and corner radius                |
+| `--facet-target`      | unset            | `2.75rem` (`Drawer`, `Sheet`; coarse pointer uses `min-h-11`) | Minimum height for facet search inputs, option rows, and action controls  |
+
+## Shared Data Attributes
+
+Cross-component state and coordination attributes shared by [`Adaptive`](/docs/components/adaptive), [`useAdaptiveOverlay`](/docs/reference/hooks#useadaptiveoverlay), [`adaptive-overlay-css`](#adaptive-overlay-css), and unmodified Base UI host primitives. See [Data State Contracts](/docs/learn/styling#data-state-contracts).
+
+| Attribute                   | Owner / Emitter                                                  | Meaning                                                                                                       |
+| --------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `data-adaptive-defer`       | Consumer markup                                                  | Defers a live [**Surface Swap**](/docs/learn/overlay-sessions#surface-swap) while a sensitive embed is active |
+| `data-adaptive-deferred`    | [`Adaptive`](/docs/components/adaptive) / overlay runtime        | Marks a deferred overlay panel bounded to `100dvw × 100dvh`                                                   |
+| `data-adaptive-focus`       | Consumer markup / overflow lists                                 | Stable focus-handoff identifier across a [**Surface Swap**](/docs/learn/overlay-sessions#surface-swap)        |
+| `data-adaptive-inline`      | Inline picker / list hosts                                       | Signals inline panel context rather than floating overlay chrome                                              |
+| `data-adaptive-scroll`      | Consumer markup                                                  | Marks corresponding scroll containers for scroll-position restoration across swaps                            |
+| `data-adaptive-swapped`     | [`useAdaptiveOverlay`](/docs/reference/hooks#useadaptiveoverlay) | Present on incoming overlay content after a swap to suppress enter animations                                 |
+| `data-non-modal`            | [`useAdaptiveOverlay`](/docs/reference/hooks#useadaptiveoverlay) | Hides stock `Dialog` / `Sheet` backdrops when `modal={false}`                                                 |
+| `data-base-ui-portal`       | `@base-ui/react`                                                 | Portal boundary ignored by adapted keyboard bubbling guards                                                   |
+| `data-base-ui-swipe-ignore` | `@base-ui/react` / picker shells                                 | Prevents Drawer drag gestures from hijacking scrollable inner controls                                        |
+| `data-starting-style`       | `@base-ui/react`                                                 | Base UI enter-transition hook matched by `adaptive-overlay-css`                                               |
+| `data-ending-style`         | `@base-ui/react`                                                 | Base UI exit-transition hook matched by `drawer-keyboard-shell`                                               |
+
+<RelatedComponents names={["drawer-keyboard-shell", "alert-drawer", "grid"]} />

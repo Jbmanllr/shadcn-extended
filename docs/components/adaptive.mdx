@@ -121,7 +121,7 @@ export function EditProfileOverlay() {
 }
 ```
 
-Swap `<DrawerContent>` for `<DrawerKeyboardShell>` on mobile forms with text inputs, use `<AlertDrawer>` for non-dismissible confirmations, or compose [`useDrilldown()`](/docs/guides/hooks#use-drilldown) + [`<Drilldown>`](/docs/components/drilldown) via `drilldown.bindOverlay(overlay.root)` across `Dialog`, `Sheet`, and `Drawer` for multi-level flows that preserve depth across live **Surface Swaps**. Need custom handlers? Spread `overlay.getRootProps({ onOpenChange })`. A local `onOpenChangeComplete` receives only its own root’s transitions. Pass it to `useAdaptiveOverlay` to follow the whole session.
+Swap `<DrawerContent>` for `<DrawerKeyboardShell>` on mobile forms with text inputs, use `<AlertDrawer>` for non-dismissible confirmations, or compose [`useDrilldown()`](/docs/reference/hooks#use-drilldown) + [`<Drilldown>`](/docs/components/drilldown) via `drilldown.bindOverlay(overlay.root)` across `Dialog`, `Sheet`, and `Drawer` for multi-level flows that preserve depth across live **Surface Swaps**. Need custom handlers? Spread `overlay.getRootProps({ onOpenChange })`. A local `onOpenChangeComplete` receives only its own root’s transitions. Pass it to `useAdaptiveOverlay` to follow the whole session.
 
 Key patterns for Case 2 stock overlays:
 
@@ -130,7 +130,7 @@ Key patterns for Case 2 stock overlays:
 - **`AlertDialogAction`:** Base UI's `AlertDialogAction` does **not** auto-close the dialog—call `overlay.close()` after handling the confirmation.
 - **Forms & state placement:** render `<form>` inside `*Content` (inside the portal) and keep form state **above** `<Adaptive overlay={overlay}>` so live **Surface Swaps** never discard user input.
 - **Focus and scroll:** give equivalent controls the same unique `name` or `id`. Set `data-adaptive-focus="owner"` on both controls when names differ or a radio group shares a name. Give matching scroll containers the same `data-adaptive-scroll="profile"`. On a Surface Swap, the controller restores the selection and direction on supported fields, clamps the scroll position and reveals the focused control. Hidden, disabled or absent controls leave focus to the arriving primitive.
-- Install the optional **overlay CSS** (`adaptive-overlay-css`) for stock Dialog and Sheet compositions. It limits deferred panels to the viewport, suppresses enter animations after a **Surface Swap** and handles non-modal backdrops, coarse-pointer close targets and reduced motion. Projects that install `DrawerKeyboardShell` or `AlertDrawer` receive it automatically. See [Base UI Styling](/docs/guides/styling).
+- Install the optional **overlay CSS** (`adaptive-overlay-css`) for stock Dialog and Sheet compositions. It limits deferred panels to the viewport, suppresses enter animations after a **Surface Swap** and handles non-modal backdrops, coarse-pointer close targets and reduced motion. Projects that install `DrawerKeyboardShell` or `AlertDrawer` receive it automatically. See [Styles & CSS Contracts](/docs/reference/styles#adaptive-overlay-css).
 - **iOS Safari stacking:** keep `body { position: relative; }` (paired with `.root { isolation: isolate; }`) in global CSS so portaled overlays stack reliably on iOS Safari.
 
 <InstallTabs name="adaptive-overlay-css" />
@@ -406,7 +406,7 @@ export function TwoAxisWorkspace() {
 
 ### Sharing One Server Component Across Branches
 
-Create the Server Component element once, then pass the same variable to each branch. See the [Server Component example](/docs/guides/installation#2-share-one-server-component-across-adaptive-branches) for a shared order summary.
+Create the Server Component element once, then pass the same variable to each branch. See the [Server Component example](/docs/quick-start/nextjs#share-one-server-component-across-adaptive-branches) for a shared order summary.
 
 - **Distinct Server Components per branch:** Because all branch props passed from a Server Component are evaluated on the server so the client can resize without a network round-trip, wrap shared database/API queries in `React.cache()` (or fetch once in the parent Server Component) when `<MobileCardList />` and `<DesktopDataTable />` read the same data.
 - **Stock `Drawer` client boundary:** Unmodified upstream `shadcn/ui` Base UI `src/components/ui/drawer.tsx` omits `"use client"` while calling `React.createContext`. Never import `@/components/ui/drawer` directly inside a Server Component (`page.tsx` / `layout.tsx`)—place custom `Drawer` compositions inside a `"use client"` file and slot Server Components via `children` or props.

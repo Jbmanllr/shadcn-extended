@@ -561,7 +561,7 @@ export async function assertDocsLayoutGeometry(
     )
 
     const sidebarLink = document.querySelector<HTMLElement>(
-      '#nd-sidebar a[href^="/docs/components/"], #nd-sidebar a[href^="/docs/guides/"]:not([href="/docs/guides/getting-started"])',
+      '#nd-sidebar a[href^="/docs/components/"], #nd-sidebar a[href^="/docs/quick-start/"], #nd-sidebar a[href^="/docs/learn/"], #nd-sidebar a[href^="/docs/reference/"], #nd-sidebar a[href^="/docs/guides/"]',
     )
     const sidebarPaddingStart = sidebarLink
       ? parseFloat(getComputedStyle(sidebarLink).paddingInlineStart || "0")

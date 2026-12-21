@@ -58,7 +58,7 @@ export function CustomPanel() {
 }
 ```
 
-Viewport **Breakpoint** widths resolve per key in order: `inner ResponsiveProvider > outer ResponsiveProvider > :root --breakpoint-* (@theme static) > static responsive-config.ts defaults`. When customizing Tailwind CSS v4 `--breakpoint-*` widths host-wide without a provider, declare them inside `@theme static` so Tailwind publishes them to `:root` instead of tree-shaking unused custom properties. On `<ResponsiveProvider>`, passing a subset of existing keys (for example `breakpoints={{ md: "816px" }}`) merges those widths while preserving un-overridden sibling tiers, whereas introducing novel keys replaces the scale for that subtree. See [Resolution Cascade & Input Capability](/docs/guides/resolution-cascade#global-config--responsiveprovider).
+Viewport **Breakpoint** widths resolve per key in order: `inner ResponsiveProvider > outer ResponsiveProvider > :root --breakpoint-* (@theme static) > static responsive-config.ts defaults`. When customizing Tailwind CSS v4 `--breakpoint-*` widths host-wide without a provider, declare them inside `@theme static` so Tailwind publishes them to `:root` instead of tree-shaking unused custom properties. On `<ResponsiveProvider>`, passing a subset of existing keys (for example `breakpoints={{ md: "816px" }}`) merges those widths while preserving un-overridden sibling tiers, whereas introducing novel keys replaces the scale for that subtree. See [Resolution Cascade & Input Capability](/docs/learn/resolution-cascade#global-config--responsiveprovider).
 
 ### `useResponsiveSurface`
 
@@ -86,7 +86,7 @@ export const signature: {
 } = useResponsiveSurface
 ```
 
-Resolves `input` (a single **Breakpoint** shorthand, a sparse **Breakpoint**-to-**Surface** map, or `undefined` to inherit `defaultResponsive`) against `nativeSurface` and returns a referentially stable frozen `ResolvedSurfaceVariant` (`{ surface, edge }`). Subscribes only to transition **Breakpoints** where the resolved **Surface** or **Edge Direction** changes, and returns the deterministic `ssrBreakpoint` snapshot on the server. Warns once per invalid entry in development (`console.warn`) if `input` references an unknown **Breakpoint** key or an unknown **Surface** literal for `nativeSurface`; never throws. See [Breakpoint Tiers & Mobile-First Inheritance](/docs/guides/resolution-cascade#breakpoint-tiers--mobile-first-inheritance).
+Resolves `input` (a single **Breakpoint** shorthand, a sparse **Breakpoint**-to-**Surface** map, or `undefined` to inherit `defaultResponsive`) against `nativeSurface` and returns a referentially stable frozen `ResolvedSurfaceVariant` (`{ surface, edge }`). Subscribes only to transition **Breakpoints** where the resolved **Surface** or **Edge Direction** changes, and returns the deterministic `ssrBreakpoint` snapshot on the server. Warns once per invalid entry in development (`console.warn`) if `input` references an unknown **Breakpoint** key or an unknown **Surface** literal for `nativeSurface`; never throws. See [Breakpoint Tiers & Mobile-First Inheritance](/docs/learn/resolution-cascade#resolution-cascade).
 
 ### `useBreakpoint`
 
@@ -100,7 +100,7 @@ export const signature: <
 >() => TBreakpoint = useBreakpoint
 ```
 
-Returns the active viewport **Breakpoint** from the configured scale (`"base"` below the lowest named **Breakpoint**, or `ssrBreakpoint` on the server) via a single `useSyncExternalStore` subscription across all configured tiers. Never throws or warns. See [Resolution Cascade & Input Capability](/docs/guides/resolution-cascade).
+Returns the active viewport **Breakpoint** from the configured scale (`"base"` below the lowest named **Breakpoint**, or `ssrBreakpoint` on the server) via a single `useSyncExternalStore` subscription across all configured tiers. Never throws or warns. See [Resolution Cascade & Input Capability](/docs/learn/resolution-cascade).
 
 ### `useBreakpointTier`
 
@@ -117,7 +117,7 @@ export const signature: <TBreakpoint extends string = Breakpoint>(
 ) => TBreakpoint | null = useBreakpointTier
 ```
 
-Resolves a sparse **Breakpoint**-keyed `map` to the winning configured tier key (or `null` below the lowest configured tier), subscribing strictly to transition **Breakpoints** where the winning tier changes. Omitted or `undefined` entries inherit from the nearest lower configured tier; explicit `null` or `false` entries count as configured tiers so callers can stop **Resolution Cascade** inheritance. Warns once per unknown **Breakpoint** key in `map` during development; never throws. See [Resolution Cascade & Input Capability](/docs/guides/resolution-cascade).
+Resolves a sparse **Breakpoint**-keyed `map` to the winning configured tier key (or `null` below the lowest configured tier), subscribing strictly to transition **Breakpoints** where the winning tier changes. Omitted or `undefined` entries inherit from the nearest lower configured tier; explicit `null` or `false` entries count as configured tiers so callers can stop **Resolution Cascade** inheritance. Warns once per unknown **Breakpoint** key in `map` during development; never throws. See [Resolution Cascade & Input Capability](/docs/learn/resolution-cascade).
 
 ### `useBreakpointValue`
 
@@ -142,7 +142,7 @@ export const signature: {
 } = useBreakpointValue
 ```
 
-Resolves a **Breakpoint**-keyed value `map` to its active typed value using the shared cached tier table. Omitted or `undefined` entries inherit from the nearest lower configured tier; explicit `null` values are returned verbatim; viewports below the lowest configured tier return `undefined` (or are narrowed out when `base` is provided). Warns once per unknown **Breakpoint** key in `map` during development; never throws. See [Resolution Cascade & Input Capability](/docs/guides/resolution-cascade).
+Resolves a **Breakpoint**-keyed value `map` to its active typed value using the shared cached tier table. Omitted or `undefined` entries inherit from the nearest lower configured tier; explicit `null` values are returned verbatim; viewports below the lowest configured tier return `undefined` (or are narrowed out when `base` is provided). Warns once per unknown **Breakpoint** key in `map` during development; never throws. See [Resolution Cascade & Input Capability](/docs/learn/resolution-cascade).
 
 ### `useCompiledBreakpointValue`
 
@@ -161,7 +161,7 @@ export const signature: <TValue>(
 ) => TValue = useCompiledBreakpointValue
 ```
 
-Subscribes to a pre-compiled `CompiledBreakpointTable` (such as one built by [`compileBreadcrumbCollapseTable`](#compilebreadcrumbcollapsetable)) and returns the active entry for the current viewport or `ssrBreakpoint` during SSR. Pass `{ disabled: true, disabledValue }` to detach all media-query listeners and return `disabledValue` deterministically, `breakpointConfig` to reuse an already-read config without a duplicate context read, or `gate` to pause/resume subscriptions lazily. Never throws or warns. See [Resolution Cascade & Input Capability](/docs/guides/resolution-cascade).
+Subscribes to a pre-compiled `CompiledBreakpointTable` (such as one built by [`compileBreadcrumbCollapseTable`](#compilebreadcrumbcollapsetable)) and returns the active entry for the current viewport or `ssrBreakpoint` during SSR. Pass `{ disabled: true, disabledValue }` to detach all media-query listeners and return `disabledValue` deterministically, `breakpointConfig` to reuse an already-read config without a duplicate context read, or `gate` to pause/resume subscriptions lazily. Never throws or warns. See [Resolution Cascade & Input Capability](/docs/learn/resolution-cascade).
 
 <auto-type-table
   path="registry/core/hooks/use-responsive-surface.ts"
@@ -189,7 +189,7 @@ export const signature: <
 ) => JSX.Element = ResponsiveProvider
 ```
 
-Scopes responsive configuration (`breakpoints`, `defaultResponsive`, `defaultEdge`, `ssrBreakpoint`, `ssrInputCapability`, `inputCapability`) for a React subtree without mutating global defaults in `@/lib/responsive-config.ts`. Passing a subset of the parent's `breakpoints` keys merges those widths while keeping un-overridden sibling tiers; passing novel keys replaces the scale for that subtree. Runs validation synchronously (including during SSR) and warns once per violation in development (`console.warn`) if `breakpoints` widths are not strictly ascending or if `defaultResponsive` or `ssrBreakpoint` references an unknown **Breakpoint** or **Surface**; never throws. See [Global Config & `<ResponsiveProvider>`](/docs/guides/resolution-cascade#global-config--responsiveprovider).
+Scopes responsive configuration (`breakpoints`, `defaultResponsive`, `defaultEdge`, `ssrBreakpoint`, `ssrInputCapability`, `inputCapability`) for a React subtree without mutating global defaults in `@/lib/responsive-config.ts`. Passing a subset of the parent's `breakpoints` keys merges those widths while keeping un-overridden sibling tiers; passing novel keys replaces the scale for that subtree. Runs validation synchronously (including during SSR) and warns once per violation in development (`console.warn`) if `breakpoints` widths are not strictly ascending or if `defaultResponsive` or `ssrBreakpoint` references an unknown **Breakpoint** or **Surface**; never throws. See [Global Config & `<ResponsiveProvider>`](/docs/learn/resolution-cascade#global-config--responsiveprovider).
 
 <auto-type-table
   path="registry/core/providers/responsive-provider.tsx"
@@ -209,7 +209,7 @@ import {
 export const signature: () => AnyResponsiveConfig = useResponsiveConfig
 ```
 
-Returns the active merged responsive configuration (`breakpoints`, `defaultResponsive`, `defaultEdge`, `ssrBreakpoint`, `ssrInputCapability`) from the nearest [`<ResponsiveProvider>`](#responsiveprovider), or falls back directly to [`responsiveConfig`](#responsiveconfig) when no provider is mounted. Also re-exported from `@/components/ui/shadcn-extended/responsive-provider`. Never throws or warns. See [Global Config & `<ResponsiveProvider>`](/docs/guides/resolution-cascade#global-config--responsiveprovider).
+Returns the active merged responsive configuration (`breakpoints`, `defaultResponsive`, `defaultEdge`, `ssrBreakpoint`, `ssrInputCapability`) from the nearest [`<ResponsiveProvider>`](#responsiveprovider), or falls back directly to [`responsiveConfig`](#responsiveconfig) when no provider is mounted. Also re-exported from `@/components/ui/shadcn-extended/responsive-provider`. Never throws or warns. See [Global Config & `<ResponsiveProvider>`](/docs/learn/resolution-cascade#global-config--responsiveprovider).
 
 ---
 
@@ -253,7 +253,7 @@ import {
 export const signature: () => InputCapability = useInputCapability
 ```
 
-Observes the primary pointing device via `(hover: hover) and (pointer: fine)` and returns `"fine"` when it matches or `"coarse"` otherwise (type `InputCapability = "fine" | "coarse"`). Honors `<ResponsiveProvider inputCapability={...}>` (a single-axis override applied across all three input hooks while active) and returns `ssrInputCapability` during SSR. Never throws or warns. See [Two-Stage Input Capability Arbitration](/docs/guides/resolution-cascade#two-stage-input-capability-arbitration) and [`<ByInput>`](/docs/components/by-input).
+Observes the primary pointing device via `(hover: hover) and (pointer: fine)` and returns `"fine"` when it matches or `"coarse"` otherwise (type `InputCapability = "fine" | "coarse"`). Honors `<ResponsiveProvider inputCapability={...}>` (a single-axis override applied across all three input hooks while active) and returns `ssrInputCapability` during SSR. Never throws or warns. See [Two-Stage Input Capability Arbitration](/docs/learn/resolution-cascade#input-capability) and [`<ByInput>`](/docs/components/by-input).
 
 ### `useHasCoarsePointer`
 
@@ -265,7 +265,7 @@ import { useHasCoarsePointer } from "@/hooks/use-input-capability"
 export const signature: () => boolean = useHasCoarsePointer
 ```
 
-Reports whether any available pointing device is coarse via `(any-pointer: coarse)`. Returns `inputCapability === "coarse"` when an explicit `inputCapability` override is set on [`<ResponsiveProvider>`](#responsiveprovider), and `ssrInputCapability === "coarse"` during SSR; without an override, evaluates independently of [`useHasAnyHover`](#usehasanyhover) on hybrid touch-plus-mouse devices. Never throws or warns. See [Two-Stage Input Capability Arbitration](/docs/guides/resolution-cascade#two-stage-input-capability-arbitration).
+Reports whether any available pointing device is coarse via `(any-pointer: coarse)`. Returns `inputCapability === "coarse"` when an explicit `inputCapability` override is set on [`<ResponsiveProvider>`](#responsiveprovider), and `ssrInputCapability === "coarse"` during SSR; without an override, evaluates independently of [`useHasAnyHover`](#usehasanyhover) on hybrid touch-plus-mouse devices. Never throws or warns. See [Two-Stage Input Capability Arbitration](/docs/learn/resolution-cascade#input-capability).
 
 ### `useHasAnyHover`
 
@@ -277,7 +277,7 @@ import { useHasAnyHover } from "@/hooks/use-input-capability"
 export const signature: () => boolean = useHasAnyHover
 ```
 
-Reports whether any available pointing device supports hover via `(any-hover: hover)`. Returns `inputCapability === "fine"` when an explicit `inputCapability` override is set on [`<ResponsiveProvider>`](#responsiveprovider), and `ssrInputCapability === "fine"` during SSR; without an override, evaluates independently of [`useHasCoarsePointer`](#usehascoarsepointer) on hybrid devices. Never throws or warns. See [Two-Stage Input Capability Arbitration](/docs/guides/resolution-cascade#two-stage-input-capability-arbitration).
+Reports whether any available pointing device supports hover via `(any-hover: hover)`. Returns `inputCapability === "fine"` when an explicit `inputCapability` override is set on [`<ResponsiveProvider>`](#responsiveprovider), and `ssrInputCapability === "fine"` during SSR; without an override, evaluates independently of [`useHasCoarsePointer`](#usehascoarsepointer) on hybrid devices. Never throws or warns. See [Two-Stage Input Capability Arbitration](/docs/learn/resolution-cascade#input-capability).
 
 ---
 
@@ -377,7 +377,7 @@ export const signature: <
 ) => UseAdaptiveOverlayResult<TNative, Payload> = useAdaptiveOverlay
 ```
 
-Creates a two-phase **Overlay Session** and **Surface Swap** controller returning resolved `surface`, `edge`, `drawerSwipeDirection`, `commitMode`, `modal`, `open`, `session`, imperative `setOpen` / `close`, and spreadable `root`, `trigger`, `content`, `hoverCardContent`, and `get*Props` helpers. Warns once in development (`console.warn`) if `responsive` is omitted alongside a surface-dependent `handle`, object `commitMode`, or object `modal` while external `<Adaptive>` branches are hosted, or if `responsive` contains an unknown **Breakpoint** or **Surface** literal; never throws. See [Choosing a Surface](/docs/guides/choosing-a-surface), [`<Adaptive>`](/docs/components/adaptive), and [`adaptive-overlay-css`](/docs/guides/styling#adaptive-overlay-css).
+Creates a two-phase **Overlay Session** and **Surface Swap** controller returning resolved `surface`, `edge`, `drawerSwipeDirection`, `commitMode`, `modal`, `open`, `session`, imperative `setOpen` / `close`, and spreadable `root`, `trigger`, `content`, `hoverCardContent`, and `get*Props` helpers. Warns once in development (`console.warn`) if `responsive` is omitted alongside a surface-dependent `handle`, object `commitMode`, or object `modal` while external `<Adaptive>` branches are hosted, or if `responsive` contains an unknown **Breakpoint** or **Surface** literal; never throws. See [Choosing a Surface](/docs/learn/choosing-a-surface), [`<Adaptive>`](/docs/components/adaptive), and [`adaptive-overlay-css`](/docs/reference/styles#adaptive-overlay-css).
 
 <auto-type-table
   path="registry/core/hooks/use-adaptive-overlay.ts"
@@ -405,7 +405,7 @@ export const signature: (
 ) => AdaptiveOverlayDrawerSwipeDirection = edgeToDrawerSwipeDirection
 ```
 
-Converts an **Edge Direction** (`"bottom" | "top" | "left" | "right"`) into stock `Drawer`'s `swipeDirection` (`"down" | "up" | "left" | "right"`). Defaults `undefined` or unrecognized runtime values to `"down"` without throwing. See [Choosing a Surface](/docs/guides/choosing-a-surface).
+Converts an **Edge Direction** (`"bottom" | "top" | "left" | "right"`) into stock `Drawer`'s `swipeDirection` (`"down" | "up" | "left" | "right"`). Defaults `undefined` or unrecognized runtime values to `"down"` without throwing. See [Choosing a Surface](/docs/learn/choosing-a-surface).
 
 ### Experimental portal for a self-contained form
 
@@ -606,7 +606,7 @@ export const signature: {
 } = useAdaptiveSelection
 ```
 
-Reconciles single-value `Tabs` and array-valued `Accordion` selection across **Breakpoints**, returning `{ value, accordionValue, setValue, tabs, accordion, getTabsProps, getAccordionProps }`. Honors synchronous `details.cancel()` / `details.isCanceled` vetoes before updating uncontrolled state. **Throws** an `Error` if called uncontrolled with an options object that omits `value`, `defaultValue`, and `fallbackValue` (preventing Base UI Tabs uncontrolled-to-controlled flips), and re-throws any exception raised by `onValueChange` after clearing pending controlled accordion reconciliation state. See [`<Adaptive>`](/docs/components/adaptive) and [Resolution Cascade & Input Capability](/docs/guides/resolution-cascade).
+Reconciles single-value `Tabs` and array-valued `Accordion` selection across **Breakpoints**, returning `{ value, accordionValue, setValue, tabs, accordion, getTabsProps, getAccordionProps }`. Honors synchronous `details.cancel()` / `details.isCanceled` vetoes before updating uncontrolled state. **Throws** an `Error` if called uncontrolled with an options object that omits `value`, `defaultValue`, and `fallbackValue` (preventing Base UI Tabs uncontrolled-to-controlled flips), and re-throws any exception raised by `onValueChange` after clearing pending controlled accordion reconciliation state. See [`<Adaptive>`](/docs/components/adaptive) and [Resolution Cascade & Input Capability](/docs/learn/resolution-cascade).
 
 <auto-type-table
   path="registry/core/hooks/use-adaptive-selection.ts"
@@ -815,7 +815,7 @@ export const signature: <T, TBreakpoint extends string = Breakpoint>(
 ) => CollapsedBreadcrumbResult<T> = useBreadcrumbCollapse
 ```
 
-Slices `items` into `{ head, collapsed, tail, isCollapsed }` using the active **Breakpoint** rule from `collapse`. Automatically skips all media-query subscriptions when `items.length <= compiled.minMaxItems`. Never throws or warns. See [Breadcrumb Overflow List](/docs/components/breadcrumb-overflow-list) and [Resolution Cascade & Input Capability](/docs/guides/resolution-cascade).
+Slices `items` into `{ head, collapsed, tail, isCollapsed }` using the active **Breakpoint** rule from `collapse`. Automatically skips all media-query subscriptions when `items.length <= compiled.minMaxItems`. Never throws or warns. See [Breadcrumb Overflow List](/docs/components/breadcrumb-overflow-list) and [Resolution Cascade & Input Capability](/docs/learn/resolution-cascade).
 
 <auto-type-table
   path="registry/core/hooks/use-breadcrumb-collapse.ts"
@@ -876,7 +876,7 @@ export const signature: <
   compileBreadcrumbCollapseTable
 ```
 
-Compiles and caches a **Resolution Cascade** lookup table (`table`, `transitions`, and `minMaxItems`) for `input` against `config.breakpoints` (defaulting to [`responsiveConfig`](#responsiveconfig)). Pair the returned table with [`useCompiledBreakpointValue`](#usecompiledbreakpointvalue) or [`sliceBreadcrumbItems`](#slicebreadcrumbitems). Never throws or warns. See [Resolution Cascade & Input Capability](/docs/guides/resolution-cascade).
+Compiles and caches a **Resolution Cascade** lookup table (`table`, `transitions`, and `minMaxItems`) for `input` against `config.breakpoints` (defaulting to [`responsiveConfig`](#responsiveconfig)). Pair the returned table with [`useCompiledBreakpointValue`](#usecompiledbreakpointvalue) or [`sliceBreadcrumbItems`](#slicebreadcrumbitems). Never throws or warns. See [Resolution Cascade & Input Capability](/docs/learn/resolution-cascade).
 
 ---
 
@@ -1065,7 +1065,7 @@ export const signature: <T>(
 ) => UseStagedValueResult<T> = useStagedValue
 ```
 
-Buffers a transient **Staged Draft** alongside controlled (`value`) or uncontrolled (`defaultValue`) committed state, returning `{ committed, draft, setDraft, isDirty, commit, discard, reset, bindOverlay }`. `commit(overrideValue?)` and `reset(nextValue)` invoke `onValueChange` only when the next value differs from `committed` according to `isEqual` (default `Object.is`); `discard()` restores `draft` back to `committed` without invoking `onValueChange`. Never throws or warns. See [Selection Commit & Staged Draft](/docs/guides/selection-commit).
+Buffers a transient **Staged Draft** alongside controlled (`value`) or uncontrolled (`defaultValue`) committed state, returning `{ committed, draft, setDraft, isDirty, commit, discard, reset, bindOverlay }`. `commit(overrideValue?)` and `reset(nextValue)` invoke `onValueChange` only when the next value differs from `committed` according to `isEqual` (default `Object.is`); `discard()` restores `draft` back to `committed` without invoking `onValueChange`. Never throws or warns. See [Selection Commit & Staged Draft](/docs/learn/selection-commit).
 
 <auto-type-table
   path="registry/core/hooks/use-staged-value.ts"
@@ -1128,7 +1128,7 @@ export const signature: (
 ) => RefCallback<HTMLElement> = useOverlayOutsideDismiss
 ```
 
-Registers a document-scoped capture-phase outside-press dismissal listener whenever `open && enabled && (modal === undefined || modal === "trap-focus")` and `!disablePointerDismissal`, returning a stable `RefCallback<HTMLElement>` for the popup container. Mouse clicks dismiss on `pointerdown`; touch and pen interactions defer dismissal until `pointerup` within a `10px` movement slop so scrolling does not accidentally close the overlay. Invokes `onOpenChange(false, details)` first and calls `onDismiss(details)` only when `!details.isCanceled`. Never throws or warns. See [`adaptive-overlay-css`](/docs/guides/styling#adaptive-overlay-css) and [`<Adaptive>`](/docs/components/adaptive).
+Registers a document-scoped capture-phase outside-press dismissal listener whenever `open && enabled && (modal === undefined || modal === "trap-focus")` and `!disablePointerDismissal`, returning a stable `RefCallback<HTMLElement>` for the popup container. Mouse clicks dismiss on `pointerdown`; touch and pen interactions defer dismissal until `pointerup` within a `10px` movement slop so scrolling does not accidentally close the overlay. Invokes `onOpenChange(false, details)` first and calls `onDismiss(details)` only when `!details.isCanceled`. Never throws or warns. See [`adaptive-overlay-css`](/docs/reference/styles#adaptive-overlay-css) and [`<Adaptive>`](/docs/components/adaptive).
 
 <auto-type-table
   path="registry/core/hooks/use-overlay-outside-dismiss.ts"
@@ -1711,7 +1711,7 @@ export const signature: ResponsiveConfig & {
 } = responsiveConfig
 ```
 
-Editable, RSC-safe global default responsive configuration in `@/lib/responsive-config.ts`, consumed by [`useResponsiveConfig`](#useresponsiveconfig) and responsive hooks when no [`<ResponsiveProvider>`](#responsiveprovider) overrides are active. Never throws or warns on read; misconfigured non-ascending widths or unknown **Breakpoints** warn in development when evaluated by responsive hooks or `<ResponsiveProvider>`. See [Global Config & `<ResponsiveProvider>`](/docs/guides/resolution-cascade#global-config--responsiveprovider).
+Editable, RSC-safe global default responsive configuration in `@/lib/responsive-config.ts`, consumed by [`useResponsiveConfig`](#useresponsiveconfig) and responsive hooks when no [`<ResponsiveProvider>`](#responsiveprovider) overrides are active. Never throws or warns on read; misconfigured non-ascending widths or unknown **Breakpoints** warn in development when evaluated by responsive hooks or `<ResponsiveProvider>`. See [Global Config & `<ResponsiveProvider>`](/docs/learn/resolution-cascade#global-config--responsiveprovider).
 
 <auto-type-table
   path="registry/core/lib/runtime/responsive-config.ts"
@@ -1734,4 +1734,4 @@ export const signature: {
 } = responsiveBreakpoints
 ```
 
-Canonical ascending Tailwind CSS v4 viewport **Breakpoint** map exported from `@/lib/responsive-config.ts`. Extending this object in strictly ascending order automatically widens the `Breakpoint` TypeScript union across your project; pair host-wide CSS overrides with `@theme static`. Never throws; non-ascending widths warn in development when consumed by responsive hooks or `<ResponsiveProvider>`. See [Global Config & `<ResponsiveProvider>`](/docs/guides/resolution-cascade#global-config--responsiveprovider) and [Customizing Tailwind v4 Breakpoints](/docs/guides/installation#customizing-tailwind-v4-breakpoints-theme-static).
+Canonical ascending Tailwind CSS v4 viewport **Breakpoint** map exported from `@/lib/responsive-config.ts`. Extending this object in strictly ascending order automatically widens the `Breakpoint` TypeScript union across your project; pair host-wide CSS overrides with `@theme static`. Never throws; non-ascending widths warn in development when consumed by responsive hooks or `<ResponsiveProvider>`. See [Global Config & `<ResponsiveProvider>`](/docs/learn/resolution-cascade#global-config--responsiveprovider) and [Customizing Tailwind v4 Breakpoints](/docs/learn/resolution-cascade#synchronizing-tailwind-v4-breakpoints-theme-static).

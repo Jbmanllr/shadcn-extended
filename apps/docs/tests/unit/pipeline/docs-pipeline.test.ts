@@ -525,15 +525,42 @@ describe("Filtered TypeTable pipeline & O(1) invariants", () => {
 })
 
 describe("Multi-source pageTree programmatic ordering", () => {
-  it("keeps the Studio link and every custom component in a compact docs sidebar", () => {
+  it("builds the top-level Quick Starts, Learn, Guides (with Recipes), Adaptive, and Reference (with Components) hierarchy", () => {
     const rawChildren: PageTree.Node[] = [
       { type: "page", name: "Documentation", url: "/docs" },
-      { type: "page", name: "CLI & MCP", url: "/docs/guides/cli-and-mcp" },
-      { type: "page", name: "Installation", url: "/docs/guides/installation" },
       {
         type: "page",
-        name: "Date and time",
-        url: "/docs/guides/date-and-time",
+        name: "Coding Agents & MCP",
+        url: "/docs/quick-start/agents-mcp",
+      },
+      {
+        type: "page",
+        name: "React & Vite (CLI)",
+        url: "/docs/quick-start/vite",
+      },
+      {
+        type: "page",
+        name: "Next.js App Router (RSC)",
+        url: "/docs/quick-start/nextjs",
+      },
+      { type: "page", name: "Styling", url: "/docs/learn/styling" },
+      { type: "page", name: "Date and time", url: "/docs/learn/date-and-time" },
+      {
+        type: "page",
+        name: "Choosing a Surface",
+        url: "/docs/learn/choosing-a-surface",
+      },
+      { type: "page", name: "Guides & Recipes", url: "/docs/guides" },
+      {
+        type: "page",
+        name: "Configuration",
+        url: "/docs/reference/configuration",
+      },
+      { type: "page", name: "Standalone Hooks", url: "/docs/reference/hooks" },
+      {
+        type: "page",
+        name: "Styles & CSS Contracts",
+        url: "/docs/reference/styles",
       },
       ...CATALOG_COMPONENTS.map((entry): PageTree.Item => ({
         type: "page",
@@ -550,10 +577,11 @@ describe("Multi-source pageTree programmatic ordering", () => {
     const ordered = buildOrderedDocsPageTree(rawTree, CATALOG_COMPONENTS)
     expect(ordered.children.map((node) => node.name)).toEqual([
       "Overview",
+      "Quick Starts",
+      "Learn",
       "Guides",
       "Adaptive",
-      "Recipes",
-      "Components",
+      "Reference",
     ])
     expect(ordered.children).toContainEqual(
       expect.objectContaining({
@@ -566,7 +594,26 @@ describe("Multi-source pageTree programmatic ordering", () => {
       if (node.type === "folder") expect(node.defaultOpen).not.toBe(true)
     }
 
-    const recipesFolder = ordered.children.find(
+    const quickStartFolder = ordered.children.find(
+      (node): node is PageTree.Folder =>
+        node.type === "folder" && node.name === "Quick Starts",
+    )
+    expect(
+      quickStartFolder?.children.map((node) =>
+        node.type === "page" ? node.url : "",
+      ),
+    ).toEqual([
+      "/docs/quick-start/vite",
+      "/docs/quick-start/nextjs",
+      "/docs/quick-start/agents-mcp",
+    ])
+
+    const guidesFolder = ordered.children.find(
+      (node): node is PageTree.Folder =>
+        node.type === "folder" && node.name === "Guides",
+    )
+    expect(guidesFolder?.index?.url).toBe("/docs/guides")
+    const recipesFolder = guidesFolder?.children.find(
       (node): node is PageTree.Folder =>
         node.type === "folder" && node.name === "Recipes",
     )
@@ -575,7 +622,21 @@ describe("Multi-source pageTree programmatic ordering", () => {
       expect.objectContaining({ url: "/recipes/edit-profile" }),
     )
 
-    const components = ordered.children.find(
+    const referenceFolder = ordered.children.find(
+      (node): node is PageTree.Folder =>
+        node.type === "folder" && node.name === "Reference",
+    )
+    expect(
+      referenceFolder?.children
+        .filter((node): node is PageTree.Item => node.type === "page")
+        .map((node) => node.url),
+    ).toEqual([
+      "/docs/reference/hooks",
+      "/docs/reference/styles",
+      "/docs/reference/configuration",
+    ])
+
+    const components = referenceFolder?.children.find(
       (node): node is PageTree.Folder =>
         node.type === "folder" && node.name === "Components",
     )
@@ -588,53 +649,75 @@ describe("Multi-source pageTree programmatic ordering", () => {
         .sort((a, b) => a.title.localeCompare(b.title, "en"))
         .map((entry) => "/docs/components/" + entry.name),
     )
-
-    const guidesFolder = ordered.children.find(
-      (node): node is PageTree.Folder =>
-        node.type === "folder" && node.name === "Guides",
-    )
-    expect(
-      guidesFolder?.children.map((node) =>
-        node.type === "page" ? node.url : "",
-      ),
-    ).toEqual([
-      "/docs/guides/installation",
-      "/docs/guides/date-and-time",
-      "/docs/guides/cli-and-mcp",
-    ])
   })
 
-  it("places choosing-a-surface first inside the Guides folder ahead of installation", () => {
+  it("orders all 9 Learn chapters in strict acyclic learning-graph order ahead of later concepts", () => {
     const rawTree: PageTree.Root = {
       name: "Docs",
       children: [
-        { type: "page", name: "CLI & MCP", url: "/docs/guides/cli-and-mcp" },
+        { type: "page", name: "Styling", url: "/docs/learn/styling" },
         {
           type: "page",
-          name: "Installation",
-          url: "/docs/guides/installation",
+          name: "Layout & Grids",
+          url: "/docs/learn/layout-and-grids",
         },
         {
           type: "page",
-          name: "Choosing a surface",
-          url: "/docs/guides/choosing-a-surface",
+          name: "Bars & Scroll",
+          url: "/docs/learn/bars-and-scroll",
+        },
+        {
+          type: "page",
+          name: "Menus & Navigation",
+          url: "/docs/learn/menus-and-navigation",
+        },
+        {
+          type: "page",
+          name: "Date and time",
+          url: "/docs/learn/date-and-time",
+        },
+        {
+          type: "page",
+          name: "Selection Commit",
+          url: "/docs/learn/selection-commit",
+        },
+        {
+          type: "page",
+          name: "Overlay Sessions",
+          url: "/docs/learn/overlay-sessions",
+        },
+        {
+          type: "page",
+          name: "Resolution Cascade",
+          url: "/docs/learn/resolution-cascade",
+        },
+        {
+          type: "page",
+          name: "Choosing a Surface",
+          url: "/docs/learn/choosing-a-surface",
         },
       ],
     }
 
     const ordered = buildOrderedDocsPageTree(rawTree, CATALOG_COMPONENTS)
-    const guidesFolder = ordered.children.find(
+    const learnFolder = ordered.children.find(
       (node): node is PageTree.Folder =>
-        node.type === "folder" && node.name === "Guides",
+        node.type === "folder" && node.name === "Learn",
     )
     expect(
-      guidesFolder?.children.map((node) =>
+      learnFolder?.children.map((node) =>
         node.type === "page" ? node.url : "",
       ),
     ).toEqual([
-      "/docs/guides/choosing-a-surface",
-      "/docs/guides/installation",
-      "/docs/guides/cli-and-mcp",
+      "/docs/learn/choosing-a-surface",
+      "/docs/learn/resolution-cascade",
+      "/docs/learn/overlay-sessions",
+      "/docs/learn/selection-commit",
+      "/docs/learn/date-and-time",
+      "/docs/learn/menus-and-navigation",
+      "/docs/learn/bars-and-scroll",
+      "/docs/learn/layout-and-grids",
+      "/docs/learn/styling",
     ])
   })
 })

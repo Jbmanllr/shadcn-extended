@@ -800,9 +800,13 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
         `  dir: ${JSON.stringify(path.join(repoRoot, "docs/components"))},`,
         '  docs: { files: ["menu-list.mdx"], postprocess },',
         "})",
-        "const guideDocs = defineDocs({",
-        `  dir: ${JSON.stringify(path.join(repoRoot, "docs/guides"))},`,
-        '  docs: { files: ["getting-started.mdx"], postprocess },',
+        "const quickStartDocs = defineDocs({",
+        `  dir: ${JSON.stringify(path.join(repoRoot, "docs/quick-start"))},`,
+        '  docs: { files: ["vite.mdx"], postprocess },',
+        "})",
+        "const learnDocs = defineDocs({",
+        `  dir: ${JSON.stringify(path.join(repoRoot, "docs/learn"))},`,
+        '  docs: { files: ["date-and-time.mdx"], postprocess },',
         "})",
         "const fixtureDocs = defineDocs({",
         `  dir: ${JSON.stringify(fixtureDocsDir)},`,
@@ -813,7 +817,8 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
         '  baseUrl: "/docs",',
         "  source: {",
         '    components: componentDocs.toFumadocsSource({ baseDir: "components" }),',
-        '    guides: guideDocs.toFumadocsSource({ baseDir: "guides" }),',
+        '    quickStart: quickStartDocs.toFumadocsSource({ baseDir: "quick-start" }),',
+        '    learn: learnDocs.toFumadocsSource({ baseDir: "learn" }),',
         '    fixtures: fixtureDocs.toFumadocsSource({ baseDir: "fixtures" }),',
         "  },",
         "})",
@@ -876,16 +881,27 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
       expect(menuMarkdown).toContain("`subMode?`")
       expect(menuMarkdown).not.toContain("`aria-activedescendant?`")
 
-      const gettingStartedPage = mod.testSource
+      const viteQuickStartPage = mod.testSource
         .getPages()
-        .find((page) => page.url === "/docs/guides/getting-started")
-      expect(gettingStartedPage).toBeDefined()
-      const gettingStartedMarkdown = await renderDocPageMarkdown(
-        gettingStartedPage!,
+        .find((page) => page.url === "/docs/quick-start/vite")
+      expect(viteQuickStartPage).toBeDefined()
+      const viteQuickStartMarkdown = await renderDocPageMarkdown(
+        viteQuickStartPage!,
       )
-      expect(findUnexpandedCustomTags(gettingStartedMarkdown)).toEqual([])
-      expect(gettingStartedMarkdown).toContain("pnpm dlx shadcn@latest add")
-      expect(gettingStartedMarkdown).toContain("export function MenuListDemo")
+      expect(findUnexpandedCustomTags(viteQuickStartMarkdown)).toEqual([])
+      expect(viteQuickStartMarkdown).toContain("pnpm dlx shadcn@latest add")
+
+      const dateAndTimeLearnPage = mod.testSource
+        .getPages()
+        .find((page) => page.url === "/docs/learn/date-and-time")
+      expect(dateAndTimeLearnPage).toBeDefined()
+      const dateAndTimeMarkdown = await renderDocPageMarkdown(
+        dateAndTimeLearnPage!,
+      )
+      expect(findUnexpandedCustomTags(dateAndTimeMarkdown)).toEqual([])
+      expect(dateAndTimeMarkdown).toContain(
+        "export function DateTimePickerDemo",
+      )
 
       const fixturePage = mod.testSource
         .getPages()

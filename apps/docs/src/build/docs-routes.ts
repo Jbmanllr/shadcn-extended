@@ -28,7 +28,13 @@ function getDocsPrerenderPaths(
     urls.add(`/docs/components/${component.name}`)
   }
 
-  for (const section of ["guides", "components"] as const) {
+  for (const section of [
+    "quick-start",
+    "learn",
+    "guides",
+    "reference",
+    "components",
+  ] as const) {
     const sectionDir = path.join(docsRootDir, section)
     for (const relPath of mdxRelativePaths(sectionDir)) {
       urls.add(getUrl(getSlugs(`${section}/${relPath}`)))

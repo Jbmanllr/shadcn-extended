@@ -1,0 +1,195 @@
+---
+title: Resolution Cascade & Input Capability
+description: Mobile-first Breakpoint inheritance, Edge Direction defaults, ResponsiveProvider, @theme static sync, and Input Capability arbitration.
+---
+
+Declaring every screen size on every component creates drift: change one threshold and half your overlays switch at the wrong width. Using screen width to guess whether a visitor has a mouse creates a second bug on wide tablets and touch laptops.
+
+`shadcn-extended` separates viewport width (**Breakpoint**) from primary pointer type (**Input Capability**) and resolves sparse width maps through one mobile-first **Resolution Cascade**.
+
+## Breakpoint
+
+A **Breakpoint** is a named viewport-width tier used to resolve an adaptive component's active presentation—its [**Surface**](/docs/learn/choosing-a-surface#surface) and **Edge Direction**, layout branch, breadcrumb collapse threshold, or bar configuration.
+
+By default, `shadcn-extended` matches Tailwind CSS v4's six ascending tiers: `"base"` (`0px`), `"sm"` (`40rem`), `"md"` (`48rem`), `"lg"` (`64rem`), `"xl"` (`80rem`), and `"2xl"` (`96rem`). Read the current tier with [`useBreakpoint`](/docs/reference/hooks#usebreakpoint) or resolve arbitrary typed values with [`useBreakpointValue`](/docs/reference/hooks#usebreakpointvalue).
+
+## Edge Direction
+
+An **Edge Direction** is the viewport edge (`"top"`, `"bottom"`, `"left"`, or `"right"`) to which a [**Drawer**](/docs/learn/choosing-a-surface#drawer), [**Sheet**](/docs/learn/choosing-a-surface#sheet), floating toolbar, or navigation bar is anchored, and the axis along which it opens, retracts, or dismisses.
+
+Pin an explicit **Edge Direction** on **Drawer** or **Sheet** with canonical hyphenated literals (`"drawer-bottom"`, `"drawer-top"`, `"drawer-left"`, `"drawer-right"`, `"sheet-bottom"`, `"sheet-top"`, `"sheet-left"`, `"sheet-right"`). Bare `"drawer"` and `"sheet"` track `defaultEdge` (`drawer` → `"bottom"`, `sheet` → `"right"`). TypeScript rejects attaching an **Edge Direction** suffix to [**Native Surfaces**](/docs/learn/choosing-a-surface#native-surface) such as `"dialog"` or `"popover"`.
+
+## Resolution Cascade
+
+The **Resolution Cascade** is the mobile-first ascending rule that derives an unspecified **Breakpoint**'s active value from the nearest lower configured **Breakpoint**:
+
+1. Start at `"base"` (`0px`).
+2. Walk upward through each configured **Breakpoint** (`sm` → `md` → `lg` → `xl` → `2xl`).
+3. Any unspecified **Breakpoint** inherits the active value from the nearest lower configured tier.
+4. When a tier switches [**Surface**](/docs/learn/choosing-a-surface#surface) without an explicit **Edge Direction** suffix (for example bare `"sheet"` after `"drawer"`), it adopts the new **Surface**'s own default **Edge Direction** rather than inheriting across **Surfaces**.
+
+With default thresholds, `{ base: "drawer", sm: "sheet", lg: "dialog" }` resolves as follows:
+
+| Breakpoint | Viewport Width | Resolved Surface                                                               | Resolved Edge Direction                                               |
+| ---------- | -------------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
+| `base`     | `< 40rem`      | [**Drawer**](/docs/learn/choosing-a-surface#drawer)                            | `"bottom"` (default Drawer edge)                                      |
+| `sm`       | `>= 40rem`     | [**Sheet**](/docs/learn/choosing-a-surface#sheet)                              | `"right"` (default Sheet edge; never inherits `"bottom"` from Drawer) |
+| `md`       | `>= 48rem`     | [**Sheet**](/docs/learn/choosing-a-surface#sheet)                              | `"right"` (inherited from `sm`)                                       |
+| `lg`–`2xl` | `>= 64rem`     | `dialog` ([**Native Surface**](/docs/learn/choosing-a-surface#native-surface)) | —                                                                     |
+
+Passing a single **Breakpoint** shorthand such as `responsive: "lg"` expands to `{ base: "drawer", lg: "<native-surface>" }`.
+
+```tsx
+// #fold Show imports
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+// #endfold
+
+export function useEditorOverlay() {
+  return useAdaptiveOverlay({
+    nativeSurface: "dialog",
+    responsive: { base: "drawer-bottom", sm: "sheet-left", lg: "dialog" },
+  })
+}
+```
+
+### Default Fallback Surface
+
+The **Default Fallback Surface** is the [**Drawer**](/docs/learn/choosing-a-surface#drawer) (with its configured default **Edge Direction**, initially `"bottom"`) chosen by **Surface** resolution helpers ([`useResponsiveSurface`](/docs/reference/hooks#useresponsivesurface) and [`useAdaptiveOverlay`](/docs/reference/hooks#useadaptiveoverlay)) below the lowest configured **Breakpoint**.
+
+Declarative [`Adaptive`](/docs/components/adaptive) branches have no **Default Fallback Surface** and render `null` below their lowest configured **Breakpoint**. Passing explicit `null` or `false` on a tier stops upward inheritance from lower tiers.
+
+### Surface Assignment
+
+In [Adaptive Composer Studio](/playgrounds/adaptive), a **Surface Assignment** is the explicit choice of a [**Surface**](/docs/learn/choosing-a-surface#surface) and its optional settings—or a choice to hide content—at a specific **Breakpoint**. An explicit **Surface Assignment** stays independent of earlier choices even when it selects the same **Surface** kind.
+
+### Effective Surface Settings
+
+**Effective Surface Settings** are the presentation settings that apply at a **Breakpoint** after the **Resolution Cascade** selects a **Surface Assignment** and Studio fills in any omitted settings with defaults. For example, a new **Drawer** **Surface Assignment** that omits the corner close setting hides the close button even if a lower **Drawer** assignment enabled it.
+
+## Global Config & `<ResponsiveProvider>`
+
+Installing [`Adaptive`](/docs/components/adaptive) or [`useResponsiveSurface`](/docs/reference/hooks#use-responsive-surface) creates the editable, RSC-safe `@/lib/responsive-config.ts` exporting [`responsiveBreakpoints`](/docs/reference/hooks#responsivebreakpoints) and [`responsiveConfig`](/docs/reference/hooks#responsiveconfig).
+
+```ts
+// #fold Show type check against live responsiveConfig
+import {
+  responsiveBreakpoints,
+  responsiveConfig,
+} from "@/lib/responsive-config"
+// #endfold
+
+export const activeDefaults = {
+  breakpoints: responsiveBreakpoints,
+  defaultResponsive: responsiveConfig.defaultResponsive,
+  defaultEdge: responsiveConfig.defaultEdge,
+  ssrBreakpoint: responsiveConfig.ssrBreakpoint,
+  ssrInputCapability: responsiveConfig.ssrInputCapability,
+}
+```
+
+Both `ssrBreakpoint` (`"md"`) and `ssrInputCapability` (`"fine"`) work deterministically without mounting a provider. Wrap any subtree in [`ResponsiveProvider`](/docs/reference/hooks#responsiveprovider) to override `breakpoints`, `defaultResponsive`, `defaultEdge`, `ssrBreakpoint`, `ssrInputCapability`, or `inputCapability` locally, and read active values with [`useResponsiveConfig`](/docs/reference/hooks#useresponsiveconfig).
+
+### Synchronizing Tailwind v4 Breakpoints (`@theme static`)
+
+Ordinary Tailwind CSS v4 `@theme` declarations rewrite compiled utility classes (`md:*`) and CSS grids, but Tailwind tree-shakes unused `--breakpoint-*` custom properties out of `:root`. Without those variables on `:root`, zero-provider runtime hooks ([`useResponsiveSurface`](/docs/reference/hooks#useresponsivesurface), [`useBreakpoint`](/docs/reference/hooks#usebreakpoint), [`useBreakpointValue`](/docs/reference/hooks#usebreakpointvalue), and [`Adaptive`](/docs/components/adaptive)) remain on static defaults.
+
+Declare host-wide `--breakpoint-*` overrides inside `@theme static` so Tailwind publishes them to `:root` and CSS utilities stay synchronized with runtime hooks automatically:
+
+```css
+@theme static {
+  --breakpoint-md: 51rem;
+}
+```
+
+Per-key **Breakpoint** width precedence is: `inner ResponsiveProvider > outer ResponsiveProvider > :root --breakpoint-* (@theme static) > static responsiveConfig defaults`. See [Configuration Reference](/docs/reference/configuration#responsive-configuration-keys) for every key.
+
+<Aside title="Partial breakpoint overrides vs. custom scales">
+Passing a subset of parent keys to `<ResponsiveProvider breakpoints={{ md: "816px" }}>` merges those widths into the parent scale while keeping sibling tiers (`sm`, `lg`, `xl`, `2xl`) valid on `defaultResponsive` and `ssrBreakpoint`. Passing novel keys (such as `{ xs: "30rem", wide: "80rem" }`) replaces the scale wholesale for that subtree. Adding ascending keys in `@/lib/responsive-config.ts` widens the `Breakpoint` TypeScript union across your project automatically.
+</Aside>
+
+## Input Capability
+
+**Input Capability** is the primary pointer classification, evaluated independently of **Breakpoint**: `"fine"` for a hover-capable fine pointer (`(hover: hover) and (pointer: fine)`), and `"coarse"` for all other primary inputs.
+
+Three hooks backed by a shared media-query store expose pointer capabilities alongside [`ByInput`](/docs/components/by-input):
+
+- [`useInputCapability`](/docs/reference/hooks#useinputcapability) — `"fine" | "coarse"` from `(hover: hover) and (pointer: fine)`
+- [`useHasCoarsePointer`](/docs/reference/hooks#usehascoarsepointer) — `boolean` from `(any-pointer: coarse)`
+- [`useHasAnyHover`](/docs/reference/hooks#usehasanyhover) — `boolean` from `(any-hover: hover)`
+
+To keep a [**Drawer**](/docs/learn/choosing-a-surface#drawer) on narrow viewports and adapt only the desktop presentation to the pointer, compose the two axes explicitly by placing [`ByInput`](/docs/components/by-input) inside an [`Adaptive`](/docs/components/adaptive) branch:
+
+```tsx
+// #fold Show imports
+import { Button } from "@/components/ui/button"
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu"
+import {
+  Drawer,
+  DrawerContent,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
+import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
+import { ByInput } from "@/components/ui/shadcn-extended/by-input"
+import { MenuItem, MenuList } from "@/components/ui/shadcn-extended/menu-list"
+// #endfold
+
+export function ProjectCardActions({
+  onRename,
+}: {
+  readonly onRename: () => void
+}) {
+  const actions = <MenuItem onClick={onRename}>Rename</MenuItem>
+
+  const drawerActions = (
+    <Drawer swipeDirection="down">
+      <DrawerTrigger render={<Button variant="outline" size="sm" />}>
+        Actions
+      </DrawerTrigger>
+      <DrawerContent>
+        <DrawerTitle className="sr-only">Card actions</DrawerTitle>
+        <MenuList>{actions}</MenuList>
+      </DrawerContent>
+    </Drawer>
+  )
+
+  return (
+    <Adaptive
+      base={drawerActions}
+      md={
+        <ByInput
+          coarse={drawerActions}
+          fine={
+            <ContextMenu>
+              <ContextMenuTrigger className="rounded-lg border p-4">
+                Right-click card
+              </ContextMenuTrigger>
+              <ContextMenuContent>
+                <MenuList>{actions}</MenuList>
+              </ContextMenuContent>
+            </ContextMenu>
+          }
+        />
+      }
+    />
+  )
+}
+```
+
+<Aside title="Hybrid devices and zero-bloat composition">
+  A touch laptop can report both `(any-pointer: coarse)` and `(any-hover:
+  hover)` simultaneously. Check `useHasCoarsePointer()` when enlarging touch hit
+  targets without removing hover cues. Because
+  [`Adaptive`](/docs/components/adaptive) and
+  [`ByInput`](/docs/components/by-input) compose stock primitives directly in
+  your JSX, your production bundle ships `0 B` for any overlay primitive you do
+  not import.
+</Aside>
+
+Experiment with live tiers and simulated pointers in the [Resolution Cascade Playground](/playgrounds/resolution-cascade), then continue to [Overlay Sessions & Surface Swaps](/docs/learn/overlay-sessions) to keep open overlays alive across resizes.
+
+<RelatedComponents names={["adaptive", "by-input", "menu-list"]} />

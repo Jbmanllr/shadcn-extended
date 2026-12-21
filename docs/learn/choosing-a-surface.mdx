@@ -1,0 +1,173 @@
+---
+title: Choosing a Surface
+description: Decide when plain CSS is enough, when to switch trees with Adaptive or ByInput, and which Surface matches each interaction.
+---
+
+Responsive interfaces break down when desktop dialogs trap thumbs on a phone, when hidden duplicate trees submit two values for the same `<input name>`, or when a hover tooltip leaves touch users with no way to open help. `shadcn-extended` solves those problems without rewriting your `shadcn/ui` Base UI primitives: you keep your local `@/components/ui/*` components intact and adapt only the parts that actually change across widths or pointing devices.
+
+## Three-Brick Architecture
+
+Pick the lightest layer that fits the change. Every layer builds on unmodified stock `shadcn/ui` (`base-*`) primitives targeting `@base-ui/react`.
+
+| Layer                                               | When to reach for it                                                                     | Tools                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| --------------------------------------------------- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Plain CSS (`0 B` JS)**                            | Visual layout changes where role, trigger, focus, scroll, and dismissal stay identical   | Tailwind utilities (`md:hidden`, `@container`)                                                                                                                                                                                                                                                                                                                                                                                                 |
+| **Brick 1 — Stateless branch primitives**           | One mounted React tree per width or pointer tier with no duplicate form names or effects | [`Adaptive`](/docs/components/adaptive) and [`ByInput`](/docs/components/by-input)                                                                                                                                                                                                                                                                                                                                                             |
+| **Brick 2 — Free composition on stock `shadcn/ui`** | Shared open state, focus, selection, or multi-level stacks across stock primitives       | [`useAdaptiveOverlay`](/docs/reference/hooks#useadaptiveoverlay), [`useAdaptiveSelection`](/docs/reference/hooks#useadaptiveselection), [`useStagedValue`](/docs/reference/hooks#usestagedvalue), [`DrawerKeyboardShell`](/docs/components/drawer-keyboard-shell), [`AlertDrawer`](/docs/components/alert-drawer), [`Drilldown`](/docs/components/drilldown), [`MenuList`](/docs/components/menu-list), [`NavList`](/docs/components/nav-list) |
+| **Brick 3 — Standalone domain components**          | Domain-specific pickers, toolbars, bars, and layout grids you can use alone or compose   | [`ActionBar`](/docs/components/action-bar), [`CommandPanel`](/docs/components/command-panel), [`FacetedFilter`](/docs/components/faceted-filter), [date and time controls](/docs/learn/date-and-time), [`Navbar`](/docs/components/navbar), [`ScrollProgress`](/docs/components/scroll-progress), [`Section`](/docs/components/section), [`Container`](/docs/components/container), [`Grid`](/docs/components/grid)                            |
+
+## When CSS is enough
+
+Hiding a passive table column or changing flex direction does not change keyboard semantics, focus management, or form names. Reach for plain CSS first so you ship zero registry JavaScript.
+
+```tsx
+type Order = { id: number; customer: string; total: string }
+
+export function Orders({ orders }: { readonly orders: readonly Order[] }) {
+  return (
+    <table>
+      <caption>Recent orders</caption>
+      <thead>
+        <tr>
+          <th scope="col">Order</th>
+          <th scope="col" className="hidden md:table-cell">
+            Customer
+          </th>
+          <th scope="col">Total</th>
+        </tr>
+      </thead>
+      <tbody>
+        {orders.map((order) => (
+          <tr key={order.id}>
+            <td>{order.id}</td>
+            <td className="hidden md:table-cell">{order.customer}</td>
+            <td>{order.total}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+```
+
+When the entire view needs a different component tree—for example cards on phones and a data table on wider screens—wrap the view once in [`Adaptive`](/docs/components/adaptive) so only the active tree mounts:
+
+```tsx
+// #fold Show imports
+import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
+// #endfold
+
+function CardList() {
+  return <div className="grid gap-3">Mobile cards</div>
+}
+
+function DataTable() {
+  return <div className="rounded-lg border p-4">Desktop table</div>
+}
+
+export function OrdersView() {
+  return <Adaptive base={<CardList />} md={<DataTable />} />
+}
+```
+
+## Surface
+
+A **Surface** is the presentation of an overlay, menu, picker, or panel at a given width—whether its **Native Surface**, a **Drawer**, or a **Sheet**. Choosing the right **Surface** starts from the user's task, not the screen width alone. Try the [Edit a profile](/recipes/edit-profile) and [Archive a project](/recipes/archive-project) recipes to compare an editor with a destructive confirmation.
+
+### Native Surface
+
+A **Native Surface** is a component's original, unadapted presentation—such as a `Dialog`, `Popover`, `DropdownMenu`, `Select`, or docked panel—independent of screen size. Keep the **Native Surface** whenever its trigger, scroll area, pointer targets, and dismissal still fit.
+
+### Drawer
+
+A **Drawer** is an edge-anchored overlay **Surface** with gesture-driven dismissal and drag physics along its edge. Use a **Drawer** on compact viewports when thumb reach and swipe dismissal make editing or browsing faster.
+
+### Sheet
+
+A **Sheet** is an edge-anchored dialog **Surface** anchored to a viewport edge without swipe-to-dismiss gestures. Use a **Sheet** when an edge panel needs stable scrolling or drag interactions inside its content without competing with swipe dismissal.
+
+## Hybrid Component
+
+Screen width cannot tell you whether a visitor is using a mouse or a touchscreen. A wide tablet still has a coarse pointer and no hover state.
+
+A **Hybrid Component** switches its interaction model strictly by pointer capability rather than width, without adapting to a **Drawer** or **Sheet**. Compose stock primitives inside [`ByInput`](/docs/components/by-input) so mouse users get hover interactions while touch users get an explicit tap trigger:
+
+```tsx
+// #fold Show imports
+import { Button } from "@/components/ui/button"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
+import { ByInput } from "@/components/ui/shadcn-extended/by-input"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
+// #endfold
+
+export function RateLimitHint() {
+  return (
+    <ByInput
+      fine={
+        <TooltipProvider>
+          <Tooltip>
+            <TooltipTrigger render={<Button variant="ghost" size="sm" />}>
+              Rate limits
+            </TooltipTrigger>
+            <TooltipContent>
+              1,000 requests per minute per token.
+            </TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
+      }
+      coarse={
+        <Popover>
+          <PopoverTrigger render={<Button variant="ghost" size="sm" />}>
+            Rate limits
+          </PopoverTrigger>
+          <PopoverContent>1,000 requests per minute per token.</PopoverContent>
+        </Popover>
+      }
+    />
+  )
+}
+```
+
+## Match the trigger to the task
+
+| Native Surface              | Entry and suitable alternatives                                                                                                    | Limits                                                                                                              |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Dialog                      | Open an editor from a button. Use a side **Sheet** or bottom **Drawer** for more room.                                             | Keep one form and give the last field and actions a scroll region.                                                  |
+| Alert Dialog                | Request a decision from a button. Use [`AlertDrawer`](/docs/components/alert-drawer) for compact screens.                          | Focus Cancel first. A backdrop press must leave the decision open.                                                  |
+| Popover                     | Anchor a small form, calendar, or time panel to a button or input. Use a **Drawer** or **Sheet** for deliberate editing.           | Reuse the panel inside the host. A native time input can cover a single simple value.                               |
+| Hover Card                  | Preview a link on hover or focus. Offer an explicit button to open details on touch.                                               | Dismiss a hover-only preview on swap. Only a deliberate opening can continue into a modal host.                     |
+| Tooltip                     | Keep short context on focus or hover. Use an explicit help `Popover` for coarse pointers.                                          | Keep essential instructions visible. A tooltip holds no interactive controls.                                       |
+| Dropdown Menu               | Open commands from a button. Use [`MenuList`](/docs/components/menu-list) in a compact host.                                       | Keep toggles, unavailable actions, submenus, and shortcuts together.                                                |
+| Context Menu                | Start at a context click or keyboard request. Give touch users a visible actions button.                                           | A click on a row must keep its regular meaning.                                                                     |
+| Menubar                     | Use the bar and its keyboard navigation on desktop, with [`MenuList`](/docs/components/menu-list) for compact commands.            | Preserve action semantics and the active command path.                                                              |
+| Select                      | Choose one option from a trigger and listbox. Keep the stock picker or present its choices inline in a compact panel.              | Preserve the field name, selected value, and opening commit policy.                                                 |
+| Combobox                    | Type in the input to filter a listbox. Keep the list inline when moving into a **Drawer**.                                         | Keep input text separate from the selected value and expose the active option.                                      |
+| Navigation Menu             | Visit a direct link or explore a section. Use [`NavList`](/docs/components/nav-list) with accordion, drilldown, or nested drawers. | Keep anchors, current-page state, and Back behavior. Reserve [`MenuList`](/docs/components/menu-list) for commands. |
+| Dialog for command search   | A button or keyboard shortcut opens [`CommandPanel`](/docs/components/command-panel) in a `Dialog`, **Sheet**, or **Drawer**.      | Keep the query and keyboard highlight above the hosts. Use one shortcut registration.                               |
+| Popover for faceted filters | Open [`FacetedFilter`](/docs/components/faceted-filter) from the filter button. Give a long list a **Drawer** or **Sheet**.        | Keep applied filters separate from pending edits. Make the final action reachable above the keyboard.               |
+
+## Style Target and Core Purity
+
+`shadcn-extended` splits headless logic from presentation across two layers:
+
+- **Core (`registry/core/`)** holds style-agnostic engines, 13 public hooks, and headless branch primitives ([`Adaptive`](/docs/components/adaptive), [`ByInput`](/docs/components/by-input), and [`ResponsiveProvider`](/docs/reference/hooks#responsiveprovider)). Core emits zero CSS, zero Tailwind classes, and zero DOM markup.
+- **Style Target (`registry/shadcn/`)** pairs Core with unmodified `shadcn/ui` Base UI primitives (`base-*`) installed under `@/components/ui/shadcn-extended/`.
+
+<Aside title="Why unmodified host primitives matter">
+  Because `shadcn-extended` wraps your local `@/components/ui/*` components
+  instead of shipping forked copies, every **Native Surface**, **Drawer**, and
+  **Sheet** inherits your project's Base UI preset (`base-nova`, `base-vega`, or
+  custom tokens) automatically, and your bundle includes zero code for overlay
+  primitives you never render.
+</Aside>
+
+Next, learn how viewport tiers and pointer queries resolve active branches in [Resolution Cascade & Input Capability](/docs/learn/resolution-cascade).

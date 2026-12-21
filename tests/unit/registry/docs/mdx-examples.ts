@@ -413,7 +413,7 @@ export function checkMdxExamples(options: {
     )
     supportFiles.set(ambientPeerPath, OPTIONAL_PEER_AMBIENT_DECLARATIONS)
 
-    // Bind `docs/guides/hooks.mdx`'s `./experimental-session-portal` import directly
+    // Bind `docs/reference/hooks.mdx`'s `./experimental-session-portal` import directly
     // to the real workspace implementation so signature or export changes break CI.
     const realSessionPortalPath = path.join(
       rootDir,
@@ -425,17 +425,19 @@ export function checkMdxExamples(options: {
       "experimental-session-portal.ts",
     )
     if (fs.existsSync(realSessionPortalPath)) {
-      const virtualGuidesPortalPath = path.join(
-        rootDir,
-        "__mdx_examples__",
-        "docs",
-        "guides",
-        "experimental-session-portal.ts",
-      )
-      supportFiles.set(
-        virtualGuidesPortalPath,
-        'export * from "../../../apps/docs/src/playgrounds/adaptive-builder/experimental-session-portal"\n',
-      )
+      for (const section of ["reference", "learn", "guides"] as const) {
+        const virtualPortalPath = path.join(
+          rootDir,
+          "__mdx_examples__",
+          "docs",
+          section,
+          "experimental-session-portal.ts",
+        )
+        supportFiles.set(
+          virtualPortalPath,
+          'export * from "../../../apps/docs/src/playgrounds/adaptive-builder/experimental-session-portal"\n',
+        )
+      }
     }
 
     const allVirtual = new Map<string, string>([

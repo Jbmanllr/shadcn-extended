@@ -67,8 +67,8 @@ describe("Compiler-backed bidirectional Reference coverage check", () => {
     ])
     expect(result.publicCssTokensChecked).toBeGreaterThanOrEqual(50)
     expect(result.publicDataAttributesChecked).toBeGreaterThanOrEqual(50)
-    expect(result.hooksDocPath).toBe("docs/guides/hooks.mdx")
-    expect(result.stylesDocPath).toBe("docs/guides/styling.mdx")
+    expect(result.hooksDocPath).toBe("docs/reference/hooks.mdx")
+    expect(result.stylesDocPath).toBe("docs/reference/styles.mdx")
 
     // Sanity check allowlist & consumer lib constants match counts
     const allowlistSize = [...PLUMBING_EXPORT_ALLOWLIST.values()].reduce(
@@ -240,7 +240,7 @@ describe("Compiler-backed bidirectional Reference coverage check", () => {
   it("rejects <auto-type-table> tags pointing to internal split files, another component's entry file, disallowed hook paths, or nonexistent type names", () => {
     const navListDoc = readRepoFile("docs/components/nav-list.mdx")
     const gridDoc = readRepoFile("docs/components/grid.mdx")
-    const hooksDoc = readRepoFile("docs/guides/hooks.mdx")
+    const hooksDoc = readRepoFile("docs/reference/hooks.mdx")
 
     const badNavListDoc = navListDoc.replace(
       'path="registry/shadcn/ui/navigation/nav-list.tsx"\n  name="NavListProps"',
@@ -262,7 +262,7 @@ describe("Compiler-backed bidirectional Reference coverage check", () => {
       mdxOverrides: new Map([
         ["docs/components/nav-list.mdx", badNavListDoc],
         ["docs/components/grid.mdx", badGridDoc],
-        ["docs/guides/hooks.mdx", badHooksDoc],
+        ["docs/reference/hooks.mdx", badHooksDoc],
       ]),
     })
 
@@ -292,7 +292,7 @@ describe("Compiler-backed bidirectional Reference coverage check", () => {
       result.diagnostics.some(
         (diag) =>
           diag.kind === "invalid-type-table-path" &&
-          diag.docPath === "docs/guides/hooks.mdx",
+          diag.docPath === "docs/reference/hooks.mdx",
       ),
     ).toBe(true)
   }, 30_000)
@@ -512,12 +512,14 @@ describe("Compiler-backed bidirectional Reference coverage check", () => {
   }, 30_000)
 
   it("prefers docs/reference/hooks.mdx and docs/reference/styles.mdx over docs/guides/* when present", () => {
-    const hooksMdx = readRepoFile("docs/guides/hooks.mdx")
-    const stylingMdx = readRepoFile("docs/guides/styling.mdx")
+    const hooksMdx = readRepoFile("docs/reference/hooks.mdx")
+    const stylingMdx = readRepoFile("docs/reference/styles.mdx")
 
     const result = validateReferenceCoverage({
       rootDir: ROOT_DIR,
       mdxOverrides: new Map([
+        ["docs/guides/hooks.mdx", hooksMdx],
+        ["docs/guides/styling.mdx", stylingMdx],
         ["docs/reference/hooks.mdx", hooksMdx],
         ["docs/reference/styles.mdx", stylingMdx],
       ]),

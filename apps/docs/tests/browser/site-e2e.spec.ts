@@ -722,7 +722,7 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
         .first()
       await dstSearchResult.waitFor({ state: "visible", timeout: 15_000 })
       await dstSearchResult.click()
-      await page.waitForURL("**/docs/guides/date-and-time*")
+      await page.waitForURL("**/docs/learn/date-and-time*")
 
       session.assertZeroErrors("Catalog (/components)")
     } finally {
