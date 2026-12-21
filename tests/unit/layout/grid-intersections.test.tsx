@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/shadcn-extended/grid-intersections"
 import {
   computeGridIntersections,
+  encodeArms,
   filterMarksForFinish,
   resolveReservedIntersections,
   type GridGeometryInput,
@@ -218,6 +219,110 @@ describe("GridIntersections geometry engine, insets, clipping, finishes, and pri
     expect(
       points.filter(({ rowLine }) => rowLine === 1).map(({ x }) => x),
     ).toEqual([12, 295, 288])
+    const rightT = points.find(({ key }) => key === "3:2")
+    expect(rightT).toBeDefined()
+    expect(rightT?.x).toBe(288)
+    expect(rightT?.arms.left).toBe(true)
+  })
+
+  it("keeps coordinates in-box and preserves frame T-junctions on overflowing and sub-half-frame tracks (M-14)", () => {
+    // 1. Overflowing fixed tracks: line 2 at 150 > boxWidth 100 is out of box; right-edge T-junction 3:2 survives.
+    const overflow = computeGridIntersections(
+      make3x2Geometry({
+        colTrackSizes: [150, 150],
+        rowTrackSizes: [100, 100],
+        boxWidth: 100,
+        boxHeight: 200,
+        frameWidth: 2,
+        declaredCols: 2,
+      }),
+    )
+    expect(
+      overflow.points.every(
+        (p) => p.x >= 0 && p.x <= 100 && p.y >= 0 && p.y <= 200,
+      ),
+    ).toBe(true)
+    expect(overflow.points.find((p) => p.key === "2:1")).toBeUndefined()
+    const rightT = overflow.points.find((p) => p.key === "3:2")
+    expect(rightT).toBeDefined()
+    expect(rightT?.x).toBe(99)
+    expect(rightT?.y).toBe(100)
+    expect(encodeArms(rightT!.arms)).toBe("tbl")
+    expect(rightT?.exposed.right).toBe(true)
+
+    // 2. Partial overflow (first track inside box, second overflows): all 9 points stay inside [0, 100].
+    const partialOverflow = computeGridIntersections(
+      make3x2Geometry({
+        colTrackSizes: [60, 150],
+        rowTrackSizes: [100, 100],
+        boxWidth: 100,
+        boxHeight: 200,
+        frameWidth: 2,
+        declaredCols: 2,
+      }),
+    )
+    expect(partialOverflow.points).toHaveLength(9)
+    expect(partialOverflow.points.every((p) => p.x >= 0 && p.x <= 100)).toBe(
+      true,
+    )
+    expect(
+      encodeArms(partialOverflow.points.find((p) => p.key === "2:2")!.arms),
+    ).toBe("trbl")
+
+    // 3. Sub-EPS outer track (0.2px <= 0.25): merges monotonically into start frame and retains left-edge T-junction 1:2.
+    const tiny = computeGridIntersections(
+      make3x2Geometry({
+        colTrackSizes: [0.2, 100],
+        rowTrackSizes: [100, 100],
+        boxWidth: 100.2,
+        boxHeight: 200,
+        frameWidth: 2,
+        declaredCols: 2,
+      }),
+    )
+    expect(tiny.points.filter((p) => p.rowLine === 1).map((p) => p.x)).toEqual([
+      1, 99.2,
+    ])
+    const tinyLeftT = tiny.points.find((p) => p.key === "1:2")
+    expect(tinyLeftT).toBeDefined()
+    expect(tinyLeftT?.x).toBe(1)
+    expect(tinyLeftT?.arms.right).toBe(true)
+
+    // 4. Sub-half-frame outer track (0.5px > EPS, < halfFrame=1): retains left-edge T-junction 1:2.
+    const subHalf = computeGridIntersections(
+      make3x2Geometry({
+        colTrackSizes: [0.5, 100],
+        rowTrackSizes: [100, 100],
+        boxWidth: 100.5,
+        boxHeight: 200,
+        frameWidth: 2,
+        declaredCols: 2,
+      }),
+    )
+    const subHalfLeftT = subHalf.points.find((p) => p.key === "1:2")
+    expect(subHalfLeftT).toBeDefined()
+    expect(subHalfLeftT?.x).toBe(1)
+    expect(subHalfLeftT?.arms.right).toBe(true)
+  })
+
+  it("guards lower bounds on cut.line and cut.start so invalid cuts never corrupt adjacent lines (L-5)", () => {
+    const guarded = computeGridIntersections(
+      make3x2Geometry({
+        cuts: [
+          { vertical: true, line: 3, start: -1, end: 2 },
+          { vertical: true, line: 1, start: 1, end: 2 },
+          { vertical: false, line: 0, start: -5, end: 3 },
+        ],
+      }),
+    )
+    expect(encodeArms(guarded.points.find((p) => p.key === "2:2")!.arms)).toBe(
+      "trbl",
+    )
+    // Valid portion [1, 2) of line 3 vertical cut still clips row 1 on line 3
+    expect(guarded.points.find((p) => p.key === "3:1")).toBeUndefined()
+    expect(encodeArms(guarded.points.find((p) => p.key === "3:2")!.arms)).toBe(
+      "rbl",
+    )
   })
 
   it("merges a zero-sized last track into the frame before counting arms", () => {

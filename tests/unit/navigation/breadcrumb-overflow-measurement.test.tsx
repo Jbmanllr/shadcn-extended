@@ -204,3 +204,86 @@ it("renders cleanly via renderToString when window is undefined with zero SSR wa
     warnings.mockRestore()
   }
 })
+
+it("keeps RouterLabel probe spans mounted across unrelated parent re-renders with inline JSX and function renderers while updating when renderer sizing changes", () => {
+  const root = createTestRoot()
+  const homeSpans = new Set<HTMLElement>()
+  const docsSpans = new Set<HTMLElement>()
+
+  function Harness({
+    tick,
+    homePadding = 5,
+    docsPadding = 4,
+  }: {
+    readonly tick: number
+    readonly homePadding?: number
+    readonly docsPadding?: number
+  }) {
+    return (
+      <div data-tick={tick}>
+        <Breadcrumb>
+          <BreadcrumbOverflowList>
+            <BreadcrumbItem>
+              <BreadcrumbLink
+                render={
+                  <a href="#home" style={{ paddingInline: homePadding }} />
+                }
+              >
+                Home
+              </BreadcrumbLink>
+            </BreadcrumbItem>
+            <BreadcrumbItem>
+              <BreadcrumbLink
+                render={(props) => (
+                  <a
+                    {...props}
+                    href="#docs"
+                    style={{ paddingInline: docsPadding }}
+                  />
+                )}
+              >
+                Docs
+              </BreadcrumbLink>
+            </BreadcrumbItem>
+            <BreadcrumbItem>
+              <BreadcrumbPage>Current</BreadcrumbPage>
+            </BreadcrumbItem>
+          </BreadcrumbOverflowList>
+        </Breadcrumb>
+      </div>
+    )
+  }
+
+  const findProbeSpan = (label: string): HTMLElement => {
+    const match = Array.from(
+      root.container.querySelectorAll<HTMLElement>('[aria-hidden="true"] span'),
+    ).find(
+      (el) => el.textContent === label && el.querySelector("span") === null,
+    )
+    if (!match) throw new Error(`Missing probe span for ${label}`)
+    return match
+  }
+
+  root.render(<Harness tick={0} />)
+  homeSpans.add(findProbeSpan("Home"))
+  docsSpans.add(findProbeSpan("Docs"))
+
+  // 4 unrelated parent re-renders with inline JSX & inline function renderers
+  for (let tick = 1; tick <= 4; tick += 1) {
+    root.render(<Harness tick={tick} />)
+    homeSpans.add(findProbeSpan("Home"))
+    docsSpans.add(findProbeSpan("Docs"))
+  }
+
+  expect(homeSpans.size).toBe(1)
+  expect(docsSpans.size).toBe(1)
+
+  // Real sizing updates still propagate to the probe spans in place
+  root.render(<Harness tick={5} homePadding={24} docsPadding={20} />)
+  const updatedHome = findProbeSpan("Home")
+  const updatedDocs = findProbeSpan("Docs")
+  expect(updatedHome.style.paddingInline).toBe("24px")
+  expect(updatedDocs.style.paddingInline).toBe("20px")
+  expect(homeSpans.has(updatedHome)).toBe(true)
+  expect(docsSpans.has(updatedDocs)).toBe(true)
+})

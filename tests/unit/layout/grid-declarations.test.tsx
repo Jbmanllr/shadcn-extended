@@ -2,6 +2,7 @@ import { Children, Fragment, isValidElement, type ReactElement } from "react"
 import { describe, expect, it, vi } from "vitest"
 
 import { Grid, GridCell, GridMark } from "@/components/ui/shadcn-extended/grid"
+import { collectGridDeclarations } from "@/components/ui/shadcn-extended/grid-declarations"
 import * as responsive from "@/components/ui/shadcn-extended/grid-responsive"
 import * as guides from "@/components/ui/shadcn-extended/grid-guides"
 
@@ -166,4 +167,36 @@ describe("Grid Declaration Order", () => {
       ).toThrow("GR18")
     },
   )
+
+  it("normalizes style.display with trim and lowercase identically for hasConditionalCells and cell.hidden (L-6)", () => {
+    const resolvedCols = responsive.resolveResponsiveColumns(2, "container")
+    const resolvedRows = responsive.resolveResponsiveRows(
+      undefined,
+      "container",
+    )
+
+    for (const display of ["none", " NONE ", "\tNone\n"]) {
+      const decl = collectGridDeclarations(
+        [
+          <GridCell key="hidden" style={{ display }} colSpan={2} />,
+          <GridCell key="visible" />,
+        ],
+        "container",
+        resolvedCols,
+        resolvedRows,
+      )
+      expect(decl.hasConditionalCells).toBe(true)
+      expect(decl.cells[0]?.hidden).toBe(true)
+      expect(decl.cells[1]?.hidden).toBe(false)
+    }
+
+    const blockDecl = collectGridDeclarations(
+      [<GridCell key="visible" style={{ display: " BLOCK " }} />],
+      "container",
+      resolvedCols,
+      resolvedRows,
+    )
+    expect(blockDecl.hasConditionalCells).toBe(false)
+    expect(blockDecl.cells[0]?.hidden).toBe(false)
+  })
 })

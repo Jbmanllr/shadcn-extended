@@ -454,6 +454,8 @@ interface CompiledBarTier {
   readonly landmarkAxes: CompiledBarNamedAxes | null
   readonly atTopExplicit: ExplicitBarVisualFlags
   readonly scrolledExplicit: ExplicitBarVisualFlags
+  readonly atTopRequestedEdgeOffset: BarEdgeOffset | undefined
+  readonly scrolledRequestedEdgeOffset: BarEdgeOffset | undefined
 }
 
 type CompiledBarTable<
@@ -1064,6 +1066,184 @@ function maxEdgeOffset(a: BarEdgeOffset, b: BarEdgeOffset): BarEdgeOffset {
   return EDGE_OFFSET_RANK[b] > EDGE_OFFSET_RANK[a] ? b : a
 }
 
+interface ChromeOffsetPair {
+  readonly chrome: BarChrome | undefined
+  readonly edgeOffset: BarEdgeOffset | undefined
+}
+
+function collectNamedChromeOffsetPairs(
+  chromeMap: Readonly<Record<string, BarChrome>> | null | undefined,
+  offsetMap: Readonly<Record<string, BarEdgeOffset>> | null | undefined,
+): readonly ChromeOffsetPair[] {
+  const pairs: ChromeOffsetPair[] = [
+    { chrome: undefined, edgeOffset: undefined },
+  ]
+  if (!chromeMap && !offsetMap) {
+    return pairs
+  }
+  const seen = new Set<string>(["|"])
+  const add = (
+    chrome: BarChrome | undefined,
+    edgeOffset: BarEdgeOffset | undefined,
+  ): void => {
+    const key = `${chrome ?? ""}|${edgeOffset ?? ""}`
+    if (!seen.has(key)) {
+      seen.add(key)
+      pairs.push({ chrome, edgeOffset })
+    }
+  }
+
+  const chromeOnly = new Set<BarChrome>()
+  const allChromes = new Set<BarChrome>()
+  const offsetOnly = new Set<BarEdgeOffset>()
+  const allOffsets = new Set<BarEdgeOffset>()
+
+  if (chromeMap) {
+    for (const key of Object.keys(chromeMap)) {
+      const chrome = chromeMap[key]
+      if (chrome === undefined) continue
+      allChromes.add(chrome)
+      if (offsetMap && Object.hasOwn(offsetMap, key)) {
+        add(chrome, offsetMap[key])
+      } else {
+        chromeOnly.add(chrome)
+      }
+    }
+  }
+  if (offsetMap) {
+    for (const key of Object.keys(offsetMap)) {
+      const offset = offsetMap[key]
+      if (offset === undefined) continue
+      allOffsets.add(offset)
+      if (!chromeMap || !Object.hasOwn(chromeMap, key)) {
+        offsetOnly.add(offset)
+      }
+    }
+  }
+
+  for (const chrome of chromeOnly) {
+    add(chrome, undefined)
+    for (const offset of allOffsets) {
+      add(chrome, offset)
+    }
+  }
+  for (const offset of offsetOnly) {
+    add(undefined, offset)
+    for (const chrome of allChromes) {
+      add(chrome, offset)
+    }
+  }
+  return pairs
+}
+
+function applyChromeOffsetLayer(
+  states: readonly ChromeOffsetPair[],
+  layer: readonly ChromeOffsetPair[],
+): readonly ChromeOffsetPair[] {
+  if (layer.length === 1) {
+    return states
+  }
+  const next: ChromeOffsetPair[] = []
+  const seen = new Set<string>()
+  for (const base of states) {
+    for (const override of layer) {
+      const chrome = override.chrome ?? base.chrome
+      const edgeOffset = override.edgeOffset ?? base.edgeOffset
+      const key = `${chrome ?? ""}|${edgeOffset ?? ""}`
+      if (!seen.has(key)) {
+        seen.add(key)
+        next.push({ chrome, edgeOffset })
+      }
+    }
+  }
+  return next
+}
+
+function computeMaxScrollEdgeOffset(params: {
+  readonly edge: EdgeDirection
+  readonly atTopChrome: BarChrome
+  readonly scrolledChrome: BarChrome
+  readonly atTopRequestedEdgeOffset: BarEdgeOffset | undefined
+  readonly scrolledRequestedEdgeOffset: BarEdgeOffset | undefined
+  readonly scrollingDownAxes: CompiledBarDirectionalAxes | null
+  readonly scrollingUpAxes: CompiledBarDirectionalAxes | null
+  readonly thresholdAxes: CompiledBarNamedAxes | null
+  readonly landmarkAxes: CompiledBarNamedAxes | null
+}): BarEdgeOffset {
+  const {
+    edge,
+    atTopChrome,
+    scrolledChrome,
+    atTopRequestedEdgeOffset,
+    scrolledRequestedEdgeOffset,
+    scrollingDownAxes,
+    scrollingUpAxes,
+    thresholdAxes,
+    landmarkAxes,
+  } = params
+  const directionLayer: ChromeOffsetPair[] = [
+    { chrome: undefined, edgeOffset: undefined },
+  ]
+  if (
+    scrollingDownAxes &&
+    (scrollingDownAxes.chrome !== undefined ||
+      scrollingDownAxes.edgeOffset !== undefined)
+  ) {
+    directionLayer.push({
+      chrome: scrollingDownAxes.chrome,
+      edgeOffset: scrollingDownAxes.edgeOffset,
+    })
+  }
+  if (
+    scrollingUpAxes &&
+    (scrollingUpAxes.chrome !== undefined ||
+      scrollingUpAxes.edgeOffset !== undefined)
+  ) {
+    directionLayer.push({
+      chrome: scrollingUpAxes.chrome,
+      edgeOffset: scrollingUpAxes.edgeOffset,
+    })
+  }
+
+  let states: readonly ChromeOffsetPair[] = [
+    { chrome: atTopChrome, edgeOffset: atTopRequestedEdgeOffset },
+    { chrome: scrolledChrome, edgeOffset: scrolledRequestedEdgeOffset },
+  ]
+  states = applyChromeOffsetLayer(states, directionLayer)
+  states = applyChromeOffsetLayer(
+    states,
+    collectNamedChromeOffsetPairs(
+      thresholdAxes?.chrome,
+      thresholdAxes?.edgeOffset,
+    ),
+  )
+  states = applyChromeOffsetLayer(
+    states,
+    collectNamedChromeOffsetPairs(
+      landmarkAxes?.chrome,
+      landmarkAxes?.edgeOffset,
+    ),
+  )
+
+  let maxOffset: BarEdgeOffset = "none"
+  for (const state of states) {
+    const effectiveChrome = normalizeChromeForEdge(
+      edge,
+      state.chrome ?? "full",
+      false,
+    )
+    const effectiveOffset: BarEdgeOffset =
+      effectiveChrome === "full"
+        ? "none"
+        : (state.edgeOffset ?? (effectiveChrome === "pill" ? "md" : "none"))
+    maxOffset = maxEdgeOffset(maxOffset, effectiveOffset)
+    if (maxOffset === "md") {
+      return "md"
+    }
+  }
+  return maxOffset
+}
+
 function serializeNamedMap(
   map: Readonly<Record<string, string>> | null,
 ): string {
@@ -1113,6 +1293,8 @@ function serializeCompiledTier(tier: CompiledBarTier): string {
     serializeVisualAxes(tier.scrolled),
     serializeExplicitFlags(tier.atTopExplicit),
     serializeExplicitFlags(tier.scrolledExplicit),
+    tier.atTopRequestedEdgeOffset ?? "",
+    tier.scrolledRequestedEdgeOffset ?? "",
     tier.tierUsesGlass ? "1" : "0",
     tier.tierUsesDirection ? "1" : "0",
     tier.maxScrollEdgeOffset,
@@ -1306,12 +1488,14 @@ function buildCompiledBarTier(params: {
   ): {
     readonly state: ResolvedBarVisualAxes
     readonly explicit: ExplicitBarVisualFlags
+    readonly requestedEdgeOffset: BarEdgeOffset | undefined
   } => {
     const presetDefaults = baseDef[phase]
+    const requestedEdgeOffset = visual.edgeOffset?.[phase]
     const explicit: ExplicitBarVisualFlags = Object.freeze({
       chrome: visual.chrome?.[phase] !== undefined,
       shadow: visual.shadow?.[phase] !== undefined,
-      edgeOffset: visual.edgeOffset?.[phase] !== undefined,
+      edgeOffset: requestedEdgeOffset !== undefined,
       visibility: visual.visibility?.[phase] !== undefined,
     })
     const state = normalizeBarVisualState({
@@ -1323,7 +1507,7 @@ function buildCompiledBarTier(params: {
       fill: visual.fill?.[phase] ?? presetDefaults.fill,
       border: visual.border?.[phase] ?? presetDefaults.border,
       shadow: visual.shadow?.[phase] ?? presetDefaults.shadow,
-      edgeOffset: visual.edgeOffset?.[phase],
+      edgeOffset: requestedEdgeOffset,
       density: visual.density?.[phase] ?? presetDefaults.density,
       itemDisplay: visual.itemDisplay?.[phase],
       visibility: visual.visibility?.[phase] ?? "auto",
@@ -1332,12 +1516,19 @@ function buildCompiledBarTier(params: {
       hasExplicitEdgeOffset: explicit.edgeOffset,
       hasExplicitVisibility: explicit.visibility,
     })
-    return { state, explicit }
+    return { state, explicit, requestedEdgeOffset }
   }
 
-  const { state: atTop, explicit: atTopExplicit } = resolvePhase("atTop")
-  const { state: scrolled, explicit: scrolledExplicit } =
-    resolvePhase("scrolled")
+  const {
+    state: atTop,
+    explicit: atTopExplicit,
+    requestedEdgeOffset: atTopRequestedEdgeOffset,
+  } = resolvePhase("atTop")
+  const {
+    state: scrolled,
+    explicit: scrolledExplicit,
+    requestedEdgeOffset: scrolledRequestedEdgeOffset,
+  } = resolvePhase("scrolled")
 
   const scrollingDownAxes = extractDirectionalAxes(visual, "scrollingDown")
   const scrollingUpAxes = extractDirectionalAxes(visual, "scrollingUp")
@@ -1359,37 +1550,17 @@ function buildCompiledBarTier(params: {
       landmarkAxes?.fill !== undefined &&
       Object.values(landmarkAxes.fill).includes("glass"))
 
-  let maxScrollOffset = maxEdgeOffset(atTop.edgeOffset, scrolled.edgeOffset)
-  const inspectChromeForMaxOffset = (value: BarChrome | undefined): void => {
-    if (value === "pill") {
-      maxScrollOffset = maxEdgeOffset(maxScrollOffset, "md")
-    }
-  }
-  const inspectOffsetForMaxOffset = (
-    value: BarEdgeOffset | undefined,
-  ): void => {
-    if (value !== undefined) {
-      maxScrollOffset = maxEdgeOffset(maxScrollOffset, value)
-    }
-  }
-
-  inspectChromeForMaxOffset(scrollingDownAxes?.chrome)
-  inspectChromeForMaxOffset(scrollingUpAxes?.chrome)
-  inspectOffsetForMaxOffset(scrollingDownAxes?.edgeOffset)
-  inspectOffsetForMaxOffset(scrollingUpAxes?.edgeOffset)
-
-  for (const namedAxes of [thresholdAxes, landmarkAxes]) {
-    if (namedAxes?.chrome) {
-      for (const value of Object.values(namedAxes.chrome)) {
-        inspectChromeForMaxOffset(value)
-      }
-    }
-    if (namedAxes?.edgeOffset) {
-      for (const value of Object.values(namedAxes.edgeOffset)) {
-        inspectOffsetForMaxOffset(value)
-      }
-    }
-  }
+  const maxScrollOffset = computeMaxScrollEdgeOffset({
+    edge,
+    atTopChrome: atTop.chrome,
+    scrolledChrome: scrolled.chrome,
+    atTopRequestedEdgeOffset,
+    scrolledRequestedEdgeOffset,
+    scrollingDownAxes,
+    scrollingUpAxes,
+    thresholdAxes,
+    landmarkAxes,
+  })
 
   const trackHeight = `calc(var(--spacing, 0.25rem) * ${TRACK_HEIGHT_MULTIPLIER[atTop.density ?? "md"]})`
 
@@ -1416,6 +1587,8 @@ function buildCompiledBarTier(params: {
     landmarkAxes,
     atTopExplicit,
     scrolledExplicit,
+    atTopRequestedEdgeOffset,
+    scrolledRequestedEdgeOffset,
   })
 }
 
@@ -1720,6 +1893,9 @@ export function resolveBarVisualAxes(
   const baseExplicit = scroll.scrolled
     ? tier.scrolledExplicit
     : tier.atTopExplicit
+  const baseRequestedEdgeOffset = scroll.scrolled
+    ? tier.scrolledRequestedEdgeOffset
+    : tier.atTopRequestedEdgeOffset
 
   return normalizeBarVisualState({
     edge: tier.edge,
@@ -1730,9 +1906,7 @@ export function resolveBarVisualAxes(
     fill: overrides.fill ?? baseState.fill,
     border: overrides.border ?? baseState.border,
     shadow: overrides.shadow ?? baseState.shadow,
-    edgeOffset:
-      overrides.edgeOffset ??
-      (baseExplicit.edgeOffset ? baseState.edgeOffset : undefined),
+    edgeOffset: overrides.edgeOffset ?? baseRequestedEdgeOffset,
     density: overrides.density ?? baseState.density,
     itemDisplay: overrides.itemDisplay ?? baseState.itemDisplay,
     visibility: overrides.visibility ?? baseState.visibility,

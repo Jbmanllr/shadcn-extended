@@ -893,6 +893,210 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
     expect(mdHero.edgeOffset).toBe("none")
   })
 
+  it("preserves explicit base edgeOffset when threshold, landmark, or direction morphs chrome from full to pill or contained (H-11)", () => {
+    const thresholdMorph = compileBarTable({
+      preset: "solid",
+      chrome: { thresholds: { hero: "pill" } },
+      edgeOffset: "sm",
+    })
+    const heroResolved = resolveBarVisualAxes(thresholdMorph.table.base, {
+      scrolled: true,
+      direction: "idle",
+      thresholds: { hero: true },
+      passedLandmarks: [],
+    })
+    expect(heroResolved.chrome).toBe("pill")
+    expect(heroResolved.edgeOffset).toBe("sm")
+    expect(thresholdMorph.table.base.maxScrollEdgeOffset).toBe("sm")
+
+    const containedMorph = compileBarTable({
+      edge: "top",
+      preset: "solid",
+      chrome: { landmarks: { section: "contained" } },
+      edgeOffset: "sm",
+    })
+    const sectionResolved = resolveBarVisualAxes(containedMorph.table.base, {
+      scrolled: false,
+      direction: "idle",
+      thresholds: {},
+      passedLandmarks: ["section"],
+    })
+    expect(sectionResolved.chrome).toBe("contained")
+    expect(sectionResolved.edgeOffset).toBe("sm")
+    expect(containedMorph.table.base.maxScrollEdgeOffset).toBe("sm")
+
+    const directionMorph = compileBarTable({
+      preset: "solid",
+      chrome: { scrollingDown: "pill" },
+      edgeOffset: { atTop: "sm", scrolled: "md" },
+    })
+    expect(
+      resolveBarVisualAxes(directionMorph.table.base, {
+        scrolled: false,
+        direction: "down",
+        thresholds: {},
+        passedLandmarks: [],
+      }).edgeOffset,
+    ).toBe("sm")
+    expect(
+      resolveBarVisualAxes(directionMorph.table.base, {
+        scrolled: true,
+        direction: "down",
+        thresholds: {},
+        passedLandmarks: [],
+      }).edgeOffset,
+    ).toBe("md")
+
+    // Breakpoint transition preserved when tiers differ only in requested edgeOffset under chrome="full"
+    const responsiveRequested = compileBarTable({
+      preset: "solid",
+      chrome: { landmarks: { hero: "pill" } },
+      edgeOffset: { base: "sm", md: "md" },
+    })
+    expect(responsiveRequested.transitions).toContain("md")
+    expect(responsiveRequested.table.md).not.toBe(
+      responsiveRequested.table.base,
+    )
+    expect(
+      resolveBarVisualAxes(responsiveRequested.table.base, {
+        scrolled: false,
+        direction: "idle",
+        thresholds: {},
+        passedLandmarks: ["hero"],
+      }).edgeOffset,
+    ).toBe("sm")
+    expect(
+      resolveBarVisualAxes(responsiveRequested.table.md, {
+        scrolled: false,
+        direction: "idle",
+        thresholds: {},
+        passedLandmarks: ["hero"],
+      }).edgeOffset,
+    ).toBe("md")
+  })
+
+  it("computes maxScrollEdgeOffset strictly over reachable scroll states without inflating offsets on full chrome or explicit none (M-10)", () => {
+    const fullOnlyDirection = compileBarTable({
+      preset: "solid",
+      edgeOffset: { scrollingDown: "md" },
+    }).table.base
+    expect(fullOnlyDirection.maxScrollEdgeOffset).toBe("none")
+
+    const explicitNoneWithPill = compileBarTable({
+      preset: "solid",
+      chrome: { scrollingDown: "pill" },
+      edgeOffset: "none",
+    }).table.base
+    expect(explicitNoneWithPill.maxScrollEdgeOffset).toBe("none")
+
+    // Same-key threshold pairing: pill + sm always activate together -> max is "sm", not "md"
+    const pairedThreshold = compileBarTable({
+      preset: "solid",
+      chrome: { thresholds: { hero: "pill" } },
+      edgeOffset: { thresholds: { hero: "sm" } },
+    }).table.base
+    expect(pairedThreshold.maxScrollEdgeOffset).toBe("sm")
+
+    // Distinct threshold keys: hero alone can activate pill without other -> defaults to "md"
+    const distinctThreshold = compileBarTable({
+      preset: "solid",
+      chrome: { thresholds: { hero: "pill" } },
+      edgeOffset: { thresholds: { other: "sm" } },
+    }).table.base
+    expect(distinctThreshold.maxScrollEdgeOffset).toBe("md")
+
+    // Non-top "contained" normalizes to "full", so edgeOffset cannot apply
+    const bottomContained = compileBarTable({
+      edge: "bottom",
+      chrome: { landmarks: { hero: "contained" } },
+      edgeOffset: "md",
+    }).table.base
+    expect(bottomContained.maxScrollEdgeOffset).toBe("none")
+
+    // Exhaustive parity check across representative combinations of phases, directions, thresholds, and landmarks
+    const rank = { none: 0, sm: 1, md: 2 } as const
+    const cases: readonly Parameters<typeof compileBarTable>[0][] = [
+      {
+        preset: "solid",
+        chrome: { scrollingDown: "pill", landmarks: { a: "full" } },
+        edgeOffset: { scrollingDown: "sm", landmarks: { a: "md" } },
+      },
+      {
+        preset: "morph-pill",
+        edgeOffset: "none",
+      },
+      {
+        preset: "morph-pill",
+        edgeOffset: { atTop: "sm", scrolled: "none", scrollingUp: "sm" },
+      },
+      {
+        edge: "top",
+        preset: "solid",
+        chrome: {
+          thresholds: { t1: "contained", t2: "pill" },
+          landmarks: { l1: "full" },
+        },
+        edgeOffset: {
+          thresholds: { t1: "sm", t2: "none" },
+          landmarks: { l1: "md" },
+        },
+      },
+      {
+        edge: "right",
+        preset: "solid",
+        chrome: {
+          scrollingUp: "contained",
+          thresholds: { t1: "pill" },
+          landmarks: { l1: "contained" },
+        },
+        edgeOffset: {
+          atTop: "sm",
+          thresholds: { t1: "none" },
+          landmarks: { l2: "md" },
+        },
+      },
+    ]
+
+    const thresholdAssignments: readonly Readonly<Record<string, boolean>>[] = [
+      {},
+      { t1: true },
+      { t2: true },
+      { t1: true, t2: true },
+      { t2: true, t1: true },
+    ]
+    const landmarkOrders: readonly (readonly string[])[] = [
+      [],
+      ["a"],
+      ["l1"],
+      ["l2"],
+      ["l1", "l2"],
+      ["l2", "l1"],
+    ]
+
+    for (const cfg of cases) {
+      const tier = compileBarTable(cfg).table.base
+      let expectedMax: "none" | "sm" | "md" = "none"
+      for (const scrolled of [false, true]) {
+        for (const direction of ["idle", "down", "up"] as const) {
+          for (const thresholds of thresholdAssignments) {
+            for (const passedLandmarks of landmarkOrders) {
+              const resolved = resolveBarVisualAxes(tier, {
+                scrolled,
+                direction,
+                thresholds,
+                passedLandmarks,
+              })
+              if (rank[resolved.edgeOffset] > rank[expectedMax]) {
+                expectedMax = resolved.edgeOffset
+              }
+            }
+          }
+        }
+      }
+      expect(tier.maxScrollEdgeOffset).toBe(expectedMax)
+    }
+  })
+
   it("warns once on explicit railMode for non-lateral edges while staying silent for preset defaults and responsive lateral maps", async () => {
     vi.resetModules()
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})

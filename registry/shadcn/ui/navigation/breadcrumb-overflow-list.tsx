@@ -6,8 +6,10 @@ import {
   isValidElement,
   useCallback,
   useMemo,
+  useRef,
   useState,
   type ComponentProps,
+  type CSSProperties,
   type ReactElement,
   type ReactNode,
 } from "react"
@@ -41,9 +43,9 @@ function* ancestors(count: number) {
 interface RouterRefs {
   source: HTMLLIElement | null
   label: HTMLSpanElement | null
+  reset: (() => void) | null
+  dirty: boolean
 }
-
-type RouterSlot = keyof RouterRefs
 
 interface RouterBinding {
   readonly setSource: (
@@ -53,57 +55,161 @@ interface RouterBinding {
   readonly setLabel: (
     entryKey: string,
     node: HTMLSpanElement | null,
+    reset: () => void,
   ) => (() => void) | undefined
+  readonly markDirty: (entryKey: string) => void
 }
 
-function attachRouterNode<K extends RouterSlot>(
-  map: Map<string, RouterRefs>,
-  entryKey: string,
-  slot: K,
-  node: RouterRefs[K],
-) {
-  if (node) {
-    let refs = map.get(entryKey)
-    if (!refs) {
-      refs = { source: null, label: null }
-      map.set(entryKey, refs)
+function areStyleObjectsEqual(
+  a: CSSProperties | undefined,
+  b: CSSProperties | undefined,
+): boolean {
+  if (Object.is(a, b)) return true
+  if (
+    typeof a !== "object" ||
+    a === null ||
+    typeof b !== "object" ||
+    b === null
+  ) {
+    return false
+  }
+  const aRecord = a as Record<string, unknown>
+  const bRecord = b as Record<string, unknown>
+  const aKeys = Object.keys(aRecord)
+  const bKeys = Object.keys(bRecord)
+  if (aKeys.length !== bKeys.length) return false
+  for (let i = 0; i < aKeys.length; i += 1) {
+    const key = aKeys[i]!
+    if (key !== bKeys[i] || !Object.is(aRecord[key], bRecord[key])) {
+      return false
     }
-    refs[slot] = node
-    return () => {
-      const current = map.get(entryKey)
-      if (current && current[slot] === node) {
-        current[slot] = null
-        if (current.source === null && current.label === null)
-          map.delete(entryKey)
+  }
+  return true
+}
+
+function areRouterRendersEqual(
+  a: ComponentProps<typeof BreadcrumbLink>["render"],
+  b: ComponentProps<typeof BreadcrumbLink>["render"],
+): boolean {
+  if (Object.is(a, b)) return true
+  if (
+    !isValidElement<Record<string, unknown>>(a) ||
+    !isValidElement<Record<string, unknown>>(b)
+  ) {
+    return false
+  }
+  if (a.type !== b.type || a.key !== b.key) return false
+  const aProps = a.props
+  const bProps = b.props
+  const aKeys = Object.keys(aProps)
+  const bKeys = Object.keys(bProps)
+  if (aKeys.length !== bKeys.length) return false
+  for (let i = 0; i < aKeys.length; i += 1) {
+    const key = aKeys[i]!
+    if (key !== bKeys[i]) return false
+    const aValue = aProps[key]
+    const bValue = bProps[key]
+    if (key === "style") {
+      if (
+        !areStyleObjectsEqual(
+          aValue as CSSProperties | undefined,
+          bValue as CSSProperties | undefined,
+        )
+      ) {
+        return false
       }
+      continue
     }
+    if (!Object.is(aValue, bValue)) return false
   }
-  const refs = map.get(entryKey)
-  if (refs) {
-    refs[slot] = null
-    if (refs.source === null && refs.label === null) map.delete(entryKey)
-  }
-  return undefined
+  return true
 }
 
 function createRouterStore() {
   const refs = new Map<string, RouterRefs>()
   const styled = new WeakSet<HTMLElement>()
+  const ensure = (entryKey: string): RouterRefs => {
+    let entry = refs.get(entryKey)
+    if (!entry) {
+      entry = { source: null, label: null, reset: null, dirty: false }
+      refs.set(entryKey, entry)
+    }
+    return entry
+  }
+  const prune = (entryKey: string, entry: RouterRefs) => {
+    if (entry.source === null && entry.label === null) refs.delete(entryKey)
+  }
   return {
     setSource(entryKey: string, node: HTMLLIElement | null) {
-      return attachRouterNode(refs, entryKey, "source", node)
+      if (node) {
+        const entry = ensure(entryKey)
+        entry.source = node
+        return () => {
+          const current = refs.get(entryKey)
+          if (current && current.source === node) {
+            current.source = null
+            prune(entryKey, current)
+          }
+        }
+      }
+      const current = refs.get(entryKey)
+      if (current) {
+        current.source = null
+        prune(entryKey, current)
+      }
+      return undefined
     },
-    setLabel(entryKey: string, node: HTMLSpanElement | null) {
-      return attachRouterNode(refs, entryKey, "label", node)
+    setLabel(
+      entryKey: string,
+      node: HTMLSpanElement | null,
+      reset: () => void,
+    ) {
+      if (node) {
+        const entry = ensure(entryKey)
+        entry.label = node
+        entry.reset = reset
+        return () => {
+          const current = refs.get(entryKey)
+          if (current && current.label === node) {
+            current.label = null
+            current.reset = null
+            prune(entryKey, current)
+          }
+        }
+      }
+      const current = refs.get(entryKey)
+      if (current) {
+        current.label = null
+        current.reset = null
+        prune(entryKey, current)
+      }
+      return undefined
+    },
+    markDirty(entryKey: string) {
+      ensure(entryKey).dirty = true
     },
     sync() {
-      for (const { source, label } of refs.values()) {
+      for (const entry of refs.values()) {
+        const { source, label } = entry
+        if (!label) continue
         const element = source?.firstElementChild
-        if (!(element instanceof HTMLElement) || !label || styled.has(label))
-          continue
-        label.className = element.className
-        label.style.cssText = element.style.cssText
-        styled.add(label)
+        if (element instanceof HTMLElement) {
+          if (styled.has(label) && !entry.dirty) continue
+          if (label.className !== element.className) {
+            label.className = element.className
+          }
+          const nextCssText = element.style.cssText
+          if (label.style.cssText !== nextCssText) {
+            label.style.cssText = nextCssText
+          }
+          styled.add(label)
+          entry.dirty = false
+        } else if (entry.dirty) {
+          entry.dirty = false
+          if (styled.has(label)) {
+            entry.reset?.()
+          }
+        }
       }
     },
   }
@@ -126,32 +232,43 @@ function RouterItem({
   return cloneElement(item, { ref: mergedRef })
 }
 
-// Replace the inner label when its renderer changes, even in the menu.
-// The measured wrapper stays mounted so only a real resize invalidates it.
+// Keep the inner probe mounted across equivalent renders; re-sync in place
+// while mounted in the row, and reset only when a hidden renderer changes.
 function RouterLabel({
   link,
   probedChildren,
   entryKey,
   setLabel,
+  markDirty,
 }: {
   link: ComponentProps<typeof BreadcrumbLink>
   probedChildren: ReactNode[]
   entryKey: string
   setLabel: RouterBinding["setLabel"]
+  markDirty: RouterBinding["markDirty"]
 }) {
   const { render, className } = link
-  const [previous, setPrevious] = useState({ render, key: 0 })
-  if (previous.render !== render) setPrevious({ render, key: previous.key + 1 })
+  const [resetKey, setResetKey] = useState(0)
+  const prevRenderRef = useRef(render)
+  const reset = useCallback(() => {
+    setResetKey((key) => key + 1)
+  }, [])
   const attach = useCallback(
-    (node: HTMLSpanElement | null) => setLabel(entryKey, node),
-    [setLabel, entryKey],
+    (node: HTMLSpanElement | null) => setLabel(entryKey, node, reset),
+    [setLabel, entryKey, reset],
   )
+  useIsomorphicLayoutEffect(() => {
+    if (!areRouterRendersEqual(prevRenderRef.current, render)) {
+      prevRenderRef.current = render
+      markDirty(entryKey)
+    }
+  }, [entryKey, markDirty, render])
   const router = isValidElement<ComponentProps<"a">>(render)
     ? render.props
     : undefined
   return (
     <span
-      key={previous.key}
+      key={resetKey}
       ref={attach}
       className={cn(className, router?.className)}
       {...sizingProps(link, router?.style)}
@@ -274,6 +391,7 @@ function ancestor(
           probedChildren={probed}
           entryKey={entry.key}
           setLabel={router.setLabel}
+          markDirty={router.markDirty}
         />
       </span>
     ),

@@ -1351,6 +1351,28 @@ describe("Navbar 4-Edge Integrations across Chromium and WebKit", () => {
     expect(mobileAxeResults.violations).toEqual([])
   })
 
+  it("avoids nested top-level banner violations in standalone NavbarDemo previews", async () => {
+    await emulateFineDesktop(1280, 800)
+
+    for (const scenario of [1, 2, 11] as const) {
+      const view = await render(<NavbarDemo defaultScenario={scenario} />)
+      await waitForTransitionsSettled()
+
+      const axeResults = await runAxe(document.body, {
+        runOnly: {
+          type: "rule",
+          values: [
+            "landmark-banner-is-top-level",
+            "landmark-no-duplicate-banner",
+            "landmark-unique",
+          ],
+        },
+      })
+      expect(axeResults.violations).toEqual([])
+      await view.unmount()
+    }
+  })
+
   it("retracts NavbarDemo Scenario 7 lateral overlay pill on scroll and reveals it at the projects Scroll Landmark", async () => {
     await emulateFineDesktop(1280, 800)
 
