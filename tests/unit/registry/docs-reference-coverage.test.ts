@@ -31,6 +31,8 @@ describe("Compiler-backed bidirectional Reference coverage check", () => {
     cachedBaseProgram ??= ts.createProgram(rootNames, options, host)
     return cachedBaseProgram
   }
+  const reuseWithOldProgram: CreateTsProgramFn = (rootNames, options, host) =>
+    ts.createProgram(rootNames, options, host, cachedBaseProgram)
 
   it("verifies 100% bidirectional Reference coverage across all public entry files, consumer libs, plumbing exports, type tables, styles, CSS tokens, and data-* contracts in a single ts.Program", () => {
     let createProgramCalls = 0
@@ -104,6 +106,7 @@ describe("Compiler-backed bidirectional Reference coverage check", () => {
 
     const result = validateReferenceCoverage({
       rootDir: ROOT_DIR,
+      createProgram: reuseWithOldProgram,
       sourceOverrides: new Map([
         ["registry/shadcn/ui/controls/checkbox.tsx", mutatedCheckbox],
       ]),
@@ -330,6 +333,7 @@ describe("Compiler-backed bidirectional Reference coverage check", () => {
 
     const result = validateReferenceCoverage({
       rootDir: ROOT_DIR,
+      createProgram: reuseWithOldProgram,
       sourceOverrides: new Map([
         [
           "registry/shadcn/ui/layout/grid-intersections/grid-intersections.tsx",
@@ -442,6 +446,7 @@ describe("Compiler-backed bidirectional Reference coverage check", () => {
 
     const result = validateReferenceCoverage({
       rootDir: ROOT_DIR,
+      createProgram: reuseWithOldProgram,
       manifestOverrides: new Map<string, RegistryItemLike>([
         ["adaptive-overlay-css", driftedOverlayItem],
         ["patterns", driftedPatternsItem],
