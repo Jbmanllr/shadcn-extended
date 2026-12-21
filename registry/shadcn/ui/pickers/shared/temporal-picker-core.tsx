@@ -27,15 +27,30 @@ const RETURN_TRUE = () => true
 
 export type TemporalCommitMode = "immediate" | "staged"
 
+type TemporalValueUpdate<T> = T | ((current: T) => T)
+
+function resolveValueUpdate<T>(next: TemporalValueUpdate<T>, current: T): T {
+  return typeof next === "function"
+    ? (next as (current: T) => T)(current)
+    : next
+}
+
 type TemporalDismissPolicy = "discard" | "commit" | "prevent"
 
 type DraftBuffer<T> =
   | { readonly active: false }
-  | { readonly active: true; readonly value: T; readonly staged: boolean }
+  | {
+      readonly active: true
+      readonly value: T
+      readonly staged: boolean
+      readonly selfCommitted?: T | undefined
+    }
 
 const INACTIVE_DRAFT: DraftBuffer<never> = Object.freeze({
   active: false,
 })
+
+const UNCONTROLLED_VALUE_KEY = Symbol("temporal-uncontrolled-value")
 
 const PREVENTABLE_DISMISS_REASONS = new Set<string>([
   "outside-press",
@@ -127,7 +142,10 @@ export interface TemporalFooterActions {
 }
 
 interface TemporalCommitActions<T = unknown> extends TemporalFooterActions {
-  readonly select: (next: T, options?: TemporalSelectOptions) => void
+  readonly select: (
+    next: TemporalValueUpdate<T>,
+    options?: TemporalSelectOptions,
+  ) => void
 }
 
 export interface TemporalCommitFlags {
@@ -228,6 +246,7 @@ interface UseTemporalSessionOptions<T> {
   readonly defaultOpen?: boolean | undefined
   readonly onOpenChange?:
     ((open: boolean, details: TemporalOverlayOpenDetails) => void) | undefined
+  readonly disabled: boolean
   readonly preventOpen: boolean
   readonly closeOnSelect: boolean
   readonly commitMode?: TemporalCommitMode | undefined
@@ -236,6 +255,7 @@ interface UseTemporalSessionOptions<T> {
     ((details: TemporalOpenChangeDetails) => void) | undefined
   readonly onCancel?: (() => void) | undefined
   readonly committedValue: T
+  readonly controlledCommittedKey: unknown
   readonly getCommittedValue: () => T
   readonly emptyValue: T
   readonly resetValue: T
@@ -263,6 +283,7 @@ function useTemporalSession<T>({
   open: openProp,
   defaultOpen = false,
   onOpenChange,
+  disabled,
   preventOpen,
   closeOnSelect,
   commitMode,
@@ -270,6 +291,7 @@ function useTemporalSession<T>({
   onDirtyDismissAttempt,
   onCancel,
   committedValue,
+  controlledCommittedKey,
   getCommittedValue,
   emptyValue,
   resetValue,
@@ -282,19 +304,66 @@ function useTemporalSession<T>({
   popoverActionsRef,
 }: UseTemporalSessionOptions<T>): UseTemporalSessionResult<T> {
   const isOpenControlled = openProp !== undefined
-  const [uncontrolledOpen, setUncontrolledOpen] = useState(defaultOpen)
-  const open = openProp ?? uncontrolledOpen
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(() =>
+    disabled ? false : defaultOpen,
+  )
 
   const [draftBuffer, setDraftBuffer] = useState<DraftBuffer<T>>(
     () => INACTIVE_DRAFT,
   )
+  const [trackedCommittedKey, setTrackedCommittedKey] = useState(
+    controlledCommittedKey,
+  )
+
+  let effectiveDraft = draftBuffer
+  if (!Object.is(trackedCommittedKey, controlledCommittedKey)) {
+    setTrackedCommittedKey(controlledCommittedKey)
+    if (
+      controlledCommittedKey !== UNCONTROLLED_VALUE_KEY &&
+      effectiveDraft.active
+    ) {
+      if (
+        effectiveDraft.selfCommitted !== undefined &&
+        isEqual(effectiveDraft.selfCommitted, committedValue)
+      ) {
+        effectiveDraft = {
+          active: true,
+          value: effectiveDraft.value,
+          staged: effectiveDraft.staged,
+        }
+        setDraftBuffer(effectiveDraft)
+      } else {
+        effectiveDraft = INACTIVE_DRAFT
+        setDraftBuffer(INACTIVE_DRAFT)
+      }
+    }
+  }
+
+  const [prevDisabled, setPrevDisabled] = useState(disabled)
+  if (prevDisabled !== disabled) {
+    setPrevDisabled(disabled)
+    if (disabled && !isOpenControlled && uncontrolledOpen) {
+      setUncontrolledOpen(false)
+      if (effectiveDraft.active) {
+        effectiveDraft = INACTIVE_DRAFT
+        setDraftBuffer(INACTIVE_DRAFT)
+      }
+    }
+  }
+
+  const open = disabled ? false : (openProp ?? uncontrolledOpen)
 
   const openRef = useRef(open)
-  const draftBufferRef = useRef<DraftBuffer<T>>(INACTIVE_DRAFT)
+  const draftBufferRef = useRef<DraftBuffer<T>>(effectiveDraft)
+  const pendingBatchCommitRef = useRef<{
+    readonly gen: number
+    readonly value: T
+  } | null>(null)
   const explicitCloseRef = useRef(false)
   const transitionSeqRef = useRef(0)
   const commitGenRef = useRef(0)
   const prevOpenRef = useRef<boolean | undefined>(open)
+  const prevControlledKeyRef = useRef(controlledCommittedKey)
   const pendingControlledCloseRef = useRef<PendingControlledClose | null>(null)
 
   const resolvedMode = useValueWhileOpen(
@@ -324,14 +393,16 @@ function useTemporalSession<T>({
   const snapshot = deriveTemporalCommitSnapshot(
     renderConfig,
     committedValue,
-    draftBuffer,
+    effectiveDraft,
   )
 
   const latestConfigRef = useRef(renderConfig)
 
   useIsomorphicLayoutEffect(() => {
     commitGenRef.current += 1
+    pendingBatchCommitRef.current = null
     openRef.current = open
+    draftBufferRef.current = effectiveDraft
     Object.assign(latestConfigRef.current, renderConfig)
   })
 
@@ -379,10 +450,37 @@ function useTemporalSession<T>({
     setDraftBuffer(next)
   }, [])
 
+  const tagReentrantDraft = useCallback((committedCandidate: T) => {
+    const currentDraft = draftBufferRef.current
+    if (!currentDraft.active) return
+    const tagged: DraftBuffer<T> = {
+      active: true,
+      value: currentDraft.value,
+      staged: currentDraft.staged,
+      selfCommitted: committedCandidate,
+    }
+    draftBufferRef.current = tagged
+    setDraftBuffer(tagged)
+  }, [])
+
+  const recordPendingBatchCommit = useCallback((value: T) => {
+    const record = { gen: commitGenRef.current, value }
+    pendingBatchCommitRef.current = record
+    queueMicrotask(() => {
+      if (pendingBatchCommitRef.current === record) {
+        pendingBatchCommitRef.current = null
+      }
+    })
+  }, [])
+
   const readCurrentSnapshot = useCallback(() => {
     const config = latestConfigRef.current
     const currentDraft = draftBufferRef.current
-    const currentCommitted = config.getCommittedValue()
+    const pendingCommit = pendingBatchCommitRef.current
+    const currentCommitted =
+      pendingCommit !== null && pendingCommit.gen === commitGenRef.current
+        ? pendingCommit.value
+        : config.getCommittedValue()
     return {
       config,
       currentDraft,
@@ -396,6 +494,7 @@ function useTemporalSession<T>({
   }, [])
 
   const settleDismissal = useCallback(() => {
+    pendingBatchCommitRef.current = null
     const { config, currentDraft, snapshot: current } = readCurrentSnapshot()
 
     if (current.mode === "immediate") {
@@ -413,6 +512,7 @@ function useTemporalSession<T>({
         if (vetoResult === false) {
           config.onDiscardInputs()
         } else if (transitionSeqRef.current !== seq) {
+          tagReentrantDraft(current.value)
           return
         }
       } else {
@@ -432,13 +532,30 @@ function useTemporalSession<T>({
     }
     updateDraftBuffer(INACTIVE_DRAFT)
     config.onDiscardInputs()
-  }, [readCurrentSnapshot, updateDraftBuffer])
+  }, [readCurrentSnapshot, tagReentrantDraft, updateDraftBuffer])
+
+  useIsomorphicLayoutEffect(() => {
+    const prevKey = prevControlledKeyRef.current
+    prevControlledKeyRef.current = controlledCommittedKey
+    if (
+      !Object.is(prevKey, controlledCommittedKey) &&
+      controlledCommittedKey !== UNCONTROLLED_VALUE_KEY
+    ) {
+      const { config, snapshot: current } = readCurrentSnapshot()
+      if (config.isIncomplete(current.value)) {
+        config.onDiscardInputs()
+      }
+    }
+  }, [controlledCommittedKey, readCurrentSnapshot])
 
   useIsomorphicLayoutEffect(() => {
     const prevOpen = prevOpenRef.current
     prevOpenRef.current = open
 
     if (!isOpenControlled) {
+      if (prevOpen === true && open === false && disabled) {
+        latestConfigRef.current.onDiscardInputs()
+      }
       return
     }
 
@@ -463,6 +580,7 @@ function useTemporalSession<T>({
     }
   }, [
     clearPendingControlledClose,
+    disabled,
     isOpenControlled,
     open,
     settleDismissal,
@@ -581,13 +699,17 @@ function useTemporalSession<T>({
   }, [contentStore, onOverlayOpenChange, popoverActionsRef])
 
   const applyValueTransition = useCallback(
-    (next: T, shouldCloseOnImmediate: boolean) => {
+    (nextUpdate: TemporalValueUpdate<T>, shouldCloseOnImmediate: boolean) => {
       clearPendingControlledClose()
       const {
         config,
         currentCommitted,
         snapshot: current,
       } = readCurrentSnapshot()
+      const next = resolveValueUpdate(nextUpdate, current.value)
+      if (typeof nextUpdate === "function" && Object.is(next, current.value)) {
+        return
+      }
 
       if (current.mode === "staged") {
         updateDraftBuffer(
@@ -614,8 +736,10 @@ function useTemporalSession<T>({
           return
         }
         if (transitionSeqRef.current !== seq) {
+          tagReentrantDraft(next)
           return
         }
+        recordPendingBatchCommit(next)
       }
       updateDraftBuffer(INACTIVE_DRAFT)
       if (shouldCloseOnImmediate) {
@@ -626,12 +750,14 @@ function useTemporalSession<T>({
       clearPendingControlledClose,
       closeExplicitly,
       readCurrentSnapshot,
+      recordPendingBatchCommit,
+      tagReentrantDraft,
       updateDraftBuffer,
     ],
   )
 
   const select = useCallback(
-    (next: T, options?: TemporalSelectOptions) => {
+    (next: TemporalValueUpdate<T>, options?: TemporalSelectOptions) => {
       const shouldClose =
         options?.close ?? latestConfigRef.current.closeOnSelect
       applyValueTransition(next, shouldClose)
@@ -652,6 +778,7 @@ function useTemporalSession<T>({
         return false
       }
       if (transitionSeqRef.current !== seq) {
+        tagReentrantDraft(current.value)
         return true
       }
     }
@@ -662,6 +789,7 @@ function useTemporalSession<T>({
     clearPendingControlledClose,
     closeExplicitly,
     readCurrentSnapshot,
+    tagReentrantDraft,
     updateDraftBuffer,
   ])
 
@@ -687,6 +815,7 @@ function useTemporalSession<T>({
 
   const cancel = useCallback(() => {
     clearPendingControlledClose()
+    pendingBatchCommitRef.current = null
     const { config, snapshot: current } = readCurrentSnapshot()
     config.onDiscardInputs()
     if (current.isDirty) {
@@ -703,6 +832,7 @@ function useTemporalSession<T>({
 
   const resetForForm = useCallback(() => {
     clearPendingControlledClose()
+    pendingBatchCommitRef.current = null
     latestConfigRef.current.onDiscardInputs()
     updateDraftBuffer(INACTIVE_DRAFT)
   }, [clearPendingControlledClose, updateDraftBuffer])
@@ -910,7 +1040,7 @@ interface TemporalEdit<D> {
 export interface TemporalPickerState<T, D> {
   readonly draft: D
   readonly value: T | null
-  readonly setDraft: (next: D, finish?: boolean) => void
+  readonly setDraft: (next: TemporalValueUpdate<D>, finish?: boolean) => void
   readonly error: string | undefined
   readonly reportId: string | undefined
   readonly locale: string | undefined
@@ -1207,6 +1337,10 @@ export function useTemporalPickerController<T, D>({
   }, [])
 
   const committedDraft = useStableCommittedDraft(toDraft(committed))
+  const committedDraftRef = useRef(committedDraft)
+  useIsomorphicLayoutEffect(() => {
+    committedDraftRef.current = committedDraft
+  }, [committedDraft])
   const committedEdit: TemporalEdit<D> = { fields: committedDraft }
   const emptyEdit: TemporalEdit<D> = { fields: toDraft(null) }
   const resetEdit: TemporalEdit<D> = { fields: toDraft(initial) }
@@ -1215,6 +1349,7 @@ export function useTemporalPickerController<T, D>({
     open: openProp,
     defaultOpen,
     onOpenChange,
+    disabled,
     preventOpen: disabled || !hasOverlay,
     closeOnSelect,
     commitMode,
@@ -1222,9 +1357,16 @@ export function useTemporalPickerController<T, D>({
     onDirtyDismissAttempt,
     onCancel,
     committedValue: committedEdit,
-    getCommittedValue: () => ({
-      fields: toDraft(value === undefined ? localRef.current : value),
-    }),
+    controlledCommittedKey:
+      value === undefined ? UNCONTROLLED_VALUE_KEY : committedDraft,
+    getCommittedValue: () => {
+      const nextRaw = toDraft(value === undefined ? localRef.current : value)
+      if (sameDraftFieldValue(committedDraftRef.current, nextRaw)) {
+        return { fields: committedDraftRef.current }
+      }
+      committedDraftRef.current = nextRaw
+      return { fields: nextRaw }
+    },
     emptyValue: emptyEdit,
     resetValue: resetEdit,
     isEqual: (leftEdit, rightEdit) =>
@@ -1335,13 +1477,28 @@ export function useTemporalPickerController<T, D>({
 
   const contextError = error ?? report
   const setDraft = useCallback(
-    (next: D, finish = false) => {
+    (next: TemporalValueUpdate<D>, finish = false) => {
       if (locked) return
-      setReported(false)
+      let changed = true
       session.actions.select(
-        pending.length ? { fields: next, pending, finish } : { fields: next },
+        (current) => {
+          const fields = resolveValueUpdate(next, current.fields)
+          if (
+            typeof next === "function" &&
+            Object.is(fields, current.fields) &&
+            !finish &&
+            pending.length === 0
+          ) {
+            changed = false
+            return current
+          }
+          return pending.length ? { fields, pending, finish } : { fields }
+        },
         { close: finish ? undefined : false },
       )
+      if (changed) {
+        setReported(false)
+      }
     },
     [locked, pending, session.actions, setReported],
   )

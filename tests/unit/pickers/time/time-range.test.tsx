@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from "react"
+import { act, useState } from "react"
 import { Time } from "@internationalized/date"
 import { describe, expect, it, vi } from "vitest"
 
@@ -541,6 +541,88 @@ describe("TimeRangePicker range resolution and duration boundaries", () => {
       items: overItems,
       props: overProps,
       expectedError: "Choose a shorter time range.",
+    })
+  })
+
+  it("composes start and end slot selections updated in the same React batch for uncontrolled and controlled immediate pickers", () => {
+    const items = [
+      new Time(9, 0),
+      new Time(10, 0),
+      new Time(11, 0),
+      new Time(12, 0),
+      new Time(13, 0),
+    ]
+    const { root, onValueChange } = renderRangePicker(items, {
+      commitMode: "immediate",
+      minValue: new Time(9, 0),
+      maxValue: new Time(13, 0),
+      minuteStep: 60,
+    })
+
+    const start10 = root.container.querySelector<HTMLElement>(
+      '[data-adaptive-focus="time-start-slot-10:00:00"]',
+    )!
+    const end12 = root.container.querySelector<HTMLElement>(
+      '[data-adaptive-focus="time-end-slot-12:00:00"]',
+    )!
+
+    act(() => {
+      start10.click()
+      end12.click()
+    })
+
+    expect(start10.getAttribute("aria-selected")).toBe("true")
+    expect(end12.getAttribute("aria-selected")).toBe("true")
+    expect(onValueChange).toHaveBeenCalledExactlyOnceWith({
+      start: new Time(10, 0),
+      end: new Time(12, 0),
+    })
+
+    // Controlled immediate picker with an existing valid range must also compose same-batch updates.
+    const onControlledChange = vi.fn<(next: TimeRange | null) => void>()
+    function ControlledHarness() {
+      const [value, setValue] = useState<TimeRange | null>({
+        start: new Time(9, 0),
+        end: new Time(11, 0),
+      })
+      return (
+        <TimeRangePicker
+          locale="en-GB"
+          hourCycle={24}
+          commitMode="immediate"
+          value={value}
+          onValueChange={(next) => {
+            onControlledChange(next)
+            setValue(next)
+          }}
+        >
+          <TimeRangePickerPanel>
+            <TimeRangePickerSlots bound="start" items={items} />
+            <TimeRangePickerSlots bound="end" items={items} />
+          </TimeRangePickerPanel>
+        </TimeRangePicker>
+      )
+    }
+
+    const controlledRoot = createTestRoot()
+    controlledRoot.render(<ControlledHarness />)
+    const cStart10 = controlledRoot.container.querySelector<HTMLElement>(
+      '[data-adaptive-focus="time-start-slot-10:00:00"]',
+    )!
+    const cEnd12 = controlledRoot.container.querySelector<HTMLElement>(
+      '[data-adaptive-focus="time-end-slot-12:00:00"]',
+    )!
+
+    act(() => {
+      cStart10.click()
+      cEnd12.click()
+    })
+
+    expect(cStart10.getAttribute("aria-selected")).toBe("true")
+    expect(cEnd12.getAttribute("aria-selected")).toBe("true")
+    expect(onControlledChange).toHaveBeenLastCalledWith({
+      start: new Time(10, 0),
+      end: new Time(12, 0),
     })
   })
 })

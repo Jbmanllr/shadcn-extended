@@ -244,7 +244,6 @@ type WheelPick =
 interface CompiledTimeConstraint {
   readonly rules: TimeConstraint
   readonly effectiveIntervals: readonly TimeInterval[]
-  readonly stepAnchor: Time
   readonly stepAnchorMs: number
   readonly stepMs: number | null
   readonly granularity: "hour" | "minute" | "second"
@@ -340,7 +339,6 @@ export function compileTimeConstraint(
   return {
     rules,
     effectiveIntervals,
-    stepAnchor,
     stepAnchorMs,
     stepMs,
     granularity,
@@ -552,7 +550,7 @@ function findNearestAllowedInRange(
 }
 
 function findFirstAllowedTime(compiled: CompiledTimeConstraint): Time | null {
-  const anchorStartMs = compiled.stepAnchor.hour * HOUR_MS
+  const anchorStartMs = compiled.stepAnchorMs
   const afterAnchor = findFirstAllowedInRange(
     anchorStartMs,
     MAX_TIME_MS,

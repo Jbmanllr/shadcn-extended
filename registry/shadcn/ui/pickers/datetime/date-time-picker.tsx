@@ -199,8 +199,8 @@ function DateTimeViewBridge({
   )
   const handleTimeChange = useCallback(
     (nextTime: Time | null, finish: boolean) =>
-      setDraft({ date, time: nextTime }, finish),
-    [date, setDraft],
+      setDraft((current) => ({ date: current.date, time: nextTime }), finish),
+    [setDraft],
   )
 
   const binding = useTimeViewBinding({
@@ -320,19 +320,27 @@ function useDateControl() {
     required,
     resetKey,
   } = useDateTime()
+  const todayInZone = useMemo(
+    () => today(rules.instants.timeZone),
+    [rules.instants.timeZone],
+  )
   return {
     ...rules.dates,
     value: draft.date,
     onChange: (date: CalendarDate | null) => {
-      if (date && draft.date && date.compare(draft.date) === 0) return
-      setDraft({ date, time: draft.time })
+      setDraft((current) => {
+        if (date && current.date && date.compare(current.date) === 0) {
+          return current
+        }
+        return { date, time: current.time }
+      })
     },
     isDisabled: disabled,
     isReadOnly: readOnly,
     required,
     error,
     resetKey,
-    todayInZone: today(rules.instants.timeZone),
+    todayInZone,
   }
 }
 
@@ -428,7 +436,12 @@ export function DateTimePickerOccurrence() {
             variant={pressed ? "default" : "outline"}
             aria-pressed={pressed}
             data-adaptive-focus={`occurrence-${value.offset}`}
-            onClick={() => setDraft({ ...draft, offset: value.offset }, true)}
+            onClick={() =>
+              setDraft(
+                (current) => ({ ...current, offset: value.offset }),
+                true,
+              )
+            }
           >
             {index === 0 ? "First" : "Second"} ({offset})
           </Button>

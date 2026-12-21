@@ -127,7 +127,9 @@ export function DateRangePickerField({
       {...use(RulesContext)}
       focusKey={`date-${bound}`}
       value={draft[bound]}
-      onChange={(date) => setDraft({ ...draft, [bound]: date })}
+      onChange={(date) =>
+        setDraft((current) => ({ ...current, [bound]: date }))
+      }
       isDisabled={disabled}
       isReadOnly={readOnly}
       isRequired={required}

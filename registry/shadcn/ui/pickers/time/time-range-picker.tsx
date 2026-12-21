@@ -70,13 +70,13 @@ function TimeRangeViewBridge({
   )
   const handleStartChange = useCallback(
     (time: Time | null, finish: boolean) =>
-      setDraft({ start: time, end }, finish),
-    [end, setDraft],
+      setDraft((current) => ({ ...current, start: time }), finish),
+    [setDraft],
   )
   const handleEndChange = useCallback(
     (time: Time | null, finish: boolean) =>
-      setDraft({ start, end: time }, finish),
-    [setDraft, start],
+      setDraft((current) => ({ ...current, end: time }), finish),
+    [setDraft],
   )
 
   const invalid = Boolean(picker.error)

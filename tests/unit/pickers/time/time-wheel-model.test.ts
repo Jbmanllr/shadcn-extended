@@ -6,6 +6,7 @@ import {
   compileTimeConstraint,
   createWheelFormatters,
   isTimeAllowed,
+  timeOptions,
   timeToMs,
   type TimeConstraint,
   type TimeWheelModel,
@@ -287,5 +288,34 @@ describe("time-picker-model pure Wall Time constraint engine", () => {
       true,
     )
     expect(spy).not.toHaveBeenCalled()
+  })
+
+  it("anchors fallback discovery at stepAnchorMs in mid-hour overnight windows in parity with timeOptions[0]", () => {
+    const rules: TimeConstraint = {
+      hourCycle: 24,
+      granularity: "minute",
+      minValue: new Time(22, 30),
+      maxValue: new Time(22, 15),
+      minuteStep: 15,
+    }
+    const firstOption = timeOptions(rules)[0]
+    expect(firstOption).toEqual(new Time(22, 30))
+
+    const model = buildModel({ value: null, locale: "en-GB", rules })
+    expect(model.resolvePick("hour", "22")).toEqual(firstOption)
+    expect(model.resolvePick("hour", "23")).toEqual(new Time(23, 30))
+
+    // When all times at or after 22:30 are unavailable, wraparound starts at 00:00 (not 22:00).
+    const wrapped = buildModel({
+      value: null,
+      locale: "en-GB",
+      rules: {
+        ...rules,
+        isTimeUnavailable: (time) =>
+          time.hour > 22 || (time.hour === 22 && time.minute >= 30),
+      },
+    })
+    expect(wrapped.resolvePick("hour", "0")).toEqual(new Time(0, 0))
+    expect(wrapped.resolvePick("minute", "0")).toEqual(new Time(0, 0))
   })
 })
