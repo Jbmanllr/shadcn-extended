@@ -1,7 +1,19 @@
 import { readFile } from "node:fs/promises"
-import { describe, it, expect } from "vitest"
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+import { MemoryRouter } from "react-router"
+import { RootProvider } from "fumadocs-ui/provider/react-router"
+import { describe, it, expect, vi } from "vitest"
 
+vi.mock("fumadocs-mdx/macro", () => ({
+  defineDocs: () => ({
+    toFumadocsSource: () => ({ files: [] }),
+  }),
+}))
+
+import { extractMdxHeadingAnchors } from "../../../src/build/published-urls"
 import { recipeSourcePath } from "../../../src/lib/catalog/recipes"
+import { parseCodeFolds } from "../../../src/shared/code-folds"
 import config from "../../../react-router.config"
 import { CATALOG_ITEMS } from "../../../src/.generated/catalog"
 import { hasPreviewDemo } from "../../../src/routes/preview.$demo"
@@ -21,9 +33,13 @@ describe("public recipe exports", () => {
     )
     const { loader } = await import("../../../src/routes/recipes.$slug")
     const result = await loader({ params: { slug: "edit-profile" } } as never)
-    expect(result.source).toBe(
-      await readFile("src/recipes/examples/edit-profile.tsx", "utf8"),
+    const rawProfileSource = await readFile(
+      "src/recipes/examples/edit-profile.tsx",
+      "utf8",
     )
+    expect(result.source).toBe(parseCodeFolds(rawProfileSource).cleanCode)
+    expect(result.source).not.toContain("#fold")
+    expect(result.source).not.toContain("#endfold")
     await expect(
       loader({ params: { slug: "missing" } } as never),
     ).rejects.toMatchObject({ init: { status: 404 } })
@@ -97,7 +113,9 @@ it("publishes copyable profile TSX and only installable dependencies in both add
     await import("../../../src/build/llms-artifacts")
   const { profileRecipe } = await import("../../../src/lib/catalog/recipes")
   const { resolveSiteConfig } = await import("../../../src/lib/site-config")
-  const source = await readFile("src/recipes/examples/edit-profile.tsx", "utf8")
+  const source = parseCodeFolds(
+    await readFile("src/recipes/examples/edit-profile.tsx", "utf8"),
+  ).cleanCode
   for (const mode of ["url", "namespace"]) {
     const config = resolveSiteConfig({
       REGISTRY_CLI_ADDRESSING: mode,
@@ -309,9 +327,12 @@ it.each([
       expect.arrayContaining(["/recipes/" + slug, "/preview/" + slug]),
     )
     const { recipe, source } = await loader({ params: { slug } } as never)
-    expect(source).toBe(
-      await readFile(`src/recipes/navigation/${slug}.tsx`, "utf8"),
+    const rawNavSource = await readFile(
+      `src/recipes/navigation/${slug}.tsx`,
+      "utf8",
     )
+    expect(source).toBe(parseCodeFolds(rawNavSource).cleanCode)
+    expect(source).not.toContain("#fold")
     expect(await renderRecipeMarkdown(recipe)).toContain(source)
     for (const mode of ["url", "namespace"]) {
       const config = resolveSiteConfig({
@@ -333,3 +354,114 @@ it.each([
     }
   },
 )
+
+describe("upgraded Guide-shaped recipes inside DocsLayout", () => {
+  it("renders /recipes/$slug inside DocsLayout + DocsPage with sidebar, matching TOC heading IDs, folded code, Learn links, and walkthrough steps", async () => {
+    const {
+      default: RecipePage,
+      loader,
+      RECIPE_TOC,
+    } = await import("../../../src/routes/recipes.$slug")
+    const loaderData = await loader({
+      params: { slug: "edit-profile" },
+    } as never)
+
+    expect(loaderData.codeSegments.some((seg) => seg.kind === "fold")).toBe(
+      true,
+    )
+    expect(loaderData.source).not.toContain("#fold")
+    expect(loaderData.source).not.toContain("#endfold")
+
+    const html = renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        { initialEntries: ["/recipes/edit-profile"] },
+        createElement(
+          RootProvider,
+          { search: { enabled: false } },
+          createElement(RecipePage, {
+            loaderData,
+            params: { slug: "edit-profile" },
+            matches: [] as never,
+          }),
+        ),
+      ),
+    )
+
+    expect(html).toContain('id="nd-docs-layout"')
+    expect(html).toContain('id="nd-page"')
+    expect(html).toContain('id="nd-sidebar"')
+    expect(html).toContain('id="nd-toc"')
+    expect(html).toContain('data-slot="navbar"')
+    expect(html).toContain('data-slot="ai-handoff-control"')
+    expect(html).toContain('data-slot="component-preview"')
+    expect(html).toContain('data-slot="folded-code-block"')
+    expect(html).toMatch(
+      /<details\b(?![^>]*\bopen\b)[^>]*data-slot="code-fold"/,
+    )
+    expect(html).toContain("Show imports")
+    expect(html).not.toContain("// #fold")
+    expect(html).not.toContain("// #endfold")
+    expect(html).toContain(
+      'href="/playgrounds/adaptive?preset=drawer-sheet-dialog"',
+    )
+    expect(html).toContain("Copy recipe")
+    expect(html).toContain("Install dependencies")
+
+    for (const item of RECIPE_TOC) {
+      const id = item.url.slice(1)
+      expect(html, `missing <h2 id="${id}"> for TOC entry`).toContain(
+        `id="${id}"`,
+      )
+    }
+    for (const assumption of loaderData.recipe.assumes) {
+      expect(html).toContain(`href="${assumption.href}"`)
+    }
+    for (const step of loaderData.recipe.steps) {
+      expect(html).toContain(step.title)
+    }
+  })
+
+  it("wires valid Learn anchors, 3-5 walkthrough steps, and valid code folds for all 18 recipes", async () => {
+    const { recipes } = await import("../../../src/lib/catalog/recipes")
+    const learnAnchorsByRoute = new Map<string, ReadonlySet<string>>()
+
+    expect(recipes).toHaveLength(18)
+
+    for (const recipe of recipes) {
+      expect(recipe.guideTitle.length, recipe.slug).toBeGreaterThan(10)
+      expect(recipe.guideSubtitle.length, recipe.slug).toBeGreaterThan(20)
+      expect(recipe.assumes.length, recipe.slug).toBeGreaterThanOrEqual(2)
+      expect(recipe.steps.length, recipe.slug).toBeGreaterThanOrEqual(3)
+      expect(recipe.steps.length, recipe.slug).toBeLessThanOrEqual(5)
+
+      const rawCode = await readFile("src/" + recipeSourcePath(recipe), "utf8")
+      const parsed = parseCodeFolds(rawCode)
+      expect(parsed.errors, `${recipe.slug} fold syntax`).toEqual([])
+      expect(
+        parsed.folds.length,
+        `${recipe.slug} should fold boilerplate`,
+      ).toBeGreaterThanOrEqual(1)
+      expect(parsed.cleanCode).not.toContain("#fold")
+      expect(parsed.cleanCode).not.toContain("#endfold")
+
+      for (const assumption of recipe.assumes) {
+        expect(assumption.href, recipe.slug).toMatch(
+          /^\/docs\/learn\/[a-z0-9-]+#[a-z0-9-]+$/,
+        )
+        const [route, anchor] = assumption.href.split("#") as [string, string]
+        let anchors = learnAnchorsByRoute.get(route)
+        if (!anchors) {
+          const slug = route.slice("/docs/learn/".length)
+          const mdx = await readFile(`../../docs/learn/${slug}.mdx`, "utf8")
+          anchors = new Set(extractMdxHeadingAnchors(mdx))
+          learnAnchorsByRoute.set(route, anchors)
+        }
+        expect(
+          anchors.has(anchor),
+          `${recipe.slug}: missing Learn anchor ${assumption.href}`,
+        ).toBe(true)
+      }
+    }
+  })
+})

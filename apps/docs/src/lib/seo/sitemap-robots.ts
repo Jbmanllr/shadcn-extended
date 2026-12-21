@@ -163,6 +163,7 @@ export function routeToCandidateSourcePaths(
   if (normalized === "/recipes") {
     return [
       "apps/docs/src/lib/catalog/recipes.ts",
+      "apps/docs/src/lib/catalog/recipe-guides.ts",
       "apps/docs/src/routes/recipes.index.tsx",
     ]
   }
@@ -171,6 +172,7 @@ export function routeToCandidateSourcePaths(
     return [
       "apps/docs/src/" + recipeSourcePath(recipe),
       "apps/docs/src/lib/catalog/recipes.ts",
+      "apps/docs/src/lib/catalog/recipe-guides.ts",
       "apps/docs/src/routes/recipes.$slug.tsx",
     ]
 

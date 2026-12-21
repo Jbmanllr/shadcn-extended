@@ -1,3 +1,4 @@
+// #fold
 "use client"
 
 import {
@@ -19,6 +20,7 @@ import {
 } from "@/components/ui/drawer"
 import { NavList } from "@/components/ui/shadcn-extended/nav-list"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+// #endfold
 
 const defaults = {
   maxWidth: "13rem",

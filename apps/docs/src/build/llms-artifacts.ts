@@ -37,6 +37,7 @@ import {
   recipeInstallation,
   recipeParts,
 } from "../lib/catalog/recipe-dependencies.ts"
+import { parseCodeFolds } from "../shared/code-folds.ts"
 import {
   createDevArtifactPlugin,
   removeDataSidecars,
@@ -92,9 +93,18 @@ export async function renderRecipeMarkdown(
   const file = new URL(`../${recipeSourcePath(recipe)}`, import.meta.url)
   const { text, command } = recipeInstallation(recipe, "pnpm", config)
   const studio = studioLink(recipe)
-  const source = await fsPromises.readFile(file, "utf8")
+  const source = parseCodeFolds(
+    await fsPromises.readFile(file, "utf8"),
+  ).cleanCode
   const parts = recipeParts(recipe).map(
     (part) => `[${part.title}](${new URL(part.href, config.siteUrl).href})`,
+  )
+  const assumes = recipe.assumes.map(
+    (item) =>
+      `- [${item.label}](${new URL(item.href, config.siteUrl).href}) — ${item.summary}`,
+  )
+  const walkthrough = recipe.steps.map(
+    (step, index) => `${index + 1}. **${step.title}.** ${step.body}`,
   )
   const markdown = [
     `# ${recipe.title}`,
@@ -102,10 +112,14 @@ export async function renderRecipeMarkdown(
     recipe.description,
     recipe.instructions,
     ...(studio ? [`[${studio.label}](${config.siteUrl}${studio.href})`] : []),
+    "## What it assumes",
+    assumes.join("\n"),
     "## Install dependencies",
     text,
     formatFencedCodeBlock(command, "bash"),
     parts.join(", "),
+    "## Walkthrough",
+    walkthrough.join("\n"),
     "## Copy recipe",
     `Save the TSX as \`${recipe.slug}.tsx\` and render \`<${recipe.component} />\`.`,
     directComposition,

@@ -1,7 +1,14 @@
 // @vitest-environment jsdom
 import { act } from "react"
 import { MemoryRouter } from "react-router"
+import { RootProvider } from "fumadocs-ui/provider/react-router"
 import { assert, describe, expect, it, vi } from "vitest"
+
+vi.mock("fumadocs-mdx/macro", () => ({
+  defineDocs: () => ({
+    toFumadocsSource: () => ({ files: [] }),
+  }),
+}))
 
 import {
   createTestRoot,
@@ -11,10 +18,16 @@ import { AIHandoffMenu } from "../../../src/components/ai-handoff-menu"
 import { formatRegistryTarget } from "../../../src/lib/cli-command"
 import { profileRecipe } from "../../../src/lib/catalog/recipes"
 import { usePackageManager } from "../../../src/lib/preferences"
+import { source as docsSource } from "../../../src/lib/source"
 import { AdaptiveBuilderPlayground } from "../../../src/playgrounds/adaptive-builder-playground"
 import RecipePage from "../../../src/routes/recipes.$slug"
 import { useCopyFeedback } from "../../../src/shared/clipboard"
-import { stubResizeObserver } from "../infra/dom-stubs"
+import {
+  stubGetAnimations,
+  stubIntersectionObserver,
+  stubMatchMedia,
+  stubResizeObserver,
+} from "../infra/dom-stubs"
 
 function stubClipboard(writeText: (text: string) => Promise<void>) {
   const originalClipboard = Object.getOwnPropertyDescriptor(
@@ -391,10 +404,16 @@ describe("migrated clipboard feedback consumers", () => {
     onTestFinished,
   }) => {
     let shouldFail = false
-    const restoreClipboard = stubClipboard(async () => {
+    const copiedTexts: string[] = []
+    const restoreClipboard = stubClipboard(async (text) => {
       if (shouldFail) throw new Error("Permission denied")
+      copiedTexts.push(text)
     })
+    const restoreGetAnimations = stubGetAnimations()
+    const restoreIntersectionObserver = stubIntersectionObserver()
+    const restoreMatchMedia = stubMatchMedia()
     const restoreResizeObserver = stubResizeObserver()
+    const tree = await docsSource.serializePageTree(docsSource.getPageTree())
     const root = createTestRoot()
     let setPm: ((pm: "pnpm" | "npm" | "yarn" | "bun") => void) | undefined
     function PmBridge() {
@@ -406,23 +425,47 @@ describe("migrated clipboard feedback consumers", () => {
       root.unmount()
       setPm?.("pnpm")
       restoreResizeObserver()
+      restoreMatchMedia()
+      restoreIntersectionObserver()
+      restoreGetAnimations()
       restoreClipboard()
     })
 
     await root.render(
       <MemoryRouter initialEntries={["/recipes/edit-profile"]}>
-        <PmBridge />
-        <RecipePage
-          loaderData={{
-            recipe: profileRecipe,
-            source: "export function EditProfile() { return null }",
-            highlightedHtml:
-              "<pre><code>export function EditProfile() {}</code></pre>",
-          }}
-          params={{ slug: profileRecipe.slug }}
-          matches={[] as never}
-        />
+        <RootProvider search={{ enabled: false }} theme={{ enabled: false }}>
+          <PmBridge />
+          <RecipePage
+            loaderData={{
+              recipe: profileRecipe,
+              source:
+                "// #fold\nimport { useId } from 'react'\n// #endfold\nexport function EditProfile() { return null }",
+              highlightedHtml:
+                "<pre><code>export function EditProfile() {}</code></pre>",
+              codeSegments: [
+                {
+                  kind: "visible",
+                  html: "<pre><code>export function EditProfile() {}</code></pre>",
+                },
+              ],
+              tree,
+            }}
+            params={{ slug: profileRecipe.slug }}
+            matches={[] as never}
+          />
+        </RootProvider>
       </MemoryRouter>,
+    )
+
+    const copyRecipeButton = Array.from(
+      root.container.querySelectorAll<HTMLButtonElement>("button"),
+    ).find((button) => button.textContent?.includes("Copy recipe"))
+    assert.isDefined(copyRecipeButton)
+    await act(async () => {
+      copyRecipeButton.click()
+    })
+    expect(copiedTexts.at(-1)).toBe(
+      "import { useId } from 'react'\nexport function EditProfile() { return null }",
     )
 
     await act(async () => {

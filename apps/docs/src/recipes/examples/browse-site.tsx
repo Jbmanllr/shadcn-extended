@@ -1,3 +1,4 @@
+// #fold
 "use client"
 
 import { useState, useSyncExternalStore } from "react"
@@ -22,7 +23,9 @@ import {
   NavigationMenuList,
 } from "@/components/ui/navigation-menu"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+// #endfold
 
+// #fold Show route and layout helpers
 function subscribe(notify: () => void) {
   window.addEventListener("hashchange", notify)
   return () => window.removeEventListener("hashchange", notify)
@@ -33,6 +36,7 @@ const layouts = [
   { value: "drilldown", name: "Drilldown" },
   { value: "nested-drawer", name: "Nested Drawers" },
 ] as const
+// #endfold
 
 export function SiteNav({ label = "Menu" }: { label?: string }) {
   const page = useSyncExternalStore(

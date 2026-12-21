@@ -1,3 +1,4 @@
+// #fold
 "use client"
 import { parseDate } from "@internationalized/date"
 import { Button } from "@/components/ui/button"
@@ -30,6 +31,7 @@ import {
   DateRangePickerField,
 } from "@/components/ui/shadcn-extended/date-range-picker"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+// #endfold
 
 export function PlanStay({ label = "Choose a stay" }: { label?: string }) {
   const overlay = useAdaptiveOverlay({

@@ -1,3 +1,4 @@
+// #fold
 "use client"
 
 import { useCallback, useId, useRef, useState, type Ref } from "react"
@@ -22,6 +23,7 @@ import { InputGroupInput } from "@/components/ui/input-group"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 import { useStagedValue } from "@/hooks/use-staged-value"
+// #endfold
 
 const cities = ["Berlin", "London", "Paris", "Porto", "Seoul"]
 

@@ -26,6 +26,13 @@ function containsFoldMarker(code: string): boolean {
   return code.includes("#fold") || code.includes("#endfold")
 }
 
+function isSingleLineImport(line: string): boolean {
+  return (
+    /\bfrom\s+["'][^"']+["'];?$/.test(line) ||
+    /^import\s+["'][^"']+["'];?$/.test(line)
+  )
+}
+
 function isImportOnlyBlock(lines: readonly string[]): boolean {
   const nonEmpty = lines.map((line) => line.trim()).filter(Boolean)
   if (nonEmpty.length === 0) {
@@ -37,9 +44,7 @@ function isImportOnlyBlock(lines: readonly string[]): boolean {
       continue
     }
     if (/^import\b/.test(line)) {
-      inMultilineImport =
-        !/\bfrom\s+["'][^"']+["'];?$/.test(line) &&
-        !/^import\s+["'][^"']+["'];?$/.test(line)
+      inMultilineImport = !isSingleLineImport(line)
       continue
     }
     if (inMultilineImport) {
@@ -55,6 +60,81 @@ function isImportOnlyBlock(lines: readonly string[]): boolean {
 
 function inferDefaultFoldLabel(lines: readonly string[]): string {
   return isImportOnlyBlock(lines) ? "Show imports" : "Show setup"
+}
+
+function openFoldRegion(
+  match: RegExpExecArray,
+  sourceLine: number,
+  activeFold: {
+    readonly id: number
+    readonly explicitLabel: string | null
+    readonly openedAtSourceLine: number
+    readonly startCleanLine: number
+  } | null,
+  nextId: number,
+  cleanLineCount: number,
+  errors: CodeFoldError[],
+): {
+  readonly id: number
+  readonly explicitLabel: string | null
+  readonly openedAtSourceLine: number
+  readonly startCleanLine: number
+} | null {
+  if (activeFold !== null) {
+    errors.push({
+      line: sourceLine,
+      message: `Nested "// #fold" is not allowed (previous fold opened on line ${activeFold.openedAtSourceLine})`,
+    })
+    return activeFold
+  }
+  const rawLabel = match[1]?.trim() ?? ""
+  return {
+    id: nextId,
+    explicitLabel: rawLabel.length > 0 ? rawLabel : null,
+    openedAtSourceLine: sourceLine,
+    startCleanLine: cleanLineCount,
+  }
+}
+
+function closeFoldRegion(
+  sourceLine: number,
+  activeFold: {
+    readonly id: number
+    readonly explicitLabel: string | null
+    readonly openedAtSourceLine: number
+    readonly startCleanLine: number
+  } | null,
+  cleanLines: readonly string[],
+  folds: CodeFoldRegion[],
+  errors: CodeFoldError[],
+): null {
+  if (activeFold === null) {
+    errors.push({
+      line: sourceLine,
+      message: 'Unexpected "// #endfold" without a matching "// #fold"',
+    })
+    return null
+  }
+  const endCleanLine = cleanLines.length - 1
+  if (endCleanLine < activeFold.startCleanLine) {
+    errors.push({
+      line: activeFold.openedAtSourceLine,
+      message: 'Empty "// #fold" region contains no lines',
+    })
+    return null
+  }
+  const regionLines = cleanLines.slice(
+    activeFold.startCleanLine,
+    endCleanLine + 1,
+  )
+  folds.push({
+    id: activeFold.id,
+    label: activeFold.explicitLabel ?? inferDefaultFoldLabel(regionLines),
+    startLine: activeFold.startCleanLine,
+    endLine: endCleanLine,
+    lineCount: endCleanLine - activeFold.startCleanLine + 1,
+  })
+  return null
 }
 
 export function parseCodeFolds(code: string): ParsedCodeFolds {
@@ -81,52 +161,25 @@ export function parseCodeFolds(code: string): ParsedCodeFolds {
 
     const startMatch = FOLD_START_RE.exec(line)
     if (startMatch) {
-      if (activeFold !== null) {
-        errors.push({
-          line: sourceLine,
-          message: `Nested "// #fold" is not allowed (previous fold opened on line ${activeFold.openedAtSourceLine})`,
-        })
-        continue
-      }
-      const rawLabel = startMatch[1]?.trim() ?? ""
-      activeFold = {
-        id: folds.length,
-        explicitLabel: rawLabel.length > 0 ? rawLabel : null,
-        openedAtSourceLine: sourceLine,
-        startCleanLine: cleanLines.length,
-      }
+      activeFold = openFoldRegion(
+        startMatch,
+        sourceLine,
+        activeFold,
+        folds.length,
+        cleanLines.length,
+        errors,
+      )
       continue
     }
 
     if (FOLD_END_RE.test(line)) {
-      if (activeFold === null) {
-        errors.push({
-          line: sourceLine,
-          message: 'Unexpected "// #endfold" without a matching "// #fold"',
-        })
-        continue
-      }
-      const endCleanLine = cleanLines.length - 1
-      if (endCleanLine < activeFold.startCleanLine) {
-        errors.push({
-          line: activeFold.openedAtSourceLine,
-          message: 'Empty "// #fold" region contains no lines',
-        })
-        activeFold = null
-        continue
-      }
-      const regionLines = cleanLines.slice(
-        activeFold.startCleanLine,
-        endCleanLine + 1,
+      activeFold = closeFoldRegion(
+        sourceLine,
+        activeFold,
+        cleanLines,
+        folds,
+        errors,
       )
-      folds.push({
-        id: activeFold.id,
-        label: activeFold.explicitLabel ?? inferDefaultFoldLabel(regionLines),
-        startLine: activeFold.startCleanLine,
-        endLine: endCleanLine,
-        lineCount: endCleanLine - activeFold.startCleanLine + 1,
-      })
-      activeFold = null
       continue
     }
 

@@ -42,8 +42,12 @@ import { createFilteredTypeTablePipeline } from "../../../src/lib/filtered-type-
 import {
   buildOrderedDocsPageTree,
   docsFrontmatterSchema,
+  GUIDE_ORDER,
   source,
 } from "../../../src/lib/source"
+import { deriveExpectedPublicRoutes } from "../../../scripts/lib/expected-routes.mjs"
+import { readPublishedUrlsManifest } from "../../../src/build/published-urls"
+import { highlightFoldedCode } from "../../../src/lib/shiki-highlight"
 import { runServerE2e, stopProcess } from "../../../scripts/e2e-runner.mjs"
 import {
   parseDocsPathnameSlugs,
@@ -719,6 +723,78 @@ describe("Multi-source pageTree programmatic ordering", () => {
       "/docs/learn/layout-and-grids",
       "/docs/learn/styling",
     ])
+  })
+
+  it("orders all 6 standalone task Guides deterministically ahead of the Recipes subfolder and publishes them in expectedRoutes and published-urls.json", () => {
+    const rawTree: PageTree.Root = {
+      name: "Docs",
+      children: [
+        { type: "page", name: "Guides & Recipes", url: "/docs/guides" },
+        ...[...GUIDE_ORDER].reverse().map((slug): PageTree.Item => ({
+          type: "page",
+          name: slug,
+          url: `/docs/guides/${slug}`,
+        })),
+      ],
+    }
+
+    const ordered = buildOrderedDocsPageTree(rawTree, CATALOG_COMPONENTS)
+    const guidesFolder = ordered.children.find(
+      (node): node is PageTree.Folder =>
+        node.type === "folder" && node.name === "Guides",
+    )
+    expect(guidesFolder?.index?.url).toBe("/docs/guides")
+
+    const expectedGuideUrls = GUIDE_ORDER.map((slug) => `/docs/guides/${slug}`)
+    const pageChildren = guidesFolder?.children.filter(
+      (node): node is PageTree.Item => node.type === "page",
+    )
+    expect(pageChildren?.map((node) => node.url)).toEqual(expectedGuideUrls)
+    expect(guidesFolder?.children.at(-1)).toMatchObject({
+      type: "folder",
+      name: "Recipes",
+    })
+
+    const repoRoot = path.resolve(import.meta.dirname, "../../../../..")
+    const expectedRoutes = deriveExpectedPublicRoutes(repoRoot)
+    const publishedManifest = readPublishedUrlsManifest(
+      path.join(repoRoot, "apps/docs/published-urls.json"),
+    )
+    for (const url of expectedGuideUrls) {
+      expect(expectedRoutes).toContain(url)
+      expect(Object.hasOwn(publishedManifest.routes, url)).toBe(true)
+      expect(publishedManifest.routes[url]?.length ?? 0).toBeGreaterThan(0)
+    }
+  })
+
+  it("highlights folded recipe TSX with transformerCodeFolds into clean copy source and interactive segments", async () => {
+    const sample = [
+      "// #fold",
+      '"use client"',
+      'import { Button } from "@/components/ui/button"',
+      "// #endfold",
+      "",
+      "export function Demo() {",
+      "  return <Button>Save</Button>",
+      "}",
+    ].join("\n")
+
+    const result = await highlightFoldedCode(sample, "tsx", {
+      transformers: [transformerCodeFolds()],
+    })
+
+    expect(result.cleanCode).not.toContain("#fold")
+    expect(result.cleanCode).not.toContain("#endfold")
+    expect(result.cleanHighlightedHtml).toMatch(/^<pre\b[^>]*><code\b/)
+    expect(result.cleanHighlightedHtml).not.toContain("data-code-raw")
+    expect(result.cleanHighlightedHtml).not.toContain("#fold")
+    expect(result.segments).toHaveLength(2)
+    expect(result.segments[0]).toMatchObject({
+      kind: "fold",
+      fold: { id: 0, label: "Show imports", lineCount: 2 },
+    })
+    expect(result.segments[1]).toMatchObject({ kind: "visible" })
+    expect(result.segments[1]?.html).toContain("Demo")
   })
 })
 

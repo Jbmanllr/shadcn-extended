@@ -1,13 +1,24 @@
 ---
 title: Guides & Recipes
-description: Task-focused recipes and runnable examples showing shadcn-extended components working together across widths and inputs.
+description: Task-focused guides and 18 interactive runnable recipes showing shadcn-extended components working together across widths and inputs.
 ---
 
 Use these task-focused guides and interactive recipes when you know what you want to build and need working, copyable TSX with exact dependencies.
 
+## Task Guides
+
+Step-by-step wiring guides with `tsc`-checked working code and links back to the underlying [Learn](/docs/learn/choosing-a-surface) concepts:
+
+- [Sync Tailwind v4 custom breakpoints with `@theme static`](/docs/guides/tailwind-v4-breakpoints) — Align `@theme static` `--breakpoint-*` tokens across CSS utilities, viewport `Grid`, `ResponsiveProvider`, and zero-provider hooks.
+- [Share Server Components across adaptive surfaces in Next.js App Router](/docs/guides/nextjs-rsc-patterns) — Pass one Server Component subtree into `"use client"` Drawer, Sheet, and Dialog branches with `React.cache` deduplication and deterministic SSR defaults.
+- [Pair a 4-edge Navbar with stock Sidebar](/docs/guides/navbar-with-sidebar) — Combine desktop stock `Sidebar` with a mobile bottom `Navbar`, a `Sidebar` `Sheet` trigger under a **Retraction Lock**, or a toggleable mobile `Navbar` without `Cmd/Ctrl+B` collisions.
+- [Build an async, virtualized FacetedFilter](/docs/guides/async-virtualized-faceted-filter) — Combine debounced remote search, cursor pagination, and TanStack Virtual windowing with `useAsyncFacetItems`, `useInfiniteQuery`, and `useVirtualFacetList`.
+- [Compose Section, Container, and Grid band layouts with marks](/docs/guides/section-container-grid-bands) — Stack full-width **Sections**, continuous **Frame Rails**, frameless and inset **Grids**, **Guide Clipping**, **Grid Marks**, and opt-in `GridIntersections` without doubled borders.
+- [Preserve live DOM state across surface swaps with the experimental Session Portal](/docs/guides/experimental-session-portal) — Keep uncontrolled form inputs and `<input type="file">` mounted across **Drawer**, **Sheet**, and `Dialog` **Surface Swaps** with the experimental client-only helper.
+
 ## Interactive Recipes
 
-Browse all [18 live interactive recipes](/recipes) grouped by [**Native Surface**](/docs/learn/choosing-a-surface#native-surface). Each recipe renders inside a resizable preview, exports clean Markdown (`/recipes/<slug>.md`), and links directly to [Adaptive Composer Studio](/playgrounds/adaptive) where applicable.
+Browse all [18 live interactive recipes](/recipes) grouped by [**Native Surface**](/docs/learn/choosing-a-surface#native-surface). Each recipe renders inside the documentation layout with a resizable live preview, prerequisite Learn links, a step-by-step wiring walkthrough, folded copyable TSX, clean Markdown (`/recipes/<slug>.md`), and a direct handoff to [Adaptive Composer Studio](/playgrounds/adaptive) where applicable.
 
 | Native Surface      | Recipes                                                                                                                                                                                                                                                                                                                                        |
 | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -25,5 +36,5 @@ Browse all [18 live interactive recipes](/recipes) grouped by [**Native Surface*
 ## Where to go next
 
 - Setting up a new project? Start with a Quick Start for [React & Vite](/docs/quick-start/vite), [Next.js App Router](/docs/quick-start/nextjs), or [Coding Agents & MCP](/docs/quick-start/agents-mcp).
-- Want the concepts behind these recipes? Read the 9-chapter [Learn](/docs/learn/choosing-a-surface) path in order.
+- Want the concepts behind these guides and recipes? Read the 9-chapter [Learn](/docs/learn/choosing-a-surface) path in order.
 - Looking up a specific prop, hook, CSS token, or config key? Jump to [Hooks Reference](/docs/reference/hooks), [Styles Reference](/docs/reference/styles), [Configuration Reference](/docs/reference/configuration), or the [28 Component Reference pages](/components).

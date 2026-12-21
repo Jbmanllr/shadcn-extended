@@ -1,3 +1,4 @@
+// #fold
 "use client"
 
 import { useRef, useState } from "react"
@@ -26,6 +27,7 @@ import {
 } from "@/components/ui/shadcn-extended/alert-drawer"
 import { Button } from "@/components/ui/button"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+// #endfold
 
 export function ArchiveProject({ project = "Atlas" }: { project?: string }) {
   const [archived, setArchived] = useState(false)
