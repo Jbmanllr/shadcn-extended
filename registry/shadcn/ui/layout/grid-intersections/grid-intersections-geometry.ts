@@ -120,16 +120,17 @@ export function encodeArms(arms: GridIntersectionArms): string {
 function coincidentLines(
   positions: Float64Array,
   outOfBox: Uint8Array,
-  size: number,
 ): number[] {
-  // The frame paints inward. A zero- or sub-EPS outer track places a guide
-  // on the box edge; merge only that edge-coincident line at stroke center.
+  // The frame paints inward. Merge any interior guide at or past a frame's
+  // stroke center (within EPS) onto that centerline so vertices stay monotonic.
   const last = positions.length - 1
+  const frameStart = positions[1]
+  const frameEnd = positions[last]
   for (let i = 2; i < last; i++) {
     if (outOfBox[i]) continue
     const pos = positions[i]
-    if (pos <= EPS) positions[i] = positions[1]
-    else if (size - pos <= EPS) positions[i] = positions[last]
+    if (pos <= frameStart + EPS) positions[i] = frameStart
+    else if (pos >= frameEnd - EPS) positions[i] = frameEnd
   }
   const aliases: number[] = []
   for (let i = 2; i < positions.length; i++) {
@@ -335,8 +336,8 @@ export function computeGridIntersections(
 
   // Merge arms before checking eligibility. A crossing split across a
   // zero-size track can otherwise become two distinct T junctions.
-  const columns = coincidentLines(inlinePos, inlineOutOfBox, boxW)
-  const rows = coincidentLines(blockPos, blockOutOfBox, boxH)
+  const columns = coincidentLines(inlinePos, inlineOutOfBox)
+  const rows = coincidentLines(blockPos, blockOutOfBox)
   const markArm = (colLine: number, rowLine: number, bit: number): void => {
     const column = columns[colLine] ?? colLine
     const row = rows[rowLine] ?? rowLine

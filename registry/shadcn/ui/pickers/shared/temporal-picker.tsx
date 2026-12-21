@@ -817,10 +817,7 @@ function dispatchTransitionCancel(
  * `runAfterTransition()`. Flushing any in-flight descendant transitions on
  * popup unmount releases the detached Base UI popover subtree immediately.
  */
-function attachPopupTransitionCleanup(
-  node: HTMLDivElement | null,
-): (() => void) | undefined {
-  if (node === null) return undefined
+function attachPopupTransitionCleanup(node: HTMLDivElement): () => void {
   const active = new Map<EventTarget, Set<string>>()
 
   const onRun = (event: Event) => {
@@ -864,6 +861,89 @@ function attachPopupTransitionCleanup(
   }
 }
 
+function applySingleRef<T>(
+  ref: Ref<T> | undefined,
+  node: T,
+): (() => void) | undefined {
+  if (ref == null) return undefined
+  if (typeof ref === "function") {
+    const cleanup = ref(node)
+    return typeof cleanup === "function" ? cleanup : () => ref(null)
+  }
+  ref.current = node
+  return () => {
+    ref.current = null
+  }
+}
+
+/**
+ * Returns a stable callback ref that tracks in-flight descendant transitions
+ * for the mounted element lifetime while updating sibling refs independently,
+ * so parent re-renders passing an inline callback ref never flush synthetic
+ * `transitioncancel` events on still-connected descendants.
+ */
+function usePopupTransitionCleanup(
+  refA: Ref<HTMLDivElement> | undefined,
+  refB?: Ref<HTMLDivElement> | undefined,
+  refC?: Ref<HTMLDivElement> | undefined,
+): (node: HTMLDivElement | null) => () => void {
+  const stateRef = useRef<{
+    node: HTMLDivElement | null
+    latestRefs: readonly [
+      Ref<HTMLDivElement> | undefined,
+      Ref<HTMLDivElement> | undefined,
+      Ref<HTMLDivElement> | undefined,
+    ]
+    attached: Array<{
+      ref: Ref<HTMLDivElement> | undefined
+      cleanup: (() => void) | undefined
+    }>
+  }>({
+    node: null,
+    latestRefs: [refA, refB, refC],
+    attached: [],
+  })
+
+  useIsomorphicLayoutEffect(() => {
+    const state = stateRef.current
+    const nextRefs = [refA, refB, refC] as const
+    state.latestRefs = nextRefs
+    const node = state.node
+    if (node === null) return
+    for (let i = 0; i < nextRefs.length; i += 1) {
+      const prev = state.attached[i]
+      const nextRef = nextRefs[i]
+      if (prev && Object.is(prev.ref, nextRef)) continue
+      prev?.cleanup?.()
+      state.attached[i] = {
+        ref: nextRef,
+        cleanup: applySingleRef(nextRef, node),
+      }
+    }
+  }, [refA, refB, refC])
+
+  return useCallback((node: HTMLDivElement | null) => {
+    const state = stateRef.current
+    state.node = node
+    if (node === null) return () => {}
+    const popupCleanup = attachPopupTransitionCleanup(node)
+    state.attached = state.latestRefs.map((ref) => ({
+      ref,
+      cleanup: applySingleRef(ref, node),
+    }))
+    return () => {
+      for (const entry of state.attached) {
+        entry.cleanup?.()
+      }
+      state.attached = []
+      if (state.node === node) {
+        state.node = null
+      }
+      popupCleanup()
+    }
+  }, [])
+}
+
 type TemporalPickerContentProps = ComponentProps<typeof PopoverContent>
 
 export function TemporalPickerContent({
@@ -883,11 +963,7 @@ export function TemporalPickerContent({
     isValidElement<{ readonly ref?: Ref<HTMLDivElement> | undefined }>(render)
       ? render.props.ref
       : undefined
-  const mergedRef = useMergedRefs(
-    attachPopupTransitionCleanup,
-    ref,
-    renderElementRef,
-  )
+  const mergedRef = usePopupTransitionCleanup(ref, renderElementRef)
   const resolvedRender = isFnClassName
     ? wrapPopupRenderWithStateClassName(render, className)
     : render
@@ -936,7 +1012,11 @@ export function TemporalPickerPanel({
     (node: HTMLDivElement | null) => registerFocusTarget("panel", node),
     [registerFocusTarget],
   )
-  const mergedRef = useMergedRefs(attachPanelRef, registerPanelRef, ref)
+  const mergedRef = usePopupTransitionCleanup(
+    attachPanelRef,
+    registerPanelRef,
+    ref,
+  )
 
   // Never permit landmark `role="region"` on inline TemporalPickerPanel.
   const effectiveRole = role === "region" ? "group" : role

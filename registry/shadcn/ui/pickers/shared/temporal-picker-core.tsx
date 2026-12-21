@@ -342,9 +342,12 @@ function useTemporalSession<T>({
   const [prevDisabled, setPrevDisabled] = useState(disabled)
   if (prevDisabled !== disabled) {
     setPrevDisabled(disabled)
-    if (disabled && !isOpenControlled && uncontrolledOpen) {
-      setUncontrolledOpen(false)
-      if (effectiveDraft.active) {
+    if (disabled) {
+      const wasOpen = isOpenControlled ? openProp : uncontrolledOpen
+      if (!isOpenControlled && uncontrolledOpen) {
+        setUncontrolledOpen(false)
+      }
+      if (wasOpen && effectiveDraft.active) {
         effectiveDraft = INACTIVE_DRAFT
         setDraftBuffer(INACTIVE_DRAFT)
       }
@@ -562,7 +565,7 @@ function useTemporalSession<T>({
     if (prevOpen === true && open === false) {
       const pending = pendingControlledCloseRef.current
       clearPendingControlledClose()
-      if (pending !== null) {
+      if (pending !== null && !disabled) {
         if (!pending.explicit) {
           settleDismissal()
         }
@@ -711,11 +714,17 @@ function useTemporalSession<T>({
         return
       }
 
+      const pendingCommit = pendingBatchCommitRef.current
+      const pendingSelfCommit =
+        pendingCommit !== null && pendingCommit.gen === commitGenRef.current
+          ? { selfCommitted: pendingCommit.value }
+          : undefined
+
       if (current.mode === "staged") {
         updateDraftBuffer(
           config.isEqual(next, currentCommitted)
             ? INACTIVE_DRAFT
-            : { active: true, value: next, staged: true },
+            : { active: true, value: next, staged: true, ...pendingSelfCommit },
         )
         return
       }
@@ -724,7 +733,12 @@ function useTemporalSession<T>({
         updateDraftBuffer(
           config.isEqual(next, currentCommitted)
             ? INACTIVE_DRAFT
-            : { active: true, value: next, staged: false },
+            : {
+                active: true,
+                value: next,
+                staged: false,
+                ...pendingSelfCommit,
+              },
         )
         return
       }

@@ -247,9 +247,9 @@ function RouterLabel({
   setLabel: RouterBinding["setLabel"]
   markDirty: RouterBinding["markDirty"]
 }) {
-  const { render, className } = link
+  const { render, className, style, dir, lang } = link
   const [resetKey, setResetKey] = useState(0)
-  const prevRenderRef = useRef(render)
+  const prevPropsRef = useRef({ entryKey, render, className, style, dir, lang })
   const reset = useCallback(() => {
     setResetKey((key) => key + 1)
   }, [])
@@ -258,11 +258,19 @@ function RouterLabel({
     [setLabel, entryKey, reset],
   )
   useIsomorphicLayoutEffect(() => {
-    if (!areRouterRendersEqual(prevRenderRef.current, render)) {
-      prevRenderRef.current = render
+    const prev = prevPropsRef.current
+    if (
+      prev.entryKey !== entryKey ||
+      !areRouterRendersEqual(prev.render, render) ||
+      !Object.is(prev.className, className) ||
+      !areStyleObjectsEqual(prev.style, style) ||
+      !Object.is(prev.dir, dir) ||
+      !Object.is(prev.lang, lang)
+    ) {
+      prevPropsRef.current = { entryKey, render, className, style, dir, lang }
       markDirty(entryKey)
     }
-  }, [entryKey, markDirty, render])
+  }, [className, dir, entryKey, lang, markDirty, render, style])
   const router = isValidElement<ComponentProps<"a">>(render)
     ? render.props
     : undefined

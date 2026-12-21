@@ -4,6 +4,7 @@ import { useCallback, useMemo, useRef, useState } from "react"
 
 import {
   createCancelableChangeDetails,
+  scheduleDoubleAnimationFrame,
   type ChangeEventControls,
   useIsomorphicLayoutEffect,
 } from "@/lib/react-utils"
@@ -354,9 +355,15 @@ export function useAdaptiveSelection<
   }
 
   useIsomorphicLayoutEffect(() => {
-    if (pendingControlledAccordion !== null) {
-      setPendingControlledAccordion(null)
+    if (pendingControlledAccordion === null) {
+      return
     }
+    const scheduled = pendingControlledAccordion
+    return scheduleDoubleAnimationFrame(() => {
+      setPendingControlledAccordion((current) =>
+        current === scheduled ? null : current,
+      )
+    })
   }, [pendingControlledAccordion])
 
   const snapshot = {

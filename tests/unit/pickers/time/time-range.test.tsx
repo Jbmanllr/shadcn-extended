@@ -580,11 +580,13 @@ describe("TimeRangePicker range resolution and duration boundaries", () => {
 
     // Controlled immediate picker with an existing valid range must also compose same-batch updates.
     const onControlledChange = vi.fn<(next: TimeRange | null) => void>()
+    let setControlledRange!: (next: TimeRange | null) => void
     function ControlledHarness() {
       const [value, setValue] = useState<TimeRange | null>({
         start: new Time(9, 0),
         end: new Time(11, 0),
       })
+      setControlledRange = setValue
       return (
         <TimeRangePicker
           locale="en-GB"
@@ -624,5 +626,45 @@ describe("TimeRangePicker range resolution and duration boundaries", () => {
       start: new Time(10, 0),
       end: new Time(12, 0),
     })
+
+    // Same-batch valid edit #1 (start=11:00 -> commits 11:00..12:00) followed by
+    // invalid edit #2 (end=11:00 -> 11:00..11:00, both enabled while start=10:00):
+    // parent's controlled echo of edit #1 must NOT wipe edit #2's invalid draft.
+    const cStart11 = controlledRoot.container.querySelector<HTMLElement>(
+      '[data-adaptive-focus="time-start-slot-11:00:00"]',
+    )!
+    const cEnd11 = controlledRoot.container.querySelector<HTMLElement>(
+      '[data-adaptive-focus="time-end-slot-11:00:00"]',
+    )!
+
+    act(() => {
+      cStart11.click()
+      cEnd11.click()
+    })
+
+    expect(onControlledChange).toHaveBeenLastCalledWith({
+      start: new Time(11, 0),
+      end: new Time(12, 0),
+    })
+    expect(cStart11.getAttribute("aria-selected")).toBe("true")
+    expect(cEnd11.getAttribute("aria-selected")).toBe("true")
+    expect(cEnd12.getAttribute("aria-selected")).toBe("false")
+
+    // A later external controlled update still clears the invalid draft cleanly.
+    act(() => {
+      setControlledRange({ start: new Time(9, 0), end: new Time(10, 0) })
+    })
+    expect(cStart11.getAttribute("aria-selected")).toBe("false")
+    expect(cEnd11.getAttribute("aria-selected")).toBe("false")
+    expect(
+      controlledRoot.container
+        .querySelector('[data-adaptive-focus="time-start-slot-09:00:00"]')
+        ?.getAttribute("aria-selected"),
+    ).toBe("true")
+    expect(
+      controlledRoot.container
+        .querySelector('[data-adaptive-focus="time-end-slot-10:00:00"]')
+        ?.getAttribute("aria-selected"),
+    ).toBe("true")
   })
 })

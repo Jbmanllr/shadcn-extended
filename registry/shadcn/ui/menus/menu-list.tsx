@@ -710,20 +710,21 @@ export function MenuList({
     [],
   )
 
+  const nestedRootId = drilldownProp?.stack[0] ?? rootId
   const nestedDrawerContext = useMemo<MenuListState>(
     () => ({
       subMode: "nested-drawer",
       onClose,
       drilldown: null,
-      rootViewId: rootId,
+      rootViewId: nestedRootId,
       activeMenu,
       claimDefaultOpen,
     }),
-    [claimDefaultOpen, onClose, rootId],
+    [claimDefaultOpen, nestedRootId, onClose],
   )
   const nestedRootViewContext = useMemo<MenuViewContextValue>(
-    () => ({ viewId: rootId, parentLabel: "Back" }),
-    [rootId],
+    () => ({ viewId: nestedRootId, parentLabel: "Back" }),
+    [nestedRootId],
   )
 
   if (subMode === "drilldown") {

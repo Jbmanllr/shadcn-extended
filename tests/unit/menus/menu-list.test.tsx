@@ -1101,4 +1101,150 @@ describe("menu-list unit contracts", () => {
     expect(latestSessionMenu.list.drilldown.currentView).toBe("share")
     expect(sessionRoot.container.textContent).toContain("Copy link")
   })
+
+  it("syncs MenuSub defaultOpen and controlled open with session drilldown in useMenuListSession nested-drawer mode", () => {
+    // 1. defaultOpen inside useMenuListSession(..., "nested-drawer")
+    let latestDefaultMenu!: ReturnType<typeof useMenuListSession>
+    function NestedDrawerDefaultOpenHarness({
+      open,
+      session,
+      mountKey,
+    }: {
+      readonly open: boolean
+      readonly session: {
+        readonly id: number
+        readonly phase: "ended" | "live" | "withdrawing"
+      }
+      readonly mountKey: number
+    }) {
+      const overlay = useMemo(
+        () => ({
+          open,
+          session,
+          close: () => {},
+          root: { onOpenChangeComplete: () => {} },
+          content: { ref: () => {} },
+          hoverCardContent: { ref: () => {} },
+          contentRef: { current: null },
+        }),
+        [open, session],
+      )
+      const menu = useMenuListSession(
+        overlay,
+        <>
+          <MenuItem>Rename</MenuItem>
+          <MenuSub id="share" label="Share" defaultOpen>
+            <MenuSubTrigger>Share</MenuSubTrigger>
+            <MenuSubContent data-testid="nested-session-default-sub">
+              <MenuItem>Copy link</MenuItem>
+            </MenuSubContent>
+          </MenuSub>
+        </>,
+        "nested-drawer",
+      )
+      useLayoutEffect(() => {
+        latestDefaultMenu = menu
+      })
+      return <MenuList key={mountKey} {...menu.list} />
+    }
+
+    const defaultRoot = createTestRoot()
+    defaultRoot.render(
+      <NestedDrawerDefaultOpenHarness
+        open
+        session={{ id: 1, phase: "live" }}
+        mountKey={1}
+      />,
+    )
+    expect(latestDefaultMenu.list.drilldown.currentView).toBe("share")
+    expect(
+      document.body.querySelector('[data-testid="nested-session-default-sub"]'),
+    ).not.toBeNull()
+
+    // Popping back and remounting within session 1 must not reopen defaultOpen
+    act(() => {
+      latestDefaultMenu.list.drilldown.pop()
+    })
+    expect(latestDefaultMenu.list.drilldown.canGoBack).toBe(false)
+    defaultRoot.render(
+      <NestedDrawerDefaultOpenHarness
+        open
+        session={{ id: 1, phase: "live" }}
+        mountKey={2}
+      />,
+    )
+    expect(latestDefaultMenu.list.drilldown.canGoBack).toBe(false)
+
+    // Starting session 2 re-applies defaultOpen
+    defaultRoot.render(
+      <NestedDrawerDefaultOpenHarness
+        open={false}
+        session={{ id: 1, phase: "ended" }}
+        mountKey={2}
+      />,
+    )
+    defaultRoot.render(
+      <NestedDrawerDefaultOpenHarness
+        open
+        session={{ id: 2, phase: "live" }}
+        mountKey={3}
+      />,
+    )
+    expect(latestDefaultMenu.list.drilldown.currentView).toBe("share")
+    defaultRoot.unmount()
+
+    // 2. Controlled open inside useMenuListSession(..., "nested-drawer")
+    let latestControlledMenu!: ReturnType<typeof useMenuListSession>
+    function NestedDrawerControlledHarness({
+      subOpen,
+    }: {
+      readonly subOpen: boolean
+    }) {
+      const overlay = useMemo(
+        () => ({
+          open: true,
+          session: { id: 1, phase: "live" as const },
+          close: () => {},
+          root: { onOpenChangeComplete: () => {} },
+          content: { ref: () => {} },
+          hoverCardContent: { ref: () => {} },
+          contentRef: { current: null },
+        }),
+        [],
+      )
+      const menu = useMenuListSession(
+        overlay,
+        <>
+          <MenuItem>Rename</MenuItem>
+          <MenuSub id="export" label="Export" open={subOpen}>
+            <MenuSubTrigger>Export</MenuSubTrigger>
+            <MenuSubContent data-testid="nested-session-controlled-sub">
+              <MenuItem>Export CSV</MenuItem>
+            </MenuSubContent>
+          </MenuSub>
+        </>,
+        "nested-drawer",
+      )
+      useLayoutEffect(() => {
+        latestControlledMenu = menu
+      })
+      return <MenuList {...menu.list} />
+    }
+
+    const controlledRoot = createTestRoot()
+    controlledRoot.render(<NestedDrawerControlledHarness subOpen={false} />)
+    expect(latestControlledMenu.list.drilldown.canGoBack).toBe(false)
+
+    controlledRoot.render(<NestedDrawerControlledHarness subOpen={true} />)
+    expect(latestControlledMenu.list.drilldown.currentView).toBe("export")
+    expect(
+      document.body.querySelector(
+        '[data-testid="nested-session-controlled-sub"]',
+      ),
+    ).not.toBeNull()
+
+    controlledRoot.render(<NestedDrawerControlledHarness subOpen={false} />)
+    expect(latestControlledMenu.list.drilldown.canGoBack).toBe(false)
+    controlledRoot.unmount()
+  })
 })

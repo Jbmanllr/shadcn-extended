@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { type ComponentProps } from "react"
 import { BrowseAncestors } from "../../../apps/docs/src/recipes/navigation/browse-ancestors"
 import { Link, MemoryRouter } from "react-router"
 import { expect, it, vi } from "vitest"
@@ -286,4 +287,92 @@ it("keeps RouterLabel probe spans mounted across unrelated parent re-renders wit
   expect(updatedDocs.style.paddingInline).toBe("20px")
   expect(homeSpans.has(updatedHome)).toBe(true)
   expect(docsSpans.has(updatedDocs)).toBe(true)
+})
+
+it("preserves custom router classes and styles on RouterLabel probes when BreadcrumbLink className or style changes with an equivalent render element", () => {
+  function CustomRouterLink({
+    className,
+    style,
+    to,
+    children,
+    ...props
+  }: ComponentProps<"a"> & { readonly to: string }) {
+    return (
+      <a
+        href={to}
+        className={`px-6 tracking-widest uppercase ${className ?? ""}`.trim()}
+        style={{ fontWeight: 700, ...style }}
+        {...props}
+      >
+        {children}
+      </a>
+    )
+  }
+
+  function Harness({
+    active,
+    letterSpacing,
+  }: {
+    readonly active: boolean
+    readonly letterSpacing: string
+  }) {
+    return (
+      <Breadcrumb>
+        <BreadcrumbOverflowList>
+          <BreadcrumbItem>
+            <BreadcrumbLink
+              className={active ? "font-semibold" : "font-normal"}
+              style={{ letterSpacing }}
+              render={<CustomRouterLink to="/home" />}
+            >
+              Home
+            </BreadcrumbLink>
+          </BreadcrumbItem>
+          <BreadcrumbItem>
+            <BreadcrumbPage>Current</BreadcrumbPage>
+          </BreadcrumbItem>
+        </BreadcrumbOverflowList>
+      </Breadcrumb>
+    )
+  }
+
+  const root = createTestRoot()
+  root.render(<Harness active={false} letterSpacing="1px" />)
+
+  const findProbeSpan = (label: string): HTMLSpanElement => {
+    const match = Array.from(
+      root.container.querySelectorAll<HTMLSpanElement>(
+        '[aria-hidden="true"] span',
+      ),
+    ).find(
+      (el) => el.textContent === label && el.querySelector("span") === null,
+    )
+    if (!match) throw new Error(`Missing probe span for ${label}`)
+    return match
+  }
+
+  const initialProbe = findProbeSpan("Home")
+  expect(initialProbe.className).toContain("tracking-widest")
+  expect(initialProbe.className).toContain("uppercase")
+  expect(initialProbe.className).toContain("font-normal")
+  expect(initialProbe.style.fontWeight).toBe("700")
+  expect(initialProbe.style.letterSpacing).toBe("1px")
+
+  // Updating className while render={<CustomRouterLink to="/home" />} is structurally equal
+  root.render(<Harness active={true} letterSpacing="1px" />)
+  const afterClassProbe = findProbeSpan("Home")
+  expect(afterClassProbe).toBe(initialProbe)
+  expect(afterClassProbe.className).toContain("tracking-widest")
+  expect(afterClassProbe.className).toContain("uppercase")
+  expect(afterClassProbe.className).toContain("font-semibold")
+  expect(afterClassProbe.style.fontWeight).toBe("700")
+
+  // Updating style while render is structurally equal
+  root.render(<Harness active={true} letterSpacing="3px" />)
+  const afterStyleProbe = findProbeSpan("Home")
+  expect(afterStyleProbe).toBe(initialProbe)
+  expect(afterStyleProbe.className).toContain("tracking-widest")
+  expect(afterStyleProbe.className).toContain("uppercase")
+  expect(afterStyleProbe.style.fontWeight).toBe("700")
+  expect(afterStyleProbe.style.letterSpacing).toBe("3px")
 })

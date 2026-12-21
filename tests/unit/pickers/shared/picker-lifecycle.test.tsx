@@ -987,3 +987,222 @@ it("applies transition-none to TemporalPickerContent while keeping keyframe anim
   expect(afterClose.every((r) => r.released)).toBe(true)
   expect(finishedCancelSpy).not.toHaveBeenCalled()
 })
+
+it("avoids spurious transitioncancel on TemporalPickerContent inline ref re-renders while open and flushes in-flight transitions on TemporalPickerPanel unmount", async () => {
+  const makeTransitionEvent = (type: string, propertyName: string) =>
+    Object.assign(new Event(type, { bubbles: true }), { propertyName })
+
+  // 1. TemporalPickerContent: inline callback ref churn while open must NOT dispatch transitioncancel; real unmount MUST.
+  const popupRoot = createTestRoot()
+  let lastContentNode: HTMLDivElement | null = null
+  const renderPopup = (open: boolean, tick: number) =>
+    popupRoot.render(
+      <div data-tick={tick}>
+        <TimePicker
+          open={open}
+          commitMode="staged"
+          defaultValue={new Time(9, 0)}
+          hourCycle={24}
+          minuteStep={60}
+          minValue={new Time(9, 0)}
+          maxValue={new Time(12, 0)}
+        >
+          <TimePickerTrigger>
+            <TimePickerValue />
+          </TimePickerTrigger>
+          <TimePickerContent
+            ref={(node) => {
+              lastContentNode = node
+            }}
+          >
+            <TimePickerSlots aria-label="Inline ref times" />
+            <TimePickerApply data-testid="inline-ref-apply" />
+          </TimePickerContent>
+        </TimePicker>
+      </div>,
+    )
+
+  await renderPopup(true, 0)
+  const popup = document.body.querySelector<HTMLElement>(
+    '[data-slot="popover-content"]',
+  )!
+  expect(popup).not.toBeNull()
+  expect(lastContentNode).toBe(popup)
+
+  const popupApply = popup.querySelector<HTMLButtonElement>(
+    '[data-testid="inline-ref-apply"]',
+  )!
+  const popupCancelSpy = vi.fn()
+  popupApply.addEventListener("transitioncancel", popupCancelSpy)
+  popupApply.dispatchEvent(
+    makeTransitionEvent("transitionrun", "background-color"),
+  )
+
+  // Parent re-renders while open with a brand new inline callback ref identity
+  await renderPopup(true, 1)
+  await renderPopup(true, 2)
+  expect(lastContentNode).toBe(popup)
+  expect(popupCancelSpy).toHaveBeenCalledTimes(0)
+
+  // Real unmount must still flush the in-flight transition once
+  await renderPopup(false, 3)
+  expect(popupCancelSpy).toHaveBeenCalledTimes(1)
+  expect(lastContentNode).toBeNull()
+  popupRoot.unmount()
+
+  // 2. TemporalPickerPanel (Drawer/Sheet/Dialog surface): inline ref churn does not cancel; real unmount flushes.
+  const panelRoot = createTestRoot()
+  let lastPanelNode: HTMLDivElement | null = null
+  const renderPanel = (mounted: boolean, tick: number) =>
+    panelRoot.render(
+      <div data-tick={tick}>
+        {mounted ? (
+          <TimePicker
+            commitMode="staged"
+            defaultValue={new Time(9, 0)}
+            hourCycle={24}
+            minuteStep={60}
+            minValue={new Time(9, 0)}
+            maxValue={new Time(12, 0)}
+          >
+            <TimePickerPanel
+              data-testid="surface-panel"
+              ref={(node) => {
+                lastPanelNode = node
+              }}
+            >
+              <TimePickerSlots aria-label="Panel transition times" />
+              <TimePickerApply data-testid="panel-apply-btn" />
+            </TimePickerPanel>
+          </TimePicker>
+        ) : null}
+      </div>,
+    )
+
+  await renderPanel(true, 0)
+  const panel = panelRoot.container.querySelector<HTMLElement>(
+    '[data-testid="surface-panel"]',
+  )!
+  expect(panel).not.toBeNull()
+  expect(lastPanelNode).toBe(panel)
+
+  const panelApply = panel.querySelector<HTMLButtonElement>(
+    '[data-testid="panel-apply-btn"]',
+  )!
+  const panelCancelSpy = vi.fn()
+  panelApply.addEventListener("transitioncancel", panelCancelSpy)
+  panelApply.dispatchEvent(makeTransitionEvent("transitionrun", "opacity"))
+
+  await renderPanel(true, 1)
+  expect(lastPanelNode).toBe(panel)
+  expect(panelCancelSpy).toHaveBeenCalledTimes(0)
+
+  await renderPanel(false, 2)
+  expect(panelCancelSpy).toHaveBeenCalledTimes(1)
+  expect(lastPanelNode).toBeNull()
+  panelRoot.unmount()
+})
+
+it("silently clears staged draft during render without onCancel or a 1-render stale flash when controlled open={true} transitions disabled false -> true even with a pending dismissal", async () => {
+  const onCancel = vi.fn()
+  const onValueChange = vi.fn()
+  const onOpenChange = vi.fn()
+  const observedWhileDisabled: Array<{
+    readonly draftHour: number | null
+    readonly committedHour: number | null
+  }> = []
+
+  function DraftObserver({ disabled }: { readonly disabled: boolean }) {
+    const picker = useTemporalPicker<Time, Time | null>()
+    if (disabled) {
+      observedWhileDisabled.push({
+        draftHour: picker.draft?.hour ?? null,
+        committedHour: picker.value?.hour ?? null,
+      })
+    }
+    return null
+  }
+
+  let setDisabled!: (next: boolean) => void
+  function ControlledDisabledHarness() {
+    const [disabled, _setDisabled] = useState(false)
+    setDisabled = _setDisabled
+    return (
+      <TimePicker
+        open={true}
+        disabled={disabled}
+        commitMode="staged"
+        defaultValue={new Time(9, 0)}
+        hourCycle={24}
+        minuteStep={60}
+        minValue={new Time(9, 0)}
+        maxValue={new Time(12, 0)}
+        onOpenChange={onOpenChange}
+        onCancel={onCancel}
+        onValueChange={onValueChange}
+      >
+        <DraftObserver disabled={disabled} />
+        <TimePickerTrigger>
+          <TimePickerValue />
+        </TimePickerTrigger>
+        <TimePickerContent>
+          <TimePickerSlots aria-label="Disabled transition times" />
+          <TimePickerApply />
+        </TimePickerContent>
+      </TimePicker>
+    )
+  }
+
+  const root = createTestRoot()
+  await root.render(<ControlledDisabledHarness />)
+  expect(
+    document.body.querySelector('[data-slot="popover-content"]'),
+  ).not.toBeNull()
+
+  // Stage a dirty draft (11:00)
+  const slot11 = Array.from(
+    document.body.querySelectorAll<HTMLElement>('[role="option"]'),
+  ).find((el) => el.textContent === "11:00")!
+  act(() => {
+    slot11.click()
+  })
+  expect(slot11.getAttribute("aria-selected")).toBe("true")
+
+  // Trigger a controlled dismissal request that parent ignores without details.cancel()
+  // (arms pendingControlledCloseRef).
+  const popup = document.body.querySelector<HTMLElement>(
+    '[data-slot="popover-content"]',
+  )!
+  act(() => {
+    popup.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    )
+  })
+  expect(onOpenChange).toHaveBeenCalledWith(false, expect.anything())
+  expect(onCancel).not.toHaveBeenCalled()
+
+  // Immediately disable while open={true} and pendingControlledCloseRef is still armed:
+  // must NOT call settleDismissal()/onCancel() and must NOT flash dirty draft on the first disabled render.
+  act(() => {
+    setDisabled(true)
+  })
+  expect(
+    document.body.querySelector('[data-slot="popover-content"]'),
+  ).toBeNull()
+  expect(onCancel).not.toHaveBeenCalled()
+  expect(onValueChange).not.toHaveBeenCalled()
+  expect(observedWhileDisabled.length).toBeGreaterThan(0)
+  expect(observedWhileDisabled).toEqual(
+    observedWhileDisabled.map(() => ({ draftHour: 9, committedHour: 9 })),
+  )
+
+  // Re-enabling shows clean committed value 09:00
+  act(() => {
+    setDisabled(false)
+  })
+  expect(
+    document.body.querySelector('[role="option"][aria-selected="true"]')
+      ?.textContent,
+  ).toBe("09:00")
+  root.unmount()
+})
