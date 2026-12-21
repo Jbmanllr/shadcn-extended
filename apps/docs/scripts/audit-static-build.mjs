@@ -469,13 +469,24 @@ function auditHeadersFile(snapshot, errors) {
   }
 }
 
-function auditRedirectsFile(snapshot, emittedRoutes, errors) {
+function auditRedirectsFile(
+  snapshot,
+  emittedRoutes,
+  inspectedPublicRoutes,
+  errors,
+) {
   const content = snapshot.readUtf8("_redirects")
   if (content === null) {
     errors.push("Missing build/client/_redirects")
     return
   }
-  const validation = validateRedirects(content, emittedRoutes)
+  const anchorsByRoute = {}
+  for (const [routePath, inspection] of inspectedPublicRoutes.entries()) {
+    anchorsByRoute[routePath] = [...inspection.elementIds]
+  }
+  const validation = validateRedirects(content, emittedRoutes, {
+    anchorsByRoute,
+  })
   for (const error of validation.errors) {
     errors.push(error)
   }
@@ -1182,7 +1193,7 @@ export function auditStaticBuild(options = {}) {
     })
   auditRobots(snapshot, siteConfig, indexable, errors)
   auditHeadersFile(snapshot, errors)
-  auditRedirectsFile(snapshot, emittedRoutes, errors)
+  auditRedirectsFile(snapshot, emittedRoutes, inspectedPublicRoutes, errors)
 
   auditBuiltCssThemeTokens(snapshot, linkedCssRelPaths, errors)
 

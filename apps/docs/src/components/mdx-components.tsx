@@ -36,7 +36,7 @@ import {
   manualCssBlocks,
 } from "../lib/catalog/installation"
 import { useCopyFeedback } from "../shared/clipboard"
-import { type CodeFoldSummary } from "../shared/code-folds"
+import { segmentFoldedLines, type CodeFoldSummary } from "../shared/code-folds"
 import {
   loadDependencySource,
   type DependencySource,
@@ -50,7 +50,12 @@ import {
 import { usePackageManager } from "../lib/preferences"
 import { ComponentCard } from "./component-card"
 import { ComponentPreview } from "./component-preview"
-import { CopyButtonContent, SourceCode, SourceCodeActions } from "./source-code"
+import {
+  CodeFoldDisclosure,
+  CopyButtonContent,
+  SourceCode,
+  SourceCodeActions,
+} from "./source-code"
 
 function decodeList<T>(
   json: string | undefined,
@@ -865,55 +870,44 @@ function getLineFoldId(node: ReactNode): number | null {
   return Number.isInteger(parsed) && parsed >= 0 ? parsed : null
 }
 
+function joinNodesWithNewlines(nodes: readonly ReactNode[]): ReactNode[] {
+  const joined: ReactNode[] = []
+  for (let i = 0; i < nodes.length; i += 1) {
+    if (i > 0) {
+      joined.push("\n")
+    }
+    joined.push(nodes[i])
+  }
+  return joined
+}
+
 function partitionFoldedCodeChildren(
   codeChildren: ReactNode,
   foldsById: ReadonlyMap<number, CodeFoldSummary>,
 ): readonly CodeSegment[] {
-  const rawNodes = Children.toArray(codeChildren)
-  const segments: CodeSegment[] = []
+  const lineNodes = Children.toArray(codeChildren).filter(
+    (node) => !(typeof node === "string" && node === "\n"),
+  )
 
-  const pushNode = (foldId: number | null, node: ReactNode) => {
-    const fold = foldId !== null ? foldsById.get(foldId) : undefined
-    const last = segments[segments.length - 1]
-    if (fold) {
-      if (last && last.kind === "fold" && last.fold.id === fold.id) {
-        last.nodes.push("\n", node)
-      } else {
-        segments.push({ kind: "fold", fold, nodes: [node] })
-      }
-      return
-    }
-    if (last && last.kind === "visible") {
-      last.nodes.push("\n", node)
-    } else {
-      segments.push({ kind: "visible", nodes: [node] })
-    }
-  }
-
-  for (const node of rawNodes) {
-    if (typeof node === "string" && node === "\n") {
-      continue
-    }
-    pushNode(getLineFoldId(node), node)
-  }
-
-  // Drop a single leading blank separator line immediately following a fold so
-  // the visual block starts cleanly right below the fold disclosure (full copy
-  // text still preserves the original blank line).
-  for (let i = 1; i < segments.length; i += 1) {
-    const prev = segments[i - 1]
-    const curr = segments[i]
-    if (
-      prev?.kind === "fold" &&
-      curr?.kind === "visible" &&
-      curr.nodes.length >= 2 &&
-      isEmptyLineElement(curr.nodes[0])
-    ) {
-      curr.nodes.splice(0, curr.nodes[1] === "\n" ? 2 : 1)
-    }
-  }
-
-  return segments.filter((segment) => segment.nodes.length > 0)
+  return segmentFoldedLines({
+    items: lineNodes,
+    getFold: (node) => {
+      const foldId = getLineFoldId(node)
+      return foldId !== null ? foldsById.get(foldId) : undefined
+    },
+    isEmptyLine: isEmptyLineElement,
+  }).map((segment) =>
+    segment.kind === "fold"
+      ? {
+          kind: "fold",
+          fold: segment.fold,
+          nodes: joinNodesWithNewlines(segment.items),
+        }
+      : {
+          kind: "visible",
+          nodes: joinNodesWithNewlines(segment.items),
+        },
+  )
 }
 
 function FoldedCodeCopyButton({ rawCode }: { readonly rawCode: string }) {
@@ -1011,34 +1005,18 @@ function MdxPre({
       {segments.map((segment, index) => {
         if (segment.kind === "fold") {
           return (
-            <details
+            <CodeFoldDisclosure
               key={`fold-${segment.fold.id}`}
-              data-slot="code-fold"
-              data-fold-id={segment.fold.id}
-              className="group/fold border-b border-border/60 bg-muted/25 first:border-t-0 [&:not(:first-child)]:border-t"
+              fold={segment.fold}
+              summaryClassName={
+                !props.title && index === 0 ? "pr-12" : undefined
+              }
+              bodyClassName="py-2"
             >
-              <summary
-                className={cn(
-                  "flex cursor-pointer list-none items-center gap-1.5 px-4 py-2 font-mono text-xs text-foreground/80 select-none transition-colors hover:bg-muted/50 hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60 focus-visible:outline-none [&::-webkit-details-marker]:hidden",
-                  !props.title && index === 0 && "pr-12",
-                )}
-              >
-                <ChevronRightIcon
-                  aria-hidden="true"
-                  className="size-3.5 shrink-0 transition-transform duration-150 group-open/fold:rotate-90 motion-reduce:transition-none"
-                />
-                <span>{segment.fold.label}</span>
-                <span className="text-foreground/75">
-                  ({segment.fold.lineCount}{" "}
-                  {segment.fold.lineCount === 1 ? "line" : "lines"})
-                </span>
-              </summary>
-              <div className="border-t border-border/40 bg-background/40 py-2">
-                <Pre>
-                  <code className={codeClassName}>{segment.nodes}</code>
-                </Pre>
-              </div>
-            </details>
+              <Pre>
+                <code className={codeClassName}>{segment.nodes}</code>
+              </Pre>
+            </CodeFoldDisclosure>
           )
         }
 

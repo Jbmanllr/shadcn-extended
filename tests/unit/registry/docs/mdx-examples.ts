@@ -3,7 +3,10 @@ import path from "node:path"
 import ts from "typescript"
 
 import { parseCodeFolds } from "../../../../apps/docs/src/shared/code-folds"
-import { walkFiles } from "../../../../scripts/lib/registry-scan.mjs"
+import {
+  toPosixPath,
+  walkFiles,
+} from "../../../../scripts/lib/registry-scan.mjs"
 
 export const KNOWN_NON_TS_LANGUAGES: ReadonlySet<string> = new Set([
   "bash",
@@ -93,7 +96,6 @@ const PUBLISHED_MDX_SUBDIRS = [
   "quick-start",
   "learn",
   "reference",
-  "packages",
 ] as const
 
 const OPTIONAL_PEER_AMBIENT_DECLARATIONS = `
@@ -339,6 +341,10 @@ export function checkMdxExamples(options: {
   let skippedBlocks = 0
   let foldedBlocks = 0
 
+  const toVirtualKey = (fileName: string): string =>
+    toPosixPath(path.normalize(fileName))
+  const normalizedRootDir = toVirtualKey(rootDir)
+
   const virtualFiles = new Map<string, string>()
   const blockByVirtualFile = new Map<string, ExtractedCodeBlock>()
 
@@ -380,11 +386,13 @@ export function checkMdxExamples(options: {
           const baseName = path.posix
             .basename(block.filePath, ".mdx")
             .replace(/[^a-zA-Z0-9_-]/g, "_")
-          const virtualFileName = path.join(
-            rootDir,
-            "__mdx_examples__",
-            dirRel,
-            `${baseName}__block_${block.index}_L${block.fenceStartLine}.${block.classification.lang}`,
+          const virtualFileName = toVirtualKey(
+            path.join(
+              rootDir,
+              "__mdx_examples__",
+              dirRel,
+              `${baseName}__block_${block.index}_L${block.fenceStartLine}.${block.classification.lang}`,
+            ),
           )
           // Compile the full block verbatim (fold markers are valid `//` comments),
           // so every folded line is typechecked and diagnostic lines map 1-to-1 to MDX.
@@ -406,10 +414,8 @@ export function checkMdxExamples(options: {
     const compilerOptions = loadRootCompilerOptions(rootDir)
     const supportFiles = new Map<string, string>()
 
-    const ambientPeerPath = path.join(
-      rootDir,
-      "__mdx_examples__",
-      "optional-peers.d.ts",
+    const ambientPeerPath = toVirtualKey(
+      path.join(rootDir, "__mdx_examples__", "optional-peers.d.ts"),
     )
     supportFiles.set(ambientPeerPath, OPTIONAL_PEER_AMBIENT_DECLARATIONS)
 
@@ -426,12 +432,14 @@ export function checkMdxExamples(options: {
     )
     if (fs.existsSync(realSessionPortalPath)) {
       for (const section of ["reference", "learn", "guides"] as const) {
-        const virtualPortalPath = path.join(
-          rootDir,
-          "__mdx_examples__",
-          "docs",
-          section,
-          "experimental-session-portal.ts",
+        const virtualPortalPath = toVirtualKey(
+          path.join(
+            rootDir,
+            "__mdx_examples__",
+            "docs",
+            section,
+            "experimental-session-portal.ts",
+          ),
         )
         supportFiles.set(
           virtualPortalPath,
@@ -446,13 +454,13 @@ export function checkMdxExamples(options: {
     ])
     const virtualDirs = new Set<string>()
     for (const fileName of allVirtual.keys()) {
-      let dir = path.dirname(fileName)
+      let dir = path.posix.dirname(fileName)
       while (!virtualDirs.has(dir)) {
         virtualDirs.add(dir)
-        if (dir === rootDir) {
+        if (dir === normalizedRootDir) {
           break
         }
-        const parent = path.dirname(dir)
+        const parent = path.posix.dirname(dir)
         if (parent === dir) {
           break
         }
@@ -464,14 +472,14 @@ export function checkMdxExamples(options: {
     const host: ts.CompilerHost = {
       ...baseHost,
       directoryExists: (dirName) =>
-        virtualDirs.has(dirName) ||
+        virtualDirs.has(toVirtualKey(dirName)) ||
         (baseHost.directoryExists?.(dirName) ?? false),
       fileExists: (fileName) =>
-        allVirtual.has(fileName) || baseHost.fileExists(fileName),
+        allVirtual.has(toVirtualKey(fileName)) || baseHost.fileExists(fileName),
       readFile: (fileName) =>
-        allVirtual.get(fileName) ?? baseHost.readFile(fileName),
+        allVirtual.get(toVirtualKey(fileName)) ?? baseHost.readFile(fileName),
       getSourceFile: (fileName, languageVersion, onError, shouldCreate) => {
-        const virtual = allVirtual.get(fileName)
+        const virtual = allVirtual.get(toVirtualKey(fileName))
         if (virtual !== undefined) {
           return ts.createSourceFile(fileName, virtual, languageVersion, true)
         }

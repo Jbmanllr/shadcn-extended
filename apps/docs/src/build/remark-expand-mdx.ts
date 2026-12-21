@@ -215,14 +215,22 @@ function isMdastCodeNode(value: unknown): value is MdastCodeNode {
   )
 }
 
-function collectFoldedCodeNodes(root: unknown): MdastCodeNode[] {
-  const collected: MdastCodeNode[] = []
+interface FoldedCodeNodeEntry {
+  readonly node: MdastCodeNode
+  readonly cleanCode: string
+}
+
+function collectFoldedCodeNodes(root: unknown): FoldedCodeNodeEntry[] {
+  const collected: FoldedCodeNodeEntry[] = []
   const visit = (node: unknown) => {
     if (typeof node !== "object" || node === null) {
       return
     }
-    if (isMdastCodeNode(node) && parseCodeFolds(node.value).folds.length > 0) {
-      collected.push(node)
+    if (isMdastCodeNode(node)) {
+      const parsed = parseCodeFolds(node.value)
+      if (parsed.errors.length === 0 && parsed.folds.length > 0) {
+        collected.push({ node, cleanCode: parsed.cleanCode })
+      }
     }
     const children = Reflect.get(node, "children")
     if (Array.isArray(children)) {
@@ -417,8 +425,7 @@ export function remarkExpandMdx(
   return async (tree, file) => {
     const fileLabel = getFileLabel(file)
     const preparer = createPageSourcePreparer(highlightCode)
-    for (const codeNode of collectFoldedCodeNodes(tree)) {
-      const { cleanCode } = parseCodeFolds(codeNode.value)
+    for (const { node: codeNode, cleanCode } of collectFoldedCodeNodes(tree)) {
       if (cleanCode !== codeNode.value) {
         replaceSource(
           file,

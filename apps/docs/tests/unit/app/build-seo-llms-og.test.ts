@@ -767,7 +767,7 @@ it("discovers nested MDX index and detail routes without a registry", () => {
 })
 
 describe("astra:F29 — sitemap routeToCandidateSourcePaths resolves existing files for every public prerender route", () => {
-  it("maps /docs, /docs/guides/date-and-time, /playgrounds, and all /playgrounds/<slug> routes to real source files on disk", () => {
+  it("maps /docs, /docs/learn/date-and-time, /playgrounds, and all /playgrounds/<slug> routes to real source files on disk", () => {
     expect(routeToCandidateSourcePaths("/docs")).toContain("docs/index.mdx")
     expect(routeToCandidateSourcePaths("/docs/learn/date-and-time")).toContain(
       "docs/learn/date-and-time.mdx",

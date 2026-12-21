@@ -14,7 +14,6 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 
 import type { Route } from "./+types/recipes.$slug"
-import { transformerCodeFolds } from "../build/shiki-fold-transformer"
 import { AIHandoffMenu } from "../components/ai-handoff-menu"
 import { ComponentPreview } from "../components/component-preview"
 import {
@@ -30,27 +29,37 @@ import {
   recipeParts,
 } from "../lib/catalog/recipe-dependencies"
 import {
+  RECIPE_SECTIONS,
   recipeHref,
   recipes,
   recipeSourcePath,
   studioLink,
+  type Recipe,
 } from "../lib/catalog/recipes"
 import { usePackageManager } from "../lib/preferences"
 import { buildPageMeta, type BreadcrumbItem } from "../lib/seo/seo"
 import { highlightFoldedCode } from "../lib/shiki-highlight"
 import { source as docsSource } from "../lib/source"
 import { useCopyFeedback } from "../shared/clipboard"
-import { parseCodeFolds } from "../shared/code-folds"
 import { PACKAGE_MANAGERS } from "../shared/package-manager"
 
-export const RECIPE_TOC: readonly TOCItemType[] = [
-  { title: "Preview", url: "#preview", depth: 2 },
-  { title: "What it assumes", url: "#what-it-assumes", depth: 2 },
-  { title: "Install", url: "#install", depth: 2 },
-  { title: "Walkthrough", url: "#walkthrough", depth: 2 },
-  { title: "Code", url: "#code", depth: 2 },
-  { title: "Related", url: "#related", depth: 2 },
-]
+export const RECIPE_TOC: readonly TOCItemType[] = RECIPE_SECTIONS.map(
+  (section) => ({
+    title: section.title,
+    url: `#${section.id}`,
+    depth: 2,
+  }),
+)
+
+function buildRecipeBreadcrumbs(recipe: Recipe): readonly BreadcrumbItem[] {
+  return [
+    { name: "Home", pathname: "/" },
+    { name: "Docs", pathname: "/docs" },
+    { name: "Guides", pathname: "/docs/guides" },
+    { name: "Recipes", pathname: "/recipes" },
+    { name: recipe.title, pathname: recipeHref(recipe) },
+  ]
+}
 
 export async function loader({ params }: Route.LoaderArgs) {
   const recipe = recipes.find((entry) => entry.slug === params.slug)
@@ -63,9 +72,7 @@ export async function loader({ params }: Route.LoaderArgs) {
     files[`../${recipeSourcePath(recipe)}`](),
     docsSource.serializePageTree(docsSource.getPageTree()),
   ])
-  const highlighted = await highlightFoldedCode(rawSource, "tsx", {
-    transformers: [transformerCodeFolds()],
-  })
+  const highlighted = await highlightFoldedCode(rawSource, "tsx")
   return {
     recipe,
     source: highlighted.cleanCode,
@@ -91,12 +98,7 @@ export function meta({ loaderData }: Route.MetaArgs) {
     pathname: recipeHref(recipe),
     pageType: "docs",
     articleSection: "Recipes",
-    breadcrumbs: [
-      { name: "Home", pathname: "/" },
-      { name: "Guides", pathname: "/docs/guides" },
-      { name: "Recipes", pathname: "/recipes" },
-      { name: recipe.title, pathname: recipeHref(recipe) },
-    ],
+    breadcrumbs: buildRecipeBreadcrumbs(recipe),
   })
 }
 
@@ -143,7 +145,6 @@ export default function RecipePage({ loaderData }: Route.ComponentProps) {
   const { recipe, source, highlightedHtml, codeSegments } = loaderData
   const { tree } = useFumadocsLoader({ tree: loaderData.tree })
   const [pm, setPm] = usePackageManager()
-  const cleanSource = parseCodeFolds(source).cleanCode
   const studio = studioLink(recipe)
   const setup = recipeInstallation(recipe, pm)
   const parts = recipeParts(recipe)
@@ -152,13 +153,7 @@ export default function RecipePage({ loaderData }: Route.ComponentProps) {
   const editOnGitHubUrl = getGitHubDocEditUrl(
     `apps/docs/src/${recipeSourcePath(recipe)}`,
   )
-
-  const breadcrumbs: readonly BreadcrumbItem[] = [
-    { name: "Docs", pathname: "/docs" },
-    { name: "Guides", pathname: "/docs/guides" },
-    { name: "Recipes", pathname: "/recipes" },
-    { name: recipe.title, pathname },
-  ]
+  const breadcrumbs = buildRecipeBreadcrumbs(recipe)
 
   return (
     <DocsShellLayout tree={tree} activeNav="recipes">
@@ -194,8 +189,12 @@ export default function RecipePage({ loaderData }: Route.ComponentProps) {
             <DocsTitle className="min-w-0 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
               {recipe.title}
             </DocsTitle>
-            <CopyAction label="Copy recipe" value={cleanSource} primary />
+            <CopyAction label="Copy recipe" value={source} primary />
           </div>
+
+          <p className="m-0 text-base font-medium text-foreground/90">
+            {recipe.guideTitle}
+          </p>
 
           <DocsDescription className="mb-0 text-sm text-muted-foreground sm:text-base">
             {recipe.guideSubtitle}
@@ -211,7 +210,7 @@ export default function RecipePage({ loaderData }: Route.ComponentProps) {
               <ComponentPreview
                 name={recipe.slug}
                 title={recipe.title}
-                code={cleanSource}
+                code={source}
                 highlightedHtml={highlightedHtml}
                 className="my-0"
                 eager
@@ -321,7 +320,7 @@ export default function RecipePage({ loaderData }: Route.ComponentProps) {
             </h2>
             <FoldedCodeBlock
               filename={`${recipe.slug}.tsx`}
-              code={cleanSource}
+              code={source}
               segments={codeSegments}
             />
           </section>

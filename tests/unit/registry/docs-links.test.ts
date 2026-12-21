@@ -73,6 +73,23 @@ Inside aside: [Aside Link](/docs/guides/hooks#use-staged-value).
     expect(extracted.links[3]?.line).toBe(32)
   })
 
+  it("throws clearly on malformed MDX JSX instead of falling back to plain Markdown", () => {
+    const malformed = `---
+title: Broken JSX
+description: Unclosed tag fixture.
+---
+
+## Overview
+
+<Aside title="Broken">
+See [Broken](/docs/does-not-exist)
+`
+
+    expect(() => extractMdxHeadingsAndLinks(malformed)).toThrow(
+      /closing tag|unexpected end of file|aside/i,
+    )
+  })
+
   it("maps docs MDX paths to canonical /docs routes including overview and future sections", () => {
     expect(mdxFilePathToDocRoute("docs/index.mdx")).toBe("/docs")
     expect(mdxFilePathToDocRoute("docs/guides/hooks.mdx")).toBe(

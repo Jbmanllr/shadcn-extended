@@ -5,7 +5,12 @@ import {
 import { defaultShikiFactory } from "fumadocs-core/highlight/shiki/full"
 import type { ShikiTransformer } from "shiki"
 
-import { parseCodeFolds, type CodeFoldSummary } from "../shared/code-folds.ts"
+import {
+  parseCodeFolds,
+  segmentFoldedLines,
+  type CodeFoldSummary,
+  type ParsedCodeFolds,
+} from "../shared/code-folds.ts"
 
 type RawShikiHighlighter = Awaited<
   ReturnType<typeof defaultShikiFactory.getOrInit>
@@ -57,8 +62,6 @@ export interface SharedShikiService {
   ) => Promise<HighlightedFoldedCode>
 }
 
-const FOLD_ATTR_RE = /\s+data-code-(?:folds|raw)="[^"]*"/g
-const LINE_FOLD_ATTR_RE = /\s+data-code-fold="\d+"/g
 const EMPTY_LINE_SPAN_RE = /^<span\b[^>]*><\/span>$/
 const PRE_CLOSE_SUFFIX = "</code></pre>"
 
@@ -111,106 +114,58 @@ function wrapHighlightedLines(
 }
 
 function buildHighlightedFoldSegments(
-  rawCode: string,
+  effectiveCode: string,
+  parsed: ParsedCodeFolds,
   highlightedHtml: string,
 ): HighlightedFoldedCode {
-  const parsed = parseCodeFolds(rawCode)
-  const parts = splitPreCode(highlightedHtml)
-  if (!parts) {
+  if (parsed.errors.length > 0 || parsed.folds.length === 0) {
     return {
-      cleanCode: parsed.cleanCode,
+      cleanCode: effectiveCode,
       cleanHighlightedHtml: highlightedHtml,
       segments: [{ kind: "visible", html: highlightedHtml }],
     }
   }
 
-  const rawPreAttrs = parts.preAttrs
-  const codeAttrs = parts.codeAttrs
-  const innerCode = parts.innerCode
-  const cleanPreAttrs = rawPreAttrs.replace(FOLD_ATTR_RE, "")
-  const rawLines = innerCode.split("\n")
-  const cleanLines = rawLines.map((line) => line.replace(LINE_FOLD_ATTR_RE, ""))
-  const cleanHighlightedHtml = wrapHighlightedLines(
-    cleanPreAttrs,
-    codeAttrs,
-    cleanLines,
-  )
-
-  if (parsed.errors.length > 0 || parsed.folds.length === 0) {
+  const parts = splitPreCode(highlightedHtml)
+  if (!parts) {
     return {
-      cleanCode: parsed.cleanCode,
-      cleanHighlightedHtml,
-      segments: [{ kind: "visible", html: cleanHighlightedHtml }],
+      cleanCode: effectiveCode,
+      cleanHighlightedHtml: highlightedHtml,
+      segments: [{ kind: "visible", html: highlightedHtml }],
     }
   }
 
-  const foldsById = new Map<number, CodeFoldSummary>(
-    parsed.folds.map(({ id, label, lineCount }) => [
-      id,
-      { id, label, lineCount },
-    ]),
-  )
+  const { preAttrs, codeAttrs, innerCode } = parts
+  const lines = innerCode.split("\n")
+  const cleanHighlightedHtml = wrapHighlightedLines(preAttrs, codeAttrs, lines)
 
-  const foldIdByLine = new Map<number, number>()
+  const foldByLine = new Map<number, CodeFoldSummary>()
   for (const fold of parsed.folds) {
+    const summary: CodeFoldSummary = {
+      id: fold.id,
+      label: fold.label,
+      lineCount: fold.lineCount,
+    }
     for (let idx = fold.startLine; idx <= fold.endLine; idx += 1) {
-      foldIdByLine.set(idx, fold.id)
+      foldByLine.set(idx, summary)
     }
   }
 
-  type DraftSegment =
-    | {
-        readonly kind: "fold"
-        readonly fold: CodeFoldSummary
-        readonly lines: string[]
-      }
-    | { readonly kind: "visible"; readonly lines: string[] }
+  const lineSegments = segmentFoldedLines({
+    items: lines,
+    getFold: (_line, index) => foldByLine.get(index),
+    isEmptyLine: (line) => EMPTY_LINE_SPAN_RE.test(line),
+  })
 
-  const draftSegments: DraftSegment[] = []
-  for (let i = 0; i < cleanLines.length; i += 1) {
-    const line = cleanLines[i] ?? ""
-    const foldId = foldIdByLine.get(i)
-    const fold = foldId !== undefined ? foldsById.get(foldId) : undefined
-    const last = draftSegments[draftSegments.length - 1]
-    if (fold) {
-      if (last && last.kind === "fold" && last.fold.id === fold.id) {
-        last.lines.push(line)
-      } else {
-        draftSegments.push({ kind: "fold", fold, lines: [line] })
-      }
-    } else if (last && last.kind === "visible") {
-      last.lines.push(line)
-    } else {
-      draftSegments.push({ kind: "visible", lines: [line] })
-    }
-  }
-
-  // Drop a single leading blank separator line immediately after a fold to
-  // match MdxPre visual rhythm while keeping cleanCode verbatim for copying.
-  for (let i = 1; i < draftSegments.length; i += 1) {
-    const prev = draftSegments[i - 1]
-    const curr = draftSegments[i]
-    if (
-      prev?.kind === "fold" &&
-      curr?.kind === "visible" &&
-      curr.lines.length >= 2 &&
-      EMPTY_LINE_SPAN_RE.test(curr.lines[0] ?? "")
-    ) {
-      curr.lines.shift()
-    }
-  }
-
-  const segments: HighlightedCodeSegment[] = draftSegments
-    .filter((segment) => segment.lines.length > 0)
-    .map((segment) => {
-      const html = wrapHighlightedLines(cleanPreAttrs, codeAttrs, segment.lines)
-      return segment.kind === "fold"
-        ? { kind: "fold", fold: segment.fold, html }
-        : { kind: "visible", html }
-    })
+  const segments: HighlightedCodeSegment[] = lineSegments.map((segment) => {
+    const html = wrapHighlightedLines(preAttrs, codeAttrs, segment.items)
+    return segment.kind === "fold"
+      ? { kind: "fold", fold: segment.fold, html }
+      : { kind: "visible", html }
+  })
 
   return {
-    cleanCode: parsed.cleanCode,
+    cleanCode: effectiveCode,
     cleanHighlightedHtml,
     segments,
   }
@@ -267,12 +222,12 @@ export function createSharedShikiService(
     options?: HighlightCodeOptions,
   ): Promise<HighlightedFoldedCode> => {
     const parsed = parseCodeFolds(rawCode)
-    const hasTransformers = Boolean(
-      options?.transformers && options.transformers.length > 0,
-    )
-    const inputCode = hasTransformers ? rawCode : parsed.cleanCode
-    const html = await highlightCodeToHtml(inputCode, lang, options)
-    return buildHighlightedFoldSegments(rawCode, html)
+    const effectiveCode =
+      parsed.errors.length === 0
+        ? parsed.cleanCode
+        : rawCode.replaceAll("\r\n", "\n")
+    const html = await highlightCodeToHtml(effectiveCode, lang, options)
+    return buildHighlightedFoldSegments(effectiveCode, parsed, html)
   }
 
   return {

@@ -439,7 +439,7 @@ describe("migrated clipboard feedback consumers", () => {
             loaderData={{
               recipe: profileRecipe,
               source:
-                "// #fold\nimport { useId } from 'react'\n// #endfold\nexport function EditProfile() { return null }",
+                "import { useId } from 'react'\nexport function EditProfile() { return null }",
               highlightedHtml:
                 "<pre><code>export function EditProfile() {}</code></pre>",
               codeSegments: [

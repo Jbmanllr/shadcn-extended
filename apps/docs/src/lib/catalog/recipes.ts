@@ -22,6 +22,20 @@ interface RecipeBase {
   readonly dependencies: readonly string[]
 }
 
+export interface RecipeSection {
+  readonly id: string
+  readonly title: string
+}
+
+export const RECIPE_SECTIONS: readonly RecipeSection[] = [
+  { id: "preview", title: "Preview" },
+  { id: "what-it-assumes", title: "What it assumes" },
+  { id: "install", title: "Install" },
+  { id: "walkthrough", title: "Walkthrough" },
+  { id: "code", title: "Code" },
+  { id: "related", title: "Related" },
+]
+
 export interface Recipe extends RecipeBase, RecipeGuideMeta {}
 
 function withGuide(entry: RecipeBase): Recipe {
@@ -191,7 +205,7 @@ const rawRecipes: readonly RecipeBase[] = [
     component: "ScheduleWindow",
     surface: "Popover",
     description:
-      "Start a time range on a phone, then choose its end in a wider Popover. The start alone stays out of the submitted form.",
+      "Start a Time Range on a phone, then choose its end in a wider Popover. The start alone stays out of the submitted form.",
     instructions: pickerInstructions,
     keywords: "time range picker TimeRangePicker",
     related: ["time-range-picker", "popover"],

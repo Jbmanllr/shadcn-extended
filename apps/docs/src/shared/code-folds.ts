@@ -19,6 +19,32 @@ export interface ParsedCodeFolds {
   readonly errors: readonly CodeFoldError[]
 }
 
+type FoldedLineSegment<T> =
+  | {
+      readonly kind: "fold"
+      readonly fold: CodeFoldSummary
+      readonly items: readonly T[]
+    }
+  | {
+      readonly kind: "visible"
+      readonly items: readonly T[]
+    }
+
+type MutableFoldedSegment<T> =
+  | {
+      readonly kind: "fold"
+      readonly fold: CodeFoldSummary
+      readonly items: T[]
+    }
+  | { readonly kind: "visible"; readonly items: T[] }
+
+interface ActiveFoldState {
+  readonly id: number
+  readonly explicitLabel: string | null
+  readonly openedAtSourceLine: number
+  readonly startCleanLine: number
+}
+
 const FOLD_START_RE = /^\s*\/\/\s*#fold(?:\s+(.*?))?\s*$/
 const FOLD_END_RE = /^\s*\/\/\s*#endfold\s*$/
 
@@ -65,21 +91,11 @@ function inferDefaultFoldLabel(lines: readonly string[]): string {
 function openFoldRegion(
   match: RegExpExecArray,
   sourceLine: number,
-  activeFold: {
-    readonly id: number
-    readonly explicitLabel: string | null
-    readonly openedAtSourceLine: number
-    readonly startCleanLine: number
-  } | null,
+  activeFold: ActiveFoldState | null,
   nextId: number,
   cleanLineCount: number,
   errors: CodeFoldError[],
-): {
-  readonly id: number
-  readonly explicitLabel: string | null
-  readonly openedAtSourceLine: number
-  readonly startCleanLine: number
-} | null {
+): ActiveFoldState | null {
   if (activeFold !== null) {
     errors.push({
       line: sourceLine,
@@ -98,12 +114,7 @@ function openFoldRegion(
 
 function closeFoldRegion(
   sourceLine: number,
-  activeFold: {
-    readonly id: number
-    readonly explicitLabel: string | null
-    readonly openedAtSourceLine: number
-    readonly startCleanLine: number
-  } | null,
+  activeFold: ActiveFoldState | null,
   cleanLines: readonly string[],
   folds: CodeFoldRegion[],
   errors: CodeFoldError[],
@@ -148,12 +159,7 @@ export function parseCodeFolds(code: string): ParsedCodeFolds {
   const folds: CodeFoldRegion[] = []
   const errors: CodeFoldError[] = []
 
-  let activeFold: {
-    readonly id: number
-    readonly explicitLabel: string | null
-    readonly openedAtSourceLine: number
-    readonly startCleanLine: number
-  } | null = null
+  let activeFold: ActiveFoldState | null = null
 
   for (let i = 0; i < rawLines.length; i += 1) {
     const line = rawLines[i] ?? ""
@@ -198,4 +204,59 @@ export function parseCodeFolds(code: string): ParsedCodeFolds {
     folds,
     errors,
   }
+}
+
+function groupFoldedLines<T>(
+  items: readonly T[],
+  getFold: (item: T, index: number) => CodeFoldSummary | undefined,
+): MutableFoldedSegment<T>[] {
+  const segments: MutableFoldedSegment<T>[] = []
+  for (let i = 0; i < items.length; i += 1) {
+    const item = items[i]!
+    const fold = getFold(item, i)
+    const last = segments[segments.length - 1]
+    if (fold) {
+      if (last && last.kind === "fold" && last.fold.id === fold.id) {
+        last.items.push(item)
+      } else {
+        segments.push({ kind: "fold", fold, items: [item] })
+      }
+    } else if (last && last.kind === "visible") {
+      last.items.push(item)
+    } else {
+      segments.push({ kind: "visible", items: [item] })
+    }
+  }
+  return segments
+}
+
+function trimPostFoldBlankLines<T>(
+  segments: readonly MutableFoldedSegment<T>[],
+  isEmptyLine: (item: T) => boolean,
+): readonly FoldedLineSegment<T>[] {
+  // Drop a single leading blank separator line immediately following a fold so
+  // the visual block starts cleanly right below the fold disclosure while full
+  // copy text preserves the original blank line.
+  for (let i = 1; i < segments.length; i += 1) {
+    const prev = segments[i - 1]
+    const curr = segments[i]
+    if (
+      prev?.kind === "fold" &&
+      curr?.kind === "visible" &&
+      curr.items.length >= 2 &&
+      isEmptyLine(curr.items[0]!)
+    ) {
+      curr.items.shift()
+    }
+  }
+  return segments.filter((segment) => segment.items.length > 0)
+}
+
+export function segmentFoldedLines<T>(options: {
+  readonly items: readonly T[]
+  readonly getFold: (item: T, index: number) => CodeFoldSummary | undefined
+  readonly isEmptyLine: (item: T) => boolean
+}): readonly FoldedLineSegment<T>[] {
+  const grouped = groupFoldedLines(options.items, options.getFold)
+  return trimPostFoldBlankLines(grouped, options.isEmptyLine)
 }

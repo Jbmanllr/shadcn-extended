@@ -335,7 +335,7 @@ const ALLOWLISTED_MDX_TAGS = new Set([
   ...ALLOWLISTED_PAIRED_MDX_TAGS,
 ])
 
-type MdxDocKind = "component" | "guide" | "package" | "doc"
+type MdxDocKind = "component" | "guide" | "doc"
 
 interface MdxValidationOptions {
   readonly filePath: string
@@ -1081,7 +1081,6 @@ export function validateSiteMdxTree(
     { dir: path.join(rootDir, "docs", "quick-start"), kind: "doc" },
     { dir: path.join(rootDir, "docs", "learn"), kind: "doc" },
     { dir: path.join(rootDir, "docs", "reference"), kind: "doc" },
-    { dir: path.join(rootDir, "docs", "packages"), kind: "package" },
   ]
 
   const errors: string[] = []

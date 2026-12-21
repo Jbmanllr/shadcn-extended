@@ -26,6 +26,12 @@ function isPlainRecord(
 }
 
 describe("Compiler-backed bidirectional Reference coverage check", () => {
+  let cachedBaseProgram: ts.Program | undefined
+  const reuseBaseProgram: CreateTsProgramFn = (rootNames, options, host) => {
+    cachedBaseProgram ??= ts.createProgram(rootNames, options, host)
+    return cachedBaseProgram
+  }
+
   it("verifies 100% bidirectional Reference coverage across all public entry files, consumer libs, plumbing exports, type tables, styles, CSS tokens, and data-* contracts in a single ts.Program", () => {
     let createProgramCalls = 0
     const countingCreateProgram: CreateTsProgramFn = (
@@ -34,7 +40,7 @@ describe("Compiler-backed bidirectional Reference coverage check", () => {
       host,
     ) => {
       createProgramCalls += 1
-      return ts.createProgram(rootNames, options, host)
+      return reuseBaseProgram(rootNames, options, host)
     }
 
     const result = validateReferenceCoverage({
@@ -147,6 +153,7 @@ describe("Compiler-backed bidirectional Reference coverage check", () => {
 
     const result = validateReferenceCoverage({
       rootDir: ROOT_DIR,
+      createProgram: reuseBaseProgram,
       mdxOverrides: new Map([
         ["docs/components/extended-checkbox.mdx", staleAndMissingSigDoc],
       ]),
@@ -210,6 +217,7 @@ describe("Compiler-backed bidirectional Reference coverage check", () => {
 
     const result = validateReferenceCoverage({
       rootDir: ROOT_DIR,
+      createProgram: reuseBaseProgram,
       mdxOverrides: new Map([
         ["docs/components/nav-list.mdx", duplicateNavLinkDoc],
         ["docs/components/drilldown.mdx", duplicateUseDrilldownDoc],
@@ -259,6 +267,7 @@ describe("Compiler-backed bidirectional Reference coverage check", () => {
 
     const result = validateReferenceCoverage({
       rootDir: ROOT_DIR,
+      createProgram: reuseBaseProgram,
       mdxOverrides: new Map([
         ["docs/components/nav-list.mdx", badNavListDoc],
         ["docs/components/grid.mdx", badGridDoc],
@@ -511,22 +520,30 @@ describe("Compiler-backed bidirectional Reference coverage check", () => {
     ).toBe(true)
   }, 30_000)
 
-  it("prefers docs/reference/hooks.mdx and docs/reference/styles.mdx over docs/guides/* when present", () => {
-    const hooksMdx = readRepoFile("docs/reference/hooks.mdx")
-    const stylingMdx = readRepoFile("docs/reference/styles.mdx")
+  it("rejects undocumented style utility classes in prose even when the fenced Manual CSS mirror still contains them", () => {
+    const stylesDoc = readRepoFile("docs/reference/styles.mdx")
+    const missingProseClassDoc = stylesDoc.replace(
+      "`.pattern-hatched`",
+      "`.pattern-omitted`",
+    )
+    expect(missingProseClassDoc).not.toBe(stylesDoc)
+    expect(missingProseClassDoc).toContain(":where(.pattern-hatched,")
 
     const result = validateReferenceCoverage({
       rootDir: ROOT_DIR,
+      createProgram: reuseBaseProgram,
       mdxOverrides: new Map([
-        ["docs/guides/hooks.mdx", hooksMdx],
-        ["docs/guides/styling.mdx", stylingMdx],
-        ["docs/reference/hooks.mdx", hooksMdx],
-        ["docs/reference/styles.mdx", stylingMdx],
+        ["docs/reference/styles.mdx", missingProseClassDoc],
       ]),
     })
 
-    expect(result.hooksDocPath).toBe("docs/reference/hooks.mdx")
-    expect(result.stylesDocPath).toBe("docs/reference/styles.mdx")
-    expect(result.formattedErrors).toEqual([])
+    expect(
+      result.diagnostics.some(
+        (diag) =>
+          diag.kind === "style-css-drift" &&
+          diag.docPath === "docs/reference/styles.mdx" &&
+          diag.symbol === ".pattern-hatched",
+      ),
+    ).toBe(true)
   }, 30_000)
 })

@@ -767,7 +767,7 @@ describe("Multi-source pageTree programmatic ordering", () => {
     }
   })
 
-  it("highlights folded recipe TSX with transformerCodeFolds into clean copy source and interactive segments", async () => {
+  it("highlights folded recipe TSX into clean copy source and interactive segments", async () => {
     const sample = [
       "// #fold",
       '"use client"',
@@ -779,9 +779,7 @@ describe("Multi-source pageTree programmatic ordering", () => {
       "}",
     ].join("\n")
 
-    const result = await highlightFoldedCode(sample, "tsx", {
-      transformers: [transformerCodeFolds()],
-    })
+    const result = await highlightFoldedCode(sample, "tsx")
 
     expect(result.cleanCode).not.toContain("#fold")
     expect(result.cleanCode).not.toContain("#endfold")
@@ -795,6 +793,76 @@ describe("Multi-source pageTree programmatic ordering", () => {
     })
     expect(result.segments[1]).toMatchObject({ kind: "visible" })
     expect(result.segments[1]?.html).toContain("Demo")
+  })
+
+  it("applies non-fold custom Shiki transformers to cleanCode and preserves raw code consistently on malformed folds", async () => {
+    const validSample = [
+      "// #fold",
+      'import { Button } from "@/components/ui/button"',
+      "// #endfold",
+      "",
+      "export function Demo() {",
+      "  return <Button>Save</Button>",
+      "}",
+    ].join("\n")
+
+    const withCustomTransformer = await highlightFoldedCode(
+      validSample,
+      "tsx",
+      {
+        transformers: [
+          {
+            name: "test:custom-marker",
+            pre(node) {
+              node.properties["data-custom-pre"] = "yes"
+            },
+            line(node, lineNumber) {
+              node.properties["data-line-number"] = String(lineNumber)
+            },
+          },
+        ],
+      },
+    )
+
+    expect(withCustomTransformer.cleanCode).not.toContain("#fold")
+    expect(withCustomTransformer.cleanHighlightedHtml).toContain(
+      'data-custom-pre="yes"',
+    )
+    expect(withCustomTransformer.cleanHighlightedHtml).toContain(
+      'data-line-number="1"',
+    )
+    expect(withCustomTransformer.cleanHighlightedHtml).not.toContain("#fold")
+    expect(withCustomTransformer.segments).toHaveLength(2)
+    expect(withCustomTransformer.segments[0]).toMatchObject({
+      kind: "fold",
+      fold: { id: 0, label: "Show imports", lineCount: 1 },
+    })
+    expect(withCustomTransformer.segments[0]?.html).toContain(
+      'data-custom-pre="yes"',
+    )
+    expect(withCustomTransformer.segments[0]?.html).toContain(
+      'data-line-number="1"',
+    )
+    expect(withCustomTransformer.segments[0]?.html).not.toContain("#fold")
+    expect(withCustomTransformer.segments[1]).toMatchObject({
+      kind: "visible",
+    })
+    expect(withCustomTransformer.segments[1]?.html).toContain("Demo")
+
+    const malformedSample = [
+      "// #fold",
+      'import { Button } from "@/components/ui/button"',
+      "export const broken = 1",
+    ].join("\n")
+
+    const malformed = await highlightFoldedCode(malformedSample, "tsx")
+    expect(malformed.cleanCode).toBe(malformedSample)
+    expect(malformed.cleanHighlightedHtml).toContain("#fold")
+    expect(malformed.segments).toHaveLength(1)
+    expect(malformed.segments[0]).toEqual({
+      kind: "visible",
+      html: malformed.cleanHighlightedHtml,
+    })
   })
 })
 
@@ -1035,11 +1103,16 @@ describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs
       themes: ["github-light"],
       langs: ["tsx"],
     })
-    const hast = highlighter.codeToHast(sample, {
-      lang: "tsx",
-      theme: "github-light",
-      transformers: [transformerCodeFolds()],
-    })
+    let hast: ReturnType<typeof highlighter.codeToHast>
+    try {
+      hast = highlighter.codeToHast(sample, {
+        lang: "tsx",
+        theme: "github-light",
+        transformers: [transformerCodeFolds()],
+      })
+    } finally {
+      highlighter.dispose()
+    }
     const preNode = hast.children[0] as {
       readonly tagName: string
       readonly properties: Record<string, unknown>

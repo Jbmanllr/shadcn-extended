@@ -1,11 +1,13 @@
+import { execFileSync } from "node:child_process"
 import fs from "node:fs"
+import { createRequire } from "node:module"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
-import { structure } from "fumadocs-core/mdx-plugins"
+import { remarkHeading } from "fumadocs-core/mdx-plugins"
 
 import { PLAYGROUND_SLUGS } from "../lib/catalog/playgrounds.ts"
-import { recipeHref, recipes } from "../lib/catalog/recipes.ts"
+import { RECIPE_SECTIONS, recipeHref, recipes } from "../lib/catalog/recipes.ts"
 import { mdxRelativePaths } from "./mdx-files.ts"
 import {
   buildStaticRedirectsMap,
@@ -61,6 +63,8 @@ export interface PublishedUrlsManifest {
 export interface GeneratePublishedUrlsOptions {
   readonly rootDir?: string | undefined
   readonly headingAliases?: HeadingAliasesRegistry | undefined
+  readonly authoredAnchorsByRoute?:
+    Readonly<Record<string, readonly string[]>> | undefined
 }
 
 export interface DiffPublishedUrlsInput {
@@ -69,12 +73,105 @@ export interface DiffPublishedUrlsInput {
   readonly redirects?:
     string | ParsedRedirectsResult | readonly RedirectRule[] | undefined
   readonly headingAliases?: HeadingAliasesRegistry | undefined
+  readonly allowAdditions?: boolean | undefined
 }
 
 export interface DiffPublishedUrlsResult {
   readonly ok: boolean
   readonly errors: readonly string[]
 }
+
+export interface GitBaseContinuityOptions {
+  readonly repoRoot?: string | undefined
+  readonly baseRef?: string | undefined
+  readonly manifestRelPath?: string | undefined
+  readonly current: PublishedUrlsManifest
+  readonly redirects?:
+    string | ParsedRedirectsResult | readonly RedirectRule[] | undefined
+  readonly headingAliases?: HeadingAliasesRegistry | undefined
+}
+
+export type GitBaseContinuityResult =
+  | {
+      readonly status: "skipped"
+      readonly reason: "no-merge-base" | "missing-on-base"
+      readonly ok: true
+      readonly errors: readonly []
+    }
+  | {
+      readonly status: "checked"
+      readonly baseCommit: string
+      readonly ok: boolean
+      readonly errors: readonly string[]
+    }
+
+const GIT_REPO_ENV_VARS = [
+  "GIT_DIR",
+  "GIT_WORK_TREE",
+  "GIT_COMMON_DIR",
+  "GIT_INDEX_FILE",
+  "GIT_OBJECT_DIRECTORY",
+  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+  "GIT_PREFIX",
+] as const
+
+interface TocEntry {
+  readonly url?: unknown
+  readonly depth?: unknown
+}
+
+interface HeadingVFile {
+  readonly data: {
+    toc?: readonly TocEntry[] | undefined
+  }
+}
+
+interface RemarkHeadingProcessor {
+  use(plugin: unknown): RemarkHeadingProcessor
+  parse(input: string): unknown
+  runSync(tree: unknown, file: HeadingVFile): unknown
+}
+
+function isObjectRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null
+}
+
+function isRemarkFactory(
+  value: unknown,
+): value is () => RemarkHeadingProcessor {
+  return typeof value === "function"
+}
+
+function unwrapDefaultExport(mod: unknown): unknown {
+  if (isObjectRecord(mod) && "default" in mod && mod.default !== undefined) {
+    return mod.default
+  }
+  return mod
+}
+
+function createMdxHeadingProcessor(): RemarkHeadingProcessor {
+  const docsRequire = createRequire(
+    path.join(DEFAULT_DOCS_APP_DIR, "package.json"),
+  )
+  const fcRequire = createRequire(
+    docsRequire.resolve("fumadocs-core/package.json"),
+  )
+  const remarkMod: unknown = fcRequire("remark")
+  const remarkFactory = isObjectRecord(remarkMod) ? remarkMod.remark : undefined
+  if (!isRemarkFactory(remarkFactory)) {
+    throw new Error("Failed to load remark processor from fumadocs-core")
+  }
+  const remarkGfm = unwrapDefaultExport(fcRequire("remark-gfm"))
+  const fmRequire = createRequire(
+    docsRequire.resolve("fumadocs-mdx/package.json"),
+  )
+  const mdxRequire = createRequire(fmRequire.resolve("@mdx-js/mdx"))
+  const remarkMdx = unwrapDefaultExport(mdxRequire("remark-mdx"))
+
+  return remarkFactory().use(remarkMdx).use(remarkGfm).use(remarkHeading)
+}
+
+const MDX_HEADING_PROCESSOR = createMdxHeadingProcessor()
 
 function compareStrings(a: string, b: string): number {
   return a.localeCompare(b, "en")
@@ -87,17 +184,22 @@ function stripFrontmatter(source: string): string {
 
 export function extractMdxHeadingAnchors(mdxSource: string): string[] {
   const body = stripFrontmatter(mdxSource)
-  const structured = structure(body, [], {
-    types: (node) =>
-      node.type === "heading" &&
-      typeof node.depth === "number" &&
-      node.depth >= 2 &&
-      node.depth <= 6,
-  })
+  const tree = MDX_HEADING_PROCESSOR.parse(body)
+  const vfile: HeadingVFile = { data: {} }
+  MDX_HEADING_PROCESSOR.runSync(tree, vfile)
   const anchors = new Set<string>()
-  for (const heading of structured.headings) {
-    if (heading.id.length > 0) {
-      anchors.add(heading.id)
+  for (const entry of vfile.data.toc ?? []) {
+    if (
+      typeof entry.depth === "number" &&
+      entry.depth >= 2 &&
+      entry.depth <= 6 &&
+      typeof entry.url === "string" &&
+      entry.url.startsWith("#")
+    ) {
+      const id = entry.url.slice(1)
+      if (id.length > 0) {
+        anchors.add(id)
+      }
     }
   }
   return [...anchors].sort(compareStrings)
@@ -129,11 +231,15 @@ function collectPublishedDocMdxFiles(rootDir: string): Map<string, string> {
 export function extractAuthoredAnchorsByRoute(
   rootDir: string = DEFAULT_REPO_ROOT_DIR,
 ): Record<string, string[]> {
+  const recipeRoutes = new Set(recipes.map(recipeHref))
+  const recipeAnchors = RECIPE_SECTIONS.map((section) => section.id).sort(
+    compareStrings,
+  )
   const routes = new Set<string>([
     ...CORE_PUBLIC_ROUTES,
     ...PLAYGROUND_SLUGS.map((slug) => `/playgrounds/${slug}`),
     "/recipes",
-    ...recipes.map(recipeHref),
+    ...recipeRoutes,
   ])
 
   const docFilesByRoute = collectPublishedDocMdxFiles(rootDir)
@@ -147,7 +253,9 @@ export function extractAuthoredAnchorsByRoute(
     const mdxPath = docFilesByRoute.get(route)
     anchorsByRoute[route] = mdxPath
       ? extractMdxHeadingAnchors(fs.readFileSync(mdxPath, "utf8"))
-      : []
+      : recipeRoutes.has(route)
+        ? [...recipeAnchors]
+        : []
   }
   return anchorsByRoute
 }
@@ -157,7 +265,8 @@ export function generatePublishedUrlsManifest(
 ): PublishedUrlsManifest {
   const rootDir = options.rootDir ?? DEFAULT_REPO_ROOT_DIR
   const headingAliases = options.headingAliases ?? {}
-  const authoredByRoute = extractAuthoredAnchorsByRoute(rootDir)
+  const authoredByRoute =
+    options.authoredAnchorsByRoute ?? extractAuthoredAnchorsByRoute(rootDir)
   const routes: Record<string, string[]> = {}
 
   for (const [route, authoredAnchors] of Object.entries(authoredByRoute)) {
@@ -209,15 +318,15 @@ export function serializePublishedUrlsManifest(
   return lines.join("\n")
 }
 
-export function readPublishedUrlsManifest(
-  filePath: string = DEFAULT_PUBLISHED_URLS_PATH,
+export function parsePublishedUrlsManifest(
+  raw: string,
+  sourceLabel: string,
 ): PublishedUrlsManifest {
-  const raw = fs.readFileSync(filePath, "utf8")
   let parsed: unknown
   try {
     parsed = JSON.parse(raw)
   } catch (cause) {
-    throw new Error(`Invalid JSON in published URLs manifest ${filePath}`, {
+    throw new Error(`Invalid JSON in published URLs manifest ${sourceLabel}`, {
       cause,
     })
   }
@@ -228,7 +337,7 @@ export function readPublishedUrlsManifest(
     !("routes" in parsed)
   ) {
     throw new Error(
-      `Published URLs manifest ${filePath} must contain a top-level "routes" object`,
+      `Published URLs manifest ${sourceLabel} must contain a top-level "routes" object`,
     )
   }
   const rawRoutes = (parsed as { readonly routes: unknown }).routes
@@ -238,7 +347,7 @@ export function readPublishedUrlsManifest(
     Array.isArray(rawRoutes)
   ) {
     throw new Error(
-      `Published URLs manifest ${filePath}: "routes" must be an object mapping routes to anchor arrays`,
+      `Published URLs manifest ${sourceLabel}: "routes" must be an object mapping routes to anchor arrays`,
     )
   }
 
@@ -248,7 +357,7 @@ export function readPublishedUrlsManifest(
   )) {
     if (!rawRoute.startsWith("/")) {
       throw new Error(
-        `Published URLs manifest ${filePath}: route "${rawRoute}" must start with "/"`,
+        `Published URLs manifest ${sourceLabel}: route "${rawRoute}" must start with "/"`,
       )
     }
     if (
@@ -256,13 +365,19 @@ export function readPublishedUrlsManifest(
       rawAnchors.some((entry) => typeof entry !== "string")
     ) {
       throw new Error(
-        `Published URLs manifest ${filePath}: anchors for "${rawRoute}" must be an array of strings`,
+        `Published URLs manifest ${sourceLabel}: anchors for "${rawRoute}" must be an array of strings`,
       )
     }
     routes[normalizeRoutePath(rawRoute)] = [...(rawAnchors as string[])]
   }
 
   return { routes }
+}
+
+export function readPublishedUrlsManifest(
+  filePath: string = DEFAULT_PUBLISHED_URLS_PATH,
+): PublishedUrlsManifest {
+  return parsePublishedUrlsManifest(fs.readFileSync(filePath, "utf8"), filePath)
 }
 
 export function writePublishedUrlsManifest(
@@ -306,64 +421,12 @@ function normalizeRedirectsInput(
   return redirects as ParsedRedirectsResult
 }
 
-function validateDiffHeadingAliases(
-  aliases: HeadingAliasesRegistry,
-  currentAnchorsByRoute: ReadonlyMap<string, ReadonlySet<string>>,
-  errors: string[],
-): void {
-  for (const [rawRoute, routeAliases] of Object.entries(aliases)) {
-    const route = normalizeRoutePath(rawRoute)
-    const currentAnchors = currentAnchorsByRoute.get(route)
-    if (!currentAnchors) {
-      errors.push(
-        `Heading alias route "${route}" does not exist in current published routes`,
-      )
-      continue
-    }
-
-    const aliasKeys = new Set(Object.keys(routeAliases))
-    for (const [aliasId, targetId] of Object.entries(routeAliases)) {
-      if (!isValidAnchorId(aliasId)) {
-        errors.push(
-          `Heading alias "${route}#${aliasId}" has invalid anchor ID "${aliasId}"`,
-        )
-        continue
-      }
-      if (targetId === null) {
-        continue
-      }
-      if (!isValidAnchorId(targetId)) {
-        errors.push(
-          `Heading alias "${route}#${aliasId}" has invalid target ID "${targetId}"`,
-        )
-        continue
-      }
-      if (targetId === aliasId) {
-        errors.push(
-          `Heading alias "${route}#${aliasId}" cannot alias to itself`,
-        )
-        continue
-      }
-      if (aliasKeys.has(targetId)) {
-        errors.push(
-          `Heading alias "${route}#${aliasId}" targets another alias "${targetId}" instead of a canonical heading`,
-        )
-        continue
-      }
-      if (!currentAnchors.has(targetId)) {
-        errors.push(
-          `Heading alias "${route}#${aliasId}" targets missing heading "${route}#${targetId}"`,
-        )
-      }
-    }
-  }
-}
-
 export function diffPublishedUrls({
   committed,
   current,
   redirects,
   headingAliases = {},
+  allowAdditions = false,
 }: DiffPublishedUrlsInput): DiffPublishedUrlsResult {
   const errors: string[] = []
   const committedByRoute = normalizeManifestRoutes(committed)
@@ -377,11 +440,22 @@ export function diffPublishedUrls({
     normalizedAliases[normalizeRoutePath(rawRoute)] = routeAliases
   }
 
-  validateDiffHeadingAliases(normalizedAliases, currentByRoute, errors)
+  const currentAnchorsRecord: Record<string, readonly string[]> = {}
+  for (const [route, anchors] of currentByRoute.entries()) {
+    currentAnchorsRecord[route] = [...anchors]
+  }
+  const aliasValidation = validateHeadingAliases(
+    normalizedAliases,
+    currentAnchorsRecord,
+    { checkCollisions: false },
+  )
+  errors.push(...aliasValidation.errors)
 
   // Build effective live anchor map (authored current anchors + valid alias IDs)
-  // so fragment redirects targeting an aliased anchor also resolve cleanly.
+  // so fragment redirects and redirected-route anchor continuity checks resolve
+  // against live headings and aliases alike.
   const effectiveAnchorsByRoute: Record<string, string[]> = {}
+  const effectiveAnchorSetsByRoute = new Map<string, ReadonlySet<string>>()
   for (const [route, anchors] of currentByRoute.entries()) {
     const combined = new Set<string>(anchors)
     const routeAliases = normalizedAliases[route]
@@ -392,6 +466,7 @@ export function diffPublishedUrls({
         }
       }
     }
+    effectiveAnchorSetsByRoute.set(route, combined)
     effectiveAnchorsByRoute[route] = [...combined].sort(compareStrings)
   }
 
@@ -405,7 +480,8 @@ export function diffPublishedUrls({
 
   const staticRedirectsByFrom = buildStaticRedirectsMap(parsedRedirects.rules)
 
-  // 1. Every committed route leaving current must have a permanent 301/308 redirect chain to a live route.
+  // 1. Every committed route leaving current must have a permanent 301/308 redirect chain to a live route,
+  // and preserve its heading anchors on the target unless redirecting to an explicit fragment.
   for (const [committedRoute, committedAnchors] of committedByRoute.entries()) {
     if (!currentByRoute.has(committedRoute)) {
       const resolution = resolveStaticRedirectChain(
@@ -439,6 +515,17 @@ export function diffPublishedUrls({
             errors.push(
               `Removed published route "${committedRoute}" redirects to non-existent route "${resolution.targetRoute}"`,
             )
+          }
+        } else if (resolution.targetFragment === null) {
+          const targetAnchors =
+            effectiveAnchorSetsByRoute.get(resolution.targetRoute) ??
+            new Set<string>()
+          for (const anchor of committedAnchors) {
+            if (!targetAnchors.has(anchor)) {
+              errors.push(
+                `Removed published route "${committedRoute}" redirects to "${resolution.targetRoute}" without preserving heading anchor "#${anchor}" (add an alias under "${resolution.targetRoute}" in heading-aliases.json)`,
+              )
+            }
           }
         }
       }
@@ -478,19 +565,21 @@ export function diffPublishedUrls({
   }
 
   // 3. Every new route or heading anchor in current must be recorded in committed published-urls.json.
-  for (const [currentRoute, currentAnchors] of currentByRoute.entries()) {
-    const committedAnchors = committedByRoute.get(currentRoute)
-    if (!committedAnchors) {
-      errors.push(
-        `New published route "${currentRoute}" is missing from committed published-urls.json (regenerate apps/docs/published-urls.json)`,
-      )
-      continue
-    }
-    for (const anchor of currentAnchors) {
-      if (!committedAnchors.has(anchor)) {
+  if (!allowAdditions) {
+    for (const [currentRoute, currentAnchors] of currentByRoute.entries()) {
+      const committedAnchors = committedByRoute.get(currentRoute)
+      if (!committedAnchors) {
         errors.push(
-          `New heading anchor "${currentRoute}#${anchor}" is missing from committed published-urls.json (regenerate apps/docs/published-urls.json)`,
+          `New published route "${currentRoute}" is missing from committed published-urls.json (regenerate apps/docs/published-urls.json)`,
         )
+        continue
+      }
+      for (const anchor of currentAnchors) {
+        if (!committedAnchors.has(anchor)) {
+          errors.push(
+            `New heading anchor "${currentRoute}#${anchor}" is missing from committed published-urls.json (regenerate apps/docs/published-urls.json)`,
+          )
+        }
       }
     }
   }
@@ -501,6 +590,92 @@ export function diffPublishedUrls({
   }
 }
 
+function cleanGitEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env }
+  for (const key of GIT_REPO_ENV_VARS) {
+    delete env[key]
+  }
+  return env
+}
+
+function tryGitOutput(
+  repoRoot: string,
+  args: readonly string[],
+): string | null {
+  try {
+    return execFileSync("git", args, {
+      cwd: repoRoot,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      maxBuffer: 16 * 1024 * 1024,
+      env: cleanGitEnv(),
+    })
+  } catch {
+    return null
+  }
+}
+
+export function checkPublishedUrlsGitBaseContinuity({
+  repoRoot = DEFAULT_REPO_ROOT_DIR,
+  baseRef,
+  manifestRelPath = "apps/docs/published-urls.json",
+  current,
+  redirects,
+  headingAliases = {},
+}: GitBaseContinuityOptions): GitBaseContinuityResult {
+  const candidateRefs = baseRef ? [baseRef] : ["origin/main", "main"]
+  let baseCommit: string | null = null
+  for (const candidate of candidateRefs) {
+    const resolved = tryGitOutput(repoRoot, ["merge-base", candidate, "HEAD"])
+    if (resolved && resolved.trim().length > 0) {
+      baseCommit = resolved.trim()
+      break
+    }
+  }
+
+  if (baseCommit === null) {
+    return {
+      status: "skipped",
+      reason: "no-merge-base",
+      ok: true,
+      errors: [],
+    }
+  }
+
+  const normalizedRel = manifestRelPath.replaceAll("\\", "/")
+  const baseRaw = tryGitOutput(repoRoot, [
+    "show",
+    `${baseCommit}:${normalizedRel}`,
+  ])
+  if (baseRaw === null) {
+    return {
+      status: "skipped",
+      reason: "missing-on-base",
+      ok: true,
+      errors: [],
+    }
+  }
+
+  const baseManifest = parsePublishedUrlsManifest(
+    baseRaw,
+    `${baseCommit}:${normalizedRel}`,
+  )
+  const diff = diffPublishedUrls({
+    committed: baseManifest,
+    current,
+    redirects,
+    headingAliases,
+    allowAdditions: true,
+  })
+
+  return {
+    status: "checked",
+    baseCommit,
+    ok: diff.ok,
+    errors: diff.errors,
+  }
+}
+
 const isMainModule =
   typeof process.argv[1] === "string" &&
   path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
@@ -508,9 +683,10 @@ const isMainModule =
 if (isMainModule) {
   const mode = process.argv.includes("--write") ? "write" : "check"
   const headingAliases = readHeadingAliases(DEFAULT_HEADING_ALIASES_PATH)
+  const authored = extractAuthoredAnchorsByRoute(DEFAULT_REPO_ROOT_DIR)
+  const aliasValidation = validateHeadingAliases(headingAliases, authored)
+
   if (mode === "write") {
-    const authored = extractAuthoredAnchorsByRoute(DEFAULT_REPO_ROOT_DIR)
-    const aliasValidation = validateHeadingAliases(headingAliases, authored)
     if (!aliasValidation.ok) {
       for (const error of aliasValidation.errors) {
         console.error(`[published-urls] ${error}`)
@@ -520,6 +696,7 @@ if (isMainModule) {
       const manifest = writePublishedUrlsManifest({
         rootDir: DEFAULT_REPO_ROOT_DIR,
         headingAliases,
+        authoredAnchorsByRoute: authored,
       })
       const routeCount = Object.keys(manifest.routes).length
       const anchorCount = Object.values(manifest.routes).reduce(
@@ -531,11 +708,10 @@ if (isMainModule) {
       )
     }
   } else {
-    const authored = extractAuthoredAnchorsByRoute(DEFAULT_REPO_ROOT_DIR)
-    const aliasValidation = validateHeadingAliases(headingAliases, authored)
     const current = generatePublishedUrlsManifest({
       rootDir: DEFAULT_REPO_ROOT_DIR,
       headingAliases,
+      authoredAnchorsByRoute: authored,
     })
     const committed = readPublishedUrlsManifest(DEFAULT_PUBLISHED_URLS_PATH)
     const redirects = fs.readFileSync(DEFAULT_REDIRECTS_PATH, "utf8")
@@ -545,7 +721,7 @@ if (isMainModule) {
       redirects,
       headingAliases,
     })
-    const allErrors = [...aliasValidation.errors, ...diff.errors]
+    const allErrors = [...new Set([...aliasValidation.errors, ...diff.errors])]
     if (allErrors.length > 0) {
       for (const error of allErrors) {
         console.error(`[published-urls] ${error}`)

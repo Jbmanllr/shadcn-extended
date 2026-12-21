@@ -108,6 +108,7 @@ export async function renderRecipeMarkdown(
   )
   const markdown = [
     `# ${recipe.title}`,
+    recipe.guideTitle,
     `[${recipe.surface} recipe](${config.siteUrl}${recipeHref(recipe)})`,
     recipe.description,
     recipe.instructions,

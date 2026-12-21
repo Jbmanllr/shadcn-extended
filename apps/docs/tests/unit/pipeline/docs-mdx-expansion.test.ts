@@ -1095,4 +1095,33 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
       await server.close()
     }
   }, 30_000)
+
+  it("leaves code blocks with malformed fold markers untouched in remarkExpandMdx", async () => {
+    const plugin = remarkExpandMdx({
+      sources: REGISTRY_SOURCES,
+      catalogComponentsByName: CATALOG_COMPONENTS_BY_NAME,
+      catalogItems: [],
+    })
+    const malformedCode = [
+      "// #fold",
+      'import { Button } from "@/components/ui/button"',
+      "// #endfold",
+      "// #fold",
+      "const unclosed = true",
+    ].join("\n")
+    const tree = makeFakeMdxTree([
+      {
+        type: "code",
+        lang: "tsx",
+        value: malformedCode,
+      },
+    ])
+    const file: {
+      path: string
+      data: Record<string, unknown>
+    } = { path: "docs/guides/malformed.mdx", data: {} }
+
+    await plugin(tree as never, file as never, () => undefined)
+    expect(file.data).toEqual({})
+  })
 })

@@ -101,18 +101,27 @@
     "share-one-server-component-across-adaptive-branches": "complete-example"
   },
   "/docs/quick-start/vite": {
+    "1-slot-server-components-as-children": null,
+    "2-share-one-server-component-across-adaptive-branches": null,
+    "3-deduplicate-shared-queries-with-reactcache-across-distinct-branches": null,
+    "4-keep-unmodified-stock-drawer-behind-a-use-client-boundary": null,
+    "5-prefer-pure-css-mdhidden--container-for-passive-layouts": null,
     "case-1--layout-switch": "wire-an-adaptive-overlay",
     "case-2--free-composition-on-stock-shadcnui": "wire-an-adaptive-overlay",
     "case-3--polymorphic-lists--standalone-domain-bricks": "install",
     "choose-your-level": "install",
     "core-concepts": "complete-example",
     "customizing-tailwind-v4-breakpoints-theme-static": "prerequisites",
+    "date-and-time-controls": null,
+    "next-steps": "complete-example",
     "nextjs-app-router--react-server-components": "install",
     "opt-in-background-patterns-patterns": "install",
     "opt-in-overlay-css-adaptive-overlay-css": "install",
     "option-1-hosted-registry-url-zero-config": "install",
     "option-2-shadcn-extended-namespace-optional": "install",
     "option-3-github-repository-fallback": "install",
+    "overlays-drawer--dialog--popover--sheet": "wire-an-adaptive-overlay",
+    "selection-accordion--tabs": null,
     "ui-import-paths": "install"
   },
   "/docs/reference/styles": {

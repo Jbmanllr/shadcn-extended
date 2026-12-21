@@ -57,7 +57,7 @@ export const RECIPE_GUIDES: Readonly<Record<string, RecipeGuideMeta>> = {
       },
       {
         title: "Mount only the active Surface branch",
-        body: "Pass overlay to <Adaptive> with base (Drawer), sm (Sheet), and lg (Dialog) branches so each stock primitive keeps its own header, close button, and footer semantics.",
+        body: "Pass overlay to <Adaptive> with base (Drawer), sm (Sheet), and lg (Dialog) branches so each host primitive keeps its own header, close button, and footer semantics.",
       },
     ],
   },
@@ -391,7 +391,7 @@ export const RECIPE_GUIDES: Readonly<Record<string, RecipeGuideMeta>> = {
     ],
   },
   "schedule-meeting": {
-    guideTitle: "Pick a calendar date and UTC time slot in one DateTimePicker",
+    guideTitle: "Pick a calendar date and UTC Time Slot in one DateTimePicker",
     guideSubtitle:
       "Combine Calendar, TimeField, and Time Slots in one DateTimePicker that keeps a date-only Partial Selection out of form submission until a time is chosen.",
     assumes: [
@@ -404,7 +404,7 @@ export const RECIPE_GUIDES: Readonly<Record<string, RecipeGuideMeta>> = {
         label: "DST Disambiguation & Form values",
         href: "/docs/learn/date-and-time#dst-disambiguation",
         summary:
-          "Resolves explicit IANA time zones cleanly before serializing FormData.",
+          "Resolves explicit IANA time zones before serializing FormData.",
       },
       {
         label: "Partial Selection",

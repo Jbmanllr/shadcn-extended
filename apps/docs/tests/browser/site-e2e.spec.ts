@@ -1419,4 +1419,144 @@ describe("Live Cloudflare Workers Static Assets E2E (wrangler dev)", () => {
       await session.close()
     }
   })
+
+  it("Journey 7 (Restructured IA, live _redirects, recipe DocsLayout, Aside & code-fold disclosures, and heading aliases): verifies 301 redirects, recipe shell, interactive disclosures, alias anchors, and axe", async () => {
+    const redirectExpectations = [
+      ["/docs/guides/getting-started", "/docs/quick-start/vite"],
+      ["/docs/guides/choosing-a-surface", "/docs/learn/choosing-a-surface"],
+      ["/docs/guides/styling", "/docs/learn/styling"],
+      ["/docs/guides/hooks", "/docs/reference/hooks"],
+    ] as const
+
+    for (const [legacyPath, targetPath] of redirectExpectations) {
+      const res = await fetch(`${baseUrl}${legacyPath}`, {
+        redirect: "manual",
+      })
+      expect(res.status, legacyPath).toBe(301)
+      const location = res.headers.get("location")
+      expect(location, `${legacyPath} Location header`).toBeTruthy()
+      expect(new URL(location!, baseUrl).pathname, legacyPath).toBe(targetPath)
+    }
+
+    const session = await createMonitoredPage(browser, {
+      viewport: { width: 1280, height: 900 },
+    })
+    try {
+      const { page } = session
+
+      // Redirected legacy URL preserves fragment hash onto a live heading-alias DOM anchor.
+      const redirectedRes = await page.goto(
+        `${baseUrl}/docs/guides/choosing-a-surface#keep-an-open-session`,
+        { waitUntil: "networkidle" },
+      )
+      expect(redirectedRes?.status()).toBe(200)
+      const redirectedUrl = new URL(page.url())
+      expect(redirectedUrl.pathname).toBe("/docs/learn/choosing-a-surface")
+      expect(redirectedUrl.hash).toBe("#keep-an-open-session")
+      expect(await page.locator("#keep-an-open-session").count()).toBe(1)
+
+      // Recipe detail renders inside DocsLayout with sidebar, TOC, breadcrumbs, guideTitle, and interactive code folds.
+      const recipeRes = await page.goto(`${baseUrl}/recipes/edit-profile`, {
+        waitUntil: "networkidle",
+      })
+      expect(recipeRes?.status()).toBe(200)
+      await page.locator("#nd-docs-layout").waitFor({ state: "visible" })
+      await page.locator("#nd-sidebar").waitFor({ state: "visible" })
+      await page.locator("#nd-toc").waitFor({ state: "visible" })
+      await page
+        .getByRole("heading", { level: 1, name: "Edit a profile" })
+        .waitFor({ state: "visible" })
+      expect(await page.locator("#nd-page").textContent()).toContain(
+        "Build an adaptive profile form across Drawer, Sheet, and Dialog",
+      )
+      const breadcrumbText =
+        (await page
+          .getByRole("navigation", { name: "breadcrumb" })
+          .textContent()) ?? ""
+      expect(breadcrumbText).toContain("Docs")
+      expect(breadcrumbText).toContain("Guides")
+      expect(breadcrumbText).toContain("Recipes")
+      expect(breadcrumbText).toContain("Edit a profile")
+
+      const recipeFold = page.locator('[data-slot="code-fold"]').first()
+      await recipeFold.waitFor({ state: "visible" })
+      expect(
+        await recipeFold.evaluate((el) => (el as HTMLDetailsElement).open),
+      ).toBe(false)
+      await recipeFold.locator("summary").click()
+      expect(
+        await recipeFold.evaluate((el) => (el as HTMLDetailsElement).open),
+      ).toBe(true)
+      await recipeFold.locator("summary").click()
+      expect(
+        await recipeFold.evaluate((el) => (el as HTMLDetailsElement).open),
+      ).toBe(false)
+      await waitForPreviewReady(page.locator('[data-demo="edit-profile"]'))
+      await runAxeAudit(page, {
+        label: "Recipe DocsLayout (/recipes/edit-profile)",
+      })
+
+      // Representative restructured docs routes: Aside disclosure toggle, heading-alias DOM anchors, and axe.
+      const restructuredRoutes = [
+        {
+          route: "/docs/quick-start/vite",
+          aliasIds: ["core-concepts", "next-steps"],
+          testAside: false,
+        },
+        {
+          route: "/docs/learn/choosing-a-surface",
+          aliasIds: ["keep-an-open-session"],
+          testAside: true,
+        },
+        {
+          route: "/docs/guides",
+          aliasIds: [],
+          testAside: false,
+        },
+        {
+          route: "/docs/reference/styles",
+          aliasIds: ["background-patterns-patterns"],
+          testAside: false,
+        },
+      ] as const
+
+      for (const entry of restructuredRoutes) {
+        const res = await page.goto(`${baseUrl}${entry.route}`, {
+          waitUntil: "networkidle",
+        })
+        expect(res?.status(), entry.route).toBe(200)
+        await page.locator("#nd-page h1").waitFor({ state: "visible" })
+        for (const aliasId of entry.aliasIds) {
+          expect(
+            await page.locator(`#${aliasId}`).count(),
+            `${entry.route} missing alias #${aliasId}`,
+          ).toBe(1)
+        }
+        if (entry.testAside) {
+          const aside = page.locator('[data-slot="aside"]').first()
+          await aside.waitFor({ state: "visible" })
+          expect(
+            await aside.evaluate((el) => (el as HTMLDetailsElement).open),
+          ).toBe(false)
+          await aside.locator("summary").click()
+          expect(
+            await aside.evaluate((el) => (el as HTMLDetailsElement).open),
+          ).toBe(true)
+          await aside.locator("summary").click()
+          expect(
+            await aside.evaluate((el) => (el as HTMLDetailsElement).open),
+          ).toBe(false)
+        }
+        await runAxeAudit(page, {
+          label: `Restructured route (${entry.route})`,
+        })
+      }
+
+      session.assertZeroErrors(
+        "Restructured IA, live _redirects, and recipe DocsLayout",
+      )
+    } finally {
+      await session.close()
+    }
+  })
 })
