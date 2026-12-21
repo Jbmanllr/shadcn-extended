@@ -26,6 +26,7 @@ import {
   useFacetedFilterState,
 } from "@/components/ui/shadcn-extended/faceted-filter-core"
 import { Spinner } from "@/components/ui/spinner"
+import { getActiveElement, isNodeInside } from "@/lib/dom-utils"
 import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
 import { warnDevOnce } from "@/lib/runtime-primitives"
 
@@ -324,6 +325,36 @@ function useFacetedFilterInfiniteAutoLoad({
   ])
 }
 
+function isFocusEligibleForLoadMoreTransfer(
+  navigator: ReturnType<typeof useFacetedFilterNavigator>,
+  retryButton: HTMLButtonElement | null,
+): boolean {
+  const scrollEl = navigator.getScrollElement()
+  const initialTarget = navigator.getInitialFocusTarget()
+  const anchor = retryButton ?? scrollEl ?? initialTarget
+  const activeEl =
+    getActiveElement(anchor) ?? anchor?.ownerDocument?.activeElement ?? null
+  if (activeEl === null) {
+    return true
+  }
+  const doc = activeEl.ownerDocument
+  if (activeEl === doc?.body || activeEl === doc?.documentElement) {
+    return true
+  }
+  const filterRoot =
+    anchor?.closest(
+      '[data-faceted-filter-part="content"], [data-slot="faceted-filter-inline"]',
+    ) ?? null
+  if (filterRoot !== null) {
+    return isNodeInside(filterRoot, activeEl)
+  }
+  return (
+    isNodeInside(scrollEl, activeEl) ||
+    isNodeInside(initialTarget, activeEl) ||
+    isNodeInside(retryButton, activeEl)
+  )
+}
+
 function useFacetedFilterLoadMoreTransfer({
   currentLeafCount,
   inputValue,
@@ -380,8 +411,19 @@ function useFacetedFilterLoadMoreTransfer({
       return
     }
 
+    const hasNewItems = currentLeafCount > pending.prevLeafCount
+    if (!hasLoadMoreError && !hasNewItems && !pending.sawLoading && hasMore) {
+      return
+    }
+
+    pendingKeyboardTransferRef.current = null
+    if (
+      !isFocusEligibleForLoadMoreTransfer(navigator, retryButtonRef.current)
+    ) {
+      return
+    }
+
     if (hasLoadMoreError) {
-      pendingKeyboardTransferRef.current = null
       const retryBtn = retryButtonRef.current
       if (retryBtn !== null && retryBtn.isConnected) {
         retryBtn.focus()
@@ -391,9 +433,8 @@ function useFacetedFilterLoadMoreTransfer({
       return
     }
 
-    if (currentLeafCount > pending.prevLeafCount) {
+    if (hasNewItems) {
       const firstNewIndex = pending.prevLeafCount
-      pendingKeyboardTransferRef.current = null
       navigator.focusFallbackTarget()
       activeJumpCleanupRef.current = navigator.jumpToLeafIndex(firstNewIndex, {
         align: "start",
@@ -404,10 +445,7 @@ function useFacetedFilterLoadMoreTransfer({
       return
     }
 
-    if (pending.sawLoading || !hasMore) {
-      pendingKeyboardTransferRef.current = null
-      navigator.focusFallbackTarget()
-    }
+    navigator.focusFallbackTarget()
   }, [
     currentLeafCount,
     hasLoadMoreError,
@@ -660,7 +698,7 @@ export function FacetedFilterLoadMore({
   const currentLeafCount = filteredLeafCount ?? queryState.displayedLeafCount
   const resolvedThreshold =
     Number.isFinite(threshold) && threshold > 0
-      ? Math.floor(threshold)
+      ? Math.max(1, Math.floor(threshold))
       : DEFAULT_LOAD_MORE_THRESHOLD
   const isMissingViewport = mode === "infinite" && !isInsideViewport
   const effectiveMode: FacetedFilterLoadMoreMode = isMissingViewport

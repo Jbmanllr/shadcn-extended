@@ -13,6 +13,7 @@ import {
   FacetedFilterSelectAll,
   FacetedFilterTitle,
   createFacetItems,
+  useFacetedFilterVirtualSync,
 } from "@/components/ui/shadcn-extended/faceted-filter"
 import {
   useFacetedFilterActions,
@@ -679,5 +680,141 @@ describe("createFacetedFilterNavigator indexed/virtualized sync guard (astra:F13
     expect(region.getAttribute("aria-describedby")).toBe("external-desc")
     await root.render(<Harness resetValue={["b"]} showDescription={false} />)
     expect(region.hasAttribute("aria-describedby")).toBe(false)
+  })
+
+  it("clamps fractional pageSize in (0, 1) to 1 and falls back cleanly on non-finite pageSize for virtual PageUp/PageDown", async () => {
+    const scrolled: Array<{ readonly index: number; readonly align?: string }> =
+      []
+    const nav = createFacetedFilterNavigator({
+      hasRegisteredInput: () => false,
+    })
+
+    let pageSize: number | undefined = 0.5
+    const detach = nav.attachVirtualAdapter({
+      getLeafItems: () => [],
+      getLeafCount: () => 20,
+      getInputValue: () => "",
+      getPageSize: () => pageSize,
+      getEstimateItemHeight: () => 32,
+      scrollToIndex: (index, align) => {
+        scrolled.push({ index, align })
+      },
+    })
+
+    try {
+      // 1. Fractional pageSize in (0, 1) clamps to step 1 (never freezes at 5).
+      nav.emitHighlight("v5", { reason: "keyboard", index: 5 })
+      scrolled.length = 0
+      expect(
+        nav.handleKeyDown(
+          new KeyboardEvent("keydown", { key: "PageDown" }),
+          "list",
+        ),
+      ).toBe(true)
+      expect(scrolled.at(-1)).toEqual({ index: 6, align: "end" })
+
+      expect(
+        nav.handleKeyDown(
+          new KeyboardEvent("keydown", { key: "PageUp" }),
+          "list",
+        ),
+      ).toBe(true)
+      expect(scrolled.at(-1)).toEqual({ index: 4, align: "start" })
+
+      // 2. Positive fractional pageSize > 1 floors cleanly (2.9 -> 2).
+      pageSize = 2.9
+      scrolled.length = 0
+      nav.handleKeyDown(
+        new KeyboardEvent("keydown", { key: "PageDown" }),
+        "list",
+      )
+      expect(scrolled.at(-1)).toEqual({ index: 7, align: "end" })
+
+      // 3. pageSize = Infinity falls back to default step (10) when viewport height is 0 (not jumping straight to 19).
+      pageSize = Number.POSITIVE_INFINITY
+      scrolled.length = 0
+      nav.handleKeyDown(
+        new KeyboardEvent("keydown", { key: "PageDown" }),
+        "list",
+      )
+      expect(scrolled.at(-1)).toEqual({ index: 15, align: "end" })
+
+      // 4. With measured scroll viewport (160px / 32px = 5), Infinity / NaN / negative fall back to viewport step 5.
+      const scrollEl = document.createElement("div")
+      Object.defineProperty(scrollEl, "clientHeight", {
+        value: 160,
+        configurable: true,
+      })
+      nav.attachScrollContainer(scrollEl)
+
+      for (const nonFiniteOrInvalid of [
+        Number.POSITIVE_INFINITY,
+        Number.NaN,
+        -2,
+      ]) {
+        pageSize = nonFiniteOrInvalid
+        scrolled.length = 0
+        nav.handleKeyDown(
+          new KeyboardEvent("keydown", { key: "PageDown" }),
+          "list",
+        )
+        expect(scrolled.at(-1)).toEqual({ index: 10, align: "end" })
+        nav.handleKeyDown(
+          new KeyboardEvent("keydown", { key: "PageUp" }),
+          "list",
+        )
+        expect(scrolled.at(-1)).toEqual({ index: 0, align: "start" })
+      }
+    } finally {
+      detach()
+      nav.dispose()
+    }
+
+    // 5. Public useFacetedFilterVirtualSync seam with pageSize=0.5 advances instead of stalling.
+    const publicScrollToIndex = vi.fn()
+    const twentyItems = createFacetItems(
+      Array.from({ length: 20 }, (_, idx) => ({
+        value: `v${idx}`,
+        label: `Option ${idx}`,
+      })),
+    )
+
+    function VirtualPageBody() {
+      useFacetedFilterVirtualSync({
+        leafCount: 20,
+        pageSize: 0.5,
+        scrollToIndex: publicScrollToIndex,
+      })
+      return (
+        <FacetedFilterList>
+          {twentyItems.items.map((item, idx) => (
+            <FacetedFilterItem key={item.value} value={item.value} index={idx}>
+              {item.label}
+            </FacetedFilterItem>
+          ))}
+        </FacetedFilterList>
+      )
+    }
+
+    const root = createTestRoot()
+    await root.render(
+      <FacetedFilterInline title="Virtual" items={twentyItems} virtualized>
+        <VirtualPageBody />
+      </FacetedFilterInline>,
+    )
+    const listEl = root.container.querySelector<HTMLDivElement>(
+      '[data-slot="faceted-filter-list"]',
+    )
+    assert(listEl)
+    await act(async () => {
+      listEl.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "PageDown",
+          bubbles: true,
+          cancelable: true,
+        }),
+      )
+    })
+    expect(publicScrollToIndex).toHaveBeenCalledWith(1, "end")
   })
 })

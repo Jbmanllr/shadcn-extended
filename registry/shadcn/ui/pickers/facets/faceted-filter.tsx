@@ -397,6 +397,7 @@ export function FacetedFilter<
     onValueChange: _onValueChange,
     maxSelection: maxSelectionProp,
     closeOnSelect: closeOnSelectProp,
+    disabled = false,
     children,
     ...sharedCoreProps
   } = props
@@ -405,8 +406,21 @@ export function FacetedFilter<
     selectionModeProp ?? "multiple"
 
   const isOpenControlled = openProp !== undefined
-  const [uncontrolledOpen, setUncontrolledOpen] = useState(defaultOpen)
-  const isOpen = isOpenControlled ? openProp : uncontrolledOpen
+  const [uncontrolledOpen, setUncontrolledOpen] = useState<boolean>(() =>
+    disabled ? false : defaultOpen,
+  )
+  const [prevDisabled, setPrevDisabled] = useState<boolean>(disabled)
+  if (prevDisabled !== disabled) {
+    setPrevDisabled(disabled)
+    if (disabled && !isOpenControlled && uncontrolledOpen) {
+      setUncontrolledOpen(false)
+    }
+  }
+  const isOpen = disabled
+    ? false
+    : isOpenControlled
+      ? openProp
+      : uncontrolledOpen
 
   const internalActionsRef = useRef<FacetedFilterActions | null>(null)
   const effectiveActionsRef = actionsRef ?? internalActionsRef
@@ -424,6 +438,10 @@ export function FacetedFilter<
 
   const handleOpenChange = useCallback(
     (nextOpen: boolean, details: FacetedFilterOpenChangeDetails) => {
+      if (disabled && nextOpen) {
+        details.cancel()
+        return
+      }
       if (
         !nextOpen &&
         details.reason === "escape-key" &&
@@ -443,7 +461,7 @@ export function FacetedFilter<
         }
       }
     },
-    [isOpenControlled, onOpenChange],
+    [disabled, isOpenControlled, onOpenChange],
   )
 
   const handleOpenChangeComplete = useCallback(
@@ -473,6 +491,7 @@ export function FacetedFilter<
   return (
     <FacetedFilterCore<TItem>
       {...sharedCoreProps}
+      disabled={disabled}
       selectionMode={selectionMode}
       onValueChange={handleCoreValueChange}
       maxSelection={selectionMode === "single" ? undefined : maxSelectionProp}

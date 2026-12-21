@@ -119,10 +119,10 @@ function hasOptionMetadataChanged(
 ): boolean {
   return (
     prev === undefined ||
-    prev.label !== next.label ||
-    prev.icon !== next.icon ||
-    prev.count !== next.count ||
-    prev.disabled !== next.disabled
+    !Object.is(prev.label, next.label) ||
+    !Object.is(prev.icon, next.icon) ||
+    !Object.is(prev.count, next.count) ||
+    !Object.is(prev.disabled, next.disabled)
   )
 }
 

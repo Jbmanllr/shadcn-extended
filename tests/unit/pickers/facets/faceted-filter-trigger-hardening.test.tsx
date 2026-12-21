@@ -488,6 +488,35 @@ describe("FacetedFilter core & trigger hardening (Slice 4A)", () => {
       "Beta v2",
     )
     expect(refreshedProjection.resolveItem("b")?.label).toBe("Beta v2")
+
+    // NaN count/icon metadata remains referentially stable across repeated projections.
+    const nanCollection = createFacetItems([
+      { value: "bug", label: "Bug", count: Number.NaN, icon: Number.NaN },
+    ])
+    const nanInitial = projectFacetedFilterQuery({
+      collection: nanCollection,
+      draftValues: ["bug"],
+      committedValues: ["bug"],
+      isEmptyQuery: true,
+    })
+    const nanStable = projectFacetedFilterQuery({
+      collection: nanCollection,
+      prevSelectedCache: nanInitial.selectedCache,
+      draftValues: ["bug"],
+      committedValues: ["bug"],
+      isEmptyQuery: true,
+    })
+    expect(nanStable.nextSelectedCache).toBeNull()
+    expect(nanStable.selectedCache).toBe(nanInitial.selectedCache)
+
+    const nanUpdated = projectFacetedFilterQuery({
+      collection: createFacetItems([{ value: "bug", label: "Bug", count: 7 }]),
+      prevSelectedCache: nanInitial.selectedCache,
+      draftValues: ["bug"],
+      committedValues: ["bug"],
+      isEmptyQuery: true,
+    })
+    expect(nanUpdated.nextSelectedCache?.get("bug")?.count).toBe(7)
   })
 
   it("enforces selection bounds on equal-length replacements in exact-count transient drafts and out-of-bounds states", () => {
@@ -593,5 +622,141 @@ describe("FacetedFilter core & trigger hardening (Slice 4A)", () => {
     expect(overMaxLimits).toEqual([
       { reason: "max-blocked", limit: 2, count: 3, value: "d" },
     ])
+  })
+
+  it("prevents selection deadlock in multiple mode with minSelection=1 and maxSelection=1 via exact-count transient swaps", () => {
+    const changes: string[][] = []
+    const limits: FacetedFilterSelectionLimitEvent[] = []
+    const baseConfig = {
+      selectionMode: "multiple" as const,
+      minSelection: 1,
+      maxSelection: 1,
+      defaultValue: ["a"],
+      open: true,
+      onValueChange: (vals: string[]) => changes.push(vals),
+      onSelectionLimit: (ev: FacetedFilterSelectionLimitEvent) =>
+        limits.push(ev),
+    }
+    const store = createFacetedFilterSelectionStore(baseConfig)
+
+    expect(store.getSnapshot()).toMatchObject({
+      minSelection: 1,
+      maxSelection: 1,
+      isExactCountMultiple: true,
+      canClear: false,
+      canClearCommitted: false,
+    })
+    expect(store.getItemLock("a")).toBeUndefined()
+    expect(store.getItemLock("b")).toBe("max")
+
+    // Selecting a second option while at max=1 blocks cleanly.
+    store.toggle("b")
+    expect(changes).toEqual([])
+    expect(limits).toEqual([
+      { reason: "max-blocked", limit: 1, count: 1, value: "b" },
+    ])
+
+    // Deselecting the sole selected option stages a transient empty draft and unlocks peers.
+    store.toggle("a")
+    expect(changes).toEqual([])
+    expect(store.getSnapshot().draftValues).toEqual([])
+    expect(store.getSnapshot().committedValues).toEqual(["a"])
+    expect(store.getItemLock("b")).toBeUndefined()
+
+    // Closing before completing the swap reverts draft to committedValues without emitting.
+    store.sync({ ...baseConfig, open: false })
+    expect(store.getSnapshot().draftValues).toEqual(["a"])
+    expect(store.getSnapshot().committedValues).toEqual(["a"])
+    expect(changes).toEqual([])
+
+    // Reopening and completing the swap commits ["b"] and reports max-reached (limit 1, count 1).
+    store.sync({ ...baseConfig, open: true })
+    store.toggle("a")
+    store.toggle("b")
+    expect(store.getSnapshot().draftValues).toEqual(["b"])
+    expect(store.getSnapshot().committedValues).toEqual(["b"])
+    expect(changes).toEqual([["b"]])
+    expect(limits.at(-1)).toEqual({
+      reason: "max-reached",
+      limit: 1,
+      count: 1,
+      value: undefined,
+    })
+
+    // Clamped min > max -> (1, 1) also resolves as exact-count multiple without deadlock.
+    const clampedExactOne = createFacetedFilterSelectionStore({
+      selectionMode: "multiple",
+      minSelection: 3,
+      maxSelection: 1,
+      defaultValue: ["a"],
+    })
+    expect(clampedExactOne.getSnapshot().isExactCountMultiple).toBe(true)
+    expect(clampedExactOne.getItemLock("a")).toBeUndefined()
+
+    // Single mode with minSelection=1 stays distinct from exact-count multiple.
+    const singleMinOne = createFacetedFilterSelectionStore({
+      selectionMode: "single",
+      minSelection: 1,
+      defaultValue: "a",
+    })
+    expect(singleMinOne.getSnapshot().isExactCountMultiple).toBe(false)
+    expect(singleMinOne.getItemLock("a")).toBe("min-single")
+  })
+
+  it("treats maxSelection=Infinity as unlimited without warnings while still clamping NaN, negative, -Infinity, and minSelection=Infinity to 0", () => {
+    const unlimitedInput = {
+      selectionMode: "multiple" as const,
+      maxSelection: Number.POSITIVE_INFINITY,
+    }
+    const unlimitedStore = createFacetedFilterSelectionStore(unlimitedInput)
+    expect(unlimitedStore.getSnapshot().maxSelection).toBeUndefined()
+    expect(
+      unlimitedStore.deriveRenderState(unlimitedInput, 0).boundsWarnings,
+    ).toEqual([])
+    expect(unlimitedStore.getItemLock("a")).toBeUndefined()
+    unlimitedStore.toggle("a")
+    unlimitedStore.toggle("b")
+    expect(unlimitedStore.getSnapshot().draftValues).toEqual(["a", "b"])
+
+    const minWithUnlimitedMaxInput = {
+      selectionMode: "multiple" as const,
+      minSelection: 2,
+      maxSelection: Number.POSITIVE_INFINITY,
+    }
+    const minWithUnlimitedMax = createFacetedFilterSelectionStore(
+      minWithUnlimitedMaxInput,
+    )
+    expect(minWithUnlimitedMax.getSnapshot()).toMatchObject({
+      minSelection: 2,
+      maxSelection: undefined,
+      isExactCountMultiple: false,
+    })
+    expect(
+      minWithUnlimitedMax.deriveRenderState(minWithUnlimitedMaxInput, 0)
+        .boundsWarnings,
+    ).toEqual([])
+
+    for (const invalidMax of [Number.NEGATIVE_INFINITY, Number.NaN, -1]) {
+      const invalidInput = {
+        selectionMode: "multiple" as const,
+        maxSelection: invalidMax,
+      }
+      const invalidStore = createFacetedFilterSelectionStore(invalidInput)
+      expect(invalidStore.getSnapshot().maxSelection).toBe(0)
+      expect(invalidStore.getItemLock("a")).toBe("max")
+      expect(
+        invalidStore.deriveRenderState(invalidInput, 0).boundsWarnings,
+      ).toHaveLength(1)
+    }
+
+    const infiniteMinInput = {
+      selectionMode: "multiple" as const,
+      minSelection: Number.POSITIVE_INFINITY,
+    }
+    const infiniteMinStore = createFacetedFilterSelectionStore(infiniteMinInput)
+    expect(infiniteMinStore.getSnapshot().minSelection).toBe(0)
+    expect(
+      infiniteMinStore.deriveRenderState(infiniteMinInput, 0).boundsWarnings,
+    ).toHaveLength(1)
   })
 })

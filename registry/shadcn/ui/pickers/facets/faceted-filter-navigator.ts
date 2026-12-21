@@ -589,8 +589,12 @@ export function createFacetedFilterNavigator({
       if (event.key === "PageDown" || event.key === "PageUp") {
         const configuredPageSize = adapter.getPageSize()
         let step = DEFAULT_VIRTUAL_PAGE_SIZE
-        if (configuredPageSize !== undefined && configuredPageSize > 0) {
-          step = Math.floor(configuredPageSize)
+        if (
+          configuredPageSize !== undefined &&
+          Number.isFinite(configuredPageSize) &&
+          configuredPageSize > 0
+        ) {
+          step = Math.max(1, Math.floor(configuredPageSize))
         } else {
           const viewportHeight = scrollContainerRef.current?.clientHeight ?? 0
           const configuredHeight = adapter.getEstimateItemHeight()
