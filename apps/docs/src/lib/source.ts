@@ -84,6 +84,7 @@ const componentsDocs = defineDocs({
 })
 
 const GUIDE_ORDER = [
+  "choosing-a-surface",
   "installation",
   "resolution-cascade",
   "selection-commit",

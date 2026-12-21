@@ -41,7 +41,7 @@
 
 ## Tier 2 Component Documentation
 
-- [Command Panel](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/command-panel.mdx): Standalone embedded command panel (Base UI Autocomplete, zero cmdk/Radix) built directly on @base-ui/react/autocomplete per ADR-0007 (zero overlay/dialog/responsive-engine deps, zero selection-commit, zero host Command collision) with accent- and punctuation-insensitive filtering, virtualized items support, and Autocomplete.Status empty/loading regions. (`command-panel`)
+- [Command Panel](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/command-panel.mdx): Standalone embedded command panel (Base UI Autocomplete, zero cmdk/Radix) built directly on @base-ui/react/autocomplete per ADR-0007 (zero overlay/dialog/responsive-engine deps, fixed immediate selection (zero temporal-picker/staging dependency), zero host Command collision) with accent- and punctuation-insensitive filtering, virtualized items support, and Autocomplete.Status empty/loading regions. (`command-panel`)
 - [Date Field](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/date-field.mdx): A segmented calendar date with locale-aware keyboard editing and native form validation. (`date-field`)
 - [Date Picker](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/date-picker.mdx): A calendar and segmented date input for an inline panel or a popover. (`date-picker`)
 - [Date Range Picker](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/date-range-picker.mdx): A contiguous date range with two segmented fields, a calendar and optional confirmation. (`date-range-picker`)
@@ -80,7 +80,7 @@
 
 ### Public Hooks (`registry:hook`)
 
-- `use-adaptive-overlay`: Hardened two-phase S1 Surface Swap controller hook with composable getRootProps/getTriggerProps/getContentProps, generation-guarded onOpenChangeComplete deduplication/synthesis, departing focus-manager suppression, synchronous details.isCanceled vetoes, swap-stable actionsRef proxy, and zero-prop 0 B opt-in createAdaptiveOverlayHandle consumption.
+- `use-adaptive-overlay`: Hardened two-phase Surface Swap controller hook with composable getRootProps/getTriggerProps/getContentProps, generation-guarded onOpenChangeComplete deduplication/synthesis, departing focus-manager suppression, synchronous details.isCanceled vetoes, swap-stable actionsRef proxy, and zero-prop 0 B opt-in createAdaptiveOverlayHandle consumption.
 - `use-adaptive-selection`: Strictly typed Selection Reconciliation hook (T extends string | number) for unmodified stock Tabs and Accordion pairs with mandatory defaultValue/fallbackValue enforcement, emptyPolicy, multiPolicy, and synchronous details.isCanceled vetoes.
 - `use-breadcrumb-collapse`: SSR-safe Breakpoint-aware breadcrumb collapsing hook slicing items into { head, collapsed, tail, isCollapsed } for direct composition with stock Breadcrumb, Adaptive, useAdaptiveOverlay, and MenuList.
 - `use-drilldown`: Overlay-agnostic navigation stack controller hook with controlled and uncontrolled view stacks, derived lastPoppedView tracking, cancelable registerBackGuard()/requestBack() back-navigation guards, and structural bindOverlay() Escape/CloseWatcher interception for stock Dialog, Sheet, and Drawer overlays.
@@ -132,7 +132,7 @@
 
 ### Public UI Components (`registry:ui`)
 
-- `command-panel`: Standalone embedded command panel (Base UI Autocomplete, zero cmdk/Radix) built directly on @base-ui/react/autocomplete per ADR-0007 (zero overlay/dialog/responsive-engine deps, zero selection-commit, zero host Command collision) with accent- and punctuation-insensitive filtering, virtualized items support, and Autocomplete.Status empty/loading regions.
+- `command-panel`: Standalone embedded command panel (Base UI Autocomplete, zero cmdk/Radix) built directly on @base-ui/react/autocomplete per ADR-0007 (zero overlay/dialog/responsive-engine deps, fixed immediate selection (zero temporal-picker/staging dependency), zero host Command collision) with accent- and punctuation-insensitive filtering, virtualized items support, and Autocomplete.Status empty/loading regions.
 - `date-field`: A segmented calendar date with locale-aware keyboard editing and native form validation.
 - `date-picker`: A calendar and segmented date input for an inline panel or a popover.
 - `date-range-picker`: A contiguous date range with two segmented fields, a calendar and optional confirmation.

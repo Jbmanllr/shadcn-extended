@@ -3,8 +3,9 @@ title: Section
 description: Full-width page band grouping related content with a typed native element selector and optional CSS horizontal rules.
 component: section
 related:
-  - adaptive
-  - by-input
+  - container
+  - grid
+  - corner-marks
 status: new
 ---
 
@@ -132,15 +133,15 @@ Rules paint in CSS with `pointer-events: none` and zero layout thickness—chang
 
 Customize rules on any ancestor or locally on a `Section`:
 
-| CSS custom property                     | Default         | Purpose                                                              |
-| --------------------------------------- | --------------- | -------------------------------------------------------------------- |
-| `--section-rule-color`                  | `var(--border)` | Stroke color (follows host light/dark `--border` automatically)      |
-| `--section-rule-width`                  | `1px`           | Stroke thickness (`0px`, `1px`, `4px`, etc.) without shifting layout |
-| `--section-rule-style`                  | `solid`         | `solid`, `dotted`, or `dashed`                                       |
-| `--section-rule-opacity`                | `1`             | Stroke opacity only (leaves band content untouched)                  |
-| `--section-rule-visibility`             | `visible`       | Shared visibility for eligible rules (`visible` or `hidden`)         |
-| `--section-rule-block-start-visibility` | shared token    | Logical top-rule visibility override for eligible top rules          |
-| `--section-rule-block-end-visibility`   | shared token    | Logical bottom-rule visibility override for eligible bottom rules    |
+| CSS custom property                     | Default                          | Purpose                                                              |
+| --------------------------------------- | -------------------------------- | -------------------------------------------------------------------- |
+| `--section-rule-color`                  | `var(--border)`                  | Stroke color (follows host light/dark `--border` automatically)      |
+| `--section-rule-width`                  | `1px`                            | Stroke thickness (`0px`, `1px`, `4px`, etc.) without shifting layout |
+| `--section-rule-style`                  | `solid`                          | `solid`, `dotted`, or `dashed`                                       |
+| `--section-rule-opacity`                | `1`                              | Stroke opacity only (leaves band content untouched)                  |
+| `--section-rule-visibility`             | `inherit` (`visible` by default) | Shared visibility for eligible rules (`visible` or `hidden`)         |
+| `--section-rule-block-start-visibility` | shared token                     | Logical top-rule visibility override for eligible top rules          |
+| `--section-rule-block-end-visibility`   | shared token                     | Logical bottom-rule visibility override for eligible bottom rules    |
 
 CSS can hide and restore an eligible side (for example at a responsive threshold), but cannot reveal a side excluded by `rules`.
 

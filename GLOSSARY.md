@@ -29,7 +29,7 @@ The viewport edge (top, bottom, left, or right) to which a **Drawer**, **Sheet**
 _Avoid_: Side (when used interchangeably with direction), placement
 
 **Resolution Cascade**:
-The mobile-first ascending rule that derives an unspecified **Breakpoint**'s active value from the nearest lower configured **Breakpoint**. Declarative **Breakpoint** branches render empty below their lowest configured **Breakpoint**, whereas surface resolution helpers fall back to the **Default Fallback Surface** and adopt a newly resolved **Surface**'s own default **Edge Direction** rather than inheriting across surfaces.
+The mobile-first ascending rule that derives an unspecified **Breakpoint**'s active value from the nearest lower configured **Breakpoint**. Declarative **Breakpoint** branches render empty below their lowest configured **Breakpoint**, whereas **Surface** resolution helpers fall back to the **Default Fallback Surface** and adopt a newly resolved **Surface**'s own default **Edge Direction** rather than inheriting across surfaces.
 _Avoid_: Fallback (when referring to breakpoint inheritance)
 
 **Surface Assignment**:
@@ -41,7 +41,7 @@ The presentation settings that apply at a **Breakpoint** after the **Resolution 
 _Avoid_: Explicit settings, inherited defaults
 
 **Default Fallback Surface**:
-The **Drawer** that surface resolution helpers use below the first configured **Breakpoint**. It uses the configured **Edge Direction** for Drawers, initially bottom. With the default `"md"` shorthand, the **Native Surface** takes over at `md`. Declarative **Breakpoint** branches render nothing below their first configured tier.
+The **Drawer** (using the configured default **Edge Direction** for **Drawers**, initially bottom) selected by **Surface** resolution helpers below the first configured **Breakpoint**. Declarative **Breakpoint** branches have no fallback and render nothing below their first configured tier.
 _Avoid_: Mobile mode, default surface, unqualified fallback
 
 **Overlay Session**:
@@ -53,7 +53,7 @@ A live transition from one **Surface** to another during the same **Overlay Sess
 _Avoid_: Host swap, root swap, S1 swap, remount
 
 **Input Capability**:
-The primary pointer classification, independent of **Breakpoint**. A fine pointer with hover support resolves to `fine`. All other primary inputs resolve to `coarse`. A hybrid device can also report both a coarse pointer and a hover-capable pointer through separate queries.
+The primary pointer classification, independent of **Breakpoint**—fine for a hover-capable fine pointer, and coarse for all other primary inputs. A hybrid device can also report both coarse touch input and hover capability through separate queries.
 _Avoid_: Mobile detection, touch breakpoint, screen size
 
 **Hybrid Component**:
@@ -73,15 +73,15 @@ A layout that arranges content in rows and columns. A **Grid** can sit inside a 
 _Avoid_: Data grid, table, time slot picker
 
 **Container Breakpoint**:
-A width threshold for the space available to a layout inside its container. Two grids on the same page can cross different thresholds at the same viewport **Breakpoint**.
+A width threshold for the space available to a layout inside its container. Two **Grids** on the same page can cross different thresholds at the same viewport **Breakpoint**.
 _Avoid_: Screen size, viewport breakpoint
 
 **Frame Rail**:
-A decorative line along a side of a **Container**. It can continue across adjacent sections whose outer edges align, even when their content widths and columns differ.
+A decorative line along a side of a **Container**. It can continue across adjacent **Sections** whose outer edges align, even when their content widths and columns differ.
 _Avoid_: Navigation rail, column divider
 
 **Grid Frame**:
-The outline of a single **Grid**. Its edges can coincide with **Frame Rails** or section rules, or sit inside them when the grid is inset.
+The outline of a single **Grid**. Its edges can coincide with **Frame Rails** or **Section** rules, or sit inside them when the **Grid** is inset.
 _Avoid_: Frame rail, cell border
 
 **Grid Guide**:
@@ -93,7 +93,7 @@ The distance left clear at each end of an interior **Grid Guide** or each of its
 _Avoid_: Cell padding, grid gap, guide clipping
 
 **Grid Cell**:
-A region of a layout grid that holds content and can cover one or more rows and columns. A single cell can span a visible **Grid Guide**.
+A region of a **Grid** that holds content and can cover one or more rows and columns. A single cell can span a visible **Grid Guide**.
 _Avoid_: Time slot, table cell
 
 **Guide Clipping**:
@@ -109,7 +109,7 @@ The order in which an author places children directly inside a **Grid**, includi
 _Avoid_: Visual order, row order
 
 **Automatic Intersection Detection**:
-The optional identification of crossings, T-junctions and corners formed by a grid's **Grid Guides** and the visible edges of its **Grid Frame**. A **Grid Mark** placed by the author takes precedence over an automatic mark at the same point.
+The optional identification of crossings, T-junctions and corners formed by a **Grid**'s **Grid Guides** and the visible edges of its **Grid Frame**. A **Grid Mark** placed by the author takes precedence over an automatic mark at the same point.
 _Avoid_: Automatic cell placement, guide clipping
 
 **Selection Commit**:
@@ -125,11 +125,11 @@ A transient working copy of a value or selection buffered while an overlay is op
 _Avoid_: Pending value, local buffer, temp selection
 
 **Clear**:
-The action that empties a picker's or filter's current selection without closing its overlay, available only when an empty selection is permitted and differs from the current selection.
+The action that empties a picker's or filter's current selection or **Partial Selection** without closing its overlay, available whenever an empty selection is permitted and the current value is non-empty or incomplete.
 _Avoid_: Reset (when emptying rather than restoring a default baseline), discard
 
 **Reset**:
-The action that restores a picker's or filter's current selection to its configured default baseline—falling back to empty when no default is configured—without closing its overlay, available in both immediate and staged **Selection Commit** modes whenever the baseline is valid and differs from the current selection.
+The action that restores a picker's or filter's current selection to its configured default baseline—falling back to empty when no default is configured—without closing its overlay, available in both immediate and staged **Selection Commit** modes whenever the baseline is valid and differs from the current selection or an incomplete **Partial Selection** is present.
 _Avoid_: Clear (when a default baseline is configured), cancel, revert draft
 
 **Drilldown**:
@@ -165,7 +165,7 @@ The lifecycle and scroll-tracking policy of a navigation bar along its **Edge Di
 _Avoid_: Scroll mode, header mode, bar mode, auto-hide mode
 
 **Bar Flow**:
-The layout relationship between a navigation bar and the document content beside or beneath it—either occupying layout space in normal flow on top, left, or right edges, or overlaying content without reserving space (mandatory on the bottom edge).
+The layout relationship between a navigation bar and the document content beside or beneath it—either occupying layout space in normal flow on top, left, or right edges, or overlaying content without reserving space (mandatory on the bottom edge and for toggleable **Bar Behavior**).
 _Avoid_: Header flow, placement, position mode, hero mode
 
 **Bar Chrome**:

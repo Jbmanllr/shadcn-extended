@@ -3,9 +3,9 @@
 - **Status:** Accepted. [ADR-0019](0019-composable-adaptive-unification-and-wrapper-retirement.md) retired `HybridTooltip` and the wrapper-specific input policies.
 - **Date:** 2026-12-01
 - **Source:** [Issue #23](https://github.com/Jbmanllr/shadcn-extended/issues/23), [Issue #21](https://github.com/Jbmanllr/shadcn-extended/issues/21)
-- **Related:** [ADR-0001](0001-responsive-resolution-engine-and-api.md), [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0017](0017-modular-architecture-and-rebrand.md), [ADR-0018](0018-adaptive-three-brick-architecture-and-surface-split-foundations.md), [ADR-0019](0019-composable-adaptive-unification-and-wrapper-retirement.md)
+- **Related:** [ADR-0001](0001-responsive-resolution-engine-and-api.md), [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0017](0017-modular-architecture-and-rebrand.md), [ADR-0018](0018-adaptive-three-brick-architecture-and-surface-split-foundations.md), [ADR-0019](0019-composable-adaptive-unification-and-wrapper-retirement.md), [ADR-0020](0020-overlay-session-continuity.md), [ADR-0031](0031-shadcn-extended-ui-namespace.md)
 
-The three media query hooks and `ResponsiveProvider` override still apply. The `coarseSurface` prop belonged to the retired wrappers. Compose [`ByInput`](../components/by-input.mdx) inside `Adaptive` to choose by Breakpoint first, then by Input Capability. Both can share one overlay controller under [ADR-0020](0020-overlay-session-continuity.md).
+The three media query hooks and `ResponsiveProvider` override still apply. The `coarseSurface` prop belonged to the retired wrappers. Compose [`ByInput`](../components/by-input.mdx) inside `Adaptive` to choose by Breakpoint first, then by Input Capability. Both can share one overlay controller under [ADR-0020](0020-overlay-session-continuity.md). [ADR-0031](0031-shadcn-extended-ui-namespace.md) installs `ResponsiveProvider` and `ByInput` under `@ui/shadcn-extended/` (superseding the `@ui/*` install targets below).
 
 ## Context
 

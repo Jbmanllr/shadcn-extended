@@ -10,4 +10,4 @@ Use the [catalog installation planner](../../apps/docs/src/lib/catalog/installat
 
 The planner does not choose which surfaces to show. Studio decides when multiple tiers need the optional style. Recipes own their links and guidance. The [package manager formatter](../../apps/docs/src/shared/package-manager.ts) owns shell syntax. Recomputing dependencies from source in the browser would require shipping the build scanner and would miss style-only edges.
 
-[Recipe tests](../../apps/docs/tests/unit/app/recipes.test.ts) exercise both addressing modes, package selection, explicit and transitive styles and the time prerequisite. [Studio tests](../../apps/docs/tests/unit/adaptive-builder.test.ts) cover surface-specific requests and exported commands.
+[Recipe tests](../../apps/docs/tests/unit/app/recipes.test.ts) exercise both addressing modes, package selection, explicit and transitive styles, and confirm the retired time prerequisite is absent (per [ADR-0033](0033-adobe-date-and-time.md)). [Studio tests](../../apps/docs/tests/unit/adaptive-builder.test.ts) cover surface-specific requests and exported commands.

@@ -2,6 +2,8 @@
 
 Accepted on 2026-12-13 for the planned layout Grid.
 
+> Delivery status (2026-12-21): All six layout items (`patterns`, `corner-marks`, `section`, `container`, `grid`, `grid-intersections`) are shipped in `registry.json`, and `PE1`–`PE4`, `CM1`–`CM10`, `GR1`–`GR18`, and `GI1`–`GI19` are enforced in [the quality register](../testing.md#enforced).
+
 A grid with three columns can show the same guides before and after content arrives. When a cell spans the first two columns, the author can let the guide between them run through the cell or clip just that segment. Drawing borders on cells would lose both the empty grid and the choice to show that segment.
 
 Use the [Geist Grid comparison](../testing/grid-parity.md) in each design round. Cover all documented examples and quality guidance, identify the additional capabilities and count the work each adds. Keep the grid usable independently of any consuming site's page structure or theme.
@@ -309,7 +311,7 @@ Changing an existing width takes only an ordinary `@theme` override and a rebuil
 
 For new names, keep one editable, typed table in the installed source. Group entries by mode and map each name to complete utility classes that Tailwind can discover statically. Derive the accepted keys from that table. For example, declare `--container-card: 22rem` and `--container-wide: 40rem` in the host theme and register `card` and `wide` in the container group. The grid can then use `columns={{ base: 1, card: 2, wide: 4 }}`. V1 requires explicit registration and excludes inline widths such as `"420px"` as prop keys.
 
-Changing a threshold after compilation through JavaScript or a local `ResponsiveProvider` is a [separate suggestion for after V1](https://github.com/Jbmanllr/shadcn-extended/issues/450). A provider change alone cannot rewrite the grid's compiled queries.
+Runtime threshold overrides via JavaScript or a local `ResponsiveProvider` were explored in [#450](https://github.com/Jbmanllr/shadcn-extended/issues/450) (closed `2026-12-20` without adding a public `Grid` API): a provider change alone cannot rewrite compiled queries or shift arbitrary consumer Tailwind classes inside cells, so standard apps use `@theme` / `@theme static` while the verified `@scope` + `adoptedStyleSheets` spike remains a blueprint if an in-document layout editor is needed later.
 
 ## Guide clipping in V1
 
@@ -532,7 +534,7 @@ For whole and segmented guides, keep an automatic intersection wherever at least
 
 A manual `GridMark` stays at its assigned coordinates even when the guides no longer meet there. Retain the detected intersections underneath higher-priority marks. With unchanged grid geometry, adding, moving or removing a mark resolves [mark priority](#intersection-marks) without any geometry reads, intersection recalculations or new observers.
 
-`GridIntersections` owns measurement for all automatic marks in one grid. Share at most one live `ResizeObserver` across that grid. Coalesce invalidations into at most one calculation per animation frame. Read each affected cell at most once per update and reuse unchanged measurements. Keep the coordinates, visible arms and exposed directions together for each intersection, including points the current finish leaves blank. Skip React updates when that result is unchanged.
+`GridIntersections` owns measurement for all automatic marks in one grid. Share at most one live `ResizeObserver` across that grid. Coalesce invalidations into at most one calculation per animation frame. Perform zero per-cell geometry reads per update (GI6/GI7 = 0), deriving track geometry from the grid host without measuring individual cells. Keep the coordinates, visible arms and exposed directions together for each intersection, including points the current finish leaves blank. Skip React updates when that result is unchanged.
 
 Changing only a mark's finish, color, size, thickness, opacity, dot diameter or crop offset reuses that result. These changes trigger zero geometry reads, intersection calculations or new observers. For example, switching from `crop` to `dots` reveals the interior crossings immediately. A change to guide color alone also leaves detection idle.
 
