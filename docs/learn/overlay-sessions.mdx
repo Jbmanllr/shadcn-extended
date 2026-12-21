@@ -1,0 +1,192 @@
+---
+title: Overlay Sessions & Surface Swaps
+description: Preserve open state, focus, scroll position, and safe keyboard layout across live Drawer, Sheet, Dialog, and Popover transitions.
+---
+
+A naive conditional remount between a mobile [**Drawer**](/docs/learn/choosing-a-surface#drawer) and a desktop `Dialog` closes the overlay mid-edit whenever a tablet rotates or a browser window crosses a [**Breakpoint**](/docs/learn/resolution-cascade#breakpoint). Reopening replays enter animations, drops focus back to `<body>`, and scrolls the user back to the top.
+
+`shadcn-extended` models that entire interaction as one **Overlay Session** that transitions across **Surfaces** during a **Surface Swap**.
+
+## Overlay Session
+
+Tracking `open` state inside each responsive branch resets the overlay whenever the active branch unmounts.
+
+An **Overlay Session** is one interaction with an overlay, from an accepted opening until it actually closes. [`useAdaptiveOverlay`](/docs/reference/hooks#useadaptiveoverlay) owns the session above [`Adaptive`](/docs/components/adaptive#adaptive), returning props for the active host's root (`overlay.root`), trigger (`overlay.trigger`), and content (`overlay.content`), plus merged prop getters (`overlay.getRootProps`, `overlay.getTriggerProps`, `overlay.getContentProps`).
+
+## Surface Swap
+
+Changing an open overlay from a **Drawer** to a `Dialog` mid-edit drops focus, loses scroll position, and replays enter animations unless the outgoing and incoming hosts coordinate.
+
+A **Surface Swap** is a live transition from one [**Surface**](/docs/learn/choosing-a-surface#surface) to another during the same **Overlay Session**, triggered by a [**Breakpoint**](/docs/learn/resolution-cascade#breakpoint) or [**Input Capability**](/docs/learn/resolution-cascade#input-capability) change. Changing only the [**Edge Direction**](/docs/learn/resolution-cascade#edge-direction) of the same **Surface** is an in-place adjustment rather than a **Surface Swap**.
+
+When you pass `overlay` to [`Adaptive`](/docs/components/adaptive#adaptive) and spread its props onto unmodified host `shadcn/ui` overlays, the overlay runtime:
+
+1. Keeps controlled state above the branches and mounts only the active host.
+2. Marks the incoming popup with `data-adaptive-swapped` so [`adaptive-overlay-css`](/docs/reference/styles#adaptive-overlay-css) suppresses duplicate enter animations.
+3. Restores focus to the matching control (using `data-adaptive-focus`, `name`, or `id`) and restores scroll offset on matching `data-adaptive-scroll` regions.
+4. Returns focus to the trigger when the **Overlay Session** closes.
+
+```tsx
+// #fold Show imports
+import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
+import {
+  Drawer,
+  DrawerContent,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
+import {
+  Sheet,
+  SheetContent,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet"
+import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
+import {
+  edgeToDrawerSwipeDirection,
+  useAdaptiveOverlay,
+} from "@/hooks/use-adaptive-overlay"
+// #endfold
+
+export function InspectorOverlay() {
+  const overlay = useAdaptiveOverlay({
+    nativeSurface: "dialog",
+    responsive: { base: "drawer-bottom", sm: "sheet-right", lg: "dialog" },
+  })
+
+  return (
+    <Adaptive
+      overlay={overlay}
+      base={
+        <Drawer
+          {...overlay.root}
+          swipeDirection={edgeToDrawerSwipeDirection(overlay.edge)}
+        >
+          <DrawerTrigger
+            {...overlay.trigger}
+            render={<Button variant="outline" />}
+          >
+            Inspect
+          </DrawerTrigger>
+          <DrawerContent {...overlay.content}>
+            <DrawerTitle>Inspector</DrawerTitle>
+          </DrawerContent>
+        </Drawer>
+      }
+      sm={
+        <Sheet {...overlay.root}>
+          <SheetTrigger
+            {...overlay.trigger}
+            render={<Button variant="outline" />}
+          >
+            Inspect
+          </SheetTrigger>
+          <SheetContent {...overlay.content} side={overlay.edge ?? "right"}>
+            <SheetTitle>Inspector</SheetTitle>
+          </SheetContent>
+        </Sheet>
+      }
+      lg={
+        <Dialog {...overlay.root}>
+          <DialogTrigger
+            {...overlay.trigger}
+            render={<Button variant="outline" />}
+          >
+            Inspect
+          </DialogTrigger>
+          <DialogContent {...overlay.content}>
+            <DialogTitle>Inspector</DialogTitle>
+          </DialogContent>
+        </Dialog>
+      }
+    />
+  )
+}
+```
+
+## Detached Session Handles
+
+When the trigger that opens an overlay lives outside the overlay tree—such as a toolbar button, a table row action, or a keyboard shortcut—prop drilling `open` state couples unrelated subtrees. Create a detached handle with [`createAdaptiveOverlayHandle`](/docs/reference/hooks#createadaptiveoverlayhandle) and pass it to [`useAdaptiveOverlay`](/docs/reference/hooks#useadaptiveoverlay) so triggers can open the session with typed payloads (`handle.openWithPayload(payload)`) and close it imperatively (`handle.close()`) without prop drilling.
+
+```tsx
+// #fold Show imports
+import { useState } from "react"
+
+import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
+import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer"
+import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+import { createAdaptiveOverlayHandle } from "@/lib/adaptive-handle"
+// #endfold
+
+export function DetachedOverlayExample() {
+  const [handle] = useState(() => createAdaptiveOverlayHandle<{ id: string }>())
+  const overlay = useAdaptiveOverlay({
+    handle,
+    nativeSurface: "dialog",
+    responsive: { base: "drawer-bottom", md: "dialog" },
+  })
+
+  return (
+    <>
+      <Button
+        variant="outline"
+        onClick={() => handle.openWithPayload({ id: "order-42" })}
+      >
+        Open order-42
+      </Button>
+      <Adaptive
+        overlay={overlay}
+        base={
+          <Drawer {...overlay.root} swipeDirection="down">
+            <DrawerContent {...overlay.content}>
+              <DrawerTitle>Order {overlay.payload?.id}</DrawerTitle>
+            </DrawerContent>
+          </Drawer>
+        }
+        md={
+          <Dialog {...overlay.root}>
+            <DialogContent {...overlay.content}>
+              <DialogTitle>Order {overlay.payload?.id}</DialogTitle>
+            </DialogContent>
+          </Dialog>
+        }
+      />
+    </>
+  )
+}
+```
+
+## Drag-to-dismiss, detents, and confirmations
+
+Compact overlays have two opposing dismissal needs: exploratory drawers should dismiss on a thumb swipe, while destructive confirmations must block accidental backdrop or swipe dismissal.
+
+Stock Base UI `Drawer` supports directional swipe gestures along its [**Edge Direction**](/docs/learn/resolution-cascade#edge-direction) (mapped via [`edgeToDrawerSwipeDirection`](/docs/reference/hooks#edgetodrawerswipedirection)) and multi-stop detents (`snapPoints`). Pair stock `AlertDialog` on wider tiers with [`AlertDrawer`](/docs/components/alert-drawer#alertdrawer) on compact tiers so `role="alertdialog"`, Cancel-first focus, and non-dismissible backdrop rules hold on both **Surfaces**.
+
+## Safe area and virtual keyboard
+
+On mobile browsers, a bottom [**Drawer**](/docs/learn/choosing-a-surface#drawer) with text inputs sits directly behind the home indicator or software keyboard unless its scroll region and bottom inset adapt to the live visual viewport.
+
+- Wrap mobile form drawers in [`DrawerKeyboardShell`](/docs/components/drawer-keyboard-shell#drawerkeyboardshell) and place scrollable fields inside [`DrawerKeyboardShellBody`](/docs/components/drawer-keyboard-shell#drawerkeyboardshellbody). It pairs safe-area insets (enabled via [viewport prerequisites](/docs/quick-start/vite#prerequisites)) with [`useVirtualKeyboard`](/docs/reference/hooks#usevirtualkeyboard) so submit actions stay reachable above the keyboard.
+- Use [`useVirtualKeyboard`](/docs/reference/hooks#usevirtualkeyboard) directly when building custom bottom-anchored shells that need live keyboard height (`keyboardHeight`) or open state.
+
+## Outside dismissal
+
+A non-modal stock `Dialog` or **Sheet** (`modal={false}`) leaves its dimmed backdrop visible by default and can dismiss accidentally during a touch scroll. Install [`adaptive-overlay-css`](/docs/reference/styles#adaptive-overlay-css) to hide non-modal backdrops via `[data-non-modal]`, and pair non-modal overlays with [`useOverlayOutsideDismiss`](/docs/reference/hooks#useoverlayoutsidedismiss) so mouse clicks dismiss on `pointerdown` while touch taps dismiss on `pointerup` within a `10px` slop without swallowing scroll gestures.
+
+<Aside title="Swap deferral, IME composition, and experimental Session Portal">
+While a visitor is composing text in an IME, dragging a gesture, or interacting with a nested popup, the overlay runtime defers a live **Surface Swap** until that interaction settles so input is never lost. Mark sensitive embeds (such as an active `<input type="file">` or video player) with `data-adaptive-defer` to hold the current **Surface** until the session closes; [`adaptive-overlay-css`](/docs/reference/styles#adaptive-overlay-css) bounds waiting `[data-adaptive-deferred]` panels to the viewport. For uncontrolled forms that must preserve one DOM subtree across compatible **Surfaces**, see the [experimental Session Portal guide](/docs/guides/experimental-session-portal).
+</Aside>
+
+Next, learn how edits inside an **Overlay Session** commit, stage, clear, or reconcile across controls in [Selection Commit, Staged Drafts & Reconciliation](/docs/learn/selection-commit).
+
+<RelatedComponents
+  names={["adaptive", "drawer-keyboard-shell", "alert-drawer"]}
+/>

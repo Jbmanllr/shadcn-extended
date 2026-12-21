@@ -1,0 +1,122 @@
+---
+title: Configuration
+description: Reference for components.json namespaces, UI import paths, Tailwind v4 @theme static breakpoints, ResponsiveProvider keys, and shadcn mcp.
+---
+
+Complete reference for configuring `shadcn-extended` in your project. For the conceptual model behind viewport scales and [**Resolution Cascade**](/docs/learn/resolution-cascade#resolution-cascade), see [Resolution Cascade & Input Capability](/docs/learn/resolution-cascade).
+
+## `components.json` and CLI addressing
+
+`shadcn-extended` requires a `shadcn/ui` project configured with a Base UI preset (`base-*`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`. Every registry item is published as CORS-enabled static JSON at `/r/<name>.json`.
+
+| Mode                             | Command Format                                              | When to Use                                                                                                                             |
+| -------------------------------- | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| **Hosted URL (Default)**         | `pnpm dlx shadcn@latest add https://<origin>/r/<item>.json` | Direct URL installs without editing `components.json`                                                                                   |
+| **`@shadcn-extended` Namespace** | `pnpm dlx shadcn@latest add @shadcn-extended/<item>`        | Projects with `"@shadcn-extended"` registered in `components.json`                                                                      |
+| **GitHub Fallback**              | `pnpm dlx shadcn@latest add <owner>/<repo>/<item>`          | Direct [GitHub repository](https://github.com/Jbmanllr/shadcn-extended/blob/main/registry.json) manifest installs without a hosted site |
+
+To enable the `@shadcn-extended` namespace, add `registries` to `components.json`:
+
+```json
+{
+  "$schema": "https://ui.shadcn.com/schema.json",
+  "registries": {
+    "@shadcn-extended": "https://shadcn-extended.dev/r/{name}.json"
+  }
+}
+```
+
+## UI import paths
+
+`shadcn-extended` installs UI components, providers, and internal UI foundations inside the `shadcn-extended/` subdirectory of your configured `aliases.ui` directory. Unmodified stock `shadcn/ui` primitives stay in the parent directory.
+
+```tsx
+import { Checkbox as StockCheckbox } from "@/components/ui/checkbox"
+import { Checkbox } from "@/components/ui/shadcn-extended/checkbox"
+
+export const checkboxPair = [StockCheckbox, Checkbox]
+```
+
+Hooks install under `aliases.hooks` (`@/hooks/*`) and libraries install under `aliases.lib` (`@/lib/*`).
+
+## Tailwind v4 breakpoints (`@theme static`)
+
+When overriding Tailwind CSS v4 viewport [**Breakpoints**](/docs/learn/resolution-cascade#breakpoint) (`--breakpoint-*`), declare overrides inside `@theme static` in your global stylesheet so Tailwind emits them to `:root` instead of tree-shaking unused custom properties:
+
+```css
+@theme static {
+  --breakpoint-sm: 40rem;
+  --breakpoint-md: 51rem;
+  --breakpoint-lg: 64rem;
+  --breakpoint-xl: 80rem;
+  --breakpoint-2xl: 96rem;
+}
+```
+
+Follow the [Tailwind v4 custom breakpoints guide](/docs/guides/tailwind-v4-breakpoints) for a step-by-step setup, or see [Synchronizing Tailwind v4 Breakpoints (`@theme static`)](/docs/learn/resolution-cascade#synchronizing-tailwind-v4-breakpoints-theme-static) for runtime hook precedence against [`ResponsiveProvider`](/docs/reference/hooks#responsiveprovider).
+
+## Responsive configuration keys
+
+Installing [`Adaptive`](/docs/components/adaptive) or [`useResponsiveSurface`](/docs/reference/hooks#use-responsive-surface) creates the editable, RSC-safe `@/lib/responsive-config.ts` module exporting [`responsiveBreakpoints`](/docs/reference/hooks#responsivebreakpoints) and [`responsiveConfig`](/docs/reference/hooks#responsiveconfig).
+
+| Key                                           | Default                                                                  | Description                                                                                                                                                                          |
+| --------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `breakpoints` (`responsiveBreakpoints`)       | `{ sm: "40rem", md: "48rem", lg: "64rem", xl: "80rem", "2xl": "96rem" }` | Strictly ascending named viewport [**Breakpoint**](/docs/learn/resolution-cascade#breakpoint) thresholds. Adding keys widens the `Breakpoint` TypeScript union automatically.        |
+| `defaultResponsive`                           | `"md"`                                                                   | Default [**Breakpoint**](/docs/learn/resolution-cascade#breakpoint) shorthand or sparse [**Surface**](/docs/learn/choosing-a-surface#surface) map used when `responsive` is omitted. |
+| `defaultEdge`                                 | `{ drawer: "bottom", sheet: "right" }`                                   | Default [**Edge Direction**](/docs/learn/resolution-cascade#edge-direction) for bare `"drawer"` and `"sheet"` literals.                                                              |
+| `ssrBreakpoint`                               | `"md"`                                                                   | Deterministic server and initial hydration [**Breakpoint**](/docs/learn/resolution-cascade#breakpoint) snapshot.                                                                     |
+| `ssrInputCapability`                          | `"fine"`                                                                 | Deterministic server and initial hydration [**Input Capability**](/docs/learn/resolution-cascade#input-capability) snapshot (`"fine" \| "coarse"`).                                  |
+| `inputCapability` (`ResponsiveProvider` only) | `undefined`                                                              | Optional subtree override pinning [**Input Capability**](/docs/learn/resolution-cascade#input-capability) for testing or playgrounds.                                                |
+
+Override any key for a subtree with [`<ResponsiveProvider>`](/docs/reference/hooks#responsiveprovider). Per-key breakpoint width precedence is:
+
+1. Inner [`ResponsiveProvider`](/docs/reference/hooks#responsiveprovider) explicit override
+2. Outer [`ResponsiveProvider`](/docs/reference/hooks#responsiveprovider) explicit override
+3. `:root --breakpoint-*` published by `@theme static`
+4. Static [`responsiveConfig`](/docs/reference/hooks#responsiveconfig) defaults in `@/lib/responsive-config.ts`
+
+## `shadcn mcp` and agent endpoints
+
+Configure the official `shadcn` MCP server in your MCP client config file (`.mcp.json` or `.cursor/mcp.json`) rather than inside `components.json` (`rawConfigSchema` rejects `mcpServers` inside `components.json`):
+
+```json
+{
+  "mcpServers": {
+    "shadcn": {
+      "command": "npx",
+      "args": ["shadcn@latest", "mcp"]
+    }
+  }
+}
+```
+
+| Static Endpoint                       | Media Type         | Purpose                                                     |
+| ------------------------------------- | ------------------ | ----------------------------------------------------------- |
+| `/llms.txt`                           | `text/plain`       | Docs, recipes, and 89-item registry index                   |
+| `/llms-full.txt`                      | `text/plain`       | Complete expanded Markdown for all docs and recipes         |
+| `/docs/**/<slug>.md`                  | `text/markdown`    | Canonical Markdown for a single docs page                   |
+| `/recipes.md` & `/recipes/<slug>.md`  | `text/markdown`    | Recipe index and per-recipe source and install instructions |
+| `/r/registry.json` & `/r/<item>.json` | `application/json` | CORS-enabled `shadcn` registry index and item payloads      |
+
+See [Coding Agents & MCP Quick Start](/docs/quick-start/agents-mcp) for setup steps.
+
+## Viewport and root isolation CSS
+
+Add `viewport-fit=cover` to the document viewport meta tag and isolate your app container so Base UI portals layer above page stacking contexts and edge-anchored bars respect device safe areas:
+
+```html
+<meta
+  name="viewport"
+  content="width=device-width, initial-scale=1, viewport-fit=cover"
+/>
+```
+
+```css
+body {
+  position: relative;
+}
+
+.root {
+  isolation: isolate;
+}
+```

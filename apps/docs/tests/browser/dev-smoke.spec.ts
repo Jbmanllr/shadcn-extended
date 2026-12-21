@@ -344,7 +344,7 @@ describe("Live react-router dev regression suite", () => {
     }
   })
 
-  it("serves /, /components, /docs, /docs/guides/getting-started, /docs/components/menu-list, and /playgrounds with HTTP 200, zero console/React errors, and valid desktop/mobile geometry", async () => {
+  it("serves /, /components, /docs, /docs/quick-start/vite, /docs/components/menu-list, and /playgrounds with HTTP 200, zero console/React errors, and valid desktop/mobile geometry", async () => {
     const session = await createMonitoredPage(browser, {
       viewport: { width: 1280, height: 900 },
     })
@@ -355,7 +355,7 @@ describe("Live react-router dev regression suite", () => {
         "/",
         "/components",
         "/docs",
-        "/docs/guides/getting-started",
+        "/docs/quick-start/vite",
         "/docs/components/menu-list",
         "/playgrounds",
         "/playgrounds/faceted-filter",
@@ -499,15 +499,18 @@ describe("Live react-router dev regression suite", () => {
           0,
         )
         expect(
-          await nav.getByRole("link", { name: "Recipes" }).getAttribute("href"),
-        ).toBe("/recipes")
-        for (const name of ["Guides", "Components"]) {
+          await nav.getByRole("link", { name: "Guides" }).getAttribute("href"),
+        ).toBe("/docs/guides")
+        for (const name of ["Quick Starts", "Learn", "Reference"]) {
           expect(
             await nav
               .getByRole("button", { name, exact: true })
               .getAttribute("aria-expanded"),
           ).toBe("false")
         }
+        await nav
+          .getByRole("button", { name: "Reference", exact: true })
+          .click()
         await nav
           .getByRole("button", { name: "Components", exact: true })
           .click()
@@ -523,7 +526,7 @@ describe("Live react-router dev regression suite", () => {
             ),
         ).toBeGreaterThanOrEqual(12)
         await nav
-          .getByRole("button", { name: "Components", exact: true })
+          .getByRole("button", { name: "Reference", exact: true })
           .click()
         await adaptive.click()
         await page.waitForURL("**/playgrounds/adaptive", { timeout: 5000 })

@@ -1,33 +1,17 @@
 import { RelatedRecipes } from "../components/related-recipes"
 import type { TOCItemType } from "fumadocs-core/toc"
 import { useFumadocsLoader } from "fumadocs-core/source/client"
-import { DocsLayout } from "fumadocs-ui/layouts/docs"
 import {
   DocsBody,
   DocsDescription,
   DocsPage,
   DocsTitle,
-  EditOnGitHub,
 } from "fumadocs-ui/layouts/docs/page"
-import { SidebarTrigger } from "fumadocs-ui/layouts/docs/slots/sidebar"
-import {
-  ExternalLinkIcon,
-  FileTextIcon,
-  FlaskConicalIcon,
-  PanelLeftIcon,
-} from "lucide-react"
-import { type CSSProperties, Fragment, useMemo } from "react"
+import { FlaskConicalIcon } from "lucide-react"
+import { useMemo } from "react"
 import { data, Link } from "react-router"
 
 import { Badge } from "@/components/ui/badge"
-import {
-  Breadcrumb,
-  BreadcrumbItem as UiBreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-} from "@/components/ui/breadcrumb"
 
 import type { Route } from "./+types/docs"
 import {
@@ -37,12 +21,15 @@ import {
 } from "../.generated/catalog"
 import { AIHandoffMenu } from "../components/ai-handoff-menu"
 import {
+  DocsBreadcrumbBar,
+  DocsShellLayout,
+  DocsTocFooter,
+} from "../components/docs-chrome"
+import {
   extractPlainText,
   getMdxComponents,
   MdxPageContext,
 } from "../components/mdx-components"
-import { SiteHeader } from "../components/showcase-shell"
-import { SiteSearchTrigger } from "../components/site-search"
 import { ADAPTATION_LABELS, CATEGORY_LABELS } from "../shared/catalog"
 import { getGitHubDocEditUrl } from "../lib/ai-handoff"
 import {
@@ -122,9 +109,26 @@ function buildSectionBreadcrumbs(
   const section = slugs[0]
   let articleSection = "Documentation"
 
-  if (section === "guides") {
+  if (section === "quick-start") {
+    articleSection = "Quick Starts"
+    if (slugs.length > 1) {
+      breadcrumbs.push({ name: "Quick Starts", pathname: "/docs" })
+    }
+  } else if (section === "learn") {
+    articleSection = "Learn"
+    if (slugs.length > 1) {
+      breadcrumbs.push({ name: "Learn", pathname: "/docs" })
+    }
+  } else if (section === "guides") {
     articleSection = "Guides"
-    breadcrumbs.push({ name: "Guides", pathname: "/docs" })
+    if (slugs.length > 1) {
+      breadcrumbs.push({ name: "Guides", pathname: "/docs/guides" })
+    }
+  } else if (section === "reference") {
+    articleSection = "Reference"
+    if (slugs.length > 1) {
+      breadcrumbs.push({ name: "Reference", pathname: "/docs" })
+    }
   } else if (section === "components") {
     articleSection = catalogEntry
       ? CATEGORY_LABELS[catalogEntry.primaryCategory]
@@ -231,59 +235,6 @@ export function meta({ loaderData }: Route.MetaArgs) {
   })
 }
 
-function DocsTopBar() {
-  return (
-    <SiteHeader
-      activeNav="docs"
-      navigationTrigger={
-        <SidebarTrigger
-          aria-label="Toggle documentation navigation"
-          className="inline-flex size-8 items-center justify-center rounded-lg border border-border bg-background text-foreground transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none md:hidden"
-        >
-          <PanelLeftIcon aria-hidden="true" className="size-4" />
-        </SidebarTrigger>
-      }
-    />
-  )
-}
-
-function DocsBreadcrumbBar({
-  breadcrumbs,
-}: {
-  readonly breadcrumbs: readonly BreadcrumbItem[]
-}) {
-  const segments = breadcrumbs.filter((entry) => entry.pathname !== "/")
-
-  if (segments.length === 0) {
-    return null
-  }
-
-  return (
-    <Breadcrumb>
-      <BreadcrumbList>
-        {segments.map((entry, idx) => {
-          const isLast = idx === segments.length - 1
-          const key = `${entry.pathname}:${entry.name}`
-          return (
-            <Fragment key={key}>
-              {idx > 0 && <BreadcrumbSeparator />}
-              <UiBreadcrumbItem>
-                {isLast ? (
-                  <BreadcrumbPage>{entry.name}</BreadcrumbPage>
-                ) : (
-                  <BreadcrumbLink render={<Link to={entry.pathname} />}>
-                    {entry.name}
-                  </BreadcrumbLink>
-                )}
-              </UiBreadcrumbItem>
-            </Fragment>
-          )
-        })}
-      </BreadcrumbList>
-    </Breadcrumb>
-  )
-}
-
 function ComponentMetadataBadges({
   entry,
   status,
@@ -332,21 +283,9 @@ function ComponentMetadataBadges({
   )
 }
 
-const DOCS_LAYOUT_GRID_STYLE: CSSProperties & Record<`--${string}`, string> = {
-  gridTemplate: `"header header header header header"
-"sidebar sidebar toc-popover toc toc"
-"sidebar sidebar tabs toc toc"
-"sidebar sidebar main toc toc" 1fr / minmax(0, 1fr) var(--fd-sidebar-col) minmax(0, calc(var(--fd-layout-width,97rem) - var(--fd-sidebar-width) - var(--fd-toc-width))) var(--fd-toc-width) minmax(0, 1fr)`,
-  "--fd-banner-height": "56px",
-}
-
 export default function DocsRoute({ loaderData }: Route.ComponentProps) {
   const { tree } = useFumadocsLoader({ tree: loaderData.tree })
   const mdxComponents = useMemo(() => getMdxComponents(), [])
-  const containerProps = {
-    className: "[--fd-header-height:0px] xl:layout:[--fd-toc-width:224px]",
-    style: DOCS_LAYOUT_GRID_STYLE,
-  }
 
   const catalogEntry = loaderData.componentSlug
     ? CATALOG_COMPONENTS_BY_NAME[loaderData.componentSlug]
@@ -360,43 +299,14 @@ export default function DocsRoute({ loaderData }: Route.ComponentProps) {
     : REPOSITORY_URL
 
   const tocFooter = (
-    <div className="mt-4 flex flex-col gap-2 border-t border-border pt-3 text-xs">
-      <a
-        href={markdownPath}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="inline-flex items-center gap-1.5 text-muted-foreground transition-colors hover:text-foreground"
-      >
-        <FileTextIcon aria-hidden="true" className="size-3.5" />
-        <span>View as Markdown</span>
-        <ExternalLinkIcon aria-hidden="true" className="ms-auto size-3" />
-      </a>
-      <EditOnGitHub href={editOnGitHubUrl} className="w-full justify-start" />
-    </div>
+    <DocsTocFooter
+      markdownPath={markdownPath}
+      editOnGitHubUrl={editOnGitHubUrl}
+    />
   )
 
   return (
-    <DocsLayout
-      tree={tree}
-      nav={{
-        enabled: true,
-        title: "Documentation",
-        url: "/docs",
-      }}
-      searchToggle={{
-        enabled: true,
-        components: {
-          lg: <SiteSearchTrigger className="w-full" />,
-          sm: <SiteSearchTrigger compact />,
-        },
-      }}
-      themeSwitch={{ enabled: false }}
-      sidebar={{ defaultOpenLevel: 0 }}
-      slots={{
-        header: DocsTopBar,
-      }}
-      containerProps={containerProps}
-    >
+    <DocsShellLayout tree={tree} activeNav="docs">
       <DocsPage
         toc={[...loaderData.toc] as TOCItemType[]}
         breadcrumb={{
@@ -450,6 +360,6 @@ export default function DocsRoute({ loaderData }: Route.ComponentProps) {
           ) : null}
         </DocsBody>
       </DocsPage>
-    </DocsLayout>
+    </DocsShellLayout>
   )
 }

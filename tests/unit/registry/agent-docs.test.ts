@@ -385,7 +385,10 @@ function getPublicMdxDocFiles(): string[] {
   return [
     path.join(REPO_ROOT, "docs", "index.mdx"),
     ...walkMdxFiles(path.join(REPO_ROOT, "docs", "components")),
+    ...walkMdxFiles(path.join(REPO_ROOT, "docs", "quick-start")),
+    ...walkMdxFiles(path.join(REPO_ROOT, "docs", "learn")),
     ...walkMdxFiles(path.join(REPO_ROOT, "docs", "guides")),
+    ...walkMdxFiles(path.join(REPO_ROOT, "docs", "reference")),
   ]
 }
 

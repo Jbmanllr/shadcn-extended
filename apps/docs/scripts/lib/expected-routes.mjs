@@ -39,7 +39,13 @@ export function deriveExpectedPublicRoutes(rootDir) {
   ])
 
   const docsContentDir = path.join(rootDir, "docs")
-  for (const section of ["guides", "components"]) {
+  for (const section of [
+    "quick-start",
+    "learn",
+    "guides",
+    "reference",
+    "components",
+  ]) {
     const sectionDir = path.join(docsContentDir, section)
     for (const relPath of mdxRelativePaths(sectionDir)) {
       expectedRoutes.add(mdxRelPathToDocRoute(`${section}/${relPath}`))

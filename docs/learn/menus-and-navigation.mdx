@@ -1,0 +1,224 @@
+---
+title: Menus, Navigation & Overflow
+description: Polymorphic Menu List, Nav List, Drilldown stacks, width-measured Navigation and Breadcrumb Overflow, Breadcrumb Collapse, and Action Bar.
+---
+
+Command menus and site navigation break on narrow screens for different reasons. Cascading desktop submenus clip off the edge of a phone screen. Horizontal navigation bars and breadcrumb trails collide with search inputs or sidebars even at the same viewport [**Breakpoint**](/docs/learn/resolution-cascade#breakpoint). Bulk selection actions need a floating toolbar without turning the whole page modal.
+
+`shadcn-extended` splits these jobs into focused polymorphic primitives so you declare your commands or links once and adapt their presentation without duplicating trees.
+
+## Drilldown
+
+Nested desktop submenus hover out to the side, which has no horizontal room inside a mobile [**Drawer**](/docs/learn/choosing-a-surface#drawer) or narrow panel.
+
+A **Drilldown** is an overlay-agnostic multi-level view stack that pushes and pops nested screens forward and backward inside any overlay or inline container while preserving navigation history and return focus.
+
+Use [`Drilldown`](/docs/components/drilldown#drilldown) with [`useDrilldown`](/docs/reference/hooks#usedrilldown) and wrap your overlay root props with `drilldown.bindOverlay(overlay.root)` so `Escape` pops one level at `depth > 0`, live [**Surface Swaps**](/docs/learn/overlay-sessions#surface-swap) keep the active stack depth, and closing resets to the root view after exit animations settle.
+
+```tsx
+// #fold Show imports
+import {
+  Drilldown,
+  DrilldownTrigger,
+  DrilldownView,
+} from "@/components/ui/shadcn-extended/drilldown"
+import { useDrilldown } from "@/hooks/use-drilldown"
+// #endfold
+
+export function SettingsDrilldown() {
+  const drilldown = useDrilldown<"root" | "alerts">({ defaultView: "root" })
+
+  return (
+    <Drilldown controller={drilldown}>
+      <DrilldownView id="root">
+        <DrilldownTrigger to="alerts">Notifications</DrilldownTrigger>
+      </DrilldownView>
+      <DrilldownView id="alerts" title="Notifications" backLabel="Settings">
+        <p className="px-3 text-sm text-muted-foreground">
+          Choose which workspace alerts send a push notification.
+        </p>
+      </DrilldownView>
+    </Drilldown>
+  )
+}
+```
+
+## Menu List
+
+Action menus often duplicate their items twice: once inside `DropdownMenu` or `ContextMenu` on desktop, and again as hand-built buttons inside a mobile **Drawer**.
+
+A **Menu List** is a polymorphic menu presentation of items, toggles, groups, and nested submenus. It renders natively inside desktop menus (`DropdownMenu`, `ContextMenu`, `Menubar`), or as touch-friendly full-width rows with **Drilldown** (`subMode="drilldown"`) or nested **Drawer** (`subMode="nested-drawer"`) submenus inside adapted overlays.
+
+Reserve [`MenuList`](/docs/components/menu-list#menulist) for commands and actions—not site links. Pair [`MenuList`](/docs/components/menu-list#menulist) with [`useMenuListSession`](/docs/components/menu-list#usemenulistsession) when the menu must keep its open submenu path across a live [**Surface Swap**](/docs/learn/overlay-sessions#surface-swap).
+
+```tsx
+// #fold Show imports
+import { Button } from "@/components/ui/button"
+import {
+  Drawer,
+  DrawerContent,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
+import {
+  MenuItem,
+  MenuList,
+  MenuSub,
+  MenuSubContent,
+  MenuSubTrigger,
+  useMenuListSession,
+} from "@/components/ui/shadcn-extended/menu-list"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+// #endfold
+
+export function DocumentMenu({
+  onMove,
+}: {
+  readonly onMove: (folder: string) => void
+}) {
+  const overlay = useAdaptiveOverlay({
+    nativeSurface: "dropdown",
+    responsive: { base: "drawer-bottom", md: "dropdown" },
+  })
+  const items = (
+    <MenuSub id="move">
+      <MenuSubTrigger>Move to</MenuSubTrigger>
+      <MenuSubContent>
+        <MenuItem
+          data-adaptive-focus="move-archive"
+          onClick={() => onMove("archive")}
+        >
+          Archive
+        </MenuItem>
+        <MenuItem
+          data-adaptive-focus="move-shared"
+          onClick={() => onMove("shared")}
+        >
+          Shared
+        </MenuItem>
+      </MenuSubContent>
+    </MenuSub>
+  )
+  const menu = useMenuListSession(overlay, items, "drilldown")
+
+  return (
+    <Adaptive
+      overlay={overlay}
+      base={
+        <Drawer {...menu.root} swipeDirection="down">
+          <DrawerTrigger
+            {...overlay.trigger}
+            render={<Button variant="outline" />}
+          >
+            Actions
+          </DrawerTrigger>
+          <DrawerContent {...menu.content}>
+            <DrawerHeader>
+              <DrawerTitle>Document actions</DrawerTitle>
+            </DrawerHeader>
+            <MenuList {...menu.list} />
+          </DrawerContent>
+        </Drawer>
+      }
+      md={
+        <DropdownMenu {...overlay.root} modal={overlay.modal === true}>
+          <DropdownMenuTrigger
+            {...overlay.trigger}
+            render={<Button variant="outline" />}
+          >
+            Actions
+          </DropdownMenuTrigger>
+          <DropdownMenuContent {...menu.nativeContent}>
+            {menu.nativeItems}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      }
+    />
+  )
+}
+```
+
+## Nav List
+
+Reusing a command menu for site navigation drops native `<a href>` semantics, middle-click behavior, and `aria-current="page"`. Site navigation carries anchor destinations and nested sections rather than command callbacks.
+
+A **Nav List** is a polymorphic navigation structure of sections and links—authored with [`NavLink`](/docs/components/nav-entries#navlink) and [`NavSection`](/docs/components/nav-entries#navsection) from [Nav Entries](/docs/components/nav-entries)—that renders natively inside desktop `NavigationMenu` or as stacked accordion, **Drilldown**, or nested [**Drawer**](/docs/learn/choosing-a-surface#drawer) layouts inside overlays and sidebars.
+
+Connect [`NavList`](/docs/components/nav-list#navlist) and stock `NavigationMenu` with [`useNavListSession`](/docs/components/nav-list#usenavlistsession) so the expanded section path and focused link survive a [**Surface Swap**](/docs/learn/overlay-sessions#surface-swap).
+
+## Navigation Overflow
+
+A header with a search input, workspace switcher, or long translated labels can run out of horizontal space even on a wide desktop screen. Hiding the whole nav at a fixed [**Breakpoint**](/docs/learn/resolution-cascade#breakpoint) leaves plenty of room unused on some screens and overflows on others.
+
+**Navigation Overflow** moves the trailing links and sections that no longer fit in a navigation bar into a single overflow trigger while preserving their original order. The available row width determines which entries move, while the [**Breakpoint**](/docs/learn/resolution-cascade#breakpoint) can still determine which [**Surface**](/docs/learn/choosing-a-surface#surface) opens.
+
+Replace `NavigationMenuList` with [`NavigationMenuOverflowList`](/docs/components/navigation-menu-overflow-list#navigationmenuoverflowlist) and pass [`NavLink`](/docs/components/nav-entries#navlink) and [`NavSection`](/docs/components/nav-entries#navsection) children. For nested sections that keep focus when resizing, add [`useNavigationMenuOverflow`](/docs/components/navigation-menu-overflow-list#usenavigationmenuoverflow).
+
+```tsx
+// #fold Show imports
+import { NavigationMenu } from "@/components/ui/navigation-menu"
+import { NavLink } from "@/components/ui/shadcn-extended/nav-entries"
+import { NavigationMenuOverflowList } from "@/components/ui/shadcn-extended/navigation-menu-overflow-list"
+// #endfold
+
+export function HeaderLinks() {
+  return (
+    <NavigationMenu
+      aria-label="Primary sections"
+      className="min-w-0 max-w-none"
+    >
+      <NavigationMenuOverflowList triggerLabel="More links">
+        <NavLink href="/">Home</NavLink>
+        <NavLink href="/docs" active>
+          Docs
+        </NavLink>
+        <NavLink href="/recipes">Recipes</NavLink>
+        <NavLink href="/playgrounds">Playgrounds</NavLink>
+      </NavigationMenuOverflowList>
+    </NavigationMenu>
+  )
+}
+```
+
+## Breadcrumb Collapse
+
+Measuring DOM widths is unnecessary when a layout only needs a fixed item cap at each [**Breakpoint**](/docs/learn/resolution-cascade#breakpoint)—such as 3 items on phones and 5 on `md`+.
+
+**Breadcrumb Collapse** is the count-based rule that folds intermediate items in a breadcrumb trail using either a fixed rule or one rule per [**Breakpoint**](/docs/learn/resolution-cascade#breakpoint). Use [`useBreadcrumbCollapse`](/docs/reference/hooks#usebreadcrumbcollapse) (along with [`sliceBreadcrumbItems`](/docs/reference/hooks#slicebreadcrumbitems) and [`compileBreadcrumbCollapseTable`](/docs/reference/hooks#compilebreadcrumbcollapsetable)) when you want full control over your own breadcrumb markup.
+
+## Breadcrumb Overflow
+
+When sibling controls or long folder names shrink a breadcrumb bar unpredictably at the same viewport width, a fixed item count still wraps or clips.
+
+**Breadcrumb Overflow** moves the intermediate ancestors that no longer fit in a breadcrumb trail into a single trigger in path order while keeping the current page visible. The available width determines which ancestors move, while the [**Breakpoint**](/docs/learn/resolution-cascade#breakpoint) can choose the overflow [**Surface**](/docs/learn/choosing-a-surface#surface). Use [`BreadcrumbOverflowList`](/docs/components/breadcrumb-overflow-list#breadcrumboverflowlist) inside stock `Breadcrumb`.
+
+## Action Bar
+
+Selecting rows in a table or cards on a canvas calls for bulk actions (`Archive`, `Delete`, `Clear`) without blocking clicks on the remaining items.
+
+An **Action Bar** is a floating contextual toolbar anchored to a viewport [**Edge Direction**](/docs/learn/resolution-cascade#edge-direction) that surfaces bulk actions for an active selection without owning an overlay or menu runtime.
+
+[`ActionBar`](/docs/components/action-bar#actionbar) wraps Base UI `Toolbar` for roving arrow-key navigation, `Escape` dismissal with focus restoration, single-source `aria-live` announcements, and virtual-keyboard clearance.
+
+<Aside title="Width-measurement cost and menu vs. nav semantics">
+Both [`NavigationMenuOverflowList`](/docs/components/navigation-menu-overflow-list#navigationmenuoverflowlist) and [`BreadcrumbOverflowList`](/docs/components/breadcrumb-overflow-list#breadcrumboverflowlist) share one `ResizeObserver` per list lifetime, perform zero geometry or computed-style reads on width-only updates, and fall back to horizontal scrolling before hydration so every link stays reachable. Keep commands in [`MenuList`](/docs/components/menu-list#menulist) (`role="menu"`) and destinations in [`NavList`](/docs/components/nav-list#navlist) (`<a href>` inside `<nav>`).
+</Aside>
+
+Next, learn how persistent top, bottom, left, and right navigation bars coordinate with page scroll in [4-Edge Navigation Bars & Scroll](/docs/learn/bars-and-scroll).
+
+<RelatedComponents
+  names={[
+    "drilldown",
+    "menu-list",
+    "nav-list",
+    "navigation-menu-overflow-list",
+    "breadcrumb-overflow-list",
+  ]}
+/>

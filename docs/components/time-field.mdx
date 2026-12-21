@@ -1,6 +1,6 @@
 ---
 title: Time Field
-description: Edit a local time with separate hour, minute and optional second segments inside a shadcn/ui input group.
+description: Edit a Wall Time with separate hour, minute and optional second segments inside a shadcn/ui input group.
 component: time-field
 playground: /playgrounds/time-pickers
 related:
@@ -10,7 +10,7 @@ related:
   - date-time-picker
 ---
 
-Use `TimeField` for direct entry of a known time. [React Aria TimeField](https://react-aria.adobe.com/TimeField) handles keyboard navigation, locale and validation inside the same shadcn/ui input group as [Date Field](/docs/components/date-field).
+Use `TimeField` for direct entry of a known **Wall Time** inside the host `InputGroup` (backed by React Aria per [Date and time](/docs/learn/date-and-time)).
 
 <ComponentPreview name="time-field-demo" />
 
@@ -18,7 +18,7 @@ Use `TimeField` for direct entry of a known time. [React Aria TimeField](https:/
 
 <InstallTabs name="time-field" />
 
-Install the runnable example with its dependencies in a shadcn/ui Base UI project.
+Requires a `shadcn/ui` Base UI project (see [prerequisites](/docs/quick-start/vite#prerequisites)). Runnable demo:
 
 <InstallTabs name="time-field-demo" />
 
@@ -59,14 +59,33 @@ Use [Time](https://react-aria.adobe.com/internationalized/date/Time) from `@inte
 
 Use `minValue`, `maxValue` and `isTimeUnavailable` for business hours. An explicit `minuteStep` validates the interval starting at the lower bound or midnight. Use `isRequired`, `isDisabled` and `isReadOnly` on this standalone field. A complete edit can reach `onChange` before it passes business-hour validation. Use the form's validity when saving.
 
-A local time has no date or time zone. `02:30` is a valid clock reading. To determine whether it exists once, twice or at all on a particular date, use [Date Time Picker](/docs/components/date-time-picker).
+A **Wall Time** has no date or time zone. `02:30` is a valid clock reading. To determine whether it exists once, twice or at all on a particular date, use [Date Time Picker](/docs/components/date-time-picker).
 
 ## API Reference
+
+### `TimeField`
+
+Segmented **Wall Time** input backed by React Aria `TimeField` (`data-slot="time-field"`) inside a host `InputGroup`, supporting overnight `minValue` / `maxValue` windows and integer `minuteStep` validation. Concept: [Wall Time](/docs/learn/date-and-time#wall-time).
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  TimeField,
+  type TimeFieldProps,
+} from "@/components/ui/shadcn-extended/time-field"
+// #endfold
+export const signature: (props: TimeFieldProps) => ReactElement = TimeField
+```
 
 <auto-type-table
   path="registry/shadcn/ui/pickers/time/time-field.tsx"
   name="TimeFieldProps"
 />
+
+- **Returns:** A `ReactElement` rendering React Aria's `TimeField<Time>` and `FieldError`, wrapped in `I18nProvider` when `locale` is set.
+- **Throws:** None.
+- **Dev warnings:** None.
 
 ## Source
 

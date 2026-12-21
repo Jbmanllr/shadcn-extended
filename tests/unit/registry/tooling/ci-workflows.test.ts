@@ -212,12 +212,22 @@ describe.concurrent("CI workflows integration", { timeout: 15_000 }, () => {
         {
           id: "site-mdx-guide-pr",
           eventName: "pull_request",
-          changedRelPaths: ["docs/guides/getting-started.mdx"],
+          changedRelPaths: ["docs/guides/index.mdx"],
         },
         {
-          id: "site-mdx-package-pr",
+          id: "site-mdx-quick-start-pr",
           eventName: "pull_request",
-          changedRelPaths: ["docs/guides/date-and-time.mdx"],
+          changedRelPaths: ["docs/quick-start/vite.mdx"],
+        },
+        {
+          id: "site-mdx-learn-pr",
+          eventName: "pull_request",
+          changedRelPaths: ["docs/learn/date-and-time.mdx"],
+        },
+        {
+          id: "site-mdx-reference-pr",
+          eventName: "pull_request",
+          changedRelPaths: ["docs/reference/hooks.mdx"],
         },
         {
           id: "mixed-site-mdx-and-readme-pr",
@@ -430,7 +440,9 @@ describe.concurrent("CI workflows integration", { timeout: 15_000 }, () => {
       for (const caseId of [
         "site-mdx-component-pr",
         "site-mdx-guide-pr",
-        "site-mdx-package-pr",
+        "site-mdx-quick-start-pr",
+        "site-mdx-learn-pr",
+        "site-mdx-reference-pr",
         "mixed-site-mdx-and-readme-pr",
         "docs-app-route-pr",
       ]) {

@@ -41,7 +41,7 @@ const ARCHITECTURE_PILLARS: ReadonlyArray<{
   {
     title: "Resolution Cascade",
     description:
-      "Configure per-Breakpoint maps once. Ascending tiers inherit upward while switching Surface resets cleanly to its own default Edge Direction.",
+      "Configure per-Breakpoint maps once. Ascending tiers inherit upward while switching Surface resets to its own default Edge Direction.",
   },
   {
     title: "Your shadcn/ui components",
@@ -58,7 +58,7 @@ const ARCHITECTURE_PILLARS: ReadonlyArray<{
 export function meta({ loaderData: _loaderData }: Route.MetaArgs) {
   return buildPageMeta({
     title: "shadcn-extended — Responsive Base UI Registry",
-    description: `${CATALOG_STATS.publicComponents} modular Base UI components and composable Breakpoint / Input Capability hooks for shadcn/ui—wrapping your stock primitives unmodified.`,
+    description: `${CATALOG_STATS.publicComponents} modular Base UI components and composable Breakpoint / Input Capability hooks for shadcn/ui—wrapping your host primitives unmodified.`,
     pathname: "/",
     pageType: "home",
   })

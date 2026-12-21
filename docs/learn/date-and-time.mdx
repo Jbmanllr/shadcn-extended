@@ -1,0 +1,122 @@
+---
+title: Date and time
+description: Temporal value types, Wall Time, Time Views, Time Ranges, Overnight Windows, and DST Disambiguation across all seven date and time controls.
+---
+
+JavaScript's built-in `Date` couples every calendar day and clock time to the visitor's local machine offset. Storing a birthday as a `Date` shifts it by a day in another time zone. Storing a shop's opening hour as a timestamp breaks across daylight saving transitions. Scheduling a meeting in `Europe/Paris` without a named IANA zone silently drops skipped hours or guesses on repeated hours.
+
+`shadcn-extended` ships seven temporal controls backed by `@internationalized/date` values so every control matches the exact temporal value your application stores.
+
+## Temporal value taxonomy
+
+Using one generic date-time type for birthdays, opening hours, and zoned meetings leaks timezone offsets into values that have none. Pick the control that matches your stored value. A cleared value is always `null`. Standalone fields emit via `onChange`, while composable pickers emit via `onValueChange` and follow [Selection Commit](/docs/learn/selection-commit#selection-commit).
+
+| Stored value                      | Meaning                                                                                    | Control                                                                                                       |
+| --------------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| `CalendarDate`                    | Calendar year, month, and day with no clock or time zone                                   | [`DateField`](/docs/components/date-field#datefield), [`DatePicker`](/docs/components/date-picker#datepicker) |
+| `Time` (**Wall Time**)            | Pure 24-hour clock time with no calendar date or time zone                                 | [`TimeField`](/docs/components/time-field#timefield), [`TimePicker`](/docs/components/time-picker#timepicker) |
+| `{ start, end }` (`CalendarDate`) | Inclusive calendar date range                                                              | [`DateRangePicker`](/docs/components/date-range-picker#daterangepicker)                                       |
+| `{ start, end }` (`Time`)         | Ordered **Time Range** of **Wall Time** bounds                                             | [`TimeRangePicker`](/docs/components/time-range-picker#timerangepicker)                                       |
+| `ZonedDateTime`                   | Calendar date + **Wall Time** anchored to a named IANA time zone (unambiguous UTC instant) | [`DateTimePicker`](/docs/components/date-time-picker#datetimepicker)                                          |
+
+## Segmented input and stock Calendar
+
+Typing a date or clock time into a plain text input lets users enter invalid dates like `02/31` and forces full-string edits to adjust one unit. Segmented inputs let users focus and step one unit at a time, so pressing `ArrowUp` on `09:30` advances the hour to `10` without disturbing `30`. The locale determines segment order and separators, while `@internationalized/date` prevents invalid calendar dates.
+
+The stock `shadcn/ui` date picker pairs a button, a `Popover`, and a `Calendar` over JavaScript `Date` objects. Keep it when you only need a calendar button and already work with `Date`.
+
+```tsx
+// #fold Show imports
+import { parseDate, parseTime } from "@internationalized/date"
+
+import { DateField } from "@/components/ui/shadcn-extended/date-field"
+import { TimeField } from "@/components/ui/shadcn-extended/time-field"
+// #endfold
+
+export function OfficeSchedule() {
+  return (
+    <form className="flex flex-wrap gap-3">
+      <DateField
+        aria-label="Opening date"
+        name="date"
+        defaultValue={parseDate("2026-03-30")}
+      />
+      <TimeField
+        aria-label="Opening time"
+        name="time"
+        hourCycle={24}
+        defaultValue={parseTime("09:30")}
+      />
+    </form>
+  )
+}
+```
+
+Standalone [`DateField`](/docs/components/date-field#datefield) and [`TimeField`](/docs/components/time-field#timefield) submit independent values and do not resolve a time zone together. Use [`DateTimePicker`](/docs/components/date-time-picker#datetimepicker) whenever date and time must describe one instant.
+
+## Wall Time
+
+A recurring opening hour (`09:30`) has no calendar date or UTC offset, so storing it with a date or timezone shifts it across regions and DST changes.
+
+**Wall Time** is a 24-hour clock time (or empty `null` value) represented by `Time` from `@internationalized/date`, independent of calendar date, time zone, or daylight saving offset.
+
+### Hour Cycle
+
+**Hour Cycle** is the 12-hour or 24-hour display clock convention together with locale-determined meridiem (`AM`/`PM`) positioning. Setting `hourCycle={12}` or `hourCycle={24}` changes display and editing only; canonical **Wall Time** values remain 24-hour `Time` objects.
+
+### Time Granularity
+
+**Time Granularity** is the finest time unit exposed for editing—`"hour"`, `"minute"`, or `"second"`. Narrowing **Time Granularity** hides finer segments and rounds step intervals accordingly.
+
+## Time View
+
+Keyboard users type exact clock times fastest, while touch users scan grids or spin wheels—forcing every picker into one input slows down one group.
+
+A **Time View** is the editing view inside a time picker: a segmented field ([`TimePickerField`](/docs/components/time-picker#timepickerfield)), a centered scroll wheel ([`TimePickerWheel`](/docs/components/time-picker#timepickerwheel)), a grid of slots ([`TimePickerSlots`](/docs/components/time-picker#timepickerslots)), or a scrollable list ([`TimePickerList`](/docs/components/time-picker#timepickerlist)). Compose one or more **Time Views** inside the same picker root so keyboard typing and tap selection stay synchronized.
+
+### Time Slot
+
+A **Time Slot** is an individual pickable **Wall Time** option rendered inside a slots grid or scrollable list **Time View**. Selecting a **Time Slot** follows the active [**Selection Commit**](/docs/learn/selection-commit#selection-commit) policy.
+
+## Time Range
+
+Modeling a shift or opening-hours pair as two disconnected time inputs allows inverted bounds and submits half-filled pairs before both endpoints are chosen.
+
+A **Time Range** is an ordered start-to-end **Wall Time** pair (`{ start: Time; end: Time }`), emitted only when complete or `null` when cleared. Entering only `start` holds a [**Partial Selection**](/docs/learn/selection-commit#partial-selection) outside committed state until `end` is chosen.
+
+### Overnight Window
+
+An **Overnight Window** is a permitted selection constraint whose `minValue` **Wall Time** is later than its `maxValue` **Wall Time**, spanning across midnight (for example a night shift window from `22:00` to `06:00`). An **Overnight Window** describes allowed bounds and is distinct from a selected **Time Range** whose start is later than its end. Because a **Wall Time** range describes clock hours rather than instants, its clock span can differ from elapsed duration on daylight saving transition days.
+
+## DST Disambiguation
+
+On daylight saving transition days, some clock readings never occur and others occur twice, so a date and **Wall Time** alone cannot identify one UTC instant.
+
+**DST Disambiguation** is the choice of an exact instant when a **Wall Time** occurs twice on a given date in a named IANA time zone.
+
+- **Spring-forward gap:** In `Europe/Paris`, `29 March 2026` at `02:30` never occurs because clocks jump from `01:59` to `03:00`. [`DateTimePicker`](/docs/components/date-time-picker#datetimepicker) rejects skipped times in every **Time View** and blocks submission if typed directly.
+- **Fall-back repeat:** In `Europe/Paris`, `25 October 2026` at `02:30` occurs twice—first at `00:30 UTC` (`+02:00`) and again at `01:30 UTC` (`+01:00`). Include [`DateTimePickerOccurrence`](/docs/components/date-time-picker#datetimepickeroccurrence) inside [`DateTimePicker`](/docs/components/date-time-picker#datetimepicker) so visitors can pick which occurrence they mean when both instants are available. If `minValue` or `maxValue` leaves only one valid occurrence, it resolves unambiguously without prompting.
+
+<ComponentPreview name="date-time-picker-demo" />
+
+## Form values
+
+Native `<form>` submission only serializes strings, and a two-bound range cannot share one input `name`. Pass `name` on a single-value picker root, or `startName` and `endName` on [`DateRangePicker`](/docs/components/date-range-picker#daterangepicker) and [`TimeRangePicker`](/docs/components/time-range-picker#timerangepicker). Each range bound requires its own name to appear in `FormData`; a surrounding `Field.Root` can supply a single picker's name, never a range's.
+
+- `CalendarDate` submits as ISO `YYYY-MM-DD`.
+- **Wall Time** (`Time`) submits as 24-hour `HH:mm:ss`.
+- `ZonedDateTime` submits as a UTC ISO timestamp. Store the IANA time zone name separately when later display or recurrence depends on it.
+
+When form validation fails on a custom adaptive overlay, pass `validationFocusRef={overlay.triggerRef}` from [`useAdaptiveOverlay`](/docs/reference/hooks#useadaptiveoverlay) to the picker root so focus returns to the trigger even when the panel is closed.
+
+<Aside title="Why date and time controls use React Aria (ADR-0033)">
+  Every other control and every overlay in `shadcn-extended` uses
+  `@base-ui/react`. Date and time controls make one documented exception under
+  ADR-0033: they use React Aria for locale-aware segmented keyboard input,
+  calendar navigation, and `@internationalized/date` calendar/zone math, while
+  wrapping unmodified stock `shadcn/ui` Base UI overlays (`Popover`, `Drawer`,
+  `Sheet`) and inputs. Stock `@/components/ui/calendar` remains untouched and
+  can live side-by-side with `@/components/ui/shadcn-extended/date-picker`.
+</Aside>
+
+Try all seven controls and DST edge cases interactively in the [Date and Time Playground](/playgrounds/time-pickers), or continue to [Menus, Navigation & Overflow](/docs/learn/menus-and-navigation).

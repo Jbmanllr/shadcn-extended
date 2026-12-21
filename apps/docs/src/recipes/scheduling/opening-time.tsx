@@ -1,3 +1,4 @@
+// #fold
 "use client"
 
 import { Time } from "@internationalized/date"
@@ -28,6 +29,7 @@ import {
   TimePickerValue,
 } from "@/components/ui/shadcn-extended/time-picker"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+// #endfold
 
 export function OpeningTime({
   defaultValue = new Time(9),

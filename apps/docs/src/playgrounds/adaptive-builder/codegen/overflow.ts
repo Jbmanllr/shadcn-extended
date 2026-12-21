@@ -2,6 +2,7 @@ import navigationSource from "../../../recipes/navigation/browse-overflow.tsx?ra
 import breadcrumbSource from "../../../recipes/navigation/browse-ancestors.tsx?raw"
 import { planInstallation } from "../../../lib/catalog/installation"
 import { recipes } from "../../../lib/catalog/recipes"
+import { parseCodeFolds } from "../../../shared/code-folds"
 import type { ResolvedStudioOverflow } from "../adaptive-builder-model"
 import type { ImportCollector } from "./import-collector"
 
@@ -36,7 +37,9 @@ export function generateOverflowRecipe(
   formatTarget: (name: string) => string,
 ) {
   const { width: maxWidth, navigation, adaptive, responsive } = overflow
-  const source = navigation ? navigationSource : breadcrumbSource
+  const source = parseCodeFolds(
+    navigation ? navigationSource : breadcrumbSource,
+  ).cleanCode
   if (adaptive) {
     const slug = navigation ? "browse-overflow" : "browse-ancestors"
     const recipe = recipes.find((entry) => entry.slug === slug)

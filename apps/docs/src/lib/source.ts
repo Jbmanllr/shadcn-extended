@@ -65,8 +65,35 @@ const siteDocs = defineDocs({
   },
 })
 
+const quickStartDocs = defineDocs({
+  dir: "../../docs/quick-start",
+  docs: {
+    files: ["**/*.mdx"],
+    schema: docsFrontmatterSchema,
+    postprocess: DOCS_POSTPROCESS_OPTIONS,
+  },
+})
+
+const learnDocs = defineDocs({
+  dir: "../../docs/learn",
+  docs: {
+    files: ["**/*.mdx"],
+    schema: docsFrontmatterSchema,
+    postprocess: DOCS_POSTPROCESS_OPTIONS,
+  },
+})
+
 const guidesDocs = defineDocs({
   dir: "../../docs/guides",
+  docs: {
+    files: ["**/*.mdx"],
+    schema: docsFrontmatterSchema,
+    postprocess: DOCS_POSTPROCESS_OPTIONS,
+  },
+})
+
+const referenceDocs = defineDocs({
+  dir: "../../docs/reference",
   docs: {
     files: ["**/*.mdx"],
     schema: docsFrontmatterSchema,
@@ -83,16 +110,30 @@ const componentsDocs = defineDocs({
   },
 })
 
-const GUIDE_ORDER = [
+export const QUICK_START_ORDER = ["vite", "nextjs", "agents-mcp"] as const
+
+export const LEARN_ORDER = [
   "choosing-a-surface",
-  "installation",
   "resolution-cascade",
+  "overlay-sessions",
   "selection-commit",
   "date-and-time",
+  "menus-and-navigation",
+  "bars-and-scroll",
+  "layout-and-grids",
   "styling",
-  "hooks",
-  "cli-and-mcp",
 ] as const
+
+export const GUIDE_ORDER = [
+  "tailwind-v4-breakpoints",
+  "nextjs-rsc-patterns",
+  "navbar-with-sidebar",
+  "async-virtualized-faceted-filter",
+  "section-container-grid-bands",
+  "experimental-session-portal",
+] as const
+
+export const REFERENCE_ORDER = ["hooks", "styles", "configuration"] as const
 
 function collectPageItems(
   nodes: readonly PageTree.Node[],
@@ -146,20 +187,38 @@ export function buildOrderedDocsPageTree(
   const itemsByUrl = new Map<string, PageTree.Item>()
   collectPageItems(rawTree.children, itemsByUrl)
 
-  const gettingStartedItems: PageTree.Item[] = []
+  let overviewItem: PageTree.Item | undefined
+  let guidesIndexItem: PageTree.Item | undefined
+  const quickStartItems: PageTree.Item[] = []
+  const learnItems: PageTree.Item[] = []
   const guideItems: PageTree.Item[] = []
+  const referenceItems: PageTree.Item[] = []
   const componentItemsBySlug = new Map<string, PageTree.Item>()
   const extraItems: PageTree.Item[] = []
 
   for (const [url, item] of itemsByUrl.entries()) {
-    if (url === "/docs" || url === "/docs/guides/getting-started") {
-      gettingStartedItems.push(
-        url === "/docs" ? { ...item, name: "Overview" } : item,
-      )
+    if (url === "/docs") {
+      overviewItem = { ...item, name: "Overview" }
+      continue
+    }
+    if (url.startsWith("/docs/quick-start/")) {
+      quickStartItems.push(item)
+      continue
+    }
+    if (url.startsWith("/docs/learn/")) {
+      learnItems.push(item)
+      continue
+    }
+    if (url === "/docs/guides") {
+      guidesIndexItem = { ...item, name: "Guides" }
       continue
     }
     if (url.startsWith("/docs/guides/")) {
       guideItems.push(item)
+      continue
+    }
+    if (url.startsWith("/docs/reference/")) {
+      referenceItems.push(item)
       continue
     }
     if (url.startsWith("/docs/components/")) {
@@ -169,34 +228,28 @@ export function buildOrderedDocsPageTree(
     extraItems.push(item)
   }
 
-  if (!itemsByUrl.has("/docs")) {
-    gettingStartedItems.unshift({
-      $id: "docs-overview",
-      type: "page",
-      name: "Overview",
-      url: "/docs",
-    })
+  overviewItem ??= {
+    $id: "docs-overview",
+    type: "page",
+    name: "Overview",
+    url: "/docs",
   }
 
-  gettingStartedItems.sort((a, b) => a.url.localeCompare(b.url, "en"))
-  guideItems.sort((a, b) => compareWithOrder(a.url, b.url, GUIDE_ORDER))
-  const orderedChildren: PageTree.Node[] = [...gettingStartedItems]
-
-  orderedChildren.push({
-    $id: "section-guides",
-    type: "folder",
-    name: "Guides",
-    children: guideItems,
-  })
-
-  orderedChildren.push({
-    $id: "adaptive-studio",
+  guidesIndexItem ??= {
+    $id: "guides-index",
     type: "page",
-    name: "Adaptive",
-    url: "/playgrounds/adaptive",
-  })
+    name: "Guides",
+    url: "/docs/guides",
+  }
 
-  orderedChildren.push({
+  quickStartItems.sort((a, b) =>
+    compareWithOrder(a.url, b.url, QUICK_START_ORDER),
+  )
+  learnItems.sort((a, b) => compareWithOrder(a.url, b.url, LEARN_ORDER))
+  guideItems.sort((a, b) => compareWithOrder(a.url, b.url, GUIDE_ORDER))
+  referenceItems.sort((a, b) => compareWithOrder(a.url, b.url, REFERENCE_ORDER))
+
+  const recipesSubfolder: PageTree.Folder = {
     $id: "section-recipes",
     type: "folder",
     name: "Recipes",
@@ -214,16 +267,51 @@ export function buildOrderedDocsPageTree(
         url: recipeHref(recipe),
       })),
     ),
-  })
+  }
 
-  orderedChildren.push({
+  const componentsSubfolder: PageTree.Folder = {
     $id: "section-components",
     type: "folder",
     name: "Components",
     children: [...catalogComponents]
       .sort((a, b) => a.title.localeCompare(b.title, "en"))
       .flatMap(({ name }) => componentItemsBySlug.get(name) ?? []),
-  })
+  }
+
+  const orderedChildren: PageTree.Node[] = [
+    overviewItem,
+    {
+      $id: "section-quick-start",
+      type: "folder",
+      name: "Quick Starts",
+      children: quickStartItems,
+    },
+    {
+      $id: "section-learn",
+      type: "folder",
+      name: "Learn",
+      children: learnItems,
+    },
+    {
+      $id: "section-guides",
+      type: "folder",
+      name: "Guides",
+      index: guidesIndexItem,
+      children: [...guideItems, recipesSubfolder],
+    },
+    {
+      $id: "adaptive-studio",
+      type: "page",
+      name: "Adaptive",
+      url: "/playgrounds/adaptive",
+    },
+    {
+      $id: "section-reference",
+      type: "folder",
+      name: "Reference",
+      children: [...referenceItems, componentsSubfolder],
+    },
+  ]
 
   if (extraItems.length > 0) {
     orderedChildren.push(...extraItems)
@@ -240,7 +328,10 @@ export const source = loader({
   baseUrl: "/docs",
   source: {
     site: siteDocs.toFumadocsSource(),
+    quickStart: quickStartDocs.toFumadocsSource({ baseDir: "quick-start" }),
+    learn: learnDocs.toFumadocsSource({ baseDir: "learn" }),
     guides: guidesDocs.toFumadocsSource({ baseDir: "guides" }),
+    reference: referenceDocs.toFumadocsSource({ baseDir: "reference" }),
     components: componentsDocs.toFumadocsSource({ baseDir: "components" }),
   },
   pageTree: {

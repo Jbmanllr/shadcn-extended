@@ -8,6 +8,12 @@ import {
   ROOT_DIR,
   walkFiles,
 } from "../../../../scripts/lib/registry-scan.mjs"
+import {
+  buildCanonicalMdxLinkInventory,
+  mdxFilePathToDocRoute,
+  validateMdxLinks,
+  type MdxLinkDocEntry,
+} from "./mdx-links"
 export function collectSmokeFixtureImportedDemos(
   entryFilePath: string,
 ): ReadonlySet<string> {
@@ -314,7 +320,7 @@ const VALID_MDX_STATUSES = new Set(["stable", "new", "beta", "experimental"])
 
 const PLAYGROUND_ROUTE_RE = /^\/playgrounds\/[a-z0-9-]+$/
 
-const ALLOWLISTED_MDX_TAGS = new Set([
+const ALLOWLISTED_SELF_CLOSING_MDX_TAGS = new Set([
   "ComponentPreview",
   "InstallTabs",
   "ComponentSource",
@@ -322,7 +328,14 @@ const ALLOWLISTED_MDX_TAGS = new Set([
   "RelatedComponents",
 ])
 
-type MdxDocKind = "component" | "guide" | "package"
+const ALLOWLISTED_PAIRED_MDX_TAGS = new Set(["Aside"])
+
+const ALLOWLISTED_MDX_TAGS = new Set([
+  ...ALLOWLISTED_SELF_CLOSING_MDX_TAGS,
+  ...ALLOWLISTED_PAIRED_MDX_TAGS,
+])
+
+type MdxDocKind = "component" | "guide" | "doc"
 
 interface MdxValidationOptions {
   readonly filePath: string
@@ -512,6 +525,15 @@ function validateAllowlistedTagAttributes(
         )
       }
     }
+  } else if (tagName === "Aside") {
+    if (!hasNonEmptyStringAttr(attrMap.get("title"))) {
+      errors.push(`${loc}: <Aside> requires a non-empty string "title" prop`)
+    }
+    if (attrMap.has("open")) {
+      errors.push(
+        `${loc}: <Aside> must stay closed by default (omit "open" prop)`,
+      )
+    }
   }
   return errors
 }
@@ -587,6 +609,10 @@ function validateMdxBody(
   let fenceChar = ""
   let fenceLen = 0
   let prevLineWasSetextCandidate = false
+  const openPairedTags: Array<{
+    readonly tagName: string
+    readonly line: number
+  }> = []
 
   while (i < len) {
     // Line-level checks at start of every line
@@ -722,9 +748,20 @@ function validateMdxBody(
         const closeMatch = /^<\/([A-Za-z_][A-Za-z0-9_.-]*)\s*>/.exec(slice)
         if (closeMatch) {
           const closeTag = closeMatch[1] ?? ""
-          errors.push(
-            `${options.filePath}:${line}: Closing tag "</${closeTag}>" is forbidden; JSX wrappers and wrapped prose are disallowed`,
-          )
+          if (ALLOWLISTED_PAIRED_MDX_TAGS.has(closeTag)) {
+            const lastOpen = openPairedTags[openPairedTags.length - 1]
+            if (lastOpen && lastOpen.tagName === closeTag) {
+              openPairedTags.pop()
+            } else {
+              errors.push(
+                `${options.filePath}:${line}: Unexpected closing tag "</${closeTag}>" with no matching opening tag`,
+              )
+            }
+          } else {
+            errors.push(
+              `${options.filePath}:${line}: Closing tag "</${closeTag}>" is forbidden; JSX wrappers and wrapped prose are disallowed`,
+            )
+          }
           i += closeMatch[0].length
           continue
         }
@@ -755,6 +792,27 @@ function validateMdxBody(
           } else if (!ALLOWLISTED_MDX_TAGS.has(tagName)) {
             errors.push(
               `${options.filePath}:${tagLine}: Disallowed JSX/HTML tag "<${tagName}>"; only ${[...ALLOWLISTED_MDX_TAGS].join(", ")} are allowed`,
+            )
+          } else if (ALLOWLISTED_PAIRED_MDX_TAGS.has(tagName)) {
+            if (isSelfClosing) {
+              errors.push(
+                `${options.filePath}:${tagLine}: Tag "<${tagName}>" must wrap content and be closed with </${tagName}>`,
+              )
+            } else {
+              if (openPairedTags.some((entry) => entry.tagName === tagName)) {
+                errors.push(
+                  `${options.filePath}:${tagLine}: Nested "<${tagName}>" is not allowed`,
+                )
+              }
+              openPairedTags.push({ tagName, line: tagLine })
+            }
+            errors.push(
+              ...validateAllowlistedTagAttributes(
+                tagName,
+                rawAttrs,
+                tagLine,
+                options,
+              ),
             )
           } else {
             if (!isSelfClosing) {
@@ -796,6 +854,12 @@ function validateMdxBody(
       i = lineEnd + 1
       line += 1
     }
+  }
+
+  for (const unclosed of openPairedTags) {
+    errors.push(
+      `${options.filePath}:${unclosed.line}: Unclosed tag "<${unclosed.tagName}>"; expected matching "</${unclosed.tagName}>"`,
+    )
   }
 
   return errors
@@ -998,10 +1062,15 @@ export function collectStrictMdxComponentDocs(docsComponentsDir: string): {
   return { slugs, errors }
 }
 
+export interface ValidateSiteMdxTreeOptions {
+  readonly headingAliases?: ReadonlyMap<string, ReadonlySet<string>> | undefined
+}
+
 export function validateSiteMdxTree(
   rootDir: string,
   publicUiSlugs: ReadonlySet<string>,
   demoSlugs: ReadonlySet<string>,
+  options: ValidateSiteMdxTreeOptions = {},
 ): string[] {
   const collections: ReadonlyArray<{
     readonly dir: string
@@ -1009,10 +1078,38 @@ export function validateSiteMdxTree(
   }> = [
     { dir: path.join(rootDir, "docs", "components"), kind: "component" },
     { dir: path.join(rootDir, "docs", "guides"), kind: "guide" },
-    { dir: path.join(rootDir, "docs", "packages"), kind: "package" },
+    { dir: path.join(rootDir, "docs", "quick-start"), kind: "doc" },
+    { dir: path.join(rootDir, "docs", "learn"), kind: "doc" },
+    { dir: path.join(rootDir, "docs", "reference"), kind: "doc" },
   ]
 
   const errors: string[] = []
+  const loadedDocs: MdxLinkDocEntry[] = []
+
+  const processMdxFile = (filePath: string, kind: MdxDocKind) => {
+    const relPath = path.relative(rootDir, filePath).split(path.sep).join("/")
+    const content = fs.readFileSync(filePath, "utf8")
+    loadedDocs.push({
+      filePath: relPath,
+      route: mdxFilePathToDocRoute(relPath),
+      content,
+    })
+    errors.push(
+      ...validateMdxDocument({
+        filePath: relPath,
+        content,
+        kind,
+        publicUiSlugs,
+        demoSlugs,
+      }),
+    )
+  }
+
+  const rootOverviewPath = path.join(rootDir, "docs", "index.mdx")
+  if (fs.existsSync(rootOverviewPath)) {
+    processMdxFile(rootOverviewPath, "doc")
+  }
+
   for (const collection of collections) {
     if (!fs.existsSync(collection.dir)) {
       continue
@@ -1022,17 +1119,24 @@ export function validateSiteMdxTree(
       .sort((a, b) => a.localeCompare(b, "en"))
 
     for (const filePath of mdxFiles) {
-      const content = fs.readFileSync(filePath, "utf8")
-      errors.push(
-        ...validateMdxDocument({
-          filePath: path.relative(rootDir, filePath).split(path.sep).join("/"),
-          content,
-          kind: collection.kind,
-          publicUiSlugs,
-          demoSlugs,
-        }),
-      )
+      processMdxFile(filePath, collection.kind)
     }
   }
+
+  const { validRoutes, validStaticEndpoints } = buildCanonicalMdxLinkInventory({
+    rootDir,
+    docs: loadedDocs,
+    publicUiSlugs,
+    demoSlugs,
+  })
+  errors.push(
+    ...validateMdxLinks({
+      docs: loadedDocs,
+      validRoutes,
+      validStaticEndpoints,
+      headingAliases: options.headingAliases,
+    }),
+  )
+
   return errors
 }

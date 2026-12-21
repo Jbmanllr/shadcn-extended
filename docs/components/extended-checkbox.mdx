@@ -52,16 +52,35 @@ export function SelectAllReports({
 }
 ```
 
-Press `Space` on a focused checkbox to toggle it. The parent controls the mixed state through `indeterminate`. A partial selection exposes `aria-checked="mixed"` and displays a minus. With a custom `render` function, spread the supplied props onto the root element and keep `props.children` so the indicator remains visible.
+Press `Space` on a focused checkbox to toggle it. The parent controls the mixed state through `indeterminate`. Setting `indeterminate` exposes `aria-checked="mixed"` and displays a minus icon when a subset of child items is selected (this is checkbox mixed state, distinct from a picker [**Partial Selection**](/docs/learn/selection-commit#partial-selection)). With a custom `render` function, spread the supplied props onto the root element and keep `props.children` so the indicator remains visible.
 
 For a searchable list, [FacetedFilterSelectAll](/docs/components/faceted-filter) already computes these states over the filtered, enabled options and preserves selections outside the filter.
 
 ## API Reference
 
+### `Checkbox`
+
+Renders the stock shadcn/ui `Checkbox` with a minus icon (`MinusIcon`) whenever `indeterminate` is `true` and the host checkmark otherwise. Concept: [Your project's style](/docs/learn/styling#your-projects-style) and [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels).
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  Checkbox,
+  type CheckboxProps,
+} from "@/components/ui/shadcn-extended/checkbox"
+// #endfold
+export const signature: (props: CheckboxProps) => ReactElement = Checkbox
+```
+
 <auto-type-table
   path="registry/shadcn/ui/controls/checkbox.tsx"
   name="CheckboxProps"
 />
+
+- **Returns:** A `ReactElement` wrapping host `@/components/ui/checkbox` (`aria-checked="mixed"` and `data-indeterminate` when `indeterminate` is `true`, preserving Base UI `data-checked`, `data-unchecked`, and `data-disabled` attributes).
+- **Throws:** None.
+- **Dev warnings:** None.
 
 ## Source
 

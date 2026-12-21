@@ -1,0 +1,100 @@
+---
+title: Coding Agents & MCP
+description: Configure shadcn mcp, the @shadcn-extended registry namespace, /llms.txt, /llms-full.txt, and per-page .md endpoints for coding agents.
+---
+
+By the end of this quick start, your coding agent can discover, inspect, and install any `shadcn-extended` component, hook, style, or recipe through `shadcn mcp` and static Markdown endpoints without scraping HTML.
+
+## Prerequisites
+
+- Node.js 22.22+ and a `shadcn/ui` Base UI project containing `components.json`.
+- An MCP-compatible coding agent or IDE (Claude Code, Cursor, VS Code, or Windsurf).
+
+## Register the `@shadcn-extended` namespace
+
+Add the `@shadcn-extended` entry under `registries` in your project's `components.json`. Replace the origin if you self-host the registry. Keep `mcpServers` out of `components.json` because `shadcn`'s config schema rejects it there.
+
+```json
+{
+  "$schema": "https://ui.shadcn.com/schema.json",
+  "registries": {
+    "@shadcn-extended": "https://shadcn-extended.dev/r/{name}.json"
+  }
+}
+```
+
+## Configure the `shadcn` MCP server
+
+Initialize the official `shadcn` MCP server in your client (`pnpm dlx shadcn@latest mcp init --client <client>`) or add it directly to your MCP client configuration file (such as `.mcp.json` or `.cursor/mcp.json`):
+
+```json
+{
+  "mcpServers": {
+    "shadcn": {
+      "command": "npx",
+      "args": ["shadcn@latest", "mcp"]
+    }
+  }
+}
+```
+
+The **MCP & llms.txt** modal inside the **Copy Page** menu on every documentation page provides live-origin copyable snippets for both files.
+
+## Use static LLM and Markdown endpoints
+
+Every documentation route, recipe, and registry item is published statically as plain text, Markdown, or JSON with interactive MDX tags expanded—including `/llms.txt`, `/llms-full.txt`, per-page `.md` routes, and `/r/<item>.json`. See [Configuration Reference](/docs/reference/configuration#shadcn-mcp-and-agent-endpoints) for the complete endpoint table.
+
+Use the **Copy Page** menu at the top right of any page to copy its Markdown or hand the current `.md` and `/r/<slug>.json` URLs directly to **Claude**, **ChatGPT**, **Cursor**, or **v0**.
+
+## Complete setup
+
+Verify your configured namespace by installing [`MenuList`](/docs/components/menu-list#menulist) from the CLI (or via your agent's `shadcn` MCP tools):
+
+```bash
+pnpm dlx shadcn@latest add @shadcn-extended/menu-list
+```
+
+Then render the installed component directly in your app:
+
+```tsx
+// #fold Show imports
+import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import {
+  MenuItem,
+  MenuList,
+  MenuSeparator,
+} from "@/components/ui/shadcn-extended/menu-list"
+// #endfold
+
+export function QuickActionsMenu({
+  onDuplicate,
+  onArchive,
+}: {
+  readonly onDuplicate: () => void
+  readonly onArchive: () => void
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button variant="outline" />}>
+        Actions
+      </DropdownMenuTrigger>
+      <DropdownMenuContent>
+        <MenuList>
+          <MenuItem onClick={onDuplicate}>Duplicate</MenuItem>
+          <MenuSeparator />
+          <MenuItem variant="destructive" onClick={onArchive}>
+            Archive
+          </MenuItem>
+        </MenuList>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+```
+
+See [Configuration Reference](/docs/reference/configuration#shadcn-mcp-and-agent-endpoints) for all CLI addressing modes and [Choosing a Surface](/docs/learn/choosing-a-surface) to start learning the architecture.

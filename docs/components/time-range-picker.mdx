@@ -1,6 +1,6 @@
 ---
 title: Time Range Picker
-description: Choose start and end times together with overnight windows, duration limits and separate form names.
+description: Choose start and end times together with Overnight Windows, duration limits and separate form names.
 component: time-range-picker
 playground: /playgrounds/time-pickers
 related:
@@ -10,7 +10,7 @@ related:
   - date-time-picker
 ---
 
-Use `TimeRangePicker` for office hours, opening times or shifts. Each endpoint can use the same segmented field, scroll wheel, grid or list as [Time Picker](/docs/components/time-picker). A partial selection stays in the picker until both endpoints are valid.
+Use `TimeRangePicker` for office hours, opening times, or shifts (backed by React Aria per [Date and time](/docs/learn/date-and-time)). Each endpoint can use the same segmented field, scroll wheel, grid, or list as [Time Picker](/docs/components/time-picker). A [**Partial Selection**](/docs/learn/selection-commit#partial-selection) stays in the picker until both endpoints are valid.
 
 <ComponentPreview name="time-range-picker-demo" />
 
@@ -18,7 +18,7 @@ Use `TimeRangePicker` for office hours, opening times or shifts. Each endpoint c
 
 <InstallTabs name="time-range-picker" />
 
-Install the runnable example with its dependencies in a shadcn/ui Base UI project.
+Requires a `shadcn/ui` Base UI project (see [prerequisites](/docs/quick-start/vite#prerequisites)). Runnable demo:
 
 <InstallTabs name="time-range-picker-demo" />
 
@@ -62,11 +62,11 @@ export function NightShift() {
 
 Choose `bound="start"` or `bound="end"` on each `TimeRangePickerField`, `TimeRangePickerWheel`, `TimeRangePickerSlots` or `TimeRangePickerList`. Slot and list views accept `items` for irregular schedules. The end options and wheel columns reflect the current start and duration limits. Changing the start keeps the other endpoint available for correction.
 
-For a popover, combine `TimeRangePickerTrigger`, `TimeRangePickerValue` and `TimeRangePickerContent`. Add `commitMode="staged"` on the root and render `TimeRangePickerApply` and `TimeRangePickerCancel` inside `TimeRangePickerFooter` for an explicit confirmation step.
+For a popover, combine `TimeRangePickerTrigger`, `TimeRangePickerValue`, and `TimeRangePickerContent`. Set `commitMode="staged"` with `TimeRangePickerApply` and `TimeRangePickerCancel` inside `TimeRangePickerFooter` for explicit confirmation (see [Selection Commit](/docs/learn/selection-commit#selection-commit)).
 
-## Overnight windows and duration
+## Overnight Windows and duration
 
-The default range ends later on the same day. Set `allowOvernight` to allow a shift such as `23:00` to `01:00`. A lower bound later than the upper bound also opens an overnight window. With `minValue={new Time(22)}` and `maxValue={new Time(3)}`, a start at `23:00` can end at `01:00`. The reverse order falls outside that window.
+The default range ends later on the same day. Set `allowOvernight` to allow a shift such as `23:00` to `01:00`. A lower bound later than the upper bound also opens an **Overnight Window**. With `minValue={new Time(22)}` and `maxValue={new Time(3)}`, a start at `23:00` can end at `01:00`. The reverse order falls outside that window.
 
 Duration limits are inclusive and measured in seconds. The default minimum is one second. Set `minDurationSeconds={0}` to accept identical endpoints as zero duration. The readout adds `(+1d)` when the end falls after midnight.
 
@@ -82,10 +82,376 @@ Give each endpoint a distinct label. The left and right arrows move between segm
 
 ## API Reference
 
+### `TimeRangePicker`
+
+Root state, duration/overnight validation, popover, and dual-field form submission provider for `TimeRange | null` (`{ start: Time, end: Time }`), serializing committed endpoints via `Time.toString()` under `startName` and `endName`. Concept: [Time Range](/docs/learn/date-and-time#time-range) and [Overnight Window](/docs/learn/date-and-time#overnight-window).
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  TimeRangePicker,
+  type TimeRangePickerProps,
+} from "@/components/ui/shadcn-extended/time-range-picker"
+// #endfold
+export const signature: (props: TimeRangePickerProps) => ReactElement =
+  TimeRangePicker
+```
+
 <auto-type-table
   path="registry/shadcn/ui/pickers/time/time-range-picker.tsx"
   name="TimeRangePickerProps"
 />
+
+- **Returns:** A `ReactElement` providing range state, bound **Time View** contexts, host `Popover`, hidden proxy inputs (`startName` / `endName`), and optional `I18nProvider`.
+- **Throws:** None.
+- **Dev warnings:** None.
+
+### `TimeRangePickerTrigger`
+
+Popover trigger wrapping host `PopoverTrigger` and an outline `Button` by default, forwarding `disabled`, `required` (`data-required`), `readOnly` (`data-readonly`), and invalid state from `TimeRangePicker`. Concept: [Time Range](/docs/learn/date-and-time#time-range).
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import type { Popover } from "@base-ui/react/popover"
+import { TimeRangePickerTrigger } from "@/components/ui/shadcn-extended/time-range-picker"
+type TimeRangePickerTriggerProps = Popover.Trigger.Props & {
+  readonly required?: boolean | undefined
+}
+// #endfold
+export const signature: (props: TimeRangePickerTriggerProps) => ReactElement =
+  TimeRangePickerTrigger
+```
+
+- **Returns:** A `ReactElement` wrapping `PopoverTrigger`.
+- **Throws:** `Error("Picker parts must be used within their picker root.")` when rendered outside `<TimeRangePicker>`.
+
+### `TimeRangePickerValue`
+
+Formatted readout of the committed `TimeRange` (`data-slot="time-range-picker-value"`), appending `(+1d)` when `end` falls before `start` across midnight. Accepts `placeholder`, `format(range)`, static `children`, or `(value: TimeRange | null) => ReactNode`. Concept: [Time Range](/docs/learn/date-and-time#time-range).
+
+```ts
+// #fold Type check
+import type { ComponentProps, ReactElement, ReactNode } from "react"
+import {
+  TimeRangePickerValue,
+  type TimeRange,
+} from "@/components/ui/shadcn-extended/time-range-picker"
+type TimeRangePickerValueProps = Omit<ComponentProps<"span">, "children"> & {
+  readonly placeholder?: ReactNode | undefined
+  readonly format?: ((value: TimeRange) => ReactNode) | undefined
+  readonly children?:
+    ReactNode | ((value: TimeRange | null) => ReactNode) | undefined
+}
+// #endfold
+export const signature: (props: TimeRangePickerValueProps) => ReactElement =
+  TimeRangePickerValue
+```
+
+- **Returns:** A `ReactElement` (`<span>` with `data-placeholder=""` when empty).
+- **Throws:** `Error("Picker parts must be used within their picker root.")` when rendered outside `<TimeRangePicker>`.
+
+### `TimeRangePickerContent`
+
+Popover body wrapping host `PopoverContent` (`data-surface="popover"`) with open-state validation alert rendering and transition cleanup on close. Concept: [Time Range](/docs/learn/date-and-time#time-range).
+
+```ts
+// #fold Type check
+import type { ComponentProps, ReactElement } from "react"
+import type { PopoverContent } from "@/components/ui/popover"
+import { TimeRangePickerContent } from "@/components/ui/shadcn-extended/time-range-picker"
+// #endfold
+export const signature: (
+  props: ComponentProps<typeof PopoverContent>,
+) => ReactElement = TimeRangePickerContent
+```
+
+- **Returns:** A `ReactElement` wrapping `PopoverContent`.
+- **Throws:** `Error("Picker parts must be used within their picker root.")` when rendered outside `<TimeRangePicker>`.
+
+### `TimeRangePickerPanel`
+
+Always-visible inline container (`role="group"`, `data-slot="time-range-picker-panel"`) styled through `--picker-frame` and `--picker-background` so it drops its border and background inside overlays. Concept: [Time Range](/docs/learn/date-and-time#time-range).
+
+```ts
+// #fold Type check
+import type { ComponentProps, ReactElement } from "react"
+import { TimeRangePickerPanel } from "@/components/ui/shadcn-extended/time-range-picker"
+// #endfold
+export const signature: (props: ComponentProps<"div">) => ReactElement =
+  TimeRangePickerPanel
+```
+
+- **Returns:** A `ReactElement` (`<div>` with open-state validation alert and automatic `aria-labelledby` / `aria-describedby` wiring).
+- **Throws:** `Error("Picker parts must be used within their picker root.")` when rendered outside `<TimeRangePicker>`.
+
+### `TimeRangePickerHeader`
+
+Header container rendering `<div data-slot="time-range-picker-header">` with `--picker-inset` padding inside `TimeRangePickerPanel`, or host `PopoverHeader` inside `TimeRangePickerContent`. Concept: [Time Range](/docs/learn/date-and-time#time-range).
+
+```ts
+// #fold Type check
+import type { ComponentProps, ReactElement } from "react"
+import { TimeRangePickerHeader } from "@/components/ui/shadcn-extended/time-range-picker"
+// #endfold
+export const signature: (props: ComponentProps<"div">) => ReactElement =
+  TimeRangePickerHeader
+```
+
+- **Returns:** A `ReactElement`.
+- **Throws:** Throws from host `PopoverHeader` if rendered outside both `TimeRangePickerPanel` and an enclosing `Popover` / `TimeRangePicker`.
+
+### `TimeRangePickerTitle`
+
+Accessible title slot rendering `<h2>` (`data-slot="time-range-picker-title"`) inside `TimeRangePickerPanel` and host `PopoverTitle` inside `TimeRangePickerContent`, supporting Base UI `render`. Concept: [Time Range](/docs/learn/date-and-time#time-range).
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import type { Popover } from "@base-ui/react/popover"
+import { TimeRangePickerTitle } from "@/components/ui/shadcn-extended/time-range-picker"
+// #endfold
+export const signature: (props: Popover.Title.Props) => ReactElement =
+  TimeRangePickerTitle
+```
+
+- **Returns:** A `ReactElement`.
+- **Throws:** Throws from host `PopoverTitle` if rendered outside both `TimeRangePickerPanel` and an enclosing `Popover` / `TimeRangePicker`.
+
+### `TimeRangePickerDescription`
+
+Accessible description slot rendering `<p>` (`data-slot="time-range-picker-description"`) inside `TimeRangePickerPanel` and host `PopoverDescription` inside `TimeRangePickerContent`. Concept: [Time Range](/docs/learn/date-and-time#time-range).
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import type { Popover } from "@base-ui/react/popover"
+import { TimeRangePickerDescription } from "@/components/ui/shadcn-extended/time-range-picker"
+// #endfold
+export const signature: (props: Popover.Description.Props) => ReactElement =
+  TimeRangePickerDescription
+```
+
+- **Returns:** A `ReactElement`.
+- **Throws:** Throws from host `PopoverDescription` if rendered outside both `TimeRangePickerPanel` and an enclosing `Popover` / `TimeRangePicker`.
+
+### `TimeRangePickerField`
+
+Segmented **Wall Time** editor bound to either `bound="start"` or `bound="end"` (default `aria-label`: `"Start time"` or `"End time"`). Concept: [Time View](/docs/learn/date-and-time#time-view).
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  TimeRangePickerField,
+  type TimeRangePickerFieldProps,
+} from "@/components/ui/shadcn-extended/time-range-picker"
+// #endfold
+export const signature: (props: TimeRangePickerFieldProps) => ReactElement =
+  TimeRangePickerField
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/time/time-range-picker.tsx"
+  name="TimeRangePickerFieldProps"
+/>
+
+- **Returns:** A `ReactElement` (`data-slot="time-field"`).
+- **Throws:** `Error("Time view parts require an owning time picker.")` when rendered outside `<TimeRangePicker>`.
+
+### `TimeRangePickerSlots`
+
+Grid of selectable **Wall Time** options bound to `bound="start"` or `bound="end"`. When `bound="end"`, constrains selectable options against the current `start`, `allowOvernight`, and duration limits (`minDurationSeconds` / `maxDurationSeconds`). Concept: [Time Slot](/docs/learn/date-and-time#time-slot).
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  TimeRangePickerSlots,
+  type TimeRangePickerOptionsProps,
+} from "@/components/ui/shadcn-extended/time-range-picker"
+// #endfold
+export const signature: (props: TimeRangePickerOptionsProps) => ReactElement =
+  TimeRangePickerSlots
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/time/time-range-picker.tsx"
+  name="TimeRangePickerOptionsProps"
+/>
+
+- **Returns:** A `ReactElement` backed by React Aria `ListBox`.
+- **Throws:** `Error("Time view parts require an owning time picker.")` when rendered outside `<TimeRangePicker>`.
+
+### `TimeRangePickerList`
+
+Single-column vertical list of selectable **Wall Time** options bound to `bound="start"` or `bound="end"`. Accepts the same `TimeRangePickerOptionsProps` (`bound`, `items`, `className`, `focusKey`, and ARIA label attributes) as `TimeRangePickerSlots`. Concept: [Time View](/docs/learn/date-and-time#time-view).
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  TimeRangePickerList,
+  type TimeRangePickerOptionsProps,
+} from "@/components/ui/shadcn-extended/time-range-picker"
+// #endfold
+export const signature: (props: TimeRangePickerOptionsProps) => ReactElement =
+  TimeRangePickerList
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/time/time-range-picker.tsx"
+  name="TimeRangePickerOptionsProps"
+/>
+
+- **Returns:** A `ReactElement` backed by React Aria `ListBox`.
+- **Throws:** `Error("Time view parts require an owning time picker.")` when rendered outside `<TimeRangePicker>`.
+
+### `TimeRangePickerWheel`
+
+Centered scroll-wheel time selector (`data-slot="time-wheel"`, `data-base-ui-swipe-ignore="y"`) bound to `bound="start"` or `bound="end"`, restricting `end` wheel columns to valid durations relative to the selected `start`. Concept: [Time View](/docs/learn/date-and-time#time-view).
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  TimeRangePickerWheel,
+  type TimeRangePickerWheelProps,
+} from "@/components/ui/shadcn-extended/time-range-picker"
+// #endfold
+export const signature: (props: TimeRangePickerWheelProps) => ReactElement =
+  TimeRangePickerWheel
+```
+
+<auto-type-table
+  path="registry/shadcn/ui/pickers/time/time-range-picker.tsx"
+  name="TimeRangePickerWheelProps"
+/>
+
+- **Returns:** A `ReactElement`.
+- **Throws:** `Error("Time view parts require an owning time picker.")` when rendered outside `<TimeRangePicker>`.
+
+### `TimeRangePickerFooter`
+
+Footer action row (`data-slot="selection-commit-footer"`, `data-picker-zone="footer"`, `data-mode`) using `--picker-inset` horizontal padding. Hidden by default when `visibility="staged"` and `commitMode="immediate"`; defaults omitted `children` to `TimeRangePickerClear` + `TimeRangePickerApply`. Concept: [Selection Commit](/docs/learn/selection-commit#selection-commit).
+
+```ts
+// #fold Type check
+import type { ComponentProps, ReactElement } from "react"
+import { TimeRangePickerFooter } from "@/components/ui/shadcn-extended/time-range-picker"
+type TimeRangePickerFooterProps = ComponentProps<"div"> & {
+  readonly visibility?: "staged" | "always" | undefined
+}
+// #endfold
+export const signature: (
+  props: TimeRangePickerFooterProps,
+) => ReactElement | null = TimeRangePickerFooter
+```
+
+- **Returns:** A `ReactElement`, or `null` when `visibility="staged"` and `commitMode="immediate"`.
+- **Throws:** `Error("Picker parts must be used within their picker root.")` when rendered outside `<TimeRangePicker>`.
+
+### `TimeRangePickerApply`
+
+Staged-mode confirmation button (`data-slot="selection-commit-apply"`, default label `"Apply"`). Commits both valid endpoints together and closes the popover. Concept: [Staged Draft](/docs/learn/selection-commit#staged-draft).
+
+```ts
+// #fold Type check
+import type { ComponentProps, ReactElement } from "react"
+import type { Button } from "@/components/ui/button"
+import { TimeRangePickerApply } from "@/components/ui/shadcn-extended/time-range-picker"
+type ActionButtonProps = Omit<ComponentProps<typeof Button>, "className"> & {
+  readonly className?: string | undefined
+}
+// #endfold
+export const signature: (props: ActionButtonProps) => ReactElement | null =
+  TimeRangePickerApply
+```
+
+- **Returns:** A `ReactElement` in `commitMode="staged"`, or `null` in `commitMode="immediate"`.
+- **Throws:** `Error("Picker parts must be used within their picker root.")` when rendered outside `<TimeRangePicker>`.
+
+### `TimeRangePickerCancel`
+
+Staged-mode discard button (`data-slot="selection-commit-cancel"`, default label `"Cancel"`). Restores the committed **Time Range** and closes the popover. Concept: [Staged Draft](/docs/learn/selection-commit#staged-draft).
+
+```ts
+// #fold Type check
+import type { ComponentProps, ReactElement } from "react"
+import type { Button } from "@/components/ui/button"
+import { TimeRangePickerCancel } from "@/components/ui/shadcn-extended/time-range-picker"
+type ActionButtonProps = Omit<ComponentProps<typeof Button>, "className"> & {
+  readonly className?: string | undefined
+}
+// #endfold
+export const signature: (props: ActionButtonProps) => ReactElement | null =
+  TimeRangePickerCancel
+```
+
+- **Returns:** A `ReactElement` in `commitMode="staged"`, or `null` in `commitMode="immediate"`.
+- **Throws:** `Error("Picker parts must be used within their picker root.")` when rendered outside `<TimeRangePicker>`.
+
+### `TimeRangePickerClear`
+
+Clears both time endpoints (`data-slot="selection-commit-clear"`, default label `"Clear"`). Available in both immediate and staged modes; disables when locked or already empty. Concept: [Clear](/docs/learn/selection-commit#clear).
+
+```ts
+// #fold Type check
+import type { ComponentProps, ReactElement } from "react"
+import type { Button } from "@/components/ui/button"
+import { TimeRangePickerClear } from "@/components/ui/shadcn-extended/time-range-picker"
+type ActionButtonProps = Omit<ComponentProps<typeof Button>, "className"> & {
+  readonly className?: string | undefined
+}
+// #endfold
+export const signature: (props: ActionButtonProps) => ReactElement =
+  TimeRangePickerClear
+```
+
+- **Returns:** A `ReactElement`.
+- **Throws:** `Error("Picker parts must be used within their picker root.")` when rendered outside `<TimeRangePicker>`.
+
+### `TimeRangePickerReset`
+
+Restores the range to its reset baseline (`resetValue ?? defaultValue ?? null`, `data-slot="selection-commit-reset"`, default label `"Reset"`). Disables when locked or already equal to the baseline. Concept: [Reset](/docs/learn/selection-commit#reset).
+
+```ts
+// #fold Type check
+import type { ComponentProps, ReactElement } from "react"
+import type { Button } from "@/components/ui/button"
+import { TimeRangePickerReset } from "@/components/ui/shadcn-extended/time-range-picker"
+type ActionButtonProps = Omit<ComponentProps<typeof Button>, "className"> & {
+  readonly className?: string | undefined
+}
+// #endfold
+export const signature: (props: ActionButtonProps) => ReactElement =
+  TimeRangePickerReset
+```
+
+- **Returns:** A `ReactElement`.
+- **Throws:** `Error("Picker parts must be used within their picker root.")` when rendered outside `<TimeRangePicker>`.
+
+### `TimeRangePickerClose`
+
+Overlay close control wrapping `Popover.Close` (`data-slot="popover-close"`). Returns `null` inside `TimeRangePickerPanel`. Concept: [Time Range](/docs/learn/date-and-time#time-range).
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import type { Popover } from "@base-ui/react/popover"
+import { TimeRangePickerClose } from "@/components/ui/shadcn-extended/time-range-picker"
+// #endfold
+export const signature: (props: Popover.Close.Props) => ReactElement | null =
+  TimeRangePickerClose
+```
+
+- **Returns:** A `ReactElement` inside `TimeRangePickerContent`, or `null` inside `TimeRangePickerPanel`.
+- **Throws:** Throws from `Popover.Close` if rendered outside both `TimeRangePickerPanel` and an enclosing `Popover` / `TimeRangePicker`.
+
+## CSS Custom Properties
+
+`TimeRangePickerPanel` adapts its background, border, header/footer padding, and touch target sizes via the shared `--picker-*` tokens; see [Picker and Facet Panel Tokens](/docs/reference/styles#picker-and-facet-panel-tokens).
 
 ## Source
 

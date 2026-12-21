@@ -13,6 +13,7 @@ import {
   htmlRelPathToRoutePath,
   inspectHtmlDocument,
 } from "../src/build/html-document-inspector.mjs"
+import { validateRedirects } from "../src/build/redirects-audit.ts"
 import {
   OG_HEIGHT,
   OG_MAX_BYTES_PER_IMAGE,
@@ -26,6 +27,7 @@ import {
   resolveSiteConfigFromEnv,
 } from "../src/lib/site-config-core.mjs"
 import { auditBuiltCssThemeTokens } from "./lib/css-token-audit.mjs"
+import { auditBuiltHtmlLinks } from "./lib/html-link-audit.mjs"
 import {
   CORE_PUBLIC_ROUTES,
   deriveDefaultExpectedInventory,
@@ -467,6 +469,29 @@ function auditHeadersFile(snapshot, errors) {
   }
 }
 
+function auditRedirectsFile(
+  snapshot,
+  emittedRoutes,
+  inspectedPublicRoutes,
+  errors,
+) {
+  const content = snapshot.readUtf8("_redirects")
+  if (content === null) {
+    errors.push("Missing build/client/_redirects")
+    return
+  }
+  const anchorsByRoute = {}
+  for (const [routePath, inspection] of inspectedPublicRoutes.entries()) {
+    anchorsByRoute[routePath] = [...inspection.elementIds]
+  }
+  const validation = validateRedirects(content, emittedRoutes, {
+    anchorsByRoute,
+  })
+  for (const error of validation.errors) {
+    errors.push(error)
+  }
+}
+
 function resolveAssetChunkSpecifier(fromChunk, specifier) {
   if (specifier.startsWith("/assets/")) {
     const normalized = path.posix
@@ -675,20 +700,21 @@ function auditStatic404(snapshot, errors) {
   const html404 = snapshot.readUtf8("404.html")
   if (html404 === null) {
     errors.push("Missing build/client/404.html")
-  } else {
-    const inspection = inspectHtmlDocument(html404)
-    if (inspection.htmlAttrs["data-static-404"] !== "true") {
-      errors.push('404.html missing data-static-404="true" attribute')
-    }
-    if (inspection.head.robots !== "noindex, nofollow") {
-      errors.push(
-        `404.html must emit noindex, nofollow (got ${JSON.stringify(inspection.head.robots)})`,
-      )
-    }
-    if (inspection.head.canonical !== null) {
-      errors.push('404.html must omit <link rel="canonical">')
-    }
+    return null
   }
+  const inspection = inspectHtmlDocument(html404)
+  if (inspection.htmlAttrs["data-static-404"] !== "true") {
+    errors.push('404.html missing data-static-404="true" attribute')
+  }
+  if (inspection.head.robots !== "noindex, nofollow") {
+    errors.push(
+      `404.html must emit noindex, nofollow (got ${JSON.stringify(inspection.head.robots)})`,
+    )
+  }
+  if (inspection.head.canonical !== null) {
+    errors.push('404.html must omit <link rel="canonical">')
+  }
+  return inspection
 }
 
 function auditRegistry({
@@ -884,6 +910,7 @@ function auditPreviews(snapshot, expectedPreviewRoutes, errors) {
     (f) => f.relPosix.startsWith("preview/") && f.relPosix.endsWith(".html"),
   )
   const emittedPreviewRoutes = new Set()
+  const inspectedPreviewRoutes = new Map()
   if (previewHtmlFiles.length === 0) {
     errors.push("Missing prerendered /preview/* HTML routes (found 0)")
   }
@@ -896,6 +923,9 @@ function auditPreviews(snapshot, expectedPreviewRoutes, errors) {
     if (html === null) continue
     auditRetiredComponentSlugs(html, previewFile.relPosix, errors)
     const inspection = inspectHtmlDocument(html)
+    if (previewRoute) {
+      inspectedPreviewRoutes.set(previewRoute, inspection)
+    }
     if (inspection.head.robots !== "noindex, nofollow") {
       errors.push(
         `Preview route /${previewFile.relPosix} must emit noindex, nofollow (got ${JSON.stringify(inspection.head.robots)})`,
@@ -914,6 +944,7 @@ function auditPreviews(snapshot, expectedPreviewRoutes, errors) {
       }
     }
   }
+  return { inspectedPreviewRoutes }
 }
 
 function auditPublicRouteFamilyContract({
@@ -1064,7 +1095,7 @@ function auditPublicRoutes({
     }
   }
 
-  return { linkedCssRelPaths, inspectedPublicRoutes }
+  return { linkedCssRelPaths, inspectedPublicRoutes, emittedRoutes }
 }
 
 function auditRobots(snapshot, siteConfig, indexable, errors) {
@@ -1136,7 +1167,7 @@ export function auditStaticBuild(options = {}) {
   stats.totalFiles = snapshot.files.length
 
   auditOutputFiles(snapshot.files, expectedRoutes, stats, errors)
-  auditStatic404(snapshot, errors)
+  const inspected404 = auditStatic404(snapshot, errors)
   auditRegistry({
     snapshot,
     expectedRegistryItems,
@@ -1146,21 +1177,34 @@ export function auditStaticBuild(options = {}) {
   })
   auditTextArtifacts(snapshot, stats, errors)
   auditOgImages(snapshot, stats, errors)
-  auditPreviews(snapshot, expectedPreviewRoutes, errors)
-  const { linkedCssRelPaths, inspectedPublicRoutes } = auditPublicRoutes({
+  const { inspectedPreviewRoutes } = auditPreviews(
     snapshot,
-    expectedRoutes,
-    siteConfig,
-    indexable,
-    stats,
+    expectedPreviewRoutes,
     errors,
-  })
+  )
+  const { linkedCssRelPaths, inspectedPublicRoutes, emittedRoutes } =
+    auditPublicRoutes({
+      snapshot,
+      expectedRoutes,
+      siteConfig,
+      indexable,
+      stats,
+      errors,
+    })
   auditRobots(snapshot, siteConfig, indexable, errors)
   auditHeadersFile(snapshot, errors)
+  auditRedirectsFile(snapshot, emittedRoutes, inspectedPublicRoutes, errors)
 
   auditBuiltCssThemeTokens(snapshot, linkedCssRelPaths, errors)
 
   auditLazyChunkIsolation(snapshot, inspectedPublicRoutes, errors)
+  auditBuiltHtmlLinks({
+    snapshot,
+    inspectedPublicRoutes,
+    inspectedPreviewRoutes,
+    inspected404,
+    errors,
+  })
 
   return {
     ok: errors.length === 0,

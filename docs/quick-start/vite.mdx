@@ -1,0 +1,157 @@
+---
+title: React & Vite (CLI)
+description: Install shadcn-extended in a React and Vite project with Base UI and render your first adaptive overlay.
+---
+
+By the end of this quick start, you will have an adaptive editor running in a React and Vite project that opens as a [**Drawer**](/docs/learn/choosing-a-surface#drawer) on phones and a `Dialog` on wider screens while keeping the same [**Overlay Session**](/docs/learn/overlay-sessions#overlay-session).
+
+## Prerequisites
+
+- A React + Vite project initialized with `shadcn/ui` using a Base UI preset (`base-*`, such as `base-nova`) and Tailwind CSS v4.
+- Add `viewport-fit=cover` to `index.html` so edge-anchored overlays respect device safe areas:
+
+```html
+<meta
+  name="viewport"
+  content="width=device-width, initial-scale=1, viewport-fit=cover"
+/>
+```
+
+- Import Tailwind CSS v4 and isolate the app root in `src/index.css` (replace `.root` with your app container selector):
+
+```css
+@import "tailwindcss";
+
+body {
+  position: relative;
+}
+
+.root {
+  isolation: isolate;
+}
+```
+
+## Install
+
+Install [`Adaptive`](/docs/components/adaptive#adaptive), [`useAdaptiveOverlay`](/docs/reference/hooks#useadaptiveoverlay), and [`DrawerKeyboardShell`](/docs/components/drawer-keyboard-shell#drawerkeyboardshell) directly from the hosted registry without editing `components.json`. The CLI resolves stock `shadcn/ui` Base UI host primitives and [`adaptive-overlay-css`](/docs/reference/styles#adaptive-overlay-css) automatically.
+
+<InstallTabs name="adaptive" />
+
+<InstallTabs name="use-adaptive-overlay" />
+
+<InstallTabs name="drawer-keyboard-shell" />
+
+`shadcn-extended` writes its UI files under `@/components/ui/shadcn-extended/`, leaving stock `@/components/ui/*` files untouched. To shorten CLI commands with the optional `@shadcn-extended` namespace in `components.json` or install directly from GitHub, see [Configuration Reference](/docs/reference/configuration#componentsjson-and-cli-addressing).
+
+## Wire an adaptive overlay
+
+1. Call [`useAdaptiveOverlay`](/docs/reference/hooks#useadaptiveoverlay) above [`Adaptive`](/docs/components/adaptive#adaptive) so open state and focus survive a [**Surface Swap**](/docs/learn/overlay-sessions#surface-swap).
+2. Spread `overlay.root`, `overlay.trigger`, and `overlay.content` onto unmodified stock `Drawer` and `Dialog` primitives.
+3. Wrap the mobile `Drawer` body in [`DrawerKeyboardShell`](/docs/components/drawer-keyboard-shell#drawerkeyboardshell) and [`DrawerKeyboardShellBody`](/docs/components/drawer-keyboard-shell#drawerkeyboardshellbody) so form actions stay reachable above the virtual keyboard.
+
+## Complete example
+
+```tsx
+// #fold Show imports
+import { useState } from "react"
+
+import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
+import {
+  Drawer,
+  DrawerDescription,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
+import { Input } from "@/components/ui/input"
+import { Adaptive } from "@/components/ui/shadcn-extended/adaptive"
+import {
+  DrawerKeyboardShell,
+  DrawerKeyboardShellBody,
+} from "@/components/ui/shadcn-extended/drawer-keyboard-shell"
+import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+// #endfold
+
+export function EditDisplayName() {
+  const [name, setName] = useState("Ada Lovelace")
+  const overlay = useAdaptiveOverlay({
+    nativeSurface: "dialog",
+    responsive: { base: "drawer-bottom", md: "dialog" },
+  })
+
+  const form = (
+    <form
+      id="edit-display-name"
+      className="grid gap-3"
+      onSubmit={(event) => {
+        event.preventDefault()
+        overlay.close()
+      }}
+    >
+      <Input
+        aria-label="Display name"
+        data-adaptive-focus="display-name"
+        value={name}
+        onChange={(event) => setName(event.target.value)}
+      />
+      <Button type="submit">Save</Button>
+    </form>
+  )
+
+  return (
+    <Adaptive
+      overlay={overlay}
+      base={
+        <Drawer {...overlay.root} swipeDirection="down">
+          <DrawerTrigger
+            {...overlay.trigger}
+            render={<Button variant="outline" />}
+          >
+            Edit name
+          </DrawerTrigger>
+          <DrawerKeyboardShell {...overlay.content}>
+            <DrawerHeader>
+              <DrawerTitle>Edit display name</DrawerTitle>
+              <DrawerDescription>
+                Changes persist if you resize while open.
+              </DrawerDescription>
+            </DrawerHeader>
+            <DrawerKeyboardShellBody>{form}</DrawerKeyboardShellBody>
+          </DrawerKeyboardShell>
+        </Drawer>
+      }
+      md={
+        <Dialog {...overlay.root}>
+          <DialogTrigger
+            {...overlay.trigger}
+            render={<Button variant="outline" />}
+          >
+            Edit name
+          </DialogTrigger>
+          <DialogContent {...overlay.content}>
+            <DialogHeader>
+              <DialogTitle>Edit display name</DialogTitle>
+              <DialogDescription>
+                Changes persist if you resize while open.
+              </DialogDescription>
+            </DialogHeader>
+            {form}
+            <DialogFooter />
+          </DialogContent>
+        </Dialog>
+      }
+    />
+  )
+}
+```
+
+Continue to [Choosing a Surface](/docs/learn/choosing-a-surface) for the mental model, [Resolution Cascade & Input Capability](/docs/learn/resolution-cascade) for [**Breakpoint**](/docs/learn/resolution-cascade#breakpoint) rules, or [Configuration Reference](/docs/reference/configuration) for `@theme static` and `components.json` setup.

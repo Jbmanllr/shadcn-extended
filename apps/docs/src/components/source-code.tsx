@@ -1,5 +1,18 @@
 import { cn } from "cn"
-import { CheckIcon, CopyIcon, Maximize2Icon, Minimize2Icon } from "lucide-react"
+import {
+  CheckIcon,
+  ChevronRightIcon,
+  CopyIcon,
+  FileCode2Icon,
+  Maximize2Icon,
+  Minimize2Icon,
+} from "lucide-react"
+
+import type { ReactNode } from "react"
+
+import { useCopyFeedback } from "../shared/clipboard"
+import type { CodeFoldSummary } from "../shared/code-folds"
+import type { HighlightedCodeSegment } from "../lib/shiki-highlight"
 
 const ACTION_CLASS =
   "inline-flex h-6 items-center gap-1 rounded-md border border-border bg-background px-2 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none"
@@ -97,5 +110,109 @@ export function SourceCode({
     >
       <code>{code}</code>
     </pre>
+  )
+}
+
+export function CodeFoldDisclosure({
+  fold,
+  summaryClassName,
+  bodyClassName,
+  children,
+}: {
+  readonly fold: CodeFoldSummary
+  readonly summaryClassName?: string | undefined
+  readonly bodyClassName?: string | undefined
+  readonly children: ReactNode
+}) {
+  return (
+    <details
+      data-slot="code-fold"
+      data-fold-id={fold.id}
+      className="group/fold border-b border-border/60 bg-muted/25 first:border-t-0 [&:not(:first-child)]:border-t"
+    >
+      <summary
+        className={cn(
+          "flex cursor-pointer list-none items-center gap-1.5 px-4 py-2 font-mono text-xs text-foreground/80 select-none transition-colors hover:bg-muted/50 hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60 focus-visible:outline-none [&::-webkit-details-marker]:hidden",
+          summaryClassName,
+        )}
+      >
+        <ChevronRightIcon
+          aria-hidden="true"
+          className="size-3.5 shrink-0 transition-transform duration-150 group-open/fold:rotate-90 motion-reduce:transition-none"
+        />
+        <span>{fold.label}</span>
+        <span className="text-foreground/75">
+          ({fold.lineCount} {fold.lineCount === 1 ? "line" : "lines"})
+        </span>
+      </summary>
+      <div
+        className={cn(
+          "border-t border-border/40 bg-background/40",
+          bodyClassName,
+        )}
+      >
+        {children}
+      </div>
+    </details>
+  )
+}
+
+export function FoldedCodeBlock({
+  filename,
+  code,
+  segments,
+}: {
+  readonly filename: string
+  readonly code: string
+  readonly segments: readonly HighlightedCodeSegment[]
+}) {
+  const { copied, copy } = useCopyFeedback()
+
+  return (
+    <div
+      data-slot="folded-code-block"
+      className="not-prose overflow-hidden rounded-xl border border-border bg-card text-card-foreground"
+    >
+      <div className="flex items-center justify-between gap-2 border-b border-border bg-muted/40 px-3 py-2">
+        <div className="flex min-w-0 items-center gap-2 font-mono text-xs text-foreground/80">
+          <FileCode2Icon aria-hidden="true" className="size-3.5 shrink-0" />
+          <span className="truncate">{filename}</span>
+        </div>
+        <button
+          type="button"
+          data-slot="code-fold-copy"
+          data-checked={copied || undefined}
+          aria-live="polite"
+          aria-label={copied ? `Copied ${filename}` : `Copy ${filename}`}
+          onClick={() => void copy(code)}
+          className={ACTION_CLASS}
+        >
+          <CopyButtonContent copied={copied} />
+        </button>
+      </div>
+
+      {segments.length === 0 ? (
+        <SourceCode code={code} />
+      ) : (
+        segments.map((segment, index) => {
+          if (segment.kind === "fold") {
+            return (
+              <CodeFoldDisclosure
+                key={`fold-${segment.fold.id}`}
+                fold={segment.fold}
+              >
+                <SourceCode code="" highlightedHtml={segment.html} />
+              </CodeFoldDisclosure>
+            )
+          }
+
+          return (
+            <div key={`visible-${index}`}>
+              <SourceCode code="" highlightedHtml={segment.html} />
+            </div>
+          )
+        })
+      )}
+    </div>
   )
 }

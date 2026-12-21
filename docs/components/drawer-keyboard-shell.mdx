@@ -31,18 +31,7 @@ status: new
 
 ### Prerequisites & Peer Setup
 
-- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
-- Wraps unmodified stock `@/components/ui/drawer` (`ADR-0002` Exception #5) with zero stock `Sheet`, `Dialog`, or icon-library dependencies.
-- Automatically installs the `Drawer`-specific Chromium `#12665` `[data-slot="drawer-popup"][data-ending-style]` transition-property CSS rule so closing drawers never stall on `[interpolate-size:allow-keywords]`, and declares `adaptive-overlay-css` as a transitive registry dependency so shared `Dialog`/`Sheet`/`[data-adaptive-swapped]` functional overlay CSS installs automatically with zero duplicate rules.
-
-Add `viewport-fit=cover` to your viewport meta tag so `env(safe-area-inset-bottom)` activates on notched devices:
-
-```html
-<meta
-  name="viewport"
-  content="width=device-width, initial-scale=1, viewport-fit=cover"
-/>
-```
+Requires a `shadcn/ui` Base UI project with `viewport-fit=cover` enabled for safe-area insets (see [prerequisites](/docs/quick-start/vite#prerequisites)). Wraps unmodified stock `@/components/ui/drawer` (`ADR-0002` Exception #5) with zero `Sheet`, `Dialog`, or icon-library dependencies, installs the Chromium `#12665` `[data-slot="drawer-popup"][data-ending-style]` rule, and pulls [`adaptive-overlay-css`](/docs/reference/styles#adaptive-overlay-css) transitively.
 
 Runnable demo:
 
@@ -218,6 +207,24 @@ export function RightDrawer() {
 
 ### `DrawerKeyboardShell`
 
+Concept: [Safe area and virtual keyboard](/docs/learn/overlay-sessions#safe-area-and-virtual-keyboard).
+
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  DrawerKeyboardShell,
+  type DrawerKeyboardShellProps,
+} from "@/components/ui/shadcn-extended/drawer-keyboard-shell"
+// #endfold
+
+export const signature: (props: DrawerKeyboardShellProps) => JSX.Element =
+  DrawerKeyboardShell
+```
+
+- **Returns:** Stock `<DrawerContent>` wrapped in Base UI `<Drawer.VirtualKeyboardProvider>` with an inner inset-aware scrollable container. When `children` is a function, invokes it with `{ edge, surface: "drawer" }` (`DrawerKeyboardShellRenderProps`, defaulting `edge` to `"bottom"` when omitted). Must be rendered inside stock `<Drawer>`.
+- **Throws / Dev warnings:** None thrown directly.
+
 <auto-type-table
   path="registry/shadcn/ui/overlays/drawer-keyboard-shell.tsx"
   name="DrawerKeyboardShellProps"
@@ -225,7 +232,20 @@ export function RightDrawer() {
 
 ### `DrawerKeyboardShellBody`
 
-Optional dedicated scrollable body slot (`data-responsive-overlay-body=""`) keeping `<DrawerHeader>` and `<DrawerFooter>` pinned with focus-ring-safe `px-4 py-4` clearance.
+Optional dedicated scrollable body slot (`data-responsive-overlay-body=""`) keeping `<DrawerHeader>` and `<DrawerFooter>` pinned with focus-ring-safe `px-4 py-4` clearance. Concept: [Safe area and virtual keyboard](/docs/learn/overlay-sessions#safe-area-and-virtual-keyboard).
+
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  DrawerKeyboardShellBody,
+  type DrawerKeyboardShellBodyProps,
+} from "@/components/ui/shadcn-extended/drawer-keyboard-shell"
+// #endfold
+
+export const signature: (props: DrawerKeyboardShellBodyProps) => JSX.Element =
+  DrawerKeyboardShellBody
+```
 
 <auto-type-table
   path="registry/shadcn/ui/overlays/drawer-keyboard-shell.tsx"
@@ -234,13 +254,17 @@ Optional dedicated scrollable body slot (`data-responsive-overlay-body=""`) keep
 
 ## Data Attributes & CSS Custom Properties
 
-| Token                               | Target                           | Description                                                                     |
-| ----------------------------------- | -------------------------------- | ------------------------------------------------------------------------------- |
-| `data-surface`                      | Popup & inner container          | Always `"drawer"`.                                                              |
-| `data-edge`                         | Popup & inner container          | Explicit `"bottom" \| "top" \| "left" \| "right"` when `edge` is provided.      |
-| `data-slot`                         | Inner container / body           | `"drawer-keyboard-shell-inner"` (overridable) / `"drawer-keyboard-shell-body"`. |
-| `--drawer-keyboard-inset`           | Base UI `Drawer.Viewport`        | Measured virtual-keyboard inset applied on bottom **Drawers**.                  |
-| `--responsive-overlay-bottom-inset` | Inner container / consumer style | Optional consumer override for bottom inset padding (for example `0px`).        |
+| Token                                                      | Target                           | Description                                                                                                                                                                |
+| ---------------------------------------------------------- | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data-surface`                                             | Popup & inner container          | Always `"drawer"`.                                                                                                                                                         |
+| `data-edge`                                                | Popup & inner container          | Explicit `"bottom" \| "top" \| "left" \| "right"` when `edge` is provided.                                                                                                 |
+| `data-swipe-direction`                                     | Stock `Drawer` popup             | Managed by stock `<Drawer>` (`"down" \| "up" \| "left" \| "right"`); drives automatic bottom/lateral inset gating when `edge` is omitted and snap-point padding.           |
+| `data-snap-points`                                         | Stock `Drawer` popup             | Present when `snapPoints` is configured on `<Drawer>`; activates dynamic snap-point bottom/top padding using `--drawer-snap-point-offset` and `--drawer-swipe-movement-y`. |
+| `data-responsive-overlay-body`                             | `DrawerKeyboardShellBody`        | Empty attribute (`""`) switching scroll ownership from the inner container to the dedicated body slot so header/footer stay pinned.                                        |
+| `data-slot`                                                | Inner container / body           | `"drawer-keyboard-shell-inner"` (overridable via `innerDataSlot`) / `"drawer-keyboard-shell-body"`.                                                                        |
+| `--drawer-keyboard-inset`                                  | Base UI `Drawer.Viewport`        | Measured virtual-keyboard inset applied on bottom **Drawers**.                                                                                                             |
+| `--responsive-overlay-bottom-inset`                        | Inner container / consumer style | Optional consumer override for bottom inset padding (for example `0px`).                                                                                                   |
+| `--drawer-snap-point-offset` / `--drawer-swipe-movement-y` | Stock `Drawer` popup             | Base UI snap-point and drag-offset variables consumed when `data-snap-points` is active on `"down"` or `"up"` swipe directions.                                            |
 
 ## Source
 

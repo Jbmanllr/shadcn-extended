@@ -33,10 +33,7 @@ Try toggling multi-view drilldown across `Drawer`, `Sheet`, and `Dialog` breakpo
 
 ### Prerequisites & Peer Setup
 
-- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
-- Wraps only stock `@/components/ui/button` and the standalone [`use-drilldown`](/docs/guides/hooks#use-drilldown) hook—zero stock `Dialog`, `Drawer`, `Sheet`, `AlertDialog`, or icon-library dependencies.
-
-The runnable demo installs `adaptive-overlay-css` for reduced motion, non-modal backdrops, coarse-pointer close targets and Surface Swaps. When composing this example yourself with stock Dialog and Sheet, include the same style item once.
+Requires a `shadcn/ui` Base UI project (see [prerequisites](/docs/quick-start/vite#prerequisites)). Wraps only unmodified stock `@/components/ui/button` and [`use-drilldown`](/docs/reference/hooks#use-drilldown) with zero `Dialog`, `Drawer`, `Sheet`, `AlertDialog`, or icon-library dependencies. When composing this example with stock `Dialog` and `Sheet`, also install [`adaptive-overlay-css`](/docs/reference/styles#adaptive-overlay-css) once (included in the runnable demo).
 
 <InstallTabs name="drilldown-demo" />
 
@@ -44,7 +41,7 @@ The runnable demo installs `adaptive-overlay-css` for reduced motion, non-modal 
 
 ### Adaptive Multi-Surface Stack (`Drawer` → `Sheet` → `Dialog`)
 
-Pair `useDrilldown()` with `useAdaptiveOverlay()` and `<Adaptive overlay={overlay} />`. Wrap `overlay.root` with `drilldown.bindOverlay(overlay.root)` on `Drawer`, `Sheet`, and `Dialog` so `Escape` and Android Back pop one level at `depth > 0`, live **Surface Swaps** keep the current view and stack depth, and closing resets back to `"root"` once the exit animation finishes:
+Pair `useDrilldown()` with `useAdaptiveOverlay()` and `<Adaptive overlay={overlay} />`. Wrap `overlay.root` with `drilldown.bindOverlay(overlay.root)` on `Drawer`, `Sheet`, and `Dialog` so `Escape` and Android Back pop one level at `depth > 0`. Live **Surface Swaps** keep the current view and stack depth, and closing resets back to `"root"` once the exit animation finishes:
 
 ```tsx
 "use client"
@@ -259,7 +256,28 @@ export function InlineSettingsCard() {
 
 ## API Reference
 
+For the standalone stack controller hook (`useDrilldown`, `UseDrilldownOptions`, and `UseDrilldownResult`), see [`useDrilldown` in Standalone Hooks](/docs/reference/hooks#usedrilldown).
+
 ### `Drilldown`
+
+Concept: [Drilldown](/docs/learn/menus-and-navigation#drilldown).
+
+```tsx
+// #fold Type check
+import type { JSX } from "react"
+
+import {
+  Drilldown,
+  type DrilldownProps,
+} from "@/components/ui/shadcn-extended/drilldown"
+// #endfold
+
+export const signature: <TView extends string = string>(
+  props: DrilldownProps<TView>,
+) => JSX.Element = Drilldown
+```
+
+Root multi-level drilldown container (`data-slot="drilldown"`). Accepts either an external `controller` from [`useDrilldown`](/docs/reference/hooks#usedrilldown) or standalone stack options (`defaultView`, `stack`, `onStackChange`, `resetOnClose`). Exposes live state attributes `data-view`, `data-depth`, and `data-direction` (`"forward" | "back" | "idle"`), animates height and directional view transitions (respecting `prefers-reduced-motion` and RTL), manages forward/back/reset focus restoration via optional `resolveFocus`, and automatically pops back if the active managed `<DrilldownView>` unmounts. See [Usage](#usage).
 
 <auto-type-table
   path="registry/shadcn/ui/overlays/drilldown.tsx"
@@ -268,47 +286,168 @@ export function InlineSettingsCard() {
 
 ### `DrilldownView`
 
+Concept: [Drilldown](/docs/learn/menus-and-navigation#drilldown).
+
+```tsx
+// #fold Type check
+import type { JSX } from "react"
+
+import {
+  DrilldownView,
+  type DrilldownViewProps,
+} from "@/components/ui/shadcn-extended/drilldown"
+// #endfold
+
+export const signature: (props: DrilldownViewProps) => JSX.Element | null =
+  DrilldownView
+```
+
+Renders the active view matching `id` (`data-slot="drilldown-view"`, `data-view={id}`, `data-depth`, `data-direction`, `tabIndex={-1}`). When `showHeader` is `true` (default) and `title` is defined, renders a built-in `<DrilldownHeader>` containing `<DrilldownBack>` (when `depth > 0`), `<DrilldownTitle>`, and optional `<DrilldownDescription>`. Set `nested={true}` to keep inactive ancestor views mounted via `display: contents` while their `id` remains on the stack. **Throws** an `Error` if rendered outside `<Drilldown>`. See [Usage](#usage).
+
 <auto-type-table
   path="registry/shadcn/ui/overlays/drilldown.tsx"
   name="DrilldownViewProps"
 />
 
+### `DrilldownHeader`
+
+Concept: [Drilldown](/docs/learn/menus-and-navigation#drilldown).
+
+```tsx
+// #fold Type check
+import type { JSX } from "react"
+
+import {
+  DrilldownHeader,
+  type DrilldownHeaderProps,
+} from "@/components/ui/shadcn-extended/drilldown"
+// #endfold
+
+export const signature: (props: DrilldownHeaderProps) => JSX.Element =
+  DrilldownHeader
+```
+
+Surface-neutral header container (`data-slot="drilldown-header"`, `@container/drilldown`) pairing `<DrilldownBack>` with `<DrilldownTitle>` and `<DrilldownDescription>` when composing custom headers (for example with `showHeader={false}` on `<DrilldownView>`). See [Usage](#usage).
+
+<auto-type-table
+  path="registry/shadcn/ui/overlays/drilldown.tsx"
+  name="DrilldownHeaderProps"
+/>
+
 ### `DrilldownBack`
+
+Concept: [Drilldown](/docs/learn/menus-and-navigation#drilldown).
+
+```tsx
+// #fold Type check
+import type { JSX } from "react"
+
+import {
+  DrilldownBack,
+  type DrilldownBackProps,
+} from "@/components/ui/shadcn-extended/drilldown"
+// #endfold
+
+export const signature: (props: DrilldownBackProps) => JSX.Element =
+  DrilldownBack
+```
+
+Back navigation button (`data-slot="drilldown-back"`) wrapping stock `Button` with `min-h-11 min-w-11` coarse targets and an RTL-mirrored chevron. Disabled automatically when `!controller.canGoBack` unless `disabled` is passed explicitly. Invokes `controller.requestBack({ reason: "close-press", ... })` on click unless `event.defaultPrevented`, honoring registered back guards. **Throws** an `Error` if rendered outside `<Drilldown>`. See [Accessibility & Keyboard Interactions](#accessibility--keyboard-interactions).
 
 <auto-type-table
   path="registry/shadcn/ui/overlays/drilldown.tsx"
   name="DrilldownBackProps"
 />
 
+### `DrilldownTitle`
+
+Concept: [Drilldown](/docs/learn/menus-and-navigation#drilldown).
+
+```tsx
+// #fold Type check
+import type { JSX } from "react"
+
+import {
+  DrilldownTitle,
+  type DrilldownTitleProps,
+} from "@/components/ui/shadcn-extended/drilldown"
+// #endfold
+
+export const signature: (props: DrilldownTitleProps) => JSX.Element =
+  DrilldownTitle
+```
+
+View heading slot (`data-slot="drilldown-title"`) rendered inside `<DrilldownHeader>`. Truncates by default and wraps inside narrow containers (`@max-[24rem]/drilldown`). See [Usage](#usage).
+
+<auto-type-table
+  path="registry/shadcn/ui/overlays/drilldown.tsx"
+  name="DrilldownTitleProps"
+/>
+
+### `DrilldownDescription`
+
+Concept: [Drilldown](/docs/learn/menus-and-navigation#drilldown).
+
+```tsx
+// #fold Type check
+import type { JSX } from "react"
+
+import {
+  DrilldownDescription,
+  type DrilldownDescriptionProps,
+} from "@/components/ui/shadcn-extended/drilldown"
+// #endfold
+
+export const signature: (props: DrilldownDescriptionProps) => JSX.Element =
+  DrilldownDescription
+```
+
+Supporting subtitle text slot (`data-slot="drilldown-description"`) rendered beneath `<DrilldownTitle>` inside `<DrilldownHeader>`. See [Usage](#usage).
+
+<auto-type-table
+  path="registry/shadcn/ui/overlays/drilldown.tsx"
+  name="DrilldownDescriptionProps"
+/>
+
 ### `DrilldownTrigger`
+
+Concept: [Drilldown](/docs/learn/menus-and-navigation#drilldown).
+
+```tsx
+// #fold Type check
+import type { JSX } from "react"
+
+import {
+  DrilldownTrigger,
+  type DrilldownTriggerProps,
+} from "@/components/ui/shadcn-extended/drilldown"
+// #endfold
+
+export const signature: (props: DrilldownTriggerProps) => JSX.Element =
+  DrilldownTrigger
+```
+
+Full-width navigation row button (`data-slot="drilldown-trigger"`, `data-drilldown-trigger-to={to}`) wrapping stock `Button` with a `min-h-11` target and optional trailing RTL-mirrored chevron (`showChevron`, default `true`). Pushes `to` onto the stack on click unless `event.defaultPrevented`, and serves as the return-focus target when popping back from `to`. **Throws** an `Error` if rendered outside `<Drilldown>`. See [Usage](#usage).
 
 <auto-type-table
   path="registry/shadcn/ui/overlays/drilldown.tsx"
   name="DrilldownTriggerProps"
 />
 
-### Header Slots & Context Hook
+### `useDrilldownContext`
 
-Use these slots to build custom view headers (for example when setting `showHeader={false}` on `<DrilldownView>`) or to drive navigation from nested components:
+Concept: [Drilldown](/docs/learn/menus-and-navigation#drilldown).
 
-| Export                 | Kind            | Role                                                                                                                                                                                                    |
-| ---------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DrilldownHeader`      | Structural slot | Surface-neutral header container (`data-slot="drilldown-header"`, `ComponentProps<"div">`) pairing `<DrilldownBack>` with title and description.                                                        |
-| `DrilldownTitle`       | Structural slot | Truncated view heading (`data-slot="drilldown-title"`, `ComponentProps<"div">`) rendered inside `<DrilldownHeader>`.                                                                                    |
-| `DrilldownDescription` | Structural slot | Supporting subtitle text (`data-slot="drilldown-description"`, `ComponentProps<"p">`) rendered beneath `<DrilldownTitle>`.                                                                              |
-| `useDrilldownContext`  | Context Hook    | Reads the active `UseDrilldownResult<string>` controller (`currentView`, `stack`, `depth`, `lastPoppedView`, `push`, `pop`, `popTo`, `requestBack`, `registerBackGuard`, `reset`) inside `<Drilldown>`. |
+```ts
+// #fold Type check
+import { useDrilldownContext } from "@/components/ui/shadcn-extended/drilldown"
+import type { UseDrilldownResult } from "@/hooks/use-drilldown"
+// #endfold
 
-### `useDrilldown`
+export const signature: () => UseDrilldownResult<string> = useDrilldownContext
+```
 
-<auto-type-table
-  path="registry/core/hooks/use-drilldown.ts"
-  name="UseDrilldownOptions"
-/>
-
-<auto-type-table
-  path="registry/core/hooks/use-drilldown.ts"
-  name="UseDrilldownResult"
-/>
+Reads the active `UseDrilldownResult<string>` controller (`currentView`, `stack`, `depth`, `canGoBack`, `direction`, `lastPoppedView`, `push`, `pop`, `popTo`, `requestBack`, `registerBackGuard`, `reset`, `bindOverlay`) from the nearest enclosing `<Drilldown>`. **Throws** `Error("useDrilldownContext must be used within <Drilldown>.")` when called outside `<Drilldown>`. See [`useDrilldown` in Standalone Hooks](/docs/reference/hooks#usedrilldown).
 
 ## Accessibility & Keyboard Interactions
 

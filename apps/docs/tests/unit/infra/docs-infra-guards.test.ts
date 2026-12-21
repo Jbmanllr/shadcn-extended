@@ -69,7 +69,10 @@ describe("published MDX relative link hygiene (neon:F4)", () => {
         ? [path.join(PUBLISHED_DOCS_DIR, "index.mdx")]
         : []),
       ...walkMdxFiles(path.join(PUBLISHED_DOCS_DIR, "components")),
+      ...walkMdxFiles(path.join(PUBLISHED_DOCS_DIR, "quick-start")),
+      ...walkMdxFiles(path.join(PUBLISHED_DOCS_DIR, "learn")),
       ...walkMdxFiles(path.join(PUBLISHED_DOCS_DIR, "guides")),
+      ...walkMdxFiles(path.join(PUBLISHED_DOCS_DIR, "reference")),
     ]
     expect(mdxFiles.length).toBeGreaterThan(0)
 

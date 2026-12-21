@@ -1,0 +1,541 @@
+---
+title: Build an async, virtualized FacetedFilter
+description: Combine debounced remote search, cursor pagination, and TanStack Virtual windowing in FacetedFilter with useAsyncFacetItems and useVirtualFacetList.
+---
+
+Render a remote-searchable, cursor-paginated, virtualized [`FacetedFilter`](/docs/components/faceted-filter#facetedfilter) that loads lazily on open and cancels stale requests. Keep selected items pinned when a query excludes them, and window thousands of rows with full keyboard navigation (`ArrowUp`, `ArrowDown`, `PageUp`, `PageDown`).
+
+## What it assumes
+
+- [Faceted filters and command panels](/docs/learn/selection-commit#faceted-filters-and-command-panels) — immediate commit defaults and shared combobox filtering.
+- [Clear & Reset](/docs/learn/selection-commit#clear) — footer actions that clear or restore defaults without closing the overlay.
+- [Overlay Session](/docs/learn/overlay-sessions#overlay-session) — opening lazily (`enabled: open`) without dropping state across resizes.
+
+Install `faceted-filter` together with the optional async and virtual hooks you need:
+
+<InstallTabs name="faceted-filter" />
+
+<InstallTabs name="use-async-facet-items" />
+
+<InstallTabs name="use-virtual-facet-list" />
+
+## Walkthrough
+
+### 1. Fetch remotely with `useAsyncFacetItems` (or TanStack Query)
+
+Pass `enabled: open`, `debounceMs`, and `keepPreviousData: true` to [`useAsyncFacetItems`](/docs/reference/hooks#useasyncfacetitems) and spread `asyncFacet.filterProps` onto [`<FacetedFilter>`](/docs/components/faceted-filter#facetedfilter). For `@tanstack/react-query`, disable client filtering with `filter={null}` and flatten pages via [`createFacetItems`](/docs/components/faceted-filter#createfacetitems) and [`mergeFacetPages`](/docs/components/faceted-filter#mergefacetpages).
+
+```tsx
+// #fold Show imports
+"use client"
+
+import { useCallback, useState } from "react"
+
+import {
+  FacetedFilter,
+  FacetedFilterContent,
+  FacetedFilterInput,
+  FacetedFilterTrigger,
+  type FacetOption,
+} from "@/components/ui/shadcn-extended/faceted-filter"
+import {
+  useAsyncFacetItems,
+  type AsyncFacetFetchParams,
+} from "@/hooks/use-async-facet-items"
+// #endfold
+
+export function RemoteFacetRoot() {
+  const [open, setOpen] = useState(false)
+  const [selected, setSelected] = useState<string[]>([])
+
+  const fetcher = useCallback(
+    async ({ query, cursor, signal }: AsyncFacetFetchParams<number>) => {
+      const res = await fetch(
+        `/api/products?q=${encodeURIComponent(query)}&skip=${cursor ?? 0}`,
+        { signal },
+      )
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      return (await res.json()) as {
+        readonly items: FacetOption<string>[]
+        readonly nextCursor: number | null
+        readonly hasMore: boolean
+        readonly totalCount: number
+      }
+    },
+    [],
+  )
+
+  const asyncFacet = useAsyncFacetItems({
+    fetcher,
+    enabled: open,
+    debounceMs: 250,
+    keepPreviousData: true,
+  })
+
+  return (
+    <FacetedFilter
+      title="Products"
+      open={open}
+      onOpenChange={setOpen}
+      value={selected}
+      onValueChange={setSelected}
+      {...asyncFacet.filterProps}
+    >
+      <FacetedFilterTrigger />
+      <FacetedFilterContent className="w-80">
+        <FacetedFilterInput placeholder="Search products..." />
+      </FacetedFilterContent>
+    </FacetedFilter>
+  )
+}
+```
+
+### 2. Enable virtualization and pin active selections
+
+Pass `virtualized` and `selectedOrder="pinned-unmatched"` to [`<FacetedFilter>`](/docs/components/faceted-filter#facetedfilter). Active selections stay visible and human-readable even when remote search results exclude them.
+
+```tsx
+// #fold Show imports
+"use client"
+
+import { useState } from "react"
+
+import {
+  createFacetItems,
+  FacetedFilter,
+  FacetedFilterContent,
+  FacetedFilterTrigger,
+} from "@/components/ui/shadcn-extended/faceted-filter"
+// #endfold
+
+const SAMPLE_ITEMS = createFacetItems([
+  { value: "alpha", label: "Alpha" },
+  { value: "beta", label: "Beta" },
+])
+
+export function VirtualizedPinnedRoot() {
+  const [selected, setSelected] = useState<string[]>(["alpha"])
+
+  return (
+    <FacetedFilter
+      title="Products"
+      items={SAMPLE_ITEMS}
+      value={selected}
+      onValueChange={setSelected}
+      selectedOrder="pinned-unmatched"
+      virtualized
+    >
+      <FacetedFilterTrigger />
+      <FacetedFilterContent className="w-80">
+        {/* Mount your virtualized viewport here */}
+      </FacetedFilterContent>
+    </FacetedFilter>
+  )
+}
+```
+
+### 3. Sync TanStack Virtual inside one `FacetedFilterViewport`
+
+Read `meta.getScrollElement` from [`useFacetedFilter()`](/docs/components/faceted-filter#usefacetedfilter) and the active rows from [`useFacetedFilterFilteredItems()`](/docs/components/faceted-filter#usefacetedfilterfiltereditems). Pass both to [`useVirtualFacetList`](/docs/reference/hooks#usevirtualfacetlist) and [`useFacetedFilterVirtualSync(virtual)`](/docs/components/faceted-filter#usefacetedfiltervirtualsync) so keyboard navigation scrolls virtualized options into view. For multi-line variable-height labels, pair `@tanstack/react-virtual`'s `useVirtualizer` with [`flattenFacetVirtualRows`](/docs/components/faceted-filter#flattenfacetvirtualrows) and [`useFacetedFilterVirtualSync`](/docs/components/faceted-filter#usefacetedfiltervirtualsync).
+
+```tsx
+// #fold Show imports
+"use client"
+
+import type { CSSProperties } from "react"
+
+import {
+  FacetedFilterGroupLabel,
+  FacetedFilterItem,
+  FacetedFilterList,
+  FacetedFilterViewport,
+  useFacetedFilter,
+  useFacetedFilterFilteredItems,
+  useFacetedFilterVirtualSync,
+} from "@/components/ui/shadcn-extended/faceted-filter"
+import { useVirtualFacetList } from "@/hooks/use-virtual-facet-list"
+// #endfold
+
+export function VirtualizedFacetViewportStep() {
+  const { meta } = useFacetedFilter()
+  const filteredItems = useFacetedFilterFilteredItems()
+  const virtual = useVirtualFacetList({
+    items: filteredItems,
+    getScrollElement: meta.getScrollElement,
+    estimateGroupHeight: 28,
+    overscan: 6,
+  })
+
+  useFacetedFilterVirtualSync(virtual)
+
+  return (
+    <FacetedFilterViewport className="h-64 max-h-64">
+      <FacetedFilterList className="block">
+        <div
+          role="presentation"
+          className="relative w-full h-(--virtual-total-size)"
+          style={
+            {
+              "--virtual-total-size": `${virtual.totalSize}px`,
+            } as CSSProperties
+          }
+        >
+          {virtual.virtualRows.map((entry) => (
+            <div
+              key={entry.key}
+              role="presentation"
+              className="absolute inset-x-0 top-0 h-(--virtual-row-size) translate-y-(--virtual-row-start) px-1"
+              style={
+                {
+                  "--virtual-row-size": `${entry.size}px`,
+                  "--virtual-row-start": `${entry.start}px`,
+                } as CSSProperties
+              }
+            >
+              {entry.row.kind === "group" ? (
+                <FacetedFilterGroupLabel>
+                  {entry.row.label}
+                </FacetedFilterGroupLabel>
+              ) : (
+                <FacetedFilterItem
+                  value={entry.row.item.value}
+                  index={entry.row.leafIndex}
+                  count={entry.row.item.count}
+                >
+                  {entry.row.item.label}
+                </FacetedFilterItem>
+              )}
+            </div>
+          ))}
+        </div>
+      </FacetedFilterList>
+    </FacetedFilterViewport>
+  )
+}
+```
+
+### 4. Mount status, error retry, loading, and pagination slots
+
+Render [`<FacetedFilterStatus>`](/docs/components/faceted-filter#facetedfilterstatus), [`<FacetedFilterError>`](/docs/components/faceted-filter#facetedfiltererror) with [`<FacetedFilterRetry>`](/docs/components/faceted-filter#facetedfilterretry), [`<FacetedFilterLoading>`](/docs/components/faceted-filter#facetedfilterloading), and [`<FacetedFilterLoadMore mode="infinite" />`](/docs/components/faceted-filter#facetedfilterloadmore). Both initial fetches and next-page failures can then recover without losing selections.
+
+```tsx
+// #fold Show imports
+"use client"
+
+import {
+  FacetedFilterError,
+  FacetedFilterLoading,
+  FacetedFilterLoadMore,
+  FacetedFilterRetry,
+  FacetedFilterStatus,
+} from "@/components/ui/shadcn-extended/faceted-filter"
+// #endfold
+
+export function AsyncRecoverySlots({
+  isRefetching,
+}: {
+  readonly isRefetching: boolean
+}) {
+  return (
+    <>
+      <FacetedFilterStatus>
+        {isRefetching ? "Updating results..." : null}
+      </FacetedFilterStatus>
+      <FacetedFilterError>
+        {(err) => (
+          <div className="flex items-center justify-between gap-2">
+            <span>{err instanceof Error ? err.message : "Load failed"}</span>
+            <FacetedFilterRetry />
+          </div>
+        )}
+      </FacetedFilterError>
+      <FacetedFilterLoading>Loading products...</FacetedFilterLoading>
+      <FacetedFilterLoadMore mode="infinite" />
+    </>
+  )
+}
+```
+
+## Complete example
+
+### Zero-dependency remote search + virtualization (`useAsyncFacetItems` + `useVirtualFacetList`)
+
+```tsx
+// #fold Show imports
+"use client"
+
+import { useCallback, useState, type CSSProperties } from "react"
+
+import {
+  FacetedFilter,
+  FacetedFilterContent,
+  FacetedFilterEmpty,
+  FacetedFilterError,
+  FacetedFilterFooter,
+  FacetedFilterGroupLabel,
+  FacetedFilterInput,
+  FacetedFilterItem,
+  FacetedFilterList,
+  FacetedFilterLoading,
+  FacetedFilterLoadMore,
+  FacetedFilterRetry,
+  FacetedFilterStatus,
+  FacetedFilterTrigger,
+  FacetedFilterViewport,
+  useFacetedFilter,
+  useFacetedFilterFilteredItems,
+  useFacetedFilterVirtualSync,
+  type FacetOption,
+} from "@/components/ui/shadcn-extended/faceted-filter"
+import {
+  useAsyncFacetItems,
+  type AsyncFacetFetchParams,
+} from "@/hooks/use-async-facet-items"
+import { useVirtualFacetList } from "@/hooks/use-virtual-facet-list"
+// #endfold
+
+function VirtualizedAsyncViewport() {
+  const { meta } = useFacetedFilter()
+  const filteredItems = useFacetedFilterFilteredItems()
+  const virtual = useVirtualFacetList({
+    items: filteredItems,
+    getScrollElement: meta.getScrollElement,
+    estimateGroupHeight: 28,
+    overscan: 6,
+  })
+
+  useFacetedFilterVirtualSync(virtual)
+
+  return (
+    <FacetedFilterViewport className="h-64 max-h-64">
+      <FacetedFilterList className="block">
+        <div
+          role="presentation"
+          className="relative w-full h-(--virtual-total-size)"
+          style={
+            {
+              "--virtual-total-size": `${virtual.totalSize}px`,
+            } as CSSProperties
+          }
+        >
+          {virtual.virtualRows.map((entry) => (
+            <div
+              key={entry.key}
+              role="presentation"
+              className="absolute inset-x-0 top-0 h-(--virtual-row-size) translate-y-(--virtual-row-start) px-1"
+              style={
+                {
+                  "--virtual-row-size": `${entry.size}px`,
+                  "--virtual-row-start": `${entry.start}px`,
+                } as CSSProperties
+              }
+            >
+              {entry.row.kind === "group" ? (
+                <FacetedFilterGroupLabel>
+                  {entry.row.label}
+                </FacetedFilterGroupLabel>
+              ) : (
+                <FacetedFilterItem
+                  value={entry.row.item.value}
+                  index={entry.row.leafIndex}
+                  count={entry.row.item.count}
+                >
+                  {entry.row.item.label}
+                </FacetedFilterItem>
+              )}
+            </div>
+          ))}
+        </div>
+      </FacetedFilterList>
+      <FacetedFilterLoadMore mode="infinite" />
+    </FacetedFilterViewport>
+  )
+}
+
+export function AsyncVirtualizedProductsFilter() {
+  const [open, setOpen] = useState(false)
+  const [selected, setSelected] = useState<string[]>([])
+
+  const fetcher = useCallback(
+    async ({ query, cursor, signal }: AsyncFacetFetchParams<number>) => {
+      const skip = cursor ?? 0
+      const res = await fetch(
+        `/api/products?q=${encodeURIComponent(query)}&limit=50&skip=${skip}`,
+        { signal },
+      )
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const payload = (await res.json()) as {
+        readonly items: FacetOption<string>[]
+        readonly nextCursor: number | null
+        readonly totalCount: number
+      }
+      return {
+        items: payload.items,
+        nextCursor: payload.nextCursor,
+        hasMore: payload.nextCursor !== null,
+        totalCount: payload.totalCount,
+      }
+    },
+    [],
+  )
+
+  const asyncFacet = useAsyncFacetItems({
+    fetcher,
+    enabled: open,
+    debounceMs: 250,
+    keepPreviousData: true,
+  })
+
+  return (
+    <FacetedFilter
+      title="Products"
+      open={open}
+      onOpenChange={setOpen}
+      value={selected}
+      onValueChange={setSelected}
+      selectedOrder="pinned-unmatched"
+      virtualized
+      {...asyncFacet.filterProps}
+    >
+      <FacetedFilterTrigger />
+      <FacetedFilterContent className="w-80">
+        <FacetedFilterInput placeholder="Search products..." />
+        <FacetedFilterStatus>
+          {asyncFacet.isRefetching ? "Updating results..." : null}
+        </FacetedFilterStatus>
+        <FacetedFilterError>
+          {(err) => (
+            <div className="flex items-center justify-between gap-2">
+              <span>{err instanceof Error ? err.message : "Load failed"}</span>
+              <FacetedFilterRetry />
+            </div>
+          )}
+        </FacetedFilterError>
+        <FacetedFilterLoading>Loading products...</FacetedFilterLoading>
+        <VirtualizedAsyncViewport />
+        <FacetedFilterEmpty>
+          {({ inputValue }) => `No products matching "${inputValue}".`}
+        </FacetedFilterEmpty>
+        <FacetedFilterFooter />
+      </FacetedFilterContent>
+    </FacetedFilter>
+  )
+}
+```
+
+### Wiring `@tanstack/react-query` `useInfiniteQuery` instead of `useAsyncFacetItems`
+
+```tsx
+// #fold Show imports
+"use client"
+
+import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query"
+import { useMemo, useState } from "react"
+
+import {
+  createFacetItems,
+  FacetedFilter,
+  FacetedFilterContent,
+  FacetedFilterEmpty,
+  FacetedFilterError,
+  FacetedFilterInput,
+  FacetedFilterItem,
+  FacetedFilterList,
+  FacetedFilterLoading,
+  FacetedFilterLoadMore,
+  FacetedFilterRetry,
+  FacetedFilterTrigger,
+  FacetedFilterViewport,
+  mergeFacetPages,
+  type FacetOption,
+} from "@/components/ui/shadcn-extended/faceted-filter"
+// #endfold
+
+interface AssigneePage {
+  readonly items: FacetOption<string>[]
+  readonly nextCursor: string | null
+  readonly totalCount: number
+}
+
+export function QueryBackedAssigneeFilter() {
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState("")
+  const [selected, setSelected] = useState<string[]>([])
+
+  const infinite = useInfiniteQuery<AssigneePage>({
+    queryKey: ["facet-assignees", query],
+    initialPageParam: null as string | null,
+    enabled: open,
+    placeholderData: keepPreviousData,
+    queryFn: async ({ pageParam, signal }) => {
+      const params = new URLSearchParams({ q: query })
+      if (typeof pageParam === "string") params.set("cursor", pageParam)
+      const res = await fetch(`/api/assignees?${params.toString()}`, { signal })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      return (await res.json()) as AssigneePage
+    },
+    getNextPageParam: (lastPage) => lastPage.nextCursor,
+  })
+
+  const items = useMemo(() => {
+    const pages = infinite.data?.pages.map((page) => page.items) ?? []
+    return createFacetItems(mergeFacetPages(pages))
+  }, [infinite.data])
+
+  const primaryError =
+    infinite.isError && !infinite.data ? infinite.error : null
+  const pageError = infinite.isFetchNextPageError ? infinite.error : null
+
+  return (
+    <FacetedFilter
+      title="Assignees"
+      open={open}
+      onOpenChange={setOpen}
+      items={items}
+      filter={null}
+      inputValue={query}
+      onInputValueChange={setQuery}
+      value={selected}
+      onValueChange={setSelected}
+      isLoading={infinite.isFetching && !infinite.isFetchingNextPage}
+      error={primaryError}
+      onRetry={() => void infinite.refetch()}
+      hasMore={infinite.hasNextPage}
+      isLoadingMore={infinite.isFetchingNextPage}
+      loadMoreError={pageError}
+      onLoadMore={() => void infinite.fetchNextPage()}
+      onRetryLoadMore={() => void infinite.fetchNextPage()}
+      totalCount={infinite.data?.pages[0]?.totalCount}
+      selectedOrder="pinned-unmatched"
+    >
+      <FacetedFilterTrigger />
+      <FacetedFilterContent className="w-80">
+        <FacetedFilterInput placeholder="Search assignees..." />
+        <FacetedFilterError>
+          <div className="flex items-center justify-between gap-2">
+            <span>Could not load assignees.</span>
+            <FacetedFilterRetry />
+          </div>
+        </FacetedFilterError>
+        <FacetedFilterLoading>Loading assignees...</FacetedFilterLoading>
+        <FacetedFilterViewport className="max-h-64">
+          <FacetedFilterList>
+            {(item, index) => (
+              <FacetedFilterItem
+                key={item.value}
+                value={item.value}
+                index={index}
+                count={item.count}
+              >
+                {item.label}
+              </FacetedFilterItem>
+            )}
+          </FacetedFilterList>
+          <FacetedFilterLoadMore mode="load-more" />
+        </FacetedFilterViewport>
+        <FacetedFilterEmpty>No matching assignees.</FacetedFilterEmpty>
+      </FacetedFilterContent>
+    </FacetedFilter>
+  )
+}
+```

@@ -23,6 +23,8 @@ export interface HtmlDocumentInspection {
   readonly linkedAssetStylesheets: ReadonlySet<string>
   readonly eagerAssetScripts: readonly string[]
   readonly antiFouc: HtmlAntiFoucStatus
+  readonly internalLinks: readonly string[]
+  readonly elementIds: ReadonlySet<string>
 }
 
 export function inspectHtmlDocument(html: string): HtmlDocumentInspection

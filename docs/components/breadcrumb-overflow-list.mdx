@@ -14,13 +14,13 @@ status: new
 
 Use `BreadcrumbOverflowList` when a sidebar, a search field or a longer translation can change how much of a path fits. The list measures the space inside the stock `Breadcrumb`. A path such as **Home / Projects / Atlas / API / Settings** can become **Home / … / API / Settings**. The menu then contains Projects followed by Atlas.
 
-For a fixed number of items at each Breakpoint, use [Breadcrumb Collapse](/docs/guides/hooks#use-breadcrumb-collapse). That hook leaves the markup up to you.
+For a fixed number of items at each Breakpoint, use [Breadcrumb Collapse](/docs/reference/hooks#use-breadcrumb-collapse). That hook leaves the markup up to you.
 
 ## Installation
 
 <InstallTabs name="breadcrumb-overflow-list" />
 
-Start with a shadcn/ui Base UI project using a `base-*` style. This installs the stock breadcrumb, button, dropdown and shared helpers. The standalone list has no dependency on NavigationMenu, Drawer, Drilldown, Adaptive or an adaptive overlay controller.
+Requires a `shadcn/ui` Base UI project (see [prerequisites](/docs/quick-start/vite#prerequisites)). Installs stock `breadcrumb`, `button`, `dropdown-menu`, and shared helpers without `NavigationMenu`, `Drawer`, `Drilldown`, `Adaptive`, or `useAdaptiveOverlay`.
 
 <InstallTabs name="breadcrumb-overflow-list-demo" />
 
@@ -72,6 +72,24 @@ The current page stays in the row. The list keeps the root when it fits with the
 
 ### `BreadcrumbOverflowList`
 
+Concept: [Breadcrumb Overflow](/docs/learn/menus-and-navigation#breadcrumb-overflow).
+
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  BreadcrumbOverflowList,
+  type BreadcrumbOverflowListProps,
+} from "@/components/ui/shadcn-extended/breadcrumb-overflow-list"
+// #endfold
+
+export const signature: (props: BreadcrumbOverflowListProps) => JSX.Element =
+  BreadcrumbOverflowList
+```
+
+- **Returns:** Stock `<BreadcrumbList>` (`<ol>`) containing the fitted visible ancestors, optional overflow dropdown or custom `overflow` panel trigger, separators, and terminal `<BreadcrumbPage>`. Before hydration, when space cannot fit the button and page, or when children are unsupported, renders the full horizontally scrollable trail.
+- **Throws / Dev warnings:** Does not throw. Logs a one-time development warning (`[shadcn-extended] Unsupported overflow entry. Showing the full scrollable list.`) when children contain unsupported wrappers, custom component labels, or non-standard item structures.
+
 <auto-type-table
   path="registry/shadcn/ui/navigation/breadcrumb-overflow-list.tsx"
   name="BreadcrumbOverflowListProps"
@@ -80,6 +98,12 @@ The current page stays in the row. The list keeps the root when it fits with the
 Pass decorative content through `separator` to replace the stock chevron. Customize the button's accessible name with `triggerLabel`, its contents with `triggerIcon`, and its width with `triggerWidth` (pixels, a CSS length, or `"max-content"`, default `2.25rem`). For a text button or the default `BreadcrumbEllipsis`, `triggerWidth="max-content"` measures the trigger intrinsically (for example `triggerLabel="Folders"`, `triggerIcon="Folders"` and `triggerWidth="max-content"`). Pass an explicit pixel or CSS length when `triggerIcon` is a custom component.
 
 For controlled use, pair `open` with `onOpenChange`. Until you accept a close request, the menu and button remain available. For an adaptive panel, supply the controller as `overlay`. The `overflow` callback receives the bound `dropdown`, the `trigger` and only the hidden `items`, ready to render in a named flat [Nav List](/docs/components/nav-list).
+
+## Data Attributes
+
+| Attribute             | Target           | Description                                                                                                                      |
+| --------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `data-adaptive-focus` | `BreadcrumbLink` | Optional stable focus identity when ancestor links share destinations or need deterministic focus recovery across width changes. |
 
 ## Switch only the overflow panel
 

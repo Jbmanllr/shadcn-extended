@@ -1,3 +1,4 @@
+// #fold
 "use client"
 
 import { useId } from "react"
@@ -38,6 +39,7 @@ import {
 } from "@/components/ui/sheet"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 import { useStagedValue } from "@/hooks/use-staged-value"
+// #endfold
 
 export function EditProfile({
   defaultName = "Ada Lovelace",

@@ -15,7 +15,7 @@ status: new
 
 ### Use when
 
-- You want to add precision corner treatments (`crosshair`, `dots`, `brackets`, `extend`, or `crop`) to a positioned (`relative`) stock `Button`, link, or panel without changing its layout box, focus ring, or pointer target.
+- You want to add aligned corner treatments (`crosshair`, `dots`, `brackets`, `extend`, or `crop`) to a positioned (`relative`) stock `Button`, link, or panel without changing its layout box, focus ring, or pointer target.
 - You want marks that work on first paint with page scripts disabled, inherit page-level `--mark-*` tokens, and hide individual logical corners in CSS across writing directions and breakpoints.
 - You want a single lightweight decoration on a group wrapper instead of repeating corner elements on every inner control.
 
@@ -23,7 +23,7 @@ status: new
 
 - **The host already supplies its own `cornerMarks` prop:** `Container` and `Grid` accept `cornerMarks` directly and render the same shared corner rules automatically. Do not nest an extra `<CornerMarks />` child inside a host that already provides `cornerMarks`.
 - **Every item in a dense group would carry redundant marks:** Apply a single `<CornerMarks />` on the shared group frame when only the outer silhouette needs corners.
-- **You need per-corner mixed finishes or automatic intersection detection:** `CornerMarks` draws one finish per box. Use `GridMark` for explicit line coordinates and `GridIntersections` for automatic junction detection on a `Grid`.
+- **You need per-corner mixed finishes or Automatic Intersection Detection:** `CornerMarks` draws one finish per box. Use `GridMark` for explicit line coordinates and `GridIntersections` for automatic junction detection on a `Grid`.
 
 ## Installation
 
@@ -31,9 +31,7 @@ status: new
 
 ### Prerequisites & Peer Setup
 
-- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`).
-- Installs `@/components/ui/shadcn-extended/corner-marks.tsx` and appends the shared `[data-slot="corner-marks"]` CSS rules once to your global stylesheet without modifying host theme tokens or adding npm packages.
-- For manual installation, copy the component source and the manifest CSS rules from the **Manual** tab above into your global stylesheet once.
+Requires a `shadcn/ui` Base UI project (see [prerequisites](/docs/quick-start/vite#prerequisites)). Installs `corner-marks.tsx` and appends the `[data-slot="corner-marks"]` CSS rules once with zero extra npm packages (copy both from the **Manual** tab for manual installs).
 
 Runnable demo:
 
@@ -91,7 +89,7 @@ Mounting `<CornerMarks />` defaults to four centered crosshairs (`finish="crossh
 
 ### Visual tokens & local overrides
 
-Set `--mark-*` tokens on any ancestor to share one visual system across standalone controls, `Container`, and `Grid`, or override them locally via `className` on `<CornerMarks />` without affecting the host text color or siblings.
+`CornerMarks` shares the inherited `--mark-*` token contract across `Container` and `Grid` (see [Grid Mark](/docs/learn/layout-and-grids#grid-mark)) and overrides locally via `className` without affecting host text color:
 
 | Token                   | Default        | Controls                                                             |
 | ----------------------- | -------------- | -------------------------------------------------------------------- |
@@ -106,7 +104,11 @@ Set `--mark-*` tokens on any ancestor to share one visual system across standalo
 Share `--corner-border-width` between a host border and its decoration so changing the border width keeps every mark centered:
 
 ```tsx
-<div className="relative border-[length:var(--corner-border-width)] [--corner-border-width:2px]">
+// #fold
+import { CornerMarks } from "@/components/ui/shadcn-extended/corner-marks"
+// #endfold
+
+;<div className="relative border-[length:var(--corner-border-width)] [--corner-border-width:2px]">
   Thick border host
   <CornerMarks />
 </div>
@@ -124,7 +126,11 @@ Hide any logical corner independently in CSS by setting its logical corner token
 | `--corner-end-end`     | Bottom-right | Bottom-left  |
 
 ```tsx
-<div className="grid grid-cols-1 md:grid-cols-2">
+// #fold
+import { CornerMarks } from "@/components/ui/shadcn-extended/corner-marks"
+// #endfold
+
+;<div className="grid grid-cols-1 md:grid-cols-2">
   <div className="relative border p-4">
     Start panel
     <CornerMarks className="[--corner-end-start:transparent] [--corner-end-end:transparent] md:[--corner-end-start:initial] md:[--corner-start-end:transparent]" />
@@ -141,7 +147,11 @@ Hide any logical corner independently in CSS by setting its logical corner token
 `CornerMarks` leaves host spacing and overflow untouched. When using `extend` or `crop` near a viewport edge, reserve outer padding for the protruding arms and clip an inner content wrapper instead of setting `overflow-hidden` on the decorated host:
 
 ```tsx
-<div className="px-4">
+// #fold
+import { CornerMarks } from "@/components/ui/shadcn-extended/corner-marks"
+// #endfold
+
+;<div className="px-4">
   <div className="relative border">
     <div className="overflow-hidden p-4">Clipped inner content</div>
     <CornerMarks finish="crop" />
@@ -159,10 +169,71 @@ Hide any logical corner independently in CSS by setting its logical corner token
 
 ### `CornerMarks`
 
+Concept: [Grid Mark](/docs/learn/layout-and-grids#grid-mark).
+
+```ts
+// #fold Type check
+import type { JSX } from "react"
+import {
+  CornerMarks,
+  type CornerMarksProps,
+} from "@/components/ui/shadcn-extended/corner-marks"
+// #endfold
+
+export const signature: (props: CornerMarksProps) => JSX.Element = CornerMarks
+```
+
+- **Returns:** An empty decorative `<span aria-hidden="true" data-slot="corner-marks" data-finish={finish} />` painted in CSS outside normal flow.
+- **Throws / Dev warnings:** None.
+
 <auto-type-table
   path="registry/shadcn/ui/layout/corner-marks.tsx"
   name="CornerMarksProps"
 />
+
+### `CORNER_MARKS_FINISHES`
+
+Frozen tuple of the five supported corner mark finishes (`type CornerMarksFinish = (typeof CORNER_MARKS_FINISHES)[number]`). Concept: [Grid Mark](/docs/learn/layout-and-grids#grid-mark).
+
+```ts
+// #fold Type check
+import { CORNER_MARKS_FINISHES } from "@/components/ui/shadcn-extended/corner-marks"
+// #endfold
+
+export const signature: readonly [
+  "crosshair",
+  "dots",
+  "brackets",
+  "extend",
+  "crop",
+] = CORNER_MARKS_FINISHES
+```
+
+### `resolveCornerMarksFinish`
+
+Normalizes a host `cornerMarks` option (`boolean | "none" | CornerMarksFinish`) into a concrete `CornerMarksFinish` or `undefined`. Concept: [Grid Mark](/docs/learn/layout-and-grids#grid-mark).
+
+```ts
+// #fold Type check
+import {
+  resolveCornerMarksFinish,
+  type CornerMarksFinish,
+} from "@/components/ui/shadcn-extended/corner-marks"
+// #endfold
+
+export const signature: (option: unknown) => CornerMarksFinish | undefined =
+  resolveCornerMarksFinish
+```
+
+- **Returns:** `"crosshair"` when `option === true`, the matching `CornerMarksFinish` when `option` is in `CORNER_MARKS_FINISHES`, or `undefined` otherwise (including `false`, `"none"`, or unrecognized values).
+- **Throws / Dev warnings:** None.
+
+## Data Attributes
+
+| Attribute     | Target        | Description                                                                        |
+| ------------- | ------------- | ---------------------------------------------------------------------------------- |
+| `data-slot`   | `CornerMarks` | Always `"corner-marks"`.                                                           |
+| `data-finish` | `CornerMarks` | Active visual finish: `"crosshair" \| "dots" \| "brackets" \| "extend" \| "crop"`. |
 
 ## Source
 

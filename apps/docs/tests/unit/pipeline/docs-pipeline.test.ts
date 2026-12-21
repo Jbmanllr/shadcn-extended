@@ -8,6 +8,7 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { MemoryRouter } from "react-router"
 import { rawConfigSchema } from "shadcn/schema"
+import { createHighlighter } from "shiki"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("fumadocs-mdx/macro", () => ({
@@ -20,11 +21,14 @@ import { CATALOG_COMPONENTS } from "../../../src/.generated/catalog"
 import { makeTempDir } from "../infra/temp-directory"
 import { AIHandoffMenu } from "../../../src/components/ai-handoff-menu"
 import {
+  Aside,
   getMdxComponents,
   InstallTabs,
   MdxPageContext,
   RelatedComponents,
 } from "../../../src/components/mdx-components"
+import { transformerCodeFolds } from "../../../src/build/shiki-fold-transformer"
+import { parseCodeFolds } from "../../../src/shared/code-folds"
 import {
   buildAiHandoffLinks,
   buildMcpConfigSnippet,
@@ -38,8 +42,12 @@ import { createFilteredTypeTablePipeline } from "../../../src/lib/filtered-type-
 import {
   buildOrderedDocsPageTree,
   docsFrontmatterSchema,
+  GUIDE_ORDER,
   source,
 } from "../../../src/lib/source"
+import { deriveExpectedPublicRoutes } from "../../../scripts/lib/expected-routes.mjs"
+import { readPublishedUrlsManifest } from "../../../src/build/published-urls"
+import { highlightFoldedCode } from "../../../src/lib/shiki-highlight"
 import { runServerE2e, stopProcess } from "../../../scripts/e2e-runner.mjs"
 import {
   parseDocsPathnameSlugs,
@@ -521,15 +529,42 @@ describe("Filtered TypeTable pipeline & O(1) invariants", () => {
 })
 
 describe("Multi-source pageTree programmatic ordering", () => {
-  it("keeps the Studio link and every custom component in a compact docs sidebar", () => {
+  it("builds the top-level Quick Starts, Learn, Guides (with Recipes), Adaptive, and Reference (with Components) hierarchy", () => {
     const rawChildren: PageTree.Node[] = [
       { type: "page", name: "Documentation", url: "/docs" },
-      { type: "page", name: "CLI & MCP", url: "/docs/guides/cli-and-mcp" },
-      { type: "page", name: "Installation", url: "/docs/guides/installation" },
       {
         type: "page",
-        name: "Date and time",
-        url: "/docs/guides/date-and-time",
+        name: "Coding Agents & MCP",
+        url: "/docs/quick-start/agents-mcp",
+      },
+      {
+        type: "page",
+        name: "React & Vite (CLI)",
+        url: "/docs/quick-start/vite",
+      },
+      {
+        type: "page",
+        name: "Next.js App Router (RSC)",
+        url: "/docs/quick-start/nextjs",
+      },
+      { type: "page", name: "Styling", url: "/docs/learn/styling" },
+      { type: "page", name: "Date and time", url: "/docs/learn/date-and-time" },
+      {
+        type: "page",
+        name: "Choosing a Surface",
+        url: "/docs/learn/choosing-a-surface",
+      },
+      { type: "page", name: "Guides & Recipes", url: "/docs/guides" },
+      {
+        type: "page",
+        name: "Configuration",
+        url: "/docs/reference/configuration",
+      },
+      { type: "page", name: "Standalone Hooks", url: "/docs/reference/hooks" },
+      {
+        type: "page",
+        name: "Styles & CSS Contracts",
+        url: "/docs/reference/styles",
       },
       ...CATALOG_COMPONENTS.map((entry): PageTree.Item => ({
         type: "page",
@@ -546,10 +581,11 @@ describe("Multi-source pageTree programmatic ordering", () => {
     const ordered = buildOrderedDocsPageTree(rawTree, CATALOG_COMPONENTS)
     expect(ordered.children.map((node) => node.name)).toEqual([
       "Overview",
+      "Quick Starts",
+      "Learn",
       "Guides",
       "Adaptive",
-      "Recipes",
-      "Components",
+      "Reference",
     ])
     expect(ordered.children).toContainEqual(
       expect.objectContaining({
@@ -562,7 +598,26 @@ describe("Multi-source pageTree programmatic ordering", () => {
       if (node.type === "folder") expect(node.defaultOpen).not.toBe(true)
     }
 
-    const recipesFolder = ordered.children.find(
+    const quickStartFolder = ordered.children.find(
+      (node): node is PageTree.Folder =>
+        node.type === "folder" && node.name === "Quick Starts",
+    )
+    expect(
+      quickStartFolder?.children.map((node) =>
+        node.type === "page" ? node.url : "",
+      ),
+    ).toEqual([
+      "/docs/quick-start/vite",
+      "/docs/quick-start/nextjs",
+      "/docs/quick-start/agents-mcp",
+    ])
+
+    const guidesFolder = ordered.children.find(
+      (node): node is PageTree.Folder =>
+        node.type === "folder" && node.name === "Guides",
+    )
+    expect(guidesFolder?.index?.url).toBe("/docs/guides")
+    const recipesFolder = guidesFolder?.children.find(
       (node): node is PageTree.Folder =>
         node.type === "folder" && node.name === "Recipes",
     )
@@ -571,7 +626,21 @@ describe("Multi-source pageTree programmatic ordering", () => {
       expect.objectContaining({ url: "/recipes/edit-profile" }),
     )
 
-    const components = ordered.children.find(
+    const referenceFolder = ordered.children.find(
+      (node): node is PageTree.Folder =>
+        node.type === "folder" && node.name === "Reference",
+    )
+    expect(
+      referenceFolder?.children
+        .filter((node): node is PageTree.Item => node.type === "page")
+        .map((node) => node.url),
+    ).toEqual([
+      "/docs/reference/hooks",
+      "/docs/reference/styles",
+      "/docs/reference/configuration",
+    ])
+
+    const components = referenceFolder?.children.find(
       (node): node is PageTree.Folder =>
         node.type === "folder" && node.name === "Components",
     )
@@ -584,37 +653,88 @@ describe("Multi-source pageTree programmatic ordering", () => {
         .sort((a, b) => a.title.localeCompare(b.title, "en"))
         .map((entry) => "/docs/components/" + entry.name),
     )
-
-    const guidesFolder = ordered.children.find(
-      (node): node is PageTree.Folder =>
-        node.type === "folder" && node.name === "Guides",
-    )
-    expect(
-      guidesFolder?.children.map((node) =>
-        node.type === "page" ? node.url : "",
-      ),
-    ).toEqual([
-      "/docs/guides/installation",
-      "/docs/guides/date-and-time",
-      "/docs/guides/cli-and-mcp",
-    ])
   })
 
-  it("places choosing-a-surface first inside the Guides folder ahead of installation", () => {
+  it("orders all 9 Learn chapters in strict acyclic learning-graph order ahead of later concepts", () => {
     const rawTree: PageTree.Root = {
       name: "Docs",
       children: [
-        { type: "page", name: "CLI & MCP", url: "/docs/guides/cli-and-mcp" },
+        { type: "page", name: "Styling", url: "/docs/learn/styling" },
         {
           type: "page",
-          name: "Installation",
-          url: "/docs/guides/installation",
+          name: "Layout & Grids",
+          url: "/docs/learn/layout-and-grids",
         },
         {
           type: "page",
-          name: "Choosing a surface",
-          url: "/docs/guides/choosing-a-surface",
+          name: "Bars & Scroll",
+          url: "/docs/learn/bars-and-scroll",
         },
+        {
+          type: "page",
+          name: "Menus & Navigation",
+          url: "/docs/learn/menus-and-navigation",
+        },
+        {
+          type: "page",
+          name: "Date and time",
+          url: "/docs/learn/date-and-time",
+        },
+        {
+          type: "page",
+          name: "Selection Commit",
+          url: "/docs/learn/selection-commit",
+        },
+        {
+          type: "page",
+          name: "Overlay Sessions",
+          url: "/docs/learn/overlay-sessions",
+        },
+        {
+          type: "page",
+          name: "Resolution Cascade",
+          url: "/docs/learn/resolution-cascade",
+        },
+        {
+          type: "page",
+          name: "Choosing a Surface",
+          url: "/docs/learn/choosing-a-surface",
+        },
+      ],
+    }
+
+    const ordered = buildOrderedDocsPageTree(rawTree, CATALOG_COMPONENTS)
+    const learnFolder = ordered.children.find(
+      (node): node is PageTree.Folder =>
+        node.type === "folder" && node.name === "Learn",
+    )
+    expect(
+      learnFolder?.children.map((node) =>
+        node.type === "page" ? node.url : "",
+      ),
+    ).toEqual([
+      "/docs/learn/choosing-a-surface",
+      "/docs/learn/resolution-cascade",
+      "/docs/learn/overlay-sessions",
+      "/docs/learn/selection-commit",
+      "/docs/learn/date-and-time",
+      "/docs/learn/menus-and-navigation",
+      "/docs/learn/bars-and-scroll",
+      "/docs/learn/layout-and-grids",
+      "/docs/learn/styling",
+    ])
+  })
+
+  it("orders all 6 standalone task Guides deterministically ahead of the Recipes subfolder and publishes them in expectedRoutes and published-urls.json", () => {
+    const rawTree: PageTree.Root = {
+      name: "Docs",
+      children: [
+        { type: "page", name: "Guides & Recipes", url: "/docs/guides" },
+        ...[...GUIDE_ORDER].reverse().map((slug): PageTree.Item => ({
+          type: "page",
+          name: slug,
+          url: `/docs/guides/${slug}`,
+        })),
       ],
     }
 
@@ -623,15 +743,126 @@ describe("Multi-source pageTree programmatic ordering", () => {
       (node): node is PageTree.Folder =>
         node.type === "folder" && node.name === "Guides",
     )
-    expect(
-      guidesFolder?.children.map((node) =>
-        node.type === "page" ? node.url : "",
-      ),
-    ).toEqual([
-      "/docs/guides/choosing-a-surface",
-      "/docs/guides/installation",
-      "/docs/guides/cli-and-mcp",
-    ])
+    expect(guidesFolder?.index?.url).toBe("/docs/guides")
+
+    const expectedGuideUrls = GUIDE_ORDER.map((slug) => `/docs/guides/${slug}`)
+    const pageChildren = guidesFolder?.children.filter(
+      (node): node is PageTree.Item => node.type === "page",
+    )
+    expect(pageChildren?.map((node) => node.url)).toEqual(expectedGuideUrls)
+    expect(guidesFolder?.children.at(-1)).toMatchObject({
+      type: "folder",
+      name: "Recipes",
+    })
+
+    const repoRoot = path.resolve(import.meta.dirname, "../../../../..")
+    const expectedRoutes = deriveExpectedPublicRoutes(repoRoot)
+    const publishedManifest = readPublishedUrlsManifest(
+      path.join(repoRoot, "apps/docs/published-urls.json"),
+    )
+    for (const url of expectedGuideUrls) {
+      expect(expectedRoutes).toContain(url)
+      expect(Object.hasOwn(publishedManifest.routes, url)).toBe(true)
+      expect(publishedManifest.routes[url]?.length ?? 0).toBeGreaterThan(0)
+    }
+  })
+
+  it("highlights folded recipe TSX into clean copy source and interactive segments", async () => {
+    const sample = [
+      "// #fold",
+      '"use client"',
+      'import { Button } from "@/components/ui/button"',
+      "// #endfold",
+      "",
+      "export function Demo() {",
+      "  return <Button>Save</Button>",
+      "}",
+    ].join("\n")
+
+    const result = await highlightFoldedCode(sample, "tsx")
+
+    expect(result.cleanCode).not.toContain("#fold")
+    expect(result.cleanCode).not.toContain("#endfold")
+    expect(result.cleanHighlightedHtml).toMatch(/^<pre\b[^>]*><code\b/)
+    expect(result.cleanHighlightedHtml).not.toContain("data-code-raw")
+    expect(result.cleanHighlightedHtml).not.toContain("#fold")
+    expect(result.segments).toHaveLength(2)
+    expect(result.segments[0]).toMatchObject({
+      kind: "fold",
+      fold: { id: 0, label: "Show imports", lineCount: 2 },
+    })
+    expect(result.segments[1]).toMatchObject({ kind: "visible" })
+    expect(result.segments[1]?.html).toContain("Demo")
+  })
+
+  it("applies non-fold custom Shiki transformers to cleanCode and preserves raw code consistently on malformed folds", async () => {
+    const validSample = [
+      "// #fold",
+      'import { Button } from "@/components/ui/button"',
+      "// #endfold",
+      "",
+      "export function Demo() {",
+      "  return <Button>Save</Button>",
+      "}",
+    ].join("\n")
+
+    const withCustomTransformer = await highlightFoldedCode(
+      validSample,
+      "tsx",
+      {
+        transformers: [
+          {
+            name: "test:custom-marker",
+            pre(node) {
+              node.properties["data-custom-pre"] = "yes"
+            },
+            line(node, lineNumber) {
+              node.properties["data-line-number"] = String(lineNumber)
+            },
+          },
+        ],
+      },
+    )
+
+    expect(withCustomTransformer.cleanCode).not.toContain("#fold")
+    expect(withCustomTransformer.cleanHighlightedHtml).toContain(
+      'data-custom-pre="yes"',
+    )
+    expect(withCustomTransformer.cleanHighlightedHtml).toContain(
+      'data-line-number="1"',
+    )
+    expect(withCustomTransformer.cleanHighlightedHtml).not.toContain("#fold")
+    expect(withCustomTransformer.segments).toHaveLength(2)
+    expect(withCustomTransformer.segments[0]).toMatchObject({
+      kind: "fold",
+      fold: { id: 0, label: "Show imports", lineCount: 1 },
+    })
+    expect(withCustomTransformer.segments[0]?.html).toContain(
+      'data-custom-pre="yes"',
+    )
+    expect(withCustomTransformer.segments[0]?.html).toContain(
+      'data-line-number="1"',
+    )
+    expect(withCustomTransformer.segments[0]?.html).not.toContain("#fold")
+    expect(withCustomTransformer.segments[1]).toMatchObject({
+      kind: "visible",
+    })
+    expect(withCustomTransformer.segments[1]?.html).toContain("Demo")
+
+    const malformedSample = [
+      "// #fold",
+      'import { Button } from "@/components/ui/button"',
+      "export const broken = 1",
+    ].join("\n")
+
+    const malformed = await highlightFoldedCode(malformedSample, "tsx")
+    expect(malformed.cleanCode).toBe(malformedSample)
+    expect(malformed.cleanHighlightedHtml).toContain("#fold")
+    expect(malformed.segments).toHaveLength(1)
+    expect(malformed.segments[0]).toEqual({
+      kind: "visible",
+      html: malformed.cleanHighlightedHtml,
+    })
   })
 })
 
@@ -822,6 +1053,166 @@ describe("AI handoff links, MDX interactive components SSR, & persistent PM tabs
     )
     expect(tableHtml).toContain('data-slot="kbd"')
     expect(tableHtml).toContain("Escape")
+  })
+
+  it("parses code folds, tags folded Shiki lines, and renders closed-by-default collapsible folds without leaking markers", async () => {
+    const sample = [
+      "// #fold",
+      'import { Container } from "@/components/ui/shadcn-extended/container"',
+      "// #endfold",
+      "",
+      "<Container rails>Hello</Container>",
+    ].join("\n")
+
+    const parsed = parseCodeFolds(sample)
+    expect(parsed.errors).toEqual([])
+    expect(parsed.folds).toEqual([
+      { id: 0, label: "Show imports", startLine: 0, endLine: 0, lineCount: 1 },
+    ])
+    expect(parsed.cleanCode).toBe(
+      [
+        'import { Container } from "@/components/ui/shadcn-extended/container"',
+        "",
+        "<Container rails>Hello</Container>",
+      ].join("\n"),
+    )
+
+    const customLabel = parseCodeFolds(
+      [
+        "// #fold Show helper component",
+        "function Cards() { return null }",
+        "// #endfold",
+        "<Cards />",
+      ].join("\n"),
+    )
+    expect(customLabel.errors).toEqual([])
+    expect(customLabel.folds[0]?.label).toBe("Show helper component")
+
+    expect(parseCodeFolds("// #fold\nconst a = 1\n").errors).toHaveLength(1)
+    expect(parseCodeFolds("const a = 1\n// #endfold\n").errors).toHaveLength(1)
+    expect(
+      parseCodeFolds(
+        "// #fold\n// #fold\nconst a = 1\n// #endfold\n// #endfold",
+      ).errors.length,
+    ).toBeGreaterThan(0)
+    expect(
+      parseCodeFolds("// #fold\n// #endfold\nconst a = 1").errors,
+    ).toHaveLength(1)
+
+    const highlighter = await createHighlighter({
+      themes: ["github-light"],
+      langs: ["tsx"],
+    })
+    let hast: ReturnType<typeof highlighter.codeToHast>
+    try {
+      hast = highlighter.codeToHast(sample, {
+        lang: "tsx",
+        theme: "github-light",
+        transformers: [transformerCodeFolds()],
+      })
+    } finally {
+      highlighter.dispose()
+    }
+    const preNode = hast.children[0] as {
+      readonly tagName: string
+      readonly properties: Record<string, unknown>
+      readonly children: ReadonlyArray<{
+        readonly tagName: string
+        readonly children: ReadonlyArray<{
+          readonly type: string
+          readonly tagName?: string
+          readonly properties?: Record<string, unknown>
+        }>
+      }>
+    }
+    expect(preNode.tagName).toBe("pre")
+    expect(preNode.properties["data-code-folds"]).toBe(
+      JSON.stringify([{ id: 0, label: "Show imports", lineCount: 1 }]),
+    )
+    expect(preNode.properties["data-code-raw"]).toBe(parsed.cleanCode)
+
+    const lineElements = preNode.children[0]!.children.filter(
+      (child) => child.type === "element",
+    )
+    expect(lineElements).toHaveLength(3)
+    expect(lineElements[0]!.properties?.["data-code-fold"]).toBe("0")
+    expect(lineElements[1]!.properties?.["data-code-fold"]).toBeUndefined()
+    expect(lineElements[2]!.properties?.["data-code-fold"]).toBeUndefined()
+
+    const mdxComponents = getMdxComponents()
+    const PreComp = mdxComponents.pre!
+    const foldedHtml = renderToStaticMarkup(
+      createElement(
+        PreComp as unknown as React.ComponentType<Record<string, unknown>>,
+        {
+          "data-code-folds": preNode.properties["data-code-folds"],
+          "data-code-raw": preNode.properties["data-code-raw"],
+          children: createElement(
+            "code",
+            null,
+            createElement(
+              "span",
+              { className: "line", "data-code-fold": "0" },
+              'import { Container } from "@/components/ui/shadcn-extended/container"',
+            ),
+            "\n",
+            createElement("span", { className: "line" }),
+            "\n",
+            createElement(
+              "span",
+              { className: "line" },
+              "<Container rails>Hello</Container>",
+            ),
+          ),
+        },
+      ),
+    )
+
+    expect(foldedHtml).toContain('data-slot="code-fold"')
+    expect(foldedHtml).toMatch(
+      /<details\b(?![^>]*\bopen\b)[^>]*data-slot="code-fold"/,
+    )
+    expect(foldedHtml).toContain("Show imports")
+    expect(foldedHtml).toContain("(1 line)")
+    expect(foldedHtml).toContain('data-slot="code-fold-copy"')
+    expect(foldedHtml).toContain("Container")
+    expect(foldedHtml).not.toContain("#fold")
+    expect(foldedHtml).not.toContain("#endfold")
+    expect(foldedHtml).not.toContain("data-code-raw")
+
+    const plainHtml = renderToStaticMarkup(
+      createElement(
+        PreComp as unknown as React.ComponentType<Record<string, unknown>>,
+        {
+          children: createElement(
+            "code",
+            null,
+            createElement("span", { className: "line" }, "const x = 1"),
+          ),
+        },
+      ),
+    )
+    expect(plainHtml).not.toContain('data-slot="code-fold"')
+    expect(plainHtml).toContain("const x = 1")
+  })
+
+  it("registers Aside in getMdxComponents and renders a closed-by-default native <details> disclosure", () => {
+    const mdxComponents = getMdxComponents()
+    expect(mdxComponents.Aside).toBe(Aside)
+
+    const html = renderToStaticMarkup(
+      createElement(
+        Aside,
+        { title: "Why this stays closed" },
+        createElement("p", null, "Optional depth for returning readers."),
+      ),
+    )
+
+    expect(html).toContain('data-slot="aside"')
+    expect(html).toMatch(/<details\b(?![^>]*\bopen\b)[^>]*data-slot="aside"/)
+    expect(html).toContain("<summary")
+    expect(html).toContain("Why this stays closed")
+    expect(html).toContain("Optional depth for returning readers.")
   })
 
   it("renders DocsRoute metadata, JSON-LD, markdown link, breadcrumbs, and badges synchronously, and returns 404 for unknown docs routes", async () => {

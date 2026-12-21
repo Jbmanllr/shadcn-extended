@@ -31,10 +31,7 @@ status: new
 
 ### Prerequisites & Peer Setup
 
-- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`).
-- Installs `@/components/ui/shadcn-extended/container.tsx` alongside `@/components/ui/shadcn-extended/corner-marks.tsx` (the only layout item in its dependency closure) and appends their `@layer components` CSS rules once to your global stylesheet without modifying host theme tokens or adding npm packages.
-- Keeps `section`, `patterns`, `grid`, and `grid-intersections` out of its dependency closure. Install `section` or `patterns` separately when composing banded pages or textured spacers.
-- For manual installation, copy both `container.tsx` and `corner-marks.tsx` into `@/components/ui/shadcn-extended/` and copy each item's `@layer components` CSS rules from the **Manual** tab once into your global stylesheet.
+Requires a `shadcn/ui` Base UI project (see [prerequisites](/docs/quick-start/vite#prerequisites)). Installs `container.tsx` alongside `corner-marks.tsx` and appends their `@layer components` CSS rules once without pulling `section`, `patterns`, `grid`, or `grid-intersections`. For manual installs, copy both files and both `@layer components` rule blocks from the **Manual** tab.
 
 Runnable demo:
 
@@ -158,7 +155,11 @@ Customize Frame Rails on any ancestor or locally on a `Container`:
 CSS can hide and restore an eligible side at a responsive threshold, but cannot reveal a side excluded by `rails`.
 
 ```tsx
-<div className="[--rail-style:dashed] [--rail-width:2px]">
+// #fold
+import { Container } from "@/components/ui/shadcn-extended/container"
+// #endfold
+
+;<div className="[--rail-style:dashed] [--rail-width:2px]">
   <Container
     rails
     className="px-6 py-8 [--rail-inline-end-visibility:hidden] md:[--rail-inline-end-visibility:visible]"
@@ -172,10 +173,14 @@ CSS can hide and restore an eligible side at a responsive threshold, but cannot 
 
 `cornerMarks` defaults to `"none"`. Enable it with `cornerMarks` / `cornerMarks={true}` for crosshairs, or pass any of the five shared finishes (`"crosshair"`, `"dots"`, `"brackets"`, `"extend"`, `"crop"`). `Container` delegates directly to the shared `CornerMarks` renderer without adding a wrapper or requiring a second child, and supplies its inline and block edge widths in CSS so marks stay centered even when rails are thickened, hidden, or absent.
 
-All `--mark-*` visual tokens and logical corner suppression tokens (`--corner-start-start`, `--corner-start-end`, `--corner-end-start`, `--corner-end-end`) inherit normally and mirror in RTL. When using outward finishes (`extend` or `crop`) near a narrow viewport edge, reserve outer clearance on the parent and clip an inner content wrapper rather than setting `overflow-hidden` on the `Container` itself:
+Shared `--mark-*` visual tokens (see [Grid Mark](/docs/learn/layout-and-grids#grid-mark)) and logical corner suppression tokens (`--corner-start-start`, `--corner-start-end`, `--corner-end-start`, `--corner-end-end`) inherit normally and mirror in RTL. When using outward finishes (`extend` or `crop`) near a narrow viewport edge, reserve outer clearance on the parent and clip an inner content wrapper rather than setting `overflow-hidden` on the `Container` itself:
 
 ```tsx
-<div className="px-5">
+// #fold
+import { Container } from "@/components/ui/shadcn-extended/container"
+// #endfold
+
+;<div className="px-5">
   <Container rails cornerMarks="crop">
     <div className="overflow-hidden p-4">
       Clipped inner content with outward crop arms visible.
@@ -188,9 +193,7 @@ All `--mark-*` visual tokens and logical corner suppression tokens (`--corner-st
 
 ### Padding placement with `Section` and opt-in `patterns`
 
-Put horizontal padding on `Section` when you want outer gutter space outside the Frame Rails. Moving horizontal padding from `Section` into `Container` keeps inner content width identical while pushing the rails out to the host edges. Moving vertical padding (`12px` top and bottom around a `40px` block) from `Section` into `Container` grows the rails from `40px` to `64px` so they stay continuous across bands.
-
-Install `patterns` separately to add a dotted spacer band along the same rails:
+Follow the [padding placement rules](/docs/learn/layout-and-grids#container) to keep **Frame Rails** continuous across adjacent bands, and install [`patterns`](/docs/reference/styles#patterns) separately to add a dotted spacer band along the same rails:
 
 ```tsx
 import { Container } from "@/components/ui/shadcn-extended/container"
@@ -220,21 +223,65 @@ export function BandedArticle() {
 
 ### Flush and inset Grids
 
-Assign each shared stroke and corner mark to one host:
-
-- **Container rails alone around a flush Grid:** keep horizontal edges on the Grid (`frame="horizontal"`).
-- **Section rules and Container rails around a flush Grid:** disable the Grid's perimeter (`frame={false}`).
-- **Padded inset Grid:** keep the Grid's default `frame` for its own inner outline.
-- **Marks on rails vs interior marks:** let `Container` own `cornerMarks` on its rails and each `Grid` own its interior marks; hide coinciding corners explicitly in CSS when adjacent bands share a point.
+Assign each shared stroke and corner mark to one host (`Container` owns `rails` and rail `cornerMarks`, flush `Grid` uses `frame={false}` or `frame="horizontal"`, and inset `Grid` keeps its own inner `frame`). See the [Section, Container, and Grid band layouts guide](/docs/guides/section-container-grid-bands) for complete multi-band compositions.
 
 ## API Reference
 
 ### `Container`
 
+Concept: [Container](/docs/learn/layout-and-grids#container).
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  Container,
+  type ContainerElement,
+  type ContainerProps,
+} from "@/components/ui/shadcn-extended/container"
+// #endfold
+
+export const signature: <T extends ContainerElement = "div">(
+  props: ContainerProps<T>,
+) => ReactElement = Container
+```
+
+- **Returns:** A single native HTML element matching `as` (defaults to `"div"`; unknown values fall back to `"div"`) with `data-slot="container"`, optional `data-rails`, and an optional shared `<CornerMarks />` child when `cornerMarks` resolves to a finish.
+- **Throws / Dev warnings:** None.
+
 <auto-type-table
   path="registry/shadcn/ui/layout/container.tsx"
   name="ContainerProps"
 />
+
+### `CONTAINER_ELEMENTS`
+
+Frozen tuple of the nine supported ADR-0032 native host elements accepted by `Container`'s `as` prop (`type ContainerElement = (typeof CONTAINER_ELEMENTS)[number]`). Concept: [Container](/docs/learn/layout-and-grids#container).
+
+```ts
+// #fold Type check
+import { CONTAINER_ELEMENTS } from "@/components/ui/shadcn-extended/container"
+// #endfold
+
+export const signature: readonly [
+  "div",
+  "section",
+  "article",
+  "aside",
+  "header",
+  "footer",
+  "main",
+  "nav",
+  "form",
+] = CONTAINER_ELEMENTS
+```
+
+## Data Attributes
+
+| Attribute    | Target      | Description                                                                                                                                          |
+| ------------ | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data-slot`  | `Container` | Always `"container"` (reserved; consumer overrides are ignored).                                                                                     |
+| `data-rails` | `Container` | Managed by `rails`: `"start end"` when `rails={true}`, `"start"` when `rails="start"`, `"end"` when `rails="end"`, omitted when disabled (reserved). |
 
 ## Source
 

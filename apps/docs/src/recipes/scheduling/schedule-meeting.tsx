@@ -1,3 +1,4 @@
+// #fold
 "use client"
 import { parseDate, Time } from "@internationalized/date"
 import { Button } from "@/components/ui/button"
@@ -31,6 +32,7 @@ import {
   DateTimePickerTimeSlots,
 } from "@/components/ui/shadcn-extended/date-time-picker"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+// #endfold
 
 export function ScheduleMeeting({
   label = "Schedule meeting",

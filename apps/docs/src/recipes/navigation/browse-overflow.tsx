@@ -1,3 +1,4 @@
+// #fold
 "use client"
 
 import { useSyncExternalStore, type ReactNode } from "react"
@@ -22,6 +23,7 @@ import {
   useNavigationMenuOverflow,
 } from "@/components/ui/shadcn-extended/navigation-menu-overflow-list"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
+// #endfold
 
 const defaults = {
   maxWidth: "9rem",

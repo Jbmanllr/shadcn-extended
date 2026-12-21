@@ -696,7 +696,7 @@ export function Example() {
 }
 \`\`\`
 
-Inline code like \`<Callout />\` and \`# Heading\` and links like <https://base-ui.com> are allowed.
+Inline code like \`<Callout />\` and \`# Heading\` and links like [Base UI](https://base-ui.com) are allowed.
 
 ## API Reference
 
@@ -982,6 +982,72 @@ related:
     )
   })
 
+  it('allows paired <Aside title="...">...</Aside> while rejecting missing title, open, self-closing, nested, unclosed, or stray closing Aside tags', () => {
+    const validAsideErrors = validateMdxDocument({
+      filePath: "docs/guides/aside-valid.mdx",
+      content: `---
+title: Aside Guide
+description: Verifies valid collapsible Aside usage in MDX docs.
+---
+
+## Overview
+
+<Aside title="Why swaps wait for IME composition">
+Composition updates the DOM outside React state.
+
+\`\`\`tsx
+const x = 1
+\`\`\`
+</Aside>
+`,
+      kind: "guide",
+      publicUiSlugs,
+      demoSlugs,
+    })
+    expect(validAsideErrors).toEqual([])
+
+    const invalidAsideErrors = validateMdxDocument({
+      filePath: "docs/guides/aside-invalid.mdx",
+      content: `---
+title: Invalid Aside Guide
+description: Verifies malformed Aside tags fail MDX validation.
+---
+
+<Aside title="Self closing" />
+
+<Aside>
+Missing title
+</Aside>
+
+<Aside title="Open by default" open>
+Should stay closed
+</Aside>
+
+</Aside>
+
+<Aside title="Outer">
+<Aside title="Nested">
+Inner
+</Aside>
+</Aside>
+
+<Aside title="Unclosed">
+Trailing prose
+`,
+      kind: "guide",
+      publicUiSlugs,
+      demoSlugs,
+    })
+
+    const joined = invalidAsideErrors.join("\n")
+    expect(joined).toContain('Tag "<Aside>" must wrap content')
+    expect(joined).toContain('<Aside> requires a non-empty string "title" prop')
+    expect(joined).toContain("<Aside> must stay closed by default")
+    expect(joined).toContain('Unexpected closing tag "</Aside>"')
+    expect(joined).toContain('Nested "<Aside>" is not allowed')
+    expect(joined).toContain('Unclosed tag "<Aside>"')
+  })
+
   it("keeps styling.mdx manual CSS in parity with patterns.manifest.json and marks grid-intersections experimental", () => {
     const assembled = assembleRegistryObject()
     const patternsItem = assembled.items.find(
@@ -990,7 +1056,7 @@ related:
     expect(patternsItem).toBeDefined()
 
     const stylingGuide = fs.readFileSync(
-      path.join(ROOT_DIR, "docs/guides/styling.mdx"),
+      path.join(ROOT_DIR, "docs/reference/styles.mdx"),
       "utf8",
     )
     expect(stylingGuide).toContain('<InstallTabs name="patterns" />')
@@ -1007,7 +1073,7 @@ related:
           },
         ],
         cssBlockMatch![1],
-        { indexCssPath: "docs/guides/styling.mdx" },
+        { indexCssPath: "docs/reference/styles.mdx" },
       ),
     ).toEqual([])
 

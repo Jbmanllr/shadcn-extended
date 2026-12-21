@@ -1,0 +1,166 @@
+---
+title: Layout, Sections & Grids
+description: Compose Sections, aligned Containers with Frame Rails, responsive Grids, Grid Guides, Guide Clipping, Grid Marks, and Automatic Intersection Detection.
+---
+
+Architectural editorial and SaaS layouts often align vertical rails across stacked page bands, draw crisp 1 px interior grid lines even across empty tracks, clip lines selectively behind photography, and place registration marks at grid crossings. Hand-building those lines with per-cell CSS borders creates doubled 2 px seams, gaps around spanning cards, and breaks whenever columns reflow.
+
+`shadcn-extended` provides five CSS-first layout primitives—[`Section`](/docs/components/section#section), [`Container`](/docs/components/container#container), [`Grid`](/docs/components/grid#grid), [`CornerMarks`](/docs/components/corner-marks#cornermarks), and optional experimental [`GridIntersections`](/docs/components/grid-intersections#gridintersections)—that paint frames, guides, and corner marks on first paint with zero client JavaScript by default.
+
+## Section
+
+Stacking full-bleed page bands with top and bottom borders doubles interior hairlines to 2 px wherever two bands meet.
+
+A **Section** is a full-width region of a page that groups related content. A full-width [`Section`](/docs/components/section#section) can hold a heading, a narrow article, or a [**Grid**](#grid), and draws shared horizontal separators with `rules` (`true`, `"top"`, `"bottom"`) without doubled borders between adjacent bands.
+
+## Container
+
+Aligning headings, articles, and multi-column grids to the same horizontal edges breaks when components hard-code conflicting max-widths and side padding.
+
+A **Container** is a layout region that controls the width and alignment of its content. [`Container`](/docs/components/container#container) centers up to `--layout-max-width` (defaulting to Tailwind's `--container-7xl`, `80rem`) with zero forced padding or gutters so you control spacing directly via `className`. Put horizontal padding on [`Section`](/docs/components/section#section) for outer gutter space outside **Frame Rails**, or put padding inside [`Container`](/docs/components/container#container) to keep rails aligned at the outer edges and continuous through vertical spacing.
+
+### Frame Rail
+
+A **Frame Rail** is a decorative vertical line along a side of a **Container** (`rails`, `"start"`, or `"end"`). Because **Frame Rails** paint in CSS at the outer edges of **Container**, they align continuously across stacked **Sections** even when inner articles or column counts differ.
+
+```tsx
+// #fold Show imports
+import { Container } from "@/components/ui/shadcn-extended/container"
+import { Section } from "@/components/ui/shadcn-extended/section"
+// #endfold
+
+export function BandedPage() {
+  return (
+    <>
+      <Section rules="bottom">
+        <Container rails className="px-6 py-12">
+          <h2 className="text-2xl font-semibold">Aligned bands</h2>
+        </Container>
+      </Section>
+      <Section rules="bottom" className="bg-muted/30">
+        <Container rails className="px-6 py-10">
+          <p className="max-w-prose text-muted-foreground">
+            Frame Rails align vertically across both Sections.
+          </p>
+        </Container>
+      </Section>
+    </>
+  )
+}
+```
+
+## Grid
+
+Plain CSS Grid places cells reliably, yet adding continuous interior dividers, equal square tracks, and responsive column spans requires repetitive wrapper markup.
+
+A **Grid** is a layout that arranges content in rows and columns. [`Grid`](/docs/components/grid#grid) can sit inside a **Container**, fill a **Section**, or occupy its host directly. Pass scalar or responsive maps for `columns`, `rows`, and cell placement, or add `grid-square` for equal square tracks.
+
+## Container Breakpoint
+
+A grid inside a narrow sidebar and another in the main pane share the same viewport width even though their available space differs.
+
+A **Container Breakpoint** is a width threshold for the space available to a layout inside its host container, distinct from a viewport [**Breakpoint**](/docs/learn/resolution-cascade#breakpoint).
+
+By default (`responsive="container"`), [`Grid`](/docs/components/grid#grid) responds to its own host width using CSS container queries (`--container-*`). Two **Grids** on the same page can cross different **Container Breakpoints** at the same viewport width. Switch to `responsive="viewport"` when a **Grid** must follow viewport [**Breakpoints**](/docs/learn/resolution-cascade#breakpoint) instead.
+
+## Grid Frame
+
+Adding a border to every cell doubles seams where cells meet and breaks around inset padding.
+
+A **Grid Frame** is the outline of a single **Grid** (`frame`: `true`, `false`, `"horizontal"`, or `"vertical"`). Its edges can coincide with **Frame Rails** or **Section** rules, or sit inset inside padded **Containers**.
+
+## Grid Guide
+
+Drawing interior dividers with cell borders leaves gaps across empty reserved tracks and breaks whenever cells span multiple columns.
+
+A **Grid Guide** is a decorative line between rows or columns of a **Grid** (`guides`: `true`, `false`, `"horizontal"`, or `"vertical"`). A **Grid Guide** can extend across empty reserved tracks or through a **Grid Cell** that spans several columns or rows. Set `segmentedGuides` to split guides at every track crossing.
+
+### Guide Inset
+
+A **Guide Inset** is the distance left clear at each end of an interior **Grid Guide** or each of its segments (`--guide-inset`, axis overrides `--guide-horizontal-inset` / `--guide-vertical-inset`, and logical start/end overrides). At a crossing, **Guide Inset** starts at the center of the gutter between tracks.
+
+## Grid Cell
+
+Wrapping semantic links, buttons, or cards in extra grid wrapper `<div>`s adds DOM depth and breaks direct-child layout rules.
+
+A **Grid Cell** is a region of a **Grid** that holds content and can cover one or more rows and columns (`colStart`, `rowStart`, `colSpan`, `rowSpan`). [`GridCell`](/docs/components/grid#gridcell) supports polymorphic native hosts (`div`, `article`, `a`, `button`, and more) and optional CSS background `pattern="hatched" | "dotted"` backed by [`patterns`](/docs/reference/styles#patterns).
+
+### Guide Clipping
+
+**Guide Clipping** is the selective hiding of a **Grid Guide** where it crosses a **Grid Cell** marked with `solid`. The hidden portion extends to the centers of the gutters that bound the cell—preserving the rest of the guide across neighboring tracks instead of hiding the entire line.
+
+## Grid Mark
+
+Positioning registration marks with absolute pixel offsets drifts whenever column widths or gutters change.
+
+A **Grid Mark** is a decorative symbol placed at a pair of **Grid** line coordinates ([`<GridMark x={2} y={2} finish="..." />`](/docs/components/grid#gridmark)). Its shape (`finish`: `"crosshair"`, `"brackets"`, `"crop"`, `"dots"`, `"ticks"`) can change while its line coordinates stay fixed. Standalone [`CornerMarks`](/docs/components/corner-marks#cornermarks) and the `cornerMarks` prop on [`Container`](/docs/components/container#container) and [`Grid`](/docs/components/grid#grid) reuse the same shared renderer and `--mark-*` CSS custom properties (`--mark-color`, `--mark-size`, `--mark-stroke`, `--mark-dot-size`, `--mark-offset`, `--mark-opacity`), inheriting from any ancestor without affecting host text color.
+
+```tsx
+// #fold Show imports
+import { Grid, GridCell, GridMark } from "@/components/ui/shadcn-extended/grid"
+// #endfold
+
+export function EditorialFeatureGrid() {
+  return (
+    <Grid
+      columns={{ base: 1, md: 3 }}
+      rows={2}
+      segmentedGuides
+      cornerMarks="crop"
+      className="[--guide-inset:8px] [--mark-size:10px]"
+    >
+      <GridCell
+        colStart={1}
+        rowStart={1}
+        colSpan={{ base: 1, md: 2 }}
+        solid
+        className="p-6"
+      >
+        Lead feature (clips interior vertical guide)
+      </GridCell>
+      <GridCell pattern="hatched" className="p-6">
+        Patterned sidebar cell
+      </GridCell>
+      <GridCell className="p-6">Metric A</GridCell>
+      <GridCell className="p-6">Metric B</GridCell>
+      <GridCell className="p-6">Metric C</GridCell>
+      <GridMark x={2} y={2} finish="crosshair" />
+    </Grid>
+  )
+}
+```
+
+## Grid Declaration Order
+
+When responsive placement puts two explicit marks on the same intersection or mixes fragments with direct children, visual position cannot deterministically choose a winner.
+
+**Grid Declaration Order** is the order in which an author places children directly inside a **Grid**, including those grouped in arrays or fragments. A custom component occupies one place in **Grid Declaration Order**, even when it renders several **Grid Cells**. When two explicit [`GridMark`](/docs/components/grid#gridmark) children target the same `(x, y)` point, the first eligible mark in **Grid Declaration Order** wins.
+
+## Automatic Intersection Detection
+
+Placing an explicit [`<GridMark>`](/docs/components/grid#gridmark) at every crossing of a large responsive grid becomes tedious when tracks reflow across widths.
+
+**Automatic Intersection Detection** is the optional client-side identification of visible crossings, T-junctions, and corners formed by a **Grid**'s **Grid Guides** and visible **Grid Frame** edges.
+
+Mount experimental [`GridIntersections`](/docs/components/grid-intersections#gridintersections) inside a specific [`Grid`](/docs/components/grid#grid) to opt that grid into automatic marks. An explicit [`GridMark`](/docs/components/grid#gridmark) or `cornerMarks` always takes precedence over an automatic mark at the same coordinate.
+
+<Aside title="First-paint parity and opt-in measurement budget">
+  [`Section`](/docs/components/section#section),
+  [`Container`](/docs/components/container#container),
+  [`CornerMarks`](/docs/components/corner-marks#cornermarks), and base
+  [`Grid`](/docs/components/grid#grid) ship zero client measurement, zero
+  `ResizeObserver` instances, and identical first paint with page scripts
+  disabled—and never pull
+  [`GridIntersections`](/docs/components/grid-intersections#gridintersections)
+  into the bundle. Opting one [`Grid`](/docs/components/grid#grid) into
+  [`GridIntersections`](/docs/components/grid-intersections#gridintersections)
+  mounts at most one `ResizeObserver` per enabled grid, batches intersection
+  updates per animation frame, and caches geometry across finish, opacity, and
+  `--mark-*` token changes.
+</Aside>
+
+Next, finish the Learn path by seeing how every component inherits your Base UI theme and exposes low-specificity CSS tokens in [Styling & Base UI Inheritance](/docs/learn/styling).
+
+<RelatedComponents
+  names={["section", "container", "grid", "corner-marks", "grid-intersections"]}
+/>

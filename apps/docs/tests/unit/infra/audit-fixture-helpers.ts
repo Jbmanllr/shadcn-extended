@@ -176,6 +176,8 @@ export const VALID_HEADERS = `/assets/*
   Content-Security-Policy: frame-ancestors 'self'
 `
 
+export const VALID_REDIRECTS = `# Cloudflare Workers static-asset redirects for test fixture.\n`
+
 export const DEFAULT_ANTI_FOUC_SCRIPT = `<script>${buildAntiFoucBootScript()}</script>`
 
 export function buildHtmlDocument(options: {
@@ -191,6 +193,7 @@ export function buildHtmlDocument(options: {
   readonly scripts?: readonly string[] | undefined
   readonly antiFoucScriptTag?: string | null | undefined
   readonly antiFoucAfterStylesheets?: boolean | undefined
+  readonly bodyHtml?: string | undefined
 }): string {
   const tags = [`<title>${options.title}</title>`]
   const antiFouc =
@@ -234,7 +237,8 @@ export function buildHtmlDocument(options: {
     .map((src) => `<script type="module" src="${src}"></script>`)
     .join("")
   const attrs = options.htmlAttrs ? ` ${options.htmlAttrs}` : ""
-  return `<!doctype html><html lang="en"${attrs}><head>${tags.join("")}</head><body><main><h1>${options.title}</h1></main>${bodyScripts}</body></html>`
+  const extraBody = options.bodyHtml ?? ""
+  return `<!doctype html><html lang="en"${attrs}><head>${tags.join("")}</head><body><main><h1>${options.title}</h1>${extraBody}</main>${bodyScripts}</body></html>`
 }
 
 export function createValidStaticClientFixture(
@@ -253,6 +257,7 @@ export function createValidStaticClientFixture(
   }
 
   write("_headers", VALID_HEADERS)
+  write("_redirects", VALID_REDIRECTS)
   write(
     "robots.txt",
     isProd

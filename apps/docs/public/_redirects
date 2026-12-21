@@ -1,0 +1,18 @@
+# Cloudflare Workers static-asset redirects for shadcn-extended docs.
+#
+# Permanent redirect policy:
+# - Every retired published route must keep a permanent (301 or 308) rule
+#   resolving to an active published route so external links never 404.
+# - Static rules must appear before any dynamic wildcard/placeholder rules.
+# - Redirects stay permanently; validated by apps/docs/src/build/redirects-audit.ts
+#   and apps/docs/scripts/audit-static-build.mjs.
+
+/docs/guides/getting-started /docs/quick-start/vite 301
+/docs/guides/installation /docs/quick-start/vite 301
+/docs/guides/cli-and-mcp /docs/quick-start/agents-mcp 301
+/docs/guides/choosing-a-surface /docs/learn/choosing-a-surface 301
+/docs/guides/resolution-cascade /docs/learn/resolution-cascade 301
+/docs/guides/selection-commit /docs/learn/selection-commit 301
+/docs/guides/date-and-time /docs/learn/date-and-time 301
+/docs/guides/styling /docs/learn/styling 301
+/docs/guides/hooks /docs/reference/hooks 301

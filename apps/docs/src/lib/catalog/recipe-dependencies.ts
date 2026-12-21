@@ -24,7 +24,7 @@ export function recipeParts(recipe: Recipe) {
       return {
         name,
         title: hook.title,
-        href: `/docs/guides/hooks#${name}`,
+        href: `/docs/reference/hooks#${name}`,
         source: "hook" as const,
       }
     return {

@@ -31,9 +31,7 @@ status: new
 
 ### Prerequisites & Peer Setup
 
-- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`).
-- Installs flat to `@/components/ui/shadcn-extended/section.tsx` and adds the two low-specificity `:where(...)` rule selectors to your global stylesheet.
-- Keeps every other layout item (`patterns`, `corner-marks`, `container`, `grid`, `grid-intersections`) out of its direct and transitive dependencies. To add a hatched or dotted texture to a band, install `patterns` separately and apply `pattern-hatched` or `pattern-dotted` in `className`.
+Requires a `shadcn/ui` Base UI project (see [prerequisites](/docs/quick-start/vite#prerequisites)). Installs `@/components/ui/shadcn-extended/section.tsx` and two `:where(...)` rule selectors without pulling `patterns`, `corner-marks`, `container`, `grid`, or `grid-intersections` (install [`patterns`](/docs/reference/styles#patterns) separately for `pattern-hatched` or `pattern-dotted`).
 
 Runnable demo:
 
@@ -146,7 +144,11 @@ Customize rules on any ancestor or locally on a `Section`:
 CSS can hide and restore an eligible side (for example at a responsive threshold), but cannot reveal a side excluded by `rules`.
 
 ```tsx
-<div className="[--section-rule-style:dashed] [--section-rule-width:2px]">
+// #fold
+import { Section } from "@/components/ui/shadcn-extended/section"
+// #endfold
+
+;<div className="[--section-rule-style:dashed] [--section-rule-width:2px]">
   <Section
     rules
     className="py-8 [--section-rule-block-end-visibility:hidden] md:[--section-rule-block-end-visibility:visible]"
@@ -163,57 +165,80 @@ CSS can hide and restore an eligible side (for example at a responsive threshold
 `Section` excludes `patterns` from its dependencies. When a band needs a hatched or dotted texture, install `patterns` separately and apply `pattern-hatched` or `pattern-dotted` to `Section`:
 
 ```tsx
-<Section as="div" rules className="pattern-hatched py-10">
+// #fold
+import { Section } from "@/components/ui/shadcn-extended/section"
+// #endfold
+
+;<Section as="div" rules className="pattern-hatched py-10">
   <p className="text-center text-sm">Hatched band with shared rules.</p>
 </Section>
 ```
 
 ### Padding placement with Container rails
 
-Put horizontal padding on `Section` when you want outer gutter space outside a Container's Frame Rails. Put padding inside `Container` to keep rails aligned at the outer edges and continuous through vertical spacing (a `40px` block with `12px` top and bottom padding gives `40px` of rail when `Section` owns the padding, and `64px` when `Container` owns it).
+Put horizontal padding on `Section` for outer gutter space outside a `Container`'s **Frame Rails**, or put padding inside `Container` so rails stay aligned and continuous across bands. See [Layout, Sections & Grids](/docs/learn/layout-and-grids#container).
 
 ### Flush and inset Grids
 
-Assign each shared edge once so translucent strokes never double or darken:
-
-- **Section rules alone around a flush Grid:** keep vertical edges on the Grid (`frame="vertical"`).
-- **Section rules and Container rails around a flush Grid:** disable the Grid perimeter (`frame={false}`).
-- **Padded inset Grid:** keep the Grid's default inner `frame`—changing a parent's rules or padding never changes the Grid's own choice.
-
-### Independent bands
-
-When consecutive bands use independent layouts (for example two Grids with a prose band between them), let an ordinary parent draw the outer sides and bottom, give each `Section` a single `rules="top"`, and set `frame={false}` on each flush Grid. When rows share a layout, prefer a single six-column Grid instead.
-
-```css
-.band-stack {
-  border-inline: 1px solid var(--border);
-  border-block-end: 1px solid var(--border);
-}
-```
-
-```tsx
-<div className="band-stack">
-  <Section as="div" rules="top">
-    {/* First flush band (e.g. Grid with frame={false}) */}
-  </Section>
-  <Section rules="top" className="px-6 py-8">
-    <h3>Interlude prose</h3>
-    <p>Plain editorial copy between independent collections.</p>
-  </Section>
-  <Section as="div" rules="top">
-    {/* Second flush band (e.g. Grid with frame={false}) */}
-  </Section>
-</div>
-```
+Assign each shared horizontal edge once (`Section` `rules="top"` on stacked bands, `frame={false}` on flush `Grid` children, or the default inner `frame` on padded inset grids) so translucent borders never double. Follow the [Section, Container, and Grid band layouts guide](/docs/guides/section-container-grid-bands) for complete multi-band layouts, shared tokens, and join marks.
 
 ## API Reference
 
 ### `Section`
 
+Concept: [Section](/docs/learn/layout-and-grids#section).
+
+```ts
+// #fold Type check
+import type { ReactElement } from "react"
+import {
+  Section,
+  type SectionElement,
+  type SectionProps,
+} from "@/components/ui/shadcn-extended/section"
+// #endfold
+
+export const signature: <T extends SectionElement = "section">(
+  props: SectionProps<T>,
+) => ReactElement = Section
+```
+
+- **Returns:** A single full-width native HTML element matching `as` (defaults to `"section"`; unknown values fall back to `"section"`) with `data-slot="section"` and optional `data-rules`.
+- **Throws / Dev warnings:** None.
+
 <auto-type-table
   path="registry/shadcn/ui/layout/section.tsx"
   name="SectionProps"
 />
+
+### `SECTION_ELEMENTS`
+
+Frozen tuple of the nine supported ADR-0032 native host elements accepted by `Section`'s `as` prop (`type SectionElement = (typeof SECTION_ELEMENTS)[number]`). Concept: [Section](/docs/learn/layout-and-grids#section).
+
+```ts
+// #fold Type check
+import { SECTION_ELEMENTS } from "@/components/ui/shadcn-extended/section"
+// #endfold
+
+export const signature: readonly [
+  "div",
+  "section",
+  "article",
+  "aside",
+  "header",
+  "footer",
+  "main",
+  "nav",
+  "form",
+] = SECTION_ELEMENTS
+```
+
+## Data Attributes
+
+| Attribute    | Target    | Description                                                                                                                                             |
+| ------------ | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data-slot`  | `Section` | Always `"section"` (reserved; consumer overrides are ignored).                                                                                          |
+| `data-rules` | `Section` | Managed by `rules`: `"top bottom"` when `rules={true}`, `"top"` when `rules="top"`, `"bottom"` when `rules="bottom"`, omitted when disabled (reserved). |
 
 ## Source
 

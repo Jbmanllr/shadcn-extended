@@ -1,3 +1,4 @@
+// #fold
 "use client"
 
 import { useState, type ComponentProps } from "react"
@@ -24,7 +25,9 @@ import {
 } from "@/components/ui/popover"
 import { useAdaptiveOverlay } from "@/hooks/use-adaptive-overlay"
 import { useStagedValue } from "@/hooks/use-staged-value"
+// #endfold
 
+// #fold Show calendar helpers
 export function calendarProps(inPanel: boolean) {
   return {
     "data-slot": "calendar",
@@ -57,6 +60,7 @@ function FocusableDay(props: ComponentProps<typeof CalendarDayButton>) {
     />
   )
 }
+// #endfold
 
 export function ChooseDate({
   initialDate = new Date(2027, 5, 14),

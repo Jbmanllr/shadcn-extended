@@ -2,6 +2,8 @@ import fs from "node:fs"
 import fsPromises from "node:fs/promises"
 import path from "node:path"
 
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
 import type * as PageTree from "fumadocs-core/page-tree"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -31,6 +33,7 @@ import {
   findUnexpandedCustomTags,
 } from "../../../src/build/custom-mdx-tags.mjs"
 import { remarkExpandMdx } from "../../../src/build/remark-expand-mdx"
+import { getMdxComponents } from "../../../src/components/mdx-components"
 import { resolveSiteConfig } from "../../../src/lib/site-config"
 import { DOCS_POSTPROCESS_OPTIONS } from "../../../src/lib/source"
 
@@ -797,9 +800,13 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
         `  dir: ${JSON.stringify(path.join(repoRoot, "docs/components"))},`,
         '  docs: { files: ["menu-list.mdx"], postprocess },',
         "})",
-        "const guideDocs = defineDocs({",
-        `  dir: ${JSON.stringify(path.join(repoRoot, "docs/guides"))},`,
-        '  docs: { files: ["getting-started.mdx"], postprocess },',
+        "const quickStartDocs = defineDocs({",
+        `  dir: ${JSON.stringify(path.join(repoRoot, "docs/quick-start"))},`,
+        '  docs: { files: ["vite.mdx"], postprocess },',
+        "})",
+        "const learnDocs = defineDocs({",
+        `  dir: ${JSON.stringify(path.join(repoRoot, "docs/learn"))},`,
+        '  docs: { files: ["date-and-time.mdx"], postprocess },',
         "})",
         "const fixtureDocs = defineDocs({",
         `  dir: ${JSON.stringify(fixtureDocsDir)},`,
@@ -810,7 +817,8 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
         '  baseUrl: "/docs",',
         "  source: {",
         '    components: componentDocs.toFumadocsSource({ baseDir: "components" }),',
-        '    guides: guideDocs.toFumadocsSource({ baseDir: "guides" }),',
+        '    quickStart: quickStartDocs.toFumadocsSource({ baseDir: "quick-start" }),',
+        '    learn: learnDocs.toFumadocsSource({ baseDir: "learn" }),',
         '    fixtures: fixtureDocs.toFumadocsSource({ baseDir: "fixtures" }),',
         "  },",
         "})",
@@ -873,16 +881,27 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
       expect(menuMarkdown).toContain("`subMode?`")
       expect(menuMarkdown).not.toContain("`aria-activedescendant?`")
 
-      const gettingStartedPage = mod.testSource
+      const viteQuickStartPage = mod.testSource
         .getPages()
-        .find((page) => page.url === "/docs/guides/getting-started")
-      expect(gettingStartedPage).toBeDefined()
-      const gettingStartedMarkdown = await renderDocPageMarkdown(
-        gettingStartedPage!,
+        .find((page) => page.url === "/docs/quick-start/vite")
+      expect(viteQuickStartPage).toBeDefined()
+      const viteQuickStartMarkdown = await renderDocPageMarkdown(
+        viteQuickStartPage!,
       )
-      expect(findUnexpandedCustomTags(gettingStartedMarkdown)).toEqual([])
-      expect(gettingStartedMarkdown).toContain("pnpm dlx shadcn@latest add")
-      expect(gettingStartedMarkdown).toContain("export function MenuListDemo")
+      expect(findUnexpandedCustomTags(viteQuickStartMarkdown)).toEqual([])
+      expect(viteQuickStartMarkdown).toContain("pnpm dlx shadcn@latest add")
+
+      const dateAndTimeLearnPage = mod.testSource
+        .getPages()
+        .find((page) => page.url === "/docs/learn/date-and-time")
+      expect(dateAndTimeLearnPage).toBeDefined()
+      const dateAndTimeMarkdown = await renderDocPageMarkdown(
+        dateAndTimeLearnPage!,
+      )
+      expect(findUnexpandedCustomTags(dateAndTimeMarkdown)).toEqual([])
+      expect(dateAndTimeMarkdown).toContain(
+        "export function DateTimePickerDemo",
+      )
 
       const fixturePage = mod.testSource
         .getPages()
@@ -899,4 +918,210 @@ describe("AST MDX expansion & static LLM/Markdown emission", () => {
       await server.close()
     }
   }, 30_000)
+
+  it("expands <Aside> and strips code-fold markers in Markdown while rendering collapsible Aside and code folds through real fumadocs-mdx", async () => {
+    expect(
+      findUnexpandedCustomTags('<Aside title="Note">\nBody\n</Aside>'),
+    ).toEqual(["line 1: <Aside>", "line 3: </Aside>"])
+    expect(
+      findUnexpandedCustomTags(
+        'Inline `<Aside title="Note">Body</Aside>` and:\n\n```mdx\n<Aside title="Note">Body</Aside>\n```',
+      ),
+    ).toEqual([])
+
+    const plugin = remarkExpandMdx({
+      sources: REGISTRY_SOURCES,
+      catalogComponentsByName: CATALOG_COMPONENTS_BY_NAME,
+      catalogItems: CATALOG_ITEMS,
+      highlightCode: async (code) => `<pre><code>${code.length}</code></pre>`,
+    }) as (tree: unknown, file: unknown) => Promise<void>
+
+    await expect(
+      plugin(makeFakeMdxTree([makeJsxTag("Aside", {})]), {
+        path: "docs/guides/missing-aside-title.mdx",
+      }),
+    ).rejects.toThrow(/<Aside> is missing a required "title"/)
+
+    const docsAppDir = path.resolve(import.meta.dirname, "../../..")
+    const cacheRoot = path.join(docsAppDir, ".cache")
+    await fsPromises.mkdir(cacheRoot, { recursive: true })
+    const tempDir = makeTempDir("fumadocs-aside-fold-test-", cacheRoot)
+
+    const fixtureDocsDir = path.join(tempDir, "docs")
+    await fsPromises.mkdir(fixtureDocsDir, { recursive: true })
+    await fsPromises.writeFile(
+      path.join(fixtureDocsDir, "aside-and-fold.mdx"),
+      [
+        "---",
+        "title: Aside and Fold Fixture",
+        "description: Verifies Aside expansion and code fold stripping through fumadocs-mdx.",
+        "---",
+        "",
+        "## Example",
+        "",
+        "```tsx",
+        "// #fold",
+        'import { Section } from "@/components/ui/shadcn-extended/section"',
+        "// #endfold",
+        "",
+        "<Section rules>Hello</Section>",
+        "```",
+        "",
+        '<Aside title="Why fold imports">',
+        "Imports stay compiled while keeping the focus short.",
+        "",
+        "```tsx",
+        "// #fold Show setup",
+        "const answer = 42",
+        "// #endfold",
+        "",
+        "export const doubled = answer * 2",
+        "```",
+        "</Aside>",
+        "",
+      ].join("\n"),
+      "utf8",
+    )
+
+    const macroEntryPath = path.join(tempDir, "source-fixture.ts")
+    await fsPromises.writeFile(
+      macroEntryPath,
+      [
+        'import { loader } from "fumadocs-core/source"',
+        'import { defineDocs } from "fumadocs-mdx/macro"',
+        "",
+        `const postprocess = ${JSON.stringify(DOCS_POSTPROCESS_OPTIONS)}`,
+        "",
+        "const fixtureDocs = defineDocs({",
+        `  dir: ${JSON.stringify(fixtureDocsDir)},`,
+        '  docs: { files: ["**/*.mdx"], postprocess },',
+        "})",
+        "",
+        "export const testSource = loader({",
+        '  baseUrl: "/docs",',
+        "  source: {",
+        '    fixtures: fixtureDocs.toFumadocsSource({ baseDir: "fixtures" }),',
+        "  },",
+        "})",
+        "",
+      ].join("\n"),
+      "utf8",
+    )
+
+    const [{ createServer }, { default: mdx }, sourceConfig] =
+      await Promise.all([
+        import("vite"),
+        import("fumadocs-mdx/vite"),
+        import("../../../source.config"),
+      ])
+
+    const server = await createServer({
+      configFile: false,
+      root: docsAppDir,
+      appType: "custom",
+      logLevel: "silent",
+      server: {
+        middlewareMode: true,
+        hmr: false,
+        ws: false,
+      },
+      optimizeDeps: { noDiscovery: true },
+      resolve: {
+        tsconfigPaths: true,
+        dedupe: ["react", "fumadocs-core"],
+      },
+      ssr: {
+        external: ["typescript"],
+      },
+      plugins: [
+        mdx(sourceConfig, {
+          outDir: path.join(tempDir, ".source"),
+          macro: { include: ["**/*.ts"] },
+        }),
+      ],
+    })
+
+    try {
+      const mod = (await server.ssrLoadModule(macroEntryPath)) as {
+        readonly testSource: {
+          getPages(): ReadonlyArray<
+            LlmsDocPageLike & {
+              readonly data: LlmsDocPageLike["data"] & {
+                readonly body?: React.ComponentType<{
+                  readonly components?: Record<string, unknown>
+                }>
+              }
+            }
+          >
+        }
+      }
+
+      const page = mod.testSource
+        .getPages()
+        .find((entry) => entry.url === "/docs/fixtures/aside-and-fold")
+      expect(page).toBeDefined()
+
+      const markdown = await renderDocPageMarkdown(page!)
+      expect(findUnexpandedCustomTags(markdown)).toEqual([])
+      expect(markdown).not.toContain("<Aside")
+      expect(markdown).not.toContain("</Aside>")
+      expect(markdown).not.toContain("#fold")
+      expect(markdown).not.toContain("#endfold")
+      expect(markdown).toContain("> **Aside — Why fold imports**")
+      expect(markdown).toContain(
+        "> Imports stay compiled while keeping the focus short.",
+      )
+      expect(markdown).toContain(
+        'import { Section } from "@/components/ui/shadcn-extended/section"',
+      )
+      expect(markdown).toContain("const answer = 42")
+
+      const Body = page!.data.body
+      expect(Body).toBeDefined()
+      const html = renderToStaticMarkup(
+        createElement(Body!, {
+          components: getMdxComponents() as Record<string, unknown>,
+        }),
+      )
+      expect(html).toContain('data-slot="aside"')
+      expect(html).toMatch(/<details\b(?![^>]*\bopen\b)[^>]*data-slot="aside"/)
+      expect(html).toContain("Why fold imports")
+      expect(html).toContain('data-slot="code-fold"')
+      expect(html).toContain("Show imports")
+      expect(html).toContain("Show setup")
+      expect(html).not.toContain("#fold")
+      expect(html).not.toContain("#endfold")
+    } finally {
+      await server.close()
+    }
+  }, 30_000)
+
+  it("leaves code blocks with malformed fold markers untouched in remarkExpandMdx", async () => {
+    const plugin = remarkExpandMdx({
+      sources: REGISTRY_SOURCES,
+      catalogComponentsByName: CATALOG_COMPONENTS_BY_NAME,
+      catalogItems: [],
+    })
+    const malformedCode = [
+      "// #fold",
+      'import { Button } from "@/components/ui/button"',
+      "// #endfold",
+      "// #fold",
+      "const unclosed = true",
+    ].join("\n")
+    const tree = makeFakeMdxTree([
+      {
+        type: "code",
+        lang: "tsx",
+        value: malformedCode,
+      },
+    ])
+    const file: {
+      path: string
+      data: Record<string, unknown>
+    } = { path: "docs/guides/malformed.mdx", data: {} }
+
+    await plugin(tree as never, file as never, () => undefined)
+    expect(file.data).toEqual({})
+  })
 })

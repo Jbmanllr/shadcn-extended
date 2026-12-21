@@ -1,0 +1,249 @@
+---
+title: Compose Section, Container, and Grid band layouts with marks
+description: Stack full-width Sections, aligned Container Frame Rails, Grids, Guide Clipping, Grid Marks, and opt-in GridIntersections without doubled borders.
+---
+
+Compose multi-band editorial and SaaS pages where full-width [**Section**](/docs/learn/layout-and-grids#section) rules, continuous vertical [**Frame Rails**](/docs/learn/layout-and-grids#frame-rail), frameless and inset [**Grids**](/docs/learn/layout-and-grids#grid), [**Guide Clipping**](/docs/learn/layout-and-grids#guide-clipping), and [**Grid Marks**](/docs/learn/layout-and-grids#grid-mark) align on 1 px seams. Base bands render with zero doubled borders and zero client JavaScript.
+
+## What it assumes
+
+- [Section, Container & Frame Rail](/docs/learn/layout-and-grids#section) — aligning vertical rails across stacked full-width page bands.
+- [Grid Frame, Grid Guide & Guide Clipping](/docs/learn/layout-and-grids#grid-frame) — independent frame/guide visibility and selective interior stroke cuts behind `solid` cells.
+- [Grid Mark & Grid Declaration Order](/docs/learn/layout-and-grids#grid-mark) — coordinate-based mark placement and first-eligible priority resolution.
+- [Automatic Intersection Detection](/docs/learn/layout-and-grids#automatic-intersection-detection) — opting one [`Grid`](/docs/components/grid#grid) into experimental [`GridIntersections`](/docs/components/grid-intersections#gridintersections) without taxing sibling bands.
+
+## Walkthrough
+
+### 1. Assign every shared edge to one owner
+
+Give stacked [`<Section>`](/docs/components/section#section) bands `rules="top"` (and `rules` on the closing band) and put `rails` on each [`<Container>`](/docs/components/container#container). Set `frame={false}` on flush [`<Grid>`](/docs/components/grid#grid) children so translucent edges never paint twice on the same line.
+
+```tsx
+// #fold Show imports
+import { Container } from "@/components/ui/shadcn-extended/container"
+import { Grid, GridCell } from "@/components/ui/shadcn-extended/grid"
+import { Section } from "@/components/ui/shadcn-extended/section"
+// #endfold
+
+export function SingleOwnerEdges() {
+  return (
+    <>
+      <Section as="div" rules="top">
+        <Container rails>
+          <Grid columns={3} frame={false}>
+            <GridCell className="p-4">Projects</GridCell>
+            <GridCell className="p-4">Tasks</GridCell>
+            <GridCell className="p-4">Leads</GridCell>
+          </Grid>
+        </Container>
+      </Section>
+      <Section as="div" rules>
+        <Container rails className="p-6">
+          <p>Closing band draws both top and bottom rules.</p>
+        </Container>
+      </Section>
+    </>
+  )
+}
+```
+
+### 2. Share `--layout-max-width` and edge color tokens at the wrapper
+
+Set `--layout-max-width`, `--section-rule-color`, `--rail-color`, and `--frame-color` on an ancestor element. All stacked bands inherit the same rail alignment and border color automatically.
+
+```tsx
+// #fold Show imports
+import type { ReactNode } from "react"
+// #endfold
+
+export function BandPageShell({ children }: { readonly children: ReactNode }) {
+  return (
+    <div className="px-4 [--frame-color:var(--border)] [--layout-max-width:74rem] [--rail-color:var(--border)] [--section-rule-color:var(--border)]">
+      {children}
+    </div>
+  )
+}
+```
+
+### 3. Clip interior guides on spanning cells
+
+Place [`GridCell`](/docs/components/grid#gridcell) children directly inside [`<Grid>`](/docs/components/grid#grid) with explicit `colStart`, `rowStart`, and `solid`. Spanning cards then hide interior **Grid Guides** behind them without painting an opaque cover.
+
+```tsx
+// #fold Show imports
+import { Grid, GridCell } from "@/components/ui/shadcn-extended/grid"
+// #endfold
+
+export function ClippedSpanBand() {
+  return (
+    <Grid columns={6} rows={2} frame={false}>
+      <GridCell colStart={1} rowStart={1} colSpan={4} solid className="p-6">
+        Lead release notes
+      </GridCell>
+      <GridCell
+        colStart={5}
+        rowStart={1}
+        colSpan={2}
+        pattern="hatched"
+        className="p-6"
+      >
+        Changelog
+      </GridCell>
+      <GridCell colStart={1} rowStart={2} colSpan={2} className="p-6">
+        Speed
+      </GridCell>
+      <GridCell colStart={3} rowStart={2} colSpan={2} className="p-6">
+        Clarity
+      </GridCell>
+      <GridCell colStart={5} rowStart={2} colSpan={2} className="p-6">
+        Craft
+      </GridCell>
+    </Grid>
+  )
+}
+```
+
+### 4. Assign coincident join marks once and opt into automatic detection selectively
+
+Place [`<GridMark>`](/docs/components/grid#gridmark) on one side of a band seam (such as `x={8} y="end"` on a 7/5 band) and let [`<Container cornerMarks="crosshair">`](/docs/components/container#container) own rail corners. Mount experimental [`<GridIntersections />`](/docs/components/grid-intersections#gridintersections) only inside the inset [`<Grid>`](/docs/components/grid#grid) that needs dynamic crossing marks.
+
+```tsx
+// #fold Show imports
+import { Container } from "@/components/ui/shadcn-extended/container"
+import { Grid, GridCell, GridMark } from "@/components/ui/shadcn-extended/grid"
+import { GridIntersections } from "@/components/ui/shadcn-extended/grid-intersections"
+// #endfold
+
+export function SelectiveMarksBand() {
+  return (
+    <Container rails cornerMarks="crosshair" className="px-4 py-6">
+      <Grid
+        columns={{ base: 1, md: 3 }}
+        rows={2}
+        segmentedGuides
+        cornerMarks="crop"
+        className="[--guide-inset:8px]"
+      >
+        <GridCell className="p-4">Ingestion</GridCell>
+        <GridCell className="p-4">Indexing</GridCell>
+        <GridCell className="p-4">Querying</GridCell>
+        <GridCell className="p-4">Caching</GridCell>
+        <GridCell className="p-4">Audit</GridCell>
+        <GridCell className="p-4">Export</GridCell>
+        <GridMark x={2} y={2} finish="dots" />
+        <GridIntersections finish="crosshair" />
+      </Grid>
+    </Container>
+  )
+}
+```
+
+## Complete example
+
+```tsx
+// #fold Show imports
+import { Container } from "@/components/ui/shadcn-extended/container"
+import { Grid, GridCell, GridMark } from "@/components/ui/shadcn-extended/grid"
+import { GridIntersections } from "@/components/ui/shadcn-extended/grid-intersections"
+import { Section } from "@/components/ui/shadcn-extended/section"
+// #endfold
+
+export function ArchitecturalBandPage() {
+  return (
+    <div className="px-4 [--frame-color:var(--border)] [--layout-max-width:74rem] [--rail-color:var(--border)] [--section-rule-color:var(--border)]">
+      {/* Band 1: 7/5 flush grid owning the bottom join mark at x=8; Container owns rail corners. */}
+      <Section as="div" rules="top">
+        <Container rails cornerMarks="crosshair">
+          <Grid columns={12} frame={false}>
+            <GridCell colSpan={7} className="p-6">
+              <h2 className="text-xl font-semibold">Project overview</h2>
+              <p className="mt-2 text-sm text-muted-foreground">
+                Flush Grid edges defer to Section rules and Container Frame
+                Rails.
+              </p>
+            </GridCell>
+            <GridCell colSpan={5} className="p-6">
+              <p className="text-sm font-medium">Live status</p>
+            </GridCell>
+            <GridMark x={8} y="end" />
+          </Grid>
+        </Container>
+      </Section>
+
+      {/* Band 2: 6-column band with pure-CSS Guide Clipping on spanning solid cells. */}
+      <Section as="div" rules="top">
+        <Container rails>
+          <Grid columns={6} rows={2} frame={false}>
+            <GridCell
+              colStart={1}
+              rowStart={1}
+              colSpan={4}
+              solid
+              className="p-6"
+            >
+              Lead release notes (clips interior vertical guides)
+            </GridCell>
+            <GridCell
+              colStart={5}
+              rowStart={1}
+              colSpan={2}
+              pattern="hatched"
+              className="p-6"
+            >
+              Changelog
+            </GridCell>
+            <GridCell colStart={1} rowStart={2} colSpan={2} className="p-6">
+              Speed
+            </GridCell>
+            <GridCell colStart={3} rowStart={2} colSpan={2} className="p-6">
+              Clarity
+            </GridCell>
+            <GridCell colStart={5} rowStart={2} colSpan={2} className="p-6">
+              Craft
+            </GridCell>
+            <GridMark x={3} y="start" />
+            <GridMark x={5} y="start" />
+          </Grid>
+        </Container>
+      </Section>
+
+      {/* Band 3: Centered prose without a Grid, aligned to the same Frame Rails. */}
+      <Section as="div" rules="top">
+        <Container rails className="py-8">
+          <p className="mx-auto max-w-md text-center text-sm text-muted-foreground">
+            Text-only bands inherit the exact same vertical Frame Rails without
+            placeholder Grid cells.
+          </p>
+        </Container>
+      </Section>
+
+      {/* Band 4: Inset framed Grid opting into segmented guides and experimental GridIntersections. */}
+      <Section as="div" rules>
+        <Container rails className="px-4 py-6">
+          <Grid
+            columns={{ base: 1, md: 3 }}
+            rows={2}
+            segmentedGuides
+            cornerMarks="crop"
+            className="[--guide-inset:8px]"
+          >
+            <GridCell className="p-5">Ingestion</GridCell>
+            <GridCell className="p-5">Indexing</GridCell>
+            <GridCell className="p-5">Querying</GridCell>
+            <GridCell className="p-5">Caching</GridCell>
+            <GridCell className="p-5">Audit</GridCell>
+            <GridCell className="p-5">Export</GridCell>
+            <GridMark
+              x={2}
+              y={2}
+              finish="dots"
+              className="[--mark-color:var(--primary)]"
+            />
+            <GridIntersections finish="crosshair" />
+          </Grid>
+        </Container>
+      </Section>
+    </div>
+  )
+}
+```

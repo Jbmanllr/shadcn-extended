@@ -1,6 +1,6 @@
 # shadcn-extended
 
-shadcn-extended adapts [Base UI](https://base-ui.com) components to viewport width and input capability. The [shadcn/ui](https://ui.shadcn.com) Style Target, `shadcn-extended`, ships 89 registry items. These include 28 public UI components, 13 public hooks, 28 runnable demos and 2 opt-in styles (`adaptive-overlay-css`, `patterns`). The remaining dependencies are 5 internal UI items and 13 libraries.
+shadcn-extended adapts [Base UI](https://base-ui.com) components to viewport width and Input Capability. The [shadcn/ui](https://ui.shadcn.com) Style Target, `shadcn-extended`, ships 89 registry items. These include 28 public UI components, 13 public hooks, 28 runnable demos and 2 opt-in styles (`adaptive-overlay-css`, `patterns`). The remaining dependencies are 5 internal UI items and 13 libraries.
 
 > **Status:** Pre-release. Requires a `shadcn/ui` Base UI (`base-*`) project targeting `@base-ui/react`. Zero `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.
 
@@ -12,7 +12,7 @@ Install the `Adaptive` component in your Base UI project.
 pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/adaptive
 ```
 
-Choose a [date or time control](./docs/guides/date-and-time.mdx) for segmented input, a calendar, a range or a zoned appointment. The CLI installs its Adobe dependencies directly.
+Choose a [date or time control](./docs/learn/date-and-time.mdx) for segmented input, a calendar, a range or a zoned appointment. The CLI installs its Adobe dependencies directly.
 
 To run the docs site from this repository, use the [versions in package.json](./package.json) or newer. The minimum versions are 22.22.0 for Node.js and 12.23.0 for pnpm.
 
@@ -92,7 +92,9 @@ The docs, previews and playgrounds use the same Nova (`base-nova`) primitives as
 - Agent index: [public/llms.txt](./public/llms.txt)
 - Registry manifest: [registry.json](./registry.json)
 - Domain vocabulary: [GLOSSARY.md](./GLOSSARY.md)
-- Guides: [docs/guides/getting-started.mdx](./docs/guides/getting-started.mdx), [docs/guides/choosing-a-surface.mdx](./docs/guides/choosing-a-surface.mdx), [docs/guides/installation.mdx](./docs/guides/installation.mdx), [docs/guides/resolution-cascade.mdx](./docs/guides/resolution-cascade.mdx), [docs/guides/selection-commit.mdx](./docs/guides/selection-commit.mdx), [docs/guides/styling.mdx](./docs/guides/styling.mdx), [docs/guides/hooks.mdx](./docs/guides/hooks.mdx), [docs/guides/cli-and-mcp.mdx](./docs/guides/cli-and-mcp.mdx), and [Date and time](./docs/guides/date-and-time.mdx)
+- Quick Starts: [React & Vite](./docs/quick-start/vite.mdx), [Next.js App Router](./docs/quick-start/nextjs.mdx), and [Coding Agents & MCP](./docs/quick-start/agents-mcp.mdx)
+- Learn (9-chapter path): [Choosing a Surface](./docs/learn/choosing-a-surface.mdx), [Resolution Cascade](./docs/learn/resolution-cascade.mdx), [Overlay Sessions](./docs/learn/overlay-sessions.mdx), [Selection Commit](./docs/learn/selection-commit.mdx), [Date and time](./docs/learn/date-and-time.mdx), [Menus & Navigation](./docs/learn/menus-and-navigation.mdx), [Bars & Scroll](./docs/learn/bars-and-scroll.mdx), [Layout & Grids](./docs/learn/layout-and-grids.mdx), and [Styling](./docs/learn/styling.mdx)
+- Guides & Reference: [Guides & Recipes](./docs/guides/index.mdx), [Hooks Reference](./docs/reference/hooks.mdx), [Styles Reference](./docs/reference/styles.mdx), and [Configuration Reference](./docs/reference/configuration.mdx)
 - [Architecture and ownership map](./docs/architecture.md)
 - [Architecture decisions](./docs/adr/) from `ADR-0001` through [ADR-0041](./docs/adr/0041-drilldown-seams-and-back-guards.md)
 - Repository: [Jbmanllr/shadcn-extended](https://github.com/Jbmanllr/shadcn-extended)

@@ -6,11 +6,11 @@ import { getAssembledRegistryMap } from "../../setup/registry-test-helpers"
 
 it("links each date and time control to its installable item and runnable example", () => {
   const guide = fs.readFileSync(
-    path.join(ROOT_DIR, "docs/guides/date-and-time.mdx"),
+    path.join(ROOT_DIR, "docs/learn/date-and-time.mdx"),
     "utf8",
   )
   const components = Array.from(
-    guide.matchAll(/\]\(\/docs\/components\/([a-z-]+)\)/g),
+    guide.matchAll(/\]\(\/docs\/components\/([a-z-]+)(?:#[^)\s]+)?\)/g),
     (match) => match[1],
   )
   const registry = getAssembledRegistryMap()
